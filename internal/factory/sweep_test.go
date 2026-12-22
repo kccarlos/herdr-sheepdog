@@ -1293,6 +1293,14 @@ func TestEngineSweepAndDoctorListCodexHomeWithoutReadingAuth(t *testing.T) {
 		repo, _, paths, srv, _, _, _ := setupSweepRepo(t)
 		codexHome := populateCodexHome(t, paths)
 		srv.OnRun = func(term hc.Terminal, _ hc.RunParams) { srv.FinishExit(term.Address, "exited", 0) }
+		// The probe is faked and no limit can expire, so a busy machine cannot time
+		// it out; the engine subtest above runs the real inventory script.
+		srv.OnExec = func(p hc.ExecParams) (hc.ExecResult, error) {
+			if p.Argv[0] == "/bin/sh" && p.Argv[len(p.Argv)-1] == codexHome {
+				return hc.ExecResult{Code: new(int), Stdout: []byte("7 1234\n")}, nil
+			}
+			return hctest.GitExec(p)
+		}
 		env := newFakeEnv("hc", "claude", "gh", "codexbar")
 		env.handlers["claude auth"] = func(string, []string, []string) CommandOutput { return CommandOutput{Stdout: `{"loggedIn":true}`} }
 		env.handlers["gh auth"] = func(string, []string, []string) CommandOutput { return CommandOutput{Exit: 0} }
@@ -1302,7 +1310,7 @@ func TestEngineSweepAndDoctorListCodexHomeWithoutReadingAuth(t *testing.T) {
 		rs := Doctor(context.Background(), DoctorOptions{
 			Folder: repo, HCSocket: srv.Path, DataDir: paths.DataDir, Canary: false,
 			TempDir: t.TempDir(), LookPath: env.lookPath, RunCommand: env.run,
-			VolumeTimeout: time.Second, AuthTimeout: time.Second,
+			VolumeTimeout: time.Hour, AuthTimeout: time.Hour,
 		})
 		var found string
 		for _, r := range rs {
@@ -1316,8 +1324,8 @@ func TestEngineSweepAndDoctorListCodexHomeWithoutReadingAuth(t *testing.T) {
 		if found == "" {
 			t.Fatalf("doctor did not list shared codex home %s in %+v", codexHome, rs)
 		}
-		if !fileCountRe.MatchString(found) || !size500Re.MatchString(found) {
-			t.Errorf("doctor codex home detail = %q, want 2 files and 500 B/bytes", found)
+		if !strings.Contains(found, "(7 files, 1234 B)") {
+			t.Errorf("doctor codex home detail = %q, want the probe's 7 files and 1234 B", found)
 		}
 	})
 
