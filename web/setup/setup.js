@@ -872,10 +872,9 @@ async function setPhone(enable) {
 // with the way picked (via); the code itself stays the same.
 let codeExpires = '', codeDrawn = '', codeSeq = 0;
 let code = {}, picked = ''; // the last answer; the way picked by hand
-let paired = {}, listed = []; // the code used last and by which device; the devices
+let listed = []; // the devices
 const pairVia = (ways) => ($('use-app').checked ? '' : wayOf(picked, ways || []));
-const used = () => code.code_id && paired.code_id === code.code_id; // the code shown
-const cameIn = () => (used() && listed.find((d) => d.id === paired.device_id)) || null;
+const cameIn = () => listed.find((d) => d.id === code.by) || null; // code.by: the device that used the code shown
 
 async function showCode(fresh) {
   const mine = ++codeSeq;
@@ -933,9 +932,9 @@ function tickCode() {
 async function loadDevices() {
   const r = await fetch('/api/devices', { cache: 'no-store' }).then((x) => x.json()).catch(() => null);
   if (!r || !Array.isArray(r.devices)) return;
-  paired = r.paired || {};
+  if (code.code_id && r.paired && r.paired.code_id === code.code_id) code.by = r.paired.device_id; // kept: the daemon tells only the last code used
   listed = r.devices;
-  if (open.phone && used() && !cameIn()) await showCode(false); // it was removed, and its code is spent
+  if (open.phone && code.by && !cameIn()) await showCode(false); // it was removed, and its code is spent
   renderPair();
   if (devices !== r.devices.length) { devices = r.devices.length; renderRows(); }
   const list = $('devices');

@@ -804,7 +804,7 @@ Only this computer gets one (loopback only):
 
 - `GET /api/pair` answers `{"link":"…","expires":"…","addresses":[{"url":"https://…","kind":"tailscale"|"lan"|"advertised"}]}`,
   with `opens` (the `host:port` a camera opens in the browser), `trusted` (that
-  address has the Tailscale certificate, so no warning) `via` (what `?via=`
+  address has the Tailscale certificate, so no warning), `via` (what `?via=`
   can be on this computer) and `code_id` (names the code without being one),
   or `{"addresses":[],"error":"…"}` when there is no reachable address, with
   `"phone_access_off":true` when the daemon listens on loopback only

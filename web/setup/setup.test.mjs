@@ -423,6 +423,9 @@ test('only the phone that used this code is named, also one paired before; Remov
   answers['/api/devices'] = usedBy('c1', 'a', old, laptop); // paired before: it keeps its id
   await refresh();
   assert.deepEqual(boxes(), ['✓ Old phone is connected', true, false]);
+  answers['/api/devices'] = usedBy('c9', 'b', old, laptop); // then another pairs, with another code
+  await refresh();
+  assert.deepEqual(boxes(), ['✓ Old phone is connected', true, false], 'forgotten, and its spent code shown again');
   answers['/api/devices/a'] = 'away';
   await press('remove-new');
   assert.deepEqual([...boxes(), els['remove-msg'].textContent], ['✓ Old phone is connected', true, false, 'Not removed: it is still connected. Try again.']);
