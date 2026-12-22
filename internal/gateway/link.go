@@ -1,6 +1,7 @@
 // Package gateway is this computer's end of the link to the gateway for assistants on the
 // web (dev/design/0019-connect-assistants.md; the frames are in gateway/README.md). It dials
-// out while the daemon's own list has a connection, and answers nothing yet.
+// out, and what comes in reaches the assistants' tools and nothing else. The gateway is not
+// trusted: the daemon keeps its own list of connections and its own limits.
 package gateway
 
 import (
@@ -19,7 +20,9 @@ import (
 
 	"github.com/coder/websocket"
 
+	"github.com/kccarlos/herdr-sheepdog/internal/factory"
 	"github.com/kccarlos/herdr-sheepdog/internal/logging"
+	"github.com/kccarlos/herdr-sheepdog/internal/mcp"
 )
 
 const (
@@ -28,14 +31,16 @@ const (
 	retryMin  = time.Second
 	retryMax  = 5 * time.Minute
 	answerIn  = 10 * time.Second
+	maxFrame  = 512 << 10 // a question of 64 KB, escaped as JSON
 )
 
-// Config is what a Link needs.
+// Config is what a Link needs. Tools is all that a question can reach.
 type Config struct {
-	URL, DataDir string
-	Log          logging.Logger
-	HTTP         *http.Client     // nil: a plain one
-	Wall         func() time.Time // nil: time.Now
+	URL, DataDir, Version string
+	Tools                 mcp.Sheepdog
+	Log                   logging.Logger
+	HTTP                  *http.Client     // nil: a plain one
+	Wall                  func() time.Time // nil: time.Now
 }
 
 // Connection is one assistant that may ask.
@@ -49,13 +54,15 @@ type Connection struct {
 type book struct {
 	Host        string       `json:"host"` // with another gateway, connect again
 	Connections []Connection `json:"connections"`
+	Cut         bool         `json:"cut,omitempty"` // the gateway has not confirmed a Disconnect
 }
 
 // Link keeps the link while something needs it.
 type Link struct {
-	c    Config
-	host string
-	key  key
+	c          Config
+	host, path string
+	key        key
+	busy       chan struct{}
 
 	mu      sync.Mutex
 	book    book
@@ -64,12 +71,20 @@ type Link struct {
 	slept   bool
 	stopped bool
 	problem string
+	told    map[string]bool // connections we ended on this link
+	calls   map[string][]time.Time
 }
 
 type msg = map[string]any
 
 // frame is anything the gateway says.
-type frame struct{ Type, Nonce string }
+type frame struct {
+	Type, ID, Nonce, Connection, Body string
+	Headers                           map[string]string
+	Connections                       []listed
+}
+
+type listed struct{ ID, Assistant string }
 
 // New reads or makes the key and the list. It does not dial: Run does.
 func New(c Config) (*Link, error) {
@@ -81,11 +96,11 @@ func New(c Config) (*Link, error) {
 	if c.Wall == nil {
 		c.Wall = time.Now
 	}
-	l := &Link{c: c, host: strings.ToLower(u.Host)}
+	l := &Link{c: c, host: strings.ToLower(u.Host), path: filepath.Join(c.DataDir, "assistants.json"), busy: make(chan struct{}, maxAtOnce), calls: map[string][]time.Time{}}
 	if l.key, err = loadKey(filepath.Join(c.DataDir, "tls", "gateway_key")); err != nil {
 		return nil, err
 	}
-	if _, err = readJSON(filepath.Join(c.DataDir, "assistants.json"), &l.book); err != nil {
+	if _, err = readJSON(l.path, &l.book); err != nil {
 		return nil, err
 	}
 	if l.book.Host != l.host {
@@ -108,6 +123,14 @@ func (l *Link) State() State {
 	return State{Linked: l.conn != nil, Problem: l.problem, Connections: append([]Connection{}, l.book.Connections...)}
 }
 
+func (l *Link) saveLocked() error {
+	err := factory.WriteJSON(l.path, l.book)
+	if err != nil {
+		l.c.Log.Log("mcp", "mcp.save_error", "", msg{"error": err.Error()})
+	}
+	return err
+}
+
 // moment is one instant on two clocks: the first stops while the computer sleeps, the
 // second can be set.
 type moment struct{ run, wall time.Time }
@@ -119,20 +142,20 @@ func (l *Link) since(m moment) time.Duration {
 	return max(time.Since(m.run), l.c.Wall().Round(0).Sub(m.wall))
 }
 
-// wanted: no link without a connection, or with a key that was refused.
+// wanted: no link without a connection or a Disconnect to pass on, or with a key that was refused.
 func (l *Link) wanted() bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	return !l.stopped && len(l.book.Connections) > 0
+	return !l.stopped && (len(l.book.Connections) > 0 || l.book.Cut)
 }
 
 // Run dials while the link is wanted, until ctx ends.
 func (l *Link) Run(ctx context.Context) {
 	wait := retryMin
-	for ctx.Err() == nil && l.wanted() {
+	for l.wanted() {
 		start := l.now()
 		code := websocket.CloseStatus(l.once(ctx))
-		if ctx.Err() != nil {
+		if ctx.Err() != nil || !l.wanted() {
 			return
 		}
 		if l.since(start) >= time.Minute {
@@ -178,6 +201,7 @@ func (l *Link) once(ctx context.Context) error {
 		return err
 	}
 	defer func() { _ = conn.CloseNow() }()
+	conn.SetReadLimit(maxFrame)
 	f, err := read(early, conn)
 	if err != nil {
 		return err
@@ -196,7 +220,7 @@ func (l *Link) once(ctx context.Context) error {
 		}
 	}
 	l.mu.Lock()
-	l.conn, l.heard, l.problem = conn, l.now(), ""
+	l.conn, l.heard, l.problem, l.told = conn, l.now(), "", map[string]bool{}
 	l.mu.Unlock()
 	l.c.Log.Log("mcp", "mcp.link_up", "", nil)
 	defer func() {
@@ -206,7 +230,10 @@ func (l *Link) once(ctx context.Context) error {
 	}()
 	go l.keep(ctx, conn)
 	for {
-		if _, err = read(ctx, conn); err != nil {
+		if err := l.handle(ctx, conn, f); err != nil {
+			return err
+		}
+		if f, err = read(ctx, conn); err != nil {
 			return err
 		}
 		l.mu.Lock()
@@ -215,7 +242,7 @@ func (l *Link) once(ctx context.Context) error {
 	}
 }
 
-// keep pings, and ends a link that is silent, as after sleep.
+// keep pings, and ends a link that is silent, as after sleep, or that nothing needs.
 func (l *Link) keep(ctx context.Context, conn *websocket.Conn) {
 	t := time.NewTicker(tick)
 	defer t.Stop()
@@ -229,7 +256,7 @@ func (l *Link) keep(ctx context.Context, conn *websocket.Conn) {
 		l.slept = l.since(l.heard) >= silentFor
 		over := l.slept
 		l.mu.Unlock()
-		if over {
+		if over || !l.wanted() {
 			_ = conn.CloseNow()
 			return
 		}
@@ -252,4 +279,28 @@ func write(ctx context.Context, conn *websocket.Conn, m msg) error {
 	defer cancel()
 	raw, _ := json.Marshal(m) // strings and numbers always marshal
 	return conn.Write(ctx, websocket.MessageText, raw)
+}
+
+func (l *Link) handle(ctx context.Context, conn *websocket.Conn, f frame) error {
+	switch f.Type {
+	case "welcome", "connections":
+		return l.compare(ctx, conn, f.Connections)
+	case "reply":
+		if f.ID == "cut" {
+			return write(ctx, conn, msg{"id": "list", "do": "connections"})
+		}
+		return l.compare(ctx, conn, f.Connections)
+	case "call":
+		select {
+		case l.busy <- struct{}{}:
+			go func() {
+				defer func() { <-l.busy }()
+				status, body := l.answer(ctx, f)
+				_ = write(ctx, conn, msg{"type": "answer", "id": f.ID, "status": status, "body": body})
+			}()
+		default:
+			return write(ctx, conn, msg{"type": "answer", "id": f.ID, "status": 429, "body": "Too many questions at once."})
+		}
+	}
+	return nil
 }

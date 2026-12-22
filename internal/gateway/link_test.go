@@ -24,11 +24,15 @@ import (
 	"github.com/coder/websocket"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/factory"
+	"github.com/kccarlos/herdr-sheepdog/internal/mcp"
 )
 
 const (
-	host = "gateway.test"
-	one  = "connection-0001"
+	host   = "gateway.test"
+	one    = "connection-0001"
+	two    = "connection-0002"
+	canary = "CANARY"
+	status = `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"status"}}`
 )
 
 // world is a gateway in memory with one computer. Its time is synctest's; wall is how far the
@@ -41,6 +45,8 @@ type world struct {
 	refuse atomic.Int32 // an HTTP status instead of a link
 	links  chan *peer
 	stop   func()
+	hold   chan struct{} // non-nil: status waits for it
+	big    bool
 	mu     sync.Mutex
 	logs   string
 	dials  []time.Time
@@ -50,7 +56,29 @@ type world struct {
 type peer struct {
 	*websocket.Conn
 	t    *testing.T
+	got  chan sent
 	mute atomic.Bool
+}
+
+// sent is what the computer sent: a frame in either direction, as far as the tests look.
+type sent struct {
+	Type, ID, Key, Sig, Do, Assistant, Computer, Connection, Number, Body string
+	Status                                                                int
+}
+
+// next bounds a failure only: pings would let the test wait for ever.
+func (p *peer) next() sent {
+	p.t.Helper()
+	select {
+	case f, ok := <-p.got:
+		if !ok {
+			p.t.Fatal("the link ended")
+		}
+		return f
+	case <-time.After(time.Minute):
+		p.t.Fatal("the computer sent nothing")
+		return sent{}
+	}
 }
 
 type listener chan net.Conn
@@ -69,6 +97,16 @@ func (w *world) Log(source, typ, pane string, payload any) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.logs += fmt.Sprintln(source, typ, pane, payload)
+}
+
+func (w *world) Status(context.Context, mcp.Caller) (mcp.Status, error) {
+	if w.hold != nil {
+		<-w.hold
+	}
+	if w.big {
+		return mcp.Status{Computer: strings.Repeat("x", maxAnswer)}, nil
+	}
+	return mcp.Status{Computer: canary}, nil
 }
 
 // in runs f in a bubble, on a computer whose assistants.json holds b.
@@ -105,7 +143,7 @@ func (w *world) start() {
 		pipes <- b
 		return a, nil
 	}}
-	l, err := New(Config{URL: "https://" + host, DataDir: w.dir, Log: w, HTTP: &http.Client{Transport: tr},
+	l, err := New(Config{URL: "https://" + host, DataDir: w.dir, Tools: w, Log: w, HTTP: &http.Client{Transport: tr},
 		Wall: func() time.Time { return time.Now().Add(time.Duration(w.wall.Load())) }})
 	if err != nil {
 		w.t.Fatal(err)
@@ -119,10 +157,11 @@ func (w *world) start() {
 
 // proven checks the computer's proof as gateway/src/link.ts does, then leaves the welcome to the test.
 func (w *world) proven(r *http.Request, c *websocket.Conn, links chan *peer) {
-	p := &peer{Conn: c, t: w.t}
+	c.SetReadLimit(1 << 20)
+	p := &peer{Conn: c, t: w.t, got: make(chan sent, 1000)}
 	p.say(msg{"type": "challenge", "nonce": "n-1"})
 	_, raw, _ := c.Read(context.Background())
-	var f struct{ Type, Key, Sig string }
+	var f sent
 	_ = json.Unmarshal(raw, &f)
 	key, _ := base64.RawURLEncoding.DecodeString(f.Key)
 	sig, _ := base64.RawURLEncoding.DecodeString(f.Sig)
@@ -134,14 +173,19 @@ func (w *world) proven(r *http.Request, c *websocket.Conn, links chan *peer) {
 		w.t.Errorf("no proof: %v %+v at %s", err, f, r.URL)
 	}
 	go func() {
+		defer close(p.got)
 		for {
 			_, raw, err := c.Read(context.Background())
 			if err != nil {
 				_ = c.CloseNow()
 				return
 			}
-			if string(raw) == "ping" && !p.mute.Load() {
-				_ = c.Write(context.Background(), websocket.MessageText, []byte("pong"))
+			var f sent
+			if string(raw) != "ping" {
+				_ = json.Unmarshal(raw, &f)
+				p.got <- f
+			} else if !p.mute.Load() {
+				go func() { _ = c.Write(context.Background(), websocket.MessageText, []byte("pong")) }() // the pipe has no buffer: whoever writes must not hold up the read
 			}
 		}
 	}()
@@ -330,11 +374,13 @@ func TestSilentLinkIsReplaced(t *testing.T) {
 	})
 }
 
-// No id, key or word of the gateway is logged, and State holds no secret.
+// No id, key, question, answer or word of the gateway is logged, and State holds no secret.
 func TestLogAndStateHoldNoSecrets(t *testing.T) {
 	in(t, connected(one), func(w *world) {
 		_ = w.link(one).Close(4408, "CANARY")
 		p := w.link(one)
+		p.ask(one, status)
+		p.ask(one, canary)
 		_ = p.Write(context.Background(), websocket.MessageText, []byte("CANARY"))
 		w.link(one)
 		w.mu.Lock()
@@ -346,7 +392,7 @@ func TestLogAndStateHoldNoSecrets(t *testing.T) {
 				t.Errorf("%q is in the log or the state:\n%s%s", secret, w.logs, state)
 			}
 		}
-		if strings.Contains(w.logs, one) || strings.Count(w.logs, "link_up") != 3 {
+		if strings.Contains(w.logs, one) || strings.Count(w.logs, "link_up") != 3 || !strings.Contains(w.logs, "mcp.call") {
 			t.Errorf("the log:\n%s", w.logs)
 		}
 	})
