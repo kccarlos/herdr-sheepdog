@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -150,6 +151,7 @@ func loadServeEnvFileAt(path string, stderr io.Writer) (code int, ok bool, loade
 		return 0, true, "", nil // no default .env: not an error
 	}
 	names, err := config.LoadEnvFileNames(path)
+	bindFromEnvFile = bindFromEnvFile || slices.Contains(names, webBindVar)
 	if err != nil {
 		fprintf(stderr, "sheepdog: %v\n", err)
 		return 1, false, "", names
