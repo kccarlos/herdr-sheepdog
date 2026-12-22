@@ -14,6 +14,8 @@ import { createBuildReloader, takeReloadDraft } from './reload.js';
 import { voiceKeyAction } from './shortcuts.js';
 import { coalesce, joinLive, joinPage, keepEvents, micProblem, readActivity } from './model.js';
 import { createUI } from './ui.js';
+import { createPlans } from './plans.js';
+import { createAskFlow } from '../factory/asks.js';
 import { applyUpdateBanner } from '/static/update-banner.js';
 
 const $ = (id) => document.getElementById(id);
@@ -21,7 +23,7 @@ const $ = (id) => document.getElementById(id);
 // ?dev=1 is the test page the scripts use, with the same call, answers and
 // sign-in behind it; without it the page is the app (ui.js).
 const DEV = new URLSearchParams(location.search).get('dev') === '1';
-let ui = null;
+let ui = null, plans = null;
 if (DEV) {
   const page = $('dev-page').content;
   document.body.prepend(page.querySelector('header'));
@@ -1124,7 +1126,7 @@ function showAuthGate(title, text) {
 function lockOutToAuthGate(gate) {
   disconnect();
   // Nothing of the agents stays in sight.
-  for (const id of ['card-dialog', 'mark-dialog', 'shortcuts-dialog']) $(id).close?.();
+  for (const id of ['card-dialog', 'mark-dialog', 'plan-dialog', 'shortcuts-dialog']) $(id).close?.();
   document.title = pageTitle(0, DEV ? undefined : 'Sheepdog');
   clearTimeout(state.eventsRetryTimer);
   state.eventsRetryTimer = 0;
@@ -1257,7 +1259,7 @@ const buildReloader = createBuildReloader({
     // Nor while words are on their way, or wait for Try again.
     approvalsBusy: approvals.busy() || state.asking > 0 || state.transcript.some((l) => l.failed),
     sinceTypedMs: state.lastTypedAt ? Date.now() - state.lastTypedAt : Infinity,
-    dialogOpen: Boolean($('mark-dialog')?.open || ($('card-dialog') && $('card-dialog').open) || ($('shortcuts-dialog') && $('shortcuts-dialog').open)),
+    dialogOpen: Boolean($('mark-dialog')?.open || $('plan-dialog')?.open || ($('card-dialog') && $('card-dialog').open) || ($('shortcuts-dialog') && $('shortcuts-dialog').open)),
   }),
   getDraft: () => ($('text-input') ? $('text-input').value : ''),
   storage: typeof sessionStorage !== 'undefined' ? sessionStorage : null,
@@ -1353,6 +1355,7 @@ function onDaemonEvent(e) {
   if (type === 'voice.tool_call' && payload?.name === 'to_supervisor') state.thinking = !state.userDisconnected;
   if (type === 'voice.tool_result') state.thinking = false;
   if (CHANGES_STATE.test(type)) refreshAppState();
+  if (type === 'web.plan') plans.load();
   if (CHANGES_CONVERSATION.test(type)) loadConversation();
 }
 
@@ -1366,7 +1369,7 @@ function openEventsStream() {
   if (typeof EventSource === 'undefined') return;
   const es = new EventSource('/events?kinds=pending,daemon' + (DEV ? '' : ',agent,herdr,factory,voice,web,card,conversation'));
   state.eventsSource = es;
-  es.addEventListener('open', () => { refreshAppState(); if (ui) loadConversation(); });
+  es.addEventListener('open', () => { refreshAppState(); if (ui) loadConversation(); plans?.load(); });
   es.addEventListener('log', onDaemonEvent);
   es.onerror = () => {
     if (state.eventsSource !== es) return;
@@ -1418,7 +1421,11 @@ function startApp() {
   $('call').addEventListener('click', (e) => { if (e.timeStamp - state.calledAt < DOUBLE_TAP_MS) e.stopPropagation(); }, true);
   $('btn-try').addEventListener('click', () => { refreshAppState(); openEventsStream(); });
   fetch('/api/hello').then((r) => r.json()).then((h) => { state.host = h.computer?.name || ''; render(); }).catch(() => {});
-  ui = createUI({ state, approvals, openCard, say, loadOlder, retry: retryTyped });
+  ui = createUI({ state, approvals, openCard, say, loadOlder, retry: retryTyped, plans: () => plans });
+  plans = createPlans({
+    $, fetch: authedFetch, local: onThisComputer(location.href), state, changed: () => render(), tell: ui.tell, tooSoon: ui.tooSoon, showError, closed: () => buildReloader.check(),
+    signIn: () => renewSession(state.daemonId, authDeps()).then((s) => s.ok, () => false), pair: (code) => createAskFlow(authDeps()).pairWithCode(code),
+  });
   loadConversation();
   wireHold();
   wireMark();
@@ -1614,7 +1621,7 @@ async function init() {
     const inField = Boolean(e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT'));
     const action = voiceKeyAction(e, {
       inField,
-      cardOpen: Boolean($('card-dialog')?.open || $('mark-dialog')?.open),
+      cardOpen: Boolean($('card-dialog')?.open || $('mark-dialog')?.open || $('plan-dialog')?.open),
       shortcutsOpen: Boolean(shortcutsDialog && shortcutsDialog.open),
       authOpen: Boolean($('auth-gate') && !$('auth-gate').classList.contains('hidden')),
       canStop: state.wsState === 'open',

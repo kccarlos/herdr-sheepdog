@@ -23,7 +23,7 @@ class El {
   focus() { focused = this.id; document.activeElement = this; }
   click() { if (!this.disabled) this.dispatchEvent(new Event('click')); }
   setAttribute(name, v) { this[name] = v; }
-  set innerHTML(html) { build(html, this); }
+  set innerHTML(html) { this.html = html; build(html, this); }
   replaceChildren() {} getAttribute() {}
 }
 const els = {};
@@ -33,7 +33,7 @@ function build(html, at) {
     const el = end ? at.parentElement : new El(name, attr('id'), attr('class'));
     if (!end) at.append(el);
     if (el.id) els[el.id] = el;
-    if (!/^(input|img|meta|link)$/.test(name)) at = el;
+    if (!/^(input|img|meta|link)$/.test(name) && !tag.endsWith('/>')) at = el;
   }
 }
 build(read('./index.html'), new El('page'));
@@ -58,7 +58,7 @@ Object.assign(globalThis, {
     getElementById: (id) => els[id] || null, createElement: (tag) => new El(tag), activeElement: null,
     querySelector: (sel) => { const [, name, value] = /name=(\w+)\](?:\[value="(.*)"\])?/.exec(sel); return radios(name).find((r) => (value === undefined ? r.checked : r.value === value)) || null; },
   },
-  window: new El('window'),
+  window: new El('window'), location: { hash: '', pathname: '/setup' }, history: { replaceState() { location.hash = ''; } },
   fetch: async (path, opts) => {
     asked.push(path);
     if (opts && opts.body) sent.push([path, JSON.parse(opts.body)]);
@@ -506,6 +506,18 @@ test('Claude Code: the command names the daemon\'s port and computer, and Copy s
   await press('assistants-show');
 });
 
+test('the link from the web app opens the row, once', async () => {
+  assert.equal(hidden('assistants-body'), true);
+  location.hash = '#assistants';
+  let seen = 0;
+  els['row-assistants'].scrollIntoView = () => { seen++; };
+  await refresh();
+  assert.deepEqual([hidden('assistants-body'), els['cc-box'].open, seen], [false, true, 1]);
+  await press('assistants-show');
+  await refresh();
+  assert.deepEqual([hidden('assistants-body'), seen], [true, 1], 'it opened again after Close');
+});
+
 test('Assistants: with no gateway the row is for Claude Code; the daemon is not asked again', async () => {
   answers['/api/assistants'] = { http: 503, code: 'files_damaged' };
   state.boot += '+';
@@ -516,7 +528,7 @@ test('Assistants: with no gateway the row is for Claude Code; the daemon is not 
   await refresh();
   const before = asked.filter((p) => p === '/api/assistants').length;
   await refresh();
-  assert.deepEqual([els['h-assistants'].textContent, els['assistants-what'].textContent, hidden('claude-code'), hidden('claude-web'), els['assistants-code'].textContent, asked.filter((p) => p === '/api/assistants').length], ['Claude Code', 'Ask Claude Code what your agents are doing.', false, true, '', before]);
+  assert.deepEqual([els['h-assistants'].textContent, els['assistants-what'].textContent, hidden('claude-code'), hidden('claude-web'), els['assistants-code'].textContent, asked.filter((p) => p === '/api/assistants').length], ['Claude Code', 'Add Sheepdog to Claude Code. It can check on your herdr agents, and hand over the ideas you work out together.', false, true, '', before]);
 });
 
 test('Assistants: consent, link, connected, and Disconnect; a refresh changes no open step', async () => {
@@ -527,7 +539,7 @@ test('Assistants: consent, link, connected, and Disconnect; a refresh changes no
   list();
   state.boot += '+';
   await refresh();
-  assert.deepEqual([hidden('claude-web'), hidden('claude-code'), els['assistants-show'].textContent, els['assistants-what'].textContent], [false, false, 'Show', 'Ask Claude what your agents are doing.']);
+  assert.deepEqual([hidden('claude-web'), hidden('claude-code'), els['assistants-show'].textContent, els['assistants-what'].textContent], [false, false, 'Show', 'Add Sheepdog to Claude Duet or Claude. It can check on your herdr agents, and hand over the ideas you work out together.']);
   await press('assistants-show');
   assert.deepEqual([steps(), els['assistants-host'].textContent, opened(), els['cc-box'].open, hidden('assistants-pick'), hidden('assistants-choice-grok')], ['ask', 'gateway.test', 0, false, true, true], 'nothing opens before the consent');
   answers['/api/assistants/open'] = { http: 503, error: 'the gateway is not answering' };
@@ -540,7 +552,7 @@ test('Assistants: consent, link, connected, and Disconnect; a refresh changes no
   await refresh();
   assert.deepEqual([steps(), els['assistants-open'].href, els['assistants-msg'].textContent, focused], ['link', link, 'Waiting for you to press Allow…', 'assistants-open']);
   for (const [cls, want] of [['computer', 'Studio'], ['address', 'https://gateway.test/c/']]) assert.deepEqual([...new Set(els['claude-web'].querySelectorAll('.a-' + cls).map((e) => e.textContent))], [want]);
-  assert.deepEqual([els['assistants-way'].classes.has('on'), hidden('assistants-app')], [false, true]);
+  assert.equal(hidden('assistants-app'), true);
   list({ opened_at: 'now', ended: 'declined' });
   await refresh();
   assert.deepEqual([hidden('assistants-links'), hidden('assistants-retry'), focused], [true, false, 'assistants-retry'], 'a dead link is still offered, or has the focus');
@@ -549,7 +561,7 @@ test('Assistants: consent, link, connected, and Disconnect; a refresh changes no
   assert.deepEqual([hidden('assistants-links'), hidden('assistants-retry'), opened()], [false, true, 3]);
   list(undefined, 'c1');
   await refresh();
-  assert.deepEqual([steps(), els['assistants-line'].textContent, els['assistants-again'].textContent, hidden('assistants-item-claude'), hidden('assistants-item-grok'), els['assistants-way'].classes.has('on')], ['on', '✓ Claude', 'Connect again', false, true, true]);
+  assert.deepEqual([steps(), els['assistants-line'].textContent, els['assistants-again'].textContent, hidden('assistants-item-claude'), hidden('assistants-item-grok')], ['on', '✓ Claude', 'Connect again', false, true]);
   await press('assistants-again');
   assert.deepEqual([steps(), hidden('assistants-replaces')], ['ask', false]);
   list({ opened_at: 'now' }, 'c1');
@@ -588,7 +600,7 @@ test('Assistants: consent, link, connected, and Disconnect; a refresh changes no
 test('Assistants: with more than one offered the person chooses first; each has its own line and Disconnect', async () => {
   const list = (request, ...who) => { answers['/api/assistants'] = { computer: 'Studio', host: 'gateway.test', offers: ['claude', 'grok', 'muse'], request, connections: who.map((assistant) => ({ id: assistant + '1', assistant, since: '2026-12-22T10:42:00Z' })) }; };
   const steps = () => ['ask', 'link', 'on'].filter((s) => !hidden('assistants-' + s)).join();
-  const words = () => [...new Set(els['claude-web'].querySelectorAll('.a-name').map((e) => e.textContent)), els['assistants-from'].textContent].join();
+  const words = () => [...new Set(els['claude-web'].querySelectorAll('.a-name').map((e) => e.textContent))].join();
   const last = () => sent.filter(([p]) => p === '/api/assistants/open').at(-1)[1];
   const choose = async (id) => { els['assistants-is-' + id].dispatchEvent(new Event('change')); await settle(); };
   const lines = () => ['claude', 'grok', 'muse'].filter((id) => els['assistants-links'].querySelectorAll('.for-' + id).some((li) => !li.classes.has('hidden'))).join();
@@ -597,27 +609,27 @@ test('Assistants: with more than one offered the person chooses first; each has 
   state.boot += '+';
   await refresh();
   if (hidden('assistants-body')) await press('assistants-show');
-  assert.equal(els['assistants-what'].textContent, 'Ask Claude, Grok or Muse what your agents are doing.');
+  assert.match(els['assistants-what'].textContent, /^Add Sheepdog to Claude Duet, Grok Bot or Meta Muse\./);
   list(undefined, 'claude');
   await refresh();
   assert.deepEqual([steps(), els['assistants-what'].textContent, els['assistants-again'].textContent, hidden('assistants-item-grok')], ['on', '', 'Connect another', true]);
   await press('assistants-again');
-  assert.deepEqual([steps(), hidden('assistants-pick'), hidden('assistants-replaces'), words()], ['ask', false, true, 'Grok,Grok'], 'not the first that is missing');
+  assert.deepEqual([steps(), hidden('assistants-pick'), hidden('assistants-replaces'), words()], ['ask', false, true, 'Grok'], 'not the first that is missing');
   list(undefined, 'claude', 'grok'); // on another device
   await refresh();
-  assert.deepEqual([words(), hidden('assistants-replaces')], ['Grok,Grok', false], 'the choice changed by itself');
+  assert.deepEqual([words(), hidden('assistants-replaces')], ['Grok', false], 'the choice changed by itself');
   list(undefined, 'claude');
   await refresh();
   await choose('claude');
-  assert.deepEqual([hidden('assistants-replaces'), words()], [false, 'Claude,Claude']);
+  assert.deepEqual([hidden('assistants-replaces'), words()], [false, 'Claude']);
   await choose('muse');
   await refresh();
-  assert.equal(words(), 'Muse,Muse', 'a refresh changes the choice');
+  assert.equal(words(), 'Muse', 'a refresh changes the choice');
   await choose('grok');
   assert.match(els['assistants-plan'].textContent, /Premium/);
   list({ assistant: 'grok', opened_at: 'now' }, 'claude');
   await press('assistants-go');
-  assert.deepEqual([steps(), last(), words(), lines()], ['link', { assistant: 'grok' }, 'Grok,Grok', 'grok']);
+  assert.deepEqual([steps(), last(), words(), lines()], ['link', { assistant: 'grok' }, 'Grok', 'grok']);
   assert.equal(hidden('assistants-app'), false);
   await press('assistants-retry');
   assert.deepEqual(last(), { assistant: 'grok' }, 'Start again connects another one');
@@ -625,7 +637,7 @@ test('Assistants: with more than one offered the person chooses first; each has 
   await refresh();
   assert.deepEqual([steps(), els['assistants-line'].textContent, hidden('assistants-item-grok'), hidden('assistants-item-muse')], ['on', '✓ Claude, Grok', false, true]);
   await press('assistants-again');
-  assert.equal(words(), 'Muse,Muse', 'the last choice stays after it connected');
+  assert.equal(words(), 'Muse', 'the last choice stays after it connected');
   list(undefined, 'grok', 'claude', 'muse');
   await press('assistants-show');
   await press('assistants-show');
@@ -639,6 +651,21 @@ test('Assistants: with more than one offered the person chooses first; each has 
   assert.deepEqual([steps(), els['assistants-msg'].textContent, focused, asked.filter((p) => /assistants\/\w+1$/.test(p)).at(-1)], ['on', 'Disconnected.', 'assistants-copy', '/api/assistants/grok1']);
 });
 
+test('Assistants: once connected, the plan to try names a folder of this computer', async () => {
+  const { mountAssistants } = await import('../static/assistants.js');
+  const saved = { ...els };
+  const idea = async (spaces) => {
+    const flow = mountAssistants(new El('div'), { fetch: async (path) => ({ status: 200, json: async () => (path === '/api/spaces' ? spaces : { computer: 'Studio', host: 'g.test', offers: ['claude'], connections: [{ id: 'c1', assistant: 'claude', since: '2026-12-22T10:42:00Z' }] }) }) });
+    await flow.load();
+    await settle();
+    return els['assistants-idea'].textContent;
+  };
+  assert.match(await idea({ spaces: [{ path: '/w/notes-app' }] }), /an idea for notes-app\./);
+  assert.match(await idea({ spaces: [], folders: [] }), /an idea for my project\./);
+  assert.equal(els['assistants-first'].textContent, 'Claude Duet');
+  Object.assign(els, saved);
+});
+
 test('Assistants: another page may show the same steps, with its own fetch', async () => {
   const { mountAssistants } = await import('../static/assistants.js');
   const mine = new El('div'), saved = { ...els }, calls = [];
@@ -646,6 +673,8 @@ test('Assistants: another page may show the same steps, with its own fetch', asy
   assert.equal(flow.row(), null, 'a row before the first answer');
   await flow.load();
   assert.deepEqual([calls, flow.row().line, flow.inUse(), hidden('assistants-ask')], [['/api/assistants'], '', false, false]);
+  assert.match(mine.html, /<div class="pic"><style>[^<]*<\/style>\s*<div class="pm pm-s" role="img" aria-label="Sheepdog plugs into your AI personal assistant\./, 'the picture, with its words for a screen reader');
+  assert.deepEqual(Object.keys(mine.on).filter((t) => t.startsWith('animation')), ['animationstart', 'animationend'], 'closing and opening the row plays it again');
   Object.assign(els, saved);
 });
 
