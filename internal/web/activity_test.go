@@ -149,7 +149,7 @@ func TestActivityStepForgetsOldActivities(t *testing.T) {
 	sender, _ := push.New(push.Config{}, nil)
 	rec := &actPush{Sender: sender}
 	h := newHarness(t, harnessOpts{push: rec})
-	if err := sender.RegisterActivity("dev-x", strings.Repeat("0c", 32), "production"); err != nil {
+	if err := sender.RegisterActivity("dev-x", strings.Repeat("0c", 32), "production", false); err != nil {
 		t.Fatal(err)
 	}
 	at := sender.Activities()[0].At
