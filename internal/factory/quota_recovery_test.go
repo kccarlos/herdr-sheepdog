@@ -22,7 +22,6 @@ func quotaClaudeScreen(banner string) string {
 }
 
 func TestQuotaReviewerEndKeepsRoundAndTry(t *testing.T) {
-	isolateQuotaFixtureGit(t)
 	ctx := context.Background()
 	srv, eng, paths, id, head, _, runs, _ := codexSetup(t)
 	now := time.Now().Add(time.Second).Truncate(time.Second)
@@ -171,6 +170,7 @@ func TestQuotaCoordinatorEndRequeuesWakeUntilCooldownEnds(t *testing.T) {
 }
 
 func TestQuotaCooldownUsesOnlyTheRealLimitBanner(t *testing.T) {
+	t.Parallel()
 	const noReset = "You've hit your limit"
 	const realReset = "You've hit your limit · resets 11am (America/Los_Angeles)"
 	const quoted = "⏺ You've hit your limit · resets 10am (America/Los_Angeles)\n"

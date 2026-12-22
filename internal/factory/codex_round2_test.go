@@ -39,6 +39,7 @@ func (c *codexRoles) workerRun() flow.RunRecord { return *c.state().Tasks[0].Att
 // with the working glyph or position changed; the captured idle screen of
 // spike S0.3 still reads idle. Held text is never typed into a working run.
 func TestCodexRealScreensReadWorkingAndIdle(t *testing.T) {
+	t.Parallel()
 	working := readFixture(t, "codex-working.screen.txt")
 	if !strings.Contains(working, "esc to interrupt") || !strings.Contains(working, "1 background terminal running") {
 		t.Fatal("fixture is not the real working screen")
@@ -192,6 +193,7 @@ func anyContains(ss []string, sub string) bool {
 // replacement, whichever CLI the coordinator is and whether it died or was
 // stopped by J9 (silent) or J8 (error).
 func TestWakeSurvivesCoordinatorDeathForEveryCLI(t *testing.T) {
+	t.Parallel()
 	t.Run("claude killed", func(t *testing.T) {
 		c, co := claudeCoordWithWake(t)
 		c.srv.Finish(co, "killed")
@@ -260,6 +262,7 @@ func TestWakeSurvivesCoordinatorDeathForEveryCLI(t *testing.T) {
 // confirmation evidence before the coordinator died is never delivered again,
 // for either CLI.
 func TestFinishedWakeTurnIsNotRequeued(t *testing.T) {
+	t.Parallel()
 	t.Run("claude", func(t *testing.T) {
 		c, co := claudeCoordWithWake(t)
 		send1 := lastSendTo(t, c.srv.Requests(), co)
@@ -417,6 +420,7 @@ func bigMeta(id, cwd string, at time.Time, pad int) string {
 // subagent's rollout (another id, a parent, source subagent) and a rollout in
 // the owner's own CODEX_HOME are not this run's; a path compared normalized.
 func TestCodexSessionLookupEdges(t *testing.T) {
+	t.Parallel()
 	run := func(t *testing.T, write func(c *codexRoles, cwd string)) string {
 		c := newCodexRoles(t, codexWorkerOnly, true)
 		w := c.planAndStartWorker()

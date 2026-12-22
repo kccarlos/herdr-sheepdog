@@ -17,10 +17,6 @@ import (
 
 func newRound3QuotaHistory(t *testing.T, models map[string][]flow.Candidate) *quotaHistory {
 	t.Helper()
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
-	t.Setenv("XDG_DATA_HOME", filepath.Join(home, ".local", "share"))
 	return newQuotaHistory(t, models)
 }
 
@@ -79,6 +75,7 @@ func assertProbeHeldUntilReset(t *testing.T, q *quotaHistory, req string, wantRe
 // with quota after idle_grace_seconds through R19, record the printed reset as
 // the cooldown, and requeue the coordinator's in-flight wake.
 func TestQuotaCodexMidTurnLimitEndsAfterGraceAndRequeuesWake(t *testing.T) {
+	t.Parallel()
 	const poolMinutes = 3
 	const codexReq = `,"request":{"worker":[{"cli":"codex","model":"` + codexModel + `","effort":"medium"}]}`
 
@@ -244,6 +241,7 @@ func TestQuotaCodexMidTurnLimitEndsAfterGraceAndRequeuesWake(t *testing.T) {
 // interrupt, no handoff text), the run ends with quota at once, and the printed
 // reset is recorded. The handoff deadline may be set, but it never delays R19.
 func TestQuotaLimitScreenAtPoolFloorEndsViaR19WithoutHandoffSend(t *testing.T) {
+	t.Parallel()
 	reset2PM := time.Date(2026, 11, 20, 22, 0, 0, 0, time.UTC) // 2:00 PM PST on codexRolesT0 (2026-11-20)
 	const handoffMinutes = 5
 
@@ -373,6 +371,7 @@ func TestQuotaLimitScreenAtPoolFloorEndsViaR19WithoutHandoffSend(t *testing.T) {
 // last lines — never counts as the CLI's limit message (no quota, no cooldown),
 // while a genuine limit message in the CLI's own area still counts.
 func TestQuotaAgentOutputAtScreenBottomNeverCountsAsLimit(t *testing.T) {
+	t.Parallel()
 	const codexReq = `,"request":{"worker":[{"cli":"codex","model":"` + codexModel + `","effort":"medium"}]}`
 
 	noLimitScreens := []struct {

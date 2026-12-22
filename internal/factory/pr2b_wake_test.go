@@ -454,7 +454,9 @@ func TestPR2bRow1DeliveryTurnHolds(t *testing.T) {
 // Codex, and agy captures, including Codex's separate 200-line scrollback read,
 // later owner-turn Esc immunity, agy reply markers vs queued-prompt trap, and
 // Codex indented echo bullets.
+// slow: one engine history for each CLI and wake outcome
 func TestPR2bRow2ConfirmedWakeAcrossCLIs(t *testing.T) {
+	t.Parallel()
 	t.Run("claude_completed_wake_immune_to_later_owner_turn_esc", func(t *testing.T) {
 		h, coord1 := startPR2bDeliveredWake(t, "Claude later owner Esc")
 		send1 := lastSendTo(t, h.srv.Requests(), coord1)
@@ -628,6 +630,7 @@ func TestPR2bRow2ConfirmedWakeAcrossCLIs(t *testing.T) {
 //   - Zero LastTurnEnd reconciles immediately on a real EvTick.
 //   - A herdr-core outage (no EvTick) never expires grace.
 func TestPR2bRow3BlankUnreadableAndOutage(t *testing.T) {
+	t.Parallel()
 	t.Run("transient_blank_holds_during_grace_resets_streak_then_confirms", func(t *testing.T) {
 		h, coord1 := startPR2bDeliveredWake(t, "Row 3 transient blank")
 		send1 := lastSendTo(t, h.srv.Requests(), coord1)
@@ -774,7 +777,10 @@ func TestPR2bRow3BlankUnreadableAndOutage(t *testing.T) {
 //   - Mixed retry bits in one batch retry unused and log/release spent.
 //   - Newer held duplicate wins with its own Facts/Retried and omits superseded copy from logs.
 //   - Failed reconciliation commit preserves CoordWakesInFlight until store recovers.
+//
+// slow: one engine history for each unconfirmed wake
 func TestPR2bRow4UnconfirmedVariantsAndReconciliation(t *testing.T) {
+	t.Parallel()
 	t.Run("partial_output_then_interruption_invalidates_all_clis", func(t *testing.T) {
 		t.Run("claude", func(t *testing.T) {
 			h, coord1 := startPR2bDeliveredWake(t, "Claude partial then Esc")

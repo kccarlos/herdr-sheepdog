@@ -160,6 +160,7 @@ func isHandoffSendTo(method string, params json.RawMessage, address string) bool
 // deadline still stops the run; only a send that herdr-core refused before
 // accepting it clears the marker.
 func TestQuotaFloorHandoffAtMostOnceAcrossCrashAndLostReply(t *testing.T) {
+	t.Parallel()
 	newProxiedHistory := func(t *testing.T) (*quotaHistory, *hcInterceptProxy) {
 		t.Helper()
 		q := newQuotaHistory(t, nil)
@@ -413,7 +414,9 @@ func TestQuotaFloorHandoffOncePerAttemptAndPool(t *testing.T) {
 // before timeouts are judged. While a handoff deadline is pending, R29
 // (blocked too long), starting and quiet timeouts do not end the run; it ends
 // with quota at the deadline or on the next idle.
+// slow: one quota history for each way the deadline ends
 func TestQuotaFloorDeadlinePrecedesAndHoldsTimeouts(t *testing.T) {
+	t.Parallel()
 	t.Run("R29 blocked timeout yields to floor deadline", func(t *testing.T) {
 		q := newQuotaHistory(t, nil)
 		q.edit(func(s *flow.State) { s.Settings.BlockedMinutes = 2 })
@@ -545,6 +548,7 @@ func TestQuotaFloorDeadlinePrecedesAndHoldsTimeouts(t *testing.T) {
 // If several genuine messages show, the bottom-most counts. A quote, above or
 // below in the agent's text, never ends a run or sets a time.
 func TestQuotaLimitUsesOnlyAdapterUIArea(t *testing.T) {
+	t.Parallel()
 	rawClaudeIdle, err := os.ReadFile("../../testdata/herdr/claude-idle.screen.txt")
 	if err != nil {
 		t.Fatal(err)
@@ -788,6 +792,7 @@ func TestQuotaLimitUsesOnlyAdapterUIArea(t *testing.T) {
 // idle grace or tick) gives now + pool_minutes, never tomorrow or next year.
 // Text in brackets before the time zone does not stop the time from being read.
 func TestQuotaResetParsingPastTimeAndBrackets(t *testing.T) {
+	t.Parallel()
 	la, err := time.LoadLocation("America/Los_Angeles")
 	if err != nil {
 		t.Fatal(err)
@@ -1039,6 +1044,7 @@ func TestQuotaCooldownBlocksAcrossProjectsAndNeverShortens(t *testing.T) {
 // lines (from its last screen read through herdr-core). A git read that fails
 // shows "unknown (<reason>)", never "none".
 func TestQuotaHandoffCarriesOutgoingChatAndUnknownGitReads(t *testing.T) {
+	t.Parallel()
 	t.Run("carries outgoing worker last chat lines across restart", func(t *testing.T) {
 		q := newQuotaHistory(t, quotaWorkerCandidates)
 		q.srv.OnExec = hctest.GitExec
@@ -1137,6 +1143,7 @@ func TestQuotaHandoffCarriesOutgoingChatAndUnknownGitReads(t *testing.T) {
 // Decision H: a launch failure while starting the replacement does not
 // overwrite the ended run's quota result and reason.
 func TestQuotaRecoveryKeepsResultAcrossLaunchFailure(t *testing.T) {
+	t.Parallel()
 	t.Run("worker replacement launch failure preserves quota result and floor reason", func(t *testing.T) {
 		q := newQuotaHistory(t, quotaWorkerCandidates)
 		proxy := newHCInterceptProxy(t, q.srv.Path)
@@ -1208,7 +1215,6 @@ func TestQuotaRecoveryKeepsResultAcrossLaunchFailure(t *testing.T) {
 	})
 
 	t.Run("reviewer replacement launch failure preserves quota result and retry budget", func(t *testing.T) {
-		isolateQuotaFixtureGit(t)
 		ctx := context.Background()
 		srv, eng, paths, id, head, _, runs, _ := codexSetup(t)
 		proxy := newHCInterceptProxy(t, srv.Path)
@@ -1361,6 +1367,7 @@ func TestQuotaDefaultClaudeCoordinatorRequeuesWake(t *testing.T) {
 // episode, independent of the displayed time (the day disappearing at 24 h does
 // not log again) and across a restart.
 func TestQuotaWaitLoggedOncePerEpisode(t *testing.T) {
+	t.Parallel()
 	t.Run("task", func(t *testing.T) {
 		q := newQuotaHistory(t, nil)
 		poolPlan(q.codexRoles, poolTask("T1", ""))
@@ -1389,7 +1396,6 @@ func TestQuotaWaitLoggedOncePerEpisode(t *testing.T) {
 	})
 
 	t.Run("reviewer", func(t *testing.T) {
-		isolateQuotaFixtureGit(t)
 		ctx := context.Background()
 		srv, eng, paths, id, _, _, _, _ := codexSetup(t)
 		now := codexRolesT0
@@ -1480,7 +1486,7 @@ func TestQuotaWaitLoggedOncePerEpisode(t *testing.T) {
 func TestQuotaReviewerWordingMixedVsAllOutOfQuota(t *testing.T) {
 	for _, order := range []string{"claude then codex", "codex then claude"} {
 		t.Run(order, func(t *testing.T) {
-			isolateQuotaFixtureGit(t)
+			serial(t) // sets CODEX_HOME
 			ctx := context.Background()
 			_, eng, paths, id, _, _, runs, _ := codexSetup(t)
 			now := codexRolesT0

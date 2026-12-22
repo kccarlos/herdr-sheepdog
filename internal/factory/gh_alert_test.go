@@ -18,7 +18,7 @@ func TestGitHubUnavailableRaisedOnceWhileChecksDenied(t *testing.T) {
 	ctx := context.Background()
 	repo, base := initGitRepoWithRemote(t)
 	githubOrigin(t, repo)
-	gh := installFakeGH(t)
+	gh := bindRepoFakeGH(t, repo)
 	paths := testPaths(t)
 	eng := newGitTestEngine(t, paths, nil)
 	if err := eng.Start(repo, "Goal", 0); err != nil {

@@ -26,6 +26,7 @@ import (
 
 func testPaths(t *testing.T) Paths {
 	t.Helper()
+	parallel(t)
 	return Paths{DataDir: t.TempDir(), ClaudeConfig: filepath.Join(t.TempDir(), ".claude.json")}
 }
 
@@ -34,7 +35,32 @@ var (
 	gitTmplDir  string
 	gitTmplBase string
 	gitTmplErr  error
+
+	// signedInCodexHome is the CODEX_HOME of every test that sets none: a fake
+	// sign-in, never the real ~/.codex. Tests share it, so none may change it.
+	signedInCodexHome string
 )
+
+// parallel marks a test or subtest parallel; every rig calls it first, so a
+// subtest that builds its own rig runs beside its siblings. t.Parallel panics,
+// and nothing changes, when the test is parallel already or called t.Setenv. A
+// t.Setenv after the rig still panics in the test, so it cannot race the others.
+func parallel(t *testing.T) {
+	t.Helper()
+	if os.Getenv("SHEEPDOG_TEST_SERIAL") != "" {
+		return
+	}
+	defer func() { _ = recover() }()
+	t.Parallel()
+}
+
+// serial keeps a test and its subtests alone although their rig is parallel: it
+// changes the environment or a package variable, or a short real deadline is its
+// subject.
+func serial(t *testing.T) {
+	t.Helper()
+	t.Setenv("SHEEPDOG_TEST_SERIAL", t.Name())
+}
 
 func TestMain(m *testing.M) {
 	ghBin, err := os.MkdirTemp("", "sheepdog-gh-shim-")
@@ -63,7 +89,21 @@ func TestMain(m *testing.M) {
 		fmt.Fprintf(os.Stderr, "test gh shim: setenv PATH: %v\n", err)
 		os.Exit(2)
 	}
+	// Set once here, not per test: a test that calls t.Setenv cannot be parallel.
+	signedInCodexHome = filepath.Join(ghBin, "codex")
+	auth := filepath.Join(signedInCodexHome, "auth.json")
+	if err := errors.Join(os.Mkdir(signedInCodexHome, 0o700), os.WriteFile(auth, []byte("{}"), 0o400),
+		os.Setenv("CODEX_HOME", signedInCodexHome), os.Setenv("GIT_CONFIG_GLOBAL", os.DevNull),
+		os.Setenv("GIT_CONFIG_NOSYSTEM", "1"), os.Setenv("GIT_ALLOW_PROTOCOL", "file")); err != nil {
+		_ = os.RemoveAll(ghBin)
+		fmt.Fprintf(os.Stderr, "test environment: %v\n", err)
+		os.Exit(2)
+	}
 	code := m.Run()
+	if b, err := os.ReadFile(auth); err != nil || string(b) != "{}" {
+		fmt.Fprintf(os.Stderr, "a test changed the shared Codex sign-in: %q, %v\n", b, err)
+		code = 1
+	}
 	_ = os.RemoveAll(ghBin)
 	if gitTmplDir != "" {
 		_ = os.RemoveAll(gitTmplDir)
@@ -158,6 +198,7 @@ func initGitRepo(t *testing.T) string {
 // TestEngineLoopStartsOneCoordinatorAndStopsCleanly checks KB-COO-1, KB-COO-4,
 // KB-LCH-2, KB-LCH-4, KB-LCH-9, KB-LCH-11 and KB-TSK-2 against hctest and a temp DataDir.
 func TestEngineLoopStartsOneCoordinatorAndStopsCleanly(t *testing.T) {
+	serial(t) // polls a real loop
 	srv := hctest.New(t)
 	client := hc.NewClient(srv.Path)
 	paths := testPaths(t)
@@ -352,6 +393,7 @@ func TestEngineStopKillsUnrecordedCoordinator(t *testing.T) {
 
 // TestEngineCrashAdoptTrimAndOutage checks Neon M8 (a), (b), (c) and (d).
 func TestEngineCrashAdoptTrimAndOutage(t *testing.T) {
+	serial(t) // polls a real loop
 	srv := hctest.New(t)
 	client := hc.NewClient(srv.Path)
 	paths := testPaths(t)
@@ -546,6 +588,7 @@ func TestStopWithoutHC(t *testing.T) {
 
 func initGitRepoWithRemote(t *testing.T) (repo, baseCommit string) {
 	t.Helper()
+	parallel(t)
 	ensureGitTemplates(t)
 	tmp := t.TempDir()
 	bare := filepath.Join(tmp, "remote.git")
@@ -596,7 +639,7 @@ func TestEngineTaskLoopN11ThenN23OnceAndReady(t *testing.T) {
 	paths := testPaths(t)
 	repo, baseSHA := initGitRepoWithRemote(t)
 	githubOrigin(t, repo)
-	gh := installFakeGH(t)
+	gh := bindRepoFakeGH(t, repo)
 	ctx := context.Background()
 
 	var logBuf bytes.Buffer
@@ -826,6 +869,7 @@ func TestTerminalNamesFitHC(t *testing.T) {
 // and write a bounded number of log lines.
 // slow: three engine scenarios in one test, each making a real git repo and running the loop until its log fills; the bounded-log check cannot be split without losing the shared setup.
 func TestEngineFailedExecutorsAskOnceAndDoNotSpin(t *testing.T) {
+	serial(t) // counts passes in real time
 	ctx := context.Background()
 	runUntilLogged := func(e *Engine, id string, want int) {
 		t.Helper()
@@ -993,6 +1037,7 @@ func TestEngineFailedExecutorsAskOnceAndDoNotSpin(t *testing.T) {
 // still runs to its end (its context is not cancelled) and its failure is
 // recorded, so the next pass does not try again.
 func TestExecutorFailureRecordedWhenPassCancelled(t *testing.T) {
+	serial(t) // replaces an entry of taskExecutors
 	paths := testPaths(t)
 	repo, _ := initGitRepoWithRemote(t)
 	eng := newGitTestEngine(t, paths, nil)
@@ -1054,6 +1099,7 @@ func TestAttemptWorktreePathPerAttemptAndLockGitTimeout(t *testing.T) {
 }
 
 func TestEngineLockGitCallsUseTimeout(t *testing.T) {
+	serial(t) // sets PATH and package variables
 	old := lockGitTimeout
 	lockGitTimeout = 60 * time.Millisecond
 	t.Cleanup(func() { lockGitTimeout = old })
@@ -1135,6 +1181,7 @@ func TestStartClearsFailedActs(t *testing.T) {
 // L8 holds (does not merge after 1 pass even with green CI) and starts round 3
 // as a fresh full review from the updated merge base on the same strong model in a fresh session (opus) ->
 // round 3 passes -> N36 while CI pending -> N42 accepts rounds [2, 3] and merges.
+// slow: a whole review loop with real git
 func TestEngineReviewLoopChangesThenPass(t *testing.T) {
 	ctx := context.Background()
 	srv := hctest.New(t)
@@ -1145,7 +1192,7 @@ func TestEngineReviewLoopChangesThenPass(t *testing.T) {
 	repo, b0 := initGitRepoWithRemote(t)
 	bare := gitIn(t, repo, "config", "--get", "remote.origin.url")
 	githubOrigin(t, repo)
-	gh := installFakeGH(t)
+	gh := bindRepoFakeGH(t, repo)
 
 	var logBuf bytes.Buffer
 	eng := newGitTestEngine(t, paths, client)
@@ -1357,6 +1404,7 @@ func sendTexts(t *testing.T, reqs []hctest.Request) []string {
 // leaves the worktree dirty, the round is void: the engine stops the reviewer
 // run and clears its token hash, and no round is recorded.
 func TestEngineVoidReviewStoppedWhenTipAdvances(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []string{"tip advances", "dirty at verdict"} {
 		t.Run(tc, func(t *testing.T) { testVoidReview(t, tc == "dirty at verdict") })
 	}
@@ -1378,7 +1426,7 @@ func testVoidReview(t *testing.T, dirty bool) {
 	paths := testPaths(t)
 	repo, _ := initGitRepoWithRemote(t)
 	githubOrigin(t, repo)
-	gh := installFakeGH(t)
+	gh := bindRepoFakeGH(t, repo)
 	eng := newGitTestEngine(t, paths, client)
 	var logBuf bytes.Buffer
 	eng.Log = logging.NewJSONLLogger(&logBuf)
@@ -1494,7 +1542,7 @@ func TestEngineRebaseAfterReviewedCommitFallsBackToFull(t *testing.T) {
 	repo, b0 := initGitRepoWithRemote(t)
 	bare := gitIn(t, repo, "config", "--get", "remote.origin.url")
 	githubOrigin(t, repo)
-	gh := installFakeGH(t)
+	gh := bindRepoFakeGH(t, repo)
 
 	eng := newGitTestEngine(t, paths, client)
 	if err := eng.Start(repo, "Goal", 0); err != nil {
@@ -1599,7 +1647,7 @@ func TestEngineReuseReviewerSkipsGitWork(t *testing.T) {
 	repo, _ := initGitRepoWithRemote(t)
 	bare := gitIn(t, repo, "config", "--get", "remote.origin.url")
 	githubOrigin(t, repo)
-	gh := installFakeGH(t)
+	gh := bindRepoFakeGH(t, repo)
 
 	var logBuf bytes.Buffer
 	eng := newGitTestEngine(t, paths, client)
@@ -1668,6 +1716,7 @@ func TestEngineReuseReviewerSkipsGitWork(t *testing.T) {
 // L10 starts round 2 (full, same head c1) with round 1's findings file path,
 // the worker's why, and the KB-REV-62 rule -> round 2 passes -> L8 starts
 // round 3 at c1 -> round 3 passes -> N42 accepts rounds [2, 3] and merges.
+// slow: a whole task from plan to merge with real git
 func TestEngineRejectCarriesToNextReviewerAndMergesAfterTwoPasses(t *testing.T) {
 	ctx := context.Background()
 	srv := hctest.New(t)
@@ -1677,7 +1726,7 @@ func TestEngineRejectCarriesToNextReviewerAndMergesAfterTwoPasses(t *testing.T) 
 	paths := testPaths(t)
 	repo, b0 := initGitRepoWithRemote(t)
 	githubOrigin(t, repo)
-	gh := installFakeGH(t)
+	gh := bindRepoFakeGH(t, repo)
 
 	eng := newGitTestEngine(t, paths, client)
 	eng.Bin = "/tmp/sheepdog-bin"
@@ -1883,7 +1932,7 @@ func TestReviewerPromptIncludesProofsTouchedSkippedAndRule(t *testing.T) {
 	paths := testPaths(t)
 	repo, _ := initGitRepoWithRemote(t)
 	githubOrigin(t, repo)
-	gh := installFakeGH(t)
+	gh := bindRepoFakeGH(t, repo)
 
 	eng := newGitTestEngine(t, paths, hc.NewClient(srv.Path))
 	if err := eng.Start(repo, "Goal", 0); err != nil {
