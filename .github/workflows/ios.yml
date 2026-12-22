@@ -73,6 +73,9 @@ jobs:
       - name: The test step script's tests
         run: bash ios/scripts/ci-xctest_test.sh
 
+      - name: The cloud Mac script's tests
+        run: bash ios/scripts/grok-test_test.sh
+
       - name: The vendored-tests script's tests
         run: bash ios/scripts/test-vendored_test.sh
 
