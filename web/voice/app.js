@@ -7,7 +7,7 @@
 import { AEC_HINT, aecStatus, aecWarn, isMobile } from './aec.js';
 import { Handshake, clientReady, HANDSHAKE_TIMEOUT_MS } from './handshake.js';
 import { visibilityMessage, cardsEnabled, cardBodyHTML, cardLabel } from './cards.js';
-import { parsePairing, isAppleMobile, appLink, enroll, signIn, renewSession, classifyWsClose, keyStore, MSG } from './pairing.js';
+import { onThisComputer, parsePairing, isAppleMobile, appLink, enroll, signIn, renewSession, classifyWsClose, keyStore, MSG } from './pairing.js';
 import { createWakeController, createPingTracker } from './wake.js';
 import { createApprovals, openQuestions, renderApprovalCardsHTML, pageTitle } from './approvals.js';
 import { createBuildReloader, takeReloadDraft } from './reload.js';
@@ -1053,6 +1053,8 @@ const approvals = createApprovals({
     const body = await r.json().catch(() => ({}));
     return { status: r.status, body };
   },
+  signIn: () => renewSession(state.daemonId, authDeps()).then((s) => s.ok, () => false),
+  canSay: () => { const v = state.appState?.voice; return Boolean(v) && v.mode !== 'off' && !v.setup_needed && openQuestions(state.appState).length === 1; },
   refresh: () => refreshAppState(),
   onChange: () => {
     renderApprovals();
@@ -1179,6 +1181,7 @@ function resumeIfSuspended() {
 }
 
 async function init() {
+  $('debug-link').hidden = !onThisComputer(location.href);
   if (!(await authGate())) return; // pairing or the pair prompt is up
   const params = new URLSearchParams(location.search);
   state.gate.opts = gateOptions(params);

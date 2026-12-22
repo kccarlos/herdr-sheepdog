@@ -28,14 +28,16 @@ Make sure the daemon is running (`sheepdog start`), then open the factory page i
 http://127.0.0.1:7777/factory
 ```
 
-Use your configured `web.port` if you changed it from `7777`. `/factory` opens only directly on this computer ([remote-access.md](remote-access.md#security)).
+Use your configured `web.port` if you changed it from `7777`.
+
+**From a phone or another computer:** turn on phone access and pair that browser once by scanning the code ([browser.md](browser.md#open-it)), then follow **factory** at the top of the voice page. Every button works there too. A browser that is not paired sees no project, only how to pair. To cut one off, press **Revoke** on the setup page.
 
 Click **New project** to set up your repository:
 
 1. **Pick the folder** (or choose one under **folders sheepdog knows**) and write the **goal** in plain words.
 2. **Choose models** if you want anything other than the Claude defaults, and set **Tasks at once** (how many tasks run at once; default `5`).
 3. **Check this folder.** The **start checks** card verifies git, your chosen coding CLIs, GitHub access, your PR workflow, branch review rules, and base protection. A warning does not stop you; every failure shows a fix, and terminal commands (`run:` fixes) include a **Copy** button. If a failure is for a CLI you do not use, change the models above and click **Check again**.
-4. **Click Start the project and its agents** once no check fails. On a Mac, the first time you start a project or answer an ask from `/factory`, the page asks for a one-time browser pairing code ([remote-access.md](remote-access.md#pair-a-phone-or-a-browser)).
+4. **Click Start the project and its agents** once no check fails. The first time you start a project or answer an ask from `/factory`, the page asks for a one-time browser pairing code ([remote-access.md](remote-access.md#pair-a-phone-or-a-browser)).
 
 <p align="center">
   <img src="../assets/readme/factory/new-project.png" alt="The New project form on /factory: folder picker, goal, per-role model lists, max running, and start checks with fixes" width="760">
@@ -129,11 +131,11 @@ Whenever any project has an open ask, the **needs you** button in the top right 
 You can answer an open ask in four ways:
 
 1. **In Sheepdog.app (Mac).** Press **Answer…** on the ask's card in the Sheepdog panel in herdr-app. Sheepdog.app shows the question and its options; **Not now** (also Return and Escape) sends nothing. The first answer adds this Mac to sheepdog's paired devices, with no code.
-2. **On the card in `/factory` (Mac).** Click an option button on the card. If the browser is not paired yet, pair it with a one-time code from **Sheepdog.app** ([remote-access.md](remote-access.md#pair-a-phone-or-a-browser)), and your answer sends automatically.
+2. **On the card in `/factory`.** Click an option button on the card. A phone or another computer needs a browser you paired by scanning the code. On the computer itself, the first press asks for a pairing code ([remote-access.md](remote-access.md#pair-a-phone-or-a-browser)), then your answer sends automatically.
 3. **On the card in the iPhone or iPad app.** Factory asks arrive as push notifications and appear as question cards. Tap the notification to open the card and choose an option—factory notifications deliberately have no lock-screen **Approve** or **Decline** buttons ([phone.md](phone.md#notifications)).
 4. **By live voice.** While a voice session is live, sheepdog reads open asks with their options and recommendation. Say the option label, or *"option 1"* through *"option 3"* (*"first"* through *"third"*) to pick options 1–3 on any ask; bare numbers like *"1"* are not matched, and options 4 and above require the exact label. If more than one ask is open, name it too—a task ask is named by its task ID, and a project-wide ask by its project ID.
 
-On Linux (or a Mac without `Sheepdog.app`), answer from the paired iPhone or iPad app or by live voice. Typed chat messages and agents can never answer a gated ask ([how the factory stays safe](#how-the-factory-stays-safe)).
+On Linux (or a Mac without `Sheepdog.app`), run `sheepdog pair` in a terminal and paste the link it prints into the page, or answer from a paired phone or by live voice. Typed chat messages and agents can never answer a gated ask ([how the factory stays safe](#how-the-factory-stays-safe)).
 
 The Sheepdog panel in herdr-app shows an open ask too, but does not answer it itself: its card (behind **See question** when the panel is short) lists the options, and keys 1-9 do nothing while it is the first question. On a Mac with Sheepdog.app installed the card has **Answer…**, which opens the ask in Sheepdog.app; with an older Sheepdog.app it says "Get the latest Sheepdog.app (brew upgrade --cask sheepdog-app) to answer here". Elsewhere the card says to answer in one of the other ways. While the coordinator's terminal runs, the **Start with this plan?** card also says to say start there, with **Show the coordinator**.
 

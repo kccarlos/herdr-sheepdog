@@ -22,23 +22,23 @@ func activityState() ActivityState {
 
 func TestRegisterActivityChecks(t *testing.T) {
 	s, _ := newRelaySender(t, newFakeRelay(t), "")
-	if err := s.RegisterActivity("", tokAct, EnvProduction); err != ErrNoDevice {
+	if err := s.RegisterActivity("", tokAct, EnvProduction, false); err != ErrNoDevice {
 		t.Errorf("no device: %v", err)
 	}
-	if err := s.RegisterActivity("dev-1", "abc", EnvProduction); err != ErrBadToken {
+	if err := s.RegisterActivity("dev-1", "abc", EnvProduction, false); err != ErrBadToken {
 		t.Errorf("bad token: %v", err)
 	}
-	if err := s.RegisterActivity("dev-1", tokAct, "staging"); err != ErrBadEnvironment {
+	if err := s.RegisterActivity("dev-1", tokAct, "staging", false); err != ErrBadEnvironment {
 		t.Errorf("bad environment: %v", err)
 	}
-	if err := s.RegisterActivity("dev-1", strings.ToUpper(tokAct), EnvSandbox); err != nil {
+	if err := s.RegisterActivity("dev-1", strings.ToUpper(tokAct), EnvSandbox, false); err != nil {
 		t.Fatal(err)
 	}
 	if a := s.Activities(); len(a) != 1 || a[0].Token != tokAct || a[0].DeviceID != "dev-1" {
 		t.Errorf("activities = %+v", a)
 	}
 	// One per device: a new activity replaces the old one.
-	if err := s.RegisterActivity("dev-1", tokB, EnvSandbox); err != nil {
+	if err := s.RegisterActivity("dev-1", tokB, EnvSandbox, false); err != nil {
 		t.Fatal(err)
 	}
 	if a := s.Activities(); len(a) != 1 || a[0].Token != tokB {
@@ -59,7 +59,7 @@ func TestActivitiesPersist(t *testing.T) {
 	f := newFakeRelay(t)
 	dir := t.TempDir()
 	s, _ := newRelaySender(t, f, dir)
-	if err := s.RegisterActivity("dev-1", tokAct, EnvProduction); err != nil {
+	if err := s.RegisterActivity("dev-1", tokAct, EnvProduction, false); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.UpdateActivity(context.Background(), "dev-1", ActivityUpdate{State: activityState()}); err != nil {
@@ -76,7 +76,7 @@ func TestActivitiesPersist(t *testing.T) {
 	}
 
 	// Older than iOS keeps an activity: dropped on load.
-	_ = s2.RegisterActivity("dev-2", tokAct, EnvProduction)
+	_ = s2.RegisterActivity("dev-2", tokAct, EnvProduction, false)
 	later := time.Now().Add(ActivityLifetime + time.Minute)
 	s4, err := New(Config{Mode: ModeRelay, RelayURL: f.srv.URL, DataDir: dir, Client: f.srv.Client(), Now: func() time.Time { return later }}, nil)
 	if err != nil {
@@ -96,7 +96,7 @@ func TestActivityThroughRelaySealsTheRows(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.RegisterActivity("dev-1", tokAct, EnvProduction); err != nil {
+	if err := s.RegisterActivity("dev-1", tokAct, EnvProduction, false); err != nil {
 		t.Fatal(err)
 	}
 	stale := time.Unix(1_800_000_900, 0)
@@ -158,7 +158,7 @@ func TestActivityThroughRelaySealsTheRows(t *testing.T) {
 func TestActivityWithoutContentKeySendsCountsOnly(t *testing.T) {
 	f := newFakeRelay(t)
 	s, _ := newRelaySender(t, f, "")
-	if err := s.RegisterActivity("dev-1", tokAct, EnvProduction); err != nil {
+	if err := s.RegisterActivity("dev-1", tokAct, EnvProduction, false); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.UpdateActivity(context.Background(), "dev-1", ActivityUpdate{State: activityState()}); err != nil {
@@ -174,7 +174,7 @@ func TestActivityWithoutContentKeySendsCountsOnly(t *testing.T) {
 func TestActivityGoneAndEnd(t *testing.T) {
 	f := newFakeRelay(t)
 	s, _ := newRelaySender(t, f, "")
-	_ = s.RegisterActivity("dev-1", tokAct, EnvProduction)
+	_ = s.RegisterActivity("dev-1", tokAct, EnvProduction, false)
 	f.actStatus = []int{410}
 	if err := s.UpdateActivity(context.Background(), "dev-1", ActivityUpdate{State: activityState()}); err == nil {
 		t.Fatal("want an error")
@@ -182,7 +182,7 @@ func TestActivityGoneAndEnd(t *testing.T) {
 	if len(s.Activities()) != 0 {
 		t.Error("a gone token is kept")
 	}
-	_ = s.RegisterActivity("dev-1", tokAct, EnvProduction)
+	_ = s.RegisterActivity("dev-1", tokAct, EnvProduction, false)
 	if err := s.UpdateActivity(context.Background(), "dev-1", ActivityUpdate{State: activityState(), End: true, Dismissal: time.Unix(5, 0)}); err != nil {
 		t.Fatal(err)
 	}
@@ -195,6 +195,20 @@ func TestActivityGoneAndEnd(t *testing.T) {
 	}
 }
 
+// The relay's secret changed: the next update gets a new relay token.
+func TestActivityRelayTokenRenewedAfter401(t *testing.T) {
+	f := newFakeRelay(t)
+	s, _ := newRelaySender(t, f, "")
+	_ = s.RegisterActivity("dev-1", tokAct, EnvProduction, true)
+	f.actStatus = []int{401}
+	for range 2 {
+		_ = s.UpdateActivity(context.Background(), "dev-1", ActivityUpdate{State: activityState(), End: true})
+	}
+	if len(f.registers) != 2 || len(s.Activities()) != 0 {
+		t.Errorf("registers = %d, activities = %+v", len(f.registers), s.Activities())
+	}
+}
+
 // Straight to APNs: the liveactivity push type and topic, and the aps
 // payload iOS reads.
 func TestActivityDirectAPNs(t *testing.T) {
@@ -203,7 +217,7 @@ func TestActivityDirectAPNs(t *testing.T) {
 	if _, err := s.RegisterDevice(Registration{Token: tokA, Environment: EnvProduction, DeviceID: "dev-1"}); err != nil {
 		t.Fatal(err)
 	}
-	_ = s.RegisterActivity("dev-1", tokAct, EnvProduction)
+	_ = s.RegisterActivity("dev-1", tokAct, EnvProduction, false)
 	if err := s.UpdateActivity(context.Background(), "dev-1", ActivityUpdate{State: activityState(), Stale: time.Unix(99, 0)}); err != nil {
 		t.Fatal(err)
 	}
@@ -228,7 +242,7 @@ func TestActivityFitsAPNs(t *testing.T) {
 	f := newFakeRelay(t)
 	s, _ := newRelaySender(t, f, "")
 	_, _ = s.RegisterDevice(Registration{Token: tokA, Environment: EnvProduction, DeviceID: "dev-1"})
-	_ = s.RegisterActivity("dev-1", tokAct, EnvProduction)
+	_ = s.RegisterActivity("dev-1", tokAct, EnvProduction, false)
 	st := activityState()
 	for i := range st.Rows {
 		st.Rows[i].Agent = strings.Repeat("é", 32)

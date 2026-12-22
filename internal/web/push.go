@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"time"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/push"
 )
@@ -17,10 +18,16 @@ type PushService interface {
 	ForgetDevices(ids []string) error
 	Notify(push.Notification)
 	// Live Activity push tokens and updates (activity.go).
-	RegisterActivity(deviceID, token, environment string) error
+	RegisterActivity(deviceID, token, environment string, waitingOnly bool) error
 	ForgetActivity(deviceID string)
 	Activities() []push.Activity
 	UpdateActivity(ctx context.Context, deviceID string, u push.ActivityUpdate) error
+	// Push-to-start tokens (activity_start.go).
+	RegisterActivityStart(deviceID, token, environment string) error
+	ForgetActivityStart(deviceID string)
+	ActivityStarts() []push.Activity
+	ActivityStartSettled(a push.Activity)
+	StartActivity(ctx context.Context, a push.Activity, st push.ActivityState, stale time.Time) error
 }
 
 // pushRegisterRequest is the body of POST and DELETE /api/push/register.

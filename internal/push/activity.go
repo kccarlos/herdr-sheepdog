@@ -74,6 +74,13 @@ type Activity struct {
 	Environment string    `json:"environment"`
 	DeviceID    string    `json:"device_id"`
 	At          time.Time `json:"at"`
+	// WaitingOnly: no voice runs behind this banner, it only says who
+	// waits, so the daemon ends it when nobody does.
+	WaitingOnly bool `json:"waiting_only,omitempty"`
+	// StartedAt is when the daemon started this banner; for a start token,
+	// the banner it started, until the app speaks up again
+	// (activity_start.go).
+	StartedAt time.Time `json:"started_at,omitzero"`
 }
 
 // ActivitiesFile holds the registered activities under the data
@@ -89,11 +96,12 @@ const ActivityLifetime = 8 * time.Hour
 var ErrNoDevice = errors.New("a Live Activity needs a paired device")
 
 // activities holds the registered activities, persisted to path (""
-// keeps them in memory only). A token lives at most as long as the
-// activity (ActivityLifetime).
+// keeps them in memory only). A token lives at most life (0: until it is
+// forgotten).
 type activities struct {
 	mu   sync.Mutex
 	path string
+	life time.Duration
 	m    map[string]Activity // by device id
 }
 
@@ -116,7 +124,7 @@ func (a *activities) load(path string, now time.Time) {
 		return
 	}
 	for _, x := range list {
-		if x.DeviceID != "" && now.Sub(x.At) < ActivityLifetime {
+		if x.DeviceID != "" && (a.life == 0 || now.Sub(x.At) < a.life) {
 			a.m[x.DeviceID] = x
 		}
 	}
@@ -147,32 +155,55 @@ func (a *activities) saveLocked() {
 
 // RegisterActivity stores the activity push token of a paired device's
 // Live Activity.
-func (s *Sender) RegisterActivity(deviceID, token, environment string) error {
+func (s *Sender) RegisterActivity(deviceID, token, environment string, waitingOnly bool) error {
 	if s == nil {
 		return errors.New("push not available")
 	}
-	if deviceID == "" {
+	a := Activity{Token: token, Environment: environment, DeviceID: deviceID, WaitingOnly: waitingOnly}
+	if waitingOnly {
+		for _, st := range s.starts.list() {
+			if st.DeviceID == deviceID {
+				a.StartedAt = st.StartedAt
+			}
+		}
+	}
+	return s.putActivity(&s.acts, "push.activity.registered", a)
+}
+
+// putActivity checks a and stores it in set, one per device.
+func (s *Sender) putActivity(set *activities, event string, a Activity) error {
+	if a.DeviceID == "" {
 		return ErrNoDevice
 	}
-	tok, err := NormalizeToken(token)
+	tok, err := NormalizeToken(a.Token)
 	if err != nil {
 		return err
 	}
-	if environment != EnvProduction && environment != EnvSandbox {
+	if a.Environment != EnvProduction && a.Environment != EnvSandbox {
 		return ErrBadEnvironment
 	}
-	s.acts.mu.Lock()
-	defer s.acts.mu.Unlock()
-	if s.acts.m == nil {
-		s.acts.m = map[string]Activity{}
+	a.Token, a.At = tok, s.cfg.Now()
+	set.mu.Lock()
+	defer set.mu.Unlock()
+	for id, x := range set.m {
+		if x.Token == tok && id != a.DeviceID {
+			delete(set.m, id) // the phone was paired again
+		}
 	}
-	old, had := s.acts.m[deviceID]
-	if had && old.Token == tok && old.Environment == environment {
-		return nil
+	old := set.m[a.DeviceID]
+	if a.StartedAt.IsZero() && old.WaitingOnly == a.WaitingOnly {
+		a.StartedAt = old.StartedAt // a new token does not make it a new banner
 	}
-	s.acts.m[deviceID] = Activity{Token: tok, Environment: environment, DeviceID: deviceID, At: s.cfg.Now()}
-	s.acts.saveLocked()
-	s.log.Log(logSource, "push.activity.registered", "", map[string]any{"token_tail": tokenTail(tok), "environment": environment})
+	if old.Token == tok && old.Environment == a.Environment {
+		if old.WaitingOnly == a.WaitingOnly {
+			return nil
+		}
+		// The voice took the banner over: the same activity.
+		a.At, a.RelayToken = old.At, old.RelayToken
+	}
+	set.m[a.DeviceID] = a
+	set.saveLocked()
+	s.log.Log(logSource, event, "", map[string]any{"token_tail": tokenTail(tok), "environment": a.Environment})
 	return nil
 }
 
@@ -181,11 +212,17 @@ func (s *Sender) ForgetActivity(deviceID string) {
 	if s == nil {
 		return
 	}
-	s.acts.mu.Lock()
-	defer s.acts.mu.Unlock()
-	if _, ok := s.acts.m[deviceID]; ok {
-		delete(s.acts.m, deviceID)
-		s.acts.saveLocked()
+	s.acts.forget(deviceID, "")
+}
+
+// forget drops a device's token; with token set, only while it is still
+// that one (the app may have registered another during a request).
+func (a *activities) forget(deviceID, token string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if cur, ok := a.m[deviceID]; ok && (token == "" || cur.Token == token) {
+		delete(a.m, deviceID)
+		a.saveLocked()
 	}
 }
 
@@ -194,11 +231,15 @@ func (s *Sender) Activities() []Activity {
 	if s == nil {
 		return nil
 	}
-	s.acts.mu.Lock()
-	defer s.acts.mu.Unlock()
-	out := make([]Activity, 0, len(s.acts.m))
-	for _, a := range s.acts.m {
-		out = append(out, a)
+	return s.acts.list()
+}
+
+func (a *activities) list() []Activity {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	out := make([]Activity, 0, len(a.m))
+	for _, x := range a.m {
+		out = append(out, x)
 	}
 	return out
 }
@@ -249,7 +290,7 @@ func (s *Sender) UpdateActivity(ctx context.Context, deviceID string, u Activity
 	p := map[string]any{"mode": s.cfg.Mode, "token_tail": tokenTail(a.Token), "event": body.Event, "priority": body.Priority, "waiting": state.Waiting}
 	var status int
 	if s.cfg.Mode == ModeRelay {
-		status, err = s.activityRelay(ctx, &a, body)
+		status, err = s.activityRelay(ctx, &s.acts, a, body)
 	} else {
 		status, err = s.activityAPNs(ctx, a, body)
 	}
@@ -260,13 +301,13 @@ func (s *Sender) UpdateActivity(ctx context.Context, deviceID string, u Activity
 		}
 		s.log.Log(logSource, "push.activity.failed", "", p)
 		if status == http.StatusGone {
-			s.ForgetActivity(deviceID)
+			s.acts.forget(deviceID, a.Token)
 		}
 		return err
 	}
 	s.log.Log(logSource, "push.activity.sent", "", p)
 	if u.End {
-		s.ForgetActivity(deviceID)
+		s.acts.forget(deviceID, a.Token)
 	}
 	return nil
 }
@@ -314,11 +355,16 @@ type activityBody struct {
 	StaleDate     int64         `json:"stale_date,omitempty"`
 	DismissalDate int64         `json:"dismissal_date,omitempty"`
 	Priority      int           `json:"priority"`
+	// A start's own fields.
+	AttributesType string            `json:"attributes_type,omitempty"`
+	Attributes     map[string]string `json:"attributes,omitempty"`
+	Alert          map[string]string `json:"alert,omitempty"`
 }
 
 // activityRelay sends through the relay, getting a relay token for the
-// activity token first (the relay seals it like a device token).
-func (s *Sender) activityRelay(ctx context.Context, a *Activity, body activityBody) (int, error) {
+// activity token first (the relay seals it like a device token). set is
+// where a is stored.
+func (s *Sender) activityRelay(ctx context.Context, set *activities, a Activity, body activityBody) (int, error) {
 	if a.RelayToken == "" {
 		rt, err := s.relay.register(ctx, a.Token, a.Environment, s.cfg.BundleID)
 		if err != nil {
@@ -329,21 +375,29 @@ func (s *Sender) activityRelay(ctx context.Context, a *Activity, body activityBo
 			return 0, err
 		}
 		a.RelayToken = rt
-		s.acts.mu.Lock()
-		if cur, ok := s.acts.m[a.DeviceID]; ok && cur.Token == a.Token {
-			cur.RelayToken = rt
-			s.acts.m[a.DeviceID] = cur
-			s.acts.saveLocked()
-		}
-		s.acts.mu.Unlock()
+		set.update(a.DeviceID, a.Token, func(x *Activity) { x.RelayToken = rt })
 	}
 	body.RelayToken = a.RelayToken
 	_, err := s.relay.do(ctx, "/v1/activity", body)
 	var re *relayError
 	if errors.As(err, &re) {
+		if re.status == http.StatusUnauthorized { // another relay, or a new relay secret
+			set.update(a.DeviceID, a.Token, func(x *Activity) { x.RelayToken = "" })
+		}
 		return re.status, err
 	}
 	return 0, err
+}
+
+// update applies fn to a device's entry; token is as in forget.
+func (a *activities) update(deviceID, token string, fn func(*Activity)) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if cur, ok := a.m[deviceID]; ok && (token == "" || cur.Token == token) {
+		fn(&cur)
+		a.m[deviceID] = cur
+		a.saveLocked()
+	}
 }
 
 // activityAPNs sends straight to APNs (mode apns).
@@ -354,6 +408,9 @@ func (s *Sender) activityAPNs(ctx context.Context, a Activity, body activityBody
 	}
 	if body.DismissalDate != 0 {
 		aps["dismissal-date"] = body.DismissalDate
+	}
+	if body.Event == "start" {
+		aps["input-push-token"], aps["attributes-type"], aps["attributes"], aps["alert"] = 1, body.AttributesType, body.Attributes, body.Alert
 	}
 	payload, err := json.Marshal(map[string]any{"aps": aps})
 	if err != nil {
@@ -393,6 +450,10 @@ func (s *Sender) activityAPNs(ctx context.Context, a Activity, body activityBody
 		if resp.StatusCode == http.StatusForbidden && r.Reason == "ExpiredProviderToken" && !fresh {
 			continue
 		}
-		return resp.StatusCode, fmt.Errorf("apns: HTTP %d: %s", resp.StatusCode, r.Reason)
+		status := resp.StatusCode
+		if r.Reason == "BadDeviceToken" {
+			status = http.StatusGone // as final
+		}
+		return status, fmt.Errorf("apns: HTTP %d: %s", resp.StatusCode, r.Reason)
 	}
 }
