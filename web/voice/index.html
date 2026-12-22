@@ -43,7 +43,7 @@ if (new URLSearchParams(location.search).get('dev') === '1') {
     <header class="top">
       <span class="logo" aria-hidden="true"></span>
       <div class="grow"><h1 id="now-title" tabindex="-1">Sheepdog</h1><p class="mu sm cut"><span id="link" class="live wait" role="status">Connecting</span></p></div>
-      <a id="settings-link" class="ib" href="/setup" target="_blank" rel="noopener" aria-label="Settings" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.700"/><circle cx="8" cy="17" r="2.700"/></svg></a>
+      <button class="ib" data-go="settings" aria-label="Settings"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.700"/><circle cx="8" cy="17" r="2.700"/></svg></button>
     </header>
     <div class="scroll">
       <div id="offline" class="toast" role="status" hidden>
@@ -80,6 +80,13 @@ if (new URLSearchParams(location.search).get('dev') === '1') {
       <div class="grow"><h1 id="factory-title" class="cut" tabindex="-1"></h1><p id="factory-state" class="mu sm cut"></p></div>
     </header>
     <div id="factory-body" class="scroll"></div>
+  </section>
+  <section class="pane settings" aria-labelledby="settings-title">
+    <header class="top">
+      <button id="settings-back" class="ib back" data-go="now" aria-label="Back"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><span id="settings-back-n"></span></button>
+      <h1 id="settings-title" class="grow" tabindex="-1">Settings</h1>
+    </header>
+    <div class="scroll"><div id="settings-body"></div><p class="acts"><a id="settings-link" class="pill2 quiet" href="/setup" target="_blank" rel="noopener" hidden>Open Setup</a></p></div>
   </section>
   <div class="dock">
     <div id="ask-chat"></div>

@@ -600,3 +600,16 @@ test('nothing is drawn anew under a finger: its tap would be lost', async (t) =>
   await page.settled();
   assert.match(page.body(), /Tags/);
 });
+
+test('Settings opens as a screen of the app, and back leads to the list', async (t) => {
+  const page = await boot(t, HERE);
+  page.click({ go: 'settings' });
+  await page.settled();
+  page.press('1', { timeStamp: performance.now() + 5000 });
+  await page.settled();
+  assert.deepEqual([card(page), page.answers], ['', []]); // a phone has no room for the question
+  assert.deepEqual([page.els['app-main'].dataset.v, location.hash], ['settings', '#settings']);
+  assert.ok(page.calls.includes('/api/devices/self'));
+  page.click({ go: 'now' });
+  assert.equal(page.els['app-main'].dataset.v, 'now');
+});

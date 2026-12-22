@@ -128,7 +128,7 @@ export function put(el, make) {
   el.innerHTML = html;
   for (const id of open) el.querySelector(`details[data-d="${id}"]`)?.setAttribute('open', '');
   if (at) {
-    const same = [...el.querySelectorAll('button, summary')].find((b) => at.length && !b.disabled && at.every(([k, v]) => b.dataset[k] === v));
+    const same = [...el.querySelectorAll('button, summary, select')].find((b) => at.length && !b.disabled && at.every(([k, v]) => b.dataset[k] === v));
     (same || el.querySelector('[tabindex="-1"]'))?.focus({ preventScroll: true });
   }
   return true;

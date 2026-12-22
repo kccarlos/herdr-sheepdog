@@ -15,6 +15,7 @@ import { voiceKeyAction } from './shortcuts.js';
 import { coalesce, joinLive, joinPage, keepEvents, micProblem, readActivity } from './model.js';
 import { createUI } from './ui.js';
 import { createFactory } from './factory.js';
+import { createSettings } from './settings.js';
 import { applyUpdateBanner } from '/static/update-banner.js';
 
 const $ = (id) => document.getElementById(id);
@@ -1420,7 +1421,8 @@ function startApp() {
   $('btn-try').addEventListener('click', () => { refreshAppState(); openEventsStream(); });
   fetch('/api/hello').then((r) => r.json()).then((h) => { state.host = h.computer?.name || ''; render(); }).catch(() => {});
   const factory = createFactory({ state, read, authedFetch, authDeps, tell: (text) => ui.tell(text), changed: () => render() });
-  ui = createUI({ state, approvals, openCard, say, loadOlder, retry: retryTyped, factory });
+  const settings = createSettings({ state, authedFetch, tell: (text) => ui.tell(text), refresh: () => refreshAppState() });
+  ui = createUI({ state, approvals, openCard, say, loadOlder, retry: retryTyped, factory, settings });
   loadConversation();
   wireHold();
   wireMark();

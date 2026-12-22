@@ -13,7 +13,7 @@ const REDRAW_TICKS = 300; // of 100 ms: "6 min" becomes "7 min"
 
 const decoded = (s) => { try { return decodeURIComponent(s); } catch (_) { return s; } };
 
-export function createUI({ state, approvals, openCard, say, loadOlder, retry, factory }) {
+export function createUI({ state, approvals, openCard, say, loadOlder, retry, factory, settings }) {
   const wide = window.matchMedia?.('(min-width: 720px)') || { matches: false };
   let picked = ''; // the question on the screen stays there until the user turns to another
   let shown = null; // that question, while its options can be pressed
@@ -37,8 +37,9 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry, fa
     if (focus) $(view + '-title').focus();
   }
   function show(to = location.hash.slice(1) || 'now') {
-    view = /^factory(\/|$)/.test(to) ? 'factory' : to === 'chat' ? to : 'now';
+    view = /^factory(\/|$)/.test(to) ? 'factory' : /^(chat|settings)$/.test(to) ? to : 'now';
     factory.open(view === 'factory' ? decoded(to.slice(8)) : null);
+    settings.open(view === 'settings');
     atEnd = true;
     $('app-main').dataset.v = view;
     paint();
@@ -48,6 +49,7 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry, fa
   function questions() {
     if (shown && !openQuestions(state.appState).some((q) => q.id === shown.id)) approvals.settle(shown);
     const all = approvals.cards(state.appState);
+    if (view === 'settings' && !wide.matches) return { all, at: -1 }; // the back button counts them
     // A project's page has its own question, and no other.
     if (factory.id()) return { all, at: all.findIndex((c) => c.pending.factory?.project === factory.id()) };
     return { all, at: Math.max(all.findIndex((c) => c.pending.id === picked), 0) };
@@ -157,6 +159,7 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry, fa
       return state.offline && !app ? '' : nowList({ app, asked: all.map((c) => c.pending), last: read.filter((r) => r.k !== 'day').at(-1), others: wide.matches ? otherQuestions(list.filter((c) => c.phase === 'open')) : '' });
     });
     factory.paint();
+    settings.paint();
     paintLink();
     keepFocus(had);
     tellNews(card);
@@ -172,7 +175,7 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry, fa
     $('offline-seen').textContent = state.seenAt ? `What you saw at ${clock(state.seenAt)}:` : '';
     $('rest').classList.toggle('stale', state.offline);
     const n = openQuestions(state.appState).length;
-    for (const id of ['back', 'factory-back']) {
+    for (const id of ['back', 'factory-back', 'settings-back']) {
       $(id + '-n').textContent = n || '';
       $(id).setAttribute('aria-label', n ? `Back, ${n === 1 ? '1 question waits' : n + ' questions wait'}` : 'Back');
     }
