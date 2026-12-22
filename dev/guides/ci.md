@@ -189,7 +189,8 @@ uploads every test's time, outcome and retry as the
 for `go test -race -json` (the slowest 20 tests and packages, tests over
 1 s; `go-test-times-<attempt>`) and lists every sleep (`Task.sleep`,
 `sleep(`, `time.Sleep`, `RunLoop.run`) and yield wait (`Task.yield`,
-`runtime.Gosched`) in test code as a warning. A `// slow: <reason>` line
+`runtime.Gosched`) in test code as a warning, and every
+`expectation(for:evaluatedWith:)` on an element's label or value (use `waitForText`). A `// slow: <reason>` line
 directly above a test func exempts it from the budget, and `// slow:` or
 `// sleep-ok: <reason>` on or above a wait exempts the wait. So does the poll interval of a loop that already ends on a state or a deadline (`bounded_poll` in `scripts/testreport.py`; the rule is in [testing.md](testing.md#checked-by-ci)). These are
 reports; on a PR the [test gates](#test-gates) fail on the part of them that

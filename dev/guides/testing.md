@@ -126,7 +126,8 @@ A test must not depend on timing, order, speed, the network, the clock or this
 machine: wait for a state that lasts instead of sleeping, and use a fake clock
 and its own temporary folder. UI tests tap through the helpers in
 `ios/Tests/SheepdogUITests/PaneSwitch.swift` (`tapWhenTappable`,
-`tapMenuItem(until:)`, `typeWhenFocused`). Run a new or changed
+`tapMenuItem(until:)`, `typeWhenFocused`) and wait for a label or value with
+`waitForText` (`WaitForText.swift`). Run a new or changed
 timing-sensitive or UI test several times before you call it done.
 
 ### Checked by CI
