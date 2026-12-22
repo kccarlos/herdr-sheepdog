@@ -58,15 +58,17 @@ protocol ChimePlayer: AnyObject {
     var currentTime: TimeInterval { get set }
     func prepareToPlay() -> Bool
     func play() -> Bool
+    func stop()
 }
 
 extension AVAudioPlayer: ChimePlayer {}
 
 /// Plays the chime without ever blocking the caller. Creating, preparing and
 /// starting an `AVAudioPlayer` are synchronous calls to the audio service; on
-/// a cloud Mac's simulator `prepareToPlay` waited for a lock there for tens of
-/// seconds, and on the main thread that froze the app (2026-12-21). So every
-/// call to the player is made on one private serial queue.
+/// a cloud Mac's simulator the main thread was found waiting for a lock in
+/// `prepareToPlay`, 15 and 50 s after launch, and the app was frozen
+/// (2026-12-21). So every call to the player is made on one private serial
+/// queue. Questions behind a stuck call wait there and are dropped as late.
 final class NeedsYouChime: @unchecked Sendable {
     /// A chime later than this is dropped. It goes with a haptic of under half
     /// a second: past about a second it no longer reads as the same cue, and
@@ -78,11 +80,6 @@ final class NeedsYouChime: @unchecked Sendable {
     private let now: () -> ContinuousClock.Instant
     /// Only used on `queue`.
     private var player: ChimePlayer?
-    private let lock = NSLock()
-    /// When the newest chime not yet played or dropped was asked for (under
-    /// `lock`). While it is set, one block is on the queue, and a further
-    /// question only moves the time: nothing piles up behind a stuck call.
-    private var asked: ContinuousClock.Instant?
 
     init(queue: DispatchQueue = DispatchQueue(label: "sheepdog.needs-you-chime", qos: .userInitiated),
          now: @escaping () -> ContinuousClock.Instant = { .now },
@@ -93,23 +90,20 @@ final class NeedsYouChime: @unchecked Sendable {
     }
 
     func play() {
-        let alreadyQueued = lock.withLock {
-            defer { asked = now() }
-            return asked != nil
+        let asked = now()
+        queue.async { [self] in
+            if player == nil { player = makePlayer() }
+            guard let player else { return }
+            _ = player.prepareToPlay()
+            guard now() - asked <= Self.latest else {
+                // Preparing took the audio hardware; only stop() gives it
+                // back when nothing plays.
+                player.stop()
+                return
+            }
+            player.currentTime = 0
+            _ = player.play()
         }
-        if !alreadyQueued { queue.async { self.playUnlessLate() } }
-    }
-
-    private func playUnlessLate() {
-        if player == nil { player = makePlayer() }
-        _ = player?.prepareToPlay()
-        let asked = lock.withLock {
-            defer { self.asked = nil }
-            return self.asked
-        }
-        guard let player, let asked, now() - asked <= Self.latest else { return }
-        player.currentTime = 0
-        _ = player.play()
     }
 
     private static func audioPlayer() -> ChimePlayer? {

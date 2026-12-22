@@ -6,13 +6,16 @@ import XCTest
 @MainActor
 final class NeedsYouChimeTests: XCTestCase {
     /// On a cloud Mac's simulator `prepareToPlay` waited for the audio service
-    /// for tens of seconds, on the main thread, and the app froze whenever a
-    /// question arrived (samples of 2026-12-21).
+    /// on the main thread, and the app froze whenever a question arrived
+    /// (samples of 2026-12-21).
     func testAStuckPlayerDoesNotHoldTheMainThreadAndItsLateChimeIsDropped() {
         let player = StuckPlayer()
         let queue = DispatchQueue(label: "NeedsYouChimeTests")
         var time = ContinuousClock.now
-        let chime = NeedsYouChime(queue: queue, now: { time }, makePlayer: { player })
+        let chime = NeedsYouChime(queue: queue, now: { time }, makePlayer: {
+            player.touched()
+            return player
+        })
 
         // Both return while the preparation is stuck: it is released below.
         chime.play()
@@ -20,41 +23,61 @@ final class NeedsYouChimeTests: XCTestCase {
         time += .seconds(2)
         player.release()
         queue.sync {}
-        XCTAssertFalse(player.heldMainThread, "the player blocks: never on the main thread")
-        XCTAssertEqual(player.plays, 0, "a chime two seconds late is dropped")
-        XCTAssertEqual(player.preparations, 1, "the second question did not queue up behind the stuck call")
+        XCTAssertFalse(player.usedOnMainThread, "creating, preparing, playing and stopping can block: never on the main thread")
+        XCTAssertFalse(player.gaveUp, "play() waited for the stuck player")
+        XCTAssertEqual(player.plays, 0, "chimes two seconds late are dropped")
+        XCTAssertFalse(player.holdsHardware, "a dropped chime gives the audio hardware back")
 
-        // Stuck again, but the newest question is recent when it ends.
+        // Stuck again: the older question is late when it ends, the newer not.
+        player.stick()
         chime.play()
         time += .seconds(2)
         chime.play()
         player.release()
         queue.sync {}
-        XCTAssertEqual(player.plays, 1, "one chime, for the newest question")
+        XCTAssertEqual(player.plays, 1, "only the question that is not late chimes")
     }
 }
 
 /// A player whose preparation blocks until the test releases it.
 private final class StuckPlayer: ChimePlayer {
+    /// A turnstile: whoever passes lets the next one pass.
     private let gate = DispatchSemaphore(value: 0)
-    private(set) var heldMainThread = false
-    private(set) var preparations = 0
+    private(set) var usedOnMainThread = false
+    private(set) var gaveUp = false
+    private(set) var holdsHardware = false
     private(set) var plays = 0
     var currentTime: TimeInterval = 0
 
     func release() { gate.signal() }
+    /// Only after a `release()` and with nothing on the queue.
+    func stick() { gate.wait() }
+
+    func touched() {
+        if Thread.isMainThread { usedOnMainThread = true }
+    }
 
     func prepareToPlay() -> Bool {
-        preparations += 1
-        // On the main thread nobody could release it: record the freeze
-        // instead of hanging the test run.
-        if Thread.isMainThread { heldMainThread = true } else { gate.wait() }
+        touched()
+        holdsHardware = true
+        // Nobody can release it while the main thread waits, here or for
+        // another thread: record that and go on, so the test fails instead
+        // of hanging. The limit is reached only in that case.
+        if !Thread.isMainThread {
+            if gate.wait(timeout: .now() + 30) == .timedOut { gaveUp = true } else { gate.signal() }
+        }
         return true
     }
 
     func play() -> Bool {
+        touched()
         plays += 1
         return true
+    }
+
+    func stop() {
+        touched()
+        holdsHardware = false
     }
 }
 #endif
