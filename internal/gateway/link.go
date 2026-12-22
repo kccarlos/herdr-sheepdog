@@ -168,10 +168,28 @@ func (l *Link) State() State {
 
 func (l *Link) saveLocked() error {
 	err := factory.WriteJSON(l.path, l.book)
-	if l.unsaved = err != nil; l.unsaved {
+	if err != nil && !l.unsaved {
 		l.c.Log.Log("mcp", "mcp.save_error", "", msg{"error": err.Error()})
 	}
+	l.unsaved = err != nil
 	return err
+}
+
+// saveAgain tries what could not be saved until it is, whatever the link does.
+func (l *Link) saveAgain(ctx context.Context) {
+	t := time.NewTicker(tick)
+	defer t.Stop()
+	for ctx.Err() == nil {
+		select {
+		case <-ctx.Done():
+		case <-t.C:
+			l.mu.Lock()
+			if l.unsaved {
+				_ = l.saveLocked()
+			}
+			l.mu.Unlock()
+		}
+	}
 }
 
 // moment is one instant on two clocks: the first stops while the computer sleeps, the
@@ -198,6 +216,7 @@ func (l *Link) wantedLocked() bool {
 
 // Run dials while the link is wanted, until ctx ends.
 func (l *Link) Run(ctx context.Context) {
+	go l.saveAgain(ctx)
 	wait := retryMin
 	for ctx.Err() == nil {
 		if !l.wanted() {

@@ -105,7 +105,10 @@ func (w *world) Log(source, typ, pane string, payload any) {
 	}
 }
 
-func (w *world) Status(context.Context, mcp.Caller) (mcp.Status, error) {
+func (w *world) Status(_ context.Context, by mcp.Caller) (mcp.Status, error) {
+	if by.Site != "claude.ai" {
+		w.t.Errorf("asked by %+v", by) // a plan's card shows it
+	}
 	if w.hold != nil {
 		<-w.hold
 	}

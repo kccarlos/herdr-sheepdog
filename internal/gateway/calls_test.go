@@ -131,6 +131,14 @@ func TestTheGatewayFillsNothing(t *testing.T) {
 		if _, err := os.Stat(w.l.path); err == nil {
 			t.Error("saved, and nothing of ours changed")
 		}
+		_ = w.l.Disconnect(context.Background(), one)
+		_ = os.Remove(w.l.path)
+		for _, again := range [][]msg{list(one, one), list(one), list(one, one)} {
+			p.say(msg{"type": "connections", "connections": again})
+		}
+		if _, err := os.Stat(w.l.path); err == nil {
+			t.Error("saved, because one we ended is listed twice")
+		}
 		p.say(msg{"type": "connections", "connections": append(many, many...)})
 		p = w.link(one)
 		p.say(msg{"type": "connections", "connections": list(one, strings.Repeat("x", 1000))})
@@ -158,23 +166,39 @@ func TestAPanicEndsOnlyTheQuestion(t *testing.T) {
 	})
 }
 
-func TestADisconnectThatCannotBeSaved(t *testing.T) {
+func TestWhatCannotBeSavedIsTriedAgain(t *testing.T) {
 	in(t, connected(one), func(w *world) {
-		w.link(one)
-		_ = os.Remove(w.l.path)
-		_ = os.MkdirAll(filepath.Join(w.l.path, "in the way"), 0o700)
-		for range 2 {
-			if err := w.l.Disconnect(context.Background(), one); err != errUnsaved {
-				t.Fatalf("not saved: %v", err)
-			}
-			w.has("")
+		p := w.link(one)
+		block := func() { _ = os.RemoveAll(w.l.path); _ = os.MkdirAll(filepath.Join(w.l.path, "in the way"), 0o700) }
+		saved := func() bool {
+			_ = os.RemoveAll(filepath.Join(w.l.path, "in the way"))
+			_ = os.Remove(w.l.path)
+			w.quiet(tick + time.Second)
+			raw, err := os.ReadFile(w.l.path)
+			return err == nil && !strings.Contains(string(raw), "claude")
 		}
+		block()
+		if err := w.l.Disconnect(context.Background(), one); err != errUnsaved {
+			t.Fatalf("not saved: %v", err)
+		}
+		w.has("")
+		w.refuse.Store(503)
+		_ = p.CloseNow()
+		w.quiet(time.Hour)
+		w.mu.Lock()
+		told := strings.Count(w.logs, "mcp.save_error")
+		w.mu.Unlock()
+		if !saved() || told != 1 {
+			t.Errorf("not saved by itself while the gateway is away, or told %d times", told)
+		}
+		w.refuse.Store(0)
+		p = w.link(one)
+		block()
+		p.say(msg{"type": "connections", "connections": list()})
 		_ = os.RemoveAll(w.l.path)
-		if err := w.l.Disconnect(context.Background(), one); err != nil {
-			t.Fatal(err)
-		}
-		if raw, _ := os.ReadFile(w.l.path); strings.Contains(string(raw), "claude") || w.l.Disconnect(context.Background(), one) == nil {
-			t.Errorf("saved %s", raw)
+		p.say(msg{"type": "connections", "connections": list()})
+		if _, err := os.Stat(w.l.path); err != nil {
+			t.Error("the same list again does not save what was not")
 		}
 	})
 }

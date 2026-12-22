@@ -125,20 +125,26 @@ func (l *Link) compare(ctx context.Context, conn *websocket.Conn, theirs []liste
 			ours = append(slices.DeleteFunc(ours, func(c Connection) bool { return c.Assistant == t.Assistant }), Connection{t.ID, t.Assistant, l.now().wall})
 		}
 	}
-	var cut, tell []string
+	cut := slices.Clone(l.book.Cut)
+	for _, c := range l.book.Connections {
+		if !in(ours, c.ID) {
+			cut = append(cut, c.ID)
+		}
+	}
+	cut = slices.DeleteFunc(cut, func(id string) bool { // our own ids only, in our order
+		return !slices.ContainsFunc(theirs, func(t listed) bool { return t.ID == id })
+	})
+	var tell []string
 	for _, t := range theirs {
 		if in(ours, t.ID) {
 			continue
-		}
-		if in(l.book.Connections, t.ID) || slices.Contains(l.book.Cut, t.ID) {
-			cut = append(cut, t.ID)
 		}
 		if !l.told[t.ID] {
 			l.told[t.ID] = true
 			tell = append(tell, t.ID)
 		}
 	}
-	if !slices.Equal(ours, l.book.Connections) || !slices.Equal(cut, l.book.Cut) {
+	if l.unsaved || !slices.Equal(ours, l.book.Connections) || !slices.Equal(cut, l.book.Cut) {
 		l.book.Connections, l.book.Cut = ours, cut
 		_ = l.saveLocked()
 	}
@@ -151,18 +157,17 @@ func (l *Link) compare(ctx context.Context, conn *websocket.Conn, theirs []liste
 	return nil
 }
 
-var errUnsaved = errors.New("it is disconnected now, but that could not be saved, so it would be back after a restart: check the disk, then press Disconnect again")
+var errUnsaved = errors.New("it is disconnected, but that could not be saved yet: is the disk full? Sheepdog keeps trying")
 
-// Disconnect ends a connection here at once, then there. Not saved: the same press tries again.
+// Disconnect ends a connection here at once, then there: now, or when the gateway answers again.
 func (l *Link) Disconnect(ctx context.Context, id string) error {
 	l.mu.Lock()
 	i := slices.IndexFunc(l.book.Connections, func(c Connection) bool { return c.ID == id })
-	if i >= 0 {
-		l.book.Connections, l.book.Cut = slices.Delete(l.book.Connections, i, i+1), append(l.book.Cut, id)
-	} else if !l.unsaved {
+	if i < 0 {
 		l.mu.Unlock()
 		return ErrUnknown
 	}
+	l.book.Connections, l.book.Cut = slices.Delete(l.book.Connections, i, i+1), append(l.book.Cut, id)
 	err, conn := l.saveLocked(), l.conn
 	if conn != nil {
 		l.told[id] = true
