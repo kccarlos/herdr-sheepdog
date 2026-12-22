@@ -98,6 +98,7 @@ type Engine struct {
 	logClean          map[string]bool                                   // true after TrimLog + state write-back succeeded under mu
 	git               *world.Git
 	mu                sync.Mutex
+	idMu              sync.Mutex // held while a folder's project id is read and made; its git calls stay out of mu
 	projectHeadsOnce  sync.Once
 	projectHeadsMu    sync.RWMutex
 	projectHeads      map[string]ProjectHead
@@ -264,11 +265,11 @@ func (e *Engine) Start(folder, goal string, maxRunning int) error {
 
 // StartSet starts folder with goal, applying Top settings in set at a first start only (SE10).
 func (e *Engine) StartSet(folder, goal string, set map[string]string) error {
-	return e.startSet(folder, goal, set, nil)
+	return e.startSet(folder, goal, "", set, nil)
 }
 
-// startSet is StartSet; admit, when set, sees the stored project under e.mu and may refuse.
-func (e *Engine) startSet(folder, goal string, set map[string]string, admit func(id string, s flow.State) error) error {
+// startSet is StartSet; plan is the id of an assistant's plan, and admit, when set, sees the stored project under e.mu and may refuse.
+func (e *Engine) startSet(folder, goal, plan string, set map[string]string, admit func(id string, s flow.State) error) error {
 	folder, goal = strings.TrimSpace(folder), strings.TrimSpace(goal)
 	if folder == "" || goal == "" {
 		return errors.New("folder and goal are required")
@@ -305,9 +306,11 @@ func (e *Engine) startSet(folder, goal string, set map[string]string, admit func
 	if len(failed) > 0 {
 		return &StartChecksError{Msg: fmt.Sprintf("not starting; fix these first (sheepdog factory doctor %s shows every check):\n%s", folder, strings.Join(failed, "\n")), Results: results}
 	}
+	e.idMu.Lock() // before the timeout starts, so waiting here costs none of it
 	ctx, cancel := context.WithTimeout(context.Background(), lockGitTimeout)
 	defer cancel()
 	root, id, err := e.git.RepoProject(ctx, folder, true)
+	e.idMu.Unlock()
 	if err != nil {
 		return err
 	}
@@ -344,6 +347,7 @@ func (e *Engine) startSet(folder, goal string, set map[string]string, admit func
 	}
 	if goal != s.Project.Goal {
 		s.Project.GoalGen++
+		s.Project.Plan, s.Project.PlanTasks = plan, len(s.Tasks)
 	}
 	requeueNewGoal := s.Project.Goal != "" && goal != s.Project.Goal && (len(s.Tasks) > 0 || s.Project.RunID != "" || flow.HasNewGoalWake(s.Project.Wakes))
 	if requeueNewGoal {
