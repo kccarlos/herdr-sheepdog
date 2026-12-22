@@ -27,11 +27,16 @@ export const REFUSED = {
   client: "This sign-in does not go back to the assistant you chose in Sheepdog.",
   invalid: "This page has expired or was already used. Press Connect in the assistant again.",
   unreadable: "The assistant could not be checked just now. Start again in Sheepdog.",
-  tries: "Too many tries. Start again in Sheepdog; after 10 tries, wait a day.",
+  pages: "This page was opened 10 times today. Wait a day, then start again in Sheepdog.",
 } as const;
 export type Refusal = keyof typeof REFUSED;
 
 export const refuse = (why: Refusal) => page(403, "Not connected", `<p>${REFUSED[why]}</p>`);
+
+export function startPage(assistant: string, computer: string): Response {
+  const body = `<p>Do this in the browser where you use ${esc(assistant)}.</p><form method="post"><button>Continue to ${esc(assistant)}</button></form>`;
+  return page(200, `Connect ${esc(assistant)} to ${esc(computer)}`, body);
+}
 
 export function allowPage(assistant: string, computer: string, host: string, handle: string, headers: Headers): Response {
   return page(

@@ -49,10 +49,11 @@ async function send(path: string, init: RequestInit = {}, over: Partial<Env> = {
 const cookies = (r: Answer) => r.headers.getSetCookie().map((c) => c.split(";")[0]).filter((c) => !c.endsWith("="));
 const form = (o: Record<string, string>, jar: string[] = []) => ({ method: "POST", body: new URLSearchParams(o), headers: { Cookie: jar.join("; ") } });
 
-/** Presses Connect in Sheepdog and opens the one-time link. */
+const go = (link: string, over: Partial<Env> = {}) => send(link, { method: "POST" }, over);
+/** Presses Connect in Sheepdog, opens the one-time link and presses Continue. */
 async function press(): Promise<string[]> {
   const link = await computer().open("claude", NAME);
-  const jar = cookies(await send(link));
+  const jar = cookies(await go(link));
   secrets.push(link.split("/")[3], jar[0].split("=")[1]);
   return jar;
 }
@@ -149,14 +150,14 @@ it("uses a code once when it comes twice at the same moment", async () => {
   expect([(await first).status, (await second).status]).toEqual([200, 400]);
 });
 
-it("uses a start link once when it is opened twice at the same moment, and for 15 minutes", async () => {
+it("uses a start link once when Continue is pressed twice at the same moment, and for 15 minutes", async () => {
   const link = await computer().open("claude", NAME);
-  const both = await Promise.all([send(link), send(link)]);
+  const both = await Promise.all([go(link), go(link)]);
   expect(both.map((r) => r.status).sort()).toEqual([303, 403]);
   expect(cookies(both.find((r) => r.status === 403)!)).toEqual([]);
   const other = await computer().open("claude", NAME);
   later(15 * 60 + 1);
-  expect((await send(other)).status).toBe(403);
+  expect((await go(other)).status).toBe(403);
 });
 
 it("makes one connection when Allow is pressed twice at the same moment", async () => {
@@ -173,7 +174,12 @@ it("makes one connection when Allow is pressed twice at the same moment", async 
 
 it("connects: Claude's box, a page that names computer and site, one named connection", async () => {
   const link = await computer().open("claude", NAME);
-  const r = await send(link);
+  for (let i = 0; i < 3; i++) { // a link preview, or a second look: nothing is used up
+    const seen = await send(link);
+    expect([seen.status, cookies(seen), seen.headers.get("Location")]).toEqual([200, [], null]);
+    expect(seen.body).toContain("Continue to Claude");
+  }
+  const r = await go(link);
   const to = new URL(r.headers.get("Location")!);
   expect(to.origin + to.pathname).toBe("https://claude.ai/customize/connectors");
   expect(to.searchParams.get("connectorUrl")).toBe(`${HOST}/c/${id}/mcp`);
@@ -214,13 +220,11 @@ it("refuses another callback and another client without asking that client's sit
   expect(fetched).toEqual([]);
 });
 
-it("counts sign-in pages: 3 for a request, 10 a day for a computer", async () => {
+it("shows 10 sign-in pages a day for a computer", async () => {
   const jar = await press();
-  for (let i = 0; i < 3; i++) expect((await visit(jar)).status).toBe(200);
-  expect((await visit(jar)).html).toContain(REFUSED.tries);
-  let opened = 3;
-  for (let i = 0; i < 8; i++) if ((await visit(await press())).status === 200) opened++;
-  expect(opened).toBe(10);
+  for (let i = 0; i < 10; i++) expect((await visit(jar)).status).toBe(200);
+  expect((await visit(jar)).html).toContain(REFUSED.pages);
+  expect((await visit(await press())).html).toContain(REFUSED.pages);
   later(86_401);
   expect((await visit(await press())).status).toBe(200);
 });
@@ -306,7 +310,7 @@ it("off switch, host name, size and address limits", async () => {
   const paused = await send(link, {}, { PAUSED: "See the status note." });
   expect([paused.status, paused.body]).toEqual([503, "The shared gateway is paused. See the status note.\n"]);
   expect((await send(link, {}, { PUBLIC_HOST: "other.test" })).status).toBe(404);
-  expect((await send(link, {}, { PUBLIC_HOST: "gateway.test" })).status).toBe(303);
+  expect((await go(link, { PUBLIC_HOST: "gateway.test" })).status).toBe(303);
   expect((await call(undefined, id, "x".repeat(MAX_BODY + 1))).status).toBe(413);
   expect((await send("/c/" + id + "/register", { method: "POST" })).status).toBe(404);
   const limited = { SIGNIN_LIMITER: { limit: async () => ({ success: false }) } };

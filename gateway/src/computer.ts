@@ -3,7 +3,7 @@
 // place, between a read and a write with no await between them.
 import { DurableObject } from "cloudflare:workers";
 import { AuthorizationError, CimdFetchError, OAuthAuthorizationServer, OAuthResourceServer } from "@cloudflare/workers-oauth-provider";
-import { allowPage, refuse, type Refusal } from "./pages";
+import { allowPage, refuse, startPage, type Refusal } from "./pages";
 import { Store } from "./store";
 
 export interface Env {
@@ -32,7 +32,6 @@ interface Opening {
   computer: string;
   link?: string;
   cookie?: string;
-  tries: number;
   ended?: Refusal;
 }
 
@@ -46,8 +45,7 @@ export interface Connection {
 const OPEN_SECONDS = 15 * 60;
 const DAY = 86_400;
 const UNUSED_SECONDS = 90 * DAY;
-const TRIES_PER_REQUEST = 3;
-const TRIES_PER_DAY = 10;
+const PAGES_PER_DAY = 10;
 
 const seconds = () => Date.now() / 1000;
 const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
@@ -64,7 +62,7 @@ export class Computer extends DurableObject<Env> {
   async open(assistant: Assistant, computer: string): Promise<string> {
     if (!Object.hasOwn(ASSISTANTS, assistant) || !computer.trim() || computer.length > 60) throw new TypeError("unknown assistant or bad name");
     const key = secret();
-    const o: Opening = { id: secret(), assistant, computer, link: await sha(key), tries: 0 };
+    const o: Opening = { id: secret(), assistant, computer, link: await sha(key) };
     this.store.put("open", o, seconds() + OPEN_SECONDS);
     if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(Date.now() + DAY * 1000);
     return `/start/${this.ctx.id.name}/${key}`;
@@ -101,7 +99,7 @@ export class Computer extends DurableObject<Env> {
   async fetch(req: Request): Promise<Response> {
     const url = new URL(req.url);
     const id = this.ctx.id.name!;
-    if (url.pathname.startsWith("/start/")) return this.start(url);
+    if (url.pathname.startsWith("/start/")) return this.start(req, url);
     const auth = this.auth(url.origin);
     const env = this.library();
     if (url.pathname === `/c/${id}/authorize`) {
@@ -132,13 +130,18 @@ export class Computer extends DurableObject<Env> {
     return auth.fetch(req, env, this.context());
   }
 
-  /** The one-time link: gives this browser the cookie and goes on to the assistant. */
-  private async start(url: URL): Promise<Response> {
+  /**
+   * The one-time link. Opening it only shows a page, because chat apps open
+   * links to preview them. The press uses it up, gives this browser the
+   * cookie and goes on to the assistant.
+   */
+  private async start(req: Request, url: URL): Promise<Response> {
     const link = await sha(url.pathname.split("/")[3]);
     const cookie = secret();
     const hash = await sha(cookie);
     const o = this.opening();
     if (!o || o.link !== link) return refuse("link");
+    if (req.method !== "POST") return startPage(ASSISTANTS[o.assistant].name, o.computer);
     this.save({ ...o, link: undefined, cookie: hash });
     const name = "Sheepdog · " + o.computer;
     return new Response(null, {
@@ -171,9 +174,8 @@ export class Computer extends DurableObject<Env> {
     if (o?.id !== first.id) return refuse(this.whyClosed());
     const day = this.store.row("day") ?? { v: 0, exp: seconds() + DAY };
     const today = (day.v as number) + 1;
-    if (o.tries >= TRIES_PER_REQUEST || today > TRIES_PER_DAY) return this.end(o, "tries");
+    if (today > PAGES_PER_DAY) return this.end(o, "pages");
     this.store.put("day", today, day.exp);
-    this.save({ ...o, tries: o.tries + 1 });
     return allowPage(a.name, o.computer, new URL(a.callback).host, consent.handle, consent.headers);
   }
 

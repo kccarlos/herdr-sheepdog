@@ -11,7 +11,7 @@ export const MAX_BODY = 64 * 1024; // bytes
 const ID = "[a-z0-9]{16,64}";
 /** The name is what the log says. */
 const ROUTES: [name: string, methods: string, path: RegExp][] = [
-  ["start", "GET", new RegExp(`^/start/${ID}/[0-9a-f]{64}$`)],
+  ["start", "GET POST", new RegExp(`^/start/${ID}/[0-9a-f]{64}$`)],
   ["authorize", "GET POST", new RegExp(`^/c/${ID}/authorize$`)],
   ["token", "POST OPTIONS", new RegExp(`^/c/${ID}/oauth/token$`)],
   ["mcp", "GET POST DELETE OPTIONS", new RegExp(`^/c/${ID}/mcp$`)],
