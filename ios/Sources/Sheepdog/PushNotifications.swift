@@ -108,6 +108,7 @@ final class PushCoordinator: NSObject, UNUserNotificationCenterDelegate {
     @ObservationIgnored private(set) lazy var banner = BannerTokens(
         computer: { [store, makeSettings] in makeSettings().endpoint == nil ? nil : store.currentID ?? "" },
         allowed: { [makeSettings] in makeSettings().waitingBanner && ActivityAuthorizationInfo().areActivitiesEnabled },
+        defaults: defaults,
         send: { [weak self] id, call in try await self?.tell(id, call) }
     )
     private var center: UNUserNotificationCenter { UNUserNotificationCenter.current() }
@@ -217,8 +218,14 @@ final class PushCoordinator: NSObject, UNUserNotificationCenterDelegate {
         VoiceLiveActivity.shared.onPushToken = { [weak self] in self?.banner.banner = $0 }
         VoiceLiveActivity.shared.observe()
         Task { await refreshAuthorization() }
+        watchStartToken(issued: Activity<VoiceSessionAttributes>.pushToStartToken)
+    }
+
+    /// `issued`: the token iOS gave before this launch, which the updates
+    /// need not repeat.
+    func watchStartToken(issued: Data?) {
+        if let issued { banner.startToken = PushToken.hex(issued) }
         Task {
-            if let token = Activity<VoiceSessionAttributes>.pushToStartToken { banner.startToken = PushToken.hex(token) }
             for await token in Activity<VoiceSessionAttributes>.pushToStartTokenUpdates { banner.startToken = PushToken.hex(token) }
         }
     }
@@ -228,6 +235,7 @@ final class PushCoordinator: NSObject, UNUserNotificationCenterDelegate {
         get { makeSettings().waitingBanner }
         set {
             makeSettings().waitingBanner = newValue
+            if !newValue { VoiceLiveActivity.shared.endWaiting() }
             banner.changed()
         }
     }
@@ -340,6 +348,7 @@ final class PushCoordinator: NSObject, UNUserNotificationCenterDelegate {
     func endpointChanged(from old: DaemonEndpoint?) {
         banner.changed()
         let current = makeSettings().endpoint
+        if current == nil { VoiceLiveActivity.shared.endWaiting() }
         let sameCurrent = old.map { current.map(ConversationCache.key(for:)) == ConversationCache.key(for: $0) } ?? (current == nil)
         if !sameCurrent || current == nil {
             daemonStatus = nil

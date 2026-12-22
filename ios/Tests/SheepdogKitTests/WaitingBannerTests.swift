@@ -1,7 +1,7 @@
 #if os(iOS)
 import ActivityKit
 @testable import Sheepdog
-import SheepdogKit
+@testable import SheepdogKit
 import XCTest
 
 /// The app takes over a banner the daemon started, on real Live Activities
@@ -9,11 +9,31 @@ import XCTest
 @MainActor
 final class WaitingBannerTests: XCTestCase {
     private let banner = VoiceLiveActivity.shared
+    private let suite = "sheepdog.tests.waiting-banner"
+
+    override func tearDown() async throws {
+        banner.issuedToken = { $0.pushToken }
+        banner.onPushToken = { PushCoordinator.shared.banner.banner = $0 }
+        banner.endWaiting()
+        UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite)
+    }
+
+    private func waiting(_ count: Int) -> LiveActivityContent {
+        var content = LiveActivityContent(phase: .away, waiting: count)
+        content.waitingOnly = true
+        return content
+    }
+
+    private func coordinator(_ store: ComputerStore, _ defaults: UserDefaults) -> PushCoordinator {
+        PushCoordinator(defaults: defaults, store: store, makeSettings: { SettingsStore(defaults: defaults, computers: store) },
+                        makeKeyStore: { _ in PushContentKeyStore(service: "sheepdog.tests.banner", account: "key", accessGroup: nil) },
+                        namesSuite: suite, makeClient: { DaemonClient(endpoint: $0) })
+    }
 
     /// A banner as a push would start it, out of date `stale` from now.
     private func start(stale: TimeInterval = 1800) throws -> Activity<VoiceSessionAttributes> {
         try Activity.request(attributes: VoiceSessionAttributes(voiceName: "Sheepdog"),
-                             content: ActivityContent(state: LiveActivityContent(phase: .away, waiting: 1), staleDate: Date() + stale), pushType: nil)
+                             content: ActivityContent(state: waiting(1), staleDate: Date() + stale), pushType: nil)
     }
 
     private func isUp(_ activity: Activity<VoiceSessionAttributes>) -> Bool { activity.activityState == .active }
@@ -26,11 +46,11 @@ final class WaitingBannerTests: XCTestCase {
 
         banner.sync(nil, voiceName: "")
         XCTAssertTrue(banner.waitingOnly, "no voice session is no reason to end it")
-        banner.syncWaiting(LiveActivityContent(phase: .away, waiting: 2))
+        banner.syncWaiting(waiting(2))
         await pump("the app updates the newer one") { second.content.state.waiting == 2 }
         XCTAssertTrue(isUp(second))
 
-        banner.syncWaiting(LiveActivityContent(phase: .away))
+        banner.syncWaiting(waiting(0))
         await pump("it goes when nobody waits") { !isUp(second) }
         XCTAssertFalse(banner.waitingOnly)
     }
@@ -49,6 +69,67 @@ final class WaitingBannerTests: XCTestCase {
 
         banner.sync(nil, voiceName: "")
         await pump("it goes with the voice session") { !isUp(pushed) }
+    }
+
+    /// iOS does not repeat a token it gave before the app looked.
+    func testSendsTheTokenIssuedBeforeAndAgainWhenVoiceTakesOver() async throws {
+        var told: [String] = []
+        banner.issuedToken = { _ in Data([0xAB]) }
+        banner.onPushToken = { told.append($0.map { "\($0.token) \($0.waitingOnly)" } ?? "none") }
+        let pushed = try start()
+        await pump("the app takes the banner") { banner.waitingOnly }
+        XCTAssertEqual(told, ["none", "ab true"])
+        banner.sync(LiveActivityContent(phase: .listening), voiceName: "Sheepdog")
+        XCTAssertEqual(told.last, "ab false", "else the computer ends the voice's banner when nobody waits")
+        banner.sync(nil, voiceName: "")
+        await pump("it goes with the voice session") { !isUp(pushed) }
+    }
+
+    /// The app's launch connects both tokens to what the computer is told.
+    func testTheTokensReachTheCoordinator() {
+        VoiceLiveActivity.shared.onPushToken(("ab", true))
+        XCTAssertEqual(PushCoordinator.shared.banner.banner?.token, "ab")
+        VoiceLiveActivity.shared.onPushToken(nil)
+        XCTAssertNil(PushCoordinator.shared.banner.banner)
+
+        let defaults = UserDefaults(suiteName: suite)!
+        let push = coordinator(ComputerStore(defaults: defaults, secrets: InMemorySecretStore()), defaults)
+        push.watchStartToken(issued: Data([0xCD]))
+        XCTAssertEqual(push.banner.startToken, "cd")
+    }
+
+    func testGoesWithTheSettingAndWithTheLastComputer() async throws {
+        let defaults = UserDefaults(suiteName: suite)!
+        let push = coordinator(ComputerStore(defaults: defaults, secrets: InMemorySecretStore()), defaults)
+        for (what, happens) in [("the setting", { push.showsWaitingBanner = false }), ("the last computer", { push.endpointChanged(from: nil) })] {
+            let up = try start()
+            await pump("the app takes the banner") { banner.waitingOnly }
+            happens()
+            await pump("it goes with \(what)") { !isUp(up) }
+        }
+    }
+
+    /// Only a state just read ends the banner, not what the app knew before.
+    func testOldKnowledgeDoesNotEndIt() async throws {
+        let defaults = UserDefaults(suiteName: suite)!
+        let store = ComputerStore(defaults: defaults, secrets: InMemorySecretStore())
+        let cache = FileManager.default.temporaryDirectory.appendingPathComponent(suite, isDirectory: true)
+        let model = SessionViewModel(settings: SettingsStore(defaults: defaults, computers: store), cache: ConversationCache(directory: cache))
+        defer {
+            model.fleet.set([])
+            try? FileManager.default.removeItem(at: cache)
+        }
+        store.save(PairedComputer(daemonID: "work-id", name: "Work Mac", addresses: ["192.0.2.10:7777"], pin: "p", deviceID: "d", pairedAt: Date()), address: "192.0.2.10:7777")
+        store.currentID = "work-id"
+        model.computersChanged()
+
+        let up = try start()
+        await pump("the app takes the banner") { banner.waitingOnly }
+        model.voiceEngineDidPublish(model.voice)
+        XCTAssertTrue(banner.waitingOnly)
+        let current = try XCTUnwrap(model.fleet.current)
+        current.accept(DaemonState(agents: [], pendingAction: nil, questions: [], voice: .init(mode: "gemini", status: "ready")))
+        await pump("the state says nobody waits") { !isUp(up) }
     }
 }
 #endif

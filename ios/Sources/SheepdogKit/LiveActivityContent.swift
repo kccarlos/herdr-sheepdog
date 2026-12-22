@@ -96,6 +96,9 @@ public struct LiveActivityContent: Codable, Hashable, Sendable {
     /// key (`opened(key:)`), so the relay and Apple see only the phase and
     /// the counts.
     public var sealed: Sealed?
+    /// No voice session stands behind the banner: it only shows who waits.
+    /// False from a daemon that does not say.
+    public var waitingOnly = false
 
     /// AES-256-GCM output as the daemon seals notifications: `c` is the
     /// ciphertext with the tag appended, `n` the nonce, standard base64.
@@ -207,16 +210,16 @@ extension LiveActivityContent {
     }
 
     /// The banner without a voice session, as the daemon pushes it: who
-    /// waits on the current computer.
+    /// waits on the current computer; nobody when only muted spaces do.
     public static func waitingBanner(agents: [Agent], questions: [PendingAction], computer: String? = nil) -> LiveActivityContent {
         var content = make(state: .listening, muted: false, agents: agents, questions: questions, computer: computer)!
         content.phase = .away
+        content.waitingOnly = true
+        if !agents.contains(where: { $0.state == .blocked && !$0.isMuted }) { content.waiting = 0 }
         return content
     }
 
-    /// The daemon's words, not the voice's: the app is away and somebody
-    /// waits.
-    public var isWaitingBanner: Bool { phase == .away && waiting > 0 }
+    public var isWaitingBanner: Bool { waitingOnly && waiting > 0 }
 
     /// Which of the banners `found` the app keeps (its index) without a
     /// voice session: the newest of those that show who waits. The rest
@@ -418,7 +421,7 @@ extension LiveActivityContent {
 
 extension LiveActivityContent {
     enum CodingKeys: String, CodingKey {
-        case phase, muted, holdToTalk = "hold", talking, computer, rows, waiting, working, done, sealed
+        case phase, muted, holdToTalk = "hold", talking, computer, rows, waiting, working, done, sealed, waitingOnly = "waiting_only"
     }
 
     /// Lenient where it costs nothing: ActivityKit drops a whole update
@@ -439,5 +442,6 @@ extension LiveActivityContent {
             done: try c.decodeIfPresent(Int.self, forKey: .done) ?? 0,
             sealed: try? c.decodeIfPresent(Sealed.self, forKey: .sealed)
         )
+        waitingOnly = try c.decodeIfPresent(Bool.self, forKey: .waitingOnly) ?? false
     }
 }

@@ -44,7 +44,7 @@ struct VoiceSessionLiveActivity: Widget {
                         .accessibilityLabel(isStale ? state.staleLabel : state.accessibilityLabel(voiceName: context.attributes.voiceName))
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    if !state.isWaitingBanner { SessionButtons(state: state, isStale: isStale) }
+                    if !state.waitingOnly { SessionButtons(state: state, isStale: isStale) }
                 }
             } compactLeading: {
                 Image(systemName: look.symbol)
@@ -131,7 +131,7 @@ struct VoiceSessionLockScreenView: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(isStale ? state.staleLabel : state.accessibilityLabel(voiceName: voiceName))
             // Without a voice session there is nothing to mute or end.
-            if !state.isWaitingBanner { SessionButtons(state: state, isStale: isStale) }
+            if !state.waitingOnly { SessionButtons(state: state, isStale: isStale) }
         }
     }
 }

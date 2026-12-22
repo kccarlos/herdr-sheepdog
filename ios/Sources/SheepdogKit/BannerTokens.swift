@@ -25,17 +25,28 @@ public final class BannerTokens {
     private let computer: @MainActor () -> String?
     private let allowed: @MainActor () -> Bool
     private let send: @MainActor (_ computer: String, BannerCall) async throws -> Void
-    private var toldStart: (computer: String, call: BannerCall)?
+    private var toldStart: (computer: String, token: String)?
     private var toldBanner: (computer: String, call: BannerCall)?
+    /// The computers that may have the start token, on disk: one that was
+    /// off when the app left it is told later.
+    private var holders: Set<String> {
+        get { Set(defaults.stringArray(forKey: "push.bannerHolders") ?? []) }
+        set { defaults.set(newValue.sorted(), forKey: "push.bannerHolders") }
+    }
+    private let defaults: UserDefaults
+    private var rounds = 0
     /// The last round; the next waits for it (tests await it).
     private(set) var telling: Task<Void, Never>?
 
     /// `computer`: the current one, nil when none is paired. `allowed`: the
-    /// user wants a banner when an agent waits.
+    /// user wants a banner when an agent waits. `send` throws unless the
+    /// computer took the call.
     public init(computer: @escaping @MainActor () -> String?, allowed: @escaping @MainActor () -> Bool,
+                defaults: UserDefaults = .standard,
                 send: @escaping @MainActor (_ computer: String, BannerCall) async throws -> Void) {
         self.computer = computer
         self.allowed = allowed
+        self.defaults = defaults
         self.send = send
     }
 
@@ -43,42 +54,44 @@ public final class BannerTokens {
     /// token, or whether the computer answers.
     public func changed() {
         let previous = telling
+        rounds += 1
+        let round = rounds
         // iOS may have woken the app only to hand it a token.
         let done = ActionRunner.background?.begin("sheepdog banner")
         telling = Task {
             await previous?.value
-            await tell()
+            await tell(round)
             done?()
         }
     }
 
-    private func tell() async {
-        guard let computer = computer() else { return }
-        if !allowed() {
-            toldStart = await tell(.forbidStart, to: computer, told: toldStart, forget: .forbidStart)
-        } else if let startToken {
-            toldStart = await tell(.allowStart(token: startToken), to: computer, told: toldStart, forget: .forbidStart)
+    private func tell(_ round: Int) async {
+        let current = computer()
+        if let last = toldBanner, last.computer != current || banner == nil {
+            try? await send(last.computer, .noBanner)
+            toldBanner = nil
         }
-        if let banner {
-            toldBanner = await tell(.banner(token: banner.token, waitingOnly: banner.waitingOnly), to: computer, told: toldBanner, forget: .noBanner)
-        } else if toldBanner != nil {
-            toldBanner = await tell(.noBanner, to: computer, told: toldBanner, forget: .noBanner)
+        if let current, let banner {
+            let call = BannerCall.banner(token: banner.token, waitingOnly: banner.waitingOnly)
+            if toldBanner?.call != call, await sent(call, to: current) { toldBanner = (current, call) }
+        }
+        let holder = allowed() ? current : nil
+        if let holder, let startToken, toldStart?.computer != holder || toldStart?.token != startToken {
+            holders.insert(holder)
+            if await sent(.allowStart(token: startToken), to: holder) { toldStart = (holder, startToken) }
+        }
+        // Last, and once for several changes: a computer that is off takes
+        // its time to fail.
+        guard round == rounds else { return }
+        for other in holders where other != holder {
+            guard await sent(.forbidStart, to: other) else { continue }
+            holders.remove(other)
+            if toldStart?.computer == other { toldStart = nil }
         }
     }
 
-    private func tell(_ call: BannerCall, to computer: String, told: (computer: String, call: BannerCall)?, forget: BannerCall) async -> (computer: String, call: BannerCall)? {
-        var told = told
-        if let last = told, last.computer != computer {
-            // The computer the app left must not push here any more.
-            if last.call != forget { try? await send(last.computer, forget) }
-            told = nil
-        }
-        if let told, told.call == call { return told }
-        do {
-            try await send(computer, call)
-            return (computer, call)
-        } catch {
-            return told
-        }
+    private func sent(_ call: BannerCall, to computer: String) async -> Bool {
+        do { try await send(computer, call) } catch { return false }
+        return true
     }
 }

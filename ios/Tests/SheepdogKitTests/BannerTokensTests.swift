@@ -6,18 +6,30 @@ import XCTest
 final class BannerTokensTests: XCTestCase {
     private var computer: String? = "a"
     private var allowed = true
-    private var failing = false
+    /// The computers that are off.
+    private var off: Set<String> = []
     private var calls: [String] = []
     private var tokens: BannerTokens!
+    private var defaults: UserDefaults!
+    private let suite = "sheepdog.tests.banner-tokens"
 
     override func setUp() async throws {
-        tokens = BannerTokens(computer: { self.computer }, allowed: { self.allowed }, send: { id, call in
-            self.calls.append("\(id) \(call)")
-            if self.failing { throw URLError(.notConnectedToInternet) }
-        })
+        defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        launch()
     }
 
-    override func tearDown() async throws { tokens = nil }
+    override func tearDown() async throws {
+        tokens = nil
+        defaults.removePersistentDomain(forName: suite)
+    }
+
+    private func launch() {
+        tokens = BannerTokens(computer: { self.computer }, allowed: { self.allowed }, defaults: defaults, send: { id, call in
+            self.calls.append("\(id) \(call)")
+            if self.off.contains(id) { throw URLError(.notConnectedToInternet) }
+        })
+    }
 
     /// The calls since the last time.
     private func sent() async -> [String] {
@@ -34,7 +46,7 @@ final class BannerTokensTests: XCTestCase {
         tokens.banner = ("t", true)
         tokens.changed()
         got = await sent()
-        XCTAssertEqual(got, ["a allowStart(token: \"s\")", "a banner(token: \"t\", waitingOnly: true)"])
+        XCTAssertEqual(got, ["a allowStart(token: \"s\")", "a banner(token: \"t\", waitingOnly: true)"].reversed())
         tokens.banner = ("t", false)
         got = await sent()
         XCTAssertEqual(got, ["a banner(token: \"t\", waitingOnly: false)"], "the voice took it over")
@@ -51,25 +63,45 @@ final class BannerTokensTests: XCTestCase {
         computer = "b"
         tokens.changed()
         let got = await sent()
-        XCTAssertEqual(got, ["a forbidStart", "b allowStart(token: \"s\")", "a noBanner", "b banner(token: \"t\", waitingOnly: true)"])
+        XCTAssertEqual(got, ["a noBanner", "b banner(token: \"t\", waitingOnly: true)", "b allowStart(token: \"s\")", "a forbidStart"])
+    }
+
+    /// Also after the app was closed in between.
+    func testAComputerThatWasOffForgetsLater() async {
+        tokens.startToken = "s"
+        _ = await sent()
+        off = ["a"]
+        computer = "b"
+        tokens.changed()
+        _ = await sent()
+        off = []
+        launch()
+        tokens.changed()
+        var got = await sent()
+        XCTAssertEqual(got, ["a forbidStart"])
+        tokens.changed()
+        got = await sent()
+        XCTAssertEqual(got, [])
     }
 
     func testWhatFailedIsSentAgain() async {
-        failing = true
+        off = ["a"]
         tokens.startToken = "s"
         _ = await sent()
-        failing = false
+        off = []
         tokens.changed()
         let got = await sent()
         XCTAssertEqual(got, ["a allowStart(token: \"s\")"])
     }
 
     func testTheSettingOffForbidsStarts() async {
-        allowed = false
         tokens.startToken = "s"
+        _ = await sent()
+        allowed = false
+        tokens.changed()
         tokens.changed()
         var got = await sent()
-        XCTAssertEqual(got, ["a forbidStart"], "an earlier run may have allowed it")
+        XCTAssertEqual(got, ["a forbidStart"])
         allowed = true
         tokens.changed()
         got = await sent()
@@ -89,7 +121,7 @@ final class BannerTokensTests: XCTestCase {
         let (gate, open) = AsyncStream<Void>.makeStream()
         let (started, startedSignal) = AsyncStream<Void>.makeStream()
         var log: [String] = []
-        tokens = BannerTokens(computer: { "a" }, allowed: { true }, send: { _, call in
+        tokens = BannerTokens(computer: { "a" }, allowed: { true }, defaults: defaults, send: { _, call in
             log.append("\(call)")
             guard call == .banner(token: "t", waitingOnly: true) else { return }
             startedSignal.yield()

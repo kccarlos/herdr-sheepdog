@@ -70,6 +70,8 @@ final class VoiceLiveActivity {
     var onPushToken: ((token: String, waitingOnly: Bool)?) -> Void = { _ in }
     /// The banner held came by push and no voice session took it over.
     private(set) var waitingOnly = false
+    /// The token iOS gave the banner already; tests put their own.
+    var issuedToken: (Activity<VoiceSessionAttributes>) -> Data? = { $0.pushToken }
     private var observeTask: Task<Void, Never>?
 
     private var activity: Activity<VoiceSessionAttributes>?
@@ -119,6 +121,11 @@ final class VoiceLiveActivity {
     func syncWaiting(_ next: LiveActivityContent) {
         guard waitingOnly, let activity else { return }
         if next.waiting == 0 { end() } else { show(next, on: activity) }
+    }
+
+    /// No computer may show who waits any more.
+    func endWaiting() {
+        if waitingOnly { end() }
     }
 
     func sync(_ state: LiveActivityContent?, voiceName: String) {
@@ -243,7 +250,7 @@ final class VoiceLiveActivity {
     }
 
     private func sendToken(of activity: Activity<VoiceSessionAttributes>) {
-        if let token = activity.pushToken { onPushToken((PushToken.hex(token), waitingOnly)) }
+        if let token = issuedToken(activity) { onPushToken((PushToken.hex(token), waitingOnly)) }
     }
 
     /// Moves the stale date along while the session lasts, so only a

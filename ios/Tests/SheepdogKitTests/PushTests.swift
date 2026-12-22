@@ -50,8 +50,12 @@ final class PushTests: XCTestCase {
         ])
         // A daemon from before this.
         StubProtocol.handler = { _ in (404, Data()) }
-        let known = try await client.allowBannerStart(token: "cd", environment: .production)
-        XCTAssertFalse(known)
+        for refused in [{ try await client.allowBannerStart(token: "cd", environment: .production) }, { try await client.registerLiveActivity(token: "ab", environment: .sandbox) }] {
+            do {
+                try await refused()
+                XCTFail("a daemon that did not take the token counts as told")
+            } catch {}
+        }
     }
 
     func testRegisterAnswersTrueOnOkAndFalseWithoutAPushService() async throws {
