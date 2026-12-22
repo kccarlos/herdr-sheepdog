@@ -656,13 +656,18 @@ var daemonClient = &http.Client{Transport: &http.Transport{DialContext: func(ctx
 // reset or a timeout included, may come after the daemon read the request,
 // so it is returned as it is.
 func postJSONTimeout(ctx context.Context, base, path string, in any, timeout time.Duration) error {
+	return postJSONInto(ctx, base, path, in, nil, timeout)
+}
+
+// postJSONInto is postJSONTimeout that also reads the reply into out, when set.
+func postJSONInto(ctx context.Context, base, path string, in, out any, timeout time.Duration) error {
 	body, err := json.Marshal(in)
 	if err != nil {
 		return err
 	}
 	until := time.Now().Add(daemonRestartWait)
 	for {
-		err := postOnce(ctx, base, path, body, timeout)
+		err := postOnce(ctx, base, path, body, out, timeout)
 		if !errors.Is(err, syscall.ECONNREFUSED) {
 			return err
 		}
@@ -677,7 +682,7 @@ func postJSONTimeout(ctx context.Context, base, path string, in any, timeout tim
 	}
 }
 
-func postOnce(ctx context.Context, base, path string, body []byte, timeout time.Duration) error {
+func postOnce(ctx context.Context, base, path string, body []byte, out any, timeout time.Duration) error {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, base+path, bytes.NewReader(body))
@@ -692,6 +697,9 @@ func postOnce(ctx context.Context, base, path string, body []byte, timeout time.
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
 		return apiError(path, resp)
+	}
+	if out != nil {
+		return json.NewDecoder(resp.Body).Decode(out)
 	}
 	return nil
 }

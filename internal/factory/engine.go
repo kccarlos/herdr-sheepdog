@@ -265,11 +265,18 @@ func (e *Engine) Start(folder, goal string, maxRunning int) error {
 
 // StartSet starts folder with goal, applying Top settings in set at a first start only (SE10).
 func (e *Engine) StartSet(folder, goal string, set map[string]string) error {
-	return e.startSet(folder, goal, "", set, nil)
+	return e.startSet(folder, goal, "", set, nil, nil)
 }
 
-// startSet is StartSet; plan is the id of an assistant's plan, and admit, when set, sees the stored project under e.mu and may refuse.
-func (e *Engine) startSet(folder, goal, plan string, set map[string]string, admit func(id string, s flow.State) error) error {
+// StartSetWarnings is StartSet that also returns the warnings of its start checks.
+func (e *Engine) StartSetWarnings(folder, goal string, set map[string]string) (warnings []onboard.Result, err error) {
+	err = e.startSet(folder, goal, "", set, nil, &warnings)
+	return warnings, err
+}
+
+// startSet is StartSet; plan is the id of an assistant's plan, admit, when set, sees the stored project under e.mu and may refuse,
+// and warnings, when set, gets the start checks' warnings.
+func (e *Engine) startSet(folder, goal, plan string, set map[string]string, admit func(id string, s flow.State) error, warnings *[]onboard.Result) error {
 	folder, goal = strings.TrimSpace(folder), strings.TrimSpace(goal)
 	if folder == "" || goal == "" {
 		return errors.New("folder and goal are required")
@@ -301,6 +308,8 @@ func (e *Engine) startSet(folder, goal, plan string, set map[string]string, admi
 	for _, r := range results {
 		if r.Status == onboard.Fail {
 			failed = append(failed, r.Line())
+		} else if r.Status == onboard.Warn && warnings != nil {
+			*warnings = append(*warnings, r)
 		}
 	}
 	if len(failed) > 0 {

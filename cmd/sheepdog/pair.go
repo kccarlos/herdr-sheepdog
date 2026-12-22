@@ -233,7 +233,7 @@ func setPhoneAccess(ctx context.Context, base string, on bool, progress io.Write
 		case !asked:
 			fprintf(progress, "Turning phone access %s and restarting sheepdog…\n", onOff(on))
 			// Not postJSON: its retry would restart the daemon that comes up next.
-			err := postOnce(ctx, base, "/api/setup/phone", fmt.Appendf(nil, `{"enable":%t}`, on), 15*time.Second)
+			err := postOnce(ctx, base, "/api/setup/phone", fmt.Appendf(nil, `{"enable":%t}`, on), nil, 15*time.Second)
 			if err != nil && !errors.Is(err, syscall.ECONNREFUSED) {
 				return fmt.Errorf("could not turn phone access %s: %w", onOff(on), err)
 			}

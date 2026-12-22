@@ -48,7 +48,7 @@ const state = {
   boot: '1', links: {}, start, alerts: [], presets, keys: { gemini: true }, vertex: { models: [], default_location: 'l', default_model: 'm' }, service: { supported: true }, herdr: { ok: true, agents: 3 },
   voice: { provider: 'gemini', status: 'connected' }, orchestrator: { on: true, provider: 'gemini', preset: 'gemini' }, phone: { enabled: true, addresses: [] },
 };
-const answers = { '/api/setup/state': state, '/api/setup/checks': { checks: [] }, '/api/devices': { devices: [] } };
+const answers = { '/api/setup/state': state, '/api/setup/checks': { checks: [] }, '/api/devices': { devices: [] }, '/api/assistants': { http: 503, code: 'off' } };
 const asked = [], sent = []; // the paths, and [path, body] of each POST
 const ticks = {};
 const later = new Set(); // the 600 ms key checks: run by typingEnds
@@ -62,10 +62,11 @@ Object.assign(globalThis, {
   fetch: async (path, opts) => {
     asked.push(path);
     if (opts && opts.body) sent.push([path, JSON.parse(opts.body)]);
-    if (answers[path] === 'away') throw new TypeError('Failed to fetch');
+    const key = opts && opts.method === 'DELETE' ? 'DELETE ' + path : path;
+    if (answers[key] === 'away') throw new TypeError('Failed to fetch');
     if (answers[path] === 'never') await new Promise((_, stop) => opts.signal && stop(Object.assign(new Error(), { name: 'TimeoutError' })));
-    const data = await answers[path];
-    return { ok: true, status: 200, json: async () => structuredClone(data || {}) };
+    const data = await answers[key];
+    return { ok: true, status: (data && data.http) || 200, json: async () => structuredClone(data || {}) };
   },
   setInterval: (f, ms) => { ticks[ms] = f; },
   setTimeout: (f, ms) => { if (ms !== 600) return setImmediate(f); later.add(f); return f; },
@@ -395,4 +396,99 @@ test('Assistants: the command names the daemon\'s port and computer, and Copy sa
   navigator.clipboard = undefined; // a page without https
   await press('cc-copy-remove');
   assert.deepEqual(said(), ['', '', 'Could not copy.']);
+  await press('assistants-show');
+});
+
+test('Assistants: no gateway, the row is there and the gateway part is not; the daemon is not asked again', async () => {
+  answers['/api/assistants'] = { http: 503, code: 'files_damaged' };
+  state.boot += '+';
+  await refresh();
+  assert.deepEqual([hidden('claude-web'), hidden('claude-code'), hidden('assistants-show'), els['assistants-code'].textContent], [true, false, false, 'sheepdog doctor'], 'a damaged list');
+  answers['/api/assistants'] = { http: 503, code: 'off' };
+  state.boot += '+';
+  await refresh();
+  const before = asked.filter((p) => p === '/api/assistants').length;
+  await refresh();
+  assert.equal(els['assistants-what'].textContent, 'Ask Claude Code what your agents are doing.');
+  assert.deepEqual([hidden('row-assistants'), hidden('claude-code'), hidden('claude-web'), els['assistants-code'].textContent, asked.filter((p) => p === '/api/assistants').length], [false, false, true, '', before]);
+});
+
+test('Assistants: consent, link, connected, and Disconnect; a refresh changes no open step', async () => {
+  const link = 'https://gateway.test/start/k/one';
+  const list = (request, ...ids) => { answers['/api/assistants'] = { computer: 'Studio', host: 'gateway.test', request, connections: ids.map((id) => ({ id, assistant: 'claude', since: '2026-12-22T10:42:00Z' })) }; };
+  const steps = () => ['ask', 'link', 'on'].filter((s) => !hidden('assistants-' + s)).join();
+  const opened = () => asked.filter((p) => p === '/api/assistants/open').length;
+  list();
+  state.boot += '+';
+  await refresh();
+  assert.deepEqual([hidden('claude-web'), hidden('claude-code'), els['assistants-show'].textContent, els['assistants-what'].textContent], [false, false, 'Show', 'Ask Claude Code or Claude on the web what your agents are doing.']);
+  await press('assistants-show');
+  assert.deepEqual([steps(), els['assistants-host'].textContent, opened()], ['ask', 'gateway.test', 0], 'nothing opens before the consent');
+  answers['/api/assistants/open'] = { http: 503, error: 'the gateway is not answering' };
+  await press('assistants-go');
+  await refresh();
+  assert.deepEqual([steps(), els['assistants-msg'].textContent, els['assistants-go'].disabled], ['ask', 'The gateway is not answering. Try again.', false]);
+  answers['/api/assistants/open'] = { link };
+  list({ opened_at: 'now' });
+  await press('assistants-go');
+  await refresh();
+  assert.deepEqual([steps(), els['assistants-open'].href, els['assistants-msg'].textContent, focused], ['link', link, 'Waiting for you to press Allow…', 'assistants-open']);
+  list({ opened_at: 'now', ended: 'declined' });
+  await refresh();
+  assert.deepEqual([hidden('assistants-links'), hidden('assistants-retry')], [true, false], 'a dead link is still offered');
+  list({ opened_at: 'then' });
+  await press('assistants-retry');
+  assert.deepEqual([hidden('assistants-links'), hidden('assistants-retry'), opened()], [false, true, 3]);
+  list(undefined, 'c1');
+  await refresh();
+  assert.deepEqual([steps(), els['assistants-line'].textContent, els['assistants-who'].textContent, els['assistants-name'].textContent], ['on', '✓ Claude on the web', 'Claude', 'Studio']);
+  await press('assistants-again');
+  assert.deepEqual([steps(), hidden('assistants-replaces')], ['ask', false]);
+  list({ opened_at: 'now' }, 'c1');
+  await press('assistants-go');
+  assert.equal(steps(), 'link', 'the old connection is no success');
+  await press('assistants-show');
+  await press('assistants-show');
+  assert.equal(steps(), 'on', 'Disconnect is out of reach while a sign-in is open');
+
+  let question = '';
+  globalThis.confirm = (q) => { question = q; return true; };
+  for (const [answer, left, step, want] of [
+    ['away', ['c1'], 'on', /^Sheepdog did not answer, so Claude may still be connected/],
+    [{}, [], 'ask', /^Disconnected\.$/],
+    [{ http: 500, error: 'x' }, [], 'ask', /^Disconnected, but not saved yet/],
+  ]) {
+    list(undefined, 'c1');
+    await refresh();
+    answers['DELETE /api/assistants/c1'] = answer;
+    list(undefined, ...left);
+    await press('assistants-off');
+    assert.match(question, /^Disconnect Claude from Studio\?.*waiting plans are declined/);
+    assert.match(els['assistants-msg'].textContent, want);
+    assert.equal(steps(), step);
+  }
+});
+
+test('Assistants: another page may show the same steps, with its own fetch', async () => {
+  const { mountAssistants } = await import('../static/assistants.js');
+  const mine = new El('div'), saved = { ...els }, calls = [];
+  const flow = mountAssistants(mine, { fetch: async (path) => { calls.push(path); return { status: 200, json: async () => ({ computer: 'Studio', host: 'gateway.test', connections: [] }) }; } });
+  assert.equal(flow.row(), null, 'a row before the first answer');
+  await flow.load();
+  assert.deepEqual([calls, flow.row().line, flow.inUse(), hidden('assistants-ask')], [['/api/assistants'], '', false, false]);
+  Object.assign(els, saved);
+});
+
+test('Assistants: a first visit shows the rows once one is connected, and Revoke points to it', async () => {
+  answers['/api/assistants'] = { computer: 'Studio', connections: [{ id: 'c1', assistant: 'claude', since: '2026-12-22T10:42:00Z' }] };
+  answers['/api/devices'] = { devices: [] };
+  Object.assign(state, { boot: state.boot + '+', phone: { enabled: false, addresses: [] }, service: { supported: true }, voice: { provider: 'gemini', setup_needed: true } });
+  await refresh();
+  assert.equal(hidden('rows'), false);
+  answers['/api/devices'] = { devices: [{ id: 'd1', name: 'Pixel' }] };
+  await refresh();
+  let question = '';
+  globalThis.confirm = (q) => { question = q; };
+  els.devices.all().find((e) => e.textContent === 'Revoke').click();
+  assert.match(question, /look at Assistants/);
 });

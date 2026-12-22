@@ -2121,6 +2121,9 @@ that expires, or that is sent again while it waits, sends none.
 - `GET /api/plans` returns `{"protocol":1,"plans":[…]}`, newest first, each with
   `id`, `source`, `folder`, `folder_name`, `title`, `state` (`waiting`,
   `starting`, `started`, `declined`, `expired`), `created_at` and `changed_at`.
+  `source` is the daemon's own word for who sent it, never the sender's: `claude.ai`
+  for an assistant on the web, `a program on this computer` with the `connection`
+  `local`. Every card shows it, as "Plan from claude.ai".
   `GET /api/plans/{id}` adds `text`, `done_when` and `fingerprint`. Show the text
   whole and raw, with Start below it.
 - `POST /api/plans/{id}/check` runs the start checks. Call it only when the person
@@ -2147,7 +2150,8 @@ device, or this computer through the setup page's check (`Host`, `Origin`, JSON)
 Its action `connected`, with the `assistant`, means a new connection: read the list again. Paired
 phones get a push too ([push.md](push.md)).
 
-- `GET /api/assistants` returns `{"protocol":1,"linked","problem"?,"connections":[{"id","assistant","since"}],"request"?}`.
+- `GET /api/assistants` returns `{"protocol":1,"computer","host","linked","problem"?,"connections":[{"id","assistant","since"}],"request"?}`.
+  `computer` is this computer's name as the sign-in page shows it, `host` the gateway's.
   `request` is the open sign-in: `assistant`, `opened_at`, `waiting_since` while a page waits
   for its number, and `ended`, the gateway's word for how it ended.
 - `POST /api/assistants/open` takes `{"assistant":"claude"}` and returns `{"link"}`, which works
@@ -2156,7 +2160,8 @@ phones get a push too ([push.md](push.md)).
   show a number. `{"open":false}`: no sign-in is open.
 - `POST /api/assistants/number` takes `{"number"}` and returns `{"result"}`: `allowed`, `wrong`,
   `ended`, `nothing waits` or `empty`.
-- `DELETE /api/assistants/{id}` disconnects, here at once. `500`: not saved yet, the daemon keeps trying.
+- `DELETE /api/assistants/{id}` disconnects, here at once, and declines the plans of that connection that
+  still wait (a `web.plan` for each). `500`: not saved yet, the daemon keeps trying.
 
 ## Non-goals
 
