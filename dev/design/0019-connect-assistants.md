@@ -1,6 +1,6 @@
 # 0019. Connect the assistants people already have (MCP)
 
-Design record · Proposed · Code claims checked against main at a907c4a0 on 2026-12-21
+Design record · Accepted on 2026-12-21, not built · Code claims checked against main at a907c4a0 on 2026-12-21
 
 A person plans with an assistant they already use (Claude first, then Grok, others later), hands the plan to sheepdog, starts it with a tap, and can ask the same assistant how it goes. Vendor rules were read in Anthropic's, xAI's and Cloudflare's own docs on 2026-12-21, except where a line says **not proved**.
 
@@ -80,13 +80,16 @@ Every computer has its own address, `https://<gateway>/c/<computer id>/mcp`, and
 2. **Limits:** per connection 30 calls a minute and 10 plans an hour; per computer 5 waiting plans; 64 KB in, 32 KB out; sign-in attempts and new computers limited by IP address. The daemon enforces the call, plan and size limits again itself.
 3. **Abuse stop:** block one computer or one connection by id. A computer unused for 90 days is deleted.
 4. **Logs:** route, status code and time only. No tool arguments, results, names, tokens or IP addresses. Cloudflare's request logging stays off, as in the relay.
-5. **Monitoring:** a health check every 5 minutes that mails the owner, and Cloudflare's own counts with a spending alert.
+5. **Monitoring:** a health check every 5 minutes that mails the owner, and Cloudflare's own counts.
 6. **Off switch:** one variable. Every call then gets "The shared gateway is paused" and the link to the status note and the own-gateway guide. Voice, phone and factory never depend on it.
-7. **A security review** by someone who did not write it. Until then only fake data.
+7. **A hibernation test:** a connected but idle computer must let its Durable Object sleep. If it cannot, every connected hour is billed. In [Cloudflare's examples](https://developers.cloudflare.com/durable-objects/platform/pricing/) of 100 objects, duration costs $12.50 a month with hibernation and $412.50 without (their traffic differs too).
+8. **A spending limit for Durable Objects,** with an email alert below it. It covers the whole account and pauses the gateway until it is raised or the month ends. It can overshoot a little, and it does not cover KV. The push relay uses no Durable Objects, so it keeps working.
+9. **The paid plan and a real domain,** in place before the first real person connects (section 12).
+10. **A security review** by someone who did not write it. Until then only fake data.
 
 **The owner's duty:** keep it patched, answer security mail, and tell people when it stops. We promise no uptime.
 
-**Cost:** if 1,000 people ask 10 questions a day at 5 requests each, that is 1.5 million requests a month: inside the $5 Workers Paid plan, plus about $0.10. The free plan would fail first on KV, which allows 1,000 writes a day, because every sign-in renewal writes. An idle computer costs almost nothing: a sleeping Durable Object (WebSocket hibernation) is not billed for time, and protocol pings are free.
+**Cost:** if 1,000 people ask 10 questions a day at 5 requests each, that is 1.5 million requests a month: inside the Workers Paid plan ($5 a month for the whole account, the relay included), plus about $0.10. The free plan would fail first on KV, which allows 1,000 writes a day, because every sign-in renewal writes. An idle computer costs almost nothing: a sleeping Durable Object (WebSocket hibernation) is not billed for time, and protocol pings are free.
 
 ## 4. Who proves what to whom
 
@@ -194,7 +197,7 @@ If the daemon dies during Start, the plan stays "starting", and the card asks th
 
 **Someone who skips** sees no reminder. **Assistants** stays in Settings on the phone, in the panel's settings and on the setup page, and the empty Factory page says "You can also plan this with Claude".
 
-Open PRs: #1077 (panel without sheepdog) and #1078 (`pair` offers phone access) do not conflict; `sheepdog connect` copies #1078's rule that only a person at a terminal may answer. #1079 (free key first) edits the same setup page and guide, so onboarding waits for it.
+Open PRs: #1077 (panel without sheepdog) and #1078 (`pair` offers phone access) do not conflict; `sheepdog connect` copies #1078's rule that only a person at a terminal may answer. #1079 (free key first) is merged; onboarding builds on its setup page and guide.
 
 ### Where the plan appears
 
@@ -215,7 +218,7 @@ Nothing here is published before PR 7 passes.
 | Option | Words | For and against |
 |---|---|---|
 | A. A feature | tagline unchanged; one more section, "Works with Claude and Grok" | safest; hides what may attract people |
-| **B. A second pillar (recommended)** | **Manage your Herdr agents by voice.** Then: "Or from the assistant you already use. Plan with Claude, start it with a tap, ask how it goes." | keeps the approved tagline true and shows the new door |
+| **B. A second pillar (chosen)** | **Manage your Herdr agents by voice.** Then: "Or from the assistant you already use. Plan with Claude, start it with a tap, ask how it goes." | keeps the approved tagline true and shows the new door |
 | C. A new headline | "Your coding agents, from the assistant you already use." | broadest; but approvals are still voice and tap, and it makes other companies' products our first sentence |
 
 | Place | Message |
@@ -262,7 +265,7 @@ Version 1 has four plain seams, each with a real user from the first day:
 
 ## 11. Slices
 
-**First a spike, not merged** (about 150 lines, fake data, needs the owner's yes to question 1). It answers: one address per computer; the cookie surviving the trip through claude.ai; Claude refusing another account's callback; the filled-in box on the iPhone; Grok's sign-in and callback address. The answers go into this record before PR 4.
+**First a spike, not merged** (about 150 lines, fake data, on the free plan and a workers.dev address). It answers: one address per computer; the cookie surviving the trip through claude.ai; Claude refusing another account's callback; the filled-in box on the iPhone; Grok's sign-in and callback address. The answers go into this record before PR 4.
 
 Lines include tests and are estimates.
 
@@ -274,14 +277,16 @@ Lines include tests and are estimates.
 | 4 `feat(gateway): the Worker` | 800 | each row of the attack table, limits, offline answer, no content in logs, off switch |
 | 5 `feat(mcp): dial out to the gateway` | 450 | only the MCP handler is reachable; the daemon keeps its limits against a hostile gateway; Disconnect works with the gateway down |
 | 6 `feat: connect an assistant` (setup page, phone, connections page) | 550 | **claude.ai connects, asks, hands over; the phone starts it.** Fake data. Then Duet, then Grok |
-| **Stop:** one new person connects Claude with no help. Security review. | | |
+| **Stop:** buy the paid plan and the domain. Then one new person connects Claude with no help. Security review. | | |
 | 7 `feat(gateway): ready to open` (review fixes, docs, privacy and consent text, own-gateway page and button, website) | 650 | section 3's list; someone else deploys their own gateway from the page alone. **Only now real data** |
 | 8 `feat: assistants on every platform` (Mac app, panel, `/factory`, onboarding, `sheepdog connect`) | 650 | the platform table; every first-run path; skipping leaves voice untouched |
 
 About 4,650 lines. PRs 1 to 3 can run beside the spike and PR 4. The test gateway is a separate Worker with `sheepdog demo` behind it, never the owner's daemon.
 
-## 12. Questions for the owner
+## 12. Decisions
 
-1. **May we put a test gateway, and after the review the shared one, on your Cloudflare account, with an address of its own?** I suggest yes: the $5 plan and a real domain, bought before the first person connects. A later change of address makes everyone connect again, and Claude's directory wants a domain that matches the product.
-2. **Is this the right line for what an assistant may see?** Yes: folder names, states, counts, factory task titles (an agent's words) and pull request links; an agent's name only if you gave it, else project, kind and number. No: session titles, questions, commands, screens. I suggest yes. It answers "what are my agents doing?"; more detail can become a switch later.
-3. **Which description: A, B or C?** I suggest B.
+The owner decided on 2026-12-21:
+
+1. **Gateway account, plan and address.** The test gateway runs on the owner's Cloudflare account, on the free plan and a workers.dev address, with fake data only. The paid plan and a real domain are bought after the spike works and before the first real person connects, because a later change of address makes everyone connect again. People are asked to trust the domain, so it should not be one with a bad reputation for abuse, its ending included. Claude's directory also wants a domain that matches the product.
+2. **What an assistant may see.** Yes: folder names, states, counts, factory task titles (an agent's words) and pull request links; an agent's name only if the person gave it, else project, kind and number. No: session titles, questions, commands, screens. More detail can become a switch later.
+3. **Description B:** the tagline stays, with a second line about the assistant people already use.

@@ -97,7 +97,7 @@ it. Status is one of Proposed, Accepted, Implemented or Superseded by NNNN.
 | [0016](design/0016-factory-ui.md) | the factory screens and Settings in the app | Implemented |
 | [0017](design/0017-task-graph.md) | the task graph | Implemented |
 | [0018](design/0018-herdr-app.md) | sheepdog in herdr-app | Implemented |
-| [0019](design/0019-connect-assistants.md) | connect the assistants people already have (MCP) | Proposed |
+| [0019](design/0019-connect-assistants.md) | connect the assistants people already have (MCP) | Accepted |
 
 The [design canvas](design/canvas/README.md) is a read-only export of the
 boards the app and panel designs are drawn on, with the
