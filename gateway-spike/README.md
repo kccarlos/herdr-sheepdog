@@ -1,6 +1,6 @@
 # Gateway spike
 
-Never merged. A test MCP gateway with made-up data for section 11 of `dev/design/0019-connect-assistants.md`. `node check.mjs <base url>` is the scripted OAuth client (`TEST_PASSWORD` in the environment). Off switch: `wrangler deploy --var PAUSED:1`.
+Never merged. A test MCP gateway with made-up data for section 11 of `dev/design/0019-connect-assistants.md`. `node check.mjs <base url>` is the scripted OAuth client, and `open-request.mjs` makes a one-time start link or prints the step log. Both use your Wrangler login (`wrangler` on the PATH), never the test password. Off switch: `wrangler deploy --var PAUSED:1`.
 
 ## Measured with Claude on the web, 2026-12-21
 

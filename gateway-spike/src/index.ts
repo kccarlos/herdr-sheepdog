@@ -29,12 +29,11 @@ export class Gate extends DurableObject<Env> {
     await this.ctx.storage.delete("open:" + computer);
     return true;
   }
-  async addStart(idHash: string, start: { computer: string; assistant: string; expires: number }) { await this.ctx.storage.put("start:" + idHash, start); }
-  /** Uses a start link up: an answer once, then null. */
-  async takeStart(idHash: string) {
-    const s = await this.ctx.storage.get<{ computer: string; assistant: string; expires: number }>("start:" + idHash);
-    await this.ctx.storage.delete("start:" + idHash);
-    return s && s.expires > Date.now() ? s : null;
+  /** Uses a start link up: true once. */
+  async claim(idHash: string): Promise<boolean> {
+    if (await this.ctx.storage.get("used:" + idHash)) return false;
+    await this.ctx.storage.put("used:" + idHash, true);
+    return true;
   }
   async note(line: string) {
     const lines = (await this.ctx.storage.get<string[]>("log")) ?? [];
@@ -131,20 +130,22 @@ async function connect(req: Request, env: Env, origin: string): Promise<Response
   const id = String(form.get("computer")), assistant = String(form.get("assistant"));
   if (!(await passwordOK(env, form.get("password")))) { await log(env, req, "connect refused: password"); return page(403, "<h1>Wrong test password</h1>"); }
   if (!Object.hasOwn(COMPUTERS, id) || !["claude", "claude-link", "grok"].includes(assistant)) return page(400, "<h1>Unknown choice</h1>");
-  if (new URL(req.url).pathname === "/new") { // open-request.mjs: a one-time link instead of a typed password
-    const start = [...crypto.getRandomValues(new Uint8Array(32))].map((b) => b.toString(16).padStart(2, "0")).join("");
-    const minutes = Math.min(MINUTES_OPEN, Math.max(0, Number(form.get("minutes") ?? MINUTES_OPEN) || 0));
-    await gate(env).addStart(await sha(start), { computer: id, assistant, expires: Date.now() + minutes * 60_000 });
-    await log(env, req, "start link made", { computer: id, assistant });
-    return new Response(`${origin}/start/${start}\n`, { headers: { "Cache-Control": "no-store" } });
-  }
   return begin(req, env, origin, id, assistant);
 }
 
-async function start(req: Request, env: Env, origin: string, link: string): Promise<Response> {
-  const s = await gate(env).takeStart(await sha(link));
-  if (s) return begin(req, env, origin, s.computer, s.assistant);
-  await log(env, req, "start link refused: used, expired or unknown");
+type Link = { computer?: string; assistant?: string; expires: number };
+/** Links are made by open-request.mjs with the owner's Wrangler login: KV holds only the id's hash. */
+const link = async (env: Env, kind: "start" | "log", id: string) => env.OAUTH_KV.get<Link>(`${kind}:${await sha(id)}`, "json");
+
+async function start(req: Request, env: Env, origin: string, id: string): Promise<Response> {
+  const s = await link(env, "start", id);
+  if (!s) { // too new for KV, too old, or made up: nothing is used up
+    await log(env, req, "start link not found");
+    return page(404, "<h1>This link is not ready</h1><p>Try again in a minute. If it still does not work, make a new one: a link works for 15 minutes.</p>");
+  }
+  const ok = s.expires > Date.now() && Object.hasOwn(COMPUTERS, s.computer ?? "") && (await gate(env).claim(await sha(id)));
+  if (ok) return begin(req, env, origin, s.computer!, s.assistant ?? "claude");
+  await log(env, req, "start link refused: used or expired");
   return page(403, "<h1>This link does not work any more</h1><p>It works once, for 15 minutes. Make a new one.</p>");
 }
 
@@ -213,11 +214,11 @@ export default {
   async fetch(req, env, ctx): Promise<Response> {
     if (env.PAUSED) return new Response("The test gateway is switched off.\n", { status: 503 });
     const url = new URL(req.url);
-    if (url.pathname === "/connect" || (url.pathname === "/new" && req.method === "POST")) return connect(req, env, url.origin);
+    if (url.pathname === "/connect") return connect(req, env, url.origin);
     if (/^\/start\/[0-9a-f]{64}$/.test(url.pathname) && req.method === "GET") return start(req, env, url.origin, url.pathname.slice(7));
-    if (url.pathname === "/log" && req.method === "POST") {
-      if (!(await passwordOK(env, (await req.formData()).get("password")))) return new Response("no\n", { status: 403 });
-      return new Response((await gate(env).lines()).join("\n") + "\n");
+    if (/^\/log\/[0-9a-f]{64}$/.test(url.pathname)) {
+      const l = await link(env, "log", url.pathname.slice(5));
+      return l && l.expires > Date.now() ? new Response((await gate(env).lines()).join("\n") + "\n") : new Response("no\n", { status: 404 });
     }
     const m = url.pathname.match(/^(\/\.well-known\/oauth-(?:authorization-server|protected-resource))?\/c\/([a-z0-9-]{1,40})(\/.*)?$/);
     if (!m || !Object.hasOwn(COMPUTERS, m[2])) return new Response("Not found\n", { status: 404 });

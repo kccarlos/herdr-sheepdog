@@ -1,16 +1,19 @@
-// The scripted OAuth client: node check.mjs <base url>, with TEST_PASSWORD in
-// the environment. It prints results only, never a token, code or cookie.
-const base = process.argv[2], password = process.env.TEST_PASSWORD;
+// The scripted OAuth client: node check.mjs <base url>, with `wrangler` on the
+// PATH. It prints results only, never a token, code, cookie or link.
+import { makeLink, readLog } from "./open-request.mjs";
+const base = process.argv[2], local = new URL(base).hostname === "127.0.0.1";
 const A = "studio-7f3a", B = "laptop-2c9e", CALLBACK = "https://claude.ai/api/mcp/auth_callback";
-const secrets = [password];
+const secrets = [];
 let failed = 0;
 const check = (name, ok, got = "") => { if (!ok) failed++; console.log((ok ? "PASS  " : "FAIL  ") + name + (got === "" ? "" : "  [" + got + "]")); };
 const b64 = (b) => Buffer.from(b).toString("base64url");
 const form = (o) => ({ method: "POST", body: new URLSearchParams(o), redirect: "manual" });
 const cookies = (r) => r.headers.getSetCookie().map((c) => c.split(";")[0]).filter((c) => !c.endsWith("="));
 
+const make = async (fields = { computer: A, assistant: "claude" }, options) => { const l = await makeLink(base, "start", fields, options); secrets.push(l.split("/").pop()); return l; };
+const visitLink = (l) => fetch(l, { redirect: "manual" });
 async function open(id, assistant = "claude") {
-  const r = await fetch(base + "/connect", form({ password, computer: id, assistant }));
+  const r = await visitLink(await make({ computer: id, assistant }));
   const jar = cookies(r); secrets.push(...jar.map((c) => c.split("=")[1]));
   return { r, jar };
 }
@@ -53,6 +56,7 @@ for (const id of [A, B]) {
 }
 // Who may start
 check("wrong test password refused", (await fetch(base + "/connect", form({ password: "x", computer: A, assistant: "claude" }))).status === 403);
+if (local && process.env.TEST_PASSWORD) check("the password page still works (throwaway local password)", (await fetch(base + "/connect", form({ password: process.env.TEST_PASSWORD, computer: A, assistant: "claude" }))).status === 303);
 const o = await open(A), loc = new URL(o.r.headers.get("Location"));
 check("Continue goes to Claude's filled-in box", loc.origin + loc.pathname === "https://claude.ai/customize/connectors" && loc.searchParams.get("connectorUrl") === `${base}/c/${A}/mcp`);
 const client = await register(A);
@@ -64,9 +68,7 @@ const other = await register(A, "https://example.com/cb");
 check("another callback: refused", (await visit(A, other, o.jar, { redirect: "https://example.com/cb" })).r.status === 403);
 check("A's sign-in page asked for B's address: refused", (await visit(A, client, o.jar, { resource: `${base}/c/${B}/mcp` })).r.status === 403);
 // The one-time start link
-const make = async (more = {}) => { const t = (await (await fetch(base + "/new", form({ password, computer: A, assistant: "claude", ...more }))).text()).trim(); secrets.push(t.split("/").pop()); return t; };
-const visitLink = (l) => fetch(l, { redirect: "manual" });
-check("start link: no password, no link", (await fetch(base + "/new", form({ password: "x", computer: A, assistant: "claude" }))).status === 403);
+check("start link: the password route is gone", (await fetch(base + "/new", form({ computer: A }))).status === 404);
 const link = await make(), first = await visitLink(link), jar = cookies(first);
 secrets.push(...jar.map((c) => c.split("=")[1]));
 check("start link: goes to Claude's box with a cookie", first.status === 303 && first.headers.get("Location").startsWith("https://claude.ai/customize/connectors?") && jar.length === 1, first.status);
@@ -74,10 +76,12 @@ check("start link: its cookie opens the Allow page", (await visit(A, client, jar
 const second = await visitLink(link);
 check("start link used twice: refused, no cookie", second.status === 403 && !cookies(second).length, second.status);
 check("the refused second use leaves the first request alone", (await visit(A, client, jar)).r.status === 200);
-const old = await visitLink(await make({ minutes: "0" }));
+const old = await visitLink(await make(undefined, { minutes: 0 }));
 check("start link expired: refused, no cookie", old.status === 403 && !cookies(old).length, old.status);
-const unknown = await visitLink(base + "/start/" + "0".repeat(64));
-check("start link unknown: refused, no cookie", unknown.status === 403 && !cookies(unknown).length, unknown.status);
+const id = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("hex"), unknown = await visitLink(base + "/start/" + id);
+check("start link unknown: not ready, no cookie", unknown.status === 404 && (await unknown.text()).includes("Try again in a minute") && !cookies(unknown).length, unknown.status);
+// Live, KV may remember for a minute that the id was missing, so only here:
+if (local) check("start link opened too early is not used up", (await visitLink(await make(undefined, { id }))).status === 303);
 const race = await make(), both = await Promise.all([visitLink(race), visitLink(race)]);
 secrets.push(...both.flatMap(cookies).map((c) => c.split("=")[1]));
 check("start link opened twice at once: one wins", both.filter((r) => r.status === 303).length === 1);
@@ -109,7 +113,7 @@ if (process.env.CLAUDE_CLIENT) {
   check("Claude's published client document is accepted, no registration", s[0] === 200, s[0]);
 }
 // The log
-const lines = await (await fetch(base + "/log", form({ password }))).text();
+const lines = await readLog(base);
 check("the log has the steps", lines.includes("Allow page shown") && lines.includes("person pressed Allow"));
 check(`the log holds none of ${secrets.length} secret values`, secrets.every((x) => x && !lines.includes(x)));
 console.log(failed ? failed + " FAILED" : "all passed");
