@@ -9,10 +9,16 @@ import (
 	"testing"
 	"time"
 
+	"google.golang.org/genai"
+
 	. "github.com/kccarlos/herdr-sheepdog/internal/brain"
 	"github.com/kccarlos/herdr-sheepdog/internal/brain/braintest"
 	"github.com/kccarlos/herdr-sheepdog/internal/logging"
 )
+
+// Tests with a budget, a timeout or a turn that must be in flight run in a
+// synctest bubble: time moves only while every goroutine waits, so a slow
+// machine cannot use up a budget, and elapsed times are exact.
 
 // recLog records structured events.
 type recLog struct {
@@ -105,6 +111,18 @@ func (h *harness) kinds() []string {
 
 func (h *harness) ask(q, agent string) (Reply, error) {
 	return h.brain.Turn(context.Background(), Request{Kind: KindUtterance, Question: q, Agent: agent})
+}
+
+// answerAfter is a model call that takes d, or ends with its context.
+func answerAfter(d time.Duration, spoken string) braintest.Step {
+	return braintest.Step{FnCtx: func(ctx context.Context, _ braintest.Call) (*genai.GenerateContentResponse, error) {
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(d):
+			return braintest.Response(braintest.Step{Text: braintest.Reply(spoken, "")}), nil
+		}
+	}}
 }
 
 func joinKinds(k []string) string { return strings.Join(k, " ") }

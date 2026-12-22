@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"google.golang.org/genai"
@@ -188,20 +189,19 @@ func TestEventTurnIsReadOnly(t *testing.T) {
 
 // The enrich timeout bounds an event turn: a slow model means fallback,
 // never a late answer.
-func TestEventTurnTimeout(t *testing.T) {
+func TestEventTurnTimeout(t *testing.T) { synctest.Test(t, testEventTurnTimeout) }
+
+func testEventTurnTimeout(t *testing.T) {
 	block := make(chan struct{})
 	defer close(block)
 	m := braintest.NewModel(braintest.Step{Block: block})
 	h := newHarness(t, m, func(c *Config) {
-		// Leave enough headroom for pre-step setup (transcript write,
-		// prompt assembly) under -race load so the call blocks inside
-		// the model rather than timing out before Generate runs.
 		c.AnnounceTurnTimeout, c.AnnounceTimeout = 400*time.Millisecond, 500*time.Millisecond
 		c.FinalGrace = -1
 	})
 	start := time.Now()
 	_, err := h.brain.Turn(context.Background(), Request{Kind: KindAnnounce, Agent: "auth", Event: "done", Template: "auth finished.", Promises: []PromiseInfo{{ID: "pr-1", Text: "tell me", Agent: "auth", Event: "done"}}})
-	if err == nil || time.Since(start) > 2*time.Second {
+	if err == nil || time.Since(start) != 500*time.Millisecond {
 		t.Fatalf("err = %v after %s", err, time.Since(start))
 	}
 	fbs := h.log.ofType("brain.fallback")
@@ -234,27 +234,29 @@ func TestEventTurnTimeout(t *testing.T) {
 func TestOwedAnnounceGetsTheLongerBudget(t *testing.T) {
 	promise := []PromiseInfo{{ID: "pr-1", Text: "tell me", Agent: "auth", Event: "done"}}
 	for _, tc := range []struct {
-		name     string
-		req      Request
-		min, max time.Duration
+		name string
+		req  Request
+		want time.Duration
 	}{
-		{"plain", Request{Kind: KindAnnounce, Agent: "auth", Event: "done", Template: "auth finished."}, 0, time.Second},
-		{"owed", Request{Kind: KindAnnounce, Agent: "auth", Event: "done", Template: "auth finished.", Owed: true}, 1200 * time.Millisecond, 4 * time.Second},
-		{"promise", Request{Kind: KindAnnounce, Agent: "auth", Event: "done", Template: "auth finished.", Promises: promise}, 1200 * time.Millisecond, 4 * time.Second},
+		{"plain", Request{Kind: KindAnnounce, Agent: "auth", Event: "done", Template: "auth finished."}, 50 * time.Millisecond},
+		{"owed", Request{Kind: KindAnnounce, Agent: "auth", Event: "done", Template: "auth finished.", Owed: true}, 1200 * time.Millisecond},
+		{"promise", Request{Kind: KindAnnounce, Agent: "auth", Event: "done", Template: "auth finished.", Promises: promise}, 1200 * time.Millisecond},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			block := make(chan struct{})
-			defer close(block)
-			m := braintest.NewModel(braintest.Step{Block: block})
-			h := newHarness(t, m, func(c *Config) {
-				c.AnnounceTurnTimeout, c.AnnounceTimeout = 50*time.Millisecond, 1200*time.Millisecond
-				c.FinalGrace = -1
+			synctest.Test(t, func(t *testing.T) {
+				block := make(chan struct{})
+				defer close(block)
+				m := braintest.NewModel(braintest.Step{Block: block})
+				h := newHarness(t, m, func(c *Config) {
+					c.AnnounceTurnTimeout, c.AnnounceTimeout = 50*time.Millisecond, 1200*time.Millisecond
+					c.FinalGrace = -1
+				})
+				start := time.Now()
+				_, err := h.brain.Turn(context.Background(), tc.req)
+				if el := time.Since(start); err == nil || el != tc.want {
+					t.Fatalf("err = %v after %s, want a timeout after %s", err, el, tc.want)
+				}
 			})
-			start := time.Now()
-			_, err := h.brain.Turn(context.Background(), tc.req)
-			if el := time.Since(start); err == nil || el < tc.min || el > tc.max {
-				t.Fatalf("err = %v after %s, want a timeout within [%s, %s]", err, el, tc.min, tc.max)
-			}
 		})
 	}
 }
@@ -290,7 +292,9 @@ func TestRecallFindsPromises(t *testing.T) {
 
 // The reflex model records promises from the words, and answers event
 // turns without tools.
-func TestReflexPromisesAndEvents(t *testing.T) {
+func TestReflexPromisesAndEvents(t *testing.T) { synctest.Test(t, testReflexPromisesAndEvents) }
+
+func testReflexPromisesAndEvents(t *testing.T) {
 	h := newHarness(t, braintest.Reflex(), nil)
 	// Unnamed: the roster is listed and the words pick auth.
 	rep, err := h.brain.Turn(context.Background(), Request{Kind: KindUtterance, Question: "tell auth to run the tests and let me know when it's done"})

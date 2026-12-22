@@ -60,10 +60,34 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 2
+      # A cache of its own: setup-go's key is shared by all Linux jobs, so it
+      # held another job's objects. Saved below, once a day, from main only.
       - uses: actions/setup-go@v7
+        id: go
         with:
           go-version-file: go.mod
-          cache: true
+          cache: false
+      - name: Go cache paths and key
+        id: go-cache-key
+        env:
+          PREFIX: go-test-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-
+        run: |
+          {
+            echo "build=$(go env GOCACHE)"
+            echo "mod=$(go env GOMODCACHE)"
+            echo "prefix=$PREFIX"
+            echo "day=$(date -u +%F)"
+          } >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v6
+        id: go-cache
+        with:
+          path: |
+            ${{ steps.go-cache-key.outputs.build }}
+            ${{ steps.go-cache-key.outputs.mod }}
+          key: ${{ steps.go-cache-key.outputs.prefix }}${{ hashFiles('go.mod', 'go.sum') }}-${{ steps.go-cache-key.outputs.day }}
+          restore-keys: |
+            ${{ steps.go-cache-key.outputs.prefix }}${{ hashFiles('go.mod', 'go.sum') }}-
+            ${{ steps.go-cache-key.outputs.prefix }}
       # Report only: sleeps and yield waits in test code, as warnings and in
       # the job summary (scripts/testreport.py lint), and the report script's
       # own tests. For every change, ios/ included; a runner without python3
@@ -76,20 +100,27 @@ jobs:
           else
             echo "::notice::no python3 on this runner, so no report"
           fi
+      # Some tests run go build on the CLI. Built here first, it comes from the
+      # build cache; built inside go test, it takes CPU from the timed tests.
+      - if: needs.changes.outputs.code == 'true'
+        name: Build the CLI for the tests that need it
+        run: go build -o "$RUNNER_TEMP/sheepdog" ./cmd/sheepdog
       # go test -json for the report (scripts/testreport.py go), which
       # prints the usual go test output to the log (package lines, failed
       # tests' output) and the slowest tests and packages and the tests over
       # 1 s (unless marked "// slow: <reason>") to the job summary. Without
-      # python3 it is plain go test.
+      # python3 it is plain go test. -count=1, here and in the docs check: a
+      # cached pass must not replace a run, because these tests start programs
+      # and read files that Go's test cache does not track.
       - if: needs.changes.outputs.code == 'true'
         name: go test -race ./...
         run: |
           if ! command -v python3 > /dev/null; then
             echo "::notice::no python3 on this runner, so no test report"
-            exec go test -race ./...
+            exec go test -race -count=1 ./...
           fi
           status=0
-          go test -race -json ./... > "$RUNNER_TEMP/go-test.json" || status=$?
+          go test -race -count=1 -json ./... > "$RUNNER_TEMP/go-test.json" || status=$?
           if ! python3 scripts/testreport.py go "$RUNNER_TEMP/go-test.json" --out "$RUNNER_TEMP/go-test-times.json"; then
             echo "::warning title=Test report::scripts/testreport.py failed"; cat "$RUNNER_TEMP/go-test.json"
           fi
@@ -105,8 +136,17 @@ jobs:
       # Docs: every relative link in the Markdown files resolves, and every
       # `sheepdog ...` command in the user docs exists in --help. Offline.
       # (Also part of go test above; kept as its own step so a docs failure
-      # is named in the checks list.)
-      - run: go test -run 'TestMarkdownLinks|TestDocCommandsExist|TestCommandExtraction' ./internal/docscheck
+      # is named in the checks list.) The file sizes are here because go test
+      # does not run for an ios-only change.
+      - run: go test -count=1 -run 'TestMarkdownLinks|TestDocCommandsExist|TestCommandExtraction|TestSourceFiles' ./internal/docscheck
+      # Only after green tests on main; PRs and forks only read it.
+      - if: github.event_name == 'push' && needs.changes.outputs.code == 'true' && steps.go-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ${{ steps.go-cache-key.outputs.build }}
+            ${{ steps.go-cache-key.outputs.mod }}
+          key: ${{ steps.go-cache.outputs.cache-primary-key }}
       # Test gates, PRs only (scripts/testgate.py, dev/guides/ci.md):
       # a sleep added to test code fails, and the Go tests the PR adds or
       # changes run 10 times (3 when over 1 s) and fail on a failure or a
