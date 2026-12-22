@@ -435,4 +435,7 @@ working and done. The Dynamic Island works the same way.
 - **Earbuds:** play/pause on earbuds or AirPods mutes and unmutes the
   microphone; next track stops what is in flight.
 - **Siri, Shortcuts and the Action Button:** "Talk to Sheepdog" starts a session.
+  Siri's other phrases are "Start Sheepdog" and "Open Sheepdog and listen"; in
+  Chinese, "接入 Sheepdog 语音", "用 Sheepdog 说话", "打开 Sheepdog 开始听" and
+  "叫 Sheepdog 来听" (and the same in Traditional Chinese).
 - **Control Center and the Lock Screen:** a control opens the app to talk.

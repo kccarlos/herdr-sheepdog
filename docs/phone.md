@@ -168,8 +168,9 @@ its coordinator in its terminal, and answer its questions on the card. See
 
 - **Earbuds:** play/pause on earbuds or AirPods mutes and unmutes the
   microphone; next track stops what is in flight.
-- **Siri and Shortcuts:** "Talk to Sheepdog" starts a session. The Action
-  Button can run it too.
+- **Siri and Shortcuts:** "Talk to Sheepdog" starts a session. With Siri in
+  Chinese, say "接入 Sheepdog 语音" (Traditional: "接入 Sheepdog 語音"). The
+  Action Button can run it too.
 - **Control Center and the Lock Screen:** a control opens the app to talk.
 - **Live Activity:** while a voice session runs, the Lock Screen and the
   Dynamic Island show what the voice is doing and who is waiting
