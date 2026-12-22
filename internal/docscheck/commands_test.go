@@ -164,6 +164,8 @@ var topLevelRe = regexp.MustCompile(`(?m)^  ([a-z][a-z-]*) {2,}\S`)
 // TestDocCommandsExist checks that every `sheepdog …` command in the user
 // docs names a real subcommand and only flags (and action words such as
 // `clear` or `install`) that the subcommand's own --help prints.
+//
+// slow: builds and links the real CLI (over 2 s of its time); each --help then runs once, about 15 ms each.
 func TestDocCommandsExist(t *testing.T) {
 	root := repoRoot(t)
 	bin := sheepdogBinary(t, root)
