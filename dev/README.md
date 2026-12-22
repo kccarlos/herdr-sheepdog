@@ -27,8 +27,8 @@ agent working in this repository), **maintainer** (cuts releases),
 
 | Page | Reader | Kind | Status |
 |---|---|---|---|
-| [architecture.md](reference/architecture.md) | contributor, agent | code map of the daemon | package map checked by a test; event list partly stale |
-| [app-architecture.md](reference/app-architecture.md) | contributor, agent | the iPhone, iPad and Mac app | current |
+| [architecture.md](reference/architecture.md) | contributor, agent | code map of the daemon: layers, request flow, packages, contracts, smallest tests | current; package names checked by a test |
+| [app-architecture.md](reference/app-architecture.md) | contributor, agent | the iPhone, iPad and Mac app: where things are, and the rules and quirks the code does not show | current |
 | [roles.md](reference/roles.md) | contributor, agent | behaviour contract for the voice, the orchestrator and the workers | current |
 | [glossary.md](reference/glossary.md) | everyone | the words docs and code use | partly stale |
 | [ws-contract.md](reference/ws-contract.md) | contributor, agent | WebSocket and HTTP API contract, checked by a test | current |
