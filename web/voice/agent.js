@@ -3,11 +3,13 @@
 // card, the field and the call stay ui.js's.
 
 import { esc, renderMarkdown } from '../static/markdown.js';
+import { newIdempotencyKey } from './approvals.js';
 import { ago, nameOf } from './model.js';
 import { put } from './screens.js';
 
 const $ = (id) => document.getElementById(id);
 const READ_MS = 2000, FILES = 20; // how often the terminal is read; so many files are listed
+const FRESH_MS = 5000; // so old a picture may be when a key goes out, and so long a key waits for its turn
 const GROUPS = { needs_you: 'Needs you', working: 'Working', done: 'Done', not_running: 'Not running' };
 // What the daemon lets through (WindowKeys), with what each is called.
 const KEYS = [['esc', 'Esc'], ['tab', 'Tab'], ['up', '↑', 'Up'], ['down', '↓', 'Down'], ['enter', '↵', 'Enter'], ...'123456789'.split('').map((n) => [n, n]), ['ctrl+c', '⌃C', 'Control C, interrupts the agent']];
@@ -90,29 +92,75 @@ const ASKS = {
   close: { title: (n) => 'Close ' + n + '?', text: () => "Its session ends and its terminal closes on your computer. This can't be undone.", yes: (n) => 'Close ' + n },
 };
 
-export function createAgent({ state, read, act, note, showError, leave }) {
+export function createAgent({ state, read, act, note, showError, leave, arrived }) {
   let id = '';
-  let tab = 'latest';
+  let tab = ''; // not decided before the agent is known
   let changes = null, changesOf = ''; // the turn they were read for
   let screen = null, trouble = ''; // the last one read
-  let readAt = 0, reading = false;
+  let readAt = 0, reading = ''; // whose terminal is being read
+  let goodAt = 0; // when the picture on the screen was asked for
   let end = true; // the terminal shows its end, and stays there
-  let keys = Promise.resolve(); // one after the other, in the order pressed
+  const queues = {}; // by agent: keys and words go out one after the other
+  const told = {}; // by agent: the last words, until it has them
   let seen = '', asks = []; // the turn last marked as seen; what the dialog asks
 
   const agent = () => state.appState?.agents?.find((a) => a.pane_id === id);
   const path = (what) => '/api/agents/' + encodeURIComponent(id) + '/' + what;
   const shows = () => id && !document.hidden && !state.offline;
 
+  // A key goes only where the user sees what it will do.
+  const fresh = () => Boolean(shows() && agent() && tab === 'term' && !trouble && Date.now() - goodAt < FRESH_MS);
+
+  /** Sends one input when its turn comes; the daemon's answer, or { error }. */
+  function send(body, key) {
+    const queue = queues[id] ||= [];
+    return new Promise((resolve) => {
+      queue.push({ body, key, resolve, at: Date.now() });
+      if (!queue.busy) run(queue, id, path('input'));
+    });
+  }
+  async function run(queue, of, to) {
+    queue.busy = true;
+    for (let it; (it = queue.shift());) {
+      const blind = of !== id || (tab === 'term' || it.body.keys ? !fresh() : false);
+      const r = blind ? { error: 'Its terminal is not in sight.' } : await act(to, it.body, it.key);
+      readAt = 0; // shows what it did at once
+      if (r.error && empty(queue)) r.error += ' What came after it was not sent either.';
+      it.resolve(r);
+    }
+    queue.busy = false;
+  }
+  /** What still waits is not sent; how much that was. */
+  const empty = (queue = []) => queue.splice(0).map((it) => it.resolve({ error: 'dropped', dropped: true })).length;
+
+  /** Tells the agent the words in the field. They stay there until it has
+   * them; the same words again are not typed twice. */
+  async function tell(text) {
+    if (!agent()) return showError('Not sent. This agent has ended or was closed.');
+    const of = id;
+    if (told[of]?.text !== text) told[of] = { text, key: newIdempotencyKey() };
+    const line = told[of];
+    if (line.busy) return;
+    line.busy = true;
+    const r = await send({ text }, line.key);
+    line.busy = false;
+    if (r.dropped) return;
+    if (r.error) {
+      if (!r.lost) line.key = newIdempotencyKey();
+      return showError('Not sent. ' + r.error);
+    }
+    if (told[of] === line) delete told[of];
+    arrived(of, text);
+    note(r.spoken || 'Sent.');
+  }
+
   function open(pane) {
     if (pane === id) return;
+    if (empty(queues[id])) showError('You left before everything was sent. The last keys or words were not.');
     id = pane;
     changes = screen = null;
     changesOf = trouble = seen = '';
-    [readAt, end] = [0, true];
-    const a = agent();
-    // It waits for something only its terminal can answer.
-    tab = a?.state === 'blocked' && !state.appState.questions?.some((q) => q.pane_id === id) ? 'term' : 'latest';
+    [readAt, goodAt, end, tab] = [0, 0, true, ''];
   }
 
   async function readChanges(a) {
@@ -125,22 +173,23 @@ export function createAgent({ state, read, act, note, showError, leave }) {
   }
 
   async function readScreen() {
-    reading = true;
-    readAt = Date.now();
-    const of = id;
+    const of = reading = id;
+    const at = readAt = Date.now();
     const got = await read(path('screen?ansi=1' + (screen ? '&hash=' + encodeURIComponent(screen.hash) : ''))).catch(() => null);
-    reading = false;
+    if (reading === of) reading = '';
     if (of !== id) return;
-    trouble = got ? '' : 'The terminal could not be read. Sheepdog tries again.';
+    trouble = got ? '' : 'The terminal could not be read. The keys are off until it can.';
     if (got && !got.unchanged) screen = got;
+    if (got && screen) goodAt = at;
     paint();
   }
 
   function markSeen(a) {
     const at = a.attention;
     const turn = [id, at?.turn].join();
-    if (at?.turn === undefined || at.seen >= at.turn || turn === seen) return;
-    seen = turn;
+    if (turn === seen) return;
+    seen = turn; // once: another page may mark it as unread
+    if (at?.turn === undefined || at.seen >= at.turn) return;
     act(path('seen'), { turn: at.turn });
   }
 
@@ -148,12 +197,16 @@ export function createAgent({ state, read, act, note, showError, leave }) {
     const a = agent();
     const gone = Boolean(state.appState) && !a;
     const g = a && group(a);
+    // It opens on its terminal when it waits for something only that can answer.
+    if (a && !tab) tab = a.state === 'blocked' && !state.appState.questions?.some((q) => q.pane_id === id) ? 'term' : 'latest';
     $('agent-title').textContent = a ? nameOf(a) : gone ? 'Agent closed' : '';
     $('agent-state').textContent = a ? GROUPS[g] : '';
     $('agent-state').className = 'st ' + (g || '');
     $('agent-where').textContent = a ? whereOf(a) + (a.state_since ? ', ' + ago(a.state_since) : '') : '';
     $('agent-menu').hidden = $('agent-tabs').hidden = !a;
     for (const t of ['latest', 'term']) $('tab-' + t).setAttribute('aria-pressed', String(tab === t));
+    $('agent-trouble').textContent = trouble;
+    $('agent-trouble').hidden = !trouble || tab !== 'term';
     const term = Boolean(a) && tab === 'term';
     $('agent-latest').hidden = term;
     $('agent-term').hidden = $('agent-keys').hidden = !term;
@@ -165,7 +218,7 @@ export function createAgent({ state, read, act, note, showError, leave }) {
     }
     put($('agent-latest'), () => (gone ? '<p class="hero mu">This agent has ended or was closed.</p>' : a ? latestHTML(a, changes) : ''));
     if (term) {
-      put($('agent-term'), () => (trouble ? '<p class="bad">' + trouble + '</p>' : '') + (screen ? terminalHTML(screen.text) : trouble ? '' : 'Reading the terminal'));
+      put($('agent-term'), () => screen ? terminalHTML(screen.text) : trouble ? '' : 'Reading the terminal');
       if (end) $('agent-term').scrollTop = $('agent-term').scrollHeight;
     }
     if (a && shows()) {
@@ -175,17 +228,16 @@ export function createAgent({ state, read, act, note, showError, leave }) {
   }
 
   function tick() {
-    if (!reading && shows() && tab === 'term' && agent() && Date.now() - readAt > READ_MS) readScreen();
+    if (reading !== id && shows() && tab === 'term' && agent() && Date.now() - readAt > READ_MS) readScreen();
+    $('agent-keys').disabled = !fresh();
+    const next = queues[id]?.[0];
+    if (next && Date.now() - next.at > FRESH_MS && empty(queues[id])) showError('The agent takes too long. The last keys or words were not sent.');
   }
 
-  function press(key) {
+  async function press(key) {
     end = true;
-    const to = path('input'); // the user may be at another agent when its turn comes
-    keys = keys.then(async () => {
-      const r = await act(to, { keys: [key] });
-      if (r.error) showError(r.error);
-      readAt = 0; // shows what it did at once
-    });
+    const r = await send({ keys: [key] }, newIdempotencyKey());
+    if (r.error && !r.dropped) showError((r.lost ? 'Look at the terminal: the key may have arrived. ' : 'Not sent. ') + r.error);
   }
 
   async function pinOrUnread(what) {
@@ -231,5 +283,5 @@ export function createAgent({ state, read, act, note, showError, leave }) {
     return true;
   }
 
-  return { open, paint, tick, pressed, agent, id: () => id, inputPath: () => path('input') };
+  return { open, paint, tick, pressed, tell, agent, id: () => id, busy: () => Object.values(queues).some((q) => q.busy) };
 }

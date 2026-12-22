@@ -91,8 +91,9 @@ if (new URLSearchParams(location.search).get('dev') === '1') {
     </header>
     <div id="agent-tabs" class="tabs" role="group" aria-label="Show"><button id="tab-latest" data-tab="latest">Latest</button><button id="tab-term" data-tab="term">Terminal</button></div>
     <div id="agent-latest" class="scroll"></div>
+    <p id="agent-trouble" class="bad sm" role="status" hidden></p>
     <pre id="agent-term" class="term" role="region" tabindex="0" aria-label="Terminal" hidden></pre>
-    <div id="agent-keys" class="keys" role="group" aria-label="Keys for the terminal" hidden></div>
+    <fieldset id="agent-keys" class="keys" aria-label="Keys for the terminal" hidden disabled></fieldset>
   </section>
   <div class="dock">
     <div id="ask-chat"></div>

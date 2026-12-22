@@ -38,7 +38,8 @@ async function boot(t, origin, { saved = true, questions = 1, turn = [200, { rep
     if (net.refuses && /^\/api\/(state|auth)/.test(url)) return url === '/api/auth/challenge' ? reply(200, { daemon_id: 'D1', nonce: 'n' }) : reply(401, { reason: 'device_revoked' });
     if (url === '/api/turn') return keys.push(init.headers['Idempotency-Key']), sent.push(JSON.parse(init.body).text), reply(...(net.turn || turn));
     if (url.startsWith('/api/agents/') && init.method === 'POST') { (net.acts ||= []).push([decodeURIComponent(url.slice(12)), JSON.parse(init.body), init.headers['Idempotency-Key']]); return net.act ? net.act() : reply(200, { ok: true, spoken: 'Done.' }); }
-    if (url.startsWith('/api/agents/')) return (net.reads ||= []).push(decodeURIComponent(url.slice(12))), url.includes('/screen') ? reply(200, net.screen) : reply(200, { files: [] });
+    if (url.startsWith('/api/agents/') && net.slow) { const late = url.includes('/screen') ? net.screen : { files: net.files }; (net.reads ||= []).push(decodeURIComponent(url.slice(12))); return new Promise((resolve) => { net.slow.push(() => resolve(reply(200, late))); }); }
+    if (url.startsWith('/api/agents/')) return (net.reads ||= []).push(decodeURIComponent(url.slice(12))), url.includes('/screen') ? reply(net.screen ? 200 : 502, net.screen) : reply(200, { files: net.files || [] });
     if (url.includes('&before=')) return net.older ? reply(200, net.older) : reply(500, {});
     if (url.startsWith('/api/conversation')) return reply(200, { items: net.items || [], next_before: net.before });
     if (url.startsWith('/api/events')) return reply(200, net.events || []);
@@ -521,7 +522,20 @@ test('words an agent did not take stay, and are not typed twice when only the re
     await page.settled();
     assert.equal(input.value, reply ? 'add retries' : '');
   }
-  const keys = page.net.acts.filter((a) => a[0] === 'm:pay/input').map((a) => a[2]);
+  // The same after another agent got words in between.
+  page.net.act = replies[0];
+  page.type('pay it');
+  await page.settled();
+  page.net.act = undefined;
+  page.open('m:docs');
+  page.type('hi');
+  await page.settled();
+  page.open();
+  page.type(input.value);
+  await page.settled();
+  const [lost, again] = page.net.acts.filter((a) => a[1].text === 'pay it').map((a) => a[2]);
+  assert.ok(lost && lost === again);
+  const keys = page.net.acts.filter((a) => a[1].text === 'add retries').map((a) => a[2]);
   assert.equal(keys.length, 3);
   assert.ok(keys[0] === keys[1] && keys[1] !== keys[2]);
 });
@@ -545,18 +559,127 @@ test('the terminal is read again while it is looked at, and its keys go out in t
   }
   assert.deepEqual(term(), ['m:pay/screen?ansi=1', 'm:pay/screen?ansi=1&hash=h1']);
   assert.match(page.els['agent-term'].innerHTML, /Running/);
-  let free;
-  page.net.act = () => new Promise((resolve) => { free = () => resolve({ ok: true, status: 200, json: async () => ({}) }); });
+  // The computer may be gone, or slow: the next read waits for this one.
+  page.net.reads = [];
+  page.net.slow = [];
+  for (const wait of [2500, 2500, 2500]) { now += wait; page.net.tick(); }
+  assert.equal(term().length, 1);
+  page.net.slow.pop()();
+  await page.settled();
+  page.state.offline = true;
+  now += 2500;
+  page.net.tick();
+  assert.equal(term().length, 1);
+});
+
+// An agent's terminal in sight, and a clock.
+async function atTerminal(t) {
+  const clock = { now: 1e12 };
+  t.mock.method(Date, 'now', () => clock.now);
+  const page = await agentPage(t);
+  page.net.screen = { text: 'Which one?', hash: 'h1' };
+  page.wait = async (ms) => { clock.now += ms; page.net.tick(); await page.settled(); };
+  page.inputs = () => (page.net.acts || []).filter((a) => /input/.test(a[0])).map(([to, body]) => [to.split('/')[0], body.text || body.keys[0]].join(' '));
+  page.hold = () => { const free = []; page.net.act = () => new Promise((resolve) => { free.push((ok = true) => resolve(ok ? { ok: true, status: 200, json: async () => ({}) } : { ok: false, status: 409, json: async () => ({ error: 'Someone types there.' }) })); }); return free; };
+  page.click({ tab: 'term' });
+  await page.wait(0);
+  return page;
+}
+
+test('keys and words go to an agent one after the other, and nothing goes after one that failed', async (t) => {
+  const page = await atTerminal(t);
+  let free = page.hold();
+  page.click({ key: 'esc' });
+  page.type('then this');
+  await page.settled();
+  assert.deepEqual(page.inputs(), ['m:pay esc']);
+  free.pop()();
+  await page.settled();
+  assert.deepEqual(page.inputs(), ['m:pay esc', 'm:pay then this']);
+  free.pop()();
+  await page.settled();
+  page.net.acts = [];
+  for (const key of ['down', 'down', 'enter']) page.click({ key });
+  await page.settled();
+  free.pop()(false);
+  await page.settled();
+  assert.deepEqual(page.inputs(), ['m:pay down']);
+  assert.match(page.els.error.textContent, /Someone types there.*not sent either/);
+});
+
+test('what waits for its turn is not sent after the page was left, or after seconds', async (t) => {
+  const page = await atTerminal(t);
+  const free = page.hold();
   page.click({ key: 'down' });
   page.click({ key: 'enter' });
+  page.click({ go: 'now' });
+  assert.match(page.els.error.textContent, /not/);
+  page.open();
+  free.pop()();
   await page.settled();
-  const keys = () => page.net.acts.filter((a) => /input/.test(a[0])).map((a) => a[1].keys[0]);
-  assert.deepEqual(keys(), ['down']);
-  page.open('m:docs'); // the second key is still for payments
-  free();
+  assert.deepEqual(page.inputs(), ['m:pay down']);
+  page.click({ tab: 'term' });
+  await page.wait(0);
+  page.click({ key: 'down' });
+  page.click({ key: 'enter' });
+  await page.wait(5001);
+  assert.match(page.els.error.textContent, /takes too long/);
+  free.pop()();
   await page.settled();
-  assert.deepEqual(keys(), ['down', 'enter']);
-  assert.deepEqual(page.net.acts.filter((a) => /input/.test(a[0])).map((a) => a[0]), ['m:pay/input', 'm:pay/input']);
+  assert.deepEqual(page.inputs(), ['m:pay down', 'm:pay down']);
+});
+
+test('keys are off without a fresh picture of the terminal, and the page says why', async (t) => {
+  const page = await atTerminal(t);
+  const off = async () => { page.net.tick(); page.net.acts = []; page.click({ key: 'enter' }); page.type('words'); await page.settled(); return [page.els['agent-keys'].disabled, page.inputs().length]; };
+  page.net.tick();
+  assert.equal(page.els['agent-keys'].disabled, false);
+  page.net.slow = []; // the next read hangs
+  await page.wait(5001);
+  assert.deepEqual(await off(), [true, 0]);
+  page.net.slow = null;
+  page.net.screen = null; // it cannot be read
+  page.open('m:docs');
+  page.click({ tab: 'term' });
+  assert.deepEqual(await off(), [true, 0]);
+  await page.wait(2500);
+  assert.match(page.els['agent-trouble'].textContent, /could not be read/);
+  assert.equal(page.els['agent-trouble'].hidden, false);
+});
+
+test('a late answer about one agent is not shown for the next', async (t) => {
+  const page = await atTerminal(t);
+  page.net.slow = [];
+  page.net.files = [{ path: 'secret.txt', added: 1, deleted: 0 }];
+  page.click({ go: 'now' });
+  page.open();
+  page.click({ tab: 'term' });
+  await page.wait(2500);
+  const late = page.net.slow.splice(0);
+  assert.equal(late.length, 2);
+  page.net.files = page.net.slow = null;
+  page.open('m:docs');
+  page.net.screen = { text: 'Docs here', hash: 'h2' };
+  await page.settled();
+  for (const answer of late) answer();
+  await page.settled();
+  assert.doesNotMatch(page.els['agent-latest'].innerHTML, /secret/);
+  page.click({ tab: 'term' });
+  assert.doesNotMatch(page.els['agent-term'].innerHTML, /Which one/);
+});
+
+test('an agent that is gone says so and gets nothing more', async (t) => {
+  const page = await agentPage(t);
+  page.net.agents = [];
+  page.look();
+  await page.settled();
+  assert.match(page.els['agent-latest'].innerHTML, /ended or was closed/);
+  page.els['text-input'].value = 'hello';
+  page.els['text-input'].on.keydown({ key: 'Enter', preventDefault() {} });
+  await page.settled();
+  assert.match(page.els.error.textContent, /has ended/);
+  assert.equal((page.net.acts || []).filter((a) => /input/.test(a[0])).length, 0);
+  assert.deepEqual([page.els['text-input'].value, page.els['btn-text'].disabled], ['hello', true]);
 });
 
 test('words kept over a reload stay with the agent they were begun for', async (t) => {
@@ -572,6 +695,14 @@ test('an agent that waits for something only its terminal can answer opens there
   assert.deepEqual([page.els['agent-term'].hidden, page.els['agent-latest'].hidden], [false, true]);
 });
 
+test('a page that is loaded on an agent waits for the list before it picks Latest or Terminal', async (t) => {
+  const page = await boot(t, HERE, { questions: 0, hash: '#agent/m%3Apay' });
+  page.net.agents = [{ pane_id: 'm:pay', alias: 'payments', state: 'blocked' }];
+  page.look();
+  await page.settled();
+  assert.equal(page.els['agent-term'].hidden, false);
+});
+
 test('closing an agent asks first, and then the list is back', async (t) => {
   const page = await agentPage(t);
   page.net.acts = [];
@@ -579,14 +710,29 @@ test('closing an agent asks first, and then the list is back', async (t) => {
   const closed = () => page.net.acts.filter((a) => /close/.test(a[0])).length;
   page.click({ act: 'close' });
   assert.match(page.els['agent-ask-text'].textContent, /can't be undone/);
+  ask.open = true;
+  page.asked.push({ id: 'fask-9', kind: 'answer_prompt', pane_id: 'm:pay', question: 'Go?', options: [{ index: 1, label: 'Yes' }] });
+  page.look();
+  await page.settled();
+  page.press('1'); // a number behind the dialog answers nothing
+  await page.settled();
+  assert.deepEqual(page.answers, []);
+  ask.open = false;
   ask.on.close();
   await page.settled();
   assert.deepEqual([closed(), page.els['app-main'].dataset.v], [0, 'agent']);
   page.click({ act: 'close' });
   ask.returnValue = 'yes';
+  page.open('m:docs'); // it still means the agent it named
   ask.on.close();
   await page.settled();
-  assert.deepEqual([closed(), page.els['app-main'].dataset.v], [1, 'now']);
+  assert.deepEqual(page.net.acts.at(-1).slice(0, 1).concat(page.els['app-main'].dataset.v), ['m:pay/close', 'agent']);
+  page.open();
+  page.click({ act: 'close' });
+  ask.returnValue = 'yes';
+  ask.on.close();
+  await page.settled();
+  assert.deepEqual([closed(), page.els['app-main'].dataset.v], [2, 'now']);
 });
 
 test('what an agent finished is marked as seen once, and stays unread when the user says so', async (t) => {
@@ -603,4 +749,10 @@ test('what an agent finished is marked as seen once, and stays unread when the u
   assert.equal(page.els['app-main'].dataset.v, 'now');
   page.open();
   assert.deepEqual(marks().at(-1), { turn: 7 }); // looked at again
+  const mark = async (seen) => { page.net.agents[0].attention = { group: 'done', unread: seen < 7, turn: 7, seen }; page.look(); await page.settled(); };
+  await mark(7);
+  page.click({ go: 'now' });
+  page.open();
+  await mark(6); // another page says unread while this one shows it
+  assert.equal(marks().length, 3);
 });

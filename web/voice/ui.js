@@ -27,7 +27,7 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry, re
   let loading = false; // older rows
   let aim = ''; // whose words the field holds: an agent's pane, or '' for Sheepdog
   const drafts = {}; // and the others', so that none reach the wrong one
-  const agent = createAgent({ state, read, act, note, showError, leave: () => go('now', { focus: true }) });
+  const agent = createAgent({ state, read, act, note, showError, leave: () => go('now', { focus: true }), arrived });
 
   function go(to, { focus = false } = {}) {
     if ((location.hash.slice(1) || 'now') !== to) {
@@ -265,5 +265,5 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry, re
     if ($('text-input').value.trim() === words) $('text-input').value = '';
     paintLink();
   }
-  return { paint, tick, go, cards, tooSoon, tell, arrived, agent, drafts: () => Object.entries(drafts).some(([to, words]) => to !== aim && words.trim()) };
+  return { paint, tick, go, cards, tooSoon, tell, agent, drafts: () => Object.entries(drafts).some(([to, words]) => to !== aim && words.trim()) };
 }

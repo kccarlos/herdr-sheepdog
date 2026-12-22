@@ -94,7 +94,6 @@ const state = {
   paused: false, // why a call waits for Go on: 'hidden' (phone locked, other app) or 'mic'
   elsewhere: false, // another device took the call
   thinking: false, // the voice waits for the orchestrator
-  telling: null, // words on their way to an agent
   asking: 0, // typed turns without an answer yet
   callNo: 0, // counts calls started and ended: what belongs to an older one stops
   calledAt: -DOUBLE_TAP_MS, // when the last one was started
@@ -850,7 +849,7 @@ function sendText() {
   const input = $('text-input');
   const text = input.value.trim();
   if (!text) return;
-  if (ui?.agent.id()) return tellAgent(text);
+  if (ui?.agent.id()) return ui.agent.tell(text);
   input.value = '';
   state.lastTypedAt = 0;
   if (!say(text)) input.value = text;
@@ -867,24 +866,6 @@ async function act(path, body, key = newIdempotencyKey()) {
   } catch (_) {
     return { error: 'Sheepdog does not answer.', lost: true };
   }
-}
-
-// tellAgent sends the field to the agent on the screen. The words stay there
-// until the agent has them; the same words again are not typed twice.
-async function tellAgent(text) {
-  const pane = ui.agent.id();
-  const same = state.telling?.pane === pane && state.telling.text === text;
-  if (same && state.telling.busy) return;
-  const line = state.telling = { pane, text, key: same ? state.telling.key : newIdempotencyKey(), busy: true };
-  const r = await act(ui.agent.inputPath(), { text }, line.key);
-  line.busy = false;
-  if (r.error) {
-    if (!r.lost) line.key = newIdempotencyKey();
-    return showError('Not sent. ' + r.error);
-  }
-  if (state.telling === line) state.telling = null;
-  ui.arrived(pane, text);
-  note(r.spoken || 'Sent.');
 }
 
 function note(text) {
@@ -1293,7 +1274,7 @@ const buildReloader = createBuildReloader({
   getIdleState: () => ({
     userDisconnected: state.userDisconnected,
     // Nor while words are on their way, or wait for Try again.
-    approvalsBusy: approvals.busy() || state.asking > 0 || state.telling?.busy || ui?.drafts() || state.transcript.some((l) => l.failed),
+    approvalsBusy: approvals.busy() || state.asking > 0 || ui?.agent.busy() || ui?.drafts() || state.transcript.some((l) => l.failed),
     sinceTypedMs: state.lastTypedAt ? Date.now() - state.lastTypedAt : Infinity,
     dialogOpen: Boolean($('mark-dialog')?.open || $('agent-ask')?.open || ($('card-dialog') && $('card-dialog').open) || ($('shortcuts-dialog') && $('shortcuts-dialog').open)),
   }),
