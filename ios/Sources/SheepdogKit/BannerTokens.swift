@@ -23,10 +23,11 @@ public final class BannerTokens {
     public var banner: (token: String, waitingOnly: Bool)? { didSet { changed() } }
 
     private let computer: @MainActor () -> String?
+    private let device: @MainActor (_ computer: String) -> String?
     private let allowed: @MainActor () -> Bool
     private let send: @MainActor (_ computer: String, BannerCall) async throws -> Void
-    private var toldStart: (computer: String, token: String)?
-    private var toldBanner: (computer: String, call: BannerCall)?
+    private var toldStart: (computer: String, device: String?, token: String)?
+    private var toldBanner: (computer: String, device: String?, call: BannerCall)?
     /// The computers that may have the start token, on disk: one that was
     /// off when the app left it is told later.
     private var holders: Set<String> {
@@ -38,13 +39,16 @@ public final class BannerTokens {
     /// The last round; the next waits for it (tests await it).
     private(set) var telling: Task<Void, Never>?
 
-    /// `computer`: the current one, nil when none is paired. `allowed`: the
-    /// user wants a banner when an agent waits. `send` throws unless the
-    /// computer took the call.
-    public init(computer: @escaping @MainActor () -> String?, allowed: @escaping @MainActor () -> Bool,
+    /// `computer`: the current one, nil when none is paired. `device`: this
+    /// phone's id there; paired again it is another, which the computer
+    /// knows no token of. `allowed`: the user wants a banner when an agent
+    /// waits. `send` throws unless the computer took the call.
+    public init(computer: @escaping @MainActor () -> String?,
+                device: @escaping @MainActor (_ computer: String) -> String? = { _ in nil }, allowed: @escaping @MainActor () -> Bool,
                 defaults: UserDefaults = .standard,
                 send: @escaping @MainActor (_ computer: String, BannerCall) async throws -> Void) {
         self.computer = computer
+        self.device = device
         self.allowed = allowed
         self.defaults = defaults
         self.send = send
@@ -66,27 +70,27 @@ public final class BannerTokens {
     }
 
     private func tell(_ round: Int) async {
-        let current = computer()
+        let current = computer(), device = current.flatMap(self.device)
         if let last = toldBanner, last.computer != current || banner == nil {
             try? await send(last.computer, .noBanner)
             toldBanner = nil
         }
         if let current, let banner {
             let call = BannerCall.banner(token: banner.token, waitingOnly: banner.waitingOnly)
-            if toldBanner?.call != call, await sent(call, to: current) { toldBanner = (current, call) }
+            if toldBanner?.call != call || toldBanner?.device != device, await sent(call, to: current) { toldBanner = (current, device, call) }
         }
         let holder = allowed() ? current : nil
-        if let holder, let startToken, toldStart?.computer != holder || toldStart?.token != startToken {
+        if let holder, let startToken, toldStart?.computer != holder || toldStart?.device != device || toldStart?.token != startToken {
             holders.insert(holder)
-            if await sent(.allowStart(token: startToken), to: holder) { toldStart = (holder, startToken) }
+            if await sent(.allowStart(token: startToken), to: holder) { toldStart = (holder, device, startToken) }
         }
-        // Last, and once for several changes: a computer that is off takes
-        // its time to fail.
-        guard round == rounds else { return }
+        // Last, and not while something newer waits: a computer that is off
+        // takes its time to fail.
         for other in holders where other != holder {
-            guard await sent(.forbidStart, to: other) else { continue }
-            holders.remove(other)
+            guard round == rounds else { return }
+            // Before the answer, which can get lost.
             if toldStart?.computer == other { toldStart = nil }
+            if await sent(.forbidStart, to: other) { holders.remove(other) }
         }
     }
 

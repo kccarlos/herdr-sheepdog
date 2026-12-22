@@ -107,6 +107,7 @@ final class PushCoordinator: NSObject, UNUserNotificationCenterDelegate {
     /// The Lock Screen banner's push tokens, for the current computer.
     @ObservationIgnored private(set) lazy var banner = BannerTokens(
         computer: { [store, makeSettings] in makeSettings().endpoint == nil ? nil : store.currentID ?? "" },
+        device: { [store] in store.computer($0)?.deviceID },
         allowed: { [makeSettings] in makeSettings().waitingBanner && ActivityAuthorizationInfo().areActivitiesEnabled },
         defaults: defaults,
         send: { [weak self] id, call in try await self?.tell(id, call) }
@@ -216,6 +217,7 @@ final class PushCoordinator: NSObject, UNUserNotificationCenterDelegate {
         let agent = UNNotificationCategory(identifier: PushActions.agentCategory, actions: [], intentIdentifiers: [], options: [])
         center.setNotificationCategories([approval, agent])
         VoiceLiveActivity.shared.onPushToken = { [weak self] in self?.banner.banner = $0 }
+        VoiceLiveActivity.shared.mayWait = { [weak self] in self?.mayShowWaiting ?? false }
         VoiceLiveActivity.shared.observe()
         Task { await refreshAuthorization() }
         watchStartToken(issued: Activity<VoiceSessionAttributes>.pushToStartToken)
@@ -239,6 +241,8 @@ final class PushCoordinator: NSObject, UNUserNotificationCenterDelegate {
             banner.changed()
         }
     }
+
+    var mayShowWaiting: Bool { showsWaitingBanner && makeSettings().endpoint != nil }
 
     private func tell(_ id: String, _ call: BannerCall) async throws {
         let paired = id.isEmpty ? nil : id

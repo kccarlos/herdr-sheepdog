@@ -5,6 +5,7 @@ import XCTest
 @MainActor
 final class BannerTokensTests: XCTestCase {
     private var computer: String? = "a"
+    private var device = "phone-1"
     private var allowed = true
     /// The computers that are off.
     private var off: Set<String> = []
@@ -25,7 +26,7 @@ final class BannerTokensTests: XCTestCase {
     }
 
     private func launch() {
-        tokens = BannerTokens(computer: { self.computer }, allowed: { self.allowed }, defaults: defaults, send: { id, call in
+        tokens = BannerTokens(computer: { self.computer }, device: { _ in self.device }, allowed: { self.allowed }, defaults: defaults, send: { id, call in
             self.calls.append("\(id) \(call)")
             if self.off.contains(id) { throw URLError(.notConnectedToInternet) }
         })
@@ -87,11 +88,64 @@ final class BannerTokensTests: XCTestCase {
     func testWhatFailedIsSentAgain() async {
         off = ["a"]
         tokens.startToken = "s"
+        tokens.banner = ("t", true)
         _ = await sent()
         off = []
         tokens.changed()
         let got = await sent()
-        XCTAssertEqual(got, ["a allowStart(token: \"s\")"])
+        XCTAssertEqual(got, ["a banner(token: \"t\", waitingOnly: true)", "a allowStart(token: \"s\")"])
+    }
+
+    /// No answer does not mean that the computer did not take the call.
+    func testALostAnswerCountsNeitherWay() async {
+        off = ["a", "b"]
+        tokens.startToken = "s"
+        _ = await sent()
+        computer = "b"
+        tokens.changed()
+        var got = await sent()
+        XCTAssertEqual(got, ["b allowStart(token: \"s\")", "a forbidStart"], "a may have the token")
+
+        off = []
+        computer = "a"
+        tokens.changed()
+        _ = await sent()
+        off = ["a", "b"]
+        computer = "b"
+        tokens.changed()
+        _ = await sent()
+        off = []
+        computer = "a"
+        tokens.changed()
+        got = await sent()
+        XCTAssertEqual(got, ["a allowStart(token: \"s\")", "b forbidStart"], "a may have forgotten the token")
+    }
+
+    func testPairedAgainTheComputerGetsBothAgain() async {
+        tokens.startToken = "s"
+        tokens.banner = ("t", true)
+        _ = await sent()
+        device = "phone-2"
+        tokens.changed()
+        let got = await sent()
+        XCTAssertEqual(got, ["a banner(token: \"t\", waitingOnly: true)", "a allowStart(token: \"s\")"])
+    }
+
+    /// Each computer that is off takes seconds to fail.
+    func testANewTokenDoesNotWaitForAllThatAreOff() async {
+        defaults.set(["x", "y", "z"], forKey: "push.bannerHolders")
+        var log: [String] = []
+        tokens = BannerTokens(computer: { "a" }, allowed: { true }, defaults: defaults, send: { id, call in
+            log.append("\(id) \(call)")
+            guard call == .forbidStart else { return }
+            if self.tokens.banner == nil { self.tokens.banner = ("t", true) }
+            throw URLError(.timedOut)
+        })
+        tokens.changed()
+        await tokens.telling?.value // the first round, which starts the second
+        await tokens.telling?.value
+        XCTAssertEqual(log.firstIndex(of: "a banner(token: \"t\", waitingOnly: true)"), 1, "\(log)")
+        XCTAssertEqual(log.count, 5, "then all three")
     }
 
     func testTheSettingOffForbidsStarts() async {

@@ -72,6 +72,9 @@ final class VoiceLiveActivity {
     private(set) var waitingOnly = false
     /// The token iOS gave the banner already; tests put their own.
     var issuedToken: (Activity<VoiceSessionAttributes>) -> Data? = { $0.pushToken }
+    /// The user wants a waiting banner and a computer is paired. A computer
+    /// that was off when that changed may still start one.
+    var mayWait: () -> Bool = { true }
     private var observeTask: Task<Void, Never>?
 
     private var activity: Activity<VoiceSessionAttributes>?
@@ -102,7 +105,7 @@ final class VoiceLiveActivity {
         var up = found.filter { $0.id != activity?.id && ($0.activityState == .active || $0.activityState == .stale) }
         if waitingOnly, let activity { up.insert(activity, at: 0) }
         let voice = activity != nil && !waitingOnly
-        let kept = voice ? nil : Content.bannerToKeep(up.map { ($0.content.state, $0.content.staleDate) }).map { up[$0] }
+        let kept = voice || !mayWait() ? nil : Content.bannerToKeep(up.map { ($0.content.state, $0.content.staleDate) }).map { up[$0] }
         for other in up where other.id != kept?.id {
             Task { await other.end(nil, dismissalPolicy: .immediate) }
         }

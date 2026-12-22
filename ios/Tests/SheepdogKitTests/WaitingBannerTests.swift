@@ -13,12 +13,19 @@ final class WaitingBannerTests: XCTestCase {
 
     private var launched: (((token: String, waitingOnly: Bool)?) -> Void)!
 
+    private var launchedMayWait: (() -> Bool)!
+
     /// What the app under test connected at its launch comes back after.
-    override func setUp() async throws { launched = banner.onPushToken }
+    override func setUp() async throws {
+        launched = banner.onPushToken
+        launchedMayWait = banner.mayWait
+        banner.mayWait = { true } // the app under test has no computer
+    }
 
     override func tearDown() async throws {
         banner.issuedToken = { $0.pushToken }
         banner.onPushToken = launched
+        banner.mayWait = launchedMayWait
         banner.endWaiting()
         UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite)
     }
@@ -112,6 +119,22 @@ final class WaitingBannerTests: XCTestCase {
             happens()
             await pump("it goes with \(what)") { !isUp(up) }
         }
+    }
+
+    /// A computer that was off then does not know yet and starts another.
+    func testEndsABannerThatComesAfterwards() async throws {
+        XCTAssertFalse(launchedMayWait(), "connected at launch; the app under test has no computer")
+        let defaults = UserDefaults(suiteName: suite)!
+        let store = ComputerStore(defaults: defaults, secrets: InMemorySecretStore())
+        let push = coordinator(store, defaults)
+        XCTAssertFalse(push.mayShowWaiting, "no computer")
+        store.save(PairedComputer(daemonID: "work-id", name: "Work Mac", addresses: ["192.0.2.10:7777"], pin: "p", deviceID: "d", pairedAt: Date()), address: "192.0.2.10:7777")
+        XCTAssertTrue(push.mayShowWaiting)
+        push.showsWaitingBanner = false
+        banner.mayWait = { push.mayShowWaiting }
+        let late = try start()
+        await pump("it goes at once") { !isUp(late) }
+        XCTAssertFalse(banner.waitingOnly)
     }
 
     /// Only a state just read ends the banner, not what the app knew before.
