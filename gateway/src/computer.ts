@@ -35,6 +35,12 @@ interface Opening {
   computer: string;
   link?: string;
   cookie?: string;
+  /** The person pressed "Signing in somewhere else": a browser without the cookie is shown a number. */
+  numbers?: boolean;
+  /** Numbers typed in Sheepdog that were wrong. */
+  wrong?: number;
+  /** The one sign-in that waits for its number. `challenge` tells a reload from a second sign-in. */
+  waiting?: { handle: string; challenge: string; number: string; allowed: boolean };
   ended?: Refusal;
 }
 
@@ -49,6 +55,7 @@ const OPEN_SECONDS = 15 * 60;
 const DAY = 86_400;
 const UNUSED_SECONDS = 90 * DAY;
 const PAGES_PER_DAY = 10;
+const NUMBERS_PER_REQUEST = 3;
 
 const seconds = () => Date.now() / 1000;
 const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
@@ -67,7 +74,7 @@ export class Computer extends DurableObject<Env> {
 
   private link = new Link(
     this.ctx,
-    async () => ({ connections: await this.connections() }),
+    async () => ({ connections: await this.connections(), request: this.request() }),
     (m, host) => this.asked(m, host),
   );
 
@@ -90,7 +97,36 @@ export class Computer extends DurableObject<Env> {
     }
     if (m.do === "disconnect") return { done: await this.disconnect(String(m.connection)) };
     if (m.do === "connections") return { connections: await this.connections() };
+    if (m.do === "numbers") return { done: this.allowNumbers() };
+    if (m.do === "number") return { result: this.typeNumber(String(m.number)) };
     return { error: "unknown" };
+  }
+
+  /** The request as Sheepdog may show it. The number is not in it: the person must read it from their own page. */
+  private request() {
+    const o = this.store.row("open")?.v as Opening | undefined;
+    return o ? { waiting: !!o.waiting && !o.waiting.allowed, ended: o.ended } : null;
+  }
+
+  private allowNumbers(): boolean {
+    const o = this.opening();
+    if (o && !o.numbers) this.save({ ...o, numbers: true });
+    return !!o;
+  }
+
+  /** The number the person typed in Sheepdog. Three wrong ones end the request. */
+  private typeNumber(typed: string): "allowed" | "wrong" | "ended" | "nothing waits" {
+    const o = this.opening();
+    if (!o) return "ended";
+    if (!o.waiting) return "nothing waits";
+    if (typed === o.waiting.number) {
+      this.save({ ...o, waiting: { ...o.waiting, allowed: true } });
+      return "allowed";
+    }
+    const wrong = (o.wrong ?? 0) + 1;
+    if (wrong >= NUMBERS_PER_REQUEST) return this.end(o, "number"), "ended";
+    this.save({ ...o, wrong });
+    return "wrong";
   }
 
   private async tellConnections() {
@@ -256,7 +292,7 @@ export class Computer extends DurableObject<Env> {
     const mine = await this.cookie(req);
     // Refused before anything is fetched, stored or counted.
     if (!new URL(req.url).searchParams.get("client_id")?.startsWith(a.client)) return refuse("client");
-    if (mine !== first.cookie) return refuse("browser");
+    if (mine !== first.cookie && !first.numbers) return refuse("browser");
     if (await this.blocked(first.assistant)) return refuse("blocked");
     const oauth = auth.getOAuthApi(this.library());
     const request = await oauth.parseAuthRequest(req);
@@ -264,15 +300,24 @@ export class Computer extends DurableObject<Env> {
     if (!request.codeChallenge) return refuse("invalid"); // the library lets a client that signs its requests leave it out
     const replaces = (await this.connections()).some((c) => c.assistant === first.assistant);
     const consent = await oauth.beginConsent(request);
+    const handle = await sha(consent.handle);
+    const challenge = request.codeChallenge;
 
     // No await from here to the end: two pages at once are decided one after the other.
     const o = this.opening();
     if (o?.id !== first.id) return refuse(this.whyClosed());
+    if (o.waiting && o.waiting.challenge !== challenge) return this.end(o, "two");
     const day = this.store.row("day") ?? { v: 0, exp: seconds() + DAY };
     const today = (day.v as number) + 1;
     if (today > PAGES_PER_DAY) return this.end(o, "pages");
     this.store.put("day", today, day.exp);
-    return allowPage(a.name, o.computer, new URL(a.callback).host, consent.handle, consent.headers, replaces);
+    if (mine !== o.cookie) {
+      const fresh = { challenge, number: String(10 + (crypto.getRandomValues(new Uint32Array(1))[0] % 90)), allowed: false };
+      o.waiting = { ...(o.waiting ?? fresh), handle };
+      this.save(o);
+      this.link.tell({ type: "request", ...this.request() });
+    }
+    return allowPage(a.name, o.computer, new URL(a.callback).host, consent.handle, consent.headers, replaces, o.waiting?.number);
   }
 
   /** The person pressed a button on the sign-in page. */
@@ -280,12 +325,13 @@ export class Computer extends DurableObject<Env> {
     const form = await req.formData().catch(() => null);
     if (!form) return refuse("invalid", 400);
     const handle = String(form.get("handle"));
-    const mine = await this.cookie(req);
+    const [mine, hash] = [await this.cookie(req), await sha(handle)];
     const o = this.opening();
     if (!o) return refuse(this.whyClosed());
-    if (mine !== o.cookie) return refuse("browser");
+    const byNumber = mine !== o.cookie;
+    if (byNumber && o.waiting?.handle !== hash) return refuse("browser");
     const oauth = auth.getOAuthApi(this.library());
-    const { callback } = ASSISTANTS[o.assistant];
+    const { callback, name } = ASSISTANTS[o.assistant];
     if (form.get("decision") !== "allow") {
       this.end(o, "declined");
       // Uses the page up, so that Allow on it does nothing later. The answer is our own: the library refuses a page older than ten minutes, and No must always hold.
@@ -295,6 +341,10 @@ export class Computer extends DurableObject<Env> {
       return new Response(null, { status: 302, headers: { Location: `${callback}?${back}` } });
     }
     if (await this.blocked(o.assistant)) return refuse("blocked");
+    if (byNumber && !o.waiting!.allowed) {
+      const replaces = (await this.connections()).some((c) => c.assistant === o.assistant);
+      return allowPage(name, o.computer, new URL(callback).host, handle, new Headers(), replaces, o.waiting!.number);
+    }
     const ok = await oauth.approveConsent(req, handle, {});
     // Used up before the code is made, so that two presses make one connection.
     if (this.opening()?.id !== o.id || ok.request.redirectUri !== callback) return refuse(this.whyClosed());
@@ -334,8 +384,8 @@ export class Computer extends DurableObject<Env> {
   }
 
   private end(o: Opening, why: Refusal): Response {
-    this.save({ ...o, ended: why });
-    this.link.tell({ type: "request", ended: why });
+    this.save({ ...o, waiting: undefined, ended: why });
+    this.link.tell({ type: "request", ...this.request() });
     return refuse(why);
   }
 
