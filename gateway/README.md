@@ -14,9 +14,9 @@ log is the kind of route, the status code and, for a failed sign-in, one word
 from a fixed list. The settings are in `wrangler.toml`; until `PUBLIC_HOST` is
 set, everything is refused.
 
-`src/tools.json` is the list of tools an assistant gets while the computer is
-away: only `status`, until the daemon lets plans through (`internal/gateway`).
-It must say the same as the daemon's own list (`internal/mcp`):
+The gateway answers `initialize`, `tools/list` and `ping` itself, and sends on
+only calls of the tools in `src/tools.json`: a new tool needs a deploy here too.
+That list must say the same as the daemon's own list (`internal/mcp`):
 `TestToolsArePinned` there compares the two.
 
 `BLOCKED` stops ids of connections and computers. A blocked connection cannot
