@@ -175,6 +175,29 @@ func TestPairOffersPhoneAccess(t *testing.T) {
 	}
 }
 
+// A daemon that does not answer had nothing saved, and says so; one that names
+// no boot is asked to restart once, not on every look.
+func TestSetPhoneAccessAsksOnce(t *testing.T) {
+	orig := daemonRestartWait
+	t.Cleanup(func() { daemonRestartWait = orig })
+	var posts atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			posts.Add(1)
+		}
+		_, _ = io.WriteString(w, `{"phone":{"enabled":true}}`)
+	}))
+	daemonRestartWait = 500 * time.Millisecond // two or three looks
+	if err := setPhoneAccess(context.Background(), srv.URL, false, io.Discard); err == nil || posts.Load() != 1 {
+		t.Errorf("asked %d times, error %v", posts.Load(), err)
+	}
+	srv.Close()
+	daemonRestartWait = 0
+	if err := setPhoneAccess(context.Background(), srv.URL, false, io.Discard); err == nil || !strings.Contains(err.Error(), "nothing was saved") {
+		t.Errorf("no daemon: %v", err)
+	}
+}
+
 // A bind the CLI read from the env file is not passed on to the daemon it
 // starts: the environment wins over the file, so phone access turned off
 // would stay on. One from the shell is passed on, and so is one from another

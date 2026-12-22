@@ -9,6 +9,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -55,7 +56,7 @@ func loadLifecycle(ctx context.Context, name, configPath, envFile string, stdout
 	// (an explicit --env-file wins), not whatever ./.env this working
 	// directory offers.
 	if envFile == "" && (name == "start" || name == "restart" || name == "redact-logs") {
-		if p := recordedEnvFile(configPath); p != "" {
+		if p := startEnvFile(configPath, ""); p != config.DefaultEnvPath() {
 			envFile = p
 			fprintf(stdout, "using the env file the last run loaded: %s\n", p)
 		}
@@ -74,6 +75,13 @@ func loadLifecycle(ctx context.Context, name, configPath, envFile string, stdout
 	}
 	_ = ctx
 	return l, 0, true
+}
+
+// startEnvFile is the env file the daemon reads on the next sheepdog start or
+// restart with these flags: the one given, else the last daemon's, else the
+// default one.
+func startEnvFile(configPath, envFile string) string {
+	return cmp.Or(envFile, recordedEnvFile(configPath), config.DefaultEnvPath())
 }
 
 // recordedEnvFile is the env file the last daemon recorded

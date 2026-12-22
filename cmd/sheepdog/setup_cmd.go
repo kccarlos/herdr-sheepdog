@@ -253,7 +253,7 @@ func setupTerminal(ctx context.Context, configPath, envFile string, asked bool, 
 				fprintf(stderr, "sheepdog setup: %v\n", err)
 				return 1
 			}
-			fprintf(stdout, "Phone access on: SHEEPDOG_WEB_BIND=%s in %s. Scan the code from: sheepdog pair\n", onboard.PhoneBind, envPath)
+			fprintf(stdout, "Phone access: saved as on (SHEEPDOG_WEB_BIND=%s in %s). Scan the code from: sheepdog pair\n", onboard.PhoneBind, envPath)
 			if l, code, ok = loadLifecycle(ctx, "setup", configPath, envPath, io.Discard, stderr); !ok {
 				return code
 			}
