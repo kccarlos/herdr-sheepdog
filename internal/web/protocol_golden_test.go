@@ -62,7 +62,7 @@ func TestProtocolGoldens(t *testing.T) {
 	put("ws/server/bot-ready.json", wsproto.BotReady(wsproto.ProtocolVersion, wsproto.MinProtocolVersion, "v0.2.0", []string{
 		wsproto.FeaturePlayback, wsproto.FeatureSpeaking, wsproto.FeatureSilence, wsproto.FeatureProvider, wsproto.FeatureHistory, wsproto.FeatureFiles,
 		wsproto.FeaturePush, wsproto.FeatureModels, wsproto.FeatureScreen, wsproto.FeatureScreenANSI, wsproto.FeatureAgentActions,
-		wsproto.FeatureCards, wsproto.FeatureTerm, wsproto.FeatureFeedback,
+		wsproto.FeatureCards, wsproto.FeatureTerm, wsproto.FeaturePlans, wsproto.FeatureFeedback,
 	}))
 	put("ws/server/screen.json", wsproto.ScreenFrame(wsproto.Screen{
 		PaneID: "w1:p2", Alias: "auth", Spoken: "Auth fix", Kind: "codex", State: "working", StateSince: "2026-10-21T09:00:00Z",
