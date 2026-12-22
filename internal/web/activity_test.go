@@ -18,13 +18,14 @@ type actPush struct {
 	*push.Sender
 	mu      sync.Mutex
 	updates []push.ActivityUpdate
+	fail    error
 }
 
 func (p *actPush) UpdateActivity(_ context.Context, _ string, u push.ActivityUpdate) error {
 	p.mu.Lock()
 	p.updates = append(p.updates, u)
 	p.mu.Unlock()
-	return nil
+	return p.fail
 }
 
 func (p *actPush) sent() []push.ActivityUpdate {
