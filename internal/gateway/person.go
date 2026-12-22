@@ -86,7 +86,7 @@ func shortName(name string) string {
 
 // Open asks for a new sign-in, dialing first if need be, and returns its one-time link.
 func (l *Link) Open(ctx context.Context, assistant string) (string, error) {
-	if sites[assistant] == "" {
+	if sites[assistant].name == "" {
 		return "", ErrUnknown
 	}
 	f, err := l.ask(ctx, assistant, msg{"do": "open", "assistant": assistant, "computer": shortName(l.c.Computer)})
