@@ -149,6 +149,33 @@ func TestSetupNonInteractiveKeptModelsNeedTheirKeys(t *testing.T) {
 	}
 }
 
+// The setup page saves a choice to the env file and may write no config:
+// that choice and its model are kept too.
+func TestSetupNonInteractiveKeepsAChoiceSavedByThePage(t *testing.T) {
+	for _, tc := range []struct{ name, env, provider, model string }{
+		{"orchestrator", "SHEEPDOG_BRAIN_PROVIDER=deepseek\nSHEEPDOG_BRAIN_MODEL=deepseek-v4-pro\n", "deepseek", "deepseek-v4-pro"},
+		{"voice only", "SHEEPDOG_VOICE_PROVIDER=gemini\n", "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir, _ := setupNIEnv(t)
+			cfgPath, envPath := filepath.Join(dir, "config.toml"), filepath.Join(dir, ".env")
+			saved := "GEMINI_API_KEY=" + initGeminiKey + "\nDEEPSEEK_API_KEY=sk-deepseek-test-0123456789\n" + tc.env
+			if err := os.WriteFile(envPath, []byte(saved), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			var out, errb strings.Builder
+			code := runSetup(context.Background(), []string{"--non-interactive", "--config", cfgPath, "--skip-validate", "--start=false"}, strings.NewReader(""), &out, &errb)
+			env, err := onboard.ReadEnvFile(envPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if code != 0 || env["SHEEPDOG_BRAIN_PROVIDER"] != tc.provider || env["SHEEPDOG_BRAIN_MODEL"] != tc.model || !strings.Contains(out.String(), "Models: keeping "+envPath) {
+				t.Errorf("exit %d, orchestrator %q, model %q\n%s\n%s", code, env["SHEEPDOG_BRAIN_PROVIDER"], env["SHEEPDOG_BRAIN_MODEL"], out.String(), errb.String())
+			}
+		})
+	}
+}
+
 // With no key anywhere it stops without asking (an agent cannot type one)
 // and names the command the person runs; it writes no config.
 func TestSetupNonInteractiveMissingKey(t *testing.T) {
