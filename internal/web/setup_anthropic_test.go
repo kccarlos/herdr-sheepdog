@@ -122,6 +122,14 @@ func TestSetupStateAnthropicPreset(t *testing.T) {
 		t.Errorf("saved: keys %+v, preset %+v, orchestrator %q", st.Keys, st.Presets[0], st.Orchestrator.Preset)
 	}
 	noKeyIn(t, "state", f.get(t, "/api/setup/state"))
+
+	// The key is gone and the orchestrator off: the page still learns the
+	// saved model, so a new key does not put the default in its place.
+	cfg.Anthropic.APIKey, cfg.Brain.Model = "", "claude-opus-5-6"
+	f, _ = anthropicFixture(t, cfg)
+	if o := setupState(t, f).Orchestrator; o.On || o.Model != "claude-opus-5-6" {
+		t.Errorf("key gone: orchestrator %+v, want the saved model", o)
+	}
 }
 
 func TestSetupValidateAnthropic(t *testing.T) {
