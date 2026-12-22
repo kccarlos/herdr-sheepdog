@@ -205,7 +205,7 @@ func TestRedial(t *testing.T) {
 		in(t, connected(one), func(w *world) {
 			if code == 503 {
 				w.refuse.Store(503)
-				time.Sleep(time.Hour)
+				w.quiet(time.Hour)
 			}
 			for range 12 {
 				if code == 1006 {
