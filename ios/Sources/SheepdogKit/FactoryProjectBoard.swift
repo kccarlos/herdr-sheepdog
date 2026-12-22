@@ -107,6 +107,11 @@ public struct FactoryProjectBoard {
         ("Can't load \(projectName). Trying again.", "\(RequestFailure(error, linkUsable: linkUsable, name: computerName).message) The rest of the app still works.", "Try again")
     }
 
+    /// A failed reload keeps what is on screen; only a first load shows the error.
+    public static func afterFailedLoad<T>(_ shown: Result<T, Error>?, _ error: Error) -> Result<T, Error> {
+        if let shown, case .success = shown { shown } else { .failure(error) }
+    }
+
     public static func isProjectGone(_ error: Error) -> Bool { if case .rejected(404, _) = error as? DaemonError { true } else { false } }
     public static func stopErrorMessage(_ error: Error, computerName: String, linkUsable: Bool = true) -> String {
         factoryActionError(error, computerName: computerName, linkUsable: linkUsable, prefix: "Not stopped: ", retry: "press Stop again")
