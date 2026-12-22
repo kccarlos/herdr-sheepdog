@@ -8,18 +8,22 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"math/big"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
 
 	"github.com/coder/websocket"
+
+	"github.com/kccarlos/herdr-sheepdog/internal/factory"
 )
 
 const (
@@ -27,21 +31,26 @@ const (
 	one  = "connection-0001"
 )
 
-// world is a gateway in memory with one computer. Its time is synctest's.
+// world is a gateway in memory with one computer. Its time is synctest's; wall is how far the
+// computer's clock is off that, as after sleep.
 type world struct {
 	t      *testing.T
 	l      *Link
 	dir    string
+	wall   atomic.Int64
 	refuse atomic.Int32 // an HTTP status instead of a link
 	links  chan *peer
 	stop   func()
+	mu     sync.Mutex
+	logs   string
 	dials  []time.Time
 }
 
 // peer is the gateway's side of one link.
 type peer struct {
 	*websocket.Conn
-	t *testing.T
+	t    *testing.T
+	mute atomic.Bool
 }
 
 type listener chan net.Conn
@@ -56,12 +65,22 @@ func (l listener) Accept() (net.Conn, error) {
 func (l listener) Close() error   { return nil }
 func (l listener) Addr() net.Addr { return &net.UnixAddr{} }
 
-func (w *world) Log(string, string, string, any) {}
+func (w *world) Log(source, typ, pane string, payload any) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.logs += fmt.Sprintln(source, typ, pane, payload)
+}
 
-// in runs f in a bubble.
-func in(t *testing.T, f func(*world)) {
+// in runs f in a bubble, on a computer whose assistants.json holds b.
+func in(t *testing.T, b book, f func(*world)) {
 	synctest.Test(t, func(t *testing.T) {
 		w := &world{t: t, dir: t.TempDir()}
+		if b.Host == "" {
+			b.Host = host
+		}
+		if err := factory.WriteJSON(filepath.Join(w.dir, "assistants.json"), b); err != nil {
+			t.Fatal(err)
+		}
 		w.start()
 		f(w)
 		w.stop()
@@ -86,7 +105,8 @@ func (w *world) start() {
 		pipes <- b
 		return a, nil
 	}}
-	l, err := New(Config{URL: "https://" + host, DataDir: w.dir, Log: w, HTTP: &http.Client{Transport: tr}})
+	l, err := New(Config{URL: "https://" + host, DataDir: w.dir, Log: w, HTTP: &http.Client{Transport: tr},
+		Wall: func() time.Time { return time.Now().Add(time.Duration(w.wall.Load())) }})
 	if err != nil {
 		w.t.Fatal(err)
 	}
@@ -114,10 +134,16 @@ func (w *world) proven(r *http.Request, c *websocket.Conn, links chan *peer) {
 		w.t.Errorf("no proof: %v %+v at %s", err, f, r.URL)
 	}
 	go func() {
-		for err == nil {
-			_, _, err = c.Read(context.Background())
+		for {
+			_, raw, err := c.Read(context.Background())
+			if err != nil {
+				_ = c.CloseNow()
+				return
+			}
+			if string(raw) == "ping" && !p.mute.Load() {
+				_ = c.Write(context.Background(), websocket.MessageText, []byte("pong"))
+			}
 		}
-		_ = c.CloseNow()
 	}()
 	links <- p
 }
@@ -161,9 +187,22 @@ func (w *world) quiet(d time.Duration) {
 	}
 }
 
+func connected(ids ...string) book {
+	b := book{}
+	for _, id := range ids {
+		b.Connections = append(b.Connections, Connection{ID: id, Assistant: "claude"})
+	}
+	return b
+}
+
+func TestNoLinkWithoutAConnection(t *testing.T) {
+	in(t, book{}, func(w *world) { w.quiet(24 * time.Hour) })
+	in(t, book{Host: "other.test", Connections: connected(one).Connections}, func(w *world) { w.quiet(24 * time.Hour) })
+}
+
 func TestRedial(t *testing.T) {
 	for _, code := range []int{4410, 4408, 4429, 1006, 503} {
-		in(t, func(w *world) {
+		in(t, connected(one), func(w *world) {
 			if code == 503 {
 				w.refuse.Store(503)
 				time.Sleep(time.Hour)
@@ -189,14 +228,14 @@ func TestRedial(t *testing.T) {
 }
 
 func TestLinkEnds(t *testing.T) {
-	in(t, func(w *world) {
+	in(t, connected(one), func(w *world) {
 		_ = (<-w.links).Close(4401, "")
 		w.quiet(24 * time.Hour)
 		if s := w.l.State(); !strings.Contains(s.Problem, "did not accept this computer's key") {
 			t.Errorf("%+v", s)
 		}
 	})
-	in(t, func(w *world) { // two copies of one data folder do not chase each other
+	in(t, connected(one), func(w *world) { // two copies of one data folder do not chase each other
 		_ = w.link(one).Close(4409, "")
 		w.quiet(retryMax/2 - time.Second)
 		p := w.link(one)
@@ -215,7 +254,7 @@ func TestLinkEnds(t *testing.T) {
 }
 
 func TestKeyAndAddress(t *testing.T) {
-	in(t, func(w *world) {
+	in(t, connected(one), func(w *world) {
 		w.link(one)
 		key := filepath.Join(w.dir, "tls", "gateway_key")
 		if st, err := os.Stat(key); err != nil || st.Mode().Perm() != 0o600 {
@@ -230,14 +269,85 @@ func TestKeyAndAddress(t *testing.T) {
 				t.Errorf("took the address %q", bad)
 			}
 		}
-		for _, damaged := range []string{"damaged", `"AAAA"`} {
-			_ = os.WriteFile(key, []byte(damaged), 0o600)
-			if _, err := New(Config{URL: "https://" + host, DataDir: w.dir}); err == nil || !strings.Contains(err.Error(), key) {
-				t.Errorf("a damaged key: %v", err)
+		for _, f := range []string{filepath.Join(w.dir, "assistants.json"), key} { // the list first: the key is read before it
+			for _, damaged := range []string{"damaged", `"AAAA"`} {
+				_ = os.WriteFile(f, []byte(damaged), 0o600)
+				if _, err := New(Config{URL: "https://" + host, DataDir: w.dir}); err == nil || !strings.Contains(err.Error(), f) {
+					t.Errorf("a damaged %s: %v", f, err)
+				}
+				if raw, _ := os.ReadFile(f); string(raw) != damaged {
+					t.Errorf("%s was replaced", f)
+				}
 			}
-			if raw, _ := os.ReadFile(key); string(raw) != damaged {
-				t.Error("the key was replaced")
+		}
+	})
+}
+
+// The clock that runs stops during sleep, and the wall clock can be set back.
+func TestClocksThatJump(t *testing.T) {
+	in(t, connected(one), func(w *world) {
+		p := w.link(one)
+		p.mute.Store(true)
+		w.wall.Store(int64(time.Hour)) // asleep, and the link died meanwhile
+		start := time.Now()
+		p = <-w.links
+		if d := time.Since(start); d > tick {
+			t.Errorf("awake for %v before it dialed again", d)
+		}
+		w.refuse.Store(503)
+		_ = p.CloseNow()
+		time.Sleep(time.Hour) // now it waits up to 5 minutes between two tries
+		w.refuse.Store(0)
+		w.wall.Store(int64(2 * time.Hour))
+		start = time.Now()
+		p = <-w.links
+		if d := time.Since(start); d > tick {
+			t.Errorf("awake for %v before it dialed again after a wait", d)
+		}
+		w.refuse.Store(503)
+		_ = p.CloseNow()
+		time.Sleep(time.Hour)
+		w.refuse.Store(0)
+		w.wall.Store(int64(-time.Hour)) // set back
+		start = time.Now()
+		<-w.links
+		if d := time.Since(start); d > retryMax {
+			t.Errorf("a clock set back made the wait %v", d)
+		}
+	})
+}
+
+func TestSilentLinkIsReplaced(t *testing.T) {
+	in(t, connected(one), func(w *world) {
+		p := w.link(one)
+		w.quiet(time.Hour) // pings are answered
+		p.mute.Store(true)
+		start := time.Now()
+		<-w.links
+		if d := time.Since(start); d < silentFor-2*tick || d > silentFor+tick {
+			t.Errorf("replaced after %v", d)
+		}
+	})
+}
+
+// No id, key or word of the gateway is logged, and State holds no secret.
+func TestLogAndStateHoldNoSecrets(t *testing.T) {
+	in(t, connected(one), func(w *world) {
+		_ = w.link(one).Close(4408, "CANARY")
+		p := w.link(one)
+		_ = p.Write(context.Background(), websocket.MessageText, []byte("CANARY"))
+		w.link(one)
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		key, _ := os.ReadFile(filepath.Join(w.dir, "tls", "gateway_key"))
+		state, _ := json.Marshal(w.l.State())
+		for _, secret := range []string{"CANARY", w.l.key.id, base64.RawURLEncoding.EncodeToString(w.l.key.public), strings.Trim(string(key), "\"\n")} {
+			if strings.Contains(w.logs+string(state), secret) {
+				t.Errorf("%q is in the log or the state:\n%s%s", secret, w.logs, state)
 			}
+		}
+		if strings.Contains(w.logs, one) || strings.Count(w.logs, "link_up") != 3 {
+			t.Errorf("the log:\n%s", w.logs)
 		}
 	})
 }
