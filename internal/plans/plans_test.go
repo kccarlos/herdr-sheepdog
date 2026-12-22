@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/factory"
+	"github.com/kccarlos/herdr-sheepdog/internal/onboard"
 )
 
 func open(t *testing.T, dir string) *Store {
@@ -114,9 +115,12 @@ func TestWaitingPlansAreBoundedAndExpire(t *testing.T) {
 		}
 		time.Sleep(time.Hour) // sleep-ok: the bubble's virtual clock
 		p := propose(99, "<nil>")
+		if _, err := s.Read("c2", p.ID); code(err) != "not_found" {
+			t.Fatalf("another connection's read = %v", err)
+		}
 		time.Sleep(waitFor) // sleep-ok: the bubble's virtual clock
 		s = open(t, dir)
-		if got, err := s.Get(p.ID); err != nil || got.State != Expired {
+		if got, err := s.Read("c1", p.ID); err != nil || got.State != Expired {
 			t.Fatalf("after 14 days = %+v, %v", got, err)
 		}
 		if _, err := s.Start(p.ID, Choice{As: AsFactory, Fingerprint: p.Fingerprint()}, nil); code(err) != "already_closed" {
@@ -217,5 +221,19 @@ func TestPlansFileErrors(t *testing.T) {
 	}
 	if _, err := s.Propose(draft("a")); err == nil || len(s.List()) != 0 {
 		t.Fatalf("unsaved plan = %v, %d kept", err, len(s.List()))
+	}
+}
+
+func TestAdvise(t *testing.T) {
+	bad := onboard.Result{Name: "github", Status: onboard.Fail, Detail: "no remote", Fix: "add one"}
+	two := Plan{Draft: Draft{DoneWhen: []string{"a", "b"}}}
+	if a := two.Advise([]onboard.Result{{Status: onboard.OK}}); a.Recommend != AsFactory || !strings.Contains(a.Reason, "2 results") {
+		t.Errorf("two results = %+v", a)
+	}
+	if a := two.Advise([]onboard.Result{{Status: onboard.OK}, bad}); a.Recommend != AsAgent || !strings.Contains(a.Reason, "no remote") || a.Fix != "add one" {
+		t.Errorf("failed check = %+v", a)
+	}
+	if a := (Plan{Draft: Draft{DoneWhen: []string{"a"}}}).Advise(nil); a.Recommend != AsAgent {
+		t.Errorf("one result = %+v", a)
 	}
 }

@@ -130,7 +130,8 @@ func TestPlanStartNeedsAPairedDevice(t *testing.T) {
 	dev, ticket := f.enrollAndSignInApp("Test Phone", DeviceIOS)
 	start := func(p plans.Plan, as, print, ticket string, want int, has string) {
 		t.Helper()
-		w := f.doLoopback(http.MethodPost, "/api/plans/"+p.ID+"/start", plans.Choice{Fingerprint: print, As: as, Kind: "claude"}, ticket)
+		kind := map[string]string{plans.AsAgent: "claude"}[as]
+		w := f.doLoopback(http.MethodPost, "/api/plans/"+p.ID+"/start", plans.Choice{Fingerprint: print, As: as, Kind: kind}, ticket)
 		if w.Code != want || !strings.Contains(w.Body.String(), has) {
 			t.Fatalf("start = %d %s, want %d %s", w.Code, w.Body.String(), want, has)
 		}
