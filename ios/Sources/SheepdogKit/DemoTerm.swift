@@ -44,14 +44,12 @@ public final class DemoTermTransport: TermTransport {
         var history: [String] = []
     }
 
-    /// How often a working agent's status line moves: a second, or much
-    /// faster for the UI test that streams frames (`-sheepdogFrameChurn`).
-    private let tickInterval: TimeInterval
+    /// How often a working agent's status line moves.
+    private let tickInterval: TimeInterval = 1
 
     /// `screen` reads an agent's scripted screen (`DemoDaemon.agentScreen`).
-    public init(behavior: Behavior = .normal, tickInterval: TimeInterval = 1, screen: @escaping (String) -> AgentScreen?) {
+    public init(behavior: Behavior = .normal, screen: @escaping (String) -> AgentScreen?) {
         self.behavior = behavior
-        self.tickInterval = tickInterval
         self.screen = screen
     }
 

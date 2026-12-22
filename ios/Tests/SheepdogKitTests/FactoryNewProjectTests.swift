@@ -155,6 +155,7 @@ final class FactoryNewProjectTests: XCTestCase {
         try await StubProtocol.client().startFactory(folder: "~/code/notes", goal: "A notes page with search")
 
         XCTAssertEqual(FactoryNewProjectForm.spacesFailureMessage(computerName: "Work Mac"), "No folders to pick: herdr cannot be reached on Work Mac. Open herdr-app on Work Mac, then try again.")
+        XCTAssertEqual(FactoryNewProjectForm.spacesFailureMessage(.failure(DaemonError.unauthorized(endpoint: "192.0.2.1:7777")), computerName: "Work Mac"), "192.0.2.1:7777 turned this phone down. Scan the pairing code again.", "only a 502 is herdr's")
         XCTAssertEqual(FactoryNewProjectForm.startErrorMessage(DaemonError.rejected(status: 403, message: "proof_required"), computerName: "Work Mac"), "Not started: Work Mac no longer knows this phone. Pair this phone again in Settings ▸ Work Mac, then press Start again.")
         XCTAssertTrue(FactoryNewProjectForm.isFactoryUnavailable(DaemonError.rejected(status: 503, message: "factory is not available")))
     }

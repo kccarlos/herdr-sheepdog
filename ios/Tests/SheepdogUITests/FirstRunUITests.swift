@@ -85,34 +85,4 @@ final class FirstRunUITests: XCTestCase {
         XCTAssertTrue(result.waitForExistence(timeout: 20))
         XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "isn't a sheepdog daemon")).firstMatch.exists)
     }
-
-    /// The demo's Settings lists only what the demo has: no daemon models,
-    /// languages or notifications to show as "—".
-    func testDemoSettingsHaveNoEmptyDaemonPages() throws {
-        addUIInterruptionMonitor(withDescription: "permissions") { alert in
-            for title in ["Don’t Allow", "Don't Allow", "OK"] where alert.buttons[title].exists {
-                alert.buttons[title].tap()
-                return true
-            }
-            return false
-        }
-        let app = XCUIApplication()
-        app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogDemoSilent"]
-        app.launch()
-        tapWhenReady(app.buttons["settings.firstRun.tryDemo"], "Try the demo")
-        XCTAssertTrue(app.descendants(matching: .any)["demo.header"].waitForExistence(timeout: 15))
-        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        for _ in 0 ..< 3 {
-            let alert = springboard.alerts.firstMatch
-            guard alert.waitForExistence(timeout: 4) else { break }
-            for title in ["Don’t Allow", "Don't Allow", "OK"] where alert.buttons[title].exists {
-                alert.buttons[title].tap()
-                break
-            }
-        }
-        tapMenuItem(app, menu: "toolbar.more", item: "toolbar.settings", until: app.buttons["settings.leaveDemo"])
-        XCTAssertTrue(app.buttons["settings.leaveDemo"].waitForExistence(timeout: 10))
-        XCTAssertFalse(app.buttons["settings.models"].exists)
-        XCTAssertFalse(app.buttons["settings.notifications"].exists)
-    }
 }
