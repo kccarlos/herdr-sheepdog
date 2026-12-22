@@ -122,9 +122,6 @@ run() { # run <ref> <job>: the job itself; its output is the job's log
   disown $machine # no "Terminated" line in the log
   trap 'kill $machine; "$root/ios/scripts/fixture-daemons.sh" stop > /dev/null 2>&1' EXIT
 
-  # The simulator settles for minutes after its boot; the build meanwhile costs less than waiting twice.
-  boot "$udid" > "$RESULTS/boot.txt" 2>&1 &
-  booting=$!
   make build > "$RESULTS/daemon-build.log" 2>&1 || { tail -20 "$RESULTS/daemon-build.log"; stop "the daemon does not build"; }
   cd ios || exit 2
   xcodegen generate --spec project.yml > "$RESULTS/xcodegen.log" 2>&1 || { tail -5 "$RESULTS/xcodegen.log"; stop "xcodegen failed"; }
@@ -134,8 +131,9 @@ run() { # run <ref> <job>: the job itself; its output is the job's log
     -disableAutomaticPackageResolution -skipPackagePluginValidation ARCHS=arm64 COMPILER_INDEX_STORE_ENABLE=NO \
     > "$RESULTS/build.log" 2>&1 || { grep error: "$RESULTS/build.log" | sort -u | head; stop "the app does not build"; }
   mark "built, $(grep -c '^SwiftCompile ' "$RESULTS/build.log") Swift compile steps"
+  # After the build, not beside it: that saves minutes, but the simulator's audio server may not survive it.
   # A boot can end without an error and leave the simulator shut down; xcodebuild would then boot it under the tests.
-  { wait $booting && booted "$udid"; } || { tail -5 "$RESULTS/boot.txt"; fault "the simulator did not stay booted"; }
+  { boot "$udid" > "$RESULTS/boot.txt" 2>&1 && booted "$udid"; } || { tail -5 "$RESULTS/boot.txt"; fault "the simulator did not stay booted"; }
   mark "$(tail -1 "$RESULTS/boot.txt")"
   xcrun simctl privacy "$udid" grant microphone com.github.kccarlos.herdr-sheepdog-ios
 
