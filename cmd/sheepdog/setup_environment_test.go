@@ -598,6 +598,35 @@ func TestSetupEnvironmentKeybindingOptInAndConflict(t *testing.T) {
 	}
 }
 
+// Setup removes a panel file that this version dropped, also when no other
+// file changed, with panel.auto_update on or off.
+func TestSetupRemovesADroppedPanelFile(t *testing.T) {
+	for _, auto := range []bool{true, false} {
+		appHome := filepath.Join(t.TempDir(), "herdr-app")
+		cfg := setupTestConfig()
+		cfg.Panel.AutoUpdate = auto
+		setup := func(panel fstest.MapFS) {
+			t.Helper()
+			if _, err := setupEnvironment(context.Background(), cfg, filepath.Join(appHome, ".env"), setupEnvironmentOptions{
+				Probe: setupTestProbe(appHome, false, false), Panel: panel, Layout: []byte("layout"), Out: io.Discard,
+			}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		old := setupTestPanel()
+		old["mods/sheepdog/model/gone.js"] = &fstest.MapFile{Data: []byte("gone"), Mode: 0o644}
+		setup(old)
+		gone := filepath.Join(appHome, "mods", "sheepdog", "model", "gone.js")
+		if _, err := os.Stat(gone); err != nil {
+			t.Fatal(err)
+		}
+		setup(setupTestPanel())
+		if _, err := os.Stat(gone); !os.IsNotExist(err) {
+			t.Errorf("auto_update %v: the dropped file is still there (%v)", auto, err)
+		}
+	}
+}
+
 // TestSetupEnvironmentRemembersNoAndAutoUpdatesPanel: a "no" to the
 // shortcut question is not asked again, even after the panel is updated;
 // with panel.auto_update an outdated, unchanged panel is updated without a
