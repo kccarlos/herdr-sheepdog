@@ -306,6 +306,137 @@ computer's setup page ([remote-access.md](remote-access.md#the-phone-shell)).
 Where it is off, + ▸ New shell is greyed out, and Settings says why. The shell
 opens only in your project folders or an agent's own folder.
 
+## Factory projects
+
+On a computer that runs Sheepdog on herdr-core, the app shows your
+[factory](factory.md) projects beside your agents.
+
+**Start one:** **+ ▸ New factory project**. Pick a git repository folder Sheepdog
+knows on your computer (folders that are already a project cannot be picked
+again), say what you want in a sentence, and press **Start**. The project starts
+with your computer's default settings, and its coordinator talks the rest over
+with you. To start with other models, use
+[the factory page](factory.md#start-a-project-from-factory) on your computer.
+Any failing start check shows its fix, with **Copy** for terminal commands, and
+keeps Start off until **Check again** passes. Once started, the project opens in
+its coordinator's terminal, and the coordinator
+[waits for you to say start](factory.md#the-coordinator-asks-before-it-starts).
+
+**A running project:** open it in **Agents** and you are in its coordinator's
+live terminal. Type there to ask or tell it something. It keeps Esc, Control-C
+and raw typing, and leaves out the agent menu, **Stop** and **Attach**. Words you
+have not sent stay until you leave the project's page. On iPad the voice capsule
+moves to the foot of the sidebar beside it.
+
+The line above the terminal shows the one thing to know: how many questions wait
+for you, a problem, or how the tasks are going. It is amber when there is
+something for you to do. Tap it to answer the questions; typing in the terminal
+does not answer them. Without a question it opens the **Board**.
+
+**The Board** is one tap away at the top. It has the project's tasks, open
+questions, and the **Stop**, **Resume**, **New goal** or **Reopen with a new
+goal** controls. It is the whole page while there is no terminal: the project is
+stopped or finished, its coordinator is starting, or your computer cannot be
+reached. A finished project needs a new goal to reopen.
+
+- Each task has one line under its title: who works on it and for how long, or
+  what it waits for. An amber heading means it waits for you; a blocked task is
+  grey, because it waits for the coordinator or a worker.
+- Tasks that have not started are folded under **not started**, and finished
+  ones under **done**, the newest first.
+- Tap a task for its read-only view: its steps, live run, review rounds, last
+  decision and brief. Worker and reviewer terminals are not opened on the phone.
+- With two or more tasks, tap **Graph** to see which task waits for which:
+  choose **Not done**, **Working** or **All**, drag and pinch, tap **Fit** to see
+  everything, and tap a task to follow its lines, then **Open task**. The voice
+  goes on; tap **Close** to come back.
+
+### Factory settings
+
+Tap **Settings** on a project's Board (running, stopped or finished). The page
+shows the settings that matter most, each with what it does, then the models for
+each role. **More settings** has the rest, and its folded **Engine** section has
+the factory's own timers and retries, which you rarely need. A setting you
+changed says so, with its default and **Back to the default**.
+
+Every change is read back to you first (**Save** or **Keep current**), never
+applied directly. When you propose a model list, Sheepdog checks that the role
+can launch each CLI and that it is installed and signed in.
+
+## Cards
+
+Ask for a list or the details ("show me the failing tests", "show me what auth
+is asking") while the app is open on the conversation, and the orchestrator puts
+them on your screen: a card with a table, a list, an agent's screen or a way into
+its window. It opens once by itself and stays in the conversation, so a tap
+opens it again. A card only shows things; you still answer approvals on the
+approval card.
+
+With the phone locked or the app in the background, the voice says it instead.
+With another screen open, a small "Card: ..." label shows at the top for a few
+seconds; tap it to open the card. The demo's "Show me the agents" shows one.
+
+## Settings
+
+⋯ ▸ **Settings** has three parts.
+
+- **Computer:** your computer with how the phone reaches it (tap it for the
+  connection), and what belongs to that computer: **Models**, **Languages**,
+  **herdr** and the shell's state.
+- **This phone:** Voice (microphone mode, hold to talk, keep listening with the
+  screen locked), Notifications, Privacy, and (with more than one computer)
+  Computers.
+- **Help:** Diagnostics and About. **Try the demo** is at the bottom.
+
+**Models** switches the voice and the orchestrator ([models.md](models.md)).
+Under the voice provider, **Voice model** picks that provider's model from
+the list your computer gets from Google or OpenAI (Vertex AI has a fixed
+list); the default is gemini-live-1. Each provider keeps its own choice. A new
+model first says one test sentence on your computer: if it cannot run, the
+choice stays as it was and the reason shows in red under the list. With an
+older Sheepdog on the computer there is no model list: update it.
+**Languages** sets the languages you speak, most preferred first; the voice and
+the orchestrator answer in the language you use. **herdr** switches the computer
+between herdr-tui (`tui`) and herdr-core (`core`) when the other one is running,
+after confirming. **Diagnostics ▸ Health ▸ Chattiness** chooses Quiet, Normal or Chatty
+([config.md](config.md#supervisor)).
+
+### Update notice
+
+When your computer knows of a newer Sheepdog, the top of Settings and a banner
+on the main screen say so, with an **Update** button. It does what
+`sheepdog update` does on the computer ([install.md](install.md#update)). The
+notice says "Installing…" until Sheepdog is back on the new version; if the
+install fails, it shows the error and **Try again**. A Sheepdog run from a
+source checkout shows the command to run instead. There is no notice when
+Sheepdog is up to date or has `update.check` off.
+
+## Live Activity
+
+While a voice session runs, the Lock Screen shows what the voice is doing, up to
+three agents waiting for an answer with their questions, and how many agents are
+working and done. The Dynamic Island works the same way.
+
+- Tap an agent to open its window. **Mute** and **End** work without opening the
+  app (ending the voice session leaves your agents working).
+- With **Hold to talk** on, the Lock Screen cannot hold a button, so the mic
+  button becomes tap to talk: the banner says "Tap to talk". Tap once to start
+  ("Talking — tap to send"), tap again to send. A tap you forget sends by itself
+  after 60 seconds.
+- The banner starts and ends with the voice session. When the app has been away
+  for half a minute, your computer keeps it current through the same push
+  service as notifications, with the agents' names and questions encrypted for
+  your phone. A banner nothing has updated for a while dims and says "May have
+  ended".
+- Turn it off in iOS Settings ▸ Sheepdog ▸ Live Activities.
+
+## Earbuds, Siri and Control Center
+
+- **Earbuds:** play/pause on earbuds or AirPods mutes and unmutes the
+  microphone; next track stops what is in flight.
+- **Siri, Shortcuts and the Action Button:** "Talk to Sheepdog" starts a session.
+- **Control Center and the Lock Screen:** a control opens the app to talk.
+
 ## Setting up and connecting
 
 The app is the microphone, the speaker and the screen. Sheepdog on your computer
@@ -693,134 +824,3 @@ it left something out.
 | Local Network is off | iOS Settings, Sheepdog, Local Network on. |
 | Stopped halfway | Wake the Mac and retry; if it repeats, restart Screen Sharing. |
 | Ended on the Mac | **Connect again**. |
-
-## Factory projects
-
-On a computer that runs Sheepdog on herdr-core, the app shows your
-[factory](factory.md) projects beside your agents.
-
-**Start one:** **+ ▸ New factory project**. Pick a git repository folder Sheepdog
-knows on your computer (folders that are already a project cannot be picked
-again), say what you want in a sentence, and press **Start**. The project starts
-with your computer's default settings, and its coordinator talks the rest over
-with you. To start with other models, use
-[the factory page](factory.md#start-a-project-from-factory) on your computer.
-Any failing start check shows its fix, with **Copy** for terminal commands, and
-keeps Start off until **Check again** passes. Once started, the project opens in
-its coordinator's terminal, and the coordinator
-[waits for you to say start](factory.md#the-coordinator-asks-before-it-starts).
-
-**A running project:** open it in **Agents** and you are in its coordinator's
-live terminal. Type there to ask or tell it something. It keeps Esc, Control-C
-and raw typing, and leaves out the agent menu, **Stop** and **Attach**. Words you
-have not sent stay until you leave the project's page. On iPad the voice capsule
-moves to the foot of the sidebar beside it.
-
-The line above the terminal shows the one thing to know: how many questions wait
-for you, a problem, or how the tasks are going. It is amber when there is
-something for you to do. Tap it to answer the questions; typing in the terminal
-does not answer them. Without a question it opens the **Board**.
-
-**The Board** is one tap away at the top. It has the project's tasks, open
-questions, and the **Stop**, **Resume**, **New goal** or **Reopen with a new
-goal** controls. It is the whole page while there is no terminal: the project is
-stopped or finished, its coordinator is starting, or your computer cannot be
-reached. A finished project needs a new goal to reopen.
-
-- Each task has one line under its title: who works on it and for how long, or
-  what it waits for. An amber heading means it waits for you; a blocked task is
-  grey, because it waits for the coordinator or a worker.
-- Tasks that have not started are folded under **not started**, and finished
-  ones under **done**, the newest first.
-- Tap a task for its read-only view: its steps, live run, review rounds, last
-  decision and brief. Worker and reviewer terminals are not opened on the phone.
-- With two or more tasks, tap **Graph** to see which task waits for which:
-  choose **Not done**, **Working** or **All**, drag and pinch, tap **Fit** to see
-  everything, and tap a task to follow its lines, then **Open task**. The voice
-  goes on; tap **Close** to come back.
-
-### Factory settings
-
-Tap **Settings** on a project's Board (running, stopped or finished). The page
-shows the settings that matter most, each with what it does, then the models for
-each role. **More settings** has the rest, and its folded **Engine** section has
-the factory's own timers and retries, which you rarely need. A setting you
-changed says so, with its default and **Back to the default**.
-
-Every change is read back to you first (**Save** or **Keep current**), never
-applied directly. When you propose a model list, Sheepdog checks that the role
-can launch each CLI and that it is installed and signed in.
-
-## Cards
-
-Ask for a list or the details ("show me the failing tests", "show me what auth
-is asking") while the app is open on the conversation, and the orchestrator puts
-them on your screen: a card with a table, a list, an agent's screen or a way into
-its window. It opens once by itself and stays in the conversation, so a tap
-opens it again. A card only shows things; you still answer approvals on the
-approval card.
-
-With the phone locked or the app in the background, the voice says it instead.
-With another screen open, a small "Card: ..." label shows at the top for a few
-seconds; tap it to open the card. The demo's "Show me the agents" shows one.
-
-## Settings
-
-⋯ ▸ **Settings** has three parts.
-
-- **Computer:** your computer with how the phone reaches it (tap it for the
-  connection), and what belongs to that computer: **Models**, **Languages**,
-  **herdr** and the shell's state.
-- **This phone:** Voice (microphone mode, hold to talk, keep listening with the
-  screen locked), Notifications, Privacy, and (with more than one computer)
-  Computers.
-- **Help:** Diagnostics and About. **Try the demo** is at the bottom.
-
-**Models** switches the voice and the orchestrator ([models.md](models.md)).
-Under the voice provider, **Voice model** picks that provider's model from
-the list your computer gets from Google or OpenAI (Vertex AI has a fixed
-list); the default is gemini-live-1. Each provider keeps its own choice. A new
-model first says one test sentence on your computer: if it cannot run, the
-choice stays as it was and the reason shows in red under the list. With an
-older Sheepdog on the computer there is no model list: update it.
-**Languages** sets the languages you speak, most preferred first; the voice and
-the orchestrator answer in the language you use. **herdr** switches the computer
-between herdr-tui (`tui`) and herdr-core (`core`) when the other one is running,
-after confirming. **Diagnostics ▸ Health ▸ Chattiness** chooses Quiet, Normal or Chatty
-([config.md](config.md#supervisor)).
-
-### Update notice
-
-When your computer knows of a newer Sheepdog, the top of Settings and a banner
-on the main screen say so, with an **Update** button. It does what
-`sheepdog update` does on the computer ([install.md](install.md#update)). The
-notice says "Installing…" until Sheepdog is back on the new version; if the
-install fails, it shows the error and **Try again**. A Sheepdog run from a
-source checkout shows the command to run instead. There is no notice when
-Sheepdog is up to date or has `update.check` off.
-
-## Live Activity
-
-While a voice session runs, the Lock Screen shows what the voice is doing, up to
-three agents waiting for an answer with their questions, and how many agents are
-working and done. The Dynamic Island works the same way.
-
-- Tap an agent to open its window. **Mute** and **End** work without opening the
-  app (ending the voice session leaves your agents working).
-- With **Hold to talk** on, the Lock Screen cannot hold a button, so the mic
-  button becomes tap to talk: the banner says "Tap to talk". Tap once to start
-  ("Talking — tap to send"), tap again to send. A tap you forget sends by itself
-  after 60 seconds.
-- The banner starts and ends with the voice session. When the app has been away
-  for half a minute, your computer keeps it current through the same push
-  service as notifications, with the agents' names and questions encrypted for
-  your phone. A banner nothing has updated for a while dims and says "May have
-  ended".
-- Turn it off in iOS Settings ▸ Sheepdog ▸ Live Activities.
-
-## Earbuds, Siri and Control Center
-
-- **Earbuds:** play/pause on earbuds or AirPods mutes and unmutes the
-  microphone; next track stops what is in flight.
-- **Siri, Shortcuts and the Action Button:** "Talk to Sheepdog" starts a session.
-- **Control Center and the Lock Screen:** a control opens the app to talk.

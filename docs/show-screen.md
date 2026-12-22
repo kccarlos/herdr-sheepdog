@@ -11,6 +11,7 @@ that wants a click.
 ## What the Mac needs
 
 - **Screen Sharing on:** System Settings, General, Sharing, Screen Sharing.
+  Allow the Mac account you will sign in with.
 - **A direct path:** the same Wi-Fi, or
   [Tailscale](remote-access.md#show-screen-away-from-home) on both.
 
@@ -40,8 +41,8 @@ on this device, behind Face ID or your passcode
 
 Tap the badge to choose **Touch** or **Trackpad**, or **Fill screen**. **More**
 has [shortcuts](app-screens.md#keys-on-the-mac),
-[Mac sound](app-screens.md#mac-sound) (off each time you connect, only while the
-voice is off, even with the silent switch on) and
+[Mac sound](app-screens.md#mac-sound) (off each time you connect, plays only
+while the voice is off, even with the silent switch on) and
 [the clipboard](app-screens.md#clipboard) (**Paste to Mac** replaces the Mac's
 clipboard; **Copy from Mac**). Leave the app for under 60 seconds and the session
 carries on.

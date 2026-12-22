@@ -13,7 +13,8 @@
 - **Stop works at once.** A bare "stop" (or "wait", "cancel") is acknowledged
   by the daemon and interrupts what is in flight. "Never mind" is not a stop.
 - **Network:** loopback by default; off this computer, TLS and paired devices
-  only (each with its own P-256 key). See [remote-access.md](remote-access.md).
+  only (each with its own P-256 key,
+  [what protects it](data.md#who-can-reach-sheepdog)). See [remote-access.md](remote-access.md).
 - **Measured, not assumed:** "Safe" (no action beyond your words) is one of four
   numbers every change is checked against before it merges
   ([the evaluation notes on GitHub](../dev/eval/README.md)).

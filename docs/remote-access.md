@@ -17,7 +17,8 @@ At home the app uses Wi-Fi, away it uses Tailscale, and it switches by itself.
 ## Pair a phone or a browser
 
 First turn on **phone access**: the Phone row of `sheepdog setup`. It is off by
-default. Then use that row, or run:
+default. Only paired devices get in, over an encrypted link
+([what protects it](data.md#who-can-reach-sheepdog)). Then use that row, or run:
 
 ```sh
 sheepdog pair
@@ -54,8 +55,9 @@ If the computer cannot run Tailscale but your router can:
 ## A real certificate for browsers
 
 To drop the browser warning, turn on **Tailscale certificate for browsers** on
-the setup page (Phone row, **More**). It needs HTTPS certificates enabled in your
-tailnet. **The computer's and tailnet's names become public**, in certificate
+the setup page (Phone row, **More**). First turn on HTTPS certificates on the
+**DNS** page of the Tailscale admin console; without that the switch says so and
+stays off. **The computer's and tailnet's names become public**, in certificate
 transparency logs. The app does not need it.
 
 ## Stay safe
