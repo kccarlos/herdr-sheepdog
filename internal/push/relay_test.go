@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"unicode/utf8"
 )
@@ -93,6 +94,24 @@ func newRelaySender(t *testing.T, f *fakeRelay, dataDir string) (*Sender, *recLo
 		t.Fatal(err)
 	}
 	return s, log
+}
+
+// A redirect could make the daemon post to its own local routes, or hand a phone's token on.
+func TestNoRedirectIsFollowed(t *testing.T) {
+	var hits atomic.Int32
+	elsewhere := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { hits.Add(1) }))
+	defer elsewhere.Close()
+	f := &fakeRelay{srv: httptest.NewServer(http.RedirectHandler(elsewhere.URL, http.StatusTemporaryRedirect))}
+	defer f.srv.Close()
+	s, log := newRelaySender(t, f, t.TempDir())
+	if _, err := s.RegisterDevice(Registration{Token: tokA, Environment: EnvSandbox, Name: "iPhone"}); err != nil {
+		t.Fatal(err)
+	}
+	s.Notify(approval())
+	s.Wait()
+	if hits.Load() != 0 || len(log.of("push.sent")) != 0 || len(log.of("push.failed")) != 1 {
+		t.Errorf("%d requests went elsewhere; sent %v, failed %v", hits.Load(), log.of("push.sent"), log.of("push.failed"))
+	}
 }
 
 // The relay path: the daemon gets a relay token for the device token,
