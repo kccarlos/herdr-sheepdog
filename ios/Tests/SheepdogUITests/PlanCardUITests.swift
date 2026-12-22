@@ -49,6 +49,17 @@ private final class PlanDaemon {
     }
 }
 
+private extension XCTestCase {
+    /// Scrolls Factory clear of the buttons' bar: between the two buttons a row under it counts as hittable.
+    func pickFactory(_ app: XCUIApplication) {
+        let factory = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Factory'")).firstMatch
+        let start = app.buttons["plan.start"].firstMatch
+        XCTAssertTrue(factory.waitForExistence(timeout: 10))
+        for _ in 0 ..< 40 where factory.frame.maxY > start.frame.minY - 40 { app.swipeUp(velocity: .slow) }
+        tapWhenTappable(factory, "Factory")
+    }
+}
+
 final class PlanCardUITests: XCTestCase {
     override func setUpWithError() throws { continueAfterFailure = false }
 
@@ -62,13 +73,12 @@ final class PlanCardUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Words f1."].waitForExistence(timeout: 10))
 
         let start = app.buttons["plan.start"].firstMatch
-        let factory = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Factory'")).firstMatch
-        tapWhenTappable(scrollToVisible(app, factory, maxSwipes: 20), "Factory")
+        pickFactory(app)
         tapWhenTappable(scrollToVisible(app, start), "Start")
         XCTAssertTrue(app.staticTexts["plan.changed"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["Words f2."].isHittable, "the new words are not on screen")
 
-        tapWhenTappable(scrollToVisible(app, factory, maxSwipes: 20), "Factory for the new words")
+        pickFactory(app)
         daemon.stub.postDelay = 5 // the first Start is still out when the second tap lands
         let point = scrollToVisible(app, start).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         point.tap()

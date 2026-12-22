@@ -157,7 +157,7 @@ struct PlanSheet: View {
     }
 
     private func hint(_ card: PlanCard) -> some View {
-        Text(card.startHint).font(.caption).foregroundStyle(Theme.muted)
+        Text(card.startHint).font(.caption).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
     }
 
     @ViewBuilder

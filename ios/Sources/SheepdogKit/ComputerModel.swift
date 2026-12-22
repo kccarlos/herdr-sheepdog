@@ -425,13 +425,10 @@ public final class ComputerModel {
         set(\.reachability, Reachability(next))
         set(\.canTalkTo, Self.canTalkTo(next))
         onLinkChange?(next)
-        if !wasOnline, case .online = next.state {
-            if hello != nil { Task { await rereadHello() } }
-            onOnline?()
-        }
+        if !wasOnline, case .online = next.state { onOnline?() }
     }
 
-    /// After a reconnect: the computer may run a newer sheepdog, which can offer more.
+    /// Sheepdog's restart ends the stream: once it is open again, a newer version can offer more.
     private func rereadHello() async {
         guard let next = try? await request(as: DaemonClient.self, { try await $0.hello() }), !stopped else { return }
         hello = next
@@ -488,6 +485,7 @@ public final class ComputerModel {
             guard liveUpdates != .open else { return }
             setLiveUpdates(.open)
             runtime.send(.channelOpened(.events))
+            if hello != nil { Task { await rereadHello() } }
         case let .output(output):
             if case let .event(event) = output, event.type == "factory.changed", let project = event.string("project") {
                 factoryChanges[project, default: 0] += 1

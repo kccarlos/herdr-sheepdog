@@ -186,19 +186,19 @@ final class PlansTests: XCTestCase {
             case "/api/hello": (200, Data(#"{"name":"sheepdog","version":"v2","auth":"none","ws":"/ws","audio":{"in_hz":16000,"out_hz":24000,"format":"pcm16le mono"},"features":["plans"]}"#.utf8))
             case "/api/state": (200, Data(#"{"agents":[],"voice":{"mode":"off","status":"off","muted":false,"stalled":false,"client_connected":false}}"#.utf8))
             case "/api/plans": (200, Data(list.utf8))
+            case "/events": (200, Data())
             default: (404, Data())
             }
         }
-        let clock = ManualLinkClock()
         let model = ComputerModel(id: "work", name: "Work Mac", addresses: ["127.0.0.1:7799"], certExpires: nil,
                                   connection: ComputerConnection(computerID: "work", address: "127.0.0.1:7799", makeRequests: { _ in StubProtocol.client() }),
-                                  scheduler: clock, demand: LinkDemand(isCurrent: false))
+                                  scheduler: ManualLinkClock(), demand: LinkDemand(isCurrent: false))
         defer { model.stop() }
         model.start()
         await eventually("online") { model.link.isUsable }
         model.hello = Hello(name: "sheepdog", version: "v1", auth: "none", ws: "/ws", audio: .init(inHz: 16000, outHz: 24000, format: "pcm16le mono"), features: [])
-        model.send(.requestFailed(.transport))
-        clock.advance(0.5)
+        model.setAppPhase(.background)
+        model.setAppPhase(.active)
         await eventually("the plan") { model.openPlans.count == 1 }
         XCTAssertEqual(model.hello?.version, "v2")
     }
