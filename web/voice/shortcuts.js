@@ -13,7 +13,6 @@ export function voiceKeyAction(
     canStop = false,
     canMute = false,
     cards = [],
-    unpaired = false,
   } = {},
 ) {
   const modified = Boolean(event.metaKey || event.ctrlKey || event.altKey);
@@ -31,7 +30,6 @@ export function voiceKeyAction(
     ctrlKey: Boolean(event.ctrlKey),
     altKey: Boolean(event.altKey),
     dialogOpen: false,
-    unpaired,
   });
   if (pick) {
     return { type: 'answer-approval', question: pick.question, option: pick.option, preventDefault: true };

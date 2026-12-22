@@ -2055,9 +2055,6 @@ the single source of truth for factory JSON shapes.
   `GET /api/factory/asks`, and `POST /api/factory/asks/{id}/answer` (refuses
   ticketless loopback with `403 proof_required` and mints an in-process
   `AnswerProof` for paired devices).
-- `GET /api/factory/asks` also says `os` (the daemon's), `paired` (the caller is
-  a paired device) and `voice` (a question can be answered by speaking), which
-  word the `/factory` page.
 - `GET /api/factory/agents` (`accessDevice`, read only) lists the agent
   programs the factory can launch (`claude`, `codex`, `agy`) as
   `{"agents":[{"cli","name","known","installed","signed_in","prompt_flag","install"}]}`,

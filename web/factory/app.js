@@ -79,8 +79,7 @@ async function poll() {
   const [want, task] = route();
   let next = data, off = false, setP = null;
   try {
-    const [{ projects = [] }, { asks = [], os = '', paired = false, voice = false }] = await Promise.all([get('/api/factory/projects'), get('/api/factory/asks')]);
-    Object.assign(askUI, { os, paired, voice });
+    const [{ projects = [] }, { asks = [] }] = await Promise.all([get('/api/factory/projects'), get('/api/factory/asks')]);
     const sp = justStarted && (projects.find((x) => !justStarted.ids.has(x.id)) || projects.find((x) => x.folder === justStarted.folder));
     const p = sp ? sp.id : (projects.some((x) => x.id === want) ? want : (projects.length === 1 ? projects[0].id : ''));
     if (sp || !again) justStarted = null;

@@ -13,7 +13,6 @@ import { createApprovals, openQuestions, renderApprovalCardsHTML, pageTitle } fr
 import { createBuildReloader, takeReloadDraft } from './reload.js';
 import { voiceKeyAction } from './shortcuts.js';
 import { applyUpdateBanner } from '/static/update-banner.js';
-import { showDebugLink, isUnpaired } from './whocan.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -1092,8 +1091,7 @@ function renderApprovals() {
   const cards = approvals.cards(state.appState);
   const waiting = openQuestions(state.appState).length;
   document.title = pageTitle(waiting);
-  const v = state.appState?.voice;
-  const html = renderApprovalCardsHTML(cards, approvals.busy(), { unpaired: state.unpaired, voice: v?.mode !== 'off' && !v?.setup_needed });
+  const html = renderApprovalCardsHTML(cards, approvals.busy());
   if (box.dataset.key !== html) {
     box.dataset.key = html;
     box.innerHTML = html; // approvals.js escapes all fields
@@ -1285,7 +1283,6 @@ async function init() {
       canStop: !$('btn-stop').disabled,
       canMute: !$('btn-mute').disabled,
       cards: approvals.cards(state.appState),
-      unpaired: state.unpaired,
     });
     if (!action) return;
     if (action.preventDefault) e.preventDefault();
@@ -1322,8 +1319,6 @@ async function init() {
   window.addEventListener('pagehide', () => { /* nothing: the daemon keeps the session (D2) */ });
   document.addEventListener('pointerdown', resumeIfSuspended, { capture: true });
 
-  showDebugLink(window.fetch.bind(window), $('debug-link'));
-  isUnpaired(window.fetch.bind(window)).then((v) => { state.unpaired = v; renderApprovals(); });
   refreshAppState();
   openEventsStream();
 

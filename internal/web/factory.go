@@ -7,7 +7,6 @@ import (
 	"errors"
 	"net/http"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 
@@ -210,7 +209,7 @@ type factoryAskView struct {
 	Command string `json:"command,omitempty"`
 }
 
-func (s *Server) handleFactoryAsks(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleFactoryAsks(w http.ResponseWriter, _ *http.Request) {
 	asker, ok := s.deps.Factory.(factoryAsker)
 	if !ok {
 		writeError(w, http.StatusServiceUnavailable, "factory is not available")
@@ -226,11 +225,7 @@ func (s *Server) handleFactoryAsks(w http.ResponseWriter, r *http.Request) {
 			asks = append(asks, v)
 		}
 	}
-	// The last three word the /factory page: whether a button or the voice
-	// can answer here.
-	voice := s.voiceInfo(s.hub.state())
-	writeJSON(w, http.StatusOK, map[string]any{"protocol": 1, "asks": asks, "os": runtime.GOOS,
-		"paired": deviceOf(r) != localDevice, "voice": voice.Mode != "off" && !voice.SetupNeeded})
+	writeJSON(w, http.StatusOK, map[string]any{"protocol": 1, "asks": asks})
 }
 
 func (s *Server) handleFactoryAskAnswer(w http.ResponseWriter, r *http.Request) {

@@ -43,8 +43,7 @@ A browser asks for the microphone only on `http://localhost`,
 - **New conversation** starts over, after you confirm. It clears the conversation
   so far; your agents and their open questions are kept.
 - An agent's question shows as a card with one button per option. Click one, or
-  say it. A factory question has no buttons in this computer's own unpaired
-  browser: say your answer.
+  say it.
 - The transcript keeps what you and the voice said.
 
 When Sheepdog is updated, the page reloads itself once it is idle, and keeps

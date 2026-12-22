@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 
@@ -77,17 +76,6 @@ func TestFactorySettingsRoutes(t *testing.T) {
 		t.Fatalf("coordinator's setting = %d %s, want 200 and one card for 5", w.Code, w.Body.String())
 	}
 	_, ticket := f.enrollAndSignInApp("Test Browser", DeviceBrowser)
-	// The page words its buttons and hints from these.
-	for tk, paired := range map[string]bool{"": false, ticket: true} {
-		w := f.doLoopback(http.MethodGet, "/api/factory/asks", nil, tk)
-		var got struct {
-			OS     string `json:"os"`
-			Paired bool   `json:"paired"`
-		}
-		if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil || got.OS != runtime.GOOS || got.Paired != paired {
-			t.Fatalf("asks (paired %v) = %d %s", paired, w.Code, w.Body.String())
-		}
-	}
 	if w := f.doLoopback(http.MethodPost, "/api/factory/projects/proj-demo/settings", map[string]string{"name": "review_rounds", "value": "0"}, ticket); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "Reviews before a merge 0: allowed 1–5") {
 		t.Fatalf("bad value POST = %d %s, want 400 Reviews before a merge 0: allowed 1–5", w.Code, w.Body.String())
 	}
