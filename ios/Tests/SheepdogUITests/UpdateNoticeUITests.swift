@@ -34,30 +34,25 @@ final class UpdateNoticeUITests: XCTestCase {
             try? app.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: dir).appendingPathComponent("demo-update-\(suffix).png"))
         }
 
-        openVoiceMenu(app, until: "voice.stop")
+        openVoiceMenu(app, showing: "voice.stop")
         XCTAssertTrue(app.buttons["voice.newConversation"].exists)
         XCTAssertEqual(app.buttons.matching(identifier: "voice.start").count, 0)
         tapMenuItem(app, menu: "voice.menu", item: "controls.end")
-        openVoiceMenu(app, until: "voice.start")
+        XCTAssertTrue(app.buttons["controls.end"].waitForNonExistence(timeout: 10), "the menu closes")
+        openVoiceMenu(app, showing: "voice.start")
         XCTAssertTrue(app.buttons["voice.newConversation"].exists)
         XCTAssertEqual(app.buttons.matching(identifier: "voice.stop").count, 0, "no Stop once the session has ended")
     }
 
-    /// Opens the capsule's menu until `item` shows. The demo's cover keeps a
+    /// Opens the capsule's menu and waits for `item`. The demo's cover keeps a
     /// second copy of the button in the tree: tap the one on screen.
-    private func openVoiceMenu(_ app: XCUIApplication, until item: String) {
-        let menus = app.buttons.matching(identifier: "voice.menu")
-        let deadline = Date().addingTimeInterval(20)
-        repeat {
-            for i in 0 ..< menus.count where menus.element(boundBy: i).isTappable {
-                menus.element(boundBy: i).tap()
-                if app.buttons[item].waitForExistence(timeout: 3) { return }
-                closeMenu(app)
-                break
-            }
-            usleep(200_000)
-        } while Date() < deadline
-        XCTFail("no \(item) in the capsule's menu")
+    private func openVoiceMenu(_ app: XCUIApplication, showing item: String) {
+        XCTAssertTrue(waitForCapsule(app) { _ in true }, "the capsule never settled")
+        guard let menu = app.buttons.matching(identifier: "voice.menu").allElementsBoundByIndex.last(where: \.isTappable) else {
+            return XCTFail("no capsule menu on screen")
+        }
+        tapWhenTappable(menu, "the capsule's menu")
+        XCTAssertTrue(app.buttons[item].waitForExistence(timeout: 10), "no \(item) in the capsule's menu")
     }
 
     func testSettingsShowsAnAvailableUpdate() throws {
