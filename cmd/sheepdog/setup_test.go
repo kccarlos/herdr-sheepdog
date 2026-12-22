@@ -125,10 +125,18 @@ func TestSetupOnLinuxSeesToolsInUserBin(t *testing.T) {
 		t.Setenv("HOME", home)
 		t.Setenv("PATH", t.TempDir())
 		runtimeGOOS = goos
-		runSetup(context.Background(), []string{"stray"}, strings.NewReader(""), io.Discard, io.Discard)
-		env := onboard.Detect(config.Config{}, onboard.Probe{LookPath: exec.LookPath}, nil)
-		if want := goos == "linux"; env.HerdrApp != want || env.HerdrCore.Installed != want {
-			t.Errorf("%s: herdr-app %v, herdr-core %v", goos, env.HerdrApp, env.HerdrCore.Installed)
+		for name, run := range map[string]func(){
+			"setup": func() {
+				runSetup(context.Background(), []string{"stray"}, strings.NewReader(""), io.Discard, io.Discard)
+			},
+			"doctor": func() { runDoctor(context.Background(), []string{"--no-such-flag"}, io.Discard, io.Discard) },
+		} {
+			t.Setenv("PATH", t.TempDir())
+			run()
+			env := onboard.Detect(config.Config{}, onboard.Probe{LookPath: exec.LookPath}, nil)
+			if want := goos == "linux"; env.HerdrApp != want || env.HerdrCore.Installed != want {
+				t.Errorf("%s on %s: herdr-app %v, herdr-core %v", name, goos, env.HerdrApp, env.HerdrCore.Installed)
+			}
 		}
 	}
 }

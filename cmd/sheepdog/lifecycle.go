@@ -405,34 +405,35 @@ func (l *lifecycle) stop(ctx context.Context) int {
 		fprintf(l.errw, "  lsof -nP -iTCP:%d -sTCP:LISTEN\n", l.cfg.Web.Port)
 		return 1
 	}
-	if err := terminate(ctx, l.cfg.DataDir, info.PID, l.errw); err != nil {
-		fprintf(l.errw, "sheepdog stop: %v\n", err)
+	// Read again just before the signal: only the holder of this data dir's
+	// lock is signalled, and never pid 0, which is this process's group.
+	info, held := daemon.Running(l.cfg.DataDir)
+	if !held {
+		fprintln(l.out, "sheepdog stopped")
+		return 0
+	}
+	if info.PID <= 0 {
+		fprintf(l.errw, "sheepdog stop: %s names no process; nothing was signalled\n", daemon.PidFile(l.cfg.DataDir))
 		return 1
+	}
+	if err := syscall.Kill(info.PID, syscall.SIGTERM); err != nil && !errors.Is(err, syscall.ESRCH) {
+		fprintf(l.errw, "sheepdog stop: signal pid %d: %v\n", info.PID, err)
+		return 1
+	}
+	if !waitGone(ctx, l.cfg.DataDir, info.PID, stopTimeout) {
+		fprintf(l.errw, "sheepdog stop: pid %d did not exit within %s; killing it\n", info.PID, stopTimeout)
+		_ = syscall.Kill(info.PID, syscall.SIGKILL)
+		waitGone(ctx, l.cfg.DataDir, info.PID, 2*time.Second)
 	}
 	fprintf(l.out, "sheepdog stopped (pid %d)\n", info.PID)
 	return 0
-}
-
-// terminate asks the daemon of dataDir with pid to shut down, and kills it
-// when it does not within stopTimeout.
-func terminate(ctx context.Context, dataDir string, pid int, errw io.Writer) error {
-	if err := syscall.Kill(pid, syscall.SIGTERM); err != nil && !errors.Is(err, syscall.ESRCH) {
-		return fmt.Errorf("signal pid %d: %w", pid, err)
-	}
-	if !waitGone(ctx, dataDir, pid, stopTimeout) {
-		fprintf(errw, "sheepdog: pid %d did not exit within %s; killing it\n", pid, stopTimeout)
-		_ = syscall.Kill(pid, syscall.SIGKILL)
-		waitGone(ctx, dataDir, pid, 2*time.Second)
-	}
-	return nil
 }
 
 // waitGone waits until pid has released dataDir's lock and exited.
 func waitGone(ctx context.Context, dataDir string, pid int, d time.Duration) bool {
 	deadline := time.Now().Add(d)
 	for time.Now().Before(deadline) {
-		// Another daemon may hold the lock by now: the service's own takes it at once.
-		if info, held := daemon.Running(dataDir); (!held || info.PID != pid) && !daemon.Alive(pid) {
+		if _, held := daemon.Running(dataDir); !held && !daemon.Alive(pid) {
 			return true
 		}
 		select {

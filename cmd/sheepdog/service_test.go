@@ -7,8 +7,10 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/daemon"
 	"github.com/kccarlos/herdr-sheepdog/internal/service"
@@ -207,13 +209,11 @@ func TestServiceInstallWithoutUserSession(t *testing.T) {
 	}
 }
 
-// backgroundDaemon holds dataDir's lock for a child of this test, the way a
-// `sheepdog start` daemon does, and lets go when the child exits.
-// With successor, another daemon takes the lock as soon as the child is gone,
-// as the service's does.
-func backgroundDaemon(t *testing.T, dataDir string, successor bool) (pid int, gone <-chan struct{}) {
+// heldBy holds dataDir's lock for a daemon of info, running as a child of
+// this test; the lock is let go when the child exits.
+func heldBy(t *testing.T, dataDir string, info daemon.Info) (lock *daemon.Lock, pid int, gone <-chan struct{}) {
 	t.Helper()
-	child := exec.Command("sleep", "30")
+	child := exec.Command("/bin/sleep", "30")
 	if err := child.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -221,103 +221,180 @@ func backgroundDaemon(t *testing.T, dataDir string, successor bool) (pid int, go
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := lock.Write(daemon.Info{PID: child.Process.Pid, Background: true}); err != nil {
+	info.PID = child.Process.Pid
+	if err := lock.Write(info); err != nil {
 		t.Fatal(err)
 	}
-	done, end := make(chan struct{}), make(chan struct{})
+	done := make(chan struct{})
 	go func() {
 		_ = child.Wait()
 		lock.Release()
-		var next *daemon.Lock
-		if successor {
-			if next, err = daemon.Acquire(dataDir); err == nil {
-				err = next.Write(daemon.Info{PID: os.Getpid()})
-			}
-			if err != nil {
-				t.Error(err)
-			}
-		}
 		close(done)
-		<-end
-		if next != nil {
-			next.Release()
-		}
 	}()
-	t.Cleanup(func() { _ = child.Process.Kill(); <-done; close(end) })
-	return child.Process.Pid, done
+	t.Cleanup(func() { _ = child.Process.Kill(); <-done })
+	return lock, info.PID, done
 }
 
-// TestServiceWithABackgroundDaemon: `service install` over a daemon started by
-// `sheepdog start` used to leave a service that could not take the port, and
-// stop, restart and update failing with "still running".
-func TestServiceWithABackgroundDaemon(t *testing.T) {
+func exited(t *testing.T, gone <-chan struct{}) {
+	t.Helper()
+	select {
+	case <-gone:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the daemon did not exit")
+	}
+}
+
+// unitOverADaemon is fakeService and lifeSetup with a service manager that has
+// the job loaded without a daemon (runs: with one), and writes the unit file
+// when installed is true.
+func unitOverADaemon(t *testing.T, installed, runs bool) (cfg, dataDir, unit string, calls *[]string) {
+	t.Helper()
+	home, calls := fakeService(t)
+	cfg, dataDir, _ = lifeSetup(t, "")
+	unit = service.Spec{OS: runtimeGOOS, Home: home}.UnitPath()
+	if installed {
+		if err := errors.Join(os.MkdirAll(filepath.Dir(unit), 0o755), os.WriteFile(unit, []byte("unit"), 0o644)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	orig := osExecutable // the test binary's own path is refused
+	osExecutable = func() (string, error) { return "/usr/local/bin/sheepdog", nil }
+	t.Cleanup(func() { osExecutable = orig })
+	booted := false
+	serviceRunner = func(_ context.Context, name string, args ...string) (string, error) {
+		*calls = append(*calls, name+" "+strings.Join(args, " "))
+		switch {
+		case slices.Contains(args, "bootout"):
+			booted = true
+		case slices.Contains(args, "print") && booted:
+			return "", errors.New("exit status 113")
+		case slices.Contains(args, "print") && runs:
+			return "pid = 1\n", nil
+		case slices.Contains(args, "is-active") && runs:
+			return "active\n", nil
+		}
+		return "", nil
+	}
+	return cfg, dataDir, unit, calls
+}
+
+const runFirst = "Sheepdog is already running in the background. Run: sheepdog stop && sheepdog service install\n"
+
+// `service install` over a daemon the service does not run used to leave a
+// service that could not take the port, and stop, restart and update failing.
+func TestServiceInstallOverABackgroundDaemon(t *testing.T) {
 	for _, tc := range []struct {
-		name               string
-		runs, installFails bool
-		wantCode           int
-		wantStopped        bool
+		name             string
+		background, runs bool
+		refused          bool
 	}{
-		{name: "install takes over", wantStopped: true},
-		{name: "failed install leaves it", installFails: true, wantCode: 1},
-		{name: "the service's own daemon", runs: true},
+		{name: "from sheepdog start", background: true, refused: true},
+		{name: "the service's own", background: true, runs: true},
+		{name: "in a terminal"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			fakeService(t)
-			cfg, dataDir, _ := lifeSetup(t, "")
-			pid, gone := backgroundDaemon(t, dataDir, true)
-			serviceRunner = func(_ context.Context, name string, args ...string) (string, error) {
-				switch cmd := name + " " + strings.Join(args, " "); {
-				case tc.installFails && (strings.Contains(cmd, "daemon-reload") || strings.Contains(cmd, "bootstrap")):
-					return "Failed to connect to bus", errors.New("exit status 1")
-				case strings.Contains(cmd, "is-active") && tc.runs:
-					return "active\n", nil
-				case strings.Contains(cmd, "bootout"):
-					tc.runs = false // else Install waits for the old job to go
-				case strings.Contains(cmd, "launchctl print") && tc.runs:
-					return fmt.Sprintf("pid = %d\n", pid), nil
-				case strings.Contains(cmd, "launchctl print"):
-					return "", errors.New("exit status 113")
-				}
-				return "", nil
+			cfg, dataDir, unit, calls := unitOverADaemon(t, false, tc.runs)
+			_, _, gone := heldBy(t, dataDir, daemon.Info{Background: tc.background})
+			code, out, errs := runCLI("service", "install", "--config", cfg)
+			_, statErr := os.Stat(unit)
+			if refused := code == 1 && errs == runFirst; refused != tc.refused || (code == 0) == tc.refused || (statErr != nil) != tc.refused {
+				t.Errorf("exit %d, unit %v\nstdout: %s\nstderr: %s", code, statErr, out, errs)
 			}
-			code, out, errs := runCLI("service", "install", "--binary", "/usr/local/bin/sheepdog", "--config", cfg)
-			stopped := false
+			if tc.refused && slices.ContainsFunc(*calls, func(c string) bool {
+				return !strings.Contains(c, "print") && !strings.Contains(c, "is-active")
+			}) {
+				t.Errorf("a refused install changed the service: %q", *calls)
+			}
 			select {
 			case <-gone:
-				stopped = true
+				t.Error("install stopped the daemon")
 			default:
-			}
-			if code != tc.wantCode || stopped != tc.wantStopped || strings.Contains(out, "ran in the background") != tc.wantStopped || strings.Contains(errs, "killing it") {
-				t.Errorf("exit %d, daemon stopped %v\nstdout: %s\nstderr: %s", code, stopped, out, errs)
 			}
 		})
 	}
 }
 
-// An install made by an older version is already in that state: stop gets out.
-func TestStopWithAUnitOverABackgroundDaemon(t *testing.T) {
-	home, _ := fakeService(t)
-	cfg, dataDir, _ := lifeSetup(t, "")
-	unit := service.Spec{OS: runtimeGOOS, Home: home}.UnitPath()
-	if err := os.MkdirAll(filepath.Dir(unit), 0o755); err != nil {
-		t.Fatal(err)
+// The command install names works, without a unit and over one that an older
+// version left beside a background daemon.
+func TestStopThenServiceInstall(t *testing.T) {
+	for name, installed := range map[string]bool{"no unit": false, "broken by an older version": true} {
+		t.Run(name, func(t *testing.T) {
+			cfg, dataDir, unit, _ := unitOverADaemon(t, installed, false)
+			_, pid, gone := heldBy(t, dataDir, daemon.Info{Background: true})
+			code, out, errs := runCLI("stop", "--config", cfg)
+			if code != 0 || !strings.Contains(out, fmt.Sprintf("sheepdog stopped (pid %d)", pid)) {
+				t.Fatalf("stop: exit %d\nstdout: %s\nstderr: %s", code, out, errs)
+			}
+			exited(t, gone)
+			code, out, errs = runCLI("service", "install", "--config", cfg)
+			if _, err := os.Stat(unit); code != 0 || err != nil {
+				t.Fatalf("install: exit %d, %v\nstdout: %s\nstderr: %s", code, err, out, errs)
+			}
+		})
 	}
-	if err := os.WriteFile(unit, []byte("unit"), 0o644); err != nil {
-		t.Fatal(err)
+}
+
+// stop signals what holds the lock when it signals, and never pid 0, which
+// would be its own process group.
+func TestStopReadsThePidAgain(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		zero bool
+	}{{name: "another pid"}, {name: "no pid", zero: true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg, dataDir, _, _ := unitOverADaemon(t, true, false)
+			lock, _, gone := heldBy(t, dataDir, daemon.Info{Background: true})
+			next := exec.Command("sleep", "30")
+			if err := next.Start(); err != nil {
+				t.Fatal(err)
+			}
+			nextGone := make(chan struct{})
+			go func() { _ = next.Wait(); close(nextGone) }()
+			t.Cleanup(func() { _ = next.Process.Kill(); <-nextGone })
+			inner := serviceRunner
+			serviceRunner = func(ctx context.Context, name string, args ...string) (string, error) {
+				if slices.Contains(args, "bootout") || slices.Contains(args, "stop") {
+					info := daemon.Info{PID: next.Process.Pid}
+					if tc.zero {
+						info.PID = 0
+					}
+					if err := lock.Write(info); err != nil {
+						t.Error(err)
+					}
+				}
+				return inner(ctx, name, args...)
+			}
+			st := stopTimeout
+			stopTimeout = 200 * time.Millisecond // the lock stays with the first child
+			t.Cleanup(func() { stopTimeout = st })
+			code, out, errs := runCLI("stop", "--config", cfg)
+			if tc.zero {
+				if code != 1 || !strings.Contains(errs, "names no process") {
+					t.Errorf("exit %d\nstdout: %s\nstderr: %s", code, out, errs)
+				}
+			} else {
+				exited(t, nextGone)
+			}
+			select {
+			case <-gone:
+				t.Error("signalled the pid read before the unload")
+			default:
+			}
+		})
 	}
-	pid, gone := backgroundDaemon(t, dataDir, false)
-	origExe := osExecutable // the test binary's own path is refused
-	osExecutable = func() (string, error) { return "/usr/local/bin/sheepdog", nil }
-	defer func() { osExecutable = origExe }()
-	serviceRunner = func(_ context.Context, _ string, args ...string) (string, error) {
-		if args[0] == "print" {
-			return "", errors.New("exit status 113")
-		}
-		return "", nil // is-active: not active; stop and bootout succeed
+}
+
+// status and init name the command that works over a background daemon.
+func TestAdviceOverABackgroundDaemon(t *testing.T) {
+	cfg, dataDir, unit, _ := unitOverADaemon(t, false, false)
+	heldBy(t, dataDir, daemon.Info{Background: true, URL: "http://127.0.0.1:1"})
+	const want = "sheepdog stop && sheepdog service install"
+	if _, out, _ := runCLI("status", "--config", cfg); !strings.Contains(out, "not installed (run: "+want+")") {
+		t.Errorf("status:\n%s", out)
 	}
-	code, out, errs := runCLI("stop", "--config", cfg)
-	if code != 0 || !strings.Contains(out, fmt.Sprintf("sheepdog stopped (pid %d)", pid)) {
-		t.Fatalf("exit %d\nstdout: %s\nstderr: %s", code, out, errs)
+	var out, errb strings.Builder
+	offerService(context.Background(), initOptions{configPath: cfg, envPath: cfg + ".env"}, newPrompter(strings.NewReader("y\n"), &out), &out, &errb)
+	if _, err := os.Stat(unit); !strings.Contains(out.String(), want) || !os.IsNotExist(err) || errb.Len() != 0 {
+		t.Errorf("init: unit %v\n%s%s", err, out.String(), errb.String())
 	}
-	<-gone
 }
