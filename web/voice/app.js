@@ -12,7 +12,7 @@ import { createWakeController, createPingTracker } from './wake.js';
 import { createApprovals, newIdempotencyKey, openQuestions, renderApprovalCardsHTML, pageTitle } from './approvals.js';
 import { createBuildReloader, takeReloadDraft } from './reload.js';
 import { voiceKeyAction } from './shortcuts.js';
-import { coalesce, joinLive, micProblem } from './model.js';
+import { coalesce, joinLive, joinPage, keepEvents, micProblem, readActivity } from './model.js';
 import { createUI } from './ui.js';
 import { createPlans } from './plans.js';
 import { createAskFlow } from '../factory/asks.js';
@@ -74,6 +74,11 @@ const state = {
   lookedAt: 0, // when it was last asked for
   offline: false,
   items: [], // GET /api/conversation
+  older: null, // where the page before them starts
+  voiceEvents: [], // read so far, for activity
+  activity: readActivity([]),
+  hold: false, // the microphone is open only while the circle is held
+  holdBy: '', // what holds it: 'pointer' or 'key'
   itemsRead: false,
   host: '',
   daemonId: '',
@@ -452,6 +457,7 @@ function openWS() {
     if (state.ws !== ws) return;
     state.ws = null;
     state.wsState = 'closed';
+    letGo();
     callLost();
     stopPing();
     wakeController.reset();
@@ -527,6 +533,7 @@ function dropAndReconnect(sock) {
   stopPing();
   clearTimeout(state.handshakeTimer);
   if (state.ws === sock) state.ws = null;
+  letGo();
   callLost();
   try { sock.close(4000, 'wake timeout'); } catch (_) { /* ignore */ }
   if (state.userDisconnected) return;
@@ -741,6 +748,7 @@ async function connect() {
     render();
     return;
   }
+  if (state.hold) setMuted(true);
   keepScreenOn();
   openWS();
 }
@@ -799,6 +807,7 @@ function setMuted(on) {
     send({ type: 'mute', on: false });
     if (port) port.postMessage({ type: 'mute', on: false });
   }
+  navigator.mediaSession?.setMicrophoneActive?.(!on)?.catch?.(() => {});
   console.log(`[voice] mute ${on ? 'on' : 'off'} (frames sent so far: ${state.framesSent})`);
   render();
 }
@@ -841,14 +850,19 @@ function sendText() {
   const input = $('text-input');
   const text = input.value.trim();
   if (!text) return;
+  input.value = '';
+  state.lastTypedAt = 0;
+  if (!say(text)) input.value = text;
+}
+
+// say sends words as if typed: from the field, or a suggested reply.
+function say(text) {
   // Only a voice that is on hears typed words; else the orchestrator reads them.
   const inCall = (DEV || state.voice === 'connected') && send({ type: 'text', text });
   if (!inCall && DEV) {
     showError('not connected');
-    return;
+    return false;
   }
-  input.value = '';
-  state.lastTypedAt = 0;
   // The voice session does not transcribe typed input; show it ourselves.
   closeTranscript('out');
   const line = { dir: 'in', text, final: true, local: true, no: ++state.lineNo, sent: inCall };
@@ -856,6 +870,7 @@ function sendText() {
   trimTranscript();
   if (ui) ui.go('chat');
   if (!inCall) askTyped(line);
+  return true;
 }
 
 // askTyped is typing without the voice: the orchestrator answers in words. The
@@ -927,7 +942,7 @@ function showError(msg, ms = 12000, title = '', again = null) {
     el.append(b);
   }
   el.classList.toggle('calm', Boolean(again));
-  el.classList.remove('hidden');
+  el.classList.remove('hidden', 'fine');
   clearTimeout(state.errorTimer);
   state.errorTimer = setTimeout(hideError, ms);
   console.warn(`[voice] ${msg}`);
@@ -1069,6 +1084,7 @@ function renderTranscript() {
 // ---------------------------------------------------------------- cards
 
 function openCard(card) {
+  letGo();
   const dlg = $('card-dialog');
   $('card-title').textContent = card.title || 'Card';
   const who = card.spoken || card.agent || '';
@@ -1110,7 +1126,7 @@ function showAuthGate(title, text) {
 function lockOutToAuthGate(gate) {
   disconnect();
   // Nothing of the agents stays in sight.
-  for (const id of ['card-dialog', 'plan-dialog', 'shortcuts-dialog']) $(id).close?.();
+  for (const id of ['card-dialog', 'mark-dialog', 'plan-dialog', 'shortcuts-dialog']) $(id).close?.();
   document.title = pageTitle(0, DEV ? undefined : 'Sheepdog');
   clearTimeout(state.eventsRetryTimer);
   state.eventsRetryTimer = 0;
@@ -1243,7 +1259,7 @@ const buildReloader = createBuildReloader({
     // Nor while words are on their way, or wait for Try again.
     approvalsBusy: approvals.busy() || state.asking > 0 || state.transcript.some((l) => l.failed),
     sinceTypedMs: state.lastTypedAt ? Date.now() - state.lastTypedAt : Infinity,
-    dialogOpen: Boolean($('plan-dialog')?.open || ($('card-dialog') && $('card-dialog').open) || ($('shortcuts-dialog') && $('shortcuts-dialog').open)),
+    dialogOpen: Boolean($('mark-dialog')?.open || $('plan-dialog')?.open || ($('card-dialog') && $('card-dialog').open) || ($('shortcuts-dialog') && $('shortcuts-dialog').open)),
   }),
   getDraft: () => ($('text-input') ? $('text-input').value : ''),
   storage: typeof sessionStorage !== 'undefined' ? sessionStorage : null,
@@ -1304,16 +1320,30 @@ const refreshAppState = coalesce(async () => {
   }
 }, rest(1000)); // a busy agent changes many times a second
 
+const read = (url) => authedFetch(url, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null));
+
 const loadConversation = coalesce(async () => {
   try {
-    const r = await authedFetch('/api/conversation?limit=60', { cache: 'no-store' });
-    if (!r.ok) return;
-    state.items = (await r.json()).items || [];
+    const [page, replies, pushes] = await Promise.all(['/api/conversation?limit=60', '/api/events?type=voice.tool_result&n=50', '/api/events?type=voice.push_&n=200'].map(read));
+    if (!page) return;
+    Object.assign(state, joinPage(state, page));
+    state.voiceEvents = keepEvents(state.voiceEvents, [...(replies || []), ...(pushes || [])]);
+    state.activity = readActivity(state.voiceEvents);
     state.itemsRead = true;
     settleTyped();
     render();
   } catch (_) { /* as above */ }
 }, rest(250));
+
+async function loadOlder(show) {
+  const from = state.older;
+  const page = await read(`/api/conversation?limit=60&before=${from}`).catch(() => null);
+  if (!page) return showError('The earlier messages did not come. Press Show earlier again.');
+  if (state.older !== from) return; // the newest page stands alone again
+  state.items = [...page.items.filter((it) => it.id < state.items[0].id), ...state.items];
+  state.older = page.next_before;
+  show();
+}
 
 // What the app reads again after an event of the daemon.
 const CHANGES_STATE = /^(pending|daemon|agent|herdr|factory)\.|^web\.client\.(?!stats)/;
@@ -1391,12 +1421,97 @@ function startApp() {
   $('call').addEventListener('click', (e) => { if (e.timeStamp - state.calledAt < DOUBLE_TAP_MS) e.stopPropagation(); }, true);
   $('btn-try').addEventListener('click', () => { refreshAppState(); openEventsStream(); });
   fetch('/api/hello').then((r) => r.json()).then((h) => { state.host = h.computer?.name || ''; render(); }).catch(() => {});
-  ui = createUI({ state, approvals, openCard, retry: retryTyped, plans: () => plans });
+  ui = createUI({ state, approvals, openCard, say, loadOlder, retry: retryTyped, plans: () => plans });
   plans = createPlans({
     $, fetch: authedFetch, local: onThisComputer(location.href), state, changed: () => render(), tell: ui.tell, closed: () => buildReloader.check(),
     signIn: () => renewSession(state.daemonId, authDeps()).then((s) => s.ok, () => false), pair: (code) => createAskFlow(authDeps()).pairWithCode(code),
   });
   loadConversation();
+  wireHold();
+  wireMark();
+  for (const [action, fn] of [['togglemicrophone', () => setMuted(!state.muted)], ['hangup', disconnect]]) { // the headset's button
+    try { navigator.mediaSession.setActionHandler(action, fn); } catch (_) { /* not in this browser */ }
+  }
+}
+
+// letGo closes the microphone of hold to talk. Whatever takes the circle away
+// from the finger or the key comes here, so it never stays open unnoticed.
+function letGo() {
+  state.holdBy = '';
+  if (state.hold) setMuted(true);
+}
+
+// wireHold is hold to talk: a mute that ends while the circle is held. The
+// daemon answers a mute like the end of a sentence (ws-contract.md).
+function wireHold() {
+  const show = () => $('btn-hold').setAttribute('aria-pressed', String(state.hold));
+  try { state.hold = localStorage.getItem('sheepdog.hold') === '1'; } catch (_) { /* no storage: off */ }
+  show();
+  $('btn-hold').addEventListener('click', () => {
+    state.hold = !state.hold;
+    state.holdBy = '';
+    try { localStorage.setItem('sheepdog.hold', state.hold ? '1' : ''); } catch (_) { /* for this visit only */ }
+    setMuted(state.hold);
+    show();
+    render();
+  });
+  const orb = $('btn-stop');
+  let down = false; // a finger or the mouse is on the circle
+  let up = -DOUBLE_TAP_MS; // when it last left
+  const talk = (by) => {
+    state.holdBy = by;
+    if (state.playback.speaking) stop();
+    setMuted(false);
+    render();
+  };
+  const when = (type, fn) => orb.addEventListener(type, (e) => { if (state.hold && (!e.key || /^( |Enter)$/.test(e.key))) fn(e); });
+  when('pointerdown', (e) => {
+    if (e.button || (e.pointerType === 'mouse' && !e.pressure)) return; // a screen reader's press has no pressure: its click counts
+    orb.setPointerCapture(e.pointerId);
+    down = true;
+    talk('pointer');
+  });
+  for (const type of ['pointerup', 'pointercancel']) {
+    document.addEventListener(type, (e) => {
+      if (!down) return;
+      down = false;
+      up = e.timeStamp;
+      letGo();
+    });
+  }
+  // A press that nobody can hold (screen reader, voice control) is only a click.
+  when('click', (e) => { if (e.timeStamp - up > DOUBLE_TAP_MS) (state.muted ? talk('') : letGo()); });
+  when('contextmenu', (e) => e.preventDefault());
+  when('keydown', (e) => { e.preventDefault(); if (!e.repeat) talk('key'); });
+  when('keyup', (e) => e.preventDefault()); // no click after it
+  when('blur', () => { if (state.holdBy === 'key') letGo(); });
+  document.addEventListener('keyup', (e) => { if (state.holdBy === 'key' && /^( |Enter)$/.test(e.key)) letGo(); });
+  window.addEventListener('blur', letGo);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) letGo(); });
+}
+
+// wireMark is "Mark this moment": it saves the last 30 s for `sheepdog feedback`.
+function wireMark() {
+  const dialog = $('mark-dialog');
+  let at = '';
+  $('btn-mark').addEventListener('click', () => {
+    at = new Date().toISOString();
+    dialog.returnValue = $('mark-note').value = '';
+    dialog.showModal();
+  });
+  // Enter would press the first button, Paused.
+  $('mark-note').addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || e.isComposing) return;
+    e.preventDefault();
+    if ($('mark-note').value.trim()) dialog.close('other');
+  });
+  dialog.addEventListener('close', async () => {
+    buildReloader.check();
+    if (!dialog.returnValue) return;
+    const r = await authedFetch('/api/feedback', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tag: dialog.returnValue, note: $('mark-note').value, client_ts: at }) }).catch(() => null);
+    showError(r?.ok ? 'Noted.' : 'Not noted: Sheepdog does not answer.', 4000);
+    $('error').classList.toggle('fine', Boolean(r?.ok));
+  });
 }
 
 // wireTestSource is the test page's file in place of the microphone.
@@ -1456,7 +1571,7 @@ async function init() {
 
   $('btn-connect').addEventListener('click', () => (state.userDisconnected ? connect() : disconnect()));
   $('btn-mute').addEventListener('click', () => setMuted(!state.muted));
-  $('btn-stop').addEventListener('click', stop);
+  $('btn-stop').addEventListener('click', () => { if (!state.hold) stop(); });
   $('btn-new-conversation').addEventListener('click', resetConversation);
   $('btn-reload-now').addEventListener('click', () => buildReloader.reloadNow());
   $('card-dialog').addEventListener('close', () => buildReloader.check());
@@ -1506,7 +1621,7 @@ async function init() {
     const inField = Boolean(e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT'));
     const action = voiceKeyAction(e, {
       inField,
-      cardOpen: Boolean($('plan-dialog')?.open || $('card-dialog') && $('card-dialog').open),
+      cardOpen: Boolean($('card-dialog')?.open || $('mark-dialog')?.open || $('plan-dialog')?.open),
       shortcutsOpen: Boolean(shortcutsDialog && shortcutsDialog.open),
       authOpen: Boolean($('auth-gate') && !$('auth-gate').classList.contains('hidden')),
       canStop: state.wsState === 'open',

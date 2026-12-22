@@ -3,14 +3,14 @@
 // the test page (?dev=1) uses the same ones.
 
 import { askerOf, openQuestions, summaryOf } from './approvals.js';
-import { callView, clock, conversationRows } from './model.js';
+import { callView, clock, conversationRows, nextSteps } from './model.js';
 import { conversationList, nowList, otherQuestions, put, questionCard } from './screens.js';
 
 const $ = (id) => document.getElementById(id);
 const SETTLE_MS = 700; // a tap or key this soon was meant for what was there before
 const REDRAW_TICKS = 300; // of 100 ms: "6 min" becomes "7 min"
 
-export function createUI({ state, approvals, openCard, retry, plans }) {
+export function createUI({ state, approvals, openCard, say, loadOlder, retry, plans }) {
   const wide = window.matchMedia?.('(min-width: 720px)') || { matches: false };
   let picked = ''; // the question on the screen stays there until the user turns to another
   let shown = null; // that question, while its options can be pressed
@@ -21,6 +21,7 @@ export function createUI({ state, approvals, openCard, retry, plans }) {
   let ticks = 0;
   let atEnd = true; // the conversation shows its end, and stays there
   let view = 'now';
+  let loading = false; // older rows
 
   function go(to, { focus = false } = {}) {
     if (view !== to) {
@@ -72,7 +73,7 @@ export function createUI({ state, approvals, openCard, retry, plans }) {
   /** A button that was pressed and went away hands the keyboard to the next. */
   function keepFocus(had) {
     if (!had?.closest?.('[hidden]')) return;
-    ['btn-mute', 'call-act', 'btn-connect', 'btn-text'].map($).find((b) => !b.closest('[hidden]'))?.focus({ preventScroll: true });
+    ['btn-mute', 'call-act', 'btn-stop', 'btn-connect', 'btn-text'].map($).find((b) => !b.closest('[hidden]'))?.focus({ preventScroll: true });
   }
 
   function step(by) {
@@ -81,11 +82,30 @@ export function createUI({ state, approvals, openCard, retry, plans }) {
     paint();
   }
 
-  function rows() {
+  function liveLines() {
     const newest = state.items.at(-1)?.id || 0;
     const lines = state.transcript.filter((l) => !l.card);
     for (const l of lines) l.after ??= newest;
-    return conversationRows(state.items, lines, Date.now(), (state.appState?.questions || []).map((q) => q.id));
+    return lines;
+  }
+  const rows = () => conversationRows(state.items, liveLines(), Date.now(), (state.appState?.questions || []).map((q) => q.id), state.activity);
+
+  /** Older rows come in above: what is being read stays where it is. */
+  async function earlier(button) {
+    if (loading) return;
+    loading = true;
+    const had = document.activeElement === button;
+    const c = $('chat');
+    const below = () => c.scrollHeight - c.scrollTop;
+    await loadOlder(() => {
+      const was = below();
+      atEnd = false;
+      paint();
+      c.scrollTop += below() - was;
+      if (had && !$('msgs').contains(document.activeElement)) $('chat-title').focus({ preventScroll: true }); // that was the oldest
+      tell('Earlier messages shown.');
+    });
+    loading = false;
   }
 
   function toEnd() {
@@ -120,7 +140,7 @@ export function createUI({ state, approvals, openCard, retry, plans }) {
     if (drawn !== seen) { seen = drawn; seenAt = performance.now(); }
     if (inCard && !$('approvals').contains(document.activeElement)) $(view + '-title').focus({ preventScroll: true });
     let read = [];
-    put($('msgs'), () => conversationList(read = rows(), { thinking: waiting() && !speaking() && !state.offline }));
+    put($('msgs'), () => conversationList(read = rows(), { thinking: waiting() && !speaking() && !state.offline, older: Boolean(state.older), steps: state.offline ? [] : nextSteps(state.items, liveLines(), state.activity) }));
     toEnd();
     put($('rest'), () => {
       read = read.length ? read : rows();
@@ -156,7 +176,7 @@ export function createUI({ state, approvals, openCard, retry, plans }) {
     const words = line && !line.final && !wide.matches && view !== 'chat' ? line.text.trim().split(/\s+/).slice(-7).join(' ') : '';
     const voice = state.appState?.voice;
     return callView({
-      on: !state.userDisconnected, open: state.wsState === 'open', wasOpen: state.wasOpen, voice: state.voice, muted: state.muted,
+      on: !state.userDisconnected, open: state.wsState === 'open', wasOpen: state.wasOpen, voice: state.voice, muted: state.muted, hold: state.hold, held: Boolean(state.holdBy),
       speaking: speaking(), thinking: waiting(), words, paused: state.paused,
       elsewhere: state.elsewhere && voice?.client_connected !== false, client: voice?.client,
     });
@@ -173,9 +193,11 @@ export function createUI({ state, approvals, openCard, retry, plans }) {
       if ($(id).textContent !== text) $(id).textContent = text;
     }
     $('call-act').hidden = !v.act;
-    $('btn-mute').hidden = $('btn-end').hidden = Boolean(v.act);
+    $('btn-end').hidden = Boolean(v.act);
+    $('btn-mute').hidden = Boolean(v.act) || state.hold;
     $('btn-mute').setAttribute('aria-pressed', String(state.muted));
-    $('btn-stop').disabled = v.s !== 'speaking';
+    $('btn-stop').disabled = v.s !== 'speaking' && !(state.hold && state.wsState === 'open');
+    $('btn-stop').setAttribute('aria-label', state.hold ? (state.muted ? 'Hold to talk' : 'Send') : 'Stop speaking');
     const loud = v.s === 'speaking' ? 0.8 : v.s === 'listening' ? Math.min(1, 0.15 + state.level.rms * 6) : 0;
     [...$('btn-stop').children].forEach((bar, i) => { bar.style.height = 6 + Math.round(loud * 20 * Math.abs(Math.sin(ticks * 0.9 + i * 1.7))) + 'px'; });
   }
@@ -201,12 +223,14 @@ export function createUI({ state, approvals, openCard, retry, plans }) {
   $('btn-connect').addEventListener('click', () => go('chat'));
   $('app-main').addEventListener('click', (e) => {
     const b = e.target.closest('button');
-    if (!b?.closest('details')) $('menu').removeAttribute('open');
+    if (b || !e.target.closest('#menu')) $('menu').removeAttribute('open');
     if (!b) return;
     if (b.dataset.go) go(b.dataset.go, { focus: true });
     else if (b.dataset.q) step(Number(b.dataset.q));
     else if (b.dataset.pick && !tooSoon(e)) { picked = b.dataset.pick; paint(); }
     else if (b.dataset.retry) retry(Number(b.dataset.retry));
+    else if (b.dataset.say) say(b.dataset.say);
+    else if ('older' in b.dataset) earlier(b);
     else if (b.dataset.card) openCard(state.items.find((it) => it.id === Number(b.dataset.card)).card);
   });
   show();
