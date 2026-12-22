@@ -1,6 +1,14 @@
 {
   "cards": [
     {
+      "id": "free",
+      "label": "Free quick start",
+      "voice": "gemini",
+      "orch": "gemini",
+      "note": "One free key for both, with daily limits. Google may use what you send, including your agents' screens, to improve its products, and people may read it. Can be slow or busy.",
+      "need": ""
+    },
+    {
       "id": "recommended",
       "label": "Recommended",
       "voice": "gemini",
@@ -15,14 +23,6 @@
       "orch": "anthropic",
       "note": "92 % understood in our tests, like DeepSeek, with fewer unsupported statements. Slower (about 7 s) and costs much more.",
       "need": "Needs an Anthropic API key (paid)."
-    },
-    {
-      "id": "free",
-      "label": "Free quick start",
-      "voice": "gemini",
-      "orch": "gemini",
-      "note": "One free key for both. Good for trying; can be slow or busy. Upgrade any time.",
-      "need": ""
     },
     {
       "id": "custom",

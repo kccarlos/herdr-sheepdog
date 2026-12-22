@@ -71,7 +71,7 @@ func TestCardsAndInitialChoice(t *testing.T) {
 	for _, c := range StartCards() {
 		ids = append(ids, c.ID)
 	}
-	if len(ids) != 4 || ids[0] != "recommended" || ids[3] != "custom" {
+	if len(ids) != 4 || ids[0] != "free" || ids[3] != "custom" {
 		t.Errorf("cards = %v", ids)
 	}
 	for _, tc := range []struct{ v, o, want string }{
@@ -82,29 +82,15 @@ func TestCardsAndInitialChoice(t *testing.T) {
 			t.Errorf("CardFor(%s,%s) = %s, want %s", tc.v, tc.o, got, tc.want)
 		}
 	}
-	if c := InitialChoice(true, true, "gemini", "gemini"); c.Card != "recommended" || c.Orch != "deepseek" {
+	// Nothing saved is the config's defaults; Enter must not lead to a paid key.
+	def := config.Default()
+	if c := InitialChoice(def.Voice.Provider, def.Brain.Provider); c.Card != "free" || c.Orch != "gemini" {
 		t.Errorf("fresh = %+v", c)
 	}
-	if c := InitialChoice(false, true, "gemini", "gemini"); c.Card != "free" {
+	if c := InitialChoice("gemini", "deepseek"); c.Card != "recommended" || c.Orch != "deepseek" {
 		t.Errorf("saved = %+v", c)
-	}
-	if c := InitialChoice(true, false, "gemini", "gemini"); c.Card != "free" {
-		t.Errorf("no deepseek preset = %+v", c)
 	}
 	if c, ok := CardByID("cost"); !ok || c.ID != "recommended" {
 		t.Errorf("the old cost card = %+v, %v", c, ok)
-	}
-}
-
-func TestVoiceSetupNeeded(t *testing.T) {
-	cfg := config.Default()
-	if !VoiceSetupNeeded(cfg, map[string]string{}) {
-		t.Error("an empty setup needs setup")
-	}
-	if VoiceSetupNeeded(cfg, map[string]string{"GEMINI_API_KEY": "k"}) {
-		t.Error("a Gemini key is a voice")
-	}
-	if !VoiceSetupNeeded(cfg, map[string]string{"GEMINI_API_KEY": "k", "SHEEPDOG_VOICE_PROVIDER": "openai"}) {
-		t.Error("GPT-Live without its key needs setup")
 	}
 }
