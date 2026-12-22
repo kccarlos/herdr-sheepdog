@@ -46,6 +46,18 @@ Run and inspect the unattended factory over `herdr-core` ([factory.md](factory.m
 
 The factory's own coordinator, worker and reviewer runs use more `sheepdog factory` subcommands, such as `plan apply` and `report ready`. They work only inside a factory run and are refused from your own terminal; `sheepdog factory --help` lists them.
 
+## Ask from Claude Code
+
+Claude Code on the same computer can tell you what your agents are doing. Add Sheepdog to it once, with the daemon running (use your `web.port` if changed):
+
+```sh
+claude mcp add --scope user --transport http sheepdog http://127.0.0.1:7777/mcp
+```
+
+Then ask it "What are my agents doing?". It gets this computer's name, each agent's state and since when, the names of their folders, and that something waits for you and where to answer it. An agent goes by its folder, its kind and a number, or by the name you gave it under `[aliases]` in [config.md](config.md). It never gets session titles, questions, commands, screens or full paths, and it cannot start, approve or answer anything. What it gets goes to Claude Code's AI provider, like the rest of that conversation. To take it out again: `claude mcp remove --scope user sheepdog`.
+
+The address answers only programs on this computer. Any program that speaks MCP over HTTP can use it.
+
 ## Manage
 
 | Command | What it does |

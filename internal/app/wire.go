@@ -19,6 +19,7 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/herdr"
 	"github.com/kccarlos/herdr-sheepdog/internal/identity"
 	"github.com/kccarlos/herdr-sheepdog/internal/inject"
+	"github.com/kccarlos/herdr-sheepdog/internal/mcp"
 	"github.com/kccarlos/herdr-sheepdog/internal/pair"
 	"github.com/kccarlos/herdr-sheepdog/internal/push"
 	"github.com/kccarlos/herdr-sheepdog/internal/redact"
@@ -326,6 +327,8 @@ func (a *App) wire() error {
 		deps.Push = a.push
 	}
 	deps.Factory = a.factory
+	home, _ := os.UserHomeDir()
+	deps.MCP = mcp.Handler(&assistantView{computer, home, redact.ForConfig(cfg).String, store.List, store.Questions, sup.Spaces, a.factory.ProjectHeads, a.factory.Asks}, mcp.Local, opts.Version, a.log)
 	srv, err := web.New(deps)
 	if err != nil {
 		return err
