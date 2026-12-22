@@ -36,7 +36,7 @@ count() {
       what = p[3]; sub(/^. /, "", what)
       if (!(t in last)) order[++n] = t
       if (what == "exceeded") what = "failed"
-      if (what == "failed") bad[t] = 1
+      if (what == "failed" || (what == "started" && last[t] == "started")) bad[t] = 1
       last[t] = what
     }
     END {
