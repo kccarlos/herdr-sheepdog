@@ -339,6 +339,9 @@ func (e *Engine) startSet(folder, goal, plan string, set map[string]string, admi
 	if err := s.Settings.Validate(); err != nil {
 		return &StoredSettingsError{err}
 	}
+	if goal == GoalLine(s.Project.Goal) {
+		goal = s.Project.Goal // Resume sends back the goal it was shown, which of a plan is the title
+	}
 	if s.Project.Finished && goal == s.Project.Goal && len(s.Project.Wakes) == 0 {
 		return e.refuse(id, flow.RefuseClosed, "This project is finished. Give it a new goal.")
 	}
@@ -373,7 +376,7 @@ func (e *Engine) startSet(folder, goal, plan string, set map[string]string, admi
 			}
 		}
 	}
-	return e.commitLocked(id, &s, LogLine{By: "owner", Input: map[string]string{"cmd": "start", "folder": root, "goal": goal}, Rule: "start", Decision: "started", Why: goal})
+	return e.commitLocked(id, &s, LogLine{By: "owner", Input: map[string]string{"cmd": "start", "folder": root, "goal": goal}, Rule: "start", Decision: "started", Why: GoalLine(goal)})
 }
 
 // taskRuns names every run the task may have started: the recorded ones,

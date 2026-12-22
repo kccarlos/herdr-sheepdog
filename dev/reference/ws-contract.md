@@ -2074,14 +2074,17 @@ the single source of truth for factory JSON shapes.
 
 `GET /api/state` includes `factory` when there are projects. Each entry has
 `id`, `name`, `goal`, `state` (running, stopped or finished), and `counts`
-(task counts by stage). It also includes `folder` when known,
+(task counts by stage). The `goal` of a project that an assistant's plan
+started is the plan's title, and `plan` is the plan's id (left out when no plan
+gave the goal); a start with that title means the plan's whole goal. The entry also includes `folder` when known,
 `coordinator_pane` when the coordinator has a live pane, and `alert` when
 one is open. The alert has `kind`, `cause`, and an optional `fix`. The
 stopping alert wins, then the first `agents_down` alert by key, then the
 first remaining alert by key. It also includes `goal_undelivered: true` when
 a running project's current new goal has no queued or in-flight delivery and
 no handling evidence in the current generation. The project view shares
-`name`, `coordinator_pane`, `alert` and `goal_undelivered` with this entry.
+`name`, `goal`, `plan`, `coordinator_pane`, `alert` and `goal_undelivered` with
+this entry.
 The name comes from the last
 part of the folder path and falls back to the id when there is no folder.
 
@@ -2108,7 +2111,9 @@ Plans an assistant proposed (design 0019, section 6). All five routes are
 `accessDevice` and answer `503` when `plans.json` cannot be read. A refusal is
 `{"code", "error"}`: `404 not_found`, `400 bad_choice` for an unknown `as` or a
 `kind` that does not fit it, `409` for the others below. No event
-carries a plan's words; `web.plan` logs the id, the action and the device.
+carries a plan's words. `web.plan` logs the id and the `action`: `propose` when a new
+plan arrives, `start` and `decline` with the device: read the list again on it. A plan
+that expires, or that is sent again while it waits, sends none.
 
 - `GET /api/plans` returns `{"protocol":1,"plans":[…]}`, newest first, each with
   `id`, `source`, `folder`, `folder_name`, `title`, `state` (`waiting`,
@@ -2117,6 +2122,7 @@ carries a plan's words; `web.plan` logs the id, the action and the device.
   whole and raw, with Start below it.
 - `POST /api/plans/{id}/check` runs the start checks. Call it only when the person
   opens the card: it returns `{"recommend":"factory"|"agent","reason","fix"?,"results"?}`.
+  A full disk is a warning named `disk`, and recommends an agent.
 - `POST /api/plans/{id}/start` takes `{"fingerprint","as":"factory"|"agent","kind"?,"again"?}`
   and returns the plan with its `project` or `pane_id`. Only a paired device may:
   this computer itself gets `403 proof_required`. `plan_changed` means another text

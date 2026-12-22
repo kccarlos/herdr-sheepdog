@@ -123,7 +123,7 @@ func (f *Factory) Projects() []factory.ProjectView {
 	var out []factory.ProjectView
 	for _, h := range f.ProjectHeads() {
 		out = append(out, factory.ProjectView{Name: h.Name, CoordinatorPane: h.CoordinatorPane, Alert: h.Alert, ID: h.ID, Folder: h.Folder,
-			Goal: h.Goal, State: h.State, Running: h.State == "running", Counts: h.Counts})
+			Goal: h.Goal, Plan: h.Plan, State: h.State, Running: h.State == "running", Counts: h.Counts})
 	}
 	return out
 }
