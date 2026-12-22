@@ -22,9 +22,10 @@ Keep Go-only PRs separate so they do not queue behind that integration run.
 
 | Change | Mac jobs |
 |---|---|
-| A PR that changes `ios/` (Markdown and `ios/docs/` aside), `ios.yml`, `scripts/testreport.py` or `scripts/testgate.py`; a manual run | smoke and seven shards, the full suite |
+| A PR that changes `ios/` (Markdown, `ios/docs/` and the paths of the last PR row aside) or `ios.yml`; a manual run | smoke and seven shards, the full suite |
 | The same PR while it is a draft, unless it has the `ios-full` label | smoke |
 | A PR that changes only the daemon's API: `cmd/`, `internal/web/`, `internal/voice/wsproto/`, `internal/termproto/`, `testdata/protocol/`, `go.mod`, `go.sum` | smoke |
+| A PR that changes only what no UI test uses: `ios/Tests/SheepdogKitTests/`, `ios/Tests/SheepdogMacTests/`, `ios/ci_scripts/`, `scripts/testreport.py`, `scripts/testgate.py` (one other `ios/` file, known or not, makes it full) | smoke |
 | A push to `main`, when any of the above changed since main's last green run | smoke |
 | Anything else (docs, other Go code, the web UI) | none |
 
@@ -67,9 +68,15 @@ beside it), so nothing but the build runs beside it. A test job less saves
 Mac minutes and a test job more saves wall clock. The shards are sized
 to finish in about 45 minutes on a slow runner (runner speed varies about
 2x), under the 75-minute limit. Smoke
-and the shards run side by side and the first that fails cancels the
-rest (`fail-fast`); the shards do not wait for smoke, because that would
-add smoke's whole time to every run. Each test job prints its
+and the shards run side by side; the shards do not wait for smoke, because
+that would add smoke's whole time to every run. A red job does not cancel the
+others (`fail-fast: false`). It did until December 2026, so that a red
+smoke stopped the shards; but of the 19 red full attempts on PRs merged from 2026-12-19 to 21,
+14 were flakes or runner faults, and 12 cancelled running jobs, 543 Mac
+minutes thrown away and run again. The price is that a real red uses its Macs
+to the end, up to about 100 Mac minutes. A failed build still stops the
+others, and a job that starts after it stops before it boots a simulator.
+Each test job prints its
 timings (build, boot, download, first test) in the job summary and every test
 case with its time in the log. Each iPhone job starts two fixture daemons
 on free ports
@@ -110,8 +117,7 @@ if it fails twice. A UI test runner that failed to start with a known
 runner error (it never finished bootstrapping, timed out waiting for the
 AX loaded notification, or was still installing on a busy runner), in a
 log with no UI test case and no failed, crashed or timed-out test, gets
-one more start, so a runner fault in smoke no longer cancels the shards
-through `fail-fast`; the job summary says so and the first try's log and
+one more start; the job summary says so and the first try's log and
 result bundle are uploaded (`RUNNER_RERUN`). A test
 that passed only on the second run is a flake:
 `ios/scripts/ci-test-summary.sh` puts a warning for it on the run, and on a
@@ -249,8 +255,9 @@ another file counts as changed (a renamed file does not).
 - **A new UI test** (a new func in `SheepdogUITests`, not in the opt-in screenshot
   and recording classes) fails `ios-summary` without `// ui-only: <reason>`
   on the line above or in its doc comment: why a unit test cannot catch it
-  (`python3 scripts/testgate.py uitests origin/main`). Only new funcs are
-  checked, no old test; the reviewer judges the reason.
+  (`python3 scripts/testgate.py uitests origin/main`). The `plan` job runs the
+  same check first, so a missing reason fails before any Mac starts. Only new
+  funcs are checked, no old test; the reviewer judges the reason.
 
 Each marker a PR adds is listed in the job summary and as a notice on its
 line, so no exemption is silent. Pushes to `main` skip the gates and keep the
