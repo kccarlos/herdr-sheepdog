@@ -311,8 +311,10 @@ func (m Manager) Install(ctx context.Context) error {
 		return err
 	}
 	if m.Spec.OS == "darwin" {
+		// Over SSH without a desktop login bootstrap fails: a plist left
+		// behind would make start, restart and update fail from then on.
 		if err := m.restartDarwin(ctx, path); err != nil {
-			return err
+			return rollback(err)
 		}
 		m.say("started %s (logs: sheepdog logs)", Label)
 		return nil
@@ -324,7 +326,12 @@ func (m Manager) Install(ctx context.Context) error {
 		return rollback(systemdUserErr("enable", out, err))
 	}
 	if out, err := m.Run(ctx, "systemctl", "--user", "restart", Unit); err != nil {
-		return fmt.Errorf("systemctl restart: %v: %s", err, strings.TrimSpace(out))
+		if prevErr != nil {
+			_, _ = m.Run(ctx, "systemctl", "--user", "disable", "--now", Unit)
+		}
+		err = rollback(fmt.Errorf("systemctl restart: %v: %s", err, strings.TrimSpace(out)))
+		_, _ = m.Run(ctx, "systemctl", "--user", "daemon-reload")
+		return err
 	}
 	m.say("started %s (logs: sheepdog logs)", Unit)
 	return nil

@@ -131,6 +131,10 @@ button.link { background: none; border: 0; padding: 0; color: var(--primary-text
 .srow p { margin: 0 0 .2rem; }
 .srow .body { flex: 1 0 100%; min-width: 0; border-top: 1px solid var(--line); margin-top: .4rem; padding-top: .8rem; }
 p:empty, code:empty { display: none; }
+.copy { display: flex; justify-content: space-between; align-items: center; gap: .7rem; margin: .3rem 0 .6rem; }
+.copy button { flex: none; }
+.srow h4 { margin: 1rem 0 .2rem; }
+.srow .body ol { margin-top: 0; padding-left: 1.3rem; }
 @container (max-width: 30rem) { .srow h3 { flex-basis: 100%; } }
 @container (max-width: 17rem) { .srow .say { flex-basis: 100%; } }
 @media (max-width: 480px) { a.button.big { display: block; text-align: center; } }

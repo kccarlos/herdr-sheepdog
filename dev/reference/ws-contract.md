@@ -2147,6 +2147,9 @@ that expires, or that is sent again while it waits, sends none.
 
 ## Assistants
 
+`GET /api/state` has `mcp_url`, the address Claude Code on this computer asks (its port is the
+daemon's; a page behind an SSH tunnel has another).
+
 Assistants on the web that may ask this computer (design 0019). All five routes take a paired
 device, or this computer through the setup page's check (`Host`, `Origin`, JSON). `503` has a
 `code`: `off` (no gateway is set), `files_damaged` (its files cannot be read or written: see the log), `gateway_away`,
@@ -2154,7 +2157,8 @@ device, or this computer through the setup page's check (`Host`, `Origin`, JSON)
 Its action `connected`, with the `assistant`, means a new connection: read the list again. Paired
 phones get a push too ([push.md](push.md)).
 
-- `GET /api/assistants` returns `{"protocol":1,"linked","problem"?,"connections":[{"id","assistant","since"}],"request"?}`.
+- `GET /api/assistants` returns `{"protocol":1,"computer","host","linked","problem"?,"connections":[{"id","assistant","since"}],"request"?}`.
+  `computer` is this computer's name as the sign-in page shows it, `host` the gateway's.
   `request` is the open sign-in: `assistant`, `opened_at`, `waiting_since` while a page waits
   for its number, and `ended`, the gateway's word for how it ended.
 - `POST /api/assistants/open` takes `{"assistant":"claude"}` and returns `{"link"}`, which works

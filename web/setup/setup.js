@@ -1,5 +1,5 @@
 // The setup page (/setup): the page `sheepdog setup` opens. It talks
-// only to /api/setup/*, /api/pair and /api/devices (loopback only); keys are posted once
+// only to /api/setup/*, /api/pair and /api/devices (loopback only), claude-code.js and assistants.js; keys are posted once
 // and never come back.
 import { datalistOptions, modelsStatus, probeStatus } from './models.js';
 import { voiceChoice, vertexFields, savedNote, validateBody, checkLine } from './vertex.js';
@@ -7,7 +7,9 @@ import { voiceCards, family, pickOf, talkLine, pickReady, modelsLine, modelOptio
 import { cardRadios, initialChoice, dataUse, summary } from './start.js';
 import { presetById, savedPreset, orchValue, panel, keyLabel, keyLine, savedAs, autoFind, localLine, modelToFill, pickGroups, geminiStatus, anthropicModelsLine } from './presets.js';
 import { phoneSaved, shellSwitch, shellSaved, wayOf, tsnetSwitch, tsnetSaved, countdown, deviceKind, lastSeen } from './phone.js';
+import { mountClaudeCode } from '../static/claude-code.js';
 import { title, showRows, talkNote, modelsRow, phoneRow, loginRow, checksRow, alertsInUse } from './running.js';
+import { mountAssistants } from '../static/assistants.js';
 
 const $ = (id) => document.getElementById(id);
 let state = null;
@@ -25,13 +27,15 @@ let openaiValid = false; // the typed OpenAI key checked out
 let anthropicValid = false; // the typed Anthropic key checked out
 const chosen = {}; // the model and voice picked per family (gemini, openai)
 const voiceLists = {}; // the last model list per card and key
-const open = { models: false, phone: false, checks: false }; // the rows that are open: only a press, or a new problem, changes one
+const open = { models: false, phone: false, checks: false, assistants: false }; // the rows that are open: only a press, or a new problem, changes one
 let voiceProblem = false; // the voice has a problem now
 let autoOpened = false; // Models opened by itself for it, and nobody used the form yet
 let saving = false; // a save runs: Models stays open, Cancel is off
 let probeSeq = 0; // the form was built anew or has another preset: an old test's answer is dropped
 const stops = {}; // ends the running key check, per kind
 let devices = 0; // paired devices
+let claudeCode, claudeBoot; // the Assistants row's first part, and the daemon it was filled from
+let assistants; // its second part: Claude through a gateway
 let checks; // the last /api/setup/checks, see checksRow
 let checksAsked = false, loginFailed = null; // loginFailed: the login row after a failed Turn on
 
@@ -119,9 +123,17 @@ function render() {
   if (!$('shell-on').disabled) $('shell-note').textContent = sh.note;
   renderPair();
   loadDevices();
+  loadClaudeCode(s.boot);
+  assistants.load(s.boot);
 
   $('save-service').classList.toggle('hidden', !s.service.supported || s.service.installed);
   if (s.demo) renderDemo(s.demo);
+  renderRows();
+}
+
+async function loadClaudeCode(boot) {
+  if (claudeBoot === boot || !(await claudeCode.load())) return;
+  claudeBoot = boot;
   renderRows();
 }
 
@@ -184,12 +196,19 @@ function renderRows() {
   const home = $(first ? 'form-first' : 'models-body');
   if ($('models-form').parentElement !== home) home.append($('models-form'));
 
-  $('rows').classList.toggle('hidden', !showRows(s, devices));
-  if (showRows(s, devices) && !checksAsked) runChecks();
+  const rows = assistants.inUse() || showRows(s, devices);
+  $('rows').classList.toggle('hidden', !rows);
+  if (rows && !checksAsked) runChecks();
   setRow('models', { ...modelsRow(s), ...(open.models && { note: '' }) }); // open: the choices say it
   setRow('phone', phoneRow(s.phone, devices));
   if (!$('save-service').disabled) setRow('login', (!s.service.installed && loginFailed) || loginRow(s.service));
   renderChecks();
+  const a = assistants.row();
+  $('row-assistants').classList.toggle('hidden', !claudeBoot && !a);
+  $('claude-code').classList.toggle('hidden', !claudeBoot);
+  $('claude-web').classList.toggle('hidden', !a || !!a.code); // no gateway, or its list is damaged
+  setText($('assistants-what'), 'Ask Claude Code' + (a && !a.code ? ' or Claude on the web' : '') + ' what your agents are doing.');
+  setRow('assistants', a || {});
   for (const name of Object.keys(open)) {
     const b = $(name + '-show');
     setText(b, name === 'models' ? (open.models ? 'Cancel' : 'Change') : (open[name] ? 'Close' : 'Show'));
@@ -211,6 +230,7 @@ function renderRows() {
 
 function toggleRow(name) {
   open[name] = !open[name];
+  if (name === 'assistants') assistants.reset();
   if (name === 'models') autoOpened = false;
   if (name === 'phone') codeDrawn = '';
   if (name === 'models' && !open.models) buildForm(state); // Cancel: back to what is saved
@@ -859,7 +879,7 @@ const cameIn = () => (used() && listed.find((d) => d.id === paired.device_id)) |
 
 async function showCode(fresh) {
   const mine = ++codeSeq;
-  const ask = (q) => fetch('/api/pair' + q, { cache: 'no-store' }).then((x) => x.json()).catch(() => ({ error: 'Sheepdog did not answer.' }));
+  const ask = (q) => fetch('/api/pair' + q, { cache: 'no-store', signal: AbortSignal.timeout(8000) }).then((x) => x.json()).catch(() => ({ error: 'Sheepdog did not answer.' }));
   let got = await ask(fresh ? '?new=1' : '');
   const via = pairVia(got.via);
   if (via && got.link) got = await ask('?via=' + via);
@@ -939,7 +959,7 @@ async function loadDevices() {
     const revoke = document.createElement('button');
     revoke.textContent = 'Revoke'; revoke.setAttribute('aria-label', 'Revoke ' + d.name);
     revoke.addEventListener('click', async () => {
-      if (!confirm('Revoke ' + d.name + '? It disconnects now and must scan a new code to come back.')) return;
+      if (!confirm('Revoke ' + d.name + '? It disconnects now and must scan a new code to come back.' + (assistants.inUse() ? ' An assistant it connected stays: look at Assistants.' : ''))) return;
       await deviceCall('DELETE', '/api/devices/' + encodeURIComponent(d.id), {});
     });
     li.append(name, meta, rename, revoke);
@@ -1109,8 +1129,10 @@ function init() {
   for (const kind of Object.keys(KEYS)) $(kind + '-replace').addEventListener('click', () => openKey(kind));
   for (const type of ['input', 'change']) $('models-form').addEventListener(type, () => { autoOpened = false; }); // used: it stays open
   $('run-checks').addEventListener('click', runChecks);
+  claudeCode = mountClaudeCode($('claude-code'));
   for (const name of Object.keys(open)) $(name + '-show').addEventListener('click', () => toggleRow(name));
   $('save-service').addEventListener('click', saveService);
+  assistants = mountAssistants($('claude-web'), { changed: renderRows });
   $('phone-enable').addEventListener('click', () => setPhone(true));
   $('phone-disable').addEventListener('click', () => setPhone(false));
   $('shell-on').addEventListener('change', (e) => setShell(e.target.checked));

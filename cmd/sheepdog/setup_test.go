@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"os/exec"
@@ -102,5 +103,40 @@ func pinGoCaches() {
 	}
 	for i, k := range keys {
 		_ = os.Setenv(k, vals[i])
+	}
+}
+
+// In the terminal that ran the installers ~/.local/bin is not yet on PATH, and
+// setup said herdr-core and herdr-app were missing.
+func TestSetupOnLinuxSeesToolsInUserBin(t *testing.T) {
+	home := t.TempDir()
+	bin := filepath.Join(home, ".local", "bin")
+	if err := os.MkdirAll(bin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"hc", "herdr-app"} {
+		if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	oldOS := runtimeGOOS
+	t.Cleanup(func() { runtimeGOOS = oldOS })
+	for _, goos := range []string{"darwin", "linux"} {
+		t.Setenv("HOME", home)
+		t.Setenv("PATH", t.TempDir())
+		runtimeGOOS = goos
+		for name, run := range map[string]func(){
+			"setup": func() {
+				runSetup(context.Background(), []string{"stray"}, strings.NewReader(""), io.Discard, io.Discard)
+			},
+			"doctor": func() { runDoctor(context.Background(), []string{"--no-such-flag"}, io.Discard, io.Discard) },
+		} {
+			t.Setenv("PATH", t.TempDir())
+			run()
+			env := onboard.Detect(config.Config{}, onboard.Probe{LookPath: exec.LookPath}, nil)
+			if want := goos == "linux"; env.HerdrApp != want || env.HerdrCore.Installed != want {
+				t.Errorf("%s on %s: herdr-app %v, herdr-core %v", name, goos, env.HerdrApp, env.HerdrCore.Installed)
+			}
+		}
 	}
 }

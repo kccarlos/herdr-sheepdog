@@ -97,7 +97,7 @@ Every failure opens a page in the app with the reason and the fix:
 
 ## Mac panel and Sheepdog.app
 
-See [mac.md](mac.md#troubleshooting) for the panel, the menu-bar app, the
+See [mac.md](mac.md#if-it-does-not-work) for the panel, the menu-bar app, the
 microphone and notifications on the Mac.
 
 ## Update, uninstall, data
