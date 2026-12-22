@@ -49,6 +49,7 @@ func noPlanReview(t *testing.T, p Paths, id string) {
 }
 
 func TestDaemonProjectPathsUseMachineExec(t *testing.T) {
+	serial(t) // real deadline
 	ctx := context.Background()
 	parent := t.TempDir()
 	// The login-session runner can resolve the alias and read the proof.
@@ -136,6 +137,7 @@ func TestGitRPCFailureLeavesTaskFactsUnknown(t *testing.T) {
 }
 
 func TestHungGitDoesNotSkipHealthyProjectInSameTick(t *testing.T) {
+	serial(t) // its ticks have a real deadline
 	hung := newLanding(t)
 	healthy := newLanding(t)
 	eng := hung.eng
@@ -364,7 +366,9 @@ func TestTaskCloseSharesRepositoryGitBackoff(t *testing.T) {
 	}
 }
 
+// slow: waits out a real 1 s deadline
 func TestReviewerDefersWhenProofReadIsUnknown(t *testing.T) {
+	serial(t) // one read has a real 1 s deadline
 	l := newLanding(t)
 	for _, failure := range []string{"RPC", "timeout", "truncation", "budget", "lookup"} {
 		t.Run(failure, func(t *testing.T) {
@@ -439,6 +443,7 @@ func TestProjectLookupSkipsUnrelatedStoredFolders(t *testing.T) {
 }
 
 func TestCodexReviewerUsesStoredWorktree(t *testing.T) {
+	serial(t) // sets CODEX_HOME
 	l := newLanding(t)
 	home := t.TempDir()
 	t.Setenv("CODEX_HOME", home)

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"google.golang.org/genai"
@@ -76,7 +77,9 @@ func waitClosed(t *testing.T, ch <-chan struct{}, what string) {
 // and the summary still lands afterwards, keeping what the second turn
 // added (2026-10 logs: compactions p90 13.2 s, max 14 s, all of it
 // holding the lock).
-func TestCompactionDoesNotHoldTheTurnLock(t *testing.T) {
+func TestCompactionDoesNotHoldTheTurnLock(t *testing.T) { synctest.Test(t, testCompactOffLock) }
+
+func testCompactOffLock(t *testing.T) {
 	s := newSlowSummary()
 	h := newHarness(t, s.model(), func(c *Config) { c.WindowTokens = 300 })
 	fillWindow(h)
@@ -92,7 +95,7 @@ func TestCompactionDoesNotHoldTheTurnLock(t *testing.T) {
 	if err != nil {
 		t.Fatalf("second turn waited for the compaction: %v", err)
 	}
-	if rep.Spoken != "Answer." || time.Since(t0) > time.Second {
+	if rep.Spoken != "Answer." || time.Since(t0) != 0 {
 		t.Errorf("second turn = %+v after %v", rep, time.Since(t0))
 	}
 	if n := h.log.count("brain.compaction"); n != 0 {
@@ -130,7 +133,9 @@ func TestCompactionDoesNotHoldTheTurnLock(t *testing.T) {
 
 // A Reset during a compaction cancels it and waits for it: no summary of
 // the old conversation lands in the new segment or window.
-func TestResetCancelsCompactionInFlight(t *testing.T) {
+func TestResetCancelsCompactionInFlight(t *testing.T) { synctest.Test(t, testResetCancels) }
+
+func testResetCancels(t *testing.T) {
 	s := newSlowSummary()
 	h := newHarness(t, s.model(), func(c *Config) { c.WindowTokens = 300 })
 	fillWindow(h)
@@ -140,10 +145,14 @@ func TestResetCancelsCompactionInFlight(t *testing.T) {
 	waitClosed(t, s.started, "the summary call")
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
+	t0 := time.Now()
 	if _, err := h.brain.Reset(ctx, "test"); err != nil {
 		t.Fatal(err)
 	}
 	h.brain.Quiesce()
+	if d := time.Since(t0); d != 0 {
+		t.Errorf("the compaction ran on for %s after the reset", d)
+	}
 	for _, m := range h.brain.Transcript().Messages() {
 		if m.Kind == KindCompaction {
 			t.Errorf("summary landed after the reset: %+v", m)

@@ -29,6 +29,7 @@ func seedPlanReviewRunWorld(t *testing.T, cands ...flow.Candidate) (*storeWorld,
 }
 
 func TestPlanReviewLaunchChoiceQuotaAndWorkingCoord(t *testing.T) {
+	t.Parallel()
 	opus, sonnet := flow.Candidate{CLI: "claude", Model: "opus", Effort: "medium"}, flow.Candidate{CLI: "claude", Model: "sonnet", Effort: "medium"}
 	t.Run("J16 does not start while coordinator is working", func(t *testing.T) {
 		w, runs := seedPlanReviewRunWorld(t, opus, sonnet)
@@ -117,6 +118,7 @@ func TestPlanReviewLaunchChoiceQuotaAndWorkingCoord(t *testing.T) {
 }
 
 func TestPlanReviewJ15FailuresAndPrecedence(t *testing.T) {
+	t.Parallel()
 	launchActive := func(t *testing.T) (*storeWorld, string) {
 		t.Helper()
 		w, _ := seedPlanReviewRunWorld(t, flow.Candidate{CLI: "claude", Model: "sonnet", Effort: "medium"})

@@ -51,7 +51,7 @@ label.check input { margin-top: .3rem; }
 .state.ok { color: var(--ok); }
 .state.fail { color: var(--danger); }
 .checks { list-style: none; padding: 0; margin: .3rem 0; }
-.checks li { padding: .35rem 0; border-bottom: 1px solid var(--line); display: grid; grid-template-columns: 1.6rem 1fr; gap: .2rem .4rem; }
+.checks li { padding: .35rem 0; border-bottom: 1px solid var(--line); display: grid; grid-template-columns: 1.6rem 1fr; gap: .2rem .4rem; overflow-wrap: anywhere; }
 .checks li:last-child { border-bottom: none; }
 .checks .icon { font-weight: 700; }
 .checks .ok .icon { color: var(--ok); }

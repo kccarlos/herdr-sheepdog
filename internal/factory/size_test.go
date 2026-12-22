@@ -456,6 +456,7 @@ func TestContinueWhenLineReadFails(t *testing.T) {
 // decide continue does not starve SendRun of context, so the worker still gets
 // the continue message; if SendRun itself fails, continue is not committed.
 func TestContinueUnderGitTimeout(t *testing.T) {
+	serial(t) // sets lockGitTimeout
 	l := newLanding(t).withTokens()
 	writePRJSON(t, l.gh, "view.json", l.c1, "[]")
 	slow, _, _ := fakeDiffExec(t, l.eng)

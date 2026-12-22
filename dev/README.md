@@ -27,8 +27,8 @@ agent working in this repository), **maintainer** (cuts releases),
 
 | Page | Reader | Kind | Status |
 |---|---|---|---|
-| [architecture.md](reference/architecture.md) | contributor, agent | code map of the daemon | partly stale |
-| [app-architecture.md](reference/app-architecture.md) | contributor, agent | the iPhone, iPad and Mac app | current |
+| [architecture.md](reference/architecture.md) | contributor, agent | code map of the daemon: layers, request flow, packages, contracts, smallest tests | current; package names checked by a test |
+| [app-architecture.md](reference/app-architecture.md) | contributor, agent | the iPhone, iPad and Mac app: where things are, and the rules and quirks the code does not show | current |
 | [roles.md](reference/roles.md) | contributor, agent | behaviour contract for the voice, the orchestrator and the workers | current |
 | [glossary.md](reference/glossary.md) | everyone | the words docs and code use | partly stale |
 | [ws-contract.md](reference/ws-contract.md) | contributor, agent | WebSocket and HTTP API contract, checked by a test | current |
@@ -55,7 +55,7 @@ Vendor notes, each recorded against one version of someone else's API:
 
 | Page | Reader | Kind | Status |
 |---|---|---|---|
-| [development.md](guides/development.md) | contributor, agent | developer commands, daemon flags, how it behaves | current |
+| [development.md](guides/development.md) | contributor, agent | developer commands, daemon flags, protocol goldens, known limits | current |
 | [platform-check.md](guides/platform-check.md) | contributor, agent | the platforms to check on every change, and how | current |
 | [testing.md](guides/testing.md) | contributor, agent | running the Go, web, panel and app tests | current |
 | [ci.md](guides/ci.md) | contributor, maintainer | the CI workflows and their rules | current |
@@ -97,6 +97,7 @@ it. Status is one of Proposed, Accepted, Implemented or Superseded by NNNN.
 | [0016](design/0016-factory-ui.md) | the factory screens and Settings in the app | Implemented |
 | [0017](design/0017-task-graph.md) | the task graph | Implemented |
 | [0018](design/0018-herdr-app.md) | sheepdog in herdr-app | Implemented |
+| [0019](design/0019-connect-assistants.md) | connect the assistants people already have (MCP) | Accepted |
 
 The [design canvas](design/canvas/README.md) is a read-only export of the
 boards the app and panel designs are drawn on, with the

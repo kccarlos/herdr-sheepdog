@@ -139,12 +139,7 @@ type storeWorld struct {
 
 func newStoreWorld(t *testing.T, goal string) *storeWorld {
 	t.Helper()
-	codexHome := t.TempDir()
-	if err := os.WriteFile(filepath.Join(codexHome, "auth.json"), []byte("{}"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("CODEX_HOME", codexHome)
-
+	parallel(t)
 	srv := hctest.New(t)
 	repo, base := initGitRepoWithRemote(t)
 	githubOrigin(t, repo)
@@ -744,6 +739,7 @@ func assertAlertLogMatchesState(t *testing.T, statePath, logPath, kind string) (
 // assertAlertLogMatchesState; a held raise shows in ProjectStatus in the
 // in-process column, and a failed clear leaves the alert active in both.
 func TestStore_FailureThenRecoveryEqualsRestart(t *testing.T) {
+	t.Parallel()
 	type outcome struct {
 		seq    int64
 		alerts map[string]flow.Alert
