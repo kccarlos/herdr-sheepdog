@@ -49,9 +49,9 @@ private final class PlanDaemon {
         return #"{"id":"pln-1","source":"claude.ai","folder":"/code/notes-app","folder_name":"notes-app","title":"Dark mode","state":"\#(state)","created_at":"2026-12-21T10:42:00Z","changed_at":"2026-12-21T10:42:00Z","project":"\#(state == "started" ? "notes-1" : "")"\#(words)}"#
     }
 
-    func launch() throws -> XCUIApplication {
+    func launch(_ extra: [String] = []) throws -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogComputers", "Work Mac=\(try stub.start())"]
+        app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogComputers", "Work Mac=\(try stub.start())"] + extra
         app.launch()
         return app
     }
@@ -93,6 +93,27 @@ final class PlanCardUITests: XCTestCase {
         point.tap()
         XCTAssertTrue(app.descendants(matching: .any)["factoryProject.board"].waitForExistence(timeout: 15), "Start opens the project")
         XCTAssertEqual(daemon.startBodies.map { $0.contains("f2") }, [false, true], "one start for each words shown")
+    }
+}
+
+final class LargeTextPlanCardUITests: XCTestCase {
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+        guard UIDevice.current.userInterfaceIdiom == .phone else { throw XCTSkip("iPhone only") }
+    }
+
+    // ui-only: what is on screen next to a grey Start at the largest text, and what VoiceOver reads of a paragraph.
+    func testAtTheLargestTextTheReasonIsByStartAndAParagraphSaysItsPlace() throws {
+        let daemon = try PlanDaemon()
+        defer { daemon.stub.stop() }
+        let app = try daemon.launch(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+        showAgentsPane(app)
+        tapWhenTappable(app.buttons["plan.row.pln-1"].firstMatch, "the plan's row", timeout: 15)
+        let first = app.staticTexts["Words f1."]
+        XCTAssertTrue(first.waitForExistence(timeout: 10))
+        XCTAssertEqual(first.value as? String, "part 2 of 36 of the plan")
+        XCTAssertTrue(app.staticTexts["plan.pick"].isHittable, "nothing by Start says why it is grey")
+        XCTAssertFalse(app.buttons["plan.start"].firstMatch.isEnabled)
     }
 }
 

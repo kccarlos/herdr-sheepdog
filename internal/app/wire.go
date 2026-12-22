@@ -337,6 +337,9 @@ func (a *App) wire() error {
 	view := &assistantView{computer, homeFolders(), redact.ForConfig(cfg).String, store.List, store.Questions, a.herdr.Snapshot, a.factory.ProjectHeads, a.factory.Asks, nil, a.factory.PlanProgress}
 	if deps.Plans != nil {
 		view.inbox = deps.Plans
+		deps.Plans.Arrived = func(plan string) { // the open apps read the list again on it
+			a.log.Log("web", "web.plan", "", map[string]any{"action": "propose", "plan": plan})
+		}
 	}
 	deps.MCP = mcp.Handler(view, mcp.Local, opts.Version, a.log)
 	if u := cfg.Assistants.GatewayURL; u != "" {

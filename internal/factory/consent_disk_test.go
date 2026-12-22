@@ -724,6 +724,16 @@ func TestPR5b9_DiskGitENOSPCRaisesWithProjectVolumeAndClearsOnRecovery(t *testin
 // volume (project or data dir); under it clears; unknown never raises or clears;
 // custom disk_full_percent setting is honored.
 func TestPR5b9_DiskVolumeThresholdBothVolumesUnknownAndCustomSetting(t *testing.T) {
+	t.Run("one_volume_is_named_once", func(t *testing.T) {
+		w := newCDWorld(t, "One volume")
+		one := DiskReading{Volume: "/Volumes/One", UsedPercent: 95, Known: true}
+		w.setDisks(one, one)
+		w.pass()
+		if ts, ok := cdEngineStatusAlert(t, w.eng, w.repo, "disk"); !ok || strings.Count(ts.Why, "/Volumes/One is 95% full") != 1 {
+			t.Errorf("disk alert = %q, want the volume once", ts.Why)
+		}
+	})
+
 	t.Run("project_volume_at_default_90_and_clears_at_89", func(t *testing.T) {
 		w := newCDWorld(t, "Project volume 90%")
 		w.setDisks(

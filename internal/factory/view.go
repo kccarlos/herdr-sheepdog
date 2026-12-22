@@ -41,6 +41,7 @@ type ProjectView struct {
 	Folder          string         `json:"folder,omitempty"`
 	RepoURL         string         `json:"repo_url,omitempty"`
 	Goal            string         `json:"goal,omitempty"`
+	Plan            string         `json:"plan,omitempty"`
 	State           string         `json:"state,omitempty"`
 	Running         bool           `json:"running"`
 	Live            bool           `json:"live,omitempty"`
@@ -54,6 +55,7 @@ type ProjectHead struct {
 	ID              string         `json:"id"`
 	Name            string         `json:"name"`
 	Goal            string         `json:"goal"`
+	Plan            string         `json:"plan,omitempty"` // id of the assistant's plan that gave the goal
 	State           string         `json:"state"`
 	Counts          map[string]int `json:"counts"`
 	Folder          string         `json:"folder,omitempty"`
@@ -201,7 +203,7 @@ func currentCoordinator(p flow.Project) bool {
 
 func projectHeadOf(s flow.State) ProjectHead {
 	p := s.Project
-	h := ProjectHead{ID: p.ID, Name: ProjectName(p.ID, p.Folder), Goal: p.Goal, Folder: p.Folder,
+	h := ProjectHead{ID: p.ID, Name: ProjectName(p.ID, p.Folder), Goal: GoalLine(p.Goal), Plan: p.Plan, Folder: p.Folder,
 		State: "stopped", Counts: map[string]int{}, Alert: projectAlert(p.Alerts),
 		GoalUndelivered: flow.GoalUndelivered(p, s.Tasks)}
 	if p.Finished {
@@ -230,7 +232,7 @@ func projectViewOf(s flow.State) ProjectView {
 			}
 		}
 	}
-	return ProjectView{ID: h.ID, Name: h.Name, Folder: h.Folder, RepoURL: s.Project.RepoURL, Goal: h.Goal,
+	return ProjectView{ID: h.ID, Name: h.Name, Folder: h.Folder, RepoURL: s.Project.RepoURL, Goal: h.Goal, Plan: h.Plan,
 		State: h.State, Running: s.Project.Started, Live: projectLive(s), Status: status, Counts: h.Counts,
 		CoordinatorPane: h.CoordinatorPane, Alert: h.Alert, GoalUndelivered: h.GoalUndelivered}
 }

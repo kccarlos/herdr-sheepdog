@@ -72,6 +72,15 @@ stops the others.
   used up the test's 3 minutes on a loaded runner. The result bundle's session log
   (`xcrun xcresulttool export diagnostics`) then says "getting spindump" before
   "exceeded execution time allowance".
+- **"does not have a process ID":** the app did start. `testmanagerd` in the
+  simulator learns of it on a background-priority thread, which waits in a queue
+  with the simulator's other background work; XCTest gives up after 60 s.
+  `simulator-launch.log` shows it: "reported to RB as running", then much later
+  "passing update … running foreground". `cpu.log` says who used the CPU
+  meanwhile. What fills the queue is not known. Launches over 10 s late on
+  2026-12-22: 16 of 256 with Spotlight on, 2 of 108 with it off (p 0.11, not
+  settled); 7 of 92 with the simulator's `apsd`, 5 of 92 without. `apsd`
+  reconnects about 500 times a minute on these Macs and makes the queue longer.
 - **A UI test that ran without its launch arguments:** an earlier test left a Live
   Activity behind, and the system launched the app in the background to end it.
   That is why a debug build with any `-sheepdog…` argument starts no Live

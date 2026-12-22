@@ -109,16 +109,7 @@ struct ModelsView: View {
                 }
             }
             HStack(spacing: 8) {
-                // At accessibility sizes a menu row does not grow with its
-                // wrapped value, so the label and the model clip: a list
-                // of its own then.
-                Group {
-                    if dynamicTypeSize.isAccessibilitySize {
-                        picker.pickerStyle(.navigationLink)
-                    } else {
-                        picker.pickerStyle(.menu)
-                    }
-                }
+                fitted(picker)
                 .disabled(model.settingsModel.switchingProvider)
                 .accessibilityIdentifier("models.voiceModel")
                 // The picker already reads its label and the chosen model.
@@ -128,6 +119,15 @@ struct ModelsView: View {
                         .accessibilityLabel("Updating the model list")
                 }
             }
+        }
+    }
+
+    /// A menu cuts a long value at accessibility sizes: a list of its own then.
+    @ViewBuilder private func fitted(_ picker: some View) -> some View {
+        if dynamicTypeSize.isAccessibilitySize {
+            picker.pickerStyle(.navigationLink)
+        } else {
+            picker.pickerStyle(.menu)
         }
     }
 
@@ -162,7 +162,7 @@ struct ModelsView: View {
     private var brainSection: some View {
         Section {
             if let models = model.settingsModel.brainModels {
-                Picker("Provider", selection: Binding(
+                fitted(Picker("Provider", selection: Binding(
                     get: { models.provider },
                     set: { provider in
                         // A provider's catalog first, then a model from it.
@@ -181,17 +181,17 @@ struct ModelsView: View {
                         Text(provider.available ? provider.displayName : "\(provider.displayName) (\(provider.reason ?? "unavailable"))")
                             .tag(provider.id)
                     }
-                }
+                })
                 .disabled(model.settingsModel.switchingBrain)
                 .accessibilityIdentifier("models.brainProvider")
-                Picker("Model", selection: Binding(
+                fitted(Picker("Model", selection: Binding(
                     get: { models.model },
                     set: { model.settingsModel.selectBrain(provider: models.provider, model: $0) }
                 )) {
                     ForEach(models.choices) { choice in
                         Text(choice.displayName ?? choice.name).tag(choice.name)
                     }
-                }
+                })
                 .disabled(model.settingsModel.switchingBrain)
                 .accessibilityIdentifier("models.brainModel")
                 if let error = models.error, !error.isEmpty {

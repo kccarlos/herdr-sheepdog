@@ -42,9 +42,11 @@ public struct FactoryProjectHead: Codable, Equatable, Hashable, Identifiable, Se
     public var coordinatorPane: String?
     public var alert: FactoryProjectAlert?
     @FactoryDefaultEmpty public var goalUndelivered: Bool
+    /// The plan the goal came from; left out for any other goal, and by a daemon older than plans.
+    public var plan: String?
 
     enum CodingKeys: String, CodingKey {
-        case id, name, goal, state, counts, folder, alert
+        case id, name, goal, state, counts, folder, alert, plan
         case coordinatorPane = "coordinator_pane"
         case goalUndelivered = "goal_undelivered"
     }

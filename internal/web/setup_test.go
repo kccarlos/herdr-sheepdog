@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -439,6 +440,9 @@ func TestHerdrBackendSwitch(t *testing.T) {
 func TestSetupUsesBoundPortAfterEphemeralListen(t *testing.T) {
 	cfg := config.Default()
 	cfg.DataDir = t.TempDir()
+	if err := os.WriteFile(filepath.Join(cfg.DataDir, "plans.json"), []byte("[{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	cfg.Web.Port = 0
 	cfg.Assistants.GatewayURL = "https://127.0.0.1:1"
 	_ = os.WriteFile(filepath.Join(cfg.DataDir, "assistants.json"), []byte("[{"), 0o600)
@@ -493,6 +497,9 @@ func TestSetupUsesBoundPortAfterEphemeralListen(t *testing.T) {
 	}
 	if !found || !strings.Contains(fmt.Sprint(out.Checks), "assistants.json is damaged") {
 		t.Fatalf("missing web port or assistants check: %+v", out.Checks)
+	}
+	if !slices.ContainsFunc(out.Checks, func(c SetupCheck) bool { return c.Name == "plans" }) {
+		t.Errorf("no check says that plans.json cannot be read: %+v", out.Checks)
 	}
 	if funnelPort != bound {
 		t.Errorf("TailscaleFunnel port = %d, want %d", funnelPort, bound)

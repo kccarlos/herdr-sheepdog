@@ -12,11 +12,12 @@ final class FactoryProjectBoardTests: XCTestCase {
         id: String = "proj-1", name: String = "notes", goal: String = "A notes page with search",
         state: FactoryProjectState = .running, counts: [String: Int] = [:],
         folder: String? = "~/code/notes", coordinatorPane: String? = "coord-notes-1",
-        alert: FactoryProjectAlert? = nil, goalUndelivered: Bool? = nil
+        alert: FactoryProjectAlert? = nil, goalUndelivered: Bool? = nil, plan: String? = nil
     ) throws -> FactoryProjectHead {
         var o: [String: Any] = ["id": id, "name": name, "goal": goal, "state": state.rawValue, "counts": counts]
         folder.map { o["folder"] = $0 }; coordinatorPane.map { o["coordinator_pane"] = $0 }
         goalUndelivered.map { o["goal_undelivered"] = $0 }
+        plan.map { o["plan"] = $0 }
         if let a = alert { o["alert"] = ["kind": a.kind, "cause": a.cause].merging(a.fix.map { ["fix": $0] } ?? [:]) { _, r in r } }
         return try DaemonClient.decoder.decode(FactoryProjectHead.self, from: JSONSerialization.data(withJSONObject: o))
     }
@@ -133,6 +134,9 @@ final class FactoryProjectBoardTests: XCTestCase {
         XCTAssertTrue(running.isEmptyTasks)
         XCTAssertEqual(running.emptyTasksHeading, "no tasks yet")
         XCTAssertEqual(running.emptyTasksDetail, "The coordinator plans when you say start.")
+
+        let planned = FactoryProjectBoard(head: try head(goal: "Dark mode", plan: "pln-1"), tasks: [])
+        XCTAssertEqual(planned.emptyTasksDetail, "The coordinator plans from your plan. You do not need to say start.")
 
         let stopped = FactoryProjectBoard(head: try head(state: .stopped, coordinatorPane: nil), tasks: [])
         XCTAssertTrue(!stopped.canStop)
