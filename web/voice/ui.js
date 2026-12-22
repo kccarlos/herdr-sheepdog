@@ -10,7 +10,7 @@ const $ = (id) => document.getElementById(id);
 const SETTLE_MS = 700; // a tap or key this soon was meant for what was there before
 const REDRAW_TICKS = 300; // of 100 ms: "6 min" becomes "7 min"
 
-export function createUI({ state, approvals, openCard, retry }) {
+export function createUI({ state, approvals, openCard, retry, plans }) {
   const wide = window.matchMedia?.('(min-width: 720px)') || { matches: false };
   let picked = ''; // the question on the screen stays there until the user turns to another
   let shown = null; // that question, while its options can be pressed
@@ -124,7 +124,7 @@ export function createUI({ state, approvals, openCard, retry }) {
     toEnd();
     put($('rest'), () => {
       read = read.length ? read : rows();
-      return state.offline && !app ? '' : nowList({ app, asked: all.map((c) => c.pending), last: read.filter((r) => r.k !== 'day').at(-1), others: wide.matches ? otherQuestions(list.filter((c) => c.phase === 'open')) : '' });
+      return state.offline && !app ? '' : nowList({ app, asked: all.map((c) => c.pending), last: read.filter((r) => r.k !== 'day').at(-1), others: (wide.matches ? otherQuestions(list.filter((c) => c.phase === 'open')) : '') + (plans()?.rows() || '') }) + (plans()?.invite() || '');
     });
     paintLink();
     keepFocus(had);

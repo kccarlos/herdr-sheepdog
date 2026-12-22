@@ -161,4 +161,6 @@ button, a.button { border-radius: var(--radius-pill); }
 .guide li { position: relative; padding: 0 0 1rem 2.6rem; counter-increment: n; }
 .guide li::before { content: counter(n); position: absolute; left: 0; top: -.1rem; width: 1.75rem; height: 1.75rem; border-radius: 50%; background: var(--code); font-weight: 600; font-size: .9em; line-height: 1.75rem; text-align: center; }
 .guide .copy, #assistants-on .copy, #claude-code .copy { padding: .45rem .45rem .45rem .9rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); }
+.pic:empty { display: none; }
+#row-assistants { scroll-margin-top: 4rem; } /* the page's head stays on top */
 #claude-code .copy code { flex: 1 1 15rem; padding: 0; background: none; }

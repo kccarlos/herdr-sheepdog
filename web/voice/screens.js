@@ -17,9 +17,9 @@ const PATHS = {
   doc: '<path d="M7 3.500h7l4 4V20a.5.5 0 01-.5.5h-10A.5.5 0 016.500 20V4a.5.5 0 01.5-.5zM14 3.500V8h4"/>',
   off: '<path d="M7 12h10"/>',
 };
-const icon = (name, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${PATHS[name]}</svg>`;
-const avatar = (look, name) => `<span class="av ${look}">${name === 'dog' ? '<span class="logo"></span>' : icon(name, name === 'work' ? 'spin' : '')}</span>`;
-const h2 = (text) => `<h2>${text}</h2>`;
+export const icon = (name, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${PATHS[name]}</svg>`;
+export const avatar = (look, name) => `<span class="av ${look}">${name === 'dog' ? '<span class="logo"></span>' : icon(name, name === 'work' ? 'spin' : '')}</span>`;
+export const h2 = (text, cls = '') => `<h2 class="${cls}">${text}</h2>`;
 
 /** The one question card. `at` and `of` give it a pager. */
 export function questionCard(card, { busy = false, at = 0, of = 1, now } = {}) {

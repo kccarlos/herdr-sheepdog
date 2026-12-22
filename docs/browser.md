@@ -48,6 +48,12 @@ is done. On a wide window the conversation is beside it.
   wait one behind the other. A [factory](factory.md#when-it-needs-you) question
   needs a paired browser, also on this computer. An agent under **Needs you at
   the computer** waits for something the page cannot answer: open its terminal.
+- **Start a plan** that [Claude Code or your AI personal assistant](commands.md#hand-over-a-plan)
+  handed over: open it under **A plan for you**, read it, pick how to run it and
+  press **Start**, or **Decline**. A browser on this computer must be paired for
+  that: the page says where to get the code. To connect one, choose **Claude
+  Code** or **AI personal assistants** in the menu of the conversation (only on
+  this computer).
 - **Talk:** press **Talk** and allow the microphone. Then ask: "what's going
   on?" The call goes on while you look at other screens. Its strip at the
   bottom has mute and end; tap the circle to stop the voice talking.

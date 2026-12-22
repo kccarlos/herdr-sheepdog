@@ -66,6 +66,7 @@ if (new URLSearchParams(location.search).get('dev') === '1') {
           <button id="btn-new-conversation">New conversation</button>
           <button id="btn-shortcuts">Keyboard shortcuts</button>
           <a href="/factory" target="_blank" rel="noopener">Factory</a>
+          <a id="assistants-link" href="/setup#assistants" target="_blank" rel="noopener" hidden></a>
           <a id="debug-link" href="/debug" target="_blank" rel="noopener" hidden>Debug page</a>
         </div>
       </details>
@@ -189,6 +190,15 @@ if (new URLSearchParams(location.search).get('dev') === '1') {
     <button value="close" aria-label="Close the card">Done</button>
   </form>
   <div id="card-body" class="card-body"></div>
+</dialog>
+
+<dialog id="plan-dialog" class="plan" aria-labelledby="plan-title">
+  <form method="dialog" class="top">
+    <button class="ib" aria-label="Back"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <div class="grow"><h1 id="plan-title">Plan</h1><p id="plan-folder" class="mu sm cut"></p></div>
+  </form>
+  <div id="plan-body" class="scroll"></div>
+  <div id="plan-bar"></div>
 </dialog>
 
 <dialog id="shortcuts-dialog" class="card-dialog" aria-labelledby="shortcuts-title">

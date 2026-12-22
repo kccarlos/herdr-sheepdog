@@ -68,6 +68,7 @@ type StateResponse struct {
 	SpaceMutes      []supervisor.SpaceMuteInfo  `json:"space_mutes,omitempty"`
 	// MCPURL is where Claude Code on this computer asks.
 	MCPURL string `json:"mcp_url,omitempty"`
+	MCPInvite bool `json:"mcp_invite,omitempty"` // the web app may still invite to connect one
 }
 
 // SettingsResponse is the body of GET/PUT /api/settings (and the
@@ -195,6 +196,7 @@ func (s *Server) handleState(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, StateResponse{
 		MCPURL:                mcp,
+		MCPInvite:             mcp != "" && s.mayInvite(),
 		Agents:                views,
 		AttentionCounts:       counts,
 		SpaceMutes:            mutes,

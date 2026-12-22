@@ -194,6 +194,16 @@ test('words sent to a computer that fell silent can be sent again, and are not t
   assert.deepEqual([page.keys.length, new Set(page.keys).size], [2, 1]);
 });
 
+test('a plan that arrives is read at once', async (t) => {
+  const page = await boot(t, HERE);
+  await page.settled();
+  const reads = () => page.calls.filter((u) => u === '/api/plans').length;
+  const before = reads();
+  page.net.EventSource.on.log({ data: JSON.stringify({ type: 'web.plan', payload: { action: 'propose' } }) });
+  await page.settled();
+  assert.equal(reads(), before + 1);
+});
+
 test('a microphone that comes after its call ended is closed at once', async (t) => {
   const page = await boot(t, HERE, { questions: 0 });
   page.els['btn-connect'].on.click({});

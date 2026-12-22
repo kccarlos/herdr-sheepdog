@@ -11,19 +11,19 @@ const LOOK = 'Check that the page names <b class="a-computer"></b>, then press <
 // By the daemon's names. An install link fills Claude's form; for the others the gateway's page shows an address to copy.
 const KNOWN = {
   claude: {
-    name: 'Claude', note: 'claude.ai',
+    name: 'Claude', call: 'Claude Duet', note: 'claude.ai',
     plan: 'Claude Free allows one custom connector. On Team or Enterprise, an Owner must add it.',
     steps: ['Press <b>Continue to Claude</b>.', 'Claude warns about a filled-in form and an unverified connector. Both are normal if the address begins with <b class="a-address"></b>.', 'Press <b>Continue</b>, <b>Confirm and add</b>, then <b>Connect</b>.', LOOK],
     late: 'In Claude, press Confirm and add, then Connect',
   },
   grok: {
-    name: 'Grok', note: 'Grok Bot or grok.com', app: true,
+    name: 'Grok', call: 'Grok Bot', note: 'Grok Bot or grok.com', app: true,
     plan: 'Grok Bot needs an X Subscription: Premium, Super or Ultra. On Business or Enterprise, an admin must allow it first.',
     steps: ['Press <b>Continue</b>, then copy the address.', 'Paste it in Grok Bot under <b>Connect apps</b>, or on grok.com under <b>Connectors</b>. The page says where.', 'Sign in from there. ' + LOOK],
     late: 'Add the address in Grok, then sign in from there',
   },
   muse: {
-    name: 'Muse', note: 'by Meta', app: true,
+    name: 'Muse', call: 'Meta Muse', note: 'by Meta', app: true,
     plan: '',
     steps: ['Press <b>Continue</b>, then copy the address.', 'In Muse, ask for a custom connector at that address. The page has the words.', 'Sign in from there. ' + LOOK],
     late: 'Add the address in Muse, then sign in from there',
@@ -32,7 +32,9 @@ const KNOWN = {
 const IDS = Object.keys(KNOWN);
 const name = (id) => (KNOWN[id] ? KNOWN[id].name : id);
 const names = (a) => IDS.filter((id) => a.connections.some((c) => c.assistant === id)).map(name).join(', ');
-const QUESTION = 'What are my agents doing?';
+const QUESTION = 'How are my herdr agents doing?';
+// such: "Claude Duet", or "Claude Duet, Grok Bot or Meta Muse": those that can be connected now.
+export const such = (a) => a.offers.map((id) => KNOWN[id]?.call || id).join(', ').replace(/, ([^,]+)$/, ' or $1');
 const ENDED = new Map([
   ['declined', 'You pressed “Not this one”. Nothing was connected.'],
   ['pages', 'The sign-in page was opened 10 times today. Wait a day, or start again and use the browser that opened the link.'],
@@ -47,9 +49,11 @@ const STEPS = `
       <label id="assistants-choice-${id}" class="preset"><input type="radio" name="assistant" id="assistants-is-${id}"><span class="p-label">${k.name}</span><span class="p-note">${k.note}</span></label>`)}
     </div>
   </fieldset>
+  <div class="pic" aria-hidden="true"></div>
+  <p>You start every plan yourself, in Sheepdog’s web app or its iPhone and iPad app.</p>
   <dl class="gives">
     <div><dt>Gets</dt><dd>The names of this computer, your folders, agents and factory projects, their state and since when, what kind of thing waits for you, and whether a factory project runs in a folder. For a plan it sent, also how far it is: after you start it, the agent’s state, or each task’s title, step and pull request link.</dd></div>
-    <div><dt>Can</dt><dd>Send you a plan. It waits in the iPhone or iPad app until you press Start or Decline.</dd></div>
+    <div><dt>Can</dt><dd>Send you a plan. It waits in Sheepdog until you press Start or Decline.</dd></div>
     <div><dt>Never</dt><dd>Your screens, commands or questions.</dd></div>
     <div><dt>Cannot</dt><dd>Start, approve or answer anything.</dd></div>
     <div><dt>On the way</dt><dd>It passes through <b id="assistants-host"></b>. Whoever runs that gateway can read it.</dd></div>
@@ -67,7 +71,8 @@ const STEPS = `
   </ol>
 </div>
 <div id="assistants-on" class="hidden">
-  <p>Ask there:</p><div class="copy"><span>${QUESTION}</span><button id="assistants-copy">Copy</button></div>
+  <p>Try saying in <span id="assistants-first"></span>:</p><div class="copy"><span>${QUESTION}</span><button id="assistants-copy">Copy</button></div>
+  <div class="copy"><span id="assistants-idea"></span><button id="assistants-copy-idea">Copy</button></div>
   <p>Not you? Disconnect it.</p>
   <ul class="devices" aria-label="Connected AI personal assistants">${each((id, k) => `
     <li id="assistants-item-${id}"><span class="name" id="assistants-name-${id}">${k.name}</span><span class="meta" id="assistants-since-${id}"></span><button id="assistants-off-${id}" aria-describedby="assistants-name-${id}">Disconnect</button></li>`)}
@@ -85,7 +90,7 @@ export function row(a) {
   const [c] = a.connections;
   const other = a.request && !a.request.ended;
   return {
-    what: c ? '' : 'Ask ' + a.offers.map(name).join(', ').replace(/, (\w+)$/, ' or $1') + ' what your agents are doing.',
+    what: c ? '' : `Add Sheepdog to ${such(a)}${String(a.offers) === 'claude' ? ' or Claude' : ''}. It can check on your herdr agents, and hand over the ideas you work out together.`,
     line: c ? '✓ ' + names(a) : '',
     bad: a.problem || '',
     note: other ? 'A sign-in from ' + time(a.request.opened_at) + ' is still open. A new one ends it.'
@@ -118,6 +123,7 @@ export function mountAssistants(el, { fetch = globalThis.fetch, changed = () => 
   let again = false; // Connect another was pressed
   let signIn = null; // the one opened here: { at, before: the ids connected then, old: this assistant's }
   let msg = '';
+  let folder = ''; // of this computer, for the words to try
   el.innerHTML = STEPS;
 
   async function call(method, path, body) {
@@ -152,7 +158,7 @@ export function mountAssistants(el, { fetch = globalThis.fetch, changed = () => 
       if (p) msg = p.connected ? '' : p.text;
       if (p && p.connected) signIn = null, again = false;
       const step = signIn ? 'link' : last.connections.length && !again ? 'on' : 'ask';
-      if (step === 'on') chosen = '';
+      if (step === 'on') chosen = '', example();
       const id = pick(), many = last.offers.length > 1, over = p && p.over;
       if (step !== 'on') chosen = id;
       const first = over ? 'assistants-retry' : FIRST[step];
@@ -183,6 +189,16 @@ export function mountAssistants(el, { fetch = globalThis.fetch, changed = () => 
       if (focus) $(first).focus();
     }
     changed();
+  }
+
+  async function example() {
+    say('assistants-first', such({ offers: [last.connections[0].assistant] }));
+    say('assistants-idea', `Let’s work out an idea for ${folder || 'my project'}. Then send the plan to Sheepdog.`);
+    if (folder) return;
+    folder = 'my project';
+    const s = await fetch('/api/spaces', { cache: 'no-store' }).then((r) => r.json()).catch(() => ({}));
+    folder = [...(s.spaces || []), ...(s.folders || [])].map((x) => x.path.split('/').pop()).find(Boolean) || folder;
+    if (last.connections?.length) example();
   }
 
   async function connect() {
@@ -242,6 +258,7 @@ export function mountAssistants(el, { fetch = globalThis.fetch, changed = () => 
   }
   on('copy-link', () => copy($('assistants-open').href));
   on('copy', () => copy(QUESTION));
+  on('copy-idea', () => copy($('assistants-idea').textContent));
   return {
     load, reset,
     row: () => last && { ...row(last), ...(signIn && { note: '' }) }, // null: nothing to show
