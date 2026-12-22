@@ -20,9 +20,9 @@ Not in version 1: changing a running plan, assistants that get messages pushed t
 
 | # | The person | What they see |
 |---|---|---|
-| 1 | presses **Connect an assistant**, then **Claude** (setup page, Sheepdog.app or phone) | "Claude will see your agents' names and states, and can propose plans. It can never start, approve or answer. What it asks passes through Sheepdog's gateway. [What it sees]". Below: "Claude Free allows one custom connector. On Team or Enterprise, an Owner must add it." |
-| 2 | presses **Continue** | the browser passes through the gateway, which sets a one-time cookie, to claude.ai's "Add custom connector" box, already filled in |
-| 3 | in Claude, presses **Continue**, then **Add** | the connector is in the list, labelled "Custom"; we say beforehand that this is expected |
+| 1 | presses **Connect an assistant**, then **Claude** (setup page, Sheepdog.app or phone) | "Claude will see your agents' names and states, and can propose plans. It can never start, approve or answer. What it asks passes through Sheepdog's gateway. [What it sees]". Below: "Claude Free allows one custom connector. On Team or Enterprise, an Owner must add it." Above **Continue**: "Claude will warn you that a link filled in the form and that Anthropic has not verified this connector; both are normal, as long as the address begins with **https://<gateway>/c/**." (the real address is shown) |
+| 2 | presses **Continue** | the browser passes through the gateway, which sets a one-time cookie, to claude.ai's "Add custom connector" box, already filled in. A red line says "An external link filled in this form. Check the name and URL, and only add it if you trust the developer."; a yellow one says that Anthropic has not verified it |
+| 3 | in Claude, checks the address, presses **Continue**, then **Confirm and add** | the connector is in the list, labelled "Custom" |
 | 4 | presses **Connect** | our page: "Connect Claude to **Studio Mac**? The answer goes to **claude.ai**." |
 | 5 | presses **Allow** | back in Claude, connected; sheepdog says "Claude is connected" |
 | 6 | asks "What are my agents doing?" (**Copy** offers the words), sends it, and allows the tool | the answer; sheepdog says "Claude asked just now. It works." |
@@ -46,7 +46,7 @@ xAI documents no install link, so there is **one thing to copy**. **Continue** o
 | Daemon not running | The gateway cannot tell this from sleep, so the same line ends with "If it is awake, open Sheepdog or run `sheepdog start`." |
 | Sign-in expired or disconnected | The assistant shows its own **Connect** button. Our page: "Press Connect an assistant in Sheepdog first." |
 | Connect pressed in Claude with no request open in sheepdog | "Open Sheepdog, press Connect an assistant, then come back." A request is open for 15 minutes |
-| No sign-in arrives within 2 minutes | "Nothing yet. In Claude, press **Add**, then **Connect**. Claude Free allows one custom connector: remove the other or use a paid plan. On Team or Enterprise, ask an Owner." |
+| No sign-in arrives within 2 minutes | "Nothing yet. In Claude, press **Confirm and add**, then **Connect**. Claude Free allows one custom connector: remove the other or use a paid plan. On Team or Enterprise, ask an Owner." |
 | Wrong number | "That is not the number on the page." Three tries, then start again |
 | A second sign-in arrives | both pages and sheepdog: "Two sign-ins arrived, so we stopped. Start again, and only use a page you opened yourself." |
 | Wrong computer | The page and sheepdog both name the computer. **Not this one** goes back; nothing was connected |
@@ -85,7 +85,8 @@ Every computer has its own address, `https://<gateway>/c/<computer id>/mcp`, and
 7. **A hibernation test:** a connected but idle computer must let its Durable Object sleep. If it cannot, every connected hour is billed. In [Cloudflare's examples](https://developers.cloudflare.com/durable-objects/platform/pricing/) of 100 objects, duration costs $12.50 a month with hibernation and $412.50 without (their traffic differs too).
 8. **A spending limit for Durable Objects,** with an email alert below it. It covers the whole account and pauses the gateway until it is raised or the month ends. It can overshoot a little, and it does not cover KV. The push relay uses no Durable Objects, so it keeps working.
 9. **The paid plan and a real domain,** in place before the first real person connects (section 12).
-10. **A security review** by someone who did not write it. Until then only fake data.
+10. **The two-account test again** (section 4): another account's sign-in link must still connect nobody.
+11. **A security review** by someone who did not write it. Until then only fake data.
 
 **The owner's duty:** keep it patched, answer security mail, and tell people when it stops. We promise no uptime.
 
@@ -101,12 +102,12 @@ Every computer has its own address, `https://<gateway>/c/<computer id>/mcp`, and
 | Gateway to computer | TLS to the configured address. Each call names a connection; the daemon refuses one that is not on **its own** list |
 | Person to sheepdog | as today: a paired device, or the computer itself for connecting |
 
-**One request, one sign-in.** Pressing Connect opens one request for 15 minutes, for one computer, one assistant and that assistant's **exact callback address**, whose host the page shows. Claude's is `https://claude.ai/api/mcp/auth_callback`. The gateway counts tries: 3 per request, 10 a day per computer. A try counts only when the sign-in page opens, never on a 401 or a metadata request, because Claude runs discovery on **Add** and again on **Connect**. The cookie is `HttpOnly`, `Secure`, `SameSite=Lax` and works once. It survived the trip through claude.ai on the web (one browser on a Mac, 2026-12-21). The Allow page cannot be framed and its form carries its own token.
+**One request, one sign-in.** Pressing Connect opens one request for 15 minutes, for one computer, one assistant and that assistant's **exact callback address**, whose host the page shows. Claude's is `https://claude.ai/api/mcp/auth_callback`. The gateway counts tries: 3 per request, 10 a day per computer. A try counts only when the sign-in page opens, never on a 401 or a metadata request, because Claude runs discovery when the connector is added and again on **Connect**. The cookie is `HttpOnly`, `Secure`, `SameSite=Lax` and works once. It survived the trip through claude.ai on the web (one browser on a Mac, 2026-12-21). The Allow page cannot be framed and its form carries its own token.
 
 | Attack | What stops it | What is left |
 |---|---|---|
 | A stranger starts a sign-in with your address | no open request, or no cookie while numbers are off: refused, and it does not count as waiting | with numbers on, they can force you to start again |
-| A stranger sends you **their** sign-in link while your request is open | Claude should refuse a callback that belongs to another Claude account | **not proved**: our cookie cannot tell the two apart. Test with two accounts before real data. Sheepdog also announces each new connection, with **Disconnect** |
+| A stranger sends you **their** sign-in link while your request is open | First, Claude: **tested once** (Claude on the web, 2026-12-21). A second account's link, opened and allowed in the owner's browser, connected nobody; Claude did not come back for a token in 3.5 minutes (normally 1.2 s). Second, sheepdog announces each new connection, with **Disconnect** | our cookie cannot tell the two apart, so this rests on Claude's behaviour, which can change |
 | A stranger tells you **their** number | off until you press **Signing in somewhere else**; the box says "Only a number from a page you opened yourself. Nobody will ever send you one." | a person who is talked into it can still be fooled |
 | Many waiting sign-ins, so that any number fits | one per request; a second one ends the request | none known |
 | Guessing the number | the gateway's two counters | none known |
@@ -266,7 +267,7 @@ Version 1 has four plain seams, each with a real user from the first day:
 
 ## 11. Slices
 
-**First a spike, not merged** (about 150 lines, fake data, on the free plan and a workers.dev address). Answered on 2026-12-21 with Claude on the web: the cookie, Claude's identity and callback, the protocol, the number of requests, and one address per computer in the library. **Still not proved:** Claude refusing another account's callback; two computers at once in Claude; the filled-in box on the iPhone; Grok's sign-in and callback address; a token renewal by Claude. The first two can change the design, so they are tested before PR 4.
+**First a spike, not merged** (about 150 lines, fake data, on the free plan and a workers.dev address). Answered on 2026-12-21 with Claude on the web: the cookie, Claude's identity and callback, the protocol, the number of requests, one address per computer in the library, and another account's link connecting nobody (tested once). **Still not proved:** two computers at once in Claude; the filled-in box on the iPhone; Grok's sign-in and callback address; a token renewal by Claude. The first can change the design, so it is tested before PR 4.
 
 Lines include tests and are estimates.
 
