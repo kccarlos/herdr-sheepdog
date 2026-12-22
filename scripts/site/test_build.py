@@ -195,8 +195,8 @@ class FloorTest(unittest.TestCase):
     def test_deploy_refuses_a_tag_older_than_the_floor(self):
         cases = [  # tag, preview, refused
             ("v0.1.36", False, True),
-            ("v0.1.40", False, True),
-            ("v0.1.41", False, False),
+            ("v0.1.41", False, True),
+            ("v0.1.42", False, False),
             ("v0.2.0", False, False),
             ("v0.1.36", True, False),
         ]
