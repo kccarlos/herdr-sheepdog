@@ -10,7 +10,7 @@ import "fmt"
 // SHEEPDOG_* environment override, if it has one.
 func Template() string {
 	d := Default()
-	return fmt.Sprintf(`# sheepdog config — see docs/config.md for every key, its SHEEPDOG_* env
+	return fmt.Sprintf(`# sheepdog config — see https://github.com/kccarlos/herdr-sheepdog/blob/main/docs/config.md for every key, its SHEEPDOG_* env
 # override (env always wins over this file) and its default. Every line
 # below is commented out with its built-in default; uncomment and edit to
 # change it. This file is optional: sheepdog runs on defaults alone.
@@ -109,7 +109,7 @@ func Template() string {
 # timeout_s = %[16]d
 # max_output_kb = %[17]d
 # codex_cmd / claude_cmd and codex_resume_cmd / claude_resume_cmd (argv
-# templates; TOML-only, see docs/config.md) keep their built-in defaults
+# templates; TOML-only, see https://github.com/kccarlos/herdr-sheepdog/blob/main/docs/config.md) keep their built-in defaults
 # unless set here.
 
 [supervisor]
@@ -140,10 +140,10 @@ func Template() string {
 # investigate_session_ttl_s = %[40]d   # how long a finished investigation's sub-agent session stays resumable for a follow-up
 
 # Any OpenAI-compatible endpoint as an extra orchestrator provider, one
-# [[brain.openai_compat]] table each (docs/config.md). The key comes from the
-# environment variable api_key_env names, never from this file; a
-# loopback base_url (a local Ollama) needs none. Its name is a valid
-# brain.provider and shows in the /debug picker.
+# [[brain.openai_compat]] table each (https://github.com/kccarlos/herdr-sheepdog/blob/main/docs/config.md).
+# The key comes from the environment variable api_key_env names, never from
+# this file; a loopback base_url (a local Ollama) needs none. Its name is a
+# valid brain.provider and shows in the /debug picker.
 # [[brain.openai_compat]]
 # name = "openrouter"
 # base_url = "https://openrouter.ai/api/v1"
