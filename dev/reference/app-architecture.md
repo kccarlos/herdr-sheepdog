@@ -27,14 +27,20 @@ mostly carry the name of the type. How to run them is in
 | pairing and keys | `PairingFlow.swift`, `DeviceCredentials`, `PinnedTrustDelegate` | `PairingE2ETests`, `PairingLinkUITests` | [0008](../design/0008-security.md) |
 | conversation | `ConversationHistory`, `ConversationTimeline` | `ConversationHistoryTests` | [0010](../design/0010-conversation-timeline.md) |
 | questions and approvals | `ApprovalFlow` | `ApprovalFlowTests` | [ws-contract.md](ws-contract.md) |
-| agent list, unread, mute | `Flock`, `Attention.swift`, `FlockView` | `FlockTests`, `AttentionTests` | [ws-contract.md](ws-contract.md#attention) |
+| agent list, unread, mute | `Flock`, `Attention.swift`, `FlockView` | `FlockTests`, `AttentionTests.swift` | [ws-contract.md](ws-contract.md#attention) |
 | agent window, terminal | `AgentWindowState`, `TermSocket`, `SwiftTermSurface` | `AgentWindowTests`, `TerminalWidthTests` | [term-contract.md](term-contract.md), [0006](../design/0006-phone-terminal.md) |
-| factory pages | `Factory.swift`, `FactoryProjectView` | `FactoryTests`, `FactoryAgentsUITests` | [0016](../design/0016-factory-ui.md), [0017](../design/0017-task-graph.md) |
+| factory pages | `Factory.swift`, `FactoryProjectView` | `FactoryTests.swift`, `FactoryAgentsUITests` | [0016](../design/0016-factory-ui.md), [0017](../design/0017-task-graph.md) |
+| main screen, voice capsule, menus | `MainView`, `VoiceBar.swift`, `WindowMenus.swift`, `StableMenu` | `VoiceBarModelTests`, `StableMenuTests`, `RenderChurnUITests` | [Re-renders](#re-renders) |
+| Settings | `SettingsView`, `SettingsScreens.swift`, `SettingsStore` | `SettingsStoreTests`, `FactorySettingsTests` | [Settings](#settings) |
 | iPad layout and windows | `IPadRootView`, `SceneCoordinator` | `IPadUITests` | [0007](../design/0007-app-redesign.md) |
 | Mac screen | `ScreenSessionMachine`, `ScreenSessionModel` | `Tests/SheepdogKitTests/Screen` | [Remote screen](#remote-screen) |
 | notifications, Live Activity | `PushCoordinator`, `LiveActivityContent` | `PushTests`, `LiveActivityContentTests` | [push.md](push.md) |
 | offline demo | `DemoWorld`, `DemoDaemon` | `DemoTests` | [The offline demo](#the-offline-demo) |
 | Mac menu-bar app | `Sources/SheepdogMac` | `Tests/SheepdogMacTests` | [0012](../design/0012-desktop-client.md) |
+
+The app logs through `os_log`: subsystem `com.github.kccarlos.herdr-sheepdog-ios`
+with the categories `audio`, `socket`, `session` (`SheepdogLog`) and `screen`; the
+Mac app is `com.github.kccarlos.herdr-sheepdog-mac`, category `app`.
 
 ## The daemon contract, mirrored
 
@@ -130,9 +136,10 @@ microphone → input tap (hardware format) → copy off the render thread → ma
   → AVAudioUnitTimePitch → mixer → speaker
 ```
 
-The session is `.playAndRecord` with mode `.voiceChat`, which turns on the
-system's echo canceller, with Bluetooth and the speaker as options. The
-conversion is not a bottleneck: `AudioLatencyTests` measured about 0.07 ms for
+The session is `.playAndRecord` with mode `.voiceChat`, with Bluetooth and the
+speaker as options. **`.voiceChat` alone does not cancel echo for
+`AVAudioEngine`:** `setVoiceProcessingEnabled(true)` on the input node does, before
+the engine starts and again after every rebuild (iPhone and Mac). The conversion is not a bottleneck: `AudioLatencyTests` measured about 0.07 ms for
 an 85 ms tap buffer on a simulator.
 
 **Route changes and interruptions** are where the crashes were:
@@ -177,8 +184,9 @@ is dropped.
   speeds up to 1.05 only to win back latency it added itself. Without that
   "latency debt", Gemini, which sends far ahead of real time, would always play
   5 % fast.
-- The targets per provider (`PlaybackProfile`) are the same numbers as in the
-  browser page and the daemon: change all three.
+- The targets per provider (`PlaybackProfile`) are the same numbers as in
+  `web/voice/audio-util.js`, [ws-contract.md](ws-contract.md) and the bench's
+  `internal/bench/voiceclient/player.go`: change them together.
 - `played_ms` is stream time: 1 s of audio stretched to 0.85× reports 1000.
 - A drain marked `early` means the node finished well before the playhead: an
   engine restart threw scheduled buffers away.
@@ -378,8 +386,11 @@ The wire formats, encryption and timing are in [push.md](push.md).
 - `SHEEPDOG_PUSH_ENVIRONMENT` must match the `aps-environment` entitlement; both
   are in `ios/project.yml` (Debug is `sandbox`, Release is `production`).
 - The content key is a keychain item readable after the *first unlock*, because a
-  push arrives while the phone is locked. The device's sign-in secret is
-  when-unlocked, so Approve and Decline ask for the passcode.
+  push arrives while the phone is locked.
+- **The passcode gate.** The device key and the computer records are readable
+  after the first unlock too, so that Approve can work from a notification.
+  `.authenticationRequired` on both actions (`PushNotifications.swift`) is the
+  only passcode gate. Never remove it.
 - `Sources/SheepdogPush` is compiled into both SheepdogKit and the notification
   extension, which links nothing else. The Mac Kit takes only `PushE2E.swift`. The
   test vector comes from `ios/scripts/push-e2e-vector.go`, which seals like the
