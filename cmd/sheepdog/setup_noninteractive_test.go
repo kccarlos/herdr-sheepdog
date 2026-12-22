@@ -470,7 +470,7 @@ func TestSetupWithoutATerminalStopsBeforeTheMenu(t *testing.T) {
 // herdr that is installed but not running is a skip (setup starts with it).
 func TestInitNonInteractiveHerdrLine(t *testing.T) {
 	for _, tc := range []struct{ bin, want string }{
-		{"", "install herdr-tui"},
+		{"", "install herdr-app (https://herdr.dev/download/) or herdr-tui ("},
 		{"hc", "skip"},
 	} {
 		setupNIEnv(t)

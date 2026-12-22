@@ -70,5 +70,7 @@ export function summary(info, f) {
     voice_cost: voiceCost(info, f.voice),
     orch_cost: orchCost(info, p, f.orchModel),
   };
-  return info.template.replace(/\{(\w+)\}/g, (_, k) => vals[k]);
+  // The same cost for both is said once.
+  const template = vals.orch_cost === vals.voice_cost ? info.template.replace(' · {orch_cost}', '') : info.template;
+  return template.replace(/\{(\w+)\}/g, (_, k) => vals[k]);
 }
