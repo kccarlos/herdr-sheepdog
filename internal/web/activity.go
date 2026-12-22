@@ -55,7 +55,7 @@ func (s *Server) handlePushActivity(w http.ResponseWriter, r *http.Request) {
 	if dev == localDevice {
 		dev = ""
 	}
-	if err := s.deps.Push.RegisterActivity(dev, req.Token, req.Environment); err != nil {
+	if err := s.deps.Push.RegisterActivity(dev, req.Token, req.Environment, false); err != nil {
 		if errors.Is(err, push.ErrNoDevice) {
 			writeError(w, http.StatusBadRequest, err.Error())
 			return

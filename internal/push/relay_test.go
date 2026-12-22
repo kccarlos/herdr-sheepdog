@@ -26,6 +26,7 @@ type fakeRelay struct {
 	sendStatus []int
 	activities []activityBody
 	actStatus  []int
+	onActivity func() // runs while an activity request is out
 	minted     int
 }
 
@@ -68,6 +69,9 @@ func newFakeRelay(t *testing.T) *fakeRelay {
 			var a activityBody
 			_ = json.Unmarshal(b, &a)
 			f.activities = append(f.activities, a)
+			if f.onActivity != nil {
+				f.onActivity()
+			}
 			status := 200
 			if len(f.actStatus) > 0 {
 				status, f.actStatus = f.actStatus[0], f.actStatus[1:]
