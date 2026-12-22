@@ -11,7 +11,8 @@ import (
 // movedStubs are user pages that only say where their content went. They stay
 // so old GitHub links and the app keep working; the website redirects their
 // old addresses, so the index must not list them.
-var movedStubs = map[string]bool{"iphone-app.md": true, "desktop.md": true}
+var movedStubs = map[string]bool{"iphone-app.md": true, "desktop.md": true,
+	"ipad.md": true, "overview.md": true, "faq.md": true}
 
 // TestEveryUserPageIsInTheIndex: the website publishes only the pages
 // docs/README.md links, so a page missing from the index never reaches users.

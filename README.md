@@ -5,7 +5,7 @@
 <p align="center"><strong>sheepdog</strong></p>
 
 <p align="center">
-  <a href="#start">start</a> · <a href="docs/overview.md">overview</a> · <a href="docs/quick-start.md">quick start</a> · <a href="https://kccarlos.github.io/herdr-sheepdog/docs/">docs</a> · <a href="docs/phone.md">iPhone app</a>
+  <a href="#start">start</a> · <a href="https://kccarlos.github.io/herdr-sheepdog/">overview</a> · <a href="docs/quick-start.md">quick start</a> · <a href="https://kccarlos.github.io/herdr-sheepdog/docs/">docs</a> · <a href="docs/phone.md">iPhone app</a>
 </p>
 
 <p align="center">
@@ -63,7 +63,7 @@ Every change is in [CHANGELOG.md](CHANGELOG.md).
 
 ## Learn more
 
-[Overview](docs/overview.md) · [Quick start](docs/quick-start.md) · [All docs](docs/README.md), also on [the website](https://kccarlos.github.io/herdr-sheepdog/docs/) · [Changelog](CHANGELOG.md) · [iPhone app on TestFlight](https://testflight.apple.com/join/bjCaFYgK)
+[Overview](https://kccarlos.github.io/herdr-sheepdog/) · [Quick start](docs/quick-start.md) · [All docs](docs/README.md), also on [the website](https://kccarlos.github.io/herdr-sheepdog/docs/) · [Changelog](CHANGELOG.md) · [iPhone app on TestFlight](https://testflight.apple.com/join/bjCaFYgK)
 
 Something wrong? Run `sheepdog doctor`; every problem prints its fix. Then see [troubleshooting](docs/troubleshooting.md), or [open an issue](https://github.com/kccarlos/herdr-sheepdog/issues/new/choose) with `sheepdog doctor --report`.
 

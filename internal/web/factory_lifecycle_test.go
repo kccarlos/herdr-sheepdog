@@ -111,6 +111,18 @@ func TestFactoryStartRefusalIsLogged(t *testing.T) {
 	webExpect(t, got["folder"] == repo && strings.Contains(got["error"], "no GitHub remote named origin"), "start_refused payload = %v", got)
 }
 
+// The terminal start route hands back the start checks' warnings, not their passes.
+func TestFactoryCLIStartReturnsWarnings(t *testing.T) {
+	f, _, repo := setupWebFactory(t)
+	f.eng.StartCheck = func(context.Context, factory.DoctorOptions) []onboard.Result {
+		return []onboard.Result{{Name: "git", Status: onboard.OK, Detail: "fine"}, {Name: "start fetch", Status: onboard.Warn, Detail: "stale refs"}}
+	}
+	for _, set := range []map[string]string{{"max_running": "2"}, nil} {
+		w := f.doLoopback(http.MethodPost, "/api/factory/start", map[string]any{"folder": repo, "goal": "Goal 1", "set": set}, "")
+		webExpect(t, w.Code == http.StatusOK && strings.Contains(w.Body.String(), "stale refs") && !strings.Contains(w.Body.String(), "fine"), "start with set %v = %d %s", set, w.Code, w.Body.String())
+	}
+}
+
 // TestFactoryCLIStartChoosesModelsFirstStartOnly: the terminal start route
 // (the setup agent's) may choose models at a project's first start only; once
 // the project exists another value is refused, so it is no way round Save.

@@ -6,8 +6,8 @@ person's own computer ([0019](../dev/design/0019-connect-assistants.md)).
 
 One Durable Object per computer keeps, until it expires: the open request (the
 computer's name, the assistant, hashes of the one-time link and the cookie, and
-while a sign-in from another browser waits, its number), a count of today's sign-in pages, and the OAuth library's records (tokens and
-codes as hashes, the computer's name, Claude's public client document), counts
+while a sign-in from another browser waits, its number), a count of today's pages with a number, and the OAuth library's records (tokens and
+codes as hashes, the computer's name, the assistant's public client document), counts
 for the limits, and which connection was blocked. Of what a daemon says, only
 the computer's name is kept. Questions and answers pass through memory only. The
 log is the kind of route, the status code and, for a failed sign-in, one word
@@ -54,3 +54,15 @@ Limits for each connection: 30 calls and 120 requests a minute, 10 plans an hour
 
 `npm ci`, then `npm test` and `npm run typecheck`: made-up data in the
 Workers runtime, and nothing reaches Claude. CI does the same and never deploys.
+
+## When an assistant changes how it signs in
+
+`ASSISTANTS` in `src/computer.ts` lists the exact client documents and callbacks
+we take, read on 2026-12-22. If a vendor uses another one, or drops ours from
+its document, new sign-ins are refused, the page says why, and the log says
+`client` (`unreadable` if the document moved or is broken). Read the new
+document, then change the list and its copy in the tests. Connections made
+before renew as long as the document can be read. While the vendor's site is
+down or answers 404, the library's copy serves for up to a day; if the document
+redirects or is broken, renewals fail at once (`invalid_client` in the log) until it is back or the
+person connects again.

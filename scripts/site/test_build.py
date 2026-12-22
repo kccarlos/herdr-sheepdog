@@ -349,7 +349,7 @@ class RedirectsTest(unittest.TestCase):
         out = self.build()
         for old, anchors in build.REDIRECT_ANCHORS.items():
             page = build.read(os.path.join(out, "docs", old, "index.html"))
-            self.assertIn('"show-screen-mac": "../show-screen/"' if old == "iphone-app" else '"requirements": "../mac/#requirements"', page)
+            self.assertIn({"iphone-app": '"show-screen-mac": "../show-screen/"', "desktop": '"requirements": "../mac/#requirements"'}[old], page)
             for anchor, target in anchors.items():
                 with self.subTest(old=old, anchor=anchor):
                     name, _, frag = target[len("../"):].partition("/#")

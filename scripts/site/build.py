@@ -34,10 +34,10 @@ import changes  # noqa: E402
 SITE = os.path.join(ROOT, "site")
 REPO = "kccarlos/herdr-sheepdog"
 BASE_URL = "https://kccarlos.github.io/herdr-sheepdog/"
-# The oldest release a deploy may show: v0.1.41, the one the /start/ pages were tried with
-# step by step. The templates come from main and name its doc pages. PR builds use --preview
-# from older tags.
-DEPLOY_FLOOR = "v0.1.41"
+# The oldest release a deploy may show: the first after v0.1.41, because the templates come
+# from main and link doc sections that v0.1.41 does not have (docs/quick-start/#which-agents-work).
+# PR builds use --preview from older tags.
+DEPLOY_FLOOR = "v0.1.42"
 # The four doors: one page each at /start/<machine>/, all from templates/start.html.
 MACHINES = ["mac-app", "mac-terminal", "linux", "server"]
 VARIANTS = MACHINES + ["lost", "factory"]  # the pages a "key.<page>" string may name
@@ -248,7 +248,7 @@ def doc_page(tag, name, src, images):
 
 # Doc pages that moved. Once the docs have the new page and not the old one, the old
 # address gets a page that sends the reader on (GitHub Pages has no server redirects).
-REDIRECTS = {"iphone-app": "phone", "desktop": "mac"}
+REDIRECTS = {"iphone-app": "phone", "desktop": "mac", "ipad": "phone", "overview": "quick-start", "faq": "troubleshooting"}
 # Where each heading of an old page went, so an old link with an anchor (in a release's notes,
 # a bookmark, CHANGELOG.md) lands on the right page. Anchors not listed go to the page above.
 REDIRECT_ANCHORS = {
@@ -261,7 +261,7 @@ REDIRECT_ANCHORS = {
         "several-computers": "../phone/#several-computers",
         "agents-on-other-machines": "../phone/#agents-on-other-machines",
         "what-it-does": "../app-screens/",
-        "on-ipad": "../ipad/",
+        "on-ipad": "../app-screens/#ipad",
         "show-screen-mac": "../show-screen/",
         "what-the-mac-needs": "../show-screen/#what-the-mac-needs",
         "how-the-row-appears": "../show-screen/#open-it",

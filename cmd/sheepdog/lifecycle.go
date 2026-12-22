@@ -102,8 +102,64 @@ func recordedEnvFile(configPath string) string {
 	return p
 }
 
-// serviceInstalled reports whether the login service's unit file exists.
-func (l *lifecycle) serviceInstalled() bool { return l.mgr.Run != nil && l.mgr.Installed() }
+// serviceInstalled reports whether the login service is there and runs this
+// Sheepdog. Another one's service is left alone.
+func (l *lifecycle) serviceInstalled() bool {
+	return l.mgr.Run != nil && l.mgr.Installed() && serviceOurs(l.mgr, l.cfg.DataDir)
+}
+
+// serviceOurs reports whether the installed service runs the Sheepdog of
+// dataDir: a Sheepdog is its data folder and the lock in it, whatever path its
+// config has. When the unit or its config does not tell, it is ours.
+func serviceOurs(m service.Manager, dataDir string) bool {
+	path, envFile := m.InstalledFlag("--config"), m.InstalledFlag("--env-file")
+	if _, err := os.Stat(path); envFile == "" || path != "" && err != nil {
+		return true
+	}
+	cfg, err := config.Load(path)
+	env, _ := onboard.ReadEnvFile(envFile) // it can set the data folder too
+	return err != nil || sameDir(cfg.DataDir, dataDir) || sameDir(env[dataDirVar], dataDir)
+}
+
+func sameDir(a, b string) bool {
+	if r, err := filepath.EvalSymlinks(a); err == nil {
+		a = r
+	}
+	if r, err := filepath.EvalSymlinks(b); err == nil {
+		b = r
+	}
+	return filepath.Clean(a) == filepath.Clean(b)
+}
+
+// otherService reports whether the login service runs another config.
+func (l *lifecycle) otherService() bool {
+	return l.mgr.Run != nil && l.mgr.Installed() && !l.serviceInstalled()
+}
+
+// flags are the --config and --env-file a printed command needs, absolute: it
+// may be run from another folder.
+func (l *lifecycle) flags() string { return pathFlags(l.configPath, l.envFile) }
+
+func pathFlags(configPath, envFile string) (s string) {
+	add := func(flag, path, def string) {
+		if abs, err := filepath.Abs(path); path != "" && err == nil && abs != def {
+			s += flag + shellWord(abs)
+		}
+	}
+	add(" --config ", configPath, config.DefaultPath())
+	add(" --env-file ", envFile, config.DefaultEnvPath())
+	return s
+}
+
+// serviceFailed says that the login service did not do what (start, stop …),
+// and what helps when this shell cannot reach it.
+func (l *lifecycle) serviceFailed(what string, err error) int {
+	fprintf(l.errw, "sheepdog %s: the login service did not %s: %v\n", what, what, err)
+	if errors.Is(err, service.ErrNoUserSession) {
+		fprintln(l.errw, "A shell from su or sudo cannot reach the login service. Log in as this user directly (ssh, or the login screen) and run the same command there.")
+	}
+	return 1
+}
 
 // useEnvFile makes later start and stop calls use envFile, even when setup has
 // just created it beside a custom config.
@@ -173,7 +229,15 @@ func (l *lifecycle) start(ctx context.Context) int { return l.launch(ctx, 0) }
 // restart restarts the daemon: in one step through the login service when
 // it runs under it (nothing is unloaded), otherwise stop and start.
 func (l *lifecycle) restart(ctx context.Context) int {
-	if info, pidKnown, running := l.running(ctx); running && pidKnown && l.serviceInstalled() && l.mgr.Runs(ctx) {
+	info, pidKnown, running := l.running(ctx)
+	if running && pidKnown && info.PID == 0 {
+		// It holds the lock but has not written its pid: setup's service
+		// install started it a moment ago.
+		if up, err := l.waitUp(ctx, nil, 0); err == nil {
+			info = up
+		}
+	}
+	if running && pidKnown && l.serviceInstalled() && l.mgr.Runs(ctx) {
 		return l.launch(ctx, info.PID)
 	}
 	if code := l.stop(ctx); code != 0 {
@@ -205,6 +269,9 @@ func (l *lifecycle) launch(ctx context.Context, oldPID int) int {
 	from, logFrom := fileSize(stdio), fileSize(logFile)
 	var exited <-chan error
 	how := "in the background"
+	if l.otherService() {
+		how += ", because the login service runs another config"
+	}
 	if oldPID != 0 {
 		if err := l.mgr.Restart(ctx); err != nil {
 			fprintf(l.errw, "sheepdog restart: the login service did not restart: %v\n", err)
@@ -213,8 +280,7 @@ func (l *lifecycle) launch(ctx context.Context, oldPID int) int {
 		how = "again by the login service"
 	} else if l.serviceInstalled() {
 		if _, _, err := l.mgr.Start(ctx); err != nil {
-			fprintf(l.errw, "sheepdog start: the login service did not start: %v\n", err)
-			return 1
+			return l.serviceFailed("start", err)
 		}
 		how = "by the login service"
 	} else {
@@ -240,7 +306,7 @@ func (l *lifecycle) launch(ctx context.Context, oldPID int) int {
 	}
 	fprintf(l.out, "sheepdog started %s (pid %d)\n", how, info.PID)
 	fprintf(l.out, "  voice page  %s/voice\n", info.URL)
-	fprintln(l.out, "  logs        sheepdog logs -f")
+	fprintln(l.out, "  logs        sheepdog logs -f"+l.flags())
 	if onboard.CheckVoice(l.cfg).Status == onboard.Fail && !l.fromSetup {
 		fprintf(l.out, "  setup       no voice key yet, so the voice is off: run `sheepdog setup` (%s/setup)\n", info.URL)
 	}
@@ -272,7 +338,11 @@ func (l *lifecycle) waitUp(ctx context.Context, exited <-chan error, oldPID int)
 	}
 }
 
-const webBindVar = "SHEEPDOG_WEB_BIND"
+const (
+	webBindVar = "SHEEPDOG_WEB_BIND"
+	webPortVar = "SHEEPDOG_WEB_PORT"
+	dataDirVar = "SHEEPDOG_DATA_DIR"
+)
 
 // bindFromEnvFile: this process has webBindVar from an env file, not from
 // the shell that started it.
@@ -385,8 +455,7 @@ func (l *lifecycle) stop(ctx context.Context) int {
 	if l.serviceInstalled() {
 		ran := l.mgr.Runs(ctx) // asked before the unload
 		if _, err := l.mgr.Stop(ctx); err != nil {
-			fprintf(l.errw, "sheepdog stop: %v\n", err)
-			return 1
+			return l.serviceFailed("stop", err)
 		}
 		// A daemon the service does not run (started before the unit was
 		// written, or in a terminal) is signalled below like any other.
@@ -587,13 +656,18 @@ var daemonClient = &http.Client{Transport: &http.Transport{DialContext: func(ctx
 // reset or a timeout included, may come after the daemon read the request,
 // so it is returned as it is.
 func postJSONTimeout(ctx context.Context, base, path string, in any, timeout time.Duration) error {
+	return postJSONInto(ctx, base, path, in, nil, timeout)
+}
+
+// postJSONInto is postJSONTimeout that also reads the reply into out, when set.
+func postJSONInto(ctx context.Context, base, path string, in, out any, timeout time.Duration) error {
 	body, err := json.Marshal(in)
 	if err != nil {
 		return err
 	}
 	until := time.Now().Add(daemonRestartWait)
 	for {
-		err := postOnce(ctx, base, path, body, timeout)
+		err := postOnce(ctx, base, path, body, out, timeout)
 		if !errors.Is(err, syscall.ECONNREFUSED) {
 			return err
 		}
@@ -608,7 +682,7 @@ func postJSONTimeout(ctx context.Context, base, path string, in any, timeout tim
 	}
 }
 
-func postOnce(ctx context.Context, base, path string, body []byte, timeout time.Duration) error {
+func postOnce(ctx context.Context, base, path string, body []byte, out any, timeout time.Duration) error {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, base+path, bytes.NewReader(body))
@@ -623,6 +697,9 @@ func postOnce(ctx context.Context, base, path string, body []byte, timeout time.
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
 		return apiError(path, resp)
+	}
+	if out != nil {
+		return json.NewDecoder(resp.Body).Decode(out)
 	}
 	return nil
 }

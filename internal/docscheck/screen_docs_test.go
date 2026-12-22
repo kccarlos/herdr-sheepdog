@@ -56,12 +56,15 @@ func TestScreenSharingDocs(t *testing.T) {
 	mentions("docs/privacy.md", section("docs/privacy.md", privacy, "**Show screen"),
 		"AI service", "daemon", "relay", "Keychain")
 
-	// The Show screen guide is its own page; the whole page is the guide.
+	// The Show screen guide is its own short page plus the details in the
+	// app's look-up page.
 	guideRel := "docs/show-screen.md"
-	guide := read(guideRel)
+	page := read(guideRel)
+	guide := page + section("docs/app-screens.md", read("docs/app-screens.md"), "\n## Show screen\n")
 	mentions(guideRel, guide, "Screen Sharing", "High Performance", "Apple silicon", "macOS 14", "UDP", "5900")
 	// Standard, when High Performance can't be used: slower, no sound, TCP only.
-	mentions(guideRel, guide, "Standard", "no Mac sound", "TCP 5900", "people at the Mac can see")
+	// The warning and the sound conditions must be on the page itself.
+	mentions(guideRel, page, "Standard", "no Mac sound", "TCP 5900", "people at the Mac can see")
 	mentions("docs/privacy.md", section("docs/privacy.md", privacy, "**Show screen"), "Standard", "people at the Mac can see")
 	// What the built app does: the gestures (with the zoomed two-finger
 	// double tap caveat) and a fix for each error page.
@@ -69,7 +72,7 @@ func TestScreenSharingDocs(t *testing.T) {
 		"Face ID", "Remember", "60 seconds",
 		"System Settings", "Local Network", "firewall", "Tailscale", "relayed")
 	// Mac sound: off at each connect, through the silent switch, never with the voice.
-	mentions(guideRel, guide, "Mac sound", "off each time you connect", "silent switch", "while the voice is off")
+	mentions(guideRel, page, "Mac sound", "off each time you connect", "silent switch", "while the voice is off")
 	mentions("docs/privacy.md", section("docs/privacy.md", privacy, "**Show screen"), "sound", "only when you turn it on")
 	// Clipboard: two taps, text only, and the Mac's clipboard is replaced.
 	mentions(guideRel, guide, "Paste to Mac", "Copy from Mac", "replaces the Mac's clipboard")
