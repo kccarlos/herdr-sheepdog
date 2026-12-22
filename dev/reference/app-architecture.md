@@ -132,7 +132,8 @@ Auth is the session ticket (`Authorization: Bearer sds_…`) on every request
 to the paired computer, **including the WebSocket upgrades**, so it never
 appears in a URL. Each paired computer has its own `DeviceCredentials`
 (SheepdogKit, from `ComputerStore`), which signs in with the device key,
-once for all callers. A `DaemonEndpoint` names its computer's credentials,
+once per address for all callers: the first address to answer ends the
+others, and its ticket serves them all. A `DaemonEndpoint` names its computer's credentials,
 and every client and socket checks that computer's certificate by its pin
 (`EndpointTrust`, which follows the endpoint across `update(endpoint:)`,
 and `PinnedTrustDelegate`); see
@@ -1393,7 +1394,7 @@ and the status wraps to two lines at the accessibility sizes.
 - **The voice menu** (tap the name): the connection, Manage computers…,
   then the voice session's controls (`SessionMenus.VoiceValue.controls`):
   New conversation, Stop (the orb's Stop, whatever the orb is doing) and
-  End voice session ("Your agents keep working.") while the session runs;
+  End voice session while the session runs;
   New conversation and Start voice session once it has ended.
   With several computers it adds Talk to (see "Several computers"), and
   the capsule shows the current computer's name instead of the voice's.
@@ -1641,17 +1642,19 @@ re-renders every view that observes it. The rules that keep that cheap:
 - **Menus are drawn from values.** Every menu that stays on screen while
   the session changes is a `StableMenu` (or an `Equatable` view like
   `AgentWindowMenu`): it re-renders only when what it shows changes, so an
-  open menu does not flicker or close. `SessionMenus` builds the voice,
-  `+` and `⋯` menus from `voiceValue` and `barValue`.
+  open menu does not flicker or close. `SessionMenus` builds the voice
+  menu's entries (`voiceEntries`) from `voiceValue`, and the `+` and `⋯`
+  entries (`newEntries`, `moreEntries`) from `barValue`.
 - **An open SwiftUI menu is refreshed anyway.** SwiftUI calls
   `updateVisibleMenu` on an open `Menu` on every update of the view tree
   around it, even when its body did not run, and each call dims the open
-  menu for a moment. So the agent and shell windows' ⋯ menus in the iPhone's
-  navigation bar, Spaces' + menu and an iPad pane's split menu are a UIKit
-  button (`BarMenuButton`), whose menu is set only when its values change.
-  On iPad, a pane's ⋯ menu is still a SwiftUI `Menu`, and so are the main
-  screen's menus: they get the same refreshes (about 45 a second under the
-  churn). `MenuRefreshProbe` counts the refreshes UIKit applies to an
+  menu for a moment. So the main screen's `+` and `⋯` (iPhone and iPad),
+  the voice capsule's menu, the agent and shell windows' ⋯ menus (an iPad pane's too), Spaces' +
+  menu and an iPad pane's split menu are a UIKit button (`BarMenuButton`)
+  drawn from `MenuEntry` values, whose menu is set only when they change.
+  The capsule's is a clear one over its SwiftUI name and status. The
+  Attach menu is still a SwiftUI `Menu`: the tests use it as proof that
+  the probe sees refreshes. `MenuRefreshProbe` counts the refreshes UIKit applies to an
   open menu (`menu.refresh`); a closed menu counts none.
 - **Tests.** `RenderChurnUITests` and `IPadRenderChurnUITests` open the
   menus of the main screens, the agent window and Spaces under

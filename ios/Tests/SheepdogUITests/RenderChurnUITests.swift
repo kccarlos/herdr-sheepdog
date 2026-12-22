@@ -30,9 +30,15 @@ final class RenderChurnUITests: XCTestCase {
     func testMainScreenMenusStayOpenWhileTheSessionRerenders() throws {
         executionTimeAllowance = 420
         let app = launchDemo()
-        assertMenuStaysOpen(app, menu: app.buttons.matching(identifier: "voice.menu"), item: app.buttons["voice.manageComputers"], probe: "voice")
-        assertMenuStaysOpen(app, menu: app.buttons.matching(identifier: "toolbar.new"), item: app.buttons["new.agent"], probe: "new")
-        assertMenuStaysOpen(app, menu: app.buttons.matching(identifier: "toolbar.more"), item: app.buttons["toolbar.settings"], probe: "more")
+        // UIKit buttons (BarMenuButton): no SwiftUI body to count, so the
+        // refreshes decide. That the probe sees a refresh at all is proved on
+        // the Attach menu (testAgentWindowMenus…).
+        assertMenuStaysOpen(app, menu: app.buttons.matching(identifier: "voice.menu"), item: app.buttons["voice.manageComputers"], probe: "voice",
+                            countsDraws: false, countsRefreshes: true)
+        assertMenuStaysOpen(app, menu: app.buttons.matching(identifier: "toolbar.new"), item: app.buttons["new.agent"], probe: "new",
+                            countsDraws: false, countsRefreshes: true)
+        assertMenuStaysOpen(app, menu: app.buttons.matching(identifier: "toolbar.more"), item: app.buttons["toolbar.settings"], probe: "more",
+                            countsDraws: false, countsRefreshes: true)
     }
 
     func testAgentWindowMenusStayOpenWhileTheSessionRerenders() throws {
@@ -40,7 +46,11 @@ final class RenderChurnUITests: XCTestCase {
         openWindow(app, "claude-auth")
         assertMenuStaysOpen(app, menu: app.buttons.matching(identifier: "agentScreen.menu"), item: app.buttons["agentScreen.menu.copy"], probe: "agent", countsRefreshes: true)
         XCTAssertEqual(app.buttons.matching(identifier: "agentScreen.attach").firstMatch.label, "Attach", "the Attach button's VoiceOver label")
-        assertMenuStaysOpen(app, menu: app.buttons.matching(identifier: "agentScreen.attach"), item: app.buttons["Photo"], probe: "attach")
+        // Still a SwiftUI Menu, refreshed while open: proof the probe sees
+        // refreshes, so the 0 checks in this file cannot pass on a probe that
+        // counts nothing. (Its draw count varies by launch, #982.)
+        assertMenuStaysOpen(app, menu: app.buttons.matching(identifier: "agentScreen.attach"), item: app.buttons["Photo"], probe: "attach",
+                            countsDraws: false, countsRefreshes: true, expectsRefreshes: true)
     }
 
     // Spaces sits behind a menu item. On the CI Mac, a menu item tapped

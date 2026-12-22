@@ -104,8 +104,10 @@ Beside the test jobs, a `macos` job builds `SheepdogKitMac` (the Kit for
 the Mac app, [0012-desktop-client.md](../design/0012-desktop-client.md)) and runs
 its unit tests (`SheepdogKitMacTests`, the platform-neutral share of
 `SheepdogKitTests`) on its own Mac with `xcodebuild -scheme SheepdogKitMac
--destination 'platform=macOS' test`: no simulator, fixture daemon or shared
-build, and nothing waits on it. It runs in the same tiers as the test jobs
+-destination 'platform=macOS' test`, then the Mac app's (`SheepdogMacTests`,
+scheme `SheepdogMac`, hosted in the app, signed ad hoc): no simulator, fixture
+daemon or shared build, and nothing waits on it. A failing test there gets no
+second run, and the test gates do not cover this job. It runs in the same tiers as the test jobs
 (not on `none`), and `ios-summary` needs it. A `workflow_dispatch` run
 with the `vendored` input ticked also runs the vendored Marionette packages'
 own tests there (`ios/scripts/test-vendored.sh`, `swift test` per package
@@ -167,10 +169,21 @@ appears anywhere else, including a `release.yml` job without
 `environment: release`, if `release.yml` reads a secret other than
 `GITHUB_TOKEN` outside such a job, or if `ios.yml` reads any secret.
 
+In `ci.yml`, `go test -race` is by far the longest step, so what does not
+need it runs beside it, in other required jobs: `go vet` in `lint`, and the
+script tests (`plugin-fetch_test.sh`, `install_test.sh`,
+`release-build_test.sh`, `packaging/homebrew/tap-update_test.sh`) in
+`cross (linux, amd64)`. The `test` job keeps `go test`, the docs check and
+the [test gates](#test-gates). Add a new slow check to a short required job,
+not to `test`, and do not add it as a job of its own: a check that branch
+protection does not require cannot block a merge.
+
 After the tests, each job's Test report step (`scripts/testreport.py`,
 from its result bundles through `xcresulttool`) writes to the job summary
 its 20 slowest tests, the tests that passed only on a retry, the passed tests
-over their time budget (unit 1 s, UI 60 s) and its build and test time, and
+over their time budget (unit 1 s, UI 60 s), the tests stopped at their time
+allowance and test-runner crashes (as errors, since neither is an assertion),
+and its build and test time, and
 uploads every test's time, outcome and retry as the
 `ios-test-times-<job>-<attempt>` artifact. CI's `test` job does the same
 for `go test -race -json` (the slowest 20 tests and packages, tests over
@@ -235,7 +248,12 @@ another file counts as changed (a renamed file does not).
 - **An app test that passed only on a retry** (a timed-out test's one more run
   too), or that failed in one attempt of the run and passed in a later one (a
   re-run), fails `ios-summary` when it is one of the PR's changed tests; for
-  any other test it is a warning in the summary. `IOS_RETRY_GATE: all` in `ios.yml` fails every one; the default
+  any other test it is a warning in the summary. A failed run whose only
+  failure messages are the app's launch timing out (`Failed to launch … Timed
+  out while launching application via Xcode`: no test code ran, a fault of the
+  hosted Mac) is a warning for any test, never that error; the times record each
+  failed run's messages, and a record without them counts as a real failure.
+  `IOS_RETRY_GATE: all` in `ios.yml` fails every one; the default
   `changed` is temporary until the known flaky tests are fixed. The failure
   names the test, its job and the attempt whose step log has both runs. No
   marker exempts it: fix the flake, in its own PR when it is not this PR's.

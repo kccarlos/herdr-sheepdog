@@ -192,14 +192,7 @@ struct IPadSidebar: View {
                 .fontDesign(.rounded)
                 .foregroundStyle(Theme.ink)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            // From values only (`StableMenu`): an open menu stays still
-            // while the session re-renders.
-            stableMenu(menus.barValue, probe: "new", content: { menus.newItems($0) }) { _ in headerGlyph("plus") }
-                .accessibilityLabel("New")
-                .accessibilityIdentifier("toolbar.new")
-            stableMenu(menus.barValue, probe: "more", content: { menus.moreItems($0) }) { _ in headerGlyph("ellipsis") }
-                .accessibilityLabel("More")
-                .accessibilityIdentifier("toolbar.more")
+            NewAndMoreMenus(menus: menus, value: menus.barValue, pointSize: 18)
             Button {
                 withAnimation(Theme.ease) { ui.columns = .detailOnly }
             } label: {

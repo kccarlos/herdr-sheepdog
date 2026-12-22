@@ -102,7 +102,7 @@ public final class StatusItemController: NSObject {
     private let updater: MacUpdater
     private let browserPairing: BrowserPairingClient?
     private let browserPairingPresenter: BrowserPairingPresenting?
-    private var pairBrowserTask: Task<Void, Never>?
+    private(set) var pairBrowserTask: Task<Void, Never>?
     private var statusItem: NSStatusItem?
 
     /// The state the menu shows; the daemon is "down" until it answers.

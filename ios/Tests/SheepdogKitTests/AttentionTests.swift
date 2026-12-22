@@ -605,6 +605,9 @@ final class UnreadNameWeightTests: XCTestCase {
                          attention: AgentAttention(group: .done, unread: false, turn: 2, seen: 2))
         XCTAssertEqual(AgentAttentionWords.value(unread), "Unread")
         XCTAssertEqual(AgentAttentionWords.value(read), "")
+        var muted = unread
+        muted.attention?.muted = true
+        XCTAssertEqual(AgentAttentionWords.value(muted), "Unread, Muted space")
 
         // Three of the eight trait combinations: each mode, each size and
         // Bold Text, with Bold Text at the largest size (the hardest case).

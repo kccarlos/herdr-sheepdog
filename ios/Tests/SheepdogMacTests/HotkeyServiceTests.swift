@@ -66,7 +66,7 @@ final class HotkeyServiceTests: XCTestCase {
     }
 
     private func defaults() -> UserDefaults {
-        let suite = "sheepdog-hotkey-tests-\(UUID().uuidString)"
+        let suite = NSTemporaryDirectory() + "sheepdog-hotkey-tests-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         defaults.removePersistentDomain(forName: suite)
         return defaults

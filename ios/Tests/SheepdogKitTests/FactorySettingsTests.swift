@@ -200,6 +200,43 @@ final class FactorySettingsTests: XCTestCase {
         }
     }
 
+    /// Only an answer the daemon took says "Saved.", with the new value in the row at once.
+    func testOnlyAnAnsweredSaveSaysSavedAndShowsTheNewValue() throws {
+        var row = try DaemonClient.decoder.decode(
+            FactorySettingRow.self,
+            from: Data(#"{"name":"max_running","label":"max running","value":"3","default":"3","min":1,"max":20,"problem":"old"}"#.utf8)
+        )
+        let change = FactorySettingChange(name: "max_running", value: "4", was: "3")
+        func settled(_ phase: ApprovalFlow.Phase, option: Int = 1, finished: Bool = false) -> FactorySettingRow.Settled? {
+            row.settled(phase, option: option, change: change, projectFinished: finished)
+        }
+        let answered = ApprovalFlow.Phase.answered(outcome: "Answered", spoken: nil)
+
+        let save = try XCTUnwrap(settled(answered))
+        XCTAssertEqual(save.text, "Saved. The engine uses it from now on.")
+        XCTAssertEqual(save.saved?.value, "4")
+        XCTAssertNil(save.saved?.problem)
+        XCTAssertEqual(save.saved?.isChanged, true)
+        XCTAssertEqual(settled(answered, option: 2), .init(text: "Kept at 3. Nothing changed."))
+
+        XCTAssertNil(settled(.sending(PendingOption(index: 1, label: "Save"))))
+        XCTAssertNil(settled(.open(error: nil)))
+        XCTAssertNil(settled(.open(error: "The daemon refused: out_of_range: no")))
+        XCTAssertEqual(settled(.gone(message: ApprovalFlow.goneMessage)), .init(text: ApprovalFlow.goneMessage, done: false))
+        XCTAssertEqual(settled(.gone(message: "gone"), finished: true)?.text.hasPrefix("Not saved: the project finished"), true)
+
+        row.clis = ["claude"]
+        XCTAssertEqual(settled(answered)?.text, "Saved. The next agent started for this role uses it. Running agents keep their model.")
+    }
+
+    func testAFailedReloadKeepsWhatIsLoaded() {
+        let busy = DaemonError.rejected(status: 503, message: "herdr busy")
+        func shown(_ old: Result<[Int], Error>?) -> [Int]? { try? FactoryProjectBoard.afterFailedLoad(old, busy).get() }
+        XCTAssertEqual(shown(.success([1])), [1])
+        XCTAssertNil(shown(nil), "a first load shows the error")
+        XCTAssertNil(shown(.failure(busy)))
+    }
+
     func testAnswerErrorKeptNoticeAndParseFix() throws {
         let row = try DaemonClient.decoder.decode(
             FactorySettingRow.self,

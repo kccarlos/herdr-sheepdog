@@ -15,6 +15,18 @@ struct AgentWindowMenu: View, Equatable {
         case shell(cwd: String)
         case action(AgentWindowAction)
         case switchTo(String)
+        case extra
+    }
+
+    /// iPad's Open in New Window, or a window's Close Window: an item the
+    /// pane's chrome adds first (its action is left out of `==`).
+    struct Extra: Equatable {
+        var title: String
+        var image: String
+        var id: String
+        var perform: () -> Void
+
+        static func == (a: Self, b: Self) -> Bool { a.title == b.title && a.image == b.image && a.id == b.id }
     }
 
     struct Other: Equatable {
@@ -39,15 +51,15 @@ struct AgentWindowMenu: View, Equatable {
     /// Show screen: the Mac the agent runs on (`ScreenEntry.showScreenTarget`).
     var showScreen = false
     var others: [Other]
-    /// iPad's Open in New Window (fixed for a pane's life).
-    var extra: AnyView?
+    /// The pane's extra item (fixed for a pane's life).
+    var extra: Extra?
     var perform: (Item) -> Void
 
     static func == (a: Self, b: Self) -> Bool {
         a.style == b.style && a.observing == b.observing && a.shellCwd == b.shellCwd
             && a.canResetTextSize == b.canResetTextSize && a.actionsAvailable == b.actionsAvailable
             && a.filesAvailable == b.filesAvailable && a.changesAvailable == b.changesAvailable
-            && a.working == b.working && a.showScreen == b.showScreen && a.others == b.others && (a.extra == nil) == (b.extra == nil)
+            && a.working == b.working && a.showScreen == b.showScreen && a.others == b.others && a.extra == b.extra
     }
 
     var body: some View {
@@ -59,25 +71,15 @@ struct AgentWindowMenu: View, Equatable {
             // No `extra` here: only a pane has one (`pane?.extraMenu`), and a pane uses `.pane`.
             BarMenuButton(entries: entries, identifier: "agentScreen.menu", perform: perform)
         case .pane:
-            Menu {
-                if let extra { extra }
-                MenuEntries(entries: entries, perform: perform)
-            } label: {
-                Image(systemName: "ellipsis")
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(Theme.ink)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Circle())
-                    .hoverEffect()
-            }
-            .accessibilityLabel("Agent actions")
-            .accessibilityIdentifier("agentScreen.menu")
+            BarMenuButton(entries: entries, identifier: "agentScreen.menu", image: "ellipsis", label: "Agent actions",
+                          tint: UIColor(named: "Ink"), pointSize: 17, weight: .semibold, perform: perform)
         }
     }
 
     /// What the menu shows, top to bottom.
     var entries: [MenuEntry<Item>] {
         var entries: [MenuEntry<Item>] = []
+        if let extra { entries.append(.button(.extra, title: extra.title, image: extra.image, id: extra.id)) }
         if observing { entries.append(.button(.takeOver, title: "Take over", image: "hand.raised", id: "agentScreen.menu.takeover")) }
         entries.append(.button(.copy, title: "Copy screen", image: "doc.on.doc", id: "agentScreen.menu.copy"))
         if filesAvailable { entries.append(.button(.files, title: "Files", image: "folder", id: "agentScreen.menu.files")) }
@@ -132,56 +134,39 @@ struct ShellWindowMenu: View, Equatable {
     }
 }
 
-/// One item of a window's ⋯ menu as a value, so the same list draws in
-/// SwiftUI (an iPad pane, `MenuEntries`) and in UIKit (the iPhone's
-/// navigation bar, `BarMenuButton`).
+/// One item of a `BarMenuButton`'s menu as a value: the menu is set again
+/// only when the list changes.
 indirect enum MenuEntry<Item: Equatable>: Equatable {
-    case button(Item, title: String, image: String?, id: String? = nil, enabled: Bool = true, destructive: Bool = false)
+    case button(Item, title: String, image: String?, id: String? = nil, enabled: Bool = true, destructive: Bool = false, subtitle: String? = nil,
+                spoken: String? = nil)
     case divider
     case submenu(title: String, image: String, [MenuEntry])
 }
 
-/// The entries as SwiftUI menu items.
-struct MenuEntries<Item: Equatable>: View {
-    let entries: [MenuEntry<Item>]
-    let perform: (Item) -> Void
-
-    var body: some View {
-        ForEach(entries.indices, id: \.self) { index in
-            switch entries[index] {
-            case let .button(item, title, image, id, enabled, destructive):
-                Button(role: destructive ? .destructive : nil) { perform(item) } label: {
-                    if let image { Label(title, systemImage: image) } else { Text(title) }
-                }
-                    .disabled(!enabled)
-                    .accessibilityIdentifier(id ?? "")
-            case .divider:
-                Divider()
-            case let .submenu(title, image, children):
-                Menu { MenuEntries(entries: children, perform: perform) } label: { Label(title, systemImage: image) }
-            }
-        }
-    }
-}
-
-/// A bar button with a menu: the ⋯ of a window in the iPhone's navigation
-/// bar, the Spaces "+" (iPhone and iPad) and an iPad pane's split. SwiftUI
+/// A bar button with a menu: the main screen's + and ⋯, the voice capsule, the ⋯ of a window
+/// (iPhone's navigation bar, iPad pane), the Spaces "+" and an iPad pane's split. SwiftUI
 /// refreshes an open toolbar `Menu` (`updateVisibleMenu`) on every update
 /// of the screen around it, though nothing in it changed, and each refresh
 /// dims the open menu's text; a session announcement is enough. This
 /// button's UIMenu is set only when its entries change.
+///
+/// With no `image` it is a clear button that fills the view it overlays:
+/// the voice capsule's name and status stay SwiftUI text under it.
 struct BarMenuButton<Item: Equatable>: UIViewRepresentable {
     let entries: [MenuEntry<Item>]
     let identifier: String
-    var image = "ellipsis.circle"
+    var image: String? = "ellipsis.circle"
     /// The button's VoiceOver label.
     var label = "More"
+    var hint: String?
     /// The open menu's heading, if any.
     var title = ""
     /// The symbol's colour; the app's tint if nil.
     var tint: UIColor?
     /// A fixed symbol size, as the SwiftUI buttons beside it; else it follows the body text style.
     var pointSize: CGFloat?
+    var weight: UIImage.SymbolWeight = .regular
+    var order: UIContextMenuConfiguration.ElementOrder = .automatic
     let perform: (Item) -> Void
 
     final class Coordinator {
@@ -204,26 +189,29 @@ struct BarMenuButton<Item: Equatable>: UIViewRepresentable {
 
     func makeUIView(context: Context) -> UIButton {
         let button = UIButton(type: .system)
-        button.setImage(UIImage(systemName: image), for: .normal)
-        let symbol = pointSize.map { UIImage.SymbolConfiguration(pointSize: $0) } ?? UIImage.SymbolConfiguration(textStyle: .body)
+        button.setImage(image.flatMap { UIImage(systemName: $0) }, for: .normal)
+        let symbol = pointSize.map { UIImage.SymbolConfiguration(pointSize: $0, weight: weight) } ?? UIImage.SymbolConfiguration(textStyle: .body)
         button.setPreferredSymbolConfiguration(symbol, forImageIn: .normal)
         button.showsMenuAsPrimaryAction = true
+        button.preferredMenuElementOrder = order
         button.isPointerInteractionEnabled = true  // the iPad pointer's hover, as a SwiftUI Menu had
         button.accessibilityIdentifier = identifier
-        button.accessibilityLabel = label
+        button.accessibilityHint = hint
         if let tint { button.tintColor = tint }
         return button
     }
 
     /// The symbol's own size, at least a 44 pt target: without it the bar
-    /// gives the button all the width it has.
+    /// gives the button all the width it has. A clear button takes it all.
     func sizeThatFits(_ proposal: ProposedViewSize, uiView button: UIButton, context: Context) -> CGSize? {
+        if image == nil { return proposal.replacingUnspecifiedDimensions() }
         let size = button.intrinsicContentSize
         let side = max(44, size.width, size.height)
         return CGSize(width: side, height: side)
     }
 
     func updateUIView(_ button: UIButton, context: Context) {
+        if button.accessibilityLabel != label { button.accessibilityLabel = label } // the voice's name can change
         context.coordinator.update(button, entries: entries, title: title, perform: perform)
     }
 
@@ -232,12 +220,14 @@ struct BarMenuButton<Item: Equatable>: UIViewRepresentable {
         var sections: [[UIMenuElement]] = [[]]
         for entry in entries {
             switch entry {
-            case let .button(item, title, image, id, enabled, destructive):
+            case let .button(item, title, image, id, enabled, destructive, subtitle, spoken):
                 var attributes: UIMenuElement.Attributes = []
                 if !enabled { attributes.insert(.disabled) }
                 if destructive { attributes.insert(.destructive) }
                 let action = UIAction(title: title, image: image.flatMap { UIImage(systemName: $0) }, attributes: attributes) { _ in perform(item) }
                 action.accessibilityIdentifier = id
+                action.subtitle = subtitle
+                action.accessibilityLabel = spoken
                 sections[sections.count - 1].append(action)
             case .divider:
                 sections.append([])

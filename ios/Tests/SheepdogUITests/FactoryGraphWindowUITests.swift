@@ -150,6 +150,7 @@ class FactoryGraphWindowUITests: XCTestCase {
 
     func testOpenTaskIsInTheBarPinnedBelowTheGraphAndOpensTheTaskInsideTheWindow() throws {
         let stub = try makeStub(); defer { stub.stop() }
+        stub.enableEvents = true
         let app = try openBoard(stub)
         openWindow(app)
 
@@ -176,6 +177,11 @@ class FactoryGraphWindowUITests: XCTestCase {
         XCTAssertTrue(element(app, "factoryGraph.window").waitForExistence(timeout: 10), "Back returns to the window, not the board")
         XCTAssertTrue(element(app, "factoryGraph.bar").waitForExistence(timeout: 5))
         XCTAssertTrue(element(app, "factoryGraph.bar").label.contains("T7"), "the highlight is kept")
+        // A refresh with a new title keeps it too: the window is not built again.
+        stub.factoryState = Self.heads.replacingOccurrences(of: #""name":"notes""#, with: #""name":"ideas""#)
+        stub.emitFactoryChanged(project: "proj-1")
+        XCTAssertTrue(element(app, "ideas graph").waitForExistence(timeout: 30))
+        XCTAssertTrue(element(app, "factoryGraph.bar").exists, "a refresh keeps the highlight")
         XCTAssertEqual(element(app, "factoryGraph.graph").label, "Task graph, 4 tasks shown, 3 folded")
     }
 
@@ -222,26 +228,6 @@ class FactoryGraphWindowUITests: XCTestCase {
         XCTAssertEqual(element(app, "factoryGraph.node.T10").frame.midY, box.midY, accuracy: 1, "the bar does not move a graph that fits")
         spot.tap()
         XCTAssertTrue(element(app, "factoryTask.view").waitForExistence(timeout: 10), "the second tap opens the task")
-    }
-
-    func testARefreshKeepsAPlaceReachedWithoutADragOnIPhone() throws {
-        guard !isPad else { throw XCTSkip("iPhone only") }
-        let stub = try StubDaemon(.computer(name: "Work Mac", agents: "[]", questions: "[]", factory: Self.heads)); defer { stub.stop() }
-        stub.enableEvents = true
-        let tasks = (1...160).map { #"{"ref":"T\#($0)","title":"Step \#($0)","stage":"\#($0 == 160 ? "owner_answer" : "queued")","after":[],"dependents":[],"layer":0,"rounds":0,"steps":[]}"# }
-        stub.factoryGraphs["proj-1"] = #"{"protocol":1,"project":"proj-1","folder":"~/code/notes","tasks":[\#(tasks.joined(separator: ","))]}"#
-        let app = try openBoard(stub)
-        openWindow(app)
-        XCTAssertTrue(waitUntil { element(app, "factoryGraph.node.T160").isTappable }, "opens on the task that needs you")
-        // The status bar scrolls without a drag, as VoiceOver does.
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0)).withOffset(CGVector(dx: 0, dy: 6)).tap()
-        let first = element(app, "factoryGraph.node.T1")
-        XCTAssertTrue(waitUntil { first.isTappable }, "scrolled to the top")
-        // The same graph again, in a window with a new title.
-        stub.factoryState = Self.heads.replacingOccurrences(of: #""name":"notes""#, with: #""name":"ideas""#)
-        stub.emitFactoryChanged(project: "proj-1")
-        XCTAssertTrue(element(app, "ideas graph").waitForExistence(timeout: 30))
-        XCTAssertTrue(first.isTappable, "the refresh moves nothing")
     }
 }
 

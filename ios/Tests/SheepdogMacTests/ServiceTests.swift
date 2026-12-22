@@ -4,7 +4,7 @@ import SheepdogKit
 
 final class DaemonLocatorTests: XCTestCase {
     private func defaults() -> UserDefaults {
-        let suite = "sheepdog-mac-tests-\(UUID().uuidString)"
+        let suite = NSTemporaryDirectory() + "sheepdog-mac-tests-\(UUID().uuidString)"
         let d = UserDefaults(suiteName: suite)!
         d.removePersistentDomain(forName: suite)
         return d
@@ -287,7 +287,7 @@ final class StatusItemControllerTests: XCTestCase {
         let (c, source) = make()
         c.update(DaemonState(agents: [], voice: DaemonState.VoiceInfo(mode: "off", status: "off"), version: "v0.2.5", update: UpdateInfo(current: "v0.2.5", latest: "v0.2.6", available: true, canInstall: true)))
         c.perform(.updateApp)
-        for _ in 0 ..< 100 where source.installs == 0 { await Task.yield() }
+        await fulfillment(of: [source.installed], timeout: 10)
         XCTAssertEqual(source.installs, 1)
     }
 

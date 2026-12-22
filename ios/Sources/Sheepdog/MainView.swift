@@ -371,8 +371,8 @@ struct SessionCapsule: View {
                 scenes.claimAudio(for: sceneID)
                 if model.voiceElsewhere { model.connect() }
             },
-            menuValue: menus.voiceValue,
-            menu: { menus.voiceItems($0) }
+            menuEntries: SessionMenus.voiceEntries(menus.voiceValue),
+            onMenuItem: { menus.perform($0) }
         )
     }
 }
@@ -408,7 +408,6 @@ struct SessionMenus {
         }
 
         var connectionWord: String
-        var endpoint: String
         var connectionSymbol: String
         /// Empty with one computer.
         var computers: [Computer]
@@ -430,7 +429,6 @@ struct SessionMenus {
     var voiceValue: VoiceValue {
         VoiceValue(
             connectionWord: model.linkModel.presentation.chip,
-            endpoint: model.endpointDisplay,
             connectionSymbol: connectionSymbol,
             computers: model.showsComputerLabels ? model.computerSnapshots.map { computer in
                 // Not offline yet (the quiet period still reads
@@ -444,97 +442,56 @@ struct SessionMenus {
         )
     }
 
-    /// The capsule's menu items, drawn from `voiceValue` only, so an open
-    /// menu stays still while the session re-renders (`StableMenu`).
-    @ViewBuilder
-    func voiceItems(_ value: VoiceValue) -> some View {
-        Button {
-            here { model.presentation.present(.connection) }
-        } label: {
-            Label {
-                Text(value.connectionWord)
-                Text(value.endpoint)
-            } icon: {
-                Image(systemName: value.connectionSymbol)
-            }
-        }
-        .accessibilityLabel("Connection: \(value.connectionWord)")
-        .accessibilityIdentifier("chip.connection")
+    enum VoiceItem: Equatable {
+        case connection, talkTo(String), manageComputers
+        case control(VoiceValue.Control)
+    }
+
+    /// The capsule's menu items (`BarMenuButton`), from `voiceValue` only.
+    static func voiceEntries(_ value: VoiceValue) -> [MenuEntry<VoiceItem>] {
+        var entries: [MenuEntry<VoiceItem>] = [
+            .button(.connection, title: value.connectionWord, image: value.connectionSymbol, id: "chip.connection",
+                    spoken: "Connection: \(value.connectionWord)"),
+        ]
         if !value.computers.isEmpty {
             // Talk to: every computer, the current one checked; one that
-            // does not answer is disabled with its last-seen time.
-            Divider()
-            Group {
-                ForEach(value.computers) { computer in
-                    Button {
-                        model.talk(to: computer.id)
-                    } label: {
-                        Label {
-                            Text(computer.isCurrent ? computer.name : "Talk to \(computer.name)")
-                            Text(computer.isCurrent ? "Talking here · \(computer.summary)" : computer.summary)
-                        } icon: {
-                            Image(systemName: computer.isCurrent ? "checkmark" : (computer.offline ? "wifi.slash" : "desktopcomputer"))
-                                .foregroundStyle(computer.isCurrent ? Theme.ink : Theme.muted)
-                        }
-                    }
-                    .disabled(computer.offline && !computer.isCurrent)
-                    .tint(Theme.ink)
-                    .accessibilityLabel(computer.isCurrent ? "\(computer.name), talking here, \(computer.summary)" : "Talk to \(computer.name), \(computer.summary)")
-                    .accessibilityIdentifier("voice.talkTo.\(computer.id)")
-                }
+            // does not answer is disabled (VoiceOver adds its last-seen time).
+            entries.append(.divider)
+            entries += value.computers.map { computer in
+                let current = computer.isCurrent
+                return .button(.talkTo(computer.id), title: current ? computer.name : "Talk to \(computer.name)",
+                               image: current ? "checkmark" : (computer.offline ? "wifi.slash" : "desktopcomputer"),
+                               id: "voice.talkTo.\(computer.id)", enabled: current || !computer.offline,
+                               spoken: current ? "\(computer.name), talking here, \(computer.summary)" : "Talk to \(computer.name), \(computer.summary)")
             }
         }
-        Button {
-            here { model.presentation.present(.settings) }
-        } label: {
-            Label("Manage computers…", systemImage: "desktopcomputer")
-        }
-        .accessibilityIdentifier("voice.manageComputers")
-        Divider()
-        ForEach(value.controls, id: \.self) { control in
+        entries += [.button(.manageComputers, title: "Manage computers…", image: "desktopcomputer", id: "voice.manageComputers"), .divider]
+        entries += value.controls.map { control in
             switch control {
             case .newConversation:
-                Button {
-                    ui.confirmNewConversation = true
-                } label: {
-                    Label("New conversation", systemImage: "arrow.counterclockwise")
-                }
-                .accessibilityIdentifier("voice.newConversation")
+                .button(.control(control), title: "New conversation", image: "arrow.counterclockwise", id: "voice.newConversation")
             case .stop:
                 // The orb stops the voice while it talks; this is the same
                 // Stop, reachable whatever the orb is doing.
-                Button {
-                    model.voice.stop()
-                } label: {
-                    Label {
-                        Text("Stop \(value.voiceName)")
-                        Text("Stops it talking or thinking")
-                    } icon: {
-                        Image(systemName: "stop.circle")
-                    }
-                }
-                .accessibilityIdentifier("voice.stop")
+                .button(.control(control), title: "Stop \(value.voiceName)", image: "stop.circle", id: "voice.stop")
             case .end:
-                Button(role: .destructive) {
-                    model.disconnect()
-                } label: {
-                    Label {
-                        Text("End voice session")
-                        Text("Your agents keep working.")
-                    } icon: {
-                        Image(systemName: "phone.down")
-                    }
-                }
-                .accessibilityIdentifier("controls.end")
+                .button(.control(control), title: "End voice session", image: "phone.down", id: "controls.end", destructive: true)
             case .start:
-                Button {
-                    model.connect()
-                } label: {
-                    Label("Start voice session", systemImage: "waveform")
-                }
-                .disabled(!value.isConfigured)
-                .accessibilityIdentifier("voice.start")
+                .button(.control(control), title: "Start voice session", image: "waveform", id: "voice.start", enabled: value.isConfigured)
             }
+        }
+        return entries
+    }
+
+    func perform(_ item: VoiceItem) {
+        switch item {
+        case .connection: here { model.presentation.present(.connection) }
+        case let .talkTo(id): model.talk(to: id)
+        case .manageComputers: here { model.presentation.present(.settings) }
+        case .control(.newConversation): ui.confirmNewConversation = true
+        case .control(.stop): model.voice.stop()
+        case .control(.end): model.disconnect()
+        case .control(.start): model.connect()
         }
     }
 
@@ -553,75 +510,68 @@ struct SessionMenus {
         )
     }
 
+    enum NewItem: Equatable { case agent, factoryProject, shell }
+    enum MoreItem: Equatable { case spaces, settings }
+
     /// `+`: make something on this computer.
-    @ViewBuilder
-    func newItems(_ value: BarValue) -> some View {
-        Button {
-            here { model.presentation.present(.newAgent) }
-        } label: {
-            Label("New agent", systemImage: "plus.square")
-        }
-        .disabled(!value.actionsAvailable)
-        .accessibilityIdentifier("new.agent")
-        Button {
-            here { model.presentation.present(.newFactoryProject) }
-        } label: {
-            Label("New factory project", systemImage: "point.3.connected.trianglepath.dotted")
-        }
-        .disabled(!value.actionsAvailable)
-        .accessibilityIdentifier("new.factoryProject")
-        // With the agent actions (`/api/spaces`) it asks where first.
-        NewShellButton(shown: value.shellShown, askWhere: value.actionsAvailable ? { here { model.presentation.present(.newShell) } } : nil)
+    static func newEntries(_ value: BarValue) -> [MenuEntry<NewItem>] {
+        [
+            .button(.agent, title: "New agent", image: "plus.square", id: "new.agent", enabled: value.actionsAvailable),
+            .button(.factoryProject, title: "New factory project", image: "point.3.connected.trianglepath.dotted", id: "new.factoryProject",
+                    enabled: value.actionsAvailable),
+            .button(.shell, title: "New shell", image: "apple.terminal", id: "new.shell", enabled: value.shellShown,
+                    subtitle: value.shellShown ? nil : "The shell is off on this computer."),
+        ]
     }
 
     /// `⋯`: places only, Spaces and Settings. The voice session's
-    /// controls are in the capsule's menu (`voiceItems`).
-    @ViewBuilder
-    func moreItems(_ value: BarValue) -> some View {
-        Button {
+    /// controls are in the capsule's menu (`voiceEntries`).
+    static func moreEntries(_ value: BarValue) -> [MenuEntry<MoreItem>] {
+        [
+            .button(.spaces, title: "Spaces", image: "square.stack", id: "toolbar.spaces", enabled: value.actionsAvailable),
+            .button(.settings, title: "Settings", image: "gearshape", id: "toolbar.settings"),
+        ]
+    }
+
+    /// New shell opens in this layout's way (`openAgentWindow`); with the
+    /// agent actions (`/api/spaces`) it asks where first.
+    func perform(_ item: NewItem, openWindow: OpenWindowAction) {
+        switch item {
+        case .agent: here { model.presentation.present(.newAgent) }
+        case .factoryProject: here { model.presentation.present(.newFactoryProject) }
+        case .shell:
+            if model.agentActionsAvailable { here { model.presentation.present(.newShell) } } else { openWindow(.shell(cwd: nil)) }
+        }
+    }
+
+    func perform(_ item: MoreItem) {
+        switch item {
+        case .spaces:
             here {
                 model.navigation.spacePane = nil // the list, not a space link left over
                 model.presentation.present(.spaces)
             }
-        } label: {
-            Label("Spaces", systemImage: "square.stack")
+        case .settings: here { model.presentation.present(.settings) }
         }
-        .disabled(!value.actionsAvailable)
-        .accessibilityIdentifier("toolbar.spaces")
-        Button {
-            here { model.presentation.present(.settings) }
-        } label: {
-            Label("Settings", systemImage: "gearshape")
-        }
-        .accessibilityIdentifier("toolbar.settings")
     }
 }
 
-/// `+` ▸ New shell: opens in this layout's way (`openAgentWindow`).
-private struct NewShellButton: View {
-    /// The daemon offers the shell (`shellEntryShown`).
-    let shown: Bool
-    /// Opens New shell ▸ Where; nil opens the first project folder at once.
-    let askWhere: (() -> Void)?
+/// `+` and `⋯`, in the iPhone's top bar and the iPad's sidebar: UIKit
+/// buttons (`BarMenuButton`), since SwiftUI refreshes an open `Menu` on
+/// every update around it, which dims it.
+struct NewAndMoreMenus: View {
+    let menus: SessionMenus
+    /// From the parent, so a change re-renders this view.
+    let value: SessionMenus.BarValue
+    var pointSize: CGFloat = 17
     @Environment(\.openAgentWindow) private var openWindow
 
     var body: some View {
-        Button {
-            if let askWhere { askWhere() } else { openWindow(.shell(cwd: nil)) }
-        } label: {
-            if shown {
-                Label("New shell", systemImage: "apple.terminal")
-            } else {
-                Label {
-                    Text("New shell")
-                    Text("The shell is off on this computer.")
-                } icon: {
-                    Image(systemName: "apple.terminal")
-                }
-            }
-        }
-        .disabled(!shown)
-        .accessibilityIdentifier("new.shell")
+        let ink = UIColor(named: "Ink")
+        BarMenuButton(entries: SessionMenus.newEntries(value), identifier: "toolbar.new", image: "plus", label: "New",
+                      tint: ink, pointSize: pointSize, weight: .semibold) { [openWindow] in menus.perform($0, openWindow: openWindow) }
+        BarMenuButton(entries: SessionMenus.moreEntries(value), identifier: "toolbar.more", image: "ellipsis", label: "More",
+                      tint: ink, pointSize: pointSize, weight: .semibold) { menus.perform($0) }
     }
 }
 
@@ -814,24 +764,7 @@ struct TopBar: View {
                 .fixedSize(horizontal: true, vertical: false)
             Spacer(minLength: 0)
             HStack(spacing: 0) {
-                // From values only (`StableMenu`): an open menu stays
-                // still while the session re-renders.
-                stableMenu(menus.barValue, probe: "new", content: { menus.newItems($0) }) { _ in
-                    Image(systemName: "plus")
-                        .font(.system(size: 17, weight: .semibold))
-                        .frame(width: 44, height: 44)
-                        .contentShape(Rectangle())
-                }
-                .accessibilityLabel("New")
-                .accessibilityIdentifier("toolbar.new")
-                stableMenu(menus.barValue, probe: "more", content: { menus.moreItems($0) }) { _ in
-                    Image(systemName: "ellipsis")
-                        .font(.system(size: 17, weight: .semibold))
-                        .frame(width: 44, height: 44)
-                        .contentShape(Rectangle())
-                }
-                .accessibilityLabel("More")
-                .accessibilityIdentifier("toolbar.more")
+                NewAndMoreMenus(menus: menus, value: menus.barValue)
             }
             .foregroundStyle(Theme.ink)
             .background(Capsule().fill(Theme.card))

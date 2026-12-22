@@ -170,6 +170,19 @@ func detectPanel(applicable bool, home string, p Probe, panel fs.FS) PanelState 
 	if err != nil {
 		return PanelOutdated
 	}
+	// A file setup installed that this version dropped must go too
+	// (panelsync's evaluate has the same rule).
+	var mk panelsync.Marker
+	if raw, err := p.ReadFile(filepath.Join(root, panelsync.MarkerName)); err == nil && json.Unmarshal(raw, &mk) == nil {
+		for rel := range mk.Files {
+			if _, err := fs.Stat(panel, "mods/sheepdog/"+rel); err == nil {
+				continue
+			}
+			if _, err := p.ReadFile(filepath.Join(root, filepath.FromSlash(rel))); err == nil {
+				return PanelOutdated
+			}
+		}
+	}
 	return PanelCurrent
 }
 

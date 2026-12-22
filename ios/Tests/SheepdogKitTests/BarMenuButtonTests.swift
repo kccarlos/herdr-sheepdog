@@ -84,6 +84,40 @@ final class BarMenuButtonTests: XCTestCase {
         XCTAssertEqual(button.menu?.title, "Show beside b")
     }
 
+    /// The main screen's + and ⋯ (iPhone and iPad): ids, order, the disabled
+    /// items without the agent actions or the shell, and New shell's reason.
+    func testTheNewAndMoreMenusKeepIdsStatesAndTheShellReason() {
+        let on = SessionMenus.BarValue(actionsAvailable: true, shellShown: true)
+        let off = SessionMenus.BarValue(actionsAvailable: false, shellShown: false)
+        let new = BarMenuButton<SessionMenus.NewItem>.elements(SessionMenus.newEntries(on)) { _ in }
+        XCTAssertEqual(new.map(\.title), ["New agent", "New factory project", "New shell"])
+        XCTAssertEqual(new.compactMap { ($0 as? UIAction)?.accessibilityIdentifier }, ["new.agent", "new.factoryProject", "new.shell"])
+        XCTAssertFalse(new.contains { ($0 as? UIAction)?.attributes.contains(.disabled) == true })
+        XCTAssertNil(action(new, "New shell")?.subtitle)
+        let newOff = BarMenuButton<SessionMenus.NewItem>.elements(SessionMenus.newEntries(off)) { _ in }
+        XCTAssertTrue(newOff.allSatisfy { ($0 as? UIAction)?.attributes.contains(.disabled) == true })
+        XCTAssertEqual(action(newOff, "New shell")?.subtitle, "The shell is off on this computer.")
+
+        let more = BarMenuButton<SessionMenus.MoreItem>.elements(SessionMenus.moreEntries(off)) { _ in }
+        XCTAssertEqual(more.map(\.title), ["Spaces", "Settings"])
+        XCTAssertEqual(more.compactMap { ($0 as? UIAction)?.accessibilityIdentifier }, ["toolbar.spaces", "toolbar.settings"])
+        XCTAssertTrue(action(more, "Spaces")?.attributes.contains(.disabled) == true, "Spaces needs the agent actions")
+        XCTAssertFalse(action(more, "Settings")?.attributes.contains(.disabled) == true, "Settings is always there")
+    }
+
+    /// An iPad pane's ⋯: Open in New Window first, and another extra item
+    /// differs (`==`), so the menu is rebuilt.
+    func testThePaneMenuPutsItsExtraItemFirst() {
+        var menu = agentMenu(working: false)
+        menu.extra = .init(title: "Open in New Window", image: "macwindow.badge.plus", id: "agentScreen.menu.newWindow") {}
+        let elements = BarMenuButton<AgentWindowMenu.Item>.elements(menu.entries) { _ in }
+        XCTAssertEqual(sections(elements).first?.first, "Open in New Window")
+        XCTAssertEqual(action(elements, "Open in New Window")?.accessibilityIdentifier, "agentScreen.menu.newWindow")
+        var other = menu
+        other.extra = .init(title: "Close Window", image: "xmark.rectangle", id: "agentWindow.closeWindow") {}
+        XCTAssertFalse(menu == other, "the extra item is part of what the menu shows")
+    }
+
     /// Spaces' + menu: the folders, then the folder picker, under its heading.
     func testTheSpacesMenuListsTheFoldersUnderItsHeading() {
         let folders = [SpacesView.Folder(name: "website", path: "/src/website", git: true)]

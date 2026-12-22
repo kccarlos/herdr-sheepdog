@@ -58,6 +58,7 @@ final class SpacesDemoUITests: XCTestCase {
     }
 
     /// Wrap up: run a line once without saving it, and edit a saved one.
+    // slow: a whole walkthrough (open a space, run a line, confirm, edit and save a command); CI median 66 s over 5 runs (2026-12-21), ~35 s locally
     func testRunACommandAndEditASavedOne() throws {
         let app = XCUIApplication()
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogDemoSilent", "-sheepdogOpenDemo"]
@@ -74,7 +75,10 @@ final class SpacesDemoUITests: XCTestCase {
         tapWhenTappable(app.buttons["space.command.save"], "Run")
         let ok = app.alerts.buttons["OK"]
         XCTAssertTrue(ok.waitForExistence(timeout: 10), "it says where the line runs")
-        ok.tap()
+        // An alert still coming up is in the tree before it can take a tap,
+        // so wait until its OK is tappable. (On CI the app once never went
+        // idle after this tap; a slowed alert did not reproduce that.)
+        tapWhenTappable(ok, "the alert's OK")
         XCTAssertFalse(app.buttons["space.command.make lint"].exists, "a one-off line is not saved")
 
         // Edit "Lint" from its menu.
