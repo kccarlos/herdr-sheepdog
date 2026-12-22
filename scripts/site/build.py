@@ -42,12 +42,12 @@ DEPLOY_FLOOR = "v0.1.42"
 MACHINES = ["mac-app", "mac-terminal", "linux", "server"]
 VARIANTS = MACHINES + ["lost", "factory"]  # the pages a "key.<page>" string may name
 # "What it works with" on the front page: one row per label (a string), one flag per name, True once
-# it was tested. An untested assistant is marked "soon"; any other untested name is left out.
-# A file name means its owner lets us show its wordmark (site/static/img/marks/README.txt).
+# it was tested; until then the name is quiet and says "soon". A file name means its owner lets us
+# show its wordmark (site/static/img/marks/README.txt), which then stands without other words.
 WORKS = [
     ("wk_idea", [("Claude Duet", True, ""), ("Grok Bot", False, ""), ("Meta Muse", False, ""), ("ChatGPT Dots", False, "")]),
-    ("wk_build", [("Claude Code", True, ""), ("Codex", True, ""), ("Antigravity CLI", True, ""), ("Gemini CLI", True, ""),
-                  ("OpenCode", True, "opencode"), ("Pi", True, "pi"), ("Grok Build", False, "")]),
+    ("wk_build", [("Claude Code", True, ""), ("Codex", True, ""), ("Antigravity CLI", True, ""), ("Pi", True, "pi"),
+                  ("Grok Build", False, ""), ("OpenCode", False, "opencode"), ("Gemini CLI", False, "")]),
     ("wk_key", [("Gemini", True, ""), ("OpenAI", True, ""), ("Claude", True, ""), ("DeepSeek", True, "")]),
 ]
 LANGS = ["en"]  # en is served at the root; zh-Hans comes later
@@ -186,10 +186,10 @@ def works(values):
     mark = '<picture><source media="(prefers-color-scheme: dark)" srcset="{0}-dark.svg"><img src="{0}-light.svg" alt="{1}"></picture>'
     rows = []
     for label, names in WORKS:
-        shown = [(ready, mark.format(values["root"] + "static/img/marks/" + logo, name) if logo else name)
-                 for name, ready, logo in names if ready or label == "wk_idea"]
-        items = "".join('<li style="--n:%d"%s</li>' % (n, ">" + text if ready else ' class="mut">%s <small>%s</small>' % (text, values["soon"]))
-                        for n, (ready, text) in enumerate(shown))
+        items = "".join(
+            '<li style="--n:%d" class="mut">%s <small>%s</small></li>' % (n, name, values["soon"]) if not ready else
+            '<li style="--n:%d">%s</li>' % (n, mark.format(values["root"] + "static/img/marks/" + logo, name) if logo else name)
+            for n, (name, ready, logo) in enumerate(names))
         rows.append('<p id="%s">%s</p><ul aria-labelledby="%s">%s</ul>' % (label, values[label], label, items))
     return "".join(rows)
 

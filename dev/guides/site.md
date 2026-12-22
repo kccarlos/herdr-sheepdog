@@ -21,8 +21,8 @@ there.
   (`pm-` in `site.css`); its words are the `pm_` strings, and they name only AI
   personal assistants tested with a release.
 - "Brainstorm with", "Build with" and "Bring a key for" come from `WORKS` in `build.py`,
-  one flag per name. Set it to `True` after testing: an assistant loses its
-  "soon", an agent appears.
+  one flag per name. Set it to `True` after testing: its "soon" goes, and its
+  wordmark, if it has one, takes the place of the name.
 - Another company's mark needs that company's leave. `static/img/marks/README.txt`
   says where OpenCode's and Pi's come from. The others are names only: Anthropic,
   Meta and Google ask for approval first, OpenAI does not allow logos for plugins,
