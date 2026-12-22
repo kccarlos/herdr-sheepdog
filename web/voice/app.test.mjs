@@ -226,15 +226,15 @@ test('waiting plans and the invitation are on the first screen; an open plan end
   let reloads = 0;
   location.reload = () => { reloads++; };
   const dialog = page.els['plan-dialog'];
-  dialog.close = () => { dialog.open = false; dialog.on.close(); };
+  const closed = new Promise((done) => { dialog.close = () => { dialog.open = false; dialog.on.close(); done(); }; });
   dialog.open = true;
   page.net.app = { ...page.net.app, version: 'v2' };
   await again();
   page.net.tick();
   assert.equal(reloads, 0, 'the page reloads under the plan being read');
   page.net.refuses = true;
-  await again();
-  assert.equal(dialog.open, false, 'the plan stays in sight after this browser was removed');
+  page.look();
+  await closed; // else the plan stays in sight after this browser was removed
 });
 
 test('a microphone that comes after its call ended is closed at once', async (t) => {
