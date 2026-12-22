@@ -41,7 +41,7 @@ For UI tests that tap software keyboard keys (`ShellDemoUITests`, `IPadPortraitK
 **In CI** (`.github/workflows/ios.yml`, GitHub-hosted Macs) a smoke job and
 seven shards split the suite (the first Mac job to claim the build compiles
 the app and daemon once and shares them as an artifact, plus a `macos` job
-runs `SheepdogKitMacTests`); which changes run which jobs is in
+runs `SheepdogKitMacTests` and `SheepdogMacTests`); which changes run which jobs is in
 [ci.md](ci.md). Each iPhone test job
 starts both fixture daemons on free ports with
 `scripts/fixture-daemons.sh start` (it also seeds one exchange and restarts

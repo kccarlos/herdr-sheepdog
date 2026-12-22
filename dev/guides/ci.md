@@ -104,8 +104,10 @@ Beside the test jobs, a `macos` job builds `SheepdogKitMac` (the Kit for
 the Mac app, [0012-desktop-client.md](../design/0012-desktop-client.md)) and runs
 its unit tests (`SheepdogKitMacTests`, the platform-neutral share of
 `SheepdogKitTests`) on its own Mac with `xcodebuild -scheme SheepdogKitMac
--destination 'platform=macOS' test`: no simulator, fixture daemon or shared
-build, and nothing waits on it. It runs in the same tiers as the test jobs
+-destination 'platform=macOS' test`, then the Mac app's (`SheepdogMacTests`,
+scheme `SheepdogMac`, hosted in the app, signed ad hoc): no simulator, fixture
+daemon or shared build, and nothing waits on it. A failing test there gets no
+second run, and the test gates do not cover this job. It runs in the same tiers as the test jobs
 (not on `none`), and `ios-summary` needs it. A `workflow_dispatch` run
 with the `vendored` input ticked also runs the vendored Marionette packages'
 own tests there (`ios/scripts/test-vendored.sh`, `swift test` per package
