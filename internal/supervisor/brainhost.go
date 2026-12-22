@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/brain"
+	"github.com/kccarlos/herdr-sheepdog/internal/factory"
 	"github.com/kccarlos/herdr-sheepdog/internal/hc"
 	"github.com/kccarlos/herdr-sheepdog/internal/herdr"
 	"github.com/kccarlos/herdr-sheepdog/internal/prose"
@@ -249,7 +250,7 @@ func (h brainHost) Prompt(ctx context.Context, paneID, text string) (string, err
 		return "", errors.New("that agent is gone")
 	}
 	text = withoutSignOff(text)
-	echo := "Telling " + aliasOr(state.Say(row)) + " to " + lowerFirst(strings.TrimRight(strings.TrimSpace(text), ".")) + "."
+	echo := "Telling " + aliasOr(state.Say(row)) + " to " + lowerFirst(strings.TrimRight(strings.TrimSpace(factory.GoalLine(text)), ".")) + "."
 	if isSlashCommand(text) {
 		text = trimCommandPunct(strings.TrimSpace(text)) // sent bare, no trailer
 	} else {

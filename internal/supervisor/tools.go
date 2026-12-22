@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kccarlos/herdr-sheepdog/internal/factory"
 	"github.com/kccarlos/herdr-sheepdog/internal/hc"
 	"github.com/kccarlos/herdr-sheepdog/internal/herdr"
 	"github.com/kccarlos/herdr-sheepdog/internal/state"
@@ -229,7 +230,7 @@ func (s *Supervisor) sendInstruction(ctx context.Context, row state.Agent, text,
 	s.lastSubject = row.PaneID
 	p := s.newSendInstruction(row.PaneID, text, echo)
 	s.setPending(p)
-	task, now := s.cfg.Redactor.String(withoutSignOff(text)), s.cfg.Now()
+	task, now := s.cfg.Redactor.String(factory.GoalLine(withoutSignOff(text))), s.cfg.Now()
 	prev, hadRow := s.store.Get(row.PaneID)
 	if _, uerr := s.store.Update(row.PaneID, func(a *state.Agent) { a.CurrentTask, a.LastInteraction = task, &now }); uerr != nil {
 		s.log.Log(logSource, "supervisor.state_error", row.PaneID, map[string]any{"error": uerr.Error()})
