@@ -163,6 +163,9 @@ func (s *Server) localOnly(h http.HandlerFunc) http.HandlerFunc {
 				}
 			}
 			text := fmt.Sprintf(tmpl, port)
+			if r.URL.Path == "/mcp" {
+				text = mcpNotLocal
+			}
 			if strings.HasPrefix(r.URL.Path, "/api/") {
 				writeError(w, http.StatusForbidden, text)
 				return

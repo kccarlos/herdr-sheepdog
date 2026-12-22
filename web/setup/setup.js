@@ -6,7 +6,7 @@ import { voiceChoice, vertexFields, savedNote, validateBody, checkLine } from '.
 import { voiceCards, family, pickOf, talkLine, pickReady, modelsLine, modelOptions, changed, vertexModel } from './voice.js';
 import { cardRadios, initialChoice, nextCard, cardFor, summary, trialLine } from './start.js';
 import { presetById, savedPreset, orchValue, panel, keyLabel, savedAs, autoFind, localLine, modelToFill, pickGroups, geminiStatus, anthropicModelsLine } from './presets.js';
-import { shellSwitch, shellSaved, tsnetSwitch, tsnetSaved, countdown, deviceKind, devicesSectionState, lastSeen } from './phone.js';
+import { phoneSaved, shellSwitch, shellSaved, tsnetSwitch, tsnetSaved, countdown, deviceKind, devicesSectionState, lastSeen } from './phone.js';
 
 const $ = (id) => document.getElementById(id);
 let state = null;
@@ -774,8 +774,11 @@ async function setPhone(enable, msgEl) {
   const old = state.boot;
   const r = await api('phone', { enable }).catch((e) => ({ error: String(e) }));
   if (r.error) { msgEl.textContent = r.error; return; }
-  await waitForReload(old, 20000);
+  const back = await waitForReload(old, 20000);
+  const text = phoneSaved(enable, back, state.phone);
   msgEl.textContent = '';
+  // The reload shows the half of the step for on or for off: say it there.
+  $(state.phone && state.phone.enabled ? 'phone-msg2' : 'phone-msg').textContent = text;
 }
 
 // The one-time pairing code: GET /api/pair says when it expires, the QR

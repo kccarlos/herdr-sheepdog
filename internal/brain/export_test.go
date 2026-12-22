@@ -1,6 +1,9 @@
 package brain
 
-import "time"
+import (
+	"context"
+	"time"
+)
 
 // QueuedTurns exposes the turn-lock waiter count to the external test
 // package so concurrency tests can synchronise without sleeping.
@@ -48,3 +51,13 @@ func (b *Brain) Recall(query, from string) string { return b.recall(query, from)
 
 // StateNow is the state block the next model call would carry.
 func (b *Brain) StateNow() string { return b.stateNow() }
+
+// MarkDown marks provider's model down on err, as a call that got it would.
+func (b *Brain) MarkDown(provider, model string, err error) {
+	b.markDown(nil, provider, model, AccountProblemOfErr(err), err)
+}
+
+// Summarize is the compaction's model call.
+func (b *Brain) Summarize(ctx context.Context, text string) (string, error) {
+	return b.summarize(ctx, text)
+}

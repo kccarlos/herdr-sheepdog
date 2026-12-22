@@ -128,10 +128,10 @@ func resFail(name, detail, fix string) onboard.Result {
 	return onboard.Result{Name: name, Status: onboard.Fail, Detail: detail, Fix: fix}
 }
 
-// withCommand sets the command that applies r's fix; person marks a fix
-// only the owner can do (a sign-in), never an agent.
-func withCommand(r onboard.Result, command string, person bool) onboard.Result {
-	r.Command, r.Person = command, person
+// withCommand sets the command that applies r's fix and marks it as one only
+// the owner can do (a sign-in, starting herdr-core), never an agent.
+func withCommand(r onboard.Result, command string) onboard.Result {
+	r.Command, r.Person = command, true
 	return r
 }
 
@@ -243,7 +243,7 @@ func CheckHerdrCore(ctx context.Context, o DoctorOptions) onboard.Result {
 	hello, err := client.Hello(ctx)
 	if err != nil {
 		return withCommand(resFail(name, fmt.Sprintf("hc is on PATH, but socket %s does not answer", o.HCSocket),
-			"run: hc server start (or set herdr.hc_socket / SHEEPDOG_HC_SOCKET)"), "hc server start", false)
+			"run: hc server start (or set herdr.hc_socket / SHEEPDOG_HC_SOCKET)"), "hc server start")
 	}
 	if ver := strings.TrimSpace(hello.Version); ver != "" {
 		return resOK(name, fmt.Sprintf("hc on PATH; socket %s answers (v%s)", o.HCSocket, ver))
@@ -645,7 +645,7 @@ func checkClaude(ctx context.Context, o DoctorOptions, pctx probeContext) cliOut
 		return cliOutcome{name: name, state: cliAuthUnknown, result: resWarn(name, "sign-in "+why, "run: claude auth status --json")}
 	}
 	if !claudeLoggedIn(authOut) {
-		return cliOutcome{name: name, state: cliSignedOut, result: withCommand(resWarn(name, "installed, not logged in", "run: claude auth login"), "claude auth login", true)}
+		return cliOutcome{name: name, state: cliSignedOut, result: withCommand(resWarn(name, "installed, not logged in", "run: claude auth login"), "claude auth login")}
 	}
 	if !o.Canary {
 		return cliOutcome{name: name, state: cliReady, result: resOK(name, "logged in (canary skipped)")}
@@ -735,7 +735,7 @@ func checkCodex(ctx context.Context, o DoctorOptions, pctx probeContext) cliOutc
 		return cliOutcome{name: name, state: cliAuthUnknown, result: resWarn(name, "sign-in "+why, "run: codex login status")}
 	}
 	if !codexLoggedIn(authOut) {
-		return cliOutcome{name: name, state: cliSignedOut, result: withCommand(resWarn(name, "installed, not logged in", "run: codex login"), "codex login", true)}
+		return cliOutcome{name: name, state: cliSignedOut, result: withCommand(resWarn(name, "installed, not logged in", "run: codex login"), "codex login")}
 	}
 	if !o.Canary {
 		return cliOutcome{name: name, state: cliReady, result: resOK(name, "logged in (canary skipped)")}
@@ -815,7 +815,7 @@ func checkAgy(ctx context.Context, o DoctorOptions, pctx probeContext) cliOutcom
 	models := parseAgyModels(authOut.Stdout)
 	if authOut.Exit != 0 || len(models) == 0 {
 		if agySignedOut(authOut) {
-			return cliOutcome{name: name, state: cliSignedOut, result: withCommand(resWarn(name, "installed, not logged in", "run agy without arguments and sign in"), "agy", true)}
+			return cliOutcome{name: name, state: cliSignedOut, result: withCommand(resWarn(name, "installed, not logged in", "run agy without arguments and sign in"), "agy")}
 		}
 		return cliOutcome{name: name, state: cliAuthUnknown, result: resWarn(name, "sign-in unknown ("+agyUnreadableReason(authOut)+")", "run agy models in a terminal to check agy")}
 	}

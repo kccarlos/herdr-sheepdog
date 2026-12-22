@@ -79,14 +79,25 @@ func (s *Supervisor) ConversationStartedAt() time.Time {
 // also names the orchestrator's fresh transcript segment when there is a
 // orchestrator. Logs conversation.reset {via, reset_id, at}.
 func (s *Supervisor) ResetConversation(ctx context.Context, via string) (id string, at time.Time, err error) {
+	// Nothing said up to here is relayed or retried any more, by the
+	// daemon or the voice. First, before the slow resets below, and before
+	// the turn in flight is cut off: a claim made until now starts none.
+	s.mu.Lock()
+	s.resets++
+	s.disarmRelayLocked()
+	s.relayedSeq = s.inputSeq
+	s.lastOutcome = nil
+	if last := s.lastInputLocked(); last != nil {
+		last.open = false // words added now are a new input
+	}
+	s.mu.Unlock()
 	// A user turn still running from before the reset (awaitReply's
 	// detached path) must not deliver its reply as a push into the fresh
 	// conversation: mark it dropped, exactly like the daemon shutting
-	// down. This runs first, and not under s.mu below, because
-	// brain.Reset waits for any turn in flight to finish (its own turn
-	// lock) — an utterance blocked in a long tool round would otherwise
-	// make every reset wait for it (or its full turn timeout) instead of
-	// cutting it off at once.
+	// down. This is not under s.mu, because brain.Reset waits for any turn
+	// in flight to finish (its own turn lock) — an utterance blocked in a
+	// long tool round would otherwise make every reset wait for it (or its
+	// full turn timeout) instead of cutting it off at once.
 	s.abandonUtterance()
 	if s.brain != nil {
 		id, err = s.brain.Reset(ctx, via)
@@ -105,8 +116,7 @@ func (s *Supervisor) ResetConversation(ctx context.Context, via string) (id stri
 	s.mu.Lock()
 	s.conversationStartedAt = at
 	s.resetConfirm = nil
-	// An utterance from before the reset is not relayed into the new
-	// conversation (relay.go).
+	// Nor are words heard while the reset ran (relay.go).
 	s.disarmRelayLocked()
 	// No user input recorded before the reset may authorise a
 	// to_supervisor call in the new one (claimInput): bumping the relay

@@ -14,7 +14,7 @@
 | `sheepdog doctor --report` | A redacted diagnostic bundle for a bug report. `--out FILE` writes it (mode 0600); `--lines N` sets the log lines (default 200). |
 | `sheepdog keys set` | Type one API key, `<provider>` = `gemini`, `deepseek`, `anthropic`, `openai` or `openrouter`: hidden as you type, checked with the provider, saved in the env file (0600) only when it works, then a running daemon is restarted. Needs a terminal; `--stdin` reads it from a pipe for a script. `--skip-validate`, `--no-restart`. |
 | `sheepdog agent-guide` | Prints the guide an AI agent follows to set sheepdog up for you ([agent-setup.md](agent-setup.md)), the one that matches this version. |
-| `sheepdog pair` | The QR code the iPhone app scans. `--compact` for a small window, `--plain` for no colour. |
+| `sheepdog pair` | The QR code the iPhone app scans. While phone access is off it asks whether to turn it on. `--compact` for a small window, `--plain` for no colour. |
 | `sheepdog demo` | Three scripted agents, no herdr needed (needs the Gemini key: the one `sheepdog setup` saved, or `GEMINI_API_KEY`). `--port N`, `--no-open`. |
 
 ## Run
@@ -45,6 +45,18 @@ Run and inspect the unattended factory over `herdr-core` ([factory.md](factory.m
 | `sheepdog factory stop` | Stop a started factory project (`[folder]`, optional when only one is running) and its runs. `--config PATH`. |
 
 The factory's own coordinator, worker and reviewer runs use more `sheepdog factory` subcommands, such as `plan apply` and `report ready`. They work only inside a factory run and are refused from your own terminal; `sheepdog factory --help` lists them.
+
+## Ask from Claude Code
+
+Claude Code on the same computer can tell you what your agents are doing. Add Sheepdog to it once, with the daemon running (use your `web.port` if changed):
+
+```sh
+claude mcp add --scope user --transport http sheepdog http://127.0.0.1:7777/mcp
+```
+
+Then ask it "What are my agents doing?". It gets this computer's name (on a Mac often your first name), each agent's name, state and since when, the folder names of every open space and every factory project, also those without an agent, and whether a factory project runs there. Each folder has an id made from its path: it does not show the path, but someone who guesses the path can check the guess. It also gets what kind of thing waits for you (an agent's question or approval, a factory decision or a factory approval), in which folder, and where to answer it. An agent goes by its folder, its kind and a number, or by the name you gave it under `[aliases]` in [config.md](config.md). It never gets session titles, questions, commands, screens or full paths, and it cannot start, approve or answer anything. What it gets goes to Claude Code's AI provider, like the rest of that conversation. To take it out again: `claude mcp remove --scope user sheepdog`.
+
+The address answers only programs on this computer, but for any user of it: whoever is signed in there can ask. Any program that speaks MCP over HTTP can use it.
 
 ## Manage
 

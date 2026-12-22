@@ -50,6 +50,7 @@ type quietWorkerFixture struct {
 
 func newQuietWorkerFixture(t *testing.T, start time.Time) *quietWorkerFixture {
 	t.Helper()
+	parallel(t)
 	ctx := context.Background()
 	srv := hctest.New(t)
 	client := hc.NewClient(srv.Path)
@@ -205,6 +206,7 @@ func TestQuietWorkerWithLiveChildSkipsR21AndR22(t *testing.T) {
 // same quiet screen without a live descendant (none, or zombie only) still
 // triggers R21 at quiet_minutes and R22 after interrupt_seconds.
 func TestQuietWorkerWithoutChildTriggersR21AndR22(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	zero := 0
 	for _, tc := range []struct {
@@ -266,6 +268,7 @@ func TestQuietWorkerWithoutChildTriggersR21AndR22(t *testing.T) {
 // (O24): a timed-out or failed child process read is treated as unknown and
 // leaves the quiet timer working exactly as before (R21 then R22).
 func TestQuietWorkerFailedOrTimedOutChildReadChangesNothing(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	one := 1
 	for _, tc := range []struct {
@@ -397,6 +400,7 @@ func TestQuietWorkerLiveChildSurvivesRestart(t *testing.T) {
 // turns (after idle or via R18 held send), or after a daemon restart, so R21
 // and R22 fire as before.
 func TestQuietWorkerStartupHelperOnlyTriggersR21(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	zero := 0
 
@@ -550,6 +554,7 @@ func TestQuietWorkerStartupHelperOnlyTriggersR21(t *testing.T) {
 // child started 10m after the agent, either directly or as a grandchild under a
 // 2s startup helper, counts as activity and keeps R21 and R22 from firing.
 func TestQuietWorkerChildAndGrandchildAfterStartSkipR21(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	zero := 0
 	cases := []struct {
