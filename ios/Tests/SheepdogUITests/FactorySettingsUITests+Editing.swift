@@ -231,11 +231,14 @@ extension FactorySettingsUITests {
         XCTAssertFalse(reviewRow.staticTexts["6"].exists || (reviewField.value as? String) == "6", "review_rounds (max 5) must clamp at 5, never 6")
     }
 
+    /// A finished project's settings: a failed load and its Try again, no rows, a changed row and a
+    /// stored value that is not allowed, then a change that is saved.
     func testFinishedProjectSettingsStayEditable() throws {
         let heads = #"[{"id":"proj-fin","name":"recipes","goal":"Import recipes","state":"finished","counts":{"done":8},"folder":"~/code/recipes"}]"#
         let stub = try StubDaemon(.computer(name: "Work Mac", agents: "[]", questions: "[]", factory: heads))
         stub.factoryGraphs["proj-fin"] = #"{"protocol":1,"project":"proj-fin","folder":"~/code/recipes","tasks":[]}"#
         wireReadBack(stub, project: "proj-fin", projectName: "recipes")
+        stub.factorySettingsErrors["proj-fin"] = (503, #"{"error":"herdr busy"}"#)
         let host = try stub.start()
         defer { stub.stop() }
 
@@ -245,6 +248,25 @@ extension FactorySettingsUITests {
         tapWhenTappable(scrollToVisible(app, app.buttons["flock.section.done"].firstMatch), "Done fold")
         tapWhenTappable(scrollToVisible(app, app.descendants(matching: .any)["flock.factory.proj-fin"].firstMatch), "recipes head")
         tapWhenTappable(scrollToVisible(app, app.buttons["factoryProject.settings"].firstMatch), "Settings on finished project")
+
+        let loadErr = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Can't load the settings. Trying again.")).firstMatch
+        XCTAssertTrue(loadErr.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'still works.'")).firstMatch.exists)
+        stub.factorySettingsErrors["proj-fin"] = nil
+        stub.factorySettings["proj-fin"] = #"{"protocol":1,"rows":[]}"#
+        tapWhenTappable(app.buttons["factorySettings.retry"].firstMatch, "Retry settings")
+        XCTAssertTrue(loadErr.waitForNonExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["No settings available."].waitForExistence(timeout: 5))
+
+        stub.factorySettings["proj-fin"] = #"{"protocol":1,"rows":[{"name":"max_running","label":"max running","value":"5","default":"3","min":1,"max":20,"top":true},{"name":"ci_stalled_minutes","label":"ci stalled minutes","value":"0","default":"90","min":10,"max":600,"problem":"ci stalled minutes 0: allowed 10–600","top":true}]}"#
+        stub.emitFactoryChanged(project: "proj-fin")
+        let maxRunning = app.descendants(matching: .any)["factorySettings.row.max_running"].firstMatch
+        XCTAssertTrue(maxRunning.waitForExistence(timeout: 10))
+        XCTAssertTrue(maxRunning.staticTexts["changed"].exists)
+        let stalled = scrollToVisible(app, app.descendants(matching: .any)["factorySettings.row.ci_stalled_minutes"].firstMatch)
+        XCTAssertTrue(stalled.staticTexts["not allowed"].exists)
+        XCTAssertTrue(stalled.staticTexts["The stored value 0 is not allowed (allowed 10–600). Change it before the next start."].exists)
+
         tapWhenTappable(scrollToVisible(app, incrementButton(app, name: "max_running", label: "max running")), "+ max running")
         tapWhenTappable(scrollToVisible(app, app.buttons["Change max running"].firstMatch), "Change max running")
         tapWhenTappable(scrollToVisible(app, app.buttons["Save (Recommended)"].firstMatch), "Save on finished project")

@@ -556,8 +556,7 @@ final class IPadFactoryUITests: XCTestCase {
         let app = launch(computers: "Work Mac=\(workHost);Home Mac=\(homeHost);Lab Mac=127.0.0.1:9")
         let allAgentsNav = element(app, "sidebar.allAgents")
         XCTAssertTrue(allAgentsNav.waitForExistence(timeout: 15))
-        expectation(for: NSPredicate(format: "label CONTAINS %@", "2 waiting"), evaluatedWith: allAgentsNav)
-        waitForExpectations(timeout: 15)
+        waitForText(app.descendants(matching: .any), "sidebar.allAgents", "label CONTAINS %@", "2 waiting", timeout: 15)
 
         tapWhenTappable(allAgentsNav, "All agents")
         let allTitle = element(app, "allAgents.title")

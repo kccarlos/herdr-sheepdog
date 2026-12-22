@@ -207,7 +207,13 @@ class LintTests(unittest.TestCase):
     # clock's func sleep, and a trailing marker that leaks to the next line.
     def test_waits(self):
         hits = tr.lint([os.path.join(DATA, "lint")])
-        self.assertEqual([(k, n) for k, _, n, _ in hits], [("sleep", 3), ("yield", 9), ("sleep", 11)])
+        self.assertEqual([(k, n) for k, p, n, _ in hits if p.endswith("WaitsTests.swift")], [("sleep", 3), ("yield", 9), ("sleep", 11)])
+
+    # Catches a wait on an element's label or value that comes back, its predicate on
+    # the line or in a let above, and a hit for exists == false, a comment or waitForText.
+    def test_element_text(self):
+        hits = tr.lint([os.path.join(DATA, "lint")])
+        self.assertEqual([(k, n) for k, p, n, _ in hits if p.endswith("ElementTextUITests.swift")], [("element text", 3), ("element text", 5)])
 
 
 class PollTests(unittest.TestCase):

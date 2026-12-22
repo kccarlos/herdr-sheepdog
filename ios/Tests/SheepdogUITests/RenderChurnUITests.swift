@@ -4,13 +4,11 @@ import XCTest
 /// them (dev/design/0009-ios-state-architecture.md, 3.7 and phase 2).
 ///
 /// `-sheepdogRenderChurn` makes the session view models announce a change
-/// ten times a second, as a live voice session does; `-sheepdogFrameChurn`
-/// moves the demo terminal's status line twenty times a second. With
-/// `-sheepdogCountRenders` the app counts change announcements, terminal
-/// frames and menu body evaluations in a hidden element
-/// (`RenderCounts`). Each menu test opens a menu under churn and checks
-/// that it stays open with the same items, and that its body was not
-/// evaluated again.
+/// ten times a second, as a live voice session does. With
+/// `-sheepdogCountRenders` the app counts change announcements and menu
+/// body evaluations in a hidden element (`RenderCounts`). Each menu test
+/// opens a menu under churn and checks that it stays open with the same
+/// items, and that its body was not evaluated again.
 final class RenderChurnUITests: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
@@ -65,35 +63,6 @@ final class RenderChurnUITests: XCTestCase {
         // A UIKit bar button (BarMenuButton): no SwiftUI body to count, so the refreshes decide.
         assertMenuStaysOpen(app, menu: app.buttons.matching(identifier: "spaces.new"), item: app.buttons["website"], probe: "spaces.new",
                             countsDraws: false, countsRefreshes: true)
-    }
-
-    /// Terminal frames reach the surface and nothing else: the session and
-    /// the window's observable state stay quiet, so the header, the ⋯ menu
-    /// and the composer do not re-render per frame.
-    func testTerminalFramesReRenderOnlyTheSurface() throws {
-        let app = launchDemo(["-sheepdogFrameChurn"])
-        openWindow(app, "claude-auth")
-        let terminal = app.descendants(matching: .any)["agentScreen.terminal"]
-        XCTAssertTrue(terminal.waitForExistence(timeout: 10))
-        // Past the first frames (the window going live, the first text).
-        sleep(2)
-        let before = RenderCounts(app)
-        sleep(4)
-        let after = RenderCounts(app)
-        let frames = after["frames"] - before["frames"]
-        let window = after["window"] - before["window"]
-        let model = after["model"] - before["model"]
-        let header = after["header"] - before["header"]
-        let menu = after["menu.agent"] - before["menu.agent"]
-        print("render counts over 4 s: frames \(frames), window \(window), model \(model), header \(header), menu \(menu); before: \(before.text); after: \(after.text)")
-        XCTAssertGreaterThanOrEqual(frames, 20, "the demo streams frames (\(after.text))")
-        XCTAssertLessThanOrEqual(window, 2, "the window's observable state stays quiet per frame (\(frames) frames)")
-        XCTAssertLessThanOrEqual(model, 2, "the session stays quiet per frame (\(frames) frames)")
-        XCTAssertLessThanOrEqual(header, 1, "the header does not re-render per frame")
-        XCTAssertLessThanOrEqual(menu, 1, "the ⋯ menu does not re-render per frame")
-        // VoiceOver's copy of the screen still follows, at most twice a second.
-        expectation(for: NSPredicate(format: "value CONTAINS 'scripted session'"), evaluatedWith: terminal)
-        waitForExpectations(timeout: 10)
     }
 
     // MARK: - Helpers

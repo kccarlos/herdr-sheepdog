@@ -58,9 +58,8 @@ final class AgentAttentionUITests: XCTestCase {
         openAgentWindow(app, alias: "claude-auth")
         tapWhenTappable(app.navigationBars.buttons.element(boundBy: 0), "Back from claude-auth's window")
         showAgentsPane(app)
-        let read = NSPredicate(format: "value != 'Unread'")
-        expectation(for: read, evaluatedWith: showToggle(app, "claude-auth"))
-        waitForExpectations(timeout: 15)
+        _ = showToggle(app, "claude-auth")
+        waitForText(app.buttons, "flock.agent.claude-auth.toggle", "value != %@", "Unread", timeout: 15)
         XCTAssertFalse(element(app, "flock.agent.claude-auth.unread").exists)
     }
 
