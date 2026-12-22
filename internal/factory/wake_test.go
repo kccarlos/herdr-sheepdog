@@ -123,7 +123,7 @@ func TestReviewerRetriesFailureWakesOnce(t *testing.T) {
 	paths := testPaths(t)
 	repo, _ := initGitRepoWithRemote(t)
 	githubOrigin(t, repo)
-	gh := installFakeGH(t)
+	gh := bindRepoFakeGH(t, repo)
 	eng := newGitTestEngine(t, paths, client)
 	eng.Log = logging.NewJSONLLogger(&bytes.Buffer{})
 	if err := eng.Start(repo, "Goal", 0); err != nil {

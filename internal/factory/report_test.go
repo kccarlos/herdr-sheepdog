@@ -1406,6 +1406,7 @@ func TestCheckOutcomesRejectsEqualsAndNewline(t *testing.T) {
 // output_path and artifact are capped at 500 runes; proofHead reads only
 // regular files inside the worktree's .git dir and never blocks on a FIFO.
 func TestReportReadyProofCleaningCapsAndPathGuard(t *testing.T) {
+	serial(t) // real 300 ms deadline
 	ctx := context.Background()
 	paths := testPaths(t)
 	repo, baseSHA := initGitRepoWithRemote(t)
