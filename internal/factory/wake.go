@@ -155,7 +155,11 @@ func wakeMessage(s flow.State) string {
 				facts = fmt.Sprintf("%q", facts)
 			}
 		}
-		fmt.Fprintf(&b, "- %s: %s%s%s. (wake %s at %s)\n", cmp.Or(w.Task, "project"), w.Why, sep, facts, w.Key, w.At.Format(time.RFC3339))
+		end := "."
+		if strings.HasSuffix(facts, ".") {
+			end = ""
+		}
+		fmt.Fprintf(&b, "- %s: %s%s%s%s (wake %s at %s)\n", cmp.Or(w.Task, "project"), w.Why, sep, facts, end, w.Key, w.At.Format(time.RFC3339))
 	}
 	return b.String() + untoldSettings(s) + flow.CoordWakeEnd
 }

@@ -373,7 +373,114 @@ test('two presses save once, and a saved key does not stay in the page', async (
   assert.equal(focused, 'title');
 });
 
-test('Assistants: the command names the daemon\'s port and computer, and Copy says how it went', async () => {
+const link = 'https://x/voice#pair=1&n=home-server';
+const pairing = (opens, more) => ({ link, opens: opens + ':7777', via: ['lan', 'tailscale'], expires: '2999-01-01T00:00:00Z', ...more });
+const choose = async (group, id) => { for (const el of ['use-browser', 'use-app', 'way-lan', 'way-tailscale']) if (el.startsWith(group)) els[el].checked = el === id; els[id].dispatchEvent(new Event('change')); await settle(); };
+const pairShown = () => ({ qr: (/via=\w+/.exec(els.qr.src) || [''])[0], opens: els['code-opens'].textContent, warned: !hidden('step-warning'), cert: !hidden('tsnet-box'), ways: !hidden('ways') });
+
+test('the code opens the address of the choice, and a choice never makes a new code', async () => {
+  Object.assign(answers, { '/api/pair': pairing('100.101.102.103'), '/api/pair?via=lan': pairing('192.168.1.20'), '/api/pair?via=tailscale': pairing('100.101.102.103') });
+  await change({ phone: { enabled: true, tailscale: true, addresses: [{ kind: 'lan', url: 'https://192.168.1.20:7777' }] } }); // it closes nothing: Phone is open from before
+  if (hidden('phone-body')) await press('phone-show');
+  await choose('use', 'use-browser');
+  asked.length = 0;
+  assert.deepEqual(pairShown(), { qr: 'via=tailscale', opens: 'Opens 100.101.102.103', warned: true, cert: true, ways: true });
+  assert.equal(els['step-done'].textContent, 'The phone says “Connected to home-server”');
+  await choose('way', 'way-lan');
+  assert.deepEqual(pairShown(), { qr: 'via=lan', opens: 'Opens 192.168.1.20', warned: true, cert: true, ways: true });
+  await choose('use', 'use-app');
+  assert.deepEqual([pairShown().qr, pairShown().ways, pairShown().cert, hidden('steps-app'), hidden('steps-browser')], ['', false, true, false, true]);
+  await choose('use', 'use-browser');
+  assert.equal(pairShown().qr, 'via=lan', 'the way picked is forgotten');
+  answers['/api/pair?via=tailscale'] = pairing('home-server.tail1234.ts.net', { trusted: true });
+  await choose('way', 'way-tailscale');
+  assert.deepEqual(pairShown(), { qr: 'via=tailscale', opens: 'Opens home-server.tail1234.ts.net', warned: false, cert: true, ways: true });
+  assert.ok(!asked.some((p) => p.includes('new=1')), 'a choice made a new code');
+  assert.ok(hidden('get-tailscale'));
+});
+
+test('without Tailscale only the Wi-Fi is offered, with how to get it', async () => {
+  const wifi = pairing('192.168.1.20', { via: ['lan'] });
+  Object.assign(answers, { '/api/pair': wifi, '/api/pair?via=lan': wifi });
+  Object.assign(state.phone, { addresses: [], tailscale: false }); // the computer's addresses changed: drawn again without a press
+  await refresh();
+  assert.deepEqual([pairShown().qr, hidden('way-tailscale-box'), hidden('get-tailscale'), pairShown().cert], ['via=lan', true, false, false]);
+});
+
+const boxes = () => [els['phone-connected'].textContent, hidden('code-box'), hidden('not-yours')];
+const usedBy = (code_id, device_id, ...devices) => ({ devices, paired: { code_id, device_id } });
+
+test('only the phone that used this code is named, also one paired before; Remove it shows a new code', async () => {
+  const [old, laptop] = [{ id: 'a', name: 'Old phone' }, { id: 'b', name: 'Laptop' }];
+  const now = (code_id) => { for (const q of ['', '?via=lan', '?new=1']) answers['/api/pair' + q] = pairing('192.168.1.20', { via: ['lan'], code_id }); };
+  now('c1');
+  answers['/api/devices'] = usedBy('c0', 'a', old);
+  await press('phone-show');
+  await press('phone-show');
+  answers['/api/devices'] = usedBy('c0', 'b', old, laptop); // it came in by another code
+  await refresh();
+  assert.deepEqual(boxes(), ['', false, true]);
+  answers['/api/devices'] = usedBy('c1', 'a', old, laptop); // paired before: it keeps its id
+  await refresh();
+  assert.deepEqual(boxes(), ['✓ Old phone is connected', true, false]);
+  answers['/api/devices'] = usedBy('c9', 'b', old, laptop); // then another pairs, with another code
+  await refresh();
+  assert.deepEqual(boxes(), ['✓ Old phone is connected', true, false], 'forgotten, and its spent code shown again');
+  answers['/api/devices/a'] = 'away';
+  await press('remove-new');
+  assert.deepEqual([...boxes(), els['remove-msg'].textContent], ['✓ Old phone is connected', true, false, 'Not removed: it is still connected. Try again.']);
+  asked.length = 0;
+  answers['/api/devices/a'] = {};
+  now('c2');
+  const removed = press('remove-new');
+  answers['/api/devices'] = usedBy('c1', 'a', laptop);
+  await removed;
+  assert.equal(asked.filter((p) => p === '/api/pair').length, 1, 'the spent code stays');
+  assert.deepEqual([asked.includes('/api/devices/a'), asked.includes('/api/devices/b'), ...boxes(), els['remove-msg'].textContent, focused], [true, false, '', false, true, '', 'new-code']);
+});
+
+test('no code says why and can be tried again', async () => {
+  answers['/api/pair?new=1'] = 'away';
+  await press('new-code');
+  assert.deepEqual([hidden('code-box'), hidden('code-failed'), els['code-error'].textContent], [true, false, 'No code: Sheepdog did not answer.']);
+  answers['/api/pair?new=1'] = { via: ['lan'], error: 'this computer has no such address' };
+  await press('code-again');
+  assert.deepEqual([hidden('code-failed'), els['code-error'].textContent], [false, 'No code: this computer has no such address']);
+  answers['/api/pair?new=1'] = 'never'; // it takes the request and never answers
+  await press('code-again');
+  assert.deepEqual([hidden('code-failed'), els['code-error'].textContent], [false, 'No code: Sheepdog did not answer.']);
+  answers['/api/pair?new=1'] = answers['/api/pair'];
+  await press('code-again');
+  assert.deepEqual([hidden('code-box'), hidden('code-failed')], [false, true]);
+});
+
+test('a late answer does not replace the newer choice', async () => {
+  Object.assign(answers, { '/api/pair': pairing('100.101.102.103'), '/api/pair?via=tailscale': pairing('100.101.102.103') });
+  await choose('way', 'way-tailscale');
+  let late;
+  answers['/api/pair'] = new Promise((done) => { late = done; });
+  await choose('way', 'way-lan');
+  answers['/api/pair'] = pairing('100.101.102.103');
+  await choose('way', 'way-tailscale');
+  late(pairing('192.168.1.20', { via: ['lan'] }));
+  await settle();
+  await refresh(); // drawn again from what the page holds
+  els['tsnet-on'].dispatchEvent(new Event('change'));
+  await settle();
+  assert.deepEqual([pairShown().qr, pairShown().opens, hidden('way-tailscale-box')], ['via=tailscale', 'Opens 100.101.102.103', false]);
+});
+
+test('why there is no certificate stays on the page', async () => {
+  Object.assign(answers, { '/api/pair': pairing('100.101.102.103'), '/api/setup/tailscale_https': { error: 'HTTPS is off for your tailnet' } });
+  await choose('way', 'way-tailscale');
+  els['tsnet-on'].checked = true;
+  els['tsnet-on'].dispatchEvent(new Event('change'));
+  await settle();
+  await refresh();
+  assert.deepEqual([els['tsnet-note'].textContent, els['tsnet-on'].checked], ['Not turned on: HTTPS is off for your tailnet', false]);
+});
+
+test('Claude Code: the command names the daemon\'s port and computer, and Copy says how it went', async () => {
   const how = async (more) => { Object.assign(answers, more); state.boot += '+'; await refresh(); };
   await how({ '/api/state': 'away' });
   assert.equal(hidden('row-assistants'), true, 'a command without an address');
@@ -383,9 +490,9 @@ test('Assistants: the command names the daemon\'s port and computer, and Copy sa
   const loads = asked.filter((p) => p === '/api/state').length;
   await refresh();
   assert.equal(asked.filter((p) => p === '/api/state').length, loads, 'asked again in vain');
-  assert.deepEqual([hidden('row-assistants'), hidden('assistants-body'), els['assistants-show'].textContent, els['cc-computer'].textContent], [false, true, 'Show', 'Studio']);
+  assert.deepEqual([hidden('row-assistants'), els['h-assistants'].textContent, hidden('assistants-body'), els['assistants-show'].textContent, els['cc-computer'].textContent], [false, 'Claude Code', true, 'Show', 'Studio']);
   await press('assistants-show');
-  assert.equal(hidden('assistants-body'), false);
+  assert.deepEqual([hidden('assistants-body'), els['cc-box'].open], [false, true]);
 
   const copied = [];
   Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { clipboard: { writeText: async (t) => { copied.push(t); } } } });
@@ -399,31 +506,30 @@ test('Assistants: the command names the daemon\'s port and computer, and Copy sa
   await press('assistants-show');
 });
 
-test('Assistants: no gateway, the row is there and the gateway part is not; the daemon is not asked again', async () => {
+test('Assistants: with no gateway the row is for Claude Code; the daemon is not asked again', async () => {
   answers['/api/assistants'] = { http: 503, code: 'files_damaged' };
   state.boot += '+';
   await refresh();
-  assert.deepEqual([hidden('claude-web'), hidden('claude-code'), hidden('assistants-show'), els['assistants-code'].textContent], [true, false, false, 'sheepdog doctor'], 'a damaged list');
+  assert.deepEqual([hidden('claude-web'), hidden('claude-code'), els['h-assistants'].textContent, els['assistants-code'].textContent], [true, false, 'AI personal assistants', 'sheepdog doctor'], 'a damaged list');
   answers['/api/assistants'] = { http: 503, code: 'off' };
   state.boot += '+';
   await refresh();
   const before = asked.filter((p) => p === '/api/assistants').length;
   await refresh();
-  assert.equal(els['assistants-what'].textContent, 'Ask Claude Code what your agents are doing.');
-  assert.deepEqual([hidden('row-assistants'), hidden('claude-code'), hidden('claude-web'), els['assistants-code'].textContent, asked.filter((p) => p === '/api/assistants').length], [false, false, true, '', before]);
+  assert.deepEqual([els['h-assistants'].textContent, els['assistants-what'].textContent, hidden('claude-code'), hidden('claude-web'), els['assistants-code'].textContent, asked.filter((p) => p === '/api/assistants').length], ['Claude Code', 'Ask Claude Code what your agents are doing.', false, true, '', before]);
 });
 
 test('Assistants: consent, link, connected, and Disconnect; a refresh changes no open step', async () => {
   const link = 'https://gateway.test/start/k/one';
-  const list = (request, ...ids) => { answers['/api/assistants'] = { computer: 'Studio', host: 'gateway.test', request, connections: ids.map((id) => ({ id, assistant: 'claude', since: '2026-12-22T10:42:00Z' })) }; };
+  const list = (request, ...ids) => { answers['/api/assistants'] = { computer: 'Studio', host: 'gateway.test', offers: ['claude'], request, connections: ids.map((id) => ({ id, assistant: 'claude', since: '2026-12-22T10:42:00Z' })) }; };
   const steps = () => ['ask', 'link', 'on'].filter((s) => !hidden('assistants-' + s)).join();
   const opened = () => asked.filter((p) => p === '/api/assistants/open').length;
   list();
   state.boot += '+';
   await refresh();
-  assert.deepEqual([hidden('claude-web'), hidden('claude-code'), els['assistants-show'].textContent, els['assistants-what'].textContent], [false, false, 'Show', 'Ask Claude Code or Claude on the web what your agents are doing.']);
+  assert.deepEqual([hidden('claude-web'), hidden('claude-code'), els['assistants-show'].textContent, els['assistants-what'].textContent], [false, false, 'Show', 'Ask Claude what your agents are doing.']);
   await press('assistants-show');
-  assert.deepEqual([steps(), els['assistants-host'].textContent, opened()], ['ask', 'gateway.test', 0], 'nothing opens before the consent');
+  assert.deepEqual([steps(), els['assistants-host'].textContent, opened(), els['cc-box'].open, hidden('assistants-pick'), hidden('assistants-choice-grok')], ['ask', 'gateway.test', 0, false, true, true], 'nothing opens before the consent');
   answers['/api/assistants/open'] = { http: 503, error: 'the gateway is not answering' };
   await press('assistants-go');
   await refresh();
@@ -433,20 +539,30 @@ test('Assistants: consent, link, connected, and Disconnect; a refresh changes no
   await press('assistants-go');
   await refresh();
   assert.deepEqual([steps(), els['assistants-open'].href, els['assistants-msg'].textContent, focused], ['link', link, 'Waiting for you to press Allow…', 'assistants-open']);
+  for (const [cls, want] of [['computer', 'Studio'], ['address', 'https://gateway.test/c/']]) assert.deepEqual([...new Set(els['claude-web'].querySelectorAll('.a-' + cls).map((e) => e.textContent))], [want]);
+  assert.deepEqual([els['assistants-way'].classes.has('on'), hidden('assistants-app')], [false, true]);
   list({ opened_at: 'now', ended: 'declined' });
   await refresh();
-  assert.deepEqual([hidden('assistants-links'), hidden('assistants-retry')], [true, false], 'a dead link is still offered');
+  assert.deepEqual([hidden('assistants-links'), hidden('assistants-retry'), focused], [true, false, 'assistants-retry'], 'a dead link is still offered, or has the focus');
   list({ opened_at: 'then' });
   await press('assistants-retry');
   assert.deepEqual([hidden('assistants-links'), hidden('assistants-retry'), opened()], [false, true, 3]);
   list(undefined, 'c1');
   await refresh();
-  assert.deepEqual([steps(), els['assistants-line'].textContent, els['assistants-who'].textContent, els['assistants-name'].textContent], ['on', '✓ Claude on the web', 'Claude', 'Studio']);
+  assert.deepEqual([steps(), els['assistants-line'].textContent, els['assistants-again'].textContent, hidden('assistants-item-claude'), hidden('assistants-item-grok'), els['assistants-way'].classes.has('on')], ['on', '✓ Claude', 'Connect again', false, true, true]);
   await press('assistants-again');
   assert.deepEqual([steps(), hidden('assistants-replaces')], ['ask', false]);
   list({ opened_at: 'now' }, 'c1');
   await press('assistants-go');
   assert.equal(steps(), 'link', 'the old connection is no success');
+  list({ assistant: 'claude', opened_at: 'now', ended: 'used' });
+  await refresh();
+  const now = Date.now;
+  Date.now = () => now() + 61000;
+  await refresh();
+  Date.now = now;
+  assert.equal(els['assistants-msg'].textContent, 'Claude did not finish, and the old connection has ended.');
+  list(undefined, 'c1');
   await press('assistants-show');
   await press('assistants-show');
   assert.equal(steps(), 'on', 'Disconnect is out of reach while a sign-in is open');
@@ -462,17 +578,71 @@ test('Assistants: consent, link, connected, and Disconnect; a refresh changes no
     await refresh();
     answers['DELETE /api/assistants/c1'] = answer;
     list(undefined, ...left);
-    await press('assistants-off');
-    assert.match(question, /^Disconnect Claude from Studio\?/);
+    await press('assistants-off-claude');
+    assert.match(question, /^Disconnect Claude from Studio\?.*waiting plans are declined/);
     assert.match(els['assistants-msg'].textContent, want);
     assert.equal(steps(), step);
   }
 });
 
+test('Assistants: with more than one offered the person chooses first; each has its own line and Disconnect', async () => {
+  const list = (request, ...who) => { answers['/api/assistants'] = { computer: 'Studio', host: 'gateway.test', offers: ['claude', 'grok', 'muse'], request, connections: who.map((assistant) => ({ id: assistant + '1', assistant, since: '2026-12-22T10:42:00Z' })) }; };
+  const steps = () => ['ask', 'link', 'on'].filter((s) => !hidden('assistants-' + s)).join();
+  const words = () => [...new Set(els['claude-web'].querySelectorAll('.a-name').map((e) => e.textContent)), els['assistants-from'].textContent].join();
+  const last = () => sent.filter(([p]) => p === '/api/assistants/open').at(-1)[1];
+  const choose = async (id) => { els['assistants-is-' + id].dispatchEvent(new Event('change')); await settle(); };
+  const lines = () => ['claude', 'grok', 'muse'].filter((id) => els['assistants-links'].querySelectorAll('.for-' + id).some((li) => !li.classes.has('hidden'))).join();
+  answers['/api/assistants/open'] = { link: 'https://gateway.test/start/k/two' };
+  list();
+  state.boot += '+';
+  await refresh();
+  if (hidden('assistants-body')) await press('assistants-show');
+  assert.equal(els['assistants-what'].textContent, 'Ask Claude, Grok or Muse what your agents are doing.');
+  list(undefined, 'claude');
+  await refresh();
+  assert.deepEqual([steps(), els['assistants-what'].textContent, els['assistants-again'].textContent, hidden('assistants-item-grok')], ['on', '', 'Connect another', true]);
+  await press('assistants-again');
+  assert.deepEqual([steps(), hidden('assistants-pick'), hidden('assistants-replaces'), words()], ['ask', false, true, 'Grok,Grok'], 'not the first that is missing');
+  list(undefined, 'claude', 'grok'); // on another device
+  await refresh();
+  assert.deepEqual([words(), hidden('assistants-replaces')], ['Grok,Grok', false], 'the choice changed by itself');
+  list(undefined, 'claude');
+  await refresh();
+  await choose('claude');
+  assert.deepEqual([hidden('assistants-replaces'), words()], [false, 'Claude,Claude']);
+  await choose('muse');
+  await refresh();
+  assert.equal(words(), 'Muse,Muse', 'a refresh changes the choice');
+  await choose('grok');
+  assert.match(els['assistants-plan'].textContent, /Premium/);
+  list({ assistant: 'grok', opened_at: 'now' }, 'claude');
+  await press('assistants-go');
+  assert.deepEqual([steps(), last(), words(), lines()], ['link', { assistant: 'grok' }, 'Grok,Grok', 'grok']);
+  assert.equal(hidden('assistants-app'), false);
+  await press('assistants-retry');
+  assert.deepEqual(last(), { assistant: 'grok' }, 'Start again connects another one');
+  list(undefined, 'grok', 'claude');
+  await refresh();
+  assert.deepEqual([steps(), els['assistants-line'].textContent, hidden('assistants-item-grok'), hidden('assistants-item-muse')], ['on', '✓ Claude, Grok', false, true]);
+  await press('assistants-again');
+  assert.equal(words(), 'Muse,Muse', 'the last choice stays after it connected');
+  list(undefined, 'grok', 'claude', 'muse');
+  await press('assistants-show');
+  await press('assistants-show');
+  assert.equal(els['assistants-again'].textContent, 'Replace one');
+  let question = '';
+  globalThis.confirm = (q) => { question = q; return true; };
+  answers['DELETE /api/assistants/grok1'] = {};
+  list(undefined, 'claude');
+  await press('assistants-off-grok');
+  assert.match(question, /^Disconnect Grok from/);
+  assert.deepEqual([steps(), els['assistants-msg'].textContent, focused, asked.filter((p) => /assistants\/\w+1$/.test(p)).at(-1)], ['on', 'Disconnected.', 'assistants-copy', '/api/assistants/grok1']);
+});
+
 test('Assistants: another page may show the same steps, with its own fetch', async () => {
   const { mountAssistants } = await import('../static/assistants.js');
   const mine = new El('div'), saved = { ...els }, calls = [];
-  const flow = mountAssistants(mine, { fetch: async (path) => { calls.push(path); return { status: 200, json: async () => ({ computer: 'Studio', host: 'gateway.test', connections: [] }) }; } });
+  const flow = mountAssistants(mine, { fetch: async (path) => { calls.push(path); return { status: 200, json: async () => ({ computer: 'Studio', host: 'gateway.test', offers: ['claude'], connections: [] }) }; } });
   assert.equal(flow.row(), null, 'a row before the first answer');
   await flow.load();
   assert.deepEqual([calls, flow.row().line, flow.inUse(), hidden('assistants-ask')], [['/api/assistants'], '', false, false]);
@@ -480,7 +650,7 @@ test('Assistants: another page may show the same steps, with its own fetch', asy
 });
 
 test('Assistants: a first visit shows the rows once one is connected, and Revoke points to it', async () => {
-  answers['/api/assistants'] = { computer: 'Studio', connections: [{ id: 'c1', assistant: 'claude', since: '2026-12-22T10:42:00Z' }] };
+  answers['/api/assistants'] = { computer: 'Studio', offers: ['claude'], connections: [{ id: 'c1', assistant: 'claude', since: '2026-12-22T10:42:00Z' }] };
   answers['/api/devices'] = { devices: [] };
   Object.assign(state, { boot: state.boot + '+', phone: { enabled: false, addresses: [] }, service: { supported: true }, voice: { provider: 'gemini', setup_needed: true } });
   await refresh();
@@ -490,5 +660,5 @@ test('Assistants: a first visit shows the rows once one is connected, and Revoke
   let question = '';
   globalThis.confirm = (q) => { question = q; };
   els.devices.all().find((e) => e.textContent === 'Revoke').click();
-  assert.match(question, /look at Assistants/);
+  assert.match(question, /AI personal assistant it connected stays/);
 });

@@ -39,8 +39,8 @@ export function newIdempotencyKey() {
 }
 
 /** Browser tab title with waiting-question count when > 0. */
-export function pageTitle(waitingCount) {
-  return waitingCount > 0 ? `(${waitingCount}) sheepdog voice` : 'sheepdog voice';
+export function pageTitle(waitingCount, name = 'sheepdog voice') {
+  return waitingCount > 0 ? `(${waitingCount}) ${name}` : name;
 }
 
 /**
@@ -115,10 +115,18 @@ export function createApprovals({
   function cards(app) {
     const open = openQuestions(app);
     const ids = new Set(open.map((q) => q.id));
+    // One read missed it: it was not answered elsewhere after all.
+    phases = Object.fromEntries(Object.entries(phases).filter(([id, p]) => !(p.elsewhere && ids.has(id))));
     const lingering = Object.entries(phases)
       .filter(([id, p]) => !ids.has(id) && (p.phase === 'answered' || p.phase === 'gone' || p.phase === 'sending'))
       .map(([, p]) => p.pending);
     return [...lingering, ...open].map((pending) => ({ pending, ...phaseOf(pending.id) }));
+  }
+
+  /** A question that was on the screen and is not open any more: it stays a
+   * moment without its options, so the next one never comes under a finger. */
+  function settle(q) {
+    if (phaseOf(q.id).phase === 'open') phases = { ...phases, [q.id]: { phase: 'gone', message: GONE, pending: q, at: now(), elsewhere: true } };
   }
 
   function prune(app) {
@@ -134,7 +142,7 @@ export function createApprovals({
     notify();
   }
 
-  return { answer, cards, prune, busy };
+  return { answer, cards, prune, settle, busy };
 }
 
 /** Renders the stack of open / lingering question cards as escaped HTML. */

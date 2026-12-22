@@ -4,14 +4,14 @@
 
 # Documentation
 
-**For people who use Sheepdog. New here? Read the overview, then the quick start.**
+**For people who use Sheepdog. New here? Read the quick start.**
 
 ## Start
 
 | Page | Read it to |
 |---|---|
-| [overview.md](overview.md) | See what Sheepdog does and how the parts fit together |
-| [quick-start.md](quick-start.md) | Go from nothing to your first spoken answer |
+| [Front page](https://kccarlos.github.io/herdr-sheepdog/) | See what Sheepdog does |
+| [quick-start.md](quick-start.md) | Check which agents work, and go from nothing to your first spoken answer |
 | [agent-setup.md](agent-setup.md) | Let your coding agent set Sheepdog up (the page the agent follows; also `sheepdog agent-guide`) |
 | [install.md](install.md) | Install another way, update, or uninstall |
 
@@ -19,8 +19,7 @@
 
 | Page | Read it to |
 |---|---|
-| [phone.md](phone.md) | Install the iPhone app, pair it, get notifications and answer your agents |
-| [ipad.md](ipad.md) | Use the iPad's room: agents side by side, windows and keyboard shortcuts |
+| [phone.md](phone.md) | Install the iPhone and iPad app, pair it, get notifications and answer your agents |
 | [show-screen.md](show-screen.md) | See and control your Mac's screen from your iPhone or iPad |
 | [mac.md](mac.md) | Use the Sheepdog panel in herdr-app and talk through Sheepdog.app |
 | [browser.md](browser.md) | Talk from a browser, on Linux, Android or any computer |
@@ -44,7 +43,6 @@
 
 | Page | Read it to |
 |---|---|
-| [faq.md](faq.md) | Get quick answers |
 | [troubleshooting.md](troubleshooting.md) | Fix a problem from what you see |
 
 ## Trust

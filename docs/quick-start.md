@@ -3,7 +3,8 @@
 **From nothing to your first spoken answer from your agents, in about ten minutes.**
 
 Needs: a Mac with Apple silicon, or Linux on x86-64 or ARM64; herdr, with a
-coding agent running in it; a microphone (in a browser, the iPhone app or
+coding agent running in it
+([which agents work](#which-agents-work)); a microphone (in a browser, the iPhone app or
 Sheepdog.app); and one API key for the voice. A free Gemini key from
 <https://aistudio.google.com/apikey> is enough to try it; for daily use, add a DeepSeek or Anthropic key
 ([Models](models.md#starting-points-on-the-setup-page)).
@@ -104,7 +105,7 @@ In herdr, start a coding agent in a pane (`claude`, `codex` or `agy`), never
 with a flag that approves everything ([safety.md](safety.md)). Sheepdog follows
 it by itself.
 
-Now connect: press **Connect** on the voice page and allow the microphone, tap
+Now connect: press **Talk** on the web page (`sheepdog open`) and allow the microphone, tap
 the orb in the iPhone app, or press **Talk** in the Mac panel. Then say "What are my agents doing?"
 
 It names who needs you first, then who finished. That is the whole setup. Try
@@ -128,8 +129,8 @@ sheepdog demo
 ```
 
 The demo never touches herdr or real agents, runs on its own port (7778 or the
-next free one), and is safe next to a running Sheepdog. Press **Connect** on the
-page it opens and talk. Ctrl-C ends it.
+next free one), and is safe next to a running Sheepdog. Press **Talk** on the
+page it opens and speak. Ctrl-C ends it.
 
 ## If something stalls
 
@@ -148,3 +149,14 @@ page it opens and talk. Ctrl-C ends it.
 - [Use it away from home](remote-access.md) with Tailscale.
 - [Choose other models](models.md).
 - [Hand bigger work to the factory](factory.md).
+
+## Which agents work
+
+Claude Code, Codex and agy (Antigravity CLI), also in the
+[factory](factory.md). Sheepdog answers an omp (oh-my-pi) question only when it
+has a single choice, Yes or No included; checkboxes, typed answers and several
+questions wait for you in the terminal. On herdr-core it also recognises
+`gemini`, `opencode` and `pi`, but cannot yet rename or close a space, use
+worktrees or rename an agent.
+
+No agents yet? `sheepdog demo` or the iPhone app's demo.

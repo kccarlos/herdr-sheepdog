@@ -7,42 +7,72 @@ const show = (id, on) => $(id).classList.toggle('hidden', !on);
 const time = (t) => new Date(t).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 const sentence = (t) => t[0].toUpperCase() + t.slice(1).replace(/\.$/, '') + '.';
 const MIN = 60000;
-const NAMES = { claude: 'Claude' };
-const name = (id) => NAMES[id] || id;
+const LOOK = 'Check that the page names <b class="a-computer"></b>, then press <b>Allow</b>.';
+// By the daemon's names. An install link fills Claude's form; for the others the gateway's page shows an address to copy.
+const KNOWN = {
+  claude: {
+    name: 'Claude', note: 'claude.ai',
+    plan: 'Claude Free allows one custom connector. On Team or Enterprise, an Owner must add it.',
+    steps: ['Press <b>Continue to Claude</b>.', 'Claude warns about a filled-in form and an unverified connector. Both are normal if the address begins with <b class="a-address"></b>.', 'Press <b>Continue</b>, <b>Confirm and add</b>, then <b>Connect</b>.', LOOK],
+    late: 'In Claude, press Confirm and add, then Connect',
+  },
+  grok: {
+    name: 'Grok', note: 'Grok Bot or grok.com', app: true,
+    plan: 'Grok Bot needs an X Subscription: Premium, Super or Ultra. On Business or Enterprise, an admin must allow it first.',
+    steps: ['Press <b>Continue</b>, then copy the address.', 'Paste it in Grok Bot under <b>Connect apps</b>, or on grok.com under <b>Connectors</b>. The page says where.', 'Sign in from there. ' + LOOK],
+    late: 'Add the address in Grok, then sign in from there',
+  },
+  muse: {
+    name: 'Muse', note: 'by Meta', app: true,
+    plan: '',
+    steps: ['Press <b>Continue</b>, then copy the address.', 'In Muse, ask for a custom connector at that address. The page has the words.', 'Sign in from there. ' + LOOK],
+    late: 'Add the address in Muse, then sign in from there',
+  },
+};
+const IDS = Object.keys(KNOWN);
+const name = (id) => (KNOWN[id] ? KNOWN[id].name : id);
+const names = (a) => IDS.filter((id) => a.connections.some((c) => c.assistant === id)).map(name).join(', ');
 const QUESTION = 'What are my agents doing?';
 const ENDED = new Map([
   ['declined', 'You pressed “Not this one”. Nothing was connected.'],
   ['pages', 'The sign-in page was opened 10 times today. Wait a day, or start again and use the browser that opened the link.'],
 ]);
 
+const each = (f) => IDS.map((id) => f(id, KNOWN[id])).join('');
 const STEPS = `
-<h4>Claude on the web</h4>
+<div id="assistants-way" class="way" aria-hidden="true"><span id="assistants-from"></span><i></i><img src="/static/logo-color.svg" alt=""><i></i><span class="a-computer"></span></div>
 <div id="assistants-ask" class="hidden">
-  <p><b>Claude gets</b> the names of this computer, your folders, agents and factory projects, their state and since when, what kind of thing waits for you, and whether a factory project runs in a folder. For a plan it sent, also how far it is: after you start it, the agent’s state, or each task’s title, step and pull request link. Never your screens, commands or questions.</p>
-  <p><b>It can</b> send you a plan. The plan waits in the iPhone or iPad app until you press Start or Decline.</p>
-  <p><b>It cannot</b> start, approve or answer anything.</p>
-  <p><b>On the way</b> it passes through <b id="assistants-host"></b>. Whoever runs that gateway can read it.</p>
-  <p id="assistants-replaces">Claude is connected already. When you press Allow, the old connection ends.</p>
-  <p class="small muted">Claude Free allows one custom connector. On Team or Enterprise, an Owner must add it.</p>
-  <button id="assistants-go" class="actions">Continue</button>
+  <fieldset id="assistants-pick" class="pick"><legend>Which AI personal assistant?</legend>
+    <div class="preset-grid">${each((id, k) => `
+      <label id="assistants-choice-${id}" class="preset"><input type="radio" name="assistant" id="assistants-is-${id}"><span class="p-label">${k.name}</span><span class="p-note">${k.note}</span></label>`)}
+    </div>
+  </fieldset>
+  <dl class="gives">
+    <div><dt>Gets</dt><dd>The names of this computer, your folders, agents and factory projects, their state and since when, what kind of thing waits for you, and whether a factory project runs in a folder. For a plan it sent, also how far it is: after you start it, the agent’s state, or each task’s title, step and pull request link.</dd></div>
+    <div><dt>Can</dt><dd>Send you a plan. It waits in the iPhone or iPad app until you press Start or Decline.</dd></div>
+    <div><dt>Never</dt><dd>Your screens, commands or questions.</dd></div>
+    <div><dt>Cannot</dt><dd>Start, approve or answer anything.</dd></div>
+    <div><dt>On the way</dt><dd>It passes through <b id="assistants-host"></b>. Whoever runs that gateway can read it.</dd></div>
+  </dl>
+  <p id="assistants-replaces"><span class="a-name"></span> is connected already. When you press Allow, the old connection ends.</p>
+  <p id="assistants-plan" class="small muted"></p>
+  <button id="assistants-go" class="wide">Continue</button>
 </div>
 <div id="assistants-link" class="hidden">
-  <div id="assistants-links">
-    <p>Open this in the browser where you use Claude. It works once, for 15 minutes.</p>
-    <div class="row"><a class="button" id="assistants-open" href="#" target="_blank" rel="noopener">Open the sign-in page</a><button id="assistants-copy-link">Copy link</button></div>
-    <p class="small muted">Only for you: whoever opens it can connect their own Claude.</p>
-    <ol>
-      <li>Press <b>Continue to Claude</b>.</li>
-      <li>Claude warns about a filled-in form and an unverified connector. Both are normal if the address begins with <b id="assistants-address"></b>.</li>
-      <li>Press <b>Continue</b>, <b>Confirm and add</b>, then <b>Connect</b>.</li>
-      <li>Check that the page names <b id="assistants-page"></b>, then press <b>Allow</b>.</li>
-    </ol>
-  </div>
+  <ol id="assistants-links" class="guide">
+    <li>Open this in the browser where you use <span class="a-name"></span>.<span id="assistants-app"> If you use the app, take your default browser.</span> It works once, for 15 minutes.
+      <div class="row"><a class="button" id="assistants-open" href="#" target="_blank" rel="noopener">Open the sign-in page</a><button id="assistants-copy-link">Copy link</button></div>
+      <p class="small muted">Only for you: whoever opens it can connect their own <span class="a-name"></span>.</p></li>${each((id, k) => k.steps.map((t) => `
+    <li class="for-${id}">${t}</li>`).join(''))}
+  </ol>
 </div>
 <div id="assistants-on" class="hidden">
-  <p><span id="assistants-who"></span> is connected to <b id="assistants-name"></b>. Not you? Disconnect it.</p>
-  <p>Ask there: “What are my agents doing?”</p>
-  <div class="row"><button id="assistants-copy">Copy the question</button><button id="assistants-again">Connect again</button><button id="assistants-off">Disconnect</button></div>
+  <p>Ask there:</p><div class="copy"><span>${QUESTION}</span><button id="assistants-copy">Copy</button></div>
+  <p>Not you? Disconnect it.</p>
+  <ul class="devices" aria-label="Connected AI personal assistants">${each((id, k) => `
+    <li id="assistants-item-${id}"><span class="name" id="assistants-name-${id}">${k.name}</span><span class="meta" id="assistants-since-${id}"></span><button id="assistants-off-${id}" aria-describedby="assistants-name-${id}">Disconnect</button></li>`)}
+  </ul>
+  <button id="assistants-again"></button>
 </div>
 <p id="assistants-msg" class="result" aria-live="polite"></p>
 <button id="assistants-retry" class="hidden">Start again</button>
@@ -55,10 +85,11 @@ export function row(a) {
   const [c] = a.connections;
   const other = a.request && !a.request.ended;
   return {
-    line: c ? '✓ ' + name(c.assistant) + ' on the web' : '',
+    what: c ? '' : 'Ask ' + a.offers.map(name).join(', ').replace(/, (\w+)$/, ' or $1') + ' what your agents are doing.',
+    line: c ? '✓ ' + names(a) : '',
     bad: a.problem || '',
     note: other ? 'A sign-in from ' + time(a.request.opened_at) + ' is still open. A new one ends it.'
-      : c ? 'Connected ' + time(c.since) + '.' : '',
+      : a.connections.length === 1 ? 'Connected ' + time(c.since) + '.' : '',
   };
 }
 
@@ -71,11 +102,11 @@ export function progress(s, a, now) {
   if (r.ended === 'used' && r.opened_at === s.opened) {
     s.used ??= now;
     if (now - s.used < MIN) return { text: 'Allowed. Waiting for ' + name(r.assistant) + '…' };
-    return { over: true, text: name(r.assistant) + ' did not finish' + (s.before.length && !ids.length ? ', and the old connection has ended.' : '.') };
+    return { over: true, text: name(r.assistant) + ' did not finish' + (s.old && !ids.includes(s.old) ? ', and the old connection has ended.' : '.') };
   }
   if (r.ended || !r.opened_at || r.opened_at !== s.opened) return { over: true, text: ENDED.get(r.ended) || 'The sign-in ended.' };
   if (now - s.at >= 15 * MIN) return { over: true, text: 'The link is too old.' };
-  return { text: now - s.at < 2 * MIN ? 'Waiting for you to press Allow…' : 'Nothing yet. In Claude, press Confirm and add, then Connect, in the browser where you opened the link.' };
+  return { text: now - s.at < 2 * MIN ? 'Waiting for you to press Allow…' : 'Nothing yet. ' + KNOWN[r.assistant].late + ', in the browser where you opened the link.' };
 }
 
 // mountAssistants puts the steps into el. changed runs after every answer and press.
@@ -83,8 +114,9 @@ export function mountAssistants(el, { fetch = globalThis.fetch, changed = () => 
   let last = null; // the last answer; null: none yet, or assistants are off
   let offBoot; // off, until the daemon restarts
   let presses = 0; // an answer asked for before the last press is old
-  let again = false; // Connect again was pressed
-  let signIn = null; // the one opened here: { at, before: the ids connected then }
+  let chosen = ''; // the one to connect, from when its step opens
+  let again = false; // Connect another was pressed
+  let signIn = null; // the one opened here: { at, before: the ids connected then, old: this assistant's }
   let msg = '';
   el.innerHTML = STEPS;
 
@@ -110,39 +142,62 @@ export function mountAssistants(el, { fetch = globalThis.fetch, changed = () => 
     draw();
   }
 
+  const fill = (cls, text) => { for (const e of el.querySelectorAll('.a-' + cls)) if (e.textContent !== text) e.textContent = text; };
+  const pick = () => chosen || last.offers.find((id) => !of(id)) || last.offers[0];
+  const of = (id) => last.connections.find((c) => c.assistant === id);
+
   function draw(pressed) {
     if (last && !last.code) {
       const p = signIn && progress(signIn, last, Date.now());
       if (p) msg = p.connected ? '' : p.text;
       if (p && p.connected) signIn = null, again = false;
       const step = signIn ? 'link' : last.connections.length && !again ? 'on' : 'ask';
-      const focus = pressed || (el.contains(document.activeElement) && $('assistants-' + step).classList.contains('hidden'));
-      for (const s of ['ask', 'link', 'on']) show('assistants-' + s, s === step);
-      show('assistants-replaces', again);
-      show('assistants-links', !(p && p.over));
-      show('assistants-retry', p && p.over);
+      if (step === 'on') chosen = '';
+      const id = pick(), many = last.offers.length > 1, over = p && p.over;
+      if (step !== 'on') chosen = id;
+      const first = over ? 'assistants-retry' : FIRST[step];
+      const focus = pressed || (el.contains(document.activeElement) && $(over ? first : 'assistants-' + step).classList.contains('hidden'));
+      for (const x of ['ask', 'link', 'on']) show('assistants-' + x, x === step);
+      say('assistants-from', step === 'on' ? names(last) : name(id));
+      $('assistants-way').classList.toggle('on', step === 'on');
+      show('assistants-pick', many);
+      for (const x of IDS) {
+        show('assistants-choice-' + x, last.offers.includes(x));
+        $('assistants-is-' + x).checked = x === id;
+        for (const li of el.querySelectorAll('.for-' + x)) li.classList.toggle('hidden', x !== id);
+        const c = of(x);
+        show('assistants-item-' + x, c);
+        say('assistants-since-' + x, c ? 'Connected ' + time(c.since) + '.' : '');
+      }
+      fill('name', name(id));
+      fill('computer', last.computer);
+      fill('address', 'https://' + last.host + '/c/');
       say('assistants-host', last.host);
-      say('assistants-address', 'https://' + last.host + '/c/');
-      for (const id of ['assistants-page', 'assistants-name']) say(id, last.computer);
-      if (last.connections[0]) say('assistants-who', name(last.connections[0].assistant));
+      show('assistants-app', KNOWN[id].app);
+      say('assistants-plan', KNOWN[id].plan);
+      say('assistants-again', !many ? 'Connect again' : last.offers.every(of) ? 'Replace one' : 'Connect another');
+      show('assistants-replaces', of(id));
+      show('assistants-links', !over);
+      show('assistants-retry', over);
       say('assistants-msg', msg);
-      if (focus) $(FIRST[step]).focus();
+      if (focus) $(first).focus();
     }
     changed();
   }
 
   async function connect() {
+    const id = pick(), old = of(id);
     const before = last.connections.map((c) => c.id);
     $('assistants-go').disabled = $('assistants-retry').disabled = true;
     msg = 'Opening a sign-in…';
     say('assistants-msg', msg);
-    const r = await call('POST', '/open', { assistant: 'claude' });
+    const r = await call('POST', '/open', { assistant: id });
     const a = r.link ? await call('GET', '') : r;
     presses++;
     $('assistants-go').disabled = $('assistants-retry').disabled = false;
     const ok = a.status === 200;
     msg = ok ? '' : sentence(a.error) + ' Try again.';
-    signIn = ok ? { at: Date.now(), before } : null;
+    signIn = ok ? { at: Date.now(), before, old: old && old.id } : null;
     if (ok) {
       last = a;
       $('assistants-open').href = r.link;
@@ -150,9 +205,9 @@ export function mountAssistants(el, { fetch = globalThis.fetch, changed = () => 
     draw(true);
   }
 
-  async function disconnect() {
-    const c = last.connections[0], who = name(c.assistant);
-    if (!confirm('Disconnect ' + who + ' from ' + last.computer + '? It can no longer ask about your agents. You can then remove the connector in ' + who + '.')) return;
+  async function disconnect(id) {
+    const c = of(id), who = name(id);
+    if (!confirm('Disconnect ' + who + ' from ' + last.computer + '? It can no longer ask about your agents, and its waiting plans are declined. You can then remove the connector in ' + who + '.')) return;
     const r = await call('DELETE', '/' + encodeURIComponent(c.id), {});
     const a = await call('GET', '');
     presses++;
@@ -170,6 +225,7 @@ export function mountAssistants(el, { fetch = globalThis.fetch, changed = () => 
 
   // reset forgets a sign-in opened here: the next look starts at the first step, or at Disconnect.
   function reset() {
+    chosen = '';
     again = false;
     signIn = null;
     msg = '';
@@ -180,7 +236,10 @@ export function mountAssistants(el, { fetch = globalThis.fetch, changed = () => 
   on('go', connect);
   on('retry', connect);
   on('again', () => { again = true; msg = ''; draw(true); });
-  on('off', disconnect);
+  for (const id of IDS) {
+    $('assistants-is-' + id).addEventListener('change', () => { chosen = id; msg = ''; draw(); });
+    on('off-' + id, () => disconnect(id));
+  }
   on('copy-link', () => copy($('assistants-open').href));
   on('copy', () => copy(QUESTION));
   return {

@@ -803,14 +803,22 @@ https://100.101.102.103:7777/voice#pair=1&d=<daemon id>&n=<name>&k=<pin>&e=<code
 Only this computer gets one (loopback only):
 
 - `GET /api/pair` answers `{"link":"…","expires":"…","addresses":[{"url":"https://…","kind":"tailscale"|"lan"|"advertised"}]}`,
+  with `opens` (the `host:port` a camera opens in the browser), `trusted` (that
+  address has the Tailscale certificate, so no warning), `via` (what `?via=`
+  can be on this computer) and `code_id` (names the code without being one),
   or `{"addresses":[],"error":"…"}` when there is no reachable address, with
   `"phone_access_off":true` when the daemon listens on loopback only
   (`POST /api/setup/phone {"enable":true}` turns phone access on and restarts it).
   Reading it again returns the same code until it expires or is used;
   `?new=1` makes a new one, which invalidates the old one.
-- `GET /api/pair/qr.svg` is the current code as SVG (`?new=1` as above).
+  `?via=lan` or `?via=tailscale` opens the computer's address of that kind in the
+  browser (the `*.ts.net` name when its certificate is on; else a
+  `web.advertise` one of that kind), because a browser's key belongs to one
+  address. The code and the `u` list stay the same, so the app reads any of
+  them. A kind the computer lacks answers an `error` and no link.
+- `GET /api/pair/qr.svg` is the current code as SVG (`?new=1` and `?via=` as above).
 - `GET /api/pair/qr.json` is the current code as
-  `{"size":n,"modules":["010…","…"]}` (`?new=1` as above). `modules` has
+  `{"size":n,"modules":["010…","…"]}` (`?new=1` and `?via=` as above). `modules` has
   `n` rows, each `n` characters: `1` is a dark module and `0` is light.
   The quiet zone is included, and these are the same modules the SVG
   draws. Rows of strings are smaller than a boolean matrix.
@@ -930,7 +938,9 @@ request forgery). The app sends no `Origin`.
 - `GET /api/devices/self` is the caller's record; `DELETE /api/devices/self`
   unpairs it (the app's Remove), logged as `web.device.revoke {device_id, by: "self"}`.
 - The setup page's list (loopback only; a change only from its own
-  origin as JSON): `GET /api/devices` → `{"devices":[{"id","name","kind","public_key","hardware","created","last_seen","last_network"}]}`;
+  origin as JSON): `GET /api/devices` → `{"devices":[{"id","name","kind","public_key","hardware","created","last_seen","last_network"}],"paired":{"code_id","device_id","name"}}`,
+  where `paired` is the pairing code used last and the device that used it (a
+  device that scans again keeps its id);
   `PATCH /api/devices/{id} {"name"}`; `DELETE /api/devices/{id}`;
   `POST /api/devices/disconnect-all` → `{"ok":true,"count":n}` (the
   certificate stays); `POST /api/devices/reset-pairing` (also a new TLS
@@ -2150,17 +2160,19 @@ device, or this computer through the setup page's check (`Host`, `Origin`, JSON)
 Its action `connected`, with the `assistant`, means a new connection: read the list again. Paired
 phones get a push too ([push.md](push.md)).
 
-- `GET /api/assistants` returns `{"protocol":1,"computer","host","linked","problem"?,"connections":[{"id","assistant","since"}],"request"?}`.
+- `GET /api/assistants` returns `{"protocol":1,"computer","host","offers","linked","problem"?,"connections":[{"id","assistant","since"}],"request"?}`.
   `computer` is this computer's name as the sign-in page shows it, `host` the gateway's.
+  `offers` are the assistants a page may show, such as `["claude"]`.
   `request` is the open sign-in: `assistant`, `opened_at`, `waiting_since` while a page waits
   for its number, and `ended`, the gateway's word for how it ended.
-- `POST /api/assistants/open` takes `{"assistant":"claude"}` and returns `{"link"}`, which works
+- `POST /api/assistants/open` takes `{"assistant"}`, one of `offers`, and returns `{"link"}`, which works
   once: open it in the browser where the person uses the assistant.
 - `POST /api/assistants/numbers`, only when the person asks, lets a sign-in from another browser
   show a number. `{"open":false}`: no sign-in is open.
 - `POST /api/assistants/number` takes `{"number"}` and returns `{"result"}`: `allowed`, `wrong`,
   `ended`, `nothing waits` or `empty`.
-- `DELETE /api/assistants/{id}` disconnects, here at once. `500`: not saved yet, the daemon keeps trying.
+- `DELETE /api/assistants/{id}` disconnects, here at once, and declines the plans of that connection that
+  still wait (a `web.plan` for each). `500`: not saved yet, the daemon keeps trying.
 
 ## Non-goals
 

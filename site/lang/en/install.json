@@ -62,7 +62,7 @@
  "s_phone_linux": "Install the iPhone app, then run `sheepdog setup --non-interactive --phone-access on` and `sheepdog pair` yourself, and scan the code.",
  "s_tunnel_body": "On your own computer, run `ssh -N -L 7777:127.0.0.1:7777 you@server` and open http://127.0.0.1:7777/voice.",
  "s_talk_mac": "Hold Option+Space and say “what’s going on?”",
- "s_talk_linux": "Run `sheepdog open`, press **Connect** and say “what’s going on?”",
+ "s_talk_linux": "Run `sheepdog open`, press **Talk** and say “what’s going on?”",
  "s_talk_ssh": "Say “what’s going on?” in that browser tab.",
  "sample_note": "A sample run. Your agent asks only what it cannot see for itself.",
  "req_2": "herdr-tui 0.9.4 or newer, or herdr-core (`hc`); herdr-app is optional",

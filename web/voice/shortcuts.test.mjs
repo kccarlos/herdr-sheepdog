@@ -50,4 +50,5 @@ test('1-9 answers the primary open question unless hidden by shortcuts, card, au
   assert.equal(voiceKeyAction({ key: '2' }, { cards, inField: true }), null);
   assert.equal(voiceKeyAction({ key: '2', ctrlKey: true }, { cards }), null);
   assert.equal(voiceKeyAction({ key: '9' }, { cards }), null);
+  assert.equal(voiceKeyAction({ key: '2', repeat: true }, { cards }), null, 'a key held down answers once');
 });
