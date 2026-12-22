@@ -631,6 +631,7 @@ func TestGitHubOutageHourBoundedTriesAndNoStateGrowth(t *testing.T) {
 // check is recorded as an uncounted note so it waits for the shared back-off
 // instead of re-reading fresh facts every 15 s, never counts toward N5, and
 // merges once back-off passes and fresh facts hold N42.
+// slow: no waiting; a setup and five engine passes, each with real git and gh processes
 func TestMergeCallOffBacksOff(t *testing.T) {
 	serial(t) // sets PATH
 	l := newLanding(t)
