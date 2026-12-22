@@ -173,8 +173,17 @@ func TestUserNewAgentFromAPlanIsNamedByItsTitle(t *testing.T) {
 	if _, err := w.sup.UserNewAgent(context.Background(), NewAgentRequest{Kind: "claude", Dir: "bench", Text: factory.PlanGoal("pln-1", "Dark mode", "Add it.")}); err != nil {
 		t.Fatal(err)
 	}
+	// The instruction goes while the move to idle is still being handled:
+	// that move must not finish it.
+	sent := func() bool { return w.log.count("supervisor.spawn_instruction") == 1 }
+	w.srv.Handle("pane.process_info", func(json.RawMessage) (any, error) {
+		for end := time.Now().Add(processInfoTimeout); !sent() && time.Now().Before(end); {
+			time.Sleep(time.Millisecond)
+		}
+		return map[string]any{"type": "pane_process_info", "process_info": shellInfo(nil)}, nil
+	})
 	w.detect("w20:p1", "", herdr.StateIdle)
-	waitFor(t, func() bool { return w.log.count("supervisor.spawn_instruction") == 1 }, "supervisor.spawn_instruction")
+	waitFor(t, sent, "supervisor.spawn_instruction")
 	if got := w.promptRequests(); len(got) != 1 || !strings.Contains(got[0][1], "The owner read this plan") {
 		t.Errorf("first prompt = %v, want the frame", got)
 	}

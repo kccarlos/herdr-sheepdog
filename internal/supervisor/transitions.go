@@ -18,6 +18,7 @@ import (
 // goroutine per transition.
 func (s *Supervisor) HandleTransition(ctx context.Context, t herdr.Transition) {
 	prev, hadPrev := s.store.Get(t.PaneID)
+	prevPending, _ := s.store.Pending()
 	labels := t.Labels
 	if len(labels) == 0 {
 		labels = prev.Labels
@@ -188,7 +189,12 @@ func (s *Supervisor) HandleTransition(ctx context.Context, t herdr.Transition) {
 			s.dropPendingFor(t.PaneID, "prompt_gone", state.PendingAnswerPrompt)
 			s.forgetPrompt(t.PaneID)
 		}
-		s.dropPendingFor(t.PaneID, "finished", state.PendingSendInstruction)
+		// Once the row reads idle, followStart or the user may send the next
+		// instruction while this still runs: only what was there before the
+		// move is finished by it.
+		if p, _ := s.store.Pending(); p.ID == prevPending.ID {
+			s.dropPendingFor(t.PaneID, "finished", state.PendingSendInstruction)
+		}
 		s.mu.Unlock()
 		// Read before finishTask moves the task to last_task: was the
 		// agent running an instruction the user gave this run?
@@ -202,7 +208,7 @@ func (s *Supervisor) HandleTransition(ctx context.Context, t herdr.Transition) {
 			// seen at rest has no news (its transcript is history).
 			stopErr = s.recordJournal(ctx, row, roots, string(t.To), finish)
 		}
-		s.finishTask(t.PaneID)
+		s.finishTask(t.PaneID, prev.CurrentTask)
 		if r, ok := s.store.Get(t.PaneID); ok {
 			row = r
 		}
@@ -295,10 +301,11 @@ func (s *Supervisor) pushStarted(paneID, text string, justSent bool) {
 	s.pushTagged(paneID, text, voice.UrgencySilent, nil)
 }
 
-// finishTask moves the row's current task to last_task.
-func (s *Supervisor) finishTask(paneID string) {
+// finishTask moves the row's current task to last_task, unless a newer one
+// than task has replaced it.
+func (s *Supervisor) finishTask(paneID, task string) {
 	_, err := s.store.Update(paneID, func(a *state.Agent) {
-		if a.CurrentTask != "" {
+		if a.CurrentTask != "" && a.CurrentTask == task {
 			a.LastTask, a.CurrentTask = withoutSignOff(a.CurrentTask), ""
 		}
 	})
