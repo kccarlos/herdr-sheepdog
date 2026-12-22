@@ -306,6 +306,9 @@ func setupTerminal(ctx context.Context, configPath, envFile string, asked bool, 
 	l.afterReboot(ctx, shared, installFailed)
 	fprintln(stdout, "")
 	fprintln(stdout, "Next:")
+	if noHerdr(l.cfg) {
+		fprintln(stdout, "  First "+onboard.HerdrInstall+" and start it. Sheepdog finds it by itself.")
+	}
 	fprintf(stdout, "  %-21s  the QR code for the iOS app (asks to turn on phone access when it is off)\n", "sheepdog pair"+l.flags())
 	fprintf(stdout, "  %-21s  the voice page, on this computer\n", "sheepdog open"+l.flags())
 	if !hasDisplay() {
@@ -324,11 +327,11 @@ func (l *lifecycle) portOurs(ctx context.Context) bool {
 	}
 	port := l.cfg.Web.Port
 	if running {
-		fprintf(l.errw, "Port %d belongs to another Sheepdog: another user's, or one with its own data folder. Nothing was installed or started. Give this one another port, for example %d: set web.port in %s, then run: sheepdog setup --terminal%s\n",
-			port, port+1, cmp.Or(l.configPath, config.DefaultPath()), l.flags())
+		fprintf(l.errw, "Port %d belongs to another Sheepdog: another user's, or one with its own data folder. Nothing was installed or started. Give this one another port: %s\nThen run: sheepdog setup --terminal%s\n",
+			port, otherPort(l.configPath, port), l.flags())
 		return false
 	}
-	msg := portBusyMessage(ctx, l.cfg)
+	msg := portBusyMessage(ctx, l.cfg, l.configPath)
 	if msg != "" {
 		fprintln(l.errw, msg)
 	}
@@ -354,6 +357,7 @@ func (l *lifecycle) afterReboot(ctx context.Context, in *prompter, installFailed
 		fprintln(l.out, line)
 		return
 	}
+	l.unusedFiles()
 	const atLogin = "After this computer restarts, Sheepdog starts when you log in."
 	if runtimeGOOS != "linux" {
 		fprintln(l.out, atLogin)
@@ -378,6 +382,27 @@ func (l *lifecycle) afterReboot(ctx context.Context, in *prompter, installFailed
 		}
 	}
 	fprintln(l.out, "Sheepdog keeps running when you log out and starts by itself after this computer restarts.")
+}
+
+// unusedFiles says when the login service, which runs the Sheepdog of this data
+// folder, reads another config or env file than the ones setup just saved.
+func (l *lifecycle) unusedFiles() {
+	runsEnv := l.mgr.InstalledFlag("--env-file")
+	if runsEnv == "" { // a unit that does not tell
+		return
+	}
+	unused := false
+	for _, f := range [][3]string{{l.configPath, l.mgr.InstalledFlag("--config"), config.DefaultPath()}, {l.envFile, runsEnv, config.DefaultEnvPath()}} {
+		mine, err := filepath.Abs(cmp.Or(f[0], f[2]))
+		if runs := cmp.Or(f[1], f[2]); err == nil && !sameDir(mine, runs) {
+			unused = true
+			fprintf(l.out, "%s is NOT in use: the login service reads %s.\n", mine, runs)
+		}
+	}
+	if unused {
+		fprintf(l.out, "To use it, run: sheepdog service install%s\n", l.flags())
+		fprintln(l.out, "For a second Sheepdog beside the first, give the config its own data_dir and web.port, then run setup again.")
+	}
 }
 
 // setupEnvPath is the env file setup edits, matching init: an explicit
