@@ -2,6 +2,8 @@
 
 Thanks for helping. Bug reports, setup problems and ideas are as useful as code.
 
+Everyone here follows the [code of conduct](CODE_OF_CONDUCT.md).
+
 ## Report a problem
 
 Open an [issue](https://github.com/kccarlos/herdr-sheepdog/issues/new/choose) and pick a template. For a bug or a setup problem, attach the output of
