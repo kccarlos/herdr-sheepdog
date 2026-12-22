@@ -992,17 +992,17 @@ func TestConnectErrorFailsStart(t *testing.T) {
 }
 
 // A key whose quota is used up is not hammered: every dial after a 429
-// waits, the server's delay or RateLimitBackoff, and the handle survives.
+// waits, the server's delay (at least 1 s) or RateLimitBackoff, and the handle survives.
 func TestRateLimitWaitsBeforeEveryDial(t *testing.T) {
 	c1, c2 := newFakeConn("c1"), newFakeConn("c2")
 	d := &fakeDialer{results: []func() (Conn, error){ok(c1), fail(errors.New("429 Too Many Requests")), fail(errors.New("websocket: bad handshake")), ok(c2)}}
 	h := newHarness(t, Config{RateLimitBackoff: 100 * time.Millisecond}, d)
 	acceptHandle(t, h, c1, "handle-R")
 	t0 := time.Now()
-	c1.fail(errors.New(`{"error":{"code":429,"status":"RESOURCE_EXHAUSTED","details":[{"retryDelay":"0.2s"}]}}`))
+	c1.fail(errors.New(`{"error":{"code":429,"status":"RESOURCE_EXHAUSTED","details":[{"retryDelay":"0.05s"}]}}`))
 	h.waitEvent("reconnected", func(ev voice.Event) bool { _, ok := ev.(voice.EventResumed); return ok })
-	if el := time.Since(t0); el < 390*time.Millisecond { // 200 + 100 + 100
-		t.Errorf("reconnected after %v, want >= 400ms", el)
+	if el := time.Since(t0); el < 1190*time.Millisecond { // 1000 + 100 + 100
+		t.Errorf("reconnected after %v, want >= 1.2s", el)
 	}
 	if recs := d.records(); len(recs) != 4 || recs[3].handle != "handle-R" {
 		t.Errorf("dials = %+v, want 4, the last resuming handle-R", recs)

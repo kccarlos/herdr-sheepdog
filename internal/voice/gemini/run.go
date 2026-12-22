@@ -160,7 +160,8 @@ func (s *Session) install(conn Conn, resumed, reconnect bool) {
 
 // run owns the connection lifecycle after Start: it waits for the reader
 // to fail or a GoAway, then reconnects with backoff,
-// honouring retry delays on rate limits. It never hot-loops.
+// honouring retry delays on rate limits: after one, no dial comes sooner
+// than minServerDelay.
 func (s *Session) run(ctx context.Context) {
 	defer func() {
 		s.mu.Lock()
@@ -324,13 +325,17 @@ func (s *Session) reconnect(ctx context.Context, backoff *time.Duration) bool {
 	}
 }
 
+// minServerDelay is the least a retry delay sent by the server is taken
+// for: a used-up quota can come with a delay of a few milliseconds.
+const minServerDelay = time.Second
+
 // rateLimitWait logs voice.rate_limited and returns how long to wait:
-// RetryInfo.retryDelay when the error carries one, else the configured
-// backoff.
+// RetryInfo.retryDelay (at least minServerDelay) when the error carries
+// one, else the configured backoff.
 func (s *Session) rateLimitWait(err error) time.Duration {
 	wait := s.cfg.RateLimitBackoff
 	if d, ok := retryDelay(err); ok {
-		wait = d
+		wait = max(d, minServerDelay)
 	}
 	s.log.Log(logSource, "voice.rate_limited", "", map[string]any{"wait_ms": wait.Milliseconds(), "error": err.Error()})
 	return wait

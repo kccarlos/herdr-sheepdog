@@ -287,7 +287,7 @@ func (a *App) startVoice(ctx context.Context) {
 			a.voiceSwitch.Report(voice.EventStatus{Status: voice.StatusClosed, Reason: "setup_needed"})
 			return
 		}
-		issue := voiceIssueText(provider, err, wait)
+		issue := voiceIssueText(provider, err, wait, a.cfg.Gemini.OldKeysNote())
 		a.setVoiceIssue(issue)
 		a.log.Log("daemon", "daemon.voice_error", "", map[string]any{"error": err.Error(), "attempt": attempt, "retry_in_s": int(wait.Seconds())})
 		a.voiceSwitch.Report(voice.EventError{Err: err})
@@ -319,19 +319,23 @@ func SetupIssue(provider string) string {
 
 // voiceIssueText words a failed voice connect for a screen: the account
 // problem when it is one, else the error, and when the next try is.
-func voiceIssueText(provider string, err error, wait time.Duration) string {
+// geminiNote is config.Gemini.OldKeysNote.
+func voiceIssueText(provider string, err error, wait time.Duration, geminiNote string) string {
 	retry := fmt.Sprintf(" Retrying in %s.", wait.Round(time.Second))
 	svc := provider
 	if svc == VoiceOpenAI {
 		svc = "openai"
 	}
 	if p := brain.AccountProblemOfErr(err); p != brain.ProblemNone {
-		al := brain.NewAccountAlert(brain.RoleVoice, svc, p, false)
+		al := brain.NewVoiceAlert(svc, p, geminiNote)
 		return al.Message + " Fix: " + al.Fix + "." + retry
 	}
 	msg := err.Error()
 	if len(msg) > 200 {
 		msg = msg[:200] + "…"
 	}
-	return "The voice cannot connect (" + msg + ")." + retry
+	if !errors.Is(err, gemini.ErrRateLimited) {
+		geminiNote = "" // not about the key
+	}
+	return "The voice cannot connect (" + msg + ")" + geminiNote + "." + retry
 }

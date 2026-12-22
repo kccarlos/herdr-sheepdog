@@ -78,6 +78,15 @@ type Gemini struct {
 	Vertex GeminiVertex `toml:"vertex"`
 }
 
+// OldKeysNote is what the voice adds to a used-up or refused key's fix
+// when other Gemini keys are set but not used, "" otherwise.
+func (g Gemini) OldKeysNote() string {
+	if g.Backend == "vertex" || len(g.OldKeys) == 0 {
+		return ""
+	}
+	return ". Your other Gemini keys are not used any more; to use one of them, run `sheepdog keys set gemini`"
+}
+
 // GeminiVertex configures Gemini Live on Vertex AI: one API
 // key, a project and a location.
 type GeminiVertex struct {

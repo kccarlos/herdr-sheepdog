@@ -271,6 +271,7 @@ func (a *App) wire() error {
 		BrainOffReason: a.brainOff,
 		BrainOffKey:    a.brainOffKey,
 		Accounts:       accountsOf(a.brain),
+		GeminiKeysNote: cfg.Gemini.OldKeysNote(),
 		BrainProviders: a.brainProviders,
 		VoiceContext:   a.voiceCtx,
 		RouterContext:  a.routerCtx,

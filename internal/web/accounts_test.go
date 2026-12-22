@@ -31,6 +31,7 @@ func (c *wsClient) nextControl() wsproto.Message {
 // once a session really opens.
 func TestWSVoiceAccountProblem(t *testing.T) {
 	h := newHarness(t, harnessOpts{voice: true, switcher: true})
+	h.srv.deps.GeminiKeysNote = ". NOTE"
 	c := dialWS(t, h)
 	c.expect(wsproto.TypeStatus)
 
@@ -38,7 +39,7 @@ func TestWSVoiceAccountProblem(t *testing.T) {
 	h.session.emit(voice.EventError{Err: bad})
 	e := c.expect(wsproto.TypeError)
 	if e.Problem != "invalid_key" || e.Role != "voice" || e.Provider != "gemini" ||
-		!strings.HasPrefix(e.Message, "Gemini (AI Studio) rejected the API key") || !strings.Contains(e.Fix, "GEMINI_API_KEY") {
+		!strings.HasPrefix(e.Message, "Gemini (AI Studio) rejected the API key") || !strings.Contains(e.Fix, "GEMINI_API_KEY") || !strings.HasSuffix(e.Fix, ". NOTE") {
 		t.Fatalf("account error = %+v", e)
 	}
 	if strings.Contains(e.Message, "1007") {

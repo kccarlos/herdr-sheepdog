@@ -137,11 +137,11 @@ func TestVertexRateLimitBacksOff(t *testing.T) {
 
 	acceptHandle(t, h, c1, "handle-V")
 	t0 := time.Now()
-	c1.fail(errors.New(`websocket: close 1008 (policy violation): RESOURCE_EXHAUSTED retryDelay: "0.2s"`))
+	c1.fail(errors.New(`websocket: close 1008 (policy violation): RESOURCE_EXHAUSTED retryDelay: "1.2s"`))
 
 	h.waitEvent("reconnected", func(ev voice.Event) bool { _, ok := ev.(voice.EventResumed); return ok })
-	if el := time.Since(t0); el < 190*time.Millisecond {
-		t.Errorf("reconnected after %v, want >= retryDelay 200ms", el)
+	if el := time.Since(t0); el < 1190*time.Millisecond {
+		t.Errorf("reconnected after %v, want >= retryDelay 1.2s", el)
 	}
 	if rl := h.log.payloads("voice.rate_limited"); len(rl) != 1 {
 		t.Fatalf("rate_limited = %v", rl)
