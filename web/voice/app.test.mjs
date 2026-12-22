@@ -10,45 +10,84 @@ const el = () => {
   const on = {}, classes = new Set();
   let html = '';
   return { on, dataset: {}, style: {}, value: '', textContent: '', get innerHTML() { return html; }, set innerHTML(v) { html = v; changed(); }, hidden: true, children: [],
-    classList: { add: (c) => classes.add(c), remove: (c) => classes.delete(c), toggle: (c, f) => (f ? classes.add(c) : classes.delete(c)), contains: (c) => classes.has(c) },
-    addEventListener: (e, f) => { on[e] = f; }, setAttribute() {}, removeAttribute() {}, append() {}, appendChild() {}, remove() {}, querySelector: () => null, querySelectorAll: () => [] };
+    classList: { add: (c) => classes.add(c), remove: (c) => { classes.delete(c); changed(); }, toggle: (c, f) => (f ? classes.add(c) : classes.delete(c)), contains: (c) => classes.has(c) },
+    addEventListener: (e, f) => { const before = on[e]; on[e] = before ? (x) => { before(x); f(x); } : f; }, setAttribute() {}, removeAttribute() {}, append() {}, appendChild() {}, remove() {}, querySelector: () => null, querySelectorAll: () => [] };
 };
 const key = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
 let boots = 0;
 
-async function boot(t, origin, { saved = true, questions = 1 } = {}) {
-  const els = {}, calls = [], asked = Array.from({ length: questions }, (_, i) => ({ id: 'fask-' + i, kind: 'answer_prompt', question: 'Release?', options: [{ index: 1, label: 'Allow release' }] }));
+async function boot(t, origin, { saved = true, questions = 1, turn = [200, { reply: 'Two agents work.' }], ua = '', stored = {} } = {}) {
+  const els = {}, calls = [], sent = [], answers = [], waits = [], asks = [], sockets = [], keys = [], net = {}, asked = Array.from({ length: questions }, (_, i) => ({ id: 'fask-' + i, kind: 'answer_prompt', question: 'Release?', options: [{ index: 1, label: 'Allow release' }] }));
   let session = false;
+  (els['auth-gate'] = el()).classList.add('hidden');
   const reply = (status, body) => ({ ok: status < 300, status, json: async () => body });
-  const doc = { ...el(), getElementById: (id) => (els[id] ||= el()), createElement: el, body: el(), querySelector: el };
+  const doc = { ...el(), hidden: false, getElementById: (id) => (els[id] ||= el()), createElement: el, body: el(), querySelector: el };
   const idb = { open() {
     const later = (o) => (queueMicrotask(() => o.onsuccess?.()), o);
     return later({ result: { transaction() {
-      const tx = { objectStore: () => ({ get: () => ({ result: saved ? { deviceId: 'dev-1', key: key.privateKey } : undefined }) }) };
+      const tx = { objectStore: () => ({ delete() {}, get: () => ({ result: saved ? { deviceId: 'dev-1', key: key.privateKey } : undefined }) }) };
       setImmediate(() => tx.oncomplete());
       return tx;
     } } });
   } };
-  const fetch = async (url) => {
+  const fetch = async (url, init) => {
     calls.push(url);
-    if (url === '/api/state') return reply(200, { questions: asked, voice: { mode: 'gemini' } });
+    if (net.hangs) { if (url === '/api/turn') keys.push(init.headers['Idempotency-Key']); return new Promise((_, reject) => { init.signal?.addEventListener('abort', () => reject(init.signal.reason)); }); }
+    if (net.refuses && /^\/api\/(state|auth)/.test(url)) return url === '/api/auth/challenge' ? reply(200, { daemon_id: 'D1', nonce: 'n' }) : reply(401, { reason: 'device_revoked' });
+    if (url === '/api/turn') return keys.push(init.headers['Idempotency-Key']), sent.push(JSON.parse(init.body).text), reply(...(net.turn || turn));
+    if (url.includes('&before=')) return net.older ? reply(200, net.older) : reply(500, {});
+    if (url.startsWith('/api/conversation')) return reply(200, { items: net.items || [], next_before: net.before });
+    if (url.startsWith('/api/events')) return reply(200, net.events || []);
+    if (url === '/api/feedback') return (net.marks ||= []).push(JSON.parse(init.body)), reply(200, {});
+    if (url === '/api/state') return reply(200, { questions: [...asked], voice: { mode: 'gemini', client: { platform: 'ios' } } });
     if (url === '/api/hello') return reply(200, { computer: { id: 'D1' } });
     if (url === '/api/auth/challenge') return reply(200, { daemon_id: 'D1', nonce: 'n' });
     if (url === '/api/auth/session') return session = true, reply(200, {});
+    if (url === '/api/pending/answer') answers.push(JSON.parse(init.body).id);
     if (url === '/api/pending/answer') return session ? reply(200, { ok: true }) : reply(403, { error: 'proof_required: owner asks require a paired device session' });
     return reply(404, {});
   };
+  const node = () => ({ port: { postMessage() {} }, connect: (to) => to, disconnect() {}, gain: {} });
+  class AudioContext { state = 'running'; audioWorklet = { addModule: async () => {} }; resume = async () => {}; suspend = async () => {}; createGain = node; createMediaStreamSource = node; }
+  class WebSocket { static OPEN = 1; readyState = 1; sent = []; constructor() { sockets.push(this); } send(m) { this.sent.push(JSON.parse(m)); } close() {} }
+  const getUserMedia = () => new Promise((resolve) => { asks.push(() => { // the user allows it
+    const track = { live: true, stop() { this.live = false; }, addEventListener(_, f) { this.ended = f; }, getSettings: () => ({}) };
+    resolve({ track, getTracks: () => [track], getAudioTracks: () => [track] });
+    return track;
+  }); });
   let handle;
   const win = Object.defineProperty(el(), 'sheepdogVoice', { get: () => handle, set: (v) => { handle = v; changed(); } });
-  const stand = { document: doc, window: win, location: new URL(origin + '/voice'), indexedDB: idb, fetch, setInterval: () => 0, EventSource: undefined };
+  const stand = { document: doc, window: win, location: new URL(origin + '/voice'), history: { pushState() {} }, indexedDB: idb, localStorage: { getItem: (k) => stored[k], setItem: (k, v) => { stored[k] = v; } }, fetch, EventSource: class { constructor() { this.on = {}; net.EventSource = this; } addEventListener(e, f) { this.on[e] = f; } close() {} }, WebSocket, AudioWorkletNode: class { constructor() { Object.assign(this, node()); } },
+    navigator: { userAgent: ua, maxTouchPoints: 0, mediaDevices: { getUserMedia } }, setInterval: (f, ms) => { if (ms === 100) net.tick = f; return 0; }, setTimeout: (f, ms) => (ms > 1000 ? 0 : setImmediate(f)), // no test waits for a clock
+    AbortSignal: { timeout() { const c = new AbortController(); waits.push(() => c.abort(new DOMException('late', 'TimeoutError'))); return c.signal; } } };
+  win.AudioContext = AudioContext;
   const before = Object.keys(stand).map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)]);
   t.after(() => before.forEach(([k, d]) => (d ? Object.defineProperty(globalThis, k, d) : delete globalThis[k])));
   for (const [k, value] of Object.entries(stand)) Object.defineProperty(globalThis, k, { value, configurable: true, writable: true });
   await import('./app.js?boot=' + ++boots);
   const until = (done) => new Promise((resolve) => { changed = () => { if (done()) resolve(); }; changed(); });
   await until(() => window.sheepdogVoice);
-  const tap = () => els.approvals.on.click({ target: { closest: () => ({ dataset: { pendingId: 'fask-0', optionIndex: '1' } }) } });
-  return { els, calls, tap, until };
+  const tap = (timeStamp) => els.approvals.on.click({ timeStamp, target: { closest: () => ({ dataset: { pendingId: 'fask-0', optionIndex: '1' } }) } });
+  const press = (k, more) => doc.on.keydown({ key: k, target: { tagName: 'BODY' }, preventDefault() {}, ...more });
+  const click = (dataset) => els['app-main'].on.click({ target: { closest: (s) => (s === 'button' ? { dataset, closest: () => null } : null) } });
+  const look = () => { win.sheepdogVoice.state.lookedAt = 0; net.tick(); }; // time to read the state again
+  const settled = () => new Promise((resolve) => { let n = 20; const next = () => (n-- ? setImmediate(next) : resolve()); next(); });
+  return { els, calls, sent, keys, answers, asked, waits, asks, sockets, net, doc, tap, until, press, click, look, settled, state: win.sheepdogVoice.state };
+}
+const HERE = 'http://127.0.0.1:7777';
+const said = (text, kind = 'shepherd', later = 0) => ({ id: (Date.now() + later) * 1000, ts: new Date(Date.now() + later).toISOString(), kind, text });
+// A page in a call: the user allowed the microphone and the voice is on.
+async function inCall(t, more) {
+  const page = await boot(t, HERE, { questions: 0, ...more });
+  page.els['btn-connect'].on.click({});
+  await page.settled();
+  page.track = page.asks.pop()();
+  await page.settled();
+  page.ws = page.sockets.at(-1);
+  page.ws.onopen();
+  page.says = (m) => page.ws.onmessage({ data: JSON.stringify(m) });
+  page.says({ type: 'status', voice: 'connected' });
+  return page;
 }
 
 test('the debug link shows only on this computer, and the page never asks for /debug', async (t) => {
@@ -74,4 +113,348 @@ test('a tap on a factory answer signs in with the saved key; with none it says w
     assert.match(page.els.approvals.innerHTML, /not paired/);
     assert.equal(/say &quot;option 1&quot;/.test(page.els.approvals.innerHTML), questions === 1);
   }
+});
+
+const card = (page) => page.els.approvals.innerHTML;
+
+test('a number key answers only the question on the screen, once', async (t) => {
+  const page = await boot(t, HERE, { questions: 3 });
+  page.click({ pick: 'fask-1' });
+  page.press('1', { repeat: true });
+  assert.deepEqual(page.answers, []);
+  page.press('1');
+  await page.until(() => /approval-outcome/.test(card(page)));
+  assert.deepEqual([...new Set(page.answers)], ['fask-1']);
+  page.asked.splice(1, 1);
+  page.look();
+  await page.settled();
+  assert.match(card(page), /You chose/); // still there; the next has no options on the screen
+  page.press('1');
+  await page.settled();
+  assert.deepEqual([...new Set(page.answers)], ['fask-1']);
+});
+
+test('a question answered elsewhere stays a moment without options: the next is not under the finger', async (t) => {
+  const page = await boot(t, HERE, { questions: 2 });
+  assert.match(card(page), /class="o approval-opt" data-pending-id="fask-0"/);
+  page.asked.shift();
+  page.look();
+  await page.settled();
+  assert.match(card(page), /already answered or has gone/);
+  assert.match(card(page), /data-pending-id="fask-0" data-option-index="1" disabled/);
+  assert.doesNotMatch(card(page), /data-pending-id="fask-1"/);
+  page.press('1');
+  await page.settled();
+  assert.deepEqual(page.answers, []);
+});
+
+test('a tap or a key that comes right after the question changed is not an answer to it', async (t) => {
+  const page = await boot(t, HERE, { questions: 2 });
+  page.click({ pick: 'fask-1' });
+  const now = performance.now();
+  page.press('1', { timeStamp: now });
+  page.tap(now);
+  await page.settled();
+  assert.deepEqual(page.answers, []);
+  page.press('1', { timeStamp: now + 1000 });
+  await page.settled();
+  assert.equal(page.answers[0], 'fask-1');
+});
+
+test('typed words go to the orchestrator unless the voice is on, and stay when they were not sent', async (t) => {
+  const page = await inCall(t);
+  const type = (text) => { page.els['text-input'].value = text; page.els['btn-text'].on.click(); };
+  type('one');
+  assert.deepEqual(page.ws.sent.filter((m) => m.type === 'text').map((m) => m.text), ['one']);
+  page.says({ type: 'status', voice: 'closed', reason: 'setup_needed' });
+  page.says({ type: 'error', message: 'audio: voice: not started' }); // for each piece of sound
+  page.net.turn = [503, { error: 'the orchestrator is off' }];
+  type('two');
+  page.els['text-input'].value = 'three'; // already typing the next
+  await page.until(() => /Not sent\. the orchestrator is off/.test(page.els.msgs.innerHTML));
+  assert.deepEqual(page.sent, ['two']);
+  assert.match(page.els.msgs.innerHTML, /two/);
+  assert.equal(page.els['text-input'].value, 'three');
+  assert.match(page.els.error.textContent, /Setup needed/);
+  assert.equal(page.els.error.classList.contains('hidden'), false);
+  page.net.turn = [409, {}]; // a spoken turn took them
+  page.click({ retry: page.els.msgs.innerHTML.match(/data-retry="(\d+)"/)[1] });
+  await page.until(() => page.state.asking === 0);
+  assert.deepEqual(page.sent, ['two', 'two']);
+  assert.doesNotMatch(page.els.msgs.innerHTML, /Not sent/);
+});
+
+test('words sent to a computer that fell silent can be sent again, and are not taken twice', async (t) => {
+  const page = await boot(t, HERE, { questions: 0, turn: [409, {}] });
+  page.net.hangs = true;
+  page.els['text-input'].value = 'start it';
+  page.els['btn-text'].on.click();
+  await page.settled();
+  page.waits.forEach((over) => over());
+  await page.until(() => /Not sent\. Sheepdog does not answer/.test(page.els.msgs.innerHTML));
+  page.net.hangs = false;
+  page.click({ retry: page.els.msgs.innerHTML.match(/data-retry="(\d+)"/)[1] });
+  await page.until(() => page.state.asking === 0);
+  assert.deepEqual([page.keys.length, new Set(page.keys).size], [2, 1]);
+});
+
+test('a microphone that comes after its call ended is closed at once', async (t) => {
+  const page = await boot(t, HERE, { questions: 0 });
+  page.els['btn-connect'].on.click({});
+  await page.settled();
+  page.els['btn-end'].on.click({});
+  page.els['btn-connect'].on.click({});
+  await page.settled();
+  const [first, second] = page.asks.map((allow) => allow());
+  await page.settled();
+  assert.deepEqual([first.live, second.live, page.sockets.length], [false, true, 1]);
+  page.els['btn-end'].on.click({});
+  assert.equal(second.live, false);
+});
+
+test('a second tap on Go on does not reach the button that came there', async (t) => {
+  const page = await inCall(t);
+  let stopped = 0;
+  const tap = (after) => page.els.call.on.click({ timeStamp: page.state.calledAt + after, stopPropagation: () => { stopped++; } });
+  tap(300);
+  assert.equal(stopped, 1);
+  tap(5000);
+  assert.equal(stopped, 1);
+});
+
+test('a phone that is locked pauses the call; another device that takes it is named', async (t) => {
+  const page = await inCall(t, { ua: 'Mozilla/5.0 (Linux; Android 16) Mobile' });
+  page.doc.hidden = true;
+  page.doc.on.visibilitychange({});
+  assert.deepEqual([page.els['call-title'].textContent, page.els['call-act'].textContent, page.track.live], ['Call paused', 'Go on', false]);
+  const other = await inCall(t);
+  other.ws.onclose({ code: 1000, reason: 'replaced' });
+  await other.settled();
+  assert.deepEqual([other.els['call-title'].textContent, other.els['call-act'].textContent, other.track.live], ['Talking on the Sheepdog app', 'Talk here', false]);
+});
+
+test('a computer that says nothing is called unreachable, and is read again when it is back', async (t) => {
+  const page = await boot(t, HERE, { questions: 0 });
+  assert.equal(page.els.offline.hidden, true);
+  page.net.hangs = true;
+  page.look(); // nobody pressed anything
+  await page.settled();
+  page.waits.forEach((over) => over());
+  await page.settled();
+  assert.equal(page.els.offline.hidden, false);
+  assert.equal(page.els.link.textContent, 'No answer');
+  page.net.hangs = false;
+  page.asked.push({ id: 'late', kind: 'answer_prompt', question: 'Late?', options: [{ index: 1, label: 'Yes' }] });
+  page.look();
+  await page.settled();
+  assert.equal(page.els.offline.hidden, true);
+  assert.match(card(page), /data-pending-id="late"/);
+});
+
+test('a browser that was removed shows nothing of the agents', { timeout: 60000 }, async (t) => {
+  const page = await boot(t, HERE);
+  let closed = 0;
+  page.els['card-dialog'].close = () => { closed++; };
+  assert.equal(page.doc.title, '(1) Sheepdog');
+  page.net.refuses = true;
+  page.look();
+  await page.until(() => !page.els['auth-gate'].classList.contains('hidden'));
+  assert.deepEqual([page.doc.title, closed, page.els['app-main'].classList.contains('hidden')], ['Sheepdog', 1, true]);
+});
+
+test('a screen reader hears a new question once, and a reply only when the voice does not say it', async (t) => {
+  const page = await boot(t, HERE, { questions: 0 });
+  const said = [];
+  page.els.news = Object.defineProperty(el(), 'textContent', { get: () => said.at(-1) || '', set: (v) => { said.push(v); } });
+  page.asked.push({ id: 'q', agent: 'auth', kind: 'answer_prompt', question: 'Run it?', options: [{ index: 1, label: 'Yes' }] });
+  page.look();
+  await page.settled();
+  page.look();
+  await page.settled();
+  assert.deepEqual(said, ['auth asks: Run it?']);
+});
+
+// A call with Hold to talk on. mic() tells the daemon's view: is it open?
+async function holding(t) {
+  const page = await inCall(t);
+  const { 'btn-hold': hold, 'btn-stop': circle } = page.els;
+  const captured = [];
+  circle.setPointerCapture = (id) => captured.push(id);
+  hold.on.click({});
+  const key = (more) => ({ key: ' ', target: { tagName: 'BUTTON' }, preventDefault() {}, ...more });
+  const mic = () => page.ws.sent.filter((m) => m.type === 'mute').at(-1)?.on === false;
+  return { ...page, circle, hold, captured, key, mic, muted: () => page.ws.sent.filter((m) => m.type === 'mute').map((m) => m.on) };
+}
+
+test('hold to talk: the microphone is open only while the circle is held, however short', async (t) => {
+  const { circle, doc, captured, key, mic, muted, ws } = await holding(t);
+  assert.equal(mic(), false);
+  for (const end of ['pointerup', 'pointercancel']) {
+    circle.on.pointerdown({ pointerId: 4, timeStamp: 1000 });
+    assert.equal(mic(), true);
+    doc.on[end]({ timeStamp: 1100 });
+    assert.equal(mic(), false, end);
+  }
+  assert.deepEqual(captured, [4, 4]); // a release outside the window comes too
+  circle.on.click({ timeStamp: 1101 }); // the browser's click after the release
+  assert.equal(mic(), false);
+  circle.on.keydown(key());
+  circle.on.keydown(key({ repeat: true }));
+  doc.on.keyup(key({ key: 'a' }));
+  assert.equal(mic(), true);
+  doc.on.keyup(key());
+  assert.deepEqual(muted(), [true, false, true, false, true, false, true]);
+  assert.ok(!ws.sent.some((m) => m.type === 'cancel'));
+});
+
+test('hold to talk: whatever takes the circle away closes the microphone', async (t) => {
+  const { circle, doc, key, says, state, ws, sockets, settled } = await holding(t);
+  const away = {
+    'the page is hidden': () => { doc.hidden = true; doc.on.visibilitychange(); doc.hidden = false; },
+    'another window comes to front': () => window.on.blur(),
+    'Tab leaves the circle': () => circle.on.blur({}),
+    'a card opens': () => says({ type: 'card', card: { card_id: 'c1', title: 'Tests', kind: 'text', body: 'x' } }),
+    'the connection drops': () => ws.onclose({ code: 1006, reason: '' }),
+  };
+  for (const [why, happens] of Object.entries(away)) {
+    circle.on.keydown(key());
+    assert.equal(state.muted, false, why);
+    happens();
+    assert.equal(state.muted, true, why);
+  }
+  await settled();
+  assert.notEqual(sockets.at(-1), ws);
+  sockets.at(-1).onopen(); // the call goes on, the microphone does not
+  assert.deepEqual(sockets.at(-1).sent.filter((m) => m.type === 'mute').map((m) => m.on), [true]);
+});
+
+test('hold to talk: a press nobody can hold (screen reader, voice control) opens and closes', async (t) => {
+  const { circle, doc, mic, els } = await holding(t);
+  circle.on.pointerdown({ pointerType: 'mouse', pressure: 0, timeStamp: 4999 }); // TalkBack and VoiceOver send these too
+  doc.on.pointerup({ timeStamp: 4999 });
+  assert.equal(mic(), false);
+  circle.on.click({ timeStamp: 5000 });
+  assert.equal(mic(), true);
+  assert.equal(els['call-cap'].textContent, 'Tap the circle to send');
+  circle.on.click({ timeStamp: 6000 });
+  assert.equal(mic(), false);
+});
+
+test('a call starts with the microphone closed when it has to be held, and open once that is off', async (t) => {
+  const page = await boot(t, HERE, { questions: 0, stored: { 'sheepdog.hold': '1' } }); // since the last visit
+  const call = async () => {
+    page.els['btn-connect'].on.click({});
+    await page.settled();
+    page.asks.pop()();
+    await page.settled();
+    page.sockets.at(-1).onopen();
+    return page.sockets.at(-1).sent.filter((m) => m.type === 'mute').map((m) => m.on);
+  };
+  assert.deepEqual(await call(), [true]);
+  page.els['btn-end'].on.click({});
+  page.els['btn-hold'].on.click({});
+  assert.deepEqual([await call(), page.state.muted], [[], false]);
+});
+
+test('Mark this moment saves what was picked, or the note by Enter; Cancel saves nothing', async (t) => {
+  const page = await boot(t, HERE, { questions: 0 });
+  const { 'mark-dialog': dialog, 'mark-note': note, 'btn-mark': mark } = page.els;
+  dialog.showModal = () => {};
+  dialog.close = (value) => { if (value !== undefined) dialog.returnValue = value; dialog.on.close(); };
+  const enter = { key: 'Enter', preventDefault() {} };
+  mark.on.click({});
+  dialog.close();
+  mark.on.click({});
+  note.on.keydown(enter); // no note yet: nothing to save
+  await page.settled();
+  assert.equal(page.net.marks, undefined);
+  note.value = 'the wrong agent';
+  note.on.keydown(enter);
+  await page.settled();
+  mark.on.click({});
+  dialog.close('too_long');
+  await page.settled();
+  assert.deepEqual(page.net.marks.map((m) => [m.tag, m.note, m.client_ts > '2020']), [['other', 'the wrong agent', true], ['too_long', '', true]]);
+});
+
+const HOUR = 3600_000;
+test('Show earlier: none twice, the line being read stays, and a failure is said', async (t) => {
+  const page = await boot(t, HERE, { questions: 0 });
+  const { chat, msgs } = page.els;
+  const [a, b, c] = [-3, -2, -1].map((n) => said('line ' + n, 'dog', n * HOUR));
+  Object.assign(page.net, { items: [b, c], before: b.id });
+  page.net.EventSource.on.open();
+  await page.settled();
+  Object.defineProperty(chat, 'scrollHeight', { get: () => msgs.innerHTML.length });
+  chat.scrollTop = 0;
+  const below = chat.scrollHeight;
+  page.click({ older: '' });
+  await page.settled();
+  assert.match(page.els.error.textContent, /earlier messages did not come/);
+  page.net.older = { items: [a, b], next_before: 0 };
+  page.click({ older: '' });
+  await page.settled();
+  assert.deepEqual(page.state.items.map((it) => it.text), ['line -3', 'line -2', 'line -1']);
+  assert.doesNotMatch(msgs.innerHTML, /data-older/);
+  assert.equal(chat.scrollHeight - chat.scrollTop, below);
+});
+
+test('a suggestion is sent with one tap, and stays when the daemon no longer has its event', async (t) => {
+  const page = await boot(t, HERE, { questions: 0 });
+  page.net.items = [said('What now?', 'shepherd', -HOUR)];
+  page.net.events = [{ id: Date.now() * 1000, ts: new Date().toISOString(), type: 'voice.tool_result', payload: { name: 'to_supervisor', spoken: 'Two wait.', options: ['Start it'] } }];
+  const again = async () => { page.net.EventSource.on.open(); await page.settled(); };
+  await again();
+  page.net.events = [];
+  await again();
+  assert.match(page.els.msgs.innerHTML, /data-say="Start it"/);
+  page.click({ say: 'Start it' });
+  await page.settled();
+  assert.deepEqual(page.sent, ['Start it']);
+});
+
+test('a question that one read missed can be answered again', async (t) => {
+  const page = await boot(t, HERE);
+  const [q] = page.asked.splice(0, 1);
+  page.look();
+  await page.settled();
+  assert.match(card(page), /already answered or has gone/);
+  page.asked.push(q);
+  page.look();
+  await page.settled();
+  assert.doesNotMatch(card(page), /already answered/);
+  page.press('1');
+  await page.settled();
+  assert.equal(page.answers[0], 'fask-0');
+});
+
+test('words that arrived although their reply was lost are not called unsent, and an update can reload the page', async (t) => {
+  const page = await boot(t, HERE, { questions: 0, turn: [500, { error: 'The model gave up.' }] });
+  page.els['text-input'].value = 'start it';
+  page.els['btn-text'].on.click();
+  await page.until(() => page.state.asking === 0);
+  page.net.items = [said('start it')];
+  page.net.EventSource.on.open(); // reads the history again
+  await page.settled();
+  assert.deepEqual(page.state.transcript.map((l) => l.failed), ['']);
+  assert.match(page.els.error.textContent, /has your words, but no answer came yet\. The model gave up/);
+});
+
+test('words typed into a call that was dead are called unsent, unless the history has them', async (t) => {
+  const page = await inCall(t);
+  const type = (text) => { page.els['text-input'].value = text; page.els['btn-text'].on.click(); };
+  type('arrived');
+  type('lost');
+  page.net.items = [said('arrived'), said('Fine.', 'dog', 1)];
+  page.ws.onclose({ code: 1006, reason: '' });
+  await page.settled();
+  assert.deepEqual(page.state.transcript.map((l) => [l.text, l.failed]), [['arrived', ''], ['lost', 'The call ended before they arrived.']]);
+  assert.match(page.els.msgs.innerHTML, /lost<\/p><div class="unsent">.*Try again/);
+  assert.deepEqual(page.sent, []);
+});
+
+test('a call whose microphone the system took says so', async (t) => {
+  const page = await inCall(t);
+  page.track.ended();
+  assert.deepEqual([page.els['call-title'].textContent, /microphone stopped/.test(page.els['call-cap'].textContent)], ['Call paused', true]);
 });

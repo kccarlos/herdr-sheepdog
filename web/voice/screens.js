@@ -1,0 +1,134 @@
+// The HTML of the /voice app's screens. Every value is escaped here. Pure, so
+// node --test covers it (screens.test.mjs); ui.js puts it on the page.
+
+import { esc, renderMarkdown } from '../static/markdown.js';
+import { askerOf, labelOf, summaryOf } from './approvals.js';
+import { ago, nameOf, nowGroups, progress } from './model.js';
+
+const PATHS = {
+  ask: '<path d="M9 9.2a3 3 0 115 2.2c-1.200 1-2 1.500-2 3M12 18.200v.1"/>',
+  work: '<path d="M20 12a8 8 0 11-3-6.2"/>',
+  check: '<path d="M5 12.5l4.500 4.500L19 7.5"/>',
+  fac: '<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M8.500 6h7M7.200 8.200l3.600 7.500M16.800 8.200l-3.600 7.500"/>',
+  left: '<path d="M15 5l-7 7 7 7"/>',
+  right: '<path d="M9 5l7 7-7 7"/>',
+  chev: '<path d="M6 9l6 6 6-6"/>',
+  re: '<path d="M20 12a8 8 0 11-2.500-5.800M20 4v4.500h-4.500"/>',
+  doc: '<path d="M7 3.500h7l4 4V20a.5.5 0 01-.5.5h-10A.5.5 0 016.500 20V4a.5.5 0 01.5-.5zM14 3.500V8h4"/>',
+  off: '<path d="M7 12h10"/>',
+  moon: '<path d="M19.500 14.500A8 8 0 019.500 4.500a8 8 0 1010 10z"/>',
+};
+const icon = (name, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${PATHS[name]}</svg>`;
+const avatar = (look, name) => `<span class="av ${look}">${name === 'dog' ? '<span class="logo"></span>' : icon(name, name === 'work' ? 'spin' : '')}</span>`;
+const h2 = (text) => `<h2>${text}</h2>`;
+
+/** The one question card. `at` and `of` give it a pager. */
+export function questionCard(card, { busy = false, at = 0, of = 1, now } = {}) {
+  const q = card.pending;
+  const who = esc(askerOf(q));
+  if (card.phase === 'answered') {
+    return `<section class="q ok" tabindex="-1"><p class="h">${icon('check')}<b>Answered</b></p><p class="t approval-outcome">${esc(card.outcome)}</p><p class="mu sm">${esc(card.spoken || `${askerOf(q)} has your answer.`)}</p></section>`;
+  }
+  const pager = of > 1
+    ? `<span class="pg"><button class="ib" data-q="-1" aria-label="Previous question">${icon('left')}</button>${at + 1} of ${of}<button class="ib" data-q="1" aria-label="Next question">${icon('right')}</button></span>`
+    : `<time>${ago(q.created_at, now)}</time>`;
+  const options = q.options.map((o) => {
+    const sent = card.phase !== 'open'; // gone too: the card keeps its size, so nothing moves under a finger
+    const mine = card.phase === 'sending' && card.option.index === o.index;
+    const more = [o.recommended && 'Recommended', o.description].filter(Boolean).join('. ');
+    return `<button class="o approval-opt${mine ? ' go' : sent ? ' dim' : o.recommended ? ' rec' : ''}" data-pending-id="${esc(q.id)}" data-option-index="${Number(o.index)}"${sent || busy ? ' disabled' : ''}>`
+      + `<span class="grow">${esc(labelOf(o))}${more ? `<small>${esc(more)}</small>` : ''}</span>${mine ? '<span class="sm">Sending</span>' : `<kbd>${Number(o.index)}</kbd>`}</button>`;
+  }).join('');
+  return `<section class="q" tabindex="-1" aria-label="Question from ${who}"><div class="h"><span class="grow"><b>${who}</b> asks</span>${pager}</div><p class="t">${esc(summaryOf(q))}</p>`
+    + (q.command ? `<pre>${esc(String(q.command).trim())}</pre>` : '')
+    + `<div class="opts">${options}</div>${card.message ? `<p class="mu">${esc(card.message)}</p>` : ''}${card.error ? `<p class="bad approval-error" role="alert">${esc(card.error)}</p>` : ''}</section>`;
+}
+
+/** The questions behind the first one, small; a tap brings one up. */
+export const otherQuestions = (cards) => cards.map(({ pending: q }) => `<button class="q min" data-pick="${esc(q.id)}">${avatar('b', q.factory ? 'fac' : 'ask')}<span class="grow"><b>${esc(askerOf(q))} asks</b><span class="cut">${esc(summaryOf(q))}</span></span>${icon('chev')}</button>`).join('');
+
+const LOOK = { needs_you: ['b', 'ask'], working: ['w', 'work'], done: ['d', 'check'], not_running: ['', 'off'] };
+
+function agentRow(a, group, now) {
+  // Here only when no card asks for it: Sheepdog cannot send this answer.
+  const asks = group === 'needs_you' && a.state === 'blocked' && `Answer in its terminal${a.last_block?.question && !a.last_block.answered ? `: ${a.last_block.question}` : ''}`;
+  const what = [asks, a.current_task, a.last_task, a.last_result?.spoken].map((s) => String(s || '').trim()).find(Boolean);
+  const unread = group === 'done' && a.attention?.unread;
+  return `<div class="row${unread ? ' new' : ''}">${avatar(...LOOK[group])}<div class="grow"><div class="l1"><b class="cut">${esc(nameOf(a))}</b>${unread ? '<span class="sr">New.</span>' : ''}<time>${ago(a.state_since, now)}</time></div><div class="mu cut">${esc(what || a.workspace_label || '')}</div></div></div>`;
+}
+
+function projectRow(p) {
+  const { done, total } = progress(p);
+  const note = p.alert?.cause ? `<div class="cut warn">${esc(p.alert.cause)}</div>` : `<div class="bar"><i style="width:${total ? Math.round(done / total * 100) : 0}%"></i></div>`;
+  return `<a class="row" href="/factory#${esc(encodeURIComponent(p.id))}" target="_blank" rel="noopener">${avatar('', 'fac')}<div class="grow"><div class="l1"><b class="cut">${esc(p.name || p.id)}</b><time>${p.state === 'stopped' ? 'Stopped, ' : ''}${done} of ${total} done</time></div>${note}</div></a>`;
+}
+
+/** Now, below the questions: the conversation, then the agents by group. */
+export function nowList({ app, asked, last, others = '', now }) {
+  if (!app) return '<div class="row"><span class="av"></span><div class="grow"><div class="sk"></div><div class="sk long"></div></div></div>'.repeat(5);
+  const groups = nowGroups(app, asked);
+  const section = (title, group) => (groups[group].length ? h2(title) + groups[group].map((a) => agentRow(a, group, now)).join('') : '');
+  const projects = (app.factory || []).filter((p) => p.state !== 'finished');
+  const empty = !(app.agents || []).length && !(app.factory || []).length;
+  return others
+    + section('Needs you at the computer', 'needs_you')
+    + `<button class="row first" data-go="chat">${avatar('s', 'dog')}<span class="grow"><span class="l1"><b>Conversation</b><time>${last ? esc(last.time || 'now') : ''}</time></span><span class="mu cut">${esc(last ? last.text : 'Ask what is going on')}</span></span></button>`
+    + section('Working', 'working')
+    + (projects.length ? h2('Factory') + projects.map(projectRow).join('') : '')
+    + section('Done', 'done') + section('Not running', 'not_running')
+    + (empty ? '<div class="hero"><h1>No agents yet</h1><p class="mu">Say or type what you want done, and in which folder. Sheepdog starts an agent for it.</p></div>' : '');
+}
+
+/** The conversation's rows as HTML. */
+export function conversationList(rows, { thinking = false, older = false, steps = [] } = {}) {
+  if (!rows.length && !thinking) return '<p class="hero mu">Ask what is going on, or say what you want done.</p>';
+  const caret = '<span class="caret"></span>';
+  const row = (r) => {
+    const text = esc(r.text) + (r.live ? caret : '');
+    switch (r.k) {
+      case 'day': return `<p class="day">${text}</p>`;
+      case 'me': return `<p class="me"><span class="sr">You: </span>${text}</p>${r.failed ? `<div class="unsent"><p class="bad sm">Not sent. ${esc(r.failed)}</p><button class="pill2 quiet" data-retry="${Number(r.line)}">Try again</button></div>` : ''}`;
+      case 'dog': return `<div class="dogsay"><p class="who"><span class="logo"></span>Sheepdog</p><p>${text}</p>${r.detail ? `<details data-d="d${Number(r.id)}"><summary class="more" data-f="d${Number(r.id)}">Details</summary><div class="card-body">${renderMarkdown(r.detail)}</div></details>` : ''}</div>`;
+      case 'fold': return `<details class="fold" data-d="f${Number(r.id)}"><summary class="ev ${r.icon}" data-f="f${Number(r.id)}">${icon(r.icon)}<span class="grow">${text.replace(/^\d+ (agent )?updates/, '<b>$&</b>')}${(r.peek || []).map((line) => `<span class="peek">${esc(line)}</span>`).join('')}</span><time>${esc(r.time)}</time></summary>${r.rows.map(row).join('')}</details>`;
+      case 'card': return `<button class="pick" data-card="${Number(r.id)}">${avatar('', 'doc')}<b class="grow">${text}</b>${icon('right')}</button>`;
+      default: return `<p class="ev ${r.icon}">${icon(r.icon)}<span class="grow">${text}</span><time>${esc(r.time)}</time></p>`;
+    }
+  };
+  return (older ? '<button class="pill2 quiet mid" data-older>Show earlier</button>' : '') + rows.map(row).join('')
+    + (steps.length ? `<div class="steps">${steps.map((x) => `<button class="pill2 quiet" data-say="${esc(x.text)}">${esc(x.label)}</button>`).join('')}</div>` : '')
+    + (thinking ? `<p class="ev" role="status">Thinking${caret}</p>` : '');
+}
+
+const TIMES = /<time>(.*?)<\/time>/g;
+
+/** Puts what make returns into el when it changed. A screen that breaks says
+ * so in its own place: it must never end the call. When only times changed,
+ * the rest stays as it is, for the finger and the screen reader. Keeps the
+ * keyboard's place; when that is gone, the card on the screen gets it. */
+export function put(el, make) {
+  let html;
+  try {
+    html = make();
+  } catch (e) {
+    console.error('[voice] a screen broke', e);
+    html = '<p class="hero mu">This part could not be shown. Reload the page after the call.</p>';
+  }
+  if (el.shown === html) return false;
+  if (el.shown?.replace(TIMES, '') === html.replace(TIMES, '')) {
+    const times = [...html.matchAll(TIMES)];
+    el.querySelectorAll('time').forEach((t, i) => { t.innerHTML = times[i][1]; });
+    el.shown = html;
+    return false;
+  }
+  const focused = globalThis.document?.activeElement;
+  const at = focused && el.contains?.(focused) ? Object.entries(focused.dataset) : null;
+  const open = [...(el.querySelectorAll?.('details[open]') || [])].map((d) => d.dataset.d);
+  el.shown = html;
+  el.innerHTML = html;
+  for (const id of open) el.querySelector(`details[data-d="${id}"]`)?.setAttribute('open', '');
+  if (at) {
+    const same = [...el.querySelectorAll('button, summary')].find((b) => at.length && !b.disabled && at.every(([k, v]) => b.dataset[k] === v));
+    (same || el.querySelector('[tabindex="-1"]'))?.focus({ preventScroll: true });
+  }
+  return true;
+}

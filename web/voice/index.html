@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>sheepdog voice</title>
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sheepdog</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="color-scheme" content="light dark">
 <link rel="stylesheet" href="/static/tokens.css">
 <link rel="stylesheet" href="/static/fonts.css">
@@ -11,20 +11,17 @@
 <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
 <link rel="icon" type="image/png" sizes="32x32" href="/static/favicon-32.png">
 <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
-<link rel="stylesheet" href="/voice/style.css">
+<link rel="stylesheet" href="/voice/dialog.css">
+<link rel="stylesheet" href="/voice/app.css" id="css-app">
+<link rel="stylesheet" href="/voice/style.css" id="css-dev" media="not all">
+<script>
+if (new URLSearchParams(location.search).get('dev') === '1') {
+  document.getElementById('css-app').media = 'not all';
+  document.getElementById('css-dev').media = 'all';
+}
+</script>
 </head>
 <body>
-<header>
-  <h1><span class="logo" aria-hidden="true"></span><span class="wordmark">sheepdog</span> <span class="page-name">voice</span></h1>
-  <div class="indicator" title="WebSocket to the daemon"><span class="dot" id="ws-dot"></span><span id="ws-text">ws: idle</span></div>
-  <div class="indicator" title="voice session in the daemon"><span class="dot" id="voice-dot"></span><span id="voice-text">voice: …</span></div>
-  <span class="header-actions">
-    <a href="/factory">factory</a>
-    <button id="btn-shortcuts" type="button" class="shortcuts-btn" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">?</button>
-    <a href="/debug" id="debug-link" hidden>debug page</a>
-  </span>
-</header>
-
 <div id="reload-banner" class="update-banner hidden" role="status">
   <span id="reload-text">sheepdog restarted onto a newer build; this page will reload when you disconnect.</span>
   <button type="button" id="btn-reload-now">Reload now</button>
@@ -39,6 +36,76 @@
   </div>
   <button id="auth-start" class="primary hidden">Start</button>
 </section>
+
+<div id="app-main" class="app" data-v="now">
+  <p id="news" class="sr" role="status"></p>
+  <main class="pane list">
+    <header class="top">
+      <span class="logo" aria-hidden="true"></span>
+      <div class="grow"><h1 id="now-title" tabindex="-1">Sheepdog</h1><p class="mu sm cut"><span id="link" class="live wait" role="status">Connecting</span></p></div>
+      <a id="settings-link" class="ib" href="/setup" target="_blank" rel="noopener" aria-label="Settings" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.700"/><circle cx="8" cy="17" r="2.700"/></svg></a>
+    </header>
+    <div class="scroll">
+      <div id="offline" class="toast" role="status" hidden>
+        <b id="offline-title"></b>
+        <p class="sm">Is the computer awake? From another network, is Tailscale on? Sheepdog keeps trying.</p>
+        <button id="btn-try" class="pill2 quiet">Try now</button>
+        <p id="offline-seen" class="sm mu"></p>
+      </div>
+      <div id="ask-now"><section id="approvals" aria-label="Questions"></section></div>
+      <div id="rest"></div>
+    </div>
+  </main>
+  <section class="pane chat" aria-labelledby="chat-title">
+    <header class="top">
+      <button id="back" class="ib" data-go="now" aria-label="Back"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><span id="back-n"></span></button>
+      <h1 id="chat-title" class="grow" tabindex="-1">Conversation</h1>
+      <details id="menu" class="menu">
+        <summary class="ib" aria-label="More"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/></svg></summary>
+        <div>
+          <button id="btn-new-conversation">New conversation</button>
+          <button id="btn-hold" aria-pressed="false">Hold to talk</button>
+          <button id="btn-mark">Mark this moment</button>
+          <button id="btn-shortcuts">Keyboard shortcuts</button>
+          <a href="/factory" target="_blank" rel="noopener">Factory</a>
+          <a id="debug-link" href="/debug" target="_blank" rel="noopener" hidden>Debug page</a>
+        </div>
+      </details>
+    </header>
+    <div id="chat" class="scroll"><div id="msgs"></div></div>
+  </section>
+  <div class="dock">
+    <div id="ask-chat"></div>
+    <p id="error" class="hidden" role="alert"></p>
+    <p id="aec-hint" class="hidden"></p>
+    <div id="call" class="call" hidden>
+      <button id="btn-stop" class="orb" aria-label="Stop speaking" disabled><i></i><i></i><i></i><i></i><i></i></button>
+      <div class="grow"><p id="call-title" role="status"></p><p id="call-cap"></p></div>
+      <button id="btn-mute" class="ib cb" aria-label="Mute" aria-pressed="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path class="slash" d="M4 4l16 16"/><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.500 11.500a6.500 6.500 0 0013 0M12 18v3"/></svg></button>
+      <button id="btn-end" class="ib cb end" aria-label="End the call"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path transform="rotate(135 12 12)" d="M6.600 4h2.600l1.500 3.800-1.900 1.500a11 11 0 005.400 5.400l1.500-1.900 3.800 1.500v2.600A2 2 0 0117.500 19 13.500 13.500 0 014.600 6a2 2 0 012-2z"/></svg></button>
+      <button id="call-act" class="pill2" hidden></button>
+    </div>
+    <div class="say">
+      <input id="text-input" aria-label="Ask Sheepdog" placeholder="Ask Sheepdog" autocomplete="off" enterkeyhint="send">
+      <button id="btn-connect" class="talk"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.500 11.500a6.500 6.500 0 0013 0M12 18v3"/></svg>Talk</button>
+      <button id="btn-text" class="talk send" aria-label="Send" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+    </div>
+  </div>
+</div>
+
+<!-- The test page, at /voice?dev=1: the same call with a meter, a test file and
+     counters, for the scripts. app.js puts it in place of the app. -->
+<template id="dev-page">
+<header>
+  <h1><span class="logo" aria-hidden="true"></span><span class="wordmark">sheepdog</span> <span class="page-name">voice</span></h1>
+  <div class="indicator" title="WebSocket to the daemon"><span class="dot" id="ws-dot"></span><span id="ws-text">ws: idle</span></div>
+  <div class="indicator" title="voice session in the daemon"><span class="dot" id="voice-dot"></span><span id="voice-text">voice: …</span></div>
+  <span class="header-actions">
+    <a href="/factory">factory</a>
+    <button id="btn-shortcuts" type="button" class="shortcuts-btn" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">?</button>
+    <a href="/debug" id="debug-link" hidden>debug page</a>
+  </span>
+</header>
 
 <main id="app-main">
   <section id="approvals" class="approvals hidden" aria-label="Open questions" aria-live="polite"></section>
@@ -113,6 +180,7 @@
 
   <p class="muted small">Keys: <kbd>1</kbd>–<kbd>9</kbd> answer question · <kbd>M</kbd> mute · <kbd>Space</kbd>/<kbd>Esc</kbd> stop · <kbd>?</kbd> shortcuts. Open this page on the exact host:port the daemon prints (same-origin WebSocket). <code>?src=file</code> preselects the test file source; <code>?gate=off</code> disables the silence gate (<code>?gate_floor=8&amp;gate_hold=300&amp;gate_preroll=100</code> tune it).</p>
 </main>
+</template>
 
 <dialog id="card-dialog" class="card-dialog" aria-labelledby="card-title">
   <form method="dialog" class="card-head">
@@ -123,6 +191,21 @@
     <button value="close" aria-label="Close the card">Done</button>
   </form>
   <div id="card-body" class="card-body"></div>
+</dialog>
+
+<dialog id="mark-dialog" class="card-dialog" aria-labelledby="mark-title">
+  <form method="dialog" class="card-body mark">
+    <h2 id="mark-title">What happened?</h2>
+    <p class="mu sm">This saves the last 30 seconds, with what was said, on the computer Sheepdog runs on.</p>
+    <button value="paused" class="pill2 quiet">Paused</button>
+    <button value="wrong_answer" class="pill2 quiet">Wrong answer</button>
+    <button value="too_short" class="pill2 quiet">Too short</button>
+    <button value="too_long" class="pill2 quiet">Too long</button>
+    <button value="misheard" class="pill2 quiet">Misheard me</button>
+    <button value="other" class="pill2 quiet">Other</button>
+    <input id="mark-note" aria-label="Note" placeholder="Add a note (optional)" autocomplete="off" enterkeyhint="done" maxlength="500">
+    <button value="" class="ib">Cancel</button>
+  </form>
 </dialog>
 
 <dialog id="shortcuts-dialog" class="card-dialog" aria-labelledby="shortcuts-title">

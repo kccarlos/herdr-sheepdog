@@ -96,12 +96,23 @@ BROWSER="/Applications/Brave Browser.app/Contents/MacOS/Brave Browser"
 scripts/e2e/scenario.sh "$DIR" voice-on && scripts/e2e/scenario.sh "$DIR" approval
 printf '3.0\t(()=>{const i=document.querySelector("#text-input");i.value="status check";i.dispatchEvent(new Event("input",{bubbles:true}));document.querySelector("#btn-text").click();})()\n5.0\tdocument.querySelector("#approvals .approval-opt[data-option-index=\\"1\\"]").click()\n' >"$EVID/steps.tsv"
 perl -e 'alarm 45; exec @ARGV' go run scripts/readme-media/cdprec.go \
-  -browser "$BROWSER" -port 19333 -url "$E2E_URL/voice" -click '#btn-connect' \
+  -browser "$BROWSER" -port 19333 -url "$E2E_URL/voice?dev=1" -click '#btn-connect' \
   -steps "$EVID/steps.tsv" -done-when 'document.querySelectorAll("#transcript .line.out").length>=1 && document.querySelectorAll(".approval-outcome").length>=1' \
   -seconds 15 -out "$EVID/voice-frames" | tee "$EVID/cdprec.log"
 curl -fsS --max-time 3 "$E2E_URL/api/state" | jq -e '(.questions | length) == 0' && ls "$EVID"/voice-frames/frame-*.jpg >/dev/null
 ```
-Real `/voice` DOM handles (`web/voice/index.html`, `web/voice/approvals.js`): `#btn-connect`, `#btn-mute`, `#btn-stop`, `#ws-text` (`ws: open`), `#voice-text` (`voice: connected`), `#text-input`, `#btn-text`, `#transcript .line.out`, `#approvals .approval-card.primary`, `#approvals .approval-opt[data-option-index="1"]`, `.approval-outcome`, `#source` (`file`), `#file-input`, `#file-bundled`, `#file-play`.
+`?dev=1` is the test page: the same call, answers and sign-in as the app, with a transcript, counters and a test file. Also run one check against the app itself, which is what users see:
+```sh
+scripts/e2e/scenario.sh "$DIR" approval
+printf '6.0\tdocument.querySelector("#approvals .approval-opt[data-option-index=\\"1\\"]").click()\n' >"$EVID/app-steps.tsv"
+perl -e 'alarm 45; exec @ARGV' go run scripts/readme-media/cdprec.go \
+  -browser "$BROWSER" -port 19333 -url "$E2E_URL/voice" -click '#btn-connect' -steps "$EVID/app-steps.tsv" \
+  -done-when 'document.querySelector("#call").dataset.s==="listening" && document.querySelectorAll(".approval-outcome").length>=1' \
+  -seconds 15 -out "$EVID/app-frames" | tee "$EVID/app-cdprec.log"
+```
+App handles: `#btn-connect` (Talk), `#btn-text` (Send), `#text-input`, `#call[data-s]` (`wait`, `listening`, `speaking`, `thinking`, `muted`, `paused`, `else`), `#btn-stop`, `#btn-mute`, `#btn-end`, `#call-act`, `#msgs`, `#rest`, `#back`, and the same `#approvals .approval-opt` and `.approval-outcome`.
+
+`/voice?dev=1` DOM handles (`web/voice/index.html`, `web/voice/approvals.js`): `#btn-connect`, `#btn-mute`, `#btn-stop`, `#ws-text` (`ws: open`), `#voice-text` (`voice: connected`), `#text-input`, `#btn-text`, `#transcript .line.out`, `#approvals .approval-card.primary`, `#approvals .approval-opt[data-option-index="1"]`, `.approval-outcome`, `#source` (`file`), `#file-input`, `#file-bundled`, `#file-play`.
 
 ## 5. Real Voice & Daily Budget
 

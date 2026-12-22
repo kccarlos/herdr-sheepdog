@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -345,6 +346,11 @@ func (s *Sender) Unregister(token string) error {
 func (s *Sender) ForgetDevices(ids []string) error {
 	if s == nil || len(ids) == 0 {
 		return nil
+	}
+	for _, a := range s.Activities() {
+		if s.Enabled() && slices.Contains(ids, a.DeviceID) {
+			s.endRevoked(a)
+		}
 	}
 	for _, id := range ids {
 		s.ForgetActivity(id)
