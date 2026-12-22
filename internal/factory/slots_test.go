@@ -456,7 +456,7 @@ func TestReviewerGoneKeepsSlotWhileWorkerRuns(t *testing.T) {
 	st, _ = LoadState(paths.State(id))
 	// Give T1 a ready report, an open PR, and a dead reviewer run while its worker keeps running.
 	githubOrigin(t, repo)
-	gh := installFakeGH(t)
+	gh := bindRepoFakeGH(t, repo)
 	a1 := &st.Tasks[0].Attempts[0]
 	writePRJSON(t, gh, "view.json", a1.BaseCommit, "[]")
 	a1.PR = 7

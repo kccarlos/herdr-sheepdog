@@ -149,6 +149,7 @@ func TestLegacyReviewerWorkerIdentity(t *testing.T) {
 }
 
 func TestReviewerFallbackLogsReason(t *testing.T) {
+	serial(t) // sets CODEX_HOME
 	_, eng, paths, id, _, _, _, logs := codexSetup(t)
 	t.Setenv("CODEX_HOME", filepath.Join(t.TempDir(), "missing"))
 	eng.passProject(context.Background(), id, false) // N26

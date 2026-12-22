@@ -33,6 +33,7 @@ func hardWrapLineRunes(line string, width int) string {
 //   - On an initial wake delivered behind an unsubmitted composer draft, the engine
 //     must confirm the wake instead of double-delivering it.
 func TestPR2bFix1AgyEscHandledRealCaptureConfirmed(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	activeScreen := readWorldScreenFixture(t, "agy-esc-active.screen.txt")
 	interruptedScreen := readWorldScreenFixture(t, "agy-esc-interrupted.screen.txt")
@@ -107,6 +108,7 @@ func TestPR2bFix1AgyEscHandledRealCaptureConfirmed(t *testing.T) {
 // 44-column hard-wrapping real agy-esc-interrupted.screen.txt). Neither may
 // falsely confirm an interrupted wake.
 func TestPR2bFix1NarrowInterruptedWakeRetries(t *testing.T) {
+	t.Parallel()
 	t.Run("claude_44col_real_capture", func(t *testing.T) {
 		h, coord1 := startPR2bDeliveredWake(t, "Claude 44-col interrupted wake")
 		send1 := lastSendTo(t, h.srv.Requests(), coord1)

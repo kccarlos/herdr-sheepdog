@@ -15,8 +15,8 @@ type EarReport struct {
 	// urgency != "silent".
 	Spoken earmetrics.Summary
 	// DroppedBrainLines is earmetrics.Aggregate over brain.push_late
-	// lines with added:false (dev/reference/architecture.md: "an orchestrator line that
-	// arrived after the code sentence was spoken and was dropped") whose
+	// lines with added:false (an orchestrator line that arrived after the
+	// code sentence was spoken, and was dropped) whose
 	// spoken text is non-empty — the words the user never heard.
 	DroppedBrainLines earmetrics.Summary
 }
