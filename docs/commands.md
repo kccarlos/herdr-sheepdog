@@ -66,7 +66,7 @@ The plugin adds four actions to herdr-tui (`herdr plugin action list --plugin kc
 
 Non-interactive (`--non-interactive`) asks nothing: each choice is a flag, each
 key comes from the environment or is kept from the env file, and with no choice
-at all it is the Free quick start. Every key is still checked live (unless
+at all it is the free trial. Every key is still checked live (unless
 `--skip-validate`), and nothing is written if one fails.
 
 | Flag | Meaning |

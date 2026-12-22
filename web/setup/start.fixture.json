@@ -2,27 +2,27 @@
   "cards": [
     {
       "id": "free",
-      "label": "Free quick start",
+      "label": "Free trial",
       "voice": "gemini",
       "orch": "gemini",
-      "note": "One free key for both, with daily limits. Google may use what you send, including your agents' screens, to improve its products, and people may read it. Can be slow or busy.",
+      "note": "One free Gemini key for both: enough to try Sheepdog, not for daily use. Google may use what you send, including your agents' screens, to improve its products, and people may read it. Can be slow or busy.",
       "need": ""
     },
     {
       "id": "recommended",
-      "label": "Recommended",
+      "label": "DeepSeek",
       "voice": "gemini",
       "orch": "deepseek",
-      "note": "DeepSeek: 92 % understood in our tests, replies in about 3 s, and costs little.",
-      "need": "Needs a DeepSeek API key (paid)."
+      "note": "For daily use. 92 % understood in our tests, replies in about 3 s. Costs little. A company in China; its privacy policy says it stores personal data there.",
+      "need": "Needs a paid DeepSeek key, and a Gemini key for the voice."
     },
     {
       "id": "opus",
       "label": "Claude Sonnet 5.6",
       "voice": "gemini",
       "orch": "anthropic",
-      "note": "Anthropic's Claude. Costs more than DeepSeek; not measured in our tests yet.",
-      "need": "Needs an Anthropic API key (paid)."
+      "note": "For daily use. Not measured in our tests yet. About ten times DeepSeek's price. From Anthropic, a company in the United States.",
+      "need": "Needs a paid Anthropic key, and a Gemini key for the voice."
     },
     {
       "id": "custom",
@@ -70,6 +70,8 @@
   "free_daily": "free with daily limits",
   "billed": "billed to your Google Cloud project",
   "template": "You talk to {voice_model} ({voice_provider}). Your agents are handled by {orch_model} ({orch_provider}). Cost: {voice_cost} · {orch_cost}",
+  "paid_gemini": "Or keep one key for daily use: turn on billing for your Gemini key in Google AI Studio. The free limits then no longer apply, and Google says it does not use what you send to improve its products.",
+  "trial": "You are on the free trial, unless billing is on for your Gemini key. For daily use, add a DeepSeek or Anthropic key",
   "voice_model_fallback": "a Live model",
   "orch_model_fallback": "a model of your choice",
   "other_fallback": "your server"

@@ -4,7 +4,7 @@
 import { datalistOptions, modelsStatus, probeStatus } from './models.js';
 import { voiceChoice, vertexFields, savedNote, validateBody, checkLine } from './vertex.js';
 import { voiceCards, family, pickOf, talkLine, pickReady, modelsLine, modelOptions, changed, vertexModel } from './voice.js';
-import { cardRadios, initialChoice, nextCard, cardFor, summary } from './start.js';
+import { cardRadios, initialChoice, nextCard, cardFor, summary, trialLine } from './start.js';
 import { presetById, savedPreset, orchValue, panel, keyLabel, savedAs, autoFind, localLine, modelToFill, pickGroups, geminiStatus, anthropicModelsLine } from './presets.js';
 import { shellSwitch, shellSaved, tsnetSwitch, tsnetSaved, countdown, deviceKind, devicesSectionState, lastSeen } from './phone.js';
 
@@ -183,6 +183,8 @@ function render() {
     ? (s.herdr.agents ? 'sheepdog sees ' + s.herdr.agents + ' agent' + (s.herdr.agents === 1 ? '' : 's') + ' in herdr. Press Connect on the voice page and ask "what\'s going on?"' : 'herdr is running but has no agents yet. Start one in herdr, or try the demo below.')
     : 'herdr is not reachable: ' + s.herdr.detail + (s.herdr.fix ? ' — ' + s.herdr.fix : '');
   $('talk-note').textContent = s.voice.setup_needed ? 'Save a key in step 1 first; then the voice can answer.' : herdrNote;
+  $('trial-note').textContent = trialLine(s);
+  $('paid-gemini').textContent = s.start.paid_gemini;
   $('talk').classList.toggle('primary', !s.voice.setup_needed);
   if ($('checks').children.length === 0 && s.voice.setup_needed) $('checks-state').textContent = 'run after step 1';
   const canDemo = s.demo && (s.voice.status === 'connected' || s.keys.gemini);

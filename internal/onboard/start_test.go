@@ -6,8 +6,11 @@ import (
 	"flag"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strings"
 	"testing"
 
+	"github.com/kccarlos/herdr-sheepdog/internal/brain"
 	"github.com/kccarlos/herdr-sheepdog/internal/config"
 )
 
@@ -62,6 +65,38 @@ func TestSummaryCases(t *testing.T) {
 		got := Summary(SummaryInput{Voice: c.Voice, VoiceModel: c.VoiceModel, Preset: p, OrchModel: c.OrchModel, OtherName: c.OtherName})
 		if got != c.Want {
 			t.Errorf("%s/%s:\n got %q\nwant %q", c.Voice, c.Preset, got, c.Want)
+		}
+	}
+}
+
+// The free card comes first and is called a trial; DeepSeek and Claude follow
+// as equals; and only a model we measured carries a quality or speed claim
+// (docs/models.md, Orchestrator).
+func TestCardWords(t *testing.T) {
+	cards := StartCards()
+	if cards[0].ID != CardFree || cards[0].Label != "Free trial" || !strings.Contains(cards[0].Note, "not for daily use") {
+		t.Errorf("first card = %+v", cards[0])
+	}
+	for i, id := range []string{CardRecommended, CardOpus} {
+		c := cards[i+1]
+		if c.ID != id || !strings.HasPrefix(c.Note, "For daily use.") || strings.Contains(c.Label, "Recommended") {
+			t.Errorf("card %d = %+v, want %s, recommended like the other", i+1, c, id)
+		}
+	}
+	measured := map[string]bool{brain.DefaultDeepSeekModel: true}
+	notes := map[string]string{}
+	for _, c := range cards {
+		notes["card "+c.ID] = c.Orch + "|" + c.Note
+	}
+	for _, p := range Presets() {
+		notes["preset "+p.ID] = p.ID + "|" + p.Note
+	}
+	claim := regexp.MustCompile(`(?i)\d ?%|understood|\bfast|replies in|better|best|most recommended`)
+	for name, v := range notes {
+		id, note, _ := strings.Cut(v, "|")
+		p, _ := PresetByID(Presets(), id)
+		if hit := claim.FindString(note); hit != "" && !measured[p.DefaultModel] {
+			t.Errorf("%s claims %q for %q, which we have not measured: %s", name, hit, p.DefaultModel, note)
 		}
 	}
 }

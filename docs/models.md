@@ -8,10 +8,13 @@ sheepdog needs two models. They never share a role:
 - **The orchestrator** (the "brain") reads your agents' screens, investigates,
   remembers and acts on the agents behind code-enforced safety rails.
 
-**The simplest setup is one free Gemini API key** from
+**To try Sheepdog, one free Gemini API key is enough**, from
 <https://aistudio.google.com/apikey>. On the setup page (`sheepdog setup`),
-keep **Free quick start**, which a fresh install preselects: one Gemini key
-then runs both. The catch: on the free quota Google may use what you send,
+keep **Free trial**, which a fresh install preselects: one Gemini key
+then runs both. It is enough to try it, not for daily use: Google's free tier
+allowed about ten questions a day at the time of writing (December 21, 2026).
+For daily use, see [the choices below](#starting-points-on-the-setup-page).
+The catch: on the free quota Google may use what you send,
 including your agents' screens, to improve its products, and people may read
 it, so do not use it for confidential work ([privacy.md](privacy.md#what-goes-to-which-provider)).
 
@@ -27,13 +30,28 @@ it, so do not use it for confidential work ([privacy.md](privacy.md#what-goes-to
 
 Step 1 opens with four cards that fill in the two parts below; you can
 change anything afterwards, and nothing is saved until you press Save.
-**Free quick start** is Gemini Live with Gemini, one free key for both, and
-is selected on a first run. **Recommended** is Gemini Live with DeepSeek
-(needs a paid DeepSeek key): in our tests it understood as much as Claude Opus
-5.5, replied in about 3 s instead of 7 s and cost far less. **Claude Sonnet 5.6**
-is Gemini Live with the Anthropic orchestrator (needs a paid Anthropic key).
-**Custom** leaves your choices as they are. A bar above Save
-says which models you talk to and what they cost.
+**Free trial** is Gemini Live with Gemini, one free key for both, and
+is selected on a first run. **Custom** leaves your choices as they are. A bar
+above Save says which models you talk to and what they cost.
+
+For daily use we recommend two orchestrators equally, **DeepSeek** and
+**Claude Sonnet 5.6**. Both keep Gemini Live as the voice:
+
+| | DeepSeek | Claude Sonnet 5.6 |
+|---|---|---|
+| Key | a paid DeepSeek key, and a Gemini key for the voice | a paid Anthropic key, and a Gemini key for the voice |
+| In our tests | understood as much as Claude Opus 5.5 and replied in about 3 s instead of 7 s (October 2026) | not measured yet |
+| Price per million tokens, December 2026 | [$0.15 in and $0.60 out](https://api-docs.deepseek.com/quick_start/pricing), double at peak hours | [$2 in and $10 out](https://platform.claude.com/docs/en/about-claude/pricing), about ten times DeepSeek's |
+| The company | in China; its [privacy policy](https://cdn.deepseek.com/policies/en-US/deepseek-privacy-policy.html) says it stores personal data there | Anthropic, in the United States |
+
+A third way keeps one key: **turn on billing for your Gemini key**. In
+[Google AI Studio](https://aistudio.google.com/api-keys), press **Set up
+billing** next to the key's project; you do not need a new key. The free limits
+then no longer apply, and [Google's terms](https://aistudio.google.com/docs/terms)
+say it does not use what you send on a paid project to improve its products.
+With DeepSeek or Claude, a free Gemini key still runs the voice, with
+[Google's free limits](https://aistudio.google.com/docs/rate-limits) and the
+same catch; billing on that key lifts both.
 
 ### Choosing the voice on the setup page
 
@@ -93,9 +111,9 @@ known provider. The base URL stays visible, read-only, under **Details**.
 
 | Preset | Base URL (filled in) | Key | Model | Note on the page |
 |---|---|---|---|---|
-| **Anthropic** | built in (Messages API) | `ANTHROPIC_API_KEY` | `claude-sonnet-5-6`, or any model from the key's list | Claude Sonnet · paid per token · not measured in our tests yet |
-| **Gemini** | built in (AI Studio) | the Gemini key | `gemini-helium`, or any model from the key's list | free, can be slow or busy |
-| **DeepSeek** | built in | `DEEPSEEK_API_KEY` | `deepseek-flash` | ★ most recommended · 92 % understood in our tests · fast, low cost |
+| **Anthropic** | built in (Messages API) | `ANTHROPIC_API_KEY` | `claude-sonnet-5-6`, or any model from the key's list | for daily use · Claude Sonnet · not measured in our tests yet |
+| **Gemini** | built in (AI Studio) | the Gemini key | `gemini-helium`, or any model from the key's list | free trial, can be slow or busy |
+| **DeepSeek** | built in | `DEEPSEEK_API_KEY` | `deepseek-flash` | for daily use · 92 % understood in our tests · low cost |
 | **Vertex AI** | built in | `VERTEX_API_KEY` and a project | the models we checked on Vertex | Gemini on Google Cloud |
 | **OpenRouter** | `https://openrouter.ai/api/v1` | `OPENROUTER_API_KEY` | you pick from the list, tool-capable first | one key, many models |
 | **OpenAI** | `https://api.openai.com/v1` | `OPENAI_ORCH_API_KEY`, or the voice's key if you tick the box | the newest `gpt-…-mini` in your key's list, else you pick | paid per token |

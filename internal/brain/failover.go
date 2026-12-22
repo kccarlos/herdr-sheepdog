@@ -234,6 +234,7 @@ func (b *Brain) markDown(t *turn, provider, model string, p AccountProblem, err 
 	b.log.Log(logSource, "brain.provider_down", "", map[string]any{
 		"provider": provider, "model": model, "problem": string(p), "error": err.Error(), "until": until.UTC().Format(time.RFC3339), "for_s": int(providerDownFor.Seconds()),
 	})
+	b.noteFreeTier(provider, err)
 	b.noteAccount(t, provider, model, p)
 }
 

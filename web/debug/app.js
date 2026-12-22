@@ -425,8 +425,8 @@ function renderModelControl() {
     note.classList.add('error');
   } else {
     sel.title = `${modelState.models.length} ${viewing} models discovered · ${listed.length} shown`;
-    note.textContent = '';
-    note.title = '';
+    note.textContent = modelState.notice ? 'free trial' : '';
+    note.title = modelState.notice || '';
     note.classList.remove('error');
   }
 }
@@ -442,6 +442,7 @@ function applyModels(status, data) {
   modelState.viewProvider = data.models_provider || modelState.provider;
   modelState.models = Array.isArray(data.models) ? data.models : [];
   modelState.error = data.error || '';
+  modelState.notice = data.notice || '';
   modelState.stale = !!data.stale;
   renderModelControl();
 }

@@ -34,7 +34,7 @@ orchestrator keeps screens and text on your machine.
 **With a free Gemini key,** Google may use what you send and the answers to
 improve its products, and people may read it. Google asks you not to send
 sensitive, confidential or personal information on the free quota. With the
-**Free quick start** that covers your voice and your agents' screens. With
+**Free trial** that covers your voice and your agents' screens. With
 another orchestrator and a free Gemini key it still covers what the Gemini
 voice hears and is told. [Google's Gemini API terms](https://aistudio.google.com/docs/terms)
 say what changes with billing turned on, and in the EEA, Switzerland and the UK.

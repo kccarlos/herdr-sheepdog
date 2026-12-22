@@ -192,6 +192,7 @@ function brainBody(t, form, actions) {
       }
     }
     if (brain.error) rows.push(mutedText(t, `Model list not fresh: ${brain.error}`));
+    if (brain.notice) rows.push(mutedText(t, brain.notice));
   }
   rows.push(
     h_flex()

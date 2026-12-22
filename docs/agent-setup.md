@@ -113,20 +113,21 @@ Sheepdog follows one.
 | herdr-core, no herdr-app | **path S** | **path S** |
 
 **C. Which models?** One line each; let them pick. The default is the
-first, so suggest it unless they want more:
-- **Free quick start** (card `free`, the default): one free Google Gemini key
-  for everything, with daily limits. Tell them the catch: Google may use what
-  they send, including their agents' screens, to improve its products, and
-  people may read it. Can be slow when busy.
-- **Recommended** (card `recommended`): Gemini voice plus DeepSeek for the
-  thinking. Faster and better, costs a little; a free Gemini key and a paid
-  DeepSeek key.
-- **Claude Sonnet** (card `opus`, its older name): Gemini voice plus
-  Anthropic. Costs more than DeepSeek; a Gemini key and an Anthropic key.
+first, so suggest it to try Sheepdog; for daily use suggest the next two equally:
+- **Free trial** (card `free`, the default): one free Google Gemini key
+  for everything, enough to try it, not for daily use. Tell them the catch:
+  Google may use what they send, including their agents' screens, to improve
+  its products, and people may read it. Can be slow when busy.
+- **DeepSeek** (card `recommended`): for daily use. Gemini voice plus DeepSeek
+  for the thinking. Costs little; a Gemini key and a paid DeepSeek key. A
+  company in China; its privacy policy says it stores personal data there.
+- **Claude Sonnet 5.6** (card `opus`, its older name): for daily use. Gemini
+  voice plus Anthropic, a company in the United States. About ten times
+  DeepSeek's price; a Gemini key and a paid Anthropic key.
 - **Something else** (GPT-Live voice, OpenRouter, OpenAI, Ollama, Vertex AI):
   they choose it themselves with `sheepdog setup` (step 5).
 
-If unsure, use **Free quick start**, unless their work is confidential: they
+If unsure, use **Free trial**, unless their work is confidential: they
 can switch later.
 
 **D. How do you want to talk?** (one or more)

@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { cardRadios, cardFor, initialChoice, nextCard, voiceCost, orchCost, summary } from './start.js';
+import { cardRadios, cardFor, initialChoice, nextCard, voiceCost, orchCost, summary, trialLine } from './start.js';
 
 // The table the daemon serves (internal/onboard/start.go; a Go test keeps
 // the fixture in step) and the golden summaries Go checks too.
@@ -22,8 +22,8 @@ const byId = (id) => presets.find((p) => p.id === id);
 
 test('four cards in order, Custom last', () => {
   assert.deepEqual(info.cards.map((c) => c.id), ['free', 'recommended', 'opus', 'custom']);
-  assert.match(info.cards[1].need, /DeepSeek API key \(paid\)/);
-  assert.match(info.cards[2].need, /Anthropic API key \(paid\)/);
+  assert.match(info.cards[1].need, /paid DeepSeek key/);
+  assert.match(info.cards[2].need, /paid Anthropic key/);
 });
 
 test('a card maps to the voice and orchestrator radios; Custom to none', () => {
@@ -43,7 +43,7 @@ test('the matching card for a saved setup, else Custom', () => {
   assert.equal(cardFor(info, 'gemini', 'ollama'), 'custom');
 });
 
-test('nothing saved selects the Free quick start; a saved setup selects its card', () => {
+test('nothing saved selects the free trial; a saved setup selects its card', () => {
   // A fresh daemon reports its defaults: Gemini for both.
   assert.deepEqual(initialChoice(info, 'gemini', 'gemini'), { card: 'free', voice: 'gemini', orch: 'gemini' });
   assert.deepEqual(initialChoice(info, 'gemini', 'deepseek'), { card: 'recommended', voice: 'gemini', orch: 'deepseek' });
@@ -81,4 +81,11 @@ test('the golden summaries (Go checks the same file)', () => {
     const preset = all.find((p) => p.id === c.preset);
     assert.equal(summary(info, { voice: c.voice, voiceModel: c.voice_model, preset, orchModel: c.orch_model, otherName: c.other_name }), c.want);
   }
+});
+
+test('the last step names the free trial only once Gemini is saved as the orchestrator', () => {
+  const s = (provider, setup_needed) => ({ start: info, orchestrator: { provider }, voice: { setup_needed } });
+  assert.match(trialLine(s('gemini', false)), /^You are on the free trial/);
+  assert.equal(trialLine(s('gemini', true)), '');
+  assert.equal(trialLine(s('deepseek', false)), '');
 });

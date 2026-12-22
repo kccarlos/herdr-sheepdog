@@ -33,15 +33,17 @@ type StartCard struct {
 	Need  string `json:"need"`
 }
 
-// StartCards are the four starting points, in the order shown.
+// StartCards are the four starting points, in the order shown: the trial,
+// then two equal choices for daily use. A note gives quality or speed only
+// for a model we measured (TestCardWords).
 func StartCards() []StartCard {
 	return []StartCard{
-		{ID: CardFree, Label: "Free quick start", Voice: VoiceGemini, Orch: brain.ProviderGemini,
-			Note: "One free key for both, with daily limits. Google may use what you send, including your agents' screens, to improve its products, and people may read it. Can be slow or busy."},
-		{ID: CardRecommended, Label: "Recommended", Voice: VoiceGemini, Orch: brain.ProviderDeepSeek,
-			Note: "DeepSeek: 92 % understood in our tests, replies in about 3 s, and costs little.", Need: "Needs a DeepSeek API key (paid)."},
+		{ID: CardFree, Label: "Free trial", Voice: VoiceGemini, Orch: brain.ProviderGemini,
+			Note: "One free Gemini key for both: enough to try Sheepdog, not for daily use. Google may use what you send, including your agents' screens, to improve its products, and people may read it. Can be slow or busy."},
+		{ID: CardRecommended, Label: "DeepSeek", Voice: VoiceGemini, Orch: brain.ProviderDeepSeek,
+			Note: "For daily use. 92 % understood in our tests, replies in about 3 s. Costs little. A company in China; its privacy policy says it stores personal data there.", Need: "Needs a paid DeepSeek key, and a Gemini key for the voice."},
 		{ID: CardOpus, Label: "Claude Sonnet 5.6", Voice: VoiceGemini, Orch: brain.ProviderAnthropic,
-			Note: "Anthropic's Claude. Costs more than DeepSeek; not measured in our tests yet.", Need: "Needs an Anthropic API key (paid)."},
+			Note: "For daily use. Not measured in our tests yet. About ten times DeepSeek's price. From Anthropic, a company in the United States.", Need: "Needs a paid Anthropic key, and a Gemini key for the voice."},
 		{ID: CardCustom, Label: "Custom", Note: "Pick each part yourself."},
 	}
 }
@@ -79,7 +81,7 @@ type StartChoice struct {
 
 // InitialChoice is what the setup starts on: the saved voice and
 // orchestrator and the card that matches them. With nothing saved both are
-// Gemini, so a fresh install starts on the Free quick start and Enter never
+// Gemini, so a fresh install starts on the free trial and Enter never
 // leads to a paid key.
 func InitialChoice(savedVoice, savedOrch string) StartChoice {
 	return StartChoice{Card: CardFor(savedVoice, savedOrch), Voice: savedVoice, Orch: savedOrch}
@@ -106,6 +108,10 @@ type StartInfo struct {
 	// Template has {voice_model} {voice_provider} {orch_model}
 	// {orch_provider} {voice_cost} {orch_cost}.
 	Template string `json:"template"`
+	// PaidGemini is the third way to daily use, shown with the cards;
+	// Trial ends a setup on Gemini.
+	PaidGemini string `json:"paid_gemini"`
+	Trial      string `json:"trial"`
 	// Fallbacks while a model or a name is not chosen yet.
 	VoiceModelFallback string `json:"voice_model_fallback"`
 	OrchModelFallback  string `json:"orch_model_fallback"`
@@ -117,6 +123,10 @@ const (
 	costBilled    = "billed to your Google Cloud project"
 	costLocal     = "free on this computer"
 	costPayPerUse = "pay per use"
+
+	paidGemini = "Or keep one key for daily use: turn on billing for your Gemini key in Google AI Studio. The free limits then no longer apply, and Google says it does not use what you send to improve its products."
+	// TrialLine: the key does not show whether billing is on, so it says so.
+	TrialLine = "You are on the free trial, unless billing is on for your Gemini key. For daily use, add a DeepSeek or Anthropic key"
 )
 
 // Start is the StartInfo.
@@ -133,7 +143,8 @@ func Start() StartInfo {
 			{"haiku-5-5", "$0.10/$0.50 per million tokens"},
 		},
 		PayPerUse: costPayPerUse, FreeLocal: costLocal, FreeDaily: costFreeDaily, Billed: costBilled,
-		Template:           "You talk to {voice_model} ({voice_provider}). Your agents are handled by {orch_model} ({orch_provider}). Cost: {voice_cost} · {orch_cost}",
+		Template:   "You talk to {voice_model} ({voice_provider}). Your agents are handled by {orch_model} ({orch_provider}). Cost: {voice_cost} · {orch_cost}",
+		PaidGemini: paidGemini, Trial: TrialLine,
 		VoiceModelFallback: "a Live model", OrchModelFallback: "a model of your choice", OtherFallback: "your server",
 	}
 }
