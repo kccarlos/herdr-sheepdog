@@ -2084,8 +2084,9 @@ no handling evidence in the current generation. The project view shares
 The name comes from the last
 part of the folder path and falls back to the id when there is no folder.
 
-Factory question cards include `factory` with `project` (the id), `kind`
-and `task` when the ask is about a task. Their `agent` is the project name.
+Factory question cards include `factory` with `project` (the id), `kind`,
+`task` when the ask is about a task, and `asked_by` (who opened it, such as
+`coordinator` or `worker`). Their `agent` is the project name.
 Graph tasks can include `run_role`, `run_cli` and `run_started_at` from
 the live run (left out while the task is held, for example for quota),
 `ended_at` on a done task (the time of the engine's last rule on it), plus `last_actor_decision` with `by`, `decision`, `at` and

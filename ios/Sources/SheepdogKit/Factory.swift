@@ -56,11 +56,19 @@ public struct FactoryAskMeta: Codable, Equatable, Sendable {
     public var project: String
     public var task: String?
     public var kind: String
+    /// The role that asks (`worker`, `coordinator`); nil from an older daemon.
+    public var askedBy: String?
 
-    public init(project: String, task: String? = nil, kind: String) {
+    enum CodingKeys: String, CodingKey {
+        case project, task, kind
+        case askedBy = "asked_by"
+    }
+
+    public init(project: String, task: String? = nil, kind: String, askedBy: String? = nil) {
         self.project = project
         self.task = task
         self.kind = kind
+        self.askedBy = askedBy
     }
 }
 
