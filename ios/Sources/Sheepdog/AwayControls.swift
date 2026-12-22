@@ -12,15 +12,8 @@ import SwiftUI
 @MainActor
 final class AwayControls {
     var onRoute: (AppRoute) -> Void = { _ in }
-    /// The Live Activity's push token (hex) when iOS issues one, nil when
-    /// the activity ends: the daemon keeps the banner current with it
-    /// while the app is away.
-    var onActivityToken: (String?) -> Void {
-        get { activity.onPushToken }
-        set { activity.onPushToken = newValue }
-    }
 
-    private let activity = VoiceLiveActivity()
+    private let activity = VoiceLiveActivity.shared
     private let remote = EarbudRemote()
 
     init() {
@@ -33,16 +26,47 @@ final class AwayControls {
         remote.sync(state, voiceName: voiceName)
     }
 
+    /// The banner up now came by push, because an agent waits.
+    var showsWaitingBanner: Bool { activity.waitingOnly }
+
+    /// The current computer's state came in and no voice runs.
+    func syncWaiting(_ content: LiveActivityContent) { activity.syncWaiting(content) }
+
     /// The banner may show what the daemon pushed: the next sync writes
     /// it again.
     func forgetShownActivity() {
         activity.forgetShown()
     }
 
-    /// The app is being terminated: do not leave a banner behind.
+    /// The app is being terminated: leave no voice banner behind. One that
+    /// shows who waits stays, the daemon's again.
     func tearDown() {
         activity.sync(nil, voiceName: "")
         remote.sync(nil, voiceName: "")
+    }
+}
+
+/// What `VoiceLiveActivity` needs of ActivityKit's activity. The unit tests
+/// have their own: real ones keep the simulator busy for minutes.
+protocol BannerActivity: Sendable {
+    var id: String { get }
+    var content: ActivityContent<LiveActivityContent> { get }
+    var activityState: ActivityState { get }
+    var pushToken: Data? { get }
+    func update(_ content: ActivityContent<LiveActivityContent>) async
+    func end(_ content: ActivityContent<LiveActivityContent>?, dismissalPolicy: ActivityUIDismissalPolicy) async
+    /// Returns once the user swiped it away or it ended.
+    func untilGone() async
+    func eachToken(_ got: @MainActor (Data) -> Void) async
+}
+
+extension Activity: BannerActivity where Attributes == VoiceSessionAttributes {
+    func untilGone() async {
+        for await state in activityStateUpdates where state == .dismissed || state == .ended { return }
+    }
+
+    func eachToken(_ got: @MainActor (Data) -> Void) async {
+        for await token in pushTokenUpdates { await got(token) }
     }
 }
 
@@ -53,13 +77,29 @@ final class AwayControls {
 /// push token (`onPushToken`), which the app gives the daemon: once the
 /// app has been away for a while, the daemon pushes the updates
 /// (dev/reference/push.md "Live Activity updates").
+///
+/// Without a voice session the daemon can start the same banner by push,
+/// when an agent waits and the app is closed. The app then takes it as its
+/// own (`observe`, `waitingOnly`) rather than starting a second one.
 @MainActor
 final class VoiceLiveActivity {
     private typealias Content = LiveActivityContent
 
-    var onPushToken: (String?) -> Void = { _ in }
+    /// One for the app: iOS may start it in the background only to hand
+    /// over a banner, before any screen or `SessionViewModel` exists.
+    static let shared = VoiceLiveActivity()
 
-    private var activity: Activity<VoiceSessionAttributes>?
+    /// The banner's push token (hex) and `waitingOnly`, nil when the banner
+    /// is gone: the daemon keeps it current while the app is away.
+    var onPushToken: ((token: String, waitingOnly: Bool)?) -> Void = { _ in }
+    /// The banner held came by push and no voice session took it over.
+    private(set) var waitingOnly = false
+    /// The user wants a waiting banner and a computer is paired. A computer
+    /// that was off when that changed may still start one.
+    var mayWait: () -> Bool = { true }
+    private var observeTask: Task<Void, Never>?
+
+    private var activity: (any BannerActivity)?
     private var tokenTask: Task<Void, Never>?
     private var content: Content?
     private var refreshTask: Task<Void, Never>?
@@ -70,34 +110,76 @@ final class VoiceLiveActivity {
     /// gone until the next one.
     private var dismissedByUser = false
 
-    init() {
-        // A killed app cannot end its activity; end what the last run left.
-        // The list is taken now, so an activity this run starts is safe.
-        let orphans = Activity<VoiceSessionAttributes>.activities
-        if !orphans.isEmpty {
-            Task {
-                for orphan in orphans { await orphan.end(nil, dismissalPolicy: .immediate) }
-            }
+    /// From launch on: takes the banner that shows who waits, and ends what
+    /// a killed app could not end.
+    func observe() {
+        guard observeTask == nil else { return }
+        claim(Activity<VoiceSessionAttributes>.activities)
+        observeTask = Task { [weak self] in
+            for await started in Activity<VoiceSessionAttributes>.activityUpdates { self?.claim([started]) }
         }
+    }
+
+    /// Only the voice's own banner beats a pushed one. Of several that show
+    /// who waits the newest stays: the daemon starts another only when it
+    /// has lost the one before.
+    func claim(_ found: [any BannerActivity]) {
+        var up = found.filter { $0.id != activity?.id && ($0.activityState == .active || $0.activityState == .stale) }
+        if waitingOnly, let activity { up.insert(activity, at: 0) }
+        let voice = activity != nil && !waitingOnly
+        let kept = voice || !mayWait() ? nil : Content.bannerToKeep(up.map { ($0.content.state, $0.content.staleDate) }).map { up[$0] }
+        for other in up where other.id != kept?.id {
+            Task { await other.end(nil, dismissalPolicy: .immediate) }
+        }
+        guard let kept, kept.id != activity?.id else { return }
+        watchTask?.cancel(); tokenTask?.cancel()
+        activity = kept
+        content = nil
+        waitingOnly = true
+        onPushToken(nil) // the last banner's
+        watch(kept)
+        watchToken(kept)
+    }
+
+    /// What a banner that only shows who waits shows now; it ends when
+    /// nobody does.
+    func syncWaiting(_ next: LiveActivityContent) {
+        guard waitingOnly, let activity else { return }
+        if next.waiting == 0 { end() } else { show(next, on: activity) }
+    }
+
+    /// No computer may show who waits any more.
+    func endWaiting() {
+        if waitingOnly { end() }
     }
 
     func sync(_ state: LiveActivityContent?, voiceName: String) {
         guard let next = state else {
-            end()
+            if !waitingOnly { end() }
             return
         }
         if let activity {
-            guard next != content else { return }
-            content = next
-            let update = Self.activityContent(next)
-            // One update at a time, in order: two unordered tasks could
-            // land "Reconnecting…" after "Listening", and the banner kept
-            // it until the next change.
-            enqueueSyncUpdate {
-                await activity.update(update)
+            if waitingOnly {
+                // The voice takes the banner over.
+                waitingOnly = false
+                sendToken(of: activity)
+                startRefreshing()
             }
+            show(next, on: activity)
         } else if !dismissedByUser {
             start(next, voiceName: voiceName)
+        }
+    }
+
+    private func show(_ next: Content, on activity: any BannerActivity) {
+        guard next != content else { return }
+        content = next
+        let update = Self.activityContent(next)
+        // One update at a time, in order: two unordered tasks could
+        // land "Reconnecting…" after "Listening", and the banner kept
+        // it until the next change.
+        enqueueSyncUpdate {
+            await activity.update(update)
         }
     }
 
@@ -138,6 +220,7 @@ final class VoiceLiveActivity {
 
     private func end() {
         dismissedByUser = false
+        waitingOnly = false
         refreshTask?.cancel(); refreshTask = nil
         watchTask?.cancel(); watchTask = nil
         tokenTask?.cancel(); tokenTask = nil
@@ -156,19 +239,17 @@ final class VoiceLiveActivity {
 
     /// The system ends an activity on its own (the user swiped it
     /// away, or the eight-hour limit): forget it.
-    private func watch(_ watched: Activity<VoiceSessionAttributes>) {
+    private func watch(_ watched: any BannerActivity) {
         watchTask = Task { [weak self] in
-            for await state in watched.activityStateUpdates {
-                guard state == .dismissed || state == .ended else { continue }
-                guard let self, self.activity?.id == watched.id else { return }
-                self.activity = nil
-                self.content = nil
-                self.dismissedByUser = true
-                self.refreshTask?.cancel(); self.refreshTask = nil
-                self.tokenTask?.cancel(); self.tokenTask = nil
-                self.onPushToken(nil)
-                return
-            }
+            await watched.untilGone()
+            guard !Task.isCancelled, let self, self.activity?.id == watched.id else { return }
+            self.activity = nil
+            self.content = nil
+            self.dismissedByUser = !self.waitingOnly
+            self.waitingOnly = false
+            self.refreshTask?.cancel(); self.refreshTask = nil
+            self.tokenTask?.cancel(); self.tokenTask = nil
+            self.onPushToken(nil)
         }
     }
 
@@ -178,13 +259,20 @@ final class VoiceLiveActivity {
     }
 
     /// Hands every push token iOS issues for the activity to the daemon.
-    private func watchToken(_ watched: Activity<VoiceSessionAttributes>) {
+    /// One it issued before this, when it woke the app for a banner, is not
+    /// repeated, so it is read.
+    private func watchToken(_ watched: any BannerActivity) {
+        sendToken(of: watched)
         tokenTask = Task { [weak self] in
-            for await token in watched.pushTokenUpdates {
+            await watched.eachToken { token in
                 guard let self, self.activity?.id == watched.id else { return }
-                self.onPushToken(PushToken.hex(token))
+                self.onPushToken((PushToken.hex(token), self.waitingOnly))
             }
         }
+    }
+
+    private func sendToken(of activity: any BannerActivity) {
+        if let token = activity.pushToken { onPushToken((PushToken.hex(token), waitingOnly)) }
     }
 
     /// Moves the stale date along while the session lasts, so only a
