@@ -169,6 +169,15 @@ appears anywhere else, including a `release.yml` job without
 `environment: release`, if `release.yml` reads a secret other than
 `GITHUB_TOKEN` outside such a job, or if `ios.yml` reads any secret.
 
+In `ci.yml`, `go test -race` is by far the longest step, so what does not
+need it runs beside it, in other required jobs: `go vet` in `lint`, and the
+script tests (`plugin-fetch_test.sh`, `install_test.sh`,
+`release-build_test.sh`, `packaging/homebrew/tap-update_test.sh`) in
+`cross (linux, amd64)`. The `test` job keeps `go test`, the docs check and
+the [test gates](#test-gates). Add a new slow check to a short required job,
+not to `test`, and do not add it as a job of its own: a check that branch
+protection does not require cannot block a merge.
+
 After the tests, each job's Test report step (`scripts/testreport.py`,
 from its result bundles through `xcresulttool`) writes to the job summary
 its 20 slowest tests, the tests that passed only on a retry, the passed tests
@@ -208,8 +217,8 @@ archives its TestFlight builds ([dev/guides/xcode-cloud.md](xcode-cloud.md)). A 
 job in `ci.yml` (dorny/paths-filter) tells the other jobs whether anything
 outside `ios/` changed. On an ios-only PR every required check still starts
 and passes, but skips its heavy steps; only the policy guard and the docs
-check (`TestMarkdownLinks`, `TestDocCommandsExist`) run, so the app's
-Markdown links are still checked. Never move this to workflow-level
+check (`TestMarkdownLinks`, `TestDocCommandsExist` and the file
+sizes, `TestSourceFiles`) run, so the app's Markdown links are still checked. Never move this to workflow-level
 `paths-ignore`: a required check that never starts stays pending and blocks
 the merge. The relay workflow runs only for `relay/**`. The app's tags are
 `ios-v*` (they start the TestFlight build); the daemon's releases are `v*`.

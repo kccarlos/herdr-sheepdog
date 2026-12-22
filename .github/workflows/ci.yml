@@ -47,6 +47,9 @@ jobs:
       - if: steps.filter.outputs.code != 'true'
         run: echo "::notice::Only ios/ changed; the Go, web and eval jobs pass without running their heavy steps (ios.yml tests the app)."
 
+  # go test is the long pole, so what does not need it runs beside it in
+  # other required jobs: go vet in lint, the script tests in
+  # cross (linux, amd64). Put a new slow check there, not here.
   test:
     needs: changes
     runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || vars.CI_RUNNER || 'cloudrun' }}
@@ -73,8 +76,6 @@ jobs:
           else
             echo "::notice::no python3 on this runner, so no report"
           fi
-      - if: needs.changes.outputs.code == 'true'
-        run: go vet ./...
       # go test -json for the report (scripts/testreport.py go), which
       # prints the usual go test output to the log (package lines, failed
       # tests' output) and the slowest tests and packages and the tests over
@@ -101,25 +102,12 @@ jobs:
           path: ${{ runner.temp }}/go-test-times.json
           if-no-files-found: ignore
           retention-days: 30
-      # The plugin's install script: download, checksum, go fallback, the
-      # ~/.local/bin link (into a temp dir) and the next-step line.
-      - if: needs.changes.outputs.code == 'true'
-        run: sh scripts/plugin-fetch_test.sh
-      # The standalone installer: supported platforms, checksum, pinned
-      # release, symlink/Homebrew safety, PATH hint and setup prompt.
-      - if: needs.changes.outputs.code == 'true'
-        run: sh scripts/install_test.sh
-      # The release build: one tarball per target and checksums.txt.
-      - if: needs.changes.outputs.code == 'true'
-        run: sh scripts/release-build_test.sh
-      # The Homebrew formula render and the tap commit (scratch repo, no push).
-      - if: needs.changes.outputs.code == 'true'
-        run: bash packaging/homebrew/tap-update_test.sh
       # Docs: every relative link in the Markdown files resolves, and every
       # `sheepdog ...` command in the user docs exists in --help. Offline.
       # (Also part of go test above; kept as its own step so a docs failure
-      # is named in the checks list.)
-      - run: go test -run 'TestMarkdownLinks|TestDocCommandsExist|TestCommandExtraction' ./internal/docscheck
+      # is named in the checks list.) The file sizes are here because go test
+      # does not run for an ios-only change.
+      - run: go test -run 'TestMarkdownLinks|TestDocCommandsExist|TestCommandExtraction|TestSourceFiles' ./internal/docscheck
       # Test gates, PRs only (scripts/testgate.py, dev/guides/ci.md):
       # a sleep added to test code fails, and the Go tests the PR adds or
       # changes run 10 times (3 when over 1 s) and fail on a failure or a
@@ -149,6 +137,9 @@ jobs:
         uses: golangci/golangci-lint-action@v9
         with:
           version: v2.13
+      # Runs when the lint step failed too, so one run reports both.
+      - if: ${{ !cancelled() && needs.changes.outputs.code == 'true' }}
+        run: go vet ./...
 
   eval:
     needs: changes
@@ -217,3 +208,19 @@ jobs:
           GOOS: ${{ matrix.goos }}
           GOARCH: ${{ matrix.goarch }}
         run: go build -o dist/sheepdog-${{ matrix.goos }}-${{ matrix.goarch }} ./cmd/sheepdog
+      # The script tests run on one target only; here, not in test, so they
+      # run beside go test. A failure fails this required check.
+      # The plugin's install script: download, checksum, go fallback, the
+      # ~/.local/bin link (into a temp dir) and the next-step line.
+      - if: needs.changes.outputs.code == 'true' && matrix.goos == 'linux' && matrix.goarch == 'amd64'
+        run: sh scripts/plugin-fetch_test.sh
+      # The standalone installer: supported platforms, checksum, pinned
+      # release, symlink/Homebrew safety, PATH hint and setup prompt.
+      - if: needs.changes.outputs.code == 'true' && matrix.goos == 'linux' && matrix.goarch == 'amd64'
+        run: sh scripts/install_test.sh
+      # The release build: one tarball per target and checksums.txt.
+      - if: needs.changes.outputs.code == 'true' && matrix.goos == 'linux' && matrix.goarch == 'amd64'
+        run: sh scripts/release-build_test.sh
+      # The Homebrew formula render and the tap commit (scratch repo, no push).
+      - if: needs.changes.outputs.code == 'true' && matrix.goos == 'linux' && matrix.goarch == 'amd64'
+        run: bash packaging/homebrew/tap-update_test.sh
