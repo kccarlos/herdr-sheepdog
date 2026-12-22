@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { conversationList, nowList, put, questionCard } from './screens.js';
 
 const evil = '<img src=x onerror=alert(1)>';
@@ -14,7 +15,7 @@ test('nothing an agent wrote becomes HTML', () => {
     + questionCard({ pending: question, phase: 'answered', outcome: evil, spoken: evil })
     + questionCard({ pending: question, phase: 'gone', message: evil })
     + nowList({ app, last: { text: evil, time: evil } })
-    + conversationList(['day', 'me', 'dog', 'ev', 'card'].map((k) => ({ k, id: 1, failed: evil, icon: 'check', text: evil, time: evil })));
+    + conversationList(['day', 'me', 'dog', 'ev', 'card', 'fold'].map((k) => ({ k, id: 1, failed: evil, icon: 'check', text: evil, time: evil, detail: evil, peek: [evil], rows: [{ k: 'ev', icon: 'check', text: evil, time: evil }] })), { steps: [{ text: evil, label: evil }] });
   assert.ok(!all.includes('<img'));
 });
 
@@ -43,10 +44,23 @@ test('an agent that waits without a card says where to answer, not only what it 
 test('a new minute changes the times only: nothing is built again under a finger or a screen reader', () => {
   const times = [{ innerHTML: '1 min' }];
   let built = 0;
-  const el = { set innerHTML(v) { built++; }, querySelectorAll: () => times };
+  const el = { set innerHTML(v) { built++; }, querySelectorAll: (s) => (s === 'time' ? times : []) };
   put(el, () => '<b>auth asks</b><time>1 min</time>');
   put(el, () => '<b>auth asks</b><time>2 min</time>');
   assert.deepEqual([built, times[0].innerHTML], [1, '2 min']);
   put(el, () => '<b>docs asks</b><time>2 min</time>');
   assert.equal(built, 2);
+});
+
+test('Details that are open stay open when something else changes', () => {
+  const opened = [];
+  const el = { innerHTML: '', querySelectorAll: (s) => (s === 'details[open]' ? [{ dataset: { d: 'd7' } }] : []), querySelector: (s) => ({ setAttribute: (name) => opened.push(s + ' ' + name) }) };
+  put(el, () => '<p>new</p>');
+  assert.deepEqual(opened, ['details[data-d="d7"] open']);
+});
+
+test('Safari on a phone does not zoom into a field: its text is 16 px or more on every page', () => {
+  const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
+  assert.match(read('static/shared.css'), /@media \(pointer: coarse\) \{ input, select, textarea \{ font-size: max\(16px, 1em\) !important; \} \}/);
+  for (const page of ['voice', 'factory', 'setup']) assert.match(read(page + '/index.html'), /href="\/static\/shared\.css"/, page);
 });
