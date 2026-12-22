@@ -8,7 +8,7 @@ import { cardRadios, initialChoice, dataUse, summary } from './start.js';
 import { presetById, savedPreset, orchValue, panel, keyLabel, keyLine, savedAs, autoFind, localLine, modelToFill, pickGroups, geminiStatus, anthropicModelsLine } from './presets.js';
 import { phoneSaved, shellSwitch, shellSaved, tsnetSwitch, tsnetSaved, countdown, deviceKind, lastSeen } from './phone.js';
 import { title, showRows, talkNote, modelsRow, phoneRow, loginRow, checksRow, alertsInUse } from './running.js';
-import { initAssistants, loadAssistants } from './assistants.js';
+import { mountAssistants } from '../static/assistants.js';
 
 const $ = (id) => document.getElementById(id);
 let state = null;
@@ -26,14 +26,14 @@ let openaiValid = false; // the typed OpenAI key checked out
 let anthropicValid = false; // the typed Anthropic key checked out
 const chosen = {}; // the model and voice picked per family (gemini, openai)
 const voiceLists = {}; // the last model list per card and key
-const open = { models: false, phone: false, checks: false }; // the rows that are open: only a press, or a new problem, changes one
+const open = { models: false, phone: false, checks: false, assistants: false }; // the rows that are open: only a press, or a new problem, changes one
 let voiceProblem = false; // the voice has a problem now
 let autoOpened = false; // Models opened by itself for it, and nobody used the form yet
 let saving = false; // a save runs: Models stays open, Cancel is off
 let probeSeq = 0; // the form was built anew or has another preset: an old test's answer is dropped
 const stops = {}; // ends the running key check, per kind
 let devices = 0; // paired devices
-let assistants = false; // one is connected, or their list is damaged
+let assistants; // the Assistants row's steps
 let checks; // the last /api/setup/checks, see checksRow
 let checksAsked = false, loginFailed = null; // loginFailed: the login row after a failed Turn on
 
@@ -126,7 +126,7 @@ function render() {
   $('tsnet-on').checked = ts.checked;
   if (!$('tsnet-on').disabled) $('tsnet-note').textContent = ts.note;
   loadDevices();
-  loadAssistants(s.boot).then((on) => { if (on !== assistants) { assistants = on; renderRows(); } });
+  assistants.load(s.boot);
 
   $('save-service').classList.toggle('hidden', !s.service.supported || s.service.installed);
   if (s.demo) renderDemo(s.demo);
@@ -192,16 +192,22 @@ function renderRows() {
   const home = $(first ? 'form-first' : 'models-body');
   if ($('models-form').parentElement !== home) home.append($('models-form'));
 
-  const rows = assistants || showRows(s, devices);
+  const rows = assistants.inUse() || showRows(s, devices);
   $('rows').classList.toggle('hidden', !rows);
   if (rows && !checksAsked) runChecks();
   setRow('models', { ...modelsRow(s), ...(open.models && { note: '' }) }); // open: the choices say it
   setRow('phone', phoneRow(s.phone, devices));
   if (!$('save-service').disabled) setRow('login', (!s.service.installed && loginFailed) || loginRow(s.service));
   renderChecks();
+  const a = assistants.row();
+  $('row-assistants').classList.toggle('hidden', !a);
+  $('assistants-show').classList.toggle('hidden', !!a && !!a.code);
+  if (a) setRow('assistants', a);
+  if (a && a.code) open.assistants = false;
   for (const name of Object.keys(open)) {
     const b = $(name + '-show');
-    setText(b, name === 'models' ? (open.models ? 'Cancel' : 'Change') : (open[name] ? 'Close' : 'Show'));
+    const connect = name === 'assistants' && !assistants.inUse();
+    setText(b, name === 'models' ? (open.models ? 'Cancel' : 'Change') : (open[name] ? 'Close' : connect ? 'Connect Claude' : 'Show'));
     b.setAttribute('aria-expanded', String(open[name]));
     $(name + '-body').classList.toggle('hidden', !open[name]);
   }
@@ -218,6 +224,7 @@ function renderRows() {
 
 function toggleRow(name) {
   open[name] = !open[name];
+  if (name === 'assistants') assistants.reset();
   if (name === 'models') autoOpened = false;
   if (name === 'models' && !open.models) buildForm(state); // Cancel: back to what is saved
   render();
@@ -894,7 +901,7 @@ async function loadDevices() {
     const revoke = document.createElement('button');
     revoke.textContent = 'Revoke'; revoke.setAttribute('aria-label', 'Revoke ' + d.name);
     revoke.addEventListener('click', async () => {
-      if (!confirm('Revoke ' + d.name + '? It disconnects now and must scan a new code to come back.' + (assistants ? ' An assistant it connected stays: look at Assistants.' : ''))) return;
+      if (!confirm('Revoke ' + d.name + '? It disconnects now and must scan a new code to come back.' + (assistants.inUse() ? ' An assistant it connected stays: look at Assistants.' : ''))) return;
       await deviceCall('DELETE', '/api/devices/' + encodeURIComponent(d.id), {});
     });
     li.append(name, meta, rename, revoke);
@@ -1066,7 +1073,7 @@ function init() {
   $('run-checks').addEventListener('click', runChecks);
   for (const name of Object.keys(open)) $(name + '-show').addEventListener('click', () => toggleRow(name));
   $('save-service').addEventListener('click', saveService);
-  initAssistants();
+  assistants = mountAssistants($('assistants-body'), { changed: renderRows });
   $('phone-enable').addEventListener('click', () => setPhone(true));
   $('phone-disable').addEventListener('click', () => setPhone(false));
   $('shell-on').addEventListener('change', (e) => setShell(e.target.checked));

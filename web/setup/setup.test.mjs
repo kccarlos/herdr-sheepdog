@@ -23,18 +23,20 @@ class El {
   focus() { focused = this.id; document.activeElement = this; }
   click() { if (!this.disabled) this.dispatchEvent(new Event('click')); }
   setAttribute(name, v) { this[name] = v; }
+  set innerHTML(html) { build(html, this); }
   replaceChildren() {} getAttribute() {}
 }
-const page = read('./index.html');
 const els = {};
-let at = new El('page');
-for (const [tag, end, name] of page.matchAll(/<(\/?)(\w+)[^>]*>/g)) {
-  const attr = (n) => (new RegExp(' ' + n + '="([^"]*)"').exec(tag) || ['', ''])[1];
-  const el = end ? at.parentElement : new El(name, attr('id'), attr('class'));
-  if (!end) at.append(el);
-  if (el.id) els[el.id] = el;
-  if (!/^(input|img|meta|link)$/.test(name)) at = el;
+function build(html, at) {
+  for (const [tag, end, name] of html.matchAll(/<(\/?)(\w+)[^>]*>/g)) {
+    const attr = (n) => (new RegExp(' ' + n + '="([^"]*)"').exec(tag) || ['', ''])[1];
+    const el = end ? at.parentElement : new El(name, attr('id'), attr('class'));
+    if (!end) at.append(el);
+    if (el.id) els[el.id] = el;
+    if (!/^(input|img|meta|link)$/.test(name)) at = el;
+  }
 }
+build(read('./index.html'), new El('page'));
 const radios = (name) => els['models-form'].all().filter((r) => r.type === 'radio' && r.name === name);
 const start = JSON.parse(read('./start.fixture.json'));
 const presets = [
@@ -424,6 +426,16 @@ test('Assistants: consent, link, connected, and Disconnect; a refresh changes no
   await press('assistants-off');
   assert.match(question, /^Disconnect Claude from Studio\?/);
   assert.match(els['assistants-msg'].textContent, /^Disconnected, but not saved yet/);
+});
+
+test('Assistants: another page may show the same steps, with its own fetch', async () => {
+  const { mountAssistants } = await import('../static/assistants.js');
+  const mine = new El('div'), saved = { ...els }, calls = [];
+  const flow = mountAssistants(mine, { fetch: async (path) => { calls.push(path); return { status: 200, json: async () => ({ computer: 'Studio', host: 'gateway.test', connections: [] }) }; } });
+  assert.equal(flow.row(), null, 'a row before the first answer');
+  await flow.load();
+  assert.deepEqual([calls, flow.row().line, flow.inUse(), hidden('assistants-ask')], [['/api/assistants'], 'None', false, false]);
+  Object.assign(els, saved);
 });
 
 test('Assistants: a first visit shows the rows once one is connected, and Revoke points to it', async () => {
