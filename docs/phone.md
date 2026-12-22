@@ -3,7 +3,7 @@
 **Talk to your agents, answer them and hear when they need you, from your pocket.**
 
 Needs: an iPhone with iOS 26 or later (an iPad with iPadOS 26 works too; see
-[ipad.md](ipad.md)), and a computer running Sheepdog with phone access on.
+[ipad.md](ipad.md)), and a computer running Sheepdog ([install it](quick-start.md)) with phone access on.
 
 The app is the microphone, the speaker and the screen. Sheepdog on your
 computer does the work: it holds the models, your keys and the connection to

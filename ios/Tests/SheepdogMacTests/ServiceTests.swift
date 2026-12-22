@@ -81,7 +81,27 @@ final class PanelOpenerTests: XCTestCase {
             let guide = problem.guide.absoluteString
             XCTAssertTrue(guide.contains("docs/mac.md#") || guide.contains("docs/install.md#"), guide)
         }
-        XCTAssertTrue(PanelOpenProblem.panelMissing.message.contains("cp -R mods/sheepdog ~/.config/herdr-app/mods/"))
+        XCTAssertTrue(PanelOpenProblem.panelMissing.message.contains("sheepdog setup"))
+    }
+
+    func testHerdrTuiWithoutHerdrAppOpensTheVoicePage() throws {
+        let page = try XCTUnwrap(URL(string: "http://127.0.0.1:7777/voice"))
+        let cases: [(backend: HerdrBackendSwitch.Kind?, installed: Bool, voicePage: Bool)] = [
+            (.tui, false, true), (.tui, true, false), (.core, false, false), (nil, false, false),
+        ]
+        for c in cases {
+            let launcher = FakeLauncher()
+            var opened: [URL] = []
+            let opener = PanelOpener(
+                launcher: launcher, environment: [:], reporter: PanelProblemAlertNever(), voicePage: page,
+                isExecutable: { c.installed && $0 == "/opt/homebrew/bin/herdr-app" }, openURL: { opened.append($0) }
+            )
+            opener.follow(c.backend)
+            try opener.openPanel()
+            XCTAssertEqual(opener.opensVoicePage, c.voicePage, "\(c)")
+            XCTAssertEqual(opened, c.voicePage ? [page] : [], "\(c)")
+            XCTAssertEqual(launcher.launches.count, c.voicePage ? 0 : 1, "\(c)")
+        }
     }
 
     func testAFailedOpenIsReportedOnTheMainActorAndLogged() async throws {
@@ -217,6 +237,27 @@ final class StatusItemControllerTests: XCTestCase {
         let (c, _) = make(panel: panel)
         c.perform(.openPanel)
         XCTAssertEqual(panel.opened, 1)
+    }
+
+    func testThePanelFollowsTheDaemonsHerdrAndKeepsItWhileItIsDown() {
+        let panel = FakePanel()
+        let (c, _) = make(panel: panel)
+        let voice = DaemonState.VoiceInfo(mode: "off", status: "off")
+        c.update(DaemonState(agents: [], voice: voice, herdrBackend: "herdr", herdrBackends: ["herdr"]))
+        c.update(nil)
+        XCTAssertEqual(panel.followed, [.tui])
+    }
+
+    func testTheMenuOffersTheVoicePageOnlyWhileTheDaemonAnswers() throws {
+        let panel = FakePanel()
+        panel.opensVoicePage = true
+        let (c, _) = make(panel: panel)
+        c.update(listening)
+        XCTAssertTrue(try XCTUnwrap(c.menu().items.first { $0.title == "Open voice page" }).isEnabled)
+        c.update(nil)
+        XCTAssertFalse(try XCTUnwrap(c.menu().items.first { $0.title == "Open voice page" }).isEnabled)
+        panel.opensVoicePage = false
+        XCTAssertTrue(try XCTUnwrap(c.menu().items.first { $0.title == "Open panel" }).isEnabled)
     }
 
     func testAnOpenPanelFailureIsLoggedNotThrown() {
