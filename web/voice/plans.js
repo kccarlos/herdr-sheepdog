@@ -4,6 +4,7 @@
 
 import { esc } from '../static/markdown.js';
 import { such } from '../static/assistants.js';
+import { PLUGGED_IN, playOnce } from '../static/plugged-in.js';
 import { PAIR_HINT } from '../factory/asks.js';
 import { newIdempotencyKey, openQuestions } from './approvals.js';
 import { avatar, h2, icon, put } from './screens.js';
@@ -22,7 +23,7 @@ const fixOf = (fix) => (fix ? `<pre>${esc(fix)}</pre>` : '');
 export function planRows(plans) {
   const open = plans.filter(isOpen);
   return (open.length ? h2(open.length === 1 ? 'A plan for you' : `${open.length} plans for you`, 'you') : '')
-    + open.map((p) => `<button class="q min" data-plan="${esc(p.id)}">${avatar('b', 'doc')}<span class="grow"><b class="cut">${esc(p.title)}</b><span class="mu sm">${esc(p.folder_name)}, ${p.state === 'starting' ? 'was starting' : 'nothing runs yet'}</span></span>${icon('right')}</button>`).join('');
+    + open.map((p) => `<button class="q min" data-plan="${esc(p.id)}">${avatar('b', 'doc')}<span class="grow"><b class="cut">${esc(p.title)}</b><span class="mu sm">From ${esc(p.source)}, for ${esc(p.folder_name)}: ${p.state === 'starting' ? 'was starting' : 'nothing runs yet'}</span></span>${icon('right')}</button>`).join('');
 }
 
 /** The page of one plan. What the assistant wrote is inside .words, and nothing of Sheepdog's is. */
@@ -32,7 +33,7 @@ export function planPage(c, host) {
   const when = new Date(p.created_at).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   const status = c.unanswered ? 'It is not known yet whether this plan started.' : STATUS[p.state]?.(p) || p.state;
   return (c.changed && isOpen(p) ? `<p class="bad" role="alert">${CHANGED}</p>` : '')
-    + `<p class="mu sm"><b>Plan from ${esc(p.source)}</b><br>${esc(host)}, ${esc(when)}<br><code>${esc(p.folder)}</code></p><p role="status">${esc(status)}</p>`
+    + `<p class="mu sm"><b>Plan from ${esc(p.source)}</b><br>${esc(host)}, ${esc(when)}<br><code>${esc(p.folder)}</code></p><p>${esc(status)}</p>`
     + `<section class="words" aria-label="The plan’s own words"><p class="mu sm">Written by ${esc(p.source)}</p><h3>${esc(p.title)}</h3><p class="text">${esc(p.text)}</p>${p.done_when?.length ? `<h4>Done when</h4><ul>${p.done_when.map((d) => `<li>${esc(d)}</li>`).join('')}</ul>` : ''}</section>`
     + (isOpen(p) && c.paired !== false ? choices(c, host) : '');
 }
@@ -54,16 +55,18 @@ export function planBar(c) {
   if (!p || (isOpen(p) && c.paired === undefined)) return '';
   const button = (act, text, quiet, off) => `<button class="pill2${quiet ? ' quiet' : ''}" data-act="${act}"${off || c.busy ? ' disabled' : ''}>${text}</button>`;
   if (!isOpen(p)) return button('close', 'Done', p.project) + (p.project ? `<a class="pill2" href="/factory#${esc(encodeURIComponent(p.project))}" target="_blank" rel="noopener">Open</a>` : '');
-  if (!c.paired) return `<form><p class="sm"><b>Pair this browser to start it.</b> ${PAIR_HINT}</p><input name="code" value="${esc(c.code)}" aria-label="Pairing code or link" placeholder="XXXX-XXXX" autocomplete="one-time-code">${button('pair', 'Pair')}${c.message ? `<p class="bad sm" role="alert">${esc(c.message)}</p>` : ''}</form>`;
+  if (!c.paired) return `<form><p class="sm"><b>Pair this browser to start it.</b> ${PAIR_HINT}</p><input name="code" value="${esc(c.code || '')}" aria-label="Pairing code or link" placeholder="XXXX-XXXX" autocomplete="one-time-code">${button('pair', 'Pair')}${c.message ? `<p class="bad sm" role="alert">${esc(c.message)}</p>` : ''}</form>`;
   return `<p class="mu sm" tabindex="-1">${c.run ? 'This uses your model quota.' : 'Pick how to run it, then Start turns on.'}</p>`
     + button('start', c.busy === 'start' ? 'Starting…' : 'Start', false, !c.run) + button('decline', 'Decline', true);
 }
 
 /** $: element by id. local: the page is on the computer itself, where the setup page answers.
- * signIn: true when this browser is paired. pair: pairs it with a typed code. */
-export function createPlans({ $, fetch, local, signIn, pair, state, changed, tell, closed }) {
+ * signIn: true when this browser is paired. pair: pairs it with a typed code.
+ * tell: says something outside the dialog, where a screen reader hears nothing while the dialog is open. */
+export function createPlans({ $, fetch, local, signIn, pair, state, changed, tell, closed, tooSoon, showError }) {
   let list = null, web = null, inviteEnded = false; // web: GET /api/assistants
   let card = null; // the plan on the screen, what was picked and what the daemon said
+  let barAt = 0; // when its buttons last changed
   const host = () => state.host || 'your computer';
 
   async function call(path, body, { ms, key } = {}) {
@@ -76,7 +79,7 @@ export function createPlans({ $, fetch, local, signIn, pair, state, changed, tel
   function paint(c) {
     if (c !== card) return;
     put($('plan-body'), () => planPage(c, host()));
-    put($('plan-bar'), () => planBar(c));
+    if (put($('plan-bar'), () => planBar(c))) barAt = performance.now();
   }
 
   /** Reads the plan. Other words need a new look and a new pick. */
@@ -94,6 +97,7 @@ export function createPlans({ $, fetch, local, signIn, pair, state, changed, tel
   }
 
   function show(c, p) {
+    if (c === card && c.plan && c.plan.state !== p.state) $('plan-news').textContent = STATUS[p.state]?.(p) || p.state;
     Object.assign(c, { plan: p, unanswered: false });
     if (c === card) $('plan-folder').textContent = p.folder_name;
     list = (list || []).map((x) => (x.id === p.id ? { ...x, state: p.state } : x));
@@ -117,7 +121,7 @@ export function createPlans({ $, fetch, local, signIn, pair, state, changed, tel
 
   async function open(id) {
     const c = card = { id, run: '' };
-    $('plan-folder').textContent = '';
+    $('plan-folder').textContent = $('plan-news').textContent = '';
     paint(c);
     if (!$('plan-dialog').open) $('plan-dialog').showModal();
     await read(c);
@@ -136,11 +140,12 @@ export function createPlans({ $, fetch, local, signIn, pair, state, changed, tel
       const p = await call(`plans/${encodeURIComponent(c.id)}/${action}`, body, { ms: action === 'start' ? 60000 : 15000, key: action === 'start' ? c.key : '' });
       c.busy = '';
       show(c, p);
-      tell(STATUS[p.state](p));
       if (action === 'decline' && c === card) $('plan-dialog').close();
+      if (c !== card) tell(STATUS[p.state](p));
     } catch (e) {
       c.busy = '';
       failed(c, action, e);
+      if (c !== card) showError(`Plan “${c.plan.title}”: ${c.message || 'Not done: this browser is not paired any more.'}`);
       await read(c);
     }
     if (c === card) $('plan-body').scrollTop = c.message ? $('plan-body').scrollHeight : 0;
@@ -162,13 +167,15 @@ export function createPlans({ $, fetch, local, signIn, pair, state, changed, tel
     Object.assign(c, { busy: 'pair', message: '', code });
     paint(c);
     const r = await pair(code).catch((e) => ({ message: 'Not paired: ' + e.message }));
-    Object.assign(c, { busy: '', message: r.ok ? '' : r.message });
+    Object.assign(c, { busy: '', message: r.ok ? '' : r.message, code: r.ok ? '' : code });
     if (r.ok) await prepare(c);
     paint(c);
   }
 
-  /** Reads the list, and the open card when another device started or declined it. */
+  /** Reads the list, and the open card when another device started or declined it.
+   * Also what is connected: the person may come back from the setup page. */
   async function load() {
+    if (local) readWeb();
     try { list = (await call('plans')).plans || []; } catch (_) { return; }
     changed();
     const c = card;
@@ -179,7 +186,7 @@ export function createPlans({ $, fetch, local, signIn, pair, state, changed, tel
     const app = state.appState;
     if (!web || web.connections?.length || inviteEnded || !app?.mcp_invite || !list || list.length || state.offline || !state.userDisconnected || openQuestions(app).length || !app.agents?.some((a) => a.last_result)) return '';
     const [title, whom] = web.offers ? ['Add Sheepdog to your AI personal assistant', `Ask ${such(web)} how your herdr agents are doing, wherever you are`] : ['Add Sheepdog to Claude Code', 'Ask it how your herdr agents are doing'];
-    return `<section class="q gone invite" aria-label="${title}"><p class="t">${title}</p><div class="pic" aria-hidden="true"></div><p class="mu">${esc(whom)}. Work out an idea with it, and Sheepdog gets your herdr agents to build it, once you press Start.</p><a class="pill2" href="/setup#assistants" target="_blank" rel="noopener" data-invite>${web.offers ? 'Connect' : 'Show how'}</a><button class="pill2 quiet" data-invite>Not now</button></section>`;
+    return `<section class="q gone invite" aria-label="${title}"><p class="t">${title}</p>${web.offers ? `<div class="pic">${PLUGGED_IN}</div>` : ''}<p class="mu">${esc(whom)}. Work out an idea with it, and Sheepdog gets your herdr agents to build it, once you press Start.</p><div class="acts"><a class="pill2" href="/setup#assistants" target="_blank" rel="noopener" data-invite>${web.offers ? 'Connect' : 'Show how'}</a><button class="pill2 quiet" data-invite>Not now</button></div></section>`;
   }
 
   $('rest').addEventListener('click', (e) => {
@@ -191,6 +198,7 @@ export function createPlans({ $, fetch, local, signIn, pair, state, changed, tel
     setTimeout(changed, 0); // after the link has opened
   });
   $('plan-dialog').addEventListener('click', (e) => {
+    if (tooSoon(e, barAt) && e.target.closest('#plan-bar')) return e.preventDefault(); // Decline comes where Pair was
     const { act: action, run } = e.target.closest('[data-act], [data-run]')?.dataset || {};
     if (run) { card.run = run; paint(card); } else if (action === 'again') open(card.id);
     else if (action === 'close') $('plan-dialog').close();
@@ -203,7 +211,7 @@ export function createPlans({ $, fetch, local, signIn, pair, state, changed, tel
   });
   $('plan-dialog').addEventListener('close', () => { card = null; closed(); });
 
-  if (local) {
+  function readWeb() {
     fetch('/api/assistants', { cache: 'no-store' }).then((r) => r.json()).then((a) => {
       web = a;
       $('assistants-link').textContent = a.code === 'off' ? 'Claude Code' : 'AI personal assistants';
@@ -212,5 +220,5 @@ export function createPlans({ $, fetch, local, signIn, pair, state, changed, tel
     }).catch(() => {});
   }
   load();
-  return { load, invite, rows: () => planRows(list || []) };
+  return { load, invite, drawn: playOnce($('rest')), rows: () => planRows(list || []) };
 }

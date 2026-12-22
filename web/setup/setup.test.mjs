@@ -23,7 +23,7 @@ class El {
   focus() { focused = this.id; document.activeElement = this; }
   click() { if (!this.disabled) this.dispatchEvent(new Event('click')); }
   setAttribute(name, v) { this[name] = v; }
-  set innerHTML(html) { build(html, this); }
+  set innerHTML(html) { this.html = html; build(html, this); }
   replaceChildren() {} getAttribute() {}
 }
 const els = {};
@@ -33,7 +33,7 @@ function build(html, at) {
     const el = end ? at.parentElement : new El(name, attr('id'), attr('class'));
     if (!end) at.append(el);
     if (el.id) els[el.id] = el;
-    if (!/^(input|img|meta|link)$/.test(name)) at = el;
+    if (!/^(input|img|meta|link)$/.test(name) && !tag.endsWith('/>')) at = el;
   }
 }
 build(read('./index.html'), new El('page'));
@@ -673,6 +673,8 @@ test('Assistants: another page may show the same steps, with its own fetch', asy
   assert.equal(flow.row(), null, 'a row before the first answer');
   await flow.load();
   assert.deepEqual([calls, flow.row().line, flow.inUse(), hidden('assistants-ask')], [['/api/assistants'], '', false, false]);
+  assert.match(mine.html, /<div class="pic"><style>[^<]*<\/style>\s*<div class="pm pm-s" role="img" aria-label="Sheepdog plugs into your AI personal assistant\./, 'the picture, with its words for a screen reader');
+  assert.deepEqual(Object.keys(mine.on).filter((t) => t.startsWith('animation')), ['animationstart', 'animationend'], 'closing and opening the row plays it again');
   Object.assign(els, saved);
 });
 

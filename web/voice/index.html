@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <title>Sheepdog</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="format-detection" content="telephone=no">
 <meta name="color-scheme" content="light dark">
 <link rel="stylesheet" href="/static/tokens.css">
 <link rel="stylesheet" href="/static/fonts.css">
@@ -199,6 +200,7 @@ if (new URLSearchParams(location.search).get('dev') === '1') {
     <button class="ib" aria-label="Back"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
     <div class="grow"><h1 id="plan-title">Plan</h1><p id="plan-folder" class="mu sm cut"></p></div>
   </form>
+  <p id="plan-news" class="sr" role="status"></p>
   <div id="plan-body" class="scroll"></div>
   <div id="plan-bar"></div>
 </dialog>

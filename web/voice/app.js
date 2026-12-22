@@ -1423,7 +1423,7 @@ function startApp() {
   fetch('/api/hello').then((r) => r.json()).then((h) => { state.host = h.computer?.name || ''; render(); }).catch(() => {});
   ui = createUI({ state, approvals, openCard, say, loadOlder, retry: retryTyped, plans: () => plans });
   plans = createPlans({
-    $, fetch: authedFetch, local: onThisComputer(location.href), state, changed: () => render(), tell: ui.tell, closed: () => buildReloader.check(),
+    $, fetch: authedFetch, local: onThisComputer(location.href), state, changed: () => render(), tell: ui.tell, tooSoon: ui.tooSoon, showError, closed: () => buildReloader.check(),
     signIn: () => renewSession(state.daemonId, authDeps()).then((s) => s.ok, () => false), pair: (code) => createAskFlow(authDeps()).pairWithCode(code),
   });
   loadConversation();

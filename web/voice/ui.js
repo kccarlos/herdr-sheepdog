@@ -48,8 +48,8 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry, pl
   /** What the number keys answer: the card on the screen, if it has options. */
   const cards = () => approvals.cards(state.appState).filter((c) => c.pending.id === shown?.id);
 
-  /** The question on the screen has just changed under the finger. */
-  const tooSoon = (e) => e.timeStamp - seenAt < SETTLE_MS;
+  /** The question on the screen, or what changed at another time, has just changed under the finger. */
+  const tooSoon = (e, at = seenAt) => e.timeStamp - at < SETTLE_MS;
 
   /** Says something to a screen reader, when it is free. */
   function tell(text) {
@@ -142,10 +142,11 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry, pl
     let read = [];
     put($('msgs'), () => conversationList(read = rows(), { thinking: waiting() && !speaking() && !state.offline, older: Boolean(state.older), steps: state.offline ? [] : nextSteps(state.items, liveLines(), state.activity) }));
     toEnd();
-    put($('rest'), () => {
+    const fresh = put($('rest'), () => {
       read = read.length ? read : rows();
       return state.offline && !app ? '' : nowList({ app, asked: all.map((c) => c.pending), last: read.filter((r) => r.k !== 'day').at(-1), others: (wide.matches ? otherQuestions(list.filter((c) => c.phase === 'open')) : '') + (plans()?.rows() || '') }) + (plans()?.invite() || '');
     });
+    if (fresh) plans()?.drawn();
     paintLink();
     keepFocus(had);
     tellNews(card);

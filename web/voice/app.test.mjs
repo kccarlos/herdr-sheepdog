@@ -39,7 +39,9 @@ async function boot(t, origin, { saved = true, questions = 1, turn = [200, { rep
     if (url.startsWith('/api/conversation')) return reply(200, { items: net.items || [], next_before: net.before });
     if (url.startsWith('/api/events')) return reply(200, net.events || []);
     if (url === '/api/feedback') return (net.marks ||= []).push(JSON.parse(init.body)), reply(200, {});
-    if (url === '/api/state') return reply(200, { questions: [...asked], voice: { mode: 'gemini', client: { platform: 'ios' } } });
+    if (url === '/api/state') return reply(200, { questions: [...asked], voice: { mode: 'gemini', client: { platform: 'ios' } }, ...net.app });
+    if (net.plans && url === '/api/plans') return reply(200, { plans: net.plans });
+    if (url === '/api/assistants') return reply(503, { code: 'off' });
     if (url === '/api/hello') return reply(200, { computer: { id: 'D1' } });
     if (url === '/api/auth/challenge') return reply(200, { daemon_id: 'D1', nonce: 'n' });
     if (url === '/api/auth/session') return session = true, reply(200, {});
@@ -206,6 +208,33 @@ test('a plan that arrives is read at once', async (t) => {
   page.net.EventSource.on.log({ data: JSON.stringify({ type: 'web.plan', payload: { action: 'propose' } }) });
   await page.settled();
   assert.equal(reads(), before + 1);
+});
+
+test('waiting plans and the invitation are on the first screen; an open plan ends with the pairing and holds back a reload', async (t) => {
+  const page = await boot(t, HERE, { questions: 0 });
+  const again = async () => { page.look(); page.net.EventSource.on.open(); await page.settled(); };
+  const rest = () => page.els.rest.innerHTML;
+  page.net.app = { version: 'v1', mcp_invite: true, agents: [{ name: 'a', state: 'idle', last_result: {} }] };
+  page.net.plans = [];
+  await again();
+  assert.match(rest(), /Add Sheepdog to Claude Code/);
+  page.net.plans = [{ id: 'p1', title: 'Dark theme', source: 'claude.ai', folder_name: 'webapp', state: 'waiting' }];
+  await again();
+  assert.match(rest(), /data-plan="p1".*Dark theme/);
+  assert.doesNotMatch(rest(), /Add Sheepdog/);
+
+  let reloads = 0;
+  location.reload = () => { reloads++; };
+  const dialog = page.els['plan-dialog'];
+  dialog.close = () => { dialog.open = false; dialog.on.close(); };
+  dialog.open = true;
+  page.net.app = { ...page.net.app, version: 'v2' };
+  await again();
+  page.net.tick();
+  assert.equal(reloads, 0, 'the page reloads under the plan being read');
+  page.net.refuses = true;
+  await again();
+  assert.equal(dialog.open, false, 'the plan stays in sight after this browser was removed');
 });
 
 test('a microphone that comes after its call ended is closed at once', async (t) => {

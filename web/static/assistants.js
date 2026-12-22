@@ -1,6 +1,8 @@
 // Connect an assistant on the web, see it, disconnect it (dev/design/0019-connect-assistants.md): the state, steps and
 // words, for any page. It asks only /api/assistants, which a paired device may use too, so its words
 // name the computer. The page gives it an element, its style and, if it must sign in again, its fetch.
+import { PLUGGED_IN, playOnce } from './plugged-in.js';
+
 const $ = (id) => document.getElementById(id);
 const say = (id, text) => { if ($(id).textContent !== text) $(id).textContent = text; }; // a screen reader hears only a change
 const show = (id, on) => $(id).classList.toggle('hidden', !on);
@@ -49,7 +51,7 @@ const STEPS = `
       <label id="assistants-choice-${id}" class="preset"><input type="radio" name="assistant" id="assistants-is-${id}"><span class="p-label">${k.name}</span><span class="p-note">${k.note}</span></label>`)}
     </div>
   </fieldset>
-  <div class="pic" aria-hidden="true"></div>
+  <div class="pic">${PLUGGED_IN}</div>
   <p>You start every plan yourself, in Sheepdog’s web app or its iPhone and iPad app.</p>
   <dl class="gives">
     <div><dt>Gets</dt><dd>The names of this computer, your folders, agents and factory projects, their state and since when, what kind of thing waits for you, and whether a factory project runs in a folder. For a plan it sent, also how far it is: after you start it, the agent’s state, or each task’s title, step and pull request link.</dd></div>
@@ -125,6 +127,7 @@ export function mountAssistants(el, { fetch = globalThis.fetch, changed = () => 
   let msg = '';
   let folder = ''; // of this computer, for the words to try
   el.innerHTML = STEPS;
+  playOnce(el);
 
   async function call(method, path, body) {
     const req = { method, cache: 'no-store', signal: AbortSignal.timeout(30000) };
