@@ -598,6 +598,8 @@ func (s *Server) routeTable() ([]route, error) {
 		route{"DELETE /api/push/register", accessDevice, s.handlePushUnregister},
 		route{"POST /api/push/activity", accessDevice, s.handlePushActivity},
 		route{"DELETE /api/push/activity", accessDevice, s.handlePushActivityEnd},
+		route{"POST /api/push/activity-start", accessDevice, s.handlePushActivityStart},
+		route{"DELETE /api/push/activity-start", accessDevice, s.handlePushActivityStartEnd},
 		route{"GET /api/push/status", accessDevice, s.handlePushStatus},
 		route{"POST /api/feedback", accessDevice, s.handleFeedback},
 		route{"GET /api/factory/projects", accessDevice, s.handleFactoryView("projects")},

@@ -442,8 +442,16 @@ func (f *initFlow) announce(c onboard.StartCard) onboard.StartCard {
 	if c.Voice != "" {
 		p, _ := onboard.PresetByID(f.presets, c.Orch)
 		fprintf(f.out, "Starting point: %s (voice: %s, orchestrator: %s)\n", c.Label, voiceLabel(c.Voice), p.Label)
+		f.sayUse(c.Voice, c.Orch)
 	}
 	return c
+}
+
+// sayUse is the page's line about what the companies may do with your words.
+func (f *initFlow) sayUse(voice, orch string) {
+	if use := onboard.DataUse(voice, orch); use != "" {
+		fprintln(f.out, use)
+	}
 }
 
 // summary is the page's summary line for the resolved choice.

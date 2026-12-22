@@ -99,6 +99,7 @@ it. Status is one of Proposed, Accepted, Implemented or Superseded by NNNN.
 | [0018](design/0018-herdr-app.md) | sheepdog in herdr-app | Implemented |
 | [0019](design/0019-connect-assistants.md) | connect the assistants people already have (MCP) | Accepted |
 | [0020](design/0020-setup-page.md) | the setup page: one question, then four rows | Accepted |
+| [0021](design/0021-waiting-banner.md) | the banner that appears when an agent waits | Proposed |
 
 The [design canvas](design/canvas/README.md) is a read-only export of the
 boards the app and panel designs are drawn on, with the

@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { cardRadios, cardFor, initialChoice, nextCard, voiceCost, orchCost, summary } from './start.js';
+import { cardRadios, cardFor, initialChoice, dataUse, voiceCost, orchCost, summary } from './start.js';
 
 // The table the daemon serves (internal/onboard/start.go; a Go test keeps
 // the fixture in step) and the golden summaries Go checks too.
@@ -56,15 +56,13 @@ test('a card about one model is not selected over another', () => {
   assert.equal(initialChoice(info, 'gemini', 'anthropic', 'claude-opus-5-5').card, 'custom');
 });
 
-test('arrow keys move between cards and wrap', () => {
-  assert.equal(nextCard('ArrowRight', 0, 4), 1);
-  assert.equal(nextCard('ArrowDown', 3, 4), 0);
-  assert.equal(nextCard('ArrowLeft', 0, 4), 3);
-  assert.equal(nextCard('ArrowUp', 2, 4), 1);
-  assert.equal(nextCard('Home', 2, 4), 0);
-  assert.equal(nextCard('End', 0, 4), 3);
-  assert.equal(nextCard('a', 0, 4), -1);
-  assert.equal(nextCard('ArrowRight', 0, 0), -1);
+test('what the companies may do with your words follows the voice and the orchestrator', () => {
+  assert.match(dataUse(info, 'gemini', 'gemini'), /what your agents show/);
+  assert.match(dataUse(info, 'gemini', 'deepseek'), /^DeepSeek may train/);
+  assert.match(dataUse(info, 'gemini', 'ollama'), /^With a free Gemini key/);
+  assert.equal(dataUse(info, 'openai', 'gemini'), dataUse(info, 'gemini', 'gemini'));
+  assert.equal(dataUse(info, 'openai', 'ollama'), '');
+  for (const voice of ['openai', 'vertex']) assert.equal(dataUse(info, voice, 'deepseek'), 'DeepSeek may train on what it reads, unless you opt out by email.');
 });
 
 test('cost lines', () => {

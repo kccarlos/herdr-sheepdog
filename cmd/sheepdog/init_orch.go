@@ -37,6 +37,7 @@ func (f *initFlow) orchestratorStep(card onboard.StartCard, voice string) (strin
 		if id, err = f.in.chooseDef("Step 3 of 3. Orchestrator (the model that reads and acts on your agents)", ids, labels, def, flag); err != nil {
 			return "", err
 		}
+		f.sayUse(voice, id)
 	}
 	p, ok := onboard.PresetByID(f.presets, id)
 	if !ok {
