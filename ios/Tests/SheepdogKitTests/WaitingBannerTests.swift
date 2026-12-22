@@ -11,9 +11,14 @@ final class WaitingBannerTests: XCTestCase {
     private let banner = VoiceLiveActivity.shared
     private let suite = "sheepdog.tests.waiting-banner"
 
+    private var launched: (((token: String, waitingOnly: Bool)?) -> Void)!
+
+    /// What the app under test connected at its launch comes back after.
+    override func setUp() async throws { launched = banner.onPushToken }
+
     override func tearDown() async throws {
         banner.issuedToken = { $0.pushToken }
-        banner.onPushToken = { PushCoordinator.shared.banner.banner = $0 }
+        banner.onPushToken = launched
         banner.endWaiting()
         UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite)
     }
