@@ -38,6 +38,8 @@ for i in $(seq 1 "$rounds"); do
     --predicate '(process == "testmanagerd" OR process == "runningboardd") AND eventMessage CONTAINS "herdr-sheepdog-ios"' > "$RESULTS/ab-$i.launch.log" 2>/dev/null
   python3 "$here/ci-late.py" "$RESULTS/ab-$i.launch.log" "$i" "$cond" "$status" "$took" "$(grep -c 'does not have a process ID' "$RESULTS/ab-$i.log")" | tee -a "$RESULTS/ab.tsv"
   [ "$status" -eq 0 ] && rm -rf "$RESULTS/ab-$i.xcresult"
+  # on off off on on off off on ...
+  if [ $(( i % 2 )) -eq 1 ]; then [ "$cond" = on ] && cond=off || cond=on; fi
 done
 kill "$restarter" "$who"; kill -9 "$bg"; pkill -9 simbg
 echo "== all"; cat "$RESULTS/ab.tsv"
