@@ -183,7 +183,7 @@
  "m_free_keys": "One free Gemini key",
  "m_rec_keys": "Gemini, plus a paid DeepSeek key",
  "m_opus_keys": "Gemini, plus a paid Anthropic key",
- "m_free_note": "Good to try. Google’s free-tier quotas apply.",
+ "m_free_note": "Good to try. Google’s free-tier quotas apply, and Google may use what you send, including your agents’ screens, to improve its products; people may read it.",
  "m_rec_note": "In the project’s tests it understood as much as Claude Opus 5.5, replied in about 3 s instead of 7 s, and cost far less.",
  "m_opus_note": "Costs much more than the other two.",
  "cmp_title": "With sheepdog, or watching the terminals yourself.",

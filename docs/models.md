@@ -11,7 +11,9 @@ sheepdog needs two models. They never share a role:
 **The simplest setup is one free Gemini API key** from
 <https://aistudio.google.com/apikey>. On the setup page (`sheepdog setup`),
 keep **Free quick start**, which a fresh install preselects: one Gemini key
-then runs both.
+then runs both. The catch: on the free quota Google may use what you send,
+including your agents' screens, to improve its products, and people may read
+it, so do not use it for confidential work ([privacy.md](privacy.md#what-goes-to-which-provider)).
 
 ## Voice
 
@@ -230,7 +232,8 @@ offers the models we checked there. Details: [config.md](config.md).
 
 A local Ollama orchestrator keeps agent screens on your machine; the voice
 still goes to Google or OpenAI. Details and deletion: [privacy.md](privacy.md).
-Check each provider's own terms, especially for free-tier keys.
+Check each provider's own terms; what a free Gemini key means for your data is in
+[privacy.md](privacy.md#what-goes-to-which-provider).
 
 ## Switch models
 

@@ -37,7 +37,7 @@ type StartCard struct {
 func StartCards() []StartCard {
 	return []StartCard{
 		{ID: CardFree, Label: "Free quick start", Voice: VoiceGemini, Orch: brain.ProviderGemini,
-			Note: "One free key for both. Good for trying; can be slow or busy. Upgrade any time."},
+			Note: "One free key for both, with daily limits. Google may use what you send, including your agents' screens, to improve its products, and people may read it. Can be slow or busy."},
 		{ID: CardRecommended, Label: "Recommended", Voice: VoiceGemini, Orch: brain.ProviderDeepSeek,
 			Note: "DeepSeek: 92 % understood in our tests, replies in about 3 s, and costs little.", Need: "Needs a DeepSeek API key (paid)."},
 		{ID: CardOpus, Label: "Claude Opus 5.5", Voice: VoiceGemini, Orch: brain.ProviderAnthropic,

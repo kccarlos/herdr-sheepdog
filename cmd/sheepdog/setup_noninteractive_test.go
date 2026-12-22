@@ -196,7 +196,8 @@ func TestPromptWithoutATerminal(t *testing.T) {
 }
 
 // With no terminal, setup's questions and init stop before they print
-// anything and name the command that asks nothing, which still runs there.
+// anything and name the command that asks nothing and keeps a saved choice
+// (setup's, not init's), with the paths given; that command still runs there.
 func TestSetupWithoutATerminalStopsBeforeTheMenu(t *testing.T) {
 	setupNIEnv(t)
 	orig := hasDisplay
@@ -223,28 +224,33 @@ func TestSetupWithoutATerminalStopsBeforeTheMenu(t *testing.T) {
 		run   func(context.Context, []string, io.Reader, io.Writer, io.Writer) int
 		args  []string
 		stdin func(*testing.T) *os.File
-		want  string // "": it runs
+		stops bool
 	}{
-		{"setup over SSH", runSetup, nil, devNull, "sheepdog setup --non-interactive"},
-		{"setup --terminal, a pipe", runSetup, []string{"--terminal"}, pipe, "sheepdog setup --non-interactive"},
-		{"init", runInit, nil, devNull, "sheepdog init --non-interactive"},
-		{"init --non-interactive", runInit, []string{"--non-interactive", "--skip-validate"}, devNull, ""},
+		{"setup over SSH", runSetup, nil, devNull, true},
+		{"setup --terminal, a pipe", runSetup, []string{"--terminal"}, pipe, true},
+		{"init", runInit, nil, devNull, true},
+		{"init --non-interactive", runInit, []string{"--non-interactive", "--skip-validate"}, devNull, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			cfgPath := filepath.Join(t.TempDir(), "config.toml")
+			dir := filepath.Join(t.TempDir(), "my dir") // a space: the named command must quote it
+			if err := os.Mkdir(dir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			cfgPath, envPath := filepath.Join(dir, "config.toml"), filepath.Join(dir, "keys.env")
+			want := "run sheepdog setup --non-interactive --config '" + cfgPath + "' --env-file '" + envPath + "' ("
 			in := tc.stdin(t)
 			defer func() { _ = in.Close() }()
 			var out, errb strings.Builder
-			code := tc.run(context.Background(), append([]string{"--config", cfgPath}, tc.args...), in, &out, &errb)
+			code := tc.run(context.Background(), append([]string{"--config", cfgPath, "--env-file", envPath}, tc.args...), in, &out, &errb)
 			_, statErr := os.Stat(cfgPath)
-			if tc.want == "" {
+			if !tc.stops {
 				if code != 0 || statErr != nil {
 					t.Fatalf("exit %d, config: %v\n%s", code, statErr, errb.String())
 				}
 				return
 			}
-			if code != 1 || out.String() != "" || !strings.Contains(errb.String(), tc.want) || strings.Count(errb.String(), "\n") != 1 || statErr == nil {
-				t.Errorf("exit %d, want one line naming %q and no config\nout: %s\nerr: %s", code, tc.want, out.String(), errb.String())
+			if code != 1 || out.String() != "" || !strings.Contains(errb.String(), want) || strings.Count(errb.String(), "\n") != 1 || statErr == nil {
+				t.Errorf("exit %d, want one line naming %q and no config\nout: %s\nerr: %s", code, want, out.String(), errb.String())
 			}
 		})
 	}

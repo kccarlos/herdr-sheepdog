@@ -202,7 +202,7 @@ func finishSetup(shown, url string, noOpen bool, stdout, stderr io.Writer) int {
 // setupTerminal is setup without a browser: `sheepdog init`'s questions,
 // then the running daemon (if any) is restarted so it uses them.
 func setupTerminal(ctx context.Context, configPath, envFile string, asked bool, stdin io.Reader, stdout, stderr io.Writer) int {
-	if noTerminal(stdin, "setup", stderr) {
+	if noTerminal(stdin, "setup", configPath, envFile, stderr) {
 		return 1
 	}
 	if !asked {

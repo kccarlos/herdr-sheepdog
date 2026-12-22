@@ -15,6 +15,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"unicode"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/brain"
 	"github.com/kccarlos/herdr-sheepdog/internal/config"
@@ -95,7 +96,7 @@ func runInit(ctx context.Context, args []string, stdin io.Reader, stdout, stderr
 	if !ok {
 		return code
 	}
-	if !o.nonInteractive && noTerminal(stdin, "init", stderr) {
+	if !o.nonInteractive && noTerminal(stdin, "init", o.configPath, o.envPath, stderr) {
 		return 1
 	}
 	p := newPrompter(stdin, stdout)
@@ -105,14 +106,33 @@ func runInit(ctx context.Context, args []string, stdin io.Reader, stdout, stderr
 
 // noTerminal reports, before anything is printed or asked, that stdin is
 // /dev/null, a file or a pipe (an agent's shell, a script), so no one can
-// answer. A reader that is not a file is a test's scripted answers.
-func noTerminal(stdin io.Reader, cmd string, stderr io.Writer) bool {
+// answer. It names setup --non-interactive for init too: init's own resets
+// a saved choice to the Free quick start, setup's keeps it. A reader that is
+// not a file is a test's scripted answers.
+func noTerminal(stdin io.Reader, cmd, configPath, envPath string, stderr io.Writer) bool {
 	f, ok := stdin.(*os.File)
 	if !ok || isTerminal(f) {
 		return false
 	}
-	fprintf(stderr, "sheepdog %[1]s: no terminal to ask in: run this in your own terminal, or run sheepdog %[1]s --non-interactive (sheepdog agent-guide)\n", cmd)
+	instead := "sheepdog setup --non-interactive"
+	if configPath != "" {
+		instead += " --config " + shellArg(configPath)
+	}
+	if envPath != "" {
+		instead += " --env-file " + shellArg(envPath)
+	}
+	fprintf(stderr, "sheepdog %s: no terminal to ask in: run this in your own terminal, or run %s (sheepdog agent-guide)\n", cmd, instead)
 	return true
+}
+
+// shellArg is s as one shell word, quoted only when it needs it.
+func shellArg(s string) string {
+	if !strings.ContainsFunc(s, func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsDigit(r) && !strings.ContainsRune("/._-", r)
+	}) {
+		return s
+	}
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
 // runInitWith is init with a prompter the caller shares (one reader per
