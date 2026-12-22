@@ -12,6 +12,7 @@ const ID = "[a-z0-9]{16,64}";
 /** The name is what the log says. */
 const ROUTES: [name: string, methods: string, path: RegExp][] = [
   ["start", "GET POST", new RegExp(`^/start/${ID}/[0-9a-f]{64}$`)],
+  ["link", "GET", new RegExp(`^/v1/link/${ID}$`)],
   ["authorize", "GET POST", new RegExp(`^/c/${ID}/authorize$`)],
   ["token", "POST OPTIONS", new RegExp(`^/c/${ID}/oauth/token$`)],
   ["mcp", "GET POST DELETE OPTIONS", new RegExp(`^/c/${ID}/mcp$`)],
@@ -29,7 +30,7 @@ export default {
       else if (env.PAUSED) res = text(503, "The shared gateway is paused. " + env.PAUSED);
       else if (!path) res = text(404, "Not found");
       else if (!methods!.split(" ").includes(req.method)) res = text(405, "Method not allowed");
-      else res = await pass(req, env, name, url.pathname.match(/\/(?:c|start)\/([a-z0-9]+)/)![1]);
+      else res = await pass(req, env, name, url.pathname.match(/\/(?:c|start|link)\/([a-z0-9]+)/)![1]);
     } catch {
       res = text(500, "Something went wrong in the gateway.");
     }
@@ -40,9 +41,11 @@ export default {
 } satisfies ExportedHandler<Env>;
 
 async function pass(req: Request, env: Env, route: string, id: string): Promise<Response> {
-  if (route === "start" || route === "authorize") {
+  if (env.BLOCKED?.includes(id)) return text(403, "This computer is blocked.");
+  if (route === "link" && req.headers.get("Upgrade") !== "websocket") return text(426, "Expected a WebSocket");
+  if (route === "start" || route === "authorize" || route === "link") {
     const key = req.headers.get("CF-Connecting-IP") ?? "unknown";
-    if (env.SIGNIN_LIMITER && !(await env.SIGNIN_LIMITER.limit({ key })).success) return page(429, "Too many tries", "<p>Wait a minute, then try again.</p>");
+    if (env.SIGNIN_LIMITER && !(await env.SIGNIN_LIMITER.limit({ key: route === "link" ? "link " + key : key })).success) return page(429, "Too many tries", "<p>Wait a minute, then try again.</p>");
   }
   const body = req.body && (await read(req.body));
   if (body === "too large") return text(413, "Too large");

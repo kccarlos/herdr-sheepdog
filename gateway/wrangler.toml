@@ -13,6 +13,8 @@ preview_urls = false
 PUBLIC_HOST = ""
 # Off switch: any text here stops everything, and people read the text.
 PAUSED = ""
+# Abuse stop: ids of computers and of connections, with spaces.
+BLOCKED = ""
 
 [[durable_objects.bindings]]
 name = "COMPUTER"
@@ -22,7 +24,7 @@ class_name = "Computer"
 tag = "v1"
 new_sqlite_classes = ["Computer"]
 
-# Sign-in pages per IP address. Cloudflare allows a period of 10 or 60 only.
+# Sign-in pages, and links of computers, per IP address. Cloudflare allows a period of 10 or 60 only.
 [[ratelimits]]
 name = "SIGNIN_LIMITER"
 namespace_id = "7711"

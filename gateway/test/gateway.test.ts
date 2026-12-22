@@ -3,6 +3,7 @@ import { evictDurableObject, runDurableObjectAlarm, runInDurableObject } from "c
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { Env } from "../src/computer";
 import worker, { MAX_BODY } from "../src/index";
+import { MAX_ANSWER } from "../src/link";
 import { REFUSED } from "../src/pages";
 import { Store } from "../src/store";
 
@@ -316,4 +317,197 @@ it("off switch, host name, size and address limits", async () => {
   const limited = { SIGNIN_LIMITER: { limit: async () => ({ success: false }) } };
   expect((await send(link, {}, limited)).status).toBe(429);
   expect((await call(undefined, id)).status).toBe(401);
+});
+
+// The link to the computer
+
+type Frame = Record<string, any>;
+const bytes = (s: string) => new TextEncoder().encode(s);
+/** A made-up computer: its id is the fingerprint of its key. */
+async function newComputer() {
+  const pair = (await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"])) as CryptoKeyPair;
+  const raw = (await crypto.subtle.exportKey("raw", pair.publicKey)) as ArrayBuffer;
+  id = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", raw)), (x) => x.toString(16).padStart(2, "0")).join("").slice(0, 32);
+  const sign = async (nonce: string, host = "gateway.test") =>
+    b64((await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, pair.privateKey, bytes(["sheepdog-link-1", host, id, nonce].join("\n")))) as ArrayBuffer);
+  return { key: b64(raw), sign };
+}
+/** Dials in as the daemon will. next() gives the frames in order, and the close code as {closed}. */
+async function dial() {
+  const r = await worker.fetch(new Request(`${HOST}/v1/link/${id}`, { headers: { Upgrade: "websocket", "CF-Connecting-IP": crypto.randomUUID() } }) as Parameters<typeof worker.fetch>[0], env as Env);
+  const ws = r.webSocket!;
+  const got: Frame[] = [], waiting: ((f: Frame) => void)[] = [];
+  let serve: (() => string) | undefined;
+  const push = (f: Frame) => {
+    if (serve && f.type === "call") ws.send(JSON.stringify({ type: "answer", id: f.id, body: serve() }));
+    else if (waiting.length) waiting.shift()!(f);
+    else got.push(f);
+  };
+  ws.addEventListener("message", (e) => push(e.data === "pong" ? { pong: true } : JSON.parse(e.data as string)));
+  ws.addEventListener("close", (e) => push({ closed: e.code }));
+  ws.accept();
+  return { say: (f: Frame | string) => ws.send(typeof f === "string" ? f : JSON.stringify(f)), serve: (body: () => string) => (serve = body), close: () => ws.close(1000), next: () => (got.length ? Promise.resolve(got.shift()!) : new Promise<Frame>((r) => waiting.push(r))) };
+}
+type Computer = Awaited<ReturnType<typeof newComputer>>;
+const TOOLS = [{ name: "status", inputSchema: { type: "object" } }];
+async function connect(c: Computer) {
+  const d = await dial();
+  const { nonce } = await d.next();
+  d.say({ type: "hello", key: c.key, sig: await c.sign(nonce), tools: TOOLS });
+  return { ...d, welcome: await d.next() };
+}
+/** A connected computer with one signed-in assistant. */
+async function linked() {
+  const c = await newComputer();
+  const t = await signIn();
+  return { c, t, d: await connect(c) };
+}
+const rpc = (method: string, params?: Frame) => JSON.stringify({ jsonrpc: "2.0", id: 7, method, params });
+const ask = (t: Tokens, name = "status") => call(t.access_token, id, rpc("tools/call", { name }));
+const AWAY = "is not reachable. It may be asleep.";
+const kept = () => runInDurableObject(computer(), (_, s) => JSON.stringify([...s.storage.kv.list()]));
+
+it("lets in only the computer whose key the address names, for this gateway and this challenge", async () => {
+  const c = await newComputer();
+  const other = { ...(await newComputer()) }; // now id is the other's
+  const old = await dial();
+  const { nonce: used } = await old.next();
+  const wrong: [string, (nonce: string) => Promise<Frame>][] = [
+    ["another key", async (n) => ({ key: c.key, sig: await c.sign(n) })],
+    ["another gateway", async (n) => ({ key: other.key, sig: await other.sign(n, "evil.test") })],
+    ["an old challenge", async () => ({ key: other.key, sig: await other.sign(used) })],
+    ["no signature", async () => ({ key: other.key })],
+  ];
+  for (const [why, hello] of wrong) {
+    const d = await dial();
+    d.say({ type: "hello", ...(await hello((await d.next()).nonce)) });
+    expect(await d.next(), why).toEqual({ closed: 4401 });
+  }
+  old.say({ do: "open", assistant: "claude", computer: NAME }); // asking without proof
+  expect(await old.next()).toEqual({ closed: 4401 });
+  expect(await kept()).toBe("[]");
+  expect((await connect(other)).welcome).toEqual({ type: "welcome", connections: [] });
+  expect((await send(`/v1/link/${id}`)).status).toBe(426);
+});
+
+it("closes a socket that proves nothing for 10 seconds", async () => {
+  await newComputer();
+  vi.useFakeTimers({ toFake: ["Date", "setTimeout"] });
+  const d = await dial();
+  await d.next();
+  await runInDurableObject(computer(), () => vi.advanceTimersByTime(10_000));
+  expect(await d.next()).toEqual({ closed: 4401 });
+});
+
+it("connects over the link: open, sign in, then 'connected', then Disconnect", async () => {
+  const d = await connect(await newComputer());
+  d.say({ do: "open", id: 1, assistant: "claude", computer: NAME, tools: TOOLS });
+  const { link } = await d.next();
+  const p = await visit(cookies(await go(link.replace(HOST, ""))));
+  const done = await answer(p);
+  expect(await d.next()).toEqual({ type: "request", ended: "used" });
+  const t = tokens(await exchange(p, done));
+  const { type, connections } = await d.next(); // not before the assistant fetched its token
+  expect([type, connections.length, connections[0].computer]).toEqual(["connections", 1, NAME]);
+  d.say({ do: "disconnect", id: 2, connection: connections[0].id });
+  expect(await d.next()).toEqual({ type: "reply", id: 2, done: true });
+  expect((await ask(t)).status).toBe(401);
+  d.say({ do: "open", id: 3, assistant: "private words" });
+  expect(await d.next()).toEqual({ type: "reply", id: 3, error: "refused" });
+});
+
+it("forwards a call unread and forgets it: nothing in storage, logs or errors", async () => {
+  const { t, d } = await linked();
+  const body = rpc("tools/call", { name: "propose_plan", arguments: { plan: "private words" } });
+  const asked = send(`/c/${id}/mcp`, { method: "POST", body, headers: { Authorization: "Bearer " + t.access_token, "MCP-Protocol-Version": "2026-07-28", Cookie: "private=words" } });
+  const f = await d.next();
+  expect(f).toEqual({ type: "call", id: f.id, connection: d.welcome.connections[0].id, headers: { "mcp-protocol-version": "2026-07-28" }, body });
+  d.say({ type: "answer", id: f.id, status: 200, body: '{"answer":"private words"}' });
+  expect(await asked).toMatchObject({ status: 200, body: '{"answer":"private words"}' });
+  expect((await call(t.access_token, id, '{"private words')).body).not.toContain("private");
+  const late = ask(t);
+  await d.next();
+  d.say('{"private words'); // a broken frame, while a call waits
+  expect((await late).body).toContain(AWAY);
+  expect(await d.next()).toEqual({ closed: 1007 });
+  expect(await kept()).not.toContain("private");
+  for (const l of logs) expect(l).toMatch(/^\{"route":"[a-z]+","status":\d{3}\}$/);
+});
+
+it("says at once that the computer is away: never there, gone during a call, or silent", async () => {
+  const { c, t, d } = await linked();
+  const during = ask(t);
+  await d.next();
+  d.close();
+  expect((await during).body).toContain(AWAY);
+  // As a tool's result, so that the assistant reads it out; and the connector stays whole.
+  expect(JSON.parse((await ask(t)).body).result).toMatchObject({ isError: true, content: [{ type: "text" }] });
+  expect(JSON.parse((await call(t.access_token, id, rpc("initialize"))).body).result.serverInfo.name).toBe("sheepdog");
+  expect(JSON.parse((await call(t.access_token, id, rpc("tools/list"))).body).result).toEqual({ tools: TOOLS });
+  expect(JSON.parse((await call(t.access_token, id, rpc("server/discover"))).body).error.code).toBe(-32601);
+  const asleep = await connect(c);
+  later(76);
+  expect((await ask(t)).body).toContain(AWAY);
+  expect(await asleep.next()).toEqual({ closed: 4408 });
+});
+
+it("gives up after 10 seconds when the computer takes a call and says nothing", async () => {
+  const { t, d } = await linked();
+  vi.useFakeTimers({ toFake: ["setTimeout"] });
+  const asked = ask(t);
+  await d.next();
+  await runInDurableObject(computer(), () => vi.advanceTimersByTime(10_000));
+  expect((await asked).body).toContain(AWAY);
+});
+
+it("sleeps while idle, keeps the computer present by its pings, and wakes for a call on the same socket", async () => {
+  later(-140); // connected 140 seconds ago
+  const { t, d } = await linked();
+  vi.useRealTimers();
+  await runInDurableObject(computer(), (o) => void ((o as unknown as Frame).awake = true));
+  await evictDurableObject(computer(), { webSockets: "hibernate" }); // hangs if a timer still runs
+  d.say("ping"); // the runtime answers and stamps this one with its own clock
+  expect(await d.next()).toEqual({ pong: true });
+  const asked = ask(t);
+  const f = await d.next();
+  expect(await runInDurableObject(computer(), (o) => (o as unknown as Frame).awake)).toBeUndefined();
+  d.say({ type: "answer", id: f.id, status: 401, body: "{}" });
+  expect((await asked).status).toBe(401);
+});
+
+it("a newer link of the same computer replaces the older", async () => {
+  const { c, t, d } = await linked();
+  const newer = await connect(c);
+  expect(await d.next()).toEqual({ closed: 4409 });
+  const asked = ask(t);
+  newer.say({ type: "answer", id: (await newer.next()).id, status: 200, body: "{}" });
+  expect((await asked).body).toBe("{}");
+});
+
+it("limits each connection: 30 calls a minute, 10 plans an hour, 120 requests a minute, 32 KB out; and blocks by id", async () => {
+  const { t, d } = await linked();
+  const second = await signIn();
+  let answers = "{}";
+  d.serve(() => answers);
+  const passed = async (times: number, one: () => Promise<Answer>) => {
+    let n = 0;
+    for (let i = 0; i < times; i++) if ((await one()).body === answers) n++;
+    return n;
+  };
+  expect(await passed(12, () => ask(t, "propose_plan"))).toBe(10);
+  await evictDurableObject(computer(), { webSockets: "hibernate" }); // the counts survive
+  expect((await ask(t, "propose_plan")).body).toContain("Too many plans");
+  expect(await passed(20, () => ask(t))).toBe(17); // 13 calls came before
+  expect(await passed(1, () => ask(second))).toBe(1);
+  later(61);
+  expect(await passed(2, () => ask(t))).toBe(2);
+  expect(await passed(1, () => ask(t, "propose_plan"))).toBe(0);
+  expect(await passed(125, () => call(t.access_token, id, rpc("tools/list")))).toBe(117);
+  answers = "x".repeat(MAX_ANSWER + 1);
+  expect((await ask(second)).body).toContain("too long");
+  const [{ id: connection }] = await computer().connections();
+  const blocked = { BLOCKED: "someone " + id };
+  expect((await send(`/c/${id}/mcp`, {}, blocked)).status).toBe(403);
+  await runInDurableObject(computer(), (o) => void ((o as unknown as { env: Env }).env = { ...env, BLOCKED: connection } as Env));
+  expect([(await ask(t)).status, (await ask(second)).status].sort()).toEqual([200, 403]);
 });

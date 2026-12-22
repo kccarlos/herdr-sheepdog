@@ -23,6 +23,14 @@ export class Store {
     this.kv.put<Row>(key, { v, exp, meta });
   }
 
+  /** Counts one more in a fixed window, which survives hibernation. False: over the limit. */
+  within(key: string, limit: number, per: number): boolean {
+    const r = this.row(key) ?? { v: 0, exp: now() + per };
+    if ((r.v as number) >= limit) return false;
+    this.put(key, (r.v as number) + 1, r.exp);
+    return true;
+  }
+
   drop(key: string) {
     this.kv.delete(key);
   }

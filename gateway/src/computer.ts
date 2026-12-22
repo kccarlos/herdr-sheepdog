@@ -3,6 +3,7 @@
 // place, between a read and a write with no await between them.
 import { DurableObject } from "cloudflare:workers";
 import { AuthorizationError, CimdFetchError, OAuthAuthorizationServer, OAuthResourceServer } from "@cloudflare/workers-oauth-provider";
+import { Link, MAX_ANSWER } from "./link";
 import { allowPage, refuse, startPage, type Refusal } from "./pages";
 import { Store } from "./store";
 
@@ -11,6 +12,7 @@ export interface Env {
   SIGNIN_LIMITER?: RateLimit;
   PUBLIC_HOST?: string;
   PAUSED?: string;
+  BLOCKED?: string;
 }
 
 /** The assistants we know: who they are and the only address a sign-in may go back to. Grok waits until its address is known. */
@@ -56,7 +58,42 @@ export class Computer extends DurableObject<Env> {
   private store = new Store(this.ctx.storage.kv);
   private last: Promise<unknown> = Promise.resolve();
 
-  // For the daemon, whose link comes later; until then only tests call these.
+  private link = new Link(
+    this.ctx,
+    async (hello) => {
+      if (this.store.has("oauth:grant:")) this.keepTools(hello.tools);
+      return { connections: await this.connections() };
+    },
+    (m, host) => this.asked(m, host),
+  );
+
+  webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer) {
+    return this.link.message(ws, raw);
+  }
+  webSocketClose(ws: WebSocket) {
+    this.link.drop(ws);
+  }
+  webSocketError(ws: WebSocket) {
+    this.link.drop(ws);
+  }
+
+  // For the daemon.
+
+  private async asked(m: Record<string, unknown>, host: string): Promise<Record<string, unknown>> {
+    if (m.do === "open") {
+      const path = await this.open(String(m.assistant) as Assistant, String(m.computer ?? ""));
+      this.keepTools(m.tools);
+      return { link: `https://${host}${path}` };
+    }
+    if (m.do === "disconnect") return { done: await this.disconnect(String(m.connection)) };
+    if (m.do === "connections") return { connections: await this.connections() };
+    return { error: "unknown" };
+  }
+
+  /** The list of tools, the same for everyone with this version of sheepdog: a sleeping computer then gives a sentence, not a broken connector. */
+  private keepTools(tools: unknown) {
+    if (Array.isArray(tools) && JSON.stringify(tools).length <= MAX_ANSWER) this.store.put("tools", tools, seconds() + UNUSED_SECONDS);
+  }
 
   /** Opens a request, replacing any other, and returns the path of its one-time link. */
   async open(assistant: Assistant, computer: string): Promise<string> {
@@ -100,6 +137,7 @@ export class Computer extends DurableObject<Env> {
     const url = new URL(req.url);
     const id = this.ctx.id.name!;
     if (url.pathname.startsWith("/start/")) return this.start(req, url);
+    if (url.pathname.startsWith("/v1/link/")) return this.link.accept(url.host);
     const auth = this.auth(url.origin);
     const env = this.library();
     if (url.pathname === `/c/${id}/authorize`) {
@@ -113,21 +151,51 @@ export class Computer extends DurableObject<Env> {
     }
     if (url.pathname === `/c/${id}/oauth/token`) {
       // Checked before the line, so that a stranger's slow client document cannot hold it up.
-      const client = String((await req.clone().formData().catch(() => null))?.get("client_id") ?? "");
+      const form = await req.clone().formData().catch(() => null);
+      const client = String(form?.get("client_id") ?? "");
       if (!Object.values(ASSISTANTS).some((a) => client.startsWith(a.client))) return Response.json({ error: "invalid_client" }, { status: 401 });
       // The library keeps a copy of the client document. Without this, asking for made-up computers would fill storage.
       if (!this.store.has("oauth:grant:")) return Response.json({ error: "invalid_grant" }, { status: 400 });
-      return this.inLine(() => auth.fetch(req, env, this.context()));
+      return this.inLine(async () => {
+        const res = await auth.fetch(req, env, this.context());
+        // The assistant came back for its token: only now is it connected.
+        if (res.ok && form!.get("grant_type") === "authorization_code") this.link.tell({ type: "connections", connections: await this.connections() });
+        return res;
+      });
     }
     if (url.pathname === `/c/${id}/mcp` || url.pathname.startsWith("/.well-known/oauth-protected-resource/")) {
       const issuer = `${url.origin}/c/${id}`;
-      return new OAuthResourceServer<Env, { computer: string }>({
+      return new OAuthResourceServer<Env, Who>({
         resourceMetadata: { resource: issuer + "/mcp", authorization_servers: [issuer], resource_name: "Sheepdog" },
         validateToken: () => (r, token) => auth.validateToken(r, token, env),
-        handler: { fetch: (r, _e, ctx) => unreachable(r, ctx.props.computer) },
+        handler: { fetch: (r, _e, ctx) => this.mcp(r, ctx.props) },
       }).fetch(req, this.env, this.context());
     }
     return auth.fetch(req, env, this.context());
+  }
+
+  /** One call of an assistant: counted, forwarded, forgotten. */
+  private async mcp(req: Request, who: Who): Promise<Response> {
+    if (req.method !== "POST") return new Response(null, { status: 405, headers: { Allow: "POST" } });
+    if (this.env.BLOCKED?.includes(who.connection)) return new Response("This connection is blocked.\n", { status: 403 });
+    const body = await req.text();
+    const m = parse(body);
+    if (!m) return Response.json({ jsonrpc: "2.0", id: null, error: { code: -32600, message: "Invalid request" } }, { status: 400 });
+    if (m.id === undefined) return new Response(null, { status: 202 }); // a notice; nothing waits for it
+    const tool = m.method === "tools/call" ? String(m.params?.name) : "";
+    const within = (what: string, limit: number, per: number) => this.store.within(`${what}:${who.connection}`, limit, per);
+    if (!within("requests", 120, 60) || (tool && !within("calls", 30, 60))) return say(m, "Too many questions in a short time. Wait a minute and ask again.");
+    if (tool === "propose_plan" && !within("plans", 10, 3600)) return say(m, "Too many plans in an hour. Wait before you send another one.");
+    const headers = Object.fromEntries([...req.headers].filter(([k]) => k.startsWith("mcp-")));
+    const a = await this.link.call({ connection: who.connection, headers, body });
+    if (a && new TextEncoder().encode(a.body).length > MAX_ANSWER) return say(m, "The answer was too long to pass on.");
+    if (a) return new Response(a.body, { status: a.status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
+
+    const tools = this.store.row("tools")?.v;
+    if (m.method === "tools/list" && tools) return result(m, { tools });
+    if (m.method === "ping") return result(m, {});
+    if (m.method === "initialize") return result(m, { protocolVersion: "2025-11-25", capabilities: { tools: {} }, serverInfo: { name: "sheepdog", version: "gateway" } });
+    return say(m, `${who.computer} is not reachable. It may be asleep. Wake it and ask again. If it is awake, open Sheepdog or run \`sheepdog start\`.`);
   }
 
   /**
@@ -197,12 +265,13 @@ export class Computer extends DurableObject<Env> {
     // Used up before the code is made, so that two presses make one connection.
     if (this.opening()?.id !== o.id || ok.request.redirectUri !== ASSISTANTS[o.assistant].callback) return refuse(this.whyClosed());
     this.end(o, "used");
+    const connection = crypto.randomUUID();
     const { redirectTo } = await oauth.completeAuthorization({
       request: ok.request,
       userId: this.ctx.id.name!,
-      metadata: { id: crypto.randomUUID(), assistant: o.assistant, computer: o.computer } satisfies Omit<Connection, "since">,
+      metadata: { id: connection, assistant: o.assistant, computer: o.computer } satisfies Omit<Connection, "since">,
       scope: [],
-      props: { computer: o.computer },
+      props: { connection, computer: o.computer } satisfies Who,
     });
     ok.headers.set("Location", redirectTo);
     return new Response(null, { status: 302, headers: ok.headers });
@@ -223,6 +292,7 @@ export class Computer extends DurableObject<Env> {
 
   private end(o: Opening, why: Refusal): Response {
     this.save({ ...o, ended: why });
+    this.link.tell({ type: "request", ended: why });
     return refuse(why);
   }
 
@@ -271,11 +341,30 @@ export class Computer extends DurableObject<Env> {
   }
 }
 
-/** Every call, until the daemon's link exists: the sentence for a computer that sleeps. */
-async function unreachable(req: Request, computer: string): Promise<Response> {
-  if (req.method !== "POST") return new Response(null, { status: 405, headers: { Allow: "POST" } });
-  const m = (await req.json().catch(() => null)) as { id?: unknown } | null;
-  if (m?.id === undefined) return new Response(null, { status: 202 });
-  const message = `${computer} is not reachable. It may be asleep. Wake it and ask again. If it is awake, open Sheepdog or run \`sheepdog start\`.`;
-  return Response.json({ jsonrpc: "2.0", id: m.id, error: { code: -32000, message } });
+/** What a token stands for. */
+interface Who {
+  connection: string;
+  computer: string;
 }
+
+interface Call {
+  id?: unknown;
+  method?: unknown;
+  params?: { name?: unknown };
+}
+
+function parse(body: string): Call | null {
+  try {
+    const m = JSON.parse(body) as Call;
+    return m && typeof m === "object" && !Array.isArray(m) ? m : null;
+  } catch {
+    return null; // the parser's own error would quote the text
+  }
+}
+
+const result = (m: Call, r: unknown) => Response.json({ jsonrpc: "2.0", id: m.id, result: r });
+/** A sentence for the person. As a tool's result the assistant reads it out; as a protocol error it would show its own. */
+const say = (m: Call, text: string) =>
+  m.method === "tools/call"
+    ? result(m, { content: [{ type: "text", text }], isError: true })
+    : Response.json({ jsonrpc: "2.0", id: m.id, error: { code: m.method === "server/discover" ? -32601 : -32000, message: text } });
