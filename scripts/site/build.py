@@ -145,7 +145,8 @@ def guide_url(tag):
 
 
 def app_url(tag):
-    """Sheepdog.app's own file in the release; check() asks for it, so a new name fails the build."""
+    """Sheepdog.app's own file in the release. It appears only after the signing approval, so
+    build() links the release page while it does not answer."""
     return "https://github.com/%s/releases/download/%s/Sheepdog-%s-macos.zip" % (REPO, tag, tag.lstrip("v"))
 
 
@@ -448,6 +449,10 @@ def build(out, tag, preview, fetch=None, docs_ref=None):
     released = [e for e in entries if e.released]
     context = {"tag": tag, "base_url": BASE_URL, "guide_url": guide_url(tag), "app_url": app_url(tag), "raw_url": RAW % tag, "repo_url": "https://github.com/" + REPO,
                "tree_url": "https://github.com/%s/blob/%s/" % (REPO, tag)}
+    app_status = fetch(app_url(tag)) if fetch else 200
+    if app_status != 200:
+        context["app_url"] = "%s/releases/tag/%s" % (context["repo_url"], tag)
+        print("site build warning: %s answers %s; the page links the release instead" % (app_url(tag), app_status), file=sys.stderr)
     if os.path.isdir(out):
         shutil.rmtree(out)
     shutil.copytree(os.path.join(SITE, "static"), os.path.join(out, "static"))
@@ -509,7 +514,7 @@ class Parse(html.parser.HTMLParser):
 
 def check(out, tag, fetch=None):
     """Fails the build on a broken link or anchor, a missing alt, lang or title, a {{ left over,
-    a page of 100 KB or more, a prompt or install line pinned to another tag than the docs, keyframes that move anything but opacity and transform, raw hex outside the CSS token blocks, or a guide or Mac app URL that does not answer.
+    a page of 100 KB or more, a prompt or install line pinned to another tag than the docs, keyframes that move anything but opacity and transform, raw hex outside the CSS token blocks, or a guide URL that does not answer.
     Returns the warnings: a page of 60 KB or more, which should be split before it fails."""
     errors, warnings, pages = [], [], {}
     for path in glob.glob(os.path.join(out, "**", "*.html"), recursive=True):
@@ -550,10 +555,9 @@ def check(out, tag, fetch=None):
         errors += ["%s: raw hex %s outside the token blocks" % (os.path.basename(path), h)
                    for v in values for h in HEX.findall(v)]
     if fetch:
-        for url in (guide_url(tag), app_url(tag)):
-            status = fetch(url)
-            if status != 200:
-                errors.append("%s answers %s" % (url, status))
+        status = fetch(guide_url(tag))
+        if status != 200:
+            errors.append("%s answers %s" % (guide_url(tag), status))
     if errors:
         raise BuildError("\n  ".join(["%d problem(s):" % len(errors)] + errors))
     return sorted(warnings)

@@ -78,6 +78,15 @@ class PagesTest(unittest.TestCase):
                 self.assertIn('start/%s/" aria-current="page"' % m, html)
                 self.assertEqual(html.count("aria-current"), 1)
 
+    def test_the_mac_app_link_falls_back_to_the_release_until_the_file_is_there(self):
+        # The file appears only after the signing approval; that must not stop a deploy.
+        base = "https://github.com/kccarlos/herdr-sheepdog/releases/"
+        for status, want in ((200, base + "download/v0.1.36/Sheepdog-0.1.36-macos.zip"), (404, base + "tag/v0.1.36")):
+            with self.subTest(status), AT_FLOOR:
+                out = tempfile.mkdtemp()
+                build.build(out, "v0.1.36", False, fetch=lambda url: status if url.endswith(".zip") else 200)
+                self.assertIn('href="%s"' % want, build.read(os.path.join(out, "start/mac-app/index.html")))
+
     def test_a_name_that_is_no_machine_fails_the_build(self):
         # Each of these would drop its words from every page without a sound.
         cases = [("block", lambda: build.only("{{#linux sever}}x{{/}}", "linux"), "no machine sever"),
@@ -244,7 +253,6 @@ class CheckTest(unittest.TestCase):
             ("prompt at another tag", {"index.html": GOOD.replace("b</a>", "https://raw.githubusercontent.com/kccarlos/herdr-sheepdog/v0.1.35/docs/agent-setup.md</a>")}, None, 200, "pins v0.1.35"),
             ("installer at another tag", {"index.html": GOOD.replace("b</a>", "SHEEPDOG_VERSION=main sh</a>")}, None, 200, "pins main"),
             ("guide missing at the tag", {}, None, 404, "agent-setup.md answers 404"),
-            ("Mac app missing at the tag", {}, None, 404, "Sheepdog-0.1.36-macos.zip answers 404"),
         ]
         for name, pages, css, status, expected in cases:
             with self.subTest(name):
