@@ -34,9 +34,9 @@ Not in version 1: changing a running plan, assistants that get messages pushed t
 - **Claude Duet:** Anthropic's help says web connectors work there, but its custom-connector page does not name Duet: **not proved**, not promised.
 - **Programs on the same computer**, such as Claude Code, need no gateway: `claude mcp add --transport http sheepdog http://127.0.0.1:7777/mcp`. This route proves nobody's identity, so its plans say **"a program on this computer"**, never "Claude Code".
 
-### Grok
+### Grok and Muse
 
-xAI documents no install link, so there is **one thing to copy**. **Continue** opens a gateway page that sets the cookie and shows the address with **Copy** and **Open Grok**. On grok.com/connectors: **New Connector**, **Custom**, paste, sign in; then steps 5 and 6 as above. Business and Enterprise need an admin to allow the connector first. xAI's docs do not say which sign-in methods grok.com accepts. Its exact callback address is also undocumented, and we need it (section 4). So Grok is a test, not a promise.
+Neither has an install link, so there is **one thing to copy**. **Continue** opens a gateway page that sets the cookie and shows the address in a field, with where to paste it (no Copy button: our pages run no scripts). On grok.com/connectors: **New Connector**, **Custom**. In Grok Bot: **Connect apps**, **Add a custom connector**, **Remote HTTPS**. Muse is asked in chat to create a custom connector. Then steps 5 and 6 as above. Business and Enterprise need an admin to allow the connector in Grok first. The vendors' published client documents (read 2026-12-22) name their callbacks, and `gateway/src/computer.ts` lists the exact pairs. Which pair each app uses, and whether Muse uses its document for a custom connector, is **not proved**. So both are a test, not a promise.
 
 ### When it does not work
 

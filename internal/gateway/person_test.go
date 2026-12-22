@@ -115,6 +115,30 @@ func TestOnlyOurRequestAddsAConnection(t *testing.T) {
 	})
 }
 
+// Each assistant the gateway knows can be asked for, answered, and named to the person and on a plan's card.
+func TestGrokAndMuseConnect(t *testing.T) {
+	for assistant, want := range map[string][2]string{"grok": {"grok.com", "Grok"}, "muse": {"muse.ai", "Muse"}} {
+		in(t, book{}, func(w *world) {
+			w.site = want[0]
+			done := make(chan error, 1)
+			go func() { _, err := w.l.Open(context.Background(), assistant); done <- err }()
+			p := w.link()
+			f := p.next()
+			p.say(msg{"type": "reply", "id": f.ID, "link": "https://" + host + "/start/" + w.l.key.id + "/" + canary})
+			if err := <-done; err != nil || f.Assistant != assistant {
+				t.Fatalf("asked for %q: %v", f.Assistant, err)
+			}
+			p.say(msg{"type": "connections", "connections": []msg{{"id": one, "assistant": assistant}}})
+			if f := p.ask(one, status); f.Status != 200 {
+				t.Errorf("%s got %+v", assistant, f)
+			}
+			if told := []string{assistant + " " + want[1] + " " + one}; !slices.Equal(w.told, told) {
+				t.Errorf("told %q, want %q", w.told, told)
+			}
+		})
+	}
+}
+
 // The person hears of each new connection once, in our words and after it is saved: not of one we refuse, not when the
 // gateway lists it again (a renewal, a new link, a restart), and not of a Disconnect.
 func TestANewConnectionIsToldOnce(t *testing.T) {

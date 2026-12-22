@@ -1,6 +1,7 @@
 package gateway
 
 import (
+	"cmp"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -54,6 +55,7 @@ type world struct {
 	boom   string // panic at this tool or event
 	mu     sync.Mutex
 	logs   string
+	site   string   // whom the calls come from, if not claude.ai
 	told   []string // the new connections the person hears of
 	dials  []time.Time
 }
@@ -109,7 +111,7 @@ func (w *world) Log(source, typ, pane string, payload any) {
 }
 
 func (w *world) Status(_ context.Context, by mcp.Caller) (mcp.Status, error) {
-	if by.Site != "claude.ai" {
+	if by.Site != cmp.Or(w.site, "claude.ai") {
 		w.t.Errorf("asked by %+v", by) // a plan's card shows it
 	}
 	if w.hold != nil {
