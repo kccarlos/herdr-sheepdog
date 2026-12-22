@@ -740,7 +740,9 @@ jobs:
           xcodegen --version
           xcodegen generate --spec project.yml
 
+      # A limit per test step: a hang here must not stop the next one from running.
       - name: Build and test SheepdogKitMac
+        timeout-minutes: 10
         working-directory: ios
         env:
           SCHEME: SheepdogKitMac
@@ -767,6 +769,7 @@ jobs:
       # above. It runs even when the Kit's tests failed.
       - name: Build and test SheepdogMac
         if: ${{ !cancelled() }}
+        timeout-minutes: 10
         working-directory: ios
         env:
           SCHEME: SheepdogMac
