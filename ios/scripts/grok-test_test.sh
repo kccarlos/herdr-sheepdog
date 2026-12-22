@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Tests the parts of scripts/grok-test.sh that need no cloud Mac: how it counts a
-# log's tests, the end line its reader checks, and a job that was killed.
+# Tests scripts/grok-test.sh without a cloud Mac: how it counts a log's tests, the
+# end line its reader checks, a job that was killed, and whole jobs in a small
+# repository of their own, with stand-ins for Xcode, the simulator and the daemons.
 # Run: bash scripts/grok-test_test.sh
 set -euo pipefail
 
@@ -27,10 +28,10 @@ expect "a test that never ended failed; a second try is a retry" "2 failed, 1 re
 expect "the rerun's log decides, as a retry" "3 retried, 1 skipped" "$(outcomes "$work/mixed.log" "$work/rerun.log")"
 
 job over
-printf 'one\ntw\\o\n' > "$HOME/ci/jobs/over/log.txt"
+printf 'one\ntw\\o é\342\200 \033x\n' > "$HOME/ci/jobs/over/log.txt"
 echo 65 > "$HOME/ci/jobs/over/exit"
-expect "a finished job: its log without backslashes, then the end line" \
-  "$(printf 'one\ntw/o\n## end id=over exit=65 lines=2 sha256=%s' "$(printf 'one\ntw/o\n' | shasum -a 256 | cut -d' ' -f1)")" \
+expect "a finished job: its log without backslashes or broken characters, then the end line" \
+  "$(printf 'one\ntw/o é  x\n## end id=over exit=65 lines=2 sha256=%s' "$(printf 'one\ntw/o é  x\n' | shasum -a 256 | cut -d' ' -f1)")" \
   "$(bash "$here/grok-test.sh" wait over)"
 
 job killed
@@ -51,7 +52,109 @@ if command -v lockf > /dev/null; then # macOS only, like the script
   touch "$work/release"
   wait
 fi
-expect "start refuses to run on any other Mac" "grok-test: start runs only on a Grok Build cloud Mac" \
-  "$(cd "$work" && bash "$here/grok-test.sh" start main unit x 2>&1 | cut -d: -f1,2)"
+
+# Whole jobs. The script drops changes and shuts simulators down, so everything it calls is a stand-in,
+# and it runs only in this repository.
+repo="$work/repo" bin="$work/bin"
+mkdir -p "$repo/.github/workflows" "$repo/ios/scripts" "$repo/scripts" "$bin"
+cp "$here"/ci-xctest.sh "$here"/ci-test-summary.sh "$repo/ios/scripts/"
+cp "$here/../../scripts/testreport.py" "$repo/scripts/"
+echo "/Applications/Xcode_27.1.app" > "$repo/.github/workflows/ios.yml"
+echo clean > "$repo/tracked"
+cat > "$repo/ios/scripts/ci-shards.txt" <<'END'
+smoke    SheepdogUITests/GoodUITests
+smoke    SheepdogUITests/HistoryApprovalUITests
+smoke    SheepdogUITests/ReconnectUITests
+shard-1  SheepdogUITests/GoodUITests
+shard-1  SheepdogUITests/SkipUITests
+shard-2  SheepdogUITests/SkipUITests
+shard-3  SheepdogUITests/GoodUITests
+shard-3  SheepdogUITests/HistoryApprovalUITests
+END
+stub() { printf '#!/bin/bash\n%s\n' "${2-$(cat)}" > "$1"; chmod +x "$1"; } # stub <file> [text, else stdin]
+stub "$repo/ios/scripts/fixture-daemons.sh" '[ "$1" != restart ] || [ ! -e "$HOME/no-restart" ]'
+stub "$repo/ios/scripts/fixture-daemon-restarter.sh" 'exec sleep 5'
+stub "$bin/scutil" 'cat "$HOME/host"'
+stub "$bin/defaults" 'echo 27.1'
+stub "$bin/sysctl" 'echo "{ 1.0 1.0 1.0 }"'
+stub "$bin/make" '[ ! -e "$HOME/edits" ] || echo edited > tracked'
+stub "$bin/sleep" '[ "$1" = 20 ] || exec /bin/sleep "$@"'
+for tool in afplay plutil xcodegen; do stub "$bin/$tool" :; done
+stub "$bin/xcrun" 'case "$*" in
+  *--json) echo "{\"devices\": {\"iOS-27-1\": [{\"name\": \"iPhone 18\", \"udid\": \"U1\"}]}}" ;;
+  "simctl list devices booted") echo "iPhone 18 (U1) (Booted)" ;;
+esac'
+# Each class has one test: GoodUITests passes, SkipUITests skips, BadUITests fails; other names are ignored, as in
+# Xcode. History and Reconnect skip without their daemon. $HOME/xcode is the exit status to give in every case.
+stub "$bin/xcodebuild" <<'END'
+case $1 in build-for-testing) mkdir -p "$HOME/ci/dd/Build/Products"; touch "$HOME/ci/dd/Build/Products/a.xctestrun"; exit ;; esac
+code=0
+for arg; do
+  case $arg in
+    *Good*) class=GoodUITests end=passed ;;
+    *History*) class=HistoryApprovalUITests; if [ -e "$HOME/history-skips" ]; then end=skipped; else end=passed; fi ;;
+    *Reconnect*) class=ReconnectUITests end=passed ;;
+    *Skip*) class=SkipUITests end=skipped ;;
+    *Bad*) class=BadUITests end=failed code=65 ;;
+    *) continue ;;
+  esac
+  echo "Test Case '-[SheepdogUITests.$class testA]' started."
+  echo "Test Case '-[SheepdogUITests.$class testA]' $end (1.0 seconds)."
+done
+if [ -e "$HOME/xcode" ]; then code=$(cat "$HOME/xcode"); fi
+exit $code
+END
+g() { git -C "$repo" -c user.name=t -c user.email=t@example.com "$@"; }
+g init -q -b main
+g add .
+g commit -qm fake
+g remote add origin "$repo"
+echo Grok-Build-1 > "$work/host"
+
+run_job() { # run_job <job>: its exit status and what it says made it red
+  rm -rf "$work/results" && mkdir -p "$work/results" "$work/ci"
+  local code=0
+  (cd "$repo" && PATH="$bin:$PATH" RESULTS="$work/results" bash "$here/grok-test.sh" locked main "$1") > "$work/job.log" 2>&1 < /dev/null || code=$?
+  echo "$code$(sed -nE 's/^(not green|## stopped|## machine fault): /; /p' "$work/job.log" | tr -d '\n')"
+}
+expect "a job whose tests all pass" "0" "$(run_job GoodUITests)"
+expect "the counts, skipped tests among them" "passed=1 failed=0 retried=0 skipped=1" \
+  "$(run_job shard-1 > /dev/null; grep -oE 'passed=.*skipped=[0-9]+' "$work/job.log")"
+expect "a class in a shard may skip itself" "0" "$(run_job shard-1)"
+expect "a shard where nothing passed" "1; no test passed" "$(run_job shard-2)"
+expect "a failed test" "1; the test step ended with 65; 1 failed or never ended; nothing in SheepdogUITests/BadUITests passed or retried" \
+  "$(run_job GoodUITests,BadUITests)"
+expect "a class that does not exist" "1; nothing in SheepdogUITests/GoneUITests passed or retried" "$(run_job GoodUITests,GoneUITests)"
+expect "a test that does not exist" "1; nothing in SheepdogUITests/GoodUITests/testB passed or retried" "$(run_job GoodUITests/testB)"
+expect "a named class that only skips" "1; nothing in SheepdogUITests/SkipUITests passed or retried" "$(run_job GoodUITests,SkipUITests)"
+expect "a job name in a list" "2; unit is not a UI test class or test; unit, smoke and shard-* run alone" "$(run_job unit,GoodUITests)"
+expect "smoke with its three steps" "0" "$(run_job smoke)"
+touch "$work/no-restart"
+expect "fixture daemons that do not restart" "2; the fixture daemons did not restart" "$(run_job smoke)"
+rm "$work/no-restart"
+touch "$work/history-skips"
+expect "a history step that only skips" "1; nothing in SheepdogUITests/HistoryApprovalUITests passed or retried" "$(run_job smoke)"
+expect "the same in a shard" "1; nothing in SheepdogUITests/HistoryApprovalUITests passed or retried" "$(run_job shard-3)"
+echo 0 > "$work/xcode"
+expect "a failed test that xcodebuild passes over" "1; 1 failed or never ended" "$(run_job GoodUITests,BadUITests | sed 's/; nothing in.*//')"
+echo 70 > "$work/xcode"
+expect "xcodebuild's own 70 is no machine fault" "1; the test step ended with 70" "$(run_job GoodUITests)"
+rm "$work/xcode"
+touch "$work/edits"
+expect "a build that changes tracked files" "1; tracked files changed during the run: tracked " "$(run_job GoodUITests)"
+rm "$work/edits"
+
+# The same dirty checkout, and only the Mac's name differs.
+checkout() { # checkout <LocalHostName> <command>...
+  echo "$1" > "$work/host"
+  echo mine > "$repo/tracked"
+  shift
+  (cd "$repo" && PATH="$bin:$PATH" RESULTS="$work/results" bash "$here/grok-test.sh" "$@") > "$work/job.log" 2>&1 < /dev/null || true
+  echo "$(cat "$repo/tracked"), $(grep -c "runs only on a Grok Build cloud Mac" "$work/job.log")"
+}
+expect "a job drops the checkout's changes on a cloud Mac" "clean, 0" "$(checkout Grok-Build-1 locked main GoodUITests)"
+expect "a job refuses to run on any other Mac" "mine, 1" "$(checkout Some-Mac locked main GoodUITests)"
+expect "start refuses to run on any other Mac" "mine, 1" "$(checkout Some-Mac start main GoodUITests x)"
+g reset -q --hard
 
 exit "$fails"

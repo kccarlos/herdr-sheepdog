@@ -12,12 +12,15 @@
 #
 # Once the job is over, wait prints its whole log and then
 #   ## end id=<id> exit=<status> lines=<n> sha256=<hash of the log above>
-# exit is 0 only when every test passed (a test may need its second try, as in
-# CI), 70 for a machine fault (the job never got a fair run: send it to another
-# machine), anything else for a failure. "## result" before it has the counts. A finished job's log can be
-# printed again with wait.
+# exit is 0 when no test failed (one may need its second try, as in CI) and
+# every class or test the job names had one that passed; in a shard-* job, one
+# that ran, since some classes there skip themselves. 1: failed or incomplete.
+# 2: the job could not run. 70: a machine fault, no result: send the job to
+# another machine. "## result" before it has the counts, the skipped tests among
+# them. wait prints a finished job's log again.
 #
-# start drops every change in the checkout, so it refuses to run on any other Mac.
+# A job drops every change in the checkout and shuts simulators down, so it
+# refuses to run on any other Mac.
 # A machine that sleeps between two jobs starts up again and boots the simulator
 # again; one that gets its next job at once keeps the simulator booted.
 set -u
@@ -26,13 +29,16 @@ JOBS=$CI/jobs
 
 die() { echo "grok-test: $*"; exit 2; }
 
-# count <log>...: one "<outcome> <Class> <test>" line for each test, by its last try
+cloud_mac() { case "$(scutil --get LocalHostName 2> /dev/null)" in Grok-Build*) ;; *) return 1 ;; esac; }
+refusal="this runs only on a Grok Build cloud Mac: it drops the checkout's changes"
+
+# count <log>...: one "<outcome> <Bundle>/<Class>/<test>" line for each test, by its last try
 # in the logs: passed, retried (passed after a failed try), failed (also a test that
 # started and never ended: a crash or its time limit) or skipped.
 count() {
   cat "$@" | awk '
     match($0, /Test Case .-\[[A-Za-z0-9_.]+ [A-Za-z0-9_]+\]. (started|passed|failed|skipped)/) {
-      split(substr($0, RSTART, RLENGTH), p, /[][]/); t = p[2]; sub(/^[A-Za-z0-9_]+\./, "", t)
+      split(substr($0, RSTART, RLENGTH), p, /[][]/); t = p[2]; sub(/[.]/, "/", t); sub(/ /, "/", t)
       what = p[3]; sub(/^. /, "", what)
       if (!(t in last)) order[++n] = t
       if (what == "failed" || (what == "started" && last[t] == "started")) bad[t] = 1
@@ -82,25 +88,32 @@ stop() { echo "## stopped: $*"; exit 2; }
 fault() { echo "## machine fault: $*"; exit 70; }
 
 run() { # run <ref> <job>: the job itself; its output is the job's log
+  cloud_mac || { echo "$refusal"; exit 2; }
   T0=$(date +%s)
   echo "## start $2 script $(shasum -a 256 "$0" | cut -c1-16)"
   [ -z "$(git status --porcelain)" ] || { echo "dropping changes in the checkout:"; git status --porcelain | head -5; }
   git fetch -q origin "$1" && git checkout -qf --detach FETCH_HEAD && git clean -fdq || stop "cannot check out $1"
-  local sha root=$PWD want app device tests="" history="" reconnect="" status=0
+  local sha root=$PWD want app device tests="" history="" reconnect="" status=0 red=0 need="passed|retried"
   sha=$(git rev-parse HEAD)
   git log -1 --format='commit %H %s' | cut -c1-120
 
   case $2 in
     unit) ids=SheepdogKitTests ;;
     smoke | shard-*) ids=$(awk -v j="$2" '$1 == j { print $2 }' ios/scripts/ci-shards.txt) ;;
-    *) ids=$(echo "$2" | tr ',' '\n' | sed 's#^#SheepdogUITests/#') ;;
+    *)
+      ids=""
+      for id in ${2//,/ }; do
+        [[ "$id" =~ ^[A-Z][A-Za-z0-9_]*(/test[A-Za-z0-9_]*)?$ ]] || stop "$id is not a UI test class or test; unit, smoke and shard-* run alone"
+        ids="$ids SheepdogUITests/$id"
+      done ;;
   esac
+  case $2 in shard-*) need="$need|skipped" ;; esac
   # Without a test xcodebuild would run all of them.
   [ -n "$ids" ] || stop "ci-shards.txt has no job $2"
   for id in $ids; do
     case $id in
-      SheepdogUITests/HistoryApprovalUITests) history=1 ;;
-      SheepdogUITests/ReconnectUITests) reconnect=1 ;;
+      SheepdogUITests/HistoryApprovalUITests*) history="$history -only-testing:$id" ;;
+      SheepdogUITests/ReconnectUITests*) reconnect="$reconnect -only-testing:$id" ;;
       *) tests="$tests -only-testing:$id" ;;
     esac
   done
@@ -141,7 +154,14 @@ run() { # run <ref> <job>: the job itself; its output is the job's log
   # A boot can end without an error and leave the simulator shut down; xcodebuild would then boot it under the tests.
   { wait $booting && booted "$udid"; } || { tail -5 "$RESULTS/boot.txt"; fault "the simulator did not stay booted"; }
   mark "$(tail -1 "$RESULTS/boot.txt")"
-  xcrun simctl privacy "$udid" grant microphone com.github.kccarlos.herdr-sheepdog-ios
+  # As on CI's new simulator: no app data, keychain items or answered permissions from the job before.
+  app=com.github.kccarlos.herdr-sheepdog-ios
+  {
+    xcrun simctl uninstall "$udid" $app
+    xcrun simctl keychain "$udid" reset
+    xcrun simctl privacy "$udid" reset all $app
+    xcrun simctl privacy "$udid" grant microphone $app
+  } > "$RESULTS/reset.txt" 2>&1
 
   # Tests started on a busy machine time out, so wait for a low load twice in a row, at most 12 minutes. Under 3
   # after a boot; a simulator that stayed booted has settled, and diagnosticd alone keeps the load at 3 to 4.
@@ -167,19 +187,21 @@ run() { # run <ref> <job>: the job itself; its output is the job's log
     rm -rf "$SHEEPDOG_FIXTURE_DATA"
     ./scripts/fixture-daemons.sh start > "$RESULTS/fixture.txt" 2>&1 || { tail -5 "$RESULTS/fixture.txt"; stop "the fixture daemons did not start"; }
   fi
-  # The same steps as ios.yml.
-  # shellcheck disable=SC2086 # tests is a list of arguments
+  # The same steps as ios.yml, but not its four extra runs of changed tests.
+  # shellcheck disable=SC2086 # lists of arguments, here and below
   if [ -n "$tests" ]; then sh scripts/ci-xctest.sh tests "$udid" $tests > "$RESULTS/tests.out" 2>&1 || status=$?; fi
   if [ -n "$history" ]; then
-    ./scripts/fixture-daemons.sh restart > /dev/null 2>&1
-    sh scripts/ci-xctest.sh history "$udid" -only-testing:SheepdogUITests/HistoryApprovalUITests > "$RESULTS/history.out" 2>&1 || status=$?
+    ./scripts/fixture-daemons.sh restart > "$RESULTS/restart.txt" 2>&1 || { tail -5 "$RESULTS/restart.txt"; stop "the fixture daemons did not restart"; }
+    # shellcheck disable=SC2086
+    sh scripts/ci-xctest.sh history "$udid" $history > "$RESULTS/history.out" 2>&1 || status=$?
   fi
   if [ -n "$reconnect" ]; then
     ./scripts/fixture-daemon-restarter.sh > "$RESULTS/restarter.txt" 2>&1 &
     restarter=$!
     disown $restarter
+    # shellcheck disable=SC2086
     TEST_RUNNER_SHEEPDOG_CONTROL_DIR=$SHEEPDOG_CONTROL_DIR \
-      sh scripts/ci-xctest.sh reconnect "$udid" -only-testing:SheepdogUITests/ReconnectUITests > "$RESULTS/reconnect.out" 2>&1 || status=$?
+      sh scripts/ci-xctest.sh reconnect "$udid" $reconnect > "$RESULTS/reconnect.out" 2>&1 || status=$?
     kill $restarter
   fi
   mark "tested, status $status, simulator $(booted "$udid" && echo still booted || echo shut down)"
@@ -197,11 +219,19 @@ run() { # run <ref> <job>: the job itself; its output is the job's log
   grep -hE "^Test Case .* (failed|passed) \(" "${logs[@]}" | sed -E "s/^Test Case '-\[[A-Za-z]+\.//; s/\]'//" | sort -t'(' -k2 -rn | head -5
   echo "machine:"
   awk 'NR % 4 == 1' "$RESULTS/machine.txt" | cut -c1-130 | tail -12
-  if [ "$status" -eq 0 ] && [ "$passed" -eq 0 ]; then echo "no test passed"; status=3; fi
-  if [ "$status" -eq 0 ] && [ "$(n failed)" -gt 0 ]; then echo "xcodebuild says 0, but tests failed or never ended"; status=4; fi
-  git diff --quiet HEAD -- || { echo "tracked files changed during the run:"; git diff --stat HEAD | tail -5; status=5; }
+  # Any of these makes the job red. xcodebuild's own status stays out of the exit status: it can be 70 too.
+  red() { echo "not green: $*"; red=1; }
+  [ "$status" -eq 0 ] || red "the test step ended with $status"
+  [ "$(n failed)" -eq 0 ] || red "$(n failed) failed or never ended"
+  [ "$passed" -gt 0 ] || red "no test passed"
+  for id in $ids; do # xcodebuild ignores a name it does not know
+    want=$need
+    case "$history $reconnect " in *":$id "*) want="passed|retried" ;; esac # they skip only without their daemon
+    grep -qE "^($want) $id(/|$)" "$RESULTS/outcomes.txt" || red "nothing in $id ${want//|/ or }"
+  done
+  git diff --quiet HEAD -- || red "tracked files changed during the run: $(git diff --name-only HEAD | head -5 | tr '\n' ' ')"
   echo "## result commit=$sha job=$2 passed=$passed failed=$(n failed) retried=$(n retried) skipped=$(n skipped) seconds=$(($(date +%s) - T0))"
-  exit "$status"
+  exit "$red"
 }
 
 alive() { # the pid in a job's folder is still that job (pids start again after a restart)
@@ -210,11 +240,11 @@ alive() { # the pid in a job's folder is still that job (pids start again after 
 
 case "${1:-}" in
   start)
-    [ -d /agent/repos ] || die "start runs only on a Grok Build cloud Mac: it drops the checkout's changes"
+    cloud_mac || die "$refusal"
     ref=${2:?ref} job=${3:?job} id=${4:-$(date +%s)}
     [[ "$ref $job $id" =~ ^[A-Za-z0-9._/-]+\ [A-Za-z0-9_,/-]+\ [A-Za-z0-9_-]+$ ]] || die "bad ref, job or id"
     [ ! -d "$JOBS/$id" ] || { echo "$id was started before"; exit 0; }
-    cd "$(git rev-parse --show-toplevel)" || die "not in the repository"
+    root=$(git rev-parse --show-toplevel) && cd "$root" || die "not in the repository"
     # The last five jobs stay, with their result bundles.
     mkdir -p "$JOBS" && (cd "$JOBS" && ls -t | tail -n +5 | xargs rm -rf)
     mkdir "$JOBS/$id" || die "cannot make $JOBS/$id"
@@ -245,11 +275,16 @@ case "${1:-}" in
       echo "not finished: run the same command again"
       exit 0
     fi
-    # No backslashes: an agent that puts wait in a loop of its own prints it with echo, which in zsh turns them into something else.
-    tr '\\' '/' < "$dir/log.txt" > "$dir/printed.txt"
+    # Only what survives the way to its reader: no half characters (cut makes them), control characters or
+    # backslashes (an agent's own loop prints with echo, which in zsh turns them into something else).
+    python3 -I -c '
+import sys
+text = sys.stdin.buffer.read().decode("utf-8", "ignore").replace("\\", "/")
+text += "" if text.endswith("\n") else "\n"
+sys.stdout.buffer.write("".join(c if c == "\n" or c.isprintable() else " " for c in text).encode())' < "$dir/log.txt" > "$dir/printed.txt"
     cat "$dir/printed.txt"
     echo "## end id=$2 exit=$(cat "$dir/exit") lines=$(wc -l < "$dir/printed.txt" | tr -d ' ') sha256=$(shasum -a 256 < "$dir/printed.txt" | cut -d' ' -f1)"
     ;;
   count) shift; count "$@" ;;
-  *) sed -n '2,24p' "$0"; exit 2 ;;
+  *) sed -n '2,29p' "$0"; exit 2 ;;
 esac
