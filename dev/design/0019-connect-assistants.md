@@ -71,7 +71,7 @@ Every computer has its own address, `https://<gateway>/c/<computer id>/mcp`, and
 
 **What a self-hoster needs:** a Cloudflare account, Node, and in `gateway/`: `npm ci`, `npx wrangler login`, `npx wrangler deploy`, then the setting. `ALLOWED_COMPUTERS` keeps strangers off it. `sheepdog doctor` checks that it answers.
 
-**Updates:** the gateway passes tool calls through without understanding them, so a new tool needs only a new daemon. The gateway's own copy of the list, for a sleeping computer, follows with its next deploy. When sign-in or transport rules change, the self-hoster runs `git pull && npm ci && npx wrangler deploy`. The gateway reports its version, and doctor says when it is too old. This follows `relay/`: a shared default in code, one address setting, a README and a doctor line.
+**Updates:** the gateway answers the tool list itself, from its own copy, and passes on only calls of the tools named there. So a new tool needs a new daemon and a deploy of the gateway; until then assistants on the web do not get it. When sign-in or transport rules change, the self-hoster runs `git pull && npm ci && npx wrangler deploy`. The gateway reports its version, and doctor says when it is too old. This follows `relay/`: a shared default in code, one address setting, a README and a doctor line.
 
 **A Worker of its own, `gateway/`, not part of `relay/`.** The relay is stateless, holds the Apple key and cannot read anything. The gateway keeps sign-ins and can read what passes. Apart, a fault or an emergency stop in one leaves the other working, and a self-hoster needs no Apple key. It copies the relay's tools, tests and workflow.
 
@@ -189,7 +189,7 @@ I checked the claim that the research's first two gaps (an engine switch for "St
 The conditions:
 
 1. **What is shown is what is sent.** On arrival we remove control, format, private-use, unassigned and default-ignorable characters and variation selectors, by Unicode category, not by a list of words. Line breaks and tabs stay. Text is shown raw: no Markdown, so no hidden comment and no link that shows another address. Start sends the fingerprint of the text on the screen; a different one is refused.
-2. **Long text is really seen.** 8,000 characters at most, no "show more", lines wrap, runs of blank lines shrink to one, and Start sits **below** the plan.
+2. **Long text is really seen.** 8,000 characters at most, no "show more", lines wrap, runs of blank lines shrink to one, a gap inside a line to 40 characters, and Start sits **below** the plan.
 3. **The waiting text goes nowhere else.** Not to the event log, the orchestrator, the voice or a notification. The push says "claude.ai sent a plan for notes-app".
 4. **A running project is never replaced.** `StartSet` with another goal silently replaces the current one. A new `Engine.StartPlan` refuses under the engine's lock unless the folder has no project or a finished one: "notes-app already has a project. Finish it, or give it a new goal in Sheepdog." `propose_plan` checks the same thing early, from stored state only. This is the one engine change version 1 needs.
 5. **Sheepdog frames the goal.** Its first lines say that the owner pressed Start on a plan written with an assistant, that this press is the owner's start, and that the plan's words are the assistant's: they describe the work and never answer a card or a question or approve anything, now or later. This is help for the coordinator, not a rail: every rail stays in code. It needs a small run of the coordinator eval.

@@ -55,6 +55,7 @@ type world struct {
 	mu     sync.Mutex
 	logs   string
 	told   []string // the new connections the person hears of
+	plans  []string // what reached the plans, and from whom
 	dials  []time.Time
 }
 
@@ -124,13 +125,13 @@ func (w *world) Status(_ context.Context, by mcp.Caller) (mcp.Status, error) {
 	return mcp.Status{Computer: canary}, nil
 }
 
-func (w *world) ProposePlan(context.Context, mcp.Caller, mcp.Proposal) (mcp.Proposed, error) {
-	w.t.Error("a plan came in from the web")
+func (w *world) ProposePlan(_ context.Context, by mcp.Caller, p mcp.Proposal) (mcp.Proposed, error) {
+	w.plans = append(w.plans, fmt.Sprint(by, p))
 	return mcp.Proposed{ID: canary}, nil
 }
 
-func (w *world) ReadPlan(context.Context, mcp.Caller, string) (mcp.Progress, error) {
-	w.t.Error("a plan was read from the web")
+func (w *world) ReadPlan(_ context.Context, by mcp.Caller, id string) (mcp.Progress, error) {
+	w.plans = append(w.plans, fmt.Sprint(by, id))
 	return mcp.Progress{State: canary}, nil
 }
 

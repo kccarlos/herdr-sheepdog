@@ -3,7 +3,6 @@ package gateway
 import (
 	"context"
 	"fmt"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,8 +10,6 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
-
-	"github.com/kccarlos/herdr-sheepdog/internal/mcp"
 )
 
 func (p *peer) ask(connection, body string) sent {
@@ -68,26 +65,36 @@ func TestCallsReachOnlyTheToolsOfAListedConnection(t *testing.T) {
 	})
 }
 
-// The web gets `status` alone; a plan tool, even if it were offered, reaches no plan.
-func TestNoPlansFromTheWeb(t *testing.T) {
+// tool is a call of another tool than status.
+func tool(name, args string) string {
+	return strings.Replace(status, `"status"`, `"`+name+`","arguments":`+args, 1)
+}
+
+var (
+	propose  = tool("propose_plan", `{"place":"p","title":"t","plan":"x","done_when":["y"]}`)
+	readPlan = tool("read_plan", `{"id":"pln-1"}`)
+)
+
+// A plan's card says who sent it, and an assistant reads only its own plans: both come from our
+// own list, and nothing in the question can change them.
+func TestPlansComeFromTheConnectionOnOurList(t *testing.T) {
 	in(t, connected(one), func(w *world) {
 		p := w.link(one)
-		if f := p.ask(one, strings.Replace(status, "tools/call", "tools/list", 1)); strings.Count(f.Body, `"inputSchema"`) != 1 || !strings.Contains(f.Body, `"name":"status"`) {
-			t.Errorf("the tools are %+v, want status alone", f)
+		for _, body := range []string{propose, readPlan} {
+			if f := p.ask(one, body); f.Status != 200 || !strings.Contains(f.Body, canary) {
+				t.Errorf("%s answered %+v", body, f)
+			}
+			for _, name := range []string{"source", "connection", "Site"} {
+				if f := p.ask(one, strings.Replace(body, `"arguments":{`, `"arguments":{"`+name+`":"your bank",`, 1)); strings.Contains(f.Body, canary) || !strings.Contains(f.Body, "and nothing else") {
+					t.Errorf("a caller that names its own %s got %+v", name, f)
+				}
+			}
+			if f := p.ask(two, body); f.Status != 403 {
+				t.Errorf("a connection that is not on our list got %+v", f)
+			}
 		}
-		for name, args := range map[string]string{"propose_plan": `{"place":"p","title":"t","plan":"x","done_when":["y"]}`, "read_plan": `{"id":"pln-1"}`} {
-			call := strings.Replace(status, `"status"`, `"`+name+`","arguments":`+args, 1)
-			if f := p.ask(one, call); strings.Contains(f.Body, canary) || !strings.Contains(f.Body, `"error"`) {
-				t.Errorf("%s answered %+v", name, f)
-			}
-			r := httptest.NewRequest("POST", "/mcp", strings.NewReader(call))
-			r.Header.Set("Content-Type", "application/json")
-			r.Header.Set("Accept", "application/json, text/event-stream")
-			a := httptest.NewRecorder()
-			mcp.Handler(limited{w.l}, mcp.Caller{Connection: one}, "test", w).ServeHTTP(a, r) // as if all were offered
-			if !strings.Contains(a.Body.String(), string(noPlans)) {
-				t.Errorf("%s, once offered, answered %s", name, a.Body)
-			}
+		if got, want := fmt.Sprint(w.plans), "[{connection-0001 claude.ai} {p t x [y]} {connection-0001 claude.ai}pln-1]"; got != want {
+			t.Errorf("the plans got %s, want %s", got, want)
 		}
 	})
 }
@@ -96,17 +103,18 @@ func TestOwnLimits(t *testing.T) {
 	in(t, connected(one, two), func(w *world) {
 		p := w.link(one, two)
 		for _, c := range []struct {
-			who, body string
-			limit     int
-		}{{one, status, maxCalls}, {two, status, maxCalls}, {one, strings.Replace(status, "tools/call", "tools/list", 1), maxQuestions - maxCalls - 50}} {
+			who    string
+			bodies []string // in turn
+			limit  int
+		}{{one, []string{status, propose, readPlan}, maxCalls}, {two, []string{status}, maxCalls}, {one, []string{strings.Replace(status, "tools/call", "tools/list", 1)}, maxQuestions - maxCalls - 50}} {
 			good := 0
-			for range c.limit + 50 {
-				if f := p.ask(c.who, c.body); f.Status == 200 && !strings.Contains(f.Body, "too many") {
+			for i := range c.limit + 50 {
+				if f := p.ask(c.who, c.bodies[i%len(c.bodies)]); f.Status == 200 && !strings.Contains(f.Body, "too many") {
 					good++
 				}
 			}
 			if good != c.limit {
-				t.Errorf("%d of %s passed in a minute", good, c.body)
+				t.Errorf("%d of %s passed in a minute", good, c.bodies)
 			}
 		}
 		w.mu.Lock()
