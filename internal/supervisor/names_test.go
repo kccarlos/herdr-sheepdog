@@ -30,11 +30,9 @@ const (
 // synchronous.
 func withTitleFixtures(t *testing.T) func(*Config) {
 	t.Helper()
-	old := namesDebounce
-	namesDebounce = 0
-	t.Cleanup(func() { namesDebounce = old })
 	root := filepath.Join("..", "workerlog", "testdata")
 	return func(c *Config) {
+		c.namesDebounce = -1
 		c.WorkerLog = workerlog.New(workerlog.Options{ClaudeProjects: filepath.Join(root, "claude", "projects"), CodexSessions: filepath.Join(root, "codex", "sessions")})
 	}
 }
