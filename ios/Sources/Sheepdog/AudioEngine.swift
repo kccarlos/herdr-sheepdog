@@ -783,6 +783,17 @@ final class AudioEngine {
         onStopped?(message)
     }
 
+    /// The gate for a rebuilt capture chain. The session goes on, so when
+    /// the reset moves the gate, the session and the daemon must hear it:
+    /// the next frame's push reports no transition.
+    func resetGateMidSession() {
+        let wasClosed = gate.isGated
+        gate.reset()
+        guard gate.isGated != wasClosed else { return }
+        isGateClosed = gate.isGated
+        onGate?(isGateClosed, nil)
+    }
+
     private func rebuildCapture() throws {
         engine.inputNode.removeTap(onBus: 0)
         engine.stop()
@@ -802,7 +813,7 @@ final class AudioEngine {
         self.converter = converter
         metrics.hardwareSampleRate = format.sampleRate
         chunker.reset()
-        gate.reset()
+        resetGateMidSession()
         input.installTap(onBus: 0, bufferSize: 4_096, format: format) { [weak self] buffer, _ in
             self?.handleCaptured(buffer)
         }
