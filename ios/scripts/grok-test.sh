@@ -139,10 +139,13 @@ run() { # run <ref> <job>: the job itself; its output is the job's log
   mark "$(tail -1 "$RESULTS/boot.txt")"
   xcrun simctl privacy "$udid" grant microphone com.github.kccarlos.herdr-sheepdog-ios
 
-  # Tests started on a busy machine time out: load under 3 twice in a row, or give up after 12 minutes.
+  # Tests started on a busy machine time out, so wait for a low load twice in a row, at most 12 minutes. Under 3
+  # after a boot; a simulator that stayed booted has settled, and diagnosticd alone keeps the load at 3 to 4.
+  limit=3
+  if grep -q 'still booted' "$RESULTS/boot.txt"; then limit=5; fi
   quiet=0
   for _ in $(seq 36); do
-    if [ "$(load | cut -d. -f1)" -lt 3 ]; then quiet=$((quiet + 1)); else quiet=0; fi
+    if [ "$(load | cut -d. -f1)" -lt $limit ]; then quiet=$((quiet + 1)); else quiet=0; fi
     [ $quiet -lt 2 ] || break
     sleep 20
   done
