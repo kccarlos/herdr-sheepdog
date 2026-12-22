@@ -85,6 +85,7 @@ type Link struct {
 	stopped bool
 	problem string
 	last    int
+	noted   int // changes of the open request that were saved
 	asks    map[string]*ask
 	told    map[string]bool // connections we ended on this link
 	calls   map[string][]time.Time
@@ -155,7 +156,10 @@ type State struct {
 func (l *Link) State() State {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	s := State{Linked: l.conn != nil, Problem: l.problem, Connections: append([]Connection{}, l.book.Connections...)}
+	s := State{Linked: l.conn != nil, Connections: append([]Connection{}, l.book.Connections...)}
+	if l.stopped || l.wantedLocked() { // else nobody dials, and nothing is wrong
+		s.Problem = l.problem
+	}
 	if r := l.book.Request; r != nil && !l.oldLocked() {
 		s.Request = new(*r)
 	}
@@ -185,6 +189,10 @@ func (l *Link) since(m moment) time.Duration {
 func (l *Link) wanted() bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	return l.wantedLocked()
+}
+
+func (l *Link) wantedLocked() bool {
 	return !l.stopped && (l.openingLocked() || len(l.book.Connections) > 0 || len(l.book.Cut) > 0 || l.liveLocked() != nil)
 }
 
@@ -212,6 +220,7 @@ func (l *Link) Run(ctx context.Context) {
 		l.slept, l.stopped, l.problem = false, code == 4401, "The gateway is not answering."
 		if l.stopped {
 			l.problem = "The gateway did not accept this computer's key. Press Connect an assistant to try again."
+			l.endAsksLocked(false)
 		}
 		l.mu.Unlock()
 		l.c.Log.Log("mcp", "mcp.link_down", "", msg{"code": int(code)})
@@ -291,12 +300,7 @@ func (l *Link) down() {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.conn, l.up = nil, make(chan struct{})
-	for id, a := range l.asks {
-		if a.sent {
-			delete(l.asks, id)
-			close(a.done)
-		}
-	}
+	l.endAsksLocked(true)
 }
 
 // keep pings, and ends a link that is silent, as after sleep, or that nothing needs.

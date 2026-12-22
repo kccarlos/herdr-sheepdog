@@ -296,6 +296,7 @@ Lines include tests and are estimates.
 | 5a-2 `feat(mcp): keep the link only while a connection needs it` | 250 | the daemon's own list; sleep and a changed clock |
 | 5a-3 `feat(mcp): answer assistants through the gateway` | 350 | only the MCP handler is reachable; the daemon keeps its limits against a hostile gateway; Disconnect cuts in the daemon first and works with the gateway down |
 | 5a-4 `feat(mcp): open a sign-in at the gateway` | 480 | only the person's own request adds a connection; which assistant's sign-in waits for a number, and since when |
+| 5a-5 `fix(mcp): say why a sign-in did not open` | 150 | a refused, a dead and an unwanted link are told apart; the gateway cannot make us write without end |
 | 5b `feat(mcp): turn on the gateway link` | 400 | off by default; settings, routes, doctor; the owner is told which sign-in waits |
 | 6 `feat: connect an assistant` (setup page, phone, connections page) | 550 | **claude.ai connects, asks, hands over; the phone starts it.** Fake data. Then Duet, then Grok |
 | **Stop:** buy the paid plan and the domain. Then one new person connects Claude with no help. Security review. | | |
