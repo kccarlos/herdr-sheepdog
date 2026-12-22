@@ -308,6 +308,36 @@ func (s *Supervisor) stillAsking(ctx context.Context, p state.PendingAction) (as
 	return parsed && s.promptSignature(prompt) == pendingSignature(p), true
 }
 
+// promptGoneLocked ends the open question p, whose prompt left the screen.
+// slot says it is the one the voice is on. Caller holds s.mu.
+func (s *Supervisor) promptGoneLocked(p state.PendingAction, slot bool) {
+	if slot {
+		s.clearPending(p, "prompt_gone")
+		return
+	}
+	s.dropQuestionLocked(p)
+	s.log.Log(logSource, "pending.cancelled", p.PaneID, map[string]any{"id": p.ID, "kind": p.Kind, "reason": "prompt_gone"})
+}
+
+// dropDismissed ends p when its pane is done or idle and the screen is
+// known not to show the prompt: the user dismissed it there, which no
+// transition reports. A blocked pane reports it by leaving blocked. Call
+// it without s.mu: it reads herdr.
+func (s *Supervisor) dropDismissed(ctx context.Context, p state.PendingAction) bool {
+	if row, ok := s.store.Get(p.PaneID); !ok || row.State == herdr.StateBlocked {
+		return false
+	}
+	if asking, known := s.stillAsking(ctx, p); asking || !known {
+		return false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if cur, slot, has := s.questionByID(p.ID); has {
+		s.promptGoneLocked(cur, slot)
+	}
+	return true
+}
+
 // claimPrompt atomically compares sig against s.lastPrompt[paneID] and,
 // if it differs, claims it before the caller releases the lock to go
 // raise it: without this, the poll and the reconciler can both read the
