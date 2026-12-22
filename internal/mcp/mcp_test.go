@@ -87,3 +87,19 @@ func TestUnknownProtocolVersionIsAPlainError(t *testing.T) {
 		}
 	}
 }
+
+// One request is one call: a batch of hundreds fits in a small body.
+func TestOneCallPerRequest(t *testing.T) {
+	const call = `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"status"}}`
+	for body, want := range map[string]int{
+		"[" + call + "]": 200,
+		" [" + call + "," + strings.Replace(call, "1,", "2,", 1) + "]": 400,
+		call + strings.Repeat(" ", 64<<10-len(call)):                   200,
+		call + strings.Repeat(" ", 64<<10-len(call)+1):                 413,
+	} {
+		var log logLines
+		if code, answer := post(t, fake{}, &log, "2025-03-26", body); code != want || (len(log) == 1) != (want == 200) {
+			t.Errorf("%d bytes: %d, want %d, after %d calls: %s", len(body), code, want, len(log), answer)
+		}
+	}
+}

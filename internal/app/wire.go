@@ -327,8 +327,7 @@ func (a *App) wire() error {
 		deps.Push = a.push
 	}
 	deps.Factory = a.factory
-	home, _ := os.UserHomeDir()
-	deps.MCP = mcp.Handler(&assistantView{computer, home, redact.ForConfig(cfg).String, store.List, store.Questions, sup.Spaces, a.factory.ProjectHeads, a.factory.Asks}, mcp.Local, opts.Version, a.log)
+	deps.MCP = mcp.Handler(&assistantView{computer, homeFolders(), redact.ForConfig(cfg).String, store.List, store.Questions, a.herdr.Snapshot, a.factory.ProjectHeads, a.factory.Asks}, mcp.Local, opts.Version, a.log)
 	srv, err := web.New(deps)
 	if err != nil {
 		return err

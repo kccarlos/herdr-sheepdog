@@ -3,8 +3,10 @@
 package mcp
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"time"
 
@@ -90,6 +92,21 @@ func Handler(s Sheepdog, by Caller, version string, log logging.Logger) http.Han
 			return &sdk.CallToolResult{IsError: err != nil, Content: []sdk.Content{&sdk.TextContent{Text: string(text)}}}, nil
 		})
 	}
-	return sdk.NewStreamableHTTPHandler(func(*http.Request) *sdk.Server { return srv },
-		&sdk.StreamableHTTPOptions{Stateless: true, JSONResponse: true, MaxRequestBodyBytes: 64 << 10})
+	h := sdk.NewStreamableHTTPHandler(func(*http.Request) *sdk.Server { return srv },
+		&sdk.StreamableHTTPOptions{Stateless: true, JSONResponse: true})
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 64<<10))
+		if err != nil {
+			http.Error(w, "the request is too large or incomplete", http.StatusRequestEntityTooLarge)
+			return
+		}
+		// The SDK runs every call of a JSON-RPC batch, so one small request could ask hundreds of times.
+		var batch []json.RawMessage
+		if bytes.HasPrefix(bytes.TrimSpace(body), []byte("[")) && (json.Unmarshal(body, &batch) != nil || len(batch) > 1) {
+			http.Error(w, "send one call per request, not a batch", http.StatusBadRequest)
+			return
+		}
+		r.Body = io.NopCloser(bytes.NewReader(body))
+		h.ServeHTTP(w, r)
+	})
 }

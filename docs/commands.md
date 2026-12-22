@@ -54,9 +54,9 @@ Claude Code on the same computer can tell you what your agents are doing. Add Sh
 claude mcp add --scope user --transport http sheepdog http://127.0.0.1:7777/mcp
 ```
 
-Then ask it "What are my agents doing?". It gets this computer's name, each agent's state and since when, the names of their folders, and that something waits for you and where to answer it. An agent goes by its folder, its kind and a number, or by the name you gave it under `[aliases]` in [config.md](config.md). It never gets session titles, questions, commands, screens or full paths, and it cannot start, approve or answer anything. What it gets goes to Claude Code's AI provider, like the rest of that conversation. To take it out again: `claude mcp remove --scope user sheepdog`.
+Then ask it "What are my agents doing?". It gets this computer's name (on a Mac often your first name), each agent's name, state and since when, the folder names of every open space and every factory project, also those without an agent, and that something waits for you and where to answer it. An agent goes by its folder, its kind and a number, or by the name you gave it under `[aliases]` in [config.md](config.md). It never gets session titles, questions, commands, screens or full paths, and it cannot start, approve or answer anything. What it gets goes to Claude Code's AI provider, like the rest of that conversation. To take it out again: `claude mcp remove --scope user sheepdog`.
 
-The address answers only programs on this computer. Any program that speaks MCP over HTTP can use it.
+The address answers only programs on this computer, but for any user of it: whoever is signed in there can ask. Any program that speaks MCP over HTTP can use it.
 
 ## Manage
 
