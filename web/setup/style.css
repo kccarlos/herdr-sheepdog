@@ -19,7 +19,7 @@ h2 { font-size: 1.6rem; line-height: 1.25; margin: .8rem 0 0; }
 .field { margin: .5rem 0; display: flex; flex-direction: column; gap: .25rem; }
 .field label { font-weight: 600; font-size: .95em; }
 .field .row input { flex: 1 1 16em; min-width: 0; }
-fieldset { min-width: 0; border: 1px solid var(--line); border-radius: var(--radius-sm); margin: .6rem 0; padding: .4rem .8rem .6rem; }
+fieldset { min-width: 0; border: 1px solid var(--line); border-radius: var(--radius-sm); margin: .6rem 0; padding: .4rem min(.8rem, 3vw) .6rem; }
 fieldset > label { display: block; margin: .2rem 0; }
 legend { font-weight: 600; padding: 0 .3rem; }
 details { margin: .6rem 0; }
@@ -67,7 +67,7 @@ label.check input { margin-top: .3rem; }
    between them), laid out as compact cards. The selected card gets an ink
    outline, not an orange fill: Save stays the one accent. */
 .preset-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 10.5rem), 1fr)); gap: .45rem; margin: .3rem 0 .5rem; }
-.preset { display: grid; grid-template-columns: auto 1fr; column-gap: .45rem; align-items: start; align-content: start; padding: .5rem .6rem; border: 1px solid var(--btn-line); border-radius: var(--radius-sm); background: var(--card); cursor: pointer; }
+.preset { display: grid; grid-template-columns: auto 1fr; column-gap: .45rem; align-items: start; align-content: start; padding: .5rem min(.6rem, 3vw); border: 1px solid var(--btn-line); border-radius: var(--radius-sm); background: var(--card); cursor: pointer; }
 .preset input { margin: .25rem 0 0; grid-row: span 2; accent-color: var(--fg); }
 .preset .p-label { font-weight: 600; }
 .preset .p-note { grid-column: 2; font-size: .85em; color: var(--muted); line-height: 1.35; }
