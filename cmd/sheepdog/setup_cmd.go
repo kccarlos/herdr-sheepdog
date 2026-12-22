@@ -195,7 +195,7 @@ func finishSetup(shown, url string, noOpen bool, stdout, stderr io.Writer) int {
 		fprintf(stderr, "Could not open a browser (%v): open the URL above yourself, or run: sheepdog setup --terminal\n", err)
 		return 1
 	}
-	fprintln(stdout, "The page opened in your browser. It works on its own: you can close this terminal.")
+	fprintln(stdout, "Your browser should show the page now; if not, open the address above. You can close this terminal.")
 	return 0
 }
 
@@ -206,7 +206,11 @@ func setupTerminal(ctx context.Context, configPath, envFile string, asked bool, 
 		return 1
 	}
 	if !asked {
-		fprintln(stdout, "No display here (SSH?): setting up in the terminal. The setup page is http://127.0.0.1:<port>/setup on the computer itself.")
+		port := 7777
+		if cfg, err := config.Load(configPath); err == nil {
+			port = cfg.Web.Port
+		}
+		fprintf(stdout, "No display here (SSH?): setting up in the terminal. The setup page is http://127.0.0.1:%d/setup on the computer itself.\n", port)
 		fprintln(stdout, "")
 	}
 	var initArgs []string
