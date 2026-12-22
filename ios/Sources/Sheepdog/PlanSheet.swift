@@ -81,6 +81,7 @@ struct PlanSheet: View {
         .onChange(of: card?.message) { _, message in announce(message) }
         .onChange(of: card?.plan.fingerprint) { old, _ in
             guard old != nil else { return }
+            scroll.scrollTo(edge: .top)
             announce(PlanCard.changedText)
         }
     }
