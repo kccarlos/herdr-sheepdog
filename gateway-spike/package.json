@@ -1,0 +1,19 @@
+{
+  "name": "sheepdog-gateway-spike",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "dev": "wrangler dev",
+    "check": "node check.mjs"
+  },
+  "dependencies": {
+    "@cloudflare/workers-oauth-provider": "1.5.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261015.1",
+    "typescript": "^5.9.3",
+    "wrangler": "4.148.0"
+  }
+}

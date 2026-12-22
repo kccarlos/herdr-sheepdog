@@ -1,0 +1,27 @@
+# SPIKE, never merged: section 11 of dev/design/0019-connect-assistants.md.
+# Fake data only. The one secret, TEST_PASSWORD, is set with
+# `wrangler secret put`. Off switch: `wrangler deploy --var PAUSED:1`.
+name = "sheepdog-gateway-spike"
+main = "src/index.ts"
+compatibility_date = "2026-09-01"
+compatibility_flags = ["global_fetch_strictly_public"]
+workers_dev = true
+preview_urls = false
+
+[vars]
+PAUSED = ""
+
+[[kv_namespaces]]
+binding = "OAUTH_KV"
+id = "22e84e08f3ce41b9a17c6bb58945a5d2"
+
+[[durable_objects.bindings]]
+name = "GATE"
+class_name = "Gate"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Gate"]
+
+[observability]
+enabled = false
