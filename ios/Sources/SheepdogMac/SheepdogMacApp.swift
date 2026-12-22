@@ -30,7 +30,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
         let locator = DaemonLocator()
         let log = AppLog()
-        let panel = PanelOpener(log: log)
+        let endpoint = locator.endpoint
+        let panel = PanelOpener(log: log, voicePage: URL(string: "http://\(endpoint.host):\(endpoint.port)/voice"))
         let voice = MacVoiceHost(
             channel: VoiceSocket(endpoint: locator.endpoint),
             audio: MacAudioEngine(log: log),
