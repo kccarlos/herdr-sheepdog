@@ -44,7 +44,6 @@ const ENDED = new Map([
 
 const each = (f) => IDS.map((id) => f(id, KNOWN[id])).join('');
 const STEPS = `
-<div id="assistants-way" class="way" aria-hidden="true"><span id="assistants-from"></span><i></i><img src="/static/logo-color.svg" alt=""><i></i><span class="a-computer"></span></div>
 <div id="assistants-ask" class="hidden">
   <fieldset id="assistants-pick" class="pick"><legend>Which AI personal assistant?</legend>
     <div class="preset-grid">${each((id, k) => `
@@ -167,8 +166,6 @@ export function mountAssistants(el, { fetch = globalThis.fetch, changed = () => 
       const first = over ? 'assistants-retry' : FIRST[step];
       const focus = pressed || (el.contains(document.activeElement) && $(over ? first : 'assistants-' + step).classList.contains('hidden'));
       for (const x of ['ask', 'link', 'on']) show('assistants-' + x, x === step);
-      say('assistants-from', step === 'on' ? names(last) : name(id));
-      $('assistants-way').classList.toggle('on', step === 'on');
       show('assistants-pick', many);
       for (const x of IDS) {
         show('assistants-choice-' + x, last.offers.includes(x));

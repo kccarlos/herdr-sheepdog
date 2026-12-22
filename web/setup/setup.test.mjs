@@ -552,7 +552,7 @@ test('Assistants: consent, link, connected, and Disconnect; a refresh changes no
   await refresh();
   assert.deepEqual([steps(), els['assistants-open'].href, els['assistants-msg'].textContent, focused], ['link', link, 'Waiting for you to press Allow…', 'assistants-open']);
   for (const [cls, want] of [['computer', 'Studio'], ['address', 'https://gateway.test/c/']]) assert.deepEqual([...new Set(els['claude-web'].querySelectorAll('.a-' + cls).map((e) => e.textContent))], [want]);
-  assert.deepEqual([els['assistants-way'].classes.has('on'), hidden('assistants-app')], [false, true]);
+  assert.equal(hidden('assistants-app'), true);
   list({ opened_at: 'now', ended: 'declined' });
   await refresh();
   assert.deepEqual([hidden('assistants-links'), hidden('assistants-retry'), focused], [true, false, 'assistants-retry'], 'a dead link is still offered, or has the focus');
@@ -561,7 +561,7 @@ test('Assistants: consent, link, connected, and Disconnect; a refresh changes no
   assert.deepEqual([hidden('assistants-links'), hidden('assistants-retry'), opened()], [false, true, 3]);
   list(undefined, 'c1');
   await refresh();
-  assert.deepEqual([steps(), els['assistants-line'].textContent, els['assistants-again'].textContent, hidden('assistants-item-claude'), hidden('assistants-item-grok'), els['assistants-way'].classes.has('on')], ['on', '✓ Claude', 'Connect again', false, true, true]);
+  assert.deepEqual([steps(), els['assistants-line'].textContent, els['assistants-again'].textContent, hidden('assistants-item-claude'), hidden('assistants-item-grok')], ['on', '✓ Claude', 'Connect again', false, true]);
   await press('assistants-again');
   assert.deepEqual([steps(), hidden('assistants-replaces')], ['ask', false]);
   list({ opened_at: 'now' }, 'c1');
@@ -600,7 +600,7 @@ test('Assistants: consent, link, connected, and Disconnect; a refresh changes no
 test('Assistants: with more than one offered the person chooses first; each has its own line and Disconnect', async () => {
   const list = (request, ...who) => { answers['/api/assistants'] = { computer: 'Studio', host: 'gateway.test', offers: ['claude', 'grok', 'muse'], request, connections: who.map((assistant) => ({ id: assistant + '1', assistant, since: '2026-12-22T10:42:00Z' })) }; };
   const steps = () => ['ask', 'link', 'on'].filter((s) => !hidden('assistants-' + s)).join();
-  const words = () => [...new Set(els['claude-web'].querySelectorAll('.a-name').map((e) => e.textContent)), els['assistants-from'].textContent].join();
+  const words = () => [...new Set(els['claude-web'].querySelectorAll('.a-name').map((e) => e.textContent))].join();
   const last = () => sent.filter(([p]) => p === '/api/assistants/open').at(-1)[1];
   const choose = async (id) => { els['assistants-is-' + id].dispatchEvent(new Event('change')); await settle(); };
   const lines = () => ['claude', 'grok', 'muse'].filter((id) => els['assistants-links'].querySelectorAll('.for-' + id).some((li) => !li.classes.has('hidden'))).join();
@@ -614,22 +614,22 @@ test('Assistants: with more than one offered the person chooses first; each has 
   await refresh();
   assert.deepEqual([steps(), els['assistants-what'].textContent, els['assistants-again'].textContent, hidden('assistants-item-grok')], ['on', '', 'Connect another', true]);
   await press('assistants-again');
-  assert.deepEqual([steps(), hidden('assistants-pick'), hidden('assistants-replaces'), words()], ['ask', false, true, 'Grok,Grok'], 'not the first that is missing');
+  assert.deepEqual([steps(), hidden('assistants-pick'), hidden('assistants-replaces'), words()], ['ask', false, true, 'Grok'], 'not the first that is missing');
   list(undefined, 'claude', 'grok'); // on another device
   await refresh();
-  assert.deepEqual([words(), hidden('assistants-replaces')], ['Grok,Grok', false], 'the choice changed by itself');
+  assert.deepEqual([words(), hidden('assistants-replaces')], ['Grok', false], 'the choice changed by itself');
   list(undefined, 'claude');
   await refresh();
   await choose('claude');
-  assert.deepEqual([hidden('assistants-replaces'), words()], [false, 'Claude,Claude']);
+  assert.deepEqual([hidden('assistants-replaces'), words()], [false, 'Claude']);
   await choose('muse');
   await refresh();
-  assert.equal(words(), 'Muse,Muse', 'a refresh changes the choice');
+  assert.equal(words(), 'Muse', 'a refresh changes the choice');
   await choose('grok');
   assert.match(els['assistants-plan'].textContent, /Premium/);
   list({ assistant: 'grok', opened_at: 'now' }, 'claude');
   await press('assistants-go');
-  assert.deepEqual([steps(), last(), words(), lines()], ['link', { assistant: 'grok' }, 'Grok,Grok', 'grok']);
+  assert.deepEqual([steps(), last(), words(), lines()], ['link', { assistant: 'grok' }, 'Grok', 'grok']);
   assert.equal(hidden('assistants-app'), false);
   await press('assistants-retry');
   assert.deepEqual(last(), { assistant: 'grok' }, 'Start again connects another one');
@@ -637,7 +637,7 @@ test('Assistants: with more than one offered the person chooses first; each has 
   await refresh();
   assert.deepEqual([steps(), els['assistants-line'].textContent, hidden('assistants-item-grok'), hidden('assistants-item-muse')], ['on', '✓ Claude, Grok', false, true]);
   await press('assistants-again');
-  assert.equal(words(), 'Muse,Muse', 'the last choice stays after it connected');
+  assert.equal(words(), 'Muse', 'the last choice stays after it connected');
   list(undefined, 'grok', 'claude', 'muse');
   await press('assistants-show');
   await press('assistants-show');

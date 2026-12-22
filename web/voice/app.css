@@ -190,9 +190,11 @@ summary::-webkit-details-marker { display: none; }
 .pill2:disabled { background: var(--soft); color: var(--muted); }
 .q.min b.cut { font-size: 1rem; }
 .invite { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 22px; }
-/* In sight on a short screen, over the words; -20px is the padding of .scroll. */
+/* In sight on a short screen, over the words; -20px is the padding of .scroll. Without that in a narrow column or with large text. */
+#rest { container-type: inline-size; }
 .invite .pm { margin-block: 0; }
-.invite .acts { position: sticky; bottom: -20px; flex: 1 0 100%; display: flex; flex-wrap: wrap; gap: 9px; margin: 0 -15px -15px; padding: 0 15px 12px; border-radius: 0 0 19px 19px; background: var(--card); }
+.invite .acts { flex: 1 0 100%; display: flex; flex-wrap: wrap; gap: 9px; margin: 0 -15px -15px; padding: 0 15px 12px; border-radius: 0 0 19px 19px; background: var(--card); }
+@container (min-width: 20.5rem) { .invite .acts { position: sticky; bottom: -20px; } }
 @media (min-width: 720px) { .plan { left: auto; width: min(440px, 100%); border-left: 1px solid var(--line); } }
 
 #auth-gate { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; max-width: 30rem; margin: auto; padding: 24px; text-align: center; }
