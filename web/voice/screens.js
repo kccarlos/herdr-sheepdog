@@ -1,0 +1,113 @@
+// The HTML of the /voice app's screens. Every value is escaped here. Pure, so
+// node --test covers it (screens.test.mjs); ui.js puts it on the page.
+
+import { esc } from '../static/markdown.js';
+import { askerOf, labelOf, summaryOf } from './approvals.js';
+import { ago, nameOf, nowGroups, progress } from './model.js';
+
+const PATHS = {
+  ask: '<path d="M9 9.2a3 3 0 115 2.2c-1.200 1-2 1.500-2 3M12 18.200v.1"/>',
+  work: '<path d="M20 12a8 8 0 11-3-6.2"/>',
+  check: '<path d="M5 12.5l4.500 4.500L19 7.5"/>',
+  fac: '<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M8.500 6h7M7.200 8.200l3.600 7.500M16.800 8.200l-3.600 7.500"/>',
+  left: '<path d="M15 5l-7 7 7 7"/>',
+  right: '<path d="M9 5l7 7-7 7"/>',
+  chev: '<path d="M6 9l6 6 6-6"/>',
+  re: '<path d="M20 12a8 8 0 11-2.500-5.800M20 4v4.500h-4.500"/>',
+  doc: '<path d="M7 3.500h7l4 4V20a.5.5 0 01-.5.5h-10A.5.5 0 016.500 20V4a.5.5 0 01.5-.5zM14 3.500V8h4"/>',
+  off: '<path d="M7 12h10"/>',
+};
+const icon = (name, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${PATHS[name]}</svg>`;
+const avatar = (look, name) => `<span class="av ${look}">${name === 'dog' ? '<span class="logo"></span>' : icon(name, name === 'work' ? 'spin' : '')}</span>`;
+const h2 = (text, cls = '') => `<h2${cls ? ` class="${cls}"` : ''}>${text}</h2>`;
+
+/** The one question card. `at` and `of` give it a pager. */
+export function questionCard(card, { busy = false, at = 0, of = 1, now } = {}) {
+  const q = card.pending;
+  const who = esc(askerOf(q));
+  if (card.phase === 'answered') {
+    return `<section class="q ok"><p class="h">${icon('check')}<b>Answered</b></p><p class="t approval-outcome">${esc(card.outcome)}</p><p class="mu sm">${esc(card.spoken || `${askerOf(q)} has your answer.`)}</p></section>`;
+  }
+  if (card.phase === 'gone') return `<section class="q gone"><p class="h"><b>${who}</b></p><p>${esc(card.message)}</p></section>`;
+  const pager = of > 1
+    ? `<span class="pg"><button class="ib" data-q="-1" aria-label="Previous question">${icon('left')}</button>${at + 1} of ${of}<button class="ib" data-q="1" aria-label="Next question">${icon('right')}</button></span>`
+    : `<time>${ago(q.created_at, now)}</time>`;
+  const options = q.options.map((o) => {
+    const sent = card.phase === 'sending';
+    const mine = sent && card.option.index === o.index;
+    const more = [o.recommended && 'Recommended', o.description].filter(Boolean).join('. ');
+    return `<button class="o approval-opt${mine ? ' go' : sent ? ' dim' : o.recommended ? ' rec' : ''}" data-pending-id="${esc(q.id)}" data-option-index="${Number(o.index)}"${sent || busy ? ' disabled' : ''}>`
+      + `<span class="grow">${esc(labelOf(o))}${more ? `<small>${esc(more)}</small>` : ''}</span>${mine ? '<span class="sm">Sending</span>' : `<kbd>${Number(o.index)}</kbd>`}</button>`;
+  }).join('');
+  return `<section class="q" aria-label="Question from ${who}"><div class="h"><span class="grow"><b>${who}</b> asks</span>${pager}</div><p class="t">${esc(summaryOf(q))}</p>`
+    + (q.command ? `<pre>${esc(String(q.command).trim())}</pre>` : '')
+    + `<div class="opts">${options}</div>${card.error ? `<p class="bad" role="alert">${esc(card.error)}</p>` : ''}</section>`;
+}
+
+/** The questions behind the first one, small; a tap brings one up. */
+export const otherQuestions = (cards) => cards.map(({ pending: q }) => `<button class="q min" data-pick="${esc(q.id)}">${avatar('b', q.factory ? 'fac' : 'ask')}<span class="grow"><b>${esc(askerOf(q))} asks</b><span class="cut">${esc(summaryOf(q))}</span></span>${icon('chev')}</button>`).join('');
+
+const LOOK = { needs_you: ['b', 'ask'], working: ['w', 'work'], done: ['d', 'check'], not_running: ['', 'off'] };
+
+function agentRow(a, group, now) {
+  const what = [a.current_task, group === 'needs_you' && a.last_block?.question, a.last_task, a.last_result?.spoken].map((s) => String(s || '').trim()).find(Boolean);
+  const unread = group === 'done' && a.attention?.unread;
+  return `<div class="row${unread ? ' new' : ''}">${avatar(...LOOK[group])}<div class="grow"><div class="l1"><b class="cut">${esc(nameOf(a))}</b>${unread ? '<span class="sr">New.</span>' : ''}<time>${ago(a.state_since, now)}</time></div><div class="mu cut">${esc(what || a.workspace_label || '')}</div></div></div>`;
+}
+
+function projectRow(p) {
+  const { done, total } = progress(p);
+  const note = p.alert?.cause ? `<div class="cut warn">${esc(p.alert.cause)}</div>` : `<div class="bar"><i style="width:${total ? Math.round(done / total * 100) : 0}%"></i></div>`;
+  return `<a class="row" href="/factory#${esc(encodeURIComponent(p.id))}" target="_blank" rel="noopener">${avatar('', 'fac')}<div class="grow"><div class="l1"><b class="cut">${esc(p.name || p.id)}</b><time>${p.state === 'stopped' ? 'Stopped, ' : ''}${done} of ${total} done</time></div>${note}</div></a>`;
+}
+
+/** Now, below the questions: the conversation, then the agents by group. */
+export function nowList({ app, last, others = '', now }) {
+  if (!app) return '<div class="row"><span class="av"></span><div class="grow"><div class="sk"></div><div class="sk long"></div></div></div>'.repeat(5);
+  const groups = nowGroups(app, app.questions || []);
+  const section = (title, group) => (groups[group].length ? h2(title) + groups[group].map((a) => agentRow(a, group, now)).join('') : '');
+  const projects = (app.factory || []).filter((p) => p.state !== 'finished');
+  const empty = !(app.agents || []).length && !(app.factory || []).length;
+  return others
+    + section('Needs you', 'needs_you')
+    + `<button class="row first" data-go="chat">${avatar('s', 'dog')}<span class="grow"><span class="l1"><b>Conversation</b><time>${last ? esc(last.time || 'now') : ''}</time></span><span class="mu cut">${esc(last ? last.text : 'Ask what is going on')}</span></span></button>`
+    + section('Working', 'working')
+    + (projects.length ? h2('Factory') + projects.map(projectRow).join('') : '')
+    + section('Done', 'done') + section('Not running', 'not_running')
+    + (empty ? '<div class="hero"><h1>No agents yet</h1><p class="mu">Say or type what you want done, and in which folder. Sheepdog starts an agent for it.</p></div>' : '');
+}
+
+/** The conversation's rows as HTML. */
+export function conversationList(rows, { thinking = false } = {}) {
+  if (!rows.length && !thinking) return '<p class="hero mu">Ask what is going on, or say what you want done.</p>';
+  const caret = '<span class="caret"></span>';
+  return rows.map((r) => {
+    const text = esc(r.text) + (r.live ? caret : '');
+    switch (r.k) {
+      case 'day': return `<p class="day">${text}</p>`;
+      case 'me': return `<p class="me"><span class="sr">You: </span>${text}</p>`;
+      case 'dog': return `<div class="dogsay"><p class="who"><span class="logo"></span>Sheepdog</p><p>${text}</p></div>`;
+      case 'card': return `<button class="pick" data-card="${Number(r.id)}">${avatar('', 'doc')}<b class="grow">${text}</b>${icon('right')}</button>`;
+      default: return `<p class="ev ${r.icon}">${icon(r.icon)}<span class="grow">${text}</span><time>${esc(r.time)}</time></p>`;
+    }
+  }).join('') + (thinking ? `<p class="ev" role="status">Thinking${caret}</p>` : '');
+}
+
+/** Puts what make returns into el when it changed. A screen that breaks says
+ * so in its own place: it must never end the call. Keeps the keyboard's place. */
+export function put(el, make) {
+  let html;
+  try {
+    html = make();
+  } catch (e) {
+    console.error('[voice] a screen broke', e);
+    html = '<p class="hero mu">This part could not be shown. Reload the page after the call.</p>';
+  }
+  if (el.shown === html) return false;
+  const focused = globalThis.document?.activeElement;
+  const at = focused && el.contains?.(focused) ? Object.entries(focused.dataset) : null;
+  el.shown = html;
+  el.innerHTML = html;
+  if (at) [...el.querySelectorAll('button')].find((b) => at.length && at.every(([k, v]) => b.dataset[k] === v))?.focus();
+  return true;
+}

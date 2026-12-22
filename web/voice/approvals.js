@@ -39,8 +39,8 @@ export function newIdempotencyKey() {
 }
 
 /** Browser tab title with waiting-question count when > 0. */
-export function pageTitle(waitingCount) {
-  return waitingCount > 0 ? `(${waitingCount}) sheepdog voice` : 'sheepdog voice';
+export function pageTitle(waitingCount, name = 'sheepdog voice') {
+  return waitingCount > 0 ? `(${waitingCount}) ${name}` : name;
 }
 
 /**

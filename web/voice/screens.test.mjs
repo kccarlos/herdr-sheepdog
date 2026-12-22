@@ -1,0 +1,34 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { conversationList, nowList, put, questionCard } from './screens.js';
+
+const evil = '<img src=x onerror=alert(1)>';
+const question = { id: evil, agent: evil, summary: evil, command: evil, options: [{ index: 1, label: evil, description: evil, recommended: true }, { index: 2, label: 'No' }] };
+
+test('nothing an agent wrote becomes HTML', () => {
+  const app = {
+    agents: [{ pane_id: 'p', alias: evil, current_task: evil, attention: { group: 'working' } }],
+    factory: [{ id: evil, name: evil, state: 'running', alert: { cause: evil } }],
+  };
+  const all = questionCard({ pending: question, phase: 'open', error: evil })
+    + questionCard({ pending: question, phase: 'answered', outcome: evil, spoken: evil })
+    + questionCard({ pending: question, phase: 'gone', message: evil })
+    + nowList({ app, last: { text: evil, time: evil } })
+    + conversationList(['day', 'me', 'dog', 'ev', 'card'].map((k) => ({ k, id: 1, icon: 'check', text: evil, time: evil })));
+  assert.ok(!all.includes('<img'));
+});
+
+test('while an answer goes out no other can be tapped', () => {
+  const html = questionCard({ pending: question, phase: 'sending', option: question.options[1] });
+  assert.equal(html.match(/<button[^>]* disabled>/g).length, 2);
+  assert.match(html, /data-option-index="2" disabled><span class="grow">No<\/span><span class="sm">Sending/);
+});
+
+test('a screen that breaks says so and throws nothing, so the call goes on', (t) => {
+  t.mock.method(console, 'error', () => {});
+  const el = { innerHTML: 'old' };
+  assert.doesNotThrow(() => put(el, () => { throw new Error('bad data'); }));
+  assert.match(el.innerHTML, /could not be shown/);
+  put(el, () => 'fine');
+  assert.equal(el.innerHTML, 'fine');
+});
