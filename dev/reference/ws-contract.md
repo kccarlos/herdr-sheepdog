@@ -721,8 +721,8 @@ other caller with `403 {"error":"loopback_only"}` (`web.loopback_only
   hooks), `POST /api/prompts/reload`, `GET /api/voice/system_prompt`,
   `GET /api/brain/{transcript,context,system_prompt}`,
   `GET /api/context/*`, `/testdata/*`;
-- factory local board and CLI control: the `/factory` page,
-  `GET /api/factory/status`, `POST /api/factory/{start,stop,report}`;
+- factory CLI control: `GET /api/factory/status`,
+  `POST /api/factory/{start,stop,setting,report}`;
 - the setup page, `/setup` and `/api/setup/*`, which also wants a change
   from its own origin as JSON (*Auth*).
 
@@ -2045,7 +2045,9 @@ app's `UserDefaults` as `hotkey.shortcut`.
 ## Factory
 
 The factory engine (`internal/factory`) serves HTTP routes alongside the
-`/factory` board (`accessLoopback`). Per rule V1 in
+`/factory` board, whose files are public like `/voice`'s: it holds no data, and
+off this computer it signs in with the browser's paired key or says how to pair
+(`renewSession`). Per rule V1 in
 [`factory/design.md`](factory/design.md#121-what-the-surfaces-read), the
 Go structs returned by `internal/factory` and `internal/web/factory.go` are
 the single source of truth for factory JSON shapes.
@@ -2054,7 +2056,8 @@ the single source of truth for factory JSON shapes.
   `GET /api/factory/projects/{id}/graph`, `GET /api/factory/projects/{id}/log`,
   `GET /api/factory/asks`, and `POST /api/factory/asks/{id}/answer` (refuses
   ticketless loopback with `403 proof_required` and mints an in-process
-  `AnswerProof` for paired devices).
+  `AnswerProof` for paired devices). `GET /api/factory/asks` also says `voice`:
+  whether the voice is set up, so the page may offer a spoken answer.
 - `GET /api/factory/agents` (`accessDevice`, read only) lists the agent
   programs the factory can launch (`claude`, `codex`, `agy`) as
   `{"agents":[{"cli","name","known","installed","signed_in","prompt_flag","install"}]}`,

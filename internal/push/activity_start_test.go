@@ -140,6 +140,28 @@ func TestABadTokenIsForgotten(t *testing.T) {
 	}
 }
 
+// iOS counts its limit from the start, however late the banner's token comes
+// and whenever iOS replaces it. A voice banner after it is a new one.
+func TestABannerKeepsWhenItStarted(t *testing.T) {
+	s, _ := newRelaySender(t, newFakeRelay(t), "")
+	now := time.Unix(1_800_000_000, 0)
+	s.cfg.Now = func() time.Time { return now }
+	began := now
+	_ = s.RegisterActivityStart("dev-1", tokStart, EnvProduction)
+	_ = start(t, s)
+	now = now.Add(time.Hour)
+	_ = s.RegisterActivity("dev-1", tokAct, EnvProduction, true)
+	s.ActivityStartSettled(s.ActivityStarts()[0])
+	_ = s.RegisterActivity("dev-1", tokB, EnvProduction, true)
+	if a := s.Activities()[0]; a.Token != tokB || !a.StartedAt.Equal(began) {
+		t.Errorf("waiting banner = %+v", a)
+	}
+	_ = s.RegisterActivity("dev-1", tokAct, EnvProduction, false)
+	if a := s.Activities()[0]; !a.StartedAt.IsZero() {
+		t.Errorf("voice banner = %+v", a)
+	}
+}
+
 // A phone paired again has a new device id and the same token: one banner.
 func TestATokenBelongsToOneDevice(t *testing.T) {
 	s, _ := newRelaySender(t, newFakeRelay(t), "")
