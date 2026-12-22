@@ -279,14 +279,17 @@ public final class DaemonClient: @unchecked Sendable {
     /// Requests being made, and whether `invalidate` was called.
     private let gate = OSAllocatedUnfairLock(initialState: (making: 0, closed: false))
 
-    /// Cancels what is in flight and releases the sessions (and their
-    /// delegates). The client is unusable afterwards: a request that comes
-    /// later is refused as a cancellation.
+    /// Cancels what is in flight (but for a request just being made, see
+    /// below) and releases the sessions (and their delegates). The client is
+    /// unusable afterwards: a request that comes later is refused as a
+    /// cancellation.
     public func invalidate() {
         guard ownsSessions else { return }
         let idle = gate.withLock { $0.closed = true; return $0.making == 0 }
         if idle { return closeSessions() }
-        // The last of them closes the sessions.
+        // The last of them closes the sessions. One that has no task yet is
+        // not seen here: it runs to its answer or its timeout, and the
+        // caller drops the reply.
         for session in [session, streamSession] {
             session.getAllTasks { $0.forEach { $0.cancel() } }
         }
