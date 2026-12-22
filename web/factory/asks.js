@@ -27,7 +27,7 @@ export function renderAskCardsHTML(asks, state = {}) {
   const inCard = state.needsPairing && list.some((a) => a.id === state.pending?.askId);
   const html = list.length ? list.map((a) => {
     const busy = state.busyId === a.id;
-    const meta = a.set ? 'setting · the engine asks' : [a.kind && `<span class="chip">${esc(a.kind)}</span>`, a.task && `<code>${esc(a.task)}</code>`].filter(Boolean).join('');
+    const meta = a.set ? 'setting · the engine asks' : [a.kind && `<span class="chip">${esc(a.kind)}</span>`, a.task && `<code>${esc(a.task)}</code>`, a.asked_by === 'worker' && '<span>the worker asks</span>'].filter(Boolean).join('');
     const cmd = a.command ? `<pre class="ask-cmd"><code>${esc(a.command)}</code></pre>` : '';
     const opts = (a.options || []).map((opt) => {
       const rec = opt === a.recommend;

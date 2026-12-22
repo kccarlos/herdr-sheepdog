@@ -221,7 +221,7 @@ func projectHeadOf(s flow.State) ProjectHead {
 
 func projectViewOf(s flow.State) ProjectView {
 	h, status := projectHeadOf(s), ""
-	if s.Project.Started && !s.Project.Finished && !flow.ProjectFinished(s.Project, s.Tasks) {
+	if s.Project.Started && !s.Project.Finished && !flow.ProjectFinished(s.Project, s.Tasks, s.Asks...) {
 		if open := len(flow.OpenPlanFindings(s.Project)); open > 0 {
 			status = fmt.Sprintf("%d plan findings open, waiting on the coordinator", open)
 		} else if n := len(s.Project.PlanReviews); n > 0 {

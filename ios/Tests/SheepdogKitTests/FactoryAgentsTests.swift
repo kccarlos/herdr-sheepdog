@@ -190,6 +190,11 @@ final class FactoryAgentsTests: XCTestCase {
         XCTAssertEqual(releaseCard.headerLine, "notes · the coordinator asks")
         XCTAssertEqual(releaseCard.accessibilityLabel, "notes needs your answer")
 
+        let fromWorker = Data(#"{"id":"f6","agent":"notes","factory":{"project":"p1","task":"T3","kind":"release","asked_by":"worker"}}"#.utf8)
+        let workerCard = try XCTUnwrap(FactoryAskCardPresentation(JSONDecoder().decode(PendingAction.self, from: fromWorker)))
+        XCTAssertEqual(workerCard.headerLine, "notes · T3 · the worker asks")
+        XCTAssertEqual(workerCard.accessibilityLabel, "notes, T3, the worker asks, needs your answer")
+
         let ruleCard = try XCTUnwrap(FactoryAskCardPresentation(factoryAsk(id: "f3", project: "p1", name: "notes", task: nil, kind: "rule", question: "This project: review rounds 3 (now 2). Save?")))
         XCTAssertEqual(ruleCard.headerLine, "notes · setting · the engine asks")
         XCTAssertEqual(ruleCard.accessibilityLabel, "notes, a setting, needs your answer")

@@ -775,9 +775,7 @@ func (s *Supervisor) followStart(st started, kind, text string, waitLaunch bool)
 				reason = "herdr never recognised the agent"
 			}
 			s.log.Log(logSource, "supervisor.spawn_instruction_dropped", paneID, map[string]any{"kind": kind, "text": text, "reason": reason, "waited_s": int(spawnFirstWait.Seconds())})
-			if text != "" {
-				s.tellBrain(fmt.Sprintf("the new %s's first instruction was not sent: %s within %d minutes. The instruction was: %q", state.KindWord(kind), reason, int(spawnFirstWait.Minutes()), text))
-			}
+			s.tellNotSent(kind, fmt.Sprintf("%s within %d minutes", reason, int(spawnFirstWait.Minutes())), text)
 			return
 		}
 		select {
@@ -824,8 +822,14 @@ func (s *Supervisor) spawnScreen(ctx context.Context, paneID string) (tail strin
 // instruction went.
 func (s *Supervisor) spawnGone(paneID, kind, text string) {
 	s.log.Log(logSource, "supervisor.spawn_instruction_dropped", paneID, map[string]any{"kind": kind, "text": text, "reason": "the pane closed"})
+	s.tellNotSent(kind, "its pane was closed before it was ready", text)
+}
+
+// tellNotSent tells the orchestrator that a new agent never got its first
+// instruction, a plan by its title only.
+func (s *Supervisor) tellNotSent(kind, why, text string) {
 	if text != "" {
-		s.tellBrain(fmt.Sprintf("the new %s's pane was closed before it was ready; its first instruction was not sent: %q", state.KindWord(kind), factory.GoalLine(text)))
+		s.tellBrain(fmt.Sprintf("the new %s's first instruction was not sent: %s. The instruction was: %q", state.KindWord(kind), why, factory.GoalLine(text)))
 	}
 }
 

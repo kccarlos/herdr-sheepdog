@@ -248,6 +248,25 @@ final class ComputerRuntimeTests: XCTestCase {
         XCTAssertTrue(work.questions.isEmpty)
     }
 
+    /// Start's sheet looks for its new project after `refresh()`: a refresh already out is older than that.
+    func testARefreshWaitsForTheStateAfterTheOneInFlight() async {
+        let home = makeModel("home")
+        home.start()
+        await eventually("online") { home.link.isUsable }
+        network.setMode(.hang, for: "home")
+        Task { await home.refresh() }
+        await eventually("refresh in flight") { self.network.pending.count == 1 }
+        var asked = false
+        let second = Task { asked = true; await home.refresh(); return home.questions.map(\.id) }
+        await eventually("second refresh") { asked }
+        network.resolve(network.pending[0].id)
+        await eventually("the state after it") { self.network.stateCalls("home") == 3 && self.network.pending.count == 1 }
+        network.questions["home"] = [question("q1", pane: "home:p1")]
+        network.resolve(network.pending[0].id)
+        let seen = await second.value
+        XCTAssertEqual(seen, ["q1"])
+    }
+
     func testALateReplyFromAnOlderPairingIsDropped() async {
         let home = makeModel("home")
         home.start()

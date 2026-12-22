@@ -274,6 +274,7 @@ struct FactoryNewProjectSheet: View {
             startAttempt = (target, UUID().uuidString)
         }
         let key = startAttempt?.key
+        let turn = model.presentation.turn
         Task {
             defer { starting = false }
             do {
@@ -283,12 +284,8 @@ struct FactoryNewProjectSheet: View {
                 startAttempt = nil
                 await computer.refresh()
                 let head = computer.factoryHeads.first { $0.folder.map(FactoryNewProjectForm.normalizePath) == folder }
-                if let head {
-                    model.presentation.dismiss(then: .openWindow(.factoryProject(head, computerID: computer.id)))
-                } else {
-                    model.notices.banner = .init(tone: .info, message: FactoryNewProjectForm.startedMessage)
-                    dismiss()
-                }
+                if head == nil { model.notices.banner = .init(tone: .info, message: FactoryNewProjectForm.startedMessage) }
+                model.presentation.finish(.newFactoryProject, turn: turn, then: head.map { .factoryProject($0, computerID: computer.id) })
             } catch where FactoryNewProjectForm.isFactoryUnavailable(error) {
                 startAttempt = nil
                 showUnavailable()

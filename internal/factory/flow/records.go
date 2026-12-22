@@ -121,6 +121,7 @@ type State struct {
 const (
 	AlertNoPool, AlertDisk, AlertConsentPrompt, AlertMainRed                    = "no_pool", "disk", "consent_prompt", "main_red"
 	AlertCIStalled, AlertAgentsDown, AlertGitHubUnavailable, AlertHCUnavailable = "ci_stalled", "agents_down", "github_unavailable", "hc_unavailable"
+	AlertOwnerAsks                                                              = "owner_asks" // workers' open owner asks hold every slot
 )
 
 // Alert is one persisted project alert or outage episode (design.md 6, 7.3).
