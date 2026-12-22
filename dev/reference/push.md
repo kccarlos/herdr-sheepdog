@@ -122,7 +122,7 @@ cannot decrypt, the placeholder stays. The sealed JSON is kept under
 payload under 4 KiB): a longer sentence is cut with an ellipsis.
 
 In the clear, the relay gets `kind` (`approval`, `blocked`, `done`,
-`idle`), because the category and interruption level an extension cannot
+`idle`, `device_paired`, `assistant_connected`), because the category and interruption level an extension cannot
 change follow from it (`approval` → `APPROVAL`, anything else → `AGENT`;
 `approval` and `blocked` are `time-sensitive`, others `active`), and
 `collapse_id` (the pending or event id, an opaque counter).
@@ -148,6 +148,8 @@ read):
   (`kind: blocked`);
 - a **kept promise** the user asked for ("tell me when auth
   finishes"): `kind` is the promise's event (`done`, `idle`, …);
+- a **new connection of an assistant** on the web (`kind: assistant_connected`, no ids, from
+  `internal/app/assistant.go`): once for each connection, in the daemon's own words;
 - a **factory ask** (`fask-<ask_id>`, from `internal/supervisor/factory.go`
   for every open gated factory ask, including gates and overrides): always
   sent as `kind: blocked` (`NeedsYou: true`, `aps.category: "AGENT"`,
