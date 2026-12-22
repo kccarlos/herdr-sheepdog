@@ -33,7 +33,7 @@ final class AppShortcutsCatalogTests: XCTestCase {
                 let phrases = try XCTUnwrap(entry.localizations[language], "\(key) has no \(language)").stringSet.values
                 XCTAssertGreaterThanOrEqual(phrases.count, 3, "\(key), \(language)")
                 for phrase in phrases {
-                    XCTAssertTrue(phrase.contains("\${applicationName}"), "\(language): \"\(phrase)\" lacks the app name")
+                    XCTAssertTrue(phrase.contains("${applicationName}"), "\(language): \"\(phrase)\" lacks the app name")
                 }
             }
         }
