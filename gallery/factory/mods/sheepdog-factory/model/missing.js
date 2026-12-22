@@ -1,10 +1,11 @@
 // Sheepdog isn't installed on this computer: someone added the panel from
-// herdr.dev first. The panel says so and offers two ways in, each only on a press: an agent installs it, or its installer
-// runs in a tab. There is no daemon yet, so the agents come from herdr-app's
-// knownAgents(). No herdr imports.
+// herdr.dev first. The panel says so and offers two ways in, each only on a
+// press: an agent installs it, or its installer runs in a space of its own.
+// There is no daemon yet, so the agents come from herdr-app's knownAgents().
+// No herdr imports.
 
 import { pathExists, sheepdogPaths } from "./host-app.js";
-import { setupChoice, trackSetup } from "./welcome.js";
+import { setupChoice } from "./welcome.js";
 
 // The prompt of README.md: the website's guide, rebuilt from each release.
 export const SETUP_PROMPT = "Set up Sheepdog on this computer for me: https://kccarlos.github.io/herdr-sheepdog/docs/agent-setup.md";
@@ -16,16 +17,19 @@ export const SETUP_AGENTS = [
   { cli: "codex", name: "Codex", install: "https://github.com/openai/codex" },
   { cli: "agy", name: "Antigravity CLI", prompt_flag: "-i=", install: "https://antigravity.google/cli" },
 ];
-// docs/install.md's one-line installer (the latest release).
-export const SHEEPDOG_INSTALLER = { url: "https://raw.githubusercontent.com/kccarlos/herdr-sheepdog/main/scripts/install.sh", shell: "sh" };
-// The press being followed, in shared state: an agent's (model/welcome.js
-// trackSetup's record) or the installer's tab ({ tab: true, before, terminal?, ended? }).
+// docs/install.md's one-line installer (the latest release), and the link it
+// leaves alone, saying all is well, even when the link is broken.
+export const SHEEPDOG_INSTALLER = { url: "https://raw.githubusercontent.com/kccarlos/herdr-sheepdog/main/scripts/install.sh", shell: "sh", link: "$HOME/.local/bin/sheepdog" };
+// The press being followed, in shared state: model/welcome.js trackSetup's
+// record, with `installer: true` for the installer's space.
 export const INSTALLING_KEY = "sheepdog.installing";
 
-// Is there no sheepdog program here? Only when every install place and the
-// PATH say no: what cannot be told is not "missing". It runs no sheepdog.
+// Is there no sheepdog here? Only when every install place and the PATH say no
+// and it was never set up (its config or key file: looked for, never read).
+// Any doubt is "not missing": a wrong "not installed" is the worse error.
 export async function sheepdogMissing({ exists, exec, home }) {
-  for (const path of sheepdogPaths(home)) {
+  const config = `${String(home).replace(/\/+$/, "")}/.config/sheepdog`;
+  for (const path of [...sheepdogPaths(home), `${config}/config.toml`, `${config}/.env`]) {
     if ((await pathExists(path, { exists, exec })) !== false) return false;
   }
   try {
@@ -49,34 +53,14 @@ export function agentsBeforeInstall(herdr, pick) {
   return { choice, install, next: offered.length > 1 ? offered[(at + 1) % offered.length].cli : null };
 }
 
-const titleOf = (name) => ({ running: `Installing ${name}`, stopped: `${name} install stopped` });
-
-// An installer in a terminal tab. The script is downloaded whole before it
-// runs (`curl | sh` calls a failed download a success), a failure stays on
-// screen and in the tab's title, and a shell stays open after it.
-export function installArgv({ url, shell }, name) {
-  const { running, stopped } = titleOf(name);
+// An installer in a terminal. The script is downloaded whole before it runs
+// (`curl | sh` calls a failed download a success), and how it ended stays on
+// screen until the person has read it.
+export function installArgv({ url, shell, link }) {
+  const broken = link ? `if [ -L "${link}" ] && [ ! -e "${link}" ]; then end="Not installed: ${link} is a link to a file that is gone. Remove it (rm ${link}), then install again from the panel."\nel` : "";
   return ["sh", "-c", [
-    `printf '\\033]0;${running}\\007'`,
-    `if script=$(curl -fsSL ${url}) && printf '%s\\n' "$script" | ${shell}; then :; else`,
-    `  printf '\\033]0;${stopped}\\007\\n${stopped}. The lines above say why. Press Enter for a shell.\\n'`,
-    "  read -r _",
-    "fi",
-    'exec "${SHELL:-/bin/sh}"',
+    `${broken}if script=$(curl -fsSL ${url}) && printf '%s\\n' "$script" | ${shell}; then end="The installer has finished."`,
+    'else end="The installer stopped. The lines above say why."; fi',
+    "printf '\\n%s Press Enter to go on.\\n' \"$end\"; read -r _",
   ].join("\n")];
-}
-
-// The record of a press against what herdr-app shows now. A tab is found by
-// its title (not one of `before`: an earlier try's) and has `ended` when its
-// title says it stopped or its terminal is gone.
-export function trackInstalling(record, spaces, panes, now) {
-  if (!record?.tab) return trackSetup(record, spaces, panes, 0, now);
-  const { running, stopped } = titleOf("Sheepdog");
-  const pane = record.terminal
-    ? panes.find((p) => p.terminal === record.terminal)
-    : panes.find((p) => p.terminal && (p.title === running || p.title === stopped) && !record.before.includes(p.terminal));
-  if (!pane && !record.terminal) return record;
-  const ended = !pane || pane.title === stopped || (record.ended === true && pane.title !== running);
-  const terminal = record.terminal ?? pane.terminal;
-  return record.terminal === terminal && record.ended === ended ? record : { ...record, terminal, ended };
 }

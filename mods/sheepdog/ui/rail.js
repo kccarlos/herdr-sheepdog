@@ -9,10 +9,10 @@ import { v_flex } from "gpui-base";
 import { dot, logo, tint, toneColor } from "./widgets.js";
 
 // The words the rail says for a status, shared by its tooltip and its body.
-export function summary(status) {
+export function summary(status, missing = false) {
   switch (status.phase) {
     case "loading": return "Looking for Sheepdog…";
-    case "down": return "Sheepdog isn't running";
+    case "down": return missing ? "Sheepdog isn't installed" : "Sheepdog isn't running";
     case "setup": return "Setup needed";
     default: {
       const need = status.needsYou ? `, ${status.needsYou} need${status.needsYou === 1 ? "s" : ""} you` : "";
@@ -21,7 +21,7 @@ export function summary(status) {
   }
 }
 
-export function railView(t, status, { onOpen }) {
+export function railView(t, status, { onOpen, missing }) {
   const color = status.phase === "ok" ? toneColor(t, status.voice.tone) : status.phase === "setup" ? t.blocked : t.dim;
   return v_flex()
     .id("rail")
@@ -32,7 +32,7 @@ export function railView(t, status, { onOpen }) {
     .bg(t.chrome)
     .cursor_pointer()
     .on_click(onOpen)
-    .tooltip(summary(status))
+    .tooltip(summary(status, missing))
     .child(logo(26))
     .child(dot(color))
     .when(status.needsYou > 0, (el) =>

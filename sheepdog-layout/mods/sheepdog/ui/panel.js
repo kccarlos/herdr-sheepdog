@@ -239,7 +239,7 @@ export function panelView(t, { factoryOnly = false, factoryJumps = false, status
   let body;
   if (sheet?.type === "shortcuts") body = shortcutsSheet(t, sheet);
   else if (status.phase === "loading") body = empty(t, "Looking for Sheepdog…");
-  else if (status.phase === "down" && missing) body = missing.looking ? empty(t, "Looking for Sheepdog…") : missingView(t, missing);
+  else if (status.phase === "down" && missing) body = missing.looking ? empty(t, "Looking for Sheepdog…") : missingView(t, { ...missing, onStart, onSetup, downNote });
   else if (status.phase === "down") body = down(t, status, retryMs, { onStart, onSetup, note: downNote });
   else if (sheet?.type === "card") body = cardSheet(t, sheet.card, sheet);
   else if (factory && !sheet) body = factory;

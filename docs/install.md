@@ -163,7 +163,7 @@ If Sheepdog isn't installed on the computer yet, the panel says so. **Set up
 with an agent** opens Claude Code, Codex or Antigravity CLI in a new space (press
 **change** to pick another one you have) with the line from
 [Ask your coding agent](#ask-your-coding-agent). **Install Sheepdog** runs the
-one-line installer in a tab instead. Without a coding agent it offers to install
+one-line installer in a new space instead. Without a coding agent it offers to install
 Claude Code. Nothing is installed until you press a button.
 
 Or copy it by hand from a copy of this repository, then let setup build the

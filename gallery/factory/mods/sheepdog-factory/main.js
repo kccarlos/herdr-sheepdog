@@ -38,7 +38,7 @@ import { badgeStep, badgeText, COPIES_KEY, logView, taskPage, TOAST_KEY, toastPl
 import { sameValue } from "./model/equal.js";
 import { INSTALL_COMMAND, palettePopupOf, sheepdogProgram, startDaemon } from "./model/host-app.js";
 import { later } from "./model/later.js";
-import { agentsBeforeInstall, installArgv, INSTALLING_KEY, SETUP_PROMPT, SHEEPDOG_INSTALLER, sheepdogMissing, trackInstalling } from "./model/missing.js";
+import { agentsBeforeInstall, installArgv, INSTALLING_KEY, SETUP_PROMPT, SHEEPDOG_INSTALLER, sheepdogMissing } from "./model/missing.js";
 import { layoutNotice, panelUpdateNotice, showsNotice } from "./model/panel-update.js";
 import { openCommand } from "./model/setup-link.js";
 import { deriveStatus } from "./model/status.js";
@@ -741,7 +741,7 @@ export default class Sheepdog extends View {
   // Welcome's facts (model/welcome.js), asked while a card that needs them
   // shows (`want`, set by render), at most every AGENTS_MS.
   initWelcome() {
-    this.missing = { down: false, missing: null, at: 0, looking: false, pick: null, sends: false, copied: false, note: null };
+    this.missing = { down: false, missing: null, at: 0, looking: false, opening: false, pick: null, sends: false, copied: false, note: null };
     this.welcome = { agents: null, herdr: null, phones: null, note: null, want: null, at: 0, loading: false, program: "sheepdog" };
   }
 
@@ -804,7 +804,7 @@ export default class Sheepdog extends View {
     const record = shared(INSTALLING_KEY);
     const up = this.store.getState().daemon === "up";
     if (record) {
-      const next = up || (record.tab && m.missing === false) ? null : trackInstalling(record, spaces(), panes(), Date.now());
+      const next = up ? null : trackSetup(record, spaces(), panes(), 0, Date.now());
       if (next !== record) setShared(INSTALLING_KEY, next);
     }
     if (up && m.missing !== null) {
@@ -825,6 +825,8 @@ export default class Sheepdog extends View {
   // with the picked agent and README's prompt, in a new empty folder.
   installWithAgent(choice, cx) {
     const m = this.missing;
+    if (m.opening) return; // a double press
+    m.opening = true;
     const before = spaces().map((s) => s.id);
     later(cx, async (acx) => {
       const at = await freshProjectFolder(home());
@@ -837,47 +839,44 @@ export default class Sheepdog extends View {
         setShared(INSTALLING_KEY, null);
         m.note = at ? `herdr-app could not open ${choice.name}. Start it in a new space yourself and send it what "What it sends" shows.` : "Could not make a new folder in your home folder for the agent to start in.";
       }
+      m.opening = false;
       acx.notify();
     });
   }
 
-  // An installer in a tab: Sheepdog's is followed, an agent's is not (its row goes once it is there).
-  installInTab(installer, name, cx) {
+  // An installer in a space of its own, so always on this computer (a tab opens
+  // where the focused space lives). Sheepdog's is followed, an agent's is not
+  // (its row goes once it is there).
+  runInstaller(installer, name, cx) {
     const m = this.missing;
-    const before = panes().map((p) => p.terminal).filter(Boolean);
+    const mine = installer === SHEEPDOG_INSTALLER;
+    const record = shared(INSTALLING_KEY);
+    if (mine && record && !record.ended) return; // a double press
+    const before = spaces().map((s) => s.id);
     try {
-      run(...setupCall(installArgv(installer, name), spaces().length));
-      if (installer === SHEEPDOG_INSTALLER) setShared(INSTALLING_KEY, { tab: true, before });
+      run("space.new", { name: `Install ${name}`, argv: installArgv(installer), machine: "" });
+      if (mine) setShared(INSTALLING_KEY, { installer: true, name: "the installer", before, projects: 0, at: Date.now() });
       m.note = null;
     } catch {
-      m.note = "herdr-app could not open a tab for the installer.";
+      m.note = "herdr-app could not open a space for the installer.";
     }
     cx.notify();
   }
 
   // What ui/missing.js draws while the daemon is down, or null: Sheepdog is
-  // here and no agent is setting it up (then "isn't running" says what to do).
+  // here and nothing is setting it up (then "isn't running" says what to do).
   missingProps(down) {
     const m = this.missing;
     m.down = down;
     if (!down) return null;
     const record = shared(INSTALLING_KEY) ?? null;
-    const agent = record && !record.tab ? record : null;
-    if (!m.missing && !(agent && !agent.ended)) return m.missing === null ? { looking: true } : null;
+    if (!m.missing && !(record && !record.ended)) return m.missing === null ? { looking: true } : null;
     this.welcome.want = "missing"; // loadWelcome asks herdr-app for its agents
     const { choice, install, next } = agentsBeforeInstall(this.welcome.herdr, m.pick);
     const set = (patch) => (_e, cx) => (Object.assign(m, patch), cx.notify());
-    const show = (name, args) => () => {
-      try {
-        run(name, args);
-      } catch {
-        // it closed just now: the next look says so
-      }
-    };
     return {
       missing: m.missing,
-      agent,
-      tab: record?.tab ? { ended: record.ended === true, open: panes().some((p) => p.terminal && p.terminal === record.terminal) } : null,
+      record,
       choice,
       install,
       next,
@@ -893,10 +892,9 @@ export default class Sheepdog extends View {
         set({ copied: true })(e, cx);
       },
       onDismiss: (_e, cx) => (setShared(INSTALLING_KEY, null), cx.notify()),
-      onShowAgent: show("space.select", { id: record?.space }),
-      onShowTab: show("pane.focus", { terminal: record?.terminal }),
-      onInstall: (_e, cx) => this.installInTab(SHEEPDOG_INSTALLER, "Sheepdog", cx),
-      onInstallAgent: (a, cx) => (a.installer ? this.installInTab(a.installer, a.name, cx) : exec(...openCommand(this.platform(), a.install)).catch(() => {})),
+      onShow: () => run("space.select", { id: record.space }),
+      onInstall: (_e, cx) => this.runInstaller(SHEEPDOG_INSTALLER, "Sheepdog", cx),
+      onInstallAgent: (a, cx) => (a.installer ? this.runInstaller(a.installer, a.name, cx) : exec(...openCommand(this.platform(), a.install)).catch(() => {})),
     };
   }
 
@@ -1558,7 +1556,7 @@ export default class Sheepdog extends View {
         .when(Boolean(this.panelFocus), (el) => el.track_focus(this.panelFocus).on_key_down((event, cx) => this.onKey(event, cx)));
     }
     if (this.welcome) this.welcome.want = null; // the rail shows no card
-    if (this.missing) this.missing.down = false;
-    return railView(t, status, { onOpen: () => this.openPanel() }).on_size_change(onSize);
+    if (this.missing) this.missing.down = status.phase === "down";
+    return railView(t, status, { onOpen: () => this.openPanel(), missing: this.missing?.missing === true }).on_size_change(onSize);
   }
 }

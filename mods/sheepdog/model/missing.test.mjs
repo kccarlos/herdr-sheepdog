@@ -54,7 +54,7 @@ test("the installer's terminal says how it ended: finished, stopped, or a broken
     const run = (curl) => {
       writeFileSync(join(dir, "curl"), `#!/bin/sh\n${curl}\n`);
       chmodSync(join(dir, "curl"), 0o755);
-      const [command, ...args] = installArgv(SHEEPDOG_INSTALLER, "Sheepdog");
+      const [command, ...args] = installArgv(SHEEPDOG_INSTALLER);
       return spawnSync(command, args, { input: "\n", encoding: "utf8", env: { PATH: `${dir}:/usr/bin:/bin`, HOME: dir, SHELL: "/bin/sh" } }).stdout;
     };
     assert.match(run("echo 'echo RAN'"), /RAN\n\nThe installer has finished\./);
