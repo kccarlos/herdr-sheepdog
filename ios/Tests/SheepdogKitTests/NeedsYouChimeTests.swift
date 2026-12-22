@@ -39,6 +39,37 @@ final class NeedsYouChimeTests: XCTestCase {
     }
 }
 
+@MainActor
+final class NeedsYouVibrationTests: XCTestCase {
+    func testTheEngineIsMadeStartedAndPlayedOffTheMainThread() {
+        let engine = RecordingEngine()
+        let queue = DispatchQueue(label: "NeedsYouVibrationTests")
+        let vibration = NeedsYouVibration(queue: queue, makeEngine: {
+            engine.record("make")
+            return engine
+        })
+
+        vibration.play()
+        // `async` and a wait: `sync` could run the block on this thread.
+        let done = expectation(description: "the queue is empty")
+        queue.async { done.fulfill() }
+        wait(for: [done], timeout: 10)
+        XCTAssertEqual(engine.calls, ["make", "start", "play"])
+        XCTAssertEqual(engine.onMainThread, [], "the engine can take long: never on the main thread")
+    }
+}
+
+private final class RecordingEngine: CueEngine {
+    private(set) var calls: [String] = [], onMainThread: [String] = []
+    func record(_ call: String) {
+        calls.append(call)
+        if Thread.isMainThread { onMainThread.append(call) }
+    }
+
+    func start() throws { record("start") }
+    func playCue() throws { record("play") }
+}
+
 /// A player whose preparation blocks until the test releases it.
 private final class StuckPlayer: ChimePlayer {
     /// A turnstile: whoever passes lets the next one pass.

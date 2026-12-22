@@ -169,8 +169,8 @@ grace period, or an idle orb raises a false alarm.
 **Voice Isolation.** iOS shows its microphone-mode panel empty unless the
 microphone runs, so the Settings row opens it only then.
 
-**The question chime.** Every call to its player can wait for the audio service, so
-`NeedsYouChime` makes them only on its own queue. A chime more than a second late
+**The question cue.** The haptic engine and the chime's player can block, so
+`NeedsYouVibration` and `NeedsYouChime` use them only on queues of their own. A chime more than a second late
 is dropped.
 
 ### Playback
