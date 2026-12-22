@@ -63,7 +63,7 @@ func newFakeAPI(t *testing.T) *fakeAPI {
 		case strings.HasSuffix(r.URL.Path, "/user/balance"):
 			_, _ = io.WriteString(w, `{"is_available":true,"balance_infos":[{"currency":"CNY","total_balance":"42.50"}]}`)
 		case strings.HasSuffix(r.URL.Path, "/key"):
-			_, _ = io.WriteString(w, `{"data":{"usage":1.25,"limit":5}}`)
+			_, _ = io.WriteString(w, `{"data":{"usage":61.25,"limit":5,"limit_remaining":3.75}}`)
 		case strings.HasSuffix(r.URL.Path, "/chat/completions"):
 			msg := map[string]any{"role": "assistant", "content": "ready"}
 			if toolCall {
@@ -114,7 +114,7 @@ func TestCheckCompat(t *testing.T) {
 		t.Errorf("deepseek: %+v", rs)
 	}
 	rs = CheckCompat(ctx, f.endpoints(), Compat{Name: "openrouter", BaseURL: f.srv.URL + "/openrouter.ai/api/v1", APIKey: "good", KeyEnv: "OPENROUTER_API_KEY", Model: "x/y"}, false)
-	if len(rs) != 2 || rs[1].Detail != "$1.25 of $5.00 used" {
+	if len(rs) != 2 || rs[1].Detail != "$3.75 of $5.00 left" {
 		t.Errorf("openrouter: %+v", rs)
 	}
 	rs = CheckCompat(ctx, f.endpoints(), Compat{Name: "groq", BaseURL: f.srv.URL + "/v1", APIKey: "nope", KeyEnv: "GROQ_API_KEY", Model: "m"}, true)
@@ -629,5 +629,61 @@ func TestRejectedDeepSeekKeyFix(t *testing.T) {
 	c := ValidateKey(context.Background(), Endpoints{HTTP: &http.Client{Transport: answer}}, config.Default(), Presets(), ValidateRequest{Kind: "deepseek", Key: "sk-wrong"})
 	if c.Status != "fail" || !strings.Contains(c.Fix, "copied the whole key") || strings.Contains(c.Fix, "sheepdog keys set") {
 		t.Errorf("check = %+v", c)
+	}
+}
+
+// Why a key failed is a code the setup page words itself. A used-up
+// DeepSeek balance or OpenRouter limit fails the key too (the model list
+// still answers then), and so does an OpenRouter key only /key refuses; a
+// balance that cannot be read only warns. No text repeats the key.
+func TestValidateKeyProblem(t *testing.T) {
+	type answers map[string]string // "status body" by the end of the path; nil: no connection
+	const models = `200 {"data":[{"id":"m1"}]}`
+	openrouter := ValidateRequest{Kind: "compat", Preset: "openrouter"}
+	for _, tc := range []struct {
+		name    string
+		req     ValidateRequest
+		api     answers
+		status  string
+		problem KeyProblem
+		detail  string
+	}{
+		{"rejected", ValidateRequest{Kind: "gemini"}, answers{"/models": `400 {"error":{"message":"API key not valid: sk-test"}}`}, "fail", KeyRejected, "rejected the key"},
+		{"quota", ValidateRequest{Kind: "gemini"}, answers{"/models": `429 {"error":{"message":"Quota exceeded"}}`}, "fail", KeyQuota, "quota is used up"},
+		{"unreachable", ValidateRequest{Kind: "anthropic"}, nil, "fail", KeyUnreachable, "unreachable"},
+		{"other", ValidateRequest{Kind: "openai"}, answers{"/models": "503 down"}, "fail", KeyOther, "HTTP 503"},
+		{"vertex rejected", ValidateRequest{Kind: "vertex", Project: "p"}, answers{":countTokens": `400 {"error":{"message":"API key not valid."}}`}, "fail", KeyRejected, "rejected the key"},
+		{"vertex unreachable", ValidateRequest{Kind: "vertex", Project: "p"}, nil, "fail", KeyUnreachable, "unreachable"},
+		{"no project", ValidateRequest{Kind: "vertex"}, nil, "fail", KeyOther, "no Google Cloud project"},
+		{"deepseek", ValidateRequest{Kind: "deepseek"}, answers{"/models": models, "/user/balance": `200 {"is_available":true}`}, "ok", "", "valid"},
+		{"deepseek, no balance", ValidateRequest{Kind: "deepseek"}, answers{"/models": models, "/user/balance": `200 {"is_available":false,"balance_infos":[{"currency":"USD","total_balance":"0.00"}]}`}, "fail", KeyBalance, "balance used up (0.00 USD)"},
+		{"deepseek, balance not read", ValidateRequest{Kind: "deepseek"}, answers{"/models": models, "/user/balance": "500 down"}, "warn", "", "could not read the balance"},
+		{"deepseek, no balance and no sums", ValidateRequest{Kind: "deepseek"}, answers{"/models": models, "/user/balance": `200 {"is_available":false}`}, "fail", KeyBalance, "balance used up"},
+		{"deepseek, answer without is_available", ValidateRequest{Kind: "deepseek"}, answers{"/models": models, "/user/balance": "200 {}"}, "warn", "", "could not read the balance"},
+		{"openrouter, limit reached", openrouter, answers{"/models": models, "/key": `200 {"data":{"usage":5,"limit":5,"limit_remaining":0}}`}, "fail", KeyBalance, "reached its spending limit"},
+		{"openrouter, limit reset since", openrouter, answers{"/models": models, "/key": `200 {"data":{"usage":60,"limit":5,"limit_remaining":4.5,"limit_reset":"monthly"}}`}, "ok", "", "valid"},
+		{"openrouter, wrong key", openrouter, answers{"/models": models, "/key": `401 {"error":{"message":"No user for sk-test"}}`}, "fail", KeyRejected, "rejected the key"},
+		{"openrouter, credit refused", openrouter, answers{"/models": models, "/key": "403 not for sk-test"}, "warn", "", "could not read the key's credit"},
+		{"openrouter, credit down", openrouter, answers{"/models": models, "/key": "503 down"}, "warn", "", "could not read the key's credit"},
+		{"openrouter, credit unreachable", openrouter, answers{"/models": models}, "warn", "", "could not read the key's credit"},
+		{"openrouter, credit unreadable", openrouter, answers{"/models": models, "/key": "200 <html>"}, "warn", "", "could not read the key's credit"},
+	} {
+		api := roundTripper(func(r *http.Request) (*http.Response, error) {
+			for end, a := range tc.api {
+				if strings.HasSuffix(r.URL.Path, end) {
+					status, body, _ := strings.Cut(a, " ")
+					code, _ := strconv.Atoi(status)
+					return &http.Response{StatusCode: code, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(body))}, nil
+				}
+			}
+			return nil, io.ErrUnexpectedEOF
+		})
+		ep := DefaultEndpoints()
+		ep.HTTP = &http.Client{Transport: api}
+		tc.req.Key = "sk-test"
+		c := ValidateKey(context.Background(), ep, config.Default(), Presets(), tc.req)
+		if c.Status != tc.status || c.Problem != tc.problem || !strings.Contains(c.Detail, tc.detail) || strings.Contains(c.Name, "balance") || strings.Contains(c.Detail, "sk-test") || strings.Contains(c.Detail, "()") {
+			t.Errorf("%s: %+v", tc.name, c)
+		}
 	}
 }

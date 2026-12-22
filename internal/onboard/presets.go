@@ -183,7 +183,7 @@ func ListGeminiModels(ctx context.Context, ep Endpoints, key string) ([]string, 
 	}
 	u := strings.TrimSuffix(ep.GeminiBase, "/") + "/v1beta/models?pageSize=1000"
 	if err := getJSON(ctx, ep.client(), u, map[string]string{"x-goog-api-key": key}, &out); err != nil {
-		return nil, keyFailure(name, "Gemini (AI Studio)", "GEMINI_API_KEY", console, err)
+		return nil, keyFailure(name, "Gemini (AI Studio)", "GEMINI_API_KEY", console, key, err)
 	}
 	var ids []string
 	seen := map[string]bool{}
