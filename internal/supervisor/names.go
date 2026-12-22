@@ -23,10 +23,10 @@ import (
 // prompt and the speech-to-text vocabulary, and renames an agent when
 // the user asks (the orchestrator's note tool with agent and name).
 
-// namesDebounce is how long the names line waits for the roster to
-// settle (the start-up snapshot reports every pane at once) before it
-// is pushed. A var so tests can make it synchronous.
-var namesDebounce = 2 * time.Second
+// namesDebounceDefault is how long the names line waits for the roster
+// to settle (the start-up snapshot reports every pane at once) before
+// it is pushed (Config.namesDebounce).
+const namesDebounceDefault = 2 * time.Second
 
 // spokenWasWindow is how long the roster keeps telling the orchestrator an
 // agent's old name after its spoken name changed.
@@ -99,7 +99,7 @@ func namesLine(names []string) string {
 }
 
 // syncNames pushes the names line, silently, when the set of spoken
-// names changed since the last one, after namesDebounce.
+// names changed since the last one, after Config.namesDebounce.
 func (s *Supervisor) syncNames() {
 	line := namesLine(s.SpokenNames())
 	n := &s.names
@@ -109,14 +109,14 @@ func (s *Supervisor) syncNames() {
 		return
 	}
 	n.want = line
-	if namesDebounce <= 0 {
+	if s.cfg.namesDebounce < 0 {
 		n.mu.Unlock()
 		s.flushNames(false)
 		return
 	}
 	if n.timer == nil {
 		n.wg.Add(1)
-		n.timer = time.AfterFunc(namesDebounce, func() { s.flushNames(true) })
+		n.timer = time.AfterFunc(s.cfg.namesDebounce, func() { s.flushNames(true) })
 	}
 	n.mu.Unlock()
 }
