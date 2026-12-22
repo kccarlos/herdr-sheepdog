@@ -1,10 +1,12 @@
 #if os(iOS)
+import SheepdogKit
 import XCTest
 
 /// Siri, Shortcuts and every other caller of an App Intent can never answer or
-/// approve an agent's request (docs/safety.md). No list of intents is kept:
-/// the files that declare one are found in ios/Sources, and the built app's
-/// metadata proves that the search misses none.
+/// approve an agent's request (docs/safety.md). An intent may only send a
+/// route the app knows, and no route's action answers. No list of intents is
+/// kept: they are found in ios/Sources, and the built app's metadata proves
+/// that the search misses none.
 final class AppIntentSafetyTests: XCTestCase {
     private struct Source {
         let name: String
@@ -52,21 +54,27 @@ final class AppIntentSafetyTests: XCTestCase {
         let found = Set(try declaring.flatMap { try intents(in: $0) })
         XCTAssertEqual(built.subtracting(found), [], "intents the source search missed")
 
-        // A file that declares an intent names no top-level type of any other
-        // file: it can only send a `sheepdog://` route, not reach the daemon
-        // client or the session.
-        let names = Set(declaring.map(\.name))
-        let elsewhere = Set(try all.filter { !names.contains($0.name) }.flatMap {
-            try Self.matches(
-                #"^(?:@\w+\s+)?(?:(?:public|internal|private|fileprivate|final|indirect)\s+)*(?:struct|class|enum|actor|protocol|typealias)\s+(\w+)"#,
-                $0.bare, group: 1)
-        })
-        XCTAssertTrue(elsewhere.contains("DaemonClient"))
-        for source in declaring {
-            let used = Set(try Self.matches(#"\b[A-Z]\w*"#, source.bare))
-            XCTAssertEqual(used.intersection(elsewhere), [], "\(source.name) reaches into the app")
-            // And neither its names nor its routes speak of answering.
-            XCTAssertEqual(try Self.matches("(?i)answer|approv|declin|reject", source.code), [], source.name)
+        // Each intent's perform(), beside it, only sends a route.
+        let route = #"SheepdogIntentBridge\.route\("((?:\\\((?:[^()]|\([^()]*\))*\)|[^"\\\n])*)"\)|AppRoute\.\w+\.url"#
+        let body = #"func perform\(\)[^{]*\{\s*SheepdogIntentBridge\.send\((?:"# + route + #")\)\s*return \.result\(\)\s*\}"#
+        for source in all {
+            let count = try intents(in: source).count
+            XCTAssertEqual(try Self.matches(#"func perform\(\)"#, source.bare).count, count, "\(source.name): perform()")
+            XCTAssertEqual(try Self.matches(body, source.code).count, count, "\(source.name): perform() may only send a route")
+            guard count > 0 else { continue }
+            for path in try Self.matches(body, source.code, group: 1) where !path.isEmpty {
+                let filled = path.replacingOccurrences(of: #"\\\((?:[^()]|\([^()]*\))*\)"#, with: "true", options: .regularExpression)
+                XCTAssertNotNil(URL(string: "sheepdog://\(filled)").flatMap(AppRoute.init(url:)), "unknown route \(path)")
+            }
+        }
+    }
+
+    /// Exhaustive on purpose: a new action does not compile until someone
+    /// says here whether it answers a request. None may.
+    private func answersARequest(_ action: AppRoute.Action) -> Bool {
+        switch action {
+        case .showConversation, .connect, .toggleMute, .toggleTalk, .stop, .disconnect, .openAgent, .openWindow:
+            return false
         }
     }
 }
