@@ -114,6 +114,7 @@ struct PlanSheet: View {
         if plan.isOpen {
             decision(card)
         } else {
+            Text(plan.status).font(.subheadline)
             let next = destination(of: plan)
             Button(next == nil ? "Done" : "Open") { finish(next) }.buttonStyle(PillButtonStyle(prominent: true)).accessibilityIdentifier("plan.next")
         }

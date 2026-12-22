@@ -29,6 +29,8 @@ private final class PlanDaemon {
                 return (409, #"{"code":"plan_changed","error":"This is not the text on your screen."}"#)
             }
             state = "started"
+            stub.factoryGraphs["notes-1"] = #"{"protocol":1,"project":"notes-1","folder":"/code/notes-app","tasks":[]}"#
+            stub.factoryState = #"[{"id":"notes-1","name":"notes-app","goal":"Dark mode","state":"running","counts":{},"folder":"/code/notes-app"}]"#
         }
         return (200, plan(whole: true))
     }
@@ -36,7 +38,7 @@ private final class PlanDaemon {
     private func plan(whole: Bool) -> String {
         let steps = (1 ... 30).map { "Step \($0): change one more screen, then look at it in the dark." }.joined(separator: #"\n\n"#)
         let words = whole ? #","text":"Words \#(print).\n\n\#(steps)\n\nThe last words.","done_when":["it is dark","tests pass"],"fingerprint":"\#(print)""# : ""
-        return #"{"id":"pln-1","source":"claude.ai","folder":"/code/notes-app","folder_name":"notes-app","title":"Dark mode","state":"\#(state)","created_at":"2026-12-21T10:42:00Z","changed_at":"2026-12-21T10:42:00Z"\#(words)}"#
+        return #"{"id":"pln-1","source":"claude.ai","folder":"/code/notes-app","folder_name":"notes-app","title":"Dark mode","state":"\#(state)","created_at":"2026-12-21T10:42:00Z","changed_at":"2026-12-21T10:42:00Z","project":"\#(state == "started" ? "notes-1" : "")"\#(words)}"#
     }
 
     func launch() throws -> XCUIApplication {
@@ -69,7 +71,7 @@ final class PlanCardUITests: XCTestCase {
         tapWhenTappable(scrollToVisible(app, factory, maxSwipes: 20), "Factory for the new words")
         daemon.stub.postDelay = 1
         scrollToVisible(app, start).doubleTap()
-        XCTAssertTrue(app.buttons["plan.next"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.descendants(matching: .any)["factoryProject.board"].waitForExistence(timeout: 15), "Start opens the project")
         XCTAssertEqual(daemon.startBodies.map { $0.contains("f2") }, [false, true], "one start for each words shown")
     }
 }
