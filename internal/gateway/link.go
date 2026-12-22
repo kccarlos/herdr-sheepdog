@@ -54,7 +54,7 @@ type Connection struct {
 type book struct {
 	Host        string       `json:"host"` // with another gateway, connect again
 	Connections []Connection `json:"connections"`
-	Cut         bool         `json:"cut,omitempty"` // the gateway has not confirmed a Disconnect
+	Cut         []string     `json:"cut,omitempty"` // ended here, not yet confirmed there: may never come back
 }
 
 // Link keeps the link while something needs it.
@@ -146,7 +146,7 @@ func (l *Link) since(m moment) time.Duration {
 func (l *Link) wanted() bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	return !l.stopped && (len(l.book.Connections) > 0 || l.book.Cut)
+	return !l.stopped && (len(l.book.Connections) > 0 || len(l.book.Cut) > 0)
 }
 
 // Run dials while the link is wanted, until ctx ends.

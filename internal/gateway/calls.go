@@ -97,16 +97,22 @@ func (l *Link) compare(ctx context.Context, conn *websocket.Conn, theirs []liste
 		return !slices.ContainsFunc(theirs, func(t listed) bool { return t.ID == c.ID })
 	})
 	has := func(t listed) bool { return slices.ContainsFunc(ours, func(c Connection) bool { return c.ID == t.ID }) }
-	strange := slices.DeleteFunc(theirs, has)
-	l.book.Connections, l.book.Cut = ours, len(strange) > 0
-	strange = slices.DeleteFunc(strange, func(t listed) bool { return l.told[t.ID] })
-	for _, t := range strange {
-		l.told[t.ID] = true
+	l.book.Connections, l.book.Cut = ours, nil
+	var tell []string
+	for _, t := range theirs {
+		if has(t) {
+			continue
+		}
+		l.book.Cut = append(l.book.Cut, t.ID)
+		if !l.told[t.ID] {
+			l.told[t.ID] = true
+			tell = append(tell, t.ID)
+		}
 	}
 	_ = l.saveLocked()
 	l.mu.Unlock()
-	for _, t := range strange {
-		if err := write(ctx, conn, msg{"id": "cut", "do": "disconnect", "connection": t.ID}); err != nil {
+	for _, id := range tell {
+		if err := write(ctx, conn, msg{"id": "cut", "do": "disconnect", "connection": id}); err != nil {
 			return err
 		}
 	}
@@ -121,7 +127,7 @@ func (l *Link) Disconnect(ctx context.Context, id string) error {
 		l.mu.Unlock()
 		return errors.New("no such connection")
 	}
-	l.book.Connections, l.book.Cut = slices.Delete(l.book.Connections, i, i+1), true
+	l.book.Connections, l.book.Cut = slices.Delete(l.book.Connections, i, i+1), append(l.book.Cut, id)
 	err, conn := l.saveLocked(), l.conn
 	if conn != nil {
 		l.told[id] = true
