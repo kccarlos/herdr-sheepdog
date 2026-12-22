@@ -15,7 +15,7 @@ input:focus-visible { outline: 0; box-shadow: none; }
 p { margin: 0; }
 svg.i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .logo { display: inline-block; width: 34px; height: 34px; flex: none; background: url(/static/logo-color.svg) center / contain no-repeat; }
-.top .logo { width: 44px; height: 44px; margin: -4px -4px -4px -7px; background: url(/static/logo-color.svg) center / contain no-repeat; -webkit-mask: none; mask: none; }
+.top .logo { width: 34px; height: 34px; }
 .mu, .muted { color: var(--muted); }
 .sm, .small { font-size: .875rem; }
 .grow { flex: 1; min-width: 0; }
@@ -62,7 +62,7 @@ time { margin-left: auto; flex: none; font-size: .8125rem; color: var(--muted); 
 .av.d { background: color-mix(in srgb, var(--done) 13%, var(--card)); color: var(--done); }
 .av.b { background: var(--primary-soft); color: var(--blocked-text); }
 .av.s { background: var(--primary-soft); }
-.av .logo { width: 42px; height: 42px; }
+.av .logo { width: 32px; height: 32px; }
 .spin { animation: spin 1.6s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .bar { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; margin-top: 7px; }
@@ -100,7 +100,7 @@ dialog kbd { display: inline-block; }
 .day { align-self: center; font-size: .8125rem; color: var(--muted); }
 .me { align-self: flex-end; max-width: 84%; padding: 10px 15px; border-radius: 20px 20px 6px 20px; background: var(--soft); }
 .dogsay { max-width: 94%; font-size: 1.0625rem; line-height: 1.5; }
-.who .logo { width: 28px; height: 28px; margin: -3px; }
+.who .logo { width: 21px; height: 21px; }
 .dogsay .who { display: flex; align-items: center; gap: 7px; font-size: .8125rem; color: var(--muted); margin-bottom: 3px; }
 .ev { display: flex; align-items: center; gap: 10px; font-size: .875rem; color: var(--muted); }
 .ev svg.i { width: 18px; height: 18px; }
@@ -142,13 +142,14 @@ dialog kbd { display: inline-block; }
 .call:is([data-s=muted], [data-s=paused], [data-s=else]) .orb::before { display: none; }
 .call[data-s=wait] .orb::before { border-color: var(--blocked); border-right-color: transparent; opacity: 1; animation: spin 1s linear infinite; }
 .cb { background: var(--soft); }
+.cb:not([aria-pressed=true]) .slash { display: none; }
 .cb[aria-pressed=true] { background: var(--fg); color: var(--bg); }
 .cb.end { background: var(--danger-bg); color: var(--danger); margin-left: -3px; }
 .pill2, a.button, #auth-start, #auth-choice button, .card-head button, #btn-reload-now { display: inline-flex; align-items: center; min-height: 46px; padding: 0 18px; border-radius: 23px; font-weight: 600; background: var(--orange); color: var(--ink); flex: none; text-decoration: none; }
 .pill2.quiet, #auth-choice button, .card-head button { background: var(--card); color: var(--fg); border: 1px solid var(--edge); }
 
 #auth-gate { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; max-width: 30rem; margin: auto; padding: 24px; text-align: center; }
-#auth-gate::before { content: ""; width: 120px; height: 120px; background: url(/static/logo-color.svg) center / contain no-repeat; }
+#auth-gate::before { content: ""; width: 92px; height: 92px; background: url(/static/logo-color.svg) center / contain no-repeat; }
 #auth-start { align-self: stretch; justify-content: center; min-height: 52px; border-radius: 26px; }
 #auth-choice { display: flex; flex-wrap: wrap; justify-content: center; gap: 9px; }
 .shortcuts-list { display: grid; grid-template-columns: max-content 1fr; gap: 8px 16px; margin: 6px 0 0; }

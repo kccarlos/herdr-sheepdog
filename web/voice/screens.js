@@ -41,7 +41,7 @@ export function questionCard(card, { busy = false, at = 0, of = 1, now } = {}) {
   }).join('');
   return `<section class="q" aria-label="Question from ${who}"><div class="h"><span class="grow"><b>${who}</b> asks</span>${pager}</div><p class="t">${esc(summaryOf(q))}</p>`
     + (q.command ? `<pre>${esc(String(q.command).trim())}</pre>` : '')
-    + `<div class="opts">${options}</div>${card.error ? `<p class="bad" role="alert">${esc(card.error)}</p>` : ''}</section>`;
+    + `<div class="opts">${options}</div>${card.error ? `<p class="bad approval-error" role="alert">${esc(card.error)}</p>` : ''}</section>`;
 }
 
 /** The questions behind the first one, small; a tap brings one up. */
