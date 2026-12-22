@@ -887,6 +887,7 @@ func (e *Engine) passProjectRulesLocked(ctx context.Context, id string, s *flow.
 	if !e.cleanLocked(id) {
 		return
 	}
+	e.handOverAnswersLocked(id, s, now)
 	prReady, prWhy := false, ""
 	if n := len(s.Project.PlanReviews); (n == 0 || !s.Project.PlanReviews[n-1].Accepted.IsZero()) && slices.ContainsFunc(s.Tasks, func(t flow.Task) bool { return !flow.Ended(t) && t.Unreviewed }) {
 		prReady, prWhy = e.planReviewerReady(ctx, *s)

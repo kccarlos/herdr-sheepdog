@@ -444,13 +444,14 @@ func (e *Engine) answerAskLocked(id string, s *flow.State, ai int, option, why, 
 // ownerAnswerPrefix starts the message that brings a worker the owner's answer;
 // a new attempt takes over the ones its predecessor's worker never got.
 const ownerAnswerPrefix = "The owner's answer"
+const answerTaskEnded = "The task has ended: if the owner allowed it, plan a task for it."
 
 // deliverOwnerAnswerLocked tells the task's worker the owner's answer. Unless a
 // live worker has it now, the answer is kept for the task's next worker, or, when
 // the task has ended, left to a new task; the coordinator is woken with it, and
 // never does the act itself, or it could be done twice.
 func (e *Engine) deliverOwnerAnswerLocked(ctx context.Context, id string, s *flow.State, a flow.Ask, row, msg string, now time.Time) {
-	todo := "The task has ended: if the owner allowed it, plan a task for it."
+	todo := answerTaskEnded
 	if ti := slices.IndexFunc(s.Tasks, func(t flow.Task) bool { return t.ID == a.Task }); ti >= 0 && !flow.Ended(s.Tasks[ti]) && len(s.Tasks[ti].Attempts) > 0 {
 		t := s.Tasks[ti]
 		todo = "The answer waits for the task's worker."
@@ -469,6 +470,26 @@ func (e *Engine) deliverOwnerAnswerLocked(ctx context.Context, id string, s *flo
 		}
 	}
 	appendWake(s, a.Task, "ask_answer:"+a.ID, fmt.Sprintf("%s: %s answered %s (%s), and no worker has read it yet", row, a.AnsweredBy, a.ID, a.Kind), msg+". Do not do it yourself. "+todo, now)
+}
+
+// handOverAnswersLocked gives an owner's answer that no worker read before its
+// task ended to the coordinator, whose wake keeps the project from finishing.
+func (e *Engine) handOverAnswersLocked(id string, s *flow.State, now time.Time) {
+	for _, t := range s.Tasks {
+		if s.Project.Finished || !flow.Ended(t) || len(t.Attempts) == 0 {
+			continue
+		}
+		a := &t.Attempts[len(t.Attempts)-1]
+		if a.Run != nil {
+			a.Held, a.Run.Held = appendHeld(a.Held, a.Run.Held...), nil
+		}
+		if i := slices.IndexFunc(a.Held, func(m string) bool { return strings.HasPrefix(m, ownerAnswerPrefix) }); i >= 0 {
+			s.Project.Wakes = slices.DeleteFunc(s.Project.Wakes, func(w flow.Wake) bool { return strings.HasPrefix(w.Facts, a.Held[i]) }) // out of date
+			appendWake(s, t.ID, "ask_answer_left:"+tokenHash(a.Held[i])[:8], "A3: the task ended before a worker read the owner's answer", a.Held[i]+". Do not do it yourself. "+answerTaskEnded, now)
+			a.Held = slices.Delete(slices.Clone(a.Held), i, i+1)
+			e.commitLogLocked(id, s, LogLine{By: "engine", Task: t.ID, Rule: "A3", Decision: "gave an unread owner's answer to the coordinator", Why: "the task ended"})
+		}
+	}
 }
 
 func (e *Engine) emitOverrideResultsLocked(id string, s *flow.State, now time.Time) {

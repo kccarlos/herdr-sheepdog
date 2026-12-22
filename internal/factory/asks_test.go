@@ -751,6 +751,20 @@ func TestWorkerAsksTheOwner(t *testing.T) {
 		a := r.state().Asks[0]
 		ownerSays(t, r, a)
 		coordTold(t, r, a.ID, a.Kind)
+		// Merged with the answer unread: told once more, over restarts, before the project finishes.
+		r.edit(func(s *flow.State) { s.Tasks[0].Done = &flow.Merged{MergedCommit: "m1"} })
+		for range 8 {
+			r.restart()
+			r.srv.SetStatus(r.coordAddr, &hc.Status{App: "claude-code", State: "working"}) // takes its turn
+			r.pass()
+			sent := sendsTo(t, r.srv.Requests(), r.coordAddr)
+			r.srv.SetScreen(r.coordAddr, completedWakeScreen("claude", strings.Join(sent[max(len(sent)-1, 0):], ""), "Done."))
+			r.waitIdle(r.coordAddr)
+		}
+		got := strings.Join(sendsTo(t, r.srv.Requests(), r.coordAddr), "\n")
+		if n := strings.Count(got, answerTaskEnded); n != 1 || !r.state().Project.Finished {
+			t.Fatalf("told %d times that the task ended, finished %v:\n%s", n, r.state().Project.Finished, got)
+		}
 	})
 
 	t.Run("cards in every slot are told once", func(t *testing.T) {
