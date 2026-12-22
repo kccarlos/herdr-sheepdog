@@ -26,7 +26,7 @@ Built as the spec suggests; each is one place to change.
 Every 5 seconds, for each phone with a start token, it sends one start if **all** hold:
 
 - an agent in a space that is not muted **began to wait after the last moment a banner was up** (or after the daemon started);
-- the phone has no banner: none registered, and no start sent in the last 8 hours that the app has not answered;
+- the phone has no banner: none registered, and no start sent in the last 12 hours that the app has not answered;
 - the phone has had no connection for 30 seconds, the wait banner updates already have.
 
 A start that fails is not repeated for the same question. The notification goes out as today in every case.
@@ -44,17 +44,20 @@ A start that fails is not repeated for the same question. The notification goes 
 | Voice started | app: same activity; sends the token again without `waiting_only` | the banner turns into the voice banner |
 | Voice ended | app: ends it, as today | gone; it does not return for the questions it showed |
 | Swiped away | nobody | gone for those questions; a new question may start a new one |
-| 8 hours | iOS ends it | a later question starts a new one |
+| Nothing changes for a long time | daemon: sends the same content again after 25 minutes, at priority 5, which is outside Apple's budget | the banner does not dim while it is right |
+| Nearly 8 hours | daemon: ends it 5 minutes before. At 8 hours iOS would take it out of the Dynamic Island only, and could leave it on the Lock Screen for 4 hours more | gone; a new question starts a new one |
 
 **Why `waiting_only`.** Without it the daemon could not tell this banner from a voice banner whose phone lost its network for 30 seconds, and would end the banner of a running voice session.
 
-**The app must claim, not clean up.** `VoiceLiveActivity.init` ends every activity the last run left, so it would close a pushed banner at once. New rule: keep the newest one whose content is phase `away` with someone waiting, end all others.
+**The app must claim, not clean up.** `VoiceLiveActivity.init` ends every activity the last run left, so it would close a pushed banner at once. New rule, at launch and for every activity that `activityUpdates` brings: without a banner of its own, the app keeps the newest one whose content is phase `away` with someone waiting; it ends all others. So if voice started while a start was under way, the pushed banner that comes second goes.
+
+**The token must be read, not only observed.** On a cold launch iOS can hand over the banner's token before the app observes it, and does not repeat it ([OneSignal 1784](https://github.com/OneSignal/OneSignal-iOS-SDK/issues/1784), [Home Assistant 6455](https://github.com/home-assistant/iOS/issues/6455)). The app reads `activity.pushToken` when it claims a banner, then observes. It sends the token with a normal request inside a background task, because iOS may hold back a background upload for many minutes.
 
 ## 5. When something is missing
 
 | Case | What happens |
 |---|---|
-| **The app never sends the banner's token** (iOS did not wake it, or the phone cannot reach the computer) | The daemon can neither change nor end the banner. After 30 minutes iOS marks it out of date. It starts no second one until the app connects, or 8 hours pass. **The largest risk: section 8, test 1** |
+| **The phone cannot reach the computer** (no Tailscale away from home, or the computer's network changed) | **The remaining risk.** The start arrives through Apple, the banner's token does not come back. The daemon can neither change nor end the banner, so it can go on showing a question that is answered. After 30 minutes iOS marks it out of date. The daemon starts no second one until the app connects, or 12 hours pass |
 | Start token no longer valid | Apple answers `410`; the daemon drops it; the app sends the current one at each launch |
 | Phone restarted | Whether iOS keeps the banner is not known. If it is gone, that is the same as swiped away. Before the first unlock the key is not readable: counts only |
 | Daemon restarted | The tokens and "a start is under way" are on disk. What waited before the restart starts nothing |
@@ -73,15 +76,15 @@ The notification rings, once per question, as today. A start carries the alert A
 
 - **New in the clear:** that a banner starts, the fixed alert text, and the name `Sheepdog`. A name the user gave the voice is not sent, so a banner that voice takes over keeps saying "Sheepdog".
 - **As today:** the push token, the time, and how many agents wait, work and are done.
-- **Sealed:** agent names, questions and pane ids. The relay refuses a start with another type, another field or a long text, so a mistake in the daemon cannot turn it into an open text channel.
+- **Sealed:** agent names, questions and pane ids. The relay refuses a start with another type, another field or a long text. That limits a mistake; it does not check the words: whoever holds a phone's start token can show 64 and 120 characters of their own, up to 20 times a minute.
 - `docs/privacy.md` changes with the app PR: until then nobody can switch this on.
 
 ## 8. Not provable without a real phone
 
-1. The app is **swiped out of the app switcher**: does iOS still wake it and hand over the banner's token? Apple says it wakes the app on a start; it does not mention this case. If not, the banner cannot be ended from the computer. The way out would be a broadcast channel (iOS 18), which needs no token from the app but new work in the relay; we do not build it on a guess.
+1. The app is **swiped out of the app switcher**: does our app send the banner's token? A device log on iOS 27.0 in the OneSignal report shows that iOS wakes such an app and hands over the token. Ours is not tried.
 2. A start without a sound, next to the notification: one ring, no second vibration.
 3. Woken on Tailscale or Wi-Fi with the screen locked, the app reaches the computer in the time iOS gives it.
-4. What Apple answers to an update for a swiped banner. If not `410`, the daemon starts no new banner until the app is opened or 8 hours pass.
+4. What Apple answers to an update for a swiped banner. If not `410`, the daemon starts no new banner until the app is opened or nearly 8 hours pass.
 5. How often iOS lets an app be started by push; Apple gives no number.
 6. The Watch, the CarPlay dashboard, and a restart with the banner up.
 
@@ -89,9 +92,9 @@ The notification rings, once per question, as today. A start carries the alert A
 
 | PR | Holds | Lines | Alone on main |
 |---|---|---|---|
-| Relay | `/v1/activity` takes `start`, checked | 110 | nothing sends it. **Merging deploys the relay** (`.github/workflows/relay.yml`) |
-| Daemon 1 | keeps start tokens, can send a start | 300 | nothing calls it |
-| Daemon 2, after daemon 1 | the routes, when to start, when to end | 335 | no published app sends a token |
+| Relay | `/v1/activity` takes `start`, checked | 95 | nothing sends it. **Merging deploys the relay** (`.github/workflows/relay.yml`) |
+| Daemon 1 | keeps start tokens, can send a start | 355 | nothing calls it |
+| Daemon 2, after daemon 1 | the routes, when to start, when to end | 525, half of it tests | no published app sends a token |
 | App 1 | claims the banner, sends the token, setting, words for a banner without voice, privacy page | 350 | an old daemon answers `404`, an old relay `400` |
 | App 2 | the small view for Watch and CarPlay | 150 | look only |
 
@@ -100,7 +103,7 @@ Relay, daemon and app can merge in any order; only daemon 2 needs daemon 1.
 ## 10. Left out on purpose
 
 - **A pause before ending** in case the agent asks again: a new question starts a new banner.
-- **Refreshing a banner that has not changed for 30 minutes:** it dims, as the voice banner does today.
+- **A broadcast channel** (iOS 18), which would need no token from the app: it needs channels managed in the relay, and an app has 10,000 at most.
 - **Banners from several computers at once**, and telling the user which computer sent one.
 - **An expiry date for start tokens:** the spec asks for one, but Apple's `410` and revoking the device already end them.
 - **Remembering which relay is old:** one refused request per question costs nothing.
