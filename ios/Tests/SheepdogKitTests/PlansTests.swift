@@ -34,6 +34,14 @@ final class PlansTests: XCTestCase {
         }
     }
 
+    /// A local program has no name the daemon can vouch for, so its plan says so in a plain sentence.
+    func testTheWordsHeadingOfALocalProgramIsASentence() throws {
+        XCTAssertEqual(try plan().wordsHeading, "The plan, in claude.ai's words")
+        let local = json().replacingOccurrences(of: #""connection":"c1","source":"claude.ai""#, with: #""connection":"local","source":"a program on this computer""#)
+        XCTAssertEqual(try DaemonClient.decoder.decode(AssistantPlan.self, from: Data(local.utf8)).wordsHeading,
+                       "Written by a program on this computer")
+    }
+
     /// Other words are shown, say so, and need a new pick; they never start on the old one.
     func testAChangedPlanIsShownAgainAndNotStarted() throws {
         var card = PlanCard(try plan())

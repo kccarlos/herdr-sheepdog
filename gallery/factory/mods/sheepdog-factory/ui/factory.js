@@ -81,7 +81,7 @@ function tasks(t, f) {
   if (data.phase === "error") return v_flex().gap(6).child(small(t, `Can't load ${f.item.name}. ${data.error}`, t.blocked)).child(h_flex().child(button(t, "board-retry", "Try again", f.onRetry)));
   const b = data.board;
   if (!b.groups.length && !b.notStarted.length && !b.done.length) {
-    return v_flex().gap(2).child(small(t, "no tasks yet", t.foreground)).child(small(t, f.item.head.state === "running" ? "The coordinator plans when you say start." : "The coordinator has not planned this project yet."));
+    return v_flex().gap(2).child(small(t, "no tasks yet", t.foreground)).child(small(t, f.item.head.state === "running" ? (String(f.item.head.goal ?? "").startsWith("Plan title, written by an assistant: ") ? "The coordinator plans from your plan. You do not need to say start." : "The coordinator plans when you say start.") : "The coordinator has not planned this project yet."));
   }
   const head = (id, label, n, color, fold) =>
     h_flex().id(`group-${id.replace(" ", "-")}`).px(12).pt(8).gap(6).text_size(11.5)

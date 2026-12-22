@@ -100,7 +100,11 @@ public struct FactoryProjectBoard {
     public var isEmptyTasks: Bool { activeGroups.isEmpty && notStartedTasks.isEmpty && doneTasks.isEmpty }
     public var emptyTasksHeading: String { "no tasks yet" }
     public var emptyTasksDetail: String {
-        head.state == .running ? "The coordinator plans when you say start." : "The coordinator has not planned this project yet."
+        guard head.state == .running else { return "The coordinator has not planned this project yet." }
+        // A plan's goal (factory.PlanGoal) already is the owner's start.
+        return head.goal.hasPrefix("Plan title, written by an assistant: ")
+            ? "The coordinator plans from your plan. You do not need to say start."
+            : "The coordinator plans when you say start."
     }
     public static func loadingMessage(projectName: String, computerName: String) -> String { "Loading \(projectName) from \(computerName)…" }
     public static func loadFailure(projectName: String, computerName: String, error: Error, linkUsable: Bool = true) -> (heading: String, detail: String, retryLabel: String) {

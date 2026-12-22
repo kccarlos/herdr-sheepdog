@@ -15,6 +15,8 @@ public struct AssistantPlan: Decodable, Equatable, Identifiable, Sendable {
     }
 
     public let id, source, folder, title: String
+    /// "local": a program on the computer itself, which the daemon cannot name.
+    public let connection: String?
     public let folderName: String?
     public let state: State
     public let createdAt: Date?
@@ -25,7 +27,7 @@ public struct AssistantPlan: Decodable, Equatable, Identifiable, Sendable {
     public let project, paneID: String?
 
     enum CodingKeys: String, CodingKey {
-        case id, source, folder, title, state, text, fingerprint, project
+        case id, source, folder, title, state, text, fingerprint, project, connection
         case folderName = "folder_name", createdAt = "created_at", doneWhen = "done_when", paneID = "pane_id"
     }
 
@@ -33,7 +35,12 @@ public struct AssistantPlan: Decodable, Equatable, Identifiable, Sendable {
     /// The text in pieces VoiceOver can step through; joined by a blank line they are the whole text.
     public var paragraphs: [String] { (text ?? "").components(separatedBy: "\n\n") }
     public var heading: String { "Plan from \(source)" }
-    public var wordsHeading: String { "The plan, in \(source)'s words" }
+    public var wordsHeading: String { connection == "local" ? "Written by \(source)" : "The plan, in \(source)'s words" }
+    /// Where a piece of the plan is among all of them: title, paragraphs, "Done when" and its lines.
+    public func place(_ part: Int) -> String {
+        let done = doneWhen?.count ?? 0
+        return "part \(part) of \(1 + paragraphs.count + (done == 0 ? 0 : done + 1)) of the plan"
+    }
     public var rowNote: String { "\(folderName ?? folder) · " + (state == .starting ? "was starting" : "nothing runs yet") }
 
     public var status: String {

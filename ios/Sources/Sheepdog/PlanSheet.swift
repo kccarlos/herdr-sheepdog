@@ -116,18 +116,24 @@ struct PlanSheet: View {
         // Everything the assistant wrote is inside this frame, and nothing of Sheepdog's is.
         VStack(alignment: .leading, spacing: 14) {
             Text(verbatim: plan.wordsHeading).font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted).accessibilityAddTraits(.isHeader)
-            Text(verbatim: plan.title).font(.title2.weight(.bold))
-            ForEach(Array(plan.paragraphs.enumerated()), id: \.offset) { Text(verbatim: $1).font(.body) }
+            // VoiceOver reads each piece's number after its words, so words that claim
+            // the plan ended are still followed by a number.
+            Text(verbatim: plan.title).font(.title2.weight(.bold)).accessibilityValue(plan.place(1))
+            ForEach(Array(plan.paragraphs.enumerated()), id: \.offset) {
+                Text(verbatim: $1).font(.body).accessibilityValue(plan.place($0 + 2))
+            }
             if let done = plan.doneWhen, !done.isEmpty {
-                Text("Done when").font(.headline)
-                ForEach(Array(done.enumerated()), id: \.offset) { _, line in
+                let before = plan.paragraphs.count + 2
+                Text("Done when").font(.headline).accessibilityValue(plan.place(before))
+                ForEach(Array(done.enumerated()), id: \.offset) { index, line in
                     Label { Text(verbatim: line) } icon: { Text(verbatim: "•").accessibilityHidden(true) }
+                        .accessibilityValue(plan.place(before + index + 1))
                 }
             }
-            Color.clear.frame(height: 1).accessibilityElement().accessibilityLabel("End of \(plan.source)'s words")
         }
         .padding(14).frame(maxWidth: .infinity, alignment: .leading)
         .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card).strokeBorder(Theme.muted))
+        .accessibilityElement(children: .contain).accessibilityLabel("The plan's own words")
         if plan.isOpen { decision(card) }
     }
 
@@ -136,7 +142,13 @@ struct PlanSheet: View {
     private func bar(_ card: PlanCard) -> some View {
         VStack(spacing: 8) {
             if card.plan.isOpen {
-                if !typeSize.isAccessibilitySize { hint(card) }
+                // At the largest text the whole hint would cover the plan: a short line says
+                // why Start is off, and the button's accessibility hint says the rest.
+                if !typeSize.isAccessibilitySize {
+                    hint(card)
+                } else if card.runner == nil {
+                    Text("Pick how to run it first.").font(.caption).foregroundStyle(Theme.muted).accessibilityIdentifier("plan.pick")
+                }
                 let row = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
                 row {
                     Button(busy == "Start" ? "Starting…" : "Start") { start() }
@@ -190,7 +202,7 @@ struct PlanSheet: View {
         if kinds?.isEmpty == true {
             Text("The agents on \(host) could not be listed, so only Factory is offered.").font(.footnote).foregroundStyle(Theme.muted)
         }
-        if typeSize.isAccessibilitySize { hint(card) }
+        if typeSize.isAccessibilitySize, card.runner != nil { hint(card) }
         if let message = card.message {
             Text(message).font(.footnote.weight(.semibold)).foregroundStyle(Theme.danger).accessibilityIdentifier("plan.message")
         }

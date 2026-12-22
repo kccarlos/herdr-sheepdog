@@ -134,6 +134,9 @@ final class FactoryProjectBoardTests: XCTestCase {
         XCTAssertEqual(running.emptyTasksHeading, "no tasks yet")
         XCTAssertEqual(running.emptyTasksDetail, "The coordinator plans when you say start.")
 
+        let planned = FactoryProjectBoard(head: try head(goal: "Plan title, written by an assistant: Dark mode\nThe owner read this plan"), tasks: [])
+        XCTAssertEqual(planned.emptyTasksDetail, "The coordinator plans from your plan. You do not need to say start.")
+
         let stopped = FactoryProjectBoard(head: try head(state: .stopped, coordinatorPane: nil), tasks: [])
         XCTAssertTrue(!stopped.canStop)
         XCTAssertEqual(stopped.resumeAccessibilityLabel, "Resume this project")

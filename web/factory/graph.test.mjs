@@ -185,7 +185,7 @@ function makeTask(ref, title, stage, layer, after = [], dependents = []) {
   return { ref, title, stage, layer, after, dependents };
 }
 
-function fakeDaemon({ tasks = [], asks = [] } = {}) {
+function fakeDaemon({ tasks = [], asks = [], goal = 'A notes page with search' } = {}) {
   let inFlight = 0;
   const reply = (s, o) => ({ ok: s >= 200 && s < 300, status: s, json: async () => o });
   const fetch = async (path) => {
@@ -193,7 +193,7 @@ function fakeDaemon({ tasks = [], asks = [] } = {}) {
     try {
       await Promise.resolve();
       if (path === '/api/hello') return reply(200, { computer: { id: 'D1', name: 'Test Mac' } });
-      if (path === '/api/factory/projects') return reply(200, { protocol: 1, projects: [{ id: 'proj-demo', goal: 'A notes page with search', running: true, counts: { working: 1 } }] });
+      if (path === '/api/factory/projects') return reply(200, { protocol: 1, projects: [{ id: 'proj-demo', goal, running: true, counts: { working: 1 } }] });
       if (path === '/api/factory/projects/proj-demo/graph') return reply(200, { protocol: 1, project: 'proj-demo', tasks });
       if (path.startsWith('/api/factory/projects/proj-demo/log')) return reply(200, { protocol: 1, project: 'proj-demo', lines: [] });
       if (path === '/api/factory/projects/proj-demo/settings') return reply(200, { protocol: 1, rows: [] });
@@ -533,6 +533,9 @@ test('board hides list/graph switch for no plan and for one task, and offers it 
   const emptyPage = await bootPage(t, fakeDaemon({ tasks: [] }));
   assert.equal(emptyPage.doc.querySelector(`[role="group"][aria-label="${W.group}"]`), null, 'no switch when there are 0 tasks');
   assert.match(emptyPage.doc.getElementById('main').textContent, /no tasks yet.*The coordinator plans when you say start\./is);
+
+  const planPage = await bootPage(t, fakeDaemon({ tasks: [], goal: 'Plan title, written by an assistant: Dark mode\nThe owner read this plan' }));
+  assert.match(planPage.doc.getElementById('main').textContent, /You do not need to say start\./);
 
   const oneTaskPage = await bootPage(t, fakeDaemon({ tasks: [makeTask('T1', 'Only task', 'working', 1)] }));
   assert.equal(oneTaskPage.doc.querySelector(`[role="group"][aria-label="${W.group}"]`), null, 'no switch when there is only 1 task');
