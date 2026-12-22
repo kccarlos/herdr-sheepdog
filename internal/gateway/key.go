@@ -11,8 +11,11 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path/filepath"
 
+	"github.com/kccarlos/herdr-sheepdog/internal/config"
 	"github.com/kccarlos/herdr-sheepdog/internal/factory"
+	"github.com/kccarlos/herdr-sheepdog/internal/onboard"
 )
 
 // key is what this computer proves itself with: the public key's 65 raw bytes, and the
@@ -26,18 +29,15 @@ type key struct {
 // loadKey reads the key, or makes it on first use. A damaged file is an error, never
 // replaced: with a new key it is another computer.
 func loadKey(path string) (k key, err error) {
-	var raw []byte
-	if found, err := readJSON(path, &raw); err != nil {
+	if k.PrivateKey, err = readKey(path); err != nil {
 		return k, err
-	} else if found {
-		if k.PrivateKey, err = ecdsa.ParseRawPrivateKey(elliptic.P256(), raw); err != nil {
-			return k, fmt.Errorf("gateway: %s does not hold a key", path)
-		}
-	} else {
+	}
+	if k.PrivateKey == nil {
 		if k.PrivateKey, err = ecdsa.GenerateKey(elliptic.P256(), rand.Reader); err != nil {
 			return k, err
 		}
-		if raw, err = k.Bytes(); err != nil {
+		raw, err := k.Bytes()
+		if err != nil {
 			return k, err
 		}
 		if err = factory.WriteJSON(path, raw); err != nil {
@@ -48,6 +48,34 @@ func loadKey(path string) (k key, err error) {
 	sum := sha256.Sum256(k.public)
 	k.id = hex.EncodeToString(sum[:16])
 	return k, err
+}
+
+// readKey gives nil where there is no key yet.
+func readKey(path string) (*ecdsa.PrivateKey, error) {
+	var raw []byte
+	if found, err := readJSON(path, &raw); err != nil || !found {
+		return nil, err
+	}
+	k, err := ecdsa.ParseRawPrivateKey(elliptic.P256(), raw)
+	if err != nil {
+		return nil, fmt.Errorf("gateway: %s does not hold a key", path)
+	}
+	return k, nil
+}
+
+// Check reads the key and the list for sheepdog doctor, and makes neither.
+func Check(c config.Config) (out []onboard.Result) {
+	if c.Assistants.GatewayURL == "" {
+		return nil
+	}
+	_, key := readKey(filepath.Join(c.DataDir, "tls", "gateway_key"))
+	_, list := readJSON(filepath.Join(c.DataDir, "assistants.json"), new(book))
+	for _, err := range []error{key, list} {
+		if err != nil {
+			out = append(out, onboard.Result{Name: "assistants", Status: onboard.Fail, Detail: err.Error(), Fix: "restore the file, or delete it, restart sheepdog and connect your assistants again"})
+		}
+	}
+	return out
 }
 
 // sign gives r and s, 32 bytes each.

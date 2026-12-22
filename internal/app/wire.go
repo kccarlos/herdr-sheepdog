@@ -342,6 +342,7 @@ func (a *App) wire() error {
 	if u := cfg.Assistants.GatewayURL; u != "" {
 		if l, err := gateway.New(gateway.Config{URL: u, DataDir: cfg.DataDir, Computer: computer.Name, Version: opts.Version, Tools: view, Log: a.log}); err != nil {
 			a.log.Log("daemon", "daemon.assistants_error", "", map[string]any{"error": err.Error()})
+			deps.AssistantsDamaged = true
 		} else {
 			a.assistants, deps.Assistants = l, l
 		}

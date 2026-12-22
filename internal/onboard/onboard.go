@@ -17,9 +17,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"google.golang.org/genai"
 
@@ -84,7 +86,12 @@ func (r Result) Line() string {
 	if r.Fix != "" && r.Status != OK {
 		s += " — fix: " + r.Fix
 	}
-	return s
+	return strings.Map(func(r rune) rune { // a server's words must not write a line of their own
+		if unicode.IsPrint(r) {
+			return r
+		}
+		return ' '
+	}, s)
 }
 
 // keyFix is the fix of a missing or rejected key: where to get one and
@@ -629,6 +636,8 @@ func CheckProjectRoots(roots []string) []Result {
 		Fix: "Allow sheepdog in System Settings ▸ Privacy & Security ▸ Files and Folders (or Full Disk Access)"}}
 }
 
+var reVersion = regexp.MustCompile(`^[0-9][0-9A-Za-z.+-]{0,31}$`)
+
 // CheckGateway asks the gateway for assistants on the web (GET /v1/health) whether it is
 // there and set up. It sends no id and no key.
 func CheckGateway(ctx context.Context, e Endpoints, base string) Result {
@@ -648,7 +657,7 @@ func CheckGateway(ctx context.Context, e Endpoints, base string) Result {
 		Version string
 	}
 	switch {
-	case json.NewDecoder(io.LimitReader(res.Body, 4096)).Decode(&h) != nil || res.StatusCode != http.StatusOK || h.Version == "":
+	case json.NewDecoder(io.LimitReader(res.Body, 4096)).Decode(&h) != nil || res.StatusCode != http.StatusOK || !reVersion.MatchString(h.Version):
 		r.Detail = fmt.Sprintf("%s answers HTTP %d: not a sheepdog gateway, or one that is not set up", base, res.StatusCode)
 	case !h.OK:
 		r.Status, r.Detail, r.Fix = Warn, "the gateway "+base+" is paused", ""
@@ -683,9 +692,9 @@ func CheckPush(ctx context.Context, e Endpoints, p config.Push) Result {
 		case err != nil && strings.Contains(p.Relay.URL, ".REPLACE."):
 			return Result{Name: name, Status: Warn, Detail: "push.mode relay: " + err.Error(), Fix: "set push.relay.url to your own relay, or push.mode = \"apns\" with your own key (docs/phone.md#notifications)"}
 		case err != nil:
-			return Result{Name: name, Status: Fail, Detail: "push relay " + p.Relay.URL + ": " + err.Error(), Fix: "check the network and push.relay.url (relay/README.md)"}
+			return Result{Name: name, Status: Fail, Detail: "push relay " + config.HideLogin(p.Relay.URL+": "+err.Error()), Fix: "check the network and push.relay.url (relay/README.md)"}
 		}
-		return Result{Name: name, Status: OK, Detail: fmt.Sprintf("push.mode relay: %s answers (v%s); notification content is end-to-end encrypted", p.Relay.URL, v)}
+		return Result{Name: name, Status: OK, Detail: fmt.Sprintf("push.mode relay: %s answers (v%s); notification content is end-to-end encrypted", config.HideLogin(p.Relay.URL), v)}
 	}
 	a := p.APNs
 	if set == 0 {

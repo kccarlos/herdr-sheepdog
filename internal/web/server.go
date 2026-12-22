@@ -285,6 +285,8 @@ type Deps struct {
 	MCP http.Handler
 	// Assistants backs /api/assistants; nil (off) answers 503.
 	Assistants Assistants
+	// AssistantsDamaged: a gateway is set, but its key or list on this computer cannot be used.
+	AssistantsDamaged bool
 
 	// TLS is the daemon's key and self-signed certificate (tlsid.go),
 	// served on the same port as plain HTTP; nil makes a fresh one in

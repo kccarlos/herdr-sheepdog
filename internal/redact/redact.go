@@ -94,6 +94,11 @@ var shapes = []shapeRule{
 		},
 	},
 	{
+		// The name and password in an address (https://me:password@host).
+		re:       regexp.MustCompile(`(://)[^\s"'<>/?#@]*:[^\s"'<>/?#@]+@`),
+		mayMatch: func(s, _ string) bool { return strings.Contains(s, "://") && strings.Contains(s, "@") },
+	},
+	{
 		// PEM private keys (an APNs .p8 pasted into an issue).
 		re:       regexp.MustCompile(`(?s)(-----BEGIN [A-Z ]*PRIVATE KEY-----).*?-----END [A-Z ]*PRIVATE KEY-----`),
 		mayMatch: func(s, _ string) bool { return strings.Contains(s, "-----BEGIN ") },

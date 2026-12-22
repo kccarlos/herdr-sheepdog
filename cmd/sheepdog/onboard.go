@@ -19,6 +19,7 @@ import (
 	herdrsheepdog "github.com/kccarlos/herdr-sheepdog"
 	"github.com/kccarlos/herdr-sheepdog/internal/config"
 	"github.com/kccarlos/herdr-sheepdog/internal/daemon"
+	"github.com/kccarlos/herdr-sheepdog/internal/gateway"
 	"github.com/kccarlos/herdr-sheepdog/internal/onboard"
 	"github.com/kccarlos/herdr-sheepdog/internal/plans"
 	"github.com/kccarlos/herdr-sheepdog/internal/service"
@@ -127,7 +128,7 @@ func runDoctor(ctx context.Context, args []string, stdout, stderr io.Writer) int
 		ServiceInstalled: svcInstalled, ServicePATH: svcPATH, Linger: onboard.SystemLinger,
 	})...)
 	nameRunningBrain(ctx, cfg, results)
-	results = append(results, plans.Check(cfg.DataDir)...)
+	results = append(append(results, plans.Check(cfg.DataDir)...), gateway.Check(cfg)...)
 	if r, ok := envLocationCheck(cfg.DataDir, envPath); ok {
 		results = append(results, r)
 	}

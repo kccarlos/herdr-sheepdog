@@ -2130,7 +2130,7 @@ carries a plan's words; `web.plan` logs the id, the action and the device.
 
 Assistants on the web that may ask this computer (design 0019). All five routes take a paired
 device, or this computer through the setup page's check (`Host`, `Origin`, JSON). `503` has a
-`code`: `off` (no gateway is set, or its files cannot be read: see the log), `gateway_away`,
+`code`: `off` (no gateway is set), `files_damaged` (doctor names the file), `gateway_away`,
 `gateway_refused` or `key_refused`. `web.assistants` logs the action, never a link or a number.
 
 - `GET /api/assistants` returns `{"protocol":1,"linked","problem"?,"connections":[{"id","assistant","since"}],"request"?}`.

@@ -15,6 +15,7 @@ import (
 	herdrsheepdog "github.com/kccarlos/herdr-sheepdog"
 	"github.com/kccarlos/herdr-sheepdog/internal/config"
 	"github.com/kccarlos/herdr-sheepdog/internal/daemon"
+	"github.com/kccarlos/herdr-sheepdog/internal/gateway"
 	"github.com/kccarlos/herdr-sheepdog/internal/onboard"
 	"github.com/kccarlos/herdr-sheepdog/internal/plans"
 	"github.com/kccarlos/herdr-sheepdog/internal/redact"
@@ -45,6 +46,9 @@ var commandOutput = func(name string, args ...string) string {
 // reTOMLSecret masks the value of a secret-looking key in a config file
 // line (token = "…", api_key = "…", api_keys = [ … ]).
 var reTOMLSecret = regexp.MustCompile(`(?im)^(\s*[a-z0-9_]*(?:token|key|keys|secret|password)\s*=\s*).+$`)
+
+// reTOMLLogin masks up to the last @ of a value: an address can hold a password.
+var reTOMLLogin = regexp.MustCompile(`(=).*@`)
 
 // buildReport is the diagnostic bundle: versions, OS, the effective
 // config, the config file and the env file's key names, the doctor
@@ -93,7 +97,7 @@ func buildReport(ctx context.Context, o reportOptions) string {
 	}
 	if raw, err := os.ReadFile(o.configPath); err == nil {
 		b.WriteString("\n" + o.configPath + " (secret values masked):\n\n")
-		code(reTOMLSecret.ReplaceAllString(string(raw), "${1}"+redact.Mask))
+		code(reTOMLLogin.ReplaceAllString(reTOMLSecret.ReplaceAllString(string(raw), "${1}"+redact.Mask), "${1}"+redact.Mask+"@"))
 	} else {
 		b.WriteString("\nno config file at " + o.configPath + " (defaults)\n")
 	}
@@ -116,7 +120,7 @@ func buildReport(ctx context.Context, o reportOptions) string {
 			ServiceInstalled: svcInstalled, ServicePATH: svcPATH, Linger: onboard.SystemLinger,
 		})
 		nameRunningBrain(ctx, o.cfg, results)
-		results = append(results, plans.Check(o.cfg.DataDir)...)
+		results = append(append(results, plans.Check(o.cfg.DataDir)...), gateway.Check(o.cfg)...)
 		if r, ok := envLocationCheck(o.cfg.DataDir, o.envPath); ok {
 			results = append(results, r)
 		}

@@ -75,12 +75,13 @@ func TestShapesAreRedactedWithoutConfig(t *testing.T) {
 		"fine-grained " + ghPat + " in log",
 		"slack bot " + slackBot + " and user " + slackUser,
 		"aws id " + awsKey + " in output",
+		"relay https://me:hunter2pass" + "@relay.example is up",
 	} {
 		out := r.String(in)
 		for _, leak := range []string{
 			"AIzaSyA123", "abcdefghijklmnop", "sk-or-v1", "ZZZsecretZZZ", "AIzaSecond",
 			"plainlongtokenvalue", "MIGTAgEAMBMG", "sk-FakeK",
-			ghpTok, ghoTok, ghPat, slackBot, slackUser, awsKey,
+			ghpTok, ghoTok, ghPat, slackBot, slackUser, awsKey, "hunter2pass",
 		} {
 			if strings.Contains(out, leak) {
 				t.Errorf("%q -> %q leaks %q", in, out, leak)
@@ -92,6 +93,7 @@ func TestShapesAreRedactedWithoutConfig(t *testing.T) {
 		"gemini.api_key=set web.token=set",
 		"pane_id w5:p1 turn_id t-12",
 		"monkey: banana-split",
+		"https://unpkg.com/pkg@1.0 ssh://git@github.com/a/b",
 		"call_00_xoxuwTT1s9a12esbdi0Z9019",
 		"prefixes ghp_ github_pat_ xoxb- xoxp- AKIA alone",
 	} {

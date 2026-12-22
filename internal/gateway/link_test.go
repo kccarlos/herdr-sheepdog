@@ -24,8 +24,10 @@ import (
 
 	"github.com/coder/websocket"
 
+	"github.com/kccarlos/herdr-sheepdog/internal/config"
 	"github.com/kccarlos/herdr-sheepdog/internal/factory"
 	"github.com/kccarlos/herdr-sheepdog/internal/mcp"
+	"github.com/kccarlos/herdr-sheepdog/internal/onboard"
 )
 
 const (
@@ -353,7 +355,7 @@ func TestKeyAndAddress(t *testing.T) {
 		if err != nil || again.key.id != w.l.key.id || again.host != host {
 			t.Fatalf("opened again: %v", err)
 		}
-		for _, bad := range []string{"", "http://gateway.test", "https://", "https://gateway.test/path", "https://me@gateway.test"} {
+		for _, bad := range []string{"", "http://gateway.test", "https://", "https://gateway.test/path", "https://me@gateway.test", "https://gateway.test?x=1"} {
 			if _, err := New(Config{URL: bad, DataDir: w.dir}); err == nil {
 				t.Errorf("took the address %q", bad)
 			}
@@ -363,6 +365,9 @@ func TestKeyAndAddress(t *testing.T) {
 				_ = os.WriteFile(f, []byte(damaged), 0o600)
 				if _, err := New(Config{URL: "https://" + host, DataDir: w.dir}); err == nil || !strings.Contains(err.Error(), f) {
 					t.Errorf("a damaged %s: %v", f, err)
+				}
+				if r := Check(config.Config{DataDir: w.dir, Assistants: config.Assistants{GatewayURL: "https://" + host}}); len(r) == 0 || r[0].Status != onboard.Fail || !strings.Contains(r[0].Detail, f) {
+					t.Errorf("doctor says %+v of a damaged %s", r, f)
 				}
 				if raw, _ := os.ReadFile(f); string(raw) != damaged {
 					t.Errorf("%s was replaced", f)

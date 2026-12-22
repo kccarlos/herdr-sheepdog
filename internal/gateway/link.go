@@ -12,7 +12,6 @@ import (
 	"errors"
 	"math/rand/v2"
 	"net/http"
-	"net/url"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -20,6 +19,7 @@ import (
 
 	"github.com/coder/websocket"
 
+	"github.com/kccarlos/herdr-sheepdog/internal/config"
 	"github.com/kccarlos/herdr-sheepdog/internal/factory"
 	"github.com/kccarlos/herdr-sheepdog/internal/logging"
 	"github.com/kccarlos/herdr-sheepdog/internal/mcp"
@@ -115,8 +115,8 @@ type waits struct {
 
 // New reads or makes the key and the list. It does not dial: Run does.
 func New(c Config) (*Link, error) {
-	u, err := url.Parse(c.URL)
-	if err != nil || u.Scheme != "https" || u.Host == "" || strings.Trim(u.Path, "/") != "" || u.User != nil {
+	host := config.GatewayHost(c.URL)
+	if host == "" {
 		return nil, errors.New("gateway: the address must be https:// and a host name")
 	}
 	web := *cmp.Or(c.HTTP, http.DefaultClient) // our own copy: a redirect could lead back to this computer
@@ -125,9 +125,10 @@ func New(c Config) (*Link, error) {
 	if c.Wall == nil {
 		c.Wall = time.Now
 	}
-	l := &Link{c: c, host: strings.TrimSuffix(strings.ToLower(u.Host), ":443"), // as the gateway signs it
+	l := &Link{c: c, host: strings.TrimSuffix(host, ":443"), // as the gateway signs it
 		path: filepath.Join(c.DataDir, "assistants.json"), kick: make(chan struct{}, 1), busy: make(chan struct{}, maxAtOnce), up: make(chan struct{}),
 		asks: map[string]*ask{}, calls: map[string][]time.Time{}, scolded: map[string]time.Time{}}
+	var err error
 	if l.key, err = loadKey(filepath.Join(c.DataDir, "tls", "gateway_key")); err != nil {
 		return nil, err
 	}

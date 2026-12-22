@@ -632,9 +632,16 @@ func TestRejectedDeepSeekKeyFix(t *testing.T) {
 	}
 }
 
+func TestAServerWritesNoLineOfItsOwn(t *testing.T) {
+	if s := (Result{Detail: "HTTP 500: a\x1b[2J\nok    brain", Fix: "b\U0000202e"}).Line(); strings.ContainsAny(s, "\x1b\n\U0000202e") {
+		t.Errorf("%q", s)
+	}
+}
+
 func TestCheckGateway(t *testing.T) {
 	const good = `{"ok":true,"version":"0.1.0"}`
-	for body, want := range map[string]Status{good: OK, `{"ok":false,"version":"0.1.0"}`: Warn, "This gateway is not set up": Fail, "{}": Fail, "elsewhere": Fail} {
+	for body, want := range map[string]Status{good: OK, `{"ok":false,"version":"0.1.0"}`: Warn, "This gateway is not set up": Fail, "{}": Fail, "elsewhere": Fail,
+		`{"ok":true,"version":"1\nok    brain"}`: Fail} {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if r.URL.Path != "/v1/health" {
 				_, _ = w.Write([]byte(good)) // what a redirect leads to

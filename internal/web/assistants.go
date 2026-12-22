@@ -34,6 +34,10 @@ func (s *Server) handleAssistants(action string) http.HandlerFunc {
 
 func (s *Server) assistants(w http.ResponseWriter, r *http.Request, action string) {
 	l := s.deps.Assistants
+	if l == nil && s.deps.AssistantsDamaged {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"code": "files_damaged", "error": "the key or the list of your assistants on this computer cannot be used: run sheepdog doctor there, it names the file"})
+		return
+	}
 	if l == nil {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"code": "off", "error": "assistants on the web are off (assistants.gateway_url)"})
 		return

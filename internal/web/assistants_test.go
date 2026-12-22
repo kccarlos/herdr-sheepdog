@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -31,10 +32,16 @@ func (f *fakeLink) Numbers(context.Context) (bool, error) {
 }
 func (f *fakeLink) Number(_ context.Context, n string) (string, error) {
 	f.did = append(f.did, "number "+n)
+	if n == "0" {
+		return "", gateway.ErrKey
+	}
 	return "wrong", nil
 }
 func (f *fakeLink) Disconnect(_ context.Context, id string) error {
 	f.did = append(f.did, "disconnect "+id)
+	if id == "unsaved" {
+		return errors.New("the disk is full")
+	}
 	return nil
 }
 
@@ -71,6 +78,8 @@ func TestAssistantsRoutes(t *testing.T) {
 		{"POST", "/api/assistants/open", `{"assistant":"other"}`, "open other", "not_found", 404},
 		{"POST", "/api/assistants/number", `{"number":"CANARY"}`, "number CANARY", "wrong", 200},
 		{"POST", "/api/assistants/numbers", "{}", "numbers", "gateway_away", 503},
+		{"POST", "/api/assistants/number", `{"number":"0"}`, "number 0", "key_refused", 503},
+		{"DELETE", "/api/assistants/unsaved", "", "disconnect unsaved", "the disk is full", 500},
 		{"DELETE", "/api/assistants/c1", "", "disconnect c1", "{}", 200},
 	}
 	for who, change := range map[string]func(*http.Request){"setup page": setup, "paired device": paired} {

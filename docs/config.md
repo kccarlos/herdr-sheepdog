@@ -554,7 +554,7 @@ no button to connect. For now the assistant can only ask for the status
 
 | Key | Env override | Default | Meaning |
 |---|---|---|---|
-| `assistants.gateway_url` | `SHEEPDOG_ASSISTANTS_GATEWAY_URL` | empty (off) | `https://` and the host name of the gateway your computer dials out to (your own copy of [gateway/](../gateway/README.md)). It dials only while a sign-in is open or an assistant is connected. Another address ends the connections made with the old one. `sheepdog doctor` checks that it answers. Restart the daemon after a change. |
+| `assistants.gateway_url` | `SHEEPDOG_ASSISTANTS_GATEWAY_URL` | empty (off) | `https://` and the host name of the gateway your computer dials out to (your own copy of [gateway/](../gateway/README.md)). It dials only while a sign-in is open or an assistant is connected. With the address emptied nothing dials, but the list of your assistants stays: the same address later brings them back. Another address ends the connections here, but the old gateway is not told: remove Sheepdog in the assistant too. `sheepdog doctor` checks that the gateway answers and that the key and the list can be read. Restart the daemon after a change. |
 
 ## `[push.apns]`
 

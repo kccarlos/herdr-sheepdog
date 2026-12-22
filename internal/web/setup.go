@@ -21,6 +21,7 @@ import (
 
 	"github.com/kccarlos/herdr-sheepdog/internal/brain"
 	"github.com/kccarlos/herdr-sheepdog/internal/config"
+	"github.com/kccarlos/herdr-sheepdog/internal/gateway"
 	"github.com/kccarlos/herdr-sheepdog/internal/onboard"
 	"github.com/kccarlos/herdr-sheepdog/internal/pair"
 	"github.com/kccarlos/herdr-sheepdog/internal/plans"
@@ -849,7 +850,7 @@ func (s *Server) handleSetupChecks(w http.ResponseWriter, r *http.Request) {
 		Endpoints: sd.Endpoints, ConfigPath: sd.ConfigPath, EnvPath: sd.EnvPath,
 		TailscaleFunnel: s.deps.TailscaleFunnel,
 	})
-	results = append(results, plans.Check(s.deps.Setup.Config.DataDir)...)
+	results = append(append(results, plans.Check(sd.Config.DataDir)...), gateway.Check(sd.Config)...)
 	out := make([]SetupCheck, 0, len(results))
 	for _, res := range results {
 		out = append(out, checkOf(res))

@@ -804,7 +804,8 @@ func TestAssistantsAreOffByDefault(t *testing.T) {
 	for _, c := range []struct {
 		url, list string
 		want      int
-	}{{"", listed, 503}, {"https://127.0.0.1:1", listed, 200}, {"https://127.0.0.1:1", "[{", 503}} {
+		body      string
+	}{{"", listed, 503, `"off"`}, {"https://127.0.0.1:1", listed, 200, "c1"}, {"https://127.0.0.1:1", "[{", 503, `"files_damaged"`}} {
 		cfg := testConfig(t)
 		cfg.Assistants.GatewayURL = c.url
 		list := filepath.Join(cfg.DataDir, "assistants.json")
@@ -817,6 +818,11 @@ func TestAssistantsAreOffByDefault(t *testing.T) {
 		done := make(chan error, 1)
 		go func() { done <- a.Run(ctx) }()
 		resp, err := http.Get(a.URL() + "/api/assistants")
+		if err == nil {
+			if b, _ := io.ReadAll(resp.Body); !strings.Contains(string(b), c.body) {
+				t.Errorf("%+v: %s", c, b)
+			}
+		}
 		if err == nil && c.want == 200 {
 			waitFor(t, 5*time.Second, func() bool {
 				return slices.ContainsFunc(a.elog.Tail(0), func(ev eventlog.Event) bool { return ev.Type == "mcp.link_down" })
