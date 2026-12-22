@@ -63,6 +63,7 @@ func TestAssistantStatusLeaksNothing(t *testing.T) {
 	rows := []state.Agent{row("p1"), row("p2"), row("p3"), row("p4"), row("p5")}
 	rows[0].Cwd = ""                                      // not known: its space's folder
 	rows[1].State, rows[1].Cwd = "blocked", "/CANARY/api" // not the space's folder
+	rows[1].Kind = "codex"                                // its title must stay out too
 	rows[2].Alias, rows[2].AliasAuto = "docs", false      // named by the person
 	rows[3].Labels, rows[3].AliasAuto, rows[3].State = map[string]string{"sheepdog.project": "shop", "sheepdog.role": "worker"}, false, "blocked"
 	rows[4].Kind = "" // a shell
@@ -108,7 +109,7 @@ place home folder false
 place x-[REDACTED] false
 place api false
 agent notes-app, Claude Code, 1 | notes-app working true
-agent api, Claude Code, 1 | api blocked true
+agent api, Codex, 1 | api blocked true
 agent docs | notes-app working true
 agent shop, Claude Code, 1 | shop blocked true
 waits an agent's question or approval | api

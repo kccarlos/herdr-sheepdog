@@ -57,7 +57,8 @@ func (v *assistantView) Status(ctx context.Context, _ mcp.Caller) (mcp.Status, e
 			out.Places[at[filepath.Clean(h.Folder)]].ProjectRunning = true
 		}
 	}
-	// Only what herdr says: looking into the folders could raise macOS's permission prompt.
+	// Only herdr's snapshot: this code opens no folder. herdr-core's own snapshot does look for
+	// .git and read HEAD in each space's folder, to name the space.
 	// Without herdr's answer (the mock, herdr down) an agent's own folder does.
 	if snap, err := v.snapshot(ctx); err == nil {
 		for _, w := range snap.Workspaces {
