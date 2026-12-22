@@ -105,6 +105,9 @@ type providerDown struct {
 	Reason string
 	// Problem is the account problem behind it (every mark is one).
 	Problem AccountProblem
+	// Daily is the provider's error when its daily quota is used up: until
+	// Until the provider is not asked, and this is its answer (dailyQuota).
+	Daily error
 }
 
 // failoverState is the run's record of failovers away from the selected
@@ -220,31 +223,52 @@ func refusedCode(err error) int {
 }
 
 // markDown leaves provider out of failover, and routes turns around it
-// when it is the selected one, for providerDownFor (brain.provider_down),
+// when it is the selected one, for providerDownFor, or until the reset of a
+// used-up daily quota when that is known (brain.provider_down),
 // and records the account problem p behind it (noteAccount). t is the
 // turn that found it, nil for the compaction.
 func (b *Brain) markDown(t *turn, provider, model string, p AccountProblem, err error) {
+	now := b.cfg.Now()
+	d := providerDown{Until: now.Add(providerDownFor), Reason: oneLine(err.Error()), Problem: p}
+	reset, daily := quotaReset(provider, err, now)
+	if daily {
+		d.Until, d.Daily = reset, err
+	}
 	b.mu.Lock()
-	until := b.cfg.Now().Add(providerDownFor)
 	if b.down == nil {
 		b.down = map[string]providerDown{}
 	}
-	b.down[provider] = providerDown{Until: until, Reason: oneLine(err.Error()), Problem: p}
+	b.down[provider] = d
 	b.mu.Unlock()
 	b.log.Log(logSource, "brain.provider_down", "", map[string]any{
-		"provider": provider, "model": model, "problem": string(p), "error": err.Error(), "until": until.UTC().Format(time.RFC3339), "for_s": int(providerDownFor.Seconds()),
+		"provider": provider, "model": model, "problem": string(p), "error": err.Error(), "until": d.Until.UTC().Format(time.RFC3339), "for_s": int(d.Until.Sub(now).Seconds()),
 	})
-	b.noteAccount(t, provider, model, p)
+	b.noteAccount(t, provider, model, p, reset)
+}
+
+// dailyQuota is the error of provider's used-up daily quota, nil when it
+// may be asked: every request before the reset would fail the same way.
+func (b *Brain) dailyQuota(provider string) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if !b.isDownLocked(provider) {
+		return nil
+	}
+	return b.down[provider].Daily
 }
 
 // noteAccount records account problem p of provider (an orchestrator
-// provider) in the shared set. When it is news, it is logged
+// provider) in the shared set, with the time its daily quota resets (zero
+// when that is not the problem or not known). When it is news, it is logged
 // (brain.account_problem) and told once: after the turn t (tellAccount),
 // or at once when there is no turn. Information only: what the
 // orchestrator does next is unchanged.
-func (b *Brain) noteAccount(t *turn, provider, model string, p AccountProblem) {
+func (b *Brain) noteAccount(t *turn, provider, model string, p AccountProblem, reset time.Time) {
 	_, _, _, backup := b.failoverTarget(provider, model)
 	a := newAccountAlert(RoleOrchestrator, provider, b.serviceOf(provider), p, backup)
+	if !reset.IsZero() {
+		a = a.untilReset(b.serviceOf(provider), reset, backup)
+	}
 	if !b.accounts.Report(a) {
 		return
 	}
@@ -449,6 +473,9 @@ func (b *Brain) onFailingStreak(provider string) bool {
 // bounds the chain. When a target exists, the first attempt leaves
 // failoverReserve of the turn's deadline for the retry (firstAttempt).
 func (b *Brain) generateStep(ctx context.Context, t *turn, step int, msgs []Message, cfg *genai.GenerateContentConfig) (*genai.GenerateContentResponse, json.RawMessage, error) {
+	if err := b.dailyQuota(t.provider); err != nil {
+		return nil, nil, err // routeAroundDown found no backup
+	}
 	actx := ctx
 	if !t.failedOver {
 		var cancel context.CancelFunc
@@ -564,6 +591,9 @@ func (b *Brain) generateSummary(ctx context.Context, contents []*genai.Content, 
 			tried = append(tried, provider)
 			provider, model, impl = to, toModel, toImpl
 		}
+	}
+	if err := b.dailyQuota(provider); err != nil {
+		return nil, err
 	}
 	actx, cancel := b.firstAttempt(ctx, provider, model, tried...)
 	defer cancel()
