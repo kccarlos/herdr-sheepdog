@@ -178,21 +178,21 @@ Cloudflare account, or build the app under your own Apple team and set
 ([Notifications](phone.md#notifications)). `push.mode = "off"`
 sends nothing.
 
-## Assistants on the web
+## AI personal assistants
 
-An assistant on the web, such as Claude, reaches your computer through a gateway
-on Cloudflare. The project runs one; you can run
+An AI personal assistant, such as Claude on the web, reaches your computer
+through a gateway on Cloudflare. The project runs one; you can run
 [your own](config.md#assistants). Your computer opens a link to it only while you
-connect an assistant or have one connected.
+connect an AI personal assistant or have one connected.
 
 **Unlike the push relay, the gateway can read what passes through it:** what the
 assistant asks, the plans it sends and what your computer answers
-([the rows about assistants](#what-goes-to-which-provider)). It passes them on
+([the rows about AI personal assistants](#what-goes-to-which-provider)). It passes them on
 and does not store or log them.
 
 | The gateway stores | Until |
 |---|---|
-| This computer's name (on a Mac often your first name) and its id, which assistant you connected and when, and the sign-in records, with tokens only as hashes | You disconnect, or the connection is unused for 90 days |
+| This computer's name (on a Mac often your first name) and its id, which AI personal assistant you connected and when, and the sign-in records, with tokens only as hashes | You disconnect, or the connection is unused for 90 days |
 | An open sign-in, and counts for its limits | They expire: minutes to a day, then deleted within about a day |
 | The id of a connection blocked for abuse | 90 days after you disconnect it |
 

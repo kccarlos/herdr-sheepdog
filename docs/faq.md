@@ -86,8 +86,8 @@ not leave to it.
 agents' text goes to the orchestrator model that reads it. There is no
 telemetry ([privacy.md](privacy.md)).
 
-**Can I ask Claude about my agents?** Yes, and hand it plans that you then
-start ([assistants.md](assistants.md)).
+**Can I use my AI personal assistant with it?** Yes: ask Claude on the web about
+your agents, and have it send plans that you start ([assistants.md](assistants.md)).
 
 **It talks too much, or too little.** Choose Quiet, Normal or Chatty: in the
 iPhone app under Settings ▸ Diagnostics ▸ Health, or as "reply style" in the

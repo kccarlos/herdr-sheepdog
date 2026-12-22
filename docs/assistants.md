@@ -1,10 +1,10 @@
-# Assistants
+# AI personal assistants
 
-**Ask Claude what your agents are doing, and hand it plans for them. You start each one.**
+**Ask Claude what your agents are doing, and let it send plans for them. You start each one.**
 
-Claude Code on the same computer connects without a gateway:
-[Ask from Claude Code](commands.md#ask-from-claude-code). This page is about
-Claude on the web.
+An AI personal assistant is one you already use elsewhere, such as Claude on the
+web. Claude Code on this computer is a coding agent and connects without a
+gateway: [Ask from Claude Code](commands.md#ask-from-claude-code).
 
 ## Connect Claude
 
@@ -35,7 +35,7 @@ Each computer is a connector of its own, with the computer's name.
   questions.
 
 What it asks and gets passes through a gateway that can read it but does not
-store it. [Privacy](privacy.md#assistants-on-the-web) says what the gateway keeps.
+store it. [Privacy](privacy.md#ai-personal-assistants) says what the gateway keeps.
 
 ## What it can never do
 
