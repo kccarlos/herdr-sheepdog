@@ -1419,7 +1419,7 @@ function startApp() {
   $('call').addEventListener('click', (e) => { if (e.timeStamp - state.calledAt < DOUBLE_TAP_MS) e.stopPropagation(); }, true);
   $('btn-try').addEventListener('click', () => { refreshAppState(); openEventsStream(); });
   fetch('/api/hello').then((r) => r.json()).then((h) => { state.host = h.computer?.name || ''; render(); }).catch(() => {});
-  const factory = createFactory({ state, read, authedFetch, authDeps, tell: (text) => ui.tell(text), changed: () => render() });
+  const factory = createFactory({ state, read, authedFetch, authDeps, tell: (text) => ui.tell(text), fail: showError, changed: () => render() });
   ui = createUI({ state, approvals, openCard, say, loadOlder, retry: retryTyped, factory });
   loadConversation();
   wireHold();

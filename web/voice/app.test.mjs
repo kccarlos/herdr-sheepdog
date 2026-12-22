@@ -16,7 +16,7 @@ const el = () => {
 const key = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
 let boots = 0;
 
-async function boot(t, origin, { saved = true, questions = 1, turn = [200, { reply: 'Two agents work.' }], ua = '', stored = {} } = {}) {
+async function boot(t, origin, { saved = true, questions = 1, turn = [200, { reply: 'Two agents work.' }], ua = '', stored = {}, wide = false } = {}) {
   const els = {}, calls = [], sent = [], answers = [], waits = [], asks = [], sockets = [], keys = [], net = {}, asked = Array.from({ length: questions }, (_, i) => ({ id: 'fask-' + i, kind: 'answer_prompt', question: 'Release?', options: [{ index: 1, label: 'Allow release' }] }));
   let session = false;
   (els['auth-gate'] = el()).classList.add('hidden');
@@ -39,7 +39,7 @@ async function boot(t, origin, { saved = true, questions = 1, turn = [200, { rep
     if (url.startsWith('/api/conversation')) return reply(200, { items: net.items || [], next_before: net.before });
     if (url.startsWith('/api/events')) return reply(200, net.events || []);
     if (url === '/api/feedback') return (net.marks ||= []).push(JSON.parse(init.body)), reply(200, {});
-    if (url.startsWith('/api/factory/projects/')) return (init.method === 'POST' ? ((net.posts ||= []).push([url.slice(22), JSON.parse(init.body), init.headers['Idempotency-Key']]), session || net.paired ? reply(...(net.factory || [200, { ok: true }])) : reply(403, { code: 'proof_required', error: 'proof_required' })) : reply(200, { tasks: net.tasks || [] }));
+    if (url.startsWith('/api/factory/projects/')) return (init.method === 'POST' ? ((net.posts ||= []).push([url.slice(22), JSON.parse(init.body), init.headers['Idempotency-Key']]), session || net.paired ? reply(...(net.factory || [200, { ok: true }])) : reply(403, { code: 'proof_required', error: 'proof_required' })) : net.graph ? net.graph(url).then((tasks) => reply(200, { tasks })) : reply(200, { tasks: net.tasks || [] }));
     if (url === '/api/state') return reply(200, { factory: net.projects, questions: [...asked], voice: { mode: 'gemini', client: { platform: 'ios' } } });
     if (url === '/api/hello') return reply(200, { computer: { id: 'D1' } });
     if (url === '/api/auth/challenge') return reply(200, { daemon_id: 'D1', nonce: 'n' });
@@ -58,11 +58,13 @@ async function boot(t, origin, { saved = true, questions = 1, turn = [200, { rep
   }); });
   let handle;
   const win = Object.defineProperty(el(), 'sheepdogVoice', { get: () => handle, set: (v) => { handle = v; changed(); } });
-  const at = new URL(origin + '/voice'), move = (_, __, url) => { at.href = new URL(url, at).href; };
-  const stand = { document: doc, window: win, location: at, history: { pushState: move, replaceState: move }, indexedDB: idb, localStorage: { getItem: (k) => stored[k], setItem: (k, v) => { stored[k] = v; } }, fetch, EventSource: class { constructor() { this.on = {}; net.EventSource = this; } addEventListener(e, f) { this.on[e] = f; } close() {} }, WebSocket, AudioWorkletNode: class { constructor() { Object.assign(this, node()); } },
-    navigator: { userAgent: ua, maxTouchPoints: 0, mediaDevices: { getUserMedia } }, setInterval: (f, ms) => { if (ms === 100) net.tick = f; return 0; }, setTimeout: (f, ms) => (ms > 1000 ? 0 : setImmediate(f)), // no test waits for a clock
+  const at = new URL(origin + '/voice'), move = (state, _, url) => { at.href = new URL(url, at).href; return [state, at.href]; };
+  const pages = [[null, at.href]], past = { get state() { return pages.at(-1)[0]; }, pushState: (...a) => { pages.push(move(...a)); }, replaceState: (...a) => { pages[pages.length - 1] = move(...a); }, back() { this.go(-1); }, go(by) { pages.length += by; at.href = pages.at(-1)[1]; win.on.popstate({}); } };
+  const stand = { document: doc, window: win, location: at, history: past, indexedDB: idb, localStorage: { getItem: (k) => stored[k], setItem: (k, v) => { stored[k] = v; } }, fetch, EventSource: class { constructor() { this.on = {}; net.EventSource = this; } addEventListener(e, f) { this.on[e] = f; } close() {} }, WebSocket, AudioWorkletNode: class { constructor() { Object.assign(this, node()); } },
+    navigator: { userAgent: ua, maxTouchPoints: 0, mediaDevices: { getUserMedia } }, setInterval: (f, ms) => { if (ms === 100) net.tick = f; return 0; }, setTimeout: (f, ms) => (ms > 1000 ? (ms === 3000 && (net.held = f), 0) : setImmediate(f)), // no test waits for a clock
     AbortSignal: { timeout() { const c = new AbortController(); waits.push(() => c.abort(new DOMException('late', 'TimeoutError'))); return c.signal; } } };
   win.AudioContext = AudioContext;
+  win.matchMedia = () => ({ matches: wide });
   const before = Object.keys(stand).map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)]);
   t.after(() => before.forEach(([k, d]) => (d ? Object.defineProperty(globalThis, k, d) : delete globalThis[k])));
   for (const [k, value] of Object.entries(stand)) Object.defineProperty(globalThis, k, { value, configurable: true, writable: true });
@@ -599,4 +601,122 @@ test('nothing is drawn anew under a finger: its tap would be lost', async (t) =>
   window.on.pointerup({});
   await page.settled();
   assert.match(page.body(), /Tags/);
+});
+
+test('a press whose end never comes does not hold the page: a menu took it, or a few seconds went by', async (t) => {
+  for (const end of [() => window.on.contextmenu({}), (page) => page.net.held()]) {
+    const page = await inProject(t);
+    page.els['app-main'].on.pointerdown({ target: { closest: () => ({}) } });
+    page.net.projects = [{ ...page.net.projects[0], goal: 'Tags' }];
+    page.look();
+    await page.settled();
+    assert.match(page.body(), /Search/);
+    end(page);
+    await page.settled();
+    assert.match(page.body(), /Tags/);
+  }
+});
+
+test('beside an open project, a tap on another question leaves the project and shows it', async (t) => {
+  const page = await inProject(t, { wide: true });
+  const ask = (id, project) => page.asked.push({ id, kind: 'answer_prompt', question: id + '?', factory: { project }, options: [{ index: 1, label: 'Yes' }] });
+  ['notes', 'shop', 'notes'].forEach((p, i) => ask('q' + i, p));
+  page.look();
+  await page.settled();
+  assert.match(card(page), /q0\?/);
+  page.click({ pick: 'q2' }); // its own second question: the project stays
+  assert.match(card(page), /q2\?/);
+  assert.equal(location.hash, '#factory/notes');
+  page.click({ pick: 'q1' });
+  assert.match(card(page), /q1\?/);
+  assert.equal(location.hash, '');
+  page.press('1', { timeStamp: performance.now() + 5000 });
+  await page.until(() => /approval-outcome/.test(card(page)));
+  assert.deepEqual([...new Set(page.answers)], ['q1']);
+});
+
+test('Back from a project goes to the screen it was opened from', async (t) => {
+  const page = await inProject(t);
+  const back = () => page.els['app-main'].on.click({ target: { closest: (s) => (s === 'button' ? { id: 'factory-back', dataset: { go: 'now' }, closest: () => null } : null) } });
+  const seen = [];
+  back(); seen.push(location.hash);
+  page.click({ go: 'factory' });
+  page.click({ project: 'shop' });
+  back(); seen.push(location.hash);
+  back(); seen.push(location.hash);
+  page.click({ go: 'factory' });
+  page.click({ project: 'shop' });
+  page.click({ go: 'now' }); seen.push(location.hash, history.state); // past the list, not onto it
+  assert.deepEqual(seen, ['', '#factory', '', '', null]);
+});
+
+test('a request that failed after its page was left is shown where the person is', async (t) => {
+  const page = await inProject(t);
+  page.net.paired = page.net.hangs = true;
+  page.act('goal');
+  await page.submit('Add tags');
+  page.els['factory-ask'].close();
+  page.click({ go: 'now' });
+  page.waits.forEach((over) => over());
+  await page.settled();
+  assert.match(page.els.error.textContent, /^notes: .*did not answer/);
+  assert.equal(page.els.error.classList.contains('hidden'), false);
+});
+
+test('one press sends once, and its answer closes no later dialog', async (t) => {
+  const page = await inProject(t);
+  page.net.paired = true;
+  let answer;
+  page.net.factory = null;
+  page.act('goal');
+  page.els['factory-words'].value = 'Add tags';
+  page.net.graph = () => new Promise((resolve) => { answer = resolve; });
+  page.submit();
+  page.submit();
+  page.els['factory-ask'].open = false;
+  page.act('stop');
+  await page.settled();
+  assert.deepEqual(page.net.posts.map(([path]) => path), ['start']);
+  assert.equal(page.els['factory-ask'].open, true);
+  answer?.([]);
+});
+
+test('the tasks of one project never show under another', async (t) => {
+  const page = await inProject(t);
+  const reads = {};
+  page.net.graph = (url) => new Promise((resolve) => { reads[url.split('/')[4]] = resolve; });
+  page.look();
+  await page.settled();
+  page.click({ project: 'shop' });
+  reads.notes([{ ref: 'A', title: 'Of notes', stage: 'working' }]);
+  await page.settled();
+  assert.doesNotMatch(page.body(), /Of notes/);
+  reads.shop([{ ref: 'B', title: 'Of shop', stage: 'working' }]);
+  await page.settled();
+  assert.match(page.body(), /Of shop/);
+});
+
+test('a folder that already is a project is named before its goal is replaced, and a done start leaves the fields empty', async (t) => {
+  const page = await inProject(t);
+  page.net.paired = true;
+  page.act('start');
+  page.els['factory-folder'].value = '/';
+  page.els['factory-path'].value = '/r/shop/';
+  await page.submit('Sell');
+  assert.match(page.out(), /already is the project shop/);
+  await page.submit(undefined, 5200); // the second tap of a double tap
+  assert.equal(page.net.posts, undefined);
+  await page.submit(undefined, 9000);
+  assert.deepEqual(page.net.posts.map(([, body]) => body), [{ folder: '/r/shop/', goal: 'Sell' }]);
+  assert.deepEqual([page.els['factory-path'].value, page.els['factory-folder'].value], ['', '']);
+});
+
+test('a folder that does not exist is said in one line', async (t) => {
+  const page = await inProject(t);
+  page.net.paired = true;
+  page.net.factory = [400, { error: 'x', results: [{ name: 'start folder', status: 'fail', detail: 'This folder does not exist' }] }];
+  page.act('start');
+  page.els['factory-folder'].value = '/r/gone';
+  await page.submit('Build it');
+  assert.equal(page.out(), '<p class="bad">This folder does not exist</p>');
 });
