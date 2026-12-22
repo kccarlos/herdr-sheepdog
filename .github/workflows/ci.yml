@@ -138,7 +138,7 @@ jobs:
           version: v2.13
       # Runs when the lint step failed too, so one run reports both.
       - if: ${{ !cancelled() && needs.changes.outputs.code == 'true' }}
-        run: go vet ./...
+        run: go vet ./... ./no-such-package
 
   eval:
     needs: changes
