@@ -291,6 +291,7 @@ type FactoryAsk struct {
 	Project     string `json:"project"`
 	Task        string `json:"task,omitempty"`
 	Kind        string `json:"kind"`
+	AskedBy     string `json:"asked_by,omitempty"`
 	ProjectName string `json:"-"`
 }
 

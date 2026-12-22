@@ -656,6 +656,8 @@ struct SessionChrome: ViewModifier {
             NewShellSheet().presentationSizing(.form)
         case .newFactoryProject:
             FactoryNewProjectSheet().presentationSizing(.form)
+        case let .plan(id, computerID):
+            PlanSheet(planID: id, computerID: computerID).presentationSizing(.page)
         case .spaces:
             SpacesSheet().presentationSizing(.form)
         case .connection:

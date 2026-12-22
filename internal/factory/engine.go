@@ -704,6 +704,9 @@ func (e *Engine) passProject(ctx context.Context, id string, _ ...bool) {
 			}
 		}
 		yieldIDs := flow.YieldSlots(len(refused), running, len(granted), s.Settings.MaxRunning, s.Tasks, obsFacts, workerState, s.Asks, s.Settings, now)
+		cards := flow.RunningTasks(slices.DeleteFunc(slices.Clone(s.Tasks), func(t flow.Task) bool { return !flow.WorkerCardOpen(s.Asks, t.ID) }), workerState)
+		cause := map[bool]string{true: "1 task waits", false: fmt.Sprintf("%d tasks wait", cards)}[cards == 1] + " for your answer; nothing else can start"
+		e.reconcileAlertLocked(id, &s, flow.AlertOwnerAsks, len(refused) > 0 && cards > 0 && cards == running, flow.Alert{Kind: flow.AlertOwnerAsks, Cause: cause, Fix: "answer the open questions", At: now, Rule: "slot"}, "slot", "")
 		e.observeNoPoolLocked(ctx, id, &s, obs, now)
 		ranTasks := false
 		for i := range s.Tasks {
@@ -884,6 +887,7 @@ func (e *Engine) passProjectRulesLocked(ctx context.Context, id string, s *flow.
 	if !e.cleanLocked(id) {
 		return
 	}
+	e.handOverAnswersLocked(id, s, now)
 	prReady, prWhy := false, ""
 	if n := len(s.Project.PlanReviews); (n == 0 || !s.Project.PlanReviews[n-1].Accepted.IsZero()) && slices.ContainsFunc(s.Tasks, func(t flow.Task) bool { return !flow.Ended(t) && t.Unreviewed }) {
 		prReady, prWhy = e.planReviewerReady(ctx, *s)
@@ -894,7 +898,7 @@ func (e *Engine) passProjectRulesLocked(ctx context.Context, id string, s *flow.
 		e.planReady.Delete(id)
 	}
 	match := func(rows []flow.Row[flow.ProjectIn]) (flow.Row[flow.ProjectIn], flow.Decision) {
-		return flow.FirstMatch(rows, flow.ProjectIn{Project: s.Project, Tasks: s.Tasks, Settings: s.Settings, Now: now, CoordFallbackReady: e.passCoordFallback, PlanReviewerReady: prReady, PlanRun: append(planRun, flow.Run{})[0]})
+		return flow.FirstMatch(rows, flow.ProjectIn{Project: s.Project, Tasks: s.Tasks, Asks: s.Asks, Settings: s.Settings, Now: now, CoordFallbackReady: e.passCoordFallback, PlanReviewerReady: prReady, PlanRun: append(planRun, flow.Run{})[0]})
 	}
 	if r, d := match(flow.CoordRows); len(d.Asked) > 0 && d.Asked[0] == flow.AskCoordDialogStuck {
 		s.Project.CoordDialogStucks++
@@ -1380,7 +1384,7 @@ func (e *Engine) startCoordLocked(ctx context.Context, id string, s *flow.State,
 	adopt, bin := s.Project.Run == nil || s.Project.Run.State != flow.PhaseEnded, cmp.Or(e.Bin, "sheepdog")
 	if !adopt {
 		stopped := e.stopCoordWithBackoffLocked(ctx, id, s, now, true)
-		r, d := flow.FirstMatch(flow.CoordRows, flow.ProjectIn{Project: s.Project, Tasks: s.Tasks, Settings: s.Settings, Now: now, CoordFallbackReady: e.passCoordFallback})
+		r, d := flow.FirstMatch(flow.CoordRows, flow.ProjectIn{Project: s.Project, Tasks: s.Tasks, Asks: s.Asks, Settings: s.Settings, Now: now, CoordFallbackReady: e.passCoordFallback})
 		if !stopped {
 			e.logProjectWaitLocked(id, s, r.ID, "waiting", d.Why, r.ID+":"+d.Why)
 			return
@@ -2130,8 +2134,12 @@ func (e *Engine) execNewAttempt(ctx context.Context, id string, s *flow.State, t
 	defer cancel()
 	wt, err := e.git.NewWorktree(gctx, s.Project.Folder, e.Paths.Worktree(id, t.ID, n), tag, t.Title)
 	if err == nil {
+		var held []string // an answer the last attempt's worker never got
+		if n := len(t.Attempts); n > 0 {
+			held = slices.DeleteFunc(slices.Clone(t.Attempts[n-1].Held), func(m string) bool { return !strings.HasPrefix(m, ownerAnswerPrefix) })
+		}
 		t.Acts = slices.DeleteFunc(t.Acts, func(a flow.Act) bool { return a.Key == flow.AskNewAttempt && a.Result == "failed" })
-		t.Attempts = append(t.Attempts, flow.Attempt{BaseCommit: wt.BaseCommit, Branch: wt.Branch, Worktree: wt.Path, Ready: []flow.Ready{}, Rounds: []flow.Round{}, Accepts: []flow.Accept{}, Acts: []flow.Act{},
+		t.Attempts = append(t.Attempts, flow.Attempt{Held: held, BaseCommit: wt.BaseCommit, Branch: wt.Branch, Worktree: wt.Path, Ready: []flow.Ready{}, Rounds: []flow.Round{}, Accepts: []flow.Accept{}, Acts: []flow.Act{},
 			SizeCap: s.Settings.SizeCapFactor * t.EstimateLines})
 	}
 	return "new attempt " + wt.Branch, false, err

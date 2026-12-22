@@ -22,6 +22,7 @@ type ProjectIn struct {
 	Settings
 	Now                time.Time
 	CoordFallbackReady bool // J5: another configured coordinator candidate has a positive sign-in check
+	Asks               []Ask
 	PlanReviewerReady  bool // J16: a plan_reviewer candidate currently resolves
 	PlanRun            Run  // J15: observed state of the active plan_reviewer run
 }
@@ -32,8 +33,10 @@ func AllTasksEnded(tasks []Task) bool {
 }
 
 // ProjectFinished reports whether J4's finished condition holds (design.md section 6).
-func ProjectFinished(p Project, tasks []Task) bool {
-	return AllTasksEnded(tasks) && !p.NewGoal && (p.Finished || len(p.Wakes) == 0 && len(p.CoordWakesInFlight) == 0)
+// A worker's open owner ask keeps the project open: finishing would close it.
+func ProjectFinished(p Project, tasks []Task, asks ...Ask) bool {
+	waits := slices.ContainsFunc(asks, func(a Ask) bool { return WorkerCardOpen(asks, a.Task) })
+	return AllTasksEnded(tasks) && !p.NewGoal && (p.Finished || !waits && len(p.Wakes) == 0 && len(p.CoordWakesInFlight) == 0)
 }
 
 // HasNewGoalWake reports whether wakes contains the project-level new_goal wake.
@@ -99,6 +102,9 @@ func (in ProjectIn) coordError() bool {
 	return in.idle() && in.Run.Status == "error" && (in.CoordErrorAt.IsZero() || in.Run.Turn > in.CoordErrorTurn)
 }
 func (in ProjectIn) heartbeatDue() bool {
+	if AllTasksEnded(in.Tasks) && !in.NewGoal { // only an owner's answer is awaited, and that wakes by itself
+		return false
+	}
 	return in.past(in.CoordLastWakeAt, in.HeartbeatMinutes) || in.CoordLastWakeAt.IsZero() && in.Run != nil && in.past(in.Run.StartedAt, in.HeartbeatMinutes)
 }
 
@@ -192,7 +198,7 @@ var CoordRows = []Row[ProjectIn]{
 		a := StoppingAlert(in.Alerts)
 		return pdec("Stopped: " + cmp.Or(a.Fix, a.Cause))
 	}),
-	prow("J4", "none", "finished", func(in ProjectIn) bool { return ProjectFinished(in.Project, in.Tasks) }, func(in ProjectIn) Decision {
+	prow("J4", "none", "finished", func(in ProjectIn) bool { return ProjectFinished(in.Project, in.Tasks, in.Asks...) }, func(in ProjectIn) Decision {
 		if !in.alive() || !in.idle() {
 			return pdec(map[bool]string{true: "Finished: all tasks ended", false: "Finished: waiting for coordinator to finish final journal line"}[!in.alive()])
 		}

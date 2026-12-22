@@ -56,11 +56,19 @@ public struct FactoryAskMeta: Codable, Equatable, Sendable {
     public var project: String
     public var task: String?
     public var kind: String
+    /// The role that asks (`worker`, `coordinator`); nil from an older daemon.
+    public var askedBy: String?
 
-    public init(project: String, task: String? = nil, kind: String) {
+    enum CodingKeys: String, CodingKey {
+        case project, task, kind
+        case askedBy = "asked_by"
+    }
+
+    public init(project: String, task: String? = nil, kind: String, askedBy: String? = nil) {
         self.project = project
         self.task = task
         self.kind = kind
+        self.askedBy = askedBy
     }
 }
 
@@ -531,7 +539,7 @@ extension DaemonClient {
     public func resumeFactory(folder: String, goal: String) async throws { try await startFactory(folder: folder, goal: goal) }
     public func stopFactory(projectID: String) async throws { try await factoryPost("/api/factory/projects/stop", ["project": projectID]) }
 
-    private func factoryPathSegment(_ id: String) -> String {
+    func factoryPathSegment(_ id: String) -> String {
         let allowed = CharacterSet.urlPathAllowed.subtracting(CharacterSet(charactersIn: "/%?#"))
         return id.addingPercentEncoding(withAllowedCharacters: allowed) ?? id
     }
@@ -557,7 +565,7 @@ extension DaemonClient {
         try await factoryReply(type, request: request(encodedPath: encodedPath), what: what)
     }
 
-    private func factoryReply<T: Decodable>(
+    func factoryReply<T: Decodable>(
         _ type: T.Type, request: URLRequest, what: String, structuredRefusal: Bool = false
     ) async throws -> T {
         let (data, response) = try await perform(request)
