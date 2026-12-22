@@ -32,3 +32,10 @@ test('a screen that breaks says so and throws nothing, so the call goes on', (t)
   put(el, () => 'fine');
   assert.equal(el.innerHTML, 'fine');
 });
+
+test('an agent that waits without a card says where to answer, not only what it asked', () => {
+  const agent = (more) => nowList({ app: { agents: [{ pane_id: 'p', alias: 'billing', attention: { group: 'needs_you' }, ...more }] } });
+  assert.match(agent({ state: 'blocked', last_block: { question: 'Run it?' } }), /at the computer.*Answer in its terminal: Run it\?/);
+  assert.doesNotMatch(agent({ state: 'blocked', last_block: { question: 'Run it?', answered: true } }), /Run it/);
+  assert.doesNotMatch(agent({ state: 'idle', last_task: 'Fix it' }), /Answer in its terminal/); // its terminal shows an error
+});

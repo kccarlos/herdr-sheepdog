@@ -8,6 +8,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/kccarlos/herdr-sheepdog/internal/onboard"
 )
 
 // repoRoot walks up from the test's directory to the one holding go.mod.
@@ -159,6 +161,19 @@ func TestMarkdownLinks(t *testing.T) {
 		}
 	}
 	t.Logf("checked %d Markdown files, %d broken links", len(files), bad)
+}
+
+// sheepdog doctor links to these headings: renaming one breaks the link.
+func TestDoctorHelpHeadings(t *testing.T) {
+	md, err := os.ReadFile(filepath.Join(repoRoot(t), "docs", "troubleshooting.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, a := range onboard.HelpAnchors {
+		if !anchors(string(md))[a] {
+			t.Errorf("check %q: docs/troubleshooting.md has no heading #%s", name, a)
+		}
+	}
 }
 
 // TestUserDocsStayOutOfDev keeps the user docs readable on their own: a page

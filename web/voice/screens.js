@@ -50,7 +50,9 @@ export const otherQuestions = (cards) => cards.map(({ pending: q }) => `<button 
 const LOOK = { needs_you: ['b', 'ask'], working: ['w', 'work'], done: ['d', 'check'], not_running: ['', 'off'] };
 
 function agentRow(a, group, now) {
-  const what = [a.current_task, group === 'needs_you' && a.last_block?.question, a.last_task, a.last_result?.spoken].map((s) => String(s || '').trim()).find(Boolean);
+  // Here only when no card asks for it: Sheepdog cannot send this answer.
+  const asks = group === 'needs_you' && a.state === 'blocked' && `Answer in its terminal${a.last_block?.question && !a.last_block.answered ? `: ${a.last_block.question}` : ''}`;
+  const what = [asks, a.current_task, a.last_task, a.last_result?.spoken].map((s) => String(s || '').trim()).find(Boolean);
   const unread = group === 'done' && a.attention?.unread;
   return `<div class="row${unread ? ' new' : ''}">${avatar(...LOOK[group])}<div class="grow"><div class="l1"><b class="cut">${esc(nameOf(a))}</b>${unread ? '<span class="sr">New.</span>' : ''}<time>${ago(a.state_since, now)}</time></div><div class="mu cut">${esc(what || a.workspace_label || '')}</div></div></div>`;
 }
@@ -69,7 +71,7 @@ export function nowList({ app, asked, last, others = '', now }) {
   const projects = (app.factory || []).filter((p) => p.state !== 'finished');
   const empty = !(app.agents || []).length && !(app.factory || []).length;
   return others
-    + section('Needs you', 'needs_you')
+    + section('Needs you at the computer', 'needs_you')
     + `<button class="row first" data-go="chat">${avatar('s', 'dog')}<span class="grow"><span class="l1"><b>Conversation</b><time>${last ? esc(last.time || 'now') : ''}</time></span><span class="mu cut">${esc(last ? last.text : 'Ask what is going on')}</span></span></button>`
     + section('Working', 'working')
     + (projects.length ? h2('Factory') + projects.map(projectRow).join('') : '')
