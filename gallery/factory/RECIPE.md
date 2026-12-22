@@ -16,7 +16,7 @@ One pane on the `chrome` background, the whole tab.
 4. **A project's board**, after pressing its card: **‹** back, the name and its state pill, the status line, the goal, then the buttons **Graph** (two tasks or more, on a herdr-app that can draw lines), **Project settings**, **History**, **Show the coordinator**, and **Resume**, **New goal** or **Stop** as the state allows. Under them one card with the tasks grouped by stage (building, in review, waiting on CI, needs you in amber), then **not started** and **done**, each folded with a count. A task row is its id, its title and why it is where it is.
 5. **A task's page**, after pressing a row: **‹**, its id and title, its stage, what it waits on and its review rounds, **Show the worker** while one runs, then cards for its steps, the last decision, the brief and the log for this task.
 
-The daemon down: "The Sheepdog daemon isn't running" with `sheepdog start`, **Start Sheepdog** and **Run setup**.
+The daemon down: "The Sheepdog daemon isn't running" with `sheepdog start`, **Start Sheepdog** and **Run setup**; with no `sheepdog` program, "Sheepdog isn't installed on this computer" with **Set up with an agent** and **Install Sheepdog**.
 
 ## How it behaves
 
@@ -34,7 +34,7 @@ The daemon down: "The Sheepdog daemon isn't running" with `sheepdog start`, **St
 
 ## Watch out
 
-- **Adding it: `sheepdog` comes first.** Alone it only says the daemon isn't running. Run `sheepdog status`; if there is no such program, have the person install it in their own terminal: `curl -fsSL https://raw.githubusercontent.com/kccarlos/herdr-sheepdog/main/scripts/install.sh | sh`.
+- **Adding it: `sheepdog` comes first.** Without it the mod says "Sheepdog isn't installed on this computer" and offers to set it up. Run `sheepdog status`; if there is no such program, have the person install it in their own terminal: `curl -fsSL https://raw.githubusercontent.com/kccarlos/herdr-sheepdog/main/scripts/install.sh | sh`.
 - **A taken `mods/sheepdog-factory/` is this same mod**, from `sheepdog setup` or an earlier copy; keep the name. After copying, have the person run `sheepdog setup`: it brings the folder to the daemon's version and records it, and the daemon then keeps it current. A renamed copy is never updated.
 - **With the voice panel installed too**, the panel's Factory tab becomes **Factory ↗** and opens this tab instead of drawing the board twice.
 - The factory itself needs a GitHub repo with a pull-request CI workflow and an agent CLI (Claude Code, Codex or Antigravity) signed in; `sheepdog factory doctor <folder>` checks them.

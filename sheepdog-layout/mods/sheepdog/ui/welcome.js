@@ -12,7 +12,7 @@ import { NEEDS } from "../model/welcome.js";
 const title = (t, text) => div().text_size(13.5).font_semibold().text_color(t.foreground).child(text);
 const text = (t, words) => div().text_size(12.5).text_color(t.muted).child(words);
 
-function card(t, id, heading, words, ...rest) {
+export function card(t, id, heading, words, ...rest) {
   return v_flex().id(id).w_full().p(14).gap(8).rounded(10).bg(t.raised).border(1).border_color(t.border).child(title(t, heading)).child(text(t, words)).children(rest);
 }
 

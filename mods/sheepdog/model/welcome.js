@@ -70,10 +70,9 @@ export function freshFolder(homeDir, taken) {
 // repository, or `fresh`: made for it); the message as the agent's first one
 // (its task), or behind its flag.
 export const whereOf = (at) => (at?.folder ? (at.fresh ? "fresh" : "here") : null);
-export function spaceArgs(choice, at, program) {
+export function spaceArgs(choice, at, program, message = setupMessage(program, whereOf(at), at?.folder), name = "New project") {
   const flag = choice.prompt_flag;
-  const message = setupMessage(program, whereOf(at), at?.folder);
-  const args = { name: "New project", argv: flag ? [...choice.run, flag + message] : [...choice.run] };
+  const args = { name, argv: flag ? [...choice.run, flag + message] : [...choice.run] };
   if (!flag) args.task = message;
   args.machine = "";
   if (at?.folder) args.folder = at.folder;

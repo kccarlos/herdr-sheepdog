@@ -45,7 +45,8 @@ The panel's build brief is [the panel recipe](https://github.com/kccarlos/herdr-
 ## Watch out
 
 - **Adding it: `sheepdog` comes first.** The panel is a view of the sheepdog
-  daemon on the same computer; alone it only says "Sheepdog isn't running". Run
+  daemon on the same computer; without it the panel says "Sheepdog isn't
+  installed on this computer" and offers to set it up. Run
   `sheepdog status` before copying anything. If there is no such program, stop,
   tell the person and have them install it in their own terminal, because setup
   asks them questions:

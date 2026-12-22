@@ -202,7 +202,8 @@ the phone away from your desk.
 
 | You see | Fix |
 |---|---|
-| **Sheepdog isn't running** in the panel | Start the daemon with `sheepdog start`. If it will not start, run `sheepdog doctor` and follow its fix. |
+| **Sheepdog isn't installed on this computer** in the panel | Press **Set up with an agent** or **Install Sheepdog** ([install.md](install.md#other-ways-to-add-the-panel)). If it is installed in a folder the panel does not look in, run `sheepdog start` in a terminal. |
+| **The Sheepdog daemon isn't running** in the panel | Start the daemon with `sheepdog start`. If it will not start, run `sheepdog doctor` and follow its fix. |
 | **Voice on iPhone**, or another device has the voice | That device took the voice. Choose **Use here** in the panel or the menu-bar app to bring it back. |
 | The voice controls are off and the panel says Sheepdog.app is not installed | Install it with `brew install --cask kccarlos/tap/sheepdog-app`, then reopen Applications. The panel notices it within 30 seconds. |
 | **Open panel** says the Sheepdog panel isn't installed in herdr-app | Install the panel ([install.md](install.md#the-herdr-app-panel)), then choose **Open panel** again. |
