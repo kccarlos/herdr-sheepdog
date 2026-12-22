@@ -511,6 +511,7 @@ Nothing is sent anywhere except to the model providers you configured.
 | `~/.local/share/sheepdog/space_mutes.json` | Which spaces you muted notifications for, by folder path, when, until when and from where (mode 0600). No text from your sessions. | A mute is removed when it ends, when you turn it off, or at start when its folder no longer exists. |
 | `~/.local/share/sheepdog/wrapups.json` | Wrap-up commands you saved per project folder from the iPhone app: label, shell command and folder path (mode 0600). | Until you delete a command in the app or run `sheepdog data clear --all`. |
 | `~/.local/share/sheepdog/attachments/<pane>/` | Photos and files you attached from the iPhone app for an agent (mode 0600). | 7 days. |
+| `~/.local/share/sheepdog/plans.json` | Plans an assistant [handed over](commands.md#hand-over-a-plan): title, text, "done when" lines, folder, who sent it, and what became of it (mode 0600). | 90 days after a plan ended or you started or declined it; one nobody starts ends after 14 days. |
 | `~/.local/share/sheepdog/push_devices.json` | The phones registered for notifications: device tokens, relay tokens and each phone's notification content key. | Until a phone unregisters. |
 | `~/.local/share/sheepdog/logs/sheepdog.log` | The runtime log (`[log]`), secrets redacted. | Rotated at `log.max_size_mb`, `log.max_files` old files. |
 | `~/.local/share/sheepdog/logs/stdio.log` | What a background daemon printed outside its log: an error before the log opened, or a crash. Normally empty. | Until `sheepdog data clear --all`. |

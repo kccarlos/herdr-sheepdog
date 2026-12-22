@@ -139,7 +139,7 @@ Every computer has its own address, `https://<gateway>/c/<computer id>/mcp`, and
 |---|---|---|
 | `status` (read only) | nothing | the computer's name; agents (name, place, state, since when); places (id, name, whether a project runs there); what waits for the person (kind, place, where to answer) |
 | `propose_plan` | `place`, `title` (80 characters), `plan` (8,000), `done_when` (1 to 8 lines) | the card's id, "waiting for you in Sheepdog", or a refusal with its reason |
-| `read_plan` (read only) | the id | waiting, declined, started, done or ended; for a factory project its counts, tasks (title, step) and pull request links; for a plain agent its state |
+| `read_plan` (read only) | the id | waiting, declined, started, done or ended; for a factory project its counts, tasks (title, step) and pull request links; for a plain agent its state. Tasks the project had before the plan's Start are left out |
 
 Every tool has a title and a read-only or destructive hint, which Claude's directory asks for. A connection reads only its own plans; all programs on this computer count as one. The same plan sent twice while it waits returns the same card, so a retry is harmless.
 

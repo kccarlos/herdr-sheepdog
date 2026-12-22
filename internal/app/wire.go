@@ -334,7 +334,10 @@ func (a *App) wire() error {
 		// The file is left as it is; the plan routes answer 503.
 		a.log.Log("daemon", "daemon.plans_error", "", map[string]any{"error": err.Error()})
 	}
-	view := &assistantView{computer, homeFolders(), redact.ForConfig(cfg).String, store.List, store.Questions, a.herdr.Snapshot, a.factory.ProjectHeads, a.factory.Asks}
+	view := &assistantView{computer, homeFolders(), redact.ForConfig(cfg).String, store.List, store.Questions, a.herdr.Snapshot, a.factory.ProjectHeads, a.factory.Asks, nil, a.factory.PlanProgress}
+	if deps.Plans != nil {
+		view.inbox = deps.Plans
+	}
 	deps.MCP = mcp.Handler(view, mcp.Local, opts.Version, a.log)
 	if u := cfg.Assistants.GatewayURL; u != "" {
 		if l, err := gateway.New(gateway.Config{URL: u, DataDir: cfg.DataDir, Computer: computer.Name, Version: opts.Version, Tools: view, Log: a.log}); err != nil {

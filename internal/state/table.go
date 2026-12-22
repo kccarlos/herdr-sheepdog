@@ -42,6 +42,9 @@ type Agent struct {
 	// an agent the user knew as "herdr sheepdog Claude").
 	SpokenPinned bool `json:"spoken_pinned,omitempty"`
 
+	// FirstSeen is when this agent appeared in the pane. A later agent there has its own.
+	FirstSeen time.Time `json:"first_seen,omitzero"`
+
 	State herdr.State `json:"state"`
 	// StateSince changes only when State changes.
 	StateSince time.Time `json:"state_since"`

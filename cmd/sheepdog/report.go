@@ -16,6 +16,7 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/config"
 	"github.com/kccarlos/herdr-sheepdog/internal/daemon"
 	"github.com/kccarlos/herdr-sheepdog/internal/onboard"
+	"github.com/kccarlos/herdr-sheepdog/internal/plans"
 	"github.com/kccarlos/herdr-sheepdog/internal/redact"
 )
 
@@ -115,6 +116,7 @@ func buildReport(ctx context.Context, o reportOptions) string {
 			ServiceInstalled: svcInstalled, ServicePATH: svcPATH, Linger: onboard.SystemLinger,
 		})
 		nameRunningBrain(ctx, o.cfg, results)
+		results = append(results, plans.Check(o.cfg.DataDir)...)
 		if r, ok := envLocationCheck(o.cfg.DataDir, o.envPath); ok {
 			results = append(results, r)
 		}

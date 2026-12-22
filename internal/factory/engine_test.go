@@ -182,6 +182,12 @@ func ensureGitTemplates(t *testing.T) {
 			gitTmplErr = err
 			return
 		}
+		// A clone has origin/HEAD; git before 2.48 never adds it on fetch, and
+		// without it every read of the base asks the remote, even an offline one.
+		if _, err := runGit(repo, "remote", "set-head", "origin", "main"); err != nil {
+			gitTmplErr = err
+			return
+		}
 		gitTmplBase, gitTmplErr = runGit(repo, "rev-parse", "HEAD")
 	})
 	if gitTmplErr != nil {

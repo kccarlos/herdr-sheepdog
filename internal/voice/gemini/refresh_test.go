@@ -63,7 +63,7 @@ func TestSessionRefreshedAfterTwoHours(t *testing.T) {
 	if len(recs) != 2 || recs[0].handle != "" || recs[1].handle != "" {
 		t.Fatalf("dials = %+v, want a second dial without the handle", recs)
 	}
-	p := h.log.payloads("voice.session_refreshed")
+	p := h.logged("voice.session_refreshed", 1)
 	if len(p) != 1 || p[0]["reason"] != refreshAge {
 		t.Fatalf("voice.session_refreshed = %v", p)
 	}
@@ -144,7 +144,7 @@ func TestRefreshWhenTheClientComesBackAfterHalfAnHour(t *testing.T) {
 		t.Fatal("no refresh after a 31-minute absence")
 	}
 	h.waitEvent("fresh connection", isContextLost)
-	if p := h.log.payloads("voice.session_refreshed"); len(p) != 1 || p[0]["reason"] != refreshClientAway {
+	if p := h.logged("voice.session_refreshed", 1); len(p) != 1 || p[0]["reason"] != refreshClientAway {
 		t.Errorf("voice.session_refreshed = %v", p)
 	}
 }
