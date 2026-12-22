@@ -208,8 +208,9 @@ const (
 	DefaultBrainModel     = "gemini-helium"
 	DefaultAnthropicModel = "claude-sonnet-5-6"
 	DefaultDeepSeekModel  = "deepseek-flash"
-	// DefaultVertexModel is not the Gemini default: Google serves
-	// gemini-helium on Vertex to verified enterprise customers only.
+	// DefaultVertexModel is not the Gemini default: Google's Vertex page for
+	// gemini-helium says "available to verified enterprise customers"
+	// (docs.cloud.google.com/vertex-ai/generative-ai/docs/models/gemini/helium).
 	DefaultVertexModel = "gemini-3.5-flash"
 )
 

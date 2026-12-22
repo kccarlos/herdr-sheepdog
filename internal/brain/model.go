@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -217,6 +218,7 @@ func (m *GenaiModel) Generate(ctx context.Context, model string, contents []*gen
 	if minimal && (strings.Contains(model, "-pro") || refused) {
 		cfg, minimal = thinkingLow(cfg), false
 	}
+	contents = signCalls(contents)
 	var resp *genai.GenerateContentResponse
 	call := func(client *genai.Client) error {
 		var err error
@@ -230,6 +232,29 @@ func (m *GenaiModel) Generate(ctx context.Context, model string, contents []*gen
 		err = m.withKeys(ctx, model, call)
 	}
 	return resp, err
+}
+
+// signCalls gives a step whose first function call has no thought signature
+// (another provider or model made it) Google's value that skips the check.
+// Without one Gemini 3 and later answer 400 (checked 2026-12-21 on AI Studio:
+// helium, 4 Hydrogen, 3.8 Flash; the value on the last two). contents is not
+// changed.
+func signCalls(contents []*genai.Content) []*genai.Content {
+	out := slices.Clone(contents)
+	for i, c := range contents {
+		if c == nil || c.Role != genai.RoleModel {
+			continue
+		}
+		j := slices.IndexFunc(c.Parts, func(p *genai.Part) bool { return p != nil && p.FunctionCall != nil })
+		if j < 0 || len(c.Parts[j].ThoughtSignature) > 0 {
+			continue
+		}
+		part, signed := *c.Parts[j], *c
+		part.ThoughtSignature = []byte("skip_thought_signature_validator")
+		signed.Parts = slices.Clone(c.Parts)
+		signed.Parts[j], out[i] = &part, &signed
+	}
+	return out
 }
 
 // thinkingLow is cfg at thinking level low.

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -203,7 +204,13 @@ func (f *initFlow) compatOrch(p onboard.Preset) error {
 	model := f.o.model
 	if model == "" || (!f.in.nonInteractive && p.Local) {
 		list := f.findModels(p, name, base, key)
-		list.Suggested = onboard.OrDefault(onboard.SavedModel(f.cur, name), list.Suggested)
+		if saved := onboard.SavedModel(f.cur, name); p.Local && len(list.Models) > 0 && !slices.ContainsFunc(list.Models, func(m onboard.ModelInfo) bool { return m.ID == saved || m.ID == saved+":latest" }) {
+			if saved != "" {
+				fprintf(f.out, "  the saved model %s is not installed in %s any more\n", saved, p.Label)
+			}
+		} else {
+			list.Suggested = onboard.OrDefault(saved, list.Suggested)
+		}
 		if model == "" {
 			var err error
 			if f.in.nonInteractive {

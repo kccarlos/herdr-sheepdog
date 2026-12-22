@@ -621,7 +621,13 @@ func (s *Server) saveKeys(ctx context.Context, req SetupKeysRequest) (SetupKeysR
 	if err != nil {
 		return SetupKeysResponse{Error: "cannot read " + sd.EnvPath + ": " + err.Error()}, http.StatusInternalServerError
 	}
-	ch, msg := onboard.ResolveModels(cfg, s.presets(), req)
+	// The page has no DeepSeek model field: keep the model running now, which
+	// a pick made since the start put in the state this save clears.
+	now := cfg
+	if b := s.brainInfo(); b != nil && b.Provider == brain.ProviderDeepSeek {
+		now.Brain.Provider, now.Brain.Model = b.Provider, b.Model
+	}
+	ch, msg := onboard.ResolveModels(now, s.presets(), req)
 	if msg != "" {
 		return SetupKeysResponse{Error: msg}, http.StatusBadRequest
 	}

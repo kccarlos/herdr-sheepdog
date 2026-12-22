@@ -423,6 +423,24 @@ func TestSetupReuseSendsTheVoiceKeyOnlyToOpenAI(t *testing.T) {
 	}
 }
 
+// A DeepSeek model picked while the daemon runs lives in its state, not in
+// the config it started with. A setup save clears that state, so it must
+// write the running model: the page has no DeepSeek model field.
+func TestSetupSaveKeepsTheRunningDeepSeekModel(t *testing.T) {
+	cfg := config.Default()
+	cfg.Gemini.APIKeys, cfg.DeepSeek.APIKey = []string{goodKey}, "sk-saved"
+	f := newSetupFixture(t, cfg)
+	f.h = newHarness(t, harnessOpts{setup: f.sd, brain: true, providers: true, restart: func(r string) { f.restarts <- r }})
+	var out map[string]any
+	if code, raw := f.h.putModel(map[string]any{"provider": "deepseek", "model": "deepseek-v4-pro"}, &out); code != 200 {
+		t.Fatalf("pick: %d %s", code, raw)
+	}
+	code, body := f.post(t, "/api/setup/keys", `{"voice":"gemini","orchestrator":"deepseek"}`)
+	if env, _ := onboard.ReadEnvFile(f.env); code != 200 || env["SHEEPDOG_BRAIN_MODEL"] != "deepseek-v4-pro" {
+		t.Errorf("save: %d %s, saved model %q", code, body, env["SHEEPDOG_BRAIN_MODEL"])
+	}
+}
+
 func TestSetupGeminiOrchestratorModel(t *testing.T) {
 	gem := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("x-goog-api-key") != goodKey || strings.Contains(r.URL.RawQuery, goodKey) {
