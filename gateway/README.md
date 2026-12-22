@@ -9,12 +9,20 @@ One Durable Object per computer keeps, until it expires: the open request (the
 computer's name, the assistant, hashes of the one-time link and the cookie), a
 count of today's sign-in pages, and the OAuth library's records (tokens and
 codes as hashes, the computer's name, Claude's public client document), counts
-for the limits, and the daemon's list of tools, which says nothing about the
-person. Questions and answers pass through memory only. The log
-is the kind of route, the status code and, for a failed sign-in, one word from a
-fixed list. The settings are in `wrangler.toml`;
-until `PUBLIC_HOST` is set, everything is refused. `BLOCKED` stops one computer
-or one connection.
+for the limits, and which connection was blocked. Of what a daemon says, only
+the computer's name is kept. Questions and answers pass through memory only. The
+log is the kind of route, the status code and, for a failed sign-in, one word
+from a fixed list. The settings are in `wrangler.toml`; until `PUBLIC_HOST` is
+set, everything is refused.
+
+`src/tools.json` is the list of tools an assistant gets while the computer is
+away. It must say the same as the daemon's own list (`internal/mcp`).
+
+`BLOCKED` stops ids of connections and computers. A blocked connection cannot
+call or renew, and its assistant cannot sign in to that computer again. Blocking
+a computer stops its address, but not the person: a new key makes a new computer,
+and only the limit by IP address slows that down. A link that is already open
+stays open and gets no calls.
 
 ## The link
 
@@ -25,14 +33,14 @@ Every frame is JSON text; `key` and `sig` are base64url, and `sig` is the raw
 
 | Gateway | Daemon |
 |---|---|
-| `{type:"challenge", nonce}` | `{type:"hello", key, sig, tools}` within 10 seconds; `sig` signs `sheepdog-link-1`, host, id and nonce, joined by newlines |
-| `{type:"welcome", connections}` | `ping` every 30 seconds, as plain text; the answer is `pong`. After 75 seconds without one the computer counts as away |
+| `{type:"challenge", nonce}` | `{type:"hello", key, sig}` within 3 seconds, one try for each link; on a slow line dial again. `sig` signs `sheepdog-link-1`, host, id and nonce, joined by newlines |
+| `{type:"welcome", connections}` | `ping` every 30 seconds, as plain text; the answer is `pong`. After 75 seconds without one the computer counts as away, and after a call it did not answer until its next `ping` or frame |
 | `{type:"call", id, connection, headers, body}` | `{type:"answer", id, status, body}` within 10 seconds, body up to 32 KB; a status outside 400 to 499 becomes 200 |
-| `{type:"reply", id, …}`: `link`, `done`, `connections` or `error` | `{id, do:"open", assistant, computer, tools}`, `{id, do:"disconnect", connection}`, `{id, do:"connections"}` |
+| `{type:"reply", id, …}`: `link`, `done`, `connections` or `error` | `{id, do:"open", assistant, computer}`, `{id, do:"disconnect", connection}`, `{id, do:"connections"}` |
 | `{type:"request", ended}` and `{type:"connections", connections}`, unasked | |
 
-Close codes: 4401 no proof, 4408 silent, 4409 replaced by a newer link, 1007
-not JSON or too long. Limits for each connection: 30 calls and 120 requests a
+Close codes: 4401 no proof, 4408 silent, 4409 replaced by a newer link, 4429
+more than 60 frames a minute besides answers, 1007 not JSON or over 128 KB. Limits for each connection: 30 calls and 120 requests a
 minute, 10 plans an hour.
 
 `npm ci`, then `npm test` and `npm run typecheck`: made-up data in the

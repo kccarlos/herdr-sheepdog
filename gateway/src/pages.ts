@@ -27,6 +27,7 @@ export const REFUSED = {
   client: "This sign-in does not go back to the assistant you chose in Sheepdog.",
   invalid: "This page has expired or was already used. Press Connect in the assistant again.",
   unreadable: "The assistant could not be checked just now. Start again in Sheepdog.",
+  blocked: "This connection was blocked by whoever runs this gateway.",
   pages: "This page was opened 10 times today. Wait a day, then start again in Sheepdog.",
 } as const;
 export type Refusal = keyof typeof REFUSED;

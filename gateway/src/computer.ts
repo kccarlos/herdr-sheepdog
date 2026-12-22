@@ -6,6 +6,7 @@ import { AuthorizationError, CimdFetchError, OAuthAuthorizationServer, OAuthReso
 import { Link, MAX_ANSWER } from "./link";
 import { allowPage, refuse, startPage, type Refusal } from "./pages";
 import { Store } from "./store";
+import TOOLS from "./tools.json";
 
 export interface Env {
   COMPUTER: DurableObjectNamespace<Computer>;
@@ -66,11 +67,7 @@ export class Computer extends DurableObject<Env> {
 
   private link = new Link(
     this.ctx,
-    async (hello) => {
-      const connections = await this.connections();
-      if (connections.length) this.keepTools(hello.tools);
-      return { connections };
-    },
+    async () => ({ connections: await this.connections() }),
     (m, host) => this.asked(m, host),
   );
 
@@ -89,7 +86,6 @@ export class Computer extends DurableObject<Env> {
   private async asked(m: Record<string, unknown>, host: string): Promise<Record<string, unknown>> {
     if (m.do === "open") {
       const path = await this.open(String(m.assistant) as Assistant, String(m.computer ?? ""));
-      this.keepTools(m.tools);
       return { link: `https://${host}${path}` };
     }
     if (m.do === "disconnect") return { done: await this.disconnect(String(m.connection)) };
@@ -99,11 +95,6 @@ export class Computer extends DurableObject<Env> {
 
   private async tellConnections() {
     this.link.tell({ type: "connections", connections: await this.connections() });
-  }
-
-  /** The list of tools, the same for everyone with this version of sheepdog: a sleeping computer then gives a sentence, not a broken connector. */
-  private keepTools(tools: unknown) {
-    if (Array.isArray(tools) && JSON.stringify(tools).length <= MAX_ANSWER) this.store.put("tools", tools, seconds() + UNUSED_SECONDS);
   }
 
   /** Opens a request, replacing any other, and returns the path of its one-time link. */
@@ -126,9 +117,21 @@ export class Computer extends DurableObject<Env> {
     return this.inLine(async () => {
       const { oauth, items } = await this.grants();
       const grant = items.find((g) => (g.metadata as Connection).id === connection);
+      // Remembered, so that Disconnect does not undo the block for a new sign-in.
+      if (grant && this.isBlocked(connection)) this.store.put("blocked:" + (grant.metadata as Connection).assistant, connection, seconds() + UNUSED_SECONDS);
       if (grant) await oauth.revokeGrant(grant.id, this.ctx.id.name!);
       return !!grant;
     });
+  }
+
+  private isBlocked(connection: unknown): boolean {
+    return typeof connection === "string" && !!this.env.BLOCKED?.includes(connection);
+  }
+
+  /** Whether this assistant's connection is blocked here: signing in again would only give it a new id. */
+  private async blocked(assistant: Assistant): Promise<boolean> {
+    const mine = (await this.grants()).items.map((g) => g.metadata as Connection).filter((c) => c.assistant === assistant);
+    return mine.some((c) => this.isBlocked(c.id)) || this.isBlocked(this.store.row("blocked:" + assistant)?.v);
   }
 
   private async grants() {
@@ -186,7 +189,7 @@ export class Computer extends DurableObject<Env> {
   /** One call of an assistant: counted, forwarded, forgotten. */
   private async mcp(req: Request, who: Who): Promise<Response> {
     if (req.method !== "POST") return new Response(null, { status: 405, headers: { Allow: "POST" } });
-    if (this.env.BLOCKED?.includes(who.connection)) return new Response("This connection is blocked.\n", { status: 403 });
+    if (this.isBlocked(who.connection)) return new Response("This connection is blocked.\n", { status: 403 });
     const body = await req.text();
     const m = parse(body);
     if (!m) return Response.json({ jsonrpc: "2.0", id: null, error: { code: -32600, message: "Invalid request" } }, { status: 400 });
@@ -194,24 +197,30 @@ export class Computer extends DurableObject<Env> {
     const tool = m.method === "tools/call" ? String(m.params?.name) : "";
     const within = (what: string, limit: number, per: number) => this.store.within(`${what}:${who.connection}`, limit, per);
     if (!within("requests", 120, 60) || (tool && !within("calls", 30, 60))) return say(m, "Too many questions in a short time. Wait a minute and ask again.");
-    if (tool === "propose_plan" && !within("plans", 10, 3600)) return say(m, "Too many plans in an hour. Wait before you send another one.");
+    const plan = tool === "propose_plan";
+    if (plan && this.store.full("plans:" + who.connection, 10)) return say(m, "Too many plans in an hour. Wait before you send another one.");
     const headers = Object.fromEntries([...req.headers].filter(([k]) => k.startsWith("mcp-")));
-    const a = await this.link.call({ connection: who.connection, headers, body });
+    const sent = this.link.call({ connection: who.connection, headers, body });
+    if (sent && plan) within("plans", 10, 3600); // counted only when it went out, and before anything waits
+    const a = await sent;
     if (a && new TextEncoder().encode(a.body).length > MAX_ANSWER) return say(m, "The answer was too long to pass on.");
     if (a) return new Response(a.body, { status: a.status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
 
-    const tools = this.store.row("tools")?.v;
-    if (m.method === "tools/list" && tools) return result(m, { tools });
+    // No answer. The connector stays whole, and a tool gives a sentence.
+    if (m.method === "tools/list") return result(m, { tools: TOOLS });
     if (m.method === "ping") return result(m, {});
     if (m.method === "initialize") return result(m, { protocolVersion: "2025-11-25", capabilities: { tools: {} }, serverInfo: { name: "sheepdog", version: "gateway" } });
+    if (sent) return say(m, "Your computer did not answer." + (plan ? " The plan may have arrived: look in Sheepdog before you send it again." : ""));
     return say(m, `${who.computer} is not reachable. It may be asleep. Wake it and ask again. If it is awake, open Sheepdog or run \`sheepdog start\`.`);
   }
 
-  /** Whether a code or token names a grant that exists, for the client that asks. The library checks the secret in it. */
+  /** Whether a code or token names a grant that exists and is not blocked, for the client that asks. The library checks the secret in it. */
   private namesGrant(form: FormData): boolean {
     const [id, grant] = String(form.get("code") ?? form.get("refresh_token") ?? form.get("token")).split(":");
     const row = this.store.row(`oauth:grant:${id}:${grant}`);
-    return !!row && (JSON.parse(row.v as string) as { clientId: string }).clientId === form.get("client_id");
+    if (!row) return false;
+    const { clientId, metadata } = JSON.parse(row.v as string) as { clientId: string; metadata?: Connection };
+    return clientId === form.get("client_id") && !this.isBlocked(metadata?.id);
   }
 
   /**
@@ -248,6 +257,7 @@ export class Computer extends DurableObject<Env> {
     // Refused before anything is fetched, stored or counted.
     if (!new URL(req.url).searchParams.get("client_id")?.startsWith(a.client)) return refuse("client");
     if (mine !== first.cookie) return refuse("browser");
+    if (await this.blocked(first.assistant)) return refuse("blocked");
     const oauth = auth.getOAuthApi(this.library());
     const request = await oauth.parseAuthRequest(req);
     if (request.redirectUri !== a.callback) return refuse("client");
@@ -284,6 +294,7 @@ export class Computer extends DurableObject<Env> {
       const back = new URLSearchParams({ error: "access_denied", state: url.searchParams.get("state") ?? "", iss: `${url.origin}/c/${this.ctx.id.name}` });
       return new Response(null, { status: 302, headers: { Location: `${callback}?${back}` } });
     }
+    if (await this.blocked(o.assistant)) return refuse("blocked");
     const ok = await oauth.approveConsent(req, handle, {});
     // Used up before the code is made, so that two presses make one connection.
     if (this.opening()?.id !== o.id || ok.request.redirectUri !== callback) return refuse(this.whyClosed());

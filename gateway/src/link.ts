@@ -11,6 +11,8 @@ interface Seat {
   host: string;
   at: number;
   nonce?: string;
+  /** When it left a call unanswered: away until its next ping or frame. */
+  quiet?: number;
 }
 export interface Answer {
   status: number;
@@ -18,12 +20,14 @@ export interface Answer {
 }
 type Frame = Record<string, unknown>;
 
-const PROVE_MS = 10_000;
+const PROVE_MS = 3_000; // one round trip, with room for a lost packet; the daemon dials again
 const ANSWER_MS = 10_000;
 /** The daemon sends "ping" every 30 seconds. Two missed: it sleeps, whatever TCP still believes. */
 const SILENT_MS = 75_000;
 export const MAX_ANSWER = 32 * 1024;
-const MAX_FRAME = 4 * MAX_ANSWER; // JSON in JSON grows
+const MAX_FRAME = 4 * MAX_ANSWER; // bytes; JSON in JSON grows
+/** Frames a minute that nobody asked for. Answers to waiting calls are free: the calls have limits. */
+const MAX_FRAMES = 60;
 
 const b64 = (s: unknown) => Uint8Array.from(atob(String(s).replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
 const hex = (b: ArrayBuffer) => Array.from(new Uint8Array(b), (x) => x.toString(16).padStart(2, "0")).join("");
@@ -31,14 +35,15 @@ const hex = (b: ArrayBuffer) => Array.from(new Uint8Array(b), (x) => x.toString(
 export class Link {
   private calls = new Map<string, { ws: WebSocket; done: (a: Answer | null) => void }>();
   private unproven = new Map<string, ReturnType<typeof setTimeout>>();
+  private frames = new WeakMap<WebSocket, { n: number; until: number }>();
 
   constructor(
     private ctx: DurableObjectState,
-    private proven: (hello: Frame) => Promise<Frame>,
+    private proven: () => Promise<Frame>,
     private asked: (m: Frame, host: string) => Promise<Frame>,
   ) {}
 
-  /** A stranger may get this far: nothing is stored, and after 10 seconds without proof the socket is closed. */
+  /** A stranger may get this far: nothing is stored, and after 3 seconds without proof the socket is closed. */
   accept(host: string): Response {
     const [client, ws] = Object.values(new WebSocketPair());
     this.ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong")); // without waking the object
@@ -53,27 +58,37 @@ export class Link {
   async message(ws: WebSocket, raw: string | ArrayBuffer): Promise<void> {
     let m: Frame;
     try {
-      if (typeof raw !== "string" || raw.length > MAX_FRAME) throw 0;
+      if (typeof raw !== "string" || raw.length > MAX_FRAME || new TextEncoder().encode(raw).length > MAX_FRAME) throw 0;
       m = Object(JSON.parse(raw)) as Frame;
     } catch {
       return this.drop(ws, 1007, "bad frame"); // the parser's own error would quote the text
     }
+    const call = m.type === "answer" ? this.calls.get(String(m.id)) : undefined;
+    if (!call && this.tooMany(ws)) return this.drop(ws, 4429, "too many frames");
     const seat = ws.deserializeAttachment() as Seat;
     if (seat.nonce) {
-      const proof = await this.proves(m, seat);
       clearTimeout(this.unproven.get(seat.nonce) ?? null); // a waiting timer would keep the object awake
-      this.unproven.delete(seat.nonce);
-      if (!proof) return this.drop(ws, 4401, "no proof");
+      // One try for each socket. While it is checked, the socket may have closed.
+      if (!this.unproven.delete(seat.nonce) || !(await this.proves(m, seat)) || ws.readyState !== WebSocket.OPEN) return this.drop(ws, 4401, "no proof");
       ws.serializeAttachment({ host: seat.host, at: Date.now() } satisfies Seat);
       for (const other of this.ctx.getWebSockets()) if (other !== ws && !(other.deserializeAttachment() as Seat).nonce) this.drop(other, 4409, "replaced");
-      ws.send(JSON.stringify({ type: "welcome", ...(await this.proven(m)) }));
-    } else if (m.type === "answer") {
+      ws.send(JSON.stringify({ type: "welcome", ...(await this.proven()) }));
+      return;
+    }
+    if (seat.quiet) ws.serializeAttachment({ host: seat.host, at: Date.now() } satisfies Seat);
+    if (m.type === "answer") {
       const status = Number(m.status);
-      this.calls.get(String(m.id))?.done({ status: status >= 400 && status < 500 ? status : 200, body: String(m.body) });
+      call?.done({ status: status >= 400 && status < 500 ? status : 200, body: String(m.body) });
     } else {
       const reply = await this.asked(m, seat.host).catch(() => ({ error: "refused" }));
-      ws.send(JSON.stringify({ type: "reply", id: m.id, ...reply }));
+      if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "reply", id: m.id, ...reply }));
     }
+  }
+
+  private tooMany(ws: WebSocket): boolean {
+    let f = this.frames.get(ws);
+    if (!f || f.until <= Date.now()) this.frames.set(ws, (f = { n: 0, until: Date.now() + 60_000 }));
+    return ++f.n > MAX_FRAMES;
   }
 
   /** The key's fingerprint is the computer's id, and the signature names this gateway, so that another one cannot pass it on. */
@@ -105,10 +120,12 @@ export class Link {
     this.daemon()?.send(JSON.stringify(m));
   }
 
-  /** Forwards one call. Null: the computer is away, went away meanwhile, or did not answer in time. */
-  call(m: Frame): Promise<Answer | null> {
+  /** Forwards one call. Null: nothing was sent, the computer is away. A promise of null: it was sent, and no answer came. */
+  call(m: Frame): Promise<Answer | null> | null {
     const ws = this.daemon();
-    if (!ws) return Promise.resolve(null);
+    if (!ws) return null;
+    const seat = ws.deserializeAttachment() as Seat;
+    if (seat.quiet && (this.ctx.getWebSocketAutoResponseTimestamp(ws)?.getTime() ?? 0) < seat.quiet) return null;
     const id = crypto.randomUUID();
     return new Promise((resolve) => {
       const done = (a: Answer | null) => {
@@ -116,13 +133,16 @@ export class Link {
         this.calls.delete(id);
         resolve(a);
       };
-      const timer = setTimeout(() => done(null), ANSWER_MS);
+      const timer = setTimeout(() => {
+        ws.serializeAttachment({ ...(ws.deserializeAttachment() as Seat), quiet: Date.now() } satisfies Seat);
+        done(null);
+      }, ANSWER_MS);
       this.calls.set(id, { ws, done });
       ws.send(JSON.stringify({ type: "call", id, ...m }));
     });
   }
 
-  /** Whoever waits for this socket hears at once that the computer is away. */
+  /** Whoever waits for this socket hears at once that no answer comes. */
   drop(ws: WebSocket, code?: number, reason?: string) {
     for (const c of [...this.calls.values()]) if (c.ws === ws) c.done(null);
     try {

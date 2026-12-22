@@ -90,7 +90,7 @@ const call = (t?: string, which = id, body = '{"jsonrpc":"2.0","id":1,"method":"
   send(`/c/${which}/mcp`, { method: "POST", body, headers: { "Content-Type": "application/json", ...(t && { Authorization: "Bearer " + t }) } });
 
 /** Stops the library's next use of one crypto call, in the middle of its work on a record it has read. */
-function hold(call: "unwrapKey" | "decrypt" | "encrypt") {
+function hold(call: "unwrapKey" | "decrypt" | "encrypt" | "verify") {
   const real = (crypto.subtle[call] as (...a: unknown[]) => Promise<unknown>).bind(crypto.subtle);
   let release!: () => void, arrive!: () => void;
   const reached = new Promise<void>((r) => (arrive = r));
@@ -433,6 +433,11 @@ it("off switch, host name, size and address limits", async () => {
   expect((await send("/c/" + id + "/register", { method: "POST" })).status).toBe(404);
   const limited = { SIGNIN_LIMITER: { limit: async () => ({ success: false }) } };
   expect((await send(link, {}, limited)).status).toBe(429);
+  const keys: string[] = [];
+  const counted = { SIGNIN_LIMITER: { limit: async ({ key }: { key: string }) => ({ success: keys.push(key) < 2 }) } };
+  await send(link, {}, counted);
+  expect((await send(`/v1/link/${id}`, { headers: { Upgrade: "websocket" } }, counted)).status).toBe(429);
+  expect(keys[1]).toMatch(/^link /); // counted apart, so that a link that dials again blocks no sign-in page
   expect((await call(undefined, id)).status).toBe(401);
 });
 
@@ -466,11 +471,10 @@ async function dial() {
   return { say: (f: Frame | string) => ws.send(typeof f === "string" ? f : JSON.stringify(f)), serve: (body: () => string) => (serve = body), close: () => ws.close(1000), next: () => (got.length ? Promise.resolve(got.shift()!) : new Promise<Frame>((r) => waiting.push(r))) };
 }
 type Computer = Awaited<ReturnType<typeof newComputer>>;
-const TOOLS = [{ name: "status", inputSchema: { type: "object" } }];
 async function connect(c: Computer) {
   const d = await dial();
   const { nonce } = await d.next();
-  d.say({ type: "hello", key: c.key, sig: await c.sign(nonce), tools: TOOLS });
+  d.say({ type: "hello", key: c.key, sig: await c.sign(nonce) });
   return { ...d, welcome: await d.next() };
 }
 /** A connected computer with one signed-in assistant. */
@@ -482,6 +486,10 @@ async function linked() {
 const rpc = (method: string, params?: Frame) => JSON.stringify({ jsonrpc: "2.0", id: 7, method, params });
 const ask = (t: Tokens, name = "status") => call(t.access_token, id, rpc("tools/call", { name }));
 const AWAY = "is not reachable. It may be asleep.";
+const SILENT = '"Your computer did not answer."';
+/** Lets the ten seconds of a waiting call pass. */
+const giveUp = () => runInDurableObject(computer(), () => vi.advanceTimersByTime(10_000));
+const block = (connection: string) => runInDurableObject(computer(), (o) => void ((o as unknown as { env: Env }).env = { ...env, BLOCKED: connection } as Env));
 const kept = () => runInDurableObject(computer(), (_, s) => JSON.stringify([...s.storage.kv.list()]));
 
 it("lets in only the computer whose key the address names, for this gateway and this challenge", async () => {
@@ -507,18 +515,19 @@ it("lets in only the computer whose key the address names, for this gateway and 
   expect((await send(`/v1/link/${id}`)).status).toBe(426);
 });
 
-it("closes a socket that proves nothing for 10 seconds", async () => {
+it("closes a socket that proves nothing for 3 seconds", async () => {
   await newComputer();
   vi.useFakeTimers({ toFake: ["Date", "setTimeout"] });
   const d = await dial();
   await d.next();
-  await runInDurableObject(computer(), () => vi.advanceTimersByTime(10_000));
+  await runInDurableObject(computer(), () => vi.advanceTimersByTime(3_000));
   expect(await d.next()).toEqual({ closed: 4401 });
 });
 
 it("connects over the link: open, sign in, then 'connected', then Disconnect", async () => {
   const d = await connect(await newComputer());
-  d.say({ do: "open", id: 1, assistant: "claude", computer: NAME, tools: TOOLS });
+  d.say({ do: "open", id: 1, assistant: "claude", computer: NAME, tools: [{ name: "private words" }] });
+  expect(await kept()).not.toContain("private words"); // of what a daemon says, only the computer's name is kept
   const { link } = await d.next();
   const p = await visit(cookies(await go(link.replace(HOST, ""))));
   const done = await answer(p);
@@ -541,27 +550,30 @@ it("forwards a call unread and forgets it: nothing in storage, logs or errors", 
   const f = await d.next();
   expect(f).toEqual({ type: "call", id: f.id, connection: d.welcome.connections[0].id, headers: { "mcp-protocol-version": "2026-07-28" }, body });
   d.say({ type: "answer", id: f.id, status: 200, body: '{"answer":"private words"}' });
-  expect(await asked).toMatchObject({ status: 200, body: '{"answer":"private words"}' });
+  const got = await asked;
+  expect(got).toMatchObject({ status: 200, body: '{"answer":"private words"}' });
+  expect(got.headers.get("Cache-Control")).toBe("no-store");
   expect((await call(t.access_token, id, '{"private words')).body).not.toContain("private");
   const late = ask(t);
   await d.next();
   d.say('{"private words'); // a broken frame, while a call waits
-  expect((await late).body).toContain(AWAY);
+  expect((await late).body).toContain(SILENT);
   expect(await d.next()).toEqual({ closed: 1007 });
   expect(await kept()).not.toContain("private");
   for (const l of logs) expect(l).toMatch(LINE);
 });
 
-it("says at once that the computer is away: never there, gone during a call, or silent", async () => {
+it("answers at once when the computer is away: gone during a call, not there, or silent", async () => {
   const { c, t, d } = await linked();
   const during = ask(t);
   await d.next();
   d.close();
-  expect((await during).body).toContain(AWAY);
+  expect((await during).body).toContain(SILENT); // it was sent, so "not reachable" would be wrong
   // As a tool's result, so that the assistant reads it out; and the connector stays whole.
-  expect(JSON.parse((await ask(t)).body).result).toMatchObject({ isError: true, content: [{ type: "text" }] });
+  expect(JSON.parse((await ask(t)).body).result).toMatchObject({ isError: true, content: [{ type: "text", text: expect.stringContaining(AWAY) }] });
   expect(JSON.parse((await call(t.access_token, id, rpc("initialize"))).body).result.serverInfo.name).toBe("sheepdog");
-  expect(JSON.parse((await call(t.access_token, id, rpc("tools/list"))).body).result).toEqual({ tools: TOOLS });
+  const { tools } = JSON.parse((await call(t.access_token, id, rpc("tools/list"))).body).result;
+  expect(tools.map((x: Frame) => [x.name, x.annotations.readOnlyHint])).toEqual([["status", true], ["propose_plan", false], ["read_plan", true]]);
   expect(JSON.parse((await call(t.access_token, id, rpc("server/discover"))).body).error.code).toBe(-32601);
   const asleep = await connect(c);
   later(76);
@@ -569,13 +581,72 @@ it("says at once that the computer is away: never there, gone during a call, or 
   expect(await asleep.next()).toEqual({ closed: 4408 });
 });
 
-it("gives up after 10 seconds when the computer takes a call and says nothing", async () => {
+it("waits 10 seconds once for a computer that does not answer, then not again before its next ping or frame", async () => {
   const { t, d } = await linked();
   vi.useFakeTimers({ toFake: ["setTimeout"] });
-  const asked = ask(t);
-  await d.next();
-  await runInDurableObject(computer(), () => vi.advanceTimersByTime(10_000));
-  expect((await asked).body).toContain(AWAY);
+  // The ping comes last: a timeout in the same millisecond as a ping would count as heard. In life they are ten seconds apart.
+  for (const sign of [{ do: "connections" }, "ping"]) {
+    const asked = ask(t);
+    expect((await d.next()).type).toBe("call");
+    await giveUp();
+    expect((await asked).body).toContain(SILENT);
+    expect((await ask(t)).body).toContain(AWAY); // at once, and nothing is sent: the next frame is not a call
+    d.say(sign);
+    expect((await d.next()).type).not.toBe("call");
+  }
+  d.serve(() => "{}");
+  expect((await ask(t)).body).toBe("{}");
+});
+
+it("counts a plan only when it went out, and says when it may have arrived", async () => {
+  const { t, d, c } = await linked();
+  d.close();
+  expect(await d.next()).toEqual({ closed: 1005 });
+  for (let i = 0; i < 11; i++) expect((await ask(t, "propose_plan")).body).toContain(AWAY);
+  const e = await connect(c);
+  const plan = ask(t, "propose_plan");
+  await e.next();
+  const f = await connect(c); // a newer link takes over while the plan is under way
+  expect((await plan).body).toContain("The plan may have arrived: look in Sheepdog before you send it again.");
+  f.serve(() => "{}");
+  for (let i = 0; i < 9; i++) expect((await ask(t, "propose_plan")).body).toBe("{}");
+  expect((await ask(t, "propose_plan")).body).toContain("Too many plans");
+});
+
+it("gives each call its own answer, whatever strangers' sockets do meanwhile", async () => {
+  const { c, t, d } = await linked();
+  const [one, two] = [ask(t, "one"), ask(t, "two")];
+  const [f, g] = [await d.next(), await d.next()];
+  const [junk, gone, forger] = [await dial(), await dial(), await dial()];
+  for (const s of [junk, gone, forger]) await s.next();
+  junk.say("junk");
+  gone.close();
+  forger.say({ type: "answer", id: f.id, body: "forged" });
+  expect([await junk.next(), await gone.next(), await forger.next()]).toEqual([{ closed: 1007 }, { closed: 1005 }, { closed: 4401 }]);
+  const waiting = await dial();
+  const { nonce } = await waiting.next();
+  d.say({ type: "answer", id: "unknown", body: "nobody's" });
+  for (const x of [g, f]) d.say({ type: "answer", id: x.id, status: 500, body: "for " + JSON.parse(x.body).params.name });
+  expect([(await one).body, (await two).body, (await one).status]).toEqual(["for one", "for two", 200]);
+  await connect(c);
+  waiting.say({ type: "hello", key: c.key, sig: await c.sign(nonce) }); // a new link ends the old one, not one that still has to prove itself
+  expect((await waiting.next()).type).toBe("welcome");
+});
+
+it("closes a link that sends too much: 60 frames a minute that nobody asked for, 128 KB in one", async () => {
+  const { c, t, d } = await linked();
+  const before = await kept();
+  for (let i = 1; i < 60; i++) d.say({ id: i, do: "connections" }); // the first of the 60 was hello
+  for (let i = 1; i < 60; i++) expect((await d.next()).id).toBe(i);
+  d.say({ id: 60, do: "connections" });
+  expect(await d.next()).toEqual({ closed: 4429 });
+  expect(await kept()).toBe(before);
+  const e = await connect(c);
+  e.serve(() => "{}");
+  const many = await Promise.all(Array.from({ length: 70 }, () => call(t.access_token, id, rpc("tools/list"))));
+  expect(many.every((r) => r.body === "{}")).toBe(true); // answers are not counted
+  e.say(JSON.stringify({ do: "connections", x: "\u{4e2d}".repeat(50_000) })); // 50,000 characters, 150,000 bytes
+  expect(await e.next()).toEqual({ closed: 1007 });
 });
 
 it("sleeps while idle, keeps the computer present by its pings, and wakes for a call on the same socket", async () => {
@@ -591,10 +662,21 @@ it("sleeps while idle, keeps the computer present by its pings, and wakes for a 
   expect(await runInDurableObject(computer(), (o) => (o as unknown as Frame).awake)).toBeUndefined();
   d.say({ type: "answer", id: f.id, status: 401, body: "{}" });
   expect((await asked).status).toBe(401);
+  await evictDurableObject(computer(), { webSockets: "hibernate" }); // and may sleep again
 });
 
 it("a newer link of the same computer replaces the older", async () => {
   const { c, t, d } = await linked();
+  const gone = await dial();
+  const held = hold("verify");
+  gone.say({ type: "hello", key: c.key, sig: await c.sign((await gone.next()).nonce) });
+  await vi.waitFor(() => expect(crypto.subtle.verify).toHaveBeenCalled()); // not held.reached: what follows would run as the object, which may not touch this socket
+  gone.close(); // while its proof is checked: it replaces nothing
+  expect(await gone.next()).toEqual({ closed: 1005 });
+  await held.release();
+  const still = ask(t);
+  d.say({ type: "answer", id: (await d.next()).id, body: "still here" });
+  expect((await still).body).toBe("still here");
   const newer = await connect(c);
   expect(await d.next()).toEqual({ closed: 4409 });
   const asked = ask(t);
@@ -606,11 +688,8 @@ it("limits each connection: 30 calls a minute, 10 plans an hour, 120 requests a 
   const { t, d } = await linked();
   let answers = "{}";
   d.serve(() => answers);
-  const passed = async (times: number, one: () => Promise<Answer>) => {
-    let n = 0;
-    for (let i = 0; i < times; i++) if ((await one()).body === answers) n++;
-    return n;
-  };
+  // All at the same moment, so that the counting is tested too.
+  const passed = async (times: number, one: () => Promise<Answer>) => (await Promise.all(Array.from({ length: times }, one))).filter((r) => r.body === answers).length;
   expect(await passed(12, () => ask(t, "propose_plan"))).toBe(10);
   await evictDurableObject(computer(), { webSockets: "hibernate" }); // the counts survive
   expect((await ask(t, "propose_plan")).body).toContain("Too many plans");
@@ -626,6 +705,20 @@ it("limits each connection: 30 calls a minute, 10 plans an hour, 120 requests a 
   const [{ id: connection }] = await computer().connections();
   const blocked = { BLOCKED: "someone " + id };
   expect((await send(`/c/${id}/mcp`, {}, blocked)).status).toBe(403);
-  await runInDurableObject(computer(), (o) => void ((o as unknown as { env: Env }).env = { ...env, BLOCKED: connection } as Env));
+  await block(connection);
   expect((await ask(second)).status).toBe(403);
+});
+
+it("a blocked connection cannot renew, and its assistant cannot sign in again, also after Disconnect", async () => {
+  const t = await signIn();
+  const p = await visit(await press());
+  const [{ id: connection }] = await computer().connections();
+  await block(connection);
+  expect((await renew(t.refresh_token)).status).toBe(400);
+  expect((await answer(p)).body).toContain(REFUSED.blocked); // a page from before the block
+  expect(await computer().disconnect(connection)).toBe(true);
+  expect((await visit(await press())).html).toContain(REFUSED.blocked);
+  await block("");
+  expect((await renew(t.refresh_token)).status).toBe(400); // disconnected is disconnected
+  expect((await visit(await press())).status).toBe(200);
 });
