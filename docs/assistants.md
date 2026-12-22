@@ -7,6 +7,16 @@ gets your agents to build them, once you press Start.**
 It works with Claude Duet and with Claude on the web. Claude Code is a coding
 agent, not one of these: [Ask from Claude Code](commands.md#ask-from-claude-code).
 
+## Two ways to talk to your Herdr agents
+
+| | Sheepdog's own voice | Your AI personal assistant |
+|---|---|---|
+| **Where** | On your Mac, iPhone or iPad, or in a browser | Where you already use it: by chat, or by its own voice if it has one |
+| **Good for** | Asking and answering out loud, approving with your yes, running the [factory](factory.md) | Asking how your agents are doing. Brainstorm an idea and hand it over; you start it in Sheepdog |
+| **Limits** | It reads your agents' screens | It never sees screens or commands, and never approves |
+
+You can use both.
+
 ## Add Sheepdog to Claude Duet or Claude
 
 You add it once, on Claude's website, and Claude Duet can use it too.
@@ -30,11 +40,12 @@ Each computer is a connector of its own, with the computer's name.
 Say in Claude Duet or Claude:
 
 - **Check on your agents:** "How are my herdr agents doing?"
-- **Hand over an idea:** "Let's work out an idea for my project. Then send the
-  plan to Sheepdog." Name one of your folders instead of "my project".
+- **Brainstorm an idea and hand it over:** "Let's work out an idea for my
+  project. Then send the plan to Sheepdog." Name one of your folders instead of
+  "my project".
 
-The plan waits in the iPhone or iPad app until you press **Start** or
-**Decline** ([limits](commands.md#hand-over-a-plan)).
+The plan waits in the [web app](browser.md#use-it) and in the iPhone or iPad app
+until you press **Start** or **Decline** ([limits](commands.md#hand-over-a-plan)).
 
 ## What it sees
 
