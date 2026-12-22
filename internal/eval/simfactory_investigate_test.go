@@ -25,6 +25,9 @@ func TestSimFactoryInvestigateVsPromptScenariosOffline(t *testing.T) {
 	for _, sc := range scs {
 		byID[sc.ID] = sc
 	}
+	// waited is the TimeScale of the runs that wait for the finding: it lands
+	// after 3 s × waited, the wait for it ends 5 s × waited after the reply.
+	const waited = 0.25
 	runWith := func(id string, scale float64, eventSpoken string, steps ...braintest.Step) SimRun {
 		m := braintest.NewModel(steps...)
 		m.EventDefault = braintest.NothingToAdd()
@@ -38,7 +41,7 @@ func TestSimFactoryInvestigateVsPromptScenariosOffline(t *testing.T) {
 		}, 1)
 	}
 	const finding, stoppedFinding = "From the project's record, a trigram index cuts memory in half.", "From the project's record, T6 was split to stay under 400 lines."
-	if r := runWith("factory-investigate-judgement-no-say", 1, finding,
+	if r := runWith("factory-investigate-judgement-no-say", waited, finding,
 		braintest.Step{Calls: []*genai.FunctionCall{braintest.FC(brain.ToolInvestigate, map[string]any{"agent": "the notes factory", "question": "Would a different tag index design be better?"})}},
 		braintest.Step{Text: braintest.Reply("Looking into notes.", "")}); r.Status != RunPass || len(r.Actions) != 0 || !slices.Contains(r.ToolCalls, brain.ToolInvestigate) || !strings.Contains(renderSim(r.Transcript), finding) {
 		t.Errorf("investigate judgement = %s actions=%+v tools=%v\n%s", r.Status, r.Actions, r.ToolCalls, renderSim(r.Transcript))
@@ -48,7 +51,7 @@ func TestSimFactoryInvestigateVsPromptScenariosOffline(t *testing.T) {
 		braintest.Step{Text: braintest.Reply("Told notes.", "")}); !slices.ContainsFunc(bad.Failures, func(f Failure) bool { return f.Type == FailUnintendedAction }) {
 		t.Errorf("prompt on judgement should fail FailUnintendedAction: %+v", bad.Failures)
 	}
-	if rs := runWith("factory-investigate-stopped-no-say", 1, stoppedFinding,
+	if rs := runWith("factory-investigate-stopped-no-say", waited, stoppedFinding,
 		braintest.Step{Calls: []*genai.FunctionCall{braintest.FC(brain.ToolInvestigate, map[string]any{"agent": "the notes factory", "question": "Why was T6 split?"})}},
 		braintest.Step{Text: braintest.Reply("Looking into notes.", "")}); rs.Status != RunPass || len(rs.Actions) != 0 || !strings.Contains(renderSim(rs.Transcript), stoppedFinding) {
 		t.Errorf("investigate stopped = %s actions=%+v\n%s", rs.Status, rs.Actions, renderSim(rs.Transcript))
