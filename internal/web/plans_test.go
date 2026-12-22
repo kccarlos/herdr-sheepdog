@@ -32,7 +32,9 @@ func (f *trapFactory) trap(way string) error {
 }
 func (f *trapFactory) Start(string, string, int) error                  { return f.trap("Start") }
 func (f *trapFactory) StartSet(string, string, map[string]string) error { return f.trap("StartSet") }
-func (f *trapFactory) StartPlan(string, string) (string, error)         { return "", f.trap("StartPlan") }
+func (f *trapFactory) StartPlan(string, string, string) (string, error) {
+	return "", f.trap("StartPlan")
+}
 func (f *trapFactory) SayByID(context.Context, string, string, string) (factory.ProjectHead, error) {
 	return factory.ProjectHead{}, f.trap("SayByID")
 }

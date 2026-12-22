@@ -189,6 +189,15 @@ func Open(dataDir string, blocked func(folder string) error) (*Store, error) {
 	return s, nil
 }
 
+// Check is what doctor says of a plans.json that Open refuses; nothing when it can be read.
+func Check(dataDir string) []onboard.Result {
+	if _, err := Open(dataDir, nil); err != nil {
+		return []onboard.Result{{Name: "plans", Status: onboard.Warn, Detail: "no plan can be sent, shown or started: " + err.Error(),
+			Fix: "move " + filepath.Join(dataDir, "plans.json") + " away, then run sheepdog restart; Sheepdog then forgets the plans in it"}}
+	}
+	return nil
+}
+
 // saveLocked makes next the stored plans, on disk first.
 func (s *Store) saveLocked(next []Plan) error {
 	if s.path != "" {

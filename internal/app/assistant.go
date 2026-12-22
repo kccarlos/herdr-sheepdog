@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 	"unicode"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/factory"
@@ -38,7 +39,7 @@ type assistantView struct {
 	projects  func() []factory.ProjectHead
 	asks      func(open bool) []flow.Ask
 	inbox     plans.Inbox // nil when plans.json cannot be read
-	progress  func(project, goal string) (string, []factory.PlanTask, error)
+	progress  func(project, plan string) (string, []factory.PlanTask, error)
 }
 
 var errNoPlans = errors.New("plans are not available")
@@ -98,14 +99,14 @@ func (v *assistantView) ReadPlan(_ context.Context, by mcp.Caller, id string) (m
 		return mcp.Progress{State: "waiting"}, nil
 	}
 	if p.Project == "" {
-		for _, a := range v.agents() {
-			if a.PaneID == p.PaneID && a.Kind != "" && a.State.Valid() {
+		for _, a := range v.agents() { // one first seen a minute after Start is another, in a pane id used again
+			if a.PaneID == p.PaneID && a.Kind != "" && a.State.Valid() && a.FirstSeen.Before(p.ChangedAt.Add(time.Minute)) {
 				return mcp.Progress{State: "started", AgentState: string(a.State)}, nil
 			}
 		}
 		return mcp.Progress{State: "ended"}, nil
 	}
-	state, tasks, err := v.progress(p.Project, p.Goal())
+	state, tasks, err := v.progress(p.Project, p.ID)
 	out := mcp.Progress{State: "started", Counts: map[string]int{}}
 	switch state {
 	case "finished":

@@ -21,7 +21,7 @@ func TestStartPlanNeverReplacesAProject(t *testing.T) {
 	root := h.state().Project.Folder
 	for _, state := range []string{"running", "stopped"} {
 		h.edit(func(s *flow.State) { s.Project.Started = state == "running" })
-		_, err := h.eng.StartPlan(h.repo, "a plan")
+		_, err := h.eng.StartPlan("pln-1", h.repo, "a plan")
 		if early := h.eng.PlanBlocked(filepath.Join(root, "cmd", "app")); refusalCode(err) != "project_running" || refusalCode(early) != "project_running" || h.eng.PlanBlocked(root+"-2") != nil || h.state().Project.Goal != "Goal 1" {
 			t.Fatalf("%s: StartPlan = %v, PlanBlocked = %v, goal %q", state, err, early, h.state().Project.Goal)
 		}
@@ -38,8 +38,10 @@ func TestStartPlanNeverReplacesAProject(t *testing.T) {
 	_ = log.Close()
 	h.eng = newTestEngine(t, h.paths, h.client) // a daemon that died while it wrote the log
 	gen := h.state().Project.GoalGen
+	again := ""
 	for range 2 { // the second is a press after a crash
-		id, err := h.eng.StartPlan(h.repo, "a plan")
+		id, err := h.eng.StartPlan("pln-1", h.repo, "a plan"+again)
+		again = ", in the frame of a later release"
 		if p := h.state().Project; err != nil || id != h.id || p.Goal != "a plan" || !p.Started || p.GoalGen != gen+1 {
 			t.Fatalf("StartPlan = %q %v, project %+v", id, err, p)
 		}
@@ -49,7 +51,7 @@ func TestStartPlanNeverReplacesAProject(t *testing.T) {
 	}
 	for _, finished := range []bool{false, true} {
 		h.edit(func(s *flow.State) { s.Project.Started, s.Project.Finished = finished, finished })
-		if id, err := h.eng.StartPlan(h.repo, "a plan"); id != "" || refusalCode(err) != flow.RefuseClosed {
+		if id, err := h.eng.StartPlan("pln-1", h.repo, "a plan"); id != "" || refusalCode(err) != flow.RefuseClosed {
 			t.Fatalf("the same plan, not running (finished %v) = %q, %v", finished, id, err)
 		}
 	}
@@ -79,7 +81,7 @@ func TestStartPlanNeedsItsChecks(t *testing.T) {
 		return []onboard.Result{{Name: "github", Status: onboard.Fail}}
 	}
 	var failed *StartChecksError
-	if _, err := eng.StartPlan(initGitRepo(t), "a plan"); !errors.As(err, &failed) || len(eng.projectDirs()) != 0 {
+	if _, err := eng.StartPlan("pln-1", initGitRepo(t), "a plan"); !errors.As(err, &failed) || len(eng.projectDirs()) != 0 {
 		t.Fatalf("StartPlan with a failed check = %v, %d projects", err, len(eng.projectDirs()))
 	}
 }
@@ -95,33 +97,38 @@ func TestStartPlanRaceKeepsTheFirst(t *testing.T) {
 	eng.StartCheck = func(context.Context, DoctorOptions) []onboard.Result {
 		if !nested { // B's checks run; A starts and commits meanwhile
 			nested = true
-			_, errA = eng.StartPlan(repo, "plan A")
+			_, errA = eng.StartPlan("pln-a", repo, "plan A")
 		}
 		return nil
 	}
-	_, errB := eng.StartPlan(repo, "plan B")
+	_, errB := eng.StartPlan("pln-b", repo, "plan B")
 	st, err := LoadState(paths.State(eng.projectDirs()[0].Name()))
 	if errA != nil || refusalCode(errB) != "project_running" || err != nil || st.Project.Goal != "plan A" {
 		t.Fatalf("A = %v, B = %v, goal %q (%v); want A started and B refused", errA, errB, st.Project.Goal, err)
 	}
 }
 
-// An assistant reads the project only while it still runs the plan's own goal, and of a
-// task the title, the stage and the newest pull request.
+// An assistant reads the project only while it still has the plan's own goal, only the tasks
+// added since Start, and of a task the title, the stage and the newest pull request.
 func TestPlanProgress(t *testing.T) {
 	t.Parallel()
 	h := newProjectHarness(t, "Goal 1")
 	h.edit(func(s *flow.State) {
-		s.Project.RepoURL = "https://github.com/a/b"
-		s.Tasks = []flow.Task{{ID: "T-1", Title: "One", Brief: "secret", Attempts: []flow.Attempt{{PR: 7}, {PR: 9}, {}}}, {ID: "T-2", Title: "Two", Closed: &flow.Closed{Why: "secret"}}}
+		s.Project.Finished, s.Tasks = true, []flow.Task{{ID: "T-0", Title: "Older", Closed: &flow.Closed{Why: "secret"}}}
 	})
-	state, tasks, err := h.eng.PlanProgress(h.id, "Goal 1\n")
-	if err != nil || state != "running" || len(tasks) != 2 || tasks[0] != (PlanTask{"One", "working", "https://github.com/a/b/pull/9"}) || tasks[1] != (PlanTask{"Two", "done", ""}) {
+	_, startErr := h.eng.StartPlan("pln-1", h.repo, "Goal 2")
+	h.edit(func(s *flow.State) {
+		s.Project.RepoURL = "https://github.com/a/b"
+		s.Tasks = append(s.Tasks, []flow.Task{{ID: "T-1", Title: "One", Brief: "secret", Attempts: []flow.Attempt{{PR: 7}, {PR: 9}, {}}}, {ID: "T-2", Title: "Two", Closed: &flow.Closed{Why: "secret"}}}...)
+	})
+	state, tasks, err := h.eng.PlanProgress(h.id, "pln-1")
+	if startErr != nil || err != nil || state != "running" || len(tasks) != 2 || tasks[0] != (PlanTask{"One", "working", "https://github.com/a/b/pull/9"}) || tasks[1] != (PlanTask{"Two", "done", ""}) {
 		t.Fatalf("progress = %s, %+v, %v", state, tasks, err)
 	}
-	for id, goal := range map[string]string{h.id: "Goal 2", "gone": "Goal 1"} {
-		if state, tasks, err := h.eng.PlanProgress(id, goal); err != nil || state != "ended" || tasks != nil {
-			t.Errorf("%s, %s: %s, %+v, %v", id, goal, state, tasks, err)
+	startErr = h.eng.Start(h.repo, "Goal 3", 0) // the person's own goal replaces the plan
+	for _, id := range []string{h.id, "gone"} {
+		if state, tasks, err := h.eng.PlanProgress(id, "pln-1"); startErr != nil || err != nil || state != "ended" || tasks != nil {
+			t.Errorf("%s: %s, %+v, %v", id, state, tasks, err)
 		}
 	}
 }

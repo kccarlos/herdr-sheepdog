@@ -34,7 +34,7 @@ type viewFake struct {
 	heads     []factory.ProjectHead
 	asks      []flow.Ask
 	inbox     plans.Inbox
-	progress  func(project, goal string) (string, []factory.PlanTask, error)
+	progress  func(project, plan string) (string, []factory.PlanTask, error)
 }
 
 func (f viewFake) view() *assistantView {
@@ -142,10 +142,10 @@ func TestAssistantPlans(t *testing.T) {
 		t.Fatal(err)
 	}
 	f := viewFake{inbox: store, rows: []state.Agent{
-		{PaneID: "p1", Kind: "codex", State: "working", Cwd: "/CANARY/notes-app"}, {PaneID: "p2", Kind: "codex", State: "idle", Cwd: home}}}
-	f.progress = func(state, goal string) (string, []factory.PlanTask, error) {
-		if !strings.Contains(goal, "Do it") {
-			t.Errorf("progress of another goal: %q", goal)
+		{PaneID: "p1", Kind: "codex", State: "working", Cwd: "/CANARY/notes-app"}, {PaneID: "p2", Kind: "codex", State: "idle", Cwd: home}, {PaneID: "used again", Kind: "codex", State: "working", Cwd: home, FirstSeen: time.Now().Add(time.Hour)}}}
+	f.progress = func(state, id string) (string, []factory.PlanTask, error) {
+		if !strings.HasPrefix(id, "pln-") {
+			t.Errorf("progress of no plan: %q", id)
 		}
 		return state, []factory.PlanTask{{Title: "Add CANARY-secret", Stage: "owner_answer", PR: "https://github.com/a/b/pull/7"}, {Title: "Two", Stage: "working"}}, nil
 	}
@@ -172,6 +172,7 @@ func TestAssistantPlans(t *testing.T) {
 		{want: `{"state":"declined"}`},
 		{plans.Result{PaneID: "p1"}, `{"state":"started","agent_state":"working"}`},
 		{plans.Result{PaneID: "gone"}, `{"state":"ended"}`},
+		{plans.Result{PaneID: "used again"}, `{"state":"ended"}`},
 		{plans.Result{Project: "finished"}, `{"state":"done","counts":{"waiting for the person's answer":1,"working":1},"tasks":[{"title":"Add [REDACTED]","step":"waiting for the person's answer","pull_request":"https://github.com/a/b/pull/7"},{"title":"Two","step":"working"}]}`},
 	} {
 		id, got := propose(st.Places[0].ID, "Dark mode")
@@ -191,7 +192,23 @@ func TestAssistantPlans(t *testing.T) {
 			t.Errorf("another connection read %s", got)
 		}
 	}
+	for want, p := range map[string]plans.Plan{
+		`{"state":"ended"}`:           {State: plans.Expired},
+		`{"state":"waiting"}`:         {State: plans.Starting, Result: plans.Result{PaneID: "p1"}}, // cut off
+		`{"state":"ended","counts":{`: {State: plans.Started, ID: "pln-1", Result: plans.Result{Project: "stopped"}},
+	} {
+		v.inbox = onePlan(p)
+		if got := read(mcp.Local, "pln-1"); !strings.HasPrefix(got, want) {
+			t.Errorf("a plan that is %s %s reads %s, want %s", p.State, p.Project, got, want)
+		}
+	}
 }
+
+// onePlan is an inbox that holds p, in any state.
+type onePlan plans.Plan
+
+func (p onePlan) Read(string, string) (plans.Plan, error)   { return plans.Plan(p), nil }
+func (onePlan) Propose(plans.Draft) (p plans.Plan, _ error) { return p, nil }
 
 // Without herdr's spaces the agents are still listed, each in its own folder.
 func TestAssistantStatusWithoutSpaces(t *testing.T) {
@@ -218,16 +235,11 @@ func TestAssistantIsWired(t *testing.T) {
 	srv.SetWorkspace(herdr.WorkspaceInfo{WorkspaceID: "w3"})
 	srv.SetPane(herdr.PaneInfo{PaneID: "w3:p1", WorkspaceID: "w3", Cwd: "/work/notes-CANARY-plain-words"})
 	a, err := Build(cfg, Options{Voice: VoiceOff, Herdr: HerdrSocket, Brain: BrainOff, Drain: time.Second})
-	if err == nil {
-		err = a.Listen()
-	}
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan struct{})
-	go func() { _ = a.Run(ctx); close(done) }()
-	defer func() { cancel(); <-done }()
+	stop := runApp(t, a)
+	defer func() { _ = stop() }()
 	ask := func(tool, args string) string {
 		req, _ := http.NewRequest("POST", a.URL()+"/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"`+tool+`","arguments":`+args+`}}`))
 		req.Header = http.Header{"Content-Type": {"application/json"}, "Accept": {"application/json, text/event-stream"}}
@@ -275,5 +287,15 @@ func TestAssistantIsWired(t *testing.T) {
 	log, _ := json.Marshal(a.elog.Tail(0))
 	if n := len(a.factory.ProjectHeads()); n != 0 || strings.Contains(string(log), canary) {
 		t.Errorf("a waiting plan made %d projects, or is in the event log", n)
+	}
+	// A plans.json that cannot be read turns plans off, and the tool says where to look.
+	_ = stop()
+	_ = os.WriteFile(filepath.Join(cfg.DataDir, "plans.json"), []byte("[{"), 0o600) // else the read below works
+	if a, err = Build(cfg, Options{Voice: VoiceOff, Herdr: HerdrMock, Brain: BrainOff}); err != nil {
+		t.Fatal(err)
+	}
+	stop = runApp(t, a)
+	if got := ask("read_plan", `{"id":"`+id+`"}`); !strings.Contains(got, "sheepdog doctor") {
+		t.Errorf("read_plan = %s", got)
 	}
 }
