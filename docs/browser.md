@@ -48,8 +48,11 @@ A browser asks for the microphone only on `http://localhost`,
 - **New conversation** starts over, after you confirm. It clears the conversation
   so far; your agents and their open questions are kept.
 - An agent's question shows as a card with one button per option. Click one, or
-  say it.
+  say it. A [factory](factory.md#when-it-needs-you) question needs a paired
+  browser, also on this computer.
 - The transcript keeps what you and the voice said.
+- **factory** at the top opens your [factory projects](factory.md), from any
+  paired browser.
 
 When Sheepdog is updated, the page reloads itself once it is idle, and keeps
 anything you were typing.

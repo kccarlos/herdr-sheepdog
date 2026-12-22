@@ -18,13 +18,14 @@ type actPush struct {
 	*push.Sender
 	mu      sync.Mutex
 	updates []push.ActivityUpdate
+	fail    error
 }
 
 func (p *actPush) UpdateActivity(_ context.Context, _ string, u push.ActivityUpdate) error {
 	p.mu.Lock()
 	p.updates = append(p.updates, u)
 	p.mu.Unlock()
-	return nil
+	return p.fail
 }
 
 func (p *actPush) sent() []push.ActivityUpdate {
@@ -149,7 +150,7 @@ func TestActivityStepForgetsOldActivities(t *testing.T) {
 	sender, _ := push.New(push.Config{}, nil)
 	rec := &actPush{Sender: sender}
 	h := newHarness(t, harnessOpts{push: rec})
-	if err := sender.RegisterActivity("dev-x", strings.Repeat("0c", 32), "production"); err != nil {
+	if err := sender.RegisterActivity("dev-x", strings.Repeat("0c", 32), "production", false); err != nil {
 		t.Fatal(err)
 	}
 	at := sender.Activities()[0].At

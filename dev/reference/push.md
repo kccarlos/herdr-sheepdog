@@ -81,8 +81,10 @@ ticket, [`ws-contract.md`](ws-contract.md) "Auth").
 |---|---|---|
 | `POST /api/push/register` | `{"token":"<hex device token>","relay_token":"<optional>","environment":"production"\|"sandbox","device":"<optional name>"}` | `200 {"ok":true,"content_key":"<base64, 32 bytes>","encryption":"aes-256-gcm"}`. Idempotent: the same token again updates its environment, name and relay token and answers the **same** content key. The registration belongs to the paired device whose ticket sent it: a device has one registration (a new token replaces its old one), and revoking the device drops it. A new device's pairing pushes every other registered device (kind `device_paired`: "New device paired to <computer>. Not you? Open the computer's setup page to revoke."). `token` may be left out when `relay_token` is given (then `environment` is optional). `400` for a token that is not hex (64+ hex digits), a relay token that is not base64url, or an unknown environment; `503` when the daemon has no push service. |
 | `DELETE /api/push/register` | `{"token":"..."}` or `{"relay_token":"..."}` | `200 {"ok":true}`, also for an unknown token. |
-| `POST /api/push/activity` | `{"token":"<hex activity push token>","environment":"production"\|"sandbox"}` | `200 {"ok":true}`. The voice session's Live Activity push token, for the paired device whose ticket sent it (one per device; a new one replaces it; revoking the device drops it). Kept in `push_activities.json` under the data directory (mode 0600) so a restart keeps updating the banner, at most 8 hours. `400` from loopback (no paired device) or for a bad token or environment. See "Live Activity updates". |
+| `POST /api/push/activity` | `{"token":"<hex activity push token>","environment":"production"\|"sandbox","waiting_only":true?}` | `200 {"ok":true}`. With `waiting_only` (a banner the daemon started and no voice took over) the daemon ends it when nobody waits. The voice session's Live Activity push token, for the paired device whose ticket sent it (one per device; a new one replaces it; revoking the device drops it). Kept in `push_activities.json` under the data directory (mode 0600) so a restart keeps updating the banner, at most 8 hours. `400` from loopback (no paired device) or for a bad token or environment. See "Live Activity updates". |
 | `DELETE /api/push/activity` | — | `200 {"ok":true}`: the activity ended. |
+| `POST /api/push/activity-start` | `{"token":"<hex push-to-start token>","environment":"production"\|"sandbox"}` | `200 {"ok":true}`. Lets the daemon start the banner while the app is closed ("Starting the banner" below). One per paired device, in `push_activity_starts.json` (mode 0600) until APNs says it is gone (`410`), the device is revoked or the app deletes it. `400` as above. |
+| `DELETE /api/push/activity-start` | — | `200 {"ok":true}`: do not start banners on this device. |
 | `GET /api/push/status` | — | `{"enabled":bool,"reason":"<why not, when disabled>","devices":N,"mode":"relay"\|"apns"\|"off"}` |
 
 The app need not talk to the relay itself: in relay mode the daemon
@@ -292,6 +294,28 @@ locked, or closed).
 - **Direct path:** `apns-push-type: liveactivity`, topic
   `<topic>.push-type.liveactivity`, body `{"aps": {timestamp, event,
   content-state, stale-date}}`.
+
+### Starting the banner
+
+A device whose app sent a push-to-start token gets the banner without a voice
+session: when an agent in a space that is not muted begins to wait, the device
+has no banner and has been away for 30 seconds, the daemon sends one `start`.
+No published app sends that token yet. The design is
+`dev/design/0021-waiting-banner.md`.
+
+- **Once for each question.** Whatever waits while a banner is up, or was up
+  before the daemon started, never starts another. Until the app sends the new
+  banner's own token or connects, no second start goes out for 30 minutes, when
+  that banner is out of date.
+- **Long waits.** A `waiting_only` banner that has not changed is sent again
+  every 25 minutes at priority 5, so it never dims while it is right, and is
+  ended five minutes before the 8 hours are up. An end that fails is tried
+  again once a minute.
+- **In the clear:** the counts, the name `Sheepdog` and the alert "An agent is
+  waiting for you", which has no sound. Agents and questions are sealed as
+  above.
+- **Relay path:** `event: "start"` needs relay 1.2.0. An older one answers
+  `400`: no banner, and the notification still comes.
 
 The content state is the app's `LiveActivityContent`
 (`ios/Sources/SheepdogKit/LiveActivityContent.swift`); `ActivityState` in

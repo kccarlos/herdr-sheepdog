@@ -55,7 +55,7 @@ func fakePairDaemon(t *testing.T, addrs []pair.Address, errText string) (cfgPath
 var twoAddrs = []pair.Address{{URL: "https://100.101.102.103:7777", Kind: pair.KindTailscale}, {URL: "https://192.168.1.20:7777", Kind: pair.KindLAN}}
 
 // The code comes from the running daemon and lists both addresses; the
-// one-time code is in the QR only, never in the text.
+// one-time code is in the text only at a terminal, never in a pipe or a log.
 func TestPair(t *testing.T) {
 	cfg, env, code := fakePairDaemon(t, twoAddrs, "")
 	var out, errb strings.Builder
@@ -74,6 +74,14 @@ func TestPair(t *testing.T) {
 	}
 	if strings.Contains(text, code) || strings.Contains(errb.String(), code) {
 		t.Error("the code was printed")
+	}
+	// Only a terminal gets the link as text, for a browser with no camera.
+	orig := stdoutIsTerminal
+	t.Cleanup(func() { stdoutIsTerminal = orig })
+	stdoutIsTerminal = func(io.Writer) bool { return true }
+	out.Reset()
+	if c := run(context.Background(), []string{"pair", "--config", cfg, "--env-file", env}, &out, &errb); c != 0 || !strings.Contains(out.String(), "/voice#pair=1&") || !strings.Contains(out.String(), code) {
+		t.Errorf("exit %d, no link at a terminal:\n%s", c, out.String())
 	}
 }
 
