@@ -250,7 +250,7 @@ func TestRedial(t *testing.T) {
 		in(t, connected(one), func(w *world) {
 			if code == 503 {
 				w.refuse.Store(503)
-				time.Sleep(time.Hour)
+				w.quiet(time.Hour)
 			}
 			for range 12 {
 				if code == 1006 {
@@ -341,7 +341,7 @@ func TestClocksThatJump(t *testing.T) {
 		}
 		w.refuse.Store(503)
 		_ = p.CloseNow()
-		time.Sleep(time.Hour) // now it waits up to 5 minutes between two tries
+		w.quiet(time.Hour) // now it waits up to 5 minutes between two tries
 		w.refuse.Store(0)
 		w.wall.Store(int64(2 * time.Hour))
 		start = time.Now()
@@ -351,7 +351,7 @@ func TestClocksThatJump(t *testing.T) {
 		}
 		w.refuse.Store(503)
 		_ = p.CloseNow()
-		time.Sleep(time.Hour)
+		w.quiet(time.Hour)
 		w.refuse.Store(0)
 		w.wall.Store(int64(-time.Hour)) // set back
 		start = time.Now()

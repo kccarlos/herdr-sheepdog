@@ -71,7 +71,7 @@ func TestOwnLimits(t *testing.T) {
 		if good != maxCalls {
 			t.Errorf("%d calls passed in a minute", good)
 		}
-		time.Sleep(time.Minute)
+		w.quiet(time.Minute)
 		w.hold = make(chan struct{})
 		for range maxAtOnce {
 			p.say(msg{"type": "call", "id": "slow", "connection": one, "body": status})
@@ -133,7 +133,7 @@ func TestDisconnectCutsHereFirst(t *testing.T) {
 			t.Fatalf("does not check: %+v", f)
 		}
 		p.say(msg{"type": "reply", "id": "list", "connections": list()})
-		time.Sleep(time.Minute)
+		w.quiet(time.Minute)
 		if s := w.l.State(); s.Linked || s.Problem != "" {
 			t.Errorf("nothing needs a link: %+v", s)
 		}
