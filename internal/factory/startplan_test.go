@@ -224,3 +224,24 @@ func TestPlanProgress(t *testing.T) {
 		}
 	}
 }
+
+// A release from before the plan link rewrites state.json without it; the goal
+// still names the plan. Older tasks stay hidden when the project had a goal before.
+func TestPlanLinkSurvivesADowngrade(t *testing.T) {
+	t.Parallel()
+	h := newProjectHarness(t, "Goal 1")
+	h.edit(func(s *flow.State) { s.Project.Finished = true })
+	if _, err := h.eng.StartPlan("pln-1", h.repo, PlanGoal("pln-1", "Title", "body")); err != nil {
+		t.Fatal(err)
+	}
+	for gen, want := range map[uint64]int{1: 1, 2: 0} {
+		h.edit(func(s *flow.State) {
+			s.Project.Plan, s.Project.PlanTasks, s.Project.GoalGen = "", 0, gen
+			s.Tasks = []flow.Task{{ID: "T-1", Title: "One"}}
+		})
+		state, tasks, err := h.eng.PlanProgress(h.id, "pln-1")
+		if err != nil || state != "running" || len(tasks) != want {
+			t.Errorf("goal generation %d: %s, %+v, %v", gen, state, tasks, err)
+		}
+	}
+}

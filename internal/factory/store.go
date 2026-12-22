@@ -101,6 +101,12 @@ func LoadState(path string) (flow.State, error) {
 			p.CoordWakesInFlight[i].Retried = true
 		}
 	}
+	if err == nil && p.Plan == "" {
+		// A release from before this field drops it, and plan_tasks, when it rewrites the file.
+		if p.Plan = goalPlan(p.Goal); p.Plan != "" && p.GoalGen > 1 {
+			p.PlanTasks = len(s.Tasks) // which tasks are older is lost: show an assistant none of them
+		}
+	}
 	if err == nil && p.NewGoal && p.GoalGen == 0 {
 		// Older states persisted NewGoal without a goal generation or queued wake.
 		p.GoalGen = 1
