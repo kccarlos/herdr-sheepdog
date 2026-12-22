@@ -38,10 +38,22 @@ const (
 type pushActivityRequest struct {
 	Token       string `json:"token"`
 	Environment string `json:"environment"`
+	// WaitingOnly: a banner the daemon started and no voice took over.
+	WaitingOnly bool `json:"waiting_only"`
 }
 
 // handlePushActivity stores the device's Live Activity push token.
 func (s *Server) handlePushActivity(w http.ResponseWriter, r *http.Request) {
+	s.storeActivity(w, r, func(dev string, req pushActivityRequest) error {
+		err := s.deps.Push.RegisterActivity(dev, req.Token, req.Environment, req.WaitingOnly)
+		if err == nil {
+			s.activityWatch.reset(dev)
+		}
+		return err
+	})
+}
+
+func (s *Server) storeActivity(w http.ResponseWriter, r *http.Request, store func(dev string, req pushActivityRequest) error) {
 	if s.deps.Push == nil {
 		writeError(w, http.StatusServiceUnavailable, "push not available")
 		return
@@ -55,7 +67,7 @@ func (s *Server) handlePushActivity(w http.ResponseWriter, r *http.Request) {
 	if dev == localDevice {
 		dev = ""
 	}
-	if err := s.deps.Push.RegisterActivity(dev, req.Token, req.Environment, false); err != nil {
+	if err := store(dev, req); err != nil {
 		if errors.Is(err, push.ErrNoDevice) {
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
@@ -63,7 +75,6 @@ func (s *Server) handlePushActivity(w http.ResponseWriter, r *http.Request) {
 		writePushError(w, err)
 		return
 	}
-	s.activityWatch.reset(dev)
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
@@ -86,6 +97,8 @@ type activityWatch struct {
 	// loud is how many waiting agents of unmuted spaces the device's banner
 	// last accounted for: a banner update is urgent only when it grows.
 	loud map[string]int
+	// told and left are activityStartStep's.
+	told, left map[string]time.Time
 }
 
 func (w *activityWatch) reset(dev string) {
@@ -109,6 +122,7 @@ func (s *Server) watchActivities(ctx context.Context) {
 			return
 		case <-t.C:
 			s.activityStep(ctx)
+			s.activityStartStep(ctx)
 		}
 	}
 }
@@ -138,6 +152,14 @@ func (s *Server) activityStep(ctx context.Context) {
 			// The app updates the banner itself.
 			w.seen[a.DeviceID], w.known[a.DeviceID], w.loud[a.DeviceID] = now, snap, loud
 			w.mu.Unlock()
+			continue
+		}
+		if a.WaitingOnly && loud == 0 {
+			// Nobody waits any more: the banner goes.
+			w.mu.Unlock()
+			pctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+			_ = s.deps.Push.UpdateActivity(pctx, a.DeviceID, push.ActivityUpdate{State: snap, End: true, Dismissal: now, Urgent: true})
+			cancel()
 			continue
 		}
 		seen, ok := w.seen[a.DeviceID]
