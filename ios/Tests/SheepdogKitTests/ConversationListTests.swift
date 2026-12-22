@@ -40,55 +40,51 @@ final class ConversationListTests: XCTestCase {
     /// number of rows: at 402x700 pt these were blank. Without animations,
     /// as under `-sheepdogNoAnimations`, where CI saw it.
     func testTheFirstHistoryShowsItsNewestRow() async throws {
-        try await showNewestRow([4, 9, 10].map { ([], history($0)) }, animated: false)
+        for count in [4, 9, 10] {
+            guard try await showsNewestRow(history(count), animated: false) else { return }
+        }
     }
 
     /// The same with animations, and the history there before the screen's
     /// first turn is over. Catches the first rows' scroll being animated: it
-    /// left some of the lists short of their end or past it, hence several.
+    /// left about one list in three short of its end or past it, hence the
+    /// repeats.
+    // slow: ten screens, one after the other: hosted at once, none went wrong
     func testAHistoryInTheScreensFirstTurnShowsItsNewestRow() async throws {
-        try await showNewestRow(Array(repeating: ([], history(40)), count: 12), animated: true)
+        for _ in 1 ... 10 {
+            guard try await showsNewestRow(history(40), animated: true) else { return }
+        }
     }
 
-    /// Hosts a 402x700 pt screen for each pair, all at once, and gives it the
-    /// first rows and then the second: in its first turn when animated, else
-    /// once it is drawn.
-    private func showNewestRow(_ screens: [([TimelineRow], [TimelineRow])], animated: Bool) async throws {
+    /// Hosts a 402x700 pt screen and gives it the rows: in its first turn
+    /// when animated, else once the empty state is drawn.
+    private func showsNewestRow(_ rows: [TimelineRow], animated: Bool) async throws -> Bool {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
-        let hosts = try screens.map { before, after in
-            let screen = Screen()
-            screen.rows = before
-            let window = UIWindow(windowScene: scene)
-            window.frame = CGRect(x: 0, y: 0, width: 402, height: 700)
-            window.rootViewController = UIHostingController(rootView: Host(screen: screen, animated: animated))
-            window.isHidden = false
-            window.layoutIfNeeded()
-            return try (window: window, screen: screen, after: after, list: XCTUnwrap(findSubview(ofType: UIScrollView.self, in: window)))
-        }
+        let screen = Screen()
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 402, height: 700)
+        window.rootViewController = UIHostingController(rootView: Host(screen: screen, animated: animated))
+        window.isHidden = false
         defer {
-            for host in hosts {
-                host.window.isHidden = true
-                host.window.rootViewController = nil
-            }
+            window.isHidden = true
+            window.rootViewController = nil
         }
+        window.layoutIfNeeded()
+        let list = try XCTUnwrap(findSubview(ofType: UIScrollView.self, in: window))
         if !animated { await pumpPastQueuedWork() }
-        for host in hosts {
-            // The state and the history answer within one frame.
-            host.screen.strip = true
-            if !animated { host.window.layoutIfNeeded() }
-            host.screen.rows = host.after
-        }
+        // The state and the history answer within one frame.
+        screen.strip = true
+        if !animated { window.layoutIfNeeded() }
+        screen.rows = rows
         // Laying out here by hand would hide what the animation does.
-        if !animated { await pumpPastQueuedWork { hosts.forEach { $0.window.layoutIfNeeded() } } }
+        if !animated { await pumpPastQueuedWork { window.layoutIfNeeded() } }
         // A scroll on its way past the end is in the right place for a
-        // moment: the lists have to be there and stand still.
-        var places: [CGFloat] = [], wrong: [String] = [], still = 0
-        await pump("the newest row at the bottom of every list; wrong: \(wrong.count) of \(hosts.count) (\(wrong.first ?? ""))") {
-            let now = hosts.flatMap { [$0.list.contentOffset.y, $0.list.contentSize.height] }
-            wrong = hosts.filter { !showsItsEnd($0.list) }
-                .map { "\($0.after.count) rows, content \($0.list.contentSize.height), offset \($0.list.contentOffset.y)" }
-            still = wrong.isEmpty && now == places ? still + 1 : 0
-            places = now
+        // moment: the list has to be there and stand still.
+        var place = CGPoint.zero, still = 0
+        return await pump("the newest of \(rows.count) rows at the bottom of the list (content \(list.contentSize.height), offset \(list.contentOffset.y))") {
+            let now = CGPoint(x: list.contentSize.height, y: list.contentOffset.y)
+            still = showsItsEnd(list) && now == place ? still + 1 : 0
+            place = now
             return still == 5
         }
     }
