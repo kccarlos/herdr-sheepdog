@@ -873,7 +873,7 @@ func runFactoryDoctor(ctx context.Context, args []string, stdout, stderr io.Writ
 
 	socket, dataDir, badCfg := resolveFactoryConfig(*hcSocket, *configPath, home)
 	if badCfg != nil {
-		return printDoctor(stdout, []onboard.Result{*badCfg}, *asJSON)
+		return printDoctor(stdout, []onboard.Result{*badCfg}, *asJSON, false)
 	}
 
 	results := factoryDoctorRunner(ctx, factory.DoctorOptions{
@@ -883,7 +883,7 @@ func runFactoryDoctor(ctx context.Context, args []string, stdout, stderr io.Writ
 		Home:     home,
 		DataDir:  dataDir,
 	})
-	return printDoctor(stdout, results, *asJSON)
+	return printDoctor(stdout, results, *asJSON, false)
 }
 
 // reorderFactoryArgs allows flags to follow positional arguments (e.g.
