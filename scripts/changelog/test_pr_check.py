@@ -87,13 +87,13 @@ class TrailerTest(unittest.TestCase):
 
     def test_the_commits(self):
         co = "fix: x\n\nCo-authored-by: A <a@b.c>"
-        self.assertEqual(len(pr_check.trailer_problems("", [("a" * 40, "a@b.c", co), ("b" * 40, "a@b.c", "fix: x")])), 1)
-        self.assertEqual(len(pr_check.trailer_problems("", [("a" * 40, "a@b.c", "fix: x\n\nClaude-Session: " + self.LINK)])), 1)
+        self.assertEqual(len(pr_check.trailer_problems("", [("a" * 40, "A", co), ("b" * 40, "A", "fix: x")])), 1)
+        self.assertEqual(len(pr_check.trailer_problems("", [("a" * 40, "A", "fix: x\n\nClaude-Session: " + self.LINK)])), 1)
 
     def test_githubs_own_co_author_line_passes_but_a_session_link_does_not(self):
         co = "fix: x (#1)\n\nCo-authored-by: A <a@users.noreply.github.com>"
-        self.assertEqual(pr_check.trailer_problems("", [("a" * 40, "noreply@github.com", co)]), [])
-        self.assertEqual(len(pr_check.trailer_problems("", [("a" * 40, "noreply@github.com", co + "\n" + self.LINK)])), 1)
+        self.assertEqual(pr_check.trailer_problems("", [("a" * 40, "GitHub", co)]), [])
+        self.assertEqual(len(pr_check.trailer_problems("", [("a" * 40, "GitHub", co + "\n" + self.LINK)])), 1)
 
     def test_only_the_commits_the_base_lacks_are_read(self):
         with tempfile.TemporaryDirectory() as d:
@@ -109,7 +109,7 @@ class TrailerTest(unittest.TestCase):
                 commits = pr_check.pr_commits("main", "pr")
             finally:
                 os.chdir(cwd)
-        self.assertEqual([c[1:] for c in commits], [("t@example.com", "fix: new\n\nbody")])
+        self.assertEqual([c[1:] for c in commits], [("t", "fix: new\n\nbody")])
 
 
 class MainTest(unittest.TestCase):
@@ -137,7 +137,7 @@ class MainTest(unittest.TestCase):
         code, _, out = self.run_main({"title": "SDF-1: Engine"}, [])
         self.assertEqual(code, 1)
         self.assertIn("::error title=Pull request::title:", out)
-        code, _, out = self.run_main({"title": "docs: x"}, [], [("abcdef0123", "a@b.c", "docs: x\n\nCo-Authored-By: A <a@b.c>")])
+        code, _, out = self.run_main({"title": "docs: x"}, [], [("abcdef0123", "A", "docs: x\n\nCo-Authored-By: A <a@b.c>")])
         self.assertEqual(code, 1)
         self.assertIn("commit abcdef01 ", out)
 

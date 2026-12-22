@@ -31,7 +31,7 @@ show-screen spawn status supervisor update voice voice-web web window
 CONVENTIONAL = re.compile(r"(feat|fix|docs|test|refactor|ci|build|perf|chore|style|revert)(\([^()\s]+\))?!?: \S")
 SESSION = re.compile(r"claude\.ai/code/session_\w|^\s*Claude-Session:", re.I | re.M)
 CO_AUTHOR = re.compile(r"^\s*Co-authored-by:", re.I | re.M)
-GITHUB = "noreply@github.com"  # the committer of merges and edits made on github.com
+GITHUB = "GitHub"  # the committer name of merges and edits made on github.com
 TITLE = re.compile(r"(feat|fix)\(([a-z0-9-]+(?:,[a-z0-9-]+)*)\)!?:\s*\S")
 OPT_OUT = re.compile(r"(?<![\w-])no-changelog(?![\w-])", re.I)
 COMMENT = re.compile(r"<!--.*?(?:-->|$)", re.S)
@@ -45,7 +45,7 @@ def title_problem(title):
 
 
 def trailer_problems(body, commits):
-    """What is wrong with the description and the commits, (sha, committer email, message) each."""
+    """What is wrong with the description and the commits, (sha, committer name, message) each."""
     out = []
     if SESSION.search(body or "") or CO_AUTHOR.search(body or ""):
         out.append("trailers: the description has a session link or a co-author trailer. Remove it.")
@@ -98,8 +98,8 @@ def changed_files(base, head):
 
 
 def pr_commits(base, head):
-    """(sha, committer email, message) of the commits in head that the base lacks."""
-    out = subprocess.run(["git", "log", "--format=%H%x1f%ce%x1f%B%x1e", "%s..%s" % (base, head)],
+    """(sha, committer name, message) of the commits in head that the base lacks."""
+    out = subprocess.run(["git", "log", "--format=%H%x1f%cn%x1f%B%x1e", "%s..%s" % (base, head)],
                          capture_output=True, text=True, check=True).stdout
     return [tuple(c.strip().split("\x1f", 2)) for c in out.split("\x1e") if c.strip()]
 
