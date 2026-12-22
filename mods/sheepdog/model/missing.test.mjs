@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { agentsBeforeInstall, installArgv, SETUP_AGENTS, SETUP_PROMPT, SHEEPDOG_INSTALLER, sheepdogMissing, trackInstalling } from "./missing.js";
+import { agentsBeforeInstall, installArgv, SETUP_AGENTS, SETUP_PROMPT, SHEEPDOG_INSTALLER, sheepdogMissing } from "./missing.js";
 
 test("missing only when every place and the PATH say no; what cannot be told is not missing", async () => {
   const look = (exists, code) => {
@@ -23,6 +23,9 @@ test("missing only when every place and the PATH say no; what cannot be told is 
   assert.equal((await look(async () => false, 0)).missing, false, "elsewhere on the PATH");
   assert.equal((await look(async (p) => p === "/usr/local/bin/sheepdog", 127)).missing, false);
   assert.equal((await look(async () => false, null)).missing, false);
+  // A sheepdog the panel cannot see (a custom folder, a short PATH) that was set up before; Homebrew on Linux.
+  for (const sign of ["/h/.config/sheepdog/config.toml", "/h/.config/sheepdog/.env", "/home/linuxbrew/.linuxbrew/bin/sheepdog"])
+    assert.equal((await look(async (p) => p === sign, 127)).missing, false, sign);
   assert.equal((await look(async () => { throw new Error("outside every granted read root"); }, null)).missing, false);
 });
 
@@ -44,45 +47,26 @@ test("the agents come from herdr-app's list, and change goes round the installed
   assert.deepEqual(agentsBeforeInstall(null, null), { choice: null, install: [], next: null }, "not known yet is not none");
 });
 
-// `curl | sh` ends well when the download fails; the tab would close, or say nothing.
-test("the installer's tab says it stopped when the download or the script fails, and leaves a shell", () => {
+// `curl | sh` ends well when the download fails; install.sh ends well on a link, also a broken one.
+test("the installer's terminal says how it ended: finished, stopped, or a broken link in the way", () => {
   const dir = mkdtempSync(join(tmpdir(), "sheepdog-installer-"));
   try {
-    const program = (name, body) => (writeFileSync(join(dir, name), `#!/bin/sh\n${body}\n`), chmodSync(join(dir, name), 0o755));
-    program("shell", "echo SHELL-OPEN");
     const run = (curl) => {
-      program("curl", curl);
+      writeFileSync(join(dir, "curl"), `#!/bin/sh\n${curl}\n`);
+      chmodSync(join(dir, "curl"), 0o755);
       const [command, ...args] = installArgv(SHEEPDOG_INSTALLER, "Sheepdog");
-      return spawnSync(command, args, { input: "\n", encoding: "utf8", env: { PATH: `${dir}:/usr/bin:/bin`, SHELL: join(dir, "shell") } }).stdout;
+      return spawnSync(command, args, { input: "\n", encoding: "utf8", env: { PATH: `${dir}:/usr/bin:/bin`, HOME: dir, SHELL: "/bin/sh" } }).stdout;
     };
-    const stopped = "\x1b]0;Sheepdog install stopped\x07";
-    const good = run("echo 'echo INSTALLED'");
-    assert.ok(good.startsWith("\x1b]0;Installing Sheepdog\x07"));
-    assert.match(good, /INSTALLED\nSHELL-OPEN/);
-    assert.ok(!good.includes(stopped));
-    for (const bad of ["exit 22", "echo 'exit 1'"]) {
-      const out = run(bad);
-      assert.ok(out.includes(stopped), bad);
-      assert.match(out, /SHELL-OPEN/);
-    }
+    assert.match(run("echo 'echo RAN'"), /RAN\n\nThe installer has finished\./);
+    for (const bad of ["exit 22", "echo 'exit 1'"]) assert.match(run(bad), /The installer stopped\. The lines above say why\./, bad);
+    mkdirSync(join(dir, ".local/bin"), { recursive: true });
+    symlinkSync(join(dir, "gone"), join(dir, ".local/bin/sheepdog"));
+    const broken = run("echo 'echo RAN'");
+    assert.match(broken, /Not installed: .*\/\.local\/bin\/sheepdog is a link to a file that is gone/);
+    assert.ok(!broken.includes("RAN"));
   } finally {
     rmSync(dir, { recursive: true });
   }
-});
-
-test("the install tab is followed by its title: running, stopped, closed", () => {
-  const pane = (terminal, title) => ({ terminal, title, tab: "t" });
-  const old = pane("old", "Sheepdog install stopped");
-  const pressed = { tab: true, before: ["old"] };
-  assert.equal(trackInstalling(pressed, [], [old], 0), pressed, "an earlier try's tab is not this one");
-  const running = trackInstalling(pressed, [], [old, pane("new", "Installing Sheepdog")], 0);
-  assert.deepEqual([running.terminal, running.ended], ["new", false]);
-  assert.equal(trackInstalling(running, [], [pane("new", "Installing Sheepdog")], 0), running);
-  assert.equal(trackInstalling(running, [], [pane("new", "Sheepdog install stopped")], 0).ended, true);
-  const closed = trackInstalling(running, [], [old], 0);
-  assert.equal(closed.ended, true);
-  assert.equal(trackInstalling(closed, [], [pane("new", "zsh")], 0).ended, true, "the shell after it is not the installer");
-  assert.equal(trackInstalling({ before: [], projects: 0, at: 0, name: "Codex" }, [], [], 30_000).ended, "none", "an agent's press is trackSetup's");
 });
 
 test("the prompt, the installer and the agents are the ones the docs and the daemon have", () => {

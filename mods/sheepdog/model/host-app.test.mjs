@@ -146,7 +146,7 @@ test("Start Sheepdog falls back to the known install places when herdr's PATH la
   const exists = async (path) => path === "/opt/homebrew/bin/sheepdog" || path === "/usr/local/bin/sheepdog";
   assert.deepEqual(await startDaemon(exec, { exists, home: "/Users/me" }), { ok: true, text: "Starting Sheepdog…" });
   assert.deepEqual(seen, [["sheepdog", ["start"]], ["/opt/homebrew/bin/sheepdog", ["start"]]], "PATH first, then the first place that exists");
-  assert.deepEqual(sheepdogPaths("/Users/me/"), ["/Users/me/.local/bin/sheepdog", "/opt/homebrew/bin/sheepdog", "/usr/local/bin/sheepdog"]);
+  assert.deepEqual(sheepdogPaths("/Users/me/"), ["/Users/me/.local/bin/sheepdog", "/opt/homebrew/bin/sheepdog", "/usr/local/bin/sheepdog", "/home/linuxbrew/.linuxbrew/bin/sheepdog"]);
 });
 
 test("Start Sheepdog prefers PATH, and says so when nothing is installed anywhere", async () => {
