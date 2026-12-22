@@ -52,6 +52,7 @@ final class FakePanelReporter: PanelProblemReporting {
 
 final class FakePanel: PanelOpening {
     var failure: Error?
+    var opensVoicePage = false
     private(set) var opened = 0
     private(set) var followed: [HerdrBackendSwitch.Kind?] = []
 

@@ -43,7 +43,7 @@ public final class StatusItemController: NSObject {
         voice: VoiceMenuState = VoiceMenuState(),
         hotkey: HotkeyShortcut = .optionSpace,
         update: MacUpdatePresentation? = nil,
-        panelTitle: String = "Open panel"
+        opensVoicePage: Bool = false
     ) -> [MenuItemSpec.Row] {
         let daemonUp = state.kind != .daemonDown
         var rows: [MenuItemSpec.Row] = [.status(state.line)]
@@ -56,7 +56,8 @@ public final class StatusItemController: NSObject {
         }
         rows += [
             .separator,
-            .item(title: panelTitle, action: .openPanel, enabled: true, checked: false),
+            // The voice page is the daemon's; the panel opens without it.
+            .item(title: opensVoicePage ? "Open voice page" : "Open panel", action: .openPanel, enabled: daemonUp || !opensVoicePage, checked: false),
             .item(title: "Pair browser…", action: .pairBrowser, enabled: daemonUp, checked: false),
             .separator,
             .item(title: "Talk", action: .talk, enabled: daemonUp && (!voice.heldHere || voice.muted), checked: false),
@@ -289,7 +290,7 @@ public final class StatusItemController: NSObject {
     func menu() -> NSMenu {
         let menu = NSMenu()
         menu.autoenablesItems = false
-        for row in Self.rows(for: state, loginItemEnabled: loginItem.isEnabled, voice: voice.state, hotkey: hotkey.shortcut, update: MacUpdatePresentation(offer: offer, state: updater.state), panelTitle: panel.opensVoicePage ? "Open voice page" : "Open panel") {
+        for row in Self.rows(for: state, loginItemEnabled: loginItem.isEnabled, voice: voice.state, hotkey: hotkey.shortcut, update: MacUpdatePresentation(offer: offer, state: updater.state), opensVoicePage: panel.opensVoicePage) {
             switch row {
             case let .status(text):
                 let line = NSMenuItem(title: text, action: nil, keyEquivalent: "")

@@ -248,6 +248,18 @@ final class StatusItemControllerTests: XCTestCase {
         XCTAssertEqual(panel.followed, [.tui])
     }
 
+    func testTheMenuOffersTheVoicePageOnlyWhileTheDaemonAnswers() throws {
+        let panel = FakePanel()
+        panel.opensVoicePage = true
+        let (c, _) = make(panel: panel)
+        c.update(listening)
+        XCTAssertTrue(try XCTUnwrap(c.menu().items.first { $0.title == "Open voice page" }).isEnabled)
+        c.update(nil)
+        XCTAssertFalse(try XCTUnwrap(c.menu().items.first { $0.title == "Open voice page" }).isEnabled)
+        panel.opensVoicePage = false
+        XCTAssertTrue(try XCTUnwrap(c.menu().items.first { $0.title == "Open panel" }).isEnabled)
+    }
+
     func testAnOpenPanelFailureIsLoggedNotThrown() {
         let panel = FakePanel()
         panel.failure = Boom()
