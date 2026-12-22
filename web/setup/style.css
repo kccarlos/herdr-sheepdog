@@ -100,7 +100,7 @@ button.link { background: none; border: 0; padding: 0; color: var(--primary-text
 
 /* The rows' layout follows their width in rem, so large text gets the narrow layouts too. */
 #talk-box p { margin: .5rem 0 0; }
-#title-bad { margin: 0; } #form-first:not(:has(.card)) { display: none; }
+#title-bad { margin: 0; overflow-wrap: anywhere; } #form-first:not(:has(.card)) { display: none; }
 .rows { container-type: inline-size; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); }
 .srow { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; padding: .75rem 1rem; }
 .srow + .srow { border-top: 1px solid var(--line); }

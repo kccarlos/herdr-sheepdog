@@ -23,7 +23,11 @@ let anthropicValid = false; // the typed Anthropic key checked out
 const chosen = {}; // the model and voice picked per family (gemini, openai)
 const voiceLists = {}; // the last model list per card and key
 const open = { models: false, phone: false, checks: false }; // the rows that are open: only a press, or a new problem, changes one
-let voiceProblem = false; // Models opened by itself for this voice problem
+let voiceProblem = false; // the voice has a problem now
+let autoOpened = false; // Models opened by itself for it, and nobody used the form yet
+let saving = false; // a save runs: Models stays open, Cancel is off
+let probeSeq = 0; // the form was built anew or has another preset: an old test's answer is dropped
+const stops = {}; // ends the running key check, per kind
 let devices = 0; // paired devices
 let checks; // the last /api/setup/checks, see checksRow
 let checksAsked = false, loginFailed = null; // loginFailed: the login row after a failed Turn on
@@ -92,20 +96,8 @@ function render() {
   const note = savedNote(s);
   $('vertex-saved').textContent = note;
   $('vertex-saved').classList.toggle('hidden', !note);
-  if (renderedBoot !== s.boot) {
-    renderedBoot = s.boot;
-    const init = initialChoice(s.start, voiceChoice(s.voice), savedPreset(s), s.orchestrator.model);
-    const voice = init.voice;
-    renderVoiceGrid(s, voice);
-    for (const k of Object.keys(chosen)) delete chosen[k];
-    for (const k of Object.keys(voiceLists)) delete voiceLists[k];
-    const orch = init.orch;
-    renderStartGrid(init.card);
-    renderGrid(s.presets, orch);
-    rememberSaved(s, orch);
-    renderVertex(s, voice, orch);
-    showFields();
-  }
+  // A form on screen stays as it is when the daemon restarts.
+  if (renderedBoot === null || (renderedBoot !== s.boot && !open.models && !saving && !s.voice.setup_needed)) buildForm(s);
   $('deepseek-saved').classList.toggle('hidden', !s.keys.deepseek);
   $('anthropic-saved').classList.toggle('hidden', !s.keys.anthropic);
 
@@ -133,6 +125,34 @@ function render() {
   renderRows();
 }
 
+// buildForm makes the Models form anew from what is saved: every choice and
+// field, no typed key, and no answer to a question the old form asked.
+function buildForm(s) {
+  renderedBoot = s.boot;
+  const form = $('models-form');
+  for (const el of form.querySelectorAll('input[id], select')) { el.value = ''; el.checked = false; }
+  for (const el of form.querySelectorAll('.result')) setResult(el, '', '');
+  for (const el of form.querySelectorAll('button')) el.disabled = false;
+  for (const el of form.querySelectorAll('datalist')) el.textContent = '';
+  for (const id of ['anthropic-model-pick', 'gemini-model-pick', 'compat-model-pick']) fillPick($(id), [], '', '');
+  for (const known of [chosen, voiceLists, modelBy]) for (const k of Object.keys(known)) delete known[k];
+  for (const kind of Object.keys(stops)) stops[kind]();
+  clearTimeout(vertexTimer);
+  geminiSeq++; anthropicSeq++; voiceSeq++; vertexSeq++; findSeq++;
+  geminiValid = openaiValid = anthropicValid = compatKeyValid = false;
+  shownPreset = null;
+  $('compat-model').dataset.auto = '';
+  $('models-msg').textContent = '';
+
+  const { card, voice, orch } = initialChoice(s.start, voiceChoice(s.voice), savedPreset(s), s.orchestrator.model);
+  renderVoiceGrid(s, voice);
+  renderStartGrid(card);
+  renderGrid(s.presets, orch);
+  rememberSaved(s, orch);
+  renderVertex(s, voice, orch);
+  showFields();
+}
+
 function setText(el, text) {
   if (el.textContent !== text) el.textContent = text; // a screen reader hears only a change
 }
@@ -145,14 +165,17 @@ function setRow(name, r) {
 function renderRows() {
   const s = state;
   const first = s.voice.setup_needed;
-  const running = !first && !s.voice.problem;
-  if (!running && !first && !voiceProblem) open.models = true;
-  voiceProblem = !running && !first;
-  const t = title(s.voice);
+  const t = title(s);
+  const running = !first && !t.bad;
+  // A new voice problem opens Models; when it is over, a form nobody used closes.
+  if (t.bad && !voiceProblem && !open.models) open.models = autoOpened = true;
+  if (running && autoOpened && !saving && !$('models-form').contains(document.activeElement)) open.models = autoOpened = false;
+  voiceProblem = !!t.bad;
   setText($('title'), t.line);
   setText($('title-bad'), t.bad || '');
-  $('talk-box').classList.toggle('hidden', !running);
-  $('talk').classList.toggle('primary', !open.models);
+  // Talk to it stays for an account problem: the next session shows that it is over.
+  $('talk-box').classList.toggle('hidden', first || !!s.voice.problem);
+  $('talk').classList.toggle('primary', running && !open.models);
   const n = talkNote(s.herdr, !!s.demo && !s.demo.running && (s.voice.status === 'connected' || s.keys.gemini));
   setText($('talk-note'), n.line);
   $('demo-start').classList.toggle('hidden', !n.offer);
@@ -173,6 +196,7 @@ function renderRows() {
     $(name + '-body').classList.toggle('hidden', !open[name]);
   }
   $('models-show').classList.toggle('hidden', first);
+  $('models-show').disabled = saving;
   $('phone-show').classList.toggle('hidden', !s.phone.enabled && !devices);
   // A pairing code is made only for an open Phone row, once per boot.
   if (open.phone && s.phone.enabled && $('qr').dataset.boot !== s.boot) {
@@ -183,12 +207,12 @@ function renderRows() {
 
 function toggleRow(name) {
   open[name] = !open[name];
-  if (name === 'models' && !open.models) { clearKeys(); renderedBoot = null; } // Cancel: back to what is saved
+  if (name === 'models') autoOpened = false;
+  if (name === 'models' && !open.models) buildForm(state); // Cancel: back to what is saved
   render();
 }
 
 function clearKeys() {
-  $('models-msg').textContent = '';
   for (const id of ['gemini-key', 'openai-key', 'deepseek-key', 'anthropic-key', 'compat-key', 'vertex-key']) {
     $(id).value = '';
     $(id).dispatchEvent(new Event('input')); // its result and "checked" flag go too
@@ -246,7 +270,7 @@ function renderStartGrid(selected) {
       e.preventDefault();
       inputs[j].focus();
       inputs[j].checked = true;
-      inputs[j].dispatchEvent(new Event('change'));
+      inputs[j].dispatchEvent(new Event('change', { bubbles: true }));
     });
     inputs.push(input);
     const name = document.createElement('span');
@@ -410,6 +434,11 @@ function showFields() {
 // switchPreset shows the fields of the newly selected preset: its model
 // comes back from modelBy, and its models are listed when they can be.
 function switchPreset(orch) {
+  // A key goes only to the provider it was typed for.
+  $('compat-key').value = '';
+  stops.compat();
+  findSeq++; probeSeq++;
+  $('find-models').disabled = false;
   const prev = shownPreset;
   shownPreset = orch;
   const pp = state && presetById(state.presets, prev);
@@ -422,9 +451,7 @@ function switchPreset(orch) {
   const m = modelBy[orch] || { value: '', auto: false };
   $('compat-model').value = m.value;
   $('compat-model').dataset.auto = m.auto ? '1' : '';
-  $('compat-key').value = '';
   compatKeyValid = false;
-  findSeq++;
   fillModels([], false);
   for (const id of ['compat-models-status', 'probe-result', 'compat-result', 'local-status']) setResult($(id), '', '');
   $('probe-tools').disabled = !m.value;
@@ -516,7 +543,9 @@ async function probeAnthropic() {
   const out = $('anthropic-probe-result');
   btn.disabled = true;
   setResult(out, 'wait', 'Asking the model to call a tool…');
+  const mine = ++probeSeq;
   const r = await api('anthropic-probe', { key: $('anthropic-key').value.trim(), model: $('anthropic-model').value.trim() }).catch(() => null);
+  if (mine !== probeSeq) { btn.disabled = false; return; }
   const st = probeStatus(r);
   setResult(out, st.kind, st.text);
   btn.disabled = !$('anthropic-model').value.trim();
@@ -648,15 +677,16 @@ function checkVertex(keepPick) {
 function liveValidate(input, result, kind, extra, onOk) {
   let timer = null;
   let seq = 0;
+  const stop = stops[kind] = () => { clearTimeout(timer); seq++; };
   input.addEventListener('input', () => {
-    clearTimeout(timer);
+    stop();
     const key = input.value.trim();
     if (!key) { setResult(result, '', ''); return; }
     if (key.length < 20 && kind !== 'compat') { setResult(result, 'wait', 'Keep pasting…'); return; }
     setResult(result, 'wait', 'Checking the key…');
-    const mine = ++seq;
+    const mine = seq;
+    const body = Object.assign({ kind, key }, extra ? extra() : {});
     timer = setTimeout(async () => {
-      const body = Object.assign({ kind, key }, extra ? extra() : {});
       const r = await api('validate', body).catch(() => ({ status: 'fail', detail: 'sheepdog did not answer' }));
       if (mine !== seq) return;
       setResult(result, r.status, r.status === 'ok' ? '✓ Valid key' : checkText(r));
@@ -678,12 +708,14 @@ async function saveModels() {
     compat: { name: $('compat-name').value.trim(), base_url: $('compat-base').value.trim(), model: $('compat-model').value.trim(), key: $('compat-key').value.trim(), reuse_key: $('openai-reuse').checked },
     vertex: { key: $('vertex-key').value.trim(), project: $('vertex-project').value.trim(), location: $('vertex-location').value.trim(), model: $('vertex-model').value.trim() },
   };
-  btn.disabled = true;
+  btn.disabled = saving = true;
+  renderRows();
   $('models-msg').textContent = 'Checking the keys…';
   const old = state.boot;
   const r = await api('keys', body).catch((e) => ({ error: String(e) }));
   if (!r.ok) {
-    btn.disabled = false;
+    btn.disabled = saving = false;
+    renderRows();
     $('models-msg').textContent = r.error || 'Not saved.';
     const byEnv = { GEMINI_API_KEY: 'gemini-result', OPENAI_API_KEY: voice === 'openai' ? 'openai-result' : 'compat-result', DEEPSEEK_API_KEY: 'deepseek-result', VERTEX_API_KEY: 'vertex-result', ANTHROPIC_API_KEY: 'anthropic-result' };
     const p = currentPreset();
@@ -697,15 +729,15 @@ async function saveModels() {
   clearKeys();
   $('models-msg').textContent = 'Saved. Restarting sheepdog with your keys…';
   const reloaded = await waitForReload(old, 20000);
-  btn.disabled = false;
-  if (!reloaded) { $('models-msg').textContent = 'Saved, but sheepdog did not come back yet. Run `sheepdog status` in a terminal.'; return; }
+  if (!reloaded) { btn.disabled = saving = false; renderRows(); $('models-msg').textContent = 'Saved, but sheepdog did not come back yet. Run `sheepdog status` in a terminal.'; return; }
   // The voice connects in the background: give it a few seconds.
   for (let i = 0; i < 16 && state.voice.status !== 'connected' && !state.voice.problem; i++) {
     await new Promise((res) => setTimeout(res, 500));
     await loadState();
   }
-  $('models-msg').textContent = '';
-  open.models = !!state.voice.problem;
+  // Models closes, or opens again by itself for a problem.
+  saving = open.models = autoOpened = voiceProblem = false;
+  renderedBoot = null;
   render();
   $('title').focus();
   runChecks();
@@ -928,7 +960,9 @@ async function probeTools() {
   const out = $('probe-result');
   btn.disabled = true;
   setResult(out, 'wait', 'Asking the model to call a tool…');
+  const mine = ++probeSeq;
   const r = await api('probe', Object.assign(compatBody(), { model: $('compat-model').value.trim() })).catch(() => null);
+  if (mine !== probeSeq) return;
   const st = probeStatus(r);
   setResult(out, st.kind, st.text);
   btn.disabled = !$('compat-model').value.trim();
@@ -965,10 +999,11 @@ function init() {
   for (const id of ['compat-base', 'compat-name']) {
     $(id).addEventListener('input', () => {
       findSeq++;
+      stops.compat();
+      compatKeyValid = false;
       $('find-models').disabled = false;
       fillModels([], false);
-      setResult($('compat-models-status'), '', '');
-      setResult($('probe-result'), '', '');
+      for (const res of ['compat-result', 'compat-models-status', 'probe-result']) setResult($(res), '', '');
     });
   }
   liveValidate($('gemini-key'), $('gemini-result'), 'gemini', null, () => { geminiValid = true; refreshVoicePick(); if (choices().orch === 'gemini') loadGeminiModels(); });
@@ -1007,6 +1042,7 @@ function init() {
   $('compat-key').addEventListener('input', () => { compatKeyValid = false; });
   for (const id of ['vertex-key', 'vertex-project', 'vertex-location']) $(id).addEventListener('input', () => checkVertex(false));
   $('save-models').addEventListener('click', saveModels);
+  for (const type of ['input', 'change']) $('models-form').addEventListener(type, () => { autoOpened = false; }); // used: it stays open
   $('run-checks').addEventListener('click', runChecks);
   for (const name of Object.keys(open)) $(name + '-show').addEventListener('click', () => toggleRow(name));
   $('save-service').addEventListener('click', saveService);

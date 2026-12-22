@@ -13,13 +13,16 @@ const state = (preset, model, more) => ({ start, presets, alerts: [], phone: {},
 const alert = { role: 'orchestrator', provider: 'gemini', problem: 'quota', message: 'Quota used up until midnight.', fix: 'wait' };
 
 test('the title says whether you can talk, and the rows stay once something is on', () => {
-  assert.deepEqual(title({ status: 'connected' }), { line: 'Sheepdog is running' });
-  assert.equal(title({ status: 'reconnecting' }).line, 'Connecting…');
-  assert.deepEqual(title({ status: 'closed', problem: 'No.' }), { line: 'The voice is not connected', bad: 'No.' });
+  const voice = (v, more) => title(state('gemini', 'g', { voice: { provider: 'gemini', ...v }, ...more }));
+  assert.deepEqual(voice({ status: 'connected' }), { line: 'Sheepdog is running' });
+  assert.equal(voice({ status: 'reconnecting' }).line, 'Connecting…');
+  assert.deepEqual(voice({ status: 'closed', problem: 'No.' }), { line: 'The voice is not connected', bad: 'No.' });
+  assert.deepEqual(voice({ status: 'reconnecting' }, { alerts: [alert, { ...alert, role: 'voice', message: 'No voice.' }] }), { line: 'The voice is not connected', bad: 'No voice.' });
   const first = state('gemini', 'g', { voice: { setup_needed: true, problem: 'Setup needed' } });
-  assert.equal(title(first.voice).line, 'Set up Sheepdog');
+  assert.equal(title(first).line, 'Set up Sheepdog');
   assert.deepEqual([showRows(first, 0), showRows(first, 1), showRows({ ...first, phone: { enabled: true } }, 0)], [false, true, true]);
-  assert.equal(phoneRow({ shell: true }, 1).line, 'Off, 1 device');
+  assert.equal(phoneRow({}, 1).line, 'Off, 1 device');
+  assert.match(phoneRow({ enabled: true, shell: true }, 0).note, /open a shell here/);
   assert.deepEqual(talkNote({ ok: true, agents: 0 }, true), { line: 'No agents in herdr yet. Start one there, or ', offer: true });
 });
 
@@ -29,6 +32,8 @@ test('the Models row names the real model and only the account in use', () => {
   assert.match(modelsRow(state('anthropic', 'claude-opus-5-6')).line, /^Anthropic \(claude-opus-5-6\), /);
   assert.match(modelsRow(state('gemini', 'g')).note, /this is a trial/);
   assert.equal(modelsRow(state('gemini', 'g', { alerts: [alert] })).bad, '✗ ' + alert.message);
+  const both = modelsRow(state('gemini', 'g', { alerts: [alert, { ...alert, role: 'voice', message: 'No voice.', fix: 'wait' }] }));
+  assert.deepEqual([both.bad, both.note], ['✗ No voice. ' + alert.message, 'Wait. Turn on billing, or choose DeepSeek or Claude.']);
 });
 
 test('Checks counts an alert once and opens only for a problem not shown above', () => {

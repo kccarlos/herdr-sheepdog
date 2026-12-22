@@ -8,10 +8,13 @@ import { presetById } from './presets.js';
 const many = (n, one) => n + ' ' + one + (n === 1 ? '' : 's');
 const sentence = (t) => t[0].toUpperCase() + t.slice(1).replace(/\.$/, '') + '.';
 
-// title is the page's heading and why the voice is not connected.
-export function title(v) {
+// title is the page's heading and why the voice is not connected: the
+// daemon's reason, or a problem of the voice's account.
+export function title(s) {
+  const v = s.voice;
   if (v.setup_needed) return { line: 'Set up Sheepdog' };
-  if (v.problem) return { line: 'The voice is not connected', bad: v.problem };
+  const a = alertsInUse(s).find((x) => x.role === 'voice');
+  if (v.problem || a) return { line: 'The voice is not connected', bad: v.problem || a.message };
   return { line: /connecting$/.test(v.status) ? 'Connecting…' : 'Sheepdog is running' };
 }
 
@@ -35,6 +38,7 @@ export function alertsInUse(s) {
 }
 
 function alertFix(a) {
+  if (a.role === 'voice' && a.problem !== 'invalid_key') return sentence(a.fix);
   if (a.problem === 'invalid_key') return 'Press Change and paste a new key.';
   return a.problem === 'quota' && a.provider === 'gemini' ? 'Turn on billing, or choose DeepSeek or Claude.' : sentence(a.fix);
 }
@@ -49,8 +53,9 @@ export function modelsRow(s) {
   if (s.voice.setup_needed) return { line: name + '. The voice has no key.', note: 'Paste it above.' };
   const trial = voice === 'gemini' && p.id === 'gemini';
   const line = name + (trial ? ', for voice and agents' : ', ' + { gemini: 'Gemini voice', vertex: 'Gemini voice on Vertex AI', openai: 'GPT-Live voice' }[voice]);
-  const a = alertsInUse(s).find((x) => x.role !== 'voice');
-  if (a) return { line, bad: '✗ ' + sentence(a.message), note: alertFix(a) };
+  const alerts = alertsInUse(s).sort((a, b) => (b.role === 'voice') - (a.role === 'voice'));
+  const all = (f) => [...new Set(alerts.map(f))].join(' ');
+  if (alerts.length) return { line, bad: '✗ ' + all((a) => sentence(a.message)), note: all(alertFix) };
   if (!o.on && o.off_reason) return { line, bad: '✗ The orchestrator is off: ' + sentence(o.off_reason) };
   if (trial) return { line, note: 'With a free key this is a trial. For daily use, turn on billing, or choose DeepSeek or Claude.' };
   const price = usual && /(about|under) \$\S+ per 100 questions/.exec(p.note);
