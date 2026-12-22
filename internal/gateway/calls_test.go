@@ -3,6 +3,7 @@ package gateway
 import (
 	"context"
 	"fmt"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -10,6 +11,8 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
+
+	"github.com/kccarlos/herdr-sheepdog/internal/mcp"
 )
 
 func (p *peer) ask(connection, body string) sent {
@@ -61,6 +64,30 @@ func TestCallsReachOnlyTheToolsOfAListedConnection(t *testing.T) {
 		w.big = true
 		if f := p.ask(one, status); f.Status != 413 || len(f.Body) > 100 {
 			t.Errorf("an answer over 32 KB: %d, %d bytes", f.Status, len(f.Body))
+		}
+	})
+}
+
+// The web gets `status` alone; a plan tool, even if it were offered, reaches no plan.
+func TestNoPlansFromTheWeb(t *testing.T) {
+	in(t, connected(one), func(w *world) {
+		p := w.link(one)
+		if f := p.ask(one, strings.Replace(status, "tools/call", "tools/list", 1)); strings.Count(f.Body, `"inputSchema"`) != 1 || !strings.Contains(f.Body, `"name":"status"`) {
+			t.Errorf("the tools are %+v, want status alone", f)
+		}
+		for name, args := range map[string]string{"propose_plan": `{"place":"p","title":"t","plan":"x","done_when":["y"]}`, "read_plan": `{"id":"pln-1"}`} {
+			call := strings.Replace(status, `"status"`, `"`+name+`","arguments":`+args, 1)
+			if f := p.ask(one, call); strings.Contains(f.Body, canary) || !strings.Contains(f.Body, `"error"`) {
+				t.Errorf("%s answered %+v", name, f)
+			}
+			r := httptest.NewRequest("POST", "/mcp", strings.NewReader(call))
+			r.Header.Set("Content-Type", "application/json")
+			r.Header.Set("Accept", "application/json, text/event-stream")
+			a := httptest.NewRecorder()
+			mcp.Handler(limited{w.l}, mcp.Caller{Connection: one}, "test", w).ServeHTTP(a, r) // as if all were offered
+			if !strings.Contains(a.Body.String(), string(noPlans)) {
+				t.Errorf("%s, once offered, answered %s", name, a.Body)
+			}
 		}
 	})
 }

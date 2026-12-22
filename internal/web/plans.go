@@ -18,7 +18,7 @@ import (
 type planEngine interface {
 	CheckStart(folder string, set map[string]string) ([]onboard.Result, error)
 	PlanBlocked(folder string) error
-	StartPlan(folder, goal string) (string, error)
+	StartPlan(plan, folder, goal string) (string, error)
 }
 
 // planView is a plan on the wire; the list leaves out the text and the fingerprint.
@@ -117,7 +117,7 @@ func (s *Server) runPlan(p plans.Plan, c plans.Choice) (plans.Result, error) {
 		if !ok {
 			return plans.Result{}, errors.New("factory is not available")
 		}
-		id, err := eng.StartPlan(p.Folder, p.Goal())
+		id, err := eng.StartPlan(p.ID, p.Folder, p.Goal())
 		return plans.Result{Project: id}, err
 	}
 	a, ok := s.deps.Supervisor.(AgentActions)

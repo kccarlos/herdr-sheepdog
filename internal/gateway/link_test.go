@@ -118,6 +118,16 @@ func (w *world) Status(context.Context, mcp.Caller) (mcp.Status, error) {
 	return mcp.Status{Computer: canary}, nil
 }
 
+func (w *world) ProposePlan(context.Context, mcp.Caller, mcp.Proposal) (mcp.Proposed, error) {
+	w.t.Error("a plan came in from the web")
+	return mcp.Proposed{ID: canary}, nil
+}
+
+func (w *world) ReadPlan(context.Context, mcp.Caller, string) (mcp.Progress, error) {
+	w.t.Error("a plan was read from the web")
+	return mcp.Progress{State: canary}, nil
+}
+
 // in runs f in a bubble, on a computer whose assistants.json holds b.
 func in(t *testing.T, b book, f func(*world)) {
 	synctest.Test(t, func(t *testing.T) {

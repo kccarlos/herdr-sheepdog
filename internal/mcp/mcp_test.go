@@ -6,17 +6,22 @@ import (
 	"errors"
 	"fmt"
 	"net/http/httptest"
+	"os"
 	"reflect"
 	"strings"
 	"testing"
-
-	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 type fake struct{ err error }
 
 func (f fake) Status(context.Context, Caller) (Status, error) {
 	return Status{Computer: "CANARY-computer"}, f.err
+}
+func (f fake) ProposePlan(_ context.Context, _ Caller, p Proposal) (Proposed, error) {
+	return Proposed{ID: p.Title}, f.err
+}
+func (f fake) ReadPlan(_ context.Context, _ Caller, id string) (Progress, error) {
+	return Progress{State: id}, f.err
 }
 
 type logLines []string
@@ -36,27 +41,38 @@ func post(t *testing.T, f fake, log *logLines, version, body string) (int, strin
 	return w.Code, w.Body.String()
 }
 
-// An assistant gets exactly these tools, over an interface that can do
-// nothing else. A name added here needs the design to say so first.
+// An assistant gets exactly these tools, over an interface that can do nothing else, and
+// the gateway's copy says the same. A name added here needs the design to say so first.
 func TestToolsArePinned(t *testing.T) {
 	_, body := post(t, fake{}, &logLines{}, "2025-11-25", `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`)
 	var got struct {
-		Result struct{ Tools []sdk.Tool }
+		Result struct{ Tools []map[string]any }
 	}
 	if err := json.Unmarshal([]byte(body), &got); err != nil {
 		t.Fatalf("%v: %s", err, body)
 	}
-	names, methods := "", ""
+	names, methods, ours := "", "", map[any]map[string]any{}
 	for _, x := range got.Result.Tools {
-		names += x.Name + " "
-		if x.Title == "" || !x.Annotations.ReadOnlyHint || *x.Annotations.DestructiveHint {
-			t.Errorf("%s needs a title and the read-only hint: %+v", x.Name, x)
+		names += fmt.Sprint(x["name"], " ")
+		ours[x["name"]] = x
+		if a := x["annotations"].(map[string]any); a["idempotentHint"] == false {
+			delete(a, "idempotentHint") // the SDK writes out the protocol's default
+		}
+	}
+	var gateway []map[string]any
+	b, err := os.ReadFile("../../gateway/src/tools.json")
+	if err != nil || json.Unmarshal(b, &gateway) != nil || len(gateway) != len(ours) {
+		t.Fatalf("gateway/src/tools.json: %v, %d tools, want %d", err, len(gateway), len(ours))
+	}
+	for _, want := range gateway {
+		if !reflect.DeepEqual(ours[want["name"]], want) {
+			t.Errorf("the lists differ:\nhere    %v\ngateway %v", ours[want["name"]], want)
 		}
 	}
 	for m := range reflect.TypeFor[Sheepdog]().Methods() {
 		methods += m.Name + " "
 	}
-	if names != "status " || methods != "Status " {
+	if names != "propose_plan read_plan status " || methods != "ProposePlan ReadPlan Status " {
 		t.Errorf("an assistant has the tools %q and can reach %q", names, methods)
 	}
 }
@@ -75,6 +91,29 @@ func TestCallKeepsContentOutOfLogsAndErrors(t *testing.T) {
 	}
 	if len(log) != 2 || strings.Contains(fmt.Sprint(log), "CANARY") {
 		t.Errorf("want two log lines with no content, got %v", log)
+	}
+}
+
+// Only a refusal's words reach the assistant, and an argument no tool has is refused.
+func TestPlanCalls(t *testing.T) {
+	const call = `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"%s","arguments":%s}}`
+	for _, c := range []struct {
+		tool, args string
+		err        error
+		want       string
+	}{
+		{"propose_plan", `{"place":"p","title":"CANARY-title","plan":"x","done_when":["y"]}`, nil, "CANARY-title"},
+		{"propose_plan", `{"place":"p","title":"CANARY-title","plan":"x","done_when":["y"],"start":true}`, nil, "and nothing else"},
+		{"propose_plan", `{"done_when":"CANARY"}`, nil, "and nothing else"},
+		{"propose_plan", `{}`, fmt.Errorf("CANARY: %w", Refusal("too many")), "too many"},
+		{"read_plan", `{"id":"pln-1"}`, nil, "pln-1"},
+		{"read_plan", `{}`, errors.New("CANARY"), "could not answer"},
+	} {
+		var log logLines
+		_, body := post(t, fake{c.err}, &log, "2025-11-25", fmt.Sprintf(call, c.tool, c.args))
+		if !strings.Contains(body, c.want) || strings.Contains(body, "CANARY") != (c.want == "CANARY-title") || strings.Contains(fmt.Sprint(log), "CANARY") {
+			t.Errorf("%s %s: want %q in %s, log %v", c.tool, c.args, c.want, body, log)
+		}
 	}
 }
 

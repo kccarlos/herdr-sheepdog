@@ -23,6 +23,7 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/config"
 	"github.com/kccarlos/herdr-sheepdog/internal/onboard"
 	"github.com/kccarlos/herdr-sheepdog/internal/pair"
+	"github.com/kccarlos/herdr-sheepdog/internal/plans"
 	"github.com/kccarlos/herdr-sheepdog/internal/voice/gemini"
 )
 
@@ -848,6 +849,7 @@ func (s *Server) handleSetupChecks(w http.ResponseWriter, r *http.Request) {
 		Endpoints: sd.Endpoints, ConfigPath: sd.ConfigPath, EnvPath: sd.EnvPath,
 		TailscaleFunnel: s.deps.TailscaleFunnel,
 	})
+	results = append(results, plans.Check(s.deps.Setup.Config.DataDir)...)
 	out := make([]SetupCheck, 0, len(results))
 	for _, res := range results {
 		out = append(out, checkOf(res))

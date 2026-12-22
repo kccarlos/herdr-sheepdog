@@ -58,7 +58,7 @@ func (l *Link) answer(ctx context.Context, f frame) (status int, body string) {
 		}
 	}
 	w := &response{status: 200, header: http.Header{}}
-	mcp.Handler(limited{l}, by, l.c.Version, l.c.Log).ServeHTTP(w, r)
+	mcp.Handler(limited{l}, by, l.c.Version, l.c.Log, "status").ServeHTTP(w, r)
 	if w.body.Len() > maxAnswer {
 		return 413, "The answer was too long to pass on."
 	}
@@ -84,6 +84,17 @@ func (t limited) Status(ctx context.Context, by mcp.Caller) (mcp.Status, error) 
 		return mcp.Status{}, mcp.ErrTooMany
 	}
 	return t.l.c.Tools.Status(ctx, by)
+}
+
+const noPlans = mcp.Refusal("Plans cannot be proposed or read from the web yet.")
+
+// ProposePlan and ReadPlan are not offered yet, and refuse even so.
+func (limited) ProposePlan(context.Context, mcp.Caller, mcp.Proposal) (mcp.Proposed, error) {
+	return mcp.Proposed{}, noPlans
+}
+
+func (limited) ReadPlan(context.Context, mcp.Caller, string) (mcp.Progress, error) {
+	return mcp.Progress{}, noPlans
 }
 
 // count refuses the one over the limit, and logs that once a minute.
