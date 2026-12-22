@@ -104,6 +104,9 @@ const (
 	// FeatureFoldersCreate: POST /api/folders, a new folder inside a
 	// project root ("Folders").
 	FeatureFoldersCreate = "folders.create"
+	// FeaturePlans: the plans assistants proposed, GET /api/plans and the
+	// /api/plans/{id} routes ("Plans"); absent when plans.json cannot be read.
+	FeaturePlans = "plans"
 )
 
 // Message types. Client→server: client-ready, mute, silence, speaking,

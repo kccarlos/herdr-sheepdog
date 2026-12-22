@@ -443,8 +443,15 @@ func TestReleasedAgentLeavesItsPaneRow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	mustApply(t, s, tr("w1:p1", "", herdr.StateIdle, t0))
-	x := tr("w1:p1", herdr.StateIdle, herdr.StateUnknown, t0.Add(time.Minute))
+	clock := t0
+	s.now = func() time.Time { clock = clock.Add(time.Hour); return clock }
+	first, _ := mustApply(t, s, tr("w1:p1", "", herdr.StateIdle, t0))
+	same, _ := mustApply(t, s, tr("w1:p1", herdr.StateIdle, herdr.StateWorking, t0))
+	x := tr("w1:p1", herdr.StateWorking, herdr.StateUnknown, t0.Add(time.Minute))
+	x.Agent = "claude"
+	if next, _ := mustApply(t, s, x); first.FirstSeen.IsZero() || same.FirstSeen != first.FirstSeen || !next.FirstSeen.After(same.FirstSeen) {
+		t.Errorf("first seen %v, later %v, the next agent there %v", first.FirstSeen, same.FirstSeen, next.FirstSeen)
+	}
 	x.Released = true
 	if _, changed := mustApply(t, s, x); !changed {
 		t.Fatal("releasing an agent should change the table")

@@ -150,13 +150,14 @@ func (s *Store) ApplyWithProjectName(t herdr.Transition, projectName string) (Ag
 	a, ok := s.table.Agents[t.PaneID]
 	changed, identity := false, false
 	if !ok {
-		a = &Agent{PaneID: t.PaneID}
+		a = &Agent{PaneID: t.PaneID, FirstSeen: s.now()}
 		s.table.Agents[t.PaneID] = a
 		changed, identity = true, true
 	}
 	if t.Agent != "" && a.Kind != t.Agent {
 		if a.Kind != "" {
 			a.SessionSource, a.SessionKind, a.SessionValue, a.ReportedSession = "", "", "", ""
+			a.FirstSeen = s.now()
 		}
 		a.Kind, identity = t.Agent, true
 	}

@@ -231,13 +231,14 @@ func TestDoctorCommand(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dataDir, "devices.json"), devs, 0o600); err != nil {
 		t.Fatal(err)
 	}
+	_ = os.WriteFile(filepath.Join(dataDir, "plans.json"), []byte("[{"), 0o600) // unreadable: a WARN line
 	var out bytes.Buffer
 	code := runDoctor(context.Background(), []string{"--config", cfgPath, "--env-file", envPath}, &out, &out)
 	if code != 1 {
 		t.Errorf("code = %d", code)
 	}
 	s := out.String()
-	for _, want := range []string{"ok    config", "FAIL  herdr-tui", "ok    gemini key", "ok    web port", "ok    env file", "WARN  bind"} {
+	for _, want := range []string{"ok    config", "FAIL  herdr-tui", "ok    gemini key", "ok    web port", "ok    env file", "WARN  bind", "WARN  plans", "move " + dataDir} {
 		if !strings.Contains(s, want) {
 			t.Errorf("missing %q in\n%s", want, s)
 		}

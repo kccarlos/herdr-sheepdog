@@ -1,11 +1,12 @@
-// Package mcp lets an assistant ask sheepdog what the agents are doing, over the Model
-// Context Protocol (dev/design/0019-connect-assistants.md). The vendor SDK stays in here.
+// Package mcp lets an assistant ask sheepdog what the agents are doing and propose a plan
+// that waits for the person, over the Model Context Protocol (dev/design/0019-connect-assistants.md). The vendor SDK stays in here.
 package mcp
 
 import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"time"
@@ -21,10 +22,46 @@ type Caller struct{ Connection, Site string }
 // Local is every program on this computer: the local route proves nobody's identity.
 var Local = Caller{Connection: "local", Site: "a program on this computer"}
 
-// Sheepdog is all an assistant can reach: it may read, and later propose a plan. Nothing
+// Sheepdog is all an assistant can reach: it may read, and propose a plan. Nothing
 // here may start, stop, answer or type; a test pins the list.
 type Sheepdog interface {
 	Status(ctx context.Context, by Caller) (Status, error)
+	ProposePlan(ctx context.Context, by Caller, p Proposal) (Proposed, error)
+	ReadPlan(ctx context.Context, by Caller, id string) (Progress, error)
+}
+
+// Refusal is an error whose words the assistant may read. Any other error's stay here.
+type Refusal string
+
+func (r Refusal) Error() string { return string(r) }
+
+// Proposal is what propose_plan takes: the assistant's words, never an instruction to us.
+type Proposal struct {
+	Place    string   `json:"place"`
+	Title    string   `json:"title"`
+	Plan     string   `json:"plan"`
+	DoneWhen []string `json:"done_when"`
+}
+
+// Proposed is the card a plan became.
+type Proposed struct {
+	ID    string `json:"id"`
+	State string `json:"state"`
+}
+
+// Progress is what read_plan says. "What status may say" holds for it too.
+type Progress struct {
+	State      string         `json:"state"` // waiting, declined, started, done or ended
+	Counts     map[string]int `json:"counts,omitempty"`
+	Tasks      []Task         `json:"tasks,omitempty"`
+	AgentState string         `json:"agent_state,omitempty"`
+}
+
+// Task is one task of a factory project; its title is an agent's words.
+type Task struct {
+	Title string `json:"title"`
+	Step  string `json:"step"`
+	PR    string `json:"pull_request,omitempty"`
 }
 
 // Status is what the status tool says. Every field goes to another company: add one only
@@ -58,7 +95,16 @@ type Waiting struct {
 	Answer string `json:"where_to_answer"`
 }
 
-// tools are all an assistant may call.
+func decode(args json.RawMessage, into any, want string) error {
+	d := json.NewDecoder(bytes.NewReader(args))
+	d.DisallowUnknownFields()
+	if d.Decode(into) != nil {
+		return Refusal("This tool takes " + want + ", and nothing else.")
+	}
+	return nil
+}
+
+// tools are all an assistant may call. gateway/src/tools.json says the same, word for word.
 var tools = []struct {
 	name, title, description, input string
 	readOnly                        bool
@@ -71,11 +117,37 @@ var tools = []struct {
 	call: func(ctx context.Context, s Sheepdog, by Caller, _ json.RawMessage) (any, error) {
 		return s.Status(ctx, by)
 	},
+}, {
+	name: "propose_plan", title: "Propose a plan",
+	description: "Sends a plan to this computer, where it waits until the person reads it and starts or declines it in Sheepdog. It starts nothing. " +
+		"place is the id of an entry in the places that status lists.",
+	input: `{"type":"object","properties":{"place":{"type":"string"},"title":{"type":"string","maxLength":80},"plan":{"type":"string","maxLength":8000},` +
+		`"done_when":{"type":"array","items":{"type":"string","maxLength":200},"minItems":1,"maxItems":8}},"required":["place","title","plan","done_when"],"additionalProperties":false}`,
+	call: func(ctx context.Context, s Sheepdog, by Caller, args json.RawMessage) (any, error) {
+		var p Proposal
+		if err := decode(args, &p, "place, title, plan and a list done_when"); err != nil {
+			return nil, err
+		}
+		return s.ProposePlan(ctx, by, p)
+	},
+}, {
+	name: "read_plan", title: "How a plan is going", readOnly: true,
+	description: "Says whether a plan you proposed is waiting, declined, started, done or ended, and how far it is. id is what propose_plan returned.",
+	input:       `{"type":"object","properties":{"id":{"type":"string"}},"required":["id"],"additionalProperties":false}`,
+	call: func(ctx context.Context, s Sheepdog, by Caller, args json.RawMessage) (any, error) {
+		var p struct {
+			ID string `json:"id"`
+		}
+		if err := decode(args, &p, "the id of a plan"); err != nil {
+			return nil, err
+		}
+		return s.ReadPlan(ctx, by, p.ID)
+	},
 }}
 
 // Handler serves the tools to one caller as stateless Streamable HTTP with JSON answers.
 // Who may reach it is the route's job. Only a tool's name and whether it worked are
-// logged, and an error's text never reaches the assistant.
+// logged, and of an error only a Refusal's text reaches the assistant.
 func Handler(s Sheepdog, by Caller, version string, log logging.Logger) http.Handler {
 	srv := sdk.NewServer(&sdk.Implementation{Name: "sheepdog", Title: "Sheepdog", Version: version}, &sdk.ServerOptions{Capabilities: &sdk.ServerCapabilities{}})
 	for _, t := range tools {
@@ -85,7 +157,9 @@ func Handler(s Sheepdog, by Caller, version string, log logging.Logger) http.Han
 		}, func(ctx context.Context, req *sdk.CallToolRequest) (*sdk.CallToolResult, error) {
 			out, err := t.call(ctx, s, by, req.Params.Arguments)
 			text, _ := json.Marshal(out) // plain structs always marshal
-			if err != nil {
+			if refusal := Refusal(""); errors.As(err, &refusal) {
+				text = []byte(refusal)
+			} else if err != nil {
 				text = []byte("Sheepdog could not answer. Run `sheepdog doctor` on the computer.")
 			}
 			log.Log("mcp", "mcp.call", "", map[string]any{"tool": t.name, "ok": err == nil})
