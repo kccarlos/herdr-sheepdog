@@ -198,8 +198,11 @@ final class PushCoordinator: NSObject, UNUserNotificationCenterDelegate {
     func launched() {
         center.delegate = self
         let approve = UNNotificationAction(identifier: PushActions.approve, title: "Approve", options: [.authenticationRequired])
-        // Also behind the passcode: the daemon's token lives in the keychain
-        // as "when unlocked", so a locked phone could not send the answer.
+        // Approve and Decline both ask for the passcode here, and only here:
+        // the keys are readable after the first unlock on purpose
+        // (`DeviceKey`, `ComputerStore.shared`), so without
+        // `.authenticationRequired` anyone holding a locked phone could
+        // answer. Never remove it.
         let decline = UNNotificationAction(identifier: PushActions.decline, title: "Decline", options: [.authenticationRequired, .destructive])
         let approval = UNNotificationCategory(identifier: PushActions.approvalCategory, actions: [approve, decline], intentIdentifiers: [], options: [])
         let agent = UNNotificationCategory(identifier: PushActions.agentCategory, actions: [], intentIdentifiers: [], options: [])
