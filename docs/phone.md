@@ -38,7 +38,8 @@ computer, no key and no network. **Leave** returns to setup.
    run `sheepdog pair` in your terminal: while phone access is off it asks
    whether to turn it on (Enter means no), restarts Sheepdog and shows the code.
 2. **Show a pairing code.** Open the setup page (`sheepdog setup`), or run
-   `sheepdog pair`. Each code works once, for 10 minutes. Showing a new one
+   `sheepdog pair`, and choose **Sheepdog app**. No app? Use the phone's browser
+   ([browser.md](browser.md#open-it)). Each code works once, for 10 minutes. Showing a new one
    replaces it.
 3. **Scan it in the app:** **Scan the pairing code** on the first screen. Later,
    to scan again, open ⋯ ▸ Settings, your computer's row, **Scan a new code**.

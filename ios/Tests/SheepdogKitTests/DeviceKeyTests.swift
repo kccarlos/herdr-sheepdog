@@ -18,6 +18,17 @@ final class DeviceKeyTests: XCTestCase {
         XCTAssertEqual(PairingCode("sheepdog://pair#" + link.split(separator: "#")[1]), code)
     }
 
+    /// The address a camera opens follows the choice on the computer (same
+    /// Wi-Fi, Tailscale, its certificate's name); the app reads the same code
+    /// from each. These are the links of TestFrontFollowsTheChoice
+    /// (internal/pair), so both sides fail when the format changes.
+    func testPairingCodeIsTheSameForEveryOpenedAddress() throws {
+        for front in ["192.168.1.20:7777", "100.101.102.103:7777", "studio.tail1234.ts.net:7777"] {
+            let code = try XCTUnwrap(PairingCode("https://\(front)/voice#pair=1&d=AAAAAAAAAAAAAAAAAAAAAA&e=c0de&k=pin_-x&n=Studio+Mac&u=100.101.102.103%3A7777&u=192.168.1.20%3A7777"))
+            XCTAssertEqual(code, PairingCode(daemonID: "AAAAAAAAAAAAAAAAAAAAAA", name: "Studio Mac", pin: "pin_-x", code: "c0de", addresses: ["100.101.102.103:7777", "192.168.1.20:7777"]))
+        }
+    }
+
     func testPairingCodeRejects() {
         XCTAssertNil(PairingCode("https://1.2.3.4:7777/voice"))
         XCTAssertNil(PairingCode("https://1.2.3.4:7777/voice#pair=1&d=x&k=y"))

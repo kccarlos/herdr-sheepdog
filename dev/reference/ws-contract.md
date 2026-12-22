@@ -803,14 +803,22 @@ https://100.101.102.103:7777/voice#pair=1&d=<daemon id>&n=<name>&k=<pin>&e=<code
 Only this computer gets one (loopback only):
 
 - `GET /api/pair` answers `{"link":"…","expires":"…","addresses":[{"url":"https://…","kind":"tailscale"|"lan"|"advertised"}]}`,
+  with `opens` (the `host:port` a camera opens in the browser), `trusted` (that
+  address has the Tailscale certificate, so no warning) and `via` (what `?via=`
+  can be on this computer),
   or `{"addresses":[],"error":"…"}` when there is no reachable address, with
   `"phone_access_off":true` when the daemon listens on loopback only
   (`POST /api/setup/phone {"enable":true}` turns phone access on and restarts it).
   Reading it again returns the same code until it expires or is used;
   `?new=1` makes a new one, which invalidates the old one.
-- `GET /api/pair/qr.svg` is the current code as SVG (`?new=1` as above).
+  `?via=lan` or `?via=tailscale` opens the computer's address of that kind in the
+  browser (the `*.ts.net` name when its certificate is on; else a
+  `web.advertise` one of that kind), because a browser's key belongs to one
+  address. The code and the `u` list stay the same, so the app reads any of
+  them. A kind the computer lacks answers an `error` and no link.
+- `GET /api/pair/qr.svg` is the current code as SVG (`?new=1` and `?via=` as above).
 - `GET /api/pair/qr.json` is the current code as
-  `{"size":n,"modules":["010…","…"]}` (`?new=1` as above). `modules` has
+  `{"size":n,"modules":["010…","…"]}` (`?new=1` and `?via=` as above). `modules` has
   `n` rows, each `n` characters: `1` is a dark module and `0` is light.
   The quiet zone is included, and these are the same modules the SVG
   draws. Rows of strings are smaller than a boolean matrix.

@@ -138,7 +138,12 @@ type PairResponse struct {
 	Link      string         `json:"link,omitempty"`
 	Expires   *time.Time     `json:"expires,omitempty"`
 	Addresses []pair.Address `json:"addresses"`
-	Error     string         `json:"error,omitempty"`
+	// Opens is the host:port a camera opens in the browser, Trusted that it
+	// does so without a certificate warning, and Via what ?via= can be here.
+	Opens   string   `json:"opens,omitempty"`
+	Trusted bool     `json:"trusted,omitempty"`
+	Via     []string `json:"via,omitempty"`
+	Error   string   `json:"error,omitempty"`
 	// PhoneAccessOff: the daemon listens on loopback only; POST
 	// /api/setup/phone turns phone access on (the herdr-app panel offers it).
 	PhoneAccessOff bool `json:"phone_access_off,omitempty"`
@@ -167,8 +172,10 @@ func (s *Server) pairAddresses(addr string) ([]pair.Address, error) {
 	return pair.Merge(addrs, extra), nil
 }
 
-// pairing is the pairing response; fresh makes a new code.
-func (s *Server) pairing(fresh bool) PairResponse {
+// pairing is the pairing response; fresh makes a new code. via (lan or
+// tailscale) picks the address a browser opens; it changes neither the code
+// nor the addresses the app reads.
+func (s *Server) pairing(fresh bool, via string) PairResponse {
 	resp := PairResponse{Addresses: []pair.Address{}}
 	addrs, err := s.pairAddresses(s.Addr())
 	if err != nil {
@@ -176,6 +183,25 @@ func (s *Server) pairing(fresh bool) PairResponse {
 		return resp
 	}
 	resp.Addresses = addrs
+	for _, v := range []string{pair.KindLAN, pair.KindTailscale} {
+		if pair.Front(addrs, v) != "" {
+			resp.Via = append(resp.Via, v)
+		}
+	}
+	front := pair.Front(addrs, via)
+	if via != "" && front == "" {
+		resp.Error = map[string]string{
+			pair.KindLAN:       "this computer has no Wi-Fi address a phone can open",
+			pair.KindTailscale: "this computer has no Tailscale address: start Tailscale on it, then try again",
+		}[via]
+		return resp
+	}
+	if name := s.tailscaleHost(port(s.Addr())); name != "" && via != pair.KindLAN {
+		front, resp.Trusted = name, true
+	}
+	if front == "" {
+		front = pair.HostPort(addrs[0].URL)
+	}
 	if s.deps.Computer.ID == "" {
 		resp.Error = errNoComputerID.Error()
 		return resp
@@ -190,8 +216,9 @@ func (s *Server) pairing(fresh bool) PairResponse {
 	}
 	resp.Link = pair.Link(pair.LinkInfo{
 		DaemonID: s.deps.Computer.ID, Name: s.deps.Computer.Name, Pin: s.deps.TLS.Pin(),
-		Code: code, Addresses: addrs, Host: s.tailscaleHost(port(s.Addr())),
+		Code: code, Addresses: addrs, Host: front,
 	})
+	resp.Opens = front
 	e := exp.UTC()
 	resp.Expires = &e
 	return resp
@@ -214,15 +241,30 @@ func freshCodeAsked(r *http.Request) bool {
 	return false
 }
 
+// pairingFor is the pairing response r asks for (?new=1, ?via=), or a 400.
+func (s *Server) pairingFor(w http.ResponseWriter, r *http.Request) (PairResponse, bool) {
+	via := r.URL.Query().Get("via")
+	if via != "" && via != pair.KindLAN && via != pair.KindTailscale {
+		writeError(w, http.StatusBadRequest, "via must be lan or tailscale")
+		return PairResponse{}, false
+	}
+	return s.pairing(freshCodeAsked(r), via), true
+}
+
 // handlePair answers the current pairing code (?new=1 makes a new one).
 func (s *Server) handlePair(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, s.pairing(freshCodeAsked(r)))
+	if p, ok := s.pairingFor(w, r); ok {
+		writeJSON(w, http.StatusOK, p)
+	}
 }
 
 // pairQRLink returns the current pairing link for a QR renderer, or
 // writes the same conflict /api/pair would answer when there is none.
 func (s *Server) pairQRLink(w http.ResponseWriter, r *http.Request) (string, bool) {
-	p := s.pairing(freshCodeAsked(r))
+	p, ok := s.pairingFor(w, r)
+	if !ok {
+		return "", false
+	}
 	if p.Link == "" {
 		writeError(w, http.StatusConflict, p.Error)
 		return "", false

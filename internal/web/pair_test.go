@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/kccarlos/herdr-sheepdog/internal/config"
 	"github.com/kccarlos/herdr-sheepdog/internal/pair"
 )
 
@@ -96,5 +97,68 @@ func TestPairAllInterfaces(t *testing.T) {
 				t.Errorf("event %s carries the code", ev.Type)
 			}
 		}
+	}
+}
+
+// ?via= picks the address the camera opens, for the link and both QR codes,
+// and never makes a second valid code; a way this computer does not have is
+// refused in plain words, without a link.
+func TestPairVia(t *testing.T) {
+	old := pairSysAddrs
+	t.Cleanup(func() { pairSysAddrs = old })
+	lan, ts := pair.IfaceAddr{Iface: "en0", IP: net.ParseIP("192.168.1.20")}, pair.IfaceAddr{Iface: "utun4", IP: net.ParseIP("100.101.102.103")}
+	sys := []pair.IfaceAddr{lan, ts}
+	pairSysAddrs = func() ([]pair.IfaceAddr, error) { return sys, nil }
+	f := newSetupFixture(t, config.Default())
+	h := f.h
+	if err := h.srv.Listen("0.0.0.0:0"); err != nil {
+		t.Fatal(err)
+	}
+	_, port, _ := net.SplitHostPort(h.srv.Addr())
+	first := ""
+	check := func(query, host string, trusted bool) {
+		t.Helper()
+		var resp PairResponse
+		if code := h.getJSON("/api/pair"+query, &resp); code != http.StatusOK || resp.Opens != host+":"+port || resp.Trusted != trusted || !strings.HasPrefix(resp.Link, "https://"+resp.Opens+"/voice#pair=1&") {
+			t.Fatalf("%q = %d, opens %q, trusted %v, %s", query, code, resp.Opens, resp.Trusted, resp.Error)
+		}
+		_, rest, _ := strings.Cut(resp.Link, "#")
+		if first == "" {
+			first = rest
+		}
+		if rest != first {
+			t.Errorf("%q changed the code or the app's addresses", query)
+		}
+		var got pair.Matrix
+		want, _ := pair.RenderMatrix(resp.Link)
+		if h.getJSON("/api/pair/qr.json"+query, &got); !reflect.DeepEqual(got, want) {
+			t.Errorf("qr.json%s is not the link's code", query)
+		}
+		svg, _ := pair.SVG(resp.Link)
+		if got := f.get(t, "/api/pair/qr.svg"+query); got != svg {
+			t.Errorf("qr.svg%s is not the link's code", query)
+		}
+	}
+	check("", "100.101.102.103", false)
+	check("?via=lan", "192.168.1.20", false)
+	check("?via=tailscale", "100.101.102.103", false)
+	h.srv.deps.TailscaleCert = fakeTailscaleCert(t, testTSName)
+	if code, body := f.post(t, "/api/setup/tailscale_https", `{"enable":true}`); code != http.StatusOK {
+		t.Fatalf("certificate: %d %s", code, body)
+	}
+	check("?via=tailscale", testTSName, true)
+	check("?via=lan", "192.168.1.20", false)
+	check("", testTSName, true)
+
+	sys = []pair.IfaceAddr{lan}
+	var resp PairResponse
+	if h.getJSON("/api/pair?via=tailscale", &resp); resp.Link != "" || !strings.Contains(resp.Error, "Tailscale") || !reflect.DeepEqual(resp.Via, []string{pair.KindLAN}) {
+		t.Errorf("no Tailscale: %q, ways %v", resp.Error, resp.Via)
+	}
+	if code := h.getJSON("/api/pair/qr.json?via=tailscale", nil); code != http.StatusConflict {
+		t.Errorf("no Tailscale: qr.json = %d", code)
+	}
+	if code := h.getJSON("/api/pair?via=wifi", nil); code != http.StatusBadRequest {
+		t.Errorf("an unknown way = %d", code)
 	}
 }
