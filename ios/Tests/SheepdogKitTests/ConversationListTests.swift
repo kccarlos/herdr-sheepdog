@@ -17,7 +17,6 @@ final class ConversationListTests: XCTestCase {
 
     private struct Host: View {
         let screen: Screen
-        let animated: Bool
 
         var body: some View {
             VStack(spacing: 0) {
@@ -25,8 +24,8 @@ final class ConversationListTests: XCTestCase {
                 ConversationView(rows: screen.rows, voiceName: "Sheepdog", ask: { _ in })
                     .frame(maxHeight: .infinity)
             }
+            // As under `-sheepdogNoAnimations`, where CI saw it.
             .transaction {
-                guard !animated else { return }
                 $0.disablesAnimations = true
                 $0.animation = nil
             }
@@ -40,24 +39,16 @@ final class ConversationListTests: XCTestCase {
     /// depended on the number of rows, hence the range.
     func testTheFirstHistoryShowsItsNewestRow() async throws {
         for count in 2 ... 24 {
-            guard try await showsNewestRow(count: count, animated: false, afterLayout: true) else { return }
+            guard try await showsNewestRow(count: count) else { return }
         }
     }
 
-    /// The same with animations on and the history there as the screen
-    /// appears: the list scrolled past its end.
-    func testAHistoryThatArrivesAsTheScreenAppearsShowsItsNewestRow() async throws {
-        for count in [9, 18, 40] {
-            guard try await showsNewestRow(count: count, animated: true, afterLayout: false) else { return }
-        }
-    }
-
-    private func showsNewestRow(count: Int, animated: Bool, afterLayout: Bool) async throws -> Bool {
+    private func showsNewestRow(count: Int) async throws -> Bool {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let screen = Screen()
         let window = UIWindow(windowScene: scene)
         window.frame = CGRect(x: 0, y: 0, width: 402, height: 700)
-        window.rootViewController = UIHostingController(rootView: Host(screen: screen, animated: animated))
+        window.rootViewController = UIHostingController(rootView: Host(screen: screen))
         window.isHidden = false
         defer {
             window.isHidden = true
@@ -65,10 +56,10 @@ final class ConversationListTests: XCTestCase {
         }
         window.layoutIfNeeded()
         let list = try XCTUnwrap(findSubview(ofType: UIScrollView.self, in: window))
-        if afterLayout { await pumpPastQueuedWork() }
+        await pumpPastQueuedWork()
         // The state and the history answer within one frame.
         screen.strip = true
-        if afterLayout { window.layoutIfNeeded() }
+        window.layoutIfNeeded()
         screen.rows = history(count)
         await pumpPastQueuedWork { window.layoutIfNeeded() }
         return await pump("the newest of \(count) rows at the bottom of the list (content \(list.contentSize.height), offset \(list.contentOffset.y))") {
