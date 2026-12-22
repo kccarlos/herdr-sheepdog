@@ -201,7 +201,7 @@ func currentCoordinator(p flow.Project) bool {
 
 func projectHeadOf(s flow.State) ProjectHead {
 	p := s.Project
-	h := ProjectHead{ID: p.ID, Name: ProjectName(p.ID, p.Folder), Goal: p.Goal, Folder: p.Folder,
+	h := ProjectHead{ID: p.ID, Name: ProjectName(p.ID, p.Folder), Goal: GoalLine(p.Goal), Folder: p.Folder,
 		State: "stopped", Counts: map[string]int{}, Alert: projectAlert(p.Alerts),
 		GoalUndelivered: flow.GoalUndelivered(p, s.Tasks)}
 	if p.Finished {

@@ -48,7 +48,7 @@ func (f viewFake) view() *assistantView {
 				return append(f.asks, flow.Ask{Project: "shop"}) // an answered one too
 			}
 			return f.asks
-		}, f.inbox, f.progress}
+		}, f.inbox, f.progress, func(string) {}}
 }
 
 func (f viewFake) status() (mcp.Status, string) {
@@ -285,6 +285,9 @@ func TestAssistantIsWired(t *testing.T) {
 		}
 	}
 	log, _ := json.Marshal(a.elog.Tail(0))
+	if !strings.Contains(string(log), `"payload":{"action":"propose","plan":"`+id+`"}`) { // the app reads the list again on web.plan
+		t.Errorf("no event says that a plan arrived: %s", log)
+	}
 	if n := len(a.factory.ProjectHeads()); n != 0 || strings.Contains(string(log), canary) {
 		t.Errorf("a waiting plan made %d projects, or is in the event log", n)
 	}

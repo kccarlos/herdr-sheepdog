@@ -44,6 +44,42 @@ func out(s string) CommandOutput { return CommandOutput{Stdout: s} }
 // rollupKey ends the argv of the checks-state read (gh api graphql).
 var rollupKey = "query=" + world.RollupStateQuery
 
+// TestStartChecksDisk: a full volume holds every agent (J3), so the checks say it, once per
+// volume and against the project's own limit. It does not refuse the start: the limit can be
+// changed only once the project exists.
+func TestStartChecksDisk(t *testing.T) {
+	repo, paths := initGitRepo(t), testPaths(t)
+	fake := makeStartCheckFake(repo, nil)
+	disk := func(folder, data string) []onboard.Result {
+		rs := StartChecks(context.Background(), DoctorOptions{Folder: repo, DataDir: paths.DataDir, RunCommand: func(ctx context.Context, dir string, env []string, argv ...string) CommandOutput {
+			if argv[0] == "df" {
+				return out("Filesystem 1024-blocks Used Available Capacity Mounted on\n" + map[bool]string{true: data, false: folder}[argv[len(argv)-1] == paths.DataDir] + "\n")
+			}
+			return fake.run(ctx, dir, env, argv...)
+		}})
+		if onboard.Failed(rs) {
+			t.Errorf("a start is refused: %+v", rs)
+		}
+		return slices.DeleteFunc(rs, func(r onboard.Result) bool { return r.Name != "disk" })
+	}
+	const main, ext = "/dev/disk3s5 1000 880 120 88% /System/Volumes/Data", "/dev/disk5 1000 990 10 99% /Volumes/My Ext"
+	if rs := disk(main, main); len(rs) != 0 {
+		t.Errorf("under the default limit = %+v", rs)
+	}
+	if rs := disk(main, ext); len(rs) != 1 || strings.Contains(rs[0].Line(), "/System") || !strings.Contains(rs[0].Detail, "/Volumes/My Ext is 99% full (limit 90%)") {
+		t.Errorf("full data folder = %+v", rs)
+	}
+	s := flow.State{Project: flow.Project{ID: "p-1", Folder: repo}, Settings: flow.DefaultSettings()}
+	s.Settings.DiskFullPercent = 85
+	if err := SaveState(paths.State("p-1"), s); err != nil {
+		t.Fatal(err)
+	}
+	want := onboard.Result{Name: "disk", Status: onboard.Warn, Detail: "volume /System/Volumes/Data is 88% full (limit 85%), so no agent starts", Fix: "free space on /System/Volumes/Data"}
+	if rs := disk(main, main); len(rs) != 1 || rs[0] != want {
+		t.Errorf("over the project's limit = %+v, want %+v", rs, want)
+	}
+}
+
 // runStart serves the workflow given from the remote base (not from disk) and
 // runs StartChecks over the fake, whose good defaults the overrides replace. It
 // returns each result by name.

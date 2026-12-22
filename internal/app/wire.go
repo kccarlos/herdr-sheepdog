@@ -333,7 +333,8 @@ func (a *App) wire() error {
 		// The file is left as it is; the plan routes answer 503.
 		a.log.Log("daemon", "daemon.plans_error", "", map[string]any{"error": err.Error()})
 	}
-	view := &assistantView{computer, homeFolders(), redact.ForConfig(cfg).String, store.List, store.Questions, a.herdr.Snapshot, a.factory.ProjectHeads, a.factory.Asks, nil, a.factory.PlanProgress}
+	view := &assistantView{computer, homeFolders(), redact.ForConfig(cfg).String, store.List, store.Questions, a.herdr.Snapshot, a.factory.ProjectHeads, a.factory.Asks, nil, a.factory.PlanProgress,
+		func(plan string) { a.log.Log("web", "web.plan", "", map[string]any{"action": "propose", "plan": plan}) }}
 	if deps.Plans != nil {
 		view.inbox = deps.Plans
 	}

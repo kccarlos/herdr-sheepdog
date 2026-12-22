@@ -1,6 +1,7 @@
 package factory
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -108,7 +109,9 @@ func StartChecks(ctx context.Context, opts DoctorOptions) []onboard.Result {
 	}
 	gh := checkStartGH(ctx, o, &r)
 	r.empty = r.view != nil && r.view.DefaultBranchRef.Name == ""
-	out = append(append(out, checkStartCLIs(ctx, o, r, inHC)...), gh, checkChecksRead(ctx, o, r), checkStartRemote(ctx, o, r), checkPRWorkflow(ctx, o, r))
+	s := storedStart(o, r, inHC)
+	out = append(append(out, checkStartCLIs(ctx, o, s)...), checkStartDisk(ctx, o, r.root, s.Settings)...)
+	out = append(out, gh, checkChecksRead(ctx, o, r), checkStartRemote(ctx, o, r), checkPRWorkflow(ctx, o, r))
 	if gitFailure != nil {
 		return gitFailure
 	}
@@ -130,7 +133,30 @@ func checkGitVersion(ctx context.Context, o DoctorOptions) onboard.Result {
 	return resOK(name, firstLine(c.Stdout))
 }
 
-func checkStartCLIs(ctx context.Context, o DoctorOptions, r startRepo, inHC bool) []onboard.Result {
+// DiskCheck names the start check that a full volume adds.
+const DiskCheck = "disk"
+
+// checkStartDisk warns of a volume at the limit, where J3 holds every agent. It does not
+// refuse the start: the limit can be changed only once the project exists.
+func checkStartDisk(ctx context.Context, o DoctorOptions, root string, s flow.Settings) []onboard.Result {
+	read := func(path string) DiskReading {
+		if path == "" {
+			return DiskReading{}
+		}
+		if c := o.run(ctx, o.TempDir, "df", "-kP", path); cmdOK(c) {
+			return parseDF(c.Stdout)
+		}
+		return DiskReading{}
+	}
+	causes, vols := fullVolumes(cmp.Or(s.DiskFullPercent, flow.DefaultSettings().DiskFullPercent), read(root), read(o.DataDir))
+	if len(causes) == 0 {
+		return nil
+	}
+	return []onboard.Result{resWarn(DiskCheck, strings.Join(causes, "; ")+", so no agent starts", "free space on "+strings.Join(vols, ", "))}
+}
+
+// storedStart is the folder's stored project, with the settings chosen for this start.
+func storedStart(o DoctorOptions, r startRepo, inHC bool) flow.State {
 	var s flow.State
 	if o.DataDir != "" {
 		match := underFolderLocal
@@ -144,6 +170,10 @@ func checkStartCLIs(ctx context.Context, o DoctorOptions, r startRepo, inHC bool
 	if o.Settings != nil {
 		s.Settings = *o.Settings
 	}
+	return s
+}
+
+func checkStartCLIs(ctx context.Context, o DoctorOptions, s flow.State) []onboard.Result {
 	used := map[string]bool{}
 	for _, c := range projectCandidates(s) {
 		used[c.CLI] = true

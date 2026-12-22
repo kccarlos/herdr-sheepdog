@@ -153,6 +153,36 @@ func TestStartPlanRaceKeepsTheFirst(t *testing.T) {
 	}
 }
 
+// People see a plan's title wherever the daemon hands out its goal, the coordinator keeps the
+// whole goal, and a client that sends the title back (Resume, New goal) means the same goal.
+func TestPlanGoalForPeople(t *testing.T) {
+	t.Parallel()
+	h := newProjectHarness(t, "Goal 1")
+	h.edit(func(s *flow.State) { s.Project.Finished = true })
+	const title = "Search the docs"
+	goal := PlanGoal("pln-1", title, "Add a search box.")
+	if _, err := h.eng.StartPlan("pln-1", h.repo, goal); err != nil {
+		t.Fatal(err)
+	}
+	lines, err := h.eng.LogLines(h.id, 1, "", false)
+	if head, view := h.eng.ProjectHeads()[0].Goal, h.eng.Projects()[0].Goal; head != title || view != title || err != nil || len(lines) != 1 || lines[0].Why != title {
+		t.Errorf("head %q, project %q, log %+v (%v), want the title alone", head, view, lines, err)
+	}
+	gen := h.state().Project.GoalGen
+	h.edit(func(s *flow.State) { s.Project.Started = false })
+	err = h.eng.Start(h.repo, title, 0)
+	if p := h.state().Project; err != nil || p.Goal != goal || p.Plan != "pln-1" || p.GoalGen != gen || !p.Started {
+		t.Errorf("resume with the title = %v, project %+v, want the plan's own goal", err, p)
+	}
+	h.edit(func(s *flow.State) { s.Project.Finished, s.Project.Wakes = true, nil })
+	if err := h.eng.Start(h.repo, title, 0); refusalCode(err) != flow.RefuseClosed {
+		t.Errorf("the title again when finished = %v, want a refusal", err)
+	}
+	if err := h.eng.Start(h.repo, "Goal 3", 0); err != nil || h.state().Project.Goal != "Goal 3" || h.state().Project.Plan != "" {
+		t.Errorf("another goal = %v, project %+v", err, h.state().Project)
+	}
+}
+
 // An assistant reads the project only while it still has the plan's own goal, only the tasks
 // added since Start, and of a task the title, the stage and the newest pull request.
 func TestPlanProgress(t *testing.T) {

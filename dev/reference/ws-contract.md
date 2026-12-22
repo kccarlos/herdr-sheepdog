@@ -2074,7 +2074,9 @@ the single source of truth for factory JSON shapes.
 
 `GET /api/state` includes `factory` when there are projects. Each entry has
 `id`, `name`, `goal`, `state` (running, stopped or finished), and `counts`
-(task counts by stage). It also includes `folder` when known,
+(task counts by stage). The `goal` of a project that an assistant's plan
+started is the plan's title; a start with that title means the plan's whole
+goal. The entry also includes `folder` when known,
 `coordinator_pane` when the coordinator has a live pane, and `alert` when
 one is open. The alert has `kind`, `cause`, and an optional `fix`. The
 stopping alert wins, then the first `agents_down` alert by key, then the
@@ -2108,7 +2110,9 @@ Plans an assistant proposed (design 0019, section 6). All five routes are
 `accessDevice` and answer `503` when `plans.json` cannot be read. A refusal is
 `{"code", "error"}`: `404 not_found`, `400 bad_choice` for an unknown `as` or a
 `kind` that does not fit it, `409` for the others below. No event
-carries a plan's words; `web.plan` logs the id, the action and the device.
+carries a plan's words. `web.plan` logs the id, the `action` (`propose` when a plan
+arrives, `start`, `decline`) and the device: read the list again on it. A plan that
+expires sends none.
 
 - `GET /api/plans` returns `{"protocol":1,"plans":[…]}`, newest first, each with
   `id`, `source`, `folder`, `folder_name`, `title`, `state` (`waiting`,
@@ -2117,6 +2121,7 @@ carries a plan's words; `web.plan` logs the id, the action and the device.
   whole and raw, with Start below it.
 - `POST /api/plans/{id}/check` runs the start checks. Call it only when the person
   opens the card: it returns `{"recommend":"factory"|"agent","reason","fix"?,"results"?}`.
+  A full disk is a warning named `disk`, and recommends an agent.
 - `POST /api/plans/{id}/start` takes `{"fingerprint","as":"factory"|"agent","kind"?,"again"?}`
   and returns the plan with its `project` or `pane_id`. Only a paired device may:
   this computer itself gets `403 proof_required`. `plan_changed` means another text

@@ -150,8 +150,8 @@ func TestPlanStartNeedsAPairedDevice(t *testing.T) {
 	}
 	start(first, plans.AsFactory, first.Fingerprint(), ticket, 200, `"state": "started"`)
 	start(second, plans.AsFactory, second.Fingerprint(), ticket, 409, "project_running")
-	if ps := f.eng.Projects(); len(ps) != 1 || ps[0].Goal != first.Goal() {
-		t.Fatalf("projects = %+v, want the first plan's goal", ps)
+	if ps := f.eng.Projects(); len(ps) != 1 || ps[0].Goal != first.Title {
+		t.Fatalf("projects = %+v, want the first plan's title as the goal", ps)
 	}
 	if w := f.doLoopback(http.MethodPost, "/api/plans/"+second.ID+"/check", nil, ticket); !strings.Contains(w.Body.String(), "already has a project") {
 		t.Fatalf("check with a running project = %s", w.Body.String())

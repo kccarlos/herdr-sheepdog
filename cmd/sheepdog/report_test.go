@@ -66,6 +66,7 @@ func TestReportNeverContainsSecrets(t *testing.T) {
 	}
 	_ = os.WriteFile(daemon.LogFile(data), []byte(raw.String()), 0o600)
 	_ = os.WriteFile(daemon.StdioFile(data), []byte("panic: key "+secrets["GEMINI_API_KEY"]+"\n"), 0o600)
+	_ = os.WriteFile(filepath.Join(data, "plans.json"), []byte("[{"), 0o600)
 	ev := filepath.Join(data, "events", "2026-10-14.jsonl")
 	_ = os.MkdirAll(filepath.Dir(ev), 0o700)
 	_ = os.WriteFile(ev, []byte(`{"ts":"2026-10-14T00:00:00Z","type":"voice.connect_error","payload":{"error":"bad key `+secrets["OPENAI_API_KEY"]+`"}}`+"\n"), 0o600)
@@ -101,7 +102,7 @@ func TestReportNeverContainsSecrets(t *testing.T) {
 				t.Errorf("part of %s leaked into the report", k)
 			}
 		}
-		for _, want := range []string{"## sheepdog diagnostic report", "### Versions", "### Doctor", "### Status", "### Runtime log", "names only): ", "OPENAI_API_KEY", "VERTEX_PROJECT", "[REDACTED]", "voice.connect_error"} {
+		for _, want := range []string{"## sheepdog diagnostic report", "### Versions", "### Doctor", "### Status", "### Runtime log", "names only): ", "OPENAI_API_KEY", "VERTEX_PROJECT", "[REDACTED]", "voice.connect_error", "no plan can be sent, shown or started: " + filepath.Join(data, "plans.json")} {
 			if !strings.Contains(report, want) {
 				t.Errorf("report lacks %q", want)
 			}

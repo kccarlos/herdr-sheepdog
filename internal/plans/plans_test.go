@@ -233,6 +233,10 @@ func TestAdvise(t *testing.T) {
 	if a := two.Advise([]onboard.Result{{Status: onboard.OK}, bad}); a.Recommend != AsAgent || !strings.Contains(a.Reason, "no remote") || a.Fix != "add one" {
 		t.Errorf("failed check = %+v", a)
 	}
+	full := onboard.Result{Name: "disk", Status: onboard.Warn, Detail: "volume / is 95% full (limit 90%), so no agent starts", Fix: "free space on /"}
+	if a := two.Advise([]onboard.Result{{Name: "start fetch", Status: onboard.Warn}, full}); a.Recommend != AsAgent || !strings.Contains(a.Reason, "95% full") || a.Fix != full.Fix {
+		t.Errorf("full disk = %+v", a)
+	}
 	if a := (Plan{Draft: Draft{DoneWhen: []string{"a"}}}).Advise(nil); a.Recommend != AsAgent {
 		t.Errorf("one result = %+v", a)
 	}

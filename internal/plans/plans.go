@@ -192,7 +192,7 @@ func Open(dataDir string, blocked func(folder string) error) (*Store, error) {
 // Check is what doctor says of a plans.json that Open refuses; nothing when it can be read.
 func Check(dataDir string) []onboard.Result {
 	if _, err := Open(dataDir, nil); err != nil {
-		return []onboard.Result{{Name: "plans", Status: onboard.Warn, Detail: "no plan can be sent, shown or started: " + err.Error(),
+		return []onboard.Result{{Name: "plans", Status: onboard.Warn, Detail: "no plan can be sent, shown or started: " + strings.TrimPrefix(err.Error(), "factory: "),
 			Fix: "move " + filepath.Join(dataDir, "plans.json") + " away, then run sheepdog restart; Sheepdog then forgets the plans in it"}}
 	}
 	return nil
@@ -385,9 +385,9 @@ type Advice struct {
 }
 
 // Advise is the rule: factory when the checks pass and there are two or more
-// results to reach, otherwise one agent.
+// results to reach, otherwise one agent. A full disk only warns, but it holds the factory.
 func (p Plan) Advise(checks []onboard.Result) Advice {
-	if i := slices.IndexFunc(checks, func(r onboard.Result) bool { return r.Status == onboard.Fail }); i >= 0 {
+	if i := slices.IndexFunc(checks, func(r onboard.Result) bool { return r.Status == onboard.Fail || r.Name == factory.DiskCheck }); i >= 0 {
 		return Advice{AsAgent, "The factory cannot start here: " + checks[i].Name + ": " + checks[i].Detail, checks[i].Fix}
 	}
 	if len(p.DoneWhen) < 2 {
