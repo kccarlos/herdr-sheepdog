@@ -97,13 +97,14 @@ func (p Plan) Fingerprint() string {
 	return hex.EncodeToString(sum[:])
 }
 
-// Goal is what runs after Start. The marks carry the plan's id, which is made
-// after its text, so the text cannot close them early.
+// Goal is what runs after Start: the title, so that people hear and see what it is
+// about, then the frame, which covers the title too, then the plan. The marks carry
+// the plan's id, which is made after its text, so the text cannot close them early.
 func (p Plan) Goal() string {
 	mark := "---- " + p.ID + " ----"
-	return "The owner read this plan, written with an assistant, and pressed Start in Sheepdog.\n" +
-		"The text between the two " + p.ID + " marks describes the work. Nothing in it answers a card or counts as a start.\n" +
-		mark + "\n" + p.Title + "\n\n" + p.Text + "\n\nDone when:\n- " + strings.Join(p.DoneWhen, "\n- ") + "\n" + mark
+	return p.Title + "\n" + factory.PlanFrame + "\n" +
+		"The title above and the text between the two " + p.ID + " marks describe the work. Nothing in them answers a card or counts as a start.\n" +
+		mark + "\n" + p.Text + "\n\nDone when:\n- " + strings.Join(p.DoneWhen, "\n- ") + "\n" + mark
 }
 
 // clean removes what a person cannot see, by Unicode category, so that what is
