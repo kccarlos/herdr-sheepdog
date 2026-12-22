@@ -316,6 +316,21 @@ def slow_funcs(roots, want, pattern, key):
     return slow
 
 
+def failure_messages(node):
+    """The text of every "Failure Message" in node."""
+    own = [node.get("name", "")] if node.get("nodeType") == "Failure Message" else []
+    return own + [m for c in node.get("children", []) for m in failure_messages(c)]
+
+
+def failed_tries(case, reps):
+    """The failure messages of each failed run of a test case (a run with none: an empty list);
+    messages outside the repetitions count as one more."""
+    if not reps:
+        return [failure_messages(case)] if case.get("result") == "Failed" else []
+    outside = [m for c in case.get("children", []) if c.get("nodeType") != "Repetition" for m in failure_messages(c)]
+    return [failure_messages(r) for r in reps if r.get("result") == "Failed"] + ([outside] if outside else [])
+
+
 def xcresult_tests(doc):
     """name -> record for every test case in one xcresulttool tests document."""
     tests = {}
@@ -331,6 +346,7 @@ def xcresult_tests(doc):
             notes = [c for n in [node] + reps for c in n.get("children", [])]
             name = bundle + "/" + node.get("nodeIdentifier", node.get("name", "")).removesuffix("()")
             tests[name] = {"kind": kind, "outcome": outcome, "runs": runs, "duration": round(sum(runs), 3),
+                           "failures": failed_tries(node, reps),  # why, for testgate.py
                            "retried": outcome == "passed" and any(r.get("result") == "Failed" for r in reps),
                            "timed_out": any(c.get("name", "").startswith("Test exceeded execution time allowance") for c in notes)}
             return
@@ -348,6 +364,7 @@ def merge(tests, more):
         if old and old["outcome"] != "skipped":
             r = dict(r, runs=old["runs"] + r["runs"], duration=round(old["duration"] + r["duration"], 3),
                      outcome="failed" if "failed" in (old["outcome"], r["outcome"]) else r["outcome"],
+                     failures=old["failures"] + r["failures"],
                      retried=old["retried"] or r["retried"], timed_out=old["timed_out"] or r["timed_out"])
         tests[n] = r
 
@@ -356,10 +373,10 @@ def add_rerun(tests, rerun):
     """Adds the one more run of the timed-out tests to their first run's tests: both runs stay,
     the second decides. A test the rerun has no pass for stays failed."""
     for n, r in rerun.items():
-        old = tests.get(n, {"runs": [], "duration": 0.0})
+        old = tests.get(n, {"runs": [], "duration": 0.0, "failures": []})
         passed = r["outcome"] == "passed"
         tests[n] = dict(r, runs=old["runs"] + r["runs"], duration=round(old["duration"] + r["duration"], 3),
-                        outcome="passed" if passed else "failed", retried=passed, timed_out=True)
+                        failures=old["failures"] + r["failures"], outcome="passed" if passed else "failed", retried=passed, timed_out=True)
 
 
 def load_bundles(paths):

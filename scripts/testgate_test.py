@@ -246,6 +246,95 @@ class IosGateTests(unittest.TestCase):
         self.assertEqual((flaky, warnings), (["U/A/testFlaky", "U/A/testRerun"], []))
 
 
+# The message of CI run 50922113175 (shard 3, attempt 1): the hosted Mac never started the app.
+LAUNCH = ("Failed to launch <XCUIApplicationImpl: 0x1099d2f00 com.github.kccarlos.herdr-sheepdog-ios at "
+          "/Users/runner/work/herdr-sheepdog/herdr-sheepdog/Products/Debug-iphonesimulator/Sheepdog.app> "
+          "via Xcode: Timed out while launching application via Xcode.")
+ASSERT = "XCTAssertTrue failed - the saved command is not listed"
+NAME = "U/A/testX"
+
+
+def attempt(*bundles):
+    """The times record of one job attempt: each bundle (in the order run) is a list of tries,
+    each the failure messages of that try (an empty list: it passed)."""
+    import json, os, tempfile
+    notes = lambda msgs: [{"nodeType": "Failure Message", "name": m} for m in msgs]
+    with tempfile.TemporaryDirectory() as d:
+        paths = []
+        for i, tries in enumerate(bundles):
+            reps = [{"nodeType": "Repetition", "result": "Failed" if t else "Passed",
+                     "durationInSeconds": 5, "children": notes(t)} for t in tries]
+            case = {"nodeType": "Test Case", "name": "testX()", "nodeIdentifier": "A/testX()",
+                    "result": "Failed" if tries[-1] else "Passed", "durationInSeconds": 5,
+                    "children": reps if len(tries) > 1 else notes(tries[0])}
+            paths.append(os.path.join(d, "%d.tests.json" % i))
+            with open(paths[-1], "w") as f:
+                json.dump({"testNodes": [{"nodeType": "UI test bundle", "name": "U", "children": [case]}]}, f)
+        return tg.tr.load_bundles(paths)
+
+
+class LaunchFaultTests(unittest.TestCase):
+    def gate(self, *attempts):
+        import json, os, tempfile
+        with tempfile.TemporaryDirectory() as d:
+            for i, tests in enumerate(attempts, 1):
+                with open(os.path.join(d, "test-times-shard-3-%d.json" % i), "w") as f:
+                    json.dump(tests, f)
+            errors, _, flaky, warnings = tg.ios_gate(d, d, ["shard-3"], [NAME])
+        return errors, flaky, warnings
+
+    def assert_warns(self, *attempts):
+        errors, flaky, warnings = self.gate(*attempts)
+        self.assertEqual((errors, flaky), ([], []))
+        self.assertEqual([w.split(" ")[0] for w in warnings], [NAME + ":"])
+        self.assertIn("launch timed out", warnings[0])
+
+    def assert_fails(self, *attempts):
+        errors, flaky, warnings = self.gate(*attempts)
+        self.assertTrue(errors)
+        self.assertEqual((set(flaky), warnings), ({NAME}, []))
+
+    # Catches the hosted Mac's launch timeout failing the PR as a flaky test: in a later attempt
+    # (that run: passed, then timed out in the 4 more runs) or on the retry in the same step.
+    def test_launch_timeout_then_pass_warns(self):
+        self.assert_warns(attempt([[]], [[LAUNCH]]), attempt([[]]))
+        self.assert_warns(attempt([[LAUNCH]]), attempt([[]]))
+        self.assert_warns(attempt([[LAUNCH], []]))
+        self.assert_warns(attempt([["A.swift:12: " + LAUNCH], []]))
+
+    # Catches the rule loosened: any message of a try, any try or any result bundle deciding.
+    def test_any_other_failure_is_an_error(self):
+        others = [ASSERT, "Test exceeded execution time allowance of 3 minutes",
+                  "Application 'com.github.kccarlos.herdr-sheepdog-ios' does not have a process ID",
+                  LAUNCH.split(": Timed out")[0] + ": Application failed preflight checks.",
+                  "XCTAssertEqual failed: " + LAUNCH, LAUNCH + " The app then crashed."]
+        for other in others:
+            with self.subTest(other=other):
+                self.assert_fails(attempt([[other]]), attempt([[]]))
+                self.assert_fails(attempt([[other], []]))
+        self.assert_fails(attempt([[LAUNCH, ASSERT]]), attempt([[]]))
+        self.assert_fails(attempt([[LAUNCH], [ASSERT]]), attempt([[]]))
+        self.assert_fails(attempt([[ASSERT], []], [[LAUNCH]]), attempt([[]]))
+        self.assert_fails(attempt([[ASSERT]]), attempt([[LAUNCH], []]))
+
+    # Catches data that does not say why a try failed taken for a launch timeout: times written
+    # before the reasons were recorded, and a failed try with no message.
+    def test_no_reason_is_a_real_failure(self):
+        old = {NAME: {"kind": "ui", "runs": [149], "outcome": "failed", "retried": False}}
+        self.assert_fails(old, attempt([[]]))
+        self.assert_fails({NAME: dict(old[NAME], outcome="passed", retried=True)})
+        silent = attempt([[LAUNCH], []])
+        silent[NAME]["failures"].append([])
+        self.assert_fails(silent)
+
+    # Catches a test that only ever timed out at launch turned into a pass or a warning.
+    def test_never_passed_stays_failed(self):
+        first, again = attempt([[LAUNCH], [LAUNCH]]), attempt([[LAUNCH]])
+        for tests in (first, again):
+            self.assertEqual((tests[NAME]["outcome"], tests[NAME]["retried"]), ("failed", False))
+        self.assertEqual(self.gate(first, again), ([], [], []))  # the red test job fails the run
+
+
 class PickTests(unittest.TestCase):
     # Catches a test of another job run here (its class or bundle not in this
     # job's list), the time budget ignored, a test that did not run picked, and

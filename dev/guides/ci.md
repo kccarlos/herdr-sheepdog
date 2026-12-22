@@ -237,7 +237,12 @@ another file counts as changed (a renamed file does not).
 - **An app test that passed only on a retry** (a timed-out test's one more run
   too), or that failed in one attempt of the run and passed in a later one (a
   re-run), fails `ios-summary` when it is one of the PR's changed tests; for
-  any other test it is a warning in the summary. `IOS_RETRY_GATE: all` in `ios.yml` fails every one; the default
+  any other test it is a warning in the summary. A failed run whose only
+  failure messages are the app's launch timing out (`Failed to launch … Timed
+  out while launching application via Xcode`: no test code ran, a fault of the
+  hosted Mac) is a warning for any test, never that error; the times record each
+  failed run's messages, and a record without them counts as a real failure.
+  `IOS_RETRY_GATE: all` in `ios.yml` fails every one; the default
   `changed` is temporary until the known flaky tests are fixed. The failure
   names the test, its job and the attempt whose step log has both runs. No
   marker exempts it: fix the flake, in its own PR when it is not this PR's.
