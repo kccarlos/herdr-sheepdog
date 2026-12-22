@@ -41,8 +41,6 @@ svg.i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-widt
 .live.off::before { background: var(--danger); }
 .live.wait::before { background: var(--blocked); }
 .menu { position: relative; }
-.menu summary { list-style: none; cursor: pointer; }
-.menu summary::-webkit-details-marker { display: none; }
 .menu > div { position: absolute; right: 0; top: 100%; z-index: 3; min-width: 230px; padding: 6px; border-radius: 18px; background: var(--card); border: 1px solid var(--line); }
 .menu > div > * { display: flex; align-items: center; width: 100%; min-height: 48px; padding: 6px 14px; border-radius: 12px; color: var(--fg); text-decoration: none; font-weight: 500; }
 .menu > div > :hover { background: var(--soft); }
@@ -108,6 +106,16 @@ dialog kbd { display: inline-block; }
 .ev.ask svg { color: var(--blocked-text); }
 .pick { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 58px; padding: 8px 14px; border: 1px solid var(--line); border-radius: 16px; background: var(--card); }
 .pick b { font-weight: 600; }
+summary { cursor: pointer; list-style: none; }
+summary::-webkit-details-marker { display: none; }
+.fold > summary { min-height: 44px; }
+.fold > div { margin-left: 28px; padding: 6px 0; }
+.fold b { font-weight: 600; color: var(--fg); }
+.more { display: inline-flex; align-items: center; min-height: 44px; font-size: .9375rem; font-weight: 500; color: var(--blocked-text); }
+.dogsay .card-body { padding: 0 0 0 12px; border-left: 2px solid var(--line); font-size: .9375rem; }
+.steps { display: flex; flex-wrap: wrap; gap: 9px; }
+.steps .pill2 { flex: 0 1 auto; font-weight: 500; text-align: left; }
+.mid { align-self: center; }
 .caret { display: inline-block; width: 8px; height: 8px; margin-left: 6px; border-radius: 50%; background: var(--working); animation: blink 1s infinite alternate; }
 .me .caret { background: var(--orange); }
 @keyframes blink { to { opacity: .25; } }
@@ -119,6 +127,7 @@ dialog kbd { display: inline-block; }
 #ask-chat:empty, #ask-chat:has(> :empty) { display: none; }
 #error, #aec-hint, .toast { border-radius: 18px; padding: 12px 16px; background: var(--danger-bg); overflow-wrap: anywhere; }
 #aec-hint { background: var(--soft); }
+#error.fine { background: var(--soft); }
 #error b { display: block; }
 .toast { display: grid; gap: 5px; margin: 6px 0 12px; }
 .toast button { justify-self: start; margin-top: 8px; }
@@ -134,6 +143,7 @@ dialog kbd { display: inline-block; }
 #call-title { font-weight: 600; line-height: 1.25; }
 #call-cap { font-size: .875rem; line-height: 1.35; color: var(--muted); }
 .orb { --c: var(--orange); position: relative; width: 50px; height: 50px; border-radius: 50%; flex: none; display: flex; align-items: center; justify-content: center; gap: 3px; background: var(--c); color: var(--ink); }
+.orb { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; } /* it can be held */
 .orb i { width: 4px; height: 6px; border-radius: 2px; background: currentColor; transition: height .1s linear; }
 .orb::before { content: ""; position: absolute; inset: -4px; border-radius: 50%; border: 2px solid var(--c); opacity: .35; }
 .call[data-s=speaking] .orb { --c: var(--working); color: var(--card); }
@@ -152,6 +162,12 @@ dialog kbd { display: inline-block; }
 #auth-gate::before { content: ""; width: 92px; height: 92px; background: url(/static/logo-color.svg) center / contain no-repeat; }
 #auth-start { align-self: stretch; justify-content: center; min-height: 52px; border-radius: 26px; }
 #auth-choice { display: flex; flex-wrap: wrap; justify-content: center; gap: 9px; }
+#btn-hold[aria-pressed=true]::after { content: "On"; margin-left: auto; color: var(--blocked-text); }
+.mark { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; padding: 1rem; }
+.mark h2, .mark input, .mark .ib { grid-column: 1 / -1; }
+.mark .pill2 { justify-content: center; }
+.mark input { min-height: 46px; padding: 0 14px; border: 1px solid var(--edge); border-radius: 14px; background: var(--bg); }
+.mark .ib { width: auto; border-radius: 23px; }
 .shortcuts-list { display: grid; grid-template-columns: max-content 1fr; gap: 8px 16px; margin: 6px 0 0; }
 .shortcuts-list dd { margin: 0; }
 

@@ -14,7 +14,7 @@ test('nothing an agent wrote becomes HTML', () => {
     + questionCard({ pending: question, phase: 'answered', outcome: evil, spoken: evil })
     + questionCard({ pending: question, phase: 'gone', message: evil })
     + nowList({ app, last: { text: evil, time: evil } })
-    + conversationList(['day', 'me', 'dog', 'ev', 'card'].map((k) => ({ k, id: 1, icon: 'check', text: evil, time: evil })));
+    + conversationList(['day', 'me', 'dog', 'ev', 'card', 'fold'].map((k) => ({ k, id: 1, icon: 'check', text: evil, time: evil, detail: evil, rows: [{ k: 'ev', icon: 'check', text: evil, time: evil }] })), { steps: [{ text: evil, label: evil }] });
   assert.ok(!all.includes('<img'));
 });
 

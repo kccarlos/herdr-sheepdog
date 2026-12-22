@@ -12,7 +12,7 @@ import { createWakeController, createPingTracker } from './wake.js';
 import { createApprovals, newIdempotencyKey, openQuestions, renderApprovalCardsHTML, pageTitle } from './approvals.js';
 import { createBuildReloader, takeReloadDraft } from './reload.js';
 import { voiceKeyAction } from './shortcuts.js';
-import { coalesce, micProblem } from './model.js';
+import { coalesce, holdButton, joinPage, micProblem, readActivity } from './model.js';
 import { createUI } from './ui.js';
 import { applyUpdateBanner } from '/static/update-banner.js';
 
@@ -67,6 +67,9 @@ const state = {
   seenAt: 0, // when appState was read
   offline: false,
   items: [], // GET /api/conversation
+  older: null, // where the page before them starts
+  activity: readActivity([]),
+  hold: false, // the microphone is open only while the circle is held
   host: '',
   daemonId: '',
   eventsSource: null,
@@ -703,6 +706,7 @@ async function connect() {
     return;
   }
   if (state.userDisconnected) return stopSource(); // ended while the browser asked for the microphone
+  if (state.hold) setMuted(true);
   keepScreenOn();
   openWS();
 }
@@ -759,6 +763,7 @@ function setMuted(on) {
     send({ type: 'mute', on: false });
     if (port) port.postMessage({ type: 'mute', on: false });
   }
+  navigator.mediaSession?.setMicrophoneActive?.(!on)?.catch?.(() => {});
   console.log(`[voice] mute ${on ? 'on' : 'off'} (frames sent so far: ${state.framesSent})`);
   render();
 }
@@ -801,13 +806,18 @@ function sendText() {
   const input = $('text-input');
   const text = input.value.trim();
   if (!text) return;
+  input.value = '';
+  state.lastTypedAt = 0;
+  if (!say(text)) input.value = text;
+}
+
+// say sends words as if typed: from the field, or a suggested reply.
+function say(text) {
   const inCall = send({ type: 'text', text });
   if (!inCall && DEV) {
     showError('not connected');
-    return;
+    return false;
   }
-  input.value = '';
-  state.lastTypedAt = 0;
   // The voice session does not transcribe typed input; show it ourselves.
   closeTranscript('out');
   const line = { dir: 'in', text, final: true, local: true };
@@ -815,6 +825,7 @@ function sendText() {
   while (state.transcript.length > TRANSCRIPT_LINES) state.transcript.shift();
   if (ui) ui.go('chat');
   if (!inCall) askTyped(text, line);
+  return true;
 }
 
 // askTyped is typing without a call: the orchestrator answers in words. The
@@ -847,7 +858,7 @@ function showError(msg, ms = 12000, title = '') {
   const el = $('error');
   el.textContent = msg;
   if (title) el.prepend(Object.assign(document.createElement('b'), { textContent: title }));
-  el.classList.remove('hidden');
+  el.classList.remove('hidden', 'fine');
   clearTimeout(state.errorTimer);
   state.errorTimer = setTimeout(hideError, ms);
   console.warn(`[voice] ${msg}`);
@@ -1152,7 +1163,7 @@ const buildReloader = createBuildReloader({
     userDisconnected: state.userDisconnected,
     approvalsBusy: approvals.busy(),
     sinceTypedMs: state.lastTypedAt ? Date.now() - state.lastTypedAt : Infinity,
-    dialogOpen: Boolean(($('card-dialog') && $('card-dialog').open) || ($('shortcuts-dialog') && $('shortcuts-dialog').open)),
+    dialogOpen: Boolean($('mark-dialog')?.open || ($('card-dialog') && $('card-dialog').open) || ($('shortcuts-dialog') && $('shortcuts-dialog').open)),
   }),
   getDraft: () => ($('text-input') ? $('text-input').value : ''),
   storage: typeof sessionStorage !== 'undefined' ? sessionStorage : null,
@@ -1209,14 +1220,27 @@ const refreshAppState = coalesce(async () => {
   }
 });
 
+const read = (url) => authedFetch(url, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null));
+
 const loadConversation = coalesce(async () => {
   try {
-    const r = await authedFetch('/api/conversation?limit=60', { cache: 'no-store' });
-    if (!r.ok) return;
-    state.items = (await r.json()).items || [];
+    const [page, replies, pushes] = await Promise.all(['/api/conversation?limit=60', '/api/events?type=voice.tool_result&n=50', '/api/events?type=voice.push_&n=200'].map(read));
+    if (!page) return;
+    Object.assign(state, joinPage(state, page));
+    state.activity = readActivity([...(replies || []), ...(pushes || [])]);
     render();
   } catch (_) { /* as above */ }
 });
+
+async function loadOlder(show) {
+  try {
+    const page = await read(`/api/conversation?limit=60&before=${state.older}`);
+    if (!page) return;
+    state.items = [...page.items.filter((it) => it.id < state.items[0].id), ...state.items];
+    state.older = page.next_before;
+    show();
+  } catch (_) { showError('Sheepdog does not answer.'); }
+}
 
 // What the app reads again after an event of the daemon.
 const CHANGES_STATE = /^(pending|daemon|agent|herdr|factory)\.|^web\.client\.(?!stats)/;
@@ -1291,8 +1315,58 @@ function startApp() {
   $('call-act').addEventListener('click', connect);
   $('btn-try').addEventListener('click', openEventsStream);
   fetch('/api/hello').then((r) => r.json()).then((h) => { state.host = h.computer?.name || ''; render(); }).catch(() => {});
-  ui = createUI({ state, approvals, openCard });
+  ui = createUI({ state, approvals, openCard, say, loadOlder });
   loadConversation();
+  wireHold();
+  wireMark();
+  for (const [action, fn] of [['togglemicrophone', () => setMuted(!state.muted)], ['hangup', disconnect]]) { // the headset's button
+    try { navigator.mediaSession.setActionHandler(action, fn); } catch (_) { /* not in this browser */ }
+  }
+}
+
+// wireHold is hold to talk: a mute that ends when the circle is held. The
+// daemon answers a mute like the end of a sentence (ws-contract.md).
+function wireHold() {
+  const show = () => $('btn-hold').setAttribute('aria-pressed', String(state.hold));
+  try { state.hold = localStorage.getItem('sheepdog.hold') === '1'; } catch (_) { /* no storage: off */ }
+  show();
+  $('btn-hold').addEventListener('click', () => {
+    state.hold = !state.hold;
+    try { localStorage.setItem('sheepdog.hold', state.hold ? '1' : ''); } catch (_) { /* for this visit only */ }
+    if (!state.userDisconnected) setMuted(state.hold);
+    show();
+    render();
+  });
+  const orb = $('btn-stop');
+  const button = holdButton(() => !state.muted, (on) => {
+    if (on && state.playback.speaking) stop();
+    setMuted(!on);
+  });
+  const when = (type, fn) => orb.addEventListener(type, (e) => { if (state.hold && (!e.key || /^( |Enter)$/.test(e.key))) fn(e); });
+  when('pointerdown', (e) => { orb.setPointerCapture(e.pointerId); button.down(e.timeStamp); });
+  when('pointerup', (e) => button.up(e.timeStamp));
+  when('pointercancel', button.cancel);
+  when('contextmenu', (e) => e.preventDefault());
+  when('keydown', (e) => { e.preventDefault(); if (!e.repeat) button.down(e.timeStamp); });
+  when('keyup', (e) => { e.preventDefault(); button.up(e.timeStamp); });
+}
+
+// wireMark is "Mark this moment": it saves the last 30 s for `sheepdog feedback`.
+function wireMark() {
+  const dialog = $('mark-dialog');
+  let at = '';
+  $('btn-mark').addEventListener('click', () => {
+    at = new Date().toISOString();
+    dialog.returnValue = $('mark-note').value = '';
+    dialog.showModal();
+  });
+  dialog.addEventListener('close', async () => {
+    buildReloader.check();
+    if (!dialog.returnValue) return;
+    const r = await authedFetch('/api/feedback', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tag: dialog.returnValue, note: $('mark-note').value, client_ts: at }) }).catch(() => null);
+    showError(r?.ok ? 'Noted.' : 'Not noted: Sheepdog does not answer.', 4000);
+    $('error').classList.toggle('fine', Boolean(r?.ok));
+  });
 }
 
 // wireTestSource is the test page's file in place of the microphone.
@@ -1352,7 +1426,7 @@ async function init() {
 
   $('btn-connect').addEventListener('click', () => (state.userDisconnected ? connect() : disconnect()));
   $('btn-mute').addEventListener('click', () => setMuted(!state.muted));
-  $('btn-stop').addEventListener('click', stop);
+  $('btn-stop').addEventListener('click', () => { if (!state.hold) stop(); });
   $('btn-new-conversation').addEventListener('click', resetConversation);
   $('btn-reload-now').addEventListener('click', () => buildReloader.reloadNow());
   $('card-dialog').addEventListener('close', () => buildReloader.check());
@@ -1402,7 +1476,7 @@ async function init() {
     const inField = Boolean(e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT'));
     const action = voiceKeyAction(e, {
       inField,
-      cardOpen: Boolean($('card-dialog') && $('card-dialog').open),
+      cardOpen: Boolean($('card-dialog')?.open || $('mark-dialog')?.open),
       shortcutsOpen: Boolean(shortcutsDialog && shortcutsDialog.open),
       authOpen: Boolean($('auth-gate') && !$('auth-gate').classList.contains('hidden')),
       canStop: state.wsState === 'open',

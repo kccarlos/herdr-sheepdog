@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { nowGroups, callView, joinLive, conversationRows, micProblem, coalesce, progress } from './model.js';
+import { nowGroups, callView, joinLive, conversationRows, micProblem, coalesce, progress, holdButton, joinPage, nextSteps, readActivity } from './model.js';
 
 const agent = (alias, group, more = {}) => ({ pane_id: 'p-' + alias, alias, attention: { group, ...more.attention }, ...(more.labels ? { labels: more.labels } : {}) });
 const names = (list) => list.map((a) => a.alias);
@@ -96,4 +96,64 @@ test('coalesce reads again when something happened during a read', async () => {
   });
   await run();
   assert.equal(reads, 2);
+});
+
+const event = (n, type, payload) => ({ id: item(n, 'x', '').id, ts: item(n, 'x', '').ts, type: 'voice.' + type, payload });
+const reply = (n, more) => event(n, 'tool_result', { name: 'to_supervisor', spoken: 'Two agents work.', ...more });
+
+test('three updates in a row become one row; a question, words or an urgent one do not join', () => {
+  const push = (n, more) => item(n, 'push', 'Update ' + n, more);
+  const rows = conversationRows([push(1), push(2), item(3, 'dog', 'Hello'), push(4), push(5), push(6), push(7, { urgency: 'interrupt' })], [], T).slice(1);
+  assert.deepEqual(rows.map((r) => r.text), ['Update 1', 'Update 2', 'Hello', '3 agent updates', 'Update 7']);
+  assert.deepEqual(rows[3].rows.map((r) => r.text), ['Update 4', 'Update 5', 'Update 6']);
+});
+
+test('an update nobody heard says so until it is spoken', () => {
+  const held = (n) => event(n, 'push_held', { push_id: 'p' + n, text: 'Update ' + n, urgency: 'idle' });
+  const items = [item(0, 'shepherd', 'Bye')];
+  const away = readActivity([held(1), held(2), held(3), event(4, 'push_dropped', { push_id: 'p1' }), event(5, 'push_held', { text: 'x', urgency: 'silent' })]);
+  assert.equal(conversationRows(items, [], T, [], away).at(-1).text, '3 updates while you were away');
+  assert.deepEqual(nextSteps(items, [], away).map((s) => s.label), ['Catch me up']);
+  assert.deepEqual(nextSteps([...items, item(6, 'shepherd', 'Hi')], [], away), []);
+  const spoken = readActivity([held(1), event(2, 'push_released', { push_id: 'p1' })]);
+  assert.equal(conversationRows(items, [], T, [], spoken).length, 2);
+});
+
+test('suggested replies are gone once the user speaks, a newer reply comes or the voice forgets', () => {
+  const steps = (items, events, lines) => nextSteps(items, lines || [], readActivity(events)).map((s) => s.text);
+  const asked = item(0, 'shepherd', 'What now?');
+  const first = reply(1, { options: ['Start it', 'Not yet'] });
+  assert.deepEqual(steps([asked], [first]), ['Start it', 'Not yet']);
+  assert.deepEqual(steps([asked, item(2, 'dog', 'Two agents work.'), item(3, 'push', 'Done')], [first]), ['Start it', 'Not yet']);
+  assert.deepEqual(steps([asked, item(2, 'shepherd', 'Not yet')], [first]), []);
+  assert.deepEqual(steps([asked], [first], [{ dir: 'in', text: 'Start it', final: true, after: first.id }]), []);
+  assert.deepEqual(steps([asked], [first, reply(2, { pending: true, spoken: '' })]), []);
+  assert.deepEqual(steps([asked, item(2, 'notice', 'New conversation', { subkind: 'reset' })], [first]), []);
+});
+
+test('details go with the words the voice made of them, and to nobody else', () => {
+  const rows = (items) => conversationRows(items, [], T, [], readActivity([reply(2, { detail: 'All 118 checks pass.' })])).map((r) => r.detail).filter(Boolean);
+  assert.deepEqual(rows([item(1, 'shepherd', 'How is it?'), item(3, 'dog', 'It is done.')]), ['All 118 checks pass.']);
+  assert.deepEqual(rows([item(1, 'shepherd', 'How is it?'), item(9, 'dog', 'Much later.')]), []);
+  assert.deepEqual(rows([item(1, 'dog', 'Before.'), item(3, 'shepherd', 'And?')]).length, 1);
+});
+
+test('a refresh keeps the older pages, and leaves no hole after a long sleep', () => {
+  const [a, b, c, d] = [1, 2, 3, 4].map((n) => item(n, 'dog', 'n' + n));
+  const have = { items: [a, b, c], older: 7 };
+  assert.deepEqual(joinPage(have, { items: [c, d], next_before: c.id }), { items: [a, b, c, d], older: 7 });
+  assert.deepEqual(joinPage({ items: [a, b], older: 7 }, { items: [d], next_before: d.id }), { items: [d], older: d.id });
+});
+
+test('hold to talk: let go to send; a short tap stays on until the next', () => {
+  const heard = [];
+  const b = holdButton(() => Boolean(heard.at(-1)), (on) => heard.push(on));
+  b.down(0); b.up(900);
+  assert.deepEqual(heard, [true, false]);
+  b.down(2000); b.up(2100);
+  assert.deepEqual(heard, [true, false, true]);
+  b.down(5000); b.up(5050);
+  assert.deepEqual(heard, [true, false, true, false]);
+  b.down(6000); b.cancel();
+  assert.deepEqual(heard.slice(4), [true, false]);
 });

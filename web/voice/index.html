@@ -62,6 +62,8 @@ if (new URLSearchParams(location.search).get('dev') === '1') {
         <summary class="ib" aria-label="More"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/></svg></summary>
         <div>
           <button id="btn-new-conversation">New conversation</button>
+          <button id="btn-hold" aria-pressed="false">Hold to talk</button>
+          <button id="btn-mark">Mark this moment</button>
           <button id="btn-shortcuts">Keyboard shortcuts</button>
           <a href="/factory" target="_blank" rel="noopener">Factory</a>
           <a id="debug-link" href="/debug" target="_blank" rel="noopener" hidden>Debug page</a>
@@ -187,6 +189,20 @@ if (new URLSearchParams(location.search).get('dev') === '1') {
     <button value="close" aria-label="Close the card">Done</button>
   </form>
   <div id="card-body" class="card-body"></div>
+</dialog>
+
+<dialog id="mark-dialog" class="card-dialog" aria-labelledby="mark-title">
+  <form method="dialog" class="card-body mark">
+    <h2 id="mark-title">What happened?</h2>
+    <button value="paused" class="pill2 quiet">Paused</button>
+    <button value="wrong_answer" class="pill2 quiet">Wrong answer</button>
+    <button value="too_short" class="pill2 quiet">Too short</button>
+    <button value="too_long" class="pill2 quiet">Too long</button>
+    <button value="misheard" class="pill2 quiet">Misheard me</button>
+    <button value="other" class="pill2 quiet">Other</button>
+    <input id="mark-note" aria-label="Note" placeholder="Add a note (optional)" autocomplete="off" maxlength="500">
+    <button value="" class="ib">Cancel</button>
+  </form>
 </dialog>
 
 <dialog id="shortcuts-dialog" class="card-dialog" aria-labelledby="shortcuts-title">

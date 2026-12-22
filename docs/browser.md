@@ -47,6 +47,13 @@ is done. On a wide window the conversation is beside it.
   bottom has mute and end; tap the circle to stop the voice talking.
 - **Type:** write in the field at the bottom and press Enter. It works with or
   without a call.
+- **Hold to talk**, in the menu of the conversation: the microphone is open only
+  while you hold the circle, or its button with Space. A short tap keeps it
+  open until the next tap.
+- **Catch up:** updates you missed are one line that opens, and **Catch me up**
+  asks for a summary. **Show earlier** brings older words.
+- **Mark this moment**, in the same menu, notes what went wrong for
+  `sheepdog feedback`.
 - **New conversation**, in the menu of the conversation, starts over after you
   confirm. Your agents and their open questions are kept.
 

@@ -1,7 +1,7 @@
 // The HTML of the /voice app's screens. Every value is escaped here. Pure, so
 // node --test covers it (screens.test.mjs); ui.js puts it on the page.
 
-import { esc } from '../static/markdown.js';
+import { esc, renderMarkdown } from '../static/markdown.js';
 import { askerOf, labelOf, summaryOf } from './approvals.js';
 import { ago, nameOf, nowGroups, progress } from './model.js';
 
@@ -16,6 +16,7 @@ const PATHS = {
   re: '<path d="M20 12a8 8 0 11-2.500-5.800M20 4v4.500h-4.500"/>',
   doc: '<path d="M7 3.500h7l4 4V20a.5.5 0 01-.5.5h-10A.5.5 0 016.500 20V4a.5.5 0 01.5-.5zM14 3.500V8h4"/>',
   off: '<path d="M7 12h10"/>',
+  moon: '<path d="M19.500 14.500A8 8 0 019.500 4.500a8 8 0 1010 10z"/>',
 };
 const icon = (name, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${PATHS[name]}</svg>`;
 const avatar = (look, name) => `<span class="av ${look}">${name === 'dog' ? '<span class="logo"></span>' : icon(name, name === 'work' ? 'spin' : '')}</span>`;
@@ -80,19 +81,23 @@ export function nowList({ app, asked, last, others = '', now }) {
 }
 
 /** The conversation's rows as HTML. */
-export function conversationList(rows, { thinking = false } = {}) {
+export function conversationList(rows, { thinking = false, older = false, steps = [] } = {}) {
   if (!rows.length && !thinking) return '<p class="hero mu">Ask what is going on, or say what you want done.</p>';
   const caret = '<span class="caret"></span>';
-  return rows.map((r) => {
+  const row = (r) => {
     const text = esc(r.text) + (r.live ? caret : '');
     switch (r.k) {
       case 'day': return `<p class="day">${text}</p>`;
       case 'me': return `<p class="me"><span class="sr">You: </span>${text}</p>`;
-      case 'dog': return `<div class="dogsay"><p class="who"><span class="logo"></span>Sheepdog</p><p>${text}</p></div>`;
+      case 'dog': return `<div class="dogsay"><p class="who"><span class="logo"></span>Sheepdog</p><p>${text}</p>${r.detail ? `<details data-d="d${Number(r.id)}"><summary class="more" data-f="d${Number(r.id)}">Details</summary><div class="card-body">${renderMarkdown(r.detail)}</div></details>` : ''}</div>`;
+      case 'fold': return `<details class="fold" data-d="f${Number(r.id)}"><summary class="ev ${r.icon}" data-f="f${Number(r.id)}">${icon(r.icon)}<span class="grow">${text.replace(/^\d+ (agent )?updates/, '<b>$&</b>')}</span><time>${esc(r.time)}</time></summary>${r.rows.map(row).join('')}</details>`;
       case 'card': return `<button class="pick" data-card="${Number(r.id)}">${avatar('', 'doc')}<b class="grow">${text}</b>${icon('right')}</button>`;
       default: return `<p class="ev ${r.icon}">${icon(r.icon)}<span class="grow">${text}</span><time>${esc(r.time)}</time></p>`;
     }
-  }).join('') + (thinking ? `<p class="ev" role="status">Thinking${caret}</p>` : '');
+  };
+  return (older ? '<button class="pill2 quiet mid" data-older>Show earlier</button>' : '') + rows.map(row).join('')
+    + (steps.length ? `<div class="steps">${steps.map((x) => `<button class="pill2 quiet" data-say="${esc(x.text)}">${esc(x.label)}</button>`).join('')}</div>` : '')
+    + (thinking ? `<p class="ev" role="status">Thinking${caret}</p>` : '');
 }
 
 /** Puts what make returns into el when it changed. A screen that breaks says
@@ -108,8 +113,10 @@ export function put(el, make) {
   if (el.shown === html) return false;
   const focused = globalThis.document?.activeElement;
   const at = focused && el.contains?.(focused) ? Object.entries(focused.dataset) : null;
+  const open = [...(el.querySelectorAll?.('details[open]') || [])].map((d) => d.dataset.d);
   el.shown = html;
   el.innerHTML = html;
-  if (at) [...el.querySelectorAll('button')].find((b) => at.length && at.every(([k, v]) => b.dataset[k] === v))?.focus();
+  for (const id of open) el.querySelector(`details[data-d="${id}"]`)?.setAttribute('open', '');
+  if (at) [...el.querySelectorAll('button, summary')].find((b) => at.length && at.every(([k, v]) => b.dataset[k] === v))?.focus();
   return true;
 }
