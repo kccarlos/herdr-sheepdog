@@ -189,11 +189,11 @@ func TestDaemonRelayWatch(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			h := newHarness(t, relayAfter(40*time.Millisecond))
+			h := newHarness(t, relayAfter(time.Hour))
 			h.addAgent("w5:p1", "auth", "codex", herdr.StateWorking)
 			h.sup.OnVoiceEvent(voice.EventTranscript{Dir: voice.DirIn, Text: "hello"})
 			tc.after(h)
-			h.waitRelay()
+			h.fireRelay()
 			if got := h.log.count("supervisor.relay_by_daemon") == 1; got != tc.relay {
 				t.Errorf("relay_by_daemon = %d, want relayed=%v", h.log.count("supervisor.relay_by_daemon"), tc.relay)
 			}
@@ -315,13 +315,13 @@ func TestWordsAfterTheDaemonRelayAreFresh(t *testing.T) {
 
 // A barge-in ends a push: what the voice says next answers the user.
 func TestBargeInEndsThePushWindow(t *testing.T) {
-	h := newHarness(t, relayAfter(40*time.Millisecond))
+	h := newHarness(t, relayAfter(time.Hour))
 	h.addAgent("w5:p1", "auth", "codex", herdr.StateWorking)
 	h.sup.OnVoiceEvent(voice.EventPush{Text: "Auth finished.", Urgency: voice.UrgencyIdle})
 	h.sup.OnVoiceEvent(voice.EventInterrupted{})
 	h.sup.OnVoiceEvent(voice.EventTranscript{Dir: voice.DirIn, Text: "thanks"})
 	h.sup.OnVoiceEvent(voice.EventTranscript{Dir: voice.DirOut, Text: "You're welcome."})
-	h.waitRelay()
+	h.fireRelay()
 	if n := h.log.count("supervisor.relay_by_daemon"); n != 0 {
 		t.Errorf("relay_by_daemon = %d, want 0: the voice answered", n)
 	}

@@ -2,12 +2,14 @@ package supervisor
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/brain/braintest"
 	"github.com/kccarlos/herdr-sheepdog/internal/herdr"
+	"github.com/kccarlos/herdr-sheepdog/internal/voice"
 )
 
 // The voice phrase asks a confirming question and sends nothing yet.
@@ -131,20 +133,68 @@ func TestResetConversationAPIPathNoBrain(t *testing.T) {
 	}
 }
 
-// An utterance heard just before a reset is not relayed by the daemon
-// into the new conversation (relay.go; audit "Reset leftovers").
+// An utterance heard just before a reset is not relayed by the daemon,
+// nor by the voice, into the new conversation: not while the reset is
+// still under way, and not by a watch that had already fired (relay.go;
+// audit "Reset leftovers").
 func TestResetDisarmsTheDaemonRelay(t *testing.T) {
+	for _, fired := range []bool{false, true} {
+		t.Run(fmt.Sprintf("fired=%t", fired), func(t *testing.T) {
+			m := braintest.NewModel()
+			h := newBrainHarness(t, m, relayAfter(time.Hour))
+			h.addAgent("w5:p1", "auth", "codex", herdr.StateWorking)
+			h.hear("what's auth doing")
+			h.sup.mu.Lock()
+			timer, gen := h.sup.relay.timer, h.sup.relay.gen
+			h.sup.mu.Unlock()
+			if fired && !timer.Stop() {
+				t.Fatal("the watch was not armed")
+			}
+			var during voice.ToolResult
+			h.pusher.onReset = func() {
+				if fired {
+					h.sup.relayUnanswered(gen) // it was waiting for s.mu
+				} else {
+					h.fireRelay()
+				}
+				during = h.relay("what's auth doing")
+			}
+
+			if _, _, err := h.sup.ResetConversation(context.Background(), "app"); err != nil {
+				t.Fatal(err)
+			}
+			if n := h.log.count("supervisor.relay_by_daemon"); n != 0 {
+				t.Errorf("relay_by_daemon = %d around a reset, want 0", n)
+			}
+			if !noFreshWords(during) {
+				t.Errorf("the voice's relay during the reset = %+v", during)
+			}
+		})
+	}
+}
+
+// A relay that claimed the words just before the reset, and had not yet
+// started its turn, starts none.
+func TestResetDropsAClaimedRelay(t *testing.T) {
 	m := braintest.NewModel(braintest.Step{Text: braintest.Reply("should not run", "")})
-	h := newBrainHarness(t, m, relayAfter(30*time.Millisecond))
+	h := newBrainHarness(t, m, relayAfter(time.Hour))
 	h.addAgent("w5:p1", "auth", "codex", herdr.StateWorking)
 	h.hear("what's auth doing")
-
-	if _, _, err := h.sup.ResetConversation(context.Background(), "app"); err != nil {
-		t.Fatal(err)
+	h.log.on = func(typ string) {
+		if typ != "supervisor.relay_by_daemon" {
+			return
+		}
+		if _, _, err := h.sup.ResetConversation(context.Background(), "app"); err != nil {
+			t.Error(err)
+		}
 	}
-	h.waitRelay()
-	if n := h.log.count("supervisor.relay_by_daemon"); n != 0 {
-		t.Errorf("relay_by_daemon = %d after a reset, want 0", n)
+	h.fireRelay()
+
+	if n := len(m.Calls()); n != 0 {
+		t.Errorf("model calls = %d after the reset, want 0", n)
+	}
+	if pushes, _ := utterancePushes(h); len(pushes) != 0 {
+		t.Errorf("pushed into the new conversation: %v", pushes)
 	}
 }
 

@@ -88,6 +88,16 @@ func (s *Supervisor) ResetConversation(ctx context.Context, via string) (id stri
 	// make every reset wait for it (or its full turn timeout) instead of
 	// cutting it off at once.
 	s.abandonUtterance()
+	// Nothing said up to here is relayed any more, by the daemon or the
+	// voice. Disarmed first: the resets below can take a while.
+	s.mu.Lock()
+	s.resets++
+	s.disarmRelayLocked()
+	s.relayedSeq = s.inputSeq
+	if last := s.lastInputLocked(); last != nil && !last.claimed {
+		last.open = false // words added now are a new input
+	}
+	s.mu.Unlock()
 	if s.brain != nil {
 		id, err = s.brain.Reset(ctx, via)
 		if err != nil {
@@ -105,8 +115,7 @@ func (s *Supervisor) ResetConversation(ctx context.Context, via string) (id stri
 	s.mu.Lock()
 	s.conversationStartedAt = at
 	s.resetConfirm = nil
-	// An utterance from before the reset is not relayed into the new
-	// conversation (relay.go).
+	// Nor are words heard while the reset ran (relay.go).
 	s.disarmRelayLocked()
 	// No user input recorded before the reset may authorise a
 	// to_supervisor call in the new one (claimInput): bumping the relay
