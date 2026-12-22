@@ -16,10 +16,18 @@ private final class PlanDaemon {
         stub.plansHandler = { [unowned self] method, path, body in lock.withLock { answer(method, path, body) } }
     }
 
+    /// The plan cannot be read until another device began to start it.
+    var broken: Bool {
+        get { lock.withLock { _broken } }
+        set { lock.withLock { (_broken, state) = (newValue, newValue ? "waiting" : "starting") } }
+    }
+    private var _broken = false
+
     var startBodies: [String] { lock.withLock { starts } }
 
     private func answer(_ method: String, _ path: String, _ body: String) -> (Int, String) {
         if path == "/api/plans" { return (200, #"{"protocol":1,"plans":[\#(plan(whole: false))]}"#) }
+        if _broken { return (500, #"{"error":"broken"}"#) }
         if path.hasSuffix("/check") { return (200, #"{"recommend":"factory","reason":"The checks pass and there are 2 results to reach."}"#) }
         if path.hasSuffix("/decline") { state = "declined" }
         if path.hasSuffix("/start") {
@@ -97,15 +105,20 @@ final class IPadPlanCardUITests: XCTestCase {
     }
 
     // ui-only: the iPad's All agents page with a plan and no agent, and the sheet over it, whose
-    // buttons stay where they are when the checks answer late.
+    // buttons stay where they are when the checks answer late, also when the first read failed.
     func testAPlanShowsWithoutAgentsAndDeclineTakesItAway() throws {
         let daemon = try PlanDaemon()
         daemon.stub.holdSuffix = "/check"
+        daemon.stub.enableEvents = true
+        daemon.broken = true
         defer { daemon.stub.stop() }
         let app = try daemon.launch()
         tapWhenTappable(app.descendants(matching: .any)["sidebar.allAgents"].firstMatch, "All agents", timeout: 15)
         let row = app.buttons["plan.row.pln-1"].firstMatch
         tapWhenTappable(row, "the plan's row", timeout: 15)
+        XCTAssertTrue(app.buttons["plan.retry"].waitForExistence(timeout: 10))
+        daemon.broken = false
+        daemon.stub.emitFactoryChanged(project: "x")
         let decline = app.buttons["plan.decline"].firstMatch
         let factory = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Factory'")).firstMatch
         XCTAssertTrue(app.staticTexts["Words f1."].waitForExistence(timeout: 10))

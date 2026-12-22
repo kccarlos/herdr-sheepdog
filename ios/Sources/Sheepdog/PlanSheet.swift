@@ -80,7 +80,7 @@ struct PlanSheet: View {
         }
         .task { await open() }
         // Another device started or declined it, or it expired.
-        .onChange(of: computer?.plans.first { $0.id == planID }?.state) { if busy == nil { Task { await load() } } }
+        .onChange(of: computer?.plans.first { $0.id == planID }?.state) { if busy == nil { Task { await open() } } }
         .onChange(of: card?.message) { _, message in
             guard message != nil else { return }
             scroll.scrollTo(edge: .bottom)
@@ -147,7 +147,7 @@ struct PlanSheet: View {
                 }
             } else {
                 let next = destination(of: card.plan)
-                Button(next == nil ? "Done" : "Open") { model.presentation.finish(item, then: next) }
+                Button(next == nil ? "Done" : "Open") { model.presentation.finish(item, turn: model.presentation.turn, then: next) }
                     .buttonStyle(PillButtonStyle(prominent: true)).accessibilityIdentifier("plan.next")
             }
         }
@@ -214,10 +214,11 @@ struct PlanSheet: View {
         .buttonStyle(.plain).disabled(busy != nil).accessibilityAddTraits(selected ? .isSelected : [])
     }
 
+    /// Reads the plan; the first time it is there, also the checks and the agents.
     private func open() async {
         loadError = nil
         await load()
-        guard card?.plan.isOpen == true, let computer else { return }
+        guard card?.plan.isOpen == true, kinds == nil, !checking, let computer else { return }
         checking = true
         async let agents: Void = loadKinds(computer)
         let id = planID
@@ -252,6 +253,7 @@ struct PlanSheet: View {
         guard let computer, busy == nil else { return }
         busy = action
         card?.pressed()
+        let turn = model.presentation.turn
         Task {
             defer { busy = nil }
             do {
@@ -260,7 +262,7 @@ struct PlanSheet: View {
                 await computer.refresh()
                 await computer.refreshPlans()
                 let next = destination(of: plan)
-                if action == "Decline" || next != nil { model.presentation.finish(item, then: next) }
+                if action == "Decline" || next != nil { model.presentation.finish(item, turn: turn, then: next) }
             } catch {
                 if !ActionRunner.isTransport(error) { attempt = nil }
                 card?.failed(error, action: action, computerName: host, linkUsable: computer.link.isUsable)

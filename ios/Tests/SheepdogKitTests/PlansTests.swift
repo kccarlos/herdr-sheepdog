@@ -100,12 +100,17 @@ final class PlansTests: XCTestCase {
         screens.onFollowup = { opened.append($0) }
         let sheet = Presentation.plan("pln-1", computerID: "work")
         screens.present(.settings)
-        screens.finish(sheet, then: .newAgent("w1:p1"))
+        screens.finish(sheet, turn: screens.turn, then: .newAgent("w1:p1"))
         XCTAssertEqual(screens.current, .settings)
-        XCTAssertEqual(opened, [])
         screens.dismissAll()
         screens.present(sheet)
-        screens.finish(sheet, then: .newAgent("w1:p1"))
+        let first = screens.turn
+        screens.dismissAll()
+        screens.present(sheet)
+        screens.finish(sheet, turn: first, then: .newAgent("w1:p1"))
+        XCTAssertEqual(screens.current, sheet, "a newer sheet of the same kind")
+        XCTAssertEqual(opened, [])
+        screens.finish(sheet, turn: screens.turn, then: .newAgent("w1:p1"))
         XCTAssertNil(screens.current)
         XCTAssertEqual(opened, [.openWindow(.newAgent("w1:p1"))])
     }
