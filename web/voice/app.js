@@ -38,6 +38,7 @@ const RECONNECT_MAX_MS = 10000;
 const MAX_WS_BUFFERED = 1 << 20; // drop mic frames if the socket backs up this far
 const TRANSCRIPT_LINES = 8;
 const ANSWER_MS = 8000; // a computer that takes longer does not answer
+const ACT_MS = 60_000; // an agent takes a prompt, stops or closes
 const TURN_MS = 180_000; // a typed turn waits for the orchestrator
 const LOOK_MS = 10_000; // how often to look whether the computer still answers
 const DOUBLE_TAP_MS = 700;
@@ -93,6 +94,7 @@ const state = {
   paused: false, // why a call waits for Go on: 'hidden' (phone locked, other app) or 'mic'
   elsewhere: false, // another device took the call
   thinking: false, // the voice waits for the orchestrator
+  telling: null, // words on their way to an agent
   asking: 0, // typed turns without an answer yet
   callNo: 0, // counts calls started and ended: what belongs to an older one stops
   calledAt: -DOUBLE_TAP_MS, // when the last one was started
@@ -848,12 +850,48 @@ function sendText() {
   const input = $('text-input');
   const text = input.value.trim();
   if (!text) return;
+  if (ui?.agent.id()) return tellAgent(text);
   input.value = '';
   state.lastTypedAt = 0;
   if (!say(text)) input.value = text;
 }
 
 // say sends words as if typed: from the field, or a suggested reply.
+// act does one thing to an agent: the daemon's answer, or { error } in words.
+// With no answer at all it is `lost`: the same key can be sent again.
+async function act(path, body, key = newIdempotencyKey()) {
+  try {
+    const r = await authedFetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key }, body: JSON.stringify(body) }, ACT_MS);
+    const m = await r.json().catch(() => ({}));
+    return r.ok ? m : { error: m.error || `Sheepdog answered with an error (${r.status}).` };
+  } catch (_) {
+    return { error: 'Sheepdog does not answer.', lost: true };
+  }
+}
+
+// tellAgent sends the field to the agent on the screen. The words stay there
+// until the agent has them; the same words again are not typed twice.
+async function tellAgent(text) {
+  const pane = ui.agent.id();
+  const same = state.telling?.pane === pane && state.telling.text === text;
+  if (same && state.telling.busy) return;
+  const line = state.telling = { pane, text, key: same ? state.telling.key : newIdempotencyKey(), busy: true };
+  const r = await act(ui.agent.inputPath(), { text }, line.key);
+  line.busy = false;
+  if (r.error) {
+    if (!r.lost) line.key = newIdempotencyKey();
+    return showError('Not sent. ' + r.error);
+  }
+  if (state.telling === line) state.telling = null;
+  ui.arrived(pane, text);
+  note(r.spoken || 'Sent.');
+}
+
+function note(text) {
+  showError(text, 4000);
+  $('error').classList.add('fine');
+}
+
 function say(text) {
   // Only a voice that is on hears typed words; else the orchestrator reads them.
   const inCall = (DEV || state.voice === 'connected') && send({ type: 'text', text });
@@ -1255,9 +1293,9 @@ const buildReloader = createBuildReloader({
   getIdleState: () => ({
     userDisconnected: state.userDisconnected,
     // Nor while words are on their way, or wait for Try again.
-    approvalsBusy: approvals.busy() || state.asking > 0 || state.transcript.some((l) => l.failed),
+    approvalsBusy: approvals.busy() || state.asking > 0 || state.telling?.busy || ui?.drafts() || state.transcript.some((l) => l.failed),
     sinceTypedMs: state.lastTypedAt ? Date.now() - state.lastTypedAt : Infinity,
-    dialogOpen: Boolean($('mark-dialog')?.open || ($('card-dialog') && $('card-dialog').open) || ($('shortcuts-dialog') && $('shortcuts-dialog').open)),
+    dialogOpen: Boolean($('mark-dialog')?.open || $('agent-ask')?.open || ($('card-dialog') && $('card-dialog').open) || ($('shortcuts-dialog') && $('shortcuts-dialog').open)),
   }),
   getDraft: () => ($('text-input') ? $('text-input').value : ''),
   storage: typeof sessionStorage !== 'undefined' ? sessionStorage : null,
@@ -1418,7 +1456,7 @@ function startApp() {
   $('call').addEventListener('click', (e) => { if (e.timeStamp - state.calledAt < DOUBLE_TAP_MS) e.stopPropagation(); }, true);
   $('btn-try').addEventListener('click', () => { refreshAppState(); openEventsStream(); });
   fetch('/api/hello').then((r) => r.json()).then((h) => { state.host = h.computer?.name || ''; render(); }).catch(() => {});
-  ui = createUI({ state, approvals, openCard, say, loadOlder, retry: retryTyped });
+  ui = createUI({ state, approvals, openCard, say, loadOlder, retry: retryTyped, read, act, note, showError });
   loadConversation();
   wireHold();
   wireMark();
@@ -1502,8 +1540,8 @@ function wireMark() {
     buildReloader.check();
     if (!dialog.returnValue) return;
     const r = await authedFetch('/api/feedback', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tag: dialog.returnValue, note: $('mark-note').value, client_ts: at }) }).catch(() => null);
-    showError(r?.ok ? 'Noted.' : 'Not noted: Sheepdog does not answer.', 4000);
-    $('error').classList.toggle('fine', Boolean(r?.ok));
+    if (r?.ok) note('Noted.');
+    else showError('Not noted: Sheepdog does not answer.', 4000);
   });
 }
 
@@ -1557,10 +1595,10 @@ async function init() {
     loadBundledFixture(true).catch(() => {});
   }
 
-  const restoredDraft = takeReloadDraft(typeof sessionStorage !== 'undefined' ? sessionStorage : null);
-  if (restoredDraft) $('text-input').value = restoredDraft;
   if (DEV) wireTestSource();
   else startApp();
+  const restoredDraft = takeReloadDraft(typeof sessionStorage !== 'undefined' ? sessionStorage : null);
+  if (restoredDraft) $('text-input').value = restoredDraft; // after startApp: it is for the page that is open
 
   $('btn-connect').addEventListener('click', () => (state.userDisconnected ? connect() : disconnect()));
   $('btn-mute').addEventListener('click', () => setMuted(!state.muted));
@@ -1614,7 +1652,7 @@ async function init() {
     const inField = Boolean(e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT'));
     const action = voiceKeyAction(e, {
       inField,
-      cardOpen: Boolean($('card-dialog')?.open || $('mark-dialog')?.open),
+      cardOpen: Boolean($('card-dialog')?.open || $('mark-dialog')?.open || $('agent-ask')?.open),
       shortcutsOpen: Boolean(shortcutsDialog && shortcutsDialog.open),
       authOpen: Boolean($('auth-gate') && !$('auth-gate').classList.contains('hidden')),
       canStop: state.wsState === 'open',

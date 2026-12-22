@@ -58,7 +58,7 @@ if (new URLSearchParams(location.search).get('dev') === '1') {
   </main>
   <section class="pane chat" aria-labelledby="chat-title">
     <header class="top">
-      <button id="back" class="ib" data-go="now" aria-label="Back"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><span id="back-n"></span></button>
+      <button id="back" class="ib back" data-go="now" aria-label="Back"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><span id="back-n"></span></button>
       <h1 id="chat-title" class="grow" tabindex="-1">Conversation</h1>
       <details id="menu" class="menu">
         <summary class="ib" aria-label="More"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/></svg></summary>
@@ -73,6 +73,26 @@ if (new URLSearchParams(location.search).get('dev') === '1') {
       </details>
     </header>
     <div id="chat" class="scroll"><div id="msgs"></div></div>
+  </section>
+  <section class="pane agent" aria-labelledby="agent-title">
+    <header class="top">
+      <button id="agent-back" class="ib back" data-go="now" aria-label="Back"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><span id="agent-back-n"></span></button>
+      <div class="grow"><h1 id="agent-title" class="cut" tabindex="-1"></h1><p class="sm cut"><span id="agent-state" class="st"></span> <span id="agent-where" class="mu"></span></p></div>
+      <details id="agent-menu" class="menu">
+        <summary class="ib" aria-label="More"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/></svg></summary>
+        <div>
+          <button id="act-pin" data-act="pin">Pin to the top</button>
+          <button data-act="rename">Rename</button>
+          <button id="act-unread" data-act="unread">Mark as unread</button>
+          <button id="act-interrupt" data-act="interrupt">Stop this turn</button>
+          <button data-act="close">Close the agent</button>
+        </div>
+      </details>
+    </header>
+    <div id="agent-tabs" class="tabs" role="group" aria-label="Show"><button id="tab-latest" data-tab="latest">Latest</button><button id="tab-term" data-tab="term">Terminal</button></div>
+    <div id="agent-latest" class="scroll"></div>
+    <pre id="agent-term" class="term" role="region" tabindex="0" aria-label="Terminal" hidden></pre>
+    <div id="agent-keys" class="keys" role="group" aria-label="Keys for the terminal" hidden></div>
   </section>
   <div class="dock">
     <div id="ask-chat"></div>
@@ -205,6 +225,16 @@ if (new URLSearchParams(location.search).get('dev') === '1') {
     <button value="other" class="pill2 quiet">Other</button>
     <input id="mark-note" aria-label="Note" placeholder="Add a note (optional)" autocomplete="off" enterkeyhint="done" maxlength="500">
     <button value="" class="ib">Cancel</button>
+  </form>
+</dialog>
+
+<dialog id="agent-ask" class="card-dialog" aria-labelledby="agent-ask-title">
+  <form method="dialog" class="card-body mark">
+    <h2 id="agent-ask-title"></h2>
+    <p id="agent-ask-text" class="mu sm"></p>
+    <input id="agent-name" aria-label="Name" autocomplete="off" maxlength="60">
+    <button id="agent-ask-yes" value="yes" class="pill2"></button>
+    <button id="agent-ask-no" value="" class="pill2 quiet">Cancel</button>
   </form>
 </dialog>
 

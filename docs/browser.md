@@ -46,8 +46,12 @@ is done. On a wide window the conversation is beside it.
 
 - **Answer a question:** press one of its buttons, or say it. Several questions
   wait one behind the other. A [factory](factory.md#when-it-needs-you) question
-  needs a paired browser, also on this computer. An agent under **Needs you at
-  the computer** waits for something the page cannot answer: open its terminal.
+  needs a paired browser, also on this computer. An agent under **Needs you**
+  waits for something only its terminal can answer: tap it and use the keys.
+- **Open an agent:** tap it. **Latest** has its task, its last words and the
+  files changed in its folder. **Terminal** is a picture that is read again every
+  two seconds, with keys under it. What you type goes to that agent. The menu
+  pins, renames, stops or closes it.
 - **Talk:** press **Talk** and allow the microphone. Then ask: "what's going
   on?" The call goes on while you look at other screens. Its strip at the
   bottom has mute and end; tap the circle to stop the voice talking.

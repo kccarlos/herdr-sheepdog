@@ -2,15 +2,18 @@
 // state and draws; the call, the sign-in and the answers stay in app.js, so
 // the test page (?dev=1) uses the same ones.
 
+import { createAgent } from './agent.js';
 import { askerOf, openQuestions, summaryOf } from './approvals.js';
-import { callView, clock, conversationRows, nextSteps } from './model.js';
+import { callView, clock, conversationRows, nameOf, nextSteps } from './model.js';
 import { conversationList, nowList, otherQuestions, put, questionCard } from './screens.js';
 
 const $ = (id) => document.getElementById(id);
 const SETTLE_MS = 700; // a tap or key this soon was meant for what was there before
 const REDRAW_TICKS = 300; // of 100 ms: "6 min" becomes "7 min"
 
-export function createUI({ state, approvals, openCard, say, loadOlder, retry }) {
+const decoded = (s) => { try { return decodeURIComponent(s); } catch (_) { return s; } };
+
+export function createUI({ state, approvals, openCard, say, loadOlder, retry, read, act, note, showError }) {
   const wide = window.matchMedia?.('(min-width: 720px)') || { matches: false };
   let picked = ''; // the question on the screen stays there until the user turns to another
   let shown = null; // that question, while its options can be pressed
@@ -22,19 +25,28 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry }) 
   let atEnd = true; // the conversation shows its end, and stays there
   let view = 'now';
   let loading = false; // older rows
+  let aim = ''; // whose words the field holds: an agent's pane, or '' for Sheepdog
+  const drafts = {}; // and the others', so that none reach the wrong one
+  const agent = createAgent({ state, read, act, note, showError, leave: () => go('now', { focus: true }) });
 
   function go(to, { focus = false } = {}) {
-    if (view !== to) {
+    if ((location.hash.slice(1) || 'now') !== to) {
       if (to === 'now' && history.state?.in) history.back();
-      else history[to === 'now' ? 'replaceState' : 'pushState']({ in: to !== 'now' }, '', location.pathname + location.search + (to === 'now' ? '' : '#' + to));
+      else history[view === 'now' ? 'pushState' : 'replaceState']({ in: to !== 'now' }, '', location.pathname + location.search + (to === 'now' ? '' : '#' + to));
     }
     show(to);
-    if (focus) $(to + '-title').focus();
+    if (focus) $(view + '-title').focus();
   }
-  function show(to = location.hash === '#chat' ? 'chat' : 'now') {
-    view = to;
+  function show(to = location.hash.slice(1) || 'now') {
+    view = to.startsWith('agent/') ? 'agent' : to === 'chat' ? to : 'now';
+    agent.open(view === 'agent' ? decoded(to.slice(6)) : '');
+    if (aim !== agent.id()) {
+      drafts[aim] = $('text-input').value;
+      aim = agent.id();
+      $('text-input').value = drafts[aim] || '';
+    }
     atEnd = true;
-    $('app-main').dataset.v = to;
+    $('app-main').dataset.v = view;
     paint();
   }
 
@@ -42,6 +54,8 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry }) 
   function questions() {
     if (shown && !openQuestions(state.appState).some((q) => q.id === shown.id)) approvals.settle(shown);
     const all = approvals.cards(state.appState);
+    // An agent's page has its own question, and no other.
+    if (view === 'agent') return { all, at: all.findIndex((c) => c.pending.pane_id === agent.id()) };
     return { all, at: Math.max(all.findIndex((c) => c.pending.id === picked), 0) };
   }
 
@@ -120,10 +134,11 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry }) 
     const had = document.activeElement; // hiding it takes the keyboard away at once
     paintCall();
     const app = state.appState;
-    const chat = wide.matches || view === 'chat';
+    const here = view === 'agent';
+    const chat = wide.matches || view !== 'now';
     const { all, at } = questions();
-    const list = [...all.slice(at), ...all.slice(0, at)];
-    const card = state.offline && !chat ? null : list[0];
+    const list = [...all.slice(Math.max(at, 0)), ...all.slice(0, Math.max(at, 0))];
+    const card = (state.offline && !chat) || at < 0 ? null : list[0];
     if (card) picked = card.pending.id;
     shown = card?.phase === 'open' ? card.pending : null;
     const place = $(chat ? 'ask-chat' : 'ask-now');
@@ -133,7 +148,7 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry }) 
       if (!card) return '';
       const n = openQuestions(app).length;
       const head = !chat && n ? `<h2 class="you">${n > 1 ? `${n} questions` : '1 question'} for you</h2>` : '';
-      const pager = chat ? { at, of: all.length } : {};
+      const pager = here ? { here } : chat ? { at, of: all.length } : {};
       return head + questionCard(card, { busy: approvals.busy(), ...pager }) + (chat ? '' : otherQuestions(list.slice(1)));
     });
     const drawn = card ? [card.pending.id, card.phase, place.id].join() : '';
@@ -144,8 +159,9 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry }) 
     toEnd();
     put($('rest'), () => {
       read = read.length ? read : rows();
-      return state.offline && !app ? '' : nowList({ app, asked: all.map((c) => c.pending), last: read.filter((r) => r.k !== 'day').at(-1), others: wide.matches ? otherQuestions(list.filter((c) => c.phase === 'open')) : '' });
+      return state.offline && !app ? '' : nowList({ app, asked: all.map((c) => c.pending), last: read.filter((r) => r.k !== 'day').at(-1), others: wide.matches ? otherQuestions(list.filter((c) => c.phase === 'open')) : '', on: agent.id() });
     });
+    if (here) agent.paint();
     paintLink();
     keepFocus(had);
     tellNews(card);
@@ -161,12 +177,18 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry }) 
     $('offline-seen').textContent = state.seenAt ? `What you saw at ${clock(state.seenAt)}:` : '';
     $('rest').classList.toggle('stale', state.offline);
     const n = openQuestions(state.appState).length;
-    $('back-n').textContent = n || '';
-    $('back').setAttribute('aria-label', n ? `Back, ${n === 1 ? '1 question waits' : n + ' questions wait'}` : 'Back');
+    for (const id of ['back', 'agent-back']) {
+      $(id + '-n').textContent = n || '';
+      $(id).setAttribute('aria-label', n ? `Back, ${n === 1 ? '1 question waits' : n + ' questions wait'}` : 'Back');
+    }
     const typed = $('text-input').value.trim() !== '';
-    $('text-input').placeholder = state.offline ? 'Waiting for ' + host : 'Ask Sheepdog';
+    const to = agent.agent();
+    const asks = aim ? 'Tell ' + (to ? nameOf(to) : 'the agent') : 'Ask Sheepdog';
+    $('text-input').placeholder = state.offline ? 'Waiting for ' + host : asks;
+    $('text-input').setAttribute('aria-label', asks);
     $('btn-connect').hidden = !state.userDisconnected || typed || strip() !== null;
     $('btn-connect').disabled = $('btn-text').disabled = state.offline;
+    if (aim && !to) $('btn-text').disabled = true; // it is gone
     $('btn-text').hidden = !$('btn-connect').hidden;
     $('btn-text').classList.toggle('idle', !typed);
   }
@@ -205,6 +227,7 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry }) 
   function tick() {
     if (++ticks % REDRAW_TICKS === 0) paint();
     else paintCall();
+    agent.tick();
   }
 
   window.addEventListener('popstate', () => show());
@@ -220,19 +243,27 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry }) 
   $('chat').addEventListener('scroll', () => { const c = $('chat'); atEnd = c.scrollHeight - c.scrollTop - c.clientHeight < 60; });
   if (window.ResizeObserver) new ResizeObserver(toEnd).observe($('chat')); // a question card or the keyboard makes it shorter
   $('text-input').addEventListener('input', paintLink);
-  $('btn-connect').addEventListener('click', () => go('chat'));
+  $('btn-connect').addEventListener('click', () => { if (view !== 'agent') go('chat'); });
   $('app-main').addEventListener('click', (e) => {
     const b = e.target.closest('button');
-    if (b || !e.target.closest('#menu')) $('menu').removeAttribute('open');
+    for (const id of ['menu', 'agent-menu']) if (b || !e.target.closest('#' + id)) $(id).removeAttribute('open');
     if (!b) return;
     if (b.dataset.go) go(b.dataset.go, { focus: true });
+    else if (b.dataset.agent) go('agent/' + encodeURIComponent(b.dataset.agent), { focus: true });
     else if (b.dataset.q) step(Number(b.dataset.q));
     else if (b.dataset.pick && !tooSoon(e)) { picked = b.dataset.pick; paint(); }
     else if (b.dataset.retry) retry(Number(b.dataset.retry));
     else if (b.dataset.say) say(b.dataset.say);
     else if ('older' in b.dataset) earlier(b);
+    else if (agent.pressed(b)) return;
     else if (b.dataset.card) openCard(state.items.find((it) => it.id === Number(b.dataset.card)).card);
   });
   show();
-  return { paint, tick, go, cards, tooSoon, tell };
+  /** Empties the field of the words that arrived at an agent. */
+  function arrived(pane, words) {
+    if (aim !== pane) { if (drafts[pane]?.trim() === words) drafts[pane] = ''; return; }
+    if ($('text-input').value.trim() === words) $('text-input').value = '';
+    paintLink();
+  }
+  return { paint, tick, go, cards, tooSoon, tell, arrived, agent, drafts: () => Object.entries(drafts).some(([to, words]) => to !== aim && words.trim()) };
 }

@@ -11,17 +11,19 @@ const el = () => {
   let html = '';
   return { on, dataset: {}, style: {}, value: '', textContent: '', get innerHTML() { return html; }, set innerHTML(v) { html = v; changed(); }, hidden: true, children: [],
     classList: { add: (c) => classes.add(c), remove: (c) => { classes.delete(c); changed(); }, toggle: (c, f) => (f ? classes.add(c) : classes.delete(c)), contains: (c) => classes.has(c) },
-    addEventListener: (e, f) => { const before = on[e]; on[e] = before ? (x) => { before(x); f(x); } : f; }, setAttribute() {}, removeAttribute() {}, append() {}, appendChild() {}, remove() {}, querySelector: () => null, querySelectorAll: () => [] };
+    addEventListener: (e, f) => { const before = on[e]; on[e] = before ? (x) => { before(x); f(x); } : f; }, setAttribute() {}, removeAttribute() {}, append() {}, appendChild() {}, remove() {}, focus() {}, showModal() {}, querySelector: () => null, querySelectorAll: () => [] };
 };
 const key = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
 let boots = 0;
 
-async function boot(t, origin, { saved = true, questions = 1, turn = [200, { reply: 'Two agents work.' }], ua = '', stored = {} } = {}) {
+async function boot(t, origin, { saved = true, questions = 1, turn = [200, { reply: 'Two agents work.' }], ua = '', stored = {}, hash = '', kept = {} } = {}) {
   const els = {}, calls = [], sent = [], answers = [], waits = [], asks = [], sockets = [], keys = [], net = {}, asked = Array.from({ length: questions }, (_, i) => ({ id: 'fask-' + i, kind: 'answer_prompt', question: 'Release?', options: [{ index: 1, label: 'Allow release' }] }));
   let session = false;
   (els['auth-gate'] = el()).classList.add('hidden');
   const reply = (status, body) => ({ ok: status < 300, status, json: async () => body });
   const doc = { ...el(), hidden: false, getElementById: (id) => (els[id] ||= el()), createElement: el, body: el(), querySelector: el };
+  const place = new URL(origin + '/voice' + hash);
+  doc.went = (_, __, url) => { place.href = new URL(url, place).href; };
   const idb = { open() {
     const later = (o) => (queueMicrotask(() => o.onsuccess?.()), o);
     return later({ result: { transaction() {
@@ -35,11 +37,13 @@ async function boot(t, origin, { saved = true, questions = 1, turn = [200, { rep
     if (net.hangs) { if (url === '/api/turn') keys.push(init.headers['Idempotency-Key']); return new Promise((_, reject) => { init.signal?.addEventListener('abort', () => reject(init.signal.reason)); }); }
     if (net.refuses && /^\/api\/(state|auth)/.test(url)) return url === '/api/auth/challenge' ? reply(200, { daemon_id: 'D1', nonce: 'n' }) : reply(401, { reason: 'device_revoked' });
     if (url === '/api/turn') return keys.push(init.headers['Idempotency-Key']), sent.push(JSON.parse(init.body).text), reply(...(net.turn || turn));
+    if (url.startsWith('/api/agents/') && init.method === 'POST') { (net.acts ||= []).push([decodeURIComponent(url.slice(12)), JSON.parse(init.body), init.headers['Idempotency-Key']]); return net.act ? net.act() : reply(200, { ok: true, spoken: 'Done.' }); }
+    if (url.startsWith('/api/agents/')) return (net.reads ||= []).push(decodeURIComponent(url.slice(12))), url.includes('/screen') ? reply(200, net.screen) : reply(200, { files: [] });
     if (url.includes('&before=')) return net.older ? reply(200, net.older) : reply(500, {});
     if (url.startsWith('/api/conversation')) return reply(200, { items: net.items || [], next_before: net.before });
     if (url.startsWith('/api/events')) return reply(200, net.events || []);
     if (url === '/api/feedback') return (net.marks ||= []).push(JSON.parse(init.body)), reply(200, {});
-    if (url === '/api/state') return reply(200, { questions: [...asked], voice: { mode: 'gemini', client: { platform: 'ios' } } });
+    if (url === '/api/state') return reply(200, { questions: [...asked], agents: net.agents, voice: { mode: 'gemini', client: { platform: 'ios' } } });
     if (url === '/api/hello') return reply(200, { computer: { id: 'D1' } });
     if (url === '/api/auth/challenge') return reply(200, { daemon_id: 'D1', nonce: 'n' });
     if (url === '/api/auth/session') return session = true, reply(200, {});
@@ -57,7 +61,7 @@ async function boot(t, origin, { saved = true, questions = 1, turn = [200, { rep
   }); });
   let handle;
   const win = Object.defineProperty(el(), 'sheepdogVoice', { get: () => handle, set: (v) => { handle = v; changed(); } });
-  const stand = { document: doc, window: win, location: new URL(origin + '/voice'), history: { pushState() {} }, indexedDB: idb, localStorage: { getItem: (k) => stored[k], setItem: (k, v) => { stored[k] = v; } }, fetch, EventSource: class { constructor() { this.on = {}; net.EventSource = this; } addEventListener(e, f) { this.on[e] = f; } close() {} }, WebSocket, AudioWorkletNode: class { constructor() { Object.assign(this, node()); } },
+  const stand = { document: doc, window: win, location: place, history: { pushState(...a) { doc.went(...a); }, replaceState(...a) { doc.went(...a); }, back() {} }, indexedDB: idb, sessionStorage: { getItem: (k) => kept[k], setItem() {}, removeItem() {} }, localStorage: { getItem: (k) => stored[k], setItem: (k, v) => { stored[k] = v; } }, fetch, EventSource: class { constructor() { this.on = {}; net.EventSource = this; } addEventListener(e, f) { this.on[e] = f; } close() {} }, WebSocket, AudioWorkletNode: class { constructor() { Object.assign(this, node()); } },
     navigator: { userAgent: ua, maxTouchPoints: 0, mediaDevices: { getUserMedia } }, setInterval: (f, ms) => { if (ms === 100) net.tick = f; return 0; }, setTimeout: (f, ms) => (ms > 1000 ? 0 : setImmediate(f)), // no test waits for a clock
     AbortSignal: { timeout() { const c = new AbortController(); waits.push(() => c.abort(new DOMException('late', 'TimeoutError'))); return c.signal; } } };
   win.AudioContext = AudioContext;
@@ -457,4 +461,146 @@ test('a call whose microphone the system took says so', async (t) => {
   const page = await inCall(t);
   page.track.ended();
   assert.deepEqual([page.els['call-title'].textContent, /microphone stopped/.test(page.els['call-cap'].textContent)], ['Call paused', true]);
+});
+
+// The page of an agent; the others are payments and docs.
+async function agentPage(t, agent = {}, more = {}) {
+  const page = await boot(t, HERE, { questions: 0, ...more });
+  const [pay, docs] = [['m:pay', 'payments'], ['m:docs', 'docs']].map(([pane_id, alias]) => ({ pane_id, alias, state: 'working', attention: { group: 'working', turn: 0, seen: 0 } }));
+  page.net.agents = [Object.assign(pay, agent), docs];
+  page.look();
+  await page.settled();
+  page.open = (pane = 'm:pay') => page.click({ agent: pane });
+  page.type = (text) => { page.els['text-input'].value = text; page.els['btn-text'].on.click(); };
+  page.open();
+  await page.settled();
+  return page;
+}
+
+test("an agent's page shows its own question and no other, and the number keys answer that one", async (t) => {
+  const page = await agentPage(t, {}, { questions: 2 });
+  const [first, second] = page.asked;
+  Object.assign(first, { pane_id: 'm:docs' });
+  Object.assign(second, { pane_id: 'm:pay', question: 'Push it?' });
+  page.look();
+  await page.settled();
+  assert.match(card(page), /Push it/);
+  page.press('1');
+  await page.settled();
+  assert.equal(page.answers.at(-1), 'fask-1');
+  page.asked.pop();
+  page.look();
+  await page.settled();
+  assert.doesNotMatch(card(page), /Release/);
+});
+
+test('words begun for Sheepdog do not reach an agent, nor its words Sheepdog', async (t) => {
+  const page = await agentPage(t);
+  const input = page.els['text-input'];
+  input.value = 'for payments';
+  page.open('m:docs');
+  assert.equal(input.value, '');
+  page.type('for docs');
+  await page.settled();
+  assert.deepEqual(page.net.acts.map((a) => a.slice(0, 2)).filter((a) => /input/.test(a[0])), [['m:docs/input', { text: 'for docs' }]]);
+  page.click({ go: 'now' });
+  assert.equal(input.value, '');
+  page.open();
+  assert.equal(input.value, 'for payments');
+  assert.deepEqual(page.sent, []);
+});
+
+test('words an agent did not take stay, and are not typed twice when only the reply was lost', async (t) => {
+  const page = await agentPage(t);
+  const input = page.els['text-input'];
+  const replies = [() => { throw new Error('gone'); }, () => ({ ok: false, status: 409, json: async () => ({ error: 'payments waits at a prompt.' }) }), undefined];
+  for (const reply of replies) {
+    page.net.act = reply;
+    page.type('add retries');
+    page.els['btn-text'].on.click(); // a second tap meanwhile
+    await page.settled();
+    assert.equal(input.value, reply ? 'add retries' : '');
+  }
+  const keys = page.net.acts.filter((a) => a[0] === 'm:pay/input').map((a) => a[2]);
+  assert.equal(keys.length, 3);
+  assert.ok(keys[0] === keys[1] && keys[1] !== keys[2]);
+});
+
+test('the terminal is read again while it is looked at, and its keys go out in the order pressed', async (t) => {
+  let now = 1e12;
+  t.mock.method(Date, 'now', () => now);
+  const page = await agentPage(t);
+  const term = () => page.net.reads.filter((r) => /screen/.test(r));
+  page.net.screen = { text: 'Running', hash: 'h1' };
+  page.net.tick();
+  await page.settled();
+  assert.deepEqual(term(), []);
+  page.click({ tab: 'term' });
+  for (const [wait, hidden, reads] of [[0, false, 1], [500, false, 1], [2500, true, 1], [0, false, 2]]) {
+    now += wait;
+    page.doc.hidden = hidden;
+    page.net.tick();
+    await page.settled();
+    assert.equal(term().length, reads);
+  }
+  assert.deepEqual(term(), ['m:pay/screen?ansi=1', 'm:pay/screen?ansi=1&hash=h1']);
+  assert.match(page.els['agent-term'].innerHTML, /Running/);
+  let free;
+  page.net.act = () => new Promise((resolve) => { free = () => resolve({ ok: true, status: 200, json: async () => ({}) }); });
+  page.click({ key: 'down' });
+  page.click({ key: 'enter' });
+  await page.settled();
+  const keys = () => page.net.acts.filter((a) => /input/.test(a[0])).map((a) => a[1].keys[0]);
+  assert.deepEqual(keys(), ['down']);
+  page.open('m:docs'); // the second key is still for payments
+  free();
+  await page.settled();
+  assert.deepEqual(keys(), ['down', 'enter']);
+  assert.deepEqual(page.net.acts.filter((a) => /input/.test(a[0])).map((a) => a[0]), ['m:pay/input', 'm:pay/input']);
+});
+
+test('words kept over a reload stay with the agent they were begun for', async (t) => {
+  const draft = JSON.stringify({ draft: 'for payments', at: Date.now() });
+  const page = await boot(t, HERE, { questions: 0, hash: '#agent/m%3Apay', kept: { 'sheepdog.voice.reload': draft } });
+  assert.equal(page.els['text-input'].value, 'for payments');
+  page.click({ go: 'now' });
+  assert.equal(page.els['text-input'].value, '');
+});
+
+test('an agent that waits for something only its terminal can answer opens there', async (t) => {
+  const page = await agentPage(t, { state: 'blocked' });
+  assert.deepEqual([page.els['agent-term'].hidden, page.els['agent-latest'].hidden], [false, true]);
+});
+
+test('closing an agent asks first, and then the list is back', async (t) => {
+  const page = await agentPage(t);
+  page.net.acts = [];
+  const ask = page.els['agent-ask'];
+  const closed = () => page.net.acts.filter((a) => /close/.test(a[0])).length;
+  page.click({ act: 'close' });
+  assert.match(page.els['agent-ask-text'].textContent, /can't be undone/);
+  ask.on.close();
+  await page.settled();
+  assert.deepEqual([closed(), page.els['app-main'].dataset.v], [0, 'agent']);
+  page.click({ act: 'close' });
+  ask.returnValue = 'yes';
+  ask.on.close();
+  await page.settled();
+  assert.deepEqual([closed(), page.els['app-main'].dataset.v], [1, 'now']);
+});
+
+test('what an agent finished is marked as seen once, and stays unread when the user says so', async (t) => {
+  const page = await agentPage(t, { state: 'done', attention: { group: 'done', unread: true, turn: 7, seen: 6 } });
+  const marks = () => page.net.acts.filter((a) => /seen/.test(a[0])).map((a) => a[1]);
+  page.look();
+  await page.settled();
+  assert.deepEqual(marks(), [{ turn: 7 }]);
+  page.click({ act: 'unread' });
+  await page.settled();
+  page.look();
+  await page.settled();
+  assert.deepEqual(marks(), [{ turn: 7 }, { unread: true }]);
+  assert.equal(page.els['app-main'].dataset.v, 'now');
+  page.open();
+  assert.deepEqual(marks().at(-1), { turn: 7 }); // looked at again
 });
