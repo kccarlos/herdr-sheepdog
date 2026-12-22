@@ -37,7 +37,7 @@ func (l *Link) answer(ctx context.Context, f frame) (status int, body string) {
 	i := slices.IndexFunc(l.book.Connections, func(c Connection) bool { return c.ID == f.Connection })
 	if i < 0 {
 		l.mu.Unlock()
-		return 403, "This assistant is not connected to this computer."
+		return 403, "This AI personal assistant is not connected to this computer."
 	}
 	by := mcp.Caller{Connection: f.Connection, Site: sites[l.book.Connections[i].Assistant].host}
 	l.mu.Unlock()

@@ -679,7 +679,9 @@ it("closes a link that sends too much: 60 frames a minute that nobody asked for,
     expect(many.every((r) => r.body === "{}")).toBe(true); // answers are not counted
   }
   e.say(JSON.stringify({ do: "connections", x: "\u{4e2d}".repeat(50_000) })); // 50,000 characters, 150,000 bytes
-  expect(await e.next()).toEqual({ closed: 1007 });
+  let last = await e.next();
+  while (last.type) last = await e.next(); // what the sign-ins told it
+  expect(last).toEqual({ closed: 1007 });
 });
 
 it("sleeps while idle, keeps the computer present by its pings, and wakes for a call on the same socket", async () => {
