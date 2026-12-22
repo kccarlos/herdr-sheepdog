@@ -69,6 +69,9 @@ func (s *Server) features() []string {
 	if s.term.available() {
 		f = append(f, wsproto.FeatureTerm)
 	}
+	if s.deps.Plans != nil {
+		f = append(f, wsproto.FeaturePlans)
+	}
 	return append(f, wsproto.FeatureFeedback)
 }
 
