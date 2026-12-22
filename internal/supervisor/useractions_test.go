@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os/exec"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -176,11 +177,10 @@ func TestUserNewAgentFromAPlanIsNamedByItsTitle(t *testing.T) {
 	// The instruction goes while the move to idle is still being handled:
 	// that move must not finish it.
 	sent := func() bool { return w.log.count("supervisor.spawn_instruction") == 1 }
-	w.srv.Handle("pane.process_info", func(json.RawMessage) (any, error) {
+	inMove(w.harness, func() {
 		for end := time.Now().Add(processInfoTimeout); !sent() && time.Now().Before(end); {
 			time.Sleep(time.Millisecond)
 		}
-		return map[string]any{"type": "pane_process_info", "process_info": shellInfo(nil)}, nil
 	})
 	w.detect("w20:p1", "", herdr.StateIdle)
 	waitFor(t, sent, "supervisor.spawn_instruction")
@@ -191,6 +191,65 @@ func TestUserNewAgentFromAPlanIsNamedByItsTitle(t *testing.T) {
 	if p, _ := w.store.Pending(); row.CurrentTask != "Dark mode" || !strings.HasSuffix(p.SpokenSummary, " to dark mode.") {
 		t.Errorf("task = %q, said %q, want the plan's title", row.CurrentTask, p.SpokenSummary)
 	}
+}
+
+// inMove runs fn once inside the next HandleTransition, after the row has its
+// new state and before the finish is announced.
+func inMove(h *harness, fn func()) {
+	var ran atomic.Bool
+	h.srv.Handle("pane.process_info", func(json.RawMessage) (any, error) {
+		if ran.CompareAndSwap(false, true) {
+			fn()
+		}
+		return map[string]any{"type": "pane_process_info", "process_info": shellInfo(nil)}, nil
+	})
+}
+
+// A move to idle finishes the instruction that was there before it, and no other.
+func TestMoveToIdleAndTheNextInstruction(t *testing.T) {
+	const pane = "w5:p1"
+	running := func(t *testing.T) *harness {
+		h := newHarness(t)
+		h.addAgent(pane, "auth", "claude", herdr.StateIdle)
+		h.send(pane, "do A")
+		h.clock.Advance(time.Second)
+		h.transition(pane, herdr.StateIdle, herdr.StateWorking)
+		h.clock.Advance(time.Second)
+		return h
+	}
+	t.Run("a refused send does not bring the finished task back", func(t *testing.T) {
+		h := running(t)
+		asked, refuse, done := make(chan struct{}), make(chan struct{}), make(chan struct{})
+		h.srv.Handle("agent.prompt", func(json.RawMessage) (any, error) {
+			close(asked)
+			<-refuse
+			return nil, errors.New("refused")
+		})
+		go func() { defer close(done); h.send(pane, "do B") }()
+		<-asked
+		inMove(h, func() { close(refuse); <-done })
+		h.transition(pane, herdr.StateWorking, herdr.StateIdle)
+		if row, _ := h.store.Get(pane); row.CurrentTask != "" {
+			t.Errorf("an idle agent still has the task %q", row.CurrentTask)
+		}
+	})
+	t.Run("the same words sent again are a new instruction", func(t *testing.T) {
+		h := running(t)
+		inMove(h, func() { h.send(pane, "do A") })
+		h.transition(pane, herdr.StateWorking, herdr.StateIdle)
+		if row, _ := h.store.Get(pane); row.CurrentTask != "do A" {
+			t.Errorf("task = %q, want the second one", row.CurrentTask)
+		}
+	})
+	t.Run("looking at a finished agent keeps the next instruction", func(t *testing.T) {
+		h := running(t)
+		h.transition(pane, herdr.StateWorking, herdr.StateDone)
+		h.send(pane, "do B")
+		h.transition(pane, herdr.StateDone, herdr.StateIdle)
+		h.transition(pane, herdr.StateIdle, herdr.StateWorking)
+		h.say("stop")
+		assertStopped(t, h, stopPhaseInterrupt, StopTriggerBareWord)
+	})
 }
 
 // "started on" and the fact about a queued instruction name a plan by its title too.

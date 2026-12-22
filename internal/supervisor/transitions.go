@@ -18,7 +18,6 @@ import (
 // goroutine per transition.
 func (s *Supervisor) HandleTransition(ctx context.Context, t herdr.Transition) {
 	prev, hadPrev := s.store.Get(t.PaneID)
-	prevPending, _ := s.store.Pending()
 	labels := t.Labels
 	if len(labels) == 0 {
 		labels = prev.Labels
@@ -64,12 +63,28 @@ func (s *Supervisor) HandleTransition(ctx context.Context, t herdr.Transition) {
 			break
 		}
 	}
-	row, _, err := s.store.ApplyWithProjectName(t, s.coordinatorName(labels))
+	from := t.From
+	if from == "" {
+		from = prev.State
+	}
+	pureRename := t.Renamed && !t.Closed && (t.From == "" || t.From == t.To)
+	projectName := s.coordinatorName(labels)
+	s.mu.Lock()
+	row, _, err := s.store.ApplyWithProjectName(t, projectName)
 	if err != nil {
 		s.log.Log(logSource, "supervisor.state_error", t.PaneID, map[string]any{"error": err.Error()})
 	}
+	// The instruction ends under the same lock as the state changes: once the
+	// row reads idle, followStart or the user may send the next one, which this
+	// move must not end. ended is the row with the task that did. Done -> idle
+	// is the same finish seen again (the user looked) and ends nothing.
+	ended := row
+	seenAgain := from == herdr.StateDone && prev.State == herdr.StateDone
+	if !t.Closed && !t.Released && !pureRename && !seenAgain && (t.To == herdr.StateIdle || t.To == herdr.StateDone) {
+		s.dropPendingFor(t.PaneID, "finished", state.PendingSendInstruction)
+		s.finishTaskLocked(t.PaneID)
+	}
 	// Apply drops the pane's question when it leaves blocked or closes.
-	s.mu.Lock()
 	if previousQuestion != "" {
 		if _, ok := s.store.Question(previousQuestion); !ok {
 			s.attMu.Lock()
@@ -80,7 +95,6 @@ func (s *Supervisor) HandleTransition(ctx context.Context, t herdr.Transition) {
 	s.syncToldLocked() // displaced.go
 	s.mu.Unlock()
 	var roots workerlog.ProcessRoots
-	pureRename := t.Renamed && !t.Closed && (t.From == "" || t.From == t.To)
 	if !t.Closed && !t.Released && t.To != herdr.StateUnknown {
 		if !pureRename || row.SessionValue == "" {
 			roots = s.paneRoots(ctx, row)
@@ -97,7 +111,7 @@ func (s *Supervisor) HandleTransition(ctx context.Context, t herdr.Transition) {
 	if !t.Closed && !t.Released {
 		s.attentionAfterTransition(ctx, row)
 	}
-	if t.Renamed && !t.Closed && (t.From == "" || t.From == t.To) {
+	if pureRename {
 		// A name-only update (herdr's own rename, found by the
 		// snapshot diff): the row has the new name and the voice gets
 		// the names line; it is not a state change, so nothing is
@@ -110,10 +124,6 @@ func (s *Supervisor) HandleTransition(ctx context.Context, t herdr.Transition) {
 		return
 	}
 
-	from := t.From
-	if from == "" {
-		from = prev.State
-	}
 	wasBusy := from == herdr.StateWorking || from == herdr.StateBlocked
 	if s.brain != nil {
 		alias := row.Alias
@@ -189,16 +199,10 @@ func (s *Supervisor) HandleTransition(ctx context.Context, t herdr.Transition) {
 			s.dropPendingFor(t.PaneID, "prompt_gone", state.PendingAnswerPrompt)
 			s.forgetPrompt(t.PaneID)
 		}
-		// Once the row reads idle, followStart or the user may send the next
-		// instruction while this still runs: only what was there before the
-		// move is finished by it.
-		if p, _ := s.store.Pending(); p.ID == prevPending.ID {
-			s.dropPendingFor(t.PaneID, "finished", state.PendingSendInstruction)
-		}
 		s.mu.Unlock()
-		// Read before finishTask moves the task to last_task: was the
-		// agent running an instruction the user gave this run?
-		instructed := s.runningShepherdTask(row)
+		// Was the agent running an instruction the user gave this run?
+		instructed := s.runningShepherdTask(ended)
+		row.CurrentTask = ended.CurrentTask // for the journal
 		finish := from == herdr.StateWorking || s.finishedAfterApproval(prev, from)
 		var stopErr *workerlog.TurnError
 		if from != herdr.StateDone && from != "" {
@@ -208,7 +212,6 @@ func (s *Supervisor) HandleTransition(ctx context.Context, t herdr.Transition) {
 			// seen at rest has no news (its transcript is history).
 			stopErr = s.recordJournal(ctx, row, roots, string(t.To), finish)
 		}
-		s.finishTask(t.PaneID, prev.CurrentTask)
 		if r, ok := s.store.Get(t.PaneID); ok {
 			row = r
 		}
@@ -301,18 +304,17 @@ func (s *Supervisor) pushStarted(paneID, text string, justSent bool) {
 	s.pushTagged(paneID, text, voice.UrgencySilent, nil)
 }
 
-// finishTask moves the row's current task to last_task, unless a newer one
-// than task has replaced it.
-func (s *Supervisor) finishTask(paneID, task string) {
+// finishTaskLocked moves the row's current task to last_task. Caller holds s.mu.
+func (s *Supervisor) finishTaskLocked(paneID string) {
 	_, err := s.store.Update(paneID, func(a *state.Agent) {
-		if a.CurrentTask != "" && a.CurrentTask == task {
+		if a.CurrentTask != "" {
 			a.LastTask, a.CurrentTask = withoutSignOff(a.CurrentTask), ""
 		}
 	})
 	if err != nil {
 		s.log.Log(logSource, "supervisor.state_error", paneID, map[string]any{"error": err.Error()})
 	}
-	s.invalidateBriefing()
+	s.invalidateBriefingLocked()
 }
 
 // onDone reads the pane of a finished agent and hands "<alias> finished."
