@@ -170,6 +170,7 @@ export function createPlans({ $, fetch, local, signIn, pair, state, changed, tel
     Object.assign(c, { busy: '', message: r.ok ? '' : r.message, code: r.ok ? '' : code });
     if (r.ok) await prepare(c);
     paint(c);
+    if (!r.ok && c === card) $('plan-bar').querySelector('[name=code]')?.focus();
   }
 
   /** Reads the list, and the open card when another device started or declined it.
@@ -200,7 +201,12 @@ export function createPlans({ $, fetch, local, signIn, pair, state, changed, tel
   $('plan-dialog').addEventListener('click', (e) => {
     if (tooSoon(e, barAt) && e.target.closest('#plan-bar')) return e.preventDefault(); // Decline comes where Pair was
     const { act: action, run } = e.target.closest('[data-act], [data-run]')?.dataset || {};
-    if (run) { card.run = run; paint(card); } else if (action === 'again') open(card.id);
+    if (run) {
+      const at = barAt;
+      card.run = run;
+      paint(card);
+      barAt = at; // Start turned on where it was: the next press means it
+    } else if (action === 'again') open(card.id);
     else if (action === 'close') $('plan-dialog').close();
     else if (action === 'start' || action === 'decline') act(card, action);
   });
