@@ -49,6 +49,5 @@ a=$out/sheepdog_v9.9.9_linux_arm64.tar.gz
 	[ "$(od -An -tx1 -j18 -N2 "$work/arm/sheepdog" | tr -d ' ')" = b700 ] && rc=0 || rc=1
 check "linux_arm64 holds only an aarch64 ELF sheepdog" "$rc"
 
-check "TEMPORARY deliberate failure" 1
 [ "$fails" -eq 0 ] || { echo "$fails failed"; exit 1; }
 echo "all passed"
