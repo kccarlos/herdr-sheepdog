@@ -73,7 +73,7 @@ func (f *initFlow) geminiOrch() error {
 	if err != nil {
 		return err
 	}
-	model := f.o.model
+	model, saved := f.o.model, onboard.SavedModel(f.cur, brain.ProviderGemini)
 	if !f.in.nonInteractive && model == "" {
 		var ids []string
 		if !f.o.skipValidate {
@@ -81,13 +81,11 @@ func (f *initFlow) geminiOrch() error {
 			ids, r = onboard.ListGeminiModels(f.ctx, f.ep, key)
 			ids = f.listNote(ids, r, "models")
 		}
-		if model, err = f.in.pickName("Orchestrator model", onboard.WithFirst(ids, brain.DefaultModel), brain.DefaultModel, nil); err != nil {
+		if model, err = f.in.pickName("Orchestrator model", onboard.WithFirst(ids, saved), saved, nil); err != nil {
 			return err
 		}
 	}
-	if model != brain.DefaultModel {
-		f.input.GeminiModel = model
-	}
+	f.input.GeminiModel = onboard.OrDefault(model, saved)
 	return nil
 }
 
@@ -99,14 +97,14 @@ func (f *initFlow) vertexOrch(voice string) error {
 	for _, m := range brain.VertexModels {
 		names = append(names, m.Name)
 	}
-	model := f.o.model
+	model, saved := f.o.model, onboard.SavedModel(f.cur, brain.ProviderVertex)
 	if !f.in.nonInteractive && model == "" {
 		var err error
-		if model, err = f.in.pickName("Orchestrator model", onboard.WithFirst(names, brain.DefaultModel), brain.DefaultModel, nil); err != nil {
+		if model, err = f.in.pickName("Orchestrator model", onboard.WithFirst(names, saved), saved, nil); err != nil {
 			return err
 		}
 	}
-	f.input.Vertex.Model = model
+	f.input.Vertex.Model = onboard.OrDefault(model, saved)
 	return nil
 }
 
@@ -118,7 +116,7 @@ func (f *initFlow) anthropicOrch(p onboard.Preset) error {
 	if err != nil {
 		return err
 	}
-	model := f.o.model
+	model, saved := f.o.model, onboard.SavedModel(f.cur, brain.ProviderAnthropic)
 	if !f.in.nonInteractive && model == "" {
 		var entries []onboard.ModelEntry
 		if !f.o.skipValidate {
@@ -129,14 +127,12 @@ func (f *initFlow) anthropicOrch(p onboard.Preset) error {
 				entries = nil
 			}
 		}
-		if model, err = f.pickOrchModel(entries, brain.DefaultAnthropicModel, false); err != nil {
+		if model, err = f.pickOrchModel(entries, saved, false); err != nil {
 			return err
 		}
 	}
-	if model != brain.DefaultAnthropicModel {
-		f.input.AnthropicModel = model
-	}
-	shown := onboard.OrDefault(model, brain.DefaultAnthropicModel)
+	shown := onboard.OrDefault(model, saved)
+	f.input.AnthropicModel = shown
 	if f.wantToolTest() && !f.o.skipValidate {
 		r := onboard.ProbeAnthropic(f.ctx, f.ep, key, shown)
 		fprintln(f.out, "  "+r.Line())
@@ -210,6 +206,7 @@ func (f *initFlow) compatOrch(p onboard.Preset) error {
 	model := f.o.model
 	if model == "" || (!f.in.nonInteractive && p.Local) {
 		list := f.findModels(p, name, base, key)
+		list.Suggested = onboard.OrDefault(onboard.SavedModel(f.cur, name), list.Suggested)
 		if model == "" {
 			var err error
 			if f.in.nonInteractive {

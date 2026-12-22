@@ -119,8 +119,8 @@ first, so suggest it unless they want more:
 - **Recommended** (card `recommended`): Gemini voice plus DeepSeek for the
   thinking. Faster and better, costs a little; a free Gemini key and a paid
   DeepSeek key.
-- **Claude Opus** (card `opus`): Gemini voice plus Anthropic. Fewest wrong
-  statements, slower, costs much more; a Gemini key and an Anthropic key.
+- **Claude Sonnet** (card `opus`, its older name): Gemini voice plus
+  Anthropic. Costs more than DeepSeek; a Gemini key and an Anthropic key.
 - **Something else** (GPT-Live voice, OpenRouter, OpenAI, Ollama, Vertex AI):
   they choose it themselves with `sheepdog setup` (step 5).
 

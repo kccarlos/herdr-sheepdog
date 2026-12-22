@@ -289,7 +289,7 @@ function orchModelShown(p) {
   if (p.id === 'anthropic') return $('anthropic-model').value.trim() || p.default_model || '';
   if (p.id === 'gemini') return $('gemini-model').value.trim() || p.default_model || '';
   if (p.id === 'vertex') return $('vertex-model').value.trim();
-  if (p.kind === 'native') return p.default_model || '';
+  if (p.kind === 'native') return (state.orchestrator.provider === p.id && state.orchestrator.model) || p.default_model || '';
   return $('compat-model').value.trim();
 }
 

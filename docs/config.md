@@ -195,7 +195,7 @@ API (official Go SDK), **paid per token** (docs/models.md). With a key,
 `anthropic` is offered in the `/debug` model picker whatever
 `brain.provider` says, and `sheepdog brain-test --provider anthropic`
 runs a turn on it. `brain.provider = "anthropic"` without `brain.model`
-starts on `claude-opus-5-5`. The voice session never uses it.
+starts on `claude-sonnet-5-6`. The voice session never uses it.
 
 **Thinking is always on** on the current models, so effort is the only
 control: `anthropic.effort` on user turns, `anthropic.event_effort` on
@@ -215,8 +215,8 @@ their text and tool calls.
 **Refusals.** With `anthropic.fallbacks` on (the default), a request the
 safety classifiers decline is re-served inside the same call by the
 model Anthropic recommends for the category (`fallbacks: "default"`,
-beta `server-side-fallback-2026-07-01`; for Opus 5.5, Opus 5, Sonnet 5.5
-and Fable 5.1). A request still refused fails the turn (`refused
+beta `server-side-fallback-2026-07-01`; for Sonnet 5.6 and 5.5, Opus 5.6,
+5.5 and 5, and Fable 5.1). A request still refused fails the turn (`refused
 (category …)` on `brain.step`) and the daemon answers for itself.
 
 The SDK client reads nothing from the environment besides what the
@@ -228,7 +228,7 @@ fails the call and the orchestrator's failover decides.
 |---|---|---|---|
 | `anthropic.api_key` | `ANTHROPIC_API_KEY` | `""` | The Anthropic API key (`x-api-key`). Normally left out of the TOML file and set via the environment or `--env-file`; an empty env value does not clear a file value. Never logged: `config show` prints `set`/`unset`. Without it the provider is listed in the picker as unavailable ("no ANTHROPIC_API_KEY") and `brain.provider = "anthropic"` leaves the orchestrator off. A 401 or 402 marks the provider down (`brain.provider_down`) and the user is told which key to fix or to top up. |
 | `anthropic.base_url` | `SHEEPDOG_ANTHROPIC_BASE_URL` | `https://api.anthropic.com` | API root. A proxy here that rejects the beta headers is retried once without them. |
-| `anthropic.effort` | `SHEEPDOG_ANTHROPIC_EFFORT` | `medium` | `output_config.effort` on user turns: `low`, `medium`, `high`, `xhigh` or `max`. `medium` is Opus 5.5's own default. |
+| `anthropic.effort` | `SHEEPDOG_ANTHROPIC_EFFORT` | `medium` | `output_config.effort` on user turns: `low`, `medium`, `high`, `xhigh` or `max`. `medium` is Sonnet 5.6's own default. |
 | `anthropic.event_effort` | `SHEEPDOG_ANTHROPIC_EVENT_EFFORT` | `low` | The same on event turns and the compaction summary, which have the shortest budgets (`brain.announce_turn_timeout_s`). Measured at `low`: 4.8 s median, 7.2 s p90 against the 6 s budget. |
 | `anthropic.fallbacks` | `SHEEPDOG_ANTHROPIC_FALLBACKS` | `true` | Server-side refusal fallbacks (above). `false` sends none: a refusal fails the turn. |
 
@@ -314,8 +314,8 @@ key.
 | Key | Env override | Default | Meaning |
 |---|---|---|---|
 | `brain.enabled` | `SHEEPDOG_BRAIN_ENABLED` | `true` | Route the user's words (`to_supervisor`) and the workers' events through the orchestrator (`serve --brain` overrides). |
-| `brain.provider` | `SHEEPDOG_BRAIN_PROVIDER` | `gemini` | The provider the orchestrator starts on: `gemini` (the key pool), `deepseek` (`[deepseek]`), `anthropic` (`[anthropic]`; `claude-opus-5-5` when `brain.model` is not set), `vertex` (Gemini on Vertex AI with the `[gemini.vertex]` key and project) or the `name` of a `[[brain.openai_compat]]` entry. Set `brain.model` to a model of this provider; an OpenAI-compatible entry with no `brain.model` uses its own `model`. A choice made at runtime wins over this on restart. |
-| `brain.model` | `SHEEPDOG_BRAIN_MODEL` | `gemini-3.5-flash` | The function-calling model the orchestrator starts on, a model of `brain.provider`. The initial value only: a model picked at runtime (`/debug`, `PUT /api/brain/model`) is kept in the state file's `session.brain_model` and wins over this on restart. |
+| `brain.provider` | `SHEEPDOG_BRAIN_PROVIDER` | `gemini` | The provider the orchestrator starts on: `gemini` (the key pool), `deepseek` (`[deepseek]`), `anthropic` (`[anthropic]`), `vertex` (Gemini on Vertex AI with the `[gemini.vertex]` key and project) or the `name` of a `[[brain.openai_compat]]` entry. Set `brain.model` to a model of this provider; an OpenAI-compatible entry with no `brain.model` uses its own `model`. A choice made at runtime wins over this on restart. |
+| `brain.model` | `SHEEPDOG_BRAIN_MODEL` | the provider's: `gemini-helium`, `claude-sonnet-5-6`, `deepseek-flash` or, on Vertex, `gemini-3.5-flash` | The function-calling model the orchestrator starts on, a model of `brain.provider`. Leave it out to follow sheepdog's default for that provider, which can change with an update. The initial value only: a model picked at runtime (`/debug`, `PUT /api/brain/model`) is kept in the state file's `session.brain_model` and wins over this on restart. |
 | `brain.max_steps` | `SHEEPDOG_BRAIN_MAX_STEPS` | `6` | Model calls one turn may make (each tool round is one); beyond it the turn falls back. |
 | `brain.utterance_timeout_s` | `SHEEPDOG_BRAIN_UTTERANCE_TIMEOUT_S` | `25` | Wall-clock budget of one utterance turn — the orchestrator's turn over the user's relayed words, which may be a question or an instruction — and of an investigation's delivery turn, tool rounds included. When less than `brain.step_reserve_s` of it remains after a tool round (or at the last step) the next model call is answer-only (tools disabled, "time is up") and may run up to `brain.final_grace_s` past the budget; only then does the daemon answer for itself. 25 s since the 2026-10-03 eval campaign (at 12 s, 45 of 130 Vertex runs had a turn time out); `brain.reply_wait_s` (30 s) is above this budget, so the answer is the `to_supervisor` call's own result and a longer budget only delays the slowest answers. |
 | `brain.window_tokens` | `SHEEPDOG_BRAIN_WINDOW_TOKENS` | `12000` | Context window target in estimated tokens; above it the oldest half of the window is compacted into one summary message (`brain.compaction`, capped at 600 tokens). A trigger, not a hard cap: the turn that crosses it runs on the full window and compaction follows it. |

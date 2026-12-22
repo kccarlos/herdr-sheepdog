@@ -141,7 +141,7 @@ func TestSetupStateListsThePresets(t *testing.T) {
 		"lmstudio":   {"http://localhost:1234/v1", "", ""},
 		"deepseek":   {"", "DEEPSEEK_API_KEY", "★ most recommended · 92 % understood in our tests · fast, low cost"},
 		"gemini":     {"", "GEMINI_API_KEY", "free, can be slow or busy"},
-		"anthropic":  {"", "ANTHROPIC_API_KEY", "92 % understood in our tests · fewer unsupported statements · slower, costs more"},
+		"anthropic":  {"", "ANTHROPIC_API_KEY", "Claude Sonnet · paid per token · not measured in our tests yet"},
 	}
 	for _, p := range st.Presets {
 		w, ok := want[p.ID]
@@ -446,7 +446,7 @@ func TestSetupGeminiOrchestratorModel(t *testing.T) {
 	_, body := f.post(t, "/api/setup/gemini-models", `{}`)
 	var r SetupGeminiModelsResponse
 	_ = json.Unmarshal([]byte(body), &r)
-	if strings.Join(r.Models, ",") != "gemini-3.8-flash,gemini-3.5-flash" || r.Default != "gemini-3.5-flash" || r.Error != "" {
+	if strings.Join(r.Models, ",") != "gemini-3.8-flash,gemini-3.5-flash" || r.Default != "gemini-helium" || r.Error != "" {
 		t.Errorf("saved key: %s", body)
 	}
 	_, body = f.post(t, "/api/setup/gemini-models", `{"key":"AIzaWrongKeyForTheSetupTest000000000"}`)
@@ -460,6 +460,18 @@ func TestSetupGeminiOrchestratorModel(t *testing.T) {
 	env, _ := onboard.ReadEnvFile(f.env)
 	if code != 200 || env["SHEEPDOG_BRAIN_PROVIDER"] != "gemini" || env["SHEEPDOG_BRAIN_MODEL"] != "gemini-3.8-flash" {
 		t.Errorf("save: %d %s %v", code, body, keysOf(env))
+	}
+
+	// The page sends the model it shows. The default is saved as "no pick",
+	// unless config.toml names a model that would then take over.
+	for _, tc := range []struct{ toml, want string }{{"", ""}, {"[brain]\nmodel = \"deepseek-flash\"\n", "gemini-helium"}} {
+		if err := os.WriteFile(f.sd.ConfigPath, []byte(tc.toml), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		code, body = f.post(t, "/api/setup/keys", `{"voice":"gemini","orchestrator":"gemini","gemini_model":"gemini-helium"}`)
+		if env, _ = onboard.ReadEnvFile(f.env); code != 200 || env["SHEEPDOG_BRAIN_MODEL"] != tc.want {
+			t.Errorf("config %q: %d %s, saved model %q, want %q", tc.toml, code, body, env["SHEEPDOG_BRAIN_MODEL"], tc.want)
+		}
 	}
 }
 

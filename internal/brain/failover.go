@@ -8,12 +8,15 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"slices"
 	"sort"
 	"strings"
 	"syscall"
 	"time"
 
 	"google.golang.org/genai"
+
+	"github.com/kccarlos/herdr-sheepdog/internal/config"
 )
 
 // Provider failover (pipecat's ServiceSwitcherStrategyFailover): when a
@@ -27,7 +30,7 @@ import (
 const (
 	// DefaultDeepSeekModel is the DeepSeek model a failover uses when
 	// this run has not used DeepSeek yet.
-	DefaultDeepSeekModel = "deepseek-flash"
+	DefaultDeepSeekModel = config.DefaultDeepSeekModel
 	// failoverStreakWindow and failoverStreakNotice: this many
 	// consecutive failovers away from the selected provider within the
 	// window, and the user is told once.
@@ -394,24 +397,23 @@ func (b *Brain) failoverTarget(from, fromModel string, tried ...string) (provide
 }
 
 // failoverModelLocked is the model a failover to provider runs: the
-// same id between the two Gemini endpoints, else the model this run
-// last used on provider, else the provider's default.
+// same id between the two Gemini endpoints (to Vertex only when Vertex
+// serves it), else the model this run last used on provider, else the
+// provider's default.
 func (b *Brain) failoverModelLocked(provider, fromModel string) string {
 	gemini := provider == ProviderGemini || provider == ProviderVertex
-	if gemini && strings.HasPrefix(fromModel, "gemini-") {
+	served := provider != ProviderVertex || slices.ContainsFunc(VertexModels, func(m ModelInfo) bool { return m.Name == fromModel })
+	if gemini && strings.HasPrefix(fromModel, "gemini-") && served {
 		return fromModel
 	}
 	if m := b.lastModel[provider]; m != "" {
 		return m
 	}
-	switch {
-	case gemini:
-		return DefaultModel
-	case provider == ProviderDeepSeek:
-		return DefaultDeepSeekModel
-	}
 	if d, ok := b.models[provider].(interface{ DefaultModel() string }); ok && d.DefaultModel() != "" {
 		return d.DefaultModel()
+	}
+	if m := config.DefaultModelFor(provider); m != "" {
+		return m
 	}
 	return fromModel
 }

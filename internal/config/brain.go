@@ -23,7 +23,7 @@ type Brain struct {
 	// with the [gemini.vertex] key and project, always at location
 	// global); the initial value only, like Model (default gemini).
 	Provider string `toml:"provider"`
-	// Model is the function-calling model (default gemini-3.5-flash; a
+	// Model is the function-calling model (default DefaultModelFor; a
 	// model of Provider).
 	Model string `toml:"model"`
 	// MaxSteps bounds the model calls in one turn (default 6); beyond it
@@ -200,19 +200,30 @@ var AnthropicEfforts = []string{"low", "medium", "high", "xhigh", "max"}
 // deepseek.reasoning_effort.
 var DeepSeekReasoningEfforts = []string{"low", "high", "max"}
 
-// DefaultBrainModel is the built-in brain.model; DefaultBrainProvider the
-// built-in brain.provider.
+// DefaultBrainProvider is the built-in brain.provider, and the models are
+// what each provider runs when brain.model is not set (DefaultModelFor).
+// The only place these ids are written: internal/brain names them too.
 const (
-	DefaultBrainModel    = "gemini-3.5-flash"
-	DefaultBrainProvider = "gemini"
+	DefaultBrainProvider  = "gemini"
+	DefaultBrainModel     = "gemini-helium"
+	DefaultAnthropicModel = "claude-sonnet-5-6"
+	DefaultDeepSeekModel  = "deepseek-flash"
+	// DefaultVertexModel is not the Gemini default: Google serves
+	// gemini-helium on Vertex to verified enterprise customers only.
+	DefaultVertexModel = "gemini-3.5-flash"
 )
 
-// The built-in [anthropic] defaults: the API root, and the model
-// brain.provider = "anthropic" runs when brain.model is not set.
-const (
-	DefaultAnthropicBaseURL = "https://api.anthropic.com"
-	DefaultAnthropicModel   = "claude-opus-5-5"
-)
+// DefaultModelFor is the model a built-in provider runs when nobody picked
+// one ("" for an OpenAI-compatible entry, which names its own).
+func DefaultModelFor(provider string) string {
+	return map[string]string{
+		"gemini": DefaultBrainModel, "anthropic": DefaultAnthropicModel,
+		"deepseek": DefaultDeepSeekModel, "vertex": DefaultVertexModel,
+	}[provider]
+}
+
+// DefaultAnthropicBaseURL is the built-in anthropic.base_url.
+const DefaultAnthropicBaseURL = "https://api.anthropic.com"
 
 // The built-in [deepseek] defaults.
 const (

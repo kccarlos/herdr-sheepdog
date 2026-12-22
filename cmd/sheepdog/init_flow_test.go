@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -81,7 +82,7 @@ func fakeFlowAPI(t *testing.T) {
 				jsonOK(w, `{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}`)
 				return
 			}
-			jsonOK(w, `{"data":[{"id":"claude-opus-5-5","display_name":"Claude Opus 5.5","type":"model","created_at":"2026-09-01T00:00:00Z"},{"id":"claude-sonnet-5-5","display_name":"Claude Sonnet 5.5","type":"model","created_at":"2026-09-01T00:00:00Z"}],"has_more":false}`)
+			jsonOK(w, `{"data":[{"id":"claude-sonnet-5-6","display_name":"Claude Sonnet 5.6","type":"model","created_at":"2026-09-01T00:00:00Z"},{"id":"claude-sonnet-5-5","display_name":"Claude Sonnet 5.5","type":"model","created_at":"2026-09-01T00:00:00Z"}],"has_more":false}`)
 		case p == "/v1/models", p == "/h/api.openai.com/v1/models":
 			if bearer != flowOpenAI {
 				w.WriteHeader(401)
@@ -244,11 +245,11 @@ func TestFlowCards(t *testing.T) {
 		labels  int
 	}{
 		{
-			// 2 Claude Opus 5.5: Gemini key; voice model and voice kept; the
+			// 2 Claude Sonnet 5.6: Gemini key; voice model and voice kept; the
 			// Anthropic key and model kept; no tool test.
 			name:    "opus",
 			stdin:   answers("2", flowGemini, "", "", flowAnthropic, "", "n", "n"),
-			summary: "Summary: You talk to gemini-live-1 (Google AI Studio). Your agents are handled by claude-opus-5-5 (Anthropic). Cost: free with daily limits · $4/$20 per million tokens",
+			summary: "Summary: You talk to gemini-live-1 (Google AI Studio). Your agents are handled by claude-sonnet-5-6 (Anthropic). Cost: free with daily limits · $2/$10 per million tokens",
 			keys:    map[string]string{"GEMINI_API_KEY": flowGemini, "ANTHROPIC_API_KEY": flowAnthropic},
 			input:   onboard.ModelsInput{Voice: "gemini", Orchestrator: "anthropic"},
 			labels:  2,
@@ -311,6 +312,53 @@ func TestFlowDefaultCardIsRecommendedOnAFreshInstall(t *testing.T) {
 	r := runFlow(t, answers("", flowGemini, "", "", flowDeepSeek, "n"))
 	if r.code != 0 || !strings.Contains(r.out, "choice [1]") || !strings.Contains(r.out, "Starting point: Recommended") || r.env["SHEEPDOG_BRAIN_PROVIDER"] != "deepseek" {
 		t.Fatalf("code %d\n%s", r.code, r.out)
+	}
+}
+
+// Enter through the whole menu on a saved setup keeps the model picked
+// before, whatever the provider; with no pick it saves none.
+func TestFlowEnterKeepsTheSavedModel(t *testing.T) {
+	keys := "GEMINI_API_KEY=" + flowGemini + "\nDEEPSEEK_API_KEY=" + flowDeepSeek + "\nANTHROPIC_API_KEY=" + flowAnthropic + "\nVERTEX_API_KEY=" + flowVertex + "\nOPENROUTER_API_KEY=" + flowRouter + "\n"
+	for provider, model := range map[string]string{
+		"deepseek": "deepseek-v4-pro", "gemini": "gemini-3.8-flash", "anthropic": "claude-sonnet-5-5",
+		"vertex": "gemini-3.8-flash", "openrouter": "vendor/picked", "ollama": "picked:latest",
+	} {
+		for _, where := range []string{"env", "toml", "nowhere"} {
+			saved, compat := model, config.DefaultModelFor(provider) == ""
+			if where == "nowhere" {
+				saved = ""
+			}
+			if where != "env" && compat {
+				continue // an OpenAI-compatible provider always has a model
+			}
+			t.Run(provider+"/"+where, func(t *testing.T) {
+				fakeFlowAPI(t)
+				noOnboardKeys(t)
+				fakeService(t)
+				keyPrompts(t)
+				dir := t.TempDir()
+				cfgPath, envPath := filepath.Join(dir, "config.toml"), filepath.Join(dir, ".env")
+				cfg, env := "[gemini.vertex]\nproject = \"my-project\"\n", keys+"SHEEPDOG_BRAIN_PROVIDER="+provider+"\n"
+				if pr, ok := onboard.CompatPreset(initPresets(), provider); ok {
+					cfg += "[[brain.openai_compat]]\nname = \"" + provider + "\"\nbase_url = \"" + pr.BaseURL + "\"\nmodel = \"" + saved + "\"\n"
+				}
+				if where == "toml" {
+					cfg += "[brain]\nmodel = \"" + saved + "\"\n"
+				}
+				if where == "env" {
+					env += "SHEEPDOG_BRAIN_MODEL=" + saved + "\n"
+				}
+				if err := errors.Join(os.WriteFile(cfgPath, []byte(cfg), 0o600), os.WriteFile(envPath, []byte(env), 0o600)); err != nil {
+					t.Fatal(err)
+				}
+				var out bytes.Buffer
+				code := runInit(context.Background(), []string{"--config", cfgPath}, strings.NewReader(strings.Repeat("\n", 30)), &out, &out)
+				got, _ := onboard.ReadEnvFile(envPath)
+				if code != 0 || got["SHEEPDOG_BRAIN_PROVIDER"] != provider || got["SHEEPDOG_BRAIN_MODEL"] != saved {
+					t.Errorf("code %d: %s on %q, want %s on %q\n%s", code, got["SHEEPDOG_BRAIN_PROVIDER"], got["SHEEPDOG_BRAIN_MODEL"], provider, saved, out.String())
+				}
+			})
+		}
 	}
 }
 

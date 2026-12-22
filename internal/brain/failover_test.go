@@ -513,6 +513,26 @@ func TestFailoverPastRefusedProvider(t *testing.T) {
 	}
 }
 
+// Vertex does not serve every AI Studio model: a failover to it takes the
+// model along only when Vertex has it, else Vertex's own default.
+func TestFailoverToVertexUsesAModelItServes(t *testing.T) {
+	for _, tc := range []struct{ provider, model, want string }{
+		{ProviderGemini, DefaultModel, DefaultVertexModel},
+		{ProviderGemini, "gemini-3.8-flash", "gemini-3.8-flash"},
+		{ProviderDeepSeek, DefaultDeepSeekModel, DefaultVertexModel},
+	} {
+		h := newHarness(t, failing(err504), func(c *Config) { c.Provider, c.Model = tc.provider, tc.model })
+		vx := answering("Fine.")
+		_ = h.brain.AddProvider(ProviderVertex, vx)
+		if _, err := h.ask("how is auth?", "auth"); err != nil {
+			t.Fatal(err)
+		}
+		if calls := vx.Calls(); len(calls) != 1 || calls[0].Model != tc.want {
+			t.Errorf("%s/%s: vertex calls = %+v, want one on %s", tc.provider, tc.model, calls, tc.want)
+		}
+	}
+}
+
 // A selected provider that refuses is routed around for the window: the
 // turn after the refusal starts on the target without calling it, and
 // selecting it again retries it at once.
