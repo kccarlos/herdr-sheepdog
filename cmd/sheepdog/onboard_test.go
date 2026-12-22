@@ -385,3 +385,52 @@ func TestPrompterStopsOnInterrupt(t *testing.T) {
 		t.Fatal("the prompt still waits for a line after the interrupt")
 	}
 }
+
+// doctor and its report check the configured provider, and name the model
+// the running daemon uses when that is another.
+func TestDoctorNamesTheRunningModel(t *testing.T) {
+	fakeKeyAPI(t)
+	noOnboardKeys(t)
+	unsetEnv(t, "GEMINI_API_KEY")
+	t.Setenv("PATH", t.TempDir())
+	daemon := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/hello":
+			_, _ = io.WriteString(w, `{"name":"sheepdog"}`)
+		case "/api/state":
+			_, _ = io.WriteString(w, `{"brain":{"provider":"gemini","model":"picked-model"}}`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(daemon.Close)
+	_, port, err := net.SplitHostPort(daemon.Listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	envPath, cfgPath := filepath.Join(dir, ".env"), filepath.Join(dir, "config.toml")
+	body := "data_dir = " + strconv.Quote(filepath.Join(dir, "data")) + "\n[herdr]\nsocket = " + strconv.Quote(filepath.Join(dir, "no.sock")) + "\n[web]\nport = " + port + "\n"
+	for p, b := range map[string]string{envPath: "GEMINI_API_KEY=" + initGeminiKey + "\n", cfgPath: body} {
+		if err := os.WriteFile(p, []byte(b), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	doctor := func(args ...string) string {
+		var out bytes.Buffer
+		runDoctor(context.Background(), append(args, "--config", cfgPath, "--env-file", envPath, "--no-probe"), &out, &out)
+		return out.String()
+	}
+	for _, args := range [][]string{nil, {"--report"}} {
+		if s := doctor(args...); !strings.Contains(s, "starts on gemini/"+config.DefaultBrainModel+"; running gemini/picked-model") {
+			t.Errorf("doctor %v:\n%s", args, s)
+		}
+	}
+	// The configured provider has no key: a failure whatever runs now.
+	if err := os.WriteFile(cfgPath, []byte(body+"[brain]\nprovider = \"deepseek\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if s := doctor(); !strings.Contains(s, "FAIL  orchestrator") {
+		t.Errorf("doctor:\n%s", s)
+	}
+}

@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/BurntSushi/toml"
 )
 
 // applyCompatEnv fills each [[brain.openai_compat]] key from its
@@ -479,6 +481,14 @@ func applyCLIEnv(cfg *Config, lookup func(string) (string, bool)) error {
 		cfg.CLI.MaxOutputKB = n
 	}
 	return nil
+}
+
+// SavedGeminiKey is the Gemini key on disk (config file and env file).
+func SavedGeminiKey(path string, env map[string]string) string {
+	var v struct{ Gemini Gemini }
+	_, _ = toml.DecodeFile(path, &v)
+	pickGeminiKey(&v.Gemini, func(name string) (string, bool) { k, ok := env[name]; return k, ok })
+	return v.Gemini.APIKey
 }
 
 // pickGeminiKey sets APIKey to the first non-empty key of GEMINI_API_KEY,

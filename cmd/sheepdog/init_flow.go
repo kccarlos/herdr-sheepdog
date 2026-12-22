@@ -87,7 +87,9 @@ type initOptions struct {
 type initKey struct {
 	env, label string
 	optional   bool // a loopback compat server
-	check      func(ctx context.Context, key string) onboard.Result
+	// saved is the key when it is on disk elsewhere: a numbered one or config.toml's.
+	saved string
+	check func(ctx context.Context, key string) onboard.Result
 }
 
 // runInit implements `sheepdog init`.
@@ -254,16 +256,17 @@ func offerService(ctx context.Context, o initOptions, in *prompter, stdout, stde
 
 // initFlow is one run of the questions.
 type initFlow struct {
-	ctx      context.Context
-	o        initOptions
-	in       *prompter
-	out      io.Writer
-	ep       onboard.Endpoints
-	presets  []onboard.Preset
-	existing map[string]string // the env file as read
-	cur      config.Config     // what the config says today
-	keys     map[string]string // env variable -> a key to write
-	have     map[string]string // env variable -> every key known this run (typed or saved)
+	ctx       context.Context
+	o         initOptions
+	in        *prompter
+	out       io.Writer
+	ep        onboard.Endpoints
+	presets   []onboard.Preset
+	existing  map[string]string // the env file as read
+	cur       config.Config     // what the config says today
+	cardModel string            // the model the chosen card is about ("": any)
+	keys      map[string]string // env variable -> a key to write
+	have      map[string]string // env variable -> every key known this run (typed or saved)
 	// ask is the model input being built.
 	input onboard.ModelsInput
 	// orchModel is the orchestrator model for the summary.
@@ -312,6 +315,7 @@ func initRun(ctx context.Context, o initOptions, in *prompter, out io.Writer) er
 	if err != nil {
 		return err
 	}
+	f.cardModel = card.Model
 	voice, err := f.voiceStep(card)
 	if err != nil {
 		return err
@@ -416,7 +420,7 @@ func (f *initFlow) startingPoint() (onboard.StartCard, error) {
 		c, _ := onboard.CardByID(onboard.CardFree)
 		return f.announce(c), nil
 	}
-	init := onboard.InitialChoice(f.savedVoice(), f.savedOrch())
+	init := onboard.InitialChoice(f.savedVoice(), f.savedOrch(), f.cur.Brain.Model)
 	ids, labels := make([]string, len(cards)), make([]string, len(cards))
 	for i, c := range cards {
 		ids[i], labels[i] = c.ID, c.Label+": "+c.Note

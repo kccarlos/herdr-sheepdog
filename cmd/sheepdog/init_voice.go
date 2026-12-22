@@ -6,6 +6,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/kccarlos/herdr-sheepdog/internal/config"
 	"github.com/kccarlos/herdr-sheepdog/internal/onboard"
 	"github.com/kccarlos/herdr-sheepdog/internal/voice/gemini"
 )
@@ -122,7 +123,7 @@ func (f *initFlow) listNote(ids []string, r onboard.Result, what string) []strin
 }
 
 func (f *initFlow) geminiKey() initKey {
-	return initKey{env: "GEMINI_API_KEY", label: "Gemini API key (" + onboard.GeminiKeyURL + ")",
+	return initKey{env: "GEMINI_API_KEY", saved: config.SavedGeminiKey(f.o.configPath, f.existing), label: "Gemini API key (" + onboard.GeminiKeyURL + ")",
 		check: func(ctx context.Context, k string) onboard.Result {
 			return resultOf(onboard.ValidateKey(ctx, f.ep, f.cur, f.presets, onboard.ValidateRequest{Kind: "gemini", Key: k}))
 		}}

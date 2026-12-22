@@ -614,3 +614,19 @@ func TestJSONContract(t *testing.T) {
 		}
 	}
 }
+
+type roundTripper func(*http.Request) (*http.Response, error)
+
+func (f roundTripper) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// The setup page checks a pasted key: a rejected one is fixed by checking
+// what was copied, not by a terminal command.
+func TestRejectedDeepSeekKeyFix(t *testing.T) {
+	answer := roundTripper(func(*http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: 401, Header: http.Header{}, Body: io.NopCloser(strings.NewReader("{}"))}, nil
+	})
+	c := ValidateKey(context.Background(), Endpoints{HTTP: &http.Client{Transport: answer}}, config.Default(), Presets(), ValidateRequest{Kind: "deepseek", Key: "sk-wrong"})
+	if c.Status != "fail" || !strings.Contains(c.Fix, "copied the whole key") || strings.Contains(c.Fix, "sheepdog keys set") {
+		t.Errorf("check = %+v", c)
+	}
+}

@@ -22,7 +22,7 @@ func (f *initFlow) key(k initKey) (string, error) {
 		return "", err
 	}
 	f.have[k.env] = v
-	if v != "" {
+	if v != "" && (v != k.saved || f.existing[k.env] != "") {
 		f.keys[k.env] = v
 	}
 	return v, nil
@@ -32,7 +32,7 @@ func (f *initFlow) key(k initKey) (string, error) {
 // non-interactive mode), the environment's (non-interactive), or typed
 // in without echo; validated live unless skip.
 func initAskKey(ctx context.Context, k initKey, existing map[string]string, in *prompter, skip bool, out io.Writer) (string, error) {
-	have := existing[k.env]
+	have := onboard.OrDefault(existing[k.env], k.saved)
 	if in.nonInteractive {
 		v := strings.TrimSpace(os.Getenv(k.env))
 		if v == "" {
@@ -57,7 +57,7 @@ func initAskKey(ctx context.Context, k initKey, existing map[string]string, in *
 		return v, nil
 	}
 	if have != "" {
-		keep, err := in.yesNo(fmt.Sprintf("%s is already in the env file. Keep it?", k.env), true)
+		keep, err := in.yesNo(fmt.Sprintf("%s is already saved. Keep it?", k.env), true)
 		if err != nil {
 			return "", err
 		}

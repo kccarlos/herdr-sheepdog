@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/kccarlos/herdr-sheepdog/internal/brain"
 	"github.com/kccarlos/herdr-sheepdog/internal/config"
 )
 
@@ -119,17 +120,23 @@ func TestCardsAndInitialChoice(t *testing.T) {
 		{"gemini", "deepseek", "recommended"}, {"gemini", "anthropic", "opus"}, {"gemini", "gemini", "free"},
 		{"openai", "anthropic", "custom"}, {"vertex", "vertex", "custom"}, {"gemini", "ollama", "custom"},
 	} {
-		if got := CardFor(tc.v, tc.o); got != tc.want {
+		if got := CardFor(tc.v, tc.o, ""); got != tc.want {
 			t.Errorf("CardFor(%s,%s) = %s, want %s", tc.v, tc.o, got, tc.want)
 		}
 	}
 	// Nothing saved is the config's defaults; Enter must not lead to a paid key.
 	def := config.Default()
-	if c := InitialChoice(def.Voice.Provider, def.Brain.Provider); c.Card != "free" || c.Orch != "gemini" {
+	if c := InitialChoice(def.Voice.Provider, def.Brain.Provider, def.Brain.Model); c.Card != "free" || c.Orch != "gemini" {
 		t.Errorf("fresh = %+v", c)
 	}
-	if c := InitialChoice("gemini", "deepseek"); c.Card != "recommended" || c.Orch != "deepseek" {
+	if c := InitialChoice("gemini", "deepseek", ""); c.Card != "recommended" || c.Orch != "deepseek" {
 		t.Errorf("saved = %+v", c)
+	}
+	// A card about one model is not selected over another.
+	for model, want := range map[string]string{brain.DefaultAnthropicModel: "opus", "claude-opus-5-5": "custom"} {
+		if c := InitialChoice("gemini", "anthropic", model); c.Card != want {
+			t.Errorf("saved %s: card %s, want %s", model, c.Card, want)
+		}
 	}
 	if c, ok := CardByID("cost"); !ok || c.ID != "recommended" {
 		t.Errorf("the old cost card = %+v, %v", c, ok)

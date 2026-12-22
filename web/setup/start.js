@@ -11,21 +11,33 @@
 // Custom (and unknown ids).
 export function cardRadios(info, id) {
   const c = info.cards.find((x) => x.id === id);
-  return c && c.voice ? { voice: c.voice, orch: c.orch } : null;
+  return c && c.voice ? { voice: c.voice, orch: c.orch, ...(c.model && { model: c.model }) } : null;
 }
 
 // cardFor is the card matching a voice and orchestrator choice, or
-// 'custom'. The models inside a choice do not matter: they stay editable.
-export function cardFor(info, voice, orch) {
-  const c = info.cards.find((x) => x.voice && x.voice === voice && x.orch === orch);
+// 'custom'. The models inside a choice stay editable, but a card about one
+// model does not match another orchModel.
+export function cardFor(info, voice, orch, orchModel) {
+  const c = info.cards.find((x) => x.voice && x.voice === voice && x.orch === orch
+    && (!x.model || !orchModel || x.model === orchModel));
   return c ? c.id : 'custom';
 }
 
 // initialChoice is what the page selects on load: the saved voice and
 // orchestrator and the card that matches them. With nothing saved both are
 // Gemini: the free trial.
-export function initialChoice(info, savedVoice, savedOrch) {
-  return { card: cardFor(info, savedVoice, savedOrch), voice: savedVoice, orch: savedOrch };
+export function initialChoice(info, savedVoice, savedOrch, savedModel) {
+  return { card: cardFor(info, savedVoice, savedOrch, savedModel), voice: savedVoice, orch: savedOrch };
+}
+
+// checksState is the line above the check list. r: /api/setup/checks, null
+// when sheepdog did not answer.
+export function checksState(r) {
+  if (!r || !r.checks) {
+    return { className: 'state fail', text: 'could not check (' + ((r && r.error) || 'sheepdog did not answer') + '). Run sheepdog start, then check again.' };
+  }
+  const fails = r.checks.filter((c) => c.status === 'fail').length;
+  return fails ? { className: 'state fail', text: fails + ' to fix' } : { className: 'state ok', text: '✓ all good' };
 }
 
 // nextCard is the card index an arrow key moves to (wrapping), or -1 for

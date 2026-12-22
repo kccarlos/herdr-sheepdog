@@ -114,6 +114,7 @@ func buildReport(ctx context.Context, o reportOptions) string {
 			HerdrAppHomeEnv: os.Getenv("HERDR_APP_HOME"), HCSessionEnv: os.Getenv("HC_SESSION"),
 			ServiceInstalled: svcInstalled, ServicePATH: svcPATH, Linger: onboard.SystemLinger,
 		})
+		nameRunningBrain(ctx, o.cfg, results)
 		if r, ok := envLocationCheck(o.cfg.DataDir, o.envPath); ok {
 			results = append(results, r)
 		}

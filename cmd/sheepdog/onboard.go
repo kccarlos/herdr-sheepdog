@@ -125,10 +125,24 @@ func runDoctor(ctx context.Context, args []string, stdout, stderr io.Writer) int
 		HerdrAppHomeEnv: os.Getenv("HERDR_APP_HOME"), HCSessionEnv: os.Getenv("HC_SESSION"),
 		ServiceInstalled: svcInstalled, ServicePATH: svcPATH, Linger: onboard.SystemLinger,
 	})...)
+	nameRunningBrain(ctx, cfg, results)
 	if r, ok := envLocationCheck(cfg.DataDir, envPath); ok {
 		results = append(results, r)
 	}
 	return printDoctor(stdout, results, *asJSON)
+}
+
+// nameRunningBrain adds the daemon's model to the configured one's check.
+func nameRunningBrain(ctx context.Context, cfg config.Config, results []onboard.Result) {
+	o := (&lifecycle{cfg: cfg}).status(ctx).Orchestrator
+	if o.Source != "daemon" || !o.Enabled || o.Provider == cfg.Brain.Provider && o.Model == cfg.Brain.Model {
+		return
+	}
+	for i := range results {
+		if results[i].Name == "orchestrator" {
+			results[i].Detail += "; running " + o.Provider + "/" + o.Model
+		}
+	}
 }
 
 // printDoctor prints doctor's results, one line each or as one JSON
