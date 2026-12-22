@@ -1030,6 +1030,12 @@ test('the /factory page shows no card for a worker decision ask meant for the co
   });
 });
 
+test('a card a worker opened names the worker and its task', () => {
+  const ask = { id: 'ask-w', kind: 'release', gated: true, task: 'T3', question: 'Tag it?', options: ['Yes', 'No'], recommend: 'No' };
+  assert.match(renderAskCardsHTML([{ ...ask, asked_by: 'worker' }], {}), /<code>T3<\/code><span>the worker asks<\/span>/);
+  assert.doesNotMatch(renderAskCardsHTML([{ ...ask, asked_by: 'coordinator' }], {}), /the worker asks/);
+});
+
 test('override ask card renders its multi-line command with each PR, short H, checks and unreported work, escaped', async (t) => {
   const overrideAsk = {
     id: 'ask-ovr-1',

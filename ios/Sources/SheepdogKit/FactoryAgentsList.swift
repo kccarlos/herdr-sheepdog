@@ -138,6 +138,7 @@ public struct FactoryAskCardPresentation: Equatable, Sendable {
         var heading = [name] + [factory.task?.trimmed].compactMap { $0 }.filter { !$0.isEmpty }
         var spoken = heading
         switch factory.kind {
+        case _ where factory.askedBy == "worker": heading.append("the worker asks"); spoken.append("the worker asks")
         case "delete", "release": heading.append("the coordinator asks")
         case "rule": heading += ["setting", "the engine asks"]; spoken.append("a setting")
         case "override": heading.append("override"); spoken.append("override")

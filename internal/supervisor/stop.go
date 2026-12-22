@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kccarlos/herdr-sheepdog/internal/factory"
 	"github.com/kccarlos/herdr-sheepdog/internal/herdr"
 	"github.com/kccarlos/herdr-sheepdog/internal/state"
 	"github.com/kccarlos/herdr-sheepdog/internal/voice"
@@ -277,7 +278,7 @@ func (s *Supervisor) resolveStop(ctx context.Context) stopOutcome {
 					if row.StateSince.Before(p.CreatedAt) {
 						// Busy before the instruction went in: it was queued
 						// into the running turn.
-						out.queued = withoutSignOff(p.PayloadText)
+						out.queued = factory.GoalLine(withoutSignOff(p.PayloadText))
 					}
 				}
 				if cur, hasCur := s.store.Pending(); hasCur && cur.ID == p.ID {

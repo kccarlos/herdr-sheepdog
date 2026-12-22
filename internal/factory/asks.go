@@ -213,12 +213,23 @@ func (e *Engine) acceptAskLocked(id string, s *flow.State, role string, ti int, 
 	if len(req.Tasks) > 0 {
 		return e.refuse(id, "invalid_report", "Only override asks accept tasks.")
 	}
+	if kind := strings.TrimSpace(req.Kind); role == flow.RoleWorker && flow.OwnerKind(kind) {
+		if len(req.Options) > 0 || req.Recommend != "" {
+			return e.refuse(id, "invalid_ask", fmt.Sprintf("The factory writes the options of a %s ask (allow it or not). Say in the question what you want to do, and leave out --option and --recommend.", kind))
+		}
+		req.Options, req.Recommend = []string{flow.OwnerOptionAllow + strings.ReplaceAll(kind, "-", " "), flow.OwnerOptionRefuse}, flow.OwnerOptionRefuse
+	}
 	ask, code, why := flow.ValidateAsk(flow.Ask{Kind: req.Kind, Task: req.Task, Question: req.Question, Options: req.Options, Recommend: req.Recommend})
 	if code != "" {
 		return e.refuse(id, code, why)
 	}
-	if role != flow.RoleCoordinator && ask.Gated {
+	if role == flow.RoleWorker && ask.Gated && !flow.OwnerKind(ask.Kind) {
+		return e.refuse(id, "kind_not_allowed", fmt.Sprintf("A worker may ask for a decision, release, paid-key, delete, install or reset, not %q.", ask.Kind))
+	} else if role != flow.RoleCoordinator && role != flow.RoleWorker && ask.Gated {
 		return e.refuse(id, "kind_not_allowed", fmt.Sprintf("A %s may open only decision asks, not %q.", role, ask.Kind))
+	}
+	if role == flow.RoleWorker && ask.Gated && flow.WorkerCardOpen(s.Asks, s.Tasks[ti].ID) { // a task never fills the owner's list
+		return e.refuse(id, "ask_open", "The owner has not answered this task's last question yet. Go on with other work; the answer will come. Then ask again.")
 	}
 	if ask.Kind == flow.KindRule { // it would carry no setting, so its answer would change nothing
 		return e.refuse(id, "kind_not_allowed", fmt.Sprintf("To change a setting, run `%s factory settings propose <name> <value> --why \"<why>\"`; the owner answers its card.", cmp.Or(e.Bin, "sheepdog")))
@@ -378,6 +389,9 @@ func (e *Engine) answerAskLocked(id string, s *flow.State, ai int, option, why, 
 	}
 	next, row, dec := flow.StepAsk(a, flow.AskEvent{Kind: flow.EvAskAnswer, Answer: resolved, Why: why, By: by, ProofID: proof.ID, DeviceID: proof.DeviceID}, now)
 	msg := fmt.Sprintf("Answer to %s: %s", next.ID, next.Answer) + map[bool]string{true: " — " + next.Why}[next.Why != ""]
+	if next.AskedBy == flow.RoleWorker {
+		msg = fmt.Sprintf("%s to this task's %s question %q (%s): %s", map[bool]string{true: ownerAnswerPrefix, false: "The coordinator's answer"}[next.Gated], next.Kind, next.Question, next.ID, flow.AskAnswerWords(next))
+	}
 	input := map[string]any{"verb": "answer", "ask": next.ID, "option": next.Answer, "why": next.Why, "proof_id": next.ProofID, "device_id": next.DeviceID}
 	if slices.Contains(dec.Asked, flow.AskDeliverAnswer) {
 		ctx, cancel := context.WithTimeout(context.Background(), lockGitTimeout)
@@ -389,6 +403,8 @@ func (e *Engine) answerAskLocked(id string, s *flow.State, ai int, option, why, 
 				s.Asks[ai] = next
 				return e.commitChangeLocked(id, s, LogLine{By: by, Task: next.Task, Input: input, Rule: row, Asked: dec.Asked, Decision: "closed " + next.ID, Why: closeWhy}, Change{Kind: flow.EvAskCancel, AskID: next.ID, Task: next.Task})
 			}
+		} else if next.Gated {
+			e.deliverOwnerAnswerLocked(ctx, id, s, next, row, msg, now)
 		} else if att != nil {
 			if att.Run != nil && att.Run.State == flow.PhaseEnded {
 				att.Held = appendHeld(att.Held, msg)
@@ -423,6 +439,57 @@ func (e *Engine) answerAskLocked(id string, s *flow.State, ai int, option, why, 
 		}
 	}
 	return e.commitChangeLocked(id, s, LogLine{By: next.AnsweredBy, Task: next.Task, Input: input, Rule: row, Asked: dec.Asked, Decision: cmp.Or(decText, "answered "+next.ID), Why: next.Answer}, Change{Kind: "ask_answer", AskID: next.ID, Task: next.Task})
+}
+
+// ownerAnswerPrefix starts the message that brings a worker the owner's answer;
+// a new attempt takes over the ones its predecessor's worker never got.
+const ownerAnswerPrefix = "The owner's answer"
+const answerTaskEnded = "The task has ended: if the owner allowed it, plan a task for it."
+
+// deliverOwnerAnswerLocked tells the task's worker the owner's answer. Unless a
+// live worker has it now, the answer is kept for the task's next worker, or, when
+// the task has ended, left to a new task; the coordinator is woken with it, and
+// never does the act itself, or it could be done twice.
+func (e *Engine) deliverOwnerAnswerLocked(ctx context.Context, id string, s *flow.State, a flow.Ask, row, msg string, now time.Time) {
+	todo := answerTaskEnded
+	if ti := slices.IndexFunc(s.Tasks, func(t flow.Task) bool { return t.ID == a.Task }); ti >= 0 && !flow.Ended(s.Tasks[ti]) && len(s.Tasks[ti].Attempts) > 0 {
+		t := s.Tasks[ti]
+		todo = "The answer waits for the task's worker."
+		att := &t.Attempts[len(t.Attempts)-1]
+		if !t.Parked && att.Closed == "" && (att.Run == nil || att.Run.State != flow.PhaseEnded) {
+			_, err := e.deliverWorkerLocked(ctx, id, t.ID, s, att, msg, false, "the owner's answer")
+			if err != nil && !errors.Is(err, errNoWorkerRun) {
+				e.logError("factory.exec_error", id, err)
+			}
+			if err == nil && !slices.Contains(att.Held, msg) && att.Run != nil && !slices.Contains(att.Run.Held, msg) {
+				return
+			}
+		}
+		if !slices.Contains(att.Held, msg) && (att.Run == nil || !slices.Contains(att.Run.Held, msg)) {
+			att.Held = appendHeld(att.Held, msg)
+		}
+	}
+	appendWake(s, a.Task, "ask_answer:"+a.ID, fmt.Sprintf("%s: %s answered %s (%s), and no worker has read it yet", row, a.AnsweredBy, a.ID, a.Kind), msg+". Do not do it yourself. "+todo, now)
+}
+
+// handOverAnswersLocked gives an owner's answer that no worker read before its
+// task ended to the coordinator, whose wake keeps the project from finishing.
+func (e *Engine) handOverAnswersLocked(id string, s *flow.State, now time.Time) {
+	for _, t := range s.Tasks {
+		if s.Project.Finished || !flow.Ended(t) || len(t.Attempts) == 0 {
+			continue
+		}
+		a := &t.Attempts[len(t.Attempts)-1]
+		if a.Run != nil {
+			a.Held, a.Run.Held = appendHeld(a.Held, a.Run.Held...), nil
+		}
+		if i := slices.IndexFunc(a.Held, func(m string) bool { return strings.HasPrefix(m, ownerAnswerPrefix) }); i >= 0 {
+			s.Project.Wakes = slices.DeleteFunc(s.Project.Wakes, func(w flow.Wake) bool { return strings.HasPrefix(w.Facts, a.Held[i]) }) // out of date
+			appendWake(s, t.ID, "ask_answer_left:"+tokenHash(a.Held[i])[:8], "A3: the task ended before a worker read the owner's answer", a.Held[i]+". Do not do it yourself. "+answerTaskEnded, now)
+			a.Held = slices.Delete(slices.Clone(a.Held), i, i+1)
+			e.commitLogLocked(id, s, LogLine{By: "engine", Task: t.ID, Rule: "A3", Decision: "gave an unread owner's answer to the coordinator", Why: "the task ended"})
+		}
+	}
 }
 
 func (e *Engine) emitOverrideResultsLocked(id string, s *flow.State, now time.Time) {

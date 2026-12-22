@@ -165,7 +165,7 @@ func (e *Engine) observeCoordSignInLocked(ctx context.Context, id string, s *flo
 		e.probeMu.Lock()
 		delete(e.cliProbes, heldCLI)
 		e.probeMu.Unlock()
-	case flow.ProjectFinished(s.Project, s.Tasks):
+	case flow.ProjectFinished(s.Project, s.Tasks, s.Asks...):
 		return false
 	}
 	facts := e.probeLaunchFacts(ctx, flow.RoleCoordinator, flow.Task{}, s.Settings)

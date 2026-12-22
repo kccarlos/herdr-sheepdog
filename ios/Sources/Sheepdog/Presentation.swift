@@ -15,6 +15,8 @@ enum Presentation: Identifiable, Equatable {
     /// + ▸ New shell: where it opens.
     case newShell
     case newFactoryProject
+    /// A plan an assistant proposed.
+    case plan(String, computerID: String)
     case spaces
     /// The capsule menu's connection row.
     case connection
@@ -34,6 +36,7 @@ enum Presentation: Identifiable, Equatable {
         case .newAgent: "newAgent"
         case .newShell: "newShell"
         case .newFactoryProject: "newFactoryProject"
+        case let .plan(id, computerID): "plan.\(computerID).\(id)"
         case .spaces: "spaces"
         case .connection: "connection"
         case let .primer(primer): "primer.\(primer.rawValue)"
@@ -69,7 +72,11 @@ enum PresentationFollowup: Equatable {
 @MainActor
 @Observable
 final class PresentationCoordinator {
-    private(set) var queue = PresentationQueue<Presentation, PresentationFollowup>()
+    private(set) var queue = PresentationQueue<Presentation, PresentationFollowup>() {
+        didSet { if queue.current?.id != oldValue.current?.id { turn += 1 } }
+    }
+    /// Counts what came up and went down: tells one sheet from a later one of the same kind.
+    @ObservationIgnored private(set) var turn = 0
     /// Runs what waited for a clear screen.
     @ObservationIgnored var onFollowup: (PresentationFollowup) -> Void = { _ in }
     /// A presentation finished closing (the pairing sheet goes back to
@@ -100,6 +107,13 @@ final class PresentationCoordinator {
 
     /// Closes what is up, then runs `followup`.
     func dismiss(then followup: PresentationFollowup) { apply { $0.dismiss(then: followup) } }
+
+    /// `item` is done: closes it and opens `next`. Nothing when the one that was up at `turn` is gone
+    /// (its reply came late), also when a new one of its kind is up.
+    func finish(_ item: Presentation, turn: Int, then next: WindowRequest?) {
+        guard isShowing(item), turn == self.turn else { return }
+        if let next { dismiss(then: .openWindow(next)) } else { dismiss(item) }
+    }
 
     func appeared(_ item: Presentation) { queue.appeared(item.id) }
 

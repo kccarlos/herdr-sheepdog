@@ -676,6 +676,43 @@ func TestFactoryVoiceSingleToldAskGateAndOverride(t *testing.T) {
 	})
 }
 
+// A delete is never allowed by a bare yes, whoever asks; a worker's and a
+// coordinator's card on one task are told apart by name.
+func TestFactoryVoiceOwnerKinds(t *testing.T) {
+	eng := newDemoFactory()
+	m := braintest.NewModel()
+	m.Default = &braintest.Step{Text: braintest.Reply("Standing by.", "")}
+	h := newBrainHarness(t, m, func(c *Config) { c.Factory = eng; c.bareAnswers = false })
+	startFactorySupervisor(t, h)
+	open := func(by string, opts ...string) {
+		eng.openAsk(flow.Ask{ID: "ask-" + by, Project: "demo", Kind: flow.KindDelete, Gated: true, AskedBy: by, RunID: "t2", Question: "Delete the table?", Options: opts, Recommend: opts[1], Task: "T1", At: t0})
+		p, _ := waitFactoryPush(t, h, factoryAskPrefix+"ask-"+by)
+		deliverFactoryPush(h, factoryAskPrefix+"ask-"+by, p.Text)
+		h.clock.Advance(time.Second)
+	}
+	say := func(words, worker, coordinator string) {
+		t.Helper()
+		r := h.say(words)
+		h.clock.Advance(time.Second)
+		if w, c := eng.askByID("ask-worker").Answer, eng.askByID("ask-coordinator").Answer; w != worker || c != coordinator {
+			t.Fatalf("%q -> %q: worker's card %q, coordinator's %q; want %q, %q", words, r.Spoken, w, c, worker, coordinator)
+		}
+	}
+	open(flow.RoleCoordinator, "Yes", "Do not allow")
+	say("yes", "", "")
+	say("T1 yes", "", "")
+	open(flow.RoleWorker, flow.OwnerOptionAllow+"delete", flow.OwnerOptionRefuse)
+	say("T1 do not allow", "", "") // which one?
+	say("T1 worker allow delete", "Allow: delete", "")
+	say("T1 do not allow", "Allow: delete", "Do not allow")
+	for by, words := range map[string]string{"a": "approve", "b": "T1 approve"} {
+		open(by, "Approve", "Do not allow")
+		if r := h.say(words); eng.askByID("ask-"+by).Answer != "Approve" {
+			t.Fatalf("%q -> %q did not pick the option Approve", words, r.Spoken)
+		}
+	}
+}
+
 // O25 test 2 (VA2, VA3, VA6): untold, EventPushUnheard, onToldCut, pre-told
 // (in.began <= told.seq), and playback echo (saidBefore != "").
 func TestFactoryVoiceUntoldUnheardCutPreToldAndEcho(t *testing.T) {
