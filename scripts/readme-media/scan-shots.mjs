@@ -34,7 +34,8 @@ ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id) { waits.get(m.id
 const cdp = (method, params = {}) => new Promise((ok, no) => { waits.set(++id, (m) => (m.error ? no(new Error(method + ': ' + m.error.message)) : ok(m.result))); ws.send(JSON.stringify({ id, method, params })); });
 const js = async (expression) => { const r = await cdp('Runtime.evaluate', { expression, awaitPromise: true, userGesture: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(expression + ': ' + (r.exceptionDetails.exception?.description || r.exceptionDetails.text)); return r.result.value; };
 const T = (s) => `(document.querySelector(${JSON.stringify(s)})?.textContent||'')`;
-const until = async (expr, what) => { for (let i = 0; i < 150; i++) { if (await js(expr)) return; await sleep(100); } await shot('failed'); throw new Error('never: ' + what + '; the page says: ' + await js('document.body.innerText.slice(0,600)')); };
+// A page that still loads has not all its elements: that is "not yet".
+const until = async (expr, what) => { for (let i = 0; i < 150; i++) { if (await js(`(()=>{try{return ${expr}}catch{return false}})()`)) return; await sleep(100); } await shot('failed'); throw new Error('never: ' + what + '; the page says: ' + await js('document.body.innerText.slice(0,600)')); };
 async function shot(name, format = 'png') { const { data } = await cdp('Page.captureScreenshot', { format, ...(format === 'webp' && { quality: 85 }) }); writeFileSync(out + '/' + name + '.' + format, Buffer.from(data, 'base64')); }
 const api = (p) => fetch('http://127.0.0.1:' + port + p).then((r) => r.json());
 const code = async () => { const r = await api('/api/pair?new=1'); assert.ok(r.link, r.error); return r.link; };
@@ -92,7 +93,7 @@ for (const [path, theme] of [['native', 'light'], ['vendored', 'dark']]) {
   await forget(); const l2 = await code(); await open(l2, IOS); await until("!document.querySelector('#auth-choice').classList.contains('hidden')&&" + T('#auth-left') + ".includes('minutes')", 'the choice');
   await sleep(400); await shot(theme + '-9-choice'); console.log('left: ' + await js(T('#auth-left')));
   assert.equal(await js('document.documentElement.scrollWidth<=innerWidth'), true);
-  await cdp('Page.reload'); await until("!document.querySelector('#auth-choice').classList.contains('hidden')", 'the choice after a reload');
+  await js('window.old=1'); await cdp('Page.reload'); await until("!window.old&&!document.querySelector('#auth-choice').classList.contains('hidden')", 'the choice after a reload');
   await press('#auth-browser'); await until(T('#auth-title') + ".startsWith('Connected to')", 'paired by the choice'); assert.equal(await js('location.hash'), ''); ok(path + ': the choice page survives a reload and pairs');
   await forget(); await open((await code()).replace(/([#&]x=)\d+/, '$1' + (Math.floor(Date.now() / 1000) - 5)), IOS); await until(T('#auth-title') + "==='This code has run out'", 'run out');
   await shot(theme + '-10-run-out'); assert.equal(await js('location.hash'), ''); ok(path + ': a code that ran out');
