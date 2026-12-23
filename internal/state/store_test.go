@@ -297,7 +297,7 @@ func TestCollidingAliasesDoNotSwapAtARestart(t *testing.T) {
 			}
 		}
 		// The twin's pin gone and the twin with it: the number goes.
-		s2.Apply(herdr.Transition{PaneID: "w2:p1", Closed: true, At: t0})
+		mustApply(t, s2, herdr.Transition{PaneID: "w2:p1", Closed: true, At: t0})
 		s3, _ := Open(path, Options{Aliases: map[string]string{"w10:p1": second}})
 		if a, _ := s3.Get("w10:p1"); a.Alias != second {
 			t.Errorf("alone = %q, want %q", a.Alias, second)
