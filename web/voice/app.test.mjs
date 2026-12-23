@@ -78,7 +78,7 @@ async function boot(t, origin, { saved = true, questions = 1, turn = [200, { rep
   const win = Object.defineProperty(el(), 'sheepdogVoice', { get: () => handle, set: (v) => { handle = v; changed(); } });
   const at = new URL(origin + '/voice' + hash), move = (state, _, url) => { at.href = new URL(url, at).href; return [state, at.href]; };
   const pages = [[null, at.href]], past = { n: 0, get state() { return pages[this.n][0]; }, pushState(...a) { pages.splice(++this.n, pages.length, move(...a)); }, replaceState(...a) { pages[this.n] = move(...a); }, back() { this.go(-1); }, forward() { this.go(1); }, go(by) { this.n += by; at.href = pages[this.n][1]; win.on.popstate({}); } };
-  const stand = { clearTimeout: (id) => { if (net.later?.[id - 1]) net.later[id - 1].cleared = true; else clearImmediate(id); }, document: doc, window: win, location: at, history: past, indexedDB: idb, sessionStorage: { getItem: (k) => kept[k], setItem: (k, v) => { kept[k] = v; }, removeItem: (k) => { delete kept[k]; } }, localStorage: { getItem: (k) => stored[k], setItem: (k, v) => { stored[k] = v; } }, fetch, EventSource: class { constructor() { this.on = {}; net.EventSource = this; } addEventListener(e, f) { this.on[e] = f; } close() {} }, FileReader, WebSocket, AudioWorkletNode: class { constructor() { Object.assign(this, node()); } },
+  const stand = { clearTimeout: (id) => { if (net.later?.[id - 1]) net.later[id - 1].cleared = true; else clearImmediate(id); }, document: doc, window: win, location: at, history: past, indexedDB: idb, sessionStorage: { getItem: (k) => kept[k], setItem: (k, v) => { kept[k] = v; }, removeItem: (k) => { delete kept[k]; } }, localStorage: { getItem: (k) => stored[k], setItem: (k, v) => { stored[k] = v; } }, fetch, EventSource: class { constructor(url) { this.url = url; this.on = {}; net.EventSource = this; } addEventListener(e, f) { this.on[e] = f; } close() {} }, FileReader, WebSocket, AudioWorkletNode: class { constructor() { Object.assign(this, node()); } },
     navigator: { userAgent: ua, standalone, clipboard: { writeText: async (s) => { copied.push(s); } }, maxTouchPoints: touch, mediaDevices: { getUserMedia } }, setInterval: (f, ms) => { if (ms === 100) net.tick = f; return 0; }, setTimeout: (f, ms) => (ms > 1000 ? (net.later ||= []).push([ms, f]) : setImmediate(f)), // no test waits for a clock
     AbortSignal: { timeout(ms) { const c = new AbortController(); c.signal.ms = ms; waits.push(() => c.abort(new DOMException('late', 'TimeoutError'))); return c.signal; } } };
   win.AudioContext = AudioContext;
@@ -226,6 +226,26 @@ test('words sent to a computer that fell silent can be sent again, and are not t
   page.click({ retry: page.els.msgs.innerHTML.match(/data-retry="(\d+)"/)[1] });
   await page.until(() => page.state.asking === 0);
   assert.deepEqual([page.keys.length, new Set(page.keys).size], [2, 1]);
+});
+
+test('what the daemon tells the phone is a notification here, until its question is closed', async (t) => {
+  const page = await boot(t, HERE, { questions: 1, stored: { 'sheepdog.notify': '1' } });
+  const shown = [];
+  globalThis.Notification = window.Notification = class { static permission = 'granted'; constructor(title) { this.title = title; shown.push(this); } close() { this.closed = true; } };
+  t.after(() => delete globalThis.Notification);
+  window.isSecureContext = true;
+  page.doc.hidden = true;
+  assert.match(page.net.EventSource.url, /[=,]push\b/);
+  page.net.EventSource.on.log({ data: JSON.stringify({ type: 'push.notice', pane_id: 'factory:shop', payload: { id: 'fask-0', title: 'shop', text: 'Release?', pending_id: 'fask-0' } }) });
+  await page.settled();
+  assert.deepEqual(shown.map((n) => [n.title, n.closed]), [['shop', undefined]]);
+  shown[0].onclick();
+  assert.equal(location.hash, '#factory/shop');
+  shown[0].closed = false;
+  page.asked.length = 0;
+  page.net.EventSource.on.log({ data: JSON.stringify({ type: 'pending.confirmed' }) });
+  await page.settled();
+  assert.equal(shown[0].closed, true);
 });
 
 test('a plan that arrives is read at once', async (t) => {

@@ -539,8 +539,10 @@ because their folders are on the other machine.
 The first time you start a real voice session or send a typed line, the app asks
 once: your voice and words go to your own computer, and from there to the AI
 voice and answer services you set up on it (for example Google Gemini, DeepSeek
-or OpenAI). The app's developer never sees your voice, text, photos or screens;
-the push relay only forwards notifications to Apple and cannot read them. Tap
+or OpenAI). The app's developer never sees your voice, typed lines, photos or screens;
+the push relay only forwards notifications to Apple and cannot read them. It also
+says what an [AI personal assistant](privacy.md) you connect gets, never gets
+and passes through. Tap
 **Agree** to go on, or **Learn more** for the
 [privacy policy](privacy.md#ai-services). The demo never asks.
 

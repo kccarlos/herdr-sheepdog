@@ -242,6 +242,9 @@ type Brain struct {
 	// freeTierSeen is when Google last refused a call on its free tier's
 	// daily limit (freetrial.go).
 	freeTierSeen time.Time
+	// backupUntil is until when the Gemini default's backup is asked first
+	// (routeAroundOverload).
+	backupUntil time.Time
 	// accounts are the account problems in force (account.go); the
 	// orchestrator's are told once each (tellAccount).
 	accounts *AccountAlerts
