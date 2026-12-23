@@ -1,6 +1,6 @@
 # 0019. Connect the assistants people already have (MCP)
 
-Design record · Accepted on 2026-12-21, not built · Code claims checked against main at a907c4a0 on 2026-12-21
+Design record · Accepted on 2026-12-21, built, opens with v0.1.43 · Code claims checked against main at a907c4a0 on 2026-12-21
 
 A person plans with an assistant they already use (Claude first, then Grok, others later), hands the plan to sheepdog, starts it with a tap, and can ask the same assistant how it goes. Vendor rules were read in Anthropic's, xAI's and Cloudflare's own docs on 2026-12-21, except where a line says **not proved**.
 
@@ -317,3 +317,7 @@ The owner decided on 2026-12-21:
 1. **Gateway account, plan and address.** The test gateway runs on the owner's Cloudflare account, on the free plan and a workers.dev address, with fake data only. The paid plan and a real domain are bought after the spike works and before the first real person connects, because a later change of address makes everyone connect again. People are asked to trust the domain, so it should not be one with a bad reputation for abuse, its ending included. Claude's directory also wants a domain that matches the product.
 2. **What an assistant may see.** Yes: folder names, states, counts, factory task titles (an agent's words) and pull request links; an agent's name only if the person gave it, else project, kind and number. No: session titles, questions, commands, screens. More detail can become a switch later.
 3. **Description B:** the tagline stays, with a second line about the assistant people already use.
+
+And on 2026-12-23:
+
+4. **The shared gateway opens for Claude, Grok and Muse together,** with release v0.1.43 and the design as it is. The tests and the review that section 3 asks for before the opening (items 10 and 12) are not repeated first ([steps](../guides/gateway-opening.md)).
