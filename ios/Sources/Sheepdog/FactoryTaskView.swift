@@ -24,7 +24,7 @@ struct FactoryTaskView: View {
                     VStack(alignment: .leading, spacing: 0) {
                         ForEach(detail.steps) { step($0, run: detail, isLast: $0.id == detail.steps.count - 1) }
                     }
-                    detail.roundsLine.map { Text($0).font(.footnote).foregroundStyle(Theme.muted) }
+                    detail.roundsLine.map { Text($0).font(.footnote).foregroundStyle(Theme.muted).padding(.top, 6) }
                 }
                 if let last = detail.lastDecision {
                     card("Last decision") {
