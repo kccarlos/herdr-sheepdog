@@ -5,8 +5,15 @@ import XCTest
 /// `AIConsentTests` and `VoiceConsentTests`). Needs no daemon (a closed loopback
 /// port): the screen comes before anything is sent.
 final class ConsentUITests: XCTestCase {
+    /// An iPad is tested in landscape: in portrait a relaunched app opens
+    /// with the sidebar over the conversation, and the first tap closes it.
     override func setUpWithError() throws {
         continueAfterFailure = false
+        if UIDevice.current.userInterfaceIdiom == .pad { XCUIDevice.shared.orientation = .landscapeLeft }
+    }
+
+    override func tearDown() {
+        if UIDevice.current.userInterfaceIdiom == .pad { XCUIDevice.shared.orientation = .portrait }
     }
 
     private func launchConfigured(_ extra: [String] = []) -> XCUIApplication {
@@ -33,7 +40,7 @@ final class ConsentUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Your voice goes to AI services"].exists)
         XCTAssertTrue(app.descendants(matching: .any)["consent.learnMore"].exists, "Learn more")
         // The text is exactly true: the push relay, the gateway and photos are named.
-        for phrase in ["push relay", "forwards notifications it cannot read", "Never your screens, commands or questions", "task titles and pull request links", "for the shared one, by the Sheepdog project", "Cloudflare can read it", "keeps your computer's name", "passes it to its own AI service"] {
+        for phrase in ["push relay", "forwards notifications it cannot read", "Never your screens, commands or questions", "task titles and pull request links", "the Sheepdog project's shared one", "Cloudflare can read it", "keeps your computer's name", "passes it to its own AI service"] {
             let match = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", phrase))
             XCTAssertTrue(match.firstMatch.exists, "the consent says: \(phrase)")
         }
@@ -66,7 +73,8 @@ final class ConsentUITests: XCTestCase {
         // sent line in the conversation is the state to wait for: a consent
         // screen stops the line before it is sent. (A fixed 3 s wait here
         // also passed when neither tap landed.)
-        tapVisible(app, "main.pane.conversation")
+        // An iPad has no tab bar: the demo is already on the conversation.
+        if UIDevice.current.userInterfaceIdiom == .phone { tapVisible(app, "main.pane.conversation") }
         tapVisible(app, "demo.question.1")
         let sent = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'bubble.shepherd' AND label CONTAINS %@", "Why did the migration fail?")).firstMatch
         XCTAssertTrue(sent.waitForExistence(timeout: 15), "the suggested question is sent")
@@ -112,7 +120,7 @@ final class ConsentUITests: XCTestCase {
         try XCTSkipIf(ProcessInfo.processInfo.environment["SHEEPDOG_CONSENT_SHOTS"] == nil, "screenshots only on request")
         let variants: [(String, [String])] = [
             ("light", []),
-            ("dark", []),
+            ("dark", ["-sheepdogDark"]),
             ("xxxl", ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]),
         ]
         defer { XCUIDevice.shared.appearance = .light }
