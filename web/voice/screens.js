@@ -57,10 +57,10 @@ function agentRow(a, group, now, on) {
   return `<button class="row${unread ? ' new' : ''}" data-agent="${esc(a.pane_id)}"${a.pane_id === on ? ' aria-current="page"' : ''}>${avatar(...LOOK[group])}<span class="grow"><span class="l1"><b class="cut">${esc(nameOf(a))}</b>${unread ? '<span class="sr">New.</span>' : ''}<time>${ago(a.state_since, now)}</time></span><span class="mu cut">${esc(what || a.workspace_label || '')}</span></span></button>`;
 }
 
-function projectRow(p) {
+export function projectRow(p) {
   const { done, total } = progress(p);
-  const note = p.alert?.cause ? `<div class="cut warn">${esc(p.alert.cause)}</div>` : `<div class="bar"><i style="width:${total ? Math.round(done / total * 100) : 0}%"></i></div>`;
-  return `<a class="row" href="/factory#${esc(encodeURIComponent(p.id))}" target="_blank" rel="noopener">${avatar('', 'fac')}<div class="grow"><div class="l1"><b class="cut">${esc(p.name || p.id)}</b><time>${p.state === 'stopped' ? 'Stopped, ' : ''}${done} of ${total} done</time></div>${note}</div></a>`;
+  const note = p.alert?.cause ? `<span class="cut warn">${esc(p.alert.cause)}</span>` : `<span class="bar"><i style="width:${total ? Math.round(done / total * 100) : 0}%"></i></span>`;
+  return `<button class="row" data-project="${esc(p.id)}">${avatar('', 'fac')}<span class="grow"><span class="l1"><b class="cut">${esc(p.name || p.id)}</b><time>${{ stopped: 'Stopped, ', finished: 'Finished, ' }[p.state] || ''}${done} of ${total} done</time></span>${note}</span></button>`;
 }
 
 const HERDR_DOC = 'https://github.com/kccarlos/herdr-sheepdog/blob/main/docs/install.md#first-herdr';
@@ -84,11 +84,12 @@ export function nowList({ app, asked, last, others = '', now, on, host = 'your c
   const down = app.herdr_backends?.length && app.herdr_backend && !app.herdr_backends.includes(app.herdr_backend);
   const names = app.herdr_backend === 'hc' ? ['herdr-core', 'herdr-tui'] : ['herdr-tui', 'herdr-core'];
   const empty = !(app.agents || []).length && !(app.factory || []).length;
-  return (down ? `<p class="bad sm">${names[0]} is not running on ${esc(host)}. Sheepdog looks after its agents, not those in ${names[1]}.</p>` : '') + others
+  return (down ? `<p class="bad sm">${names[0]} is not running on ${esc(host)}. Agents in ${names[1]} do not show here: Sheepdog is set up for ${names[0]}.</p>` : '') + others
     + section('Needs you', 'needs_you')
     + `<button class="row first" data-go="chat">${avatar('s', 'dog')}<span class="grow"><span class="l1"><b>Conversation</b><time>${last ? esc(last.time || 'now') : ''}</time></span><span class="mu cut">${esc(last ? last.text : 'Ask what is going on')}</span></span></button>`
     + section('Working', 'working')
-    + (projects.length ? h2('Factory') + projects.map(projectRow).join('') : '')
+    + h2('Factory') + projects.map(projectRow).join('')
+    + `<button class="row" data-go="factory">${avatar('', 'fac')}<span class="grow"><b class="cut">${app.factory?.length ? 'All projects' : 'Start a project'}</b>${app.factory?.length ? '' : '<span class="mu cut">You give a goal, agents build it</span>'}</span></button>`
     + section('Done', 'done') + section('Not running', 'not_running')
     + (empty && !down ? noAgents(app, host, local) : '');
 }
