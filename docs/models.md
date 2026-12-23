@@ -154,9 +154,9 @@ about 20 seconds, and you have no other orchestrator key, Sheepdog asks a second
 smaller Gemini model (`gemini-3.5-flash-lite`) on the same key. For the next minute it
 asks the smaller one first, then tries the default again. An answer that would have
 taken the default model longer than those 20 seconds comes from the smaller one. Its use
-counts toward its own daily limit, or is billed, like any other. This is only for the
-default model with a Google AI Studio key: a Gemini model you chose yourself, and
-Vertex AI, are never replaced this way.
+counts toward its own daily limit, or is billed, like any other. This is only for
+`gemini-helium` with a Google AI Studio key, also when you picked it yourself: any
+other Gemini model you chose, and Vertex AI, are never replaced this way.
 
 "Understood" is the share of simulated workday conversations the orchestrator
 handled correctly in our tests; how it is measured, with the full results, is in

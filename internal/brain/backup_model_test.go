@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"google.golang.org/genai"
@@ -249,9 +250,48 @@ func TestBackupIsAskedFirstForAMinute(t *testing.T) {
 	ask(29*time.Second, backup)
 	ask(2*time.Second, DefaultModel, backup)
 	delete(errs, DefaultModel)
-	errs[backup] = err503
+	// Not a failover reason, but the default can still answer.
+	errs[backup] = genai.APIError{Code: 404, Status: "NOT_FOUND"}
 	ask(time.Second, backup, DefaultModel)
 	ask(time.Second, DefaultModel)
+}
+
+// A backup asked first keeps the whole turn: no time is held back for the
+// default, so a late step is not cut. When it hangs, the minute is over.
+func TestBackupAskedFirstKeepsTheTurn(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		m, slow := braintest.NewModel(), map[string]time.Duration{DefaultModel: time.Hour, backup: time.Second}
+		m.Default = &braintest.Step{FnCtx: func(ctx context.Context, c braintest.Call) (*genai.GenerateContentResponse, error) {
+			select {
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			case <-time.After(slow[c.Model]):
+				return braintest.Response(braintest.Step{Text: braintest.Reply("Fine.", "")}), nil
+			}
+		}}
+		h := newHarness(t, m, func(c *Config) {
+			c.UtteranceTimeout, c.FinalGrace, c.Now = 25*time.Second, 3*time.Second, time.Now
+		})
+		for i, turn := range []struct {
+			backup, took time.Duration
+			ok           bool
+		}{
+			{time.Second, 21 * time.Second, true},      // the default is cut at 20 s
+			{24 * time.Second, 24 * time.Second, true}, // longer than the default gets
+			{time.Hour, 28 * time.Second, false},
+			{time.Second, 21 * time.Second, true}, // the default first again
+		} {
+			slow[backup] = turn.backup
+			start := time.Now()
+			_, err := h.ask("how is auth?", "auth")
+			if took := time.Since(start); (err == nil) != turn.ok || took != turn.took {
+				t.Errorf("turn %d: %v, err %v; want %v, answered %v", i+1, took, err, turn.took, turn.ok)
+			}
+		}
+		if got, want := modelsOf(m), []string{DefaultModel, backup, backup, backup, DefaultModel, backup}; !slices.Equal(got, want) {
+			t.Errorf("models asked = %v, want %v", got, want)
+		}
+	})
 }
 
 // The key or project is refused for the backup only: the turn ends with the

@@ -469,8 +469,8 @@ func (b *Brain) failoverTarget(from, fromModel string, tried ...string) (provide
 
 // retryTarget is failoverTarget or, when that has none and the AI Studio
 // default is only overloaded (503, 504, no answer in time), a second Gemini
-// model on the same key: capacity and daily quota are per model. A model the
-// user chose is not replaced. 2026-12-22: gemini-helium failed 7 of 8 turns
+// model on the same key: capacity and daily quota are per model. Another
+// model the user chose is not replaced. 2026-12-22: gemini-helium failed 7 of 8 turns
 // this way, and a user with one Gemini key had nowhere else to go. standIn
 // says fromModel is that second model, asked first (routeAroundOverload):
 // then the default is the one to try.
@@ -551,7 +551,7 @@ func (b *Brain) generateStep(ctx context.Context, t *turn, step int, msgs []Mess
 	actx := ctx
 	if !t.failedOver {
 		var cancel context.CancelFunc
-		actx, cancel = b.firstAttempt(ctx, t.provider, t.model, t.standIn, t.tried...)
+		actx, cancel = b.firstAttempt(ctx, t.provider, t.model, t.tried...)
 		defer cancel()
 	}
 	var resp *genai.GenerateContentResponse
@@ -581,6 +581,16 @@ func (b *Brain) generateStep(ctx context.Context, t *turn, step int, msgs []Mess
 		refused := ok && problem != ProblemNone
 		if refused {
 			b.markDown(t, t.provider, t.model, t.standIn, problem, err)
+		}
+		if t.standIn && !t.failedOver && !errors.Is(ctx.Err(), context.Canceled) {
+			// The backup was asked first and failed, whatever the error: the
+			// default gets this turn, if there is time, and the next ones.
+			b.mu.Lock()
+			b.backupUntil = time.Time{}
+			b.mu.Unlock()
+			if !ok && ctx.Err() == nil {
+				reason, ok = "backup_failed", true
+			}
 		}
 		if t.overload != nil && ctx.Err() == nil {
 			// The backup on the same key failed too: the user hears what is
@@ -670,7 +680,7 @@ func (b *Brain) routeAroundOverload(t *turn) {
 // while provider is on a failing streak, failoverHealthyAttempt otherwise
 // — so a provider that hangs until it answers 504 leaves the retry a
 // real budget; else ctx itself.
-func (b *Brain) firstAttempt(ctx context.Context, provider, model string, standIn bool, tried ...string) (context.Context, context.CancelFunc) {
+func (b *Brain) firstAttempt(ctx context.Context, provider, model string, tried ...string) (context.Context, context.CancelFunc) {
 	dl, ok := ctx.Deadline()
 	if !ok {
 		return ctx, func() {}
@@ -682,7 +692,8 @@ func (b *Brain) firstAttempt(ctx context.Context, provider, model string, standI
 	if time.Until(dl)-failoverReserve < least {
 		return ctx, func() {}
 	}
-	if _, _, _, ok := b.retryTarget(provider, model, "timeout", standIn, tried...); !ok {
+	// Not for a backup asked first (routeAroundOverload): it keeps the turn.
+	if _, _, _, ok := b.retryTarget(provider, model, "timeout", false, tried...); !ok {
 		return ctx, func() {}
 	}
 	return context.WithDeadline(ctx, dl.Add(-failoverReserve))
@@ -705,7 +716,7 @@ func (b *Brain) generateSummary(ctx context.Context, contents []*genai.Content, 
 			provider, model, impl = to, toModel, toImpl
 		}
 	}
-	actx, cancel := b.firstAttempt(ctx, provider, model, false, tried...)
+	actx, cancel := b.firstAttempt(ctx, provider, model, tried...)
 	defer cancel()
 	var resp *genai.GenerateContentResponse
 	err := b.dailyQuota(provider, model)
