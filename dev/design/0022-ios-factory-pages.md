@@ -30,12 +30,12 @@ Boards: `Fp…` on the [design canvas](https://claude.ai/artifact/1EmnSHAtmBAxcn
 
 | Screen | Boards | What changes |
 |---|---|---|
-| Agents list | `FpOverview` | A project card has the shape of an agent card: dot, name, state on the right, goal. Under them the progress bar and "3 of 7 done · 1 waiting on you · 2 working". The folder leaves the card. A stopped project has one small Resume. |
+| Agents list | `FpOverview` | A project card has the shape of an agent card: dot, name, state on the right, goal. Under them the progress bar and "3 of 7 done · 1 waiting on you · 2 working". The folder leaves the card, except when two projects on one computer have the same name: then each shows its path under the goal. A stopped project has one small Resume. |
 | Board | `FpBoard` | No card on top and no button row. State, goal as the title, bar, one line with a quiet Graph link; then the groups of section 4. New goal, Settings and Stop are in the native ••• menu. Stop still asks first; the page shows that alert, not the menu, which has closed by then. |
 | Task | `FpTask` | Steps as a vertical rail. The current step is bold and says its round and who has it: role, program, model, time. Then the last decision with its reason, and the brief. A task that waits for the owner shows its question on top (`FpTaskStates`). |
 | Needs-you card | `FpAsks` | The approval card every other agent uses: plain card, amber border, project on the left, task and age on the right. |
 | New project | `FpNewProject` | The colour logo beside the introduction, folder names large, the sentence, Start. The path shows only when two folders have the same name. "not a git repository" stands on its folder's row. A check shows only when it fails, with the command that fixes it. |
-| Settings | `FpSettings` | Rows in two cards, numbers and models. Explanations stay visible. A whole model row opens the editor. The project's folder is at the foot. `FpSettingRows`: after + or −, the row gains its range and Change; "not allowed" and "not used" stay as they are. |
+| Settings | `FpSettings` | Rows in two cards, numbers and models. Explanations stay visible. A whole model row opens the editor. The project's folder is at the foot. `FpSettingRows`: after + or −, the row gains its range and Change; "not used" stays as it is. "not allowed" keeps its chip and its problem text, never shows "Changed. Default 5.", and has "Back to the default", which is new there. |
 | Terminal | `FpStates2` | No change: a running project opens its coordinator's terminal, with today's line above it and no bar. |
 | States | `FpStates`, `FpStates3` | Stopped, finished, no tasks yet, something is wrong, no connection, tasks not loaded; coordinator stuck at a prompt, an alert on a card, a new goal that did not arrive, coordinator starting, a failed Stop or Resume, finished with an agent still running (Stop stays in the menu). The texts are those the app has. New is one button under the goal note, "Give it the goal again": it opens the goal sheet with the goal filled in. |
 | iPad | `FpIPad`, `FpIPadStopped`, `FpIPadPrompt` | Terminal and Board side by side, the line over both. Stopped: list and graph side by side. |
@@ -45,7 +45,20 @@ Dark boards end in `Dark`. `FpBoardLargest` and `FpTaskLargest` are at accessibi
 ## 4. Rules
 
 - **Colour:** green is done, amber waits for the owner and nothing else, blue is worked on now (CI too), grey is everything else: not started, blocked, paused, waiting on others.
-- **Blue needs a running project.** After Stop the daemon keeps the stage `working` (and says "Project is stopped"), so the app decides: when the project is stopped, or running but `blocked` ("can't start"), its `working` and `ci` tasks are grey and called "paused". Everywhere: bar, words, marks, heading.
+- **Blue needs a running project.** After Stop the daemon keeps the stage `working` (and says "Project is stopped"), so the app decides: when the project is stopped, or running but `blocked` ("can't start"), its `working` and `ci` tasks are grey and called "paused". Everywhere: bar, words, marks, heading, task page and graph.
+- **One function for a task's word and colour**, from the task's `stage` and the project's `state` and `blocked`. The Board, the task page and the graph (box, its dot and its VoiceOver label, on the page and in full screen) all use it; none keeps its own list of stages:
+
+| Stage | Word | Colour |
+|---|---|---|
+| `done` | done | green |
+| `owner_answer`, `owner_gate` | waiting on you | amber |
+| `blocked_or_failed` | blocked | grey |
+| `working` | working, or paused | blue, or grey when paused |
+| `ci` | waiting on CI, or paused | blue, or grey when paused |
+| `queued`, `waiting_on_dep` | not started; "waiting on others" when already reviewed (today's check on `steps`) | grey |
+| unknown | as today, the daemon's word | grey |
+
+  A task that was split, dropped or closed keeps that word in the graph, as today. The graph's filter still goes by stage.
 - **The bar** has one part per colour, in the order green, amber, blue, grey, as wide as its share of the tasks but at least 6 pt. Without tasks it is not shown.
 - **The words say what the colours say**, and only what is not zero: "3 of 7 done · 1 waiting on you · 1 blocked · 2 working · 1 waiting on CI", or "paused". "waiting on you" is amber and semibold. The line wraps.
 - **Groups on the Board**, in this order, each only when it has tasks (`FpStates2`, "Every group at once"):
@@ -60,13 +73,13 @@ Dark boards end in `Dark`. `FpBoardLargest` and `FpTaskLargest` are at accessibi
 | Done (fold) | `done` |
 
 - **What a row says**, the first that fits:
-  1. Stage `owner_answer` or `owner_gate`: "Waiting on you". The question itself is in the card.
-  2. Stage `blocked_or_failed`: `why_waiting`.
-  3. Begun, but the project is stopped or can't start: "Paused".
-  4. Not begun and the project is stopped: "After T3", the tasks in `after` that are not merged; else "Next". The app makes these two, because the daemon then says only "Project is stopped".
-  5. An agent works on it (`run_role` is set): the current step's text, up to its first ";".
-  6. No agent on it: `why_waiting`, such as "Waiting on T3", "Queued to start" or "Waiting on CI and merge".
-  7. Done: the text of the last step, such as "PR #41".
+  1. Done: the text of the last step, such as "PR #41", also when the project is stopped.
+  2. Stage `owner_answer` or `owner_gate`: "Waiting on you". The question itself is in the card.
+  3. Stage `blocked_or_failed`: `why_waiting`.
+  4. Begun, but the project is stopped or can't start: "Paused".
+  5. Not begun and the project is stopped: "After T3", the tasks in `after` that are not merged; else "Next". The app makes these two, because the daemon then says only "Project is stopped".
+  6. An agent works on it (`run_role` is set): the current step's text, up to its first ";".
+  7. No agent on it: `why_waiting`, such as "Waiting on T3", "Queued to start" or "Waiting on CI and merge".
 - **Step marks:** one small view turns a step into a colour and a shape. Rows draw it as short marks, the task page as icons. A row has one mark per step the daemon sends, none when it is done or not begun; the current mark is larger.
 
 | Step | Task page icon | Colour |
@@ -90,7 +103,7 @@ Three: the progress bar, the step mark (one view for the marks in a row and the 
 
 ## 6. VoiceOver
 
-- **Project card:** one stop, with every count in words: "notes factory, A notes page with search, running, 3 of 7 done, 1 waiting on you, 2 working, 1 not started", then the alert and its fix. Then Resume.
+- **Project card:** one stop, with every count in words: "notes factory, A notes page with search, running, 3 of 7 done, 1 waiting on you, 2 working, 1 not started", then the alert and its fix. Then Resume. When names clash, the path follows the name.
 - **Board:** Back, name, More, state and computer, goal (heading), counts, Graph, what is wrong and its fix, Needs you (heading) with the question, its answers and its task, then each group (heading) with one stop per task, the folds.
 - **Task row:** "T7, Search box and filters, review round 2, 12 minutes". The track and the bar are silent.
 - **Task:** state and project, title (heading), the question, each step with its state in words, the last decision, the brief.
@@ -124,19 +137,20 @@ All of it is in the daemon's answers today: `internal/factory/view.go`, and `int
 
 | PR | What | Files in `ios/Sources` | Lines |
 |---|---|---|---|
-| 1 | bar, step mark, header, counts line, groups and row text | new `Sheepdog/FactoryProgress.swift`; `SheepdogKit/FactoryAgentsList.swift`, `SheepdogKit/FactoryProjectBoard.swift` | 190 |
-| 1 | Agents list on iPhone and iPad: a card of its own, taken out of `FactoryHeadCard` | `Sheepdog/FlockView.swift`, `Sheepdog/AllAgentsView.swift` | 160 |
+| 1 | bar, step mark, header, counts line, groups, row text, a task's word and colour | new `Sheepdog/FactoryProgress.swift`; `SheepdogKit/FactoryAgentsList.swift`, `SheepdogKit/FactoryProjectBoard.swift` | 190 |
+| 1 | Agents list on iPhone and iPad: a card of its own, taken out of `FactoryHeadCard`; the path when names clash | `Sheepdog/FlockView.swift`, `Sheepdog/AllAgentsView.swift` | 170 |
 | 1 | needs-you card | `Sheepdog/ApprovalCard.swift` | 40 |
 | 2 | Board: header, menu, Stop alert on the page, failed Stop and Resume; `FactoryHeadCard` goes | `Sheepdog/FactoryProjectView.swift`, `Sheepdog/FlockView.swift` | 150 |
 | 2 | task page | `Sheepdog/FactoryTaskView.swift` | 100 |
+| 2 | graph: the shared word and colour, so the project's state reaches it | `SheepdogKit/FactoryGraph.swift`, `SheepdogKit/FactoryGraphWindowRules.swift`, `Sheepdog/FactoryTaskGraphView.swift`, `Sheepdog/FactoryGraphWindow.swift` | 35 |
 | 3 | New project | `Sheepdog/FactoryNewProjectSheet.swift`, `SheepdogKit/FactoryNewProjectForm.swift` | 60 |
 | 3 | Settings | `Sheepdog/FactorySettingsView.swift` | 100 |
 
-About 800 lines.
+About 845 lines, so there is no room left under the cap.
 
 `FactoryHeadCard` serves the list and the Board today through seven optional parameters. PR 1 gives the list its own card, PR 2 gives the Board its header. The calls to Stop and Resume, with their errors and failed checks, move to one place that both use.
 
-**Tests**, about 250 lines. Kit tests for the counts line, the groups, the row text and the paused rule, one case per line of section 4. Accessibility identifiers stay, but New goal, Settings and Stop are now in a menu, so PR 2 changes eight UI test files to open it through `tapMenuItem(until:)`: `FactoryProjectBoardUITests`, `FactorySettingsUITests`, `FactorySettingsUITests+Editing`, `FactorySettingsUITests+Models`, `FactorySettingsWordsUITests`, `FactoryTaskAndGoalUITests`, `IPadFactoryUITests`, `RedesignShotsUITests`.
+**Tests**, about 250 lines. Kit tests for the counts line, the groups, the row text and the paused rule, one case per line of section 4. Among them: a done task in a stopped project says its PR, not "Paused"; a `working` task in a stopped project is grey and "paused" in the graph too; two projects with one name show their paths; a value that is not allowed has "Back to the default" and no "Changed" line. Accessibility identifiers stay, but New goal, Settings and Stop are now in a menu, so PR 2 changes eight UI test files to open it through `tapMenuItem(until:)`: `FactoryProjectBoardUITests`, `FactorySettingsUITests`, `FactorySettingsUITests+Editing`, `FactorySettingsUITests+Models`, `FactorySettingsWordsUITests`, `FactoryTaskAndGoalUITests`, `IPadFactoryUITests`, `RedesignShotsUITests`.
 
 **Docs:** each PR retakes the pictures it changes in `assets/docs`: `factory-overview-iphone` (PR 1), `factory-board-iphone`, `factory-board-ipad` and `factory-task-iphone` (PR 2), `factory-new-project-iphone` (PR 3), and checks the words around them in [docs/app-screens.md](../../docs/app-screens.md) and [docs/factory.md](../../docs/factory.md). PR 1 adds `changes/factory-pages.md`; PRs 2 and 3 extend it.
 
