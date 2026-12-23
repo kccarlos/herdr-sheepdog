@@ -165,6 +165,9 @@ func (s *Server) localOnly(h http.HandlerFunc) http.HandlerFunc {
 				}
 			}
 			text := fmt.Sprintf(tmpl, port)
+			if msg != "tailscale funnel" && port != "" {
+				page.Address = "http://127.0.0.1:" + port + "/setup"
+			}
 			if r.Method == http.MethodGet || r.Method == http.MethodHead {
 				explain(w, page) // a form sent here is no visit to the setup page
 			}

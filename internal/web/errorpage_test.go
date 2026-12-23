@@ -8,8 +8,10 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/config"
+	"github.com/kccarlos/herdr-sheepdog/internal/herdr"
 )
 
 const browserAccept = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
@@ -45,7 +47,7 @@ const openLink = `href="/voice">Open Sheepdog</a>`
 func errorVisits() []errorVisit {
 	const phone, lan, here, local = "192.168.1.50:5000", "192.168.1.20:7777", "127.0.0.1:5000", "127.0.0.1:7777"
 	return []errorVisit{
-		{"setup from a phone", "GET", "/setup", phone, lan, nil, 403, "Setup opens on your computer", openLink,
+		{"setup from a phone", "GET", "/setup", phone, lan, nil, 403, "Setup opens on your computer", "<code>http://127.0.0.1:7777/setup</code>",
 			"The setup page only opens on the computer sheepdog runs on. Open http://127.0.0.1:7777/setup there, or run `sheepdog setup` in its terminal.\n"},
 		{"debug from a phone", "GET", "/debug", phone, lan, nil, 403, "This page opens on your computer", openLink, "{\n  \"error\": \"loopback_only\"\n}\n"},
 		{"device route without a session", "GET", "/api/state", phone, lan, nil, 401, "This device is not signed in", openLink, "{\n  \"error\": \"unauthorized\",\n  \"reason\": \"no_session\"\n}\n"},
@@ -72,15 +74,51 @@ func TestErrorPageForAPageLoad(t *testing.T) {
 			if !strings.Contains(body, "<h1>"+v.title+"</h1>") || !strings.Contains(body, v.next) || !strings.HasSuffix(body, "</html>\n") {
 				t.Errorf("%s: the page lacks %q or %q, or more follows it", v.name, v.title, v.next)
 			}
+			if len(body) > 40<<10 {
+				t.Errorf("%s: the page is %d bytes; a phone may load it over a slow link", v.name, len(body))
+			}
 			inside := strings.Replace(body, openLink, "", 1) // where the person goes next
 			for _, l := range loads {
 				if strings.Contains(inside, l) {
 					t.Errorf("%s: the page loads something: %s", v.name, l)
 				}
 			}
-			if csp := w.Header().Get("Content-Security-Policy"); !strings.HasPrefix(csp, "default-src 'none'; img-src data:; font-src data:; ") {
+			if csp := w.Header().Get("Content-Security-Policy"); !strings.HasPrefix(csp, "default-src 'none'; img-src data:; style-src ") {
 				t.Errorf("%s: Content-Security-Policy %q", v.name, csp)
 			}
+		}
+	}
+}
+
+// The page passes on why the daemon could not do something, when the handler
+// said it in words; it is text, never markup.
+func TestErrorPageGivesTheHandlersReason(t *testing.T) {
+	h, _ := newTermHarness(t, "0.9.1") // too old for the live terminal
+	const again = "<p>Sheepdog could not finish this. Load the page again in a moment.</p>"
+	fails := func(status int, body string) http.Handler {
+		return pageErrors(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(status)
+			_, _ = w.Write([]byte(body))
+		}))
+	}
+	for _, c := range []struct {
+		name string
+		h    http.Handler
+		want string
+	}{
+		{"old herdr", h.srv.handler(), "<p>The live terminal needs herdr " + herdr.TerminalMinVersion + " or newer.</p>"},
+		{"plain text", fails(500, "cannot read a<b>.json: gone!\nstack\n"), "<p>Cannot read a&lt;b&gt;.json: gone!</p>"},
+		{"long", fails(500, strings.Repeat("é ", 9000)), "<p>É " + strings.Repeat("é ", 99) + "…</p>"},
+		{"empty", fails(503, ""), again},
+		{"a code", fails(500, `{"error":"not_ready"}`), again},
+		{"JSON without a reason", fails(500, `{"state": "not ready"}`), again},
+		{"markup", fails(502, "<p>bad gateway</p>"), again},
+		{"not a 5xx", fails(404, "no such thing here"), "<p>The address may be mistyped, or what was here is gone.</p>"},
+	} {
+		w := errorVisit{method: "GET", path: "/term", remote: "127.0.0.1:5000", host: "127.0.0.1:7777"}.do(c.h, map[string]string{"Accept": browserAccept})
+		if !strings.Contains(w.Body.String(), c.want) {
+			_, got, _ := strings.Cut(w.Body.String(), "</h1>")
+			t.Errorf("%s: %d, want %q in %q", c.name, w.Code, c.want, got)
 		}
 	}
 }
@@ -140,7 +178,7 @@ func TestErrorPageLeavesAStreamAlone(t *testing.T) {
 	h := newHarness(t, harnessOpts{})
 	srv := httptest.NewServer(h.srv.handler())
 	defer srv.Close()
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	r, _ := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL+"/events?n=1", nil)
 	r.Header.Set("Accept", browserAccept)

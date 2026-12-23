@@ -3,11 +3,14 @@ package web
 import (
 	"bytes"
 	"encoding/base64"
+	"encoding/json"
 	"html/template"
 	"io/fs"
 	"net/http"
 	"strings"
 	"sync"
+	"unicode"
+	"unicode/utf8"
 
 	static "github.com/kccarlos/herdr-sheepdog/web"
 )
@@ -15,14 +18,17 @@ import (
 // A person who opens an address the daemon refuses gets a page (web/error.html)
 // instead of the bare error. pageErrors does it for every route at once: a
 // handler answers its error as always, and only a browser's page load sees the
-// page. The status stays the handler's. Nothing from the request is shown.
+// page. The status stays the handler's. The page shows nothing the plain error
+// did not.
 
 // errorPage is what the page says: what happened, then what to do on this
 // device. Command is run on the computer sheepdog runs on; How leads up to it.
+// Address is the same page's address there.
 type errorPage struct {
 	Title, Text  string
 	Open         bool // offer /voice, which every device may open
 	How, Command string
+	Address      string
 }
 
 var (
@@ -77,19 +83,27 @@ func isPageLoad(r *http.Request) bool {
 
 func pageErrors(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if isPageLoad(r) {
-			w = &pageWriter{ResponseWriter: w}
+		if !isPageLoad(r) {
+			next.ServeHTTP(w, r)
+			return
 		}
-		next.ServeHTTP(w, r)
+		pw := &pageWriter{ResponseWriter: w}
+		next.ServeHTTP(pw, r)
+		pw.finish()
 	})
 }
 
-// pageWriter puts the page in the place of an error's body.
+// pageWriter puts the page in the place of an error's body, once the handler
+// is done and has said why.
 type pageWriter struct {
 	http.ResponseWriter
-	page          *errorPage
-	wrote, failed bool
+	page   *errorPage
+	wrote  bool
+	failed int    // the error's status
+	body   []byte // the start of the error's body
 }
+
+const maxErrorBody = 4 << 10
 
 func (w *pageWriter) WriteHeader(status int) {
 	if status < 400 || w.wrote {
@@ -97,27 +111,61 @@ func (w *pageWriter) WriteHeader(status int) {
 		w.ResponseWriter.WriteHeader(status)
 		return
 	}
-	w.wrote, w.failed = true, true
-	p := pageFor(status)
+	w.wrote, w.failed = true, status
+}
+
+// finish sends the page if the handler failed.
+func (w *pageWriter) finish() {
+	if w.failed == 0 {
+		return
+	}
+	p := pageFor(w.failed)
 	if w.page != nil {
 		p = *w.page
+	} else if why := reason(w.body); w.failed >= 500 && why != "" {
+		p.Text = why
 	}
 	h := w.Header()
 	h.Del("Content-Length")
-	h.Del("Content-Disposition")
 	h.Set("Content-Type", "text/html; charset=utf-8")
 	h.Set("Cache-Control", "no-store")
 	h.Set("X-Content-Type-Options", "nosniff")
-	h.Set("Content-Security-Policy", "default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
-	w.ResponseWriter.WriteHeader(status)
+	h.Set("Content-Security-Policy", "default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+	w.ResponseWriter.WriteHeader(w.failed)
 	_, _ = w.ResponseWriter.Write(p.html())
+}
+
+// reason is the handler's own explanation as a sentence, "" when its body has
+// none for a person: empty, a code such as "loopback_only", or markup.
+func reason(body []byte) string {
+	text := string(body)
+	var e struct {
+		Error string `json:"error"`
+	}
+	if json.Unmarshal(body, &e) == nil {
+		text = e.Error
+	}
+	text, _, _ = strings.Cut(strings.TrimSpace(text), "\n")
+	if !strings.Contains(text, " ") || strings.ContainsAny(text[:1], "<{[") {
+		return ""
+	}
+	r := []rune(text)
+	r[0] = unicode.ToUpper(r[0])
+	if len(r) > 200 {
+		return string(r[:200]) + "…"
+	}
+	if last, _ := utf8.DecodeLastRuneInString(text); unicode.IsLetter(last) || unicode.IsDigit(last) || last == ')' {
+		return string(r) + "."
+	}
+	return string(r)
 }
 
 func (w *pageWriter) Write(b []byte) (int, error) {
 	if !w.wrote {
 		w.WriteHeader(http.StatusOK)
 	}
-	if w.failed {
+	if w.failed != 0 {
+		w.body = append(w.body, b[:min(len(b), maxErrorBody-len(w.body))]...)
 		return len(b), nil
 	}
 	return w.ResponseWriter.Write(b)
@@ -128,13 +176,16 @@ func (w *pageWriter) Flush() {
 	if !w.wrote {
 		w.WriteHeader(http.StatusOK)
 	}
-	_ = http.NewResponseController(w.ResponseWriter).Flush()
+	if w.failed == 0 {
+		_ = http.NewResponseController(w.ResponseWriter).Flush()
+	}
 }
 
 func (w *pageWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
 // errorLook is the template and the brand, all inside the page: a refused
-// address may refuse /static too.
+// address may refuse /static too. The fonts are the device's own, as on the
+// gateway's pages: ours would be most of the page's size.
 var errorLook = sync.OnceValue(func() (look struct {
 	tmpl            *template.Template
 	Brand           template.CSS
@@ -150,13 +201,9 @@ var errorLook = sync.OnceValue(func() (look struct {
 	data := func(kind, name string) string {
 		return "data:" + kind + ";base64," + base64.StdEncoding.EncodeToString(read(name))
 	}
-	fonts := string(read("static/fonts.css"))
-	for _, name := range []string{"fonts/inter-latin-wght-normal.woff2", "fonts/outfit-latin-wght-normal.woff2"} {
-		fonts = strings.ReplaceAll(fonts, "/static/"+name, data("font/woff2", "static/"+name))
-	}
 	look.tmpl = template.Must(template.New("error").Parse(string(read("error.html"))))
-	look.Brand = template.CSS(string(read("static/tokens.css")) + fonts)
-	look.Logo = template.URL(data("image/svg+xml", "static/logo-color.svg"))
+	look.Brand = template.CSS(read("static/tokens.css"))
+	look.Logo = template.URL(data("image/webp", "static/logo-color-132.webp"))
 	look.Dog = template.URL(data("image/webp", "static/mascot-asks.webp"))
 	look.Icon = template.URL(data("image/png", "static/favicon-32.png"))
 	return look

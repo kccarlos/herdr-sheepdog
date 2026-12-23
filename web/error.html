@@ -8,6 +8,7 @@
 <link rel="icon" type="image/png" href="{{.Icon}}">
 <style>
 {{.Brand}}
+:root { --font-display: ui-rounded, "SF Pro Rounded", Outfit, system-ui, sans-serif; }
 /* The same shape as the gateway's pages (gateway/src/look.ts): a card on a wide screen, the whole page on a phone. */
 * { box-sizing: border-box; }
 body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; align-items: center; padding: 1.25rem 1.25rem 2.5rem; background: var(--card); color: var(--fg); font: 1rem/1.5 var(--font-ui); overflow-wrap: anywhere; text-align: center; }
@@ -36,6 +37,10 @@ code { display: block; padding: .8rem 1rem; border: 1px solid var(--slate); bord
 {{- if .Command}}
 <p class="how">{{.How}}</p>
 <code>{{.Command}}</code>
+{{- end}}
+{{- if .Address}}
+<p>Or open this address there:</p>
+<code>{{.Address}}</code>
 {{- end}}
 </main>
 </body>
