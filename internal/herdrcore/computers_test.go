@@ -118,6 +118,30 @@ func TestLastPaneOfAReachableComputerCloses(t *testing.T) {
 	}
 }
 
+// A computer that was only too late for the list keeps its agents: without
+// the second list they counted as closed.
+func TestLateComputerKeepsItsPanes(t *testing.T) {
+	b, srv := newBackend(t)
+	srv.Add(reported("studio/t1", "claude-code", "working"))
+	srv.SetMachine("studio", hctest.MachineLate)
+	snap, err := b.Snapshot(testContext(t))
+	if err != nil || len(snap.Unreachable) != 0 || len(snap.Agents) != 1 {
+		t.Fatalf("agents %+v, unreachable %v, %v; want studio's agent", snap.Agents, snap.Unreachable, err)
+	}
+}
+
+// A line lost during the call may have carried it, so it must not become
+// "I can't reach studio, so nothing was sent".
+func TestLineLostDuringTheCallIsNotARefusal(t *testing.T) {
+	b, srv := newBackend(t)
+	srv.Add(reported("studio/t1", "claude-code", "idle"))
+	srv.SetMachine("studio", hctest.MachineCut)
+	var lost *herdr.UnreachableError
+	if err := b.SendKeys(testContext(t), "studio~t1", "1"); err == nil || errors.As(err, &lost) {
+		t.Fatalf("SendKeys = %v, want an error that does not say nothing was sent", err)
+	}
+}
+
 func TestCallsToALostComputerNameIt(t *testing.T) {
 	b, srv := newBackend(t)
 	srv.Add(reported("studio/t1", "claude-code", "idle"))

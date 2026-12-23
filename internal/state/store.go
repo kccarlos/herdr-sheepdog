@@ -105,6 +105,11 @@ func Open(path string, opts Options) (*Store, error) {
 		}
 	}
 	s.table = t
+	for id, a := range t.Agents {
+		if a.AliasAuto && !strings.HasPrefix(a.Alias, Slug(hc.Computer(id))) { // written before the computer was in it
+			a.Alias, a.AliasAuto = s.defaultAlias(a)
+		}
+	}
 	s.refreshSpokenLocked()
 	return s, nil
 }
@@ -264,7 +269,9 @@ func (s *Store) defaultAlias(a *Agent) (alias string, auto bool) {
 	if alias, ok := s.opts.Aliases[a.PaneID]; ok && alias != "" {
 		return s.uniqueFor(a.PaneID, alias), false
 	}
-	return s.uniqueFor(a.PaneID, deriveAlias(a.WorkspaceLabel, a.Name, a.Kind)), true
+	// "studio-claude": the alias of an agent elsewhere is no name of one here.
+	where := strings.Trim(hc.Computer(a.PaneID)+" "+a.WorkspaceLabel, " ")
+	return s.uniqueFor(a.PaneID, deriveAlias(where, a.Name, a.Kind)), true
 }
 
 // uniqueFor returns alias or alias-N so that no other pane uses it.

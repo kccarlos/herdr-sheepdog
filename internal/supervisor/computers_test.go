@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/kccarlos/herdr-sheepdog/internal/hc"
 	"github.com/kccarlos/herdr-sheepdog/internal/herdr"
 	"github.com/kccarlos/herdr-sheepdog/internal/state"
 )
@@ -95,5 +96,52 @@ func TestLostComputerWithoutAgentsIsNotNews(t *testing.T) {
 	h.addAgent("w5:p1", "auth", "codex", herdr.StateIdle)
 	if got := h.computer(true); len(got) != 0 {
 		t.Errorf("said %q, want nothing", got)
+	}
+}
+
+// "Tell Codex to run the tests" went to the agent on studio whose hidden
+// alias was codex, not to the one here that is called Codex (review of
+// #1190). The daemon and the voice look names up in the same way.
+func TestNameIsNeverGuessedAcrossComputers(t *testing.T) {
+	row := func(pane, alias, spoken, title string) state.Agent {
+		return state.Agent{PaneID: pane, Computer: hc.Computer(pane), Alias: alias, Spoken: spoken, Title: title}
+	}
+	hidden := row("studio~t1", "codex", "Codex on studio", "")
+	one, two := row("t1", "shop-claude", "shop Claude 1", "README"), row("t2", "shop-claude-2", "shop Claude 2", "Cart")
+	for _, c := range []struct {
+		why, name, want string
+		rows            []state.Agent
+	}{
+		{"the spoken name wins over a hidden alias", "Codex", "t1", []state.Agent{hidden, row("t1", "shop-codex", "Codex", "")}},
+		{"the one elsewhere by its full name", "codex on studio", "studio~t1", []state.Agent{row("t1", "shop-codex", "Codex", ""), hidden}},
+		{"an alias from the roster", "shop-claude", "t1", []state.Agent{one, two, row("studio~t1", "studio-shop-claude", "Claude on studio", "")}},
+		{"an alias from the roster, elsewhere", "studio-claude", "studio~t1", []state.Agent{one, two, row("studio~t1", "studio-claude", "Claude on studio", "")}},
+		{"the same title on both", "readme", "", []state.Agent{one, row("studio~t1", "studio-codex", "Codex on studio", "README")}},
+		{"an alias there, a title here", "readme", "", []state.Agent{one, row("studio~t1", "readme", "readme on studio", "")}},
+		{"a part of names on both", "claude", "", []state.Agent{row("t1", "auth", "the big Claude", ""), row("studio~t1", "studio-claude", "Claude on studio", "")}},
+		{"a part of names on two others", "claude", "", []state.Agent{row("box~t1", "box-claude", "Claude on box", ""), row("studio~t1", "studio-claude", "Claude on studio", "")}},
+		{"one computer: the alias first, as before", "claude", "t1", []state.Agent{row("t1", "claude", "shop Claude", ""), row("t2", "docs-claude", "Claude", "")}},
+		{"one computer: a part of one alias, as before", "auth", "t1", []state.Agent{row("t1", "auth-codex", "Codex", ""), row("t2", "web-claude", "the auth Claude", "")}},
+	} {
+		if got, ok := findAlias(c.rows, c.name); got.PaneID != c.want || ok != (c.want != "") {
+			t.Errorf("%s: %q = %q, %v, want %q", c.why, c.name, got.PaneID, ok, c.want)
+		}
+	}
+}
+
+func TestToolsAndVoiceTakeTheAgentHere(t *testing.T) {
+	h := newHarness(t)
+	h.addAgent("studio~t1", "", "claude", herdr.StateIdle)
+	h.addAgent("t1", "shop", "claude", herdr.StateIdle)
+	if err := h.store.SetAlias("studio~t1", "claude"); err != nil {
+		t.Fatal(err)
+	}
+	for name, pane := range map[string]string{"Claude": "t1", "Claude on studio": "studio~t1"} {
+		if got, ok := (brainHost{h.sup}).Resolve(name); !ok || got.PaneID != pane {
+			t.Errorf("Resolve(%s) = %q, %v, want %s", name, got.PaneID, ok, pane)
+		}
+	}
+	if said, _, ok := h.sup.AgentNow("Claude"); !ok || said != "Claude" {
+		t.Errorf("AgentNow(Claude) = %q, %v", said, ok)
 	}
 }

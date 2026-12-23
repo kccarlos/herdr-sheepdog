@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -585,6 +586,34 @@ func (s *Supervisor) answerKeys(ctx context.Context, p state.PendingAction, keys
 	return voice.ToolResult{Spoken: say(label), Scheduling: voice.UrgencyInterrupt}, true
 }
 
+// onOneComputer keeps the rows of the computer whose agents the name fits
+// best: the exact spoken name, before an exact alias (which the user never
+// hears) or title, before a part of any of them. ok is false when it fits
+// agents of two computers equally well: which one is meant has to be asked.
+func onOneComputer(rows []state.Agent, name string, coordinators map[string]state.Agent) (kept []state.Agent, ok bool) {
+	name, slug := strings.TrimSpace(name), state.Slug(name)
+	is := func(s string) bool {
+		return s != "" && (strings.EqualFold(s, name) || slug != "" && state.Slug(s) == slug)
+	}
+	partOf := func(s string) bool { return slug != "" && strings.Contains(state.Slug(s), slug) }
+	for _, fits := range []func(state.Agent) bool{
+		func(r state.Agent) bool { return is(state.Say(r)) },
+		func(r state.Agent) bool { return is(r.Alias) || is(r.Title) || is(coordinators[r.PaneID].Alias) },
+		func(r state.Agent) bool { return partOf(r.Alias) || partOf(state.Say(r)) || partOf(r.Title) },
+	} {
+		on := map[string]bool{}
+		for _, r := range rows {
+			if fits(r) {
+				on[r.Computer] = true
+			}
+		}
+		if len(on) > 0 {
+			return slices.DeleteFunc(slices.Clone(rows), func(r state.Agent) bool { return !on[r.Computer] }), len(on) == 1
+		}
+	}
+	return rows, true
+}
+
 // findAlias matches an alias exactly, then by slug, then by prefix or
 // containment when that is unambiguous.
 func findAlias(rows []state.Agent, name string) (state.Agent, bool) {
@@ -595,6 +624,10 @@ func findAlias(rows []state.Agent, name string) (state.Agent, bool) {
 func matchAlias(rows []state.Agent, name string, coordinators map[string]state.Agent) (state.Agent, bool, bool) {
 	lname := strings.ToLower(name)
 	slug := state.Slug(name)
+	rows, one := onOneComputer(rows, name, coordinators)
+	if !one {
+		return state.Agent{}, false, true
+	}
 	for _, r := range rows {
 		if strings.ToLower(r.Alias) == lname || (slug != "" && r.Alias == slug) {
 			return r, true, false

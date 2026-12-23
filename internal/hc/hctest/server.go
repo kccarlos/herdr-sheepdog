@@ -413,6 +413,13 @@ func (s *Server) serve(conn net.Conn) {
 // nothing, such as a laptop that has just gone to sleep.
 const MachineSilent = "silent"
 
+// MachineLate misses one list and answers from then on. MachineCut takes a
+// call and loses the line before the answer.
+const (
+	MachineLate = "late"
+	MachineCut  = "cut"
+)
+
 // SetMachine gives an added machine a connection state. While it is not
 // hc.MachineConnected its terminals (Address "name/tN") are missing from the
 // list and every call to them is refused.
@@ -437,9 +444,14 @@ func (s *Server) handle(method string, params json.RawMessage) (any, error) {
 	if json.Unmarshal(params, &target) == nil && method != "events.subscribe" {
 		s.mu.Lock()
 		name, lost := s.machineLostLocked(target.Terminal)
+		state := s.machines[name]
 		s.mu.Unlock()
 		if lost {
-			return nil, kindError("unavailable", name+" is unreachable: ssh: connect to host")
+			message := name + " is unreachable: ssh: connect to host"
+			if state == MachineCut {
+				message = "lost the line to " + name + " during the call"
+			}
+			return nil, kindError("unavailable", message)
 		}
 	}
 	switch method {
@@ -558,7 +570,7 @@ func (s *Server) list(all bool) hc.ListResult {
 	defer s.mu.Unlock()
 	result := hc.ListResult{Terminals: make([]hc.Terminal, 0, len(s.terminals))}
 	for name, state := range s.machines {
-		if state == MachineSilent {
+		if state == MachineSilent || state == MachineLate {
 			state = hc.MachineConnected
 		}
 		result.Machines = append(result.Machines, hc.Machine{Name: name, State: state})
@@ -572,6 +584,11 @@ func (s *Server) list(all bool) hc.ListResult {
 			continue
 		}
 		result.Terminals = append(result.Terminals, t)
+	}
+	for name, state := range s.machines {
+		if state == MachineLate {
+			s.machines[name] = hc.MachineConnected
+		}
 	}
 	sort.Slice(result.Terminals, func(i, j int) bool {
 		return result.Terminals[i].Address < result.Terminals[j].Address

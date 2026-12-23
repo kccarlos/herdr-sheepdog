@@ -899,7 +899,11 @@ func isCJK(r rune) bool {
 // aliases lists the roster's aliases for error messages.
 func (b *Brain) aliases() string {
 	var names []string
+	which := ""
 	for _, a := range b.host.Agents() {
+		if a.Computer != "" {
+			which = " (if more than one of them can be meant, ask the user which)"
+		}
 		n := aliasOr(a.Alias)
 		if a.Spoken != "" && a.Spoken != a.Alias {
 			n += fmt.Sprintf(" (said %q)", a.Spoken)
@@ -909,5 +913,5 @@ func (b *Brain) aliases() string {
 	if len(names) == 0 {
 		return "none (no agents are running)"
 	}
-	return strings.Join(names, ", ")
+	return strings.Join(names, ", ") + which
 }

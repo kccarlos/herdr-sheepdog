@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/kccarlos/herdr-sheepdog/internal/hc"
 	"github.com/kccarlos/herdr-sheepdog/internal/herdr"
 	"github.com/kccarlos/herdr-sheepdog/internal/voice"
 )
@@ -18,21 +19,15 @@ func (s *Supervisor) computerTransition(ctx context.Context, t herdr.Transition)
 	}
 	s.log.Log(logSource, "agent.computer", "", map[string]any{"computer": t.Computer, "unreachable": t.Unreachable, "agents": len(agents)})
 	s.invalidateBriefing()
-	heard := map[string]bool{}
-	for _, a := range agents {
-		if !s.paneMuted(ctx, a.PaneID) {
-			heard[a.PaneID] = true
-		}
-	}
 	if t.Unreachable {
-		if len(heard) > 0 {
+		if len(agents) > 0 {
 			s.push("", "I can't reach "+t.Computer+" right now.", voice.UrgencyIdle)
 		}
 		return
 	}
 	var waiting []string
 	for _, q := range s.store.Questions() {
-		if heard[q.PaneID] && !s.heldQuestion(q.ID) {
+		if hc.Computer(q.PaneID) == t.Computer && !s.heldQuestion(q.ID) {
 			if asking, known := s.stillAsking(ctx, q); asking || !known {
 				waiting = append(waiting, aliasOr(s.sayOf(q.PaneID)))
 			}

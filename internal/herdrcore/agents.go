@@ -93,7 +93,8 @@ func (b *Backend) endLaunch(address string) {
 
 // listAll lists the live terminals and the computers that cannot be reached.
 // hc leaves out one that does not answer in 3 s but still calls it connected
-// (a laptop gone to sleep), so one without terminals is asked itself first.
+// (a laptop gone to sleep), so one without terminals is asked itself
+// first, for a second only: the agents here wait for it.
 func (b *Backend) listAll(ctx context.Context) (hc.ListResult, []string, error) {
 	answers := map[string]bool{}
 	for {
@@ -105,7 +106,7 @@ func (b *Backend) listAll(ctx context.Context) (hc.ListResult, []string, error) 
 		again := false
 		for _, m := range list.Machines {
 			if m.State == hc.MachineConnected && !answers[m.Name] {
-				probe, cancel := context.WithTimeout(ctx, 3*time.Second)
+				probe, cancel := context.WithTimeout(ctx, time.Second)
 				_, perr := b.client.Get(probe, m.Name+"/t0") // there is never a t0
 				cancel()
 				answers[m.Name] = errors.Is(perr, hc.ErrNotFound)

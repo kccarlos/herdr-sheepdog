@@ -1,7 +1,9 @@
 package state
 
 import (
+	"bytes"
 	"maps"
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -23,6 +25,34 @@ func TestSpokenNamesOnAnotherComputer(t *testing.T) {
 	maps.Copy(want, map[string]string{"studio~t1": "Claude on studio", "box~t1": "Claude on box", "studio~t3": "backend on studio", "studio~t4": "web Claude on studio"})
 	if !maps.Equal(all, want) {
 		t.Errorf("got  %v\nwant %v", all, want)
+	}
+}
+
+// "claude" as the alias of an agent on studio was also the name of the Claude
+// here. A state file from before gets the new alias when it is read.
+func TestAliasOnAnotherComputerHasItsName(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state.json")
+	s, err := Open(path, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for pane, want := range map[string]string{"studio~t1": "studio-claude", "t1": "claude"} {
+		if a, _, err := s.Apply(herdr.Transition{PaneID: pane, Agent: "claude", To: herdr.StateIdle}); err != nil || a.Alias != want {
+			t.Errorf("%s: alias %q, %v, want %q", pane, a.Alias, err, want)
+		}
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, bytes.ReplaceAll(data, []byte("studio-claude"), []byte("claude-2")), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if s, err = Open(path, Options{}); err != nil {
+		t.Fatal(err)
+	}
+	if a, _ := s.Get("studio~t1"); a.Alias != "studio-claude" {
+		t.Errorf("after the update: alias %q", a.Alias)
 	}
 }
 
