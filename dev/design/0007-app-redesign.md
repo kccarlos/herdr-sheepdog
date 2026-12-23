@@ -205,8 +205,14 @@ expanded, waiting), `IPadSidebar`, `AgentPane` (the iPad window pane).
   conversation ("Just talk" and two example chips) and the mic permission
   primer. Alert: the notification permission primer. Celebrating: the
   "Paired with Work Mac" screen only.
-- Splash: `LaunchBackground` (#1B1D22), the colour logo and the lowercase
-  wordmark "sheepdog" in rounded type.
+- Launch screen and splash: `LaunchBackground` (#1B1D22) and one picture,
+  `LaunchLogo`: the colour logo in the middle of the screen with the wordmark
+  "sheepdog" under it (Outfit 700, lower case, cream, drawn as outlines from
+  `web/static/wordmark.svg`, so no font is bundled). The splash shows the
+  same picture in the same place and fades at once (0.2 s); there is no hold.
+  The notification sample uses `LaunchMark`, the logo without the name.
+  The launch picture keeps its asset name: iOS caches launch screens, and
+  after an update a new name showed an empty one.
 
 **iPad** (section 6 has the layout).
 

@@ -249,7 +249,7 @@ export function createAgent({ state, read, act, note, showError, files, go, leav
       $('act-pin').hidden = !a.attention;
       $('act-unread').hidden = g !== 'done' || !a.attention?.turn || a.attention.unread;
       $('act-interrupt').hidden = g !== 'working';
-      $('act-space').hidden = !a.workspace || Boolean(a.computer);
+      $('act-space').hidden = !a.workspace || Boolean(a.computer) || Boolean(state.appState?.demo);
       $('act-space').dataset.go = 'spaces/' + encodeURIComponent(a.workspace);
     }
     put($('agent-latest'), () => (why ? '<div class="hero mu"><p>' + esc(why) + '</p><p>Look in its terminal on ' + esc(state.host || 'your computer') + ', if it is still open.</p></div>' : gone ? '<p class="hero mu">This agent has ended or was closed.</p>' : a ? latestHTML(a, changes, here()) : ''));

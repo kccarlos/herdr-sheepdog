@@ -27,6 +27,10 @@ public struct MenuBarState: Equatable, Sendable {
     /// Open questions: the "needs you" badge.
     public var needsYou: Int
     public var herdr: HerdrBackendSwitch?
+    /// The daemon has no voice at all: the menu offers no talking.
+    public var noVoice = false
+    /// "No voice for now" was chosen, so setup can add one.
+    public var canAddVoice = false
 
     public init(kind: Kind, needsYou: Int = 0, herdr: HerdrBackendSwitch? = nil) {
         self.kind = kind
@@ -46,6 +50,8 @@ public struct MenuBarState: Equatable, Sendable {
         let voice = state.voice
         if voice.isOff {
             self.init(kind: .off, needsYou: badge)
+            noVoice = true
+            canAddVoice = voice.noVoice
         } else if let client = voice.client {
             if client.platform != Self.platform {
                 self.init(kind: .voiceElsewhere(holder: client.name), needsYou: badge)

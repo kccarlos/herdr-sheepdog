@@ -35,6 +35,17 @@ type fakeGemini struct {
 	asked []string
 }
 
+// RoundTrip serves a request in memory: no socket, so a test's clock can be
+// synctest's. A request the client gave up on fails as on the wire.
+func (f *fakeGemini) RoundTrip(r *http.Request) (*http.Response, error) {
+	w := httptest.NewRecorder()
+	f.ServeHTTP(w, r)
+	if err := r.Context().Err(); err != nil {
+		return nil, err
+	}
+	return w.Result(), nil
+}
+
 func (f *fakeGemini) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// Read to the end, or the server does not notice the client hang up.
 	_, _ = io.Copy(io.Discard, r.Body)
@@ -75,18 +86,20 @@ func highDemand(w http.ResponseWriter, _ *http.Request) {
 // noAnswer holds the request until the client gives up.
 func noAnswer(_ http.ResponseWriter, r *http.Request) { <-r.Context().Done() }
 
+// fakeGeminiURL is the address in the CI failure of 2026-12-23: its port holds
+// "429", which once made a call with no answer read as a rate limit.
+const fakeGeminiURL = "http://127.0.0.1:42987"
+
 // geminiOnly is an orchestrator whose only provider is f, on the default
-// model.
+// model, with the turn budget a user has.
 func geminiOnly(t *testing.T, f *fakeGemini) (*Brain, *braintest.Host, *recLog) {
 	t.Helper()
-	srv := httptest.NewServer(f)
-	t.Cleanup(srv.Close)
 	log := &recLog{}
-	m, err := NewGenaiModelAt("k-test", srv.URL, log)
+	m, err := NewGenaiModelOver("k-test", fakeGeminiURL, f, log)
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := New(Config{DataDir: t.TempDir(), RunID: "run1", Now: time.Now, UtteranceTimeout: 8 * time.Second, FinalGrace: 2 * time.Second}, m, log)
+	b, err := New(Config{DataDir: t.TempDir(), RunID: "run1", Now: time.Now}, m, log)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,37 +117,39 @@ func geminiOnly(t *testing.T, f *fakeGemini) (*Brain, *braintest.Host, *recLog) 
 // (a tool round here); the next turn asks the second model first.
 func TestOverloadedGeminiUsesASecondModel(t *testing.T) {
 	for _, tc := range []struct {
-		name    string
-		busy    func(http.ResponseWriter, *http.Request)
-		reserve time.Duration // of the turn's 10 s; the first call gets the rest
-		reason  string
+		name   string
+		busy   func(http.ResponseWriter, *http.Request)
+		reason string
 	}{
-		{"503", highDemand, 9500 * time.Millisecond, "http_503"},
-		{"no answer", noAnswer, 9800 * time.Millisecond, "timeout"},
+		{"503", highDemand, "http_503"},
+		{"no answer", noAnswer, "timeout"},
 	} {
+		// In a bubble the 20 s the first call gets pass at once, and a slow
+		// machine cannot use them up.
 		t.Run(tc.name, func(t *testing.T) {
-			defer SetFailoverReserve(tc.reserve, 100*time.Millisecond, 100*time.Millisecond)()
-			f := &fakeGemini{busy: tc.busy, answers: []string{`{"functionCall":{"name":"read_screen","args":{"agent":"auth"}}}`, textPart("Auth is running the tests.")}}
-			b, _, log := geminiOnly(t, f)
-			for turn := 1; turn <= 2; turn++ {
-				rep, err := b.Turn(context.Background(), Request{Kind: KindUtterance, Question: "what is auth doing?", Agent: "auth"})
-				if err != nil {
-					t.Fatalf("turn %d fell back: %v", turn, err)
+			synctest.Test(t, func(t *testing.T) {
+				f := &fakeGemini{busy: tc.busy, answers: []string{`{"functionCall":{"name":"read_screen","args":{"agent":"auth"}}}`, textPart("Auth is running the tests.")}}
+				b, _, log := geminiOnly(t, f)
+				for turn := 1; turn <= 2; turn++ {
+					rep, err := b.Turn(context.Background(), Request{Kind: KindUtterance, Question: "what is auth doing?", Agent: "auth"})
+					if err != nil {
+						t.Fatalf("turn %d fell back: %v", turn, err)
+					}
+					if rep.Spoken != "Auth is running the tests." {
+						t.Errorf("turn %d: reply = %+v", turn, rep)
+					}
 				}
-				if rep.Spoken != "Auth is running the tests." {
-					t.Errorf("turn %d: reply = %+v", turn, rep)
+				if got, want := f.models(), []string{DefaultModel, backup, backup, backup}; !slices.Equal(got, want) {
+					t.Errorf("models asked = %v, want %v", got, want)
 				}
-			}
-			if got, want := f.models(), []string{DefaultModel, backup, backup, backup}; !slices.Equal(got, want) {
-				t.Errorf("models asked = %v, want %v", got, want)
-			}
-			p := payload(log.ofType("brain.failover")[0])
-			if p["from"] != ProviderGemini || p["from_model"] != DefaultModel || p["to"] != ProviderGemini || p["to_model"] != backup || p["reason"] != tc.reason {
-				t.Errorf("brain.failover = %v", p)
-			}
-			if b.Provider() != ProviderGemini || b.Model() != DefaultModel {
-				t.Errorf("selection changed to %s/%s", b.Provider(), b.Model())
-			}
+				p := payload(log.ofType("brain.failover")[0])
+				if p["from"] != ProviderGemini || p["from_model"] != DefaultModel || p["to"] != ProviderGemini || p["to_model"] != backup || p["reason"] != tc.reason {
+					t.Errorf("brain.failover = %v", p)
+				}
+				if b.Provider() != ProviderGemini || b.Model() != DefaultModel {
+					t.Errorf("selection changed to %s/%s", b.Provider(), b.Model())
+				}
+			})
 		})
 	}
 }

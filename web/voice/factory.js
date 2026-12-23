@@ -32,11 +32,11 @@ function fold(name, tasks, text) {
 }
 
 /** Every project: what works first, what is finished last. */
-export function listPage(projects) {
+export function listPage(projects, demo = false) {
   const last = (p) => ['running', 'stopped', 'finished'].indexOf(p.state);
   return (projects.length ? [...projects].sort((a, b) => last(a) - last(b)).map(projectRow).join('')
     : '<p class="hero mu">Say what you want built, and in which folder. A coordinator plans the tasks, other agents build and check them, and you decide.</p>')
-    + `<p class="acts">${button('start', 'New project', '')}</p>`;
+    + (demo ? '' : `<p class="acts">${button('start', 'New project', '')}</p>`);
 }
 
 /** One project. tasks: null until they were read. coordinator: its agent, when it runs. */
@@ -113,7 +113,7 @@ export function createFactory({ state, read, authedFetch, authDeps, tell, fail, 
     $('factory-title').textContent = id ? p?.name || p?.id || (gone ? 'Project gone' : '') : 'Factory';
     $('factory-state').textContent = p ? [p.blocked ? "Can't start" : STATES[p.state] || p.state, p.folder?.split('/').slice(-2).join('/')].filter(Boolean).join(', ') : '';
     put($('factory-body'), () => (notice && !p?.blocked ? `<p class="notice">${esc(notice)}</p>` : '')
-      + (!state.appState ? '' : gone ? '<p class="hero mu">This project is not in the factory any more.</p>' : p ? projectPage(p, { tasks, trouble, coordinator: state.appState.agents?.find((a) => a.pane_id === p.coordinator_pane) }) : listPage(projects())));
+      + (!state.appState ? '' : gone ? '<p class="hero mu">This project is not in the factory any more.</p>' : p ? projectPage(p, { tasks, trouble, coordinator: state.appState.agents?.find((a) => a.pane_id === p.coordinator_pane) }) : listPage(projects(), state.appState.demo)));
     if (p) load();
   }
 

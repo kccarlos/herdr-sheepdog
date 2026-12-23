@@ -64,20 +64,22 @@ public final class StatusItemController: NSObject {
             .item(title: opensVoicePage ? "Open voice page" : "Open panel", action: .openPanel, enabled: daemonUp || !opensVoicePage, checked: false),
             .item(title: "Pair browser…", action: .pairBrowser, enabled: daemonUp, checked: false),
             .separator,
+        ]
+        let talking: [MenuItemSpec.Row] = [
             .item(title: "Talk", action: .talk, enabled: daemonUp && (!voice.heldHere || voice.muted), checked: false),
             .item(title: "Mute", action: .toggleMute, enabled: voice.heldHere, checked: voice.muted),
             .item(title: "Stop", action: .stop, enabled: voice.heldHere, checked: false),
             .item(title: "Use here", action: .useHere, enabled: daemonUp && !voice.heldHere, checked: false),
         ]
-        if voice.micDenied {
+        rows += state.noVoice ? [.status("Answer agents' questions in the panel")] + (state.canAddVoice ? [.status("To add a voice, run “sheepdog setup”")] : []) : talking
+        if voice.micDenied && !state.noVoice {
             rows.append(.item(title: "Open Microphone Settings…", action: .openMicrophoneSettings, enabled: true, checked: false))
         }
-        rows += [
-            .separator,
-            .status("Hotkey"),
-        ]
-        rows += HotkeyShortcut.allCases.map {
-            .item(title: $0.title, action: .selectHotkey($0), enabled: true, checked: $0 == hotkey)
+        if !state.noVoice {
+            rows += [.separator, .status("Hotkey")]
+            rows += HotkeyShortcut.allCases.map {
+                .item(title: $0.title, action: .selectHotkey($0), enabled: true, checked: $0 == hotkey)
+            }
         }
         if let herdr = state.herdr {
             rows.append(.separator)

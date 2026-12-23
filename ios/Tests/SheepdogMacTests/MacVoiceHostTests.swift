@@ -56,6 +56,17 @@ final class MacVoiceHostTests: XCTestCase {
         XCTAssertNil(rig.host.state.problem)
     }
 
+    /// The hotkey or a `sheepdog://talk` link on a computer with no voice.
+    func testWithNoVoiceTheMicrophoneIsNotAskedFor() async {
+        let rig = Rig(access: .notDetermined)
+        rig.probe.noVoice = true
+        rig.host.handle(route: .talk)
+        await rig.host.opening?.value
+        XCTAssertEqual(rig.microphone.requests, 0)
+        XCTAssertEqual(rig.channel.connects, 0)
+        XCTAssertFalse(rig.host.state.heldHere)
+    }
+
     func testUseHereWhileConnectedDoesNothing() async {
         let rig = Rig()
         await connect(rig)

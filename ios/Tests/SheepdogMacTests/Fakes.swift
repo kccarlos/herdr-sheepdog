@@ -184,11 +184,13 @@ final class FakeChannel: VoiceChannel {
 
 final class FakeProbe: DaemonProbing {
     var failure: Error?
+    var noVoice = false
     private(set) var probes = 0
 
-    func probe() async throws {
+    func probe() async throws -> Bool {
         probes += 1
         if let failure { throw failure }
+        return noVoice
     }
 }
 

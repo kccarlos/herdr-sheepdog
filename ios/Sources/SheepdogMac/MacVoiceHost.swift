@@ -329,8 +329,9 @@ final class MacVoiceHost: VoiceControlling {
     /// permission, which asks only the first time. The core ignores the
     /// answer if End came meanwhile.
     private func openSession() async {
+        let noVoice: Bool
         do {
-            try await prober.probe()
+            noVoice = try await prober.probe()
         } catch let error as DaemonError {
             send(.probeFailed(error))
             return
@@ -339,6 +340,11 @@ final class MacVoiceHost: VoiceControlling {
             return
         }
         guard core.connection.wantsConnection else { return }
+        // No voice to talk to: end here, before the microphone is asked for.
+        if noVoice {
+            send(.endTapped)
+            return
+        }
         let granted = await microphone.request()
         send(.probeSucceeded(micGranted: granted))
     }
