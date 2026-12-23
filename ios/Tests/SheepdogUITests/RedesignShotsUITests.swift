@@ -297,7 +297,7 @@ final class RedesignShotsUITests: UITestCase {
         shot("factory-board")
 
         // 3. Project settings with a read-back confirmation ask.
-        tapWhenTappable(scrollToVisible(app, app.buttons["factoryProject.settings"].firstMatch), "Settings")
+        openFactorySettings(app)
         XCTAssertTrue(app.staticTexts["For this project only. A change is read back to you and saved when you confirm."].waitForExistence(timeout: 10))
         let plusMaxRun = scrollToVisible(app, app.buttons["factorySettings.increment.max_running"].firstMatch)
         tapWhenTappable(plusMaxRun, "+ max running")

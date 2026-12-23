@@ -43,13 +43,11 @@ final class FactoryProjectBoardTests: XCTestCase {
         let ask = PendingAction(id: "fask-1", paneID: "factory:proj-1", kind: "answer_prompt", question: "Delete?", options: [PendingOption(index: 1, label: "Keep it")], agent: "notes", factory: FactoryAskMeta(project: "proj-1", task: "T10", kind: "delete"))
         let other = PendingAction(id: "fask-2", paneID: "factory:proj-2", kind: "answer_prompt", question: "Other?", options: [], agent: "photos", factory: FactoryAskMeta(project: "proj-2", task: nil, kind: "release"))
 
-        let board = FactoryProjectBoard(head: project, tasks: tasks, asks: [ask, other], computerName: "Work Mac", now: now)
+        let board = FactoryProjectBoard(head: project, tasks: tasks, asks: [ask, other], now: now)
         XCTAssertEqual(board.head.goal, "A notes page with search")
         XCTAssertEqual(board.stateWord, "running")
         XCTAssertEqual(board.countsLine, "9 of 14 done · 1 waiting on you · 3 working")
-        XCTAssertEqual(board.caption, "~/code/notes · Work Mac")
         XCTAssertEqual(board.openAsks.map(\.id), ["fask-1"])
-        XCTAssertEqual(board.asksHeading, "Questions for you · 1 open")
 
         XCTAssertEqual(board.activeGroups.map(\.title), ["Needs you", "Working"], "CI is work too")
         XCTAssertEqual(board.activeGroups[1].tasks.map(\.ref), ["T7", "T12", "T8"], "sorted by layer ascending")
@@ -60,6 +58,8 @@ final class FactoryProjectBoardTests: XCTestCase {
 
         XCTAssertEqual(board.activeGroups[1].tasks.map(\.text), ["Review round 2", "Merging now, by your override", "Sent back from review round 1"])
         XCTAssertEqual(board.activeGroups[1].tasks.map(\.time), ["6 min", nil, "31 min"])
+        XCTAssertEqual(board.activeGroups[0].tasks[0].marks, [.done, .now(.needsYou)], "a mark for each step, the current one in the task's colour")
+        XCTAssertEqual((board.notStartedTasks + board.doneTasks).flatMap(\.marks), [], "none for a task that has not begun or is done")
         XCTAssertEqual(board.doneTasks[0].text, "Ended without merging")
         XCTAssertEqual(board.doneTasks[1].text, "Merged")
     }
@@ -150,15 +150,14 @@ final class FactoryProjectBoardTests: XCTestCase {
 
     /// Stop/Resume actions, confirm dialog copy, board alerts, empty/loading/error copy.
     func testStopResumeConfirmDialogAlertsAndEmptyErrorStates() throws {
-        let running = FactoryProjectBoard(head: try head(state: .running, coordinatorPane: nil, alert: FactoryProjectAlert(kind: "agents_down", cause: "claude coordinator is signed out", fix: "sign in to claude at this Mac")), tasks: [], computerName: "Work Mac")
+        let running = FactoryProjectBoard(head: try head(state: .running, coordinatorPane: nil, alert: FactoryProjectAlert(kind: "agents_down", cause: "claude coordinator is signed out", fix: "sign in to claude at this Mac")), tasks: [])
         XCTAssertTrue(running.canStop)
-        XCTAssertEqual(running.stopAccessibilityLabel, "Stop this project")
         XCTAssertEqual(running.stopConfirm.title, "Stop this project?")
         XCTAssertEqual(running.stopConfirm.message, "Its running agents end now. Resume goes on with the same goal.")
         XCTAssertEqual(running.stopConfirm.keepLabel, "Keep it running")
         XCTAssertEqual(running.stopConfirm.confirmLabel, "Stop the project")
         XCTAssertTrue(running.isEmptyTasks)
-        XCTAssertEqual(running.emptyTasksHeading, "no tasks yet")
+        XCTAssertEqual(running.emptyTasksHeading, "No tasks yet")
         XCTAssertEqual(running.emptyTasksDetail, "The coordinator plans when you say start.")
 
         let planned = FactoryProjectBoard(head: try head(goal: "Dark mode", plan: "pln-1"), tasks: [])

@@ -7,6 +7,7 @@ struct FactoryGraphWindow: View {
     let head: FactoryProjectHead
     let tasks: [FactoryTask]
     let asks: [PendingAction]
+    let computer: ComputerModel?
     let unreachableComputer: String?
     @Environment(\.dismiss) private var dismiss
     @State private var selectedTask: FactoryTask?
@@ -23,12 +24,12 @@ struct FactoryGraphWindow: View {
                     Button("Fit") { fits += 1 }.accessibilityIdentifier("factoryGraph.fit")
                 }
                 .buttonStyle(PillButtonStyle(fullWidth: false))
-                FactoryTaskGraphView(tasks: tasks, asks: asks, fullScreen: true, fits: fits, unreachableComputer: unreachableComputer) { selectedTask = $0 }
+                FactoryTaskGraphView(tasks: tasks, asks: asks, paused: head.isPaused, fullScreen: true, fits: fits, unreachableComputer: unreachableComputer, offline: unreachableComputer != nil) { selectedTask = $0 }
             }
             .background(Theme.surface)
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(item: $selectedTask) { pushed in
-                FactoryTaskView(task: tasks.first { $0.ref == pushed.ref } ?? pushed, projectName: head.name, projectState: head.state)
+                FactoryTaskView(task: tasks.first { $0.ref == pushed.ref } ?? pushed, head: head, computer: computer)
                     .toolbar(.visible, for: .navigationBar)
             }
         }

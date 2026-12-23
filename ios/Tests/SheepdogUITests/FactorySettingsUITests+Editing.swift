@@ -104,7 +104,7 @@ extension FactorySettingsUITests {
         let app = launch(host: host)
         showAgentsPane(app)
         tapWhenTappable(scrollToVisible(app, app.descendants(matching: .any)["flock.factory.proj-1"].firstMatch), "notes head")
-        tapWhenTappable(scrollToVisible(app, app.buttons["factoryProject.settings"].firstMatch), "Settings")
+        openFactorySettings(app)
 
         XCTAssertTrue(app.staticTexts["For this project only. A change is read back to you and saved when you confirm."].waitForExistence(timeout: 10))
         let maxRunRow = scrollToVisible(app, app.descendants(matching: .any)["factorySettings.row.max_running"].firstMatch)
@@ -247,10 +247,8 @@ extension FactorySettingsUITests {
 
         tapWhenTappable(scrollToVisible(app, app.buttons["flock.section.done"].firstMatch), "Done fold")
         tapWhenTappable(scrollToVisible(app, app.descendants(matching: .any)["flock.factory.proj-fin"].firstMatch), "recipes head")
-        tapWhenTappable(scrollToVisible(app, app.buttons["factoryProject.settings"].firstMatch), "Settings on finished project")
-
         let loadErr = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Can't load the settings. Trying again.")).firstMatch
-        XCTAssertTrue(loadErr.waitForExistence(timeout: 10))
+        openFactorySettings(app, until: loadErr)
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'still works.'")).firstMatch.exists)
         stub.factorySettingsErrors["proj-fin"] = nil
         stub.factorySettings["proj-fin"] = #"{"protocol":1,"rows":[]}"#

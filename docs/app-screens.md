@@ -39,7 +39,7 @@ and simulated factory projects.
 </table>
 
 <p align="center">
-  <img src="../assets/docs/factory-board-ipad.webp" alt="On an iPad, the coordinator's terminal with the Board and the task graph beside it" width="720"><br><sub>On iPad: the coordinator's terminal with the Board beside it</sub>
+  <img src="../assets/docs/factory-board-ipad.webp" alt="On an iPad, the coordinator's terminal with the project's Board beside it" width="720"><br><sub>On iPad: the coordinator's terminal with the Board beside it</sub>
 </p>
 
 ## The main screen
@@ -346,19 +346,22 @@ for you, a problem, or how the tasks are going. It is amber when there is
 something for you to do. Tap it to answer the questions; typing in the terminal
 does not answer them. Without a question it opens the **Board**.
 
-**The Board** is one tap away at the top. It has the project's tasks, open
-questions, and the **Stop**, **Resume**, **New goal** or **Reopen with a new
-goal** controls. It is the whole page while there is no terminal: the project is
-stopped or finished, its coordinator is starting, or your computer cannot be
-reached. A finished project needs a new goal to reopen.
+**The Board** is one tap away at the top. It has the project's goal, how far it
+is, open questions and its tasks. **⋯** has **New goal**, **Settings** and **Stop
+the project**; a stopped project has **Resume** on the page, and a finished one
+**Reopen with a new goal**. The Board is the whole page while there is no
+terminal: the project is stopped or finished, its coordinator is starting, or
+your computer cannot be reached.
 
-- Each task has one line under its title: the step it is at and how long its agent
-  has worked, or what it waits for. An amber heading means it waits for you; a blocked task is
-  grey, because it waits for the coordinator or a worker.
+- Each task shows its steps as small bars and one line: the step it is at, with
+  how long its agent has worked at the right, or what it waits for. Tasks under
+  **Needs you** wait for you; a blocked task waits for the coordinator or a
+  worker.
 - Tasks that have not started are folded under **Not started**, and finished
   ones under **Done**, the newest first.
-- Tap a task for its read-only view: its steps, live run, review rounds, last
-  decision and brief. Worker and reviewer terminals are not opened on the phone.
+- Tap a task for its read-only view: its question, if it has one, its steps, who
+  works on it now, the last decision and the brief. Worker and reviewer terminals
+  are not opened on the phone.
 - With two or more tasks, tap **Graph** to see which task waits for which:
   choose **Not done**, **Working** or **All**, drag and pinch, tap **Fit** to see
   everything, and tap a task to follow its lines, then **Open task**. The voice
@@ -370,7 +373,7 @@ reached. A finished project needs a new goal to reopen.
 
 ### Factory settings
 
-Tap **Settings** on a project's Board (running, stopped or finished). The page
+Tap **⋯ ▸ Settings** on a project's Board (running, stopped or finished). The page
 shows the settings that matter most, each with what it does, then the models for
 each role. **More settings** has the rest, and its folded **Engine** section has
 the factory's own timers and retries, which you rarely need. A setting you

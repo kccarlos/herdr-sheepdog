@@ -26,16 +26,15 @@ final class FactorySettingsUITests: UITestCase {
         let app = launch(host: host)
         showAgentsPane(app)
         tapWhenTappable(scrollToVisible(app, app.descendants(matching: .any)["flock.factory.proj-1"].firstMatch), "notes head")
-        tapWhenTappable(scrollToVisible(app, app.buttons["factoryProject.settings"].firstMatch), "Settings")
         let row = app.descendants(matching: .any)["factorySettings.row.max_running"].firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        openFactorySettings(app, until: row)
 
         stub.factoryState = "[]"
         stub.factoryGraphs["proj-1"] = nil
         stub.factorySettings["proj-1"] = nil
         stub.emitFactoryChanged(project: "proj-1")
         XCTAssertTrue(row.waitForNonExistence(timeout: 10))
-        XCTAssertTrue(app.buttons["factoryProject.settings"].waitForNonExistence(timeout: 10), "the board closes too")
+        XCTAssertTrue(app.buttons["factoryProject.menu"].waitForNonExistence(timeout: 10), "the board closes too")
     }
 
     static let emptyGraph = #"{"protocol":1,"project":"proj-1","folder":"~/code/notes","tasks":[]}"#

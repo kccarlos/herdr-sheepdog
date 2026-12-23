@@ -31,7 +31,10 @@ public struct FactoryGraph: Equatable, Sendable {
         /// A task's state word ("working", or the name of its `ended` step); "" for a fold.
         public let word: String
         public let needsYou: Bool
+        /// By the stage, so a paused project still opens at them.
         public let isWorking: Bool
+        /// Its dot, and the colour of its word everywhere else.
+        public let tone: FactoryTaskStatus.Tone
         public let isDashed: Bool
         /// nil for a box with no line (drawn under the columns).
         public let column: Int?
@@ -59,8 +62,8 @@ public struct FactoryGraph: Equatable, Sendable {
     public let accessibilityOrder: [String]
 
     /// `asks` are the open asks of the project; one with a task ref marks that task as needing you.
-    /// Two tasks with one ref are one box: the last one wins.
-    public init(tasks allTasks: [FactoryTask], filter: FactoryGraphFilter, asks: [PendingAction] = [], held: String? = nil) {
+    /// Two tasks with one ref are one box: the last one wins. `paused` is the project's `isPaused`.
+    public init(tasks allTasks: [FactoryTask], filter: FactoryGraphFilter, asks: [PendingAction] = [], held: String? = nil, paused: Bool = false) {
         var seen: Set<String> = []
         let tasks = Array(allTasks.reversed().filter { seen.insert($0.ref).inserted }.reversed())
         let byRef = Dictionary(uniqueKeysWithValues: tasks.map { ($0.ref, $0) })
@@ -71,7 +74,7 @@ public struct FactoryGraph: Equatable, Sendable {
         var kept = Set(tasks.filter { t in
             // A dropped or split task still holds up what waits for it.
             shown.contains(t.ref)
-                || (t.stage == "done" && awaited.contains(t.ref) && ["dropped", "split"].contains(Self.endedStep(of: t)))
+                || (t.stage == "done" && awaited.contains(t.ref) && ["dropped", "split"].contains(t.endedStep))
         }.map(\.ref))
         // A held task is kept too, but not the one done task: it is drawn anyway (F1).
         if let held, byRef[held] != nil, tasks.filter({ $0.stage == "done" && !kept.contains($0.ref) }).map(\.ref) != [held] {
@@ -152,15 +155,18 @@ public struct FactoryGraph: Equatable, Sendable {
                 let near = Set(inside.flatMap { links[$0.ref] ?? [] }).subtracting(refs)
                 return tasks.map(\.ref).filter(near.contains)
             }
-            let word = isTask ? Self.word(for: t) : ""
+            let status = FactoryTaskStatus(t, paused: paused)
+            let word = isTask ? t.endedStep ?? status.word.trimmed.nonEmpty ?? "unknown" : ""
+            let needsYou = isTask && (asked.contains(t.ref) || status == .needsYou)
             let name = isTask ? [t.ref, t.title.trimmed, word].filter { !$0.isEmpty }.joined(separator: ", ")
                 : "\(inside.count) \(kind == .doneFold ? "done" : "not started") \(inside.count == 1 ? "task" : "tasks"), folded"
             let label = name + Self.phrase("after", isTask ? Self.unique(t.after).filter { byRef[$0] != nil } : outside(before))
                 + Self.phrase("before", isTask ? Self.unique(t.dependents).filter { byRef[$0] != nil } : outside(after))
             return Box(id: id, kind: kind, taskRefs: inside.map(\.ref), word: word,
-                       needsYou: isTask && (asked.contains(t.ref) || ["owner_gate", "owner_answer"].contains(t.stage)),
+                       needsYou: needsYou,
                        isWorking: isTask && ["working", "ci"].contains(t.stage),
-                       isDashed: isTask && (Self.endedStep(of: t) != nil || ["queued", "waiting_on_dep"].contains(t.stage)),
+                       tone: needsYou ? .needsYou : kind == .doneFold ? .done : !isTask || t.endedStep != nil ? .quiet : status.tone,
+                       isDashed: isTask && (t.endedStep != nil || ["queued", "waiting_on_dep"].contains(t.stage)),
                        column: column[id], accessibilityLabel: label)
         }
         self.lines = lines
@@ -181,16 +187,8 @@ public struct FactoryGraph: Equatable, Sendable {
         return items.filter { seen.insert($0).inserted }
     }
 
-    private static func endedStep(of task: FactoryTask) -> String? {
-        task.steps.first { $0.state == "ended" }.map { $0.name.trimmed.nonEmpty ?? "ended" }
-    }
-
-    private static func word(for task: FactoryTask) -> String {
-        endedStep(of: task) ?? FactoryProjectBoard.stageLabel(for: task.stage).trimmed.nonEmpty ?? "unknown"
-    }
-
     /// ", after T1, T2 and T3"; after three refs, ", after T1, T2, T3 and 4 more".
-    private static func phrase(_ word: String, _ refs: [String]) -> String {
+    static func phrase(_ word: String, _ refs: [String]) -> String {
         guard let last = refs.last else { return "" }
         let named = refs.count > 3 ? Array(refs.prefix(3)) : refs.dropLast()
         let end = refs.count > 3 ? "\(refs.count - 3) more" : last

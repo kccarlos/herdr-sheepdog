@@ -229,9 +229,8 @@ final class IPadFactoryUITests: UITestCase {
         XCTAssertTrue(waitUntil(15) { app.windows.firstMatch.frame.width > app.windows.firstMatch.frame.height }, "landscape")
         assertWords("after turning back to landscape")
 
-        tapWhenTappable(app.buttons["factoryProject.settings"].firstMatch, "Settings on the Board")
         let setting = element(app, "factorySettings.row.max_running")
-        XCTAssertTrue(setting.waitForExistence(timeout: 10))
+        openFactorySettings(app, until: setting)
         tapWhenTappable(element(app, "sidebar.factory.proj-1"), "the project again")
         XCTAssertTrue(setting.waitForNonExistence(timeout: 10), "choosing the project again closes its settings")
         XCTAssertTrue(terminal.waitForExistence(timeout: 10))
@@ -295,7 +294,7 @@ final class IPadFactoryUITests: UITestCase {
         tapWhenTappable(doneFold, "Done fold")
         XCTAssertTrue(scrollToVisible(app, element(app, "flock.factory.proj-done")).exists)
 
-        // Tap a FactoryHeadCard directly inside All agents (covers FactoryHeadCard.onOpen + D12).
+        // Tap a project's card inside All agents (covers its onOpen + D12).
         let homeCard = revealAboveCapsule(app, scrollToVisible(app, element(app, "flock.factory.proj-home")))
         tapWhenTappable(homeCard, "Home Mac photos card in All agents")
         XCTAssertTrue(element(app, "factoryProject.board").waitForExistence(timeout: 15))
@@ -346,7 +345,7 @@ final class IPadFactoryUITests: UITestCase {
         XCTAssertFalse(element(app, "factoryProject.graph").exists)
         XCTAssertEqual(element(app, "factoryProject.alert.cause").label, "The scratch coordinator is not running: claude coordinator is signed out")
         XCTAssertEqual(element(app, "factoryProject.alert.fix").label, "Fix: sign in to claude at this Mac")
-        XCTAssertEqual(element(app, "factoryProject.emptyTasks.heading").label, "no tasks yet")
+        XCTAssertEqual(element(app, "factoryProject.emptyTasks.heading").label, "No tasks yet")
         XCTAssertEqual(element(app, "factoryProject.emptyTasks.detail").label, "The coordinator plans when you say start.")
 
         tapWhenTappable(element(app, "sidebar.factory.proj-err"), "broken in sidebar")
@@ -498,7 +497,7 @@ final class IPadFactoryUITests: UITestCase {
             XCTAssertGreaterThanOrEqual(node.frame.minY, graph.frame.minY, "AX5: \(name) inside graph top")
             XCTAssertLessThanOrEqual(node.frame.maxY, graph.frame.maxY - 4, "AX5: \(name) inside graph bottom")
         }
-        XCTAssertEqual(t1Height, t3Height, accuracy: 1, "AX5: the tallest box (wrapped 'needs your approval') sets the height of all")
+        XCTAssertEqual(t1Height, t3Height, accuracy: 1, "AX5: the tallest box (wrapped 'waiting on you') sets the height of all")
         XCTAssertEqual(t2Height, t3Height, accuracy: 1, "AX5: the tallest box sets the height of all")
         XCTAssertGreaterThan(t1.frame.width, 132, "AX5: boxes grow with the text")
         XCTAssertLessThanOrEqual(t1.frame.width, 250, "AX5: boxes stop at 250 pt")
@@ -598,8 +597,7 @@ final class IPadFactoryUITests: UITestCase {
         let app = launch(computers: "Work Mac=\(host)")
         let row = element(app, "factorySettings.row.max_running")
         func openSettings() {
-            tapWhenTappable(app.buttons["factoryProject.settings"].firstMatch, "Settings", timeout: 15)
-            XCTAssertTrue(row.waitForExistence(timeout: 10))
+            openFactorySettings(app, until: row)
         }
 
         tapWhenTappable(element(app, "sidebar.factory.proj-1"), "notes in sidebar", timeout: 15)

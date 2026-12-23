@@ -16,11 +16,14 @@ struct FactoryTaskGraphView: View {
     let tasks: [FactoryTask]
     /// The open asks of this project.
     let asks: [PendingAction]
+    let paused: Bool
     var fullScreen = false
     /// How often Fit was tapped in the window.
     var fits = 0
     /// The window says the graph may be out of date while this computer does not answer.
     var unreachableComputer: String? = nil
+    /// The colours may be out of date.
+    var offline = false
     let onSelect: (FactoryTask) -> Void
     var onFullScreen: () -> Void = {}
 
@@ -37,7 +40,7 @@ struct FactoryTaskGraphView: View {
     private var largestText: Bool { dynamicTypeSize.isAccessibilitySize }
     private var id: String { fullScreen ? "factoryGraph" : "factoryProject.graph" }
     private var content: FactoryGraphWindowContent {
-        .init(tasks: tasks, filter: filter, asks: asks, held: selection.highlighted, unreachableComputer: unreachableComputer)
+        .init(tasks: tasks, filter: filter, asks: asks, held: selection.highlighted, unreachableComputer: unreachableComputer, paused: paused)
     }
 
     private func layout(_ graph: FactoryGraph) -> FactoryGraphLayout {
@@ -139,7 +142,7 @@ struct FactoryTaskGraphView: View {
     }
 
     private func boxes(_ graph: FactoryGraph, _ layout: FactoryGraphLayout) -> some View {
-        FactoryGraphBoxes(graph: graph, layout: layout, tasks: tasks, highlighted: selection.highlighted, id: id,
+        FactoryGraphBoxes(graph: graph, layout: layout, tasks: tasks, highlighted: selection.highlighted, offline: offline, id: id,
                           minWidth: fullScreen ? 0 : width, onTap: tap, onPoint: point,
                           onBackground: { selection.tapBackground() }, onTallest: { tallestBox = $0 })
     }
@@ -211,6 +214,7 @@ struct FactoryGraphBoxes: View {
     let layout: FactoryGraphLayout
     let tasks: [FactoryTask]
     let highlighted: String?
+    let offline: Bool
     /// The prefix of the identifiers.
     let id: String
     let minWidth: CGFloat
@@ -269,12 +273,10 @@ struct FactoryGraphBoxes: View {
     private func boxButton(_ box: FactoryGraph.Box, size: CGSize, dim: Bool) -> some View {
         let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
         let task = tasks.last { $0.ref == box.id }, isFold = box.kind != .task
-        let dot = box.needsYou ? Theme.blocked : box.kind == .doneFold ? Theme.done
-            : box.isDashed ? Theme.idle : FactoryTaskView.stageColor(task?.stage ?? "")
         return Button { onTap(box, focused == box.id) } label: {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 5) {
-                    Circle().fill(dot).frame(width: dotSize, height: dotSize)
+                    Circle().fill(offline ? Theme.dash : box.tone.color).frame(width: dotSize, height: dotSize)
                     Text(isFold ? "\(box.taskRefs.count) \(box.kind == .doneFold ? "done" : "not started")" : box.id)
                         .font(.caption.weight(.bold))
                 }

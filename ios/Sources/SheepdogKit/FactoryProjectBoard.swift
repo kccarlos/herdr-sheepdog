@@ -1,6 +1,6 @@
 import Foundation
 
-/// A task's word and colour: the counts, the bar and the Board's rows say the same
+/// A task's word and colour: the counts, the bar, the Board, the task page and the graph all say the same
 /// (dev/design/0022-ios-factory-pages.md section 4). In the order they are read.
 public enum FactoryTaskStatus: Hashable, Comparable, Sendable {
     case needsYou, blocked, working, ci, paused, waiting
@@ -52,6 +52,26 @@ public enum FactoryTaskStatus: Hashable, Comparable, Sendable {
     }
 }
 
+/// How a step is drawn: a short mark in a task's row, an icon on its page.
+public enum FactoryStepMark: Hashable, Sendable {
+    case done, now(FactoryTaskStatus.Tone), skipped, ended, toCome
+
+    init(state: String, of status: FactoryTaskStatus) {
+        switch state {
+        case "done": self = .done
+        case "now": self = .now(status.tone)
+        case "skipped": self = .skipped
+        case "ended": self = .ended
+        default: self = .toCome
+        }
+    }
+}
+
+extension FactoryTask {
+    /// "split", "dropped" or "closed": how the task ended without a merge.
+    var endedStep: String? { steps.first { $0.state == "ended" }.map { $0.name.trimmed.nonEmpty ?? "ended" } }
+}
+
 extension FactoryProjectHead {
     /// Nothing moves: stopped, or running but nothing can start.
     public var isPaused: Bool { state == .stopped || (state == .running && blocked == true) }
@@ -70,6 +90,8 @@ public struct FactoryProjectBoard {
         public let text: String
         /// How long the agent on it has worked.
         public let time: String?
+        /// One per step; none for a task that is done or not begun.
+        public let marks: [FactoryStepMark]
         public var id: String { task.ref }
         public var ref: String { task.ref }
 
@@ -94,6 +116,7 @@ public struct FactoryProjectBoard {
             text = (words ?? status.word).capitalizedFirst
             time = status == .working && task.runRole != nil
                 ? task.runStartedAt.map { Agent.duration(now.timeIntervalSince($0)) } : nil
+            marks = [.done, .notStarted].contains(status) ? [] : task.steps.map { .init(state: $0.state, of: status) }
         }
     }
 
@@ -110,14 +133,12 @@ public struct FactoryProjectBoard {
     public let activeGroups: [TaskGroup]
     public let notStartedTasks: [Row]
     public let doneTasks: [Row]
-    public let caption: String?
     public let live: Bool
 
     public init(head: FactoryProjectHead, tasks: [FactoryTask], asks: [PendingAction] = [],
-                computerName: String? = nil, live: Bool = false, now: Date = .now) {
+                live: Bool = false, now: Date = .now) {
         openAsks = asks.filter { $0.factory?.project == head.id }
         summary = .init(head: head, coordinatorDialog: nil, coordinatorBlocked: false, openAsks: openAsks.count)
-        caption = summary.caption(computerName: computerName)
         self.live = live
         // As the daemon does: a dropped or split task still holds the ones after it, a closed one does not (flow.UnmetDeps).
         let unfinished = Set(tasks.filter { $0.stage != "done" || $0.steps.contains { ["dropped", "split"].contains($0.name) } }.map(\.ref))
@@ -129,18 +150,9 @@ public struct FactoryProjectBoard {
         activeGroups = groups.map { TaskGroup(status: $0.key, tasks: $0.value) }.sorted { $0.status < $1.status }
     }
 
-    private static let stageOrder = [
-        ("owner_gate", "needs your approval", true), ("owner_answer", "waiting on you", true), ("blocked_or_failed", "blocked", false),
-        ("ci", "waiting on CI", false), ("working", "working", false), ("waiting_on_dep", "waiting on others", false), ("queued", "queued", false)]
-
-    public static func stageLabel(for stage: String) -> String {
-        stage == "done" ? "done" : stageOrder.first { $0.0 == stage }?.1 ?? stage.replacingOccurrences(of: "_", with: " ")
-    }
-
     public var head: FactoryProjectHead { summary.head }
     public var stateWord: String { summary.stateWord }
     public var countsLine: String { summary.countsLine }
-    public var asksHeading: String { "Questions for you · \(openAsks.count) open" }
     public var notStartedFoldLabel: String { "Not started (\(notStartedTasks.count))" }
     public var opensNotStarted: Bool { activeGroups.isEmpty }
     public var doneFoldLabel: String { "Done (\(doneTasks.count))" }
@@ -152,7 +164,6 @@ public struct FactoryProjectBoard {
     public var initialGoalDraft: String { goalUndeliveredNote != nil ? head.goal : "" }
     public var goalActionLabel: String { head.state == .finished ? "Reopen with a new goal" : "New goal" }
     public func goalForm(draft: String) -> FactoryGoalForm { .init(state: head.state, hasFolder: canChangeGoal, draft: draft) }
-    public var stopAccessibilityLabel: String { "Stop this project" }
     public var resumeAccessibilityLabel: String { "Resume this project" }
     /// The engine's alerts that keep a coordinator from starting (flow.Alert.IsStopping, and agents_down).
     private var stopsCoordinator: Bool { ["no_pool", "disk", "consent_prompt", "agents_down"].contains(head.alert?.kind) }
@@ -170,7 +181,7 @@ public struct FactoryProjectBoard {
     }
 
     public var isEmptyTasks: Bool { activeGroups.isEmpty && notStartedTasks.isEmpty && doneTasks.isEmpty }
-    public var emptyTasksHeading: String { "no tasks yet" }
+    public var emptyTasksHeading: String { "No tasks yet" }
     public var emptyTasksDetail: String {
         guard head.state == .running else { return "The coordinator has not planned this project yet." }
         if head.blocked == true { return "Nothing can start until this is solved." }
@@ -225,40 +236,48 @@ public struct FactoryTaskDetail: Equatable, Sendable {
     public struct Step: Identifiable, Equatable, Sendable {
         public let id: Int
         public let name, state: String
+        /// For the current step: what happens now, or what it waits for.
         public let text: String?
+        public let mark: FactoryStepMark
         public var stateWord: String { state == "todo" ? "to come" : state }
         public var accessibilityLabel: String { text.map { "\(name), \(stateWord): \($0)" } ?? "\(name), \(stateWord)" }
     }
 
     public struct LastDecision: Equatable, Sendable {
         public let actorLabel, decision: String
-        public let whyLine: String?
+        public let why: String?
         public let at: Date?
-        public var heading: String { "Last decision" }
-        public var accessibilityLabel: String { [heading, "\(actorLabel): \(decision)", whyLine].compactMap { $0 }.joined(separator: ". ") }
     }
 
-    public let task: FactoryTask
-    public let stageLabel: String
+    public let word: String
+    public let tone: FactoryTaskStatus.Tone
     public let afterLine, runLine, runAccessibilityLabel, roundsLine, brief: String?
     public let steps: [Step]
     public let lastDecision: LastDecision?
-    public let showsWorkerWindowButton = false
-    public var isEmptySteps: Bool { steps.isEmpty }
-    public var emptyStepsMessage: String { "No steps recorded yet." }
 
-    public init(task: FactoryTask, projectName _: String = "", projectState: FactoryProjectState, now: Date = .now) {
-        self.task = task
-        stageLabel = FactoryProjectBoard.stageLabel(for: task.stage)
-        afterLine = task.after.isEmpty ? nil : "after \(task.after.joined(separator: ", "))"
-        roundsLine = task.rounds <= 0 ? nil : "\(task.rounds) review \(task.rounds == 1 ? "round" : "rounds")"
+    public init(task: FactoryTask, in head: FactoryProjectHead, now: Date = .now) {
+        let status = FactoryTaskStatus(task, paused: head.isPaused), why = task.whyWaiting?.trimmed.nonEmpty
+        word = task.endedStep ?? status.word
+        tone = task.endedStep == nil ? status.tone : .quiet
+        afterLine = String(FactoryGraph.phrase("After", task.after).dropFirst(2)).nonEmpty
+        roundsLine = task.rounds > 0 ? "\(task.rounds) review \(task.rounds == 1 ? "round" : "rounds")" : nil
         brief = task.brief?.trimmed.nonEmpty
-        steps = task.steps.enumerated().map { Step(id: $0.offset, name: $0.element.name, state: $0.element.state, text: $0.element.text?.trimmed.nonEmpty) }
+        steps = task.steps.enumerated().map { id, step in
+            var text = step.text?.trimmed.nonEmpty
+            if step.state == "now" {
+                switch status {
+                case .working, .ci: text = text ?? (task.runRole == nil ? why : nil)
+                case .needsYou, .paused: text = status.word
+                default: text = why ?? text
+                }
+            }
+            return Step(id: id, name: step.name, state: step.state, text: text, mark: .init(state: step.state, of: status))
+        }
         lastDecision = task.lastActorDecision.flatMap { e in
-            e.decision?.trimmed.nonEmpty.map { LastDecision(actorLabel: e.by == "owner" ? "you" : e.by, decision: $0, whyLine: e.why?.trimmed.nonEmpty.map { "Why: \($0)" }, at: e.at) }
+            e.decision?.trimmed.nonEmpty.map { LastDecision(actorLabel: e.by == "owner" ? "you" : e.by, decision: $0, why: e.why?.trimmed.nonEmpty, at: e.at) }
         }
         let role = task.runRole?.trimmed.nonEmpty, cli = task.runCLI?.trimmed.nonEmpty
-        if projectState == .running, role != nil || cli != nil || task.runStartedAt != nil {
+        if head.state == .running, !head.isPaused, role != nil || cli != nil || task.runStartedAt != nil {
             let mins = task.runStartedAt.map { Int(max(0, now.timeIntervalSince($0)) / 60) }, model = task.model?.trimmed.nonEmpty
             runLine = [role, cli, model, task.runStartedAt.map { Agent.duration(now.timeIntervalSince($0)) }].compactMap { $0 }.joined(separator: " · ").nonEmpty
             let started = mins.map { "started \($0) \($0 == 1 ? "minute" : "minutes") ago" }

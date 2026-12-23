@@ -96,6 +96,12 @@ extension XCTestCase {
         XCTFail("no \(item) in \(menu)" + (until.map { ", or it never opened \($0)" } ?? ""), file: file, line: line)
     }
 
+    /// Opens a project's settings from the ••• menu of its Board.
+    func openFactorySettings(_ app: XCUIApplication, until: XCUIElement? = nil, file: StaticString = #filePath, line: UInt = #line) {
+        tapMenuItem(app, menu: "factoryProject.menu", item: "factoryProject.settings",
+                    until: until ?? app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'For this project only.'")).firstMatch, file: file, line: line)
+    }
+
     /// Brings `items` (the open menu's item) into the menu's tappable area.
     /// A menu still opening has its items in the tree before UIKit finishes
     /// placing them, so wait briefly first: a drag across the middle of the

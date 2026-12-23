@@ -23,7 +23,7 @@ final class FactorySettingsWordsUITests: UITestCase {
         app.launch()
         showAgentsPane(app)
         tapWhenTappable(scrollToVisible(app, app.descendants(matching: .any)["flock.factory.proj-1"].firstMatch), "notes head")
-        tapWhenTappable(scrollToVisible(app, app.buttons["factoryProject.settings"].firstMatch), "Settings")
+        openFactorySettings(app)
         return app
     }
 

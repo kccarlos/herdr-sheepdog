@@ -17,7 +17,7 @@ extension FactorySettingsUITests {
         let app = launch(host: host)
         showAgentsPane(app)
         tapWhenTappable(scrollToVisible(app, app.descendants(matching: .any)["flock.factory.proj-1"].firstMatch), "notes head")
-        tapWhenTappable(scrollToVisible(app, app.buttons["factoryProject.settings"].firstMatch), "Settings")
+        openFactorySettings(app)
 
         for role in ["coordinator", "worker", "reviewer", "retro", "plan reviewer"] {
             let editButton = scrollToVisible(app, app.buttons["Edit \(role) models"].firstMatch)

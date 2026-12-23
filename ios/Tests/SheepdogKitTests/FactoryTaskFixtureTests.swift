@@ -4,8 +4,9 @@ import XCTest
 
 /// Runs the task page's shared cases (`ios/Tests/Fixtures/factory-task.json`)
 /// through `FactoryTaskDetail`. The herdr-app panel's `model/task.js` runs the
-/// same file under `node --test`, so the phone and the panel word a task the
-/// same way (dev/design/0018-herdr-app.md, section 7, PR 11).
+/// same file under `node --test`, so both read a task's steps, run and last
+/// decision the same way (dev/design/0018-herdr-app.md, section 7, PR 11). The
+/// task's word is the phone's own (dev/design/0022-ios-factory-pages.md section 4).
 final class FactoryTaskFixtureTests: XCTestCase {
     private final class BundleToken {}
 
@@ -17,8 +18,7 @@ final class FactoryTaskFixtureTests: XCTestCase {
     }
 
     private struct Expect: Decodable {
-        var stage: String
-        var after, rounds, run, brief: String?
+        var run, brief: String?
         var steps: [[String]]
         var last: Last?
     }
@@ -35,14 +35,12 @@ final class FactoryTaskFixtureTests: XCTestCase {
             let expect = try JSONDecoder().decode(Expect.self, from: JSONSerialization.data(withJSONObject: try XCTUnwrap(c["expect"])))
             let state = try XCTUnwrap(FactoryProjectState(rawValue: c["state"] as? String ?? ""), name)
             let now = try XCTUnwrap(RFC3339Date.date(from: c["now"] as? String ?? ""), name)
-            let d = FactoryTaskDetail(task: task, projectName: "notes", projectState: state, now: now)
-            XCTAssertEqual(d.stageLabel, expect.stage, name)
-            XCTAssertEqual(d.afterLine, expect.after, name)
-            XCTAssertEqual(d.roundsLine, expect.rounds, name)
+            let head = try DaemonClient.decoder.decode(FactoryProjectHead.self, from: Data(#"{"id":"proj-1","name":"notes","goal":"A notes page","state":"\#(state.rawValue)"}"#.utf8))
+            let d = FactoryTaskDetail(task: task, in: head, now: now)
             XCTAssertEqual(d.runLine, expect.run, name)
             XCTAssertEqual(d.brief, expect.brief, name)
             XCTAssertEqual(d.steps.map { [$0.name, $0.stateWord] }, expect.steps, name)
-            XCTAssertEqual(d.lastDecision.map { Last(actor: $0.actorLabel, decision: $0.decision, why: $0.whyLine) }, expect.last.map { Last(actor: $0.actor, decision: $0.decision, why: $0.why) }, name)
+            XCTAssertEqual(d.lastDecision.map { Last(actor: $0.actorLabel, decision: $0.decision, why: $0.why.map { "Why: \($0)" }) }, expect.last.map { Last(actor: $0.actor, decision: $0.decision, why: $0.why) }, name)
             XCTAssertEqual(d.lastDecision?.at, expect.last?.at.flatMap { RFC3339Date.date(from: $0) }, name)
         }
     }

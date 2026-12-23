@@ -22,7 +22,10 @@ final class FactoryTaskAndGoalUITests: UITestCase {
     /// Tapping a task opens the task view with steps, run role/cli/model, last decision + why,
     /// rounds, brief, VoiceOver labels, dropped task view, empty states, and no worker window.
     func testTapTaskOpensTaskViewWithStepsRunLastDecisionRoundsEmptyAndNoWorkerWindow() throws {
-        let stub = try StubDaemon(.computer(name: "Work Mac", agents: "[]", questions: "[]", factory: Self.runningNotes))
+        func question(_ task: String) -> String {
+            #"{"id":"ask-\#(task)","pane_id":"factory:proj-1","kind":"answer_prompt","agent":"notes","question":"About \#(task)?","summary":"About \#(task)?","factory":{"project":"proj-1","task":"\#(task)","kind":"choice"},"options":[{"index":1,"label":"Yes","default":true},{"index":2,"label":"No"}]}"#
+        }
+        let stub = try StubDaemon(.computer(name: "Work Mac", agents: "[]", questions: "[\(question("T8")),\(question("T11"))]", factory: Self.runningNotes))
         stub.factoryGraphs["proj-1"] = Self.sampleGraph
         let host = try stub.start(); defer { stub.stop() }
 
@@ -32,27 +35,29 @@ final class FactoryTaskAndGoalUITests: UITestCase {
         XCTAssertTrue(app.descendants(matching: .any)["factoryProject.board"].waitForExistence(timeout: 15))
 
         let t8 = scrollToVisible(app, app.buttons["factoryProject.task.T8"].firstMatch)
-        XCTAssertTrue(t8.label.hasPrefix("T8 feat: tags, Sent back from review round 1 · "), t8.label)
+        XCTAssertTrue(t8.label.hasPrefix("T8, feat: tags, Sent back from review round 1, "), t8.label)
         tapWhenTappable(t8, "T8 row")
         XCTAssertTrue(app.descendants(matching: .any)["factoryTask.view"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts["feat: tags"].exists && app.staticTexts["after T6"].exists && app.staticTexts["2 review rounds"].exists)
-        let runLabel = app.descendants(matching: .any)["factoryTask.run"].label
-        XCTAssertTrue(runLabel.contains("worker") && runLabel.contains("codex") && runLabel.contains("gpt-6.2-sol"), runLabel)
+        XCTAssertTrue(app.staticTexts["feat: tags"].exists)
+        XCTAssertTrue(app.buttons["question.ask-T8.option.1"].exists, "the task's own question can be answered here")
+        XCTAssertFalse(app.buttons["question.ask-T11.option.1"].exists, "not another task's")
         XCTAssertFalse(app.descendants(matching: .any)["agentScreen.terminal"].exists || app.buttons["factoryTask.window"].exists, "no worker window in v1")
 
         let step1 = app.descendants(matching: .any)["factoryTask.step.1"].firstMatch
-        XCTAssertTrue(scrollToVisible(app, step1).label.contains("implementing, now: sent back from review round 1; 1 round done"), step1.label)
+        XCTAssertTrue(scrollToVisible(app, step1).label.hasPrefix("implementing, now: sent back from review round 1; 1 round done. Running now: worker, codex, gpt-6.2-sol"), step1.label)
         XCTAssertTrue(scrollToVisible(app, app.descendants(matching: .any)["factoryTask.lastDecision"].firstMatch).exists)
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'the tag index must be case-insensitive'")).firstMatch.exists)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'coordinator · ' AND label CONTAINS ':05'")).firstMatch.exists, "a decision of an earlier day has its time too")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'The tag index must be case-insensitive'")).firstMatch.exists)
         XCTAssertTrue(scrollToVisible(app, app.descendants(matching: .any)["factoryTask.brief"].firstMatch).exists)
+        XCTAssertTrue(app.staticTexts["After T6"].exists)
 
         app.navigationBars.buttons.element(boundBy: 0).tap()
         tapWhenTappable(scrollToVisible(app, app.buttons["factoryProject.doneFold"].firstMatch), "done fold")
         tapWhenTappable(scrollToVisible(app, app.descendants(matching: .any)["factoryProject.task.T9"].firstMatch), "T9 dropped row")
         XCTAssertTrue(app.descendants(matching: .any)["factoryTask.view"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'ended without merging'")).firstMatch.exists)
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'owner said to skip the export'")).firstMatch.exists)
-        XCTAssertFalse(app.descendants(matching: .any)["factoryTask.run"].exists)
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'ended without merging'")).firstMatch.exists)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Owner said to skip the export'")).firstMatch.exists)
+        XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Running now'")).firstMatch.exists)
 
         app.navigationBars.buttons.element(boundBy: 0).tap()
         scrollToTop(app)
@@ -84,10 +89,8 @@ final class FactoryTaskAndGoalUITests: UITestCase {
         tapWhenTappable(scrollToVisible(app, app.descendants(matching: .any)["flock.factory.proj-1"].firstMatch), "stopped notes head")
         XCTAssertTrue(app.descendants(matching: .any)["factoryProject.board"].waitForExistence(timeout: 15))
 
-        let newGoalBtn = app.buttons["factoryProject.newGoal"].firstMatch
-        XCTAssertEqual(newGoalBtn.label, "New goal")
-        tapWhenTappable(newGoalBtn, "New goal")
-        XCTAssertTrue(app.descendants(matching: .any)["factoryProject.goalSheet"].waitForExistence(timeout: 10))
+        let goalSheet = app.descendants(matching: .any)["factoryProject.goalSheet"].firstMatch
+        tapMenuItem(app, menu: "factoryProject.menu", item: "factoryProject.newGoal", until: goalSheet)
         let submit = app.buttons["factoryProject.goal.submit"].firstMatch
         XCTAssertEqual(submit.label, "Start with this goal")
         XCTAssertFalse(submit.isEnabled, "empty goal disables submit")
@@ -112,12 +115,12 @@ final class FactoryTaskAndGoalUITests: UITestCase {
             stub?.factoryState = #"[{"id":"proj-1","name":"notes","goal":"Add keyboard shortcuts","state":"running","counts":{"working":1,"done":1},"folder":"~/code/notes"}]"#
             return (200, #"{"ok":true,"device_id":"dev-1"}"#)
         }
-        tapWhenTappable(newGoalBtn, "New goal again")
+        tapMenuItem(app, menu: "factoryProject.menu", item: "factoryProject.newGoal", until: goalSheet)
         typeWhenFocused(app.descendants(matching: .any)["factoryProject.goal.field"].firstMatch, "Add keyboard shortcuts")
         tapWhenTappable(submit, "Start with this goal")
 
         XCTAssertTrue(app.staticTexts["Add keyboard shortcuts"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.buttons["factoryProject.stop"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.descendants(matching: .any)["Running, Work Mac"].waitForExistence(timeout: 10))
         XCTAssertFalse(resumeRefusal.exists, "moving to running clears stale Resume start-check refusal")
         XCTAssertTrue(stub.startBodies().contains { $0.contains("~/code/notes") && $0.contains("Add keyboard shortcuts") })
 
@@ -151,7 +154,7 @@ final class FactoryTaskAndGoalUITests: UITestCase {
         }
         tapWhenTappable(submit, "Reopen with dark mode")
         XCTAssertTrue(app.staticTexts["Add dark mode"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.buttons["factoryProject.stop"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.descendants(matching: .any)["Running, Work Mac"].waitForExistence(timeout: 10))
         XCTAssertTrue(stub.startBodies().contains { $0.contains("~/code/notes") && $0.contains("Add dark mode") })
     }
 }
