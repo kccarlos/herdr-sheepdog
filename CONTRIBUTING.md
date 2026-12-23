@@ -60,7 +60,7 @@ To build onto a device under your own Apple team, see [ios/README.md](ios/README
 - Logic goes in `ios/Sources/SheepdogKit` with a unit test. A flow the user sees gets an XCUITest, without a daemon when it can (`ios/Tests/SheepdogUITests/StubDaemon.swift`).
 - **Design the unhappy paths.** A new screen needs its empty state and its error states with a plain fix, and it must work in dark mode, at the largest Dynamic Type size and on a small iPhone.
 - **Open the PR as a draft** (`gh pr create --draft`) and mark it ready after its reviews: a draft runs only the smoke tests, and the full suite needs nine of GitHub's scarce Macs ([tiers](dev/guides/ci.md#the-apps-tiers)).
-- App releases are `ios-v*` tags; plain `v*` tags are daemon releases ([release.md](dev/guides/release.md)).
+- A release is two tags with one version number: `ios-v*` for the iPhone and iPad app, `v*` for the daemon and the Mac app ([release.md](dev/guides/release.md)).
 
 ## License
 
