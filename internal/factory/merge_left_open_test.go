@@ -39,6 +39,12 @@ func TestMergeLeftOpenWakeCanBeRetried(t *testing.T) {
 				return n
 			}
 			l.pass() // the merge is accepted; GitHub still reads open
+			l.pass()
+			// A wake left from an earlier commit does not allow a retry of this one.
+			l.edit(func(s *flow.State) {
+				a := &s.Tasks[0].Attempts[0]
+				a.Acts = append(a.Acts, flow.Act{Key: flow.AskWake + "@merge_open@0ld", Result: "done", At: now})
+			})
 			l.report("tok-coord", "task", `{"action":"retry","task":"T1","why":"early"}`, "nothing_to_retry")
 			now = now.Add(wait)
 			l.pass()

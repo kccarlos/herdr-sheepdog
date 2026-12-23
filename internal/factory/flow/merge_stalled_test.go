@@ -27,4 +27,20 @@ func TestN41MergedButStillOpenWakesCoordinator(t *testing.T) {
 	check("still open", wake)
 	a.Acts = append(a.Acts, Act{Key: wake[0], Result: "done", At: in.Now})
 	check("already woken", nil)
+	a.Acts = append(a.Acts, Act{Key: AskRetry, Result: "done", At: in.Now})
+	// Neither the merge from before the retry nor a failed one since is left open.
+	quiet := func(step string) {
+		t.Helper()
+		if d := mergeLeftOpen(in, "wait"); len(d.Asked) != 0 {
+			t.Fatalf("%s: asked %v, want nothing", step, d.Asked)
+		}
+	}
+	quiet("retried, not asked again yet")
+	n := len(a.Acts)
+	a.Acts = append(a.Acts, Act{Key: "merge@c1", Result: "failed", At: in.Now})
+	in.Now = in.Now.Add(grace)
+	quiet("the second ask failed")
+	a.Acts = append(a.Acts[:n], Act{Key: "merge@c1", Result: "done", At: in.Now})
+	in.Now = in.Now.Add(grace)
+	check("still open after a retry", wake)
 }
