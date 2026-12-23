@@ -457,3 +457,34 @@ func TestGrokOptionsArePickedByTheirDigit(t *testing.T) {
 		t.Errorf("tap on 4 sent %v", got)
 	}
 }
+
+// A spoken yes answers only the question still on the screen: after the screen
+// moved to another folder's question nothing is pressed, the new one is read out
+// by the folder's name (the card keeps the path), and the next yes answers it.
+func TestBareYesNeverAnswersAQuestionThatChanged(t *testing.T) {
+	h := newHarness(t)
+	h.addAgent("w5:p1", "auth", "grok", herdr.StateWorking)
+	h.block("w5:p1", "grok-trust.screen.txt")
+	first, _ := h.pending()
+	if !strings.Contains(first.SpokenSummary, "trust the folder demo") {
+		t.Errorf("spoken = %q", first.SpokenSummary)
+	}
+	if !strings.Contains(first.Question, "/users/demo/Documents/demo") && !strings.Contains(first.Question, "/Users/demo/Documents/demo") {
+		t.Errorf("card question = %q", first.Question)
+	}
+	h.srv.SetScreen("w5:p1", strings.Replace(fixture(t, "grok-trust.screen.txt"), "/Users/demo/Documents/demo", "/Users/demo/Documents/other", 1))
+	res := h.say("yes")
+	if got := h.sendKeysRequests(); len(got) != 0 {
+		t.Errorf("pressed %v", got)
+	}
+	if !strings.Contains(res.Spoken, "pressed nothing") {
+		t.Errorf("reply = %q", res.Spoken)
+	}
+	if said := strings.Join(h.pushTexts(), " | "); !strings.Contains(said, "the folder other") {
+		t.Errorf("the new question was not read out: %q", said)
+	}
+	h.say("yes")
+	if got := h.sendKeysRequests(); len(got) != 1 || got[0] != [2]string{"w5:p1", "y"} {
+		t.Errorf("the next yes sent %v", got)
+	}
+}

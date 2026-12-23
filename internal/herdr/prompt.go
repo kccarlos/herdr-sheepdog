@@ -1,6 +1,7 @@
 package herdr
 
 import (
+	"path"
 	"regexp"
 	"slices"
 	"strconv"
@@ -158,9 +159,9 @@ type Prompt struct {
 	// whose label starts with "No".
 	YesKeys []string
 	NoKeys  []string
-	// ByNumber: an option is picked by its Number, the digit on the screen,
-	// not by its place in the list (Grok Build's digits skip).
-	ByNumber bool
+
+	ByNumber bool // picked by the screen's digit, not by place (Grok Build)
+	Folder   string
 }
 
 // Answers are the options that answer the question: Options without the
@@ -444,12 +445,8 @@ func (p *Prompt) setYesNo() {
 //	┃  3 (●) Yes, proceed
 //	┃  4 (○) No, reject (type to add feedback)
 //
-// A digit chooses its row; the digits skip, and a short terminal scrolls the
-// first ones away. "┆" goes on with the line above, "·" standing for the space
-// it wrapped at. live is true for any such box; p has Options only when every
-// row of it is one of these and whole. Anything else (a collapsed command, a
-// box without one, a wrapped or cut row, feedback being typed) is answered in
-// the terminal: nobody approves what they cannot see.
+// Digits skip; "┆" goes on with the line above, "·" for the space it wrapped at.
+// p has Options only for a box read whole: nobody approves what they cannot see.
 func parseGrokAsk(lines []string) (p Prompt, live bool) {
 	// A wide terminal draws a list of sessions left of the box.
 	if slices.ContainsFunc(lines, reGrokBeside.MatchString) {
@@ -460,6 +457,7 @@ func parseGrokAsk(lines []string) (p Prompt, live bool) {
 			}
 		}
 	}
+	p.Default = -1 // none when the cursor is on the row without a digit
 	end := len(lines)
 	for end > 0 && !reGrokRow.MatchString(lines[end-1]) {
 		end--
@@ -540,10 +538,7 @@ func parseGrokAsk(lines []string) (p Prompt, live bool) {
 	return p, true
 }
 
-// parseGrokTrust reads Grok Build's question about a new folder: its rows are
-// chosen with a letter, not a number. It takes the whole screen, since the
-// question stands in the middle and only the version line at the bottom. p has
-// Options only when the question names its folder.
+// parseGrokTrust reads the new-folder question; no Options unless it names one.
 func parseGrokTrust(lines []string) (p Prompt, live bool) {
 	var after []string // what stands below the question, blank lines left out
 	below := 0
@@ -567,7 +562,7 @@ func parseGrokTrust(lines []string) (p Prompt, live bool) {
 		!strings.HasPrefix(after[1], "Grok Build may run") {
 		return Prompt{}, true
 	}
-	p.Question = "Do you trust the contents of " + after[0] + "?"
+	p.Question, p.Folder = "Do you trust the contents of "+after[0]+"?", after[0]
 	p.setYesNo()
 	return p, true
 }
@@ -642,6 +637,10 @@ func (p Prompt) Summary(alias string) string { return p.SummaryIn(alias, false) 
 func (p Prompt) SummaryIn(alias string, zh bool) string {
 	cmd := spokenCommand(p.Command)
 	switch {
+	case zh && p.Folder != "":
+		return alias + " 在问是否信任文件夹 " + path.Base(p.Folder) + "。"
+	case p.Folder != "":
+		return alias + " asks whether to trust the folder " + path.Base(p.Folder) + "."
 	case zh && p.Command != "" && cmd != "":
 		return alias + " 请求运行 " + cmd + "。"
 	case zh && p.Command != "":

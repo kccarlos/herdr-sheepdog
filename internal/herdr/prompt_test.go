@@ -733,6 +733,10 @@ func TestParseGrokAsk(t *testing.T) {
 			t.Errorf("%s: options = %+v, asks = %v; want a question without options", name, p.Options, herdr.BoxAsks(s))
 		}
 	}
+	onFree := edit(edit(box, "3 (●)", "3 (○)"), "    (○) Yes, and", "    (●) Yes, and")
+	if p, ok := herdr.ParsePrompt(onFree); !ok || p.Default != -1 {
+		t.Errorf("cursor on the row without a digit: default %d, %v; want none", p.Default, ok)
+	}
 	if p, ok := herdr.ParsePrompt(box + "  ╭────────╮\n  │ ❯      │\n  ╰────────╯\n"); ok {
 		t.Errorf("quoted above Grok's input: parsed as %+v, want no prompt", p)
 	}
