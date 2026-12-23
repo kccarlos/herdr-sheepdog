@@ -1349,7 +1349,6 @@ function renderApprovals() {
 function applyStateSnapshot(data) {
   if (!data || typeof data !== 'object') return;
   state.appState = data;
-  for (const a of data.agents || []) delete state.notStarted?.[a.pane_id]; // it runs after all
   applyUpdateBanner(document, data.update);
   if (data.version) buildReloader.noteVersion(data.version);
   renderApprovals();
