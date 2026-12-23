@@ -59,7 +59,8 @@ is done. On a wide window the conversation is beside it.
 - **Spaces**, also under **+**: every folder that is open in herdr, with its
   agents. In a space you can start an agent, run or save a command, open another
   worktree of the repository, and rename or close the space. Commands need
-  **Shell from your phone** turned on in Setup; a space with an agent at work cannot be closed.
+  **Shell from your phone** turned on in Setup. A space with an agent at work
+  cannot be closed.
 - **Start a plan** that [Claude Code or your AI personal assistant](commands.md#hand-over-a-plan)
   handed over: open it under **A plan for you**, read it, pick how to run it and
   press **Start**, or **Decline**. A browser on this computer must be paired for
