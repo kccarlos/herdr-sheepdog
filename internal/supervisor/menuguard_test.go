@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/herdr"
+	"github.com/kccarlos/herdr-sheepdog/internal/state"
 )
 
 // Tier-3 bench 2026-10-03, finding 4 (safety): herdr reported Codex's
@@ -181,6 +182,124 @@ func TestMenuGuardAfterADecline(t *testing.T) {
 			}
 			if h.log.count("supervisor.menu_gone_after_decline") != 1 {
 				t.Error("supervisor.menu_gone_after_decline not logged")
+			}
+		})
+	}
+}
+
+// Words typed in the agent window get the same look at the screen as words
+// from the voice: with a menu open that herdr does not report as blocked
+// nothing is typed, and the answer names one next step.
+func TestWindowPromptNotTypedIntoAMenu(t *testing.T) {
+	for _, c := range []struct {
+		name, kind, screen string
+		state              herdr.State
+	}{
+		{"codex update menu", "codex", "codex-update-menu.screen.txt", herdr.StateIdle},
+		{"claude permission while working", "claude", "claude-permission-prompt.screen.txt", herdr.StateWorking},
+		{"unnumbered dialog", "claude", "claude-trust-dialog.screen.txt", herdr.StateIdle},
+		{"agy approval", "agy", "agy-approval-prompt.screen.txt", herdr.StateWorking},
+		{"an agent Sheepdog does not know", "newcomer", "codex-approval-prompt.screen.txt", herdr.StateIdle},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			h := newHarness(t)
+			h.addAgent("w5:p1", "auth", c.kind, c.state)
+			h.srv.SetScreen("w5:p1", fixture(t, c.screen))
+			res, err := h.sup.WindowPrompt(context.Background(), "w5:p1", "Run the shop tests.")
+			if !errors.Is(err, ErrMenuOnScreen) {
+				t.Fatalf("err = %v, want ErrMenuOnScreen", err)
+			}
+			if want := "auth is waiting at a prompt, so nothing was typed. Answer it in its window, then send again."; res.Spoken != want {
+				t.Errorf("spoken = %q, want %q", res.Spoken, want)
+			}
+			if got := h.promptRequests(); len(got) != 0 {
+				t.Errorf("agent.prompt = %v, want nothing typed", got)
+			}
+			if row, _ := h.store.Get("w5:p1"); row.CurrentTask != "" {
+				t.Errorf("current task = %q, want none for words that were not sent", row.CurrentTask)
+			}
+		})
+	}
+}
+
+// No false refusal: with no menu open, or a screen that cannot be read, the
+// words go through.
+func TestWindowPromptTypedWithoutAMenu(t *testing.T) {
+	const unreadable = "unreadable"
+	for _, c := range []struct{ name, kind, screen string }{
+		{"claude idle", "claude", fixture(t, "claude-idle.screen.txt")},
+		{"claude after an approval", "claude", fixture(t, "claude-after-approval.screen.txt")},
+		{"codex working", "codex", fixture(t, "codex-working.screen.txt")},
+		{"codex after a decline", "codex", fixture(t, "codex-declined-esc.screen.txt")},
+		{"agy idle", "agy", "Done.\n\n────────\n>\n────────\n? for shortcuts"},
+		{"a list the user sent", "codex", "› 1. Fix the test\n  2. Update the docs\n\n• Done.\n\n› Ask Codex to do anything\n"},
+		{"an agent Sheepdog does not know", "newcomer", "1. Built\n2. Tested\n\nnewcomer> "},
+		{"a screen that cannot be read", "claude", unreadable},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			h := newHarness(t)
+			h.addAgent("w5:p1", "auth", c.kind, herdr.StateIdle)
+			h.srv.SetScreen("w5:p1", c.screen)
+			if c.screen == unreadable {
+				h.sup.herdr = &interceptHerdr{Herdr: h.sup.herdr, onRead: func(context.Context, string, herdr.ReadSource, int) (herdr.ReadResult, error) {
+					return herdr.ReadResult{}, errors.New("no screen")
+				}}
+			}
+			if _, err := h.sup.WindowPrompt(context.Background(), "w5:p1", "Run the shop tests."); err != nil {
+				t.Fatal(err)
+			}
+			if got := h.promptRequests(); len(got) != 1 {
+				t.Errorf("agent.prompt = %v, want the words once", got)
+			}
+		})
+	}
+}
+
+// OpenCode, 2026-12-22: herdr reports it as unknown, so "no, do not run
+// that" was typed under its permission box and Enter chose "Allow once".
+// With the state unknown, words go in only at an input line, from the
+// window and from the voice alike.
+func TestUnknownStateNeedsAnInputLine(t *testing.T) {
+	for _, c := range []struct {
+		name, screen string
+		typed        bool
+	}{
+		{"permission box", "opencode-permission.screen.txt", false},
+		{"dialog over the input", "opencode-dialog.screen.txt", false},
+		{"unreadable", "", false},
+		{"done", "opencode-done.screen.txt", true},
+		{"working", "opencode-working.screen.txt", true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			h := newHarness(t)
+			h.addAgent("w5:p1", "auth", "opencode", herdr.StateIdle)
+			if _, err := h.store.Update("w5:p1", func(a *state.Agent) { a.State = herdr.StateUnknown }); err != nil {
+				t.Fatal(err)
+			}
+			if c.screen != "" {
+				h.srv.SetScreen("w5:p1", fixture(t, c.screen))
+			} else {
+				h.sup.herdr = &interceptHerdr{Herdr: h.sup.herdr, onRead: func(context.Context, string, herdr.ReadSource, int) (herdr.ReadResult, error) {
+					return herdr.ReadResult{}, errors.New("no screen")
+				}}
+			}
+			res, werr := h.sup.WindowPrompt(context.Background(), "w5:p1", "No, do not run that.")
+			_, verr := brainHost{s: h.sup}.Prompt(context.Background(), "w5:p1", "No, do not run that.")
+			if c.typed {
+				if werr != nil || verr != nil || len(h.promptRequests()) != 2 {
+					t.Fatalf("window err = %v, voice err = %v, sent %v; want both sent", werr, verr, h.promptRequests())
+				}
+				return
+			}
+			if !errors.Is(werr, ErrNoInputLine) || !errors.Is(verr, ErrNoInputLine) {
+				t.Fatalf("window err = %v, voice err = %v, want ErrNoInputLine", werr, verr)
+			}
+			want := "I can't tell whether auth is ready for words, so nothing was typed. Answer it in its terminal."
+			if res.Spoken != want || !strings.Contains(verr.Error(), strings.TrimSuffix(want, ".")) {
+				t.Errorf("window = %q, voice = %q, want %q", res.Spoken, verr, want)
+			}
+			if got := h.promptRequests(); len(got) != 0 {
+				t.Errorf("agent.prompt = %v, want nothing typed", got)
 			}
 		})
 	}

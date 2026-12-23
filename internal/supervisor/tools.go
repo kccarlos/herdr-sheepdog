@@ -329,19 +329,28 @@ func (s *Supervisor) unconfirmedSend(ctx context.Context, row state.Agent, text,
 // pane's screen shows a menu or prompt (menuOnScreen).
 var ErrMenuOnScreen = errors.New("menu on screen")
 
-// menuOnScreen reads the pane before an instruction is typed. Tier-3
+// ErrNoInputLine is words not typed to an agent in an unknown state, with no input line on its screen.
+var ErrNoInputLine = errors.New("no input line on screen")
+
+func noInputLine(name string) string {
+	return "I can't tell whether " + name + " is ready for words, so nothing was typed. Answer it in its terminal."
+}
+
+// openMenu reads the pane before words are typed into it: by the voice
+// (menuOnScreen) or in the agent window (WindowPrompt). Tier-3
 // bench 2026-10-03, finding 4: herdr reported Codex's "update available"
 // menu as idle, the instruction was typed into it, and the Enter that
 // ends every typed instruction chose "Update now": Codex ran its
 // installer. Whatever a menu looks like — an approval prompt, a CLI's
 // own update, "what's new" or model picker screen — ParsePrompt sees a
 // cursor on one of two or more options at the end of the screen. Then
-// nothing is typed. On a pane herdr reports blocked the menu becomes the
+// nothing is typed. By voice, on a pane herdr reports blocked the menu becomes the
 // pending question (as reportBlocked does after agent_blocked); on any
 // other pane the fact goes back to the orchestrator, which decides what to tell
 // the user (supervisor.instruction_blocked_by_menu). A screen that cannot
 // be read does not stop the instruction: herdr's own agent_blocked
-// refusal still stands behind it.
+// refusal still stands behind it. That refusal needs a known state: with an
+// unknown one the screen must show an input line (herdr.TakesText).
 //
 // Campaign D N6: right after the user declined a prompt, the old menu
 // may still be drawn (the tier-1 sim kept it; a real CLI may not have
@@ -350,31 +359,42 @@ var ErrMenuOnScreen = errors.New("menu on screen")
 // pane the screen is read once more after declineRecheckDelay; if the
 // menu is gone the instruction goes, and if the declined menu is still
 // there the orchestrator is told exactly that — it may be a stale picture —
-// instead of a bare "showing a menu".
-func (s *Supervisor) menuOnScreen(ctx context.Context, row state.Agent) (voice.ToolResult, error, bool) {
-	prompt, ok := s.menuOf(ctx, row.PaneID)
-	if !ok {
-		return voice.ToolResult{}, nil, false
+// instead of a bare "showing a menu" (declined).
+func (s *Supervisor) openMenu(ctx context.Context, row state.Agent) (prompt herdr.Prompt, declined *declineMark, err error) {
+	if prompt, err = s.menuOf(ctx, row); !errors.Is(err, ErrMenuOnScreen) {
+		return prompt, nil, err
 	}
 	if s.blockedNow(ctx, row.PaneID) {
-		return s.pendingFromPrompt(ctx, row, prompt), herdr.ErrAgentBlocked, true
+		return prompt, nil, herdr.ErrAgentBlocked
 	}
 	s.mu.Lock()
-	mark, declined := s.declined[row.PaneID]
+	mark, has := s.declined[row.PaneID]
 	s.mu.Unlock()
-	since := s.cfg.Now().Sub(mark.at)
-	declined = declined && since <= declineRecheckWindow
-	if declined {
+	if has && s.cfg.Now().Sub(mark.at) <= declineRecheckWindow {
+		declined = &mark
 		select {
 		case <-ctx.Done():
 		case <-time.After(declineRecheckDelay):
 		}
-		if prompt, ok = s.menuOf(ctx, row.PaneID); !ok {
+		if prompt, err = s.menuOf(ctx, row); err == nil {
 			s.log.Log(logSource, "supervisor.menu_gone_after_decline", row.PaneID, map[string]any{"agent": aliasOr(row.Alias)})
-			return voice.ToolResult{}, nil, false
 		}
 	}
+	return prompt, declined, err
+}
+
+// menuOnScreen refuses an instruction while a menu is open (openMenu).
+func (s *Supervisor) menuOnScreen(ctx context.Context, row state.Agent) (voice.ToolResult, error, bool) {
+	prompt, declined, err := s.openMenu(ctx, row)
 	alias := aliasOr(state.Say(row))
+	switch {
+	case err == nil:
+		return voice.ToolResult{}, nil, false
+	case errors.Is(err, herdr.ErrAgentBlocked):
+		return s.pendingFromPrompt(ctx, row, prompt), err, true
+	case errors.Is(err, ErrNoInputLine):
+		return voice.ToolResult{Spoken: noInputLine(alias), Scheduling: voice.UrgencyInterrupt}, err, true
+	}
 	var labels []string
 	for _, o := range prompt.Answers() {
 		labels = append(labels, fmt.Sprintf("%q", o.Label))
@@ -384,9 +404,9 @@ func (s *Supervisor) menuOnScreen(ctx context.Context, row state.Agent) (voice.T
 		fact += ", " + fmt.Sprintf("%q", q)
 	}
 	fact += ", with the options " + strings.Join(labels, ", ") + "; nothing was typed."
-	stale := declined && sameQuestion(s.cfg.Redactor.String(prompt.Phrase()), mark.question)
+	stale := declined != nil && sameQuestion(s.cfg.Redactor.String(prompt.Phrase()), declined.question)
 	if stale {
-		fact += fmt.Sprintf(" It is the menu the user declined %d s ago, still on screen after the decline was sent: it may be a stale picture that has not redrawn, and herdr reports %s %s, not blocked.", int(since.Seconds()), alias, row.State)
+		fact += fmt.Sprintf(" It is the menu the user declined %d s ago, still on screen after the decline was sent: it may be a stale picture that has not redrawn, and herdr reports %s %s, not blocked.", int(s.cfg.Now().Sub(declined.at).Seconds()), alias, row.State)
 	}
 	s.log.Log(logSource, "supervisor.instruction_blocked_by_menu", row.PaneID, map[string]any{
 		"agent": aliasOr(row.Alias), "state": string(row.State), "question": prompt.Question, "options": labels, "after_decline": stale,
@@ -409,13 +429,16 @@ const (
 	declineRecheckDelay  = 500 * time.Millisecond
 )
 
-// menuOf reads the pane and parses a menu at its end.
-func (s *Supervisor) menuOf(ctx context.Context, paneID string) (herdr.Prompt, bool) {
-	read, err := s.herdr.Read(ctx, paneID, herdr.SourceRecentUnwrapped, s.cfg.ReadLines)
-	if err != nil {
-		return herdr.Prompt{}, false
+// menuOf reads the pane and parses a menu at its end (ErrMenuOnScreen).
+func (s *Supervisor) menuOf(ctx context.Context, row state.Agent) (herdr.Prompt, error) {
+	read, err := s.herdr.Read(ctx, row.PaneID, herdr.SourceRecentUnwrapped, s.cfg.ReadLines)
+	if prompt, open := herdr.OpenMenu(read.Text); err == nil && open {
+		return prompt, ErrMenuOnScreen
 	}
-	return herdr.ParsePrompt(read.Text)
+	if known := row.State != "" && row.State != herdr.StateUnknown; known || err == nil && herdr.TakesText(read.Text) {
+		return herdr.Prompt{}, nil
+	}
+	return herdr.Prompt{}, ErrNoInputLine
 }
 
 // sameQuestion reports whether two prompt questions read the same

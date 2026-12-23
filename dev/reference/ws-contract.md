@@ -1287,7 +1287,9 @@ run on that machine, not on the daemon's.
     `400`). Text is trimmed, non-empty, at most 64 KB (a pasted log or
     file reaches the agent whole). The agent's `current_task`, and the
     orchestrator's note below, get its first 600 bytes. An agent waiting at an approval or
-    question prompt refuses a prompt: `409` with the reason.
+    question prompt refuses a prompt: `409` with the reason, also when only
+    its screen shows the prompt, or herdr does not know the agent's state and
+    the screen shows no input line.
   - `{"keys": ["enter"]}` — up to 8 keys from the allow-list `enter`,
     `esc`, `ctrl+c`, `1`…`9`, `up`, `down`, `tab` (anything else is
     `400`), sent as one `pane.send_keys`.

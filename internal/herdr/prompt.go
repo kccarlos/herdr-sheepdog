@@ -24,6 +24,7 @@ import (
 const (
 	promptTailLines      = 40
 	promptQuestionLines  = 12
+	inputTailLines       = 14 // how far from the end an input line may stand
 	promptCommandWords   = 4
 	promptMaxOptionLabel = 200
 	// promptMaxOptionDescription caps the description an option may carry
@@ -60,6 +61,15 @@ var (
 	// then the label (Claude Code 2.1.288's trust dialog draws
 	// "❯ No, exit" over "  Yes, I trust this folder", agy "> Yes, …").
 	reCursorRow = regexp.MustCompile(`^(\s*)([›❯>])\s+(\S.*?)\s*$`)
+	// reInputLine is an input line, empty or not (Claude Code's has a no-break
+	// space), reMarker one that may stand in a box, reInputBox the closing edge of
+	// OpenCode's input, reEdge a blank line, rule or box edge, reOverlay the title
+	// row of a dialog drawn over the screen ("Goal    esc").
+	reInputLine = regexp.MustCompile(`^ ?[›❯>](?:[\s\x{00a0}]|$)`)
+	reMarker    = regexp.MustCompile(`^\s*[│┃]?\s*[›❯>](?:[\s\x{00a0}]|$)`)
+	reInputBox  = regexp.MustCompile(`^\s*╹▀+\s*$`)
+	reEdge      = regexp.MustCompile(`^[\s─━]*$|^\s*[╭╰┌└][─━]`)
+	reOverlay   = regexp.MustCompile(`\S.*\s{3}esc\s*$`)
 	// reEnterFooter is the footer of Codex 0.166's "Folder access" dialog
 	// ("enter continue · esc back"): its digits only move the cursor.
 	reEnterFooter = regexp.MustCompile(`(?i)^\s*enter\s+continue\b`)
@@ -228,6 +238,47 @@ func ParsePrompt(screen string) (Prompt, bool) {
 		p.YesKeys = opts[p.Default].Keys
 	}
 	return p, true
+}
+
+// OpenMenu is ParsePrompt for a screen about to be typed into. An open menu
+// replaces the agent's input line, so options above an input line are
+// conversation (a list the user sent, a menu the agent quoted).
+func OpenMenu(screen string) (Prompt, bool) {
+	p, ok := ParsePrompt(screen)
+	if !ok {
+		return Prompt{}, false
+	}
+	lines := tailLines(screen, promptTailLines)
+	_, _, _, numbered := findOptions(lines)
+	for _, line := range slices.Backward(lines) {
+		// The cursor row comes first: it can look like an input line.
+		if m := reOption.FindStringSubmatch(line); m != nil && m[1] != "" || !numbered && reCursorRow.MatchString(line) {
+			break
+		}
+		if reInputLine.MatchString(line) {
+			return Prompt{}, false
+		}
+	}
+	return p, true
+}
+
+// TakesText reports whether the screen shows an agent's input line near its
+// end, for an agent whose state is not known. It goes by structure: a menu row
+// has another row beside it, and a dialog replaces the input or lies over it.
+func TakesText(screen string) bool {
+	lines := strings.Split("\n"+strings.TrimRight(screen, " \t\r\n")+"\n", "\n")
+	lines = lines[max(0, len(lines)-promptTailLines):]
+	if _, open := OpenMenu(screen); open || slices.ContainsFunc(lines, reOverlay.MatchString) {
+		return false
+	}
+	for i := max(1, len(lines)-inputTailLines); i < len(lines)-1; i++ {
+		above, line, below := lines[i-1], lines[i], lines[i+1]
+		empty := strings.TrimSpace(line) == "" && strings.Contains(above, "──") && strings.Contains(below, "──") // pi's
+		if reInputBox.MatchString(line) || reEdge.MatchString(above) && reEdge.MatchString(below) && (empty || reMarker.MatchString(line)) {
+			return true
+		}
+	}
+	return false
 }
 
 // parseOmpAsk reads omp's (oh-my-pi) Ask form when it is the last box on the
