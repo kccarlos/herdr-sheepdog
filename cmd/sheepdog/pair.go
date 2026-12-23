@@ -411,15 +411,16 @@ var stdoutIsTerminal = func(w io.Writer) bool {
 	return ok && isTerminal(f)
 }
 
-// printPairCompact is the code with a one-line title and
-// the addresses, one per line.
+// printPairCompact is the code with a one-line title and the addresses.
 func printPairCompact(w io.Writer, code string, addrs []pair.Address, expires string) int {
 	fprintln(w, "Have the Sheepdog app? Scan it there. If not, use the phone's camera:")
 	_, _ = io.WriteString(w, code)
 	fprintln(w, wrapText(pair.Explain(addrs), 68))
+	var hosts []string
 	for _, a := range addrs {
-		fprintln(w, pair.HostPort(a.URL))
+		hosts = append(hosts, pair.HostPort(a.URL))
 	}
+	fprintln(w, wrapText(strings.Join(hosts, " "), 68)) // a line each does not fit the plugin's popup
 	fprintf(w, "Works once, until %s.\n", expires)
 	return 0
 }
