@@ -1155,7 +1155,7 @@ answer a question by tap. All three need a paired device under "Auth".
   1 000) older than `before` (omit it for the newest page); pass
   `next_before` as the next `before` to page back, until it is `null`.
   Each item is `{id, ts, kind, text, via?, agent?, urgency?, pending_id?,
-  options?, answered?, answer?, resolution?, subkind?, reason?, version?,
+  options?, answered?, answered_at?, answer?, resolution?, subkind?, reason?, version?,
   card_id?, card?}`
   with `kind`:
   - `shepherd` — what the user said (voice transcript fragments
@@ -1166,8 +1166,8 @@ answer a question by tap. All three need a paired device under "Auth".
     and the `agent` it is about;
   - `approval` — a worker's approval prompt: `text` its summary,
     `agent`, `pending_id`, `options` `[{index, label, keys, default}]`,
-    `answered`, `answer` and `via` (`tap`, `fast_path`, `brain`) once
-    answered, `resolution` `open` | `confirmed` | `expired` |
+    `answered`, `answered_at`, `answer` and `via` (`tap`, `fast_path`,
+    `brain`) once answered, `resolution` `open` | `confirmed` | `expired` |
     `cancelled` | `replaced`; once closed unanswered, `reason` says how:
     `expired`, `replaced`, or the cancel reason (`prompt_gone`,
     `agent_exited`, `pane_closed`, `closed`, `brain_interrupt`; absent on
@@ -1243,6 +1243,11 @@ answer a question by tap. All three need a paired device under "Auth".
   the agent left the question some other way (answered at the computer,
   cancelled). Each agent also carries `title`, its own session title
   (Claude Code's, Codex's thread name) when it has one.
+- **Another computer.** An agent on a computer added to herdr carries
+  `computer`, its name; the spoken name ends in it too. `unreachable: true`
+  means that herdr has no connection to it now: the row is the last one known,
+  and input is refused with `502` and a sentence naming the computer. Both are
+  absent otherwise.
 - **An agent exit.** When an agent exits back to its shell, it leaves
   `GET /api/state`'s `agents` (and `/api/agents`) on the next watcher
   transition; the terminal remains a shell and still appears in its
@@ -1287,7 +1292,9 @@ run on that machine, not on the daemon's.
     `400`). Text is trimmed, non-empty, at most 64 KB (a pasted log or
     file reaches the agent whole). The agent's `current_task`, and the
     orchestrator's note below, get its first 600 bytes. An agent waiting at an approval or
-    question prompt refuses a prompt: `409` with the reason.
+    question prompt refuses a prompt: `409` with the reason, also when only
+    its screen shows the prompt, or herdr does not know the agent's state and
+    the screen shows no input line.
   - `{"keys": ["enter"]}` — up to 8 keys from the allow-list `enter`,
     `esc`, `ctrl+c`, `1`…`9`, `up`, `down`, `tab` (anything else is
     `400`), sent as one `pane.send_keys`.

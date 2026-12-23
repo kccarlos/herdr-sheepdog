@@ -12,19 +12,22 @@ const el = () => {
   let html = '';
   return { on, dataset: {}, style: {}, value: '', textContent: '', get innerHTML() { return html; }, set innerHTML(v) { html = v; changed(); }, hidden: true, children: [],
     classList: { add: (c) => classes.add(c), remove: (c) => { classes.delete(c); changed(); }, toggle: (c, f) => (f ? classes.add(c) : classes.delete(c)), contains: (c) => classes.has(c) },
-    addEventListener: (e, f) => { const before = on[e]; on[e] = before ? (x) => { before(x); f(x); } : f; }, setAttribute() {}, removeAttribute() {}, append() {}, appendChild() {}, remove() {}, focus() {}, showModal() {}, querySelector: () => null, querySelectorAll: () => [] };
+    addEventListener: (e, f) => { const before = on[e]; on[e] = before ? (x) => { before(x); f(x); } : f; }, setAttribute() {}, removeAttribute() {}, append() {}, appendChild() {}, remove() {}, focus() {}, showModal() { this.open = true; }, close() { this.open = false; on.close?.({}); }, querySelector: () => null, querySelectorAll: () => [] };
 };
 const key = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
+// A signature takes as long as it takes. A page waits for its own before it goes: what
+// comes after one would reach the next test's page.
+const signs = new Set(), sign = crypto.subtle.sign.bind(crypto.subtle);
+crypto.subtle.sign = (...a) => { const p = sign(...a); signs.add(p); return p; };
+const turns = () => new Promise((resolve) => { let n = 20; const next = () => (n-- ? setImmediate(next) : resolve()); next(); });
 let boots = 0;
 
-async function boot(t, origin, { saved = true, questions = 1, turn = [200, { reply: 'Two agents work.' }], ua = '', stored = {}, hash = '', kept = {} } = {}) {
+async function boot(t, origin, { saved = true, questions = 1, turn = [200, { reply: 'Two agents work.' }], ua = '', stored = {}, hash = '', kept = {}, port, resized, wide = false } = {}) {
   const els = {}, calls = [], sent = [], answers = [], waits = [], asks = [], sockets = [], keys = [], net = {}, asked = Array.from({ length: questions }, (_, i) => ({ id: 'fask-' + i, kind: 'answer_prompt', question: 'Release?', options: [{ index: 1, label: 'Allow release' }] }));
   let session = false;
   (els['auth-gate'] = el()).classList.add('hidden');
   const reply = (status, body) => ({ ok: status < 300, status, json: async () => body });
   const doc = { ...el(), hidden: false, getElementById: (id) => (els[id] ||= el()), createElement: el, body: el(), querySelector: el };
-  const place = new URL(origin + '/voice' + hash);
-  doc.went = (_, __, url) => { place.href = new URL(url, place).href; };
   const idb = { open() {
     const later = (o) => (queueMicrotask(() => o.onsuccess?.()), o);
     return later({ result: { transaction() {
@@ -35,9 +38,9 @@ async function boot(t, origin, { saved = true, questions = 1, turn = [200, { rep
   } };
   const fetch = async (url, init) => {
     calls.push(url);
-    if (net.hangs) { if (url === '/api/turn') keys.push(init.headers['Idempotency-Key']); return new Promise((_, reject) => { init.signal?.addEventListener('abort', () => reject(init.signal.reason)); }); }
+    if (net.hangs) { if (url === '/api/turn') keys.push(init.headers['Idempotency-Key']); if (url.startsWith('/api/factory') && init.method) net.lostKey = init.headers['Idempotency-Key']; return new Promise((_, reject) => { init.signal?.addEventListener('abort', () => reject(init.signal.reason)); }); }
     if (net.refuses && /^\/api\/(state|auth)/.test(url)) return url === '/api/auth/challenge' ? reply(200, { daemon_id: 'D1', nonce: 'n' }) : reply(401, { reason: 'device_revoked' });
-    if (url === '/api/turn') return keys.push(init.headers['Idempotency-Key']), sent.push(JSON.parse(init.body).text), reply(...(net.turn || turn));
+    if (url === '/api/turn') return keys.push(init.headers['Idempotency-Key']), sent.push(JSON.parse(init.body).text), reply(...await (net.turn || turn));
     if (url.startsWith('/api/agents/') && init.method === 'POST') { (net.acts ||= []).push([decodeURIComponent(url.slice(12)), JSON.parse(init.body), init.headers['Idempotency-Key']]); return net.act ? net.act() : reply(200, { ok: true, spoken: 'Done.' }); }
     if (url.startsWith('/api/agents/') && net.slow) { const late = url.includes('/screen') ? net.screen : { files: net.files }; (net.reads ||= []).push(decodeURIComponent(url.slice(12))); return new Promise((resolve) => { net.slow.push(() => resolve(reply(200, late))); }); }
     if (url.startsWith('/api/agents/')) return (net.reads ||= []).push(decodeURIComponent(url.slice(12))), url.includes('/screen') ? reply(net.screen ? 200 : 502, net.screen) : reply(200, { files: net.files || [] });
@@ -45,7 +48,8 @@ async function boot(t, origin, { saved = true, questions = 1, turn = [200, { rep
     if (url.startsWith('/api/conversation')) return reply(200, { items: net.items || [], next_before: net.before });
     if (url.startsWith('/api/events')) return reply(200, net.events || []);
     if (url === '/api/feedback') return (net.marks ||= []).push(JSON.parse(init.body)), reply(200, {});
-    if (url === '/api/state') return reply(200, { questions: [...asked], agents: net.agents, voice: { mode: 'gemini', client: { platform: 'ios' } }, ...net.app });
+    if (url.startsWith('/api/factory/projects/')) return (init.method === 'POST' ? ((net.posts ||= []).push([url.slice(22), JSON.parse(init.body), init.headers['Idempotency-Key']]), session || net.paired ? reply(...(net.factory || [200, { ok: true }])) : reply(403, { code: 'proof_required', error: 'proof_required' })) : net.graph ? net.graph(url).then((tasks) => reply(200, { tasks })) : reply(200, { tasks: net.tasks || [] }));
+    if (url === '/api/state') return reply(200, { questions: [...asked], agents: net.agents, factory: net.projects, voice: { mode: 'gemini', client: { platform: 'ios' }, ...net.voice }, ...net.app });
     if (net.plans && url === '/api/plans') return reply(200, { plans: net.plans });
     if (url === '/api/assistants') return reply(503, { code: 'off' });
     if (url === '/api/hello') return reply(200, { computer: { id: 'D1' } });
@@ -65,12 +69,23 @@ async function boot(t, origin, { saved = true, questions = 1, turn = [200, { rep
   }); });
   let handle;
   const win = Object.defineProperty(el(), 'sheepdogVoice', { get: () => handle, set: (v) => { handle = v; changed(); } });
-  const stand = { document: doc, window: win, location: place, history: { pushState(...a) { doc.went(...a); }, replaceState(...a) { doc.went(...a); }, back() {} }, indexedDB: idb, sessionStorage: { getItem: (k) => kept[k], setItem() {}, removeItem() {} }, localStorage: { getItem: (k) => stored[k], setItem: (k, v) => { stored[k] = v; } }, fetch, EventSource: class { constructor() { this.on = {}; net.EventSource = this; } addEventListener(e, f) { this.on[e] = f; } close() {} }, WebSocket, AudioWorkletNode: class { constructor() { Object.assign(this, node()); } },
-    navigator: { userAgent: ua, maxTouchPoints: 0, mediaDevices: { getUserMedia } }, setInterval: (f, ms) => { if (ms === 100) net.tick = f; return 0; }, setTimeout: (f, ms) => (ms > 1000 ? 0 : setImmediate(f)), // no test waits for a clock
+  const at = new URL(origin + '/voice' + hash), move = (state, _, url) => { at.href = new URL(url, at).href; return [state, at.href]; };
+  const pages = [[null, at.href]], past = { get state() { return pages.at(-1)[0]; }, pushState: (...a) => { pages.push(move(...a)); }, replaceState: (...a) => { pages[pages.length - 1] = move(...a); }, back() { this.go(-1); }, go(by) { pages.length += by; at.href = pages.at(-1)[1]; win.on.popstate({}); } };
+  const stand = { clearTimeout: (id) => { if (net.later?.[id - 1]) net.later[id - 1].cleared = true; else clearImmediate(id); }, document: doc, window: win, location: at, history: past, indexedDB: idb, sessionStorage: { getItem: (k) => kept[k], setItem: (k, v) => { kept[k] = v; }, removeItem: (k) => { delete kept[k]; } }, localStorage: { getItem: (k) => stored[k], setItem: (k, v) => { stored[k] = v; } }, fetch, EventSource: class { constructor() { this.on = {}; net.EventSource = this; } addEventListener(e, f) { this.on[e] = f; } close() {} }, WebSocket, AudioWorkletNode: class { constructor() { Object.assign(this, node()); } },
+    navigator: { userAgent: ua, maxTouchPoints: 0, mediaDevices: { getUserMedia } }, setInterval: (f, ms) => { if (ms === 100) net.tick = f; return 0; }, setTimeout: (f, ms) => (ms > 1000 ? (net.later ||= []).push([ms, f]) : setImmediate(f)), // no test waits for a clock
     AbortSignal: { timeout() { const c = new AbortController(); waits.push(() => c.abort(new DOMException('late', 'TimeoutError'))); return c.signal; } } };
   win.AudioContext = AudioContext;
+  win.matchMedia = () => ({ matches: wide });
+  win.visualViewport = port;
+  if (resized) stand.ResizeObserver = win.ResizeObserver = class { constructor(f) { resized.f = f; } observe() {} };
+  doc.documentElement = { style: { setProperty: (k, v) => { net[k] = v; } } };
   const before = Object.keys(stand).map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)]);
-  t.after(() => before.forEach(([k, d]) => (d ? Object.defineProperty(globalThis, k, d) : delete globalThis[k])));
+  t.after(async () => {
+    for (const p of signs) await p;
+    signs.clear();
+    await turns();
+    before.forEach(([k, d]) => (d ? Object.defineProperty(globalThis, k, d) : delete globalThis[k]));
+  });
   for (const [k, value] of Object.entries(stand)) Object.defineProperty(globalThis, k, { value, configurable: true, writable: true });
   await import('./app.js?boot=' + ++boots);
   const until = (done) => new Promise((resolve) => { changed = () => { if (done()) resolve(); }; changed(); });
@@ -79,7 +94,7 @@ async function boot(t, origin, { saved = true, questions = 1, turn = [200, { rep
   const press = (k, more) => doc.on.keydown({ key: k, target: { tagName: 'BODY' }, preventDefault() {}, ...more });
   const click = (dataset) => els['app-main'].on.click({ target: { closest: (s) => (s === 'button' ? { dataset, closest: () => null } : null) } });
   const look = () => { win.sheepdogVoice.state.lookedAt = 0; net.tick(); }; // time to read the state again
-  const settled = () => new Promise((resolve) => { let n = 20; const next = () => (n-- ? setImmediate(next) : resolve()); next(); });
+  const settled = turns;
   return { els, calls, sent, keys, answers, asked, waits, asks, sockets, net, doc, tap, until, press, click, look, settled, state: win.sheepdogVoice.state };
 }
 const HERE = 'http://127.0.0.1:7777';
@@ -511,6 +526,459 @@ test('a call whose microphone the system took says so', async (t) => {
   assert.deepEqual([page.els['call-title'].textContent, /microphone stopped/.test(page.els['call-cap'].textContent)], ['Call paused', true]);
 });
 
+// A page with the project "notes" open. press opens its dialog, send sends it.
+async function inProject(t, more) {
+  const page = await boot(t, HERE, { questions: 0, ...more });
+  page.net.projects = [{ id: 'notes', name: 'notes', state: 'running', folder: '/r/notes', goal: 'Search' }, { id: 'shop', name: 'shop', state: 'running', folder: '/r/shop', goal: 'Pay' }];
+  page.look();
+  await page.settled();
+  page.click({ project: 'notes' });
+  await page.settled();
+  const at = (timeStamp) => ({ timeStamp, submitter: page.els['factory-yes'], preventDefault() {} });
+  const send = async (words, after = 5000) => {
+    if (words !== undefined) { page.els['factory-words'].value = words; page.els['factory-words'].on.input(); }
+    page.els['factory-ask'].on.submit(at(1000 + after));
+    await page.settled();
+  };
+  const press = (what) => page.els['app-main'].on.click({ timeStamp: 1000, target: { closest: (s) => (s === 'button' ? { dataset: { factory: what }, closest: () => null } : null) } });
+  return { ...page, act: press, submit: send, body: () => page.els['factory-body'].innerHTML, out: () => page.els['factory-out'].innerHTML };
+}
+
+test('a project shows its own question, and a key answers no other', async (t) => {
+  const page = await inProject(t);
+  const ask = (id, project) => page.asked.push({ id, kind: 'answer_prompt', question: id + '?', factory: { project }, options: [{ index: 1, label: 'Yes' }] });
+  ask('of-shop', 'shop');
+  page.look();
+  await page.settled();
+  assert.doesNotMatch(card(page), /of-shop/);
+  page.press('1', { timeStamp: performance.now() + 5000 });
+  await page.settled();
+  assert.deepEqual(page.answers, []);
+  ask('of-notes', 'notes');
+  page.look();
+  await page.settled();
+  assert.match(card(page), /of-notes/);
+  page.press('1', { timeStamp: performance.now() + 5000 });
+  await page.until(() => /approval-outcome/.test(card(page)));
+  assert.deepEqual([...new Set(page.answers)], ['of-notes']);
+});
+
+test('a second tap on Stop does not confirm it', async (t) => {
+  const page = await inProject(t);
+  page.net.paired = true;
+  page.act('stop');
+  await page.submit(undefined, 200);
+  assert.equal(page.net.posts, undefined);
+  await page.submit();
+  assert.deepEqual(page.net.posts.map(([path, body]) => [path, body]), [['stop', { project: 'notes' }]]);
+  assert.match(page.body(), /Stopped\./);
+});
+
+test('words that were refused stay, and the same words after no answer are not sent as new ones', async (t) => {
+  const page = await inProject(t);
+  page.net.paired = true;
+  page.net.factory = [400, { error: 'the disk is full' }];
+  page.act('goal');
+  await page.submit('Add tags');
+  assert.match(page.out(), /the disk is full/);
+  assert.deepEqual([page.els['factory-words'].value, page.els['factory-ask'].open], ['Add tags', true]);
+  page.net.hangs = true;
+  await page.submit();
+  page.waits.forEach((over) => over());
+  await page.settled();
+  assert.match(page.out(), /did not answer/);
+  page.net.hangs = false;
+  page.net.factory = null;
+  page.look();
+  await page.settled();
+  await page.submit();
+  assert.equal(page.els['factory-ask'].open, false);
+  const [refused, sent] = page.net.posts;
+  assert.deepEqual(sent.slice(0, 2), ['start', { folder: '/r/notes', goal: 'Add tags' }]);
+  assert.notEqual(refused[2], sent[2]);
+  assert.equal(page.net.lostKey, sent[2]);
+});
+
+test('on the computer itself the saved key signs in; with none the page asks for a code and keeps the words', async (t) => {
+  const page = await inProject(t);
+  page.act('say');
+  page.submit('start');
+  await page.until(() => /Sent to the coordinator/.test(page.body())); // signing takes as long as it takes
+  assert.deepEqual(page.net.posts.map(([path]) => path), ['notes/say', 'notes/say']);
+  const other = await inProject(t, { saved: false });
+  other.act('say');
+  other.submit('start');
+  await other.until(() => /paired browser/.test(other.out()));
+  assert.deepEqual([other.els['factory-code-row'].hidden, other.els['factory-words'].value, other.els['factory-ask'].open], [false, 'start', true]);
+});
+
+test('failed start checks show with their fix, and nothing else of them', async (t) => {
+  const page = await inProject(t);
+  page.net.paired = true;
+  page.net.factory = [400, { error: 'x', results: [{ name: 'gh', status: 'fail', detail: 'signed out', fix: 'gh auth login' }, { name: 'git', status: 'ok' }] }];
+  page.act('start');
+  page.els['factory-folder'].value = '/r/new';
+  await page.submit('Build it');
+  assert.match(page.out(), /start check failed.*gh<\/b> signed out.*gh auth login/);
+  assert.doesNotMatch(page.out(), /git<\/b>/);
+});
+
+test('a request whose dialog was closed says on the page how it ended, and its words are there again', async (t) => {
+  const page = await inProject(t);
+  page.net.hangs = true;
+  page.act('goal');
+  await page.submit('Add tags');
+  page.els['factory-ask'].close();
+  page.click({ go: 'now' });
+  page.waits.forEach((over) => over());
+  await page.settled();
+  page.click({ project: 'notes' });
+  assert.match(page.body(), /did not answer/);
+  page.act('say');
+  assert.equal(page.els['factory-words'].value, '');
+  page.act('goal');
+  assert.equal(page.els['factory-words'].value, 'Add tags');
+});
+
+test('the late close event of one dialog does not disarm the next', async (t) => {
+  const page = await inProject(t);
+  page.net.paired = true;
+  page.act('goal');
+  page.els['factory-ask'].open = false; // Cancel; a browser fires close in a later task
+  page.act('stop');
+  page.els['factory-ask'].on.close({});
+  await page.submit();
+  assert.deepEqual(page.net.posts.map(([path]) => path), ['stop']);
+});
+
+test('nothing is drawn anew under a finger: its tap would be lost', async (t) => {
+  const page = await inProject(t);
+  page.els['app-main'].on.pointerdown({ target: { closest: () => ({}) } });
+  page.net.projects = [{ ...page.net.projects[0], goal: 'Tags' }];
+  page.look();
+  await page.settled();
+  assert.match(page.body(), /Search/);
+  window.on.pointerup({});
+  await page.settled();
+  assert.match(page.body(), /Tags/);
+});
+
+test('Settings opens as a screen of the app, and back leads to the list', async (t) => {
+  const page = await boot(t, HERE);
+  page.click({ go: 'settings' });
+  await page.settled();
+  page.press('1', { timeStamp: performance.now() + 5000 });
+  await page.settled();
+  assert.deepEqual([card(page), page.answers], ['', []]); // a phone has no room for the question
+  assert.deepEqual([page.els['app-main'].dataset.v, location.hash], ['settings', '#settings']);
+  assert.ok(page.calls.includes('/api/devices/self'));
+  page.click({ act: 'read' }); // an agent's menu has such buttons too: this one is not its
+  page.click({ go: 'now' });
+  assert.equal(page.els['app-main'].dataset.v, 'now');
+});
+
+test('a reload keeps Settings open', async (t) => {
+  const page = await boot(t, HERE, { questions: 0, hash: '#settings' });
+  await page.settled();
+  assert.match(page.els['settings-body'].innerHTML, /Orchestrator/);
+});
+
+test('a press in Settings is not lost to what is drawn meanwhile', async (t) => {
+  const page = await boot(t, HERE, { questions: 0 });
+  page.click({ go: 'settings' });
+  await page.settled();
+  const body = page.els['settings-body'];
+  page.els['app-main'].on.pointerdown({ target: { closest: (s) => (s.includes('#settings-body') ? {} : null) } });
+  page.state.appState = { ...page.state.appState, version: 'v9.9' };
+  body.on.focusout({}); // the press took the keyboard out of a list
+  await page.settled();
+  assert.doesNotMatch(body.innerHTML, /v9\.9/);
+  window.on.pointerup({});
+  await page.settled();
+  assert.match(body.innerHTML, /v9\.9/);
+});
+
+test('a press whose end never comes does not hold the page: a menu took it, or a few seconds went by', async (t) => {
+  for (const end of [() => window.on.contextmenu({}), (page) => page.net.later.findLast(([ms]) => ms === 3000)[1]()]) {
+    const page = await inProject(t);
+    page.els['app-main'].on.pointerdown({ target: { closest: () => ({}) } });
+    page.net.projects = [{ ...page.net.projects[0], goal: 'Tags' }];
+    page.look();
+    await page.settled();
+    assert.match(page.body(), /Search/);
+    end(page);
+    await page.settled();
+    assert.match(page.body(), /Tags/);
+  }
+});
+
+test('beside an open project, a tap on another question leaves the project and shows it', async (t) => {
+  const page = await inProject(t, { wide: true });
+  const ask = (id, project) => page.asked.push({ id, kind: 'answer_prompt', question: id + '?', factory: { project }, options: [{ index: 1, label: 'Yes' }] });
+  ['notes', 'shop', 'notes'].forEach((p, i) => ask('q' + i, p));
+  page.look();
+  await page.settled();
+  assert.match(card(page), /q0\?/);
+  page.click({ pick: 'q2' }); // its own second question: the project stays
+  assert.match(card(page), /q2\?/);
+  assert.equal(location.hash, '#factory/notes');
+  page.click({ pick: 'q1' });
+  assert.match(card(page), /q1\?/);
+  assert.equal(location.hash, '');
+  page.press('1', { timeStamp: performance.now() + 5000 });
+  await page.until(() => /approval-outcome/.test(card(page)));
+  assert.deepEqual([...new Set(page.answers)], ['q1']);
+});
+
+test('Back from a project goes to the screen it was opened from', async (t) => {
+  const page = await inProject(t);
+  const back = () => page.els['app-main'].on.click({ target: { closest: (s) => (s === 'button' ? { id: 'factory-back', dataset: { go: 'now' }, closest: () => null } : null) } });
+  const seen = [];
+  back(); seen.push(location.hash);
+  page.click({ go: 'factory' });
+  page.click({ project: 'shop' });
+  back(); seen.push(location.hash);
+  back(); seen.push(location.hash);
+  page.click({ go: 'factory' });
+  page.click({ project: 'shop' });
+  page.click({ go: 'now' }); seen.push(location.hash, history.state); // past the list, not onto it
+  assert.deepEqual(seen, ['', '#factory', '', '', null]);
+});
+
+test('a request that failed after its page was left is shown where the person is', async (t) => {
+  const page = await inProject(t);
+  page.net.paired = page.net.hangs = true;
+  page.act('goal');
+  await page.submit('Add tags');
+  page.els['factory-ask'].close();
+  page.click({ go: 'now' });
+  page.waits.forEach((over) => over());
+  await page.settled();
+  assert.match(page.els.error.textContent, /^notes: .*did not answer/);
+  assert.equal(page.els.error.classList.contains('hidden'), false);
+});
+
+test('one press sends once, and its answer closes no later dialog', async (t) => {
+  const page = await inProject(t);
+  page.net.paired = true;
+  let answer;
+  page.net.factory = null;
+  page.act('goal');
+  page.els['factory-words'].value = 'Add tags';
+  page.net.graph = () => new Promise((resolve) => { answer = resolve; });
+  page.submit();
+  page.submit();
+  page.els['factory-ask'].open = false;
+  page.act('stop');
+  await page.settled();
+  assert.deepEqual(page.net.posts.map(([path]) => path), ['start']);
+  assert.equal(page.els['factory-ask'].open, true);
+  answer?.([]);
+});
+
+test('the tasks of one project never show under another', async (t) => {
+  const page = await inProject(t);
+  const reads = {};
+  page.net.graph = (url) => new Promise((resolve) => { reads[url.split('/')[4]] = resolve; });
+  page.look();
+  await page.settled();
+  page.click({ project: 'shop' });
+  reads.notes([{ ref: 'A', title: 'Of notes', stage: 'working' }]);
+  await page.settled();
+  assert.doesNotMatch(page.body(), /Of notes/);
+  reads.shop([{ ref: 'B', title: 'Of shop', stage: 'working' }]);
+  await page.settled();
+  assert.match(page.body(), /Of shop/);
+});
+
+test('a folder that already is a project is named before its goal is replaced, and a done start leaves the fields empty', async (t) => {
+  const page = await inProject(t);
+  page.net.paired = true;
+  page.act('start');
+  page.els['factory-folder'].value = '/';
+  page.els['factory-path'].value = '/r/shop/';
+  await page.submit('Sell');
+  assert.match(page.out(), /already is the project shop/);
+  await page.submit(undefined, 5200); // the second tap of a double tap
+  assert.equal(page.net.posts, undefined);
+  await page.submit(undefined, 9000);
+  assert.deepEqual(page.net.posts.map(([, body]) => body), [{ folder: '/r/shop/', goal: 'Sell' }]);
+  assert.deepEqual([page.els['factory-path'].value, page.els['factory-folder'].value], ['', '']);
+});
+
+test('a folder that does not exist is said in one line', async (t) => {
+  const page = await inProject(t);
+  page.net.paired = true;
+  page.net.factory = [400, { error: 'x', results: [{ name: 'start folder', status: 'fail', detail: 'This folder does not exist' }] }];
+  page.act('start');
+  page.els['factory-folder'].value = '/r/gone';
+  await page.submit('Build it');
+  assert.equal(page.out(), '<p class="bad">This folder does not exist</p>');
+  page.net.factory = [400, { error: 'x', results: [{ name: 'disk', status: 'fail', detail: 'It is full' }] }]; // any other check keeps its name, with or without a fix
+  await page.submit();
+  assert.match(page.out(), /Not started.*disk<\/b> It is full.*href="\/factory/);
+});
+
+test('words on their way with no computer in reach say so after seconds, and Try again cannot send them twice', async (t) => {
+  const page = await boot(t, HERE, { questions: 0 });
+  const looks = (ms) => page.net.later.filter(([after]) => after === ms).at(-1)[1]();
+  const row = () => page.els.msgs.innerHTML;
+  page.net.hangs = true;
+  page.els['text-input'].value = 'are you there';
+  page.els['btn-text'].on.click();
+  await page.settled();
+  assert.doesNotMatch(row(), /Not sent/); // an answer takes a while
+  looks(3000);
+  page.waits.at(-1)();
+  await page.settled();
+  assert.match(row(), /Not sent yet\./);
+  assert.deepEqual([page.els['send-off'].hidden, page.els['btn-text'].disabled], [false, true]);
+  assert.match(page.els.news.textContent, /^Not sent yet\./); // for the screen reader
+  const first = page.waits.at(-2);
+  page.net.hangs = false;
+  page.net.items = [said('are you there', 'shepherd', 1000), said('Yes.', 'dog', 2000)];
+  page.click({ retry: row().match(/data-retry="(\d+)"/)[1] });
+  await page.settled();
+  assert.equal(page.keys.length, 2);
+  assert.equal(page.keys[0], page.keys[1]);
+  assert.equal(page.state.asking, 0);
+  first(); // the first gives up long after
+  await page.settled();
+  assert.doesNotMatch(row(), /Not sent/);
+  assert.equal(row().match(/are you there/g).length, 1);
+  assert.deepEqual([page.state.asking, page.els['send-off'].hidden, page.els['btn-text'].disabled], [0, true, false]);
+});
+
+test('words that are late stay "Not sent yet" when the computer is back, until they are answered', async (t) => {
+  const page = await boot(t, HERE, { questions: 0 });
+  const row = () => page.els.msgs.innerHTML;
+  page.net.hangs = true;
+  page.els['text-input'].value = 'are you there';
+  page.els['btn-text'].on.click();
+  await page.settled();
+  page.net.later.filter(([ms]) => ms === 3000).at(-1)[1]();
+  page.waits.at(-1)();
+  await page.settled();
+  page.net.hangs = false; // Wi-Fi is back, the first request hangs on
+  page.look();
+  await page.settled();
+  assert.equal(page.state.offline, false);
+  assert.match(row(), /Not sent yet\..*data-retry/);
+  assert.doesNotMatch(row(), /Thinking/);
+  page.net.turn = [400, { error: 'Too long.' }];
+  page.click({ retry: row().match(/data-retry="(\d+)"/)[1] });
+  await page.settled();
+  assert.match(row(), /Not sent\. Too long\./);
+  assert.doesNotMatch(row(), /Not sent yet/);
+});
+
+test('a refusal of the first try does not end the second', async (t) => {
+  const page = await boot(t, HERE, { questions: 0 });
+  let refuse;
+  page.net.turn = new Promise((resolve) => { refuse = resolve; });
+  page.els['text-input'].value = 'are you there';
+  page.els['btn-text'].on.click();
+  await page.settled();
+  page.net.hangs = true;
+  page.net.later.filter(([ms]) => ms === 3000).at(-1)[1]();
+  page.waits.at(-1)();
+  await page.settled();
+  page.click({ retry: page.els.msgs.innerHTML.match(/data-retry="(\d+)"/)[1] });
+  await page.settled();
+  refuse([503, { error: 'Restarting.' }]);
+  await page.settled();
+  assert.match(page.els.msgs.innerHTML, /Not sent yet\./);
+  assert.equal(page.keys[0], page.keys[1]);
+});
+
+test('no look for the computer once the words are answered', async (t) => {
+  const page = await boot(t, HERE, { questions: 0 });
+  page.els['text-input'].value = 'are you there';
+  page.els['btn-text'].on.click();
+  await page.settled();
+  assert.equal(page.net.later.filter(([ms]) => ms === 3000).at(-1).cleared, true);
+});
+
+test('Now links to Setup only on the computer itself', async (t) => {
+  for (const [origin, there] of [[HERE, true], ['https://192.168.1.20:7777', false]]) await t.test(origin, async (t) => {
+    const page = await boot(t, origin, { questions: 0 });
+    page.net.app = { herdr: 'socket', herdr_backends: ['hc'], herdr_backend: 'hc' };
+    page.net.voice = { setup_needed: true };
+    page.look();
+    await page.settled();
+    assert.match(page.els.rest.innerHTML, /The voice has no key/);
+    assert.equal(/href="\/setup"/.test(page.els.rest.innerHTML), there);
+  });
+});
+
+test('while words are sent again, the end of the first try says nothing', async (t) => {
+  const page = await boot(t, HERE, { questions: 0 });
+  const look = () => page.net.later.filter(([ms]) => ms === 3000).at(-1)[1]();
+  page.net.hangs = true;
+  page.els['text-input'].value = 'are you there';
+  page.els['btn-text'].on.click();
+  await page.settled();
+  const first = page.waits.at(-1);
+  look();
+  page.waits.at(-1)();
+  await page.settled();
+  page.click({ retry: page.els.msgs.innerHTML.match(/data-retry="(\d+)"/)[1] });
+  first();
+  await page.settled();
+  assert.match(page.els.msgs.innerHTML, /Not sent yet\./); // the second is still on its way
+});
+
+test('a look for the computer that ends after the answer says nothing', async (t) => {
+  const page = await boot(t, HERE, { questions: 0 });
+  page.els['text-input'].value = 'are you there';
+  page.els['btn-text'].on.click();
+  await page.settled();
+  page.net.hangs = true;
+  page.net.later.filter(([ms]) => ms === 3000).at(-1)[1]();
+  page.waits.at(-1)();
+  await page.settled();
+  assert.deepEqual([page.state.offline, page.els['send-off'].hidden], [false, true]);
+});
+
+test('the keyboard does not take the conversation off its end', async (t) => {
+  const resized = {};
+  const page = await boot(t, HERE, { questions: 0, resized });
+  const chat = Object.assign(page.els.chat, { scrollHeight: 2000, clientHeight: 600, scrollTop: 1400 });
+  resized.f();
+  chat.scrollTop = 1400; // as far as a browser goes
+  chat.clientHeight = 200; // the keyboard comes while the last scroll is still told
+  chat.on.scroll();
+  resized.f();
+  assert.equal(chat.scrollTop, 2000);
+  chat.scrollTop = 500; // the reader
+  chat.on.scroll();
+  resized.f();
+  assert.equal(chat.scrollTop, 500);
+});
+
+test('an answer that takes long is not called unsent while the computer is there', async (t) => {
+  const page = await boot(t, HERE, { questions: 0 });
+  page.net.hangs = true;
+  page.els['text-input'].value = 'a hard one';
+  page.els['btn-text'].on.click();
+  await page.settled();
+  page.net.hangs = false;
+  page.net.later.filter(([ms]) => ms === 3000).at(-1)[1]();
+  await page.settled();
+  assert.doesNotMatch(page.els.msgs.innerHTML, /Not sent/);
+  assert.match(page.els.msgs.innerHTML, /Thinking/);
+});
+
+test('the page follows what Safari shows above the keyboard, and stays when the user zooms in', async (t) => {
+  const port = Object.assign(new EventTarget(), { height: 664, offsetTop: 0, scale: 1 });
+  const page = await boot(t, HERE, { port });
+  const at = (type, more) => { Object.assign(port, more).dispatchEvent(new Event(type)); return [page.net['--h'], page.net['--y']]; };
+  assert.deepEqual(at('resize', { height: 380 }), ['380px', '0px']);
+  assert.deepEqual(at('scroll', { offsetTop: 284 }), ['380px', '284px']); // while typing
+  assert.deepEqual(at('resize', { height: 664, offsetTop: 0 }), ['664px', '0px']);
+  assert.deepEqual(at('scroll', { height: 332, offsetTop: 100, scale: 2 }), ['664px', '0px']);
+});
+
 // The page of an agent; the others are payments and docs.
 async function agentPage(t, agent = {}, more = {}) {
   const page = await boot(t, HERE, { questions: 0, ...more });
@@ -540,6 +1008,34 @@ test("an agent's page shows its own question and no other, and the number keys a
   page.look();
   await page.settled();
   assert.doesNotMatch(card(page), /Release/);
+});
+
+test("beside an agent's page, a tap on another's question leaves the page and shows it", async (t) => {
+  const page = await agentPage(t, {}, { questions: 2, wide: true });
+  Object.assign(page.asked[0], { pane_id: 'm:docs' });
+  Object.assign(page.asked[1], { pane_id: 'm:pay', question: 'Push it?' });
+  page.look();
+  await page.settled();
+  assert.match(card(page), /Push it/);
+  page.click({ pick: 'fask-0' });
+  assert.match(card(page), /Release/);
+  assert.equal(location.hash, '');
+});
+
+test('an agent opened beside a project goes back to Now, and the project shows no agent', async (t) => {
+  const page = await inProject(t, { wide: true });
+  page.net.agents = [{ pane_id: 'm:pay', alias: 'payments', state: 'working' }];
+  page.look();
+  await page.settled();
+  page.click({ go: 'factory' });
+  page.click({ project: 'shop' });
+  page.click({ agent: 'm:pay' });
+  assert.deepEqual([location.hash, page.els['agent-title'].textContent], ['#agent/m%3Apay', 'payments']);
+  page.click({ project: 'notes' });
+  assert.deepEqual([page.els['app-main'].dataset.v, page.els['factory-title'].textContent, page.els['text-input'].placeholder], ['factory', 'notes', 'Ask Sheepdog']);
+  page.click({ agent: 'm:pay' });
+  page.click({ go: 'now' });
+  assert.deepEqual([location.hash, history.state], ['', null]);
 });
 
 test('words begun for Sheepdog do not reach an agent, nor its words Sheepdog', async (t) => {

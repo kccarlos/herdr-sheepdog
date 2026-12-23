@@ -30,6 +30,7 @@ import (
 
 	"github.com/kccarlos/herdr-sheepdog/internal/factory/flow"
 	"github.com/kccarlos/herdr-sheepdog/internal/hc"
+	"github.com/kccarlos/herdr-sheepdog/internal/herdr"
 )
 
 // CodedError wraps an executor error with its section 8 failure class.
@@ -288,12 +289,22 @@ func childMap(parent map[string]any, key string) (map[string]any, bool) {
 	return m, ok
 }
 
-// SendRun pastes text into terminal id and submits it.
+// SendRun pastes text into terminal id and submits it, unless its screen shows
+// an open menu or, when herdr-core has no status for it, no input line.
 func SendRun(ctx context.Context, client *hc.Client, id, text string) error {
 	if client == nil || id == "" {
 		return Fail(flow.ClassSettled, errors.New("world: SendRun requires hc client and terminal id"))
 	}
-	_, err := client.Send(ctx, id, text, false)
+	t, err := client.Get(ctx, id)
+	if err != nil {
+		return hcFail(err)
+	}
+	rd, err := client.Read(ctx, id, 0)
+	screen := ansiRe.ReplaceAllString(strings.ReplaceAll(rd.Text, "\r\n", "\n"), "")
+	if _, menu := herdr.OpenMenu(screen); menu || t.Status == nil && (err != nil || !herdr.TakesText(screen)) {
+		return Fail(flow.ClassTransient, fmt.Errorf("world: %s is not at its input line; answer it in its terminal", id))
+	}
+	_, err = client.Send(ctx, id, text, false)
 	return hcFail(err)
 }
 

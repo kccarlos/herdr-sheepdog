@@ -68,7 +68,19 @@ type HelloResult struct {
 type ListResult struct {
 	Terminals      []Terminal `json:"terminals"`
 	HiddenFinished int        `json:"hidden_finished"`
+	// Machines were added with `hc machine add`; Terminals lacks those of
+	// one that is not connected.
+	Machines []Machine `json:"machines,omitempty"`
 }
+
+// Machine is one added machine and its connection.
+type Machine struct {
+	Name  string `json:"name"`
+	State string `json:"state"`
+}
+
+// MachineConnected is the State of a machine whose terminals are listed.
+const MachineConnected = "connected"
 
 // ReadResult is the text read from a terminal.
 type ReadResult struct {

@@ -462,6 +462,9 @@ type InvestigationInfo struct {
 type AgentInfo struct {
 	PaneID string
 	Alias  string
+	// Computer is the other computer the agent runs on ("" for this one).
+	Computer    string
+	Unreachable bool
 	// Project marks a factory contact rather than a terminal.
 	Project bool
 	// Spoken is the name the user hears and says (dev/reference/roles.md

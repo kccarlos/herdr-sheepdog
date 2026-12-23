@@ -17,6 +17,10 @@ import (
 // model call on `blocked`, so callers that must not stall run it in a
 // goroutine per transition.
 func (s *Supervisor) HandleTransition(ctx context.Context, t herdr.Transition) {
+	if t.Computer != "" {
+		s.computerTransition(ctx, t)
+		return
+	}
 	prev, hadPrev := s.store.Get(t.PaneID)
 	labels := t.Labels
 	if len(labels) == 0 {

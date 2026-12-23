@@ -167,6 +167,9 @@ func describeAgent(a state.Agent, now time.Time) string {
 	if alias == "" {
 		alias = "an agent"
 	}
+	if a.Unreachable {
+		return alias + " can't be reached right now"
+	}
 	switch a.State {
 	case herdr.StateBlocked:
 		if a.LastBlock != nil && a.LastBlock.Question != "" {

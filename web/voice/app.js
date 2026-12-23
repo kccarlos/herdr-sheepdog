@@ -14,6 +14,8 @@ import { createBuildReloader, takeReloadDraft } from './reload.js';
 import { voiceKeyAction } from './shortcuts.js';
 import { coalesce, joinLive, joinPage, keepEvents, micProblem, readActivity } from './model.js';
 import { createUI } from './ui.js';
+import { createFactory } from './factory.js';
+import { createSettings } from './settings.js';
 import { createPlans } from './plans.js';
 import { createAskFlow } from '../factory/asks.js';
 import { applyUpdateBanner } from '/static/update-banner.js';
@@ -40,6 +42,7 @@ const RECONNECT_MAX_MS = 10000;
 const MAX_WS_BUFFERED = 1 << 20; // drop mic frames if the socket backs up this far
 const TRANSCRIPT_LINES = 8;
 const ANSWER_MS = 8000; // a computer that takes longer does not answer
+const LOOK_AFTER_MS = 3000, LOOK_FOR_MS = 5000; // is the computer still there, while a turn waits
 const ACT_MS = 60_000; // an agent takes a prompt, stops or closes
 const TURN_MS = 180_000; // a typed turn waits for the orchestrator
 const LOOK_MS = 10_000; // how often to look whether the computer still answers
@@ -119,7 +122,7 @@ const state = {
   lastStopMs: null,
   lastFlushMs: null,
 
-  transcript: [], // { dir, text, final, no, sent: into a call, failed: why it was not sent }
+  transcript: [], // { dir, text, final, no, sent: into a call, failed: why it was not sent, turn: on its way, late: with no computer in reach }
   lineNo: 0,
   errorTimer: 0,
 };
@@ -898,7 +901,14 @@ function say(text) {
 async function askTyped(line) {
   line.failed = '';
   line.key ||= newIdempotencyKey(); // the same one again when no answer came
-  state.asking++;
+  if (!line.turn) state.asking++;
+  const turn = line.turn = {}; // Try again starts another; the first may still be answered
+  const look = setTimeout(() => fetchSoon('/api/hello', {}, LOOK_FOR_MS).catch(() => {
+    if (line.turn !== turn) return;
+    state.offline = true;
+    render();
+    ui.tell('Not sent yet. Sheepdog does not answer.');
+  }), LOOK_AFTER_MS);
   render();
   try {
     const r = await authedFetch('/api/turn', {
@@ -906,17 +916,22 @@ async function askTyped(line) {
       headers: { 'Content-Type': 'application/json', 'Idempotency-Key': line.key },
       body: JSON.stringify({ text: line.text }),
     }, TURN_MS);
+    if (line.turn !== turn && !r.ok) return;
     // 409: a spoken turn took these words and answers them.
     if (!r.ok && r.status !== 409) {
       line.key = '';
       line.failed = (await r.json().catch(() => ({}))).error || `Sheepdog refused (${r.status}).`;
     } else await loadConversation();
   } catch (_) {
-    line.failed = 'Sheepdog does not answer.';
+    if (line.turn === turn) line.failed = 'Sheepdog does not answer.';
   } finally {
-    if (line.failed) settleTyped();
-    if (line.failed) ui.tell('Not sent. ' + line.failed);
-    state.asking--;
+    clearTimeout(look);
+    if (line.turn === turn) {
+      line.turn = null;
+      if (line.failed) settleTyped();
+      if (line.failed) ui.tell('Not sent. ' + line.failed);
+      state.asking--;
+    }
     render();
   }
 }
@@ -948,7 +963,9 @@ function callLost() {
 
 function retryTyped(no) {
   const line = state.transcript.find((l) => l.no === no);
-  if (line?.failed) askTyped(line);
+  if (!line?.failed && !line?.turn) return;
+  askTyped(line);
+  refreshAppState();
 }
 
 function showError(msg, ms = 12000, title = '', again = null) {
@@ -1145,7 +1162,7 @@ function showAuthGate(title, text) {
 function lockOutToAuthGate(gate) {
   disconnect();
   // Nothing of the agents stays in sight.
-  for (const id of ['card-dialog', 'mark-dialog', 'plan-dialog', 'shortcuts-dialog']) $(id).close?.();
+  for (const id of ['card-dialog', 'mark-dialog', 'plan-dialog', 'factory-ask', 'shortcuts-dialog']) $(id).close?.();
   document.title = pageTitle(0, DEV ? undefined : 'Sheepdog');
   clearTimeout(state.eventsRetryTimer);
   state.eventsRetryTimer = 0;
@@ -1278,7 +1295,7 @@ const buildReloader = createBuildReloader({
     // Nor while words are on their way, or wait for Try again.
     approvalsBusy: approvals.busy() || state.asking > 0 || ui?.agent.busy() || ui?.drafts() || state.transcript.some((l) => l.failed),
     sinceTypedMs: state.lastTypedAt ? Date.now() - state.lastTypedAt : Infinity,
-    dialogOpen: Boolean($('mark-dialog')?.open || $('agent-ask')?.open || $('plan-dialog')?.open || ($('card-dialog') && $('card-dialog').open) || ($('shortcuts-dialog') && $('shortcuts-dialog').open)),
+    dialogOpen: Boolean($('mark-dialog')?.open || $('agent-ask')?.open || $('plan-dialog')?.open || $('factory-ask')?.open || ($('card-dialog') && $('card-dialog').open) || ($('shortcuts-dialog') && $('shortcuts-dialog').open)),
   }),
   getDraft: () => ($('text-input') ? $('text-input').value : ''),
   storage: typeof sessionStorage !== 'undefined' ? sessionStorage : null,
@@ -1440,7 +1457,9 @@ function startApp() {
   $('call').addEventListener('click', (e) => { if (e.timeStamp - state.calledAt < DOUBLE_TAP_MS) e.stopPropagation(); }, true);
   $('btn-try').addEventListener('click', () => { refreshAppState(); openEventsStream(); });
   fetch('/api/hello').then((r) => r.json()).then((h) => { state.host = h.computer?.name || ''; render(); }).catch(() => {});
-  ui = createUI({ state, approvals, openCard, say, loadOlder, retry: retryTyped, plans: () => plans, read, act, note, showError });
+  const factory = createFactory({ state, read, authedFetch, authDeps, tell: (text) => ui.tell(text), fail: showError, changed: () => render() });
+  const settings = createSettings({ state, authedFetch, tell: (text) => ui.tell(text), refresh: () => refreshAppState(), held: () => ui?.held() });
+  ui = createUI({ state, approvals, openCard, say, loadOlder, retry: retryTyped, plans: () => plans, read, act, note, showError, factory, settings });
   plans = createPlans({
     $, fetch: authedFetch, local: onThisComputer(location.href), state, changed: () => render(), tell: ui.tell, tooSoon: ui.tooSoon, showError, closed: () => buildReloader.check(),
     signIn: () => renewSession(state.daemonId, authDeps()).then((s) => s.ok, () => false), pair: (code) => createAskFlow(authDeps()).pairWithCode(code),
@@ -1640,7 +1659,7 @@ async function init() {
     const inField = Boolean(e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT'));
     const action = voiceKeyAction(e, {
       inField,
-      cardOpen: Boolean($('card-dialog')?.open || $('mark-dialog')?.open || $('agent-ask')?.open || $('plan-dialog')?.open),
+      cardOpen: Boolean($('card-dialog')?.open || $('mark-dialog')?.open || $('agent-ask')?.open || $('plan-dialog')?.open || $('factory-ask')?.open),
       shortcutsOpen: Boolean(shortcutsDialog && shortcutsDialog.open),
       authOpen: Boolean($('auth-gate') && !$('auth-gate').classList.contains('hidden')),
       canStop: state.wsState === 'open',
