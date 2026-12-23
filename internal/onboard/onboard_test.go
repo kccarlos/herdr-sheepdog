@@ -648,6 +648,26 @@ func TestAServerWritesNoLineOfItsOwn(t *testing.T) {
 	}
 }
 
+type roundTrip func(*http.Request) (*http.Response, error)
+
+func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// Where a network blocks the shared relay's domain, doctor says which address notifications use.
+func TestCheckPushSharedRelayBlocked(t *testing.T) {
+	e := Endpoints{HTTP: &http.Client{Transport: roundTrip(func(r *http.Request) (*http.Response, error) {
+		if "https://"+r.URL.Host == config.DefaultRelayURL {
+			return nil, errors.New("no such host")
+		}
+		w := httptest.NewRecorder()
+		_, _ = w.WriteString(`{"ok":true,"version":"1.2.0"}`)
+		return w.Result(), nil
+	})}}
+	r := CheckPush(t.Context(), e, config.Default().Push)
+	if r.Status != OK || !strings.Contains(r.Detail, config.SharedRelayFallbackURL+" answers") || !strings.Contains(r.Detail, config.DefaultRelayURL+" cannot be reached") {
+		t.Errorf("%+v", r)
+	}
+}
+
 func TestCheckGateway(t *testing.T) {
 	const good = `{"ok":true,"version":"0.1.0"}`
 	for body, want := range map[string]Status{good: OK, `{"ok":false,"version":"0.1.0"}`: Warn, "This gateway is not set up": Fail, "{}": Fail, "elsewhere": Fail,
