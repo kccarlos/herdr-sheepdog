@@ -522,14 +522,16 @@ func (m Manager) Restart(ctx context.Context) error {
 }
 
 // launchdState picks the state, pid and last exit code out of
-// `launchctl print`.
+// `launchctl print`, which repeats them for the job's parts further down.
 func launchdState(out string) string {
 	var parts []string
+	seen := map[string]bool{}
 	for _, line := range strings.Split(out, "\n") {
 		k, v, ok := strings.Cut(strings.TrimSpace(line), " = ")
-		if !ok {
+		if !ok || seen[k] {
 			continue
 		}
+		seen[k] = true
 		switch k {
 		case "state", "pid", "last exit code":
 			parts = append(parts, k+" "+v)

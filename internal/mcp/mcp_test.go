@@ -69,6 +69,18 @@ func TestToolsArePinned(t *testing.T) {
 			t.Errorf("the lists differ:\nhere    %v\ngateway %v", ours[want["name"]], want)
 		}
 	}
+	// What an assistant told its person wrong without these words.
+	for tool, words := range map[string][]string{
+		"status":       {"shows them the question", "not listed here", "read_plan", "Sheepdog's factory", "do not report it"},
+		"propose_plan": {"status does not list your plans"},
+		"read_plan":    {"waiting means the person has not started it"},
+	} {
+		for _, w := range words {
+			if d := fmt.Sprint(ours[tool]["description"]); !strings.Contains(d, w) {
+				t.Errorf("%s does not say %q: %s", tool, w, d)
+			}
+		}
+	}
 	for m := range reflect.TypeFor[Sheepdog]().Methods() {
 		methods += m.Name + " "
 	}

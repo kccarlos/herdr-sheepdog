@@ -184,7 +184,7 @@ export function createFactory({ state, read, authedFetch, authDeps, tell, fail, 
     if (!r.lost && last.sent === sent) last = { sent: '', key: '' };
     if (r.ok && q.label && store.get(draft(a)).trim() === words) store.set(draft(a), '');
     if (r.ok && a.what === 'start') $('factory-folder').value = $('factory-path').value = '';
-    const bad = failed(r.results || []), plain = bad.length === 1 && !bad[0].fix && bad[0].detail; // it says it all
+    const bad = failed(r.results || []), plain = bad.length === 1 && bad[0].name === 'start folder' && bad[0].detail; // it says it all
     const why = plain || (r.ok ? q.done : r.lost ? `${host()} did not answer. Look whether it arrived before you press ${yes} again.` : r.results ? 'Not started: a start check failed. Fix it, then press ' + yes + ' again.' : r.message);
     if (r.ok || a !== ask) { // the dialog may have been closed meanwhile
       if (a === ask) $('factory-ask').close();

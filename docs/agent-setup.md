@@ -300,6 +300,8 @@ End with a short summary: what you installed, what they chose, the doctor
 checks that are still not `ok` and why that is fine (or what they still need
 to do), and where to look next:
 [troubleshooting](https://kccarlos.github.io/herdr-sheepdog/docs/troubleshooting/).
+If they ask who does what or who approves, answer from
+[How it works](https://kccarlos.github.io/herdr-sheepdog/docs/how-it-works/).
 
 If they chose the iPhone or iPad and this computer is a Mac with Apple silicon
 and macOS 14 or later, tell them about **Show screen**: the app can show and

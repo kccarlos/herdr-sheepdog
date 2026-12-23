@@ -23,7 +23,7 @@ export const avatar = (look, name) => `<span class="av ${look}">${name === 'dog'
 export const h2 = (text, cls = '') => `<h2 class="${cls}">${text}</h2>`;
 
 /** The one question card. `at` and `of` give it a pager. */
-export function questionCard(card, { busy = false, at = 0, of = 1, now } = {}) {
+export function questionCard(card, { busy = false, at = 0, of = 1, now, here = false } = {}) {
   const q = card.pending;
   const who = esc(askerOf(q));
   if (card.phase === 'answered') {
@@ -39,7 +39,7 @@ export function questionCard(card, { busy = false, at = 0, of = 1, now } = {}) {
     return `<button class="o approval-opt${mine ? ' go' : sent ? ' dim' : o.recommended ? ' rec' : ''}" data-pending-id="${esc(q.id)}" data-option-index="${Number(o.index)}"${sent || busy ? ' disabled' : ''}>`
       + `<span class="grow">${esc(labelOf(o))}${more ? `<small>${esc(more)}</small>` : ''}</span>${mine ? '<span class="sm">Sending</span>' : `<kbd>${Number(o.index)}</kbd>`}</button>`;
   }).join('');
-  return `<section class="q" tabindex="-1" aria-label="Question from ${who}"><div class="h"><span class="grow"><b>${who}</b> asks</span>${pager}</div><p class="t">${esc(summaryOf(q))}</p>`
+  return `<section class="q" tabindex="-1" aria-label="Question from ${who}"><div class="h"><span class="grow">${q.pane_id && !q.factory && !here ? `<button data-agent="${esc(q.pane_id)}"><b>${who}</b></button>` : `<b>${who}</b>`} asks</span>${pager}</div><p class="t">${esc(summaryOf(q))}</p>`
     + (q.command ? `<pre>${esc(String(q.command).trim())}</pre>` : '')
     + `<div class="opts">${options}</div>${card.message ? `<p class="mu">${esc(card.message)}</p>` : ''}${card.error ? `<p class="bad approval-error" role="alert">${esc(card.error)}</p>` : ''}</section>`;
 }
@@ -49,12 +49,12 @@ export const otherQuestions = (cards) => cards.map(({ pending: q }) => `<button 
 
 const LOOK = { needs_you: ['b', 'ask'], working: ['w', 'work'], done: ['d', 'check'], not_running: ['', 'off'] };
 
-function agentRow(a, group, now) {
+function agentRow(a, group, now, on) {
   // Here only when no card asks for it: Sheepdog cannot send this answer.
   const asks = group === 'needs_you' && a.state === 'blocked' && `Answer in its terminal${a.last_block?.question && !a.last_block.answered ? `: ${a.last_block.question}` : ''}`;
   const what = [asks, a.current_task, a.last_task, a.last_result?.spoken].map((s) => String(s || '').trim()).find(Boolean);
   const unread = group === 'done' && a.attention?.unread;
-  return `<div class="row${unread ? ' new' : ''}">${avatar(...LOOK[group])}<div class="grow"><div class="l1"><b class="cut">${esc(nameOf(a))}</b>${unread ? '<span class="sr">New.</span>' : ''}<time>${ago(a.state_since, now)}</time></div><div class="mu cut">${esc(what || a.workspace_label || '')}</div></div></div>`;
+  return `<button class="row${unread ? ' new' : ''}" data-agent="${esc(a.pane_id)}"${a.pane_id === on ? ' aria-current="page"' : ''}>${avatar(...LOOK[group])}<span class="grow"><span class="l1"><b class="cut">${esc(nameOf(a))}</b>${unread ? '<span class="sr">New.</span>' : ''}<time>${ago(a.state_since, now)}</time></span><span class="mu cut">${esc(what || a.workspace_label || '')}</span></span></button>`;
 }
 
 export function projectRow(p) {
@@ -63,21 +63,35 @@ export function projectRow(p) {
   return `<button class="row" data-project="${esc(p.id)}">${avatar('', 'fac')}<span class="grow"><span class="l1"><b class="cut">${esc(p.name || p.id)}</b><time>${{ stopped: 'Stopped, ', finished: 'Finished, ' }[p.state] || ''}${done} of ${total} done</time></span>${note}</span></button>`;
 }
 
+const HERDR_DOC = 'https://github.com/kccarlos/herdr-sheepdog/blob/main/docs/install.md#first-herdr';
+
+/** Now without agents: what is missing first, with one next step. local: the
+ * browser is on the computer itself, the only place that opens Setup. */
+function noAgents(app, host, local) {
+  const hero = (title, text, link = '') => `<div class="hero"><h1>${title}</h1><p class="mu">${text}</p>${link}</div>`;
+  const v = app.voice || {};
+  if (app.herdr === 'socket' && !app.herdr_backends?.length) return hero('herdr is not running', `Your agents run in herdr. Install it or start it on ${esc(host)}.`, `<a class="pill2" href="${HERDR_DOC}" target="_blank" rel="noopener">Get herdr</a>`);
+  if (v.mode !== 'off' && (v.setup_needed || v.problem)) return hero(v.setup_needed ? 'The voice has no key' : 'The voice is not connected', local ? 'Setup shows what it needs.' : `Open Setup on ${esc(host)}. It shows what the voice needs.`, local ? '<a class="pill2" href="/setup" target="_blank" rel="noopener">Open Setup</a>' : '');
+  return hero('No agents yet', 'Say or type what you want done, and in which folder. Sheepdog starts an agent for it.');
+}
+
 /** Now, below the questions: the conversation, then the agents by group. */
-export function nowList({ app, asked, last, others = '', now }) {
+export function nowList({ app, asked, last, others = '', now, on, host = 'your computer', local = false }) {
   if (!app) return '<div class="row"><span class="av"></span><div class="grow"><div class="sk"></div><div class="sk long"></div></div></div>'.repeat(5);
   const groups = nowGroups(app, asked);
-  const section = (title, group) => (groups[group].length ? h2(title) + groups[group].map((a) => agentRow(a, group, now)).join('') : '');
+  const section = (title, group) => (groups[group].length ? h2(title) + groups[group].map((a) => agentRow(a, group, now, on)).join('') : '');
   const projects = (app.factory || []).filter((p) => p.state !== 'finished');
+  const down = app.herdr_backends?.length && app.herdr_backend && !app.herdr_backends.includes(app.herdr_backend);
+  const names = app.herdr_backend === 'hc' ? ['herdr-core', 'herdr-tui'] : ['herdr-tui', 'herdr-core'];
   const empty = !(app.agents || []).length && !(app.factory || []).length;
-  return others
-    + section('Needs you at the computer', 'needs_you')
+  return (down ? `<p class="bad sm">${names[0]} is not running on ${esc(host)}. Agents in ${names[1]} do not show here: Sheepdog is set up for ${names[0]}.</p>` : '') + others
+    + section('Needs you', 'needs_you')
     + `<button class="row first" data-go="chat">${avatar('s', 'dog')}<span class="grow"><span class="l1"><b>Conversation</b><time>${last ? esc(last.time || 'now') : ''}</time></span><span class="mu cut">${esc(last ? last.text : 'Ask what is going on')}</span></span></button>`
     + section('Working', 'working')
     + h2('Factory') + projects.map(projectRow).join('')
     + `<button class="row" data-go="factory">${avatar('', 'fac')}<span class="grow"><b class="cut">${app.factory?.length ? 'All projects' : 'Start a project'}</b>${app.factory?.length ? '' : '<span class="mu cut">You give a goal, agents build it</span>'}</span></button>`
     + section('Done', 'done') + section('Not running', 'not_running')
-    + (empty ? '<div class="hero"><h1>No agents yet</h1><p class="mu">Say or type what you want done, and in which folder. Sheepdog starts an agent for it.</p></div>' : '');
+    + (empty && !down ? noAgents(app, host, local) : '');
 }
 
 /** The conversation's rows as HTML. */
@@ -88,7 +102,7 @@ export function conversationList(rows, { thinking = false, older = false, steps 
     const text = esc(r.text) + (r.live ? caret : '');
     switch (r.k) {
       case 'day': return `<p class="day">${text}</p>`;
-      case 'me': return `<p class="me"><span class="sr">You: </span>${text}</p>${r.failed ? `<div class="unsent"><p class="bad sm">Not sent. ${esc(r.failed)}</p><button class="pill2 quiet" data-retry="${Number(r.line)}">Try again</button></div>` : ''}`;
+      case 'me': return `<p class="me"><span class="sr">You: </span>${text}</p>${r.failed || r.late ? `<div class="unsent"><p class="bad sm">${r.failed ? `Not sent. ${esc(r.failed)}` : 'Not sent yet.'}</p><button class="pill2 quiet" data-retry="${Number(r.line)}">Try again</button></div>` : ''}`;
       case 'dog': return `<div class="dogsay"><p class="who"><span class="logo"></span>Sheepdog</p><p>${text}</p>${r.detail ? `<details data-d="d${Number(r.id)}"><summary class="more" data-f="d${Number(r.id)}">Details</summary><div class="card-body">${renderMarkdown(r.detail)}</div></details>` : ''}</div>`;
       case 'fold': return `<details class="fold" data-d="f${Number(r.id)}"><summary class="ev ${r.icon}" data-f="f${Number(r.id)}">${icon(r.icon)}<span class="grow">${text.replace(/^\d+ (agent )?updates/, '<b>$&</b>')}${(r.peek || []).map((line) => `<span class="peek">${esc(line)}</span>`).join('')}</span><time>${esc(r.time)}</time></summary>${r.rows.map(row).join('')}</details>`;
       case 'card': return `<button class="pick" data-card="${Number(r.id)}">${avatar('', 'doc')}<b class="grow">${text}</b>${icon('right')}</button>`;

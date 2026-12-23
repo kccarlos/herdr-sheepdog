@@ -133,7 +133,7 @@ func TestInstallDarwin(t *testing.T) {
 		t.Errorf("calls = %q", f.calls)
 	}
 	delete(f.fail, "launchctl print gui/501/"+Label)
-	f.out = map[string]string{"launchctl print gui/501/" + Label: "gui/501/io.github.kccarlos.sheepdog = {\n\tstate = running\n\tpid = 4242\n\tlast exit code = 0\n}"}
+	f.out = map[string]string{"launchctl print gui/501/" + Label: "gui/501/io.github.kccarlos.sheepdog = {\n\tstate = running\n\tpid = 4242\n\tlast exit code = 0\n\tspawn = {\n\t\tstate = active\n\t}\n\tstate = active\n}"}
 	st, err := m.Status(context.Background())
 	if err != nil || !strings.HasSuffix(st, "state running, pid 4242, last exit code 0") {
 		t.Errorf("status = %q, %v", st, err)
