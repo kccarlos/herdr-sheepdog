@@ -2,7 +2,7 @@ import XCTest
 
 /// ⋯ ▸ Spaces in the offline demo: the list, a space's page, Close refused
 /// while its agents work, and removing a dirty worktree (two confirms).
-final class SpacesDemoUITests: XCTestCase {
+final class SpacesDemoUITests: UITestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
     }

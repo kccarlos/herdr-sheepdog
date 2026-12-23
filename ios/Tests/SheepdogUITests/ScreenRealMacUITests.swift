@@ -5,7 +5,7 @@ import XCTest
 /// the password is read from the Mac's Keychain at run time, never stored.
 /// Proves the picture arrives in High Performance, the toolbar hides after
 /// 4 s and comes back, and the Mac keys' ⋯ sheet stays when the bar goes.
-final class ScreenRealMacUITests: XCTestCase {
+final class ScreenRealMacUITests: UITestCase {
     func testTheMacScreenShowsInHighPerformance() throws {
         let environment = ProcessInfo.processInfo.environment
         let keys = ["SHEEPDOG_SCREEN_TEST_HOST", "SHEEPDOG_SCREEN_TEST_ACCOUNT", "SHEEPDOG_SCREEN_TEST_PASSWORD"]

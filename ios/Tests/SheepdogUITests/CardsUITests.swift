@@ -7,7 +7,7 @@ import XCTest
 /// `TEST_RUNNER_SHEEPDOG_CARD_SHOTS=<directory>` saves screenshots there,
 /// named `cards-sheet-<suffix>.png` and `cards-row-<suffix>.png` with
 /// `TEST_RUNNER_SHEEPDOG_CARD_SHOTS_SUFFIX` (light, dark, small-light).
-final class CardsUITests: XCTestCase {
+final class CardsUITests: UITestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
     }

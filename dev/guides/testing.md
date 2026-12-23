@@ -124,15 +124,19 @@ only runs the script:
 
 ```sh
 bash ~/grok-test.sh start <ref> <job>   # shard-7, smoke, unit, or HealthUITests,CardsUITests/testX
+                                        # go, go-2of3, go/internal/web, web, gateway, mac, browser
 bash ~/grok-test.sh wait <id>           # up to 9.5 minutes; again until it prints "## end"
 ```
 
 - Copy the script out of the checkout first (`git show FETCH_HEAD:ios/scripts/grok-test.sh > ~/grok-test.sh`): `start` checks out `<ref>` and drops every local change, so it refuses to run on another Mac.
 - It uses CI's Xcode, simulator, fixture daemons and `ci-xctest.sh`, and clears the app's data, keychain and permissions first. It waits until the machine is quiet, because tests started on a busy one time out; after 12 minutes it tests anyway. CI's four extra runs of the changed tests are not done here.
 - `exit=0` means that no test failed and that every class or test you named had one that passed. Skipped tests are counted in the `## result` line. In a `shard-*` job a class may skip itself; the history and reconnect tests may not.
+- `20x/ShellDemoUITests/testX` runs a test 20 times without a second try and stops at its first failure; the log has the line and the last steps before each failure.
+- An expected failure (`XCTExpectFailure`) in a UI test makes the job red: it can end the test on the spot, and xcodebuild still calls it passed.
+- The jobs of the second line need no simulator. `go` is `go test -race` of every package, `go-2of3` the second of three shares for three machines (`internal/factory` is most of one), `go/<package>,<package>` only those; every package must have its result. `web` is `make test-web`, `gateway` a clean `npm ci --ignore-scripts`, the type check and the tests, `mac` the `macos` job of `ios.yml`, `browser` the page checks of `scripts/readme-media` (`/factory` and `/setup`) in headless Chrome.
 - The last line has the log's line count and sha256. Check them: an agent may shorten or change what it passes on. `exit=70` is a machine fault (the simulator did not stay booted, the Mac's sound hangs, the machine started again), not a test result: run the job on another machine.
 - A cloud Mac that sleeps between jobs keeps its disk and its build but starts up again, so its simulator boots again. The next job sent at once finds it booted.
-- `bash scripts/grok-test_test.sh` tests the script without a cloud Mac, with stand-ins for Xcode and the simulator.
+- `bash scripts/grok-test_test.sh` tests the script without a cloud Mac, with stand-ins for Xcode, the simulator, Go and npm.
 
 A pass here is evidence for a review; the required check stays `ios.yml`.
 
@@ -161,6 +165,7 @@ Mechanics are in [ci.md](ci.md#test-gates).
 - **A changed test must not pass only on a retry** (`IOS_RETRY_GATE`), the one more run of a timed-out test included. In 39 runs 25 tests passed only on a retry.
 - **A changed Go test runs 10 times with `-race`.** A 200 ms send budget ran out under `-race` on a slow runner (#983).
 - **A changed test stays under its time budget** or says `// slow:`. The first big PR marked six tests instead of speeding them up.
+- **No expected failure (`XCTExpectFailure`) in a UI test,** and every UI test class derives from `UITestCase`. With `continueAfterFailure = false` an expected failure ends the test on the spot, and XCTest calls it passed: `isTappable` cut 83 of 10,871 UI test runs short that way in a week (December 2026), and all were green. `ci-xctest.sh` now makes such a run red.
 - **Every UI test class is in exactly one shard.** RemoteCardActionsUITests ran in no job (#962).
 - **A new UI test says `// ui-only: <reason>`:** the system, gesture, navigation or layout at a real size that a unit test cannot catch. The reviewer judges the reason. Pass 2 found 31 UI tests that could be unit tests.
 

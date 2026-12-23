@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { setTimeout as wait } from 'node:timers/promises';
+import { Terminal } from '../static/xterm/xterm.mjs';
 
 registerHooks({ resolve: (s, c, next) => next(s.startsWith('/static/') ? new URL('..' + s, import.meta.url).href : s, c) });
 
@@ -77,7 +78,7 @@ async function boot(t, origin, { saved = true, questions = 1, turn = [200, { rep
   const win = Object.defineProperty(el(), 'sheepdogVoice', { get: () => handle, set: (v) => { handle = v; changed(); } });
   const at = new URL(origin + '/voice' + hash), move = (state, _, url) => { at.href = new URL(url, at).href; return [state, at.href]; };
   const pages = [[null, at.href]], past = { n: 0, get state() { return pages[this.n][0]; }, pushState(...a) { pages.splice(++this.n, pages.length, move(...a)); }, replaceState(...a) { pages[this.n] = move(...a); }, back() { this.go(-1); }, forward() { this.go(1); }, go(by) { this.n += by; at.href = pages[this.n][1]; win.on.popstate({}); } };
-  const stand = { clearTimeout: (id) => { if (net.later?.[id - 1]) net.later[id - 1].cleared = true; else clearImmediate(id); }, document: doc, window: win, location: at, history: past, indexedDB: idb, sessionStorage: { getItem: (k) => kept[k], setItem: (k, v) => { kept[k] = v; }, removeItem: (k) => { delete kept[k]; } }, localStorage: { getItem: (k) => stored[k], setItem: (k, v) => { stored[k] = v; } }, fetch, EventSource: class { constructor() { this.on = {}; net.EventSource = this; } addEventListener(e, f) { this.on[e] = f; } close() {} }, FileReader, WebSocket, AudioWorkletNode: class { constructor() { Object.assign(this, node()); } },
+  const stand = { clearTimeout: (id) => { if (net.later?.[id - 1]) net.later[id - 1].cleared = true; else clearImmediate(id); }, document: doc, window: win, location: at, history: past, indexedDB: idb, sessionStorage: { getItem: (k) => kept[k], setItem: (k, v) => { kept[k] = v; }, removeItem: (k) => { delete kept[k]; } }, localStorage: { getItem: (k) => stored[k], setItem: (k, v) => { stored[k] = v; } }, fetch, EventSource: class { constructor(url) { this.url = url; this.on = {}; net.EventSource = this; } addEventListener(e, f) { this.on[e] = f; } close() {} }, FileReader, WebSocket, AudioWorkletNode: class { constructor() { Object.assign(this, node()); } },
     navigator: { userAgent: ua, standalone, clipboard: { writeText: async (s) => { copied.push(s); } }, maxTouchPoints: touch, mediaDevices: { getUserMedia } }, setInterval: (f, ms) => { if (ms === 100) net.tick = f; return 0; }, setTimeout: (f, ms) => (ms > 1000 ? (net.later ||= []).push([ms, f]) : setImmediate(f)), // no test waits for a clock
     AbortSignal: { timeout(ms) { const c = new AbortController(); c.signal.ms = ms; waits.push(() => c.abort(new DOMException('late', 'TimeoutError'))); return c.signal; } } };
   win.AudioContext = AudioContext;
@@ -225,6 +226,26 @@ test('words sent to a computer that fell silent can be sent again, and are not t
   page.click({ retry: page.els.msgs.innerHTML.match(/data-retry="(\d+)"/)[1] });
   await page.until(() => page.state.asking === 0);
   assert.deepEqual([page.keys.length, new Set(page.keys).size], [2, 1]);
+});
+
+test('what the daemon tells the phone is a notification here, until its question is closed', async (t) => {
+  const page = await boot(t, HERE, { questions: 1, stored: { 'sheepdog.notify': '1' } });
+  const shown = [];
+  globalThis.Notification = window.Notification = class { static permission = 'granted'; constructor(title) { this.title = title; shown.push(this); } close() { this.closed = true; } };
+  t.after(() => delete globalThis.Notification);
+  window.isSecureContext = true;
+  page.doc.hidden = true;
+  assert.match(page.net.EventSource.url, /[=,]push\b/);
+  page.net.EventSource.on.log({ data: JSON.stringify({ type: 'push.notice', pane_id: 'factory:shop', payload: { id: 'fask-0', title: 'shop', text: 'Release?', pending_id: 'fask-0' } }) });
+  await page.settled();
+  assert.deepEqual(shown.map((n) => [n.title, n.closed]), [['shop', undefined]]);
+  shown[0].onclick();
+  assert.equal(location.hash, '#factory/shop');
+  shown[0].closed = false;
+  page.asked.length = 0;
+  page.net.EventSource.on.log({ data: JSON.stringify({ type: 'pending.confirmed' }) });
+  await page.settled();
+  assert.equal(shown[0].closed, true);
 });
 
 test('a plan that arrives is read at once', async (t) => {
@@ -1028,6 +1049,22 @@ test("beside an agent's page, a tap on another's question leaves the page and sh
   assert.equal(location.hash, '');
 });
 
+test('the back arrow of an agent leads to the page it was opened from', async (t) => {
+  const page = await agentPage(t);
+  const arrow = () => page.els['app-main'].on.click({ target: { closest: (s) => (s === 'button' ? { id: 'agent-back', dataset: { go: 'now' }, closest: () => null } : null) } });
+  arrow();
+  assert.equal(location.hash, ''); // opened from Now
+  for (const from of ['chat', 'spaces/w1']) {
+    page.click({ go: from });
+    page.open();
+    page.click({ tab: 'changes' });
+    page.open('m:docs'); // the next one, over this one
+    arrow();
+    assert.equal(location.hash, '#' + from);
+    page.click({ go: 'now' });
+  }
+});
+
 test('an agent opened beside a project goes back to Now, and the project shows no agent', async (t) => {
   const page = await inProject(t, { wide: true });
   page.net.agents = [{ pane_id: 'm:pay', alias: 'payments', state: 'working' }];
@@ -1154,6 +1191,60 @@ test('keys and words go to an agent one after the other, and nothing goes after 
   await page.settled();
   assert.deepEqual(page.inputs(), ['m:pay down']);
   assert.match(page.els.error.textContent, /Someone types there.*not sent either/);
+});
+
+// The same with a real herdr-core, whose terminal can be live; open stands for the browser's part of xterm.js.
+async function atLive(t, open) {
+  t.mock.method(Terminal.prototype, 'open', open);
+  const page = await agentPage(t), was = globalThis.getComputedStyle;
+  globalThis.getComputedStyle = () => ({ color: 'red', fontFamily: 'mono' });
+  t.after(() => { globalThis.getComputedStyle = was; });
+  page.doc.createElement = () => ({ ...el(), getContext: () => ({ fillRect() {}, getImageData: () => ({ data: [1, 2, 3, 255] }) }) });
+  page.els['agent-live'].appendChild = (x) => x;
+  page.els['agent-live'].querySelector = () => ({ offsetWidth: 640, offsetHeight: 384 });
+  page.net.screen = { text: 'Which one?', hash: 'h1' };
+  page.net.app = { herdr: 'socket', herdr_backend: 'hc' };
+  page.look();
+  await page.settled();
+  page.click({ tab: 'term' });
+  await page.settled();
+  page.net.tick();
+  await page.settled();
+  return page;
+}
+
+test('with a real herdr the terminal is live: keys go into it, and it is let go when nobody looks', async (t) => {
+  let onKey, focused;
+  t.mock.method(Terminal.prototype, 'attachCustomKeyEventHandler', (f) => { onKey = f; });
+  const page = await atLive(t, () => {});
+  const s = page.sockets.at(-1), told = (type, m) => s.onmessage({ data: JSON.stringify({ type, ch: 1, ...m }) });
+  s.onopen();
+  told('term-ready');
+  assert.deepEqual([s.sent.at(-1).type, s.sent.at(-1).target.pane_id], ['term-open', 'm:pay']);
+  assert.equal(page.els['agent-keys'].disabled, true, 'nothing is there to press keys in yet');
+  told('term-opened', { cols: 80, rows: 24 });
+  page.net.tick();
+  assert.deepEqual([page.els['agent-keys'].disabled, page.els['agent-term'].hidden, page.els['agent-live'].hidden, page.els['agent-trouble'].hidden], [false, true, false, true]);
+  page.els['agent-keys'].querySelector = () => ({ focus() { focused = 'keys'; } });
+  onKey({ type: 'keydown', key: 'Enter', ctrlKey: true, shiftKey: true, preventDefault() {} });
+  assert.equal(focused, 'keys', 'a keyboard alone could not leave');
+  s.send = (m) => { s.last = m; };
+  page.click({ key: 'esc' });
+  assert.deepEqual([...s.last], [2, 0, 1, 27]);
+  assert.deepEqual([page.net.acts, page.net.reads.filter((r) => /screen/.test(r))], [undefined, []], 'one way to the terminal, not two');
+  page.doc.hidden = true;
+  page.net.tick();
+  assert.equal(JSON.parse(s.last).type, 'term-close', 'a page nobody sees would keep it from others');
+});
+
+test('without a live terminal the page shows the picture and its keys', async (t) => {
+  const page = await atLive(t, () => { throw new Error('no canvas'); });
+  await page.until(() => page.els['agent-live'].hidden);
+  page.net.tick();
+  await page.settled();
+  page.net.tick();
+  assert.match(page.els['agent-term'].innerHTML, /Which one/);
+  assert.deepEqual([page.els['agent-term'].hidden, page.els['agent-live'].hidden, page.els['agent-keys'].disabled], [false, true, false]);
 });
 
 test('after a lost key the next tap waits for a picture asked for after the loss', async (t) => {

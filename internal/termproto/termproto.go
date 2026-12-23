@@ -106,6 +106,7 @@ type Message struct {
 	Cols        int         `json:"cols,omitempty"`
 	Rows        int         `json:"rows,omitempty"`
 	Takeover    bool        `json:"takeover,omitempty"`
+	KeepSize    bool        `json:"keep_size,omitempty"` // term-open: the size the pane has on the computer, not cols and rows
 	PaneID      string      `json:"pane_id,omitempty"`
 	Kind        string      `json:"kind,omitempty"`
 	Reason      string      `json:"reason,omitempty"`

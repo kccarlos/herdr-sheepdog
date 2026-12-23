@@ -5,7 +5,7 @@ import XCTest
 /// file and each refusal has its screen. Uses the helpers of PaneSwitch.swift.
 ///
 /// `TEST_RUNNER_SHEEPDOG_DEMO_SHOTS=<directory>` saves screenshots there.
-final class FilesDemoUITests: XCTestCase {
+final class FilesDemoUITests: UITestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
     }

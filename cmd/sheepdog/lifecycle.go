@@ -136,6 +136,18 @@ func (l *lifecycle) otherService() bool {
 	return l.mgr.Run != nil && l.mgr.Installed() && !l.serviceInstalled()
 }
 
+// sayIgnored says when --config names another file than the one the login
+// service of this data folder runs: the service starts with its own.
+func (l *lifecycle) sayIgnored() {
+	if l.configPath == "" || !l.serviceInstalled() {
+		return
+	}
+	runs := cmp.Or(l.mgr.InstalledFlag("--config"), config.DefaultPath())
+	if mine, err := filepath.Abs(l.configPath); err == nil && !sameDir(mine, runs) {
+		fprintf(l.errw, "The login service for this data folder runs %s, not %s. To change that: sheepdog service install%s\n", runs, mine, l.flags())
+	}
+}
+
 // flags are the --config and --env-file a printed command needs, absolute: it
 // may be run from another folder.
 func (l *lifecycle) flags() string { return pathFlags(l.configPath, l.envFile) }
@@ -221,6 +233,7 @@ func runStart(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 	if !ok {
 		return code
 	}
+	l.sayIgnored()
 	return l.start(ctx)
 }
 
@@ -446,6 +459,7 @@ func runStop(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if !ok {
 		return code
 	}
+	l.sayIgnored()
 	return l.stop(ctx)
 }
 
@@ -532,6 +546,7 @@ func runRestart(ctx context.Context, args []string, stdout, stderr io.Writer) in
 	if !ok {
 		return code
 	}
+	l.sayIgnored()
 	return l.restart(ctx)
 }
 

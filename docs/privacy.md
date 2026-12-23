@@ -187,6 +187,9 @@ Cloudflare account, or build the app under your own Apple team and set
 ([Notifications](phone.md#notifications)). `push.mode = "off"`
 sends nothing.
 
+The web app's notifications are made by your browser from the open page. They use
+no push service and no relay.
+
 ## AI personal assistants
 
 An AI personal assistant, such as Claude Duet or Claude on the web, reaches your

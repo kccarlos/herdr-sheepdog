@@ -13,7 +13,7 @@ import XCTest
 /// test runner cannot write the device's clipboard (iOS refuses a process in the
 /// background), so the device's text comes from Copy from Mac. Every wait is for
 /// an element or a log line, never a sleep.
-final class ScreenClipboardUITests: XCTestCase {
+final class ScreenClipboardUITests: UITestCase {
     private let app = XCUIApplication()
     private let env = ProcessInfo.processInfo.environment
     private var badge: XCUIElement { app.buttons["screen.badge"] }

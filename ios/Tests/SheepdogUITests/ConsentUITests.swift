@@ -4,7 +4,7 @@ import XCTest
 /// goes on, Not now asks again, and the demo never asks (withdrawing is
 /// `AIConsentTests` and `VoiceConsentTests`). Needs no daemon (a closed loopback
 /// port): the screen comes before anything is sent.
-final class ConsentUITests: XCTestCase {
+final class ConsentUITests: UITestCase {
     /// An iPad is tested in landscape: in portrait a relaunched app opens
     /// with the sidebar over the conversation, and the first tap closes it.
     override func setUpWithError() throws {

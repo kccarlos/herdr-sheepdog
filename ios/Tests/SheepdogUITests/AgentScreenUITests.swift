@@ -11,7 +11,7 @@ import XCTest
 /// Opens an agent from its Agents card, checks the screen text arrives,
 /// sends Enter and a prompt, confirms Ctrl-C asks first, and saves
 /// `review-<prefix>-agent-screen*.png` to the runner's Documents. Not in CI.
-final class AgentScreenUITests: XCTestCase {
+final class AgentScreenUITests: UITestCase {
     private let environment = ProcessInfo.processInfo.environment
     private var prefix: String { environment["SHEEPDOG_SHOTS"] ?? "" }
     private var host: String { "127.0.0.1:" + (environment["SHEEPDOG_FIXTURE_PUSH_PORT"] ?? "7797") }

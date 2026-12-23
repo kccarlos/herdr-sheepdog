@@ -49,6 +49,11 @@ var shapes = []shapeRule{
 		mayMatch: func(s, _ string) bool { return strings.Contains(s, "sk-") },
 	},
 	{
+		// The same without the prefix, as DeepSeek says it: "api key: ****1234".
+		re:       regexp.MustCompile(`(?i)(api[ _-]?key:\s*)\*{3,}[0-9A-Za-z_\-]*`),
+		mayMatch: func(s, _ string) bool { return strings.Contains(s, "***") },
+	},
+	{
 		// OpenAI / DeepSeek / OpenRouter / Anthropic style keys.
 		re:       regexp.MustCompile(`()\bsk-[0-9A-Za-z_\-]{12,}`),
 		mayMatch: func(s, _ string) bool { return strings.Contains(s, "sk-") },

@@ -56,9 +56,11 @@ open agent or project is a third column, with the field under it.
   needs a paired browser, also on this computer. An agent under **Needs you**
   waits for something only its terminal can answer: tap it and use the keys.
 - **Open an agent:** tap it. **Latest** has its task, its last words and the
-  files changed in its project. **Terminal** is a picture that is read again every
-  two seconds, with keys under it; they are off while it cannot be read. With
-  herdr-core it has no colours. What you type goes to that agent. The menu pins,
+  files changed in its project. **Terminal** is live: tap it and type,
+  paste or scroll, with the keys a phone lacks under it. **Ctrl** is for the next
+  letter. It keeps the size it has on the computer; **Fit** gives it the size of
+  your screen, there too, until you leave. What you write in the field goes to
+  that agent. The menu pins,
   renames, stops or closes it, and opens its space.
 - **Start an agent:** press **+** at the top, then **New agent**. Pick a folder,
   the agent and, if you like, a new branch and what it should do. Its page opens
@@ -95,9 +97,15 @@ open agent or project is a third column, with the field under it.
   it. **All projects** has the finished ones and **New project**. Its graph, log
   and settings open on [`/factory`](factory.md). Starting and stopping need a
   paired browser, also on this computer.
+- **Notifications**, on a computer: open **Settings**, press **Turn on** under
+  **Notifications in this browser**, then **Allow**. While you look at another
+  tab or app, the browser tells you what the
+  [iPhone app](phone.md#notifications) would; press a notification to open its
+  agent. Keep the page open: a closed page gets none. Phones and tablets get
+  none, because their browser stops the page when you leave it.
 - **Settings**, the sliders at the top: the voice, the orchestrator's model, how
-  much Sheepdog tells you on its own, spaces that stay silent, the update, and
-  unpairing this browser. Keys and other devices are in Setup, which opens only
+  much Sheepdog tells you on its own, notifications, spaces that stay silent, the
+  update, and unpairing this browser. Keys and other devices are in Setup, which opens only
   on the computer itself.
 - **Catch up:** updates you missed are one line that opens, and **Catch me up**
   asks for a summary. **Show earlier** brings older words.
@@ -116,6 +124,9 @@ When Sheepdog is updated, the page reloads itself once no call is on, and keeps
 anything you were typing.
 
 ### Keyboard shortcuts
+
+In an agent's terminal every key goes to the agent, except Ctrl+Shift+Enter,
+which moves to the keys under it.
 
 | Key | Does |
 |---|---|
@@ -141,6 +152,8 @@ quiet microphone, open `/voice?gate=off` to turn it off, or
 | No microphone prompt, or the microphone is blocked | On a Mac: System Settings, Privacy & Security, Microphone, then turn on your browser. In the browser, allow the microphone for this address. |
 | "There is no voice key yet" | Run `sheepdog setup` and save a voice key. |
 | "The browser blocks the microphone" | Allow it under the icon beside the address, then press **Talk** again. |
+| "Another device is using this terminal" | Press **Use it here** to take it over. |
+| No notifications | **Settings** says what this browser needs. If the browser blocks them, allow them under the icon beside the address, or in Safari under **Safari**, **Settings**, **Websites**, **Notifications**. If it says **On**, allow the browser in your computer's own notification settings. |
 | "Not sent" under your words | Press **Try again** beside them. The reason is there too. |
 | "… does not answer" | Wake the computer. From another network, turn on Tailscale. The page keeps trying. |
 | "Pair this browser" | Show the pairing code on your computer and scan it with this device. |

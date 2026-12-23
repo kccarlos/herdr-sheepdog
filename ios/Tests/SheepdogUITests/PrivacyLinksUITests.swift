@@ -7,7 +7,7 @@ import XCTest
 ///
 /// Set `TEST_RUNNER_SHEEPDOG_SHOTS=<dir>` to also save the About screen in
 /// light and dark as `about-privacy-{light,dark}.png`.
-final class PrivacyLinksUITests: XCTestCase {
+final class PrivacyLinksUITests: UITestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
     }
