@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -468,6 +469,8 @@ func (s *Supervisor) railInputLocked(p state.PendingAction, keys []string) (*she
 		return nil, fmt.Sprintf("the user has said nothing that could answer %s's prompt", alias)
 	case in.at.Before(s.promptSinceLocked(p)):
 		return nil, fmt.Sprintf("the user has said nothing since %s's prompt appeared", alias)
+	case in.seq <= s.rekeyed[p.ID]:
+		return nil, fmt.Sprintf("the cursor on %s's screen moved since the user answered", alias)
 	case in.used:
 		// Before the displacement rule: a second send on words whose
 		// answer was delivered is refused without asking the user again
@@ -624,6 +627,7 @@ func (s *Supervisor) AnswerTapDevice(ctx context.Context, id string, option int,
 		s.mu.Unlock()
 		return voice.ToolResult{}, ErrPendingGone
 	}
+	moved := !slices.EqualFunc(p.Options, cur.Options, func(a, b state.Option) bool { return slices.Equal(a.Keys, b.Keys) })
 	p = cur
 	if !known {
 		s.mu.Unlock()
@@ -637,6 +641,11 @@ func (s *Supervisor) AnswerTapDevice(ctx context.Context, id string, option int,
 		s.promptGoneLocked(p, slot)
 		s.mu.Unlock()
 		return voice.ToolResult{}, ErrPendingGone
+	}
+
+	if moved {
+		s.mu.Unlock()
+		return voice.ToolResult{Spoken: cursorMovedLine(s.sayOf(p.PaneID), false)}, fmt.Errorf("%w: the cursor moved", ErrNotSent)
 	}
 
 	at := p.At(option)

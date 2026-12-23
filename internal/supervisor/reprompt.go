@@ -3,6 +3,7 @@ package supervisor
 import (
 	"context"
 	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -213,6 +214,9 @@ func (s *Supervisor) checkOpenPrompt(ctx context.Context, row state.Agent, p sta
 	}
 	sig := s.promptSignature(prompt)
 	if sig == pendingSignature(p) {
+		s.mu.Lock()
+		s.rekeyLocked(p, prompt)
+		s.mu.Unlock()
 		return
 	}
 	if row.State != herdr.StateBlocked {
@@ -251,6 +255,7 @@ func (s *Supervisor) checkQuestion(ctx context.Context, row state.Agent, q state
 	}
 	switch {
 	case ok && s.promptSignature(prompt) == pendingSignature(q):
+		s.rekeyLocked(q, prompt)
 		return
 	case !ok || row.State != herdr.StateBlocked:
 		s.dropQuestionLocked(q)
@@ -305,7 +310,49 @@ func (s *Supervisor) stillAsking(ctx context.Context, p state.PendingAction) (as
 		return false, false
 	}
 	prompt, parsed := herdr.ParsePrompt(read.Text)
-	return parsed && s.promptSignature(prompt) == pendingSignature(p), true
+	if !parsed || s.promptSignature(prompt) != pendingSignature(p) {
+		return false, true
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.rekeyLocked(p, prompt)
+	return true, true
+}
+
+// rekeyLocked takes now's keys into the open question p when they differ: the
+// cursor moved in a dialog answered by moving it. The question keeps its ID,
+// nothing is announced, and words said before this may not answer it
+// (railInputLocked). now has p's signature. It reports whether p's keys differ.
+// Caller holds s.mu.
+func (s *Supervisor) rekeyLocked(p state.PendingAction, now herdr.Prompt) bool {
+	same := func(a state.Option, b herdr.Option) bool { return slices.Equal(a.Keys, b.Keys) }
+	if slices.EqualFunc(p.Options, now.Options, same) {
+		return false
+	}
+	cur, slot, has := s.questionByID(p.ID)
+	if !has || pendingSignature(cur) != s.promptSignature(now) || slices.EqualFunc(cur.Options, now.Options, same) {
+		return true
+	}
+	cur.Options = slices.Clone(cur.Options)
+	for i, o := range now.Options {
+		cur.Options[i].Keys, cur.Options[i].Default = o.Keys, i == now.Default
+	}
+	cur.YesKeys, cur.NoKeys = now.YesKeys, now.NoKeys
+	if s.rekeyed == nil {
+		s.rekeyed = map[string]uint64{}
+	}
+	s.rekeyed[cur.ID] = s.inputSeq
+	var err error
+	if slot {
+		err = s.store.SetPending(cur)
+	}
+	if _, open := s.store.Question(cur.ID); open && err == nil {
+		err = s.store.SetQuestion(cur)
+	}
+	if err != nil {
+		s.log.Log(logSource, "supervisor.state_error", cur.PaneID, map[string]any{"error": err.Error()})
+	}
+	return true
 }
 
 // promptGoneLocked ends the open question p, whose prompt left the screen.
