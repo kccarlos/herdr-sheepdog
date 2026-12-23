@@ -138,7 +138,7 @@ page it opens and speak. Ctrl-C ends it.
 |---|---|
 | The setup page does not open | Open the address `sheepdog setup` printed. |
 | "rejected the key" | Copy the whole key again from AI Studio. Nothing was saved. |
-| The voice page says "Setup needed" | Run `sheepdog setup` and save a key. |
+| The voice page says "There is no voice key yet" | Run `sheepdog setup` and save a key. |
 | No microphone prompt, or "blocked" | Allow your browser under System Settings, Privacy & Security, Microphone ([browser.md](browser.md#if-it-does-not-work)). |
 | Your agents do not show up | Check that herdr is running, then run `sheepdog doctor`. |
 | Anything else | `sheepdog doctor`, then [troubleshooting.md](troubleshooting.md). |

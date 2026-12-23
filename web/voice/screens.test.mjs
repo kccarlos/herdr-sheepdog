@@ -105,3 +105,10 @@ test('the herdr it looks after is down while the other one answers: said above t
   assert.doesNotMatch(now('herdr', ['hc']), /No agents yet/);
   for (const same of [now('hc', ['hc', 'herdr']), now(undefined, ['hc'])]) assert.doesNotMatch(same, /not running/); // an older daemon does not say which
 });
+
+test('what is drawn anew stays as far down as it was read', () => {
+  let html = '';
+  const el = { scrollTop: 240, get innerHTML() { return html; }, set innerHTML(v) { html = v; this.scrollTop = 0; } }; // as Safari does
+  put(el, () => '<p>picked</p>');
+  assert.deepEqual([html, el.scrollTop], ['<p>picked</p>', 240]);
+});

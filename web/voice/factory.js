@@ -110,7 +110,7 @@ export function createFactory({ state, read, authedFetch, authDeps, tell, fail, 
     const p = project();
     const gone = id && state.appState && !p;
     $('factory-title').textContent = id ? p?.name || p?.id || (gone ? 'Project gone' : '') : 'Factory';
-    $('factory-state').textContent = p ? [STATES[p.state] || p.state, p.folder].filter(Boolean).join(', ') : '';
+    $('factory-state').textContent = p ? [STATES[p.state] || p.state, p.folder?.split('/').slice(-2).join('/')].filter(Boolean).join(', ') : '';
     put($('factory-body'), () => (notice ? `<p class="notice">${esc(notice)}</p>` : '')
       + (!state.appState ? '' : gone ? '<p class="hero mu">This project is not in the factory any more.</p>' : p ? projectPage(p, { tasks, trouble, coordinator: state.appState.agents?.find((a) => a.pane_id === p.coordinator_pane) }) : listPage(projects())));
     if (p) load();
@@ -153,7 +153,7 @@ export function createFactory({ state, read, authedFetch, authDeps, tell, fail, 
     if (a !== ask) return;
     const paths = [...new Set([...(got?.spaces || []), ...(got?.folders || [])].filter((f) => f.git && f.path && !taken(f.path)).map((f) => f.path))];
     const was = $('factory-folder').value;
-    $('factory-folder').innerHTML = '<option value="">Pick a folder</option>' + paths.map((f) => `<option>${esc(f)}</option>`).join('') + '<option value="/">Type its path</option>';
+    $('factory-folder').innerHTML = '<option value="">Pick a folder</option>' + paths.map((f) => `<option value="${esc(f)}">${esc(f.replace(/^(.*)\/(.+)$/, '$2, in $1'))}</option>`).join('') + '<option value="/">Type its path</option>';
     $('factory-folder').value = was;
     typing();
   }
