@@ -901,10 +901,11 @@ test('on another computer the code can be scanned in the page: a used one says s
   }
   const page = await bootPage(t, daemon, { origin: 'https://192.168.1.20:7777' }), make = page.doc.createElement.bind(page.doc), $ = (id) => page.doc.getElementById(id);
   page.doc.body = page.doc.root;
-  page.doc.createElement = (tag) => Object.assign(make(tag), { showModal() {}, close() {}, play: async () => {}, videoWidth: 640, videoHeight: 480, getContext: () => ({ drawImage() {} }) });
-  El.prototype.play = async () => {};
-  t.after(() => { delete El.prototype.play; });
-  const scanCode = async (done) => { btn($('gate-scan'), 'Scan the code').click(); while (!done()) await new Promise((r) => setImmediate(r)); await page.flush(); };
+  page.doc.createElement = (tag) => Object.assign(make(tag), { showModal() {}, close() {}, getContext: () => ({ drawImage() {} }) });
+  const video = { play: async () => {}, videoWidth: 640, videoHeight: 480 }; // the one in the dialog's HTML
+  Object.assign(El.prototype, video);
+  t.after(() => { for (const k of Object.keys(video)) delete El.prototype[k]; });
+  const scanCode = async (done) => { btn($('gate-scan'), 'Scan the code').click(); for (let i = 0; !done(); i++) { assert.ok(i < 1e5, 'the scan does not end'); await new Promise((r) => setImmediate(r)); } await page.flush(); };
 
   await scanCode(() => $('gate-title').textContent === 'Could not pair');
   assert.match($('gate-text').textContent, /already used or has expired/);
