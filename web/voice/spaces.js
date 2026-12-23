@@ -213,8 +213,7 @@ export function createSpaces({ state, read, act, go, note, fail, tell, refresh, 
     if (here) $('space-ask').close();
     if (r.error) { // it did not start; its page keeps the reason
       state.notStarted = { ...state.notStarted, [r.pane_id]: plain(r.error) };
-      if (here) tell(plain(r.error));
-      else fail(plain(r.error));
+      fail(plain(r.error));
     } else if (a.what === 'agent') $('space-words').value = $('space-branch').value = '';
     const said = r.spoken || q.done;
     if (said && !r.error) { note(said); tell(said); }

@@ -1427,12 +1427,18 @@ test('an agent that did not start: its page keeps the reason and says what to do
   await page.submit();
   const [title, text] = shows();
   assert.equal(title, 'Did not start');
-  assert.match(text, /Claude did not start in shop: &lt;timeout&gt;.*terminal is still open on .*close it there/);
+  assert.match(text, /Claude did not start in shop: &lt;timeout&gt;.*Look in its terminal on .*if it is still open/);
   assert.doesNotMatch(text, /ended|was closed/);
+  assert.match(page.els.error.textContent, /^Claude did not start in shop/);
+  page.els['text-input'].value = 'go on';
+  page.els['btn-text'].on.click();
+  await page.settled();
+  assert.equal(page.els.error.textContent, 'Not sent. This agent did not start.');
   const at = async (agents) => { page.net.agents = agents; page.look(); await page.settled(); };
+  await page.press({ go: 'now' });
   await at([{ pane_id: 'm:shell', alias: 'late', state: 'working' }]);
-  assert.equal(shows()[0], 'late');
   await at([]);
+  await page.press({ go: 'agent/m%3Ashell' });
   assert.match(shows().join(), /^Agent closed,.*has ended or was closed/); // now it did
 });
 
