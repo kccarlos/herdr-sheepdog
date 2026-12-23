@@ -290,7 +290,7 @@ func main() {
 		eval(`document.querySelector('#assistants-show').click()`)
 		wait(`document.querySelector('#assistants-pick') && document.querySelector('#assistants-pick').getBoundingClientRect().height > 0`)
 		time.Sleep(time.Second)
-		webp("assistants-setup-web", "#row-assistants", "#assistants-pick")
+		webp("assistants-setup-web", "#back", "#assistants-pick")
 		return
 	}
 	wait(`document.querySelector('#start-grid') && document.querySelector('#start-grid').children.length > 0`)

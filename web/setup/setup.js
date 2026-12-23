@@ -245,7 +245,7 @@ function renderRows() {
   $('claude-web').classList.toggle('hidden', !a || !!a.code); // no gateway, or its list is damaged
   setText($('h-assistants'), a || !entered ? 'AI personal assistants' : 'Claude Code');
   setText($('assistants-what'), a || !entered ? (a && a.what) || '' : 'Add Sheepdog to Claude Code. It can check on your herdr agents, and hand over the ideas you work out together.');
-  setRow('assistants', { ...a, ...(shown && { note: '' }) }); // open: the steps say it
+  setRow('assistants', { ...a, ...(shown && { line: '', note: '' }) }); // open: the steps say it
   setText($('assistants-show'), a && a.waits ? 'Continue' : 'Show');
   for (const name of FLOWS) {
     $(name + '-body').classList.toggle('hidden', shown !== name);

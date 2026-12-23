@@ -17,7 +17,7 @@ const KNOWN = {
   claude: {
     name: 'Claude', full: 'Claude.ai or Claude Duet', last: 'Connect',
     plan: 'Claude Free allows one custom connector. On Team or Enterprise, an Owner must add it.',
-    steps: ['Press <b>Continue to Claude</b>.', 'Claude warns about a filled-in form and an unverified connector. Both are normal if the address begins with <b class="a-address"></b>: then press <b>Continue</b>, <b>Confirm and add</b>, then <b class="a-last"></b>.', LOOK],
+    steps: ['Press <b>Continue to Claude</b>.', 'Claude warns about a filled-in form and an unverified connector. Both are normal if the address begins with <b class="a-address"></b>. Only then press <b>Continue</b>, <b>Confirm and add</b> and <b class="a-last"></b>.', LOOK],
   },
   chatgpt: {
     name: 'ChatGPT', full: 'ChatGPT or OpenAI Dots', app: true, last: 'Continue to Sheepdog',
@@ -77,7 +77,7 @@ const STEPS = `
 </div>
 <div id="assistants-link" class="hidden">
   <div id="assistants-links">
-  <p>Add it, connect it, allow it: it is finished when this page says that <span class="a-name"></span> is connected.</p>
+  <p>Add it, connect it, allow it. It is not finished until this page says that <span class="a-name"></span> is connected.</p>
   <ol class="guide">
     <li id="assistants-step-open">Open this in the browser where you use <span class="a-name"></span>.<span id="assistants-app"> If you use the app, take your default browser.</span> It works once, for 15 minutes.
       <div class="row"><a class="button" id="assistants-open" href="#" target="_blank" rel="noopener">Open the sign-in page</a><button id="assistants-copy-link">Copy link</button></div>
@@ -188,10 +188,10 @@ export function mountAssistants(el, { fetch = globalThis.fetch, changed = () => 
       if (p && p.connected) signIn = null, again = false, just = chosen;
       const step = signIn ? 'link' : last.connections.length && !again ? 'on' : 'ask';
       if (step === 'on') chosen = '', example();
-      const id = pick(), many = last.offers.length > 1, over = p && p.over, renew = over || (signIn && !signIn.link);
+      const id = pick(), many = last.offers.length > 1, over = p && p.over, allowed = p && p.allowed, renew = over || (signIn && !signIn.link && !allowed);
       if (step !== 'on') chosen = id;
-      const first = renew ? 'assistants-retry' : FIRST[step];
-      const focus = pressed || (el.contains(document.activeElement) && $(renew ? first : 'assistants-' + step).classList.contains('hidden'));
+      const first = renew ? 'assistants-retry' : allowed ? 'assistants-other' : FIRST[step];
+      const focus = pressed || (el.contains(document.activeElement) && $(renew || allowed ? first : 'assistants-' + step).classList.contains('hidden'));
       for (const x of ['ask', 'link', 'on']) show('assistants-' + x, x === step);
       show('assistants-pick', many);
       for (const x of IDS) {
@@ -211,7 +211,7 @@ export function mountAssistants(el, { fetch = globalThis.fetch, changed = () => 
       say('assistants-plan', KNOWN[id].plan);
       say('assistants-again', !many ? 'Connect again' : last.offers.every(of) ? 'Replace one' : 'Connect another');
       show('assistants-replaces', of(id));
-      show('assistants-links', !over);
+      show('assistants-links', !over && !allowed); // what is done is away
       show('assistants-step-open', !renew); // the link itself is known only to the page that opened it
       show('assistants-retry', renew);
       show('assistants-other', signIn && (many || last.connections.length));

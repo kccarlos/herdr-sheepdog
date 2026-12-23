@@ -139,9 +139,9 @@ p:empty, code:empty { display: none; }
 @media (max-width: 480px) { a.button.big { display: block; text-align: center; } }
 
 /* An open flow has the page for itself (setup.js, go): the title is its name, and All settings the way back. */
-#back { align-self: flex-start; margin: .4rem 0 -.6rem; min-height: 2.75rem; } #back:disabled { opacity: .55; }
+#back { align-self: flex-start; margin: .4rem 0 -1.3rem; min-height: 2.75rem; } #back:disabled { opacity: .55; }
 .one #talk-box, .one #form-first, .one .srow:not(.on), .one .srow h3, .one .srow > [id$=-show] { display: none; }
-.one .srow .body { border: 0; margin: 0; padding: 0; }
+#title:focus-visible { outline: none; } .one .srow { border: 0; } .one .srow .body { border: 0; margin: 0; padding: 0; }
 body:has(> .one) .update-banner { display: none; }
 .srow button { scroll-margin: 5rem 0 2rem; } /* the page's head stays on top */
 
@@ -150,6 +150,7 @@ body:has(> .one) .update-banner { display: none; }
 button, a.button { border-radius: var(--radius-pill); }
 #assistants-body { display: flex; flex-direction: column; gap: 1.25rem; }
 #assistants-body button, #assistants-body a.button { min-height: 2.75rem; padding: .5rem 1.1rem; font-weight: 500; }
+#assistants-body button.link { padding: 0; } #assistants-links > p { margin-bottom: .8rem; }
 #assistants-body .wide { width: 100%; margin-top: .5rem; font-weight: 600; }
 #assistants-body details { margin: 0; } #cc-box > summary { color: var(--fg); font: 600 1.15rem/1.4 var(--font-display); } #cc-box > summary b { font-weight: 600; } #cc-box .guide { margin-top: .9rem; }
 #claude-web:not(.hidden) + #claude-code { border-top: 1px solid var(--line); padding-top: 1rem; }
@@ -162,7 +163,7 @@ button, a.button { border-radius: var(--radius-pill); }
 .guide li::before { content: counter(n); position: absolute; left: 0; top: -.1rem; width: 1.75rem; height: 1.75rem; border-radius: 50%; background: var(--code); font-weight: 600; font-size: .9em; line-height: 1.75rem; text-align: center; }
 .guide .copy, #assistants-on .copy, #claude-code .copy { padding: .45rem .45rem .45rem .9rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); }
 /* How far the sign-in is. A stage turns green when the daemon says so. */
-.stages { list-style: none; display: flex; flex-wrap: wrap; gap: .4rem; margin: 0 0 .6rem; padding: 0; font-size: .9em; }
+.srow .body .stages { list-style: none; display: flex; flex-wrap: wrap; gap: .4rem; margin: 0 0 .6rem; padding: 0; font-size: .9em; }
 .stages li { padding: .25rem .8rem; border: 1px solid var(--line); border-radius: var(--radius-pill); color: var(--muted); }
 .stages .done { color: var(--ok); background: var(--ok-bg); border-color: transparent; font-weight: 600; } .stages .ended { color: var(--danger); border-color: var(--danger-line); }
 @media (prefers-reduced-motion: no-preference) { .stages li { transition: color .4s, background-color .4s, border-color .4s; } #assistants-after:not(:empty) { animation: soft .4s; } @keyframes soft { from { opacity: 0; } } }

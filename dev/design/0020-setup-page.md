@@ -15,7 +15,7 @@ All twelve boards are on the [design canvas](canvas/README.md), page "Website & 
 
 1. One question: "How do you want to use Sheepdog?" Free trial, DeepSeek, Claude, Custom.
 2. The choice you pick opens and asks only for the keys it needs. Then **Start**. A new computer shows nothing else.
-3. After that the page is **Talk to it** and four rows: Models, Phone, Start at login, Checks. Each row opens in place.
+3. After that the page is **Talk to it** and four rows: Models, Phone, Start at login, Checks. A row with steps opens [alone on the page](#one-flow-at-a-time); Checks opens in place.
 
 Everything else is still there: in a row, under **More**, or in **Custom**.
 
@@ -74,7 +74,7 @@ Rules that the boards do not show:
 
 - **Which page you see.** `setup_needed` picks it: true shows the question, false the running page. It follows the voice provider in use, so it can turn true on a computer that is already set up. With **No voice for now** (`voice.enabled = false`; the first choice, preselected when nothing is chosen and no key is found) it is false: the running page shows, and the Models row says how to add a voice.
 - **The rows never vanish.** They also show under the question when phone access is on, a device is paired or the login service is installed. So you can always turn phone access off or revoke a device.
-- **The title.** `voice.problem` gives "The voice is not connected", with the reason and the fix under it, and Models opens. While the voice starts: "Connecting…". Otherwise "Sheepdog is running".
+- **The title.** `voice.problem` gives "The voice is not connected", with the reason and the fix under it, and Change is the orange button. While the voice starts: "Connecting…". Otherwise "Sheepdog is running".
 - **Pasting** checks a key at once, as today. A pasted key stays when you look at another choice. **Start**, or Enter in a key field, checks again, saves, restarts Sheepdog in place and shows the running page.
 - **"Key accepted", not "works".** The check only lists models, so a used-up account passes it. The page never says that the account has quota.
 - **A used-up account** shows in the Models row, in the daemon's own words, with the reset time when it knows it (#1090). Checks counts it too. The setup state does not carry this alert today; PR 1 adds it.
@@ -88,6 +88,17 @@ Rules that the boards do not show:
 - **One orange button on screen.** Talk to it turns grey while Save is open.
 - **Screen readers.** The choices are one radio group. Each key message belongs to its field and is announced. Focus moves to the title after Start.
 - **Not redrawn:** the "Sheepdog is not answering" line, the update banner, and the texts while something is loading. They stay as they are.
+
+### One flow at a time
+
+Changed on 2026-12-23 at the owner's wish: after he had started to connect Claude, the page still showed the models and everything else. The boards above are older than this.
+
+- **An open flow has the page for itself**: Models, Phone or AI personal assistants, with its title, its steps, its state and one way back, **All settings**. The other rows, Talk to it, the question of a first visit and the update notice are away. While another assistant is being connected, "Claude Code on this computer" is away too.
+- **The address says which** (`/setup#models`, `#phone`, `#assistants`), so Back, reload and a link do what a person expects. A flow with nothing to show goes back to the list.
+- **The focus** goes to the flow's title, and on the way back to the button of its row. A save of the models goes back by itself; a connected phone or assistant says so first.
+- **Nothing opens a flow by itself**, a voice problem neither: it would take the page away from whatever the person is doing. The open Models flow shows that problem too.
+- **A sign-in that waits goes on** when the person leaves or reloads: the row says how far it is and offers **Continue**. After a reload the link itself is gone, because the page never stores it; **Start again** makes a new one.
+- **How far it is** comes only from what the daemon knows: the link was made, Allow was pressed (`request.ended` is `used`), the assistant fetched its token (a new connection). What happens in the assistant before Allow is an instruction, never a tick. Another company's buttons are named in one table, `KNOWN` in `web/static/assistants.js`; its screens are not drawn, because they change.
 
 ## 3. Every setting of today and its new place
 
