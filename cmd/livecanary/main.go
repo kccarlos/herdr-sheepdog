@@ -541,7 +541,7 @@ func clientConfig() (*genai.ClientConfig, error) {
 		}
 		return &genai.ClientConfig{
 			Backend: genai.BackendVertexAI, APIKey: key, Project: project, Location: *location,
-			HTTPOptions: genai.HTTPOptions{BaseURL: fmt.Sprintf("https://%s-aiplatform.googleapis.com/", *location), Headers: http.Header{"X-Goog-Api-Key": []string{key}}},
+			HTTPOptions: genai.HTTPOptions{BaseURL: fmt.Sprintf("https://%s-aiplatform.googleapis.com/", *location), APIVersion: "v1beta1", Headers: http.Header{"X-Goog-Api-Key": []string{key}}},
 		}, nil
 	}
 	return nil, fmt.Errorf("unknown -backend %q", *backendFlag)

@@ -50,6 +50,7 @@ func TestVoiceTestFlagsAndValidation(t *testing.T) {
 	}{
 		{"help", []string{"-h"}, 0, "usage: sheepdog voice-test"},
 		{"nothing to do", []string{"--config", noConfig}, 2, "need at least one of"},
+		{"check without a key", []string{"--config", noConfig, "--check"}, 2, ""},
 		{"bad urgency", []string{"--config", noConfig, "--text", "x", "--push-urgency", "loud"}, 2, "unknown urgency"},
 		{"no key", []string{"--config", noConfig, "--text", "hi"}, 2, "no Gemini API key"},
 		{"wrong rate", []string{"--config", noConfig, "--in", bad}, 2, "sample rate 44100"},
@@ -69,6 +70,11 @@ func TestVoiceTestFlagsAndValidation(t *testing.T) {
 				t.Fatalf("stderr %q does not contain %q", errb.String(), tc.want)
 			}
 		})
+	}
+	var skipped bytes.Buffer
+	run(context.Background(), []string{"voice-test", "--config", noConfig, "--check"}, &skipped, &skipped)
+	if got := skipped.String(); got != "skip  gemini (aistudio): GEMINI_API_KEY is not set\nskip  openai: OPENAI_API_KEY is not set\n" {
+		t.Errorf("--check without keys = %q", got)
 	}
 	if _, err := readInputWAV(good); err != nil {
 		t.Errorf("good wav rejected: %v", err)

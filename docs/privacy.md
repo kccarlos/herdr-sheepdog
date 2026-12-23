@@ -21,7 +21,8 @@ service. The developer never sees them.
 
 The checks on the setup page and in `sheepdog doctor` also use the network: they
 test your keys with their providers, and whether the push relay answers.
-`sheepdog doctor` also asks the gateway for AI personal assistants, if one
+`sheepdog doctor` also opens the Gemini Live voice once, without sound or words,
+and asks the gateway for AI personal assistants, if one
 is set, whether it answers.
 
 ## What goes to which provider

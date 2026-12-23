@@ -8,6 +8,7 @@ import (
 
 	"github.com/kccarlos/herdr-sheepdog/internal/hc"
 	"github.com/kccarlos/herdr-sheepdog/internal/herdr"
+	"github.com/kccarlos/herdr-sheepdog/internal/prose"
 	"github.com/kccarlos/herdr-sheepdog/internal/state"
 	"github.com/kccarlos/herdr-sheepdog/internal/voice"
 )
@@ -131,8 +132,11 @@ func (s *Supervisor) fastAnswer(ctx context.Context, in *shepherdInput, text str
 		return voice.ToolResult{}, false
 	}
 
-	if res, moved := s.movedOn(ctx, in, p); moved {
-		return res, true
+	if line, next, raised := s.recheck(ctx, p); line != "" {
+		if !raised && next != "" {
+			line += " " + next
+		}
+		return voice.ToolResult{Spoken: line, Clarify: true, Scheduling: voice.UrgencyInterrupt}, true
 	}
 
 	s.mu.Lock()
@@ -188,34 +192,59 @@ func (s *Supervisor) fastAnswer(ctx context.Context, in *shepherdInput, text str
 	return res, true
 }
 
-// movedOn presses nothing when p left the screen, and raises (reads out) the new one.
-func (s *Supervisor) movedOn(ctx context.Context, in *shepherdInput, p state.PendingAction) (voice.ToolResult, bool) {
+// recheck reads p's screen before a spoken answer is pressed, on the fast path
+// and the model's. line is empty while p is still on it. Otherwise press nothing:
+// line says why, next is the question there now, and a blocked pane's is raised,
+// which reads it out. A question that left the screen also spends the user's
+// words. Call without s.mu.
+func (s *Supervisor) recheck(ctx context.Context, p state.PendingAction) (line, next string, raised bool) {
 	row, listed := s.store.Get(p.PaneID)
+	if !listed {
+		return "", "", false
+	}
 	read, err := s.herdr.Read(ctx, p.PaneID, herdr.SourceRecentUnwrapped, s.cfg.ReadLines)
 	now, asks := herdr.ParsePrompt(read.Text)
-	if !listed || err == nil && asks && s.promptSignature(now) == pendingSignature(p) {
-		return voice.ToolResult{}, false
+	if err == nil && asks && s.promptSignature(now) == pendingSignature(p) {
+		return "", "", false
 	}
+	muted := s.paneMuted(ctx, p.PaneID) // never read out: left to the reconciler
 	s.mu.Lock()
-	in.used = true
+	defer s.mu.Unlock()
 	alias, zh := s.sayOf(p.PaneID), s.ceoChineseLocked()
-	line := pickLang(zh, "The question on "+alias+"'s screen changed, so I pressed nothing.", alias+"屏幕上的问题变了，所以我什么也没按。")
 	if err != nil {
-		line = pickLang(zh, "I could not read "+alias+"'s screen, so nothing was sent.", "我读不到"+alias+"的屏幕，所以什么也没发。")
 		if c := hc.Computer(p.PaneID); c != "" {
-			line = "I can't reach " + c + " right now, so nothing was sent."
+			return "I can't reach " + c + " right now, so nothing was sent.", "", false
 		}
-	} else if cur, has := s.store.Pending(); has && cur.ID == p.ID {
-		s.promptGoneLocked(cur, true)
+		return pickLang(zh, "I could not read "+alias+"'s screen, so nothing was sent.", "我读不到"+alias+"的屏幕，所以什么也没发。"), "", false
 	}
-	s.mu.Unlock()
-	if err == nil && asks {
-		sig := s.promptSignature(now)
-		if prev, claimed := s.claimPrompt(p.PaneID, sig); claimed && !s.raiseReprompt(ctx, row, now, "fast_path", 0) {
+	if in := s.lastInputLocked(); in != nil {
+		in.used = true
+	}
+	if cur, slot, has := s.questionByID(p.ID); has && !muted {
+		s.promptGoneLocked(cur, slot)
+	}
+	if !asks || row.State == herdr.StateWorking {
+		return pickLang(zh, "The question on "+alias+"'s screen is gone, so I pressed nothing.", alias+"屏幕上的问题没有了，所以我什么也没按。"), "", false
+	}
+	line = pickLang(zh, "The question on "+alias+"'s screen changed, so I pressed nothing.", alias+"屏幕上的问题变了，所以我什么也没按。")
+	if muted {
+		return line, "", false
+	}
+	next = s.cfg.Redactor.String(prose.Spoken(now.SummaryIn(alias, zh), 0))
+	sig := s.promptSignature(now)
+	prev := s.lastPrompt[p.PaneID]
+	if row.State != herdr.StateBlocked || s.shut || prev == sig {
+		return line, next, false
+	}
+	s.lastPrompt[p.PaneID] = sig
+	s.replies.Add(1)
+	go func() { // announcing may run the orchestrator, which may be the caller
+		defer s.replies.Done()
+		if !s.raiseReprompt(s.life, row, now, "recheck", 0) {
 			s.releasePromptClaim(p.PaneID, sig, prev)
 		}
-	}
-	return voice.ToolResult{Spoken: line, Clarify: true, Scheduling: voice.UrgencyInterrupt}, true
+	}()
+	return line, next, true
 }
 
 // bareAnswer maps a whole-utterance answer onto the pending prompt's
