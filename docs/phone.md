@@ -25,7 +25,8 @@ Tap **Try the demo**: scripted agents, no computer, key or network.
 2. **Show a code:** the Phone row, or `sheepdog pair`, and choose **Sheepdog
    app**. The code works once, for 10 minutes.
 3. **On the same Wi-Fi, scan it:** **Scan the pairing code** in the app, then
-   allow the microphone and notifications and tap the orb. The setup page says
+   allow notifications. To talk, allow the
+   microphone too and tap the orb. The setup page says
    your phone is connected. Not yours? **Remove it**.
 
 There is no Android app: there, or with no app, use

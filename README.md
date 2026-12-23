@@ -48,7 +48,7 @@ https://github.com/user-attachments/assets/4d0834e2-9d1a-453b-a88b-ff4b75428a5a
 
 ## Start
 
-Paste this into Claude Code, Codex or another coding agent on your computer. It sets Sheepdog up and has you type your API keys yourself, so it never sees them:
+Paste this into Claude Code, Codex or another coding agent on your computer. It sets Sheepdog up. If you want a voice, you type the API key yourself, so it never sees it:
 
 ```text
 Set up Sheepdog on this computer for me: https://sheepdog.top/docs/agent-setup.md
@@ -60,7 +60,9 @@ Or install it yourself on a Mac with Apple silicon or on Linux, then follow the 
 curl -fsSL https://raw.githubusercontent.com/kccarlos/herdr-sheepdog/main/scripts/install.sh | sh
 ```
 
-You need [herdr](docs/install.md#first-herdr) and one API key; a free Gemini key is enough to try it, and for daily use we recommend a DeepSeek or Anthropic key. [Quick start](docs/quick-start.md) has both paths, step by step.
+You need [herdr](docs/install.md#first-herdr), and no AI key. Setup begins on **No voice for now**: you see an agent wait and answer it with one tap or click. `sheepdog demo` shows that without any agent.
+
+Then add a voice for hands-free use, whenever you like: a free Gemini key starts the free trial, and for daily use we recommend a DeepSeek or Anthropic key. In `sheepdog setup`, choose one and paste the key. [Quick start](docs/quick-start.md) has both paths, step by step.
 
 ## What's new
 

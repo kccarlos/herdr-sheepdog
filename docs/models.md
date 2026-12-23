@@ -1,20 +1,19 @@
 # Models
 
-**The two models sheepdog needs, and the keys that run them.**
+**The models behind Sheepdog's voice, and the keys that run them. Without a voice you need none.**
 
 Sheepdog is free and open source (MIT); you pay the model providers you choose,
 with your own keys.
 
-sheepdog needs two models. They never share a role:
+With a voice, sheepdog uses two models. They never share a role:
 
 - **The voice** hears you and speaks to you in real time. It has no hands.
 - **The orchestrator** (the "brain") reads your agents' screens, investigates,
   remembers and acts on the agents behind code-enforced safety rails.
 
-**To try Sheepdog, one free Gemini API key is enough**, from
+**To try the voice, one free Gemini API key is enough**, from
 <https://aistudio.google.com/apikey>. On the setup page (`sheepdog setup`),
-keep **Free trial**, which a fresh install preselects: one Gemini key
-then runs both. It is enough to try it, not for daily use: Google's free tier
+choose **Free trial**: one Gemini key then runs both. It is enough to try it, not for daily use: Google's free tier
 allowed about ten questions a day at the time of writing (December 21, 2026).
 For daily use, see [the choices below](#starting-points-on-the-setup-page).
 The catch: on the free quota Google may use what you send,
@@ -31,11 +30,11 @@ it, so do not use it for confidential work ([privacy.md](privacy.md#what-goes-to
 
 ### Starting points on the setup page
 
-The page asks "How do you want to use Sheepdog?" and gives four choices. The
-one you pick opens and asks only for its keys; nothing is saved until you press
+The page asks "How do you want to use Sheepdog?" and gives five choices. The
+first, **No voice for now**, needs no key and is already chosen on a computer
+that has none: you answer your agents with a click. The one you pick opens and asks only for its keys; nothing is saved until you press
 **Start** (or **Save**, when you come back with **Change**).
-**Free trial** is Gemini Live with Gemini, one free key for both, and
-is selected on a first run. **Custom** lets you pick the voice and the
+**Free trial** is Gemini Live with Gemini, one free key for both. **Custom** lets you pick the voice and the
 orchestrator yourself, and says what they cost. A key you saved shows as
 "saved", with **Replace**; a new key keeps the model you had.
 

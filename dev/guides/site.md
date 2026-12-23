@@ -36,7 +36,7 @@ there.
 - The web app is in `talk-web.webp` (also on the front page and `/lost/`), in
   `wa-now.webp`, `wa-factory.webp` and `wa-settings.webp` (Linux and server
   pages) and in one string (`s3_say`); the setup page is in `key-web.webp` and
-  `s2_web`. Replace them when those pages change: shots of a private daemon with
+  `s3_setup`. Replace them when those pages change: shots of a private daemon with
   `--herdr=mock`, made-up names only.
 - The start pages describe the newest release. When setup, a prompt or a
   default answer changes, follow each page on a clean home and correct it.
