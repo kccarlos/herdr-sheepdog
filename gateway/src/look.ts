@@ -4,7 +4,7 @@ export const STYLE = `:root{color-scheme:light dark;--bg:#FAF8F3;--card:#FFF;--s
 @media(prefers-color-scheme:dark){:root{--bg:#16181C;--card:#1F2126;--soft:#26292F;--line:#2E3138;--fg:#F5F2EA;--muted:#A3A7AF;--say:#F5B83D;--warm:#2A2416}}
 *{box-sizing:border-box}
 body{margin:0;min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:1.25rem 1.25rem 2.5rem;background:var(--card);color:var(--fg);font:1rem/1.5 Inter,system-ui,sans-serif;overflow-wrap:anywhere}
-.mark{display:flex;align-items:center;gap:.5rem;margin:0 0 1.75rem;font:700 1.25rem/1 var(--d)}
+.mark{display:flex;align-items:center;gap:.5rem;margin:0 0 1.75rem;font-size:1.25rem;line-height:1}
 .mark img{width:1.75rem;height:1.75rem}
 :root{--d:ui-rounded,"SF Pro Rounded",Outfit,system-ui,sans-serif}
 main{width:100%;max-width:30rem}
