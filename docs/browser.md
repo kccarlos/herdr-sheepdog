@@ -67,6 +67,11 @@ is done. On a wide window the conversation is beside it.
 - **Hold to talk**, in the menu of the conversation: the microphone is open only
   while you hold the circle, or its button with Space. With a screen reader or
   voice control, press it once to talk and again to send.
+- **Factory projects:** press a project to see what it works on, answer its
+  question, tell its coordinator something, give it a new goal, stop or resume
+  it. **All projects** has the finished ones and **New project**. Its graph, log
+  and settings open on [`/factory`](factory.md). Starting and stopping need a
+  paired browser, also on this computer.
 - **Catch up:** updates you missed are one line that opens, and **Catch me up**
   asks for a summary. **Show earlier** brings older words.
 - **Mark this moment**, in the same menu, notes what went wrong for
