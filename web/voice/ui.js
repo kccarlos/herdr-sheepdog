@@ -36,14 +36,20 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry, pl
   const drafts = {}; // and the others', so that none reach the wrong one
   const agent = createAgent({ state, read, act, note, showError, files, go, repaint: () => paint(), leave: () => go('now', { focus: true }), arrived });
 
+  let instead = ''; // the page that takes the place of the one the browser goes back to
+  /** trail: the pages back leads to, the first one first. */
+  const keep = (to, trail, push) => history[push ? 'pushState' : 'replaceState']({ trail, up: trail.at(-1) }, '', location.pathname + location.search + (to === 'now' ? '' : '#' + to));
   function go(to, { focus = false } = {}) {
-    const from = location.hash.slice(1) || 'now', { in: deep = 0, up } = history.state || {};
+    const from = location.hash.slice(1) || 'now', trail = history.state?.trail || [];
     if (from !== to) {
       const [a, b] = [from, to].map((x) => x.split('/'));
       const push = from === 'now' || (a[0] === b[0] && (a[1] ?? b[1]) === b[1] && (a.length < b.length || (b[2] === 'file' && a[2] !== 'file'))); // deeper into the same, or from its changes to the file
-      if (up === to) history.back(); // the screen it was opened from
-      else if (to === 'now' && deep) history.go(-deep);
-      else history[push ? 'pushState' : 'replaceState']({ in: push ? deep + 1 : deep, up: push ? from : up }, '', location.pathname + location.search + (to === 'now' ? '' : '#' + to));
+      const was = trail.findIndex((x) => x === to || x.startsWith(to + '/'));
+      if (was < 0) keep(to, push ? [...trail, from] : trail, push);
+      else { // back to where it was opened, or, when only what is below it was, to take that place
+        if (trail[was] !== to) instead = to;
+        history.go(was - trail.length);
+      }
     }
     show(to);
     if (focus) ((files.part() && $('files-body').querySelector('.name')) || $(view + '-title')).focus();
@@ -279,7 +285,11 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry, pl
   });
   window.addEventListener('click', () => { down = false; }, true);
   for (const type of ['pointerup', 'pointercancel', 'contextmenu']) window.addEventListener(type, () => lift(LIFT_MS)); // a menu can take the pointerup
-  window.addEventListener('popstate', () => show());
+  window.addEventListener('popstate', () => {
+    if (instead) keep(instead, history.state?.trail || []);
+    instead = '';
+    show();
+  });
   window.addEventListener('hashchange', () => show());
   wide.addEventListener?.('change', () => show());
   // Safari does not shrink the page for the on-screen keyboard, but moves what

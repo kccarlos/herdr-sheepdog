@@ -1292,7 +1292,7 @@ test("an agent's changes: a file opens, and back leads up one step at a time", a
   history.back();
   assert.match(page.shows(), /\+first/);
   await page.go({ go: AT + '/changes' });
-  assert.equal(history.state.in, 2); // it went back, not on
+  assert.deepEqual(history.state.trail, ['now', AT]); // it went back, not on
   history.back();
   assert.deepEqual([location.hash, page.els['agent-latest'].hidden, page.els['agent-files'].hidden], ['#' + AT, false, true]);
   await page.go({ go: 'now' });
@@ -1310,6 +1310,32 @@ test('a reload keeps the file that is open, and Files leads up to its folder', a
   await page.go({ go: AT + '/files/docs' });
   assert.match(page.shows(), /a\.md.*5 B/);
   assert.equal(page.els['files-search'].hidden, false);
+});
+
+test('from a folder higher up, back does not lead down again', async (t) => {
+  const page = await inFolder(t);
+  await page.go({ tab: 'files' });
+  for (const to of ['/files/docs', '/files/docs/in', '/file/docs/in/x.md', '/files/docs']) await page.go({ go: AT + to }); // the last is a step of the way up
+  assert.deepEqual([location.hash, history.state.trail], ['#' + AT + '/files/docs', ['now', AT, AT + '/files']]);
+  for (const to of ['/files/up/down', '/file/up/down/x.md', '/files/up']) await page.go({ go: AT + to }); // here it was never opened
+  assert.deepEqual([location.hash, history.state.trail.filter((x) => x.includes('/up'))], ['#' + AT + '/files/up', []]);
+  history.back();
+  assert.doesNotMatch(location.hash, /up/);
+});
+
+test('back leads to the line that was read, and the next file shows formatted again', async (t) => {
+  const page = await inFolder(t);
+  page.net.at[PAY + '/files/b.md'] = { path: 'b.md', kind: 'text', text: '# Bye', size: 5 };
+  const box = page.els['agent-files'];
+  await page.go({ tab: 'files' });
+  box.scrollTop = 500;
+  await page.go({ go: AT + '/file/docs/a.md' });
+  assert.equal(box.scrollTop, 0);
+  await page.go({ files: 'raw' });
+  history.back();
+  assert.equal(box.scrollTop, 500);
+  await page.go({ go: AT + '/file/b.md' });
+  assert.match(page.shows(), /<h3>Bye/);
 });
 
 test('words reach the agent from Changes also when it was opened from the terminal; its keys do not', async (t) => {

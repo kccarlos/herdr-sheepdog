@@ -36,7 +36,7 @@ export function latestHTML(a, changes, at = '') {
     + part('Its last words' + (last && text(last.last_assistant) ? ', ' + ago(last.at) : ''), words && '<div class="card-body words">' + renderMarkdown(words) + '</div>')
     + (text(last?.error) ? '<p class="bad">' + esc(last.error) + '</p>' : '')
     + part('It asked', a.last_block?.answer && p(a.last_block.question) + '<p class="mu">You answered: ' + esc(a.last_block.answer) + '</p>')
-    + part('Changed in its folder, not committed', files.length ? '<ul class="files">' + files.slice(0, FILES).map((f) => changeRow(f, at)).join('') + '</ul>' + (files.length > FILES ? '<p class="mu sm">and ' + (files.length - FILES) + ' more</p>' : '') : '')
+    + part('Changed in its project, not committed', files.length ? '<ul class="files">' + files.slice(0, FILES).map((f) => changeRow(f, at)).join('') + '</ul>' + (files.length > FILES ? '<p class="mu sm">and ' + (files.length - FILES) + ' more</p>' : '') : '')
     || '<p class="hero mu">It has not said anything yet. Its terminal shows what it does.</p>';
 }
 

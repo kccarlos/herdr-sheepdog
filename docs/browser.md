@@ -50,7 +50,7 @@ open agent or project is a third column, with the field under it.
   needs a paired browser, also on this computer. An agent under **Needs you**
   waits for something only its terminal can answer: tap it and use the keys.
 - **Open an agent:** tap it. **Latest** has its task, its last words and the
-  files changed in its folder. **Terminal** is a picture that is read again every
+  files changed in its project. **Terminal** is a picture that is read again every
   two seconds, with keys under it; they are off while it cannot be read. With
   herdr-core it has no colours. What you type goes to that agent. The menu pins,
   renames, stops or closes it.

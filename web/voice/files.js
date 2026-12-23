@@ -70,7 +70,7 @@ export function diffHTML(diff) {
 function change(got, inFiles) {
   const lines = diffHTML(got.diff);
   return say([STATUS[got.status], got.old_path && 'before: ' + got.old_path, !got.binary && (got.added || got.deleted) && got.added + ' added, ' + got.deleted + ' removed'].filter(Boolean).join(', '))
-    + (lines ? '<pre class="diff">' + lines + '</pre>' : empty(got.binary ? 'This file is not text, or too large, so there are no lines to show.' : got.added || got.deleted ? 'Its lines could not be read.' : 'No line of it changed.'))
+    + (lines ? '<pre class="diff">' + lines + '</pre>' : empty(got.binary ? 'This file is not text, or too large, so there are no lines to show.' : got.added || got.deleted ? 'Its lines could not be read.' : STATUS[got.status] === 'New file' ? 'This file is empty.' : 'No line of it changed.'))
     + (got.truncated ? say('The rest is too long to show here.') : '')
     + (inFiles && got.status !== 'deleted' ? '<p class="acts"><button class="pill2 quiet" data-go="' + esc(inFiles) + '">Open the file</button></p>' : '');
 }
