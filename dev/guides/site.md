@@ -43,7 +43,10 @@ there.
   `docs/README.md` at that tag lists the pages and their order, and each
   `docs/<name>.md` becomes a page. The docs menu is built from that file too:
   its `##` headings are the groups, the longest group is folded, and a page's
-  short name is its file name. A `docs/` page in no group's table fails the build. A link from a doc to anything outside
+  short name is its file name. `/docs/` is not a render of the README: it is
+  cards made from the same headings and tables (the second cell is the card's
+  sentence). Links to `site.css` and `app.js` carry a hash of the file, so a
+  browser never shows a new page with an old cached file. A `docs/` page in no group's table fails the build. A link from a doc to anything outside
   `docs/` (such as a page in `dev/`) becomes a GitHub link at that tag, so
   it is not checked by the build: link only to paths that exist at the tag.
 - `--tag` names the release (default: the newest `v*` tag). A deploy refuses

@@ -1,9 +1,8 @@
 <div class="wrap docs">
 <nav class="dnav dm" aria-label="{{docs_menu}}">
-<details class="dmenu"><summary>{{docs_menu}}</summary>
-<p><span class="chip">{{tag}}</span></p>
-<p class="xs mut">{{docs_release}}</p>
-{{menu}}
+<details class="dmenu"><summary class="btn"><span class="sr">{{docs_menu}}: </span>{{here}}</summary>
+<div class="dpan">{{menu}}
+<div class="dver"><span class="chip">{{tag}}</span><p class="xs mut">{{docs_release}}</p></div></div>
 </details>
 </nav>
 <article class="prose">

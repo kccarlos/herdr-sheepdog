@@ -155,7 +155,7 @@ class PagesTest(unittest.TestCase):
 
 class DocsTest(unittest.TestCase):
     def test_links_are_rewritten_for_the_page(self):
-        values = {"doc_names": ["README", "quick-start", "privacy"], "doc_titles": {"README": "d"},
+        values = {"doc_names": ["README", "quick-start", "privacy"], "doc_titles": {"README": "d"}, "docs_overview": "All",
                   "doc_groups": [("Start", ["quick-start"]), ("Trust", ["privacy"])]}
         src = "# T\n\n" + " ".join("[x](%s)" % u for u in [
             "quick-start.md#pair", "privacy.md", "README.md", "dev/architecture.md", "../CONFIG.md#web", "dev/", "#here", "https://a.dev/"])
@@ -177,6 +177,33 @@ class DocsTest(unittest.TestCase):
         self.assertIn('<details class="dg"><summary id="dg1">Reference</summary>', menu)
         self.assertIn('<a href="../docs/app-screens/">App screens</a>', menu)
         self.assertIn('<details class="dg" open>', build.docs_menu(groups, "config", "../", "All"))
+
+    def test_the_docs_index_is_cards_made_from_the_readme(self):
+        readme = ("# D\n## Start\n| Page | Read it to |\n|---|---|\n| [Front page](https://a.dev/) | x |\n"
+                  "| [quick-start.md](quick-start.md) | Begin with `sheepdog` (the guide) |\n| [a.md](a.md) | Do a |\n"
+                  "## Reference\n| [b.md](b.md) | B |\n| [c.md](c.md) | C |\n| [d.md](d.md) | D |\n## Trust\n| [privacy.md](privacy.md) | P |\n")
+        with mock.patch.object(build, "git_show", lambda tag, path: readme.encode()):
+            sentences = build.docs_sentences("x")
+        groups = [("Start", ["quick-start", "a"]), ("Reference", ["b", "c", "d"]), ("Trust", ["privacy"])]
+        page = build.docs_index(groups, sentences, "../")
+        self.assertTrue(page.startswith('<a class="first" href="../docs/quick-start/"><b>Quick start</b>'
+                                        '<span>Begin with <code>sheepdog</code></span><svg'), page)
+        self.assertEqual(page.count('href="../docs/quick-start/"'), 1)
+        self.assertIn('<section class="dlist" style="--n:3"><h2 id="reference">', page)
+        self.assertIn('<div class="dsmall"><section class="dsec" style="--n:1"><h2 id="trust">Trust</h2>', page)
+        self.assertIn('<a href="../privacy/"><b>Privacy</b><span>P</span></a>', page)
+        for gone in ("<table", ".md", "Front page"):
+            self.assertNotIn(gone, page)
+
+    def test_css_and_script_links_change_when_the_file_does(self):
+        out = tempfile.mkdtemp()
+        with AT_FLOOR:
+            build.build(out, "v0.1.36", False)
+        for path in ("index.html", "docs/index.html"):
+            page = build.read(os.path.join(out, path))
+            for name in ("site.css", "app.js"):
+                with open(os.path.join(out, "static", name), "rb") as f:
+                    self.assertIn('static/%s?v=%s"' % (name, hashlib.sha256(f.read()).hexdigest()[:10]), page, path)
 
     def test_a_docs_page_in_no_group_fails_the_build(self):
         readme = "# D\n## Start\n| [a](a.md) | [faq](faq.md) |\n"
