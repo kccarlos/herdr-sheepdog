@@ -680,8 +680,12 @@ var reVersion = regexp.MustCompile(`^[0-9][0-9A-Za-z.+-]{0,31}$`)
 
 // CheckGateway asks the gateway for assistants on the web (GET /v1/health) whether it is
 // there and set up. It sends no id and no key.
-func CheckGateway(ctx context.Context, e Endpoints, base string) Result {
+// The shared one only warns: nobody chose it, and voice, phone and factory work without it.
+func CheckGateway(ctx context.Context, e Endpoints, base string, shared bool) Result {
 	r := Result{Name: "assistants", Status: Fail, Fix: "check the network and assistants.gateway_url (gateway/README.md)"}
+	if shared {
+		r.Status, r.Fix = Warn, "nothing, unless an AI personal assistant is connected: then check the network and try again later"
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(base, "/")+"/v1/health", nil)
 	var res *http.Response
 	if err == nil {

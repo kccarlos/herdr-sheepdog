@@ -128,7 +128,7 @@ func Doctor(ctx context.Context, cfg config.Config, o DoctorOptions) []Result {
 	out = append(out, CheckProjectRoots(cfg.Supervisor.ProjectRoots)...)
 	out = append(out, CheckPush(ctx, o.Endpoints, cfg.Push))
 	if u := cfg.Assistants.GatewayURL; u != "" {
-		out = append(out, CheckGateway(ctx, o.Endpoints, u))
+		out = append(out, CheckGateway(ctx, o.Endpoints, u, u == config.DefaultGatewayURL))
 	}
 	if o.ConfigPath != "" {
 		out = append(out, CheckSecretFile("config file", o.ConfigPath))
