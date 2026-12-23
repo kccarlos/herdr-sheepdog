@@ -321,9 +321,13 @@ const (
 	ReasonBranchExists = "branch_exists"
 	ReasonTimeout      = "timeout"
 	ReasonStartFailed  = "start_failed"
+	// Why a space is not closed or a worktree not removed (each a 409).
+	ReasonBusy          = "busy"
+	ReasonDirty         = "dirty"
+	ReasonOpenWorktrees = "open_worktrees"
 )
 
-// ReasonError is a refused start with its code.
+// ReasonError is a refused start, close or removal with its code.
 type ReasonError struct {
 	Reason string
 	Err    error

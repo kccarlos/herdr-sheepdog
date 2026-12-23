@@ -57,7 +57,7 @@ func (s *Server) spaceAction(w http.ResponseWriter, r *http.Request, action stri
 	if err != nil {
 		fields["error"] = err.Error()
 		s.log.Log(logSource, "web.space_action", "", fields)
-		writeError(w, actionStatus(err), err.Error())
+		writeJSON(w, actionStatus(err), actionErrorBody(err))
 		return
 	}
 	s.log.Log(logSource, "web.space_action", "", fields)

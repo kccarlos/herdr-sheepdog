@@ -22,12 +22,14 @@ export function lineOf(s) {
   return [n ? n + (n === 1 ? ' agent' : ' agents') : 'No agents', waits && waits + (waits === 1 ? ' waits for you' : ' wait for you'), s.branch && 'on ' + s.branch].filter(Boolean).join(', ');
 }
 
-/** What closing a space ends; the computer refuses while an agent is busy. */
-export function closeText(s) {
+/** What closing a space ends, and with it its worktree; the computer refuses while an agent is busy. */
+export function closeText(s, removed = false) {
   const n = s.shells.length;
   const ends = [s.agents.length && 'stops ' + and(s.agents.map((a) => a.name)), n && 'closes ' + (n === 1 ? 'its shell' : 'its ' + n + ' shells')].filter(Boolean);
-  return 'This ' + (ends.join(' and ') || 'closes the space') + '. The folder and its files stay.';
+  return 'This ' + (ends.join(' and ') || 'closes the space') + (removed ? '. Its folder is deleted. The branch stays.' : '. The folder and its files stay.');
 }
+/** The computer's own words, without the name of the error before them. */
+const plain = (error) => { const t = error.replace(/^(bad request|not permitted|an agent is busy there): /, ''); return t[0].toUpperCase() + t.slice(1); };
 const busyIn = (s) => s.agents.filter((a) => /^(working|blocked)$/.test(a.state)).map((a) => a.name);
 
 const noAccess = (list = []) => {
@@ -41,29 +43,29 @@ export function listPage(got) {
     + (got.spaces.map((s) => row(s, lineOf(s))).join('') || hero('No spaces yet. A space is a folder that is open on your computer, with its agents.'));
 }
 
-/** One space. trees: the checkouts of its repository, {failed}, or null while they are read. */
-export function spacePage(s, trees, spaces = []) {
+/** One space. trees: the checkouts of its repository, {failed}, or null while they are read. core: herdr-core can only start agents in it. */
+export function spacePage(s, trees, spaces = [], core = false) {
   const others = (trees?.worktrees || []).filter((w) => w.path !== s.path && !w.is_bare && !w.is_prunable);
   const tree = (w) => {
     const open = spaces.find((x) => x.id === w.open_workspace_id);
     const name = w.branch || w.label || last(w.path);
     return open ? row(open, 'Open, on ' + name) : '<div class="row"><span class="grow"><b class="cut">' + esc(name) + '</b><span class="mu cut">' + esc(last(w.path)) + '</span></span>' + button('open', 'Open', ' data-path="' + esc(w.path) + '" aria-label="' + esc('Open ' + name) + '"') + '</div>';
   };
-  return '<p class="mu sm path">' + esc(s.path) + '</p><p class="acts">' + button('agent', 'New agent here', '', '') + button('rename', 'Rename') + button('close', 'Close') + '</p>'
+  return '<p class="mu sm path">' + esc(s.path) + '</p><p class="acts">' + button('agent', 'New agent here', '', '') + (core ? '' : button('rename', 'Rename') + button('close', 'Close')) + '</p>'
     + h2('Agents') + (s.agents.map((a) => '<button class="row" data-agent="' + esc(a.pane_id) + '">' + avatar(...(LOOK[a.state] || ['', 'off'])) + '<span class="grow"><b class="cut">' + esc(a.name) + '</b><span class="mu cut">' + esc([STATE[a.state], a.title].filter(Boolean).join(', ')) + '</span></span></button>').join('') || '<p class="mu">None here now.</p>')
-    + h2('Commands') + s.commands.map((c) => '<div class="row"><span class="grow"><b class="cut">' + esc(c.name) + '</b><code class="mu cut">' + esc(c.command) + '</code></span>' + button('forget', 'Delete', ' data-cid="' + esc(c.id) + '" aria-label="' + esc('Delete ' + c.name) + '"') + button('start', 'Run', ' data-cid="' + esc(c.id) + '" aria-label="' + esc('Run ' + c.name) + '"') + '</div>').join('')
+    + (core ? '' : h2('Commands') + s.commands.map((c) => '<div class="row"><span class="grow"><b class="cut">' + esc(c.name) + '</b><code class="mu cut">' + esc(c.command) + '</code></span>' + button('forget', 'Delete', ' data-cid="' + esc(c.id) + '" aria-label="' + esc('Delete ' + c.name) + '"') + button('start', 'Run', ' data-cid="' + esc(c.id) + '" aria-label="' + esc('Run ' + c.name) + '"') + '</div>').join('')
     + '<p class="acts">' + button('run', 'Run a command') + button('save', 'Save a command') + '</p>'
     + (!s.git ? '' : h2('Worktrees') + (!trees ? '<p class="mu">Reading</p>' : trees.failed ? '<p class="bad">' + esc(trees.failed) + '</p>' : others.map(tree).join('') || '<p class="mu">No others of this repository.</p>')
-      + (s.worktree ? '<p class="acts">' + button('remove', 'Remove this worktree') + '</p>' : ''));
+      + (s.worktree ? '<p class="acts">' + button('remove', 'Remove this worktree') + '</p>' : '')));
 }
 
 // What the dialog asks: its fields, and where they go. done: what is said after it.
 const ASKS = {
-  agent: { title: () => 'New agent', rows: ['where', 'kind', 'branch', 'words'], yes: 'Start', doing: 'Starting', to: (f) => ['/api/agents', { kind: f.kind, [f.space ? 'space' : 'dir']: f.space || f.dir, ...(f.branch && { worktree: { branch: f.branch } }), ...(f.words && { text: f.words }) }] },
+  agent: { title: () => 'New agent', rows: ['where', 'kind', 'branch', 'words'], yes: 'Start', doing: 'Starting', to: (f) => ['/api/agents', { kind: f.kind, [f.space && !f.branch ? 'space' : 'dir']: f.branch ? f.path || f.dir : f.space || f.dir, ...(f.branch && { worktree: { branch: f.branch } }), ...(f.words && { text: f.words }) }] },
   space: { title: () => 'New space', text: () => 'It opens the folder, without an agent yet.', rows: ['where'], yes: 'Open', doing: 'Opening', to: (f) => ['/api/spaces', { dir: f.dir }] },
   rename: { title: (s) => 'Rename ' + s.name, rows: ['name'], yes: 'Rename', to: (f, at) => [at + '/rename', { name: f.name }] },
   close: { title: (s) => 'Close ' + s.name + '?', text: closeText, yes: 'Close it', to: (f, at) => [at + '/close', {}], leaves: true },
-  remove: { title: (s) => 'Remove the worktree ' + s.name + '?', text: () => 'This closes the space and deletes its folder. The branch stays.', yes: 'Remove it', to: (f, at, a) => [at + '/worktree/remove', a.force ? { force: true } : {}], leaves: true },
+  remove: { title: (s) => 'Remove the worktree ' + s.name + '?', text: (s) => closeText(s, true), yes: 'Remove it', to: (f, at, a) => [at + '/worktree/remove', a.force ? { force: true } : {}], leaves: true },
   forget: { title: (s, c) => 'Delete the command ' + c.name + '?', yes: 'Delete it', to: (f, at, a) => [at + '/commands/' + encodeURIComponent(a.command.id), undefined, 'DELETE'], done: 'Deleted.' },
   run: { title: () => 'Run a command', text: (s) => 'It runs in a new tab of ' + s.name + ' on your computer.', rows: ['line'], yes: 'Run', to: (f, at) => [at + '/run', { command: f.line }], done: 'It runs in a new tab.' },
   save: { title: () => 'Save a command', rows: ['name', 'line'], yes: 'Save', to: (f, at) => [at + '/commands', { name: f.name, command: f.line }], done: 'Saved.' },
@@ -77,6 +79,7 @@ export function createSpaces({ state, read, act, go, note, fail, tell, refresh, 
   let sent = '', key = ''; // kept while no answer came: the same request again is not done twice
   const host = () => state.host || 'Your computer';
   const space = (of = id) => got?.spaces.find((s) => s.id === of);
+  const core = () => state.appState?.herdr_backend === 'hc';
   const at = (s) => '/api/spaces/' + encodeURIComponent(s.id);
   const lost = () => host() + ' did not answer. Look whether it happened before you try again.';
 
@@ -93,7 +96,7 @@ export function createSpaces({ state, read, act, go, note, fail, tell, refresh, 
     trouble = next ? '' : 'The spaces could not be read.';
     const s = space(of);
     changed();
-    if (!s?.git) return;
+    if (!s?.git || core()) return;
     const list = await read(at(s) + '/worktrees').catch(() => null);
     if (mine !== no) return;
     trees = list || { failed: 'The worktrees could not be read.' };
@@ -109,20 +112,20 @@ export function createSpaces({ state, read, act, go, note, fail, tell, refresh, 
     $('spaces-title').textContent = id ? s?.name || 'Space' : 'Spaces';
     $('spaces-state').textContent = s ? lineOf(s) : '';
     put($('spaces-body'), () => (!got ? (state.offline || trouble ? hero(state.offline ? host() + ' does not answer.' : trouble) + (state.offline ? '' : '<p class="acts">' + button('again', 'Try again') + '</p>') : hero('Reading'))
-      : !id ? listPage(got) : s ? spacePage(s, trees, got.spaces) : hero('This space is closed.')));
+      : !id ? listPage(got) : s ? spacePage(s, trees, got.spaces, core()) : hero('This space is closed.')));
   }
 
   const out = (text) => { $('space-out').innerHTML = text && '<p class="bad">' + esc(text) + '</p>'; };
   const fields = () => {
     const where = $('space-where').value, typed = where === '/';
-    return { space: where.startsWith('s:') ? where.slice(2) : '', dir: typed ? $('space-path').value.trim() : where.startsWith('d:') ? where.slice(2) : '', kind: $('space-kind').value, branch: $('space-branch-row').hidden ? '' : $('space-branch').value.trim(), name: $('space-name').value.trim(), line: $('space-line').value.trim(), words: $('space-words').value.trim() };
+    return { space: where.startsWith('s:') ? where.slice(2) : '', path: where.startsWith('s:') ? space(where.slice(2))?.path : '', dir: typed ? $('space-path').value.trim() : where.startsWith('d:') ? where.slice(2) : '', kind: $('space-kind').value, branch: $('space-branch-row').hidden ? '' : $('space-branch').value.trim(), name: $('space-name').value.trim(), line: $('space-line').value.trim(), words: $('space-words').value.trim() };
   };
   /** The fields that go with the folder that is picked: its path, and a branch only of a git one. */
   function picked() {
     const f = fields(), typed = $('space-where').value === '/';
     const git = typed || space(f.space)?.git || got?.folders.find((d) => d.path === f.dir)?.git;
     $('space-path').hidden = !typed;
-    $('space-branch-row').hidden = ask?.what !== 'agent' || !got?.worktrees || !git;
+    $('space-branch-row').hidden = ask?.what !== 'agent' || !got?.worktrees || core() || !git;
   }
   function fill() {
     const option = (value, text) => '<option value="' + esc(value) + '">' + esc(text) + '</option>';
@@ -143,13 +146,14 @@ export function createSpaces({ state, read, act, go, note, fail, tell, refresh, 
     if (what === 'open' && s) return direct(at(s) + '/worktrees/open', { path }, () => note('Opened.'));
     const q = ASKS[what];
     if (!q || (!/^(agent|space)$/.test(what) && !s)) return;
-    if (/^(close|remove)$/.test(what) && busyIn(s).length) return fail('First stop or answer ' + and(busyIn(s)) + '. Then you can close ' + s.name + '.');
+    if (/^(close|remove)$/.test(what) && busyIn(s).length) return fail('First stop or answer ' + and(busyIn(s)) + '. Then you can ' + what + ' ' + s.name + '.');
     ask = { what, space: s, command, at: timeStamp };
     $('space-ask-title').textContent = q.title(s, command);
     $('space-ask-text').textContent = q.text?.(s) || '';
     $('space-yes').textContent = q.yes;
     for (const r of ['where', 'kind', 'branch', 'name', 'line', 'words']) $('space-' + r + '-row').hidden = !q.rows?.includes(r);
     $('space-name').value = what === 'rename' ? s.name : '';
+    $('space-name').maxLength = what === 'save' ? 40 : 60; // as the computer takes them
     $('space-line').value = '';
     out('');
     if (q.rows?.includes('where')) fill();
@@ -171,7 +175,7 @@ export function createSpaces({ state, read, act, go, note, fail, tell, refresh, 
     busy = true;
     const r = await act(path, body);
     busy = false;
-    if (r.error) return fail(r.lost ? lost() : r.error);
+    if (r.error) return fail(r.lost ? lost() : plain(r.error));
     done(r);
     load();
   }
@@ -195,17 +199,18 @@ export function createSpaces({ state, read, act, go, note, fail, tell, refresh, 
     if (!r.lost) sent = '';
     const here = a === ask; // the dialog may have been closed meanwhile
     if (here) $('space-yes').textContent = q.yes;
-    if (a.what === 'remove' && r.status === 409 && here && !a.force) {
+    a.force = false; // a yes to losing changes holds for one try
+    if (r.reason === 'dirty' && here) {
       [a.force, a.at] = [true, performance.now()];
       $('space-yes').textContent = 'Remove it anyway';
       return out('It has changes that are not committed. They would be lost.');
     }
     if (r.error && !r.pane_id) {
-      const why = r.lost ? lost() : r.error[0].toUpperCase() + r.error.slice(1);
+      const why = r.lost ? lost() : plain(r.error);
       return here ? out(why) : fail(why);
     }
     if (here) $('space-ask').close();
-    if (r.error) fail(r.error); // it did not start; its terminal says why
+    if (r.error) fail(plain(r.error)); // it did not start; its terminal says why
     else if (a.what === 'agent') $('space-words').value = $('space-branch').value = '';
     const said = r.spoken || q.done;
     if (said && !r.error) { note(said); tell(said); }

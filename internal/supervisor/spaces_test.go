@@ -239,6 +239,14 @@ func TestNewSpace(t *testing.T) {
 	}
 }
 
+func reasonOf(err error) string {
+	var re *ReasonError
+	if errors.As(err, &re) {
+		return re.Reason
+	}
+	return ""
+}
+
 func TestRenameAndCloseSpace(t *testing.T) {
 	w := spacesWorld(t)
 	if _, err := w.sup.RenameSpace(context.Background(), "w3", " "); !errors.Is(err, ErrUserAction) {
@@ -254,7 +262,7 @@ func TestRenameAndCloseSpace(t *testing.T) {
 	// Refused while its agent works or waits for an answer.
 	for _, st := range []herdr.State{herdr.StateWorking, herdr.StateBlocked} {
 		w.sup.HandleTransition(context.Background(), herdr.Transition{PaneID: "w3:p1", To: st, At: w.clock.Now(), Agent: "claude", WorkspaceID: "w3", WorkspaceLabel: "bench"})
-		if _, err := w.sup.CloseSpace(context.Background(), "w3"); !errors.Is(err, ErrSpaceBusy) {
+		if _, err := w.sup.CloseSpace(context.Background(), "w3"); !errors.Is(err, ErrSpaceBusy) || reasonOf(err) != ReasonBusy {
 			t.Errorf("close while %s = %v", st, err)
 		}
 	}
@@ -275,6 +283,23 @@ func TestRenameAndCloseSpace(t *testing.T) {
 	}
 	if _, err := w.sup.CloseSpace(context.Background(), "w9"); !errors.Is(err, ErrNoSuchSpace) {
 		t.Errorf("unknown space = %v", err)
+	}
+}
+
+// herdr closes a repository's main space last: the refusal names the spaces
+// to close first, not herdr's own words.
+func TestCloseSpaceNamesItsOpenWorktrees(t *testing.T) {
+	w := spacesWorld(t)
+	w.srv.SetWorkspace(herdr.WorkspaceInfo{WorkspaceID: "w4", Label: "bench-fix"})
+	w.srv.Handle("workspace.close", func(json.RawMessage) (any, error) {
+		return nil, &herdr.Error{Code: "workspace_group_close_required", Message: "use --group"}
+	})
+	w.srv.Handle("worktree.list", func(json.RawMessage) (any, error) {
+		return herdr.WorktreeList{Worktrees: []herdr.Worktree{{Path: w.bench, OpenWorkspace: "w3"}, {Path: "/x", OpenWorkspace: "w4"}, {Path: "/y"}}}, nil
+	})
+	_, err := w.sup.CloseSpace(context.Background(), "w3")
+	if reasonOf(err) != ReasonOpenWorktrees || err.Error() != "first close bench-fix, then bench" {
+		t.Errorf("close with an open worktree = %v", err)
 	}
 }
 
@@ -306,12 +331,21 @@ func TestRemoveWorktree(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(wt, "notes.txt"), []byte("draft\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := w.sup.RemoveWorktree(context.Background(), "w4", false); !errors.Is(err, ErrDirtyWorktree) {
+	if _, err := w.sup.RemoveWorktree(context.Background(), "w4", false); !errors.Is(err, ErrDirtyWorktree) || reasonOf(err) != ReasonDirty {
 		t.Fatalf("dirty remove = %v", err)
 	}
 	if len(w.params("worktree.remove")) != 0 {
 		t.Fatal("a refused removal reached herdr")
 	}
+	// A busy agent stops even a forced removal, and says it is that.
+	turn := func(to herdr.State) {
+		w.sup.HandleTransition(context.Background(), herdr.Transition{PaneID: "w4:p1", To: to, At: w.clock.Now(), Agent: "claude", WorkspaceID: "w4", WorkspaceLabel: "bench-fix"})
+	}
+	turn(herdr.StateWorking)
+	if _, err := w.sup.RemoveWorktree(context.Background(), "w4", true); reasonOf(err) != ReasonBusy {
+		t.Errorf("remove while working = %v", err)
+	}
+	turn(herdr.StateDone)
 	if _, err := w.sup.RemoveWorktree(context.Background(), "w4", true); err != nil {
 		t.Fatal(err)
 	}

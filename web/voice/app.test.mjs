@@ -43,7 +43,7 @@ async function boot(t, origin, { saved = true, questions = 1, turn = [200, { rep
     if (net.refuses && /^\/api\/(state|auth)/.test(url)) return url === '/api/auth/challenge' ? reply(200, { daemon_id: 'D1', nonce: 'n' }) : reply(401, { reason: 'device_revoked' });
     if (url === '/static/apple-touch-icon.png') return { blob: async () => 'the icon' };
     if (url === '/api/turn') return keys.push(init.headers['Idempotency-Key']), sent.push(JSON.parse(init.body).text), reply(...await (net.turn || turn));
-    if (net.space && /^\/api\/(agents$|spaces)/.test(url)) return init.method && (net.sent ||= []).push([init.method, url.slice(5), init.body && JSON.parse(init.body), init.headers['Idempotency-Key']]), net.space(url.slice(5), init.method, reply);
+    if (net.space && /^\/api\/(agents$|spaces)/.test(url)) return init.method && (net.sent ||= []).push([init.method, url.slice(5), init.body && JSON.parse(init.body), init.headers['Idempotency-Key'], init.signal.ms]), net.space(url.slice(5), init.method, reply);
     if (url.startsWith('/api/agents/') && init.method === 'POST') { (net.acts ||= []).push([decodeURIComponent(url.slice(12)), JSON.parse(init.body), init.headers['Idempotency-Key']]); return net.act ? net.act() : reply(200, { ok: true, spoken: 'Done.' }); }
     if (url.startsWith('/api/agents/') && net.slow) { const late = url.includes('/screen') ? net.screen : { files: net.files }; (net.reads ||= []).push(decodeURIComponent(url.slice(12))); return new Promise((resolve) => { net.slow.push(() => resolve(reply(200, late))); }); }
     if (url.startsWith('/api/agents/')) return (net.reads ||= []).push(decodeURIComponent(url.slice(12))), url.includes('/screen') ? reply(net.screen ? 200 : 502, net.screen) : reply(200, { files: net.files || [] });
@@ -78,7 +78,7 @@ async function boot(t, origin, { saved = true, questions = 1, turn = [200, { rep
   const pages = [[null, at.href]], past = { get state() { return pages.at(-1)[0]; }, pushState: (...a) => { pages.push(move(...a)); }, replaceState: (...a) => { pages[pages.length - 1] = move(...a); }, back() { this.go(-1); }, go(by) { pages.length += by; at.href = pages.at(-1)[1]; win.on.popstate({}); } };
   const stand = { clearTimeout: (id) => { if (net.later?.[id - 1]) net.later[id - 1].cleared = true; else clearImmediate(id); }, document: doc, window: win, location: at, history: past, indexedDB: idb, sessionStorage: { getItem: (k) => kept[k], setItem: (k, v) => { kept[k] = v; }, removeItem: (k) => { delete kept[k]; } }, localStorage: { getItem: (k) => stored[k], setItem: (k, v) => { stored[k] = v; } }, fetch, EventSource: class { constructor() { this.on = {}; net.EventSource = this; } addEventListener(e, f) { this.on[e] = f; } close() {} }, FileReader, WebSocket, AudioWorkletNode: class { constructor() { Object.assign(this, node()); } },
     navigator: { userAgent: ua, maxTouchPoints: touch, mediaDevices: { getUserMedia } }, setInterval: (f, ms) => { if (ms === 100) net.tick = f; return 0; }, setTimeout: (f, ms) => (ms > 1000 ? (net.later ||= []).push([ms, f]) : setImmediate(f)), // no test waits for a clock
-    AbortSignal: { timeout() { const c = new AbortController(); waits.push(() => c.abort(new DOMException('late', 'TimeoutError'))); return c.signal; } } };
+    AbortSignal: { timeout(ms) { const c = new AbortController(); c.signal.ms = ms; waits.push(() => c.abort(new DOMException('late', 'TimeoutError'))); return c.signal; } } };
   win.AudioContext = AudioContext;
   win.matchMedia = () => ({ matches: wide });
   win.visualViewport = port;
@@ -1293,7 +1293,7 @@ test('a new agent: the folder, the branch and the words go along, and its page o
   page.net.answer = [200, { ok: true, pane_id: 'm:new', spoken: 'Started.' }];
   page.net.agents = [{ pane_id: 'm:new', state: 'working' }];
   await page.submit();
-  assert.deepEqual(page.sentTo(), [['POST', 'agents', { kind: 'claude', space: 'w1', worktree: { branch: 'fix-login' }, text: 'Fix the login' }]]);
+  assert.deepEqual(page.sentTo(), [['POST', 'agents', { kind: 'claude', dir: '/r/shop', worktree: { branch: 'fix-login' }, text: 'Fix the login' }]]); // a branch gets a space of its own
   assert.deepEqual([location.hash, page.els['space-ask'].open, page.els['space-words'].value], ['#agent/m%3Anew', false, '']);
 });
 
@@ -1316,6 +1316,7 @@ test('an agent that did not start keeps the words and says why; after no answer 
   await page.submit();
   const keys = page.net.sent.map((s) => s[3]);
   assert.deepEqual([page.net.sent[0][2].dir, keys[0] === keys[1], keys[1] === keys[2]], ['/r/typed', false, true]);
+  assert.ok(page.net.sent[0][4] > 90000); // the computer itself takes up to 90 s, and then says why
   page.net.answer = [502, { error: 'claude did not start', pane_id: 'm:shell' }];
   await page.submit();
   assert.deepEqual([location.hash, page.els['space-words'].value], ['#agent/m%3Ashell', 'Go']); // its terminal says why
@@ -1355,14 +1356,15 @@ test('a space with a busy agent is not closed; a worktree with changes is remove
   page.look();
   await page.settled();
   await page.press({ space: 'close' });
-  assert.match(page.els.error.textContent, /First stop or answer pay/);
+  assert.match(page.els.error.textContent, /First stop or answer pay\. Then you can close shop/);
   assert.notEqual(page.els['space-ask'].open, true);
   shop.agents[0].state = 'idle';
   page.net.agents = [];
   page.look();
   await page.settled();
   await page.press({ space: 'remove' });
-  page.net.answer = [409, { error: 'uncommitted changes' }];
+  assert.match(page.els['space-ask-text'].textContent, /stops pay.*folder is deleted/);
+  page.net.answer = [409, { error: 'uncommitted changes: shop has 1 file', reason: 'dirty' }];
   await page.submit();
   assert.match(page.out(), /They would be lost/);
   await page.submit(0, 'space-yes', performance.now()); // the second tap of a double tap
@@ -1371,12 +1373,45 @@ test('a space with a busy agent is not closed; a worktree with changes is remove
   assert.deepEqual(page.sentTo(), [['POST', 'spaces/w1/worktree/remove', {}], ['POST', 'spaces/w1/worktree/remove', { force: true }]]);
 });
 
+test('changes that are not committed are deleted only right after the page said so', async (t) => {
+  const page = await inSpaces(t);
+  page.net.got.spaces[0].worktree = true;
+  await page.press({ go: 'spaces/w1' });
+  await page.press({ space: 'remove' });
+  const busy = [409, { error: 'an agent is busy there: pay is still working', reason: 'busy' }];
+  const dirty = [409, { error: 'uncommitted changes: shop has 1 file', reason: 'dirty' }];
+  const { space } = page.net;
+  let later = performance.now();
+  for (const [answer, said, button] of [[busy, /">Pay is still working/, 'Remove it'], [dirty, /They would be lost/, 'Remove it anyway'], [busy, /Pay is still working/, 'Remove it'], [dirty, /They would be lost/, 'Remove it anyway'], [null, /did not answer/, 'Remove it'], [dirty, /They would be lost/, 'Remove it anyway']]) {
+    page.net.answer = answer;
+    page.net.space = answer ? space : async (url, method, reply) => { if (method) throw new Error('lost'); return space(url, method, reply); };
+    await page.submit(0, 'space-yes', later += 1000);
+    assert.match(page.out(), said);
+    assert.equal(page.els['space-yes'].textContent, button);
+  }
+  assert.deepEqual(page.sentTo().map((s) => Boolean(s[2].force)), [false, false, true, false, true, false]);
+});
+
+test('on herdr-core a space offers only what works there', async (t) => {
+  const page = await inSpaces(t);
+  page.net.got.spaces[0].worktree = true;
+  page.net.app = { herdr_backend: 'hc' };
+  page.look();
+  await page.settled();
+  await page.press({ go: 'spaces/w1' });
+  assert.deepEqual([...page.body().matchAll(/data-space="(\w+)"/g)].map((m) => m[1]), ['agent']);
+  assert.doesNotMatch(page.body(), /Commands|Worktrees/);
+  await page.press({ space: 'agent' });
+  assert.equal(page.els['space-branch-row'].hidden, true);
+});
+
 test('commands run, are saved and deleted; a refusal is said', async (t) => {
   const page = await inSpaces(t);
   await page.press({ go: 'spaces/w1' });
   await page.press({ space: 'start', cid: 'c1' });
   assert.match(page.els.error.textContent, /Test runs in a new tab/);
   await page.press({ space: 'save' });
+  assert.equal(page.els['space-name'].maxLength, 40);
   page.els['space-name'].value = 'Lint';
   await page.submit();
   assert.match(page.out(), /Write the command/);
@@ -1386,7 +1421,7 @@ test('commands run, are saved and deleted; a refusal is said', async (t) => {
   await page.submit();
   page.net.answer = [403, { error: 'running commands is off on this computer' }];
   await page.press({ space: 'start', cid: 'c1' });
-  assert.match(page.els.error.textContent, /running commands is off/);
+  assert.match(page.els.error.textContent, /^Running commands is off/);
   assert.deepEqual(page.sentTo().slice(0, 3), [['POST', 'spaces/w1/commands/c1/run', {}], ['POST', 'spaces/w1/commands', { name: 'Lint', command: 'make lint' }], ['DELETE', 'spaces/w1/commands/c1', undefined]]);
 });
 
