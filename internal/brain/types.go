@@ -561,6 +561,8 @@ type Option struct {
 	// it exists for a free-text answer and never offers it as a choice
 	// (dev/eval/reports/2026-10-03-eval-campaign.md H2).
 	Meta bool
+
+	Number int
 }
 
 // AllowedKeys returns every key the prompt's option set permits.

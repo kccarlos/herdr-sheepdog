@@ -331,12 +331,14 @@ func TestOpenSaysWhyNot(t *testing.T) {
 		got := make(chan error, 1)
 		ask := func() { _, err := w.l.Open(context.Background(), "claude"); got <- err }
 		go ask()
-		p.say(msg{"type": "reply", "id": p.next().ID, "error": "refused"})
-		if err := <-got; err != ErrRefused {
-			t.Errorf("refused: %v", err)
+		for word, want := range map[string]error{"refused": ErrRefused, "too many": ErrTooMany} {
+			p.say(msg{"type": "reply", "id": p.next().ID, "error": word})
+			if err := <-got; err != want {
+				t.Errorf("%s: %v", word, err)
+			}
+			go ask()
 		}
-		go ask() // into a link that died in sleep
-		p.next()
+		p.next() // the last one: into a link that died in sleep
 		if err := <-got; err != ErrAway {
 			t.Errorf("a dead link: %v", err)
 		}

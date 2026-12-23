@@ -6,6 +6,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kccarlos/herdr-sheepdog/internal/hc"
+	"github.com/kccarlos/herdr-sheepdog/internal/herdr"
 	"github.com/kccarlos/herdr-sheepdog/internal/state"
 	"github.com/kccarlos/herdr-sheepdog/internal/voice"
 )
@@ -129,6 +131,10 @@ func (s *Supervisor) fastAnswer(ctx context.Context, in *shepherdInput, text str
 		return voice.ToolResult{}, false
 	}
 
+	if res, moved := s.movedOn(ctx, in, p); moved {
+		return res, true
+	}
+
 	s.mu.Lock()
 	p, has = s.store.Pending()
 	if !has || p.ID != pendingID {
@@ -180,6 +186,36 @@ func (s *Supervisor) fastAnswer(ctx context.Context, in *shepherdInput, text str
 		s.brain.Daemon(fmt.Sprintf("fast path: the user said %q; %s", text, lowerFirst(res.Spoken)))
 	}
 	return res, true
+}
+
+// movedOn presses nothing when p left the screen, and raises (reads out) the new one.
+func (s *Supervisor) movedOn(ctx context.Context, in *shepherdInput, p state.PendingAction) (voice.ToolResult, bool) {
+	row, listed := s.store.Get(p.PaneID)
+	read, err := s.herdr.Read(ctx, p.PaneID, herdr.SourceRecentUnwrapped, s.cfg.ReadLines)
+	now, asks := herdr.ParsePrompt(read.Text)
+	if !listed || err == nil && asks && s.promptSignature(now) == pendingSignature(p) {
+		return voice.ToolResult{}, false
+	}
+	s.mu.Lock()
+	in.used = true
+	alias, zh := s.sayOf(p.PaneID), s.ceoChineseLocked()
+	line := pickLang(zh, "The question on "+alias+"'s screen changed, so I pressed nothing.", alias+"屏幕上的问题变了，所以我什么也没按。")
+	if err != nil {
+		line = pickLang(zh, "I could not read "+alias+"'s screen, so nothing was sent.", "我读不到"+alias+"的屏幕，所以什么也没发。")
+		if c := hc.Computer(p.PaneID); c != "" {
+			line = "I can't reach " + c + " right now, so nothing was sent."
+		}
+	} else if cur, has := s.store.Pending(); has && cur.ID == p.ID {
+		s.promptGoneLocked(cur, true)
+	}
+	s.mu.Unlock()
+	if err == nil && asks {
+		sig := s.promptSignature(now)
+		if prev, claimed := s.claimPrompt(p.PaneID, sig); claimed && !s.raiseReprompt(ctx, row, now, "fast_path", 0) {
+			s.releasePromptClaim(p.PaneID, sig, prev)
+		}
+	}
+	return voice.ToolResult{Spoken: line, Clarify: true, Scheduling: voice.UrgencyInterrupt}, true
 }
 
 // bareAnswer maps a whole-utterance answer onto the pending prompt's

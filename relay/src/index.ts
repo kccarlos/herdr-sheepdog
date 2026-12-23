@@ -6,7 +6,7 @@
 import { sendAPNs, type APNsCredentials } from "./apns";
 import { b64Decode, isDeviceToken, isEnvironment, openToken, sealToken } from "./token";
 
-export const VERSION = "1.1.0";
+export const VERSION = "1.2.0";
 
 /** Request body caps (bytes). */
 export const MAX_REGISTER_BYTES = 1024;
@@ -15,6 +15,8 @@ export const MAX_SEND_BYTES = 8 * 1024;
 export const MAX_CIPHERTEXT = 3500;
 /** The Live Activity content state cap (its JSON), for the same reason. */
 export const MAX_CONTENT_STATE = 3500;
+/** The one Live Activity a push may start: the app's banner. */
+export const START_ATTRIBUTES_TYPE = "VoiceSessionAttributes";
 
 export interface Env {
   // Secrets (wrangler secret put).
@@ -138,8 +140,8 @@ async function send(request: Request, env: Env, deps: Deps): Promise<Response> {
 }
 
 /**
- * POST /v1/activity: one Live Activity update (or end) for an activity
- * push token the daemon registered like a device token. The content
+ * POST /v1/activity: one Live Activity update, end or start for an
+ * activity push token the daemon registered like a device token. The content
  * state passes through as given; the daemon seals everything but the
  * voice's phase and the counts with the phone's key (the widget opens
  * it), so the relay sees no agent name or question here either.
@@ -151,7 +153,7 @@ async function activity(request: Request, env: Env, deps: Deps): Promise<Respons
   if (!isObject(body)) return json(400, { error: "body must be a JSON object" });
   if (typeof body.relay_token !== "string") return json(400, { error: "relay_token is required" });
   const event = body.event === undefined ? "update" : body.event;
-  if (event !== "update" && event !== "end") return json(400, { error: 'event must be "update" or "end"' });
+  if (event !== "update" && event !== "end" && event !== "start") return json(400, { error: 'event must be "update", "end" or "start"' });
   if (!isObject(body.content_state) || JSON.stringify(body.content_state).length > MAX_CONTENT_STATE) {
     return json(400, { error: `content_state must be an object, at most ${MAX_CONTENT_STATE} bytes of JSON` });
   }
@@ -161,8 +163,10 @@ async function activity(request: Request, env: Env, deps: Deps): Promise<Respons
       return json(400, { error: `${k} must be a Unix time in seconds` });
     }
   }
-  const priority = body.priority === undefined ? 5 : body.priority;
+  const priority = body.priority === undefined ? (event === "start" ? 10 : 5) : body.priority;
   if (priority !== 5 && priority !== 10) return json(400, { error: "priority must be 5 or 10" });
+  const refused = event === "start" ? startProblem(body) : null;
+  if (refused) return json(400, { error: refused });
 
   const claims = await openToken(env.RELAY_SECRET!, body.relay_token);
   if (!claims) return json(401, { error: "bad relay_token" });
@@ -177,6 +181,10 @@ async function activity(request: Request, env: Env, deps: Deps): Promise<Respons
   };
   if (body.stale_date !== undefined) aps["stale-date"] = body.stale_date;
   if (body.dismissal_date !== undefined) aps["dismissal-date"] = body.dismissal_date;
+  if (event === "start") {
+    // input-push-token asks iOS for the new activity's own token, which its updates need.
+    Object.assign(aps, { "input-push-token": 1, "attributes-type": body.attributes_type, attributes: body.attributes, alert: body.alert });
+  }
   const creds: APNsCredentials = { key: env.APNS_KEY!, keyId: env.APNS_KEY_ID!, teamId: env.APNS_TEAM_ID! };
   const r = await sendAPNs(
     creds,
@@ -192,6 +200,27 @@ async function activity(request: Request, env: Env, deps: Deps): Promise<Respons
     deps.now,
   );
   return apnsAnswer(r);
+}
+
+/**
+ * What is wrong with a start's own fields, or null. They go to Apple in the
+ * clear, so only the fields the banner needs pass, and only short ones.
+ */
+function startProblem(body: Record<string, unknown>): string | null {
+  if (body.attributes_type !== START_ATTRIBUTES_TYPE) return `attributes_type must be "${START_ATTRIBUTES_TYPE}"`;
+  const { attributes, alert } = body;
+  if (!isObject(attributes) || !isShort(attributes.voiceName, 64) || Object.keys(attributes).length !== 1) {
+    return "attributes must be {voiceName}, at most 64 characters";
+  }
+  const sound = isObject(alert) && alert.sound !== undefined;
+  if (!isObject(alert) || !isShort(alert.title, 64) || !isShort(alert.body, 120) || (sound && alert.sound !== "default") || Object.keys(alert).length !== (sound ? 3 : 2)) {
+    return 'alert must be {title, body}, at most 64 and 120 characters, with sound "default" or none';
+  }
+  return null;
+}
+
+function isShort(v: unknown, max: number): v is string {
+  return typeof v === "string" && v.length > 0 && v.length <= max;
 }
 
 function apnsAnswer(r: { status: number; reason: string }): Response {
