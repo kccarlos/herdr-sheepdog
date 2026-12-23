@@ -192,12 +192,12 @@ func TestNewInstall(t *testing.T) {
 		"no voice chosen":                {env: "SHEEPDOG_VOICE_ENABLED=false\n"},
 
 		// The last daemon read another env file than the one here.
-		"it had keys":                {last: `{"path":"FILE","had_keys":true}`, lastEnv: "SHEEPDOG_WEB_PORT=7788\n"},
+		"it had keys":                 {last: `{"path":"FILE","had_keys":true}`, lastEnv: "SHEEPDOG_WEB_PORT=7788\n"},
 		"it had none, a choice is in": {last: `{"path":"FILE"}`, lastEnv: "SHEEPDOG_BRAIN_PROVIDER=deepseek\n"},
-		"a key was put in since":     {last: `{"path":"FILE"}`, lastEnv: "GEMINI_API_KEY=k\n"},
-		"nothing in it":              {last: `{"path":"FILE"}`, lastEnv: "SHEEPDOG_WEB_PORT=7788\n", want: true},
-		"the record is damaged":      {last: "{"},
-		"its file cannot be read":    {last: `{"path":"DIR"}`},
+		"a key was put in since":      {last: `{"path":"FILE"}`, lastEnv: "GEMINI_API_KEY=k\n"},
+		"nothing in it":               {last: `{"path":"FILE"}`, lastEnv: "SHEEPDOG_WEB_PORT=7788\n", want: true},
+		"the record is damaged":       {last: "{"},
+		"its file cannot be read":     {last: `{"path":"DIR"}`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			for _, kv := range os.Environ() { // this computer's own keys and choices decide nothing
