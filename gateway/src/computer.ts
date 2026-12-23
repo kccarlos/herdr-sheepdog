@@ -88,14 +88,15 @@ interface Opening {
   computer: string;
   link?: string;
   cookie?: string;
-  ended?: Refusal;
+}
+/** What is left of it once it ended: why. The name and the hashes are gone. */
+interface Ended {
+  ended: Refusal;
 }
 
 export interface Connection {
   id: string;
   assistant: Assistant;
-  computer: string;
-  since: number;
 }
 
 const OPEN_SECONDS = 15 * 60;
@@ -110,6 +111,20 @@ const seconds = () => Date.now() / 1000;
 const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
 const secret = () => hex(crypto.getRandomValues(new Uint8Array(32)));
 const sha = async (s: string) => hex(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s))));
+
+/** The address assistants call, as OAuth describes it. */
+export const resource = (issuer: string) => ({ resource: issuer + "/mcp", authorization_servers: [issuer], resource_name: "Sheepdog" });
+
+/** Built for each request: the address in it names the sign-in server. */
+export const signInServer = (issuer: string) =>
+  new OAuthAuthorizationServer<Env>({
+    issuer,
+    resources: [issuer + "/mcp"],
+    clientIdMetadataDocumentEnabled: true,
+    // The first is for a connection that never renews, the second for each renewal.
+    refreshTokenTTL: UNUSED_SECONDS,
+    refreshTokenIdleTTL: UNUSED_SECONDS,
+  });
 
 export class Computer extends DurableObject<Env> {
   private store = new Store(this.ctx.storage.kv);
@@ -153,7 +168,7 @@ export class Computer extends DurableObject<Env> {
 
   /** The request as Sheepdog may show it. */
   private request() {
-    const o = this.store.row("open")?.v as Opening | undefined;
+    const o = this.store.row("open")?.v as Partial<Ended> | undefined;
     return o ? { ended: o.ended } : null;
   }
 
@@ -173,7 +188,7 @@ export class Computer extends DurableObject<Env> {
 
   async connections(): Promise<Connection[]> {
     // A code nobody came back for has no expiry yet: that is not a connection.
-    return (await this.grants()).items.filter((g) => g.expiresAt).map((g) => ({ ...(g.metadata as Omit<Connection, "since">), since: g.createdAt }));
+    return (await this.grants()).items.filter((g) => g.expiresAt).map((g) => g.metadata as Connection);
   }
 
   /** Revokes a connection's tokens. The daemon has already cut it on its side. */
@@ -182,6 +197,7 @@ export class Computer extends DurableObject<Env> {
       const { oauth, items } = await this.grants();
       const grant = items.find((g) => (g.metadata as Connection).id === connection);
       if (grant) await oauth.revokeGrant(grant.id, this.ctx.id.name!);
+      await this.cleanUpLater(); // not at once: a call under way may still write a row
       return !!grant;
     });
   }
@@ -191,13 +207,20 @@ export class Computer extends DurableObject<Env> {
     return { oauth, items: (await oauth.listUserGrants(this.ctx.id.name!)).items };
   }
 
+  /** Within a day of anything written that ends soon. */
   private async cleanUpLater() {
-    if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(Date.now() + DAY * 1000);
+    const at = await this.ctx.storage.getAlarm();
+    const day = Date.now() + DAY * 1000;
+    if (at === null || at > day) await this.ctx.storage.setAlarm(day);
   }
 
-  /** Once a day: forget what expired. A computer unused for 90 days has nothing left and disappears. */
+  /**
+   * Forgets what expired, then sleeps until the next row ends, at least a day: a computer nobody asks is not woken.
+   * One unused for 90 days has nothing left and disappears.
+   */
   async alarm() {
-    if (this.store.sweep() > 0) await this.ctx.storage.setAlarm(Date.now() + DAY * 1000);
+    const next = this.store.sweep();
+    if (next) await this.ctx.storage.setAlarm(Math.max(Date.now() + DAY * 1000, Math.ceil(next * 1000)));
     else await this.ctx.storage.deleteAll();
   }
 
@@ -230,6 +253,7 @@ export class Computer extends DurableObject<Env> {
         const wait = Math.ceil(this.store.row("tokens:" + grant)!.exp - seconds());
         return Response.json({ error: "temporarily_unavailable", error_description: "Too many sign-in requests for this connection. Wait an hour, then ask again. Nothing was disconnected." }, { status: 429, headers: { "Retry-After": String(wait) } });
       }
+      await this.cleanUpLater();
       return this.inLine(async () => {
         const res = await auth.fetch(req, env, this.context());
         // The assistant came back for its token: only now is it connected. Or it gave one back, or used a code twice, which ends the connection.
@@ -237,27 +261,23 @@ export class Computer extends DurableObject<Env> {
         return res;
       });
     }
-    if (url.pathname === `/c/${id}/mcp` || url.pathname.startsWith("/.well-known/oauth-protected-resource/")) {
-      const issuer = `${url.origin}/c/${id}`;
-      return new OAuthResourceServer<Env, Who>({
-        resourceMetadata: { resource: issuer + "/mcp", authorization_servers: [issuer], resource_name: "Sheepdog" },
-        validateToken: () => (r, token) => auth.validateToken(r, token, env),
-        handler: { fetch: (r, _e, ctx) => this.mcp(r, ctx.props) },
-      }).fetch(req, this.env, this.context());
-    }
-    return auth.fetch(req, env, this.context());
+    return new OAuthResourceServer<Env, Who>({
+      resourceMetadata: resource(`${url.origin}/c/${id}`),
+      validateToken: () => (r, token) => auth.validateToken(r, token, env),
+      handler: { fetch: (r, _e, ctx) => this.mcp(r, ctx.props) },
+    }).fetch(req, this.env, this.context());
   }
 
-  /** One call of an assistant: counted, forwarded, forgotten. */
+  /** One call of an assistant, let in by the Worker (door): counted, forwarded, forgotten. */
   private async mcp(req: Request, who: Who): Promise<Response> {
-    if (req.method !== "POST") return new Response(null, { status: 405, headers: { Allow: "POST" } });
     const body = await req.text();
-    const m = parse(body);
-    if (!m) return Response.json({ jsonrpc: "2.0", id: null, error: { code: -32600, message: "Invalid request" } }, { status: 400 });
-    if (m.id === undefined) return new Response(null, { status: 202 }); // a notice; nothing waits for it
+    const m = JSON.parse(body) as Call;
     const tool = m.method === "tools/call" && TOOLS.find((t) => t.name === m.params?.name)?.name;
-    const within = (what: string, limit: number, per: number) => this.store.within(`${what}:${who.connection}`, limit, per);
-    if (!within("requests", 120, 60) || (tool && !within("calls", 30, 60))) return say(m, "Too many questions in a short time. Wait a minute and ask again.");
+    // One row for both limits: a call counts as a request too.
+    const minute = this.store.row("minute:" + who.connection) ?? { v: [0, 0], exp: seconds() + 60 };
+    const [requests, calls] = minute.v as [number, number];
+    if (requests >= 120 || (tool && calls >= 30)) return say(m, "Too many questions in a short time. Wait a minute and ask again.");
+    this.store.put("minute:" + who.connection, [requests + 1, calls + (tool ? 1 : 0)], minute.exp);
     // Ours, so that every assistant gets the same words, whatever answers at the other end.
     if (m.method === "initialize") return result(m, { protocolVersion: VERSIONS.find((v) => v === m.params?.protocolVersion) ?? VERSIONS[0], capabilities: { tools: {} }, serverInfo: { name: "sheepdog", version: "gateway" } });
     if (m.method === "tools/list") return result(m, { tools: TOOLS });
@@ -267,7 +287,7 @@ export class Computer extends DurableObject<Env> {
     if (plan && this.store.full("plans:" + who.connection, 10)) return say(m, "Too many plans in an hour. Wait before you send another one.");
     const headers = Object.fromEntries([...req.headers].filter(([k]) => k.startsWith("mcp-")));
     const sent = this.link.call({ connection: who.connection, headers, body });
-    if (sent && plan) within("plans", 10, 3600); // counted only when it went out, and before anything waits
+    if (sent && plan) this.store.within("plans:" + who.connection, 10, 3600); // counted only when it went out, and before anything waits
     const a = await sent;
     if (a && new TextEncoder().encode(a.body).length > MAX_ANSWER) return say(m, "The answer was too long to pass on.");
     if (a) return new Response(a.body, { status: a.status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
@@ -346,7 +366,7 @@ export class Computer extends DurableObject<Env> {
     const url = new URL(req.url);
     const callback = callbackOf(o.assistant, url.searchParams);
     if (form.get("decision") !== "allow") {
-      this.end(o, "declined");
+      this.end("declined");
       // Uses the page up, so that Allow on it does nothing later. The answer is our own: the library refuses a page older than ten minutes, and No must always hold.
       await oauth.denyConsent(req, handle).catch(() => {});
       if (!callback) return refuse("declined");
@@ -360,14 +380,14 @@ export class Computer extends DurableObject<Env> {
     // Used up before the code is made, so that two presses make one connection.
     if (this.opening()?.id !== o.id) return refuse(this.whyClosed());
     if (ok.request.redirectUri !== callback || ok.request.clientId !== url.searchParams.get("client_id")) return refuse("client"); // not what the page showed
-    this.end(o, "used");
+    this.end("used");
     const connection = crypto.randomUUID();
     // It replaces the assistant's older connection, whose tokens end here. All in line: of two sign-ins at once the newer stays.
     const { redirectTo } = await this.inLine(async () => {
       const made = await oauth.completeAuthorization({
         request: ok.request,
         userId: this.ctx.id.name!,
-        metadata: { id: connection, assistant: o.assistant, computer: o.computer } satisfies Omit<Connection, "since">,
+        metadata: { id: connection, assistant: o.assistant } satisfies Connection, // stored as it is; the name only in props, which are encrypted
         scope: [],
         props: { connection, computer: o.computer } satisfies Who,
       });
@@ -383,23 +403,22 @@ export class Computer extends DurableObject<Env> {
   }
 
   private opening(): Opening | null {
-    const o = this.store.row("open")?.v as Opening | undefined;
-    return o && !o.ended ? o : null;
+    const o = this.store.row("open")?.v as Opening | Ended | undefined;
+    return o && !("ended" in o) ? o : null;
   }
 
   private whyClosed(): Refusal {
-    const why = (this.store.row("open")?.v as Opening | undefined)?.ended;
+    const why = this.request()?.ended;
     return why && Object.hasOwn(REFUSED, why) ? why : "none"; // an older version may have stored a reason that is gone
   }
 
-  private save(o: Opening) {
+  private save(o: Opening | Ended) {
     this.store.put("open", o, this.store.row("open")!.exp);
   }
 
-  private end(o: Opening, why: Refusal): Response {
-    this.save({ ...o, ended: why });
-    this.link.tell({ type: "request", ...this.request() });
-    return refuse(why);
+  private end(why: Refusal) {
+    this.save({ ended: why });
+    this.link.tell({ type: "request", ended: why });
   }
 
   /**
@@ -413,17 +432,8 @@ export class Computer extends DurableObject<Env> {
     return mine;
   }
 
-  /** Built for each request: the address in it names the sign-in server. */
-  private auth(origin: string): OAuthAuthorizationServer<Env> {
-    const issuer = `${origin}/c/${this.ctx.id.name}`;
-    return new OAuthAuthorizationServer<Env>({
-      issuer,
-      resources: [issuer + "/mcp"],
-      clientIdMetadataDocumentEnabled: true,
-      // The first is for a connection that never renews, the second for each renewal.
-      refreshTokenTTL: UNUSED_SECONDS,
-      refreshTokenIdleTTL: UNUSED_SECONDS,
-    });
+  private auth(origin: string) {
+    return signInServer(`${origin}/c/${this.ctx.id.name}`);
   }
 
   private library(): Env & { OAUTH_KV: KVNamespace } {
@@ -462,7 +472,7 @@ interface Who {
   computer: string;
 }
 
-interface Call {
+export interface Call {
   id?: unknown;
   method?: unknown;
   params?: { name?: unknown; protocolVersion?: unknown };
@@ -470,15 +480,6 @@ interface Call {
 
 /** What initialize may agree on, newest first: those the daemon answers too (its MCP library's list). */
 const VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
-
-function parse(body: string): Call | null {
-  try {
-    const m = JSON.parse(body) as Call;
-    return m && typeof m === "object" && !Array.isArray(m) ? m : null;
-  } catch {
-    return null; // the parser's own error would quote the text
-  }
-}
 
 const result = (m: Call, r: unknown) => Response.json({ jsonrpc: "2.0", id: m.id, result: r });
 const fail = (m: Call, code: number, message: string) => Response.json({ jsonrpc: "2.0", id: m.id, error: { code, message } });
