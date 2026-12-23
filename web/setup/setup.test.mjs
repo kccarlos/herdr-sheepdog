@@ -546,7 +546,7 @@ test('Assistants: consent, link, connected, and Disconnect; a refresh changes no
   const link = 'https://gateway.test/start/k/one';
   const list = (request, ...ids) => { answers['/api/assistants'] = { computer: 'Studio', host: 'gateway.test', offers: ['claude'], request, connections: ids.map((id) => ({ id, assistant: 'claude', since: '2026-12-22T10:42:00Z' })) }; };
   const steps = () => ['ask', 'link', 'on'].filter((s) => !hidden('assistants-' + s)).join();
-  const stages = () => ['link', 'allow', 'done'].map((s) => els['assistants-stage-' + s].textContent);
+  const stages = () => ['link', 'allow'].map((s) => els['assistants-stage-' + s].textContent);
   const opened = () => asked.filter((p) => p === '/api/assistants/open').length;
   list();
   state.boot += '+';
@@ -566,7 +566,7 @@ test('Assistants: consent, link, connected, and Disconnect; a refresh changes no
   await refresh();
   const next = 'Not finished yet. In Claude, press Connect, then Allow on the page that opens.';
   assert.deepEqual([steps(), els['assistants-open'].href, els['assistants-msg'].textContent, focused], ['link', link, next, 'assistants-open']);
-  assert.deepEqual([stages(), hidden('claude-code')], [['✓ Link ready', 'Not allowed yet', 'Not connected yet'], true]);
+  assert.deepEqual([stages(), hidden('claude-code')], [['✓ Link ready', 'Not allowed yet'], true]);
   await press('back'); // leaving does not cancel it
   await refresh();
   assert.deepEqual([els['assistants-note'].textContent, els['assistants-show'].textContent, els['assistants-what'].textContent], [next, 'Continue', '']);
@@ -590,7 +590,7 @@ test('Assistants: consent, link, connected, and Disconnect; a refresh changes no
   assert.equal(steps(), 'link', 'the old connection is no success');
   list({ assistant: 'claude', opened_at: 'now', ended: 'used' });
   await refresh();
-  assert.deepEqual([stages(), els['assistants-msg'].textContent], [['✓ Link ready', '✓ Allowed', 'Not connected yet'], 'Not finished yet: waiting for Claude. Leave its page open.']);
+  assert.deepEqual([stages(), els['assistants-msg'].textContent], [['✓ Link ready', '✓ Allowed'], 'Not finished yet: waiting for Claude. Leave its page open.']);
   const now = Date.now;
   Date.now = () => now() + 61000;
   await refresh();
