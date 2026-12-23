@@ -8,7 +8,8 @@
 #   grok-test.sh count <xcodebuild log>...
 #
 # <job> is a job of ci-shards.txt (shard-7, smoke), "unit", UI test classes or
-# tests separated by commas (HealthUITests,CardsUITests/testX), or one of these,
+# tests separated by commas (HealthUITests,CardsUITests/testX); 20x/ before any of
+# these runs each test 20 times, without a second try, until one fails. Or one of these,
 # which need no simulator:
 #   go                    go test -race of every package
 #   go-2of3               the second of three shares of them, for three machines
@@ -277,17 +278,20 @@ run() { # run <ref> <job>: the job itself; its output is the job's log
     go | go-* | go/*) go_job "$2"; finish "$2" ;;
     web | gateway | mac | browser) "$2_job"; finish "$2" ;;
   esac
-  case $2 in
+  tests=$2
+  if [[ $2 =~ ^([1-9][0-9]?)x/(.+)$ ]]; then export REPEAT=${BASH_REMATCH[1]} tests=${BASH_REMATCH[2]}; fi
+  case $tests in
     unit) ids=SheepdogKitTests ;;
-    smoke | shard-*) ids=$(awk -v j="$2" '$1 == j { print $2 }' ios/scripts/ci-shards.txt) ;;
+    smoke | shard-*) ids=$(awk -v j="$tests" '$1 == j { print $2 }' ios/scripts/ci-shards.txt) ;;
     *)
       ids=""
-      for id in ${2//,/ }; do
+      for id in ${tests//,/ }; do
         [[ "$id" =~ ^[A-Z][A-Za-z0-9_]*(/test[A-Za-z0-9_]*)?$ ]] || stop "$id is not a UI test class or test; unit, smoke and shard-* run alone"
         ids="$ids SheepdogUITests/$id"
       done ;;
   esac
-  case $2 in shard-*) need="$need|skipped" ;; esac
+  case $tests in shard-*) need="$need|skipped" ;; esac
+  tests=""
   # Without a test xcodebuild would run all of them.
   [ -n "$ids" ] || stop "ci-shards.txt has no job $2"
   for id in $ids; do
@@ -386,10 +390,15 @@ run() { # run <ref> <job>: the job itself; its output is the job's log
   for f in tests tests.rerun history history.rerun reconnect reconnect.rerun; do [ ! -f "$RESULTS/$f.log" ] || logs+=("$RESULTS/$f.log"); done
   count "${logs[@]}" > "$RESULTS/outcomes.txt"
   counts
+  [ -z "${REPEAT:-}" ] || echo "asked for $REPEAT runs of each test, passed: $(grep -hE "^Test Case .* passed \(" "${logs[@]}" | wc -l | tr -d ' ')"
   grep -E '^(failed|retried) ' "$RESULTS/outcomes.txt" | head -40
   # The last two are what a crash leaves: the app's own last words and xcodebuild's note.
   grep -hE 'error: -\[|exceeded execution time|Fatal error|Aborting now|^Restarting after' "${logs[@]}" |
-    sed -E 's/^.*error: -\[[A-Za-z]+\.//; s/^[0-9-]+ [0-9:.+-]+ [A-Za-z]+\[[0-9:a-f]+\] //' | cut -c1-220 | sort | uniq -c | sort -rn | head -15
+    sed -E 's#^.*/([A-Za-z0-9_+]+\.swift:[0-9]+): error: -\[[A-Za-z]+\.([^]]*)\] : #\1 \2: #; s/^.*error: -\[[A-Za-z]+\.//; s/^[0-9-]+ [0-9:.+-]+ [A-Za-z]+\[[0-9:a-f]+\] //' | cut -c1-220 | sort | uniq -c | sort -rn | head -15
+  if grep -qhE 'error: -\[' "${logs[@]}"; then
+    echo "the steps before each failure:"
+    grep -hE -B8 'error: -\[' "${logs[@]}" | grep -E '^ +t = |error: -\[' | sed -E 's#^/.*/##' | cut -c1-200 | head -60
+  fi
   echo "slowest:"
   grep -hE "^Test Case .* (failed|passed) \(" "${logs[@]}" | sed -E "s/^Test Case '-\[[A-Za-z]+\.//; s/\]'//" | sort -t'(' -k2 -rn | head -5
   echo "machine:"

@@ -88,6 +88,7 @@ esac'
 # Xcode. History and Reconnect skip without their daemon. $HOME/xcode is the exit status to give in every case.
 stub "$bin/xcodebuild" <<'END'
 case $1 in build-for-testing) mkdir -p "$HOME/ci/dd/Build/Products"; touch "$HOME/ci/dd/Build/Products/a.xctestrun"; exit ;; esac
+echo "$*" > "$HOME/xcode-args"
 code=0
 for arg; do
   case $arg in
@@ -124,6 +125,8 @@ expect "a class in a shard may skip itself" "0" "$(run_job shard-1)"
 expect "a shard where nothing passed" "1; no test passed" "$(run_job shard-2)"
 expect "a failed test" "1; the test step ended with 65; 1 failed or never ended; nothing in SheepdogUITests/BadUITests passed or retried" \
   "$(run_job GoodUITests,BadUITests)"
+expect "a repeated test" "0" "$(run_job 3x/GoodUITests)"
+expect "it asks xcodebuild for the runs, with no second try" "1" "$(grep -c -- '-run-tests-until-failure -test-iterations 3' "$work/xcode-args")"
 expect "a class that does not exist" "1; nothing in SheepdogUITests/GoneUITests passed or retried" "$(run_job GoodUITests,GoneUITests)"
 expect "a test that does not exist" "1; nothing in SheepdogUITests/GoodUITests/testB passed or retried" "$(run_job GoodUITests/testB)"
 expect "a named class that only skips" "1; nothing in SheepdogUITests/SkipUITests passed or retried" "$(run_job GoodUITests,SkipUITests)"
