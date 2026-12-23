@@ -19,16 +19,16 @@ const KNOWN = {
     late: 'In Claude, press Confirm and add, then Connect',
   },
   grok: {
-    name: 'Grok', call: 'Grok Bot', note: 'Grok Bot or grok.com', app: true,
-    plan: 'Grok Bot needs an X Subscription: Premium, Super or Ultra. On Business or Enterprise, an admin must allow it first.',
-    steps: ['Press <b>Continue</b>, then copy the address.', 'Paste it in Grok Bot under <b>Connect apps</b>, or on grok.com under <b>Connectors</b>. The page says where.', 'Sign in from there. ' + LOOK],
+    name: 'Grok', call: 'Grok Bot', note: 'Grok Bot and grok.com', app: true,
+    plan: 'A free account is enough on grok.com. Grok Bot needs an X Subscription: Premium, Super or Ultra. On Business or Enterprise, an admin must allow it first.',
+    steps: ['Press <b>Continue</b>, then copy the address.', 'On grok.com, open settings, <b>Connect Apps</b>, <b>Add a custom connector</b>. Type Sheepdog as the <b>Name</b>, paste the address in <b>Server URL</b> and press <b>Add MCP</b>. You need no app; if you use the Grok Bot app, the page says where.', 'A sign-in page opens. ' + LOOK],
     late: 'Add the address in Grok, then sign in from there',
   },
   muse: {
     name: 'Muse', call: 'Meta Muse', note: 'by Meta', app: true,
     plan: '',
-    steps: ['Press <b>Continue</b>, then copy the address.', 'In Muse, ask for a custom connector at that address. The page has the words.', 'Sign in from there. ' + LOOK],
-    late: 'Add the address in Muse, then sign in from there',
+    steps: ['Press <b>Continue</b>, then copy the words for Muse and send them in a chat.', 'On the card in the chat press <b>Connect</b>, then <b>Continue</b>. Copy the <b>Client ID</b> from the page and press <b>Add</b>.', 'A sign-in page opens. ' + LOOK],
+    late: 'In Muse, press Connect, then add the Client ID',
   },
 };
 const IDS = Object.keys(KNOWN);
