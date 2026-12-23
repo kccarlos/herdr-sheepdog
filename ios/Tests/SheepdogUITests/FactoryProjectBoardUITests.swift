@@ -73,17 +73,19 @@ final class FactoryProjectBoardUITests: UITestCase {
         waitForTerminal(app, "first coordinator, later")
 
         tapWhenTappable(app.buttons["factoryProject.openBoard"].firstMatch, "Board")
-        let stop = app.buttons["factoryProject.stop"].firstMatch
-        tapWhenTappable(stop, "Stop")
-        tapWhenTappable(app.buttons["Keep it running"].firstMatch, "Keep it running")
+        let keep = app.buttons["Keep it running"].firstMatch
+        tapMenuItem(app, menu: "factoryProject.menu", item: "factoryProject.stop", until: keep)
+        tapWhenTappable(keep, "Keep it running")
+        XCTAssertTrue(keep.waitForNonExistence(timeout: 10))
         XCTAssertEqual(stub.requests("POST /api/factory/projects/stop"), 0)
-        tapWhenTappable(stop, "Stop again")
-        tapWhenTappable(app.buttons["Stop the project"].firstMatch, "Stop the project")
+        tapMenuItem(app, menu: "factoryProject.menu", item: "factoryProject.stop", until: keep)
+        tapWhenTappable(app.alerts.buttons["Stop the project"].firstMatch, "Stop the project")
         let resume = app.buttons["factoryProject.resume"].firstMatch
         XCTAssertTrue(resume.waitForExistence(timeout: 10))
         XCTAssertTrue(stub.stopBodies().contains { $0.contains("proj-1") })
         tapWhenTappable(resume, "Resume")
-        XCTAssertTrue(stop.waitForExistence(timeout: 10), "the Board the owner opened stays")
+        XCTAssertTrue(resume.waitForNonExistence(timeout: 10))
+        XCTAssertTrue(app.descendants(matching: .any)["factoryProject.board"].exists, "the Board the owner opened stays")
         XCTAssertTrue(stub.startBodies().contains { $0.contains("~/code/notes") && $0.contains("A notes page with search") })
 
         app.navigationBars.buttons.element(boundBy: 0).tap()
@@ -254,7 +256,7 @@ final class FactoryProjectBoardUITests: UITestCase {
         XCTAssertTrue(notice.waitForExistence(timeout: 10))
         XCTAssertEqual(notice.label, "The coordinator did not get the new goal. Give it the goal again.")
 
-        tapWhenTappable(app.buttons["factoryProject.newGoal"].firstMatch, "New goal")
+        tapWhenTappable(app.buttons["factoryProject.goalAgain"].firstMatch, "Give it the goal again")
         XCTAssertTrue(app.descendants(matching: .any)["factoryProject.goalSheet"].waitForExistence(timeout: 10))
         let field = app.descendants(matching: .any)["factoryProject.goal.field"].firstMatch
         XCTAssertEqual(field.value as? String, "Add keyboard shortcuts", "New goal must prefill the undelivered goal")
@@ -266,10 +268,10 @@ final class FactoryProjectBoardUITests: UITestCase {
         XCTAssertTrue(waitUntil(10) { !notice.exists }, "undelivered notice must disappear once settled")
         XCTAssertTrue(stub.startBodies().contains { $0.contains("~/code/notes") && $0.contains("Add keyboard shortcuts") })
 
-        let stop = app.buttons["factoryProject.stop"].firstMatch
+        let confirm = app.alerts.buttons["Stop the project"].firstMatch
         stub.stopHandler = { _ in (403, #"{"code":"proof_required","error":"proof_required"}"#) }
-        tapWhenTappable(stop, "Stop (unpaired)")
-        tapWhenTappable(app.buttons["Stop the project"].firstMatch, "Confirm Stop (unpaired)")
+        tapMenuItem(app, menu: "factoryProject.menu", item: "factoryProject.stop", until: confirm)
+        tapWhenTappable(confirm, "Confirm Stop (unpaired)")
         let refusal = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Not stopped: Work Mac no longer knows this phone.")).firstMatch
         XCTAssertTrue(refusal.waitForExistence(timeout: 10))
 
@@ -286,8 +288,8 @@ final class FactoryProjectBoardUITests: UITestCase {
         stub.factoryGraphErrors["proj-1"] = nil
 
         stub.stopHandler = { [weak stub] _ in stub?.factoryState = Self.stoppedNotes; return (200, #"{"ok":true}"#) }
-        tapWhenTappable(stop, "Stop")
-        tapWhenTappable(app.buttons["Stop the project"].firstMatch, "Confirm Stop")
+        tapMenuItem(app, menu: "factoryProject.menu", item: "factoryProject.stop", until: confirm)
+        tapWhenTappable(confirm, "Confirm Stop")
         let resume = app.buttons["factoryProject.resume"].firstMatch
         XCTAssertTrue(resume.waitForExistence(timeout: 10))
         XCTAssertFalse(refusal.exists, "a Stop that works clears the refusal")

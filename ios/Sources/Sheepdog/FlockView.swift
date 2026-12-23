@@ -373,7 +373,7 @@ struct SectionFoldRow: View {
 /// with the headings rotor.
 struct AgentSectionHeader: View {
     let group: AgentGroup
-    let count: Int
+    var count: Int?
     var title: String?
 
     var body: some View {
@@ -382,9 +382,11 @@ struct AgentSectionHeader: View {
                 .font(.footnote.weight(.semibold))
                 .textCase(.uppercase)
                 .foregroundStyle(group == .needsYou ? Theme.blockedText : Theme.muted)
-            Text("\(count)")
-                .font(.footnote.monospacedDigit())
-                .foregroundStyle(Theme.muted)
+            if let count {
+                Text("\(count)")
+                    .font(.footnote.monospacedDigit())
+                    .foregroundStyle(Theme.muted)
+            }
             Spacer(minLength: 0)
         }
         .padding(.top, 6)
@@ -1131,137 +1133,5 @@ struct FactoryProjectCard: View {
                              coordinatorHint: item.stuckNoHint) { answer(dialog.pending.id, $0) }
                 .padding([.horizontal, .bottom], -12)  // the card's own padding is there already
         }
-    }
-}
-
-/// The project on top of its Board.
-struct FactoryHeadCard: View {
-    let item: FactoryAgentsList.Item
-    let computer: ComputerSnapshot?
-    let project: FactoryProjectBoard
-    var onGone: (() -> Void)?
-    var onGoal: (() -> Void)?
-    var onSettings: (() -> Void)?
-    var onGraph: (() -> Void)?
-
-    @EnvironmentObject private var model: SessionViewModel
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @State private var confirmingStop = false
-    @State private var showsWholeGoal = false
-    @State private var actions = FactoryProjectActions()
-
-    private var session: ComputerModel? { model.fleet.model(computer?.id ?? model.currentComputerID) }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            summary
-            item.alertLine.map {
-                Text($0).font(.subheadline.weight(.semibold))
-                    .foregroundStyle(item.alertIsAmber ? Theme.blockedText : Theme.muted)
-                    .accessibilityIdentifier("factoryProject.alert.cause")
-            }
-            item.alertFixLine.map {
-                Text($0).font(.footnote).foregroundStyle(Theme.muted)
-                    .accessibilityIdentifier("factoryProject.alert.fix")
-            }
-            if let note = project.goalUndeliveredNote {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Image(systemName: "exclamationmark.triangle").accessibilityHidden(true)
-                    Text(note).fixedSize(horizontal: false, vertical: true)
-                        .accessibilityIdentifier("factoryProject.goalUndelivered")
-                }
-                .font(.footnote.weight(.semibold)).foregroundStyle(Theme.blockedText)
-            }
-            let canStop = project.canStop, canGoal = project.canChangeGoal && onGoal != nil
-            let reopens = canGoal && item.head.state == .finished
-            if !canStop, let folder = item.resumableFolder {
-                FactoryResumeButton(head: item.head, folder: folder, computer: session, actions: actions,
-                                    label: project.resumeAccessibilityLabel, onGone: onGone)
-                    .buttonStyle(PillButtonStyle(prominent: true)).accessibilityIdentifier("factoryProject.resume")
-            }
-            if reopens, let onGoal {
-                Button(project.goalActionLabel, action: onGoal)
-                    .buttonStyle(PillButtonStyle(prominent: true)).accessibilityIdentifier("factoryProject.reopen")
-            }
-            OptionFlow(spacing: 8) {
-                if let onGraph {
-                    Button("Graph", action: onGraph)
-                        .accessibilityLabel("Open the task graph").accessibilityIdentifier("factoryProject.graphButton")
-                }
-                if let onSettings {
-                    Button("Settings", action: onSettings).accessibilityIdentifier("factoryProject.settings")
-                }
-                if canGoal, !reopens, let onGoal {
-                    Button(project.goalActionLabel, action: onGoal).accessibilityIdentifier("factoryProject.newGoal")
-                }
-                if canStop {
-                    let confirm = project.stopConfirm
-                    Button("Stop") { confirmingStop = true }
-                        .tint(Theme.danger)
-                        .disabled(session?.actions.isInFlight("stop:\(item.id)") == true)
-                        .accessibilityLabel(project.stopAccessibilityLabel).accessibilityIdentifier("factoryProject.stop")
-                        .alert(confirm.title, isPresented: $confirmingStop) {
-                            Button(confirm.keepLabel, role: .cancel) {}
-                            Button(confirm.confirmLabel, role: .destructive) {
-                                actions.stop(item.head, on: session, onGone: onGone)
-                            }
-                        } message: { Text(confirm.message) }
-                }
-            }.buttonStyle(.bordered).tint(Theme.ink).controlSize(.large)
-            if actions.error != nil { FactoryActionFailure(head: item.head, actions: actions, computerName: computer?.name) }
-            if detailsLast { details }
-            project.barNote.map { Text($0).font(.footnote).foregroundStyle(Theme.muted) }
-        }
-        .fixedSize(horizontal: false, vertical: true)
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: Theme.Radius.card))
-        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card).strokeBorder(Theme.line))
-    }
-
-    private var summary: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            let layout = dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 6))
-            ViewThatFits(in: .horizontal) {
-                HStack { layout { name; kind }.fixedSize(); Spacer(minLength: 8); state.fixedSize() }
-                VStack(alignment: .leading, spacing: 4) { layout { name; kind }; state }
-            }
-            if !detailsLast { details }
-        }
-    }
-
-    /// At the largest text a long goal would push Stop off the Board's screen.
-    private var detailsLast: Bool { dynamicTypeSize.isAccessibilitySize }
-
-    @ViewBuilder private var details: some View {
-        goal
-        FactoryCountsLine(item: item)
-        item.caption(computerName: computer?.name).map { Text($0).font(.caption.monospaced()).foregroundStyle(Theme.muted) }
-    }
-
-    /// Two lines on the Board; a tap shows all.
-    private var goal: some View {
-        Text(item.head.goal).font(.subheadline)
-            .lineLimit(showsWholeGoal || dynamicTypeSize.isAccessibilitySize ? nil : 2).onTapGesture { showsWholeGoal.toggle() }
-    }
-
-    private var name: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "point.3.connected.trianglepath.dotted").foregroundStyle(item.tone.color).accessibilityRepresentation { EmptyView() }
-            Text(item.head.name).font(.body.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
-    private var kind: some View { Text(item.kindWord).font(.footnote).foregroundStyle(Theme.muted) }
-
-    private var state: some View {
-        HStack(spacing: 5) {
-            Circle().fill(item.tone.color).frame(width: 7, height: 7).accessibilityRepresentation { EmptyView() }
-            Text(item.stateWord)
-        }
-        .font(.caption.weight(.semibold))
-        .padding(.horizontal, 8)
-        .padding(.vertical, 3)
-        .background(Theme.fill, in: Capsule())
     }
 }

@@ -149,10 +149,10 @@ final class FactoryGraphWordsTests: XCTestCase {
             ("T7", "working", false, "T7, Search, working, after T1 and T6"),
             ("T5", "waiting on CI", false, "T5, Editor, waiting on CI, after T1"),
             ("T10", "waiting on you", false, "T10, Import, waiting on you, after T6"),
-            ("T11", "needs your approval", false, "T11, Deploy, needs your approval"),
+            ("T11", "waiting on you", false, "T11, Deploy, waiting on you"),
             ("T12", "blocked", false, "T12, Broken, blocked"),
-            ("T13", "waiting on others", true, "T13, Sync, waiting on others, after T7"),
-            ("T14", "queued", true, "T14, Filters, queued, after T7"),
+            ("T13", "not started", true, "T13, Sync, not started, after T7"),
+            ("T14", "not started", true, "T14, Filters, not started, after T7"),
             ("T16", "plan review", false, "T16, Custom, plan review"),
         ]
         for (ref, word, dashed, label) in expected {
@@ -161,5 +161,16 @@ final class FactoryGraphWordsTests: XCTestCase {
             XCTAssertEqual(box.isDashed, dashed, ref)
             XCTAssertEqual(box.accessibilityLabel, label, ref)
         }
+    }
+
+    /// The graph says and colours a task as its row does: nothing is under way in a project that stands still.
+    func testWorkOfAPausedProjectIsQuiet() throws {
+        let tasks = GraphFixtures.tasks([GT("T1", "working"), GT("T2", "ci"), GT("T3", "owner_gate"), GT("T4", "done", ended: "split"), GT("T5", "working")])
+        func boxes(paused: Bool) -> [String] {
+            let graph = FactoryGraph(tasks: tasks, filter: .all, asks: [GraphFixtures.ask(on: "T5")], paused: paused)
+            return tasks.map { task in graph.box(task.ref).map { "\($0.word) \($0.tone)" } ?? "none" }
+        }
+        XCTAssertEqual(boxes(paused: false), ["working working", "waiting on CI working", "waiting on you needsYou", "split quiet", "working needsYou"])
+        XCTAssertEqual(boxes(paused: true), ["paused quiet", "paused quiet", "waiting on you needsYou", "split quiet", "paused needsYou"])
     }
 }

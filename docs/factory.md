@@ -41,7 +41,7 @@ folder: `sheepdog factory doctor ~/repo`.
 |---|---|
 | ![Start checks of a new project on a phone, with one failing check, its fix and Start turned off](../assets/docs/factory-new-project-web-phone.webp) | ![The New project sheet on an iPhone: a folder, the goal and the Start button](../assets/docs/factory-new-project-iphone.webp) |
 
-To stop a project, press **Stop** on its board or run `sheepdog factory stop`.
+To stop a project, press **Stop** on its board (in the app, **⋯ ▸ Stop the project**) or run `sheepdog factory stop`.
 
 ### The coordinator asks before it starts
 

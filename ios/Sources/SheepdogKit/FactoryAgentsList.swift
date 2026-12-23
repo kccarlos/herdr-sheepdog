@@ -59,9 +59,6 @@ public struct FactoryAgentsList: Equatable, Sendable {
             return head.state == .running ? .working : head.state == .finished ? .done : .quiet
         }
 
-        public func caption(computerName: String?) -> String? {
-            [head.folder, computerName].compactMap { $0?.trimmed.nonEmpty }.joined(separator: " · ").nonEmpty
-        }
 
         public var alertLine: String? {
             guard let alert = head.alert else { return nil }
