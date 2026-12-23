@@ -1,33 +1,106 @@
 import Foundation
 
-public struct FactoryProjectBoard {
-    public struct Row: Identifiable {
-        public let task: FactoryTask
-        /// The one line under the title: the run while the task works, else what the task waits for, else its step.
-        public var reason: String { run.map { "\(stepSummary) · \($0)" } ?? task.whyWaiting?.trimmed.nonEmpty ?? stepSummary }
-        public var id: String { task.ref }
-        public var ref: String { task.ref }
-        let run: String?
-        private var stepIndex: Int? {
-            task.steps.firstIndex { $0.state == "now" } ?? task.steps.lastIndex { $0.state != "todo" } ?? task.steps.indices.first
-        }
-        public var stepSummary: String {
-            guard let stepIndex else { return FactoryProjectBoard.stageLabel(for: task.stage) }
-            let step = task.steps[stepIndex]
-            if step.name == "review", let text = step.text { return text }
-            if step.name == "CI", let skippedReview = task.steps.first(where: { $0.name == "review" && $0.state == "skipped" }) {
-                return "CI, review \(skippedReview.text ?? "skipped")"
-            }
-            let detail = step.name == "implementing" ? step.text?.components(separatedBy: "; ").first : step.text
-            return detail.map { "\(step.name), \($0)" } ?? step.name
-        }
-        /// A task that was reviewed and waits for its merge is not one of these.
-        var isNotStarted: Bool {
-            ["queued", "waiting_on_dep"].contains(task.stage) && !task.steps.contains { $0.name == "review" && $0.state != "todo" }
+/// A task's word and colour: the counts, the Board, the task page and the graph all say the same
+/// (dev/design/0022-ios-factory-pages.md section 4). In the order they are read.
+public enum FactoryTaskStatus: Hashable, Comparable, Sendable {
+    case needsYou, blocked, working, ci, paused, waiting
+    /// A stage this app does not know, in the daemon's word.
+    case other(String)
+    case notStarted, done
+
+    /// Green, amber, blue, gray: the order of the bar.
+    public enum Tone: CaseIterable, Sendable { case done, needsYou, working, quiet }
+
+    public init(stage: String, reviewed: Bool = false, in head: FactoryProjectHead) {
+        // The daemon keeps the stage of a task whose project is stopped.
+        let paused = head.state == .stopped || (head.state == .running && head.blocked == true)
+        switch stage {
+        case "done": self = .done
+        case "owner_answer", "owner_gate": self = .needsYou
+        case "blocked_or_failed": self = .blocked
+        case "working": self = paused ? .paused : .working
+        case "ci": self = paused ? .paused : .ci
+        case "queued", "waiting_on_dep": self = reviewed ? .waiting : .notStarted
+        default: self = .other(stage.replacingOccurrences(of: "_", with: " "))
         }
     }
 
-    public typealias TaskGroup = (stage: String, label: String, isAlert: Bool, tasks: [Row])
+    public init(_ task: FactoryTask, in head: FactoryProjectHead) {
+        self.init(stage: task.stage, reviewed: task.steps.contains { $0.name == "review" && $0.state != "todo" }, in: head)
+    }
+
+    public var word: String {
+        switch self {
+        case .needsYou: "waiting on you"
+        case .blocked: "blocked"
+        case .working: "working"
+        case .ci: "waiting on CI"
+        case .paused: "paused"
+        case .waiting: "waiting on others"
+        case let .other(word): word
+        case .notStarted: "not started"
+        case .done: "done"
+        }
+    }
+
+    public var tone: Tone {
+        switch self {
+        case .done: .done
+        case .needsYou: .needsYou
+        case .working, .ci: .working
+        case .blocked, .paused, .waiting, .other, .notStarted: .quiet
+        }
+    }
+}
+
+extension String {
+    /// The daemon's words start small; on a line of their own they start with a capital.
+    public var capitalizedFirst: String { prefix(1).uppercased() + dropFirst() }
+}
+
+public struct FactoryProjectBoard {
+    public struct Row: Identifiable {
+        public let task: FactoryTask
+        public let status: FactoryTaskStatus
+        /// The one line under the title: what happens now, or what the task waits for.
+        public let text: String
+        /// How long the agent on it has worked.
+        public let time: String?
+        public var id: String { task.ref }
+        public var ref: String { task.ref }
+
+        init(_ task: FactoryTask, in head: FactoryProjectHead, unfinished: Set<String>, now: Date) {
+            let status = FactoryTaskStatus(task, in: head), why = task.whyWaiting?.trimmed.nonEmpty
+            let begun = status != .notStarted, stopped = head.state == .stopped
+            var words: String?
+            switch status {
+            case .done: words = task.steps.last.map { $0.text?.trimmed.nonEmpty ?? $0.name }
+            case .needsYou: break
+            case .blocked: words = why
+            case _ where begun && (stopped || head.blocked == true): words = FactoryTaskStatus.paused.word
+            case _ where stopped:
+                let after = task.after.filter(unfinished.contains)
+                words = after.isEmpty ? "next" : "after \(after.joined(separator: ", "))"
+            case _ where task.runRole != nil:
+                let step = task.steps.first { $0.state == "now" }
+                words = step?.text?.components(separatedBy: ";").first?.trimmed.nonEmpty ?? step?.name
+            default: words = why
+            }
+            self.task = task
+            self.status = status
+            text = (words ?? status.word).capitalizedFirst
+            time = status == .working && task.runRole != nil
+                ? task.runStartedAt.map { Agent.duration(now.timeIntervalSince($0)) } : nil
+        }
+    }
+
+    /// The tasks under one heading of the Board.
+    public struct TaskGroup: Identifiable {
+        public let status: FactoryTaskStatus
+        public let tasks: [Row]
+        public var id: FactoryTaskStatus { status }
+        public var title: String { status == .needsYou ? "Needs you" : status.word.capitalizedFirst }
+    }
 
     public let summary: FactoryAgentsList.Item
     public let openAsks: [PendingAction]
@@ -43,18 +116,13 @@ public struct FactoryProjectBoard {
         summary = .init(head: head, coordinatorDialog: nil, coordinatorBlocked: false, openAsks: openAsks.count)
         caption = summary.caption(computerName: computerName)
         self.live = live
-        let rows = tasks.sorted { $0.layer < $1.layer }.map { task in
-            let elapsed = task.runStartedAt.map { Agent.duration(now.timeIntervalSince($0)) }
-            let run = task.runRole.map { [$0, elapsed].compactMap { $0 }.joined(separator: ", ") }
-            return Row(task: task, run: head.state == .running && task.stage == "working" ? run : nil)
-        }
-        notStartedTasks = rows.filter(\.isNotStarted)
-        let groups = Dictionary(grouping: rows.filter { !$0.isNotStarted }, by: \.task.stage)
-        let unknown = groups.keys.filter { key in key != "done" && !Self.stageOrder.contains { $0.0 == key } }.sorted()
-        activeGroups = (Self.stageOrder + unknown.map { ($0, Self.stageLabel(for: $0), false) }).compactMap { stage, label, alert in
-            groups[stage].map { (stage, label, alert, $0) }
-        }
-        doneTasks = (groups["done"] ?? []).sorted { ($0.task.endedAt ?? .distantPast) > ($1.task.endedAt ?? .distantPast) }
+        let unfinished = Set(tasks.filter { $0.stage != "done" }.map(\.ref))
+        let rows = tasks.sorted { $0.layer < $1.layer }.map { Row($0, in: head, unfinished: unfinished, now: now) }
+        // CI is work too.
+        var groups = Dictionary(grouping: rows) { $0.status == .ci ? .working : $0.status }
+        notStartedTasks = groups.removeValue(forKey: .notStarted) ?? []
+        doneTasks = (groups.removeValue(forKey: .done) ?? []).sorted { ($0.task.endedAt ?? .distantPast) > ($1.task.endedAt ?? .distantPast) }
+        activeGroups = groups.map { TaskGroup(status: $0.key, tasks: $0.value) }.sorted { $0.status < $1.status }
     }
 
     private static let stageOrder = [
@@ -69,9 +137,9 @@ public struct FactoryProjectBoard {
     public var stateWord: String { summary.stateWord }
     public var countsLine: String { summary.countsLine }
     public var asksHeading: String { "Questions for you · \(openAsks.count) open" }
-    public var notStartedFoldLabel: String { "not started \(notStartedTasks.count)" }
+    public var notStartedFoldLabel: String { "Not started (\(notStartedTasks.count))" }
     public var opensNotStarted: Bool { activeGroups.isEmpty }
-    public var doneFoldLabel: String { "done \(doneTasks.count)" }
+    public var doneFoldLabel: String { "Done (\(doneTasks.count))" }
     public var canStop: Bool { head.state == .running || (head.state == .finished && live) }
     public var canChangeGoal: Bool { head.folder?.trimmed.nonEmpty != nil }
     public var goalUndeliveredNote: String? {
