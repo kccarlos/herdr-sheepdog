@@ -101,6 +101,9 @@ func runKeys(ctx context.Context, args []string, stdin io.Reader, stdout, stderr
 			return 1
 		}
 		fprintf(stdout, "  %s: %s\n", c.Status, c.Detail)
+		if c.Status == "warn" && c.Fix != "" {
+			fprintf(stdout, "  fix: %s\n", c.Fix)
+		}
 	}
 	envPath := setupEnvPath(*configPath, *envFile)
 	if err := onboard.EditEnvFile(envPath, map[string]string{p.Env: key}, nil); err != nil {

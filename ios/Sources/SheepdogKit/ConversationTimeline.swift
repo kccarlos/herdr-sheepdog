@@ -176,7 +176,7 @@ public enum ConversationTimeline {
 
     /// "Today", "Yesterday", or "Monday 21 September" (with the year when
     /// it is not this one).
-    public static func dayTitle(_ day: Date, now: Date = Date(), calendar: Calendar = .current, locale: Locale = .current) -> String {
+    public static func dayTitle(_ day: Date, now: Date = Date(), calendar: Calendar = .current, locale: Locale = .app()) -> String {
         if calendar.isDate(day, inSameDayAs: now) { return "Today" }
         if let yesterday = calendar.date(byAdding: .day, value: -1, to: now), calendar.isDate(day, inSameDayAs: yesterday) {
             return "Yesterday"
@@ -192,6 +192,7 @@ public enum ConversationTimeline {
 
     public static let defaultTimeFormatter: DateFormatter = {
         let f = DateFormatter()
+        f.locale = .app()
         f.dateStyle = .none
         f.timeStyle = .short
         return f
