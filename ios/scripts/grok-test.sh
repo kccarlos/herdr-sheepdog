@@ -148,7 +148,7 @@ go_job() { # go_job <job>
   case $1 in
     go/*) pkgs=${1#go/} pkgs=./${pkgs//,/ ./} ;;
     *)
-      if [[ $1 =~ ^go-([1-9])of([1-9])$ ]]; then k=${BASH_REMATCH[1]} of=${BASH_REMATCH[2]}; fi
+      if [[ $1 =~ ^go-([1-9])of([1-9])$ ]]; then k=${BASH_REMATCH[1]} of=${BASH_REMATCH[2]}; elif [ "$1" != go ]; then stop "there is no $1"; fi
       [ "$k" -le "$of" ] || stop "there is no $1"
       pkgs=$(share "$k" "$of") ;;
   esac
@@ -390,7 +390,11 @@ run() { # run <ref> <job>: the job itself; its output is the job's log
   for f in tests tests.rerun history history.rerun reconnect reconnect.rerun; do [ ! -f "$RESULTS/$f.log" ] || logs+=("$RESULTS/$f.log"); done
   count "${logs[@]}" > "$RESULTS/outcomes.txt"
   counts
-  [ -z "${REPEAT:-}" ] || echo "asked for $REPEAT runs of each test, passed: $(grep -hE "^Test Case .* passed \(" "${logs[@]}" | wc -l | tr -d ' ')"
+  if [ -n "${REPEAT:-}" ]; then # a commit whose ci-xctest.sh does not know REPEAT runs each test once
+    least=$(grep -hoE "^Test Case .-\[.*\]. passed \(" "${logs[@]}" | sort | uniq -c | sort -n | awk 'NR == 1 { print $1 }')
+    echo "asked for $REPEAT runs of each test, passed at least ${least:-0} times"
+    [ "$failed" -gt 0 ] || [ "${least:-0}" -ge "$REPEAT" ] || red "a test ran fewer than $REPEAT times"
+  fi
   # An expected failure ends a UI test on the spot, and xcodebuild calls it passed.
   tries() { grep -hE "^Test Case .-\[.*\]. ($1)" "${logs[@]}" | wc -l | tr -d ' '; }
   cut=$(grep -hoE 'Expected failure in -\[[^]]+\]' "${logs[@]}" | sort | uniq -c)
@@ -469,5 +473,5 @@ sys.stdout.buffer.write("".join(c if c == "\n" or c.isprintable() else " " for c
     echo "## end id=$2 exit=$(cat "$dir/exit") lines=$(wc -l < "$dir/printed.txt" | tr -d ' ') sha256=$(shasum -a 256 < "$dir/printed.txt" | cut -d' ' -f1)"
     ;;
   count) shift; count "$@" ;;
-  *) sed -n '2,29p' "$0"; exit 2 ;;
+  *) awk 'NR > 1 { if (!/^#/) exit; print }' "$0"; exit 2 ;;
 esac

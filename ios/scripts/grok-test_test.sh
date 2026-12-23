@@ -89,7 +89,8 @@ esac'
 stub "$bin/xcodebuild" <<'END'
 case $1 in build-for-testing) mkdir -p "$HOME/ci/dd/Build/Products"; touch "$HOME/ci/dd/Build/Products/a.xctestrun"; exit ;; esac
 echo "$*" > "$HOME/xcode-args"
-code=0
+code=0 runs=1
+case "$*" in *-run-tests-until-failure*) [ -e "$HOME/no-repeat" ] || runs=$(sed -E 's/.*-test-iterations ([0-9]+).*/\1/' <<< "$*") ;; esac
 for arg; do
   case $arg in
     *Good*) class=GoodUITests end=passed ;;
@@ -100,8 +101,10 @@ for arg; do
     *Early*) class=EarlyUITests end=passed; echo "/x/PaneSwitch.swift:23: Expected failure in -[SheepdogUITests.EarlyUITests testA]: no hit point" ;;
     *) continue ;;
   esac
-  echo "Test Case '-[SheepdogUITests.$class testA]' started."
-  echo "Test Case '-[SheepdogUITests.$class testA]' $end (1.0 seconds)."
+  for _ in $(seq "$runs"); do
+    echo "Test Case '-[SheepdogUITests.$class testA]' started."
+    echo "Test Case '-[SheepdogUITests.$class testA]' $end (1.0 seconds)."
+  done
 done
 if [ -e "$HOME/xcode" ]; then code=$(cat "$HOME/xcode"); fi
 exit $code
@@ -131,6 +134,9 @@ expect "the raw counts" "started 2, passed 1, failed 1, skipped 0, over time 0, 
   "$(run_job GoodUITests,BadUITests > /dev/null; sed -n 's/^in the raw logs: //p' "$work/job.log")"
 expect "a repeated test" "0" "$(run_job 3x/GoodUITests)"
 expect "it asks xcodebuild for the runs, with no second try" "1" "$(grep -c -- '-run-tests-until-failure -test-iterations 3' "$work/xcode-args")"
+touch "$work/no-repeat"
+expect "a commit that cannot repeat" "1; a test ran fewer than 3 times" "$(run_job 3x/GoodUITests)"
+rm "$work/no-repeat"
 expect "one run is not a repeat" "2; 1x/GoodUITests is not a UI test class or test; unit, smoke and shard-* run alone" "$(run_job 1x/GoodUITests)"
 expect "a class that does not exist" "1; nothing in SheepdogUITests/GoneUITests passed or retried" "$(run_job GoodUITests,GoneUITests)"
 expect "a test that does not exist" "1; nothing in SheepdogUITests/GoodUITests/testB passed or retried" "$(run_job GoodUITests/testB)"
@@ -195,13 +201,17 @@ shares() { for k in 1 2; do run_job go-${k}of2 > /dev/null; grep -oE 'x/.*' "$wo
 expect "go: two shares, about equal, with every package once" "$(printf 'x/a\nx/b x/c')" "$(shares)"
 expect "go: the git settings of the agent's shell stay out" "test -race -count=1 -timeout=30m -json ./a" \
   "$(export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=a.b GIT_CONFIG_VALUE_0=c; run_job go/a > /dev/null; cat "$work/go-args")"
-expect "go: a share that does not exist" "2; there is no go-3of2" "$(run_job go-3of2)"
+for share in go-3of2 go-0of3 go-2of10 go-of3; do
+  expect "go: a share that does not exist" "2; there is no $share" "$(run_job $share)"
+done
 
 stub "$bin/make" 'cat "$HOME/web"; ! grep -q "fail [1-9]" "$HOME/web"'
 printf '# pass 3\n# fail 0\n# cancelled 0\n# skipped 1\n' > "$work/web"
 expect "web: all pass" "0" "$(run_job web)"
 printf 'ℹ pass 3\nℹ fail 2\nℹ cancelled 0\n' > "$work/web"
 expect "web: failed tests" "1; the test step ended with 1; 2 failed or never ended" "$(run_job web)"
+printf 'ℹ pass 3\nℹ fail 0\nℹ cancelled 2\n' > "$work/web"
+expect "web: cancelled tests" "1; 2 failed or never ended" "$(run_job web)"
 echo "test-web: node not found, skipping" > "$work/web"
 expect "web: make test-web that skips itself" "1; no test passed" "$(run_job web)"
 
