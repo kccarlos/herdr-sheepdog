@@ -4,8 +4,9 @@
 on your herdr agents, and hand over the ideas you work out together. Sheepdog
 gets your agents to build them, once you press Start.**
 
-It works with Claude Duet and with Claude on the web. Claude Code is a coding
-agent, not one of these: [Ask from Claude Code](commands.md#ask-from-claude-code).
+It works with Claude Duet, Claude on the web, and Grok on the web with Grok Bot.
+Meta Muse does not work yet. Claude Code is a coding agent, not one of these:
+[Ask from Claude Code](commands.md#ask-from-claude-code).
 
 ## Two ways to talk to your Herdr agents
 
@@ -17,27 +18,44 @@ agent, not one of these: [Ask from Claude Code](commands.md#ask-from-claude-code
 
 You can use both.
 
-## Add Sheepdog to Claude Duet or Claude
+## Connect
 
-You add it once, on Claude's website, and Claude Duet can use it too.
+On the computer, run `sheepdog setup`. Next to **AI personal assistants**, press
+**Show**, choose yours and press **Continue**. Open the sign-in page in the browser
+where you use it. The link works once, for 15 minutes.
 
-Claude Free allows one custom connector. On Team or Enterprise, an Owner must
-add it.
+The names below are what we saw on December 22, 2026.
 
-1. On the computer, run `sheepdog setup`. Next to **AI personal assistants**,
-   press **Show**, then **Continue**.
-2. Open the sign-in page in the browser where you use Claude, and press
-   **Continue to Claude**. The link works once, for 15 minutes.
-3. Claude warns about a filled-in form and an unverified connector. Both are
+### Claude Duet and Claude
+
+You add it once, on Claude's website, and Claude Duet can use it too. Claude Free
+allows one custom connector. On Team or Enterprise, an Owner must add it.
+
+1. On the sign-in page, press **Continue to Claude**.
+2. Claude warns about a filled-in form and an unverified connector. Both are
    normal if the address is the one Sheepdog shows. Press **Continue**,
    **Confirm and add**, then **Connect**.
-4. Check that the page names your computer, then press **Allow**.
+3. Check that the page names your computer, then press **Allow**.
 
-Each computer is a connector of its own, with the computer's name.
+### Grok and Grok Bot
+
+You add it once, on grok.com. Grok's chats and Grok Bot on the web both use it; you
+need no app.
+
+1. On the sign-in page, press **Continue** and copy the address.
+2. On grok.com, open the settings, then **Connect Apps**. At the bottom, press
+   **Add a custom connector**.
+3. In the form **Add MCP Server**, type Sheepdog as the **Name**, paste the address
+   as the **Server URL** and press **Add MCP**.
+4. A popup opens. Check that it names your computer, then press **Allow**.
+
+In our test Grok did not ask before it sent a plan. The plan still waits for you.
+
+Each computer is a connector of its own.
 
 ## Try it
 
-Say in Claude Duet or Claude:
+Say to your AI personal assistant:
 
 - **Check on your agents:** "How are my herdr agents doing?"
 - **Brainstorm an idea and hand it over:** "Let's work out an idea for my
@@ -58,6 +76,7 @@ until you press **Start** or **Decline** ([limits](commands.md#hand-over-a-plan)
 
 What it asks and gets passes through a gateway that can read it but does not
 store it. [Privacy](privacy.md#ai-personal-assistants) says what the gateway keeps.
+You can also [run your own](gateway.md).
 
 ## What it can never do
 
@@ -68,18 +87,20 @@ in Sheepdog.
 
 On the setup page, next to **AI personal assistants**, press **Show**, then
 **Disconnect**. It counts at once, even while the gateway is down, and plans
-that still wait are declined. Then remove the connector in Claude too. Removing
-it only in Claude leaves it in Sheepdog's list.
+that still wait are declined. Then remove Sheepdog in Claude or Grok too. Removing
+it only there leaves it in Sheepdog's list.
 
 ## When it does not work
 
 | What you see | What to do |
 |---|---|
-| Claude says the computer is not reachable | Wake it and ask again. If it is awake, run `sheepdog start` |
+| It says the computer is not reachable | It may be asleep: wake it and ask again. If it is awake, run `sheepdog start` |
 | "Your computer did not answer" | Ask again. After a plan, look in Sheepdog first: it may have arrived |
 | "Too many questions in a short time" | Wait a minute |
-| "This sign-in was not started in this browser" | Start again, and open the link in the browser where you use Claude |
-| "This link works once, for 15 minutes" | Start again on the setup page for a new link |
+| No popup opens | Allow popups for that website in your browser, then connect again there |
+| "This sign-in was not started in this browser" | Start again, and open the link in the browser where you use the AI personal assistant |
+| "This link has ended" or "No sign-in is open" | Start again on the setup page for a new link |
+| It is connected, but does not use Sheepdog | Name it in a new chat: "Use Sheepdog: how are my herdr agents doing?" |
 | Another message on a sign-in page | Do what it says, then start again on the setup page |
 | "The gateway is not answering" on the setup page | Try later. Your agents, voice and phone work as before |
 | Anything else | `sheepdog doctor`: its `assistants` line checks the gateway |

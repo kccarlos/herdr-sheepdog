@@ -187,11 +187,11 @@ sends nothing.
 
 An AI personal assistant, such as Claude Duet or Claude on the web, reaches your
 computer through a gateway on Cloudflare. The project runs one; you can run
-[your own](config.md#assistants). Your computer opens a link to it only while you
+[your own](gateway.md). Your computer opens a link to it only while you
 connect an AI personal assistant or have one connected.
 
 **Unlike the push relay, the gateway can read what passes through it:** what
-Claude asks, the plans it sends and what your computer answers
+it asks, the plans it sends and what your computer answers
 ([the rows about AI personal assistants](#what-goes-to-which-provider)). It passes them on
 and does not store or log them.
 
@@ -204,11 +204,12 @@ and does not store or log them.
 **Deleted is not gone at once:** Cloudflare can restore these records for
 another 30 days. They never held a question, a plan or an answer.
 
-If the gateway is down when you disconnect, your computer refuses Claude
+If the gateway is down when you disconnect, your computer refuses it
 at once, and the gateway deletes the records when it answers again. Its log
 holds the kind of request, the result and, for a failed sign-in, a fixed reason:
 no name, id or address. It uses your IP address to limit tries and does not
-store it. What Claude keeps is up to Anthropic and your account there.
+store it. What the AI personal assistant keeps is up to its company and your account
+there.
 
 ## Delete your data
 
