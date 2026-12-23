@@ -595,12 +595,12 @@ test('Assistants: consent, link, connected, and Disconnect; a refresh changes no
   const now = Date.now;
   Date.now = () => now() + 61000;
   await refresh();
-  Date.now = now;
   assert.equal(els['assistants-msg'].textContent, 'You pressed Allow, but Claude did not finish, and the old connection has ended. Start again for a new link.');
   list(undefined, 'c1');
   await toggle('assistants');
   await toggle('assistants');
   assert.equal(steps(), 'on', 'Disconnect is out of reach while a sign-in is open');
+  Date.now = now;
 
   let question = '';
   globalThis.confirm = (q) => { question = q; return true; };
