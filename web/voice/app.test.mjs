@@ -1454,6 +1454,7 @@ test('Safari copies the link it was opened with, for the Home Screen app; that a
   assert.deepEqual([copied, location.hash], [['https://192.168.1.20:7777/voice' + hash], '']);
   assert.equal(page.calls.includes('/api/devices/enroll'), false); // the code is still good
   const app = await boot(t, 'https://192.168.1.20:7777', { questions: 0, saved: false, ua, touch: 5, hash, standalone: true });
-  await app.settled();
-  assert.equal(app.calls.includes('/api/devices/enroll'), true);
+  const enrolled = () => app.calls.includes('/api/devices/enroll');
+  await app.until(() => enrolled() || /or use sheepdog in this browser/.test(app.els['auth-text'].textContent)); // making the key takes a while
+  assert.equal(enrolled(), true);
 });
