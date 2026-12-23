@@ -370,7 +370,7 @@ func TestInstructionNotTypedAtABoxWithoutOptions(t *testing.T) {
 	}
 }
 
-// OpenCode's box closes to an unknown state, since it never reports one. It
+// Where OpenCode's box closes to an unknown state, it
 // still runs, so nobody may hear that it exited.
 func TestOpenCodeBoxIsSaidAndItsEndIsNot(t *testing.T) {
 	h := newHarness(t)
@@ -480,6 +480,7 @@ func TestBareYesNeverAnswersAQuestionThatChanged(t *testing.T) {
 	if !strings.Contains(res.Spoken, "pressed nothing") {
 		t.Errorf("reply = %q", res.Spoken)
 	}
+	h.sup.replies.Wait()
 	if said := strings.Join(h.pushTexts(), " | "); !strings.Contains(said, "the folder other") {
 		t.Errorf("the new question was not read out: %q", said)
 	}

@@ -44,4 +44,11 @@ test('Checks counts an alert once and opens only for a problem not shown above',
   assert.deepEqual(row({ checks: [fail('web port')] }, s), ['✗ 2 to fix', true]);
   assert.deepEqual(row({ checks: [{ status: 'warn' }] }, state('gemini', 'g')), ['✓ Works, 1 warning', false]);
   assert.deepEqual(row(null, state('gemini', 'g')), ['✗ 1 to fix', true]);
+  // 0.1.41 said "No problems found" under "The voice is not connected".
+  const down = state('gemini', 'g', { voice: { provider: 'gemini', problem: 'HTTP 404.' } });
+  const voice = { name: 'voice', status: 'ok' };
+  assert.deepEqual(row({ checks: [voice] }, down), ['✗ 1 to fix', false]);
+  assert.deepEqual(checksRow({ checks: [voice] }, down).ok, []);
+  assert.deepEqual(row({ checks: [{ ...voice, status: 'fail' }] }, down), ['✗ 1 to fix', false]);
+  assert.deepEqual(row({ checks: [] }, { ...down, alerts: [{ ...alert, role: 'voice' }] }), ['✗ 1 to fix', false]);
 });

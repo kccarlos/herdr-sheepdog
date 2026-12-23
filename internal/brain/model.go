@@ -200,7 +200,7 @@ func vertexClientConfig(apiKey, project, baseURL string) *genai.ClientConfig {
 		APIKey:      apiKey,
 		Project:     project,
 		Location:    VertexLocation,
-		HTTPOptions: genai.HTTPOptions{BaseURL: baseURL},
+		HTTPOptions: genai.HTTPOptions{BaseURL: baseURL, APIVersion: "v1beta1"},
 	}
 }
 

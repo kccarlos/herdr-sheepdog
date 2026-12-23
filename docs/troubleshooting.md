@@ -71,7 +71,7 @@ you changed `web.port`.
 
 | You see | Fix |
 |---|---|
-| `sheepdog pair: the daemon listens on 127.0.0.1 only, so a phone cannot reach it: …` | Phone access is off (the default). Run `sheepdog pair` in your own terminal and answer `y` when it asks, or turn on phone access in the Phone row of `sheepdog setup` or with **Turn on phone access** in the Mac panel ([phone.md](phone.md#pair)). |
+| `sheepdog pair: the daemon listens on 127.0.0.1 only, so a phone cannot reach it: …` | Phone access is off (the default). Run `sheepdog pair` in your own terminal, choose a phone and answer `y` when it asks, or turn on phone access in the Phone row of `sheepdog setup` or with **Turn on phone access** in the Mac panel ([phone.md](phone.md#pair)). |
 | `sheepdog status` shows `0 registered` phones | Normal until a phone has connected and allowed notifications. |
 | `403` opening `/setup` from the phone | By design. Open `http://127.0.0.1:7777/setup` on the computer. |
 | The camera refuses to scan | Allow Camera for Sheepdog in iOS Settings (the app has an **Open Settings** button). |
