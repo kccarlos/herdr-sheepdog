@@ -42,8 +42,8 @@ struct IPadRootView: View {
     @Environment(SceneUI.self) private var ui
     private let scenes = SceneCoordinator.shared
     @Environment(\.sceneID) private var sceneID
-    /// The orientation the split view was made for. A turn sets it together with the columns,
-    /// so the split view made for the new orientation starts with them: set after it was made, a
+    /// The orientation the split view was made for, nil before the first layout. It is set together
+    /// with the columns, so the split view made for it starts with them: set after it was made, a
     /// sheet's keyboard delayed its first layout and it put back the sidebar (`.all`).
     @State private var turned: Bool?
 
@@ -51,43 +51,41 @@ struct IPadRootView: View {
         #if DEBUG
         let _ = RenderProbe.hit("ipad.root") // with ui.columns.set (SceneUI.columns): remove together
         #endif
-        GeometryReader { proxy in
-            let portrait = turned ?? proxy.isPortrait
-            // One value for both columns, so they never disagree on where the capsule is.
-            let sidebarShown = !(ui.columns == .detailOnly || (ui.columns == .automatic && portrait))
-            NavigationSplitView(columnVisibility: Bindable(ui).columns) {
-                IPadSidebar(portrait: portrait, sidebarShown: sidebarShown)
-                    .navigationSplitViewColumnWidth(390)
-                    .toolbar(removing: .sidebarToggle)
-                    .toolbar(.hidden, for: .navigationBar)
-            } detail: {
-                NavigationStack(path: Bindable(ui).detailPath) {
-                    IPadDetailView(sidebarHidden: !sidebarShown, portrait: portrait)
+        ZStack {
+            // Not before the orientation is known. A split view made earlier is later given back the
+            // sidebar a relaunched app had, over the columns set for it: in portrait, over the detail.
+            if let portrait = turned {
+                // One value for both columns, so they never disagree on where the capsule is.
+                let sidebarShown = !(ui.columns == .detailOnly || (ui.columns == .automatic && portrait))
+                NavigationSplitView(columnVisibility: Bindable(ui).columns) {
+                    IPadSidebar(portrait: portrait, sidebarShown: sidebarShown)
+                        .navigationSplitViewColumnWidth(390)
+                        .toolbar(removing: .sidebarToggle)
                         .toolbar(.hidden, for: .navigationBar)
-                        .navigationDestination(for: ShellRoute.self) { route in
-                            ShellWindowView(route: route)
-                        }
-                        .navigationDestination(for: AgentWindowRoute.self) { route in
-                            if let agent = model.agent(for: route) {
-                                AgentScreenView(agent: agent, computer: route.computer)
-                            } else {
-                                AgentGoneView()
+                } detail: {
+                    NavigationStack(path: Bindable(ui).detailPath) {
+                        IPadDetailView(sidebarHidden: !sidebarShown, portrait: portrait)
+                            .toolbar(.hidden, for: .navigationBar)
+                            .navigationDestination(for: ShellRoute.self) { route in
+                                ShellWindowView(route: route)
                             }
-                        }
+                            .navigationDestination(for: AgentWindowRoute.self) { route in
+                                if let agent = model.agent(for: route) {
+                                    AgentScreenView(agent: agent, computer: route.computer)
+                                } else {
+                                    AgentGoneView()
+                                }
+                            }
+                    }
                 }
+                .modifier(SplitStyle(portrait: portrait))
             }
-            .modifier(SplitStyle(portrait: portrait))
-            .onGeometryChange(for: Bool.self, of: \.isPortrait) { portrait in
-                // Portrait opens on the detail; landscape shows both.
-                guard turned != nil else {
-                    // At launch, after the first layout: the split view ignores it before.
-                    turned = portrait
-                    DispatchQueue.main.async { ui.columns = portrait ? .detailOnly : .all }
-                    return
-                }
-                turned = portrait
-                ui.columns = portrait ? .detailOnly : .all
-            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onGeometryChange(for: Bool.self, of: \.isPortrait) { portrait in
+            // Portrait opens on the detail; landscape shows both.
+            turned = portrait
+            ui.columns = portrait ? .detailOnly : .all
         }
         .background(Theme.surface)
     }
