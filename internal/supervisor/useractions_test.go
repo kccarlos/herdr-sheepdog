@@ -325,7 +325,7 @@ func TestUserCloseRenameInterrupt(t *testing.T) {
 	}
 }
 
-// OpenCode reports no state, so its start is done when its input line shows,
+// Where no state comes for OpenCode, its start is done when its input line shows,
 // not after the 60 s that ended in "not ready"; its first task goes in then.
 func TestUserNewAgentWithoutAStateIsReadyAtItsInputLine(t *testing.T) {
 	w := newSpawnWorld(t)
