@@ -12,7 +12,7 @@ Paste this line into Claude Code, Codex or another coding agent on the
 computer:
 
 ```text
-Set up Sheepdog on this computer for me: https://kccarlos.github.io/herdr-sheepdog/docs/agent-setup.md
+Set up Sheepdog on this computer for me: https://sheepdog.top/docs/agent-setup.md
 ```
 
 It installs Sheepdog, asks you a few questions and has you type each API key in

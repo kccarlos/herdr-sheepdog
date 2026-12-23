@@ -19,7 +19,7 @@ one Xcode Cloud/Xcode use for the iOS app.
 
 The README's "Or let your coding agent set it up" prompt needs no edit after
 a release. It points at the website's copy of the guide
-(`kccarlos.github.io/herdr-sheepdog/docs/agent-setup.md`), which the site
+(`sheepdog.top/docs/agent-setup.md`), which the site
 deploy after each `v*` tag rebuilds from that tag and stamps with it, so the
 agent installs the release the page belongs to. `go test ./internal/docscheck`
 keeps the prompt on that address.

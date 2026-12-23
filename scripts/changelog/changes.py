@@ -30,7 +30,7 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 CHANGES = os.path.join(ROOT, "changes")
-SITE = "https://kccarlos.github.io/herdr-sheepdog/"
+SITE = "https://sheepdog.top/"
 
 KINDS = {"breaking": "Upgrade note", "new": "New", "better": "Better", "fixed": "Fixed"}
 WEIGHTS = ("major", "minor")

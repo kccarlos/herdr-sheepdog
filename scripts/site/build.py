@@ -33,7 +33,7 @@ import changes  # noqa: E402
 
 SITE = os.path.join(ROOT, "site")
 REPO = "kccarlos/herdr-sheepdog"
-BASE_URL = "https://kccarlos.github.io/herdr-sheepdog/"
+BASE_URL = changes.SITE
 # The oldest release a deploy may show: the first after v0.1.41, because the templates come
 # from main and link doc sections that v0.1.41 does not have (docs/quick-start/#which-agents-work).
 # PR builds use --preview from older tags.
