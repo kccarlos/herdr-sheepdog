@@ -50,7 +50,7 @@ Sources, in order of authority:
   wire protocol is plain JSON text frames.
 
 Preview status: the SDK marks the whole Live surface `Preview`; the API version
-used is `v1beta` (SDK default for `BackendGeminiAPI`). `LiveConnectConfig.GenerationConfig`
+used is `v1beta` (Sheepdog sets it; the SDK default was `v1beta` until 1.79). `LiveConnectConfig.GenerationConfig`
 was removed in an earlier major version (fields are flattened onto
 `LiveConnectConfig`). Expect churn; pin the SDK version in `go.mod`.
 
@@ -78,9 +78,9 @@ was removed in an earlier major version (fields are flattened onto
    Only `AUDIO` works. For cheap/automated tests use `AUDIO` and read
    `OutputTranscription.Text` (this is what the smoke test does); the audio
    bytes can be discarded.
-6. `Connect` returns an error if `HTTPOptions.APIVersion` is empty — leave the
-   client defaults alone (`genai.NewClient(ctx, nil)` sets `v1beta` and reads
-   `GEMINI_API_KEY`), or set `APIVersion` explicitly if you pass `ClientConfig`.
+6. Always set `HTTPOptions.APIVersion`: `v1beta` on AI Studio, `v1beta1` on
+   Vertex AI. The SDK's own default is not stable: for AI Studio it became `v1`
+   in 1.79, where the Live handshake answers 404 (Sheepdog 0.1.40 and 0.1.41).
 7. `SetupComplete.SessionID` was `""` in every run; do not rely on it.
 8. Enum types are Go string types: `genai.BehaviorNonBlocking` == `"NON_BLOCKING"`,
    `genai.FunctionResponseSchedulingInterrupt` == `"INTERRUPT"`, etc.
@@ -90,7 +90,10 @@ was removed in an earlier major version (fields are flattened onto
 ```go
 import "google.golang.org/genai"
 
-client, err := genai.NewClient(ctx, nil) // GEMINI_API_KEY from env, BackendGeminiAPI, APIVersion v1beta
+client, err := genai.NewClient(ctx, &genai.ClientConfig{ // GEMINI_API_KEY from env
+	Backend:     genai.BackendGeminiAPI,
+	HTTPOptions: genai.HTTPOptions{APIVersion: "v1beta"},
+})
 
 cfg := &genai.LiveConnectConfig{
     ResponseModalities: []genai.Modality{genai.ModalityAudio}, // TEXT is rejected by gemini-3.8-live

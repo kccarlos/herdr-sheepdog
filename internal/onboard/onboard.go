@@ -132,6 +132,8 @@ type Endpoints struct {
 	// VertexLive opens a setup-only Gemini Live session on Vertex AI and
 	// closes it (CheckVertex's location check); nil skips that check.
 	VertexLive func(ctx context.Context, apiKey, project, location, model string) error
+	// GeminiLive is VertexLive for an AI Studio key (doctor's voice check).
+	GeminiLive func(ctx context.Context, apiKey, model string) error
 	// AnthropicBase is the Anthropic API root ("":
 	// https://api.anthropic.com).
 	AnthropicBase string
@@ -141,7 +143,7 @@ type Endpoints struct {
 
 // DefaultEndpoints are the real API roots.
 func DefaultEndpoints() Endpoints {
-	return Endpoints{GeminiBase: "https://generativelanguage.googleapis.com", OpenAIBase: "https://api.openai.com/v1", VertexLive: gemini.CheckVertexLive}
+	return Endpoints{GeminiBase: "https://generativelanguage.googleapis.com", OpenAIBase: "https://api.openai.com/v1", VertexLive: gemini.CheckVertexLive, GeminiLive: gemini.CheckLive}
 }
 
 func (e Endpoints) client() *http.Client {
@@ -782,6 +784,40 @@ func CheckVoice(cfg config.Config) Result {
 		return Result{Name: name, Status: Fail, Detail: "voice.provider " + cfg.Voice.Provider + " has no credentials", Fix: fix}
 	}
 	return Result{Name: name, Status: OK, Detail: "starts on " + cfg.Voice.Provider + "; available: " + strings.Join(have, ", ")}
+}
+
+// checkVoiceLive is r, a voice check that passed, after opening the Gemini
+// Live socket once. Nothing is said, so it costs nothing. With try false,
+// or for GPT-Live (billed while a session is open), r says it did not connect.
+func checkVoiceLive(ctx context.Context, ep Endpoints, cfg config.Config, r Result, try bool) Result {
+	g := cfg.Gemini
+	vertex := g.Backend == "vertex"
+	if !try || cfg.Voice.Provider != "gemini" || (vertex && ep.VertexLive == nil) || (!vertex && ep.GeminiLive == nil) {
+		r.Detail += " (this check did not connect)"
+		return r
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	key, model := g.APIKey, g.Model
+	var err error
+	if vertex {
+		key, model = g.Vertex.APIKey, g.VertexModel()
+		err = ep.VertexLive(ctx, key, g.Vertex.Project, g.Vertex.Location, model)
+	} else {
+		err = ep.GeminiLive(ctx, key, model)
+	}
+	if err != nil {
+		r = Result{Name: r.Name, Status: Fail, Detail: "Gemini Live did not connect with " + model + ": " + scrub(err.Error(), key), Fix: "check the key and the voice model (sheepdog setup)"}
+		var refused *gemini.HandshakeError
+		if ne := net.Error(nil); errors.As(err, &refused) && refused.Status == http.StatusNotFound {
+			r.Fix = "run sheepdog update"
+		} else if errors.As(err, &ne) {
+			r.Detail, r.Fix = "no connection to Google: "+scrub(err.Error(), key), "check this computer's network, then run sheepdog doctor again"
+		}
+		return r
+	}
+	r.Detail += "; Gemini Live connected"
+	return r
 }
 
 // CheckSecretFile warns when a file holding secrets is readable by other

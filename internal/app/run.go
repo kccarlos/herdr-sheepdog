@@ -97,6 +97,7 @@ func (a *App) Run(ctx context.Context) (err error) {
 			for ev := range a.voice.Events() {
 				a.watchdog.OnVoiceEvent(ev)
 				a.sup.OnVoiceEvent(ev)
+				a.noteVoice(ev)
 				a.web.OnVoiceEvent(ev)
 			}
 		}()

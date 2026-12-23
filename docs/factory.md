@@ -34,7 +34,8 @@ folder: `sheepdog factory doctor ~/repo`.
 2. Click **New project**, pick the folder and write the goal.
 3. Fix any failed start check, then click **Start the project and its agents**.
    The first time, the page asks for a pairing code: choose **Pair browser…** in
-   Sheepdog.app, or run `sheepdog pair` and paste the link it prints.
+   Sheepdog.app, or run `sheepdog pair --browser here` in a terminal and open the link it
+   prints, or paste it. Phone access can stay off.
 
 To stop a project, press **Stop** on its board or run `sheepdog factory stop`.
 
