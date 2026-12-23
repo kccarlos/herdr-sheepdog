@@ -105,8 +105,10 @@ personal account, for people of 18 or older in the US, in English and with **His
 5. Back in Gemini, on "Save your custom app", press **Connect** once more. Without
    this it is not saved, although Sheepdog already says that Gemini is connected.
 
-When Gemini asks before it uses Sheepdog, press **Allow**. Google makes the name in its
-list from the gateway's address, so it is not "Sheepdog".
+When Gemini asks before it uses Sheepdog, press **Allow once** or **Always allow**.
+Google's page "Link your Google Account…" and the label in a chat may show another name,
+made from the gateway's address. In Gemini's list it is **Sheepdog**: open **Connectors**
+and look at the bottom, under **Custom apps**.
 
 Each computer is a connector of its own.
 
@@ -152,6 +154,10 @@ On the setup page, next to **AI personal assistants**, press **Show**, then
 **Disconnect**. It counts at once, even while the gateway is down, and plans
 that still wait are declined. Then remove Sheepdog in Claude, Grok, ChatGPT or Gemini
 too. Removing it only there leaves it in Sheepdog's list.
+
+- **ChatGPT:** **Plugins**, **Manage**, **Sheepdog**, **Delete app**.
+- **Gemini:** **Connectors**, at the bottom under **Custom apps**, the three dots next to
+  Sheepdog, **Delete**.
 
 To turn AI personal assistants off altogether, set
 [`gateway_url = ""`](config.md#assistants) and run `sheepdog restart`.
