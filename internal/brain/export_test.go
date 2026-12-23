@@ -2,6 +2,7 @@ package brain
 
 import (
 	"context"
+	"net/http"
 	"time"
 
 	"google.golang.org/genai"
@@ -37,6 +38,18 @@ func NewGenaiModelAt(key, baseURL string, log logging.Logger) (*GenaiModel, erro
 	if err == nil {
 		m.newClient = func(ctx context.Context, key string) (*genai.Client, error) {
 			return genai.NewClient(ctx, &genai.ClientConfig{APIKey: key, Backend: genai.BackendGeminiAPI, HTTPOptions: genai.HTTPOptions{BaseURL: baseURL}})
+		}
+	}
+	return m, err
+}
+
+// NewGenaiModelOver is NewGenaiModelAt over rt in place of the network, so a
+// test can run it in a synctest bubble.
+func NewGenaiModelOver(key, baseURL string, rt http.RoundTripper, log logging.Logger) (*GenaiModel, error) {
+	m, err := NewGenaiModel(key, log)
+	if err == nil {
+		m.newClient = func(ctx context.Context, key string) (*genai.Client, error) {
+			return genai.NewClient(ctx, &genai.ClientConfig{APIKey: key, Backend: genai.BackendGeminiAPI, HTTPClient: &http.Client{Transport: rt}, HTTPOptions: genai.HTTPOptions{BaseURL: baseURL}})
 		}
 	}
 	return m, err

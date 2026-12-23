@@ -6,6 +6,18 @@ by hand. Every commit of a release is listed in its
 [GitHub Release](https://github.com/kccarlos/herdr-sheepdog/releases), and the website
 shows the same list at https://sheepdog.top/changelog/.
 
+## Unreleased
+
+- **New: You can start without an AI key.** Setup begins on **No voice for now**: you see your agents and answer them with a click, on the computer or your phone, and add a voice whenever you like. If you already use a voice, nothing changes. [Docs](https://sheepdog.top/docs/quick-start/)
+- **Better: Try Sheepdog without an API key.** `sheepdog demo` opens a page where a scripted agent asks you something, and one tap answers it. [Docs](https://sheepdog.top/docs/quick-start/#no-agents-yet-use-the-demo)
+- **Better: **The name looks the same everywhere.** The top of the web app and the page shown in place of an error now have the same logo and lower-case "sheepdog" as the setup page.**
+- **Better: The pages that connect an AI personal assistant now show Sheepdog's colour logo and its name as the setup page does.** [Docs](https://sheepdog.top/docs/assistants/)
+- **Better: Clearer factory projects on iPhone and iPad.** A project's card shows how far it is with a coloured bar, says first what waits for you, and calls work paused while the project is stopped. Its Board and task pages show each task's steps at a glance, and New goal, Settings and Stop are in the ⋯ menu. New project lists folders by name, and a setting that is not allowed can go back to its default. [Docs](https://sheepdog.top/docs/factory/)
+- **Better: An address Sheepdog cannot open now shows a proper page in your browser, not a line of bare text.** It says what happened and what to do next: open `/setup` on your phone, for example, and it takes you to Sheepdog itself and names the command for your computer. [Docs](https://sheepdog.top/docs/troubleshooting/)
+- **Better: The setup page now names the AI personal assistants as the README does: Claude.ai or Claude Duet, ChatGPT or OpenAI Dots, Grok or Grok Bot, Gemini, and Meta Muse.** [Docs](https://sheepdog.top/docs/assistants/)
+- **Fixed: A model request that breaks off or gets no answer is no longer taken for "too many requests" when its network address happens to hold "429".** When there is no answer, Sheepdog now tries its backup model, as it should.
+- **Fixed: The factory now notices a merge that leaves the pull request open.** Its coordinator is woken to check it instead of waiting for ever.
+
 ## December 2026
 
 Sheepdog 0.1.33 to 0.2.26 · app 0.2.14 to 0.2.26

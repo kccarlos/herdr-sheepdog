@@ -381,26 +381,34 @@ func (m *GenaiModel) getClient(ctx context.Context) (*genai.Client, error) {
 	return m.client, nil
 }
 
-// isRateLimited reports whether err is an HTTP 429 / RESOURCE_EXHAUSTED.
+var (
+	// addresses are cut out before an error's words are read: a port, or a
+	// project id in a path, can hold "429".
+	addresses = regexp.MustCompile(`(wss?|https?)://\S+|[0-9.\]]+:[0-9]+`)
+	status429 = regexp.MustCompile(`\b429\b`)
+)
+
+// isRateLimited reports whether err is an HTTP 429 / RESOURCE_EXHAUSTED. The
+// status of an API error decides; only an error without one is read.
 func isRateLimited(err error) bool {
 	if err == nil {
 		return false
 	}
 	var api genai.APIError
-	if errors.As(err, &api) && api.Code == 429 {
-		return true
+	if errors.As(err, &api) && api.Code != 0 {
+		return api.Code == 429
 	}
 	var compat *APIError
 	if errors.As(err, &compat) {
 		return compat.Status == 429
 	}
-	s := strings.ToLower(err.Error())
-	for _, needle := range []string{"resource_exhausted", "429", "quota", "rate limit", "too many requests"} {
+	s := addresses.ReplaceAllString(strings.ToLower(err.Error()), " ")
+	for _, needle := range []string{"resource_exhausted", "quota", "rate limit", "too many requests"} {
 		if strings.Contains(s, needle) {
 			return true
 		}
 	}
-	return false
+	return status429.MatchString(s)
 }
 
 var retryDelayRE = regexp.MustCompile(`(?i)(?:retrydelay"?\s*:\s*"?|retry (?:in|after)\s+)(\d+(?:\.\d+)?)\s*s`)
