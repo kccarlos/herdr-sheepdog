@@ -45,11 +45,12 @@ VARIANTS = MACHINES + ["lost", "factory"]  # the pages a "key.<page>" string may
 # Until tested is True the name is quiet and says "soon". The icon is a file in site/static/img/marks;
 # "" shows the name alone, everywhere on the page. Some owners ask for approval: see README.txt there.
 WORKS = [
-    ("wk_idea", [("Claude Duet", True, "claude-color"), ("Grok Bot", False, "grokbot"), ("Meta Muse", False, "muse-color"),
-                 ("ChatGPT Dots", False, "openai")]),
-    ("wk_build", [("Claude Code", True, "claudecode-color"), ("Codex", True, "codex-color"), ("Antigravity CLI", True, "antigravity-color"),
-                  ("Pi", True, "pi"), ("Grok Build", False, "grok"), ("OpenCode", False, "opencode"), ("Gemini CLI", False, "geminicli-color")]),
-    ("wk_key", [("Gemini", True, "gemini-color"), ("OpenAI", True, "openai"), ("Claude", True, "claude-color"), ("DeepSeek", True, "deepseek-color")]),
+    ("wk_idea", [("Claude Duet", True, "claude-duet.png"), ("Grok Bot", False, "GrokBot_Mark_Black.svg"),
+                 ("Meta Muse", False, "muse-color.svg"), ("ChatGPT Dots", False, "chatgpt-dots.png")]),
+    ("wk_build", [("Claude Code", True, "claudecode-color.svg"), ("Codex", True, "codex.png"), ("Antigravity CLI", True, "antigravity-color.svg"),
+                  ("Pi", True, "pi-mono.svg"), ("Grok Build", False, "GrokBuild_Mark_Black.svg"), ("OpenCode", False, "opencode-mono.svg")]),
+    ("wk_key", [("Google AI Studio", True, "google-ai-studio.png"), ("Vertex AI", True, "vertexai-color.svg"), ("OpenAI", True, "openai-mono.svg"),
+                ("Anthropic", True, "anthropic-mono.svg"), ("DeepSeek", True, "deepseek-color.svg"), ("OpenRouter", False, "openrouter-mono.svg")]),
 ]
 LANGS = ["en"]  # en is served at the root; zh-Hans comes later
 MAX_PAGE_BYTES = 100_000
@@ -185,9 +186,12 @@ def json_ld(tag, description):
 
 def works(values):
     """The three rows, and each name's icon alone as {{i_claude_code}} for the pictures."""
-    def icon(file):  # a file without -color is black: site.css turns it white in the dark
-        return '<img class="ic%s" src="%sstatic/img/marks/%s.svg" alt="" width="20" height="20">' % (
-            "" if file.endswith("-color") else " mono", values["root"], file) if file else ""
+    def icon(file):  # site.css turns a -mono file white in the dark; a _Black file has a _White twin for that
+        if not file:
+            return ""
+        src, black = values["root"] + "static/img/marks/" + file, "_Black" in file
+        img = '<img class="ic%s" src="%s" alt="" width="20" height="20">' % (" mono" if "-mono" in file else " pad" if black else "", src)
+        return '<picture><source media="(prefers-color-scheme: dark)" srcset="%s">%s</picture>' % (src.replace("_Black", "_White"), img) if black else img
     rows = []
     for label, names in WORKS:
         items = "".join('<li style="--n:%d"%s>%s%s%s</li>' % (

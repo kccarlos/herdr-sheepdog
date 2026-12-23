@@ -23,7 +23,9 @@ there.
 - "Brainstorm with", "Build with" and "Bring a key for" come from `WORKS` in `build.py`,
   per name a flag and an icon. Set the flag to `True` after testing: its "soon"
   goes. Set the icon to `""` and the name stands alone, also in the plugged-in
-  picture and in How it works.
+  picture and in How it works. A product shows its own icon, never its
+  company's. A `-mono` file is black and turns white in the dark; a
+  `_Black` file has a `_White` twin for that and is never recoloured.
 - The icons are other companies' marks, and some owners ask for approval first.
   `static/img/marks/README.txt` has the source, the licence and each owner's rule.
 - In a template, `{{#linux server}}…{{/}}` stays only on the pages it names.

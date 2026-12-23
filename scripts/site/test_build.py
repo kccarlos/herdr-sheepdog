@@ -1,4 +1,5 @@
 """Unit tests for scripts/site/build.py. Run: python3 -m unittest discover -s scripts/site"""
+import hashlib
 import os
 import re
 import sys
@@ -121,12 +122,23 @@ class PagesTest(unittest.TestCase):
         self.assertIn("%sfactory/</loc>" % build.BASE_URL, build.read(os.path.join(self.out, "sitemap.xml")))
 
     def test_an_untested_name_says_soon_and_a_name_without_an_icon_stands_alone(self):
-        with mock.patch.object(build, "WORKS", [("wk_build", [("A", True, "a-color"), ("B C", False, "")])]):
+        with mock.patch.object(build, "WORKS", [("wk_build", [("A", True, "a-color.svg"), ("B C", False, "")])]):
             got = build.works({"root": "./", "soon": "soon", "wk_build": "Build"})
         icon = '<img class="ic" src="./static/img/marks/a-color.svg" alt="" width="20" height="20">'
         self.assertIn('<li style="--n:0">' + icon + 'A</li><li style="--n:1" class="mut">B C <small>soon</small></li>', got["works"])
         self.assertEqual((got["i_a"], got["i_b_c"]), (icon, ""))
         self.assertIn('id="wk_build"', self.read(""))
+
+    def test_the_grok_marks_are_the_owners_files_unchanged(self):
+        # Its brand terms allow the marks only as provided (site/static/img/marks/README.txt).
+        for name, want in (("GrokBot_Mark_Black.svg", "01b6de3b57b8acad23503e64287b1d466ca0c10a05d35d8a55afaeba6e179a1b"),
+                           ("GrokBot_Mark_White.svg", "a004b49c27ebb031cfd8fc248b870e69d33097e83271d4bd71cca1e25dd8b815"),
+                           ("GrokBuild_Mark_Black.svg", "5daa182ce9aab81213e71f78df6cee212c8ee0d55d3038d7b17bb6c7f49bd467"),
+                           ("GrokBuild_Mark_White.svg", "0a2ecd61e3bcc1ff59a13b5cb71d6003d0a1603260b5cbefb469622236599a9f")):
+            with open(os.path.join(build.SITE, "static", "img", "marks", name), "rb") as f:
+                self.assertEqual(hashlib.sha256(f.read()).hexdigest(), want, name)
+        self.assertRegex(self.read(""), r'<source media="\(prefers-color-scheme: dark\)" srcset="\./static/img/marks/GrokBot_Mark_White\.svg">'
+                                        r'<img class="ic pad" src="\./static/img/marks/GrokBot_Mark_Black\.svg"')
 
     def test_without_the_script_nothing_moves_and_nothing_is_missing(self):
         home = self.read("")
