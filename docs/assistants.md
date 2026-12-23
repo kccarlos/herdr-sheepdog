@@ -4,7 +4,7 @@
 on your herdr agents, and hand over the ideas you work out together. Sheepdog
 gets your agents to build them, once you press Start.**
 
-It works with Claude and Claude Duet, Grok and Grok Bot, Meta Muse, ChatGPT Dots and Gemini.
+It works with Claude.ai or Claude Duet, ChatGPT or OpenAI Dots, Grok or Grok Bot, Gemini, and Meta Muse.
 
 ## Two ways to talk to your Herdr agents
 
@@ -70,7 +70,7 @@ In our test Grok did not ask before it sent a plan. The plan still waits for you
    This covers every address on the site's domain. Muse can then also check on your
    agents later by itself, if you ask it to.
 
-### ChatGPT Dots
+### ChatGPT and OpenAI Dots
 
 You add it once, on chatgpt.com, not in ChatGPT's phone app. A Free account worked in our
 test, but [OpenAI's help](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt)

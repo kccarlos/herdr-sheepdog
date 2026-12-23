@@ -22,7 +22,7 @@
 
 # Manage your Herdr agents by voice.
 
-**Sheepdog watches the coding agents you run in herdr and tells you, out loud, who needs you and what happened. You answer by voice or with a tap, from your iPhone, your Mac or a browser.**
+**Sheepdog tells you, out loud, which coding agents need you and what they finished. Answer by voice or with a tap, from your iPhone, your Mac or a browser. Got a new idea? Talk it through with your personal AI assistant, and your herdr agents build it.**
 
 https://github.com/user-attachments/assets/4d0834e2-9d1a-453b-a88b-ff4b75428a5a
 
@@ -33,6 +33,13 @@ https://github.com/user-attachments/assets/4d0834e2-9d1a-453b-a88b-ff4b75428a5a
   <img src="assets/readme/app/files.png" alt="The Files browser: the agent's folder, with its changed files marked" width="190">
 </p>
 <p align="center"><sub>The iPhone app in its offline demo. <a href="docs/app-screens.md#screenshots">More screenshots</a></sub></p>
+
+## What you can do
+
+- **Brainstorm, then hand it over.** Talk an idea through with your [personal AI assistant](docs/assistants.md). It hands the plan to Sheepdog, you press Start, and your herdr agents build it. Works with Claude.ai or Claude Duet, ChatGPT or OpenAI Dots, Grok or Grok Bot, Gemini, and Meta Muse.
+- **Stay in the loop without watching.** Sheepdog says who is waiting, who is done and what changed.
+- **Answer from anywhere.** Approve a command or answer a question by voice or with a tap.
+- **Run a whole project in Sheepdog factory mode.** One agent plans the tasks, others build and review them, and you decide what only you can. [Sheepdog factory mode](docs/factory.md)
 
 ## Start
 
@@ -54,10 +61,10 @@ You need [herdr](docs/install.md#first-herdr) and one API key; a free Gemini key
 
 December 2026:
 
-- **Your AI personal assistant can work with your agents:** add Sheepdog to Claude, ChatGPT Dots, Gemini, Grok or Meta Muse, ask how your agents are doing, and hand over a plan that you start. [AI personal assistants](docs/assistants.md)
-- **The web app:** your agents, their questions, the conversation and the factory in a browser, on your computer or your phone, on Linux too. [Browser](docs/browser.md)
+- **Brainstorm with your personal AI assistant:** Claude.ai or Claude Duet, ChatGPT or OpenAI Dots, Grok or Grok Bot, Gemini, or Meta Muse. It can hand the idea over to Sheepdog, and your herdr agents build it once you press Start. [How to connect it](docs/assistants.md)
+- **The web app:** your agents, their questions, the conversation and Sheepdog factory mode in a browser, on your computer or your phone, on Linux too. [Browser](docs/browser.md)
 - **Show screen:** see and control your Mac's screen from your iPhone or iPad. [Show screen](docs/show-screen.md)
-- **Run the factory from your Mac:** the herdr-app panel shows your factory projects, their board and task graph, and Sheepdog.app answers their questions. [Mac](docs/mac-details.md)
+- **Sheepdog factory mode on your Mac:** the herdr-app panel shows your factory projects, their board and task graph, and Sheepdog.app answers their questions. [Mac](docs/mac-details.md)
 - **Your coding agent can set Sheepdog up:** paste one line and type your keys yourself. [Quick start](docs/quick-start.md#with-your-coding-agent)
 - **Ask Claude Code about your other agents:** which are working, which are done and what waits for you. It can only look. [Commands](docs/commands.md#ask-from-claude-code)
 
