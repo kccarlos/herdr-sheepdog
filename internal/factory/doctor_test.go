@@ -76,7 +76,7 @@ func findResult(t *testing.T, rs []onboard.Result, name string) onboard.Result {
 
 // noLimit is for the checks that must succeed: they test what a check says, not
 // how fast a loaded machine answers. go test's own timeout catches a hang.
-const noLimit = time.Hour
+const noLimit = time.Minute
 
 func TestDoctorAllGreenAndCleansUpProbeTerminal(t *testing.T) {
 	srv := hctest.New(t)

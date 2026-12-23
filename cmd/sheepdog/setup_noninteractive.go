@@ -57,6 +57,25 @@ func setupNonInteractive(ctx context.Context, o setupNonInteractiveOptions, stdo
 		pathArgs = append(pathArgs, "--env-file", o.envFile)
 	}
 
+	// A taken port stops it here, before anything is written. A request that
+	// only turns something off goes on, and starts no daemon.
+	offOnly := (o.service == "off" || o.phone == "off") && o.service != "on" && o.phone != "on" && o.herdr == "" && len(o.initArgs) == 0
+	saved, _ := onboard.ReadEnvFile(setupEnvPath(o.configPath, o.envFile))
+	for _, k := range []string{webPortVar, dataDirVar} {
+		if _, set := os.LookupEnv(k); !set && saved[k] != "" {
+			_ = os.Setenv(k, saved[k])
+		}
+	}
+	if cfg, err := config.Load(o.configPath); err == nil && o.start {
+		if (&lifecycle{cfg: cfg, configPath: o.configPath, envFile: o.envFile, errw: stderr}).portTaken(ctx) {
+			if !offOnly {
+				return 1
+			}
+			o.start = false
+			fprintln(stdout, "Not starting sheepdog on a taken port; the change is saved.")
+		}
+	}
+
 	// 1. The models: init --non-interactive when nothing is saved yet or a
 	// flag chooses them; otherwise the saved choice is kept (its keys are
 	// checked below). The setup page saves most choices to the env file only.
@@ -104,9 +123,6 @@ func setupNonInteractive(ctx context.Context, o setupNonInteractiveOptions, stdo
 		return code
 	}
 	l.useEnvFile(envPath)
-	if o.start && l.portTaken(ctx) { // before herdr, the layout or the login service change
-		return 1
-	}
 	if keep && !phoneOnly { // a kept setup still needs its keys
 		if rs := onboard.KeyFailures(l.cfg); len(rs) > 0 {
 			fprintf(stderr, "sheepdog setup: %s\n", rs[0].Line())

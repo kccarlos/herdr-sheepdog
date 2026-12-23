@@ -144,7 +144,7 @@ func (l *lifecycle) sayIgnored() {
 	}
 	runs := cmp.Or(l.mgr.InstalledFlag("--config"), config.DefaultPath())
 	if mine, err := filepath.Abs(l.configPath); err == nil && !sameDir(mine, runs) {
-		fprintf(l.errw, "%s is ignored: the login service for this data folder runs %s. To use it: sheepdog service install%s\n", mine, runs, l.flags())
+		fprintf(l.errw, "The login service for this data folder runs %s, not %s. To change that: sheepdog service install%s\n", runs, mine, l.flags())
 	}
 }
 

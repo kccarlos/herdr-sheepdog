@@ -40,6 +40,33 @@ func TestSetupRefusesATakenPort(t *testing.T) {
 			if code != 1 || !strings.Contains(errb.String(), "in use by another program") || strings.Contains(out.String(), "Your setup:") || opened || len(*calls) != 0 {
 				t.Errorf("exit %d, opened %v, calls %q\n%s\n%s", code, opened, *calls, out.String(), errb.String())
 			}
+			if written, err := os.ReadDir(dir); err != nil || len(written) != 0 {
+				t.Errorf("written before the refusal: %v %v", written, err)
+			}
+		})
+	}
+}
+
+// Turning something off needs no port: it was refused when another program had it.
+func TestSetupTurnsOffOnATakenPort(t *testing.T) {
+	for _, flag := range []string{"--service", "--phone-access"} {
+		t.Run(flag, func(t *testing.T) {
+			dir, calls := setupNIEnv(t)
+			t.Setenv("GEMINI_API_KEY", initGeminiKey)
+			t.Setenv("DEEPSEEK_API_KEY", "sk-deepseek-test-0123456789")
+			srv := httptest.NewServer(http.NotFoundHandler())
+			t.Cleanup(srv.Close)
+			t.Setenv("SHEEPDOG_WEB_PORT", srv.URL[strings.LastIndex(srv.URL, ":")+1:])
+			cfg := filepath.Join(dir, "config.toml")
+			if err := os.WriteFile(cfg, nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			var out, errb strings.Builder
+			code := runSetup(context.Background(), []string{"--non-interactive", "--config", cfg, flag, "off"}, strings.NewReader(""), &out, &errb)
+			started := strings.Contains(strings.Join(*calls, "\n"), "start sheepdog")
+			if code != 0 || started || !strings.Contains(out.String(), "the change is saved") {
+				t.Errorf("exit %d, calls %q\n%s\n%s", code, *calls, out.String(), errb.String())
+			}
 		})
 	}
 }
@@ -47,7 +74,7 @@ func TestSetupRefusesATakenPort(t *testing.T) {
 // The login service starts its own config: start, stop, restart and status
 // with another --config for the same data folder used it and said nothing.
 func TestLifecycleSaysConfigIsIgnored(t *testing.T) {
-	const ignored = " is ignored: the login service for this data folder runs "
+	const saying = "The login service for this data folder runs "
 	commands := map[string]func(context.Context, []string) (int, string, string){}
 	for _, name := range []string{"start", "stop", "restart", "status"} {
 		commands[name] = func(ctx context.Context, args []string) (int, string, string) {
@@ -86,7 +113,7 @@ func TestLifecycleSaysConfigIsIgnored(t *testing.T) {
 					return "", nil
 				}
 				code, out, errb := command(context.Background(), []string{"--config", mine})
-				if said := strings.Contains(errb, mine+ignored+theirs); said != other || strings.Contains(errb, ignored) != other {
+				if said := strings.Contains(errb, saying+theirs+", not "+mine); said != other || strings.Contains(errb, saying) != other {
 					t.Errorf("exit %d, said %v\n%s\n%s", code, said, out, errb)
 				}
 			})
