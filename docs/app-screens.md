@@ -45,8 +45,9 @@ and simulated factory projects.
 ## The main screen
 
 At the top: **Conversation | Agents** (the badge counts the agents waiting on
-you), a flag button (**Mark this moment**), **+** (New agent, New factory
-project, New shell) and **⋯** (Spaces, Settings).
+you), **+** (New agent, New factory project, New shell) and **⋯** (Spaces,
+Settings). A flag button (**Mark this moment**) sits over the top right of the
+conversation.
 
 Hands-free, you can start a fresh conversation by saying "new conversation" or
 "start over" and confirming within 20 seconds with "yes, start over" or
@@ -109,10 +110,12 @@ shows the newest two; tap to open it).
   appears when something needs your tap ("Tap the orb to resume", the voice
   being off, audio stopped).
 
-**Mark this moment.** Right after something goes wrong, tap the flag button at
-the top right. It asks "What went wrong?" (you can skip it) and records a
-30-second diagnostic snapshot in the event log on your computer, so a bug
-report can point to it.
+**Mark this moment.** Right after something goes wrong, tap the flag button.
+Under "What happened?" type a note first if you like, then tap **Paused**,
+**Wrong answer** or another tag: the tap saves the mark and closes the sheet
+(closing it yourself saves nothing). Your computer records the
+mark and a snapshot of the last 30 seconds in its event log, so a bug report
+can point to it.
 
 **Technical events.** Settings ▸ Diagnostics ▸ Health ▸ **Show technical events** shows every
 row with its original text, the exact time and a three-letter code (DLG, ASK,
@@ -137,7 +140,8 @@ works on.
   the agents that need you, never the unread ones.
 - **An expanded card** shows the last result, what the agent last wrote, the
   files it touched, the last question it was asked and your answer, and its
-  space, with one row of buttons: **Pin to top · Mark as unread · Files**. A
+  space, with one row of buttons: **Pin to top · Mark as unread · Files** (**Mark
+  as unread** only on a finished agent you have seen). A
   waiting card has the same in its long-press menu. These work on every
   computer's agents, and the voice stays where it is.
 - On herdr-core, seen state and pins are shared with herdr. On herdr-tui they
@@ -852,9 +856,9 @@ it left something out.
 
 | The page says | Fix |
 |---|---|
-| Not a Mac's Screen Sharing | Show screen works for a Mac only. |
-| The Mac turned the connection away | Allow your account in the Mac's Screen Sharing options. |
-| No safe sign-in offered, or the Mac might not be the one you meant | The password is not sent. Check you are on your own network. |
-| Local Network is off | iOS Settings, Sheepdog, Local Network on. |
-| Stopped halfway | Wake the Mac and retry; if it repeats, restart Screen Sharing. |
-| Ended on the Mac | **Connect again**. |
+| This isn't a Mac's Screen Sharing | Show screen works for a Mac only. |
+| (the Mac) turned the connection away | Allow your account in the Mac's Screen Sharing options. |
+| (the Mac) didn't offer a safe sign-in, or This might not be (the Mac) | The password is not sent. Check you are on your own network. |
+| Sheepdog can't use the local network | iOS Settings, Privacy & Security, Local Network, turn on Sheepdog. |
+| Screen sharing stopped halfway | Wake the Mac and retry; if it repeats, restart Screen Sharing. |
+| (the Mac) ended screen sharing | **Connect again**. |

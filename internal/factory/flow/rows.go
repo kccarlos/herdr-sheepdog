@@ -588,7 +588,7 @@ var TaskRows = []Row[In]{
 		h := headH(in)
 		merge := ensure(in, key(AskMerge, h))
 		if len(merge) == 0 {
-			return say("override covers H and checks are no worse than shown")(in)
+			return mergeLeftOpen(in, "override covers H and checks are no worse than shown")
 		}
 		return say("override covers H and checks are no worse than shown", ensure(in, key(AskAccept, h)), merge)(in)
 	}},
@@ -732,7 +732,7 @@ var TaskRows = []Row[In]{
 		return say("branch update did not move the PR head within checks_grace_minutes: failed try", []string{key(AskFailUpdate, h)})(in)
 	}},
 	{ID: "N41", WaitsOn: "GitHub", Stage: "ci", Why: WhyCI, When: all(ladderSays(Passed), mergeAsked, prOpen, notBehind),
-		Then: say("a merge was asked for H")},
+		Then: func(in In) Decision { return mergeLeftOpen(in, "a merge was asked for H") }},
 	{ID: "N42", WaitsOn: "GitHub", Stage: "ci", Why: WhyCI,
 		When: all(ladderSays(Passed), prOpen, prHeadIsH, tipAtOrBehindH, answered, githubAvail, checksGreen, mergeClean, noReviewRequired, notBehind, noOpenOwnerAsk, notWorking),
 		Then: func(in In) Decision {
@@ -744,6 +744,18 @@ var TaskRows = []Row[In]{
 		p := in.Facts.PR
 		return say("no rule matched", once(in.acts(), key(AskWake, "no_rule_matched", headH(in), p.State, p.Checks, p.Mergeable, in.Facts.TipRel)))(in)
 	}},
+}
+
+// mergeLeftOpen waits with why, and wakes the coordinator once when a merge
+// GitHub accepted has left the PR open past checks_grace_minutes.
+func mergeLeftOpen(in In, why string) Decision {
+	h := headH(in)
+	a := LastAct(SinceRetry(in.acts()), key(AskMerge, h))
+	if a == nil || a.Result != "done" || in.Now.Sub(a.At) < checksGrace(in) {
+		return say(why)(in)
+	}
+	return say(fmt.Sprintf("a merge was asked for H and the PR is still open past checks_grace_minutes: check it on GitHub (in a merge queue it can take longer: leave it there); to ask again, run `sheepdog factory task retry %s --why \"<why>\"`", in.Task.ID),
+		once(SinceRetry(in.acts()), key(AskWake, "merge_open", h)))(in)
 }
 
 func pushPRDecision(in In, wait bool, why string) Decision {
