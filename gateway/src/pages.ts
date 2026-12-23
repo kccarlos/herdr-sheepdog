@@ -76,9 +76,13 @@ export function startPage(assistant: string, computer: string, goesOn: boolean):
   return page(200, `Connect ${esc(assistant)} to ${esc(computer)}`, body, undefined, way(assistant, computer));
 }
 
-/** For an assistant without an install link. One press selects the whole address, because our pages run no scripts. where: one line for each app. */
-export function addressPage(assistant: string, computer: string, address: string, where: string, headers: Headers): Response {
-  const body = `<ol><li>Copy this address. One press selects all of it.<code>${esc(address)}</code></li><li>${esc(where)}</li><li>If it asks for a name, type Sheepdog. Then sign in from there within 15 minutes. The sign-in page must open in this browser.</li></ol>`;
+/** What to do, and what to copy for it. */
+export type Step = [text: string, copy?: string];
+
+/** For an assistant without an install link. One press selects all there is to copy, because our pages run no scripts. */
+export function addressPage(assistant: string, computer: string, steps: Step[], headers: Headers): Response {
+  const all: Step[] = [...steps, ["Sign in from there within 15 minutes. The sign-in page must open in this browser."]];
+  const body = `<ol>${all.map(([text, copy]) => `<li>${esc(text)}${copy ? `<code>${esc(copy)}</code>` : ""}</li>`).join("")}</ol>`;
   return page(200, `Add Sheepdog to ${esc(assistant)}`, body, headers, way(assistant, computer));
 }
 

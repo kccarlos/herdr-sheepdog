@@ -18,7 +18,10 @@ const WAYS = {
     ["https://cursor.com/oauth/mcp-client.json", "https://grok.com/connectors-oauth-exchange-code/"],
     ["https://grok.com/oauth/mcp-client.json", "https://grok.com/connectors-oauth-exchange-code/"],
   ],
-  muse: [["https://muse.ai/oauth/client.json", "https://muse.ai/api/hatch/oauth/callback"]],
+  muse: [
+    ["https://muse.ai/oauth/client.json", "https://muse.ai/api/hatch/oauth/callback"],
+    ["sheepdog", "https://agent.meta.ai/api/hatch/oauth/callback"], // ours, typed into Muse's form: no document
+  ],
 };
 type Who = keyof typeof WAYS;
 const ALL = (Object.keys(WAYS) as Who[]).flatMap((w) => WAYS[w].map(([client, callback]) => ({ w, client, callback })));
@@ -26,9 +29,14 @@ const ALL = (Object.keys(WAYS) as Who[]).flatMap((w) => WAYS[w].map(([client, ca
 const OTHERS = ["https://claude.ai/other", "http://localhost:8787/callback"];
 let who: Who, CLIENT: string, CALLBACK: string;
 const use = (w: Who, way = 0) => ([who, CLIENT, CALLBACK] = [w, WAYS[w][way][0], WAYS[w][way][1]]);
-/** A test for each assistant. */
-const each = (what: string, test: () => Promise<void>) => {
+/** A test for each assistant with its document. */
+const byDocument = (what: string, test: () => Promise<void>) => {
   for (const w of Object.keys(WAYS) as Who[]) it(w + ": " + what, () => (use(w), test()));
+};
+/** The same, and for Muse's fixed client too. */
+const each = (what: string, test: () => Promise<void>) => {
+  byDocument(what, test);
+  it("muse, Client ID: " + what, () => (use("muse", 1), test()));
 };
 const doc = (client: string, callbacks: string[], more = {}) =>
   Response.json({ client_id: client, client_name: "Made up", redirect_uris: callbacks, grant_types: ["authorization_code", "refresh_token"], response_types: ["code"], token_endpoint_auth_method: "none", ...more });
@@ -241,7 +249,7 @@ each("refuses a stranger with no open request, or without the cookie, and counts
 
 each("refuses another callback and another client without asking that client's site", async () => {
   const jar = await press();
-  const wrong = [...OTHERS.map((o) => [CLIENT, o]), ["https://claude.example/client", CALLBACK], [new URL(CLIENT).origin + "/other", CALLBACK], ...ALL.filter((x) => x.w !== who).flatMap((x) => [[x.client, x.callback], [CLIENT, x.callback], [x.client, CALLBACK]])];
+  const wrong = [...OTHERS.map((o) => [CLIENT, o]), ["https://claude.example/client", CALLBACK], [CLIENT + "/other", CALLBACK], ...ALL.flatMap((a) => ALL.map((b) => [a.client, b.callback])).filter(([c, b]) => !WAYS[who].some(([client, callback]) => c === client && b === callback))];
   for (const [client_id, redirect_uri] of wrong) expect((await visit(jar, { client_id, redirect_uri })).html, client_id + redirect_uri).toContain(REFUSED.client);
   expect(fetched).toEqual([]);
   // A page made for another callback, whatever let it through: Allow does not send a code there.
@@ -255,7 +263,7 @@ each("refuses another callback and another client without asking that client's s
   expect(await kept()).not.toContain("oauth:grant:");
 });
 
-each("refuses a sign-in without PKCE, also when the client's document would allow it", async () => {
+byDocument("refuses a sign-in without PKCE, also when the client's document would allow it", async () => {
   const jwk = (await crypto.subtle.exportKey("jwk", ((await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"])) as CryptoKeyPair).publicKey)) as JsonWebKey;
   serve(() => doc(CLIENT, [CALLBACK], { token_endpoint_auth_method: "private_key_jwt", jwks: { keys: [{ kty: jwk.kty, crv: jwk.crv, x: jwk.x, y: jwk.y }] } }));
   const jar = await press();
@@ -297,6 +305,22 @@ for (const { w, client, callback } of ALL)
     expect(await computer().connections()).toMatchObject([{ assistant: w }]);
   });
 
+it("muse: the fixed client is public, needs PKCE, and is not looked up, stored or open to change", async () => {
+  use("muse", 1);
+  const jar = await press();
+  for (const [what, value] of [["code_challenge", ""], ["code_challenge_method", "plain"], ["code_challenge_method", ""]]) expect((await visit(jar, { [what]: value })).status).toBe(403);
+  const p = await visit(jar);
+  const bare = new URL(HOST + p.path); // Muse may not name the resource: there is only one
+  bare.searchParams.delete("resource");
+  const q = { ...p, path: bare.pathname + bare.search };
+  const page = await send(q.path, { headers: { Cookie: jar.join("; ") } });
+  const t = tokens(await exchange(q, await answer({ ...q, html: page.body, jar: [...jar, ...cookies(page)] })));
+  expect((await call(t.access_token)).status).toBe(200);
+  expect([fetched, (await kept()).includes("oauth:client:")]).toEqual([[], false]);
+  const meta = JSON.parse((await send(`/.well-known/oauth-authorization-server/c/${id}`)).body);
+  expect([meta.registration_endpoint, meta.token_endpoint_auth_methods_supported.includes("none")]).toEqual([undefined, true]);
+});
+
 it("grok: Allow does not answer for another of its own addresses or clients than the page showed", async () => {
   // The first two differ in the callback only, the last two in the client only.
   for (const [shown, sent] of [[0, 1], [2, 3]]) {
@@ -330,7 +354,8 @@ for (const w of ["grok", "muse"] as const)
     for (const part of ["<button>Continue</button>", `Do this in the browser where you use ${w === "grok" ? "Grok" : "Muse"}. If you use the app, take your default browser.`]) expect((await send(link)).body).toContain(part);
     const r = await go(link);
     expect([r.status, r.headers.get("Location"), r.headers.get("Cache-Control"), r.headers.get("Referrer-Policy")]).toEqual([200, null, "no-store", "no-referrer"]);
-    expect(r.body).toContain(`<code>${HOST}/c/${id}/mcp</code>`);
+    const address = `${HOST}/c/${id}/mcp`;
+    expect([...r.body.matchAll(/<code>(.*?)<\/code>/g)].map((m) => m[1])).toEqual(w === "grok" ? [address] : [`Create a custom connector for the remote MCP server at ${address}, with OAuth.`, "sheepdog"]);
     expect(r.headers.get("Set-Cookie")).toMatch(/^__Host-.*; Path=\/; Secure; HttpOnly; SameSite=Lax; Max-Age=900$/);
     expect((await go(link)).body).toContain(REFUSED.link);
     const again = { headers: { Cookie: cookies(r)[0] } };
@@ -345,7 +370,7 @@ for (const w of ["grok", "muse"] as const)
     expect((await send(newer, again)).body).toContain("<button>Continue</button>"); // the old cookie shows nothing of a new request
   });
 
-each("a callback the vendor drops between the page and Allow: refused in words, and nothing is connected", async () => {
+byDocument("a callback the vendor drops between the page and Allow: refused in words, and nothing is connected", async () => {
   const p = await visit(await press());
   serve(() => doc(CLIENT, OTHERS));
   const r = await answer(p);
@@ -353,7 +378,7 @@ each("a callback the vendor drops between the page and Allow: refused in words, 
   expect(await kept()).not.toContain("oauth:grant:");
 });
 
-each("a vendor that changes its document: a new sign-in is refused in words and logged, an old connection renews", async () => {
+byDocument("a vendor that changes its document: a new sign-in is refused in words and logged, an old connection renews", async () => {
   const t = await signIn();
   const changed: [() => Response, "client" | "unreadable"][] = [
     [() => doc(CLIENT, OTHERS), "client"], // another callback
@@ -473,7 +498,7 @@ each("a connection ends after 90 unused days, a renewal starts them again, and t
 
 const LINE = /^\{"route":"[a-z]+","status":\d{3}(,"why":"[a-z_]+")?\}$/;
 
-each("logs one of our own words for a failed sign-in, never one from outside", async () => {
+byDocument("logs one of our own words for a failed sign-in, never one from outside", async () => {
   const last = () => JSON.parse(logs.at(-1)!).why;
   const p = await visit(await press(), { client_id: "https://claude.ai/attacker-text" });
   expect([last(), p.headers.get("Sheepdog-Reason")]).toEqual(["client", null]);
@@ -486,7 +511,7 @@ each("logs one of our own words for a failed sign-in, never one from outside", a
   expect(last()).toBe("other");
 });
 
-each("stores no secret and logs only route, status and reason", async () => {
+byDocument("stores no secret and logs only route, status and reason", async () => {
   const t = await signIn();
   await call(t.access_token);
   await renew("wrong:" + t.refresh_token);

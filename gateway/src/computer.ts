@@ -4,7 +4,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { AuthorizationError, CimdFetchError, OAuthAuthorizationServer, OAuthResourceServer } from "@cloudflare/workers-oauth-provider";
 import { Link, MAX_ANSWER } from "./link";
-import { addressPage, allowPage, refuse, startPage, type Refusal } from "./pages";
+import { addressPage, allowPage, refuse, startPage, type Refusal, type Step } from "./pages";
 import { Store } from "./store";
 import TOOLS from "./tools.json";
 
@@ -19,11 +19,18 @@ export interface Env {
 export type Assistant = "claude" | "grok" | "muse";
 interface Known {
   name: string;
-  /** The only pairs of client document and callback a sign-in may use, as the vendor's own document lists them. */
+  /** The only pairs of client and callback a sign-in may use. The client is the vendor's own document, which lists the callback, or MUSE_ID. */
   ways: [client: string, callback: string][];
-  /** Its install link, or, without one, where a person pastes the address. */
-  add: ((name: string, address: string) => string) | string;
+  /** Its install link, or, without one, what the person does with the address. */
+  add: (name: string, address: string) => string | Step[];
 }
+/**
+ * The Client ID a person types into Muse's form. Everyone knows it, like a client document's address: it is no secret and
+ * proves nothing. A constant, so registration stays closed and nothing is stored.
+ */
+const MUSE_ID = "sheepdog";
+const MUSE_BACK = "https://agent.meta.ai/api/hatch/oauth/callback";
+const MUSE_CLIENT = { clientId: MUSE_ID, redirectUris: [MUSE_BACK], grantTypes: ["authorization_code", "refresh_token"], responseTypes: ["code"], tokenEndpointAuthMethod: "none" };
 /**
  * The assistants we know. When a vendor moves its document or its callback,
  * sign-ins are refused with words that say so until the pair is changed here.
@@ -38,19 +45,31 @@ const ASSISTANTS: Record<Assistant, Known> = {
   },
   grok: {
     name: "Grok",
-    // Which of them Grok Bot and grok.com use is not proved: 0019, "Grok and Muse".
+    // Seen: grok.com, for Grok Bot on the web too, comes back to its own callback. Not seen: the Grok Bot app. 0019, "Grok and Muse".
     ways: [
       ["https://cursor.com/oauth/mcp-client.json", "https://www.cursor.com/bot/mcp/oauth/callback"],
       ["https://cursor.com/oauth/mcp-client.json", "https://www.cursor.com/agents/mcp/oauth/callback"],
       ["https://cursor.com/oauth/mcp-client.json", "https://grok.com/connectors-oauth-exchange-code/"],
       ["https://grok.com/oauth/mcp-client.json", "https://grok.com/connectors-oauth-exchange-code/"],
     ],
-    add: "In the Grok Bot app: Connect apps, Add a custom connector, Remote HTTPS.\nOn grok.com: Connectors, New Connector, Custom.\nGrok Bot may sign in through www.cursor.com.",
+    add: (_, address) => [
+      ["Copy this address. One press selects all of it.", address],
+      ["On grok.com, no app needed: open settings, Connect Apps, and at the bottom Add a custom connector. Paste the address in Server URL and press Add MCP.\nIn the Grok Bot app: Connect apps, Add a custom connector, Remote HTTPS. It may sign in through www.cursor.com."],
+      ["If it asks for a name, type Sheepdog."],
+    ],
   },
   muse: {
     name: "Muse",
-    ways: [["https://muse.ai/oauth/client.json", "https://muse.ai/api/hatch/oauth/callback"]],
-    add: "Ask Muse: Create a custom connector for the remote MCP server at this address, with OAuth.",
+    // Seen: a connector made in a chat asks for a Client ID and names the second callback. Not seen: Meta's own document in use.
+    ways: [
+      ["https://muse.ai/oauth/client.json", "https://muse.ai/api/hatch/oauth/callback"],
+      [MUSE_ID, MUSE_BACK],
+    ],
+    add: (_, address) => [
+      ["Copy this and send it to Muse. One press selects all of it.", `Create a custom connector for the remote MCP server at ${address}, with OAuth.`],
+      ["On the card in the chat press Connect, then Continue."],
+      ["Copy this into Client ID and press Add.", MUSE_ID],
+    ],
   },
 };
 /** Where this sign-in goes back to, if its client and callback are a pair of this assistant. */
@@ -304,13 +323,14 @@ export class Computer extends DurableObject<Env> {
     if (!o) return refuse("link");
     const { name, add } = ASSISTANTS[o.assistant];
     const address = `${url.origin}/c/${this.ctx.id.name}/mcp`;
-    if (typeof add === "string" && mine === o.cookie) return addressPage(name, o.computer, address, add, new Headers());
+    const to = add("Sheepdog · " + o.computer, address);
+    if (typeof to !== "string" && mine === o.cookie) return addressPage(name, o.computer, to, new Headers());
     if (o.link !== link) return refuse("link");
-    if (req.method !== "POST") return startPage(name, o.computer, typeof add !== "string");
+    if (req.method !== "POST") return startPage(name, o.computer, typeof to === "string");
     this.save({ ...o, link: undefined, cookie: hash });
     const headers = new Headers({ "Set-Cookie": this.setCookie(cookie), "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" });
-    if (typeof add === "string") return addressPage(name, o.computer, address, add, headers);
-    headers.set("Location", add("Sheepdog · " + o.computer, address));
+    if (typeof to !== "string") return addressPage(name, o.computer, to, headers);
+    headers.set("Location", to);
     return new Response(null, { status: 303, headers });
   }
 
@@ -456,7 +476,9 @@ export class Computer extends DurableObject<Env> {
   }
 
   private library(): Env & { OAUTH_KV: KVNamespace } {
-    return { ...this.env, OAUTH_KV: this.store.asKV() };
+    const kv = this.store.asKV();
+    const get = async (key: string, how?: "json") => (key === "client:" + MUSE_ID ? { ...MUSE_CLIENT } : kv.get(key, how as "json"));
+    return { ...this.env, OAUTH_KV: { ...kv, get } as unknown as KVNamespace };
   }
 
   private context(): ExecutionContext<any> {
