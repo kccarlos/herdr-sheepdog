@@ -14,6 +14,11 @@ const el = () => {
     addEventListener: (e, f) => { const before = on[e]; on[e] = before ? (x) => { before(x); f(x); } : f; }, setAttribute() {}, removeAttribute() {}, append() {}, appendChild() {}, remove() {}, focus() {}, showModal() { this.open = true; }, close() { this.open = false; on.close?.({}); }, querySelector: () => null, querySelectorAll: () => [] };
 };
 const key = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
+// A signature takes as long as it takes. A page waits for its own before it goes: what
+// comes after one would reach the next test's page.
+const signs = new Set(), sign = crypto.subtle.sign.bind(crypto.subtle);
+crypto.subtle.sign = (...a) => { const p = sign(...a); signs.add(p); return p; };
+const turns = () => new Promise((resolve) => { let n = 20; const next = () => (n-- ? setImmediate(next) : resolve()); next(); });
 let boots = 0;
 
 async function boot(t, origin, { saved = true, questions = 1, turn = [200, { reply: 'Two agents work.' }], ua = '', stored = {}, wide = false } = {}) {
@@ -66,7 +71,12 @@ async function boot(t, origin, { saved = true, questions = 1, turn = [200, { rep
   win.AudioContext = AudioContext;
   win.matchMedia = () => ({ matches: wide });
   const before = Object.keys(stand).map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)]);
-  t.after(() => before.forEach(([k, d]) => (d ? Object.defineProperty(globalThis, k, d) : delete globalThis[k])));
+  t.after(async () => {
+    for (const p of signs) await p;
+    signs.clear();
+    await turns();
+    before.forEach(([k, d]) => (d ? Object.defineProperty(globalThis, k, d) : delete globalThis[k]));
+  });
   for (const [k, value] of Object.entries(stand)) Object.defineProperty(globalThis, k, { value, configurable: true, writable: true });
   await import('./app.js?boot=' + ++boots);
   const until = (done) => new Promise((resolve) => { changed = () => { if (done()) resolve(); }; changed(); });
@@ -75,7 +85,7 @@ async function boot(t, origin, { saved = true, questions = 1, turn = [200, { rep
   const press = (k, more) => doc.on.keydown({ key: k, target: { tagName: 'BODY' }, preventDefault() {}, ...more });
   const click = (dataset) => els['app-main'].on.click({ target: { closest: (s) => (s === 'button' ? { dataset, closest: () => null } : null) } });
   const look = () => { win.sheepdogVoice.state.lookedAt = 0; net.tick(); }; // time to read the state again
-  const settled = () => new Promise((resolve) => { let n = 20; const next = () => (n-- ? setImmediate(next) : resolve()); next(); });
+  const settled = turns;
   return { els, calls, sent, keys, answers, asked, waits, asks, sockets, net, doc, tap, until, press, click, look, settled, state: win.sheepdogVoice.state };
 }
 const HERE = 'http://127.0.0.1:7777';
