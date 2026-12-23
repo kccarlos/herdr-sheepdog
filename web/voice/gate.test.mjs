@@ -18,6 +18,7 @@ const el = () => {
 // page is /voice in a browser that is not paired; the camera sees text.
 function page(t, { origin = 'https://192.168.1.20:7777', secure = true, standalone, text = LINK, enroll = [410, {}], refuse, devices = [{ kind: 'videoinput' }], hash = '', tab = {} } = {}) {
   const els = { 'auth-start': el() }, dialogs = [], tracks = [], sent = [];
+  let looks = 0;
   t.after(() => dialogs.forEach((d) => d.kids['#scan-cancel']?.on.click())); // a test that fails must not leave a scan running
   els['auth-start'].classList.add('hidden');
   const reply = (status, body) => ({ ok: status < 300, status, json: async () => body });
@@ -35,7 +36,7 @@ function page(t, { origin = 'https://192.168.1.20:7777', secure = true, standalo
     tracks.push(track);
     return { getTracks: () => [track] };
   } };
-  const stand = { document: doc, location: new URL(origin + '/voice'), sessionStorage: { getItem: (k) => tab[k] ?? null, setItem: (k, v) => { tab[k] = v; }, removeItem: (k) => { delete tab[k]; } }, isSecureContext: secure, navigator: { standalone, mediaDevices }, fetch, BarcodeDetector: class { static getSupportedFormats = async () => ['qr_code']; async detect() { return text ? [{ rawValue: text }] : []; } } };
+  const stand = { document: doc, location: new URL(origin + '/voice'), sessionStorage: { getItem: (k) => tab[k] ?? null, setItem: (k, v) => { tab[k] = v; }, removeItem: (k) => { delete tab[k]; } }, isSecureContext: secure, navigator: { standalone, mediaDevices }, fetch, BarcodeDetector: class { static getSupportedFormats = async () => ['qr_code']; async detect() { if (++looks > 20) throw new Error('the scan does not end'); return text ? [{ rawValue: text }] : []; } } };
   for (const [k, value] of Object.entries(stand)) {
     const was = Object.getOwnPropertyDescriptor(globalThis, k);
     Object.defineProperty(globalThis, k, { value, configurable: true, writable: true });
