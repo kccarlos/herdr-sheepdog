@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const read = (f) => readFileSync(new URL(f, import.meta.url), 'utf8');
-let focused = '';
+let focused = '', scrolled = '';
 class El {
   constructor(tag, id = '', cls = '') { Object.assign(this, { tag, id, value: '', kids: [], dataset: {}, style: {}, on: {}, classes: new Set(cls.split(' ')) }); }
   get classList() { const c = this.classes; return { contains: (n) => c.has(n), add: (n) => c.add(n), remove: (n) => c.delete(n), toggle: (n, on) => (on ? c.add(n) : c.delete(n)) }; }
@@ -21,6 +21,7 @@ class El {
   contains(el) { return this.all().includes(el); }
   querySelectorAll(sel) { return this.all().filter((k) => sel.split(', ').some((s) => (s[0] === '.' ? k.classes.has(s.slice(1)) : s === 'input[id]' ? k.tag === 'input' && k.id : k.tag === s))); }
   focus() { focused = this.id; document.activeElement = this; }
+  scrollIntoView() { scrolled = this.id; }
   click() { if (!this.disabled) this.dispatchEvent(new Event('click')); }
   setAttribute(name, v) { this[name] = v; }
   set innerHTML(html) { this.html = html; build(html, this); }
@@ -616,6 +617,7 @@ test('Assistants: with more than one offered the person chooses first; each has 
   assert.deepEqual([steps(), els['assistants-what'].textContent, els['assistants-again'].textContent, hidden('assistants-item-grok')], ['on', '', 'Connect another', true]);
   await press('assistants-again');
   assert.deepEqual([steps(), hidden('assistants-pick'), hidden('assistants-replaces'), words()], ['ask', false, true, 'Grok'], 'not the first that is missing');
+  assert.deepEqual([focused, scrolled], ['assistants-is-grok', 'assistants-pick'], 'the choice is out of sight, and Continue would take it');
   list(undefined, 'claude', 'grok'); // on another device
   await refresh();
   assert.deepEqual([words(), hidden('assistants-replaces')], ['Grok', false], 'the choice changed by itself');

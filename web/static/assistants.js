@@ -32,14 +32,14 @@ const KNOWN = {
   },
   chatgpt: {
     name: 'ChatGPT', call: 'ChatGPT', note: 'chatgpt.com', app: true,
-    plan: 'OpenAI’s help names only Business, Enterprise and Edu, where an admin adds it or allows you to. The form was there on a Free account too when we looked.',
-    steps: ['Press <b>Continue</b>, then copy the address.', 'On chatgpt.com, open <b>Plugins</b>, press <b>Add</b>, then <b>Add custom MCP server</b>. Type Sheepdog as the <b>Name</b> and paste the address in <b>Server URL</b>.', 'Tick <b>I understand and want to continue</b> and press <b>Create as a plugin</b>.', 'A sign-in page opens. ' + LOOK],
-    late: 'In ChatGPT, press Create as a plugin, then sign in from there',
+    plan: 'A Free account worked in our test. On Business, Enterprise or Edu, an admin must add it or allow you to.',
+    steps: ['Press <b>Continue</b>, then copy the address.', 'On chatgpt.com, open <b>Plugins</b>, press <b>Add</b>, then <b>Add custom MCP server</b>. Type Sheepdog as the <b>Name</b> and paste the address in <b>Server URL</b>.', 'Tick <b>I understand and want to continue</b> and press <b>Create as a plugin</b>. In the box that opens, press <b>Continue to Sheepdog</b>.', 'A sign-in page opens. ' + LOOK],
+    late: 'In ChatGPT, press Create as a plugin, then Continue to Sheepdog',
   },
   gemini: {
     name: 'Gemini', call: 'Gemini', note: 'gemini.google.com',
     plan: 'Google allows this only with a personal account, for people of 18 or older in the US, in English and with History on.',
-    steps: ['Press <b>Continue to Gemini</b>.', 'Check that the address begins with <b class="a-address"></b> and press <b>Next</b>. Tick the box and press <b>Connect</b>.', 'Wait some seconds for Google’s page. Scroll down and press <b>Agree and continue</b>.', LOOK, 'Back in Gemini, on “Save your custom app”, press <b>Connect</b> once more.'],
+    steps: ['Press <b>Continue to Gemini</b>.', 'Check that the address begins with <b class="a-address"></b> and press <b>Next</b>. Tick the box and press <b>Connect</b>.', 'Wait some seconds for Google’s page. Scroll down and press <b>Agree and continue</b>.', LOOK, 'Back in Gemini, on “Save your custom app”, press <b>Connect</b> once more. When Gemini asks before it uses Sheepdog, press <b>Allow</b>.'],
     after: 'In Gemini, on “Save your custom app”, press Connect once more.',
     late: 'In Gemini, press Next, then Connect, then Agree and continue',
   },
@@ -263,7 +263,14 @@ export function mountAssistants(el, { fetch = globalThis.fetch, changed = () => 
   const on = (id, f) => $('assistants-' + id).addEventListener('click', f);
   on('go', connect);
   on('retry', connect);
-  on('again', () => { again = true; msg = ''; draw(true); });
+  on('again', () => {
+    again = true;
+    msg = '';
+    draw(true);
+    if (last.offers.length < 2) return;
+    $('assistants-is-' + pick()).focus({ preventScroll: true }); // the choice, not Continue far below it
+    $('assistants-pick').scrollIntoView();
+  });
   for (const id of IDS) {
     $('assistants-is-' + id).addEventListener('change', () => { chosen = id; msg = ''; draw(); });
     on('off-' + id, () => disconnect(id));

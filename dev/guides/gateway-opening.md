@@ -203,7 +203,8 @@ The trial stays connected and nobody asks anything.
 - **Then, before you disconnect:** ask Claude "What are my agents doing?". Its token is over an hour old by
   now. **Pass:** it answers without a new sign-in. If it asks for one, do not open: the renewal is broken.
 - **Grok and Muse** answered the same question over an hour after they last asked, on the test gateway
-  on 2026-12-22, without a new sign-in. **ChatGPT and Gemini:** not seen yet.
+  on 2026-12-22, without a new sign-in. **ChatGPT and Gemini** answered and sent
+  a plan on 2026-12-23; the question an hour later is not seen yet.
 - **After:** disconnect, remove the connector in Claude, stop the trial.
 
 ## 11. Finish the security review (Agent)

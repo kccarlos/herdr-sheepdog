@@ -84,7 +84,7 @@ const ASSISTANTS: Record<Assistant, Known> = {
     add: (_, address) => [
       ["Copy this address. One press selects all of it.", address],
       ["On chatgpt.com, open Plugins, press Add, then Add custom MCP server. Type Sheepdog as the Name and paste the address in Server URL. Leave Authentication on OAuth."],
-      ["Tick “I understand and want to continue” and press Create as a plugin."],
+      ["Tick “I understand and want to continue” and press Create as a plugin. In the box that opens, press Continue to Sheepdog."],
       SIGN_IN,
     ],
   },
