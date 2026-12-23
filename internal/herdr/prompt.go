@@ -70,9 +70,9 @@ var (
 	reInputBox  = regexp.MustCompile(`^\s*╹▀+\s*$`)
 	reEdge      = regexp.MustCompile(`^[\s─━]*$|^\s*[╭╰┌└][─━]`)
 	reOverlay   = regexp.MustCompile(`\S.*\s{3}esc(?:\s{3}|\s*$)`)
-	reGrokRow  = regexp.MustCompile(`^\s*[┃│]\s*(\d)\s+\(([○●•])\)\s+(.+?)\s*$`)
-	reBarRow   = regexp.MustCompile(`^\s*┃`)
-	reEnterKey = regexp.MustCompile(`\s{2}enter \S+`)
+	reGrokRow   = regexp.MustCompile(`^\s*[┃│]\s*(\d)\s+\(([○●•])\)\s+(.+?)\s*$`)
+	reBarRow    = regexp.MustCompile(`^\s*┃`)
+	reEnterKey  = regexp.MustCompile(`\s{2}enter \S+`)
 	// reEnterFooter is the footer of Codex 0.166's "Folder access" dialog
 	// ("enter continue · esc back"): its digits only move the cursor.
 	reEnterFooter = regexp.MustCompile(`(?i)^\s*enter\s+continue\b`)
