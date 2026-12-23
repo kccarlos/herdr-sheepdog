@@ -140,6 +140,9 @@ says so.
   - Claude Code: `--model haiku --permission-mode manual`.
   - Codex: its configured model (luna), `--sandbox read-only
     --ask-for-approval on-request`. `NIGHTLY_CODEX_MODEL` overrides the model.
+    `on-request` lets the model decide whether to ask, so the task also says
+    to request escalation, and `approvals_reviewer="user"` keeps a user's
+    `auto_review` setting from answering inside Codex.
 
   The agent runs in `/tmp/sheepdog-nightly-agent/<cli>`, a throwaway git repo
   at a fixed path, so the folder trust is remembered. Its task is

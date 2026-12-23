@@ -1,6 +1,6 @@
 # Browser ↔ daemon WebSocket contract
 
-Contract · Current · JSON examples checked on 2026-12-17 against main by `internal/voice/wsproto/contract_test.go`; prose not verified since 2026-12-15
+Contract · Current · Routes, features and limits checked against the code 2026-12-23, behaviour prose only in part; JSON examples checked on 2026-12-17 by `internal/voice/wsproto/contract_test.go`
 
 The Go types for every control message live in `internal/voice/wsproto`;
 the WS server, the browser page and the iOS app are all built from this
@@ -89,7 +89,7 @@ binary version.
   | `attention` | each agent of `/api/state` has an `attention`, plus `attention_counts`; `POST /api/agents/{pane_id}/seen` and `/pin`; the `agent.attention` event (*Attention*) | when the daemon keeps seen and pinned marks (always, in practice) |
   | `space-mute` | `POST /api/spaces/{id}/mute`, `space_mutes` in `/api/state`, `muted` on a space, the `space.muted` event (*Attention*) | when the daemon keeps space mutes (always, in practice) |
   | `term` | the terminal socket `GET /term` for live agent windows ([`term-contract.md`](term-contract.md)) | when herdr is 0.9.2 or newer, or herdr-core has `terminal.attach` (not with `--herdr=mock`) |
-  | `files` | the read-only file browser of an agent's or a space's folder (*Files*) | always |
+  | `files` | the read-only file browser of an agent's or a space's folder (*Files*) | unless `web.files` is false |
   | `folders` | the folder picker, `GET /api/folders` (*Folders*) | always |
   | `folders.create` | New folder here, `POST /api/folders` (*Folders*) | with `folders` |
   | `plans` | the plans assistants proposed, `/api/plans` (*Plans*) | when `plans.json` can be read (always, in practice) |
@@ -723,8 +723,9 @@ other caller with `403 {"error":"loopback_only"}` (`web.loopback_only
   `GET /api/context/*`, `/testdata/*`;
 - factory CLI control: `GET /api/factory/status`,
   `POST /api/factory/{start,stop,setting,report}`;
-- the setup page, `/setup` and `/api/setup/*`, which also wants a change
-  from its own origin as JSON (*Auth*).
+- the setup page (`/setup`, `/api/setup/*`), the device list's changes and
+  `POST /mcp` (the local way in for assistants), which also want a change
+  from their own origin as JSON (*Auth*).
 
 The model picker (`GET /api/brain/models`, `PUT /api/brain/model`), the
 composer (`POST /api/utterance`) and pending cancellation
@@ -892,7 +893,7 @@ Every device holds its own P-256 key; there is no shared secret
 - **This computer** (loopback, with a loopback `Host`) needs nothing: the
   local pages, the herdr hooks and the CLI. A ticket presented on
   loopback is still checked.
-- **Public:** `GET /`, `/voice` and their assets, `GET /api/hello`,
+- **Public:** `GET /`, `/voice`, `/factory`, `/static` and their assets, `GET /api/hello`,
   `GET /api/auth/challenge`, `POST /api/auth/session` and
   `POST /api/devices/enroll`.
 - **Loopback only:** the routes in *Loopback-only routes*.
@@ -1068,11 +1069,12 @@ control messages; the daemon resamples for GPT-Live (which runs at
 
 Off-loopback connections and auth endpoints are rate-limited per source IP
 (`internal/web/limits.go`): `maxRemoteConns = 32` concurrent non-loopback
-connections, `challengesPerMinute = 30` (`POST /api/auth/challenge`),
-`badSignaturesPerMinute = 10` (`POST /api/auth/session` and `POST /api/pair`),
-and `badCodesPerMinute = 5` (`POST /api/pair`), with a 5-minute block
-(`limitBlock`) after a limit is exceeded (`429` with `Retry-After: 60` and
-`{"error":"…","reason":"rate_limited"}`).
+connections, `challengesPerMinute = 30` (`GET /api/auth/challenge`),
+`badSignaturesPerMinute = 10` (`POST /api/auth/session`) and
+`badCodesPerMinute = 5` (`POST /api/devices/enroll`, loopback guesses
+included). Too many bad signatures or codes block the address for 5 minutes
+(`limitBlock`). A refusal is `429` with `Retry-After: 60` and
+`{"error":"…","reason":"rate_limited"}`.
 
 ## Settings
 
@@ -1126,16 +1128,15 @@ answer a question by tap. All three need a paired device under "Auth".
   `herdr.state` is `herdr`, `pending.created` is `pending`, and
   `supervisor.relay` is `supervisor`. The current kinds are `agent`,
   `brain`, `card`, `cli`, `context`, `conversation`, `daemon`,
-  `eventlog`, `events`, `factory`, `files`, `herdr`, `investigation`, `note`,
-  `observe`, `pending`, `promise`, `prompts`, `push`, `question`,
+  `eventlog`, `events`, `factory`, `files`, `herdr`, `investigation`, `mcp`,
+  `note`, `observe`, `panel`, `pending`, `promise`, `prompts`, `push`, `question`,
   `space`, `supervisor`, `turn`, `user`, `voice`, `web`, and `worker`.
   An unknown kind is a 400 with
   `{"error":"unknown event kind \"…\""}`. Without `kinds`, the existing
   `source`, `pane`, and `type` filters behave as before. `GET /api/events`
   accepts the same filters. The herdr-app panel (`mods/sheepdog`,
-  a client of this section, `GET /api/state` and six POSTs over loopback,
-  never `/ws`) asks for
-  `kinds=card,conversation,daemon,pending,voice,web`
+  a client of this section over loopback, never `/ws`) asks for the `kinds`
+  it reads (`mods/sheepdog/model/events.js`)
   and `since=<newest conversation item id>`, sends `Last-Event-ID` on a
   reconnect, reads the stream over a raw socket (so it de-chunks the HTTP
   body) and takes the `: keepalive` comment as its liveness: no frame for
@@ -1143,14 +1144,10 @@ answer a question by tap. All three need a paired device under "Auth".
   and `GET /api/conversation` again; the one payload it reads is a
   `voice.tool_result` of `to_supervisor`, whose `options` are the suggested
   replies it offers (the conversation items do not carry them). Its overlays
-  use the same daemon routes as the phone: Settings reads and changes the
-  voice and orchestrator models, languages and chattiness, lists and removes
-  paired devices, and shows `/api/state`'s update notice; Pair a phone reads
-  `/api/pair` and `/api/pair/qr.json`; agent details read `/api/agents`.
-  It makes six POSTs, each with an `Idempotency-Key`: `/api/turn`,
-  `/api/pending/answer`, `/api/conversation/reset {"via":"app"}` after a
-  confirmation, and `/api/voice/mute`, `/api/voice/stop` and
-  `/api/voice/ptt` for the voice controls. It reuses a typed line's key only
+  use daemon routes too (settings, pairing, agent details, the factory); the
+  list is `mods/sheepdog/net/http.js`. It resets the conversation with
+  `{"via":"app"}` after a confirmation, and sends an `Idempotency-Key` with
+  the turn, answer, reset and voice POSTs. It reuses a typed line's key only
   when the send got no answer, because the daemon keeps a refusal under its
   key too.
 - **`GET /api/conversation?limit=200&before=<id>`** answers
@@ -1494,7 +1491,7 @@ A `Space` is `{"id", "name", "path", "git", "repo"?, "branch"?,
 
 Features `attention` and `space-mute`. Which agents want a person's eyes,
 and which spaces the user asked not to hear about. The design and its
-decisions are in `design/unread-pinned-mute.md` (PR 538); words follow
+decisions are in [0013](../design/0013-unread-pinned-mute.md); words follow
 the [glossary](glossary.md). "Space mute" is not the voice mute
 (`POST /api/voice/mute`, which turns the microphone off).
 
@@ -2092,6 +2089,11 @@ Go structs returned by `internal/factory` and `internal/web/factory.go` are
 the single source of truth for factory JSON shapes.
 
 - **Paired device (`accessDevice`):** `GET /api/factory/projects`,
+  `POST /api/factory/projects/{check,start,stop}` (`start` and `stop` refuse
+  ticketless loopback with `403 proof_required`),
+  `GET /api/factory/settings`, `GET` and `POST
+  /api/factory/projects/{id}/settings` (a `POST` opens a setting's card and
+  also needs a paired device),
   `GET /api/factory/projects/{id}/graph`, `GET /api/factory/projects/{id}/log`,
   `GET /api/factory/asks`, and `POST /api/factory/asks/{id}/answer` (refuses
   ticketless loopback with `403 proof_required` and mints an in-process

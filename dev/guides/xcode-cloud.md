@@ -27,7 +27,7 @@ Current version: see `MARKETING_VERSION` in `ios/project.yml` and
 | Product and scheme | `Sheepdog` (shared; Test runs `SheepdogKitTests` and `SheepdogUITests`, Archive uses Release) |
 | Version | `MARKETING_VERSION` in `ios/project.yml`, the same number as the daemon and the Mac app ([release.md](release.md#one-version-number-two-tags)) |
 | Build number | Xcode Cloud's own, `CI_BUILD_NUMBER` (tags: `git tag -l 'ios-v*'`) |
-| TestFlight internal group | **Me** (tester: the Account Holder). The Beta App Review contact is not saved; it only matters for external testing, which is not used |
+| TestFlight groups | **Me** (internal, tester: the Account Holder) and **Public** (external, [the join link](https://testflight.apple.com/join/bjCaFYgK)) |
 
 Bundle IDs may contain letters, digits, hyphens and periods (Apple's
 `CFBundleIdentifier` rule), so the hyphens from the GitHub repository name
@@ -264,7 +264,7 @@ Tag as [release.md](release.md#one-version-number-two-tags) says: `v*` and
 `MARKETING_VERSION` and unused.
 
 The TestFlight workflow starts on the tag, archives, uploads, and adds the
-build to the `Me` group; TestFlight shows it as `0.2.26 (N)` with `N` the
+build to the `Public` and `Me` groups (section 2); TestFlight shows it as `0.2.26 (N)` with `N` the
 Xcode Cloud build number. A tag is used once: the next build is
 the next release, with the next number. To send another
 build of the same version instead, start the TestFlight workflow by hand in

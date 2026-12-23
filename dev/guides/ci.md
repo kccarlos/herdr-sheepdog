@@ -12,11 +12,15 @@ comments of the workflow or script that does it. The steps for a release are in
 | `gateway-health.yml` | asks the shared gateway's `/v1/health`; mails once for each outage; off until the repo variable `GATEWAY_URL` is set | every 5 minutes; GitHub may run it late or skip one |
 | `gateway-deploy.yml` | puts the shared gateway on its domain ([gateway-opening.md](gateway-opening.md)) | by hand on `main`, with the host typed; the maintainer approves it in the `gateway` environment |
 | `release.yml` | the daemon release, signing and Homebrew ([signing.md](signing.md)) | `v*` tags |
+| `gateway.yml`, `relay.yml` | the tests of `gateway/` and `relay/`; `relay.yml` also deploys the relay from `main` ([relay](../../relay/README.md#development)) | PRs and `main` that change that folder |
+| `site.yml` | tests and deploys the website ([site.md](site.md#when-it-deploys)) | PRs that change the site, and after each release |
 | Xcode Cloud | archives the TestFlight build and runs no tests ([xcode-cloud.md](xcode-cloud.md)) | `ios-v*` tags |
 
-The Linux jobs run on self-hosted runners in Cloud Run
-([infra/ci-runners](../../infra/ci-runners/README.md)); the repo variable
-`CI_RUNNER=ubuntu-latest` switches back to GitHub's.
+The repo variable `CI_RUNNER` picks where the Linux jobs of `ci.yml`,
+`gateway.yml`, `relay.yml` and the release build run: `ubuntu-latest` (set since
+2026-10-16) is GitHub's runners; unset, they are the self-hosted ones in Cloud Run
+([infra/ci-runners](../../infra/ci-runners/README.md)). A fork's PR always runs
+on GitHub's.
 
 ## The app's tiers
 

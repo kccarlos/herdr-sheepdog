@@ -9,7 +9,7 @@ is re-exported after every change.
 - `canvas.json` is the canvas index: every board's frame, title, page and
   section notes. The canvas has two pages: **UI** (the iPhone and iPad app,
   with Part 3, the factory) and **Engine** (the boards of the new factory
-  engine in [../../engine-v2/](../../reference/factory/design.md)).
+  engine in [the engine design](../../reference/factory/design.md)).
 - Each `*.dc.html` file is one board's full source. Boards whose names
   start with `Factory` are the factory's UI; boards whose names start with
   `Engine` are the engine's rule tables.
