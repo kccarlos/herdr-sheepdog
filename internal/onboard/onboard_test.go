@@ -678,6 +678,39 @@ func TestCheckGateway(t *testing.T) {
 	}
 }
 
+// The setup page's checks run when the page opens: they ask a gateway of your own, never the
+// shared one, however its address is written.
+func TestDoctorAsksTheSharedGatewayOnlyWhenTold(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	gone, cancel := context.WithCancel(context.Background()) // no check gets out
+	cancel()
+	for _, tc := range []struct {
+		address     string
+		told, asked bool
+	}{
+		{config.DefaultGatewayURL, false, false},
+		{config.DefaultGatewayURL + "/", false, false},
+		{"https://Gateway.Sheepdog.top", false, false},
+		{config.DefaultGatewayURL + "/", true, true},
+		{"https://gateway.example", false, true},
+		{"", true, false},
+	} {
+		cfg := config.Default()
+		cfg.DataDir = t.TempDir()
+		cfg.Herdr.Socket, cfg.Herdr.HCSocket = filepath.Join(cfg.DataDir, "no.sock"), filepath.Join(cfg.DataDir, "no-hc.sock")
+		cfg.Web.Port = 1
+		cfg.Push.Mode = config.PushModeOff
+		cfg.Assistants.GatewayURL = tc.address
+		asked := false
+		for _, r := range Doctor(gone, cfg, DoctorOptions{SharedGateway: tc.told}) {
+			asked = asked || r.Name == "assistants"
+		}
+		if asked != tc.asked {
+			t.Errorf("%q, told %v: asked %v", tc.address, tc.told, asked)
+		}
+	}
+}
+
 // Why a key failed is a code the setup page words itself. A used-up
 // DeepSeek balance or OpenRouter limit fails the key too (the model list
 // still answers then), and so does an OpenRouter key only /key refuses; a

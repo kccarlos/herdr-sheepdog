@@ -130,7 +130,9 @@ func Doctor(ctx context.Context, cfg config.Config, o DoctorOptions) []Result {
 	}
 	out = append(out, CheckProjectRoots(cfg.Supervisor.ProjectRoots)...)
 	out = append(out, CheckPush(ctx, o.Endpoints, cfg.Push))
-	if u, shared := cfg.Assistants.GatewayURL, cfg.Assistants.GatewayURL == config.DefaultGatewayURL; u != "" && (o.SharedGateway || !shared) {
+	u := cfg.Assistants.GatewayURL
+	shared := config.GatewayHost(u) == config.GatewayHost(config.DefaultGatewayURL)
+	if u != "" && (o.SharedGateway || !shared) {
 		out = append(out, CheckGateway(ctx, o.Endpoints, u, shared))
 	}
 	if o.ConfigPath != "" {
