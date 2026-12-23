@@ -234,7 +234,7 @@ at 8eeb8c25, and found no way to another person's computer. What was left then:
 | words: read a plan as if a stranger wrote it (F6); Cloudflare can see addresses | #1173 and #1200, before step 12 |
 | what changed after 8eeb8c25: #1197, #1198, #1213 | read for Claude on 2026-12-22, at 049bea42: fine to open, with rule 3 of step 4. Later changes in `gateway/` or `internal/gateway` need a read of their own |
 | #1226: the Worker answers more by itself, counters in one row, clean-up when a row ends, the name only encrypted | reviewed at 23a14c00 on 2026-12-22: no hole; its points are fixed in the same pull request. The question after the idle night is step 10 |
-| a stranger's token address (F4) | decided by the owner on 2026-12-23: opens with the design as it is. ChatGPT Dots and Gemini: not done, by the owner's decision |
+| a stranger's token address (F4) | decided by the owner on 2026-12-23: opens with the design as it is. ChatGPT Dots and Gemini: done after the opening, on 2026-12-23 on the test gateway; nobody got in (design 0019) |
 
 - **If something is found later:** fix, review the fix, deploy again (step 7). For a safety problem, pause first.
 
