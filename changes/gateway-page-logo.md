@@ -4,4 +4,4 @@ weight: minor
 product: computer
 docs: assistants
 ---
-The pages that connect an AI personal assistant show Sheepdog's colour logo. They now call ChatGPT by that name.
+The pages that connect an AI personal assistant now show Sheepdog's colour logo.

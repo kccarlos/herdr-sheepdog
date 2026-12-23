@@ -64,7 +64,7 @@ const ASSISTANTS: Record<Assistant, Known> = {
     ],
   },
   muse: {
-    name: "Muse",
+    name: "Meta Muse",
     // Seen: a connector made in a chat asks for a Client ID and names the second callback. Not seen: Meta's own document in use.
     ways: [
       ["https://muse.ai/oauth/client.json", "https://muse.ai/api/hatch/oauth/callback"],

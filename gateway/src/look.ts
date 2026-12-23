@@ -14,6 +14,7 @@ p{margin:.75rem 0}.c{text-align:center}.m{color:var(--muted);font-size:.9375rem}
 .way span{flex:0 1 auto;min-width:4.5rem;max-width:40%;padding:.55rem .8rem;border:1px solid var(--line);border-radius:14px;background:var(--bg);font-weight:600;font-size:.9375rem;line-height:1.3;text-align:center}
 .way i{flex:1;min-width:.75rem;border-top:2px dashed var(--say)}
 .way img{width:66px;height:66px;margin:0 .4rem}
+@media(max-width:22rem){.way img{width:52px;height:52px;margin:0 .2rem}.way span{padding-inline:.5rem}}
 li:last-child{padding-bottom:0}
 .dog{display:block;height:92px;margin:.5rem auto 1rem}
 .need{padding:.8rem 1rem;border-radius:14px;background:var(--warm)}
