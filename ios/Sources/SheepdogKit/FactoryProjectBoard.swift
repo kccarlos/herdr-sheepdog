@@ -1,6 +1,6 @@
 import Foundation
 
-/// A task's word and colour: the counts, the Board, the task page and the graph all say the same
+/// A task's word and colour: the counts, the bar, the Board, the task page and the graph all say the same
 /// (dev/design/0022-ios-factory-pages.md section 4). In the order they are read.
 public enum FactoryTaskStatus: Hashable, Comparable, Sendable {
     case needsYou, blocked, working, ci, paused, waiting
@@ -140,7 +140,8 @@ public struct FactoryProjectBoard {
         openAsks = asks.filter { $0.factory?.project == head.id }
         summary = .init(head: head, coordinatorDialog: nil, coordinatorBlocked: false, openAsks: openAsks.count)
         self.live = live
-        let unfinished = Set(tasks.filter { $0.stage != "done" }.map(\.ref))
+        // As the daemon does: a dropped or split task still holds the ones after it, a closed one does not (flow.UnmetDeps).
+        let unfinished = Set(tasks.filter { $0.stage != "done" || $0.steps.contains { ["dropped", "split"].contains($0.name) } }.map(\.ref))
         let rows = tasks.sorted { $0.layer < $1.layer }.map { Row($0, in: head, unfinished: unfinished, now: now) }
         // CI is work too.
         var groups = Dictionary(grouping: rows) { $0.status == .ci ? .working : $0.status }

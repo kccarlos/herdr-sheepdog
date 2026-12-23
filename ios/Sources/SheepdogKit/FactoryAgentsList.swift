@@ -79,7 +79,7 @@ public struct FactoryAgentsList: Equatable, Sendable {
         private var sidebarWaiting: Int { waitingOnYouCount + (coordinatorBlocked ? 1 : 0) }
         public var sidebarMeta: String { sidebarWaiting > 0 ? "\(sidebarWaiting) waiting" : stateWord }
         public var sidebarAccessibilityLabel: String {
-            let base = "\(head.name) \(kindWord), \(stateWord)"
+            let base = (["\(head.name) \(kindWord)", path].compactMap { $0 } + [stateWord]).joined(separator: ", ")
             return sidebarWaiting > 0 ? "\(base), \(sidebarWaiting) waiting on you" : base
         }
         public var accessibilityLabel: String {
