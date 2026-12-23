@@ -157,8 +157,8 @@ const VertexBaseURL = "https://aiplatform.googleapis.com/"
 // did not (404). gemini-4-hydrogen is here from Google's page for it
 // (2026-12-22), not from a call.
 var VertexModels = []ModelInfo{
-	{Name: "gemini-4-hydrogen", DisplayName: "Gemini 4 Hydrogen", Methods: []string{"generateContent"}, Recommended: true},
 	{Name: "gemini-3.8-flash", DisplayName: "Gemini 3.8 Flash", Methods: []string{"generateContent"}, Recommended: true},
+	{Name: "gemini-4-hydrogen", DisplayName: "Gemini 4 Hydrogen", Methods: []string{"generateContent"}, Recommended: true},
 	{Name: "gemini-3.5-flash", DisplayName: "Gemini 3.5 Flash", Methods: []string{"generateContent"}, Recommended: true},
 	{Name: "gemini-3.5-flash-lite", DisplayName: "Gemini 3.5 Flash-Lite", Methods: []string{"generateContent"}, Recommended: true},
 }

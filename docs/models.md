@@ -113,7 +113,7 @@ model or the voice later, run `sheepdog setup` again, or set `gemini.model`,
 | **Gemini** (default, `gemini-helium`) | the same `GEMINI_API_KEY` | Free tier; the daily cap is per model | Not measured yet; the older `gemini-3.5-flash` got 81 % understood |
 | **DeepSeek** (`deepseek-flash`) | `DEEPSEEK_API_KEY` | Paid per token | 91 % understood (October 2026, an older build) |
 | **Anthropic** (`claude-sonnet-5-6`) | `ANTHROPIC_API_KEY` | Paid per token ([below](#anthropic)) | 31 of 32 requests understood in a small test ([above](#starting-points-on-the-setup-page)). Claude Opus 5.5 got 92 % understood, the same as DeepSeek side by side, with fewer unsupported statements, but took about 7 s a reply (DeepSeek about 3 s) and cost much more. |
-| **Vertex AI** (Gemini on Google Cloud) | the same `VERTEX_API_KEY` and project ([Vertex AI](#vertex-ai)) | Paid per token on the Google Cloud project | Starts on `gemini-4-hydrogen`: Google offers `gemini-helium` there only to [verified enterprise customers](https://docs.cloud.google.com/vertex-ai/generative-ai/docs/models/gemini/helium). 13 of 16 cases passed in a small test with an AI Studio key, at about 4 s a model call; not tried on Vertex AI itself. For faster replies pick `gemini-3.8-flash` (about 2 s a call). |
+| **Vertex AI** (Gemini on Google Cloud) | the same `VERTEX_API_KEY` and project ([Vertex AI](#vertex-ai)) | Paid per token on the Google Cloud project | Starts on `gemini-3.8-flash` (about 2 s a model call in our tests): Google offers `gemini-helium` there only to [verified enterprise customers](https://docs.cloud.google.com/vertex-ai/generative-ai/docs/models/gemini/helium). You can also pick `gemini-4-hydrogen`: slower, about 4 s a call in a small test with an AI Studio key, and not tried on Vertex AI itself. |
 | **Any OpenAI-compatible endpoint** | its own key (none for a local server) | Whatever the provider charges | Not evaluated. The model **must support tool calling**. |
 
 ### Presets on the setup page
@@ -254,7 +254,7 @@ an option, not a recommendation: the free Gemini key is simpler.
    served there and from the `us` multi-region, not from `global`).
 
 The page checks the key as you type: one free `countTokens` call on
-`gemini-4-hydrogen`, and for the voice a Live connection that is closed as
+`gemini-3.8-flash`, and for the voice a Live connection that is closed as
 soon as it opens (nothing is said). It tells you when the key is rejected,
 the project is not found or the API is off, the location lacks the Live
 model, or Google has declined the project under its terms of use (a

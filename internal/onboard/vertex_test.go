@@ -64,7 +64,7 @@ func TestCheckVertexErrorMapping(t *testing.T) {
 			if got.Header.Get("x-goog-api-key") != vertexTestKey || strings.Contains(got.URL.String(), vertexTestKey) {
 				t.Errorf("key header set %v, url %s", got.Header.Get("x-goog-api-key") != "", got.URL.Path)
 			}
-			if want := "/v1/projects/p-1/locations/global/publishers/google/models/gemini-4-hydrogen:countTokens"; got.URL.Path != want || got.Method != http.MethodPost {
+			if want := "/v1/projects/p-1/locations/global/publishers/google/models/gemini-3.8-flash:countTokens"; got.URL.Path != want || got.Method != http.MethodPost {
 				t.Errorf("%s %s, want POST %s", got.Method, got.URL.Path, want)
 			}
 		})

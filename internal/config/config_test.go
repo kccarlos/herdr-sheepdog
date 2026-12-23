@@ -540,7 +540,7 @@ func TestBrainReplyWaitConfig(t *testing.T) {
 // Each provider starts on its own default model when nobody picked one, and
 // a picked model (config file or env) stays.
 func TestDefaultModelPerProvider(t *testing.T) {
-	for provider, want := range map[string]string{"": "gemini-helium", "gemini": "gemini-helium", "anthropic": "claude-sonnet-5-6", "deepseek": "deepseek-flash", "vertex": "gemini-4-hydrogen"} {
+	for provider, want := range map[string]string{"": "gemini-helium", "gemini": "gemini-helium", "anthropic": "claude-sonnet-5-6", "deepseek": "deepseek-flash", "vertex": "gemini-3.8-flash"} {
 		env := map[string]string{}
 		if provider != "" {
 			env["SHEEPDOG_BRAIN_PROVIDER"] = provider
