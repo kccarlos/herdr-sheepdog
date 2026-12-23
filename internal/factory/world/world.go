@@ -778,8 +778,11 @@ func ActRun(ctx context.Context, client *hc.Client, rec flow.RunRecord, act, msg
 			if rerr != nil {
 				return rerr
 			}
-			if cls, _ := screenClassify(rec.CLI, rd.Text); cls == rec.Screen {
+			clean := ansiRe.ReplaceAllString(strings.ReplaceAll(rd.Text, "\r\n", "\n"), "")
+			if cls, _ := screenClassify(rec.CLI, clean); cls == rec.Screen {
 				_, err = client.Keys(ctx, rec.Address, keys...)
+			} else if strings.TrimSpace(clean) == "" || agyTrustDrawing(clean) {
+				err = errors.New("world: the start dialog is still being drawn") // retried
 			}
 		}
 	case flow.RunActSend, flow.RunActSendHeld:

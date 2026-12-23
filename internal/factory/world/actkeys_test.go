@@ -3,6 +3,7 @@ package world
 import (
 	"context"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/factory/flow"
@@ -23,11 +24,13 @@ func TestActRunKeysReadsTheScreenAgain(t *testing.T) {
 		t.Fatal(err)
 	}
 	rec := flow.RunRecord{Address: term.Address, CLI: "agy", Screen: flow.ScreenTrust}
-	for screen, want := range map[string]int{"Run rm -rf build?\n> Yes\n  No\n": 0, string(trust): 1} {
+	half := strings.Join(strings.Split(string(trust), "\n")[:3], "\n") // mid-redraw: retried, not done
+	for screen, want := range map[string]int{"Run rm -rf build?\n> Yes\n  No\n": 0, string(trust): 1, half: 0, "": 0} {
 		before := len(srv.Requests())
 		srv.SetScreen(term.Address, screen)
-		if err := ActRun(context.Background(), client, rec, flow.RunActKeys, ""); err != nil {
-			t.Fatal(err)
+		drawing := screen == half || screen == ""
+		if err := ActRun(context.Background(), client, rec, flow.RunActKeys, ""); (err != nil) != drawing {
+			t.Errorf("screen %.20q: err %v", screen, err)
 		}
 		pressed := 0
 		for _, q := range srv.Requests()[before:] {

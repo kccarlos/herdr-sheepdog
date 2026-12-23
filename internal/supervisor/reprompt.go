@@ -406,13 +406,14 @@ func (s *Supervisor) raiseReprompt(ctx context.Context, row state.Agent, prompt 
 
 // promptSignature is what tells one parsed prompt from another for this
 // feature: the question, the command it is about (Codex's "$ …" line;
-// empty for agents that do not show one) and each option's label, in
+// empty for agents that do not show one) and each option's label and keys
+// (keys that move a cursor change with it), in
 // order — never the spoken summary, which the daemon composes fresh
 // every time and would never compare equal.
 func (s *Supervisor) promptSignature(p herdr.Prompt) string {
 	labels := make([]string, len(p.Options))
 	for i, o := range p.Options {
-		labels[i] = s.cfg.Redactor.String(o.Label)
+		labels[i] = s.cfg.Redactor.String(o.Label) + "\x01" + strings.Join(o.Keys, " ")
 	}
 	return s.cfg.Redactor.String(p.Phrase()) + "\x00" + s.cfg.Redactor.String(p.Command) + "\x00" + strings.Join(labels, "\x00")
 }
@@ -424,7 +425,7 @@ func (s *Supervisor) promptSignature(p herdr.Prompt) string {
 func pendingSignature(p state.PendingAction) string {
 	labels := make([]string, len(p.Options))
 	for i, o := range p.Options {
-		labels[i] = o.Label
+		labels[i] = o.Label + "\x01" + strings.Join(o.Keys, " ")
 	}
 	return p.Question + "\x00" + p.Command + "\x00" + strings.Join(labels, "\x00")
 }

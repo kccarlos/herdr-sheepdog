@@ -3,4 +3,4 @@ kind: fixed
 weight: minor
 product: computer
 ---
-Sheepdog now checks that a question is still on the agent's screen before it answers it for you. If the question changed or is gone, nothing is pressed and you are told.
+When you answer an agent's question by voice, Sheepdog now looks at its screen again first. If the question changed or is gone, nothing is pressed and you are told.

@@ -3,8 +3,10 @@ package supervisor
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/brain"
 	"github.com/kccarlos/herdr-sheepdog/internal/herdr"
@@ -67,6 +69,85 @@ func TestAnswerReadsTheQuestionAgain(t *testing.T) {
 			}
 			if p, ok := h.pending(); ok {
 				t.Errorf("still pending: %+v", p)
+			}
+			nothingPressed(t, h)
+		})
+	}
+	// The voice is on docs, and the answer names auth, whose screen moved on.
+	for _, told := range []bool{true, false} {
+		for _, words := range []string{"Yes to auth.", "yes"} {
+			t.Run(fmt.Sprintf("other pane, told %v, %s", told, words), func(t *testing.T) {
+				h := newHarness(t)
+				h.addAgent(authPane, "auth", "codex", herdr.StateWorking)
+				h.addAgent(docsPane, "docs", "codex", herdr.StateWorking)
+				for _, p := range []string{authPane, docsPane} {
+					h.block(p, "codex-approval-prompt.screen.txt")
+					if told {
+						h.speak(h.lastPushText())
+					}
+					h.clock.Advance(2 * time.Second)
+				}
+				h.hear(words)
+				h.srv.SetScreen(authPane, strings.ReplaceAll(fixture(t, "codex-approval-prompt.screen.txt"), "printf", "rmdir"))
+				if _, err := (brainHost{h.sup}).AnswerPrompt(context.Background(), authPane, []string{"y"}); err == nil {
+					t.Error("answered")
+				}
+				nothingPressed(t, h)
+			})
+		}
+	}
+	// The reconciler swaps the question between the read and the press.
+	for _, told := range []bool{true, false} {
+		for _, fast := range []bool{true, false} {
+			t.Run(fmt.Sprintf("swapped while read, told %v, fast %v", told, fast), func(t *testing.T) {
+				h, screen := asked(t)
+				if told {
+					h.speak(h.lastPushText())
+				}
+				h.clock.Advance(2 * time.Second)
+				first := true
+				h.sup.herdr = &interceptHerdr{Herdr: h.client, onRead: func(ctx context.Context, id string, src herdr.ReadSource, n int) (herdr.ReadResult, error) {
+					r, err := h.client.Read(ctx, id, src, n)
+					if first {
+						first = false
+						h.srv.SetScreen(pane, strings.ReplaceAll(screen, "printf", "rmdir"))
+						h.sup.reconcileReprompts(ctx)
+					}
+					return r, err
+				}}
+				if fast {
+					h.say("yes")
+				} else {
+					h.hear("yes")
+					if answer(h) == nil {
+						t.Error("answered")
+					}
+				}
+				nothingPressed(t, h)
+			})
+		}
+	}
+	// Claude Code's folder question is answered by moving its cursor: once the
+	// cursor moved, the old keys for Yes would choose "No, exit".
+	for _, fast := range []bool{true, false} {
+		t.Run(fmt.Sprintf("cursor moved, fast %v", fast), func(t *testing.T) {
+			h := newHarness(t)
+			h.addAgent(pane, "auth", "claude", herdr.StateWorking)
+			h.block(pane, "claude-trust-dialog.screen.txt")
+			before, _ := h.pending()
+			screen := fixture(t, "claude-trust-dialog.screen.txt")
+			moved := strings.Replace(strings.Replace(screen, "❯ No, exit", "  No, exit", 1), "  Yes, I trust this folder", "❯ Yes, I trust this folder", 1)
+			if moved == screen {
+				t.Fatal("the cursor did not move")
+			}
+			h.srv.SetScreen(pane, moved)
+			if fast {
+				h.say("yes")
+			} else {
+				h.hear("yes")
+				if _, err := (brainHost{h.sup}).AnswerPrompt(context.Background(), pane, before.Options[1].Keys); err == nil {
+					t.Error("answered")
+				}
 			}
 			nothingPressed(t, h)
 		})
