@@ -29,6 +29,15 @@ final class WalkthroughUITests: UITestCase {
         }
     }
 
+    /// Runs even if the test fails partway through: `w1:p1` is left asking,
+    /// and the daemon keeps that question over a restart, so a later test's
+    /// question would be one of two and get no card of its own
+    /// (HistoryApprovalUITests).
+    override func tearDownWithError() throws {
+        for pane in ["w1:p1", "w1:p2"] { _ = post("/api/inject/remove", ["pane_id": pane]) }
+        try super.tearDownWithError()
+    }
+
     // MARK: - The walkthrough
 
     func testWalkthrough() throws {
