@@ -49,16 +49,13 @@ export function voiceKeyAction(
   return null;
 }
 
-/** Opens the agent below or above the open one, in the order of the list, an
- * agent that asks included, and leaves the keyboard on its row, so a screen
- * reader says which it is. */
-export function stepAgent(list, by, current, open) {
-  const rows = () => [...list.querySelectorAll('.q.min[data-pane], .row[data-agent]')];
-  const paneOf = (r) => r.dataset.agent || r.dataset.pane;
-  const panes = [...new Set(rows().map(paneOf))];
+/** Opens the agent after or before the open one in `panes` (stepOrder), and
+ * leaves the keyboard on its row, so a screen reader says which it is. */
+export function stepAgent(list, panes, by, current, open) {
   if (!panes.length) return;
   const at = panes.indexOf(current);
   const pane = panes[at < 0 ? (by > 0 ? 0 : panes.length - 1) : (at + by + panes.length) % panes.length];
   open(pane);
-  rows().find((r) => paneOf(r) === pane)?.focus(); // opening drew them anew
+  // Opening drew the rows anew.
+  [...list.querySelectorAll('.q.min[data-pane], .row[data-agent]')].find((r) => (r.dataset.agent || r.dataset.pane) === pane)?.focus();
 }

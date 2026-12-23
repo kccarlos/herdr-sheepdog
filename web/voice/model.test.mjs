@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { clock, nowGroups, callView, joinLive, conversationRows, micProblem, coalesce, progress, keepEvents, joinPage, nextSteps, readActivity } from './model.js';
+import { clock, nowGroups, callView, joinLive, conversationRows, micProblem, coalesce, progress, keepEvents, joinPage, nextSteps, readActivity, stepOrder } from './model.js';
 
 const agent = (alias, group, more = {}) => ({ pane_id: 'p-' + alias, alias, attention: { group, ...more.attention }, ...(more.labels ? { labels: more.labels } : {}) });
 const names = (list) => list.map((a) => a.alias);
@@ -202,4 +202,13 @@ test('the call strip says that speech goes to Sheepdog, also beside an agent', (
   const live = { on: true, open: true, voice: 'connected', muted: false };
   assert.equal(callView(live).cap, 'Talk to Sheepdog');
   assert.equal(callView({ ...live, hold: true, muted: true }).cap, 'Hold the circle and talk to Sheepdog');
+});
+
+test('the order of the arrows: who asks, then the groups, the same whether a finished agent was read or not', () => {
+  const agent = (pane_id, group, unread) => ({ pane_id, alias: pane_id, attention: { group, unread } });
+  const app = (unread) => ({ agents: [agent('a', 'done', false), agent('b', 'done', unread), agent('w', 'working'), agent('q', 'working')] });
+  const asked = [{ pane_id: 'q' }, { pane_id: 'f', factory: { project: 'notes' } }];
+  assert.deepEqual(stepOrder(app(true), asked), ['q', 'w', 'a', 'b']);
+  assert.deepEqual(stepOrder(app(false), asked), ['q', 'w', 'a', 'b']);
+  assert.deepEqual(stepOrder(null), []);
 });

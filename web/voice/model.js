@@ -37,6 +37,16 @@ export function nowGroups(app, questions = []) {
   return groups;
 }
 
+/** The panes the arrows step through: who asks, in the state's order, then the
+ * list's groups. Opening an agent changes nothing here: the question rows put
+ * the open agent's first, and a finished agent moves once it is read. */
+export function stepOrder(app, questions = []) {
+  const asking = questions.filter((q) => q.pane_id && !q.factory).map((q) => q.pane_id);
+  const agents = (app?.agents || []).map((a) => ({ ...a, attention: { ...a.attention, unread: false } }));
+  const rest = Object.values(nowGroups({ ...app, agents }, questions)).flat().map((a) => a.pane_id);
+  return [...new Set([...asking, ...rest])];
+}
+
 /** "8 of 20 done" of a factory project. */
 export function progress(project) {
   const counts = project.counts || {};

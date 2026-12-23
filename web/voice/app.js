@@ -12,7 +12,7 @@ import { createWakeController, createPingTracker } from './wake.js';
 import { createApprovals, newIdempotencyKey, openQuestions, renderApprovalCardsHTML, pageTitle } from './approvals.js';
 import { createBuildReloader, takeReloadDraft } from './reload.js';
 import { stepAgent, voiceKeyAction } from './shortcuts.js';
-import { coalesce, joinLive, joinPage, keepEvents, micProblem, readActivity } from './model.js';
+import { coalesce, joinLive, joinPage, keepEvents, micProblem, readActivity, stepOrder } from './model.js';
 import { createUI } from './ui.js';
 import { createFactory } from './factory.js';
 import { createSettings } from './settings.js';
@@ -1718,7 +1718,7 @@ async function init() {
       const talk = $('btn-connect'); // hidden where the button would not start a call
       if (!talk.hidden && !talk.disabled) talk.click();
     } else if (action.type === 'step-agent') {
-      stepAgent($('rest'), action.by, ui?.agent.id(), (pane) => ui.go('agent/' + encodeURIComponent(pane), { focus: true }));
+      stepAgent($('rest'), stepOrder(state.appState, openQuestions(state.appState)), action.by, ui?.agent.id(), (pane) => ui.go('agent/' + encodeURIComponent(pane), { focus: true }));
     }
   });
 

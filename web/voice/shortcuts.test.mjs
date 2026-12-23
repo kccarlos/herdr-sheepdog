@@ -75,21 +75,18 @@ test('a held arrow opens one agent, and scrolls nothing', () => {
   assert.deepEqual(voiceKeyAction({ key: 'ArrowDown', repeat: true }, { canStep: true }), { type: 'ignore', preventDefault: true });
 });
 
-test('the arrows open the next agent in the list, one that asks too, wrap around, and leave the keyboard on it', () => {
+test('the arrows open the next pane in the order given, wrap around, and leave the keyboard on its row', () => {
   let open = '';
   const seen = [];
-  // 'a' asks: its row is a question; 'b' and 'c' are agents' rows.
   const rows = [{ pane: 'a' }, { agent: 'b' }, { agent: 'c' }].map((dataset) => ({ dataset, focus: () => seen.push(dataset.pane || dataset.agent) }));
-  let selector = '';
-  const list = { querySelectorAll: (s) => (selector = s, rows) };
-  const step = (by) => stepAgent(list, by, open, (pane) => { open = pane; });
+  const list = { querySelectorAll: () => rows };
+  const step = (by) => stepAgent(list, ['a', 'b', 'c'], by, open, (pane) => { open = pane; });
   for (const by of [1, 1, 1, 1]) step(by);
   assert.deepEqual(seen, ['a', 'b', 'c', 'a']);
-  assert.match(selector, /\.q\.min\[data-pane\]/);
   step(-1);
   assert.equal(open, 'c');
   open = '';
   step(-1);
   assert.equal(open, 'c', 'up with nothing open takes the last');
-  stepAgent({ querySelectorAll: () => [] }, 1, '', () => assert.fail('no agents: nothing opens'));
+  stepAgent(list, [], 1, '', () => assert.fail('no agents: nothing opens'));
 });

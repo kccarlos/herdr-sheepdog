@@ -1421,14 +1421,15 @@ test('a long folder path is not cut before its name', async (t) => {
 // Something in the list, and plain words that a click left the keyboard on.
 const inList = { tagName: 'BUTTON', closest: (s) => (s.includes('#rest') ? {} : null) };
 const plain = { tagName: 'BODY', closest: () => null };
-const listOf = (page, panes) => { page.els.rest.querySelectorAll = () => panes.map((pane) => ({ dataset: { agent: pane }, focus() {} })); };
 
 test('/ goes to the field, T presses Talk, and the arrows step through the list only from the list', async (t) => {
   const page = await boot(t, HERE, { questions: 0, wide: true });
   let focused = 0, talked = 0;
   page.els['text-input'].focus = () => focused++;
   page.els['btn-connect'].click = () => talked++;
-  listOf(page, ['m:docs', 'm:pay']);
+  page.net.agents = [{ pane_id: 'm:docs', alias: 'docs', attention: { group: 'working' } }];
+  page.look();
+  await page.settled();
   page.press('/');
   page.press('t');
   assert.deepEqual([focused, talked], [1, 1]);
@@ -1461,7 +1462,32 @@ test("T starts no call while an agent's Terminal tab has the page", async (t) =>
 
 test('on a narrow window the arrows are left alone', async (t) => {
   const page = await boot(t, HERE, { questions: 0 });
-  listOf(page, ['m:docs']);
+  page.net.agents = [{ pane_id: 'm:docs', alias: 'docs', attention: { group: 'working' } }];
+  page.look();
+  await page.settled();
   page.press('ArrowDown', { target: inList });
   assert.notEqual(page.els['app-main'].dataset.v, 'agent');
+});
+
+test('the arrows get past two agents that ask, whose rows are drawn anew with the open one first', async (t) => {
+  const page = await agentPage(t, {}, { wide: true, questions: 2 });
+  Object.assign(page.asked[0], { pane_id: 'm:bill' });
+  Object.assign(page.asked[1], { pane_id: 'm:auth' });
+  page.net.agents = [['m:auth', 'auth'], ['m:bill', 'bill'], ['m:pay', 'payments'], ['m:docs', 'docs']]
+    .map(([pane_id, alias]) => ({ pane_id, alias, state: 'working', attention: { group: 'working' } }));
+  page.look();
+  await page.settled();
+  const openPane = () => (location.hash.startsWith('#agent/') ? decodeURIComponent(location.hash.slice(7)) : '');
+  // As the page draws them: the questions first, the open agent's in front, then the working agents.
+  page.els.rest.querySelectorAll = () => {
+    const asking = openPane() === 'm:auth' ? ['m:auth', 'm:bill'] : ['m:bill', 'm:auth'];
+    return [...asking.map((pane) => ({ dataset: { pane }, focus() {} })), ...['m:docs', 'm:pay'].map((agent) => ({ dataset: { agent }, focus() {} }))];
+  };
+  page.click({ go: 'now' });
+  const seen = [];
+  for (let i = 0; i < 5; i++) {
+    page.press('ArrowDown', { target: { tagName: 'BUTTON', closest: (s) => (s.includes('#rest') ? {} : null) } });
+    seen.push(openPane());
+  }
+  assert.deepEqual(seen, ['m:bill', 'm:auth', 'm:docs', 'm:pay', 'm:bill']);
 });
