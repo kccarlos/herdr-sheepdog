@@ -70,6 +70,9 @@ final class ReconnectUITests: UITestCase {
         // Kill the daemon; it comes back 3 s later.
         try? FileManager.default.removeItem(at: control.appendingPathComponent("restarted"))
         FileManager.default.createFile(atPath: control.appendingPathComponent("restart").path, contents: Data())
+        // The app stays quiet about a drop for 30 s (ComputerLink.quietPeriod).
+        // A restart that takes longer, on a slow Mac, may show a banner.
+        let quietEnds = Date().addingTimeInterval(30)
 
         let banner = app.descendants(matching: .any)["banner"]
         XCTAssertTrue(waitFor(status, label: "Reconnecting…", timeout: 10, noBanner: banner), "the drop shows as Reconnecting…; got \(status.label)")
@@ -78,10 +81,15 @@ final class ReconnectUITests: UITestCase {
         // writes this file only after its own check. A slow Mac can take long
         // to start the daemon, and that says nothing about the app.
         let restarted = control.appendingPathComponent("restarted").path
-        let back = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in FileManager.default.fileExists(atPath: restarted) }, object: nil)
-        XCTAssertEqual(XCTWaiter().wait(for: [back], timeout: 90), .completed, "the fixture daemon never came back (the restarter wrote no 'restarted' file), so this run says nothing about reconnecting; see restarter.log")
-        XCTAssertTrue(waitFor(status, label: "Listening — just talk", timeout: 30, noBanner: banner), "reconnects by itself once the daemon is back; got \(status.label)")
-        XCTAssertFalse(banner.exists, "no banner for a restart shorter than the quiet period")
+        let daemonDeadline = Date().addingTimeInterval(90)
+        while !FileManager.default.fileExists(atPath: restarted), Date() < daemonDeadline {
+            if banner.exists, Date() < quietEnds { XCTFail("a banner appeared while the daemon restarted") }
+            usleep(250_000) // sleep-ok: poll interval; the loop ends on the restarter's file or the 90 s deadline
+        }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: restarted), "the fixture daemon never came back (the restarter wrote no 'restarted' file), so this run says nothing about reconnecting; see restarter.log")
+        let short = Date() < quietEnds
+        XCTAssertTrue(waitFor(status, label: "Listening — just talk", timeout: 30, noBanner: short ? banner : nil), "reconnects by itself once the daemon is back; got \(status.label)")
+        if short { XCTAssertFalse(banner.exists, "no banner for a restart shorter than the quiet period") }
         // The event stream retries on its own 2 s timer, so the chip may
         // lag the socket by a moment.
         XCTAssertTrue(waitForMenuItem(app, menu: "voice.menu", item: "chip.connection", label: "Connection: Connected", timeout: 20))
