@@ -28,7 +28,7 @@ const GIVES = `<dl><div><dt>Gets</dt><dd>The names of this computer, your folder
 <div><dt>Can</dt><dd>Send you a plan. It waits in Sheepdog until you press Start or Decline.</dd></div>
 <div><dt>Never</dt><dd>Your screens, commands or questions.</dd></div>
 <div><dt>Cannot</dt><dd>Start, approve or answer anything.</dd></div>
-<div><dt>On the way</dt><dd>Through this gateway. It stores no questions, answers or plans, and its code is open source.</dd></div></dl>`;
+<div><dt>On the way</dt><dd>Through this gateway. It reads in passing and stores no questions, answers or plans. Its code is open source.</dd></div></dl>`;
 
 // The row of the setup page.
 const START = "start in Sheepdog, under AI personal assistants.";

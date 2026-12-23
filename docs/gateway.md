@@ -1,10 +1,11 @@
 # Run your own gateway
 
 **The gateway is the small program between your AI personal assistant and your
-computer. You can run it in your own Cloudflare account instead of using ours.**
+computer. Sheepdog uses the project's shared one, and you need nothing on this page
+for that. You can also run it in your own Cloudflare account.**
 
-The gateway stores no question, answer or plan, but whoever runs it can read them
-as they pass. With your own, that is you, and Cloudflare, which runs it for you.
+A gateway reads what passes and stores no question, answer or plan. With your own, it
+passes through your account at Cloudflare instead of ours.
 [What it stores](privacy.md#ai-personal-assistants) is the same.
 
 ## What you need
@@ -57,8 +58,9 @@ as they pass. With your own, that is you, and Cloudflare, which runs it for you.
 - **Pause** it: write a sentence in `PAUSED` in `wrangler.toml` and deploy. All
   requests are refused, and people read your sentence. Empty it and deploy to go on.
 - **Remove** it: first [disconnect](assistants.md#disconnect) each AI personal
-  assistant. Then take `gateway_url` out of the config, run `sheepdog restart`, and
-  run `npx wrangler delete --env=""` in the `gateway` folder.
+  assistant. Then take the `gateway_url` line out of the config, which goes back to
+  the shared gateway, or set `gateway_url = ""` to turn AI personal assistants off.
+  Run `sheepdog restart`, then `npx wrangler delete --env=""` in the `gateway` folder.
 
 **What we tried:** we run a test gateway from this code. For this page we ran
 `npm ci` and the deploy without uploading (`--dry-run`). We did not run the sign-in

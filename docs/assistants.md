@@ -61,6 +61,7 @@ In our test Grok did not ask before it sent a plan. The plan still waits for you
 3. In the form **Add custom connector**, type `sheepdog` as the **Client ID** and
    press **Add**.
 4. A sign-in page opens. Check that it names your computer, then press **Allow**.
+   If Safari blocks the window, press **Connect** again.
 5. When you first ask about your agents, Muse asks to share information with the
    gateway's site. Press **Always allow this site**, or it asks for each request.
    This covers every address on the site's domain. Muse can then also check on your
@@ -89,9 +90,10 @@ until you press **Start** or **Decline** ([limits](commands.md#hand-over-a-plan)
   pull request link.
 - **It never gets** your screens, commands or questions.
 
-What it asks and gets passes through a gateway that stores no question, answer or
-plan, and the [gateway's code](https://github.com/kccarlos/herdr-sheepdog/tree/main/gateway)
-is open source. [Privacy](privacy.md#ai-personal-assistants) says what the gateway keeps.
+What it asks and gets passes through Sheepdog's gateway. The gateway reads it in
+passing and stores no question, answer or plan. Its
+[code](https://github.com/kccarlos/herdr-sheepdog/tree/main/gateway) is open source.
+[Privacy](privacy.md#ai-personal-assistants) says what the gateway keeps.
 
 ## What it can never do
 
@@ -104,6 +106,9 @@ On the setup page, next to **AI personal assistants**, press **Show**, then
 **Disconnect**. It counts at once, even while the gateway is down, and plans
 that still wait are declined. Then remove Sheepdog in Claude or Grok too. Removing
 it only there leaves it in Sheepdog's list.
+
+To turn AI personal assistants off altogether, set
+[`gateway_url = ""`](config.md#assistants) and run `sheepdog restart`.
 
 ## When it does not work
 
@@ -120,5 +125,6 @@ it only there leaves it in Sheepdog's list.
 | Muse asks again and again to share information | Press **Always allow this site**. **Allow once** counts for one request only |
 | Muse reports error 1010 or 403 from Cloudflare | Tell Muse: "Send another User-Agent with your requests to Sheepdog." |
 | Another message on a sign-in page | Do what it says, then start again on the setup page |
+| The setup page has no **AI personal assistants** | They are off: take `gateway_url = ""` out of [the config](config.md#assistants) and run `sheepdog restart` |
 | "The gateway is not answering" on the setup page | Try later. Your agents, voice and phone work as before |
 | Anything else | `sheepdog doctor`: its `assistants` line checks the gateway |

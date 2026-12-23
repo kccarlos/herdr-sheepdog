@@ -529,7 +529,7 @@ setup page: [assistants.md](assistants.md).
 
 | Key | Env override | Default | Meaning |
 |---|---|---|---|
-| `assistants.gateway_url` | `SHEEPDOG_ASSISTANTS_GATEWAY_URL` | empty (off) | `https://` and the host name of the gateway your computer dials out to ([how to run your own](gateway.md)). It dials only while a sign-in is open or an AI personal assistant is connected. With the address emptied nothing dials, but the list of your AI personal assistants stays: the same address later brings them back. Another address ends the connections here, but the old gateway is not told: remove Sheepdog in the AI personal assistant too. `sheepdog doctor` checks that the gateway answers and that the key and the list can be read. Restart the daemon after a change. |
+| `assistants.gateway_url` | `SHEEPDOG_ASSISTANTS_GATEWAY_URL` | `https://gateway.sheepdog.top`, sheepdog's shared gateway | `https://` and the host name of the gateway your computer dials out to. It dials only while a sign-in is open or an AI personal assistant is connected. `""` turns AI personal assistants off: nothing dials, but the list of yours stays, and the same address later brings them back. Without this line it is the shared gateway. You can also [run your own](gateway.md). Another address ends the connections here, but the old gateway is not told: remove Sheepdog in the AI personal assistant too. `sheepdog doctor` checks that the gateway answers and that the key and the list can be read. Restart the daemon after a change. |
 
 ## `[push.apns]`
 

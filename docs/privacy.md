@@ -23,8 +23,8 @@ service. The developer never sees them.
 The checks on the setup page and in `sheepdog doctor` also use the network: they
 test your keys with their providers, and whether the push relay answers.
 `sheepdog doctor` also opens the Gemini Live voice once, without sound or words,
-and asks the gateway for AI personal assistants, if one
-is set, whether it answers.
+and asks the gateway for AI personal assistants whether it answers, without an id
+or a name; the setup page does that only for a gateway of your own.
 
 ## What goes to which provider
 
@@ -139,7 +139,7 @@ Everything is in two directories you own; `data_dir` moves the second.
 | `~/.local/share/sheepdog/devices.json` | Your paired phones and browsers: their names, kinds, public keys and when each was last seen. No secret. | Until you delete it or revoke a device on the setup page. |
 | `~/.local/share/sheepdog/tls/` | This computer's id, its own TLS certificate and key, and when `web.tailscale_https = true` the cached Tailscale certificate and key (`tsnet.crt`, `tsnet.key`). | Until you delete it. |
 | `~/.local/share/sheepdog/plans.json` | Plans that Claude Code or an AI personal assistant handed over: title, text, "done when" lines, folder, who sent it, and what became of it (mode 0600). | 90 days after a plan ended or you started or declined it; one nobody starts ends after 14 days. |
-| `~/.local/share/sheepdog/assistants.json`, `tls/gateway_key` | Only with a gateway for AI personal assistants: the ones you connected (a name, an id and since when) and the open sign-in, and the key that proves this computer to the gateway (both mode 0600). | Until you delete them. |
+| `~/.local/share/sheepdog/assistants.json`, `tls/gateway_key` | The AI personal assistants you connected (a name, an id and since when) and the open sign-in, and the key that proves this computer to the gateway (both mode 0600). | Until you delete them. |
 | `~/.local/share/sheepdog/push_devices.json` | Your phones' notification tokens and each phone's notification encryption key. | Until a phone unregisters. |
 | `~/.local/share/sheepdog/logs/sheepdog.log` | The runtime log, with secrets redacted. | Rotated at 10 MB, 3 old files. |
 | `~/.local/share/sheepdog/logs/stdio.log` | What a background daemon printed outside its log; normally empty. | Until `sheepdog data clear --all`. |
@@ -195,7 +195,8 @@ no push service and no relay.
 An AI personal assistant, such as Claude Duet or Claude on the web, reaches your
 computer through a gateway on Cloudflare. The Sheepdog project operates the
 shared one. Your computer opens a link to it only while you connect an AI
-personal assistant or have one connected.
+personal assistant or have one connected. To turn this off altogether, set
+[`assistants.gateway_url = ""`](config.md#assistants).
 
 **Unlike the push relay, this is not end-to-end encrypted: whoever runs the
 gateway, and Cloudflare, can read what passes through it for the moment it
