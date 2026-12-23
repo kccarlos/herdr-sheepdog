@@ -234,6 +234,8 @@ export function createAgent({ state, read, act, note, showError, files, go, leav
       $('act-pin').hidden = !a.attention;
       $('act-unread').hidden = g !== 'done' || !a.attention?.turn || a.attention.unread;
       $('act-interrupt').hidden = g !== 'working';
+      $('act-space').hidden = !a.workspace || Boolean(a.computer);
+      $('act-space').dataset.go = 'spaces/' + encodeURIComponent(a.workspace);
     }
     put($('agent-latest'), () => (gone ? '<p class="hero mu">This agent has ended or was closed.</p>' : a ? latestHTML(a, changes, here()) : ''));
     if (part) files.paint(a);

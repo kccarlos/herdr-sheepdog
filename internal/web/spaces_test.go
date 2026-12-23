@@ -1,10 +1,34 @@
 package web
 
 import (
+	"context"
+	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/kccarlos/herdr-sheepdog/internal/supervisor"
 )
+
+// The page deletes uncommitted work after a second yes, so it must know that
+// refusal from the others with the same status.
+func TestSpaceRefusalsCarryTheirReason(t *testing.T) {
+	h, _, _ := newShellHarness(t, false)
+	for reason, is := range map[string]error{supervisor.ReasonBusy: supervisor.ErrSpaceBusy, supervisor.ReasonDirty: supervisor.ErrDirtyWorktree, supervisor.ReasonOpenWorktrees: nil} {
+		w := httptest.NewRecorder()
+		h.srv.spaceAction(w, httptest.NewRequest(http.MethodPost, "/", nil), "x", func(context.Context, AgentActions, string) (map[string]any, error) {
+			err := fmt.Errorf("why")
+			if is != nil {
+				err = fmt.Errorf("%w: why", is)
+			}
+			return nil, &supervisor.ReasonError{Reason: reason, Err: err}
+		})
+		if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "\"reason\": \""+reason+"\"") {
+			t.Errorf("%s = %d %s", reason, w.Code, w.Body)
+		}
+	}
+}
 
 // The spaces routes answer in plain words on a herdr that cannot manage
 // spaces (mock herdr), and running a wrap-up command is gated like the
