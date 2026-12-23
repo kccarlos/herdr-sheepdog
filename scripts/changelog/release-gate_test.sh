@@ -17,12 +17,17 @@ printf -- '---\nkind: new\nweight: minor\nproduct: app\n---\nA thing.\n' > "$o/c
 git -C "$o" init -q && git -C "$o" add -A && git -C "$o" commit -qm a
 python3 -I "$o/scripts/changelog/changes.py" changelog --as-tag ios-v0.1.0 --out "$o/CHANGELOG.md"
 git -C "$o" add -A && git -C "$o" commit -qm prep && git -C "$o" tag ios-v0.1.0
+git clone -q "$o" "$work/origin3" # the app's tag alone
+git -C "$o" tag v0.1.0
 git clone -q "$o" "$work/good"
 # stale: a change merged before the tag that CHANGELOG.md does not have (its own origin)
 git clone -q "$o" "$work/origin2"
 printf -- '---\nkind: new\nweight: minor\nproduct: app\n---\nAnother.\n' > "$work/origin2/changes/b.md"
-git -C "$work/origin2" add -A && git -C "$work/origin2" commit -qm b && git -C "$work/origin2" tag -f ios-v0.1.0 >/dev/null
+git -C "$work/origin2" add -A && git -C "$work/origin2" commit -qm b && git -C "$work/origin2" tag -f ios-v0.1.0 >/dev/null && git -C "$work/origin2" tag -f v0.1.0 >/dev/null
 git clone -q "$work/origin2" "$work/stale"
+git clone -q "$work/origin3" "$work/alone"
+git -C "$work/origin3" tag v0.1.0 HEAD~1 && git clone -q "$work/origin3" "$work/apart"
+git -C "$work/origin3" tag -d v0.1.0 >/dev/null
 # a PATH with git and dirname but no python3, and one whose python3 cannot run
 mkdir "$work/bin" "$work/broken"
 for tool in git dirname; do ln -s "$(command -v "$tool")" "$work/bin/$tool"; ln -s "$(command -v "$tool")" "$work/broken/$tool"; done
@@ -41,6 +46,8 @@ gate() { (cd "$1" && shift && "$@" /bin/sh scripts/changelog/release-gate.sh ios
 
 expect 0 "is current" "current: passes" gate "$work/good" env
 expect 1 "not current for ios-v0.1.0" "stale: fails the build" gate "$work/stale" env
+expect 1 "v0.1.0 is not a tag on this commit" "no v* tag: fails the build" gate "$work/alone" env
+expect 1 "v0.1.0 is not a tag on this commit" "the v* tag on another commit: fails the build" gate "$work/apart" env
 expect 0 "skipped.*no python3" "no python3: warns and passes" gate "$work/stale" env PATH="$work/bin"
 expect 0 "skipped.*no python3" "a python3 that cannot run: warns and passes" gate "$work/stale" env PATH="$work/broken"
 git -C "$work/stale" remote set-url origin "$work/nowhere"

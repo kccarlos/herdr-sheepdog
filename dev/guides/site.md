@@ -39,7 +39,9 @@ pinned to another tag than the docs.
   unit tests and a `--preview` build of the PR's own docs, never deployed;
 - after the Release workflow succeeds on a `v*` tag, or on a manual dispatch
   (which may name a tag): a real build, deployed to GitHub Pages;
-- on an `ios-v*` tag push or a release published by hand: that run is on the
+- not on an `ios-v*` tag push: it comes with the `v*` tag of the same number,
+  whose downloads do not exist until its Release run is done;
+- on a release published by hand: that run is on the
   tag, and the `github-pages` environment deploys only from `main`, so it only
   dispatches the workflow on `main` (`actions: write`, no repository setting).
   The deploy is in that second run.

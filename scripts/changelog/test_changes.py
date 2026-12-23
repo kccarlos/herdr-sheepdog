@@ -340,8 +340,8 @@ class ReleaseTest(unittest.TestCase):
                     self.assertIsNone(self.main("check-changelog")[1])  # and on main after the tag
                 else:
                     self.assertIn("not current for v0.1.1", err or "")
-                    self.assertIn("make changelog TAG=v0.1.1", err)
-                    self.assertIn("git push --delete origin v0.1.1", err)
+                    self.assertIn('make changelog TAG="v0.1.1 ios-v0.1.1"', err)
+                    self.assertIn("git push --delete origin v0.1.1 ios-v0.1.1", err)
                     self.assertIn("not what make changelog writes", self.main("check-changelog")[1] or "")
 
     def test_a_prep_keeps_a_waiting_prep_of_the_other_kind(self):

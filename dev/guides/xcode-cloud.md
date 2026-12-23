@@ -25,7 +25,7 @@ Current version: see `MARKETING_VERSION` in `ios/project.yml` and
 | App Group | `group.com.github.kccarlos.herdr-sheepdog-ios` (`SHEEPDOG_APP_GROUP`), on the app, the Notification Service Extension and the widget extension: the push content key's keychain access group, and the container with its copy for the Live Activity |
 | App Store Connect record | "Sheepdog for herdr" (the name "Sheepdog" was taken), App ID 6817155887, SKU `herdr-sheepdog-ios` |
 | Product and scheme | `Sheepdog` (shared; Test runs `SheepdogKitTests` and `SheepdogUITests`, Archive uses Release) |
-| Version | `MARKETING_VERSION` in `ios/project.yml` (`0.2.12`) |
+| Version | `MARKETING_VERSION` in `ios/project.yml`, the same number as the daemon and the Mac app ([release.md](release.md#one-version-number-two-tags)) |
 | Build number | Xcode Cloud's own, `CI_BUILD_NUMBER` (tags: `git tag -l 'ios-v*'`) |
 | TestFlight internal group | **Me** (tester: the Account Holder). The Beta App Review contact is not saved; it only matters for external testing, which is not used |
 
@@ -49,7 +49,8 @@ The script:
 2. On a tag build, checks that the tag is `ios-v` + `MARKETING_VERSION` and
    fails otherwise, so a mistyped tag cannot ship a build under the wrong
    version. Then `scripts/changelog/release-gate.sh` fetches the history and
-   tags and fails unless `CHANGELOG.md` is current for the tag
+   tags and fails unless the `v*` tag of the same number is on this commit
+   and `CHANGELOG.md` is current for the tag
    ([release.md](release.md#before-the-tag-the-release-prep-pr)). When it
    cannot check (no python3, or the fetch fails) it prints a warning in the
    post-clone log and the build goes on; the changelog check on the next PR
@@ -200,7 +201,7 @@ start only, one Archive action.)
 |---|---|
 | General | Name `TestFlight` |
 | Environment | Xcode **Latest Release**, macOS **Latest Release** |
-| Start Conditions | **Tag Changes**: Custom Tags ▸ tag begins with `ios-v` (plain `v*` tags are daemon releases). Remove any branch condition |
+| Start Conditions | **Tag Changes**: Custom Tags ▸ tag begins with `ios-v` (plain `v*` tags release the daemon and the Mac app). Remove any branch condition |
 | Actions | **Archive** ▸ Platform iOS, Scheme **Sheepdog**, Deployment Preparation **TestFlight and App Store** (the API shows `APP_STORE_ELIGIBLE`; external testing needs it) |
 | Post-Actions | **TestFlight External Testing** ▸ group **Public**, and **TestFlight Internal Testing** ▸ group **Me** (section 4) |
 
@@ -258,17 +259,14 @@ App Review needs that reason stated when the app is submitted.
 
 ## 5. Releasing a build
 
-```sh
-# project.yml: MARKETING_VERSION: "0.1.1" (bump it in a PR first: the next release is 0.1.2 or 0.2.0)
-git checkout main && git pull
-git tag ios-v0.1.1   # the tag must be ios-v + MARKETING_VERSION and unused
-git push origin ios-v0.1.1
-```
+Tag as [release.md](release.md#one-version-number-two-tags) says: `v*` and
+`ios-v*` with one number, on one commit. The app's tag must be `ios-v` +
+`MARKETING_VERSION` and unused.
 
 The TestFlight workflow starts on the tag, archives, uploads, and adds the
-build to the `Me` group; TestFlight shows it as `0.1.1 (N)` with `N` the
-Xcode Cloud build number. A tag is used once: for the next build, bump
-`MARKETING_VERSION` (e.g. to `0.1.2`) and tag `ios-v0.1.2`. To send another
+build to the `Me` group; TestFlight shows it as `0.2.26 (N)` with `N` the
+Xcode Cloud build number. A tag is used once: the next build is
+the next release, with the next number. To send another
 build of the same version instead, start the TestFlight workflow by hand in
 Xcode (Report navigator ▸ Cloud ▸ right-click TestFlight ▸ Start Build ▸
 branch `main`); it gets a new build number, and a manual start on a branch
@@ -281,8 +279,8 @@ and download the log artifacts (`~/.claude/skills/asc/SKILL.md`).
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| Fails in "Run ci_post_clone.sh" with `tag ios-vX does not match MARKETING_VERSION` | the tag and `project.yml` disagree | delete the tag (`git push --delete origin ios-vX`), fix `MARKETING_VERSION` on `main`, tag again |
-| Fails in "Run ci_post_clone.sh" with `CHANGELOG.md is not current for ios-vX` | the version bump PR did not run `make changelog TAG=ios-vX`, or a change was merged after it | follow the steps the error prints: delete the tag, prep again in a PR, tag the new merge commit |
+| Fails in "Run ci_post_clone.sh" with `tag ios-vX does not match MARKETING_VERSION` | the tag and `project.yml` disagree | delete both tags (`git push --delete origin vX ios-vX`), fix `MARKETING_VERSION` on `main`, tag again with both |
+| Fails in "Run ci_post_clone.sh" with `CHANGELOG.md is not current for ios-vX` | the release prep PR did not run `make changelog TAG="vX ios-vX"`, or a change was merged after it | follow the steps the error prints: delete both tags, prep again in a PR, tag the new merge commit with both |
 | Fails in "Run ci_post_clone.sh" with a download or `shasum` error, then a Homebrew error | GitHub or Homebrew unreachable from Xcode Cloud | re-run; if it persists, check `XCODEGEN_VERSION`/`XCODEGEN_SHA256` in the script against the release |
 | `xcodegen` errors in the post-clone log | `project.yml` does not generate | run `xcodegen generate` locally; the same error shows |
 | Post-clone script not run at all ("Could not find Sheepdog.xcodeproj") | the script is not executable or not at `ci_scripts/ci_post_clone.sh` | `git update-index --chmod=+x ios/ci_scripts/ci_post_clone.sh`, keep the directory in `ios/` next to `project.yml` and the generated project |
