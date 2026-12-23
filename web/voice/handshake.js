@@ -7,8 +7,6 @@
 export const PROTOCOL = 1;
 /** The oldest daemon protocol this page can work with. */
 export const MIN_DAEMON_PROTOCOL = 1;
-/** A daemon that has not answered client-ready by then is protocol 1. */
-export const HANDSHAKE_TIMEOUT_MS = 2000;
 /** The status reason a daemon refuses a too-old client with. */
 export const REASON_TOO_OLD = 'protocol_too_old';
 
@@ -25,8 +23,6 @@ export function clientReady() {
  * One connection's handshake. state:
  *   waiting       sent client-ready, nothing back yet
  *   ready         bot-ready arrived: protocol, features, daemonVersion
- *   legacy        an older daemon (no bot-ready within the timeout, or it
- *                 answered client-ready with "unknown type"): protocol 1
  *   rejected      the daemon refused this page as too old (reload it)
  *   daemon_old    the daemon's protocol is below MIN_DAEMON_PROTOCOL
  */
@@ -40,8 +36,7 @@ export class Handshake {
 
   /**
    * Feed one control message. Returns {consumed, close, message}:
-   * consumed — the page should not handle it further (an old daemon's
-   * "unknown type client-ready" error is not a problem to show); close —
+   * consumed — the page should not handle it further; close —
    * stop and do not reconnect; message — words for the user.
    */
   onMessage(m) {
@@ -53,14 +48,10 @@ export class Handshake {
       if (p < MIN_DAEMON_PROTOCOL) {
         this.state = 'daemon_old';
         this.protocol = p;
-        return { consumed: true, close: true, message: `The daemon speaks /ws protocol ${p}; this page needs ${MIN_DAEMON_PROTOCOL} or newer. Update the daemon.` };
+        return { consumed: true, close: true, message: 'The Sheepdog on your computer is too old for this page. Update it.' };
       }
       this.state = 'ready';
       this.protocol = Math.min(p, PROTOCOL);
-      return { consumed: true };
-    }
-    if (m.type === 'error' && this.state === 'waiting' && typeof m.message === 'string' && m.message.includes('client-ready')) {
-      this.legacy();
       return { consumed: true };
     }
     if (m.type === 'status' && m.voice === 'closed' && m.reason === REASON_TOO_OLD) {
@@ -70,22 +61,11 @@ export class Handshake {
     return { consumed: false };
   }
 
-  /** The timer ran out: a daemon that never answers is protocol 1. */
-  onTimeout() {
-    if (this.state === 'waiting') this.legacy();
-  }
-
-  legacy() {
-    this.state = 'legacy';
-    this.protocol = 1;
-  }
-
-  /** "1 (daemon 0.4.2)", "1 (older daemon)", for the stats panel. */
+  /** "1 (daemon 0.4.2)", for the stats panel. */
   describe() {
     switch (this.state) {
       case 'waiting': return 'waiting for bot-ready';
       case 'ready': return `${this.protocol}${this.daemonVersion ? ` (daemon ${this.daemonVersion})` : ''}`;
-      case 'legacy': return '1 (older daemon, no handshake)';
       case 'rejected': return 'refused: page too old';
       case 'daemon_old': return `daemon too old (${this.protocol})`;
       default: return this.state;

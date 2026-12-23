@@ -125,10 +125,6 @@ func runPairWith(ctx context.Context, args []string, in *prompter, stdout, stder
 			return 1
 		}
 	}
-	if p.Link != "" && len(p.Via) == 0 && *via != "" { // a daemon from before ?via=
-		fprintln(stderr, "The running sheepdog is older and cannot choose the address: run sheepdog restart, then try again.")
-		*via = ""
-	}
 	// A script, a pipe or the plugin's small window (--compact) is not asked.
 	asked := len(p.Via) > 0 && p.Link != "" && *via == "" && !*compact && in.tty != nil && stdoutIsTerminal(stdout)
 	if asked {

@@ -384,7 +384,6 @@ func TestPairAsksWhatThePhoneUses(t *testing.T) {
 		noTTY, pipe bool // stdin or stdout is not a terminal
 		ways        []string
 		trusted     bool
-		old         bool   // a daemon from before ?via=
 		asks        string // what the daemon was asked for the code
 		want        []string
 		not         string
@@ -398,8 +397,6 @@ func TestPairAsksWhatThePhoneUses(t *testing.T) {
 		{name: "--browser", args: []string{"--browser", "tailscale"}, ways: both, asks: "new=1 via=tailscale", want: []string{"Opens 100.101.102.103:7777"}, not: question},
 		{name: "--browser in a script", args: []string{"--browser", "lan"}, noTTY: true, pipe: true, ways: both, asks: "new=1 via=lan", want: []string{"Opens 192.168.1.20:7777"}, not: "Waiting"},
 		{name: "--browser wrong", args: []string{"--browser", "wifi"}, want: []string{"want lan, tailscale or here"}, not: "▀"},
-		{name: "an older daemon", typed: "2\n", old: true, asks: "new=1", want: []string{"in the Sheepdog app"}, not: question},
-		{name: "an older daemon, --browser", args: []string{"--browser", "lan"}, old: true, asks: "new=1", want: []string{"in the Sheepdog app", "sheepdog restart"}, not: "Opens"},
 		{name: "to a file", pipe: true, ways: both, asks: "new=1", want: []string{"in the Sheepdog app"}, not: question},
 		{name: "a script", noTTY: true, ways: both, asks: "new=1", want: []string{"in the Sheepdog app"}, not: question},
 		{name: "the plugin's window", args: []string{"--compact"}, ways: both, asks: "new=1", want: []string{"Works once"}, not: question},
@@ -423,11 +420,6 @@ func TestPairAsksWhatThePhoneUses(t *testing.T) {
 				resp := map[string]any{
 					"link": pair.Link(pair.LinkInfo{DaemonID: "d", Pin: "p", Code: "c", Addresses: twoAddrs, Host: front}), "expires": time.Now().Add(5 * time.Second), // so a missed phone fails soon
 					"addresses": twoAddrs, "opens": front, "trusted": tc.trusted, "via": tc.ways, "code_id": "now",
-				}
-				if tc.old {
-					for _, k := range []string{"opens", "trusted", "via", "code_id"} {
-						delete(resp, k)
-					}
 				}
 				_ = json.NewEncoder(w).Encode(resp)
 			}))

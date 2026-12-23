@@ -45,14 +45,6 @@ test("attention counts follow the daemon's group on every shared fixture case", 
   }
 });
 
-test("without attention (an older daemon) the state decides, and agrees with the fixture", () => {
-  for (const c of fixture.classify.filter((x) => !x.marks.error)) {
-    assert.deepEqual(attentionCounts({ agents: [{ state: c.state }] }), { ...none, [KEY[c.group]]: 1 }, c.name);
-  }
-  // A group the client does not know falls back to the state too.
-  assert.deepEqual(attentionCounts({ agents: [{ state: "blocked", attention: { group: "later" } }] }), { ...none, needsYou: 1 });
-});
-
 test("attention counts tolerate a state with no agents", () => {
   for (const state of [null, undefined, {}, { agents: null }, { agents: [] }]) assert.deepEqual(attentionCounts(state), none);
 });

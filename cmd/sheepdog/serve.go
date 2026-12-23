@@ -190,8 +190,7 @@ func runServe(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 	}
 
 	// One daemon per data dir (the lock), and a clear word when the port
-	// is held by a daemon that has no lock (an older sheepdog, another
-	// --data-dir) or by another program.
+	// is held by a daemon with another --data-dir or by another program.
 	lock, err := daemon.Acquire(cfg.DataDir)
 	if err != nil {
 		fprintf(stderr, "%v\n", err)
@@ -583,7 +582,7 @@ func portBusyMessage(ctx context.Context, cfg config.Config, configPath string) 
 	}
 	switch st, h := daemon.ProbePort(ctx, cfg.Web.Bind, port); st {
 	case daemon.PortSheepdog:
-		return fmt.Sprintf("sheepdog is already running (%s, version %s; it has no pid file in %s: started by an older sheepdog or with another --data-dir)", daemon.LocalURL(cfg.Web.Bind, port), h.Version, cfg.DataDir)
+		return fmt.Sprintf("sheepdog is already running (%s, version %s; it has no pid file in %s: started with another --data-dir)", daemon.LocalURL(cfg.Web.Bind, port), h.Version, cfg.DataDir)
 	case daemon.PortOther:
 		return fmt.Sprintf("port %d is in use by another program, so sheepdog cannot listen on %s.\nFind it with: lsof -nP -iTCP:%d -sTCP:LISTEN\nOr give sheepdog another port: %s", port, daemon.LocalURL(cfg.Web.Bind, port), port, otherPort(configPath, port))
 	}

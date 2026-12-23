@@ -5,7 +5,7 @@
 // (dev/reference/ws-contract.md). Vanilla JS module, no build step.
 
 import { AEC_HINT, aecStatus, aecWarn, isMobile } from './aec.js';
-import { Handshake, clientReady, HANDSHAKE_TIMEOUT_MS } from './handshake.js';
+import { Handshake, clientReady } from './handshake.js';
 import { visibilityMessage, cardsEnabled, cardBodyHTML, cardLabel } from './cards.js';
 import { onThisComputer, parsePairing, isAppleMobile, appLink, homeText, pastedLink, pairHere, signIn, renewSession, classifyWsClose, keyStore, MSG } from './pairing.js';
 import { createWakeController, createPingTracker } from './wake.js';
@@ -74,7 +74,6 @@ const state = {
   pongMs: null,
   // The /ws protocol handshake of the current connection (handshake.js).
   handshake: null,
-  handshakeTimer: 0,
 
   appState: null,
   seenAt: 0, // when appState was read
@@ -432,18 +431,12 @@ function openWS() {
     state.reconnectDelay = RECONNECT_MIN_MS;
     // client-ready goes first, before anything else on the connection
     // (dev/reference/ws-contract.md "Protocol version and handshake"); nothing
-    // waits for bot-ready — an older daemon never sends one.
+    // waits for bot-ready.
     state.handshake = new Handshake();
     state.cardsOn = false;
     state.uplinkSeq = 0;
     state.pongMs = null;
     send({ ...clientReady(), mono_ms: monoNow() });
-    clearTimeout(state.handshakeTimer);
-    state.handshakeTimer = setTimeout(() => {
-      if (state.ws !== ws || !state.handshake) return;
-      state.handshake.onTimeout();
-      render();
-    }, HANDSHAKE_TIMEOUT_MS);
     // Reconnecting clients start unmuted and ungated on the daemon (contract).
     if (state.muted) send({ type: 'mute', on: true });
     if (state.gate.on) send({ type: 'silence', on: true, seq: state.uplinkSeq, mono_ms: monoNow() });
@@ -468,7 +461,6 @@ function openWS() {
     callLost();
     stopPing();
     wakeController.reset();
-    clearTimeout(state.handshakeTimer);
     console.log(`[voice] ws closed code=${e.code} reason=${JSON.stringify(e.reason)}`);
     const next = classifyWsClose({
       code: e.code,
@@ -538,7 +530,6 @@ function dropAndReconnect(sock) {
   clearTimeout(state.reconnectTimer);
   state.reconnectTimer = 0;
   stopPing();
-  clearTimeout(state.handshakeTimer);
   if (state.ws === sock) state.ws = null;
   letGo();
   callLost();

@@ -93,7 +93,7 @@ at all it is the free trial, or no voice when no key is found either and no Shee
 
 | Flag | Meaning |
 |---|---|
-| `--card ID` | Starting point: `none` (no voice, no key), `free`, `recommended` (DeepSeek), `opus` (Claude, now Sonnet 5.6) or `custom`; `cost` is an older name for `recommended`. |
+| `--card ID` | Starting point: `none` (no voice, no key), `free`, `recommended` (DeepSeek), `opus` (Claude, now Sonnet 5.6) or `custom`. |
 | `--voice ID` | `gemini` (AI Studio), `vertex` or `openai` (GPT-Live). |
 | `--voice-model ID`, `--voice-name NAME` | The voice's Live model and voice; the configured ones by default. |
 | `--orchestrator ID` | `anthropic`, `gemini`, `deepseek`, `vertex`, `openrouter`, `openai`, `ollama`, `lmstudio` or `other` (`compat` is the same). |

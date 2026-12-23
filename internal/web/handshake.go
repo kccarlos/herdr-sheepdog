@@ -179,8 +179,8 @@ func (c *client) checkProtocol(protocol int) bool {
 		return true
 	}
 	c.enqueue(controlFrame(wsproto.Error(fmt.Sprintf(
-		"This app speaks /ws protocol %d; the daemon (version %s) needs protocol %d or newer. Update the app.",
-		protocol, c.h.s.deps.Version, min))))
+		"This app is too old for the Sheepdog on your computer (version %s). Update the app.",
+		c.h.s.deps.Version))))
 	c.enqueue(controlFrame(c.h.closedStatus(wsproto.ReasonProtocolTooOld)))
 	c.closeAfterFlush(websocket.StatusCode(wsproto.CloseProtocolUnsupported),
 		fmt.Sprintf("update the app: /ws protocol %d < %d", protocol, min))
