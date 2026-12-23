@@ -1,6 +1,7 @@
 package brain
 
 import (
+	"cmp"
 	"fmt"
 	"sort"
 	"strings"
@@ -276,7 +277,7 @@ func renderRoster(agents []AgentInfo, now time.Time) string {
 			if len(p.Options) > 0 {
 				var opts []string
 				for i, o := range p.Options {
-					opt := fmt.Sprintf("%d %q -> keys %v", i+1, clipText(o.Label, rosterOptionRunes), o.Keys)
+					opt := fmt.Sprintf("%d %q -> keys %v", cmp.Or(o.Number, i+1), clipText(o.Label, rosterOptionRunes), o.Keys)
 					if o.Meta {
 						opt += " (a free-text entry, not an answer: never offer it)"
 					}

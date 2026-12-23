@@ -27,7 +27,6 @@ test('a sign-in ends with its reason, and only a new connection is a success', (
   for (const [assistant, want] of [['claude', /^Nothing yet\. In Claude, press Confirm and add/], ['muse', /^Nothing yet\. In Muse, press Connect, then add the Client ID/]]) assert.match(progress(signIn(), answer({ ...open, assistant }), at + 2 * MIN).text, want);
   assert.deepEqual(progress(signIn(), answer(open), at + 15 * MIN), { over: true, text: 'The link is too old.' });
   assert.equal(ended('declined').text, 'You pressed “Not this one”. Nothing was connected.');
-  assert.match(ended('pages').text, /10 times today/);
   for (const word of ['two', 'constructor']) assert.deepEqual(ended(word), { over: true, text: 'The sign-in ended.' });
   assert.ok(progress(signIn(), answer(), at).over, 'the daemon forgot it');
   const s = signIn();

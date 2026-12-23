@@ -360,8 +360,8 @@ func (s *Supervisor) windowAnswer(paneID string, keys []string) (string, int, bo
 		if o.Meta {
 			continue
 		}
-		if slices.Equal(o.Keys, keys) || (len(keys) == 1 && keys[0] == strconv.Itoa(i+1)) {
-			return p.ID, i + 1, true
+		if slices.Equal(o.Keys, keys) || (len(keys) == 1 && keys[0] == strconv.Itoa(p.Num(i))) {
+			return p.ID, p.Num(i), true
 		}
 	}
 	return "", 0, false

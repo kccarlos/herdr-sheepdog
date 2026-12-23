@@ -130,7 +130,8 @@ func NewGenaiModel(key string, log logging.Logger) (*GenaiModel, error) {
 		log = logging.NopLogger{}
 	}
 	return &GenaiModel{key: key, log: log, provider: ProviderGemini, newClient: func(ctx context.Context, key string) (*genai.Client, error) {
-		return genai.NewClient(ctx, &genai.ClientConfig{APIKey: key, Backend: genai.BackendGeminiAPI})
+		// v1, the SDK's default since 1.79, leaves the preview models out.
+		return genai.NewClient(ctx, &genai.ClientConfig{APIKey: key, Backend: genai.BackendGeminiAPI, HTTPOptions: genai.HTTPOptions{APIVersion: "v1beta"}})
 	}}, nil
 }
 
