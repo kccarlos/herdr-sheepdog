@@ -35,10 +35,10 @@ import changes  # noqa: E402
 SITE = os.path.join(ROOT, "site")
 REPO = "kccarlos/herdr-sheepdog"
 BASE_URL = "https://kccarlos.github.io/herdr-sheepdog/"
-# The oldest release a deploy may show: v0.1.43, the first with the shared gateway open to
-# Claude, Grok and Muse, which the front page shows as working.
+# The oldest release a deploy may show: v0.2.26, the first with the shared gateway, which the
+# front page shows as working. It follows v0.1.42: the daemon, Mac and iOS now share one number.
 # PR builds use --preview from older tags.
-DEPLOY_FLOOR = "v0.1.43"
+DEPLOY_FLOOR = "v0.2.26"
 # The four doors: one page each at /start/<machine>/, all from templates/start.html.
 MACHINES = ["mac-app", "mac-terminal", "linux", "server"]
 VARIANTS = MACHINES + ["lost", "factory"]  # the pages a "key.<page>" string may name

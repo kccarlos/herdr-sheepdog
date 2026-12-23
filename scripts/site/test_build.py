@@ -273,8 +273,10 @@ class FloorTest(unittest.TestCase):
             ("v0.1.36", False, True),
             ("v0.1.41", False, True),
             ("v0.1.42", False, True),
-            ("v0.1.43", False, False),
-            ("v0.2.0", False, False),
+            ("v0.2.9", False, True),
+            ("v0.2.25", False, True),
+            ("v0.2.26", False, False),
+            ("v0.10.0", False, False),
             ("v0.1.36", True, False),
         ]
         for tag, preview, refused in cases:
