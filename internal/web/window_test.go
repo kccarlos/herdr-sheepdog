@@ -304,8 +304,10 @@ func TestAgentInputEnterIsAPlainKey(t *testing.T) {
 }
 
 func TestTerminalTypingStatusConflict(t *testing.T) {
-	if got := windowStatus(supervisor.ErrTerminalTyping); got != http.StatusConflict {
-		t.Fatalf("status = %d", got)
+	for _, err := range []error{supervisor.ErrTerminalTyping, supervisor.ErrNoInputLine} {
+		if got := windowStatus(err); got != http.StatusConflict {
+			t.Errorf("%v: status = %d, want 409", err, got)
+		}
 	}
 }
 

@@ -217,11 +217,13 @@ func (s *Supervisor) mentionedIn(spoken string) {
 // under the cursor.
 func (s *Supervisor) sendInstruction(ctx context.Context, row state.Agent, text, echo string) (voice.ToolResult, error) {
 	alias := aliasOr(state.Say(row))
-	if res, err, blocked := s.menuOnScreen(ctx, row); blocked {
-		return res, err
-	}
+	// Looked at with the pane lock held: another send can hold it for 30 s.
 	ps := s.paneSend(row.PaneID)
 	ps.Lock()
+	if res, err, blocked := s.menuOnScreen(ctx, row); blocked {
+		ps.Unlock()
+		return res, err
+	}
 	if err := s.checkTypedInput(ctx, row.PaneID); err != nil {
 		ps.Unlock()
 		return voice.ToolResult{Spoken: "The terminal may have text being typed. Finish or clear it before sending; nothing was sent.", Scheduling: voice.UrgencyInterrupt}, err
@@ -438,11 +440,10 @@ func (s *Supervisor) menuOf(ctx context.Context, row state.Agent) (herdr.Prompt,
 	if prompt, open := herdr.OpenMenu(read.Text); err == nil && open {
 		return prompt, ErrMenuOnScreen
 	}
-	takes := err == nil && herdr.TakesText(read.Text)
-	if row.State == herdr.StateBlocked && err == nil && !takes {
-		return herdr.Prompt{}, herdr.ErrAgentBlocked // herdr-core refuses only what reported its state
+	if err == nil && herdr.BoxAsks(read.Text) {
+		return herdr.Prompt{}, herdr.ErrAgentBlocked // whatever state is known: herdr's own refusal needs a reported one
 	}
-	if known := row.State != "" && row.State != herdr.StateUnknown; known || takes {
+	if known := row.State != "" && row.State != herdr.StateUnknown; known || err == nil && herdr.TakesText(read.Text) {
 		return herdr.Prompt{}, nil
 	}
 	return herdr.Prompt{}, ErrNoInputLine
