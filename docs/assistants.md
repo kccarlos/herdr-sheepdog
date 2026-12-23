@@ -41,7 +41,8 @@ allows one custom connector. On Team or Enterprise, an Owner must add it.
 ### Grok and Grok Bot
 
 You add it once, on grok.com. Grok's chats and Grok Bot on the web both use it; you
-need no app.
+need no app. A free account is enough on grok.com. Grok Bot needs an X Subscription:
+Premium, Super or Ultra. On Business or Enterprise, an admin must allow it first.
 
 1. On the sign-in page, press **Continue** and copy the address.
 2. On grok.com, open the settings, then **Connect Apps**. At the bottom, press
