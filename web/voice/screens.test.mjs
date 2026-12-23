@@ -112,3 +112,11 @@ test('what is drawn anew stays as far down as it was read', () => {
   put(el, () => '<p>picked</p>');
   assert.deepEqual([html, el.scrollTop], ['<p>picked</p>', 240]);
 });
+
+test('a question says who asks once, and its answers show no marks of code', () => {
+  const q = { id: 'q', agent: 'auth-fix', summary: 'auth-fix asks to run npm test.', options: [{ index: 1, label: 'Yes, and allow `npm test`' }] };
+  const html = questionCard({ pending: q, phase: 'open' });
+  assert.match(html, /<p class="t">Run npm test\.<\/p>/);
+  assert.match(html, /Yes, and allow npm test</);
+  assert.match(questionCard({ pending: { ...q, summary: 'Merge it?' }, phase: 'open' }), /<p class="t">Merge it\?<\/p>/);
+});

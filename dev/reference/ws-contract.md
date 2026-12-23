@@ -1440,7 +1440,8 @@ A `Space` is `{"id", "name", "path", "git", "repo"?, "branch"?,
 - `agents` are the space's tracked agents with their spoken `name`;
   `shells` are its panes with no agent.
 - **Folders** are the folders directly inside `supervisor.project_roots`
-  that no space works in yet: where a new space can open.
+  that no space works in yet, and the git repositories of terminals that no
+  space lists (started with plain `hc run`): where a new space can open.
 - **Kinds** are the agent kinds herdr supports (its agent manifests,
   `server.agent_manifests`) whose executable is on the daemon's PATH, in
   herdr's order, each with the `name` the user hears ("agy",
@@ -2098,12 +2099,14 @@ the single source of truth for factory JSON shapes.
 started is the plan's title, and `plan` is the plan's id (left out when no plan
 gave the goal); a start with that title means the plan's whole goal. The entry also includes `folder` when known,
 `coordinator_pane` when the coordinator has a live pane, and `alert` when
-one is open. The alert has `kind`, `cause`, and an optional `fix`. The
+one is open. `blocked: true` marks a running project of which no agent runs and
+whose alert (`no_pool`, `disk` or `consent_prompt`) lets none start: clients say
+that instead of running. The alert has `kind`, `cause`, and an optional `fix`. The
 stopping alert wins, then the first `agents_down` alert by key, then the
 first remaining alert by key. It also includes `goal_undelivered: true` when
 a running project's current new goal has no queued or in-flight delivery and
 no handling evidence in the current generation. The project view shares
-`name`, `goal`, `plan`, `coordinator_pane`, `alert` and `goal_undelivered` with
+`name`, `goal`, `plan`, `coordinator_pane`, `alert`, `blocked` and `goal_undelivered` with
 this entry.
 The name comes from the last
 part of the folder path and falls back to the id when there is no folder.

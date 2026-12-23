@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -163,12 +164,18 @@ func (s *Supervisor) Spaces(ctx context.Context) (SpacesView, error) {
 		out.Spaces = append(out.Spaces, sp)
 	}
 	for _, d := range s.spawnDirsIn(snap, access) {
-		if d.Pane != "" || taken[d.Path] {
+		// A folder an agent runs in counts only when no space lists that agent
+		// (started with plain hc run), and only as a git repository: a shell
+		// may sit anywhere.
+		if taken[d.Path] || slices.ContainsFunc(snap.Panes, func(p herdr.PaneInfo) bool { return p.PaneID == d.Pane && p.WorkspaceID != "" }) {
 			continue
 		}
 		git := false
 		if access.OK(d.Path) {
 			_, git = herdr.GitInfo(d.Path)
+		}
+		if d.Pane != "" && !git {
+			continue
 		}
 		out.Folders = append(out.Folders, Folder{Name: d.Name, Path: d.Path, Git: git})
 	}

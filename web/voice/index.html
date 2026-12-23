@@ -35,7 +35,13 @@ if (new URLSearchParams(location.search).get('dev') === '1') {
   <div class="row hidden" id="auth-choice">
     <a id="auth-app" class="button primary" href="#">Open in the Sheepdog app</a>
     <button id="auth-browser">Use in this browser</button>
+    <button id="auth-copy">Copy for the Home Screen app</button>
   </div>
+  <form id="auth-paste" hidden>
+    <label for="auth-link">Paste a pairing link</label>
+    <input id="auth-link" type="url" autocomplete="off" required>
+    <button class="pill2">Pair</button>
+  </form>
   <button id="auth-start" class="primary hidden">Start</button>
 </section>
 

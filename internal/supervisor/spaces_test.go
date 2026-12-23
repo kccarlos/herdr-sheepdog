@@ -65,6 +65,39 @@ func TestSpacesListsSpacesFoldersAndKinds(t *testing.T) {
 	}
 }
 
+// An agent started with plain hc run is in no space: its repository is a free
+// folder. A shell somewhere else, and a space's second folder, are not.
+func TestSpacesListsTheRepositoryOfAnAgentInNoSpace(t *testing.T) {
+	w := spacesWorld(t)
+	dir := t.TempDir()
+	repo, home, inSpace := filepath.Join(dir, "shop"), filepath.Join(dir, "home"), filepath.Join(dir, "lib")
+	for _, d := range []string{repo, inSpace} {
+		if err := os.MkdirAll(filepath.Join(d, ".git"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(d, ".git", "HEAD"), []byte("ref: refs/heads/main\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Mkdir(home, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	w.srv.SetPane(herdr.PaneInfo{PaneID: "hc:a1", Cwd: repo, Agent: "codex"})
+	w.srv.SetPane(herdr.PaneInfo{PaneID: "hc:s1", Cwd: home})
+	w.srv.SetPane(herdr.PaneInfo{PaneID: "w3:p3", WorkspaceID: "w3", Cwd: inSpace})
+	v, err := w.sup.Spaces(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, f := range v.Folders {
+		names = append(names, f.Name)
+	}
+	if strings.Join(names, " ") != "shop app" || !v.Folders[0].Git {
+		t.Errorf("folders = %+v", v.Folders)
+	}
+}
+
 // A space's folder is the path GET /api/spaces lists; an unknown space is
 // ErrNoSuchSpace.
 func TestSpaceFolder(t *testing.T) {

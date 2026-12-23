@@ -49,7 +49,7 @@ function projectCardHTML(pr, needs) {
   return `<a class="card ov-card${n ? ' needs' : ''}" href="#${esc(enc(pr.id))}" data-ov-proj="${esc(pr.id)}" aria-label="${esc(aria)}">` +
     `<div class="ov-top"><span class="mono muted small">${esc(name)}</span>${n ? `<span class="ov-needs">needs you: ${n}</span>` : ''}</div>` +
     `<span class="ov-goal">${esc(title)}</span>` +
-    `<div class="ov-foot"><span class="pill"><span class="dot ${ST_DOT[st] || 'idle'}" aria-hidden="true"></span>${esc(st)}</span>` +
+    `<div class="ov-foot"><span class="pill"><span class="dot ${ST_DOT[st] || 'idle'}" aria-hidden="true"></span>${esc(pr.blocked ? "can't start" : st)}</span>` +
     `<span class="small muted">${esc(prog)}</span></div></a>`;
 }
 

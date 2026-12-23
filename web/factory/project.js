@@ -94,7 +94,7 @@ export function renderProjectActionsHTML(project, ui = {}) {
   if (ui.error && (ui.checks || ui.mode !== 'newgoal')) extra += ` <p class="ask-err" role="alert">${ERR_ICO}<span>${esc(ui.error)}</span></p>`;
   if (Array.isArray(ui.checks) && ui.checks.length) extra += ' ' + renderChecksHTML(ui.checks, { noSummary: true, copied: ui.copied });
   if (ui.pairState?.pending?.kind === 'project' && ui.pairState.pending.project === project?.id) extra += ' ' + pairBoxHTML(ui.pairState, 'pair-code-pa');
-  return `<section class="proj-bar" aria-label="This project"><div class="pa-st"><span class="pill"><span class="dot ${ST_DOT[st] || 'idle'}" aria-hidden="true"></span>${esc(st)}</span>${note ? ` <span class="small muted">${note}</span>` : ''}</div>${undelHTML} <div class="ask-opts">${btns}</div>${extra}</section>`;
+  return `<section class="proj-bar" aria-label="This project"><div class="pa-st"><span class="pill"><span class="dot ${ST_DOT[st] || 'idle'}" aria-hidden="true"></span>${esc(project?.blocked ? "can't start" : st)}</span>${note ? ` <span class="small muted">${note}</span>` : ''}</div>${project?.alert?.cause ? ` <p class="pa-warn" role="status">${ERR_ICO}<span>${esc(project.alert.cause)}${project.alert.fix ? `. To fix it: ${esc(project.alert.fix)}` : ''}</span></p>` : ''}${undelHTML} <div class="ask-opts">${btns}</div>${extra}</section>`;
 }
 
 export function renderNewProjectHTML(rows, ui = {}) {

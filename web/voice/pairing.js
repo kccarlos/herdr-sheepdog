@@ -17,6 +17,13 @@ export function parsePairing(hash) {
   return p;
 }
 
+// pastedLink reads a pairing link the user pasted: {hash} to open, or {message}.
+export function pastedLink(text, daemonId) {
+  const hash = String(text).trim().replace(/^[^#]*/, ''), p = parsePairing(hash);
+  if (!p) return { message: MSG.notLink };
+  return daemonId && p.daemonId !== daemonId ? { message: MSG.other } : { hash };
+}
+
 // isAppleMobile reports an iPhone or iPad browser, where the page offers
 // the app first (an iPad in desktop mode reports a Mac with touch).
 export function isAppleMobile(ua, touchPoints) {
@@ -71,6 +78,10 @@ export function b64url(bytes) {
 export const MSG = {
   used: 'This code was already used or has expired. Open the setup page on your computer and scan the new code.',
   pair: 'Show the pairing code on your computer (its setup page, or sheepdog pair) and scan it with this device\'s camera.',
+  home: 'This app keeps its own pairing. Scan the pairing code with the camera, tap Copy for the Home Screen app, then come back and paste the link here.',
+  notLink: 'That is not a pairing link. Show a new code on your computer and copy its link.',
+  other: 'That link is for another computer.',
+  copied: 'Now open Sheepdog on the Home Screen and paste the link there.',
   revoked: 'This browser was removed on your computer. Scan the pairing code again to reconnect.',
 };
 
