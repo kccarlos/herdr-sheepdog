@@ -319,6 +319,7 @@ form.ask { display: grid; gap: 12px; padding: 16px; }
 @media (min-width: 720px) and (min-height: 600px) and (hover: hover) and (pointer: fine) {
   .hints { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 10px; font-size: .75rem; color: var(--muted); }
   .hints kbd { display: inline-block; margin-right: 3px; }
+  .app:not(:has(#agent-live:focus-within)) .hints .out, .app:has(#agent-live:focus-within) .hints :not(.out, kbd) { display: none; }
 }
 /* A phone keeps the hover look on what was tapped, or on what comes in its place. */
 @media (hover: hover) {

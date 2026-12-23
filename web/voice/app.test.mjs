@@ -1198,6 +1198,8 @@ async function atLive(t, open) {
 }
 
 test('with a real herdr the terminal is live: keys go into it, and it is let go when nobody looks', async (t) => {
+  let onKey, focused;
+  t.mock.method(Terminal.prototype, 'attachCustomKeyEventHandler', (f) => { onKey = f; });
   const page = await atLive(t, () => {});
   const s = page.sockets.at(-1), told = (type, m) => s.onmessage({ data: JSON.stringify({ type, ch: 1, ...m }) });
   s.onopen();
@@ -1207,6 +1209,9 @@ test('with a real herdr the terminal is live: keys go into it, and it is let go 
   told('term-opened', { cols: 80, rows: 24 });
   page.net.tick();
   assert.deepEqual([page.els['agent-keys'].disabled, page.els['agent-term'].hidden, page.els['agent-live'].hidden, page.els['agent-trouble'].hidden], [false, true, false, true]);
+  page.els['agent-keys'].querySelector = () => ({ focus() { focused = 'keys'; } });
+  onKey({ type: 'keydown', key: 'Enter', ctrlKey: true, shiftKey: true, preventDefault() {} });
+  assert.equal(focused, 'keys', 'a keyboard alone could not leave');
   s.send = (m) => { s.last = m; };
   page.click({ key: 'esc' });
   assert.deepEqual([...s.last], [2, 0, 1, 27]);
