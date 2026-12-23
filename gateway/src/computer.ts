@@ -197,7 +197,7 @@ export class Computer extends DurableObject<Env> {
       const { oauth, items } = await this.grants();
       const grant = items.find((g) => (g.metadata as Connection).id === connection);
       if (grant) await oauth.revokeGrant(grant.id, this.ctx.id.name!);
-      if (!this.store.sweep()) await this.ctx.storage.deleteAll(); // the alarm too
+      await this.cleanUpLater(); // not at once: a call under way may still write a row
       return !!grant;
     });
   }

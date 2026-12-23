@@ -518,7 +518,7 @@ it("sweeps what ended and names the earliest end of the rest, in whatever order 
   });
 });
 
-it("Disconnect of one assistant leaves the other connected; the last takes the alarm along, and the computer can connect again", async () => {
+it("Disconnect of one assistant leaves the other connected; after the last the object empties itself within a day, and the computer can connect again", async () => {
   await signIn();
   use("grok");
   const grok = await signIn();
@@ -529,8 +529,31 @@ it("Disconnect of one assistant leaves the other connected; the last takes the a
   await runDurableObjectAlarm(computer());
   const [{ id: connection }] = await computer().connections();
   expect(await computer().disconnect(connection)).toBe(true);
-  expect(await runInDurableObject(computer(), async (_, s) => [[...s.storage.kv.list()], await s.storage.getAlarm()])).toEqual([[], null]);
+  const alarm = () => runInDurableObject(computer(), (_, s) => s.storage.getAlarm());
+  expect((await alarm())! - Date.now()).toBeLessThanOrEqual(86_400_000); // it was 89 days away
+  later(86_401);
+  await runDurableObjectAlarm(computer());
+  expect([await kept(), await alarm()]).toEqual(["[]", null]);
   expect((await call((await signIn()).access_token)).status).toBe(200);
+});
+
+it("a call under way while the last assistant is disconnected leaves no row that nothing cleans up", async () => {
+  use("muse", 1); // no client document is kept: only the connection and a token are left
+  let t = await signIn();
+  later(3000);
+  t = tokens(await renew(t.refresh_token)); // near the end of the hour's count
+  later(1000); // the count and the request are over, the token is not
+  const held = hold("decrypt");
+  const late = call(t.access_token);
+  await held.reached; // its token was read, and nothing is counted yet
+  const [{ id: connection }] = await computer().connections();
+  expect(await computer().disconnect(connection)).toBe(true);
+  await held.release();
+  await late;
+  expect(await keys()).toContain("minute:" + connection);
+  later(86_401);
+  expect(await runDurableObjectAlarm(computer())).toBe(true);
+  expect(await kept()).toBe("[]");
 });
 
 each("a connection ends after 90 unused days, a renewal starts them again, and then nothing is left", async () => {
