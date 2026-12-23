@@ -236,7 +236,7 @@ The setup page (loopback only) and `sheepdog pair` show it. Each showing
 makes a fresh enroll code; showing a new one invalidates the previous one.
 
 ```
-https://100.101.102.103:7777/voice#pair=1&d=<daemon id>&n=<computer name>&k=<pin>&e=<enroll code>&u=100.101.102.103:7777&u=192.168.1.20:7777
+https://100.101.102.103:7777/voice#pair=1&d=<daemon id>&n=<computer name>&k=<pin>&e=<enroll code>&u=100.101.102.103:7777&u=192.168.1.20:7777&x=<expiry>
 ```
 
 - It is an `https://` link to `/voice`, so a phone camera or an Android
@@ -252,7 +252,8 @@ https://100.101.102.103:7777/voice#pair=1&d=<daemon id>&n=<computer name>&k=<pin
 - `e`: the one-time **enroll code**, 16 random bytes. It works once and
   expires 10 minutes after the QR is shown. The setup page shows the
   countdown and a "New code" button; `sheepdog pair` prints the expiry
-  time.
+  time. `x` is that time in Unix seconds, for the page a camera opens; the
+  daemon does not trust it.
 
 #### 4.1.1 Phone or iPad
 
@@ -286,9 +287,12 @@ The user sees what they see today: scan, a moment, connected.
    The browser opens `https://<address>:7777/voice#pair=…` and warns once
    about the certificate, unless the `*.ts.net` switch is on.
 2. The page reads the fragment, then removes it from the address bar
-   (`history.replaceState`) so it does not stay in history.
+   (`history.replaceState`) so it does not stay in history. While step 3
+   asks, it stays, at most until the code expires: iOS may drop the page
+   while the person gets the app, and loads it again after.
 3. On an iPhone or iPad (from the user agent), it stops here and shows
-   two buttons: **Open in the Sheepdog app** and **Use in this browser**.
+   two choices: **Use in this browser** and **Open in the Sheepdog app**,
+   with the TestFlight link and how long the code still works.
    The code is burnt only by whichever enrolls, so handing it to the app
    works. A self-hosted IP address cannot use Universal Links, so the app
    cannot take the link before Safari does. Other platforms go straight
@@ -302,6 +306,10 @@ The user sees what they see today: scan, a moment, connected.
 6. It signs a challenge and receives its session cookie (section 5), then
    shows the voice page.
 7. The daemon sends the new-device push to every other device.
+
+A browser that is not paired can also scan the QR itself
+(`web/voice/scan.js`): the camera's pictures stay in the page, only this
+computer's link is taken, it is never opened, and its code goes to step 5.
 
 There is no 6-digit code, no request waiting for approval and no phone
 approving a browser.

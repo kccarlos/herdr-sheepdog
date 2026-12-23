@@ -877,15 +877,18 @@ encryption").
 
 ### Browser pairing
 
-`/voice` opened with a pairing fragment removes it from the address bar
-(`history.replaceState`), then:
+`/voice` opened with a pairing fragment:
 
-- on an iPhone or iPad offers **Open in the Sheepdog app**
-  (`sheepdog://pair#<the same fragment>`) and **Use in this browser**; the
-  code is used only by whichever enrolls;
+- on an iPhone or iPad offers **Use in this browser** and **Open in the
+  Sheepdog app** (`sheepdog://pair#<the same fragment>`), with the TestFlight
+  link; the code is used only by whichever enrolls. `x` in the fragment (Unix
+  seconds) says how long that is possible. The fragment stays in the address
+  bar until the browser is chosen or `x` has passed, because iOS may load the
+  page again when the person comes back from TestFlight;
 - elsewhere, or after "Use in this browser", makes a non-extractable
   WebCrypto P-256 key, enrolls it (`kind: "browser"`, a name such as
-  "Android · Chrome"), keeps it in IndexedDB keyed by daemon id, and signs
+  "Android · Chrome"), removes the fragment
+  from the address bar (`history.replaceState`), keeps it in IndexedDB keyed by daemon id, and signs
   in for the session cookie (`web/voice/pairing.js`).
 
 A browser on a later visit that gets a `401` signs a new challenge with

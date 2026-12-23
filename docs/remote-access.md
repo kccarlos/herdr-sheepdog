@@ -27,13 +27,16 @@ sheepdog pair
 
 While phone access is off, `sheepdog pair` asks what to pair. Choose a phone, and
 it asks to turn phone access on (Enter means no); a yes restarts sheepdog, ending
-a voice conversation. Both ask what you will use on the phone:
+a voice conversation. Then scan the code, and choose on the phone:
 
-| You choose | Works | How |
-|---|---|---|
-| **Sheepdog app** (iPhone, iPad) | On your Wi-Fi, and away with Tailscale | Scan the code in the [app](phone.md#pair) |
-| **Phone's browser**, **Same Wi-Fi** | Only on this Wi-Fi | Point the camera at the code and open the link |
-| **Phone's browser**, **Anywhere, with Tailscale** | At home and away | The same, with Tailscale on the phone too |
+- **Have the Sheepdog app** (iPhone, iPad)? Scan the code [in the app](phone.md#pair).
+  It pairs at once and tries every address: on your Wi-Fi, and away with Tailscale.
+- **If not, point the phone's camera at it** and open the link. On an iPhone or iPad
+  the page asks whether to use the browser or to get the app; elsewhere the browser
+  goes straight on.
+
+A browser opens one address. With Wi-Fi and Tailscale on this computer you are asked
+which: **on this Wi-Fi**, or **anywhere, with Tailscale** on the phone too.
 
 The browser warns you, because the certificate is sheepdog's own: accept it
 ([steps for each browser](browser.md#open-it)). The setup page then names the

@@ -65,7 +65,7 @@ you changed `web.port`.
 | No microphone prompt, or the browser blocks the microphone | On a Mac: System Settings, Privacy & Security, Microphone, then turn on your browser. Browsers ask per address, so `127.0.0.1:7777` and `localhost:7777` are separate. The microphone works only on `localhost`, `127.0.0.1` or an https address. |
 | A quiet microphone is cut off | The page has a room-noise gate. Open `/voice?gate=off` to turn it off, or `/voice?gate_floor=0.008` to lower its floor. |
 | The voice page says "There is no voice key yet" | Run `sheepdog setup` and save a key. |
-| "Pair this browser" or "Scan the pairing code again" | Show a new pairing code on the computer and scan it ([browser.md](browser.md#open-it)). |
+| "Pair this browser" or "Scan the pairing code again" | Show a new pairing code on the computer and press **Scan the code** ([browser.md](browser.md#open-it)). |
 
 ## iPhone and iPad app
 

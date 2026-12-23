@@ -2,6 +2,7 @@ package web
 
 import (
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"net/url"
@@ -66,6 +67,9 @@ func TestPairAllInterfaces(t *testing.T) {
 	}
 	if len(in.Addresses) != 2 || pair.HostPort(in.Addresses[0].URL) != "100.101.102.103:"+port || pair.HostPort(in.Addresses[1].URL) != "192.168.1.20:"+port {
 		t.Errorf("addresses = %+v", in.Addresses)
+	}
+	if !strings.HasSuffix(resp.Link, fmt.Sprintf("&x=%d", resp.Expires.Unix())) {
+		t.Errorf("the link does not say when the code expires: %s", resp.Link)
 	}
 	if !strings.HasPrefix(resp.Link, "https://100.101.102.103:"+port+"/voice#pair=1&") {
 		t.Errorf("link = %s", resp.Link)

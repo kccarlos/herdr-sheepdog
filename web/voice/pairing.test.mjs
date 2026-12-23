@@ -1,6 +1,7 @@
 // Unit tests for browser pairing: `make test-web`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { webcrypto } from 'node:crypto';
 import { onThisComputer, parsePairing, isAppleMobile, deviceName, appLink, signedText, enroll, homeText, pastedLink, signIn, renewSession, classifyWsClose, MSG } from './pairing.js';
 
@@ -8,10 +9,15 @@ const hash = '#pair=1&d=DAEMONID&e=c0de&k=PIN&n=Studio+Mac+%26+co&u=100.101.102.
 
 test('the fragment is read, and anything else is not a pairing link', () => {
   const p = parsePairing(hash);
-  assert.deepEqual(p, { daemonId: 'DAEMONID', name: 'Studio Mac & co', pin: 'PIN', code: 'c0de', addresses: ['100.101.102.103:7777', '192.168.1.20:7777'] });
+  assert.deepEqual(p, { daemonId: 'DAEMONID', name: 'Studio Mac & co', pin: 'PIN', code: 'c0de', addresses: ['100.101.102.103:7777', '192.168.1.20:7777'], expires: 0 });
   assert.equal(parsePairing(''), null);
   assert.equal(parsePairing('#foo=1'), null);
   assert.equal(parsePairing('#pair=1&d=x'), null);
+});
+
+test('the link the daemon makes now is read, as the app reads it', () => {
+  const link = readFileSync(new URL('../../testdata/pair/link.txt', import.meta.url), 'utf8');
+  assert.deepEqual(parsePairing(pastedLink(link, 'AAAAAAAAAAAAAAAAAAAAAA').hash), { daemonId: 'AAAAAAAAAAAAAAAAAAAAAA', name: 'Studio Mac & co', pin: 'pin_-x', code: 'c0de', addresses: ['100.101.102.103:7777', '192.168.1.20:7777'], expires: 1798070400 });
 });
 
 test('iPhone and iPad are offered the app first; the name comes from the browser', () => {
@@ -80,7 +86,7 @@ test('a used or expired code says so', async () => {
   const store = memStore();
   const r = await enroll(parsePairing(hash), { fetch: d.fetch, subtle: webcrypto.subtle, ua: '', touch: 0, ...store });
   assert.deepEqual(r, { ok: false, message: MSG.used });
-  assert.match(homeText(MSG.used), /used or has expired.*tap Copy for the Home Screen app.*paste the new link/); // a scan opens Safari
+  assert.match(homeText(MSG.used), /used or has expired.*tap Copy the link for the Home Screen app.*paste it here/); // a scan opens Safari
   assert.equal(homeText(MSG.other), MSG.other);
   assert.equal(store.m.size, 0);
 });

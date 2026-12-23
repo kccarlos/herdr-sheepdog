@@ -69,7 +69,7 @@ func TestPair(t *testing.T) {
 		t.Fatalf("exit %d: %s", c, errb.String())
 	}
 	text := out.String()
-	for _, want := range []string{"lan        192.168.1.20:7777", "tailscale  100.101.102.103:7777", "works once", "▀", "Uses your Tailscale address 100.101.102.103"} {
+	for _, want := range []string{"lan        192.168.1.20:7777", "tailscale  100.101.102.103:7777", "works once", "▀", "Have the Sheepdog app? Scan the code there."} {
 		if !strings.Contains(text, want) {
 			t.Errorf("output lacks %q:\n%s", want, text)
 		}
@@ -368,15 +368,16 @@ func TestPairCompactFitsThePluginPopup(t *testing.T) {
 	}
 }
 
-// At a terminal pair asks what the phone uses; --browser and a script are not
-// asked. The browser's code opens the address of that choice, is the same
-// one-time code, and says the certificate warning before the phone shows it.
-// After a question, pair says who came in.
-func TestPairAsksWhatThePhoneUses(t *testing.T) {
+// One code serves the app and the browser, and the phone decides: at a terminal
+// pair asks only which address a browser opens, and only when there are two.
+// --browser and a script are not asked. The app is named first, and the certificate
+// warning is said before the phone shows it. A person is told who came in.
+func TestPairAsksOnlyWhichAddress(t *testing.T) {
 	origTTY, origPoll := stdoutIsTerminal, pairPoll
 	t.Cleanup(func() { stdoutIsTerminal, pairPoll = origTTY, origPoll })
 	pairPoll = time.Millisecond
-	const question, warning = "What will you use on the phone", "The browser warns you"
+	const question, warning = "Where will the phone's browser", "warns you first"
+	const app = "Have the Sheepdog app? Scan the code there."
 	both, wifi := []string{"lan", "tailscale"}, []string{"lan"}
 	for _, tc := range []struct {
 		name, typed string
@@ -389,19 +390,18 @@ func TestPairAsksWhatThePhoneUses(t *testing.T) {
 		want        []string
 		not         string
 	}{
-		{name: "the app, on Enter", typed: "\n", ways: both, asks: "new=1", want: []string{question, "in the Sheepdog app", "Old phone is connected."}, not: "Laptop"},
-		{name: "Wi-Fi", typed: "2\n", ways: both, asks: "new=1 via=lan", want: []string{"Opens 192.168.1.20:7777, only while the phone is on this Wi-Fi", warning, "Firefox:", "Safari:", "Use in this browser", "Old phone is connected."}, not: "tailscale.com/download"},
-		{name: "Tailscale", typed: "3\n", ways: both, asks: "new=1 via=tailscale", want: []string{"Opens 100.101.102.103:7777, at home and away", warning}},
-		{name: "Tailscale certificate", typed: "3\n", ways: both, trusted: true, asks: "new=1 via=tailscale", want: []string{"Point the phone's camera"}, not: warning},
-		{name: "no Tailscale", typed: "3\n1\n", ways: wifi, asks: "new=1", want: []string{"tailscale.com/download"}, not: "anywhere, with Tailscale"},
+		{name: "Wi-Fi, on Enter", typed: "\n", ways: both, asks: "new=1 via=lan", want: []string{question, app, "The browser opens 192.168.1.20:7777, only while the phone is on this Wi-Fi", warning, "Firefox:", "Safari:", "tailscale  100.101.102.103:7777", "Old phone is connected."}, not: "Laptop"},
+		{name: "Tailscale", typed: "2\n", ways: both, asks: "new=1 via=tailscale", want: []string{app, "The browser opens 100.101.102.103:7777, at home and away", warning}, not: "tailscale.com/download"},
+		{name: "Tailscale certificate", typed: "2\n", ways: both, trusted: true, asks: "new=1 via=tailscale", want: []string{app, "point the phone's camera"}, not: warning},
+		{name: "one address", ways: wifi, asks: "new=1", want: []string{app, "tailscale.com/download", "The browser opens 192.168.1.20:7777", "Old phone is connected."}, not: question},
 		{name: "input ends", typed: "", ways: both, asks: "new=1", want: []string{question, "input ended"}, not: "▀"},
-		{name: "--browser", args: []string{"--browser", "tailscale"}, ways: both, asks: "new=1 via=tailscale", want: []string{"Opens 100.101.102.103:7777"}, not: question},
-		{name: "--browser in a script", args: []string{"--browser", "lan"}, noTTY: true, pipe: true, ways: both, asks: "new=1 via=lan", want: []string{"Opens 192.168.1.20:7777"}, not: "Waiting"},
+		{name: "--browser", args: []string{"--browser", "tailscale"}, ways: both, asks: "new=1 via=tailscale", want: []string{"opens 100.101.102.103:7777"}, not: question},
+		{name: "--browser in a script", args: []string{"--browser", "lan"}, noTTY: true, pipe: true, ways: both, asks: "new=1 via=lan", want: []string{"opens 192.168.1.20:7777"}, not: "Waiting"},
 		{name: "--browser wrong", args: []string{"--browser", "wifi"}, want: []string{"want lan, tailscale or here"}, not: "▀"},
-		{name: "an older daemon", typed: "2\n", old: true, asks: "new=1", want: []string{"in the Sheepdog app"}, not: question},
-		{name: "an older daemon, --browser", args: []string{"--browser", "lan"}, old: true, asks: "new=1", want: []string{"in the Sheepdog app", "sheepdog restart"}, not: "Opens"},
-		{name: "to a file", pipe: true, ways: both, asks: "new=1", want: []string{"in the Sheepdog app"}, not: question},
-		{name: "a script", noTTY: true, ways: both, asks: "new=1", want: []string{"in the Sheepdog app"}, not: question},
+		{name: "an older daemon", typed: "2\n", old: true, asks: "new=1", want: []string{app}, not: question},
+		{name: "an older daemon, --browser", args: []string{"--browser", "lan"}, old: true, asks: "new=1", want: []string{app, "sheepdog restart"}, not: "The browser opens"},
+		{name: "to a file", pipe: true, ways: both, asks: "new=1", want: []string{app}, not: question},
+		{name: "a script", noTTY: true, ways: both, asks: "new=1", want: []string{app}, not: question},
 		{name: "the plugin's window", args: []string{"--compact"}, ways: both, asks: "new=1", want: []string{"Works once"}, not: question},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -419,10 +419,17 @@ func TestPairAsksWhatThePhoneUses(t *testing.T) {
 					return
 				}
 				asks = append(asks, r.URL.RawQuery)
-				front := pair.Front(twoAddrs, r.URL.Query().Get("via"))
+				addrs := twoAddrs
+				if len(tc.ways) == 1 {
+					addrs = twoAddrs[1:]
+				}
+				front := pair.Front(addrs, r.URL.Query().Get("via"))
+				if front == "" {
+					front = pair.HostPort(addrs[0].URL)
+				}
 				resp := map[string]any{
-					"link": pair.Link(pair.LinkInfo{DaemonID: "d", Pin: "p", Code: "c", Addresses: twoAddrs, Host: front}), "expires": time.Now().Add(5 * time.Second), // so a missed phone fails soon
-					"addresses": twoAddrs, "opens": front, "trusted": tc.trusted, "via": tc.ways, "code_id": "now",
+					"link": pair.Link(pair.LinkInfo{DaemonID: "d", Pin: "p", Code: "c", Addresses: addrs, Host: front}), "expires": time.Now().Add(5 * time.Second), // so a missed phone fails soon
+					"addresses": addrs, "opens": front, "trusted": tc.trusted, "via": tc.ways, "code_id": "now",
 				}
 				if tc.old {
 					for _, k := range []string{"opens", "trusted", "via", "code_id"} {
