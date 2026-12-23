@@ -109,7 +109,7 @@ test('an opened link offers the browser and the app, and uses the code for neith
 test('the app used the code: the browser says so and offers a new scan, and the link is gone', async (t) => {
   const p = page(t, { hash: HASH });
   await p.els['auth-browser'].onclick();
-  assert.deepEqual([p.choosing(), keptLink(), p.els['auth-text'].textContent, p.seen('auth-scan'), p.button.hidden], [false, '', MSG.used, true, false]);
+  assert.deepEqual([p.choosing(), keptLink(), p.els['auth-text'].textContent, p.seen('auth-scan'), p.els['auth-scan'].children[0].hidden], [false, '', MSG.used, true, false]);
 });
 
 test('a kept link is forgotten 10 minutes after it was opened, also when the page was loaded again', (t) => {

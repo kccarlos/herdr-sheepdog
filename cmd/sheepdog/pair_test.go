@@ -27,7 +27,7 @@ import (
 // and returns a config file that points at it.
 func fakePairDaemon(t *testing.T, addrs []pair.Address, errText string) (cfgPath, envPath, code string) {
 	t.Helper()
-	code = "one-time-code-not-to-be-printed"
+	code = "one-time-code-unprinted" // as long as a real one, and the pin below
 	link := pair.Link(pair.LinkInfo{DaemonID: "AAAAAAAAAAAAAAAAAAAAAA", Name: "Studio Mac", Pin: strings.Repeat("p", 43), Code: code, Addresses: addrs})
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/api/pair" || r.URL.Query().Get("new") != "1" {

@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -261,7 +262,7 @@ func printPair(w io.Writer, code, expires string, p pairResponse, tty bool) {
 		where := "" // an address of web.advertise: only its owner knows
 		if p.Trusted || p.Opens == pair.Front(p.Addresses, pair.KindTailscale) {
 			where = ", at home and away, with Tailscale on the phone too"
-		} else if p.Opens == pair.Front(p.Addresses, pair.KindLAN) {
+		} else if slices.ContainsFunc(p.Addresses, func(a pair.Address) bool { return a.Kind == pair.KindLAN && pair.HostPort(a.URL) == p.Opens }) {
 			where = ", only while the phone is on this Wi-Fi"
 		}
 		fprintf(w, "The browser opens %s%s.\n", p.Opens, where)
