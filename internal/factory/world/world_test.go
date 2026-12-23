@@ -1527,3 +1527,37 @@ func TestStartTerminalDelegatesOwnershipToCaller(t *testing.T) {
 		t.Fatalf("StartTerminal reused a live terminal: minted=%t first=%q second=%q err=%v", minted, first.Address, second.Address, err)
 	}
 }
+
+// Engine messages end with Enter too: they are held while the screen shows an
+// open menu, or no input line when herdr-core has no status for the run.
+func TestSendRunOnlyAtAnInputLine(t *testing.T) {
+	fixture := func(name string) string {
+		b, err := os.ReadFile(filepath.Join("..", "..", "..", "testdata", "herdr", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	idle := &hc.Status{App: "claude-code", State: "idle"}
+	for _, c := range []struct {
+		name, screen string
+		status       *hc.Status
+		sent         bool
+	}{
+		{"idle at its input line", fixture("claude-idle.screen.txt"), idle, true},
+		{"menu herdr-core calls idle", fixture("claude-trust-dialog.screen.txt"), idle, false},
+		{"codex without a status", fixture("codex-working.screen.txt"), nil, true},
+		{"no status and a dialog", fixture("opencode-permission.screen.txt"), nil, false},
+	} {
+		srv := hctest.New(t)
+		srv.Add(hc.Terminal{Address: "t1", State: "live", Status: c.status})
+		srv.SetScreen("t1", c.screen)
+		err := SendRun(context.Background(), hc.NewClient(srv.Path), "t1", "continue")
+		if sent := err == nil; sent != c.sent {
+			t.Errorf("%s: err = %v, want sent %v", c.name, err, c.sent)
+		}
+		if err != nil && FailureClass(err) != flow.ClassTransient {
+			t.Errorf("%s: class = %q, want transient, so it is tried again", c.name, FailureClass(err))
+		}
+	}
+}
