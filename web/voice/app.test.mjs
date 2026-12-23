@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
+import { setTimeout as wait } from 'node:timers/promises';
 
 registerHooks({ resolve: (s, c, next) => next(s.startsWith('/static/') ? new URL('..' + s, import.meta.url).href : s, c) });
 
@@ -223,10 +224,14 @@ test('waiting plans and the invitation are on the first screen; an open plan end
   page.net.plans = [];
   await again();
   assert.match(rest(), /Add Sheepdog to Claude Code/);
+  const picture = new Set();
+  page.els.rest.querySelector = () => ({ classList: picture });
+  page.els.rest.on.animationstart({ target: { closest: () => true } });
   page.net.plans = [{ id: 'p1', title: 'Dark theme', source: 'claude.ai', folder_name: 'webapp', state: 'waiting' }];
   await again();
   assert.match(rest(), /data-plan="p1".*Dark theme/);
   assert.doesNotMatch(rest(), /Add Sheepdog/);
+  assert.ok(picture.has('pm-still'), 'a redraw plays the picture again');
 
   let reloads = 0;
   location.reload = () => { reloads++; };
@@ -239,7 +244,10 @@ test('waiting plans and the invitation are on the first screen; an open plan end
   assert.equal(reloads, 0, 'the page reloads under the plan being read');
   page.net.refuses = true;
   page.look();
-  await closed; // else the plan stays in sight after this browser was removed
+  const limit = new AbortController();
+  t.after(() => limit.abort());
+  await Promise.race([closed, wait(5000, null, { signal: limit.signal })]); // the limit only ends a page that never closes it
+  assert.equal(dialog.open, false, 'the plan stays in sight after this browser was removed');
 });
 
 test('a microphone that comes after its call ended is closed at once', async (t) => {

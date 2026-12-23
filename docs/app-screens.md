@@ -423,11 +423,17 @@ working and done. The Dynamic Island works the same way.
   button becomes tap to talk: the banner says "Tap to talk". Tap once to start
   ("Talking — tap to send"), tap again to send. A tap you forget sends by itself
   after 60 seconds.
-- The banner starts and ends with the voice session. When the app has been away
+- **Without a voice session**, the banner also appears when an agent waits and
+  the app is closed, and goes when nobody waits any more. It has no buttons; tap
+  an agent to open it. Swiped away, it does not come back for the same question.
+  Your computer needs a Sheepdog version that can start it. Turn it off in
+  **Settings ▸ Notifications**, **Show on the Lock Screen when an agent waits**.
+- With a voice session, the banner starts and ends with it. When the app has been away
   for half a minute, your computer keeps it current through the same push
   service as notifications, with the agents' names and questions encrypted for
   your phone. A banner nothing has updated for a while dims and says "May have
-  ended".
+  ended", or "May be out of date" without a voice session. That happens when the
+  phone cannot reach your computer, for example away from home without Tailscale.
 - Turn it off in iOS Settings ▸ Sheepdog ▸ Live Activities.
 
 ## Earbuds, Siri and Control Center
