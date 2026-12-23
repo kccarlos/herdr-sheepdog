@@ -732,6 +732,9 @@ func killLeaked(t *testing.T, f *fake) {
 // than waitClosed waits, so no clock is read here: the time the bridge
 // takes to start under load says nothing about this.
 func TestBridgeClosedFinishesDespiteInheritedStdout(t *testing.T) {
+	// The fake herdr is a race-built test binary, which by default sleeps 1 s
+	// as it exits: two thirds of the time this test took.
+	t.Setenv("GORACE", "atexit_sleep_ms=0")
 	f := newFake(t, map[string]string{"script.jsonl": `
 {"emit": {"type": "terminal.frame", "seq": 1, "width": 44, "height": 30, "full": true, "bytes": ""}}
 {"emit": {"type": "terminal.closed", "reason": "pane closed"}}
