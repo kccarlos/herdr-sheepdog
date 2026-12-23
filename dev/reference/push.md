@@ -321,8 +321,8 @@ No published app sends that token yet. The design is
   every 25 minutes at priority 5, so it never dims while it is right, and is
   ended five minutes before the 8 hours are up. An end that fails is tried
   again once a minute.
-- **One more try.** An update or end that got no answer, or a `5xx`, is sent
-  once more at once. It says the whole state and carries its time, so a second
+- **One more try.** An update or end that got no answer, or `500`, `503` or `504`, is
+  sent once more at once (not `502`: the relay answers it for Apple's refusals). It says the whole state and carries its time, so a second
   copy changes nothing. A start is never sent twice.
 - **In the clear:** the counts, the name `Sheepdog` and the alert "An agent is
   waiting for you", which has no sound. Agents and questions are sealed as

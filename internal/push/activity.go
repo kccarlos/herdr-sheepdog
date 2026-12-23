@@ -317,11 +317,12 @@ func (s *Sender) updateActivity(ctx context.Context, a Activity, u ActivityUpdat
 		return s.activityAPNs(ctx, a, body)
 	}
 	status, err := send()
-	// One more try when it may not have arrived: no answer (status 0) or a
-	// 5xx. An update says the whole banner and carries its time, so a second
+	// One more try when it may not have arrived: no answer (status 0), or a
+	// 500, 503 or 504. Not 502: the relay answers it for Apple's refusals. An
+	// update says the whole banner and carries its time, so a second
 	// copy of one that did arrive changes nothing. A start is never sent
 	// twice: that could make a second banner.
-	if err != nil && (status == 0 || status >= http.StatusInternalServerError) && ctx.Err() == nil {
+	if err != nil && (status == 0 || status == http.StatusInternalServerError || status == http.StatusServiceUnavailable || status == http.StatusGatewayTimeout) && ctx.Err() == nil {
 		status, err = send()
 	}
 	if err != nil {

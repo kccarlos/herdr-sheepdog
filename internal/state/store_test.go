@@ -278,6 +278,46 @@ func TestConfiguredAliasesThatCollideStayApart(t *testing.T) {
 	}
 }
 
+// The pane that came first keeps the name across a restart, also when the
+// pane ids sort the other way ("w10" before "w2").
+func TestCollidingAliasesDoNotSwapAtARestart(t *testing.T) {
+	for _, second := range []string{"api", "API"} {
+		pins := Options{Aliases: map[string]string{"w2:p1": "api", "w10:p1": second}}
+		path := filepath.Join(t.TempDir(), "s.json")
+		s1, _ := Open(path, pins)
+		mustApply(t, s1, tr("w2:p1", "", herdr.StateIdle, t0))
+		mustApply(t, s1, tr("w10:p1", "", herdr.StateIdle, t0))
+		s2, err := Open(path, pins)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for p, want := range map[string]string{"w2:p1": "api", "w10:p1": second + "-2"} {
+			if a, _ := s2.Get(p); a.Alias != want {
+				t.Errorf("%s after a restart = %q, want %q", p, a.Alias, want)
+			}
+		}
+		// The twin's pin gone and the twin with it: the number goes.
+		s2.Apply(herdr.Transition{PaneID: "w2:p1", Closed: true, At: t0})
+		s3, _ := Open(path, Options{Aliases: map[string]string{"w10:p1": second}})
+		if a, _ := s3.Get("w10:p1"); a.Alias != second {
+			t.Errorf("alone = %q, want %q", a.Alias, second)
+		}
+	}
+}
+
+// A configured name that shows up after a derived one gets it at once, as
+// after a restart.
+func TestConfiguredAliasTakesItsNameFromADerivedOne(t *testing.T) {
+	s, _ := Open("", Options{Aliases: map[string]string{"w9:p1": "Sheepdog-Recon-Codex"}})
+	mustApply(t, s, tr("w5:p1", "", herdr.StateIdle, t0))
+	if a, _ := mustApply(t, s, tr("w9:p1", "", herdr.StateIdle, t0)); a.Alias != "Sheepdog-Recon-Codex" {
+		t.Errorf("configured = %q", a.Alias)
+	}
+	if a, _ := s.Get("w5:p1"); a.Alias != "sheepdog-recon-codex-2" {
+		t.Errorf("derived = %q, want it to give way", a.Alias)
+	}
+}
+
 func TestSlug(t *testing.T) {
 	cases := map[string]string{
 		"Auth Service":   "auth-service",

@@ -9,7 +9,9 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -233,6 +235,7 @@ func (s *Store) ApplyWithProjectName(t herdr.Transition, projectName string) (Ag
 	if !changed {
 		return a.clone(), false, nil
 	}
+	s.yieldDerived()
 	s.refreshSpokenLocked()
 	return a.clone(), true, s.persist()
 }
@@ -265,7 +268,8 @@ func (s *Store) defaultAlias(a *Agent) (alias string, auto bool) {
 		return s.uniqueFor(a.PaneID, cmp.Or(Slug(a.ProjectName), "factory")), false
 	}
 	if alias, ok := s.opts.Aliases[a.PaneID]; ok && alias != "" {
-		return s.uniqueFor(a.PaneID, alias), false
+		// A derived alias does not stand in its way (yieldDerived).
+		return s.unique(a.PaneID, alias, true), false
 	}
 	return s.uniqueFor(a.PaneID, deriveAlias(a.WorkspaceLabel, a.Name, a.Kind)+onComputerAlias(a.PaneID)), true
 }
@@ -276,31 +280,60 @@ func onComputerAlias(paneID string) string {
 	return strings.TrimPrefix(Slug("x"+onComputer(hc.Computer(paneID))), "x")
 }
 
-// pinConfigured gives the loaded rows their configured aliases. Where two are
-// alike, the first pane keeps it, and a derived alias gives way to either.
+// pinConfigured gives the loaded rows their configured aliases. A saved one
+// stays where it can, numbered ones too while another pane is configured alike,
+// so that no name moves to the other pane at a restart. Of the rest the first
+// pane keeps the name.
 func (s *Store) pinConfigured() {
+	saved := map[string]string{}
 	var ids []string
 	for id, a := range s.table.Agents {
 		if a.ProjectName == "" && s.opts.Aliases[id] != "" {
 			ids = append(ids, id)
+			saved[id] = a.Alias
 			a.Alias, a.AliasAuto = "", false
 		}
 	}
 	sort.Strings(ids)
 	for _, id := range ids {
-		s.table.Agents[id].Alias = s.unique(id, s.opts.Aliases[id], true)
+		want, was := s.opts.Aliases[id], saved[id]
+		n, numbered := strings.CutPrefix(was, want+"-")
+		if _, err := strconv.Atoi(n); err != nil {
+			numbered = false
+		}
+		shared := slices.ContainsFunc(ids, func(other string) bool { return other != id && alike(s.opts.Aliases[other], want) })
+		if (was == want || numbered && shared) && !s.taken(id, was, true) {
+			s.table.Agents[id].Alias = was
+		}
+	}
+	for _, id := range ids {
+		if a := s.table.Agents[id]; a.Alias == "" {
+			a.Alias = s.unique(id, s.opts.Aliases[id], true)
+		}
 	}
 }
 
-// taken reports whether another pane answers to alias: names are matched
-// without regard to case, and a name also as its slug (matchAlias). With
-// kept, derived aliases do not count.
+// yieldDerived renames the derived aliases that a kept one now answers to.
+func (s *Store) yieldDerived() {
+	for id, a := range s.table.Agents {
+		if a.AliasAuto && s.taken(id, a.Alias, true) {
+			a.Alias, a.AliasAuto = s.defaultAlias(a)
+		}
+	}
+}
+
+// alike reports whether one name would answer for the other: names are matched
+// without regard to case, and a name also as its slug (matchAlias).
+func alike(a, b string) bool { return strings.EqualFold(a, b) || a == Slug(b) || b == Slug(a) }
+
+// taken reports whether another pane answers to alias. With kept, derived
+// aliases do not count.
 func (s *Store) taken(paneID, alias string, kept bool) bool {
 	for id, other := range s.table.Agents {
 		if id == paneID || other.Alias == "" || kept && other.AliasAuto {
 			continue
 		}
-		if strings.EqualFold(other.Alias, alias) || other.Alias == Slug(alias) || alias == Slug(other.Alias) {
+		if alike(other.Alias, alias) {
 			return true
 		}
 	}

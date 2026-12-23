@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -55,6 +56,7 @@ func TestUserNewAgentIsTheUsersTap(t *testing.T) {
 }
 
 func TestUserNewAgentInAFreshWorktree(t *testing.T) {
+	oldGit(t)
 	w := newSpawnWorld(t)
 	w.srv.Handle("worktree.create", func(p json.RawMessage) (any, error) {
 		pane := herdr.PaneInfo{PaneID: "w30:p1", WorkspaceID: "w30", Cwd: w.bench + "-fix-login", Status: herdr.StateUnknown}
@@ -113,6 +115,17 @@ func TestUserNewAgentInAFreshWorktree(t *testing.T) {
 	if len(w.params("worktree.create")) != 1 {
 		t.Error("a refused worktree reached herdr")
 	}
+	// A bare repository has no main folder to send them to.
+	bare, its := filepath.Join(filepath.Dir(w.bench), "bare.git"), filepath.Join(filepath.Dir(w.bench), "bare-side")
+	for _, args := range [][]string{{"clone", "-q", "--bare", w.bench, bare}, {"-C", bare, "worktree", "add", "-q", "-b", "other", its}} {
+		if out, err := exec.Command("git", args...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
+	}
+	_, err = w.sup.UserNewAgent(context.Background(), NewAgentRequest{Kind: "codex", Dir: its, Worktree: "fix-three"})
+	if !errors.Is(err, ErrUserAction) || !strings.Contains(err.Error(), "a worktree of a bare repository") || len(w.params("worktree.create")) != 1 {
+		t.Errorf("from a bare repository's worktree: %v", err)
+	}
 	// An existing branch checked out nowhere opens (herdr checks it out).
 	if out, err := exec.Command("git", "-C", w.bench, "branch", "spare").CombinedOutput(); err != nil {
 		t.Fatalf("git branch: %v: %s", err, out)
@@ -125,6 +138,22 @@ func TestUserNewAgentInAFreshWorktree(t *testing.T) {
 	if len(w.params("worktree.create")) != 2 {
 		t.Error("the spare branch did not reach herdr")
 	}
+}
+
+// oldGit puts a git before 2.31 on PATH: it prints --path-format back instead
+// of taking it (Debian 11, Ubuntu 20.04).
+func oldGit(t *testing.T) {
+	t.Helper()
+	git, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	shim := "#!/bin/sh\nfor a; do shift; if [ \"$a\" = --path-format=absolute ]; then echo \"$a\"; else set -- \"$@\" \"$a\"; fi; done\nexec '" + git + "' \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(dir, "git"), []byte(shim), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 }
 
 // gitRepo makes dir a git repository whose branch main has one commit.

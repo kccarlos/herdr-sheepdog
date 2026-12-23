@@ -255,7 +255,7 @@ func TestActivityRelayTokenRenewedAfter401(t *testing.T) {
 
 // An update that may not have arrived goes once more; a refused one does not,
 // and a start never does (two banners).
-func TestActivityUpdateSentOnceMoreOnA5xxOrNoAnswer(t *testing.T) {
+func TestActivityUpdateSentOnceMoreWhenItMayNotHaveArrived(t *testing.T) {
 	f := newFakeRelay(t)
 	s, _ := newRelaySender(t, f, "")
 	_ = s.RegisterActivity("dev-1", tokAct, EnvProduction, false)
@@ -264,8 +264,10 @@ func TestActivityUpdateSentOnceMoreOnA5xxOrNoAnswer(t *testing.T) {
 		sends   int
 		ok      bool
 	}{
-		{[]int{502, 200}, 2, true},
+		{[]int{500, 200}, 2, true},
+		{[]int{504, 200}, 2, true},
 		{[]int{503, 503, 200}, 2, false},
+		{[]int{502, 200}, 1, false}, // the relay's "apns refused"
 		{[]int{429, 200}, 1, false},
 	} {
 		before := len(f.activities)
@@ -297,7 +299,7 @@ func TestActivityUpdateSentOnceMoreOnA5xxOrNoAnswer(t *testing.T) {
 	before := len(f.activities)
 	s, _ = newRelaySender(t, f, "")
 	_ = s.RegisterActivityStart("dev-1", tokAct, EnvProduction)
-	f.actStatus = []int{502, 200}
+	f.actStatus = []int{503, 200}
 	_ = s.StartActivity(context.Background(), s.ActivityStarts()[0], activityState(), time.Unix(1_800_000_900, 0))
 	if got := len(f.activities) - before; got != 1 {
 		t.Errorf("start sent %d times", got)
