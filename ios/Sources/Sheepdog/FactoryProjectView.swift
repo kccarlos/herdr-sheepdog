@@ -108,7 +108,7 @@ struct FactoryProjectView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     if let line { status(line, on: computer) }
                     let graph = FactoryGraphPlacement(tasks: tasks, regularWidth: isRegular)
-                    FactoryHeadCard(item: board.summary, computer: computer.snapshot, dialog: nil, answer: { _, _ in }, project: board, onGone: projectGone, onGoal: { showsGoalSheet = true },
+                    FactoryHeadCard(item: board.summary, computer: computer.snapshot, project: board, onGone: projectGone, onGoal: { showsGoalSheet = true },
                                     onSettings: { open(.settings) }, onGraph: graph == .button ? { showsGraph = true } : nil)
                     let layout = boardLayout.sideBySide && graph == .card
                         ? AnyLayout(HStackLayout(alignment: .top, spacing: 16))
@@ -159,10 +159,10 @@ struct FactoryProjectView: View {
     /// One card: the tasks under way by stage, then the two folds.
     private func taskCard(_ board: FactoryProjectBoard) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            ForEach(board.activeGroups, id: \.stage) { group in
-                if group.stage != board.activeGroups.first?.stage { Divider() }
-                Text("\(group.label) \(group.tasks.count)").font(.subheadline.weight(.semibold))
-                    .foregroundStyle(group.isAlert ? Theme.blockedText : Theme.muted).accessibilityAddTraits(.isHeader)
+            ForEach(board.activeGroups) { group in
+                if group.status != board.activeGroups.first?.status { Divider() }
+                Text("\(group.title) \(group.tasks.count)").font(.subheadline.weight(.semibold))
+                    .foregroundStyle(group.status == .needsYou ? Theme.blockedText : Theme.muted).accessibilityAddTraits(.isHeader)
                     .padding(.horizontal, 12).padding(.top, 10)
                 ForEach(group.tasks, content: row)
             }
@@ -190,7 +190,7 @@ struct FactoryProjectView: View {
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("\(Text(row.ref).font(.footnote.monospaced()).foregroundStyle(Theme.muted)) \(Text(row.task.title).fontWeight(.semibold))")
-                    Text(row.reason).font(.footnote)
+                    Text([row.text, row.time].compactMap { $0 }.joined(separator: " · ")).font(.footnote)
                 }
                 .multilineTextAlignment(.leading)
                 Spacer(minLength: 0)

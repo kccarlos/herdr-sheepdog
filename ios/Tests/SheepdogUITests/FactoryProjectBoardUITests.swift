@@ -62,7 +62,7 @@ final class FactoryProjectBoardUITests: UITestCase {
         tapWhenTappable(app.buttons["question.fask-del-1.option.1"].firstMatch, "Keep it")
         XCTAssertTrue(app.buttons["question.fask-del-1.option.1"].waitForNonExistence(timeout: 10), "the last answer closes the sheet")
         XCTAssertTrue(stub.answerBodies().contains { $0.contains("fask-del-1") })
-        let counts = app.buttons.matching(NSPredicate(format: "identifier == 'factoryProject.status' AND label == '2 working · 1 of 3 done'")).firstMatch
+        let counts = app.buttons.matching(NSPredicate(format: "identifier == 'factoryProject.status' AND label == '1 of 3 done · 2 working'")).firstMatch
         XCTAssertTrue(counts.waitForExistence(timeout: 10), status.label)
 
         // Without a question the status line opens the Board; a terminal that was covered goes on when it is back.

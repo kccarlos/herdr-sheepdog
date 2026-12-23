@@ -43,7 +43,7 @@ struct ApprovalCardView: View {
     private var pending: PendingAction { card.pending }
     private var factory: FactoryAskCardPresentation? { FactoryAskCardPresentation(pending) }
     private var usesParentSurface: Bool { embedded && coordinatorHint != nil }
-    private var agent: String { pending.agent?.isEmpty == false ? pending.agent! : "An agent" }
+    private var agent: String { factory?.name ?? (pending.agent?.isEmpty == false ? pending.agent! : "An agent") }
     private var questionCut: Bool { questionLines != nil && !questionExpanded && questionFull > questionShown + 1 }
 
     var body: some View {
@@ -56,12 +56,17 @@ struct ApprovalCardView: View {
                     .accessibilityLabel("On \(remote.label)")
                     .accessibilityIdentifier("computerLabel.question.\(remote.computerID)")
             }
-            if let factory {
-                Text(factory.headerLine)
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(Theme.blockedText)
-                    .accessibilityAddTraits(.isHeader)
-            } else if !embedded { header }
+            if !embedded {
+                if let factory {
+                    // Re-evaluated twice a minute, so "4 min" keeps up on its own.
+                    TimelineView(.periodic(from: .now, by: 30)) { context in
+                        let age = pending.createdAt.map { Agent.duration(DemoClock.shifted(context.date).timeIntervalSince($0)) }
+                        header([factory.about, meta ?? age].compactMap { $0 }.joined(separator: " · ").trimmedOrNil)
+                    }
+                } else {
+                    header(meta)
+                }
+            }
             question
             if let command = factory == nil ? pending.command?.trimmingCharacters(in: .whitespacesAndNewlines) : factory?.command,
                !command.isEmpty {
@@ -100,7 +105,7 @@ struct ApprovalCardView: View {
         .padding(.bottom, embedded ? 12 : 14)
         .background(
             RoundedRectangle(cornerRadius: embedded ? 12 : Theme.Radius.large, style: .continuous)
-                .fill(usesParentSurface ? Color.clear : (embedded || factory != nil ? Theme.accentSoft : Theme.card))
+                .fill(usesParentSurface ? Color.clear : (embedded ? Theme.accentSoft : Theme.card))
                 .shadow(color: .black.opacity(embedded ? 0 : 0.12), radius: 12, y: 8)
         )
         .overlay {
@@ -216,10 +221,10 @@ struct ApprovalCardView: View {
 
     /// The canvas header: a state dot, who asks, and how long ago (and
     /// "1 of 2" with several). It wraps at the accessibility sizes.
-    private var header: some View {
+    private func header(_ meta: String?) -> some View {
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: 7) { headerName; Spacer(minLength: 8); headerMeta }
-            VStack(alignment: .leading, spacing: 2) { headerName; headerMeta }
+            HStack(spacing: 7) { headerName; Spacer(minLength: 8); headerMeta(meta) }
+            VStack(alignment: .leading, spacing: 2) { headerName; headerMeta(meta) }
         }
         .font(.footnote)
         .accessibilityElement(children: .ignore)
@@ -239,7 +244,7 @@ struct ApprovalCardView: View {
         }
     }
 
-    @ViewBuilder private var headerMeta: some View {
+    @ViewBuilder private func headerMeta(_ meta: String?) -> some View {
         if let meta {
             Text(meta)
                 .foregroundStyle(Theme.muted)
@@ -396,7 +401,7 @@ private struct OptionRowStyle: ButtonStyle {
         let shape = RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
         configuration.label
             .background(shape.fill(configuration.isPressed ? Theme.fill : Theme.card))
-            .overlay(shape.strokeBorder(sending ? Theme.blocked : emphasized ? Theme.ink : Theme.line, lineWidth: emphasized ? 2 : 1))
+            .overlay(shape.strokeBorder(sending || emphasized ? Theme.blocked : Theme.line))
     }
 }
 

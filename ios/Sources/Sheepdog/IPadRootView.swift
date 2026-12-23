@@ -336,23 +336,25 @@ struct IPadSidebar: View {
 
     private func factoryRow(_ item: FactoryAgentsList.Item, computerID: String) -> some View {
         let selected = ui.detail == .factoryProject(computerID: computerID, projectID: item.id)
-        let dot: Color = item.head.state == .running ? Theme.working : Theme.idle
         let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
         return Button {
             select(.factoryProject(computerID: computerID, projectID: item.id))
         } label: {
             HStack(spacing: 10) {
                 Circle()
-                    .fill(dot)
+                    .fill(item.tone.color)
                     .frame(width: 8, height: 8)
                     .padding(.horizontal, 7)
-                (Text(item.head.name)
-                    .font(.body.weight(selected ? .semibold : .regular))
-                    .foregroundStyle(Theme.ink)
-                    + Text(" \(item.kindWord)")
-                        .font(.caption)
-                        .foregroundStyle(Theme.muted))
-                .lineLimit(2)
+                VStack(alignment: .leading, spacing: 2) {
+                    (Text(item.head.name)
+                        .font(.body.weight(selected ? .semibold : .regular))
+                        .foregroundStyle(Theme.ink)
+                        + Text(" \(item.kindWord)")
+                            .font(.caption)
+                            .foregroundStyle(Theme.muted))
+                    .lineLimit(2)
+                    item.path.map { Text($0).font(.caption.monospaced()).foregroundStyle(Theme.muted) }
+                }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 Text(item.sidebarMeta)
                     .font(.caption.weight(item.isSidebarWaiting ? .semibold : .regular))

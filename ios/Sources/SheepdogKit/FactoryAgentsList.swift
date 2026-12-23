@@ -6,6 +6,8 @@ public struct FactoryAgentsList: Equatable, Sendable {
         public let coordinatorDialog: PendingAction?
         public let coordinatorBlocked: Bool
         let openAsks: Int
+        /// The folder, when another project on the computer has the same name.
+        public internal(set) var path: String?
 
         public var id: String { head.id }
         public var kindWord: String { "factory" }
@@ -16,18 +18,45 @@ public struct FactoryAgentsList: Equatable, Sendable {
         public var resumableFolder: String? {
             head.state == .stopped ? head.folder?.trimmed.nonEmpty : nil
         }
-        public var countsLine: String {
-            let total = head.counts.values.reduce(0, +)
-            let notStarted = head.counts["queued", default: 0] + head.counts["waiting_on_dep", default: 0]
-            func part(_ count: Int, _ label: String) -> String? { count > 0 ? "\(count) \(label)" : nil }
-            let named = ["working", "owner_answer", "owner_gate", "queued", "waiting_on_dep", "done"]
-            let others = head.counts.keys.filter { !named.contains($0) }.map { ($0, FactoryProjectBoard.stageLabel(for: $0)) }
-                .sorted { $0.1 < $1.1 }.map { part(head.counts[$0.0, default: 0], $0.1) }
-            return [
-                [part(head.counts["working", default: 0], "working")], others,
-                [part(waitingOnYouCount, "waiting on you"), part(notStarted, "not started")],
-                [total > 0 ? "\(head.counts["done", default: 0]) of \(total) done" : "no tasks yet"]
-            ].joined().compactMap { $0 }.joined(separator: " · ")
+        /// "3 of 7 done · 1 waiting on you · 2 working". What is not started is said only by VoiceOver.
+        public var countsLine: String { countWords(spoken: false).joined(separator: " · ") }
+
+        private func countWords(spoken: Bool) -> [String] {
+            var counts: [FactoryTaskStatus: Int] = [:]
+            for (stage, count) in head.counts { counts[.init(stage: stage, paused: head.isPaused), default: 0] += count }
+            let total = counts.values.reduce(0, +), done = counts.removeValue(forKey: .done) ?? 0
+            counts[.needsYou] = waitingOnYouCount
+            if !spoken { counts[.notStarted] = nil }
+            return [total > 0 ? "\(done) of \(total) done" : "no tasks yet"]
+                + counts.filter { $0.value > 0 }.sorted { $0.key < $1.key }.map { "\($0.value) \($0.key.word)" }
+        }
+
+        /// The tasks of each colour, in the order of `FactoryTaskStatus.Tone`.
+        public var barCounts: [Int] {
+            FactoryTaskStatus.Tone.allCases.map { tone in
+                head.counts.reduce(0) { $0 + (FactoryTaskStatus(stage: $1.key, paused: head.isPaused).tone == tone ? $1.value : 0) }
+            }
+        }
+
+        /// The width of each part of the bar: its share of the tasks, but at least 6 pt; 2 pt between two parts.
+        public static func barWidths(_ counts: [Int], in width: Double) -> [Double] {
+            let room = max(0, width - 2 * Double(counts.filter { $0 > 0 }.count - 1))
+            var narrow: Set<Int> = []
+            while true {
+                let wide = counts.indices.filter { counts[$0] > 0 && !narrow.contains($0) }
+                let rest = room - 6 * Double(narrow.count), tasks = Double(wide.reduce(0) { $0 + counts[$1] })
+                let tooNarrow = wide.filter { rest * Double(counts[$0]) < 6 * tasks }
+                if tooNarrow.isEmpty {
+                    return counts.indices.map { counts[$0] == 0 ? 0 : narrow.contains($0) ? 6 : rest * Double(counts[$0]) / tasks }
+                }
+                narrow.formUnion(tooNarrow)
+            }
+        }
+
+        /// The state's colour. "Can't start" is amber only when the owner can fix it.
+        public var tone: FactoryTaskStatus.Tone {
+            if head.blocked == true { return alertIsAmber ? .needsYou : .quiet }
+            return head.state == .running ? .working : head.state == .finished ? .done : .quiet
         }
 
         public func caption(computerName: String?) -> String? {
@@ -47,13 +76,13 @@ public struct FactoryAgentsList: Equatable, Sendable {
             "To say what to do instead, open \(head.name) and use the keys in its terminal."
         }
         public var accessibilitySummary: String {
-            ["\(head.name) \(kindWord)", head.goal, stateWord, countsLine].joined(separator: ", ")
+            (["\(head.name) \(kindWord)", path].compactMap { $0 } + [head.goal, stateWord] + countWords(spoken: true)).joined(separator: ", ")
         }
         public var isSidebarWaiting: Bool { sidebarWaiting > 0 }
         private var sidebarWaiting: Int { waitingOnYouCount + (coordinatorBlocked ? 1 : 0) }
         public var sidebarMeta: String { sidebarWaiting > 0 ? "\(sidebarWaiting) waiting" : stateWord }
         public var sidebarAccessibilityLabel: String {
-            let base = "\(head.name) \(kindWord), \(stateWord)"
+            let base = (["\(head.name) \(kindWord)", path].compactMap { $0 } + [stateWord]).joined(separator: ", ")
             return sidebarWaiting > 0 ? "\(base), \(sidebarWaiting) waiting on you" : base
         }
         public var accessibilityLabel: String {
@@ -73,11 +102,13 @@ public struct FactoryAgentsList: Equatable, Sendable {
         self.agents = Flock(agents.filter { !$0.isFactoryAgent && !coordinators.contains($0.paneID) })
         factoryAsks = questions.filter { $0.factory != nil }
         let asksByProject = Dictionary(grouping: factoryAsks) { $0.factory?.project }
+        let names = Dictionary(grouping: heads, by: \.name)
         items = heads.map { head in
             let pane = head.coordinatorPane.flatMap { $0.isEmpty ? nil : $0 }
             let dialog = questions.first { $0.paneID == pane && $0.factory == nil }
             let stuck = head.state == .running && (dialog != nil || pane.map(blocked.contains) == true)
-            return Item(head: head, coordinatorDialog: stuck ? dialog : nil, coordinatorBlocked: stuck, openAsks: asksByProject[head.id]?.count ?? 0)
+            return Item(head: head, coordinatorDialog: stuck ? dialog : nil, coordinatorBlocked: stuck, openAsks: asksByProject[head.id]?.count ?? 0,
+                        path: names[head.name, default: []].count > 1 ? head.folder?.trimmed.nonEmpty : nil)
         }
     }
 
@@ -126,7 +157,10 @@ func factoryActionError(_ error: Error, computerName: String, linkUsable: Bool, 
 }
 
 public struct FactoryAskCardPresentation: Equatable, Sendable {
-    public let headerLine: String
+    /// The project, on the left of the card's header.
+    public let name: String
+    /// What it is about, on the right: "T10 · the coordinator asks".
+    public let about: String?
     public let overrideFooter: String?
     public let command: String?
     public let accessibilityLabel: String
@@ -134,17 +168,17 @@ public struct FactoryAskCardPresentation: Equatable, Sendable {
     public init?(_ pending: PendingAction) {
         guard let factory = pending.factory else { return nil }
         let agent = pending.agent?.trimmed ?? ""
-        let name = agent.isEmpty ? factory.project : agent
-        var heading = [name] + [factory.task?.trimmed].compactMap { $0 }.filter { !$0.isEmpty }
-        var spoken = heading
+        name = agent.isEmpty ? factory.project : agent
+        var heading = [factory.task?.trimmed.nonEmpty].compactMap { $0 }
+        var spoken = [name] + heading
         switch factory.kind {
         case _ where factory.askedBy == "worker": heading.append("the worker asks"); spoken.append("the worker asks")
         case "delete", "release": heading.append("the coordinator asks")
-        case "rule": heading += ["setting", "the engine asks"]; spoken.append("a setting")
+        case "rule": heading.append("setting"); spoken.append("a setting")
         case "override": heading.append("override"); spoken.append("override")
         default: break
         }
-        headerLine = heading.joined(separator: " · ")
+        about = heading.joined(separator: " · ").nonEmpty
         accessibilityLabel = spoken.count == 1 ? "\(name) needs your answer" : (spoken + ["needs your answer"]).joined(separator: ", ")
         let targets = pending.command?.trimmed ?? ""
         command = factory.kind == "override" && !targets.isEmpty ? targets : nil

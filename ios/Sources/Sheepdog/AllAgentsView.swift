@@ -276,12 +276,12 @@ struct AllAgentsView: View {
                     }
                 case let .head(headItem):
                     let dialog = headItem.coordinatorDialog.map { model.factoryAskCard($0, computer: computer) }
-                    FactoryHeadCard(item: headItem, computer: computer, dialog: dialog,
-                                    answer: { model.answer(question: $0, option: $1, on: ownerID) },
-                                    onOpen: {
-                                        ui.detail = .factoryProject(computerID: ownerID, projectID: headItem.id)
-                                        ui.detailPath = NavigationPath()
-                                    })
+                    FactoryProjectCard(item: headItem, computer: computer, dialog: dialog,
+                                       answer: { model.answer(question: $0, option: $1, on: ownerID) },
+                                       onOpen: {
+                                           ui.detail = .factoryProject(computerID: ownerID, projectID: headItem.id)
+                                           ui.detailPath = NavigationPath()
+                                       })
                 case let .agent(agent):
                     let question = computer.map { model.remoteCard(computer: $0.id, paneID: agent.paneID) }
                         ?? model.questionCard(for: agent.paneID)

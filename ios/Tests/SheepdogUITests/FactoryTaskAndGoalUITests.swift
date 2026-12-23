@@ -32,7 +32,7 @@ final class FactoryTaskAndGoalUITests: UITestCase {
         XCTAssertTrue(app.descendants(matching: .any)["factoryProject.board"].waitForExistence(timeout: 15))
 
         let t8 = scrollToVisible(app, app.buttons["factoryProject.task.T8"].firstMatch)
-        XCTAssertTrue(t8.label.hasPrefix("T8 feat: tags, implementing, sent back from review round 1 · worker"), t8.label)
+        XCTAssertTrue(t8.label.hasPrefix("T8 feat: tags, Sent back from review round 1 · "), t8.label)
         tapWhenTappable(t8, "T8 row")
         XCTAssertTrue(app.descendants(matching: .any)["factoryTask.view"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["feat: tags"].exists && app.staticTexts["after T6"].exists && app.staticTexts["2 review rounds"].exists)

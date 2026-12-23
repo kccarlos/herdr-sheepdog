@@ -46,56 +46,82 @@ final class FactoryProjectBoardTests: XCTestCase {
         let board = FactoryProjectBoard(head: project, tasks: tasks, asks: [ask, other], computerName: "Work Mac", now: now)
         XCTAssertEqual(board.head.goal, "A notes page with search")
         XCTAssertEqual(board.stateWord, "running")
-        XCTAssertEqual(board.countsLine, "3 working · 1 waiting on you · 1 not started · 9 of 14 done")
+        XCTAssertEqual(board.countsLine, "9 of 14 done · 1 waiting on you · 3 working")
         XCTAssertEqual(board.caption, "~/code/notes · Work Mac")
         XCTAssertEqual(board.openAsks.map(\.id), ["fask-1"])
         XCTAssertEqual(board.asksHeading, "Questions for you · 1 open")
 
-        XCTAssertEqual(board.activeGroups.map(\.label), ["waiting on you", "waiting on CI", "working"])
-        XCTAssertTrue(board.activeGroups[0].isAlert)
-        XCTAssertEqual(board.activeGroups[2].tasks.map(\.ref), ["T7", "T8"], "sorted by layer ascending")
+        XCTAssertEqual(board.activeGroups.map(\.title), ["Needs you", "Working"], "CI is work too")
+        XCTAssertEqual(board.activeGroups[1].tasks.map(\.ref), ["T7", "T12", "T8"], "sorted by layer ascending")
         XCTAssertEqual(board.notStartedTasks.map(\.ref), ["T11"])
-        XCTAssertEqual(board.notStartedFoldLabel, "not started 1")
+        XCTAssertEqual(board.notStartedFoldLabel, "Not started (1)")
         XCTAssertEqual(board.doneTasks.map(\.ref), ["T9", "T14"])
-        XCTAssertEqual(board.doneFoldLabel, "done 2")
+        XCTAssertEqual(board.doneFoldLabel, "Done (2)")
 
-        let t8 = board.activeGroups[2].tasks[1]
-        XCTAssertEqual(t8.stepSummary, "implementing, sent back from review round 1")
-        XCTAssertEqual(t8.reason, "implementing, sent back from review round 1 · worker, 31 min")
-
-        let t7 = board.activeGroups[2].tasks[0]
-        XCTAssertEqual(t7.stepSummary, "review round 2; needs 2 passing, at most 5")
-        XCTAssertEqual(board.activeGroups[1].tasks[0].stepSummary, "CI, review skipped by your override")
-        XCTAssertEqual(board.doneTasks[0].stepSummary, "dropped, ended without merging")
-        XCTAssertEqual(board.doneTasks[1].stepSummary, "merged")
+        XCTAssertEqual(board.activeGroups[1].tasks.map(\.text), ["Review round 2", "Merging now, by your override", "Sent back from review round 1"])
+        XCTAssertEqual(board.activeGroups[1].tasks.map(\.time), ["6 min", nil, "31 min"])
+        XCTAssertEqual(board.doneTasks[0].text, "Ended without merging")
+        XCTAssertEqual(board.doneTasks[1].text, "Merged")
     }
 
     private func task(_ ref: String, _ stage: String, why: String? = nil, role: String? = nil, started: String? = nil,
-                      ended: String? = nil, steps: [(String, String)] = []) throws -> FactoryTask {
+                      ended: String? = nil, after: [String] = [], steps: [(String, String)] = []) throws -> FactoryTask {
         var o: [String: Any] = ["ref": ref, "title": "feat", "stage": stage, "layer": 0, "rounds": 0, "steps": steps.map { ["name": $0.0, "state": $0.1] }]
         o["why_waiting"] = why; o["run_role"] = role; o["run_started_at"] = started
-        o["ended_at"] = ended
+        o["ended_at"] = ended; o["after"] = after
         return try DaemonClient.decoder.decode(FactoryTask.self, from: JSONSerialization.data(withJSONObject: o))
     }
 
-    /// The one line under a task's title: the run while it works, else what it waits for, else its step.
-    func testARowGivesOneReason() throws {
+    /// The one line under a task's title, by the first rule that fits (dev/design/0022-ios-factory-pages.md section 4).
+    func testARowSaysOneThing() throws {
         let implementing = [("planned", "done"), ("implementing", "now")], run = "2026-11-25T11:14:00Z"
+        let reviewed = [("planned", "done"), ("review", "done"), ("CI", "now")]
         let quota = "waiting for quota until 3:04 PM"
-        let cases: [(task: FactoryTask, state: FactoryProjectState, reason: String)] = [
-            (try task("a live run", "working", why: "Worker is working", role: "worker", started: "2026-11-25T09:17:00Z", steps: implementing), .running, "implementing · worker, 2 h 15 min"),
-            (try task("a live run without its start", "working", why: "Worker is working", role: "worker", steps: implementing), .running, "implementing · worker"),
-            (try task("a question to you while its worker's terminal is open", "owner_answer", why: "Delete it?", role: "worker", started: run, steps: implementing), .running, "Delete it?"),
-            (try task("a recap while its worker's terminal is open", "blocked_or_failed", why: "At size recap, waiting on the coordinator", role: "worker", started: run, steps: implementing), .running, "At size recap, waiting on the coordinator"),
-            (try task("the run of a stopped project", "working", why: "Project is stopped", role: "worker", started: run, steps: implementing), .stopped, "Project is stopped"),
-            (try task("no run", "working", why: quota, steps: implementing), .running, quota),
-            (try task("no reason and no steps", "blocked_or_failed", why: ""), .running, "blocked"),
+        var cannotStart = try head()
+        cannotStart.blocked = true
+        let running = try head(), stopped = try head(state: .stopped)
+        let cases: [(task: FactoryTask, head: FactoryProjectHead, text: String, time: String?)] = [
+            (try task("a live run", "working", why: "Worker is working", role: "worker", started: "2026-11-25T09:17:00Z", steps: implementing), running, "Implementing", "2 h 15 min"),
+            (try task("a live run without its start", "working", why: "Worker is working", role: "worker", steps: implementing), running, "Implementing", nil),
+            (try task("a question to you while its worker's terminal is open", "owner_answer", why: "Delete it?", role: "worker", started: run, steps: implementing), running, "Waiting on you", nil),
+            (try task("a question of a stopped project", "owner_gate", why: "Delete it?", steps: implementing), stopped, "Waiting on you", nil),
+            (try task("a recap while its worker's terminal is open", "blocked_or_failed", why: "At size recap, waiting on the coordinator", role: "worker", started: run, steps: implementing), running, "At size recap, waiting on the coordinator", nil),
+            (try task("blocked in a stopped project", "blocked_or_failed", why: "CI red", steps: implementing), stopped, "CI red", nil),
+            (try task("the run of a stopped project", "working", why: "Project is stopped", role: "worker", started: run, steps: implementing), stopped, "Paused", nil),
+            (try task("the run of a project that can't start", "ci", why: "CI is running", role: "worker", started: run, steps: implementing), cannotStart, "Paused", nil),
+            (try task("done in a stopped project", "done", steps: [("planned", "done"), ("merged", "done")]), stopped, "Merged", nil),
+            (try task("not begun in a stopped project", "queued"), stopped, "Next", nil),
+            (try task("not begun after another", "waiting_on_dep", after: ["T1", "T2"]), stopped, "After T2", nil),
+            (try task("not begun after a dropped, a split and a closed one", "waiting_on_dep", after: ["T3", "T4", "T5"]), stopped, "After T3, T4", nil),
+            (try task("reviewed, waits for its merge", "waiting_on_dep", why: "merges after T2", steps: reviewed), running, "Merges after T2", nil),
+            (try task("no run", "working", why: quota, steps: implementing), running, "Waiting for quota until 3:04 PM", nil),
+            (try task("no reason and no steps", "blocked_or_failed", why: ""), running, "Blocked", nil),
         ]
-        for (task, state, reason) in cases {
-            let board = FactoryProjectBoard(head: try head(state: state), tasks: [task], now: now)
-            let row = try XCTUnwrap((board.activeGroups.flatMap(\.tasks) + board.notStartedTasks + board.doneTasks).first)
-            XCTAssertEqual(row.reason, reason, task.ref)
+        for (task, head, text, time) in cases {
+            let others = [try self.task("T1", "done"), try self.task("T2", "ci")]
+                + [try self.task("T3", "done", steps: [("dropped", "ended")]), try self.task("T4", "done", steps: [("split", "ended")]), try self.task("T5", "done", steps: [("closed", "ended")])]
+            let board = FactoryProjectBoard(head: head, tasks: others + [task], now: now)
+            let row = try XCTUnwrap((board.activeGroups.flatMap(\.tasks) + board.notStartedTasks + board.doneTasks).first { $0.ref == task.ref })
+            XCTAssertEqual(row.text, text, task.ref)
+            XCTAssertEqual(row.time, time, task.ref)
         }
+    }
+
+    /// Every stage's word and colour. Amber is only for what waits on the owner.
+    func testEveryStageHasOneWordAndColour() throws {
+        let running = try head(), stopped = try head(state: .stopped), finished = try head(state: .finished)
+        let cases: [(String, FactoryProjectHead, String, FactoryTaskStatus.Tone)] = [
+            ("done", stopped, "done", .done), ("owner_answer", running, "waiting on you", .needsYou), ("owner_gate", stopped, "waiting on you", .needsYou),
+            ("blocked_or_failed", running, "blocked", .quiet), ("working", running, "working", .working), ("working", stopped, "paused", .quiet),
+            ("ci", running, "waiting on CI", .working), ("ci", stopped, "paused", .quiet), ("working", finished, "working", .working),
+            ("queued", running, "not started", .quiet), ("waiting_on_dep", running, "not started", .quiet), ("new_stage", running, "new stage", .quiet),
+        ]
+        for (stage, head, word, tone) in cases {
+            let status = FactoryTaskStatus(stage: stage, paused: head.isPaused)
+            XCTAssertEqual(status.word, word, stage)
+            XCTAssertEqual(status.tone, tone, stage)
+        }
+        XCTAssertEqual(FactoryTaskStatus(stage: "queued", reviewed: true, paused: false).word, "waiting on others")
     }
 
     /// Queued and waiting tasks fold, except one that was reviewed and waits for its merge. The fold is open when it is all there is to do.
@@ -110,7 +136,7 @@ final class FactoryProjectBoardTests: XCTestCase {
 
         let busy = FactoryProjectBoard(head: try head(), tasks: idle + [try task("T4", "waiting_on_dep", steps: merging)])
         XCTAssertEqual(busy.notStartedTasks.map(\.ref), ["T1", "T2"])
-        XCTAssertEqual(busy.activeGroups.map(\.label), ["waiting on others"])
+        XCTAssertEqual(busy.activeGroups.map(\.title), ["Waiting on others"])
         XCTAssertFalse(busy.opensNotStarted)
     }
 
@@ -198,9 +224,8 @@ final class FactoryProjectBoardTests: XCTestCase {
         catch { XCTAssertEqual(error as? DaemonError, .rejected(status: 409, message: "notes is finished. Give it a new goal.")) }
     }
 
-    /// Fix-round: `owner_gate` and `owner_answer` never emit duplicate `"waiting on you"`
-    /// group headers, and raw underscore stage keys never leak as labels.
-    func testStageGroupingNeverDuplicatesWaitingOnYouOrLeaksRawStageKeys() throws {
+    /// Both kinds of owner stage are one group, and amber is only that group.
+    func testBothOwnerStagesAreOneGroup() throws {
         let tasks = try decodeTasks(#"""
         [
           {"ref":"T2","title":"feat: answer","stage":"owner_answer","why_waiting":"Delete table?","after":[],"dependents":[],"layer":1,"rounds":0,"steps":[{"name":"implementing","state":"now"}]},
@@ -209,10 +234,8 @@ final class FactoryProjectBoardTests: XCTestCase {
         ]
         """#)
         let board = FactoryProjectBoard(head: try head(), tasks: tasks, now: now)
-        let labels = board.activeGroups.map(\.label)
-        XCTAssertEqual(Set(labels).count, labels.count, "must not emit duplicate 'waiting on you' group headers: \(labels)")
-        XCTAssertFalse(labels.contains("owner_gate") || labels.contains("owner_answer") || labels.contains("blocked_or_failed"), "labels: \(labels)")
-        XCTAssertEqual(board.activeGroups.map(\.isAlert), [true, true, false], "amber means you; a blocked task waits on the coordinator or a worker")
+        XCTAssertEqual(board.activeGroups.map(\.title), ["Needs you", "Blocked"])
+        XCTAssertEqual(board.activeGroups.map(\.status.tone), [.needsYou, .quiet], "amber means you; a blocked task waits on the coordinator or a worker")
         XCTAssertEqual(board.activeGroups.flatMap(\.tasks).map(\.ref), ["T1", "T2", "T3"])
     }
 
