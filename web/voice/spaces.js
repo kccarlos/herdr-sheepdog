@@ -8,6 +8,7 @@ import { avatar, h2, put } from './screens.js';
 
 const $ = (id) => document.getElementById(id);
 const SETTLE_MS = 700; // a second tap this soon is not a yes
+const WAIT_MS = 100_000; // the computer gives an agent 60 s to start, and all of it 90 s
 
 const last = (path) => String(path || '').split('/').filter(Boolean).at(-1) || '';
 const button = (what, text, more = '', cls = 'quiet') => '<button class="pill2 ' + cls + '" data-space="' + what + '"' + more + '>' + esc(text) + '</button>';
@@ -173,7 +174,7 @@ export function createSpaces({ state, read, act, go, note, fail, tell, refresh, 
   async function direct(path, body, done) {
     if (busy) return;
     busy = true;
-    const r = await act(path, body);
+    const r = await act(path, body, undefined, undefined, WAIT_MS);
     busy = false;
     if (r.error) return fail(r.lost ? lost() : plain(r.error));
     done(r);
@@ -194,7 +195,7 @@ export function createSpaces({ state, read, act, go, note, fail, tell, refresh, 
     a.busy = true;
     out('');
     $('space-yes').textContent = q.doing || 'Sending';
-    const r = await act(path, body, key, method);
+    const r = await act(path, body, key, method, WAIT_MS);
     a.busy = false;
     if (!r.lost) sent = '';
     const here = a === ask; // the dialog may have been closed meanwhile

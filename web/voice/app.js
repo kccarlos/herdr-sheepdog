@@ -45,7 +45,6 @@ const TRANSCRIPT_LINES = 8;
 const ANSWER_MS = 8000; // a computer that takes longer does not answer
 const LOOK_AFTER_MS = 3000, LOOK_FOR_MS = 5000; // is the computer still there, while a turn waits
 const ACT_MS = 60_000; // an agent takes a prompt, stops or closes
-const SPACE_MS = 100_000; // the daemon gives an agent 60 s to start, and all of it 90 s
 const TURN_MS = 180_000; // a typed turn waits for the orchestrator
 const LOOK_MS = 10_000; // how often to look whether the computer still answers
 const DOUBLE_TAP_MS = 700;
@@ -1470,7 +1469,7 @@ function startApp() {
   fetch('/api/hello').then((r) => r.json()).then((h) => { state.host = h.computer?.name || ''; render(); }).catch(() => {});
   const factory = createFactory({ state, read, authedFetch, authDeps, tell: (text) => ui.tell(text), fail: showError, changed: () => render() });
   const settings = createSettings({ state, authedFetch, tell: (text) => ui.tell(text), refresh: () => refreshAppState(), held: () => ui?.held() });
-  const spaces = createSpaces({ state, read, act: (path, body, key, method) => act(path, body, key, method, SPACE_MS), go: (to) => ui.go(to, { focus: true }), note, fail: showError, tell: (text) => ui.tell(text), refresh: () => refreshAppState(), changed: () => render() });
+  const spaces = createSpaces({ state, read, act, go: (to) => ui.go(to, { focus: true }), note, fail: showError, tell: (text) => ui.tell(text), refresh: () => refreshAppState(), changed: () => render() });
   ui = createUI({ state, approvals, openCard, say, loadOlder, retry: retryTyped, plans: () => plans, read, act, note, showError, factory, settings, spaces });
   plans = createPlans({
     $, fetch: authedFetch, local: onThisComputer(location.href), state, changed: () => render(), tell: ui.tell, tooSoon: ui.tooSoon, showError, closed: () => buildReloader.check(),
