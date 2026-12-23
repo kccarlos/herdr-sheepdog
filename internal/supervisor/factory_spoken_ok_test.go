@@ -226,7 +226,7 @@ func TestSpokenAnswerLimits(t *testing.T) {
 		}},
 	}
 	for _, kind := range []string{flow.KindRelease, flow.KindPaidKey, flow.KindDelete, flow.KindInstall, flow.KindReset, flow.KindOverride, flow.KindRule} {
-		limits = append(limits, limit{kind, "a " + kind + " question is answered only with the words", []flow.Ask{spokenAsk("a1", "", kind)}, say("a1")})
+		limits = append(limits, limit{kind, "a " + kind + ` question is answered only with the words of one of its options; ask the user to say "start" or "change the plan"`, []flow.Ask{spokenAsk("a1", "", kind)}, say("a1")})
 	}
 	for _, tc := range limits {
 		t.Run(tc.name, func(t *testing.T) {

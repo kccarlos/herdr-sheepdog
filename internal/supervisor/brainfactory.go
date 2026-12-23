@@ -182,7 +182,11 @@ func (s *Supervisor) spokenAskLocked(u *inflightUtterance) (p state.PendingActio
 	case other && (tie || best == 0):
 		return p, "more than one question is open, so the user must name the project or task they answer"
 	case p.Factory.Kind != flow.KindGate:
-		return p, fmt.Sprintf("a %s question is answered only with the words of one of its options", p.Factory.Kind)
+		var says []string
+		for _, o := range p.Options {
+			says = append(says, strconv.Quote(BareWord(o.Label)))
+		}
+		return p, fmt.Sprintf("a %s question is answered only with the words of one of its options; ask the user to say %s", p.Factory.Kind, strings.Join(says, " or "))
 	case e == nil || !e.closedAt.IsZero() || e.mention || u.ins[0].began <= e.readSeq:
 		return p, "the question had not been read out to the user when they began to speak"
 	}
