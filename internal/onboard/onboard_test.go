@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -17,6 +18,7 @@ import (
 
 	"github.com/kccarlos/herdr-sheepdog/internal/brain"
 	"github.com/kccarlos/herdr-sheepdog/internal/config"
+	"github.com/kccarlos/herdr-sheepdog/internal/voice/gemini"
 )
 
 const goodKey = "AIza-good-key-0123456789"
@@ -744,12 +746,15 @@ func TestDoctorOpensTheVoice(t *testing.T) {
 		want  Status
 		says  string
 		dials int
+		fix   string
 	}{
-		{"connects", cfg, true, nil, OK, "Gemini Live connected", 1},
-		{"refused", cfg, true, errors.New("HTTP 404 for " + goodKey), Fail, "HTTP 404 for [key]", 1},
-		{"not asked to", cfg, false, nil, OK, "did not connect", 0},
-		{"GPT-Live is billed", openai, true, nil, OK, "did not connect", 0},
-		{"the key failed already", badKey, true, nil, Fail, "did not pass its check", 0},
+		{"connects", cfg, true, nil, OK, "Gemini Live connected", 1, ""},
+		{"refused", cfg, true, errors.New("HTTP 404 for " + goodKey), Fail, "HTTP 404 for [key]", 1, "check the key"},
+		{"too old", cfg, true, &gemini.HandshakeError{Status: 404}, Fail, "HTTP 404", 1, "sheepdog update"},
+		{"offline", cfg, true, fmt.Errorf("failed: %w", &net.OpError{Op: "dial", Err: errors.New("no route to host")}), Fail, "no connection to Google", 1, "network"},
+		{"not asked to", cfg, false, nil, OK, "did not connect", 0, ""},
+		{"GPT-Live is billed", openai, true, nil, OK, "did not connect", 0, ""},
+		{"the key failed already", badKey, true, nil, Fail, "did not pass its check", 0, "fix gemini key first"},
 	} {
 		dials := 0
 		ep := f.endpoints()
@@ -761,7 +766,7 @@ func TestDoctorOpensTheVoice(t *testing.T) {
 			return tc.err
 		}
 		for _, r := range Doctor(context.Background(), tc.cfg, DoctorOptions{Endpoints: ep, VoiceLive: tc.live}) {
-			if r.Name == "voice" && (r.Status != tc.want || !strings.Contains(r.Detail, tc.says)) {
+			if r.Name == "voice" && (r.Status != tc.want || !strings.Contains(r.Detail, tc.says) || !strings.Contains(r.Fix, tc.fix)) {
 				t.Errorf("%s: %+v", tc.name, r)
 			}
 		}

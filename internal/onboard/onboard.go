@@ -803,8 +803,14 @@ func checkVoiceLive(ctx context.Context, ep Endpoints, cfg config.Config, r Resu
 		err = ep.GeminiLive(ctx, key, model)
 	}
 	if err != nil {
-		return Result{Name: r.Name, Status: Fail, Detail: "Gemini Live did not connect with " + model + ": " + scrub(err.Error(), key),
-			Fix: "run sheepdog update; if it stays, check the network and the key"}
+		r = Result{Name: r.Name, Status: Fail, Detail: "Gemini Live did not connect with " + model + ": " + scrub(err.Error(), key), Fix: "check the key and the voice model (sheepdog setup)"}
+		var refused *gemini.HandshakeError
+		if ne := net.Error(nil); errors.As(err, &refused) && refused.Status == http.StatusNotFound {
+			r.Fix = "run sheepdog update"
+		} else if errors.As(err, &ne) {
+			r.Detail, r.Fix = "no connection to Google: "+scrub(err.Error(), key), "check this computer's network, then run sheepdog doctor again"
+		}
+		return r
 	}
 	r.Detail += "; Gemini Live connected"
 	return r

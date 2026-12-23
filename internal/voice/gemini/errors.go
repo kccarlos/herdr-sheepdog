@@ -31,7 +31,11 @@ func (e *HandshakeError) Error() string {
 	if e.Status == 404 {
 		return "Google has no Gemini Live at the address this version of Sheepdog uses, HTTP 404: update Sheepdog; your key is not the cause"
 	}
-	return "Google refused to open the Live connection, HTTP " + strconv.Itoa(e.Status)
+	hint := ""
+	if e.Status == 401 || e.Status == 403 {
+		hint = ": check your Gemini key"
+	}
+	return "Google refused to open the Live connection, HTTP " + strconv.Itoa(e.Status) + hint
 }
 
 func (e *HandshakeError) Unwrap() error { return e.Err }

@@ -304,7 +304,8 @@ func (s *Session) reconnect(ctx context.Context, backoff *time.Duration) bool {
 		// dead handle: a few of those are retried first.
 		// A refused handshake never got as far as the handle.
 		var handshake *HandshakeError
-		if s.hasHandle() && !isRateLimited(err) && !errors.Is(err, ErrRateLimited) && !errors.As(err, &handshake) {
+		refusedOpen := errors.As(err, &handshake)
+		if s.hasHandle() && !isRateLimited(err) && !errors.Is(err, ErrRateLimited) && !refusedOpen {
 			if isAlreadyConnected(err) && refused < maxRefusedResumes {
 				refused++
 			} else if isSessionGone(err) {
@@ -320,6 +321,8 @@ func (s *Session) reconnect(ctx context.Context, backoff *time.Duration) bool {
 		wait := *backoff
 		if errors.Is(err, ErrRateLimited) || isRateLimited(err) {
 			wait = s.rateLimitWait(err)
+		} else if refusedOpen && handshake.Status < 500 {
+			wait = s.cfg.RateLimitBackoff // asking again soon does not help
 		} else {
 			*backoff = min(*backoff*2, 30*time.Second)
 		}

@@ -222,17 +222,20 @@ func voiceCheck(ctx context.Context, cfg config.Config, w io.Writer) int {
 		try("gemini ("+cfg.Gemini.Backend+", "+model+")", key, func(ctx context.Context) error {
 			return gemini.SpeakCheck(ctx, gemini.Config{APIKey: key, Vertex: vertex, Voice: cfg.Gemini.Voice}, model)
 		})
+	} else {
+		fprintf(w, "skip  gemini (%s): %s is not set\n", cfg.Gemini.Backend, missing)
 	}
 	if oc := cfg.Voice.OpenAI; oc.APIKey != "" {
 		try("openai ("+oc.Model+")", oc.APIKey, func(ctx context.Context) error {
 			return gptlive.SpeakCheck(ctx, gptlive.Config{APIKey: oc.APIKey, Voice: oc.Voice}, oc.Model)
 		})
+	} else {
+		fprintln(w, "skip  openai: OPENAI_API_KEY is not set")
 	}
 	switch {
 	case failed:
 		return 1
 	case !ran:
-		fprintln(w, "no voice provider has a key (GEMINI_API_KEY, OPENAI_API_KEY)")
 		return 2
 	}
 	return 0

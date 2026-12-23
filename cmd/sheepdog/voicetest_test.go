@@ -71,6 +71,11 @@ func TestVoiceTestFlagsAndValidation(t *testing.T) {
 			}
 		})
 	}
+	var skipped bytes.Buffer
+	run(context.Background(), []string{"voice-test", "--config", noConfig, "--check"}, &skipped, &skipped)
+	if got := skipped.String(); got != "skip  gemini (aistudio): GEMINI_API_KEY is not set\nskip  openai: OPENAI_API_KEY is not set\n" {
+		t.Errorf("--check without keys = %q", got)
+	}
 	if _, err := readInputWAV(good); err != nil {
 		t.Errorf("good wav rejected: %v", err)
 	}
