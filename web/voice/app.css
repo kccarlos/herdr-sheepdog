@@ -28,8 +28,9 @@ svg.i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-widt
 /* One screen at a time on a phone, both side by side from 720 px; the dock
    with the call and the field is under them, and never changes. */
 .app { flex: 1; min-height: 0; display: grid; grid-template: minmax(max(64px, 30%), 1fr) minmax(0, auto) / minmax(0, 1fr); }
-.app[data-v=agent] { grid-template-rows: minmax(0, 1fr) auto; }
-.app[data-v=agent] #ask-chat { max-height: max(0px, var(--h, 100dvh) - 330px); } /* the keys and three lines stay above a question, the field below it */
+/* The keys and three lines of the terminal stay above a question, the field below it. */
+.app[data-v=agent] { grid-template-rows: minmax(min(240px, 100% - 92px), 1fr) minmax(0, auto); }
+.app[data-v=agent] .dock { justify-content: flex-end; }
 .pane { display: none; grid-area: 1 / 1; flex-direction: column; min-width: 0; min-height: 0; }
 .app[data-v=now] .list, .app[data-v=chat] .chat, .app[data-v=agent] .agent { display: flex; }
 .scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-wrap: anywhere; overscroll-behavior: contain; padding: 4px 16px 20px; }
