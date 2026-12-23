@@ -174,7 +174,7 @@ def lint(entry, pages=None):
 # the docs are moving to (a change file may name a page before the release that has it).
 USER_PAGES = {"overview", "quick-start", "agent-setup", "install", "phone", "ipad", "show-screen", "mac", "browser",
               "factory", "remote-access", "app-screens", "commands", "config", "models", "faq", "troubleshooting",
-              "safety", "privacy"}
+              "safety", "privacy", "assistants"}
 
 
 def user_pages(root=ROOT):

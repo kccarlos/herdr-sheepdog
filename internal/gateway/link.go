@@ -151,7 +151,7 @@ type State struct {
 }
 
 // offers are those of sites that a page shows and Open takes. Add one when its sign-in has been tried for real.
-var offers = []string{"claude"}
+var offers = []string{"claude", "grok", "muse"}
 
 // State is how things stand now.
 func (l *Link) State() State {

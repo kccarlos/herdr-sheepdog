@@ -171,7 +171,7 @@ func Template() string {
 # topic = ""      # the iOS app's bundle id
 
 [assistants]
-# The gateway that assistants on the web come through; empty is off.
+# The gateway that assistants on the web come through; "" turns it off.
 # gateway_url = %[59]q
 
 [computer]
