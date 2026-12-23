@@ -102,17 +102,17 @@ func geminiOnly(t *testing.T, f *fakeGemini) (*Brain, *braintest.Host, *recLog) 
 // step now goes to a second Gemini model, which keeps the rest of the turn
 // (a tool round here); the next turn asks the user's own model again.
 func TestOverloadedGeminiUsesASecondModel(t *testing.T) {
-	// The first call is cut 9.5 s before the turn's 10 s are over.
-	defer SetFailoverReserve(9500*time.Millisecond, 100*time.Millisecond, 100*time.Millisecond)()
 	for _, tc := range []struct {
-		name   string
-		busy   func(http.ResponseWriter, *http.Request)
-		reason string
+		name    string
+		busy    func(http.ResponseWriter, *http.Request)
+		reserve time.Duration // of the turn's 10 s; the first call gets the rest
+		reason  string
 	}{
-		{"503", highDemand, "http_503"},
-		{"no answer", noAnswer, "timeout"},
+		{"503", highDemand, 9500 * time.Millisecond, "http_503"},
+		{"no answer", noAnswer, 9800 * time.Millisecond, "timeout"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			defer SetFailoverReserve(tc.reserve, 100*time.Millisecond, 100*time.Millisecond)()
 			f := &fakeGemini{busy: tc.busy, answers: []string{`{"functionCall":{"name":"read_screen","args":{"agent":"auth"}}}`, textPart("Auth is running the tests.")}}
 			b, _, log := geminiOnly(t, f)
 			for turn := 1; turn <= 2; turn++ {

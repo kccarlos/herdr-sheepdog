@@ -150,7 +150,7 @@ known provider. The base URL stays visible, read-only, under **Details**.
   [config.md](config.md#brainopenai_compat).
 
 When Gemini says its model is overloaded, or does not answer in time, and you have
-no other orchestrator key, Sheepdog asks a second Gemini model (`gemini-3.8-flash`)
+no other orchestrator key, Sheepdog asks a second, smaller Gemini model (`gemini-3.5-flash-lite`)
 on the same key for the rest of that turn. The model you chose stays chosen, and the
 second model's use counts toward its own daily limit, or is billed, like any other.
 
