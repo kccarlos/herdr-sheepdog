@@ -33,7 +33,7 @@ and simulated factory projects.
 <table>
   <tr>
     <td align="center" valign="top"><img src="../assets/docs/factory-overview-iphone.webp" alt="Factory projects beside the agents, each with its goal and progress" width="240"><br><sub>Projects</sub></td>
-    <td align="center" valign="top"><img src="../assets/docs/factory-board-iphone.webp" alt="A factory project's board with its working tasks" width="240"><br><sub>Project board</sub></td>
+    <td align="center" valign="top"><img src="../assets/docs/factory-board-iphone.webp" alt="A factory project's board: its progress, the question waiting for you and the working tasks" width="240"><br><sub>Project board</sub></td>
     <td align="center" valign="top"><img src="../assets/docs/factory-task-iphone.webp" alt="One factory task with its steps, the last decision and the brief" width="240"><br><sub>One task</sub></td>
   </tr>
 </table>
