@@ -324,7 +324,11 @@ func initRun(ctx context.Context, o initOptions, in *prompter, out io.Writer) er
 	if _, hcErr := exec.LookPath("hc"); hr.Status != onboard.OK && o.nonInteractive && (tuiErr == nil || hcErr == nil) { // installed, not running: setup and doctor check it again
 		hr = onboard.Result{Name: "herdr", Status: onboard.Skip, Detail: "not running yet (sheepdog doctor checks it)"}
 	}
-	fprintln(out, "sheepdog init: "+hr.Line())
+	line := "sheepdog init: " + hr.Line()
+	if noHerdr(cur) {
+		line = "No herdr yet. You can go on, and " + onboard.HerdrInstall + " later."
+	}
+	fprintln(out, line)
 
 	card, err := f.startingPoint()
 	if err != nil {
@@ -388,6 +392,17 @@ func initRun(ctx context.Context, o initOptions, in *prompter, out io.Writer) er
 	return nil
 }
 
+// noHerdr reports whether this computer has no herdr at all: none is installed
+// and none answers.
+func noHerdr(cfg config.Config) bool {
+	for _, name := range []string{"herdr", "hc"} {
+		if _, err := exec.LookPath(name); err == nil {
+			return false
+		}
+	}
+	return !onboard.Detect(cfg, setupEnvironmentProbe(), setupPanel).HerdrApp && onboard.CheckHerdr(cfg.Herdr).Status != onboard.OK
+}
+
 // savedVoice is the voice card the saved setup uses.
 func (f *initFlow) savedVoice() string {
 	provider := onboard.OrDefault(f.existing["SHEEPDOG_VOICE_PROVIDER"], onboard.OrDefault(f.cur.Voice.Provider, onboard.VoiceGemini))
@@ -412,7 +427,7 @@ func (f *initFlow) hasPreset(id string) bool {
 	return ok
 }
 
-// startingPoint asks for the card (step 1). With --card it is that card;
+// startingPoint asks for the card. With --card it is that card;
 // with --voice or --orchestrator it is Custom; non-interactive with no
 // choice at all it is the free trial (what init always did);
 // otherwise the default is the setup page's: the card that matches the
@@ -446,7 +461,7 @@ func (f *initFlow) startingPoint() (onboard.StartCard, error) {
 		}
 	}
 	fprintln(f.out, onboard.Start().DataNote+" Compare: "+onboard.Start().CompareURL)
-	id, err := f.in.chooseDef("Step 1 of 3. Starting point", ids, labels, init.Card)
+	id, err := f.in.chooseDef("Starting point", ids, labels, init.Card)
 	if err != nil {
 		return onboard.StartCard{}, err
 	}

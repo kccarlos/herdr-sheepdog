@@ -36,7 +36,7 @@ test('a screen that breaks says so and throws nothing, so the call goes on', (t)
 
 test('an agent that waits without a card says where to answer, not only what it asked', () => {
   const agent = (more) => nowList({ app: { agents: [{ pane_id: 'p', alias: 'billing', attention: { group: 'needs_you' }, ...more }] } });
-  assert.match(agent({ state: 'blocked', last_block: { question: 'Run it?' } }), /at the computer.*Answer in its terminal: Run it\?/);
+  assert.match(agent({ state: 'blocked', last_block: { question: 'Run it?' } }), /Needs you.*data-agent="p".*Answer in its terminal: Run it\?/);
   assert.doesNotMatch(agent({ state: 'blocked', last_block: { question: 'Run it?', answered: true } }), /Run it/);
   assert.doesNotMatch(agent({ state: 'idle', last_task: 'Fix it' }), /Answer in its terminal/); // its terminal shows an error
 });
@@ -63,4 +63,29 @@ test('Safari on a phone does not zoom into a field: its text is 16 px or more on
   const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
   assert.match(read('static/shared.css'), /@media \(pointer: coarse\) \{ input, select, textarea \{ font-size: max\(16px, 1em\) !important; \} \}/);
   for (const page of ['voice', 'factory', 'setup']) assert.match(read(page + '/index.html'), /href="\/static\/shared\.css"/, page);
+});
+
+test('without agents it says what is missing first, with one next step', () => {
+  const now = (app, more) => nowList({ app: { herdr: 'socket', herdr_backends: ['hc'], ...app }, host: '<mini>', ...more });
+  const title = (html) => html.match(/<h1>(.*?)<\/h1>/)?.[1];
+  const none = { voice: { mode: 'gemini', setup_needed: true } };
+  const bare = now({ ...none, herdr_backends: undefined }, { local: true });
+  assert.equal(title(bare), 'herdr is not running'); // before the key: nothing works without it
+  assert.equal(bare.match(/<a /g).length, 1);
+  assert.match(bare, /start it on &lt;mini&gt;/);
+  assert.equal(title(now(none)), 'The voice has no key');
+  assert.match(now(none, { local: true }), /href="\/setup"/);
+  assert.doesNotMatch(now(none), /href="\/setup"/); // Setup opens only on the computer itself
+  assert.equal(title(now({ voice: { mode: 'gemini', problem: 'dial tcp <x>' } })), 'The voice is not connected');
+  for (const app of [{ voice: { mode: 'off', problem: 'x' } }, { voice: { mode: 'gemini' } }, { herdr: 'mock', herdr_backends: undefined }]) assert.equal(title(now(app)), 'No agents yet');
+  assert.equal(title(now({ ...none, herdr_backends: undefined, agents: [{ pane_id: 'p', alias: 'a' }] })), undefined);
+});
+
+test('the herdr it looks after is down while the other one answers: said above the list', () => {
+  const now = (herdr_backend, herdr_backends, agents) => nowList({ app: { herdr: 'socket', herdr_backend, herdr_backends, agents }, host: '<mini>' });
+  const html = now('hc', ['herdr'], [{ pane_id: 'p', alias: 'a' }]);
+  assert.match(html, /^<p class="bad sm">herdr-core is not running on &lt;mini&gt;\./);
+  assert.match(now('herdr', ['hc']), /^<p class="bad sm">herdr-tui is not running/);
+  assert.doesNotMatch(now('herdr', ['hc']), /No agents yet/);
+  for (const same of [now('hc', ['hc', 'herdr']), now(undefined, ['hc'])]) assert.doesNotMatch(same, /not running/); // an older daemon does not say which
 });

@@ -1,5 +1,5 @@
 /* The card and shortcuts dialogs, the same in the app and on the test page. */
-.card-dialog { width: min(40rem, calc(100vw - 2rem)); max-height: calc(100vh - 3rem); border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); color: var(--fg); padding: 0; }
+.card-dialog { width: min(40rem, calc(100vw - 2rem)); max-height: calc(100dvh - 3rem); border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); color: var(--fg); padding: 0; }
 .card-dialog::backdrop { background: color-mix(in srgb, var(--bg) 60%, transparent); }
 .card-head { display: flex; align-items: flex-start; gap: 1rem; padding: .8rem 1rem .4rem; position: sticky; top: 0; background: var(--card); }
 .card-head > div { flex: 1; min-width: 0; }

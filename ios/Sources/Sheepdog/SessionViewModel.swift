@@ -457,7 +457,6 @@ final class SessionViewModel: ObservableObject {
         }
         presentation.onClosed = { [weak self] closed in self?.presentationClosed(closed) }
         away.onRoute = { [weak self] route in self?.handle(route: route) }
-        away.onActivityToken = { [weak self] token in self?.sendActivityToken(token) }
         // The last conversation, at once: before the network, or without it.
         loadCache()
         conversationChanged(save: false)
@@ -824,7 +823,8 @@ final class SessionViewModel: ObservableObject {
 
     /// The Live Activity and the earbud remote follow the session: there
     /// while a voice session is wanted, gone the moment it ends.
-    private func syncAway() {
+    /// `stateArrived`: the current computer just said who waits.
+    private func syncAway(stateArrived: Bool = false) {
         // The Live Activity and the earbud remote belong to the real session.
         guard demo == nil else { return }
         #if DEBUG
@@ -847,19 +847,11 @@ final class SessionViewModel: ObservableObject {
             )
             : nil
         away.sync(activityState, voiceName: voiceName)
-    }
-
-    /// The Live Activity's push token to the daemon (nil: the activity
-    /// ended), so it can update the banner while the app is away. Best
-    /// effort: without it the banner just stops updating while away.
-    private func sendActivityToken(_ token: String?) {
-        guard demo == nil else { return }
-        Task {
-            if let token {
-                _ = try? await current { try await $0.registerLiveActivity(token: token, environment: PushCoordinator.environment) }
-            } else {
-                _ = try? await current { try await $0.endLiveActivity() }
-            }
+        // Only a state just read may end the banner: what this app knew
+        // before it was away, or before its first state, is old.
+        if stateArrived, activityState == nil {
+            away.syncWaiting(.waitingBanner(agents: agentsModel.agents, questions: agentsModel.questions,
+                                            computer: showsComputerLabels ? currentComputerName : nil))
         }
     }
 
@@ -1225,7 +1217,7 @@ final class SessionViewModel: ObservableObject {
         }
         questionsSeen = true
         // The Live Activity's rows and counts.
-        if agentsChanged || questionsChanged { syncAway() }
+        if agentsChanged || questionsChanged || away.showsWaitingBanner { syncAway(stateArrived: true) }
         assign(\.brain, state.brain)
         assign(\.stateVoiceProvider, state.voiceProvider)
         assign(\.stateVoiceModel, state.voiceModel)

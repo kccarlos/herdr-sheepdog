@@ -1155,7 +1155,7 @@ answer a question by tap. All three need a paired device under "Auth".
   1 000) older than `before` (omit it for the newest page); pass
   `next_before` as the next `before` to page back, until it is `null`.
   Each item is `{id, ts, kind, text, via?, agent?, urgency?, pending_id?,
-  options?, answered?, answer?, resolution?, subkind?, reason?, version?,
+  options?, answered?, answered_at?, answer?, resolution?, subkind?, reason?, version?,
   card_id?, card?}`
   with `kind`:
   - `shepherd` — what the user said (voice transcript fragments
@@ -1166,8 +1166,8 @@ answer a question by tap. All three need a paired device under "Auth".
     and the `agent` it is about;
   - `approval` — a worker's approval prompt: `text` its summary,
     `agent`, `pending_id`, `options` `[{index, label, keys, default}]`,
-    `answered`, `answer` and `via` (`tap`, `fast_path`, `brain`) once
-    answered, `resolution` `open` | `confirmed` | `expired` |
+    `answered`, `answered_at`, `answer` and `via` (`tap`, `fast_path`,
+    `brain`) once answered, `resolution` `open` | `confirmed` | `expired` |
     `cancelled` | `replaced`; once closed unanswered, `reason` says how:
     `expired`, `replaced`, or the cancel reason (`prompt_gone`,
     `agent_exited`, `pane_closed`, `closed`, `brain_interrupt`; absent on
@@ -2151,9 +2151,10 @@ that expires, or that is sent again while it waits, sends none.
 ## Assistants
 
 `GET /api/state` has `mcp_url`, the address Claude Code on this computer asks (its port is the
-daemon's; a page behind an SSH tunnel has another).
+daemon's; a page behind an SSH tunnel has another), and `mcp_invite` while the web app may invite
+the person to connect one. `POST /api/assistants/not-now` with `{}` ends that for every browser.
 
-Assistants on the web that may ask this computer (design 0019). All five routes take a paired
+Assistants on the web that may ask this computer (design 0019). These routes take a paired
 device, or this computer through the setup page's check (`Host`, `Origin`, JSON). `503` has a
 `code`: `off` (no gateway is set), `files_damaged` (its files cannot be read or written: see the log), `gateway_away`,
 `gateway_refused` or `key_refused`. `web.assistants` logs the action, never a link or a number.

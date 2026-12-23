@@ -270,7 +270,7 @@ func TestFlowCards(t *testing.T) {
 			// model is the second one listed (the default is first).
 			name:    "free",
 			stdin:   answers("1", flowGemini, "", "", "2", "n"),
-			summary: "Summary: You talk to gemini-live-1 (Google AI Studio). Your agents are handled by gemini-3.8-flash (Gemini). Cost: free with daily limits · free with daily limits",
+			summary: "Summary: You talk to gemini-live-1 (Google AI Studio). Your agents are handled by gemini-3.8-flash (Gemini). Cost: free with daily limits",
 			keys:    map[string]string{"GEMINI_API_KEY": flowGemini},
 			input:   onboard.ModelsInput{Voice: "gemini", Orchestrator: "gemini", GeminiModel: "gemini-3.8-flash"},
 			labels:  1,
@@ -320,12 +320,12 @@ func TestFlowFreshInstallDefaultsAreFree(t *testing.T) {
 	prompts := keyPrompts(t)
 	for name, tc := range map[string]struct{ stdin, want string }{
 		"starting point": {answers("", flowGemini, "", "", "", "n"), "Starting point: Free trial"},
-		"custom":         {answers("4", "1", flowGemini, "", "", "", "", "n"), "Step 3 of 3. Orchestrator"},
+		"custom":         {answers("4", "1", flowGemini, "", "", "", "", "n"), "Orchestrator (the model that reads"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			*prompts = nil
 			r := runFlow(t, tc.stdin)
-			if r.code != 0 || !strings.Contains(r.out, tc.want) || r.env["SHEEPDOG_BRAIN_PROVIDER"] != "gemini" {
+			if r.code != 0 || !strings.Contains(r.out, tc.want) || strings.Contains(r.out, "Step 1") || r.env["SHEEPDOG_BRAIN_PROVIDER"] != "gemini" {
 				t.Fatalf("code %d, orchestrator %q\n%s", r.code, r.env["SHEEPDOG_BRAIN_PROVIDER"], r.out)
 			}
 			if use := onboard.DataUse("gemini", "gemini"); strings.Count(r.out, use) != 1 {
@@ -333,6 +333,38 @@ func TestFlowFreshInstallDefaultsAreFree(t *testing.T) {
 			}
 			if len(*prompts) != 1 || !strings.Contains((*prompts)[0], "Gemini") {
 				t.Errorf("key prompts %v, want the Gemini key only", *prompts)
+			}
+		})
+	}
+}
+
+// Without a network a good key was called bad, and Enter then said "a key is
+// needed". It can be saved unchecked, and three tries end with the next step.
+func TestFlowKeyWithoutNetwork(t *testing.T) {
+	for name, tc := range map[string]struct {
+		down  bool
+		stdin string
+		code  int
+		want  string
+	}{
+		"saved unchecked": {true, answers("", flowGemini, "", "", "", "", "n"), 0, "Not checked."},
+		"three tries":     {true, answers("", flowGemini, "n", "", "n", "", "n"), 1, "When the network works, run sheepdog setup again"},
+		"a bad key":       {false, answers("", "bad", "bad", "bad"), 1, "no working key after 3 tries, so nothing was saved. Get a key at the address above, then run sheepdog setup again"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			fakeFlowAPI(t)
+			noOnboardKeys(t)
+			ep := onboardEndpoints()
+			if tc.down {
+				ep.GeminiBase = "http://gemini.down"
+			}
+			onboardEndpoints = func() onboard.Endpoints { return ep } // fakeFlowAPI puts it back
+			r := runFlow(t, tc.stdin)
+			if r.code != tc.code || !strings.Contains(r.out, tc.want) || strings.Contains(r.out, "That is the network, not your key.") != tc.down || strings.Contains(r.out, "a key is needed") {
+				t.Errorf("exit %d\n%s", r.code, r.out)
+			}
+			if saved := r.env["GEMINI_API_KEY"] == flowGemini; saved != (tc.code == 0) {
+				t.Errorf("key saved %v", saved)
 			}
 		})
 	}
@@ -547,7 +579,7 @@ func TestFlowVertexVoiceAndOrchestrator(t *testing.T) {
 	if !strings.Contains(r.cfg, `project = "my-project"`) || !strings.Contains(r.cfg, `location = "us-central1"`) {
 		t.Errorf("config:\n%s", r.cfg)
 	}
-	if !strings.Contains(r.out, "Google Vertex AI") || !strings.Contains(r.out, "billed to your Google Cloud project · billed to your Google Cloud project") {
+	if !strings.Contains(r.out, "Google Vertex AI") || !strings.Contains(r.out, "billed to your Google Cloud project") {
 		t.Errorf("summary:\n%s", r.out)
 	}
 	in := onboard.ModelsInput{Voice: "vertex", Orchestrator: "vertex"}

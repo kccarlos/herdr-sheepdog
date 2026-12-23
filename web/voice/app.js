@@ -15,6 +15,8 @@ import { voiceKeyAction } from './shortcuts.js';
 import { coalesce, joinLive, joinPage, keepEvents, micProblem, readActivity } from './model.js';
 import { createUI } from './ui.js';
 import { createFactory } from './factory.js';
+import { createPlans } from './plans.js';
+import { createAskFlow } from '../factory/asks.js';
 import { applyUpdateBanner } from '/static/update-banner.js';
 
 const $ = (id) => document.getElementById(id);
@@ -22,7 +24,7 @@ const $ = (id) => document.getElementById(id);
 // ?dev=1 is the test page the scripts use, with the same call, answers and
 // sign-in behind it; without it the page is the app (ui.js).
 const DEV = new URLSearchParams(location.search).get('dev') === '1';
-let ui = null;
+let ui = null, plans = null;
 if (DEV) {
   const page = $('dev-page').content;
   document.body.prepend(page.querySelector('header'));
@@ -39,6 +41,8 @@ const RECONNECT_MAX_MS = 10000;
 const MAX_WS_BUFFERED = 1 << 20; // drop mic frames if the socket backs up this far
 const TRANSCRIPT_LINES = 8;
 const ANSWER_MS = 8000; // a computer that takes longer does not answer
+const LOOK_AFTER_MS = 3000, LOOK_FOR_MS = 5000; // is the computer still there, while a turn waits
+const ACT_MS = 60_000; // an agent takes a prompt, stops or closes
 const TURN_MS = 180_000; // a typed turn waits for the orchestrator
 const LOOK_MS = 10_000; // how often to look whether the computer still answers
 const DOUBLE_TAP_MS = 700;
@@ -117,7 +121,7 @@ const state = {
   lastStopMs: null,
   lastFlushMs: null,
 
-  transcript: [], // { dir, text, final, no, sent: into a call, failed: why it was not sent }
+  transcript: [], // { dir, text, final, no, sent: into a call, failed: why it was not sent, turn: on its way, late: with no computer in reach }
   lineNo: 0,
   errorTimer: 0,
 };
@@ -849,12 +853,30 @@ function sendText() {
   const input = $('text-input');
   const text = input.value.trim();
   if (!text) return;
+  if (ui?.agent.id()) return ui.agent.tell(text);
   input.value = '';
   state.lastTypedAt = 0;
   if (!say(text)) input.value = text;
 }
 
 // say sends words as if typed: from the field, or a suggested reply.
+// act does one thing to an agent: the daemon's answer, or { error } in words.
+// With no answer at all it is `lost`: the same key can be sent again.
+async function act(path, body, key = newIdempotencyKey()) {
+  try {
+    const r = await authedFetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key }, body: JSON.stringify(body) }, ACT_MS);
+    const m = await r.json().catch(() => ({}));
+    return r.ok ? m : { error: m.error || `Sheepdog answered with an error (${r.status}).` };
+  } catch (_) {
+    return { error: 'Sheepdog does not answer.', lost: true };
+  }
+}
+
+function note(text) {
+  showError(text, 4000);
+  $('error').classList.add('fine');
+}
+
 function say(text) {
   // Only a voice that is on hears typed words; else the orchestrator reads them.
   const inCall = (DEV || state.voice === 'connected') && send({ type: 'text', text });
@@ -878,7 +900,14 @@ function say(text) {
 async function askTyped(line) {
   line.failed = '';
   line.key ||= newIdempotencyKey(); // the same one again when no answer came
-  state.asking++;
+  if (!line.turn) state.asking++;
+  const turn = line.turn = {}; // Try again starts another; the first may still be answered
+  const look = setTimeout(() => fetchSoon('/api/hello', {}, LOOK_FOR_MS).catch(() => {
+    if (line.turn !== turn) return;
+    state.offline = true;
+    render();
+    ui.tell('Not sent yet. Sheepdog does not answer.');
+  }), LOOK_AFTER_MS);
   render();
   try {
     const r = await authedFetch('/api/turn', {
@@ -886,17 +915,22 @@ async function askTyped(line) {
       headers: { 'Content-Type': 'application/json', 'Idempotency-Key': line.key },
       body: JSON.stringify({ text: line.text }),
     }, TURN_MS);
+    if (line.turn !== turn && !r.ok) return;
     // 409: a spoken turn took these words and answers them.
     if (!r.ok && r.status !== 409) {
       line.key = '';
       line.failed = (await r.json().catch(() => ({}))).error || `Sheepdog refused (${r.status}).`;
     } else await loadConversation();
   } catch (_) {
-    line.failed = 'Sheepdog does not answer.';
+    if (line.turn === turn) line.failed = 'Sheepdog does not answer.';
   } finally {
-    if (line.failed) settleTyped();
-    if (line.failed) ui.tell('Not sent. ' + line.failed);
-    state.asking--;
+    clearTimeout(look);
+    if (line.turn === turn) {
+      line.turn = null;
+      if (line.failed) settleTyped();
+      if (line.failed) ui.tell('Not sent. ' + line.failed);
+      state.asking--;
+    }
     render();
   }
 }
@@ -928,7 +962,9 @@ function callLost() {
 
 function retryTyped(no) {
   const line = state.transcript.find((l) => l.no === no);
-  if (line?.failed) askTyped(line);
+  if (!line?.failed && !line?.turn) return;
+  askTyped(line);
+  refreshAppState();
 }
 
 function showError(msg, ms = 12000, title = '', again = null) {
@@ -1125,7 +1161,7 @@ function showAuthGate(title, text) {
 function lockOutToAuthGate(gate) {
   disconnect();
   // Nothing of the agents stays in sight.
-  for (const id of ['card-dialog', 'mark-dialog', 'factory-ask', 'shortcuts-dialog']) $(id).close?.();
+  for (const id of ['card-dialog', 'mark-dialog', 'plan-dialog', 'factory-ask', 'shortcuts-dialog']) $(id).close?.();
   document.title = pageTitle(0, DEV ? undefined : 'Sheepdog');
   clearTimeout(state.eventsRetryTimer);
   state.eventsRetryTimer = 0;
@@ -1256,9 +1292,9 @@ const buildReloader = createBuildReloader({
   getIdleState: () => ({
     userDisconnected: state.userDisconnected,
     // Nor while words are on their way, or wait for Try again.
-    approvalsBusy: approvals.busy() || state.asking > 0 || state.transcript.some((l) => l.failed),
+    approvalsBusy: approvals.busy() || state.asking > 0 || ui?.agent.busy() || ui?.drafts() || state.transcript.some((l) => l.failed),
     sinceTypedMs: state.lastTypedAt ? Date.now() - state.lastTypedAt : Infinity,
-    dialogOpen: Boolean($('mark-dialog')?.open || $('factory-ask')?.open || ($('card-dialog') && $('card-dialog').open) || ($('shortcuts-dialog') && $('shortcuts-dialog').open)),
+    dialogOpen: Boolean($('mark-dialog')?.open || $('agent-ask')?.open || $('plan-dialog')?.open || $('factory-ask')?.open || ($('card-dialog') && $('card-dialog').open) || ($('shortcuts-dialog') && $('shortcuts-dialog').open)),
   }),
   getDraft: () => ($('text-input') ? $('text-input').value : ''),
   storage: typeof sessionStorage !== 'undefined' ? sessionStorage : null,
@@ -1354,6 +1390,7 @@ function onDaemonEvent(e) {
   if (type === 'voice.tool_call' && payload?.name === 'to_supervisor') state.thinking = !state.userDisconnected;
   if (type === 'voice.tool_result') state.thinking = false;
   if (CHANGES_STATE.test(type)) refreshAppState();
+  if (type === 'web.plan') plans.load();
   if (CHANGES_CONVERSATION.test(type)) loadConversation();
 }
 
@@ -1367,7 +1404,7 @@ function openEventsStream() {
   if (typeof EventSource === 'undefined') return;
   const es = new EventSource('/events?kinds=pending,daemon' + (DEV ? '' : ',agent,herdr,factory,voice,web,card,conversation'));
   state.eventsSource = es;
-  es.addEventListener('open', () => { refreshAppState(); if (ui) loadConversation(); });
+  es.addEventListener('open', () => { refreshAppState(); if (ui) loadConversation(); plans?.load(); });
   es.addEventListener('log', onDaemonEvent);
   es.onerror = () => {
     if (state.eventsSource !== es) return;
@@ -1420,7 +1457,11 @@ function startApp() {
   $('btn-try').addEventListener('click', () => { refreshAppState(); openEventsStream(); });
   fetch('/api/hello').then((r) => r.json()).then((h) => { state.host = h.computer?.name || ''; render(); }).catch(() => {});
   const factory = createFactory({ state, read, authedFetch, authDeps, tell: (text) => ui.tell(text), fail: showError, changed: () => render() });
-  ui = createUI({ state, approvals, openCard, say, loadOlder, retry: retryTyped, factory });
+  ui = createUI({ state, approvals, openCard, say, loadOlder, retry: retryTyped, plans: () => plans, read, act, note, showError, factory });
+  plans = createPlans({
+    $, fetch: authedFetch, local: onThisComputer(location.href), state, changed: () => render(), tell: ui.tell, tooSoon: ui.tooSoon, showError, closed: () => buildReloader.check(),
+    signIn: () => renewSession(state.daemonId, authDeps()).then((s) => s.ok, () => false), pair: (code) => createAskFlow(authDeps()).pairWithCode(code),
+  });
   loadConversation();
   wireHold();
   wireMark();
@@ -1504,8 +1545,8 @@ function wireMark() {
     buildReloader.check();
     if (!dialog.returnValue) return;
     const r = await authedFetch('/api/feedback', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tag: dialog.returnValue, note: $('mark-note').value, client_ts: at }) }).catch(() => null);
-    showError(r?.ok ? 'Noted.' : 'Not noted: Sheepdog does not answer.', 4000);
-    $('error').classList.toggle('fine', Boolean(r?.ok));
+    if (r?.ok) note('Noted.');
+    else showError('Not noted: Sheepdog does not answer.', 4000);
   });
 }
 
@@ -1559,10 +1600,10 @@ async function init() {
     loadBundledFixture(true).catch(() => {});
   }
 
-  const restoredDraft = takeReloadDraft(typeof sessionStorage !== 'undefined' ? sessionStorage : null);
-  if (restoredDraft) $('text-input').value = restoredDraft;
   if (DEV) wireTestSource();
   else startApp();
+  const restoredDraft = takeReloadDraft(typeof sessionStorage !== 'undefined' ? sessionStorage : null);
+  if (restoredDraft) $('text-input').value = restoredDraft; // after startApp: it is for the page that is open
 
   $('btn-connect').addEventListener('click', () => (state.userDisconnected ? connect() : disconnect()));
   $('btn-mute').addEventListener('click', () => setMuted(!state.muted));
@@ -1616,7 +1657,7 @@ async function init() {
     const inField = Boolean(e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT'));
     const action = voiceKeyAction(e, {
       inField,
-      cardOpen: Boolean($('card-dialog')?.open || $('mark-dialog')?.open || $('factory-ask')?.open),
+      cardOpen: Boolean($('card-dialog')?.open || $('mark-dialog')?.open || $('agent-ask')?.open || $('plan-dialog')?.open || $('factory-ask')?.open),
       shortcutsOpen: Boolean(shortcutsDialog && shortcutsDialog.open),
       authOpen: Boolean($('auth-gate') && !$('auth-gate').classList.contains('hidden')),
       canStop: state.wsState === 'open',
