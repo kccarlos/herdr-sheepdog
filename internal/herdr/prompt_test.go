@@ -602,3 +602,104 @@ func TestPhraseKeepsAMultiByteFirstCharacter(t *testing.T) {
 		t.Errorf("Phrase = %q, want the first letter lower-cased", got)
 	}
 }
+
+// An open menu replaces the agent's input line: one below the options
+// means they are conversation, whatever draws the marker.
+func TestOpenMenu(t *testing.T) {
+	const (
+		rule  = "────────────────────"
+		input = "❯\xc2\xa0" // Claude Code's marker and no-break space
+	)
+	for _, c := range []struct {
+		name, screen string
+		open         bool
+	}{
+		{"codex approval", screen(t, "codex-approval-prompt.screen.txt"), true},
+		{"codex update menu under a shell line", screen(t, "codex-update-menu.screen.txt"), true},
+		{"claude permission", screen(t, "claude-permission-prompt.screen.txt"), true},
+		{"claude question with descriptions", screen(t, "claude-askuserquestion.screen.txt"), true},
+		{"claude prompt after a result", screen(t, "claude-result-then-prompt.screen.txt"), true},
+		{"claude unnumbered dialog", screen(t, "claude-trust-dialog.screen.txt"), true},
+		{"agy approval", screen(t, "agy-approval-prompt.screen.txt"), true},
+		{"agy unnumbered dialog", screen(t, "agy-trust-dialog.screen.txt"), true},
+		{"omp question", screen(t, "omp-single-select-120.screen.txt"), true},
+		{"the cursor on the second option", "Proceed?\n  1. Yes\n❯ 2. No\n", true},
+		{"a dialog under the user's own words", "❯ fix the build\n\nProceed?\n    ❯ 1. Yes\n      2. No\n", true},
+		{"claude, a list the user sent", "❯ 1. Fix the login test\n  2. Update the docs\n\n⏺ Both are done.\n\n" + rule + "\n" + input + "\n" + rule + "\n  ? for shortcuts", false},
+		{"claude, a menu the agent quoted", "⏺ It then asks:\n  ❯ 1. Yes\n    2. No\n\n" + rule + "\n" + input + "commit it\n" + rule, false},
+		{"claude, two lines the user sent", "❯ fix the login test\n  and update the docs\n\n" + rule + "\n❯\n" + rule, false},
+		{"codex, a list the user sent", "› 1. Fix the login test\n  2. Update the docs\n\n• Working (3s • esc to interrupt)\n\n› Ask Codex to do anything\n\n  gpt-5.6-luna max", false},
+		{"agy, a menu the agent quoted", "It then asks:\n> 1. Yes\n  2. No\n\n" + rule + "\n>\n" + rule + "\n? for shortcuts", false},
+	} {
+		if _, open := herdr.OpenMenu(c.screen); open != c.open {
+			t.Errorf("%s: open = %v, want %v", c.name, open, c.open)
+		}
+	}
+}
+
+// With no state from herdr only the screen can say that an agent takes
+// text. OpenCode's permission box (its Enter chooses "Allow once") and any
+// screen without an input line do not; the input lines of every agent do.
+// The OpenCode permission, working and dialog screens are its own rendered
+// fixtures; the pi, Grok and other OpenCode screens are captures.
+func TestTakesText(t *testing.T) {
+	const rule = "────────────────────"
+	for _, c := range []struct {
+		name, screen string
+		takes        bool
+	}{
+		{"opencode done", screen(t, "opencode-done.screen.txt"), true},
+		{"opencode working", screen(t, "opencode-working.screen.txt"), true},
+		{"grok idle", screen(t, "grok-idle.screen.txt"), true},
+		{"pi done", screen(t, "pi-done.screen.txt"), true},
+		{"claude idle", screen(t, "claude-idle.screen.txt"), true},
+		{"claude with a suggestion", screen(t, "claude-suggestion-plain.screen.txt"), true},
+		{"codex working", screen(t, "codex-working.screen.txt"), true},
+		{"codex after a decline", screen(t, "codex-declined-esc.screen.txt"), true},
+		{"agy idle", "Done.\n\n" + rule + "\n>\n" + rule + "\n? for shortcuts", true},
+		{"opencode permission", screen(t, "opencode-permission.screen.txt"), false},
+		{"opencode dialog over its input", screen(t, "opencode-dialog.screen.txt"), false},
+		{"codex approval", screen(t, "codex-approval-prompt.screen.txt"), false},
+		{"claude permission", screen(t, "claude-permission-prompt.screen.txt"), false},
+		{"omp free-text question", screen(t, "omp-free-text-ask-120.screen.txt"), false},
+		{"a menu with unaligned rows", "Allow it?\n› Allow once\n    Reject\n\nenter confirm", false},
+		{"output only", "Building...\n[12/40] compiling\n", false},
+		{"an empty screen", "", false},
+	} {
+		if got := herdr.TakesText(c.screen); got != c.takes {
+			t.Errorf("%s: takes text = %v, want %v", c.name, got, c.takes)
+		}
+	}
+}
+
+// The made- screens are edits of the captures beside them or written by
+// hand, not captures. live: a menu is open; takes: words may go in with the
+// state unknown. A live menu under an old list, and an input under one, need
+// the opposite answer.
+func TestListsAndDialogs(t *testing.T) {
+	for _, c := range []struct {
+		name        string
+		live, takes bool
+	}{
+		{"claude-list-then-dialog", true, false},
+		{"agy-list-then-dialog", true, false},
+		{"opencode-dialog-sidebar", false, false},
+		{"opencode-dialog-tall", false, false},
+		{"claude-chat-row", false, false},
+		{"grok-list-idle", false, true},
+		{"gemini-list-idle", false, true},
+		{"pi-quotes-menu", false, true},
+		{"opencode-quotes-menu", false, true},
+	} {
+		s := screen(t, "made-"+c.name+".screen.txt")
+		if _, live := herdr.OpenMenu(s); live != c.live {
+			t.Errorf("%s: open menu = %v, want %v", c.name, live, c.live)
+		}
+		if takes := herdr.TakesText(s); takes != c.takes {
+			t.Errorf("%s: takes text = %v, want %v", c.name, takes, c.takes)
+		}
+	}
+	if _, live := herdr.OpenMenu("❯ pick a colour\n\n" + screen(t, "omp-single-select-120.screen.txt")); !live {
+		t.Error("omp's question under the user's own words: not open")
+	}
+}

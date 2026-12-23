@@ -71,20 +71,24 @@ func TestStopAbortsASendNoUtteranceOwns(t *testing.T) {
 }
 
 // A send is held on its pane's lock the whole time the follow-up screen
-// reads run, so the stop would sit behind them: they run unlocked.
+// reads run, so the stop would sit behind them: they run unlocked. (The one
+// look before the send is short, and needs the lock.)
 func TestSendInstructionReleasesThePaneBeforeItsFollowUpReads(t *testing.T) {
 	h := newHarness(t)
 	h.addAgent("w5:p1", "auth", "codex", herdr.StateIdle)
 	base := h.sup.herdr
+	sent, followUps := false, 0
 	h.sup.herdr = &interceptHerdr{
 		Herdr: base,
 		onPrompt: func(ctx context.Context, paneID, text string) (herdr.AgentInfo, error) {
+			sent = true
 			return herdr.AgentInfo{}, herdr.ErrNoReply
 		},
 		onRead: func(ctx context.Context, paneID string, source herdr.ReadSource, lines int) (herdr.ReadResult, error) {
-			if source == herdr.SourceVisible {
+			if source == herdr.SourceVisible || !sent {
 				return base.Read(ctx, paneID, source, lines)
 			}
+			followUps++
 			ps := h.sup.paneSend(paneID)
 			got := make(chan struct{})
 			go func() {
@@ -101,6 +105,9 @@ func TestSendInstructionReleasesThePaneBeforeItsFollowUpReads(t *testing.T) {
 		},
 	}
 	h.send("w5:p1", "run the tests")
+	if followUps == 0 {
+		t.Error("no follow-up read")
+	}
 }
 
 // A transition the send causes can be handled before Prompt returns: the

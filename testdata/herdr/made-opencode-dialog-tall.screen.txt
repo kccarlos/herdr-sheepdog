@@ -1,0 +1,59 @@
+
+
+
+
+
+
+
+
+
+                        Working directory                                esc
+
+                    ┃   Copy path /tmp/opencode/packages/tui
+                        Reveal folder in system file manager
+                        Workspaces to another working directory
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+             ┃
+             ┃
+             ┃
+             ┃
+             ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+             /tmp/opencode/packages/tui:main           shift+tab agents  ctrl+p commands
+
+
+
+
+
+
+
+                                                                                              test
