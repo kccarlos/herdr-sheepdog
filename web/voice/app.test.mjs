@@ -729,4 +729,7 @@ test('a folder that does not exist is said in one line', async (t) => {
   page.els['factory-folder'].value = '/r/gone';
   await page.submit('Build it');
   assert.equal(page.out(), '<p class="bad">This folder does not exist</p>');
+  page.net.factory = [400, { error: 'x', results: [{ name: 'disk', status: 'fail', detail: 'It is full' }] }]; // any other check keeps its name, with or without a fix
+  await page.submit();
+  assert.match(page.out(), /Not started.*disk<\/b> It is full.*href="\/factory/);
 });
