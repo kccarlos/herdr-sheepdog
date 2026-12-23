@@ -74,6 +74,10 @@ func findResult(t *testing.T, rs []onboard.Result, name string) onboard.Result {
 	return onboard.Result{}
 }
 
+// noLimit is for the checks that must succeed: they test what a check says, not
+// how fast a loaded machine answers. go test's own timeout catches a hang.
+const noLimit = time.Hour
+
 func TestDoctorAllGreenAndCleansUpProbeTerminal(t *testing.T) {
 	srv := hctest.New(t)
 	srv.OnRun = func(term hc.Terminal, _ hc.RunParams) {
@@ -129,9 +133,9 @@ func TestDoctorAllGreenAndCleansUpProbeTerminal(t *testing.T) {
 		TempDir:       tmp,
 		LookPath:      env.lookPath,
 		RunCommand:    env.run,
-		VolumeTimeout: time.Second,
-		CanaryTimeout: time.Second,
-		AuthTimeout:   time.Second,
+		VolumeTimeout: noLimit,
+		CanaryTimeout: noLimit,
+		AuthTimeout:   noLimit,
 	})
 	if onboard.Failed(rs) {
 		for _, r := range rs {
@@ -213,7 +217,7 @@ func TestCheckProjectVolumeConsentPromptsAndTimeouts(t *testing.T) {
 			GOOS:          "darwin",
 			Home:          "/Users/alice",
 			TempDir:       tmp,
-			VolumeTimeout: time.Second,
+			VolumeTimeout: noLimit,
 		})
 		if r.Status != onboard.OK || !strings.Contains(r.Detail, "/Volumes/Ext") {
 			t.Errorf("external volume ok = %+v", r)
@@ -231,7 +235,7 @@ func TestCheckProjectVolumeConsentPromptsAndTimeouts(t *testing.T) {
 			GOOS:          "darwin",
 			Home:          "/Users/alice",
 			TempDir:       tmp,
-			VolumeTimeout: time.Second,
+			VolumeTimeout: noLimit,
 		})
 		if r.Status != onboard.Fail || !strings.Contains(r.Detail, "not a directory") {
 			t.Errorf("not a directory = %+v", r)
@@ -261,7 +265,7 @@ func TestCheckProjectVolumeConsentPromptsAndTimeouts(t *testing.T) {
 				GOOS:          "darwin",
 				Home:          "/Users/alice",
 				TempDir:       tmp,
-				VolumeTimeout: time.Second,
+				VolumeTimeout: noLimit,
 			})
 			if r.Status != onboard.Fail || !strings.Contains(r.Detail, tc.wantPrompt) || !strings.Contains(r.Fix, "Privacy & Security") {
 				t.Errorf("denied %s = %+v", tc.folder, r)
@@ -501,7 +505,7 @@ func TestVolumeSignalExitAndParentFolderAndHCExecCanary(t *testing.T) {
 		srvSig.Finish(term.Address, "signal")
 	}
 	sigRes := CheckProjectVolume(ctx, DoctorOptions{
-		Folder: "/Users/alice/Documents/repo", HCSocket: srvSig.Path, GOOS: "darwin", Home: "/Users/alice", TempDir: tmp, VolumeTimeout: time.Second,
+		Folder: "/Users/alice/Documents/repo", HCSocket: srvSig.Path, GOOS: "darwin", Home: "/Users/alice", TempDir: tmp, VolumeTimeout: noLimit,
 	})
 	if sigRes.Status != onboard.Fail || !strings.Contains(sigRes.Detail, "signal") || strings.Contains(sigRes.Detail, "denied") {
 		t.Errorf("signal-killed probe on darwin = %+v, want signal message without TCC denial", sigRes)
@@ -570,9 +574,9 @@ func TestVolumeSignalExitAndParentFolderAndHCExecCanary(t *testing.T) {
 			}
 			return "", os.ErrNotExist
 		},
-		VolumeTimeout: time.Second,
-		CanaryTimeout: time.Second,
-		AuthTimeout:   time.Second,
+		VolumeTimeout: noLimit,
+		CanaryTimeout: noLimit,
+		AuthTimeout:   noLimit,
 	})
 	vol := findResult(t, rs, "project volume")
 	if vol.Status != onboard.OK || !strings.Contains(vol.Detail, virtualParent+" (parent of "+newChild+")") {
@@ -609,8 +613,8 @@ func TestVolumeSignalExitAndParentFolderAndHCExecCanary(t *testing.T) {
 			}
 			return "", os.ErrNotExist
 		},
-		VolumeTimeout: time.Second,
-		AuthTimeout:   time.Second,
+		VolumeTimeout: noLimit,
+		AuthTimeout:   noLimit,
 	})
 	if cl := findResult(t, narrowRs, "claude"); cl.Status != onboard.Warn || !strings.Contains(cl.Detail, "herdr-core's PATH") {
 		t.Errorf("narrow hc PATH claude = %+v", cl)

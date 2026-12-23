@@ -55,6 +55,9 @@ func newFakeAPI(t *testing.T) *fakeAPI {
 		case auth == "Bearer broke-key":
 			w.WriteHeader(402)
 			_, _ = io.WriteString(w, `{"error":{"message":"Insufficient Balance"}}`)
+		case auth == "Bearer masked-key":
+			w.WriteHeader(401)
+			_, _ = io.WriteString(w, `{"error":{"message":"Authentication Fails, Your api key: ****qzxv is invalid"}}`)
 		case auth != "Bearer good" && auth != "":
 			w.WriteHeader(401)
 			_, _ = io.WriteString(w, `{"error":{"message":"Authentication Fails"}}`)
@@ -127,6 +130,10 @@ func TestCheckCompat(t *testing.T) {
 	}
 	if rs := CheckCompat(ctx, f.endpoints(), Compat{Name: "x", BaseURL: f.srv.URL, KeyEnv: "X_API_KEY"}, false); rs[0].Status != Fail || !strings.Contains(rs[0].Detail, "X_API_KEY is not set") {
 		t.Errorf("no key: %+v", rs)
+	}
+	rs = CheckCompat(ctx, f.endpoints(), Compat{Name: brain.ProviderDeepSeek, BaseURL: f.srv.URL, APIKey: "masked-key", KeyEnv: "DEEPSEEK_API_KEY"}, false)
+	if rs[0].Status != Fail || !strings.Contains(rs[0].Detail, "Authentication Fails") || strings.Contains(rs[0].Detail, "qzxv") {
+		t.Errorf("masked key: %+v", rs)
 	}
 	f.mu.Lock()
 	f.toolCall = false

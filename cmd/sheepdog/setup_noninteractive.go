@@ -104,6 +104,9 @@ func setupNonInteractive(ctx context.Context, o setupNonInteractiveOptions, stdo
 		return code
 	}
 	l.useEnvFile(envPath)
+	if o.start && l.portTaken(ctx) { // before herdr, the layout or the login service change
+		return 1
+	}
 	if keep && !phoneOnly { // a kept setup still needs its keys
 		if rs := onboard.KeyFailures(l.cfg); len(rs) > 0 {
 			fprintf(stderr, "sheepdog setup: %s\n", rs[0].Line())
