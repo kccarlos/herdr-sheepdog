@@ -27,6 +27,10 @@ On the computer, run `sheepdog setup`. Next to **AI personal assistants**, press
 where you are signed in to your AI personal assistant. The link works once, for 15
 minutes.
 
+You add Sheepdog there, connect it and allow it. The setup page says how far it is, and
+it is not finished until the page says that your assistant is connected. If you leave the
+page before that, press **Continue** in the same row to go on.
+
 The names below are what we saw on December 22 and 23, 2026.
 
 ### Claude.ai and Claude Duet
@@ -176,6 +180,7 @@ To turn AI personal assistants off altogether, set
 | "Too many questions in a short time" | Wait a minute |
 | No popup opens | Allow popups for that website in your browser, then connect again there |
 | "This sign-in was not started in this browser" | Start again, and open the link in the browser where you are signed in to your AI personal assistant |
+| "Not finished" on the setup page | Do what the line says. After 15 minutes, or when the assistant did not finish, press **Start again** |
 | "This link has ended" or "No sign-in is open" | Start again on the setup page for a new link |
 | It is connected, but does not use Sheepdog | Name it in a new chat: "Ask Sheepdog how my herdr agents are doing." |
 | "Check the Client ID" | Connect again in Muse and type `sheepdog` as the **Client ID** |
