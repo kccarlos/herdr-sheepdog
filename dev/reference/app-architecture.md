@@ -390,7 +390,7 @@ The wire formats, encryption and timing are in [push.md](push.md).
   push arrives while the phone is locked. In a development build on an
   iPhone the widget extension got `errSecNotAvailable` for every keychain query
   (not measured in a TestFlight build), so `PushContentKeyStore` keeps a copy for
-  it in the App Group's container, written with the key and at every launch.
+  it in the App Group's container, written with the key and, for the paired computers only, at every launch.
 - **The passcode gate.** The device key and the computer records are readable
   after the first unlock too, so that Approve can work from a notification.
   `.authenticationRequired` on both actions (`PushNotifications.swift`) is the

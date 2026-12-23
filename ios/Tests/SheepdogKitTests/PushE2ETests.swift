@@ -170,7 +170,7 @@ final class PushE2ETests: XCTestCase {
     }
 
     /// The banner lives off the copies: the launch of an updated app writes
-    /// those it lacks, a new key replaces its computer's old one, and leaving
+    /// those it lacks and deletes those of computers no longer paired, a new key replaces its computer's old one, and leaving
     /// a computer takes only that computer's away.
     func testTheBannersCopyFollowsTheKey() throws {
         let copies = FileManager.default.temporaryDirectory.appendingPathComponent("PushKeys-\(UUID().uuidString)", isDirectory: true)
@@ -178,15 +178,20 @@ final class PushE2ETests: XCTestCase {
         let service = "tests.\(UUID().uuidString)"
         let store = PushContentKeyStore(service: service, account: "content-key.a/+", copies: copies)
         let other = PushContentKeyStore(service: service, account: "content-key.b", copies: copies)
-        defer { store.remove(); other.remove() }
+        let gone = PushContentKeyStore(service: service, account: "content-key.gone", copies: copies)
+        defer { store.remove(); other.remove(); gone.remove() }
         let second = Data(repeating: 0x42, count: 32), third = Data(repeating: 0x43, count: 32)
 
         XCTAssertTrue(store.store(Vector.keyData))
         XCTAssertTrue(other.store(second))
         XCTAssertEqual(Set(store.copiedKeys()), [Vector.keyData, second])
         try FileManager.default.removeItem(at: copies) // stored by a version without copies
-        store.copyStoredKeys()
-        XCTAssertEqual(Set(store.copiedKeys()), [Vector.keyData, second])
+        XCTAssertTrue(gone.store(third)) // its file is deleted, its keychain item stays and is not copied
+        for _ in 1 ... 2 {
+            store.syncCopies(computers: ["a/+", "b"])
+            XCTAssertEqual(Set(store.copiedKeys()), [Vector.keyData, second])
+        }
+        XCTAssertEqual(gone.key(), third)
 
         XCTAssertEqual(try copies.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup, true)
         #if targetEnvironment(simulator) // it reports no protection class
