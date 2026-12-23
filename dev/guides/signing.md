@@ -261,11 +261,12 @@ sheepdog-notary`.
 
 ### Per release (local)
 
+Push the release's two tags as [release.md](release.md#one-version-number-two-tags)
+says (`v*` alone stops `release.yml`), then, for `v0.2.26`:
+
 ```sh
-git tag v0.1.0
-git push origin v0.1.0
 gh run watch "$(gh run list --workflow release.yml --limit 1 --json databaseId -q '.[0].databaseId')"
-make release-sign TAG=v0.1.0
+make release-sign TAG=v0.2.26
 ```
 
 The tag push also starts the Actions flow above; reject its environment

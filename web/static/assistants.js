@@ -10,7 +10,7 @@ const time = (t) => new Date(t).toLocaleString(undefined, { day: 'numeric', mont
 const sentence = (t) => t[0].toUpperCase() + t.slice(1).replace(/\.$/, '') + '.';
 const MIN = 60000;
 const LOOK = 'Check that the page names <b class="a-computer"></b>, then press <b>Allow</b>.';
-// By the daemon's names. An install link fills Claude's form; for the others the gateway's page shows an address to copy.
+// By the daemon's names. An install link fills Claude's and Gemini's form; for the others the gateway's page shows an address to copy.
 const KNOWN = {
   claude: {
     name: 'Claude', call: 'Claude Duet', note: 'claude.ai',
@@ -30,11 +30,24 @@ const KNOWN = {
     steps: ['Press <b>Continue</b>, then copy the words for Muse and send them in a chat.', 'On the card in the chat press <b>Connect</b>, then <b>Continue</b>. Copy the <b>Client ID</b> from the page and press <b>Add</b>.', 'A sign-in page opens. ' + LOOK, 'When Muse asks to share information, press <b>Always allow this site</b>, or its own later checks wait for you. The page says what this covers.'],
     late: 'In Muse, press Connect, then add the Client ID',
   },
+  chatgpt: {
+    name: 'ChatGPT Dots', call: 'ChatGPT Dots', place: 'ChatGPT', note: 'chatgpt.com', app: true,
+    plan: 'A Free account worked in our test. On Business, Enterprise or Edu, an admin must add it or allow you to.',
+    steps: ['Press <b>Continue</b>, then copy the address.', 'On chatgpt.com, open <b>Plugins</b>, press <b>Add</b>, then <b>Add custom MCP server</b>. Type Sheepdog as the <b>Name</b> and paste the address in <b>Server URL</b>.', 'Tick <b>I understand and want to continue</b> and press <b>Create as a plugin</b>. In the box that opens, press <b>Continue to Sheepdog</b>.', 'A sign-in page opens. ' + LOOK],
+    late: 'In ChatGPT, press Create as a plugin, then Continue to Sheepdog',
+  },
+  gemini: {
+    name: 'Gemini', call: 'Gemini', note: 'gemini.google.com',
+    plan: 'Google allows this only with a personal account, for people of 18 or older in the US, in English and with History on.',
+    steps: ['Press <b>Continue to Gemini</b>.', 'Check that the address begins with <b class="a-address"></b> and press <b>Next</b>. Tick the box and press <b>Connect</b>.', 'Wait some seconds for Google’s page. Scroll down and press <b>Agree and continue</b>.', LOOK, 'Back in Gemini, on “Save your custom app”, press <b>Connect</b> once more. When Gemini asks before it uses Sheepdog, press <b>Allow once</b> or <b>Always allow</b>.'],
+    after: 'In Gemini, on “Save your custom app”, press Connect once more.',
+    late: 'In Gemini, press Next, then Connect, then Agree and continue',
+  },
 };
 const IDS = Object.keys(KNOWN);
 const name = (id) => (KNOWN[id] ? KNOWN[id].name : id);
 const names = (a) => IDS.filter((id) => a.connections.some((c) => c.assistant === id)).map(name).join(', ');
-const QUESTION = 'How are my herdr agents doing?';
+const QUESTION = 'Ask Sheepdog how my herdr agents are doing.'; // with its name, or Gemini may look in the person's mail instead
 // such: "Claude Duet", or "Claude Duet, Grok Bot or Meta Muse": those that can be connected now.
 export const such = (a) => a.offers.map((id) => KNOWN[id]?.call || id).join(', ').replace(/, ([^,]+)$/, ' or $1');
 const ENDED = new Map([
@@ -71,6 +84,7 @@ const STEPS = `
   </ol>
 </div>
 <div id="assistants-on" class="hidden">
+  <p id="assistants-after" role="status"></p>
   <p>Try saying in <span id="assistants-first"></span>:</p><div class="copy"><span>${QUESTION}</span><button id="assistants-copy">Copy</button></div>
   <div class="copy"><span id="assistants-idea"></span><button id="assistants-copy-idea">Copy</button></div>
   <p>Not you? Disconnect it.</p>
@@ -122,6 +136,7 @@ export function mountAssistants(el, { fetch = globalThis.fetch, changed = () => 
   let chosen = ''; // the one to connect, from when its step opens
   let again = false; // Connect another was pressed
   let signIn = null; // the one opened here: { at, before: the ids connected then, old: this assistant's }
+  let just = ''; // the one that connected here
   let msg = '';
   let folder = ''; // of this computer, for the words to try
   el.innerHTML = STEPS;
@@ -157,7 +172,7 @@ export function mountAssistants(el, { fetch = globalThis.fetch, changed = () => 
     if (last && !last.code) {
       const p = signIn && progress(signIn, last, Date.now());
       if (p) msg = p.connected ? '' : p.text;
-      if (p && p.connected) signIn = null, again = false;
+      if (p && p.connected) signIn = null, again = false, just = chosen;
       const step = signIn ? 'link' : last.connections.length && !again ? 'on' : 'ask';
       if (step === 'on') chosen = '', example();
       const id = pick(), many = last.offers.length > 1, over = p && p.over;
@@ -184,6 +199,7 @@ export function mountAssistants(el, { fetch = globalThis.fetch, changed = () => 
       show('assistants-replaces', of(id));
       show('assistants-links', !over);
       show('assistants-retry', over);
+      say('assistants-after', (of(just) && KNOWN[just].after) || ''); // stays when msg changes
       say('assistants-msg', msg);
       if (focus) $(first).focus();
     }
@@ -191,7 +207,8 @@ export function mountAssistants(el, { fetch = globalThis.fetch, changed = () => 
   }
 
   async function example() {
-    say('assistants-first', such({ offers: [last.connections[0].assistant] }));
+    const id = last.connections[0].assistant;
+    say('assistants-first', KNOWN[id]?.place || such({ offers: [id] }));
     say('assistants-idea', `Let’s work out an idea for ${folder || 'my project'}. Then send the plan to Sheepdog.`);
     if (folder) return;
     folder = 'my project';
@@ -222,7 +239,7 @@ export function mountAssistants(el, { fetch = globalThis.fetch, changed = () => 
 
   async function disconnect(id) {
     const c = of(id), who = name(id);
-    if (!confirm('Disconnect ' + who + ' from ' + last.computer + '? It can no longer ask about your agents, and its waiting plans are declined. You can then remove the connector in ' + who + '.')) return;
+    if (!confirm('Disconnect ' + who + ' from ' + last.computer + '? It can no longer ask about your agents, and its waiting plans are declined. You can then remove the connector in ' + (KNOWN[id]?.place || who) + '.')) return;
     const r = await call('DELETE', '/' + encodeURIComponent(c.id), {});
     const a = await call('GET', '');
     presses++;
@@ -240,7 +257,7 @@ export function mountAssistants(el, { fetch = globalThis.fetch, changed = () => 
 
   // reset forgets a sign-in opened here: the next look starts at the first step, or at Disconnect.
   function reset() {
-    chosen = '';
+    chosen = just = '';
     again = false;
     signIn = null;
     msg = '';
@@ -250,7 +267,14 @@ export function mountAssistants(el, { fetch = globalThis.fetch, changed = () => 
   const on = (id, f) => $('assistants-' + id).addEventListener('click', f);
   on('go', connect);
   on('retry', connect);
-  on('again', () => { again = true; msg = ''; draw(true); });
+  on('again', () => {
+    again = true;
+    msg = '';
+    draw(true);
+    if (last.offers.length < 2) return;
+    $('assistants-is-' + pick()).focus({ preventScroll: true }); // the choice, not Continue far below it
+    $('assistants-pick').scrollIntoView();
+  });
   for (const id of IDS) {
     $('assistants-is-' + id).addEventListener('change', () => { chosen = id; msg = ''; draw(); });
     on('off-' + id, () => disconnect(id));

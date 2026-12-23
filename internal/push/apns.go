@@ -163,7 +163,7 @@ func New(cfg Config, log logging.Logger) (*Sender, error) {
 	case ModeOff:
 		s.reason = "push.mode is off"
 	case ModeRelay:
-		s.relay = relayClient{base: strings.TrimRight(cfg.RelayURL, "/"), client: client}
+		s.relay = newRelayClient(cfg.RelayURL, client, cfg.Now)
 		switch {
 		case strings.TrimSpace(cfg.RelayURL) == "":
 			s.reason = "push.relay.url is empty"

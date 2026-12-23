@@ -51,7 +51,7 @@ attachments, Spaces, the phone shell and investigations do not work for them.
 
 | You see | Fix |
 |---|---|
-| **Sheepdog isn't running** | Run `sheepdog start`; if that fails, `sheepdog doctor`. |
+| **Sheepdog is not reachable** | Run `sheepdog start`; if that fails, `sheepdog doctor`. |
 | **Voice on iPhone** | Choose **Use here**. |
 | Sheepdog.app is not installed | Run the Homebrew line above; the panel notices within 30 seconds. |
 | **Open panel** says it isn't installed | [Install the panel](install.md#the-herdr-app-panel). |

@@ -40,7 +40,7 @@ enabled = false
 # bindings into an environment, so they are written again.
 [env.shared]
 workers_dev = false
-# The host stands here, in PUBLIC_HOST and, once open, in DefaultGatewayURL (internal/config/push.go).
+# The host stands here, in PUBLIC_HOST and in DefaultGatewayURL (internal/config/push.go).
 routes = [{ pattern = "gateway.sheepdog.top", custom_domain = true }]
 
 [env.shared.vars]

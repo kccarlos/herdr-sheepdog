@@ -4,7 +4,7 @@
 merges it; you step in for decisions.**
 
 <p align="center">
-  <img src="../assets/readme/factory/board-list.png" alt="The /factory task list with progress bars, questions for you and running agents" width="760">
+  <img src="../assets/docs/factory-board-web.webp" alt="A factory board with tasks grouped by state and a question for you" width="760">
 </p>
 
 A coordinator splits the goal into tasks, workers build each in its own git
@@ -37,6 +37,10 @@ folder: `sheepdog factory doctor ~/repo`.
    Sheepdog.app, or run `sheepdog pair --browser here` in a terminal and open the link it
    prints, or paste it. Phone access can stay off.
 
+| Web | iPhone |
+|---|---|
+| ![Start checks of a new project on a phone, with one failing check, its fix and Start turned off](../assets/docs/factory-new-project-web-phone.webp) | ![The New project sheet on an iPhone: a folder, the goal and the Start button](../assets/docs/factory-new-project-iphone.webp) |
+
 To stop a project, press **Stop** on its board or run `sheepdog factory stop`.
 
 ### The coordinator asks before it starts
@@ -53,6 +57,10 @@ You hear from it only for a question that needs you, an override that finishes o
 stops, or a coordinator stuck at a prompt. Answer in Sheepdog.app
 (**Answer…**), on `/factory`, in the iPhone or iPad app, or by live voice
 ([details](factory-details.md#answering-a-factory-question)).
+
+<p align="center">
+  <img src="../assets/docs/factory-app-web-phone.webp" alt="A factory project in the web app on a phone, with its question and two answers" width="240"><br><sub>A question from the factory, in the web app.</sub>
+</p>
 
 ### How the factory stays safe
 

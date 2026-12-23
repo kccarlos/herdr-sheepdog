@@ -86,7 +86,7 @@ public struct LinkPresentation: Equatable, Sendable {
         func offlineInline() -> Inline {
             var message = "Can't reach \(computer)."
             if let lastSeen { message += " Last seen \(lastSeen)." }
-            message += " Is it awake, and is this phone on a network that reaches it?"
+            message += " Is it awake with sheepdog running (`sheepdog status`), and is this phone on a network that reaches it?"
             return Inline(message: message, actions: [.tryNow])
         }
 

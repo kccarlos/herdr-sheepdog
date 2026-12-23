@@ -66,7 +66,7 @@ public struct MenuBarState: Equatable, Sendable {
     public var line: String {
         let base: String
         switch kind {
-        case .daemonDown: return "Sheepdog isn't running"
+        case .daemonDown: return "Sheepdog is not reachable"
         case .off: base = "Voice off"
         case let .voiceElsewhere(holder): base = holder.map { "Voice on \($0)" } ?? "Voice on another device"
         case .muted: base = "Muted"

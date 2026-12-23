@@ -39,6 +39,19 @@ jobs:
         with:
           fetch-depth: 0 # every tag and the history, to date each change
           persist-credentials: false
+      # One number for the daemon, the Mac app and the iPhone and iPad app.
+      - name: The app's tag is on this commit with the same version
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          if [ "$(git rev-parse -q --verify "refs/tags/ios-v$version^{commit}")" != "$(git rev-parse HEAD)" ]; then
+            echo "::error::ios-v$version is not a tag on this commit. If it was not pushed yet, push it on this same commit and re-run this job; if it is on another commit, delete both tags and push them together (dev/guides/release.md)"
+            exit 1
+          fi
+          if ! grep -qF "MARKETING_VERSION: \"$version\"" ios/project.yml; then
+            echo "::error::MARKETING_VERSION in ios/project.yml is not $version (dev/guides/release.md)"
+            exit 1
+          fi
       - name: CHANGELOG.md is current for this tag
         run: python3 -I scripts/changelog/changes.py check-changelog --tag "${GITHUB_REF_NAME}"
 
