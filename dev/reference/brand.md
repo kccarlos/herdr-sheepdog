@@ -74,4 +74,4 @@ assets/brand/colors.json     colour source for iOS and anything else
 web/static/tokens.css        colour source for the web pages (a test keeps both files in step)
 ```
 
-Web copies live in `web/static/`: `logo-color.svg` and `favicon.svg` are the colour logo cropped to the drawing (`viewBox="269 265 1510 1510"`, as in the herdr mods), `favicon-32.png` is the same at 32 px, and `apple-touch-icon.png` is it on `#1B1D22`. The project site keeps its own copies under `site/static/`.
+Web copies live in `web/static/`: `logo-color.svg` and `favicon.svg` are the colour logo cropped to the drawing (`viewBox="269 265 1510 1510"`, as in the herdr mods), `favicon-32.png` is the same at 32 px, `logo-color-132.webp` is a small copy for the error page, `apple-touch-icon.png` is it on `#1B1D22`, and `mascot-asks.webp` is the dog that asks, for the page a browser gets instead of an error (`web/error.html`); the gateway's pages carry the same picture. The project site keeps its own copies under `site/static/`.

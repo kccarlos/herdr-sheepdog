@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>{{.Title}} · Sheepdog</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" type="image/png" href="{{.Icon}}">
+<style>
+{{.Brand}}
+:root { --font-display: ui-rounded, "SF Pro Rounded", Outfit, system-ui, sans-serif; }
+/* The same shape as the gateway's pages (gateway/src/look.ts): a card on a wide screen, the whole page on a phone. */
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; align-items: center; padding: 1.25rem 1.25rem 2.5rem; background: var(--card); color: var(--fg); font: 1rem/1.5 var(--font-ui); overflow-wrap: anywhere; text-align: center; }
+.mark { display: flex; align-items: center; gap: .5rem; margin: 0 0 1.75rem; font: 700 1.25rem/1 var(--font-display); letter-spacing: -.01em; }
+main { width: 100%; max-width: 30rem; }
+.mark img { width: 1.75rem; height: 1.75rem; }
+main img { display: block; height: 5.75rem; margin: .5rem auto 1rem; }
+h1 { margin: 0 0 .5rem; font: 600 1.75rem/1.2 var(--font-display); text-wrap: balance; }
+p { margin: .75rem 0; text-wrap: balance; }
+.how { margin-top: 1.75rem; }
+.go { display: block; margin-top: 1.25rem; padding: .8rem 1.25rem; border-radius: var(--radius-pill); background: var(--primary); color: var(--on-primary); font-weight: 600; font-size: 1.0625rem; text-decoration: none; }
+code { display: block; padding: .8rem 1rem; border: 1px solid var(--slate); border-radius: var(--radius); background: var(--code); font: .9375rem/1.5 var(--font-mono); text-align: left; -webkit-user-select: all; user-select: all; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; box-shadow: 0 0 0 2px var(--fg); }
+@media (min-width: 40rem) { body { background: var(--bg); padding-top: 3.5rem; } main { padding: 2rem; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--card); } }
+</style>
+</head>
+<body>
+<p class="mark"><img alt="" src="{{.Logo}}">sheepdog</p>
+<main>
+<img alt="" src="{{.Dog}}">
+<h1>{{.Title}}</h1>
+<p>{{.Text}}</p>
+{{- if .Open}}
+<a class="go" href="/voice">Open Sheepdog</a>
+{{- end}}
+{{- if .Command}}
+<p class="how">{{.How}}</p>
+<code>{{.Command}}</code>
+{{- end}}
+{{- if .Address}}
+<p>Or open this address there:</p>
+<code>{{.Address}}</code>
+{{- end}}
+</main>
+</body>
+</html>
