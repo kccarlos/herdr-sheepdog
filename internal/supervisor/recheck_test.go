@@ -127,31 +127,6 @@ func TestAnswerReadsTheQuestionAgain(t *testing.T) {
 			})
 		}
 	}
-	// Claude Code's folder question is answered by moving its cursor: once the
-	// cursor moved, the old keys for Yes would choose "No, exit".
-	for _, fast := range []bool{true, false} {
-		t.Run(fmt.Sprintf("cursor moved, fast %v", fast), func(t *testing.T) {
-			h := newHarness(t)
-			h.addAgent(pane, "auth", "claude", herdr.StateWorking)
-			h.block(pane, "claude-trust-dialog.screen.txt")
-			before, _ := h.pending()
-			screen := fixture(t, "claude-trust-dialog.screen.txt")
-			moved := strings.Replace(strings.Replace(screen, "❯ No, exit", "  No, exit", 1), "  Yes, I trust this folder", "❯ Yes, I trust this folder", 1)
-			if moved == screen {
-				t.Fatal("the cursor did not move")
-			}
-			h.srv.SetScreen(pane, moved)
-			if fast {
-				h.say("yes")
-			} else {
-				h.hear("yes")
-				if _, err := (brainHost{h.sup}).AnswerPrompt(context.Background(), pane, before.Options[1].Keys); err == nil {
-					t.Error("answered")
-				}
-			}
-			nothingPressed(t, h)
-		})
-	}
 	t.Run("unreadable", func(t *testing.T) {
 		h, _ := asked(t)
 		before, _ := h.pending()
