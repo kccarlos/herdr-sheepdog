@@ -11,9 +11,10 @@ import (
 
 // The /ws protocol handshake (dev/reference/ws-contract.md "Protocol version and
 // handshake"). Every client sends client-ready as its first frame and the
-// daemon answers bot-ready. A client whose first frame is anything else,
-// or that sends nothing for Deps.HandshakeTimeout, predates the handshake:
-// it is refused like a client below the minimum protocol.
+// daemon answers bot-ready. A client whose first frame is anything else
+// predates the handshake: it is refused like a client below the minimum
+// protocol. One that sends nothing for Deps.HandshakeTimeout may be a
+// current app that was suspended: it is closed, and connects again.
 
 // unreadyProtocol is the protocol a client that skipped client-ready is
 // refused as: older than every protocol the daemon serves.
@@ -110,7 +111,14 @@ func (c *client) readyOrRefuse(why string) bool {
 	if closed {
 		return false
 	}
-	ok := c.checkProtocol(unreadyProtocol)
+	ok := false
+	if why == "timeout" {
+		// Not too old, as far as anyone knows: no such words, and a close
+		// after which the apps and the page connect again by themselves.
+		c.closeAfterFlush(websocket.StatusTryAgainLater, "no client-ready in time: connect again")
+	} else {
+		ok = c.checkProtocol(unreadyProtocol)
+	}
 	c.h.s.log.Log(logSource, "web.client.hello", "", map[string]any{
 		"client_id": c.id, "protocol": unreadyProtocol, "client": nil, "why": why, "accepted": ok,
 	})

@@ -1024,7 +1024,7 @@ func TestSetupDaemonHerdrMessage(t *testing.T) {
 	}
 }
 
-func TestStatusHerdrOlderAndCurrentDaemon(t *testing.T) {
+func TestStatusNamesTheDaemonsHerdr(t *testing.T) {
 	var stateJSON string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {

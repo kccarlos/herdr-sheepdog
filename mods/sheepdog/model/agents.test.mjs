@@ -45,6 +45,10 @@ test("attention counts follow the daemon's group on every shared fixture case", 
   }
 });
 
+test("an unknown attention group never hides a blocked agent", () => {
+  assert.deepEqual(attentionCounts({ agents: [{ state: "blocked", attention: { group: "new_group" } }] }), { ...none, needsYou: 1 });
+});
+
 test("attention counts tolerate a state with no agents", () => {
   for (const state of [null, undefined, {}, { agents: null }, { agents: [] }]) assert.deepEqual(attentionCounts(state), none);
 });

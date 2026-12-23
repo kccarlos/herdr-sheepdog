@@ -48,7 +48,7 @@ export class Handshake {
       if (p < MIN_DAEMON_PROTOCOL) {
         this.state = 'daemon_old';
         this.protocol = p;
-        return { consumed: true, close: true, message: 'The Sheepdog on your computer is too old for this page. Update it.' };
+        return { consumed: true, close: true, message: 'The Sheepdog on your computer is too old for this page. Run sheepdog update on that computer, then reload this page.' };
       }
       this.state = 'ready';
       this.protocol = Math.min(p, PROTOCOL);
@@ -56,7 +56,7 @@ export class Handshake {
     }
     if (m.type === 'status' && m.voice === 'closed' && m.reason === REASON_TOO_OLD) {
       this.state = 'rejected';
-      return { consumed: true, close: true, message: 'This page is older than the daemon: reload it to get the current one.' };
+      return { consumed: true, close: true, message: 'This page is out of date. Reload it to get the new one.' };
     }
     return { consumed: false };
   }

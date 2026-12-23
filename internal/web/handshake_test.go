@@ -120,16 +120,17 @@ func TestHandshakeFirstFrameRefused(t *testing.T) {
 	}
 }
 
-// A client that sends nothing is refused after the timeout.
-func TestHandshakeTimeoutRefused(t *testing.T) {
+// A client that sends nothing is closed after the timeout, but never told
+// that it is too old: a current app suspended right after connecting is
+// silent too, and must connect again.
+func TestHandshakeTimeoutConnectsAgain(t *testing.T) {
 	h := newHarness(t, harnessOpts{handshakeTimeout: 50 * time.Millisecond})
 	c := dialWSRaw(t, h)
 	c.expect(wsproto.TypeStatus)
-	if st := c.expect(wsproto.TypeStatus); st.Reason != wsproto.ReasonProtocolTooOld {
-		t.Fatalf("status = %+v", st)
-	}
-	if ce := c.expectClose(); ce.Code != wsproto.CloseProtocolUnsupported {
-		t.Fatalf("close = %+v", ce)
+	m, _, err := c.read(3 * time.Second)
+	var ce websocket.CloseError
+	if !errors.As(err, &ce) || ce.Code != websocket.StatusTryAgainLater {
+		t.Fatalf("after the timeout = %+v, %v; want only a close to try again", m, err)
 	}
 	if ev := waitHello(t, h); ev["accepted"] != false || ev["why"] != "timeout" {
 		t.Fatalf("hello = %v", ev)

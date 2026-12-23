@@ -26,7 +26,7 @@ import (
 // statusReport is `sheepdog status --json`.
 type statusReport struct {
 	Running bool `json:"running"`
-	// PID is 0 when the daemon left no pid file (another --data-dir).
+	// PID is 0 when the daemon left no pid file here (startedElsewhere).
 	PID       int        `json:"pid,omitempty"`
 	StartedAt *time.Time `json:"started_at,omitempty"`
 	// StartedBy is "login service", "background" (sheepdog start) or
@@ -301,7 +301,7 @@ func printStatus(w io.Writer, r statusReport, now time.Time) {
 		fprintln(w, "sheepdog is running")
 		switch {
 		case r.PID == 0:
-			row("pid", "unknown (no pid file: another --data-dir)")
+			row("pid", "unknown (no pid file here: "+startedElsewhere+")")
 		case r.StartedAt != nil:
 			row("pid", fmt.Sprintf("%d (started %s, %s)", r.PID, ago(now, *r.StartedAt), r.StartedBy))
 		default:

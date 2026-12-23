@@ -39,7 +39,7 @@ test('a daemon below the page minimum closes', () => {
   const h = new Handshake();
   const r = h.onMessage({ type: 'bot-ready', protocol: 0, daemon: { version: 'z' } });
   assert.equal(r.close, true);
-  assert.match(r.message, /too old.*Update it/);
+  assert.match(r.message, /too old.*Run sheepdog update/);
   assert.equal(h.state, 'daemon_old');
 });
 

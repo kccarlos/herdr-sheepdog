@@ -190,7 +190,7 @@ func pairThisComputer(ctx context.Context, base, dataDir string, stdout, stderr 
 	}
 	// The code goes through the data folder: another one's daemon never sees it.
 	if info, ok := daemon.Running(dataDir); !ok || info.URL != "" && info.URL != base {
-		fprintf(stderr, "sheepdog pair: the sheepdog running at %s does not use the data folder %s, so a link would not work. It was started with another --data-dir or --config, or by another user. Run sheepdog pair as that user, with the same --config, and with SHEEPDOG_DATA_DIR set to its --data-dir if it has one.\n", base, dataDir)
+		fprintf(stderr, "sheepdog pair: the sheepdog running at %s does not use the data folder %s, so a link would not work. It was %s. Run sheepdog pair as that user, with the same --config, and with SHEEPDOG_DATA_DIR set to its --data-dir if it has one.\n", base, dataDir, startedElsewhere)
 		return 1
 	}
 	var hello struct {

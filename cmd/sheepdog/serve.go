@@ -582,7 +582,7 @@ func portBusyMessage(ctx context.Context, cfg config.Config, configPath string) 
 	}
 	switch st, h := daemon.ProbePort(ctx, cfg.Web.Bind, port); st {
 	case daemon.PortSheepdog:
-		return fmt.Sprintf("sheepdog is already running (%s, version %s; it has no pid file in %s: started with another --data-dir)", daemon.LocalURL(cfg.Web.Bind, port), h.Version, cfg.DataDir)
+		return fmt.Sprintf("sheepdog is already running (%s, version %s; it has no pid file in %s: %s)", daemon.LocalURL(cfg.Web.Bind, port), h.Version, cfg.DataDir, startedElsewhere)
 	case daemon.PortOther:
 		return fmt.Sprintf("port %d is in use by another program, so sheepdog cannot listen on %s.\nFind it with: lsof -nP -iTCP:%d -sTCP:LISTEN\nOr give sheepdog another port: %s", port, daemon.LocalURL(cfg.Web.Bind, port), port, otherPort(configPath, port))
 	}

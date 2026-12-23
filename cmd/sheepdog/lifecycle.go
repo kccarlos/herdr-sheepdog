@@ -185,8 +185,8 @@ func (l *lifecycle) useEnvFile(envFile string) {
 // url is the daemon's local base URL from config.
 func (l *lifecycle) url() string { return daemon.LocalURL(l.cfg.Web.Bind, l.cfg.Web.Port) }
 
-// running is the running daemon: from the pid file, or (one on
-// another data dir) whatever sheepdog answers on the configured port. pidKnown is false then.
+// running is the running daemon: from the pid file, or (startedElsewhere)
+// whatever sheepdog answers on the configured port. pidKnown is false then.
 func (l *lifecycle) running(ctx context.Context) (info daemon.Info, pidKnown, ok bool) {
 	if info, ok := daemon.Running(l.cfg.DataDir); ok {
 		if info.URL == "" {
@@ -200,11 +200,15 @@ func (l *lifecycle) running(ctx context.Context) (info daemon.Info, pidKnown, ok
 	return daemon.Info{}, false, false
 }
 
+// startedElsewhere is why a running sheepdog has no pid file in this data
+// folder.
+const startedElsewhere = "started with another --data-dir or --config, or by another user"
+
 func alreadyRunning(info daemon.Info, pidKnown bool) string {
 	if pidKnown {
 		return (&daemon.ErrRunning{Info: info}).Error()
 	}
-	return fmt.Sprintf("sheepdog is already running (%s; no pid file: started with another --data-dir)", info.URL)
+	return fmt.Sprintf("sheepdog is already running (%s; no pid file here: %s)", info.URL, startedElsewhere)
 }
 
 func printStartUsage(w io.Writer) {
@@ -482,7 +486,7 @@ func (l *lifecycle) stop(ctx context.Context) int {
 		fprintln(l.out, "sheepdog is not running")
 		return 0
 	case !pidKnown:
-		fprintf(l.errw, "a sheepdog is running at %s but left no pid file (started with another --data-dir).\n", info.URL)
+		fprintf(l.errw, "a sheepdog is running at %s but left no pid file here (%s).\n", info.URL, startedElsewhere)
 		fprintln(l.errw, "Stop it where it was started (Ctrl-C in its terminal), or find its pid with:")
 		fprintf(l.errw, "  lsof -nP -iTCP:%d -sTCP:LISTEN\n", l.cfg.Web.Port)
 		return 1

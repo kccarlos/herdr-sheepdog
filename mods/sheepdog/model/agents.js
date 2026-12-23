@@ -32,13 +32,16 @@ export function agentDetails(agents, name) {
 // ---- counts for the status line --------------------------------------------
 // How many agents are in each attention group, from /api/state's `agents`.
 // The daemon sends `attention.group` (needs_you, working, done, not_running).
+// For a group this panel does not know the state decides, so a blocked agent
+// is never hidden.
+const GROUP_OF_STATE = { blocked: "needs_you", working: "working", idle: "done", done: "done" };
 const KEY_OF_GROUP = { needs_you: "needsYou", working: "working", done: "done", not_running: "notRunning" };
 
 export function attentionCounts(state) {
   const counts = { needsYou: 0, working: 0, done: 0, notRunning: 0 };
   for (const agent of Array.isArray(state?.agents) ? state.agents : []) {
     const given = agent?.attention?.group;
-    const group = Object.hasOwn(KEY_OF_GROUP, given) ? given : "not_running";
+    const group = Object.hasOwn(KEY_OF_GROUP, given) ? given : (GROUP_OF_STATE[text(agent?.state)] ?? "not_running");
     counts[KEY_OF_GROUP[group]] += 1;
   }
   return counts;

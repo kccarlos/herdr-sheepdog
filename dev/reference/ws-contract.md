@@ -103,11 +103,13 @@ binary version.
   not wait for `bot-ready` before it sends audio or its `mute`/`silence`
   state — it sends `client-ready` first and carries on.
 - **No `client-ready`.** A client whose first frame is anything other
-  than `client-ready` (a control message or audio), or that sends nothing
-  for **10 s**, predates the handshake. It is refused as protocol 0, as
-  under *Too old*, and nothing it sent reaches the voice.
+  than `client-ready` (a control message or audio) predates the
+  handshake. It is refused as protocol 0, as under *Too old*, and nothing
+  it sent reaches the voice. One that sends nothing for **10 s** may be a
+  current app that was suspended: it gets no `error`, only a close with
+  code **1013**, and should connect again.
 - **Too old.** A client below `min_protocol` (a `client-ready` with a
-  lower `protocol`, or no `client-ready` at all)
+  lower `protocol`, or another first frame)
   gets an `error` it can show as is, then `status` `closed` with reason
   `protocol_too_old`, then a close with WebSocket code **4001** and a
   short reason; it sees no `bot-ready`. It should not reconnect in a
