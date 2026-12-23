@@ -16,6 +16,7 @@ const PATHS = {
   re: '<path d="M20 12a8 8 0 11-2.500-5.800M20 4v4.500h-4.500"/>',
   doc: '<path d="M7 3.500h7l4 4V20a.5.5 0 01-.5.5h-10A.5.5 0 016.500 20V4a.5.5 0 01.5-.5zM14 3.500V8h4"/>',
   off: '<path d="M7 12h10"/>',
+  dir: '<path d="M3.500 18.500v-12a1 1 0 011-1h4.500l2 2.500h8.500a1 1 0 011 1v9.500a1 1 0 01-1 1h-15a1 1 0 01-1-1z"/>',
   moon: '<path d="M19.500 14.500A8 8 0 019.500 4.500a8 8 0 1010 10z"/>',
 };
 export const icon = (name, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${PATHS[name]}</svg>`;

@@ -1,24 +1,46 @@
 name: Gateway health
 
-# Asks the gateway whether it is up; a failed run mails the owner. Off until the
-# repository variable GATEWAY_URL holds its address (https://<host>). On
-# GitHub's runner, so it does not depend on our own.
+# Asks the gateway whether it is up. The first run that finds it down fails, and
+# GitHub mails the owner; later ones only warn, so one outage is one mail. Off
+# until the repository variable GATEWAY_URL holds its address (https://<host>).
+# On GitHub's runner, so it does not depend on our own.
 
 on:
   schedule:
-    - cron: "23,53 * * * *"
+    - cron: "3-58/5 * * * *" # GitHub's shortest; it may start late or skip one
   workflow_dispatch:
 
-permissions: {}
+permissions:
+  actions: read
+
+concurrency:
+  group: gateway-health # one after the other: each looks at the run before it
 
 jobs:
   health:
     if: vars.GATEWAY_URL != ''
     runs-on: ubuntu-latest
     steps:
-      - name: /v1/health says ok
+      - name: Ask /v1/health
+        id: ask
         env:
           GATEWAY_URL: ${{ vars.GATEWAY_URL }}
-        shell: bash # pipefail: a failed curl fails the step
+        shell: bash # pipefail: a failed curl counts as down
         # ok is false while PAUSED is set: that is down too.
-        run: curl --fail --silent --show-error --max-time 20 "$GATEWAY_URL/v1/health" | jq --exit-status '.ok == true'
+        run: |
+          if curl --fail --silent --show-error --max-time 20 "$GATEWAY_URL/v1/health" | jq --exit-status '.ok == true'
+          then echo "up=true" >> "$GITHUB_OUTPUT"; else echo "up=false" >> "$GITHUB_OUTPUT"; fi
+      # Skipped while it is up, so the run before says whether this is news. If that cannot be read, it fails and mails.
+      - name: Down
+        if: steps.ask.outputs.up != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          last=$(gh run list --workflow gateway-health.yml --status completed --limit 1 --json databaseId --jq '.[0].databaseId')
+          was=$(gh run view "$last" --json jobs --jq '.jobs[].steps[] | select(.name == "Down") | .conclusion')
+          case "$was" in
+            success|failure) echo "::warning::the gateway is still down; the mail went out before" ;;
+            *) echo "::error::the gateway is down or paused"; exit 1 ;;
+          esac

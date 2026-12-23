@@ -53,12 +53,31 @@ svg.i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-widt
 
 .st:not(:empty)::before { background: currentColor; }
 .st.needs_you { color: var(--blocked-text); } .st.working { color: var(--working); } .st.done { color: var(--done); }
-.tabs { display: flex; gap: 4px; padding: 0 8px; border-bottom: 1px solid var(--line); }
-.tabs button { min-height: 46px; padding: 0 12px; font-size: min(1rem, 8vw); font-weight: 500; color: var(--muted); border-bottom: 2.5px solid transparent; }
+.tabs { display: flex; flex: none; padding: 0 8px; overflow-x: auto; border-bottom: 1px solid var(--line); }
+.tabs button { flex: none; min-height: 46px; padding: 0 clamp(8px, 3cqw, 14px); font-size: min(1rem, 8vw); font-weight: 500; color: var(--muted); border-bottom: 2.5px solid transparent; }
+.tabs button:focus-visible { outline-offset: -5px; box-shadow: inset 0 0 0 2px var(--fg); } /* the row cuts what is outside */
 .tabs [aria-pressed=true] { color: var(--fg); border-color: var(--fg); }
 .card-body.words { padding: 0; font-size: 1.0625rem; line-height: 1.5; }
 .files { margin: 0; padding: 0; list-style: none; font: .875rem/1.45 var(--font-mono); }
-.files li { display: flex; gap: 10px; padding: 11px 0; border-bottom: 1px solid var(--line); }
+.files li { border-bottom: 1px solid var(--line); }
+.files li > * { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 46px; padding: 10px 0; }
+.files svg.i { width: 20px; height: 20px; color: var(--muted); }
+#files-search { width: 100%; min-height: 46px; margin-top: 10px; padding: 0 16px; border: 1px solid var(--edge); border-radius: 23px; background: var(--card); -webkit-appearance: none; appearance: none; }
+#files-search:focus { border-color: var(--fg); box-shadow: 0 0 0 1px var(--fg); }
+.name { margin: 14px 0 6px; color: inherit; outline: 0; box-shadow: none; }
+.crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 0 4px; margin: 6px 0 -12px -8px; color: var(--muted); }
+.crumbs button { min-width: 44px; min-height: 44px; padding: 0 8px; font-size: .9375rem; font-weight: 500; color: var(--blocked-text); }
+#files-body .files + p { margin-top: 12px; }
+.diff, .lines { margin: 10px -16px 0; padding: 8px 0; background: var(--card); border-block: 1px solid var(--line); font: .8125rem/1.5 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 4; }
+.diff > span { display: block; padding: 0 16px; }
+.diff .part { padding-block: 8px 4px; color: var(--muted); }
+.diff .plus { background: color-mix(in srgb, var(--done) 16%, var(--card)); }
+.diff .minus { background: color-mix(in srgb, var(--danger) 14%, var(--card)); }
+.lines code { display: block; font: inherit; content-visibility: auto; contain-intrinsic-height: auto calc(var(--h) * 1.5em); }
+.lines code > span { display: block; position: relative; min-height: 1.5em; padding: 0 16px 0 calc(5ch + 14px); counter-increment: line; }
+.lines code > span:first-child { counter-reset: line var(--n); } /* on the code itself, content-visibility would hide it from the lines */
+.lines code > span::before { content: counter(line); position: absolute; left: 0; width: calc(5ch + 4px); text-align: right; color: var(--muted); }
+.shot { display: block; max-width: 100%; margin: 12px auto 0; border-radius: 8px; }
 .add { color: var(--done); } .del { color: var(--danger); }
 /* Programs draw for a dark terminal, so it is dark in both looks. */
 .term { --t0: var(--slate); --t1: color-mix(in srgb, var(--danger) 60%, var(--cream)); --t2: color-mix(in srgb, var(--done) 55%, var(--cream)); --t3: var(--orange); --t4: color-mix(in srgb, var(--working) 55%, var(--cream)); --t5: color-mix(in srgb, var(--thinking) 50%, var(--cream)); --t6: color-mix(in srgb, var(--working) 35%, var(--cream)); --t7: var(--cream);
@@ -271,7 +290,7 @@ form.ask { display: grid; gap: 12px; padding: 16px; }
   .chat, .agent, .factory, .settings, .dock { grid-column: 2; }
   :is(#factory-body, .settings .scroll) > * { max-width: 46rem; margin-inline: auto; }
   .chat .top { padding-left: 20px; }
-  #agent-latest > * { max-width: 46rem; }
+  #agent-latest > *, #files-search, #files-body > :not(pre) { max-width: 46rem; }
   .app .dock { padding: 10px 24px 14px; border-top: 1px solid var(--line); }
   .dock > * { width: 100%; max-width: 46rem; margin: 0 auto; }
   #back, .row[data-go=chat] { display: none; }

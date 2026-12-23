@@ -44,7 +44,7 @@ struct ComputerSettingsView: View {
                         Text(isCurrent ? "Talking here" : (snapshot?.summary() ?? ""))
                             .font(.body.weight(.semibold))
                             .foregroundStyle(Theme.ink)
-                        Text("Paired \(computer.pairedAt.formatted(date: .abbreviated, time: .omitted))" + (computer.shortPin.isEmpty ? "" : " · cert \(computer.shortPin)"))
+                        Text("Paired \(computer.pairedAt.appFormatted(date: .abbreviated, time: .omitted))" + (computer.shortPin.isEmpty ? "" : " · cert \(computer.shortPin)"))
                             .font(.caption)
                             .foregroundStyle(Theme.muted)
                     }

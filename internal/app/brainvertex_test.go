@@ -61,7 +61,7 @@ func TestBrainOpenAICompatProviders(t *testing.T) {
 			t.Errorf("%s available = %v", p.ID, p.Available)
 		}
 	}
-	if got["openrouter"] != "openrouter|" || got["groq"] != "Groq|no GROQ_API_KEY" || got["ollama"] != "ollama|" {
+	if got["openrouter"] != "OpenRouter|" || got["groq"] != "Groq|no GROQ_API_KEY" || got["ollama"] != "ollama|" {
 		t.Errorf("providers = %v", got)
 	}
 	models, err := BrainModels(cfg, nil)

@@ -27,9 +27,9 @@ that is already open stays open and gets no calls.
 
 `wrangler deploy` puts it on workers.dev: your own gateway, or our test Worker.
 Set `PUBLIC_HOST` in `wrangler.toml` first. The shared gateway is
-`wrangler deploy --env shared`: its own domain and no workers.dev address. It
-refuses until the domain is written there. `/v1/health` is then watched by
-`gateway-health.yml` ([ci.md](../dev/guides/ci.md)).
+`wrangler deploy --env shared`: its own domain and no workers.dev address,
+deployed only as [gateway-opening.md](../dev/guides/gateway-opening.md) says. `/v1/health` is
+then watched by `gateway-health.yml` ([ci.md](../dev/guides/ci.md)).
 
 ## The link
 

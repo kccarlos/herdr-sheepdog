@@ -128,7 +128,7 @@ known provider. The base URL stays visible, read-only, under **Details**.
 | **Gemini** | built in (AI Studio) | the Gemini key | `gemini-helium`, or any model from the key's list | free trial, can be slow or busy |
 | **DeepSeek** | built in | `DEEPSEEK_API_KEY` | `deepseek-flash` | for daily use · under $1 per 100 questions |
 | **Vertex AI** | built in | `VERTEX_API_KEY` and a project | the models we checked on Vertex | Gemini on Google Cloud |
-| **OpenRouter** | `https://openrouter.ai/api/v1` | `OPENROUTER_API_KEY` | you pick from the list, tool-capable first | one key, many models |
+| **OpenRouter** | `https://openrouter.ai/api/v1` | `OPENROUTER_API_KEY` | `deepseek/deepseek-v4.1-flash`, or any from the list | one key, many models |
 | **OpenAI** | `https://api.openai.com/v1` | `OPENAI_ORCH_API_KEY`, or the voice's key if you tick the box | the newest `gpt-…-mini` in your key's list, else you pick | paid per token |
 | **Ollama** | `http://localhost:11434/v1` | none | the first model you pulled | on this computer, no key |
 | **LM Studio** | `http://localhost:1234/v1` | none | the first model you loaded | on this computer, no key |

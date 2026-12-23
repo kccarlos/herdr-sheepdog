@@ -353,7 +353,7 @@ jobs:
       # Build/Products holds the .app, the test bundles and the .xctestrun
       # (whose paths are relative to it); bin/sheepdog is the daemon,
       # ios/scripts has the fixture daemon and summary scripts, and some
-      # tests read testdata/protocol and ios/Tests at their #filePath (the
+      # tests read testdata/protocol, ios/Sources and ios/Tests at their #filePath (the
       # same workspace path on every runner), so the other jobs need no
       # checkout. An artifact keeps neither execute bits nor symlinks,
       # hence the tar.
@@ -363,7 +363,7 @@ jobs:
         run: |
           start=$(date +%s)
           tar -cf - -C "$DERIVED/Build" Products \
-            -C "$GITHUB_WORKSPACE" bin ios/scripts ios/Tests testdata/protocol scripts/testreport.py scripts/testgate.py \
+            -C "$GITHUB_WORKSPACE" bin ios/scripts ios/Sources ios/Tests testdata/protocol scripts/testreport.py scripts/testgate.py \
             | zstd -T0 -3 -q -o "$RUNNER_TEMP/$BUILD_ARTIFACT"
           echo "XCTESTRUN=$(ls "$DERIVED"/Build/Products/*.xctestrun)" >> "$GITHUB_ENV"
           echo "products $(du -sh "$DERIVED/Build/Products" | cut -f1), packed $(du -h "$RUNNER_TEMP/$BUILD_ARTIFACT" | cut -f1) in $(( $(date +%s) - start )) s" \

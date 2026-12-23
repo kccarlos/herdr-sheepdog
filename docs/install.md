@@ -93,6 +93,8 @@ brew install kccarlos/tap/sheepdog
 sheepdog setup
 ```
 
+Homebrew asks once whether to trust it; answer `y`.
+
 If `sheepdog` is not found, add `export PATH="$HOME/.local/bin:$PATH"` to your
 shell profile and open a new terminal.
 
@@ -176,7 +178,7 @@ Or the **Update** button on the setup and voice pages, the iPhone app and the Ma
 menu bar. It updates the way you installed (and Sheepdog.app when Homebrew
 installed it), then restarts; from a source checkout it prints the steps. A
 running [factory](factory.md#updates-while-it-runs) carries on. The iPhone app
-updates through TestFlight. `brew upgrade --cask sheepdog-app` updates only
+updates through TestFlight. `brew upgrade --cask kccarlos/tap/sheepdog-app` updates only
 Sheepdog.app. From a source checkout: `git pull`, then `make install`. What changed: [CHANGELOG](../CHANGELOG.md).
 
 Sheepdog checks once a day ([what it sends](privacy.md#the-daily-update-check));

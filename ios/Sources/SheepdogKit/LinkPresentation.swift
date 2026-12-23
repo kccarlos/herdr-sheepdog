@@ -205,6 +205,6 @@ public struct LinkPresentation: Equatable, Sendable {
 
     /// "9:12" in the user's locale.
     public static func shortTime(_ date: Date) -> String {
-        date.formatted(date: .omitted, time: .shortened)
+        date.appFormatted(date: .omitted, time: .shortened)
     }
 }
