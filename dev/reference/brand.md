@@ -55,7 +55,7 @@ Use the mascot sparingly and consistently:
 | `assets/brand/logo/sheepdog-logo-mono-currentcolor.svg` | the one-colour logo with the headset, only where the place itself is single-colour. Crop the viewBox to the drawing (`viewBox="299 296 1450 1450"`) |
 | `assets/brand/logo/sheepdog-face-currentcolor.svg` | the face without the headset, in one colour: the Mac menu bar |
 | `assets/brand/icon/sheepdog-icon.svg` + `assets/brand/icon/AppIcon-1024-dark.png` | iOS app icon (dark background is the canonical one). Also the GitHub repo social preview's left half |
-| `assets/brand/illustrations/hero-banner-dark.jpeg` | README hero / repo social preview (1280×640 crop) / docs landing. Replace the current launch-poster only if the banner carries the same CTA |
+| `assets/brand/illustrations/hero-banner-dark.jpeg` | README hero / repo social preview (1280×640 crop) / docs landing. |
 | `assets/brand/illustrations/mascot-states-sheet.jpg` | reference for the four moods: listening, alert, sleeping, celebrating. Use *one* state per empty/status screen (iOS Flock view empty state = sleeping; "all agents done" = celebrating; "sheepdog is listening" = listening; "agent blocked" = alert). Crop single poses from the sheet; do not redraw them |
 
 **Colour wherever it can be.** The logo is shown in colour; black-and-white only where the place itself is single-colour (the macOS menu bar template icon, tinted iOS surfaces). A browser tab icon may be mono, but colour is preferred while it reads at 16 and 32 px, and ours does. Every mark wears the headset, except the menu bar face. Never: recolour the dog, flip the headset to the right side, put text over the face, use a different dog, add a gradient.
@@ -68,7 +68,7 @@ Same voice as the current README, which is already good: short sentences, second
 
 ```
 assets/brand/logo/           color SVG + PNG, one-colour (currentColor) logo and face SVGs, transparent sticker PNG
-assets/brand/icon/           tight-crop SVG, 1024 PNG on dark (canonical), orange and gray alternates
+assets/brand/icon/           tight-crop SVG, 1024 PNG on dark (canonical)
 assets/brand/illustrations/  hero banner (dark, carries the tagline), mascot states sheet
 assets/brand/colors.json     colour source for iOS and anything else
 web/static/tokens.css        colour source for the web pages (a test keeps both files in step)

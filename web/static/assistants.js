@@ -13,43 +13,45 @@ const LOOK = 'Check that the page names <b class="a-computer"></b>, then press <
 // By the daemon's names. An install link fills Claude's and Gemini's form; for the others the gateway's page shows an address to copy.
 const KNOWN = {
   claude: {
-    name: 'Claude', call: 'Claude Duet', note: 'claude.ai',
+    name: 'Claude', full: 'Claude.ai or Claude Duet',
     plan: 'Claude Free allows one custom connector. On Team or Enterprise, an Owner must add it.',
     steps: ['Press <b>Continue to Claude</b>.', 'Claude warns about a filled-in form and an unverified connector. Both are normal if the address begins with <b class="a-address"></b>.', 'Press <b>Continue</b>, <b>Confirm and add</b>, then <b>Connect</b>.', LOOK],
     late: 'In Claude, press Confirm and add, then Connect',
   },
-  grok: {
-    name: 'Grok', call: 'Grok Bot', note: 'Grok Bot and grok.com', app: true,
-    plan: 'A free account is enough on grok.com. Grok Bot needs an X Subscription: Premium, Super or Ultra. On Business or Enterprise, an admin must allow it first.',
-    steps: ['Press <b>Continue</b>, then copy the address.', 'On grok.com, open settings, <b>Connect Apps</b>, <b>Add a custom connector</b>. Type Sheepdog as the <b>Name</b>, paste the address in <b>Server URL</b> and press <b>Add MCP</b>. You need no app; if you use the Grok Bot app, the page says where.', 'A sign-in page opens. ' + LOOK],
-    late: 'Add the address in Grok, then sign in from there',
-  },
-  muse: {
-    name: 'Muse', call: 'Meta Muse', note: 'by Meta', app: true,
-    plan: '',
-    steps: ['Press <b>Continue</b>, then copy the words for Muse and send them in a chat.', 'On the card in the chat press <b>Connect</b>, then <b>Continue</b>. Copy the <b>Client ID</b> from the page and press <b>Add</b>.', 'A sign-in page opens. ' + LOOK, 'When Muse asks to share information, press <b>Always allow this site</b>, or its own later checks wait for you. The page says what this covers.'],
-    late: 'In Muse, press Connect, then add the Client ID',
-  },
   chatgpt: {
-    name: 'ChatGPT Dots', call: 'ChatGPT Dots', place: 'ChatGPT', note: 'chatgpt.com', app: true,
+    name: 'ChatGPT', full: 'ChatGPT or OpenAI Dots', app: true,
     plan: 'A Free account worked in our test. On Business, Enterprise or Edu, an admin must add it or allow you to.',
     steps: ['Press <b>Continue</b>, then copy the address.', 'On chatgpt.com, open <b>Plugins</b>, press <b>Add</b>, then <b>Add custom MCP server</b>. Type Sheepdog as the <b>Name</b> and paste the address in <b>Server URL</b>.', 'Tick <b>I understand and want to continue</b> and press <b>Create as a plugin</b>. In the box that opens, press <b>Continue to Sheepdog</b>.', 'A sign-in page opens. ' + LOOK],
     late: 'In ChatGPT, press Create as a plugin, then Continue to Sheepdog',
   },
+  grok: {
+    name: 'Grok', full: 'Grok or Grok Bot', app: true,
+    plan: 'A free account is enough on grok.com. Grok Bot needs an X Subscription: Premium, Super or Ultra. On Business or Enterprise, an admin must allow it first.',
+    steps: ['Press <b>Continue</b>, then copy the address.', 'On grok.com, open settings, <b>Connect Apps</b>, <b>Add a custom connector</b>. Type Sheepdog as the <b>Name</b>, paste the address in <b>Server URL</b> and press <b>Add MCP</b>. You need no app; if you use the Grok Bot app, the page says where.', 'A sign-in page opens. ' + LOOK],
+    late: 'Add the address in Grok, then sign in from there',
+  },
   gemini: {
-    name: 'Gemini', call: 'Gemini', note: 'gemini.google.com',
+    name: 'Gemini', note: 'gemini.google.com',
     plan: 'Google allows this only with a personal account, for people of 18 or older in the US, in English and with History on.',
     steps: ['Press <b>Continue to Gemini</b>.', 'Check that the address begins with <b class="a-address"></b> and press <b>Next</b>. Tick the box and press <b>Connect</b>.', 'Wait some seconds for Google’s page. Scroll down and press <b>Agree and continue</b>.', LOOK, 'Back in Gemini, on “Save your custom app”, press <b>Connect</b> once more. When Gemini asks before it uses Sheepdog, press <b>Allow once</b> or <b>Always allow</b>.'],
     after: 'In Gemini, on “Save your custom app”, press Connect once more.',
     late: 'In Gemini, press Next, then Connect, then Agree and continue',
+  },
+  muse: {
+    name: 'Meta Muse', note: 'muse.ai', app: true,
+    plan: '',
+    steps: ['Press <b>Continue</b>, then copy the words for Muse and send them in a chat.', 'On the card in the chat press <b>Connect</b>, then <b>Continue</b>. Copy the <b>Client ID</b> from the page and press <b>Add</b>.', 'A sign-in page opens. ' + LOOK, 'When Muse asks to share information, press <b>Always allow this site</b>, or its own later checks wait for you. The page says what this covers.'],
+    late: 'In Meta Muse, press Connect, then add the Client ID',
   },
 };
 const IDS = Object.keys(KNOWN);
 const name = (id) => (KNOWN[id] ? KNOWN[id].name : id);
 const names = (a) => IDS.filter((id) => a.connections.some((c) => c.assistant === id)).map(name).join(', ');
 const QUESTION = 'Ask Sheepdog how my herdr agents are doing.'; // with its name, or Gemini may look in the person's mail instead
-// such: "Claude Duet", or "Claude Duet, Grok Bot or Meta Muse": those that can be connected now.
-export const such = (a) => a.offers.map((id) => KNOWN[id]?.call || id).join(', ').replace(/, ([^,]+)$/, ' or $1');
+// list: "a", "a or b", "a, b, or c"; two get a comma too when one holds an "or" of its own.
+const list = (w) => (w.length < 2 ? w.join('') : w.slice(0, -1).join(', ') + (w.length > 2 || w.join().includes(' or ') ? ', or ' : ' or ') + w.at(-1));
+// such: "Claude", or "Claude, Grok, or Meta Muse": the short names of those that can be connected now.
+export const such = (a) => list(a.offers.map(name));
 const ENDED = new Map([
   ['declined', 'You pressed “Not this one”. Nothing was connected.'],
 ]);
@@ -59,7 +61,7 @@ const STEPS = `
 <div id="assistants-ask" class="hidden">
   <fieldset id="assistants-pick" class="pick"><legend>Which AI personal assistant?</legend>
     <div class="preset-grid">${each((id, k) => `
-      <label id="assistants-choice-${id}" class="preset"><input type="radio" name="assistant" id="assistants-is-${id}"><span class="p-label">${k.name}</span><span class="p-note">${k.note}</span></label>`)}
+      <label id="assistants-choice-${id}" class="preset"><input type="radio" name="assistant" id="assistants-is-${id}"><span class="p-label">${k.name}</span><span class="p-note">${k.note || k.full}</span></label>`)}
     </div>
   </fieldset>
   <div class="pic">${PLUGGED_IN}</div>
@@ -104,7 +106,7 @@ export function row(a) {
   const [c] = a.connections;
   const other = a.request && !a.request.ended;
   return {
-    what: c ? '' : `Add Sheepdog to ${such(a)}${String(a.offers) === 'claude' ? ' or Claude' : ''}. It can check on your herdr agents, and hand over the ideas you work out together.`,
+    what: c ? '' : `Add Sheepdog to ${list(a.offers.map((id) => KNOWN[id]?.full || name(id)))}. It can check on your herdr agents, and hand over the ideas you work out together.`,
     line: c ? '✓ ' + names(a) : '',
     bad: a.problem || '',
     note: other ? 'A sign-in from ' + time(a.request.opened_at) + ' is still open. A new one ends it.'
@@ -208,7 +210,7 @@ export function mountAssistants(el, { fetch = globalThis.fetch, changed = () => 
 
   async function example() {
     const id = last.connections[0].assistant;
-    say('assistants-first', KNOWN[id]?.place || such({ offers: [id] }));
+    say('assistants-first', name(id));
     say('assistants-idea', `Let’s work out an idea for ${folder || 'my project'}. Then send the plan to Sheepdog.`);
     if (folder) return;
     folder = 'my project';
@@ -239,7 +241,7 @@ export function mountAssistants(el, { fetch = globalThis.fetch, changed = () => 
 
   async function disconnect(id) {
     const c = of(id), who = name(id);
-    if (!confirm('Disconnect ' + who + ' from ' + last.computer + '? It can no longer ask about your agents, and its waiting plans are declined. You can then remove the connector in ' + (KNOWN[id]?.place || who) + '.')) return;
+    if (!confirm('Disconnect ' + who + ' from ' + last.computer + '? It can no longer ask about your agents, and its waiting plans are declined. You can then remove the connector in ' + who + '.')) return;
     const r = await call('DELETE', '/' + encodeURIComponent(c.id), {});
     const a = await call('GET', '');
     presses++;
