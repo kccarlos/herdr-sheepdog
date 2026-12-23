@@ -59,7 +59,7 @@ for (const [path, theme] of [['native', 'light'], ['vendored', 'dark']]) {
   await cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
   await forget(); await allow('granted');
   await open(origin + '/voice');
-  await until(T('#auth-title') + "==='Pair this browser'&&!document.querySelector('.scan-btn').hidden", 'the scan button');
+  await until(T('#auth-title') + "==='Pair this browser'&&document.querySelector('.scan-btn')?.hidden===false", 'the scan button');
   await sleep(400); await shot(theme + '-1-not-paired');
   if (theme === 'dark') await shot('pairing-web-phone', 'webp');
   await scanning('', 'The camera is on'); await sleep(700); await shot(theme + '-2-scanning'); await cancel(); await off(1);
@@ -83,7 +83,7 @@ for (const [path, theme] of [['native', 'light'], ['vendored', 'dark']]) {
   ok(path + ': a real code scanned in the page pairs, sent only to enroll');
   await press('#auth-start'); await until("document.querySelector('#auth-gate').classList.contains('hidden')", 'Start opens the app'); ok(path + ': Start opens the app');
   // used up
-  await forget(); await open(origin + '/voice'); await until("!document.querySelector('.scan-btn')?.hidden&&" + T('#auth-title') + "==='Pair this browser'", 'again');
+  await forget(); await open(origin + '/voice'); await until("document.querySelector('.scan-btn')?.hidden===false&&" + T('#auth-title') + "==='Pair this browser'", 'again');
   show(link); await press('.scan-btn'); await until(T('#auth-text') + ".includes('already used')", 'used code'); await shot(theme + '-7-used'); ok(path + ': a used code says so');
   // factory
   await forget(); await open(origin + '/factory'); await until("document.querySelector('#gate-scan .scan-btn')&&!document.querySelector('#gate').hidden", 'the factory gate');
