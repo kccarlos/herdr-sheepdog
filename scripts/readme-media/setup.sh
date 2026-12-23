@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # setup.gif: the web setup page that `sheepdog setup` opens, on a first run:
-# the question with a (fake) key, then the pairing QR.
+# the question with a (fake) key, then the pairing QR. The GIF is not committed:
+# no page uses it, and the run is a check of /setup.
 #
 #   scripts/readme-media/setup.sh            # writes assets/readme/setup.gif
 #   scripts/readme-media/setup.sh docs       # writes assets/docs/setup-web.webp

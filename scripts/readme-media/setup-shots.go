@@ -1,7 +1,7 @@
 //go:build ignore
 
 // setup-shots captures the web setup page (`sheepdog setup` opens it) from a
-// private daemon for the README's setup.gif (scripts/readme-media/setup.sh).
+// private daemon for scripts/readme-media/setup.sh.
 // It starts a headless Chromium (Brave, Chrome, Edge) with a throwaway
 // profile, walks the page (a fake key, the checks, the pairing QR) and saves
 // one PNG per step in -out. With -docs it saves the user docs' two pictures
