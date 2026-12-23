@@ -72,7 +72,8 @@ test("a factory question counts the wrapped lines of its options", () => {
 // composer away instead of going compact.
 test("a factory card with Answer… counts its button", () => {
   const q = { summary: "Publish v2.0?", factory: { project: "p1", kind: "release" }, options: [{ label: "Publish" }, { label: "Hold" }] };
-  assert.ok(estimateHeight(q, { width: 340, appMode: "answer" }) > estimateHeight(q, { width: 340, appMode: "update" }));
+  // Wide enough that each mode's words take one line: only the button differs.
+  assert.ok(estimateHeight(q, { width: 2000, appMode: "answer" }) > estimateHeight(q, { width: 2000, appMode: "update" }));
 });
 
 // The start card's Show the coordinator and its line come only with a known
