@@ -64,7 +64,14 @@ final class AppIntentSafetyTests: XCTestCase {
             guard count > 0 else { continue }
             for path in try Self.matches(body, source.code, group: 1) where !path.isEmpty {
                 let filled = path.replacingOccurrences(of: #"\\\((?:[^()]|\([^()]*\))*\)"#, with: "true", options: .regularExpression)
-                XCTAssertNotNil(URL(string: "sheepdog://\(filled)").flatMap(AppRoute.init(url:)), "unknown route \(path)")
+                let parsed = URL(string: "sheepdog://\(filled)").flatMap(AppRoute.init(url:))
+                XCTAssertNotNil(parsed, "unknown route \(path)")
+                // In every state the session can be in.
+                for state in 0..<8 {
+                    let actions = parsed?.actions(wantsConnection: state & 1 != 0, muted: state & 2 != 0,
+                                                  talkMode: state & 4 != 0 ? .holdToTalk : .openMic) ?? []
+                    XCTAssertFalse(actions.contains(where: answersARequest), "\(path) answers a request")
+                }
             }
         }
     }
