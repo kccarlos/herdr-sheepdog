@@ -12,6 +12,7 @@ import (
 
 	"github.com/kccarlos/herdr-sheepdog/internal/brain"
 	"github.com/kccarlos/herdr-sheepdog/internal/config"
+	"github.com/kccarlos/herdr-sheepdog/internal/daemon"
 )
 
 var updateFixture = flag.Bool("update", false, "rewrite web/setup/start.fixture.json")
@@ -171,6 +172,8 @@ func TestNewInstall(t *testing.T) {
 	for name, tc := range map[string]struct {
 		env, toml string
 		shell     string // a variable only in the environment
+		last      string // the last daemon's record, FILE its env file
+		lastEnv   string
 		want      bool
 	}{
 		"nothing":                        {want: true},
@@ -187,6 +190,14 @@ func TestNewInstall(t *testing.T) {
 		"Vertex without a key":           {env: "SHEEPDOG_GEMINI_BACKEND=vertex\n"},
 		"an orchestrator in config.toml": {toml: "[brain]\nprovider = \"deepseek\"\n"},
 		"no voice chosen":                {env: "SHEEPDOG_VOICE_ENABLED=false\n"},
+
+		// The last daemon read another env file than the one here.
+		"it had keys":                {last: `{"path":"FILE","had_keys":true}`, lastEnv: "SHEEPDOG_WEB_PORT=7788\n"},
+		"it had none, a choice is in": {last: `{"path":"FILE"}`, lastEnv: "SHEEPDOG_BRAIN_PROVIDER=deepseek\n"},
+		"a key was put in since":     {last: `{"path":"FILE"}`, lastEnv: "GEMINI_API_KEY=k\n"},
+		"nothing in it":              {last: `{"path":"FILE"}`, lastEnv: "SHEEPDOG_WEB_PORT=7788\n", want: true},
+		"the record is damaged":      {last: "{"},
+		"its file cannot be read":    {last: `{"path":"DIR"}`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			for _, kv := range os.Environ() { // this computer's own keys and choices decide nothing
@@ -204,6 +215,16 @@ func TestNewInstall(t *testing.T) {
 			}
 			if tc.shell != "" {
 				t.Setenv(tc.shell, "k")
+			}
+			t.Setenv("SHEEPDOG_DATA_DIR", dir)
+			if tc.last != "" {
+				lastEnv := filepath.Join(dir, "project.env")
+				record := strings.NewReplacer("FILE", lastEnv, "DIR", dir).Replace(tc.last)
+				for path, text := range map[string]string{lastEnv: tc.lastEnv, daemon.EnvRecordFile(dir): record} {
+					if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+						t.Fatal(err)
+					}
+				}
 			}
 			cfg, err := config.Load(cfgPath)
 			if err != nil {

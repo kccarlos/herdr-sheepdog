@@ -3,7 +3,7 @@
 
 import { esc, renderMarkdown } from '../static/markdown.js';
 import { askerOf, askOf, labelOf } from './approvals.js';
-import { ago, nameOf, nowGroups, progress } from './model.js';
+import { ago, nameOf, nobodyAnswers, nowGroups, progress } from './model.js';
 
 const PATHS = {
   ask: '<path d="M9 9.2a3 3 0 115 2.2c-1.200 1-2 1.500-2 3M12 18.200v.1"/>',
@@ -73,8 +73,8 @@ function noAgents(app, host, local) {
   const v = app.voice || {};
   if (app.herdr === 'socket' && !app.herdr_backends?.length) return hero('herdr is not running', `Your agents run in herdr. Install it or start it on ${esc(host)}.`, `<a class="pill2" href="${HERDR_DOC}" target="_blank" rel="noopener">Get herdr</a>`);
   if (v.mode !== 'off' && (v.setup_needed || v.problem)) return hero(v.setup_needed ? 'The voice has no key' : 'The voice is not connected', local ? 'Setup shows what it needs.' : `Open Setup on ${esc(host)}. It shows what the voice needs.`, local ? '<a class="pill2" href="/setup" target="_blank" rel="noopener">Open Setup</a>' : '');
-  if (v.no_voice) return hero('No agents yet', 'Start one here or in herdr. When it asks something, you answer it here with a click.', '<button class="pill2" data-space="agent">Start an agent</button>');
-  return hero('No agents yet', 'Say or type what you want done, and in which folder. Sheepdog starts an agent for it.', '<button class="pill2" data-space="agent">Start an agent</button>');
+  if (nobodyAnswers(app)) return hero('No agents yet', 'Start one here or in herdr. When it asks something, you answer it here with a click.', '<button class="pill2" data-space="agent">Start an agent</button>');
+  return hero('No agents yet', (v.mode === 'off' ? 'Type' : 'Say or type') + ' what you want done, and in which folder. Sheepdog starts an agent for it.', '<button class="pill2" data-space="agent">Start an agent</button>');
 }
 
 /** Now, below the questions: the conversation, then the agents by group. */
@@ -88,7 +88,7 @@ export function nowList({ app, asked, last, others = '', now, on, host = 'your c
   const empty = !(app.agents || []).length && !(app.factory || []).length;
   return (down ? `<p class="bad sm">${names[0]} is not running on ${esc(host)}. Agents in ${names[1]} do not show here: Sheepdog is set up for ${names[0]}.</p>` : '') + others
     + section('Needs you', 'needs_you')
-    + `<button class="row first" data-go="chat">${avatar('s', 'dog')}<span class="grow"><span class="l1"><b>Conversation</b><time>${last ? esc(last.time || 'now') : ''}</time></span><span class="mu cut">${esc(last ? last.text : 'Ask what is going on')}</span></span></button>`
+    + `<button class="row first" data-go="chat">${avatar('s', 'dog')}<span class="grow"><span class="l1"><b>Conversation</b><time>${last ? esc(last.time || 'now') : ''}</time></span><span class="mu cut">${esc(last ? last.text : nobodyAnswers(app) ? 'What your agents did' : 'Ask what is going on')}</span></span></button>`
     + section('Working', 'working')
     + h2('Factory') + projects.map(projectRow).join('')
     + `<button class="row" data-go="factory">${avatar('', 'fac')}<span class="grow"><b class="cut">${app.factory?.length ? 'All projects' : 'Start a project'}</b>${app.factory?.length ? '' : '<span class="mu cut">You give a goal, agents build it</span>'}</span></button>`
@@ -97,8 +97,8 @@ export function nowList({ app, asked, last, others = '', now, on, host = 'your c
 }
 
 /** The conversation's rows as HTML. */
-export function conversationList(rows, { thinking = false, older = false, steps = [] } = {}) {
-  if (!rows.length && !thinking) return '<p class="hero mu">Ask what is going on, or say what you want done.</p>';
+export function conversationList(rows, { thinking = false, older = false, steps = [], nobody = false } = {}) {
+  if (!rows.length && !thinking) return `<p class="hero mu">${nobody ? 'What your agents did shows here.' : 'Ask what is going on, or say what you want done.'}</p>`;
   const caret = '<span class="caret"></span>';
   const row = (r) => {
     const text = esc(r.text) + (r.live ? caret : '');

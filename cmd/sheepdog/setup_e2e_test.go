@@ -32,13 +32,7 @@ func TestSetupPageFlowEndToEnd(t *testing.T) {
 	ln, _ := net.Listen("tcp", "127.0.0.1:0")
 	t.Setenv("GOOGLE_GEMINI_BASE_URL", "http://"+ln.Addr().String())
 	_ = ln.Close()
-	t.Cleanup(func() {
-		_ = os.Unsetenv("GEMINI_API_KEY")
-		_ = os.Unsetenv("SHEEPDOG_WEB_BIND")
-	})
-	for _, k := range []string{"SHEEPDOG_VOICE_PROVIDER", "SHEEPDOG_VOICE_ENABLED", "SHEEPDOG_BRAIN_PROVIDER"} {
-		t.Cleanup(func() { _ = os.Unsetenv(k) })
-	}
+	unsetEnv(t, "GEMINI_API_KEY", "SHEEPDOG_WEB_BIND")
 
 	dir := t.TempDir()
 	port := freePort(t)

@@ -15,7 +15,7 @@ export function createAddVoice(storage = globalThis.localStorage) {
   return {
     /** cards: the question cards on the screen. local: this is the computer itself, the only place that opens Setup. */
     line(app, cards, { local, host }) {
-      if (!app?.voice?.no_voice) return '';
+      if (!app?.voice?.no_voice || app.demo) return '';
       if (!step && cards.some((c) => c.phase === 'answered')) to('show');
       if (step !== 'show') return '';
       return `<p class="addvoice"><span class="grow">${local ? 'You can also talk to Sheepdog.' : `You can also talk to Sheepdog. To add a voice, open Setup on ${esc(host)}.`}</span>${local ? '<a class="pill2 quiet" href="/setup" target="_blank" rel="noopener" data-addvoice>Add a voice</a>' : ''}<button class="pill2 quiet" data-addvoice>Not now</button></p>`;

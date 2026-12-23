@@ -14,15 +14,16 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"unicode"
 
+	"github.com/kccarlos/herdr-sheepdog/internal/app"
 	"github.com/kccarlos/herdr-sheepdog/internal/brain"
 	"github.com/kccarlos/herdr-sheepdog/internal/config"
 	"github.com/kccarlos/herdr-sheepdog/internal/daemon"
 	"github.com/kccarlos/herdr-sheepdog/internal/onboard"
 	"github.com/kccarlos/herdr-sheepdog/internal/service"
+	"github.com/kccarlos/herdr-sheepdog/internal/web"
 )
 
 // initPresets are the orchestrator presets init offers (tests point the
@@ -304,11 +305,17 @@ func initRun(ctx context.Context, o initOptions, in *prompter, out io.Writer) er
 	if err != nil {
 		return fmt.Errorf("read %s: %w", o.envPath, err)
 	}
+	// What the daemon would read today, also the keys and choices only in the
+	// environment. When it cannot, nothing is written.
+	seen, err := config.LoadSaved(o.configPath, existing)
+	if err != nil {
+		return fmt.Errorf("nothing was saved: %w", err)
+	}
 	// What the config says today (the herdr socket, an existing token).
 	cur := config.Default()
 	if !newConfig {
-		if c, err := config.Load(o.configPath); err == nil {
-			cur = c
+		if cur, err = config.Load(o.configPath); err != nil {
+			return fmt.Errorf("nothing was saved: %w", err)
 		}
 	}
 	// The env file overrides the config, as it does for the daemon.
@@ -319,15 +326,8 @@ func initRun(ctx context.Context, o initOptions, in *prompter, out io.Writer) er
 		}
 	}
 	cur.Brain.Model = onboard.OrDefault(existing["SHEEPDOG_BRAIN_MODEL"], cur.Brain.Model)
-	seen := cur // with the keys and choices in the environment, also before there is a config file
-	if c, err := config.Load(o.configPath); err == nil {
-		seen = c
-	}
 	cur.Voice.Enabled = seen.Voice.Enabled
-	if on, err := strconv.ParseBool(existing["SHEEPDOG_VOICE_ENABLED"]); err == nil {
-		cur.Voice.Enabled = on
-	}
-	f := &initFlow{noVoice: !cur.Voice.Enabled || onboard.NewInstall(seen, existing, o.configPath), ctx: ctx, o: o, in: in, out: out, ep: onboardEndpoints(), presets: initPresets(), existing: existing, cur: cur,
+	f := &initFlow{noVoice: !cur.Voice.Enabled || newInstall(ctx, seen, existing, o.configPath), ctx: ctx, o: o, in: in, out: out, ep: onboardEndpoints(), presets: initPresets(), existing: existing, cur: cur,
 		keys: map[string]string{}, have: map[string]string{}}
 	f.ep = onboard.AnthropicEndpoints(f.ep, cur)
 
@@ -403,12 +403,48 @@ func initRun(ctx context.Context, o initOptions, in *prompter, out io.Writer) er
 		fprintf(out, "sheepdog init: next: sheepdog doctor%[1]s, then sheepdog start%[1]s, and open http://127.0.0.1:%[2]d/voice (sheepdog open%[1]s)\n", pathFlags(o.configPath, o.envPath), cur.Web.Port)
 	}
 	if voice == onboard.VoiceNone {
+		if !f.noVoice {
+			fprintln(out, "sheepdog init: this turns the voice off. The keys and models you saved stay.")
+		}
+		if line, on := orchestratorNow(seen); on || !f.noVoice {
+			fprintln(out, "sheepdog init: "+line)
+		}
 		fprintln(out, "sheepdog init: to add a voice later, run sheepdog setup again.")
 	}
 	if f.preset.ID == brain.ProviderGemini {
 		fprintln(out, "sheepdog init: "+onboard.TrialLine+": run sheepdog setup again.")
 	}
 	return nil
+}
+
+// newInstall is onboard.NewInstall for a command, which cannot see the keys a
+// running daemon has from the shell that started it: with a voice or an
+// orchestrator there, or no answer, it is no new install.
+func newInstall(ctx context.Context, cfg config.Config, saved map[string]string, configPath string) bool {
+	if !onboard.NewInstall(cfg, saved, configPath) {
+		return false
+	}
+	info, _, running := (&lifecycle{cfg: cfg}).running(ctx)
+	if !running {
+		return true
+	}
+	var st web.StateResponse
+	err := getJSON(ctx, info.URL, "/api/state", &st)
+	return err == nil && st.Brain == nil && (st.Voice.Mode == app.VoiceOff || st.Voice.SetupNeeded)
+}
+
+// orchestratorNow says, for someone without a voice, whether the orchestrator
+// is on with cfg, and who then reads the agents' text.
+func orchestratorNow(cfg config.Config) (line string, on bool) {
+	if !onboard.OrchestratorReady(cfg) {
+		return "The orchestrator is off: it has no key here.", false
+	}
+	id, _ := onboard.PresetOf(initPresets(), cfg, cfg.Brain.Provider)
+	name := cfg.Brain.Provider
+	if p, ok := onboard.PresetByID(initPresets(), id); ok && id != onboard.PresetOther {
+		name = p.Label
+	}
+	return "The orchestrator is on: what you type and what your agents write goes to " + name + ".", true
 }
 
 // noHerdr reports whether this computer has no herdr at all: none is installed

@@ -320,6 +320,9 @@ func checkGeminiKeys(ctx context.Context, ep Endpoints, cfg config.Config) []Res
 	return out
 }
 
+// OrchestratorReady reports whether the daemon runs the orchestrator with cfg.
+func OrchestratorReady(cfg config.Config) bool { return checkOrchestrator(cfg).Status == OK }
+
 // checkOrchestrator reports whether brain.provider has what it needs (the
 // daemon turns the orchestrator off silently otherwise).
 func checkOrchestrator(cfg config.Config) Result {

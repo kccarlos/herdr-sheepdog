@@ -226,6 +226,7 @@ sheepdog setup --non-interactive --card none --herdr hc --service on
 
 - `--card`: `none`, `free`, `recommended` or `opus` (question C). Leave it out to keep
   the models already saved; with nothing saved and no key yet, it picks `none`.
+  If Sheepdog already runs with a voice, `none` turns that voice off: ask first.
   To add a voice later: step 5 for the key, then this command with its card.
 - `--herdr`: `hc` for herdr-core and herdr-app, `herdr` for herdr-tui (question A).
 - `--service on`: start at login. On Linux it needs a systemd user session;

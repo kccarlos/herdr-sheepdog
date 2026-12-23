@@ -150,6 +150,18 @@ func Load(path string) (Config, error) {
 	return load(path, os.LookupEnv)
 }
 
+// LoadSaved is Load with the env file saved read under the environment, as the
+// daemon has it; it sets nothing in the process.
+func LoadSaved(path string, saved map[string]string) (Config, error) {
+	return load(path, func(k string) (string, bool) {
+		if v, ok := os.LookupEnv(k); ok {
+			return v, true
+		}
+		v, ok := saved[k]
+		return v, ok
+	})
+}
+
 // FileSetsModels says whether the TOML file at path names a voice or an
 // orchestrator.
 func FileSetsModels(path string) bool {

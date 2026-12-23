@@ -96,7 +96,8 @@ test('without agents it says what is missing first, with one next step', () => {
   for (const app of [{ voice: { mode: 'off', problem: 'x' } }, { voice: { mode: 'gemini' } }, { herdr: 'mock', herdr_backends: undefined }]) assert.equal(title(now(app)), 'No agents yet');
   const chosen = now({ voice: { mode: 'off', no_voice: true } });
   assert.equal(title(chosen), 'No agents yet');
-  assert.doesNotMatch(chosen, /Say or|voice/, 'nothing it cannot do is offered');
+  assert.doesNotMatch(chosen + conversationList([], { nobody: true }), /Say or|voice|Ask what|say what/, 'nobody answers: nothing asks for words');
+  assert.match(now({ voice: { mode: 'off', no_voice: true }, brain: {} }), /Ask what is going on.*>Type what you want done/s, 'the orchestrator reads what is typed');
   assert.equal(title(now({ ...none, herdr_backends: undefined, agents: [{ pane_id: 'p', alias: 'a' }] })), undefined);
 });
 

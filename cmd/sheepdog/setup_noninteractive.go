@@ -96,7 +96,7 @@ func setupNonInteractive(ctx context.Context, o setupNonInteractiveOptions, stdo
 		}
 	}
 	// A file that chooses nothing, on a computer without a key, is no choice to keep.
-	if cfg, err := config.Load(o.configPath); err == nil && kept != "" && onboard.NewInstall(cfg, saved, cfgPath) {
+	if cfg, err := config.LoadSaved(o.configPath, saved); err == nil && kept != "" && newInstall(ctx, cfg, saved, cfgPath) {
 		kept = ""
 	}
 	// Phone access alone leaves the models alone: turning it off must work

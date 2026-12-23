@@ -5,7 +5,7 @@
 import { createAddVoice } from './addvoice.js';
 import { createAgent } from './agent.js';
 import { askerOf, openQuestions, summaryOf } from './approvals.js';
-import { callView, clock, conversationRows, nameOf, nextSteps } from './model.js';
+import { callView, clock, conversationRows, nameOf, nextSteps, nobodyAnswers } from './model.js';
 import { onThisComputer } from './pairing.js';
 import { conversationList, nowList, otherQuestions, put, questionCard } from './screens.js';
 
@@ -222,7 +222,7 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry, pl
     if (drawn !== seen) { seen = drawn; seenAt = performance.now(); }
     if (inCard && !$('approvals').contains(document.activeElement)) $(view + '-title').focus({ preventScroll: true });
     let read = [];
-    put($('msgs'), () => conversationList(read = rows(), { thinking: waiting() && !speaking() && !state.offline && !read.some((r) => r.late), older: Boolean(state.older), steps: state.offline ? [] : nextSteps(state.items, liveLines(), state.activity) }));
+    put($('msgs'), () => conversationList(read = rows(), { thinking: waiting() && !speaking() && !state.offline && !read.some((r) => r.late), older: Boolean(state.older), steps: state.offline || nobodyAnswers(app) ? [] : nextSteps(state.items, liveLines(), state.activity), nobody: nobodyAnswers(app) }));
     toEnd();
     const fresh = put($('rest'), () => {
       read = read.length ? read : rows();
@@ -257,7 +257,8 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry, pl
     const asks = aim ? 'Tell ' + (to ? nameOf(to) : 'the agent') : 'Ask Sheepdog';
     $('text-input').placeholder = state.offline ? 'Waiting for ' + host : asks;
     $('text-input').setAttribute('aria-label', asks);
-    $('btn-connect').hidden = !state.userDisconnected || typed || strip() !== null;
+    $('btn-connect').hidden = !state.userDisconnected || typed || strip() !== null || state.appState?.voice?.mode === 'off';
+    $('app-main').classList.toggle('nobody', !aim && nobodyAnswers(state.appState)); // an agent still takes words
     $('btn-connect').disabled = $('btn-text').disabled = state.offline;
     if (aim && !to) $('btn-text').disabled = true; // it is gone
     $('send-off').hidden = !state.offline;

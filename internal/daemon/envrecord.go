@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"time"
@@ -27,11 +28,21 @@ func EnvRecordFile(dataDir string) string { return filepath.Join(dataDir, "env-f
 
 // ReadEnvRecord reads the record; the zero value when there is none.
 func ReadEnvRecord(dataDir string) EnvRecord {
-	var r EnvRecord
-	if b, err := os.ReadFile(EnvRecordFile(dataDir)); err == nil {
-		_ = json.Unmarshal(b, &r)
-	}
+	r, _ := LoadEnvRecord(dataDir)
 	return r
+}
+
+// LoadEnvRecord is ReadEnvRecord that says when a record is there and cannot
+// be read.
+func LoadEnvRecord(dataDir string) (r EnvRecord, err error) {
+	b, err := os.ReadFile(EnvRecordFile(dataDir))
+	if errors.Is(err, os.ErrNotExist) {
+		return r, nil
+	}
+	if err == nil {
+		err = json.Unmarshal(b, &r)
+	}
+	return r, err
 }
 
 // WriteEnvRecord saves the record (mode 0600).

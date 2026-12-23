@@ -22,6 +22,7 @@ test('the offer comes after the first answer, stays over a reload, and ends for 
 
 test('only for someone who chose no voice, and Setup opens only on the computer itself', () => {
   for (const voice of [undefined, { mode: 'off' }, { mode: 'gemini' }, { mode: 'gemini', setup_needed: true }]) assert.equal(createAddVoice(memory()).line({ voice }, answered, here), '');
+  assert.equal(createAddVoice(memory()).line({ ...app, demo: true }, answered, here), '', 'the demo has no setup of its own');
   const phone = createAddVoice(memory()).line(app, answered, { local: false, host: '<mini>' });
   assert.match(phone, /open Setup on &lt;mini&gt;/);
   assert.doesNotMatch(phone, /href/);

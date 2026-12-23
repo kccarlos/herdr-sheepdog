@@ -6,10 +6,12 @@ package onboard
 
 import (
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/brain"
 	"github.com/kccarlos/herdr-sheepdog/internal/config"
+	"github.com/kccarlos/herdr-sheepdog/internal/daemon"
 )
 
 // Starting-point card ids.
@@ -128,19 +130,36 @@ func InitialChoice(savedVoice, savedOrch, savedModel string) StartChoice {
 	return StartChoice{Card: CardFor(savedVoice, savedOrch, savedModel), Voice: savedVoice, Orch: savedOrch}
 }
 
+var choiceVars = []string{"SHEEPDOG_VOICE_ENABLED", "SHEEPDOG_VOICE_PROVIDER", "SHEEPDOG_GEMINI_BACKEND", "SHEEPDOG_BRAIN_PROVIDER", "SHEEPDOG_BRAIN_MODEL"}
+
+// setsModels reports whether an env file has a key or a choice of models.
+func setsModels(envFile map[string]string) bool {
+	for k, v := range envFile {
+		if v != "" && (strings.Contains(k, "_API_KEY") || slices.Contains(choiceVars, k)) {
+			return true
+		}
+	}
+	return false
+}
+
 // NewInstall reports whether nobody chose a voice or an orchestrator here yet
 // and there is no key to use: the setup then starts on "No voice for now".
 // envFile is the env file as read; the daemon has it in its environment too.
+// The last daemon may have read another one, with the keys; what cannot be
+// read counts as set up, so that nobody loses a voice.
 func NewInstall(cfg config.Config, envFile map[string]string, configPath string) bool {
-	for _, k := range []string{"SHEEPDOG_VOICE_ENABLED", "SHEEPDOG_VOICE_PROVIDER", "SHEEPDOG_GEMINI_BACKEND", "SHEEPDOG_BRAIN_PROVIDER", "SHEEPDOG_BRAIN_MODEL"} {
-		if envFile[k] != "" || os.Getenv(k) != "" {
+	last, err := daemon.LoadEnvRecord(cfg.DataDir)
+	if err != nil || last.HadKeys {
+		return false
+	}
+	lastFile := map[string]string{}
+	if last.Path != "" {
+		if lastFile, err = ReadEnvFile(last.Path); err != nil {
 			return false
 		}
 	}
-	for k, v := range envFile {
-		if v != "" && strings.Contains(k, "_API_KEY") {
-			return false
-		}
+	if setsModels(envFile) || setsModels(lastFile) || slices.ContainsFunc(choiceVars, func(k string) bool { return os.Getenv(k) != "" }) {
+		return false
 	}
 	for _, c := range cfg.Brain.OpenAICompat {
 		if c.APIKey != "" {

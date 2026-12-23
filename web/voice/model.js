@@ -145,6 +145,9 @@ export function readActivity(events) {
   }
   return { replies, held: [...held.values()] };
 }
+/** Neither a voice nor an orchestrator is on: words typed to Sheepdog reach nobody. */
+export const nobodyAnswers = (app) => app?.voice?.mode === 'off' && !app.brain;
+
 const NONE = { replies: [], held: [] };
 
 const FORGETS = ['start', 'reset', 'context_lost', 'fresh'];

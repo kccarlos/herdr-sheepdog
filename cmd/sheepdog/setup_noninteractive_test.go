@@ -219,6 +219,62 @@ func TestSetupNonInteractiveNoVoice(t *testing.T) {
 	}
 }
 
+// Setup run where the keys are not seen (another folder, an agent's shell)
+// must not turn off the voice of someone who has one: it stops as without a
+// key and saves nothing. --card none still turns it off, and says so.
+func TestSetupNonInteractiveKeepsAVoiceItCannotSee(t *testing.T) {
+	const wanted = "sheepdog keys set gemini"
+	for _, tc := range []struct {
+		name, record, state string // the last daemon's record; what the running one answers
+		args                []string
+		says                string // "" for a new install: exit 0
+	}{
+		{name: "the last run had its keys in another file", record: `{"path":"/project/.env","had_keys":true}`, says: wanted},
+		{name: "running with a voice", state: `{"voice":{"mode":"gemini"}}`, says: wanted},
+		{name: "running with an orchestrator only", state: `{"voice":{"mode":"off"},"brain":{"provider":"deepseek"}}`, says: wanted},
+		{name: "running, and it does not say", state: "?", says: wanted},
+		{name: "running without a key", state: `{"voice":{"mode":"gemini","setup_needed":true}}`},
+		{name: "running with both off", state: `{"voice":{"mode":"off"}}`},
+		{name: "card none", state: `{"voice":{"mode":"gemini"}}`, args: []string{"--card", "none"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir, _ := setupNIEnv(t)
+			t.Setenv("SHEEPDOG_DATA_DIR", dir)
+			if tc.record != "" {
+				if err := os.WriteFile(daemon.EnvRecordFile(dir), []byte(tc.record), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc.state != "" {
+				srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					if r.URL.Path == "/api/hello" {
+						_, _ = io.WriteString(w, `{"name":"sheepdog"}`)
+						return
+					}
+					_, _ = io.WriteString(w, tc.state)
+				}))
+				defer srv.Close()
+				t.Setenv("SHEEPDOG_WEB_PORT", srv.URL[strings.LastIndex(srv.URL, ":")+1:])
+			}
+			envPath := filepath.Join(dir, ".env")
+			var out, errb strings.Builder
+			args := append([]string{"--non-interactive", "--config", filepath.Join(dir, "config.toml"), "--start=false"}, tc.args...)
+			code := runSetup(context.Background(), args, strings.NewReader(""), &out, &errb)
+			env, _ := onboard.ReadEnvFile(envPath)
+			if tc.says != "" {
+				if code != 1 || len(env) != 0 || !strings.Contains(errb.String(), tc.says) {
+					t.Errorf("exit %d, saved %v\n%s\n%s", code, names(env), out.String(), errb.String())
+				}
+				return
+			}
+			off := strings.Contains(out.String(), "this turns the voice off") && strings.Contains(out.String(), "The orchestrator is off")
+			if code != 0 || env["SHEEPDOG_VOICE_ENABLED"] != "false" || off != (tc.args != nil) {
+				t.Errorf("exit %d, saved %v, says what goes off %v\n%s\n%s", code, names(env), off, out.String(), errb.String())
+			}
+		})
+	}
+}
+
 // A voice card with no key anywhere stops without asking (an agent cannot type
 // one) and names the command the person runs; it writes no config.
 func TestSetupNonInteractiveMissingKey(t *testing.T) {

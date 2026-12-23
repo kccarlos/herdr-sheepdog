@@ -123,7 +123,8 @@ func restartForKey(ctx context.Context, configPath, envPath string, noRestart bo
 	}
 	l.out = stdout
 	if !l.cfg.Voice.Enabled {
-		fprintln(stdout, "You chose no voice for now. To add one, run sheepdog setup.")
+		line, _ := orchestratorNow(l.cfg)
+		fprintln(stdout, "You chose no voice for now, so the voice stays off. To add one, run sheepdog setup. "+line)
 	}
 	_, pidKnown, running := l.running(ctx)
 	switch {

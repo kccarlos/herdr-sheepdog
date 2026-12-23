@@ -17,6 +17,7 @@ import (
 	"testing"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/config"
+	"github.com/kccarlos/herdr-sheepdog/internal/daemon"
 	"github.com/kccarlos/herdr-sheepdog/internal/onboard"
 )
 
@@ -745,6 +746,40 @@ func TestStartTableIsJSONServedToThePage(t *testing.T) {
 	b, err := json.Marshal(onboard.Start())
 	if err != nil || !strings.Contains(string(b), `"id":"recommended"`) || !strings.Contains(string(b), `"template":"You talk to {voice_model}`) {
 		t.Errorf("%v %s", err, b)
+	}
+}
+
+// Enter keeps the voice of someone whose last daemon had its keys elsewhere:
+// "no voice" is not preselected.
+func TestFlowVoiceFromAnotherEnvFile(t *testing.T) {
+	fakeFlowAPI(t)
+	noOnboardKeys(t)
+	fakeService(t)
+	keyPrompts(t)
+	dir := t.TempDir()
+	t.Setenv("SHEEPDOG_DATA_DIR", dir)
+	if err := daemon.WriteEnvRecord(dir, daemon.EnvRecord{Path: filepath.Join(dir, "project.env"), HadKeys: true}); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	runInit(context.Background(), []string{"--config", filepath.Join(dir, "config.toml")}, strings.NewReader(answers("")), &out, &out)
+	if !strings.Contains(out.String(), "Starting point: Free trial") {
+		t.Error(out.String())
+	}
+}
+
+// A config that does not load stops init before anything is saved.
+func TestFlowBrokenConfigSavesNothing(t *testing.T) {
+	noOnboardKeys(t)
+	dir := t.TempDir()
+	cfgPath, envPath := filepath.Join(dir, "config.toml"), filepath.Join(dir, ".env")
+	if err := os.WriteFile(cfgPath, []byte("[web\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	code := runInit(context.Background(), []string{"--config", cfgPath, "--non-interactive", "--card", "none"}, strings.NewReader(""), &out, &out)
+	if _, err := os.Stat(envPath); code != 1 || !os.IsNotExist(err) || !strings.Contains(out.String(), cfgPath) {
+		t.Errorf("exit %d, env file: %v\n%s", code, err, out.String())
 	}
 }
 
