@@ -4,8 +4,8 @@
 on your herdr agents, and hand over the ideas you work out together. Sheepdog
 gets your agents to build them, once you press Start.**
 
-It works with Claude Duet, Claude on the web, and Grok on the web with Grok Bot.
-Meta Muse does not work yet. Claude Code is a coding agent, not one of these:
+It works with Claude Duet, Claude on the web, Grok on the web with Grok Bot, and
+Meta Muse on the web. Claude Code is a coding agent, not one of these:
 [Ask from Claude Code](commands.md#ask-from-claude-code).
 
 ## Two ways to talk to your Herdr agents
@@ -50,6 +50,19 @@ need no app.
 4. A popup opens. Check that it names your computer, then press **Allow**.
 
 In our test Grok did not ask before it sent a plan. The plan still waits for you.
+
+### Meta Muse
+
+1. On the sign-in page, press **Continue**. The next page has two things to copy:
+   a sentence and a **Client ID**.
+2. On muse.ai, send the sentence in a new chat. Muse answers with a card: press
+   **Connect**, then **Continue**.
+3. In the form **Add custom connector**, type `sheepdog` as the **Client ID** and
+   press **Add**.
+4. A sign-in page opens. Check that it names your computer, then press **Allow**.
+5. When you first ask about your agents, Muse asks to share information with the
+   gateway's site. Press **Always allow this site**, or it asks for each request.
+   This covers every address on the site's domain.
 
 Each computer is a connector of its own.
 
@@ -101,6 +114,9 @@ it only there leaves it in Sheepdog's list.
 | "This sign-in was not started in this browser" | Start again, and open the link in the browser where you use the AI personal assistant |
 | "This link has ended" or "No sign-in is open" | Start again on the setup page for a new link |
 | It is connected, but does not use Sheepdog | Name it in a new chat: "Use Sheepdog: how are my herdr agents doing?" |
+| "Check the Client ID" | Connect again in Muse and type `sheepdog` as the **Client ID** |
+| Muse asks again and again to share information | Press **Always allow this site**. **Allow once** counts for one request only |
+| Muse reports error 1010 or 403 from Cloudflare | Tell Muse: "Send another User-Agent with your requests to Sheepdog." |
 | Another message on a sign-in page | Do what it says, then start again on the setup page |
 | "The gateway is not answering" on the setup page | Try later. Your agents, voice and phone work as before |
 | Anything else | `sheepdog doctor`: its `assistants` line checks the gateway |

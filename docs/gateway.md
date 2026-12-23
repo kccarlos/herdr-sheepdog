@@ -11,7 +11,7 @@ and Cloudflare, which runs it for you.
 ## What you need
 
 - A Cloudflare account. The free plan was enough for our tests: one person, with
-  Claude Duet, Claude and Grok, on December 22, 2026. We have not tried more.
+  Claude Duet, Claude, Grok and Meta Muse, on December 22, 2026. We have not tried more.
 - `git`, and Node.js 22 or later.
 
 ## Set it up
@@ -47,6 +47,9 @@ and Cloudflare, which runs it for you.
   `npm ci`, then the deploy command. If `git pull` stops because of
   `wrangler.toml`, run `git checkout wrangler.toml`, pull again and set your
   `PUBLIC_HOST` again before you deploy.
+- **On your own domain** instead of workers.dev, turn off Cloudflare's Browser
+  Integrity Check for the gateway's address. It can refuse Meta Muse with error
+  1010. We have not run one on its own domain yet.
 - **Pause** it: write a sentence in `PAUSED` in `wrangler.toml` and deploy. All
   requests are refused, and people read your sentence. Empty it and deploy to go on.
 - **Remove** it: first [disconnect](assistants.md#disconnect) each AI personal
