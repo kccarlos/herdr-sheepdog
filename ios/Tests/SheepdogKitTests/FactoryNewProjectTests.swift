@@ -34,21 +34,30 @@ final class FactoryNewProjectTests: XCTestCase {
         XCTAssertFalse(form.isEmptyFolders)
         XCTAssertEqual(form.folders.map(\.path), ["~/code/notes", "~/code/photos", "~/code/webapp", "~/Documents/drafts", "~/code/recipes"])
 
-        XCTAssertEqual(form.folders[0].mark, "git repository")
+        XCTAssertNil(form.folders[0].mark)
         XCTAssertTrue(form.folders[0].isSelectable && form.folders[0].git)
-        XCTAssertEqual(form.folders[0].accessibilityLabel, "~/code/notes, git repository")
+        XCTAssertEqual(form.folders[0].accessibilityLabel, "notes")
 
         XCTAssertTrue(form.folders[1].isExistingProject && !form.folders[1].isSelectable)
         XCTAssertEqual(form.folders[1].mark, "already a project: open it to give it a new goal")
-        XCTAssertEqual(form.folders[1].accessibilityLabel, "~/code/photos, already a project: open it to give it a new goal")
+        XCTAssertEqual(form.folders[1].accessibilityLabel, "photos, already a project: open it to give it a new goal")
 
         XCTAssertFalse(form.folders[3].git)
         XCTAssertTrue(form.folders[3].isSelectable)
         XCTAssertEqual(form.folders[3].mark, "not a git repository")
-        XCTAssertEqual(form.folders[3].accessibilityLabel, "~/Documents/drafts, not a git repository")
+        XCTAssertEqual(form.folders[3].accessibilityLabel, "drafts, not a git repository")
 
         XCTAssertTrue(form.folders[4].isExistingProject && !form.folders[4].isSelectable)
         XCTAssertEqual(form.folders[4].mark, "already a project: open it to give it a new goal")
+    }
+
+    /// Folders go by their name; only two of one name show where they are, also to VoiceOver.
+    func testOnlyFoldersOfOneNameShowTheirPath() throws {
+        let heads = [try head(id: "p1", name: "notes", state: .stopped, folder: "~/archive/notes")]
+        let folders = FactoryNewProjectForm(spaces: try sampleSpaces(), heads: heads, selectedFolder: nil, goal: "").folders
+        XCTAssertEqual(folders.map(\.name), ["notes", "photos", "webapp", "drafts", "notes"])
+        XCTAssertEqual(folders.map(\.shownPath), ["~/code/notes", nil, nil, nil, "~/archive/notes"])
+        XCTAssertEqual(folders[0].accessibilityLabel, "notes, ~/code/notes")
     }
 
     /// A folder and a sentence are enough: checks run once both are there, a known failure turns Start
@@ -66,7 +75,7 @@ final class FactoryNewProjectTests: XCTestCase {
         XCTAssertTrue(FactoryNewProjectForm(spaces: nil, heads: [], selectedFolder: nil, goal: "").isEmptyFolders)
         let off: [(FactoryNewProjectForm, String)] = [
             (form(nil), pick), (form("   "), pick), (form("~/code/gone"), pick),
-            (form("~/code/photos"), pick), (form("~/Documents/drafts"), pick),
+            (form("~/code/photos"), pick), (form("~/Documents/drafts"), "This folder is not a git repository. Pick another folder, or make it one."),
             (form(notes, " \n\t "), say),
         ]
         for (row, (form, hint)) in off.enumerated() {
@@ -74,8 +83,6 @@ final class FactoryNewProjectTests: XCTestCase {
             XCTAssertNil(form.folderToCheck, "row \(row)")
             XCTAssertEqual(form.startHint, hint, "row \(row)")
         }
-        XCTAssertEqual(form("~/Documents/drafts").notGitMessage, "This folder is not a git repository. Pick another folder, or make it one.")
-        XCTAssertNil(form(notes).notGitMessage)
 
         // The daemon checks again at Start, so an unanswered check does not hold it back.
         XCTAssertEqual(form("~/code/notes/", "G").folderToCheck, notes)

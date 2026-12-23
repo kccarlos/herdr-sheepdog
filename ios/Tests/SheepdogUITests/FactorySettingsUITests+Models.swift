@@ -23,6 +23,7 @@ extension FactorySettingsUITests {
             let editButton = scrollToVisible(app, app.buttons["Edit \(role) models"].firstMatch)
             XCTAssertTrue(editButton.exists, "VoiceOver Edit \(role) models")
             XCTAssertGreaterThanOrEqual(editButton.frame.height, 43.5, "Edit button must meet 44pt minimum height")
+            XCTAssertGreaterThan(editButton.frame.width, app.windows.firstMatch.frame.width / 2, "the whole row opens the editor")
         }
 
         // 1. Back to the default on models.plan_reviewer (default "") renders "not set" in editor (Carbon §3.2).

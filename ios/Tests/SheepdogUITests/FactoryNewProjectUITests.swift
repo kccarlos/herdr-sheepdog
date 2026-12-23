@@ -69,7 +69,7 @@ final class FactoryNewProjectUITests: UITestCase {
         tapMenuItem(app, menu: "toolbar.new", item: "new.factoryProject", until: sheet)
 
         // 2. An existing project cannot be picked, a folder without git is refused, and Start stays off.
-        let photosRow = app.buttons["~/code/photos, already a project: open it to give it a new goal"].firstMatch
+        let photosRow = app.buttons["photos, already a project: open it to give it a new goal"].firstMatch
         XCTAssertTrue(photosRow.waitForExistence(timeout: 10))
         XCTAssertFalse(photosRow.isEnabled, "existing project folder cannot be picked")
 
@@ -78,11 +78,11 @@ final class FactoryNewProjectUITests: UITestCase {
         XCTAssertFalse(startBtn.isEnabled, "Start disabled before folder and goal")
         XCTAssertTrue(app.staticTexts["Start turns on when a folder is picked."].exists)
 
-        tapWhenTappable(scrollToVisible(app, app.buttons["~/Documents/drafts, not a git repository"].firstMatch), "non-git folder")
+        tapWhenTappable(scrollToVisible(app, app.buttons["drafts, not a git repository"].firstMatch), "non-git folder")
         XCTAssertTrue(app.staticTexts["This folder is not a git repository. Pick another folder, or make it one."].waitForExistence(timeout: 5))
         XCTAssertFalse(startBtn.isEnabled)
 
-        tapWhenTappable(scrollToVisible(app, app.buttons["~/code/notes, git repository"].firstMatch), "notes git folder")
+        tapWhenTappable(scrollToVisible(app, app.buttons["notes"].firstMatch), "notes git folder")
         XCTAssertTrue(app.staticTexts["Start turns on when you say what you want."].waitForExistence(timeout: 5))
         XCTAssertEqual(stub.checkBodies().count, 0, "nothing to check before there is something to start")
 
@@ -204,7 +204,7 @@ final class FactoryNewProjectUITests: UITestCase {
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'turned this phone down'")).firstMatch.waitForExistence(timeout: 10))
         stub.spacesError = nil
         tapWhenTappable(app.buttons["Try again"].firstMatch, "Try again (folders)")
-        tapWhenTappable(scrollToVisible(app, app.buttons["~/code/notes, git repository"].firstMatch), "notes git folder")
+        tapWhenTappable(scrollToVisible(app, app.buttons["notes"].firstMatch), "notes git folder")
         let goal = app.descendants(matching: .any)["factoryNewProject.goal"].firstMatch
         typeWhenFocused(goal, "A notes page with search")
         let keyboard = app.keyboards.firstMatch
