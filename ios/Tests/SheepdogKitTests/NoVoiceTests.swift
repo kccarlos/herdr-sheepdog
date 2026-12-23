@@ -68,19 +68,29 @@ final class NoVoiceTests: XCTestCase {
     }
 
     /// A voice added while the app was in the background: "Talk to Sheepdog"
-    /// asks again instead of trusting the old answer, and the banner goes.
+    /// asks again instead of trusting the old answer.
     func testAVoiceAddedSinceTheLastAnswerCanBeTalkedTo() async throws {
         let model = try makeModel(voice: #""mode":"off","no_voice":true,"status":"closed""#)
         defer { model.fleet.set([]) }
         model.agreeToAIServices()
         await model.refreshState(quiet: true)
-        model.showNoVoice()
 
         NoVoiceStub.voice = #""mode":"gemini","status":"closed""#
         model.handle(route: .talk)
         await pump("the session starts") { model.voice.wantsConnection }
-        XCTAssertNil(model.notices.banner)
         model.voice.stop()
+    }
+
+    func testTheVoiceIsOffBannerGoesWhenAVoiceIsAdded() async throws {
+        let model = try makeModel(voice: #""mode":"off","no_voice":true,"status":"closed""#)
+        defer { model.fleet.set([]) }
+        await model.refreshState(quiet: true)
+        model.showNoVoice()
+        XCTAssertNotNil(model.notices.banner)
+
+        NoVoiceStub.voice = #""mode":"gemini","status":"closed""#
+        await model.refreshState(quiet: true)
+        XCTAssertNil(model.notices.banner)
     }
 
     /// A computer that cannot be reached is offline, with its retry.
