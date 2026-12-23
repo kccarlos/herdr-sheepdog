@@ -57,9 +57,6 @@ struct FactoryNewProjectSheet: View {
                             .accessibilityIdentifier("factoryNewProject.goal")
                             .id(Self.goalAnchor)
                         problemsCard
-                        if let disk = form.diskWarning, form.folderToCheck != nil {
-                            card { FactoryStartCheckRow(check: disk, computerName: host, framed: false) }
-                        }
                         if let actionError {
                             Text(actionError).font(.footnote.weight(.semibold)).foregroundStyle(Theme.danger)
                         }
@@ -79,7 +76,7 @@ struct FactoryNewProjectSheet: View {
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
                 showBelowGoal()
             }
-            .onChange(of: form.problems) { showBelowGoal() }
+            .onChange(of: form.shownChecks) { showBelowGoal() }
             .navigationTitle(dynamicTypeSize.isAccessibilitySize ? "" : "New project")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -115,16 +112,16 @@ struct FactoryNewProjectSheet: View {
 
     @ViewBuilder
     private var problemsCard: some View {
-        if let folder = form.folderToCheck, !form.problems.isEmpty {
-            card(border: Theme.danger.opacity(0.45)) {
+        if let folder = form.folderToCheck, !form.shownChecks.isEmpty {
+            card(border: form.problems.isEmpty ? Theme.line : Theme.danger.opacity(0.45)) {
                 if unanswered == folder {
                     Text(FactoryNewProjectForm.checkFailureMessage).font(.footnote)
                 }
-                ForEach(form.problems.indices, id: \.self) { index in
+                ForEach(form.shownChecks.indices, id: \.self) { index in
                     if index > 0 {
                         Divider().overlay(Theme.line)
                     }
-                    FactoryStartCheckRow(check: form.problems[index], computerName: host, framed: false)
+                    FactoryStartCheckRow(check: form.shownChecks[index], computerName: host, framed: false)
                 }
                 Button(checking ? "Checking the folder…" : "Check again") {
                     recheck = Task {
@@ -134,7 +131,7 @@ struct FactoryNewProjectSheet: View {
                         if unanswered == folder {
                             announce(FactoryNewProjectForm.checkFailureMessage)
                         } else if form.canStart {
-                            announce("No check fails. You can start.")
+                            announce(form.canStartAnnouncement)
                         }
                     }
                 }
@@ -254,7 +251,7 @@ struct FactoryNewProjectSheet: View {
             if checks[folder] == before {
                 checks[folder] = results
                 if form.selectedFolder == folder, !Task.isCancelled {
-                    announce(form.problemsSummary)
+                    announce(form.checksAnnouncement)
                 }
             }
             return true
@@ -296,7 +293,7 @@ struct FactoryNewProjectSheet: View {
                 startAttempt = nil
                 checks[folder] = err.results
                 unanswered = nil
-                announce(form.problemsSummary)
+                announce(form.checksAnnouncement)
             } catch {
                 if !ActionRunner.isTransport(error) {
                     startAttempt = nil

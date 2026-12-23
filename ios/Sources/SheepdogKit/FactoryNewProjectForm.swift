@@ -68,6 +68,19 @@ public struct FactoryNewProjectForm: Equatable, Sendable {
         return problems.isEmpty ? "Starting runs agents on your model accounts. They use your quota."
             : "Start turns on when no check fails."
     }
+    /// The rows of the checks card: what fails, then the full disk.
+    public var shownChecks: [FactoryStartCheck] { problems + (diskWarning.map { [$0] } ?? []) }
+    private var diskAnnouncement: String? {
+        diskWarning.map { "Warning: \($0.detail?.trimmed.nonEmpty ?? "the disk is full")." }
+    }
+    /// What VoiceOver hears when the checks answer; nil when the card shows nothing.
+    public var checksAnnouncement: String? {
+        [problemsSummary, diskAnnouncement].compactMap { $0 }.joined(separator: " ").nonEmpty
+    }
+    /// What VoiceOver hears after Check again when nothing fails: not "all clear" while the disk is full.
+    public var canStartAnnouncement: String {
+        ["No check fails. You can start.", diskAnnouncement].compactMap { $0 }.joined(separator: " ")
+    }
     public var problemsSummary: String? {
         switch problems.count {
         case 0: nil

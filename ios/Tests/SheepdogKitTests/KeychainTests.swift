@@ -15,12 +15,22 @@ final class KeychainTests: XCTestCase {
                        kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly as String)
     }
 
-    #if os(iOS)
     /// The real keychain: a missing entitlement shows up here rather than as "Connect does nothing".
-    func testRoundTripThroughTheRealKeychain() {
+    func testRoundTripThroughTheRealKeychain() throws {
+        #if os(macOS)
+        let probe: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: "probe",
+        ]
+        let status = SystemSecItemCalls().add(probe.merging([kSecValueData as String: Data("x".utf8)]) { $1 })
+        _ = SystemSecItemCalls().delete(probe)
+        // A locked keychain answers errSecInteractionNotAllowed, or errSecWrPerm over SSH.
+        try XCTSkipIf(status == errSecInteractionNotAllowed || status == errSecWrPerm,
+                      "no login keychain to write to here, as over SSH (status \(status))")
+        #endif
         assertRoundTrip(KeychainSecretStore(service: service))
     }
-    #endif
 
     private func assertRoundTrip(_ store: KeychainSecretStore) {
         XCTAssertNil(store.secret(for: "daemon.token"))
