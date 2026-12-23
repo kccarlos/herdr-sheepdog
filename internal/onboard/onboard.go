@@ -757,14 +757,18 @@ func CheckPush(ctx context.Context, e Endpoints, p config.Push) Result {
 	case config.PushModeOff:
 		return Result{Name: name, Status: Skip, Detail: "push.mode is off: no phone notifications (https://github.com/kccarlos/herdr-sheepdog/blob/main/docs/phone.md#notifications)"}
 	case config.PushModeRelay:
-		v, err := push.Health(ctx, e.direct(), p.Relay.URL)
+		v, relay, err := push.Health(ctx, e.direct(), p.Relay.URL)
 		switch {
 		case err != nil && strings.Contains(p.Relay.URL, ".REPLACE."):
 			return Result{Name: name, Status: Warn, Detail: "push.mode relay: " + err.Error(), Fix: "set push.relay.url to your own relay, or push.mode = \"apns\" with your own key (https://github.com/kccarlos/herdr-sheepdog/blob/main/docs/phone.md#notifications)"}
 		case err != nil:
 			return Result{Name: name, Status: Fail, Detail: "push relay " + config.HideLogin(p.Relay.URL+": "+err.Error()), Fix: "check the network and push.relay.url (relay/README.md)"}
 		}
-		return Result{Name: name, Status: OK, Detail: fmt.Sprintf("push.mode relay: %s answers (v%s); notification content is end-to-end encrypted", config.HideLogin(p.Relay.URL), v)}
+		detail := fmt.Sprintf("push.mode relay: %s answers (v%s); notification content is end-to-end encrypted", config.HideLogin(relay), v)
+		if relay == config.SharedRelayFallbackURL && relay != strings.TrimRight(p.Relay.URL, "/") {
+			detail += "; " + p.Relay.URL + " cannot be reached from here, so notifications use this address"
+		}
+		return Result{Name: name, Status: OK, Detail: detail}
 	}
 	a := p.APNs
 	if set == 0 {
