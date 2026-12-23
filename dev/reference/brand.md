@@ -12,7 +12,7 @@ sheepdog is a border collie wearing a headset. It sits between you and your floc
 
 Tagline (keep verbatim): **Manage your Herdr agents by voice.**
 
-Wordmark: **sheepdog**, lowercase in prose and code; **SHEEPDOG** in all caps only in the banner/hero lockup. Never "Sheepdog for herdr" in UI chrome; "for herdr" is a subtitle, used once per surface at most.
+Wordmark: beside or under the colour logo the name is **sheepdog**, lower case, Outfit 700, letter-spacing -.01em, as at the top left of `/setup`; where the font cannot be loaded, draw it with [`web/static/wordmark.svg`](../../web/static/wordmark.svg) (the same letters as outlines; `sheepdog-wordmark-ink.svg` and `-cream.svg` in `assets/brand/logo/` are its coloured copies). Lowercase also in prose and code; **SHEEPDOG** in all caps only in the banner/hero lockup. Never "Sheepdog for herdr" in UI chrome; "for herdr" is a subtitle, used once per surface at most.
 
 ## 2. Palette
 
