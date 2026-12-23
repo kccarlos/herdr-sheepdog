@@ -471,6 +471,8 @@ type harnessOpts struct {
 	term *TermDeps
 	// dataDir is Deps.DataDir (attachments).
 	dataDir string
+	// demoOpened is Deps.DemoOpened.
+	demoOpened func()
 	// marks gives the supervisor an attention.Local marker over the
 	// injector's panes, as the daemon does with --herdr=mock; mutes its
 	// space mute store; wrap replaces the Supervisor the server gets (a
@@ -564,7 +566,7 @@ func newHarness(t *testing.T, o harnessOpts) *harness {
 	deps := Deps{Log: log, Store: store, Supervisor: serverSup, Injector: injector, Router: &inject.Router{}, Version: "test", Computer: identity.Computer{ID: "AAAAAAAAAAAAAAAAAAAAAA", Name: "Test Mac"}, Heartbeat: 200 * time.Millisecond, OutQueue: 8, DevTestdataDir: o.devTestdata, DevBrainDir: o.devBrain, StatsInterval: o.statsInterval,
 		SystemPrompt: func() string { return "You are the voice. Aliases: auth." }, Aliases: []string{"auth"}, ReloadPrompts: o.reloadPrompts, Brain: b, BrainOffReason: "--brain=off", BrainOffKey: o.brainOffKey, BrainProviders: providers, Shell: !o.shellOff, Files: !o.filesOff, VoiceContext: vctx, RouterContext: routerCtx, Push: o.push,
 		HandshakeTimeout: o.handshakeTimeout, MinProtocol: o.minProtocol, ScreenInterval: o.screenInterval, ScreenMinGap: o.screenMinGap,
-		Setup: o.setup, Restart: o.restart, Term: o.term, DataDir: o.dataDir, Now: o.now, VoiceModels: o.voiceModels}
+		Setup: o.setup, Restart: o.restart, Term: o.term, DataDir: o.dataDir, DemoOpened: o.demoOpened, Now: o.now, VoiceModels: o.voiceModels}
 	var sw *voice.Switcher
 	var session2 *fakeSession
 	if session != nil {

@@ -114,7 +114,11 @@ func runDemo(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		fprintln(stdout, "  listen for the news, answer the approval, ask \"what's going on?\".")
 	} else {
 		fprintf(stdout, "sheepdog demo is running without a voice key: the voice is off (data in %s).\n\n", dir)
-		fprintf(stdout, "  Open %s. Three scripted agents start working when it opens.\n", url)
+		begin := "start working when it opens"
+		if *startNow {
+			begin = "are working"
+		}
+		fprintf(stdout, "  Open %s. Three scripted agents %s.\n", url, begin)
 		fprintln(stdout, "  A few seconds later a card says \"tests asks\". Tap \"Yes, proceed\" on it.")
 		fprintln(stdout, "  To use Sheepdog with your own agents, run sheepdog setup.")
 	}
@@ -159,13 +163,16 @@ type demoRun struct {
 
 // demoPace divides the workers' times without a voice key: nobody listens
 // to the news, so the question comes after 15 s and not 45.
-var demoPace = 3
+const demoPace = 3
+
+// demoScenario is the workers' story (tests make it quick).
+var demoScenario = demo.Scenario
 
 // startDemo starts the demo daemon on port with its data in dir (the
 // workers wait for arm). Without a voice key the voice and the
 // orchestrator are off.
 func startDemo(ctx context.Context, cfg config.Config, port int, dir string, log io.Writer) (*demoRun, error) {
-	sc, screens, err := demo.Scenario(dir)
+	sc, screens, err := demoScenario(dir)
 	if err != nil {
 		return nil, fmt.Errorf("scenario: %w", err)
 	}
