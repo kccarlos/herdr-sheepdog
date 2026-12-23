@@ -1,0 +1,14 @@
+ ┃
+ ┃  △ Permission required
+ ┃
+ ┃  $ printf "%s\n" alpha
+ ┃  bravo charlie delta echo
+ ┃  foxtrot golf hotel india
+ ┃  juliett kilo lima mike
+ ┃  november
+ ┃
+ ┃
+ ┃   Allow once   Always allow   R
+ ┃
+ ┃  ctrl+f fullscreen  ⇆ select  e
+ ┃

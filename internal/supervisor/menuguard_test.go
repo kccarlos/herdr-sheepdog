@@ -370,7 +370,7 @@ func TestInstructionNotTypedAtABoxWithoutOptions(t *testing.T) {
 	}
 }
 
-// OpenCode's box closes to an unknown state, since it never reports one. It
+// Where OpenCode's box closes to an unknown state, it
 // still runs, so nobody may hear that it exited.
 func TestOpenCodeBoxIsSaidAndItsEndIsNot(t *testing.T) {
 	h := newHarness(t)
