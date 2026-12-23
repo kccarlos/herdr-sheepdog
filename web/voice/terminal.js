@@ -66,7 +66,7 @@ export function createLive({ box, core, changed, leave, load = loadXterm }) {
   let pane = '', ws = null, term = null, making = null;
   let ch = 0, seq = 0, whole = false; // the newest channel; its last frame; whether the screen is complete
   let ready = false, held = false, leaving = false; // the socket's channel: there can be one, it is there, it was asked to end
-  let status = '', tries = 0, timer = 0, worked = false;
+  let status = '', tries = 0, timer = 0, worked = false; // worked: a terminal was live on this page
   let ctrl = false, follow = true, takeover = false, sized = 0, rest = 0;
   let fit = false; // until the user leaves
 
@@ -183,7 +183,7 @@ export function createLive({ box, core, changed, leave, load = loadXterm }) {
 
   // The connection.
   function connect() {
-    set(worked ? 'lost' : 'opening');
+    set(tries ? 'lost' : 'opening');
     const s = ws = new WebSocket(location.origin.replace(/^http/, 'ws') + '/term');
     s.binaryType = 'arraybuffer';
     s.onopen = () => say('term-hello', { protocol: 1, client: { name: 'Sheepdog web', version: '1', platform: 'browser' } });
@@ -192,9 +192,10 @@ export function createLive({ box, core, changed, leave, load = loadXterm }) {
       if (s !== ws) return;
       ws = null;
       ready = held = false;
+      if (e.code === 4003) worked = false; // this browser was removed, also while nobody looked
       if (!pane) return;
-      // No herdr that can do it, or this browser was removed (4003). The picture says more.
-      if (!worked || e.code === 4003 || tries === RETRY_MS.length) return set('off');
+      // No herdr that can do it, or this browser was removed. The picture says more.
+      if (!worked || tries === RETRY_MS.length) return set('off');
       if (live()) takeover = true; // the computer may still hold the channel that was lost
       set('lost');
       timer = setTimeout(connect, RETRY_MS[Math.min(tries++, RETRY_MS.length - 1)]);
@@ -268,7 +269,7 @@ export function createLive({ box, core, changed, leave, load = loadXterm }) {
       if (to === pane) return;
       pane = to;
       clearTimeout(timer);
-      ctrl = takeover = worked = fit = false;
+      ctrl = takeover = fit = false;
       tries = 0;
       status = to && 'opening';
       if (to) term?.reset();

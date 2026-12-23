@@ -56,7 +56,7 @@ const STEPS = `
     <div><dt>Can</dt><dd>Send you a plan. It waits in Sheepdog until you press Start or Decline.</dd></div>
     <div><dt>Never</dt><dd>Your screens, commands or questions.</dd></div>
     <div><dt>Cannot</dt><dd>Start, approve or answer anything.</dd></div>
-    <div><dt>On the way</dt><dd>It passes through <b id="assistants-host"></b>, a Cloudflare gateway, yours or the Sheepdog project’s shared one. Whoever runs it and Cloudflare can read it; Cloudflare also sees IP addresses. It is not stored, but this computer’s name and sign-in records are kept until you disconnect or 90 days unused, and Cloudflare can restore them for 30 more.</dd></div>
+    <div><dt>On the way</dt><dd>It passes through <b id="assistants-host"></b>, a Cloudflare gateway, yours or the Sheepdog project’s shared one. The gateway reads it in passing and stores no questions, answers or plans; its code is open source. Cloudflare also sees IP addresses. This computer’s name and sign-in records are kept until you disconnect or 90 days unused, and Cloudflare can restore them for 30 more.</dd></div>
   </dl>
   <p id="assistants-replaces"><span class="a-name"></span> is connected already. When you press Allow, the old connection ends.</p>
   <p id="assistants-plan" class="small muted"></p>
