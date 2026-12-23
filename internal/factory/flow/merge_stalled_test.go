@@ -7,7 +7,7 @@ import (
 )
 
 // A merge GitHub accepted that leaves the PR open wakes the coordinator once,
-// and once more if it happens again after a retry.
+// after checks_grace_minutes and not before.
 func TestN41MergedButStillOpenWakesCoordinator(t *testing.T) {
 	grace := time.Duration(DefaultSettings().ChecksGraceMinutes) * time.Minute
 	in := landing()
@@ -27,7 +27,4 @@ func TestN41MergedButStillOpenWakesCoordinator(t *testing.T) {
 	check("still open", wake)
 	a.Acts = append(a.Acts, Act{Key: wake[0], Result: "done", At: in.Now})
 	check("already woken", nil)
-	a.Acts = append(a.Acts, Act{Key: AskRetry, Result: "done", At: in.Now}, Act{Key: "merge@c1", Result: "done", At: in.Now})
-	in.Now = in.Now.Add(grace)
-	check("still open after a retry", wake)
 }

@@ -1339,8 +1339,9 @@ func (e *Engine) acceptTaskLocked(id string, s *flow.State, role string, args js
 		isN5 := (t.LastRow == "N5" && flow.HasExhausted(*acts, s.Settings)) ||
 			(t.LastRow == "N3" && flow.Exhausted(*acts, flow.AskStopRuns, s.Settings)) ||
 			(a != nil && (flow.Done(recent, flow.AskWake+"@worker_failed") || hasWake("reviewer_failed@")))
-		if !isN4 && !isN5 && !isN7 {
-			return e.refuse(id, "nothing_to_retry", fmt.Sprintf("Task %q has nothing to retry (it is not at N4, N5, N7 or a PR on another base).", t.ID))
+		leftOpen := a != nil && (t.LastRow == "N41" || t.LastRow == "N19") && hasWake("merge_open@")
+		if !isN4 && !isN5 && !isN7 && !leftOpen {
+			return e.refuse(id, "nothing_to_retry", fmt.Sprintf("Task %q has nothing to retry (it is not at N4, N5, N7, a PR on another base or a merge left open).", t.ID))
 		}
 		if isN4 {
 			reason := map[bool]string{false: "PR closed", true: "PR on another base"}[otherBase]
