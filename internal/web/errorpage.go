@@ -185,11 +185,13 @@ func (w *pageWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
 // errorLook is the template and the brand, all inside the page: a refused
 // address may refuse /static too. The fonts are the device's own, as on the
-// gateway's pages: ours would be most of the page's size.
+// gateway's pages: ours would be most of the page's size. The wordmark is
+// Outfit's outlines (web/static/wordmark.svg), so the name looks as on every page.
 var errorLook = sync.OnceValue(func() (look struct {
 	tmpl            *template.Template
 	Brand           template.CSS
 	Logo, Dog, Icon template.URL
+	Wordmark        template.HTML
 }) {
 	read := func(name string) []byte {
 		b, err := fs.ReadFile(static.FS, name)
@@ -203,6 +205,7 @@ var errorLook = sync.OnceValue(func() (look struct {
 	}
 	look.tmpl = template.Must(template.New("error").Parse(string(read("error.html"))))
 	look.Brand = template.CSS(read("static/tokens.css"))
+	look.Wordmark = template.HTML(read("static/wordmark.svg"))
 	look.Logo = template.URL(data("image/webp", "static/logo-color-132.webp"))
 	look.Dog = template.URL(data("image/webp", "static/mascot-asks.webp"))
 	look.Icon = template.URL(data("image/png", "static/favicon-32.png"))
@@ -216,7 +219,8 @@ func (p errorPage) html() []byte {
 		errorPage
 		Brand           template.CSS
 		Logo, Dog, Icon template.URL
-	}{p, look.Brand, look.Logo, look.Dog, look.Icon}); err != nil {
+		Wordmark        template.HTML
+	}{p, look.Brand, look.Logo, look.Dog, look.Icon, look.Wordmark}); err != nil {
 		return []byte(template.HTMLEscapeString(p.Title))
 	}
 	return b.Bytes()

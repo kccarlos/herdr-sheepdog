@@ -49,6 +49,8 @@ type DaemonOptions struct {
 	// Querier answers run_cli and investigations (the scenario's
 	// scripted findings); nil leaves them unavailable (--cli=off).
 	Querier supervisor.Querier
+	// DemoOpened is app.Options.DemoOpened.
+	DemoOpened func()
 	// Log receives the daemon's one-line warnings.
 	Log io.Writer
 }
@@ -112,7 +114,7 @@ func StartDaemon(ctx context.Context, o DaemonOptions) (*Daemon, error) {
 	}
 	opts := app.Options{
 		Voice: orStr(o.Voice, app.VoiceGemini), Herdr: app.HerdrMock, Brain: orStr(o.Brain, app.BrainOn),
-		CLI: app.CLIOff, Querier: o.Querier, Port: o.Port, Version: "bench", Stderr: stderr,
+		CLI: app.CLIOff, Querier: o.Querier, DemoOpened: o.DemoOpened, Port: o.Port, Version: "bench", Stderr: stderr,
 	}
 	a, err := app.Build(cfg, opts)
 	if err != nil {

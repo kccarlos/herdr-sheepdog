@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { conversationList, nowList, otherQuestions, put, questionCard } from './screens.js';
+import { conversationList, demoNote, nowList, otherQuestions, put, questionCard } from './screens.js';
 
 const evil = '<img src=x onerror=alert(1)>';
 const question = { id: evil, agent: evil, summary: evil, command: evil, options: [{ index: 1, label: evil, description: evil, recommended: true }, { index: 2, label: 'No' }] };
@@ -125,4 +125,17 @@ test("a waiting question's row names its agent's pane, so the arrows reach it; a
   const card = (more) => ({ pending: { id: 'q', agent: 'auth-fix', summary: 's', ...more } });
   assert.match(otherQuestions([card({ pane_id: 'm:auth' })]), /data-pane="m:auth"/);
   assert.doesNotMatch(otherQuestions([card({ pane_id: 'm:auth', factory: { project: 'notes' } })]), /data-pane/);
+});
+
+test('the demo without a key says what to tap, then what comes next', () => {
+  const agent = { pane_id: 'p', alias: 'tests' };
+  const q = { id: 'q', kind: 'answer_prompt', pane_id: 'p', agent: 'tests', options: [{ index: 1, label: 'Yes, proceed' }] };
+  assert.equal(demoNote({ agents: [agent] }), ''); // not the demo
+  assert.match(demoNote({ demo: true, agents: [agent] }), /asks you something, on a card/);
+  assert.match(demoNote({ demo: true, agents: [agent], questions: [q] }), /tests asks you something.*Tap “Yes, proceed” on its card/);
+  assert.match(demoNote({ demo: true, agents: [{ ...agent, last_block: { answered: true } }] }), /tests has your answer.*sheepdog setup/);
+  assert.match(nowList({ app: { demo: true } }), /What your agents did/);
+  assert.doesNotMatch(nowList({ app: { demo: true } }) + conversationList([], { demo: true }), /Ask what|say what/i); // nobody answers
+  assert.match(nowList({ app: {} }) + conversationList([]), /Ask what is going on<.*Ask what is going on, or say/);
+  assert.ok(!demoNote({ demo: true, agents: [], questions: [{ ...q, agent: evil, options: [{ index: 1, label: evil }] }] }).includes('<img'));
 });
