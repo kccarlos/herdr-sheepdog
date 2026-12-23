@@ -1,0 +1,20 @@
+  main ~/Documents/demo                                        27k / 256k │ [Dashboard]
+
+     ❯ Run this as one shell command, keep the empty line, do not change it:             7:07 PM
+       rm u1.txt
+        …
+
+   ◆ Remove u1.txt and u2.txt files… 6.2s                                    9.8s ⇣27.8k [↓][stop]
+
+  ┃
+  ┃  ›  Remove u1.txt and u2.txt files
+  ┃  │ rm u1.txt
+  ┃  │
+  ┃  │ rm u2.txt
+  ┃  ← widen scope
+  ┃  2 (●) Yes, proceed
+  ┃  3 (○) No, reject (type to add feedback)
+  ┃  4 (○) Never allow: rm u1.txt
+  ┃    (○) Yes, and don't ask again for anything (always-approve mode)
+
+  2/4:select  │  Tab:next option  │  ←:scope  │  Ctrl+c:cancel  │  Esc:scrollback        [unified]
