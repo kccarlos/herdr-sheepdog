@@ -2175,13 +2175,6 @@ phones get a push too ([push.md](push.md)).
   gateway's word for how it ended.
 - `POST /api/assistants/open` takes `{"assistant"}`, one of `offers`, and returns `{"link"}`, which works
   once: open it in the browser where the person uses the assistant. `429 too_many`: 10 were opened in 15 minutes.
-<<<<<<< HEAD
-=======
-- `POST /api/assistants/numbers`, only when the person asks, lets a sign-in from another browser
-  show a number. `{"open":false}`: no sign-in is open.
-- `POST /api/assistants/number` takes `{"number"}` and returns `{"result"}`: `allowed`, `wrong`,
-  `ended`, `nothing waits` or `empty`.
->>>>>>> origin/main
 - `DELETE /api/assistants/{id}` disconnects, here at once, and declines the plans of that connection that
   still wait (a `web.plan` for each). `500`: not saved yet, the daemon keeps trying.
 

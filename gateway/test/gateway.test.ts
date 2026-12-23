@@ -923,22 +923,6 @@ each("limits token requests to 60 an hour for each connection, says so, and keep
   expect((await call(tokens(await renew(t.refresh_token)).access_token)).status).toBe(200);
 });
 
-<<<<<<< HEAD
-=======
-each("limits token requests to 60 an hour for each connection, says so, and keeps the connection", async () => {
-  let t = await signIn(); // the first of the 60
-  for (let i = 0; i < 3; i++) expect((await renew(id + ":nobody:x")).status).toBe(400); // not counted: it names no grant
-  for (let i = 1; i < 60; i++) t = tokens(await renew(t.refresh_token));
-  const r = await renew(t.refresh_token);
-  expect([r.status, JSON.parse(r.body).error_description, JSON.parse(logs.at(-1)!).why]).toEqual([429, expect.stringContaining("Wait an hour, then ask again."), "temporarily_unavailable"]);
-  expect((await call(t.access_token)).status).toBe(200);
-  later(+r.headers.get("Retry-After")! - 30);
-  expect((await renew(t.refresh_token)).status).toBe(429);
-  later(31);
-  expect((await call(tokens(await renew(t.refresh_token)).access_token)).status).toBe(200);
-});
-
->>>>>>> origin/main
 it("a connection at its limit of token requests locks out no other assistant, and the person can connect it again", async () => {
   let t = await signIn();
   for (let i = 1; i < 60; i++) t = tokens(await renew(t.refresh_token));
@@ -948,40 +932,6 @@ it("a connection at its limit of token requests locks out no other assistant, an
   use("claude");
   tokens(await renew((await signIn()).refresh_token));
 });
-<<<<<<< HEAD
-=======
-
-it("a refused open is cleaned up too", async () => {
-  const d = await connect(await newComputer());
-  d.say({ do: "open", assistant: "nobody", computer: NAME });
-  expect((await d.next()).error).toBe("refused");
-  expect(await kept()).toContain("opens");
-  later(86_401);
-  expect(await runDurableObjectAlarm(computer())).toBe(true);
-  expect(await kept()).toBe("[]");
-});
-
-it("limits opened sign-ins to 10 in 15 minutes for each computer, and the last one still works", async () => {
-  const d = await connect(await newComputer());
-  const open = async () => (d.say({ do: "open", assistant: who, computer: NAME }), await d.next());
-  let link = "";
-  for (let i = 0; i < 10; i++) link = (await open()).link as string;
-  expect(await open()).toEqual({ type: "reply", error: "too many" });
-  expect((await go(new URL(link).pathname)).status).toBe(303);
-  later(15 * 60 + 1);
-  expect((await open()).link).toContain("/start/");
-});
-
-each("a press that another website sent shows our page first, and uses nothing up", async () => {
-  const link = await computer().open(who, NAME);
-  const r = await send(link, { method: "POST", headers: { "Sec-Fetch-Site": "cross-site" } });
-  expect([r.status, cookies(r), r.headers.get("Location"), r.body.includes("Did someone else send you this link? Close this page.")]).toEqual([200, [], null, true]);
-  const own = await send(link, { method: "POST", headers: { "Sec-Fetch-Site": "same-origin" } });
-  expect(cookies(own).length).toBe(1);
-});
-
-// Signing in from another browser
->>>>>>> origin/main
 
 it("a refused open is cleaned up too", async () => {
   const d = await connect(await newComputer());

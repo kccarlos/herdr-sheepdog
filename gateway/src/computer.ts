@@ -101,11 +101,6 @@ export interface Connection {
 const OPEN_SECONDS = 15 * 60;
 const DAY = 86_400;
 const UNUSED_SECONDS = 90 * DAY;
-<<<<<<< HEAD
-=======
-const PAGES_PER_DAY = 10;
-const NUMBERS_PER_REQUEST = 3;
->>>>>>> origin/main
 /** For one connection, which needs about one an hour. */
 const TOKENS_PER_HOUR = 60;
 /** For one computer: one for each press of Continue. */
@@ -281,22 +276,13 @@ export class Computer extends DurableObject<Env> {
     return say(m, `${who.computer} is not reachable. It may be asleep. Wake it and ask again. If it is awake, open Sheepdog or run \`sheepdog start\`.`);
   }
 
-<<<<<<< HEAD
   /** The grant a code or token names, if it exists, for the client that asks. The library checks the secret in it. */
-=======
-  /** The grant a code or token names, if it exists and is not blocked, for the client that asks. The library checks the secret in it. */
->>>>>>> origin/main
   private namesGrant(form: FormData): string | null {
     const [id, grant] = String(form.get("code") ?? form.get("refresh_token") ?? form.get("token")).split(":");
     const row = this.store.row(`oauth:grant:${id}:${grant}`);
     if (!row) return null;
-<<<<<<< HEAD
     const { clientId } = JSON.parse(row.v as string) as { clientId: string };
     return clientId === form.get("client_id") ? grant : null;
-=======
-    const { clientId, metadata } = JSON.parse(row.v as string) as { clientId: string; metadata?: Connection };
-    return clientId === form.get("client_id") && !this.isBlocked(metadata?.id) ? grant : null;
->>>>>>> origin/main
   }
 
   /**
