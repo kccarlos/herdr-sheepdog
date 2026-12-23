@@ -94,7 +94,7 @@ promises: read it, especially for free-tier keys.
   or stop the daemon (`sheepdog stop`); nothing is sent while either is off.
   To cut a provider off, remove its key from `~/.config/sheepdog/.env`.
 - **Remove the phone:** delete the computer in the app's Settings (this
-  deletes its keys from the keychain and the Secure Enclave), or delete the
+  deletes its keys from the keychain, the banner's file and the Secure Enclave), or delete the
   app. Delete the phone from the daemon with the device list on the setup page
   or `sheepdog data clear --all`.
 - **Withdraw inside the app:** Settings, Privacy, turn off **Send to AI

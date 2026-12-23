@@ -169,29 +169,37 @@ final class PushE2ETests: XCTestCase {
         XCTAssertNil(store.key())
     }
 
-    /// The banner cannot reach the keychain, so it lives off the copies: an
-    /// updated app writes the one it lacks, and leaving a computer takes
-    /// only that computer's away.
+    /// The banner lives off the copies: the launch of an updated app writes
+    /// those it lacks, a new key replaces its computer's old one, and leaving
+    /// a computer takes only that computer's away.
     func testTheBannersCopyFollowsTheKey() throws {
         let copies = FileManager.default.temporaryDirectory.appendingPathComponent("PushKeys-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: copies) }
-        let account = "tests.\(UUID().uuidString)/+"
-        let store = PushContentKeyStore(account: account, copies: copies)
-        let other = PushContentKeyStore(account: account + "2", copies: copies)
+        let service = "tests.\(UUID().uuidString)"
+        let store = PushContentKeyStore(service: service, account: "content-key.a/+", copies: copies)
+        let other = PushContentKeyStore(service: service, account: "content-key.b", copies: copies)
         defer { store.remove(); other.remove() }
-        XCTAssertEqual(store.copiedKeys(), [])
+        let second = Data(repeating: 0x42, count: 32), third = Data(repeating: 0x43, count: 32)
 
         XCTAssertTrue(store.store(Vector.keyData))
-        XCTAssertEqual(store.copiedKeys(), [Vector.keyData])
-        XCTAssertEqual(try copies.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup, true)
-
-        try FileManager.default.removeItem(at: copies) // stored by a version without copies
-        XCTAssertTrue(store.store(Vector.keyData))
-        XCTAssertEqual(store.copiedKeys(), [Vector.keyData])
-
-        let second = Data(repeating: 0x42, count: 32)
         XCTAssertTrue(other.store(second))
         XCTAssertEqual(Set(store.copiedKeys()), [Vector.keyData, second])
+        try FileManager.default.removeItem(at: copies) // stored by a version without copies
+        store.copyStoredKeys()
+        XCTAssertEqual(Set(store.copiedKeys()), [Vector.keyData, second])
+
+        XCTAssertEqual(try copies.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup, true)
+        #if targetEnvironment(simulator) // it reports no protection class
+            XCTAssertEqual(PushContentKeyStore.copyOptions, [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        #else
+            for file in try FileManager.default.contentsOfDirectory(at: copies, includingPropertiesForKeys: nil) {
+                let protection = try FileManager.default.attributesOfItem(atPath: file.path)[.protectionKey] as? FileProtectionType
+                XCTAssertEqual(protection, .completeUntilFirstUserAuthentication)
+            }
+        #endif
+
+        XCTAssertTrue(store.store(third))
+        XCTAssertEqual(Set(store.copiedKeys()), [third, second])
         store.remove()
         XCTAssertEqual(store.copiedKeys(), [second])
     }

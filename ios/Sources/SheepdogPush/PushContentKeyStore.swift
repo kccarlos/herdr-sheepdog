@@ -57,9 +57,7 @@ public final class PushContentKeyStore {
     @discardableResult
     public func store(_ data: Data) -> Bool {
         guard data.count == 32 else { return false }
-        // Also when the keychain has it: an app updated from a version
-        // without the copy has none.
-        copy(data)
+        copy(data, account: account)
         if key() == data { return true }
         let query = baseQuery()
         let update: [String: Any] = [
@@ -78,14 +76,14 @@ public final class PushContentKeyStore {
 
     public func remove() {
         SecItemDelete(baseQuery() as CFDictionary)
-        if let copyURL { try? FileManager.default.removeItem(at: copyURL) }
+        if let copyURL = copyURL(account) { try? FileManager.default.removeItem(at: copyURL) }
     }
 
     // MARK: - The banner's copy
 
-    /// On the phone the widget extension gets errSecNotAvailable from the
-    /// keychain, with or without the access group, so each key also lies in a
-    /// file of the App Group's container, which only this app and its
+    /// In a development build on an iPhone (iOS 27) the widget extension got
+    /// errSecNotAvailable from the keychain, with or without the access group,
+    /// while its App Group container opened. So each key also lies in a file of the App Group's container, which only this app and its
     /// extensions can read. Like the keychain item it is readable after the
     /// first unlock since boot, and not in a backup.
     static func bannerCopies(group: String) -> URL? {
@@ -93,17 +91,33 @@ public final class PushContentKeyStore {
             .appendingPathComponent("Library/Application Support/PushKeys", isDirectory: true)
     }
 
-    private var copyURL: URL? {
+    static let copyOptions: Data.WritingOptions = [.atomic, .completeFileProtectionUntilFirstUserAuthentication]
+
+    private func copyURL(_ account: String) -> URL? {
         account.addingPercentEncoding(withAllowedCharacters: .alphanumerics).flatMap { copies?.appendingPathComponent($0) }
     }
 
-    private func copy(_ data: Data) {
-        guard var folder = copies, let copyURL else { return }
+    private func copy(_ data: Data, account: String) {
+        guard var folder = copies, let copyURL = copyURL(account) else { return }
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         var values = URLResourceValues()
         values.isExcludedFromBackup = true
         try? folder.setResourceValues(values)
-        try? data.write(to: copyURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        try? data.write(to: copyURL, options: Self.copyOptions)
+    }
+
+    /// Copies every key the keychain holds: at launch, so an app updated from
+    /// a version without copies needs no answer from its computers.
+    public func copyStoredKeys() {
+        var query = serviceQuery()
+        query[kSecReturnAttributes as String] = true
+        var items: CFTypeRef?
+        guard SecItemCopyMatching(query as CFDictionary, &items) == errSecSuccess else { return }
+        for item in items as? [[String: Any]] ?? [] {
+            guard let account = item[kSecAttrAccount as String] as? String,
+                  let data = item[kSecValueData as String] as? Data, data.count == 32 else { continue }
+            copy(data, account: account)
+        }
     }
 
     /// Every key's copy (one per computer), for the banner.
@@ -127,6 +141,13 @@ public final class PushContentKeyStore {
     /// extension tries each, since a key that is not the sender's fails
     /// AES-GCM's check.
     public func allKeys() -> [Data] {
+        var items: CFTypeRef?
+        guard SecItemCopyMatching(serviceQuery() as CFDictionary, &items) == errSecSuccess else { return [] }
+        let list = (items as? [Data]) ?? ((items as? Data).map { [$0] } ?? [])
+        return list.filter { $0.count == 32 }
+    }
+
+    private func serviceQuery() -> [String: Any] {
         var query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
@@ -134,10 +155,7 @@ public final class PushContentKeyStore {
             kSecMatchLimit as String: kSecMatchLimitAll,
         ]
         if let accessGroup { query[kSecAttrAccessGroup as String] = accessGroup }
-        var items: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &items) == errSecSuccess else { return [] }
-        let list = (items as? [Data]) ?? ((items as? Data).map { [$0] } ?? [])
-        return list.filter { $0.count == 32 }
+        return query
     }
 
     private func baseQuery() -> [String: Any] {

@@ -206,6 +206,7 @@ final class PushCoordinator: NSObject, UNUserNotificationCenterDelegate {
 
     func launched() {
         center.delegate = self
+        makeKeyStore(nil).copyStoredKeys()
         let approve = UNNotificationAction(identifier: PushActions.approve, title: "Approve", options: [.authenticationRequired])
         // Approve and Decline both ask for the passcode here, and only here:
         // the keys are readable after the first unlock on purpose

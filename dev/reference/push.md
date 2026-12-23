@@ -104,7 +104,8 @@ every `POST /api/push/register` response, over the same authenticated
 connection as the rest of `/api` (it is as private as the device's key). The
 app keeps it where its Notification Service Extension can read it (the
 shared app-group keychain), with a copy in a file of the App Group's
-container for the Live Activity, which iOS lets into no keychain: same
+container for the Live Activity, whose extension could not read the keychain
+([app-architecture.md](app-architecture.md#notifications-and-the-live-activity)): same
 protection (readable after the first unlock), not in backups, gone with
 the key. It lives in `push_devices.json` (mode 600)
 with the device and goes when the device is unregistered or dropped. A
