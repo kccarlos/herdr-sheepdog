@@ -156,7 +156,7 @@ export function createAgent({ state, read, act, note, showError, files, go, leav
   /** Tells the agent the words in the field. They stay there until it has
    * them; the same words again are not typed twice. */
   async function tell(text) {
-    if (!agent()) return showError('Not sent. This agent has ended or was closed.');
+    if (!agent()) return showError('Not sent. ' + (state.notStarted?.[id] ? 'This agent did not start.' : 'This agent has ended or was closed.'));
     const of = id;
     if (told[of]?.text !== text) told[of] = { text, key: newIdempotencyKey() };
     const line = told[of];
@@ -219,9 +219,10 @@ export function createAgent({ state, read, act, note, showError, files, go, leav
     const a = agent();
     const gone = Boolean(state.appState) && !a;
     const g = a && group(a);
+    const why = gone && state.notStarted?.[id];
     // It opens on its terminal when it waits for something only that can answer.
     if (a && !tab) tab = a.state === 'blocked' && !state.appState.questions?.some((q) => q.pane_id === id) ? 'term' : 'latest';
-    $('agent-title').textContent = a ? nameOf(a) : gone ? 'Agent closed' : '';
+    $('agent-title').textContent = a ? nameOf(a) : why ? 'Did not start' : gone ? 'Agent closed' : '';
     $('agent-state').textContent = a ? GROUPS[g] : '';
     $('agent-state').className = 'st ' + (g || '');
     const part = a && files.part();
@@ -251,7 +252,7 @@ export function createAgent({ state, read, act, note, showError, files, go, leav
       $('act-space').hidden = !a.workspace || Boolean(a.computer);
       $('act-space').dataset.go = 'spaces/' + encodeURIComponent(a.workspace);
     }
-    put($('agent-latest'), () => (gone ? '<p class="hero mu">This agent has ended or was closed.</p>' : a ? latestHTML(a, changes, here()) : ''));
+    put($('agent-latest'), () => (why ? '<div class="hero mu"><p>' + esc(why) + '</p><p>Look in its terminal on ' + esc(state.host || 'your computer') + ', if it is still open.</p></div>' : gone ? '<p class="hero mu">This agent has ended or was closed.</p>' : a ? latestHTML(a, changes, here()) : ''));
     if (part) files.paint(a);
     if (inTerm && !inLive) {
       put($('agent-term'), () => screen ? terminalHTML(screen.text) : trouble ? '' : 'Reading the terminal');

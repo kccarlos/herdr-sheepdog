@@ -398,7 +398,7 @@ func TestFlowEnterKeepsTheSavedModel(t *testing.T) {
 	keys := "GEMINI_API_KEY=" + flowGemini + "\nDEEPSEEK_API_KEY=" + flowDeepSeek + "\nANTHROPIC_API_KEY=" + flowAnthropic + "\nVERTEX_API_KEY=" + flowVertex + "\nOPENROUTER_API_KEY=" + flowRouter + "\n"
 	for provider, model := range map[string]string{
 		"deepseek": "deepseek-v4-pro", "gemini": "gemini-3.8-flash", "anthropic": "claude-sonnet-5-5",
-		"vertex": "gemini-3.8-flash", "openrouter": "vendor/picked", "ollama": "nomic-embed-text",
+		"vertex": "gemini-4-hydrogen", "openrouter": "vendor/picked", "ollama": "nomic-embed-text",
 	} {
 		for _, where := range []string{"env", "toml", "nowhere"} {
 			saved, compat := model, config.DefaultModelFor(provider) == ""
