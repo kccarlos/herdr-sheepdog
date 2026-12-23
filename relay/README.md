@@ -112,6 +112,36 @@ app, so a self-hosted relay cannot serve the App Store build.
 The rate limits are in `wrangler.toml` (`[[ratelimits]]`; Cloudflare
 allows a period of 10 or 60 seconds only).
 
+## The shared relay's addresses
+
+One Worker, with one set of secrets and limits, answers on both:
+
+- `https://push.sheepdog.top`, a custom domain that the deploy in
+  `.github/workflows/relay.yml` adds;
+- `https://sheepdog-relay.kccarlos-an.workers.dev`, which daemons released
+  before the domain call. **Keep it for good** (`workers_dev = true`), and keep
+  the domain registered for good once a released daemon calls it.
+
+A relay token depends on `RELAY_SECRET` only, not on the address, so a daemon
+can change from one to the other with nobody pairing or registering again.
+
+Daemons are programs, not browsers, and a blocked request is a notification
+nobody gets. In the domain's Cloudflare zone:
+
+- a configuration rule for `http.host eq "push.sheepdog.top"` turns Browser
+  Integrity Check off and sets Security Level to Essentially Off;
+- Bot Fight Mode and Under Attack mode stay off for the whole zone (rules cannot
+  except a host from Bot Fight Mode);
+- no WAF or rate limiting rule matches this host: the Worker has its own limits.
+
+After a change there, both of these must answer the relay's own JSON (`200` and
+`400`), not a Cloudflare page:
+
+```sh
+curl -sS -A Go-http-client/2.0 https://push.sheepdog.top/v1/health
+curl -sS -A Go-http-client/2.0 -H 'content-type: application/json' -d '{}' https://push.sheepdog.top/v1/register
+```
+
 ## Development
 
 ```sh

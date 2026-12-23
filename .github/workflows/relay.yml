@@ -74,4 +74,7 @@ jobs:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           workingDirectory: relay
-          command: deploy
+          # The shared relay's own domain, next to workers.dev (relay/README.md,
+          # "The shared relay's addresses"). Here and not in wrangler.toml, so a
+          # self-hoster's `wrangler deploy` does not ask for our domain.
+          command: deploy --domain push.sheepdog.top
