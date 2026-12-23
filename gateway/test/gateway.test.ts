@@ -509,6 +509,30 @@ it("wakes an idle computer once more, then only when its connection ends, and wi
   expect(await days()).toBe(1);
 });
 
+it("sweeps what ended and names the earliest end of the rest, in whatever order they lie", async () => {
+  await runInDurableObject(computer(), (_, state) => {
+    const store = new Store(state.storage.kv);
+    const now = Math.floor(Date.now() / 1000);
+    for (const [key, end] of [["a", 300], ["b", 100], ["c", 200], ["d", -1]] as const) store.put(key, 0, now + end);
+    expect([store.sweep(), [...state.storage.kv.list()].map(([k]) => k)]).toEqual([now + 100, ["a", "b", "c"]]);
+  });
+});
+
+it("Disconnect of one assistant leaves the other connected; the last takes the alarm along, and the computer can connect again", async () => {
+  await signIn();
+  use("grok");
+  const grok = await signIn();
+  const { id: first } = (await computer().connections()).find((c) => c.assistant === "claude")!;
+  expect(await computer().disconnect(first)).toBe(true);
+  expect((await call(grok.access_token)).status).toBe(200);
+  later(86_401);
+  await runDurableObjectAlarm(computer());
+  const [{ id: connection }] = await computer().connections();
+  expect(await computer().disconnect(connection)).toBe(true);
+  expect(await runInDurableObject(computer(), async (_, s) => [[...s.storage.kv.list()], await s.storage.getAlarm()])).toEqual([[], null]);
+  expect((await call((await signIn()).access_token)).status).toBe(200);
+});
+
 each("a connection ends after 90 unused days, a renewal starts them again, and then nothing is left", async () => {
   let t = await signIn();
   later(89 * 86_400);
@@ -581,14 +605,18 @@ each("answers without waking the computer's object what needs neither it nor a v
   const auth = { headers: { Authorization: "Bearer " + t.access_token } };
   for (const method of ["GET", "DELETE"]) expect((await send(`/c/${id}/mcp`, { ...auth, method })).status).toBe(405);
   expect((await call(t.access_token, id, '{"jsonrpc":"2.0","method":"notifications/initialized"}')).status).toBe(202);
-  expect(JSON.parse((await call(t.access_token, id, rpc("server/discover"))).body).error.code).toBe(-32601);
   for (const body of ["", "[]", "1", '{"private words']) expect((await call(t.access_token, id, body)).status).toBe(400);
   expect(objects).not.toHaveBeenCalled();
-  // All that gives an answer still asks the object what the token is worth.
-  for (const [i, method] of ["initialize", "tools/list", "ping", "tools/call"].entries()) {
-    expect((await call(made, id, rpc(method, { name: "status" }))).status, method).toBe(401);
-    expect(objects).toHaveBeenCalledTimes(i + 1);
+  // Every request asks the object what the token is worth: an ended one must get 401, or the assistant does not renew.
+  later(3601);
+  for (const [i, method] of ["server/discover", "initialize", "tools/list", "ping", "tools/call", "prompts/list"].entries()) {
+    for (const ended of [made, t.access_token]) {
+      const r = await call(ended, id, rpc(method, { name: "status" }));
+      expect([r.status, r.headers.get("WWW-Authenticate")], method).toEqual([401, expect.stringContaining(documents)]);
+    }
+    expect(objects).toHaveBeenCalledTimes(2 * i + 2);
   }
+  expect(JSON.parse((await call(tokens(await renew(t.refresh_token)).access_token, id, rpc("server/discover"))).body).error.code).toBe(-32601);
 });
 
 it("exports only what the runtime can start: more makes every deployed request fail", () => {
@@ -969,6 +997,18 @@ each("limits each connection: 30 calls a minute, 10 plans an hour, 120 requests 
   answers = "x".repeat(MAX_ANSWER + 1);
   expect((await ask(second)).body).toContain("too long");
   expect((await send(`/c/${id}/mcp`, {}, { BLOCKED: "someone " + id })).status).toBe(403);
+});
+
+it("counts a minute from its first call, not from the last one", async () => {
+  const { t, d } = await linked();
+  d.serve(() => "{}");
+  const many = async (n: number) => (await Promise.all(Array.from({ length: n }, () => ask(t)))).filter((r) => r.body === "{}").length;
+  later(0); // the clock stands still from here
+  expect(await many(1)).toBe(1);
+  later(50);
+  expect(await many(31)).toBe(29);
+  later(11);
+  expect(await many(1)).toBe(1);
 });
 
 it("counts a call and a request in one row", async () => {

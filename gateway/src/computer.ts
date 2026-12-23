@@ -197,6 +197,7 @@ export class Computer extends DurableObject<Env> {
       const { oauth, items } = await this.grants();
       const grant = items.find((g) => (g.metadata as Connection).id === connection);
       if (grant) await oauth.revokeGrant(grant.id, this.ctx.id.name!);
+      if (!this.store.sweep()) await this.ctx.storage.deleteAll(); // the alarm too
       return !!grant;
     });
   }
@@ -281,7 +282,7 @@ export class Computer extends DurableObject<Env> {
     if (m.method === "initialize") return result(m, { protocolVersion: VERSIONS.find((v) => v === m.params?.protocolVersion) ?? VERSIONS[0], capabilities: { tools: {} }, serverInfo: { name: "sheepdog", version: "gateway" } });
     if (m.method === "tools/list") return result(m, { tools: TOOLS });
     if (m.method === "ping") return result(m, {});
-    if (!tool) return fail(m, -32602, "Sheepdog does not have this.");
+    if (!tool) return fail(m, m.method === "tools/call" ? -32602 : -32601, "Sheepdog does not have this.");
     const plan = tool === "propose_plan";
     if (plan && this.store.full("plans:" + who.connection, 10)) return say(m, "Too many plans in an hour. Wait before you send another one.");
     const headers = Object.fromEntries([...req.headers].filter(([k]) => k.startsWith("mcp-")));
@@ -481,7 +482,7 @@ export interface Call {
 const VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 
 const result = (m: Call, r: unknown) => Response.json({ jsonrpc: "2.0", id: m.id, result: r });
-export const fail = (m: Call, code: number, message: string) => Response.json({ jsonrpc: "2.0", id: m.id, error: { code, message } });
+const fail = (m: Call, code: number, message: string) => Response.json({ jsonrpc: "2.0", id: m.id, error: { code, message } });
 /** A sentence for the person. As a tool's result the assistant reads it out; as a protocol error it would show its own. */
 const say = (m: Call, text: string) =>
   m.method === "tools/call"

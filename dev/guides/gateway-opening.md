@@ -190,6 +190,9 @@ The trial stays connected and nobody asks anything.
   that our `ping` every 30 seconds "will not be charged", but in a note about duration only. If it does
   count, one computer makes about 144 requests a day.
 - **If not:** do not open. Each connected computer would cost money all day.
+- **Then, before you disconnect:** ask Claude "What are my agents doing?". Its token is over an hour old by
+  now. **Pass:** it answers without a new sign-in. If it asks for one, do not open: the renewal is broken.
+- **Grok and Muse** need the same question, over an hour after they last asked, before they open.
 - **After:** disconnect, remove the connector in Claude, stop the trial.
 
 ## 11. Finish the security review (Agent)
@@ -204,6 +207,7 @@ at 8eeb8c25, and found no way to another person's computer. What is left:
 | the two-account test on the final domain (F3) | step 9 |
 | words: read a plan as if a stranger wrote it (F6); Cloudflare can see addresses | #1173 and #1200, before step 12 |
 | what changed after 8eeb8c25: #1197, #1198, #1213 | read for Claude on 2026-12-22, at 049bea42: fine to open, with rule 3 of step 4. Later changes in `gateway/` or `internal/gateway` need a read of their own |
+| #1226: the Worker answers more by itself, counters in one row, clean-up when a row ends, the name only encrypted | reviewed at 23a14c00 on 2026-12-22: no hole; its points are fixed in the same pull request. The question after the idle night (step 10) is left |
 | a stranger's token address (F4) | may wait for Claude; **must pass before Grok and Muse open** |
 
 - **Check:** no finding marked "before" is open. Write the date and result into design 0019.
