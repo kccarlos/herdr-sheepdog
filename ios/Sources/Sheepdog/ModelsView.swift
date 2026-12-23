@@ -24,12 +24,25 @@ struct ModelsView: View {
         .accessibilityIdentifier("models.list")
     }
 
+    /// Off is a normal state, in the words the web page and the herdr panel use.
+    static func offText(canAdd: Bool) -> String {
+        "Off on this computer." + (canAdd ? " To add one, run `sheepdog setup`." : "")
+    }
+
+    private func offLine(canAdd: Bool, id: String) -> some View {
+        Text(LocalizedStringKey(Self.offText(canAdd: canAdd)))
+            .foregroundStyle(.secondary)
+            .accessibilityIdentifier(id)
+    }
+
     // MARK: - Voice
 
     @ViewBuilder
     private var voiceSection: some View {
         Section {
-            if let list = model.settingsModel.voiceProviders, !list.providers.isEmpty {
+            if model.noVoice {
+                offLine(canAdd: model.voiceNotChosen, id: "models.voice.off")
+            } else if let list = model.settingsModel.voiceProviders, !list.providers.isEmpty {
                 ForEach(list.providers) { option in
                     Button {
                         model.settingsModel.selectVoiceProvider(option.id)
@@ -86,7 +99,7 @@ struct ModelsView: View {
         } header: {
             Text("Voice")
         } footer: {
-            Text(voiceFooter)
+            if !model.noVoice { Text(voiceFooter) }
         }
     }
 
@@ -161,7 +174,9 @@ struct ModelsView: View {
     @ViewBuilder
     private var brainSection: some View {
         Section {
-            if let models = model.settingsModel.brainModels {
+            if let off = model.settingsModel.orchestratorOff {
+                offLine(canAdd: off.needsKey, id: "models.brain.off")
+            } else if let models = model.settingsModel.brainModels {
                 fitted(Picker("Provider", selection: Binding(
                     get: { models.provider },
                     set: { provider in
@@ -214,7 +229,9 @@ struct ModelsView: View {
         } header: {
             Text("Orchestrator")
         } footer: {
-            Text("The model that decides what \(model.voiceName) says and does. Takes effect on the orchestrator's next turn; the daemon keeps the choice across restarts.")
+            if model.settingsModel.orchestratorOff == nil {
+                Text("The model that decides what \(model.voiceName) says and does. Takes effect on the orchestrator's next turn; the daemon keeps the choice across restarts.")
+            }
         }
     }
 }

@@ -160,6 +160,9 @@ final class SessionViewModel: ObservableObject {
 
     /// The state the capsule draws: with no voice, "not connected" is not an
     /// offer to connect.
+    /// Off because "No voice for now" was chosen: setup can add one.
+    var voiceNotChosen: Bool { fleet.current?.lastState?.voice.noVoice ?? false }
+
     var shownVoiceState: SessionState { noVoice && voice.state == .disconnected ? .voiceOff : voice.state }
 
     /// Why there is nothing to talk to, and the one step that changes it.

@@ -207,6 +207,13 @@ public struct DaemonHealth: Equatable, Sendable {
     }
 }
 
+/// The orchestrator is off on the computer (`GET /api/brain/models` answers
+/// 503): a normal state, not a failure.
+public struct OrchestratorOff: Error, Equatable, Sendable {
+    /// A key it lacks is the reason, so setup can add one.
+    public var needsKey: Bool
+}
+
 /// `GET /api/brain/models` and `PUT /api/brain/model`: the orchestrator's current
 /// provider and model, the providers to choose from, and the model catalog
 /// of `modelsProvider`. A discovery failure is not an HTTP error: `error`

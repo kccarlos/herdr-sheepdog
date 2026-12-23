@@ -16,6 +16,7 @@ final class SettingsModel {
     private(set) var brainModels: BrainModels?
     private(set) var switchingBrain = false
     var brainError: String?
+    private(set) var orchestratorOff: OrchestratorOff?
     /// The push chattiness; nil until loaded, and without an orchestrator.
     private(set) var daemonSettings: DaemonSettings?
     var settingsError: String?
@@ -43,6 +44,7 @@ final class SettingsModel {
         brainModels = nil
         switchingBrain = false
         brainError = nil
+        orchestratorOff = nil
         daemonSettings = nil
         settingsError = nil
         voiceProviders = nil
@@ -204,8 +206,13 @@ final class SettingsModel {
             guard generation == gen else { return }
             brainModels = loaded
             brainError = nil
+            orchestratorOff = nil
         } catch where Self.isSuperseded(error) || generation != gen {
             return
+        } catch let off as OrchestratorOff {
+            brainModels = nil
+            brainError = nil
+            orchestratorOff = off
         } catch let error as DaemonError {
             brainError = error.message
         } catch {

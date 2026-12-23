@@ -665,6 +665,8 @@ public struct DaemonState: Codable, Equatable, Sendable {
 
         /// `gemini` or `off`.
         public var mode: String
+        /// "No voice for now" was chosen, so setup can add one (`no_voice`).
+        public var noVoice = false
         public var name: String?
         public var status: String
         public var reason: String?
@@ -679,6 +681,7 @@ public struct DaemonState: Codable, Equatable, Sendable {
         enum CodingKeys: String, CodingKey {
             case mode, name, status, reason, muted, stalled, speaking, client
             case clientConnected = "client_connected"
+            case noVoice = "no_voice"
         }
 
         public var isOff: Bool { mode == "off" }
@@ -698,6 +701,7 @@ public struct DaemonState: Codable, Equatable, Sendable {
         public init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             mode = try c.decode(String.self, forKey: .mode)
+            noVoice = try c.decodeIfPresent(Bool.self, forKey: .noVoice) ?? false
             name = try c.decodeIfPresent(String.self, forKey: .name)
             status = try c.decode(String.self, forKey: .status)
             reason = try c.decodeIfPresent(String.self, forKey: .reason)

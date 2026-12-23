@@ -69,6 +69,28 @@ final class NoVoiceTests: XCTestCase {
         XCTAssertEqual(model.notices.banner?.message, "Voice is off on your computer.")
     }
 
+    /// Settings ▸ Models: an orchestrator that is off is a quiet line, not the
+    /// daemon's own words in red; a real failure is still an error.
+    func testAnOrchestratorThatIsOffIsNotAnError() async throws {
+        let model = try makeModel(voice: #""mode":"off","no_voice":true,"status":"closed""#)
+        defer { model.fleet.set([]) }
+        await model.refreshState(quiet: true)
+        XCTAssertTrue(model.voiceNotChosen)
+
+        for (body, needsKey) in [(#"{"error":"off (no Gemini key)","key":"GEMINI_API_KEY"}"#, true), (#"{"error":"off (--brain=off)"}"#, false)] {
+            NoVoiceStub.brain = (503, body)
+            await model.settingsModel.loadBrainModels()
+            XCTAssertEqual(model.settingsModel.orchestratorOff, OrchestratorOff(needsKey: needsKey))
+            XCTAssertNil(model.settingsModel.brainError)
+        }
+        NoVoiceStub.brain = (500, #"{"error":"broken"}"#)
+        await model.settingsModel.loadBrainModels()
+        XCTAssertNotNil(model.settingsModel.brainError)
+
+        XCTAssertEqual(ModelsView.offText(canAdd: false), "Off on this computer.")
+        XCTAssertEqual(ModelsView.offText(canAdd: true), "Off on this computer. To add one, run `sheepdog setup`.")
+    }
+
     func testAVoiceWithoutItsKeyIsStillAVoice() async throws {
         let model = try makeModel(voice: #""mode":"gemini","status":"closed","setup_needed":true"#)
         defer { model.fleet.set([]) }
@@ -81,6 +103,7 @@ final class NoVoiceTests: XCTestCase {
 
 private final class NoVoiceStub: URLProtocol {
     nonisolated(unsafe) static var voice = ""
+    nonisolated(unsafe) static var brain = (404, "{}")
 
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
@@ -88,8 +111,9 @@ private final class NoVoiceStub: URLProtocol {
 
     override func startLoading() {
         let isState = request.url?.path == "/api/state"
-        let body = isState ? #"{"agents":[],"voice":{\#(Self.voice),"muted":false,"stalled":false,"client_connected":false}}"# : "{}"
-        let response = HTTPURLResponse(url: request.url!, statusCode: isState ? 200 : 404, httpVersion: "HTTP/1.1", headerFields: nil)!
+        let other = request.url?.path == "/api/brain/models" ? Self.brain : (404, "{}")
+        let body = isState ? #"{"agents":[],"voice":{\#(Self.voice),"muted":false,"stalled":false,"client_connected":false}}"# : other.1
+        let response = HTTPURLResponse(url: request.url!, statusCode: isState ? 200 : other.0, httpVersion: "HTTP/1.1", headerFields: nil)!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: Data(body.utf8))
         client?.urlProtocolDidFinishLoading(self)
