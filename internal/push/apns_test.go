@@ -280,6 +280,14 @@ func TestNoticeWithoutAPhone(t *testing.T) {
 	if got := log.of("push.notice"); !reflect.DeepEqual(got, want) {
 		t.Errorf("push.notice = %v, want %v", got, want)
 	}
+	// With no id of its own ("Claude is now connected") each still gets one, and is not
+	// taken for the one before: the web app's tabs tell notices apart by it.
+	s.Notify(Notification{Kind: KindAssistantConnected, Text: "Claude is now connected."})
+	s.Notify(Notification{Kind: KindAssistantConnected, Text: "Claude is now connected."})
+	got := log.of("push.notice")[1:]
+	if len(got) != 2 || got[0]["id"] == "" || got[0]["id"] == got[1]["id"] {
+		t.Errorf("notices without an id = %v", got)
+	}
 }
 
 func TestGoneAndBadTokenUnregister(t *testing.T) {

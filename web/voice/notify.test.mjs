@@ -2,19 +2,29 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createNotify, targetOf } from './notify.js';
 
-const event = (payload = {}, pane_id = 'w1:p2') => ({ type: 'push.notice', pane_id, payload: { id: 'n1', kind: 'approval', title: 'auth', text: 'auth asks to push.', pending_id: 'q1', ...payload } });
+const event = (payload = {}, pane_id = 'w1:p2', ts = Date.now()) => ({ type: 'push.notice', ts: new Date(ts).toISOString(), pane_id, payload: { id: 'n1', kind: 'approval', title: 'auth', text: 'auth asks to push.', pending_id: 'q1', ...payload } });
 const question = { id: 'q1', kind: 'answer_prompt', options: [{ index: 1, label: 'Yes' }] };
 
+// The browser's locks, which its tabs share.
+function lockManager() {
+  const held = new Set();
+  return {
+    async request(name, _, f) { const l = { name }; held.add(l); await f(l); held.delete(l); },
+    query: async () => ({ held: [...held] }),
+  };
+}
+
 // The module on a stand-in browser. answer: what the user says to the browser's question.
-function browser(t, { permission = 'default', answer = 'granted', ua = 'X11; Linux', secure = true, stored = {} } = {}) {
-  const page = { asked: 0, shown: [], went: [], focus: false, stored, state: { appState: { questions: [question] } }, refresh: async () => {} };
+function browser(t, { permission = 'default', answer = 'granted', ua = 'X11; Linux', secure = true, stored = {}, focus = false, locks = lockManager() } = {}) {
+  const page = { asked: 0, shown: [], went: [], on: {}, focus, stored, locks, state: { appState: { questions: [question] } }, refresh: async () => { page.state.seenAt = Date.now(); } };
+  const addEventListener = (type, f) => { page.on[type] = f; };
   class Notification {
     static permission = permission;
     static async requestPermission() { page.asked++; return Notification.permission = answer; }
     constructor(title, o) { Object.assign(this, o, { title }); page.shown.push(this); }
     close() { this.closed = true; }
   }
-  const stand = { Notification, window: { isSecureContext: secure, Notification, focus() { page.front = true; } }, document: { get hidden() { return !page.focus; }, hasFocus: () => page.focus }, navigator: { userAgent: ua, maxTouchPoints: 0 },
+  const stand = { Notification, window: { isSecureContext: secure, Notification, addEventListener, focus() { page.front = true; } }, document: { addEventListener, get hidden() { return !page.focus && !page.beside; }, hasFocus: () => page.focus }, navigator: { userAgent: ua, maxTouchPoints: 0, locks },
     localStorage: { getItem: (k) => stored[k], setItem: (k, v) => { stored[k] = v; } } };
   for (const [k, value] of Object.entries(stand)) {
     const was = Object.getOwnPropertyDescriptor(globalThis, k);
@@ -46,6 +56,8 @@ test('a refusal, a question that was closed, a phone and plain http each say wha
   assert.match(page.notify.view().text, /blocks them.*Allow/);
   page.Notification.permission = 'granted'; // allowed beside the address: no second press
   assert.equal(page.notify.view().act, 'off');
+  assert.match(browser(t, { permission: 'denied', ua: 'Version/26.0 Safari/605.1.15' }).notify.view().text, /Safari's Settings, under Websites/);
+  assert.match(browser(t, { permission: 'denied', ua: 'Chrome/140.0 Safari/537.36' }).notify.view().text, /beside the address/);
   page = browser(t, { answer: 'default' });
   await page.notify.turn(true);
   assert.match(page.notify.view().text, /got no answer/);
@@ -63,13 +75,42 @@ test('nothing pops up over the page in front, nor for a question answered meanwh
   await page.notify.hear(event());
   assert.equal(page.shown.length, 0);
   page.focus = false;
-  page.refresh = async () => { page.state.appState = { questions: [] }; };
+  page.refresh = async () => { page.state.seenAt = Date.now(); page.state.appState = { questions: [] }; };
   await page.notify.hear(event());
   assert.equal(page.shown.length, 0);
   await page.notify.hear(event({ pending_id: '', kind: 'blocked' })); // no card: nothing to compare with
-  page.refresh = async () => { page.state.offline = true; }; // it cannot be known
+  page.state.seenAt = Date.now() - 1000;
+  page.refresh = async () => {}; // the computer answered with an error: it cannot be known
   await page.notify.hear(event());
   assert.equal(page.shown.length, 2);
+  page.beside = true; // in sight, but the user works in another app
+  await page.notify.hear(event());
+  assert.equal(page.shown.length, 3);
+});
+
+test('of two tabs none pops up while the other is in front, both name the notice alike, and off is off in both', async (t) => {
+  const one = browser(t, { permission: 'granted', stored: { 'sheepdog.notify': '1' }, focus: true });
+  const two = browser(t, { permission: 'granted', stored: one.stored, locks: one.locks });
+  await two.notify.hear(event());
+  assert.equal(two.shown.length, 0);
+  one.focus = false;
+  one.on.blur(); // to another app
+  await two.notify.hear(event());
+  await one.notify.hear(event());
+  assert.deepEqual(two.shown.map((n) => n.tag), ['n1', 'n1']); // both tabs' are in the browser made last; it shows one for a tag
+  await one.notify.turn(false);
+  await two.notify.hear(event());
+  assert.equal(two.shown.length, 2);
+});
+
+test('after a sleep an old finish is no news, and a question that is still open is', async (t) => {
+  const page = browser(t, { permission: 'granted', stored: { 'sheepdog.notify': '1' } });
+  const hour = Date.now() - 3600_000, finish = { kind: 'done', pending_id: '' };
+  await page.notify.hear(event(finish, 'w1:p2', hour));
+  assert.equal(page.shown.length, 0);
+  await page.notify.hear(event(finish));
+  await page.notify.hear(event({}, 'w1:p2', hour));
+  assert.deepEqual(page.shown.map((n) => n.body), ['auth asks to push.', 'auth asks to push.']);
 });
 
 test('a click brings the page to the front, at the agent, the project or the devices', async (t) => {
