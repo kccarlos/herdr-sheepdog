@@ -189,7 +189,16 @@ only. The agent runs a trial Sheepdog with `gateway_url = "https://gateway.sheep
 
 ## 10. One idle night (Agent)
 
-Runs since the night of 2026-12-22, on a Linux computer. Write its result here.
+**First result: it sleeps.** Read in the dashboard on 2026-12-23 at 09:29 UTC. A trial on a Linux computer
+had its line to the shared gateway open since 07:20 UTC, without a break, with Claude connected since 08:03.
+
+| Seen | Value | If it had stayed awake |
+|---|---|---|
+| **Durable Objects**, **Usage**, Duration: the whole account since the billing period began that day | 6.92 seconds (about 0.9 GB-seconds) | about 7,700 seconds (about 980 GB-seconds) for the trial alone |
+| Requests to the shared gateway's objects in 24 hours, with our other tries | 28 | |
+
+That is two hours, not a night, and the owner decided to open on it. Whether a `ping` counts as a request
+cannot be read from so few. Still to do: the look in the morning, and the question to Claude below.
 
 The trial stays connected and nobody asks anything.
 
