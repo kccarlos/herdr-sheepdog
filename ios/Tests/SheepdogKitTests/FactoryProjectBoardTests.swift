@@ -90,12 +90,14 @@ final class FactoryProjectBoardTests: XCTestCase {
             (try task("done in a stopped project", "done", steps: [("planned", "done"), ("merged", "done")]), stopped, "Merged", nil),
             (try task("not begun in a stopped project", "queued"), stopped, "Next", nil),
             (try task("not begun after another", "waiting_on_dep", after: ["T1", "T2"]), stopped, "After T2", nil),
+            (try task("not begun after a dropped, a split and a closed one", "waiting_on_dep", after: ["T3", "T4", "T5"]), stopped, "After T3, T4", nil),
             (try task("reviewed, waits for its merge", "waiting_on_dep", why: "merges after T2", steps: reviewed), running, "Merges after T2", nil),
             (try task("no run", "working", why: quota, steps: implementing), running, "Waiting for quota until 3:04 PM", nil),
             (try task("no reason and no steps", "blocked_or_failed", why: ""), running, "Blocked", nil),
         ]
         for (task, head, text, time) in cases {
             let others = [try self.task("T1", "done"), try self.task("T2", "ci")]
+                + [try self.task("T3", "done", steps: [("dropped", "ended")]), try self.task("T4", "done", steps: [("split", "ended")]), try self.task("T5", "done", steps: [("closed", "ended")])]
             let board = FactoryProjectBoard(head: head, tasks: others + [task], now: now)
             let row = try XCTUnwrap((board.activeGroups.flatMap(\.tasks) + board.notStartedTasks + board.doneTasks).first { $0.ref == task.ref })
             XCTAssertEqual(row.text, text, task.ref)

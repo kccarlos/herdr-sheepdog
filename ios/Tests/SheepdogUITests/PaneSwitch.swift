@@ -99,7 +99,7 @@ extension XCTestCase {
     /// Opens a project's settings from the ••• menu of its Board.
     func openFactorySettings(_ app: XCUIApplication, until: XCUIElement? = nil, file: StaticString = #filePath, line: UInt = #line) {
         tapMenuItem(app, menu: "factoryProject.menu", item: "factoryProject.settings",
-                    until: until ?? app.staticTexts["For this project only. A change is read back to you and saved when you confirm."], file: file, line: line)
+                    until: until ?? app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'For this project only.'")).firstMatch, file: file, line: line)
     }
 
     /// Brings `items` (the open menu's item) into the menu's tappable area.

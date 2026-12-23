@@ -323,7 +323,9 @@ its coordinator's terminal, and the coordinator
 
 **In Agents** each project is a card with a bar: green is done, amber waits for
 you, blue is being worked on and grey is the rest. The line under it counts the
-same. In a stopped project, work that had begun says **paused**. A stopped
+tasks in words, and the questions for you: one about the whole project belongs to
+no task, so only the line has it. In a stopped project, work that had begun says
+**paused**. A stopped
 project has **Resume** on its card. When two projects have one name, each shows
 its folder.
 
