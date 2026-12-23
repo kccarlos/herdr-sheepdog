@@ -619,7 +619,7 @@ $('needs-you').addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && needsOpen) { e.preventDefault(); needsOpen = false; render(); $('ni-btn')?.focus({ preventScroll: true }); }
 });
 $('retry').addEventListener('click', poll);
-offerScan($('gate-scan'), { paired: async (p) => {
+offerScan($('gate-scan'), { without: () => { $('gate-paste').hidden = false; }, paired: async (p) => {
   const say = (title, text) => { gate = { title, text }; render(); };
   $('gate-scan').hidden = true;
   say('Pairing…', 'Making this browser\'s key.');

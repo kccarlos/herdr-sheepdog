@@ -1,1 +1,1 @@
-https://192.168.1.20:7777/voice#pair=1&d=AAAAAAAAAAAAAAAAAAAAAA&e=c0de&k=pin_-x&n=Studio+Mac+%26+co&u=100.101.102.103%3A7777&u=192.168.1.20%3A7777&x=1798070400
+https://192.168.1.20:7777/voice#pair=1&d=AAAAAAAAAAAAAAAAAAAAAA&e=c0de&k=pin_-x&n=Studio+Mac+%26+co&u=100.101.102.103%3A7777&u=192.168.1.20%3A7777

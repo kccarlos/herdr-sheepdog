@@ -905,6 +905,7 @@ test('on another computer the code can be scanned in the page: a used one says s
   const video = { play: async () => {}, videoWidth: 640, videoHeight: 480 }; // the one in the dialog's HTML
   Object.assign(El.prototype, video);
   t.after(() => { for (const k of Object.keys(video)) delete El.prototype[k]; });
+  t.after(() => page.doc.getElementById('scan-cancel')?.click()); // a failed test must not leave a scan running
   const scanCode = async (done) => { btn($('gate-scan'), 'Scan the code').click(); for (let i = 0; !done(); i++) { assert.ok(i < 1e5, 'the scan does not end'); await new Promise((r) => setImmediate(r)); } await page.flush(); };
 
   await scanCode(() => $('gate-title').textContent === 'Could not pair');

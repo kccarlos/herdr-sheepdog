@@ -236,7 +236,7 @@ The setup page (loopback only) and `sheepdog pair` show it. Each showing
 makes a fresh enroll code; showing a new one invalidates the previous one.
 
 ```
-https://100.101.102.103:7777/voice#pair=1&d=<daemon id>&n=<computer name>&k=<pin>&e=<enroll code>&u=100.101.102.103:7777&u=192.168.1.20:7777&x=<expiry>
+https://100.101.102.103:7777/voice#pair=1&d=<daemon id>&n=<computer name>&k=<pin>&e=<enroll code>&u=100.101.102.103:7777&u=192.168.1.20:7777
 ```
 
 - It is an `https://` link to `/voice`, so a phone camera or an Android
@@ -252,8 +252,7 @@ https://100.101.102.103:7777/voice#pair=1&d=<daemon id>&n=<computer name>&k=<pin
 - `e`: the one-time **enroll code**, 16 random bytes. It works once and
   expires 10 minutes after the QR is shown. The setup page shows the
   countdown and a "New code" button; `sheepdog pair` prints the expiry
-  time. `x` is that time in Unix seconds, for the page a camera opens; the
-  daemon does not trust it.
+  time.
 
 #### 4.1.1 Phone or iPad
 
@@ -287,12 +286,13 @@ The user sees what they see today: scan, a moment, connected.
    The browser opens `https://<address>:7777/voice#pair=…` and warns once
    about the certificate, unless the `*.ts.net` switch is on.
 2. The page reads the fragment, then removes it from the address bar
-   (`history.replaceState`) so it does not stay in history. While step 3
-   asks, it stays, at most until the code expires: iOS may drop the page
-   while the person gets the app, and loads it again after.
+   (`history.replaceState`) so it does not stay in history, nor in an icon
+   added to the Home Screen. While step 3 asks, the tab's `sessionStorage`
+   keeps it, for at most 10 minutes: iOS may drop the page while the person
+   gets the app, and loads it again after.
 3. On an iPhone or iPad (from the user agent), it stops here and shows
    two choices: **Use in this browser** and **Open in the Sheepdog app**,
-   with the TestFlight link and how long the code still works.
+   with the TestFlight link.
    The code is burnt only by whichever enrolls, so handing it to the app
    works. A self-hosted IP address cannot use Universal Links, so the app
    cannot take the link before Safari does. Other platforms go straight

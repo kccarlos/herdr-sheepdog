@@ -265,7 +265,7 @@ func (s *Server) pairing(fresh bool, via string) PairResponse {
 	}
 	resp.Link = pair.Link(pair.LinkInfo{
 		DaemonID: s.deps.Computer.ID, Name: s.deps.Computer.Name, Pin: s.deps.TLS.Pin(),
-		Code: code, Expires: exp, Addresses: addrs, Host: front,
+		Code: code, Addresses: addrs, Host: front,
 	})
 	resp.Opens, resp.CodeID = front, codeID(code)
 	e := exp.UTC()

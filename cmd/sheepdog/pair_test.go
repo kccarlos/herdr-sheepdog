@@ -28,7 +28,7 @@ import (
 func fakePairDaemon(t *testing.T, addrs []pair.Address, errText string) (cfgPath, envPath, code string) {
 	t.Helper()
 	code = "one-time-code-not-to-be-printed"
-	link := pair.Link(pair.LinkInfo{DaemonID: "AAAAAAAAAAAAAAAAAAAAAA", Name: "Studio Mac", Pin: "pin", Code: code, Addresses: addrs})
+	link := pair.Link(pair.LinkInfo{DaemonID: "AAAAAAAAAAAAAAAAAAAAAA", Name: "Studio Mac", Pin: strings.Repeat("p", 43), Code: code, Addresses: addrs})
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/api/pair" || r.URL.Query().Get("new") != "1" {
 			http.NotFound(w, r)
@@ -384,16 +384,18 @@ func TestPairAsksOnlyWhichAddress(t *testing.T) {
 		args        []string
 		noTTY, pipe bool // stdin or stdout is not a terminal
 		ways        []string
+		addrs       []pair.Address // twoAddrs when nil
 		trusted     bool
 		old         bool   // a daemon from before ?via=
 		asks        string // what the daemon was asked for the code
 		want        []string
 		not         string
 	}{
-		{name: "Wi-Fi, on Enter", typed: "\n", ways: both, asks: "new=1 via=lan", want: []string{question, app, "The browser opens 192.168.1.20:7777, only while the phone is on this Wi-Fi", warning, "Firefox:", "Safari:", "tailscale  100.101.102.103:7777", "Old phone is connected."}, not: "Laptop"},
-		{name: "Tailscale", typed: "2\n", ways: both, asks: "new=1 via=tailscale", want: []string{app, "The browser opens 100.101.102.103:7777, at home and away", warning}, not: "tailscale.com/download"},
+		{name: "Wi-Fi", typed: "1\n", ways: both, asks: "new=1 via=lan", want: []string{question, app, "The browser opens 192.168.1.20:7777, only while the phone is on this Wi-Fi", warning, "Firefox:", "Safari:", "tailscale  100.101.102.103:7777", "Old phone is connected."}, not: "Laptop"},
+		{name: "Tailscale, on Enter", typed: "\n", ways: both, asks: "new=1 via=tailscale", want: []string{app, "The browser opens 100.101.102.103:7777, at home and away", warning}, not: "tailscale.com/download"},
 		{name: "Tailscale certificate", typed: "2\n", ways: both, trusted: true, asks: "new=1 via=tailscale", want: []string{app, "point the phone's camera"}, not: warning},
 		{name: "one address", ways: wifi, asks: "new=1", want: []string{app, "tailscale.com/download", "The browser opens 192.168.1.20:7777", "Old phone is connected."}, not: question},
+		{name: "an address of web.advertise", addrs: []pair.Address{{URL: "https://203.0.113.5:7777", Kind: pair.KindAdvertised}}, asks: "new=1", want: []string{app, "The browser opens 203.0.113.5:7777.\n"}, not: "on this Wi-Fi"},
 		{name: "input ends", typed: "", ways: both, asks: "new=1", want: []string{question, "input ended"}, not: "▀"},
 		{name: "--browser", args: []string{"--browser", "tailscale"}, ways: both, asks: "new=1 via=tailscale", want: []string{"opens 100.101.102.103:7777"}, not: question},
 		{name: "--browser in a script", args: []string{"--browser", "lan"}, noTTY: true, pipe: true, ways: both, asks: "new=1 via=lan", want: []string{"opens 192.168.1.20:7777"}, not: "Waiting"},
@@ -422,6 +424,8 @@ func TestPairAsksOnlyWhichAddress(t *testing.T) {
 				addrs := twoAddrs
 				if len(tc.ways) == 1 {
 					addrs = twoAddrs[1:]
+				} else if tc.addrs != nil {
+					addrs = tc.addrs
 				}
 				front := pair.Front(addrs, r.URL.Query().Get("via"))
 				if front == "" {

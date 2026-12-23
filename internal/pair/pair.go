@@ -15,7 +15,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"time"
 
 	qrcode "github.com/skip2/go-qrcode"
 )
@@ -229,10 +228,8 @@ type LinkInfo struct {
 	Name     string
 	// Pin is the TLS key's pin, base64url(SHA-256(SPKI)).
 	Pin string
-	// Code is the one-time enroll code, and Expires when it stops working: the
-	// page a phone's camera opens says how long is left. Zero leaves it out.
+	// Code is the one-time enroll code.
 	Code      string
-	Expires   time.Time
 	Addresses []Address
 	// Host, when set, is the host:port the browser link opens instead of
 	// the first address: the one picked with Front, or the *.ts.net name
@@ -244,7 +241,7 @@ type LinkInfo struct {
 // Link is the pairing link: an https link to /voice at the first address,
 // everything else in the fragment, which browsers never send to a server:
 //
-//	https://<host:port>/voice#pair=1&d=<id>&n=<name>&k=<pin>&e=<code>&u=<host:port>&u=…&x=<expiry, Unix seconds>
+//	https://<host:port>/voice#pair=1&d=<id>&n=<name>&k=<pin>&e=<code>&u=<host:port>&u=…
 //
 // A phone camera opens it in the browser (which pairs itself); the app's
 // scanner reads the same link.
@@ -254,9 +251,6 @@ func Link(in LinkInfo) string {
 	q.Set("n", in.Name)
 	q.Set("k", in.Pin)
 	q.Set("e", in.Code)
-	if !in.Expires.IsZero() {
-		q.Set("x", strconv.FormatInt(in.Expires.Unix(), 10))
-	}
 	first := ""
 	for _, a := range in.Addresses {
 		hp := HostPort(a.URL)

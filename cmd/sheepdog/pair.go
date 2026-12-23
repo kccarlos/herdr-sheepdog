@@ -216,7 +216,7 @@ func pairThisComputer(ctx context.Context, base, dataDir string, stdout, stderr 
 // there. The app gets every address, so it does not matter to the app.
 func askAddress(in *prompter) (string, error) {
 	return in.chooseDef("Where will the phone's browser use sheepdog (the app works with both)", []string{pair.KindLAN, pair.KindTailscale},
-		[]string{"On this Wi-Fi", "Anywhere, with Tailscale on the phone too"}, pair.KindLAN)
+		[]string{"On this Wi-Fi", "Anywhere, with Tailscale on the phone too"}, pair.KindTailscale)
 }
 
 var pairPoll = time.Second // how often waitForPhone looks
@@ -258,11 +258,13 @@ func printPair(w io.Writer, code, expires string, p pairResponse, tty bool) {
 		fprintln(w, "")
 	}
 	if p.Opens != "" {
-		where := "only while the phone is on this Wi-Fi"
+		where := "" // an address of web.advertise: only its owner knows
 		if p.Trusted || p.Opens == pair.Front(p.Addresses, pair.KindTailscale) {
-			where = "at home and away, with Tailscale on the phone too"
+			where = ", at home and away, with Tailscale on the phone too"
+		} else if p.Opens == pair.Front(p.Addresses, pair.KindLAN) {
+			where = ", only while the phone is on this Wi-Fi"
 		}
-		fprintf(w, "The browser opens %s, %s.\n", p.Opens, where)
+		fprintf(w, "The browser opens %s%s.\n", p.Opens, where)
 	}
 	fprintln(w, "The app keeps the first of these that answers:")
 	for _, a := range p.Addresses {

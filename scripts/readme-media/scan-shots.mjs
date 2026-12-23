@@ -90,13 +90,14 @@ for (const [path, theme] of [['native', 'light'], ['vendored', 'dark']]) {
   await forget(); await open(origin + '/factory'); await until("document.querySelector('#gate-scan .scan-btn')&&!document.querySelector('#gate').hidden", 'the factory gate');
   await shot(theme + '-8-factory-not-paired'); show(await code()); await press('.scan-btn'); await until("document.querySelector('#gate').hidden", 'the factory opens'); await off(1); ok(path + ': /factory pairs by scanning');
   // the choice page
-  await forget(); const l2 = await code(); await open(l2, IOS); await until("!document.querySelector('#auth-choice').classList.contains('hidden')&&" + T('#auth-left') + ".includes('minutes')", 'the choice');
-  await sleep(400); await shot(theme + '-9-choice'); console.log('left: ' + await js(T('#auth-left')));
+  await forget(); const l2 = await code(); await open(l2, IOS); await until("!document.querySelector('#auth-choice').classList.contains('hidden')", 'the choice');
+  await sleep(400); await shot(theme + '-9-choice'); assert.equal(await js('location.hash'), '');
   assert.equal(await js('document.documentElement.scrollWidth<=innerWidth'), true);
   await js('window.old=1'); await cdp('Page.reload'); await until("!window.old&&!document.querySelector('#auth-choice').classList.contains('hidden')", 'the choice after a reload');
   await press('#auth-browser'); await until(T('#auth-title') + ".startsWith('Connected to')", 'paired by the choice'); assert.equal(await js('location.hash'), ''); ok(path + ': the choice page survives a reload and pairs');
-  await forget(); await open((await code()).replace(/([#&]x=)\d+/, '$1' + (Math.floor(Date.now() / 1000) - 5)), IOS); await until(T('#auth-title') + "==='This code has run out'", 'run out');
-  await shot(theme + '-10-run-out'); assert.equal(await js('location.hash'), ''); ok(path + ': a code that ran out');
+  // meanwhile the code was used up: here a second one replaced it
+  await forget(); await open(await code(), IOS); await until("!document.querySelector('#auth-choice').classList.contains('hidden')", 'the choice'); await code();
+  await press('#auth-browser'); await until(T('#auth-text') + ".includes('already used')", 'used up'); await sleep(300); await shot(theme + '-10-used-choice'); ok(path + ': a used code from the choice says so');
   if (gone) await cdp('Page.removeScriptToEvaluateOnNewDocument', gone);
   await cdp('Emulation.setDeviceMetricsOverride', { width: 760, height: 1000, deviceScaleFactor: 1, mobile: false });
   await open('http://127.0.0.1:' + port + '/setup#phone'); await until("document.querySelector('#code-opens')?.textContent.startsWith('The browser opens')", 'the Phone row'); await sleep(500); await shot(theme + '-11-setup-phone');

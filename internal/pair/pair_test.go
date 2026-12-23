@@ -8,7 +8,6 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 )
 
 var sys = []IfaceAddr{
@@ -120,7 +119,7 @@ func TestLinkIsTheOneTheScannersRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	addrs := []Address{{"https://100.101.102.103:7777", KindTailscale}, {"https://192.168.1.20:7777", KindLAN}}
-	got := Link(LinkInfo{DaemonID: "AAAAAAAAAAAAAAAAAAAAAA", Name: "Studio Mac & co", Pin: "pin_-x", Code: "c0de", Expires: time.Unix(1798070400, 0), Addresses: addrs, Host: Front(addrs, KindLAN)})
+	got := Link(LinkInfo{DaemonID: "AAAAAAAAAAAAAAAAAAAAAA", Name: "Studio Mac & co", Pin: "pin_-x", Code: "c0de", Addresses: addrs, Host: Front(addrs, KindLAN)})
 	if got != strings.TrimSpace(string(want)) {
 		t.Errorf("link = %s\nwant   %s", got, want)
 	}

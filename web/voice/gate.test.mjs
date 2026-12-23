@@ -2,7 +2,7 @@
 // paired can press, and what a scan does to it.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createGate } from './gate.js';
+import { createGate, keptLink } from './gate.js';
 import { MSG, parsePairing } from './pairing.js';
 import { SAY } from './scan.js';
 
@@ -16,10 +16,11 @@ const el = () => {
 };
 
 // page is /voice in a browser that is not paired; the camera sees text.
-function page(t, { origin = 'https://192.168.1.20:7777', secure = true, standalone, text = LINK, enroll = [410, {}], refuse, devices = [{ kind: 'videoinput' }], hash = '', clock = 0 } = {}) {
-  const els = { 'auth-start': el() }, dialogs = [], tracks = [], sent = [], timers = [];
+function page(t, { origin = 'https://192.168.1.20:7777', secure = true, standalone, text = LINK, enroll = [410, {}], refuse, devices = [{ kind: 'videoinput' }], hash = '', tab = {} } = {}) {
+  const els = { 'auth-start': el() }, dialogs = [], tracks = [], sent = [];
+  t.after(() => dialogs.forEach((d) => d.kids['#scan-cancel']?.on.click())); // a test that fails must not leave a scan running
   els['auth-start'].classList.add('hidden');
-  const reply = (status, body) => ({ ok: status < 300, status, json: async () => body, headers: { get: () => new Date(Date.now() + clock).toUTCString() } });
+  const reply = (status, body) => ({ ok: status < 300, status, json: async () => body });
   const doc = { ...el(), hidden: false, body: el(), createElement: (tag) => { const e = el(); if (tag === 'dialog') dialogs.push(e); return e; } };
   const fetch = async (url, init) => {
     if (init?.body) sent.push([url, JSON.parse(init.body)]);
@@ -34,7 +35,7 @@ function page(t, { origin = 'https://192.168.1.20:7777', secure = true, standalo
     tracks.push(track);
     return { getTracks: () => [track] };
   } };
-  const stand = { document: doc, location: new URL(origin + '/voice' + hash), history: { replaceState: (_, __, url) => { location.href = new URL(url, location.href).href; } }, setInterval: (f) => { timers.push(f); return timers.length; }, clearInterval: (id) => { delete timers[id - 1]; }, isSecureContext: secure, navigator: { standalone, mediaDevices }, fetch, BarcodeDetector: class { static getSupportedFormats = async () => ['qr_code']; async detect() { return text ? [{ rawValue: text }] : []; } } };
+  const stand = { document: doc, location: new URL(origin + '/voice'), sessionStorage: { getItem: (k) => tab[k] ?? null, setItem: (k, v) => { tab[k] = v; }, removeItem: (k) => { delete tab[k]; } }, isSecureContext: secure, navigator: { standalone, mediaDevices }, fetch, BarcodeDetector: class { static getSupportedFormats = async () => ['qr_code']; async detect() { return text ? [{ rawValue: text }] : []; } } };
   for (const [k, value] of Object.entries(stand)) {
     const was = Object.getOwnPropertyDescriptor(globalThis, k);
     Object.defineProperty(globalThis, k, { value, configurable: true, writable: true });
@@ -44,10 +45,10 @@ function page(t, { origin = 'https://192.168.1.20:7777', secure = true, standalo
   const authDeps = () => ({ fetch, subtle: crypto.subtle, ua: 'iPhone', touch: 5, now: Date.now, load: async (id) => kept[id], save: async (id, rec) => { kept[id] = rec; }, forget: async () => {} });
   $('auth-choice').classList.add('hidden');
   const { show, choose } = createGate({ $, daemonId: () => 'D1', authDeps });
-  if (hash) choose(parsePairing(hash));
+  if (hash) choose(parsePairing(hash), hash);
   else show('Pair this browser', MSG.pair, true);
   const [button, trouble] = els['auth-scan'].children;
-  return { els, doc, dialogs, tracks, sent, kept, button, trouble, timers, choosing: () => !els['auth-choice'].classList.contains('hidden'), seen: (id) => !els[id].hidden };
+  return { els, doc, dialogs, tracks, sent, kept, button, trouble, choosing: () => !els['auth-choice'].classList.contains('hidden'), seen: (id) => !els[id].hidden };
 }
 
 test('a scanned code pairs the browser and is sent only to be enrolled', async (t) => {
@@ -77,10 +78,10 @@ test('without the camera\'s permission the page says why and shows the way to pa
   assert.deepEqual([p.seen('auth-paste'), p.els['auth-text'].textContent, p.button.hidden], [true, MSG.home, false]);
 });
 
-test('Cancel, and leaving the page, stop the camera and close the scanner', async (t) => {
-  for (const stop of [(p) => p.dialogs[0].kids['#scan-cancel'].on.click(), (p) => { p.doc.hidden = true; p.doc.on.visibilitychange(); }]) {
+test('Cancel, Esc or Back, and leaving the page stop the camera and close the scanner', async (t) => {
+  for (const stop of [(p) => p.dialogs[0].kids['#scan-cancel'].on.click(), (p) => p.dialogs[0].on.cancel(), (p) => { p.doc.hidden = true; p.doc.on.visibilitychange(); }]) {
     const p = page(t, { text: '' }), done = p.button.on.click();
-    while (!p.dialogs[0].kids.video?.srcObject) await new Promise(setImmediate); // the picture is there
+    for (let i = 0; !p.dialogs[0].kids.video?.srcObject; i++) { assert.ok(i < 1e4, 'no picture'); await new Promise(setImmediate); }
     stop(p);
     assert.equal(p.tracks[0].live, false);
     await done;
@@ -96,32 +97,28 @@ test('where no camera can be used there is no button, but the way to paste', asy
   }
 });
 
-// A link opened on an iPhone, whose code works for left minutes by the computer's clock.
-const opened = (left, more) => ({ hash: '#pair=1&d=D1&n=Studio&e=c0de&x=' + Math.floor((Date.now() + left * 60_000) / 1000), ...more });
-const settled = () => new Promise((r) => { setTimeout(r, 5); });
+const HASH = '#pair=1&d=D1&n=Studio&e=c0de';
 
 test('an opened link offers the browser and the app, and uses the code for neither until one is chosen', async (t) => {
-  const link = opened(7.5), p = page(t, { ...link, enroll: [200, { daemon_id: 'D1', device_id: 'dev-1' }] });
-  await settled();
-  assert.deepEqual([p.choosing(), p.els['auth-app'].href, p.els['auth-left'].textContent], [true, 'sheepdog://pair' + link.hash, 'This code works for 8 more minutes.']);
-  assert.deepEqual([p.sent, location.hash], [[], link.hash]); // iOS can load the page again after TestFlight
+  const p = page(t, { hash: HASH, enroll: [200, { daemon_id: 'D1', device_id: 'dev-1' }] });
+  assert.deepEqual([p.choosing(), p.els['auth-app'].href, keptLink(), p.sent], [true, 'sheepdog://pair' + HASH, HASH, []]); // kept: iOS may load the page again after TestFlight
   await p.els['auth-browser'].onclick();
-  assert.deepEqual([p.choosing(), location.hash, p.els['auth-title'].textContent], [false, '', 'Connected to Studio']);
-  assert.equal(p.timers.filter(Boolean).length, 0);
+  assert.deepEqual([p.choosing(), keptLink(), p.els['auth-title'].textContent], [false, '', 'Connected to Studio']);
 });
 
-test('a code that ran out while the person was away is taken off the page, which offers a new scan', async (t) => {
-  const p = page(t, opened(5)), now = Date.now;
-  await settled();
+test('the app used the code: the browser says so and offers a new scan, and the link is gone', async (t) => {
+  const p = page(t, { hash: HASH });
+  await p.els['auth-browser'].onclick();
+  assert.deepEqual([p.choosing(), keptLink(), p.els['auth-text'].textContent, p.seen('auth-scan'), p.button.hidden], [false, '', MSG.used, true, false]);
+});
+
+test('a kept link is forgotten 10 minutes after it was opened, also when the page was loaded again', (t) => {
+  const tab = {}, now = Date.now;
   t.after(() => { Date.now = now; });
+  page(t, { hash: HASH, tab });
   Date.now = () => now() + 6 * 60_000;
-  p.doc.on.visibilitychange(); // back from TestFlight
-  assert.deepEqual([p.choosing(), location.hash, p.els['auth-title'].textContent, p.els['auth-text'].textContent], [false, '', 'This code has run out', MSG.over]);
-  assert.deepEqual([p.seen('auth-scan'), p.els['auth-scan'].children[0].hidden, p.sent], [true, false, []]);
-});
-
-test('how long the code works is told by the computer\'s clock, not the phone\'s', async (t) => {
-  const p = page(t, opened(65, { clock: 60 * 60_000 })); // the phone is an hour behind
-  await settled();
-  assert.equal(p.els['auth-left'].textContent, 'This code works for 5 more minutes.');
+  page(t, { hash: HASH, tab });
+  assert.equal(keptLink(), HASH);
+  Date.now = () => now() + 11 * 60_000;
+  assert.equal(keptLink(), '');
 });

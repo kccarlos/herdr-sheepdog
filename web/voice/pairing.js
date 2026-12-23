@@ -5,14 +5,14 @@
 // session cookie whenever the daemon asks. Pure helpers plus a flow with
 // its effects passed in, so `make test-web` runs it in node.
 
-// parsePairing reads a pairing fragment ("#pair=1&d=…&n=…&k=…&e=…&u=…&x=…"),
+// parsePairing reads a pairing fragment ("#pair=1&d=…&n=…&k=…&e=…&u=…"),
 // or null when the fragment is not one.
 export function parsePairing(hash) {
   const raw = String(hash || '').replace(/^#/, '');
   if (!raw) return null;
   const q = new URLSearchParams(raw);
   if (q.get('pair') !== '1') return null;
-  const p = { daemonId: q.get('d') || '', name: q.get('n') || '', pin: q.get('k') || '', code: q.get('e') || '', addresses: q.getAll('u'), expires: Number(q.get('x')) || 0 };
+  const p = { daemonId: q.get('d') || '', name: q.get('n') || '', pin: q.get('k') || '', code: q.get('e') || '', addresses: q.getAll('u') };
   if (!p.daemonId || !p.code) return null;
   return p;
 }
@@ -80,14 +80,13 @@ export function b64url(bytes) {
 
 // Messages the page shows.
 export const MSG = {
-  used: 'This code was already used or has expired. Open the setup page on your computer and scan the new code.',
+  used: 'This code was already used or has expired. Scan a new one: open the setup page on your computer, or run sheepdog pair.',
   pair: 'Show the pairing code on your computer (its setup page, or sheepdog pair) and scan it with this device\'s camera.',
   home: 'This app keeps its own pairing. Scan the pairing code with the camera, tap Copy the link for the Home Screen app, then come back and paste it here.',
   homeUsed: 'This link was already used or has expired. Scan a new code with the camera, tap Copy the link for the Home Screen app, then paste it here.',
   notLink: 'That is not a pairing link. Show a new code on your computer and copy its link.',
   other: 'That link is for another computer.',
   choose: 'How do you want to use Sheepdog on this device?',
-  over: 'It works for 10 minutes. Show a new code on your computer (its setup page, or sheepdog pair) and scan it.',
   copied: 'Copied. Now open Sheepdog on the Home Screen, press Paste a link instead, and paste it there.',
   revoked: 'This browser was removed on your computer. Scan the pairing code again to reconnect.',
 };

@@ -41,8 +41,7 @@ Sheepdog app. It works on a Mac and an iPhone too.
 
 On an iPhone or iPad, the page asks where you want to use Sheepdog: **Use in this
 browser**, or **Open in the Sheepdog app**. Without the app, tap **Get it from
-TestFlight**, then come back to the page and open it. The page says how long the code
-still works.
+TestFlight**, then come back to the page and open it.
 
 **On the iPhone's Home Screen:** add the page with Safari's **Share**, **Add to
 Home Screen**. iOS keeps that app apart from Safari, so it needs its own pairing:
@@ -176,7 +175,7 @@ quiet microphone, open `/voice?gate=off` to turn it off, or
 | "Scan the pairing code again" | This browser was removed on your computer. Press **Scan the code** and scan a new one. |
 | "The browser blocks the camera" | Allow the camera for this address in the browser's settings, then press **Scan the code** again, or paste a link. |
 | "This code is for …" | You scanned another computer's code. Show the code on the computer whose page this is. |
-| "This code has run out", or "This code was already used or has expired" | Show a new code on the computer and scan it. |
+| "This code was already used or has expired" | Show a new code on the computer and scan it. |
 | The browser warns about the certificate | Expected: the certificate is Sheepdog's own. Check you opened the address from the code. |
 
 <p align="center">

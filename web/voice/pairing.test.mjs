@@ -9,7 +9,7 @@ const hash = '#pair=1&d=DAEMONID&e=c0de&k=PIN&n=Studio+Mac+%26+co&u=100.101.102.
 
 test('the fragment is read, and anything else is not a pairing link', () => {
   const p = parsePairing(hash);
-  assert.deepEqual(p, { daemonId: 'DAEMONID', name: 'Studio Mac & co', pin: 'PIN', code: 'c0de', addresses: ['100.101.102.103:7777', '192.168.1.20:7777'], expires: 0 });
+  assert.deepEqual(p, { daemonId: 'DAEMONID', name: 'Studio Mac & co', pin: 'PIN', code: 'c0de', addresses: ['100.101.102.103:7777', '192.168.1.20:7777'] });
   assert.equal(parsePairing(''), null);
   assert.equal(parsePairing('#foo=1'), null);
   assert.equal(parsePairing('#pair=1&d=x'), null);
@@ -17,7 +17,7 @@ test('the fragment is read, and anything else is not a pairing link', () => {
 
 test('the link the daemon makes now is read, as the app reads it', () => {
   const link = readFileSync(new URL('../../testdata/pair/link.txt', import.meta.url), 'utf8');
-  assert.deepEqual(parsePairing(pastedLink(link, 'AAAAAAAAAAAAAAAAAAAAAA').hash), { daemonId: 'AAAAAAAAAAAAAAAAAAAAAA', name: 'Studio Mac & co', pin: 'pin_-x', code: 'c0de', addresses: ['100.101.102.103:7777', '192.168.1.20:7777'], expires: 1798070400 });
+  assert.deepEqual(parsePairing(pastedLink(link, 'AAAAAAAAAAAAAAAAAAAAAA').hash), { daemonId: 'AAAAAAAAAAAAAAAAAAAAAA', name: 'Studio Mac & co', pin: 'pin_-x', code: 'c0de', addresses: ['100.101.102.103:7777', '192.168.1.20:7777'] });
 });
 
 test('iPhone and iPad are offered the app first; the name comes from the browser', () => {

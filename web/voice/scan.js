@@ -23,6 +23,7 @@ const TROUBLE = {
   AbortError: BUSY,
 };
 const FAILED = 'The camera did not start. Try again.';
+const NO_READER = 'This page could not load what reads the code. Check the connection, load the page again and try once more.';
 
 // readCode is what a scanned text means for the computer this page is from (here:
 // {id, name}): {pairing}, or {say} to keep looking.
@@ -75,7 +76,8 @@ export async function scan({ media, video, look, hello, say, signal, pause = LOO
     say(SAY.on);
     while (!signal.aborted) {
       if (lost) return { error: BUSY };
-      const text = await look(video);
+      const text = await look(video).catch(() => null);
+      if (text === null) return signal.aborted ? null : { error: NO_READER };
       if (text && !signal.aborted) {
         let got = readCode(text);
         if (got.say === SAY.silent) {

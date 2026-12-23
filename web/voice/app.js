@@ -8,7 +8,7 @@ import { AEC_HINT, aecStatus, aecWarn, isMobile } from './aec.js';
 import { Handshake, clientReady, HANDSHAKE_TIMEOUT_MS } from './handshake.js';
 import { visibilityMessage, cardsEnabled, cardBodyHTML, cardLabel } from './cards.js';
 import { onThisComputer, parsePairing, isAppleMobile, pairHere, signIn, renewSession, classifyWsClose, keyStore, MSG } from './pairing.js';
-import { createGate } from './gate.js';
+import { createGate, keptLink } from './gate.js';
 import { createWakeController, createPingTracker } from './wake.js';
 import { createApprovals, newIdempotencyKey, openQuestions, renderApprovalCardsHTML, pageTitle } from './approvals.js';
 import { createBuildReloader, takeReloadDraft } from './reload.js';
@@ -1213,10 +1213,12 @@ const lockedOut = () => $('app-main').classList.contains('hidden');
 async function authGate() {
   const deps = authDeps();
   const gate = showAuthGate;
-  const pairing = parsePairing(location.hash);
+  const asks = isAppleMobile(navigator.userAgent, navigator.maxTouchPoints) && !navigator.standalone;
+  const hash = location.hash.startsWith('#pair=') || !asks ? location.hash : keptLink();
+  const pairing = parsePairing(hash);
   if (pairing) {
-    if (isAppleMobile(navigator.userAgent, navigator.maxTouchPoints) && !navigator.standalone) return choose(pairing);
     history.replaceState(null, '', location.pathname + location.search);
+    if (asks) return choose(pairing, hash);
     return pairHere(pairing, deps, gate, $);
   }
   let res;

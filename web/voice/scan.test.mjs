@@ -20,7 +20,9 @@ function run({ sees = [], refuse, hello = async () => HERE, early } = {}) {
     tracks.push(track);
     return { getTracks: () => [track] };
   } };
-  const look = async () => { const s = sees.shift(); return typeof s === 'function' ? s({ off, tracks }) || '' : s || ''; };
+  const look = async () => {
+    if (!sees.length) off.abort(); // a code that is not taken ends the test, not only the scan
+    const s = sees.shift(); return typeof s === 'function' ? s({ off, tracks }) || '' : s || ''; };
   const done = scan({ media, video, look, hello, say: (t) => said.push(t), signal: off.signal, pause: 0 });
   return { done, said, asked, tracks, video };
 }
@@ -86,7 +88,7 @@ test('a camera another app takes, or a decoder that fails, ends the scan with th
   assert.match((await taken.done).error, /Another app/);
   isOff(taken);
   const broken = run({ sees: [() => { throw new Error('no decoder'); }] });
-  assert.match((await broken.done).error, /did not start/);
+  assert.match((await broken.done).error, /could not load what reads the code/);
   isOff(broken);
 });
 

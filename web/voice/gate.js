@@ -4,7 +4,14 @@
 import { MSG, appLink, homeText, pairHere, pastedLink } from './pairing.js';
 import { offerScan } from './scan.js';
 
-// createGate returns show(title, text, canPair) and choose(pairing); both return false.
+// The link of an open choice is kept for this tab, not in the address, which a Home
+// Screen icon would keep for ever: iOS may drop the page while the person gets the app,
+// and loads it again after. A code works for 10 minutes.
+const KEPT = 'pairing-link', LIFE_MS = 600_000;
+const store = (f) => { try { return f(sessionStorage); } catch (_) { return null; } };
+export const keptLink = () => store((s) => { const [hash, at] = JSON.parse(s.getItem(KEPT)); return Date.now() - at < LIFE_MS ? hash : ''; }) || '';
+
+// createGate returns show(title, text, canPair) and choose(pairing, hash); both return false.
 export function createGate({ $, daemonId, authDeps }) {
   let scans = null, words = ''; // scans: null before the first look
   const paste = () => {
@@ -25,7 +32,12 @@ export function createGate({ $, daemonId, authDeps }) {
     if (got.message) $('auth-text').textContent = got.message;
     else location.hash = got.hash; // as if it was opened: init() listens
   };
-  function show(title, text, canPair = false) {
+  function show(...said) { // anything but the choice ends it
+    store((s) => s.removeItem(KEPT));
+    $('auth-choice').classList.add('hidden');
+    return draw(...said);
+  }
+  function draw(title, text, canPair = false) {
     words = text;
     $('auth-title').textContent = title;
     $('auth-text').textContent = text;
@@ -41,34 +53,14 @@ export function createGate({ $, daemonId, authDeps }) {
     return false;
   }
 
-  // choose asks where the code of the opened link is used; only what enrolls uses it
-  // up. The link stays in the address bar until then, or until the code ran out: iOS
-  // may drop this page while the person gets the app, and loads it again after.
-  function choose(pairing) {
-    const link = location.href, hash = location.hash;
-    let ahead = 0, timer = 0; // the computer's clock minus this one's
-    const close = () => {
-      clearInterval(timer);
-      document.removeEventListener('visibilitychange', tick);
-      $('auth-choice').classList.add('hidden');
-      history.replaceState(null, '', location.pathname + location.search);
-    };
-    const tick = () => {
-      const min = Math.ceil((pairing.expires * 1000 - Date.now() - ahead) / 60000);
-      if (min > 0) $('auth-left').textContent = `This code works for ${min} more minute${min === 1 ? '' : 's'}.`;
-      else { close(); show('This code has run out', MSG.over, true); }
-    };
+  // choose asks where the code of the opened link (hash) is used; only what enrolls uses it up.
+  function choose(pairing, hash) {
+    if (keptLink() !== hash) store((s) => s.setItem(KEPT, JSON.stringify([hash, Date.now()])));
     $('auth-app').href = appLink(hash);
-    $('auth-browser').onclick = () => { close(); return pairHere(pairing, authDeps(), show, $); };
-    $('auth-copy').onclick = () => navigator.clipboard.writeText(link).then(() => MSG.copied, (e) => 'Could not copy: ' + (e.message || e)).then((said) => { $('auth-text').textContent = said; });
-    show('Pair with ' + (pairing.name || 'this computer'), MSG.choose);
+    $('auth-browser').onclick = () => pairHere(pairing, authDeps(), show, $);
+    $('auth-copy').onclick = () => navigator.clipboard.writeText(location.origin + location.pathname + hash).then(() => MSG.copied, (e) => 'Could not copy: ' + (e.message || e)).then((said) => { $('auth-text').textContent = said; });
+    draw('Pair with ' + (pairing.name || 'this computer'), MSG.choose);
     $('auth-choice').classList.remove('hidden');
-    if (pairing.expires) {
-      document.addEventListener('visibilitychange', tick);
-      timer = setInterval(tick, 5000);
-      const asked = Date.now();
-      authDeps().fetch('/api/hello', { cache: 'no-store' }).then((r) => Date.parse(r.headers.get('Date')) - asked || 0, () => 0).then((d) => { ahead = d; if (!$('auth-choice').classList.contains('hidden')) tick(); });
-    }
     return false;
   }
   return { show, choose };
