@@ -9,7 +9,8 @@ or in the daemon. The project's optional **push relay** forwards phone
 notifications to Apple (see "Phone notifications"). It cannot read them.
 Nothing else is sent to the project or its author, unless you connect an
 AI personal assistant, such as Claude on the web: what it asks and gets passes
-through a gateway, and whoever runs that gateway can read it.
+through a gateway, readable there for that moment. No question, answer or plan is
+stored or logged ([more](#ai-personal-assistants)).
 This page is the privacy policy of the Sheepdog iPhone and iPad app and of the
 sheepdog daemon. Questions: kccarlos.opensource@gmail.com.
 
@@ -34,8 +35,8 @@ is set, whether it answers.
 | The daemon's briefings to the voice (short summaries of agent events, with the name of another computer when the agent runs there) | The voice provider | So the voice can tell you the news |
 | A phone notification: which agent needs you and what it asks | Encrypted, through sheepdog's push relay to Apple's push service (APNs); or straight to APNs with your own key (`push.mode = "apns"`) | The lock-screen notification |
 | This computer's name (on a Mac often your first name); each agent's name (its folder and kind, or your name for it from `[aliases]`), its state and since when; the folder names of every open space and every factory project, also those without an agent, whether a factory project runs there, and an id made from the folder's path (it does not show the path, but someone who guesses the path can check the guess); and what kind of thing waits for you (an agent's question or approval, a factory decision or a factory approval), in which folder, and where to answer it. Only if you [add Sheepdog to Claude Code](commands.md#ask-from-claude-code) or a program like it, and only when it asks. Any user of this computer can ask | That program, and its AI provider under your own account | So it can tell you what your agents are doing |
-| The same as in the row above, for an AI personal assistant on the web that you connected. Only after you connect it yourself, through the gateway in [`assistants.gateway_url`](config.md#assistants) | The gateway at that address, which can read what passes through it, and then the company of the AI personal assistant under your own account | So it can tell you what your agents are doing |
-| How a plan is going that such a program [handed over](commands.md#hand-over-a-plan): whether it waits, was declined, started, is done or ended; for a factory project the number of tasks at each step, each task's title and step, and its pull request link; for a single agent its state. Only when it asks. An AI personal assistant on the web that you connected gets the same for its own plans | The same program, and its AI provider; for an AI personal assistant on the web the gateway, which can also read the plan itself on its way to you, and the company of the AI personal assistant | So it can tell you how far the plan is |
+| The same as in the row above, for an AI personal assistant on the web that you connected. Only after you connect it yourself, through the gateway in [`assistants.gateway_url`](config.md#assistants) | The gateway at that address, which passes it on ([not end-to-end encrypted](#ai-personal-assistants)) and keeps only the computer's name from it, and then the company of the AI personal assistant under your own account | So it can tell you what your agents are doing |
+| How a plan is going that such a program [handed over](commands.md#hand-over-a-plan): whether it waits, was declined, started, is done or ended; for a factory project the number of tasks at each step, each task's title and step, and its pull request link; for a single agent its state. Only when it asks. An AI personal assistant on the web that you connected gets the same for its own plans | The same program, and its AI provider; for an AI personal assistant on the web the gateway, which the plan itself also passed through on its way to you, and the company of the AI personal assistant | So it can tell you how far the plan is |
 | The words of a plan you started: its title, text and "done when" lines | The coding agent or factory you chose, and its AI provider under your own account | So it can do the work. Before you press **Start**, Sheepdog does not pass the waiting plan on. The screen of the agent that wrote it can still show the plan, and agent screens go to your orchestrator provider (above) |
 | Factory task briefs, repository code, and diffs (when you run the [factory](factory.md)) | Your installed coding CLIs (`claude`, `codex`, `agy`) and their AI providers, under your own accounts | To plan, implement, and review tasks |
 | Factory branches, pull requests, CI queries, and squash merges (when you run the [factory](factory.md)) | GitHub (`github.com`), through `git` and `gh` under your own account | To open, test, and merge pull requests |
@@ -190,14 +191,17 @@ sends nothing.
 
 An AI personal assistant, such as Claude Duet or Claude on the web, reaches your
 computer through a gateway on Cloudflare. The Sheepdog project operates the
-shared one; you can run [your own](gateway.md). Your computer opens a link to it
-only while you connect an AI personal assistant or have one connected.
+shared one. Your computer opens a link to it only while you connect an AI
+personal assistant or have one connected.
 
-**Unlike the push relay, whoever runs the gateway, and Cloudflare, can read what
-passes through it:** what the AI personal assistant asks, the plans it sends and what
+**Unlike the push relay, this is not end-to-end encrypted: whoever runs the
+gateway, and Cloudflare, can read what passes through it for the moment it
+passes.** That is what the AI personal assistant asks, the plans it sends and what
 your computer answers, with a plan's task titles and pull request links
 ([the rows about AI personal assistants](#what-goes-to-which-provider)). The gateway
-passes them on and does not store or log them.
+passes them on and stores or logs none of them. Its
+[code is open source](https://github.com/kccarlos/herdr-sheepdog/tree/main/gateway),
+so anyone can check. What it does store is small:
 
 | The gateway stores | Until |
 |---|---|

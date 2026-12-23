@@ -3,9 +3,8 @@
 **The gateway is the small program between your AI personal assistant and your
 computer. You can run it in your own Cloudflare account instead of using ours.**
 
-Whoever runs a gateway can read what passes through it: what the assistant asks,
-the plans it sends and what your computer answers. With your own, that is you,
-and Cloudflare, which runs it for you.
+The gateway stores no question, answer or plan, but whoever runs it can read them
+as they pass. With your own, that is you, and Cloudflare, which runs it for you.
 [What it stores](privacy.md#ai-personal-assistants) is the same.
 
 ## What you need

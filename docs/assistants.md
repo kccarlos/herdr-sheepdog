@@ -89,9 +89,9 @@ until you press **Start** or **Decline** ([limits](commands.md#hand-over-a-plan)
   pull request link.
 - **It never gets** your screens, commands or questions.
 
-What it asks and gets passes through a gateway that can read it but does not
-store it. [Privacy](privacy.md#ai-personal-assistants) says what the gateway keeps.
-You can also [run your own](gateway.md).
+What it asks and gets passes through a gateway that stores no question, answer or
+plan, and the [gateway's code](https://github.com/kccarlos/herdr-sheepdog/tree/main/gateway)
+is open source. [Privacy](privacy.md#ai-personal-assistants) says what the gateway keeps.
 
 ## What it can never do
 
