@@ -155,6 +155,28 @@ func main() {
 		// provider), and the pairing code is a QR of the project's address, so
 		// no real address or one-time code is on screen.
 		ctype, body := "application/json", []byte(`{"status":"ok","detail":"valid"}`)
+		if strings.Contains(p.Request.Url, "setup/state") {
+			// The fake voice key is rejected; the picture is of a good one.
+			var r struct {
+				Result struct {
+					Body          string
+					Base64Encoded bool
+				}
+			}
+			_ = json.Unmarshal(c.call(ctx, "Fetch.getResponseBody", map[string]any{"requestId": p.RequestId}), &r)
+			raw := []byte(r.Result.Body)
+			if r.Result.Base64Encoded {
+				raw, _ = base64.StdEncoding.DecodeString(r.Result.Body)
+			}
+			var st map[string]any
+			if err := json.Unmarshal(raw, &st); err != nil {
+				log.Fatalf("setup state: %v", err)
+			}
+			if v, ok := st["voice"].(map[string]any); ok {
+				delete(v, "problem")
+			}
+			body, _ = json.Marshal(st)
+		}
 		switch {
 		case strings.Contains(p.Request.Url, "setup/checks"):
 			// The private daemon's keys are fake, so its own checks would fail.
@@ -232,7 +254,11 @@ func main() {
 	c.call(ctx, "Page.enable", map[string]any{})
 	c.call(ctx, "Emulation.setDeviceMetricsOverride", map[string]any{"width": *width, "height": 1400, "deviceScaleFactor": 1, "mobile": false})
 	c.call(ctx, "Emulation.setEmulatedMedia", map[string]any{"features": []map[string]string{{"name": "prefers-color-scheme", "value": scheme}}})
-	c.call(ctx, "Fetch.enable", map[string]any{"patterns": []map[string]string{{"urlPattern": "*/api/setup/validate*"}, {"urlPattern": "*/api/setup/voice-models*"}, {"urlPattern": "*/api/pair/qr.svg*"}, {"urlPattern": "*/api/setup/checks*"}}})
+	patterns := []map[string]string{{"urlPattern": "*/api/setup/validate*"}, {"urlPattern": "*/api/setup/voice-models*"}, {"urlPattern": "*/api/pair/qr.svg*"}}
+	if *docs {
+		patterns = append(patterns, map[string]string{"urlPattern": "*/api/setup/checks*"}, map[string]string{"urlPattern": "*/api/setup/state*", "requestStage": "Response"})
+	}
+	c.call(ctx, "Fetch.enable", map[string]any{"patterns": patterns})
 	c.call(ctx, "Page.navigate", map[string]any{"url": *url})
 	if *docs {
 		wait(`!document.querySelector('#rows').classList.contains('hidden') && !document.querySelector('#row-assistants').classList.contains('hidden') && document.querySelector('#checks-line').textContent.includes('No problems')`)
