@@ -83,7 +83,8 @@ The address is the custom domain in Settings, Pages (a workflow deploy ignores a
 `CNAME` file) and `SITE` in `scripts/changelog/changes.py`. Its DNS is at
 Cloudflare: GitHub's A and AAAA records on `sheepdog.top` and a CNAME from
 `www` to `kccarlos.github.io`, all **DNS only**, because GitHub must see its own
-addresses to renew the certificate. Never add a wildcard record. GitHub
+addresses to renew the certificate. **Enforce HTTPS** is on in Settings, Pages.
+Never add a wildcard record. GitHub
 redirects the old `kccarlos.github.io/herdr-sheepdog/` links, so they stay valid.
 
 A push to `main` never deploys. The site code comes from `main`; the prompt
