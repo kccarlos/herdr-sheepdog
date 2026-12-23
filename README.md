@@ -60,7 +60,7 @@ Or install it yourself on a Mac with Apple silicon or on Linux, then follow the 
 curl -fsSL https://raw.githubusercontent.com/kccarlos/herdr-sheepdog/main/scripts/install.sh | sh
 ```
 
-You need [herdr](docs/install.md#first-herdr), and no AI key. Setup begins on **No voice for now**: you see an agent wait and answer it with one tap or click. `sheepdog demo` shows that without any agent.
+You need [herdr](docs/install.md#first-herdr), and no AI key: setup starts with **No voice for now**. When an agent waits for you, you see it and answer with one tap or click. `sheepdog demo` shows this with scripted agents.
 
 Then add a voice for hands-free use, whenever you like: a free Gemini key starts the free trial, and for daily use we recommend a DeepSeek or Anthropic key. In `sheepdog setup`, choose one and paste the key. [Quick start](docs/quick-start.md) has both paths, step by step.
 
