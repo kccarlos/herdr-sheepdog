@@ -1,6 +1,6 @@
 # Engine v2 knowledge base: behaviours the new engine must show
 
-Requirements catalogue · Current · Not verified since 2026-12-10
+Requirements catalogue · Current · Partly verified 2026-12-23: links and the mapping notes only; the rows and their "Maps to" cells not re-checked against the code
 
 This file lists every behaviour the new task engine (Go, inside the sheepdog daemon, herdr-core only) must show. It replaces the old Python engine's tests, which are not ported and will be deleted. Each row says what an observer sees, not how the old code did it, and names its evidence.
 
@@ -33,7 +33,8 @@ Two passes, each by three Opus agents reading every row against [design.md](desi
 - Since the second pass the plan's increments were renumbered (evidence is now increment 1, the retro 2, rotation 3, settings changes 4, alerts and digest 5, foundation and sweep 6, milestones 7, agy 8, design loop 9, cheap sync 10, secrets 11). A cell that says "LATER: increment n" uses the earlier numbering; read the topic, not the number.
 - After pass 2 the lead went through its 19 gaps and 19 conflicts one by one. Each row says what was done: fixed in the design after the check, deliberate (with where the design says so), a setting, later, or open for the owner. **These fixes were not re-checked by a third mapping pass.** A separate audit of the rule tables by simulation is in [../../archive/engine-v2/notes/table-audit.md](../../archive/engine-v2/notes/table-audit.md).
 - Classes: RULE (a named row), LADDER (4.6), ACCEPT (7.2), EXEC (8, 9.4), OBSERVER (7.3), ALIVE (4.8), COMMAND (4.9), SETTING (10.1), VIEW (4.11, 12), ADAPTER (9.1–9.3), PLAN (11.7), EVIDENCE (11.6), BUILTIN (11.1–11.5, 11.8), STORE, DOCTOR, TEST (16), TEMPLATE (a rule that can only live in a prompt), LATER, NOT-CARRIED, NOT-NEEDED, DETAIL.
-- The raw mapping files, with a note per row, are in `notes/map/`. They use the rule ids of before the renumbering of 2026-11-18; `notes/renumber.tsv` maps old to new. The ids in this file's "Maps to" column are the new ones. A range written as "N27–N30" in a cell was renumbered at its two ends only and may now span a different set of rows; check it against design.md.
+- The raw mapping files, with a note per row, were not kept in this repository. They used the rule ids of before the renumbering of 2026-11-18; [renumber.tsv](../../archive/engine-v2/notes/renumber.tsv) maps old to new. The ids in this file's "Maps to" column are the new ones. A range written as "N27–N30" in a cell was renumbered at its two ends only and may now span a different set of rows; check it against design.md.
+- **The LATER cells were not all updated as later work landed** (`agy` roles, for one, now run). Check design.md and the code before reading a cell as not built.
 - **Reverse coverage:** every test name a row cites exists, and 62 of the 893 old test functions are cited by no row (Appendix D). 19 of them are the secrets tool, which is deferred.
 
 ## 1. Launch and permissions

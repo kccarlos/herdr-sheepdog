@@ -1,6 +1,6 @@
 # 0021. The banner that appears when an agent waits
 
-Design record · Proposed on 2026-12-22, not built · Code claims checked against main at f271f90c, Apple's rules against its [ActivityKit push page](https://developer.apple.com/documentation/activitykit/starting-and-updating-live-activities-with-activitykit-push-notifications), on 2026-12-22
+Design record · Implemented (except App 2, the small view for Watch and CarPlay); proposed on 2026-12-22 · Code claims checked against main at f271f90c, Apple's rules against its [ActivityKit push page](https://developer.apple.com/documentation/activitykit/starting-and-updating-live-activities-with-activitykit-push-notifications), on 2026-12-22
 
 With the app closed and no voice running, an agent that begins to wait puts Sheepdog's banner on the Lock Screen and in the Dynamic Island (and, by iOS itself, on the Watch and the CarPlay dashboard). Today the banner exists only while a voice session runs.
 

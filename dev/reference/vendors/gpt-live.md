@@ -1,6 +1,6 @@
 # GPT-Live notes for `internal/voice/gptlive`
 
-Vendor notes · Dated record: recorded 2026-09-23; the GPT-Live code has changed since · Not verified since 2026-10-15
+Vendor notes · Dated record: recorded 2026-09-23; the GPT-Live code has changed since · Adapter events and default numbers checked against the code 2026-12-23; vendor API behaviour not re-tried
 
 Recorded 2026-09-23. Sources, in order of authority:
 

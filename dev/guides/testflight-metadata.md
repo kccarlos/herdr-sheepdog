@@ -1,8 +1,8 @@
 # TestFlight metadata (draft)
 
 The text for App Store Connect ▸ TestFlight ▸ Test Information, for public
-(external) testing. Nothing here has been submitted; another step fills
-the form. Each quoted block is ready to paste.
+(external) testing. Each quoted block is ready to paste. The `Public` group is
+open; this page was not compared with what App Store Connect holds.
 
 ## Beta App Description
 
@@ -61,11 +61,11 @@ kccarlos.opensource@gmail.com
 
 ## Marketing URL
 
-https://github.com/kccarlos/herdr-sheepdog
+https://sheepdog.top/
 
 ## Privacy Policy URL
 
-https://github.com/kccarlos/herdr-sheepdog/blob/main/docs/privacy.md
+https://sheepdog.top/privacy/
 
 The page names this app and says it collects nothing.
 
