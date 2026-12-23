@@ -1,7 +1,7 @@
 # README and docs images
 
 How every image and video under `assets/readme/` is made. Split out of
-[development.md](development.md) on 2026-12-17; the launch video's own runbook is
+[development.md](development.md) on 2026-12-17; the install GIF's own runbook is
 [scripts/readme-media/launch/README.md](../../scripts/readme-media/launch/README.md).
 
 Nothing in `assets/readme/` is edited by hand; each file has a script, run locally (never in CI):
