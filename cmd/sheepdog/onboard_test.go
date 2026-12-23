@@ -255,6 +255,7 @@ func TestDoctorCommand(t *testing.T) {
 func TestDoctorNamesTheCause(t *testing.T) {
 	fakeKeyAPI(t)
 	noOnboardKeys(t)
+	t.Setenv("SHEEPDOG_ASSISTANTS_GATEWAY_URL", "") // else doctor asks the real one
 	unsetEnv(t, "GEMINI_API_KEY")
 	t.Setenv("PATH", t.TempDir())
 	dir := t.TempDir()
@@ -289,6 +290,7 @@ func TestDoctorNamesTheCause(t *testing.T) {
 func TestDoctorJSON(t *testing.T) {
 	fakeKeyAPI(t)
 	noOnboardKeys(t)
+	t.Setenv("SHEEPDOG_ASSISTANTS_GATEWAY_URL", "") // else doctor asks the real one
 	unsetEnv(t, "GEMINI_API_KEY")
 	t.Setenv("PATH", t.TempDir())
 	dir := t.TempDir()
@@ -393,6 +395,7 @@ func TestPrompterStopsOnInterrupt(t *testing.T) {
 func TestDoctorNamesTheRunningModel(t *testing.T) {
 	fakeKeyAPI(t)
 	noOnboardKeys(t)
+	t.Setenv("SHEEPDOG_ASSISTANTS_GATEWAY_URL", "") // else doctor asks the real one
 	unsetEnv(t, "GEMINI_API_KEY")
 	t.Setenv("PATH", t.TempDir())
 	daemon := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

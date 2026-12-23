@@ -797,9 +797,9 @@ func TestUnreadablePlansFileDoesNotStopTheDaemon(t *testing.T) {
 	}
 }
 
-// Assistants on the web are off, without even a key, until an address is set. Then the daemon
+// Assistants on the web are off, without even a key, when the address is empty. With one the daemon
 // dials for a connection it has. A list that cannot be read turns them off, never the daemon.
-func TestAssistantsAreOffByDefault(t *testing.T) {
+func TestAssistantsAreOffWithoutAnAddress(t *testing.T) {
 	const listed = `{"host":"127.0.0.1:1","connections":[{"id":"c1"}]}`
 	for _, c := range []struct {
 		url, list string
