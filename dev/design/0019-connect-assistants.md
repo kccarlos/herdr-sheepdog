@@ -97,7 +97,7 @@ Every computer has its own address, `https://<gateway>/c/<computer id>/mcp`, and
 
 **The owner's duty:** keep it patched, answer security mail, and tell people when it stops. We promise no uptime.
 
-**Cost:** in the spike, one question from Claude made 1 to 7 requests to each computer it asked. At 7, 1,000 people who ask one computer 10 questions a day make 2.1 million requests a month: inside the Workers Paid plan ($5 a month for the whole account, the relay included), plus about $0.30 for Durable Object requests if each one makes one call to the computer's object. The free plan allows 100,000 such requests a day. An idle computer costs almost nothing: a sleeping Durable Object (WebSocket hibernation) is not billed for time, and protocol pings are free.
+**Cost:** in the spike, one question from Claude made 1 to 7 requests to each computer it asked. At 7, 1,000 people who ask one computer 10 questions a day make 2.1 million requests a month: inside the Workers Paid plan ($5 a month for the whole account, the relay included), and 5 of the 7 reach the computer's object (1.5 million a month; the plan includes 1 million, the rest is about $0.15). The free plan allows 100,000 Worker requests a day, which is about 14,000 such questions. An idle computer costs almost nothing: a sleeping Durable Object (WebSocket hibernation) is not billed for time, and protocol pings are free.
 
 ## 4. Who proves what to whom
 

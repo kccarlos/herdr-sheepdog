@@ -399,7 +399,7 @@ func (s *Sender) Notify(n Notification) {
 	}
 	// The id keeps two tabs from showing one notice twice. One made here stays
 	// here: the relay sees the collapse id, and has none for such a notice.
-	s.log.Log(logSource, "push.notice", n.PaneID, map[string]any{"id": cmp.Or(n.CollapseID(), rand.Text()), "kind": n.Kind, "title": n.title(), "text": n.Text, "pending_id": n.PendingID})
+	s.log.Log(logSource, "push.notice", n.PaneID, map[string]any{"id": cmp.Or(n.CollapseID(), rand.Text()), "kind": n.Kind, "title": n.title(), "text": n.Text, "pending_id": n.PendingID, "needs_you": n.NeedsYou})
 	if !s.on {
 		return
 	}

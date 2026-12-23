@@ -39,14 +39,14 @@ export class Store {
     this.kv.delete(key);
   }
 
-  /** Deletes the expired rows and says how many are left. */
+  /** Deletes the expired rows and says when the next one ends; 0: none is left. */
   sweep(): number {
-    let left = 0;
+    let next = Infinity;
     for (const [key, r] of [...this.kv.list<Row>()]) {
-      if (r.exp > now()) left++;
+      if (r.exp > now()) next = Math.min(next, r.exp);
       else this.kv.delete(key);
     }
-    return left;
+    return next === Infinity ? 0 : next;
   }
 
   /** The four KV methods the OAuth library uses, on this storage. */
