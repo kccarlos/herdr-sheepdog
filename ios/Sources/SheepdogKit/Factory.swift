@@ -247,6 +247,8 @@ public struct FactorySettingRow: Decodable, Equatable, Identifiable, Sendable {
     public var isChoice: Bool { !isModels && !allowed.isEmpty }
     public var isNumber: Bool { !isModels && !isChoice && max >= min && (min != 0 || max != 0) }
     public var isChanged: Bool { value != defaultValue && problem == nil }
+    /// Its row can go back to the default, also from a value that is not allowed. Models do that in their editor.
+    public var canReset: Bool { value != defaultValue && !isModels }
     public var displayDefault: String { display(defaultValue) }
     public var changedLine: String? { isChanged ? "Changed. Default \(withUnit(displayDefault))." : nil }
     public var rangeLine: String? { isNumber ? "From \(min) to \(withUnit(String(max)))" : nil }

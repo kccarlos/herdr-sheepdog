@@ -90,12 +90,12 @@ struct FactorySettingsView: View {
     @ViewBuilder
     private func settings(_ layout: FactorySettingsLayout) -> some View {
         if layout.usesWords {
-            hint("For this project only. You confirm every change.")
-            ForEach(layout.numbers) { rowView($0) }
+            hint("For this project only. You confirm every change.").padding(.leading, 4)
+            card(layout.numbers)
             if !layout.models.isEmpty {
                 heading("Models")
-                hint("In order: the first one that can start.")
-                ForEach(layout.models) { rowView($0) }
+                hint("In order: the first one that can start.").padding(.leading, 4)
+                card(layout.models)
             }
             if !layout.more.isEmpty || !layout.engine.isEmpty {
                 NavigationLink { morePage(layout) } label: {
@@ -113,11 +113,27 @@ struct FactorySettingsView: View {
             }
         } else {
             hint("For this project only. A change is read back to you and saved when you confirm.")
-            ForEach(layout.main) { rowView($0) }
+            card(layout.main)
             if !layout.more.isEmpty {
                 fold(layout.moreTitle, id: "allFold")
                 if foldOpen { sections(layout.more) }
             }
+        }
+        if let folder = head.folder?.trimmedOrNil {
+            Text("\(folder) on \(computer?.name ?? "your computer")").font(.footnote.monospaced()).foregroundStyle(Theme.muted)
+                .multilineTextAlignment(.center).frame(maxWidth: .infinity).padding(.top, 4)
+        }
+    }
+
+    @ViewBuilder private func card(_ rows: [FactorySettingRow]) -> some View {
+        if !rows.isEmpty {
+            VStack(alignment: .leading, spacing: 12) {
+                ForEach(rows) { row in
+                    if row.id != rows.first?.id { Rectangle().fill(Theme.line).frame(height: 1).padding(.trailing, -14) }
+                    RowFocus(name: row.name, target: $focusedRow) { rowView(row, editing: $0, voiceOver: $1) }
+                }
+            }
+            .factoryCard()
         }
     }
 
@@ -128,7 +144,7 @@ struct FactorySettingsView: View {
                 fold(layout.engineTitle, id: "engineFold")
                 if foldOpen {
                     hint("How the factory runs its agents. You rarely need these.")
-                    sections(layout.engine, small: true)
+                    sections(layout.engine)
                 }
             }
         }
@@ -138,18 +154,14 @@ struct FactorySettingsView: View {
         }
     }
 
-    private func sections(_ list: [FactorySettingsLayout.Section], small: Bool = false) -> some View {
+    private func sections(_ list: [FactorySettingsLayout.Section]) -> some View {
         ForEach(list, id: \.title) { section in
-            section.title.map { heading($0, small: small) }
-            ForEach(section.rows) { rowView($0) }
+            section.title.map { heading($0) }
+            card(section.rows)
         }
     }
 
-    private func heading(_ text: String, small: Bool = false) -> some View {
-        Text(text).font(small ? .footnote.weight(.semibold) : .headline)
-            .foregroundStyle(small ? Theme.muted : Theme.ink)
-            .padding(.top, 8).accessibilityAddTraits(.isHeader)
-    }
+    private func heading(_ text: String) -> some View { AgentSectionHeader(group: .working, title: text) }
 
     private func hint(_ text: String) -> some View {
         Text(text).font(.footnote).foregroundStyle(Theme.muted)
@@ -175,11 +187,7 @@ struct FactorySettingsView: View {
         asks.first { $0.status == "open" && $0.project == head.id && $0.set?.name == name }
     }
 
-    private func rowView(_ row: FactorySettingRow) -> some View {
-        RowFocus(name: row.name, target: $focusedRow) { rowCard(row, editing: $0, voiceOver: $1) }
-    }
-
-    private func rowCard(
+    private func rowView(
         _ row: FactorySettingRow, editing: FocusState<Bool>.Binding, voiceOver: AccessibilityFocusState<Bool>.Binding
     ) -> some View {
         let ask = openAsk(for: row.name)
@@ -192,24 +200,33 @@ struct FactorySettingsView: View {
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
             : AnyLayout(HStackLayout(spacing: 8))
         return VStack(alignment: .leading, spacing: 8) {
-            layout {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(row.label).font(help == nil ? .body : .subheadline.weight(.semibold))
-                    if row.isModels || help == nil {
-                        Text(row.isModels ? row.displayValue : row.metaLine)
-                            .font(row.isModels ? .caption.monospaced() : .caption)
-                            .foregroundStyle(Theme.muted)
+            if row.isModels {
+                Button { editingModels = row } label: {
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(row.label)
+                            Text(row.displayValue).font(.footnote.weight(.semibold))
+                            hint(help ?? row.metaLine)
+                        }
+                        .foregroundStyle(Theme.ink).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+                        if ask == nil { Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.chevron) }
                     }
+                    .frame(minHeight: 44).contentShape(Rectangle())
                 }
-                if !ax { Spacer(minLength: 4) }
-                rowControl(row, current: current, locked: ask != nil || sending, hasAsk: ask != nil,
-                           editing: editing, voiceOver: voiceOver)
-            }
-            if let help {
-                hint(help)
-                if ask == nil, dirty || editing.wrappedValue, let range = row.rangeLine { hint(range) }
-            } else if row.isModels {
-                Text(row.metaLine).font(.caption).foregroundStyle(Theme.muted)
+                .buttonStyle(UndimmedButtonStyle()).disabled(ask != nil)
+                .accessibilityLabel(ask == nil ? "Edit \(row.label)" : row.label).accessibilityValue(row.displayValue).accessibilityHint(help ?? row.metaLine)
+                .accessibilityFocused(voiceOver)
+            } else {
+                layout {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(row.label)
+                        if help == nil { Text(row.metaLine).font(.caption).foregroundStyle(Theme.muted) }
+                    }
+                    if !ax { Spacer(minLength: 4) }
+                    rowControl(row, current: current, locked: ask != nil || sending, editing: editing, voiceOver: voiceOver)
+                }
+                help.map(hint)
+                if help != nil, ask == nil, dirty || editing.wrappedValue, let range = row.rangeLine { hint(range) }
             }
             if row.problem != nil || (row.isChanged && help == nil) || row.note?.isEmpty == false {
                 OptionFlow(spacing: 6) {
@@ -224,12 +241,14 @@ struct FactorySettingsView: View {
                 }
             }
             if let note = row.note?.trimmedOrNil { Text(note).font(.caption).foregroundStyle(Theme.muted) }
-            if ask == nil, dirty || row.isChanged, help != nil || !row.isModels {
+            if ask == nil, feedback[row.name] == nil, let stored = row.storedProblemMessage {
+                Text(stored).font(.footnote.weight(.semibold)).foregroundStyle(Theme.danger)
+            }
+            if ask == nil, dirty || row.canReset || (row.isChanged && help != nil) {
                 rowActions(row, current: current, dirty: dirty, sending: sending)
             }
             rowFooter(row, ask: ask)
         }
-        .factoryCard(border: ask != nil ? Theme.blocked : Theme.line)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("factorySettings.row.\(row.name)")
     }
@@ -237,7 +256,7 @@ struct FactorySettingsView: View {
     private func rowActions(
         _ row: FactorySettingRow, current: String, dirty: Bool, sending: Bool
     ) -> some View {
-        OptionFlow(spacing: 8) {
+        VStack(alignment: .leading, spacing: 4) {
             if dirty {
                 Button(sending ? "Asking…" : "Change") {
                     Task { _ = try? await propose(row: row, value: current) }
@@ -246,28 +265,29 @@ struct FactorySettingsView: View {
                 .disabled(sending)
                 .accessibilityLabel(sending ? "Asking… \(row.label)" : "Change \(row.label)")
             }
-            if row.help?.trimmedOrNil != nil, let changed = row.changedLine {
-                Text(changed).font(.footnote.weight(.semibold)).frame(minHeight: row.isModels ? nil : 44)
-            }
-            if row.isChanged, !row.isModels {
-                Button(sending ? "Asking…" : "Back to the default") {
-                    Task { _ = try? await propose(row: row, value: row.defaultValue) }
+            let changed = row.help?.trimmedOrNil == nil ? nil : row.changedLine
+            if changed != nil || row.canReset { (dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 8))) {
+                Text(changed ?? "").font(.footnote.weight(.semibold)).frame(maxWidth: .infinity, alignment: .leading)
+                if row.canReset {
+                    Button(sending ? "Asking…" : "Back to the default") {
+                        Task { _ = try? await propose(row: row, value: row.defaultValue) }
+                    }
+                    .font(.footnote.weight(.semibold)).foregroundStyle(Theme.primaryText)
+                    .frame(minHeight: 44).contentShape(Rectangle())
+                    .disabled(sending)
+                    .accessibilityLabel(
+                        sending
+                            ? "Asking… \(row.label)"
+                            : "Set \(row.label) back to the default, \(row.withUnit(row.displayDefault))"
+                    )
                 }
-                .font(.footnote.weight(.semibold)).foregroundStyle(Theme.primaryText)
-                .frame(minHeight: 44).contentShape(Rectangle())
-                .disabled(sending)
-                .accessibilityLabel(
-                    sending
-                        ? "Asking… \(row.label)"
-                        : "Set \(row.label) back to the default, \(row.withUnit(row.displayDefault))"
-                )
-            }
+            } }
         }
     }
 
     @ViewBuilder
     private func rowControl(
-        _ row: FactorySettingRow, current: String, locked: Bool, hasAsk: Bool,
+        _ row: FactorySettingRow, current: String, locked: Bool,
         editing: FocusState<Bool>.Binding, voiceOver: AccessibilityFocusState<Bool>.Binding
     ) -> some View {
         let binding = Binding(
@@ -278,13 +298,7 @@ struct FactorySettingsView: View {
             }
         )
         let ax = dynamicTypeSize.isAccessibilitySize
-        if row.isModels, !hasAsk {
-            Button("Edit") { editingModels = row }
-                .foregroundStyle(Theme.primaryText)
-                .frame(minWidth: 44, minHeight: 44, alignment: ax ? .leading : .trailing).contentShape(Rectangle())
-                .accessibilityLabel("Edit \(row.label)")
-                .accessibilityFocused(voiceOver)
-        } else if row.isNumber {
+        if row.isNumber {
             let num = Int(current) ?? row.min
             HStack(spacing: 0) {
                 Button("−") { binding.wrappedValue = String(max(row.min, min(row.max, num - 1))) }
@@ -295,8 +309,7 @@ struct FactorySettingsView: View {
                     .keyboardType(.numbersAndPunctuation)
                     .font(.subheadline.weight(.semibold)).monospacedDigit().multilineTextAlignment(.center)
                     .focused(editing)
-                    .padding(.horizontal, 6)
-                    .frame(minWidth: 52, maxWidth: ax ? .infinity : 76, minHeight: 44)
+                    .frame(maxWidth: ax ? .infinity : max(44, CGFloat(12 + 12 * String(row.max).count)), minHeight: 44)
                     .accessibilityLabel(row.label)
                     .accessibilityHint(
                         "default \(row.withUnit(row.displayDefault)), allowed \(row.min) to \(row.withUnit(String(row.max)))"
@@ -316,7 +329,7 @@ struct FactorySettingsView: View {
             }
             .labelsHidden().frame(minHeight: 44).disabled(locked)
             .accessibilityLabel(row.label).accessibilityFocused(voiceOver)
-        } else if !row.isModels {
+        } else {
             TextField("not set", text: binding)
                 .textFieldStyle(.roundedBorder)
                 .autocorrectionDisabled().textInputAutocapitalization(.never)
@@ -352,8 +365,6 @@ struct FactorySettingsView: View {
                 Text(fb.text).font(.footnote.weight(.semibold))
                     .foregroundStyle(fb.done ? Theme.done : Theme.muted)
             }
-        } else if let stored = row.storedProblemMessage {
-            Text(stored).factoryAlert()
         }
     }
 
@@ -497,11 +508,11 @@ private struct RowFocus<Content: View>: View {
 }
 
 extension View {
-    func factoryCard(border: Color = Theme.line) -> some View {
-        padding(12)
+    func factoryCard() -> some View {
+        padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Theme.card, in: .rect(cornerRadius: Theme.Radius.card))
-            .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card).strokeBorder(border))
+            .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card).strokeBorder(Theme.line))
     }
 
     func factoryChip(_ fg: Color, _ bg: Color) -> some View {

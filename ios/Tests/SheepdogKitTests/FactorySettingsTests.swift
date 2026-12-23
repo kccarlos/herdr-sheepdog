@@ -84,6 +84,17 @@ final class FactorySettingsTests: XCTestCase {
         XCTAssertEqual(workflow.metaLine, "default not set")
     }
 
+    /// A value that is not allowed can go back to the default, but does not say "Changed". Models go back in their editor.
+    func testWhatCanGoBackToTheDefault() throws {
+        func row(_ value: String, _ extra: String = "") throws -> FactorySettingRow {
+            try JSONDecoder().decode(FactorySettingRow.self, from: Data(#"{"name":"n","label":"Tasks at once","value":"\#(value)","default":"5","min":1,"max":20\#(extra)}"#.utf8))
+        }
+        let changed = try row("6"), notAllowed = try row("40", #","problem":"not allowed""#), models = try row("claude/opus/high", #","clis":["claude"]"#)
+        XCTAssertEqual([try row("5"), changed, notAllowed, models].map(\.canReset), [false, true, true, false])
+        XCTAssertEqual(changed.changedLine, "Changed. Default 5.")
+        XCTAssertNil(notAllowed.changedLine)
+    }
+
     func testFactorySettingsGetAndProposeClientRoutes() async throws {
         StubProtocol.seen = []
         defer { StubProtocol.seen = []; StubProtocol.handler = nil }

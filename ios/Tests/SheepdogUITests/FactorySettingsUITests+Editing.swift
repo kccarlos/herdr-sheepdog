@@ -110,7 +110,7 @@ extension FactorySettingsUITests {
         let maxRunRow = scrollToVisible(app, app.descendants(matching: .any)["factorySettings.row.max_running"].firstMatch)
         XCTAssertTrue(maxRunRow.exists)
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'default 3 · allowed 1–20'")).firstMatch.exists)
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'not set'")).firstMatch.exists, "empty value shows not set")
+        XCTAssertEqual(scrollToVisible(app, app.buttons["Edit plan reviewer models"].firstMatch).value as? String, "not set", "empty value shows not set")
         XCTAssertFalse(app.staticTexts["max_running"].exists || app.staticTexts["models.worker"].exists, "raw setting keys must never appear")
 
         // 1. 44x44pt minimum tap targets & VoiceOver value+label on numeric row (Opus #4, Carbon §2.4.2).
@@ -264,6 +264,7 @@ extension FactorySettingsUITests {
         let stalled = scrollToVisible(app, app.descendants(matching: .any)["factorySettings.row.ci_stalled_minutes"].firstMatch)
         XCTAssertTrue(stalled.staticTexts["not allowed"].exists)
         XCTAssertTrue(stalled.staticTexts["The stored value 0 is not allowed (allowed 10–600). Change it before the next start."].exists)
+        XCTAssertTrue(stalled.buttons["Set ci stalled minutes back to the default, 90"].exists)
 
         tapWhenTappable(scrollToVisible(app, incrementButton(app, name: "max_running", label: "max running")), "+ max running")
         tapWhenTappable(scrollToVisible(app, app.buttons["Change max running"].firstMatch), "Change max running")

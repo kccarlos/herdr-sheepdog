@@ -316,7 +316,7 @@ final class RedesignShotsUITests: UITestCase {
         showAgentsPane(app)
         let sheet = app.descendants(matching: .any)["factoryNewProject.sheet"].firstMatch
         tapMenuItem(app, menu: "toolbar.new", item: "new.factoryProject", until: sheet)
-        tapWhenTappable(scrollToVisible(app, app.buttons["~/code/bookmarks, git repository"].firstMatch), "bookmarks folder")
+        tapWhenTappable(scrollToVisible(app, app.buttons["bookmarks"].firstMatch), "bookmarks folder")
         let goalField = scrollToVisible(app, app.descendants(matching: .any)["factoryNewProject.goal"].firstMatch)
         typeWhenFocused(goalField, "Tag and search saved links")
         // Dismiss the software keyboard so the failed check is visible.

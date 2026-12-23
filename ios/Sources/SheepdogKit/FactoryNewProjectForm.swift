@@ -7,12 +7,15 @@ public struct FactoryNewProjectForm: Equatable, Sendable {
         public let path: String
         public let git: Bool
         public let isExistingProject: Bool
+        /// Shown when another folder has the same name.
+        public internal(set) var shownPath: String?
         public var id: String { path }
+        public var name: String { path.split(separator: "/").last.map(String.init) ?? path }
         public var isSelectable: Bool { !isExistingProject }
-        public var accessibilityLabel: String { "\(path), \(mark)" }
-        public var mark: String {
-            isExistingProject ? "already a project: open it to give it a new goal"
-                : (git ? "git repository" : "not a git repository")
+        public var accessibilityLabel: String { [name, shownPath, mark].compactMap { $0 }.joined(separator: ", ") }
+        /// Why it can't be started; nil when it can.
+        public var mark: String? {
+            isExistingProject ? "already a project: open it to give it a new goal" : git ? nil : "not a git repository"
         }
     }
 
@@ -40,11 +43,14 @@ public struct FactoryNewProjectForm: Equatable, Sendable {
         let candidates = (spaces?.spaces.map { ($0.path, $0.git) } ?? [])
             + (spaces?.folders.map { ($0.path, $0.git) } ?? [])
             + heads.compactMap { $0.folder.map { ($0, true) } }
-        folders = candidates.compactMap { path, git in
+        var folders: [FolderOption] = candidates.compactMap { path, git in
             let clean = Self.normalizePath(path)
             guard !clean.isEmpty, seen.insert(clean).inserted else { return nil }
             return FolderOption(path: clean, git: git, isExistingProject: existing.contains(clean))
         }
+        let names = Dictionary(grouping: folders, by: \.name)
+        for i in folders.indices where names[folders[i].name, default: []].count > 1 { folders[i].shownPath = folders[i].path }
+        self.folders = folders
         self.selectedFolder = selectedFolder.map(Self.normalizePath)?.nonEmpty
         let results = self.selectedFolder.flatMap { checks[$0] } ?? []
         problems = results.filter { $0.status == "fail" }
@@ -59,11 +65,8 @@ public struct FactoryNewProjectForm: Equatable, Sendable {
     public var folderToCheck: String? { hasFolder && hasGoal ? selectedFolder : nil }
     /// The daemon checks again at Start, so only a known problem turns it off.
     public var canStart: Bool { folderToCheck != nil && problems.isEmpty }
-    public var notGitMessage: String? {
-        selected?.isSelectable == true && selected?.git == false ? Self.notGitText : nil
-    }
     public var startHint: String {
-        if !hasFolder { return "Start turns on when a folder is picked." }
+        if !hasFolder { return selected?.isSelectable == true ? Self.notGitText : "Start turns on when a folder is picked." }
         if !hasGoal { return "Start turns on when you say what you want." }
         return problems.isEmpty ? "Starting runs agents on your model accounts. They use your quota."
             : "Start turns on when no check fails."

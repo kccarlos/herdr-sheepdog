@@ -1,6 +1,6 @@
 # 0022. The factory pages, drawn again
 
-Design record · Proposed on 2026-12-23, not built · Code claims checked against main at 1b2d7631e
+Design record · Implemented on 2026-12-23 in #1243, #1246 and #1247 · Code claims checked before the build, against main at 1b2d7631e
 
 The screens of [0016-factory-ui.md](0016-factory-ui.md) keep what they do. This record changes how they look: what needs the owner comes first, progress can be seen without reading, and the rare actions leave the page.
 Boards: `Fp…` on the [design canvas](https://claude.ai/artifact/1EmnSHAtmBAxcnkENsjwMP#artboard-FpBoard), at the end of its UI page. The export in [canvas/](canvas/README.md) follows when the design is accepted.

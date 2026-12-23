@@ -377,7 +377,9 @@ Tap **⋯ ▸ Settings** on a project's Board (running, stopped or finished). Th
 shows the settings that matter most, each with what it does, then the models for
 each role. **More settings** has the rest, and its folded **Engine** section has
 the factory's own timers and retries, which you rarely need. A setting you
-changed says so, with its default and **Back to the default**.
+changed says so, with its default and **Back to the default**; a value that is
+not allowed says why and has **Back to the default** too. Tap a role to change
+its models.
 
 Every change is read back to you first (**Save** or **Keep current**), never
 applied directly. When you propose a model list, Sheepdog checks that the role
