@@ -47,9 +47,14 @@ and Cloudflare, which runs it for you.
   `npm ci`, then the deploy command. If `git pull` stops because of
   `wrangler.toml`, run `git checkout wrangler.toml`, pull again and set your
   `PUBLIC_HOST` again before you deploy.
-- **On your own domain** instead of workers.dev, turn off Cloudflare's Browser
-  Integrity Check for the gateway's address. It can refuse Meta Muse with error
-  1010. We have not run one on its own domain yet.
+- **Error 403 with code 1010** comes from Cloudflare's Browser Integrity Check. It
+  refuses programs that call with a default user agent, such as Python's, as Meta
+  Muse first did. The gateway's log shows nothing. On workers.dev
+  [you cannot turn the check off](https://developers.cloudflare.com/waf/tools/browser-integrity-check/),
+  so the AI personal assistant must
+  [send another user agent](https://developers.cloudflare.com/support/troubleshooting/http-status-codes/cloudflare-1xxx-errors/error-1010/).
+  On a domain of your own in Cloudflare, you can turn it off for the gateway's host
+  only, with a configuration rule. We have not tried that yet.
 - **Pause** it: write a sentence in `PAUSED` in `wrangler.toml` and deploy. All
   requests are refused, and people read your sentence. Empty it and deploy to go on.
 - **Remove** it: first [disconnect](assistants.md#disconnect) each AI personal
