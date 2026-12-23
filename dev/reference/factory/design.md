@@ -1,6 +1,6 @@
 # Engine v2: design
 
-Design · Implemented (living) · Not verified since 2026-12-13
+Design · Implemented (living) · checked 2026-12-23 against internal/factory and cmd/sheepdog: sections 1 to 16 (rule, run and project tables, asks, reports, observers, launch, settings defaults, plan checks, surfaces, storage paths, test layers); not checked line by line: the storage commit rules S1 to S5, the recovery detail of section 15, the plan-review behaviour of 11.7, size figures; sections 0 and 17 are history, left as written
 
 2026-11-18. The new sheepdog-factory engine, designed from scratch. Companion files: [knowledge-base.md](knowledge-base.md) (what it must do), [critique.md](../../archive/engine-v2/critique.md) (what the old engine got wrong), [plan.md](../../archive/engine-v2/plan.md) (how to build it and cut over).
 
@@ -218,8 +218,8 @@ First match wins. "Waits on" is what the owner's surfaces show. Numbers are sett
 | N3 | marked `parked` | no run of this task is alive | the coordinator |
 | N4 | the PR was closed without merging, and no `retry` since | no reviewer runs; wake the coordinator once. The engine never reopens it, and never opens a second PR for a branch (section 9.4): a `retry` closes the attempt, and N11 starts a new one on a new branch | the coordinator |
 | N5 | something this task needs has failed `ensure_failures` times in a row, and no `retry` since | wake the coordinator once with what failed and its last words | the coordinator |
-| N6 | a recap is open (not decided, and not closed by the owner's override) | wake the coordinator once with the allowed choices; if the trigger is size, CI or time, tell the worker once to write its recap; no reviewer runs | the coordinator |
-| N7 | the tip or the PR head has `diverged` from `H`, or the PR head is ahead of `H` with changes the engine did not push | tell the worker once what happened and to restore the branch (a pull, when its tip is only behind). If it still holds at the worker's next turn end, wake the coordinator once, naming the way out: `say` to the worker, then `retry`. Never merge | the worker; then the coordinator |
+| N6 | a recap is open (not decided, and not closed by the owner's override) | wake the coordinator once with the allowed choices; if the trigger is size, CI or time, tell the worker once to stop (a recap written by the worker is not built); no reviewer runs | the coordinator |
+| N7 | the tip or the PR head has `diverged` from `H`, or the PR head is ahead of `H` with changes the engine did not push (not once the task is over `build_hours`: N14 takes it) | tell the worker once what happened and to restore the branch (a pull, when its tip is only behind). If it still holds at the worker's next turn end, or `checks_grace_minutes` after the tell with the worker not working, wake the coordinator once, naming the way out: `say` to the worker, then `retry`. Never merge | the worker; then the coordinator |
 | N8 | the worker reported "nothing to change" with a reason, and no ready report, `send-back` or `close` came after it | wake the coordinator once (it may `close` the task or send it back) | the coordinator |
 
 ### 4.2 Not started
@@ -227,7 +227,7 @@ First match wins. "Waits on" is what the owner's surfaces show. Numbers are sett
 | ID | If | Make sure of | Waits on |
 |---|---|---|---|
 | N9 | no open attempt; a dependency is not done, or was dropped | — | those tasks, by name |
-| N10 | no open attempt; the project is not running, the milestone is not open, the task is `unreviewed` (section 11.7), no slot is free, or no worker candidate resolves | — | the project, the milestone, the plan review, a slot, or quota (the first that fails) |
+| N10 | no open attempt; the project is not running, the milestone is not open (milestones are not built), the task is `unreviewed` (section 11.7), no slot is free, or no worker candidate resolves | — | the project, the milestone, the plan review, a slot, or quota (the first that fails) |
 | N11 | no open attempt | a new attempt: a worktree and branch from the fresh remote base (section 9.4) | the engine |
 
 ### 4.3 Limits
@@ -249,11 +249,11 @@ The row that opens a recap also stores its allowed choices. `continue` is allowe
 | N15 | an owner override covers `H`, and GitHub does not have `H` | `H` is pushed and one PR is open for the branch | the engine |
 | N16 | an owner override covers `H`, and the PR conflicts with the base | tell the worker once to fetch and merge the base, never rebase; the tell names `git fetch origin && git merge --no-edit origin/<base>`. The owner's result line says this task was not merged. (Resolving the conflict makes a new commit, which the override does not cover) | the worker |
 | N17 | an owner override covers `H`; a task it depends on is not done, or another merge of this project is in flight | — (overridden tasks merge one at a time, in dependency order) | those tasks |
-| N18 | an owner override covers `H`, a merge was asked for `H`, and the PR is still open | GitHub refused because the branch must be up to date: bring it up to date once (the result is a merge-only head, which the override still covers). Tries below `merge_tries`: ask again after the back-off. Otherwise wake the coordinator once with GitHub's reason, and say so in the owner's result line | GitHub; then the coordinator |
+| N18 | (not built, O27) an owner override covers `H`, a merge was asked for `H`, and the PR is still open | GitHub refused because the branch must be up to date: bring it up to date once (the result is a merge-only head, which the override still covers). Tries below `merge_tries`: ask again after the back-off. Otherwise wake the coordinator once with GitHub's reason, and say so in the owner's result line | GitHub; then the coordinator |
 | N19 | an owner override covers `H`, and the checks at `H` are no worse than the card showed (red merges only if the card showed red) | record the accept for `H` (by override, with what was waived); merge `H` (squash, pinned to `H`) | GitHub |
 | N19b | an owner override covers `H` (the checks turned worse than the card showed) | mark the override spent, and say so in the owner's result line: "not merged: checks got worse after the card was made" (when the card's line was already said, the log only). A spent override covers nothing, so from the next pass the task is on the normal rules (N33 tells the worker about the red check) | the engine |
 
-- The coordinator can open the card when the owner says so (it knows what is queued): `sheepdog factory ask --kind override --task A --task B`. The owner can also raise it without any agent, from the phone or with `sheepdog factory override` in a terminal that carries no run's token. A worker's or reviewer's terminal cannot raise it. Nobody but the owner can answer it.
+- The coordinator can open the card when the owner says so (it knows what is queued): `sheepdog factory ask --kind override --task A --task B`. Only the coordinator can raise it: raising one without any agent (phone, `/factory` or a tokenless CLI) is not built (17.4, O28). Nobody but the owner can answer it.
 - "Worse" is ordered: green, then running, then red; no checks and unreadable checks count as red. Checks that are running again because the engine itself updated the branch (N18) do not count as worse.
 - N19 and N19b hold only on an answered PR snapshot with `p.head` equal to `H` and GitHub reachable (section 7.3), so an unread snapshot or GitHub outage holds rather than spending the override.
 - **Owner result line (OR1–OR6, OF1–OF5).** Each answered-Yes override card produces at most one short result line, derived purely from existing records (`Ask` targets, `answered_at`, and `proof_id`, `Task.Done`/`After`/`LastRow`/terminal marks, `Attempt.Overrides`, `Attempt.Acts`, `Attempt.Closed`, `Covers`) with no new record, field or file; firing writes one done-once key in the existing `acts[]` ledger. The merge path marks the override `spent` at N2 in the same step as `done`, never at N19's merge ask. Per target in card order (first match wins, letting `att` be the attempt holding `override{head: C, proof_id}`): **OR1** `done` → `<task> merged` (grouped first as `<t1>, <t2> merged`); **OR2** matching override `spent` (and not `done`) → `<task> not merged: checks got worse after the card was made`; **OR3** `att` open and `N16` while `C` covers `H` or a `done` `tell_worker_conflict` act at a head covered by `C` at or after `answered_at` → `<task> not merged: conflict with base`; **OR4** `att` open and `C` no longer covers `H` (including O29) → `<task> not merged: newer commit`; **OR5** `att` absent or closed, ended without merge (N1), parked (N3), or `last_row` in N4/N5/N7 → `<task> not merged: stopped` (later N18: `GitHub refused`); **OR6** otherwise → `<task> waiting on <deps>` when `after[]` has unmet dependencies, else `<task> waiting` (one clause per task). At the end of each pass where task rows ran, the line fires once when (**OF2**) every target is settled, (**OF3**) every waiting target has an unmet dependency (`after[]` not `done`) and none of those dependencies is itself a waiting target of this card, or (**OF4**) `checks_grace_minutes` have elapsed since `answered_at`. Firing commits `override_result@<ask_id>` (`done`) to the first target's `Task.Acts` (**OF1** checks the whole ledger, not `SinceRetry`, preventing repeats across restarts, `Start`/`Stop`, and `retry`), writes one `log.jsonl` entry (`rule: OF2|OF3|OF4`, `decision: "override result"`, `why: <line>`, visible on `/factory` and `sheepdog factory log`), and emits a `Change{Kind: "override_result", Text}` that the supervisor (subscribed in `New`) delivers once to voice (`pushTagged` with empty `paneID` at `UrgencyIdle`, bypassing `chattiness`, leaving the current subject unchanged) and APNs (`KindDone`, `NeedsYou: false`, no card). The marker and log line are durable; voice and push are best effort (a dropped or unreceived `Change` is not retried; when voice is not connected the line may not be spoken, and APNs and `log.jsonl` cover that case). A target the line reported as waiting keeps its override; its later result is in the log and the digest, and is not spoken.
@@ -266,7 +266,7 @@ The row that opens a recap also stores its allowed choices. `continue` is allowe
 
 | ID | If | Make sure of | Waits on |
 |---|---|---|---|
-| N20 | the tip is ahead of `H`, `merge_only` | push it; `H` moves to the tip. No round | the engine |
+| N20 | the tip, or the open PR's head, is ahead of `H`, `merge_only` | `H` moves to it (N26 pushes a tip GitHub does not have). No round | the engine |
 | N21 | (from the evidence increment on) the newest evidence covering `H` has a check that failed or ran out of time, and no owner override covers `H` | tell the worker once: which check, and where its output is | the worker |
 | N22 | the ladder (section 4.6) says "fix" for `H` | tell the worker once: the findings file; or the coordinator's why; or, for a retro's bounded fix, the retro's majors and its one change, with `size_cap` set to lines now + `continue_lines` | the worker |
 | N23 | no ready report in this attempt, or the tip is ahead of `H` with `changes` (the worker is working) | — | the worker |
@@ -298,12 +298,12 @@ An episode is one worktree tip, one worker run and one count of messages given t
 |---|---|---|---|
 | N24 | the ladder says "recap" for `H`; the task is a split child of a task that already had a retro; and the owner has not answered N24 for this task | one owner ask (`asked_by: N24`) with fixed engine options `Drop` (recommended) and `Continue`: "drop it, or tell me how to go on?". No recap yet: there is one decider at a time. Exact `Drop` on N24 marks the task dropped | the owner |
 | N25 | the ladder says "recap" for `H` | open a recap, trigger `review` (allowed: split, new, drop), with the owner's words when N24 came first | the coordinator |
-| N26 | GitHub does not have `H` (no open PR for this attempt, or the PR head is behind `H`) | `H` is pushed and one PR is open for the branch (section 9.4) | the engine |
+| N26 | GitHub does not have `H` (no open PR for this attempt, or the PR head is behind `H`) | `H` is pushed and one PR is open for the branch (section 9.4). A PR of the branch that targets another base is left alone and the coordinator is woken | the engine |
 | N27 | (from the evidence increment on) no evidence covers `H`, and no owner override covers `H` | the task's checks run at `H` (section 11.6) | the engine |
 | N28 | the ladder says "retro" for `H` | a retro run for `H` (a first retro, or the delta check of a bounded fix; shares the review run slot with `kind: retro`, submits via `sheepdog factory report retro`, section 7.2, and uses N29's idle nudge and `review_minutes` limit) | the retro reviewer |
 | N29 | the ladder says "review" for `H` | a reviewer run for that round at `H` (section 4.8); it submits its verdict via `sheepdog factory report review` (RV1–RV8, section 7.2); if it goes idle with no accepted round and no background job of its own younger than `background_job_minutes`: one nudge telling it to run the command, then stop it; a run older than `review_minutes` is stopped | the reviewer |
 
-Gap (N29 background jobs): herdr-core does not yet report a run's background jobs, so `background_job_minutes` and the young-background-job hold are not shipped yet; an idle reviewer with no accepted round is nudged once and then stopped.
+Gap (background jobs, N29, N39, N42): herdr-core does not yet report a run's background jobs, so `background_job_minutes` and the young-background-job holds are not shipped yet; an idle reviewer with no accepted round is nudged once and then stopped.
 
 Red checks while a review runs are not acted on. Telling the worker at once would move the head under the reviewer; N33 acts when the review has passed.
 
@@ -314,7 +314,7 @@ Red checks while a review runs are not acted on. Telling the worker at once woul
 | ID | If | Answer |
 |---|---|---|
 | L1 | an owner override covers `H` | passed (the owner chose to skip review for that commit) |
-| L2 | this attempt's newest retro verdict is REDESIGN, or has low confidence, and no recap was decided since | recap |
+| L2 | this attempt's newest retro verdict is REDESIGN (a low-confidence verdict is not built), and no recap was decided since (in L2 and L3 a `continue` or `override` decision does not count) | recap |
 | L3 | this attempt's newest retro verdict is FIX, an earlier retro in this attempt is also FIX (or a ready report came after it, no retro covers `H`, and the retro failed to run or is unavailable), and no recap was decided since | recap |
 | L4 | this attempt's newest retro verdict is FIX, and no ready report came after it | fix (the bounded fix) |
 | L5 | this attempt's newest retro verdict is FIX, a ready report came after it, and no retro record covers `H` | retro (the delta check) |
@@ -347,28 +347,28 @@ The same loop at four levels, for reading:
 
 ### 4.7 Landing
 
-Reached only when the ladder says "passed" for `H`. `p` is the latest PR snapshot (section 7.3).
+Reached only when the ladder says "passed" for `H`. `p` is the latest PR snapshot (section 7.3). N38 is matched before N36 (the table lists it by number). A merge queue is not built: the engine does not detect one, so read the "merge queue" conditions below as absent.
 
 | ID | If | Make sure of | Waits on |
 |---|---|---|---|
 | N30 | an owner gate applies to this task (the setting `design_gate` for a design task, or the plan field `gate: owner`), the owner's latest N31 gate answer at a commit in this attempt is `Hold` (not superseded by a covering `Merge`), and no recap was decided since | open a recap, trigger `owner_no` (allowed: split, new, drop), with the owner's words | the coordinator |
 | N31 | an open owner ask names this task, or an owner gate applies and no N31 `Merge` answer covers `H` | when no owner ask is open for the task, open the N31 gate ask (`asked_by: N31`) naming `H` with fixed engine options `Merge` (recommended) and `Hold` | the owner |
 | N32 | conflict with the base | tell the worker once to fetch and merge the base, never rebase; the tell names `git fetch origin && git merge --no-edit origin/<base>` | the worker |
-| N33 | checks red at `H`, and the PR is not behind, or `H` is already a base-merge head and the base is not red (a behind PR holds at N38 while the base is red, and is otherwise updated once first, N40) | re-runs used for `H` below `flake_reruns`: re-run the failed jobs once, never on a behind PR (a re-run repeats the old merge and the old workflow files; a check that turns green by itself costs no round; set `flake_reruns` to 0 to never re-run a red check). Otherwise tell the worker once per failing run ("pull first" if the engine updated the branch) | CI; then the worker |
-| N34 | checks stopped (cancelled from outside, or a job hit its own time limit), and the PR is not behind, or `H` is already a base-merge head and the base is not red (a behind PR holds at N38 while the base is red, and is otherwise updated once first, N40) | cancelled from outside with re-runs left, never on a behind PR (a re-run repeats the old merge and the old workflow files): re-run. Otherwise (and always for a job's own time limit): wake the coordinator once | CI; then the coordinator |
+| N33 | checks red at `H`, and the PR is not behind, or `H` is already a base-merge head and the base is not red (a behind PR holds at N38 while the base is red, and is otherwise updated once first, N40) | re-runs used for that failing run at `H` below `flake_reruns`: re-run the failed jobs once, never on a behind PR (a re-run repeats the old merge and the old workflow files; a check that turns green by itself costs no round; set `flake_reruns` to 0 to never re-run a red check). Otherwise tell the worker once per failing run ("pull first" if the engine updated the branch) | CI; then the worker |
+| N34 | checks stopped (cancelled from outside, a job hit its own time limit, or a cancel whose cause could not be read), and the PR is not behind, or `H` is already a base-merge head and the base is not red (a behind PR holds at N38 while the base is red, and is otherwise updated once first, N40) | cancelled from outside with re-runs left, never on a behind PR (a re-run repeats the old merge and the old workflow files): re-run. Otherwise (and always for a job's own time limit or an unread cause): wake the coordinator once | CI; then the coordinator |
 | N35 | no checks, past `checks_grace_minutes` | dispatch not used for `H`: dispatch the `dispatch_workflow` setting's workflow if it is set and exists at `H` (else skip to the wake). Dispatched less than `checks_grace_minutes` ago: wait. Otherwise wake the coordinator once, naming the ways out: a change that makes a workflow run for this PR, the owner's override (section 4.3b), or drop. "No checks" is never green. Doctor refuses the start of a repo with no PR workflow, and warns when path filters can leave a PR with none | CI; then the coordinator |
-| N36 | checks pending, unreadable, or absent within `checks_grace_minutes`; or mergeable unknown | — (when checks are proven `pending` on the current head `H` for `ci_stalled_minutes`, raise the alert `ci_stalled` once for `H` and wake the coordinator once per `H`; clear `ci_stalled` when checks on `H` complete or `H` changes, so a new head starts a new episode only if its checks also stay pending for `ci_stalled_minutes`) | CI |
+| N36 | checks pending, unreadable, or absent within `checks_grace_minutes`; or mergeable unknown | — (an override that covers `H` also waits here for a readable snapshot; behind-the-base still unknown after `checks_grace_minutes` wakes the coordinator once; when checks are proven `pending` on the current head `H` for `ci_stalled_minutes`, raise the alert `ci_stalled` once for `H` and wake the coordinator once per `H`; clear `ci_stalled` when checks on `H` complete or `H` changes, so a new head starts a new episode only if its checks also stay pending for `ci_stalled_minutes`) | CI |
 | N37 | GitHub requires an approving review | wake the coordinator once. Nobody in the factory can give the approval; doctor lists the repo setting at start, and review comments on the PR are passed to the worker as a file | a GitHub approval |
 | N38 | the base is red (7.3), and the PR is behind or the comparison is unknown | — until the base has been red for `main_red_minutes`. Then, once: tell the worker of the oldest task held here to fetch and merge the base into its branch (the tell names `git fetch origin && git merge --no-edit origin/<base>`) and say ready (N20 or a normal round follows; a PR that is no longer behind may merge and so repair the base), and wake the coordinator with that way out named | the base branch; then the worker |
 | N39 | the worker run is `working`, or its last turn left a background job younger than `background_job_minutes` | — (it may be about to commit, and a merge would end its job; a stray turn does not undo a pass) | the worker |
 | N40 | behind the base, no merge queue | update not asked for `H`: bring the branch up to date with a merge commit (the snapshot's new head moves `H`). Asked less than `checks_grace_minutes` ago: wait. Otherwise it is a failed try (section 8) | GitHub |
-| N41 | a merge was asked for `H`, the PR is still open, and it is not behind the base (or a merge queue is on) | in the merge queue: wait. Tries below `merge_tries`: ask again after the back-off. Otherwise wake the coordinator once with GitHub's reason. (A merge call's own failure is not counted by section 8; only this row counts merge tries.) Built so far: no automatic second ask; still open after `checks_grace_minutes`, wake the coordinator once, whose `task retry` asks again | GitHub; then the coordinator |
-| N42 | **all of:** the ladder says passed; (from the evidence increment on) evidence covers `H` with every outcome passing or marked manual and judged by the reviewer; `p.head` is `H`; GitHub is reachable; checks green; mergeable; not behind (or a merge queue is on); no open owner ask names the task; the worker run is not `working` and has left no young background job | record the accept for `H`; merge `H` (squash, pinned to `H`) | GitHub |
+| N41 | a merge was asked for `H`, the PR is still open, and it is not behind the base (or a merge queue is on) | wait; still open after `checks_grace_minutes`, wake the coordinator once, whose `task retry` asks again. This is after GitHub accepted the merge call; a refused call is retried by N42 or N19 with back-off, and N5 then wakes the coordinator. (Not built for an accepted call: counting merge tries, `merge_tries`, asking again by itself, and GitHub's reason in the wake) | GitHub; then the coordinator |
+| N42 | **all of:** the ladder says passed; (from the evidence increment on) evidence covers `H` with every outcome passing or marked manual and judged by the reviewer; `p.head` is `H`; GitHub is reachable; the worktree tip is `H` or behind it by merges only; checks green; mergeable; no required approval is missing; not behind (or a merge queue is on); no open owner ask names the task; the worker run is not `working` (the young-background-job hold is not built) | record the accept for `H`; merge `H` (squash, pinned to `H`) | GitHub |
 | N43 | none of the above | wake the coordinator once per stall, keyed by `H` and the facts no row matched: "no rule matched", with the facts. Nothing else is done. (While a slice has not built a row yet, that row's cases land here) | the coordinator |
 
 The merge call's result is never trusted. Only a snapshot that says merged ends the task (N2).
 
-`Cleanup` (part of N1) is a chain of small steps, each safe to repeat: tell the task's runs "merged" and stop them, the whole process group, and check nothing is left; delete the remote branch (never as part of the merge call); fast-forward the local base; remove the worktree only if it is clean and no terminal is inside; delete the local branch only if its tip is in the base. A step that cannot finish (a dirty worktree) is tried again by later passes and listed by doctor; the task is already done.
+`Cleanup` (part of N1) is a chain of small steps, each safe to repeat: stop the task's runs; for a merged task, delete the remote branch (never as part of the merge call); close the open PR of a dropped or split task with a note; remove the worktree only if it is clean and no terminal is inside. A step that fails is tried again by later passes; a worktree that is kept (dirty, or a terminal inside) is logged and the step counts as done. Telling the runs "merged", fast-forwarding the local base and deleting the local branch are not built (the sweep reports leftover `task/*` branches).
 
 ### 4.8 Making sure a run is alive
 
@@ -381,13 +381,13 @@ A row that needs a run (worker, reviewer, retro) names it by role, round and com
 | the engine itself stopped the last run (a park, a changed request, a round made void by a moved tip; a touched worktree is the no-valid-report row below) | start again (resume for a worker); not counted as a restart |
 | none yet | start fresh |
 | ended on a usage limit, or no candidate resolves because of quota | the next candidate that resolves starts with a handoff; if none, wait for the soonest pool reset (the task waits on quota). A run that ended on a usage limit makes its pool unusable until that pool's reset time, whatever the reading says. Not a failure, for any role |
-| the owner quit it in its terminal | do not restart; wake the coordinator once. Its `retry` restarts the run |
-| signed out | add an at-the-Mac item; the next candidate that resolves starts with a handoff; if none, wait until doctor sees it signed in |
-| reviewer or retro with no valid report (a verdict read from a touched worktree is none, section 7.2) | start again with the next reviewer candidate while tries are below `reviewer_retries`; then it counts as a failure (N5). Slice 1 marks the round's start act failed instead, so only an owner start tries the round again |
+| the owner quit it in its terminal (not built: there is no such run result, so it is any other end) | do not restart; wake the coordinator once. Its `retry` restarts the run |
+| signed out | not built for workers, reviewers and retros: it counts as a failure and wakes the coordinator. (The coordinator's own sign-out raises the `agents_down` alert, section 6) |
+| reviewer or retro with no valid report (a verdict read from a touched worktree is none, section 7.2) | start again with the next reviewer candidate while tries are below `reviewer_retries`; then it counts as a failure (N5) |
 | worker, any other end, restarts below `worker_restarts` | wait until backoff has passed and a slot is free, then resume the session if it is resumable and on the same CLI, else start with a handoff |
 | otherwise | it counts as a failure (N5) |
 
-Starting or restarting a worker needs a free slot, like a first start (N10); without one it waits. A run that ends `signed_out` while the CLI's own sign-in check passes counts as a restart, so it cannot loop.
+Starting or restarting a worker needs a free slot, like a first start (N10); without one it waits. (Not built: counting a `signed_out` end as a restart when the CLI's own sign-in check passes.)
 
 A start first delivers the messages held for that run (findings a dead worker never received).
 
@@ -402,9 +402,9 @@ Each is a record, accepted by the table in section 7.2. The rules above then lan
 | `park`, `unpark` | mark | N3 |
 | `drop` (with a why) | mark | N1. Tasks that depend on it then wait at N9 "depends on dropped SDF-n" until the plan is amended. Nothing is unblocked silently |
 | `close` (only after a "nothing to change" report) | mark | N1, with nothing to merge |
-| `retry` | an act that resets failure, restart, reviewer-try and merge-try counts, closes an attempt whose PR was closed (N4), and allows a run the owner quit to start again. Slice 1 has no `retry`: the owner starting the project again clears every failed act, a failed merge or cleanup act included | N5 and N4 no longer hold |
+| `retry` | an act that resets failure, restart and reviewer-try counts and closes an attempt whose PR was closed or targets another base; refused `nothing_to_retry` when the task is not at N4, N5, N7 or such a PR | N5, N4 and N7's wake no longer hold |
 | `send-back` (with a why) | a round-like record "changes" from the coordinator | N22 |
-| `say` (with a why) | message delivered to the live worker, or held for the next worker | refused when the worker is stopped and no row will start it; use `send-back` |
+| `say` (with a why) | message delivered to the live worker, or held for the next worker | refused `no_worker` when the worker is stopped and no row will start it; use `send-back` |
 | recap decision: `continue` | closes the recap; raises `size_cap` to lines now + `continue_lines`, and never lowers it | N23 |
 | recap decision: `split` (children pass the plan checks) | mark `split`; children carry `split_from` and the retro's worker change; dependants move to the children | N1 |
 | recap decision: `new` (the brief was amended since the recap opened) | closes the attempt and its PR (with a note); the old branch is kept | N11 |
@@ -414,7 +414,7 @@ Each is a record, accepted by the table in section 7.2. The rules above then lan
 
 ### 4.10 Scheduling
 
-There is no queue. N10's "a slot is free" is decided by one pure function over all tasks whose matching row asks for a start (a new attempt, or a worker start or restart), in this order: a task the owner just answered (a gated owner ask answered after the task's last slot grant, or before its first slot), then `priority: urgent`, then a task with an open attempt, then the critical path, then oldest. One slot beyond `max_running` may be used by a task the owner just answered or an urgent one. A milestone is open when every earlier milestone is done and its gate task (section 11.4) is done.
+There is no queue. N10's "a slot is free" is decided by one pure function over all tasks whose matching row asks for a start (a new attempt, or a worker start or restart), in this order: a task the owner just answered (a gated owner ask answered after the task's last slot grant, or before its first slot), then `priority: urgent`, then a task with an open attempt, then the critical path, then oldest. One slot beyond `max_running` may be used by a task the owner just answered or an urgent one. (Milestones and their gate tasks are not built.)
 
 For each start that gets no slot, one idle worker is stopped when its task, matched as the stop would leave it, is at a `ci` or `owner_gate` row that asks nothing and has no open ask from its worker; oldest task first, and only when the stops free a slot under `max_running`. The run ends `stopped`: a later restart resumes and is not counted. The slot is granted on the next pass. A stop that fails is tried again and is not a failure of the task (section 8); a stop that cannot be recorded is read as an exit on the next pass and counts. A task idle at a blocked row, or whose worker has an open ask, keeps its slot: a start behind it waits for the coordinator or the owner.
 
@@ -426,17 +426,17 @@ For each start that gets no slot, one idle worker is stopped when its task, matc
 |---|---|---|
 | any, with an open gated owner ask on the task (even a done task) | `owner_answer` or `owner_gate` | the question |
 | N1, N2 | `done` | — |
-| N3–N8, N12–N14, N25, N30, N43, and N18, N34, N35, N41 once they wait on the coordinator | `blocked_or_failed` | the rule's reason and who it waits on |
-| N33–N38, N40–N42 | `ci` | "Waiting on CI, 18 min" |
-| N15, N18, N19 | `ci` | "Merging now, by your override" |
+| N3–N8, N12–N14, N25, N30, N43, and a task whose worker failed for good | `blocked_or_failed` | "At size recap, waiting on the coordinator", "Parked, waiting on the coordinator", or who it waits on |
+| N33–N38, N40–N42 | `ci` (also when the row has woken the coordinator) | "Waiting on CI and merge" (N36, N40–N42), else "Waiting on …" with who the row waits on |
+| N15, N19 | `ci` | "Merging now, by your override" |
 | N19b | `ci` | "Not merged: checks got worse after the override card was made" |
 | N9, N17 | `waiting_on_dep` | "After SDF-53" |
 | N10, N11 | `queued` | the first failing reason |
 | any row that asks for a start, with no slot free | the row's stage | "no slot is free" |
-| N23 with the worker idle | `idle` | — |
-| N16, N20–N23, N26–N29, N32, N39 | `working` | "Working · model · round 1 of 2", "Checking 3 outcomes" |
+| N23 with the worker idle (the `idle` stage is not built) | `working` | — |
+| N16, N20–N23, N26–N29, N32, N39 | `working` | "In review round 2", "In retro", "Worker is working" or "Waiting on …" |
 
-Stage is a field of each task row; `GraphViewOf`, `StatusViewOf` and `ProjectsView` emit `owner_gate` (for an open `gate` ask) or `owner_answer` (for any other open gated owner ask, even on an ended task) with the ask's question as the why line (rendered at the top of `/factory` above `blocked_or_failed`, slice 9 #777), otherwise read the stage from the task's last matched row (with ended and parked taking precedence, `HoldWhy` winning over row-id cases, and a stored-state fallback only before any row has matched), share the same why line, and do not yet emit `idle` (N23 with an idle worker). Until slice 12 brings `retros[]`, N24 reads a minimal `had_retro` mark on `split_from`.
+Stage is a field of each task row; `GraphViewOf`, `StatusViewOf` and `ProjectsView` emit `owner_gate` (for an open `gate` ask) or `owner_answer` (for any other open gated owner ask, even on an ended task) with the ask's question as the why line (rendered at the top of `/factory` above `blocked_or_failed`, slice 9 #777), otherwise read the stage from the task's last matched row (with ended and parked taking precedence, `HoldWhy` winning over row-id cases, and a stored-state fallback only before any row has matched), share the same why line, and do not yet emit `idle` (N23 with an idle worker). N24 reads whether the split parent has a retro record.
 
 ## 5. The run table
 
@@ -447,10 +447,10 @@ Runs are driven by events, so this is a transition table. Every cell is written;
 | Event | From |
 |---|---|
 | `launched`, `launch_failed` | the start executor |
-| `screen` | start watcher: the adapter's class for a screen with no status yet |
+| `screen` | the class of the run's screen text (trust, confirm, signed out, usage limit) |
 | `status` | hc: idle, working, done, blocked (permission, question, auth), error |
-| `activity` | process observer: new output, or a child process started or ended |
-| `exit`, `lost` | hc: the program ended (with "the owner quit it" when the owner's keys ended it); hc says the terminal does not exist |
+| `activity` | a change in the run's screen text (below); child processes are not watched |
+| `exit`, `lost` | hc: the program ended (telling that the owner quit it is not built); hc says the terminal does not exist |
 | `deliver` | the engine has a message for this run (may be urgent) |
 | `stop` | the engine |
 | `pool_floor` | pools observer: this run's pool reached the floor |
@@ -464,21 +464,21 @@ Runs are driven by events, so this is a transition table. Every cell is written;
 | R4 | `starting` | `screen` | signed out | `ended(signed_out)` | stop it |
 | R5 | `starting` | `screen` | usage limit | `ended(quota)` | stop it |
 | R6 | `starting` | `screen` | — | same | — |
-| R7 | `starting` | `status` | idle; the first prompt is typed, and not sent yet; no trust, confirm or first-run screen is up | `working` | send the first prompt |
+| R7 | (not built: every launch gives the first prompt on the command line) `starting` | `status` | idle; the first prompt is typed, and not sent yet; no trust, confirm or first-run screen is up | `working` | send the first prompt |
 | R8 | `starting` | `status` | working | `working` | — |
 | R9 | `starting` | `status` | idle or done (or error on a non-reviewer/retro run), with the first prompt already given on the command line | `working` | — (R20 then decides whether it is idle) |
 | R10 | `starting` | `status` | any status other than blocked or error (those are R14–R16) | same | — (does not count as a usable status for R11) |
-| R11 | `starting` | `tick` | older than `start_minutes` and no usable status was ever reported | `ended(blank)` (or `ended(stuck)` on a start dialog) | stop it. Two blank starts in a row run the volume probe (section 6) |
+| R11 | `starting` | `tick` | older than `start_minutes` and no usable status was ever reported | `ended(blank)` (or `ended(stuck)` on a start dialog) | stop it (running the volume probe after two blank starts in a row is not built; section 6 probes on its own) |
 | R12 | `starting` | `tick`, `activity` | — | same | — |
-| R13 | `starting`, `working` | `exit` | a resume, within `start_minutes` | `ended(resume_failed)` | the session is marked not resumable |
+| R13 | `starting`, `working` | `exit` | a resume, within `start_minutes`, not ended by a kill | `ended(resume_failed)` | the session is marked not resumable |
 | R14 | `starting`, `working` | `status` | blocked, kind auth, on a run older than `start_minutes` (a brief sign-in prompt at start is R15) | `ended(signed_out)` | stop it |
 | R15 | `starting`, `working` | `status` | blocked | `blocked` | keep the question and the time as facts. What happens next is R29; nobody is woken yet |
 | R16 | `starting`, `working` | `status` | error, on a reviewer or retro run | `ended(error)` | stop it |
 | R17 | `working` | `status` | — | same | keep the status and its time |
-| R18 | `working` | `tick` | status idle or done (or error) for `idle_grace_seconds`; a held message exists | same | send the next held message; the idle time starts again from the send |
+| R18 | `working`, `idle` | `tick` | the run is `idle`, or its status is idle or done (or error) for `idle_grace_seconds`; a held message exists and no handoff was sent | `working` | send the next held message; the idle time starts again from the send |
 | R19 | `working` | `tick` | status idle or done for `idle_grace_seconds`, and the screen is the adapter's usage-limit class | `ended(quota)` | stop it |
-| R20 | `working` | `tick` | status idle or done (or error) for `idle_grace_seconds` | `idle` | reviewer and retro verdicts arrive via `report review` / `report retro` (section 7.2, except Codex reviewers pending S-REV-2). Any role: the turn number, background jobs and their age become facts |
-| R21 | `working` | `tick` | no output and no child activity for `quiet_minutes`; not interrupted yet | same | interrupt once; wait `interrupt_seconds` |
+| R20 | `working` | `tick` | status idle or done (or error) for `idle_grace_seconds` | `idle` | reviewer and retro verdicts arrive via `report review` / `report retro` (section 7.2); a Codex reviewer ends its reply with a `<report>` tag instead. Any role: the turn number becomes a fact (background jobs are not built) |
+| R21 | `working` | `tick` | no screen change for `quiet_minutes`; not interrupted yet | same | interrupt once; wait `interrupt_seconds` |
 | R22 | `working` | `tick` | still quiet after the interrupt | `ended(stuck)` | stop it |
 | R23 | `working` | `tick`, `activity` | — | same | — |
 | R24 | `idle` | `deliver` | — | `working` | send the message |
@@ -490,7 +490,7 @@ Runs are driven by events, so this is a transition table. Every cell is written;
 | R30 | `idle`, `blocked` | `status`, `tick`, `activity`, `screen`, `launched`, `launch_failed` | — | same | — |
 | R31 | `starting`, `working`, `idle`, `blocked` | `pool_floor` | worker or designer | same | urgent deliver: "write your handoff and stop"; stop it with result `quota` when it next goes idle, or after `handoff_minutes`, whichever is first |
 | R32 | `starting`, `working`, `idle`, `blocked` | `pool_floor` | — | same | — |
-| R33 | `starting`, `working`, `idle`, `blocked` | `exit`, `lost` | — | `ended(exited / lost)` | remove a leftover terminal; note whether it is resumable and whether the owner quit it; held messages go back to the task or project |
+| R33 | `starting`, `working`, `idle`, `blocked` | `exit`, `lost` | — | `ended(exited / lost)` | remove a leftover terminal; note whether it is resumable (and whether the owner quit it: not built); held messages go back to the task or project |
 | R34 | `starting`, `working`, `idle`, `blocked` | `stop` | — | `ended(stopped)` | end the terminal's whole process group and check nothing is left |
 | R35 | `working` | `launched`, `launch_failed`, `screen` | — | same | — |
 | R36 | `ended` | `deliver` | — | same | refuse `run_ended` (the message goes back to the task or project, whose rules restart the run; the log says held, not told) |
@@ -508,7 +508,7 @@ The matrix (row ids; every cell filled):
 |---|---|---|---|---|---|---|---|---|---|
 | `starting` | R1 / R2 | R3–R6 | R7–R10, R14–R16 | R12 | R11, R12 | R13, R33 | R26 | R34 | R31, R32 |
 | `working` | R35 | R35 | R14–R17 | R23 | R18–R23 (with R19) | R13, R33 | R25, R26 | R34 | R31, R32 |
-| `idle` | R30 | R30 | R27, R30 | R30 | R30 | R33 | R24 | R34 | R31, R32 |
+| `idle` | R30 | R30 | R27, R30 | R30 | R18, R30 | R33 | R24 | R34 | R31, R32 |
 | `blocked` | R30 | R30 | R27, R28, R30 | R30 | R29, R30 | R33 | R26 | R34 | R31, R32 |
 | `ended` | R37 | R37 | R37 | R37 | R37 | R37 | R36 | R37 | R37 |
 
@@ -522,7 +522,7 @@ The matrix (row ids; every cell filled):
 
 ## 6. The project rules
 
-First match wins.
+First match wins, in the order J15, J3, J4, J5, J10, J6, J7, J8, J9, J12, J13, J16, J14 (J1 and J2 are checked before the table; J11 is not built). The table below is not sorted by that order.
 
 | ID | If | Make sure of | Shown as |
 |---|---|---|---|
@@ -530,14 +530,14 @@ First match wins.
 | J2 | never started, or stopped by the owner | no run of this project is alive; the plan and tasks are kept | "Stopped by you" |
 | J15 | a plan reviewer run still has a terminal, and its report was accepted; or it is in flight and gone, or idle with no accepted report, or older than `review_minutes`, or no task it reviews is left | stop the terminal (a stop that fails is tried again and changes nothing else). After an accepted report that is all. Otherwise, in one commit, the review is recorded `unavailable` with the reason and the plan is accepted as it stands (section 11.7). No nudge, no second try | as before |
 | J3 | a stopping alert is active (`no_pool`, `disk`, `consent_prompt`) and no coordinator run is alive | nothing starts (every new start and restart is held; tasks wait at N10) | "Stopped", with the fix |
-| J4 | a plan exists, every milestone is done, no task is open, the owner has given no unhandled new goal since, and no wake is still to be delivered | held wakes are delivered first (by a live coordinator through J12, or by the one J7 starts); each `start` with a new goal (including the first `start`) bumps a persisted goal generation (`GoalGen`), and when a previous goal and an existing plan are present it marks `new_goal` and queues or replaces a held `new_goal` wake carrying that generation (before any task exists, a live coordinator, or a `new_goal` wake already held, gets the same; with neither, the new goal is simply in the next coordinator's first prompt; legacy states loaded with `new_goal: true` and `goal_gen: 0` upgrade once in `LoadState` to a nonzero `GoalGen` with the persisted goal queued and any unversioned held `new_goal` wake dropped); `new_goal` clears only on evidence tied to the current nonzero `GoalGen` (`NewGoalSettled`): (a) a non-split task added after `NewGoalTasks` (clears immediately while the new open task keeps J4 blocked), (b) a qualifying coordinator command recorded at `GoalGen` (`plan apply`, non-split `plan amend` task add, `task drop`, `recap decide drop`, or `task close`) once no `new_goal` wake is held and no coordinator turn is active, (c) a confirmed `new_goal` wake reply through J12 carrying the current nonzero `GoalGen` (not on an `error` turn or while a newer `new_goal` wake is held), or owner stop — never from idle status and empty wake lists alone, or from a zero generation, unversioned wake, or earlier-generation command or wake; J4 keeps its active-turn (`PhaseIdle`) and pending-wake guards before the final journal entry, stopping the coordinator, and recording the project finished. From then on a held wake starts nothing and the base observer holds none (it still clears its alerts). Only `start` ends that: a new goal reopens, and a repeated goal starts a coordinator only if wakes are held | "Finished" |
+| J4 | a plan exists, every milestone is done (milestones are not built), no task is open, the owner has given no unhandled new goal since, and no wake is still to be delivered | held wakes are delivered first (by a live coordinator through J12, or by the one J7 starts); each `start` with a new goal (including the first `start`) bumps a persisted goal generation (`GoalGen`), and when a previous goal and an existing plan are present it marks `new_goal` and queues or replaces a held `new_goal` wake carrying that generation (before any task exists, a live coordinator, or a `new_goal` wake already held, gets the same; with neither, the new goal is simply in the next coordinator's first prompt; legacy states loaded with `new_goal: true` and `goal_gen: 0` upgrade once in `LoadState` to a nonzero `GoalGen` with the persisted goal queued and any unversioned held `new_goal` wake dropped); `new_goal` clears only on evidence tied to the current nonzero `GoalGen` (`NewGoalSettled`): (a) a non-split task added after `NewGoalTasks` (clears immediately while the new open task keeps J4 blocked), (b) a qualifying coordinator command recorded at `GoalGen` (`plan apply`, non-split `plan amend` task add, `task drop`, `recap decide drop`, or `task close`) once no `new_goal` wake is held and no coordinator turn is active, (c) a confirmed `new_goal` wake reply through J12 carrying the current nonzero `GoalGen` (not on an `error` turn or while a newer `new_goal` wake is held), or owner stop — never from idle status and empty wake lists alone, or from a zero generation, unversioned wake, or earlier-generation command or wake; J4 keeps its active-turn (`PhaseIdle`) and pending-wake guards before the final journal entry, stopping the coordinator, and recording the project finished. From then on a held wake starts nothing and the base observer holds none (it still clears its alerts). Only `start` ends that: a new goal reopens, and a repeated goal starts a coordinator only if wakes are held | "Finished" |
 | J5 | the coordinator role is held on sign-out (no configured coordinator candidate has a positive sign-in check) | the alert `agents_down` with the at-the-Mac fix; recheck sign-in on schedule even with no run; use another coordinator candidate only if configured and positively signed in; hold until a positive check for the held candidate or a completed coordinator turn | running |
 | J6 | no coordinator run is alive; a start is not allowed yet (`coordinator_gap_minutes`, `coordinator_starts_per_hour`) | wait; raise `agents_down` if the hourly limit is the reason | running |
 | J7 | no coordinator run is alive | start one: fresh with the goal if there is no plan (it greets the owner and plans only on their start: [0016-factory-ui.md](../../design/0016-factory-ui.md) section 4), else with a handoff built from the store; held wakes (including a pending `new_goal` wake carrying the current `GoalGen`) are kept for J12 once idle | "Planning" with no plan, else running |
 | J8 | the coordinator reported an error at the end of a turn | first time: tell it to go on. Again within `quiet_minutes`: stop it (J7 follows) | running |
 | J9 | wakes were delivered, no coordinator turn followed for `coordinator_silent_minutes`, and no stopping alert is active | stop it (J7 follows); the second time in a row, raise `agents_down` | running |
 | J10 | the coordinator's run ended as `stuck` at a dialog (R29) | J7 restarts it. The second time in a row, tell the owner (the one coordinator event that speaks) and raise `agents_down` | running |
-| J11 | a rotation is due (`rotate_after_hours`, `rotate_after_turns`, or the template changed), the coordinator is idle, and no stopping alert is active | ask it for the journal entry; when written, or after `handoff_minutes`: write the fact part, stop the run (J7 follows) | running |
+| J11 | (not built: coordinator rotation, slice 13, parked) a rotation is due (`rotate_after_hours`, `rotate_after_turns`, or the template changed), the coordinator is idle, and no stopping alert is active | ask it for the journal entry; when written, or after `handoff_minutes`: write the fact part, stop the run (J7 follows) | running |
 | J12 | wakes are held and the coordinator is idle | deliver up to 20 as one batch and keep the rest held; a newer goal replaces any held `new_goal` wake in place with the new `GoalGen` and a fresh retry budget; retry an unconfirmed batch once and clear `new_goal` on wake confirmation only when the confirmed batch carries `new_goal` for the current `GoalGen`, never on a stale generation or exhausted unconfirmed retry; when `project:new_goal` is exhausted, J12 logs the exhaustion and recovery action in the project log; recover via "New goal → give it the same goal" (an explicit same-goal `start` queues a fresh `new_goal` wake for the current `GoalGen`, whereas Stop → Resume clears `new_goal` and does not redeliver) | running |
 | J13 | no wake for `heartbeat_minutes`, the coordinator is idle, and a task has not ended or a new goal waits | a heartbeat wake | running |
 | J16 | no plan reviewer run is in flight, and either: no finding of the newest plan review is open, and a task that has not ended is `unreviewed` or the newest review has a `changes` verdict and is not yet accepted; or a finding has been open for twice `heartbeat_minutes` since the verdict | a finding open that long: the open findings are closed as `unanswered`, one log line says so, and the plan is accepted. Else, an `unreviewed` task is left, `plan_review_rounds` is 1, the newest review is closed and a plan reviewer candidate resolves: once the coordinator is idle (so a plan it is still amending is reviewed once), start a plan reviewer run for the `unreviewed` tasks. Otherwise accept: the reviewed tasks lose `unreviewed`; when no run reported (`plan_review_rounds` is 0 now, or no candidate resolves, out of quota included) one record with verdict `unavailable` says why | running |
@@ -547,7 +547,7 @@ J15 sits above J3 and J4 and matches for one pass only, so a plan reviewer never
 
 At the finish every open ask is cancelled, a coordinator's open question included: it is not waited for.
 
-**Project states (slice 14, 10.1 SE11).** A project is in exactly one state, and the view carries it as one field. The table holds on every door (page, CLI, voice). The two bold cells change today's code, which clears `finished` on every start and every stop, so that a same-goal start on a finished project asks for the final journal line again and starts a coordinator. A stop never leaves an agent running: J4 records `finished` when it first matches, while the coordinator may still be writing its final journal line, so a finished project can have a live run and stop ends it. Whether a project has a live run is read from the same recorded runs a stop acts on, and every door offers stop on a finished project while one is alive. Voice follows the state: "start the factory" skips finished projects, and "stop everything" names a finished project only when a run was ended.
+**Project states (slice 14, 10.1 SE11).** A project is in exactly one state, and the view carries it as one field. The table holds on every door (page, CLI, voice). The two bold cells are the ones where a finished project behaves unlike a stopped one. A stop never leaves an agent running: J4 records `finished` when it first matches, while the coordinator may still be writing its final journal line, so a finished project can have a live run and stop ends it. Whether a project has a live run is read from the same recorded runs a stop acts on, and every door offers stop on a finished project while one is alive. Voice follows the state: "start the factory" skips finished projects, and "stop everything" names a finished project only when a run was ended.
 
 | State | Is | Start, same goal | Start, new goal | Stop |
 |---|---|---|---|---|
@@ -581,7 +581,7 @@ Held wakes merge only when their kind and their task are the same. The owner's w
 | `main_red` | no: it does not stop new starts; N38's narrower hold on behind or unknown-behind merges and branch updates stays, so a task that repairs the base can start and merge | the runs on the base's head commit have been red for `main_red_minutes` | a positively known completed good base snapshot (every counted run finished and one passed; a cancelled or skipped run is not a pass) |
 | `owner_asks` | no | a task waits for a slot and every slot is held by a task whose worker has an open owner ask | a slot frees, an ask is answered or no task waits for a slot |
 | `ci_stalled` | no | checks are proven `pending` on the current head `H` at N36 for `ci_stalled_minutes` (once per `H`; unreadable, absent, or unknown checks do not raise it) | checks on `H` complete, or `H` changes (a new head is a new episode only if its checks also stay pending for `ci_stalled_minutes`) |
-| `agents_down` | no | the coordinator cannot be kept alive (J5, J6, J9, J10); or agents on two different CLIs started blank in a row while the project folder answers (a herdr-core or CLI fault, counted as an outage, not as each task's failure) | J5: a positive sign-in check for the held candidate, or a completed turn of a coordinator (a check that times out or cannot run is `unknown (<reason>)`, which is not positive and never counts as signed out, and doctor prints `unknown (<reason>)` rather than "not signed in"; rechecks run on their own schedule even with no run; another coordinator candidate is used only if configured and positively signed in; a healthy unrelated worker never clears it). J6/J9/J10: a coordinator run is alive and has taken a turn. Blank starts: an agent has started |
+| `agents_down` | no | the coordinator cannot be kept alive (J5, J6, J9, J10); (not built: raising it when agents on two different CLIs start blank in a row) | J5: a positive sign-in check for the held candidate, or a completed turn of a coordinator (a check that times out or cannot run is `unknown (<reason>)`, which is not positive and never counts as signed out, and doctor prints `unknown (<reason>)` rather than "not signed in"; rechecks run on their own schedule even with no run; another coordinator candidate is used only if configured and positively signed in; a healthy unrelated worker never clears it). J6/J9/J10: a coordinator run is alive and has taken a turn. |
 
 `agents_down` is a sixth kind; the contract has five (open item O3).
 
@@ -601,7 +601,7 @@ The coordinator is started in the project's repo folder, never a home folder or 
 
 | ID | From | On | If | To | Do |
 |---|---|---|---|---|---|
-| A1 | (new) | `ask_open` | a delegation rule covers this kind and scope, and the kind can be delegated | `answered` (by rule) | — |
+| A1 (not built) | (new) | `ask_open` | a delegation rule covers this kind and scope, and the kind can be delegated | `answered` (by rule) | — |
 | A2 | (new) | `ask_open` | — | `open` | kind `decision`: wake the coordinator. Other kinds: notify the owner |
 | A3 | `open` | `answer` | — | `answered` | an ask opened by a run: deliver the answer to that run, or hold it for the task's worker if the run has ended. An ask opened by a rule: the answer is a record the rules read (N25, N30, N31) and a coordinator wake |
 | A4 | `open` | `cancel` | — | `cancelled` | — |
@@ -651,26 +651,26 @@ Whether an `ask_open` or an `answer` is valid at all (who may send it, the owner
 
 ### 7.2 The acceptance table
 
-Every report and command enters here. Valid: it becomes a record. Not valid, or not listed: refused with the code and one plain sentence, logged in the daemon's event log (section 14), and nothing changes. The conditions are about the report itself (who sent it, which commit and round it names, its shape), not about a phase. Reads (`show`, `status`, `log`, `graph`) change nothing and are open to every role; this table is about what changes records.
+Every report and command enters here. Valid: it becomes a record. Not valid, or not listed: refused with the code and one plain sentence, logged in the daemon's event log (section 14), and nothing changes. The conditions are about the report itself (who sent it, which commit and round it names, its shape), not about a phase. Reads (`status`, `log`, `settings`) change nothing and are open to every role; this table is about what changes records.
 
 | Report or command | Who may send it | Valid when | Else |
 |---|---|---|---|
-| `ready` | the task's worker or designer run | the worktree is clean; the commit is ahead of `H` (if the engine moved `H` past the worker's tip, the refusal says "pull first"); for each outcome it names a proof command, which the report client runs in the worktree, keeping the exit code and the output, or an artifact (`--artifact <outcome>=<path>`) for an outcome marked manual; every proof command exits zero; it says what the change touched and what was skipped or not checked | `dirty_tree`, `nothing_new`, `pull_first`, `outcome_missing`, `proof_failed` |
+| `ready` | the task's worker run (a separate designer run is not built) | the worktree is clean; the commit is ahead of `H` (if the engine moved `H` past the worker's tip, the refusal says "pull first"); for each outcome it names a proof command, which the report client runs in the worktree, keeping the exit code and the output, or an artifact (`--artifact <outcome>=<path>`) for an outcome marked manual; every proof command exits zero; it says what the change touched and what was skipped or not checked | `invalid_report`, `dirty_tree`, `nothing_new`, `pull_first`, `outcome_missing`, `proof_failed` |
 | `ready --reject "<why>"` | the task's worker run | the ladder (4.6) says fix for `H`, so a reject cannot skip an open recap; the newest round-like record covering `H` is a reviewer's round that asks for changes (not a coordinator's send-back and not a retro verdict: those are not the worker's to reject); there is no new commit; a reason is given for the findings it rejects. (Findings the worker fixes and findings it rejects in the same turn: a normal `ready` at the new commit, with the rejections in the commit message) | `nothing_to_reject`, `why_missing` |
-| `ready --nothing-to-change` | the task's worker run | a reason is given; no commit over the base | `nothing_new` |
-| `recap-written` | the task's worker run | a recap is open; the file exists | `no_recap` |
-| check results | the engine's own check run | they are for `H` | dropped |
+| `ready --nothing-to-change` | the task's worker run | a reason is given; no commit over the base | `nothing_new`, `why_missing` |
+| `recap-written` (not built) | the task's worker run | a recap is open; the file exists | `no_recap` |
+| check results (not built, 11.6) | the engine's own check run | they are for `H` | dropped |
 | `review` (`verdict`) | the reviewer run the engine started for that round (`SHEEPDOG_RUN_TOKEN`) | `sheepdog factory report review <pass|changes> --code <code> --head <sha> --self-check-misses <n> --deletable "<text>" [--class "<text>"] [--not-run "<text>"] [--findings <path>]`; rules RV1–RV8 below hold (strict JSON, matching `code` and `head`, exact `major:` line count agrees with `verdict`, non-negative `self_check_misses` and non-empty `deletable` within 500 runes, `findings` at most 64 KiB, `H` still covered, and the worktree is clean including untracked files). (A separate judgement per outcome becomes a required field with the evidence increment) | `invalid_token`, `kind_not_allowed`, `already_closed`, `invalid_report` (names exact field or count mismatch; reviewer stays alive to fix and re-run), `head_moved` (tells reviewer to stop and wait; next pass voids and stops it as `ended(stopped)`), `dirty_tree` (marks `a.Review.Run` `ended(error)`, clears token keeping `RunID`, wakes loop; next pass stops `RunID`, counting against `reviewer_retries`, section 4.8) |
 | `plan-review` (slice 11) | the plan reviewer run the engine started (`SHEEPDOG_RUN_TOKEN`) | `sheepdog factory report plan-review <pass\|changes> --code <code> [--findings <path>]` over the run-token HTTP channel, like `review`; strict JSON; the code is that run's; `findings` at most 64 KiB; a finding is a line `<kind>: <task id> <why>` whose kind is one of `delete`, `shrink`, `merge`, `split`, `design-first` (one Go value, tested against `plan_reviewer.md`) and whose task the review covers (a known kind with any other task refuses the report); a line that starts with no known kind is not a finding; `pass` has no finding and `changes` has at least one; each why is cleaned and capped at 500 characters | `invalid_token`, `kind_not_allowed`, `invalid_report` |
 | `plan reject` (slice 11) | the coordinator | `sheepdog factory plan reject <task> --why "<why>"`; a finding of the newest plan review is open on that task; a why is given. It is the only new input for closing a finding: `task drop` closes every finding on its task, and a `plan amend` that changes a task closes that task's findings other than `delete` (section 11.7) | `nothing_to_reject`, `why_missing` |
-| `retro` (coming in slice 12) | the retro run the engine started (`SHEEPDOG_RUN_TOKEN`, review slot with `kind: retro`) | `sheepdog factory report retro <ship\|fix\|redesign> --code <code> --head <sha> --cause <cause> --worker-change "<text>" --worker-change-kind <check\|brief> --coordinator-change "<text>" --coordinator-change-kind <check\|brief> [--findings <path>]`; mirrors RV1–RV8: strict JSON, matching `code` and `head`, `verdict` in `{ship, fix, redesign}`, `cause` in the fixed 8-cause set (one Go value tested against `retro.md`), non-empty cleaned worker and coordinator changes (≤500 runes each) with kind `check` or `brief`, `findings` at most 64 KiB, exact `major:` lines counted by `countExactMajors` (`ship` needs 0, `fix` needs ≥1), `H` still covered (`RV6`), and worktree clean (`RV7`); low confidence is left out of slice 12, so no confidence flag is sent yet | `invalid_token`, `kind_not_allowed`, `already_closed`, `invalid_report` (names bad field or count mismatch; the task's retro is not used and the run stays alive to fix and re-run), `head_moved`, `dirty_tree` (voids the run as `ended(error)`, counting against `reviewer_retries`) |
-| `ask` | a worker or reviewer (kind `decision`, `sheepdog factory report ask "<question>" --option ... --recommend ...`; a worker also with `--kind release\|paid-key\|delete\|install\|reset` and no options, section 7.1); the coordinator (any kind but `rule`: it proposes a setting instead, next rows; `sheepdog factory ask --kind <kind> [--task <task>] "<question>" --option ... --recommend ...`; for an override `--kind override --task A --task B`, and the engine fills the card); the owner (kind `override`, from the phone, the factory page, or `sheepdog factory override` in a terminal with no run's token) | known kind; 2 to 9 distinct non-blank options; a recommended one among the options; one single-line question of 1 to 300 characters; no option ends with a short word in parentheses such as `Switch (v2)` (KB-ASK-9); a worker's owner kind: no other one of its task is open | `unknown_kind`, `invalid_ask`, `kind_not_allowed`, `ask_open` |
+| `retro` | the retro run the engine started (`SHEEPDOG_RUN_TOKEN`, review slot with `kind: retro`) | `sheepdog factory report retro <ship\|fix\|redesign> --code <code> --head <sha> --cause <cause> --worker-change "<text>" --worker-change-kind <check\|brief> --coordinator-change "<text>" --coordinator-change-kind <check\|brief> [--findings <path>]`; mirrors RV1–RV8: strict JSON, matching `code` and `head`, `verdict` in `{ship, fix, redesign}`, `cause` in the fixed 8-cause set (one Go value tested against `retro.md`), non-empty cleaned worker and coordinator changes (≤500 runes each) with kind `check` or `brief`, `findings` at most 64 KiB, exact `major:` lines counted by `countExactMajors` (`ship` needs 0, `fix` needs ≥1), `H` still covered (`RV6`), and worktree clean (`RV7`); low confidence is left out of slice 12, so no confidence flag is sent yet | `invalid_token`, `kind_not_allowed`, `already_closed`, `invalid_report` (names bad field or count mismatch; the task's retro is not used and the run stays alive to fix and re-run), `head_moved`, `dirty_tree` (voids the run as `ended(error)`, counting against `reviewer_retries`) |
+| `ask` | a worker or reviewer (kind `decision`, `sheepdog factory report ask "<question>" --option ... --recommend ...`; a worker also with `--kind release\|paid-key\|delete\|install\|reset` and no options, section 7.1); the coordinator (any kind but `rule`: it proposes a setting instead, next rows; `sheepdog factory ask --kind <kind> [--task <task>] "<question>" --option ... --recommend ...`; for an override `--kind override --task A --task B`, and the engine fills the card); raising an override without the coordinator is not built (17.4, O28) | known kind; 2 to 9 distinct non-blank options; a recommended one among the options; one single-line question of 1 to 300 characters; no option ends with a short word in parentheses such as `Switch (v2)` (KB-ASK-9); a worker's owner kind: no other one of its task is open | `unknown_kind`, `invalid_ask`, `kind_not_allowed`, `ask_open` |
 | `answer` | the coordinator (kind `decision`, `sheepdog factory answer <ask> "<option>" [--why "<why>"]`); the owner, with the daemon's in-process `AnswerProof` (`Engine.MintProof` + `Engine.Answer`) of a paired-device tap or live spoken words; a delegation rule | the ask exists and is `open`; the option matches an entry of `ask.options` (or its 1-based index); an optional `--why` is at most 500 characters; a gated kind has a verified `AnswerProof` (`input_kind` in `tap, voice` and `device_id` non-empty and not `"local"`) | `not_found`, `already_closed`, `invalid_option`, `proof_required`, `proof_rejected`, `kind_not_allowed`, `invalid_report`, `not_delegable` |
-| `plan apply`, `plan amend` | the coordinator | the plan checks pass (section 11.7); an amend has a why | `plan_invalid`, with every failing check |
+| `plan apply`, `plan amend` | the coordinator | the plan checks pass (section 11.7); an amend has a why | `plan_invalid`, with every failing check; a second `plan apply` is `plan_exists` |
 | recap decision | the coordinator | the task is not ended; a recap is open; the choice is in its allowed set; a why is given; split: the children pass the plan checks; new: the brief was amended since the recap opened | `already_closed`, `no_recap`, `not_allowed` (naming the allowed set) |
-| `park`, `unpark`, `drop`, `close`, `retry`, `send-back` | the coordinator | the task is not ended; a why is given; `close` only after a "nothing to change" report | `already_closed`, `why_missing` |
-| `say <run>` | the coordinator | the run is alive | `run_ended` |
-| start, stop, say, `touch` | the owner: by voice, a paired device or the factory page, or `sheepdog factory start` and `stop` in a terminal that carries no run's token | a start is always recorded (J1 then runs doctor); a run's terminal is refused, so a worker cannot stop the factory; a start or stop through the factory page's own routes needs a session ticket, which the terminal's routes do not (10.1 SE10, slice 14: the ticket names the device, it does not stop a local program); a same-goal start on a finished project with no held wake is refused `already_closed`, and a stop there ends any run still alive and keeps it finished (section 6, project states); `say` on a finished project is refused `already_closed`, with the fix to start a different goal | `kind_not_allowed`, `already_closed`, `proof_required` |
+| `park`, `unpark`, `drop`, `close`, `retry`, `send-back` (`sheepdog factory task …`) | the coordinator | the task is not ended; a why is given; `close` only after a "nothing to change" report and with no commit since; `retry` only at N4, N5, N7 or a PR on another base; `send-back` needs an attempt | `already_closed`, `why_missing`, `not_allowed`, `nothing_new`, `nothing_to_retry` |
+| `task say <task>` | the coordinator | the task has an open attempt and a worker run that is alive or will be started | `no_worker` |
+| start, stop, say (`touch`, logging the owner's typing, is not built) | the owner: by voice, a paired device or the factory page, or `sheepdog factory start` and `stop` in a terminal that carries no run's token | a start is always recorded (J1 then runs doctor); a run's terminal is refused, so a worker cannot stop the factory; a start or stop through the factory page's own routes needs a session ticket, which the terminal's routes do not (10.1 SE10, slice 14: the ticket names the device, it does not stop a local program); a same-goal start on a finished project with no held wake is refused `already_closed`, and a stop there ends any run still alive and keeps it finished (section 6, project states); `say` on a finished project is refused `already_closed`, with the fix to start a different goal | `kind_not_allowed`, `already_closed`, `proof_required` |
 | a setting change | the owner by voice, phone or the factory page; or `sheepdog factory settings propose <name> <value> --why "<why>"`, from the coordinator's terminal (its token names the project) or one that sends no run's token (a worker's or reviewer's token is refused: they never open a `rule` ask). Each only raises an ask of kind `rule`. **Built:** the page and the phone, whose proposal needs a session ticket (10.1, SE1–SE14), and the command; voice is not built | the setting exists and the change leaves no row newly out of range (checked when proposed and again when saved, SE4); a `models.<role>` value names CLIs and models the engine can launch; it is saved only when the owner answers that ask `Save` with the daemon's proof, from the ask's typed `set` field, which only the engine writes; a start never changes a setting of a project that exists (SE10). A terminal is never taken for the owner: a worker has a shell too | `unknown_setting`, `out_of_range`, `not_launchable`, `unchanged`, `why_missing`, `proof_required`, `kind_not_allowed` |
 
 Two rules hold for every row. A report from a run whose task has ended, and a command on an ended task, is refused `already_closed`. Every why or reason (a reject, nothing to change, a recap decision, a task command, a plan amend) is cleaned before it is stored, logged or put in a prompt (control characters and line breaks become spaces, runs of spaces become one); an empty one is `why_missing`, and one over 500 characters is `invalid_report`.
@@ -696,27 +696,28 @@ The daemon knows which run is calling from a token in the run's environment (`SH
 
 ### 7.3 Observers
 
-**The PR snapshot.** One reader per open PR, always pinned to the repo of the push remote. It runs every 60 s, every 20 s while checks are pending, and at once after the engine acts on the PR.
+**The PR snapshot.** One reader per open PR, always pinned to the repo of the push remote. It is read on every pass of the loop (`PassInterval`, 15 s) for each open attempt that has a ready report.
 
 | Field | Values | How it is derived |
 |---|---|---|
 | `state` | open, merged (with the merged commit), closed | GitHub |
-| `head`, relation to `H`, `head_by` | commit; same/ahead/behind/diverged; engine or other | GitHub and git |
+| `head`, relation to `H`, merge-only | commit; same/ahead/behind/diverged; whether the commits ahead are merges of the base only | GitHub and git |
 | `mergeable` | clean, conflict, unknown | GitHub |
 | `behind` | commits behind base, or unknown | GitHub |
 | `base_red` | bool | the base observer |
-| `merge_queue` | none; on; queued; removed(reason) | GitHub |
+| `merge_queue` (not built) | none; on; queued; removed(reason) | GitHub |
 | `review_required` | bool | GitHub's review decision |
 | `checks`, failing run ids | below | the rollup |
 
-**Checks rollup,** first match wins, over the newest run per check name at `head`, with a fallback to the REST check-runs API when the first call is denied, and then to the rollup's overall state alone (GraphQL `statusCheckRollup { state }`). A fine-grained token cannot be given Checks, so it reads only that state (with Pull requests, Commit statuses and Actions read; doctor checks them): one check stands for all and waits on pending work as usual. SUCCESS counts as green only when a workflow run of `head` concluded success, since the state alone also says SUCCESS when every check was skipped; else it is `absent`. Red names no check, so N33 and N34 re-run no job and the worker is told to find the failed run with `gh run list --commit H`:
+**Checks rollup,** first match wins, over the newest run per check (kind, workflow and name) at `head`, with a fallback to the REST check-runs API when the first call is denied, and then to the rollup's overall state alone (GraphQL `statusCheckRollup { state }`). A fine-grained token cannot be given Checks, so it reads only that state (with Pull requests, Commit statuses and Actions read; doctor checks them): one check stands for all and waits on pending work as usual. SUCCESS counts as green only when a workflow run of `head` concluded success, since the state alone also says SUCCESS when every check was skipped; else it is `absent`. Red names no check, so N33 and N34 re-run no job and the worker is told to find the failed run with `gh run list --commit H`:
 
 | Condition | `checks` |
 |---|---|
 | all three reads failed | `unreadable` |
 | any FAILURE, ERROR, ACTION_REQUIRED, STARTUP_FAILURE | `red` |
 | any TIMED_OUT, or a job cancelled at its own time limit | `stopped_timeout` |
-| any CANCELLED that a newer run did not replace | `stopped_external` |
+| any CANCELLED, not replaced by a newer run, whose annotations name neither a time limit nor a person | `stopped_unknown` |
+| any CANCELLED, not replaced by a newer run, cancelled by someone | `stopped_external` |
 | any check queued or in progress, or a workflow run for `head` not finished | `pending` |
 | no check | `absent` (with the head's age) |
 | at least one SUCCESS, and the rest SUCCESS, NEUTRAL or SKIPPED | `green` |
@@ -745,7 +746,7 @@ A failed read is not a snapshot. `gh` being unreachable, or a token that cannot 
 
 | Property | Rule |
 |---|---|
-| Key | Everything a rule asks for has a key such as `review/SDF-12/a2/round-2/3f9c`. The executor first asks the world whether it already holds (a terminal with this run's label, a PR for this branch, the PR already merged) |
+| Key | Everything a rule asks for has a key of a verb and what it is for, such as `start_reviewer@2@3f9c`, kept in the attempt's or task's `acts[]`. The executor first asks the world whether it already holds (a terminal with this run's label, a PR for this branch, the PR already merged) |
 | Pending counts as present | While an executor is working on a key, the rules see that thing as there. Two passes never start two reviewers |
 | Time limit | Every executor runs off the loop with a time limit. A timeout is a failed result. A hung git call stalled the old factory for 3 h 15 min |
 | Failure classes | `transient` (network, 5xx, rate limit), `settled` (auth, refused, not found), `timeout` |
@@ -760,7 +761,7 @@ Form B needs few invariants, because runs are derived from rules instead of trac
 | ID | Invariant |
 |---|---|
 | I1 | Every live run is wanted by its task's or project's matching rule, or is being stopped |
-| I2 | A project that should have a coordinator has exactly one live coordinator run, a pending start, or a reason in J5 or J6 |
+| I2 | A project that should have a coordinator has exactly one live coordinator run, a pending start, or a reason in J3, J5 or J6 |
 | I3 | No two live runs share a worktree unless all but one are read-only roles |
 | I4 | A merge is asked only for a commit with an accept record |
 | I5 | A task has at most one open attempt, and an attempt at most one PR |
@@ -775,11 +776,10 @@ task.request[role]  (optional, set by the plan)   ┐
 project setting models[role]                      ├─►  Resolve(role, task, settings, facts)  ─►  Intent
    each an ordered list of {cli, model, effort}   ┘        one function, at launch
 
-Intent{role, cli, model, effort, perm, continue, cwd, prompt}  ─►  adapter.Command(Intent)  ─►  Spec{argv, env, prompt delivery}
-                                                                    one function for the whole engine
+Intent{role, cli, model, effort, perm, continue}  ─►  per-CLI argv function  ─►  RunSpec{argv, env, cwd, prompt}
 ```
 
-**Resolve** walks the candidates in order (the task's list first, then the project's) and takes the first that passes every check. If none passes, the launch is refused with the first failing reason, which the task shows at N10.
+**Resolve** walks the candidates in order (the task's list first, then the project's) and takes the first that passes every check. If none passes, the launch is refused with one failing reason (a pool reason first, then any other, then "must differ from the worker"), which the task shows.
 
 | Check on a candidate | Reason shown |
 |---|---|
@@ -788,10 +788,10 @@ Intent{role, cli, model, effort, perm, continue, cwd, prompt}  ─►  adapter.C
 | its pool is usable (section 7.3) | "waiting for quota until 6:10 PM" |
 | reviewer and retro: `(cli, model)` differs from the worker's | "the reviewer must differ from the worker" |
 | plan reviewer, when the project sets `models.plan_reviewer` or `models.reviewer`: not the coordinator's `(cli, model)` while another candidate resolves | (no refusal: when only the coordinator's model resolves, it is used) |
-| designer: the CLI can draw on a canvas (adapter datum) | "design tasks need Claude" |
+| (not built) designer: the CLI can draw on a canvas (adapter datum) | "design tasks need Claude" |
 | resume: the session's CLI is this CLI | (a handoff is used instead) |
 
-- The lists are explicit: set by the owner at start ("confirm the pools found") or by the coordinator in the plan. There is no "first installed CLI" fallback, and nothing is read from the owner's CLI config. `plan apply` runs the same checks, so a task that could never launch is refused when it is planned.
+- The lists are set by the owner (project settings) or by the coordinator in the plan; a role with no project list uses the engine's default list. There is no "first installed CLI" fallback, and nothing is read from the owner's CLI config. `plan apply` checks only that the engine can launch each task's candidates and that a reviewer differs from the worker, not sign-in or quota.
 - A list with a second entry is how a task moves to another CLI when a pool runs out (section 4.8), for workers and for reviewers. The old engine had a separate takeover module for this.
 - `perm` comes from the role, not from the task:
 
@@ -799,16 +799,16 @@ Intent{role, cli, model, effort, perm, continue, cwd, prompt}  ─►  adapter.C
 |---|---|---|
 | coordinator | full | fresh, or handoff |
 | worker, designer | full, in its worktree | fresh |
-| reviewer, retro, verifier | read-only on the branch; may build and run in a scratch copy | fresh, always |
+| reviewer, retro, verifier | read-only on the branch (it runs in the task's worktree; a scratch copy is not built) | fresh, always |
 | plan reviewer | read-only, in the project folder (section 11.7 says what holds that) | fresh, always |
 
 **The run record keeps the Intent and the argv as history.** Nothing reads them back to decide anything. Editing a task changes `task.request`; there is nothing else to refresh.
 
-Resume, a move to another CLI, and a fresh start with a handoff are the same start, differing only in `continue`: `{fresh}`, `{resume, session}`, `{handoff, file}`. A handoff file is written by the engine from the store (where the brief is, the rounds so far, the last findings) plus whatever the ending run wrote. It points to the brief; it does not copy it.
+Resume, a move to another CLI, and a fresh start with a handoff are the same start, differing only in `continue`: `{fresh}`, `{resume, session}`, `{handoff, file}`. A handoff is a note the engine adds to the new run's first prompt, built from the store and the worktree (section 5, R31). It points to the brief; it does not copy it. (The designer and verifier roles are in the code's role list; no separate runs of them are built.)
 
 ### 9.2 The adapter
 
-One interface, three data rows (Claude Code, Codex, agy). Facts are in [../../archive/engine-v2/notes/adapters-notes.md](../../archive/engine-v2/notes/adapters-notes.md), taken from each CLI's `--help` and the old engine.
+Three CLIs (Claude Code, Codex, agy). The single adapter interface below is not built: each CLI has its own functions in `internal/factory/world`, and there is no `onboarding` screen class. Facts are in [../../archive/engine-v2/notes/adapters-notes.md](../../archive/engine-v2/notes/adapters-notes.md), taken from each CLI's `--help` and the old engine.
 
 | Operation | Returns |
 |---|---|
@@ -838,7 +838,7 @@ Per-CLI differences that are **data**: base command, fixed environment (Claude C
 
 | Fact | Rule |
 |---|---|
-| Launch | `launchCapability` allows `agy` for worker, coordinator, reviewer and retro. Every start runs `env -u GEMINI_API_KEY agy --model <model> --dangerously-skip-permissions -i=<first prompt>` (the prompt attached to `-i=`; `GEMINI_API_KEY` is never set or passed, because it switches billing to pay-as-you-go). All roles first used `--mode auto`, replaced by `--dangerously-skip-permissions` in Round 3 below: agy has no unattended read-only mode (`--mode plan` prompts interactively on commands outside its literal prefix allow list, and `--sandbox` cannot read a git worktree's main `.git` metadata while still allowing worktree writes), so a reviewer or retro runs unattended with its first prompt stating plainly `"do not modify, create or delete any files; read and run tests only"`, backed by the clean-worktree check on the verdict (section 7.2). Reviewer, retro and plan reviewer launches (`world.AgyReviewerArgv`) also cannot write to GitHub: `gh` gets a token that cannot work (`GH_TOKEN` wins over a keychain login), an ssh wrapper lets ssh run only `upload-pack` or `upload-archive` (fetch), https pushes are rewritten to a scheme that cannot work, and an explicit https push URL gets no credentials (helpers, askpass and `http.extraHeader` cleared, no prompt). ssh fetches and local-path pushes (project tests) still work; https fetches get no credentials, so a private https repo or module cannot be fetched, and a repo's own `core.sshCommand` is ignored. This stops accidental and prompt-driven pushes, not a reviewer that deliberately undoes it (unsets the environment, which also gives gh back its keychain login, adds `git -c` settings, calls `ssh` itself) or uses credentials written in plain text (`~/.netrc`, a password in the remote URL) |
+| Launch | `launchCapability` allows `agy` for worker, coordinator, reviewer, retro and plan reviewer. Every start runs `env -u GEMINI_API_KEY agy --model <model> --dangerously-skip-permissions -i=<first prompt>` (the prompt attached to `-i=`; `GEMINI_API_KEY` is never set or passed, because it switches billing to pay-as-you-go). All roles first used `--mode auto`, replaced by `--dangerously-skip-permissions` in Round 3 below: agy has no unattended read-only mode (`--mode plan` prompts interactively on commands outside its literal prefix allow list, and `--sandbox` cannot read a git worktree's main `.git` metadata while still allowing worktree writes), so a reviewer or retro runs unattended with its first prompt stating plainly `"do not modify, create or delete any files; read and run tests only"`, backed by the clean-worktree check on the verdict (section 7.2). Reviewer, retro and plan reviewer launches (`world.AgyReviewerArgv`) also cannot write to GitHub: `gh` gets a token that cannot work (`GH_TOKEN` wins over a keychain login), an ssh wrapper lets ssh run only `upload-pack` or `upload-archive` (fetch), https pushes are rewritten to a scheme that cannot work, and an explicit https push URL gets no credentials (helpers, askpass and `http.extraHeader` cleared, no prompt). ssh fetches and local-path pushes (project tests) still work; https fetches get no credentials, so a private https repo or module cannot be fetched, and a repo's own `core.sshCommand` is ignored. This stops accidental and prompt-driven pushes, not a reviewer that deliberately undoes it (unsets the environment, which also gives gh back its keychain login, adds `git -c` settings, calls `ssh` itself) or uses credentials written in plain text (`~/.netrc`, a password in the remote URL) |
 | Status and turn end | Read from herdr-core's status (`app: antigravity`, spike S0.1): `working` is working, `idle` and `done` (whose `msg` carries the first line of the reply) end the turn after `idle_grace_seconds`, and `blocked` keeps its `kind` (`permission`, `question`, `auth`). A `blocked`/`auth` within the first `start_minutes` of a run (agy's brief startup sign-in check, which clears by itself within seconds) is treated by `ObserveRun` as `starting`, not `blocked` and not signed out; a later `blocked`/`auth` keeps `kind` `auth` |
 | Trust | Handled only by the existing 5b.4 rule (R3 answers the verified bottom folder-trust dialog once per run); nothing pre-edits the owner's agy settings |
 | Session and resume | A worker's session id is the conversation id for that worktree in `~/.gemini/antigravity-cli/history.jsonl`, read through herdr-core only. Resume adds `--conversation <id>` (`env -u GEMINI_API_KEY agy --model <model> --dangerously-skip-permissions --conversation <id> -i=<prompt>`) only when asked, never `-c`. When the id cannot be read, resume is not offered (fresh start with a handoff) |
@@ -857,12 +857,12 @@ Read-only for Claude Code is the `dontAsk` mode with an allow list of read tools
 
 | Role | Channel | Reports |
 |---|---|---|
-| worker, designer | `sheepdog factory report …`, a thin client of the daemon | `ready`, `recap-written`, `ask` (kind decision) |
-| reviewer | `sheepdog factory report review … --findings <path>` over the run-token HTTP channel (RV1–RV8, section 7.2), writing findings to one engine-named scratch file per round outside the worktree (spike S-REV-2). Codex stays on its screen-tag reader (`ReadCodexReport`) until its S-REV-2 spike runs | `review` (`verdict`), `ask` (kind decision) |
+| worker | `sheepdog factory report …`, a thin client of the daemon | `ready`, `ask` (kind decision or an owner's kind, section 7.1); `recap-written` is not built |
+| reviewer | `sheepdog factory report review … --findings <path>` over the run-token HTTP channel (RV1–RV8, section 7.2), writing findings to one engine-named scratch file per round outside the worktree (spike S-REV-2). Codex stays on its screen-tag reader (`ReadCodexReport`) until its S-REV-2 spike runs | `review` (`verdict`); `ask` (kind decision) is accepted, but the Claude reviewer's allow list does not include the command |
 | retro | `sheepdog factory report retro … --findings <path>` over the run-token HTTP channel (mirroring `report review` RV1–RV8, section 7.2), writing findings to the engine-named scratch file outside the worktree (Claude and `agy`; Codex stays out of `RoleRetro` until its S-REV-2 spike) | `retro` |
 | plan reviewer | `sheepdog factory report plan-review … --findings <path>` over the run-token HTTP channel, writing findings to the engine-named scratch file for that round (Claude and `agy`; Codex is not launched as a plan reviewer until its S-REV-2 spike) | `plan-review` |
-| verifier | a `<report>{json}</report>` tag at the end of its last message, carrying the one-time code the engine put in that run's prompt, read by the engine from the terminal when the run goes idle (R20) | — |
-| coordinator | `sheepdog factory …` | the commands of section 4.9, `plan apply/amend`, `answer` (kind decision), `ask` (owner kinds), `say`, reads |
+| verifier (not built) | a `<report>{json}</report>` tag at the end of its last message, carrying the one-time code the engine put in that run's prompt, read by the engine from the terminal when the run goes idle (R20) | — |
+| coordinator | `sheepdog factory …` | the commands of section 4.9, `plan apply/amend`, `answer` (kind decision), `ask` (owner kinds), `task say`, reads |
 
 - Every report goes through the acceptance table (section 7.2).
 - Reviewers and retro runs moved off screen-tag reading onto `report review` / `report retro` because terminal screen scraping broke repeatedly on Markdown rendering, wrapped lines, and folded tool blocks (and `hc` reads of `agy` are always incomplete); read-only confinement on the worktree rests on `RV7` (clean-worktree check) and the prompt rule, plus, for `agy`, a launch environment that cannot push or write to GitHub (for Claude, `dontAsk` allows only `Bash(<bin> factory report review:*)` or `Bash(<bin> factory report retro:*)` and `Edit(//<findingsPath>)`; Codex's switch to `workspace-write` + `network_access=true` awaits its S-REV-2 spike).
@@ -874,14 +874,14 @@ These are mechanics: how a thing is done once a row has asked for it. They decid
 | Area | Rule |
 |---|---|
 | git | Every call is non-interactive, has a time limit and runs through hc (section 2.4). Never a force push, never a rebase of a task branch. A push names the branch explicitly |
-| Worktree | A new attempt branches from the remote base after a fetch, so unpushed local commits never leak into a task. The remote base is the push remote's default branch (its `HEAD`), and nothing else. One branch per attempt, named `task/<project>-<task>-<attempt>-<slug>`, so a new project on the same repo never reuses a branch an old PR names. The project's sparse exclude list applies. A worktree with uncommitted work is never removed |
+| Worktree | A new attempt branches from the remote base after a fetch, so unpushed local commits never leak into a task. The remote base is the push remote's default branch (its `HEAD`), and nothing else. One branch per attempt, named `task/<project>-<task>-<attempt>-<slug>`, so a new project on the same repo never reuses a branch an old PR names. (A project sparse exclude list is not built.) A worktree with uncommitted work is never removed |
 | gh | Every call names the repo of the push remote. A call with no repo is refused |
 | PR | One PR per attempt, and never a second PR for a branch. After its own push of `H`, the engine adopts the branch's PR only if it is open, in the same repo and on the same base. The head is not compared there, because GitHub lags a re-push; N42's `p.head` check guards the merge. A closed, merged or fork PR for the branch is never adopted: the act fails. Title: the task's title, which the plan checks as a Conventional Commit subject. Body and squash message are built from task fields only: no co-author trailer, no session link |
-| Merge | Squash, pinned to `H`. Never asks GitHub to delete the branch (with a merge queue that closes the PR). The remote branch is deleted only after the PR reads as merged |
+| Merge | Squash, pinned to `H`. Never asks GitHub to delete the branch (with a merge queue, not built here, that closes the PR). The remote branch is deleted only after the PR reads as merged |
 | Branch update | GitHub's update-branch (a merge commit), pinned to the expected head. When and how often is rows N38 and N40's business, not the executor's |
 | CI | Re-run of failed jobs; dispatch of a workflow. When and how often is rows N33 to N35's business. Dispatch is opt-in by name (`dispatch_workflow`, empty by default), because a dispatchable workflow can have side effects (a deploy or a release) |
 | Review diff | Round 1: the task's own changes, from the merge base with the base branch, computed now, to `H`. A delta round: the task's own changes since the last reviewed commit, leaving out what merges of the base brought in. A round that follows a worker's reject has no new commit: it reviews the full range again (as round 1, which holds the rejected round's range), with the rejections beside it |
-| Scratch copies | The clean checkout for a check run and a reviewer's scratch copy are removed when that run ends |
+| Scratch copies (not built) | The clean checkout for a check run and a reviewer's scratch copy are removed when that run ends |
 | Stop | Ending a run ends its whole process group, then checks nothing is left |
 | Terminal names | Built from project, task, attempt and round, and fitted to herdr-core's rule `^[a-z][a-z0-9_.-]{0,31}$` (task ids come from the plan and may have capitals): lower case, other characters made `-`; a name that changed or is too long becomes its first 23 characters, `-` and 8 hex characters of its hash |
 | Where a run shows | Every run carries `herdr.space` = its project id, so Herdr shows a project's runs as one space, the same one after a restart. `herdr.tab` is a new id for every terminal: two runs in one tab would be shown as a split and resize each other. These labels are display only: a run is still found by `sheepdog.run` and its creation time. A run has no parent terminal: a child ends with its parent, and a daemon under launchd has none. |
@@ -896,11 +896,11 @@ These are mechanics: how a thing is done once a row has asked for it. They decid
 | Answers to workers' `decision` asks | Owner kinds need the daemon's proof |
 | The recap decision, among the allowed choices | The allowed set; the ladder's budgets |
 | What to do about a task that waits on it: retry, send back, re-plan, drop | Every rule; the accept bar; the merge; cleanup |
-| The "why" and "open risks" of each journal entry | Exactly one coordinator; rotation; the fact part of the journal |
+| The "why" and "open risks" of each journal entry | Exactly one coordinator; the fact part of the journal (rotation is not built) |
 
-**Wakes.** The coordinator is woken by rules, each wake once per key, batched and delivered when it is idle (J12): a task waits on it (N3–N8, N12–N14, N18, N25, N30, N34, N35, N37, N38, N41, N43), a PR was merged outside the accept bar (N2), a worker asked, a retro finished, a plan review asked for changes, a milestone finished, a pool or the base changed, the owner spoke. A heartbeat covers silence (J13). Each wake starts with a facts block built in code: the tasks waiting on it and why, pools, slots, the settings that differ from their default, and the retro table (section 11.2). The settings ("none" included) are listed only when they differ from what this coordinator run was last told: in its first wake, and in the next wake after a change. The handoff (J7) always lists them and counts as telling. A wake that comes back unconfirmed does not count, so the next one lists them again. A heartbeat lists them under the same rule and counts as telling once it is sent, although nothing confirms that it was read.
+**Wakes.** The coordinator is woken by rules, each wake once per key, batched and delivered when it is idle (J12): a task waits on it (N3–N8, N12–N14, N25, N30, N34, N35, N37, N38, N43), a PR was merged outside the accept bar (N2), a worker asked, a retro finished, a plan review asked for changes, (a milestone finished: not built), a pool or the base changed, the owner spoke. A heartbeat covers silence (J13). Each wake starts with a facts block built in code: what woke it (for a task, its facts) and the settings that differ from their default; a heartbeat lists the tasks and open plan findings. (Pools, slots and the retro table of section 11.2 are not built into it) The settings ("none" included) are listed only when they differ from what this coordinator run was last told: in its first wake, and in the next wake after a change. The handoff (J7) always lists them and counts as telling. A wake that comes back unconfirmed does not count, so the next one lists them again. A heartbeat lists them under the same rule and counts as telling once it is sent, although nothing confirms that it was read.
 
-**Proposed for PR 2b.** J12 keeps one batch in flight. In
+**Delivery of wakes (written as the plan for PR 2b, since built).** J12 keeps one batch in flight. In
 `flow/project.go`, add `len(in.CoordWakesInFlight) == 0` to J12 and J13
 so neither a second batch nor a heartbeat can replace the delivery
 baseline. In `ProjectFinished`, require
@@ -1000,7 +1000,7 @@ for idle reconciliation. Run loss, quota and send/commit failures
 retain at-least-once recovery, so offscreen replies and uncertain sends
 can produce duplicates.
 
-**Rotation.** A long coordinator session was 41.5% of day one's Claude cost. J11 gives it a fresh session at an idle moment, with a written handoff.
+**Rotation (not built).** A long coordinator session was 41.5% of day one's Claude cost. J11 would give it a fresh session at an idle moment, with a written handoff.
 
 **Standing rules** reach it two ways: settings are enforced in code and listed in the handoff and in the next wake after a change ("Wakes" above); text rules are a section of its prompt, rebuilt at every start.
 
@@ -1025,19 +1025,19 @@ can produce duplicates.
 | `task_size_limit` (lines), `size_cap_factor` (× estimate) | 400, 3 | 50–2000, 1–5 | plan checks; N12 |
 | `plan_review_rounds` | 1 | 0–1 | J16 (section 11.7); 0 turns plan review off. More than one round is not built (slice 11) |
 | `ci_fails_per_hour`, `build_hours` | 3, 4 | 1–10, 1–48 | N13, N14 |
-| `flake_reruns`, `merge_tries` | 1, 3 | 0–3, 1–10 | N33, N34; N18, N41 |
+| `flake_reruns` | 1 | 0–3 | N33, N34 |
 | `checks_grace_minutes`, `ci_stalled_minutes`, `main_red_minutes` | 5, 90, 60 | 1–60, 10–600, 5–600 | N35, N36, N40, OF4; the checks rollup; alerts |
-| `max_running` | set at start | 1–20 | N10 |
+| `max_running` | 5 (can be set at the first start) | 1–20 | N10 |
 | `worker_restarts`, `reviewer_retries` | 3, 2 | 0–10, 0–5 | section 4.8 |
 | `ensure_failures`, `ensure_backoff_minutes` | 3, 1 | 1–10, 1–60 | N5, section 8 |
 | `start_minutes`, `idle_grace_seconds`, `quiet_minutes`, `interrupt_seconds`, `review_minutes` | 2, 20, 20, 90, 45 | 1–15, 5–120, 5–120, 10–600, 10–240 | R11, R18–R22, N29; `quiet_minutes` also the worker watch of 4.4 |
-| `background_job_minutes`, `blocked_minutes` | 30, 10 | 1–240, 1–120 | N29, N39 (not shipped); R29 |
+| `blocked_minutes` | 10 | 1–120 | R29 |
 | `coordinator_starts_per_hour`, `coordinator_gap_minutes`, `coordinator_silent_minutes` | 3, 10, 30 | 1–10, 1–60, 5–240 | J6, J9 |
-| `rotate_after_hours`, `rotate_after_turns`, `handoff_minutes`, `heartbeat_minutes` | 4, 150, 5, 60 | 1–24, 20–1000, 1–30, 10–600 | J11, J13 |
+| `handoff_minutes`, `heartbeat_minutes` | 5, 60 | 1–30, 10–600 | R31; J13 |
 | `pool_floor_percent`, `pool_minutes`, `sweep_minutes` | 1, 5, 5 | 0–50, 1–60, 1–60 | section 7.3 |
 | `disk_full_percent` | 90 | 50–99 | section 6, 7.3 (`disk` alert) |
 
-Settings that are choices, not numbers, are set the same way: `design_gate` (review model or owner), `delegation` (kinds, scope, until), `notify_level`, `merge_policy`, `project_priority`, `models` per role, `verify` (section 11.6). Until `models` and candidate lists exist (slice 5b), `second_reviewer` (section 9.2) is the one choice built. From slice 14 each role's candidate list is a row of the same table, named `models.<role>` and written `<cli>/<model>/<effort>` in order.
+Not built, so not in the table: `merge_tries`, `background_job_minutes`, `rotate_after_hours`, `rotate_after_turns`. Settings that are choices, not numbers, are set the same way: `design_gate` (review model or owner), `dispatch_workflow` (9.4), `second_reviewer` (9.2) and `models` per role; `delegation`, `notify_level`, `merge_policy`, `project_priority` and `verify` (11.6) are not built. Each role's candidate list is a row of the same table, named `models.<role>` and written `<cli>/<model>/<effort>` in order.
 
 **How a change is built (slice 14; owner decisions 2026-11-24).** The owner asked for settings, the models per role included, to be changed on the factory page with a read-back and a confirm, and left delegation and changes asked by voice for later. [plan.md](../../archive/engine-v2/plan.md) slice 14 cuts it; these decisions fill the gaps the cut found.
 
@@ -1072,13 +1072,13 @@ The engine's own machinery has a few fixed numbers that are not rules about work
 
 ### 11.1 Journal
 
-One entry per coordinator rotation, per milestone, and before a stop. The engine writes the fact part from `log.jsonl` (tasks merged with PR numbers, decisions taken, rounds and retros, checks that ran, alerts). The coordinator adds why, open risks and the next first step. If it does not answer in `handoff_minutes` the entry goes out with facts only (J11). Entries are files under `projects/<id>/journal/`; the handoff for the next session is the latest entry. Whether they are also copied to the owner's wiki is a project setting.
+Not built (slice 13, parked), except that the coordinator is asked for one final journal line at the finish (J4). The design: one entry per coordinator rotation, per milestone, and before a stop. The engine writes the fact part from `log.jsonl` (tasks merged with PR numbers, decisions taken, rounds and retros, checks that ran, alerts). The coordinator adds why, open risks and the next first step. If it does not answer in `handoff_minutes` the entry goes out with facts only (J11). Entries are files under `projects/<id>/journal/`; the handoff for the next session is the latest entry. Whether they are also copied to the owner's wiki is a project setting.
 
 ### 11.2 Retro
 
 The retro is level 1 of the ladder (section 4.6). Its record is stored once and never edited: verdict, majors, one cause from a fixed set, the evidence it quotes, one change for the coordinator and one for the worker, and whether each change is **a check to add to the repo** (a lint rule, a test) or words for a brief. A check is preferred: a correction that lives in code is enforced every time; one that lives in a prompt is remembered sometimes.
 
-Nothing keeps a lessons file. The facts block derives, at each wake, the retros of the last 30 days by cause, the three latest coordinator changes, how many changes became checks, and a routing table (tasks, first-look pass rate, self-check misses, mean rounds and retros per worker model and reviewer model). **The first-look pass rate is the factory's headline quality number** ([prompts.md](prompts.md) 1.2): the owner's goal is that review and verification usually pass the first time, because the worker checked its own work. It is counted per task, on the first reviewer round of its first attempt that had one; a coordinator's send-back is not a reviewer round, and a task with no reviewer round is left out. `sheepdog factory log` prints it for the project. An outcome counter compares rounds used by tasks that followed a retro with those that did not, so the feature can be judged and removed if it does not help.
+Nothing keeps a lessons file. As designed (the first-look rate and `log` line are built; the table in the facts block is not), the facts block derives, at each wake, the retros of the last 30 days by cause, the three latest coordinator changes, how many changes became checks, and a routing table (tasks, first-look pass rate, self-check misses, mean rounds and retros per worker model and reviewer model). **The first-look pass rate is the factory's headline quality number** ([prompts.md](prompts.md) 1.2): the owner's goal is that review and verification usually pass the first time, because the worker checked its own work. It is counted per task, on the first reviewer round of its first attempt that had one; a coordinator's send-back is not a reviewer round, and a task with no reviewer round is left out. `sheepdog factory log` prints it for the project. An outcome counter compares rounds used by tasks that followed a retro with those that did not, so the feature can be judged and removed if it does not help.
 
 ### 11.3 Sweep
 
@@ -1097,7 +1097,7 @@ A probe that cannot run reports `unknown` with the reason, never a negative.
 
 ### 11.4 Design loop
 
-No new table. A design task is a task with `kind: design`:
+No new table. Built today: a plan task may have `kind: design`, and with `design_gate` set to `owner` it gets an owner gate at N31. The rest below (designer role runs, export hash, design settings, milestone gate, `boards`) is not built. A design task is a task with `kind: design`:
 
 - its worker is the designer role, which only a CLI that can draw on a canvas may fill (section 9.1); its export folder is checked by hash as one of its outcomes;
 - its reviewer must be a session that did not draw;
@@ -1131,12 +1131,12 @@ No new table. A design task is a task with `kind: design`:
 | Milestone | a verify task the engine adds | A fresh session re-runs the milestone's checks on the merged base and exercises the feature end to end with the project's verify skill, if it has one |
 
 - The evidence is a record anyone can re-run: which commit, which command, what came out. It is not an agent's word.
-- `verify` is a setting: `milestone` (evidence per task, a verify task per milestone: the default), or `task` (also a separate verifier run after review for tasks marked high risk).
+- `verify` (not built) is a setting: `milestone` (evidence per task, a verify task per milestone: the default), or `task` (also a separate verifier run after review for tasks marked high risk).
 - Limits, stated plainly: code can require that evidence exists and passed; it cannot tell a strong check from a weak one. That judgement is the reviewer's, on a different model from the worker, and the milestone verify task is independent of both.
 
 ### 11.7 Plan and milestones
 
-A plan is a file the coordinator writes. `plan apply` and `plan amend` accept it only when every check passes; `plan check` runs the same checks and changes nothing.
+A plan is a file the coordinator writes. `plan apply` and `plan amend` accept it only when every check passes. There is no `plan check` command, and the UI row below and milestones are not built.
 
 | Check | |
 |---|---|
@@ -1147,7 +1147,7 @@ A plan is a file the coordinator writes. `plan apply` and `plan amend` accept it
 | Size | every task has `estimate_lines` at or under `task_size_limit` |
 | Outcomes | every task has at least one outcome, and each says how it will be proved (a command, a test, or an artifact for a look or a device) |
 | Title | a Conventional Commit subject |
-| Launch | every task's candidates pass the Resolve checks that do not depend on quota |
+| Launch | for every task, a worker and a different reviewer resolve among candidates the engine can launch (sign-in and quota are not checked) |
 | UI | a UI milestone has a design task; a UI task names its `boards` |
 | Why | an amend has a why; an ended task is not changed |
 
@@ -1178,13 +1178,13 @@ A plan is a file the coordinator writes. `plan apply` and `plan amend` accept it
   - A Claude plan reviewer is read-only by its launch (the `dontAsk` allow list of section 9.2). An `agy` plan reviewer is read-only by its prompt, like the coordinator beside it in the same folder, and its launch cannot push or write to GitHub (the agy Launch row of section 9.2) (KB-COO-55; [prompts.md](prompts.md) section 9 lists it). A before-and-after `git status` is not a sound rail there, because the coordinator and the owner write in the same folder. The backstop is that every attempt branches from the fresh remote base (N11), so an edit left in the owner's checkout reaches no PR. Codex is not launched as a plan reviewer until S-REV-2.
 - **Not built.** More than one round (`plan_review_rounds` is 0 or 1; the records of real plans decide). A milestone's one-page design note joins what is reviewed when milestones exist; until then the reviewer's `design-first` finding is how "write the states down first" is asked for.
 
-A milestone has an id, a goal, an order, a gate (`auto`, `review` or `owner`) and, when `verify` asks for it, a verify task the engine adds. Its state is derived: planned, active, validating, done. The graph view gives dependency layers and the critical path from the estimates.
+Milestones are not built. As designed, a milestone has an id, a goal, an order, a gate (`auto`, `review` or `owner`) and, when `verify` asks for it, a verify task the engine adds. Its state is derived: planned, active, validating, done. The graph view gives dependency layers and the critical path from the estimates.
 
 Not in the first versions (section 17.3): a `touches` field to keep two tasks off the same files at once, a "not before" time, contract tasks, a research-only task kind.
 
 ### 11.8 Foundation first
 
-Automating a loop that produces poor code produces more of it. At project start doctor reads the repo's base: is there CI, a lint or type check, a test command, a green base branch? What is missing becomes the coordinator's first milestone ("foundation"), before feature work, and the start shell says so in one line.
+Not built. Automating a loop that produces poor code produces more of it. At project start doctor reads the repo's base: is there CI, a lint or type check, a test command, a green base branch? What is missing becomes the coordinator's first milestone ("foundation"), before feature work, and the start shell says so in one line.
 
 ## 12. Fit with the daemon and the owner's surfaces
 
@@ -1194,13 +1194,13 @@ Every surface reads a **view**: a pure function of the stored state. The JSON sh
 
 | Surface (canvas board) | View | Built from |
 |---|---|---|
-| Space-page factory section (FactoryProject, FactoryIPad*) | section state; "Milestone 3 of 4 · 7 of 12 merged"; time left along the critical path; task rows by dependency layer with stage, why, model, rounds and live terminal | the project rules (section 6); `plan` layers and critical path; section 4.11 |
+| Space-page factory section (FactoryProject, FactoryIPad*) | section state; "Milestone 3 of 4 · 7 of 12 merged" and time left along the critical path (both not built); task rows by dependency layer with stage, why, model, rounds and live terminal | the project rules (section 6); `plan` layers and critical path; section 4.11 |
 | Ask cards (FactoryAskCard, FactoryAskCardStates, FactoryHeadStates), on Conversation and on Agents with a badge | open owner asks | ask table |
 | Start row and shell start (FactoryNewProject, FactoryNewProjectChecks) | doctor lines, then five questions | `doctor.go`; J1 |
 | Agents block, worker window (FactoryAgents, FactoryTask) | coordinator state and age; each run's terminal, model and effort | run table; labels `sheepdog.project/role/task/model` set at launch |
-| Log (FactoryTerminal, FactoryWebLog) | `at, by, wake, task, decision, why, kind, model` | `log.jsonl` (section 14) |
+| Log (FactoryTerminal, FactoryWebLog) | `at, by, task, decision, why, kind` | `log.jsonl` (section 14) |
 | Debug | for a task: the rule that matched, and for each earlier rule the part of its condition that was false; refusals with their codes | `log.jsonl`; refusals from the daemon's event log (section 14) |
-| Voice digest | merged, waiting, pools, alerts; any PR merged outside the accept bar; any task that has waited on the coordinator for hours | a pure function over state and log; no model |
+| Voice digest | merged, waiting, pools, alerts; any PR merged outside the accept bar; any task that has waited on the coordinator for hours | (not built) a pure function over state and log; no model |
 | Override result | one short line per answered-Yes override card (voice, APNs, log; no card) | `flow.OverrideResult` over state (section 4.3b) |
 | Quiet rule | labels on every factory terminal | set at every start; enforced where it is today (`herdr.IsFactoryQuiet`) |
 
@@ -1218,7 +1218,7 @@ Every surface reads a **view**: a pure function of the stored state. The JSON sh
 
 Sources: [../../archive/engine-v2/notes/go-surface-notes.md](../../archive/engine-v2/notes/go-surface-notes.md) (historical pre-v2 baseline); status below updated to `main` after slices 1–9.
 
-| Code | Lines | State on `main` |
+| Code | Lines (after slice 9) | State on `main` |
 |---|---|---|
 | `internal/factory/proof.go` | ~80 | **Rebuilt in slice 6.** The engine mints and verifies `AnswerProof` in process (`MintProof`, `Answer`, stored in `proofs.json`) |
 | `internal/factory/doctor.go`, `startcheck.go` | ~1,258 / ~807 | **Kept and trimmed for v2:** old engine and Python checks removed from `doctor.go`; `StartChecks` lives in `startcheck.go` and runs at `Engine.Start` (J1, slice 8.1); "Running now" summary from the sweep remains later |
@@ -1226,42 +1226,39 @@ Sources: [../../archive/engine-v2/notes/go-surface-notes.md](../../archive/engin
 | `internal/factory/client.go` | — | **Gone from `main`.** Replaced by `Engine`'s Go methods |
 | `internal/factory/tick.go` | — | **Gone from `main`.** The 15 s loop runs in `internal/factory/engine.go` |
 | `internal/factory/engine.go`, `python.go`, `factory_embed.go` | — | **Old Python glue gone from `main`** (`internal/factory/engine.go` is the v2 engine) |
-| `internal/web/factory.go`, the loopback proof route | — | **Loopback proof route gone from `main`** (`internal/web/factory.go` serves v2's nine `/api/factory/*` routes) |
+| `internal/web/factory.go`, the loopback proof route | — | **Loopback proof route gone from `main`** (`internal/web/factory.go` serves v2's `/api/factory/*` routes, listed in `internal/web/server.go`) |
 | `internal/supervisor/factory.go` | ~454 | **Rebuilt in slice 6 + O25/O32:** bridges `Engine.Changes()` to `fask-` cards, O25 live voice answers, override results, and O32 no-quick-reply pushes |
 | `internal/herdr/factory.go` (`IsFactoryQuiet`) | ~7 | **Rebuilt in slice 6.** `internal/supervisor/factory_quiet.go` does not exist on `main` (callers live in `internal/supervisor/{decisions,reprompt,transitions,briefing}.go`, tested by `factory_quiet_test.go`). Coordinator rule follows the addendum (`blocked` speaks; `done` and `idle` are silent; non-coordinator factory roles silent) |
-| `cmd/sheepdog/factory.go` | ~777 | **Built for v2:** `python-*` gone; has `start`, `stop`, `status`, `log`, `plan` (`apply`, `amend`), `task` (`park`, `unpark`, `drop`, `close`, `send-back`, `retry`, `say`), `recap decide`, `report` (`ready`, `review`, `ask`), `ask` (including `--kind override`), `answer`, and `doctor` |
+| `cmd/sheepdog/factory.go` | ~777 | **Built for v2:** `python-*` gone; has `start`, `stop`, `status`, `log`, `plan` (`apply`, `amend`), `task` (`park`, `unpark`, `drop`, `close`, `send-back`, `retry`, `say`), `recap decide`, `plan reject`, `settings` (list, `propose`), `report` (`ready`, `review`, `retro`, `plan-review`, `ask`), `ask` (including `--kind override`), `answer`, and `doctor` |
 | `Makefile` `test-factory`, the CI factory job | — | **Gone from `main`** |
 | `factory/` (Python, tests, templates) | — | **Gone from `main`** |
 | `dev/factory/owner-contract.md`, `engine-audit.md`, `baseline.md`; `testdata/factory/owner-contract-v1.json` | — | **Gone from `main`** (`engine-audit.md`, `baseline.md`, and the v1 fixture deleted in 8.4 #770; `owner-contract.md` pointer page removed in the docs sweep). The full texts stay in git history |
 
-Still deferred to later slices: `Digest`, `Rules` / `ProposeRule` / `RevokeRule` (delegation; left out of slice 14), `Alerts` to push and voice, and `Touch`. Slice 14 adds `SettingRows`, `ProposeSetting`, `StartSet` and `CheckStart` (10.1 SE1–SE14). `Projects`, `Graph`, `LogLines`, `Asks`, `Start`, `Stop`, `Say`, `MintProof`, `Answer`, `Report`, and `Changes` are built on `main`.
+Still deferred to later slices: `Digest`, `Rules` / `ProposeRule` / `RevokeRule` (delegation; left out of slice 14), `Alerts` to push and voice, and `Touch`. Slice 14 adds `SettingRows`, `ProposeSetting`, `StartSet` and `CheckStart` (10.1 SE1–SE14). The other methods of 12.3 are built on `main`.
 
 ### 12.3 The engine's Go interface
 
 ```go
 type Change struct {
     Project string `json:"project,omitempty"`
-    Kind    string `json:"kind"`
+    Kind    string `json:"kind"`   // ask_open, ask_answer, ask_cancel, say, override_result
     AskID   string `json:"ask_id,omitempty"`
     Task    string `json:"task,omitempty"`
     Text    string `json:"text,omitempty"`
     Seq     int64  `json:"seq,omitempty"`
 }
-
-type Engine interface {
-    // reads (views)
-    Projects() []ProjectView;  Graph(project string) (GraphView, error);  Asks(open bool) []flow.Ask
-    Digest(since) Digest;  Rules(project) []Rule;  Alerts(since) []Alert;  LogLines(project string, n int, task string, observations bool) ([]LogEntry, error)
-    // owner actions (each becomes an event)
-    Start(folder, goal string, maxRunning int) error;  Stop(project string) error;  Say(project, text string) error
-    MintProof(askID, option, inputKind, deviceID string) (AnswerProof, error)
-    Answer(askID, option string, proof AnswerProof) error;  ProposeRule(...) (flow.Ask, error);  RevokeRule(...) error
-    Touch(terminal, device, kind string, n int) // owner typed into a factory terminal: logged, answers nothing
-    // agent reports (from the CLI client, checked against the role table)
-    Report(runToken, verb string, args json.RawMessage) error
-    Changes() <-chan Change                     // one Change per ask, answer, cancel, say or override_result; supervisor and web push from this
-}
 ```
+
+`Engine` is a struct in `internal/factory`, not a Go interface. The methods the surfaces and agents use:
+
+| Use | Methods |
+|---|---|
+| Reads (views) | `Projects`, `ProjectHeads`, `Graph`, `Asks`, `LogLines`, `ProjectStatus`, `SettingRows` |
+| Owner actions | `CheckStart`, `Start`, `StartSet`, `Stop`, `Say`, `SayByID`, `ProposeSetting`, `MintProof`, `Answer` |
+| Agent reports (from the CLI client, checked against the role table) | `Report(token, verb, args)` |
+| Changes for the supervisor and web push | `Changes() <-chan Change` |
+
+`Digest`, `Rules`, `Alerts`, `ProposeRule`, `RevokeRule` and `Touch` are not built.
 
 ## 13. Packages and size budgets
 
@@ -1269,8 +1266,8 @@ type Engine interface {
 
 | Package | Job | May import | Budget, full | Basis |
 |---|---|---|---|---|
-| `internal/factory/plan` | Plan file, checks, layers, critical path. A leaf: it knows tasks and milestones as plain data | nothing | 500 | the old `plan.py` is 555 lines |
-| `internal/factory/flow` | Record types; the first-match interpreter (a loop) and the run table's interpreter; the task rules, the ladder, "making sure a run is alive", scheduling, `covers` and head relations; the project rules; the run and ask tables; the acceptance table (which calls `plan` for plan checks); the small decision tables for the checks rollup, PR adoption and `merge_only`; settings; `Resolve`; the views | `plan` | 3,800 | about 65 rule rows and 36 run rows at about 20 lines; acceptance table 300; types 500; views 700 (initial budget; printer dropped under V3); settings and Resolve 300 |
+| `internal/factory/plan` (not built as a package: the checks are in `internal/factory`, `report.go`) | Plan file, checks, layers, critical path. A leaf: it knows tasks and milestones as plain data | nothing | 500 | the old `plan.py` is 555 lines |
+| `internal/factory/flow` | Record types; the first-match interpreter (a loop) and the run table's interpreter; the task rules, the ladder, "making sure a run is alive", scheduling, `covers` and head relations; the project rules; the run and ask tables; the acceptance table; the small decision tables for the checks rollup, PR adoption and `merge_only`; settings; `Resolve`; the views | nothing | 3,800 | about 65 rule rows and 36 run rows at about 20 lines; acceptance table 300; types 500; views 700 (initial budget; printer dropped under V3); settings and Resolve 300 |
 | `internal/factory/world` | Executors and observers: hc start, send and stop; git; gh; the task check runner; pools; the three adapters; the report tag reader; the sweep | `flow`, `internal/hc` | 3,300 | adapters and trust pre-setting 900; gh 800; git and worktrees 400; start, deliver, stop 400; observers, pools, sweep 600; check runner and tag reader 200 |
 | `internal/factory` | The loop, keys and back-off, the clock, the store, the `Engine` interface, prompt assembly, the report endpoint and run tokens; plus the kept `proof.go` and the reworked `doctor.go` | all of the above | 1,300 | loop 350; store 200; interface, endpoint and wiring 500; prompts 150; doctor changes 100 |
 | `cmd/sheepdog`, `internal/web`, `internal/supervisor` | Verbs, endpoints, the notification swap | `internal/factory` | 600 | about 15 verbs and 4 endpoints |
@@ -1279,11 +1276,11 @@ There is no separate `rules` package: first match is a loop, and the ask table i
 
 Rules that keep the boundaries honest:
 
-- `plan` imports nothing from the engine. `flow` imports `plan`; nothing imports the other way.
+- `flow` imports no other engine package.
 - `flow` does no I/O. It gets the time as an argument. Every table, condition and view can be tested with plain values.
 - `world` holds no decisions (section 9.4). An executor does one thing and reports what happened.
 - Only `internal/factory` writes the store.
-- Templates (coordinator, plan reviewer, worker, reviewer, retro, verifier) are embedded Markdown, at most 40 lines each. **They are designed in [prompts.md](prompts.md), together with the fields and checks they rely on,** and not left to whoever implements a row: which principles each role carries, the draft texts, the facts the engine fills in, and the replay situations. Each sentence in a template that states a rule cites the knowledge-base id it carries, a test checks that every command a template names exists, and a prompt change needs replay evidence, as the repo rules say. **Rules that only a prompt carries are the weakest rails.** Five safety rules are in that state today (knowledge-base rows KB-COO-41, KB-COO-55, KB-COO-61, KB-WKT-24, KB-ASK-24: among them "the coordinator never merges and never commits to the base"). The code-level backstop is GitHub branch protection on the base, which doctor checks at start.
+- Templates (coordinator and its greeting, plan reviewer, worker, reviewer in two forms, retro; a verifier template is not built) are embedded Markdown, at most 40 lines each. **They are designed in [prompts.md](prompts.md), together with the fields and checks they rely on,** and not left to whoever implements a row: which principles each role carries, the draft texts, the facts the engine fills in, and the replay situations. Each sentence in a template that states a rule cites the knowledge-base id it carries, a test checks that every command a template names exists, and a prompt change needs replay evidence, as the repo rules say. **Rules that only a prompt carries are the weakest rails.** Some safety rules are in that state today ([prompts.md](prompts.md) section 9 lists them, among them "the coordinator never writes code or commits to the base"). The code-level backstop is GitHub branch protection on the base, which the start checks only warn about when it is missing.
 
 Deleted against this: about 3,250 lines of Go glue, 21,460 lines of Python and 19,692 lines of Python tests.
 
@@ -1340,8 +1337,8 @@ Deleted against this: about 3,250 lines of Go glue, 21,460 lines of Python and 1
 | Work done by hand outside the engine (a PR merged or closed by a person, a commit pushed) | N2, N4, N7, N23 | The facts are read like any others |
 | A cause of waiting goes away by itself (CI appears, GitHub comes back, the base turns green) | The next pass lands on a different row | Nothing was latched |
 | An input nobody planned for | Refused by the acceptance table with a code, and logged | Section 7.2 |
-| A situation nobody planned for | N43 or J14: nothing is done, the coordinator is woken with the facts | The last row |
-| `state.json` unreadable | The engine refuses to start that project; the section shows "couldn't load"; the last good file is kept beside it | Never guess |
+| A situation nobody planned for | N43: nothing is done, the coordinator is woken with the facts. J14: nothing is done | The last row |
+| `state.json` unreadable | The engine does nothing for that project: starting it is refused (`startSet`), and it is listed with its error (`Projects`). No backup copy is kept beside it; the temp-and-rename write is what protects the file | Never guess |
 
 ## 16. Test strategy
 
@@ -1351,15 +1348,15 @@ The old tests are not ported. [knowledge-base.md](knowledge-base.md) lists each 
 |---|---|---|
 | Table checks | The last row of each rule table is "no rule matched"; every row names who it waits on; the run and ask matrices have no empty cell; no numeric literal in a rule | `go test` |
 | A case per row | Every row has at least one case that lands on it and on no earlier row | A row with no case fails the suite |
-| Order | For every pair of rows that can both hold (neighbours or not; the property generator finds the pairs), a case where both hold that fixes which one wins. For neighbours the suite is also run with the pair swapped and must fail. The ladder (L1–L13) and "making sure a run is alive" are tables and get the same tests | Catches a decorative table (SDF-54: reversing the rows kept the tests green) |
-| Properties | Random histories of records and facts: the invariants hold; every row can be reached; a second pass with nothing changed asks for nothing new; an accepted record is never lost | Property-based tests over `flow`, which is pure |
+| Order | For the pairs of rows that can both hold (neighbours or not; the pairs are listed by hand), a case where both hold that fixes which one wins. For neighbours the suite is also run with the pair swapped and must fail. The ladder (L1–L13) and "making sure a run is alive" are tables and get the same tests | Catches a decorative table (SDF-54: reversing the rows kept the tests green) |
+| Properties | Not built as random generation (no property-based tests): invariant and row coverage rest on written cases | `go test` over `flow`, which is pure |
 | Histories | The pass-by-pass histories of [../../archive/engine-v2/notes/table-audit.md](../../archive/engine-v2/notes/table-audit.md) (happy path, review that never converges, size cap, the base moving, each CI class, failures, people acting outside the engine, the coordinator, the run table) are the first fixtures. Each asserts the row at every pass, that no normal pass lands on "no rule matched", and that nothing is asked for twice | Written before the rules they test |
 | Behaviour | Pitfalls that no table row stands behind (K3) | Each test names its `KB-…` id |
 | Settings | Each setting refuses a value outside its range, and the table checks pass at each setting's minimum and maximum. (Running every behaviour test at every extreme is not done: too much surface for the first versions) | — |
 | Restart | Representative engine histories (review rounds, red-then-green CI, killed worker, killed coordinator, decision asks) replayed with a restart after every step | The end state, acts and asks must match the run without restarts |
 | Adapters | The argv for every role, permission and continue kind, per CLI; the screen classes | Golden files; the flags come from each CLI's `--help`; the screens are captured real ones (fixtures live in `internal/factory/testdata/` and `internal/factory/world/testdata/`) |
-| World | The checks rollup and snapshot against JSON captured from real PRs (#665, #669 and #671 each have skipped checks); git against temporary repos; hc against `herdrtest` | — |
-| End to end | One toy project: start, plan, one task through evidence and review to merge, one ask, stop and start again | A private hc, scripted fake agent CLIs, a fake `gh`. Then one real run on a scratch repo before cutover |
+| World | The checks rollup and snapshot against JSON captured from real PRs (#665, #669 and #671 each have skipped checks); git against temporary repos; hc against the fake server in `internal/hc/hctest` | — |
+| End to end | One toy project: start, plan, one task through evidence and review to merge, one ask, stop and start again | The fake hc server (`internal/hc/hctest`), scripted agents, a fake `gh`. Then one real run on a scratch repo before cutover |
 
 **What 'tested' means for a knowledge-base row (K1–K5).**
 
@@ -1367,7 +1364,7 @@ The old tests are not ported. [knowledge-base.md](knowledge-base.md) lists each 
 |---|---|
 | K1 | Cutover step C2 is met by `make test` passing on the commit the version 1 exit run used, and by that run's record. No count of `KB-…` ids in test files is a gate, and no script lists ids without a test |
 | K2 | A knowledge-base row whose "Maps to" class is `RULE` or `LADDER` is tested by that table's own tests: a row with no case fails, and a pair in the wrong order fails. It needs no test that names its `KB-…` id. A row id that only appears later in the cell does not count |
-| K3 | A row needs a test that names its `KB-…` id when its Kind is PITFALL, its "Maps to" is not `LATER`, `NOT-NEEDED` or `NOT-CARRIED`, and its "Maps to" class is neither `RULE` nor `LADDER`; a GAP or CONFLICT row counts when it says "fixed after the check", whatever it names. "Names" means the id appears in a `_test.go` file under `internal/` or `cmd/`, on the test that guards it. Once the set is empty, one test in `internal/docscheck` keeps it empty, and fails on a named id that knowledge-base.md does not hold |
+| K3 | A row needs a test that names its `KB-…` id when its Kind is PITFALL, its "Maps to" is not `LATER`, `NOT-NEEDED` or `NOT-CARRIED`, and its "Maps to" class is neither `RULE` nor `LADDER`; a GAP or CONFLICT row counts when it says "fixed after the check", whatever it names. "Names" means the id appears in a `_test.go` file under `internal/` or `cmd/`, on the test that guards it. A test in `internal/docscheck` that keeps the set empty and fails on an unknown id is not built |
 | K4 | A fault found by the exit run or in the field is fixed with a test that names its `KB-…` row; if no row tells it, the fix adds the row |
 | K5 | A row's "Maps to" cell is the only place its status lives. The PR that builds a `LATER` row's behaviour, or moves a row later, changes the cell in the same PR. No other file counts the rows |
 

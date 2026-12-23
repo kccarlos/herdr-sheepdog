@@ -1,6 +1,6 @@
 # herdr socket protocol — notes for `internal/herdr`
 
-Vendor notes · Partly stale: recorded against herdr 0.9.0 (protocol 22); the daemon also runs on herdr-core now · Not verified since 2026-11-25
+Vendor notes · Partly stale: recorded against herdr 0.9.0 (protocol 22); the daemon also runs on herdr-core now · Our code's use checked 2026-12-23 (method names, §§2 to 4 and 8); herdr's own behaviour not re-tried
 
 Recorded 2026-09-17 against **herdr 0.9.0, protocol 22**, running locally on
 macOS. Everything below was either read from the bundled schema
@@ -9,6 +9,12 @@ macOS. Everything below was either read from the bundled schema
 source (`src/api/`, `src/app/api/`, `src/app/api/plugins/`), or observed live
 against the running server. Captured raw samples live in `testdata/herdr/`
 (see §10).
+
+These notes are about the old herdr's socket (`internal/herdr`); the
+herdr-core backend is `internal/herdrcore` ([0011](../../design/0011-herdr-core-backend.md)).
+The daemon reads screens with `pane.read` and sends keys with
+`pane.send_keys` and `pane.send_input`, not the `agent.read` and
+`agent.send_keys` forms shown in some examples.
 
 Sources of truth, in order of preference:
 
@@ -116,8 +122,7 @@ CLI wrappers print server errors as JSON on stderr with exit status 1.
     `blocked`, so no `pane.agent_status_changed` event exists for it —
     sheepdog fills the gap itself with a post-answer poll and a periodic
     reconciler that read the pane directly and raise a synthetic
-    `blocked → blocked` transition (`dev/reference/roles.md` "blocked → blocked is
-    a block").
+    `blocked → blocked` transition ([timelines.md](../timelines.md), `internal/supervisor/reprompt.go`).
   - `unknown` = agent present but unclassifiable. An agent exit is the
     separate `pane_agent_detected` `released:true` event below, followed by
     `unknown` in the status stream.
@@ -201,10 +206,9 @@ the cwd basename unless renamed). A pane's `terminal_id` (`term_…`) is not
 reused after its terminal closes, unlike the positional pane id (`w5:p1`), so
 `attention.Local` keys the seen and pinned marks by it.
 
-**Default alias derivation (proposal):** `agent.name` if set; else
-`workspace.label` (+ `-<n>` when the workspace has more than one agent pane,
-or `pane.label`/`title` when present). `terminal_title_stripped` is *not* a
-stable alias source — it changes per task.
+**Default alias** (`internal/state/alias.go`): the workspace label followed by
+`agent.name`, or the kind when unnamed, with `-2`, `-3`, … on a collision.
+`terminal_title_stripped` is *not* a stable alias source — it changes per task.
 
 **Snapshot diff for §3.1:** poll `session.snapshot` (one request) every 30 s
 and diff `agents[].pane_id → agent_status`. Use `agents`, not `panes`, so
@@ -397,7 +401,7 @@ on `blocked` alone will not catch it).
   screen never enter scrollback, so a larger `lines` cannot recover a long
   completed response. Codex and Claude Code both run in the alt screen; the
   approval prompt is always in the visible viewport, which is what sheepdog's
-  the prompt parser needs. `recent_unwrapped` + `lines:120` still returned the
+  prompt parser needs. `recent_unwrapped` + `lines:120` still returned the
   full visible content plus what was on screen before.
 
 For the captured Codex approval screen see
@@ -554,7 +558,11 @@ scratch directory or answer the dialog before prompting.
 
 ---
 
-## 8. Plugin system (herdr's own; sheepdog ships no plugin)
+## 8. Plugin system (herdr's own)
+
+The repo ships a plugin manifest, [`herdr-plugin.toml`](../../../herdr-plugin.toml)
+(install, startup, actions and popup panes); it declares no event hooks. The
+observations below are about herdr's plugin system.
 
 **There is no `herdr plugin install <local path>` in the plan's sense.**
 `herdr plugin install` accepts only GitHub shorthand (`owner/repo[/subdir]`,
@@ -640,7 +648,7 @@ a `warnings` entry. `pane.updated`, `pane.output_changed` and
   effect without a restart.
 
 Shim sketch (< 100 lines is easy): `shim.sh` does
-`curl -s -m 2 -X POST --data-binary "$HERDR_PLUGIN_EVENT_JSON" http://127.0.0.1:<port>/herdr/event`
+`curl -s -m 2 -X POST --data-binary "$HERDR_PLUGIN_EVENT_JSON" http://127.0.0.1:<port>/api/herdr/event`
 and exits 0. The shim cannot be a long-running daemon; launchd remains the
 right place for the sheepdog daemon itself (`[[startup]]` could `launchctl
 kickstart` it).
@@ -673,9 +681,10 @@ kickstart` it).
 
 ## 10. Captured samples (`testdata/herdr/`)
 
-All files are verbatim server output (paths under the session scratchpad are
-left as-is; the WP7b `agy-*` files additionally have the hostname, home path
-and account e-mail redacted). Screens are the `text` field of
+The files listed below are verbatim server output (paths under the session
+scratchpad are left as-is; the WP7b `agy-*` files additionally have the
+hostname, home path and account e-mail redacted). The folder also holds later
+screen fixtures that are not listed; the `made-*` ones are hand-made. Screens are the `text` field of
 `agent.read … source:"visible"`.
 
 | file | what |

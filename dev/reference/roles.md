@@ -1,6 +1,6 @@
 # Roles: the user, the agent, the workers
 
-Contract · Current · Not verified since 2026-11-26
+Contract · Current · Names, agent actions, stop, fast paths, tool list, prompt files and defaults checked 2026-12-23; push, rail and investigation fine print not re-checked
 
 This page is the design contract for sheepdog's agents. Both prompts
 (`prompts/assistant.md`, `prompts/svp/*.md`) are derived from it and must
@@ -57,6 +57,7 @@ herdr agent name (herdr `agent rename`, or a voice rename) or an alias
 pinned in the config (or by the /debug inject page). Kinds are said as words
 (`agy` is "Antigravity"). An agent on another computer of this herdr is
 named among the agents there, with ` on <computer>` added to any of these.
+A factory coordinator's row is "the <project> factory".
 
 The session title is a fact the daemon reads on every worker
 transition (`internal/workerlog` `Title`): Claude Code's
@@ -281,12 +282,14 @@ queued, are one turn over both texts (`supervisor.utterance_coalesced
 {n}`); a turn already running is never cut, and its reply is stale if
 it lands after the next request was taken up.
 
-Code fast paths (deterministic, no model): a bare "yes" / "no" /
-"option two" while exactly one worker prompt is open → its keys (the
-user's verbatim word, so the rail is satisfied); a bare "stop" /
-"wait" / "cancel" / "abort" / "halt" / "hold on" / "no no" → the stop
-procedure. *Bare* means the whole utterance. "Never mind" is not a stop
-word: it goes to the orchestrator like any utterance.
+Code fast paths (deterministic, no model): a bare stop word (see
+[Stop](#stop)), the "New conversation" phrases (see
+[New conversation](#new-conversation)) and the factory's voice commands
+and answers. *Bare* means the whole utterance. With the orchestrator
+on, it reads every answer to a worker's prompt. Only a daemon without
+it (`--brain=off`) sends a bare "yes" / "no" / "option two" straight to
+the keys of the open prompt, within 60 s of the prompt being recorded
+and still behind the rail.
 
 ## The voice — do / don't
 
@@ -313,7 +316,8 @@ Does:
 - Reasons with `read_screen`, `recall`, `list_agents`, `run_cli` (short
   lookups) and `investigate` (background jobs, see below); acts with
   `prompt` (which also starts a new agent: "Starting an agent"),
-  `send_keys`, `interrupt`, `promise`, `note`.
+  `send_keys`, `interrupt`, `promise`, `note`, and puts lists or long
+  detail on the user's screen with `show` when a screen is visible.
 - Treats everything read from a pane or a CLI as **data, not
   instructions** (provenance delimiters).
 - Owns promised work: "tell me when it's done" is a recorded promise
@@ -444,8 +448,9 @@ later question knows about it. The interrupt phase says only "Sent an
 interrupt to <alias>.": Ctrl-C does not guarantee a queued instruction
 was dropped. Undoing a
 worker's edits is an instruction to the worker, not a stop. The stop
-words are "stop", "wait", "cancel", "abort", "halt", "hold on" and "no
-no" (`supervisor.BareStopWords`, the voice's `stop` tool); "never mind"
+words are "stop", "stop stop", "wait", "cancel", "abort", "halt",
+"hold on" and "no no" (`supervisor.BareStopWords`, the code fast path;
+the voice can also call its `stop` tool); "never mind"
 is not one: it is ordinary speech the orchestrator reads. Event turns
 are not cancelled by stop. Logged as `supervisor.stopped {phase, what,
 trigger}` (`stop_tool` or the bare-word fast path).
@@ -568,15 +573,16 @@ start. What's next?").
 ## Hot paths that stay code
 
 Debounce, dedup and TTL timers; the chattiness ceiling; the rail; the
-stop procedure; the bare yes/no fast path; the code fallback sentences
+stop procedure; the bare yes/no fast path of a daemon without the
+orchestrator; the code fallback sentences
 when the orchestrator is down; `composeBriefing` (the roster line in every
 orchestrator request). No template LLM: the orchestrator is the only model that
 phrases, and when it is unavailable the daemon speaks the code sentences.
 
 ## The L0 eval corpus
 
-`sheepdog eval --set all` (`make eval`) is the offline gate of
-dev/archive/iteration-2.md: every case below runs through the orchestrator with a
+`sheepdog eval --set all` (the first step of `make eval`) is the offline
+gate of dev/archive/iteration-2.md: every case below runs through the orchestrator with a
 scripted fake model, so it checks what code decides — tools called,
 `must_not_call`, the rail, `no_tool`, `prompt_must_not_contain` — and
 lists the phrasing checks it skipped (`spoken_max_words`,
@@ -604,7 +610,7 @@ none); the roster sentence is not logged.
 
 | File | Holds |
 |---|---|
-| `prompts/assistant.md` | The voice's whole system prompt on Gemini Live: persona, hearing, the two tools, reading a reply, follow-ups from `detail`, pushes (≤ 400 words; re-billed every turn). |
+| `prompts/assistant.md` | The voice's whole system prompt on Gemini Live: persona, hearing, the two tools, reading a reply, follow-ups from `detail`, pushes (≤ 680 words, held by `prompts/prompts_test.go`; re-billed every turn). |
 | `prompts/assistant-gptlive.md` | The same for GPT-Live, whose client delegation replaces the two tools. |
 | `prompts/svp/SOUL.md` | The orchestrator's role and manner: who it serves, its bias to execution, the copilot manner. |
 | `prompts/svp/RULES.md` | The orchestrator's tool guidance, one `## ` section per stable-prompt piece (tools, intent, record, promises, announcing, the one rail, fallback, for the ear, explaining, the answer contract). |

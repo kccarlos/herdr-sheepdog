@@ -1,6 +1,6 @@
 # Factory engine v2
 
-Reference · Current · Not verified since 2026-11-25
+Reference · Current · Partly verified 2026-12-23: links and the file list; the slice history and PR numbers not re-checked
 
 The Go factory engine inside sheepdog (`internal/factory`). Version 1
 (slices 1–8), `agy`, O32 (no quick-reply on factory ask pushes), slice 9
@@ -28,7 +28,8 @@ and the two reviews are finished work and live in
 - [critique.md](../../archive/engine-v2/critique.md): what went wrong in the old engine.
 - [review-1.md](../../archive/engine-v2/review-1.md), [review-2.md](../../archive/engine-v2/review-2.md): the two
   independent reviews; their answers are in design.md sections 17.6 and 17.7.
-- [transitions.html](transitions.html): the transition pictures. The
+- [transitions.html](transitions.html): the transition pictures, a snapshot of
+  the 2026-11-18 draft. The
   drawn boards are on the Engine page of the design canvas
   ([design/canvas/](../../design/canvas/README.md)).
 - [notes/](../../archive/engine-v2/notes/table-audit.md): working notes the documents cite. The

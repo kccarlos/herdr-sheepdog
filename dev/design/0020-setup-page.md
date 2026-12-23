@@ -1,6 +1,6 @@
 # 0020. The setup page: one question, then four rows
 
-Design record · Accepted on 2026-12-22, being built · Code claims checked on 2026-12-22 against #1097, before it merged
+Design record · Implemented (PRs 1 to 3; PR 4, the two lists in Custom, not built); accepted on 2026-12-22 · Code claims checked on 2026-12-22 against #1097, before it merged
 
 The owner agreed to it on 2026-12-22, after a second reviewer had read the code against it; the [answers](#answers-of-the-owner) are at the end.
 All twelve boards are on the [design canvas](canvas/README.md), page "Website & first install", section D. They are not in its export yet; three of them are here.

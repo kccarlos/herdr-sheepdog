@@ -1,8 +1,8 @@
 # Terminal socket contract (`GET /term`)
 
-Contract · Current · JSON examples checked on 2026-12-17 against main by `internal/termproto/contract_test.go`; prose not verified since 2026-11-26
+Contract · Current · Limits, close reasons, routes and event names checked against the code 2026-12-23, herdr and app behaviour not re-tried; JSON examples checked on 2026-12-17 by `internal/termproto/contract_test.go`
 
-The iPhone app's live agent window talks to the daemon over its own
+The live agent window of the iPhone and iPad app and of the web app talks to the daemon over its own
 WebSocket, `GET /term`, separate from `/ws`. The design and its reasons are
 in [../design/0006-phone-terminal.md](../design/0006-phone-terminal.md); this page is the
 wire contract. The Go types are in `internal/termproto`, and its contract
@@ -22,7 +22,9 @@ cannot drift.
   only then. When herdr is older or not running, `GET /term` answers `503`
   before the upgrade.
 - **Several connections** (a phone and an iPad) are allowed. Each carries
-  up to **4 channels**; the daemon holds at most **8** across all of them.
+  up to **4 channels**, and one paired device has at most 4 across its
+  connections (this computer has no per-device cap); the daemon holds at most
+  **8** in all.
 
 ## Channels
 
@@ -171,7 +173,7 @@ now, without `takeover`. A controller outside the daemon gives no signal.
 | `gone` | The pane closed, or herdr does not know it | "This agent closed." |
 | `herdr` | The bridge failed (herdr not running, crashed, updating) | Fall back to the `screen` window |
 | `refused:busy` | Another device controls the pane; `can_take_over` is true | Offer takeover, or open `observe` |
-| `refused:too_many` | 4 channels on this connection or 8 on the daemon | Close a window first |
+| `refused:too_many` | 4 channels on this connection or for this device, or 8 on the daemon | Close a window first |
 | `refused:not_tracked` | Not an agent the daemon tracks | Back to the agent list |
 | `refused:shell_off` | No plain shell on this connection | Do not offer it |
 | `refused:outside_projects` | The shell's folder is outside `supervisor.project_roots` and is no tracked agent's folder | Open it from the agent instead |
@@ -268,11 +270,13 @@ findable, reusable and closable rather than excluding it from the list.
 
 Metadata only, never screen content or input:
 
-- `web.term.connect {client_id, remote_kind}` (`loopback`, `tailscale` or
+- `web.term.reject {remote, error}` (the upgrade failed),
+  `web.term.connect {client_id, remote_kind}` (`loopback`, `tailscale` or
   `lan`), `web.term.hello {client_id, protocol, client}` and
   `web.term.disconnect {client_id, reason}`
 - `web.term.open {ch, pane_id, mode, kind, cols, rows, remote_kind,
-  takeover}` and `web.term.refused {ch, pane_id, reason}`
+  takeover}` and `web.term.refused {ch, pane_id, reason}` (these two and
+  `resize` also carry `client_id`)
 - `web.term.resize {ch, pane_id, cols, rows}`, at most one a second per
   channel
 - `web.term.close {ch, pane_id, reason, seconds, frames, bytes_out,
