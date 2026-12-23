@@ -36,7 +36,7 @@ Sheepdog app. It works on a Mac and an iPhone too.
   the page there ([install.md](install.md#on-a-server-over-ssh)).
 
 <p align="center">
-  <img src="../assets/docs/pairing-web-phone.webp" alt="The Pair this browser screen on a phone, with the button Scan the code" width="240">
+  <img src="../assets/docs/pairing-web-phone.webp" alt="The Pair this browser screen on a phone, with a field for the pairing link" width="240">
 </p>
 
 On an iPhone or iPad, the page asks where you want to use Sheepdog: **Use in this
