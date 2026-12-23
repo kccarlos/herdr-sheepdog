@@ -434,12 +434,12 @@ func (s *Supervisor) waitStarted(ctx context.Context, paneID string) startOutcom
 }
 
 // atInputLine reports whether a new agent whose state herdr does not know
-// (OpenCode never reports one) shows its input line. The shell line that
-// started it is none, though it can look like one.
+// (OpenCode never reports one) shows its own input line: the shell line that
+// started it, whatever stands beside or below it, is taken out first.
 func (s *Supervisor) atInputLine(ctx context.Context, paneID, kind string) bool {
 	read, err := s.herdr.Read(ctx, paneID, herdr.SourceVisible, 0)
-	started := regexp.MustCompile(`\b` + regexp.QuoteMeta(kind) + `( -.*)?$`).MatchString(strings.TrimSpace(read.Text))
-	return err == nil && !started && herdr.TakesText(read.Text)
+	shell := regexp.MustCompile(`(?m)^.*[›❯>$%#].*\b` + regexp.QuoteMeta(kind) + `\b.*$`)
+	return err == nil && herdr.TakesText(shell.ReplaceAllString(read.Text, ""))
 }
 
 // Spawn implements brain.Spawner.

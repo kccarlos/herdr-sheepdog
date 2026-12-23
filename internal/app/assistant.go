@@ -180,7 +180,7 @@ func (v *assistantView) look(ctx context.Context) (mcp.Status, map[string]string
 		}
 		out.Agents = append(out.Agents, mcp.Agent{Name: v.agentName(a, p.Name, count), Place: p.ID, State: string(a.State), Since: a.StateSince})
 		if (a.State == herdr.StateBlocked || asked[a.PaneID]) && !herdr.IsFactoryQuiet(a.Labels, herdr.StateBlocked) {
-			out.Waiting = append(out.Waiting, mcp.Waiting{Kind: "an agent's question or approval", Place: p.ID, Answer: "In Sheepdog, by voice or on the phone, or in the agent's own terminal."})
+			out.Waiting = append(out.Waiting, mcp.Waiting{Kind: "an agent's question or approval", Place: p.ID, Answer: "In Sheepdog, by voice or on the phone, or in the agent's own terminal. Sheepdog shows the person the question there."})
 		}
 	}
 	for _, k := range v.asks(true) {
@@ -188,7 +188,7 @@ func (v *assistantView) look(ctx context.Context) (mcp.Status, map[string]string
 		if k.Gated {
 			kind = "a factory approval"
 		}
-		out.Waiting = append(out.Waiting, mcp.Waiting{Kind: kind, Place: place(projects[k.Project]).ID, Answer: "In Sheepdog, on the phone or on the factory page of this computer."})
+		out.Waiting = append(out.Waiting, mcp.Waiting{Kind: kind, Place: place(projects[k.Project]).ID, Answer: "In Sheepdog, on the phone or on the factory page of this computer. Sheepdog shows the person the question there."})
 	}
 	folders := map[string]string{}
 	for path, i := range at {

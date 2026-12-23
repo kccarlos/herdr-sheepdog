@@ -54,11 +54,11 @@ func TestComposeBriefingShapes(t *testing.T) {
 		{"done stale result", []state.Agent{doneStale}, state.PendingAction{}, "One agent: web is idle.", 1},
 		{"long result never spliced in", []state.Agent{doneLong}, state.PendingAction{}, "One agent: api is idle; it finished work under a minute ago.", 1},
 		{"result naming the agent", []state.Agent{brainLine}, state.PendingAction{}, "One agent: auth is idle; it finished work under a minute ago.", 1},
-		{"exited", []state.Agent{agent("w1:p1", "auth", herdr.StateUnknown)}, state.PendingAction{}, "One agent: auth has exited.", 1},
+		{"unknown state", []state.Agent{agent("w1:p1", "auth", herdr.StateUnknown)}, state.PendingAction{}, "One agent: auth is in an unknown state.", 1},
 		{"three agents blocked first", []state.Agent{working, idleFresh, askingQ}, pending,
 			`Three agents: docs is asking whether it can create claude.txt, auth is working on "run the auth tests and fix whatever fails in the…", and vps is idle; it finished work 5 min ago. Docs is waiting for your answer.`, 3},
 		{"five agents count plus interesting", []state.Agent{doneStale, working, idleFresh, askingQ, agent("w6:p1", "cli", herdr.StateUnknown)}, pending,
-			`Five agents: docs is asking whether it can create claude.txt, auth is working on "run the auth tests and fix whatever fails in the…", and vps is idle; it finished work 5 min ago; one more is idle and one more has exited. Docs is waiting for your answer.`, 3},
+			`Five agents: docs is asking whether it can create claude.txt, auth is working on "run the auth tests and fix whatever fails in the…", and vps is idle; it finished work 5 min ago; one more is idle and one more is in an unknown state. Docs is waiting for your answer.`, 3},
 		{"six agents same rest", []state.Agent{agent("w6:p1", "b1", herdr.StateWorking), agent("w6:p2", "b2", herdr.StateWorking), agent("w6:p3", "b3", herdr.StateWorking), agent("w7:p1", "a1", herdr.StateWorking), agent("w8:p1", "a2", herdr.StateWorking), agent("w9:p1", "a3", herdr.StateWorking)}, state.PendingAction{},
 			`Six agents: a1 is working on something, a2 is working on something, and a3 is working on something; the other three are working.`, 3},
 	}

@@ -2,6 +2,7 @@ package supervisor
 
 import (
 	"context"
+	"slices"
 	"strings"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/brain"
@@ -172,10 +173,18 @@ func (s *Supervisor) HandleTransition(ctx context.Context, t herdr.Transition) {
 		}
 		s.onBlocked(ctx, row)
 	case herdr.StateUnknown:
+		runs := s.stillRuns(ctx, t.PaneID)
 		s.mu.Lock()
-		s.dropPendingFor(t.PaneID, "agent_exited")
+		if runs {
+			s.dropPendingFor(t.PaneID, "prompt_gone", state.PendingAnswerPrompt)
+		} else {
+			s.dropPendingFor(t.PaneID, "agent_exited")
+		}
 		s.forgetPrompt(t.PaneID)
 		s.mu.Unlock()
+		if runs {
+			return // OpenCode's box closed, say
+		}
 		s.cfg.WorkerLog.Forget(t.PaneID)
 		s.journal.clearMissing(t.PaneID)
 		if wasBusy {
@@ -431,6 +440,15 @@ func (s *Supervisor) recordResult(paneID, spoken, stopReason string) {
 	s.invalidateBriefing()
 }
 
+// terminalQuestion is the question shown for a box herdr.BoxAsks sees.
+const terminalQuestion = "something to answer in its terminal"
+
+// stillRuns: the pane has its agent, or herdr cannot say. An unknown state is no exit.
+func (s *Supervisor) stillRuns(ctx context.Context, paneID string) bool {
+	agents, err := s.herdr.ListAgents(ctx)
+	return err != nil || slices.ContainsFunc(agents, func(a herdr.AgentInfo) bool { return a.PaneID == paneID })
+}
+
 // onBlocked reads the pane, parses the prompt, records the question
 // and — when the agent is really asking — creates the pending action and
 // announces it.
@@ -465,8 +483,12 @@ func (s *Supervisor) announceBlock(ctx context.Context, row state.Agent, screen 
 		// Blocked at something with no options to send: the user has to
 		// look. Nothing is pending, so nothing can be answered for them.
 		s.log.Log(logSource, "supervisor.blocked_no_question", row.PaneID, map[string]any{"alias": alias})
-		s.recordBlock(row.PaneID, "", true)
-		s.announce(ctx, announcement{row: row, kind: pushQuestion, event: brain.PromiseEventBlocked, sentence: alias + " is waiting at a prompt.", screen: screen})
+		sentence, question := alias+" is waiting at a prompt.", ""
+		if herdr.BoxAsks(screen) {
+			sentence, question = sentence+" Answer it in its terminal.", terminalQuestion
+		}
+		s.recordBlock(row.PaneID, question, question == "")
+		s.announce(ctx, announcement{row: row, kind: pushQuestion, event: brain.PromiseEventBlocked, sentence: sentence, screen: screen})
 		return
 	}
 	s.recordBlock(row.PaneID, s.cfg.Redactor.String(prompt.Phrase()), false)

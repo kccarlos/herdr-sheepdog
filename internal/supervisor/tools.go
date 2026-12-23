@@ -485,7 +485,11 @@ func (s *Supervisor) reportBlocked(ctx context.Context, row state.Agent) voice.T
 	}
 	prompt, ok := herdr.ParsePrompt(read.Text)
 	if !ok {
-		return voice.ToolResult{Spoken: alias + " is waiting at a prompt first; answer that before a new instruction.", Scheduling: voice.UrgencyInterrupt}
+		how := "; answer that before a new instruction."
+		if herdr.BoxAsks(read.Text) {
+			how = "; answer it in its terminal."
+		}
+		return voice.ToolResult{Spoken: alias + " is waiting at a prompt first" + how, Scheduling: voice.UrgencyInterrupt}
 	}
 	return s.pendingFromPrompt(ctx, row, prompt)
 }

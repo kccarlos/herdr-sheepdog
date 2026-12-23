@@ -145,6 +145,7 @@ page it opens and speak. Ctrl-C ends it.
 
 ## Next
 
+- [Learn who does what](how-it-works.md): you, Sheepdog, a lead agent, the factory.
 - [Pair your iPhone](phone.md) and get notifications when an agent needs you.
 - [Use it away from home](remote-access.md) with Tailscale.
 - [Choose other models](models.md).

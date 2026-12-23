@@ -47,7 +47,7 @@ func agentState(a state.Agent, now time.Time) string {
 			st = "idle, ready for input"
 		}
 	default:
-		return "no longer running"
+		return "in an unknown state: herdr cannot tell what it is doing"
 	}
 	if a.LastResult != nil && !a.LastResult.At.IsZero() {
 		if clause := stopClause(a.LastResult.StopReason); clause != "" {

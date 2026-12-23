@@ -108,6 +108,9 @@ func TestAssistantStatusLeaksNothing(t *testing.T) {
 	}
 	for _, w := range st.Waiting {
 		got += fmt.Sprintln("waits", w.Kind, "|", folder[w.Place])
+		if !strings.Contains(w.Answer, "Sheepdog shows the person the question") {
+			t.Errorf("an assistant would think the person cannot see it: %q", w.Answer)
+		}
 	}
 	if want := `Studio Mac
 place blog false

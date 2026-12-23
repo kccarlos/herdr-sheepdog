@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { nowGroups, callView, joinLive, conversationRows, micProblem, coalesce, progress, keepEvents, joinPage, nextSteps, readActivity } from './model.js';
+import { clock, nowGroups, callView, joinLive, conversationRows, micProblem, coalesce, progress, keepEvents, joinPage, nextSteps, readActivity } from './model.js';
 
 const agent = (alias, group, more = {}) => ({ pane_id: 'p-' + alias, alias, attention: { group, ...more.attention }, ...(more.labels ? { labels: more.labels } : {}) });
 const names = (list) => list.map((a) => a.alias);
@@ -183,4 +183,17 @@ test('coalesce rests between reads, and what happens meanwhile is read once afte
 test('words that were not sent stay, also when later ones arrived', () => {
   const lines = [{ dir: 'in', text: 'one', final: true, failed: 'No answer.', no: 1, after: 0 }, { dir: 'in', text: 'two', final: true, no: 2, after: 0 }];
   assert.deepEqual(conversationRows([item(1, 'shepherd', 'two')], lines, T).slice(1).map((r) => [r.text, r.failed || '']), [['two', ''], ['one', 'No answer.']]);
+});
+
+test('an answered question has the time of the answer', () => {
+  const at = new Date(T + 4 * 60_000);
+  const [, , row] = conversationRows([item(-1, 'dog', 'Hi'), item(0, 'approval', 'Run it?', { agent: 'a', resolution: 'confirmed', answer: 'Yes', answered_at: at.toISOString() })], [], T);
+  assert.deepEqual([row.text, row.time], ['You answered a: Yes', clock(at.getTime())]);
+});
+
+test('an update that was kept and then spoken is one row, also when the event that says so is missing', () => {
+  const held = readActivity([event(1, 'push_held', { push_id: 'p1', text: 'Docs are done.' })]);
+  const rows = (items) => conversationRows([item(0, 'dog', 'Hi'), ...items], [], T, [], held).filter((r) => r.text === 'Docs are done.').length;
+  assert.deepEqual([rows([]), rows([item(5, 'push', 'Docs are done.')])], [1, 1]);
+  assert.equal(rows([item(0.5, 'push', 'Docs are done.')]), 2); // the same words about an earlier turn
 });

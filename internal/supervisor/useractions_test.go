@@ -339,11 +339,11 @@ func TestUserNewAgentWithoutAStateIsReadyAtItsInputLine(t *testing.T) {
 		mu.Lock()
 		defer mu.Unlock()
 		if looks++; looks < 3 {
-			return "~/bench\n\n❯ opencode" // the shell line that started it
+			return "~/bench\n\n❯ opencode                      14:32:07" // the shell line that started it
 		}
 		return fixture(t, "opencode-done.screen.txt")
 	}}
-	res, err := w.sup.UserNewAgent(context.Background(), NewAgentRequest{Kind: "opencode", Dir: "bench"})
+	res, err := w.sup.UserNewAgent(context.Background(), NewAgentRequest{Kind: "opencode", Dir: "bench", Text: "fix the login test"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -351,9 +351,14 @@ func TestUserNewAgentWithoutAStateIsReadyAtItsInputLine(t *testing.T) {
 		t.Errorf("result = %+v", res)
 	}
 	mu.Lock()
-	defer mu.Unlock()
 	if looks < 3 {
 		t.Errorf("ready after %d looks, while the shell line still showed", looks)
+	}
+	mu.Unlock()
+	w.sup.HandleTransition(context.Background(), herdr.Transition{PaneID: "w20:p1", To: herdr.StateUnknown, At: w.clock.Now(), Agent: "opencode", WorkspaceID: "w20", WorkspaceLabel: "bench", Cwd: w.bench})
+	waitFor(t, func() bool { return w.log.count("supervisor.spawn_instruction") == 1 }, "supervisor.spawn_instruction")
+	if got := w.promptRequests(); len(got) != 1 || !strings.Contains(got[0][1], "fix the login test") {
+		t.Errorf("first prompt = %v, want the task once", got)
 	}
 }
 

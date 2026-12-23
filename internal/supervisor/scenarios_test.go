@@ -89,9 +89,9 @@ func TestBriefingCacheInvalidation(t *testing.T) {
 	if got := h.roster(); !strings.Contains(got, `docs is working on "write the readme"`) {
 		t.Errorf("after the instruction: %q", got)
 	}
-	h.transition("w5:p1", herdr.StateBlocked, herdr.StateUnknown)
-	h.transition("w6:p1", herdr.StateWorking, herdr.StateUnknown)
-	if got := h.roster(); got != "Two agents: auth has exited and docs has exited." {
+	h.exit("w5:p1", herdr.StateBlocked)
+	h.exit("w6:p1", herdr.StateWorking)
+	if got := h.roster(); got != "Two agents: auth is in an unknown state and docs is in an unknown state." {
 		t.Errorf("after exits: %q", got)
 	}
 	h.sup.HandleTransition(context.Background(), herdr.Transition{PaneID: "w5:p1", Closed: true, To: herdr.StateUnknown})
@@ -521,7 +521,7 @@ func TestReplacementAnnouncement(t *testing.T) {
 func TestAgentExitPushesInterrupt(t *testing.T) {
 	h := twoAgents(t)
 	h.block("w5:p1", "codex-approval-prompt.screen.txt")
-	h.transition("w5:p1", herdr.StateBlocked, herdr.StateUnknown)
+	h.exit("w5:p1", herdr.StateBlocked)
 	push := h.pusher.last(t)
 	if push.Text != "auth has exited while it was busy." || push.Urgency != voice.UrgencyInterrupt {
 		t.Errorf("push = %+v", push)
@@ -531,7 +531,7 @@ func TestAgentExitPushesInterrupt(t *testing.T) {
 	}
 	// Idle → unknown is not worth interrupting.
 	before := len(h.pusher.all())
-	h.transition("w6:p1", herdr.StateIdle, herdr.StateUnknown)
+	h.exit("w6:p1", herdr.StateIdle)
 	if len(h.pusher.all()) != before {
 		t.Error("idle exit pushed")
 	}

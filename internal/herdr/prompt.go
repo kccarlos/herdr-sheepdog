@@ -70,8 +70,6 @@ var (
 	reInputBox  = regexp.MustCompile(`^\s*╹▀+\s*$`)
 	reEdge      = regexp.MustCompile(`^[\s─━]*$|^\s*[╭╰┌└][─━]`)
 	reOverlay   = regexp.MustCompile(`\S.*\s{3}esc(?:\s{3}|\s*$)`)
-	// reGrokRow is an option row of Grok Build's permission box; reBarRow a row
-	// of a box drawn as one bar, reEnterKey its hint for the enter key.
 	reGrokRow  = regexp.MustCompile(`^\s*[┃│]\s*(\d)\s+\(([○●•])\)\s+(.+?)\s*$`)
 	reBarRow   = regexp.MustCompile(`^\s*┃`)
 	reEnterKey = regexp.MustCompile(`\s{2}enter \S+`)
@@ -194,8 +192,8 @@ func ParsePrompt(screen string) (Prompt, bool) {
 	if p, handled := parseOmpAsk(lines); handled {
 		return p, p.Options != nil
 	}
-	if p, ok := parseGrokAsk(lines); ok {
-		return p, true
+	if p, live := parseGrokAsk(lines); live {
+		return p, p.Options != nil
 	}
 	opts, first, cursor, ok := findOptions(lines)
 	numbered := ok
@@ -249,8 +247,8 @@ func ParsePrompt(screen string) (Prompt, bool) {
 }
 
 // OpenMenu is ParsePrompt for a screen about to be typed into: only a menu
-// that is live counts. From the end of the screen up, a menu's cursor (or
-// omp's or Grok Build's box) that comes before any input line is live; one above an input
+// that is live counts. From the end of the screen up, a menu's cursor (or a
+// box's row) that comes before any input line is live; one above an input
 // line is conversation (a list the user sent, a menu the agent quoted).
 func OpenMenu(screen string) (Prompt, bool) {
 	p, ok := ParsePrompt(screen)
@@ -275,14 +273,28 @@ func OpenMenu(screen string) (Prompt, bool) {
 }
 
 // TakesText reports whether the screen shows an agent's input line near its
-// end and no dialog, for an agent whose state is not known.
+// end and no dialog, for an agent whose state is not known. Below an input
+// line stands only a short footer (one line when no box or rule surrounds it):
+// with more there it is a sent message.
 func TakesText(screen string) bool {
 	lines := edged(screen)
-	if _, open := OpenMenu(screen); open || slices.ContainsFunc(lines, reOverlay.MatchString) {
+	if _, open := OpenMenu(screen); open {
 		return false
 	}
 	for i := max(1, len(lines)-inputTailLines); i < len(lines)-1; i++ {
-		if isInput(lines, i) {
+		if !isInput(lines, i) {
+			continue
+		}
+		// text is where OpenCode's conversation starts, three columns in from
+		// its box; the title of a dialog drawn over it stands further in.
+		footer, text := 1, strings.Index(lines[i], "╹")+3
+		if text > 2 || strings.ContainsAny(lines[i-1], "─━") {
+			footer = 4
+		}
+		dialog := text > 2 && slices.ContainsFunc(lines, func(l string) bool {
+			return reOverlay.MatchString(l) && len(l)-len(strings.TrimLeft(l, " ")) > text
+		})
+		if below := slices.DeleteFunc(slices.Clone(lines[i+1:]), reEdge.MatchString); len(below) <= footer && !dialog {
 			return true
 		}
 	}
@@ -418,24 +430,25 @@ func (p *Prompt) setYesNo() {
 //
 //	┃  Remove the old file
 //	┃  rm approved.txt
-//	┃  ← → narrow scope  ·  e edit pattern
-//	┃
 //	┃  1 (●) Yes, proceed
 //	┃  2 (○) No, reject (type to add feedback)
 //
-// A digit chooses its row, except while feedback is typed in the reject row
-// ("3 (●) ❯ …"): that box has no options to press.
-func parseGrokAsk(lines []string) (p Prompt, ok bool) {
-	first, cursors := -1, 0
+// A digit chooses its row. live is true for any open box; p has no Options when
+// a digit would be typed as text (feedback in the reject row, "3 (●) ❯ …", or
+// the pattern editor) or the box is not on the screen whole (its top scrolled
+// off, "... Ctrl-F to expand"): nobody approves a command they cannot see.
+func parseGrokAsk(lines []string) (p Prompt, live bool) {
+	first, cursors, whole := -1, 0, true
 	for i, line := range lines {
 		m := reGrokRow.FindStringSubmatch(line)
 		if m == nil {
 			continue
 		}
 		if m[1] == "1" {
-			p, first, cursors = Prompt{}, i, 0
+			p, first, cursors, whole = Prompt{}, i, 0, true
 		}
-		if first < 0 || i != first+len(p.Options) || m[1] != strconv.Itoa(len(p.Options)+1) || reMarker.MatchString(m[3]) {
+		whole = whole && !reMarker.MatchString(m[3])
+		if first < 0 || i != first+len(p.Options) || m[1] != strconv.Itoa(len(p.Options)+1) {
 			return Prompt{}, false
 		}
 		if m[2] != "○" {
@@ -443,7 +456,7 @@ func parseGrokAsk(lines []string) (p Prompt, ok bool) {
 		}
 		p.Options = append(p.Options, recommended(Option{Number: len(p.Options) + 1, Label: truncate(m[3], promptMaxOptionLabel), Keys: []string{m[1]}}))
 	}
-	if len(p.Options) < 2 || cursors != 1 {
+	if len(p.Options) < 2 || cursors > 1 {
 		return Prompt{}, false
 	}
 	below := 0
@@ -455,36 +468,43 @@ func parseGrokAsk(lines []string) (p Prompt, ok bool) {
 			return Prompt{}, false
 		}
 	}
+	top := first - 1
+	for top >= 0 && reBarRow.MatchString(lines[top]) {
+		top--
+	}
 	var body []string
-	for _, line := range slices.Backward(lines[:first]) {
-		text, bar := strings.CutPrefix(strings.TrimSpace(line), "┃")
-		if text = strings.TrimSpace(text); !bar || text == "" && len(body) > 0 {
-			break
-		}
+	for _, line := range lines[top+1 : first] {
+		text := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "┃"))
+		whole = whole && !reMarker.MatchString(line) && !strings.HasSuffix(text, " to expand")
 		if text != "" && !strings.HasPrefix(text, "← → ") && text != "e edit pattern" {
-			body = append([]string{text}, body...)
+			body = append(body, text)
 		}
+	}
+	if !whole || cursors == 0 || top < 0 || len(body) == 0 {
+		return Prompt{}, true
 	}
 	if len(body) > 1 && strings.HasSuffix(body[0], "):") { // which subagent asks
 		body = body[1:]
 	}
-	if len(body) > 0 {
-		p.Question = body[0]
-		// A command stands under its description or "Allow `rm`?".
-		if !strings.HasSuffix(p.Question, "?") || strings.Contains(p.Question, "`") {
-			p.Command = strings.Join(body[1:], " ")
-		}
+	p.Question, p.Reason = body[0], strings.Join(body[1:], "\n")
+	// A command stands under its description or "Allow `rm`?".
+	if !strings.HasSuffix(p.Question, "?") || strings.Contains(p.Question, "`") {
+		p.Command, p.Reason = p.Reason, ""
 	}
 	p.setYesNo()
 	return p, true
 }
 
 // BoxAsks reports a question in a box this package cannot read the options
-// of, such as OpenCode's "Permission required": the last ┃ box on the screen
-// says what enter does and has no closing edge, as OpenCode's input has.
-// Which button is selected is colour only, so enter could mean any of them.
+// of: Grok Build's when parseGrokAsk gives none, and OpenCode's "Permission
+// required", the last ┃ box on the screen, which says what enter does and has
+// no closing edge, as OpenCode's input has. Which of its buttons is selected
+// is colour only, so enter could mean any of them.
 func BoxAsks(screen string) bool {
 	lines := tailLines(strings.TrimRight(screen, " \t\r\n"), promptTailLines)
+	if _, live := parseGrokAsk(lines); live {
+		return true
+	}
 	end := len(lines) - 1
 	for end >= max(0, len(lines)-4) && !reBarRow.MatchString(lines[end]) {
 		if reInputBox.MatchString(lines[end]) {

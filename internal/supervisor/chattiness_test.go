@@ -87,7 +87,7 @@ func TestChattinessLevels(t *testing.T) {
 			h.transition("w7:p1", herdr.StateDone, herdr.StateIdle)
 			// 6. vps blocked without a question; 7. auth exits while blocked.
 			h.block("w7:p1", "codex-trust-dialog.screen.txt")
-			h.transition("w5:p1", herdr.StateBlocked, herdr.StateUnknown)
+			h.exit("w5:p1", herdr.StateBlocked)
 
 			if got := h.pushTexts(); !reflect.DeepEqual(got, want[level]) {
 				t.Errorf("pushes at %s:\n got %q\nwant %q", level, got, want[level])
