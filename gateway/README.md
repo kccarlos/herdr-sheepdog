@@ -1,8 +1,7 @@
 # sheepdog gateway
 
-A Cloudflare Worker between an assistant on the web, such as Claude, and a
-person's own computer ([0019](../dev/design/0019-connect-assistants.md)).
-**Not deployed and not usable yet:** the daemon's end of the link comes next.
+A Cloudflare Worker between an AI personal assistant on the web, such as Claude,
+and a person's own computer ([0019](../dev/design/0019-connect-assistants.md)).
 
 One Durable Object per computer keeps, until it expires: the open request (the
 computer's name, the assistant, hashes of the one-time link and the cookie; once
@@ -33,6 +32,7 @@ that is already open stays open and gets no calls.
 
 ## Deploying
 
+Your own gateway, step by step: [docs/gateway.md](../docs/gateway.md). A plain
 `wrangler deploy` puts it on workers.dev: your own gateway, or our test Worker.
 Set `PUBLIC_HOST` in `wrangler.toml` first. The shared gateway is
 `wrangler deploy --env shared`: its own domain and no workers.dev address,
