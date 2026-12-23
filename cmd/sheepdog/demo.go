@@ -118,7 +118,7 @@ func runDemo(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		if *startNow {
 			begin = "are working"
 		}
-		fprintf(stdout, "  Open %s. Three scripted agents %s.\n", url, begin)
+		fprintf(stdout, "  Go to %s. Three scripted agents %s.\n", url, begin)
 		fprintln(stdout, "  A few seconds later a card says \"tests asks\". Tap \"Yes, proceed\" on it.")
 		fprintln(stdout, "  To use Sheepdog with your own agents, run sheepdog setup.")
 	}
