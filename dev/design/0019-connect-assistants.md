@@ -83,7 +83,7 @@ Every computer has its own address, `https://<gateway>/c/<computer id>/mcp`, and
 ### Before the shared gateway opens to anyone
 
 1. **Privacy text** (section 8) in the docs, on the connect sheet and in the app's consent screen.
-2. **Limits:** per connection 30 calls a minute and 10 plans an hour; per computer 5 waiting plans; 64 KB in, 32 KB out; per computer 10 opened sign-ins in 15 minutes and 60 token requests an hour, where an assistant needs about one; sign-in attempts and new computers limited by IP address. Whoever meets one of these waits and stays connected; for opened sign-ins Sheepdog says so. The daemon enforces the call, plan and size limits again itself.
+2. **Limits:** per connection 30 calls a minute, 10 plans and 60 token requests an hour, where an assistant needs about one; per computer 5 waiting plans; 64 KB in, 32 KB out; per computer 10 opened sign-ins in 15 minutes; sign-in attempts and new computers limited by IP address. Whoever meets one of these waits and stays connected; for opened sign-ins Sheepdog says so. The daemon enforces the call, plan and size limits again itself.
 3. **Abuse stop:** block one computer or one connection by id. A blocked connection cannot renew, and its assistant cannot sign in to that computer again for 90 days. A blocked computer can come back with a new key, that is, as a new computer. A computer unused for 90 days is deleted.
 4. **Logs:** route, status code and time only, and for a failed sign-in one word from a fixed list. No tool arguments, results, names, tokens or IP addresses. Cloudflare's request logging stays off, as in the relay.
 5. **Monitoring:** a health check every 5 minutes that mails the owner, and Cloudflare's own counts.
