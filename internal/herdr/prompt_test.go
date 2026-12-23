@@ -648,8 +648,8 @@ func TestTakesText(t *testing.T) {
 		name, screen string
 		takes        bool
 	}{
-		{"opencode 2.5.1 home, box in the middle", screen(t, "opencode2-home.screen.txt"), true},
-		{"opencode 2.5.1 commands over home", screen(t, "opencode2-home-commands.screen.txt"), false},
+		{"opencode 2.5.1 help over home", screen(t, "opencode2-help.screen.txt"), false},
+		{"opencode 2.5.1 status, 45 columns", screen(t, "opencode2-status-45col.screen.txt"), false},
 		{"opencode done", screen(t, "opencode-done.screen.txt"), true},
 		{"opencode working", screen(t, "opencode-working.screen.txt"), true},
 		{"grok idle", screen(t, "grok-idle.screen.txt"), true},
@@ -729,7 +729,7 @@ func TestParseGrokAsk(t *testing.T) {
 	}
 }
 
-// OpenCode never reports a state: its question boxes are told from its input
+// Where herdr gives OpenCode no state, its question boxes are told from its input
 // box and its side panels by their shape.
 func TestBoxAsks(t *testing.T) {
 	for _, c := range []struct {
@@ -802,6 +802,9 @@ func TestTakesTextNotUnderASentMessage(t *testing.T) {
 		if herdr.TakesText(s) {
 			t.Errorf("%s: takes text", name)
 		}
+	}
+	if herdr.TakesText("     Help                                  esc/enter\n" + screen(t, "opencode-done.screen.txt")) {
+		t.Error("a title at the conversation's column: takes text")
 	}
 	// "esc" in the conversation is no dialog title.
 	for _, name := range []string{"opencode-done", "opencode-working", "claude-idle", "codex-working", "grok-idle", "pi-done"} {

@@ -69,7 +69,8 @@ var (
 	reMarker    = regexp.MustCompile(`^\s*[│┃]?\s*[›❯>](?:[\s\x{00a0}]|$)`)
 	reInputBox  = regexp.MustCompile(`^\s*╹▀+\s*$`)
 	reEdge      = regexp.MustCompile(`^[\s─━]*$|^\s*[╭╰┌└][─━]`)
-	reOverlay   = regexp.MustCompile(`\S.*\s{3}esc(?:\s{3}|\s*$)`)
+	reOverlay   = regexp.MustCompile(`\S.*\s{3}esc(?:/enter)?(?:\s{3}|\s*$)`)
+	reTitleGap  = regexp.MustCompile(`\s{10}esc`)
 	reGrokRow   = regexp.MustCompile(`^\s*[┃│]\s*(\d)\s+\(([○●•])\)\s+(.+?)\s*$`)
 	reBarRow    = regexp.MustCompile(`^\s*┃`)
 	reEnterKey  = regexp.MustCompile(`\s{2}(enter \S+|⇆ select)`) // a narrow pane cuts "enter"
@@ -281,20 +282,20 @@ func TakesText(screen string) bool {
 	if _, open := OpenMenu(screen); open {
 		return false
 	}
-	for i := 1; i < len(lines)-1; i++ {
-		// OpenCode's home screen centres its box, far above the end of a
-		// tall pane; only what stands below it counts.
-		if i < len(lines)-inputTailLines && !reInputBox.MatchString(lines[i]) || !isInput(lines, i) {
+	for i := max(1, len(lines)-inputTailLines); i < len(lines)-1; i++ {
+		if !isInput(lines, i) {
 			continue
 		}
 		// text is where OpenCode's conversation starts, three columns in from
-		// its box; the title of a dialog drawn over it stands further in.
+		// its box, so 2 or less is no OpenCode box. A dialog drawn over one
+		// names esc on its title row, which a narrow pane puts left of that column.
 		footer, text := 2, strings.Index(lines[i], "╹")+3
 		if text > 2 || strings.ContainsAny(lines[i-1], "─━") {
 			footer = 4
 		}
 		dialog := text > 2 && slices.ContainsFunc(lines, func(l string) bool {
-			return reOverlay.MatchString(l) && len(l)-len(strings.TrimLeft(l, " ")) > text
+			// At the conversation's column only a title's wide gap tells it from text.
+			return reOverlay.MatchString(l) && (len(l)-len(strings.TrimLeft(l, " ")) != text || reTitleGap.MatchString(l))
 		})
 		if below := slices.DeleteFunc(slices.Clone(lines[i+1:]), reEdge.MatchString); len(below) <= footer && !dialog {
 			return true
