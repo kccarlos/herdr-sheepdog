@@ -675,8 +675,9 @@ test('Assistants: ChatGPT Dots gets an address to copy, Gemini a link that fills
     assert.deepEqual([hidden('assistants-on'), left(), els['assistants-first'].textContent], [false, id === 'gemini', id === 'gemini' ? 'Gemini' : 'ChatGPT'], 'what is left to do in Gemini');
     els['assistants-copy'].dispatchEvent(new Event('click'));
     await settle();
-    await flow.load();
     assert.deepEqual([els['assistants-msg'].textContent !== '', left()], [true, id === 'gemini'], 'Copy took the last step away');
+    await flow.load();
+    assert.equal(left(), id === 'gemini', 'the next refresh took the last step away');
     state.connections = [];
     await flow.load();
   }
