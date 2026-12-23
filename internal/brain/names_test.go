@@ -32,6 +32,24 @@ func TestRosterCarriesSpokenNames(t *testing.T) {
 	}
 }
 
+// Only an agent on another computer has the computer in its line.
+func TestRosterNamesAnotherComputer(t *testing.T) {
+	h := newHarness(t, braintest.NewModel(braintest.Step{Text: braintest.Reply("One.", "")}), nil)
+	h.host.SetAgent(AgentInfo{PaneID: "studio~t1", Alias: "shop-claude", Spoken: "Claude on studio", Kind: "claude", State: "working", Computer: "studio", Unreachable: true})
+	if _, err := h.ask("what's going on?", ""); err != nil {
+		t.Fatal(err)
+	}
+	sys := h.model.Calls()[0].System()
+	for _, want := range []string{
+		`- shop-claude (claude), say "Claude on studio", on the computer "studio", NOT REACHABLE NOW, last known: working`,
+		"- auth (codex): working",
+	} {
+		if !strings.Contains(sys, want) {
+			t.Errorf("roster lacks %q:\n%s", want, sys)
+		}
+	}
+}
+
 // "Call that one docs" is the note tool with agent and name: a rename
 // through the Host, not a note.
 func TestNoteToolRenames(t *testing.T) {

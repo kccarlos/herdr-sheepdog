@@ -66,10 +66,14 @@ here are examples.
   the decisions that matter wait for you ([Safety](safety.md)).
 - **Can Sheepdog look after several projects at once?** Yes: all the agents in the
   Herdr it is connected to, whatever their project. One Sheepdog runs per computer.
-- **I have two computers, how does it work?** Each runs its own Sheepdog. The
-  iPhone and iPad app shows the agents of all the computers you
-  [paired](phone.md#several-computers), and its voice talks to the one you pick. The
-  web app and the Mac panel belong to one computer.
+- **I have two computers, how does it work?** Run Sheepdog on your main one, and add
+  the other to its Herdr: `hc machine add <ssh host>`. The agents there show up
+  like your own, named "Claude on studio", and you answer and instruct them the same
+  way. Not yet: starting an agent there, its files and changes, and attachments. If the
+  connection drops, Sheepdog says it can't reach that computer and keeps its agents
+  in the list. If Sheepdog runs on both, both tell you the same questions. The
+  iPhone and iPad app can also [pair](phone.md#several-computers) with several
+  computers that each run Sheepdog; its voice talks to the one you pick.
 - **Can I use it only for reminders?** Yes. Set `supervisor.chattiness` to `quiet`
   to hear mostly questions, or use only the notifications on the
   [Mac](mac-details.md) or [phone](phone.md#notifications).

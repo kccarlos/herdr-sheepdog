@@ -25,6 +25,15 @@ func Address(pane string) string { return strings.Replace(pane, RemoteSep, "/", 
 // machine. Its processes and files live on that machine, not this one.
 func IsRemote(id string) bool { return strings.ContainsAny(id, "/"+RemoteSep) }
 
+// Computer returns the name of the added machine a pane id or address is on,
+// or "" for a terminal on this computer.
+func Computer(id string) string {
+	if i := strings.IndexAny(id, "/"+RemoteSep); i > 0 {
+		return id[:i]
+	}
+	return ""
+}
+
 // LocalCwd returns cwd when id is a local terminal, or "" when id is on an
 // added machine (whose paths belong to that machine, not this one).
 func LocalCwd(id, cwd string) string {

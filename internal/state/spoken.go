@@ -7,6 +7,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/kccarlos/herdr-sheepdog/internal/hc"
 	"github.com/kccarlos/herdr-sheepdog/internal/herdr"
 )
 
@@ -184,8 +185,33 @@ func speakableWord(w string) bool {
 
 // SpokenNames computes the spoken name of every running agent, keyed by
 // pane id (see the rules above). Agents that are not running are not in
-// the map.
+// the map. The agents of another computer are named among themselves, with
+// its name added ("Claude on studio"): they never change a name on this one.
 func SpokenNames(agents []Agent) map[string]string {
+	byComputer := map[string][]Agent{}
+	for _, a := range agents {
+		c := hc.Computer(a.PaneID)
+		a.Spoken = strings.TrimSuffix(a.Spoken, onComputer(c))
+		byComputer[c] = append(byComputer[c], a)
+	}
+	out := make(map[string]string, len(agents))
+	for c, group := range byComputer {
+		for id, name := range namesOnOne(group) {
+			out[id] = strings.TrimSuffix(name, onComputer(c)) + onComputer(c)
+		}
+	}
+	return out
+}
+
+func onComputer(name string) string {
+	if name == "" {
+		return ""
+	}
+	return " on " + name
+}
+
+// namesOnOne is SpokenNames for the agents of one computer.
+func namesOnOne(agents []Agent) map[string]string {
 	run := make([]Agent, 0, len(agents))
 	for _, a := range agents {
 		if running(a) {
@@ -320,6 +346,7 @@ func (s *Store) refreshSpokenLocked() {
 	}
 	names := SpokenNames(list)
 	for id, a := range s.table.Agents {
+		a.Computer = hc.Computer(id)
 		name, ok := names[id]
 		if !ok || name == a.Spoken {
 			continue

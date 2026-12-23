@@ -55,7 +55,8 @@ the name: paths, file names and code identifiers are dropped
 plain word left falls back to the number. A name the user gave always wins, verbatim: the
 herdr agent name (herdr `agent rename`, or a voice rename) or an alias
 pinned in the config (or by the /debug inject page). Kinds are said as words
-(`agy` is "Antigravity").
+(`agy` is "Antigravity"). An agent on another computer of this herdr is
+named among the agents there, with ` on <computer>` added to any of these.
 
 The session title is a fact the daemon reads on every worker
 transition (`internal/workerlog` `Title`): Claude Code's

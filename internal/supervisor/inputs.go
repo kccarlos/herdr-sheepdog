@@ -8,6 +8,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/kccarlos/herdr-sheepdog/internal/hc"
 	"github.com/kccarlos/herdr-sheepdog/internal/state"
 	"github.com/kccarlos/herdr-sheepdog/internal/voice"
 )
@@ -626,7 +627,11 @@ func (s *Supervisor) AnswerTapDevice(ctx context.Context, id string, option int,
 	p = cur
 	if !known {
 		s.mu.Unlock()
-		return voice.ToolResult{}, fmt.Errorf("%w: the screen could not be read to check the question", ErrNotSent)
+		var res voice.ToolResult
+		if c := hc.Computer(p.PaneID); c != "" {
+			res.Spoken = "I can't reach " + c + " right now, so nothing was sent."
+		}
+		return res, fmt.Errorf("%w: the screen could not be read to check the question", ErrNotSent)
 	}
 	if !asking {
 		s.promptGoneLocked(p, slot)

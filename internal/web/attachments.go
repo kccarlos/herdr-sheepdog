@@ -83,8 +83,8 @@ func (s *Server) handleAttachment(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not a tracked agent")
 		return
 	}
-	if hc.IsRemote(pane) {
-		writeError(w, http.StatusForbidden, "attachments are not available for agents on another machine")
+	if c := hc.Computer(pane); c != "" {
+		writeError(w, http.StatusForbidden, "this agent runs on "+c+", and files cannot be sent there yet")
 		return
 	}
 	// The multipart headers and boundary fit easily in the extra 64 KB.

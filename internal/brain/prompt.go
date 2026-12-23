@@ -249,6 +249,12 @@ func renderRoster(agents []AgentInfo, now time.Time) string {
 		if a.Title != "" && !strings.Contains(a.Spoken, a.Title) {
 			fmt.Fprintf(&b, ", session %q", a.Title)
 		}
+		if a.Computer != "" {
+			fmt.Fprintf(&b, ", on the computer %q", a.Computer)
+		}
+		if a.Unreachable {
+			b.WriteString(", NOT REACHABLE NOW, last known")
+		}
 		fmt.Fprintf(&b, ": %s", stateOr(a.State))
 		if !a.StateSince.IsZero() {
 			fmt.Fprintf(&b, " for %s", ago(now.Sub(a.StateSince)))

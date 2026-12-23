@@ -53,6 +53,7 @@ type Server struct {
 	requests             []Request
 	subscribers          map[*subscriber]struct{}
 	subscriptionsHandled int
+	machines             map[string]string
 
 	// Framed mode (framed.go).
 	fconns   map[*framedConn]struct{}
@@ -408,7 +409,39 @@ func (s *Server) serve(conn net.Conn) {
 	s.reply(conn, wireResponse{JSONRPC: "2.0", ID: request.ID, Result: result})
 }
 
+// MachineSilent is a machine that hc still calls connected but that answers
+// nothing, such as a laptop that has just gone to sleep.
+const MachineSilent = "silent"
+
+// SetMachine gives an added machine a connection state. While it is not
+// hc.MachineConnected its terminals (Address "name/tN") are missing from the
+// list and every call to them is refused.
+func (s *Server) SetMachine(name, state string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.machines == nil {
+		s.machines = map[string]string{}
+	}
+	s.machines[name] = state
+}
+
+// machineLostLocked reports whether the machine of an address is known and lost.
+func (s *Server) machineLostLocked(address string) (string, bool) {
+	name := hc.Computer(address)
+	state, ok := s.machines[name]
+	return name, ok && state != hc.MachineConnected
+}
+
 func (s *Server) handle(method string, params json.RawMessage) (any, error) {
+	var target terminalParams
+	if json.Unmarshal(params, &target) == nil && method != "events.subscribe" {
+		s.mu.Lock()
+		name, lost := s.machineLostLocked(target.Terminal)
+		s.mu.Unlock()
+		if lost {
+			return nil, kindError("unavailable", name+" is unreachable: ssh: connect to host")
+		}
+	}
 	switch method {
 	case "hello":
 		return hc.HelloResult{
@@ -524,7 +557,16 @@ func (s *Server) list(all bool) hc.ListResult {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	result := hc.ListResult{Terminals: make([]hc.Terminal, 0, len(s.terminals))}
+	for name, state := range s.machines {
+		if state == MachineSilent {
+			state = hc.MachineConnected
+		}
+		result.Machines = append(result.Machines, hc.Machine{Name: name, State: state})
+	}
 	for _, t := range s.terminals {
+		if _, lost := s.machineLostLocked(t.Address); lost {
+			continue
+		}
 		if t.State != "live" && !all {
 			result.HiddenFinished++
 			continue

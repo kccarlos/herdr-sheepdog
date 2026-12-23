@@ -41,6 +41,12 @@ test('an agent that waits without a card says where to answer, not only what it 
   assert.doesNotMatch(agent({ state: 'idle', last_task: 'Fix it' }), /Answer in its terminal/); // its terminal shows an error
 });
 
+test('an agent on a computer that cannot be reached says so, not what it did last', () => {
+  const agent = (more) => nowList({ app: { agents: [{ pane_id: 'studio~t1', spoken: 'Claude on studio', computer: 'studio', current_task: 'Fix it', attention: { group: 'working' }, ...more }] } });
+  assert.match(agent({ unreachable: true }), /Can't reach studio right now/);
+  assert.match(agent({}), /Fix it/);
+});
+
 test('a new minute changes the times only: nothing is built again under a finger or a screen reader', () => {
   const times = [{ innerHTML: '1 min' }];
   let built = 0;

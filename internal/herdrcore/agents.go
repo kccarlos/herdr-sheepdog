@@ -25,7 +25,7 @@ func (b *Backend) TerminalLabels(ctx context.Context, address string) (map[strin
 	if errors.Is(err, hc.ErrNotFound) {
 		return nil, nil
 	}
-	return t.Labels, err
+	return t.Labels, translate(address, err)
 }
 
 // GetAgent returns one agent by address or name. The error matches
@@ -37,7 +37,7 @@ func (b *Backend) GetAgent(ctx context.Context, target string) (herdr.AgentInfo,
 		if errors.Is(err, hc.ErrNotFound) {
 			return herdr.AgentInfo{}, fmt.Errorf("%w: %w", herdr.ErrAgentNotFound, err)
 		}
-		return herdr.AgentInfo{}, err
+		return herdr.AgentInfo{}, translate(target, err)
 	}
 	if isPane(t) && !isAgent(t) {
 		if kind, ok := b.launching(t.Address); ok {
@@ -91,11 +91,41 @@ func (b *Backend) endLaunch(address string) {
 	b.mu.Unlock()
 }
 
+// listAll lists the live terminals and the computers that cannot be reached.
+// hc leaves out one that does not answer in 3 s but still calls it connected
+// (a laptop gone to sleep), so one without terminals is asked itself first.
+func (b *Backend) listAll(ctx context.Context) (hc.ListResult, []string, error) {
+	answers := map[string]bool{}
+	for {
+		list, err := b.client.List(ctx, false)
+		for _, t := range list.Terminals {
+			answers[hc.Computer(t.Address)] = true
+		}
+		var unreachable []string
+		again := false
+		for _, m := range list.Machines {
+			if m.State == hc.MachineConnected && !answers[m.Name] {
+				probe, cancel := context.WithTimeout(ctx, 3*time.Second)
+				_, perr := b.client.Get(probe, m.Name+"/t0") // there is never a t0
+				cancel()
+				answers[m.Name] = errors.Is(perr, hc.ErrNotFound)
+				again = again || answers[m.Name] // it may only have been late
+			}
+			if m.State != hc.MachineConnected || !answers[m.Name] {
+				unreachable = append(unreachable, m.Name)
+			}
+		}
+		if !again {
+			return list, unreachable, err
+		}
+	}
+}
+
 // Snapshot lists the live terminals as panes, and the agents among
 // them. Workspaces are the herdr-app spaces the terminals' labels name
 // (spaces.go).
 func (b *Backend) Snapshot(ctx context.Context) (herdr.Snapshot, error) {
-	list, err := b.client.List(ctx, false)
+	list, unreachable, err := b.listAll(ctx)
 	if err != nil {
 		return herdr.Snapshot{}, err
 	}
@@ -109,6 +139,8 @@ func (b *Backend) Snapshot(ctx context.Context) (herdr.Snapshot, error) {
 		Workspaces: []herdr.WorkspaceInfo{},
 		Panes:      []herdr.PaneInfo{},
 		Agents:     []herdr.AgentInfo{},
+
+		Unreachable: unreachable,
 	}
 	spaces := newSpaceSet()
 	for _, t := range list.Terminals {

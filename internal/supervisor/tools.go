@@ -305,7 +305,7 @@ func (s *Supervisor) sendInstruction(ctx context.Context, row state.Agent, text,
 			return s.reportBlocked(ctx, row), err
 		}
 		s.log.Log(logSource, "supervisor.propose_error", row.PaneID, map[string]any{"stage": "send", "error": err.Error()})
-		return voice.ToolResult{Spoken: "I could not send that to " + alias + ".", Scheduling: voice.UrgencyInterrupt}, err
+		return voice.ToolResult{Spoken: notSentLine(err, "I could not send that to "+alias+"."), Scheduling: voice.UrgencyInterrupt}, err
 	}
 	return voice.ToolResult{Spoken: echo + " Sent.", Scheduling: voice.UrgencyInterrupt}, nil
 }
@@ -560,7 +560,7 @@ func (s *Supervisor) answerKeys(ctx context.Context, p state.PendingAction, keys
 		}
 		s.invalidateBriefingLocked()
 		s.log.Log(logSource, "supervisor.confirm_error", p.PaneID, map[string]any{"id": p.ID, "keys": keys, "error": err.Error()})
-		return voice.ToolResult{Spoken: "I could not send that to " + alias + ".", Scheduling: voice.UrgencyInterrupt}, false
+		return voice.ToolResult{Spoken: notSentLine(err, "I could not send that to "+alias+"."), Scheduling: voice.UrgencyInterrupt}, false
 	}
 	// The voice's slot is cleared only when it held this question: a
 	// tap on a question the voice moved past leaves the voice on its own.

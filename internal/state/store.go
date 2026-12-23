@@ -99,6 +99,7 @@ func Open(path string, opts Options) (*Store, error) {
 			a.PaneID = id
 		}
 		a.Cwd = hc.LocalCwd(a.PaneID, a.Cwd)
+		a.Unreachable = false // the watcher finds out again
 		if alias, ok := s.opts.Aliases[id]; a.ProjectName == "" && ok && alias != "" && a.Alias != alias {
 			a.Alias, a.AliasAuto = s.uniqueFor(id, alias), false
 		}
@@ -130,6 +131,9 @@ func (s *Store) ApplyWithProjectName(t herdr.Transition, projectName string) (Ag
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	if t.Computer != "" {
+		return Agent{}, false, nil // about no pane: SetUnreachable
+	}
 	if t.Closed || t.Released {
 		a, ok := s.table.Agents[t.PaneID]
 		if !ok {
@@ -369,6 +373,20 @@ func (s *Store) Update(paneID string, fn func(*Agent)) (Agent, error) {
 	fn(a)
 	s.refreshSpokenLocked()
 	return a.clone(), s.persist()
+}
+
+// SetUnreachable marks every agent of another computer and returns them.
+func (s *Store) SetUnreachable(computer string, lost bool) ([]Agent, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []Agent
+	for _, a := range s.table.Agents {
+		if a.Computer == computer {
+			a.Unreachable = lost
+			out = append(out, a.clone())
+		}
+	}
+	return out, s.persist()
 }
 
 // AppendJournal adds e to the agent's work journal, dropping the oldest

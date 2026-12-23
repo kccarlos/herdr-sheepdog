@@ -42,6 +42,7 @@ func (h brainHost) Agents() []brain.AgentInfo {
 func (h brainHost) info(a state.Agent, pending state.PendingAction, has bool) brain.AgentInfo {
 	info := brain.AgentInfo{PaneID: a.PaneID, Alias: a.Alias, Kind: a.Kind, State: string(a.State), StateSince: a.StateSince, Task: withoutSignOff(a.CurrentTask), LastTask: withoutSignOff(a.LastTask)}
 	info.Spoken, info.Title, info.SpokenWas = state.Say(a), a.Title, h.s.spokenWasToMention(a)
+	info.Computer, info.Unreachable = a.Computer, a.Unreachable
 	info.Journal = journalInfo(a.Journal)
 	if a.LastResult != nil && a.LastResult.Spoken != "" {
 		info.LastResult = a.LastResult.Spoken
@@ -160,7 +161,7 @@ func (h brainHost) ReadSession(ctx context.Context, paneID string) (brain.Sessio
 		return brain.SessionRead{}, errors.New("that agent is gone")
 	}
 	if hc.IsRemote(paneID) {
-		return brain.SessionRead{}, errors.New("read_screen: the agent runs on another machine; read its screen instead")
+		return brain.SessionRead{}, fmt.Errorf("read_screen: the agent runs on %s, and its session record is there; read its screen instead", hc.Computer(paneID))
 	}
 	alias := aliasOr(row.Alias)
 	roots := h.s.paneRoots(ctx, row)
@@ -206,7 +207,7 @@ func (h brainHost) RunCLI(ctx context.Context, paneID, question string) (string,
 		return "", errors.New("that agent is gone")
 	}
 	if hc.IsRemote(paneID) {
-		return "", errors.New("run_cli: the agent runs on another machine; read its screen instead")
+		return "", fmt.Errorf("run_cli: the agent runs on %s, and so do its files; read its screen instead", hc.Computer(paneID))
 	}
 	h.s.touch(paneID)
 	h.s.setSubject(paneID)
