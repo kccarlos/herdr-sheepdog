@@ -40,6 +40,7 @@ const RECONNECT_MAX_MS = 10000;
 const MAX_WS_BUFFERED = 1 << 20; // drop mic frames if the socket backs up this far
 const TRANSCRIPT_LINES = 8;
 const ANSWER_MS = 8000; // a computer that takes longer does not answer
+const LOOK_AFTER_MS = 3000, LOOK_FOR_MS = 5000; // is the computer still there, while a turn waits
 const ACT_MS = 60_000; // an agent takes a prompt, stops or closes
 const TURN_MS = 180_000; // a typed turn waits for the orchestrator
 const LOOK_MS = 10_000; // how often to look whether the computer still answers
@@ -119,7 +120,7 @@ const state = {
   lastStopMs: null,
   lastFlushMs: null,
 
-  transcript: [], // { dir, text, final, no, sent: into a call, failed: why it was not sent }
+  transcript: [], // { dir, text, final, no, sent: into a call, failed: why it was not sent, turn: on its way, late: with no computer in reach }
   lineNo: 0,
   errorTimer: 0,
 };
@@ -898,7 +899,14 @@ function say(text) {
 async function askTyped(line) {
   line.failed = '';
   line.key ||= newIdempotencyKey(); // the same one again when no answer came
-  state.asking++;
+  if (!line.turn) state.asking++;
+  const turn = line.turn = {}; // Try again starts another; the first may still be answered
+  const look = setTimeout(() => fetchSoon('/api/hello', {}, LOOK_FOR_MS).catch(() => {
+    if (line.turn !== turn) return;
+    state.offline = true;
+    render();
+    ui.tell('Not sent yet. Sheepdog does not answer.');
+  }), LOOK_AFTER_MS);
   render();
   try {
     const r = await authedFetch('/api/turn', {
@@ -906,17 +914,22 @@ async function askTyped(line) {
       headers: { 'Content-Type': 'application/json', 'Idempotency-Key': line.key },
       body: JSON.stringify({ text: line.text }),
     }, TURN_MS);
+    if (line.turn !== turn && !r.ok) return;
     // 409: a spoken turn took these words and answers them.
     if (!r.ok && r.status !== 409) {
       line.key = '';
       line.failed = (await r.json().catch(() => ({}))).error || `Sheepdog refused (${r.status}).`;
     } else await loadConversation();
   } catch (_) {
-    line.failed = 'Sheepdog does not answer.';
+    if (line.turn === turn) line.failed = 'Sheepdog does not answer.';
   } finally {
-    if (line.failed) settleTyped();
-    if (line.failed) ui.tell('Not sent. ' + line.failed);
-    state.asking--;
+    clearTimeout(look);
+    if (line.turn === turn) {
+      line.turn = null;
+      if (line.failed) settleTyped();
+      if (line.failed) ui.tell('Not sent. ' + line.failed);
+      state.asking--;
+    }
     render();
   }
 }
@@ -948,7 +961,9 @@ function callLost() {
 
 function retryTyped(no) {
   const line = state.transcript.find((l) => l.no === no);
-  if (line?.failed) askTyped(line);
+  if (!line?.failed && !line?.turn) return;
+  askTyped(line);
+  refreshAppState();
 }
 
 function showError(msg, ms = 12000, title = '', again = null) {
