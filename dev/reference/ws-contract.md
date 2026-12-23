@@ -852,7 +852,11 @@ refusing ticketless loopback with `403 device_session_required`) issues a
 for `kind: "browser"` only, without disturbing active phone QR codes.
 `Sheepdog.app` (**Pair browser…**) uses it after enrolling as `macos` so the
 owner can pair a local browser on `/factory` to answer gated asks
-([`factory/design.md`](factory/design.md) §7.1).
+([`factory/design.md`](factory/design.md) §7.1). Without `Sheepdog.app`,
+`sheepdog pair --browser here` writes such a code to `<data_dir>/browser-code`
+(mode 0600) and prints an `http://127.0.0.1:<port>/voice#pair=1&…` link with it
+in a terminal; the daemon reads and removes the file at enrolment. Phone access
+can stay off, and no HTTP answer holds the code.
 
 After pairing, a phone that allows notifications registers with
 `POST /api/push/register` (authenticated like the rest of `/api`). The

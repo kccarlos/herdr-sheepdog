@@ -33,11 +33,12 @@ func printPairUsage(w io.Writer) {
 	fprintln(w, "While phone access is off, no phone can reach sheepdog: in a terminal, pair asks")
 	fprintln(w, "whether to turn it on (Enter means no), restarts the daemon and shows the code.")
 	fprintln(w, "")
-	fprintln(w, "In a terminal it asks whether the phone uses the app or its browser.")
+	fprintln(w, "In a terminal it asks whether the phone uses the app or its browser. The browser on")
+	fprintln(w, "this computer needs no phone access: choose it, or use --browser here.")
 	fprintln(w, "")
 	fprintln(w, "flags:")
 	fprintln(w, "  --browser WAY     for a phone's browser, without the question: lan (the same Wi-Fi)")
-	fprintln(w, "                    or tailscale (at home and away)")
+	fprintln(w, "                    or tailscale (at home and away); here is this computer's browser")
 	fprintln(w, "  --config PATH     config file (default ~/.config/sheepdog/config.toml)")
 	fprintln(w, "  --env-file PATH   env file (default ./.env, else ~/.config/sheepdog/.env, as serve)")
 	fprintln(w, "  --plain           no colour codes (the default when stdout is not a terminal)")
@@ -81,15 +82,15 @@ func runPairWith(ctx context.Context, args []string, in *prompter, stdout, stder
 	invert := fs.Bool("invert", false, "for a light terminal")
 	plain := fs.Bool("plain", false, "no colours")
 	compact := fs.Bool("compact", false, "fewer lines around the code")
-	via := fs.String("browser", "", "lan or tailscale")
+	via := fs.String("browser", "", "lan, tailscale or here")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
 		}
 		return 2
 	}
-	if *via != "" && *via != pair.KindLAN && *via != pair.KindTailscale {
-		fprintf(stderr, "sheepdog pair: --browser %q: want lan or tailscale\n", *via)
+	if *via != "" && *via != pair.KindLAN && *via != pair.KindTailscale && *via != browserHere {
+		fprintf(stderr, "sheepdog pair: --browser %q: want lan, tailscale or here\n", *via)
 		return 2
 	}
 	if code, ok := loadServeEnvFile(*envFile, stderr); !ok {
@@ -105,6 +106,18 @@ func runPairWith(ctx context.Context, args []string, in *prompter, stdout, stder
 	if err := getJSON(ctx, base, "/api/pair?new=1", &p); err != nil {
 		fprintf(stderr, "sheepdog pair: the daemon is not answering on port %d (%v): start it with sheepdog start\n", cfg.Web.Port, err)
 		return 1
+	}
+	if p.PhoneAccessOff && *via == "" && !*compact && in.tty != nil && stdoutIsTerminal(stdout) {
+		if *via, err = in.chooseDef("What do you want to pair", []string{browserHere, "phone"}, []string{"The browser on this computer", "A phone or another computer (turns phone access on)"}, browserHere); err != nil {
+			fprintf(stderr, "sheepdog pair: %v\n", err)
+			return 1
+		}
+		if *via == "phone" {
+			*via = ""
+		}
+	}
+	if *via == browserHere {
+		return pairThisComputer(ctx, base, cfg.DataDir, stdout, stderr)
 	}
 	if p.PhoneAccessOff && in.tty != nil {
 		var ok bool
@@ -166,6 +179,33 @@ func runPairWith(ctx context.Context, args []string, in *prompter, stdout, stder
 	if asked && p.Expires != nil {
 		waitForPhone(ctx, base, p.CodeID, *p.Expires, stdout)
 	}
+	return 0
+}
+
+// browserHere is --browser for the browser on this computer.
+const browserHere = "here"
+
+// pairThisComputer prints a link that pairs a browser on this computer. It
+// opens nothing: other users of the computer can read a command's arguments.
+func pairThisComputer(ctx context.Context, base, dataDir string, stdout, stderr io.Writer) int {
+	if !stdoutIsTerminal(stdout) { // never into a pipe or a log
+		fprintln(stderr, "sheepdog pair: the link is shown only in a terminal: run sheepdog pair --browser here in your own.")
+		return 1
+	}
+	var hello struct {
+		Computer struct{ ID, Name string }
+	}
+	err := getJSON(ctx, base, "/api/hello", &hello)
+	code := ""
+	if err == nil {
+		code, err = web.NewLocalBrowserCode(dataDir, time.Now())
+	}
+	if err != nil {
+		fprintf(stderr, "sheepdog pair: no code: %v\n", err)
+		return 1
+	}
+	q := url.Values{"d": {hello.Computer.ID}, "n": {hello.Computer.Name}, "e": {code}}
+	fprintf(stdout, "Open this link in the browser on this computer, or paste it where the page asks for a code:\n\n%s/voice#pair=1&%s\n\nIt works once, for %d minutes, and only on this computer. Phone access stays as it is.\n", base, q.Encode(), int(web.BrowserCodeLifetime/time.Minute))
 	return 0
 }
 

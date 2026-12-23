@@ -183,6 +183,59 @@ func TestPairOffersPhoneAccess(t *testing.T) {
 	}
 }
 
+// With phone access off, a browser on this computer is paired without turning
+// it on: Enter is that choice, only a terminal sees the link, and the plugin's
+// popup and a script are not asked.
+func TestPairThisComputersBrowser(t *testing.T) {
+	orig := stdoutIsTerminal
+	t.Cleanup(func() { stdoutIsTerminal = orig })
+	const question, link = "What do you want to pair", "/voice#pair=1&d=AAAA&e="
+	for _, tc := range []struct {
+		name, typed string
+		args        []string
+		pipe        bool
+		want, not   string
+	}{
+		{name: "Enter", typed: "\n", want: link, not: "paired devices only?"},
+		{name: "a phone", typed: "2\n\n", want: "Nothing was changed", not: link},
+		{name: "input ends", want: "input ended", not: link},
+		{name: "--browser here", args: []string{"--browser", "here"}, want: link, not: question},
+		{name: "into a pipe", args: []string{"--browser", "here"}, pipe: true, want: "only in a terminal", not: link},
+		{name: "the plugin's window", typed: "\n", args: []string{"--compact"}, want: "Nothing was changed", not: question},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != http.MethodGet {
+					t.Errorf("%s %s", r.Method, r.URL)
+				}
+				if r.URL.Path == "/api/hello" {
+					_, _ = io.WriteString(w, `{"computer":{"id":"AAAA","name":"Linux box"}}`)
+					return
+				}
+				_, _ = io.WriteString(w, `{"error":"127.0.0.1 only","phone_access_off":true}`)
+			}))
+			defer srv.Close()
+			dir := t.TempDir()
+			cfg, env := filepath.Join(dir, "config.toml"), filepath.Join(dir, "x.env")
+			if err := errors.Join(os.WriteFile(cfg, []byte(fmt.Sprintf("data_dir = %q\n[web]\nport = %s\n", dir, srv.URL[strings.LastIndex(srv.URL, ":")+1:])), 0o600), os.WriteFile(env, nil, 0o600)); err != nil {
+				t.Fatal(err)
+			}
+			unsetWebEnv(t)
+			var out strings.Builder
+			in := newPrompter(strings.NewReader(tc.typed), &out)
+			in.tty = os.Stdin
+			stdoutIsTerminal = func(io.Writer) bool { return !tc.pipe }
+			runPairWith(context.Background(), append(tc.args, "--config", cfg, "--env-file", env), in, &out, &out)
+			if s := out.String(); !strings.Contains(s, tc.want) || strings.Contains(s, tc.not) {
+				t.Errorf("want %q and not %q in:\n%s", tc.want, tc.not, s)
+			}
+			if _, err := os.Stat(filepath.Join(dir, "browser-code")); (err == nil) != (tc.want == link) {
+				t.Errorf("code file: %v", err)
+			}
+		})
+	}
+}
+
 // A daemon that does not answer had nothing saved, and says so; one that names
 // no boot is asked to restart once, not on every look.
 func TestSetPhoneAccessAsksOnce(t *testing.T) {
@@ -329,7 +382,7 @@ func TestPairAsksWhatThePhoneUses(t *testing.T) {
 		{name: "input ends", typed: "", ways: both, asks: "new=1", want: []string{question, "input ended"}, not: "▀"},
 		{name: "--browser", args: []string{"--browser", "tailscale"}, ways: both, asks: "new=1 via=tailscale", want: []string{"Opens 100.101.102.103:7777"}, not: question},
 		{name: "--browser in a script", args: []string{"--browser", "lan"}, noTTY: true, pipe: true, ways: both, asks: "new=1 via=lan", want: []string{"Opens 192.168.1.20:7777"}, not: "Waiting"},
-		{name: "--browser wrong", args: []string{"--browser", "wifi"}, want: []string{"want lan or tailscale"}, not: "▀"},
+		{name: "--browser wrong", args: []string{"--browser", "wifi"}, want: []string{"want lan, tailscale or here"}, not: "▀"},
 		{name: "an older daemon", typed: "2\n", old: true, asks: "new=1", want: []string{"in the Sheepdog app"}, not: question},
 		{name: "an older daemon, --browser", args: []string{"--browser", "lan"}, old: true, asks: "new=1", want: []string{"in the Sheepdog app", "sheepdog restart"}, not: "Opens"},
 		{name: "to a file", pipe: true, ways: both, asks: "new=1", want: []string{"in the Sheepdog app"}, not: question},

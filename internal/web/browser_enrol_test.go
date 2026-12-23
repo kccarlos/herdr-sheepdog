@@ -1498,3 +1498,43 @@ func TestMacOSEnrollRailsAndDefaults(t *testing.T) {
 		}
 	})
 }
+
+// The code `sheepdog pair` leaves in the data directory pairs one browser on
+// this computer: not twice, not late, not from another device or through a
+// proxy, and only its own user can read it.
+func TestLocalBrowserCodeFile(t *testing.T) {
+	f := newBrowserEnrolFixture(t, nil)
+	path := filepath.Join(f.dir, "browser-code")
+	newCode := func() string {
+		code, err := NewLocalBrowserCode(f.dir, f.now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return code
+	}
+	body := func(code string) map[string]any {
+		_, pub := newDeviceKey(t)
+		return map[string]any{"code": code, "public_key": pub, "kind": "browser"}
+	}
+	code := newCode()
+	if fi, err := os.Stat(path); err != nil || fi.Mode().Perm() != 0o600 {
+		t.Fatalf("code file: %v %v", fi, err)
+	}
+	if w := f.doRemote(http.MethodPost, "/api/devices/enroll", body(code), ""); w.Code != http.StatusForbidden {
+		t.Errorf("another device = %d %s", w.Code, w.Body)
+	}
+	if w := f.doLoopback(http.MethodPost, "/api/devices/enroll", body("ABCD-EFGH"), ""); w.Code != http.StatusGone {
+		t.Errorf("a wrong code = %d %s", w.Code, w.Body)
+	}
+	if w := f.doLoopback(http.MethodPost, "/api/devices/enroll", body(code), ""); w.Code != http.StatusOK {
+		t.Errorf("this computer = %d %s", w.Code, w.Body)
+	}
+	if w := f.doLoopback(http.MethodPost, "/api/devices/enroll", body(code), ""); w.Code != http.StatusGone {
+		t.Errorf("used twice = %d %s", w.Code, w.Body)
+	}
+	code = newCode()
+	f.now = f.now.Add(BrowserCodeLifetime + time.Second)
+	if w := f.doLoopback(http.MethodPost, "/api/devices/enroll", body(code), ""); w.Code != http.StatusGone {
+		t.Errorf("too late = %d %s", w.Code, w.Body)
+	}
+}
