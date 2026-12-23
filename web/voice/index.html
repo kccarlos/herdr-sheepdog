@@ -14,6 +14,7 @@
 <meta name="apple-mobile-web-app-title" content="Sheepdog">
 <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
 <link rel="stylesheet" href="/voice/dialog.css">
+<link rel="stylesheet" href="/static/xterm/xterm.css">
 <link rel="stylesheet" href="/voice/app.css" id="css-app">
 <link rel="stylesheet" href="/voice/style.css" id="css-dev" media="not all">
 <script>
@@ -128,7 +129,9 @@ if (new URLSearchParams(location.search).get('dev') === '1') {
     <div id="agent-latest" class="scroll"></div>
     <div id="agent-files" class="scroll" hidden><input id="files-search" type="search" aria-label="Search file names" placeholder="Search file names" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"><div id="files-body"></div></div>
     <p id="agent-trouble" class="bad sm" role="status" hidden></p>
+    <button id="agent-take" class="pill2" data-take="1" hidden>Use it here</button>
     <pre id="agent-term" class="term" role="region" tabindex="0" aria-label="Terminal" hidden></pre>
+    <div id="agent-live" class="term live-term" role="region" aria-label="Terminal" hidden></div>
     <fieldset id="agent-keys" class="keys" aria-label="Keys for the terminal" hidden disabled></fieldset>
   </section>
   <div class="dock">

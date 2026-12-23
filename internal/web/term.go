@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"sync"
@@ -54,6 +55,10 @@ type TermDeps struct {
 	// Start runs one bridge (default herdr.StartBridge on Bin). A backend
 	// that is not the old herdr brings its own and needs no Bin.
 	Start func(ctx context.Context, o herdr.BridgeOptions) (TermBridge, error)
+	// Size is a pane's size on the computer, for a channel that keeps it
+	// (term-open keep_size), read again every SizeEvery (default 1 s).
+	Size      func(ctx context.Context, pane string) (cols, rows int, err error)
+	SizeEvery time.Duration
 	// Ping is the WebSocket ping period (default 20 s); a client that
 	// does not answer within Timeout (default 60 s) is closed.
 	Ping, Timeout time.Duration
@@ -108,6 +113,9 @@ func newTermServer(s *Server, d *TermDeps) *termServer {
 	}
 	if deps.Timeout <= 0 {
 		deps.Timeout = 60 * time.Second
+	}
+	if deps.SizeEvery <= 0 {
+		deps.SizeEvery = time.Second
 	}
 	if deps.QueueBytes <= 0 {
 		deps.QueueBytes = 256 << 10
@@ -293,6 +301,8 @@ type termChan struct {
 	queued     int  // bytes of this channel's frames in c.out
 	stale      bool // diffs dropped; waiting for a full frame
 	takeover   bool
+	keep       bool       // the pane keeps the size it has on the computer
+	sizing     sync.Mutex // one followSize at a time
 	start      time.Time
 	frames     int
 	bytesOut   int
@@ -432,6 +442,10 @@ func (c *termConn) onInput(data []byte) {
 		tc.bytesIn += len(p)
 	}
 	c.mu.Unlock()
+	if b != nil && tc.keep {
+		// On herdr-core whoever types sets the size: never an old one.
+		c.followSize(tc)
+	}
 	if b == nil {
 		c.control(termproto.Error(int(ch), "no control channel"))
 		return
@@ -505,7 +519,7 @@ func (c *termConn) addChan(m termproto.Message, pane, kind string) *termChan {
 		c.refuse(m.Ch, pane, termproto.RefusedTooMany)
 		return nil
 	}
-	tc := &termChan{ch: m.Ch, pane: pane, kind: kind, mode: m.Mode, cols: m.Cols, rows: m.Rows, takeover: m.Takeover, start: time.Now(), gen: 1}
+	tc := &termChan{ch: m.Ch, pane: pane, kind: kind, mode: m.Mode, cols: m.Cols, rows: m.Rows, takeover: m.Takeover, keep: m.KeepSize && m.Mode == termproto.ModeControl, start: time.Now(), gen: 1}
 	c.chans[m.Ch] = tc
 	c.mu.Unlock()
 	return tc
@@ -543,6 +557,18 @@ func (c *termConn) dropChan(tc *termChan, reason string) {
 // reopened at a new size or after an overflow). gen is the generation
 // the caller assigned under c.mu; callbacks of older bridges are ignored.
 func (c *termConn) startBridge(tc *termChan, gen int, first bool) {
+	if tc.keep {
+		cols, rows, err := c.paneSize(tc.pane)
+		if err != nil {
+			// Another size would change what the person there sees.
+			c.t.unreserve(c.device)
+			c.dropChan(tc, termproto.ReasonHerdr)
+			return
+		}
+		c.mu.Lock()
+		tc.cols, tc.rows = cols, rows
+		c.mu.Unlock()
+	}
 	c.mu.Lock()
 	opts := herdr.BridgeOptions{
 		Socket: c.t.deps.Socket, Pane: tc.pane, Mode: herdr.BridgeMode(tc.mode),
@@ -613,6 +639,55 @@ func (c *termConn) startBridge(tc *termChan, gen int, first bool) {
 		// The client resized while the bridge was starting.
 		_ = b.Resize(cols, rows)
 	}
+	if tc.keep && !closing {
+		go c.followSizes(tc, b)
+	}
+}
+
+// paneSize is the pane's size on the computer.
+func (c *termConn) paneSize(pane string) (cols, rows int, err error) {
+	if c.t.deps.Size == nil {
+		return 0, 0, errors.New("the pane's size is not known")
+	}
+	ctx, cancel := context.WithTimeout(c.ctx, 2*time.Second)
+	defer cancel()
+	cols, rows, err = c.t.deps.Size(ctx, pane)
+	if err == nil && (cols < 1 || rows < 1 || cols > termproto.MaxSize || rows > termproto.MaxSize) {
+		err = fmt.Errorf("pane size %dx%d", cols, rows)
+	}
+	return cols, rows, err
+}
+
+// followSizes keeps a keep_size channel at the pane's size on the computer
+// until its bridge ends.
+func (c *termConn) followSizes(tc *termChan, b TermBridge) {
+	tick := time.NewTicker(c.t.deps.SizeEvery)
+	defer tick.Stop()
+	for {
+		select {
+		case <-b.Done():
+			return
+		case <-tick.C:
+			c.followSize(tc)
+		}
+	}
+}
+
+// followSize takes over a size that changed on the computer.
+func (c *termConn) followSize(tc *termChan) {
+	tc.sizing.Lock()
+	defer tc.sizing.Unlock()
+	cols, rows, err := c.paneSize(tc.pane)
+	c.mu.Lock()
+	b := tc.bridge
+	if err != nil || b == nil || tc.closing || (cols == tc.cols && rows == tc.rows) {
+		c.mu.Unlock()
+		return
+	}
+	tc.cols, tc.rows = cols, rows
+	c.mu.Unlock()
+	_ = b.Resize(cols, rows)
+	_ = b.Resize(cols, rows) // the same size again: a full repaint
 }
 
 // onFrame queues one herdr frame for the client (from the bridge's drain
@@ -689,6 +764,9 @@ func (c *termConn) resize(m termproto.Message) {
 	if tc == nil || tc.closing {
 		c.mu.Unlock()
 		return
+	}
+	if tc.keep {
+		m.Cols, m.Rows = tc.cols, tc.rows // only the repaint
 	}
 	if tc.bridge == nil {
 		// Still starting: startBridge applies the newest size.

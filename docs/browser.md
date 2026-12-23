@@ -56,9 +56,11 @@ open agent or project is a third column, with the field under it.
   needs a paired browser, also on this computer. An agent under **Needs you**
   waits for something only its terminal can answer: tap it and use the keys.
 - **Open an agent:** tap it. **Latest** has its task, its last words and the
-  files changed in its project. **Terminal** is a picture that is read again every
-  two seconds, with keys under it; they are off while it cannot be read. With
-  herdr-core it has no colours. What you type goes to that agent. The menu pins,
+  files changed in its project. **Terminal** is live: tap it and type,
+  paste or scroll, with the keys a phone lacks under it. **Ctrl** is for the next
+  letter. It keeps the size it has on the computer; **Fit** gives it the size of
+  your screen, there too, until you leave. What you write in the field goes to
+  that agent. The menu pins,
   renames, stops or closes it, and opens its space.
 - **Start an agent:** press **+** at the top, then **New agent**. Pick a folder,
   the agent and, if you like, a new branch and what it should do. Its page opens
@@ -117,6 +119,8 @@ anything you were typing.
 
 ### Keyboard shortcuts
 
+In an agent's terminal every key goes to the agent.
+
 | Key | Does |
 |---|---|
 | / | Type to Sheepdog, or to the open agent |
@@ -141,6 +145,7 @@ quiet microphone, open `/voice?gate=off` to turn it off, or
 | No microphone prompt, or the microphone is blocked | On a Mac: System Settings, Privacy & Security, Microphone, then turn on your browser. In the browser, allow the microphone for this address. |
 | "There is no voice key yet" | Run `sheepdog setup` and save a voice key. |
 | "The browser blocks the microphone" | Allow it under the icon beside the address, then press **Talk** again. |
+| "Another device is using this terminal" | Press **Use it here** to take it over. |
 | "Not sent" under your words | Press **Try again** beside them. The reason is there too. |
 | "… does not answer" | Wake the computer. From another network, turn on Tailscale. The page keeps trying. |
 | "Pair this browser" | Show the pairing code on your computer and scan it with this device. |
