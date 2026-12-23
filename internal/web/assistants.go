@@ -120,7 +120,7 @@ func (s *Server) assistants(w http.ResponseWriter, r *http.Request, action strin
 	for why, as := range map[error]struct {
 		status int
 		code   string
-	}{gateway.ErrAway: {503, "gateway_away"}, gateway.ErrRefused: {503, "gateway_refused"}, gateway.ErrKey: {503, "key_refused"}, gateway.ErrUnknown: {404, "not_found"}} {
+	}{gateway.ErrAway: {503, "gateway_away"}, gateway.ErrRefused: {503, "gateway_refused"}, gateway.ErrKey: {503, "key_refused"}, gateway.ErrUnknown: {404, "not_found"}, gateway.ErrTooMany: {429, "too_many"}} {
 		if errors.Is(err, why) {
 			writeJSON(w, as.status, map[string]string{"code": as.code, "error": err.Error()})
 			return

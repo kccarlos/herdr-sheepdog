@@ -2174,7 +2174,7 @@ phones get a push too ([push.md](push.md)).
   `request` is the open sign-in: `assistant`, `opened_at`, `waiting_since` while a page waits
   for its number, and `ended`, the gateway's word for how it ended.
 - `POST /api/assistants/open` takes `{"assistant"}`, one of `offers`, and returns `{"link"}`, which works
-  once: open it in the browser where the person uses the assistant.
+  once: open it in the browser where the person uses the assistant. `429 too_many`: 10 were opened in 15 minutes.
 - `POST /api/assistants/numbers`, only when the person asks, lets a sign-in from another browser
   show a number. `{"open":false}`: no sign-in is open.
 - `POST /api/assistants/number` takes `{"number"}` and returns `{"result"}`: `allowed`, `wrong`,
