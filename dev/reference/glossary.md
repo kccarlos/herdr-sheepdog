@@ -14,7 +14,7 @@ words is [`roles.md`](roles.md); the models read the same words in
 | **Voice** | The part that talks with the user and owns the conversation (Gemini Live or GPT-Live; two tools, `to_supervisor` and `stop`). Formerly the fast brain, the dog, the Gemini Live layer, "assistant". |
 | **Orchestrator** | The part that reads screens, investigates, decides, remembers and acts behind the rails: one stateful agent with tools (`internal/brain`). Formerly the slow brain, the brain, the supervisor brain, SVP. |
 | **Agents / workers** | The coding agents (Claude Code, Codex, agy) running in herdr panes. Say "agents" or "workers", never "flock". |
-| **AI personal assistant** | An assistant the user already has elsewhere and connects through the gateway: Claude on the web, Claude Duet, Grok, Meta Muse. Not Claude Code or another coding agent, and not Sheepdog's own voice. In text for people never just "assistant"; code names, config keys and API paths stay `assistants`. |
+| **AI personal assistant** | An assistant the user already has elsewhere and connects through the gateway: Claude on the web, Claude Duet, Grok, Meta Muse, ChatGPT, Gemini. Not Claude Code or another coding agent, and not Sheepdog's own voice. In text for people never just "assistant"; code names, config keys and API paths stay `assistants`. |
 | **herdr** | The family of programs that host agent panes and report their state: herdr-tui, herdr-core, and herdr-app. Use it when a statement is true of all three. |
 | **herdr-tui** | The original terminal herdr. Select it with `herdr.backend = "herdr"` or `SHEEPDOG_HERDR_BACKEND=herdr`. |
 | **herdr-core** (`hc`) | The engine behind herdr-app. Select it with `herdr.backend = "hc"` or `SHEEPDOG_HERDR_BACKEND=hc`. |

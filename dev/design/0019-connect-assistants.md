@@ -43,6 +43,15 @@ Neither has an install link. **Continue** opens a gateway page that sets the coo
 
 The vendors' published client documents (read 2026-12-22) name the other callbacks; `gateway/src/computer.ts` lists the exact pairs. Both assistants stay closed until each passes the two tests in section 4.
 
+### ChatGPT and Gemini
+
+Added on 2026-12-23 at the owner's wish. Both identify themselves with a document on their own domain and sign their token requests with a key they publish (`private_key_jwt`); the library checks that.
+
+- **ChatGPT**, one thing to copy: the address. On chatgpt.com: **Plugins**, **Add**, **Add custom MCP server**, a **Name**, the address in **Server URL**, the box, **Create as a plugin**. OpenAI documents no install link. Its help names Business, Enterprise and Edu; the form was there on a Free account too (2026-12-22). ChatGPT compares `iss` before it uses a code, [says OpenAI](https://developers.openai.com/plugins/build/auth). A dot's plugins screen "uses shared ChatGPT settings", [says OpenAI](https://help.openai.com/en/articles/20001530-getting-started-with-your-dot); a custom server in a dot is **not proved**.
+- **Gemini:** **Continue** opens its box with our address in the link (`mcp_url`). Google does not document that link. Then **Next**, the box, **Connect**, and Google's own **Agree and continue** before our page. Google makes a client for each person's connector, so `gateway/src/computer.ts` has a pattern: the same 24 hex digits must stand in the document's address and in the callback. Google allows custom apps only [with a personal account, for adults in the US, with Keep Activity on](https://support.google.com/gemini/answer/17209137).
+
+Not tested for either: the two tests in section 4.
+
 ### When it does not work
 
 | What happened | What the person reads, and the fix |
@@ -268,8 +277,8 @@ Version 1 has four plain seams, each with a real user from the first day:
 | `get_updates` (what changed since a cursor) | tools | fixed sentences per event type, never a payload; an answer for when the log no longer reaches back | `read_plan` gives progress |
 | `list_places` as its own tool | tools | nothing | `status` covers it; fewer tools are easier for a model to choose from |
 | Email, Slack, Telegram | outgoing, beside push | a message type of their own (`push.Notification` is made for phones), a fan-out, a setting per channel, the "never sent" rule | push already tells the person |
-| OpenAI's tunnel, ChatGPT and Dots | transport | an account to test with | we cannot test it now |
-| Muse and others | source: one more row on the connect sheet | a working OAuth test there | unproved |
+| OpenAI's tunnel | transport | a reason to use it | ChatGPT comes through the gateway |
+| Other assistants | source: one more row on the connect sheet | a working OAuth test there | unproved |
 | Claude's directory | transport **and sign-in**: one address for everyone, and a sign-in that starts in Claude with no request open, so our page must ask which computer | a new review of that sign-in, the shared gateway, a test account with sample data, docs, privacy policy, support contact, three example prompts | open to any paid Claude plan; the default is a scan and a "Community" label, "Verified" is Anthropic's choice. Gives search and suggestions in Claude |
 | Share sheet on the iPhone | plans, with the source "shared by you" | the iPhone card | useful for assistants without connectors |
 | herdr's extra data (unmanaged terminals, worktrees, other machines) | fields of `status` | names only, never screens | nobody has asked for it yet |

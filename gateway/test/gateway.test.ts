@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { evictDurableObject, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import type { Env } from "../src/computer";
 import worker, * as entry from "../src/index";
 import { MAX_ANSWER } from "../src/link";
@@ -9,7 +9,11 @@ import { Store } from "../src/store";
 
 // Fake data only. Nothing reaches an assistant: made-up client documents, in the shape of the real ones, are served here.
 const HOST = "https://gateway.test";
-/** Every pair a sign-in may use, as read in the vendors' documents on 2026-12-22. */
+const google = (hex: string) => {
+  const user = "user_bound_custom-mcp-" + hex.repeat(12);
+  return ["https://accountlinking.google.com/clientidmetadata/user_bound_provider/" + user, "https://oauth-redirect.googleusercontent.com/r/" + user];
+};
+/** Every pair a sign-in may use, as read in the vendors' documents on 2026-12-22. Gemini has one for each person: two of them. */
 const WAYS = {
   claude: [["https://claude.ai/oauth/mcp-oauth-client-metadata", "https://claude.ai/api/mcp/auth_callback"]],
   grok: [
@@ -22,7 +26,10 @@ const WAYS = {
     ["https://muse.ai/oauth/client.json", "https://muse.ai/api/hatch/oauth/callback"],
     ["sheepdog", "https://agent.meta.ai/api/hatch/oauth/callback"], // ours, typed into Muse's form: no document
   ],
+  chatgpt: [["https://chatgpt.com/oauth/client.json", "https://chatgpt.com/connector_platform_oauth_redirect"]],
+  gemini: [google("4a"), google("b7")],
 };
+const NAMES = { claude: "Claude", grok: "Grok", muse: "Muse", chatgpt: "ChatGPT", gemini: "Gemini" };
 type Who = keyof typeof WAYS;
 const ALL = (Object.keys(WAYS) as Who[]).flatMap((w) => WAYS[w].map(([client, callback]) => ({ w, client, callback })));
 /** Listed in the vendors' documents, but not ours to use. */
@@ -40,10 +47,24 @@ const each = (what: string, test: () => Promise<void>) => {
   byDocument(what, test);
   it("muse, Client ID: " + what, () => (use("muse", 1), test()));
 };
+/** ChatGPT and Gemini sign their token requests with a key they publish. */
+const KEYS = "https://keys.test/jwks.json";
+const SIGNED = { token_endpoint_auth_method: "private_key_jwt", token_endpoint_auth_signing_alg: "RS256", jwks_uri: KEYS };
+const SHAPE: Partial<Record<Who, object>> = {
+  chatgpt: { ...SIGNED, token_endpoint_auth_methods_supported: ["none", "private_key_jwt"], grant_types: ["authorization_code", "refresh_token", "urn:ietf:params:oauth:grant-type:jwt-bearer"] },
+  gemini: SIGNED,
+};
+const shape = (client: string) => SHAPE[ALL.find((x) => x.client === client)?.w ?? "claude"];
+let rsa: CryptoKeyPair, published: object;
+beforeAll(async () => {
+  rsa = (await crypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" }, true, ["sign", "verify"])) as CryptoKeyPair;
+  published = { keys: [{ ...((await crypto.subtle.exportKey("jwk", rsa.publicKey)) as object), kid: "k", use: "sig", key_ops: ["verify"] }] };
+});
 const doc = (client: string, callbacks: string[], more = {}) =>
-  Response.json({ client_id: client, client_name: "Made up", redirect_uris: callbacks, grant_types: ["authorization_code", "refresh_token"], response_types: ["code"], token_endpoint_auth_method: "none", ...more });
+  Response.json({ client_id: client, client_name: "Made up", redirect_uris: callbacks, grant_types: ["authorization_code", "refresh_token"], response_types: ["code"], token_endpoint_auth_method: "none", ...shape(client), ...more });
+const addressOf = (input: unknown) => (input instanceof Request ? input.url : String(input));
 /** What every vendor's address answers from now on. */
-const serve = (answer: () => Response) => vi.mocked(globalThis.fetch).mockImplementation(async () => answer());
+const serve = (answer: () => Response) => vi.mocked(globalThis.fetch).mockImplementation(async (input) => (addressOf(input) === KEYS ? Response.json(published) : answer()));
 const NAME = "Studio <b>Mac</b>";
 
 let logs: string[], secrets: string[], fetched: string[];
@@ -57,8 +78,9 @@ beforeEach(() => {
   [logs, secrets, fetched] = [[], [], []];
   for (const m of ["log", "warn", "error"] as const) vi.spyOn(console, m).mockImplementation((...a) => void logs.push(a.join(" ")));
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
-    const url = input instanceof Request ? input.url : String(input);
+    const url = addressOf(input);
     fetched.push(url);
+    if (url === KEYS) return Response.json(published);
     const listed = ALL.filter((x) => x.client === url).map((x) => x.callback);
     return listed.length ? doc(url, [...listed, ...OTHERS]) : new Response(null, { status: 404 });
   });
@@ -101,7 +123,15 @@ async function visit(jar: string[], over: Record<string, string> = {}): Promise<
   return { status: r.status, html: r.body, path, jar: [...jar, ...cookies(r)], verifier, headers: r.headers };
 }
 const answer = (p: Page, decision = "allow") => send(p.path, form({ handle: p.html.match(/name="handle" value="([^"]+)"/)?.[1] ?? "", decision }, p.jar));
-const token = (o: Record<string, string>, which = id) => send(`/c/${which}/oauth/token`, form({ client_id: CLIENT, resource: `${HOST}/c/${which}/mcp`, ...o }));
+/** The proof ChatGPT and Gemini add to a token request; nothing for the others. */
+async function proof(which = id, key = rsa.privateKey): Promise<Record<string, string>> {
+  if (!shape(CLIENT)) return {};
+  const now = Math.floor(Date.now() / 1000);
+  const text = [{ alg: "RS256", kid: "k" }, { iss: CLIENT, sub: CLIENT, aud: `${HOST}/c/${which}/oauth/token`, iat: now, exp: now + 300, jti: crypto.randomUUID() }].map((x) => b64(new TextEncoder().encode(JSON.stringify(x)))).join(".");
+  const sig = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, new TextEncoder().encode(text));
+  return { client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer", client_assertion: `${text}.${b64(sig)}` };
+}
+const token = async (o: Record<string, string>, which = id) => send(`/c/${which}/oauth/token`, form({ client_id: CLIENT, resource: `${HOST}/c/${which}/mcp`, ...(await proof(which)), ...o }));
 const renew = (refresh_token: string, which = id) => token({ grant_type: "refresh_token", refresh_token }, which);
 interface Tokens { access_token: string; refresh_token: string }
 function tokens(r: Answer): Tokens {
@@ -187,7 +217,7 @@ each("uses a code once when it comes twice at the same moment", async () => {
 each("uses a start link once when Continue is pressed twice at the same moment, and for 15 minutes", async () => {
   const link = await computer().open(who, NAME);
   const both = await Promise.all([go(link), go(link)]);
-  expect(both.map((r) => r.status).sort()).toEqual([who === "claude" ? 303 : 200, 403]);
+  expect(both.map((r) => r.status).sort()).toEqual([who === "claude" || who === "gemini" ? 303 : 200, 403]);
   expect(cookies(both.find((r) => r.status === 403)!)).toEqual([]);
   const other = await computer().open(who, NAME);
   later(15 * 60 + 1);
@@ -267,7 +297,7 @@ each("refuses another callback and another client without asking that client's s
 
 byDocument("refuses a sign-in without PKCE, also when the client's document would allow it", async () => {
   const jwk = (await crypto.subtle.exportKey("jwk", ((await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"])) as CryptoKeyPair).publicKey)) as JsonWebKey;
-  serve(() => doc(CLIENT, [CALLBACK], { token_endpoint_auth_method: "private_key_jwt", jwks: { keys: [{ kty: jwk.kty, crv: jwk.crv, x: jwk.x, y: jwk.y }] } }));
+  serve(() => doc(CLIENT, [CALLBACK], { token_endpoint_auth_method: "private_key_jwt", token_endpoint_auth_signing_alg: "ES256", jwks_uri: undefined, jwks: { keys: [{ kty: jwk.kty, crv: jwk.crv, x: jwk.x, y: jwk.y }] } }));
   const jar = await press();
   expect((await visit(jar)).status).toBe(200); // the document itself is fine
   const bare = new URLSearchParams({ response_type: "code", client_id: CLIENT, redirect_uri: CALLBACK, state: "s", resource: `${HOST}/c/${id}/mcp` });
@@ -299,7 +329,7 @@ for (const { w, client, callback } of ALL)
     const no = await visit(await press());
     expect(no.html).toContain(`<strong>${new URL(callback).host}</strong>`);
     expect(no.html).toContain("Go on only if you added this connector yourself, with the address from Sheepdog.");
-    expect(no.html).toContain(`<h1>Connect ${{ claude: "Claude", grok: "Grok", muse: "Muse" }[w]} to `);
+    expect(no.html).toContain(`<h1>Connect ${NAMES[w]} to `);
     expect((await answer(no, "no")).headers.get("Location")).toContain(callback + "?error=access_denied");
     const p = await visit(await press());
     const done = await answer(p);
@@ -360,17 +390,17 @@ it("grok: connecting through one of its documents ends the connection made throu
   }
 });
 
-for (const w of ["grok", "muse"] as const)
+for (const w of ["grok", "muse", "chatgpt"] as const)
   it(w + ": without an install link Continue sets the cookie and shows the address to copy", async () => {
     use(w);
     const link = await computer().open(w, NAME);
-    for (const part of ["<button>Continue</button>", `Do this in the browser where you use ${w === "grok" ? "Grok" : "Muse"}. If you use the app, take your default browser.`]) expect((await send(link)).body).toContain(part);
+    for (const part of ["<button>Continue</button>", `Do this in the browser where you use ${NAMES[w]}. If you use the app, take your default browser.`]) expect((await send(link)).body).toContain(part);
     const r = await go(link);
     expect([r.status, r.headers.get("Location"), r.headers.get("Cache-Control"), r.headers.get("Referrer-Policy")]).toEqual([200, null, "no-store", "no-referrer"]);
     const address = `${HOST}/c/${id}/mcp`;
-    expect([...r.body.matchAll(/<code>(.*?)<\/code>/g)].map((m) => m[1])).toEqual(w === "grok" ? [address] : [`Create a custom connector for the remote MCP server at ${address}, with OAuth.`, "sheepdog"]);
+    expect([...r.body.matchAll(/<code>(.*?)<\/code>/g)].map((m) => m[1])).toEqual(w !== "muse" ? [address] : [`Create a custom connector for the remote MCP server at ${address}, with OAuth.`, "sheepdog"]);
     const last = r.body.split("<li>").at(-1)!;
-    expect(last).toContain(w === "grok" ? "Sign in from there within 15 minutes." : `with ${new URL(HOST).host}, press Always allow this site.`);
+    expect(last).toContain(w !== "muse" ? "Sign in from there within 15 minutes." : `with ${new URL(HOST).host}, press Always allow this site.`);
     expect(r.headers.get("Set-Cookie")).toMatch(/^__Host-.*; Path=\/; Secure; HttpOnly; SameSite=Lax; Max-Age=900$/);
     expect((await go(link)).body).toContain(REFUSED.link);
     const again = { headers: { Cookie: cookies(r)[0] } };
@@ -383,6 +413,38 @@ for (const w of ["grok", "muse"] as const)
     expect((await send(link, again)).body).toContain(REFUSED.link); // the request has ended
     const newer = await computer().open(w, NAME);
     expect((await send(newer, again)).body).toContain("<button>Continue</button>"); // the old cookie shows nothing of a new request
+  });
+
+it("gemini: Continue opens Google's box with the address, and only a pair with one id, in its exact form, may sign in", async () => {
+  use("gemini");
+  const r = await go(await computer().open(who, NAME));
+  expect([r.status, r.headers.get("Location")]).toEqual([303, "https://gemini.google.com/customize/connectors?mcp_url=" + encodeURIComponent(`${HOST}/c/${id}/mcp`)]);
+  const jar = cookies(r);
+  const user = CALLBACK.split("/r/")[1];
+  const wrong = [
+    [CLIENT, WAYS.gemini[1][1]], // another person's
+    [CLIENT, CALLBACK.replace("/r/", "/a/")],
+    [CLIENT, CALLBACK.replace("redirect.", "redirect-sandbox.")],
+    [CLIENT, CALLBACK + "/x"],
+    [CLIENT + "0", CALLBACK + "0"],
+    [CLIENT.replace(user, ""), CALLBACK.replace(user, "")],
+    [CLIENT.toUpperCase(), CALLBACK.toUpperCase()],
+    [CLIENT.replace("google.com", "google.com.example"), CALLBACK],
+  ];
+  for (const [client_id, redirect_uri] of wrong) expect((await visit(jar, { client_id, redirect_uri })).html, client_id + " " + redirect_uri).toContain(REFUSED.client);
+  expect(fetched).toEqual([]);
+  expect((await visit(jar)).status).toBe(200);
+});
+
+for (const w of ["chatgpt", "gemini"] as const)
+  it(w + ": signs its token requests: a wrong signature connects nobody, and it may name itself only in the signed part", async () => {
+    use(w);
+    const p = await visit(await press());
+    const code = new URL((await answer(p)).headers.get("Location")!).searchParams.get("code")!;
+    const other = (await crypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" }, true, ["sign", "verify"])) as CryptoKeyPair;
+    const ask = async (key?: CryptoKey) => send(`/c/${id}/oauth/token`, form({ grant_type: "authorization_code", code, redirect_uri: CALLBACK, code_verifier: p.verifier, resource: `${HOST}/c/${id}/mcp`, ...(await proof(id, key)) }));
+    expect([(await ask(other.privateKey)).status, await computer().connections()]).toEqual([401, []]);
+    expect((await call(tokens(await ask()).access_token)).status).toBe(200);
   });
 
 byDocument("a callback the vendor drops between the page and Allow: refused in words, and nothing is connected", async () => {
@@ -424,7 +486,7 @@ each("a token or renewal of one computer fails at another", async () => {
 each("connecting again says so and replaces the old connection, also while that one renews", async () => {
   const old = await signIn();
   const p = await visit(await press());
-  expect(p.html).toMatch(/(Claude|Grok|Muse) is connected already\. This replaces that connection\./);
+  expect(p.html).toMatch(/(Claude|Grok|Muse|ChatGPT|Gemini) is connected already\. This replaces that connection\./);
   const held = hold("unwrapKey");
   const renewal = renew(old.refresh_token);
   await held.reached;
@@ -840,7 +902,7 @@ each("forwards a call unread and forgets it: nothing in storage, logs or errors"
   d.say('{"private words'); // a broken frame, while a call waits
   expect((await late).body).toContain(SILENT);
   expect(await d.next()).toEqual({ closed: 1007 });
-  expect(await kept()).not.toContain("private");
+  expect(await kept()).not.toMatch(/private[ =]words/);
   for (const l of logs) expect(l).toMatch(LINE);
 });
 

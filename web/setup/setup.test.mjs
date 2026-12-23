@@ -651,6 +651,25 @@ test('Assistants: with more than one offered the person chooses first; each has 
   assert.deepEqual([steps(), els['assistants-msg'].textContent, focused, asked.filter((p) => /assistants\/\w+1$/.test(p)).at(-1)], ['on', 'Disconnected.', 'assistants-copy', '/api/assistants/grok1']);
 });
 
+test('Assistants: ChatGPT gets an address to copy, Gemini a link that fills its form, each with its own steps', async () => {
+  const { mountAssistants } = await import('../static/assistants.js');
+  const saved = { ...els }, el = new El('div');
+  const state = { computer: 'Studio', host: 'g.test', offers: ['chatgpt', 'gemini'], connections: [] };
+  const flow = mountAssistants(el, { fetch: async (path) => ({ status: 200, json: async () => (path.endsWith('/open') ? { link: 'https://g.test/start/k/two' } : state) }) });
+  await flow.load();
+  assert.match(flow.row().what, /^Add Sheepdog to ChatGPT or Gemini\./);
+  for (const [id, app] of [['chatgpt', true], ['gemini', false]]) {
+    state.request = { assistant: id, opened_at: id };
+    flow.reset();
+    els['assistants-is-' + id].dispatchEvent(new Event('change'));
+    els['assistants-go'].dispatchEvent(new Event('click'));
+    await settle();
+    const shown = ['chatgpt', 'gemini'].filter((x) => el.querySelectorAll('.for-' + x).some((li) => !li.classes.has('hidden')));
+    assert.deepEqual([shown, !hidden('assistants-app'), els['assistants-msg'].textContent], [[id], app, 'Waiting for you to press Allow…']);
+  }
+  Object.assign(els, saved);
+});
+
 test('Assistants: once connected, the plan to try names a folder of this computer', async () => {
   const { mountAssistants } = await import('../static/assistants.js');
   const saved = { ...els };

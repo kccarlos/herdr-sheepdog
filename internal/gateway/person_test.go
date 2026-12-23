@@ -120,9 +120,9 @@ func TestOnlyOurRequestAddsAConnection(t *testing.T) {
 }
 
 // Each assistant the gateway knows can be asked for, answered, and named to the person and on a plan's card.
-func TestGrokAndMuseConnect(t *testing.T) {
+func TestEachAssistantConnects(t *testing.T) {
 	defer func(were []string) { offers = were }(offers)
-	for assistant, want := range map[string][2]string{"grok": {"grok.com", "Grok"}, "muse": {"muse.ai", "Muse"}} {
+	for assistant, want := range map[string][2]string{"grok": {"grok.com", "Grok"}, "muse": {"muse.ai", "Muse"}, "chatgpt": {"chatgpt.com", "ChatGPT"}, "gemini": {"gemini.google.com", "Gemini"}} {
 		in(t, book{}, func(w *world) {
 			offers = []string{"claude"}
 			ctx, cancel := context.WithTimeout(context.Background(), time.Second)

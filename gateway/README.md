@@ -70,7 +70,10 @@ Workers runtime, and nothing reaches Claude. CI does the same and never deploys.
 we take, read on 2026-12-22. If a vendor uses another one, or drops ours from
 its document, new sign-ins are refused, the page says why, and the log says
 `client` (`unreadable` if the document moved or is broken). Read the new
-document, then change the list and its copy in the tests. Muse's connectors made
+document, then change the list and its copy in the tests. Gemini has a pattern
+instead of a list: Google makes a client for each person's connector, with the same id in
+its document's address and in its callback. ChatGPT and Gemini sign their token
+requests; the library reads their public keys from the address in the document. Muse's connectors made
 in a chat have no document we could read: there we answer for one fixed client,
 `sheepdog`, with the callback Muse showed once (`MUSE_BACK`). Meta does not publish
 it, so nothing tells us if it is given up. A mistyped Client ID is logged as `id`. Connections made

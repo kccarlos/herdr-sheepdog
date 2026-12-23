@@ -10,7 +10,7 @@ const time = (t) => new Date(t).toLocaleString(undefined, { day: 'numeric', mont
 const sentence = (t) => t[0].toUpperCase() + t.slice(1).replace(/\.$/, '') + '.';
 const MIN = 60000;
 const LOOK = 'Check that the page names <b class="a-computer"></b>, then press <b>Allow</b>.';
-// By the daemon's names. An install link fills Claude's form; for the others the gateway's page shows an address to copy.
+// By the daemon's names. An install link fills Claude's and Gemini's form; for the others the gateway's page shows an address to copy.
 const KNOWN = {
   claude: {
     name: 'Claude', call: 'Claude Duet', note: 'claude.ai',
@@ -29,6 +29,18 @@ const KNOWN = {
     plan: '',
     steps: ['Press <b>Continue</b>, then copy the words for Muse and send them in a chat.', 'On the card in the chat press <b>Connect</b>, then <b>Continue</b>. Copy the <b>Client ID</b> from the page and press <b>Add</b>.', 'A sign-in page opens. ' + LOOK, 'When Muse asks to share information, press <b>Always allow this site</b>, or its own later checks wait for you. The page says what this covers.'],
     late: 'In Muse, press Connect, then add the Client ID',
+  },
+  chatgpt: {
+    name: 'ChatGPT', call: 'ChatGPT', note: 'chatgpt.com', app: true,
+    plan: 'On Business or Enterprise, an admin must add it or allow you to.',
+    steps: ['Press <b>Continue</b>, then copy the address.', 'On chatgpt.com, open <b>Plugins</b>, press <b>Add</b>, then <b>Add custom MCP server</b>. Type Sheepdog as the <b>Name</b> and paste the address in <b>Server URL</b>.', 'Tick <b>I understand and want to continue</b> and press <b>Create as a plugin</b>.', 'A sign-in page opens. ' + LOOK],
+    late: 'In ChatGPT, press Create as a plugin, then sign in from there',
+  },
+  gemini: {
+    name: 'Gemini', call: 'Gemini', note: 'gemini.google.com',
+    plan: 'Google allows this only with a personal account, for adults in the US, with Keep Activity on.',
+    steps: ['Press <b>Continue to Gemini</b>.', 'Check that the address begins with <b class="a-address"></b> and press <b>Next</b>. Tick the box and press <b>Connect</b>.', 'On Google’s page press <b>Agree and continue</b>.', LOOK],
+    late: 'In Gemini, press Next, then Connect, then Agree and continue',
   },
 };
 const IDS = Object.keys(KNOWN);
