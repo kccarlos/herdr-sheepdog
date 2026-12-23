@@ -21,7 +21,8 @@ service. The developer never sees them.
 
 The checks on the setup page and in `sheepdog doctor` also use the network: they
 test your keys with their providers, and whether the push relay answers.
-`sheepdog doctor` also asks the gateway for AI personal assistants, if one
+`sheepdog doctor` also opens the Gemini Live voice once, without sound or words,
+and asks the gateway for AI personal assistants, if one
 is set, whether it answers.
 
 ## What goes to which provider
@@ -94,7 +95,7 @@ promises: read it, especially for free-tier keys.
   or stop the daemon (`sheepdog stop`); nothing is sent while either is off.
   To cut a provider off, remove its key from `~/.config/sheepdog/.env`.
 - **Remove the phone:** delete the computer in the app's Settings (this
-  deletes its keys from the keychain and the Secure Enclave), or delete the
+  deletes its keys from the keychain, the banner's file and the Secure Enclave), or delete the
   app. Delete the phone from the daemon with the device list on the setup page
   or `sheepdog data clear --all`.
 - **Withdraw inside the app:** Settings, Privacy, turn off **Send to AI
@@ -306,7 +307,9 @@ follows the git repository root, which can sit above the agent's folder.
 cache of the conversation. Each paired computer's entry (its id, addresses
 and certificate fingerprint) is in the iOS keychain, not synced to iCloud,
 and the phone's key for it is in the Secure Enclave: it cannot be copied
-off the phone and is not in backups. The demo runs entirely on the phone, with
+off the phone and is not in backups. The key that opens your notifications is
+in the keychain and, for the Lock Screen banner, in a file only the app and its
+extensions can read; neither is in backups. The demo runs entirely on the phone, with
 no network and a throwaway store. Removing the app deletes its data. To
 delete a phone from the daemon, revoke it on the setup page, remove its entry
 in `push_devices.json`, or run `sheepdog data clear --all`.

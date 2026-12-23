@@ -30,6 +30,21 @@ func fakeExe(t *testing.T) string {
 	return exe
 }
 
+// Homebrew 6 refuses the short name of an untrusted tap's formula.
+func TestUninstallHomebrewNamesTheTap(t *testing.T) {
+	fakeService(t)
+	fakeExe(t)
+	osExecutable = func() (string, error) { return "/nowhere/Cellar/sheepdog/1.0.0/bin/sheepdog", nil }
+	cfg, _, _ := lifeSetup(t, "")
+	code, out, errs := runCLI("uninstall", "--dry-run", "--config", cfg)
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, errs)
+	}
+	if !strings.Contains(out, "To remove the program: brew uninstall kccarlos/tap/sheepdog\n") {
+		t.Errorf("output lacks the Homebrew command:\n%s", out)
+	}
+}
+
 func TestUninstallWithoutServiceKeepData(t *testing.T) {
 	_, calls := fakeService(t)
 	fakeExe(t)

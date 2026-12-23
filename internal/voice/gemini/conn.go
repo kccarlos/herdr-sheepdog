@@ -4,8 +4,12 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"regexp"
+	"strings"
 	"sync"
+	"time"
 
+	"github.com/coder/websocket"
 	"google.golang.org/genai"
 )
 
@@ -40,6 +44,14 @@ func newSDKDialer(vertex *Vertex) *sdkDialer {
 	return &sdkDialer{vertex: vertex, clients: map[string]*genai.Client{}}
 }
 
+// The API version each service serves the Live socket under. Always sent:
+// the SDK's default for AI Studio became v1 in 1.79, which answers 404 to
+// the Live handshake, and GOOGLE_GENAI_API_VERSION can change it too.
+const (
+	aiStudioLiveVersion = "v1beta"
+	vertexLiveVersion   = "v1beta1"
+)
+
 // clientConfig is the genai client configuration for one key.
 //
 // On Vertex (spike 2026-09-29, dev/eval/reports/2026-09-29-vertex-live-spike.md)
@@ -52,7 +64,7 @@ func newSDKDialer(vertex *Vertex) *sdkDialer {
 // the Live models, and it does not put the key on the Vertex socket.
 func (d *sdkDialer) clientConfig(apiKey string) *genai.ClientConfig {
 	if d.vertex == nil {
-		return &genai.ClientConfig{APIKey: apiKey, Backend: genai.BackendGeminiAPI, HTTPOptions: genai.HTTPOptions{BaseURL: d.baseURL}}
+		return &genai.ClientConfig{APIKey: apiKey, Backend: genai.BackendGeminiAPI, HTTPOptions: genai.HTTPOptions{BaseURL: d.baseURL, APIVersion: aiStudioLiveVersion}}
 	}
 	base := d.baseURL
 	if base == "" {
@@ -64,8 +76,9 @@ func (d *sdkDialer) clientConfig(apiKey string) *genai.ClientConfig {
 		Project:  d.vertex.Project,
 		Location: d.vertex.Location,
 		HTTPOptions: genai.HTTPOptions{
-			BaseURL: base,
-			Headers: http.Header{"X-Goog-Api-Key": []string{apiKey}},
+			BaseURL:    base,
+			APIVersion: vertexLiveVersion,
+			Headers:    http.Header{"X-Goog-Api-Key": []string{apiKey}},
 		},
 	}
 }
@@ -117,7 +130,7 @@ func (d *sdkDialer) Dial(ctx context.Context, apiKey, model string, cfg *genai.L
 	select {
 	case r := <-ch:
 		if r.err != nil {
-			return nil, r.err
+			return nil, handshakeError(ctx, apiKey, r.err)
 		}
 		return r.s, nil
 	case <-ctx.Done():
@@ -128,4 +141,27 @@ func (d *sdkDialer) Dial(ctx context.Context, apiKey, model string, cfg *genai.L
 		}()
 		return nil, ctx.Err()
 	}
+}
+
+var liveURL = regexp.MustCompile(`wss?://\S+`)
+
+// handshakeError is err with the HTTP status of a refused WebSocket
+// handshake. The SDK drops it ("bad handshake"), so the address it dialled
+// is asked once more; err comes back as it is when that says nothing.
+func handshakeError(ctx context.Context, apiKey string, err error) error {
+	u := liveURL.FindString(err.Error())
+	if u == "" || !strings.Contains(err.Error(), "bad handshake") {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	c, resp, derr := websocket.Dial(ctx, u, &websocket.DialOptions{HTTPHeader: http.Header{"X-Goog-Api-Key": {apiKey}}})
+	if derr == nil {
+		_ = c.CloseNow()
+		return err
+	}
+	if resp == nil || resp.StatusCode < 400 {
+		return err
+	}
+	return &HandshakeError{Status: resp.StatusCode, Err: err}
 }

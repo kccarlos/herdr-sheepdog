@@ -7,15 +7,17 @@
 import { AEC_HINT, aecStatus, aecWarn, isMobile } from './aec.js';
 import { Handshake, clientReady, HANDSHAKE_TIMEOUT_MS } from './handshake.js';
 import { visibilityMessage, cardsEnabled, cardBodyHTML, cardLabel } from './cards.js';
-import { onThisComputer, parsePairing, isAppleMobile, appLink, enroll, signIn, renewSession, classifyWsClose, keyStore, MSG } from './pairing.js';
+import { onThisComputer, parsePairing, isAppleMobile, appLink, enroll, homeText, pastedLink, signIn, renewSession, classifyWsClose, keyStore, MSG } from './pairing.js';
 import { createWakeController, createPingTracker } from './wake.js';
 import { createApprovals, newIdempotencyKey, openQuestions, renderApprovalCardsHTML, pageTitle } from './approvals.js';
 import { createBuildReloader, takeReloadDraft } from './reload.js';
-import { voiceKeyAction } from './shortcuts.js';
-import { coalesce, joinLive, joinPage, keepEvents, micProblem, readActivity } from './model.js';
-import { createUI } from './ui.js';
+import { stepAgent, voiceKeyAction } from './shortcuts.js';
+import { coalesce, joinLive, joinPage, keepEvents, micProblem, readActivity, stepOrder } from './model.js';
+import { createUI, homeIcon, noVoice } from './ui.js';
 import { createFactory } from './factory.js';
 import { createSettings } from './settings.js';
+import { createFiles } from './files.js';
+import { createSpaces } from './spaces.js';
 import { createPlans } from './plans.js';
 import { createAskFlow } from '../factory/asks.js';
 import { applyUpdateBanner } from '/static/update-banner.js';
@@ -659,7 +661,7 @@ function onControl(m) {
       state.voiceStalled = !!m.stalled;
       state.daemonMuted = !!m.muted;
       if (m.provider) setPlaybackPolicy(m.provider);
-      if (m.voice === 'closed' && m.reason === 'setup_needed') showError(noVoice());
+      if (m.voice === 'closed' && m.reason === 'setup_needed') showError(noVoice(state, true));
       else if (m.voice === 'closed' && m.reason && m.reason !== 'voice_off' && (DEV || !['replaced', 'shutdown'].includes(m.reason))) showError(`voice session closed: ${m.reason}`);
       break;
     case 'flush':
@@ -734,15 +736,6 @@ function closeTranscript(dir) {
 }
 
 // ---------------------------------------------------------------- actions
-
-// noVoice is why a call cannot work, known before the browser asks for the
-// microphone. The setup page opens only on the computer itself.
-function noVoice() {
-  const v = state.appState?.voice, on = state.host || 'your computer';
-  if (v?.mode === 'off') return `The voice is off on ${on}. Typing works.`;
-  if (!v?.setup_needed && state.voiceReason !== 'setup_needed') return '';
-  return `There is no voice key yet. ${onThisComputer(location.href) ? `Add one at ${location.origin}/setup` : `Open Setup on ${on} to add one`}. Typing works.`;
-}
 
 async function connect() {
   const call = ++state.callNo;
@@ -872,11 +865,11 @@ function sendText() {
 // say sends words as if typed: from the field, or a suggested reply.
 // act does one thing to an agent: the daemon's answer, or { error } in words.
 // With no answer at all it is `lost`: the same key can be sent again.
-async function act(path, body, key = newIdempotencyKey()) {
+async function act(path, body, key = newIdempotencyKey(), method = 'POST', ms = ACT_MS) {
   try {
-    const r = await authedFetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key }, body: JSON.stringify(body) }, ACT_MS);
+    const r = await authedFetch(path, { method, headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key }, body: JSON.stringify(body) }, ms);
     const m = await r.json().catch(() => ({}));
-    return r.ok ? m : { error: m.error || `Sheepdog answered with an error (${r.status}).` };
+    return r.ok ? m : { pane_id: m.pane_id, reason: m.reason, error: m.error || `Sheepdog answered with an error (${r.status}).` };
   } catch (_) {
     return { error: 'Sheepdog does not answer.', lost: true };
   }
@@ -1160,9 +1153,18 @@ function authDeps() {
   };
 }
 
-function showAuthGate(title, text) {
+// paste: a link can help here. An app on the iOS Home Screen has no other way:
+// it has its own storage, and the camera opens Safari.
+function showAuthGate(title, text, paste = false) {
   $('auth-title').textContent = title;
-  $('auth-text').textContent = text;
+  $('auth-text').textContent = navigator.standalone ? homeText(text) : text;
+  $('auth-paste').hidden = !paste;
+  $('auth-paste').onsubmit = (e) => {
+    e.preventDefault();
+    const got = pastedLink($('auth-link').value, state.daemonId);
+    if (got.message) $('auth-text').textContent = got.message;
+    else location.hash = got.hash; // as if it was opened: init() listens
+  };
   $('auth-gate').classList.remove('hidden');
   $('app-main').classList.add('hidden');
   return false;
@@ -1171,7 +1173,7 @@ function showAuthGate(title, text) {
 function lockOutToAuthGate(gate) {
   disconnect();
   // Nothing of the agents stays in sight.
-  for (const id of ['card-dialog', 'mark-dialog', 'plan-dialog', 'factory-ask', 'shortcuts-dialog']) $(id).close?.();
+  for (const id of ['card-dialog', 'mark-dialog', 'plan-dialog', 'factory-ask', 'space-ask', 'shortcuts-dialog']) $(id).close?.();
   document.title = pageTitle(0, DEV ? undefined : 'Sheepdog');
   clearTimeout(state.eventsRetryTimer);
   state.eventsRetryTimer = 0;
@@ -1179,7 +1181,7 @@ function lockOutToAuthGate(gate) {
     state.eventsSource.close();
     state.eventsSource = null;
   }
-  showAuthGate(gate.title, gate.text);
+  showAuthGate(gate.title, gate.text, true);
 }
 
 let signInPromise = null;
@@ -1228,8 +1230,10 @@ async function authGate() {
   if (pairing) {
     const hash = location.hash;
     history.replaceState(null, '', location.pathname + location.search);
-    if (isAppleMobile(navigator.userAgent, navigator.maxTouchPoints)) {
+    if (isAppleMobile(navigator.userAgent, navigator.maxTouchPoints) && !navigator.standalone) {
+      const link = location.href + hash;
       $('auth-app').href = appLink(hash);
+      $('auth-copy').addEventListener('click', () => navigator.clipboard.writeText(link).then(() => gate('Copied', MSG.copied), (e) => gate('Could not copy', String(e.message || e))));
       $('auth-choice').classList.remove('hidden');
       $('auth-browser').addEventListener('click', async () => {
         $('auth-choice').classList.add('hidden');
@@ -1256,9 +1260,9 @@ async function authGate() {
     state.daemonId = id;
     const s = await signIn(id, deps).catch(() => ({ ok: false }));
     if (s.ok) return true;
-    if (s.reason === 'device_revoked' || s.reason === 'unknown_device') return gate('Scan the pairing code again', MSG.revoked);
+    if (s.reason === 'device_revoked' || s.reason === 'unknown_device') return gate('Scan the pairing code again', MSG.revoked, true);
   }
-  return gate('Pair this browser', MSG.pair);
+  return gate('Pair this browser', MSG.pair, true);
 }
 
 // pairHere enrolls this browser and signs it in, then says so: Start loads
@@ -1266,7 +1270,7 @@ async function authGate() {
 async function pairHere(pairing, deps, gate) {
   gate('Pairing…', 'Making this browser\'s key.');
   const r = await enroll(pairing, deps).catch((e) => ({ ok: false, message: String(e && e.message || e) }));
-  if (!r.ok) return gate('Could not pair', r.message);
+  if (!r.ok) return gate('Could not pair', r.message, true);
   const s = await signIn(r.daemonId, deps).catch(() => ({ ok: false }));
   if (!s.ok) return gate('Could not sign in', 'Paired, but the computer refused the sign-in. Reload the page to try again.');
   $('auth-start').classList.remove('hidden');
@@ -1276,6 +1280,7 @@ async function pairHere(pairing, deps, gate) {
 
 // ---------------------------------------------------------------- approvals, state & reload
 
+const renewed = () => renewSession(state.daemonId, authDeps()).then((s) => s.ok, () => false);
 const approvals = createApprovals({
   postAnswer: async (id, option, idempotencyKey) => {
     const r = await authedFetch('/api/pending/answer', {
@@ -1289,7 +1294,7 @@ const approvals = createApprovals({
     const body = await r.json().catch(() => ({}));
     return { status: r.status, body };
   },
-  signIn: () => renewSession(state.daemonId, authDeps()).then((s) => s.ok, () => false),
+  signIn: renewed,
   canSay: () => { const v = state.appState?.voice; return Boolean(v) && v.mode !== 'off' && !v.setup_needed && openQuestions(state.appState).length === 1; },
   refresh: () => refreshAppState(),
   onChange: () => {
@@ -1298,13 +1303,14 @@ const approvals = createApprovals({
   },
 });
 
+const asked = () => ['card-dialog', 'mark-dialog', 'agent-ask', 'plan-dialog', 'factory-ask', 'space-ask'].some((id) => $(id)?.open);
 const buildReloader = createBuildReloader({
   getIdleState: () => ({
     userDisconnected: state.userDisconnected,
     // Nor while words are on their way, or wait for Try again.
     approvalsBusy: approvals.busy() || state.asking > 0 || ui?.agent.busy() || ui?.drafts() || state.transcript.some((l) => l.failed),
     sinceTypedMs: state.lastTypedAt ? Date.now() - state.lastTypedAt : Infinity,
-    dialogOpen: Boolean($('mark-dialog')?.open || $('agent-ask')?.open || $('plan-dialog')?.open || $('factory-ask')?.open || ($('card-dialog') && $('card-dialog').open) || ($('shortcuts-dialog') && $('shortcuts-dialog').open)),
+    dialogOpen: asked() || Boolean($('shortcuts-dialog')?.open),
   }),
   getDraft: () => ($('text-input') ? $('text-input').value : ''),
   storage: typeof sessionStorage !== 'undefined' ? sessionStorage : null,
@@ -1466,12 +1472,15 @@ function startApp() {
   $('call').addEventListener('click', (e) => { if (e.timeStamp - state.calledAt < DOUBLE_TAP_MS) e.stopPropagation(); }, true);
   $('btn-try').addEventListener('click', () => { refreshAppState(); openEventsStream(); });
   fetch('/api/hello').then((r) => r.json()).then((h) => { state.host = h.computer?.name || ''; render(); }).catch(() => {});
-  const factory = createFactory({ state, read, authedFetch, authDeps, tell: (text) => ui.tell(text), fail: showError, changed: () => render() });
-  const settings = createSettings({ state, authedFetch, tell: (text) => ui.tell(text), refresh: () => refreshAppState(), held: () => ui?.held() });
-  ui = createUI({ state, approvals, openCard, say, loadOlder, retry: retryTyped, plans: () => plans, read, act, note, showError, factory, settings });
+  const tell = (text) => ui.tell(text), changed = () => render();
+  const factory = createFactory({ state, read, authedFetch, authDeps, tell, fail: showError, changed });
+  const settings = createSettings({ state, authedFetch, tell, refresh: () => refreshAppState(), held: () => ui?.held() });
+  const spaces = createSpaces({ state, read, act, go: (to) => ui.go(to, { focus: true }), note, fail: showError, tell, refresh: () => refreshAppState(), changed });
+  const files = createFiles({ state, authedFetch, tell, changed });
+  ui = createUI({ state, approvals, openCard, say, loadOlder, retry: retryTyped, plans: () => plans, read, act, note, showError, factory, settings, files, spaces });
   plans = createPlans({
-    $, fetch: authedFetch, local: onThisComputer(location.href), state, changed: () => render(), tell: ui.tell, tooSoon: ui.tooSoon, showError, closed: () => buildReloader.check(),
-    signIn: () => renewSession(state.daemonId, authDeps()).then((s) => s.ok, () => false), pair: (code) => createAskFlow(authDeps()).pairWithCode(code),
+    $, fetch: authedFetch, local: onThisComputer(location.href), state, changed, tell: ui.tell, tooSoon: ui.tooSoon, showError, closed: () => buildReloader.check(),
+    signIn: renewed, pair: (code) => createAskFlow(authDeps()).pairWithCode(code),
   });
   loadConversation();
   wireHold();
@@ -1600,17 +1609,6 @@ function wireTestSource() {
   });
 }
 
-// iOS fetches the Home Screen icon by itself and refuses our own certificate,
-// so the icon is put into the page.
-async function homeIcon() {
-  const link = document.querySelector('link[rel=apple-touch-icon]');
-  const png = await fetch(link.href).then((r) => r.blob()).catch(() => null);
-  if (!png) return;
-  const file = new FileReader();
-  file.onload = () => { link.href = file.result; };
-  file.readAsDataURL(png);
-}
-
 async function init() {
   $('debug-link').hidden = !onThisComputer(location.href);
   if (navigator.maxTouchPoints > 1) homeIcon();
@@ -1632,7 +1630,7 @@ async function init() {
 
   $('btn-connect').addEventListener('click', () => {
     if (!state.userDisconnected) return disconnect();
-    const why = DEV ? '' : noVoice();
+    const why = DEV ? '' : noVoice(state);
     return why ? showError(why) : connect();
   });
   $('btn-mute').addEventListener('click', () => setMuted(!state.muted));
@@ -1686,11 +1684,16 @@ async function init() {
     const inField = Boolean(e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT'));
     const action = voiceKeyAction(e, {
       inField,
-      cardOpen: Boolean($('card-dialog')?.open || $('mark-dialog')?.open || $('agent-ask')?.open || $('plan-dialog')?.open || $('factory-ask')?.open),
+      cardOpen: asked(),
       shortcutsOpen: Boolean(shortcutsDialog && shortcutsDialog.open),
       authOpen: Boolean($('auth-gate') && !$('auth-gate').classList.contains('hidden')),
       canStop: state.wsState === 'open',
       canMute: !state.userDisconnected,
+      // Not on the Terminal tab: a "t" meant for the terminal must not open the microphone.
+      canTalk: state.userDisconnected && !($('app-main')?.dataset.v === 'agent' && !$('agent-term').hidden),
+      // Only from the list beside the page, or from a heading: elsewhere arrows scroll.
+      canStep: Boolean(window.matchMedia?.('(min-width: 720px)').matches)
+        && Boolean(e.target?.closest?.('#rest, #now-title, #chat-title, #agent-title, #factory-title')),
       cards: ui ? (ui.tooSoon(e) ? [] : ui.cards()) : approvals.cards(state.appState),
     });
     if (!action) return;
@@ -1707,6 +1710,13 @@ async function init() {
       stop();
     } else if (action.type === 'toggle-mute') {
       setMuted(!state.muted);
+    } else if (action.type === 'type') {
+      $('text-input').focus();
+    } else if (action.type === 'talk') {
+      const talk = $('btn-connect'); // hidden where the button would not start a call
+      if (!talk.hidden && !talk.disabled) talk.click();
+    } else if (action.type === 'step-agent') {
+      stepAgent($('rest'), stepOrder(state.appState, openQuestions(state.appState)), action.by, ui?.agent.id(), (pane) => ui.go('agent/' + encodeURIComponent(pane), { focus: true }));
     }
   });
 

@@ -343,6 +343,9 @@ func (s *Supervisor) WindowKeys(ctx context.Context, paneID string, keys []strin
 // a plain key, and the transition off blocked closes the question
 // (transitions.go).
 func (s *Supervisor) windowAnswer(paneID string, keys []string) (string, int, bool) {
+	if len(keys) == 1 && keys[0] == "enter" {
+		return "", 0, false
+	}
 	p, has := s.store.Pending()
 	if !has || p.Kind != state.PendingAnswerPrompt || p.PaneID != paneID {
 		has = false
@@ -360,8 +363,8 @@ func (s *Supervisor) windowAnswer(paneID string, keys []string) (string, int, bo
 		if o.Meta {
 			continue
 		}
-		if slices.Equal(o.Keys, keys) || (len(keys) == 1 && keys[0] == strconv.Itoa(i+1)) {
-			return p.ID, i + 1, true
+		if slices.Equal(o.Keys, keys) || (len(keys) == 1 && keys[0] == strconv.Itoa(p.Num(i))) {
+			return p.ID, p.Num(i), true
 		}
 	}
 	return "", 0, false

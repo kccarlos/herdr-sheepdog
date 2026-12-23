@@ -69,6 +69,7 @@ func TestShapesAreRedactedWithoutConfig(t *testing.T) {
 		"GEMINI_API_KEY_2=AIzaSecondKeyFakeFake0123456",
 		`{"access_token":"plainlongtokenvalue"}`,
 		"Incorrect API key provided: sk-FakeK****************0000. You can",
+		"Authentication Fails, Your api key: ****qzxv is invalid",
 		"-----BEGIN PRIVATE KEY-----\nMIGTAgEAMBMGByqGSM49\n-----END PRIVATE KEY-----",
 		"pushed with " + ghpTok + " to origin",
 		"oauth " + ghoTok + " ok",
@@ -80,7 +81,7 @@ func TestShapesAreRedactedWithoutConfig(t *testing.T) {
 		out := r.String(in)
 		for _, leak := range []string{
 			"AIzaSyA123", "abcdefghijklmnop", "sk-or-v1", "ZZZsecretZZZ", "AIzaSecond",
-			"plainlongtokenvalue", "MIGTAgEAMBMG", "sk-FakeK",
+			"plainlongtokenvalue", "MIGTAgEAMBMG", "sk-FakeK", "qzxv",
 			ghpTok, ghoTok, ghPat, slackBot, slackUser, awsKey, "hunter2pass",
 		} {
 			if strings.Contains(out, leak) {

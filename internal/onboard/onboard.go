@@ -31,6 +31,7 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/fsaccess"
 	"github.com/kccarlos/herdr-sheepdog/internal/pair"
 	"github.com/kccarlos/herdr-sheepdog/internal/push"
+	"github.com/kccarlos/herdr-sheepdog/internal/redact"
 	"github.com/kccarlos/herdr-sheepdog/internal/voice/gemini"
 )
 
@@ -132,6 +133,8 @@ type Endpoints struct {
 	// VertexLive opens a setup-only Gemini Live session on Vertex AI and
 	// closes it (CheckVertex's location check); nil skips that check.
 	VertexLive func(ctx context.Context, apiKey, project, location, model string) error
+	// GeminiLive is VertexLive for an AI Studio key (doctor's voice check).
+	GeminiLive func(ctx context.Context, apiKey, model string) error
 	// AnthropicBase is the Anthropic API root ("":
 	// https://api.anthropic.com).
 	AnthropicBase string
@@ -141,7 +144,7 @@ type Endpoints struct {
 
 // DefaultEndpoints are the real API roots.
 func DefaultEndpoints() Endpoints {
-	return Endpoints{GeminiBase: "https://generativelanguage.googleapis.com", OpenAIBase: "https://api.openai.com/v1", VertexLive: gemini.CheckVertexLive}
+	return Endpoints{GeminiBase: "https://generativelanguage.googleapis.com", OpenAIBase: "https://api.openai.com/v1", VertexLive: gemini.CheckVertexLive, GeminiLive: gemini.CheckLive}
 }
 
 func (e Endpoints) client() *http.Client {
@@ -235,7 +238,10 @@ func statusOf(err error) (int, string) {
 // repeat the key they refuse.
 func keyFailure(name, service, keyVar, consoleURL, key string, err error) Result {
 	status, msg := statusOf(err)
-	msg = scrub(msg, key)
+	msg = redact.New().String(scrub(msg, key)) // and a masked copy's tail
+	if service == "openrouter" {
+		service = brain.ServiceOf(service).Name
+	}
 	switch brain.AccountProblemOf(status, msg) {
 	case brain.ProblemInvalidKey:
 		r := keyFix(Result{Name: name, Status: Fail, Detail: fmt.Sprintf("%s rejected the key (HTTP %d: %s)", service, status, msg)}, keyVar, consoleURL)
@@ -244,6 +250,9 @@ func keyFailure(name, service, keyVar, consoleURL, key string, err error) Result
 	case brain.ProblemQuota:
 		return Result{Name: name, Status: Fail, Problem: KeyQuota, Detail: fmt.Sprintf("%s says the quota is used up (HTTP %d: %s)", service, status, msg), Fix: fmt.Sprintf("wait for the quota to reset or raise it (%s)", consoleURL)}
 	case brain.ProblemBalance:
+		if strings.Contains(consoleURL, "openrouter.ai") {
+			consoleURL = brain.ServiceOf("openrouter").TopUp
+		}
 		return Result{Name: name, Status: Fail, Problem: KeyBalance, Detail: fmt.Sprintf("%s says the balance is used up (HTTP %d: %s)", service, status, msg), Fix: fmt.Sprintf("top up the account (%s)", consoleURL)}
 	}
 	if status != 0 {
@@ -363,7 +372,7 @@ func probeToolCall(ctx context.Context, m generator, c Compat, console string) R
 	if err != nil {
 		r := keyFailure(name, c.Name, c.KeyEnv, console, c.APIKey, err)
 		if status, _ := statusOf(err); status == http.StatusNotFound || status == http.StatusBadRequest {
-			r.Fix = fmt.Sprintf("check that model %q exists on %s and supports tool calling", c.Model, c.Name)
+			r.Fix = fmt.Sprintf("check that model %q exists on %s and supports tool calling", c.Model, brain.ServiceOf(c.Name).Name)
 		}
 		return r
 	}
@@ -381,11 +390,36 @@ func consoleOf(name, base string) string {
 	case name == brain.ProviderAnthropic:
 		return brain.ServiceOf(brain.ProviderAnthropic).Console
 	case strings.Contains(base, "openrouter.ai"):
-		return "https://openrouter.ai/settings/keys"
+		return brain.ServiceOf("openrouter").Console
 	case strings.Contains(base, "groq.com"):
 		return "https://console.groq.com/keys"
 	}
 	return "the provider's console"
+}
+
+// openRouterKey is what OpenRouter's GET /key says about a key.
+type openRouterKey struct {
+	Usage float64  `json:"usage"`
+	Limit *float64 `json:"limit"`
+	// Only Remaining says a limit is reached: it can reset, Usage does not.
+	Remaining  *float64 `json:"limit_remaining"`
+	IsFreeTier bool     `json:"is_free_tier"`
+}
+
+func readOpenRouterKey(ctx context.Context, ep Endpoints, base, key string) (openRouterKey, error) {
+	var out struct {
+		Data openRouterKey `json:"data"`
+	}
+	err := getJSON(ctx, ep.client(), strings.TrimSuffix(base, "/")+"/key", map[string]string{"Authorization": "Bearer " + key}, &out)
+	return out.Data, err
+}
+
+// ModelInUse is brain.model for the configured orchestrator, else c's own.
+func ModelInUse(cfg config.Config, c config.OpenAICompat) string {
+	if cfg.Brain.Provider == c.Name && cfg.Brain.Model != "" {
+		return cfg.Brain.Model
+	}
+	return c.Model
 }
 
 // balanceOf reads the balance or credit left where the API exposes it.
@@ -422,30 +456,24 @@ func balanceOf(ctx context.Context, ep Endpoints, c Compat) (Result, bool) {
 		}
 		return Result{Name: name, Status: OK, Detail: cmp.Or(left, "some") + " left"}, true
 	case strings.Contains(c.BaseURL, "openrouter.ai"):
-		var out struct {
-			Data struct {
-				Usage float64  `json:"usage"`
-				Limit *float64 `json:"limit"`
-				// Usage is all-time, but a limit can reset (monthly):
-				// only Remaining says whether it is reached.
-				Remaining  *float64 `json:"limit_remaining"`
-				IsFreeTier bool     `json:"is_free_tier"`
-			} `json:"data"`
-		}
-		if err := getJSON(ctx, ep.client(), strings.TrimSuffix(c.BaseURL, "/")+"/key", auth, &out); err != nil {
+		d, err := readOpenRouterKey(ctx, ep, c.BaseURL, c.APIKey)
+		if err != nil {
 			if status, _ := statusOf(err); status == http.StatusUnauthorized {
 				return keyFailure(c.Name+" key", c.Name, c.KeyEnv, consoleOf(c.Name, c.BaseURL), c.APIKey, err), true
 			}
 			return Result{Name: name, Status: Warn, Detail: "could not read the key's credit: " + scrub(err.Error(), c.APIKey)}, true
 		}
-		d := out.Data
 		switch {
 		case d.Remaining != nil && *d.Remaining <= 0:
 			return Result{Name: name, Status: Fail, Problem: KeyBalance, Detail: "the key reached its spending limit", Fix: "raise the key's limit at https://openrouter.ai/settings/keys or wait for its reset"}, true
+		case d.IsFreeTier && !strings.HasSuffix(c.Model, ":free") && c.Model != "openrouter/free":
+			// The key's own limit says nothing about the account's money:
+			// without bought credits every paid model answers 402.
+			return Result{Name: name, Status: Warn, Detail: "the account has never bought credits, so only models ending in :free work", Fix: "buy credits at " + brain.ServiceOf("openrouter").TopUp + " or pick a :free model"}, true
+		case d.IsFreeTier: // a :free model: the key's dollar limit is not money it has
+			return Result{Name: name, Status: OK, Detail: "free tier (daily request limit; :free models only)"}, true
 		case d.Remaining != nil && d.Limit != nil:
 			return Result{Name: name, Status: OK, Detail: fmt.Sprintf("$%.2f of $%.2f left", *d.Remaining, *d.Limit)}, true
-		case d.IsFreeTier:
-			return Result{Name: name, Status: OK, Detail: "free tier (daily request limit; :free models only)"}, true
 		}
 		return Result{Name: name, Status: OK, Detail: fmt.Sprintf("$%.2f used", d.Usage)}, true
 	}
@@ -678,8 +706,12 @@ var reVersion = regexp.MustCompile(`^[0-9][0-9A-Za-z.+-]{0,31}$`)
 
 // CheckGateway asks the gateway for assistants on the web (GET /v1/health) whether it is
 // there and set up. It sends no id and no key.
-func CheckGateway(ctx context.Context, e Endpoints, base string) Result {
+// The shared one only warns: nobody chose it, and voice, phone and factory work without it.
+func CheckGateway(ctx context.Context, e Endpoints, base string, shared bool) Result {
 	r := Result{Name: "assistants", Status: Fail, Fix: "check the network and assistants.gateway_url (gateway/README.md)"}
+	if shared {
+		r.Status, r.Fix = Warn, "nothing, unless an AI personal assistant is connected: then check the network and try again later"
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(base, "/")+"/v1/health", nil)
 	var res *http.Response
 	if err == nil {
@@ -778,6 +810,40 @@ func CheckVoice(cfg config.Config) Result {
 		return Result{Name: name, Status: Fail, Detail: "voice.provider " + cfg.Voice.Provider + " has no credentials", Fix: fix}
 	}
 	return Result{Name: name, Status: OK, Detail: "starts on " + cfg.Voice.Provider + "; available: " + strings.Join(have, ", ")}
+}
+
+// checkVoiceLive is r, a voice check that passed, after opening the Gemini
+// Live socket once. Nothing is said, so it costs nothing. With try false,
+// or for GPT-Live (billed while a session is open), r says it did not connect.
+func checkVoiceLive(ctx context.Context, ep Endpoints, cfg config.Config, r Result, try bool) Result {
+	g := cfg.Gemini
+	vertex := g.Backend == "vertex"
+	if !try || cfg.Voice.Provider != "gemini" || (vertex && ep.VertexLive == nil) || (!vertex && ep.GeminiLive == nil) {
+		r.Detail += " (this check did not connect)"
+		return r
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	key, model := g.APIKey, g.Model
+	var err error
+	if vertex {
+		key, model = g.Vertex.APIKey, g.VertexModel()
+		err = ep.VertexLive(ctx, key, g.Vertex.Project, g.Vertex.Location, model)
+	} else {
+		err = ep.GeminiLive(ctx, key, model)
+	}
+	if err != nil {
+		r = Result{Name: r.Name, Status: Fail, Detail: "Gemini Live did not connect with " + model + ": " + scrub(err.Error(), key), Fix: "check the key and the voice model (sheepdog setup)"}
+		var refused *gemini.HandshakeError
+		if ne := net.Error(nil); errors.As(err, &refused) && refused.Status == http.StatusNotFound {
+			r.Fix = "run sheepdog update"
+		} else if errors.As(err, &ne) {
+			r.Detail, r.Fix = "no connection to Google: "+scrub(err.Error(), key), "check this computer's network, then run sheepdog doctor again"
+		}
+		return r
+	}
+	r.Detail += "; Gemini Live connected"
+	return r
 }
 
 // CheckSecretFile warns when a file holding secrets is readable by other

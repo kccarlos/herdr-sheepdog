@@ -129,6 +129,6 @@ test("before Change, the window says what will confirm it", () => {
   assert.match(none, /Pair a phone or add a voice key/);
   for (const line of [app, elsewhere, none]) assert.doesNotMatch(line, /coordinator|this panel can/i);
   // Trial 2's own case: a Mac with an older Sheepdog.app, no phone and no key.
-  assert.match(confirmLine("none", "update"), /get the latest Sheepdog\.app \(brew upgrade --cask sheepdog-app\)/);
+  assert.match(confirmLine("none", "update"), /get the latest Sheepdog\.app \(brew upgrade --cask kccarlos\/tap\/sheepdog-app\)/);
   assert.doesNotMatch(none, /Sheepdog\.app/, "Linux or a Mac without the app is not told about it");
 });

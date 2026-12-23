@@ -255,8 +255,9 @@ type ActivityUpdate struct {
 	Dismissal time.Time
 	// Stale is when the banner dims as out of date.
 	Stale time.Time
-	// Urgent sends at priority 10 (a new question); otherwise 5, which
-	// iOS does not count against the activity's update budget.
+	// Urgent sends at priority 10 (a new question, or one answered);
+	// otherwise 5, which iOS does not count against the activity's update
+	// budget but may show minutes later.
 	Urgent bool
 }
 

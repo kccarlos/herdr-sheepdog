@@ -48,7 +48,7 @@ export function answersInApp({ platform, installed, appVersion } = {}) {
 export const answerLink = (id) => "sheepdog://answer/" + encodeURIComponent(id);
 export const ANSWER_IN_APP = "Answer… opens Sheepdog.app. You can also answer on your phone or by voice.";
 // Names no version: the user can only get the latest release.
-export const UPDATE_TO_ANSWER = `Get the latest Sheepdog.app (brew upgrade --cask sheepdog-app) to answer here. Until then, answer on your phone, by voice, or at /factory in a paired browser.`;
+export const UPDATE_TO_ANSWER = `Get the latest Sheepdog.app (brew upgrade --cask kccarlos/tap/sheepdog-app) to answer here. Until then, answer on your phone, by voice, or at /factory in a paired browser.`;
 // The start card: the project's gate with no task, the one the first plan
 // cancels (internal/factory/report.go cancelStartAsks). "start" typed in the
 // coordinator's terminal counts for it (internal/factory/greeting.md), and

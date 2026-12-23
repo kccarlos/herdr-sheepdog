@@ -132,6 +132,9 @@ func runSetup(ctx context.Context, args []string, stdin io.Reader, stdout, stder
 	}
 	l.useEnvFile(envPath)
 	l.fromSetup = true
+	if l.portTaken(ctx) {
+		return 1
+	}
 	prompt := newPrompter(stdin, stdout)
 	prompt.ctx = ctx
 	var chosen, shown string
@@ -309,7 +312,7 @@ func setupTerminal(ctx context.Context, configPath, envFile string, asked bool, 
 	if noHerdr(l.cfg) {
 		fprintln(stdout, "  First "+onboard.HerdrInstall+" and start it. Sheepdog finds it by itself.")
 	}
-	fprintf(stdout, "  %-21s  the QR code for the iOS app (asks to turn on phone access when it is off)\n", "sheepdog pair"+l.flags())
+	fprintf(stdout, "  %-21s  pair a phone (QR code), or this computer's browser while phone access is off\n", "sheepdog pair"+l.flags())
 	fprintf(stdout, "  %-21s  the voice page, on this computer\n", "sheepdog open"+l.flags())
 	if !hasDisplay() {
 		fprintln(stdout, "")
@@ -336,6 +339,19 @@ func (l *lifecycle) portOurs(ctx context.Context) bool {
 		fprintln(l.errw, msg)
 	}
 	return msg == ""
+}
+
+// portTaken says so when another program holds the web port. Setup on the page
+// and --non-interactive go on beside a Sheepdog that answers there.
+func (l *lifecycle) portTaken(ctx context.Context) bool {
+	if _, _, running := l.running(ctx); running {
+		return false
+	}
+	msg := portBusyMessage(ctx, l.cfg, l.configPath)
+	if msg != "" {
+		fprintln(l.errw, msg)
+	}
+	return msg != ""
 }
 
 // readLinger reads whether systemd lingering is on (tests replace it).

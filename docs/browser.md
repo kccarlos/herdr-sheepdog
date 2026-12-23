@@ -34,6 +34,12 @@ Sheepdog app. It works on a Mac and an iPhone too.
 On an iPhone or iPad, the page offers **Open in the Sheepdog app** or **Use in
 this browser**.
 
+**On the iPhone's Home Screen:** add the page with Safari's **Share**, **Add to
+Home Screen**. iOS keeps that app apart from Safari, so it needs its own pairing
+once it says **Pair this browser**: show a new code, open it with the camera, tap
+**Copy for the Home Screen app**, then paste the link in the app and press
+**Pair**.
+
 A browser asks for the microphone only on `http://localhost`,
 `http://127.0.0.1` or an https address. It asks per address, so
 `127.0.0.1:7777` and `localhost:7777` are two separate permissions.
@@ -42,17 +48,34 @@ A browser asks for the microphone only on `http://localhost`,
 
 The first screen shows what matters now: questions for you on top, then the
 conversation, the agents at work, your [factory projects](factory.md) and what
-is done. On a wide window the conversation is beside it.
+is done. On a wide window the conversation is beside it, and on a wider one an
+open agent or project is a third column, with the field under it.
 
 - **Answer a question:** press one of its buttons, or say it. Several questions
   wait one behind the other. A [factory](factory.md#when-it-needs-you) question
   needs a paired browser, also on this computer. An agent under **Needs you**
   waits for something only its terminal can answer: tap it and use the keys.
 - **Open an agent:** tap it. **Latest** has its task, its last words and the
-  files changed in its folder. **Terminal** is a picture that is read again every
+  files changed in its project. **Terminal** is a picture that is read again every
   two seconds, with keys under it; they are off while it cannot be read. With
   herdr-core it has no colours. What you type goes to that agent. The menu pins,
-  renames, stops or closes it.
+  renames, stops or closes it, and opens its space.
+- **Start an agent:** press **+** at the top, then **New agent**. Pick a folder,
+  the agent and, if you like, a new branch and what it should do. Its page opens
+  when it runs.
+- **Spaces**, also under **+**: every folder that is open in herdr, with its
+  agents. In a space you can start an agent, run or save a command, open another
+  worktree of the repository, and rename or close the space. Commands need
+  **Shell from your phone** turned on in Setup. A space with an agent at work
+  cannot be closed, and a repository's main space closes after its worktrees.
+  A new branch, and opening another worktree, work only from the main space.
+  With herdr-core you can start agents and open spaces; the rest of this, and a
+  new branch for an agent, needs herdr-tui.
+- **See what an agent changed:** **Changes** lists the files that are not
+  committed in the whole repository its folder is in, also those another agent
+  changed. Press one to see its lines. **Files** has everything in that folder,
+  with a search by name; it shows text, Markdown and pictures. You can only read
+  here. Files that may hold secrets, such as `.env`, are counted but not shown.
 - **Start a plan** that [Claude Code or your AI personal assistant](commands.md#hand-over-a-plan)
   handed over: open it under **A plan for you**, read it, pick how to run it and
   press **Start**, or **Decline**. A browser on this computer must be paired for
@@ -96,6 +119,9 @@ anything you were typing.
 
 | Key | Does |
 |---|---|
+| / | Type to Sheepdog, or to the open agent |
+| T | Start a call (not on an agent's Terminal tab) |
+| Up or Down arrow | Previous or next agent in the list, one that asks included (wide window; with the keyboard in the list or on a heading) |
 | 1 to 9 | Pick an option of the open question |
 | M | Mute or unmute the microphone |
 | Space or Esc | Stop the voice and cancel the current turn |

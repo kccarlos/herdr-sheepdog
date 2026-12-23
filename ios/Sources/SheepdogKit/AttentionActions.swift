@@ -56,7 +56,7 @@ public enum MuteChoice: String, CaseIterable, Identifiable, Sendable {
 
     /// "Muted until 8:00 AM", "Muted until Wed 8:00 AM": the line under a
     /// muted space.
-    public static func status(until: Date?, now: Date, calendar: Calendar = .current, locale: Locale = .current) -> String {
+    public static func status(until: Date?, now: Date, calendar: Calendar = .current, locale: Locale = .app()) -> String {
         guard let until else { return "Muted until you turn it back on" }
         let formatter = DateFormatter()
         formatter.locale = locale

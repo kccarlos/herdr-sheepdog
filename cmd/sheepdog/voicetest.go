@@ -18,6 +18,7 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/voice"
 	"github.com/kccarlos/herdr-sheepdog/internal/voice/echotools"
 	"github.com/kccarlos/herdr-sheepdog/internal/voice/gemini"
+	"github.com/kccarlos/herdr-sheepdog/internal/voice/gptlive"
 	"github.com/kccarlos/herdr-sheepdog/internal/voice/wav"
 )
 
@@ -40,6 +41,7 @@ func printVoiceTestUsage(w io.Writer) {
 	fprintln(w, "")
 	fprintln(w, "flags:")
 	fprintln(w, "  --config PATH       config file (default ~/.config/sheepdog/config.toml)")
+	fprintln(w, "  --check             only connect and hear one sentence, once per provider with a key (before a release)")
 	fprintln(w, "  --in FILE           input WAV (16 kHz, PCM16, mono); silence is streamed after it ends")
 	fprintln(w, "  --out FILE          output WAV (24 kHz) for the model's audio")
 	fprintln(w, "  --text TEXT         simulated utterance sent at --text-after")
@@ -57,6 +59,7 @@ func printVoiceTestUsage(w io.Writer) {
 type voiceTestOpts struct {
 	configPath, in, out, text, push, pushUrgency, aliases string
 	textAfter, pushAfter, dropAfter, maxDur, idle         time.Duration
+	check                                                 bool
 }
 
 func parseVoiceTestFlags(args []string, stderr io.Writer) (voiceTestOpts, int, bool) {
@@ -65,6 +68,7 @@ func parseVoiceTestFlags(args []string, stderr io.Writer) (voiceTestOpts, int, b
 	fs.Usage = func() { printVoiceTestUsage(stderr) }
 	var o voiceTestOpts
 	fs.StringVar(&o.configPath, "config", "", "config file")
+	fs.BoolVar(&o.check, "check", false, "one real connect per provider")
 	fs.StringVar(&o.in, "in", "", "input WAV")
 	fs.StringVar(&o.out, "out", "", "output WAV")
 	fs.StringVar(&o.text, "text", "", "simulated utterance")
@@ -82,7 +86,7 @@ func parseVoiceTestFlags(args []string, stderr io.Writer) (voiceTestOpts, int, b
 		}
 		return o, 2, false
 	}
-	if o.in == "" && o.text == "" && o.push == "" {
+	if !o.check && o.in == "" && o.text == "" && o.push == "" {
 		fprintln(stderr, "sheepdog voice-test: need at least one of --in, --text, --push")
 		return o, 2, false
 	}
@@ -116,6 +120,9 @@ func runVoiceTest(ctx context.Context, args []string, stdout, stderr io.Writer) 
 	if err != nil {
 		fprintf(stderr, "sheepdog: %v\n", err)
 		return 1
+	}
+	if o.check {
+		return voiceCheck(ctx, cfg, stdout)
 	}
 	liveKey, vertex, missing := app.GeminiLive(cfg.Gemini)
 	if missing != "" {
@@ -190,6 +197,48 @@ func runVoiceTest(ctx context.Context, args []string, stdout, stderr io.Writer) 
 	}
 	t.summary(stdout)
 	return code
+}
+
+// voiceCheck has each voice provider with a key say one sentence over a real
+// connection. Exit 1 when one fails, 2 when none has a key.
+func voiceCheck(ctx context.Context, cfg config.Config, w io.Writer) int {
+	ran, failed := false, false
+	try := func(name, key string, check func(context.Context) error) {
+		ran = true
+		ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		defer cancel()
+		if err := check(ctx); err != nil {
+			failed = true
+			fprintf(w, "FAIL  %s: %s\n", name, strings.ReplaceAll(err.Error(), key, "[key]"))
+			return
+		}
+		fprintf(w, "ok    %s connected and spoke\n", name)
+	}
+	if key, vertex, missing := app.GeminiLive(cfg.Gemini); missing == "" {
+		model := cfg.Gemini.Model
+		if vertex != nil {
+			model = cfg.Gemini.VertexModel()
+		}
+		try("gemini ("+cfg.Gemini.Backend+", "+model+")", key, func(ctx context.Context) error {
+			return gemini.SpeakCheck(ctx, gemini.Config{APIKey: key, Vertex: vertex, Voice: cfg.Gemini.Voice}, model)
+		})
+	} else {
+		fprintf(w, "skip  gemini (%s): %s is not set\n", cfg.Gemini.Backend, missing)
+	}
+	if oc := cfg.Voice.OpenAI; oc.APIKey != "" {
+		try("openai ("+oc.Model+")", oc.APIKey, func(ctx context.Context) error {
+			return gptlive.SpeakCheck(ctx, gptlive.Config{APIKey: oc.APIKey, Voice: oc.Voice}, oc.Model)
+		})
+	} else {
+		fprintln(w, "skip  openai: OPENAI_API_KEY is not set")
+	}
+	switch {
+	case failed:
+		return 1
+	case !ran:
+		return 2
+	}
+	return 0
 }
 
 // readInputWAV loads and validates the input file.
