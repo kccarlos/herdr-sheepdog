@@ -136,7 +136,8 @@ func TestFailoverKeepsGeminiModelAcrossEndpoints(t *testing.T) {
 }
 
 // Not every error fails over: a bad request is the same anywhere, and
-// with no other provider registered there is nowhere to go.
+// with no other provider registered there is nowhere to go (Gemini has a
+// second model: backup_model_test.go).
 func TestNoFailover(t *testing.T) {
 	t.Run("client error", func(t *testing.T) {
 		h := newHarness(t, failing(genai.APIError{Code: 400, Message: "bad request", Status: "INVALID_ARGUMENT"}), nil)
@@ -150,7 +151,7 @@ func TestNoFailover(t *testing.T) {
 		}
 	})
 	t.Run("alone", func(t *testing.T) {
-		h := newHarness(t, failing(err504), nil)
+		h := newHarness(t, failing(err504), func(c *Config) { c.Provider, c.Model = ProviderDeepSeek, DefaultDeepSeekModel })
 		if _, err := h.ask("how is auth?", "auth"); !errors.Is(err, ErrFallback) {
 			t.Fatalf("err = %v, want ErrFallback", err)
 		}
@@ -334,6 +335,7 @@ func testHealthyReserve(t *testing.T) {
 	}
 	// Alone, a provider's first attempt keeps the whole turn.
 	h2 := newHarness(t, braintest.NewModel(slowOK), func(c *Config) {
+		c.Provider, c.Model = ProviderDeepSeek, DefaultDeepSeekModel
 		c.UtteranceTimeout, c.FinalGrace = 500*time.Millisecond, 500*time.Millisecond
 	})
 	if rep, err := h2.ask("how is auth?", "auth"); err != nil || rep.Spoken != "Slow but fine." {

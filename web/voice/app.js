@@ -18,6 +18,7 @@ import { createFactory } from './factory.js';
 import { createSettings } from './settings.js';
 import { createFiles } from './files.js';
 import { createSpaces } from './spaces.js';
+import { createNotify } from './notify.js';
 import { createPlans } from './plans.js';
 import { createAskFlow } from '../factory/asks.js';
 import { applyUpdateBanner } from '/static/update-banner.js';
@@ -1400,13 +1401,16 @@ async function loadOlder(show) {
 const CHANGES_STATE = /^(pending|daemon|agent|herdr|factory)\.|^web\.client\.(?!stats)/;
 const CHANGES_CONVERSATION = /^(pending|daemon|conversation|card)\.|^web\.utterance|^voice\.(?!transcript)/;
 
+const notify = createNotify({ state, refresh: refreshAppState, go: (...a) => ui.go(...a) });
+
 function onDaemonEvent(e) {
   if (DEV) return refreshAppState();
-  const { type, payload } = JSON.parse(e.data);
+  const event = JSON.parse(e.data), { type, payload } = event;
   if (type === 'voice.tool_call' && payload?.name === 'to_supervisor') state.thinking = !state.userDisconnected;
   if (type === 'voice.tool_result') state.thinking = false;
   if (CHANGES_STATE.test(type)) refreshAppState();
   if (type === 'web.plan') plans.load();
+  notify.hear(event);
   if (CHANGES_CONVERSATION.test(type)) loadConversation();
 }
 
@@ -1418,7 +1422,7 @@ function openEventsStream() {
     state.eventsSource = null;
   }
   if (typeof EventSource === 'undefined') return;
-  const es = new EventSource('/events?kinds=pending,daemon' + (DEV ? '' : ',agent,herdr,factory,voice,web,card,conversation'));
+  const es = new EventSource('/events?kinds=pending,daemon' + (DEV ? '' : ',agent,herdr,factory,voice,web,card,conversation,push'));
   state.eventsSource = es;
   es.addEventListener('open', () => { refreshAppState(); if (ui) loadConversation(); plans?.load(); });
   es.addEventListener('log', onDaemonEvent);
@@ -1474,7 +1478,7 @@ function startApp() {
   fetch('/api/hello').then((r) => r.json()).then((h) => { state.host = h.computer?.name || ''; render(); }).catch(() => {});
   const tell = (text) => ui.tell(text), changed = () => render();
   const factory = createFactory({ state, read, authedFetch, authDeps, tell, fail: showError, changed });
-  const settings = createSettings({ state, authedFetch, tell, refresh: () => refreshAppState(), held: () => ui?.held() });
+  const settings = createSettings({ state, authedFetch, tell, refresh: () => refreshAppState(), held: () => ui?.held(), notify });
   const spaces = createSpaces({ state, read, act, go: (to) => ui.go(to, { focus: true }), note, fail: showError, tell, refresh: () => refreshAppState(), changed });
   const files = createFiles({ state, authedFetch, tell, changed });
   ui = createUI({ state, approvals, openCard, say, loadOlder, retry: retryTyped, plans: () => plans, read, act, note, showError, factory, settings, files, spaces });

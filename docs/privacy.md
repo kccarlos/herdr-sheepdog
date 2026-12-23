@@ -184,6 +184,9 @@ Cloudflare account, or build the app under your own Apple team and set
 ([Notifications](phone.md#notifications)). `push.mode = "off"`
 sends nothing.
 
+The web app's notifications are made by your browser from the open page. They use
+no push service and no relay.
+
 ## Delete your data
 
 | To delete | Run |

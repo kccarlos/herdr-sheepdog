@@ -410,7 +410,8 @@ func TestStopErrorsAndNarrationReachBrain(t *testing.T) {
 
 	t.Run("owed stop timeout falls back to stop sentence instead of noFindingSentence", func(t *testing.T) {
 		m := braintest.NewModel(
-			braintest.Step{Err: context.DeadlineExceeded},
+			// Twice: a second Gemini model is asked when the first does not answer.
+			braintest.Step{Err: context.DeadlineExceeded}, braintest.Step{Err: context.DeadlineExceeded},
 		)
 		h := newBrainHarness(t, m, withWorkerLog(t.TempDir()))
 		m.EventDefault = nil
