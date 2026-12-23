@@ -51,6 +51,10 @@ Every frame is JSON text; `key` and `sig` are base64url, and `sig` is the raw
 Close codes: 4401 wrong proof, 4410 no proof in time (dial again), 4408 silent,
 4409 replaced by a newer link, 4429 more than 60 frames a minute besides answers, 1007 not JSON or over 128 KB.
 Limits for each connection: 30 calls and 120 requests a minute, 10 plans an hour.
+For each computer: 10 `open` in 15 minutes (`error` is then `too many`) and 60
+token requests an hour (429 with `Retry-After`; the log says
+`temporarily_unavailable`). An assistant needs about one an hour. Whoever meets a
+limit waits, and stays connected.
 
 `npm ci`, then `npm test` and `npm run typecheck`: made-up data in the
 Workers runtime, and nothing reaches Claude. CI does the same and never deploys.

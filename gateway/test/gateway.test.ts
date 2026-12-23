@@ -928,6 +928,37 @@ each("a blocked connection cannot renew, and its assistant cannot sign in again,
   expect((await visit(await press())).status).toBe(200);
 });
 
+each("limits token requests to 60 an hour for each computer, says so, and keeps the connection", async () => {
+  let t = await signIn(); // the first of the 60
+  for (let i = 0; i < 3; i++) expect((await renew(id + ":nobody:x")).status).toBe(400); // not counted: it names no grant
+  for (let i = 1; i < 60; i++) t = tokens(await renew(t.refresh_token));
+  const r = await renew(t.refresh_token);
+  expect([r.status, JSON.parse(r.body).error_description, JSON.parse(logs.at(-1)!).why]).toEqual([429, expect.stringContaining("Wait an hour, then ask again."), "temporarily_unavailable"]);
+  expect(+r.headers.get("Retry-After")!).toBeGreaterThan(3500);
+  expect((await call(t.access_token)).status).toBe(200);
+  later(3601);
+  expect((await call(tokens(await renew(t.refresh_token)).access_token)).status).toBe(200);
+});
+
+it("limits opened sign-ins to 10 in 15 minutes for each computer, and the last one still works", async () => {
+  const d = await connect(await newComputer());
+  const open = async () => (d.say({ do: "open", assistant: who, computer: NAME }), await d.next());
+  let link = "";
+  for (let i = 0; i < 10; i++) link = (await open()).link as string;
+  expect(await open()).toEqual({ type: "reply", error: "too many" });
+  expect((await go(new URL(link).pathname)).status).toBe(303);
+  later(15 * 60 + 1);
+  expect((await open()).link).toContain("/start/");
+});
+
+each("a press that another website sent shows our page first, and uses nothing up", async () => {
+  const link = await computer().open(who, NAME);
+  const r = await send(link, { method: "POST", headers: { "Sec-Fetch-Site": "cross-site" } });
+  expect([r.status, cookies(r), r.headers.get("Location"), r.body.includes("Did someone else send you this link? Close this page.")]).toEqual([200, [], null, true]);
+  const own = await send(link, { method: "POST", headers: { "Sec-Fetch-Site": "same-origin" } });
+  expect(cookies(own).length).toBe(1);
+});
+
 // Signing in from another browser
 
 const numberOn = (p: Page) => p.html.match(/class="n">(\d\d)</)?.[1];
