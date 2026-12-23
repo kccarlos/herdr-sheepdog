@@ -501,6 +501,11 @@ func (s *Server) loopbackOnly(h http.HandlerFunc) http.HandlerFunc {
 		}
 		if why != "" {
 			s.log.Log(logSource, "web.loopback_only", "", map[string]any{"path": r.URL.Path, "remote": r.RemoteAddr, "why": why})
+			if why == "tailscale_funnel" {
+				explain(w, pageFunnel)
+			} else {
+				explain(w, pageElsewhere)
+			}
 			writeError(w, http.StatusForbidden, "loopback_only")
 			return
 		}
@@ -853,8 +858,9 @@ func (s *Server) Serve(ctx context.Context, drain time.Duration) error {
 	return nil
 }
 
-// handler is the routed mux behind the guard (sniff.go).
-func (s *Server) handler() http.Handler { return s.guard(s.mux) }
+// handler is the routed mux behind the guard (sniff.go); a person sees its
+// errors as a page (errorpage.go).
+func (s *Server) handler() http.Handler { return pageErrors(s.guard(s.mux)) }
 
 // writeJSON encodes v with the given status.
 func writeJSON(w http.ResponseWriter, status int, v any) {

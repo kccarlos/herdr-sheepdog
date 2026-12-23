@@ -1,0 +1,175 @@
+package web
+
+import (
+	"bytes"
+	"encoding/base64"
+	"html/template"
+	"io/fs"
+	"net/http"
+	"strings"
+	"sync"
+
+	static "github.com/kccarlos/herdr-sheepdog/web"
+)
+
+// A person who opens an address the daemon refuses gets a page (web/error.html)
+// instead of the bare error. pageErrors does it for every route at once: a
+// handler answers its error as always, and only a browser's page load sees the
+// page. The status stays the handler's. Nothing from the request is shown.
+
+// errorPage is what the page says: what happened, then what to do on this
+// device. Command is run on the computer sheepdog runs on; How leads up to it.
+type errorPage struct {
+	Title, Text  string
+	Open         bool // offer /voice, which every device may open
+	How, Command string
+}
+
+var (
+	pageSetupElsewhere = errorPage{Title: "Setup opens on your computer", Open: true,
+		Text: "Only the computer Sheepdog runs on can open its setup page. On this device, use Sheepdog itself.",
+		How:  "To change the setup, run this in a terminal on that computer:", Command: "sheepdog setup"}
+	pageElsewhere = errorPage{Title: "This page opens on your computer", Open: true,
+		Text: "Only the computer Sheepdog runs on can open it. On this device, use Sheepdog itself."}
+	pageFunnel = errorPage{Title: "Turn off Tailscale Funnel first",
+		Text: "Tailscale Funnel opens this computer to the public internet, so this page stays closed.",
+		How:  "Run this in a terminal on the computer, then load this page again:", Command: "tailscale funnel reset"}
+	pageHost = errorPage{Title: "Sheepdog does not answer at this address",
+		Text: "On its own computer it answers only at 127.0.0.1 or localhost, so that other websites cannot reach it.",
+		How:  "To open it, run this in a terminal on that computer:", Command: "sheepdog open"}
+	pageOrigin = errorPage{Title: "Another website sent this", Open: true,
+		Text: "Sheepdog refused it, and nothing was changed."}
+)
+
+// pageFor is the page of an error no handler explained.
+func pageFor(status int) errorPage {
+	switch {
+	case status == http.StatusUnauthorized:
+		return errorPage{Title: "This device is not signed in", Open: true, Text: "Open Sheepdog. It signs you in, or shows how to pair this device."}
+	case status == http.StatusForbidden:
+		return errorPage{Title: "Sheepdog does not allow this", Open: true, Text: "It refused to open this address."}
+	case status == http.StatusNotFound:
+		return errorPage{Title: "There is no such page", Open: true, Text: "The address may be mistyped, or what was here is gone."}
+	case status == http.StatusMethodNotAllowed, status == http.StatusUpgradeRequired:
+		return errorPage{Title: "This address is not a page", Open: true, Text: "It is for the apps that talk to Sheepdog, not for a browser."}
+	case status == http.StatusTooManyRequests:
+		return errorPage{Title: "Too many tries", Text: "Wait a minute, then load this page again."}
+	case status >= 500:
+		return errorPage{Title: "Something went wrong", Text: "Sheepdog could not finish this. Load the page again in a moment."}
+	}
+	return errorPage{Title: "Sheepdog could not open this", Open: true, Text: "Something in the address is wrong or missing."}
+}
+
+// explain says which page a person sees for the error that follows. Programs
+// are not affected.
+func explain(w http.ResponseWriter, p errorPage) {
+	if pw, ok := w.(*pageWriter); ok {
+		pw.page = &p
+	}
+}
+
+// isPageLoad reports a browser opening an address, not a script's fetch, a
+// WebSocket or a program. Browsers send Sec-Fetch-Mode only to a secure address.
+func isPageLoad(r *http.Request) bool {
+	mode := r.Header.Get("Sec-Fetch-Mode")
+	return strings.Contains(r.Header.Get("Accept"), "text/html") && (mode == "" || mode == "navigate") && r.Header.Get("Upgrade") == ""
+}
+
+func pageErrors(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if isPageLoad(r) {
+			w = &pageWriter{ResponseWriter: w}
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// pageWriter puts the page in the place of an error's body.
+type pageWriter struct {
+	http.ResponseWriter
+	page          *errorPage
+	wrote, failed bool
+}
+
+func (w *pageWriter) WriteHeader(status int) {
+	if status < 400 || w.wrote {
+		w.wrote = w.wrote || status >= 200
+		w.ResponseWriter.WriteHeader(status)
+		return
+	}
+	w.wrote, w.failed = true, true
+	p := pageFor(status)
+	if w.page != nil {
+		p = *w.page
+	}
+	h := w.Header()
+	h.Del("Content-Length")
+	h.Del("Content-Disposition")
+	h.Set("Content-Type", "text/html; charset=utf-8")
+	h.Set("Cache-Control", "no-store")
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Content-Security-Policy", "default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+	w.ResponseWriter.WriteHeader(status)
+	_, _ = w.ResponseWriter.Write(p.html())
+}
+
+func (w *pageWriter) Write(b []byte) (int, error) {
+	if !w.wrote {
+		w.WriteHeader(http.StatusOK)
+	}
+	if w.failed {
+		return len(b), nil
+	}
+	return w.ResponseWriter.Write(b)
+}
+
+// Flush keeps /events a stream when a person opens it in a browser.
+func (w *pageWriter) Flush() {
+	if !w.wrote {
+		w.WriteHeader(http.StatusOK)
+	}
+	_ = http.NewResponseController(w.ResponseWriter).Flush()
+}
+
+func (w *pageWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
+// errorLook is the template and the brand, all inside the page: a refused
+// address may refuse /static too.
+var errorLook = sync.OnceValue(func() (look struct {
+	tmpl      *template.Template
+	Brand     template.CSS
+	Dog, Icon template.URL
+}) {
+	read := func(name string) []byte {
+		b, err := fs.ReadFile(static.FS, name)
+		if err != nil {
+			panic(err) // embedded: only a build without the file gets here
+		}
+		return b
+	}
+	data := func(kind, name string) string {
+		return "data:" + kind + ";base64," + base64.StdEncoding.EncodeToString(read(name))
+	}
+	fonts := string(read("static/fonts.css"))
+	for _, name := range []string{"fonts/inter-latin-wght-normal.woff2", "fonts/outfit-latin-wght-normal.woff2"} {
+		fonts = strings.ReplaceAll(fonts, "/static/"+name, data("font/woff2", "static/"+name))
+	}
+	look.tmpl = template.Must(template.New("error").Parse(string(read("error.html"))))
+	look.Brand = template.CSS(string(read("static/tokens.css")) + fonts)
+	look.Dog = template.URL(data("image/webp", "static/mascot-asks.webp"))
+	look.Icon = template.URL(data("image/png", "static/favicon-32.png"))
+	return look
+})
+
+func (p errorPage) html() []byte {
+	look := errorLook()
+	var b bytes.Buffer
+	if err := look.tmpl.Execute(&b, struct {
+		errorPage
+		Brand     template.CSS
+		Dog, Icon template.URL
+	}{p, look.Brand, look.Dog, look.Icon}); err != nil {
+		return []byte(template.HTMLEscapeString(p.Title))
+	}
+	return b.Bytes()
+}

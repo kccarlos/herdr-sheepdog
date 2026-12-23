@@ -151,10 +151,10 @@ func (p *phoneTracker) last() (time.Time, string) {
 func (s *Server) localOnly(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		msg := localProblem(r)
-		tmpl := setupNotLocal
+		tmpl, page := setupNotLocal, pageSetupElsewhere
 		if msg == "" && s.funnelActive(r.Context(), r) {
 			msg = "tailscale funnel"
-			tmpl = setupFunnelMsg
+			tmpl, page = setupFunnelMsg, pageFunnel
 		}
 		if msg != "" {
 			s.log.Log(logSource, "web.setup_refused", "", map[string]any{"path": r.URL.Path, "remote": r.RemoteAddr, "why": msg})
@@ -165,6 +165,9 @@ func (s *Server) localOnly(h http.HandlerFunc) http.HandlerFunc {
 				}
 			}
 			text := fmt.Sprintf(tmpl, port)
+			if r.Method == http.MethodGet || r.Method == http.MethodHead {
+				explain(w, page) // a form sent here is no visit to the setup page
+			}
 			if r.URL.Path == "/mcp" {
 				text = mcpNotLocal
 			}

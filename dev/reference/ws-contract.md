@@ -696,6 +696,10 @@ plain HTTP.
   `127.x`), `::1` or `localhost`, with any port. Anything else answers
   `403 {"error":"host_not_allowed"}` (`web.host_refused`), which stops a
   DNS-rebinding page.
+- **A browser that opens a refused address gets a page**, not the body
+  given here (`internal/web/errorpage.go`): any error of any route, when
+  `Accept` names `text/html` and the request is a navigation. The status is
+  the same, and every other client gets the body as written here.
 - A connection has 10 seconds to send its first byte, and the TLS
   handshake and request headers must arrive within 10 seconds.
 
