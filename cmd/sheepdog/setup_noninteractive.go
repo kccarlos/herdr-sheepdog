@@ -72,7 +72,7 @@ func setupNonInteractive(ctx context.Context, o setupNonInteractiveOptions, stdo
 				return 1
 			}
 			o.start = false
-			fprintln(stdout, "Not starting sheepdog on a taken port; the change is saved.")
+			fprintln(stdout, "Not starting sheepdog: another program has its port.")
 		}
 	}
 

@@ -64,7 +64,7 @@ func TestSetupTurnsOffOnATakenPort(t *testing.T) {
 			var out, errb strings.Builder
 			code := runSetup(context.Background(), []string{"--non-interactive", "--config", cfg, flag, "off"}, strings.NewReader(""), &out, &errb)
 			started := strings.Contains(strings.Join(*calls, "\n"), "start sheepdog")
-			if code != 0 || started || !strings.Contains(out.String(), "the change is saved") {
+			if code != 0 || started || !strings.Contains(out.String(), "Not starting sheepdog: another program has its port.") {
 				t.Errorf("exit %d, calls %q\n%s\n%s", code, *calls, out.String(), errb.String())
 			}
 		})
