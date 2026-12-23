@@ -3,7 +3,8 @@ import Foundation
 /// The words and links a first-time user needs when the app cannot reach
 /// their daemon. The app has no server and no account: everything it needs
 /// is a sheepdog daemon on the user's own computer, set up with
-/// `sheepdog setup`. The links point at the daemon repository's user docs.
+/// `sheepdog setup`. The links point at the daemon repository's user docs, and
+/// the privacy policy at the website.
 public enum SetupHelp {
     /// Where everything starts: the daemon's project page, with every way
     /// to install it.
@@ -13,7 +14,7 @@ public enum SetupHelp {
     /// What Show screen needs on the Mac, and each error's fix.
     public static let screenSharingURL = URL(string: "https://github.com/kccarlos/herdr-sheepdog/blob/main/docs/show-screen.md#what-the-mac-needs")!
     /// The privacy policy, also the App Store Connect privacy URL.
-    public static let privacyURL = URL(string: "https://github.com/kccarlos/herdr-sheepdog/blob/main/docs/privacy.md")!
+    public static let privacyURL = URL(string: "https://sheepdog.top/privacy/")!
     /// Same Wi-Fi, Tailscale, the token: what to check when the phone
     /// cannot reach the computer.
     public static let remoteAccessURL = URL(string: "https://github.com/kccarlos/herdr-sheepdog/blob/main/docs/remote-access.md")!

@@ -3,6 +3,9 @@
 How the shared gateway opens, for Claude, Grok, Muse, ChatGPT Dots and Gemini together ([0019](../design/0019-connect-assistants.md)).
 To shut it: [gateway-emergency.md](gateway-emergency.md).
 
+**It opened with v0.2.26 on 2026-12-23.** The steps stay as the record of how, and for a later
+deploy (step 7).
+
 **Owner** buys, clicks in dashboards and approves. **Agent** does everything else and
 never types a token. The gateway's host is `gateway.sheepdog.top`.
 Do the steps in order. Only made-up data passes until the release in step 12.

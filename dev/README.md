@@ -30,7 +30,7 @@ agent working in this repository), **maintainer** (cuts releases),
 | [architecture.md](reference/architecture.md) | contributor, agent | code map of the daemon: layers, request flow, packages, contracts, smallest tests | current; package names checked by a test |
 | [app-architecture.md](reference/app-architecture.md) | contributor, agent | the iPhone, iPad and Mac app: where things are, and the rules and quirks the code does not show | current |
 | [roles.md](reference/roles.md) | contributor, agent | behaviour contract for the voice, the orchestrator and the workers | current |
-| [glossary.md](reference/glossary.md) | everyone | the words docs and code use | partly stale |
+| [glossary.md](reference/glossary.md) | everyone | the words docs and code use | current |
 | [ws-contract.md](reference/ws-contract.md) | contributor, agent | WebSocket and HTTP API contract, checked by a test | current |
 | [term-contract.md](reference/term-contract.md) | contributor, agent | `/term` socket contract, checked by a test | current |
 | [push.md](reference/push.md) | contributor, maintainer | phone notifications and the push relay | current |
@@ -64,7 +64,7 @@ Vendor notes, each recorded against one version of someone else's API:
 | [xcode-cloud.md](guides/xcode-cloud.md) | maintainer | TestFlight builds on `ios-v*` tags | current |
 | [testflight-metadata.md](guides/testflight-metadata.md) | maintainer | TestFlight test information (draft) | draft |
 | [app-store-review.md](guides/app-store-review.md) | maintainer | App Store review audit and form drafts (audited 2026-10-25) | partly stale |
-| [gateway-opening.md](guides/gateway-opening.md) | maintainer | opening the shared gateway for the AI personal assistants, step by step | opens with v0.2.26 |
+| [gateway-opening.md](guides/gateway-opening.md) | maintainer | opening the shared gateway for the AI personal assistants, step by step | opened with v0.2.26 |
 | [gateway-emergency.md](guides/gateway-emergency.md) | maintainer | shutting the shared gateway in one minute | not tried yet |
 | [site.md](guides/site.md) | contributor, maintainer | building and deploying the website | current |
 | [e2e.md](guides/e2e.md) | agent, contributor | the private end-to-end environment | current |
@@ -99,9 +99,9 @@ it. Status is one of Proposed, Accepted, Implemented or Superseded by NNNN.
 | [0016](design/0016-factory-ui.md) | the factory screens and Settings in the app | Implemented |
 | [0017](design/0017-task-graph.md) | the task graph | Implemented |
 | [0018](design/0018-herdr-app.md) | sheepdog in herdr-app | Implemented |
-| [0019](design/0019-connect-assistants.md) | connect the assistants people already have (MCP) | Accepted |
-| [0020](design/0020-setup-page.md) | the setup page: one question, then four rows | Accepted |
-| [0021](design/0021-waiting-banner.md) | the banner that appears when an agent waits | Proposed |
+| [0019](design/0019-connect-assistants.md) | connect the assistants people already have (MCP) | Implemented |
+| [0020](design/0020-setup-page.md) | the setup page: one question, then four rows | Implemented (PRs 1 to 3) |
+| [0021](design/0021-waiting-banner.md) | the banner that appears when an agent waits | Implemented, except the Watch and CarPlay view |
 
 The [design canvas](design/canvas/README.md) is a read-only export of the
 boards the app and panel designs are drawn on, with the
