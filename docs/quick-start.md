@@ -107,13 +107,14 @@ without a voice) opens the voice page in your browser, and five rows hold the re
 On a Mac with herdr-app, setup also installs the Sheepdog panel and switches
 herdr-app to the Sheepdog layout. It then ends with "The rest is in the panel"
 instead of opening the page: the panel's Welcome offers **Add a key** for a voice
-and pairing a phone. Press **Skip** to see your agents' questions without a
-voice ([mac.md](mac.md#welcome)).
+and pairing a phone. Without a voice, press **Skip**: your agents' questions show in
+the panel ([mac.md](mac.md#welcome)).
 
 ### Add a voice later
 
 On the setup page, press **Change** next to **Models**. In a terminal, run
-`sheepdog setup --terminal`; in herdr-app's panel, press **Add a key**. Choose
+`sheepdog setup --terminal`; in herdr-app's panel, press **Add a key** in
+Settings. Choose
 **Free trial** or one of the choices for daily use, and paste the key.
 
 ## Talk to your agents

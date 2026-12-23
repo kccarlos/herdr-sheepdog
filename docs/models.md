@@ -39,7 +39,7 @@ orchestrator yourself, and says what they cost. A key you saved shows as
 "saved", with **Replace**; a new key keeps the model you had.
 
 <p align="center">
-  <img src="../assets/docs/models-web.webp" alt="Choosing models on the setup page: four choices, with Claude Sonnet 5.6 open and its two keys saved" width="560">
+  <img src="../assets/docs/models-web.webp" alt="Choosing models on the setup page: five choices, with Claude Sonnet 5.6 open and its two keys saved" width="560">
 </p>
 
 For daily use we recommend two orchestrators equally, **DeepSeek** and

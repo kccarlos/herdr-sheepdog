@@ -23,10 +23,11 @@ menu bar, gives it the microphone, speaker, notifications and a shortcut.
 1. Install [herdr-app](install.md#first-herdr), then Sheepdog
    ([quick start](quick-start.md#2-install-sheepdog)). Run `sheepdog setup`: it
    installs the panel and ends in it.
-2. No key is needed to answer your agents: press **Skip** on the panel's Welcome,
-   and an agent's question shows there with a button for each answer.
-3. For a voice, press **Add a key** in the panel, choose **Free trial** or a
-   choice for daily use, and paste the key (skip this if setup already has one).
+2. No key is needed to answer your agents: an agent's question shows in the panel
+   with a button for each answer. If you see **Welcome** first, press **Skip**.
+3. For a voice, press **Add a key** (on Welcome, or in the panel's Settings),
+   choose **Free trial** or a choice for daily use, and paste the key (skip this
+   if setup already has one).
 4. Run `brew install --cask kccarlos/tap/sheepdog-app` and open the app. Hold
    Option+Space and talk.
 
