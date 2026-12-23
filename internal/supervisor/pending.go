@@ -281,11 +281,11 @@ func (s *Supervisor) revivePrompt(paneID, source string, screen *paneScreen) (p 
 	if !parsed {
 		return state.PendingAction{}, false, false, ""
 	}
-	if cur, has := s.store.Pending(); has && cur.Kind == state.PendingAnswerPrompt && cur.PaneID == paneID && pendingSignature(cur) == s.promptSignature(prompt) {
-		return cur, false, true, ""
-	}
 	for _, q := range s.store.Questions() {
 		if q.Kind == state.PendingAnswerPrompt && q.PaneID == paneID && pendingSignature(q) == s.promptSignature(prompt) {
+			if s.rekeyLocked(q, prompt) {
+				return state.PendingAction{}, false, false, cursorMovedLine(aliasOr(state.Say(row)), false)
+			}
 			return q, false, true, ""
 		}
 	}

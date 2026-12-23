@@ -205,7 +205,12 @@ func (s *Supervisor) recheck(ctx context.Context, p state.PendingAction) (line, 
 	read, err := s.herdr.Read(ctx, p.PaneID, herdr.SourceRecentUnwrapped, s.cfg.ReadLines)
 	now, asks := herdr.ParsePrompt(read.Text)
 	if err == nil && asks && s.promptSignature(now) == pendingSignature(p) {
-		return "", "", false
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if !s.rekeyLocked(p, now) {
+			return "", "", false
+		}
+		return cursorMovedLine(s.sayOf(p.PaneID), s.ceoChineseLocked()), "", false
 	}
 	muted := s.paneMuted(ctx, p.PaneID) // never read out: left to the reconciler
 	s.mu.Lock()
@@ -245,6 +250,12 @@ func (s *Supervisor) recheck(ctx context.Context, p state.PendingAction) (line, 
 		}
 	}()
 	return line, next, true
+}
+
+// cursorMovedLine asks for an answer again: the question is the same, but the
+// keys that answer it changed.
+func cursorMovedLine(alias string, zh bool) string {
+	return pickLang(zh, "The cursor on "+alias+"'s screen moved, so I pressed nothing. Please answer again.", alias+"屏幕上的光标动过了，所以我什么也没按。请再回答一次。")
 }
 
 // bareAnswer maps a whole-utterance answer onto the pending prompt's
