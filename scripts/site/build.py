@@ -13,6 +13,7 @@ checkout (main), not from the tag, so an app-only change shows once its ios-v* t
 import argparse
 import datetime
 import glob
+import hashlib
 import html.parser
 import json
 import os
@@ -23,7 +24,6 @@ import subprocess
 import sys
 import time
 import urllib.error
-import urllib.parse
 import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -35,11 +35,24 @@ import changes  # noqa: E402
 SITE = os.path.join(ROOT, "site")
 REPO = "kccarlos/herdr-sheepdog"
 BASE_URL = "https://kccarlos.github.io/herdr-sheepdog/"
-# The oldest release a deploy may show: v0.1.37, the first whose guide installs its own
-# tag, never passes --phone-access and has Linux ARM64 builds. (On 2026-12-13 KC first
-# chose v0.1.36; review of the install section showed its guide sets phone access for the
-# person, so the site waits for v0.1.37.) PR builds use --preview from older tags.
-DEPLOY_FLOOR = "v0.1.37"
+# The oldest release a deploy may show: v0.2.26, the first with the shared gateway, which the
+# front page shows as working. It follows v0.1.42: the daemon, Mac and iOS now share one number.
+# PR builds use --preview from older tags.
+DEPLOY_FLOOR = "v0.2.26"
+# The four doors: one page each at /start/<machine>/, all from templates/start.html.
+MACHINES = ["mac-app", "mac-terminal", "linux", "server"]
+VARIANTS = MACHINES + ["lost", "factory"]  # the pages a "key.<page>" string may name
+# "What it works with" on the front page: one row per label (a string), per name (name, tested, icon).
+# Until tested is True the name is quiet and says "soon": to announce one, change only its flag here. The icon is a file in site/static/img/marks;
+# "" shows the name alone, everywhere on the page. Some owners ask for approval: see README.txt there.
+WORKS = [
+    ("wk_idea", [("Claude Duet", True, "claude-duet.png"), ("Grok Bot", True, "GrokBot_Mark_Black.svg"),
+                 ("Meta Muse", True, "muse-color.svg"), ("ChatGPT Dots", True, "chatgpt-dots.png"), ("Gemini", True, "gemini-platform.png")]),
+    ("wk_build", [("Claude Code", True, "claudecode-color.svg"), ("Codex", True, "codex.png"), ("Antigravity CLI", True, "antigravity-color.svg"),
+                  ("Pi", True, "pi-mono.svg"), ("Grok Build", True, "GrokBuild_Mark_Black.svg"), ("OpenCode", True, "opencode-mono.svg")]),
+    ("wk_key", [("Google AI Studio", True, "google-ai-studio.png"), ("Gemini platform (Vertex AI)", True, "gemini-platform.png"), ("OpenAI", True, "openai-mono.svg"),
+                ("Anthropic", True, "anthropic-mono.svg"), ("DeepSeek", True, "deepseek-color.svg"), ("OpenRouter", True, "openrouter-mono.svg")]),
+]
 LANGS = ["en"]  # en is served at the root; zh-Hans comes later
 MAX_PAGE_BYTES = 100_000
 WARN_PAGE_BYTES = 60_000  # a warning, not a failure: time to split the page
@@ -76,8 +89,35 @@ def inline(text):
     return re.sub(r"\*\*([^*]+)\*\*", r"<b>\1</b>", text)
 
 
+def command(text):
+    """A cmd_ string is shell for a copy box: no markup, and no line break inside a --flag."""
+    return re.sub(r"(--[a-z-]+)", r'<span class="nw">\1</span>', html.escape(text))
+
+
 def resolve(strings, context):
-    return {k: inline(sub(v, context, "string " + k)) for k, v in strings.items()}
+    return {k: (command if k.startswith("cmd_") else inline)(sub(v, context, "string " + k)) for k, v in strings.items()}
+
+
+def for_variant(texts, variant):
+    """The strings of one page: "s_h1.server" stands in for "s_h1" on the server's page only."""
+    unknown = sorted(k for k in texts if "." in k and k.partition(".")[2] not in VARIANTS)
+    if unknown:
+        raise BuildError("no page takes the strings %s; the pages are %s" % (", ".join(unknown), ", ".join(VARIANTS)))
+    own = {k.partition(".")[0]: v for k, v in texts.items() if variant and k.endswith("." + variant)}
+    return dict({k: v for k, v in texts.items() if "." not in k}, **own)
+
+
+def only(template, variant):
+    """Keeps {{#linux server}}...{{/}} on the pages it names and drops it from the others."""
+    if variant is not None and variant not in MACHINES:
+        raise BuildError("no machine %r; the machines are %s" % (variant, ", ".join(MACHINES)))
+
+    def block(m):
+        unknown = [n for n in m.group(1).split() if n not in MACHINES]
+        if unknown or variant is None:
+            raise BuildError("{{#%s}}: %s" % (m.group(1), "no machine " + ", ".join(unknown) if unknown else "this page is for no machine"))
+        return m.group(2) if variant in m.group(1).split() else ""
+    return re.sub(r"\{\{#([^{}]*)\}\}(.*?)\{\{/\}\}", block, template, flags=re.S)
 
 
 def version(tag):
@@ -116,6 +156,12 @@ def guide_url(tag):
     return RAW % tag + "docs/agent-setup.md"
 
 
+def app_url(tag):
+    """Sheepdog.app's own file in the release. It appears only after the signing approval, so
+    build() links the release page while it does not answer."""
+    return "https://github.com/%s/releases/download/%s/Sheepdog-%s-macos.zip" % (REPO, tag, tag.lstrip("v"))
+
+
 STAMP = "This copy is for sheepdog **%s**, the newest release when this website was built."
 
 
@@ -139,36 +185,153 @@ def json_ld(tag, description):
         "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}}, indent=1)
 
 
-def page(lang, name, path, context, preview, extra=None):
+def works(values):
+    """The three rows, and each name's icon alone as {{i_claude_code}} for the pictures."""
+    def icon(file):  # site.css turns a -mono file white in the dark; a _Black file has a _White twin for that
+        if not file:
+            return ""
+        src, black = values["root"] + "static/img/marks/" + file, "_Black" in file
+        img = '<img class="ic%s" src="%s" alt="" width="20" height="20">' % (" mono" if "-mono" in file else " pad" if black else "", src)
+        return '<picture><source media="(prefers-color-scheme: dark)" srcset="%s">%s</picture>' % (src.replace("_Black", "_White"), img) if black else img
+    rows = []
+    for label, names in WORKS:
+        items = "".join('<li style="--n:%d"%s>%s%s%s</li>' % (
+            n, "" if ready else ' class="mut"', icon(file), name, "" if ready else " <small>%s</small>" % values["soon"])
+            for n, (name, ready, file) in enumerate(names))
+        rows.append('<p id="%s">%s</p><ul aria-labelledby="%s">%s</ul>' % (label, values[label], label, items))
+    icons = {"i_" + name.lower().replace(" ", "_"): icon(file) for _, names in WORKS for name, _, file in names}
+    return dict(icons, works="".join(rows))
+
+
+def page(lang, name, path, context, preview, extra=None, variant=None):
     root = "./" + "../" * path.count("/")
-    values = dict(context, lang=lang, root=root, canonical=BASE_URL + path, head_extra="")
-    values.update(resolve(strings(lang), values))
+    values = dict(context, lang=lang, root=root, canonical=BASE_URL + path, head_extra="",
+                  css_v=file_hash("site.css"), js_v=file_hash("app.js"))
+    texts = for_variant(strings(lang), variant or name)
+    values["on"] = texts.pop("on", "")  # "on this Mac", for the strings that say where
+    values.update(resolve(texts, values))
     values.update(extra(root, values) if extra else {})
     content = values.pop("content", "")  # docs HTML goes in last, so its text is never a template
-    values["prompt_mail"] = urllib.parse.quote(html.unescape(values.get("prompt", "")))
     values["robots"] = '<meta name="robots" content="noindex">' if preview else ""
     if name == "home":
         values["head_extra"] = json_ld(context["tag"], values["description"])
-    values["body"] = sub(read(os.path.join(SITE, "templates", name + ".html")), dict(values, content="\x00"), name)
+        values.update(works(values))
+    values["strip"] = "" if name in ("home", "lost") else sub(read(os.path.join(SITE, "templates", "strip.html")), values, "strip")
+    values["body"] = sub(only(read(os.path.join(SITE, "templates", name + ".html")), variant), dict(values, content="\x00"), name)
     return sub(read(os.path.join(SITE, "templates", "layout.html")), values, "layout").replace("\x00", content)
+
+
+def file_hash(name):
+    """Goes after ?v= so a browser never shows a new page with the old cached file."""
+    with open(os.path.join(SITE, "static", name), "rb") as f:
+        return hashlib.sha256(f.read()).hexdigest()[:10]
 
 
 def git_show(tag, path):
     return subprocess.run(["git", "-C", ROOT, "show", "%s:%s" % (tag, path)], capture_output=True, check=True).stdout
 
 
+def docs_groups(tag):
+    """[(heading, names)]: the docs pages at the tag, as the tables under docs/README.md's
+    "## " headings list them. A page in no group fails the build, so the menu cannot miss
+    one; a moved page (REDIRECTS) needs none."""
+    groups, heading, seen = {}, "", set()
+    for line in git_show(tag, "docs/README.md").decode().splitlines():
+        if line.startswith("## "):
+            heading = line[3:].strip()
+        elif line.startswith("|"):
+            for name in re.findall(r"\]\(([\w-]+)\.md\)", line):
+                if heading and name not in seen:
+                    groups.setdefault(heading, []).append(name)
+                    seen.add(name)
+    files = re.findall(r"^([\w-]+)\.md$", git_show(tag, "docs").decode(), re.M)
+    missing = sorted(set(files) - seen - set(REDIRECTS) - {"README"})
+    if missing:
+        raise BuildError("docs pages in no group of docs/README.md at %s: %s" % (tag, ", ".join(missing)))
+    return list(groups.items())
+
+
+def docs_sentences(tag):
+    """{name: the sentence beside it} from docs/README.md's tables, for the cards of /docs/.
+    A closing "(…)" is for readers of the table and is left off."""
+    index = git_show(tag, "docs/README.md").decode()
+    return {name: re.sub(r"\s*\([^()]*\)$", "", text) for name, text in
+            re.findall(r"^\|\s*\[[^\]]*\]\(([\w-]+)\.md\)\s*\|\s*(.*?)\s*\|\s*$", index, re.M)}
+
+
+def short_name(name):
+    """A page's name in the menu and on its card: its file name in words."""
+    return name.replace("-", " ").capitalize()
+
+
 def docs_list(tag):
     """The docs pages at the tag, in the order docs/README.md lists them."""
-    index = git_show(tag, "docs/README.md").decode()
-    names = [m for m in re.findall(r"\]\(([\w-]+)\.md\)", index)]
-    return ["README"] + list(dict.fromkeys(names))
+    return ["README"] + [n for _, names in docs_groups(tag) for n in names]
+
+
+def docs_menu(groups, current, root, overview):
+    """The menu beside a docs page: the overview, then each group. The longest group is
+    folded, and open when it holds the current page."""
+    def item(name, label):
+        mark = ' aria-current="page"' if name == current else ""
+        return '<li><a href="%s%s"%s>%s</a></li>' % (root, doc_path(name), mark, label)
+    longest = max((names for _, names in groups), key=len)
+    out = ["<ul>%s</ul>" % item("README", overview)]
+    for n, (heading, names) in enumerate(groups):
+        items = "".join(item(name, short_name(name)) for name in names)
+        title = 'id="dg%d">%s' % (n, html.escape(heading))
+        if names is longest:
+            out.append('<details class="dg"%s><summary %s</summary><ul aria-labelledby="dg%d">%s</ul></details>'
+                       % (" open" if current in names else "", title, n, items))
+        else:
+            out.append('<div class="dg"><h2 %s</h2><ul aria-labelledby="dg%d">%s</ul></div>' % (title, n, items))
+    return "".join(out)
+
+
+def docs_index(groups, sentences, root):
+    """The body of /docs/: the first page as one wide card, then a section of cards per
+    group. The longest group is looked up, not read, so it is a list; the groups after it
+    are small and share a row."""
+    ids = set()
+    arrow = '<svg width="18" height="18" aria-hidden="true"><use href="#i-arr"/></svg>'
+
+    def link(name, cls=""):
+        text = md.render(sentences.get(name, ""))[0]
+        return '<a%s href="%s%s"><b>%s</b><span>%s</span>%s</a>' % (
+            cls, root, doc_path(name), short_name(name), re.sub(r"</?(a|p)\b[^>]*>", "", text), arrow if cls else "")
+
+    def section(heading, names, cls):
+        hid = md.slug(heading, ids)
+        return '<section class="%s" style="--n:%d"><h2 id="%s">%s</h2><ul aria-labelledby="%s">%s</ul></section>' % (
+            cls, len(names), hid, html.escape(heading), hid, "".join("<li>%s</li>" % link(n) for n in names))
+    first = groups[0][1][0]
+    longest = max((names for _, names in groups), key=len)
+    out, small, after = [link(first, ' class="first"')], [], False
+    for heading, names in groups:
+        if names is longest:
+            out.append(section(heading, names, "dlist"))
+            after = True
+        else:
+            (small if after else out).append(section(heading, [n for n in names if n != first], "dsec"))
+    if small:
+        out.append('<div class="dsmall">%s</div>' % "".join(small))
+    return "".join(out)
 
 
 def doc_path(name):
     return {"README": "docs/", "privacy": "privacy/"}.get(name, "docs/%s/" % name)
 
 
-def doc_page(tag, name, src, images):
+def link_pictures(content):
+    """Every picture in a docs page opens its full-size file; one that is a link already stays."""
+    def one(m):
+        if m.group(1):
+            return m.group(1)
+        return '<a href="%s">%s</a>' % (re.search(r'<img\b[^>]*?\bsrc="([^"]+)"', m.group(2)).group(1), m.group(2))
+    return re.sub(r"(<a[\s>].*?</a>)|(<picture\b.*?</picture>|<img\b[^>]*>)", one, content, flags=re.S)
+
+
+def doc_page(tag, name, src, images, sentences=None):
     """extra() for page(): renders docs/<name>.md with links rewritten for where the page lives."""
     def extra(root, values):
         def link(url):
@@ -188,7 +351,13 @@ def doc_page(tag, name, src, images):
                 return url
             images.add(posixpath.normpath(posixpath.join("docs", url)))
             return root + "static/docs/" + posixpath.normpath(posixpath.join("docs", url))
-        content, _ = md.render(src, link, image)
+        menu = docs_menu(values["doc_groups"], name, root, values["docs_overview"])
+        if name == "README":
+            title = values["doc_titles"]["README"]
+            return {"content": docs_index(values["doc_groups"], sentences, root), "page_title": title,
+                    "title": "%s · sheepdog docs" % title, "description": values["docs_lead"],
+                    "menu": menu, "here": values["docs_overview"]}
+        content = link_pictures(md.render(src, link, image)[0])
         h1 = re.search(r"<h1[^>]*>(.*?)</h1>", content, re.S)
         title = re.sub(r"<[^>]+>", "", h1.group(1)) if h1 else name
         lead = re.search(r"<p>(.*?)</p>", content, re.S)
@@ -197,15 +366,10 @@ def doc_page(tag, name, src, images):
                 "md_href": root + ("docs/README.md" if name == "README" else "docs/%s.md" % name),
                 "edit_href": "https://github.com/%s/edit/main/docs/%s.md" % (REPO, name),
                 "toc": "".join('<li><a href="#%s">%s</a></li>' % h for h in re.findall(r'<h2 id="([^"]+)">(.*?)</h2>', content)),
-                "nav_items": "".join('<li><a href="%s%s"%s>%s</a></li>' % (root, doc_path(n), ' aria-current="page"' if n == name else "", values["doc_titles"][n])
-                                     for n in values["doc_names"])}
+                "menu": menu, "here": short_name(name)}
     return extra
 
 
-# The home page and the footer name these doc pages by what they cover, not by file: the
-# docs get regrouped, and the site shows the docs of a release tag, so each resolves to
-# the page that tag has (changes.FALLBACKS), with its section when it has one.
-DOC_LINKS = {"d_phone": "phone", "d_ipad": "ipad", "d_mac": "mac", "d_show_screen": "show-screen"}
 # Doc pages that moved. Once the docs have the new page and not the old one, the old
 # address gets a page that sends the reader on (GitHub Pages has no server redirects).
 REDIRECTS = {"iphone-app": "phone", "desktop": "mac", "ipad": "phone", "overview": "quick-start", "faq": "troubleshooting"}
@@ -274,17 +438,6 @@ def load_docs(tag, ref):
     return names, sources, ids
 
 
-def doc_links(ids):
-    """{{d_phone}} and the rest: the path of the page (and section) each names in these docs."""
-    out = {}
-    for key, target in DOC_LINKS.items():
-        found = changes.resolve_docs(target, ids)
-        if not found:
-            raise BuildError("no doc page for {{%s}} (%s): the docs have neither it nor a fallback" % (key, target))
-        out[key] = changes.page_path(found[0]) + ("#" + found[1] if found[1] else "")
-    return out
-
-
 def template_slugs():
     """The doc pages the templates and strings link by name ({{root}}docs/<name>/)."""
     found = set()
@@ -298,11 +451,10 @@ def template_slugs():
 
 def check_slugs(names):
     """Templates come from main and docs from the tag: a page a template names must be in
-    the docs of every tag the site may show, or be linked through DOC_LINKS."""
-    moved = {old for old, new in REDIRECTS.items() if new in names}
-    missing = sorted(template_slugs() - set(names) - moved)
+    the docs of every tag the site may show (DEPLOY_FLOOR)."""
+    missing = sorted(template_slugs() - set(names))
     if missing:
-        raise BuildError("the templates link doc pages these docs do not have: %s (use a DOC_LINKS entry with a fallback)"
+        raise BuildError("the templates link doc pages these docs do not have: %s"
                          % ", ".join(missing))
 
 
@@ -313,11 +465,13 @@ def build_docs(out, tag, context, preview, ref, docs):
     names, sources, _ = docs
     images, paths = set(), []
     titles = {n: html.escape(re.search(r"^# (.+)$", s, re.M).group(1).strip("*`")) for n, s in sources.items()}
-    ctx = dict(context, doc_names=names, doc_titles=titles)
+    ctx = dict(context, doc_names=names, doc_titles=titles, doc_groups=docs_groups(ref))
+    sentences = docs_sentences(ref)
     for n in names:
         path = doc_path(n)
         try:
-            text = page("en", "docs", path, ctx, preview, doc_page(tag, n, sources[n], images))
+            text = page("en", "docsindex" if n == "README" else "docs", path, ctx, preview,
+                        doc_page(tag, n, sources[n], images, sentences))
         except md.MarkdownError as e:
             raise BuildError("docs/%s.md at %s: %s" % (n, ref, e))
         write(os.path.join(out, path, "index.html"), text)
@@ -380,12 +534,6 @@ def changelog_page(entries, ids):
     return extra
 
 
-def changelog_href(entries, tag):
-    """The hero's link: the tag's first entry on /changelog/, or the page when the tag has none."""
-    vid = re.sub(r"\W+", "-", tag)
-    return "changelog/#" + vid if any(vid in version_ids(e) for e in entries if e.released) else "changelog/"
-
-
 def atom(entries, title, subtitle):
     """/changelog.xml: the 50 newest released changes as an Atom feed."""
     rel = sorted((e for e in entries if e.released), key=lambda e: (e.date, e.rank()), reverse=True)[:50]
@@ -406,36 +554,6 @@ def atom(entries, title, subtitle):
             % (esc(title), esc(subtitle), BASE_URL, BASE_URL, BASE_URL, updated, "".join(items)))
 
 
-def tag_date(tag):
-    """The tag's date, as Dec 16, 2026, or "" when the tag is not here."""
-    out = subprocess.run(["git", "-C", ROOT, "for-each-ref", "--format=%(creatordate:short)", "refs/tags/" + tag],
-                         capture_output=True, text=True).stdout.strip()
-    return nice_date(out) if re.fullmatch(r"\d{4}-\d{2}-\d{2}", out) else ""
-
-
-def star_count():
-    """The repository's stars from the GitHub API at build time (the visitor's browser never
-    calls it), or None when the API does not answer."""
-    req = urllib.request.Request("https://api.github.com/repos/" + REPO,
-                                 headers={"Accept": "application/vnd.github+json", "User-Agent": "sheepdog-site-build"})
-    if os.environ.get("GITHUB_TOKEN"):
-        req.add_header("Authorization", "Bearer " + os.environ["GITHUB_TOKEN"])
-    try:
-        with urllib.request.urlopen(req, timeout=10) as r:
-            n = json.load(r).get("stargazers_count")
-    except (OSError, ValueError, AttributeError):
-        return None
-    return n if isinstance(n, int) and not isinstance(n, bool) else None
-
-
-def star_html(n):
-    """The count beside Star, from 100 stars on: 240, 1.2k, 12k."""
-    if not isinstance(n, int) or n < 100:
-        return ""
-    text = str(n) if n < 1000 else re.sub(r"\.0$", "", "%.*f" % (0 if n >= 10000 else 1, n / 1000)) + "k"
-    return '<span class="count">%s</span>' % text
-
-
 LLMS = """# sheepdog
 
 > To set up Sheepdog, follow %(base)sdocs/agent-setup.md (the guide for %(tag)s). Sheepdog manages your Herdr agents by voice. These are the docs of %(tag)s, as Markdown.
@@ -449,9 +567,8 @@ LLMS = """# sheepdog
 """
 
 
-def build(out, tag, preview, fetch=None, docs_ref=None, stars=None):
-    """docs_ref: where the docs come from, the tag unless a PR previews its own docs.
-    stars: the star count to show (main fetches it unless --offline)."""
+def build(out, tag, preview, fetch=None, docs_ref=None):
+    """docs_ref: where the docs come from, the tag unless a PR previews its own docs."""
     if docs_ref and not preview:
         raise BuildError("--docs-ref is for previews; a release shows the docs at its tag")
     check_floor(tag, preview)
@@ -464,17 +581,24 @@ def build(out, tag, preview, fetch=None, docs_ref=None, stars=None):
     except changes.ChangeError as e:
         raise BuildError("changes/: %s" % e)
     released = [e for e in entries if e.released]
-    when = tag_date(tag)
-    context = {"tag": tag, "base_url": BASE_URL, "guide_url": guide_url(tag), "raw_url": RAW % tag, "repo_url": "https://github.com/" + REPO,
-               "tree_url": "https://github.com/%s/blob/%s/" % (REPO, tag), "tag_when": " · " + when if when else "",
-               "star_count": star_html(stars), "changelog_href": changelog_href(released, tag)}
-    context.update(doc_links(ids))
+    context = {"tag": tag, "base_url": BASE_URL, "guide_url": guide_url(tag), "app_url": app_url(tag), "raw_url": RAW % tag, "repo_url": "https://github.com/" + REPO,
+               "tree_url": "https://github.com/%s/blob/%s/" % (REPO, tag)}
+    app_status = fetch(app_url(tag)) if fetch else 200
+    if app_status != 200:
+        context["app_url"] = "%s/releases/tag/%s" % (context["repo_url"], tag)
+        print("site build warning: %s answers %s; the page links the release instead" % (app_url(tag), app_status), file=sys.stderr)
     if os.path.isdir(out):
         shutil.rmtree(out)
     shutil.copytree(os.path.join(SITE, "static"), os.path.join(out, "static"))
     paths = [""]
     for lang in LANGS:
         write(os.path.join(out, "index.html"), page(lang, "home", "", context, preview))
+        for m in MACHINES:
+            paths.append("start/%s/" % m)
+            write(os.path.join(out, paths[-1], "index.html"), page(lang, "start", paths[-1], context, preview, variant=m))
+        for name in ("factory", "lost"):
+            paths.append(name + "/")
+            write(os.path.join(out, name, "index.html"), page(lang, name, paths[-1], context, preview))
     doc_paths, titles = build_docs(out, tag, context, preview, ref, docs)
     paths += doc_paths
     write(os.path.join(out, "changelog", "index.html"), page("en", "changelog", "changelog/", context, preview, changelog_page(released, ids)))
@@ -513,7 +637,7 @@ class Parse(html.parser.HTMLParser):
             self.errors.append("<img src=%s> has no alt" % a.get("src"))
         if HEX.search(a.get("style") or ""):
             self.errors.append("raw hex %s in a style; use a token" % HEX.search(a["style"]).group())
-        self.links += [a[key] for key in ("href", "src", "srcset") if a.get(key)]
+        self.links += [a[key] for key in ("href", "src", "srcset", "data-src", "data-clip") if a.get(key)]
 
     def handle_endtag(self, tag):
         self.in_title = False
@@ -551,6 +675,7 @@ def check(out, tag, fetch=None):
             if re.match(r"[a-z]+:", link):
                 continue
             target, _, frag = link.partition("#")
+            target = target.partition("?")[0]
             dest = os.path.normpath(os.path.join(os.path.dirname(path), target)) if target else path
             if os.path.isdir(dest):
                 dest = os.path.join(dest, "index.html")
@@ -593,13 +718,12 @@ def main():
     ap.add_argument("--out", default=os.path.join(ROOT, "_site"))
     ap.add_argument("--tag", help="release tag to build (default: the newest v* tag)")
     ap.add_argument("--preview", action="store_true", help="skip the deploy floor; never deploy")
-    ap.add_argument("--offline", action="store_true", help="skip the check that the guide URL answers and the star count")
+    ap.add_argument("--offline", action="store_true", help="skip the check that the guide and Mac app URLs answer")
     ap.add_argument("--docs-ref", help="with --preview: take the docs from this git ref (a PR previews its own docs)")
     args = ap.parse_args()
     try:
         tag = args.tag or latest_tag()
-        build(args.out, tag, args.preview, None if args.offline else head_status, args.docs_ref,
-              None if args.offline else star_count())
+        build(args.out, tag, args.preview, None if args.offline else head_status, args.docs_ref)
     except BuildError as e:
         sys.exit("site build failed: %s" % e)
     print("built %s from %s%s" % (args.out, tag, " (preview)" if args.preview else ""))

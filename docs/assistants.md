@@ -85,8 +85,8 @@ for plugins, and that the apps you can use there may differ.
 3. Tick **I understand and want to continue** and press **Create as a plugin**. In
    the box that opens, press **Continue to Sheepdog**.
 4. A sign-in page opens. Check that it names your computer, then press **Allow**.
-   ChatGPT goes back to Plugins without a message; Sheepdog's setup page says that
-   it is connected.
+   ChatGPT goes back to Plugins and shows a short green "is now connected" note.
+   Sheepdog's setup page says that it is connected too.
 
 In our test ChatGPT did not ask before it sent a plan. The plan still waits for you.
 
@@ -109,6 +109,9 @@ When Gemini asks before it uses Sheepdog, press **Allow once** or **Always allow
 Google's page "Link your Google Account…" and the label in a chat may show another name,
 made from the gateway's address. In Gemini's list it is **Sheepdog**: open **Connectors**
 and look at the bottom, under **Custom apps**.
+
+If Gemini says it has a hard time with your first question right after connecting, ask
+again in a new chat. We saw this once, and it worked on the second try.
 
 Each computer is a connector of its own.
 

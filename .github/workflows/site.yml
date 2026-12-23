@@ -74,8 +74,6 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
           TAG: ${{ inputs.tag || github.event.workflow_run.head_branch }}
-          # For the star count only; a PR build asks the API without it.
-          GITHUB_TOKEN: ${{ github.event_name != 'pull_request' && github.token || '' }}
         run: |
           set -euo pipefail
           args=(--out _site)

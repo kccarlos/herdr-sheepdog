@@ -112,4 +112,8 @@ The app, the Mac panel and a browser talk to the same Sheepdog on your computer,
 so the conversation is the same everywhere. Only one device holds the voice at a
 time.
 
-![How Sheepdog fits together: you talk to the iPhone or iPad app, the Mac panel and Sheepdog.app, or the browser voice page; they reach Sheepdog on your computer over your home network or Tailscale; Sheepdog talks to the voice and orchestrator models with your own keys, and to herdr, which runs your coding agents](../site/static/img/overview.svg)
+An AI personal assistant is optional. It reaches Sheepdog through a gateway your
+computer dials out to, asks how your agents are doing and proposes plans. It never
+starts, approves or answers anything. The app and a browser do not use the gateway.
+
+![How Sheepdog fits together: you talk to the iPhone or iPad app, the Mac panel and Sheepdog.app, or a browser; they reach Sheepdog on your computer over your home network or Tailscale. Optionally, an AI personal assistant such as Claude Duet, ChatGPT Dots, Gemini, Grok Bot or Meta Muse reaches Sheepdog through the Sheepdog gateway, which your computer dials out to; it asks for status and proposes plans, and only you start, approve and answer. Sheepdog talks to the voice and orchestrator models with your own keys, and to herdr, which runs your coding agents](../site/static/img/overview.svg)
