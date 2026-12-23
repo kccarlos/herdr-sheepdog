@@ -64,7 +64,7 @@ Vendor notes, each recorded against one version of someone else's API:
 | [xcode-cloud.md](guides/xcode-cloud.md) | maintainer | TestFlight builds on `ios-v*` tags | current |
 | [testflight-metadata.md](guides/testflight-metadata.md) | maintainer | TestFlight test information (draft) | draft |
 | [app-store-review.md](guides/app-store-review.md) | maintainer | App Store review audit and form drafts (audited 2026-10-25) | partly stale |
-| [gateway-opening.md](guides/gateway-opening.md) | maintainer | opening the shared gateway for Claude, Grok and Muse, step by step | opens with v0.1.43 |
+| [gateway-opening.md](guides/gateway-opening.md) | maintainer | opening the shared gateway for the AI personal assistants, step by step | opens with v0.2.26 |
 | [gateway-emergency.md](guides/gateway-emergency.md) | maintainer | shutting the shared gateway in one minute | not tried yet |
 | [site.md](guides/site.md) | contributor, maintainer | building and deploying the website | current |
 | [e2e.md](guides/e2e.md) | agent, contributor | the private end-to-end environment | current |
