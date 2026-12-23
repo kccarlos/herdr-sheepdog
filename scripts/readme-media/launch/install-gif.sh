@@ -27,9 +27,9 @@ work=${WORK:-$(mktemp -d -t sheepdog-install-gif)}
 port=${PORT:-7790}
 browser=${BROWSER_BIN:-/Applications/Brave Browser.app/Contents/MacOS/Brave Browser}
 [ -x "$browser" ] || browser="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
-warm_browser "$browser"
 : "${GEMINI_API_KEY:?set GEMINI_API_KEY (it validates the key behind the placeholder; never shown)}"
 [ "$port" != 7777 ] && [ "$port" != 7778 ] || { echo "not the live daemon's port" >&2; exit 1; }
+warm_browser "$browser"
 
 mkdir -p "$work/bin"
 # Built the way a release is (a version in `sheepdog --version`).

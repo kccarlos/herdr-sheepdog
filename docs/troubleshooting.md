@@ -125,6 +125,6 @@ directory shows as `~`. Read it, then attach it to a
 Agent screen text can appear in logs, so look before you post.
 
 In the iPhone app, tap the flag button (**Mark this moment**) at the top right
-right after something goes wrong. It asks what went wrong and records a
-30-second diagnostic snapshot in the event log on your computer. Say in your
+right after something goes wrong, and pick what happened. Your computer records
+the mark and a snapshot of the last 30 seconds in its event log. Say in your
 issue when you tapped it.
