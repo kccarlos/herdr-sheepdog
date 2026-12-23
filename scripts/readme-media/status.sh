@@ -52,6 +52,7 @@ if [ -z "${BROWSER:-}" ]; then
 fi
 
 if [ -z "${RECUT:-}" ]; then
+	warm_browser "$BROWSER"
 	(cd "$repo" && go build -o "$work/sheepdog" ./cmd/sheepdog)
 	say -v Samantha -o "$work/q.aiff" "What's going on?"
 	say -v Samantha -o "$work/a.aiff" "Approve it."

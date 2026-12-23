@@ -141,6 +141,7 @@ Everything is in two directories you own; `data_dir` moves the second.
 | `~/.local/share/sheepdog/plans.json` | Plans that Claude Code or an AI personal assistant handed over: title, text, "done when" lines, folder, who sent it, and what became of it (mode 0600). | 90 days after a plan ended or you started or declined it; one nobody starts ends after 14 days. |
 | `~/.local/share/sheepdog/assistants.json`, `tls/gateway_key` | The AI personal assistants you connected (a name, an id and since when) and the open sign-in, and the key that proves this computer to the gateway (both mode 0600). | Until you delete them. |
 | `~/.local/share/sheepdog/push_devices.json` | Your phones' notification tokens and each phone's notification encryption key. | Until a phone unregisters. |
+| `~/.local/share/sheepdog/push_activities.json`, `push_activity_starts.json` | For the Live Activity: each phone's token for the banner now on its Lock Screen, and the token that lets Sheepdog start one (mode 0600). | The first at most 8 hours, the second until the app withdraws it; both go when the phone's registration ends. |
 | `~/.local/share/sheepdog/logs/sheepdog.log` | The runtime log, with secrets redacted. | Rotated at 10 MB, 3 old files. |
 | `~/.local/share/sheepdog/logs/stdio.log` | What a background daemon printed outside its log; normally empty. | Until `sheepdog data clear --all`. |
 | `~/.local/share/sheepdog/env-file.json` | The path of the env file the last daemon loaded its keys from, and whether it had them. A path only, no value. | Until you delete it. |

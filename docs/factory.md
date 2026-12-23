@@ -107,5 +107,5 @@ A Sheepdog update does not stop the factory
 
 - [The board, merging early, stop and resume, settings](factory-details.md)
 - [Commands](commands.md#factory) and [settings](config.md#factory-settings)
-- What is [stored](data.md) and [sent](privacy.md#what-is-stored-on-your-computer)
+- What is [stored](data.md) and [sent](privacy.md#what-goes-to-which-provider)
 - [Safety](safety.md)

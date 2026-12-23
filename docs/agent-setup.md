@@ -17,7 +17,7 @@ and this page agree. That release, the tag used in step 3, is:
   (`https://sheepdog.top/docs/agent-setup.md`, rebuilt
   from the newest release); or
 - the tag in the address you read this page from,
-  `…/herdr-sheepdog/TAG/docs/agent-setup.md`, for example `v0.1.37`.
+  `…/herdr-sheepdog/TAG/docs/agent-setup.md`, for example `v0.2.26`.
 
 If neither names one (a branch such as `main`), install the latest release.
 (The herdr-tui plugin and the Sheepdog.app cask are not pinned: they install
@@ -151,9 +151,9 @@ Skip if `sheepdog version` worked.
 - **herdr-tui:** `herdr plugin install kccarlos/herdr-sheepdog` (not pinned: it
   installs the latest release; then prefer `sheepdog agent-guide`)
 - **herdr-app or herdr-core (Mac or Linux):** set `TAG` to the tag from
-  "Which version" (`v0.1.37` below is an example):
+  "Which version" (`v0.2.26` below is an example):
   ```sh
-  TAG=v0.1.37
+  TAG=v0.2.26
   curl -fsSL https://raw.githubusercontent.com/kccarlos/herdr-sheepdog/$TAG/scripts/install.sh | SHEEPDOG_VERSION=$TAG SHEEPDOG_NO_SETUP=1 sh
   ```
   With no tag (see "Which version"), use `main` for `$TAG` in the path only and leave
@@ -164,7 +164,7 @@ Skip if `sheepdog version` worked.
   **Check it worked:** a tag that does not exist makes `curl` fetch a 404 page
   and `sh` run it, which exits 0 and installs nothing. Run
   `~/.local/bin/sheepdog version`: it must print the tag's number
-  (`0.1.37` for `v0.1.37`). If it fails or prints another version, stop
+  (`0.2.26` for `v0.2.26`). If it fails or prints another version, stop
   and tell the person (that tag may not exist).
 - **Path M:** also `brew install --cask kccarlos/tap/sheepdog-app`
   (Sheepdog.app: the Mac's microphone, and the place to answer factory

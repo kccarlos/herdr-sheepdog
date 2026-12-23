@@ -20,6 +20,10 @@ You can use both.
 
 ## Connect
 
+<p align="center">
+  <img src="../assets/docs/assistants-setup-web.webp" alt="The AI personal assistants row of the setup page, with Claude, Grok, Muse, ChatGPT Dots and Gemini to choose from" width="640">
+</p>
+
 On the computer, run `sheepdog setup`. Next to **AI personal assistants**, press
 **Show**, choose yours and press **Continue**. Open the sign-in page in the browser
 where you are signed in to your AI personal assistant. The link works once, for 15

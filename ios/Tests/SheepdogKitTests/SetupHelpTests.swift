@@ -5,6 +5,12 @@ import XCTest
 /// each failure names a plain fix and, where one exists, the page that
 /// explains it. And the app only promises notifications its daemon can send.
 final class SetupHelpTests: XCTestCase {
+    /// The app and App Store Connect point at the published policy, not at
+    /// the repository's source file.
+    func testPrivacyLinkIsTheWebsitePage() {
+        XCTAssertEqual(SetupHelp.privacyURL.absoluteString, "https://sheepdog.top/privacy/")
+    }
+
     func testUnreachableNamesSameWiFiOrTailscale() {
         let refused = DaemonError.unreachable(endpoint: "192.168.1.20:7777", detail: "Nothing is listening on that port.")
         XCTAssertEqual(refused.hint, "Nothing is listening on that port. " + SetupHelp.unreachableFix)
