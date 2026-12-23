@@ -2037,7 +2037,7 @@ test('Safari copies the link it was opened with, for the Home Screen app; that a
   assert.equal(page.calls.includes('/api/devices/enroll'), false); // the code is still good
   const app = await boot(t, 'https://192.168.1.20:7777', { questions: 0, saved: false, ua, touch: 5, hash, standalone: true });
   const enrolled = () => app.calls.includes('/api/devices/enroll');
-  await app.until(() => enrolled() || !app.els['auth-choice'].classList.contains('hidden')); // making the key takes a while
+  await app.until(() => enrolled() || app.els['auth-choice']?.classList.contains('hidden') === false); // making the key takes a while
   assert.equal(enrolled(), true);
 });
 

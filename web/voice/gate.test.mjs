@@ -11,7 +11,7 @@ const el = () => {
   const on = {}, classes = new Set(), kids = {};
   return { on, kids, hidden: false, textContent: '', value: '', children: [], videoWidth: 1280, videoHeight: 720, srcObject: null,
     classList: { add: (c) => classes.add(c), remove: (c) => classes.delete(c), contains: (c) => classes.has(c) },
-    addEventListener: (e, f) => { on[e] = f; }, removeEventListener: (e) => { delete on[e]; }, setAttribute() {}, append(...n) { this.children.push(...n); }, remove() { this.gone = true; },
+    addEventListener: (e, f) => { on[e] = f; }, removeEventListener: (e) => { delete on[e]; }, setAttribute() {}, append(...n) { this.children.push(...n); }, appendChild(n) { this.children.push(n); }, remove() { this.gone = true; },
     focus() { el.focused = this; }, querySelector: (s) => (kids[s] ||= el()), showModal() { this.open = true; }, close() { this.open = false; }, play: async () => {}, getContext: () => ({ drawImage() {} }) };
 };
 
@@ -80,7 +80,7 @@ test('without the camera\'s permission the page says why and shows the way to pa
 test('Cancel, and leaving the page, stop the camera and close the scanner', async (t) => {
   for (const stop of [(p) => p.dialogs[0].kids['#scan-cancel'].on.click(), (p) => { p.doc.hidden = true; p.doc.on.visibilitychange(); }]) {
     const p = page(t, { text: '' }), done = p.button.on.click();
-    while (!p.tracks.length) await new Promise(setImmediate);
+    while (!p.dialogs[0].kids.video?.srcObject) await new Promise(setImmediate); // the picture is there
     stop(p);
     assert.equal(p.tracks[0].live, false);
     await done;

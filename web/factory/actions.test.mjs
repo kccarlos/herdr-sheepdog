@@ -882,6 +882,39 @@ test('undelivered goal shows one plain line on a running project, prefills New g
   assert.ok(!projectBar(page.doc).textContent.includes(undeliveredMsg), 'stopped project must not show undelivered goal notice');
 });
 
+test('on another computer the code can be scanned in the page: a used one says so, a good one opens the board', async (t) => {
+  const inner = fakeDaemon();
+  let paired = false, sees = 'e=USED';
+  const daemon = { get inFlight() { return inner.inFlight; }, fetch: async (path, init) => {
+    if (path === '/api/auth/session') paired = true;
+    else if (!paired && !/^\/api\/(hello|auth|devices)/.test(path)) return { ok: false, status: 401, json: async () => ({ error: 'unauthorized' }) };
+    return inner.fetch(path, init);
+  } };
+  const tracks = [], stand = {
+    isSecureContext: true, navigator: { mediaDevices: { getUserMedia: async () => { const track = { live: true, stop() { this.live = false; }, addEventListener() {} }; tracks.push(track); return { getTracks: () => [track] }; } } },
+    BarcodeDetector: class { static getSupportedFormats = async () => ['qr_code']; async detect() { return [{ rawValue: 'https://192.168.1.20:7777/voice#pair=1&d=D1&n=Studio&' + sees }]; } },
+  };
+  for (const [k, value] of Object.entries(stand)) {
+    const was = Object.getOwnPropertyDescriptor(globalThis, k);
+    Object.defineProperty(globalThis, k, { value, configurable: true, writable: true });
+    t.after(() => (was ? Object.defineProperty(globalThis, k, was) : delete globalThis[k]));
+  }
+  const page = await bootPage(t, daemon, { origin: 'https://192.168.1.20:7777' }), make = page.doc.createElement.bind(page.doc), $ = (id) => page.doc.getElementById(id);
+  page.doc.body = page.doc.root;
+  page.doc.createElement = (tag) => Object.assign(make(tag), { showModal() {}, close() {}, play: async () => {}, videoWidth: 640, videoHeight: 480, getContext: () => ({ drawImage() {} }) });
+  El.prototype.play = async () => {};
+  t.after(() => { delete El.prototype.play; });
+  const scanCode = async (done) => { btn($('gate-scan'), 'Scan the code').click(); while (!done()) await new Promise((r) => setImmediate(r)); await page.flush(); };
+
+  await scanCode(() => $('gate-title').textContent === 'Could not pair');
+  assert.match($('gate-text').textContent, /already used or has expired/);
+  assert.equal($('gate-scan').hidden, false);
+  sees = 'e=ABCDEFGH';
+  await scanCode(() => $('gate').hidden);
+  assert.equal($('board').hidden, false);
+  assert.deepEqual(tracks.map((x) => x.live), [false, false]);
+});
+
 test('on another computer the page says how to pair, works once paired and is cut off when removed', async (t) => {
   const inner = fakeDaemon();
   let access = 'none', signIns = 0;
