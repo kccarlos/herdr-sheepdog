@@ -394,6 +394,9 @@ func (s *Supervisor) menuOnScreen(ctx context.Context, row state.Agent) (voice.T
 	case err == nil:
 		return voice.ToolResult{}, nil, false
 	case errors.Is(err, herdr.ErrAgentBlocked):
+		if len(prompt.Options) == 0 {
+			return s.reportBlocked(ctx, row), err, true
+		}
 		return s.pendingFromPrompt(ctx, row, prompt), err, true
 	case errors.Is(err, ErrNoInputLine):
 		return voice.ToolResult{Spoken: noInputLine(alias), Scheduling: voice.UrgencyInterrupt}, err, true
@@ -438,6 +441,9 @@ func (s *Supervisor) menuOf(ctx context.Context, row state.Agent) (herdr.Prompt,
 	if prompt, open := herdr.OpenMenu(read.Text); err == nil && open {
 		return prompt, ErrMenuOnScreen
 	}
+	if err == nil && herdr.BoxAsks(read.Text) {
+		return herdr.Prompt{}, herdr.ErrAgentBlocked // whatever state is known: herdr's own refusal needs a reported one
+	}
 	if known := row.State != "" && row.State != herdr.StateUnknown; known || err == nil && herdr.TakesText(read.Text) {
 		return herdr.Prompt{}, nil
 	}
@@ -480,7 +486,11 @@ func (s *Supervisor) reportBlocked(ctx context.Context, row state.Agent) voice.T
 	}
 	prompt, ok := herdr.ParsePrompt(read.Text)
 	if !ok {
-		return voice.ToolResult{Spoken: alias + " is waiting at a prompt first; answer that before a new instruction.", Scheduling: voice.UrgencyInterrupt}
+		how := "; answer that before a new instruction."
+		if herdr.BoxAsks(read.Text) {
+			how = "; answer it in its terminal."
+		}
+		return voice.ToolResult{Spoken: alias + " is waiting at a prompt first" + how, Scheduling: voice.UrgencyInterrupt}
 	}
 	return s.pendingFromPrompt(ctx, row, prompt)
 }

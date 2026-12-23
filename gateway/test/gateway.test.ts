@@ -369,6 +369,8 @@ for (const w of ["grok", "muse"] as const)
     expect([r.status, r.headers.get("Location"), r.headers.get("Cache-Control"), r.headers.get("Referrer-Policy")]).toEqual([200, null, "no-store", "no-referrer"]);
     const address = `${HOST}/c/${id}/mcp`;
     expect([...r.body.matchAll(/<code>(.*?)<\/code>/g)].map((m) => m[1])).toEqual(w === "grok" ? [address] : [`Create a custom connector for the remote MCP server at ${address}, with OAuth.`, "sheepdog"]);
+    const last = r.body.split("<li>").at(-1)!;
+    expect(last).toContain(w === "grok" ? "Sign in from there within 15 minutes." : `with ${new URL(HOST).host}, press Always allow this site.`);
     expect(r.headers.get("Set-Cookie")).toMatch(/^__Host-.*; Path=\/; Secure; HttpOnly; SameSite=Lax; Max-Age=900$/);
     expect((await go(link)).body).toContain(REFUSED.link);
     const again = { headers: { Cookie: cookies(r)[0] } };

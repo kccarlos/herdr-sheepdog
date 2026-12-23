@@ -202,7 +202,11 @@ func (s *Supervisor) WindowPrompt(ctx context.Context, paneID, text string) (Win
 	}
 	name := aliasOr(state.Say(row))
 	blocked := func(err error) error {
-		return fmt.Errorf("%s is waiting at a prompt; answer it first (%w)", name, err)
+		where := ""
+		if row.LastBlock != nil && row.LastBlock.Question == terminalQuestion {
+			where = " in its terminal"
+		}
+		return fmt.Errorf("%s is waiting at a prompt; answer it%s first (%w)", name, where, err)
 	}
 	if row.State == herdr.StateBlocked {
 		ps.Unlock()
@@ -214,7 +218,7 @@ func (s *Supervisor) WindowPrompt(ctx context.Context, paneID, text string) (Win
 		if errors.Is(err, ErrNoInputLine) {
 			return WindowResult{Spoken: noInputLine(name)}, err
 		}
-		return WindowResult{Spoken: name + " is waiting at a prompt, so nothing was typed. Answer it in its window, then send again."}, err
+		return WindowResult{Spoken: name + " is waiting at a prompt, so nothing was typed. Answer it in its terminal, then send again."}, err
 	}
 	if err := s.checkTypedInput(ctx, paneID); err != nil {
 		ps.Unlock()

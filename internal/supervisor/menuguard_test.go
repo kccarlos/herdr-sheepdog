@@ -3,6 +3,7 @@ package supervisor
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -209,7 +210,7 @@ func TestWindowPromptNotTypedIntoAMenu(t *testing.T) {
 			if !errors.Is(err, ErrMenuOnScreen) {
 				t.Fatalf("err = %v, want ErrMenuOnScreen", err)
 			}
-			if want := "auth is waiting at a prompt, so nothing was typed. Answer it in its window, then send again."; res.Spoken != want {
+			if want := "auth is waiting at a prompt, so nothing was typed. Answer it in its terminal, then send again."; res.Spoken != want {
 				t.Errorf("spoken = %q, want %q", res.Spoken, want)
 			}
 			if got := h.promptRequests(); len(got) != 0 {
@@ -264,7 +265,6 @@ func TestUnknownStateNeedsAnInputLine(t *testing.T) {
 		name, screen string
 		typed        bool
 	}{
-		{"permission box", "opencode-permission.screen.txt", false},
 		{"dialog over the input", "opencode-dialog.screen.txt", false},
 		{"unreadable", "", false},
 		{"done", "opencode-done.screen.txt", true},
@@ -344,5 +344,80 @@ func TestInstructionLooksAfterWaitingForThePane(t *testing.T) {
 	ps.Unlock()
 	if err := <-done; !errors.Is(err, ErrMenuOnScreen) {
 		t.Errorf("err = %v, want ErrMenuOnScreen", err)
+	}
+}
+
+// OpenCode's question has no options here, and herdr's own refusal needs a
+// state the agent reported: nothing is typed, whatever state is known.
+func TestInstructionNotTypedAtABoxWithoutOptions(t *testing.T) {
+	for _, st := range []herdr.State{herdr.StateBlocked, herdr.StateWorking, herdr.StateIdle, herdr.StateUnknown} {
+		h := newHarness(t)
+		h.addAgent("w5:p1", "auth", "opencode", herdr.StateWorking)
+		h.block("w5:p1", "opencode-permission.screen.txt")
+		if _, err := h.store.Update("w5:p1", func(a *state.Agent) { a.State = st }); err != nil {
+			t.Fatal(err)
+		}
+		_, err := brainHost{s: h.sup}.Prompt(context.Background(), "w5:p1", "No, do not run that.")
+		if !errors.Is(err, herdr.ErrAgentBlocked) || !strings.Contains(err.Error(), "waiting at a prompt") {
+			t.Errorf("%s: voice err = %v, want blocked, waiting at a prompt", st, err)
+		}
+		if _, err := h.sup.WindowPrompt(context.Background(), "w5:p1", "No, do not run that."); !errors.Is(err, herdr.ErrAgentBlocked) {
+			t.Errorf("%s: window err = %v, want blocked", st, err)
+		}
+		if got := h.promptRequests(); len(got) != 0 {
+			t.Errorf("%s: agent.prompt = %v, want nothing typed", st, got)
+		}
+	}
+}
+
+// OpenCode's box closes to an unknown state, since it never reports one. It
+// still runs, so nobody may hear that it exited.
+func TestOpenCodeBoxIsSaidAndItsEndIsNot(t *testing.T) {
+	h := newHarness(t)
+	h.addAgent("w5:p1", "auth", "opencode", herdr.StateUnknown)
+	h.block("w5:p1", "opencode-permission.screen.txt")
+	said := []string{"auth is waiting at a prompt. Answer it in its terminal."}
+	if got := h.pushTexts(); !slices.Equal(got, said) {
+		t.Errorf("at the box: said %q, want %q", got, said)
+	}
+	if got := h.roster(); got != "One agent: auth is asking a question Sheepdog cannot answer." {
+		t.Errorf("at the box: roster = %q", got)
+	}
+	if _, err := h.sup.WindowPrompt(context.Background(), "w5:p1", "yes"); err == nil || !strings.Contains(err.Error(), "answer it in its terminal first") {
+		t.Errorf("window err = %v, want where to answer", err)
+	}
+	row, _ := h.store.Get("w5:p1")
+	if res := h.sup.reportBlocked(context.Background(), row); !strings.Contains(res.Spoken, "answer it in its terminal") {
+		t.Errorf("voice = %q, want where to answer", res.Spoken)
+	}
+	h.srv.SetScreen("w5:p1", fixture(t, "opencode-done.screen.txt"))
+	h.transition("w5:p1", herdr.StateBlocked, herdr.StateUnknown)
+	if got := h.pushTexts(); !slices.Equal(got, said) {
+		t.Errorf("after the box closed: said %q, want nothing new", got)
+	}
+	if got := h.roster(); strings.Contains(got, "exited") {
+		t.Errorf("after the box closed: roster = %q", got)
+	}
+}
+
+// The shell line that started an agent is not its input line, whatever the
+// prompt draws beside it or the program prints below it.
+func TestShellLineIsNoInputLine(t *testing.T) {
+	h := newHarness(t)
+	h.addAgent("w5:p1", "auth", "opencode", herdr.StateUnknown)
+	for _, s := range []string{
+		"~/bench\n\n❯ opencode",
+		"~/bench\n\n❯ opencode                                  14:32:07",
+		"~/bench\n\n❯ nice -n 10 opencode                     took 3s",
+		"~/bench\n\n❯ opencode\n\nPerforming one time database migration, may take a few minutes...",
+	} {
+		h.srv.SetScreen("w5:p1", s)
+		if h.sup.atInputLine(context.Background(), "w5:p1", "opencode") {
+			t.Errorf("ready at %q", s)
+		}
+	}
+	h.srv.SetScreen("w5:p1", fixture(t, "opencode-done.screen.txt"))
+	if !h.sup.atInputLine(context.Background(), "w5:p1", "opencode") {
+		t.Error("not ready at OpenCode's own input line")
 	}
 }

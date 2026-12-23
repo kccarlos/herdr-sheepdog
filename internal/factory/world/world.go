@@ -301,7 +301,7 @@ func SendRun(ctx context.Context, client *hc.Client, id, text string) error {
 	}
 	rd, err := client.Read(ctx, id, 0)
 	screen := ansiRe.ReplaceAllString(strings.ReplaceAll(rd.Text, "\r\n", "\n"), "")
-	if _, menu := herdr.OpenMenu(screen); menu || t.Status == nil && (err != nil || !herdr.TakesText(screen)) {
+	if _, menu := herdr.OpenMenu(screen); menu || herdr.BoxAsks(screen) || t.Status == nil && (err != nil || !herdr.TakesText(screen)) {
 		return Fail(flow.ClassTransient, fmt.Errorf("world: %s is not at its input line; answer it in its terminal", id))
 	}
 	_, err = client.Send(ctx, id, text, false)

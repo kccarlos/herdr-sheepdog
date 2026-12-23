@@ -1547,6 +1547,7 @@ func TestSendRunOnlyAtAnInputLine(t *testing.T) {
 		{"idle at its input line", fixture("claude-idle.screen.txt"), idle, true},
 		{"menu herdr-core calls idle", fixture("claude-trust-dialog.screen.txt"), idle, false},
 		{"codex without a status", fixture("codex-working.screen.txt"), nil, true},
+		{"a question without options, called idle", fixture("opencode-permission.screen.txt"), idle, false},
 		{"no status and a dialog", fixture("opencode-permission.screen.txt"), nil, false},
 	} {
 		srv := hctest.New(t)

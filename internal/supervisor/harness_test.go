@@ -272,6 +272,13 @@ func (h *harness) transition(pane string, from, to herdr.State) {
 	h.sup.HandleTransition(context.Background(), herdr.Transition{PaneID: pane, From: from, To: to, At: h.clock.Now(), Agent: row.Kind, WorkspaceID: row.Workspace, WorkspaceLabel: row.WorkspaceLabel})
 }
 
+// exit ends the agent's program: herdr no longer lists it, and its state is unknown.
+func (h *harness) exit(pane string, from herdr.State) {
+	h.t.Helper()
+	h.srv.RemoveAgent(pane)
+	h.transition(pane, from, herdr.StateUnknown)
+}
+
 // block puts the captured screen on the pane and transitions it to blocked.
 func (h *harness) block(pane, screenFile string) {
 	h.t.Helper()
