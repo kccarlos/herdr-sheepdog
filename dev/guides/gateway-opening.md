@@ -186,6 +186,9 @@ The trial stays connected and nobody asks anything.
 
 - **Check:** in the morning, the Worker's **Metrics** show almost no Durable Object duration for
   the night. A computer that stays awake uses about 11,000 GB-seconds a day.
+- **Check:** **Billable Usage** shows almost no Durable Object requests for the night. Cloudflare says
+  that our `ping` every 30 seconds "will not be charged", but in a note about duration only. If it does
+  count, one computer makes about 144 requests a day.
 - **If not:** do not open. Each connected computer would cost money all day.
 - **After:** disconnect, remove the connector in Claude, stop the trial.
 

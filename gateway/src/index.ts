@@ -1,6 +1,8 @@
 // The gateway of dev/design/0019-connect-assistants.md. This file only lets
-// requests in; each computer's Durable Object does the rest.
-import type { Env } from "./computer";
+// requests in and answers what needs no computer, which costs least; each
+// computer's Durable Object does the rest.
+import { OAuthResourceServer } from "@cloudflare/workers-oauth-provider";
+import { fail, resource, signInServer, type Call, type Env } from "./computer";
 import { esc, page, REASON, REFUSED } from "./pages";
 
 export { Computer } from "./computer";
@@ -57,7 +59,30 @@ async function pass(req: Request, env: Env, route: string, id: string): Promise<
   }
   const body = req.body && (await read(req.body));
   if (body === "too large") return text(413, "Too large");
-  return env.COMPUTER.getByName(id).fetch(new Request(req.url, { method: req.method, headers: req.headers, body, redirect: "manual" }));
+  const goOn = () => env.COMPUTER.getByName(id).fetch(new Request(req.url, { method: req.method, headers: req.headers, body, redirect: "manual" }));
+  if (route !== "mcp" && route !== "metadata") return goOn();
+  const { origin, pathname } = new URL(req.url);
+  const [issuer, ctx] = [`${origin}/c/${id}`, {} as ExecutionContext<any>];
+  if (pathname.startsWith("/.well-known/oauth-authorization-server/")) return signInServer(issuer).fetch(req, env, ctx);
+  // Only the token's form, as the library makes it, for this computer. What it is worth, the computer's object checks, for everything that gets an answer.
+  const form = new RegExp(`^${id}:[\\w-]{16}:[\\w-]{32}$`);
+  return new OAuthResourceServer<Env>({
+    resourceMetadata: resource(issuer),
+    validateToken: () => async (audience, token) => (form.test(token) ? { audience, props: {} } : null),
+    handler: { fetch: async () => door(req.method, body ? await body.text() : "", goOn) },
+  }).fetch(req, env, ctx);
+}
+
+/** Refusals, and notices, which nothing waits for: they say and change nothing, whoever asks, so the computer's object sleeps on. */
+function door(method: string, body: string, goOn: () => Promise<Response>): Response | Promise<Response> {
+  if (method !== "POST") return new Response(null, { status: 405, headers: { Allow: "POST" } });
+  let m: Call | undefined;
+  try {
+    m = JSON.parse(body);
+  } catch {} // the parser's own error would quote the text
+  if (!m || typeof m !== "object" || Array.isArray(m)) return Response.json({ jsonrpc: "2.0", id: null, error: { code: -32600, message: "Invalid request" } }, { status: 400 });
+  if (m.id === undefined) return new Response(null, { status: 202 });
+  return ["initialize", "tools/list", "ping", "tools/call"].includes(m.method as string) ? goOn() : fail(m, -32601, "Sheepdog does not have this.");
 }
 
 /** One home has 2^64 IPv6 addresses, so the first four groups count as one. */

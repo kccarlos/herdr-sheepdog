@@ -232,7 +232,7 @@ it("connects: Claude's box, a page that names computer and site, one named conne
   expect(done.headers.get("Location")).toContain(CALLBACK + "?");
   expect(await computer().connections()).toEqual([]); // nobody came back with the code yet
   const t = tokens(await exchange(p, done));
-  expect(await computer().connections()).toMatchObject([{ assistant: who, computer: NAME }]);
+  expect(await computer().connections()).toMatchObject([{ assistant: who }]);
   expect((await call(t.access_token)).body).toContain("Studio <b>Mac</b> is not reachable. It may be asleep.");
   expect(await visit(p.jar)).toMatchObject({ status: 403 }); // the cookie works once
 });
@@ -498,6 +498,17 @@ each("Disconnect ends the tokens at once, also while a renewal is on its way", a
   expect(await computer().connections()).toEqual([]);
 });
 
+it("wakes an idle computer once more, then only when its connection ends, and within a day of a renewal", async () => {
+  const days = async () => Math.round(((await runInDurableObject(computer(), (_, s) => s.storage.getAlarm()))! - Date.now()) / 86_400_000);
+  const t = await signIn();
+  expect(await days()).toBe(1);
+  later(86_401);
+  await runDurableObjectAlarm(computer());
+  expect([await days(), (await keys()).map((k) => k.split(":", 2).join(":"))]).toEqual([89, ["oauth:grant"]]);
+  tokens(await renew(t.refresh_token)); // writes rows that end within the hour
+  expect(await days()).toBe(1);
+});
+
 each("a connection ends after 90 unused days, a renewal starts them again, and then nothing is left", async () => {
   let t = await signIn();
   later(89 * 86_400);
@@ -542,7 +553,43 @@ byDocument("stores no secret and logs only route, status and reason", async () =
   for (const l of logs) expect(l).toMatch(LINE);
 });
 
+each("keeps the computer's name readable only while a sign-in is open, and nothing else of one that ended", async () => {
+  const p = await visit(await press());
+  expect(await kept()).toContain(NAME);
+  const done = await answer(p);
+  const t = tokens(await exchange(p, done));
+  expect(await kept()).not.toContain(NAME);
+  expect(await runInDurableObject(computer(), (_, s) => (s.storage.kv.get("open") as { v: object }).v)).toEqual({ ended: "used" });
+  expect((await call(t.access_token)).body).toContain("Studio <b>Mac</b> is not reachable."); // the token opens it
+});
+
 // The Worker's door
+
+each("answers without waking the computer's object what needs neither it nor a valid token, and nothing more", async () => {
+  const t = await signIn();
+  const objects = vi.spyOn(env.COMPUTER, "getByName");
+  const [secret, other] = ["b".repeat(32), newId()];
+  const made = `${id}:${"a".repeat(16)}:${secret}`; // the form of a token, and nothing behind it
+  const documents = `resource_metadata="${HOST}/.well-known/oauth-protected-resource/c/${id}/mcp"`;
+  for (const bad of [undefined, "x", made + "b", made.replace(id, other), made.replace(id, "x" + id)]) {
+    const r = await call(bad, id, rpc("initialize"));
+    expect([r.status, r.headers.get("WWW-Authenticate")]).toEqual([401, expect.stringContaining(documents)]);
+  }
+  const issuer = `${HOST}/c/${id}`;
+  expect(JSON.parse((await send(`/.well-known/oauth-protected-resource/c/${id}/mcp`)).body)).toMatchObject({ resource: issuer + "/mcp", authorization_servers: [issuer] });
+  expect(JSON.parse((await send(`/.well-known/oauth-authorization-server/c/${id}`)).body)).toMatchObject({ issuer, token_endpoint: issuer + "/oauth/token", code_challenge_methods_supported: ["S256"] });
+  const auth = { headers: { Authorization: "Bearer " + t.access_token } };
+  for (const method of ["GET", "DELETE"]) expect((await send(`/c/${id}/mcp`, { ...auth, method })).status).toBe(405);
+  expect((await call(t.access_token, id, '{"jsonrpc":"2.0","method":"notifications/initialized"}')).status).toBe(202);
+  expect(JSON.parse((await call(t.access_token, id, rpc("server/discover"))).body).error.code).toBe(-32601);
+  for (const body of ["", "[]", "1", '{"private words']) expect((await call(t.access_token, id, body)).status).toBe(400);
+  expect(objects).not.toHaveBeenCalled();
+  // All that gives an answer still asks the object what the token is worth.
+  for (const [i, method] of ["initialize", "tools/list", "ping", "tools/call"].entries()) {
+    expect((await call(made, id, rpc(method, { name: "status" }))).status, method).toBe(401);
+    expect(objects).toHaveBeenCalledTimes(i + 1);
+  }
+});
 
 it("exports only what the runtime can start: more makes every deployed request fail", () => {
   expect(Object.keys(entry).sort()).toEqual(["Computer", "default"]);
@@ -640,6 +687,7 @@ const AWAY = "is not reachable. It may be asleep.";
 const SILENT = '"Your computer did not answer."';
 /** Lets the ten seconds of a waiting call pass. */
 const giveUp = () => runInDurableObject(computer(), () => vi.advanceTimersByTime(10_000));
+const keys = () => runInDurableObject(computer(), (_, s) => [...s.storage.kv.list()].map(([k]) => k));
 const kept = () => runInDurableObject(computer(), (_, s) => JSON.stringify([...s.storage.kv.list()]));
 
 each("lets in only the computer whose key the address names, for this gateway and this challenge", async () => {
@@ -666,6 +714,19 @@ each("lets in only the computer whose key the address names, for this gateway an
   expect((await send(`/v1/link/${id}`)).status).toBe(426);
 });
 
+it("a socket that ends without proof keeps nothing awake", async () => {
+  await newComputer();
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  for (const end of [(d: Awaited<ReturnType<typeof dial>>) => d.close(), (d: Awaited<ReturnType<typeof dial>>) => d.say("junk")]) {
+    const d = await dial();
+    await d.next();
+    expect(vi.getTimerCount()).toBe(1);
+    end(d);
+    await d.next();
+    expect(vi.getTimerCount()).toBe(0);
+  }
+});
+
 it("closes a socket that proves nothing for 3 seconds", async () => {
   await newComputer();
   vi.useFakeTimers({ toFake: ["Date", "setTimeout"] });
@@ -686,7 +747,7 @@ each("connects over the link: open, sign in, then 'connected', then Disconnect",
   expect(await d.next()).toEqual({ type: "connections", connections: [] }); // what it replaced is gone, and it is not connected yet
   const t = tokens(await exchange(p, done));
   const { type, connections } = await d.next(); // the assistant fetched its token
-  expect([type, connections.length, connections[0].computer]).toEqual(["connections", 1, NAME]);
+  expect([type, connections]).toEqual(["connections", [{ id: expect.any(String), assistant: who }]]);
   d.say({ do: "disconnect", id: 2, connection: connections[0].id });
   expect(await d.next()).toEqual({ type: "reply", id: 2, done: true });
   expect((await ask(t)).status).toBe(401);
@@ -908,6 +969,15 @@ each("limits each connection: 30 calls a minute, 10 plans an hour, 120 requests 
   answers = "x".repeat(MAX_ANSWER + 1);
   expect((await ask(second)).body).toContain("too long");
   expect((await send(`/c/${id}/mcp`, {}, { BLOCKED: "someone " + id })).status).toBe(403);
+});
+
+it("counts a call and a request in one row", async () => {
+  const { t, d } = await linked();
+  d.serve(() => "{}");
+  const before = await keys();
+  await call(t.access_token, id, rpc("tools/list"));
+  await ask(t);
+  expect((await keys()).filter((k) => !before.includes(k))).toEqual(["minute:" + d.welcome.connections[0].id]);
 });
 
 each("limits token requests to 60 an hour for each connection, says so, and keeps the connection", async () => {
