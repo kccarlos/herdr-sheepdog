@@ -2,7 +2,12 @@
   <img src="assets/brand/logo/sheepdog-logo-color.svg" alt="sheepdog logo" width="120" height="120">
 </p>
 
-<p align="center"><strong>sheepdog</strong></p>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/logo/sheepdog-wordmark-cream.svg">
+    <img src="assets/brand/logo/sheepdog-wordmark-ink.svg" alt="sheepdog" height="36">
+  </picture>
+</p>
 
 <p align="center">
   <a href="#start">start</a> · <a href="https://sheepdog.top/">overview</a> · <a href="docs/quick-start.md">quick start</a> · <a href="https://sheepdog.top/docs/">docs</a> · <a href="docs/phone.md">iPhone app</a>

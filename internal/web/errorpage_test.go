@@ -74,6 +74,9 @@ func TestErrorPageForAPageLoad(t *testing.T) {
 			if !strings.Contains(body, "<h1>"+v.title+"</h1>") || !strings.Contains(body, v.next) || !strings.HasSuffix(body, "</html>\n") {
 				t.Errorf("%s: the page lacks %q or %q, or more follows it", v.name, v.title, v.next)
 			}
+			if _, word, _ := strings.Cut(body, `aria-label="sheepdog"`); !strings.Contains(word, "<path ") {
+				t.Errorf("%s: the page lacks the drawn name beside the logo", v.name)
+			}
 			if len(body) > 40<<10 {
 				t.Errorf("%s: the page is %d bytes; a phone may load it over a slow link", v.name, len(body))
 			}
