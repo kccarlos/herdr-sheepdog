@@ -81,14 +81,14 @@ describe("health", () => {
     const r = await SELF.fetch("https://relay.test/v1/health");
     expect(r.status).toBe(200);
     const j = (await r.json()) as { ok: boolean; version: string };
-    expect(j.version).toBe("1.1.0");
+    expect(j.version).toBe("1.2.0");
     // The test bindings carry no APNS_KEY, so the relay is not fully configured.
     expect(j.ok).toBe(false);
   });
 
   it("is ok with every secret set", async () => {
     const r = await handle(new Request("https://relay.test/v1/health"), fullEnv(), deps(fakeAPNs().fetch));
-    expect(await r.json()).toEqual({ ok: true, version: "1.1.0" });
+    expect(await r.json()).toEqual({ ok: true, version: "1.2.0" });
   });
 
   it("404s an unknown path and 405s a GET register", async () => {
@@ -300,12 +300,63 @@ describe("activity", () => {
     ["no content state", { relay_token: "x" }],
     ["a list as content state", { relay_token: "x", content_state: [1] }],
     ["a huge content state", { relay_token: "x", content_state: { pad: "x".repeat(3600) } }],
-    ["a bad event", { relay_token: "x", content_state: state, event: "start" }],
+    ["a bad event", { relay_token: "x", content_state: state, event: "begin" }],
     ["a bad stale date", { relay_token: "x", content_state: state, stale_date: "soon" }],
     ["a bad priority", { relay_token: "x", content_state: state, priority: 1 }],
   ])("rejects %s with 400", async (_name, body) => {
     const r = await handle(post("/v1/activity", body), fullEnv(), deps(fakeAPNs().fetch));
     expect(r.status).toBe(400);
+  });
+
+  const start = {
+    event: "start",
+    content_state: state,
+    attributes_type: "VoiceSessionAttributes",
+    attributes: { voiceName: "Sheepdog" },
+    alert: { title: "Sheepdog", body: "An agent is waiting for you" },
+  };
+
+  it("starts a Live Activity that asks for its update token, at priority 10", async () => {
+    const e = fullEnv();
+    const tok = await register(e);
+    const apns = fakeAPNs();
+    const r = await handle(post("/v1/activity", { ...start, relay_token: tok, timestamp: 1_800_000_000, stale_date: 1_800_000_900 }), e, deps(apns.fetch));
+    expect(r.status).toBe(200);
+    expect(apns.calls[0].headers["apns-push-type"]).toBe("liveactivity");
+    expect(apns.calls[0].headers["apns-priority"]).toBe("10");
+    expect(apns.calls[0].body).toEqual({
+      aps: {
+        timestamp: 1_800_000_000,
+        event: "start",
+        "content-state": state,
+        "stale-date": 1_800_000_900,
+        "input-push-token": 1,
+        "attributes-type": "VoiceSessionAttributes",
+        attributes: { voiceName: "Sheepdog" },
+        alert: start.alert,
+      },
+    });
+  });
+
+  it.each([
+    ["another attributes type", { attributes_type: "OtherAttributes" }, "attributes_type"],
+    ["no attributes", { attributes: undefined }, "attributes"],
+    ["a long voice name", { attributes: { voiceName: "x".repeat(65) } }, "attributes"],
+    ["another attribute", { attributes: { voiceName: "Sheepdog", agent: "auth-fix" } }, "attributes"],
+    ["no alert", { alert: undefined }, "alert"],
+    ["an alert without a body", { alert: { title: "Sheepdog" } }, "alert"],
+    ["a long alert title", { alert: { ...start.alert, title: "x".repeat(65) } }, "alert"],
+    ["a long alert", { alert: { title: "Sheepdog", body: "x".repeat(121) } }, "alert"],
+    ["a sound of its own", { alert: { ...start.alert, sound: "loud.caf" } }, "alert"],
+    ["another alert field", { alert: { ...start.alert, subtitle: "auth-fix" } }, "alert"],
+  ])("refuses a start with %s and never calls APNs", async (_name, over, field) => {
+    const e = fullEnv();
+    const tok = await register(e);
+    const apns = fakeAPNs();
+    const r = await handle(post("/v1/activity", { ...start, relay_token: tok, ...over }), e, deps(apns.fetch));
+    expect(r.status).toBe(400);
+    expect(((await r.json()) as { error: string }).error).toMatch(new RegExp(`^${field} `));
+    expect(apns.calls).toHaveLength(0);
   });
 
   it("is rate limited per activity token", async () => {
