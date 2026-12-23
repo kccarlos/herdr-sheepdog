@@ -41,7 +41,9 @@ there.
   default answer changes, follow each page on a clean home and correct it.
 - The docs come from a release tag, not from the working tree:
   `docs/README.md` at that tag lists the pages and their order, and each
-  `docs/<name>.md` becomes a page. A link from a doc to anything outside
+  `docs/<name>.md` becomes a page. The docs menu is built from that file too:
+  its `##` headings are the groups, the longest group is folded, and a page's
+  short name is its file name. A `docs/` page in no group's table fails the build. A link from a doc to anything outside
   `docs/` (such as a page in `dev/`) becomes a GitHub link at that tag, so
   it is not checked by the build: link only to paths that exist at the tag.
 - `--tag` names the release (default: the newest `v*` tag). A deploy refuses

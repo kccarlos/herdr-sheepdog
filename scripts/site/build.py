@@ -223,11 +223,48 @@ def git_show(tag, path):
     return subprocess.run(["git", "-C", ROOT, "show", "%s:%s" % (tag, path)], capture_output=True, check=True).stdout
 
 
+def docs_groups(tag):
+    """[(heading, names)]: the docs pages at the tag, as the tables under docs/README.md's
+    "## " headings list them. A page in no group fails the build, so the menu cannot miss
+    one; a moved page (REDIRECTS) needs none."""
+    groups, heading, seen = {}, "", set()
+    for line in git_show(tag, "docs/README.md").decode().splitlines():
+        if line.startswith("## "):
+            heading = line[3:].strip()
+        elif line.startswith("|"):
+            for name in re.findall(r"\]\(([\w-]+)\.md\)", line):
+                if heading and name not in seen:
+                    groups.setdefault(heading, []).append(name)
+                    seen.add(name)
+    files = re.findall(r"^([\w-]+)\.md$", git_show(tag, "docs").decode(), re.M)
+    missing = sorted(set(files) - seen - set(REDIRECTS) - {"README"})
+    if missing:
+        raise BuildError("docs pages in no group of docs/README.md at %s: %s" % (tag, ", ".join(missing)))
+    return list(groups.items())
+
+
 def docs_list(tag):
     """The docs pages at the tag, in the order docs/README.md lists them."""
-    index = git_show(tag, "docs/README.md").decode()
-    names = [m for m in re.findall(r"\]\(([\w-]+)\.md\)", index)]
-    return ["README"] + list(dict.fromkeys(names))
+    return ["README"] + [n for _, names in docs_groups(tag) for n in names]
+
+
+def docs_menu(groups, current, root, overview):
+    """The menu beside a docs page: the overview, then each group. The longest group is
+    folded, and open when it holds the current page. A page's short name is its file name."""
+    def item(name, label):
+        mark = ' aria-current="page"' if name == current else ""
+        return '<li><a href="%s%s"%s>%s</a></li>' % (root, doc_path(name), mark, label)
+    longest = max((names for _, names in groups), key=len)
+    out = ["<ul>%s</ul>" % item("README", overview)]
+    for n, (heading, names) in enumerate(groups):
+        items = "".join(item(name, name.replace("-", " ").capitalize()) for name in names)
+        title = 'id="dg%d">%s' % (n, html.escape(heading))
+        if names is longest:
+            out.append('<details class="dg"%s><summary %s</summary><ul aria-labelledby="dg%d">%s</ul></details>'
+                       % (" open" if current in names else "", title, n, items))
+        else:
+            out.append('<div class="dg"><h2 %s</h2><ul aria-labelledby="dg%d">%s</ul></div>' % (title, n, items))
+    return "".join(out)
 
 
 def doc_path(name):
@@ -263,8 +300,7 @@ def doc_page(tag, name, src, images):
                 "md_href": root + ("docs/README.md" if name == "README" else "docs/%s.md" % name),
                 "edit_href": "https://github.com/%s/edit/main/docs/%s.md" % (REPO, name),
                 "toc": "".join('<li><a href="#%s">%s</a></li>' % h for h in re.findall(r'<h2 id="([^"]+)">(.*?)</h2>', content)),
-                "nav_items": "".join('<li><a href="%s%s"%s>%s</a></li>' % (root, doc_path(n), ' aria-current="page"' if n == name else "", values["doc_titles"][n])
-                                     for n in values["doc_names"])}
+                "menu": docs_menu(values["doc_groups"], name, root, values["doc_titles"]["README"])}
     return extra
 
 
@@ -363,7 +399,7 @@ def build_docs(out, tag, context, preview, ref, docs):
     names, sources, _ = docs
     images, paths = set(), []
     titles = {n: html.escape(re.search(r"^# (.+)$", s, re.M).group(1).strip("*`")) for n, s in sources.items()}
-    ctx = dict(context, doc_names=names, doc_titles=titles)
+    ctx = dict(context, doc_names=names, doc_titles=titles, doc_groups=docs_groups(ref))
     for n in names:
         path = doc_path(n)
         try:

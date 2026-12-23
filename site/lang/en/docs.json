@@ -1,5 +1,6 @@
 {
   "docs_label": "Docs",
+  "docs_menu": "Documentation",
   "docs_release": "The docs of this release. The site moves with each release.",
   "on_this_page": "On this page",
   "view_md": "View .md",

@@ -155,7 +155,8 @@ class PagesTest(unittest.TestCase):
 
 class DocsTest(unittest.TestCase):
     def test_links_are_rewritten_for_the_page(self):
-        values = {"doc_names": ["README", "quick-start", "privacy"], "doc_titles": {"README": "d", "quick-start": "q", "privacy": "p"}}
+        values = {"doc_names": ["README", "quick-start", "privacy"], "doc_titles": {"README": "d"},
+                  "doc_groups": [("Start", ["quick-start"]), ("Trust", ["privacy"])]}
         src = "# T\n\n" + " ".join("[x](%s)" % u for u in [
             "quick-start.md#pair", "privacy.md", "README.md", "dev/architecture.md", "../CONFIG.md#web", "dev/", "#here", "https://a.dev/"])
         src += "\n\n![shot](../assets/a.png)"
@@ -168,6 +169,25 @@ class DocsTest(unittest.TestCase):
                      'href="#here"', 'href="https://a.dev/"', 'src="../../static/docs/assets/a.png"']:
             self.assertIn(want, html)
         self.assertEqual(images, {"assets/a.png"})
+
+    def test_the_menu_shows_the_readme_groups_with_the_longest_one_folded(self):
+        groups = [("Start", ["quick-start"]), ("Reference", ["app-screens", "config"])]
+        menu = build.docs_menu(groups, "quick-start", "../", "All")
+        self.assertIn('<h2 id="dg0">Start</h2><ul aria-labelledby="dg0"><li><a href="../docs/quick-start/" aria-current="page">Quick start</a>', menu)
+        self.assertIn('<details class="dg"><summary id="dg1">Reference</summary>', menu)
+        self.assertIn('<a href="../docs/app-screens/">App screens</a>', menu)
+        self.assertIn('<details class="dg" open>', build.docs_menu(groups, "config", "../", "All"))
+
+    def test_a_docs_page_in_no_group_fails_the_build(self):
+        readme = "# D\n## Start\n| [a](a.md) | [faq](faq.md) |\n"
+        for listing, missing in (("a.md\nfaq.md\nprivacy.md", None), ("a.md\nlost.md", "lost")):
+            files = {"docs/README.md": readme, "docs": "tree x:docs\n\nREADME.md\ndesktop.md\n" + listing.replace("privacy.md", "")}
+            with self.subTest(listing=listing), mock.patch.object(build, "git_show", lambda tag, path: files[path].encode()):
+                if missing:
+                    with self.assertRaisesRegex(build.BuildError, "in no group of docs/README.md at x: " + missing):
+                        build.docs_groups("x")
+                else:
+                    self.assertEqual(build.docs_groups("x"), [("Start", ["a", "faq"])])
 
     def test_docs_are_built_from_the_tag(self):
         out = tempfile.mkdtemp()
