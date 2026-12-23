@@ -90,9 +90,11 @@ final class ScreenConnectModelTests: XCTestCase {
                                   connection: connection, now: { script.now })
     }
 
-    private func until(_ what: String, _ done: () -> Bool) async {
-        for _ in 0..<2000 where !done() { await Task.yield() }
-        XCTAssertTrue(done(), what)
+    /// Waits on the state, not on a count of yields: an attempt leaves the
+    /// main actor in `ScreenPrompts.resolve`, and a busy machine can take
+    /// longer to run that than any number of yields lasts.
+    private func until(_ what: String, file: StaticString = #filePath, line: UInt = #line, _ done: () -> Bool) async {
+        await pump(what, file: file, line: line, until: done)
     }
 
     /// Lets every queued step run, before checking that something did not
