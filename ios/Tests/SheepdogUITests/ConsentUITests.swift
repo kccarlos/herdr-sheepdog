@@ -33,7 +33,7 @@ final class ConsentUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Your voice goes to AI services"].exists)
         XCTAssertTrue(app.descendants(matching: .any)["consent.learnMore"].exists, "Learn more")
         // The text is exactly true: the push relay, the gateway and photos are named.
-        for phrase in ["push relay", "forwards notifications it cannot read", "never gets your screens, commands or questions", "the Sheepdog project runs the shared one", "Whoever runs it can read it", "Cloudflare can see IP addresses", "passes it to its own AI service"] {
+        for phrase in ["push relay", "forwards notifications it cannot read", "never gets your screens, commands or questions", "task titles and pull request links", "for the shared one, by the Sheepdog project", "Cloudflare, can read what passes", "keeps your computer's name", "passes it to its own AI service"] {
             let match = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", phrase))
             XCTAssertTrue(match.firstMatch.exists, "the consent says: \(phrase)")
         }
@@ -73,6 +73,22 @@ final class ConsentUITests: XCTestCase {
         XCTAssertFalse(consentScreen(app).exists, "the demo needs no consent to send a line")
     }
 
+    /// Settings > Privacy says what an AI personal assistant gets.
+    func testSettingsPrivacyHasTheAssistantsSection() throws {
+        let app = launchConfigured()
+        openPrivacy(app)
+        let section = app.staticTexts["privacy.assistants"]
+        XCTAssertTrue(section.waitForExistence(timeout: 5), "the section about AI personal assistants")
+    }
+
+    private func openPrivacy(_ app: XCUIApplication) {
+        tapMenuItem(app, menu: "toolbar.more", item: "toolbar.settings")
+        let row = app.buttons["settings.privacy"]
+        for _ in 0 ..< 8 where !row.isTappable { app.swipeUp() }
+        tapWhenTappable(row, "Privacy")
+        XCTAssertTrue(app.descendants(matching: .any)["privacy.list"].waitForExistence(timeout: 10))
+    }
+
     /// Taps the copy of `id` that can be tapped: the demo's cover keeps a
     /// second copy of the main view under it.
     private func tapVisible(_ app: XCUIApplication, _ id: String, timeout: TimeInterval = 10, file: StaticString = #filePath, line: UInt = #line) {
@@ -110,11 +126,7 @@ final class ConsentUITests: XCTestCase {
             app.terminate()
 
             let settings = launchConfigured(args)
-            tapMenuItem(settings, menu: "toolbar.more", item: "toolbar.settings")
-            let row = settings.buttons["settings.privacy"]
-            for _ in 0 ..< 8 where !row.isTappable { settings.swipeUp() }
-            tapWhenTappable(row, "Privacy")
-            XCTAssertTrue(settings.descendants(matching: .any)["privacy.list"].waitForExistence(timeout: 10))
+            openPrivacy(settings)
             shot("privacy-\(name)")
             settings.swipeUp()
             shot("privacy-\(name)-2")
