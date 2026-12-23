@@ -4,7 +4,7 @@ import XCTest
 /// small folder tree sits under ~/code (`DemoFolders`).
 ///
 /// `TEST_RUNNER_SHEEPDOG_DEMO_SHOTS=<directory>` saves screenshots there.
-final class FolderPickerUITests: XCTestCase {
+final class FolderPickerUITests: UITestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
     }

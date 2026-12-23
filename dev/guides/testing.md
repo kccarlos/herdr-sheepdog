@@ -161,6 +161,7 @@ Mechanics are in [ci.md](ci.md#test-gates).
 - **A changed test must not pass only on a retry** (`IOS_RETRY_GATE`), the one more run of a timed-out test included. In 39 runs 25 tests passed only on a retry.
 - **A changed Go test runs 10 times with `-race`.** A 200 ms send budget ran out under `-race` on a slow runner (#983).
 - **A changed test stays under its time budget** or says `// slow:`. The first big PR marked six tests instead of speeding them up.
+- **No expected failure (`XCTExpectFailure`) in a UI test,** and every UI test class derives from `UITestCase`. With `continueAfterFailure = false` an expected failure ends the test on the spot, and XCTest calls it passed: `isTappable` cut 83 of 10,871 UI test runs short that way in a week (December 2026), and all were green. `ci-xctest.sh` now makes such a run red.
 - **Every UI test class is in exactly one shard.** RemoteCardActionsUITests ran in no job (#962).
 - **A new UI test says `// ui-only: <reason>`:** the system, gesture, navigation or layout at a real size that a unit test cannot catch. The reviewer judges the reason. Pass 2 found 31 UI tests that could be unit tests.
 

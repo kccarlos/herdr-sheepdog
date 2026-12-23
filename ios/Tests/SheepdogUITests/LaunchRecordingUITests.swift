@@ -17,7 +17,7 @@ import XCTest
 ///      work): the Agents page → claude-auth's window → Changes → a diff;
 ///   2. the demo running: codex-payments' question → Approve → "What's
 ///      going on?" → "Show me the agents" and its card.
-final class LaunchRecordingUITests: XCTestCase {
+final class LaunchRecordingUITests: UITestCase {
     private var marksPath: String?
 
     override func setUpWithError() throws {

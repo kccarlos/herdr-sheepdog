@@ -68,7 +68,7 @@ private extension XCTestCase {
     }
 }
 
-final class PlanCardUITests: XCTestCase {
+final class PlanCardUITests: UITestCase {
     override func setUpWithError() throws { continueAfterFailure = false }
 
     // ui-only: the row, the sheet and its scroll to Start below a long plan at a real size, and a real double tap.
@@ -96,7 +96,7 @@ final class PlanCardUITests: XCTestCase {
     }
 }
 
-final class LargeTextPlanCardUITests: XCTestCase {
+final class LargeTextPlanCardUITests: UITestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
         guard UIDevice.current.userInterfaceIdiom == .phone else { throw XCTSkip("iPhone only") }
@@ -117,7 +117,7 @@ final class LargeTextPlanCardUITests: XCTestCase {
     }
 }
 
-final class IPadPlanCardUITests: XCTestCase {
+final class IPadPlanCardUITests: UITestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
         guard UIDevice.current.userInterfaceIdiom == .pad else { throw XCTSkip("iPad only") }

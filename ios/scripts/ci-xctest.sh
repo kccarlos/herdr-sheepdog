@@ -24,6 +24,9 @@
 # reports). TIMEOUT_RERUN=true in $GITHUB_ENV makes ios.yml upload them.
 # With REPEAT=<n> (the changed tests) each test runs n times with no retry,
 # stopping at its first failure, a timeout included.
+# An expected failure (XCTExpectFailure) makes the step fail, however it ends:
+# with continueAfterFailure = false it ends the test on the spot, and xcodebuild
+# still calls that test passed.
 # Tests: bash scripts/ci-xctest_test.sh
 name=$1
 udid=$2
@@ -54,6 +57,17 @@ run() { # run <output name> <arguments...>
 # they stay in the simulator's log.
 plutil -replace SheepdogUITests.UITargetAppEnvironmentVariables.OS_ACTIVITY_DT_MODE -string NO "$XCTESTRUN" ||
   { echo "::error::cannot set OS_ACTIVITY_DT_MODE in $XCTESTRUN"; exit 1; }
+unfinished() { # the last word of every way out below
+  ended=$?
+  tests=$(sed -nE 's/^.*Expected failure in -\[([^]]+)\]: .*/\1/p' "$RESULTS/$name.log" "$RESULTS/$name".*.log 2>/dev/null | sort -u)
+  [ -n "$tests" ] || exit "$ended"
+  echo "$tests" | while read -r t; do
+    echo "::error title=Expected failure::$t recorded an expected failure, which can end a test early and still call it passed"
+  done
+  [ "$ended" -ne 0 ] || ended=1
+  exit "$ended"
+}
+trap unfinished EXIT
 status=0
 run "$name" "$@" || status=$?
 runner_error=$(grep -oE -m1 "never finished bootstrapping|failed to initialize for UI testing|Failed to install or launch the test runner" "$log" | head -n 1)

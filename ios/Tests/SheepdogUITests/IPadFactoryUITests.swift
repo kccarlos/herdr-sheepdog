@@ -5,7 +5,7 @@ import XCTest
 /// the board with list + graph side by side, tapping a graph node to open
 /// `FactoryTaskView`, D12 remote computer board without moving voice, empty and
 /// error states with plain fix text, and VoiceOver labels via identifiers only.
-final class IPadFactoryUITests: XCTestCase {
+final class IPadFactoryUITests: UITestCase {
     private let environment = ProcessInfo.processInfo.environment
 
     override func setUpWithError() throws {

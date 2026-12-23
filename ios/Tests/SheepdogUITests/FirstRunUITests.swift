@@ -5,7 +5,7 @@ import XCTest
 /// failure says the plain fix with a link to it. Needs no daemon checkout
 /// (a closed port, or `StubDaemon` inside the test runner), so it runs on
 /// Xcode Cloud too.
-final class FirstRunUITests: XCTestCase {
+final class FirstRunUITests: UITestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
     }

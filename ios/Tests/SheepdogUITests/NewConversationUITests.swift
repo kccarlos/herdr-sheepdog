@@ -8,7 +8,7 @@ import XCTest
 /// Needs the fixture daemon on 127.0.0.1:7799 (`--voice=off`, empty
 /// config), and runs against its real `POST /api/conversation/reset`: the
 /// divider comes from the daemon's own `conversation.reset` notice.
-final class NewConversationUITests: XCTestCase {
+final class NewConversationUITests: UITestCase {
     private let daemon = "http://\(Fixture.host)"
 
     override func setUpWithError() throws {

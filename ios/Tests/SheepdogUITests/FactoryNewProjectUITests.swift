@@ -2,7 +2,7 @@ import XCTest
 
 /// **+ ▸ New factory project** against `StubDaemon`: a folder and a sentence, the checks that run by
 /// themselves and show only what fails, Start, and the empty and error states.
-final class FactoryNewProjectUITests: XCTestCase {
+final class FactoryNewProjectUITests: UITestCase {
     override func setUpWithError() throws { continueAfterFailure = false }
 
     private func launch(host: String) -> XCUIApplication {

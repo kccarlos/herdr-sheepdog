@@ -10,7 +10,7 @@ import XCTest
 /// Each screen lands as `ui-<screen>-<suffix>.png`. The appearance and the
 /// text size are the simulator's (`xcrun simctl ui <id> appearance dark`,
 /// `xcrun simctl ui <id> content_size accessibility-extra-large`).
-final class RedesignShotsUITests: XCTestCase {
+final class RedesignShotsUITests: UITestCase {
     private let environment = ProcessInfo.processInfo.environment
     private var directory: String? { environment["SHEEPDOG_REDESIGN_SHOTS"] }
     private var suffix: String { environment["SHEEPDOG_SHOTS_SUFFIX"] ?? "light" }

@@ -6,7 +6,7 @@ import XCTest
 /// `TEST_RUNNER_SHEEPDOG_IPAD_SHOTS=<dir>` also saves screenshots there as
 /// `ipad-<screen>-<suffix>.png` (`TEST_RUNNER_SHEEPDOG_SHOTS_SUFFIX`, light
 /// by default). The appearance and text size are the simulator's.
-final class IPadUITests: XCTestCase {
+final class IPadUITests: UITestCase {
     private let environment = ProcessInfo.processInfo.environment
     private var windowedCleanup: (() -> Void)?
 

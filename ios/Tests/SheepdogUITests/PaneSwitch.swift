@@ -10,19 +10,21 @@ extension XCUIElement {
         // between the two fails the test ("no matches found").
         guard let frame = try? snapshot().frame else { return false }
         guard frame.minX.isFinite, frame.minY.isFinite, !frame.isEmpty else { return false }
-        // A finite frame can still have no activation point (an element laid
-        // out beside the visible pane, or between two layouts), and
-        // `isHittable` then records "Failed to determine hittability" as a
-        // failure, which stops a test with `continueAfterFailure = false`
-        // at once. Here that means "not tappable yet".
-        var hittable = false
-        let options = XCTExpectedFailure.Options()
-        options.isStrict = false
-        options.issueMatcher = { $0.compactDescription.contains("determine hittability") }
-        XCTExpectFailure("an element without an activation point is not tappable", options: options) {
-            hittable = isHittable
+        // A finite frame on screen can still have no activation point: a menu
+        // item 0.2 s later, while the menu opens. `isHittable` then records a
+        // failure; here that means "not tappable yet" (UITestCase).
+        return UITestCase.hitTest { isHittable }
+    }
+
+    /// Waits until the element can be tapped. One look decides: a second one can
+    /// find a menu item that still moves without its hit point again.
+    func waitUntilTappable(timeout: TimeInterval) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while true {
+            if isTappable { return true }
+            guard Date() < deadline else { return false }
+            usleep(150_000)
         }
-        return hittable
     }
 }
 
@@ -133,9 +135,7 @@ extension XCTestCase {
     /// lands on nothing.
     func tapWhenTappable(_ element: XCUIElement, _ what: String, timeout: TimeInterval = 10, file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertTrue(element.waitForExistence(timeout: timeout), "\(what) never appeared", file: file, line: line)
-        let deadline = Date().addingTimeInterval(timeout)
-        while !element.isTappable, Date() < deadline { usleep(150_000) }
-        XCTAssertTrue(element.isTappable, "\(what) never became tappable", file: file, line: line)
+        XCTAssertTrue(element.waitUntilTappable(timeout: timeout), "\(what) never became tappable", file: file, line: line)
         element.tap()
     }
 

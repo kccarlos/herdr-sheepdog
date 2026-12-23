@@ -10,7 +10,7 @@ import XCTest
 /// - SHEEPDOG_SCREEN_TEST_NO_SIGNIN=1: the sign-in page must never show;
 /// - SHEEPDOG_SCREEN_TEST_WITHIN: seconds from this run's launch to a picture or the asleep note.
 /// Every wait is for an element or a log line, never a sleep.
-final class ScreenStandardUITests: XCTestCase {
+final class ScreenStandardUITests: UITestCase {
     private let app = XCUIApplication()
     private let env = ProcessInfo.processInfo.environment
     private var log: XCUIElement { app.staticTexts["screen.test.log"] }
