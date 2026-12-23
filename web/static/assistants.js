@@ -27,7 +27,7 @@ const KNOWN = {
   muse: {
     name: 'Muse', call: 'Meta Muse', note: 'by Meta', app: true,
     plan: '',
-    steps: ['Press <b>Continue</b>, then copy the words for Muse and send them in a chat.', 'On the card in the chat press <b>Connect</b>, then <b>Continue</b>. Copy the <b>Client ID</b> from the page and press <b>Add</b>.', 'A sign-in page opens. ' + LOOK],
+    steps: ['Press <b>Continue</b>, then copy the words for Muse and send them in a chat.', 'On the card in the chat press <b>Connect</b>, then <b>Continue</b>. Copy the <b>Client ID</b> from the page and press <b>Add</b>.', 'A sign-in page opens. ' + LOOK, 'When Muse asks to share information, press <b>Always allow this site</b>, or its own later checks wait for you. The page says what this covers.'],
     late: 'In Muse, press Connect, then add the Client ID',
   },
 };

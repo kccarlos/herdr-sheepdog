@@ -4,7 +4,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { AuthorizationError, CimdFetchError, OAuthAuthorizationServer, OAuthResourceServer } from "@cloudflare/workers-oauth-provider";
 import { Link, MAX_ANSWER } from "./link";
-import { addressPage, allowPage, refuse, startPage, type Refusal, type Step } from "./pages";
+import { addressPage, allowPage, refuse, SIGN_IN, startPage, type Refusal, type Step } from "./pages";
 import { Store } from "./store";
 import TOOLS from "./tools.json";
 
@@ -58,6 +58,7 @@ const ASSISTANTS: Record<Assistant, Known> = {
     add: (_, address) => [
       ["Copy this address. One press selects all of it.", address],
       ["On grok.com, no app needed: open settings, Connect Apps, and at the bottom Add a custom connector. Type Sheepdog as the Name, paste the address in Server URL and press Add MCP.\nIn the Grok Bot app: Connect apps, Add a custom connector, the Name, Remote HTTPS, then the address. It may sign in through www.cursor.com."],
+      SIGN_IN,
     ],
   },
   muse: {
@@ -71,6 +72,8 @@ const ASSISTANTS: Record<Assistant, Known> = {
       ["Copy this and send it to Muse. One press selects all of it.", `Create a custom connector for the remote MCP server at ${address}, with OAuth.`],
       ["On the card in the chat press Connect, then Continue."],
       ["Copy this into Client ID and press Add.", MUSE_ID],
+      SIGN_IN,
+      [`When Muse asks to share information with ${new URL(address).host}, press Always allow this site. Otherwise it asks each time, and its own later checks wait for you. This allows the whole site with its subdomains, not only Sheepdog's address.`],
     ],
   },
 };
