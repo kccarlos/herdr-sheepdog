@@ -120,6 +120,8 @@ your committed changes with `python3 scripts/testgate.py waits origin/main` (or
   clear it.
 - An app launch that timed out before any test code ran is the runner's fault and
   only a warning.
+- A test that failed and never passed in a later try (its retry was skipped) fails
+  its test job (`ci-xctest.sh`), although xcodebuild calls such a run succeeded.
 - `IOS_RETRY_GATE: all` in `ios.yml` would fail every retry pass. `changed` is
   temporary, until the known flaky tests are fixed.
 - Every marker a PR adds is listed in the job summary, so no exemption is silent.
