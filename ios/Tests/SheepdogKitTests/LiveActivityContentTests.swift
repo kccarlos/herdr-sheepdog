@@ -252,6 +252,10 @@ final class LiveActivityContentTests: XCTestCase {
         let content = try JSONDecoder().decode(LiveActivityContent.self, from: Data(pushed.utf8))
         XCTAssertEqual(content.phase, .away)
         XCTAssertEqual(content.title, "Not listening")
+        XCTAssertFalse(content.waitingOnly, "a voice session's banner, or a daemon that does not say: the buttons stay")
+        let waiting = try JSONDecoder().decode(LiveActivityContent.self, from: Data(pushed.replacingOccurrences(of: #""muted":false"#, with: #""waiting_only":true"#).utf8))
+        XCTAssertTrue(waiting.waitingOnly)
+        XCTAssertEqual(waiting.title, "Waiting for you")
         XCTAssertEqual(content.rows, [])
         XCTAssertNotNil(content.sealed)
 
@@ -266,6 +270,38 @@ final class LiveActivityContentTests: XCTestCase {
         XCTAssertEqual(content.opened(key: nil), content)
         XCTAssertEqual(content.opened(key: Data(repeating: 7, count: 32)), content)
         XCTAssertEqual(content.visibleRows(slots: 3).more, 2)
+    }
+
+    // MARK: - The banner without a voice session
+
+    func testTheWaitingBannerSaysWhoWaitsAndNothingAboutAVoice() {
+        let waiting = LiveActivityContent.waitingBanner(agents: [agent("a", .blocked), agent("b", .working)], questions: [question("p-a", "Run it?")])
+        XCTAssertEqual(waiting.phase, .away, "what the daemon pushes, so the next push changes nothing")
+        XCTAssertTrue(waiting.waitingOnly)
+        XCTAssertEqual(waiting.rows.map(\.question), ["Run it?"])
+        XCTAssertEqual(waiting.title, "Waiting for you")
+        XCTAssertEqual(waiting.accessibilityLabel(voiceName: "Sheepdog"), "Sheepdog. 1 agent waiting for an answer. 1 working, 0 done")
+        XCTAssertEqual(waiting.islandCenterTitle(isStale: true), "May be out of date")
+        XCTAssertFalse(waiting.compactAccessibilityLabel(isStale: true).contains("voice session"))
+        // A voice banner of an app that is away, with nobody waiting.
+        XCTAssertEqual(LiveActivityContent(phase: .away).title, "Not listening")
+        XCTAssertEqual(LiveActivityContent(phase: .away).islandCenterTitle(isStale: true), LiveActivityContent.staleTitle)
+    }
+
+    func testKeepsTheNewestBannerThatShowsWhoWaits() {
+        let voice = LiveActivityContent(phase: .listening, waiting: 1)
+        var away = LiveActivityContent(phase: .away, waiting: 1)
+        XCTAssertNil(LiveActivityContent.bannerToKeep([(voice, t0), (away, t0)]), "left by a voice session")
+        away.waitingOnly = true
+        XCTAssertEqual(LiveActivityContent.bannerToKeep([(voice, t0 + 9), (away, t0), (away, t0 + 5), (away, nil)]), 2)
+    }
+
+    /// The daemon ends the banner when only muted spaces wait; so does the app.
+    func testNobodyWaitsWhenOnlyAMutedSpaceDoes() {
+        var muted = agent("a", .blocked)
+        muted.attention = AgentAttention(group: .needsYou, muted: true)
+        XCTAssertEqual(LiveActivityContent.waitingBanner(agents: [muted], questions: []).waiting, 0)
+        XCTAssertEqual(LiveActivityContent.waitingBanner(agents: [muted, agent("b", .blocked)], questions: []).waiting, 2)
     }
 
     func testRefreshComesWellBeforeStale() {

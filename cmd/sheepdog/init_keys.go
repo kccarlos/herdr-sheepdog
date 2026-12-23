@@ -65,16 +65,19 @@ func initAskKey(ctx context.Context, k initKey, existing map[string]string, in *
 			return have, nil
 		}
 	}
+	unchecked := "" // the key the network kept from being checked
 	for attempt := 0; attempt < 3; attempt++ {
 		label := k.label
-		if k.optional {
+		if unchecked != "" {
+			label += " (Enter to check the same key again)"
+		} else if k.optional {
 			label += " (optional for a local server; Enter to skip)"
 		}
 		v, err := in.secret(label)
 		if err != nil {
 			return "", err
 		}
-		if v == "" {
+		if v = onboard.OrDefault(v, unchecked); v == "" {
 			if k.optional {
 				return "", nil
 			}
@@ -89,14 +92,32 @@ func initAskKey(ctx context.Context, k initKey, existing map[string]string, in *
 			fprintln(out, "  "+r.Line())
 			return v, nil
 		}
-		fprintln(out, "  "+r.Line())
+		if r.Problem != onboard.KeyUnreachable {
+			unchecked = ""
+			fprintln(out, "  "+r.Line())
+			continue
+		}
+		unchecked = v
+		what, _, _ := strings.Cut(r.Detail, ":")
+		fprintln(out, "  "+what+". That is the network, not your key.")
+		yes, err := in.yesNo("Save the key without checking it, and go on?", true)
+		if err != nil {
+			return "", err
+		}
+		if yes {
+			fprintln(out, "  Not checked. When the network works, run: sheepdog doctor")
+			return v, nil
+		}
 	}
-	return "", fmt.Errorf("%s: no valid key after 3 tries; nothing written", k.env)
+	if unchecked != "" {
+		return "", fmt.Errorf("%s: the network did not answer, so the key was not checked and nothing was saved. When the network works, run sheepdog setup again", k.env)
+	}
+	return "", fmt.Errorf("%s: no working key after 3 tries, so nothing was saved. Get a key at the address above, then run sheepdog setup again", k.env)
 }
 
 // resultOf is a check as a doctor-style result.
 func resultOf(c onboard.Check) onboard.Result {
-	r := onboard.Result{Name: c.Name, Detail: c.Detail, Fix: c.Fix}
+	r := onboard.Result{Name: c.Name, Detail: c.Detail, Fix: c.Fix, Problem: c.Problem}
 	switch c.Status {
 	case "ok":
 		r.Status = onboard.OK

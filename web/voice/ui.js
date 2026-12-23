@@ -10,7 +10,7 @@ const $ = (id) => document.getElementById(id);
 const SETTLE_MS = 700; // a tap or key this soon was meant for what was there before
 const REDRAW_TICKS = 300; // of 100 ms: "6 min" becomes "7 min"
 
-export function createUI({ state, approvals, openCard, say, loadOlder, retry }) {
+export function createUI({ state, approvals, openCard, say, loadOlder, retry, plans }) {
   const wide = window.matchMedia?.('(min-width: 720px)') || { matches: false };
   let picked = ''; // the question on the screen stays there until the user turns to another
   let shown = null; // that question, while its options can be pressed
@@ -48,8 +48,8 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry }) 
   /** What the number keys answer: the card on the screen, if it has options. */
   const cards = () => approvals.cards(state.appState).filter((c) => c.pending.id === shown?.id);
 
-  /** The question on the screen has just changed under the finger. */
-  const tooSoon = (e) => e.timeStamp - seenAt < SETTLE_MS;
+  /** The question on the screen, or what changed at another time, has just changed under the finger. */
+  const tooSoon = (e, at = seenAt) => e.timeStamp - at < SETTLE_MS;
 
   /** Says something to a screen reader, when it is free. */
   function tell(text) {
@@ -142,10 +142,11 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry }) 
     let read = [];
     put($('msgs'), () => conversationList(read = rows(), { thinking: waiting() && !speaking() && !state.offline && !read.some((r) => r.late), older: Boolean(state.older), steps: state.offline ? [] : nextSteps(state.items, liveLines(), state.activity) }));
     toEnd();
-    put($('rest'), () => {
+    const fresh = put($('rest'), () => {
       read = read.length ? read : rows();
-      return state.offline && !app ? '' : nowList({ app, host: state.host || undefined, local: !$('settings-link').hidden, asked: all.map((c) => c.pending), last: read.filter((r) => r.k !== 'day').at(-1), others: wide.matches ? otherQuestions(list.filter((c) => c.phase === 'open')) : '' });
+      return state.offline && !app ? '' : nowList({ app, host: state.host || undefined, local: !$('settings-link').hidden, asked: all.map((c) => c.pending), last: read.filter((r) => r.k !== 'day').at(-1), others: (wide.matches ? otherQuestions(list.filter((c) => c.phase === 'open')) : '') + (plans()?.rows() || '') }) + (plans()?.invite() || '');
     });
+    if (fresh) plans()?.drawn();
     paintLink();
     keepFocus(had);
     tellNews(card);

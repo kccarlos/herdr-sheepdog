@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
+import { setTimeout as wait } from 'node:timers/promises';
 
 registerHooks({ resolve: (s, c, next) => next(s.startsWith('/static/') ? new URL('..' + s, import.meta.url).href : s, c) });
 
@@ -39,7 +40,9 @@ async function boot(t, origin, { saved = true, questions = 1, turn = [200, { rep
     if (url.startsWith('/api/conversation')) return reply(200, { items: net.items || [], next_before: net.before });
     if (url.startsWith('/api/events')) return reply(200, net.events || []);
     if (url === '/api/feedback') return (net.marks ||= []).push(JSON.parse(init.body)), reply(200, {});
-    if (url === '/api/state') return reply(200, { ...net.app, questions: [...asked], voice: { mode: 'gemini', client: { platform: 'ios' }, ...net.voice } });
+    if (url === '/api/state') return reply(200, { questions: [...asked], voice: { mode: 'gemini', client: { platform: 'ios' }, ...net.voice }, ...net.app });
+    if (net.plans && url === '/api/plans') return reply(200, { plans: net.plans });
+    if (url === '/api/assistants') return reply(503, { code: 'off' });
     if (url === '/api/hello') return reply(200, { computer: { id: 'D1' } });
     if (url === '/api/auth/challenge') return reply(200, { daemon_id: 'D1', nonce: 'n' });
     if (url === '/api/auth/session') return session = true, reply(200, {});
@@ -199,6 +202,50 @@ test('words sent to a computer that fell silent can be sent again, and are not t
   page.click({ retry: page.els.msgs.innerHTML.match(/data-retry="(\d+)"/)[1] });
   await page.until(() => page.state.asking === 0);
   assert.deepEqual([page.keys.length, new Set(page.keys).size], [2, 1]);
+});
+
+test('a plan that arrives is read at once', async (t) => {
+  const page = await boot(t, HERE);
+  await page.settled();
+  const reads = () => page.calls.filter((u) => u === '/api/plans').length;
+  const before = reads();
+  page.net.EventSource.on.log({ data: JSON.stringify({ type: 'web.plan', payload: { action: 'propose' } }) });
+  await page.settled();
+  assert.equal(reads(), before + 1);
+});
+
+test('waiting plans and the invitation are on the first screen; an open plan ends with the pairing and holds back a reload', async (t) => {
+  const page = await boot(t, HERE, { questions: 0 });
+  const again = async () => { page.look(); page.net.EventSource.on.open(); await page.settled(); };
+  const rest = () => page.els.rest.innerHTML;
+  page.net.app = { version: 'v1', mcp_invite: true, agents: [{ name: 'a', state: 'idle', last_result: {} }] };
+  page.net.plans = [];
+  await again();
+  assert.match(rest(), /Add Sheepdog to Claude Code/);
+  const picture = new Set();
+  page.els.rest.querySelector = () => ({ classList: picture });
+  page.els.rest.on.animationstart({ target: { closest: () => true } });
+  page.net.plans = [{ id: 'p1', title: 'Dark theme', source: 'claude.ai', folder_name: 'webapp', state: 'waiting' }];
+  await again();
+  assert.match(rest(), /data-plan="p1".*Dark theme/);
+  assert.doesNotMatch(rest(), /Add Sheepdog/);
+  assert.ok(picture.has('pm-still'), 'a redraw plays the picture again');
+
+  let reloads = 0;
+  location.reload = () => { reloads++; };
+  const dialog = page.els['plan-dialog'];
+  const closed = new Promise((done) => { dialog.close = () => { dialog.open = false; dialog.on.close(); done(); }; });
+  dialog.open = true;
+  page.net.app = { ...page.net.app, version: 'v2' };
+  await again();
+  page.net.tick();
+  assert.equal(reloads, 0, 'the page reloads under the plan being read');
+  page.net.refuses = true;
+  page.look();
+  const limit = new AbortController();
+  t.after(() => limit.abort());
+  await Promise.race([closed, wait(5000, null, { signal: limit.signal })]); // the limit only ends a page that never closes it
+  assert.equal(dialog.open, false, 'the plan stays in sight after this browser was removed');
 });
 
 test('a microphone that comes after its call ended is closed at once', async (t) => {
