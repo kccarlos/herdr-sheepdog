@@ -144,6 +144,8 @@ func TestKeysStatusMessages(t *testing.T) {
 // TestSetupAfterStopKeepsTheVoiceEndToEnd: the daemon that had a voice is
 // stopped, and setup runs where its key is not seen: it saves no "no voice".
 // A computer that never had a key still starts without a voice.
+//
+// slow: builds and links the real CLI (over 2 s of its time); start, stop and setup are real processes, because start is what hands the key over.
 func TestSetupAfterStopKeepsTheVoiceEndToEnd(t *testing.T) {
 	if testing.Short() {
 		t.Skip("builds the binary")
