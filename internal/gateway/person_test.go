@@ -267,12 +267,14 @@ func TestTheRequestEndsOnBothClocks(t *testing.T) {
 	})
 }
 
-// A page shows what the state offers, so each must be one of sites, and Claude must be there.
+// A page shows what the state offers: the three that are open, and none without a name and a host.
 func TestWhatIsOfferedOpens(t *testing.T) {
 	in(t, book{}, func(w *world) {
 		shown := w.l.State().Offers
-		if !slices.Contains(shown, "claude") {
-			t.Errorf("the page is offered %v", shown)
+		for _, id := range []string{"claude", "grok", "muse"} {
+			if !slices.Contains(shown, id) {
+				t.Errorf("the page is offered %v, not %s", shown, id)
+			}
 		}
 		for _, id := range shown {
 			if sites[id].name == "" {

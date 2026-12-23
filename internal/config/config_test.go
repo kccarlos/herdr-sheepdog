@@ -794,6 +794,11 @@ func TestAssistantsGatewayURL(t *testing.T) {
 	if err != nil || cfg.Assistants.GatewayURL != "https://gateway.example" || !strings.Contains(cfg.String(), "assistants.gateway_url=https://gateway.example") || Default().Assistants.GatewayURL != DefaultGatewayURL {
 		t.Errorf("from file: %+v, %v", cfg.Assistants, err)
 	}
+	off := filepath.Join(t.TempDir(), "off.toml")
+	_ = os.WriteFile(off, []byte("[assistants]\ngateway_url = \"\"\n"), 0o600)
+	if cfg, err := load(off, noEnv); err != nil || cfg.Assistants.GatewayURL != "" {
+		t.Errorf("an empty address does not turn it off: %+v, %v", cfg.Assistants, err)
+	}
 	for url, ok := range map[string]bool{"": true, "https://mine.example/": true, "http://mine.example": false, "mine.example": false, "https://mine.example/path": false,
 		"https://mine.example?x=1": false, "https://mine.example#": false, "https://:443": false, "https://mine.example ": false, "https://me:a@hunter2" + "@mine.example": false, "https://me:hunter2/%zz" + "@mine.example": false} {
 		cfg, err := load(path, envFrom(map[string]string{"SHEEPDOG_ASSISTANTS_GATEWAY_URL": url}))
@@ -825,7 +830,7 @@ func TestDefaultGatewayIsTheSharedOne(t *testing.T) {
 	if err != nil || len(s.Routes) != 1 || s.Vars.Host == "" || s.Routes[0].Pattern != s.Vars.Host {
 		t.Fatalf("gateway/wrangler.toml [env.shared]: %+v, %v: want one host, in routes and in PUBLIC_HOST", s, err)
 	}
-	if DefaultGatewayURL != "" && DefaultGatewayURL != "https://"+s.Vars.Host {
+	if DefaultGatewayURL != "https://"+s.Vars.Host {
 		t.Errorf("DefaultGatewayURL = %q, the shared gateway answers on %q", DefaultGatewayURL, s.Vars.Host)
 	}
 }

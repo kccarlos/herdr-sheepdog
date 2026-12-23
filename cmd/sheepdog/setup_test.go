@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -40,6 +41,14 @@ func TestMain(m *testing.M) {
 			panic("a test probed " + addr + ", the port a live sheepdog listens on: give its config a closed port")
 		}
 		return (&net.Dialer{Timeout: 500 * time.Millisecond}).DialContext(ctx, network, addr)
+	}
+	web := http.DefaultTransport.(*http.Transport)
+	dial := web.DialContext
+	web.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		if host, _, _ := net.SplitHostPort(addr); host == config.GatewayHost(config.DefaultGatewayURL) {
+			panic("a test dialled the shared gateway, the default: set SHEEPDOG_ASSISTANTS_GATEWAY_URL to nothing")
+		}
+		return dial(ctx, network, addr)
 	}
 	configEnvPath = func() string { return "" }
 	daemonRestartWait = 0 // tests that call a closed port fail at once; postjson_retry_test.go sets its own
