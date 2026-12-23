@@ -53,6 +53,12 @@ is done. On a wide window the conversation is beside it.
   two seconds, with keys under it; they are off while it cannot be read. With
   herdr-core it has no colours. What you type goes to that agent. The menu pins,
   renames, stops or closes it.
+- **Start a plan** that [Claude Code or your AI personal assistant](commands.md#hand-over-a-plan)
+  handed over: open it under **A plan for you**, read it, pick how to run it and
+  press **Start**, or **Decline**. A browser on this computer must be paired for
+  that: the page says where to get the code. To connect one, choose **Claude
+  Code** or **AI personal assistants** in the menu of the conversation (only on
+  this computer).
 - **Talk:** press **Talk** and allow the microphone. Then ask: "what's going
   on?" The call goes on while you look at other screens. Its strip at the
   bottom has mute and end; tap the circle to stop the voice talking.

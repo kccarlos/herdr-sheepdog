@@ -44,7 +44,9 @@ async function boot(t, origin, { saved = true, questions = 1, turn = [200, { rep
     if (url.startsWith('/api/conversation')) return reply(200, { items: net.items || [], next_before: net.before });
     if (url.startsWith('/api/events')) return reply(200, net.events || []);
     if (url === '/api/feedback') return (net.marks ||= []).push(JSON.parse(init.body)), reply(200, {});
-    if (url === '/api/state') return reply(200, { questions: [...asked], agents: net.agents, voice: { mode: 'gemini', client: { platform: 'ios' } } });
+    if (url === '/api/state') return reply(200, { questions: [...asked], agents: net.agents, voice: { mode: 'gemini', client: { platform: 'ios' } }, ...net.app });
+    if (net.plans && url === '/api/plans') return reply(200, { plans: net.plans });
+    if (url === '/api/assistants') return reply(503, { code: 'off' });
     if (url === '/api/hello') return reply(200, { computer: { id: 'D1' } });
     if (url === '/api/auth/challenge') return reply(200, { daemon_id: 'D1', nonce: 'n' });
     if (url === '/api/auth/session') return session = true, reply(200, {});
@@ -201,6 +203,43 @@ test('words sent to a computer that fell silent can be sent again, and are not t
   page.click({ retry: page.els.msgs.innerHTML.match(/data-retry="(\d+)"/)[1] });
   await page.until(() => page.state.asking === 0);
   assert.deepEqual([page.keys.length, new Set(page.keys).size], [2, 1]);
+});
+
+test('a plan that arrives is read at once', async (t) => {
+  const page = await boot(t, HERE);
+  await page.settled();
+  const reads = () => page.calls.filter((u) => u === '/api/plans').length;
+  const before = reads();
+  page.net.EventSource.on.log({ data: JSON.stringify({ type: 'web.plan', payload: { action: 'propose' } }) });
+  await page.settled();
+  assert.equal(reads(), before + 1);
+});
+
+test('waiting plans and the invitation are on the first screen; an open plan ends with the pairing and holds back a reload', async (t) => {
+  const page = await boot(t, HERE, { questions: 0 });
+  const again = async () => { page.look(); page.net.EventSource.on.open(); await page.settled(); };
+  const rest = () => page.els.rest.innerHTML;
+  page.net.app = { version: 'v1', mcp_invite: true, agents: [{ name: 'a', state: 'idle', last_result: {} }] };
+  page.net.plans = [];
+  await again();
+  assert.match(rest(), /Add Sheepdog to Claude Code/);
+  page.net.plans = [{ id: 'p1', title: 'Dark theme', source: 'claude.ai', folder_name: 'webapp', state: 'waiting' }];
+  await again();
+  assert.match(rest(), /data-plan="p1".*Dark theme/);
+  assert.doesNotMatch(rest(), /Add Sheepdog/);
+
+  let reloads = 0;
+  location.reload = () => { reloads++; };
+  const dialog = page.els['plan-dialog'];
+  const closed = new Promise((done) => { dialog.close = () => { dialog.open = false; dialog.on.close(); done(); }; });
+  dialog.open = true;
+  page.net.app = { ...page.net.app, version: 'v2' };
+  await again();
+  page.net.tick();
+  assert.equal(reloads, 0, 'the page reloads under the plan being read');
+  page.net.refuses = true;
+  page.look();
+  await closed; // else the plan stays in sight after this browser was removed
 });
 
 test('a microphone that comes after its call ended is closed at once', async (t) => {
@@ -607,6 +646,48 @@ test('keys and words go to an agent one after the other, and nothing goes after 
   assert.match(page.els.error.textContent, /Someone types there.*not sent either/);
 });
 
+test('after a lost key the next tap waits for a picture asked for after the loss', async (t) => {
+  const page = await atTerminal(t);
+  const tap = async () => { page.click({ key: 'enter' }); await page.settled(); return page.inputs().length; };
+  const free = page.hold();
+  page.net.slow = [];
+  await page.wait(2001); // this read was asked for before the loss
+  const early = page.net.slow;
+  page.click({ key: 'down' });
+  await page.settled();
+  free.pop()(false);
+  await page.settled();
+  assert.deepEqual([page.els['agent-keys'].disabled, await tap()], [true, 1]);
+  await page.wait(1000);
+  page.net.slow = null;
+  for (const go of early) go();
+  await page.settled();
+  assert.equal(await tap(), 1); // the picture from before shows too little
+  await page.wait(0);
+  page.net.tick();
+  assert.deepEqual([page.els['agent-keys'].disabled, await tap()], [false, 2]);
+  free.pop()(false);
+  await page.settled();
+  await page.wait(999); // the new picture is here, the finger is still in its rhythm
+  assert.equal(await tap(), 2);
+  await page.wait(1);
+  assert.equal(await tap(), 3);
+});
+
+test('an update does not reload the page under the question whether to stop an agent', async (t) => {
+  const page = await agentPage(t);
+  let reloads = 0;
+  location.reload = () => { reloads++; };
+  const look = async (version) => { page.net.app = { version }; page.look(); page.net.EventSource.on.open(); await page.settled(); page.net.tick(); };
+  await look('v1');
+  page.els['agent-ask'].open = true;
+  await look('v2');
+  assert.equal(reloads, 0);
+  page.els['agent-ask'].open = false;
+  await look('v2');
+  assert.equal(reloads, 1);
+});
+
 test('what waits for its turn is not sent after the page was left, or after seconds', async (t) => {
   const page = await atTerminal(t);
   const free = page.hold();
@@ -624,6 +705,7 @@ test('what waits for its turn is not sent after the page was left, or after seco
   page.click({ key: 'enter' });
   await page.wait(5001);
   assert.match(page.els.error.textContent, /takes too long/);
+  page.click({ key: 'enter' }); // chosen on a picture without the key that was dropped
   free.pop()();
   await page.settled();
   assert.deepEqual(page.inputs(), ['m:pay down', 'm:pay down']);

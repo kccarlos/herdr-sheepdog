@@ -455,6 +455,9 @@ func balanceOf(ctx context.Context, ep Endpoints, c Compat) (Result, bool) {
 // HerdrInstallHint is the one-line fix when herdr-tui is missing.
 const HerdrInstallHint = "install herdr-tui from https://github.com/herdrdev/herdr/releases and start it with herdr, then run sheepdog doctor again"
 
+// HerdrInstall names both herdr apps, for a computer that has neither.
+const HerdrInstall = "install herdr-app (https://herdr.dev/download/) or herdr-tui (https://github.com/herdrdev/herdr)"
+
 // CheckHerdr reports whether the multiplexer herdr.backend picks
 // answers: herdr-tui's socket (and its binary on PATH), herdr-core's socket,
 // or with auto either of them.

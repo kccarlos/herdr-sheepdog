@@ -132,6 +132,7 @@ struct PlanSheet: View {
             }
         }
         .padding(14).frame(maxWidth: .infinity, alignment: .leading)
+        .clipShape(.rect(cornerRadius: Theme.Radius.card)) // stacked accents in its words draw over nothing outside
         .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card).strokeBorder(Theme.muted))
         .accessibilityElement(children: .contain).accessibilityLabel("The plan's own words")
         if plan.isOpen { decision(card) }

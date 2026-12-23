@@ -10,6 +10,7 @@ import { put } from './screens.js';
 const $ = (id) => document.getElementById(id);
 const READ_MS = 2000, FILES = 20; // how often the terminal is read; so many files are listed
 const FRESH_MS = 5000; // so old a picture may be when a key goes out, and so long a key waits for its turn
+const PAUSE_MS = 1000; // the keys stay off this long after an error, to be seen
 const GROUPS = { needs_you: 'Needs you', working: 'Working', done: 'Done', not_running: 'Not running' };
 // What the daemon lets through (WindowKeys), with what each is called.
 const KEYS = [['esc', 'Esc'], ['tab', 'Tab'], ['up', '↑', 'Up'], ['down', '↓', 'Down'], ['enter', '↵', 'Enter'], ...'123456789'.split('').map((n) => [n, n]), ['ctrl+c', '⌃C', 'Control C, interrupts the agent']];
@@ -100,6 +101,7 @@ export function createAgent({ state, read, act, note, showError, leave, arrived 
   let readAt = 0, reading = ''; // whose terminal is being read
   let goodAt = 0; // when the picture on the screen was asked for
   let lost = 0; // how often input did not go: a picture asked for before that shows too little
+  let offTill = 0; // taps that were on their way to the finger when it failed are not meant for what comes next
   let end = true; // the terminal shows its end, and stays there
   const queues = {}; // by agent: keys and words go out one after the other
   const told = {}; // by agent: the last words, until it has them
@@ -110,7 +112,7 @@ export function createAgent({ state, read, act, note, showError, leave, arrived 
   const shows = () => id && !document.hidden && !state.offline;
 
   // A key goes only where the user sees what it will do.
-  const fresh = () => Boolean(shows() && agent() && tab === 'term' && !trouble && Date.now() - goodAt < FRESH_MS);
+  const fresh = () => Boolean(shows() && agent() && tab === 'term' && !trouble && Date.now() >= offTill && Date.now() - goodAt < FRESH_MS);
 
   /** Sends one input when its turn comes; the daemon's answer, or { error }. */
   function send(body, key) {
@@ -137,6 +139,7 @@ export function createAgent({ state, read, act, note, showError, leave, arrived 
     if (of !== id) return;
     lost++;
     goodAt = 0;
+    offTill = Date.now() + PAUSE_MS;
     $('agent-keys').disabled = true;
   }
   /** What still waits is not sent; how much that was. */

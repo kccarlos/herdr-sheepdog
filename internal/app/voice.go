@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"net"
 	"strings"
 	"time"
 
@@ -329,6 +331,14 @@ func voiceIssueText(provider string, err error, wait time.Duration, geminiNote s
 	if p := brain.AccountProblemOfErr(err); p != brain.ProblemNone {
 		al := brain.NewVoiceAlert(svc, p, geminiNote)
 		return al.Message + " Fix: " + al.Fix + "." + retry
+	}
+	// The raw dial error (an address and a socket call) is in the event log.
+	if ne := net.Error(nil); errors.As(err, &ne) || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+		who := "Google"
+		if provider == VoiceOpenAI {
+			who = "OpenAI"
+		}
+		return "The voice cannot connect: " + who + " did not answer. Check this computer's network." + retry
 	}
 	msg := err.Error()
 	if len(msg) > 200 {

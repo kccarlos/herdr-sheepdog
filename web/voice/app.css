@@ -29,7 +29,7 @@ svg.i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-widt
    with the call and the field is under them, and never changes. */
 .app { flex: 1; min-height: 0; display: grid; grid-template: minmax(max(64px, 30%), 1fr) minmax(0, auto) / minmax(0, 1fr); }
 .app[data-v=agent] { grid-template-rows: minmax(0, 1fr) auto; }
-.app[data-v=agent] #ask-chat { max-height: max(var(--h, 100dvh) * .2, var(--h, 100dvh) - 330px); } /* the keys and three lines stay above a question, the field below it */
+.app[data-v=agent] #ask-chat { max-height: max(0px, var(--h, 100dvh) - 330px); } /* the keys and three lines stay above a question, the field below it */
 .pane { display: none; grid-area: 1 / 1; flex-direction: column; min-width: 0; min-height: 0; }
 .app[data-v=now] .list, .app[data-v=chat] .chat, .app[data-v=agent] .agent { display: flex; }
 .scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-wrap: anywhere; overscroll-behavior: contain; padding: 4px 16px 20px; }
@@ -188,6 +188,38 @@ summary::-webkit-details-marker { display: none; }
 .cb.end { background: var(--danger-bg); color: var(--danger); margin-left: -3px; }
 .pill2, a.button, #auth-start, #auth-choice button, .card-head button, #btn-reload-now { display: inline-flex; align-items: center; min-height: 46px; padding: 0 18px; border-radius: 23px; font-weight: 600; background: var(--orange); color: var(--ink); flex: none; text-decoration: none; }
 .pill2.quiet, #auth-choice button, .card-head button { background: var(--card); color: var(--fg); border: 1px solid var(--edge); }
+
+/* A plan: the whole page on a phone, a third column on a wide window. */
+.plan { inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; padding: 0; border: 0; background: var(--bg); color: var(--fg); }
+.plan[open] { display: flex; flex-direction: column; }
+.plan .top { display: flex; align-items: center; padding-left: 6px; border-bottom: 1px solid var(--line); }
+#plan-title { margin: 0; }
+.plan .scroll { padding-top: 14px; overflow-wrap: anywhere; }
+.plan .scroll > * + * { margin-top: 12px; }
+.plan .words { padding: 15px; border: 1px solid var(--edge); border-radius: 20px; background: var(--card); }
+/* Combining marks in its words draw over nothing outside their own paragraph. */
+.words, .words > * { overflow: clip; contain: paint; }
+.words h3 { margin: 4px 0 8px; font: 600 1.25rem/1.3 var(--font-ui); }
+.words h4 { margin: 14px 0 4px; font: 600 1rem/1.3 var(--font-ui); }
+.words ul { margin: 0; padding-left: 1.2em; }
+.words .text { white-space: pre-wrap; }
+.plan pre { padding: 10px 12px; background: var(--code); border-radius: 10px; font-size: .875rem; white-space: pre-wrap; }
+#plan-bar, #plan-bar form { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; }
+#plan-bar { padding: 10px 16px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
+#plan-bar p, .invite > p, .pic { flex: 1 0 100%; }
+#plan-bar form { flex: 1 1 100%; min-width: 0; }
+#plan-bar input { flex: 1 1 calc(10ch + 34px); min-width: 0; min-height: 46px; padding: 0 16px; border: 1px solid var(--edge); border-radius: 23px; background: var(--card); }
+#plan-bar input:focus-visible { outline: 2px solid var(--primary-text); outline-offset: 2px; }
+#plan-bar .pill2 { flex: 1; justify-content: center; }
+.pill2:disabled { background: var(--soft); color: var(--muted); }
+.q.min b.cut { font-size: 1rem; }
+.invite { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 22px; }
+/* In sight on a short screen, over the words; -20px is the padding of .scroll. Without that in a narrow column or with large text. */
+#rest { container-type: inline-size; }
+.invite .pm { margin-block: 0; }
+.invite .acts { flex: 1 0 100%; display: flex; flex-wrap: wrap; gap: 9px; margin: 0 -15px -15px; padding: 0 15px 12px; border-radius: 0 0 19px 19px; background: var(--card); }
+@container (min-width: 20.5rem) { .invite .acts { position: sticky; bottom: -20px; } }
+@media (min-width: 720px) { .plan { left: auto; width: min(440px, 100%); border-left: 1px solid var(--line); } }
 
 #auth-gate { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; max-width: 30rem; margin: auto; padding: 24px; text-align: center; }
 #auth-gate::before { content: ""; width: 92px; height: 92px; background: url(/static/logo-color.svg) center / contain no-repeat; }

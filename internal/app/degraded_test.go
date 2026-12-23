@@ -92,7 +92,7 @@ func TestVoiceConnectFailureKeepsTheDaemonUp(t *testing.T) {
 	// and every retry flips the status to connecting again, so wait for
 	// the whole condition at once rather than for the first Problem.
 	failed := func(v stateVoiceSnapshot) bool {
-		return strings.Contains(v.Problem, "The voice cannot connect") && strings.Contains(v.Problem, "Retrying in") && !v.SetupNeeded && v.Status == "closed"
+		return strings.Contains(v.Problem, "The voice cannot connect: Google did not answer.") && !strings.Contains(v.Problem, "://") && strings.Contains(v.Problem, "Retrying in") && !v.SetupNeeded && v.Status == "closed"
 	}
 	deadline := time.Now().Add(10 * time.Second)
 	v := stateVoice(t, a.URL())
