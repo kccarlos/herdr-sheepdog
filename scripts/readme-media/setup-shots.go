@@ -193,7 +193,11 @@ func main() {
 			}
 			time.Sleep(200 * time.Millisecond)
 		}
-		log.Fatalf("timed out waiting for: %s", cond)
+		var r struct {
+			Result struct{ Result struct{ Value string } }
+		}
+		_ = json.Unmarshal(c.call(ctx, "Runtime.evaluate", map[string]any{"expression": "document.body.innerText", "returnByValue": true}), &r)
+		log.Fatalf("timed out waiting for: %s\nthe page says:\n%s", cond, r.Result.Result.Value)
 	}
 	// shot saves the elements matching sel (their union, with a margin) as name.png.
 	shot := func(name, sel string, height int) {
