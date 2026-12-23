@@ -4,7 +4,7 @@ import XCTest
 /// to that agent's own computer, never to the voice computer. Two
 /// `StubDaemon`s with an unseen, finished agent on the same pane id; no
 /// fixture daemon.
-final class RemoteCardActionsUITests: XCTestCase {
+final class RemoteCardActionsUITests: UITestCase {
     private var stubs: [StubDaemon] = []
 
     override func setUpWithError() throws {

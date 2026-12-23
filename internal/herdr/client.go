@@ -214,6 +214,42 @@ func (c *Client) ReadANSI(ctx context.Context, paneID string, source ReadSource,
 	return res.Read, err
 }
 
+// PaneSize is the size herdr's own layout gives the program in paneID, also
+// while another client has resized it: the pane without its scrollbar column
+// and, beside other panes, without its border (measured on 0.9.5).
+func (c *Client) PaneSize(ctx context.Context, paneID string) (cols, rows int, err error) {
+	type rect struct{ Width, Height int }
+	var res struct {
+		Layout struct {
+			Area   rect
+			Zoomed bool
+			Focus  string `json:"focused_pane_id"`
+			Panes  []struct {
+				ID   string `json:"pane_id"`
+				Rect rect
+			}
+		}
+	}
+	if err := c.Call(ctx, "pane.layout", map[string]any{"pane_id": paneID}, &res); err != nil {
+		return 0, 0, err
+	}
+	l := res.Layout
+	for _, p := range l.Panes {
+		if p.ID != paneID {
+			continue
+		}
+		if l.Zoomed && l.Focus == paneID {
+			p.Rect = l.Area
+		}
+		border := 0
+		if len(l.Panes) > 1 {
+			border = 2
+		}
+		return p.Rect.Width - border - 1, p.Rect.Height - border, nil
+	}
+	return 0, 0, fmt.Errorf("herdr: pane %s is not in its layout", paneID)
+}
+
 // Prompt submits text + Enter to the agent in paneID as one submission
 // (`agent.prompt`). The server refuses with ErrAgentBlocked while an
 // approval/question UI is showing; answer those with SendKeys instead.

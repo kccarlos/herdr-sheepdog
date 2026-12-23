@@ -1,5 +1,7 @@
 package push
 
+import "cmp"
+
 // The sheepdog.kind values.
 const (
 	KindApproval     = "approval"      // a pending answer-prompt action the app can answer
@@ -76,20 +78,18 @@ func (n Notification) CollapseID() string {
 	return id
 }
 
+func (n Notification) title() string { return cmp.Or(n.Agent, "Sheepdog") }
+
 func (n Notification) priority() string { return "10" }
 
 // Payload is the APNs JSON body (dev/reference/push.md).
 func (n Notification) Payload() map[string]any {
-	title := n.Agent
-	if title == "" {
-		title = "Sheepdog"
-	}
 	category := CategoryAgent
 	if n.PendingID != "" && len(n.Options) > 0 {
 		category = CategoryApproval
 	}
 	aps := map[string]any{
-		"alert":    map[string]any{"title": title, "body": n.Text},
+		"alert":    map[string]any{"title": n.title(), "body": n.Text},
 		"sound":    "default",
 		"category": category,
 	}

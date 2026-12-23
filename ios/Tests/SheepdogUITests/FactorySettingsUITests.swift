@@ -4,7 +4,7 @@ import XCTest
 /// `FactoryProjectView`, top rows & "All settings (N)" VoiceOver fold, chips & notes,
 /// stored-value problem alerts, live `factory.changed` reloads, finished projects (D11),
 /// and load error / retry / empty states.
-final class FactorySettingsUITests: XCTestCase {
+final class FactorySettingsUITests: UITestCase {
     override func setUpWithError() throws { continueAfterFailure = false }
 
     func launch(host: String) -> XCUIApplication {

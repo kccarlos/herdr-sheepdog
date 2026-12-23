@@ -3,7 +3,7 @@ import XCTest
 /// The Conversation must still be anchored to its newest row after its pane
 /// is removed and reinserted. This runs against the paused offline demo so
 /// none of the scripted agents add rows while the test switches panes.
-final class ConversationPaneSwitchUITests: XCTestCase {
+final class ConversationPaneSwitchUITests: UITestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
     }
@@ -63,9 +63,7 @@ final class ConversationPaneSwitchUITests: XCTestCase {
     }
 
     private func waitUntilTappable(_ element: XCUIElement, _ what: String, timeout: TimeInterval = 10) {
-        let deadline = Date().addingTimeInterval(timeout)
-        while !element.isTappable, Date() < deadline { usleep(150_000) }
-        XCTAssertTrue(element.isTappable, "\(what) never became tappable")
+        XCTAssertTrue(element.waitUntilTappable(timeout: timeout), "\(what) never became tappable")
     }
 
     private func showConversationPane(_ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {

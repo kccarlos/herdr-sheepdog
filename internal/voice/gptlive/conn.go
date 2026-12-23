@@ -38,6 +38,9 @@ type HTTPError struct {
 }
 
 func (e *HTTPError) Error() string {
+	if e.Status == http.StatusUnauthorized {
+		return "gptlive: OpenAI rejected the key (HTTP 401): check your OpenAI key"
+	}
 	return fmt.Sprintf("gptlive: handshake: HTTP %d: %v", e.Status, e.Err)
 }
 func (e *HTTPError) Unwrap() error { return e.Err }

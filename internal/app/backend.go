@@ -62,6 +62,7 @@ func hcTerm(core *herdrcore.Backend, roots []string) *web.TermDeps {
 	return &web.TermDeps{
 		Check:        core.TermReady,
 		Off:          hcTermOff,
+		Size:         core.PaneSize,
 		Shells:       shellHost(core),
 		ProjectRoots: roots,
 		Start: func(ctx context.Context, o herdr.BridgeOptions) (web.TermBridge, error) {

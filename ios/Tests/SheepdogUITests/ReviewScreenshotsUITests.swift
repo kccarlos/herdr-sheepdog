@@ -8,7 +8,7 @@ import XCTest
 ///       TEST_RUNNER_SHEEPDOG_SHOTS=light TEST_RUNNER_SHEEPDOG_FIXTURE_PUSH_PORT=7797
 ///
 /// `SHEEPDOG_SHOTS` is the file-name prefix (light, dark, xxxl). Not in CI.
-final class ReviewScreenshotsUITests: XCTestCase {
+final class ReviewScreenshotsUITests: UITestCase {
     private let environment = ProcessInfo.processInfo.environment
     private var prefix: String { environment["SHEEPDOG_SHOTS"] ?? "" }
     private var host: String { "127.0.0.1:" + (environment["SHEEPDOG_FIXTURE_PUSH_PORT"] ?? "7797") }

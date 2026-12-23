@@ -5,7 +5,7 @@ struct FactoryTaskView: View {
     let task: FactoryTask
     var projectName = ""
     let projectState: FactoryProjectState
-    private static let decisionTime: DateFormatter = { let f = DateFormatter(); f.dateStyle = .medium; f.timeStyle = .short; f.doesRelativeDateFormatting = true; return f }()
+    private static let decisionTime: DateFormatter = { let f = DateFormatter(); f.locale = .app(); f.dateStyle = .medium; f.timeStyle = .short; f.doesRelativeDateFormatting = true; return f }()
 
     var body: some View {
         let detail = FactoryTaskDetail(task: task, projectName: projectName, projectState: projectState)

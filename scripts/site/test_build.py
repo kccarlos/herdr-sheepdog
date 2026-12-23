@@ -407,7 +407,12 @@ class ChangelogTest(unittest.TestCase):
         feed = self.read("changelog.xml")
         self.assertTrue(feed.startswith('<?xml version="1.0" encoding="utf-8"?>'))
         self.assertIn('<feed xmlns="http://www.w3.org/2005/Atom">', feed)
-        self.assertIn("<id>%schangelog/#c-show-screen</id>" % build.BASE_URL, feed)
+        # Not one named change: the feed keeps the 50 newest, so any of them drops out one day.
+        page, entries = self.read("changelog/index.html"), feed.split("<entry>")[1:]
+        self.assertTrue(entries)
+        for e in entries:
+            anchor = e.split("<id>%schangelog/#" % build.BASE_URL)[1].split("</id>")[0]
+            self.assertIn('<li id="%s">' % anchor, page)
         import xml.dom.minidom
         xml.dom.minidom.parseString(feed.encode())
 

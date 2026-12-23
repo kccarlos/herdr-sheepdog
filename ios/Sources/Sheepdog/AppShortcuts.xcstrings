@@ -1,0 +1,42 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "Talk to ${applicationName}": {
+      "localizations": {
+        "en": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "Talk to ${applicationName}",
+              "Start ${applicationName}",
+              "Open ${applicationName} and listen"
+            ]
+          }
+        },
+        "zh-Hans": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "跟 ${applicationName} 说话",
+              "打开 ${applicationName} 语音",
+              "跟 ${applicationName} 聊聊",
+              "让 ${applicationName} 听我说"
+            ]
+          }
+        },
+        "zh-Hant": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "跟 ${applicationName} 說話",
+              "開啟 ${applicationName} 語音",
+              "跟 ${applicationName} 聊聊",
+              "讓 ${applicationName} 聽我說"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

@@ -11,7 +11,7 @@ import XCTest
 /// sound: the player logs its counts only when it stops, so there is no lasting
 /// state to wait for. The Mac streams frames even in silence, so the counts
 /// prove the stream, not what you hear.
-final class ScreenSoundUITests: XCTestCase {
+final class ScreenSoundUITests: UITestCase {
     private let app = XCUIApplication()
     private let env = ProcessInfo.processInfo.environment
     private var badge: XCUIElement { app.buttons["screen.badge"] }

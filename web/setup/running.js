@@ -76,15 +76,17 @@ export function loginRow(svc) {
 
 // checksRow is the Checks row and its list. r: /api/setup/checks, undefined
 // before the first answer, null when sheepdog did not answer. open: a check
-// failed that the page does not already show above.
+// failed that the page does not already show above. The voice is not tried by
+// the checks: what the daemon says about its own connection counts.
 export function checksRow(r, s) {
   if (r === undefined) return { line: 'Checking…', fail: [], warn: [], ok: [], open: false };
   const alerts = alertsInUse(s);
   const of = (status) => ((r && r.checks) || []).filter((c) => c.status === status);
-  const found = of('fail').filter((c) => !alerts.some((a) => c.name.toLowerCase().includes(a.provider)));
+  const voice = s.voice.problem && !s.voice.setup_needed && !alerts.some((a) => a.role === 'voice');
+  const found = of('fail').filter((c) => !(voice && c.name === 'voice') && !alerts.some((a) => c.name.toLowerCase().includes(a.provider)));
   if (!r || !r.checks) found.push({ name: 'Checks', detail: (r && r.error) || 'sheepdog did not answer', fix: 'run sheepdog start, then check again' });
-  const fail = [...alerts.map((a) => ({ name: 'Models', detail: a.message, fix: a.fix })), ...found];
+  const fail = [...alerts.map((a) => ({ name: 'Models', detail: a.message, fix: a.fix })), ...(voice ? [{ name: 'Voice', detail: s.voice.problem }] : []), ...found];
   const warn = of('warn');
   const line = fail.length ? '✗ ' + fail.length + ' to fix' : warn.length ? '✓ Works, ' + many(warn.length, 'warning') : '✓ No problems found';
-  return { line, fail, warn, ok: of('ok'), open: found.length > 0 && !s.voice.setup_needed };
+  return { line, fail, warn, ok: of('ok').filter((c) => !(voice && c.name === 'voice')), open: found.length > 0 && !s.voice.setup_needed };
 }

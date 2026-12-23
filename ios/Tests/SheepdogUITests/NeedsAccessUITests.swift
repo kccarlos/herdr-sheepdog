@@ -3,7 +3,7 @@ import XCTest
 /// The demo daemon says macOS has not let it into Documents
 /// (`-sheepdogDemoNeedsAccess`): New agent and Spaces show a calm banner
 /// above the spaces that did load, and Retry clears it once allowed.
-final class NeedsAccessUITests: XCTestCase {
+final class NeedsAccessUITests: UITestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
     }

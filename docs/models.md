@@ -128,7 +128,7 @@ known provider. The base URL stays visible, read-only, under **Details**.
 | **Gemini** | built in (AI Studio) | the Gemini key | `gemini-helium`, or any model from the key's list | free trial, can be slow or busy |
 | **DeepSeek** | built in | `DEEPSEEK_API_KEY` | `deepseek-flash` | for daily use · under $1 per 100 questions |
 | **Vertex AI** | built in | `VERTEX_API_KEY` and a project | the models we checked on Vertex | Gemini on Google Cloud |
-| **OpenRouter** | `https://openrouter.ai/api/v1` | `OPENROUTER_API_KEY` | you pick from the list, tool-capable first | one key, many models |
+| **OpenRouter** | `https://openrouter.ai/api/v1` | `OPENROUTER_API_KEY` | `deepseek/deepseek-v4.1-flash`, or any from the list | one key, many models |
 | **OpenAI** | `https://api.openai.com/v1` | `OPENAI_ORCH_API_KEY`, or the voice's key if you tick the box | the newest `gpt-…-mini` in your key's list, else you pick | paid per token |
 | **Ollama** | `http://localhost:11434/v1` | none | the first model you pulled | on this computer, no key |
 | **LM Studio** | `http://localhost:1234/v1` | none | the first model you loaded | on this computer, no key |
@@ -148,6 +148,15 @@ known provider. The base URL stays visible, read-only, under **Details**.
   (`openrouter`, `openai`, `ollama`, `lmstudio`) to `config.toml`, or updates
   it, and starts the orchestrator on it. Details:
   [config.md](config.md#brainopenai_compat).
+
+When the default Gemini model (`gemini-helium`) is overloaded or does not answer in
+about 20 seconds, and you have no other orchestrator key, Sheepdog asks a second,
+smaller Gemini model (`gemini-3.5-flash-lite`) on the same key. For the next minute it
+asks the smaller one first, then tries the default again. An answer that would have
+taken the default model longer than those 20 seconds comes from the smaller one. Its use
+counts toward its own daily limit, or is billed, like any other. This is only for
+`gemini-helium` with a Google AI Studio key, also when you picked it yourself: any
+other Gemini model you chose, and Vertex AI, are never replaced this way.
 
 "Understood" is the share of simulated workday conversations the orchestrator
 handled correctly in our tests; how it is measured, with the full results, is in
@@ -223,19 +232,24 @@ Turn the fallbacks off with `anthropic.fallbacks = false`
 
 ## Vertex AI
 
+Google now calls Vertex AI the **Gemini platform** on its own pages; some of
+the console still says Vertex AI or Agent Platform. Sheepdog keeps the name
+Vertex AI.
+
 For people who already use Google Cloud and want the voice, the orchestrator
 or both billed to a Google Cloud project instead of an AI Studio key. It is
 an option, not a recommendation: the free Gemini key is simpler.
 
 1. In the Google Cloud console, pick or create a project with billing on and
-   enable the Vertex AI API (APIs & Services → Library → "Vertex AI API", or
-   <https://console.cloud.google.com/apis/library/aiplatform.googleapis.com>).
+   enable the API `aiplatform.googleapis.com` (Vertex AI API, or Gemini
+   platform API):
+   <https://console.cloud.google.com/apis/library/aiplatform.googleapis.com>.
 2. Create a service account in that project with the **Vertex AI User**
-   role, then an **API key bound to that service account**, restricted to
+   role (`roles/aiplatform.user`), then an **API key bound to that service account**, restricted to
    the Vertex AI API (`aiplatform.googleapis.com`).
 3. In `sheepdog setup`, under Models: choose **Vertex AI** as the orchestrator,
    **Gemini Live on Vertex AI** as the voice, or both. One "Google
-   Cloud (Vertex AI)" block takes the key, the project id and, for the
+   Cloud (Vertex AI, now called Gemini platform)" block takes the key, the project id and, for the
    voice, the location (`us-central1` by default: `gemini-3.8-live` is
    served there and from the `us` multi-region, not from `global`).
 

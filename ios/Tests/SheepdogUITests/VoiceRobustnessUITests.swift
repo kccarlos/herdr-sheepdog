@@ -8,7 +8,7 @@ import XCTest
 /// launched with `-sheepdogFakeVoice` (pretend the live session is up, no
 /// microphone) and `-sheepdogFakeProviders` (the provider contract's
 /// example when the daemon has no `/api/voice/providers` yet). Not in CI.
-final class VoiceRobustnessUITests: XCTestCase {
+final class VoiceRobustnessUITests: UITestCase {
     private let daemon = "http://\(Fixture.host)"
 
     override func setUpWithError() throws {

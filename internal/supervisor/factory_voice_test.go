@@ -1246,13 +1246,15 @@ func TestFactoryVoiceConcurrentCloseAndSingleUseInput(t *testing.T) {
 			c.Factory = eng
 			c.bareAnswers = false
 		})
-		startFactorySupervisor(t, h)
+		// No Run loop: it would read the change openAsk sends whenever the
+		// scheduler lets it, and drop the card before the words are said.
 
 		ask := flow.Ask{
 			ID: "ask-demo-closed", Project: "demo", Kind: flow.KindGate, Gated: true,
 			Question: "Approve task T1?", Options: []string{"Merge", "Hold"}, Recommend: "Merge", Task: "T1", At: t0,
 		}
 		eng.openAsk(ask)
+		h.sup.syncFactoryAsks()
 		cardID := factoryAskPrefix + ask.ID
 		p, _ := waitFactoryPush(t, h, cardID)
 		deliverFactoryPush(h, cardID, p.Text)

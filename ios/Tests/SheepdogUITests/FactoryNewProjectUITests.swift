@@ -2,7 +2,7 @@ import XCTest
 
 /// **+ ▸ New factory project** against `StubDaemon`: a folder and a sentence, the checks that run by
 /// themselves and show only what fails, Start, and the empty and error states.
-final class FactoryNewProjectUITests: XCTestCase {
+final class FactoryNewProjectUITests: UITestCase {
     override func setUpWithError() throws { continueAfterFailure = false }
 
     private func launch(host: String) -> XCUIApplication {
@@ -27,6 +27,8 @@ final class FactoryNewProjectUITests: XCTestCase {
 
     private static let failingChecks = #"{"results":[{"name":"git version","status":"ok","detail":"git version 2.47.1"},{"name":"start codex","status":"fail","detail":"codex is not signed in","fix":"run: codex login"},{"name":"start agy","status":"fail","detail":"agy is not signed in","fix":"run agy without arguments and sign in"},{"name":"base protection","status":"warn","detail":"main has no branch protection"}]}"#
     private static let passingChecks = #"{"results":[{"name":"git version","status":"ok","detail":"git version 2.47.1"},{"name":"base protection","status":"warn","detail":"main has no branch protection"}]}"#
+
+    private static let fullDiskChecks = #"{"results":[{"name":"disk","status":"warn","detail":"volume / is 97% full","fix":"free space on /"}]}"#
 
     private static let existingPhotos = #"[{"id":"proj-photos","name":"photos","goal":"Faster thumbnails","state":"stopped","counts":{"done":2,"queued":4},"folder":"~/code/photos"}]"#
     private static let startedProjects = #"[{"id":"proj-notes","name":"notes","goal":"A notes page with search","state":"running","counts":{},"folder":"~/code/notes","coordinator_pane":"coord-notes-1"},{"id":"proj-photos","name":"photos","goal":"Faster thumbnails","state":"stopped","counts":{"done":2,"queued":4},"folder":"~/code/photos"}]"#
@@ -108,6 +110,21 @@ final class FactoryNewProjectUITests: XCTestCase {
         tapWhenTappable(revealBelowGoal(app, app.buttons["Check again"].firstMatch), "Check again (passing)")
         waitUntilOn(startBtn, "passing checks turn Start on")
         XCTAssertFalse(signedOut.exists || noAnswer.exists)
+
+        // A full disk shows after a refused Start's checks, leaves Start on, and Check again clears it once space is freed.
+        stub.startHandler = { _ in
+            (400, #"{"error":"not starting","results":[{"name":"disk","status":"warn","detail":"volume / is 97% full"},{"name":"start codex","status":"fail","detail":"codex is not signed in"}]}"#)
+        }
+        tapWhenTappable(revealBelowGoal(app, startBtn), "Start (refused, disk full)")
+        let fullDisk = app.staticTexts["volume / is 97% full"].firstMatch
+        XCTAssertTrue(fullDisk.waitForExistence(timeout: 10))
+        stub.checkHandler = { _ in (200, Self.fullDiskChecks) }
+        tapWhenTappable(revealBelowGoal(app, app.buttons["Check again"].firstMatch), "Check again (disk still full)")
+        waitUntilOn(startBtn, "a full disk does not keep Start off")
+        XCTAssertTrue(fullDisk.exists)
+        stub.checkHandler = { _ in (200, Self.passingChecks) }
+        tapWhenTappable(revealBelowGoal(app, app.buttons["Check again"].firstMatch), "Check again (space freed)")
+        XCTAssertTrue(fullDisk.waitForNonExistence(timeout: 10))
 
         stub.startHandler = { _ in
             (400, #"{"error":"not starting; fix these first","results":[{"name":"start codex","status":"fail","detail":"codex is not signed in","fix":"run: codex login"}]}"#)

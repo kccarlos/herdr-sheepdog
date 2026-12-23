@@ -2,7 +2,7 @@ import XCTest
 
 /// A factory project on iPhone against `StubDaemon`: its coordinator's terminal, the status line and
 /// question sheet, and the Board.
-final class FactoryProjectBoardUITests: XCTestCase {
+final class FactoryProjectBoardUITests: UITestCase {
     override func setUpWithError() throws { continueAfterFailure = false }
 
     private func launch(host: String, extra: [String] = []) -> XCUIApplication {

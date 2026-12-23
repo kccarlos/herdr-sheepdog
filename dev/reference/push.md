@@ -103,7 +103,11 @@ generates at the phone's first registration and answers (base64) in
 every `POST /api/push/register` response, over the same authenticated
 connection as the rest of `/api` (it is as private as the device's key). The
 app keeps it where its Notification Service Extension can read it (the
-shared app-group keychain). It lives in `push_devices.json` (mode 600)
+shared app-group keychain), with a copy in a file of the App Group's
+container for the Live Activity, whose extension could not read the keychain
+([app-architecture.md](app-architecture.md#notifications-and-the-live-activity)): same
+protection (readable after the first unlock), not in backups, gone with
+the key. It lives in `push_devices.json` (mode 600)
 with the device and goes when the device is unregistered or dropped. A
 device registered before content keys existed gets one at its next
 notification, and the app learns it at its next registration (every
@@ -250,7 +254,9 @@ device is sent to its own environment's host (`api.push.apple.com` or
 `api.sandbox.push.apple.com`) over HTTP/2. A `410 Unregistered` or
 `400 BadDeviceToken` removes the device.
 
-Events (source `push`): `push.enabled {mode, …}` / `push.disabled {mode, reason}` at
+Events (source `push`): `push.notice {id, kind, title, text, pending_id, needs_you}` with the
+`pane_id`, once per notification, also with no phone and with sending off (the
+web app shows it, [ws-contract.md](ws-contract.md#browser-notifications)); `push.enabled {mode, …}` / `push.disabled {mode, reason}` at
 startup, `push.registered`, `push.unregistered {reason}`, `push.sent`,
 `push.failed {status, reason}`, `push.activity.registered`,
 `push.activity.sent {event, priority, waiting}` and
@@ -273,17 +279,18 @@ locked, or closed).
   is in charge and the daemon only notes what the banner shows. After 30
   seconds without one, each change of the banner's content is pushed:
   phase `away` ("Not listening"), the waiting rows and the counts. A new
-  waiting agent goes at priority 10, anything else at 5 (iOS rate-limits
-  priority 10 per activity; priority 5 is not counted). A new waiting agent
-  in a [muted space](ws-contract.md#attention) goes at 5 too, so the banner
-  stays right without alerting; its row and the counts are unchanged. Each update moves
+  waiting agent and an answered one go at priority 10, so at most one every 5
+  seconds; anything else goes at 5 (iOS rate-limits priority 10 per activity;
+  priority 5 is not counted, but an iPhone still showed the old count 8 minutes
+  later). In a [muted space](ws-contract.md#attention) both go at 5;
+  the rows and the counts are the same. Each update moves
   the stale date 30 minutes on. An activity older than 8 hours (iOS ends
   it) is forgotten, and so is one APNs reports gone (`410`).
 - **Privacy.** The content state's `rows` (agent names, questions, pane
   ids) are sealed like a notification: `sealed {c, n}`, AES-256-GCM under
   the phone's content key, with `rows: []` in the clear. The relay and
   Apple see the phase and the three counts only. The widget opens the rows
-  with the key in the App Group keychain; without a key (the phone never
+  with its copy of the key (above); without a key (the phone never
   registered for notifications) the daemon sends the counts alone.
 - **Relay path:** the activity token is traded for a relay token with
   `/v1/register` like a device token, then `POST /v1/activity` with
@@ -314,6 +321,9 @@ No published app sends that token yet. The design is
   every 25 minutes at priority 5, so it never dims while it is right, and is
   ended five minutes before the 8 hours are up. An end that fails is tried
   again once a minute.
+- **One more try.** An update or end that got no answer, or `500`, `503` or `504`, is
+  sent once more at once (not `502`: the relay answers it for Apple's refusals). It says the whole state and carries its time, so a second
+  copy changes nothing. A start is never sent twice.
 - **In the clear:** the counts, the name `Sheepdog` and the alert "An agent is
   waiting for you", which has no sound. Agents and questions are sealed as
   above.

@@ -255,8 +255,9 @@ type ActivityUpdate struct {
 	Dismissal time.Time
 	// Stale is when the banner dims as out of date.
 	Stale time.Time
-	// Urgent sends at priority 10 (a new question); otherwise 5, which
-	// iOS does not count against the activity's update budget.
+	// Urgent sends at priority 10 (a new question, or one answered);
+	// otherwise 5, which iOS does not count against the activity's update
+	// budget but may show minutes later.
 	Urgent bool
 }
 
@@ -309,11 +310,20 @@ func (s *Sender) updateActivity(ctx context.Context, a Activity, u ActivityUpdat
 		body.Priority = 10
 	}
 	p := map[string]any{"mode": s.cfg.Mode, "token_tail": tokenTail(a.Token), "event": body.Event, "priority": body.Priority, "waiting": state.Waiting}
-	var status int
-	if s.cfg.Mode == ModeRelay {
-		status, err = s.activityRelay(ctx, &s.acts, a, body)
-	} else {
-		status, err = s.activityAPNs(ctx, a, body)
+	send := func() (int, error) {
+		if s.cfg.Mode == ModeRelay {
+			return s.activityRelay(ctx, &s.acts, a, body)
+		}
+		return s.activityAPNs(ctx, a, body)
+	}
+	status, err := send()
+	// One more try when it may not have arrived: no answer (status 0), or a
+	// 500, 503 or 504. Not 502: the relay answers it for Apple's refusals. An
+	// update says the whole banner and carries its time, so a second
+	// copy of one that did arrive changes nothing. A start is never sent
+	// twice: that could make a second banner.
+	if err != nil && (status == 0 || status == http.StatusInternalServerError || status == http.StatusServiceUnavailable || status == http.StatusGatewayTimeout) && ctx.Err() == nil {
+		status, err = send()
 	}
 	if err != nil {
 		p["reason"] = err.Error()

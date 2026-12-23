@@ -43,6 +43,12 @@ func (b *Backend) TermReady(ctx context.Context) error {
 	return nil
 }
 
+// PaneSize is the terminal's size now, which its last active viewer set.
+func (b *Backend) PaneSize(ctx context.Context, pane string) (cols, rows int, err error) {
+	t, err := b.client.Get(ctx, pane)
+	return int(t.Cols), int(t.Rows), err
+}
+
 // Bridge is one open phone window: a framed connection with one attach
 // stream. It is the hc counterpart of herdr.Bridge, and safe for
 // concurrent use.

@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -62,6 +63,54 @@ func TestSpacesListsSpacesFoldersAndKinds(t *testing.T) {
 	}
 	if v.NeedsAccess == nil || len(v.NeedsAccess) != 0 {
 		t.Errorf("needs_access = %#v, want []", v.NeedsAccess)
+	}
+}
+
+// An agent started with plain hc run is in no space: its repository is a free
+// folder. A shell somewhere else, and a space's second folder, are not.
+func TestSpacesListsTheRepositoryOfAnAgentInNoSpace(t *testing.T) {
+	w := spacesWorld(t)
+	dir := t.TempDir()
+	repo, home, inSpace := filepath.Join(dir, "shop"), filepath.Join(dir, "home"), filepath.Join(dir, "lib")
+	blog, labelled, data := filepath.Join(dir, "blog"), filepath.Join(dir, "labelled"), filepath.Join(dir, "data")
+	for _, d := range []string{filepath.Join(repo, "web"), filepath.Join(blog, "src")} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, d := range []string{repo, inSpace, blog, labelled, filepath.Join(data, "wt")} {
+		if err := os.MkdirAll(filepath.Join(d, ".git"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(d, ".git", "HEAD"), []byte("ref: refs/heads/main\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Mkdir(home, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	w.srv.SetPane(herdr.PaneInfo{PaneID: "hc:a1", Cwd: repo, Agent: "codex"})
+	w.srv.SetPane(herdr.PaneInfo{PaneID: "hc:s1", Cwd: home})
+	w.srv.SetPane(herdr.PaneInfo{PaneID: "w3:p3", WorkspaceID: "w3", Cwd: inSpace})
+	// Below the top of a repository, one of them already listed.
+	w.srv.SetPane(herdr.PaneInfo{PaneID: "hc:a2", Cwd: filepath.Join(repo, "web"), Agent: "codex"})
+	w.srv.SetPane(herdr.PaneInfo{PaneID: "hc:a3", Cwd: filepath.Join(blog, "src"), Agent: "codex"})
+	// The factory's own: a labelled agent, and a worktree in the data folder.
+	w.srv.SetPane(herdr.PaneInfo{PaneID: "hc:f1", Cwd: labelled, Agent: "codex"})
+	w.srv.SetAgent(herdr.AgentInfo{PaneID: "hc:f1", Agent: "codex", Cwd: labelled, Labels: map[string]string{"sheepdog.project": "p"}})
+	w.sup.cfg.DataDir = data
+	w.srv.SetPane(herdr.PaneInfo{PaneID: "hc:f2", Cwd: filepath.Join(data, "wt"), Agent: "codex"})
+	v, err := w.sup.Spaces(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, f := range v.Folders {
+		names = append(names, f.Name)
+	}
+	slices.Sort(names)
+	if strings.Join(names, " ") != "app blog shop" {
+		t.Errorf("folders = %+v", v.Folders)
 	}
 }
 
@@ -239,6 +288,14 @@ func TestNewSpace(t *testing.T) {
 	}
 }
 
+func reasonOf(err error) string {
+	var re *ReasonError
+	if errors.As(err, &re) {
+		return re.Reason
+	}
+	return ""
+}
+
 func TestRenameAndCloseSpace(t *testing.T) {
 	w := spacesWorld(t)
 	if _, err := w.sup.RenameSpace(context.Background(), "w3", " "); !errors.Is(err, ErrUserAction) {
@@ -254,7 +311,7 @@ func TestRenameAndCloseSpace(t *testing.T) {
 	// Refused while its agent works or waits for an answer.
 	for _, st := range []herdr.State{herdr.StateWorking, herdr.StateBlocked} {
 		w.sup.HandleTransition(context.Background(), herdr.Transition{PaneID: "w3:p1", To: st, At: w.clock.Now(), Agent: "claude", WorkspaceID: "w3", WorkspaceLabel: "bench"})
-		if _, err := w.sup.CloseSpace(context.Background(), "w3"); !errors.Is(err, ErrSpaceBusy) {
+		if _, err := w.sup.CloseSpace(context.Background(), "w3"); !errors.Is(err, ErrSpaceBusy) || reasonOf(err) != ReasonBusy {
 			t.Errorf("close while %s = %v", st, err)
 		}
 	}
@@ -275,6 +332,23 @@ func TestRenameAndCloseSpace(t *testing.T) {
 	}
 	if _, err := w.sup.CloseSpace(context.Background(), "w9"); !errors.Is(err, ErrNoSuchSpace) {
 		t.Errorf("unknown space = %v", err)
+	}
+}
+
+// herdr closes a repository's main space last: the refusal names the spaces
+// to close first, not herdr's own words.
+func TestCloseSpaceNamesItsOpenWorktrees(t *testing.T) {
+	w := spacesWorld(t)
+	w.srv.SetWorkspace(herdr.WorkspaceInfo{WorkspaceID: "w4", Label: "bench-fix"})
+	w.srv.Handle("workspace.close", func(json.RawMessage) (any, error) {
+		return nil, &herdr.Error{Code: "workspace_group_close_required", Message: "use --group"}
+	})
+	w.srv.Handle("worktree.list", func(json.RawMessage) (any, error) {
+		return herdr.WorktreeList{Worktrees: []herdr.Worktree{{Path: w.bench, OpenWorkspace: "w3"}, {Path: "/x", OpenWorkspace: "w4"}, {Path: "/y"}}}, nil
+	})
+	_, err := w.sup.CloseSpace(context.Background(), "w3")
+	if reasonOf(err) != ReasonOpenWorktrees || err.Error() != "first close bench-fix, then bench" {
+		t.Errorf("close with an open worktree = %v", err)
 	}
 }
 
@@ -306,12 +380,21 @@ func TestRemoveWorktree(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(wt, "notes.txt"), []byte("draft\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := w.sup.RemoveWorktree(context.Background(), "w4", false); !errors.Is(err, ErrDirtyWorktree) {
+	if _, err := w.sup.RemoveWorktree(context.Background(), "w4", false); !errors.Is(err, ErrDirtyWorktree) || reasonOf(err) != ReasonDirty {
 		t.Fatalf("dirty remove = %v", err)
 	}
 	if len(w.params("worktree.remove")) != 0 {
 		t.Fatal("a refused removal reached herdr")
 	}
+	// A busy agent stops even a forced removal, and says it is that.
+	turn := func(to herdr.State) {
+		w.sup.HandleTransition(context.Background(), herdr.Transition{PaneID: "w4:p1", To: to, At: w.clock.Now(), Agent: "claude", WorkspaceID: "w4", WorkspaceLabel: "bench-fix"})
+	}
+	turn(herdr.StateWorking)
+	if _, err := w.sup.RemoveWorktree(context.Background(), "w4", true); reasonOf(err) != ReasonBusy {
+		t.Errorf("remove while working = %v", err)
+	}
+	turn(herdr.StateDone)
 	if _, err := w.sup.RemoveWorktree(context.Background(), "w4", true); err != nil {
 		t.Fatal(err)
 	}

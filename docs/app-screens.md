@@ -441,6 +441,9 @@ working and done. The Dynamic Island works the same way.
 - **Earbuds:** play/pause on earbuds or AirPods mutes and unmutes the
   microphone; next track stops what is in flight.
 - **Siri, Shortcuts and the Action Button:** "Talk to Sheepdog" starts a session.
+  Siri's other phrases are "Start Sheepdog" and "Open Sheepdog and listen". You
+  can also try it in Chinese: "跟 Sheepdog 说话", "打开 Sheepdog 语音",
+  "跟 Sheepdog 聊聊" or "让 Sheepdog 听我说" (Traditional characters too).
 - **Control Center and the Lock Screen:** a control opens the app to talk.
 
 ## Setting up and connecting
@@ -536,8 +539,10 @@ because their folders are on the other machine.
 The first time you start a real voice session or send a typed line, the app asks
 once: your voice and words go to your own computer, and from there to the AI
 voice and answer services you set up on it (for example Google Gemini, DeepSeek
-or OpenAI). The app's developer never sees your voice, text, photos or screens;
-the push relay only forwards notifications to Apple and cannot read them. Tap
+or OpenAI). The app's developer never sees your voice, typed lines, photos or screens;
+the push relay only forwards notifications to Apple and cannot read them. It also
+says what an [AI personal assistant](privacy.md) you connect gets, never gets
+and passes through. Tap
 **Agree** to go on, or **Learn more** for the
 [privacy policy](privacy.md#ai-services). The demo never asks.
 

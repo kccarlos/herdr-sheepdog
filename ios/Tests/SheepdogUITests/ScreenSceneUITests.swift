@@ -32,7 +32,7 @@ import XCTest
 /// which XCTest records as a signpost, so screen_metrics.py can cut the trace
 /// by phase.
 /// "SCENE ready" and "SCENE video" activities cue the recording script.
-final class ScreenSceneUITests: XCTestCase {
+final class ScreenSceneUITests: UITestCase {
     static let sheepdog = "com.github.kccarlos.herdr-sheepdog-ios"
     private let env = ProcessInfo.processInfo.environment
 

@@ -83,7 +83,7 @@ if [ -n "$installed" ]; then
 	resolved=$(resolve_command "$installed")
 	case "$resolved" in
 	*/Cellar/*)
-		echo "sheepdog is installed with Homebrew; upgrade it with: brew upgrade sheepdog" >&2
+		echo "sheepdog is installed with Homebrew; upgrade it with: brew upgrade kccarlos/tap/sheepdog" >&2
 		exit 0
 		;;
 	esac

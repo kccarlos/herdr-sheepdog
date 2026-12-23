@@ -367,6 +367,26 @@ class ReleaseTest(unittest.TestCase):
             self.git("tag", tag)
             self.assertIsNone(self.main("check-changelog", "--tag", tag)[1])
 
+    def test_a_prep_may_move_the_docs_links_of_older_releases(self):
+        """The coming release takes a page off the website: the prep's links already go to the
+        page that has its words now, and neither the PR check nor the gate may refuse that."""
+        self.untag("v0.1.1"), self.untag("v0.1.2")
+        self.git("checkout", "-q", "-B", "moved", self.base)
+        self.commit("2026-12-11", {"changes/e.md": change(docs="ipad", text="On the iPad."), "docs/ipad.md": "# iPad\n",
+                                   "docs/phone.md": "# Phone\n", "docs/README.md": "[X](x.md) [P](phone.md) [I](ipad.md)\n"})
+        self.git("tag", "v0.1.1")
+        self.addCleanup(self.untag, "v0.1.1")
+        self.commit("2026-12-12", {"docs/README.md": "[X](x.md) [P](phone.md)\n", "changes/f.md": change(text="New f.")})
+        prep = self.main("changelog", "--as-tag", "v0.1.2", "--date", "2026-12-12")[0]
+        self.assertIn("docs/phone/", prep)
+        self.commit("2026-12-12", {"CHANGELOG.md": prep})
+        self.assertIsNone(self.main("check-changelog")[1])
+        self.git("tag", "v0.1.2")
+        self.addCleanup(self.untag, "v0.1.2")
+        self.assertIsNone(self.main("check-changelog", "--tag", "v0.1.2")[1])
+        self.commit("2026-12-12", {"CHANGELOG.md": prep.replace("docs/phone/", "docs/ipad/")})
+        self.assertIsNotNone(self.main("check-changelog")[1])  # no prep waits: links count again
+
     def test_a_squash_merged_file_on_a_stacked_branch_is_released(self):
         """The branch keeps its own commit of d.md, main has the tagged squash of it, and main
         is merged into the branch: d.md was added twice, and only main's commit is in a tag."""

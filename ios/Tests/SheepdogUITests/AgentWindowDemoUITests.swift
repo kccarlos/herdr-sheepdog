@@ -7,7 +7,7 @@ import XCTest
 /// and the closed state.
 ///
 /// `TEST_RUNNER_SHEEPDOG_DEMO_SHOTS=<directory>` saves screenshots there.
-final class AgentWindowDemoUITests: XCTestCase {
+final class AgentWindowDemoUITests: UITestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
     }
