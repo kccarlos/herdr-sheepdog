@@ -4,12 +4,33 @@ A map of what happens when a release is cut, and where each step is
 written down. This page holds no commands of its own: each step has one
 home, linked below.
 
-## Two kinds of tag
+## One version number, two tags
+
+The daemon, the Mac app and the iPhone and iPad app carry one version number,
+since 0.2.26 (before it the daemon was at 0.1.42 and the app at 0.2.25). A
+release is two tags with that number **on the same commit**, because two
+pipelines listen to them:
 
 | Tag | What it releases | Built by |
 |---|---|---|
-| `v*` (for example `v0.1.38`) | the daemon binaries, the signed `Sheepdog.app` for the Mac, the Homebrew formula and cask, and the website | `.github/workflows/release.yml`, then `.github/workflows/site.yml` |
-| `ios-v*` | the iPhone and iPad app, uploaded to TestFlight | Xcode Cloud |
+| `v*` (for example `v0.2.26`) | the daemon binaries, the signed `Sheepdog.app` for the Mac, the Homebrew formula and cask, and the website | `.github/workflows/release.yml`, then `.github/workflows/site.yml` |
+| `ios-v*` (for example `ios-v0.2.26`) | the iPhone and iPad app, uploaded to TestFlight | Xcode Cloud |
+
+**When only one side changed, release both anyway**, with the next number. The
+TestFlight text then says that there is nothing new to try, or the GitHub Release
+lists only commits.
+
+Push the two tags together, so neither release goes out alone:
+
+```sh
+git tag v0.2.26 <commit> && git tag ios-v0.2.26 <commit>
+git push --atomic origin v0.2.26 ios-v0.2.26
+```
+
+`release.yml` stops before it builds anything when `ios-v<number>` is not on
+the same commit or `MARKETING_VERSION` in `ios/project.yml` is another number;
+Xcode Cloud makes the same two checks from the `ios-v*` side. When one tag was
+pushed first, push the other on the same commit and run the stopped job again.
 
 ## Before the tag: the release prep PR
 
@@ -20,31 +41,31 @@ anything is built: `release.yml`'s `changelog` job for `v*` and
 <tag>`. On Xcode Cloud a check that cannot run (no python3, or no history
 and tags) only warns, and the changelog check on every PR is the backstop.
 So the last PR merged before the
-tag writes it as it will be once the tag exists:
+tags sets `MARKETING_VERSION` in `ios/project.yml` to the new number (the
+daemon and the Mac app take theirs from the `v*` tag) and writes the changelog
+as it will be once both tags exist:
 
 ```sh
 git fetch --tags
-make changelog TAG=v0.1.40       # a daemon release: a small PR of its own
-make changelog TAG=ios-v0.2.23   # an app release: in the version bump PR
+make changelog TAG="v0.2.26 ios-v0.2.26"
 ```
 
-Then merge the PR and tag its merge commit. A prep of the other kind that
-is merged and not tagged yet stays as it is; a prep for a new version
-replaces an untagged one of its kind. The entries take today's date;
+Then merge the PR and tag its merge commit. A prep for a new version
+replaces an untagged one. The entries take today's date;
 `TAG_DATE=YYYY-MM-DD` sets another. A date up to 7 days from the tag's own is
 accepted, and the next prep writes the tag's own.
 
 A change merged after the prep is shipped by the tag but missing from
 CHANGELOG.md. The PR check lets it through (it leaves releases with no tag
 yet out, like Unreleased), so other PRs are not blocked while a prep waits;
-the gate stops the tag. Before you tag, run `make changelog TAG=<tag>` again
+the gate stops the tag. Before you tag, run the same `make changelog` again
 in a PR if anything was merged after the prep. If the gate fails, the error
-says what differs: delete the tag (`git push --delete origin <tag>`), run
-the prep again in a PR, merge it and tag the new merge commit.
+says what differs: delete both tags (`git push --delete origin <tag> <tag>`), run
+the prep again in a PR, merge it and tag the new merge commit with both.
 
 Before a `v*` tag, connect once for real with every voice provider, on the commit you tag: `op run --env-file=<file with the op:// references of GEMINI_API_KEY and OPENAI_API_KEY> -- bin/sheepdog voice-test --check` must print `ok` for both.
 
-## A daemon release (`v*`)
+## What the `v*` tag does
 
 1. **Build.** The `release` job builds the darwin and linux tarballs with
    `scripts/release-build.sh`, writes the release notes (the tag's
@@ -57,7 +78,8 @@ Before a `v*` tag, connect once for real with every voice provider, on the commi
 3. **Publish to Homebrew.** The `homebrew` job updates the tap's formula
    and cask once signing succeeded ([signing.md](signing.md#the-cask)).
 4. **Update the website.** `site.yml` follows a successful Release run on a
-   `v*` tag and deploys the site for that tag ([site.md](site.md)).
+   `v*` tag and deploys the site for that tag ([site.md](site.md)). When signing or Homebrew
+   stops that run, deploy by hand: `gh workflow run site.yml -f tag=v0.2.26`.
 5. **Installed copies update themselves.** The daemon's update check,
    `sheepdog update` and the restart after an upgrade are in
    [../reference/update.md](../reference/update.md).
@@ -68,18 +90,17 @@ by the prep PR above; the changelog check on every PR fails when it is not
 what `make changelog` writes for the tags that exist. The short "What's new" in the root README is
 written by hand: update it when a major change ships.
 
-## An app release (`ios-v*`)
+## What the `ios-v*` tag does
 
-1. The version bump PR also runs `make changelog TAG=ios-vX.Y.Z` (above).
-2. The tests run on GitHub Actions, not on Xcode Cloud ([ci.md](ci.md),
+1. The tests run on GitHub Actions, not on Xcode Cloud ([ci.md](ci.md),
    [testing.md](testing.md#the-app-ios)).
-3. An `ios-v*` tag makes Xcode Cloud archive the app and upload it to
+2. An `ios-v*` tag makes Xcode Cloud archive the app and upload it to
    TestFlight ([xcode-cloud.md](xcode-cloud.md)).
-4. The TestFlight test information is drafted in
+3. The TestFlight test information is drafted in
    [testflight-metadata.md](testflight-metadata.md). Its "What to Test" text
    for the build comes from `python3 -I scripts/changelog/changes.py testflight
    ios-vX.Y.Z` ([changes/README.md](../../changes/README.md)); paste it into
    App Store Connect, since Xcode Cloud doesn't fill it in.
-5. Before an App Store submission, read the review audit,
+4. Before an App Store submission, read the review audit,
    [app-store-review.md](app-store-review.md), and the review notes that are
    pasted into App Store Connect, [ios/docs/app-review-notes.md](../../ios/docs/app-review-notes.md).

@@ -146,6 +146,7 @@ test("Answer… opens a new enough Sheepdog.app with the question's id only", as
   assert.equal(mac(true, "0.1.34"), "answer");
   assert.equal(mac(true, "0.1.35"), "answer");
   assert.equal(mac(true, "0.1.33"), "update");
+  assert.equal(mac(true, "0.2.26"), "answer"); // the first release after 0.1.42
   assert.equal(mac(true, "0.2.15"), "answer");
   assert.equal(mac(true, "0.2.14"), "update");
   assert.equal(mac(true, "0.10.0"), "answer");

@@ -24,6 +24,16 @@ func TestSemverAndNewer(t *testing.T) {
 	if !Newer(a, b) || Newer(b, a) || Newer(a, a) {
 		t.Error("Newer compares numerically")
 	}
+	// The daemon's numbers jumped from 0.1.42 to the app's 0.2.26: a smaller
+	// last number in a newer version, both ways round.
+	for _, c := range []struct {
+		current, latest string
+		available       bool
+	}{{"v0.1.42", "v0.2.26", true}, {"v0.2.26", "v0.1.42", false}, {"v0.2.26", "v0.2.26", false}} {
+		if s := Compute(c.current, Cache{Tag: c.latest}, ""); s.Available != c.available {
+			t.Errorf("a %s daemon with %s released: available=%v", c.current, c.latest, s.Available)
+		}
+	}
 	for v, want := range map[string]bool{"v1.2.3": true, "dev": false, "v0.0.0-20260101120000-abcdef": false, "v1.2.3-dirty": false, "1.2.3": false} {
 		if IsRelease(v) != want {
 			t.Errorf("IsRelease(%q) = %v", v, !want)
