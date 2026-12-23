@@ -1,6 +1,6 @@
 # Opening the shared gateway
 
-How the shared gateway opens, for Claude, Grok, Muse, ChatGPT and Gemini together ([0019](../design/0019-connect-assistants.md)).
+How the shared gateway opens, for Claude, Grok, Muse, ChatGPT Dots and Gemini together ([0019](../design/0019-connect-assistants.md)).
 To shut it: [gateway-emergency.md](gateway-emergency.md).
 
 **Owner** buys, clicks in dashboards and approves. **Agent** does everything else and
@@ -94,7 +94,7 @@ Open the domain in the dashboard first.
 - **If Skip does not offer rate limiting rules:** leave rule 4 off and tell the agent. Cloudflare's
   docs give the free plan five custom rules with Skip, but do not say it for this option.
 - **Undo:** switch the rule off in its list. Never switch off rule 3 while rule 4 is on.
-- **Grok and Muse:** we do not know which addresses they call from. **ChatGPT and Gemini:** OpenAI
+- **Grok and Muse:** we do not know which addresses they call from. **ChatGPT Dots and Gemini:** OpenAI
   publishes about 400 ranges and Google about 150, and they change, so rule 3 does not have them.
   Many people may share one address, as with Claude: look at the blocked addresses every day in the first week (step 14).
 
@@ -212,7 +212,7 @@ The trial stays connected and nobody asks anything.
 - **Then, before you disconnect:** ask Claude "What are my agents doing?". Its token is over an hour old by
   now. **Pass:** it answers without a new sign-in. If it asks for one, do not open: the renewal is broken.
 - **Grok and Muse** answered the same question over an hour after they last asked, on the test gateway
-  on 2026-12-22, without a new sign-in. **ChatGPT and Gemini** answered and sent
+  on 2026-12-22, without a new sign-in. **ChatGPT Dots and Gemini** answered and sent
   a plan on 2026-12-23; the question an hour later is not seen yet.
 - **After:** disconnect, remove the connector in Claude, stop the trial.
 
@@ -231,7 +231,7 @@ at 8eeb8c25, and found no way to another person's computer. What was left then:
 | words: read a plan as if a stranger wrote it (F6); Cloudflare can see addresses | #1173 and #1200, before step 12 |
 | what changed after 8eeb8c25: #1197, #1198, #1213 | read for Claude on 2026-12-22, at 049bea42: fine to open, with rule 3 of step 4. Later changes in `gateway/` or `internal/gateway` need a read of their own |
 | #1226: the Worker answers more by itself, counters in one row, clean-up when a row ends, the name only encrypted | reviewed at 23a14c00 on 2026-12-22: no hole; its points are fixed in the same pull request. The question after the idle night is step 10 |
-| a stranger's token address (F4) | decided by the owner on 2026-12-23: opens with the design as it is. ChatGPT and Gemini: not done, by the owner's decision |
+| a stranger's token address (F4) | decided by the owner on 2026-12-23: opens with the design as it is. ChatGPT Dots and Gemini: not done, by the owner's decision |
 
 - **If something is found later:** fix, review the fix, deploy again (step 7). For a safety problem, pause first.
 
@@ -242,19 +242,19 @@ everything is merged before the tag. **The gateway goes first:** deploy main (st
 Sheepdog offers an assistant that the gateway does not know. In this order:
 
 1. The app's words about the gateway (#1200) are in app 0.2.25. Check that people can get it.
-2. **Docs, #1173:** Claude, Grok, Meta Muse, ChatGPT and Gemini.
+2. **Docs, #1173:** Claude, Grok, Meta Muse, ChatGPT Dots and Gemini.
    In `config.md`, the default of `assistants.gateway_url` is now "sheepdog's shared gateway".
    `config.md`, `gateway.md`, `data.md` and `privacy.md` say that `gateway_url = ""` turns it off. In
    `gateway.md`, taking the line out of the config now goes back to the shared gateway, not to off.
 3. **Default address:** `DefaultGatewayURL = "https://gateway.sheepdog.top"` in `internal/config/push.go`,
    with a `changes/` file (`kind: new`, `weight: major`, `product: computer`, `docs: assistants`):
    "Add Sheepdog to Claude, Grok or Meta Muse. It can check on your herdr agents and hand over the ideas
-   you work out together; they start when you press Start." `offers` in `internal/gateway/link.go` has all five; ChatGPT and Gemini have a `changes/` file of their own.
+   you work out together; they start when you press Start." `offers` in `internal/gateway/link.go` has all five; ChatGPT Dots and Gemini have a `changes/` file of their own.
 4. Release `v*` as in [release.md](release.md). Owner approves the `release` environment.
    The docs on the website follow by themselves. The new front page (#1151) is not part of this release.
 
 - **Check:** a new user with an empty config opens the setup page and sees **AI personal
-  assistants** with Claude, Grok, Muse, ChatGPT and Gemini. `sheepdog doctor` says that the gateway answers. The same row
+  assistants** with Claude, Grok, Muse, ChatGPT Dots and Gemini. `sheepdog doctor` says that the gateway answers. The same row
   works in the web app. The iPhone app has no connect button; it shows and starts plans.
 - **Check:** Gemini names its connector after the gateway's host. On the test gateway it said
   "[Custom] Kccarlos An". Look what it says for `gateway.sheepdog.top`; there is nothing to set.

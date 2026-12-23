@@ -79,7 +79,7 @@ const ASSISTANTS: Record<Assistant, Known> = {
     ],
   },
   chatgpt: {
-    name: "ChatGPT",
+    name: "ChatGPT Dots",
     ways: [["https://chatgpt.com/oauth/client.json", "https://chatgpt.com/connector_platform_oauth_redirect"]],
     add: (_, address) => [
       ["Copy this address. One press selects all of it.", address],

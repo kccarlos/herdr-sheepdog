@@ -31,7 +31,7 @@ const KNOWN = {
     late: 'In Muse, press Connect, then add the Client ID',
   },
   chatgpt: {
-    name: 'ChatGPT', call: 'ChatGPT', note: 'chatgpt.com', app: true,
+    name: 'ChatGPT Dots', call: 'ChatGPT Dots', place: 'ChatGPT', note: 'chatgpt.com', app: true,
     plan: 'A Free account worked in our test. On Business, Enterprise or Edu, an admin must add it or allow you to.',
     steps: ['Press <b>Continue</b>, then copy the address.', 'On chatgpt.com, open <b>Plugins</b>, press <b>Add</b>, then <b>Add custom MCP server</b>. Type Sheepdog as the <b>Name</b> and paste the address in <b>Server URL</b>.', 'Tick <b>I understand and want to continue</b> and press <b>Create as a plugin</b>. In the box that opens, press <b>Continue to Sheepdog</b>.', 'A sign-in page opens. ' + LOOK],
     late: 'In ChatGPT, press Create as a plugin, then Continue to Sheepdog',
@@ -235,7 +235,7 @@ export function mountAssistants(el, { fetch = globalThis.fetch, changed = () => 
 
   async function disconnect(id) {
     const c = of(id), who = name(id);
-    if (!confirm('Disconnect ' + who + ' from ' + last.computer + '? It can no longer ask about your agents, and its waiting plans are declined. You can then remove the connector in ' + who + '.')) return;
+    if (!confirm('Disconnect ' + who + ' from ' + last.computer + '? It can no longer ask about your agents, and its waiting plans are declined. You can then remove the connector in ' + (KNOWN[id]?.place || who) + '.')) return;
     const r = await call('DELETE', '/' + encodeURIComponent(c.id), {});
     const a = await call('GET', '');
     presses++;
