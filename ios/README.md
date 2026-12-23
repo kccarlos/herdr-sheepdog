@@ -12,7 +12,7 @@ agents. There is no sheepdog server and no account.
   <img src="../assets/readme/app/conversation.png" alt="The app's conversation" width="140">
   <img src="../assets/readme/app/agents.png" alt="The Agents page: Needs you, Working, Done" width="140">
   <img src="../assets/readme/app/files.png" alt="The Files browser" width="140">
-  <img src="../assets/readme/app/factory-board.png" alt="A factory project board with its tasks" width="140">
+  <img src="../assets/docs/factory-board-iphone.webp" alt="A factory project board with its tasks" width="140">
 </p>
 
 **Using the app** (install, the demo, pairing, factory projects, notifications,

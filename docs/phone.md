@@ -31,6 +31,10 @@ Tap **Try the demo**: scripted agents, no computer, key or network.
 There is no Android app: there, or with no app, use
 [the phone's browser](remote-access.md#pair-a-phone-or-a-browser).
 
+<p align="center">
+  <img src="../assets/docs/pairing-iphone.webp" alt="The app asking whether to pair with a computer named Work Mac" width="240"><br><sub>The app asks before it pairs from a link.</sub>
+</p>
+
 To use it away from home, put [Tailscale](remote-access.md) on both, then scan a
 new code.
 
@@ -45,6 +49,12 @@ new code.
 - **Start:** **+ ▸ New agent** or **New factory project**.
 - **Mac screen:** see [Show screen](show-screen.md).
 
+| iPhone | iPad |
+|---|---|
+| ![The list of agents on an iPhone, with the one that needs you first and its question](../assets/docs/agents-iphone.webp) | ![The same agents on an iPad, with a sidebar beside them](../assets/docs/agents-ipad.webp) |
+
+Agents, in the offline demo.
+
 Every screen and button: [App screens](app-screens.md). On a wide iPad you get
 [a sidebar, two agents side by side and shortcuts](app-screens.md#ipad).
 
@@ -57,6 +67,10 @@ passcode. To silence a project, [mute its space](app-screens.md#notifications).
 A [banner on the Lock Screen](app-screens.md#live-activity) also shows who is
 waiting while the app is closed. The first time, tap **Always Allow** on the
 banner, so that it can update and go away.
+
+<p align="center">
+  <img src="../assets/docs/notifications-iphone.webp" alt="The notification settings: the computer sends through the shared relay, and a switch for the Lock Screen" width="240">
+</p>
 
 `push.mode` in [config.md](config.md#push) picks how they are sent:
 
