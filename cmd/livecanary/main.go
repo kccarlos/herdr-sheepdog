@@ -532,7 +532,8 @@ func clientConfig() (*genai.ClientConfig, error) {
 		if key == "" {
 			return nil, errors.New("GEMINI_API_KEY unset")
 		}
-		return &genai.ClientConfig{Backend: genai.BackendGeminiAPI, APIKey: key}, nil
+		// Live is on v1beta only; the SDK's default is v1 since 1.79.
+		return &genai.ClientConfig{Backend: genai.BackendGeminiAPI, APIKey: key, HTTPOptions: genai.HTTPOptions{APIVersion: "v1beta"}}, nil
 	case "vertex":
 		key, project := os.Getenv("VERTEX_API_KEY"), os.Getenv("VERTEX_PROJECT")
 		if key == "" || project == "" {

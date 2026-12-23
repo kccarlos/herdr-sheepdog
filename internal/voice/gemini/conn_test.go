@@ -69,8 +69,10 @@ func dialFake(t *testing.T, d *sdkDialer, srv *httptest.Server) {
 
 // TestSDKDialerVertex: backend vertex dials the aiplatform LlmBidiService
 // socket with the key in x-goog-api-key (what the spike found works) and
-// names the model by its full Vertex resource path in the setup.
+// names the model by its full Vertex resource path in the setup. The API
+// version is ours, whatever the SDK's default or its variable says.
 func TestSDKDialerVertex(t *testing.T) {
+	t.Setenv("GOOGLE_GENAI_API_VERSION", "v1")
 	srv, got := fakeLiveServer(t)
 	dialFake(t, newSDKDialer(&Vertex{Project: "proj-1", Location: "us-central1"}), srv)
 	h := <-got
@@ -91,14 +93,18 @@ func TestSDKDialerVertex(t *testing.T) {
 	}
 }
 
-// TestSDKDialerAIStudio: the default backend still dials the
-// generativelanguage socket with a bare models/ name.
+// TestSDKDialerAIStudio: the default backend dials the generativelanguage
+// v1beta socket with a bare models/ name. On v1, the SDK's default since
+// 1.79, Google answers 404 (Sheepdog 0.1.40 and 0.1.41 had no voice).
 func TestSDKDialerAIStudio(t *testing.T) {
 	srv, got := fakeLiveServer(t)
 	dialFake(t, newSDKDialer(nil), srv)
 	h := <-got
-	if !strings.Contains(h.path, "google.ai.generativelanguage.") || h.apiKey != "test-key-1234" {
-		t.Errorf("path = %q key=%q", h.path, h.apiKey)
+	if h.path != "/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent" {
+		t.Errorf("path = %q", h.path)
+	}
+	if h.apiKey != "test-key-1234" {
+		t.Errorf("key = %q", h.apiKey)
 	}
 	if m := h.setup["model"]; m != "models/gemini-3.8-live" {
 		t.Errorf("setup.model = %v", m)
