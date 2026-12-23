@@ -39,6 +39,11 @@ jobs:
           }
           stub hang-demo demo
           stub hang-install version
+          # Shutdown: the demo runs and answers, but its parent ignores TERM.
+          mkdir -p out/hang-shutdown
+          printf '#!/bin/sh\n[ "$1" = demo ] || { echo sheepdog v0.0.0-try; exit 0; }\ntrap "" TERM\n%s "$@" &\nwait\nexec sleep 3600\n' "$GITHUB_WORKSPACE/real/sheepdog" > stub/sheepdog
+          tar -C stub -czf out/hang-shutdown/sheepdog_v0.0.0-try_linux_amd64.tar.gz sheepdog
+          (cd out/hang-shutdown && sha256sum -- *.tar.gz > checksums.txt)
       - uses: actions/upload-artifact@v7
         with:
           name: files-branch
@@ -59,6 +64,11 @@ jobs:
           name: files-hang-install
           path: out/hang-install/
           if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          name: files-hang-shutdown
+          path: out/hang-shutdown/
+          if-no-files-found: error
 
   newcomer-branch:
     needs: build
@@ -75,6 +85,11 @@ jobs:
       - name: A newcomer's path, without any key
         timeout-minutes: 7
         run: sh scripts/newcomer.sh release
+      - name: Nothing it started is left running
+        if: always()
+        run: |
+          if pgrep -af 'sheepdog demo|sleep 3600'; then exit 1; fi
+          echo "no process left"
 
   publish-branch: # stands for release.yml's release job; publishes nothing
     needs: [build, newcomer-branch]
@@ -97,6 +112,11 @@ jobs:
       - name: A newcomer's path, without any key
         timeout-minutes: 7
         run: sh scripts/newcomer.sh release
+      - name: Nothing it started is left running
+        if: always()
+        run: |
+          if pgrep -af 'sheepdog demo|sleep 3600'; then exit 1; fi
+          echo "no process left"
 
   publish-main: # stands for release.yml's release job; publishes nothing
     needs: [build, newcomer-main]
@@ -119,6 +139,11 @@ jobs:
       - name: A newcomer's path, without any key
         timeout-minutes: 7
         run: sh scripts/newcomer.sh release
+      - name: Nothing it started is left running
+        if: always()
+        run: |
+          if pgrep -af 'sheepdog demo|sleep 3600'; then exit 1; fi
+          echo "no process left"
 
   publish-hang-demo: # stands for release.yml's release job; publishes nothing
     needs: [build, newcomer-hang-demo]
@@ -141,9 +166,46 @@ jobs:
       - name: A newcomer's path, without any key
         timeout-minutes: 7
         run: sh scripts/newcomer.sh release
+      - name: Nothing it started is left running
+        if: always()
+        run: |
+          if pgrep -af 'sheepdog demo|sleep 3600'; then exit 1; fi
+          echo "no process left"
 
   publish-hang-install: # stands for release.yml's release job; publishes nothing
     needs: [build, newcomer-hang-install]
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "the GitHub Release would be created here"
+
+  newcomer-hang-shutdown:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: files-hang-shutdown
+          path: release
+      - uses: actions/download-artifact@v8
+        with:
+          name: files-branch
+          path: branch-release
+      - run: mkdir real && tar -xzf branch-release/*_linux_amd64.tar.gz -C real sheepdog
+      - name: A newcomer's path, without any key
+        timeout-minutes: 7
+        run: sh scripts/newcomer.sh release
+      - name: Nothing it started is left running
+        if: always()
+        run: |
+          if pgrep -af 'sheepdog demo|sleep 3600'; then exit 1; fi
+          echo "no process left"
+
+  publish-hang-shutdown: # stands for release.yml's release job; publishes nothing
+    needs: [build, newcomer-hang-shutdown]
     runs-on: ubuntu-latest
     steps:
       - run: echo "the GitHub Release would be created here"
