@@ -274,6 +274,23 @@ func (e *Engine) StartSetWarnings(folder, goal string, set map[string]string) (w
 	return warnings, err
 }
 
+// repoProject reads the folder's project id and, the first time, makes it.
+// Only the making holds idMu: a git that hangs on the read delays this start
+// alone, not every other one.
+func (e *Engine) repoProject(folder string) (root, id string, err error) {
+	read := func(create bool) (string, string, error) {
+		ctx, cancel := context.WithTimeout(context.Background(), lockGitTimeout)
+		defer cancel()
+		return e.git.RepoProject(ctx, folder, create)
+	}
+	if root, id, err = read(false); err != nil || id != "" {
+		return root, id, err
+	}
+	e.idMu.Lock() // the timeout starts after, so waiting here costs none of it
+	defer e.idMu.Unlock()
+	return read(true)
+}
+
 // startSet is StartSet; plan is the id of an assistant's plan, admit, when set, sees the stored project under e.mu and may refuse,
 // and warnings, when set, gets the start checks' warnings.
 func (e *Engine) startSet(folder, goal, plan string, set map[string]string, admit func(id string, s flow.State) error, warnings *[]onboard.Result) error {
@@ -315,14 +332,12 @@ func (e *Engine) startSet(folder, goal, plan string, set map[string]string, admi
 	if len(failed) > 0 {
 		return &StartChecksError{Msg: fmt.Sprintf("not starting; fix these first (sheepdog factory doctor %s shows every check):\n%s", folder, strings.Join(failed, "\n")), Results: results}
 	}
-	e.idMu.Lock() // before the timeout starts, so waiting here costs none of it
-	ctx, cancel := context.WithTimeout(context.Background(), lockGitTimeout)
-	defer cancel()
-	root, id, err := e.git.RepoProject(ctx, folder, true)
-	e.idMu.Unlock()
+	root, id, err := e.repoProject(folder)
 	if err != nil {
 		return err
 	}
+	ctx, cancel := context.WithTimeout(context.Background(), lockGitTimeout)
+	defer cancel()
 	repoURL := e.git.GitHubRepoURL(ctx, root)
 	e.mu.Lock()
 	defer e.mu.Unlock()

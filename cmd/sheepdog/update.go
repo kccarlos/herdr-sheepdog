@@ -108,7 +108,7 @@ func upgradeCommand(m installMethod) string {
 	case "herdr plugin":
 		return "herdr plugin update kccarlos.sheepdog"
 	case "homebrew":
-		return "brew upgrade sheepdog"
+		return "brew upgrade kccarlos/tap/sheepdog" // Homebrew 6 refuses the short name of an untrusted tap
 	case "source":
 		root := filepath.Dir(filepath.Dir(m.Path))
 		return "git -C " + root + " pull && make -C " + root + " build"

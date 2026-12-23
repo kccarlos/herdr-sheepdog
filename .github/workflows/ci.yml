@@ -218,7 +218,7 @@ jobs:
         with:
           node-version: "22"
       - if: needs.changes.outputs.code == 'true' || needs.changes.outputs.fixtures == 'true'
-        run: node --test 'web/voice/*.test.mjs' 'web/debug/*.test.mjs' 'web/static/*.test.mjs' 'web/setup/*.test.mjs' 'mods/sheepdog/*/*.test.mjs'
+        run: node --test 'web/voice/*.test.mjs' 'web/debug/*.test.mjs' 'web/static/*.test.mjs' 'web/setup/*.test.mjs' 'web/factory/*.test.mjs' 'mods/sheepdog/*/*.test.mjs'
 
   cross:
     needs: changes
