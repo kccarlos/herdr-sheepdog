@@ -22,12 +22,13 @@ crypto.subtle.sign = (...a) => { const p = sign(...a); signs.add(p); return p; }
 const turns = () => new Promise((resolve) => { let n = 20; const next = () => (n-- ? setImmediate(next) : resolve()); next(); });
 let boots = 0;
 
-async function boot(t, origin, { saved = true, questions = 1, turn = [200, { reply: 'Two agents work.' }], ua = '', stored = {}, hash = '', kept = {}, port, resized, wide = false } = {}) {
+async function boot(t, origin, { saved = true, questions = 1, turn = [200, { reply: 'Two agents work.' }], ua = '', stored = {}, hash = '', kept = {}, port, resized, wide = false, touch = 0 } = {}) {
   const els = {}, calls = [], sent = [], answers = [], waits = [], asks = [], sockets = [], keys = [], net = {}, asked = Array.from({ length: questions }, (_, i) => ({ id: 'fask-' + i, kind: 'answer_prompt', question: 'Release?', options: [{ index: 1, label: 'Allow release' }] }));
   let session = false;
   (els['auth-gate'] = el()).classList.add('hidden');
   const reply = (status, body) => ({ ok: status < 300, status, json: async () => body });
-  const doc = { ...el(), hidden: false, getElementById: (id) => (els[id] ||= el()), createElement: el, body: el(), querySelector: el };
+  const icon = { href: '/static/apple-touch-icon.png' };
+  const doc = { ...el(), hidden: false, getElementById: (id) => (els[id] ||= el()), createElement: el, body: el(), querySelector: (s) => (s.includes('apple-touch-icon') ? icon : el()) };
   const idb = { open() {
     const later = (o) => (queueMicrotask(() => o.onsuccess?.()), o);
     return later({ result: { transaction() {
@@ -40,6 +41,7 @@ async function boot(t, origin, { saved = true, questions = 1, turn = [200, { rep
     calls.push(url);
     if (net.hangs) { if (url === '/api/turn') keys.push(init.headers['Idempotency-Key']); if (url.startsWith('/api/factory') && init.method) net.lostKey = init.headers['Idempotency-Key']; return new Promise((_, reject) => { init.signal?.addEventListener('abort', () => reject(init.signal.reason)); }); }
     if (net.refuses && /^\/api\/(state|auth)/.test(url)) return url === '/api/auth/challenge' ? reply(200, { daemon_id: 'D1', nonce: 'n' }) : reply(401, { reason: 'device_revoked' });
+    if (url === '/static/apple-touch-icon.png') return { blob: async () => 'the icon' };
     if (url === '/api/turn') return keys.push(init.headers['Idempotency-Key']), sent.push(JSON.parse(init.body).text), reply(...await (net.turn || turn));
     if (url.startsWith('/api/agents/') && init.method === 'POST') { (net.acts ||= []).push([decodeURIComponent(url.slice(12)), JSON.parse(init.body), init.headers['Idempotency-Key']]); return net.act ? net.act() : reply(200, { ok: true, spoken: 'Done.' }); }
     if (url.startsWith('/api/agents/') && net.slow) { const late = url.includes('/screen') ? net.screen : { files: net.files }; (net.reads ||= []).push(decodeURIComponent(url.slice(12))); return new Promise((resolve) => { net.slow.push(() => resolve(reply(200, late))); }); }
@@ -50,6 +52,7 @@ async function boot(t, origin, { saved = true, questions = 1, turn = [200, { rep
     if (url === '/api/feedback') return (net.marks ||= []).push(JSON.parse(init.body)), reply(200, {});
     if (url.startsWith('/api/factory/projects/')) return (init.method === 'POST' ? ((net.posts ||= []).push([url.slice(22), JSON.parse(init.body), init.headers['Idempotency-Key']]), session || net.paired ? reply(...(net.factory || [200, { ok: true }])) : reply(403, { code: 'proof_required', error: 'proof_required' })) : net.graph ? net.graph(url).then((tasks) => reply(200, { tasks })) : reply(200, { tasks: net.tasks || [] }));
     if (url === '/api/state') return reply(200, { questions: [...asked], agents: net.agents, factory: net.projects, voice: { mode: 'gemini', client: { platform: 'ios' }, ...net.voice }, ...net.app });
+    if (net.spaces && url === '/api/spaces') return reply(200, net.spaces);
     if (net.plans && url === '/api/plans') return reply(200, { plans: net.plans });
     if (url === '/api/assistants') return reply(503, { code: 'off' });
     if (url === '/api/hello') return reply(200, { computer: { id: 'D1' } });
@@ -59,6 +62,7 @@ async function boot(t, origin, { saved = true, questions = 1, turn = [200, { rep
     if (url === '/api/pending/answer') return session ? reply(200, { ok: true }) : reply(403, { error: 'proof_required: owner asks require a paired device session' });
     return reply(404, {});
   };
+  const FileReader = class { readAsDataURL(b) { this.result = 'data:image/png,' + b; this.onload(); } };
   const node = () => ({ port: { postMessage() {} }, connect: (to) => to, disconnect() {}, gain: {} });
   class AudioContext { state = 'running'; audioWorklet = { addModule: async () => {} }; resume = async () => {}; suspend = async () => {}; createGain = node; createMediaStreamSource = node; }
   class WebSocket { static OPEN = 1; readyState = 1; sent = []; constructor() { sockets.push(this); } send(m) { this.sent.push(JSON.parse(m)); } close() {} }
@@ -71,8 +75,8 @@ async function boot(t, origin, { saved = true, questions = 1, turn = [200, { rep
   const win = Object.defineProperty(el(), 'sheepdogVoice', { get: () => handle, set: (v) => { handle = v; changed(); } });
   const at = new URL(origin + '/voice' + hash), move = (state, _, url) => { at.href = new URL(url, at).href; return [state, at.href]; };
   const pages = [[null, at.href]], past = { get state() { return pages.at(-1)[0]; }, pushState: (...a) => { pages.push(move(...a)); }, replaceState: (...a) => { pages[pages.length - 1] = move(...a); }, back() { this.go(-1); }, go(by) { pages.length += by; at.href = pages.at(-1)[1]; win.on.popstate({}); } };
-  const stand = { clearTimeout: (id) => { if (net.later?.[id - 1]) net.later[id - 1].cleared = true; else clearImmediate(id); }, document: doc, window: win, location: at, history: past, indexedDB: idb, sessionStorage: { getItem: (k) => kept[k], setItem: (k, v) => { kept[k] = v; }, removeItem: (k) => { delete kept[k]; } }, localStorage: { getItem: (k) => stored[k], setItem: (k, v) => { stored[k] = v; } }, fetch, EventSource: class { constructor() { this.on = {}; net.EventSource = this; } addEventListener(e, f) { this.on[e] = f; } close() {} }, WebSocket, AudioWorkletNode: class { constructor() { Object.assign(this, node()); } },
-    navigator: { userAgent: ua, maxTouchPoints: 0, mediaDevices: { getUserMedia } }, setInterval: (f, ms) => { if (ms === 100) net.tick = f; return 0; }, setTimeout: (f, ms) => (ms > 1000 ? (net.later ||= []).push([ms, f]) : setImmediate(f)), // no test waits for a clock
+  const stand = { clearTimeout: (id) => { if (net.later?.[id - 1]) net.later[id - 1].cleared = true; else clearImmediate(id); }, document: doc, window: win, location: at, history: past, indexedDB: idb, sessionStorage: { getItem: (k) => kept[k], setItem: (k, v) => { kept[k] = v; }, removeItem: (k) => { delete kept[k]; } }, localStorage: { getItem: (k) => stored[k], setItem: (k, v) => { stored[k] = v; } }, fetch, EventSource: class { constructor() { this.on = {}; net.EventSource = this; } addEventListener(e, f) { this.on[e] = f; } close() {} }, FileReader, WebSocket, AudioWorkletNode: class { constructor() { Object.assign(this, node()); } },
+    navigator: { userAgent: ua, maxTouchPoints: touch, mediaDevices: { getUserMedia } }, setInterval: (f, ms) => { if (ms === 100) net.tick = f; return 0; }, setTimeout: (f, ms) => (ms > 1000 ? (net.later ||= []).push([ms, f]) : setImmediate(f)), // no test waits for a clock
     AbortSignal: { timeout() { const c = new AbortController(); waits.push(() => c.abort(new DOMException('late', 'TimeoutError'))); return c.signal; } } };
   win.AudioContext = AudioContext;
   win.matchMedia = () => ({ matches: wide });
@@ -95,7 +99,7 @@ async function boot(t, origin, { saved = true, questions = 1, turn = [200, { rep
   const click = (dataset) => els['app-main'].on.click({ target: { closest: (s) => (s === 'button' ? { dataset, closest: () => null } : null) } });
   const look = () => { win.sheepdogVoice.state.lookedAt = 0; net.tick(); }; // time to read the state again
   const settled = turns;
-  return { els, calls, sent, keys, answers, asked, waits, asks, sockets, net, doc, tap, until, press, click, look, settled, state: win.sheepdogVoice.state };
+  return { els, icon, calls, sent, keys, answers, asked, waits, asks, sockets, net, doc, tap, until, press, click, look, settled, state: win.sheepdogVoice.state };
 }
 const HERE = 'http://127.0.0.1:7777';
 const said = (text, kind = 'shepherd', later = 0) => ({ id: (Date.now() + later) * 1000, ts: new Date(Date.now() + later).toISOString(), kind, text });
@@ -198,7 +202,7 @@ test('typed words go to the orchestrator unless the voice is on, and stay when t
   assert.deepEqual(page.sent, ['two']);
   assert.match(page.els.msgs.innerHTML, /two/);
   assert.equal(page.els['text-input'].value, 'three');
-  assert.match(page.els.error.textContent, /Setup needed/);
+  assert.match(page.els.error.textContent, /There is no voice key yet/);
   assert.equal(page.els.error.classList.contains('hidden'), false);
   page.net.turn = [409, {}]; // a spoken turn took them
   page.click({ retry: page.els.msgs.innerHTML.match(/data-retry="(\d+)"/)[1] });
@@ -1341,4 +1345,75 @@ test('what an agent finished is marked as seen once, and stays unread when the u
   page.open();
   await mark(6); // another page says unread while this one shows it
   assert.equal(marks().length, 3);
+});
+
+test('a new pairing link in the tab that is open loads the page again; another address part does not', async (t) => {
+  await boot(t, HERE);
+  let loads = 0;
+  location.reload = () => { loads++; };
+  location.hash = '#settings';
+  window.on.hashchange({});
+  assert.equal(loads, 0);
+  location.hash = '#pair=1&d=D1&e=ABCD-EFGH';
+  window.on.hashchange({});
+  assert.equal(loads, 1);
+});
+
+test('without a voice, Talk says so before it asks for the microphone, and sends only the computer itself to Setup', async (t) => {
+  for (const [origin, voice, says] of [
+    [HERE, { setup_needed: true }, /Add one at http:\/\/127\.0\.0\.1:7777\/setup/],
+    ['https://192.168.1.20:7777', { setup_needed: true }, /no voice key yet\. Open Setup on your computer/],
+    ['https://192.168.1.20:7777', { mode: 'off' }, /^The voice is off on your computer/],
+  ]) await t.test(origin + JSON.stringify(voice), async (t) => {
+    const page = await boot(t, origin, { questions: 0 });
+    page.net.voice = voice;
+    page.look();
+    await page.settled();
+    page.els['btn-connect'].on.click({});
+    await page.settled();
+    assert.match(page.els.error.textContent, says);
+    assert.deepEqual([page.asks.length, page.state.userDisconnected], [0, true]);
+  });
+});
+
+test('Now comes back where it was read, and another page starts at its top', async (t) => {
+  const page = await inProject(t);
+  const list = page.els.rest.parentElement = { scrollTop: 0 }, body = page.els['factory-body'];
+  page.click({ go: 'now' });
+  list.scrollTop = 320;
+  body.scrollTop = 90;
+  page.click({ go: 'factory' });
+  list.scrollTop = 0; // Safari, for what is hidden
+  assert.equal(body.scrollTop, 0);
+  page.click({ go: 'now' });
+  assert.equal(list.scrollTop, 320);
+});
+
+test('turned upright again the page is not left scrolled; the keyboard still moves it', async (t) => {
+  const port = Object.assign(new EventTarget(), { height: 797, offsetTop: 47, scale: 1 }), scrolls = [];
+  await boot(t, HERE, { port });
+  Object.assign(window, { innerHeight: 797, scrollY: 47, scrollTo: (...a) => scrolls.push(a) });
+  port.dispatchEvent(new Event('resize'));
+  assert.deepEqual(scrolls, [[0, 0]]);
+  port.height = 420; // the keyboard is up
+  port.dispatchEvent(new Event('scroll'));
+  assert.equal(scrolls.length, 1);
+});
+
+test('on a phone the Home Screen icon is in the page itself', async (t) => {
+  const page = await boot(t, HERE, { touch: 5 });
+  await page.settled();
+  assert.equal(page.icon.href, 'data:image/png,the icon');
+});
+
+test('a long folder path is not cut before its name', async (t) => {
+  const page = await inProject(t);
+  page.net.projects = [{ ...page.net.projects[0], folder: '/Users/demo/some/long/code/notes' }];
+  page.net.spaces = { folders: [{ path: '/Users/demo/some/long/code/shop', git: true }] };
+  page.look();
+  await page.settled();
+  assert.match(page.els['factory-state'].textContent, /, code\/notes$/);
+  page.act('start');
+  await page.settled();
+  assert.match(page.els['factory-folder'].innerHTML, /<option value="\/Users\/demo\/some\/long\/code\/shop">shop, in \/Users\/demo\/some\/long\/code</);
 });

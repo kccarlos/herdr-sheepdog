@@ -31,6 +31,8 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry, pl
   let late = false; // and something changed meanwhile
   let lifting; // the timer that ends it
   let aim = ''; // whose words the field holds: an agent's pane, or '' for Sheepdog
+  const places = {}; // how far down the lists were read: Safari forgets it when it hides them
+  let page = 'now';
   const drafts = {}; // and the others', so that none reach the wrong one
   const agent = createAgent({ state, read, act, note, showError, leave: () => go('now', { focus: true }), arrived });
 
@@ -46,6 +48,8 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry, pl
     if (focus) $(view + '-title').focus();
   }
   function show(to = location.hash.slice(1) || 'now') {
+    const box = () => ({ now: !wide.matches && $('rest').parentElement, factory: $('factory-body'), agent: $('agent-latest') })[view];
+    if (/^(now|factory)$/.test(page) && box()) places[page] = box().scrollTop;
     view = /^factory(\/|$)/.test(to) ? 'factory' : to.startsWith('agent/') ? 'agent' : /^(chat|settings)$/.test(to) ? to : 'now';
     factory.open(view === 'factory' ? decoded(to.slice(8)) : null);
     settings.open(view === 'settings');
@@ -58,6 +62,8 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry, pl
     atEnd = true;
     $('app-main').dataset.v = view;
     paint();
+    if (to !== page && box()) box().scrollTop = places[to] || 0;
+    page = to;
   }
 
   /** The page of an agent or a project has its own questions, and no others: which are they? */
@@ -280,6 +286,8 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry, pl
   for (const type of ['resize', 'scroll']) {
     port?.addEventListener(type, () => {
       const { style } = document.documentElement;
+      // Turned upright again, the Home Screen app stays scrolled by the height of the status bar.
+      if (window.scrollY && port.height === window.innerHeight) window.scrollTo(0, 0);
       style.setProperty('--h', port.height * port.scale + 'px');
       style.setProperty('--y', (port.scale === 1 ? port.offsetTop : 0) + 'px');
     });
