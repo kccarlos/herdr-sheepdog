@@ -168,7 +168,7 @@ case "$1 $2" in
   "list -f") for p in a b c; do echo "x/$p $PWD/$p"; done ;;
   list*) shift; for p; do p=${p#./} p=${p#x/}; [ -d "$p" ] || exit 1; echo "x/$p"; done ;;
   test*)
-    echo "$*" > "$HOME/go-args"
+    echo "$*${GIT_CONFIG_COUNT:+ and git settings of the agent}" > "$HOME/go-args"
     while read -r action package test; do
       echo "{\"Action\": \"$action\", \"Package\": \"x/$package\"${test:+, \"Test\": \"$test\"}, \"Elapsed\": 1}"
     done < "$HOME/go"
@@ -185,6 +185,8 @@ expect "go: a failed test" "1; the test step ended with 1; 1 failed or never end
 expect "go: a package that does not exist" "2; no such package" "$(run_job go/gone)"
 shares() { for k in 1 2; do run_job go-${k}of2 > /dev/null; grep -oE 'x/.*' "$work/go-args"; done; }
 expect "go: two shares, about equal, with every package once" "$(printf 'x/a\nx/b x/c')" "$(shares)"
+expect "go: the git settings of the agent's shell stay out" "test -race -count=1 -timeout=30m -json ./a" \
+  "$(export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=a.b GIT_CONFIG_VALUE_0=c; run_job go/a > /dev/null; cat "$work/go-args")"
 expect "go: a share that does not exist" "2; there is no go-3of2" "$(run_job go-3of2)"
 
 stub "$bin/make" 'cat "$HOME/web"; ! grep -q "fail [1-9]" "$HOME/web"'

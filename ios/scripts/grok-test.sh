@@ -270,6 +270,9 @@ run() { # run <ref> <job>: the job itself; its output is the job's log
   sha=$(git rev-parse HEAD)
   git log -1 --format='commit %H %s' | cut -c1-120
 
+  # What a cloud agent's shell adds for git (GIT_CONFIG_COUNT and its keys) breaks tests that hide keys from git; CI has none.
+  # shellcheck disable=SC2086 # names
+  unset ${!GIT_@}
   case $2 in
     go | go-* | go/*) go_job "$2"; finish "$2" ;;
     web | gateway | mac | browser) "$2_job"; finish "$2" ;;
