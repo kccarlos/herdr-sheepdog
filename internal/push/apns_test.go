@@ -15,6 +15,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -260,6 +261,32 @@ func TestDedupeByEventID(t *testing.T) {
 	s.Wait()
 	if got := len(f.requests()); got != 2 {
 		t.Errorf("got %d requests, want 2 (one per event)", got)
+	}
+}
+
+// An open web app shows push.notice itself: it must come with no phone and with
+// sending off, once per event, like the phone's.
+func TestNoticeWithoutAPhone(t *testing.T) {
+	log := &recLog{}
+	s, err := New(Config{Mode: ModeOff}, log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := approval()
+	n.Agent = ""
+	s.Notify(n)
+	s.Notify(n)
+	want := []map[string]any{{"id": n.PendingID, "kind": KindApproval, "title": "Sheepdog", "text": n.Text, "pending_id": n.PendingID}}
+	if got := log.of("push.notice"); !reflect.DeepEqual(got, want) {
+		t.Errorf("push.notice = %v, want %v", got, want)
+	}
+	// With no id of its own ("Claude is now connected") each still gets one, and is not
+	// taken for the one before: the web app's tabs tell notices apart by it.
+	s.Notify(Notification{Kind: KindAssistantConnected, Text: "Claude is now connected."})
+	s.Notify(Notification{Kind: KindAssistantConnected, Text: "Claude is now connected."})
+	got := log.of("push.notice")[1:]
+	if len(got) != 2 || got[0]["id"] == "" || got[0]["id"] == got[1]["id"] {
+		t.Errorf("notices without an id = %v", got)
 	}
 }
 
