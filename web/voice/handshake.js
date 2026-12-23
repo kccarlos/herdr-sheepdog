@@ -56,7 +56,7 @@ export class Handshake {
     }
     if (m.type === 'status' && m.voice === 'closed' && m.reason === REASON_TOO_OLD) {
       this.state = 'rejected';
-      return { consumed: true, close: true, message: 'This page is out of date. Reload it to get the new one.' };
+      return { consumed: true, close: true, message: 'This page is out of date: reload it to get the new one.' };
     }
     return { consumed: false };
   }
