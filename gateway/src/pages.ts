@@ -81,10 +81,11 @@ export function startPage(assistant: string, computer: string, goesOn: boolean):
 /** What to do, and what to copy for it. */
 export type Step = [text: string, copy?: string];
 
+export const SIGN_IN: Step = ["Sign in from there within 15 minutes. The sign-in page must open in this browser."];
+
 /** For an assistant without an install link. One press selects all there is to copy, because our pages run no scripts. */
 export function addressPage(assistant: string, computer: string, steps: Step[], headers: Headers): Response {
-  const all: Step[] = [...steps, ["Sign in from there within 15 minutes. The sign-in page must open in this browser."]];
-  const body = `<ol>${all.map(([text, copy]) => `<li>${esc(text)}${copy ? `<code>${esc(copy)}</code>` : ""}</li>`).join("")}</ol>`;
+  const body = `<ol>${steps.map(([text, copy]) => `<li>${esc(text)}${copy ? `<code>${esc(copy)}</code>` : ""}</li>`).join("")}</ol>`;
   return page(200, `Add Sheepdog to ${esc(assistant)}`, body, headers, way(assistant, computer));
 }
 
