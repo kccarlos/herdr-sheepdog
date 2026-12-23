@@ -18,7 +18,8 @@ only calls of the tools in `src/tools.json`: a new tool needs a deploy here too.
 That list must say the same as the daemon's own list (`internal/mcp`):
 `TestToolsArePinned` there compares the two.
 
-`BLOCKED` stops computers, by id: their address stops, but not the person. A new key
+`BLOCKED` stops computers, by id. An id of a connection, which it took before
+2026-12-22, does nothing now. The computer's address stops, but not the person. A new key
 makes a new computer, and only the limit by IP address slows that down. A link
 that is already open stays open and gets no calls.
 
@@ -47,11 +48,10 @@ Every frame is JSON text; `key` and `sig` are base64url, and `sig` is the raw
 
 Close codes: 4401 wrong proof, 4410 no proof in time (dial again), 4408 silent,
 4409 replaced by a newer link, 4429 more than 60 frames a minute besides answers, 1007 not JSON or over 128 KB.
-Limits for each connection: 30 calls and 120 requests a minute, 10 plans an hour.
-For each computer: 10 `open` in 15 minutes (`error` is then `too many`) and 60
-token requests an hour (429 with `Retry-After`; the log says
-`temporarily_unavailable`). An assistant needs about one an hour. Whoever meets a
-limit waits, and stays connected.
+Limits for each connection: 30 calls and 120 requests a minute, 10 plans and
+60 token requests an hour. An assistant needs about one of those; after 60 it gets 429 with
+`Retry-After`, and the log says `temporarily_unavailable`. It stays connected, and connecting
+again works at once. For each computer: 10 `open` in 15 minutes; `error` is then `too many`.
 
 `npm ci`, then `npm test` and `npm run typecheck`: made-up data in the
 Workers runtime, and nothing reaches Claude. CI does the same and never deploys.
