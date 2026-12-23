@@ -10,7 +10,7 @@ import XCTest
 /// for a restart by creating `/tmp/sd-bugs/control/restart`, and the script
 /// kills the daemon and starts it again 3 s later. Skipped without either.
 /// ios.yml runs it with the restarter in its own step.
-final class ReconnectUITests: XCTestCase {
+final class ReconnectUITests: UITestCase {
     private let daemon = "http://\(Fixture.voiceHost)"
     private let control = URL(fileURLWithPath: Fixture.controlDir)
 

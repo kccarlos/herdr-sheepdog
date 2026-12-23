@@ -3,7 +3,7 @@ import XCTest
 /// Two agents waiting at once, against the fixture daemon: each card on
 /// the Agents page has its own answer buttons (`/api/state` `questions`),
 /// and the one the voice is not on answers by tap with its own id.
-final class QuestionsUITests: XCTestCase {
+final class QuestionsUITests: UITestCase {
     private var daemon: String { "http://\(Fixture.host)" }
     private let panes = ["p-qa", "p-qb"]
 

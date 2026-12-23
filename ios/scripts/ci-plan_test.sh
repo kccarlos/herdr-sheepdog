@@ -94,12 +94,13 @@ plan "tier=full draft=false" "20000-file diff" pull_request DRAFT=false
 tests="$work/uitests"
 mkdir -p "$tests/sub"
 cat > "$tests/A.swift" <<'EOF'
-final class AUITests: XCTestCase {
+class UITestCase: XCTestCase {}
+final class AUITests: UITestCase {
     func testOne() {}
     func testTwo() {}
 }
 EOF
-printf 'class BUITests : XCTestCase {}\n' > "$tests/sub/B.swift"
+printf 'class BUITests : UITestCase {}\n' > "$tests/sub/B.swift"
 printf 'final class CUITests: XCTestCase {}\nfinal class Helper {}\n' > "$tests/C.swift"
 # The same tree plus an iPad class, for the one-simulator-per-job rule.
 ipad_tests="$work/uitests-ipad"

@@ -14,7 +14,7 @@ import XCTest
 /// `TEST_RUNNER_SHEEPDOG_CARD_LABEL_SHOTS=<directory>` saves screenshots
 /// there as `card-label-<name>-<suffix>.png` (suffix from
 /// `TEST_RUNNER_SHEEPDOG_CARD_LABEL_SUFFIX`, light by default).
-final class CardLabelUITests: XCTestCase {
+final class CardLabelUITests: UITestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
     }

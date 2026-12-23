@@ -9,7 +9,7 @@ import XCTest
 /// account or password and never writes them to its log. On a device with
 /// no passcode the Remember switch is off and dimmed (board 14 a), so
 /// nothing is saved.
-final class ScreenFullFlowUITests: XCTestCase {
+final class ScreenFullFlowUITests: UITestCase {
     func testSettingsShowScreenSignInSessionDone() throws {
         let environment = ProcessInfo.processInfo.environment
         guard let host = environment["SHEEPDOG_SCREEN_FLOW_HOST"], !host.isEmpty,

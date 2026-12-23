@@ -7,7 +7,7 @@ import XCTest
 /// seen with Screen Sharing, which a loopback address never gets from a
 /// probe. Loopback also gives Connect no address to try, so it fails at once
 /// with no network: nothing reaches a real Mac.
-final class ScreenContextEntryUITests: XCTestCase {
+final class ScreenContextEntryUITests: UITestCase {
     func testShowScreenFromTheAgentMenuReturnsToTheAgent() throws {
         continueAfterFailure = false
         let stub = try StubDaemon(.computer(

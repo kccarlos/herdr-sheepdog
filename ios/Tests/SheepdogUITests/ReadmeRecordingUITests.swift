@@ -10,7 +10,7 @@ import XCTest
 /// The path: "Try the demo" → the four agents → claude-migration fails →
 /// codex-payments asks → Approve → "Why did the migration fail?" → the
 /// answer in the conversation.
-final class ReadmeRecordingUITests: XCTestCase {
+final class ReadmeRecordingUITests: UITestCase {
     private var marksPath: String?
 
     override func setUpWithError() throws {

@@ -17,7 +17,7 @@ import XCTest
 /// → codex-payments' approval arrives as a notification on the lock
 /// screen → tap it → codex-payments' card → Approve → "What's going on?"
 /// → "Why did the migration fail?" → the Agents pane with the work done.
-final class HeroRecordingUITests: XCTestCase {
+final class HeroRecordingUITests: UITestCase {
     private var marksPath: String?
     private let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
 

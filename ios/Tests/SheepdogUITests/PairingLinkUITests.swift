@@ -6,7 +6,7 @@ import XCTest
 /// first two need no daemon (the code points at a closed port); the
 /// walkthrough pairs with the pair fixture daemon over pinned TLS, with a
 /// fresh one-time code from its loopback `/api/pair?new=1`.
-final class PairingLinkUITests: XCTestCase {
+final class PairingLinkUITests: UITestCase {
     private let deadLink = URL(string: "sheepdog://pair#pair=1&d=deadbeef&n=Studio&k=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&e=code&u=127.0.0.1%3A9")!
 
     /// Opens the link the way another app does, tapping iOS's "Open in

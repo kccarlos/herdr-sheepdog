@@ -2,7 +2,7 @@ import XCTest
 
 /// iOS PR 2 "settings in plain words" against `StubDaemon`: a daemon that sends `help` and `group`
 /// (`dev/design/0016-factory-ui.md` section 5). The older-daemon layout stays covered by `FactorySettingsUITests`.
-final class FactorySettingsWordsUITests: XCTestCase {
+final class FactorySettingsWordsUITests: UITestCase {
     override func setUpWithError() throws { continueAfterFailure = false }
 
     static let tasksHelp = "How many tasks the factory works on at the same time."
