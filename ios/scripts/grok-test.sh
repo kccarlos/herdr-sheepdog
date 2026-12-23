@@ -391,6 +391,11 @@ run() { # run <ref> <job>: the job itself; its output is the job's log
   count "${logs[@]}" > "$RESULTS/outcomes.txt"
   counts
   [ -z "${REPEAT:-}" ] || echo "asked for $REPEAT runs of each test, passed: $(grep -hE "^Test Case .* passed \(" "${logs[@]}" | wc -l | tr -d ' ')"
+  # An expected failure ends a UI test on the spot, and xcodebuild calls it passed.
+  tries() { grep -hE "^Test Case .-\[.*\]. ($1)" "${logs[@]}" | wc -l | tr -d ' '; }
+  cut=$(grep -hoE 'Expected failure in -\[[^]]+\]' "${logs[@]}" | sort | uniq -c)
+  echo "in the raw logs: started $(tries started), passed $(tries 'passed \('), failed $(tries 'failed \('), skipped $(tries 'skipped \('), over time $(tries exceeded), cut short $(grep -c . <<< "$cut")"
+  [ -z "$cut" ] || { echo "$cut" | brief 40; red "tests cut short by an expected failure"; }
   grep -E '^(failed|retried) ' "$RESULTS/outcomes.txt" | head -40
   # The last two are what a crash leaves: the app's own last words and xcodebuild's note.
   grep -hE 'error: -\[|exceeded execution time|Fatal error|Aborting now|^Restarting after' "${logs[@]}" |

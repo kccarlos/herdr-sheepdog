@@ -97,6 +97,7 @@ for arg; do
     *Reconnect*) class=ReconnectUITests end=passed ;;
     *Skip*) class=SkipUITests end=skipped ;;
     *Bad*) class=BadUITests end=failed code=65 ;;
+    *Early*) class=EarlyUITests end=passed; echo "/x/PaneSwitch.swift:23: Expected failure in -[SheepdogUITests.EarlyUITests testA]: no hit point" ;;
     *) continue ;;
   esac
   echo "Test Case '-[SheepdogUITests.$class testA]' started."
@@ -125,6 +126,9 @@ expect "a class in a shard may skip itself" "0" "$(run_job shard-1)"
 expect "a shard where nothing passed" "1; no test passed" "$(run_job shard-2)"
 expect "a failed test" "1; the test step ended with 65; 1 failed or never ended; nothing in SheepdogUITests/BadUITests passed or retried" \
   "$(run_job GoodUITests,BadUITests)"
+expect "a test that an expected failure ended early" "1; tests cut short by an expected failure" "$(run_job GoodUITests,EarlyUITests)"
+expect "the raw counts" "started 2, passed 1, failed 1, skipped 0, over time 0, cut short 0" \
+  "$(run_job GoodUITests,BadUITests > /dev/null; sed -n 's/^in the raw logs: //p' "$work/job.log")"
 expect "a repeated test" "0" "$(run_job 3x/GoodUITests)"
 expect "it asks xcodebuild for the runs, with no second try" "1" "$(grep -c -- '-run-tests-until-failure -test-iterations 3' "$work/xcode-args")"
 expect "one run is not a repeat" "2; 1x/GoodUITests is not a UI test class or test; unit, smoke and shard-* run alone" "$(run_job 1x/GoodUITests)"
