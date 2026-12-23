@@ -70,7 +70,7 @@ time { margin-left: auto; flex: none; font-size: .8125rem; color: var(--muted); 
 .sk.long { width: 80%; }
 .stale { opacity: .6; }
 .hero { display: flex; flex-direction: column; align-items: center; gap: 12px; max-width: 26rem; margin: auto; padding: 24px 0; text-align: center; }
-.hero h1, #auth-title { color: var(--fg); font: 600 1.75rem/1.15 var(--font-display); margin: 6px 0 0; }
+.hero h1, #auth-title { max-width: 100%; color: var(--fg); font: 600 min(1.75rem, 10vw)/1.15 var(--font-display); margin: 6px 0 0; overflow-wrap: anywhere; }
 
 .q { background: var(--card); border: 2px solid var(--blocked); border-radius: 20px; padding: 15px; }
 .q .h { display: flex; align-items: center; gap: 8px; font-size: .875rem; color: var(--muted); margin-bottom: 7px; }
@@ -200,11 +200,12 @@ summary::-webkit-details-marker { display: none; }
 /* On its side little more than a line is left: it is for the words being typed. */
 @container (max-height: 240px) {
   .app:has(#text-input:focus) { grid-template: minmax(0, 1fr) minmax(0, auto) / minmax(0, 1fr); }
-  .app:has(#text-input:focus) :is(.list, .top, #ask-chat, #call) { display: none; }
+  .app:has(#text-input:focus) :is(.top, #ask-chat, #call) { display: none; }
   .app:has(#text-input:focus) :is(.chat, .dock) { grid-column: 1; }
   .app:has(#text-input:focus) .dock { justify-content: flex-end; gap: 0; padding-block: 0; border: 0; overflow: hidden; }
   .app:has(#text-input:focus) .say { flex: 0 1 auto; min-height: 0; flex-wrap: nowrap; }
   .app:has(#text-input:focus) .say > * { min-height: min(52px, 100cqh); max-height: 100cqh; }
 }
+@container (max-height: 240px) and (min-width: 720px) { .app:has(#text-input:focus) .list { display: none; } }
 @media (hover: hover) and (pointer: fine) { .o kbd { display: inline-block; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

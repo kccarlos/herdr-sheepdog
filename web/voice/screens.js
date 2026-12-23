@@ -81,14 +81,16 @@ export function nowList({ app, asked, last, others = '', now, host = 'your compu
   const groups = nowGroups(app, asked);
   const section = (title, group) => (groups[group].length ? h2(title) + groups[group].map((a) => agentRow(a, group, now)).join('') : '');
   const projects = (app.factory || []).filter((p) => p.state !== 'finished');
+  const down = app.herdr_backends?.length && app.herdr_backend && !app.herdr_backends.includes(app.herdr_backend);
+  const names = app.herdr_backend === 'hc' ? ['herdr-core', 'herdr-tui'] : ['herdr-tui', 'herdr-core'];
   const empty = !(app.agents || []).length && !(app.factory || []).length;
-  return others
+  return (down ? `<p class="bad sm">${names[0]} is not running on ${esc(host)}. Sheepdog looks after its agents, not those in ${names[1]}.</p>` : '') + others
     + section('Needs you at the computer', 'needs_you')
     + `<button class="row first" data-go="chat">${avatar('s', 'dog')}<span class="grow"><span class="l1"><b>Conversation</b><time>${last ? esc(last.time || 'now') : ''}</time></span><span class="mu cut">${esc(last ? last.text : 'Ask what is going on')}</span></span></button>`
     + section('Working', 'working')
     + (projects.length ? h2('Factory') + projects.map(projectRow).join('') : '')
     + section('Done', 'done') + section('Not running', 'not_running')
-    + (empty ? noAgents(app, host, local) : '');
+    + (empty && !down ? noAgents(app, host, local) : '');
 }
 
 /** The conversation's rows as HTML. */
@@ -99,7 +101,7 @@ export function conversationList(rows, { thinking = false, older = false, steps 
     const text = esc(r.text) + (r.live ? caret : '');
     switch (r.k) {
       case 'day': return `<p class="day">${text}</p>`;
-      case 'me': return `<p class="me"><span class="sr">You: </span>${text}</p>${r.failed || r.late ? `<div class="unsent"><p class="bad sm">${r.failed ? `Not sent. ${esc(r.failed)}` : 'Not sent yet. Sheepdog does not answer.'}</p><button class="pill2 quiet" data-retry="${Number(r.line)}">Try again</button></div>` : ''}`;
+      case 'me': return `<p class="me"><span class="sr">You: </span>${text}</p>${r.failed || r.late ? `<div class="unsent"><p class="bad sm">${r.failed ? `Not sent. ${esc(r.failed)}` : 'Not sent yet.'}</p><button class="pill2 quiet" data-retry="${Number(r.line)}">Try again</button></div>` : ''}`;
       case 'dog': return `<div class="dogsay"><p class="who"><span class="logo"></span>Sheepdog</p><p>${text}</p>${r.detail ? `<details data-d="d${Number(r.id)}"><summary class="more" data-f="d${Number(r.id)}">Details</summary><div class="card-body">${renderMarkdown(r.detail)}</div></details>` : ''}</div>`;
       case 'fold': return `<details class="fold" data-d="f${Number(r.id)}"><summary class="ev ${r.icon}" data-f="f${Number(r.id)}">${icon(r.icon)}<span class="grow">${text.replace(/^\d+ (agent )?updates/, '<b>$&</b>')}${(r.peek || []).map((line) => `<span class="peek">${esc(line)}</span>`).join('')}</span><time>${esc(r.time)}</time></summary>${r.rows.map(row).join('')}</details>`;
       case 'card': return `<button class="pick" data-card="${Number(r.id)}">${avatar('', 'doc')}<b class="grow">${text}</b>${icon('right')}</button>`;

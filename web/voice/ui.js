@@ -85,7 +85,7 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry }) 
   function liveLines() {
     const newest = state.items.at(-1)?.id || 0;
     const lines = state.transcript.filter((l) => !l.card);
-    for (const l of lines) { l.after ??= newest; l.late = Boolean(l.turn && state.offline); }
+    for (const l of lines) { l.after ??= newest; l.late = Boolean(l.turn && (l.late || state.offline)); } // late until they are answered or refused
     return lines;
   }
   const rows = () => conversationRows(state.items, liveLines(), Date.now(), (state.appState?.questions || []).map((q) => q.id), state.activity);
@@ -140,7 +140,7 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry }) 
     if (drawn !== seen) { seen = drawn; seenAt = performance.now(); }
     if (inCard && !$('approvals').contains(document.activeElement)) $(view + '-title').focus({ preventScroll: true });
     let read = [];
-    put($('msgs'), () => conversationList(read = rows(), { thinking: waiting() && !speaking() && !state.offline, older: Boolean(state.older), steps: state.offline ? [] : nextSteps(state.items, liveLines(), state.activity) }));
+    put($('msgs'), () => conversationList(read = rows(), { thinking: waiting() && !speaking() && !state.offline && !read.some((r) => r.late), older: Boolean(state.older), steps: state.offline ? [] : nextSteps(state.items, liveLines(), state.activity) }));
     toEnd();
     put($('rest'), () => {
       read = read.length ? read : rows();

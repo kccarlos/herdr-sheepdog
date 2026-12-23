@@ -80,3 +80,12 @@ test('without agents it says what is missing first, with one next step', () => {
   for (const app of [{ voice: { mode: 'off', problem: 'x' } }, { voice: { mode: 'gemini' } }, { herdr: 'mock', herdr_backends: undefined }]) assert.equal(title(now(app)), 'No agents yet');
   assert.equal(title(now({ ...none, herdr_backends: undefined, agents: [{ pane_id: 'p', alias: 'a' }] })), undefined);
 });
+
+test('the herdr it looks after is down while the other one answers: said above the list', () => {
+  const now = (herdr_backend, herdr_backends, agents) => nowList({ app: { herdr: 'socket', herdr_backend, herdr_backends, agents }, host: '<mini>' });
+  const html = now('hc', ['herdr'], [{ pane_id: 'p', alias: 'a' }]);
+  assert.match(html, /^<p class="bad sm">herdr-core is not running on &lt;mini&gt;\./);
+  assert.match(now('herdr', ['hc']), /^<p class="bad sm">herdr-tui is not running/);
+  assert.doesNotMatch(now('herdr', ['hc']), /No agents yet/);
+  for (const same of [now('hc', ['hc', 'herdr']), now(undefined, ['hc'])]) assert.doesNotMatch(same, /not running/); // an older daemon does not say which
+});
