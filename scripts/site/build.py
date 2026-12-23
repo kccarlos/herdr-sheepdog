@@ -48,7 +48,7 @@ WORKS = [
     ("wk_idea", [("Claude Duet", True, "claude-duet.png"), ("Grok Bot", False, "GrokBot_Mark_Black.svg"),
                  ("Meta Muse", False, "muse-color.svg"), ("ChatGPT Dots", False, "chatgpt-dots.png")]),
     ("wk_build", [("Claude Code", True, "claudecode-color.svg"), ("Codex", True, "codex.png"), ("Antigravity CLI", True, "antigravity-color.svg"),
-                  ("Pi", True, "pi-mono.svg"), ("Grok Build", True, "GrokBuild_Mark_Black.svg"), ("OpenCode", False, "opencode-mono.svg")]),
+                  ("Pi", True, "pi-mono.svg"), ("Grok Build", True, "GrokBuild_Mark_Black.svg"), ("OpenCode", True, "opencode-mono.svg")]),
     ("wk_key", [("Google AI Studio", True, "google-ai-studio.png"), ("Gemini platform (Vertex AI)", True, "gemini-platform.png"), ("OpenAI", True, "openai-mono.svg"),
                 ("Anthropic", True, "anthropic-mono.svg"), ("DeepSeek", True, "deepseek-color.svg"), ("OpenRouter", False, "openrouter-mono.svg")]),
 ]
