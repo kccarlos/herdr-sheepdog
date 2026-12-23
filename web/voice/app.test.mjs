@@ -406,7 +406,7 @@ test('hold to talk: a press nobody can hold (screen reader, voice control) opens
   assert.equal(mic(), false);
   circle.on.click({ timeStamp: 5000 });
   assert.equal(mic(), true);
-  assert.equal(els['call-cap'].textContent, 'Tap the circle to send');
+  assert.equal(els['call-cap'].textContent, 'Tap the circle to send to Sheepdog');
   circle.on.click({ timeStamp: 6000 });
   assert.equal(mic(), false);
 });
@@ -1418,27 +1418,50 @@ test('a long folder path is not cut before its name', async (t) => {
   assert.match(page.els['factory-folder'].innerHTML, /<option value="\/Users\/demo\/some\/long\/code\/shop">shop, in \/Users\/demo\/some\/long\/code</);
 });
 
+// Something in the list, and plain words that a click left the keyboard on.
+const inList = { tagName: 'BUTTON', closest: (s) => (s.includes('#rest') ? {} : null) };
+const plain = { tagName: 'BODY', closest: () => null };
+const listOf = (page, panes) => { page.els.rest.querySelectorAll = () => panes.map((pane) => ({ dataset: { agent: pane }, focus() {} })); };
+
 test('/ goes to the field, T presses Talk, and the arrows step through the list only from the list', async (t) => {
   const page = await boot(t, HERE, { questions: 0, wide: true });
-  let focused = 0, talked = 0, opened = [];
+  let focused = 0, talked = 0;
   page.els['text-input'].focus = () => focused++;
   page.els['btn-connect'].click = () => talked++;
-  const rows = ['m:docs', 'm:pay'].map((pane) => ({ dataset: { agent: pane }, getAttribute: () => null, click: () => opened.push(pane), focus() {} }));
-  page.els.rest.querySelectorAll = () => rows;
+  listOf(page, ['m:docs', 'm:pay']);
   page.press('/');
   page.press('t');
+  assert.deepEqual([focused, talked], [1, 1]);
+  page.press('ArrowDown', { target: plain }); // it scrolls what was clicked
   page.press('ArrowDown', { target: page.doc.body });
-  page.press('ArrowDown', { target: { tagName: 'PRE', closest: () => null } }); // the terminal scrolls
-  assert.deepEqual([focused, talked, opened], [1, 1, ['m:docs']]);
+  assert.notEqual(page.els['app-main'].dataset.v, 'agent');
+  page.press('ArrowDown', { target: inList });
+  assert.equal(page.els['app-main'].dataset.v, 'agent');
   page.els['btn-connect'].hidden = true;
   page.press('t');
   assert.equal(talked, 1, 'no call starts where the button is not there');
 });
 
+test("T starts no call while an agent's Terminal tab has the page", async (t) => {
+  const page = await agentPage(t, {}, { wide: true });
+  let talked = 0;
+  page.els['btn-connect'].hidden = false;
+  page.els['btn-connect'].click = () => talked++;
+  page.click({ tab: 'term' });
+  page.press('t');
+  assert.equal(talked, 0);
+  page.click({ tab: 'latest' });
+  page.press('t');
+  assert.equal(talked, 1);
+  page.click({ tab: 'term' });
+  page.click({ go: 'now' }); // the tab is left with the page
+  page.press('t');
+  assert.equal(talked, 2);
+});
+
 test('on a narrow window the arrows are left alone', async (t) => {
   const page = await boot(t, HERE, { questions: 0 });
-  let asked = 0;
-  page.els.rest.querySelectorAll = () => (asked++, []);
-  page.press('ArrowDown', { target: page.doc.body });
-  assert.equal(asked, 0);
+  listOf(page, ['m:docs']);
+  page.press('ArrowDown', { target: inList });
+  assert.notEqual(page.els['app-main'].dataset.v, 'agent');
 });

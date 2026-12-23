@@ -98,8 +98,8 @@ anything you were typing.
 | Key | Does |
 |---|---|
 | / | Type to Sheepdog, or to the open agent |
-| T | Start a call |
-| Up or Down arrow | Previous or next agent in the list (wide window; after a click in the list or with nothing picked) |
+| T | Start a call (not on an agent's Terminal tab) |
+| Up or Down arrow | Previous or next agent in the list, one that asks included (wide window; with the keyboard in the list or on a heading) |
 | 1 to 9 | Pick an option of the open question |
 | M | Mute or unmute the microphone |
 | Space or Esc | Stop the voice and cancel the current turn |

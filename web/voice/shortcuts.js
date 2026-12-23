@@ -40,6 +40,7 @@ export function voiceKeyAction(
   if (event.key === '/') return { type: 'type', preventDefault: true };
   if (event.key === 't' || event.key === 'T') return canTalk && !event.repeat ? { type: 'talk' } : null;
   if (canStep && !event.shiftKey && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+    if (event.repeat) return { type: 'ignore', preventDefault: true }; // one press, one agent
     return { type: 'step-agent', by: event.key === 'ArrowDown' ? 1 : -1, preventDefault: true };
   }
   if (event.key === '?') return { type: 'open-shortcuts' };
@@ -48,15 +49,16 @@ export function voiceKeyAction(
   return null;
 }
 
-/** Opens the agent below or above the open one, as a click on its row does, and
- * leaves the keyboard on that row, so a screen reader says which it is. */
-export function stepAgent(list, by) {
-  const rows = () => [...list.querySelectorAll('.row[data-agent]')];
-  const all = rows();
-  if (!all.length) return;
-  const at = all.findIndex((r) => r.getAttribute('aria-current'));
-  const next = all[at < 0 ? (by > 0 ? 0 : all.length - 1) : (at + by + all.length) % all.length];
-  const pane = next.dataset.agent;
-  next.click();
-  rows().find((r) => r.dataset.agent === pane)?.focus(); // the click drew them anew
+/** Opens the agent below or above the open one, in the order of the list, an
+ * agent that asks included, and leaves the keyboard on its row, so a screen
+ * reader says which it is. */
+export function stepAgent(list, by, current, open) {
+  const rows = () => [...list.querySelectorAll('.q.min[data-pane], .row[data-agent]')];
+  const paneOf = (r) => r.dataset.agent || r.dataset.pane;
+  const panes = [...new Set(rows().map(paneOf))];
+  if (!panes.length) return;
+  const at = panes.indexOf(current);
+  const pane = panes[at < 0 ? (by > 0 ? 0 : panes.length - 1) : (at + by + panes.length) % panes.length];
+  open(pane);
+  rows().find((r) => paneOf(r) === pane)?.focus(); // opening drew them anew
 }

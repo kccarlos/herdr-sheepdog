@@ -63,11 +63,11 @@ export function callView({ on, open, wasOpen, voice, muted, hold, held, speaking
   if (voice === 'reconnecting') return { s: 'wait', title: 'Reconnecting', cap: 'The call goes on by itself' };
   if (voice === 'connecting' || voice === '…') return { s: 'wait', title: 'Connecting', cap: 'The voice is starting' };
   if (speaking) return { s: 'speaking', title: 'Speaking', cap: words || 'Tap the circle to stop' };
-  if (hold && !muted) return { s: 'listening', title: 'You talk', cap: words || (held ? 'Let go to send' : 'Tap the circle to send') };
-  if (hold && !thinking) return { s: 'hold', title: 'Hold to talk', cap: 'Hold the circle while you speak' };
+  if (hold && !muted) return { s: 'listening', title: 'You talk', cap: words || (held ? 'Let go to send to Sheepdog' : 'Tap the circle to send to Sheepdog') };
+  if (hold && !thinking) return { s: 'hold', title: 'Hold to talk', cap: 'Hold the circle and talk to Sheepdog' };
   if (muted && !hold) return { s: 'muted', title: 'Muted', cap: 'You are not heard' };
   if (thinking) return { s: 'thinking', title: 'Thinking', cap: 'Asking your agents' };
-  return { s: 'listening', title: 'Listening', cap: words || 'Just talk' };
+  return { s: 'listening', title: 'Listening', cap: words || 'Talk to Sheepdog' };
 }
 
 /** What to do about a microphone the browser did not give, or null. */
