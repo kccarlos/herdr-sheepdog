@@ -119,6 +119,7 @@ func toolCall(text string) voice.ToolCall {
 // submit POST /api/pending/answer: every answer goes through the same auth,
 // idempotency, screen-verification and user-input approval rail as spoken or
 // typed answers.
+// slow: waits out the real 1.5 s input grace for a relay with no user words
 func TestVoiceApprovalRail(t *testing.T) {
 	h := newHarness(t, harnessOpts{})
 	sendCount := func() int {
