@@ -323,7 +323,9 @@ its coordinator's terminal, and the coordinator
 
 **In Agents** each project is a card with a bar: green is done, amber waits for
 you, blue is being worked on and grey is the rest. The line under it counts the
-same. In a stopped project, work that had begun says **paused**. A stopped
+tasks in words, and the questions for you: one about the whole project belongs to
+no task, so only the line has it. In a stopped project, work that had begun says
+**paused**. A stopped
 project has **Resume** on its card. When two projects have one name, each shows
 its folder.
 
@@ -344,11 +346,11 @@ goal** controls. It is the whole page while there is no terminal: the project is
 stopped or finished, its coordinator is starting, or your computer cannot be
 reached. A finished project needs a new goal to reopen.
 
-- Each task has one line under its title: who works on it and for how long, or
-  what it waits for. An amber heading means it waits for you; a blocked task is
+- Each task has one line under its title: the step it is at and how long its agent
+  has worked, or what it waits for. An amber heading means it waits for you; a blocked task is
   grey, because it waits for the coordinator or a worker.
-- Tasks that have not started are folded under **not started**, and finished
-  ones under **done**, the newest first.
+- Tasks that have not started are folded under **Not started**, and finished
+  ones under **Done**, the newest first.
 - Tap a task for its read-only view: its steps, live run, review rounds, last
   decision and brief. Worker and reviewer terminals are not opened on the phone.
 - With two or more tasks, tap **Graph** to see which task waits for which:

@@ -109,6 +109,20 @@ final class FactoryAgentsTests: XCTestCase {
         XCTAssertEqual(list.waitingCount, 2, "1 ordinary blocked agent + 1 open factory ask")
     }
 
+    /// A project's colour on its card, in the sidebar and on its Board. Amber only when the owner can fix it.
+    func testEveryProjectStateHasItsColour() throws {
+        let fixable = FactoryProjectAlert(kind: "disk", cause: "full", fix: "free some space"), wait = FactoryProjectAlert(kind: "no_pool", cause: "out of quota", fix: nil)
+        let cases: [(FactoryProjectState, FactoryProjectAlert?, blocked: Bool, FactoryTaskStatus.Tone)] = [
+            (.running, nil, false, .working), (.running, fixable, false, .working), (.stopped, nil, false, .quiet), (.finished, nil, false, .done),
+            (.unknown, nil, false, .quiet), (.running, fixable, true, .needsYou), (.running, wait, true, .quiet),
+        ]
+        for (row, (state, alert, blocked, tone)) in cases.enumerated() {
+            var head = try head(id: "p", name: "notes", state: state, alert: alert)
+            head.blocked = blocked
+            XCTAssertEqual(FactoryAgentsList(agents: [], heads: [head], questions: []).items[0].tone, tone, "row \(row)")
+        }
+    }
+
     /// The daemon says that nothing can start: the state word follows it, not "running".
     func testBlockedProjectDoesNotSayRunning() throws {
         let json = #"{"id":"p","name":"notes","goal":"g","state":"running","counts":{},"blocked":true,"alert":{"kind":"disk","cause":"full"}}"#
@@ -171,6 +185,7 @@ final class FactoryAgentsTests: XCTestCase {
                      try head(id: "c", name: "photos", folder: "~/code/photos")]
         let items = FactoryAgentsList(agents: [], heads: heads, questions: []).items
         XCTAssertEqual(items.map(\.path), ["~/code/notes", "~/work/notes", nil])
+        XCTAssertTrue(items[0].sidebarAccessibilityLabel.hasPrefix("notes factory, ~/code/notes, "))
         XCTAssertEqual(items[1].accessibilitySummary, "notes factory, ~/work/notes, A notes page with search, running, no tasks yet")
     }
 
