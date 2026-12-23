@@ -273,10 +273,10 @@ func TestNoticeWithoutAPhone(t *testing.T) {
 		t.Fatal(err)
 	}
 	n := approval()
-	n.Agent = ""
+	n.Agent, n.NeedsYou = "", true
 	s.Notify(n)
 	s.Notify(n)
-	want := []map[string]any{{"id": n.PendingID, "kind": KindApproval, "title": "Sheepdog", "text": n.Text, "pending_id": n.PendingID}}
+	want := []map[string]any{{"id": n.PendingID, "kind": KindApproval, "title": "Sheepdog", "text": n.Text, "pending_id": n.PendingID, "needs_you": true}}
 	if got := log.of("push.notice"); !reflect.DeepEqual(got, want) {
 		t.Errorf("push.notice = %v, want %v", got, want)
 	}
