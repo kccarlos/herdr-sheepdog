@@ -1,6 +1,7 @@
 package gateway
 
 import (
+	"cmp"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -54,7 +55,9 @@ type world struct {
 	boom   string // panic at this tool or event
 	mu     sync.Mutex
 	logs   string
+	site   string   // whom the calls come from, if not claude.ai
 	told   []string // the new connections the person hears of
+	plans  []string // what reached the plans, and from whom
 	dials  []time.Time
 }
 
@@ -109,7 +112,7 @@ func (w *world) Log(source, typ, pane string, payload any) {
 }
 
 func (w *world) Status(_ context.Context, by mcp.Caller) (mcp.Status, error) {
-	if by.Site != "claude.ai" {
+	if by.Site != cmp.Or(w.site, "claude.ai") {
 		w.t.Errorf("asked by %+v", by) // a plan's card shows it
 	}
 	if w.hold != nil {
@@ -124,13 +127,13 @@ func (w *world) Status(_ context.Context, by mcp.Caller) (mcp.Status, error) {
 	return mcp.Status{Computer: canary}, nil
 }
 
-func (w *world) ProposePlan(context.Context, mcp.Caller, mcp.Proposal) (mcp.Proposed, error) {
-	w.t.Error("a plan came in from the web")
+func (w *world) ProposePlan(_ context.Context, by mcp.Caller, p mcp.Proposal) (mcp.Proposed, error) {
+	w.plans = append(w.plans, fmt.Sprint(by, p))
 	return mcp.Proposed{ID: canary}, nil
 }
 
-func (w *world) ReadPlan(context.Context, mcp.Caller, string) (mcp.Progress, error) {
-	w.t.Error("a plan was read from the web")
+func (w *world) ReadPlan(_ context.Context, by mcp.Caller, id string) (mcp.Progress, error) {
+	w.plans = append(w.plans, fmt.Sprint(by, id))
 	return mcp.Progress{State: canary}, nil
 }
 
@@ -315,7 +318,7 @@ func TestLinkEnds(t *testing.T) {
 	in(t, connected(one), func(w *world) {
 		_ = (<-w.links).Close(4401, "")
 		w.quiet(24 * time.Hour)
-		if s := w.l.State(); !strings.Contains(s.Problem, "did not accept this computer's key") {
+		if s := w.l.State(); !strings.Contains(s.Problem, "did not accept Sheepdog's key") {
 			t.Errorf("%+v", s)
 		}
 	})

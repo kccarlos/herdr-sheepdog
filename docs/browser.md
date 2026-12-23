@@ -1,29 +1,33 @@
-# Voice in a browser
+# Sheepdog in a browser
 
-**Talk to your agents from a web page, on any computer or phone with a browser.**
+**See your agents, answer them and talk to them from a web page, on any computer or phone with a browser.**
 
 Needs: Sheepdog running with a voice key saved
 ([quick-start.md](quick-start.md)), a browser with a microphone, and, from
 another device, phone access turned on and the browser paired.
 
-The voice page at `/voice` is the voice client for Linux and Android, where
-there is no Sheepdog app. It works on a Mac and an iPhone too. It does what the
-app's conversation does: you talk, it answers, and agents' questions show up as
-cards you can answer.
+The web app at `/voice` is the way in on Linux and Android, where there is no
+Sheepdog app. It works on a Mac and an iPhone too.
 
 ## Open it
 
 - **On the computer Sheepdog runs on:** run `sheepdog open`, or open
   `http://127.0.0.1:7777/voice` (your port is 7777 unless you changed
   `web.port`). The page needs no pairing there.
-- **From another device on your network or on Tailscale:** turn on phone
-  access, show a pairing code (`sheepdog pair`, or the setup page), and point
-  the device's camera at it or open its link. The link opens the voice page
-  over https. The browser warns once about the certificate, because the
-  certificate is Sheepdog's own: accept it, and the page pairs itself. Each
-  code works once, for 10 minutes. See
-  [remote-access.md](remote-access.md#pair-a-phone-or-a-browser) for the
-  network side, and how to avoid the warning with a Tailscale certificate.
+- **On a phone or another computer:**
+  1. Turn on phone access and show a code: the Phone row of `sheepdog setup`, or
+     `sheepdog pair`.
+  2. Choose **Phone's browser**, then **Same Wi-Fi** or **Anywhere, with
+     Tailscale**.
+  3. Point the phone's camera at the code and open the link.
+  4. The browser warns you, because the certificate is Sheepdog's own. In
+     Chrome: Advanced, then Proceed. In Safari: Show Details, then visit this
+     website, then **Visit Website**. In Firefox: Advanced, then Accept the Risk
+     and Continue. On an iPhone or iPad, then tap **Use in this browser**.
+  5. The page says **Connected to** and your computer's name. Press **Start**.
+
+  Each code works once, for 10 minutes. How the two ways differ, and how to
+  avoid the warning: [remote-access.md](remote-access.md#pair-a-phone-or-a-browser).
 - **From a server over SSH:** forward the port to your own computer and open
   the page there ([install.md](install.md#on-a-server-over-ssh)).
 
@@ -36,17 +40,56 @@ A browser asks for the microphone only on `http://localhost`,
 
 ## Use it
 
-- Press **Connect** and allow the microphone. Then talk: "what's going on?"
-- **Mute** turns the microphone off; **Stop** stops the voice talking and
-  cancels what it was doing.
-- Type in the text box and press Enter or **Send** when you cannot talk.
-- **New conversation** starts over, after you confirm. It clears the conversation
-  so far; your agents and their open questions are kept.
-- An agent's question shows as a card with one button per option. Click one, or
-  say it.
-- The transcript keeps what you and the voice said.
+The first screen shows what matters now: questions for you on top, then the
+conversation, the agents at work, your [factory projects](factory.md) and what
+is done. On a wide window the conversation is beside it.
 
-When Sheepdog is updated, the page reloads itself once it is idle, and keeps
+- **Answer a question:** press one of its buttons, or say it. Several questions
+  wait one behind the other. A [factory](factory.md#when-it-needs-you) question
+  needs a paired browser, also on this computer. An agent under **Needs you**
+  waits for something only its terminal can answer: tap it and use the keys.
+- **Open an agent:** tap it. **Latest** has its task, its last words and the
+  files changed in its folder. **Terminal** is a picture that is read again every
+  two seconds, with keys under it; they are off while it cannot be read. With
+  herdr-core it has no colours. What you type goes to that agent. The menu pins,
+  renames, stops or closes it.
+- **Start a plan** that [Claude Code or your AI personal assistant](commands.md#hand-over-a-plan)
+  handed over: open it under **A plan for you**, read it, pick how to run it and
+  press **Start**, or **Decline**. A browser on this computer must be paired for
+  that: the page says where to get the code. To connect one, choose **Claude
+  Code** or **AI personal assistants** in the menu of the conversation (only on
+  this computer).
+- **Talk:** press **Talk** and allow the microphone. Then ask: "what's going
+  on?" The call goes on while you look at other screens. Its strip at the
+  bottom has mute and end; tap the circle to stop the voice talking.
+- **Type:** write in the field at the bottom and press Enter. It works with or
+  without a call.
+- **Hold to talk**, in the menu of the conversation: the microphone is open only
+  while you hold the circle, or its button with Space. With a screen reader or
+  voice control, press it once to talk and again to send.
+- **Factory projects:** press a project to see what it works on, answer its
+  question, tell its coordinator something, give it a new goal, stop or resume
+  it. **All projects** has the finished ones and **New project**. Its graph, log
+  and settings open on [`/factory`](factory.md). Starting and stopping need a
+  paired browser, also on this computer.
+- **Settings**, the sliders at the top: the voice, the orchestrator's model, how
+  much Sheepdog tells you on its own, spaces that stay silent, the update, and
+  unpairing this browser. Keys and other devices are in Setup, which opens only
+  on the computer itself.
+- **Catch up:** updates you missed are one line that opens, and **Catch me up**
+  asks for a summary. **Show earlier** brings older words.
+- **Mark this moment**, in the same menu, notes what went wrong for
+  `sheepdog feedback`. It saves the last 30 seconds, with what was said, on the
+  computer Sheepdog runs on.
+- **New conversation**, in the menu of the conversation, starts over after you
+  confirm. Your agents and their open questions are kept.
+
+On a phone, the call pauses when you lock the phone or open another app, because
+the browser stops the microphone. Your agents keep working. Press **Go on** when
+you are back. One device talks at a time: when another one takes the call, press
+**Talk here** to take it back.
+
+When Sheepdog is updated, the page reloads itself once no call is on, and keeps
 anything you were typing.
 
 ### Keyboard shortcuts
@@ -70,10 +113,13 @@ quiet microphone, open `/voice?gate=off` to turn it off, or
 | You see | Fix |
 |---|---|
 | No microphone prompt, or the microphone is blocked | On a Mac: System Settings, Privacy & Security, Microphone, then turn on your browser. In the browser, allow the microphone for this address. |
-| "Setup needed" | Run `sheepdog setup` and save a voice key. |
+| "There is no voice key yet" | Run `sheepdog setup` and save a voice key. |
+| "The browser blocks the microphone" | Allow it under the icon beside the address, then press **Talk** again. |
+| "Not sent" under your words | Press **Try again** beside them. The reason is there too. |
+| "… does not answer" | Wake the computer. From another network, turn on Tailscale. The page keeps trying. |
 | "Pair this browser" | Show the pairing code on your computer and scan it with this device. |
 | "Scan the pairing code again" | This browser was removed on your computer. Scan a new code. |
 | "This code was already used or has expired" | Show a new code on the computer and scan it. |
-| The browser warns about the certificate | Expected once per browser. Check you opened the address from the code. |
+| The browser warns about the certificate | Expected: the certificate is Sheepdog's own. Check you opened the address from the code. |
 
 More in [troubleshooting.md](troubleshooting.md).

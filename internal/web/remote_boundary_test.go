@@ -43,8 +43,8 @@ func TestFilesRefusesRemoteAgentPane(t *testing.T) {
 		_ = resp.Body.Close()
 		var body map[string]string
 		_ = json.Unmarshal(raw, &body)
-		if resp.StatusCode != http.StatusNotFound || body["reason"] != "no_cwd" {
-			t.Errorf("GET %s = %d %s, want 404 no_cwd", path, resp.StatusCode, raw)
+		if resp.StatusCode != http.StatusNotFound || body["reason"] != "no_cwd" || !strings.Contains(body["error"], "are on box") {
+			t.Errorf("GET %s = %d %s, want 404 no_cwd naming the computer", path, resp.StatusCode, raw)
 		}
 		if strings.Contains(string(raw), "secret.txt") || strings.Contains(string(raw), "local-only") {
 			t.Errorf("GET %s leaked local file: %s", path, raw)

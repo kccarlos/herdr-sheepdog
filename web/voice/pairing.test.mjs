@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { webcrypto } from 'node:crypto';
-import { parsePairing, isAppleMobile, deviceName, appLink, signedText, enroll, signIn, renewSession, classifyWsClose, MSG } from './pairing.js';
+import { onThisComputer, parsePairing, isAppleMobile, deviceName, appLink, signedText, enroll, signIn, renewSession, classifyWsClose, MSG } from './pairing.js';
 
 const hash = '#pair=1&d=DAEMONID&e=c0de&k=PIN&n=Studio+Mac+%26+co&u=100.101.102.103%3A7777&u=192.168.1.20%3A7777';
 
@@ -141,4 +141,9 @@ test('classifyWsClose stops on 4003 device_revoked and re-signs on 4004 session_
     classifyWsClose({ code: 1006, reason: '', opened: true, handshakeState: 'ready', userDisconnected: false }),
     { action: 'reconnect' },
   );
+});
+
+test('onThisComputer is true for loopback names only', () => {
+  for (const h of ['127.0.0.1:7777', 'localhost:7777', '[::1]:7777']) assert.ok(onThisComputer('http://' + h + '/voice'), h);
+  for (const h of ['192.168.1.20:7777', 'studio.example.ts.net', '127.0.0.1.example.com', 'localhost.example.com']) assert.ok(!onThisComputer('https://' + h + '/voice'), h);
 });

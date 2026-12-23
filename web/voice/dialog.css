@@ -1,0 +1,17 @@
+/* The card and shortcuts dialogs, the same in the app and on the test page. */
+.card-dialog { width: min(40rem, calc(100vw - 32px)); max-height: calc(100dvh - 48px); border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); color: var(--fg); padding: 0; }
+.card-dialog::backdrop { background: color-mix(in srgb, var(--bg) 60%, transparent); }
+.card-head { display: flex; align-items: flex-start; gap: 1rem; padding: .8rem 1rem .4rem; position: sticky; top: 0; background: var(--card); }
+.card-head > div { flex: 1; min-width: 0; }
+.card-head h2 { font-size: 1.1rem; margin: 0; overflow-wrap: anywhere; }
+.card-head p { margin: .1rem 0 0; }
+.card-body { padding: 0 1rem 1rem; overflow-wrap: anywhere; }
+.card-body h3, .card-body h4, .card-body h5, .card-body h6 { font-size: 1rem; margin: .8rem 0 .3rem; }
+.card-body ul, .card-body ol { padding-left: 1.3rem; margin: .4rem 0; }
+.card-body blockquote { margin: .4rem 0; padding-left: .7rem; border-left: 3px solid var(--line); color: var(--muted); }
+.card-body pre.code { background: var(--code); border-radius: 4px; padding: .5rem .6rem; overflow-x: auto; font-size: .85em; line-height: 1.35; }
+.card-body pre.code code { background: none; padding: 0; white-space: pre; }
+.card-body .table-wrap { overflow-x: auto; margin: .5rem 0; }
+.card-body table { border-collapse: collapse; font-size: .92em; min-width: 100%; }
+.card-body th { text-align: left; background: var(--code); font-weight: 600; }
+.card-body th, .card-body td { padding: .3rem .55rem; border-bottom: 1px solid var(--line); vertical-align: top; overflow-wrap: normal; }

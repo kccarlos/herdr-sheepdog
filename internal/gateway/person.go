@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -18,8 +19,9 @@ const requestFor = 25 * time.Minute
 var (
 	ErrAway    = errors.New("the gateway is not answering")
 	ErrRefused = errors.New("the gateway answers, but refused this")
-	ErrKey     = errors.New("the gateway did not accept this computer's key")
+	ErrKey     = errors.New("the gateway did not accept Sheepdog's key")
 	ErrUnknown = errors.New("no such assistant or connection")
+	ErrTooMany = errors.New("10 sign-ins were opened in 15 minutes: wait 15 minutes")
 )
 
 var aWord = regexp.MustCompile(`^[a-z ]{1,20}$`)
@@ -86,7 +88,7 @@ func shortName(name string) string {
 
 // Open asks for a new sign-in, dialing first if need be, and returns its one-time link.
 func (l *Link) Open(ctx context.Context, assistant string) (string, error) {
-	if sites[assistant].name == "" {
+	if !slices.Contains(offers, assistant) {
 		return "", ErrUnknown
 	}
 	f, err := l.ask(ctx, assistant, msg{"do": "open", "assistant": assistant, "computer": shortName(l.c.Computer)})
@@ -173,6 +175,8 @@ func (l *Link) ask(ctx context.Context, opens string, m msg) (frame, error) {
 	case f, ok := <-a.done:
 		if ok && f.Error == "" {
 			return f, nil
+		} else if ok && f.Error == "too many" {
+			return frame{}, ErrTooMany
 		} else if ok {
 			return frame{}, ErrRefused
 		}

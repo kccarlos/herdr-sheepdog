@@ -1,0 +1,10 @@
+     It asks:
+     ❯ 1. Yes
+       2. No
+     ▣  Build · DeepSeek V4.1 Flash 1214 · 12.5s
+  ┃
+  ┃
+  ┃
+  ┃  Build · DeepSeek V4.1 Flash 1214 DeepSeek                                                                                                                  ~/Documents/demo:main
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   ~/Documents/demo                                                                                                       7.8K (1%) · $0.00  ctrl+p commands    • OpenCode 1.19.6

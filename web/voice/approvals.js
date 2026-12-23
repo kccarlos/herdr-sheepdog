@@ -39,8 +39,8 @@ export function newIdempotencyKey() {
 }
 
 /** Browser tab title with waiting-question count when > 0. */
-export function pageTitle(waitingCount) {
-  return waitingCount > 0 ? `(${waitingCount}) sheepdog voice` : 'sheepdog voice';
+export function pageTitle(waitingCount, name = 'sheepdog voice') {
+  return waitingCount > 0 ? `(${waitingCount}) ${name}` : name;
 }
 
 /**
@@ -61,6 +61,8 @@ export function createApprovals({
   postAnswer,
   newKey = newIdempotencyKey,
   now = Date.now,
+  signIn = async () => false,
+  canSay = () => false, // the voice is set up and this is the only open question
   refresh = async () => {},
   onChange = () => {},
 }) {
@@ -75,7 +77,16 @@ export function createApprovals({
     phases = { ...phases, [q.id]: { phase: 'sending', option, pending: q, at: now() } };
     notify();
     try {
-      const res = await postAnswer(q.id, option.index, newKey());
+      let res = await postAnswer(q.id, option.index, newKey());
+      // A factory answer needs a paired browser, also on the computer itself:
+      // sign in with the saved key before saying it has none.
+      if (res.status === 403 && /^proof_required/.test((res.body && res.body.error) || '')) {
+        // The daemon matches "option 1" to "option 3" only.
+        const say = canSay() && option.index <= 3 ? `With the voice connected, say "option ${option.index}". Or answer` : 'Answer';
+        res = (await signIn())
+          ? await postAnswer(q.id, option.index, newKey())
+          : { status: 403, body: { error: `Not sent: this browser is not paired. ${say} on the factory page, which pairs it.` } };
+      }
       if (res.status >= 200 && res.status < 300) {
         phases = {
           ...phases,
@@ -104,10 +115,18 @@ export function createApprovals({
   function cards(app) {
     const open = openQuestions(app);
     const ids = new Set(open.map((q) => q.id));
+    // One read missed it: it was not answered elsewhere after all.
+    phases = Object.fromEntries(Object.entries(phases).filter(([id, p]) => !(p.elsewhere && ids.has(id))));
     const lingering = Object.entries(phases)
       .filter(([id, p]) => !ids.has(id) && (p.phase === 'answered' || p.phase === 'gone' || p.phase === 'sending'))
       .map(([, p]) => p.pending);
     return [...lingering, ...open].map((pending) => ({ pending, ...phaseOf(pending.id) }));
+  }
+
+  /** A question that was on the screen and is not open any more: it stays a
+   * moment without its options, so the next one never comes under a finger. */
+  function settle(q) {
+    if (phaseOf(q.id).phase === 'open') phases = { ...phases, [q.id]: { phase: 'gone', message: GONE, pending: q, at: now(), elsewhere: true } };
   }
 
   function prune(app) {
@@ -123,7 +142,7 @@ export function createApprovals({
     notify();
   }
 
-  return { answer, cards, prune, busy };
+  return { answer, cards, prune, settle, busy };
 }
 
 /** Renders the stack of open / lingering question cards as escaped HTML. */
@@ -161,7 +180,7 @@ export function renderApprovalCardsHTML(cards, busy) {
           ? `<span class="approval-opt-desc muted small">${esc(String(opt.description).trim())}</span>`
           : '';
         const sendingTag = sending ? '<span class="muted small">Sending…</span>' : '';
-        const aria = esc(`${askerOf(q)}: ${labelOf(opt)}${opt.recommended ? ' (Recommended)' : ''}`);
+        const aria = esc(`${askerOf(q)}: ${keyHint ? `option ${opt.index}, ` : ''}${labelOf(opt)}${opt.recommended ? ' (Recommended)' : ''}`);
         return `<button type="button" class="approval-opt${sending ? ' sending' : ''}" data-pending-id="${esc(q.id)}" data-option-index="${Number(opt.index)}" aria-label="${aria}"${enabled ? '' : ' disabled'}>` +
           `<span class="approval-opt-main"><span>${keyHint}${lbl}${rec}</span>${desc}</span>${sendingTag}</button>`;
       }).join('');

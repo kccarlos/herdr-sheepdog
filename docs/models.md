@@ -2,6 +2,9 @@
 
 **The two models sheepdog needs, and the keys that run them.**
 
+Sheepdog is free and open source (MIT); you pay the model providers you choose,
+with your own keys.
+
 sheepdog needs two models. They never share a role:
 
 - **The voice** hears you and speaks to you in real time. It has no hands.
@@ -256,6 +259,7 @@ offers the models we checked there. Details: [config.md](config.md).
 | Voice (Google or OpenAI) | Your microphone audio, and the briefings the daemon writes for the voice | While a voice session is open |
 | Orchestrator (Google, DeepSeek, Anthropic or your endpoint) | What you said as text, the agents' screens, session records and command output the orchestrator reads | On each of your questions and each agent event |
 | sheepdog's push relay, then Apple | Phone notifications, end-to-end encrypted: the relay sees the phone's push token, the timing and the kind, never the content | When an agent needs you and a phone is registered (`push.mode`, [phone.md](phone.md#notifications)) |
+| Claude Code or an AI personal assistant, if you connected it; for the second, also the gateway in between | The names and states of your agents and folders, and how its plans go ([all of it](privacy.md#what-goes-to-which-provider)); never screens | When it asks |
 | Nobody else | | No telemetry |
 
 A local Ollama orchestrator keeps agent screens on your machine; the voice

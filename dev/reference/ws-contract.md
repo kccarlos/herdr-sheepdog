@@ -721,8 +721,8 @@ other caller with `403 {"error":"loopback_only"}` (`web.loopback_only
   hooks), `POST /api/prompts/reload`, `GET /api/voice/system_prompt`,
   `GET /api/brain/{transcript,context,system_prompt}`,
   `GET /api/context/*`, `/testdata/*`;
-- factory local board and CLI control: the `/factory` page,
-  `GET /api/factory/status`, `POST /api/factory/{start,stop,report}`;
+- factory CLI control: `GET /api/factory/status`,
+  `POST /api/factory/{start,stop,setting,report}`;
 - the setup page, `/setup` and `/api/setup/*`, which also wants a change
   from its own origin as JSON (*Auth*).
 
@@ -803,14 +803,22 @@ https://100.101.102.103:7777/voice#pair=1&d=<daemon id>&n=<name>&k=<pin>&e=<code
 Only this computer gets one (loopback only):
 
 - `GET /api/pair` answers `{"link":"…","expires":"…","addresses":[{"url":"https://…","kind":"tailscale"|"lan"|"advertised"}]}`,
+  with `opens` (the `host:port` a camera opens in the browser), `trusted` (that
+  address has the Tailscale certificate, so no warning), `via` (what `?via=`
+  can be on this computer) and `code_id` (names the code without being one),
   or `{"addresses":[],"error":"…"}` when there is no reachable address, with
   `"phone_access_off":true` when the daemon listens on loopback only
   (`POST /api/setup/phone {"enable":true}` turns phone access on and restarts it).
   Reading it again returns the same code until it expires or is used;
   `?new=1` makes a new one, which invalidates the old one.
-- `GET /api/pair/qr.svg` is the current code as SVG (`?new=1` as above).
+  `?via=lan` or `?via=tailscale` opens the computer's address of that kind in the
+  browser (the `*.ts.net` name when its certificate is on; else a
+  `web.advertise` one of that kind), because a browser's key belongs to one
+  address. The code and the `u` list stay the same, so the app reads any of
+  them. A kind the computer lacks answers an `error` and no link.
+- `GET /api/pair/qr.svg` is the current code as SVG (`?new=1` and `?via=` as above).
 - `GET /api/pair/qr.json` is the current code as
-  `{"size":n,"modules":["010…","…"]}` (`?new=1` as above). `modules` has
+  `{"size":n,"modules":["010…","…"]}` (`?new=1` and `?via=` as above). `modules` has
   `n` rows, each `n` characters: `1` is a dark module and `0` is light.
   The quiet zone is included, and these are the same modules the SVG
   draws. Rows of strings are smaller than a boolean matrix.
@@ -930,7 +938,9 @@ request forgery). The app sends no `Origin`.
 - `GET /api/devices/self` is the caller's record; `DELETE /api/devices/self`
   unpairs it (the app's Remove), logged as `web.device.revoke {device_id, by: "self"}`.
 - The setup page's list (loopback only; a change only from its own
-  origin as JSON): `GET /api/devices` → `{"devices":[{"id","name","kind","public_key","hardware","created","last_seen","last_network"}]}`;
+  origin as JSON): `GET /api/devices` → `{"devices":[{"id","name","kind","public_key","hardware","created","last_seen","last_network"}],"paired":{"code_id","device_id","name"}}`,
+  where `paired` is the pairing code used last and the device that used it (a
+  device that scans again keeps its id);
   `PATCH /api/devices/{id} {"name"}`; `DELETE /api/devices/{id}`;
   `POST /api/devices/disconnect-all` → `{"ok":true,"count":n}` (the
   certificate stays); `POST /api/devices/reset-pairing` (also a new TLS
@@ -1145,7 +1155,7 @@ answer a question by tap. All three need a paired device under "Auth".
   1 000) older than `before` (omit it for the newest page); pass
   `next_before` as the next `before` to page back, until it is `null`.
   Each item is `{id, ts, kind, text, via?, agent?, urgency?, pending_id?,
-  options?, answered?, answer?, resolution?, subkind?, reason?, version?,
+  options?, answered?, answered_at?, answer?, resolution?, subkind?, reason?, version?,
   card_id?, card?}`
   with `kind`:
   - `shepherd` — what the user said (voice transcript fragments
@@ -1156,8 +1166,8 @@ answer a question by tap. All three need a paired device under "Auth".
     and the `agent` it is about;
   - `approval` — a worker's approval prompt: `text` its summary,
     `agent`, `pending_id`, `options` `[{index, label, keys, default}]`,
-    `answered`, `answer` and `via` (`tap`, `fast_path`, `brain`) once
-    answered, `resolution` `open` | `confirmed` | `expired` |
+    `answered`, `answered_at`, `answer` and `via` (`tap`, `fast_path`,
+    `brain`) once answered, `resolution` `open` | `confirmed` | `expired` |
     `cancelled` | `replaced`; once closed unanswered, `reason` says how:
     `expired`, `replaced`, or the cancel reason (`prompt_gone`,
     `agent_exited`, `pane_closed`, `closed`, `brain_interrupt`; absent on
@@ -1233,6 +1243,11 @@ answer a question by tap. All three need a paired device under "Auth".
   the agent left the question some other way (answered at the computer,
   cancelled). Each agent also carries `title`, its own session title
   (Claude Code's, Codex's thread name) when it has one.
+- **Another computer.** An agent on a computer added to herdr carries
+  `computer`, its name; the spoken name ends in it too. `unreachable: true`
+  means that herdr has no connection to it now: the row is the last one known,
+  and input is refused with `502` and a sentence naming the computer. Both are
+  absent otherwise.
 - **An agent exit.** When an agent exits back to its shell, it leaves
   `GET /api/state`'s `agents` (and `/api/agents`) on the next watcher
   transition; the terminal remains a shell and still appears in its
@@ -1277,7 +1292,9 @@ run on that machine, not on the daemon's.
     `400`). Text is trimmed, non-empty, at most 64 KB (a pasted log or
     file reaches the agent whole). The agent's `current_task`, and the
     orchestrator's note below, get its first 600 bytes. An agent waiting at an approval or
-    question prompt refuses a prompt: `409` with the reason.
+    question prompt refuses a prompt: `409` with the reason, also when only
+    its screen shows the prompt, or herdr does not know the agent's state and
+    the screen shows no input line.
   - `{"keys": ["enter"]}` — up to 8 keys from the allow-list `enter`,
     `esc`, `ctrl+c`, `1`…`9`, `up`, `down`, `tab` (anything else is
     `400`), sent as one `pane.send_keys`.
@@ -2045,7 +2062,9 @@ app's `UserDefaults` as `hotkey.shortcut`.
 ## Factory
 
 The factory engine (`internal/factory`) serves HTTP routes alongside the
-`/factory` board (`accessLoopback`). Per rule V1 in
+`/factory` board, whose files are public like `/voice`'s: it holds no data, and
+off this computer it signs in with the browser's paired key or says how to pair
+(`renewSession`). Per rule V1 in
 [`factory/design.md`](factory/design.md#121-what-the-surfaces-read), the
 Go structs returned by `internal/factory` and `internal/web/factory.go` are
 the single source of truth for factory JSON shapes.
@@ -2054,7 +2073,8 @@ the single source of truth for factory JSON shapes.
   `GET /api/factory/projects/{id}/graph`, `GET /api/factory/projects/{id}/log`,
   `GET /api/factory/asks`, and `POST /api/factory/asks/{id}/answer` (refuses
   ticketless loopback with `403 proof_required` and mints an in-process
-  `AnswerProof` for paired devices).
+  `AnswerProof` for paired devices). `GET /api/factory/asks` also says `voice`:
+  whether the voice is set up, so the page may offer a spoken answer.
 - `GET /api/factory/agents` (`accessDevice`, read only) lists the agent
   programs the factory can launch (`claude`, `codex`, `agy`) as
   `{"agents":[{"cli","name","known","installed","signed_in","prompt_flag","install"}]}`,
@@ -2118,6 +2138,9 @@ that expires, or that is sent again while it waits, sends none.
 - `GET /api/plans` returns `{"protocol":1,"plans":[…]}`, newest first, each with
   `id`, `source`, `folder`, `folder_name`, `title`, `state` (`waiting`,
   `starting`, `started`, `declined`, `expired`), `created_at` and `changed_at`.
+  `source` is the daemon's own word for who sent it, never the sender's: `claude.ai`
+  for an assistant on the web, `a program on this computer` with the `connection`
+  `local`. Every card shows it, as "Plan from claude.ai".
   `GET /api/plans/{id}` adds `text`, `done_when` and `fingerprint`. Show the text
   whole and raw, with Start below it.
 - `POST /api/plans/{id}/check` runs the start checks. Call it only when the person
@@ -2134,23 +2157,30 @@ that expires, or that is sent again while it waits, sends none.
 
 ## Assistants
 
-Assistants on the web that may ask this computer (design 0019). All five routes take a paired
+`GET /api/state` has `mcp_url`, the address Claude Code on this computer asks (its port is the
+daemon's; a page behind an SSH tunnel has another), and `mcp_invite` while the web app may invite
+the person to connect one. `POST /api/assistants/not-now` with `{}` ends that for every browser.
+
+Assistants on the web that may ask this computer (design 0019). These routes take a paired
 device, or this computer through the setup page's check (`Host`, `Origin`, JSON). `503` has a
 `code`: `off` (no gateway is set), `files_damaged` (its files cannot be read or written: see the log), `gateway_away`,
 `gateway_refused` or `key_refused`. `web.assistants` logs the action, never a link or a number.
 Its action `connected`, with the `assistant`, means a new connection: read the list again. Paired
 phones get a push too ([push.md](push.md)).
 
-- `GET /api/assistants` returns `{"protocol":1,"linked","problem"?,"connections":[{"id","assistant","since"}],"request"?}`.
+- `GET /api/assistants` returns `{"protocol":1,"computer","host","offers","linked","problem"?,"connections":[{"id","assistant","since"}],"request"?}`.
+  `computer` is this computer's name as the sign-in page shows it, `host` the gateway's.
+  `offers` are the assistants a page may show, such as `["claude"]`.
   `request` is the open sign-in: `assistant`, `opened_at`, `waiting_since` while a page waits
   for its number, and `ended`, the gateway's word for how it ended.
-- `POST /api/assistants/open` takes `{"assistant":"claude"}` and returns `{"link"}`, which works
-  once: open it in the browser where the person uses the assistant.
+- `POST /api/assistants/open` takes `{"assistant"}`, one of `offers`, and returns `{"link"}`, which works
+  once: open it in the browser where the person uses the assistant. `429 too_many`: 10 were opened in 15 minutes.
 - `POST /api/assistants/numbers`, only when the person asks, lets a sign-in from another browser
   show a number. `{"open":false}`: no sign-in is open.
 - `POST /api/assistants/number` takes `{"number"}` and returns `{"result"}`: `allowed`, `wrong`,
   `ended`, `nothing waits` or `empty`.
-- `DELETE /api/assistants/{id}` disconnects, here at once. `500`: not saved yet, the daemon keeps trying.
+- `DELETE /api/assistants/{id}` disconnects, here at once, and declines the plans of that connection that
+  still wait (a `web.plan` for each). `500`: not saved yet, the daemon keeps trying.
 
 ## Non-goals
 

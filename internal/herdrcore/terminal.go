@@ -25,7 +25,7 @@ func (b *Backend) Read(ctx context.Context, paneID string, source herdr.ReadSour
 		"error":     errString(err),
 	})
 	if err != nil {
-		return herdr.ReadResult{}, translate(err)
+		return herdr.ReadResult{}, translate(paneID, err)
 	}
 	return herdr.ReadResult{PaneID: paneID, Source: source, Text: res.Text, Truncated: !res.Complete}, nil
 }
@@ -36,7 +36,7 @@ func (b *Backend) Prompt(ctx context.Context, paneID, text string) (herdr.AgentI
 	_, err := b.client.Send(ctx, paneID, text, false)
 	b.logEvent("herdr.prompt", paneID, map[string]any{"text": text, "error": errString(err)})
 	if err != nil {
-		return herdr.AgentInfo{}, translate(err)
+		return herdr.AgentInfo{}, translate(paneID, err)
 	}
 	// The text went in: a failed read-back must not look like a failed
 	// send, or a caller could send it again.
@@ -51,7 +51,7 @@ func (b *Backend) Prompt(ctx context.Context, paneID, text string) (herdr.AgentI
 func (b *Backend) SendKeys(ctx context.Context, paneID string, keys ...string) error {
 	_, err := b.client.Keys(ctx, paneID, keys...)
 	b.logEvent("herdr.send_keys", paneID, map[string]any{"keys": keys, "error": errString(err)})
-	return translate(err)
+	return translate(paneID, err)
 }
 
 // interruptWatch is how long hc watches an interrupt for its effect:
@@ -64,12 +64,12 @@ const interruptWatch = 2 * time.Second
 func (b *Backend) Interrupt(ctx context.Context, paneID string) error {
 	res, err := b.client.Interrupt(ctx, paneID, interruptWatch)
 	b.logEvent("herdr.interrupt", paneID, map[string]any{"key": res.Key, "outcome": res.Outcome, "error": errString(err)})
-	return translate(err)
+	return translate(paneID, err)
 }
 
 // ClosePane ends the terminal's program (terminal.kill).
 func (b *Backend) ClosePane(ctx context.Context, paneID string) error {
 	_, err := b.client.Kill(ctx, paneID)
 	b.logEvent("herdr.close_pane", paneID, map[string]any{"error": errString(err)})
-	return translate(err)
+	return translate(paneID, err)
 }

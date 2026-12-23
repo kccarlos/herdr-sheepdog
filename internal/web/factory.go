@@ -40,6 +40,11 @@ type factorySettings interface {
 	ProposeSettingFromTerminal(project string, args json.RawMessage) error
 }
 
+// factoryWarner is the optional half of Factory that hands back the start checks' warnings.
+type factoryWarner interface {
+	StartSetWarnings(folder, goal string, set map[string]string) ([]onboard.Result, error)
+}
+
 // factoryOwner is the optional half of Factory backing ticketed page check/start/stop routes.
 type factoryOwner interface {
 	CheckStart(folder string, set map[string]string) ([]onboard.Result, error)
@@ -105,6 +110,7 @@ func (s *Server) handleFactory(cmd string) http.HandlerFunc {
 		}
 		err := readJSON(r, &req)
 		status, ref := http.StatusBadRequest, (*factory.Refusal)(nil)
+		var warnings []onboard.Result
 		switch {
 		case err != nil:
 		case cmd == "report":
@@ -119,23 +125,28 @@ func (s *Server) handleFactory(cmd string) http.HandlerFunc {
 			} else {
 				err = errors.New("factory is not available")
 			}
-		case cmd == "start" && len(req.Set) > 0:
-			// The engine allows a chosen setting at a first start only (SE10).
-			if fo, ok := s.deps.Factory.(factoryOwner); !ok {
-				err = errors.New("factory is not available")
-			} else {
-				mr, had := req.Set["max_running"]
-				if req.MaxRunning != 0 && had && strings.TrimSpace(mr) != strconv.Itoa(req.MaxRunning) {
-					err = errors.New("max_running and set.max_running differ: send one")
-				} else {
-					if req.MaxRunning != 0 {
-						req.Set["max_running"] = strconv.Itoa(req.MaxRunning)
-					}
-					err = fo.StartSet(req.Folder, req.Goal, req.Set)
-				}
-			}
 		case cmd == "start":
-			err = s.deps.Factory.Start(req.Folder, req.Goal, req.MaxRunning)
+			// The engine allows a chosen setting at a first start only (SE10).
+			mr, had := req.Set["max_running"]
+			if req.MaxRunning != 0 && had && strings.TrimSpace(mr) != strconv.Itoa(req.MaxRunning) {
+				err = errors.New("max_running and set.max_running differ: send one")
+				break
+			}
+			if req.MaxRunning != 0 {
+				if req.Set == nil {
+					req.Set = map[string]string{}
+				}
+				req.Set["max_running"] = strconv.Itoa(req.MaxRunning)
+			}
+			if fw, ok := s.deps.Factory.(factoryWarner); ok {
+				warnings, err = fw.StartSetWarnings(req.Folder, req.Goal, req.Set)
+			} else if len(req.Set) == 0 || req.MaxRunning != 0 && len(req.Set) == 1 {
+				err = s.deps.Factory.Start(req.Folder, req.Goal, req.MaxRunning)
+			} else if fo, ok := s.deps.Factory.(factoryOwner); ok {
+				err = fo.StartSet(req.Folder, req.Goal, req.Set)
+			} else {
+				err = errors.New("factory is not available")
+			}
 		default:
 			err = s.deps.Factory.Stop(req.Project)
 		}
@@ -151,7 +162,15 @@ func (s *Server) handleFactory(cmd string) http.HandlerFunc {
 			writeError(w, status, err.Error())
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+		out := map[string]any{"ok": true}
+		if len(warnings) > 0 {
+			lines := make([]string, len(warnings))
+			for i, r := range warnings {
+				lines[i] = r.Line()
+			}
+			out["warnings"] = lines
+		}
+		writeJSON(w, http.StatusOK, out)
 	}
 }
 
@@ -225,7 +244,8 @@ func (s *Server) handleFactoryAsks(w http.ResponseWriter, _ *http.Request) {
 			asks = append(asks, v)
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"protocol": 1, "asks": asks})
+	v := s.voiceInfo(s.hub.state()) // voice: the page may offer a spoken answer
+	writeJSON(w, http.StatusOK, map[string]any{"protocol": 1, "asks": asks, "voice": v.Mode != "off" && !v.SetupNeeded})
 }
 
 func (s *Server) handleFactoryAskAnswer(w http.ResponseWriter, r *http.Request) {

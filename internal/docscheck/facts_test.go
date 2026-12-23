@@ -102,7 +102,7 @@ func TestDocFacts(t *testing.T) {
 	mustNotContain("docs/commands.md", cmdDoc, "port, bind, token, push")
 
 	// Finding #3/F1, #10, F2, F3: the app's screen tour and the iPad guide
-	// (split out of the old docs/iphone-app.md).
+	// (split out of the old docs/iphone-app.md; the iPad guide is part of the tour).
 	screensDoc := read("docs/app-screens.md")
 	mustContain("docs/app-screens.md", screensDoc,
 		"Save a command",
@@ -112,8 +112,7 @@ func TestDocFacts(t *testing.T) {
 		"**Files**",
 	)
 	mustNotContain("docs/app-screens.md", screensDoc, "Add a command…")
-	padDoc := read("docs/ipad.md")
-	mustContain("docs/ipad.md", padDoc, "⌘K")
+	mustContain("docs/app-screens.md", screensDoc, "⌘K")
 	phoneDoc := read("docs/phone.md")
 	mustContain("docs/phone.md", phoneDoc, "Mark this moment")
 	mustNotContain("docs/phone.md", phoneDoc, "Add a command…")

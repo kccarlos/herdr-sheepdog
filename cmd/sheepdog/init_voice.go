@@ -23,7 +23,7 @@ func voiceLabel(v string) string {
 	return "Gemini Live on AI Studio"
 }
 
-// voiceStep is step 2: the voice, its key (or Vertex credentials) and the
+// voiceStep is the voice, its key (or Vertex credentials) and the
 // optional model and voice. It returns the voice id.
 func (f *initFlow) voiceStep(card onboard.StartCard) (string, error) {
 	voice := card.Voice
@@ -35,7 +35,7 @@ func (f *initFlow) voiceStep(card onboard.StartCard) (string, error) {
 			"GPT-Live: OpenAI, " + onboard.GPTLivePrice,
 		}
 		var err error
-		voice, err = f.in.chooseDef("Step 2 of 3. Voice", ids, labels, f.savedVoice(), f.o.voice)
+		voice, err = f.in.chooseDef("Voice", ids, labels, f.savedVoice(), f.o.voice)
 		if err != nil {
 			return "", err
 		}

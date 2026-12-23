@@ -126,7 +126,7 @@ A nested package is named in its parent's row.
 | `internal/fsaccess` | Tests folder access without blocking on a macOS permission prompt. |
 | `internal/feedback` | The user's feedback marks: the 30 s snapshot and its diagnosis. |
 | `internal/panelsync`, `internal/modcopy` | Keep the installed panel in step with the binary; make the gallery's copies of the panel. |
-| `web/voice`, `web/debug`, `web/setup`, `web/factory` | Embedded plain-JS pages; the logic is in modules without the DOM, tested with `node --test`. |
+| `web/voice`, `web/debug`, `web/setup`, `web/factory` | Embedded plain-JS pages; the logic is in modules without the DOM, tested with `node --test`. In `web/voice`, `app.js` holds the call, the sign-in and the answers, `model.js` works out what shows, `screens.js` makes the HTML and `ui.js` puts it on the page. `/voice?dev=1` is the test page the scripts use, on the same `app.js`. |
 | `mods/sheepdog` | The herdr-app panel ([0012](../design/0012-desktop-client.md)): `net/` talks to the daemon, `model/` is pure, `ui/` draws with `gpui-kit` and `gpui-base`, and only `main.js` imports `herdr`. It never opens `/ws`: a second client would replace the phone. |
 | root package | `panel.go` embeds the panel and the layout; `gallery.go` lists the gallery copies. |
 | `sheepdog-layout`, `gallery/factory` | Gallery listings with copies made from `mods/sheepdog`: edit the source, then `make sync-layout`. |

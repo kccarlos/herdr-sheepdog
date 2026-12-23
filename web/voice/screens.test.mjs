@@ -1,0 +1,114 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { conversationList, nowList, put, questionCard } from './screens.js';
+
+const evil = '<img src=x onerror=alert(1)>';
+const question = { id: evil, agent: evil, summary: evil, command: evil, options: [{ index: 1, label: evil, description: evil, recommended: true }, { index: 2, label: 'No' }] };
+
+test('nothing an agent wrote becomes HTML', () => {
+  const app = {
+    agents: [{ pane_id: 'p', alias: evil, current_task: evil, attention: { group: 'working' } }],
+    factory: [{ id: evil, name: evil, state: 'running', alert: { cause: evil } }],
+  };
+  const all = questionCard({ pending: question, phase: 'open', error: evil })
+    + questionCard({ pending: question, phase: 'answered', outcome: evil, spoken: evil })
+    + questionCard({ pending: question, phase: 'gone', message: evil })
+    + nowList({ app, last: { text: evil, time: evil } })
+    + conversationList(['day', 'me', 'dog', 'ev', 'card', 'fold'].map((k) => ({ k, id: 1, failed: evil, icon: 'check', text: evil, time: evil, detail: evil, peek: [evil], rows: [{ k: 'ev', icon: 'check', text: evil, time: evil }] })), { steps: [{ text: evil, label: evil }] });
+  assert.ok(!all.includes('<img'));
+});
+
+test('while an answer goes out no other can be tapped', () => {
+  const html = questionCard({ pending: question, phase: 'sending', option: question.options[1] });
+  assert.equal(html.match(/<button[^>]* disabled>/g).length, 2);
+  assert.match(html, /data-option-index="2" disabled><span class="grow">No<\/span><span class="sm">Sending/);
+});
+
+test('a screen that breaks says so and throws nothing, so the call goes on', (t) => {
+  t.mock.method(console, 'error', () => {});
+  const el = { innerHTML: 'old' };
+  assert.doesNotThrow(() => put(el, () => { throw new Error('bad data'); }));
+  assert.match(el.innerHTML, /could not be shown/);
+  put(el, () => 'fine');
+  assert.equal(el.innerHTML, 'fine');
+});
+
+test('an agent that waits without a card says where to answer, not only what it asked', () => {
+  const agent = (more) => nowList({ app: { agents: [{ pane_id: 'p', alias: 'billing', attention: { group: 'needs_you' }, ...more }] } });
+  assert.match(agent({ state: 'blocked', last_block: { question: 'Run it?' } }), /Needs you.*data-agent="p".*Answer in its terminal: Run it\?/);
+  assert.doesNotMatch(agent({ state: 'blocked', last_block: { question: 'Run it?', answered: true } }), /Run it/);
+  assert.doesNotMatch(agent({ state: 'idle', last_task: 'Fix it' }), /Answer in its terminal/); // its terminal shows an error
+});
+
+test('an agent on a computer that cannot be reached says so, not what it did last', () => {
+  const agent = (more) => nowList({ app: { agents: [{ pane_id: 'studio~t1', spoken: 'Claude on studio', computer: 'studio', current_task: 'Fix it', attention: { group: 'working' }, ...more }] } });
+  assert.match(agent({ unreachable: true }), /reach studio right now/);
+  assert.match(agent({}), /Fix it/);
+});
+
+test('a new minute changes the times only: nothing is built again under a finger or a screen reader', () => {
+  const times = [{ innerHTML: '1 min' }];
+  let built = 0;
+  const el = { set innerHTML(v) { built++; }, querySelectorAll: (s) => (s === 'time' ? times : []) };
+  put(el, () => '<b>auth asks</b><time>1 min</time>');
+  put(el, () => '<b>auth asks</b><time>2 min</time>');
+  assert.deepEqual([built, times[0].innerHTML], [1, '2 min']);
+  put(el, () => '<b>docs asks</b><time>2 min</time>');
+  assert.equal(built, 2);
+});
+
+test('a list that had the keyboard has it again when it is drawn anew', (t) => {
+  const was = globalThis.document, old = { dataset: { set: 'level' } };
+  t.after(() => { globalThis.document = was; });
+  globalThis.document = { activeElement: old };
+  const focused = [], drawn = { SELECT: 'level', BUTTON: 'x' };
+  const el = { contains: (e) => e === old, querySelector: () => null, querySelectorAll: (sel) => Object.keys(drawn).filter((tag) => sel.split(', ').includes(tag.toLowerCase())).map((tag) => ({ dataset: { set: drawn[tag] }, focus: () => focused.push(tag) })) };
+  put(el, () => 'new');
+  assert.deepEqual(focused, ['SELECT']);
+});
+
+test('Details that are open stay open when something else changes', () => {
+  const opened = [];
+  const el = { innerHTML: '', querySelectorAll: (s) => (s === 'details[open]' ? [{ dataset: { d: 'd7' } }] : []), querySelector: (s) => ({ setAttribute: (name) => opened.push(s + ' ' + name) }) };
+  put(el, () => '<p>new</p>');
+  assert.deepEqual(opened, ['details[data-d="d7"] open']);
+});
+
+test('Safari on a phone does not zoom into a field: its text is 16 px or more on every page', () => {
+  const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
+  assert.match(read('static/shared.css'), /@media \(pointer: coarse\) \{ input, select, textarea \{ font-size: max\(16px, 1em\) !important; \} \}/);
+  for (const page of ['voice', 'factory', 'setup']) assert.match(read(page + '/index.html'), /href="\/static\/shared\.css"/, page);
+});
+
+test('without agents it says what is missing first, with one next step', () => {
+  const now = (app, more) => nowList({ app: { herdr: 'socket', herdr_backends: ['hc'], ...app }, host: '<mini>', ...more });
+  const title = (html) => html.match(/<h1>(.*?)<\/h1>/)?.[1];
+  const none = { voice: { mode: 'gemini', setup_needed: true } };
+  const bare = now({ ...none, herdr_backends: undefined }, { local: true });
+  assert.equal(title(bare), 'herdr is not running'); // before the key: nothing works without it
+  assert.equal(bare.match(/<a /g).length, 1);
+  assert.match(bare, /start it on &lt;mini&gt;/);
+  assert.equal(title(now(none)), 'The voice has no key');
+  assert.match(now(none, { local: true }), /href="\/setup"/);
+  assert.doesNotMatch(now(none), /href="\/setup"/); // Setup opens only on the computer itself
+  assert.equal(title(now({ voice: { mode: 'gemini', problem: 'dial tcp <x>' } })), 'The voice is not connected');
+  for (const app of [{ voice: { mode: 'off', problem: 'x' } }, { voice: { mode: 'gemini' } }, { herdr: 'mock', herdr_backends: undefined }]) assert.equal(title(now(app)), 'No agents yet');
+  assert.equal(title(now({ ...none, herdr_backends: undefined, agents: [{ pane_id: 'p', alias: 'a' }] })), undefined);
+});
+
+test('the herdr it looks after is down while the other one answers: said above the list', () => {
+  const now = (herdr_backend, herdr_backends, agents) => nowList({ app: { herdr: 'socket', herdr_backend, herdr_backends, agents }, host: '<mini>' });
+  const html = now('hc', ['herdr'], [{ pane_id: 'p', alias: 'a' }]);
+  assert.match(html, /^<p class="bad sm">herdr-core is not running on &lt;mini&gt;\./);
+  assert.match(now('herdr', ['hc']), /^<p class="bad sm">herdr-tui is not running/);
+  assert.doesNotMatch(now('herdr', ['hc']), /No agents yet/);
+  for (const same of [now('hc', ['hc', 'herdr']), now(undefined, ['hc'])]) assert.doesNotMatch(same, /not running/); // an older daemon does not say which
+});
+
+test('what is drawn anew stays as far down as it was read', () => {
+  let html = '';
+  const el = { scrollTop: 240, get innerHTML() { return html; }, set innerHTML(v) { html = v; this.scrollTop = 0; } }; // as Safari does
+  put(el, () => '<p>picked</p>');
+  assert.deepEqual([html, el.scrollTop], ['<p>picked</p>', 240]);
+});

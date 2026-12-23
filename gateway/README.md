@@ -6,17 +6,17 @@ person's own computer ([0019](../dev/design/0019-connect-assistants.md)).
 
 One Durable Object per computer keeps, until it expires: the open request (the
 computer's name, the assistant, hashes of the one-time link and the cookie, and
-while a sign-in from another browser waits, its number), a count of today's sign-in pages, and the OAuth library's records (tokens and
-codes as hashes, the computer's name, Claude's public client document), counts
+while a sign-in from another browser waits, its number), a count of today's pages with a number, and the OAuth library's records (tokens and
+codes as hashes, the computer's name, the assistant's public client document), counts
 for the limits, and which connection was blocked. Of what a daemon says, only
 the computer's name is kept. Questions and answers pass through memory only. The
 log is the kind of route, the status code and, for a failed sign-in, one word
 from a fixed list. The settings are in `wrangler.toml`; until `PUBLIC_HOST` is
 set, everything is refused.
 
-`src/tools.json` is the list of tools an assistant gets while the computer is
-away: only `status`, until the daemon lets plans through (`internal/gateway`).
-It must say the same as the daemon's own list (`internal/mcp`):
+The gateway answers `initialize`, `tools/list` and `ping` itself, and sends on
+only calls of the tools in `src/tools.json`: a new tool needs a deploy here too.
+That list must say the same as the daemon's own list (`internal/mcp`):
 `TestToolsArePinned` there compares the two.
 
 `BLOCKED` stops ids of connections and computers. A blocked connection cannot
@@ -24,6 +24,14 @@ call or renew, and its assistant cannot sign in to that computer again for
 90 days. Blocking a computer stops its address, but not the person: a new key
 makes a new computer, and only the limit by IP address slows that down. A link
 that is already open stays open and gets no calls.
+
+## Deploying
+
+`wrangler deploy` puts it on workers.dev: your own gateway, or our test Worker.
+Set `PUBLIC_HOST` in `wrangler.toml` first. The shared gateway is
+`wrangler deploy --env shared`: its own domain and no workers.dev address. It
+refuses until the domain is written there. `/v1/health` is then watched by
+`gateway-health.yml` ([ci.md](../dev/guides/ci.md)).
 
 ## The link
 
@@ -42,7 +50,25 @@ Every frame is JSON text; `key` and `sig` are base64url, and `sig` is the raw
 
 Close codes: 4401 wrong proof, 4410 no proof in time (dial again), 4408 silent,
 4409 replaced by a newer link, 4429 more than 60 frames a minute besides answers, 1007 not JSON or over 128 KB.
-Limits for each connection: 30 calls and 120 requests a minute, 10 plans an hour.
+Limits for each connection: 30 calls and 120 requests a minute, 10 plans and
+60 token requests an hour. An assistant needs about one of those; after 60 it gets 429 with
+`Retry-After`, and the log says `temporarily_unavailable`. It stays connected, and connecting
+again works at once. For each computer: 10 `open` in 15 minutes; `error` is then `too many`.
 
 `npm ci`, then `npm test` and `npm run typecheck`: made-up data in the
 Workers runtime, and nothing reaches Claude. CI does the same and never deploys.
+
+## When an assistant changes how it signs in
+
+`ASSISTANTS` in `src/computer.ts` lists the exact client documents and callbacks
+we take, read on 2026-12-22. If a vendor uses another one, or drops ours from
+its document, new sign-ins are refused, the page says why, and the log says
+`client` (`unreadable` if the document moved or is broken). Read the new
+document, then change the list and its copy in the tests. Muse's connectors made
+in a chat have no document we could read: there we answer for one fixed client,
+`sheepdog`, with the callback Muse showed once (`MUSE_BACK`). Meta does not publish
+it, so nothing tells us if it is given up. A mistyped Client ID is logged as `id`. Connections made
+before renew as long as the document can be read. While the vendor's site is
+down or answers 404, the library's copy serves for up to a day; if the document
+redirects or is broken, renewals fail at once (`invalid_client` in the log) until it is back or the
+person connects again.

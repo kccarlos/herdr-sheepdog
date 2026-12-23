@@ -282,7 +282,7 @@ If they chose the iPhone, when they are ready:
 - **Path L (Linux desktop):** the panel cannot start the voice. Use a browser
   (next) or the iPhone.
 - **A browser on this computer:** `sheepdog open` opens the voice page. They
-  press **Connect**, allow the microphone and say "what's going on?".
+  press **Talk**, allow the microphone and say "what's going on?".
 - **Over SSH:** on *their own* computer they run
   `ssh -N -L 7777:127.0.0.1:7777 user@server` (their own user and server) and open
   `http://127.0.0.1:7777/voice` there. (Use the daemon's port if it is not 7777:
@@ -300,6 +300,8 @@ End with a short summary: what you installed, what they chose, the doctor
 checks that are still not `ok` and why that is fine (or what they still need
 to do), and where to look next:
 [troubleshooting](https://kccarlos.github.io/herdr-sheepdog/docs/troubleshooting/).
+If they ask who does what or who approves, answer from
+[How it works](https://kccarlos.github.io/herdr-sheepdog/docs/how-it-works/).
 
 If they chose the iPhone or iPad and this computer is a Mac with Apple silicon
 and macOS 14 or later, tell them about **Show screen**: the app can show and

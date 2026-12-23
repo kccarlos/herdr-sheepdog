@@ -16,10 +16,12 @@ import (
 	"encoding/xml"
 	"errors"
 	"fmt"
+	"html"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -311,8 +313,10 @@ func (m Manager) Install(ctx context.Context) error {
 		return err
 	}
 	if m.Spec.OS == "darwin" {
+		// Over SSH without a desktop login bootstrap fails: a plist left
+		// behind would make start, restart and update fail from then on.
 		if err := m.restartDarwin(ctx, path); err != nil {
-			return err
+			return rollback(err)
 		}
 		m.say("started %s (logs: sheepdog logs)", Label)
 		return nil
@@ -324,7 +328,12 @@ func (m Manager) Install(ctx context.Context) error {
 		return rollback(systemdUserErr("enable", out, err))
 	}
 	if out, err := m.Run(ctx, "systemctl", "--user", "restart", Unit); err != nil {
-		return fmt.Errorf("systemctl restart: %v: %s", err, strings.TrimSpace(out))
+		if prevErr != nil {
+			_, _ = m.Run(ctx, "systemctl", "--user", "disable", "--now", Unit)
+		}
+		err = rollback(fmt.Errorf("systemctl restart: %v: %s", err, strings.TrimSpace(out)))
+		_, _ = m.Run(ctx, "systemctl", "--user", "daemon-reload")
+		return err
 	}
 	m.say("started %s (logs: sheepdog logs)", Unit)
 	return nil
@@ -339,7 +348,7 @@ var ErrNoUserSession = errors.New("no systemd user session")
 // wraps ErrNoUserSession.
 func systemdUserErr(step, out string, err error) error {
 	msg := strings.TrimSpace(out)
-	if errors.Is(err, exec.ErrNotFound) || strings.Contains(msg, "Failed to connect to bus") || strings.Contains(msg, "No medium found") || strings.Contains(msg, "XDG_RUNTIME_DIR") {
+	if errors.Is(err, exec.ErrNotFound) || strings.Contains(msg, "Failed to connect to bus") || strings.Contains(msg, "user scope bus") || strings.Contains(msg, "No medium found") || strings.Contains(msg, "XDG_RUNTIME_DIR") {
 		return fmt.Errorf("systemctl %s: %w (%s)", step, ErrNoUserSession, msg)
 	}
 	return fmt.Errorf("systemctl %s: %v: %s", step, err, msg)
@@ -426,7 +435,7 @@ func (m Manager) Start(ctx context.Context) (installed, started bool, err error)
 		return true, false, nil
 	}
 	if out, err := m.Run(ctx, "systemctl", "--user", "start", Unit); err != nil {
-		return true, false, fmt.Errorf("systemctl start: %v: %s", err, strings.TrimSpace(out))
+		return true, false, systemdUserErr("start", out, err)
 	}
 	return true, true, nil
 }
@@ -438,6 +447,29 @@ func (m Manager) Installed() bool {
 	}
 	_, err := os.Stat(m.Spec.UnitPath())
 	return err == nil
+}
+
+var (
+	plistString = regexp.MustCompile(`<string>(.*?)</string>`)
+	systemdWord = regexp.MustCompile(`^(?:"((?:[^"\\]|\\.)*)"|(\S+))`)
+)
+
+// InstalledFlag is the value the installed unit passes to serve for flag
+// ("--config"), or "" when there is no unit or it does not name the flag.
+func (m Manager) InstalledFlag(flag string) string {
+	data, _ := os.ReadFile(m.Spec.UnitPath())
+	if m.Spec.OS == "darwin" {
+		_, rest, _ := strings.Cut(string(data), "<string>"+flag+"</string>")
+		if v := plistString.FindStringSubmatch(rest); v != nil {
+			return html.UnescapeString(v[1])
+		}
+		return ""
+	}
+	_, rest, _ := strings.Cut(string(data), " "+flag+" ")
+	if v := systemdWord.FindStringSubmatch(rest); v != nil {
+		return systemdUnquote.Replace(v[1]) + v[2]
+	}
+	return ""
 }
 
 // Stop stops an installed service so it stays stopped: launchd's
@@ -459,7 +491,7 @@ func (m Manager) Stop(ctx context.Context) (installed bool, err error) {
 		return true, nil
 	}
 	if out, err := m.Run(ctx, "systemctl", "--user", "stop", Unit); err != nil {
-		return true, fmt.Errorf("systemctl stop: %v: %s", err, strings.TrimSpace(out))
+		return true, systemdUserErr("stop", out, err)
 	}
 	return true, nil
 }
@@ -490,14 +522,16 @@ func (m Manager) Restart(ctx context.Context) error {
 }
 
 // launchdState picks the state, pid and last exit code out of
-// `launchctl print`.
+// `launchctl print`, which repeats them for the job's parts further down.
 func launchdState(out string) string {
 	var parts []string
+	seen := map[string]bool{}
 	for _, line := range strings.Split(out, "\n") {
 		k, v, ok := strings.Cut(strings.TrimSpace(line), " = ")
-		if !ok {
+		if !ok || seen[k] {
 			continue
 		}
+		seen[k] = true
 		switch k {
 		case "state", "pid", "last exit code":
 			parts = append(parts, k+" "+v)
@@ -554,6 +588,9 @@ func plistEnvPATH(data []byte) (string, bool) {
 	}
 }
 
+// systemdUnquote undoes systemdQuote inside the quotes.
+var systemdUnquote = strings.NewReplacer(`\\`, `\`, `\"`, `"`, `$$`, `$`, `%%`, `%`)
+
 func systemdEnvPATH(unit string) (string, bool) {
 	for _, raw := range strings.Split(unit, "\n") {
 		line := strings.TrimSpace(raw)
@@ -562,8 +599,7 @@ func systemdEnvPATH(unit string) (string, bool) {
 			continue
 		}
 		if len(val) >= 2 && val[0] == '"' && val[len(val)-1] == '"' {
-			r := strings.NewReplacer(`\\`, `\`, `\"`, `"`, `$$`, `$`, `%%`, `%`)
-			val = r.Replace(val[1 : len(val)-1])
+			val = systemdUnquote.Replace(val[1 : len(val)-1])
 		}
 		if p, ok := strings.CutPrefix(val, "PATH="); ok {
 			return p, true

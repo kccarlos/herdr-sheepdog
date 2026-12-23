@@ -20,6 +20,11 @@ final class FakeActionDaemon: @unchecked Sendable {
     private var _effects: [String] = []
     private var _seenKeys: Set<String> = []
     private var nextID = 0
+    /// One element for each call that hangs, once it is in `pending`.
+    let arrivals: AsyncStream<Void>
+    let arrived: AsyncStream<Void>.Continuation
+
+    init() { (arrivals, arrived) = AsyncStream.makeStream() }
 
     var hang: Bool {
         get { lock.withLock { _hang } }
@@ -57,6 +62,7 @@ final class FakeActionDaemon: @unchecked Sendable {
                 lock.withLock {
                     _calls.append(Call(id: id, address: address, key: key, text: text) { continuation.resume(with: $0) })
                 }
+                arrived.yield()
             }
         } onCancel: {
             let call: Call? = lock.withLock {
@@ -176,9 +182,18 @@ final class ActionRunnerTests: XCTestCase {
     func testATimeoutRetriesWithTheSameKeyAndActsOnce() async throws {
         let home = makeModel("home")
         let result = tap(home, "utter:home", .typedLine)
-        await eventually("first attempt") { daemon.pending.count == 1 }
+        // Each attempt is waited for as an event, not against a clock: a stall
+        // of the main actor at app launch once outlasted `eventually`'s 2 s.
+        // An action that ends first closes the stream, so a lost retry fails.
+        let ended = Task { @MainActor in
+            _ = await result.value
+            daemon.arrived.finish()
+        }
+        var calls = daemon.arrivals.makeAsyncIterator()
+        guard await calls.next() != nil else { return XCTFail("no first attempt: \(await result.value)") }
         clock.advance(ActionRunner.Kind.typedLine.timeout)
-        await eventually("the retry") { daemon.made.count == 2 && daemon.pending.count == 1 }
+        guard await calls.next() != nil else { return XCTFail("no retry: \(await result.value)") }
+        XCTAssertEqual(daemon.pending.count, 1, "the first attempt was cancelled")
         let keys = daemon.made.map(\.key)
         XCTAssertNotNil(keys[0])
         XCTAssertEqual(keys[0], keys[1], "the retry carries the first attempt's key")
@@ -186,6 +201,7 @@ final class ActionRunnerTests: XCTestCase {
         _ = try await result.value.get()
         XCTAssertEqual(daemon.effects.count, 1, "the daemon acted once")
         XCTAssertEqual(home.actions.retries, 1)
+        await ended.value
     }
 
     func testATimeoutTwiceSaysTakingLongerThanUsual() async {

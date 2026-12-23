@@ -19,6 +19,7 @@ import (
 
 	"github.com/kccarlos/herdr-sheepdog/internal/brain"
 	"github.com/kccarlos/herdr-sheepdog/internal/config"
+	"github.com/kccarlos/herdr-sheepdog/internal/daemon"
 	"github.com/kccarlos/herdr-sheepdog/internal/onboard"
 	"github.com/kccarlos/herdr-sheepdog/internal/service"
 )
@@ -80,6 +81,7 @@ type initOptions struct {
 	reuseOpenAIKey      bool
 	testTools           bool
 	skipValidate        bool
+	fromSetup           bool // setup goes on: it starts the daemon and offers the service itself
 }
 
 // initKey is one key init asks for: its variable, what it is for, and
@@ -137,13 +139,14 @@ func shellArg(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
-// runInitWith is init with a prompter the caller shares (one reader per
+// runInitWith is setup's init, with a prompter setup shares (one reader per
 // stdin: a second one would lose what the first buffered).
 func runInitWith(ctx context.Context, args []string, in *prompter, stdout, stderr io.Writer) int {
 	o, code, ok := parseInitFlags(args, stderr)
 	if !ok {
 		return code
 	}
+	o.fromSetup = true
 	return runInitOptions(ctx, o, in, stdout, stderr)
 }
 
@@ -213,7 +216,7 @@ func runInitOptions(ctx context.Context, o initOptions, in *prompter, stdout, st
 		fprintf(stderr, "sheepdog init: %v\n", err)
 		return 1
 	}
-	if !o.nonInteractive {
+	if !o.nonInteractive && !o.fromSetup {
 		offerService(ctx, o, in, stdout, stderr)
 	}
 	return 0
@@ -221,8 +224,9 @@ func runInitOptions(ctx context.Context, o initOptions, in *prompter, stdout, st
 
 // offerService is init's last step: it offers `sheepdog service install`
 // unless the service is installed already. Declining or failing is not
-// a failure of init; the keys and the config are written by then.
-func offerService(ctx context.Context, o initOptions, in *prompter, stdout, stderr io.Writer) {
+// a failure of init; the keys and the config are written by then. It reports
+// whether an install failed.
+func offerService(ctx context.Context, o initOptions, in *prompter, stdout, stderr io.Writer) (failed bool) {
 	var extra []string
 	if o.configPath != config.DefaultPath() {
 		extra = append(extra, "--config", o.configPath)
@@ -233,25 +237,36 @@ func offerService(ctx context.Context, o initOptions, in *prompter, stdout, stde
 	spec, err := serviceSpec(o.configPath, o.envPath, "")
 	if err != nil {
 		fprintf(stderr, "sheepdog init: not offering the login service: %v\n", err)
-		return
+		return true
 	}
+	flags := pathFlags(o.configPath, o.envPath)
+	later := "sheepdog stop" + flags + " && sheepdog service install" + flags
 	m := service.Manager{Spec: spec, Run: serviceRunner, Out: stdout}
 	if st, _ := m.Status(ctx); !strings.HasPrefix(st, "not installed") {
+		if !serviceOurs(m, cfgDataDir(o.configPath)) {
+			st = "for another config, so it is left alone: " + spec.UnitPath()
+		}
 		fprintln(stdout, "sheepdog init: the login service is already installed ("+st+")")
-		return
+		return false
+	}
+	if info, ok := daemon.Running(cfgDataDir(o.configPath)); ok && info.Background {
+		fprintln(stdout, "sheepdog init: Sheepdog is running in the background. To start it at login: "+later)
+		return false
 	}
 	fprintln(stdout, "")
 	fprintln(stdout, "Start at login (optional): this installs a background service (a launchd agent on macOS,")
 	fprintln(stdout, "a systemd user unit on Linux) that runs sheepdog whenever you log in and restarts it if it")
 	fprintln(stdout, "crashes. It does not need admin rights. Undo it any time with: sheepdog service uninstall")
-	yes, err := in.yesNo("Install it now?", false)
+	yes, err := in.yesNo("Install it now?", true)
 	if err != nil || !yes {
-		fprintln(stdout, "sheepdog init: skipped. sheepdog starts only when you run it; to start at login later: sheepdog service install")
-		return
+		fprintln(stdout, "sheepdog init: skipped. To start at login later: "+later)
+		return false
 	}
 	if code := runService(ctx, append([]string{"install"}, extra...), stdout, stderr); code != 0 {
 		fprintln(stderr, "sheepdog init: start at login was not set up (see above)")
+		return true
 	}
+	return false
 }
 
 // initFlow is one run of the questions.
@@ -309,7 +324,11 @@ func initRun(ctx context.Context, o initOptions, in *prompter, out io.Writer) er
 	if _, hcErr := exec.LookPath("hc"); hr.Status != onboard.OK && o.nonInteractive && (tuiErr == nil || hcErr == nil) { // installed, not running: setup and doctor check it again
 		hr = onboard.Result{Name: "herdr", Status: onboard.Skip, Detail: "not running yet (sheepdog doctor checks it)"}
 	}
-	fprintln(out, "sheepdog init: "+hr.Line())
+	line := "sheepdog init: " + hr.Line()
+	if noHerdr(cur) {
+		line = "No herdr yet. You can go on, and " + onboard.HerdrInstall + " later."
+	}
+	fprintln(out, line)
 
 	card, err := f.startingPoint()
 	if err != nil {
@@ -364,11 +383,24 @@ func initRun(ctx context.Context, o initOptions, in *prompter, out io.Writer) er
 		fprintf(out, "sheepdog init: kept %s as it is\n", o.configPath)
 	}
 	fprintf(out, "sheepdog init: wrote %s (0600): %s\n", o.envPath, strings.Join(names, ", "))
-	fprintf(out, "sheepdog init: next: sheepdog doctor, then sheepdog start, and open http://127.0.0.1:%d/voice (sheepdog open)\n", cur.Web.Port)
+	if !o.fromSetup {
+		fprintf(out, "sheepdog init: next: sheepdog doctor%[1]s, then sheepdog start%[1]s, and open http://127.0.0.1:%[2]d/voice (sheepdog open%[1]s)\n", pathFlags(o.configPath, o.envPath), cur.Web.Port)
+	}
 	if f.preset.ID == brain.ProviderGemini {
 		fprintln(out, "sheepdog init: "+onboard.TrialLine+": run sheepdog setup again.")
 	}
 	return nil
+}
+
+// noHerdr reports whether this computer has no herdr at all: none is installed
+// and none answers.
+func noHerdr(cfg config.Config) bool {
+	for _, name := range []string{"herdr", "hc"} {
+		if _, err := exec.LookPath(name); err == nil {
+			return false
+		}
+	}
+	return !onboard.Detect(cfg, setupEnvironmentProbe(), setupPanel).HerdrApp && onboard.CheckHerdr(cfg.Herdr).Status != onboard.OK
 }
 
 // savedVoice is the voice card the saved setup uses.
@@ -395,7 +427,7 @@ func (f *initFlow) hasPreset(id string) bool {
 	return ok
 }
 
-// startingPoint asks for the card (step 1). With --card it is that card;
+// startingPoint asks for the card. With --card it is that card;
 // with --voice or --orchestrator it is Custom; non-interactive with no
 // choice at all it is the free trial (what init always did);
 // otherwise the default is the setup page's: the card that matches the
@@ -429,7 +461,7 @@ func (f *initFlow) startingPoint() (onboard.StartCard, error) {
 		}
 	}
 	fprintln(f.out, onboard.Start().DataNote+" Compare: "+onboard.Start().CompareURL)
-	id, err := f.in.chooseDef("Step 1 of 3. Starting point", ids, labels, init.Card)
+	id, err := f.in.chooseDef("Starting point", ids, labels, init.Card)
 	if err != nil {
 		return onboard.StartCard{}, err
 	}

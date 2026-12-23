@@ -146,6 +146,7 @@ func runFactoryCmd(ctx context.Context, sub string, args []string, stdout, stder
 		folder = resolveTargetFolder(fs.Arg(0), home)
 	}
 	cfg, err := config.Load(*configPath)
+	var reply struct{ Warnings []string }
 	if err == nil {
 		body := map[string]any{"folder": folder, "project": folder, "goal": strings.TrimSpace(*goal), "token": os.Getenv(runTokenEnv), "max_running": *maxRunning}
 		if len(set) > 0 {
@@ -155,7 +156,7 @@ func runFactoryCmd(ctx context.Context, sub string, args []string, stdout, stder
 		if sub == "start" {
 			timeout = 2 * time.Minute
 		}
-		err = postJSONTimeout(ctx, daemon.LocalURL(cfg.Web.Bind, cfg.Web.Port), "/api/factory/"+sub, body, timeout)
+		err = postJSONInto(ctx, daemon.LocalURL(cfg.Web.Bind, cfg.Web.Port), "/api/factory/"+sub, body, &reply, timeout)
 	}
 	if err != nil {
 		fprintf(stderr, "sheepdog factory %s: %v\n", sub, err)
@@ -163,6 +164,9 @@ func runFactoryCmd(ctx context.Context, sub string, args []string, stdout, stder
 	}
 	if sub == "start" {
 		fprintf(stdout, "factory started for %s; before its first plan, the coordinator waits for you to say start\n", folder)
+		for _, line := range reply.Warnings {
+			fprintln(stdout, line)
+		}
 	} else if folder != "" {
 		fprintf(stdout, "factory stopped for %s\n", folder)
 	} else {
@@ -869,7 +873,7 @@ func runFactoryDoctor(ctx context.Context, args []string, stdout, stderr io.Writ
 
 	socket, dataDir, badCfg := resolveFactoryConfig(*hcSocket, *configPath, home)
 	if badCfg != nil {
-		return printDoctor(stdout, []onboard.Result{*badCfg}, *asJSON)
+		return printDoctor(stdout, []onboard.Result{*badCfg}, *asJSON, false)
 	}
 
 	results := factoryDoctorRunner(ctx, factory.DoctorOptions{
@@ -879,7 +883,7 @@ func runFactoryDoctor(ctx context.Context, args []string, stdout, stderr io.Writ
 		Home:     home,
 		DataDir:  dataDir,
 	})
-	return printDoctor(stdout, results, *asJSON)
+	return printDoctor(stdout, results, *asJSON, false)
 }
 
 // reorderFactoryArgs allows flags to follow positional arguments (e.g.

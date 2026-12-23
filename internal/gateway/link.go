@@ -150,17 +150,23 @@ func New(c Config) (*Link, error) {
 
 // State is what the person sees. It holds no key and no sign-in link.
 type State struct {
+	Computer    string       `json:"computer"` // as the sign-in page names it
+	Host        string       `json:"host"`     // the gateway's
+	Offers      []string     `json:"offers"`   // the assistants a page may show
 	Linked      bool         `json:"linked"`
 	Problem     string       `json:"problem,omitempty"`
 	Connections []Connection `json:"connections"`
 	Request     *Request     `json:"request,omitempty"`
 }
 
+// offers are those of sites that a page shows and Open takes. Add one when its sign-in has been tried for real.
+var offers = []string{"claude"}
+
 // State is how things stand now.
 func (l *Link) State() State {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	s := State{Linked: l.conn != nil, Connections: append([]Connection{}, l.book.Connections...)}
+	s := State{Computer: shortName(l.c.Computer), Host: l.host, Offers: offers, Linked: l.conn != nil, Connections: append([]Connection{}, l.book.Connections...)}
 	if l.stopped || l.wantedLocked() { // else nobody dials, and nothing is wrong
 		s.Problem = l.problem
 	}
@@ -242,7 +248,7 @@ func (l *Link) Run(ctx context.Context) {
 		slept := l.slept
 		l.slept, l.stopped, l.problem = false, code == 4401, "The gateway is not answering."
 		if l.stopped {
-			l.problem = "The gateway did not accept this computer's key. Press Connect an assistant to try again."
+			l.problem = "The gateway did not accept Sheepdog's key. Connect again."
 			l.endAsksLocked(false)
 		}
 		l.mu.Unlock()

@@ -1,13 +1,15 @@
 // The setup page (/setup): the page `sheepdog setup` opens. It talks
-// only to /api/setup/*, /api/pair and /api/devices (loopback only); keys are posted once
+// only to /api/setup/*, /api/pair and /api/devices (loopback only), claude-code.js and assistants.js; keys are posted once
 // and never come back.
 import { datalistOptions, modelsStatus, probeStatus } from './models.js';
 import { voiceChoice, vertexFields, savedNote, validateBody, checkLine } from './vertex.js';
 import { voiceCards, family, pickOf, talkLine, pickReady, modelsLine, modelOptions, changed, vertexModel } from './voice.js';
 import { cardRadios, initialChoice, dataUse, summary } from './start.js';
 import { presetById, savedPreset, orchValue, panel, keyLabel, keyLine, savedAs, autoFind, localLine, modelToFill, pickGroups, geminiStatus, anthropicModelsLine } from './presets.js';
-import { phoneSaved, shellSwitch, shellSaved, tsnetSwitch, tsnetSaved, countdown, deviceKind, lastSeen } from './phone.js';
+import { phoneSaved, shellSwitch, shellSaved, wayOf, tsnetSwitch, tsnetSaved, countdown, deviceKind, lastSeen } from './phone.js';
+import { mountClaudeCode } from '../static/claude-code.js';
 import { title, showRows, talkNote, modelsRow, phoneRow, loginRow, checksRow, alertsInUse } from './running.js';
+import { mountAssistants } from '../static/assistants.js';
 
 const $ = (id) => document.getElementById(id);
 let state = null;
@@ -25,13 +27,15 @@ let openaiValid = false; // the typed OpenAI key checked out
 let anthropicValid = false; // the typed Anthropic key checked out
 const chosen = {}; // the model and voice picked per family (gemini, openai)
 const voiceLists = {}; // the last model list per card and key
-const open = { models: false, phone: false, checks: false }; // the rows that are open: only a press, or a new problem, changes one
+const open = { models: false, phone: false, checks: false, assistants: false }; // the rows that are open: only a press, or a new problem, changes one
 let voiceProblem = false; // the voice has a problem now
 let autoOpened = false; // Models opened by itself for it, and nobody used the form yet
 let saving = false; // a save runs: Models stays open, Cancel is off
 let probeSeq = 0; // the form was built anew or has another preset: an old test's answer is dropped
 const stops = {}; // ends the running key check, per kind
 let devices = 0; // paired devices
+let claudeCode, claudeBoot; // the last part of the AI personal assistants row, and the daemon it was filled from
+let assistants; // its first part, through a gateway
 let checks; // the last /api/setup/checks, see checksRow
 let checksAsked = false, loginFailed = null; // loginFailed: the login row after a failed Turn on
 
@@ -112,22 +116,32 @@ function render() {
   $('phone-on').classList.toggle('hidden', !p.enabled);
   $('phone-disable').classList.toggle('hidden', !p.enabled);
   $('phone-enable').classList.toggle('hidden', p.enabled);
-  setResult($('phone-connected'), p.connected ? 'ok' : 'wait', p.connected ? 'Connected ✓ (' + p.remote + ')' : 'Waiting for the phone…');
-  $('no-address').classList.toggle('hidden', p.addresses.length > 0);
   $('addresses').textContent = p.addresses.map((a) => (a.kind === 'lan' ? 'Same Wi-Fi: ' : a.kind === 'tailscale' ? 'Tailscale: ' : 'Address: ') + a.url.replace('https://', '')).join(' · ');
   const sh = shellSwitch(p);
   $('shell-box').classList.toggle('hidden', !sh.show);
   $('shell-on').checked = sh.checked;
   if (!$('shell-on').disabled) $('shell-note').textContent = sh.note;
-  const ts = tsnetSwitch(p);
-  $('tsnet-box').classList.toggle('hidden', !ts.show);
-  $('tsnet-on').checked = ts.checked;
-  if (!$('tsnet-on').disabled) $('tsnet-note').textContent = ts.note;
+  renderPair();
   loadDevices();
+  Promise.all([loadClaudeCode(s.boot), assistants.load(s.boot)]).then(fromLink);
 
   $('save-service').classList.toggle('hidden', !s.service.supported || s.service.installed);
   if (s.demo) renderDemo(s.demo);
   renderRows();
+}
+
+async function loadClaudeCode(boot) {
+  if (claudeBoot === boot || !(await claudeCode.load())) return;
+  claudeBoot = boot;
+  renderRows();
+}
+
+// fromLink opens the row that the web app's link asks for, /setup#assistants, once.
+function fromLink() {
+  if (location.hash !== '#assistants' || $('row-assistants').classList.contains('hidden')) return;
+  history.replaceState(null, '', location.pathname);
+  if (!open.assistants) toggleRow('assistants');
+  $('row-assistants').scrollIntoView();
 }
 
 // buildForm makes the Models form anew from what is saved: every choice and
@@ -189,12 +203,20 @@ function renderRows() {
   const home = $(first ? 'form-first' : 'models-body');
   if ($('models-form').parentElement !== home) home.append($('models-form'));
 
-  $('rows').classList.toggle('hidden', !showRows(s, devices));
-  if (showRows(s, devices) && !checksAsked) runChecks();
+  const rows = assistants.inUse() || showRows(s, devices);
+  $('rows').classList.toggle('hidden', !rows);
+  if (rows && !checksAsked) runChecks();
   setRow('models', { ...modelsRow(s), ...(open.models && { note: '' }) }); // open: the choices say it
   setRow('phone', phoneRow(s.phone, devices));
   if (!$('save-service').disabled) setRow('login', (!s.service.installed && loginFailed) || loginRow(s.service));
   renderChecks();
+  const a = assistants.row();
+  $('row-assistants').classList.toggle('hidden', !claudeBoot && !a);
+  $('claude-code').classList.toggle('hidden', !claudeBoot);
+  $('claude-web').classList.toggle('hidden', !a || !!a.code); // no gateway, or its list is damaged
+  setText($('h-assistants'), a ? 'AI personal assistants' : 'Claude Code');
+  setText($('assistants-what'), a ? a.what || '' : 'Add Sheepdog to Claude Code. It can check on your herdr agents, and hand over the ideas you work out together.');
+  setRow('assistants', a || {});
   for (const name of Object.keys(open)) {
     const b = $(name + '-show');
     setText(b, name === 'models' ? (open.models ? 'Cancel' : 'Change') : (open[name] ? 'Close' : 'Show'));
@@ -205,16 +227,23 @@ function renderRows() {
   $('models-show').disabled = saving;
   setText($('save-models'), first ? 'Start' : 'Save');
   $('phone-show').classList.toggle('hidden', !s.phone.enabled && !devices);
-  // A pairing code is made only for an open Phone row, once per boot.
-  if (open.phone && s.phone.enabled && $('qr').dataset.boot !== s.boot) {
-    $('qr').dataset.boot = s.boot;
+  // A pairing code is made only for an open Phone row, and drawn again when
+  // the computer's addresses change.
+  const drawn = JSON.stringify([s.boot, s.phone.addresses, s.phone.tailscale_name]);
+  if (open.phone && s.phone.enabled && codeDrawn !== drawn) {
+    codeDrawn = drawn;
     showCode(false);
   }
 }
 
 function toggleRow(name) {
   open[name] = !open[name];
+  if (name === 'assistants') {
+    assistants.reset();
+    $('cc-box').open = $('claude-web').classList.contains('hidden'); // alone in the row
+  }
   if (name === 'models') autoOpened = false;
+  if (name === 'phone') codeDrawn = '';
   if (name === 'models' && !open.models) buildForm(state); // Cancel: back to what is saved
   render();
 }
@@ -822,13 +851,15 @@ async function setShell(on) {
 
 // setTsnet saves the Tailscale certificate switch (web.tailscale_https);
 // turning it on fetches the certificate first, which can take a while.
+let tsnetFailed = ''; // why the last try failed: it stays until the next one
 async function setTsnet(on) {
   const box = $('tsnet-on');
   box.disabled = true;
+  tsnetFailed = '';
   if (on) $('tsnet-note').textContent = 'Asking Tailscale for a certificate…';
   const r = await api('tailscale_https', { enable: on }).catch((e) => ({ error: String(e) }));
   box.disabled = false;
-  if (r.error) { box.checked = !on; $('tsnet-note').textContent = tsnetSaved(r); return; }
+  if (r.error) { tsnetFailed = tsnetSaved(r, on); renderPair(); return; }
   await loadState();
 }
 
@@ -848,12 +879,56 @@ async function setPhone(enable) {
 
 // The one-time pairing code: GET /api/pair says when it expires, the QR
 // shows the same code; fresh asks for a new one.
-let codeExpires = '';
+// A phone's browser stays at the address it opens, so the code is asked for
+// with the way picked (via); the code itself stays the same.
+let codeExpires = '', codeDrawn = '', codeSeq = 0;
+let code = {}, picked = ''; // the last answer; the way picked by hand
+let listed = []; // the devices
+const pairVia = (ways) => ($('use-app').checked ? '' : wayOf(picked, ways || []));
+const cameIn = () => listed.find((d) => d.id === code.by) || null; // code.by: the device that used the code shown
+
 async function showCode(fresh) {
-  const r = await fetch('/api/pair' + (fresh ? '?new=1' : ''), { cache: 'no-store' }).then((x) => x.json()).catch(() => ({}));
-  codeExpires = r.expires || '';
-  $('qr').src = '/api/pair/qr.svg?t=' + Date.now();
+  const mine = ++codeSeq;
+  const ask = (q) => fetch('/api/pair' + q, { cache: 'no-store', signal: AbortSignal.timeout(8000) }).then((x) => x.json()).catch(() => ({ error: 'Sheepdog did not answer.' }));
+  let got = await ask(fresh ? '?new=1' : '');
+  const via = pairVia(got.via);
+  if (via && got.link) got = await ask('?via=' + via);
+  if (mine !== codeSeq) return; // another choice since
+  code = { via: code.via, ...got, fresh };
+  codeExpires = code.expires || '';
+  $('qr').src = '/api/pair/qr.svg?' + (via ? 'via=' + via + '&' : '') + 't=' + Date.now();
   tickCode();
+  renderPair();
+}
+
+function renderPair() {
+  const app = $('use-app').checked, ways = code.via || [], way = pairVia(code.via), came = cameIn();
+  const show = (id, on) => $(id).classList.toggle('hidden', !on);
+  show('ways', !app && way);
+  for (const w of ['lan', 'tailscale']) { show('way-' + w + '-box', ways.includes(w)); $('way-' + w).checked = way === w; }
+  show('get-tailscale', ways.length && !ways.includes('tailscale'));
+  show('steps-browser', !app);
+  show('steps-app', app);
+  show('step-warning', !code.trusted);
+  const name = new URLSearchParams((code.link || '').split('#')[1]).get('n');
+  setText($('step-done'), 'The phone says “Connected to ' + (name || 'this computer') + '”');
+  setText($('code-opens'), !app && code.opens ? 'Opens ' + code.opens.replace(/:\d+$/, '') : '');
+  show('code-box', !came && code.link);
+  setText($('phone-connected'), came ? '✓ ' + came.name + ' is connected' : '');
+  show('not-yours', came);
+  if (!came) setText($('remove-msg'), '');
+  show('code-failed', !came && code.error);
+  setText($('code-error'), 'No code: ' + code.error);
+  const ts = tsnetSwitch(state.phone);
+  show('tsnet-box', ts.show);
+  $('tsnet-on').checked = ts.checked;
+  setText($('tsnet-title'), ts.title);
+  if (!$('tsnet-on').disabled) setText($('tsnet-note'), tsnetFailed || ts.note);
+}
+
+async function another() {
+  await showCode(true);
+  $('new-code').focus();
 }
 
 function tickCode() {
@@ -868,6 +943,10 @@ function tickCode() {
 async function loadDevices() {
   const r = await fetch('/api/devices', { cache: 'no-store' }).then((x) => x.json()).catch(() => null);
   if (!r || !Array.isArray(r.devices)) return;
+  if (code.code_id && r.paired && r.paired.code_id === code.code_id) code.by = r.paired.device_id; // kept: the daemon tells only the last code used
+  listed = r.devices;
+  if (open.phone && code.by && !cameIn()) await showCode(false); // it was removed, and its code is spent
+  renderPair();
   if (devices !== r.devices.length) { devices = r.devices.length; renderRows(); }
   const list = $('devices');
   const key = JSON.stringify(r.devices.map((d) => [d.id, d.name, d.kind, d.last_seen]));
@@ -890,7 +969,7 @@ async function loadDevices() {
     const revoke = document.createElement('button');
     revoke.textContent = 'Revoke'; revoke.setAttribute('aria-label', 'Revoke ' + d.name);
     revoke.addEventListener('click', async () => {
-      if (!confirm('Revoke ' + d.name + '? It disconnects now and must scan a new code to come back.')) return;
+      if (!confirm('Revoke ' + d.name + '? It disconnects now and must scan a new code to come back.' + (assistants.inUse() ? ' An AI personal assistant it connected stays: look at AI personal assistants.' : ''))) return;
       await deviceCall('DELETE', '/api/devices/' + encodeURIComponent(d.id), {});
     });
     li.append(name, meta, rename, revoke);
@@ -1060,13 +1139,25 @@ function init() {
   for (const kind of Object.keys(KEYS)) $(kind + '-replace').addEventListener('click', () => openKey(kind));
   for (const type of ['input', 'change']) $('models-form').addEventListener(type, () => { autoOpened = false; }); // used: it stays open
   $('run-checks').addEventListener('click', runChecks);
+  claudeCode = mountClaudeCode($('claude-code'));
   for (const name of Object.keys(open)) $(name + '-show').addEventListener('click', () => toggleRow(name));
   $('save-service').addEventListener('click', saveService);
+  assistants = mountAssistants($('claude-web'), { changed: renderRows });
   $('phone-enable').addEventListener('click', () => setPhone(true));
   $('phone-disable').addEventListener('click', () => setPhone(false));
   $('shell-on').addEventListener('change', (e) => setShell(e.target.checked));
   $('tsnet-on').addEventListener('change', (e) => setTsnet(e.target.checked));
   $('new-code').addEventListener('click', () => showCode(true));
+  for (const id of ['use-browser', 'use-app']) $(id).addEventListener('change', () => showCode(false));
+  for (const w of ['lan', 'tailscale']) $('way-' + w).addEventListener('change', () => { picked = w; showCode(false); });
+  $('remove-new').addEventListener('click', async () => {
+    await deviceCall('DELETE', '/api/devices/' + encodeURIComponent(cameIn().id), {});
+    if (!cameIn()) { $('new-code').focus(); return; }
+    $('devices-msg').textContent = '';
+    $('remove-msg').textContent = 'Not removed: it is still connected. Try again.';
+  });
+  $('code-again').addEventListener('click', () => showCode(code.fresh));
+  $('another').addEventListener('click', another);
   $('disconnect-all').addEventListener('click', async () => {
     if (!confirm('Disconnect all devices? Every phone and browser will need to scan the code again.')) return;
     const r = await deviceCall('POST', '/api/devices/disconnect-all', {});

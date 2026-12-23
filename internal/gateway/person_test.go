@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"slices"
@@ -38,9 +39,9 @@ func TestNoLinkUntilNeededAndNoneAfter(t *testing.T) {
 	in(t, book{}, func(w *world) {
 		w.quiet(24 * time.Hour)
 		w.open(nil)
-		w.quiet(requestFor - time.Minute) // the link stays
-		if !w.l.State().Linked {
-			t.Fatal("the link ended while a request is open")
+		w.quiet(requestFor - time.Minute)                                            // the link stays
+		if s := w.l.State(); !s.Linked || s.Computer != "Studio" || s.Host != host { // the consent names both
+			t.Fatalf("while a request is open: %+v", s)
 		}
 		w.quiet(2 * time.Minute)
 		if s := w.l.State(); s.Linked || s.Request != nil {
@@ -74,6 +75,9 @@ func TestOnlyOurRequestAddsAConnection(t *testing.T) {
 	in(t, book{}, func(w *world) {
 		w.open(nil)
 		p := w.peer
+		p.say(msg{"type": "connections", "connections": list("local")}) // it would read the plans of the programs on this computer
+		w.cut(p, "local")
+		w.has("")
 		p.say(msg{"type": "connections", "connections": []msg{{"id": two, "assistant": "grok"}}})
 		w.cut(p, two)
 		p.say(msg{"type": "connections", "connections": list(two)}) // we ended it: it is not the one we wait for
@@ -113,6 +117,38 @@ func TestOnlyOurRequestAddsAConnection(t *testing.T) {
 		w.cut(p, "connection-0006")
 		w.has("connection-0004")
 	})
+}
+
+// Each assistant the gateway knows can be asked for, answered, and named to the person and on a plan's card.
+func TestGrokAndMuseConnect(t *testing.T) {
+	defer func(were []string) { offers = were }(offers)
+	for assistant, want := range map[string][2]string{"grok": {"grok.com", "Grok"}, "muse": {"muse.ai", "Muse"}} {
+		in(t, book{}, func(w *world) {
+			offers = []string{"claude"}
+			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+			defer cancel()
+			if _, err := w.l.Open(ctx, assistant); !errors.Is(err, ErrUnknown) {
+				t.Errorf("%s is not offered, yet Open said %v", assistant, err)
+			}
+			offers = []string{assistant}
+			w.site = want[0]
+			done := make(chan error, 1)
+			go func() { _, err := w.l.Open(context.Background(), assistant); done <- err }()
+			p := w.link()
+			f := p.next()
+			p.say(msg{"type": "reply", "id": f.ID, "link": "https://" + host + "/start/" + w.l.key.id + "/" + canary})
+			if err := <-done; err != nil || f.Assistant != assistant {
+				t.Fatalf("asked for %q: %v", f.Assistant, err)
+			}
+			p.say(msg{"type": "connections", "connections": []msg{{"id": one, "assistant": assistant}}})
+			if f := p.ask(one, status); f.Status != 200 {
+				t.Errorf("%s got %+v", assistant, f)
+			}
+			if told := []string{assistant + " " + want[1] + " " + one}; !slices.Equal(w.told, told) {
+				t.Errorf("told %q, want %q", w.told, told)
+			}
+		})
+	}
 }
 
 // The person hears of each new connection once, in our words and after it is saved: not of one we refuse, not when the
@@ -251,6 +287,21 @@ func TestTheRequestEndsOnBothClocks(t *testing.T) {
 	})
 }
 
+// A page shows what the state offers, so each must be one of sites, and Claude must be there.
+func TestWhatIsOfferedOpens(t *testing.T) {
+	in(t, book{}, func(w *world) {
+		shown := w.l.State().Offers
+		if !slices.Contains(shown, "claude") {
+			t.Errorf("the page is offered %v", shown)
+		}
+		for _, id := range shown {
+			if sites[id].name == "" {
+				t.Errorf("%s is offered, but has no name or host", id)
+			}
+		}
+	})
+}
+
 func TestOpenSaysWhyNot(t *testing.T) {
 	in(t, book{}, func(w *world) {
 		w.refuse.Store(503)
@@ -280,12 +331,14 @@ func TestOpenSaysWhyNot(t *testing.T) {
 		got := make(chan error, 1)
 		ask := func() { _, err := w.l.Open(context.Background(), "claude"); got <- err }
 		go ask()
-		p.say(msg{"type": "reply", "id": p.next().ID, "error": "refused"})
-		if err := <-got; err != ErrRefused {
-			t.Errorf("refused: %v", err)
+		for word, want := range map[string]error{"refused": ErrRefused, "too many": ErrTooMany} {
+			p.say(msg{"type": "reply", "id": p.next().ID, "error": word})
+			if err := <-got; err != want {
+				t.Errorf("%s: %v", word, err)
+			}
+			go ask()
 		}
-		go ask() // into a link that died in sleep
-		p.next()
+		p.next() // the last one: into a link that died in sleep
 		if err := <-got; err != ErrAway {
 			t.Errorf("a dead link: %v", err)
 		}
@@ -326,7 +379,7 @@ func TestShortName(t *testing.T) {
 
 func TestNumbers(t *testing.T) {
 	in(t, connected(one), func(w *world) {
-		if _, err := w.l.Open(context.Background(), "grok"); err == nil || err == ErrAway {
+		if _, err := w.l.Open(context.Background(), "nobody"); err == nil || err == ErrAway {
 			t.Errorf("an assistant we do not know: %v", err)
 		}
 		p := w.link(one)

@@ -341,6 +341,7 @@ type Supervisor struct {
 	briefingPanes []string             // panes the cached sentence names
 	briefingAt    time.Time            // when the cached sentence was composed
 	seq           uint64               // pending action ids
+	leftPrompt    map[string]time.Time // pane -> when it left a prompt for an unknown state, still listed
 	interrupted   map[string]time.Time // pane -> when cancel sent Ctrl-C (suppresses the next "finished")
 	lastSubject   string               // pane most recently spoken about (last push subject or tool target)
 	mentioned     map[string]time.Time // pane -> when a spoken briefing last named it
@@ -507,7 +508,7 @@ func New(store *state.Store, h Herdr, querier Querier, pusher Pusher, log loggin
 	}
 	cfg.chattiness = level
 	s := &Supervisor{store: store, herdr: h, querier: querier, pusher: pusher, log: log, cfg: cfg, brain: cfg.Brain, startedAt: cfg.Now(), conversationStartedAt: cfg.Now(),
-		interrupted: map[string]time.Time{}, mentioned: map[string]time.Time{}, lastPrompt: map[string]string{}, promptSeenAt: map[string]time.Time{}, inputWake: make(chan struct{}), investigating: map[string]*liveInvestigation{}}
+		leftPrompt: map[string]time.Time{}, interrupted: map[string]time.Time{}, mentioned: map[string]time.Time{}, lastPrompt: map[string]string{}, promptSeenAt: map[string]time.Time{}, inputWake: make(chan struct{}), investigating: map[string]*liveInvestigation{}}
 	s.life, s.endLife = context.WithCancel(context.Background())
 	for _, q := range store.Questions() {
 		if q.Held {

@@ -26,7 +26,7 @@ export function showRows(s, devices) {
 
 // talkNote is the line under Talk to it; offer: the demo link follows.
 export function talkNote(h, canDemo) {
-  if (h.ok && h.agents) return { line: many(h.agents, 'agent') + '. Press Connect, then ask “what\'s going on?”', offer: false };
+  if (h.ok && h.agents) return { line: many(h.agents, 'agent') + '. Press Talk, then ask “what\'s going on?”', offer: false };
   const line = h.ok ? 'No agents in herdr yet. Start one there' : 'herdr is not reachable: ' + h.detail + (h.fix ? '. Fix: ' + h.fix : '');
   return { line: line + (canDemo ? ', or ' : '.'), offer: canDemo };
 }

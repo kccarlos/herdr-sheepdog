@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -98,6 +99,7 @@ type Sender struct {
 	reason  string            // why disabled
 	devs    *devices
 	acts    activities
+	starts  activities // push-to-start tokens
 	client  *http.Client
 	baseURL map[string]string
 
@@ -147,13 +149,15 @@ func New(cfg Config, log logging.Logger) (*Sender, error) {
 	if err != nil {
 		return nil, err
 	}
-	actsPath := ""
+	actsPath, startsPath := "", ""
 	if cfg.DataDir != "" {
-		actsPath = filepath.Join(cfg.DataDir, ActivitiesFile)
+		actsPath, startsPath = filepath.Join(cfg.DataDir, ActivitiesFile), filepath.Join(cfg.DataDir, ActivityStartsFile)
 	}
 	s := &Sender{cfg: cfg, log: log, devs: devs, client: client, seen: map[string]bool{},
 		baseURL: map[string]string{EnvProduction: cfg.ProductionURL, EnvSandbox: cfg.SandboxURL}}
+	s.acts.life = ActivityLifetime
 	s.acts.load(actsPath, cfg.Now())
+	s.starts.load(startsPath, cfg.Now())
 	switch cfg.Mode {
 	case ModeOff:
 		s.reason = "push.mode is off"
@@ -343,8 +347,14 @@ func (s *Sender) ForgetDevices(ids []string) error {
 	if s == nil || len(ids) == 0 {
 		return nil
 	}
+	for _, a := range s.Activities() {
+		if s.Enabled() && slices.Contains(ids, a.DeviceID) {
+			s.endRevoked(a)
+		}
+	}
 	for _, id := range ids {
 		s.ForgetActivity(id)
+		s.ForgetActivityStart(id)
 	}
 	n, err := s.devs.removeDevices(ids)
 	if err != nil {

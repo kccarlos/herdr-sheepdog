@@ -238,12 +238,16 @@ func Summary(in SummaryInput) string {
 			provider = OrDefault(in.OtherName, st.OtherFallback)
 		}
 	}
+	voiceCost, orchCost := VoiceCost(in.Voice), OrchCost(in.Preset, in.OrchModel)
+	if orchCost == voiceCost { // say it once
+		st.Template = strings.Replace(st.Template, " · {orch_cost}", "", 1)
+	}
 	return strings.NewReplacer(
 		"{voice_model}", OrDefault(in.VoiceModel, st.VoiceModelFallback),
 		"{voice_provider}", voiceProv,
 		"{orch_model}", OrDefault(in.OrchModel, st.OrchModelFallback),
 		"{orch_provider}", provider,
-		"{voice_cost}", VoiceCost(in.Voice),
-		"{orch_cost}", OrchCost(in.Preset, in.OrchModel),
+		"{voice_cost}", voiceCost,
+		"{orch_cost}", orchCost,
 	).Replace(st.Template)
 }

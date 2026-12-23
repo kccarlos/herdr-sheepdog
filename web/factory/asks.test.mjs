@@ -154,8 +154,8 @@ test('answering from an unenrolled browser shows how to pair and never auto-fetc
   );
 
   // Pairing on demand with a short code stores a non-extractable WebCrypto key and allows answering.
-  const paired = await flow.pairWithCode('ABCD-EFGH');
-  assert.equal(paired.ok, true);
+  const paired = await flow.pairWithCode('https://192.168.1.20:7777/voice#pair=1&d=DAEMON_TEST_1&e=ABCD-EFGH&n=x');
+  assert.equal(paired.ok, true, 'a pasted pairing link works like its code');
   const rec = store.m.get('DAEMON_TEST_1');
   assert.ok(rec && rec.deviceId === 'dev-browser-1');
   assert.equal(rec.key.extractable, false, 'browser key must be non-extractable');

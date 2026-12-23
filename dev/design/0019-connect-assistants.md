@@ -20,7 +20,7 @@ Not in version 1: changing a running plan, assistants that get messages pushed t
 
 | # | The person | What they see |
 |---|---|---|
-| 1 | presses **Connect an assistant**, then **Claude** (setup page, Sheepdog.app or phone) | "Claude will see your agents' names and states, and can propose plans. It can never start, approve or answer. What it asks passes through Sheepdog's gateway. [What it sees]". Below: "Claude Free allows one custom connector. On Team or Enterprise, an Owner must add it." Above **Continue**: "Claude will warn you that a link filled in the form and that Anthropic has not verified this connector; both are normal, as long as the address begins with **https://<gateway>/c/**." (the real address is shown) |
+| 1 | opens **Assistants** and reads what Claude gets, then presses **Continue** (setup page, Sheepdog.app or phone) | "Claude will see your agents' names and states, and can propose plans. It can never start, approve or answer. What it asks passes through Sheepdog's gateway. [What it sees]". Below: "Claude Free allows one custom connector. On Team or Enterprise, an Owner must add it." Above **Continue**: "Claude will warn you that a link filled in the form and that Anthropic has not verified this connector; both are normal, as long as the address begins with **https://<gateway>/c/**." (the real address is shown) |
 | 2 | presses **Continue**, then **Continue to Claude** on the gateway's page | the gateway sets a one-time cookie and goes on to claude.ai's "Add custom connector" box, already filled in. A red line says "An external link filled in this form. Check the name and URL, and only add it if you trust the developer."; a yellow one says that Anthropic has not verified it |
 | 3 | in Claude, checks the address, presses **Continue**, then **Confirm and add** | the connector is in the list, labelled "Custom" |
 | 4 | presses **Connect** | our page: "Connect Claude to **Studio Mac**? The answer goes to **claude.ai**." |
@@ -29,14 +29,19 @@ Not in version 1: changing a running plan, assistants that get messages pushed t
 
 **Eight presses to connected, eleven to the first answer; nothing to type or carry over by hand.** This assumes the person is signed in to Claude. Step 2 uses Claude's documented install link ([directory vs custom](https://claude.com/docs/connectors/building/directory-vs-custom.md)).
 
-- **Another browser or device** has no cookie. Our page refuses and says "In Sheepdog, press **Signing in somewhere else**, then press **Connect** in Claude again". Only then does the page show a number, such as **47**, to type in sheepdog, where **Allow** now is. This adds two presses and one number.
+- **Another browser or device** has no cookie. Our page refuses and says "In Sheepdog, press **Signing in somewhere else**, then press **Connect** in Claude again". Only then does the page show a number, such as **47**, to type in sheepdog, where **Allow** now is. This adds two presses and one number. Until sheepdog has that button, the page says to start again and open the link in this browser.
 - **From the phone:** **Send to my computer** shares the one-time link; opened and continued there, it sets the cookie there, so no number is needed. Only the press on the gateway's page uses the link up, because chat apps open links to preview them. Whether the Claude iPhone app opens the filled-in box is **not proved**.
 - **Claude Duet:** Anthropic's help says web connectors work there, but its custom-connector page does not name Duet: **not proved**, not promised.
 - **Programs on the same computer**, such as Claude Code, need no gateway: `claude mcp add --transport http sheepdog http://127.0.0.1:7777/mcp`. This route proves nobody's identity, so its plans say **"a program on this computer"**, never "Claude Code".
 
-### Grok
+### Grok and Muse
 
-xAI documents no install link, so there is **one thing to copy**. **Continue** opens a gateway page that sets the cookie and shows the address with **Copy** and **Open Grok**. On grok.com/connectors: **New Connector**, **Custom**, paste, sign in; then steps 5 and 6 as above. Business and Enterprise need an admin to allow the connector first. xAI's docs do not say which sign-in methods grok.com accepts. Its exact callback address is also undocumented, and we need it (section 4). So Grok is a test, not a promise.
+Neither has an install link. **Continue** opens a gateway page that sets the cookie and shows what to copy; one press selects it (no Copy button: our pages run no scripts). Then steps 5 and 6 as above.
+
+- **Grok**, one thing to copy: the address. On grok.com: settings, **Connect Apps**, at the bottom **Add a custom connector**, a **Name**, the address in **Server URL**, **Add MCP**; no app is needed. In the Grok Bot app: **Connect apps**, **Add a custom connector**, a name, **Remote HTTPS**, the address. Business and Enterprise need an admin to allow the connector first. **Tested once** on grok.com in a browser (2026-12-22): our page opened in a popup, the answer went to grok.com, and one connection served Grok's chats and Grok Bot on the web. **Not proved:** the Grok Bot app.
+- **Muse**, two things to copy: a sentence for the chat, address included, and a **Client ID**. Muse makes a connector and shows a card: **Connect**, **Continue**, then a form for the Client ID and **Add**. Ours is `sheepdog`, a fixed public client, taken only for a Muse request and only with `https://agent.meta.ai/api/hatch/oauth/callback`. The id is no secret, like the address of a client document; registration stays closed. **The callback is new:** before, a connector made in a Muse chat was always refused; now it can finish. Meta does not publish it. Muse showed it once (2026-12-22), and nothing tells us if Meta gives it up. **Proved once** on muse.ai (2026-12-22): sign-in, `status` and a plan. Muse then asks "Allow Muse to share information with <site>?" for each request; only **Always allow this site** lets its own later checks run, and it covers the whole registered domain with all subdomains, so our page says so. **Not proved:** a renewal by Muse, and whether it ever uses its own document.
+
+The vendors' published client documents (read 2026-12-22) name the other callbacks; `gateway/src/computer.ts` lists the exact pairs. Both assistants stay closed until each passes the two tests in section 4.
 
 ### When it does not work
 
@@ -45,8 +50,8 @@ xAI documents no install link, so there is **one thing to copy**. **Continue** o
 | Computer asleep or offline | In the assistant: "Studio Mac is not reachable. It may be asleep. Wake it and ask again." Our help page says how to keep a Mac awake; sheepdog never changes that setting |
 | Computer took the question but did not answer | "Your computer did not answer." After a plan also: "The plan may have arrived: look in Sheepdog before you send it again." |
 | Daemon not running | The gateway cannot tell this from sleep, so the same line ends with "If it is awake, open Sheepdog or run `sheepdog start`." |
-| Sign-in expired or disconnected | The assistant shows its own **Connect** button. Our page: "Press Connect an assistant in Sheepdog first." |
-| Connect pressed in Claude with no request open in sheepdog | "Open Sheepdog, press Connect an assistant, then come back." A request is open for 15 minutes |
+| Sign-in expired or disconnected | The assistant shows its own **Connect** button. Our page: "To connect, start in Sheepdog, under AI personal assistants." |
+| Connect pressed in Claude with no request open in sheepdog | The same words. A request is open for 15 minutes |
 | No sign-in arrives within 2 minutes | "Nothing yet. In Claude, press **Confirm and add**, then **Connect**. Claude Free allows one custom connector: remove the other or use a paid plan. On Team or Enterprise, ask an Owner." |
 | Wrong number | "That is not the number on the page." Three tries, then start again |
 | A second sign-in arrives while a page shows a number | both pages and sheepdog: "Two sign-ins arrived, so we stopped. Start again, and only use a page you opened yourself. If it keeps happening, sign in from the browser that opened Sheepdog's link." Only the same browser may load its page again; it then shows a new number, and one typed before counts no more. A page opened before in the browser with the cookie still works |
@@ -71,14 +76,14 @@ Every computer has its own address, `https://<gateway>/c/<computer id>/mcp`, and
 
 **What a self-hoster needs:** a Cloudflare account, Node, and in `gateway/`: `npm ci`, `npx wrangler login`, `npx wrangler deploy`, then the setting. `ALLOWED_COMPUTERS` keeps strangers off it. `sheepdog doctor` checks that it answers.
 
-**Updates:** the gateway passes tool calls through without understanding them, so a new tool needs only a new daemon. The gateway's own copy of the list, for a sleeping computer, follows with its next deploy. When sign-in or transport rules change, the self-hoster runs `git pull && npm ci && npx wrangler deploy`. The gateway reports its version, and doctor says when it is too old. This follows `relay/`: a shared default in code, one address setting, a README and a doctor line.
+**Updates:** the gateway answers the tool list itself, from its own copy, and passes on only calls of the tools named there. So a new tool needs a new daemon and a deploy of the gateway; until then assistants on the web do not get it. When sign-in or transport rules change, the self-hoster runs `git pull && npm ci && npx wrangler deploy`. The gateway reports its version, and doctor says when it is too old. This follows `relay/`: a shared default in code, one address setting, a README and a doctor line.
 
 **A Worker of its own, `gateway/`, not part of `relay/`.** The relay is stateless, holds the Apple key and cannot read anything. The gateway keeps sign-ins and can read what passes. Apart, a fault or an emergency stop in one leaves the other working, and a self-hoster needs no Apple key. It copies the relay's tools, tests and workflow.
 
 ### Before the shared gateway opens to anyone
 
 1. **Privacy text** (section 8) in the docs, on the connect sheet and in the app's consent screen.
-2. **Limits:** per connection 30 calls a minute and 10 plans an hour; per computer 5 waiting plans; 64 KB in, 32 KB out; sign-in attempts and new computers limited by IP address. The daemon enforces the call, plan and size limits again itself.
+2. **Limits:** per connection 30 calls a minute, 10 plans and 60 token requests an hour, where an assistant needs about one; per computer 5 waiting plans; 64 KB in, 32 KB out; per computer 10 opened sign-ins in 15 minutes; sign-in attempts and new computers limited by IP address. Whoever meets one of these waits and stays connected; for opened sign-ins Sheepdog says so. The daemon enforces the call, plan and size limits again itself.
 3. **Abuse stop:** block one computer or one connection by id. A blocked connection cannot renew, and its assistant cannot sign in to that computer again for 90 days. A blocked computer can come back with a new key, that is, as a new computer. A computer unused for 90 days is deleted.
 4. **Logs:** route, status code and time only, and for a failed sign-in one word from a fixed list. No tool arguments, results, names, tokens or IP addresses. Cloudflare's request logging stays off, as in the relay.
 5. **Monitoring:** a health check every 5 minutes that mails the owner, and Cloudflare's own counts.
@@ -86,9 +91,10 @@ Every computer has its own address, `https://<gateway>/c/<computer id>/mcp`, and
 7. **A hibernation test:** a connected but idle computer must let its Durable Object sleep. If it cannot, every connected hour is billed. In [Cloudflare's examples](https://developers.cloudflare.com/durable-objects/platform/pricing/) of 100 objects, duration costs $12.50 a month with hibernation and $412.50 without (their traffic differs too).
 8. **A spending limit for Durable Objects,** with an email alert below it. It covers the whole account and pauses the gateway until it is raised or the month ends. It can overshoot a little. The push relay uses no Durable Objects, so it keeps working.
 9. **The paid plan and a real domain,** in place before the first real person connects (section 12).
-10. **The two-account test again** (section 4): another account's sign-in link must still connect nobody.
+10. **The two-account test again** (section 4): another account's sign-in link must still connect nobody. And, for Grok and Muse, the test with a stranger's token address.
 11. **Strangers' links.** Anyone can open a link and prove nothing. It is closed after 3 seconds and stores nothing, but keeps a Durable Object awake for that time. The free plan has [13,000 GB-seconds a day](https://developers.cloudflare.com/durable-objects/platform/pricing/), about 29 hours of one object; one IP address at its limit of 20 links a minute, each to another id, uses 24 of them. The cap on frames is per link, so one address that makes computers and dials again can also use up the free 100,000 row writes a day in about 85 minutes. So before opening: the paid plan (9) or a cap per address, and a check that costs less than an object before the link reaches one.
 12. **A security review** by someone who did not write it. Until then only fake data.
+13. **Browser Integrity Check off for the gateway's host.** Cloudflare refused Muse's first call with 403, error 1010, because of its default Python user agent; nothing reached the Worker or its log. Muse then changed the user agent by itself; others may not. On our domain a [configuration rule](https://developers.cloudflare.com/waf/tools/browser-integrity-check/) turns the check off for that host. Then test a call with a default Python user agent. On `workers.dev` it cannot be turned off.
 
 **The owner's duty:** keep it patched, answer security mail, and tell people when it stops. We promise no uptime.
 
@@ -104,7 +110,7 @@ Every computer has its own address, `https://<gateway>/c/<computer id>/mcp`, and
 | Gateway to computer | TLS to the configured address. Each call names a connection; the daemon refuses one that is not on **its own** list |
 | Person to sheepdog | as today: a paired device, or the computer itself for connecting |
 
-**One request, one sign-in.** Pressing Connect opens one request for 15 minutes, for one computer, one assistant and that assistant's **exact callback address**, whose host the page shows. Claude's is `https://claude.ai/api/mcp/auth_callback`. The gateway counts tries: a try is a number typed in sheepdog, 3 per request. Apart from that, it shows at most 10 sign-in pages a day per computer, and 10 more with a number. Only a page that opens counts, never a 401 or a metadata request, because Claude runs discovery when the connector is added and again on **Connect**. The cookie is `HttpOnly`, `Secure`, `SameSite=Lax` and works once. It survived the trip through claude.ai on the web (one browser on a Mac, 2026-12-21). The Allow page cannot be framed and its form carries its own token. It works for 10 minutes, the library's limit; **Not this one** holds after that too.
+**One request, one sign-in.** Pressing Connect opens one request for 15 minutes, for one computer, one assistant and that assistant's **exact callback address**, whose host the page shows. Claude's is `https://claude.ai/api/mcp/auth_callback`. The gateway counts tries: a try is a number typed in sheepdog, 3 per request. Apart from that, it shows at most 10 pages with a number a day per computer. Pages in the browser with the cookie are not counted. The limit by IP address counts an IPv6 home as one. The cookie is `HttpOnly`, `Secure`, `SameSite=Lax` and works once. It survived the trip through claude.ai on the web (one browser on a Mac, 2026-12-21). The Allow page cannot be framed and its form carries its own token. It works for 10 minutes, the library's limit; **Not this one** holds after that too.
 
 **One connection per assistant and computer.** Connecting the same assistant again replaces the old connection, and the old tokens end the moment the person presses **Allow**. The Allow page says so: "Claude is connected already. This replaces that connection."
 
@@ -118,8 +124,9 @@ Every computer has its own address, `https://<gateway>/c/<computer id>/mcp`, and
 
 | Attack | What stops it | What is left |
 |---|---|---|
-| A stranger starts a sign-in with your address | no open request, or no cookie while numbers are off: refused, and it does not count as waiting | with numbers on, whoever knows the address can end your requests as often as they like, and use up the day's 10 pages with a number. The way out, which our pages name: sign in from the browser that opened the link. It needs no number, and has 10 pages of its own |
-| A stranger sends you **their** sign-in link while your request is open | First, Claude: **tested once** (Claude on the web, 2026-12-21). A second account's link, opened and allowed in the owner's browser, connected nobody; Claude did not come back for a token in 3.5 minutes (normally 1.2 s). Second, sheepdog announces each new connection (an event and a push), but a push may not arrive; the list on the computer shows it with **Disconnect**. With numbers on, a typed number counts only for the page that showed it, in that browser; if the stranger loads the address too, before or after, the request ends | our cookie cannot tell the two apart, so this rests on Claude's behaviour, which can change |
+| A stranger starts a sign-in with your address | no open request, or no cookie while numbers are off: refused, and it does not count as waiting | with numbers on, whoever knows the address can end your requests as often as they like, and use up the day's 10 pages with a number. The way out, which our pages name: sign in from the browser that opened the link. It needs no number, and its pages are not counted |
+| A stranger sends you **their** sign-in link while your request is open | First, Claude: **tested once** (Claude on the web, 2026-12-21). A second account's link, opened and allowed in the owner's browser, connected nobody; Claude did not come back for a token in 3.5 minutes (normally 1.2 s). Second, sheepdog announces each new connection (an event and a push), but a push may not arrive; the list on the computer shows it with **Disconnect**. With numbers on, a typed number counts only for the page that showed it, in that browser; if the stranger loads the address too, before or after, the request ends | our cookie cannot tell the two apart, so this rests on the assistant's behaviour, which can change. **Grok and Muse are not tested:** each needs the same test with two accounts before it opens |
+| A connector made by a stranger, in your own assistant, names our sign-in page but **their** token address | only that a request must be open, and a line on the Allow page: "Go on only if you added this connector yourself, with the address from Sheepdog." The page itself looks the same as for your own connector. Our answer names its sender (`iss`) | only the assistant can compare `iss`; whether any does is not tested. If it does not and you press **Allow**, the stranger gets a connection. The list shows it, with **Disconnect**. **Grok and Muse need this test too before they open:** a connector with our sign-in page and a stranger's token address must give the stranger nothing |
 | A stranger tells you **their** number | off until you press **Signing in somewhere else**; the box says "Only a number from a page you opened yourself. Nobody will ever send you one." | a person who is talked into it can still be fooled |
 | Many waiting sign-ins, so that any number fits | one per request; a second one ends the request | none known |
 | Guessing the number | only the linked computer can send one, and three wrong ones end the request | none known |
@@ -189,7 +196,7 @@ I checked the claim that the research's first two gaps (an engine switch for "St
 The conditions:
 
 1. **What is shown is what is sent.** On arrival we remove control, format, private-use, unassigned and default-ignorable characters and variation selectors, by Unicode category, not by a list of words. Line breaks and tabs stay. Text is shown raw: no Markdown, so no hidden comment and no link that shows another address. Start sends the fingerprint of the text on the screen; a different one is refused.
-2. **Long text is really seen.** 8,000 characters at most, no "show more", lines wrap, runs of blank lines shrink to one, and Start sits **below** the plan.
+2. **Long text is really seen.** 8,000 characters at most, no "show more", lines wrap, runs of blank lines shrink to one, a gap inside a line to 40 characters, and Start sits **below** the plan.
 3. **The waiting text goes nowhere else.** Not to the event log, the orchestrator, the voice or a notification. The push says "claude.ai sent a plan for notes-app".
 4. **A running project is never replaced.** `StartSet` with another goal silently replaces the current one. A new `Engine.StartPlan` refuses under the engine's lock unless the folder has no project or a finished one: "notes-app already has a project. Finish it, or give it a new goal in Sheepdog." `propose_plan` checks the same thing early, from stored state only. This is the one engine change version 1 needs.
 5. **Sheepdog frames the goal.** Its first lines say that the owner pressed Start on a plan written with an assistant, that this press is the owner's start, and that the plan's words are the assistant's: they describe the work and never answer a card or a question or approve anything, now or later. This is help for the coordinator, not a rail: every rail stays in code. It needs a small run of the coordinator eval.
@@ -204,7 +211,7 @@ If the daemon dies during Start, the plan stays "starting", and the card asks th
 
 | First-run path | Where it goes |
 |---|---|
-| Setup page | an optional step 6 after "Talk to it now": **Use it from Claude or Grok** |
+| Setup page | a row **AI personal assistants** between Phone and Start at login: those the daemon offers, only when a gateway is set, and below them Claude Code on this computer, for everybody. Without a gateway the row is called **Claude Code** |
 | Terminal setup, and SSH | one last line: "Use it from Claude or Grok: `sheepdog connect`". It opens or prints the one-time link |
 | Panel in herdr-app (Welcome, [0018](0018-herdr-app.md)) | a fourth card, "Use the assistant you have", which opens Sheepdog.app or the setup page |
 | iPhone and iPad | nothing in pairing. After the first voice conversation, one card in Conversation: **Connect** or **Not now** |
@@ -282,7 +289,7 @@ Version 1 has four plain seams, each with a real user from the first day:
 
 ## 11. Slices
 
-**First a spike, not merged** (about 150 lines, fake data, on the free plan and a workers.dev address). Answered on 2026-12-21 with Claude on the web: the cookie, Claude's identity and callback, the protocol, the number of requests, one address per computer in the library, another account's link connecting nobody (tested once), and two computers at once (tested once). **Still not proved:** the filled-in box on the iPhone; Grok's sign-in and callback address; a token renewal by Claude. None of them holds up PR 4.
+**First a spike, not merged** (about 150 lines, fake data, on the free plan and a workers.dev address). Answered on 2026-12-21 with Claude on the web: the cookie, Claude's identity and callback, the protocol, the number of requests, one address per computer in the library, another account's link connecting nobody (tested once), and two computers at once (tested once). **Still not proved:** the filled-in box on the iPhone. It does not hold up PR 4.
 
 Lines include tests and are estimates.
 

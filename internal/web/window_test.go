@@ -304,7 +304,21 @@ func TestAgentInputEnterIsAPlainKey(t *testing.T) {
 }
 
 func TestTerminalTypingStatusConflict(t *testing.T) {
-	if got := windowStatus(supervisor.ErrTerminalTyping); got != http.StatusConflict {
-		t.Fatalf("status = %d", got)
+	for _, err := range []error{supervisor.ErrTerminalTyping, supervisor.ErrNoInputLine} {
+		if got := windowStatus(err); got != http.StatusConflict {
+			t.Errorf("%v: status = %d, want 409", err, got)
+		}
+	}
+}
+
+// Words refused because a menu is open come back as 409 with the plain
+// sentence the app shows, not an error's text.
+func TestAgentInputRefusedAtAnOpenMenu(t *testing.T) {
+	h := newHarness(t, harnessOpts{})
+	trackWorking(t, h, "fake:1", "auth", codexScreen(t))
+	var e map[string]string
+	code, body := h.postJSON(windowPath("fake:1", "input"), map[string]any{"text": "run the tests"}, &e)
+	if want := "auth is waiting at a prompt, so nothing was typed. Answer it in its terminal, then send again."; code != http.StatusConflict || e["error"] != want {
+		t.Errorf("input at an open menu = %d %s, want 409 %q", code, body, want)
 	}
 }

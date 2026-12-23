@@ -67,6 +67,12 @@ var (
 	ErrNoReply = errors.New("herdr: request written, no reply")
 )
 
+// UnreachableError is a call refused because herdr has no connection to the
+// agent's computer: nothing reached it. Its text is for the user.
+type UnreachableError struct{ Computer string }
+
+func (e *UnreachableError) Error() string { return "I can't reach " + e.Computer + " right now" }
+
 // Is maps well-known error codes onto the sentinel errors above.
 func (e *Error) Is(target error) bool {
 	switch target {
@@ -216,6 +222,9 @@ type Snapshot struct {
 	Workspaces []WorkspaceInfo `json:"workspaces"`
 	Panes      []PaneInfo      `json:"panes"`
 	Agents     []AgentInfo     `json:"agents"`
+	// Unreachable names the other computers herdr has no connection to now.
+	// Their panes are missing above, which does not mean that they closed.
+	Unreachable []string `json:"unreachable,omitempty"`
 }
 
 // WorkspaceLabel returns the label of the workspace with the given id, or ""

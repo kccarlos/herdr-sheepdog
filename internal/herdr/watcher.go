@@ -3,8 +3,11 @@ package herdr
 import (
 	"context"
 	"maps"
+	"slices"
 	"sync/atomic"
 	"time"
+
+	"github.com/kccarlos/herdr-sheepdog/internal/hc"
 )
 
 // Transition is one confirmed agent state change, after dedup and debounce.
@@ -43,6 +46,10 @@ type Transition struct {
 	Session *AgentSession     `json:"-"`
 	Cwd     string            `json:"-"`
 	Labels  map[string]string `json:"labels,omitempty"`
+	// Computer marks an update about another computer, not a pane: herdr
+	// lost its connection to it (Unreachable) or has it back.
+	Computer    string `json:"computer,omitempty"`
+	Unreachable bool   `json:"unreachable,omitempty"`
 }
 
 // WatcherConfig tunes the Watcher; zero values take the defaults below.
@@ -56,6 +63,9 @@ type WatcherConfig struct {
 	// DedupWindow is how long a repeated (pane, state) from another channel
 	// is considered the same event (default 2 s).
 	DedupWindow time.Duration
+	// LostGrace is how long another computer must stay unreachable before
+	// it is reported (default 10 s); meanwhile snapshots come twice as often.
+	LostGrace time.Duration
 	// Known seeds the pane set with panes the caller already has rows for
 	// (pane id -> last known state), typically the persisted state table.
 	// The first snapshot then reports any of them that no longer exist as
@@ -76,6 +86,9 @@ func (c WatcherConfig) withDefaults() WatcherConfig {
 	}
 	if c.DedupWindow == 0 {
 		c.DedupWindow = 2 * time.Second
+	}
+	if c.LostGrace == 0 {
+		c.LostGrace = 10 * time.Second
 	}
 	return c
 }
@@ -106,6 +119,9 @@ type Watcher struct {
 	panes    map[string]*paneState
 	wsLabels map[string]string
 	seq      uint64
+	ticker   *time.Ticker
+	lost     map[string]time.Time // unreachable computers, since when
+	told     map[string]bool      // the ones reported
 }
 
 type paneState struct {
@@ -163,6 +179,8 @@ func NewWatcher(client EventSource, cfg WatcherConfig, log Logger) *Watcher {
 		done:     make(chan struct{}),
 		panes:    map[string]*paneState{},
 		wsLabels: map[string]string{},
+		lost:     map[string]time.Time{},
+		told:     map[string]bool{},
 	}
 	w.alive()
 	return w
@@ -217,6 +235,8 @@ func (w *Watcher) Run(ctx context.Context) error {
 			w.panes[id] = &paneState{id: id, state: st, labels: maps.Clone(w.cfg.KnownLabels[id]), labelsKnown: true, seeded: true}
 		}
 	}
+	w.ticker = time.NewTicker(w.cfg.SnapshotInterval)
+	defer w.ticker.Stop()
 	if err := w.refreshSnapshot(ctx); err != nil {
 		if ctx.Err() != nil {
 			// Stopped while the first snapshot was in flight: a stop,
@@ -226,8 +246,6 @@ func (w *Watcher) Run(ctx context.Context) error {
 		return err
 	}
 	w.alive()
-	ticker := time.NewTicker(w.cfg.SnapshotInterval)
-	defer ticker.Stop()
 
 	for {
 		select {
@@ -258,7 +276,7 @@ func (w *Watcher) Run(ctx context.Context) error {
 			} else {
 				w.alive()
 			}
-		case <-ticker.C:
+		case <-w.ticker.C:
 			if err := w.refreshSnapshot(ctx); err != nil {
 				w.log.Log("herdr", "herdr.snapshot_error", "", map[string]any{"error": err.Error()})
 			} else {
@@ -321,6 +339,15 @@ func (w *Watcher) refreshSnapshot(ctx context.Context) error {
 		if seen[id] {
 			continue
 		}
+		if slices.Contains(snap.Unreachable, hc.Computer(id)) {
+			// Not closed. An unsettled block is judged again on its return.
+			if p.pending != nil {
+				p.pending.timer.Stop()
+				p.pending = nil
+			}
+			p.lastEv = ""
+			continue
+		}
 		if !livePanes[id] {
 			w.removePane(ctx, p, at, "snapshot")
 			continue
@@ -333,7 +360,44 @@ func (w *Watcher) refreshSnapshot(ctx context.Context) error {
 		}
 		w.releasePane(ctx, p, at, "snapshot")
 	}
+	w.noteComputers(ctx, snap.Unreachable, at)
 	return nil
+}
+
+// noteComputers reports each computer that stays unreachable once, and its
+// return after the changes its agents came back with.
+func (w *Watcher) noteComputers(ctx context.Context, unreachable []string, at time.Time) {
+	report := func(name string, lost bool) {
+		t := Transition{At: at, Source: "snapshot", Computer: name, Unreachable: lost}
+		w.log.Log("herdr", "herdr.transition", "", t)
+		select {
+		case w.out <- t:
+		case <-ctx.Done():
+		}
+	}
+	before := len(w.lost)
+	for _, name := range unreachable {
+		if since, ok := w.lost[name]; !ok {
+			w.lost[name] = at
+		} else if !w.told[name] && at.Sub(since) >= w.cfg.LostGrace {
+			w.told[name] = true
+			report(name, true)
+		}
+	}
+	for name := range w.lost {
+		if !slices.Contains(unreachable, name) {
+			if w.told[name] {
+				report(name, false)
+			}
+			delete(w.lost, name)
+			delete(w.told, name)
+		}
+	}
+	if len(w.lost) > 0 {
+		w.ticker.Reset(min(w.cfg.SnapshotInterval, w.cfg.LostGrace/2))
+	} else if before > 0 {
+		w.ticker.Reset(w.cfg.SnapshotInterval)
+	}
 }
 
 func (w *Watcher) handleFleet(ctx context.Context, ev FleetEvent) {

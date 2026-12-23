@@ -7,7 +7,7 @@ code, kbd, pre, textarea { font-family: var(--font-mono); }
 /* The header is the same markup on every page: logo, wordmark, page name, then page extras. */
 header { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1rem; padding: .6rem 1rem; border-bottom: 1px solid var(--line); background: var(--card); position: sticky; top: 0; z-index: 2; }
 header h1 { display: flex; align-items: center; gap: .5rem; font-size: 1.25rem; line-height: 1; margin: 0; }
-header .logo { width: 28px; height: 28px; flex: none; background: currentColor; -webkit-mask: url(/static/logo-mark.svg) center / contain no-repeat; mask: url(/static/logo-mark.svg) center / contain no-repeat; }
+header .logo { width: 28px; height: 28px; flex: none; background: url(/static/logo-color.svg) center / contain no-repeat; -webkit-mask: none; mask: none; }
 header .wordmark { font-family: var(--font-display); font-weight: 700; letter-spacing: -.01em; }
 header .page-name { color: var(--muted); font-weight: 500; }
 
@@ -24,3 +24,6 @@ a { color: var(--primary-text); }
 .update-dismiss:hover { background: var(--card); }
 .update-now { margin-left: .25rem; min-height: 32px; padding: .2rem .8rem; border: 0; border-radius: var(--radius-sm); background: var(--primary); color: var(--on-primary); font: inherit; font-weight: 600; cursor: pointer; }
 .update-now:disabled { opacity: .6; cursor: default; }
+
+/* Safari on a phone zooms into a field with smaller text, and stays zoomed. */
+@media (pointer: coarse) { input, select, textarea { font-size: max(16px, 1em) !important; } }

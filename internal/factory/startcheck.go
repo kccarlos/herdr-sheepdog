@@ -6,7 +6,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net/url"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
@@ -92,6 +94,9 @@ func StartChecks(ctx context.Context, opts DoctorOptions) []onboard.Result {
 			gitFailure = []onboard.Result{resFail("start git", detail+": "+cleanReason(firstNonEmpty(c.Stderr, errText(c.Err))), fix)}
 		}
 		return c
+	}
+	if _, err := os.Stat(o.Folder); o.Folder != "" && errors.Is(err, fs.ErrNotExist) {
+		return []onboard.Result{resFail("start folder", "This folder does not exist", "")}
 	}
 	top := gitLine(ctx, o, o.Folder, "rev-parse", "--show-toplevel")
 	r := startRepo{root: firstNonEmpty(top, o.Folder), remote: "origin"}
@@ -225,7 +230,7 @@ func checkStartCLIs(ctx context.Context, o DoctorOptions, s flow.State) []onboar
 		}
 		if res.Status == onboard.Fail {
 			if roles := blocked[cli]; len(roles) > 0 {
-				res.Detail = fmt.Sprintf("%s, and no other %s candidate is usable; to use other models, choose them when you start the project (the second look and plan check need claude or agy)", res.Detail, strings.Join(roles, ", "))
+				res.Detail = fmt.Sprintf("%s, and the project has no other model that works as %s. Fix it, or choose other models when you start the project, on the factory page or with --set (the second look and plan check need claude or agy)", res.Detail, strings.Join(roles, " or "))
 			} else {
 				res.Status = onboard.Warn
 			}

@@ -33,3 +33,30 @@ simple = { limit = 20, period = 60 }
 # Off, as in the relay: request logs would hold computer ids and codes.
 [observability]
 enabled = false
+
+# The shared gateway only: `wrangler deploy --env shared`. It answers on its own
+# domain and has no workers.dev address. A plain `wrangler deploy` (self-host,
+# our test Worker) never reads this part. Wrangler does not copy vars or
+# bindings into an environment, so they are written again.
+[env.shared]
+workers_dev = false
+# The domain is not chosen: write it here and in PUBLIC_HOST.
+routes = [{ pattern = "domain-not-chosen.invalid", custom_domain = true }]
+
+# Refuses the deploy, before anything is uploaded, while a placeholder is left.
+[env.shared.build]
+command = "! grep -nE '^[^#]*[.]invalid\"' wrangler.toml"
+
+[env.shared.vars]
+PUBLIC_HOST = "domain-not-chosen.invalid"
+PAUSED = ""
+BLOCKED = ""
+
+[[env.shared.durable_objects.bindings]]
+name = "COMPUTER"
+class_name = "Computer"
+
+[[env.shared.ratelimits]]
+name = "SIGNIN_LIMITER"
+namespace_id = "7711"
+simple = { limit = 20, period = 60 }

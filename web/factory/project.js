@@ -9,6 +9,8 @@ const CK_ST = { ok: ['pass', 'ck-ok', OK_ICO], warn: ['warning', 'ck-warn', ERR_
 export const ST_DOT = Object.assign(Object.create(null), { running: 'working', stopped: 'idle', finished: 'done' });
 const NG_GO = Object.assign(Object.create(null), { running: 'Give it this goal', stopped: 'Start with this goal', finished: 'Reopen with this goal' });
 export const projectState = (pr) => pr?.state || (pr?.running ? 'running' : 'stopped');
+/** Something of it still runs: a finished project can have an agent at work. */
+export const canStop = (pr) => projectState(pr) === 'running' || (projectState(pr) === 'finished' && Boolean(pr?.live));
 export const CK_CANT = "Can't run the start checks: sheepdog did not answer in time. Check that sheepdog is running, then check again.";
 export const EMPTY_CARD_HTML = `<section class="card" aria-label="No project"><h2>no project yet</h2><p class="muted">A project is one folder with a git repository and one goal. The coordinator plans the tasks, workers build them, reviewers check them, and you are asked only for decisions.</p><div class="ask-opts"><button type="button" class="ask-opt pri" data-new-project="1">${PLUS_ICO}New project</button></div></section>`;
 
@@ -53,7 +55,7 @@ export function renderChecksHTML(results, ui = {}) {
     const nFail = results.filter((r) => r.status === 'fail').length, nWarn = results.filter((r) => r.status === 'warn').length, nOk = results.filter((r) => r.status === 'ok').length;
     if (ui.noSummary) body += '<p class="small muted">Is the failed check for a CLI you do not use? Change the models in settings below.</p>';
     else if (nFail > 0) body += `<p class="ask-err" role="alert">${ERR_ICO}<span>${nFail === 1 ? '1 check failed. Fix it, then check again.' : `${nFail} checks failed. Fix them, then check again.`}</span></p> <p class="small muted">Is a failed check for a CLI you do not use? Change the models above, then check again.</p>`;
-    else if (nWarn > 0) body += `<p class="set-ok" role="status">${OK_ICO}<span>${nOk} pass, ${nWarn} warning${nWarn === 1 ? '' : 's'}. You can start.</span></p>`;
+    else if (nWarn > 0) body += `<p class="set-ok" role="status">${OK_ICO}<span>${nOk} pass, ${nWarn} warning${nWarn === 1 ? '' : 's'}. A warning does not stop you.</span></p>`;
     else body += `<p class="set-ok" role="status">${OK_ICO}<span>All ${results.length} checks pass.</span></p>`;
     body += ` <ul class="ck-list">${results.map((r) => {
       const [word, cls, ico] = (Object.hasOwn(CK_ST, r.status) && CK_ST[r.status]) || [r.status || 'unknown', 'ck-skip', SKIP_ICO];
@@ -64,18 +66,18 @@ export function renderChecksHTML(results, ui = {}) {
 }
 
 export function renderProjectActionsHTML(project, ui = {}) {
-  const st = projectState(project), fin = st === 'finished', canStop = st === 'running' || (fin && Boolean(project?.live));
+  const st = projectState(project), fin = st === 'finished', stops = canStop(project);
   const dis = ui.busy ? ' disabled' : '', undelivered = st === 'running' && Boolean(project?.goal_undelivered);
   const note = st === 'stopped' ? 'Stopped. No agent is running. Resume goes on with the same goal.'
     : (fin ? (project?.live ? 'Finished. An agent is still running.' : 'Finished. To go on, reopen it with a new goal.') : '');
   const undelHTML = undelivered ? ` <p class="pa-warn" role="status">${ERR_ICO}<span>The coordinator did not get the new goal. Give it the goal again.</span></p>` : '';
   const btns = [
-    canStop && `<button type="button" class="ask-opt" data-pa="stop" aria-label="Stop this project"${dis}>Stop</button>`,
+    stops && `<button type="button" class="ask-opt" data-pa="stop" aria-label="Stop this project"${dis}>Stop</button>`,
     st === 'stopped' && `<button type="button" class="ask-opt" data-pa="resume" aria-label="Resume this project"${dis}>${ui.busy === 'resume' ? 'Starting…' : 'Resume'}</button>`,
     `<button type="button" class="ask-opt${undelivered ? ' rec' : ''}" data-pa="newgoal"${dis}>${fin ? 'Reopen with a new goal' : 'New goal'}</button>`,
   ].filter(Boolean).join(' ');
   let extra = '';
-  if (ui.mode === 'stop' && canStop) {
+  if (ui.mode === 'stop' && stops) {
     const what = fin ? 'Its last running agent ends now. The project stays finished.' : 'Its running agents end now. Resume goes on with the same goal.';
     extra = ` <div class="card pa-confirm" role="group" aria-labelledby="pa-stop-q"><h3 id="pa-stop-q">Stop this project?</h3> <p>${what}</p> ` +
       `<div class="ask-opts"><button type="button" class="ask-opt" data-pa="stop-no"${dis}>Keep it running</button> ` +
@@ -111,7 +113,7 @@ export function renderNewProjectHTML(rows, ui = {}) {
   const pairHTML = ui.pairState?.pending?.kind === 'start' ? pairBoxHTML(ui.pairState, 'pair-code-np') : '';
   const many = (ui.projects || []).length >= 2;
   return `<div class="np-wrap" data-np-form="1"><a class="back" href="#${many ? '' : esc(encodeURIComponent(ui.backProject || ''))}" data-np-back="1">‹ ${many ? 'all projects' : 'board'}</a><h1 class="np-h1">new project</h1>` +
-    `<section class="card" aria-label="new project"><div class="np-field"><label class="np-lbl" for="np-folder">folder</label><span id="np-folder-hint" class="small muted">A folder on this computer that is a git repository with a GitHub remote.</span>` +
+    `<section class="card" aria-label="new project"><div class="np-field"><label class="np-lbl" for="np-folder">folder</label><span id="np-folder-hint" class="small muted">A git repository with a GitHub remote, on the computer that runs sheepdog.</span>` +
     `<input id="np-folder" name="folder" class="set-in full mono${ui.notGit ? ' bad' : ''}" type="text" value="${esc(ui.folder || '')}" placeholder="/path/to/your/repo" aria-describedby="np-folder-hint${ui.notGit ? ' np-folder-err' : ''}">` +
     `${ui.notGit ? `<p id="np-folder-err" class="ask-err" role="alert">${ERR_ICO}<span>This folder is not a git repository. Pick another folder, or make it one.</span></p>` : ''}${suggHTML}</div>` +
     `<div class="np-field"><label class="np-lbl" for="np-goal">goal</label><span id="np-goal-hint" class="small muted">What you want built, in your own words. The coordinator turns it into tasks.</span>` +

@@ -32,6 +32,43 @@ func TestRosterCarriesSpokenNames(t *testing.T) {
 	}
 }
 
+// Only an agent on another computer has the computer in its line.
+func TestRosterNamesAnotherComputer(t *testing.T) {
+	h := newHarness(t, braintest.NewModel(braintest.Step{Text: braintest.Reply("One.", "")}), nil)
+	h.host.SetAgent(AgentInfo{PaneID: "studio~t1", Alias: "shop-claude", Spoken: "Claude on studio", Kind: "claude", State: "working", Computer: "studio", Unreachable: true})
+	if _, err := h.ask("what's going on?", ""); err != nil {
+		t.Fatal(err)
+	}
+	sys := h.model.Calls()[0].System()
+	for _, want := range []string{
+		`- shop-claude (claude), say "Claude on studio", on the computer "studio", NOT REACHABLE NOW, last known: working`,
+		"- auth (codex): working",
+	} {
+		if !strings.Contains(sys, want) {
+			t.Errorf("roster lacks %q:\n%s", want, sys)
+		}
+	}
+}
+
+// A name that fits agents on two computers is refused, and the refusal tells
+// the orchestrator to ask; with one computer its words are as they were.
+func TestUnclearNameIsAskedBackOnlyWithComputers(t *testing.T) {
+	for _, computer := range []string{"", "studio"} {
+		h := newHarness(t, braintest.NewModel(
+			braintest.Step{Calls: []*genai.FunctionCall{braintest.FC(ToolReadScreen, map[string]any{"agent": "nobody"})}},
+			braintest.Step{Text: braintest.Reply("Which one?", "")},
+		), nil)
+		h.host.SetAgent(AgentInfo{PaneID: "x1", Alias: "x-claude", Kind: "claude", State: "idle", Computer: computer})
+		if _, err := h.ask("what is nobody doing", ""); err != nil {
+			t.Fatal(err)
+		}
+		told := h.model.Calls()[1].Text()
+		if !strings.Contains(told, `no agent called "nobody"`) || strings.Contains(told, "ask the user which") != (computer != "") {
+			t.Errorf("computer %q: %s", computer, told)
+		}
+	}
+}
+
 // "Call that one docs" is the note tool with agent and name: a rename
 // through the Host, not a note.
 func TestNoteToolRenames(t *testing.T) {

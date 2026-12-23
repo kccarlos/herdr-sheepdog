@@ -45,6 +45,10 @@ export function deviceName(ua, touchPoints) {
   return os + ' · ' + browser;
 }
 
+// onThisComputer reports a page opened on the computer sheepdog runs on. Only
+// there does the typed short code work (pair.go) and /debug answer.
+export const onThisComputer = (href) => /^(localhost|127(\.\d+){3}|\[::1\])$/.test(new URL(href).hostname);
+
 // appLink is the link that hands the pairing to the Sheepdog app.
 export function appLink(hash) {
   return 'sheepdog://pair#' + String(hash || '').replace(/^#/, '');
@@ -66,7 +70,7 @@ export function b64url(bytes) {
 // Messages the page shows.
 export const MSG = {
   used: 'This code was already used or has expired. Open the setup page on your computer and scan the new code.',
-  pair: 'Pair this browser: show the pairing code on your computer (its setup page, or sheepdog pair) and scan it with this device\'s camera.',
+  pair: 'Show the pairing code on your computer (its setup page, or sheepdog pair) and scan it with this device\'s camera.',
   revoked: 'This browser was removed on your computer. Scan the pairing code again to reconnect.',
 };
 

@@ -328,7 +328,7 @@ func TestProcessInfo(t *testing.T) {
 func TestAgentKindsOnPath(t *testing.T) {
 	b, _ := newBackend(t)
 	b.LookPath = func(file string) (string, error) {
-		if file == "claude" || file == "codex" || file == "pi" {
+		if file == "claude" || file == "codex" || file == "pi" || file == "grok" {
 			return "/bin/" + file, nil
 		}
 		return "", exec.ErrNotFound
@@ -337,7 +337,7 @@ func TestAgentKindsOnPath(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"claude", "codex", "pi"}; !slices.Equal(kinds, want) {
+	if want := []string{"claude", "codex", "pi", "grok"}; !slices.Equal(kinds, want) {
 		t.Fatalf("kinds = %v, want %v", kinds, want)
 	}
 }

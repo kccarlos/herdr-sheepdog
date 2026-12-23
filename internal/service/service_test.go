@@ -133,7 +133,7 @@ func TestInstallDarwin(t *testing.T) {
 		t.Errorf("calls = %q", f.calls)
 	}
 	delete(f.fail, "launchctl print gui/501/"+Label)
-	f.out = map[string]string{"launchctl print gui/501/" + Label: "gui/501/io.github.kccarlos.sheepdog = {\n\tstate = running\n\tpid = 4242\n\tlast exit code = 0\n}"}
+	f.out = map[string]string{"launchctl print gui/501/" + Label: "gui/501/io.github.kccarlos.sheepdog = {\n\tstate = running\n\tpid = 4242\n\tlast exit code = 0\n\tspawn = {\n\t\tstate = active\n\t}\n\tstate = active\n}"}
 	st, err := m.Status(context.Background())
 	if err != nil || !strings.HasSuffix(st, "state running, pid 4242, last exit code 0") {
 		t.Errorf("status = %q, %v", st, err)
@@ -168,6 +168,36 @@ func TestInstallDarwinBootstrapFails(t *testing.T) {
 	}
 	if n != 1 {
 		t.Errorf("bootstrap tried %d times", n)
+	}
+}
+
+// An install whose service does not come up leaves no new unit file, so
+// `sheepdog start` runs the daemon itself; an earlier one is put back.
+func TestInstallThatCannotStartRollsBack(t *testing.T) {
+	for _, goos := range []string{"darwin", "linux"} {
+		for _, hadUnit := range []bool{false, true} {
+			s := spec(t, goos)
+			if hadUnit {
+				if err := errors.Join(os.MkdirAll(filepath.Dir(s.UnitPath()), 0o755), os.WriteFile(s.UnitPath(), []byte("old unit"), 0o644)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			f := &fakeRunner{fail: map[string]bool{"launchctl bootstrap gui/501 " + s.UnitPath(): true, "systemctl --user restart " + Unit: true}}
+			m := Manager{Spec: s, Run: f.run, Sleep: func(time.Duration) {}}
+			if err := m.Install(context.Background()); err == nil {
+				t.Fatalf("%s: no error", goos)
+			}
+			data, err := os.ReadFile(s.UnitPath())
+			if hadUnit {
+				if string(data) != "old unit" {
+					t.Errorf("%s: previous unit not put back: %q, %v", goos, data, err)
+				}
+				continue
+			}
+			if installed, _, err := m.Start(context.Background()); installed || err != nil {
+				t.Errorf("%s: start after a failed install: installed %v, %v", goos, installed, err)
+			}
+		}
 	}
 }
 
@@ -543,5 +573,21 @@ func TestInstallLinuxWithoutSystemctl(t *testing.T) {
 	}
 	if err := (Manager{Spec: spec(t, "linux"), Run: run}).Install(context.Background()); !errors.Is(err, ErrNoUserSession) {
 		t.Errorf("err = %v, want ErrNoUserSession", err)
+	}
+}
+
+func TestInstalledFlag(t *testing.T) {
+	for _, goos := range []string{"linux", "darwin"} {
+		for _, config := range []string{"", "/a.toml", `/my "50%" $dir & co\a.toml`} {
+			s := Spec{OS: goos, Home: t.TempDir(), Binary: "/bin/sheepdog", EnvFile: "/my dir/x.env", ConfigPath: config}
+			unit, err := s.Render()
+			if err := errors.Join(err, os.MkdirAll(filepath.Dir(s.UnitPath()), 0o755), os.WriteFile(s.UnitPath(), unit, 0o644)); err != nil {
+				t.Fatal(err)
+			}
+			m := Manager{Spec: s}
+			if got, env := m.InstalledFlag("--config"), m.InstalledFlag("--env-file"); got != config || env != s.EnvFile {
+				t.Errorf("%s: --config %q, want %q; --env-file %q", goos, got, config, env)
+			}
+		}
 	}
 }

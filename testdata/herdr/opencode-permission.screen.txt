@@ -1,0 +1,29 @@
+ ! Plan the release              +
+
+  ┃
+  ┃  Look for the parser
+  ┃
+
+     Done.
+
+     Build · provider/model · 1.0s
+
+
+
+
+
+
+
+
+
+
+
+
+  ┃
+  ┃  △ Permission required
+  ┃
+  ┃  - rg parser
+  ┃
+  ┃
+  ┃   Allow once   Reject                            ctrl+f fullscreen  ⇆ select  enter confirm
+  ┃

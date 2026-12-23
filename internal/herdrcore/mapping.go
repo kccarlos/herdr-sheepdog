@@ -13,7 +13,7 @@ import (
 
 // knownKinds are the agent programs sheepdog recognises without a status
 // report, and the kinds it can start.
-var knownKinds = []string{"claude", "codex", "agy", "gemini", "opencode", "pi"}
+var knownKinds = []string{"claude", "codex", "agy", "gemini", "opencode", "pi", "grok"}
 
 const (
 	stateLive  = "live"
