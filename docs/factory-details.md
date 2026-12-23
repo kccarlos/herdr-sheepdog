@@ -40,7 +40,7 @@ Click **New project** to set up your repository:
 4. **Click Start the project and its agents** once no check fails. The first time you start a project or answer an ask from `/factory`, the page asks for a one-time browser pairing code ([remote-access.md](remote-access.md#pair-a-phone-or-a-browser)).
 
 <p align="center">
-  <img src="../assets/readme/factory/new-project.png" alt="The New project form on /factory: folder picker, goal, per-role model lists, max running, and start checks with fixes" width="760">
+  <img src="../assets/docs/factory-new-project-web.webp" alt="Start checks on the New project form: one failing check with a fix to copy, and the Start button off" width="760">
 </p>
 
 You can also start a project from the terminal (`sheepdog factory start ~/repo --goal "Add dark mode to the settings screen"`), which runs the same start checks first. See [commands.md](commands.md#factory) for all CLI flags.
@@ -54,7 +54,7 @@ You can also start a project from the terminal (`sheepdog factory start ~/repo -
 When you have two or more projects, `/factory` opens the **projects** overview—one card per project, ordered so projects that need you or are actively running come first. Click any card to open its board, or **+ New project** to add another repository.
 
 <p align="center">
-  <img src="../assets/readme/factory/overview.png" alt="The /factory projects overview showing a running project with an open ask and a finished project" width="760">
+  <img src="../assets/docs/factory-overview-web.webp" alt="The factory page listing a running and a finished project" width="760">
 </p>
 
 ### The task list and step bars
@@ -62,7 +62,7 @@ When you have two or more projects, `/factory` opens the **projects** overview�
 Inside a project, the **list** view groups tasks in attention order—**needs your approval**, **waiting on you**, **blocked**, **waiting on CI**, **working**, **waiting on others**, **queued**, and a collapsed **done** list. Each row shows a step progress bar (**plan review → planned → implementing → review → CI → merged** by default, plus **retro** if a retro round runs and an ended step—**closed**, **dropped**, or **split**—when a task ends without merging) and the active model. The sidebar shows open **asks for you** and currently running **agents** (one active worker or reviewer per task).
 
 <p align="center">
-  <img src="../assets/readme/factory/board-list.png" alt="The /factory task list view with attention-ordered groups, step progress bars, asks for you, and running agents" width="760">
+  <img src="../assets/docs/factory-board-web.webp" alt="The task list, grouped by state, with asks for you and running agents" width="760">
 </p>
 
 ### The task graph
@@ -70,10 +70,7 @@ Inside a project, the **list** view groups tasks in attention order—**needs yo
 Switch to **graph** to see how tasks depend on one another across layers. On a narrow window, the graph scrolls sideways (or you can switch back to **list**). Click any node to open that task.
 
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="../assets/readme/factory/graph-dark.png">
-    <img src="../assets/readme/factory/graph-light.png" alt="The /factory task dependency graph showing twenty tasks across five layers and their states" width="760">
-  </picture>
+  <img src="../assets/docs/factory-graph-web.webp" alt="The task dependency graph of a project with twenty tasks and their states" width="760">
 </p>
 
 Every task state you will see on the graph and board:
@@ -97,7 +94,7 @@ Every task state you will see on the graph and board:
 Click any task in the list or graph to see its steps checklist, its **brief**, the engine's current status (with an expandable **details** fold), its dependencies, and the log filtered to that task.
 
 <p align="center">
-  <img src="../assets/readme/factory/task-view.png" alt="A task detail view on /factory showing the steps checklist, brief, current review status, dependencies, and task log" width="760">
+  <img src="../assets/docs/factory-task-web.webp" alt="One factory task with its steps, brief, agent and dependencies" width="760">
 </p>
 
 ### The project log
@@ -105,7 +102,7 @@ Click any task in the list or graph to see its steps checklist, its **brief**, t
 At the bottom of the board, **log** records the story of the project—when you started it, what the coordinator planned, each PR opened, every review verdict, and each merge. Filter by a single task or tick **show routine checks** when you want the fuller trace.
 
 <p align="center">
-  <img src="../assets/readme/factory/recipes-log.png" alt="A finished project on /factory with its Reopen with a new goal button and full project log from start to merge" width="760">
+  <img src="../assets/docs/factory-log-web.webp" alt="A finished project with the Reopen with a new goal button and its log" width="760">
 </p>
 
 From a terminal, `sheepdog factory status` prints every task's state plus any active alerts, and `sheepdog factory log -n 30` shows the recent steps.
@@ -121,7 +118,7 @@ While the factory runs, routine worker, reviewer, and coordinator updates stay q
 Whenever any project has an open ask, the **needs you** button in the top right of `/factory` opens a list across all projects and jumps straight to the ask card.
 
 <p align="center">
-  <img src="../assets/readme/factory/needs-you.png" alt="The needs you panel at the top of /factory listing an open ask across projects" width="760">
+  <img src="../assets/docs/factory-needs-you-web.webp" alt="The needs you list of open questions across projects" width="760">
 </p>
 
 You can answer an open ask in four ways:
@@ -155,11 +152,12 @@ By live voice, *"stop the factory"* stops running projects and *"start the facto
 Scroll down on a project's board to open **settings**. Everything here applies to **this project only**.
 
 <p align="center">
-  <img src="../assets/readme/factory/settings.png" alt="The per-project settings card on /factory showing role model lists, Tasks at once, and the all settings fold" width="680">
+  <img src="../assets/docs/factory-settings-web.webp" alt="Project settings: tasks at once, reviews before a merge, quota to keep and the models for each role" width="520">
 </p>
 
 - **Models per role:** Click **Edit** on **Coordinator models**, **Worker models**, **Reviewer models**, **Second look models** (used when a task's reviews keep failing), or **Plan checker models** (checks new plans before workers start) to choose an ordered list of CLI, model, and effort (`low`, `medium`, `high`). Coordinator, worker, and reviewer roles support `claude`, `codex`, and `agy`; **Second look models** and **Plan checker models** support `claude` and `agy` (not `codex`). The factory uses the first candidate it can start, and enforces as a hard rule that reviewers (and retro reviewers) differ from the worker—it refuses to start if no distinct reviewer candidate exists.
 - **Tasks at once:** Sets how many tasks run concurrently (`1–20`, default `5`; one extra slot beyond `max_running` is granted at the cap for an urgent task or one you just answered).
+- **Reviews before a merge** and **Quota to keep** are on the card too.
 - **All settings:** Expand **all settings** for review counts, timeouts, size caps, and quota floors—every key, default, and range is documented in [config.md](config.md#factory-settings).
 
 When you change a setting on `/factory`, sheepdog reads back the new and current values on a confirmation card (**Save** / **Keep current**). Confirming **Save** applies the change on the next pass without restarting running agents.
