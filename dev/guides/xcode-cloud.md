@@ -49,7 +49,8 @@ The script:
 2. On a tag build, checks that the tag is `ios-v` + `MARKETING_VERSION` and
    fails otherwise, so a mistyped tag cannot ship a build under the wrong
    version. Then `scripts/changelog/release-gate.sh` fetches the history and
-   tags and fails unless `CHANGELOG.md` is current for the tag
+   tags and fails unless the `v*` tag of the same number is on this commit
+   and `CHANGELOG.md` is current for the tag
    ([release.md](release.md#before-the-tag-the-release-prep-pr)). When it
    cannot check (no python3, or the fetch fails) it prints a warning in the
    post-clone log and the build goes on; the changelog check on the next PR
@@ -200,7 +201,7 @@ start only, one Archive action.)
 |---|---|
 | General | Name `TestFlight` |
 | Environment | Xcode **Latest Release**, macOS **Latest Release** |
-| Start Conditions | **Tag Changes**: Custom Tags ▸ tag begins with `ios-v` (plain `v*` tags are daemon releases). Remove any branch condition |
+| Start Conditions | **Tag Changes**: Custom Tags ▸ tag begins with `ios-v` (plain `v*` tags release the daemon and the Mac app). Remove any branch condition |
 | Actions | **Archive** ▸ Platform iOS, Scheme **Sheepdog**, Deployment Preparation **TestFlight and App Store** (the API shows `APP_STORE_ELIGIBLE`; external testing needs it) |
 | Post-Actions | **TestFlight External Testing** ▸ group **Public**, and **TestFlight Internal Testing** ▸ group **Me** (section 4) |
 

@@ -45,7 +45,7 @@ jobs:
           set -euo pipefail
           version="${GITHUB_REF_NAME#v}"
           if [ "$(git rev-parse -q --verify "refs/tags/ios-v$version^{commit}")" != "$(git rev-parse HEAD)" ]; then
-            echo "::error::ios-v$version is not a tag on this commit: push both tags together (dev/guides/release.md)"
+            echo "::error::ios-v$version is not a tag on this commit. If it was not pushed yet, push it on this same commit and re-run this job; if it is on another commit, delete both tags and push them together (dev/guides/release.md)"
             exit 1
           fi
           if ! grep -qF "MARKETING_VERSION: \"$version\"" ios/project.yml; then

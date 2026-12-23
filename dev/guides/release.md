@@ -29,7 +29,8 @@ git push --atomic origin v0.2.26 ios-v0.2.26
 
 `release.yml` stops before it builds anything when `ios-v<number>` is not on
 the same commit or `MARKETING_VERSION` in `ios/project.yml` is another number;
-Xcode Cloud checks `MARKETING_VERSION` against its own tag.
+Xcode Cloud makes the same two checks from the `ios-v*` side. When one tag was
+pushed first, push the other on the same commit and run the stopped job again.
 
 ## Before the tag: the release prep PR
 
@@ -77,7 +78,8 @@ Before a `v*` tag, connect once for real with every voice provider, on the commi
 3. **Publish to Homebrew.** The `homebrew` job updates the tap's formula
    and cask once signing succeeded ([signing.md](signing.md#the-cask)).
 4. **Update the website.** `site.yml` follows a successful Release run on a
-   `v*` tag and deploys the site for that tag ([site.md](site.md)).
+   `v*` tag and deploys the site for that tag ([site.md](site.md)). When signing or Homebrew
+   stops that run, deploy by hand: `gh workflow run site.yml -f tag=v0.2.26`.
 5. **Installed copies update themselves.** The daemon's update check,
    `sheepdog update` and the restart after an upgrade are in
    [../reference/update.md](../reference/update.md).
