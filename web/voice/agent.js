@@ -1,9 +1,10 @@
 // One agent in the /voice app: its last words, its terminal as a picture that
-// is read again every two seconds, keys, and what its menu does. The question
-// card, the field and the call stay ui.js's.
+// is read again every two seconds, keys, and what its menu does. What it changed
+// and its files are files.js; the question card, the field and the call ui.js's.
 
 import { esc, renderMarkdown } from '../static/markdown.js';
 import { newIdempotencyKey } from './approvals.js';
+import { changeRow } from './files.js';
 import { ago, nameOf } from './model.js';
 import { put } from './screens.js';
 
@@ -24,19 +25,18 @@ export function whereOf(a) {
   return [kind && kind[0].toUpperCase() + kind.slice(1), place && 'in ' + place].filter(Boolean).join(' ');
 }
 
-/** The Latest page: the task, the last words, the last question, the files. */
-export function latestHTML(a, changes) {
+/** The Latest page: the task, the last words, the last question, the files. at: its address. */
+export function latestHTML(a, changes, at = '') {
   const last = (a.journal || []).at(-1);
   const words = text(last?.last_assistant) || text(a.last_result?.spoken);
   const part = (title, html) => (html ? '<h2>' + title + '</h2>' + html : '');
   const p = (s) => text(s) && '<p>' + esc(text(s)) + '</p>';
   const files = changes?.files || [];
-  const line = (f) => '<li><span class="grow">' + esc(f.path) + '</span>' + (f.binary ? '' : '<span class="add">+' + Number(f.added) + '</span><span class="del">−' + Number(f.deleted) + '</span>') + '</li>';
   return part('Its task', p(a.current_task || a.last_task))
     + part('Its last words' + (last && text(last.last_assistant) ? ', ' + ago(last.at) : ''), words && '<div class="card-body words">' + renderMarkdown(words) + '</div>')
     + (text(last?.error) ? '<p class="bad">' + esc(last.error) + '</p>' : '')
     + part('It asked', a.last_block?.answer && p(a.last_block.question) + '<p class="mu">You answered: ' + esc(a.last_block.answer) + '</p>')
-    + part('Changed in its folder, not committed', files.length ? '<ul class="files">' + files.slice(0, FILES).map(line).join('') + '</ul>' + (files.length > FILES ? '<p class="mu sm">and ' + (files.length - FILES) + ' more</p>' : '') : '')
+    + part('Changed in its project, not committed', files.length ? '<ul class="files">' + files.slice(0, FILES).map((f) => changeRow(f, at)).join('') + '</ul>' + (files.length > FILES ? '<p class="mu sm">and ' + (files.length - FILES) + ' more</p>' : '') : '')
     || '<p class="hero mu">It has not said anything yet. Its terminal shows what it does.</p>';
 }
 
@@ -93,9 +93,10 @@ const ASKS = {
   close: { title: (n) => 'Close ' + n + '?', text: () => "Its session ends and its terminal closes on your computer. This can't be undone.", yes: (n) => 'Close ' + n },
 };
 
-export function createAgent({ state, read, act, note, showError, leave, arrived }) {
+export function createAgent({ state, read, act, note, showError, files, go, leave, arrived, repaint }) {
   let id = '';
-  let tab = ''; // not decided before the agent is known
+  let tab = ''; // Latest or the terminal; not decided before the agent is known
+  const term = () => tab === 'term' && !files.part(); // over both: what files.js shows
   let changes = null, changesOf = ''; // the turn they were read for
   let screen = null, trouble = ''; // the last one read
   let readAt = 0, reading = ''; // whose terminal is being read
@@ -109,10 +110,11 @@ export function createAgent({ state, read, act, note, showError, leave, arrived 
 
   const agent = () => state.appState?.agents?.find((a) => a.pane_id === id);
   const path = (what) => '/api/agents/' + encodeURIComponent(id) + '/' + what;
+  const here = () => 'agent/' + encodeURIComponent(id);
   const shows = () => id && !document.hidden && !state.offline;
 
   // A key goes only where the user sees what it will do.
-  const fresh = () => Boolean(shows() && agent() && tab === 'term' && !trouble && Date.now() >= offTill && Date.now() - goodAt < FRESH_MS);
+  const fresh = () => Boolean(shows() && agent() && term() && !trouble && Date.now() >= offTill && Date.now() - goodAt < FRESH_MS);
 
   /** Sends one input when its turn comes; the daemon's answer, or { error }. */
   function send(body, key) {
@@ -125,7 +127,7 @@ export function createAgent({ state, read, act, note, showError, leave, arrived 
   async function run(queue, of, to) {
     queue.busy = true;
     for (let it; (it = queue.shift());) {
-      const blind = of !== id || (tab === 'term' || it.body.keys ? !fresh() : false);
+      const blind = of !== id || (term() || it.body.keys ? !fresh() : false);
       const r = blind ? { error: 'Its terminal is not in sight.' } : await act(to, it.body, it.key);
       readAt = 0; // shows what it did at once
       if (r.error && !blind) distrust(of);
@@ -166,7 +168,9 @@ export function createAgent({ state, read, act, note, showError, leave, arrived 
     note(r.spoken || 'Sent.');
   }
 
-  function open(pane) {
+  /** part and where: what files.js shows of it, if anything. */
+  function open(pane, part, where) {
+    files.open(pane, part, where);
     if (pane === id) return;
     if (empty(queues[id])) showError('You left before everything was sent. The last keys or words were not.');
     id = pane;
@@ -181,7 +185,7 @@ export function createAgent({ state, read, act, note, showError, leave, arrived 
     changesOf = turn;
     const of = id;
     const got = await read(path('changes')).catch(() => null);
-    if (of === id) { changes = got; paint(); }
+    if (of === id) { changes = got; repaint(); }
   }
 
   async function readScreen() {
@@ -216,12 +220,15 @@ export function createAgent({ state, read, act, note, showError, leave, arrived 
     $('agent-state').className = 'st ' + (g || '');
     $('agent-where').textContent = a ? whereOf(a) + (a.state_since ? ', ' + ago(a.state_since) : '') : '';
     $('agent-menu').hidden = $('agent-tabs').hidden = !a;
-    for (const t of ['latest', 'term']) $('tab-' + t).setAttribute('aria-pressed', String(tab === t));
+    const part = a && files.part();
+    const on = part ? (part === 'changes' ? part : 'files') : tab;
+    for (const t of ['latest', 'term', 'changes', 'files']) $('tab-' + t).setAttribute('aria-pressed', String(on === t));
     $('agent-trouble').textContent = trouble;
-    $('agent-trouble').hidden = !trouble || tab !== 'term';
-    const term = Boolean(a) && tab === 'term';
-    $('agent-latest').hidden = term;
-    $('agent-term').hidden = $('agent-keys').hidden = !term;
+    const inTerm = Boolean(a) && term();
+    $('agent-trouble').hidden = !trouble || !inTerm;
+    $('agent-latest').hidden = inTerm || Boolean(part);
+    $('agent-files').hidden = !part;
+    $('agent-term').hidden = $('agent-keys').hidden = !inTerm;
     if (a) {
       $('act-pin').textContent = a.attention?.pinned ? 'Unpin' : 'Pin to the top';
       $('act-pin').hidden = !a.attention;
@@ -230,19 +237,20 @@ export function createAgent({ state, read, act, note, showError, leave, arrived 
       $('act-space').hidden = !a.workspace || Boolean(a.computer);
       $('act-space').dataset.go = 'spaces/' + encodeURIComponent(a.workspace);
     }
-    put($('agent-latest'), () => (gone ? '<p class="hero mu">This agent has ended or was closed.</p>' : a ? latestHTML(a, changes) : ''));
-    if (term) {
+    put($('agent-latest'), () => (gone ? '<p class="hero mu">This agent has ended or was closed.</p>' : a ? latestHTML(a, changes, here()) : ''));
+    if (part) files.paint(a);
+    if (inTerm) {
       put($('agent-term'), () => screen ? terminalHTML(screen.text) : trouble ? '' : 'Reading the terminal');
       if (end) $('agent-term').scrollTop = $('agent-term').scrollHeight;
     }
     if (a && shows()) {
       markSeen(a);
-      if (!term) readChanges(a);
+      if (on === 'latest') readChanges(a);
     }
   }
 
   function tick() {
-    if (reading !== id && shows() && tab === 'term' && agent() && Date.now() - readAt > READ_MS) readScreen();
+    if (reading !== id && shows() && term() && agent() && Date.now() - readAt > READ_MS) readScreen();
     $('agent-keys').disabled = !fresh();
     const next = queues[id]?.[0];
     if (next && Date.now() - next.at > FRESH_MS && empty(queues[id])) {
@@ -293,7 +301,9 @@ export function createAgent({ state, read, act, note, showError, leave, arrived 
   function pressed(b) {
     const { key, tab: to, act: what } = b.dataset;
     if (key) press(key);
-    else if (to) { tab = to; end = true; paint(); }
+    else if (b.dataset.files) files.press(b.dataset.files);
+    else if (to === 'changes' || to === 'files') go(here() + '/' + to);
+    else if (to) { tab = to; end = true; if (files.part()) go(here()); else paint(); }
     else if (what === 'pin' || what === 'unread') pinOrUnread(what);
     else if (what) ask(what);
     else return false;

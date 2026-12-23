@@ -50,7 +50,7 @@ export function spacePage(s, trees, spaces = [], core = false) {
   const tree = (w) => {
     const open = spaces.find((x) => x.id === w.open_workspace_id);
     const name = w.branch || w.label || last(w.path);
-    return open ? row(open, 'Open, on ' + name) : '<div class="row"><span class="grow"><b class="cut">' + esc(name) + '</b><span class="mu cut">' + esc(last(w.path)) + '</span></span>' + button('open', 'Open', ' data-path="' + esc(w.path) + '" aria-label="' + esc('Open ' + name) + '"') + '</div>';
+    return open ? row(open, 'Open, on ' + name) : '<div class="row"><span class="grow"><b class="cut">' + esc(name) + '</b><span class="mu cut">' + esc(last(w.path)) + '</span></span>' + (s.worktree ? '' : button('open', 'Open', ' data-path="' + esc(w.path) + '" aria-label="' + esc('Open ' + name) + '"')) + '</div>';
   };
   return '<p class="mu sm path">' + esc(s.path) + '</p><p class="acts">' + button('agent', 'New agent here', '', '') + (core ? '' : button('rename', 'Rename') + button('close', 'Close')) + '</p>'
     + h2('Agents') + (s.agents.map((a) => '<button class="row" data-agent="' + esc(a.pane_id) + '">' + avatar(...(LOOK[a.state] || ['', 'off'])) + '<span class="grow"><b class="cut">' + esc(a.name) + '</b><span class="mu cut">' + esc([STATE[a.state], a.title].filter(Boolean).join(', ')) + '</span></span></button>').join('') || '<p class="mu">None here now.</p>')
@@ -126,7 +126,7 @@ export function createSpaces({ state, read, act, go, note, fail, tell, refresh, 
     const f = fields(), typed = $('space-where').value === '/';
     const git = typed || space(f.space)?.git || got?.folders.find((d) => d.path === f.dir)?.git;
     $('space-path').hidden = !typed;
-    $('space-branch-row').hidden = ask?.what !== 'agent' || !got?.worktrees || core() || !git;
+    $('space-branch-row').hidden = ask?.what !== 'agent' || !got?.worktrees || core() || !git || Boolean(space(f.space)?.worktree); // herdr makes worktrees only from the main one
   }
   function fill() {
     const option = (value, text) => '<option value="' + esc(value) + '">' + esc(text) + '</option>';
