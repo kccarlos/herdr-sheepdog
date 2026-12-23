@@ -196,9 +196,9 @@ It stops the daemon and removes the login service, the link and the herdr-app
 panel, layout and shortcut that setup added (files you changed stay), then asks
 before deleting your config, keys and data. `--yes` deletes them without asking,
 `--keep-data` keeps them, and `--dry-run` only shows what would go. Its last lines say how to remove the program itself (for example
-`brew uninstall sheepdog` or `herdr plugin uninstall kccarlos.sheepdog`). Then:
+`brew uninstall kccarlos/tap/sheepdog` or `herdr plugin uninstall kccarlos.sheepdog`). Then:
 
-- Sheepdog.app: `brew uninstall --cask sheepdog-app` (`--zap` for its
+- Sheepdog.app: `brew uninstall --cask kccarlos/tap/sheepdog-app` (`--zap` for its
   preferences too).
 - The phone: Settings, your computer's row, **Connection**, **Remove**. This also
   deletes the Mac password [Show screen](show-screen.md) saved.
