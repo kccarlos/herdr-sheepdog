@@ -81,6 +81,7 @@ var kindWords = map[string]string{
 	"agy":      "Antigravity",
 	"gemini":   "Gemini",
 	"opencode": "OpenCode",
+	"grok":     "Grok Build",
 	"amp":      "Amp",
 	"cursor":   "Cursor",
 	"droid":    "Droid",

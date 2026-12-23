@@ -318,7 +318,7 @@ func TestAgentInputRefusedAtAnOpenMenu(t *testing.T) {
 	trackWorking(t, h, "fake:1", "auth", codexScreen(t))
 	var e map[string]string
 	code, body := h.postJSON(windowPath("fake:1", "input"), map[string]any{"text": "run the tests"}, &e)
-	if want := "auth is waiting at a prompt, so nothing was typed. Answer it in its window, then send again."; code != http.StatusConflict || e["error"] != want {
+	if want := "auth is waiting at a prompt, so nothing was typed. Answer it in its terminal, then send again."; code != http.StatusConflict || e["error"] != want {
 		t.Errorf("input at an open menu = %d %s, want 409 %q", code, body, want)
 	}
 }

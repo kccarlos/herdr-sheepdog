@@ -2,7 +2,9 @@ package supervisor
 
 import (
 	"context"
+	"slices"
 	"strings"
+	"time"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/brain"
 	"github.com/kccarlos/herdr-sheepdog/internal/factory"
@@ -128,7 +130,11 @@ func (s *Supervisor) HandleTransition(ctx context.Context, t herdr.Transition) {
 		return
 	}
 
-	wasBusy := from == herdr.StateWorking || from == herdr.StateBlocked
+	s.mu.Lock()
+	left, leftPrompt := s.leftPrompt[t.PaneID]
+	delete(s.leftPrompt, t.PaneID)
+	s.mu.Unlock()
+	wasBusy := from == herdr.StateWorking || from == herdr.StateBlocked || leftPrompt && s.cfg.Now().Sub(left) <= exitAfterPrompt
 	if s.brain != nil {
 		alias := row.Alias
 		if alias == "" {
@@ -176,10 +182,21 @@ func (s *Supervisor) HandleTransition(ctx context.Context, t herdr.Transition) {
 		}
 		s.onBlocked(ctx, row)
 	case herdr.StateUnknown:
+		runs := from != herdr.StateWorking && s.stillRuns(ctx, t.PaneID)
 		s.mu.Lock()
-		s.dropPendingFor(t.PaneID, "agent_exited")
+		if runs {
+			if from == herdr.StateBlocked {
+				s.leftPrompt[t.PaneID] = s.cfg.Now()
+			}
+			s.dropPendingFor(t.PaneID, "prompt_gone", state.PendingAnswerPrompt)
+		} else {
+			s.dropPendingFor(t.PaneID, "agent_exited")
+		}
 		s.forgetPrompt(t.PaneID)
 		s.mu.Unlock()
+		if runs {
+			return // OpenCode's box closed; an exit is said if the release follows
+		}
 		s.cfg.WorkerLog.Forget(t.PaneID)
 		s.journal.clearMissing(t.PaneID)
 		if wasBusy {
@@ -435,6 +452,19 @@ func (s *Supervisor) recordResult(paneID, spoken, stopReason string) {
 	s.invalidateBriefing()
 }
 
+// terminalQuestion is the question shown for a box herdr.BoxAsks sees.
+const terminalQuestion = "a question Sheepdog cannot answer"
+
+// exitAfterPrompt is how soon after a prompt an agent's release is still an
+// exit at that prompt: herdr can tell the state before it unlists the agent.
+const exitAfterPrompt = 10 * time.Second
+
+// stillRuns: the pane has its agent, or herdr cannot say. An unknown state is no exit.
+func (s *Supervisor) stillRuns(ctx context.Context, paneID string) bool {
+	agents, err := s.herdr.ListAgents(ctx)
+	return err != nil || slices.ContainsFunc(agents, func(a herdr.AgentInfo) bool { return a.PaneID == paneID })
+}
+
 // onBlocked reads the pane, parses the prompt, records the question
 // and — when the agent is really asking — creates the pending action and
 // announces it.
@@ -469,8 +499,12 @@ func (s *Supervisor) announceBlock(ctx context.Context, row state.Agent, screen 
 		// Blocked at something with no options to send: the user has to
 		// look. Nothing is pending, so nothing can be answered for them.
 		s.log.Log(logSource, "supervisor.blocked_no_question", row.PaneID, map[string]any{"alias": alias})
-		s.recordBlock(row.PaneID, "", true)
-		s.announce(ctx, announcement{row: row, kind: pushQuestion, event: brain.PromiseEventBlocked, sentence: alias + " is waiting at a prompt.", screen: screen})
+		sentence, question := alias+" is waiting at a prompt.", ""
+		if herdr.BoxAsks(screen) {
+			sentence, question = sentence+" Answer it in its terminal.", terminalQuestion
+		}
+		s.recordBlock(row.PaneID, question, question == "")
+		s.announce(ctx, announcement{row: row, kind: pushQuestion, event: brain.PromiseEventBlocked, sentence: sentence, screen: screen})
 		return
 	}
 	s.recordBlock(row.PaneID, s.cfg.Redactor.String(prompt.Phrase()), false)
