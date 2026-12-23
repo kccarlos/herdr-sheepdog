@@ -33,7 +33,7 @@ final class ConsentUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Your voice goes to AI services"].exists)
         XCTAssertTrue(app.descendants(matching: .any)["consent.learnMore"].exists, "Learn more")
         // The text is exactly true: the push relay, the gateway and photos are named.
-        for phrase in ["push relay", "forwards notifications it cannot read", "a gateway that can read it", "passes it to its own AI service"] {
+        for phrase in ["push relay", "forwards notifications it cannot read", "never gets your screens, commands or questions", "the Sheepdog project runs the shared one", "Whoever runs it can read it", "Cloudflare can see IP addresses", "passes it to its own AI service"] {
             let match = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", phrase))
             XCTAssertTrue(match.firstMatch.exists, "the consent says: \(phrase)")
         }
@@ -89,8 +89,8 @@ final class ConsentUITests: XCTestCase {
         XCTFail("no visible \(id)", file: file, line: line)
     }
 
-    /// Light, dark and the largest text size, for the review of the
-    /// screen. Only with `TEST_RUNNER_SHEEPDOG_CONSENT_SHOTS` set.
+    /// Light, dark and the largest text size, for the review of the consent
+    /// screen and Settings > Privacy. Only with `TEST_RUNNER_SHEEPDOG_CONSENT_SHOTS` set.
     func testScreenshots() throws {
         try XCTSkipIf(ProcessInfo.processInfo.environment["SHEEPDOG_CONSENT_SHOTS"] == nil, "screenshots only on request")
         let variants: [(String, [String])] = [
@@ -105,7 +105,20 @@ final class ConsentUITests: XCTestCase {
             tapWhenTappable(app.buttons["controls.orb"], "the orb")
             XCTAssertTrue(consentScreen(app).waitForExistence(timeout: 15))
             shot("consent-\(name)")
+            app.swipeUp()
+            shot("consent-\(name)-2")
             app.terminate()
+
+            let settings = launchConfigured(args)
+            tapMenuItem(settings, menu: "toolbar.more", item: "toolbar.settings")
+            let row = settings.buttons["settings.privacy"]
+            for _ in 0 ..< 8 where !row.isTappable { settings.swipeUp() }
+            tapWhenTappable(row, "Privacy")
+            XCTAssertTrue(settings.descendants(matching: .any)["privacy.list"].waitForExistence(timeout: 10))
+            shot("privacy-\(name)")
+            settings.swipeUp()
+            shot("privacy-\(name)-2")
+            settings.terminate()
         }
     }
 }
