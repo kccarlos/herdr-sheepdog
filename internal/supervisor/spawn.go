@@ -266,19 +266,19 @@ func (s *Supervisor) startAgent(ctx context.Context, req spawnStart) (started, e
 func spaceDir(snap herdr.Snapshot, id string) (spawnDir, error) {
 	label := snap.WorkspaceLabel(id)
 	var first herdr.PaneInfo
-	var remote bool
+	var remote string
 	for _, p := range snap.Panes {
 		if p.WorkspaceID != id {
 			continue
 		}
-		if hc.IsRemote(p.PaneID) {
-			remote = true
+		if c := hc.Computer(p.PaneID); c != "" {
+			remote = c
 		} else if first.PaneID == "" || paneLess(p.PaneID, first.PaneID) {
 			first = p
 		}
 	}
-	if first.PaneID == "" && remote {
-		return spawnDir{}, fmt.Errorf("the space %s runs on another machine", label)
+	if first.PaneID == "" && remote != "" {
+		return spawnDir{}, fmt.Errorf("the space %s is on %s; Sheepdog cannot start an agent there yet", label, remote)
 	}
 	if first.PaneID == "" {
 		return spawnDir{}, fmt.Errorf("%w: %s", ErrNoSuchSpace, id)

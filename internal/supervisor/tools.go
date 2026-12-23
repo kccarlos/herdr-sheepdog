@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -307,7 +308,7 @@ func (s *Supervisor) sendInstruction(ctx context.Context, row state.Agent, text,
 			return s.reportBlocked(ctx, row), err
 		}
 		s.log.Log(logSource, "supervisor.propose_error", row.PaneID, map[string]any{"stage": "send", "error": err.Error()})
-		return voice.ToolResult{Spoken: "I could not send that to " + alias + ".", Scheduling: voice.UrgencyInterrupt}, err
+		return voice.ToolResult{Spoken: notSentLine(err, "I could not send that to "+alias+"."), Scheduling: voice.UrgencyInterrupt}, err
 	}
 	return voice.ToolResult{Spoken: echo + " Sent.", Scheduling: voice.UrgencyInterrupt}, nil
 }
@@ -585,7 +586,7 @@ func (s *Supervisor) answerKeys(ctx context.Context, p state.PendingAction, keys
 		}
 		s.invalidateBriefingLocked()
 		s.log.Log(logSource, "supervisor.confirm_error", p.PaneID, map[string]any{"id": p.ID, "keys": keys, "error": err.Error()})
-		return voice.ToolResult{Spoken: "I could not send that to " + alias + ".", Scheduling: voice.UrgencyInterrupt}, false
+		return voice.ToolResult{Spoken: notSentLine(err, "I could not send that to "+alias+"."), Scheduling: voice.UrgencyInterrupt}, false
 	}
 	// The voice's slot is cleared only when it held this question: a
 	// tap on a question the voice moved past leaves the voice on its own.
@@ -610,6 +611,39 @@ func (s *Supervisor) answerKeys(ctx context.Context, p state.PendingAction, keys
 	return voice.ToolResult{Spoken: say(label), Scheduling: voice.UrgencyInterrupt}, true
 }
 
+// onOneComputer keeps the rows of the computer whose agents the name fits
+// best: the exact spoken name, then an alias as the roster spells it, then
+// all its words. ok is false when it fits agents of two computers alike:
+// which one is meant has to be asked.
+func onOneComputer(rows []state.Agent, name string, coordinators map[string]state.Agent) (kept []state.Agent, ok bool) {
+	name = strings.TrimSpace(name)
+	for _, fits := range []func(state.Agent) bool{
+		func(r state.Agent) bool {
+			return strings.EqualFold(state.Say(r), name) || state.Slug(name) != "" && state.Slug(state.Say(r)) == state.Slug(name)
+		},
+		func(r state.Agent) bool { return r.Alias == name },
+		func(r state.Agent) bool { return hasWords(r, coordinators[r.PaneID].Alias, name) },
+	} {
+		on := map[string]bool{}
+		for _, r := range rows {
+			if fits(r) {
+				on[r.Computer] = true
+			}
+		}
+		if len(on) > 0 {
+			return slices.DeleteFunc(slices.Clone(rows), func(r state.Agent) bool { return !on[r.Computer] }), len(on) == 1
+		}
+	}
+	return rows, true
+}
+
+// hasWords reports whether all words of name are in the agent's names.
+func hasWords(r state.Agent, coordinator, name string) bool {
+	names := strings.ToLower(strings.Join([]string{r.Alias, state.Say(r), r.Title, coordinator}, " "))
+	words := nameTokens(name)
+	return len(words) > 0 && !slices.ContainsFunc(words, func(w string) bool { return !strings.Contains(names, w) })
+}
+
 // findAlias matches an alias exactly, then by slug, then by prefix or
 // containment when that is unambiguous.
 func findAlias(rows []state.Agent, name string) (state.Agent, bool) {
@@ -620,6 +654,10 @@ func findAlias(rows []state.Agent, name string) (state.Agent, bool) {
 func matchAlias(rows []state.Agent, name string, coordinators map[string]state.Agent) (state.Agent, bool, bool) {
 	lname := strings.ToLower(name)
 	slug := state.Slug(name)
+	rows, one := onOneComputer(rows, name, coordinators)
+	if !one {
+		return state.Agent{}, false, true
+	}
 	for _, r := range rows {
 		if strings.ToLower(r.Alias) == lname || (slug != "" && r.Alias == slug) {
 			return r, true, false
@@ -651,7 +689,7 @@ func matchAlias(rows []state.Agent, name string, coordinators map[string]state.A
 	var hit state.Agent
 	hits := 0
 	for _, r := range rows {
-		if slug != "" && (strings.HasPrefix(r.Alias, slug) || strings.Contains(r.Alias, slug)) {
+		if slug != "" && strings.Contains(r.Alias, slug) || r.Computer != "" && hasWords(r, "", name) {
 			hit, hits = r, hits+1
 		}
 	}

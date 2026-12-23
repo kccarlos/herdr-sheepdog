@@ -31,6 +31,9 @@ func (s *Supervisor) AgentNow(alias string) (name, st string, ok bool) {
 
 // agentState is the state sentence of AgentNow.
 func agentState(a state.Agent, now time.Time) string {
+	if a.Unreachable {
+		return "on a computer that can't be reached right now"
+	}
 	since := ""
 	if !a.StateSince.IsZero() && now.After(a.StateSince) {
 		since = " for " + spokenAge(now.Sub(a.StateSince))

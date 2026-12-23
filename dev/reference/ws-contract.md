@@ -1243,6 +1243,11 @@ answer a question by tap. All three need a paired device under "Auth".
   the agent left the question some other way (answered at the computer,
   cancelled). Each agent also carries `title`, its own session title
   (Claude Code's, Codex's thread name) when it has one.
+- **Another computer.** An agent on a computer added to herdr carries
+  `computer`, its name; the spoken name ends in it too. `unreachable: true`
+  means that herdr has no connection to it now: the row is the last one known,
+  and input is refused with `502` and a sentence naming the computer. Both are
+  absent otherwise.
 - **An agent exit.** When an agent exits back to its shell, it leaves
   `GET /api/state`'s `agents` (and `/api/agents`) on the next watcher
   transition; the terminal remains a shell and still appears in its

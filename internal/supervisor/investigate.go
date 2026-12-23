@@ -170,7 +170,7 @@ func (s *Supervisor) startInvestigation(ctx context.Context, paneID string, req 
 	// An agent on an added machine has its files and session there: a local
 	// read-only fork or CLI query would run against this machine instead.
 	if !project && hc.IsRemote(paneID) {
-		return brain.InvestigationStart{}, errors.New("investigate: the agent runs on another machine; read its screen instead")
+		return brain.InvestigationStart{}, fmt.Errorf("investigate: the agent runs on %s, and so do its files; read its screen instead", hc.Computer(paneID))
 	}
 	plan, err := s.planInvestigation(ctx, row, req, question)
 	if err != nil {
