@@ -55,7 +55,7 @@ export function projectPage(p, { tasks = null, trouble = '', coordinator } = {})
     + `<p class="acts">${running ? button('say', 'Tell the coordinator') : ''}${button('goal', p.state === 'finished' ? 'Reopen with a new goal' : 'New goal')}${canStop(p) ? button('stop', 'Stop') : p.state === 'stopped' ? button('resume', 'Resume') : ''}</p>`
     + (words ? h2('The coordinator said') + `<div class="card-body words">${renderMarkdown(words)}</div>` : '')
     + (trouble ? `<p class="bad">${esc(trouble)}</p>` : tasks ? '' : '<p class="hero mu">Reading the tasks</p>')
-    + (tasks && !tasks.length ? `<p class="hero mu">No tasks yet. ${p.blocked ? 'It goes on by itself when this is solved.' : !running ? '' : p.plan ? 'The coordinator plans from your plan.' : 'The coordinator talks it over with you, and plans when you tell it to start.'}</p>` : '')
+    + (tasks && !tasks.length ? `<p class="hero mu">No tasks yet. ${p.blocked ? 'Nothing can start until this is solved.' : !running ? '' : p.plan ? 'The coordinator plans from your plan.' : 'The coordinator talks it over with you, and plans when you tell it to start.'}</p>` : '')
     + (now.length ? h2(running ? 'In work' : 'Begun') + now.map((t) => taskRow(t, running)).join('') : '')
     + fold('next', next, `<b>${next.length}</b> ${now.length ? 'more wait for these' : 'not started'}`) + fold('done', ended, `<b>${ended.length} done</b>, last: ${esc(ended.at(-1)?.title || '')}`)
     + (p.folder ? `<p class="mu sm folder">${esc(p.folder)}</p>` : '')

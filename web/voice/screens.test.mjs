@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { conversationList, nowList, put, questionCard } from './screens.js';
+import { conversationList, nowList, otherQuestions, put, questionCard } from './screens.js';
 
 const evil = '<img src=x onerror=alert(1)>';
 const question = { id: evil, agent: evil, summary: evil, command: evil, options: [{ index: 1, label: evil, description: evil, recommended: true }, { index: 2, label: 'No' }] };
@@ -119,4 +119,10 @@ test('a question says who asks once, and its answers show no marks of code', () 
   assert.match(html, /<p class="t">Run npm test\.<\/p>/);
   assert.match(html, /Yes, and allow npm test</);
   assert.match(questionCard({ pending: { ...q, summary: 'Merge it?' }, phase: 'open' }), /<p class="t">Merge it\?<\/p>/);
+});
+
+test("a waiting question's row names its agent's pane, so the arrows reach it; a factory question does not", () => {
+  const card = (more) => ({ pending: { id: 'q', agent: 'auth-fix', summary: 's', ...more } });
+  assert.match(otherQuestions([card({ pane_id: 'm:auth' })]), /data-pane="m:auth"/);
+  assert.doesNotMatch(otherQuestions([card({ pane_id: 'm:auth', factory: { project: 'notes' } })]), /data-pane/);
 });

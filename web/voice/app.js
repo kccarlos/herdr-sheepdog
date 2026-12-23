@@ -11,9 +11,9 @@ import { onThisComputer, parsePairing, isAppleMobile, appLink, enroll, homeText,
 import { createWakeController, createPingTracker } from './wake.js';
 import { createApprovals, newIdempotencyKey, openQuestions, renderApprovalCardsHTML, pageTitle } from './approvals.js';
 import { createBuildReloader, takeReloadDraft } from './reload.js';
-import { voiceKeyAction } from './shortcuts.js';
-import { coalesce, joinLive, joinPage, keepEvents, micProblem, readActivity } from './model.js';
-import { createUI } from './ui.js';
+import { stepAgent, voiceKeyAction } from './shortcuts.js';
+import { coalesce, joinLive, joinPage, keepEvents, micProblem, readActivity, stepOrder } from './model.js';
+import { createUI, homeIcon, noVoice } from './ui.js';
 import { createFactory } from './factory.js';
 import { createSettings } from './settings.js';
 import { createPlans } from './plans.js';
@@ -659,7 +659,7 @@ function onControl(m) {
       state.voiceStalled = !!m.stalled;
       state.daemonMuted = !!m.muted;
       if (m.provider) setPlaybackPolicy(m.provider);
-      if (m.voice === 'closed' && m.reason === 'setup_needed') showError(noVoice(true));
+      if (m.voice === 'closed' && m.reason === 'setup_needed') showError(noVoice(state, true));
       else if (m.voice === 'closed' && m.reason && m.reason !== 'voice_off' && (DEV || !['replaced', 'shutdown'].includes(m.reason))) showError(`voice session closed: ${m.reason}`);
       break;
     case 'flush':
@@ -734,15 +734,6 @@ function closeTranscript(dir) {
 }
 
 // ---------------------------------------------------------------- actions
-
-// noVoice is why a call cannot work, known before the browser asks for the
-// microphone. The setup page opens only on the computer itself.
-function noVoice(told = false) { // told: the daemon said so just now, before the state did
-  const v = state.appState?.voice, on = state.host || 'your computer';
-  if (v?.mode === 'off') return `The voice is off on ${on}. Typing works.`;
-  if (!told && !(v ? v.setup_needed : state.voiceReason === 'setup_needed')) return '';
-  return `There is no voice key yet. ${onThisComputer(location.href) ? `Add one at ${location.origin}/setup` : `Open Setup on ${on} to add one`}. Typing works.`;
-}
 
 async function connect() {
   const call = ++state.callNo;
@@ -1611,17 +1602,6 @@ function wireTestSource() {
   });
 }
 
-// iOS fetches the Home Screen icon by itself and refuses our own certificate,
-// so the icon is put into the page.
-async function homeIcon() {
-  const link = document.querySelector('link[rel=apple-touch-icon]');
-  const png = await fetch(link.href).then((r) => (r.ok ? r.blob() : null)).catch(() => null);
-  if (!png) return;
-  const file = new FileReader();
-  file.onload = () => { link.href = file.result; };
-  file.readAsDataURL(png);
-}
-
 async function init() {
   $('debug-link').hidden = !onThisComputer(location.href);
   if (navigator.maxTouchPoints > 1) homeIcon();
@@ -1643,7 +1623,7 @@ async function init() {
 
   $('btn-connect').addEventListener('click', () => {
     if (!state.userDisconnected) return disconnect();
-    const why = DEV ? '' : noVoice();
+    const why = DEV ? '' : noVoice(state);
     return why ? showError(why) : connect();
   });
   $('btn-mute').addEventListener('click', () => setMuted(!state.muted));
@@ -1702,6 +1682,11 @@ async function init() {
       authOpen: Boolean($('auth-gate') && !$('auth-gate').classList.contains('hidden')),
       canStop: state.wsState === 'open',
       canMute: !state.userDisconnected,
+      // Not on the Terminal tab: a "t" meant for the terminal must not open the microphone.
+      canTalk: state.userDisconnected && !($('app-main')?.dataset.v === 'agent' && !$('agent-term').hidden),
+      // Only from the list beside the page, or from a heading: elsewhere arrows scroll.
+      canStep: Boolean(window.matchMedia?.('(min-width: 720px)').matches)
+        && Boolean(e.target?.closest?.('#rest, #now-title, #chat-title, #agent-title, #factory-title')),
       cards: ui ? (ui.tooSoon(e) ? [] : ui.cards()) : approvals.cards(state.appState),
     });
     if (!action) return;
@@ -1718,6 +1703,13 @@ async function init() {
       stop();
     } else if (action.type === 'toggle-mute') {
       setMuted(!state.muted);
+    } else if (action.type === 'type') {
+      $('text-input').focus();
+    } else if (action.type === 'talk') {
+      const talk = $('btn-connect'); // hidden where the button would not start a call
+      if (!talk.hidden && !talk.disabled) talk.click();
+    } else if (action.type === 'step-agent') {
+      stepAgent($('rest'), stepOrder(state.appState, openQuestions(state.appState)), action.by, ui?.agent.id(), (pane) => ui.go('agent/' + encodeURIComponent(pane), { focus: true }));
     }
   });
 

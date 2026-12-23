@@ -140,7 +140,7 @@ final class FactoryProjectBoardTests: XCTestCase {
 
         var held = try head(coordinatorPane: nil)
         held.blocked = true
-        XCTAssertEqual(FactoryProjectBoard(head: held, tasks: []).emptyTasksDetail, "It goes on by itself when this is solved.")
+        XCTAssertEqual(FactoryProjectBoard(head: held, tasks: []).emptyTasksDetail, "Nothing can start until this is solved.")
 
         let stopped = FactoryProjectBoard(head: try head(state: .stopped, coordinatorPane: nil), tasks: [])
         XCTAssertTrue(!stopped.canStop)

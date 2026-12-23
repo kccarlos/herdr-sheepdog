@@ -274,7 +274,7 @@ function boardHTML(tasks, part) {
     const goalHead = many ? `<div class="goal-head"><span class="mono muted small">${esc(projectName(pr))}</span><p class="goal-title">${esc(title)}</p></div>` : `<p class="goal-title">${esc(title)}</p>`;
     top += goalHead + (rawGoal && rawGoal !== title ? `<details class="goal-full"><summary>full project goal</summary><div class="md-body">${renderMarkdown(pr.goal)}</div></details>` : '') + ' ' + renderProjectActionsHTML(pr, paState());
     if (boardNotice?.project === pr.id) body += `<p class="set-ok" role="status">${OK_ICO}<span>${esc(boardNotice.text)}</span></p>`;
-    if (!tasks.length) body += `<section class="card" aria-label="No tasks"><h2>no tasks yet</h2><p class="muted">${pr.blocked ? 'It goes on by itself when this is solved.' : projectState(pr) === 'running' ? (pr.plan ? 'The coordinator plans from your plan. You do not need to say start.' : 'The coordinator plans when you say start.') : 'The coordinator has not planned this project yet.'}</p></section>`;
+    if (!tasks.length) body += `<section class="card" aria-label="No tasks"><h2>no tasks yet</h2><p class="muted">${pr.blocked ? 'Nothing can start until this is solved.' : projectState(pr) === 'running' ? (pr.plan ? 'The coordinator plans from your plan. You do not need to say start.' : 'The coordinator plans when you say start.') : 'The coordinator has not planned this project yet.'}</p></section>`;
     else if (showGraph) body += renderGraphSection(tasks, pr.id);
     else {
       const other = [...new Set(tasks.map((x) => x.stage))].filter((s) => s !== 'done' && !ORDER.includes(s));

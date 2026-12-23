@@ -539,7 +539,7 @@ test('board hides list/graph switch for no plan and for one task, and offers it 
 
   const heldPage = await bootPage(t, fakeDaemon({ tasks: [], blocked: true }));
   assert.match(heldPage.doc.getElementById('projects').textContent, /can't start/);
-  assert.match(heldPage.doc.getElementById('main').textContent, /It goes on by itself when this is solved\./);
+  assert.match(heldPage.doc.getElementById('main').textContent, /Nothing can start until this is solved\./);
 
   const oneTaskPage = await bootPage(t, fakeDaemon({ tasks: [makeTask('T1', 'Only task', 'working', 1)] }));
   assert.equal(oneTaskPage.doc.querySelector(`[role="group"][aria-label="${W.group}"]`), null, 'no switch when there is only 1 task');

@@ -639,11 +639,12 @@ func (s *Supervisor) AnswerTapDevice(ctx context.Context, id string, option int,
 		return voice.ToolResult{}, ErrPendingGone
 	}
 
-	if option < 1 || option > len(p.Options) || p.Options[option-1].Meta {
+	at := p.At(option)
+	if at < 0 || p.Options[at].Meta {
 		s.mu.Unlock()
 		return voice.ToolResult{}, fmt.Errorf("%w: %d (the question has %d)", ErrNoSuchOption, option, len(p.Options))
 	}
-	o := p.Options[option-1]
+	o := p.Options[at]
 	s.closeVoiceLocked()
 	zh := s.ceoChineseLocked()
 	s.addInputLocked(&shepherdInput{kind: InputTap, text: o.Label})
@@ -698,7 +699,7 @@ func PendingOptions(p state.PendingAction) []PendingOption {
 		if o.Meta {
 			continue
 		}
-		out = append(out, PendingOption{Index: i + 1, Label: o.Label, Keys: append([]string{}, o.Keys...), Default: o.Default,
+		out = append(out, PendingOption{Index: p.Num(i), Label: o.Label, Keys: append([]string{}, o.Keys...), Default: o.Default,
 			Description: o.Description, Recommended: o.Recommended, Title: o.Title})
 	}
 	return out

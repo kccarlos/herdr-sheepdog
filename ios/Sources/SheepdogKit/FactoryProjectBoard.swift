@@ -101,7 +101,7 @@ public struct FactoryProjectBoard {
     public var emptyTasksHeading: String { "no tasks yet" }
     public var emptyTasksDetail: String {
         guard head.state == .running else { return "The coordinator has not planned this project yet." }
-        if head.blocked == true { return "It goes on by itself when this is solved." }
+        if head.blocked == true { return "Nothing can start until this is solved." }
         // Pressing Start on a plan already was the owner's start.
         return head.plan != nil
             ? "The coordinator plans from your plan. You do not need to say start."

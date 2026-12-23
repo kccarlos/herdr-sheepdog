@@ -45,7 +45,7 @@ export function questionCard(card, { busy = false, at = 0, of = 1, now, here = f
 }
 
 /** The questions behind the first one, small; a tap brings one up. */
-export const otherQuestions = (cards) => cards.map(({ pending: q }) => `<button class="q min" data-pick="${esc(q.id)}">${avatar('b', q.factory ? 'fac' : 'ask')}<span class="grow"><b>${esc(askerOf(q))} asks</b><span class="cut">${esc(askOf(q))}</span></span>${icon('chev')}</button>`).join('');
+export const otherQuestions = (cards) => cards.map(({ pending: q }) => `<button class="q min" data-pick="${esc(q.id)}"${q.pane_id && !q.factory ? ` data-pane="${esc(q.pane_id)}"` : ''}>${avatar('b', q.factory ? 'fac' : 'ask')}<span class="grow"><b>${esc(askerOf(q))} asks</b><span class="cut">${esc(askOf(q))}</span></span>${icon('chev')}</button>`).join('');
 
 const LOOK = { needs_you: ['b', 'ask'], working: ['w', 'work'], done: ['d', 'check'], not_running: ['', 'off'] };
 
