@@ -2146,15 +2146,27 @@ test('the arrows get past two agents that ask, whose rows are drawn anew with th
 
 test('the demo without a key says what to do and offers no call', async (t) => {
   const page = await boot(t, HERE, { questions: 0 });
+  page.net.agents = [{ pane_id: 'p', alias: 'docs', workspace: 'w' }];
+  page.look();
   await page.settled();
   assert.deepEqual([page.els['btn-connect'].hidden, page.els.demo.hidden, page.els['settings-link'].hidden], [false, true, false]);
-  for (const id of ['assistants-link', 'add-menu']) page.doc.getElementById(id).hidden = false; // as in the browser
+  const openings = () => { // of the agent's space and of a new project
+    page.click({ agent: 'p' });
+    const space = !page.els['act-space'].hidden;
+    page.click({ go: 'factory' });
+    const start = /New project/.test(page.els['factory-body'].innerHTML);
+    page.click({ go: 'now' });
+    return [space, start, /Start a project/.test(page.els.rest.innerHTML)];
+  };
+  assert.deepEqual(openings(), [true, true, true]);
+  for (const id of ['assistants-link', 'add-menu', 'factory-link']) page.doc.getElementById(id).hidden = false; // as in the browser
   page.net.app = { demo: true };
   page.net.voice = { mode: 'off' };
   page.look();
   await page.settled();
   assert.deepEqual([page.els['btn-connect'].hidden, page.els.demo.hidden], [true, false]);
-  assert.deepEqual(['settings-link', 'assistants-link', 'add-menu'].map((id) => page.els[id].hidden), [true, true, true], 'the demo has neither Setup nor herdr');
+  assert.deepEqual(['settings-link', 'assistants-link', 'add-menu', 'factory-link'].map((id) => page.els[id].hidden), [true, true, true, true], 'the demo has neither Setup nor herdr');
+  assert.deepEqual(openings(), [false, false, false]);
   assert.match(page.els.demo.innerHTML, /This is a demo/);
   assert.equal(page.els['app-main'].classList.contains('nobody'), true);
   page.click({ agent: 'p' });

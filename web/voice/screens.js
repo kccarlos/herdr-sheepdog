@@ -100,8 +100,8 @@ export function nowList({ app, asked, last, others = '', now, on, host = 'your c
     + section('Needs you', 'needs_you')
     + `<button class="row first" data-go="chat">${avatar('s', 'dog')}<span class="grow"><span class="l1"><b>Conversation</b><time>${last ? esc(last.time || 'now') : ''}</time></span><span class="mu cut">${esc(last ? last.text : nobodyAnswers(app) ? 'What your agents did' : 'Ask what is going on')}</span></span></button>`
     + section('Working', 'working')
-    + h2('Factory') + projects.map(projectRow).join('')
-    + `<button class="row" data-go="factory">${avatar('', 'fac')}<span class="grow"><b class="cut">${app.factory?.length ? 'All projects' : 'Start a project'}</b>${app.factory?.length ? '' : '<span class="mu cut">You give a goal, agents build it</span>'}</span></button>`
+    + (app.demo ? '' : h2('Factory') + projects.map(projectRow).join('')
+    + `<button class="row" data-go="factory">${avatar('', 'fac')}<span class="grow"><b class="cut">${app.factory?.length ? 'All projects' : 'Start a project'}</b>${app.factory?.length ? '' : '<span class="mu cut">You give a goal, agents build it</span>'}</span></button>`)
     + section('Done', 'done') + section('Not running', 'not_running')
     + (empty && !down ? noAgents(app, host, local) : '');
 }

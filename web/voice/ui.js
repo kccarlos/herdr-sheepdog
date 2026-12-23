@@ -261,7 +261,7 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry, pl
     $('text-input').setAttribute('aria-label', asks);
     $('btn-connect').hidden = !state.userDisconnected || typed || strip() !== null || noVoice;
     $('btn-hold').hidden = noVoice;
-    if (state.appState?.demo) for (const id of ['settings-link', 'assistants-link', 'add-menu']) $(id).hidden = true; // the demo has neither Setup nor herdr
+    if (state.appState?.demo) for (const id of ['settings-link', 'assistants-link', 'add-menu', 'factory-link']) $(id).hidden = true; // the demo has neither Setup nor herdr
     $('app-main').classList.toggle('voiceless', noVoice); // no T and M among the keys
     $('app-main').classList.toggle('nobody', (!aim || Boolean(state.appState?.demo)) && nobodyAnswers(state.appState)); // a real agent still takes words
     $('btn-connect').disabled = $('btn-text').disabled = state.offline;

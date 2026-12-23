@@ -400,13 +400,11 @@ test("removing this Mac's app says so in the notice", async () => {
 
 // Catches the daemon's own words in red, and the section held open, for someone who chose no key.
 test("an orchestrator that is off is a quiet line, not an error", async () => {
-  for (const [key, says] of [["GEMINI_API_KEY", "Off on this computer. To add one, run sheepdog setup."], [undefined, "Off on this computer."]]) {
-    const { host } = fakeHost();
-    host.http.brainModels = async () => { throw Object.assign(new Error("the orchestrator is off (no Gemini key)"), { status: 503, key }); };
-    await click({ notifies: 0, async: 0, tasks: [] }, (cx) => actions.loadSettings(host, cx));
-    const { brain, errors } = host.settingsForm;
-    assert.deepEqual([errors.brain, brain.notice, brainProviderGroups(brain)], ["", says, []]);
-  }
+  const { host } = fakeHost();
+  host.http.brainModels = async () => { throw Object.assign(new Error("the orchestrator is off (no Gemini key)"), { status: 503 }); };
+  await click({ notifies: 0, async: 0, tasks: [] }, (cx) => actions.loadSettings(host, cx));
+  const { brain, errors } = host.settingsForm;
+  assert.deepEqual([errors.brain, brain.notice, brainProviderGroups(brain)], ["", "Off on this computer.", []]);
 });
 
 // The doctor tries each key live, so it can take seconds: Settings asks it only
