@@ -5,7 +5,7 @@ import XCTest
 /// the floating capsule's voice menu in portrait, a pane's split and ⋯ menus. Skipped on
 /// iPhone; ios.yml runs these on an iPad simulator. They check what the user
 /// sees (the menu stays open, its item unchanged), not body
-/// counts: see `assertMenuStaysOpen`'s `countsDraws`.
+/// counts: see `assertMenuStaysOpen`.
 final class IPadRenderChurnUITests: UITestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
@@ -71,7 +71,7 @@ final class IPadRenderChurnUITests: UITestCase {
     /// `assertMenuStaysOpen`, and the close tap did not leave the demo.
     private func assertMenu(_ app: XCUIApplication, menu: XCUIElementQuery, item: XCUIElement, probe: String, closeAt: XCUICoordinate,
                             countsRefreshes: Bool = false, expectsRefreshes: Bool = false, line: UInt = #line) {
-        assertMenuStaysOpen(app, menu: menu, item: item, probe: probe, countsDraws: false, countsRefreshes: countsRefreshes,
+        assertMenuStaysOpen(app, menu: menu, item: item, probe: probe, countsRefreshes: countsRefreshes,
                             expectsRefreshes: expectsRefreshes, closeAt: closeAt, line: line)
         XCTAssertTrue(element(app, "demo.header").exists, "\(probe): closing the menu left the demo", line: line)
     }
@@ -82,6 +82,6 @@ final class IPadRenderChurnUITests: UITestCase {
         let app = launchDemo()
         let menu = app.buttons.matching(identifier: "voice.menu")
         XCTAssertTrue(menu.firstMatch.waitForExistence(timeout: 10), "the capsule")
-        assertMenuStaysOpen(app, menu: menu, item: app.buttons["voice.manageComputers"], probe: "voice", countsDraws: false, countsRefreshes: true)
+        assertMenuStaysOpen(app, menu: menu, item: app.buttons["voice.manageComputers"], probe: "voice", countsRefreshes: true)
     }
 }
