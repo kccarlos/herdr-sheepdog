@@ -310,6 +310,8 @@ section.theatre{margin:8px;border-radius:var(--rl);box-shadow:inset 0 0 0 1px va
 .send{display:none}
 /* /lost/ */
 .ph1.top0{padding-top:40px}
+/* /404.html */
+.nf{display:flex;flex-direction:column;align-items:center;padding-top:56px;padding-bottom:88px;text-align:center}.nf img{width:auto;height:168px;margin-bottom:28px}.nf .lead{text-wrap:balance}.nf .acts{justify-content:center}
 .lgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:40px;margin:28px 0 56px}
 .lgrid .tiles{grid-template-columns:minmax(0,1fr)}
 .lgrid .doors{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:14px}

@@ -41,7 +41,7 @@ BASE_URL = changes.SITE
 DEPLOY_FLOOR = "v0.2.26"
 # The four doors: one page each at /start/<machine>/, all from templates/start.html.
 MACHINES = ["mac-app", "mac-terminal", "linux", "server"]
-VARIANTS = MACHINES + ["lost", "factory"]  # the pages a "key.<page>" string may name
+VARIANTS = MACHINES + ["lost", "factory", "notfound"]  # the pages a "key.<page>" string may name
 # "What it works with" on the front page: one row per label (a string), per name (name, tested, icon).
 # Until tested is True the name is quiet and says "soon": to announce one, change only its flag here. The icon is a file in site/static/img/marks;
 # "" shows the name alone, everywhere on the page. Some owners ask for approval: see README.txt there.
@@ -204,7 +204,8 @@ def works(values):
 
 
 def page(lang, name, path, context, preview, extra=None, variant=None):
-    root = "./" + "../" * path.count("/")
+    # GitHub Pages answers any unknown address, at any depth, with /404.html: its links start at the root.
+    root = "/" if name == "notfound" else "./" + "../" * path.count("/")
     values = dict(context, lang=lang, root=root, canonical=BASE_URL + path, head_extra="",
                   css_v=file_hash("site.css"), js_v=file_hash("app.js"))
     texts = for_variant(strings(lang), variant or name)
@@ -212,7 +213,7 @@ def page(lang, name, path, context, preview, extra=None, variant=None):
     values.update(resolve(texts, values))
     values.update(extra(root, values) if extra else {})
     content = values.pop("content", "")  # docs HTML goes in last, so its text is never a template
-    values["robots"] = '<meta name="robots" content="noindex">' if preview else ""
+    values["robots"] = '<meta name="robots" content="noindex">' if preview or name == "notfound" else ""
     if name == "home":
         values["head_extra"] = json_ld(context["tag"], values["description"])
         values.update(works(values))
@@ -599,6 +600,7 @@ def build(out, tag, preview, fetch=None, docs_ref=None):
         for name in ("factory", "lost"):
             paths.append(name + "/")
             write(os.path.join(out, name, "index.html"), page(lang, name, paths[-1], context, preview))
+    write(os.path.join(out, "404.html"), page("en", "notfound", "404.html", context, preview))  # not in paths: no sitemap
     doc_paths, titles = build_docs(out, tag, context, preview, ref, docs)
     paths += doc_paths
     write(os.path.join(out, "changelog", "index.html"), page("en", "changelog", "changelog/", context, preview, changelog_page(released, ids)))
@@ -676,7 +678,8 @@ def check(out, tag, fetch=None):
                 continue
             target, _, frag = link.partition("#")
             target = target.partition("?")[0]
-            dest = os.path.normpath(os.path.join(os.path.dirname(path), target)) if target else path
+            base = out if target.startswith("/") else os.path.dirname(path)
+            dest = os.path.normpath(os.path.join(base, target.lstrip("/"))) if target else path
             if os.path.isdir(dest):
                 dest = os.path.join(dest, "index.html")
             if not os.path.exists(dest):
