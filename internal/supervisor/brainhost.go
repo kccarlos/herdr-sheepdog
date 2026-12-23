@@ -288,6 +288,14 @@ func (h brainHost) AnswerPrompt(ctx context.Context, paneID string, keys []strin
 	if p, has := s.store.Pending(); has && p.PaneID == paneID && p.Promoted {
 		s.dropDismissed(ctx, p) // as on the fast path
 	}
+	// As on the fast path, read the question again before answering it. A pane
+	// the voice is not on is read below, where its question is revived.
+	pending, open := s.store.Pending()
+	if q, ok := h.dialogFor(paneID, pending, open); ok && (isProject || q.ID == pending.ID) {
+		if line, next, _ := s.recheck(ctx, q); line != "" {
+			return "", fmt.Errorf("%w: %s", brain.ErrNotPermitted, strings.TrimSpace(line+" "+next))
+		}
+	}
 	// So is the screen when the question may have to be revived: a slow
 	// herdr must not stall voice events and transitions on s.mu. The
 	// revival re-checks the pane under s.mu.

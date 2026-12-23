@@ -773,7 +773,14 @@ func ActRun(ctx context.Context, client *hc.Client, rec flow.RunRecord, act, msg
 	switch act {
 	case flow.RunActKeys:
 		if keys := flow.ScreenKeys(rec.CLI, rec.Screen); len(keys) > 0 {
-			_, err = client.Keys(ctx, rec.Address, keys...)
+			// Only while the dialog the keys answer is still on the screen.
+			rd, rerr := client.Read(ctx, rec.Address, 200)
+			if rerr != nil {
+				return rerr
+			}
+			if cls, _ := screenClassify(rec.CLI, rd.Text); cls == rec.Screen {
+				_, err = client.Keys(ctx, rec.Address, keys...)
+			}
 		}
 	case flow.RunActSend, flow.RunActSendHeld:
 		if msg != "" {

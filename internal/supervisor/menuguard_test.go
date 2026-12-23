@@ -480,6 +480,7 @@ func TestBareYesNeverAnswersAQuestionThatChanged(t *testing.T) {
 	if !strings.Contains(res.Spoken, "pressed nothing") {
 		t.Errorf("reply = %q", res.Spoken)
 	}
+	h.sup.replies.Wait()
 	if said := strings.Join(h.pushTexts(), " | "); !strings.Contains(said, "the folder other") {
 		t.Errorf("the new question was not read out: %q", said)
 	}
