@@ -179,17 +179,23 @@ final class ActionRunnerTests: XCTestCase {
         XCTAssertFalse(home.actions.isInFlight("utter:home"))
     }
 
+    /// One element for each attempt the daemon holds. Attempts are waited for
+    /// as events, not against a clock: a stall of the main actor at app launch
+    /// once outlasted `eventually`'s 2 s. An action that ends first closes the
+    /// stream, so a lost attempt fails at once.
+    private func attempts(of result: Task<Result<String, Error>, Never>) -> AsyncStream<Void>.AsyncIterator {
+        let arrived = daemon.arrived
+        Task { @MainActor in
+            _ = await result.value
+            arrived.finish()
+        }
+        return daemon.arrivals.makeAsyncIterator()
+    }
+
     func testATimeoutRetriesWithTheSameKeyAndActsOnce() async throws {
         let home = makeModel("home")
         let result = tap(home, "utter:home", .typedLine)
-        // Each attempt is waited for as an event, not against a clock: a stall
-        // of the main actor at app launch once outlasted `eventually`'s 2 s.
-        // An action that ends first closes the stream, so a lost retry fails.
-        let ended = Task { @MainActor in
-            _ = await result.value
-            daemon.arrived.finish()
-        }
-        var calls = daemon.arrivals.makeAsyncIterator()
+        var calls = attempts(of: result)
         guard await calls.next() != nil else { return XCTFail("no first attempt: \(await result.value)") }
         clock.advance(ActionRunner.Kind.typedLine.timeout)
         guard await calls.next() != nil else { return XCTFail("no retry: \(await result.value)") }
@@ -201,7 +207,6 @@ final class ActionRunnerTests: XCTestCase {
         _ = try await result.value.get()
         XCTAssertEqual(daemon.effects.count, 1, "the daemon acted once")
         XCTAssertEqual(home.actions.retries, 1)
-        await ended.value
     }
 
     func testATimeoutTwiceSaysTakingLongerThanUsual() async {
@@ -211,9 +216,10 @@ final class ActionRunnerTests: XCTestCase {
         // Keep this test about the runner's slow-answer words: the real
         // typed-turn timeout is longer than the link's quiet period.
         let result = tap(home, "utter:home", .init(timeout: 10, keyed: true))
-        await eventually("first attempt") { daemon.pending.count == 1 }
+        var calls = attempts(of: result)
+        guard await calls.next() != nil else { return XCTFail("no first attempt: \(await result.value)") }
         clock.advance(10)
-        await eventually("the retry") { daemon.made.count == 2 }
+        guard await calls.next() != nil else { return XCTFail("no retry: \(await result.value)") }
         clock.advance(10)
         guard case let .failure(error) = await result.value else { return XCTFail("it succeeded") }
         let failure = home.failure(error)
@@ -236,9 +242,10 @@ final class ActionRunnerTests: XCTestCase {
     func testAnAnswerRetriesWithoutAKey() async throws {
         let home = makeModel("home", keys: false)
         let result = tap(home, ActionRunner.Key.answer("home", "q1"), .answer)
-        await eventually("first attempt") { daemon.pending.count == 1 }
+        var calls = attempts(of: result)
+        guard await calls.next() != nil else { return XCTFail("no first attempt: \(await result.value)") }
         clock.advance(ActionRunner.Kind.answer.timeout)
-        await eventually("the retry") { daemon.made.count == 2 && daemon.pending.count == 1 }
+        guard await calls.next() != nil else { return XCTFail("no retry: \(await result.value)") }
         XCTAssertEqual(daemon.made.map(\.key), [nil, nil], "answers are idempotent by question, no key")
         daemon.resolve()
         _ = try await result.value.get()
