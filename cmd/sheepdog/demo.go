@@ -27,7 +27,7 @@ func printDemoUsage(w io.Writer) {
 	fprintln(w, "usage: sheepdog demo [flags]")
 	fprintln(w, "")
 	fprintln(w, "Try sheepdog without herdr: a daemon with three scripted workers (docs finishes,")
-	fprintln(w, "tests asks to run the test suite and then fails, refactor finishes later). Open")
+	fprintln(w, "tests asks to run the test suite, which then fails, refactor finishes later). Open")
 	fprintln(w, "the printed /voice page and answer the question on its card.")
 	fprintln(w, "")
 	fprintln(w, "No key is needed: without a voice key the voice and the orchestrator are off,")
@@ -179,7 +179,7 @@ func startDemo(ctx context.Context, cfg config.Config, port int, dir string, log
 	o := bench.DaemonOptions{
 		Config: cfg, Port: port, Dir: dir,
 		BrainProvider: cfg.Brain.Provider, BrainModel: cfg.Brain.Model,
-		Querier: world.Querier{Agents: sc.Agents}, Log: log,
+		Querier: world.Querier{Agents: sc.Agents}, Version: version, Log: log,
 	}
 	opened := make(chan struct{})
 	if !hasVoiceKey(cfg) {

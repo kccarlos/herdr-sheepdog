@@ -228,7 +228,7 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry, pl
     toEnd();
     const fresh = put($('rest'), () => {
       read = read.length ? read : rows();
-      return state.offline && !app ? '' : nowList({ app, host: state.host || undefined, local: !$('settings-link').hidden, asked: all.map((c) => c.pending), last: read.filter((r) => r.k !== 'day').at(-1), others: (wide.matches ? otherQuestions(list.filter((c) => c.phase === 'open')) : '') + (plans()?.rows() || ''), on: agent.id() }) + addVoice.line(app, all, { local: !$('settings-link').hidden, host: state.host || 'your computer' }) + (plans()?.invite() || '');
+      return state.offline && !app ? '' : nowList({ app, host: state.host || undefined, local: !$('settings-link').hidden, asked: all.map((c) => c.pending), last: read.filter((r) => r.k !== 'day').at(-1), others: (wide.matches ? otherQuestions(list.filter((c) => c.phase === 'open')) : '') + (plans()?.rows() || ''), on: agent.id() }) + (addVoice.line(app, all, { local: !$('settings-link').hidden, host: state.host || 'your computer' }) || plans()?.invite() || ''); // one offer at a time
     });
     factory.paint();
     settings.paint();
@@ -260,6 +260,8 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry, pl
     $('text-input').placeholder = state.offline ? 'Waiting for ' + host : asks;
     $('text-input').setAttribute('aria-label', asks);
     $('btn-connect').hidden = !state.userDisconnected || typed || strip() !== null || noVoice;
+    $('btn-hold').hidden = noVoice;
+    if (state.appState?.demo) for (const id of ['settings-link', 'assistants-link', 'add-menu']) $(id).hidden = true; // the demo has neither Setup nor herdr
     $('app-main').classList.toggle('voiceless', noVoice); // no T and M among the keys
     $('app-main').classList.toggle('nobody', (!aim || Boolean(state.appState?.demo)) && nobodyAnswers(state.appState)); // a real agent still takes words
     $('btn-connect').disabled = $('btn-text').disabled = state.offline;

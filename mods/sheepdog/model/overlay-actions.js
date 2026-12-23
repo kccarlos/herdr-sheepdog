@@ -66,7 +66,9 @@ export function loadSettings(host, cx) {
       http.recentEvents("voice.billed_seconds"),
     ]);
     let form = host.settingsForm;
-    for (const [part, result] of [["state", state], ["voice", voice], ["brain", brain], ["settings", settings], ["devices", devices], ["setup", setup]]) {
+    // Off is a normal state, not a failure; the key it lacks is added in setup.
+    const off = brain.reason?.status === 503 && { providers: [], notice: `Off on this computer.${brain.reason.key ? " To add one, run sheepdog setup." : ""}` };
+    for (const [part, result] of [["state", state], ["voice", voice], ["brain", off ? { status: "fulfilled", value: off } : brain], ["settings", settings], ["devices", devices], ["setup", setup]]) {
       form = result.status === "fulfilled" ? settingsLoaded(form, part, result.value) : settingsFailed(form, part, words(result.reason));
     }
     const use = [stats, billed].find((r) => r.status === "rejected");

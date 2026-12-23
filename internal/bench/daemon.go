@@ -51,6 +51,8 @@ type DaemonOptions struct {
 	Querier supervisor.Querier
 	// DemoOpened is app.Options.DemoOpened.
 	DemoOpened func()
+	// Version is what the daemon says it is (default "bench").
+	Version string
 	// Log receives the daemon's one-line warnings.
 	Log io.Writer
 }
@@ -114,7 +116,7 @@ func StartDaemon(ctx context.Context, o DaemonOptions) (*Daemon, error) {
 	}
 	opts := app.Options{
 		Voice: orStr(o.Voice, app.VoiceGemini), Herdr: app.HerdrMock, Brain: orStr(o.Brain, app.BrainOn),
-		CLI: app.CLIOff, Querier: o.Querier, DemoOpened: o.DemoOpened, Port: o.Port, Version: "bench", Stderr: stderr,
+		CLI: app.CLIOff, Querier: o.Querier, DemoOpened: o.DemoOpened, Port: o.Port, Version: orStr(o.Version, "bench"), Stderr: stderr,
 	}
 	a, err := app.Build(cfg, opts)
 	if err != nil {
