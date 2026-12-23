@@ -106,7 +106,7 @@ struct PermissionPrimerView: View {
     /// What a notification looks like.
     private var sample: some View {
         HStack(alignment: .top, spacing: 10) {
-            Image("LaunchLogo")
+            Image("LaunchMark")
                 .resizable()
                 .frame(width: 34, height: 34)
                 .clipShape(RoundedRectangle(cornerRadius: 8))

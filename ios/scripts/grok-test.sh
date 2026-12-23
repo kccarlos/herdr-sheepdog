@@ -328,7 +328,7 @@ run() { # run <ref> <job>: the job itself; its output is the job's log
   rm -f "$CI"/dd/Build/Products/*.xctestrun
   xcodebuild build-for-testing -project Sheepdog.xcodeproj -scheme Sheepdog -configuration Debug \
     -destination 'generic/platform=iOS Simulator' -derivedDataPath "$CI/dd" -clonedSourcePackagesDirPath "$CI/spm" \
-    -disableAutomaticPackageResolution -skipPackagePluginValidation ARCHS=arm64 COMPILER_INDEX_STORE_ENABLE=NO \
+    -disableAutomaticPackageResolution -skipPackagePluginValidation ARCHS=arm64 COMPILER_INDEX_STORE_ENABLE=NO ENABLE_DEBUG_DYLIB=NO \
     > "$RESULTS/build.log" 2>&1 || { grep error: "$RESULTS/build.log" | sort -u | head; stop "the app does not build"; }
   mark "built, $(grep -c '^SwiftCompile ' "$RESULTS/build.log") Swift compile steps"
   # A boot can end without an error and leave the simulator shut down; xcodebuild would then boot it under the tests.

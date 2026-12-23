@@ -91,6 +91,14 @@ stops the others.
   Activity behind, and the system launched the app in the background to end it.
   That is why a debug build with any `-sheepdog…` argument starts no Live
   Activity.
+- **"extract.actionsdata … no such file" and "no Siri model":** the build left the
+  App Intents metadata out, with only "warning: Metadata extraction skipped, no
+  AppIntents.framework dependency found" in `build.log`. A Debug target with a
+  debug dylib links `X.debug.dylib` and `__preview.dylib` side by side, and both
+  write `X_dependency_info.dat`, which the extraction reads; when the preview one
+  is last, AppIntents is not in it. CI builds with `ENABLE_DEBUG_DYLIB=NO`. A
+  local Debug build can still hit it. A Release archive (TestFlight) has one link
+  for each target.
 
 ## Test gates
 
@@ -112,6 +120,8 @@ your committed changes with `python3 scripts/testgate.py waits origin/main` (or
   clear it.
 - An app launch that timed out before any test code ran is the runner's fault and
   only a warning.
+- A test that failed and never passed in a later try (its retry was skipped) fails
+  its test job (`ci-xctest.sh`), although xcodebuild calls such a run succeeded.
 - `IOS_RETRY_GATE: all` in `ios.yml` would fail every retry pass. `changed` is
   temporary, until the known flaky tests are fixed.
 - Every marker a PR adds is listed in the job summary, so no exemption is silent.

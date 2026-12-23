@@ -258,6 +258,21 @@ test('a plan that arrives is read at once', async (t) => {
   assert.equal(reads(), before + 1);
 });
 
+test('after the first answer only the voice line asks; the invitation waits until it is answered', async (t) => {
+  const page = await boot(t, HERE, { questions: 0, stored: { 'sheepdog.addVoice': 'show' } });
+  page.net.app = { mcp_invite: true, agents: [{ name: 'a', state: 'idle', last_result: {} }] };
+  page.net.voice = { mode: 'off', no_voice: true };
+  page.net.plans = [];
+  page.look();
+  page.net.EventSource.on.open();
+  await page.settled();
+  const offers = () => [/Add a voice/, /Add Sheepdog to/].map((x) => x.test(page.els.rest.innerHTML));
+  assert.deepEqual(offers(), [true, false]);
+  page.els.rest.on.click({ target: { closest: (s) => (s === '[data-addvoice]' ? {} : null) } });
+  await page.settled();
+  assert.deepEqual(offers(), [false, true]);
+});
+
 test('waiting plans and the invitation are on the first screen; an open plan ends with the pairing and holds back a reload', async (t) => {
   const page = await boot(t, HERE, { questions: 0 });
   const again = async () => { page.look(); page.net.EventSource.on.open(); await page.settled(); };
@@ -1938,7 +1953,7 @@ test('the field shows only while someone answers it: the orchestrator, or the ag
     page.net.app = app;
     page.look();
     await page.settled();
-    assert.deepEqual([!page.els['app-main'].classList.contains('nobody'), !page.els['btn-connect'].hidden, !page.els['app-main'].classList.contains('voiceless')], [field, talk, talk], JSON.stringify([voice, app]));
+    assert.deepEqual([!page.els['app-main'].classList.contains('nobody'), !page.els['btn-connect'].hidden, !page.els['btn-hold'].hidden, !page.els['app-main'].classList.contains('voiceless')], [field, talk, talk, talk], JSON.stringify([voice, app]));
   }
   page.click({ agent: 'p' });
   assert.equal(page.els['app-main'].classList.contains('nobody'), false);
@@ -2131,13 +2146,27 @@ test('the arrows get past two agents that ask, whose rows are drawn anew with th
 
 test('the demo without a key says what to do and offers no call', async (t) => {
   const page = await boot(t, HERE, { questions: 0 });
+  page.net.agents = [{ pane_id: 'p', alias: 'docs', workspace: 'w' }];
+  page.look();
   await page.settled();
-  assert.deepEqual([page.els['btn-connect'].hidden, page.els.demo.hidden], [false, true]);
+  assert.deepEqual([page.els['btn-connect'].hidden, page.els.demo.hidden, page.els['settings-link'].hidden], [false, true, false]);
+  const openings = () => { // of the agent's space and of a new project
+    page.click({ agent: 'p' });
+    const space = !page.els['act-space'].hidden;
+    page.click({ go: 'factory' });
+    const start = /New project/.test(page.els['factory-body'].innerHTML);
+    page.click({ go: 'now' });
+    return [space, start, /Start a project/.test(page.els.rest.innerHTML)];
+  };
+  assert.deepEqual(openings(), [true, true, true]);
+  for (const id of ['assistants-link', 'add-menu', 'factory-link']) page.doc.getElementById(id).hidden = false; // as in the browser
   page.net.app = { demo: true };
   page.net.voice = { mode: 'off' };
   page.look();
   await page.settled();
   assert.deepEqual([page.els['btn-connect'].hidden, page.els.demo.hidden], [true, false]);
+  assert.deepEqual(['settings-link', 'assistants-link', 'add-menu', 'factory-link'].map((id) => page.els[id].hidden), [true, true, true, true], 'the demo has neither Setup nor herdr');
+  assert.deepEqual(openings(), [false, false, false]);
   assert.match(page.els.demo.innerHTML, /This is a demo/);
   assert.equal(page.els['app-main'].classList.contains('nobody'), true);
   page.click({ agent: 'p' });

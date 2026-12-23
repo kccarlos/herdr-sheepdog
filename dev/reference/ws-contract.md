@@ -2193,8 +2193,8 @@ that expires, or that is sent again while it waits, sends none.
 ## Demo
 
 `GET /api/state` has `demo: true` in `sheepdog demo` without a voice key, and only there: `/voice`
-then says which card to tap, and has no Talk button, no text field and no invitation to connect an
-assistant. The scripted agents begin at the first `GET /voice` or `GET /voice/`.
+then says which card to tap, and has no Talk button, no text field, no invitation to connect an
+assistant, and no way to Setup, to herdr's spaces or to a new factory project. The scripted agents begin at the first `GET /voice` or `GET /voice/`.
 
 ## Assistants
 

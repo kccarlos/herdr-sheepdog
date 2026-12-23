@@ -318,6 +318,28 @@ test('the computer itself has nothing to unpair and is not sent to itself for Se
   assert.match(page(false), /data-act="unpair".*Open Setup on home/);
 });
 
+test('a voice and an orchestrator that are off are no failure: a quiet line, and Setup only when it can add one', async (t) => {
+  const page = await open(t, { 'GET /api/voice/providers?refresh=1': [200, { provider: 'off', providers: [] }], 'GET /api/brain/models': [503, { error: 'the orchestrator is off (no Gemini key)', key: 'GEMINI_API_KEY' }] });
+  const says = (voice, more) => { page.state.appState = { version: 'v1', voice, ...more }; page.ui.paint(); return [...page.body.innerHTML.matchAll(/Off (?:on|in)[^<]*/g)].map((m) => m[0]); };
+  const add = 'Off on this computer. To add one, open Setup on home.';
+  assert.deepEqual(says({ mode: 'off', no_voice: true }), [add, add]);
+  assert.doesNotMatch(page.body.innerHTML, /class="bad|Try again|orchestrator is off/);
+  assert.deepEqual(says({ mode: 'off' }), ['Off on this computer.', add], 'off for this run only');
+  assert.deepEqual(says({ mode: 'off' }, { demo: true }), ['Off in the demo.', 'Off in the demo.']);
+  page.answers['GET /api/brain/models'] = [500, { error: 'broken' }];
+  page.press('read', 0, 'brain');
+  await page.settled();
+  assert.match(page.body.innerHTML, /class="bad">broken.*Try again/, 'a failure still says so');
+});
+
+test('the demo shows no part of Settings that needs herdr or Setup', async (t) => {
+  const page = await open(t, { 'GET /api/spaces': [502, { error: 'herdr: cannot start agents here' }] });
+  assert.match(page.body.innerHTML, /Notifications by space.*cannot start agents here.*Keys and other devices/);
+  page.state.appState = { version: 'v1', demo: true };
+  page.ui.paint();
+  assert.doesNotMatch(page.body.innerHTML, /by space|cannot start|Keys and other|Setup/);
+});
+
 test('an update is started once, and says Installing until the computer says how it stands', async (t) => {
   const page = await open(t, { 'POST /api/update': [202, { state: 'installing' }] });
   const update = { current: 'v1', latest: 'v2', available: true, can_install: true };

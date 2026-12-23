@@ -764,15 +764,16 @@ func (sw *Switcher) cur() Session {
 	return sw.inner
 }
 
-// errNotStarted is returned by the forwarding methods before Start.
-var errNotStarted = errors.New("voice: not started")
+// ErrNotStarted is returned by the forwarding methods before Start: there is
+// no voice yet (none is chosen, or its key is missing).
+var ErrNotStarted = errors.New("voice: not started")
 
 // SendAudio implements Session.
 func (sw *Switcher) SendAudio(pcm16 []byte) error {
 	if s := sw.cur(); s != nil {
 		return s.SendAudio(pcm16)
 	}
-	return errNotStarted
+	return ErrNotStarted
 }
 
 // SendText implements Session.
@@ -780,7 +781,7 @@ func (sw *Switcher) SendText(text string) error {
 	if s := sw.cur(); s != nil {
 		return s.SendText(text)
 	}
-	return errNotStarted
+	return ErrNotStarted
 }
 
 // Push implements Session.
@@ -788,7 +789,7 @@ func (sw *Switcher) Push(text string, u Urgency) error {
 	if s := sw.cur(); s != nil {
 		return s.Push(text, u)
 	}
-	return errNotStarted
+	return ErrNotStarted
 }
 
 // PushTagged forwards a tagged push (supervisor.TagPusher) when the
@@ -796,7 +797,7 @@ func (sw *Switcher) Push(text string, u Urgency) error {
 func (sw *Switcher) PushTagged(text string, u Urgency, tags map[string]any) error {
 	s := sw.cur()
 	if s == nil {
-		return errNotStarted
+		return ErrNotStarted
 	}
 	if tp, ok := s.(interface {
 		PushTagged(string, Urgency, map[string]any) error

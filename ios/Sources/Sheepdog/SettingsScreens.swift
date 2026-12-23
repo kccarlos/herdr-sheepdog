@@ -450,6 +450,8 @@ struct DiagnosticsView: View {
 struct AboutView: View {
     @EnvironmentObject private var model: SessionViewModel
     @State private var confirmClear = false
+    /// The wordmark at the size of a title3 name (20 pt type, 1.26 of it high), growing with Dynamic Type.
+    @ScaledMetric(relativeTo: .title3) private var wordmarkHeight = 25.2
 
     var body: some View {
         Form {
@@ -460,16 +462,25 @@ struct AboutView: View {
                         .scaledToFit()
                         .frame(width: 96, height: 96)
                         .accessibilityHidden(true)
-                    Text("sheepdog for herdr")
-                        .font(.title3.weight(.semibold))
-                        .fontDesign(.rounded)
+                    VStack(spacing: 2) {
+                        Image(decorative: "Wordmark")
+                            .resizable()
+                            .scaledToFit()
+                            .frame(height: wordmarkHeight)
+                            .foregroundStyle(Theme.ink)
+                        Text("for herdr")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
                     Text(Bundle.appVersion)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity)
                 .listRowBackground(Color.clear)
-                .accessibilityElement(children: .combine)
+                // The name is a picture, so the header says it, once.
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Sheepdog for herdr, \(Bundle.appVersion)")
                 .accessibilityIdentifier("about.header")
             }
 
