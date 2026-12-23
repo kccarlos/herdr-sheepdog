@@ -27,10 +27,12 @@ let openaiValid = false; // the typed OpenAI key checked out
 let anthropicValid = false; // the typed Anthropic key checked out
 const chosen = {}; // the model and voice picked per family (gemini, openai)
 const voiceLists = {}; // the last model list per card and key
-const open = { models: false, phone: false, checks: false, assistants: false }; // the rows that are open: only a press, or a new problem, changes one
-let voiceProblem = false; // the voice has a problem now
-let autoOpened = false; // Models opened by itself for it, and nobody used the form yet
-let saving = false; // a save runs: Models stays open, Cancel is off
+const FLOWS = ['models', 'phone', 'assistants']; // the rows with steps: an open one has the page for itself, and its name is the address's #
+const asked = () => FLOWS.find((name) => location.hash === '#' + name) || '';
+let shown = asked(); // the flow on screen; '': the list
+let entered = false; // a flow that the address asked for got its first data
+let checksOpen = false; // Checks has no steps: it opens in the list, by a press or a new problem
+let saving = false; // a save runs: Models stays open, All settings is off
 let probeSeq = 0; // the form was built anew or has another preset: an old test's answer is dropped
 const stops = {}; // ends the running key check, per kind
 let devices = 0; // paired devices
@@ -106,8 +108,8 @@ function render() {
   $('vertex-saved').textContent = note;
   $('vertex-saved').classList.toggle('hidden', !note);
   // A form on screen stays as it is when the daemon restarts.
-  const shown = open.models || $('models-form').parentElement === $('form-first');
-  if (renderedBoot === null || (renderedBoot !== s.boot && !saving && !shown)) buildForm(s);
+  const inUse = shown === 'models' || $('models-form').parentElement === $('form-first');
+  if (renderedBoot === null || (renderedBoot !== s.boot && !saving && !inUse)) buildForm(s);
   for (const kind of Object.keys(KEYS)) showKey(kind);
 
   $('data-note').textContent = s.start.data_note;
@@ -122,8 +124,7 @@ function render() {
   $('shell-on').checked = sh.checked;
   if (!$('shell-on').disabled) $('shell-note').textContent = sh.note;
   renderPair();
-  loadDevices();
-  Promise.all([loadClaudeCode(s.boot), assistants.load(s.boot)]).then(fromLink);
+  Promise.all([loadDevices(), loadClaudeCode(s.boot), assistants.load(s.boot)]).then(settled);
 
   $('save-service').classList.toggle('hidden', !s.service.supported || s.service.installed);
   if (s.demo) renderDemo(s.demo);
@@ -136,12 +137,44 @@ async function loadClaudeCode(boot) {
   renderRows();
 }
 
-// fromLink opens the row that the web app's link asks for, /setup#assistants, once.
-function fromLink() {
-  if (location.hash !== '#assistants' || $('row-assistants').classList.contains('hidden')) return;
-  history.replaceState(null, '', location.pathname);
-  if (!open.assistants) toggleRow('assistants');
-  $('row-assistants').scrollIntoView();
+// settled runs when all of the page's data is there: a flow with nothing to show goes back to the list.
+function settled() {
+  if (!entered) {
+    entered = true;
+    if (shown === 'assistants') enterAssistants();
+    renderRows();
+  }
+  const can = { models: !state.voice.setup_needed, phone: state.phone.enabled || devices, assistants: !$('row-assistants').classList.contains('hidden') };
+  if (shown && !saving && !can[shown]) go('');
+}
+
+function enterAssistants() {
+  assistants.enter();
+  $('cc-box').open = $('claude-web').classList.contains('hidden'); // alone in the row
+}
+
+// go shows one flow alone, or the list. A flow is one step in the browser's history, so Back ends it too.
+function go(name) {
+  if (name === shown) return;
+  if (name) history.pushState({ flow: true }, '', '#' + name);
+  else if (history.state && history.state.flow) history.back();
+  else history.replaceState(null, '', location.pathname);
+  view(name);
+}
+
+function view(name) {
+  const was = shown;
+  if (name === was) return;
+  shown = name;
+  if (!state) return;
+  if (was === 'models') buildForm(state); // not saved: back to what is
+  if (name === 'assistants') enterAssistants();
+  if (name === 'phone') codeDrawn = '';
+  render();
+  if (name) {
+    $('title').focus({ preventScroll: true });
+    window.scrollTo(0, 0);
+  } else $([was + '-show', was + '-enable'].find((id) => $(id) && !$(id).classList.contains('hidden')) || 'title').focus();
 }
 
 // buildForm makes the Models form anew from what is saved: every choice and
@@ -187,15 +220,10 @@ function renderRows() {
   const first = s.voice.setup_needed;
   const t = title(s);
   const running = !first && !t.bad;
-  // A new voice problem opens Models; when it is over, a form nobody used closes.
-  if (t.bad && !voiceProblem && !open.models) open.models = autoOpened = true;
-  if (running && autoOpened && !saving && !$('models-form').contains(document.activeElement)) open.models = autoOpened = false;
-  voiceProblem = !!t.bad;
-  setText($('title'), t.line);
-  setText($('title-bad'), t.bad || '');
   // Talk to it stays for an account problem: the next session shows that it is over.
   $('talk-box').classList.toggle('hidden', first || !!s.voice.problem);
-  $('talk').classList.toggle('primary', running && !open.models);
+  $('talk').classList.toggle('primary', running);
+  $('models-show').classList.toggle('primary', !!t.bad);
   setText($('talk'), s.voice.no_voice ? 'Open Sheepdog' : 'Talk to it');
   const n = talkNote(s.herdr, !!s.demo && !s.demo.running && (s.voice.status === 'connected' || s.keys.gemini), s.voice.no_voice);
   setText($('talk-note'), n.line);
@@ -205,48 +233,43 @@ function renderRows() {
   if ($('models-form').parentElement !== home) home.append($('models-form'));
 
   const rows = assistants.inUse() || showRows(s, devices);
-  $('rows').classList.toggle('hidden', !rows);
+  $('rows').classList.toggle('hidden', !rows && !shown);
   if (rows && !checksAsked) runChecks();
-  setRow('models', { ...modelsRow(s), ...(open.models && { note: '' }) }); // open: the choices say it
+  setRow('models', { ...modelsRow(s), ...(shown === 'models' && { note: '' }) }); // open: the choices say it
   setRow('phone', phoneRow(s.phone, devices));
   if (!$('save-service').disabled) setRow('login', (!s.service.installed && loginFailed) || loginRow(s.service));
   renderChecks();
   const a = assistants.row();
   $('row-assistants').classList.toggle('hidden', !claudeBoot && !a);
-  $('claude-code').classList.toggle('hidden', !claudeBoot);
+  $('claude-code').classList.toggle('hidden', !claudeBoot || (!!a && a.waits)); // away while another one is being connected
   $('claude-web').classList.toggle('hidden', !a || !!a.code); // no gateway, or its list is damaged
-  setText($('h-assistants'), a ? 'AI personal assistants' : 'Claude Code');
-  setText($('assistants-what'), a ? a.what || '' : 'Add Sheepdog to Claude Code. It can check on your herdr agents, and hand over the ideas you work out together.');
-  setRow('assistants', a || {});
-  for (const name of Object.keys(open)) {
-    const b = $(name + '-show');
-    setText(b, name === 'models' ? (open.models ? 'Cancel' : 'Change') : (open[name] ? 'Close' : 'Show'));
-    b.setAttribute('aria-expanded', String(open[name]));
-    $(name + '-body').classList.toggle('hidden', !open[name]);
+  setText($('h-assistants'), a || !entered ? 'AI personal assistants' : 'Claude Code');
+  setText($('assistants-what'), a || !entered ? (a && a.what) || '' : 'Add Sheepdog to Claude Code. It can check on your herdr agents, and hand over the ideas you work out together.');
+  setRow('assistants', { ...a, ...(shown && { note: '' }) }); // open: the steps say it
+  setText($('assistants-show'), a && a.waits ? 'Continue' : 'Show');
+  for (const name of FLOWS) {
+    $(name + '-body').classList.toggle('hidden', shown !== name);
+    $('row-' + name).classList.toggle('on', shown === name);
   }
+  setText($('checks-show'), checksOpen ? 'Close' : 'Show');
+  $('checks-show').setAttribute('aria-expanded', String(checksOpen));
+  $('checks-body').classList.toggle('hidden', !checksOpen);
+  // An open flow has the title, and of the voice's problem only what stops it.
+  $('main').classList.toggle('one', !!shown);
+  $('back').classList.toggle('hidden', !shown);
+  $('back').disabled = saving;
+  setText($('title'), shown ? $('h-' + shown).textContent : t.line);
+  setText($('title-bad'), (!shown || shown === 'models') && t.bad ? t.bad : '');
   $('models-show').classList.toggle('hidden', first);
-  $('models-show').disabled = saving;
   setText($('save-models'), first ? 'Start' : 'Save');
   $('phone-show').classList.toggle('hidden', !s.phone.enabled && !devices);
   // A pairing code is made only for an open Phone row, and drawn again when
   // the computer's addresses change.
   const drawn = JSON.stringify([s.boot, s.phone.addresses, s.phone.tailscale_name]);
-  if (open.phone && s.phone.enabled && codeDrawn !== drawn) {
+  if (shown === 'phone' && s.phone.enabled && codeDrawn !== drawn) {
     codeDrawn = drawn;
     showCode(false);
   }
-}
-
-function toggleRow(name) {
-  open[name] = !open[name];
-  if (name === 'assistants') {
-    assistants.reset();
-    $('cc-box').open = $('claude-web').classList.contains('hidden'); // alone in the row
-  }
-  if (name === 'models') autoOpened = false;
-  if (name === 'phone') codeDrawn = '';
-  if (name === 'models' && !open.models) buildForm(state); // Cancel: back to what is saved
-  render();
 }
 
 function clearKeys() {
@@ -780,11 +803,11 @@ async function saveModels() {
     await new Promise((res) => setTimeout(res, 500));
     await loadState();
   }
-  // Models closes, or opens again by itself for a problem.
-  saving = open.models = autoOpened = voiceProblem = false;
-  renderedBoot = null;
-  render();
-  $('title').focus();
+  saving = false;
+  const changedHere = shown === 'models';
+  if (changedHere) go(''); // to its row
+  else { renderedBoot = null; render(); }
+  if (!changedHere || title(state).bad) $('title').focus();
   runChecks();
 }
 
@@ -793,7 +816,7 @@ async function runChecks() {
   checks = undefined;
   renderRows();
   checks = await api('checks').catch(() => null);
-  if (checksRow(checks, state).open) open.checks = true;
+  if (checksRow(checks, state).open) checksOpen = true;
   renderRows();
 }
 
@@ -873,9 +896,8 @@ async function setPhone(enable) {
   const back = await waitForReload(old, 20000);
   const text = phoneSaved(enable, back, state.phone);
   msgEl.textContent = text;
-  open.phone = state.phone.enabled;
   render();
-  $(state.phone.enabled ? 'phone-show' : 'phone-enable').focus();
+  if (!state.phone.enabled) { if (shown === 'phone') go(''); } else if (!shown) go('phone'); else if (shown === 'phone') $('title').focus();
 }
 
 // The one-time pairing code: GET /api/pair says when it expires, the QR
@@ -946,7 +968,7 @@ async function loadDevices() {
   if (!r || !Array.isArray(r.devices)) return;
   if (code.code_id && r.paired && r.paired.code_id === code.code_id) code.by = r.paired.device_id; // kept: the daemon tells only the last code used
   listed = r.devices;
-  if (open.phone && code.by && !cameIn()) await showCode(false); // it was removed, and its code is spent
+  if (shown === 'phone' && code.by && !cameIn()) await showCode(false); // it was removed, and its code is spent
   renderPair();
   if (devices !== r.devices.length) { devices = r.devices.length; renderRows(); }
   const list = $('devices');
@@ -1138,10 +1160,15 @@ function init() {
   $('save-models').addEventListener('click', saveModels);
   $('models-form').addEventListener('keydown', (e) => { if (e.key === 'Enter' && /-key$/.test(e.target.id)) $('save-models').click(); });
   for (const kind of Object.keys(KEYS)) $(kind + '-replace').addEventListener('click', () => openKey(kind));
-  for (const type of ['input', 'change']) $('models-form').addEventListener(type, () => { autoOpened = false; }); // used: it stays open
   $('run-checks').addEventListener('click', runChecks);
   claudeCode = mountClaudeCode($('claude-code'));
-  for (const name of Object.keys(open)) $(name + '-show').addEventListener('click', () => toggleRow(name));
+  for (const name of FLOWS) $(name + '-show').addEventListener('click', () => go(name));
+  $('checks-show').addEventListener('click', () => { checksOpen = !checksOpen; renderRows(); });
+  $('back').addEventListener('click', () => go(''));
+  window.addEventListener('popstate', () => {
+    if (saving && shown === 'models') history.pushState({ flow: true }, '', '#models'); // as All settings: off until the save is over
+    else view(asked());
+  });
   $('save-service').addEventListener('click', saveService);
   assistants = mountAssistants($('claude-web'), { changed: renderRows });
   $('phone-enable').addEventListener('click', () => setPhone(true));

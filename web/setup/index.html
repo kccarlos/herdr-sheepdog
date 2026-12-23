@@ -18,9 +18,10 @@
   <h1><span class="logo" aria-hidden="true"></span><span class="wordmark">sheepdog</span> <span class="page-name">setup</span></h1>
 </header>
 
-<main>
+<main id="main">
   <p id="offline" class="error hidden" role="alert">sheepdog is not answering. If it is restarting, this page reconnects by itself; otherwise run <code>sheepdog setup</code> again.</p>
 
+  <button id="back" class="link hidden"><span aria-hidden="true">‹</span> All settings</button>
   <h2 id="title" tabindex="-1" aria-live="polite">Set up Sheepdog</h2>
   <p id="title-bad" class="fail"></p>
   <div id="talk-box" class="hidden">
@@ -195,16 +196,16 @@
   </div>
 
   <div class="rows hidden" id="rows">
-  <section class="srow" aria-labelledby="h-models">
+  <section class="srow" id="row-models" aria-labelledby="h-models">
     <h3 id="h-models">Models</h3>
     <div class="say"><p id="models-line"></p><p class="small"><span id="models-bad" class="fail" role="status"></span> <span id="models-note" class="muted"></span></p></div>
-    <button id="models-show" aria-describedby="h-models"></button>
+    <button id="models-show" aria-describedby="h-models models-line">Change</button>
     <div id="models-body" class="body"></div>
   </section>
   <section class="srow" id="row-phone" aria-labelledby="h-phone">
     <h3 id="h-phone">Phone</h3>
     <div class="say"><p id="phone-line"></p><p id="phone-note" class="small muted"></p><p id="phone-msg" class="small" aria-live="polite"></p></div>
-    <button id="phone-show" aria-describedby="h-phone"></button>
+    <button id="phone-show" aria-describedby="h-phone phone-line">Show</button>
     <button id="phone-enable" aria-describedby="h-phone">Turn on</button>
     <div id="phone-body" class="body">
     <div id="phone-on">
@@ -268,7 +269,7 @@
   <section class="srow hidden" id="row-assistants" aria-labelledby="h-assistants">
     <h3 id="h-assistants">AI personal assistants</h3>
     <div class="say"><p id="assistants-what"></p><p id="assistants-line" aria-live="polite"></p><p class="small"><span id="assistants-bad" class="fail" role="status"></span> <span id="assistants-note" class="muted"></span> <code id="assistants-code"></code></p></div>
-    <button id="assistants-show" aria-describedby="h-assistants"></button>
+    <button id="assistants-show" aria-describedby="h-assistants assistants-line"></button>
     <div id="assistants-body" class="body"><div id="claude-web"></div><div id="claude-code"></div></div>
   </section>
   <section class="srow" aria-labelledby="h-login">
