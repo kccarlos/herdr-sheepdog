@@ -213,7 +213,7 @@ The trial stays connected and nobody asks anything.
   now. **Pass:** it answers without a new sign-in. If it asks for one, do not open: the renewal is broken.
 - **Grok and Muse** answered the same question over an hour after they last asked, on the test gateway
   on 2026-12-22, without a new sign-in. **ChatGPT Dots and Gemini** answered and sent
-  a plan on 2026-12-23; the question an hour later is not seen yet.
+  a plan on 2026-12-23; the question an hour later comes in step 12.
 - **After:** disconnect, remove the connector in Claude, stop the trial.
 
 ## 11. Finish the security review (Agent)
@@ -238,12 +238,21 @@ at 8eeb8c25, and found no way to another person's computer. What was left then:
 ## 12. Merge and release (Agent, Owner approves)
 
 **The release is the opening.** The docs on the website come from the release tag, so
-everything is merged before the tag. For v0.2.26: #1239, #1173 and #1237 (ChatGPT Dots and Gemini), then
-#1240 (pictures in the docs), then #1151 (the new front page, with `DEPLOY_FLOOR` v0.2.26), then the
-gateway once more (step 7), then the tag. **The gateway goes before the tag,** or a new Sheepdog offers an
-assistant that the gateway does not know. Also before the tag: #1220 (the site at sheepdog.top) after #1151, once
-that address answers with a valid certificate, and #1218 (the relay at push.sheepdog.top), once it is tested there.
-The daemon, the Mac app and the iOS app share the number 0.2.26. What each part needs:
+everything is merged before the tag. For v0.2.26: #1239, #1173 and #1237 (ChatGPT Dots and Gemini), then #1151 (the new
+front page, with `DEPLOY_FLOOR` v0.2.26), then the gateway once more (step 7), then the hour below, then the tag.
+**The gateway goes before the tag,** or a new Sheepdog offers an assistant that the gateway does not know. Also
+before the tag: #1220 (the site at sheepdog.top) after #1151, once that address answers with a valid certificate.
+#1240 (pictures in the docs) and #1218 (the relay at push.sheepdog.top) are merged.
+The daemon, the Mac app and the iOS app share the number 0.2.26.
+
+**The hour for ChatGPT and Gemini (Agent),** after the gateway is deployed and before the tag: connect both, with
+real accounts, to a trial Sheepdog with made-up agents through `gateway.sheepdog.top`. Ask each "Ask Sheepdog how
+my herdr agents are doing.", wait over an hour, ask again.
+
+- **Pass:** both answer without a new sign-in.
+- **If not:** no tag. The renewal is broken for that assistant.
+
+What each part needs:
 
 1. The app's words about the gateway (#1200) are in app 0.2.25. Check that people can get it.
 2. **Docs, #1173:** Claude, Grok, Meta Muse, ChatGPT Dots and Gemini.

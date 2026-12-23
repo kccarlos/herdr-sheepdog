@@ -2,7 +2,8 @@
 
 A Cloudflare Worker between an assistant on the web, such as Claude, and a
 person's own computer ([0019](../dev/design/0019-connect-assistants.md)).
-**Not deployed and not usable yet:** the daemon's end of the link comes next.
+The project runs a shared one at `gateway.sheepdog.top`. Sheepdog uses it by
+itself from release 0.2.26 on ([how it opens](../dev/guides/gateway-opening.md)).
 
 One Durable Object per computer keeps, until it expires: the open request (the
 computer's name, the assistant, hashes of the one-time link and the cookie; once

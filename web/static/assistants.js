@@ -39,7 +39,7 @@ const KNOWN = {
   gemini: {
     name: 'Gemini', call: 'Gemini', note: 'gemini.google.com',
     plan: 'Google allows this only with a personal account, for people of 18 or older in the US, in English and with History on.',
-    steps: ['Press <b>Continue to Gemini</b>.', 'Check that the address begins with <b class="a-address"></b> and press <b>Next</b>. Tick the box and press <b>Connect</b>.', 'Wait some seconds for Google’s page. Scroll down and press <b>Agree and continue</b>.', LOOK, 'Back in Gemini, on “Save your custom app”, press <b>Connect</b> once more. When Gemini asks before it uses Sheepdog, press <b>Allow</b>.'],
+    steps: ['Press <b>Continue to Gemini</b>.', 'Check that the address begins with <b class="a-address"></b> and press <b>Next</b>. Tick the box and press <b>Connect</b>.', 'Wait some seconds for Google’s page. Scroll down and press <b>Agree and continue</b>.', LOOK, 'Back in Gemini, on “Save your custom app”, press <b>Connect</b> once more. When Gemini asks before it uses Sheepdog, press <b>Allow once</b> or <b>Always allow</b>.'],
     after: 'In Gemini, on “Save your custom app”, press Connect once more.',
     late: 'In Gemini, press Next, then Connect, then Agree and continue',
   },
@@ -84,6 +84,7 @@ const STEPS = `
   </ol>
 </div>
 <div id="assistants-on" class="hidden">
+  <p id="assistants-after" role="status"></p>
   <p>Try saying in <span id="assistants-first"></span>:</p><div class="copy"><span>${QUESTION}</span><button id="assistants-copy">Copy</button></div>
   <div class="copy"><span id="assistants-idea"></span><button id="assistants-copy-idea">Copy</button></div>
   <p>Not you? Disconnect it.</p>
@@ -135,6 +136,7 @@ export function mountAssistants(el, { fetch = globalThis.fetch, changed = () => 
   let chosen = ''; // the one to connect, from when its step opens
   let again = false; // Connect another was pressed
   let signIn = null; // the one opened here: { at, before: the ids connected then, old: this assistant's }
+  let just = ''; // the one that connected here
   let msg = '';
   let folder = ''; // of this computer, for the words to try
   el.innerHTML = STEPS;
@@ -169,8 +171,8 @@ export function mountAssistants(el, { fetch = globalThis.fetch, changed = () => 
   function draw(pressed) {
     if (last && !last.code) {
       const p = signIn && progress(signIn, last, Date.now());
-      if (p) msg = p.connected ? KNOWN[chosen]?.after || '' : p.text;
-      if (p && p.connected) signIn = null, again = false;
+      if (p) msg = p.connected ? '' : p.text;
+      if (p && p.connected) signIn = null, again = false, just = chosen;
       const step = signIn ? 'link' : last.connections.length && !again ? 'on' : 'ask';
       if (step === 'on') chosen = '', example();
       const id = pick(), many = last.offers.length > 1, over = p && p.over;
@@ -197,6 +199,7 @@ export function mountAssistants(el, { fetch = globalThis.fetch, changed = () => 
       show('assistants-replaces', of(id));
       show('assistants-links', !over);
       show('assistants-retry', over);
+      say('assistants-after', (of(just) && KNOWN[just].after) || ''); // stays when msg changes
       say('assistants-msg', msg);
       if (focus) $(first).focus();
     }
@@ -204,7 +207,8 @@ export function mountAssistants(el, { fetch = globalThis.fetch, changed = () => 
   }
 
   async function example() {
-    say('assistants-first', such({ offers: [last.connections[0].assistant] }));
+    const id = last.connections[0].assistant;
+    say('assistants-first', KNOWN[id]?.place || such({ offers: [id] }));
     say('assistants-idea', `Let’s work out an idea for ${folder || 'my project'}. Then send the plan to Sheepdog.`);
     if (folder) return;
     folder = 'my project';
@@ -253,7 +257,7 @@ export function mountAssistants(el, { fetch = globalThis.fetch, changed = () => 
 
   // reset forgets a sign-in opened here: the next look starts at the first step, or at Disconnect.
   function reset() {
-    chosen = '';
+    chosen = just = '';
     again = false;
     signIn = null;
     msg = '';

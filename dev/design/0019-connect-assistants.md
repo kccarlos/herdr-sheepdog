@@ -41,7 +41,7 @@ Neither has an install link. **Continue** opens a gateway page that sets the coo
 - **Grok**, one thing to copy: the address. On grok.com: settings, **Connect Apps**, at the bottom **Add a custom connector**, a **Name**, the address in **Server URL**, **Add MCP**; no app is needed. In the Grok Bot app: **Connect apps**, **Add a custom connector**, a name, **Remote HTTPS**, the address. Business and Enterprise need an admin to allow the connector first. **Tested once** on grok.com in a browser (2026-12-22): our page opened in a popup, the answer went to grok.com, and one connection served Grok's chats and Grok Bot on the web. **Not proved:** the Grok Bot app.
 - **Muse**, two things to copy: a sentence for the chat, address included, and a **Client ID**. Muse makes a connector and shows a card: **Connect**, **Continue**, then a form for the Client ID and **Add**. Ours is `sheepdog`, a fixed public client, taken only for a Muse request and only with `https://agent.meta.ai/api/hatch/oauth/callback`. The id is no secret, like the address of a client document; registration stays closed. **The callback is new:** before, a connector made in a Muse chat was always refused; now it can finish. Meta does not publish it. Muse showed it once (2026-12-22), and nothing tells us if Meta gives it up. **Proved once** on muse.ai (2026-12-22): sign-in, `status`, a plan, and a renewal by itself 98 minutes after connecting. Muse then asks "Allow Muse to share information with <site>?" for each request; only **Always allow this site** lets its own later checks run, and it covers the whole registered domain with all subdomains, so our page says so. **Not proved:** whether it ever uses its own document.
 
-The vendors' published client documents (read 2026-12-22) name the other callbacks; `gateway/src/computer.ts` lists the exact pairs. Both assistants stay closed until each passes the two tests in section 4.
+The vendors' published client documents (read 2026-12-22) name the other callbacks; `gateway/src/computer.ts` lists the exact pairs. Both open with release 0.2.26, as the owner decided on 2026-12-23 (section 12).
 
 ### ChatGPT Dots and Gemini
 
@@ -329,4 +329,4 @@ The owner decided on 2026-12-21:
 
 And on 2026-12-23:
 
-4. **The shared gateway opens for Claude, Grok and Muse together,** with release v0.2.26 and the design as it is. The tests and the review that section 3 asks for before the opening (items 10 and 12) are not repeated first ([steps](../guides/gateway-opening.md)).
+4. **The shared gateway opens for Claude, Grok, Muse, ChatGPT Dots and Gemini together,** with release v0.2.26 and the design as it is. The tests and the review that section 3 asks for before the opening (items 10 and 12) are not repeated first ([steps](../guides/gateway-opening.md)).
