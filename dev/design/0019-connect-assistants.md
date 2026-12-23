@@ -1,6 +1,6 @@
 # 0019. Connect the assistants people already have (MCP)
 
-Design record · Accepted on 2026-12-21, built, opens with v0.1.43 · Code claims checked against main at a907c4a0 on 2026-12-21
+Design record · Accepted on 2026-12-21, built, opens with v0.2.26 · Code claims checked against main at a907c4a0 on 2026-12-21
 
 A person plans with an assistant they already use (Claude first, then Grok, others later), hands the plan to sheepdog, starts it with a tap, and can ask the same assistant how it goes. Vendor rules were read in Anthropic's, xAI's and Cloudflare's own docs on 2026-12-21, except where a line says **not proved**.
 
@@ -320,4 +320,4 @@ The owner decided on 2026-12-21:
 
 And on 2026-12-23:
 
-4. **The shared gateway opens for Claude, Grok and Muse together,** with release v0.1.43 and the design as it is. The tests and the review that section 3 asks for before the opening (items 10 and 12) are not repeated first ([steps](../guides/gateway-opening.md)).
+4. **The shared gateway opens for Claude, Grok and Muse together,** with release v0.2.26 and the design as it is. The tests and the review that section 3 asks for before the opening (items 10 and 12) are not repeated first ([steps](../guides/gateway-opening.md)).

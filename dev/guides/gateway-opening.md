@@ -7,7 +7,7 @@ To shut it: [gateway-emergency.md](gateway-emergency.md).
 never types a token. The gateway's host is `gateway.sheepdog.top`.
 Do the steps in order. Only made-up data passes until the release in step 12.
 
-**Decided by the owner on 2026-12-23:** all three open on the same day, with release v0.1.43 and with
+**Decided by the owner on 2026-12-23:** all three open on the same day, with release v0.2.26 and with
 the design as it is. Steps 9 and 11 are not repeated first. The new front page (#1151) is part of this release.
 
 Clicks marked * come from Cloudflare's docs of 2026-12-22, not from our own try. If a
@@ -236,9 +236,11 @@ at 8eeb8c25, and found no way to another person's computer. What was left then:
 ## 12. Merge and release (Agent, Owner approves)
 
 **The release is the opening.** The docs on the website come from the release tag, so
-everything is merged before the tag. For v0.1.43: #1239, #1173 and #1237 (ChatGPT and Gemini), then
-#1240 (pictures in the docs), then #1151 (the new front page, with `DEPLOY_FLOOR` v0.1.43), then the
-gateway once more (step 7), then the tag. What each part needs:
+everything is merged before the tag. For v0.2.26: #1239, #1173 and #1237 (ChatGPT and Gemini), then
+#1240 (pictures in the docs), then #1151 (the new front page, with `DEPLOY_FLOOR` v0.2.26), then the
+gateway once more (step 7), then the tag. Also before the tag: #1220 (the site at sheepdog.top) after #1151, once
+that address answers with a valid certificate, and #1218 (the relay at push.sheepdog.top), once it is tested there.
+The daemon, the Mac app and the iOS app share the number 0.2.26. What each part needs:
 
 1. The app's words about the gateway (#1200) are in app 0.2.25. Check that people can get it.
 2. **Docs, #1173:** Claude, Grok and Meta Muse.
