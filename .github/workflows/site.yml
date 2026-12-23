@@ -6,10 +6,10 @@ name: Site
 #   - after the Release workflow succeeds on a v* tag (its release is made with GITHUB_TOKEN,
 #     which fires no release event, so this follows the workflow run instead),
 #   - on manual dispatch (optionally naming the tag),
-#   - on an ios-v* tag push (a new app release: the changelog and its dates), still showing
-#     the newest v* release,
 #   - on a release published by hand.
-# The last two run on the tag, and the github-pages environment deploys only from main, so their
+# Not on an ios-v* tag push: it comes with the v* tag of the same number, whose downloads do not
+# exist until its Release run is done (dev/guides/release.md).
+# The last one runs on the tag, and the github-pages environment deploys only from main, so its
 # run only dispatches this workflow on main (GITHUB_TOKEN may start a workflow_dispatch run),
 # and that run builds and deploys. A tag runs the copy of this file at its own commit.
 # The site code and the changelog (changes/) come from main; the prompt and docs come from the tag.
@@ -17,8 +17,6 @@ name: Site
 on:
   pull_request:
     paths: ['site/**', 'scripts/site/**', 'scripts/changelog/**', 'changes/**', '.github/workflows/site.yml']
-  push:
-    tags: ['ios-v*']
   release:
     types: [published]
   workflow_run:
@@ -37,12 +35,12 @@ permissions:
 concurrency:
   # A run that only dispatches stays out of the deploy queue, where a newer run replaces a
   # pending one.
-  group: site-${{ github.event.pull_request.number || ((github.event_name == 'push' || github.event_name == 'release') && github.ref_name) || 'deploy' }}
+  group: site-${{ github.event.pull_request.number || (github.event_name == 'release' && github.ref_name) || 'deploy' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   dispatch:
-    if: github.event_name == 'push' || github.event_name == 'release'
+    if: github.event_name == 'release'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -51,7 +49,7 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
           BRANCH: ${{ github.event.repository.default_branch }}
-          TAG: ${{ github.event.release.tag_name }} # empty on a tag push: the newest v* tag
+          TAG: ${{ github.event.release.tag_name }}
         run: gh workflow run site.yml --repo "$GITHUB_REPOSITORY" --ref "$BRANCH" -f tag="$TAG"
 
   build:
@@ -76,8 +74,6 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
           TAG: ${{ inputs.tag || github.event.workflow_run.head_branch }}
-          # For the star count only; a PR build asks the API without it.
-          GITHUB_TOKEN: ${{ github.event_name != 'pull_request' && github.token || '' }}
         run: |
           set -euo pipefail
           args=(--out _site)

@@ -79,11 +79,11 @@ export function addressPage(assistant: string, computer: string, steps: Step[], 
   return page(200, `Add Sheepdog to ${esc(assistant)}`, body, headers, way(assistant, computer));
 }
 
-export function allowPage(assistant: string, computer: string, host: string, handle: string, headers: Headers, replaces: boolean): Response {
+export function allowPage(assistant: string, computer: string, host: string, handle: string, headers: Headers, replaces: boolean, after = ""): Response {
   return page(
     200,
     `Connect ${esc(assistant)} to ${esc(computer)}?`,
-    `${GIVES}<p class="c">The answer goes to <strong>${esc(host)}</strong>.${replaces ? ` ${esc(assistant)} is connected already. This replaces that connection.` : ""}</p><p class="need">Go on only if you added this connector yourself, with the address from Sheepdog.</p>
+    `${GIVES}<p class="c">The answer goes to <strong>${esc(host)}</strong>.${replaces ? ` ${esc(assistant)} is connected already. This replaces that connection.` : ""}</p><p class="need">Go on only if you added this connector yourself, with the address from Sheepdog.</p>${after && `<p class="c">${esc(after)}</p>`}
 <form method="post"><input type="hidden" name="handle" value="${esc(handle)}">
 <button name="decision" value="allow">Allow</button><button name="decision" value="no">Not this one</button></form>`,
     headers,

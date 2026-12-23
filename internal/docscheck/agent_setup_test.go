@@ -13,7 +13,7 @@ import (
 // (scripts/site/build.py stamp_guide), so a prompt that points at it never
 // needs an edit after a release and still installs the release the page
 // belongs to.
-const guideSiteURL = "https://kccarlos.github.io/herdr-sheepdog/docs/agent-setup.md"
+const guideSiteURL = "https://sheepdog.top/docs/agent-setup.md"
 
 // TestAgentSetupPrompt checks the copy-paste prompt in README.md: it points at
 // the website's copy of the guide. Not at main, whose guide changes with the

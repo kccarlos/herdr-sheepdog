@@ -23,7 +23,7 @@ Paste this line into a coding agent running on the computer where your agents
 run:
 
 ```text
-Set up Sheepdog on this computer for me: https://kccarlos.github.io/herdr-sheepdog/docs/agent-setup.md
+Set up Sheepdog on this computer for me: https://sheepdog.top/docs/agent-setup.md
 ```
 
 The agent looks at what is installed and asks you only what it cannot tell,
@@ -90,7 +90,7 @@ page in your browser, and five rows hold the rest:
 - **Phone.** Optional. **Turn on**, then scan the code with the iPhone app
   ([phone.md](phone.md#pair)).
 - **AI personal assistants.** Optional. **Show** says how to add Sheepdog to
-  Claude Duet, Grok Bot or Meta Muse.
+  Claude Duet, Grok Bot, Meta Muse, ChatGPT Dots or Gemini.
 - **Start at login.** Off until you turn it on. Installs a background service for
   your user, no admin rights; Sheepdog then comes back after a restart or a crash.
 - **Checks.** The same checks as `sheepdog doctor`, with the fix next to each

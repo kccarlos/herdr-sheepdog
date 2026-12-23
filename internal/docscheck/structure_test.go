@@ -14,8 +14,12 @@ import (
 var movedStubs = map[string]bool{"iphone-app.md": true, "desktop.md": true,
 	"ipad.md": true, "overview.md": true, "faq.md": true}
 
-// TestEveryUserPageIsInTheIndex: the website publishes only the pages
-// docs/README.md links, so a page missing from the index never reaches users.
+// indexRowRe is a link to a page in a table row, as scripts/site/build.py reads it.
+var indexRowRe = regexp.MustCompile(`\]\(([\w-]+\.md)\)`)
+
+// TestEveryUserPageIsInTheIndex: the website builds its docs menu from the
+// tables under the "## " headings of docs/README.md and refuses to deploy with
+// a page in none of them.
 func TestEveryUserPageIsInTheIndex(t *testing.T) {
 	root := repoRoot(t)
 	index, err := os.ReadFile(filepath.Join(root, "docs", "README.md"))
@@ -23,12 +27,16 @@ func TestEveryUserPageIsInTheIndex(t *testing.T) {
 		t.Fatal(err)
 	}
 	listed := map[string]bool{}
-	for _, m := range mdLinkRe.FindAllStringSubmatch(string(index), -1) {
-		target := m[1]
-		if i := strings.IndexAny(target, "#?"); i >= 0 {
-			target = target[:i]
+	grouped := false
+	for _, line := range strings.Split(string(index), "\n") {
+		switch {
+		case strings.HasPrefix(line, "## "):
+			grouped = true
+		case grouped && strings.HasPrefix(line, "|"):
+			for _, m := range indexRowRe.FindAllStringSubmatch(line, -1) {
+				listed[m[1]] = true
+			}
 		}
-		listed[target] = true
 	}
 	pages, err := filepath.Glob(filepath.Join(root, "docs", "*.md"))
 	if err != nil {
@@ -41,7 +49,7 @@ func TestEveryUserPageIsInTheIndex(t *testing.T) {
 		case movedStubs[name] && listed[name]:
 			t.Errorf("docs/README.md lists %s, which only says the page moved", name)
 		case !movedStubs[name] && !listed[name]:
-			t.Errorf("docs/%s is not linked from docs/README.md, so the website never shows it", name)
+			t.Errorf("docs/%s is in no table under a ## heading of docs/README.md, so the website cannot be built", name)
 		}
 	}
 	for name := range movedStubs {

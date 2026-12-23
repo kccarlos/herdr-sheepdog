@@ -18,7 +18,7 @@ final class MenuBarStateTests: XCTestCase {
     func testNoAnswerIsDaemonDown() {
         let s = MenuBarState(state: nil)
         XCTAssertEqual(s.kind, .daemonDown)
-        XCTAssertEqual(s.line, "Sheepdog isn't running")
+        XCTAssertEqual(s.line, "Sheepdog is not reachable")
         XCTAssertTrue(s.isDimmed)
     }
 

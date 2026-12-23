@@ -19,7 +19,7 @@ one Xcode Cloud/Xcode use for the iOS app.
 
 The README's "Or let your coding agent set it up" prompt needs no edit after
 a release. It points at the website's copy of the guide
-(`kccarlos.github.io/herdr-sheepdog/docs/agent-setup.md`), which the site
+(`sheepdog.top/docs/agent-setup.md`), which the site
 deploy after each `v*` tag rebuilds from that tag and stamps with it, so the
 agent installs the release the page belongs to. `go test ./internal/docscheck`
 keeps the prompt on that address.
@@ -261,11 +261,12 @@ sheepdog-notary`.
 
 ### Per release (local)
 
+Push the release's two tags as [release.md](release.md#one-version-number-two-tags)
+says (`v*` alone stops `release.yml`), then, for `v0.2.26`:
+
 ```sh
-git tag v0.1.0
-git push origin v0.1.0
 gh run watch "$(gh run list --workflow release.yml --limit 1 --json databaseId -q '.[0].databaseId')"
-make release-sign TAG=v0.1.0
+make release-sign TAG=v0.2.26
 ```
 
 The tag push also starts the Actions flow above; reject its environment

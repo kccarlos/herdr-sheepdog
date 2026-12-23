@@ -14,7 +14,8 @@ cd "${CI_PRIMARY_REPOSITORY_PATH:?CI_PRIMARY_REPOSITORY_PATH is not set (this sc
 
 # A tag build ships to TestFlight with MARKETING_VERSION from project.yml;
 # stop early if the tag says something else (ios-v0.1.0 needs 0.1.0). The
-# daemon's releases use plain v* tags; the app's use ios-v*.
+# daemon and the Mac app release with the v* tag of the same number, on the
+# same commit (dev/guides/release.md).
 if [ -n "$CI_TAG" ]; then
     version=$(sed -n 's/^ *MARKETING_VERSION: *"\{0,1\}\([^"]*\)"\{0,1\} *$/\1/p' project.yml | head -n 1)
     if [ "$CI_TAG" != "ios-v$version" ]; then
@@ -23,8 +24,9 @@ if [ -n "$CI_TAG" ]; then
     fi
     echo "Tag $CI_TAG matches MARKETING_VERSION $version"
 
-    # The changelog gate (dev/guides/release.md): stops the build when
-    # CHANGELOG.md is not current for the tag; warns and goes on when it
+    # The release gate (dev/guides/release.md): stops the build when the v*
+    # tag of the same number is not on this commit or CHANGELOG.md is not
+    # current for the tag; warns and goes on when it
     # cannot run (no python3, or no history and tags).
     sh ../scripts/changelog/release-gate.sh "$CI_TAG"
 fi

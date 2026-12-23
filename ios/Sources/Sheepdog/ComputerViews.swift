@@ -171,7 +171,7 @@ struct OfflineComputerRow: View {
     let retry: () -> Void
 
     private var message: String {
-        ["Can't reach \(name).", lastSeen, "Is it awake and on the same network?"].compactMap { $0 }.joined(separator: " ")
+        ["Can't reach \(name).", lastSeen, "Is it awake with sheepdog running (`sheepdog status`), and is this phone on a network that reaches it?"].compactMap { $0 }.joined(separator: " ")
     }
 
     var body: some View {

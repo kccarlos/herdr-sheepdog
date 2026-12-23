@@ -2,6 +2,7 @@ package docscheck
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -47,6 +48,7 @@ type docCommand struct {
 // commandsIn returns every `sheepdog …` command a doc shows: lines of its
 // shell code blocks, and inline code spans that start with "sheepdog ".
 func commandsIn(file, md string) []docCommand {
+	md = strings.ReplaceAll(md, "~/.local/bin/sheepdog ", "sheepdog ")
 	var out []docCommand
 	var inline []string
 	add := func(line string, isInline bool) {
@@ -95,6 +97,43 @@ func commandsIn(file, md string) []docCommand {
 	}
 	for _, l := range inline {
 		add(l, true)
+	}
+	return out
+}
+
+// siteCommands returns the commands the website's own pages show: a cmd_
+// string is a copy box, any other string prose. Unlike a doc, a string is
+// judged in full, so a typo in a code span counts. Templates hold no commands.
+func siteCommands(t testing.TB, root string) []docCommand {
+	t.Helper()
+	var out []docCommand
+	files, _ := filepath.Glob(filepath.Join(root, "site/lang/*/*.json"))
+	templates, _ := filepath.Glob(filepath.Join(root, "site/templates/*.html"))
+	for _, path := range append(files, templates...) {
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		file, _ := filepath.Rel(root, path)
+		if strings.HasSuffix(path, ".html") {
+			if strings.Contains(string(raw), "<code") {
+				t.Errorf("%s: <code> in a template; put the command in site/lang, where it is checked", file)
+			}
+			continue
+		}
+		texts := map[string]string{}
+		if err := json.Unmarshal(raw, &texts); err != nil {
+			t.Fatalf("%s: %v", file, err)
+		}
+		for key, text := range texts {
+			if strings.HasPrefix(key, "cmd_") {
+				text = "```sh\n" + text + "\n```"
+			}
+			for _, c := range commandsIn(file+" "+key, text) {
+				c.inline = false
+				out = append(out, c)
+			}
+		}
 	}
 	return out
 }
@@ -162,7 +201,7 @@ func help(t testing.TB, bin string, args ...string) string {
 var topLevelRe = regexp.MustCompile(`(?m)^  ([a-z][a-z-]*) {2,}\S`)
 
 // TestDocCommandsExist checks that every `sheepdog …` command in the user
-// docs names a real subcommand and only flags (and action words such as
+// docs and on the website names a real subcommand and only flags (and action words such as
 // `clear` or `install`) that the subcommand's own --help prints.
 //
 // slow: builds and links the real CLI (over 2 s of its time); each --help then runs once, about 15 ms each.
@@ -202,6 +241,15 @@ func TestDocCommandsExist(t *testing.T) {
 				t.Error(p)
 			}
 		}
+	}
+	site := siteCommands(t, root)
+	for _, c := range site {
+		for _, p := range problemsIn(c, commands, helpOf) {
+			t.Error(p)
+		}
+	}
+	if len(site) < 8 {
+		t.Errorf("only %d sheepdog commands found on the website; is the extraction broken?", len(site))
 	}
 	if checked < 20 {
 		t.Errorf("only %d sheepdog commands found in the user docs; is the extraction broken?", checked)

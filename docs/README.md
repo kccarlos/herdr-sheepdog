@@ -10,7 +10,7 @@
 
 | Page | Read it to |
 |---|---|
-| [Front page](https://kccarlos.github.io/herdr-sheepdog/) | See what Sheepdog does |
+| [Front page](https://sheepdog.top/) | See what Sheepdog does |
 | [quick-start.md](quick-start.md) | Check which agents work, and go from nothing to your first spoken answer |
 | [how-it-works.md](how-it-works.md) | Learn who does what: you, Sheepdog, your projects and their agents |
 | [agent-setup.md](agent-setup.md) | Let your coding agent set Sheepdog up (the page the agent follows; also `sheepdog agent-guide`) |
@@ -25,6 +25,7 @@
 | [mac.md](mac.md) | Use the Sheepdog panel in herdr-app and talk through Sheepdog.app |
 | [browser.md](browser.md) | Talk from a browser, on Linux, Android or any computer |
 | [factory.md](factory.md) | Give a repository a goal and let the factory build it |
+| [assistants.md](assistants.md) | Add Sheepdog to your AI personal assistant, such as Claude Duet, to check on your herdr agents and hand over ideas to build |
 | [remote-access.md](remote-access.md) | Use it away from home with Tailscale, and stay safe |
 
 ## Reference
@@ -36,6 +37,7 @@
 | [factory-details.md](factory-details.md) | Look up the factory board, merging early and factory settings |
 | [commands.md](commands.md) | Look up a `sheepdog` command |
 | [config.md](config.md) | Look up a config key |
+| [gateway.md](gateway.md) | Run your own gateway for AI personal assistants |
 | [data.md](data.md) | See every file Sheepdog keeps and for how long |
 | [models.md](models.md) | Choose and switch the voice and orchestrator models |
 

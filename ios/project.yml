@@ -46,12 +46,13 @@ settings:
     SWIFT_VERSION: "5.0"
     SWIFT_STRICT_CONCURRENCY: minimal
     # The version TestFlight shows. Bump it before tagging a release; the
-    # tag must match (v0.1.0 for 0.1.0) — ci_scripts/ci_post_clone.sh
-    # fails a tag build otherwise. The build number is not kept here:
+    # tag must match (ios-v0.2.26 for 0.2.26) — ci_scripts/ci_post_clone.sh
+    # fails a tag build otherwise. The daemon and the Mac app release with
+    # the same number (v0.2.26; dev/guides/release.md). The build number is not kept here:
     # Xcode Cloud gives every build its own (CI_BUILD_NUMBER) and uses it
     # for the uploaded build, so CURRENT_PROJECT_VERSION stays 1 for local
     # builds. dev/guides/xcode-cloud.md.
-    MARKETING_VERSION: "0.2.25"
+    MARKETING_VERSION: "0.2.26"
     CURRENT_PROJECT_VERSION: "1"
     # The paid team. Automatic signing locally; Xcode Cloud
     # signs with its own cloud-managed certificates for this team.

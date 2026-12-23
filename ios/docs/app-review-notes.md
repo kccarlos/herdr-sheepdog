@@ -17,16 +17,17 @@ Limit: 4,000 characters.
 
 > No sign-in is needed. The app has no accounts.
 >
-> WHAT IT IS. The app (name: Sheepdog: Voice for AI Agents) is a voice remote for sheepdog, a free open-source program that people
+> WHAT IT IS. The app is a voice remote for sheepdog, a free open-source program that people
 > run on their own Mac or Linux computer to supervise coding agents (Claude Code, Codex and
 > others) in the herdr terminal: https://github.com/kccarlos/herdr-sheepdog. The app talks only
-> to that program on the user's own computer. We run no server for it, except an optional relay
-> that forwards end-to-end encrypted notifications to APNs.
+> to that program on the user's own computer. We run no server for it, except two optional
+> ones: a relay that forwards end-to-end encrypted notifications to APNs, and a gateway to AI
+> personal assistants.
 >
 > HOW TO REVIEW WITHOUT A COMPUTER. Tap "Try the demo" on the first screen. The demo runs
 > entirely on the device, with no network. Four scripted agents work on a sample project. After
 > about 15 seconds, codex-payments asks for approval: tap "Yes, proceed". Open Agents for the
-> list, tap an agent and "Open window" to see its (scripted) terminal, and tap a suggested
+> list, tap an agent and "Open window" to see its terminal, and tap a suggested
 > question such as "What's going on?" to hear a spoken answer. The demo starts with the microphone off; iOS asks for the microphone
 > and speech recognition (on-device only). "Leave"
 > returns to setup. Real use: <VIDEO LINK>.
@@ -36,10 +37,10 @@ Limit: 4,000 characters.
 > Gemini or OpenAI for the voice; Google Gemini, DeepSeek, Anthropic, an OpenAI-compatible
 > service or a local model for answers). Before the first real voice session or typed line,
 > the app shows a consent screen that names these services, says that the app's developer
-> never sees the voice, text, photos or screens, that the relay only forwards notifications (it
-> cannot read them), that an AI personal assistant the user connects goes through a
-> gateway that can read what passes, and that a photo goes to the user's computer and the coding agent it is sent
-> to passes it to its own AI service, and has Agree and Learn more (the privacy policy). Nothing is sent until
+> never sees the voice, typed lines, photos or screens, that the relay cannot read the
+> notifications it forwards, that an AI personal assistant the user connects goes through a
+> gateway (ours or their own) that can read what passes, and that a photo goes to the user's
+> computer and the coding agent it is sent to passes it to its own AI service, and has Agree and Learn more (the privacy policy). Nothing is sent until
 > the user taps Agree. Settings > Privacy > "Send to AI services" withdraws consent: the voice
 > stops and typed lines are blocked until the user agrees again. The demo uses no AI service,
 > sends nothing and never asks.
