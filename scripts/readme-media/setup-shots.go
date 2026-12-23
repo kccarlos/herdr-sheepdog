@@ -228,7 +228,8 @@ func main() {
 	c.call(ctx, "Page.enable", map[string]any{})
 	c.call(ctx, "Emulation.setDeviceMetricsOverride", map[string]any{"width": *width, "height": 1400, "deviceScaleFactor": 1, "mobile": false})
 	c.call(ctx, "Emulation.setEmulatedMedia", map[string]any{"features": []map[string]string{{"name": "prefers-color-scheme", "value": scheme}}})
-	c.call(ctx, "Fetch.enable", map[string]any{"patterns": []map[string]string{{"urlPattern": "*/api/setup/validate*"}, {"urlPattern": "*/api/setup/voice-models*"}, {"urlPattern": "*/api/pair/qr.svg*"}, {"urlPattern": "*/api/setup/checks*"}}})	c.call(ctx, "Page.navigate", map[string]any{"url": *url})
+	c.call(ctx, "Fetch.enable", map[string]any{"patterns": []map[string]string{{"urlPattern": "*/api/setup/validate*"}, {"urlPattern": "*/api/setup/voice-models*"}, {"urlPattern": "*/api/pair/qr.svg*"}, {"urlPattern": "*/api/setup/checks*"}}})
+	c.call(ctx, "Page.navigate", map[string]any{"url": *url})
 	if *docs {
 		wait(`!document.querySelector('#rows').classList.contains('hidden') && !document.querySelector('#row-assistants').classList.contains('hidden') && document.querySelector('#checks-line').textContent.includes('No problems')`)
 		time.Sleep(time.Second)
