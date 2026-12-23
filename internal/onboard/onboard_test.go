@@ -701,6 +701,7 @@ func TestValidateKeyProblem(t *testing.T) {
 		{"deepseek, answer without is_available", ValidateRequest{Kind: "deepseek"}, answers{"/models": models, "/user/balance": "200 {}"}, "warn", "", "could not read the balance"},
 		{"openrouter, limit reached", openrouter, answers{"/models": models, "/key": `200 {"data":{"usage":5,"limit":5,"limit_remaining":0}}`}, "fail", KeyBalance, "reached its spending limit"},
 		{"openrouter, limit reset since", openrouter, answers{"/models": models, "/key": `200 {"data":{"usage":60,"limit":5,"limit_remaining":4.5,"limit_reset":"monthly"}}`}, "ok", "", "valid"},
+		{"openrouter, never bought credits", openrouter, answers{"/models": models, "/key": `200 {"data":{"limit":1,"limit_remaining":1,"is_free_tier":true}}`}, "warn", "", "never bought credits"},
 		{"openrouter, wrong key", openrouter, answers{"/models": models, "/key": `401 {"error":{"message":"No user for sk-test"}}`}, "fail", KeyRejected, "rejected the key"},
 		{"openrouter, credit refused", openrouter, answers{"/models": models, "/key": "403 not for sk-test"}, "warn", "", "could not read the key's credit"},
 		{"openrouter, credit down", openrouter, answers{"/models": models, "/key": "503 down"}, "warn", "", "could not read the key's credit"},
