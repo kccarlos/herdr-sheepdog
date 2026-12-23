@@ -660,7 +660,7 @@ func buildHost(c SVPCase, fixtureDir string) (*braintest.Host, string, error) {
 		if pane == "" {
 			pane = fmt.Sprintf("w%d:p1", i+2)
 		}
-		h.SetAgent(brain.AgentInfo{PaneID: pane, Alias: a.Alias, Kind: orDefault(a.Kind, "codex"), State: orDefault(a.State, "idle")})
+		h.SetAgent(brain.AgentInfo{PaneID: pane, Alias: a.Alias, Kind: orDefault(a.Kind, "codex"), State: orDefault(a.State, "idle"), Task: a.Task, Project: a.Kind == "factory"})
 		if a.Screen != "" {
 			if scr, err := readFixture(a.Screen, fixtureDir); err == nil {
 				h.SetScreen(pane, scr)

@@ -274,10 +274,11 @@ func (h brainHost) AnswerPrompt(ctx context.Context, paneID string, keys []strin
 	s := h.s
 	project, isProject := strings.CutPrefix(paneID, factoryPanePrefix)
 	if isProject {
-		paneID = h.projectHead(project).CoordinatorPane
-		if paneID == "" {
-			return "", errNoCoordinatorDialog
+		head := h.projectHead(project)
+		if row, _ := s.store.Get(head.CoordinatorPane); !blockedCoordinator(head, row) {
+			return h.answerSpokenAsk(ctx, paneID, keys)
 		}
+		paneID = head.CoordinatorPane
 	}
 	ps := s.paneSend(paneID)
 	ps.Lock()

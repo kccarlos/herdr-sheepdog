@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -134,8 +135,101 @@ func (h brainHost) rosterInfo(r brainRoster, row state.Agent, asks []flow.Ask, p
 	info := brain.AgentInfo{PaneID: row.PaneID, Alias: row.Alias, Spoken: row.Spoken, Kind: row.Kind, State: p.State, Project: true, Task: text}
 	if coord, ok := r.coordinators[row.PaneID]; ok {
 		info.Pending = h.info(coord, pending, has).Pending
+		return info
 	}
+	h.s.mu.Lock()
+	q, why := h.s.spokenAskLocked(h.s.utterance)
+	h.s.mu.Unlock()
+	info.Pending = h.info(row, q, why == "").Pending
 	return info
+}
+
+// spokenAskLocked is the factory question that u's words may answer. Which
+// option they mean is the orchestrator's to read (send_keys with its number);
+// the limits are here, and why says which one refuses. Caller holds s.mu.
+func (s *Supervisor) spokenAskLocked(u *inflightUtterance) (p state.PendingAction, why string) {
+	asks := s.FactoryQuestions()
+	if len(asks) == 0 {
+		return p, "the factory has no open question"
+	}
+	if u == nil || len(u.ins) == 0 || u.ins[len(u.ins)-1] != s.lastInputLocked() || !s.store.Snapshot().Session.VoiceConnected ||
+		slices.ContainsFunc(u.ins, func(in *shepherdInput) bool {
+			return in.kind != InputVoice || strings.TrimSpace(in.saidBefore) != "" // typed, or maybe an echo
+		}) {
+		return p, "only the user's newest words, said by live voice in this turn, can answer a factory question"
+	}
+	s.syncToldLocked()
+	words, best, tie := wordSet(nameTokens(u.text)), -1, false
+	for _, q := range asks {
+		n := 0
+		if s.namedInLocked(u.text, q.PaneID) {
+			n++
+		}
+		if task := nameTokens(q.Factory.Task); len(task) > 0 && containsWords(words, task) {
+			n++
+		}
+		if tie = n == best || tie && n < best; n > best {
+			p, best = q, n
+		}
+	}
+	// Another question open since they began may be the one they meant.
+	k, other := keyOf(p), len(asks) > 1
+	for k2, e := range s.told.told {
+		other = other || k2 != k && (e.closedAt.IsZero() || !e.closedAt.Before(u.start))
+	}
+	e := s.told.told[k]
+	switch {
+	case other && (tie || best == 0):
+		return p, "more than one question is open, so the user must name the project or task they answer"
+	case p.Factory.Kind != flow.KindGate:
+		return p, fmt.Sprintf("a %s question is answered only with the words of one of its options", p.Factory.Kind)
+	case e == nil || !e.closedAt.IsZero() || e.mention || u.ins[0].began <= e.readSeq:
+		return p, "the question had not been read out to the user when they began to speak"
+	}
+	p.Options = slices.Clone(p.Options)
+	for i := range p.Options {
+		p.Options[i].Keys = []string{strconv.Itoa(i + 1)}
+	}
+	return p, ""
+}
+
+// answerSpokenAsk answers a factory question with the option the orchestrator
+// read in the user's words, on the same rail as an agent's prompt.
+func (h brainHost) answerSpokenAsk(ctx context.Context, pane string, keys []string) (string, error) {
+	s, u := h.s, utteranceOf(ctx)
+	s.mu.Lock()
+	p, why := s.spokenAskLocked(u)
+	n := slices.IndexFunc(p.Options, func(o state.Option) bool { return slices.Equal(o.Keys, keys) && len(keys) > 0 })
+	if why == "" {
+		var in *shepherdInput
+		switch in, why = s.railInputLocked(p, keys); {
+		case why != "":
+		case p.PaneID != pane:
+			why = "the user's words are not about this project's question"
+		case n < 0:
+			why = "the keys are not one of the question's options"
+		case p.Options[n].Recommended && negativeInput(in.text):
+			why = "a no cannot take the option the question recommends"
+		}
+	}
+	if why != "" {
+		s.mu.Unlock()
+		return "", fmt.Errorf("%w: %s; nothing was answered", brain.ErrNotPermitted, why)
+	}
+	for _, in := range u.ins {
+		in.used = true
+	}
+	heard, ins, zh := u.text, u.ins, s.ceoChineseLocked()
+	name := strings.TrimSpace(s.sayOf(pane) + " " + p.Factory.Task)
+	s.mu.Unlock()
+	label, gone, err := s.execFactoryAnswer(p, n+1, factory.ProofInputVoice, factoryVoiceDeviceID, heard, ins)
+	if gone {
+		return "", errors.New("that question is already closed; nothing was answered")
+	}
+	if err != nil {
+		return "", err
+	}
+	return pickLang(zh, fmt.Sprintf("Answered %s: %s.", name, label), fmt.Sprintf("已回复 %s：%s。", name, label)), nil
 }
 
 // blockedWords says why no agent of p can start, and what to do.
