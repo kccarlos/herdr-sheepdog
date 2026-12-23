@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -69,8 +70,10 @@ func dialFake(t *testing.T, d *sdkDialer, srv *httptest.Server) {
 
 // TestSDKDialerVertex: backend vertex dials the aiplatform LlmBidiService
 // socket with the key in x-goog-api-key (what the spike found works) and
-// names the model by its full Vertex resource path in the setup.
+// names the model by its full Vertex resource path in the setup. The API
+// version is ours, whatever the SDK's default or its variable says.
 func TestSDKDialerVertex(t *testing.T) {
+	t.Setenv("GOOGLE_GENAI_API_VERSION", "v1")
 	srv, got := fakeLiveServer(t)
 	dialFake(t, newSDKDialer(&Vertex{Project: "proj-1", Location: "us-central1"}), srv)
 	h := <-got
@@ -91,14 +94,18 @@ func TestSDKDialerVertex(t *testing.T) {
 	}
 }
 
-// TestSDKDialerAIStudio: the default backend still dials the
-// generativelanguage socket with a bare models/ name.
+// TestSDKDialerAIStudio: the default backend dials the generativelanguage
+// v1beta socket with a bare models/ name. On v1, the SDK's default since
+// 1.79, Google answers 404 (Sheepdog 0.1.40 and 0.1.41 had no voice).
 func TestSDKDialerAIStudio(t *testing.T) {
 	srv, got := fakeLiveServer(t)
 	dialFake(t, newSDKDialer(nil), srv)
 	h := <-got
-	if !strings.Contains(h.path, "google.ai.generativelanguage.") || h.apiKey != "test-key-1234" {
-		t.Errorf("path = %q key=%q", h.path, h.apiKey)
+	if h.path != "/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent" {
+		t.Errorf("path = %q", h.path)
+	}
+	if h.apiKey != "test-key-1234" {
+		t.Errorf("key = %q", h.apiKey)
 	}
 	if m := h.setup["model"]; m != "models/gemini-3.8-live" {
 		t.Errorf("setup.model = %v", m)
@@ -153,4 +160,53 @@ func testVertexRateLimitBacksOff(t *testing.T) {
 	if len(recs) != 2 || recs[1].key != "vertex-key" || recs[1].handle != "handle-V" {
 		t.Fatalf("dials = %+v, want the same key resuming handle-V", recs)
 	}
+}
+
+// TestRefusedHandshakeSaysWhy: a socket Google does not open names its HTTP
+// status; a 404 (the wrong API version, 0.1.40 and 0.1.41) is not called a
+// rate limit, and a 429 still is one.
+func TestRefusedHandshakeSaysWhy(t *testing.T) {
+	for status, want := range map[int]string{404: "update Sheepdog", 403: "HTTP 403: check your Gemini key", 429: "rate limited"} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(status) }))
+		d := newSDKDialer(nil)
+		d.baseURL = "ws" + strings.TrimPrefix(srv.URL, "http") + "/"
+		log := &recLogger{}
+		s, err := newSession(Config{APIKey: "test-key-1234"}, log, d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = s.Start(context.Background())
+		srv.Close()
+		if err == nil || !strings.Contains(err.Error(), want) || strings.Contains(err.Error(), "bad handshake") {
+			t.Errorf("%d: %v, want %q", status, err, want)
+		}
+		if got := errors.Is(err, ErrRateLimited); got != (status == 429) {
+			t.Errorf("%d: rate limited = %v", status, got)
+		}
+		p := log.payloads("voice.connect_error")
+		if len(p) != 1 || !strings.Contains(fmt.Sprint(p[0]["cause"]), ".v1beta.") {
+			t.Errorf("%d: the log does not name the address: %v", status, p)
+		}
+	}
+}
+
+// A socket Google refuses (4xx) is asked again after the long wait, not after
+// a second, and the resumption handle survives it.
+func TestRefusedHandshakeWaitsLong(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c1, c2 := newFakeConn("c1"), newFakeConn("c2")
+		no := func() (Conn, error) { return nil, &HandshakeError{Status: 404, Err: errors.New("bad handshake")} }
+		d := &fakeDialer{results: []func() (Conn, error){ok(c1), no, no, no, ok(c2)}}
+		h := newHarness(t, Config{RateLimitBackoff: 500 * time.Millisecond, ReconnectBackoff: time.Millisecond}, d)
+		acceptHandle(t, h, c1, "handle-H")
+		t0 := time.Now()
+		c1.fail(errors.New("connection reset"))
+		h.waitEvent("reconnected", func(ev voice.Event) bool { _, ok := ev.(voice.EventResumed); return ok })
+		if el := time.Since(t0); el < 1500*time.Millisecond {
+			t.Errorf("reconnected after %v, want three long waits of 0.5 s", el)
+		}
+		if recs := d.records(); len(recs) != 5 || recs[4].handle != "handle-H" {
+			t.Errorf("dials = %+v, want 5, the last resuming handle-H", recs)
+		}
+	})
 }

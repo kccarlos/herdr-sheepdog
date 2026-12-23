@@ -158,7 +158,8 @@ Claude Code, Codex and agy (Antigravity CLI), also in the
 has a single choice, Yes or No included; checkboxes, typed answers and several
 questions wait for you in the terminal. On herdr-core it also recognises
 `opencode`, `pi` and `grok` (Grok Build), but cannot yet rename or
-close a space, use worktrees or rename an agent. It tells you when OpenCode asks
-for permission; answer that in the terminal. It cannot tell when OpenCode is done.
+close a space, use worktrees or rename an agent. With OpenCode 2.5.1 and
+herdr-core 0.1.23 it tells you when OpenCode is done and when it asks for
+permission; answer that in the terminal.
 
 No agents yet? `sheepdog demo` or the iPhone app's demo.

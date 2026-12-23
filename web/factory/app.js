@@ -2,7 +2,7 @@
 // views and delegates ask answers, setting proposals and browser pairing to asks.js & settings.js.
 import { esc, renderAskCardsHTML, createAskFlow, browserAskDeps, OK_ICO } from './asks.js';
 import { renderSettingsHTML, proposeSetting, parseModelCandidates } from './settings.js';
-import { renderNewProjectHTML, renderProjectActionsHTML, loadNewProject, checkProject, startProject, stopProject, projectState, canStop, EMPTY_CARD_HTML, PLUS_ICO } from './project.js';
+import { renderNewProjectHTML, renderProjectActionsHTML, loadNewProject, checkProject, startProject, stopProject, projectState, stateWord, canStop, EMPTY_CARD_HTML, PLUS_ICO } from './project.js';
 import { renderMarkdown } from '../static/markdown.js';
 import { goalTitle } from './goal.js';
 import { renderGraphSection, syncGraphBox, highlightGraph } from './graph.js';
@@ -259,7 +259,7 @@ function render() {
 
 const counts = (c = {}) => Object.entries(c).map(([k, n]) => `${n} ${(STAGE[k] || [k])[0]}`).join(' · ');
 const projHTML = (pr) => `<a class="proj" href="#${enc(pr.id)}"${pr.id === data.p ? ' aria-current="true"' : ''}><span class="proj-title">${esc(goalTitle(pr.goal, pr.id))}</span> ` +
-  `<span class="muted">${pr.error ? esc(pr.error) : esc(projectState(pr)) + (counts(pr.counts) ? ' · ' + esc(counts(pr.counts)) : '')}</span></a>`;
+  `<span class="muted">${pr.error ? esc(pr.error) : esc(stateWord(pr)) + (counts(pr.counts) ? ' · ' + esc(counts(pr.counts)) : '')}</span></a>`;
 
 function boardHTML(tasks, part) {
   const many = data.projects.length >= 2, pr = data.projects.find((x) => x.id === data.p), done = tasks.filter((x) => x.stage === 'done');
@@ -274,7 +274,7 @@ function boardHTML(tasks, part) {
     const goalHead = many ? `<div class="goal-head"><span class="mono muted small">${esc(projectName(pr))}</span><p class="goal-title">${esc(title)}</p></div>` : `<p class="goal-title">${esc(title)}</p>`;
     top += goalHead + (rawGoal && rawGoal !== title ? `<details class="goal-full"><summary>full project goal</summary><div class="md-body">${renderMarkdown(pr.goal)}</div></details>` : '') + ' ' + renderProjectActionsHTML(pr, paState());
     if (boardNotice?.project === pr.id) body += `<p class="set-ok" role="status">${OK_ICO}<span>${esc(boardNotice.text)}</span></p>`;
-    if (!tasks.length) body += `<section class="card" aria-label="No tasks"><h2>no tasks yet</h2><p class="muted">${projectState(pr) === 'running' ? (pr.plan ? 'The coordinator plans from your plan. You do not need to say start.' : 'The coordinator plans when you say start.') : 'The coordinator has not planned this project yet.'}</p></section>`;
+    if (!tasks.length) body += `<section class="card" aria-label="No tasks"><h2>no tasks yet</h2><p class="muted">${pr.blocked ? 'Nothing can start until this is solved.' : projectState(pr) === 'running' ? (pr.plan ? 'The coordinator plans from your plan. You do not need to say start.' : 'The coordinator plans when you say start.') : 'The coordinator has not planned this project yet.'}</p></section>`;
     else if (showGraph) body += renderGraphSection(tasks, pr.id);
     else {
       const other = [...new Set(tasks.map((x) => x.stage))].filter((s) => s !== 'done' && !ORDER.includes(s));

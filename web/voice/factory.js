@@ -50,14 +50,15 @@ export function projectPage(p, { tasks = null, trouble = '', coordinator } = {})
   const title = goalTitle(p.goal, p.id);
   return `<p class="goal">${esc(title)}</p>${String(p.goal || '').trim() === title ? '' : `<details data-d="goal"><summary class="more" data-f="goal">The whole goal</summary><div class="card-body">${renderMarkdown(p.goal || '')}</div></details>`}`
     + (total ? `<p class="mu sm">${done} of ${total} tasks done</p><div class="bar"><i style="width:${Math.round(done / total * 100)}%"></i></div>` : '')
-    + (p.alert?.cause ? `<p class="warn">${esc(p.alert.cause)}${p.alert.fix ? `<br>${esc(p.alert.fix)}` : ''}</p>` : '')
+    + (p.alert?.cause ? `<p class="warn">${p.blocked ? '<b>No agent can start.</b> ' : ''}${esc(p.alert.cause)}${p.alert.fix ? `<br>${esc(p.alert.fix)}` : ''}</p>` : '')
     + (p.goal_undelivered ? '<p class="warn">The coordinator did not get the new goal. Give it the goal again.</p>' : '')
     + `<p class="acts">${running ? button('say', 'Tell the coordinator') : ''}${button('goal', p.state === 'finished' ? 'Reopen with a new goal' : 'New goal')}${canStop(p) ? button('stop', 'Stop') : p.state === 'stopped' ? button('resume', 'Resume') : ''}</p>`
     + (words ? h2('The coordinator said') + `<div class="card-body words">${renderMarkdown(words)}</div>` : '')
     + (trouble ? `<p class="bad">${esc(trouble)}</p>` : tasks ? '' : '<p class="hero mu">Reading the tasks</p>')
-    + (tasks && !tasks.length ? `<p class="hero mu">No tasks yet. ${!running ? '' : p.plan ? 'The coordinator plans from your plan.' : 'The coordinator talks it over with you, and plans when you tell it to start.'}</p>` : '')
+    + (tasks && !tasks.length ? `<p class="hero mu">No tasks yet. ${p.blocked ? 'Nothing can start until this is solved.' : !running ? '' : p.plan ? 'The coordinator plans from your plan.' : 'The coordinator talks it over with you, and plans when you tell it to start.'}</p>` : '')
     + (now.length ? h2(running ? 'In work' : 'Begun') + now.map((t) => taskRow(t, running)).join('') : '')
     + fold('next', next, `<b>${next.length}</b> ${now.length ? 'more wait for these' : 'not started'}`) + fold('done', ended, `<b>${ended.length} done</b>, last: ${esc(ended.at(-1)?.title || '')}`)
+    + (p.folder ? `<p class="mu sm folder">${esc(p.folder)}</p>` : '')
     + `<p><a class="more" href="/factory#${esc(encodeURIComponent(p.id))}" target="_blank" rel="noopener">Graph, log and settings</a></p>`;
 }
 
@@ -110,8 +111,8 @@ export function createFactory({ state, read, authedFetch, authDeps, tell, fail, 
     const p = project();
     const gone = id && state.appState && !p;
     $('factory-title').textContent = id ? p?.name || p?.id || (gone ? 'Project gone' : '') : 'Factory';
-    $('factory-state').textContent = p ? [STATES[p.state] || p.state, p.folder?.split('/').slice(-2).join('/')].filter(Boolean).join(', ') : '';
-    put($('factory-body'), () => (notice ? `<p class="notice">${esc(notice)}</p>` : '')
+    $('factory-state').textContent = p ? [p.blocked ? "Can't start" : STATES[p.state] || p.state, p.folder?.split('/').slice(-2).join('/')].filter(Boolean).join(', ') : '';
+    put($('factory-body'), () => (notice && !p?.blocked ? `<p class="notice">${esc(notice)}</p>` : '')
       + (!state.appState ? '' : gone ? '<p class="hero mu">This project is not in the factory any more.</p>' : p ? projectPage(p, { tasks, trouble, coordinator: state.appState.agents?.find((a) => a.pane_id === p.coordinator_pane) }) : listPage(projects())));
     if (p) load();
   }

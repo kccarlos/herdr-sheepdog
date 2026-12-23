@@ -37,6 +37,7 @@ type ProjectView struct {
 	Name            string         `json:"name"`
 	CoordinatorPane string         `json:"coordinator_pane,omitempty"`
 	Alert           *ProjectAlert  `json:"alert,omitempty"`
+	Blocked         bool           `json:"blocked,omitempty"`
 	ID              string         `json:"id"`
 	Folder          string         `json:"folder,omitempty"`
 	RepoURL         string         `json:"repo_url,omitempty"`
@@ -61,6 +62,7 @@ type ProjectHead struct {
 	Folder          string         `json:"folder,omitempty"`
 	CoordinatorPane string         `json:"coordinator_pane,omitempty"`
 	Alert           *ProjectAlert  `json:"alert,omitempty"`
+	Blocked         bool           `json:"blocked,omitempty"` // running, but no agent works and Alert lets none start
 	GoalUndelivered bool           `json:"goal_undelivered,omitempty"`
 }
 
@@ -210,6 +212,11 @@ func projectHeadOf(s flow.State) ProjectHead {
 		h.State = "finished"
 	} else if p.Started {
 		h.State = "running"
+		busy := s
+		if p.Run != nil && p.Run.State == flow.PhaseIdle {
+			busy.Project.RunID, busy.Project.Run = "", nil // an idle coordinator waits too
+		}
+		h.Blocked = (flow.StoppingAlert(p.Alerts) != nil || p.CoordSignOutHold()) && !projectLive(busy)
 	}
 	if currentCoordinator(p) {
 		h.CoordinatorPane = p.RunID
@@ -234,7 +241,7 @@ func projectViewOf(s flow.State) ProjectView {
 	}
 	return ProjectView{ID: h.ID, Name: h.Name, Folder: h.Folder, RepoURL: s.Project.RepoURL, Goal: h.Goal, Plan: h.Plan,
 		State: h.State, Running: s.Project.Started, Live: projectLive(s), Status: status, Counts: h.Counts,
-		CoordinatorPane: h.CoordinatorPane, Alert: h.Alert, GoalUndelivered: h.GoalUndelivered}
+		CoordinatorPane: h.CoordinatorPane, Alert: h.Alert, Blocked: h.Blocked, GoalUndelivered: h.GoalUndelivered}
 }
 
 var taskRows = func() map[string]flow.Row[flow.In] {

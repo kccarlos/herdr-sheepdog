@@ -273,10 +273,11 @@ locked, or closed).
   is in charge and the daemon only notes what the banner shows. After 30
   seconds without one, each change of the banner's content is pushed:
   phase `away` ("Not listening"), the waiting rows and the counts. A new
-  waiting agent goes at priority 10, anything else at 5 (iOS rate-limits
-  priority 10 per activity; priority 5 is not counted). A new waiting agent
-  in a [muted space](ws-contract.md#attention) goes at 5 too, so the banner
-  stays right without alerting; its row and the counts are unchanged. Each update moves
+  waiting agent and an answered one go at priority 10, so at most one every 5
+  seconds; anything else goes at 5 (iOS rate-limits priority 10 per activity;
+  priority 5 is not counted, but an iPhone still showed the old count 8 minutes
+  later). In a [muted space](ws-contract.md#attention) both go at 5;
+  the rows and the counts are the same. Each update moves
   the stale date 30 minutes on. An activity older than 8 hours (iOS ends
   it) is forgotten, and so is one APNs reports gone (`410`).
 - **Privacy.** The content state's `rows` (agent names, questions, pane

@@ -852,7 +852,11 @@ refusing ticketless loopback with `403 device_session_required`) issues a
 for `kind: "browser"` only, without disturbing active phone QR codes.
 `Sheepdog.app` (**Pair browser…**) uses it after enrolling as `macos` so the
 owner can pair a local browser on `/factory` to answer gated asks
-([`factory/design.md`](factory/design.md) §7.1).
+([`factory/design.md`](factory/design.md) §7.1). Without `Sheepdog.app`,
+`sheepdog pair --browser here` writes such a code to `<data_dir>/browser-code`
+(mode 0600) and prints an `http://127.0.0.1:<port>/voice#pair=1&…` link with it
+in a terminal; the daemon reads and removes the file at enrolment. Phone access
+can stay off, and no HTTP answer holds the code.
 
 After pairing, a phone that allows notifications registers with
 `POST /api/push/register` (authenticated like the rest of `/api`). The
@@ -1440,7 +1444,9 @@ A `Space` is `{"id", "name", "path", "git", "repo"?, "branch"?,
 - `agents` are the space's tracked agents with their spoken `name`;
   `shells` are its panes with no agent.
 - **Folders** are the folders directly inside `supervisor.project_roots`
-  that no space works in yet: where a new space can open.
+  that no space works in yet, and the git repositories (their top folder) of
+  terminals that no space lists (started with plain `hc run`), without the
+  factory's own: where a new space can open.
 - **Kinds** are the agent kinds herdr supports (its agent manifests,
   `server.agent_manifests`) whose executable is on the daemon's PATH, in
   herdr's order, each with the `name` the user hears ("agy",
@@ -2098,12 +2104,15 @@ the single source of truth for factory JSON shapes.
 started is the plan's title, and `plan` is the plan's id (left out when no plan
 gave the goal); a start with that title means the plan's whole goal. The entry also includes `folder` when known,
 `coordinator_pane` when the coordinator has a live pane, and `alert` when
-one is open. The alert has `kind`, `cause`, and an optional `fix`. The
+one is open. `blocked: true` marks a running project of which no agent works (its
+coordinator is idle or gone) and whose alert (`no_pool`, `disk`,
+`consent_prompt`, or `agents_down` for a signed-out coordinator) lets none
+start: clients say that instead of running. The alert has `kind`, `cause`, and an optional `fix`. The
 stopping alert wins, then the first `agents_down` alert by key, then the
 first remaining alert by key. It also includes `goal_undelivered: true` when
 a running project's current new goal has no queued or in-flight delivery and
 no handling evidence in the current generation. The project view shares
-`name`, `goal`, `plan`, `coordinator_pane`, `alert` and `goal_undelivered` with
+`name`, `goal`, `plan`, `coordinator_pane`, `alert`, `blocked` and `goal_undelivered` with
 this entry.
 The name comes from the last
 part of the folder path and falls back to the id when there is no folder.
@@ -2164,21 +2173,17 @@ the person to connect one. `POST /api/assistants/not-now` with `{}` ends that fo
 Assistants on the web that may ask this computer (design 0019). These routes take a paired
 device, or this computer through the setup page's check (`Host`, `Origin`, JSON). `503` has a
 `code`: `off` (no gateway is set), `files_damaged` (its files cannot be read or written: see the log), `gateway_away`,
-`gateway_refused` or `key_refused`. `web.assistants` logs the action, never a link or a number.
+`gateway_refused` or `key_refused`. `web.assistants` logs the action, never a link.
 Its action `connected`, with the `assistant`, means a new connection: read the list again. Paired
 phones get a push too ([push.md](push.md)).
 
 - `GET /api/assistants` returns `{"protocol":1,"computer","host","offers","linked","problem"?,"connections":[{"id","assistant","since"}],"request"?}`.
   `computer` is this computer's name as the sign-in page shows it, `host` the gateway's.
   `offers` are the assistants a page may show, such as `["claude"]`.
-  `request` is the open sign-in: `assistant`, `opened_at`, `waiting_since` while a page waits
-  for its number, and `ended`, the gateway's word for how it ended.
+  `request` is the open sign-in: `assistant`, `opened_at` and `ended`, the
+  gateway's word for how it ended.
 - `POST /api/assistants/open` takes `{"assistant"}`, one of `offers`, and returns `{"link"}`, which works
-  once: open it in the browser where the person uses the assistant.
-- `POST /api/assistants/numbers`, only when the person asks, lets a sign-in from another browser
-  show a number. `{"open":false}`: no sign-in is open.
-- `POST /api/assistants/number` takes `{"number"}` and returns `{"result"}`: `allowed`, `wrong`,
-  `ended`, `nothing waits` or `empty`.
+  once: open it in the browser where the person uses the assistant. `429 too_many`: 10 were opened in 15 minutes.
 - `DELETE /api/assistants/{id}` disconnects, here at once, and declines the plans of that connection that
   still wait (a `web.plan` for each). `500`: not saved yet, the daemon keeps trying.
 

@@ -90,8 +90,8 @@ func TestOnlyOurRequestAddsAConnection(t *testing.T) {
 		p.say(msg{"type": "connections", "connections": list(two)}) // ours is gone there
 		w.has("")
 		w.open(p)
-		p.say(msg{"type": "request", "waiting": false, "ended": "<b>not a word of ours"})
-		p.say(msg{"type": "request", "waiting": false, "ended": "used"})
+		p.say(msg{"type": "request", "ended": "<b>not a word of ours"})
+		p.say(msg{"type": "request", "ended": "used"})
 		p.say(msg{"type": "connections", "connections": list("connection-0003")})
 		p.say(msg{"type": "connections", "connections": list("connection-0003", "connection-0007")}) // one request, one connection
 		w.cut(p, "connection-0007")
@@ -104,11 +104,11 @@ func TestOnlyOurRequestAddsAConnection(t *testing.T) {
 			t.Errorf("the replaced one may come back: %q", w.l.book.Cut)
 		}
 		w.open(p)
-		p.say(msg{"type": "request", "waiting": false, "ended": "two"})
+		p.say(msg{"type": "request", "ended": "declined"})
 		p.say(msg{"type": "connections", "connections": list("connection-0004", "connection-0005")})
 		w.cut(p, "connection-0005")
 		w.has("connection-0004")
-		if r := w.l.State().Request; r == nil || r.Ended != "two" {
+		if r := w.l.State().Request; r == nil || r.Ended != "declined" {
 			t.Errorf("how it ended is not told: %+v", r)
 		}
 		w.open(p)
@@ -216,38 +216,18 @@ func TestTheLinkToOpenIsThisGateways(t *testing.T) {
 	})
 }
 
-// Which sign-in waits, and since when, is our own note: it outlives a lost link and a restart.
-func TestWaitingSince(t *testing.T) {
+// How a request ended is our own note, and a restart gives it no more time.
+func TestTheRequestOutlivesARestart(t *testing.T) {
 	in(t, book{}, func(w *world) {
 		w.open(nil)
-		waiting := msg{"type": "request", "waiting": true}
-		w.peer.say(waiting)
-		since := w.l.State().Request.WaitingSince
-		if !since.Equal(time.Now()) {
-			t.Fatalf("waiting since %v at %v", since, time.Now())
-		}
 		w.quiet(time.Minute)
+		w.peer.say(msg{"type": "request", "ended": "used"})
 		w.stop()
 		w.start()
 		p := <-w.links
-		p.say(msg{"type": "welcome", "connections": list(), "request": waiting})
-		if r := w.l.State().Request; r == nil || r.Assistant != "claude" || !r.WaitingSince.Equal(since) {
-			t.Fatalf("after a restart: %+v, want since %v", r, since)
-		}
-		for _, answer := range []string{"wrong", "allowed"} {
-			got := make(chan string, 1)
-			go func() { s, err := w.l.Number(context.Background(), "42"); got <- fmt.Sprint(s, err) }()
-			f := p.next()
-			if f.Do != "number" || f.Number != "42" {
-				t.Fatalf("asked %+v", f)
-			}
-			p.say(msg{"type": "reply", "id": f.ID, "result": answer})
-			if s := <-got; s != answer+"<nil>" {
-				t.Errorf("%s: %s", answer, s)
-			}
-			if w.l.State().Request.WaitingSince.IsZero() != (answer != "wrong") {
-				t.Errorf("after %s: %+v", answer, w.l.State().Request)
-			}
+		p.say(msg{"type": "welcome", "connections": list(), "request": msg{}})
+		if r := w.l.State().Request; r == nil || r.Assistant != "claude" || r.Ended != "used" {
+			t.Fatalf("after a restart: %+v", r)
 		}
 		w.quiet(requestFor - 90*time.Second)
 		if w.l.State().Request == nil {
@@ -331,12 +311,14 @@ func TestOpenSaysWhyNot(t *testing.T) {
 		got := make(chan error, 1)
 		ask := func() { _, err := w.l.Open(context.Background(), "claude"); got <- err }
 		go ask()
-		p.say(msg{"type": "reply", "id": p.next().ID, "error": "refused"})
-		if err := <-got; err != ErrRefused {
-			t.Errorf("refused: %v", err)
+		for word, want := range map[string]error{"refused": ErrRefused, "too many": ErrTooMany} {
+			p.say(msg{"type": "reply", "id": p.next().ID, "error": word})
+			if err := <-got; err != want {
+				t.Errorf("%s: %v", word, err)
+			}
+			go ask()
 		}
-		go ask() // into a link that died in sleep
-		p.next()
+		p.next() // the last one: into a link that died in sleep
 		if err := <-got; err != ErrAway {
 			t.Errorf("a dead link: %v", err)
 		}
@@ -354,15 +336,10 @@ func TestTheGatewayMakesFewWrites(t *testing.T) {
 			return err == nil
 		}
 		saved()
-		if w.peer.say(msg{"type": "request", "waiting": false}); saved() {
-			t.Error("saved, and nothing changed")
-		}
-		for i := range 100 {
-			w.peer.say(msg{"type": "request", "waiting": i%2 == 0})
-		}
-		saved()
-		if w.peer.say(msg{"type": "request", "waiting": true}); saved() || w.l.State().Request.WaitingSince.IsZero() {
-			t.Errorf("saved again, or not noted: %+v", w.l.State().Request)
+		for i, word := range []string{"", "used", "used", "", "declined", "used"} { // written: the first used, and what ended it
+			if w.peer.say(msg{"type": "request", "ended": word}); saved() != (i == 1 || i == 4) {
+				t.Errorf("%d, %q: %+v", i, word, w.l.State().Request)
+			}
 		}
 	})
 }
@@ -375,39 +352,31 @@ func TestShortName(t *testing.T) {
 	}
 }
 
-func TestNumbers(t *testing.T) {
+func TestOpenRefused(t *testing.T) {
 	in(t, connected(one), func(w *world) {
-		if _, err := w.l.Open(context.Background(), "nobody"); err == nil || err == ErrAway {
+		if _, err := w.l.Open(context.Background(), "nobody"); err != ErrUnknown {
 			t.Errorf("an assistant we do not know: %v", err)
 		}
 		p := w.link(one)
-		got := make(chan string, 1)
-		go func() { ok, err := w.l.Numbers(context.Background()); got <- fmt.Sprint(ok, err) }()
-		f := p.next()
-		p.say(msg{"type": "reply", "id": f.ID, "done": true})
-		if s := <-got; f.Do != "numbers" || s != "true <nil>" {
-			t.Errorf("%+v: %s", f, s)
-		}
-		go func() { _, err := w.l.Numbers(context.Background()); got <- fmt.Sprint(err) }()
+		got := make(chan error, 1)
+		go func() { _, err := w.l.Open(context.Background(), "claude"); got <- err }()
 		p.next()
 		_ = p.CloseNow() // the link goes before the reply
-		if s := <-got; s != ErrAway.Error() {
-			t.Errorf("a lost link: %s", s)
+		if err := <-got; err != ErrAway {
+			t.Errorf("a lost link: %v", err)
 		}
 	})
 }
 
-// The sign-in link, the number and the connection stay out of the log, the link out of State.
+// The sign-in link and the connection stay out of the log, the link out of State.
 func TestASignInIsNotLogged(t *testing.T) {
 	in(t, book{}, func(w *world) {
 		w.open(nil)
-		go func() { _, _ = w.l.Number(context.Background(), "4242") }()
-		w.peer.say(msg{"type": "reply", "id": w.peer.next().ID, "result": "allowed"})
 		w.peer.say(msg{"type": "connections", "connections": list(one)})
 		w.has(one)
 		w.mu.Lock()
 		defer w.mu.Unlock()
-		if all := w.logs + fmt.Sprintf("%+v", w.l.State()); strings.Contains(all, canary) || strings.Contains(all, w.l.key.id) || strings.Contains(w.logs, one) || strings.Contains(all, "4242") || !strings.Contains(w.logs, "mcp.connected") {
+		if all := w.logs + fmt.Sprintf("%+v", w.l.State()); strings.Contains(all, canary) || strings.Contains(all, w.l.key.id) || strings.Contains(w.logs, one) || !strings.Contains(w.logs, "mcp.connected") {
 			t.Errorf("%s", all)
 		}
 	})

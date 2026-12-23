@@ -23,3 +23,13 @@ test('a project offers only what its state allows', () => {
   assert.deepEqual([acts('running'), acts('stopped'), acts('finished')], [['say', 'goal', 'stop'], ['goal', 'resume'], ['goal']]);
   assert.match(projectPage({ id: 'n', state: 'finished', live: true, goal: 'g' }), /data-factory="stop"/); // an agent of it still runs
 });
+
+test('a project in which no agent can start does not say that it works: it says why, and what to do', () => {
+  const p = { id: 'n', name: 'notes', state: 'running', blocked: true, goal: 'g', folder: '/a/long/way/notes', alert: { kind: 'disk', cause: 'the disk is full', fix: 'free space' } };
+  const page = projectPage(p, { tasks: [] });
+  assert.match(page, /No agent can start\.<\/b> the disk is full<br>free space/);
+  assert.doesNotMatch(page, /talks it over/);
+  assert.match(page, />\/a\/long\/way\/notes</); // the header has only its end
+  assert.match(listPage([p]), /Can't start, 0 of 0 done.*<span class="warn">the disk is full/);
+  assert.doesNotMatch(listPage([{ ...p, blocked: undefined }]), /Can't start/);
+});

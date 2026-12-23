@@ -3,7 +3,8 @@
 export const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 /** Inline markdown: code, bold, italic and links (http/https only), on
- * escaped text. */
+ * escaped text. No pattern here may run on over the start of its next match:
+ * a long line would take minutes. */
 export function inline(text) {
   const parts = String(text).split(/(`[^`]+`)/);
   return parts.map((p) => {
@@ -11,18 +12,20 @@ export function inline(text) {
     return esc(p)
       .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
       .replace(/(^|[^*])\*([^*\s][^*]*)\*/g, '$1<em>$2</em>')
-      .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+      .replace(/\[([^[\]]+)\]\((https?:\/\/[^\s)]{1,2000})\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
   }).join('');
 }
 
 const cells = (line) => line.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim());
-const isRule = (line) => /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(line);
+const isRule = (line) => /^(\|\s*)?:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?$/.test(line.trim());
+// One rule for both places that ask. Four spaces make it text: a comment in a shell command.
+const HEADING = /^ {0,3}(#{1,4})\s+([^]*)$/;
 
 /** A small, safe markdown renderer (everything is escaped first):
  * headings, paragraphs, bullet and numbered lists, tables, code fences
  * and quotes. Returns HTML. */
 export function renderMarkdown(md) {
-  const lines = String(md || '').replace(/\r\n/g, '\n').split('\n');
+  const lines = String(md || '').replace(/\r\n?/g, '\n').split('\n');
   const out = [];
   let i = 0;
   while (i < lines.length) {
@@ -46,7 +49,7 @@ export function renderMarkdown(md) {
         '</tbody></table></div>');
       continue;
     }
-    let m = /^(#{1,4})\s+(.*)$/.exec(line);
+    const m = HEADING.exec(line);
     if (m) {
       out.push(`<h${m[1].length + 2}>${inline(m[2])}</h${m[1].length + 2}>`);
       i++;
@@ -73,8 +76,8 @@ export function renderMarkdown(md) {
       i++;
       continue;
     }
-    const para = [];
-    while (i < lines.length && lines[i].trim() !== '' && !/^\s*(```|#{1,4}\s|[-*+]\s|\d+[.)]\s|>)/.test(lines[i]) &&
+    const para = [lines[i++]]; // always one line, or this would never end
+    while (i < lines.length && lines[i].trim() !== '' && !HEADING.test(lines[i]) && !/^\s*(```|[-*+]\s|\d+[.)]\s|>)/.test(lines[i]) &&
       !(lines[i].includes('|') && i + 1 < lines.length && isRule(lines[i + 1]))) para.push(lines[i++]);
     out.push(`<p>${inline(para.join(' '))}</p>`);
   }

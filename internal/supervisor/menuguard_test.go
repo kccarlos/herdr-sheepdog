@@ -370,7 +370,7 @@ func TestInstructionNotTypedAtABoxWithoutOptions(t *testing.T) {
 	}
 }
 
-// OpenCode's box closes to an unknown state, since it never reports one. It
+// Where OpenCode's box closes to an unknown state, it
 // still runs, so nobody may hear that it exited.
 func TestOpenCodeBoxIsSaidAndItsEndIsNot(t *testing.T) {
 	h := newHarness(t)
@@ -419,5 +419,73 @@ func TestShellLineIsNoInputLine(t *testing.T) {
 	h.srv.SetScreen("w5:p1", fixture(t, "opencode-done.screen.txt"))
 	if !h.sup.atInputLine(context.Background(), "w5:p1", "opencode") {
 		t.Error("not ready at OpenCode's own input line")
+	}
+}
+
+// Grok Build's digits skip (1 3 4 5): the card, the voice and the window's key
+// bar all pick by the digit on its screen, never by the place in the list.
+func TestGrokOptionsArePickedByTheirDigit(t *testing.T) {
+	h := newHarness(t)
+	h.addAgent("w5:p1", "auth", "grok", herdr.StateWorking)
+	h.block("w5:p1", "grok-permission.screen.txt")
+	p, ok := h.store.Pending()
+	if !ok {
+		t.Fatal("no question")
+	}
+	var shown []int
+	for _, o := range PendingOptions(p) {
+		shown = append(shown, o.Index)
+	}
+	if !slices.Equal(shown, []int{1, 3, 4, 5}) {
+		t.Errorf("card numbers = %v", shown)
+	}
+	if keys, _, err := mapAnswer(p, "option 3"); err != nil || !slices.Equal(keys, []string{"3"}) {
+		t.Errorf("option 3 = %v, %v", keys, err)
+	}
+	for _, said := range []string{"option 2", "the third one"} {
+		if keys, _, err := mapAnswer(p, said); err == nil {
+			t.Errorf("%q pressed %v", said, keys)
+		}
+	}
+	if _, n, ok := h.sup.windowAnswer("w5:p1", []string{"2"}); ok {
+		t.Errorf("key 2, which no row has, answers option %d", n)
+	}
+	if _, err := h.sup.AnswerTap(context.Background(), p.ID, 4); err != nil {
+		t.Fatal(err)
+	}
+	if got := h.sendKeysRequests(); len(got) != 1 || got[0] != [2]string{"w5:p1", "4"} {
+		t.Errorf("tap on 4 sent %v", got)
+	}
+}
+
+// A spoken yes answers only the question still on the screen: after the screen
+// moved to another folder's question nothing is pressed, the new one is read out
+// by the folder's name (the card keeps the path), and the next yes answers it.
+func TestBareYesNeverAnswersAQuestionThatChanged(t *testing.T) {
+	h := newHarness(t)
+	h.addAgent("w5:p1", "auth", "grok", herdr.StateWorking)
+	h.block("w5:p1", "grok-trust.screen.txt")
+	first, _ := h.pending()
+	if !strings.Contains(first.SpokenSummary, "trust the folder demo") {
+		t.Errorf("spoken = %q", first.SpokenSummary)
+	}
+	if !strings.Contains(first.Question, "/users/demo/Documents/demo") && !strings.Contains(first.Question, "/Users/demo/Documents/demo") {
+		t.Errorf("card question = %q", first.Question)
+	}
+	h.srv.SetScreen("w5:p1", strings.Replace(fixture(t, "grok-trust.screen.txt"), "/Users/demo/Documents/demo", "/Users/demo/Documents/other", 1))
+	res := h.say("yes")
+	if got := h.sendKeysRequests(); len(got) != 0 {
+		t.Errorf("pressed %v", got)
+	}
+	if !strings.Contains(res.Spoken, "pressed nothing") {
+		t.Errorf("reply = %q", res.Spoken)
+	}
+	h.sup.replies.Wait()
+	if said := strings.Join(h.pushTexts(), " | "); !strings.Contains(said, "the folder other") {
+		t.Errorf("the new question was not read out: %q", said)
+	}
+	h.say("yes")
+	if got := h.sendKeysRequests(); len(got) != 1 || got[0] != [2]string{"w5:p1", "y"} {
+		t.Errorf("the next yes sent %v", got)
 	}
 }

@@ -19,6 +19,8 @@ type DoctorOptions struct {
 	// Probe runs one tiny tool-calling turn on each OpenAI-compatible
 	// orchestrator provider (a few tokens each).
 	Probe bool
+	// VoiceLive opens the Gemini Live socket once (checkVoiceLive).
+	VoiceLive bool
 	// ConfigPath and EnvPath are the files checked for permissions ("":
 	// not checked).
 	ConfigPath, EnvPath string
@@ -134,7 +136,13 @@ func Doctor(ctx context.Context, cfg config.Config, o DoctorOptions) []Result {
 	if o.EnvPath != "" {
 		out = append(out, CheckSecretFile("env file", o.EnvPath))
 	}
-	return linkCauses(cfg, out)
+	out = linkCauses(cfg, out)
+	for i, r := range out {
+		if r.Name == "voice" && r.Status == OK {
+			out[i] = checkVoiceLive(ctx, o.Endpoints, cfg, r, o.VoiceLive)
+		}
+	}
+	return out
 }
 
 // KeyFailures are the failed checks of a key the config uses that is not

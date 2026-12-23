@@ -127,6 +127,7 @@ func (h brainHost) rosterInfo(r brainRoster, row state.Agent, asks []flow.Ask, p
 	asks = projectAsks(asks, p.ID)
 	redact := h.s.cfg.Redactor.String
 	text := fmt.Sprintf("Goal: %q. %s.", workerlog.Clip(redact(factory.GoalLine(p.Goal)), 80), projectCounts(p, len(asks)))
+	text += blockedWords(p, redact)
 	if len(asks) > 0 {
 		text += fmt.Sprintf(" Open ask: %q", workerlog.Clip(redact(asks[0].Question), 75))
 	}
@@ -135,6 +136,18 @@ func (h brainHost) rosterInfo(r brainRoster, row state.Agent, asks []flow.Ask, p
 		info.Pending = h.info(coord, pending, has).Pending
 	}
 	return info
+}
+
+// blockedWords says why no agent of p can start, and what to do.
+func blockedWords(p factory.ProjectHead, redact func(string) string) string {
+	if !p.Blocked || p.Alert == nil {
+		return ""
+	}
+	text := " No agent can start: " + workerlog.Clip(redact(p.Alert.Cause), 160) + "."
+	if p.Alert.Fix != "" {
+		text += " To fix it: " + workerlog.Clip(redact(p.Alert.Fix), 160) + "."
+	}
+	return text
 }
 
 func projectAsks(asks []flow.Ask, id string) []flow.Ask {
@@ -183,6 +196,9 @@ func (h brainHost) projectBoard(p factory.ProjectHead) (string, error) {
 	var b strings.Builder
 	name := cmp.Or(p.Name, factory.ProjectName(p.ID, p.Folder))
 	fmt.Fprintf(&b, "%s: %s. %s. Goal: %q.\n", boardField(name), boardField(p.State), projectCounts(p, len(asks)), boardField(factory.GoalLine(p.Goal)))
+	if w := blockedWords(p, h.s.cfg.Redactor.String); w != "" {
+		fmt.Fprintln(&b, strings.TrimSpace(w))
+	}
 	for _, l := range logs {
 		fmt.Fprintf(&b, "Coordinator, %s: %q\n", boardField(l.Decision), boardField(l.Why))
 	}

@@ -1,0 +1,36 @@
+                                       │
+  + New Agent                          │  [Sidebar] main ~/Documents/demo                                                                                                        38k / 256k
+                                       │
+  Projects                        [+]  │
+  No Projects yet                      │     ❯ Only work in this folder, write no notes or journal. Use the shell tool to run exactly: rm hello.txt                                          7:04 PM
+                                       │
+  Sessions                             │
+  Today                                │     ◆ Thought for 1.1s
+ ▏◆ session title                 now  │     ◆ Running remove hello.txt from workspace
+  ◇ session title                 33m  │
+  ◇ session title                 33m  │
+  ◇ session title                 34m  │
+  ◇ session title                 37m  │
+  ◇ session title                 37m  │
+  ◇ session title                 37m  │
+                                       │
+  Yesterday                            │
+  ◇ session title                 21h  │
+  ◇ session title                  1d  │
+                                       │
+                                       │   ◆ Remove hello.txt from workspace… 6.1s                                                                                                10s ⇣38.3k [↓][stop]
+                                       │
+                                       │  ┃
+                                       │  ┃  ›  Remove hello.txt from workspace
+                                       │  ┃  │ rm hello.txt
+                                       │  ┃  e edit pattern
+                                       │  ┃
+                                       │  ┃  1 (○) Always allow: rm hello.txt
+                                       │  ┃  3 (●) Yes, proceed
+                                       │  ┃  4 (○) No, reject (type to add feedback)
+                                       │  ┃  5 (○) Never allow: rm hello.txt
+                                       │  ┃    (○) Yes, and don't ask again for anything (always-approve mode)
+                                       │  ┃
+                                       │
+                                       │  1/5:select  │  Tab:next option  │  e:edit pattern  │  Ctrl+c:cancel  │  Esc:scrollback                                                             [unified]
+                                       │

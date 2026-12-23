@@ -312,7 +312,7 @@ func setupTerminal(ctx context.Context, configPath, envFile string, asked bool, 
 	if noHerdr(l.cfg) {
 		fprintln(stdout, "  First "+onboard.HerdrInstall+" and start it. Sheepdog finds it by itself.")
 	}
-	fprintf(stdout, "  %-21s  the QR code for the iOS app (asks to turn on phone access when it is off)\n", "sheepdog pair"+l.flags())
+	fprintf(stdout, "  %-21s  pair a phone (QR code), or this computer's browser while phone access is off\n", "sheepdog pair"+l.flags())
 	fprintf(stdout, "  %-21s  the voice page, on this computer\n", "sheepdog open"+l.flags())
 	if !hasDisplay() {
 		fprintln(stdout, "")
