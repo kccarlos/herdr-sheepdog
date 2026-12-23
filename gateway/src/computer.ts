@@ -64,7 +64,7 @@ const ASSISTANTS: Record<Assistant, Known> = {
     ],
   },
   muse: {
-    name: "Muse",
+    name: "Meta Muse",
     // Seen: a connector made in a chat asks for a Client ID and names the second callback. Not seen: Meta's own document in use.
     ways: [
       ["https://muse.ai/oauth/client.json", "https://muse.ai/api/hatch/oauth/callback"],
@@ -79,7 +79,7 @@ const ASSISTANTS: Record<Assistant, Known> = {
     ],
   },
   chatgpt: {
-    name: "ChatGPT Dots",
+    name: "ChatGPT",
     ways: [["https://chatgpt.com/oauth/client.json", "https://chatgpt.com/connector_platform_oauth_redirect"]],
     add: (_, address) => [
       ["Copy this address. One press selects all of it.", address],

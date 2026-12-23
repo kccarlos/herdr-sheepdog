@@ -29,7 +29,7 @@ const WAYS = {
   chatgpt: [["https://chatgpt.com/oauth/client.json", "https://chatgpt.com/connector_platform_oauth_redirect"]],
   gemini: [google("4a"), google("b7")],
 };
-const NAMES = { claude: "Claude", grok: "Grok", muse: "Muse", chatgpt: "ChatGPT Dots", gemini: "Gemini" };
+const NAMES = { claude: "Claude", grok: "Grok", muse: "Meta Muse", chatgpt: "ChatGPT", gemini: "Gemini" };
 type Who = keyof typeof WAYS;
 const ALL = (Object.keys(WAYS) as Who[]).flatMap((w) => WAYS[w].map(([client, callback]) => ({ w, client, callback })));
 /** Listed in the vendors' documents, but not ours to use. */
@@ -490,7 +490,7 @@ each("a token or renewal of one computer fails at another", async () => {
 each("connecting again says so and replaces the old connection, also while that one renews", async () => {
   const old = await signIn();
   const p = await visit(await press());
-  expect(p.html).toMatch(/(Claude|Grok|Muse|ChatGPT Dots|Gemini) is connected already\. This replaces that connection\./);
+  expect(p.html).toMatch(/(Claude|Grok|Meta Muse|ChatGPT|Gemini) is connected already\. This replaces that connection\./);
   const held = hold("unwrapKey");
   const renewal = renew(old.refresh_token);
   await held.reached;

@@ -15,7 +15,7 @@ export function page(status: number, title: string, body: string, headers = new 
   return new Response(
     `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${title} · Sheepdog</title>
 <style>${STYLE}</style>
-<p class="mark">sheepdog</p><main>${top}<h1>${title}</h1>${body}</main></html>`,
+<p class="mark">${LOGO}sheepdog</p><main>${top}<h1>${title}</h1>${body}</main></html>`,
     { status, headers },
   );
 }
