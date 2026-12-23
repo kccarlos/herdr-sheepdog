@@ -150,6 +150,9 @@ export class Link {
   /** Whoever waits for this socket hears at once that no answer comes. */
   drop(ws: WebSocket, code?: number, reason?: string) {
     for (const c of [...this.calls.values()]) if (c.ws === ws) c.done(null);
+    const { nonce = "" } = ws.deserializeAttachment() as Seat;
+    clearTimeout(this.unproven.get(nonce) ?? null); // whoever hung up without proof keeps nothing awake
+    this.unproven.delete(nonce);
     try {
       ws.close(code, reason);
     } catch {} // closed already
