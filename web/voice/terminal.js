@@ -192,9 +192,9 @@ export function createLive({ box, core, changed, leave, load = loadXterm }) {
       if (s !== ws) return;
       ws = null;
       ready = held = false;
+      if (e.code === 4003) worked = false; // this browser was removed, also while nobody looked
       if (!pane) return;
-      // No herdr that can do it, or this browser was removed (4003). The picture says more.
-      if (e.code === 4003) worked = false;
+      // No herdr that can do it, or this browser was removed. The picture says more.
       if (!worked || tries === RETRY_MS.length) return set('off');
       if (live()) takeover = true; // the computer may still hold the channel that was lost
       set('lost');

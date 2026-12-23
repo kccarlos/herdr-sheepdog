@@ -158,6 +158,31 @@ test('a page that comes back tries again when its first connection fails, and an
   assert.deepEqual([live.status(), timers.length], ['off', 2], 'this browser was removed');
 });
 
+test('five tries again each time the user comes back and after each terminal that opened, and the page says which', async (t) => {
+  const { live, sockets, timers } = await page(t);
+  const fail = () => { sockets.at(-1).onclose({ code: 1006 }); return live.status(); };
+  const retry = () => { timers.at(-1).f(); return live.status(); };
+  const five = () => {
+    assert.equal(fail(), 'lost');
+    for (let n = 0; n < 4; n++) {
+      assert.equal(retry(), 'lost', 'the connection is gone, not opening for the first time');
+      assert.equal(fail(), 'lost');
+    }
+    retry();
+  };
+  sockets[0].open();
+  five();
+  sockets.at(-1).open({ ch: 2 });
+  five();
+  assert.equal(fail(), 'off');
+  live.show('');
+  live.show('p1');
+  await turn();
+  assert.equal(live.status(), 'opening');
+  five();
+  assert.equal(fail(), 'off');
+});
+
 test('letters shrink for a wide terminal, but stay readable', async (t) => {
   const { sockets: [s], term } = await page(t);
   s.open({ cols: 40 });
@@ -207,6 +232,14 @@ test('a browser that was removed stops asking, and so does one that is only refu
   sockets[0].open();
   sockets[0].onclose({ code: 4003 });
   assert.deepEqual([live.status(), sockets.length], ['off', 1]);
+  const away = await page(t); // removed while nobody looked
+  away.sockets[0].open();
+  away.live.show('');
+  away.sockets[0].onclose({ code: 4003 });
+  away.live.show('p1');
+  await turn();
+  away.sockets[1].onclose({ code: 1006 });
+  assert.deepEqual([away.live.status(), away.timers.length], ['off', 0]);
   const refused = await page(t);
   refused.sockets[0].open();
   refused.sockets[0].onclose({ code: 1006 });
