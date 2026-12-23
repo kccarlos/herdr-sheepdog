@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -39,8 +40,12 @@ func (s *Supervisor) newAnswerPrompt(paneID string, prompt herdr.Prompt, alias s
 		CreatedAt: now,
 	}
 	for i, o := range prompt.Options {
-		p.Options = append(p.Options, state.Option{Label: s.cfg.Redactor.String(o.Label), Keys: o.Keys, Default: i == prompt.Default, Meta: o.Meta,
-			Description: s.cfg.Redactor.String(o.Description), Recommended: o.Recommended, Title: s.cfg.Redactor.String(o.Title)})
+		opt := state.Option{Label: s.cfg.Redactor.String(o.Label), Keys: o.Keys, Default: i == prompt.Default, Meta: o.Meta,
+			Description: s.cfg.Redactor.String(o.Description), Recommended: o.Recommended, Title: s.cfg.Redactor.String(o.Title)}
+		if prompt.ByNumber {
+			opt.Number = o.Number
+		}
+		p.Options = append(p.Options, opt)
 	}
 	// Remembered so the post-answer poll and the reconciler can tell a
 	// new prompt from this one (dev/reference/roles.md "blocked -> blocked is a
@@ -406,6 +411,7 @@ func menuWords(text string) []string {
 
 var (
 	reOptionNumber = regexp.MustCompile(`^(?:option|number|choice|the)?\s*(\d+)(?:st|nd|rd|th)?$`)
+	reOrdinal      = regexp.MustCompile(`first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|\d(?:st|nd|rd|th)\b`)
 	// ordinals covers both the ordinal ("second") and cardinal ("two")
 	// word forms of an option pick, so "option two" and "the second one"
 	// both resolve (optionNumber).
@@ -446,10 +452,15 @@ func mapAnswer(p state.PendingAction, answer string) ([]string, string, error) {
 		return keys, "no", nil
 	}
 	if n := optionNumber(a); n > 0 {
-		if n > len(p.Options) || p.Options[n-1].Meta {
+		// "The third one" is a place in the list, not the digit 3.
+		if reOrdinal.MatchString(a) && slices.ContainsFunc(p.Options, func(o state.Option) bool { return o.Number > 0 }) {
+			return nil, "", fmt.Errorf("say the option's number on the screen, not %q", answer)
+		}
+		i := p.At(n)
+		if i < 0 || p.Options[i].Meta {
 			return nil, "", fmt.Errorf("there is no option %d", n)
 		}
-		return p.Options[n-1].Keys, "option " + strconv.Itoa(n), nil
+		return p.Options[i].Keys, "option " + strconv.Itoa(n), nil
 	}
 	if o, ok := matchLabel(answerOptions(p), a); ok {
 		return o.Keys, o.Label, nil
