@@ -7,7 +7,7 @@ import { isAppleMobile } from './pairing.js';
 
 const KEY = 'sheepdog.notify';
 const FRONT = 'sheepdog.front';
-const OLD_MS = 5 * 60_000; // a finish this old is no news: the browser reads what it missed after a sleep
+const OLD_MS = 5 * 60_000; // a finish this old is no news, on the computer's clock: the browser reads what it missed after a sleep
 const FACTORY = 'factory:'; // a project's questions have this in place of an agent's pane
 
 /** The page a notification opens. */
@@ -35,7 +35,7 @@ export function createNotify({ state, refresh, go }) {
     const left = new Promise((resolve) => { leave = resolve; });
     navigator.locks.request(FRONT, { mode: 'shared' }, () => left).catch(() => {});
   }
-  const tabInFront = async () => Boolean((await navigator.locks?.query())?.held.some((l) => l.name === FRONT));
+  const tabInFront = async () => Boolean((await navigator.locks?.query().catch(() => null))?.held.some((l) => l.name === FRONT));
   for (const type of ['focus', 'blur']) window.addEventListener(type, front);
   document.addEventListener('visibilitychange', front);
   front();
@@ -65,6 +65,7 @@ export function createNotify({ state, refresh, go }) {
   /** An event of the daemon. The state is read first: after a sleep a notice comes
    * late, and its question may be answered. What was answered elsewhere goes away. */
   async function hear(event) {
+    front(); // a focus event can be missed
     const n = event.payload, news = event.type === 'push.notice' && on();
     if (!news && !(shown.size && event.type.startsWith('pending.'))) return;
     const from = Date.now();
@@ -72,7 +73,7 @@ export function createNotify({ state, refresh, go }) {
     const read = state.seenAt >= from; // else the state is an old one
     if (read) for (const [id, note] of shown) if (!open(id)) { note.close(); shown.delete(id); }
     if (!news || looking() || await tabInFront()) return;
-    if (n.pending_id && read ? !open(n.pending_id) : Date.now() - Date.parse(event.ts) > OLD_MS) return;
+    if (read && (n.pending_id ? !open(n.pending_id) : !n.needs_you && Date.parse(state.appState.now) - Date.parse(event.ts) > OLD_MS)) return;
     const note = new Notification(n.title, { body: n.text, tag: n.id, icon: '/static/apple-touch-icon.png' }); // the tag: two tabs show it once
     note.onclick = () => { window.focus(); note.close(); go(targetOf(event), { focus: true }); };
     if (n.pending_id) shown.set(n.pending_id, note);

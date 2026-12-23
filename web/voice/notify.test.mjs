@@ -15,8 +15,9 @@ function lockManager() {
 }
 
 // The module on a stand-in browser. answer: what the user says to the browser's question.
-function browser(t, { permission = 'default', answer = 'granted', ua = 'X11; Linux', secure = true, stored = {}, focus = false, locks = lockManager() } = {}) {
-  const page = { asked: 0, shown: [], went: [], on: {}, focus, stored, locks, state: { appState: { questions: [question] } }, refresh: async () => { page.state.seenAt = Date.now(); } };
+// ahead: how far its clock is before the computer's.
+function browser(t, { permission = 'default', answer = 'granted', ua = 'X11; Linux', secure = true, stored = {}, focus = false, locks = lockManager(), ahead = 0 } = {}) {
+  const page = { asked: 0, shown: [], went: [], on: {}, focus, stored, locks, state: { appState: { questions: [question] } }, refresh: async () => { page.state.seenAt = Date.now(); page.state.appState.now = new Date(Date.now() - ahead).toISOString(); } };
   const addEventListener = (type, f) => { page.on[type] = f; };
   class Notification {
     static permission = permission;
@@ -75,7 +76,7 @@ test('nothing pops up over the page in front, nor for a question answered meanwh
   await page.notify.hear(event());
   assert.equal(page.shown.length, 0);
   page.focus = false;
-  page.refresh = async () => { page.state.seenAt = Date.now(); page.state.appState = { questions: [] }; };
+  page.refresh = async () => { page.state.seenAt = Date.now(); page.state.appState = { questions: [], now: new Date().toISOString() }; };
   await page.notify.hear(event());
   assert.equal(page.shown.length, 0);
   await page.notify.hear(event({ pending_id: '', kind: 'blocked' })); // no card: nothing to compare with
@@ -111,6 +112,25 @@ test('after a sleep an old finish is no news, and a question that is still open 
   await page.notify.hear(event(finish));
   await page.notify.hear(event({}, 'w1:p2', hour));
   assert.deepEqual(page.shown.map((n) => n.body), ['auth asks to push.', 'auth asks to push.']);
+  for (const kind of ['blocked', 'device_paired', 'assistant_connected']) await page.notify.hear(event({ kind, pending_id: '', needs_you: true }, 'w1:p2', hour));
+  assert.equal(page.shown.length, 5);
+});
+
+test('a browser clock that is ahead hides no finish', async (t) => {
+  const page = browser(t, { permission: 'granted', stored: { 'sheepdog.notify': '1' }, ahead: 600_000 });
+  await page.notify.hear(event({ kind: 'done', pending_id: '' }, 'w1:p2', Date.now() - 600_000)); // now, on the computer
+  assert.equal(page.shown.length, 1);
+});
+
+test('a browser that refuses its locks, or a missed blur, silences nothing', async (t) => {
+  const on = { permission: 'granted', stored: { 'sheepdog.notify': '1' } };
+  const refused = browser(t, { ...on, locks: { request: async () => {}, query: () => Promise.reject(new Error('refused')) } });
+  await refused.notify.hear(event());
+  assert.equal(refused.shown.length, 1);
+  const page = browser(t, { ...on, focus: true });
+  page.focus = false; // and no event says so
+  await page.notify.hear(event());
+  assert.equal(page.shown.length, 1);
 });
 
 test('a click brings the page to the front, at the agent, the project or the devices', async (t) => {
