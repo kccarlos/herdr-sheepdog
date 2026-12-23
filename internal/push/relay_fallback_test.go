@@ -187,6 +187,8 @@ func TestSharedRelayNeverSendsTwice(t *testing.T) {
 			"timeout": func(n *relayNet, _ http.ResponseWriter, r *http.Request) {
 				n.giveUp()
 				<-r.Context().Done()
+				// A plain return is an empty 200, which can still reach the client while it hangs up.
+				panic(http.ErrAbortHandler)
 			},
 			"connection lost": func(*relayNet, http.ResponseWriter, *http.Request) { panic(http.ErrAbortHandler) },
 			"half an answer": func(_ *relayNet, w http.ResponseWriter, _ *http.Request) {
