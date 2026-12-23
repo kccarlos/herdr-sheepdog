@@ -7,7 +7,7 @@ import XCTest
 ///
 /// Screenshots go to the runner's Documents directory, like the
 /// walkthrough's.
-final class HistoryApprovalUITests: XCTestCase {
+final class HistoryApprovalUITests: UITestCase {
     private let daemon = "http://\(Fixture.host)"
 
     override func setUpWithError() throws {

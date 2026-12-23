@@ -7,7 +7,7 @@ import XCTest
 ///
 /// It is deliberately **not** in the `Sheepdog` scheme: CI has no daemon.
 /// Run it with `-scheme SheepdogUITests` while the daemon is up.
-final class WalkthroughUITests: XCTestCase {
+final class WalkthroughUITests: UITestCase {
     private let daemon = "http://\(Fixture.host)"
 
     override func setUpWithError() throws {
@@ -160,9 +160,7 @@ final class WalkthroughUITests: XCTestCase {
     /// the hierarchy but not hittable, and XCUITest happily taps nothing.
     private func tapWhenReady(_ element: XCUIElement, _ what: String, timeout: TimeInterval = 10, file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertTrue(element.waitForExistence(timeout: timeout), "\(what) never appeared", file: file, line: line)
-        let deadline = Date().addingTimeInterval(timeout)
-        while !element.isTappable, Date() < deadline { usleep(150_000) }
-        XCTAssertTrue(element.isTappable, "\(what) never became tappable", file: file, line: line)
+        XCTAssertTrue(element.waitUntilTappable(timeout: timeout), "\(what) never became tappable", file: file, line: line)
         element.tap()
     }
 

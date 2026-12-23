@@ -16,7 +16,7 @@ import XCTest
 /// one made-up Mac and not another across launches. What lands on the Mac is
 /// judged by the screenshots; the screen log says how far the Mac's own
 /// pointer was from ours whenever it reported one.
-final class ScreenTrackpadUITests: XCTestCase {
+final class ScreenTrackpadUITests: UITestCase {
     private let app = XCUIApplication()
     private let env = ProcessInfo.processInfo.environment
     private var badge: XCUIElement { app.buttons["screen.badge"] }

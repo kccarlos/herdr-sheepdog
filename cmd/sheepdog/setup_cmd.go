@@ -132,6 +132,9 @@ func runSetup(ctx context.Context, args []string, stdin io.Reader, stdout, stder
 	}
 	l.useEnvFile(envPath)
 	l.fromSetup = true
+	if l.portTaken(ctx) {
+		return 1
+	}
 	prompt := newPrompter(stdin, stdout)
 	prompt.ctx = ctx
 	var chosen, shown string
@@ -336,6 +339,19 @@ func (l *lifecycle) portOurs(ctx context.Context) bool {
 		fprintln(l.errw, msg)
 	}
 	return msg == ""
+}
+
+// portTaken says so when another program holds the web port. Setup on the page
+// and --non-interactive go on beside a Sheepdog that answers there.
+func (l *lifecycle) portTaken(ctx context.Context) bool {
+	if _, _, running := l.running(ctx); running {
+		return false
+	}
+	msg := portBusyMessage(ctx, l.cfg, l.configPath)
+	if msg != "" {
+		fprintln(l.errw, msg)
+	}
+	return msg != ""
 }
 
 // readLinger reads whether systemd lingering is on (tests replace it).

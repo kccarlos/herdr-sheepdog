@@ -4,7 +4,7 @@ import XCTest
 /// the detail shows the label, the composer keeps the keyboard, and a tap
 /// opens the card. Skipped on iPhone. Screenshots as in
 /// `CardLabelUITests` (`ipad-card-label-<name>-<suffix>.png`).
-final class IPadCardLabelUITests: XCTestCase {
+final class IPadCardLabelUITests: UITestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
         guard UIDevice.current.userInterfaceIdiom == .pad else { throw XCTSkip("iPad only") }

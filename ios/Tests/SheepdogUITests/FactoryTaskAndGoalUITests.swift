@@ -4,7 +4,7 @@ import XCTest
 /// checkout): tapping a task opens the read-only task view (steps, run line,
 /// last decision + why, rounds, empty states, no worker window), New goal on
 /// a stopped project, then Reopen once it is finished, with real daemon refusals.
-final class FactoryTaskAndGoalUITests: XCTestCase {
+final class FactoryTaskAndGoalUITests: UITestCase {
     override func setUpWithError() throws { continueAfterFailure = false }
 
     private func launch(host: String) -> XCUIApplication {

@@ -1359,7 +1359,9 @@ phone").
   `joined: true`), and only a folder with no space opens a new one.
   With `worktree` (a branch name: letters, digits and `. _ / -`), herdr's
   `worktree.create` makes the branch's worktree in that repository and
-  a new space opens there, even when a space works in the folder. herdr's `agent.start` starts the agent in
+  a new space opens there, even when a space works in the folder. A folder that
+  is itself a linked worktree is refused (`400`): herdr makes worktrees only from
+  the main one, which the error names. herdr's `agent.start` starts the agent in
   the new shell, and the answer comes once herdr reports it ready (up to
   about a minute): `spoken` is "Claude is ready in bench.", or, with
   `blocked: true`, the agent started at a question (its first-run trust
@@ -1393,7 +1395,10 @@ close or removal refused while an agent there is busy, or a dirty
 worktree). A **space** is a herdr workspace: a folder with its agents and
 shells. Each action is logged as `web.space_action {action, space}` and
 `supervisor.space_*` / `supervisor.worktree_*` / `supervisor.wrapup_*`,
-and told to the orchestrator in one line.
+and told to the orchestrator in one line. A `409` says which it is in
+`reason`: `busy`, `dirty` (only this one is answered with `force`) or
+`open_worktrees` (herdr closes a repository's main space only after the
+spaces of its worktrees; `error` names them).
 
 **`needs_access`** (always present, `[]` when nothing is blocked) lists the
 folders the daemon could not read, so `GET /api/spaces` answers within a
@@ -1444,7 +1449,9 @@ A `Space` is `{"id", "name", "path", "git", "repo"?, "branch"?,
 - `agents` are the space's tracked agents with their spoken `name`;
   `shells` are its panes with no agent.
 - **Folders** are the folders directly inside `supervisor.project_roots`
-  that no space works in yet: where a new space can open.
+  that no space works in yet, and the git repositories (their top folder) of
+  terminals that no space lists (started with plain `hc run`), without the
+  factory's own: where a new space can open.
 - **Kinds** are the agent kinds herdr supports (its agent manifests,
   `server.agent_manifests`) whose executable is on the daemon's PATH, in
   herdr's order, each with the `name` the user hears ("agy",
@@ -2033,6 +2040,17 @@ events that need the user, whether or not a `/ws` client is attached.
 The contract (routes, payload, when an alert is sent) is in
 [`push.md`](push.md).
 
+### Browser notifications
+
+The web app shows each `push.notice` event of `GET /events` (the daemon's own
+decision, [`push.md`](push.md#when-a-notification-is-sent)) with the browser's
+`Notification`, unless a tab of it is in front. One with a `pending_id` waits for a
+fresh `/api/state` and is dropped when that question is closed; an open one is
+taken away when it closes. One without `needs_you` (a finish) is dropped when its `ts` is over 5 minutes before
+the state's `now`. There is no service worker and no Web Push: browsers
+refuse a service worker under the daemon's own certificate, so a closed page
+hears nothing. `web/voice/notify.js` has the rules.
+
 ### Desktop notifications
 
 Sheepdog.app uses the same `GET /events` stream for local macOS notifications;
@@ -2102,12 +2120,15 @@ the single source of truth for factory JSON shapes.
 started is the plan's title, and `plan` is the plan's id (left out when no plan
 gave the goal); a start with that title means the plan's whole goal. The entry also includes `folder` when known,
 `coordinator_pane` when the coordinator has a live pane, and `alert` when
-one is open. The alert has `kind`, `cause`, and an optional `fix`. The
+one is open. `blocked: true` marks a running project of which no agent works (its
+coordinator is idle or gone) and whose alert (`no_pool`, `disk`,
+`consent_prompt`, or `agents_down` for a signed-out coordinator) lets none
+start: clients say that instead of running. The alert has `kind`, `cause`, and an optional `fix`. The
 stopping alert wins, then the first `agents_down` alert by key, then the
 first remaining alert by key. It also includes `goal_undelivered: true` when
 a running project's current new goal has no queued or in-flight delivery and
 no handling evidence in the current generation. The project view shares
-`name`, `goal`, `plan`, `coordinator_pane`, `alert` and `goal_undelivered` with
+`name`, `goal`, `plan`, `coordinator_pane`, `alert`, `blocked` and `goal_undelivered` with
 this entry.
 The name comes from the last
 part of the folder path and falls back to the id when there is no folder.

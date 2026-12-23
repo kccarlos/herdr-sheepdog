@@ -142,6 +142,25 @@ for kind in crash timeout; do
   check "a runner error and a unit $kind: not started again" 65 1 "$want"
 done
 
+# Catches a UI test that an expected failure ended early and xcodebuild calls passed: on the
+# first try, on the second try of a stopped test, and in the changed tests' runs.
+early() { # the lines of a real run, cut down
+  echo "/ci/ios/Tests/SheepdogUITests/PaneSwitch.swift:23: Expected failure in -[SheepdogUITests.IPadUITests testAllAgentsEmptyFilterShowsAll]: Failed to determine hittability of \"x\" Button: Activation point invalid"
+  cat "$FAKE/passed"
+}
+says="::error title=Expected failure::SheepdogUITests.IPadUITests testAllAgentsEmptyFilterShowsAll"
+new early; early > "$FAKE/early"; try 1 0 "$FAKE/early"
+check "ended early" 1 1
+expect "ended early: named" grep -qF "$says" "$FAKE/out"
+new early-before; early > "$RESULTS/ipad.first.log"; early > "$RESULTS/ipad.rerun.log"; try 1 0 "$FAKE/passed"
+check "ended early in an older run in the same folder" 0 1
+new early-second; early > "$FAKE/early"; try 1 65 "$logs/killed.log"; try 2 0 "$FAKE/early"
+check "killed, then ended early" 1 2 "| passed in 57 s |"
+new early-repeat; early > "$FAKE/early"; try 1 0 "$FAKE/early"
+REPEAT=4 check "ended early, REPEAT" 1 1
+expect "every UI test class derives from UITestCase" [ -z "$(grep -rnE 'class +[A-Za-z0-9_]+ *: *XCTestCase' "$here/../Tests/SheepdogUITests" | grep -v 'class UITestCase:')" ]
+expect "no UI test expects a failure" [ -z "$(grep -rnE 'XCTExpect(Failure|edFailure)|withKnownIssue' "$here/../Tests/SheepdogUITests")" ]
+
 # Catches a changed test's timeout in its 4 more runs run again.
 new repeat; try 1 65 "$logs/killed.log"
 REPEAT=4 check "REPEAT" 65 1

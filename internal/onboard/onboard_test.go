@@ -58,6 +58,9 @@ func newFakeAPI(t *testing.T) *fakeAPI {
 		case auth == "Bearer broke-key":
 			w.WriteHeader(402)
 			_, _ = io.WriteString(w, `{"error":{"message":"Insufficient Balance"}}`)
+		case auth == "Bearer masked-key":
+			w.WriteHeader(401)
+			_, _ = io.WriteString(w, `{"error":{"message":"Authentication Fails, Your api key: ****qzxv is invalid"}}`)
 		case auth != "Bearer good" && auth != "":
 			w.WriteHeader(401)
 			_, _ = io.WriteString(w, `{"error":{"message":"Authentication Fails"}}`)
@@ -130,6 +133,10 @@ func TestCheckCompat(t *testing.T) {
 	}
 	if rs := CheckCompat(ctx, f.endpoints(), Compat{Name: "x", BaseURL: f.srv.URL, KeyEnv: "X_API_KEY"}, false); rs[0].Status != Fail || !strings.Contains(rs[0].Detail, "X_API_KEY is not set") {
 		t.Errorf("no key: %+v", rs)
+	}
+	rs = CheckCompat(ctx, f.endpoints(), Compat{Name: brain.ProviderDeepSeek, BaseURL: f.srv.URL, APIKey: "masked-key", KeyEnv: "DEEPSEEK_API_KEY"}, false)
+	if rs[0].Status != Fail || !strings.Contains(rs[0].Detail, "Authentication Fails") || strings.Contains(rs[0].Detail, "qzxv") {
+		t.Errorf("masked key: %+v", rs)
 	}
 	f.mu.Lock()
 	f.toolCall = false
@@ -654,7 +661,7 @@ func TestCheckGateway(t *testing.T) {
 			_, _ = w.Write([]byte(body))
 		}))
 		e := Endpoints{HTTP: srv.Client()}
-		if r := CheckGateway(context.Background(), e, srv.URL+"/"); r.Status != want {
+		if r := CheckGateway(context.Background(), e, srv.URL+"/", false); r.Status != want {
 			t.Errorf("%s: %+v, want %s", body, r, want)
 		}
 		relay := strings.Replace(srv.URL, "://", "://me:hunter2"+"@", 1)
@@ -662,8 +669,11 @@ func TestCheckGateway(t *testing.T) {
 			t.Errorf("the relay's redirect was followed, or its password is shown: %+v", r)
 		}
 		srv.Close()
-		if r := CheckGateway(context.Background(), e, srv.URL); r.Status != Fail {
+		if r := CheckGateway(context.Background(), e, srv.URL, false); r.Status != Fail {
 			t.Errorf("gone: %+v", r)
+		}
+		if r := CheckGateway(context.Background(), e, srv.URL, true); r.Status != Warn {
+			t.Errorf("the shared one is gone: %+v, and doctor fails for people who never used it", r)
 		}
 	}
 }
@@ -698,6 +708,7 @@ func TestValidateKeyProblem(t *testing.T) {
 		{"deepseek, answer without is_available", ValidateRequest{Kind: "deepseek"}, answers{"/models": models, "/user/balance": "200 {}"}, "warn", "", "could not read the balance"},
 		{"openrouter, limit reached", openrouter, answers{"/models": models, "/key": `200 {"data":{"usage":5,"limit":5,"limit_remaining":0}}`}, "fail", KeyBalance, "reached its spending limit"},
 		{"openrouter, limit reset since", openrouter, answers{"/models": models, "/key": `200 {"data":{"usage":60,"limit":5,"limit_remaining":4.5,"limit_reset":"monthly"}}`}, "ok", "", "valid"},
+		{"openrouter, never bought credits", openrouter, answers{"/models": models, "/key": `200 {"data":{"limit":1,"limit_remaining":1,"is_free_tier":true}}`}, "warn", "", "never bought credits"},
 		{"openrouter, wrong key", openrouter, answers{"/models": models, "/key": `401 {"error":{"message":"No user for sk-test"}}`}, "fail", KeyRejected, "rejected the key"},
 		{"openrouter, credit refused", openrouter, answers{"/models": models, "/key": "403 not for sk-test"}, "warn", "", "could not read the key's credit"},
 		{"openrouter, credit down", openrouter, answers{"/models": models, "/key": "503 down"}, "warn", "", "could not read the key's credit"},

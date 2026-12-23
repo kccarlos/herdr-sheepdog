@@ -925,3 +925,15 @@ test('"option 1" is offered only when the voice is set up and one question is op
     assert.deepEqual(names, said ? ['option 1: Yes', 'option 2: No', 'option 3: Later', 'Never'] : ['Yes', 'No', 'Later', 'Never'], 'a screen reader hears each number shown');
   }
 });
+
+test('a project in which no agent can start says so and why, not "running"', async () => {
+  const { renderProjectActionsHTML } = await import('./project.js');
+  const html = renderProjectActionsHTML(mkProj({ live: false, blocked: true, alert: { kind: 'disk', cause: 'volume / is 95% full', fix: 'free space on /' } }));
+  assert.match(html, />can(&#39;|')t start</);
+  assert.match(html, /volume \/ is 95% full\. To fix it: free space on \//);
+  assert.doesNotMatch(html, />running</);
+  const { renderOverviewHTML } = await import('./overview.js');
+  const card = renderOverviewHTML([mkProj({ blocked: true })], new Map());
+  assert.match(card, /aria-label="[^"]*can(&#39;|')t start/);
+  assert.match(card, />can(&#39;|')t start</);
+});

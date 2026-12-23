@@ -3,6 +3,7 @@
 // (the supervisor's AnswerTap rail) with an Idempotency-Key. Pure logic + safe
 // escaped HTML so node --test covers it without DOM globals.
 
+import { nameOf } from './model.js';
 import { b64url } from './pairing.js';
 
 export const LINGER_MS = 4000;
@@ -17,7 +18,17 @@ export function openQuestions(app) {
   const list = app && Array.isArray(app.questions) && app.questions.length
     ? app.questions
     : app && app.pending_action ? [app.pending_action] : [];
-  return list.filter(answerable);
+  return list.filter(answerable).map((q) => named(q, app.agents));
+}
+
+/** A question names its agent by alias ("claude-2"); the list and the agent's
+ * page say the name people know ("Claude"), and so does the question. */
+function named(q, agents) {
+  const a = !q.factory && agents?.find((x) => x.pane_id === q.pane_id);
+  const was = askerOf(q), name = a && nameOf(a);
+  if (!name || name === 'An agent' || name === was) return q;
+  const summary = summaryOf(q);
+  return { ...q, agent: name, summary: summary.startsWith(was + ' ') ? name + summary.slice(was.length) : summary };
 }
 
 export function summaryOf(q) {
@@ -27,9 +38,15 @@ export function summaryOf(q) {
   return 'An agent is waiting for your answer.';
 }
 
-export const labelOf = (option) => (option && option.title && String(option.title).trim()) || (option && option.label) || '';
+export const labelOf = (option) => String((option && option.title && String(option.title).trim()) || (option && option.label) || '').replaceAll('`', '');
 
 export const askerOf = (q) => (q && q.agent && String(q.agent).trim()) || 'An agent';
+
+/** What it asks, under a line that already says who: "Run npm test." */
+export function askOf(q) {
+  const text = summaryOf(q), lead = `${askerOf(q)} asks to `;
+  return text.startsWith(lead) ? text[lead.length].toUpperCase() + text.slice(lead.length + 1) : text;
+}
 
 /** Generates an ASCII Idempotency-Key for POST /api/pending/answer. */
 export function newIdempotencyKey() {

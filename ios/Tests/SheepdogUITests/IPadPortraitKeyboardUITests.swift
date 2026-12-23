@@ -7,7 +7,7 @@ import XCTest
 ///
 /// `TEST_RUNNER_SHEEPDOG_IPAD_SHOTS=<dir>` saves screenshots there
 /// (`TEST_RUNNER_SHEEPDOG_SHOTS_SUFFIX`, light by default).
-final class IPadPortraitKeyboardUITests: XCTestCase {
+final class IPadPortraitKeyboardUITests: UITestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
         guard UIDevice.current.userInterfaceIdiom == .pad else { throw XCTSkip("iPad only") }

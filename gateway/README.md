@@ -5,13 +5,21 @@ person's own computer ([0019](../dev/design/0019-connect-assistants.md)).
 **Not deployed and not usable yet:** the daemon's end of the link comes next.
 
 One Durable Object per computer keeps, until it expires: the open request (the
-computer's name, the assistant, hashes of the one-time link and the cookie), the
-OAuth library's records (tokens and codes as hashes, the computer's name, the
-assistant's public client document) and counts for the limits. Of what a daemon says, only
+computer's name, the assistant, hashes of the one-time link and the cookie; once
+it ended, only why), the OAuth library's records (tokens and codes as hashes, the
+computer's name encrypted with a key that only a token opens, the assistant's
+public client document) and counts for the limits. A connection made before
+#1226 keeps the name unencrypted too, until it is made again. Of what a daemon says, only
 the computer's name is kept. Questions and answers pass through memory only. The
 log is the kind of route, the status code and, for a failed sign-in, one word
 from a fixed list. The settings are in `wrangler.toml`; until `PUBLIC_HOST` is
 set, everything is refused.
+
+The Worker answers alone what needs neither the computer nor a valid token: a call
+without a token of the right form, the two OAuth documents, notices, GET and DELETE.
+That wakes no Durable Object. Every request with an id goes to the object, which
+checks the token first, so that an ended one gets 401 and the assistant renews. An idle computer's object wakes only when a row
+ends: once within a day, then when the connection does.
 
 The gateway answers `initialize`, `tools/list` and `ping` itself, and sends on
 only calls of the tools in `src/tools.json`: a new tool needs a deploy here too.
@@ -27,9 +35,9 @@ that is already open stays open and gets no calls.
 
 `wrangler deploy` puts it on workers.dev: your own gateway, or our test Worker.
 Set `PUBLIC_HOST` in `wrangler.toml` first. The shared gateway is
-`wrangler deploy --env shared`: its own domain and no workers.dev address. It
-refuses until the domain is written there. `/v1/health` is then watched by
-`gateway-health.yml` ([ci.md](../dev/guides/ci.md)).
+`wrangler deploy --env shared`: its own domain and no workers.dev address,
+deployed only as [gateway-opening.md](../dev/guides/gateway-opening.md) says. `/v1/health` is
+then watched by `gateway-health.yml` ([ci.md](../dev/guides/ci.md)).
 
 ## The link
 

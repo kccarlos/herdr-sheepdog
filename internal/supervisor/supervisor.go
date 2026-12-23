@@ -346,6 +346,7 @@ type Supervisor struct {
 	lastSubject   string               // pane most recently spoken about (last push subject or tool target)
 	mentioned     map[string]time.Time // pane -> when a spoken briefing last named it
 	lastPrompt    map[string]string    // pane -> signature of the last answer_prompt built for it (reprompt.go)
+	rekeyed       map[string]uint64    // question ID -> inputSeq when its keys last changed (rekeyLocked)
 	utterance     *inflightUtterance   // the to_supervisor call in flight (stop.go phases 1 and 2)
 	// declined is the last prompt the user declined per pane, for
 	// the menu guard (tools.go, menuOnScreen).

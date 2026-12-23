@@ -4,7 +4,7 @@ import XCTest
 /// (`--brain=fake --herdr=mock --voice=off`): an injected worker question
 /// answered from its agent card, and a typed utterance answered by the
 /// daemon's text router. Not in CI.
-final class FlockTypingUITests: XCTestCase {
+final class FlockTypingUITests: UITestCase {
     private let daemon = "http://\(Fixture.host)"
 
     override func setUpWithError() throws {

@@ -359,3 +359,16 @@ func TestBridgeMouseFollowsTheModeTheProgramAsked(t *testing.T) {
 		t.Error("an unknown mouse button was accepted")
 	}
 }
+
+func TestPaneSize(t *testing.T) {
+	b, srv := newBackend(t)
+	term := liveTerminal("t1", "claude")
+	term.Cols, term.Rows = 130, 40
+	srv.Add(term)
+	if cols, rows, err := b.PaneSize(testContext(t), "t1"); err != nil || cols != 130 || rows != 40 {
+		t.Errorf("PaneSize = %dx%d, %v; want 130x40", cols, rows, err)
+	}
+	if _, _, err := b.PaneSize(testContext(t), "t9"); err == nil {
+		t.Error("PaneSize of no terminal = nil error")
+	}
+}

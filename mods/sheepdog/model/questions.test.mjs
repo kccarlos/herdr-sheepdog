@@ -153,7 +153,7 @@ test("Answer… opens a new enough Sheepdog.app with the question's id only", as
   assert.equal(mac(null, "0.3.0"), null);
   assert.equal(answersInApp({ platform: "linux", installed: true, appVersion: "0.3.0" }), null);
   // No update is promised: the cask may not have one yet (trial 2, finding 4).
-  assert.match(whereToAnswer("update"), /^Get the latest Sheepdog\.app \(brew upgrade --cask sheepdog-app\) to answer here/);
+  assert.match(whereToAnswer("update"), /^Get the latest Sheepdog\.app \(brew upgrade --cask kccarlos\/tap\/sheepdog-app\) to answer here/);
   assert.doesNotMatch(whereToAnswer("update"), /Update/);
 
   const runs = [];

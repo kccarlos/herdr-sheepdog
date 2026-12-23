@@ -113,7 +113,14 @@ false) takes control from another device. A `target` of
 {"type":"term-open","ch":1,"target":{"pane_id":"w1:p2"},"mode":"control","cols":58,"rows":30}
 {"type":"term-open","ch":2,"target":{"pane_id":"w1:p2"},"mode":"control","cols":58,"rows":30,"takeover":true}
 {"type":"term-open","ch":3,"target":{"shell":{"cwd":"/Users/me/Documents/app"}},"mode":"control","cols":58,"rows":30}
+{"type":"term-open","ch":4,"target":{"pane_id":"w1:p3"},"mode":"control","cols":58,"rows":30,"keep_size":true}
 ```
+
+With `keep_size` (the web app) the pane keeps the size it has on the
+computer: the daemon opens at that size, follows it (every second, and before
+input) and uses `cols` and `rows` of the client for nothing. The frame
+header says the size. When it cannot be read, the channel closes with
+`herdr`.
 
 Resize (the client debounces it to one per 150 ms). A resize to the
 current size asks for a full repaint, the resync primitive.

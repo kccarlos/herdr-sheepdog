@@ -9,7 +9,7 @@ import XCTest
 /// body evaluations in a hidden element (`RenderCounts`). Each menu test
 /// opens a menu under churn and checks that it stays open with the same
 /// items, and that its body was not evaluated again.
-final class RenderChurnUITests: XCTestCase {
+final class RenderChurnUITests: UITestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
     }

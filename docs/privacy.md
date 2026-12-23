@@ -9,7 +9,8 @@ or in the daemon. The project's optional **push relay** forwards phone
 notifications to Apple (see "Phone notifications"). It cannot read them.
 Nothing else is sent to the project or its author, unless you connect an
 AI personal assistant, such as Claude on the web: what it asks and gets passes
-through a gateway, and whoever runs that gateway can read it.
+through a gateway that reads it in passing and stores no questions, answers or plans.
+Its code is [open source](../gateway/README.md); it is not end-to-end encrypted.
 This page is the privacy policy of the Sheepdog iPhone and iPad app and of the
 sheepdog daemon. Questions: kccarlos.opensource@gmail.com.
 
@@ -34,8 +35,8 @@ is set, whether it answers.
 | The daemon's briefings to the voice (short summaries of agent events, with the name of another computer when the agent runs there) | The voice provider | So the voice can tell you the news |
 | A phone notification: which agent needs you and what it asks | Encrypted, through sheepdog's push relay to Apple's push service (APNs); or straight to APNs with your own key (`push.mode = "apns"`) | The lock-screen notification |
 | This computer's name (on a Mac often your first name); each agent's name (its folder and kind, or your name for it from `[aliases]`), its state and since when; the folder names of every open space and every factory project, also those without an agent, whether a factory project runs there, and an id made from the folder's path (it does not show the path, but someone who guesses the path can check the guess); and what kind of thing waits for you (an agent's question or approval, a factory decision or a factory approval), in which folder, and where to answer it. Only if you [add Sheepdog to Claude Code](commands.md#ask-from-claude-code) or a program like it, and only when it asks. Any user of this computer can ask | That program, and its AI provider under your own account | So it can tell you what your agents are doing |
-| The same as in the row above, for an AI personal assistant on the web that you connected. Only after you connect it yourself, through the gateway in [`assistants.gateway_url`](config.md#assistants) | The gateway at that address, which can read what passes through it, and then the company of the AI personal assistant under your own account | So it can tell you what your agents are doing |
-| How a plan is going that such a program [handed over](commands.md#hand-over-a-plan): whether it waits, was declined, started, is done or ended; for a factory project the number of tasks at each step, each task's title and step, and its pull request link; for a single agent its state. Only when it asks. An AI personal assistant on the web that you connected gets the same for its own plans | The same program, and its AI provider; for an AI personal assistant on the web the gateway, which can also read the plan itself on its way to you, and the company of the AI personal assistant | So it can tell you how far the plan is |
+| The same as in the row above, for an AI personal assistant on the web that you connected. Only after you connect it yourself, through the gateway in [`assistants.gateway_url`](config.md#assistants) | The gateway at that address, which reads what passes through it in passing and stores no questions, answers or plans, and then the company of the AI personal assistant under your own account | So it can tell you what your agents are doing |
+| How a plan is going that such a program [handed over](commands.md#hand-over-a-plan): whether it waits, was declined, started, is done or ended; for a factory project the number of tasks at each step, each task's title and step, and its pull request link; for a single agent its state. Only when it asks. An AI personal assistant on the web that you connected gets the same for its own plans | The same program, and its AI provider; for an AI personal assistant on the web the gateway, which also reads the plan itself in passing on its way to you, and the company of the AI personal assistant | So it can tell you how far the plan is |
 | The words of a plan you started: its title, text and "done when" lines | The coding agent or factory you chose, and its AI provider under your own account | So it can do the work. Before you press **Start**, Sheepdog does not pass the waiting plan on. The screen of the agent that wrote it can still show the plan, and agent screens go to your orchestrator provider (above) |
 | Factory task briefs, repository code, and diffs (when you run the [factory](factory.md)) | Your installed coding CLIs (`claude`, `codex`, `agy`) and their AI providers, under your own accounts | To plan, implement, and review tasks |
 | Factory branches, pull requests, CI queries, and squash merges (when you run the [factory](factory.md)) | GitHub (`github.com`), through `git` and `gh` under your own account | To open, test, and merge pull requests |
@@ -95,7 +96,7 @@ promises: read it, especially for free-tier keys.
   or stop the daemon (`sheepdog stop`); nothing is sent while either is off.
   To cut a provider off, remove its key from `~/.config/sheepdog/.env`.
 - **Remove the phone:** delete the computer in the app's Settings (this
-  deletes its keys from the keychain and the Secure Enclave), or delete the
+  deletes its keys from the keychain, the banner's file and the Secure Enclave), or delete the
   app. Delete the phone from the daemon with the device list on the setup page
   or `sheepdog data clear --all`.
 - **Withdraw inside the app:** Settings, Privacy, turn off **Send to AI
@@ -183,6 +184,9 @@ Cloudflare account, or build the app under your own Apple team and set
 `push.mode = "apns"` so the daemon talks to Apple directly
 ([Notifications](phone.md#notifications)). `push.mode = "off"`
 sends nothing.
+
+The web app's notifications are made by your browser from the open page. They use
+no push service and no relay.
 
 ## Delete your data
 
@@ -307,7 +311,9 @@ follows the git repository root, which can sit above the agent's folder.
 cache of the conversation. Each paired computer's entry (its id, addresses
 and certificate fingerprint) is in the iOS keychain, not synced to iCloud,
 and the phone's key for it is in the Secure Enclave: it cannot be copied
-off the phone and is not in backups. The demo runs entirely on the phone, with
+off the phone and is not in backups. The key that opens your notifications is
+in the keychain and, for the Lock Screen banner, in a file only the app and its
+extensions can read; neither is in backups. The demo runs entirely on the phone, with
 no network and a throwaway store. Removing the app deletes its data. To
 delete a phone from the daemon, revoke it on the setup page, remove its entry
 in `push_devices.json`, or run `sheepdog data clear --all`.

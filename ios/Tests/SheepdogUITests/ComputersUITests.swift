@@ -5,7 +5,7 @@ import XCTest
 ///
 /// With one computer paired the Agents page names it (UI reach pass A), but
 /// there is no computer-level switch: no Talk to, no computer in the capsule.
-final class ComputersUITests: XCTestCase {
+final class ComputersUITests: UITestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
     }

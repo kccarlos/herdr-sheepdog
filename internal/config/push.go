@@ -30,9 +30,14 @@ var PushModes = []string{PushModeRelay, PushModeAPNs, PushModeOff}
 // daemons call the same relay at its workers.dev address.
 const DefaultRelayURL = "https://push.sheepdog.top"
 
+// DefaultGatewayURL is sheepdog's shared gateway for assistants on the web: "https://" and the
+// host in gateway/wrangler.toml, [env.shared]. Empty, so off, until it opens (dev/guides/gateway-opening.md).
+const DefaultGatewayURL = ""
+
 // Assistants is the gateway that assistants on the web come through; empty: off
 // (dev/design/0019-connect-assistants.md).
 type Assistants struct {
+	// GatewayURL defaults to DefaultGatewayURL; a config that sets it wins, also with "".
 	GatewayURL string `toml:"gateway_url"`
 }
 

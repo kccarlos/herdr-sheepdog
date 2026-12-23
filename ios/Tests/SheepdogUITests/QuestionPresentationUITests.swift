@@ -9,7 +9,7 @@ import XCTest
 /// With `TEST_RUNNER_SHEEPDOG_QUESTION_SHOTS=<directory>` (and
 /// `TEST_RUNNER_SHEEPDOG_SHOTS_SUFFIX`, e.g. `iphone-light`) each test also
 /// saves `question-<screen>-<suffix>.png` there.
-final class QuestionPresentationUITests: XCTestCase {
+final class QuestionPresentationUITests: UITestCase {
     private let environment = ProcessInfo.processInfo.environment
     /// `TEST_RUNNER_SHEEPDOG_SHOTS_LARGE_TEXT=1`: run at the largest text
     /// size, for the screenshots.

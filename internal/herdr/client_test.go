@@ -516,3 +516,24 @@ func TestClientClosePane(t *testing.T) {
 		t.Errorf("closing a gone pane = %v", err)
 	}
 }
+
+// The layouts herdr 0.9.5 answered with, and the size the program had in each.
+func TestPaneSizeIsTheProgramsSize(t *testing.T) {
+	for _, tc := range []struct {
+		name, layout string
+		cols, rows   int
+	}{
+		{"alone", `{"area":{"width":94,"height":39},"focused_pane_id":"w1:p1","zoomed":false,"panes":[{"pane_id":"w1:p1","rect":{"width":94,"height":39}}]}`, 93, 39},
+		{"beside another", `{"area":{"width":94,"height":39},"focused_pane_id":"w1:p1","zoomed":false,"panes":[{"pane_id":"w1:p2","rect":{"width":47,"height":39}},{"pane_id":"w1:p1","rect":{"width":47,"height":39}}]}`, 44, 37},
+		{"zoomed", `{"area":{"width":94,"height":39},"focused_pane_id":"w1:p1","zoomed":true,"panes":[{"pane_id":"w1:p1","rect":{"width":47,"height":39}},{"pane_id":"w1:p2","rect":{"width":47,"height":39}}]}`, 91, 37},
+	} {
+		srv := herdrtest.New(t)
+		srv.Handle("pane.layout", func(json.RawMessage) (any, error) {
+			return map[string]any{"type": "pane_layout", "layout": json.RawMessage(tc.layout)}, nil
+		})
+		cols, rows, err := herdr.NewClient(srv.Path).PaneSize(context.Background(), "w1:p1")
+		if err != nil || cols != tc.cols || rows != tc.rows {
+			t.Errorf("%s: %dx%d, %v; want %dx%d", tc.name, cols, rows, err, tc.cols, tc.rows)
+		}
+	}
+}

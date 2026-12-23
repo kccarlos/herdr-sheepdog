@@ -113,7 +113,7 @@ model or the voice later, run `sheepdog setup` again, or set `gemini.model`,
 | **Gemini** (default, `gemini-helium`) | the same `GEMINI_API_KEY` | Free tier; the daily cap is per model | Not measured yet; the older `gemini-3.5-flash` got 81 % understood |
 | **DeepSeek** (`deepseek-flash`) | `DEEPSEEK_API_KEY` | Paid per token | 91 % understood (October 2026, an older build) |
 | **Anthropic** (`claude-sonnet-5-6`) | `ANTHROPIC_API_KEY` | Paid per token ([below](#anthropic)) | 31 of 32 requests understood in a small test ([above](#starting-points-on-the-setup-page)). Claude Opus 5.5 got 92 % understood, the same as DeepSeek side by side, with fewer unsupported statements, but took about 7 s a reply (DeepSeek about 3 s) and cost much more. |
-| **Vertex AI** (Gemini on Google Cloud) | the same `VERTEX_API_KEY` and project ([Vertex AI](#vertex-ai)) | Paid per token on the Google Cloud project | Starts on `gemini-3.5-flash`: Google offers `gemini-helium` there only to [verified enterprise customers](https://docs.cloud.google.com/vertex-ai/generative-ai/docs/models/gemini/helium). 81 % understood. |
+| **Vertex AI** (Gemini on Google Cloud) | the same `VERTEX_API_KEY` and project ([Vertex AI](#vertex-ai)) | Paid per token on the Google Cloud project | Starts on `gemini-3.8-flash` (about 2 s a model call in our tests): Google offers `gemini-helium` there only to [verified enterprise customers](https://docs.cloud.google.com/vertex-ai/generative-ai/docs/models/gemini/helium). How well it understands requests is not measured on the current build. You can also pick `gemini-4-hydrogen`: slower, about 4 s a call in a small test with an AI Studio key, and not tried on Vertex AI itself. |
 | **Any OpenAI-compatible endpoint** | its own key (none for a local server) | Whatever the provider charges | Not evaluated. The model **must support tool calling**. |
 
 ### Presets on the setup page
@@ -127,8 +127,8 @@ known provider. The base URL stays visible, read-only, under **Details**.
 | **Anthropic** | built in (Messages API) | `ANTHROPIC_API_KEY` | `claude-sonnet-5-6`, or any model from the key's list | for daily use · about $3 per 100 questions |
 | **Gemini** | built in (AI Studio) | the Gemini key | `gemini-helium`, or any model from the key's list | free trial, can be slow or busy |
 | **DeepSeek** | built in | `DEEPSEEK_API_KEY` | `deepseek-flash` | for daily use · under $1 per 100 questions |
-| **Vertex AI** | built in | `VERTEX_API_KEY` and a project | the models we checked on Vertex | Gemini on Google Cloud |
-| **OpenRouter** | `https://openrouter.ai/api/v1` | `OPENROUTER_API_KEY` | you pick from the list, tool-capable first | one key, many models |
+| **Vertex AI** | built in | `VERTEX_API_KEY` and a project | a short fixed list, starting on `gemini-3.8-flash` | Gemini on Google Cloud |
+| **OpenRouter** | `https://openrouter.ai/api/v1` | `OPENROUTER_API_KEY` | `deepseek/deepseek-v4.1-flash`, or any from the list | one key, many models |
 | **OpenAI** | `https://api.openai.com/v1` | `OPENAI_ORCH_API_KEY`, or the voice's key if you tick the box | the newest `gpt-…-mini` in your key's list, else you pick | paid per token |
 | **Ollama** | `http://localhost:11434/v1` | none | the first model you pulled | on this computer, no key |
 | **LM Studio** | `http://localhost:1234/v1` | none | the first model you loaded | on this computer, no key |
@@ -148,6 +148,15 @@ known provider. The base URL stays visible, read-only, under **Details**.
   (`openrouter`, `openai`, `ollama`, `lmstudio`) to `config.toml`, or updates
   it, and starts the orchestrator on it. Details:
   [config.md](config.md#brainopenai_compat).
+
+When the default Gemini model (`gemini-helium`) is overloaded or does not answer in
+about 20 seconds, and you have no other orchestrator key, Sheepdog asks a second,
+smaller Gemini model (`gemini-3.5-flash-lite`) on the same key. For the next minute it
+asks the smaller one first, then tries the default again. An answer that would have
+taken the default model longer than those 20 seconds comes from the smaller one. Its use
+counts toward its own daily limit, or is billed, like any other. This is only for
+`gemini-helium` with a Google AI Studio key, also when you picked it yourself: any
+other Gemini model you chose, and Vertex AI, are never replaced this way.
 
 "Understood" is the share of simulated workday conversations the orchestrator
 handled correctly in our tests; how it is measured, with the full results, is in
@@ -223,24 +232,29 @@ Turn the fallbacks off with `anthropic.fallbacks = false`
 
 ## Vertex AI
 
+Google now calls Vertex AI the **Gemini platform** on its own pages; some of
+the console still says Vertex AI or Agent Platform. Sheepdog keeps the name
+Vertex AI.
+
 For people who already use Google Cloud and want the voice, the orchestrator
 or both billed to a Google Cloud project instead of an AI Studio key. It is
 an option, not a recommendation: the free Gemini key is simpler.
 
 1. In the Google Cloud console, pick or create a project with billing on and
-   enable the Vertex AI API (APIs & Services → Library → "Vertex AI API", or
-   <https://console.cloud.google.com/apis/library/aiplatform.googleapis.com>).
+   enable the API `aiplatform.googleapis.com` (Vertex AI API, or Gemini
+   platform API):
+   <https://console.cloud.google.com/apis/library/aiplatform.googleapis.com>.
 2. Create a service account in that project with the **Vertex AI User**
-   role, then an **API key bound to that service account**, restricted to
+   role (`roles/aiplatform.user`), then an **API key bound to that service account**, restricted to
    the Vertex AI API (`aiplatform.googleapis.com`).
 3. In `sheepdog setup`, under Models: choose **Vertex AI** as the orchestrator,
    **Gemini Live on Vertex AI** as the voice, or both. One "Google
-   Cloud (Vertex AI)" block takes the key, the project id and, for the
+   Cloud (Vertex AI, now called Gemini platform)" block takes the key, the project id and, for the
    voice, the location (`us-central1` by default: `gemini-3.8-live` is
    served there and from the `us` multi-region, not from `global`).
 
 The page checks the key as you type: one free `countTokens` call on
-`gemini-3.5-flash`, and for the voice a Live connection that is closed as
+`gemini-3.8-flash`, and for the voice a Live connection that is closed as
 soon as it opens (nothing is said). It tells you when the key is rejected,
 the project is not found or the API is off, the location lacks the Live
 model, or Google has declined the project under its terms of use (a
