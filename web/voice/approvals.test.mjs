@@ -25,6 +25,14 @@ const sampleQuestion = (id = 'ap-1', agent = 'auth') => ({
   ],
 });
 
+test('a question names its agent as the list and the agent page do, not by alias', () => {
+  const q = { ...sampleQuestion('ap-1', 'claude-2'), summary: 'claude-2 asks to run the migration' };
+  const factory = { ...sampleQuestion('ap-2', 'shop'), factory: { project: 'shop' }, pane_id: 'w1:p1' };
+  const app = { questions: [q, factory], agents: [{ pane_id: 'w1:p1', alias: 'claude-2', spoken: 'Claude' }] };
+  assert.deepEqual(openQuestions(app).map((o) => [o.agent, o.summary]), [['Claude', 'Claude asks to run the migration'], ['shop', factory.summary]]);
+  assert.equal(openQuestions({ questions: [q] })[0], q); // no row for it: as it came
+});
+
 test('openQuestions reads questions first and falls back to pending_action', () => {
   const q1 = sampleQuestion('ap-1', 'auth');
   const q2 = sampleQuestion('ap-2', 'docs');

@@ -343,10 +343,41 @@ func worktreeRefusal(ctx context.Context, dir spawnDir, branch string) (string, 
 	if !isGit {
 		return "not git", &ReasonError{Reason: ReasonNotGit, Err: fmt.Errorf("%w: %s is not in a git repository, so it cannot have a fresh worktree", ErrUserAction, dir.Name)}
 	}
+	if main, linked := mainCheckout(ctx, g.Root); linked {
+		if main == "" {
+			return "linked worktree", fmt.Errorf("%w: %s is a worktree of a bare repository, which has no main folder to make a new one from", ErrUserAction, g.Root)
+		}
+		return "linked worktree", fmt.Errorf("%w: %s is a worktree; for a new one, use the repository's main folder, %s", ErrUserAction, g.Root, main)
+	}
 	if branchCheckedOut(ctx, g.Root, branch) {
 		return "branch exists", &ReasonError{Reason: ReasonBranchExists, Err: fmt.Errorf("%w: the branch %s is already checked out in %s; open its worktree instead", ErrUserAction, branch, g.Repo)}
 	}
 	return "", nil
+}
+
+// mainCheckout says whether root is a linked worktree, and of which main
+// folder ("" for a bare repository): herdr makes worktrees only from the main
+// one. A submodule has a ".git" file too, but its own git directory.
+func mainCheckout(ctx context.Context, root string) (main string, linked bool) {
+	git := func(args ...string) []string {
+		out, err := exec.CommandContext(ctx, "git", append([]string{"-C", root}, args...)...).Output()
+		if err != nil {
+			return nil
+		}
+		return strings.Split(string(out), "\n")
+	}
+	// Plain flags, run at the root: a main checkout answers ".git" twice.
+	// --path-format would need git 2.31, and an older git prints it back.
+	dirs := git("rev-parse", "--git-dir", "--git-common-dir")
+	if len(dirs) < 2 || dirs[0] == dirs[1] {
+		return "", false
+	}
+	list := git("worktree", "list", "--porcelain")
+	if len(list) < 2 || list[1] == "bare" {
+		return "", true
+	}
+	main, _ = strings.CutPrefix(list[0], "worktree ")
+	return main, true
 }
 
 // branchCheckedOut reports whether branch (already checked by
