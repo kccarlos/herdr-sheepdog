@@ -1,8 +1,9 @@
 # README and docs images
 
 How every image and video under `assets/readme/` is made. Split out of
-[development.md](development.md) on 2026-12-17; the install GIF's own runbook is
+[development.md](development.md) on 2026-12-17; the launch video's own runbook is
 [scripts/readme-media/launch/README.md](../../scripts/readme-media/launch/README.md).
+The film's master (`launch.mp4`, `launch-vertical.mp4`) and `launch-poster.png` are not kept in the repo: the old ones are in git history at `2dd120055`, and `launch/make.sh` writes new ones to `assets/readme/`, where git ignores them.
 
 Nothing in `assets/readme/` is edited by hand; each file has a script, run locally (never in CI):
 
