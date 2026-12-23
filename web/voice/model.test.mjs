@@ -184,3 +184,10 @@ test('words that were not sent stay, also when later ones arrived', () => {
   const lines = [{ dir: 'in', text: 'one', final: true, failed: 'No answer.', no: 1, after: 0 }, { dir: 'in', text: 'two', final: true, no: 2, after: 0 }];
   assert.deepEqual(conversationRows([item(1, 'shepherd', 'two')], lines, T).slice(1).map((r) => [r.text, r.failed || '']), [['two', ''], ['one', 'No answer.']]);
 });
+
+test('an update that was kept and then spoken is one row, also when the event that says so is missing', () => {
+  const held = readActivity([event(1, 'push_held', { push_id: 'p1', text: 'Docs are done.' })]);
+  const rows = (items) => conversationRows([item(0, 'dog', 'Hi'), ...items], [], T, [], held).filter((r) => r.text === 'Docs are done.').length;
+  assert.deepEqual([rows([]), rows([item(5, 'push', 'Docs are done.')])], [1, 1]);
+  assert.equal(rows([item(0.5, 'push', 'Docs are done.')]), 2); // the same words about an earlier turn
+});

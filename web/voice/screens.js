@@ -23,7 +23,7 @@ export const avatar = (look, name) => `<span class="av ${look}">${name === 'dog'
 export const h2 = (text, cls = '') => `<h2 class="${cls}">${text}</h2>`;
 
 /** The one question card. `at` and `of` give it a pager. */
-export function questionCard(card, { busy = false, at = 0, of = 1, now } = {}) {
+export function questionCard(card, { busy = false, at = 0, of = 1, now, here = false } = {}) {
   const q = card.pending;
   const who = esc(askerOf(q));
   if (card.phase === 'answered') {
@@ -39,7 +39,7 @@ export function questionCard(card, { busy = false, at = 0, of = 1, now } = {}) {
     return `<button class="o approval-opt${mine ? ' go' : sent ? ' dim' : o.recommended ? ' rec' : ''}" data-pending-id="${esc(q.id)}" data-option-index="${Number(o.index)}"${sent || busy ? ' disabled' : ''}>`
       + `<span class="grow">${esc(labelOf(o))}${more ? `<small>${esc(more)}</small>` : ''}</span>${mine ? '<span class="sm">Sending</span>' : `<kbd>${Number(o.index)}</kbd>`}</button>`;
   }).join('');
-  return `<section class="q" tabindex="-1" aria-label="Question from ${who}"><div class="h"><span class="grow"><b>${who}</b> asks</span>${pager}</div><p class="t">${esc(summaryOf(q))}</p>`
+  return `<section class="q" tabindex="-1" aria-label="Question from ${who}"><div class="h"><span class="grow">${q.pane_id && !q.factory && !here ? `<button data-agent="${esc(q.pane_id)}"><b>${who}</b></button>` : `<b>${who}</b>`} asks</span>${pager}</div><p class="t">${esc(summaryOf(q))}</p>`
     + (q.command ? `<pre>${esc(String(q.command).trim())}</pre>` : '')
     + `<div class="opts">${options}</div>${card.message ? `<p class="mu">${esc(card.message)}</p>` : ''}${card.error ? `<p class="bad approval-error" role="alert">${esc(card.error)}</p>` : ''}</section>`;
 }
@@ -49,12 +49,12 @@ export const otherQuestions = (cards) => cards.map(({ pending: q }) => `<button 
 
 const LOOK = { needs_you: ['b', 'ask'], working: ['w', 'work'], done: ['d', 'check'], not_running: ['', 'off'] };
 
-function agentRow(a, group, now) {
+function agentRow(a, group, now, on) {
   // Here only when no card asks for it: Sheepdog cannot send this answer.
   const asks = group === 'needs_you' && a.state === 'blocked' && `Answer in its terminal${a.last_block?.question && !a.last_block.answered ? `: ${a.last_block.question}` : ''}`;
   const what = [a.unreachable && `Can't reach ${a.computer} right now`, asks, a.current_task, a.last_task, a.last_result?.spoken].map((s) => String(s || '').trim()).find(Boolean);
   const unread = group === 'done' && a.attention?.unread;
-  return `<div class="row${unread ? ' new' : ''}">${avatar(...LOOK[group])}<div class="grow"><div class="l1"><b class="cut">${esc(nameOf(a))}</b>${unread ? '<span class="sr">New.</span>' : ''}<time>${ago(a.state_since, now)}</time></div><div class="mu cut">${esc(what || a.workspace_label || '')}</div></div></div>`;
+  return `<button class="row${unread ? ' new' : ''}" data-agent="${esc(a.pane_id)}"${a.pane_id === on ? ' aria-current="page"' : ''}>${avatar(...LOOK[group])}<span class="grow"><span class="l1"><b class="cut">${esc(nameOf(a))}</b>${unread ? '<span class="sr">New.</span>' : ''}<time>${ago(a.state_since, now)}</time></span><span class="mu cut">${esc(what || a.workspace_label || '')}</span></span></button>`;
 }
 
 function projectRow(p) {
@@ -64,14 +64,14 @@ function projectRow(p) {
 }
 
 /** Now, below the questions: the conversation, then the agents by group. */
-export function nowList({ app, asked, last, others = '', now }) {
+export function nowList({ app, asked, last, others = '', now, on }) {
   if (!app) return '<div class="row"><span class="av"></span><div class="grow"><div class="sk"></div><div class="sk long"></div></div></div>'.repeat(5);
   const groups = nowGroups(app, asked);
-  const section = (title, group) => (groups[group].length ? h2(title) + groups[group].map((a) => agentRow(a, group, now)).join('') : '');
+  const section = (title, group) => (groups[group].length ? h2(title) + groups[group].map((a) => agentRow(a, group, now, on)).join('') : '');
   const projects = (app.factory || []).filter((p) => p.state !== 'finished');
   const empty = !(app.agents || []).length && !(app.factory || []).length;
   return others
-    + section('Needs you at the computer', 'needs_you')
+    + section('Needs you', 'needs_you')
     + `<button class="row first" data-go="chat">${avatar('s', 'dog')}<span class="grow"><span class="l1"><b>Conversation</b><time>${last ? esc(last.time || 'now') : ''}</time></span><span class="mu cut">${esc(last ? last.text : 'Ask what is going on')}</span></span></button>`
     + section('Working', 'working')
     + (projects.length ? h2('Factory') + projects.map(projectRow).join('') : '')
