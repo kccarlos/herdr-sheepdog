@@ -75,14 +75,23 @@ Open the domain in the dashboard first.
    Without it, Cloudflare refuses programs with a plain user agent (error 1010).
 2. **Security**, **Settings***, filter **Bot traffic**: **Bot fight mode** off. In **AI Crawler
    and Agent access policies**, **Agent** says **Allow**.
-3. **Security**, **Security rules***, **Create rule**, **Rate limiting rules**. Name:
+3. **Security**, **Security rules***, **Create rule**, **Custom rules**. Name: `Claude's servers`.
+   **IP Source Address** is in `160.79.104.0/21`, `153.61.208.0/20`. Action **Skip**, option
+   **All rate limiting rules**, nothing else. **Deploy**. Do this before the next rule.
+   All people who use Claude reach us from these addresses, so a block on one could shut Claude out
+   for everybody. They are in [Anthropic's list](https://platform.claude.com/docs/en/api/ip-addresses)
+   (outbound, read on 2026-12-22). The gateway's own limits for each connection still count.
+4. **Security**, **Security rules***, **Create rule**, **Rate limiting rules**. Name:
    `one address`. Field **URI Path**, **starts with**, `/`. Characteristic: **IP**.
    When the rate exceeds **100** requests in **10 seconds**: **Block**, for **10 seconds**. **Deploy**.
-   The free plan has one such rule and cannot name a host, so it counts the whole domain.
+   The free plan has one such rule. It can name neither a host nor an address: it counts the whole
+   domain, and the exception has to be the rule before.
 
-- **Check:** the agent does, in step 7.
-- **Undo:** switch the rule off in its list.
-- **Later:** Claude's servers share addresses. Raise 100 when many people use it.
+- **Check:** the agent does, in steps 7 and 9.
+- **If Skip does not offer rate limiting rules:** leave rule 4 off and tell the agent. Cloudflare's
+  docs give the free plan five custom rules with Skip, but do not say it for this option.
+- **Undo:** switch the rule off in its list. Never switch off rule 3 while rule 4 is on.
+- **Grok and Muse:** before they open, look at which addresses they call from; they may share them too.
 
 ## 5. Deploy token and environment (Owner)
 
@@ -111,6 +120,8 @@ itself, without protection. It would hold no token, so nothing could be deployed
 - **Undo:** revert it.
 
 ## 7. Deploy (Agent starts, Owner approves)
+
+**Never deploy from a computer.** It skips the approval, and it can open a paused gateway again.
 
 1. Agent: `gh workflow run gateway-deploy.yml -f host=gateway.sheepdog.top`.
 2. Owner: GitHub, **Actions**, **Gateway deploy**, the run, **Review deployments**, tick
@@ -165,7 +176,8 @@ only. The agent runs a trial Sheepdog with `gateway_url = "https://gateway.sheep
 - **Pass:** the trial shows no connection, and the second person's Claude cannot use Sheepdog.
 - **Fail:** **do not open.** Disconnect, pause the gateway, tell the owner.
 - Then the owner connects their own Claude the normal way, asks "What are my agents doing?"
-  and sends a plan. Leave it connected for step 10.
+  and sends a plan. Leave it connected for step 10. In the domain's **Security**, **Analytics**, the
+  calls to `/mcp` come from the two ranges of step 4, and none was blocked.
 - Write the result into design 0019, section 4.
 
 ## 10. One idle night (Agent)
@@ -188,7 +200,7 @@ at 8eeb8c25, and found no way to another person's computer. What is left:
 | the rule for one address and the spending limit (F2) | steps 3 and 4 |
 | the two-account test on the final domain (F3) | step 9 |
 | words: read a plan as if a stranger wrote it (F6); Cloudflare can see addresses | #1173 and #1200, before step 12 |
-| what changed after 8eeb8c25: #1197, #1198, #1213 | **open:** a reviewer who wrote none of it reads the difference in `gateway/` and `internal/gateway` |
+| what changed after 8eeb8c25: #1197, #1198, #1213 | read for Claude on 2026-12-22, at 049bea42: fine to open, with rule 3 of step 4. Later changes in `gateway/` or `internal/gateway` need a read of their own |
 | a stranger's token address (F4) | may wait for Claude; **must pass before Grok and Muse open** |
 
 - **Check:** no finding marked "before" is open. Write the date and result into design 0019.
@@ -238,7 +250,7 @@ Someone who has not seen it connects Claude with the public docs alone. Real dat
 | mails and runs of the health check | red, or green with the warning "still down": emergency page |
 | Durable Object requests, duration and rows | more than double the day before, without more people |
 | **Billable Usage** | the alert at 10 dollars: find the reason the same day |
-| the domain's **Security**, **Analytics**: blocked addresses | Claude's servers are blocked: raise the 100 |
+| the domain's **Security**, **Analytics**: blocked addresses | one of Claude's addresses is blocked: compare rule 3 of step 4 with Anthropic's list; until it is right, switch rule 4 off |
 | issues and security mail | the same day |
 
 After seven quiet days, write the numbers into design 0019, set its status, and end the daily look.
