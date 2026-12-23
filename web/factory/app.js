@@ -2,7 +2,7 @@
 // views and delegates ask answers, setting proposals and browser pairing to asks.js & settings.js.
 import { esc, renderAskCardsHTML, createAskFlow, browserAskDeps, OK_ICO } from './asks.js';
 import { renderSettingsHTML, proposeSetting, parseModelCandidates } from './settings.js';
-import { renderNewProjectHTML, renderProjectActionsHTML, loadNewProject, checkProject, startProject, stopProject, projectState, EMPTY_CARD_HTML, PLUS_ICO } from './project.js';
+import { renderNewProjectHTML, renderProjectActionsHTML, loadNewProject, checkProject, startProject, stopProject, projectState, canStop, EMPTY_CARD_HTML, PLUS_ICO } from './project.js';
 import { renderMarkdown } from '../static/markdown.js';
 import { goalTitle } from './goal.js';
 import { renderGraphSection, syncGraphBox, highlightGraph } from './graph.js';
@@ -127,10 +127,10 @@ async function poll() {
   data = next; down = off;
   const prevPr = !off && prev?.p === next?.p && prev?.projects.find((x) => x.id === next.p), nextPr = !off && next?.projects.find((x) => x.id === next.p);
   if (nextPr && !paUI.busy) {
-    const st = projectState(nextPr), canStop = st === 'running' || (st === 'finished' && Boolean(nextPr.live));
-    if (paUI.mode === 'stop' && !canStop) paUI.mode = '';
+    const st = projectState(nextPr), stops = canStop(nextPr);
+    if (paUI.mode === 'stop' && !stops) paUI.mode = '';
     if (prevPr && projectState(prevPr) !== st) { paUI.error = ''; paUI.checks = null; }
-    if (askUI.pending?.kind === 'project' && ((askUI.pending.action === 'stop' && !canStop) || (askUI.pending.action === 'resume' && st !== 'stopped'))) clearPair();
+    if (askUI.pending?.kind === 'project' && ((askUI.pending.action === 'stop' && !stops) || (askUI.pending.action === 'resume' && st !== 'stopped'))) clearPair();
   }
   if (setUI.editor && projAsks(next).some((a) => a.set?.name === setUI.editor.row)) setUI.editor = null;
   if (!off) lastOK = Date.now();

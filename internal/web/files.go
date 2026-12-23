@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"strconv"
@@ -35,7 +36,10 @@ func (s *Server) filesRoot(r *http.Request) (root *files.Root, pane, space strin
 		if !ok {
 			return nil, "", "", errNoAgent
 		}
-		dir = hc.LocalCwd(pane, row.Cwd)
+		if c := hc.Computer(pane); c != "" {
+			return nil, "", "", fmt.Errorf("%w on this computer: the agent and its files are on %s", errNoCwd, c)
+		}
+		dir = row.Cwd
 	} else {
 		a, ok := s.deps.Supervisor.(AgentActions)
 		if !ok || s.deps.Supervisor == nil {
@@ -66,7 +70,7 @@ func filesStatus(err error) (status int, reason, message string) {
 	case errors.Is(err, supervisor.ErrNoSuchSpace):
 		return http.StatusNotFound, "no_space", "no such space"
 	case errors.Is(err, errNoCwd):
-		return http.StatusNotFound, "no_cwd", "no folder yet"
+		return http.StatusNotFound, "no_cwd", err.Error() // our own words, above
 	case errors.Is(err, files.ErrNotFound):
 		return http.StatusNotFound, "not_found", "not found"
 	case errors.Is(err, files.ErrOutside):

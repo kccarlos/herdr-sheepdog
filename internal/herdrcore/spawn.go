@@ -34,7 +34,7 @@ func (b *Backend) SplitPane(ctx context.Context, paneID, cwd string) (herdr.Pane
 	}
 	anchor, err := b.client.Get(ctx, paneID)
 	if err != nil {
-		return herdr.PaneInfo{}, translate(err)
+		return herdr.PaneInfo{}, translate(paneID, err)
 	}
 	if hc.IsRemote(anchor.Address) {
 		return herdr.PaneInfo{}, fmt.Errorf("herdrcore: cannot split remote terminal %s", paneID)
@@ -82,7 +82,7 @@ func (b *Backend) ProcessInfo(ctx context.Context, paneID string) (herdr.Process
 	}
 	t, err := b.client.Get(ctx, paneID)
 	if err != nil {
-		return herdr.ProcessInfo{}, translate(err)
+		return herdr.ProcessInfo{}, translate(paneID, err)
 	}
 	info := herdr.ProcessInfo{PaneID: t.Address}
 	if t.PID != nil {
@@ -118,7 +118,7 @@ func (b *Backend) StartAgent(ctx context.Context, paneID, _, kind string, args [
 	_, err := b.client.Send(ctx, paneID, command, false)
 	b.logEvent("herdr.agent_start", paneID, map[string]any{"kind": kind, "command": command, "error": errString(err)})
 	if err != nil {
-		return translate(err)
+		return translate(paneID, err)
 	}
 	b.startLaunch(paneID, kind, timeout)
 	b.startedSeen(ctx, paneID)

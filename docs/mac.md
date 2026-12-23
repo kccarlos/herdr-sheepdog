@@ -43,7 +43,8 @@ conversation, say *"new conversation"* or *"start over"* and confirm.
 
 ## Agents on other machines
 
-Agents on a machine added with `hc machine add` appear too. Files, Changes,
+Agents on a machine added with `hc machine add` appear too, named after it
+("Claude on studio"). Files, Changes,
 attachments, Spaces, the phone shell and investigations do not work for them.
 
 ## If it does not work

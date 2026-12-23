@@ -508,9 +508,9 @@ them up are in [phone.md](phone.md#notifications).
 
 ## `[assistants]`
 
-Lets an AI personal assistant, such as Claude on the web, ask your computer how your agents
-are doing and [hand over a plan](commands.md#hand-over-a-plan), which waits until
-you start or decline it. Off, and not ready for daily use: there is no shared
+Add Sheepdog to your AI personal assistant, such as Claude Duet. It can check on your herdr
+agents, and [hand over the ideas](commands.md#hand-over-a-plan) you work out together. Sheepdog
+gets your agents to build them, once you press Start. Off, and not ready for daily use: there is no shared
 gateway yet, so you need your own. With an address set, the setup page has the
 button to connect.
 [What it sees](privacy.md#what-goes-to-which-provider).

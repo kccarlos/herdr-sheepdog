@@ -46,8 +46,19 @@ is done. On a wide window the conversation is beside it.
 
 - **Answer a question:** press one of its buttons, or say it. Several questions
   wait one behind the other. A [factory](factory.md#when-it-needs-you) question
-  needs a paired browser, also on this computer. An agent under **Needs you at
-  the computer** waits for something the page cannot answer: open its terminal.
+  needs a paired browser, also on this computer. An agent under **Needs you**
+  waits for something only its terminal can answer: tap it and use the keys.
+- **Open an agent:** tap it. **Latest** has its task, its last words and the
+  files changed in its folder. **Terminal** is a picture that is read again every
+  two seconds, with keys under it; they are off while it cannot be read. With
+  herdr-core it has no colours. What you type goes to that agent. The menu pins,
+  renames, stops or closes it.
+- **Start a plan** that [Claude Code or your AI personal assistant](commands.md#hand-over-a-plan)
+  handed over: open it under **A plan for you**, read it, pick how to run it and
+  press **Start**, or **Decline**. A browser on this computer must be paired for
+  that: the page says where to get the code. To connect one, choose **Claude
+  Code** or **AI personal assistants** in the menu of the conversation (only on
+  this computer).
 - **Talk:** press **Talk** and allow the microphone. Then ask: "what's going
   on?" The call goes on while you look at other screens. Its strip at the
   bottom has mute and end; tap the circle to stop the voice talking.
@@ -56,6 +67,15 @@ is done. On a wide window the conversation is beside it.
 - **Hold to talk**, in the menu of the conversation: the microphone is open only
   while you hold the circle, or its button with Space. With a screen reader or
   voice control, press it once to talk and again to send.
+- **Factory projects:** press a project to see what it works on, answer its
+  question, tell its coordinator something, give it a new goal, stop or resume
+  it. **All projects** has the finished ones and **New project**. Its graph, log
+  and settings open on [`/factory`](factory.md). Starting and stopping need a
+  paired browser, also on this computer.
+- **Settings**, the sliders at the top: the voice, the orchestrator's model, how
+  much Sheepdog tells you on its own, spaces that stay silent, the update, and
+  unpairing this browser. Keys and other devices are in Setup, which opens only
+  on the computer itself.
 - **Catch up:** updates you missed are one line that opens, and **Catch me up**
   asks for a summary. **Show earlier** brings older words.
 - **Mark this moment**, in the same menu, notes what went wrong for
@@ -93,7 +113,7 @@ quiet microphone, open `/voice?gate=off` to turn it off, or
 | You see | Fix |
 |---|---|
 | No microphone prompt, or the microphone is blocked | On a Mac: System Settings, Privacy & Security, Microphone, then turn on your browser. In the browser, allow the microphone for this address. |
-| "Setup needed" | Run `sheepdog setup` and save a voice key. |
+| "There is no voice key yet" | Run `sheepdog setup` and save a voice key. |
 | "The browser blocks the microphone" | Allow it under the icon beside the address, then press **Talk** again. |
 | "Not sent" under your words | Press **Try again** beside them. The reason is there too. |
 | "… does not answer" | Wake the computer. From another network, turn on Tailscale. The page keeps trying. |

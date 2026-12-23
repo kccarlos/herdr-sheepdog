@@ -22,6 +22,9 @@ func (f *fakeLink) State() gateway.State {
 }
 func (f *fakeLink) Open(_ context.Context, a string) (string, error) {
 	f.did = append(f.did, "open "+a)
+	if a == "often" {
+		return "", gateway.ErrTooMany
+	}
 	if a != "claude" {
 		return "", gateway.ErrUnknown
 	}
@@ -72,6 +75,46 @@ func TestMCPURL(t *testing.T) {
 	}
 	if h.getJSON("/api/state", &state); state.MCPURL != "http://"+h.srv.Addr()+"/mcp" {
 		t.Errorf("state has %q", state.MCPURL)
+	}
+}
+
+// The web app's invitation ends for every browser, also after a restart. Another website open
+// on this computer cannot end it.
+func TestAssistantInvite(t *testing.T) {
+	h := newHarness(t, harnessOpts{})
+	h.srv.deps.DataDir = t.TempDir()
+	h.srv.deps.MCP = http.NotFoundHandler()
+	if err := h.srv.Listen("127.0.0.1:0"); err != nil {
+		t.Fatal(err)
+	}
+	invited := func() bool {
+		var state struct {
+			MCPInvite bool `json:"mcp_invite"`
+		}
+		h.getJSON("/api/state", &state)
+		return state.MCPInvite
+	}
+	if !invited() {
+		t.Fatal("no invitation at first")
+	}
+	for _, c := range []struct {
+		origin string
+		code   int
+		invite bool
+	}{{"https://evil.example", 403, true}, {"", 200, false}, {"", 200, false}} {
+		r, _ := http.NewRequest("POST", h.http.URL+"/api/assistants/not-now", strings.NewReader("{}"))
+		r.Header.Set("Content-Type", "application/json")
+		if c.origin != "" {
+			r.Header.Set("Origin", c.origin)
+		}
+		resp, err := http.DefaultClient.Do(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = resp.Body.Close()
+		if got := invited(); resp.StatusCode != c.code || got != c.invite {
+			t.Errorf("not now from %q = %d, invited %v", c.origin, resp.StatusCode, got)
+		}
 	}
 }
 
@@ -148,6 +191,7 @@ func TestAssistantsRoutes(t *testing.T) {
 	}{
 		{"POST", "/api/assistants/open", `{"assistant":"claude"}`, "open claude", "/start/CANARY", 200},
 		{"POST", "/api/assistants/open", `{"assistant":"other"}`, "open other", "not_found", 404},
+		{"POST", "/api/assistants/open", `{"assistant":"often"}`, "open often", "too_many", 429},
 		{"POST", "/api/assistants/number", `{"number":"CANARY"}`, "number CANARY", "wrong", 200},
 		{"POST", "/api/assistants/numbers", "{}", "numbers", "gateway_away", 503},
 		{"POST", "/api/assistants/number", `{"number":"0"}`, "number 0", "key_refused", 503},

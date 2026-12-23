@@ -24,6 +24,7 @@ import (
 const (
 	promptTailLines      = 40
 	promptQuestionLines  = 12
+	inputTailLines       = 14 // how far from the end an input line may stand
 	promptCommandWords   = 4
 	promptMaxOptionLabel = 200
 	// promptMaxOptionDescription caps the description an option may carry
@@ -60,6 +61,18 @@ var (
 	// then the label (Claude Code 2.1.288's trust dialog draws
 	// "❯ No, exit" over "  Yes, I trust this folder", agy "> Yes, …").
 	reCursorRow = regexp.MustCompile(`^(\s*)([›❯>])\s+(\S.*?)\s*$`)
+	// reInputLine is an input line, empty or not (Claude Code's has a no-break
+	// space), reMarker one that may stand in a box, reInputBox the closing edge of
+	// OpenCode's input, reEdge a blank line, rule or box edge, reOverlay the title
+	// row of a dialog drawn over the screen ("Goal    esc", a sidebar may follow).
+	reInputLine = regexp.MustCompile(`^ ?[›❯>](?:[\s\x{00a0}]|$)`)
+	reMarker    = regexp.MustCompile(`^\s*[│┃]?\s*[›❯>](?:[\s\x{00a0}]|$)`)
+	reInputBox  = regexp.MustCompile(`^\s*╹▀+\s*$`)
+	reEdge      = regexp.MustCompile(`^[\s─━]*$|^\s*[╭╰┌└][─━]`)
+	reOverlay   = regexp.MustCompile(`\S.*\s{3}esc(?:\s{3}|\s*$)`)
+	reGrokRow   = regexp.MustCompile(`^\s*[┃│]\s*(\d)\s+\(([○●•])\)\s+(.+?)\s*$`)
+	reBarRow    = regexp.MustCompile(`^\s*┃`)
+	reEnterKey  = regexp.MustCompile(`\s{2}enter \S+`)
 	// reEnterFooter is the footer of Codex 0.166's "Folder access" dialog
 	// ("enter continue · esc back"): its digits only move the cursor.
 	reEnterFooter = regexp.MustCompile(`(?i)^\s*enter\s+continue\b`)
@@ -179,6 +192,9 @@ func ParsePrompt(screen string) (Prompt, bool) {
 	if p, handled := parseOmpAsk(lines); handled {
 		return p, p.Options != nil
 	}
+	if p, live := parseGrokAsk(lines); live {
+		return p, p.Options != nil
+	}
 	opts, first, cursor, ok := findOptions(lines)
 	numbered := ok
 	if !ok {
@@ -228,6 +244,76 @@ func ParsePrompt(screen string) (Prompt, bool) {
 		p.YesKeys = opts[p.Default].Keys
 	}
 	return p, true
+}
+
+// OpenMenu is ParsePrompt for a screen about to be typed into: only a menu
+// that is live counts. From the end of the screen up, a menu's cursor (or a
+// box's row) that comes before any input line is live; one above an input
+// line is conversation (a list the user sent, a menu the agent quoted).
+func OpenMenu(screen string) (Prompt, bool) {
+	p, ok := ParsePrompt(screen)
+	if !ok {
+		return Prompt{}, false
+	}
+	lines := edged(screen)
+	lines = lines[max(0, len(lines)-promptTailLines-2):]
+	_, _, _, dialog := findCursorMenu(lines)
+	for i := len(lines) - 2; i > 0; i-- {
+		m := reOption.FindStringSubmatch(lines[i])
+		switch {
+		case isInput(lines, i):
+			return Prompt{}, false
+		case m != nil && m[1] != "", dialog && reCursorRow.MatchString(lines[i]), reOmpAskTop.MatchString(lines[i]), reGrokRow.MatchString(lines[i]):
+			return p, true
+		case reInputLine.MatchString(lines[i]):
+			return Prompt{}, false
+		}
+	}
+	return p, true
+}
+
+// TakesText reports whether the screen shows an agent's input line near its
+// end and no dialog, for an agent whose state is not known. Below an input
+// line stands only a short footer (Codex, with no box or rule around its line,
+// has two): with more there it is a sent message.
+func TakesText(screen string) bool {
+	lines := edged(screen)
+	if _, open := OpenMenu(screen); open {
+		return false
+	}
+	for i := max(1, len(lines)-inputTailLines); i < len(lines)-1; i++ {
+		if !isInput(lines, i) {
+			continue
+		}
+		// text is where OpenCode's conversation starts, three columns in from
+		// its box; the title of a dialog drawn over it stands further in.
+		footer, text := 2, strings.Index(lines[i], "╹")+3
+		if text > 2 || strings.ContainsAny(lines[i-1], "─━") {
+			footer = 4
+		}
+		dialog := text > 2 && slices.ContainsFunc(lines, func(l string) bool {
+			return reOverlay.MatchString(l) && len(l)-len(strings.TrimLeft(l, " ")) > text
+		})
+		if below := slices.DeleteFunc(slices.Clone(lines[i+1:]), reEdge.MatchString); len(below) <= footer && !dialog {
+			return true
+		}
+	}
+	return false
+}
+
+// edged is the screen's lines without the blank end, between two blank ones.
+func edged(screen string) []string {
+	return strings.Split("\n"+strings.TrimRight(screen, " \t\r\n")+"\n", "\n")
+}
+
+// isInput reports whether line i is an agent's input line by its structure:
+// the closing edge of OpenCode's input, or a marked line (or pi's empty one)
+// between two edges. A menu row has another row beside it or a number.
+func isInput(lines []string, i int) bool {
+	above, line, below := lines[i-1], lines[i], lines[i+1]
+	empty := strings.TrimSpace(line) == "" && strings.Contains(above, "──") && strings.Contains(below, "──")
+	return reInputBox.MatchString(line) || reEdge.MatchString(above) && reEdge.MatchString(below) &&
+		(empty || reMarker.MatchString(line) && !reOption.MatchString(line))
 }
 
 // parseOmpAsk reads omp's (oh-my-pi) Ask form when it is the last box on the
@@ -322,8 +408,13 @@ func parseOmpAsk(lines []string) (p Prompt, handled bool) {
 	for i, label := range rows {
 		p.Options = append(p.Options, recommended(Option{Number: i + 1, Label: truncate(label, promptMaxOptionLabel), Keys: navKeys(i - cursor)}))
 	}
-	// As in ParsePrompt: yes is the first "Yes…" option, else what enter does.
-	p.YesKeys = p.Options[cursor].Keys
+	p.setYesNo()
+	return p, true
+}
+
+// setYesNo is as in ParsePrompt: yes is the first "Yes…" option, else what enter does.
+func (p *Prompt) setYesNo() {
+	p.YesKeys = p.Options[p.Default].Keys
 	for _, o := range slices.Backward(p.Options) {
 		switch label := strings.ToLower(o.Label); {
 		case strings.HasPrefix(label, "yes"):
@@ -332,7 +423,101 @@ func parseOmpAsk(lines []string) (p Prompt, handled bool) {
 			p.NoKeys = o.Keys
 		}
 	}
+}
+
+// parseGrokAsk reads Grok Build's permission box at the end of the screen
+// (layout from its source, permission_view.rs):
+//
+//	┃  Remove the old file
+//	┃  rm approved.txt
+//	┃  1 (●) Yes, proceed
+//	┃  2 (○) No, reject (type to add feedback)
+//
+// A digit chooses its row. live is true for any open box; p has no Options when
+// a digit would be typed as text (feedback in the reject row, "3 (●) ❯ …", or
+// the pattern editor) or the box is not on the screen whole (its top scrolled
+// off, "... Ctrl-F to expand", a row cut with "…"): nobody approves a command they cannot see.
+func parseGrokAsk(lines []string) (p Prompt, live bool) {
+	first, cursors, whole := -1, 0, true
+	for i, line := range lines {
+		m := reGrokRow.FindStringSubmatch(line)
+		if m == nil {
+			continue
+		}
+		if m[1] == "1" {
+			p, first, cursors, whole = Prompt{}, i, 0, true
+		}
+		whole = whole && !reMarker.MatchString(m[3])
+		if first < 0 || i != first+len(p.Options) || m[1] != strconv.Itoa(len(p.Options)+1) {
+			return Prompt{}, false
+		}
+		if m[2] != "○" {
+			p.Default, cursors = len(p.Options), cursors+1
+		}
+		p.Options = append(p.Options, recommended(Option{Number: len(p.Options) + 1, Label: truncate(m[3], promptMaxOptionLabel), Keys: []string{m[1]}}))
+	}
+	if len(p.Options) < 2 || cursors > 1 {
+		return Prompt{}, false
+	}
+	below := 0
+	for _, line := range lines[first+len(p.Options):] {
+		if strings.Trim(line, " ┃│") != "" {
+			below++
+		}
+		if below > ompAskTrailer || reMarker.MatchString(line) {
+			return Prompt{}, false
+		}
+	}
+	top := first - 1
+	for top >= 0 && reBarRow.MatchString(lines[top]) {
+		top--
+	}
+	var body []string
+	for _, line := range lines[top+1 : first] {
+		text := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "┃"))
+		whole = whole && !reMarker.MatchString(line) && !strings.HasSuffix(text, " to expand") && !strings.HasSuffix(text, "…")
+		if text != "" && !strings.HasPrefix(text, "← → ") && text != "e edit pattern" {
+			body = append(body, text)
+		}
+	}
+	if !whole || cursors == 0 || top < 0 || len(body) == 0 {
+		return Prompt{}, true
+	}
+	if len(body) > 1 && strings.HasSuffix(body[0], "):") { // which subagent asks
+		body = body[1:]
+	}
+	p.Question, p.Reason = body[0], strings.Join(body[1:], "\n")
+	// A command stands under its description or "Allow `rm`?".
+	if !strings.HasSuffix(p.Question, "?") || strings.Contains(p.Question, "`") {
+		p.Command, p.Reason = p.Reason, ""
+	}
+	p.setYesNo()
 	return p, true
+}
+
+// BoxAsks reports a question in a box this package cannot read the options
+// of: Grok Build's when parseGrokAsk gives none, and OpenCode's "Permission
+// required", the last ┃ box on the screen, which says what enter does and has
+// no closing edge, as OpenCode's input has. Which of its buttons is selected
+// is colour only, so enter could mean any of them.
+func BoxAsks(screen string) bool {
+	lines := tailLines(strings.TrimRight(screen, " \t\r\n"), promptTailLines)
+	if _, live := parseGrokAsk(lines); live {
+		return true
+	}
+	end := len(lines) - 1
+	for end >= max(0, len(lines)-4) && !reBarRow.MatchString(lines[end]) {
+		if reInputBox.MatchString(lines[end]) {
+			return false
+		}
+		end--
+	}
+	for i := end; i >= max(0, end-4) && reBarRow.MatchString(lines[i]); i-- {
+		if reEnterKey.MatchString(lines[i]) {
+			return true
+		}
+	}
+	return false
 }
 
 // EndsInQuestion reports whether the screen's tail is waiting for the

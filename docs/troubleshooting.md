@@ -17,7 +17,7 @@ you changed `web.port`.
 | `plugin-fetch: no release to download and go is not on PATH. Install Go (…) and reinstall, or install a release by hand: …` | No release for your machine (Intel Mac, 32-bit ARM Linux) or none published, and no Go. | Install Go from <https://go.dev/dl/> and run the install again, or download a release by hand ([install.md](install.md#other-ways)). |
 | `plugin-fetch: warning: … is not on your PATH` | `~/.local/bin` is not on PATH. | Add `export PATH="$HOME/.local/bin:$PATH"` to your shell profile, or run the linked path it prints. |
 | `plugin-fetch: … exists and is not a link; left it alone` | You already have a `sheepdog` file there. | Run `<plugin dir>/bin/sheepdog` directly, or remove the file and reinstall. |
-| `port 7777 is in use by another program, so sheepdog cannot listen on http://127.0.0.1:7777.` followed by `Find it with: lsof -nP -iTCP:7777 -sTCP:LISTEN` | Another program has the port. | Stop it, or set `web.port` in `~/.config/sheepdog/config.toml`. `sheepdog setup` then ends with `The setup page needs the daemon. Fix the above, or set up in the terminal: sheepdog setup --terminal`. |
+| `port 7777 is in use by another program, so sheepdog cannot listen on http://127.0.0.1:7777.` followed by `Find it with: lsof -nP -iTCP:7777 -sTCP:LISTEN` | Another program has the port. | Stop it, or give Sheepdog another port as the message says. `sheepdog setup` then ends with `The setup page needs the daemon. Fix the above, or set up in the terminal: sheepdog setup --terminal`. |
 | After a restart sheepdog asks for setup again (`no Gemini API key`), or `sheepdog status` says `keys came from … last time; that file is gone or unreadable` | The keys were in a `.env` in some working directory (or exported in a shell) and the restart did not find them. `sheepdog restart` and the restart after an upgrade now reuse the env file the last run loaded, but a file that was moved or deleted cannot be found. | Put the keys where every start finds them: `cp /path/to/.env ~/.config/sheepdog/.env && chmod 600 ~/.config/sheepdog/.env` (or `sheepdog setup`), then `sheepdog restart`. Keys only exported in a shell are not remembered: put them in that file. `sheepdog doctor` warns about keys outside it. |
 | `sheepdog is already running (pid N, http://127.0.0.1:7777)` | Not an error: one daemon at a time. | Use it: `sheepdog open`. `sheepdog restart` restarts it. |
 | `sheepdog is already running (http://…; no pid file: started by an older sheepdog or with another --data-dir)` | An older sheepdog holds the port and left no pid file. | `sheepdog status` shows `pid unknown`. `sheepdog stop` will not guess the pid (`a sheepdog is running at … but left no pid file`): Ctrl-C it where it was started, or find it with `lsof -nP -iTCP:7777 -sTCP:LISTEN`, then `sheepdog start`. |
@@ -33,8 +33,8 @@ you changed `web.port`.
 | `Gemini (AI Studio) says the quota is used up (HTTP 429: …) — wait for the quota to reset or raise it` | Wait for the reset (Google's daily quota resets at midnight Pacific time), turn on billing for the key's project, or use another voice ([models.md](models.md)). |
 | `The orchestrator's Gemini quota is used up until …` | The daily quota resets at that time. Until then sheepdog asks Gemini at most every 30 minutes, so turning on billing works within half an hour. To go on now, add a DeepSeek or Anthropic key with `sheepdog setup`, pick another Gemini model (the daily quota is per model), or turn on billing. |
 | `Gemini (AI Studio) unreachable: … — check the network` | No route to Google. Check the connection or proxy. |
-| `setup  no voice key yet, so the voice is off: run \`sheepdog setup\`` (from `sheepdog start`) and the voice page says "Setup needed" | Save a key in `sheepdog setup`. |
-| `sheepdog status` shows `NOT connected: The voice cannot connect (…). Retrying in 5s.` | The daemon stays up and retries (5 s, doubling to 5 min). Read the reason in the line; fix the key or network. |
+| `setup  no voice key yet, so the voice is off: run \`sheepdog setup\`` (from `sheepdog start`) and the voice page says "There is no voice key yet" | Save a key in `sheepdog setup`. |
+| `sheepdog status` shows `NOT connected: The voice cannot connect: …. Retrying in 5s.` | The daemon stays up and retries (5 s, doubling to 5 min). Read the reason in the line; fix the key or network. |
 | `orchestrator  off` in `sheepdog status` | `brain.enabled = false`, or no key for the chosen orchestrator. The daemon answers with its own short sentences only. |
 | `WARN … model … answered without calling the probe tool`, or a FAIL that says to check the model supports tool calling | That model cannot call tools reliably. Pick one that can ([models.md](models.md)). |
 
@@ -64,7 +64,7 @@ you changed `web.port`.
 |---|---|
 | No microphone prompt, or the browser blocks the microphone | On a Mac: System Settings, Privacy & Security, Microphone, then turn on your browser. Browsers ask per address, so `127.0.0.1:7777` and `localhost:7777` are separate. The microphone works only on `localhost`, `127.0.0.1` or an https address. |
 | A quiet microphone is cut off | The page has a room-noise gate. Open `/voice?gate=off` to turn it off, or `/voice?gate_floor=0.008` to lower its floor. |
-| The voice page says "Setup needed" | Run `sheepdog setup` and save a key. |
+| The voice page says "There is no voice key yet" | Run `sheepdog setup` and save a key. |
 | "Pair this browser" or "Scan the pairing code again" | Show a new pairing code on the computer and scan it ([browser.md](browser.md#open-it)). |
 
 ## iPhone and iPad app

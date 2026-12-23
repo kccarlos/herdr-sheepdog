@@ -138,13 +138,14 @@ page it opens and speak. Ctrl-C ends it.
 |---|---|
 | The setup page does not open | Open the address `sheepdog setup` printed. |
 | "rejected the key" | Copy the whole key again from AI Studio. Nothing was saved. |
-| The voice page says "Setup needed" | Run `sheepdog setup` and save a key. |
+| The voice page says "There is no voice key yet" | Run `sheepdog setup` and save a key. |
 | No microphone prompt, or "blocked" | Allow your browser under System Settings, Privacy & Security, Microphone ([browser.md](browser.md#if-it-does-not-work)). |
 | Your agents do not show up | Check that herdr is running, then run `sheepdog doctor`. |
 | Anything else | `sheepdog doctor`, then [troubleshooting.md](troubleshooting.md). |
 
 ## Next
 
+- [Learn who does what](how-it-works.md): you, Sheepdog, a lead agent, the factory.
 - [Pair your iPhone](phone.md) and get notifications when an agent needs you.
 - [Use it away from home](remote-access.md) with Tailscale.
 - [Choose other models](models.md).
@@ -156,7 +157,8 @@ Claude Code, Codex and agy (Antigravity CLI), also in the
 [factory](factory.md). Sheepdog answers an omp (oh-my-pi) question only when it
 has a single choice, Yes or No included; checkboxes, typed answers and several
 questions wait for you in the terminal. On herdr-core it also recognises
-`gemini`, `opencode` and `pi`, but cannot yet rename or close a space, use
-worktrees or rename an agent.
+`gemini`, `opencode`, `pi` and `grok` (Grok Build), but cannot yet rename or
+close a space, use worktrees or rename an agent. It tells you when OpenCode asks
+for permission; answer that in the terminal. It cannot tell when OpenCode is done.
 
 No agents yet? `sheepdog demo` or the iPhone app's demo.

@@ -18,7 +18,10 @@ const WAYS = {
     ["https://cursor.com/oauth/mcp-client.json", "https://grok.com/connectors-oauth-exchange-code/"],
     ["https://grok.com/oauth/mcp-client.json", "https://grok.com/connectors-oauth-exchange-code/"],
   ],
-  muse: [["https://muse.ai/oauth/client.json", "https://muse.ai/api/hatch/oauth/callback"]],
+  muse: [
+    ["https://muse.ai/oauth/client.json", "https://muse.ai/api/hatch/oauth/callback"],
+    ["sheepdog", "https://agent.meta.ai/api/hatch/oauth/callback"], // ours, typed into Muse's form: no document
+  ],
 };
 type Who = keyof typeof WAYS;
 const ALL = (Object.keys(WAYS) as Who[]).flatMap((w) => WAYS[w].map(([client, callback]) => ({ w, client, callback })));
@@ -26,9 +29,16 @@ const ALL = (Object.keys(WAYS) as Who[]).flatMap((w) => WAYS[w].map(([client, ca
 const OTHERS = ["https://claude.ai/other", "http://localhost:8787/callback"];
 let who: Who, CLIENT: string, CALLBACK: string;
 const use = (w: Who, way = 0) => ([who, CLIENT, CALLBACK] = [w, WAYS[w][way][0], WAYS[w][way][1]]);
-/** A test for each assistant. */
-const each = (what: string, test: () => Promise<void>) => {
+/** Another client with this callback: for Muse's form that is a Client ID typed wrong. */
+const why = (callback: string) => (who === "muse" && callback === WAYS.muse[1][1] ? "id" : "client");
+/** A test for each assistant with its document. */
+const byDocument = (what: string, test: () => Promise<void>) => {
   for (const w of Object.keys(WAYS) as Who[]) it(w + ": " + what, () => (use(w), test()));
+};
+/** The same, and for Muse's fixed client too. */
+const each = (what: string, test: () => Promise<void>) => {
+  byDocument(what, test);
+  it("muse, Client ID: " + what, () => (use("muse", 1), test()));
 };
 const doc = (client: string, callbacks: string[], more = {}) =>
   Response.json({ client_id: client, client_name: "Made up", redirect_uris: callbacks, grant_types: ["authorization_code", "refresh_token"], response_types: ["code"], token_endpoint_auth_method: "none", ...more });
@@ -241,8 +251,8 @@ each("refuses a stranger with no open request, or without the cookie, and counts
 
 each("refuses another callback and another client without asking that client's site", async () => {
   const jar = await press();
-  const wrong = [...OTHERS.map((o) => [CLIENT, o]), ["https://claude.example/client", CALLBACK], [new URL(CLIENT).origin + "/other", CALLBACK], ...ALL.filter((x) => x.w !== who).flatMap((x) => [[x.client, x.callback], [CLIENT, x.callback], [x.client, CALLBACK]])];
-  for (const [client_id, redirect_uri] of wrong) expect((await visit(jar, { client_id, redirect_uri })).html, client_id + redirect_uri).toContain(REFUSED.client);
+  const wrong = [...OTHERS.map((o) => [CLIENT, o]), ["https://claude.example/client", CALLBACK], [CLIENT + "/other", CALLBACK], ...ALL.flatMap((a) => ALL.map((b) => [a.client, b.callback])).filter(([c, b]) => !WAYS[who].some(([client, callback]) => c === client && b === callback))];
+  for (const [client_id, redirect_uri] of wrong) expect((await visit(jar, { client_id, redirect_uri })).html, client_id + redirect_uri).toContain(REFUSED[why(redirect_uri)]);
   expect(fetched).toEqual([]);
   // A page made for another callback, whatever let it through: Allow does not send a code there.
   const [handle, more] = await runInDurableObject(computer(), async (o) => {
@@ -255,7 +265,7 @@ each("refuses another callback and another client without asking that client's s
   expect(await kept()).not.toContain("oauth:grant:");
 });
 
-each("refuses a sign-in without PKCE, also when the client's document would allow it", async () => {
+byDocument("refuses a sign-in without PKCE, also when the client's document would allow it", async () => {
   const jwk = (await crypto.subtle.exportKey("jwk", ((await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"])) as CryptoKeyPair).publicKey)) as JsonWebKey;
   serve(() => doc(CLIENT, [CALLBACK], { token_endpoint_auth_method: "private_key_jwt", jwks: { keys: [{ kty: jwk.kty, crv: jwk.crv, x: jwk.x, y: jwk.y }] } }));
   const jar = await press();
@@ -288,6 +298,7 @@ for (const { w, client, callback } of ALL)
     [who, CLIENT, CALLBACK] = [w, client, callback];
     const no = await visit(await press());
     expect(no.html).toContain(`<strong>${new URL(callback).host}</strong>`);
+    expect(no.html).toContain("Go on only if you added this connector yourself, with the address from Sheepdog.");
     expect(no.html).toContain(`<h1>Connect ${{ claude: "Claude", grok: "Grok", muse: "Muse" }[w]} to `);
     expect((await answer(no, "no")).headers.get("Location")).toContain(callback + "?error=access_denied");
     const p = await visit(await press());
@@ -296,6 +307,32 @@ for (const { w, client, callback } of ALL)
     expect((await call(tokens(await exchange(p, done)).access_token)).status).toBe(200);
     expect(await computer().connections()).toMatchObject([{ assistant: w }]);
   });
+
+it("muse: the fixed client is public, needs PKCE, and is not looked up, stored or open to change", async () => {
+  use("muse", 1);
+  const jar = await press();
+  for (const [what, value] of [["code_challenge", ""], ["code_challenge_method", "plain"], ["code_challenge_method", ""]]) expect((await visit(jar, { [what]: value })).status).toBe(403);
+  const p = await visit(jar);
+  const bare = new URL(HOST + p.path); // Muse may not name the resource: there is only one
+  bare.searchParams.delete("resource");
+  const q = { ...p, path: bare.pathname + bare.search };
+  const page = await send(q.path, { headers: { Cookie: jar.join("; ") } });
+  const t = tokens(await exchange(q, await answer({ ...q, html: page.body, jar: [...jar, ...cookies(page)] })));
+  expect((await call(t.access_token)).status).toBe(200);
+  expect([fetched, (await kept()).includes("oauth:client:")]).toEqual([[], false]);
+  const meta = JSON.parse((await send(`/.well-known/oauth-authorization-server/c/${id}`)).body);
+  expect([meta.registration_endpoint, meta.token_endpoint_auth_methods_supported.includes("none")]).toEqual([undefined, true]);
+});
+
+it("muse: a Client ID typed with capitals or spaces connects and renews, a wrong one is named", async () => {
+  use("muse", 1);
+  const jar = await press();
+  expect((await visit(jar, { client_id: "sheepdogs" })).html).toContain(REFUSED.id);
+  CLIENT = " Sheepdog ";
+  const p = await visit(jar);
+  const t = tokens(await exchange(p, await answer(p)));
+  expect((await call(tokens(await renew(t.refresh_token)).access_token)).status).toBe(200);
+});
 
 it("grok: Allow does not answer for another of its own addresses or clients than the page showed", async () => {
   // The first two differ in the callback only, the last two in the client only.
@@ -330,7 +367,10 @@ for (const w of ["grok", "muse"] as const)
     for (const part of ["<button>Continue</button>", `Do this in the browser where you use ${w === "grok" ? "Grok" : "Muse"}. If you use the app, take your default browser.`]) expect((await send(link)).body).toContain(part);
     const r = await go(link);
     expect([r.status, r.headers.get("Location"), r.headers.get("Cache-Control"), r.headers.get("Referrer-Policy")]).toEqual([200, null, "no-store", "no-referrer"]);
-    expect(r.body).toContain(`<code>${HOST}/c/${id}/mcp</code>`);
+    const address = `${HOST}/c/${id}/mcp`;
+    expect([...r.body.matchAll(/<code>(.*?)<\/code>/g)].map((m) => m[1])).toEqual(w === "grok" ? [address] : [`Create a custom connector for the remote MCP server at ${address}, with OAuth.`, "sheepdog"]);
+    const last = r.body.split("<li>").at(-1)!;
+    expect(last).toContain(w === "grok" ? "Sign in from there within 15 minutes." : `with ${new URL(HOST).host}, press Always allow this site.`);
     expect(r.headers.get("Set-Cookie")).toMatch(/^__Host-.*; Path=\/; Secure; HttpOnly; SameSite=Lax; Max-Age=900$/);
     expect((await go(link)).body).toContain(REFUSED.link);
     const again = { headers: { Cookie: cookies(r)[0] } };
@@ -345,7 +385,7 @@ for (const w of ["grok", "muse"] as const)
     expect((await send(newer, again)).body).toContain("<button>Continue</button>"); // the old cookie shows nothing of a new request
   });
 
-each("a callback the vendor drops between the page and Allow: refused in words, and nothing is connected", async () => {
+byDocument("a callback the vendor drops between the page and Allow: refused in words, and nothing is connected", async () => {
   const p = await visit(await press());
   serve(() => doc(CLIENT, OTHERS));
   const r = await answer(p);
@@ -353,7 +393,7 @@ each("a callback the vendor drops between the page and Allow: refused in words, 
   expect(await kept()).not.toContain("oauth:grant:");
 });
 
-each("a vendor that changes its document: a new sign-in is refused in words and logged, an old connection renews", async () => {
+byDocument("a vendor that changes its document: a new sign-in is refused in words and logged, an old connection renews", async () => {
   const t = await signIn();
   const changed: [() => Response, "client" | "unreadable"][] = [
     [() => doc(CLIENT, OTHERS), "client"], // another callback
@@ -434,7 +474,7 @@ each("whoever names no grant is refused before the line and before any fetch", a
     token({ grant_type: "authorization_code", code: `${id}:${grant}:x`, client_id: "https://claude.ai/slow" }),
     send(`/c/${id}/oauth/token`, { method: "POST", body: "x" }),
   ]);
-  expect(((await chance(strangers)) as Answer[] | undefined)?.map((r) => r.status)).toEqual([400, 400, 400, 400]);
+  expect((await strangers).map((r) => r.status)).toEqual([400, 400, 400, 400]); // in the line they would wait for the release below, for ever
   expect(fetched).toEqual([]);
   await held.release();
   expect((await renewal).status).toBe(200);
@@ -473,7 +513,7 @@ each("a connection ends after 90 unused days, a renewal starts them again, and t
 
 const LINE = /^\{"route":"[a-z]+","status":\d{3}(,"why":"[a-z_]+")?\}$/;
 
-each("logs one of our own words for a failed sign-in, never one from outside", async () => {
+byDocument("logs one of our own words for a failed sign-in, never one from outside", async () => {
   const last = () => JSON.parse(logs.at(-1)!).why;
   const p = await visit(await press(), { client_id: "https://claude.ai/attacker-text" });
   expect([last(), p.headers.get("Sheepdog-Reason")]).toEqual(["client", null]);
@@ -486,7 +526,7 @@ each("logs one of our own words for a failed sign-in, never one from outside", a
   expect(last()).toBe("other");
 });
 
-each("stores no secret and logs only route, status and reason", async () => {
+byDocument("stores no secret and logs only route, status and reason", async () => {
   const t = await signIn();
   await call(t.access_token);
   await renew("wrong:" + t.refresh_token);
@@ -604,6 +644,7 @@ const block = (connection: string) => runInDurableObject(computer(), (o) => void
 const kept = () => runInDurableObject(computer(), (_, s) => JSON.stringify([...s.storage.kv.list()]));
 
 each("lets in only the computer whose key the address names, for this gateway and this challenge", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] }); // a socket without proof waits here longer than 3 seconds when the machine is busy
   const c = await newComputer();
   const other = { ...(await newComputer()) }; // now id is the other's
   const old = await dial();
@@ -888,6 +929,58 @@ each("a blocked connection cannot renew, and its assistant cannot sign in again,
   expect((await visit(await press())).status).toBe(200);
 });
 
+each("limits token requests to 60 an hour for each connection, says so, and keeps the connection", async () => {
+  let t = await signIn(); // the first of the 60
+  for (let i = 0; i < 3; i++) expect((await renew(id + ":nobody:x")).status).toBe(400); // not counted: it names no grant
+  for (let i = 1; i < 60; i++) t = tokens(await renew(t.refresh_token));
+  const r = await renew(t.refresh_token);
+  expect([r.status, JSON.parse(r.body).error_description, JSON.parse(logs.at(-1)!).why]).toEqual([429, expect.stringContaining("Wait an hour, then ask again."), "temporarily_unavailable"]);
+  expect((await call(t.access_token)).status).toBe(200);
+  later(+r.headers.get("Retry-After")! - 30);
+  expect((await renew(t.refresh_token)).status).toBe(429);
+  later(31);
+  expect((await call(tokens(await renew(t.refresh_token)).access_token)).status).toBe(200);
+});
+
+it("a connection at its limit of token requests locks out no other assistant, and the person can connect it again", async () => {
+  let t = await signIn();
+  for (let i = 1; i < 60; i++) t = tokens(await renew(t.refresh_token));
+  expect((await renew(t.refresh_token)).status).toBe(429);
+  use("grok");
+  tokens(await renew((await signIn()).refresh_token));
+  use("claude");
+  tokens(await renew((await signIn()).refresh_token));
+});
+
+it("a refused open is cleaned up too", async () => {
+  const d = await connect(await newComputer());
+  d.say({ do: "open", assistant: "nobody", computer: NAME });
+  expect((await d.next()).error).toBe("refused");
+  expect(await kept()).toContain("opens");
+  later(86_401);
+  expect(await runDurableObjectAlarm(computer())).toBe(true);
+  expect(await kept()).toBe("[]");
+});
+
+it("limits opened sign-ins to 10 in 15 minutes for each computer, and the last one still works", async () => {
+  const d = await connect(await newComputer());
+  const open = async () => (d.say({ do: "open", assistant: who, computer: NAME }), await d.next());
+  let link = "";
+  for (let i = 0; i < 10; i++) link = (await open()).link as string;
+  expect(await open()).toEqual({ type: "reply", error: "too many" });
+  expect((await go(new URL(link).pathname)).status).toBe(303);
+  later(15 * 60 + 1);
+  expect((await open()).link).toContain("/start/");
+});
+
+each("a press that another website sent shows our page first, and uses nothing up", async () => {
+  const link = await computer().open(who, NAME);
+  const r = await send(link, { method: "POST", headers: { "Sec-Fetch-Site": "cross-site" } });
+  expect([r.status, cookies(r), r.headers.get("Location"), r.body.includes("Did someone else send you this link? Close this page.")]).toEqual([200, [], null, true]);
+  const own = await send(link, { method: "POST", headers: { "Sec-Fetch-Site": "same-origin" } });
+  expect(cookies(own).length).toBe(1);
+});
+
 // Signing in from another browser
 
 const numberOn = (p: Page) => p.html.match(/class="n">(\d\d)</)?.[1];
@@ -1058,7 +1151,7 @@ each("Not this one on the number page ends the request, and a daemon that dials 
 
 each("a new request starts without numbers, and a stranger's other client never counts as waiting", async () => {
   const { d } = await elsewhere();
-  expect((await visit([], { client_id: "https://claude.example/client" })).html).toContain(REFUSED.client);
+  expect((await visit([], { client_id: "https://claude.example/client" })).html).toContain(REFUSED[why(CALLBACK)]);
   expect((await visit([], { redirect_uri: OTHERS[0] })).html).toContain(REFUSED.client);
   expect(numberOn(await visit([]))).toBeDefined();
   await d.next();

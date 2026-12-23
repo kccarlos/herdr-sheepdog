@@ -10,6 +10,10 @@ import (
 // Agent is one row of the state table (plan §3.2), keyed by pane id.
 type Agent struct {
 	PaneID string `json:"pane_id"`
+	// Computer is the other computer the agent runs on, empty on this one.
+	// While herdr cannot reach it (Unreachable), State is the last known.
+	Computer    string `json:"computer,omitempty"`
+	Unreachable bool   `json:"unreachable,omitempty"`
 	// Alias is the short spoken name ("auth", "vps-one"): from config when
 	// present, otherwise derived from the workspace label and agent kind.
 	Alias string `json:"alias"`

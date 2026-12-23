@@ -167,6 +167,9 @@ func describeAgent(a state.Agent, now time.Time) string {
 	if alias == "" {
 		alias = "an agent"
 	}
+	if a.Unreachable {
+		return alias + " can't be reached right now"
+	}
 	switch a.State {
 	case herdr.StateBlocked:
 		if a.LastBlock != nil && a.LastBlock.Question != "" {
@@ -184,7 +187,7 @@ func describeAgent(a state.Agent, now time.Time) string {
 		}
 		return alias + " is idle"
 	default:
-		return alias + " has exited"
+		return alias + " does not say what it is doing"
 	}
 }
 
@@ -220,7 +223,7 @@ func stopClause(stopReason string) string {
 }
 
 // describeRest tallies the agents that were not listed: "the other two
-// are working", "two more are working and one has exited".
+// are working", "two more are working and one more is idle".
 func describeRest(rest []state.Agent) string {
 	counts := map[int]int{}
 	for _, a := range rest {
@@ -230,7 +233,7 @@ func describeRest(rest []state.Agent) string {
 		rank int
 		one  string
 		many string
-	}{{0, "is asking something", "are asking something"}, {1, "is working", "are working"}, {2, "is idle", "are idle"}, {3, "has exited", "have exited"}}
+	}{{0, "is asking something", "are asking something"}, {1, "is working", "are working"}, {2, "is idle", "are idle"}, {3, "does not say", "do not say"}}
 	var parts []string
 	for _, l := range labels {
 		n := counts[l.rank]

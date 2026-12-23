@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"flag"
@@ -196,7 +197,7 @@ func runServe(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 		return 1
 	}
 	defer func() { lock.Release() }() // lock is re-taken after a failed hand-over
-	if msg := portBusyMessage(ctx, cfg); msg != "" {
+	if msg := portBusyMessage(ctx, cfg, o.configPath); msg != "" {
 		fprintln(stderr, msg)
 		return 1
 	}
@@ -301,7 +302,7 @@ func runServe(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 		}
 		if err := listenRetry(a, run > 0); err != nil {
 			if errors.Is(err, syscall.EADDRINUSE) {
-				if msg := portBusyMessage(ctx, cfg); msg != "" {
+				if msg := portBusyMessage(ctx, cfg, o.configPath); msg != "" {
 					fprintln(stderr, msg)
 					return 1
 				}
@@ -569,7 +570,7 @@ func applyPort(cfg *config.Config, port int) {
 
 // portBusyMessage says who holds the daemon's port, or "" when it is
 // free (or port is 0: a free one is picked).
-func portBusyMessage(ctx context.Context, cfg config.Config) string {
+func portBusyMessage(ctx context.Context, cfg config.Config, configPath string) string {
 	port := cfg.Web.Port
 	if port <= 0 {
 		return ""
@@ -578,9 +579,22 @@ func portBusyMessage(ctx context.Context, cfg config.Config) string {
 	case daemon.PortSheepdog:
 		return fmt.Sprintf("sheepdog is already running (%s, version %s; it has no pid file in %s: started by an older sheepdog or with another --data-dir)", daemon.LocalURL(cfg.Web.Bind, port), h.Version, cfg.DataDir)
 	case daemon.PortOther:
-		return fmt.Sprintf("port %d is in use by another program, so sheepdog cannot listen on %s.\nFind it with: lsof -nP -iTCP:%d -sTCP:LISTEN\nOr give sheepdog another port: set web.port in %s.", port, daemon.LocalURL(cfg.Web.Bind, port), port, config.DefaultPath())
+		return fmt.Sprintf("port %d is in use by another program, so sheepdog cannot listen on %s.\nFind it with: lsof -nP -iTCP:%d -sTCP:LISTEN\nOr give sheepdog another port: %s", port, daemon.LocalURL(cfg.Web.Bind, port), port, otherPort(configPath, port))
 	}
 	return ""
+}
+
+// otherPort says how to move the web port off port: a line in the config file,
+// or the command that makes the file when there is none yet.
+func otherPort(configPath string, port int) string {
+	path := cmp.Or(configPath, config.DefaultPath())
+	if abs, err := filepath.Abs(path); err == nil {
+		path = abs
+	}
+	if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
+		return fmt.Sprintf("mkdir -p %s && printf '[web]\\nport = %d\\n' >> %s", shellWord(filepath.Dir(path)), port+1, shellWord(path))
+	}
+	return fmt.Sprintf("set port, for example %d, under [web] in %s", port+1, path)
 }
 
 // retentionEvery is how often the event retention runs after startup.

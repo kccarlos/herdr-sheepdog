@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os/exec"
 	"runtime"
+	"strings"
 	"sync"
 	"time"
 
@@ -107,8 +108,10 @@ func errString(err error) string {
 }
 
 // translate makes an hc error also match herdr's sentinel errors, keeping
-// the hc error (and its hint) in the chain.
-func translate(err error) error {
+// the hc error (and its hint) in the chain. A call to paneID that failed
+// because its computer cannot be reached is a herdr.UnreachableError.
+func translate(paneID string, err error) error {
+	computer := hc.Computer(paneID)
 	switch {
 	case err == nil:
 		return nil
@@ -117,6 +120,9 @@ func translate(err error) error {
 	case errors.Is(err, hc.ErrNotFound), errors.Is(err, hc.ErrFinished):
 		// A finished terminal is no longer a pane.
 		return fmt.Errorf("%w: %w", herdr.ErrPaneNotFound, err)
+	case computer != "" && errors.Is(err, hc.ErrUnavailable) && !strings.Contains(err.Error(), "lost the line"):
+		// A line lost during the call may have carried it: not refused.
+		return &herdr.UnreachableError{Computer: computer}
 	}
 	return err
 }

@@ -1,6 +1,8 @@
 // Connect an assistant on the web, see it, disconnect it (dev/design/0019-connect-assistants.md): the state, steps and
 // words, for any page. It asks only /api/assistants, which a paired device may use too, so its words
 // name the computer. The page gives it an element, its style and, if it must sign in again, its fetch.
+import { PLUGGED_IN, playOnce } from './plugged-in.js';
+
 const $ = (id) => document.getElementById(id);
 const say = (id, text) => { if ($(id).textContent !== text) $(id).textContent = text; }; // a screen reader hears only a change
 const show = (id, on) => $(id).classList.toggle('hidden', !on);
@@ -11,28 +13,30 @@ const LOOK = 'Check that the page names <b class="a-computer"></b>, then press <
 // By the daemon's names. An install link fills Claude's form; for the others the gateway's page shows an address to copy.
 const KNOWN = {
   claude: {
-    name: 'Claude', note: 'claude.ai',
+    name: 'Claude', call: 'Claude Duet', note: 'claude.ai',
     plan: 'Claude Free allows one custom connector. On Team or Enterprise, an Owner must add it.',
     steps: ['Press <b>Continue to Claude</b>.', 'Claude warns about a filled-in form and an unverified connector. Both are normal if the address begins with <b class="a-address"></b>.', 'Press <b>Continue</b>, <b>Confirm and add</b>, then <b>Connect</b>.', LOOK],
     late: 'In Claude, press Confirm and add, then Connect',
   },
   grok: {
-    name: 'Grok', note: 'Grok Bot or grok.com', app: true,
-    plan: 'Grok Bot needs an X Subscription: Premium, Super or Ultra. On Business or Enterprise, an admin must allow it first.',
-    steps: ['Press <b>Continue</b>, then copy the address.', 'Paste it in Grok Bot under <b>Connect apps</b>, or on grok.com under <b>Connectors</b>. The page says where.', 'Sign in from there. ' + LOOK],
+    name: 'Grok', call: 'Grok Bot', note: 'Grok Bot and grok.com', app: true,
+    plan: 'A free account is enough on grok.com. Grok Bot needs an X Subscription: Premium, Super or Ultra. On Business or Enterprise, an admin must allow it first.',
+    steps: ['Press <b>Continue</b>, then copy the address.', 'On grok.com, open settings, <b>Connect Apps</b>, <b>Add a custom connector</b>. Type Sheepdog as the <b>Name</b>, paste the address in <b>Server URL</b> and press <b>Add MCP</b>. You need no app; if you use the Grok Bot app, the page says where.', 'A sign-in page opens. ' + LOOK],
     late: 'Add the address in Grok, then sign in from there',
   },
   muse: {
-    name: 'Muse', note: 'by Meta', app: true,
+    name: 'Muse', call: 'Meta Muse', note: 'by Meta', app: true,
     plan: '',
-    steps: ['Press <b>Continue</b>, then copy the address.', 'In Muse, ask for a custom connector at that address. The page has the words.', 'Sign in from there. ' + LOOK],
-    late: 'Add the address in Muse, then sign in from there',
+    steps: ['Press <b>Continue</b>, then copy the words for Muse and send them in a chat.', 'On the card in the chat press <b>Connect</b>, then <b>Continue</b>. Copy the <b>Client ID</b> from the page and press <b>Add</b>.', 'A sign-in page opens. ' + LOOK, 'When Muse asks to share information, press <b>Always allow this site</b>, or its own later checks wait for you. The page says what this covers.'],
+    late: 'In Muse, press Connect, then add the Client ID',
   },
 };
 const IDS = Object.keys(KNOWN);
 const name = (id) => (KNOWN[id] ? KNOWN[id].name : id);
 const names = (a) => IDS.filter((id) => a.connections.some((c) => c.assistant === id)).map(name).join(', ');
-const QUESTION = 'What are my agents doing?';
+const QUESTION = 'How are my herdr agents doing?';
+// such: "Claude Duet", or "Claude Duet, Grok Bot or Meta Muse": those that can be connected now.
+export const such = (a) => a.offers.map((id) => KNOWN[id]?.call || id).join(', ').replace(/, ([^,]+)$/, ' or $1');
 const ENDED = new Map([
   ['declined', 'You pressed “Not this one”. Nothing was connected.'],
   ['pages', 'The sign-in page was opened 10 times today. Wait a day, or start again and use the browser that opened the link.'],
@@ -40,16 +44,17 @@ const ENDED = new Map([
 
 const each = (f) => IDS.map((id) => f(id, KNOWN[id])).join('');
 const STEPS = `
-<div id="assistants-way" class="way" aria-hidden="true"><span id="assistants-from"></span><i></i><img src="/static/logo-color.svg" alt=""><i></i><span class="a-computer"></span></div>
 <div id="assistants-ask" class="hidden">
   <fieldset id="assistants-pick" class="pick"><legend>Which AI personal assistant?</legend>
     <div class="preset-grid">${each((id, k) => `
       <label id="assistants-choice-${id}" class="preset"><input type="radio" name="assistant" id="assistants-is-${id}"><span class="p-label">${k.name}</span><span class="p-note">${k.note}</span></label>`)}
     </div>
   </fieldset>
+  <div class="pic">${PLUGGED_IN}</div>
+  <p>You start every plan yourself, in Sheepdog’s web app or its iPhone and iPad app.</p>
   <dl class="gives">
     <div><dt>Gets</dt><dd>The names of this computer, your folders, agents and factory projects, their state and since when, what kind of thing waits for you, and whether a factory project runs in a folder. For a plan it sent, also how far it is: after you start it, the agent’s state, or each task’s title, step and pull request link.</dd></div>
-    <div><dt>Can</dt><dd>Send you a plan. It waits in the iPhone or iPad app until you press Start or Decline.</dd></div>
+    <div><dt>Can</dt><dd>Send you a plan. It waits in Sheepdog until you press Start or Decline.</dd></div>
     <div><dt>Never</dt><dd>Your screens, commands or questions.</dd></div>
     <div><dt>Cannot</dt><dd>Start, approve or answer anything.</dd></div>
     <div><dt>On the way</dt><dd>It passes through <b id="assistants-host"></b>. Whoever runs that gateway can read it.</dd></div>
@@ -67,7 +72,8 @@ const STEPS = `
   </ol>
 </div>
 <div id="assistants-on" class="hidden">
-  <p>Ask there:</p><div class="copy"><span>${QUESTION}</span><button id="assistants-copy">Copy</button></div>
+  <p>Try saying in <span id="assistants-first"></span>:</p><div class="copy"><span>${QUESTION}</span><button id="assistants-copy">Copy</button></div>
+  <div class="copy"><span id="assistants-idea"></span><button id="assistants-copy-idea">Copy</button></div>
   <p>Not you? Disconnect it.</p>
   <ul class="devices" aria-label="Connected AI personal assistants">${each((id, k) => `
     <li id="assistants-item-${id}"><span class="name" id="assistants-name-${id}">${k.name}</span><span class="meta" id="assistants-since-${id}"></span><button id="assistants-off-${id}" aria-describedby="assistants-name-${id}">Disconnect</button></li>`)}
@@ -85,7 +91,7 @@ export function row(a) {
   const [c] = a.connections;
   const other = a.request && !a.request.ended;
   return {
-    what: c ? '' : 'Ask ' + a.offers.map(name).join(', ').replace(/, (\w+)$/, ' or $1') + ' what your agents are doing.',
+    what: c ? '' : `Add Sheepdog to ${such(a)}${String(a.offers) === 'claude' ? ' or Claude' : ''}. It can check on your herdr agents, and hand over the ideas you work out together.`,
     line: c ? '✓ ' + names(a) : '',
     bad: a.problem || '',
     note: other ? 'A sign-in from ' + time(a.request.opened_at) + ' is still open. A new one ends it.'
@@ -118,7 +124,9 @@ export function mountAssistants(el, { fetch = globalThis.fetch, changed = () => 
   let again = false; // Connect another was pressed
   let signIn = null; // the one opened here: { at, before: the ids connected then, old: this assistant's }
   let msg = '';
+  let folder = ''; // of this computer, for the words to try
   el.innerHTML = STEPS;
+  playOnce(el);
 
   async function call(method, path, body) {
     const req = { method, cache: 'no-store', signal: AbortSignal.timeout(30000) };
@@ -152,14 +160,12 @@ export function mountAssistants(el, { fetch = globalThis.fetch, changed = () => 
       if (p) msg = p.connected ? '' : p.text;
       if (p && p.connected) signIn = null, again = false;
       const step = signIn ? 'link' : last.connections.length && !again ? 'on' : 'ask';
-      if (step === 'on') chosen = '';
+      if (step === 'on') chosen = '', example();
       const id = pick(), many = last.offers.length > 1, over = p && p.over;
       if (step !== 'on') chosen = id;
       const first = over ? 'assistants-retry' : FIRST[step];
       const focus = pressed || (el.contains(document.activeElement) && $(over ? first : 'assistants-' + step).classList.contains('hidden'));
       for (const x of ['ask', 'link', 'on']) show('assistants-' + x, x === step);
-      say('assistants-from', step === 'on' ? names(last) : name(id));
-      $('assistants-way').classList.toggle('on', step === 'on');
       show('assistants-pick', many);
       for (const x of IDS) {
         show('assistants-choice-' + x, last.offers.includes(x));
@@ -183,6 +189,16 @@ export function mountAssistants(el, { fetch = globalThis.fetch, changed = () => 
       if (focus) $(first).focus();
     }
     changed();
+  }
+
+  async function example() {
+    say('assistants-first', such({ offers: [last.connections[0].assistant] }));
+    say('assistants-idea', `Let’s work out an idea for ${folder || 'my project'}. Then send the plan to Sheepdog.`);
+    if (folder) return;
+    folder = 'my project';
+    const s = await fetch('/api/spaces', { cache: 'no-store' }).then((r) => r.json()).catch(() => ({}));
+    folder = [...(s.spaces || []), ...(s.folders || [])].map((x) => x.path.split('/').pop()).find(Boolean) || folder;
+    if (last.connections?.length) example();
   }
 
   async function connect() {
@@ -242,6 +258,7 @@ export function mountAssistants(el, { fetch = globalThis.fetch, changed = () => 
   }
   on('copy-link', () => copy($('assistants-open').href));
   on('copy', () => copy(QUESTION));
+  on('copy-idea', () => copy($('assistants-idea').textContent));
   return {
     load, reset,
     row: () => last && { ...row(last), ...(signIn && { note: '' }) }, // null: nothing to show

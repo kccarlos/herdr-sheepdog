@@ -26,7 +26,7 @@ func TestAgentState(t *testing.T) {
 			[]string{"working for 1 h 30 min"}},
 		{state.Agent{State: herdr.StateBlocked, StateSince: now.Add(-time.Minute)},
 			[]string{"waiting at a prompt for an answer for 1 min"}},
-		{state.Agent{State: herdr.StateUnknown}, []string{"no longer running"}},
+		{state.Agent{State: herdr.StateUnknown}, []string{"in an unknown state"}},
 	}
 	for _, c := range cases {
 		got := agentState(c.a, now)

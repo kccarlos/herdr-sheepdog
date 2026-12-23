@@ -4,7 +4,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { AuthorizationError, CimdFetchError, OAuthAuthorizationServer, OAuthResourceServer } from "@cloudflare/workers-oauth-provider";
 import { Link, MAX_ANSWER } from "./link";
-import { addressPage, allowPage, refuse, startPage, type Refusal } from "./pages";
+import { addressPage, allowPage, refuse, SIGN_IN, startPage, type Refusal, type Step } from "./pages";
 import { Store } from "./store";
 import TOOLS from "./tools.json";
 
@@ -19,11 +19,21 @@ export interface Env {
 export type Assistant = "claude" | "grok" | "muse";
 interface Known {
   name: string;
-  /** The only pairs of client document and callback a sign-in may use, as the vendor's own document lists them. */
+  /** The only pairs of client and callback a sign-in may use. The client is the vendor's own document, which lists the callback, or MUSE_ID. */
   ways: [client: string, callback: string][];
-  /** Its install link, or, without one, where a person pastes the address. */
-  add: ((name: string, address: string) => string) | string;
+  /** Its install link, or, without one, what the person does with the address. */
+  add: (name: string, address: string) => string | Step[];
 }
+/**
+ * The Client ID a person types into Muse's form. Everyone knows it, like a client document's address: it is no secret and
+ * proves nothing. A constant, so registration stays closed and nothing is stored. Meta does not publish the callback: Muse
+ * showed it once (2026-12-22), and nothing tells us if Meta gives it up.
+ */
+const MUSE_ID = "sheepdog";
+const MUSE_BACK = "https://agent.meta.ai/api/hatch/oauth/callback";
+const MUSE_CLIENT = { clientId: MUSE_ID, redirectUris: [MUSE_BACK], grantTypes: ["authorization_code", "refresh_token"], responseTypes: ["code"], tokenEndpointAuthMethod: "none" };
+/** Typed by hand, so spaces around it and capitals do not matter. */
+const known = (client: string | null) => (client?.trim().toLowerCase() === MUSE_ID ? MUSE_ID : client);
 /**
  * The assistants we know. When a vendor moves its document or its callback,
  * sign-ins are refused with words that say so until the pair is changed here.
@@ -38,24 +48,38 @@ const ASSISTANTS: Record<Assistant, Known> = {
   },
   grok: {
     name: "Grok",
-    // Which of them Grok Bot and grok.com use is not proved: 0019, "Grok and Muse".
+    // Seen: grok.com, for Grok Bot on the web too, comes back to its own callback. Not seen: the Grok Bot app. 0019, "Grok and Muse".
     ways: [
       ["https://cursor.com/oauth/mcp-client.json", "https://www.cursor.com/bot/mcp/oauth/callback"],
       ["https://cursor.com/oauth/mcp-client.json", "https://www.cursor.com/agents/mcp/oauth/callback"],
       ["https://cursor.com/oauth/mcp-client.json", "https://grok.com/connectors-oauth-exchange-code/"],
       ["https://grok.com/oauth/mcp-client.json", "https://grok.com/connectors-oauth-exchange-code/"],
     ],
-    add: "In the Grok Bot app: Connect apps, Add a custom connector, Remote HTTPS.\nOn grok.com: Connectors, New Connector, Custom.\nGrok Bot may sign in through www.cursor.com.",
+    add: (_, address) => [
+      ["Copy this address. One press selects all of it.", address],
+      ["On grok.com, no app needed: open settings, Connect Apps, and at the bottom Add a custom connector. Type Sheepdog as the Name, paste the address in Server URL and press Add MCP.\nIn the Grok Bot app: Connect apps, Add a custom connector, the Name, Remote HTTPS, then the address. It may sign in through www.cursor.com."],
+      SIGN_IN,
+    ],
   },
   muse: {
     name: "Muse",
-    ways: [["https://muse.ai/oauth/client.json", "https://muse.ai/api/hatch/oauth/callback"]],
-    add: "Ask Muse: Create a custom connector for the remote MCP server at this address, with OAuth.",
+    // Seen: a connector made in a chat asks for a Client ID and names the second callback. Not seen: Meta's own document in use.
+    ways: [
+      ["https://muse.ai/oauth/client.json", "https://muse.ai/api/hatch/oauth/callback"],
+      [MUSE_ID, MUSE_BACK],
+    ],
+    add: (_, address) => [
+      ["Copy this and send it to Muse. One press selects all of it.", `Create a custom connector for the remote MCP server at ${address}, with OAuth.`],
+      ["On the card in the chat press Connect, then Continue."],
+      ["Copy this into Client ID and press Add.", MUSE_ID],
+      SIGN_IN,
+      [`When Muse asks to share information with ${new URL(address).host}, press Always allow this site. Otherwise it asks each time, and its own later checks wait for you. This allows the whole site with its subdomains, not only Sheepdog's address.`],
+    ],
   },
 };
 /** Where this sign-in goes back to, if its client and callback are a pair of this assistant. */
 const callbackOf = (a: Assistant, asked: URLSearchParams) =>
-  ASSISTANTS[a].ways.find(([client, callback]) => client === asked.get("client_id") && callback === asked.get("redirect_uri"))?.[1];
+  ASSISTANTS[a].ways.find(([client, callback]) => client === known(asked.get("client_id")) && callback === asked.get("redirect_uri"))?.[1];
 
 /** The one open request. It holds hashes, never the link or the cookie. */
 interface Opening {
@@ -85,6 +109,10 @@ const DAY = 86_400;
 const UNUSED_SECONDS = 90 * DAY;
 const PAGES_PER_DAY = 10;
 const NUMBERS_PER_REQUEST = 3;
+/** For one connection, which needs about one an hour. */
+const TOKENS_PER_HOUR = 60;
+/** For one computer: one for each press of Continue. */
+const OPENS_PER_REQUEST = 10;
 
 const seconds = () => Date.now() / 1000;
 const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
@@ -121,6 +149,8 @@ export class Computer extends DurableObject<Env> {
 
   private async asked(m: Record<string, unknown>, host: string): Promise<Record<string, unknown>> {
     if (m.do === "open") {
+      await this.cleanUpLater(); // first: also a refused one leaves its count
+      if (!this.store.within("opens", OPENS_PER_REQUEST, OPEN_SECONDS)) return { error: "too many" };
       const path = await this.open(String(m.assistant) as Assistant, String(m.computer ?? ""));
       return { link: `https://${host}${path}` };
     }
@@ -169,7 +199,7 @@ export class Computer extends DurableObject<Env> {
     const key = secret();
     const o: Opening = { id: secret(), assistant, computer, link: await sha(key) };
     this.store.put("open", o, seconds() + OPEN_SECONDS);
-    if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(Date.now() + DAY * 1000);
+    await this.cleanUpLater();
     return `/start/${this.ctx.id.name}/${key}`;
   }
 
@@ -205,6 +235,10 @@ export class Computer extends DurableObject<Env> {
     return { oauth, items: (await oauth.listUserGrants(this.ctx.id.name!)).items };
   }
 
+  private async cleanUpLater() {
+    if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(Date.now() + DAY * 1000);
+  }
+
   /** Once a day: forget what expired. A computer unused for 90 days has nothing left and disappears. */
   async alarm() {
     if (this.store.sweep() > 0) await this.ctx.storage.setAlarm(Date.now() + DAY * 1000);
@@ -233,7 +267,13 @@ export class Computer extends DurableObject<Env> {
       // Before the line and before the library, which would fetch and keep any
       // client's document: a stranger may neither hold the line up nor fill storage.
       const form = await req.clone().formData().catch(() => null);
-      if (!form || !this.namesGrant(form)) return Response.json({ error: "invalid_grant" }, { status: 400 });
+      const grant = form && this.namesGrant(form);
+      if (!grant) return Response.json({ error: "invalid_grant" }, { status: 400 });
+      // Each connection for itself: one that loops locks out no other, and not the person who connects again.
+      if (!this.store.within("tokens:" + grant, TOKENS_PER_HOUR, 3600)) {
+        const wait = Math.ceil(this.store.row("tokens:" + grant)!.exp - seconds());
+        return Response.json({ error: "temporarily_unavailable", error_description: "Too many sign-in requests for this connection. Wait an hour, then ask again. Nothing was disconnected." }, { status: 429, headers: { "Retry-After": String(wait) } });
+      }
       return this.inLine(async () => {
         const res = await auth.fetch(req, env, this.context());
         // The assistant came back for its token: only now is it connected. Or it gave one back, or used a code twice, which ends the connection.
@@ -281,13 +321,13 @@ export class Computer extends DurableObject<Env> {
     return say(m, `${who.computer} is not reachable. It may be asleep. Wake it and ask again. If it is awake, open Sheepdog or run \`sheepdog start\`.`);
   }
 
-  /** Whether a code or token names a grant that exists and is not blocked, for the client that asks. The library checks the secret in it. */
-  private namesGrant(form: FormData): boolean {
+  /** The grant a code or token names, if it exists and is not blocked, for the client that asks. The library checks the secret in it. */
+  private namesGrant(form: FormData): string | null {
     const [id, grant] = String(form.get("code") ?? form.get("refresh_token") ?? form.get("token")).split(":");
     const row = this.store.row(`oauth:grant:${id}:${grant}`);
-    if (!row) return false;
+    if (!row) return null;
     const { clientId, metadata } = JSON.parse(row.v as string) as { clientId: string; metadata?: Connection };
-    return clientId === form.get("client_id") && !this.isBlocked(metadata?.id);
+    return clientId === form.get("client_id") && !this.isBlocked(metadata?.id) ? grant : null;
   }
 
   /**
@@ -304,13 +344,15 @@ export class Computer extends DurableObject<Env> {
     if (!o) return refuse("link");
     const { name, add } = ASSISTANTS[o.assistant];
     const address = `${url.origin}/c/${this.ctx.id.name}/mcp`;
-    if (typeof add === "string" && mine === o.cookie) return addressPage(name, o.computer, address, add, new Headers());
+    const to = add("Sheepdog · " + o.computer, address);
+    if (typeof to !== "string" && mine === o.cookie) return addressPage(name, o.computer, to, new Headers());
     if (o.link !== link) return refuse("link");
-    if (req.method !== "POST") return startPage(name, o.computer, typeof add !== "string");
+    // Another website can send the press, but not see our page: the person has to press it here.
+    if (req.method !== "POST" || req.headers.get("Sec-Fetch-Site") === "cross-site") return startPage(name, o.computer, typeof to === "string");
     this.save({ ...o, link: undefined, cookie: hash });
     const headers = new Headers({ "Set-Cookie": this.setCookie(cookie), "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" });
-    if (typeof add === "string") return addressPage(name, o.computer, address, add, headers);
-    headers.set("Location", add("Sheepdog · " + o.computer, address));
+    if (typeof to !== "string") return addressPage(name, o.computer, to, headers);
+    headers.set("Location", to);
     return new Response(null, { status: 303, headers });
   }
 
@@ -321,7 +363,7 @@ export class Computer extends DurableObject<Env> {
     const callback = callbackOf(first.assistant, new URL(req.url).searchParams);
     const [mine, before] = [await this.cookie(req), await this.cookie(req, "-number")];
     // Refused before anything is fetched, stored or counted.
-    if (!callback) return refuse("client");
+    if (!callback) return refuse(first.assistant === "muse" && new URL(req.url).searchParams.get("redirect_uri") === MUSE_BACK ? "id" : "client");
     if (mine !== first.cookie && !first.numbers) return refuse("browser");
     if (await this.blocked(first.assistant)) return refuse("blocked");
     const oauth = auth.getOAuthApi(this.library());
@@ -456,7 +498,13 @@ export class Computer extends DurableObject<Env> {
   }
 
   private library(): Env & { OAUTH_KV: KVNamespace } {
-    return { ...this.env, OAUTH_KV: this.store.asKV() };
+    const kv = this.store.asKV();
+    const get = async (key: string, how?: "json") => {
+      const client = key.replace(/^client:/, "");
+      // As it was typed: the library compares it with what the token request says.
+      return client !== key && known(client) === MUSE_ID ? { ...MUSE_CLIENT, clientId: client } : kv.get(key, how as "json");
+    };
+    return { ...this.env, OAUTH_KV: { ...kv, get } as unknown as KVNamespace };
   }
 
   private context(): ExecutionContext<any> {

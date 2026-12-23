@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kccarlos/herdr-sheepdog/internal/config"
 	"github.com/kccarlos/herdr-sheepdog/internal/daemon"
 	"github.com/kccarlos/herdr-sheepdog/internal/service"
 )
@@ -528,10 +529,27 @@ func TestSetupPortCheckReadsTheEnvFile(t *testing.T) {
 			}
 			var out, errb strings.Builder
 			runSetup(context.Background(), []string{"--terminal", "--config", cfg}, strings.NewReader(""), &out, &errb) // no answers: it ends at the first question
-			if refused := strings.Contains(errb.String(), "belongs to another Sheepdog"); refused != tc.refused || strings.Contains(out.String(), "Step 1") == tc.refused {
+			if refused := strings.Contains(errb.String(), "belongs to another Sheepdog"); refused != tc.refused || strings.Contains(out.String(), "Starting point") == tc.refused {
 				t.Errorf("refused %v\nstdout: %s\nstderr: %s", refused, out.String(), errb.String())
 			}
 		})
+	}
+}
+
+// The port text told a first-time user to edit a file that was not there. The
+// command it prints makes one that sheepdog reads.
+func TestOtherPortMakesTheConfig(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "my files", "config.toml")
+	how := otherPort(path, 7777)
+	if out, err := exec.Command("/bin/sh", "-c", how).CombinedOutput(); err != nil {
+		t.Fatalf("%s: %v %s", how, err, out)
+	}
+	unsetEnv(t, webPortVar)
+	if cfg, err := config.Load(path); err != nil || cfg.Web.Port != 7778 {
+		t.Errorf("%s: port %d, %v", how, cfg.Web.Port, err)
+	}
+	if got, want := otherPort(path, 7777), "set port, for example 7778, under [web] in "+path; got != want {
+		t.Errorf("got %q, want %q", got, want)
 	}
 }
 
@@ -564,7 +582,7 @@ func TestSetupTerminalEnterRunsSheepdog(t *testing.T) {
 	for _, tc := range []struct {
 		name              string
 		mac               bool
-		unit              string // the unit already there, and stopped: ours, or another config's
+		unit              string // the unit already there, and stopped: ours (or a link to our config), one with another config for our data folder, or another Sheepdog's
 		display, lingers  bool
 		noBus, denied     bool // systemctl --user has no session; loginctl refuses
 		taken             bool // another Sheepdog has the port
@@ -575,12 +593,14 @@ func TestSetupTerminalEnterRunsSheepdog(t *testing.T) {
 		{name: "a server", enables: true, want: back},
 		{name: "a server that lingers", lingers: true, want: back},
 		{name: "a stopped service", lingers: true, unit: "ours", want: back},
+		{name: "a service by a link to our config", lingers: true, unit: "link", want: back},
+		{name: "a service with another config file", lingers: true, unit: "other file", want: "To use it, run: sheepdog service install --config "},
 		{name: "a server that refuses", denied: true, enables: true, want: "sudo loginctl enable-linger dev"},
 		{name: "a desktop", display: true, want: "starts when you log in. To change that: loginctl enable-linger dev"},
 		{name: "a Mac", mac: true, display: true, unit: "ours", want: "After this computer restarts, Sheepdog starts when you log in.\n", forbid: "loginctl"},
 		{name: "no user session", noBus: true, detached: true, want: "does not start by itself after this computer restarts. Run then: sheepdog start --config ", forbid: install},
 		{name: "another config's service", unit: "another", detached: true, want: "The login service runs another config. This Sheepdog does not start by itself", forbid: install},
-		{name: "another Sheepdog on the port", taken: true, code: 1, want: "belongs to another Sheepdog", forbid: "Step 1"},
+		{name: "another Sheepdog on the port", taken: true, code: 1, want: "belongs to another Sheepdog", forbid: "Starting point"},
 		{name: "our service from an su shell", unit: "ours", noBus: true, code: 1, want: "Log in as this user directly", forbid: "restarts"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -603,12 +623,20 @@ func TestSetupTerminalEnterRunsSheepdog(t *testing.T) {
 			}
 			if tc.unit != "" {
 				home, _ := serviceHome()
-				spec := service.Spec{OS: runtimeGOOS, Home: home, Binary: "/usr/local/bin/sheepdog", EnvFile: "/x.env", ConfigPath: cfg}
-				if tc.unit == "another" {
+				spec := service.Spec{OS: runtimeGOOS, Home: home, Binary: "/usr/local/bin/sheepdog", EnvFile: filepath.Join(dir, ".env"), ConfigPath: cfg}
+				var made error
+				switch tc.unit {
+				case "another":
 					spec.ConfigPath, _, _ = lifeSetup(t, "")
+				case "link":
+					spec.ConfigPath = filepath.Join(dir, "link.toml")
+					made = os.Symlink(cfg, spec.ConfigPath)
+				case "other file":
+					spec.ConfigPath = filepath.Join(dir, "other.toml")
+					made = os.WriteFile(spec.ConfigPath, fmt.Appendf(nil, "data_dir = %q\n", dataDir), 0o600)
 				}
 				unit, err := spec.Render()
-				if err := errors.Join(err, os.MkdirAll(filepath.Dir(spec.UnitPath()), 0o755), os.WriteFile(spec.UnitPath(), unit, 0o644)); err != nil {
+				if err := errors.Join(made, err, os.MkdirAll(filepath.Dir(spec.UnitPath()), 0o755), os.WriteFile(spec.UnitPath(), unit, 0o644)); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -642,6 +670,12 @@ func TestSetupTerminalEnterRunsSheepdog(t *testing.T) {
 			if code != tc.code || running != (tc.code == 0) || detached != tc.detached || slices.Contains(calls, enable) != tc.enables ||
 				!strings.Contains(all, tc.want) || tc.forbid != "" && strings.Contains(all, tc.forbid) || strings.Contains(all, "then sheepdog start") {
 				t.Errorf("exit %d, running %v, detached %v, calls %q\n%s", code, running, detached, calls, all)
+			}
+			if said := strings.Contains(all, cfg+" is NOT in use: the login service reads "); said != (tc.unit == "other file") {
+				t.Errorf("said that our config is not in use: %v\n%s", said, all)
+			}
+			if first := strings.Contains(all, "Next:\n  First install herdr-app ("); first != (code == 0) {
+				t.Errorf("no herdr here, and the next step is to install it: %v\n%s", first, all)
 			}
 		})
 	}

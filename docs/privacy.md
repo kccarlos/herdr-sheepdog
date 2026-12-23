@@ -30,7 +30,7 @@ is set, whether it answers.
 |---|---|---|
 | Your microphone audio | The **voice provider** you chose (Google Gemini Live or OpenAI GPT-Live), through the daemon with your own API key | So the voice can hear you |
 | What you said (text), agent screens, session records, command output | The **orchestrator provider** you chose (Google Gemini, DeepSeek, Anthropic, or your OpenAI-compatible endpoint) | So it can answer and act |
-| The daemon's briefings to the voice (short summaries of agent events) | The voice provider | So the voice can tell you the news |
+| The daemon's briefings to the voice (short summaries of agent events, with the name of another computer when the agent runs there) | The voice provider | So the voice can tell you the news |
 | A phone notification: which agent needs you and what it asks | Encrypted, through sheepdog's push relay to Apple's push service (APNs); or straight to APNs with your own key (`push.mode = "apns"`) | The lock-screen notification |
 | This computer's name (on a Mac often your first name); each agent's name (its folder and kind, or your name for it from `[aliases]`), its state and since when; the folder names of every open space and every factory project, also those without an agent, whether a factory project runs there, and an id made from the folder's path (it does not show the path, but someone who guesses the path can check the guess); and what kind of thing waits for you (an agent's question or approval, a factory decision or a factory approval), in which folder, and where to answer it. Only if you [add Sheepdog to Claude Code](commands.md#ask-from-claude-code) or a program like it, and only when it asks. Any user of this computer can ask | That program, and its AI provider under your own account | So it can tell you what your agents are doing |
 | The same as in the row above, for an AI personal assistant on the web that you connected. Only after you connect it yourself, through the gateway in [`assistants.gateway_url`](config.md#assistants) | The gateway at that address, which can read what passes through it, and then the company of the AI personal assistant under your own account | So it can tell you what your agents are doing |
@@ -171,7 +171,7 @@ connection to your daemon. The phone decrypts it.
 
 | The relay sees | The relay never sees |
 |---|---|
-| Your phone's push token (sealed into a relay token the daemon keeps), your daemon's IP address, when a notification is sent, its size, and its kind (approval, blocked, done, idle). For the lock-screen Live Activity while the app is away: its push token, that the voice is not listening, and how many agents are waiting, working and done | The title, the agent's name, the text, the options, a waiting agent's question, your screens or anything you said |
+| Your phone's push token (sealed into a relay token the daemon keeps), your daemon's IP address, when a notification is sent, its size, and its kind (approval, blocked, done, idle). For the lock-screen Live Activity while the app is away: its push token, the token that lets your daemon start it, that the voice is not listening, whether a voice session stands behind it, and how many agents are waiting, working and done | The title, the agent's name, the text, the options, a waiting agent's question, your screens or anything you said |
 
 The relay keeps no database and logs only how many requests it answered
 and with which status. Apple sees what any push service sees: the token,
@@ -237,7 +237,15 @@ relies on that pin.
 Island show whether the voice is listening and how many agents are waiting,
 working and done. Your daemon updates it, through the push relay when the
 app is away (the relay sees the counts and the Live Activity's push token, as
-the table in "Phone notifications" says). It ends with the session.
+the table in "Phone notifications" says). It ends with the session. Without a
+session, your daemon can start it when an agent waits and the app is closed: the
+app gives your current computer a token for that, unless you turn off **Show on
+the Lock Screen when an agent waits** in Settings, Notifications. The agents'
+names and questions are encrypted for your phone here too. Once the phone has
+been unlocked after a restart, the banner shows up to three agents' names and
+their questions on the Lock Screen, also while the phone is locked and the app
+is closed: anyone who sees the screen can read them. Turn that switch off to
+keep them away.
 
 The live agent window and the phone shell send your keystrokes to the daemon
 and show the pane's screen. The daemon passes them through without storing

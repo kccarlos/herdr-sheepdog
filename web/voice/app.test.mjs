@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
+import { setTimeout as wait } from 'node:timers/promises';
 
 registerHooks({ resolve: (s, c, next) => next(s.startsWith('/static/') ? new URL('..' + s, import.meta.url).href : s, c) });
 
@@ -11,17 +12,23 @@ const el = () => {
   let html = '';
   return { on, dataset: {}, style: {}, value: '', textContent: '', get innerHTML() { return html; }, set innerHTML(v) { html = v; changed(); }, hidden: true, children: [],
     classList: { add: (c) => classes.add(c), remove: (c) => { classes.delete(c); changed(); }, toggle: (c, f) => (f ? classes.add(c) : classes.delete(c)), contains: (c) => classes.has(c) },
-    addEventListener: (e, f) => { const before = on[e]; on[e] = before ? (x) => { before(x); f(x); } : f; }, setAttribute() {}, removeAttribute() {}, append() {}, appendChild() {}, remove() {}, querySelector: () => null, querySelectorAll: () => [] };
+    addEventListener: (e, f) => { const before = on[e]; on[e] = before ? (x) => { before(x); f(x); } : f; }, setAttribute() {}, removeAttribute() {}, append() {}, appendChild() {}, remove() {}, focus() {}, showModal() { this.open = true; }, close() { this.open = false; on.close?.({}); }, querySelector: () => null, querySelectorAll: () => [] };
 };
 const key = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
+// A signature takes as long as it takes. A page waits for its own before it goes: what
+// comes after one would reach the next test's page.
+const signs = new Set(), sign = crypto.subtle.sign.bind(crypto.subtle);
+crypto.subtle.sign = (...a) => { const p = sign(...a); signs.add(p); return p; };
+const turns = () => new Promise((resolve) => { let n = 20; const next = () => (n-- ? setImmediate(next) : resolve()); next(); });
 let boots = 0;
 
-async function boot(t, origin, { saved = true, questions = 1, turn = [200, { reply: 'Two agents work.' }], ua = '', stored = {} } = {}) {
+async function boot(t, origin, { saved = true, questions = 1, turn = [200, { reply: 'Two agents work.' }], ua = '', stored = {}, hash = '', kept = {}, port, resized, wide = false, touch = 0 } = {}) {
   const els = {}, calls = [], sent = [], answers = [], waits = [], asks = [], sockets = [], keys = [], net = {}, asked = Array.from({ length: questions }, (_, i) => ({ id: 'fask-' + i, kind: 'answer_prompt', question: 'Release?', options: [{ index: 1, label: 'Allow release' }] }));
   let session = false;
   (els['auth-gate'] = el()).classList.add('hidden');
   const reply = (status, body) => ({ ok: status < 300, status, json: async () => body });
-  const doc = { ...el(), hidden: false, getElementById: (id) => (els[id] ||= el()), createElement: el, body: el(), querySelector: el };
+  const icon = { href: '/static/apple-touch-icon.png' };
+  const doc = { ...el(), hidden: false, getElementById: (id) => (els[id] ||= el()), createElement: el, body: el(), querySelector: (s) => (s.includes('apple-touch-icon') ? icon : el()) };
   const idb = { open() {
     const later = (o) => (queueMicrotask(() => o.onsuccess?.()), o);
     return later({ result: { transaction() {
@@ -32,14 +39,22 @@ async function boot(t, origin, { saved = true, questions = 1, turn = [200, { rep
   } };
   const fetch = async (url, init) => {
     calls.push(url);
-    if (net.hangs) { if (url === '/api/turn') keys.push(init.headers['Idempotency-Key']); return new Promise((_, reject) => { init.signal?.addEventListener('abort', () => reject(init.signal.reason)); }); }
+    if (net.hangs) { if (url === '/api/turn') keys.push(init.headers['Idempotency-Key']); if (url.startsWith('/api/factory') && init.method) net.lostKey = init.headers['Idempotency-Key']; return new Promise((_, reject) => { init.signal?.addEventListener('abort', () => reject(init.signal.reason)); }); }
     if (net.refuses && /^\/api\/(state|auth)/.test(url)) return url === '/api/auth/challenge' ? reply(200, { daemon_id: 'D1', nonce: 'n' }) : reply(401, { reason: 'device_revoked' });
-    if (url === '/api/turn') return keys.push(init.headers['Idempotency-Key']), sent.push(JSON.parse(init.body).text), reply(...(net.turn || turn));
+    if (url === '/static/apple-touch-icon.png') return { blob: async () => 'the icon' };
+    if (url === '/api/turn') return keys.push(init.headers['Idempotency-Key']), sent.push(JSON.parse(init.body).text), reply(...await (net.turn || turn));
+    if (url.startsWith('/api/agents/') && init.method === 'POST') { (net.acts ||= []).push([decodeURIComponent(url.slice(12)), JSON.parse(init.body), init.headers['Idempotency-Key']]); return net.act ? net.act() : reply(200, { ok: true, spoken: 'Done.' }); }
+    if (url.startsWith('/api/agents/') && net.slow) { const late = url.includes('/screen') ? net.screen : { files: net.files }; (net.reads ||= []).push(decodeURIComponent(url.slice(12))); return new Promise((resolve) => { net.slow.push(() => resolve(reply(200, late))); }); }
+    if (url.startsWith('/api/agents/')) return (net.reads ||= []).push(decodeURIComponent(url.slice(12))), url.includes('/screen') ? reply(net.screen ? 200 : 502, net.screen) : reply(200, { files: net.files || [] });
     if (url.includes('&before=')) return net.older ? reply(200, net.older) : reply(500, {});
     if (url.startsWith('/api/conversation')) return reply(200, { items: net.items || [], next_before: net.before });
     if (url.startsWith('/api/events')) return reply(200, net.events || []);
     if (url === '/api/feedback') return (net.marks ||= []).push(JSON.parse(init.body)), reply(200, {});
-    if (url === '/api/state') return reply(200, { questions: [...asked], voice: { mode: 'gemini', client: { platform: 'ios' } } });
+    if (url.startsWith('/api/factory/projects/')) return (init.method === 'POST' ? ((net.posts ||= []).push([url.slice(22), JSON.parse(init.body), init.headers['Idempotency-Key']]), session || net.paired ? reply(...(net.factory || [200, { ok: true }])) : reply(403, { code: 'proof_required', error: 'proof_required' })) : net.graph ? net.graph(url).then((tasks) => reply(200, { tasks })) : reply(200, { tasks: net.tasks || [] }));
+    if (url === '/api/state') return reply(200, { questions: [...asked], agents: net.agents, factory: net.projects, voice: { mode: 'gemini', client: { platform: 'ios' }, ...net.voice }, ...net.app });
+    if (net.spaces && url === '/api/spaces') return reply(200, net.spaces);
+    if (net.plans && url === '/api/plans') return reply(200, { plans: net.plans });
+    if (url === '/api/assistants') return reply(503, { code: 'off' });
     if (url === '/api/hello') return reply(200, { computer: { id: 'D1' } });
     if (url === '/api/auth/challenge') return reply(200, { daemon_id: 'D1', nonce: 'n' });
     if (url === '/api/auth/session') return session = true, reply(200, {});
@@ -47,6 +62,7 @@ async function boot(t, origin, { saved = true, questions = 1, turn = [200, { rep
     if (url === '/api/pending/answer') return session ? reply(200, { ok: true }) : reply(403, { error: 'proof_required: owner asks require a paired device session' });
     return reply(404, {});
   };
+  const FileReader = class { readAsDataURL(b) { this.result = 'data:image/png,' + b; this.onload(); } };
   const node = () => ({ port: { postMessage() {} }, connect: (to) => to, disconnect() {}, gain: {} });
   class AudioContext { state = 'running'; audioWorklet = { addModule: async () => {} }; resume = async () => {}; suspend = async () => {}; createGain = node; createMediaStreamSource = node; }
   class WebSocket { static OPEN = 1; readyState = 1; sent = []; constructor() { sockets.push(this); } send(m) { this.sent.push(JSON.parse(m)); } close() {} }
@@ -57,12 +73,23 @@ async function boot(t, origin, { saved = true, questions = 1, turn = [200, { rep
   }); });
   let handle;
   const win = Object.defineProperty(el(), 'sheepdogVoice', { get: () => handle, set: (v) => { handle = v; changed(); } });
-  const stand = { document: doc, window: win, location: new URL(origin + '/voice'), history: { pushState() {} }, indexedDB: idb, localStorage: { getItem: (k) => stored[k], setItem: (k, v) => { stored[k] = v; } }, fetch, EventSource: class { constructor() { this.on = {}; net.EventSource = this; } addEventListener(e, f) { this.on[e] = f; } close() {} }, WebSocket, AudioWorkletNode: class { constructor() { Object.assign(this, node()); } },
-    navigator: { userAgent: ua, maxTouchPoints: 0, mediaDevices: { getUserMedia } }, setInterval: (f, ms) => { if (ms === 100) net.tick = f; return 0; }, setTimeout: (f, ms) => (ms > 1000 ? 0 : setImmediate(f)), // no test waits for a clock
+  const at = new URL(origin + '/voice' + hash), move = (state, _, url) => { at.href = new URL(url, at).href; return [state, at.href]; };
+  const pages = [[null, at.href]], past = { get state() { return pages.at(-1)[0]; }, pushState: (...a) => { pages.push(move(...a)); }, replaceState: (...a) => { pages[pages.length - 1] = move(...a); }, back() { this.go(-1); }, go(by) { pages.length += by; at.href = pages.at(-1)[1]; win.on.popstate({}); } };
+  const stand = { clearTimeout: (id) => { if (net.later?.[id - 1]) net.later[id - 1].cleared = true; else clearImmediate(id); }, document: doc, window: win, location: at, history: past, indexedDB: idb, sessionStorage: { getItem: (k) => kept[k], setItem: (k, v) => { kept[k] = v; }, removeItem: (k) => { delete kept[k]; } }, localStorage: { getItem: (k) => stored[k], setItem: (k, v) => { stored[k] = v; } }, fetch, EventSource: class { constructor() { this.on = {}; net.EventSource = this; } addEventListener(e, f) { this.on[e] = f; } close() {} }, FileReader, WebSocket, AudioWorkletNode: class { constructor() { Object.assign(this, node()); } },
+    navigator: { userAgent: ua, maxTouchPoints: touch, mediaDevices: { getUserMedia } }, setInterval: (f, ms) => { if (ms === 100) net.tick = f; return 0; }, setTimeout: (f, ms) => (ms > 1000 ? (net.later ||= []).push([ms, f]) : setImmediate(f)), // no test waits for a clock
     AbortSignal: { timeout() { const c = new AbortController(); waits.push(() => c.abort(new DOMException('late', 'TimeoutError'))); return c.signal; } } };
   win.AudioContext = AudioContext;
+  win.matchMedia = () => ({ matches: wide });
+  win.visualViewport = port;
+  if (resized) stand.ResizeObserver = win.ResizeObserver = class { constructor(f) { resized.f = f; } observe() {} };
+  doc.documentElement = { style: { setProperty: (k, v) => { net[k] = v; } } };
   const before = Object.keys(stand).map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)]);
-  t.after(() => before.forEach(([k, d]) => (d ? Object.defineProperty(globalThis, k, d) : delete globalThis[k])));
+  t.after(async () => {
+    for (const p of signs) await p;
+    signs.clear();
+    await turns();
+    before.forEach(([k, d]) => (d ? Object.defineProperty(globalThis, k, d) : delete globalThis[k]));
+  });
   for (const [k, value] of Object.entries(stand)) Object.defineProperty(globalThis, k, { value, configurable: true, writable: true });
   await import('./app.js?boot=' + ++boots);
   const until = (done) => new Promise((resolve) => { changed = () => { if (done()) resolve(); }; changed(); });
@@ -71,8 +98,8 @@ async function boot(t, origin, { saved = true, questions = 1, turn = [200, { rep
   const press = (k, more) => doc.on.keydown({ key: k, target: { tagName: 'BODY' }, preventDefault() {}, ...more });
   const click = (dataset) => els['app-main'].on.click({ target: { closest: (s) => (s === 'button' ? { dataset, closest: () => null } : null) } });
   const look = () => { win.sheepdogVoice.state.lookedAt = 0; net.tick(); }; // time to read the state again
-  const settled = () => new Promise((resolve) => { let n = 20; const next = () => (n-- ? setImmediate(next) : resolve()); next(); });
-  return { els, calls, sent, keys, answers, asked, waits, asks, sockets, net, doc, tap, until, press, click, look, settled, state: win.sheepdogVoice.state };
+  const settled = turns;
+  return { els, icon, calls, sent, keys, answers, asked, waits, asks, sockets, net, doc, tap, until, press, click, look, settled, state: win.sheepdogVoice.state };
 }
 const HERE = 'http://127.0.0.1:7777';
 const said = (text, kind = 'shepherd', later = 0) => ({ id: (Date.now() + later) * 1000, ts: new Date(Date.now() + later).toISOString(), kind, text });
@@ -175,7 +202,7 @@ test('typed words go to the orchestrator unless the voice is on, and stay when t
   assert.deepEqual(page.sent, ['two']);
   assert.match(page.els.msgs.innerHTML, /two/);
   assert.equal(page.els['text-input'].value, 'three');
-  assert.match(page.els.error.textContent, /Setup needed/);
+  assert.match(page.els.error.textContent, /There is no voice key yet/);
   assert.equal(page.els.error.classList.contains('hidden'), false);
   page.net.turn = [409, {}]; // a spoken turn took them
   page.click({ retry: page.els.msgs.innerHTML.match(/data-retry="(\d+)"/)[1] });
@@ -196,6 +223,50 @@ test('words sent to a computer that fell silent can be sent again, and are not t
   page.click({ retry: page.els.msgs.innerHTML.match(/data-retry="(\d+)"/)[1] });
   await page.until(() => page.state.asking === 0);
   assert.deepEqual([page.keys.length, new Set(page.keys).size], [2, 1]);
+});
+
+test('a plan that arrives is read at once', async (t) => {
+  const page = await boot(t, HERE);
+  await page.settled();
+  const reads = () => page.calls.filter((u) => u === '/api/plans').length;
+  const before = reads();
+  page.net.EventSource.on.log({ data: JSON.stringify({ type: 'web.plan', payload: { action: 'propose' } }) });
+  await page.settled();
+  assert.equal(reads(), before + 1);
+});
+
+test('waiting plans and the invitation are on the first screen; an open plan ends with the pairing and holds back a reload', async (t) => {
+  const page = await boot(t, HERE, { questions: 0 });
+  const again = async () => { page.look(); page.net.EventSource.on.open(); await page.settled(); };
+  const rest = () => page.els.rest.innerHTML;
+  page.net.app = { version: 'v1', mcp_invite: true, agents: [{ name: 'a', state: 'idle', last_result: {} }] };
+  page.net.plans = [];
+  await again();
+  assert.match(rest(), /Add Sheepdog to Claude Code/);
+  const picture = new Set();
+  page.els.rest.querySelector = () => ({ classList: picture });
+  page.els.rest.on.animationstart({ target: { closest: () => true } });
+  page.net.plans = [{ id: 'p1', title: 'Dark theme', source: 'claude.ai', folder_name: 'webapp', state: 'waiting' }];
+  await again();
+  assert.match(rest(), /data-plan="p1".*Dark theme/);
+  assert.doesNotMatch(rest(), /Add Sheepdog/);
+  assert.ok(picture.has('pm-still'), 'a redraw plays the picture again');
+
+  let reloads = 0;
+  location.reload = () => { reloads++; };
+  const dialog = page.els['plan-dialog'];
+  const closed = new Promise((done) => { dialog.close = () => { dialog.open = false; dialog.on.close(); done(); }; });
+  dialog.open = true;
+  page.net.app = { ...page.net.app, version: 'v2' };
+  await again();
+  page.net.tick();
+  assert.equal(reloads, 0, 'the page reloads under the plan being read');
+  page.net.refuses = true;
+  page.look();
+  const limit = new AbortController();
+  t.after(() => limit.abort());
+  await Promise.race([closed, wait(5000, null, { signal: limit.signal })]); // the limit only ends a page that never closes it
+  assert.equal(dialog.open, false, 'the plan stays in sight after this browser was removed');
 });
 
 test('a microphone that comes after its call ended is closed at once', async (t) => {
@@ -457,4 +528,892 @@ test('a call whose microphone the system took says so', async (t) => {
   const page = await inCall(t);
   page.track.ended();
   assert.deepEqual([page.els['call-title'].textContent, /microphone stopped/.test(page.els['call-cap'].textContent)], ['Call paused', true]);
+});
+
+// A page with the project "notes" open. press opens its dialog, send sends it.
+async function inProject(t, more) {
+  const page = await boot(t, HERE, { questions: 0, ...more });
+  page.net.projects = [{ id: 'notes', name: 'notes', state: 'running', folder: '/r/notes', goal: 'Search' }, { id: 'shop', name: 'shop', state: 'running', folder: '/r/shop', goal: 'Pay' }];
+  page.look();
+  await page.settled();
+  page.click({ project: 'notes' });
+  await page.settled();
+  const at = (timeStamp) => ({ timeStamp, submitter: page.els['factory-yes'], preventDefault() {} });
+  const send = async (words, after = 5000) => {
+    if (words !== undefined) { page.els['factory-words'].value = words; page.els['factory-words'].on.input(); }
+    page.els['factory-ask'].on.submit(at(1000 + after));
+    await page.settled();
+  };
+  const press = (what) => page.els['app-main'].on.click({ timeStamp: 1000, target: { closest: (s) => (s === 'button' ? { dataset: { factory: what }, closest: () => null } : null) } });
+  return { ...page, act: press, submit: send, body: () => page.els['factory-body'].innerHTML, out: () => page.els['factory-out'].innerHTML };
+}
+
+test('a project shows its own question, and a key answers no other', async (t) => {
+  const page = await inProject(t);
+  const ask = (id, project) => page.asked.push({ id, kind: 'answer_prompt', question: id + '?', factory: { project }, options: [{ index: 1, label: 'Yes' }] });
+  ask('of-shop', 'shop');
+  page.look();
+  await page.settled();
+  assert.doesNotMatch(card(page), /of-shop/);
+  page.press('1', { timeStamp: performance.now() + 5000 });
+  await page.settled();
+  assert.deepEqual(page.answers, []);
+  ask('of-notes', 'notes');
+  page.look();
+  await page.settled();
+  assert.match(card(page), /of-notes/);
+  page.press('1', { timeStamp: performance.now() + 5000 });
+  await page.until(() => /approval-outcome/.test(card(page)));
+  assert.deepEqual([...new Set(page.answers)], ['of-notes']);
+});
+
+test('a second tap on Stop does not confirm it', async (t) => {
+  const page = await inProject(t);
+  page.net.paired = true;
+  page.act('stop');
+  await page.submit(undefined, 200);
+  assert.equal(page.net.posts, undefined);
+  await page.submit();
+  assert.deepEqual(page.net.posts.map(([path, body]) => [path, body]), [['stop', { project: 'notes' }]]);
+  assert.match(page.body(), /Stopped\./);
+});
+
+test('words that were refused stay, and the same words after no answer are not sent as new ones', async (t) => {
+  const page = await inProject(t);
+  page.net.paired = true;
+  page.net.factory = [400, { error: 'the disk is full' }];
+  page.act('goal');
+  await page.submit('Add tags');
+  assert.match(page.out(), /the disk is full/);
+  assert.deepEqual([page.els['factory-words'].value, page.els['factory-ask'].open], ['Add tags', true]);
+  page.net.hangs = true;
+  await page.submit();
+  page.waits.forEach((over) => over());
+  await page.settled();
+  assert.match(page.out(), /did not answer/);
+  page.net.hangs = false;
+  page.net.factory = null;
+  page.look();
+  await page.settled();
+  await page.submit();
+  assert.equal(page.els['factory-ask'].open, false);
+  const [refused, sent] = page.net.posts;
+  assert.deepEqual(sent.slice(0, 2), ['start', { folder: '/r/notes', goal: 'Add tags' }]);
+  assert.notEqual(refused[2], sent[2]);
+  assert.equal(page.net.lostKey, sent[2]);
+});
+
+test('on the computer itself the saved key signs in; with none the page asks for a code and keeps the words', async (t) => {
+  const page = await inProject(t);
+  page.act('say');
+  page.submit('start');
+  await page.until(() => /Sent to the coordinator/.test(page.body())); // signing takes as long as it takes
+  assert.deepEqual(page.net.posts.map(([path]) => path), ['notes/say', 'notes/say']);
+  const other = await inProject(t, { saved: false });
+  other.act('say');
+  other.submit('start');
+  await other.until(() => /paired browser/.test(other.out()));
+  assert.deepEqual([other.els['factory-code-row'].hidden, other.els['factory-words'].value, other.els['factory-ask'].open], [false, 'start', true]);
+});
+
+test('failed start checks show with their fix, and nothing else of them', async (t) => {
+  const page = await inProject(t);
+  page.net.paired = true;
+  page.net.factory = [400, { error: 'x', results: [{ name: 'gh', status: 'fail', detail: 'signed out', fix: 'gh auth login' }, { name: 'git', status: 'ok' }] }];
+  page.act('start');
+  page.els['factory-folder'].value = '/r/new';
+  await page.submit('Build it');
+  assert.match(page.out(), /start check failed.*gh<\/b> signed out.*gh auth login/);
+  assert.doesNotMatch(page.out(), /git<\/b>/);
+});
+
+test('a request whose dialog was closed says on the page how it ended, and its words are there again', async (t) => {
+  const page = await inProject(t);
+  page.net.hangs = true;
+  page.act('goal');
+  await page.submit('Add tags');
+  page.els['factory-ask'].close();
+  page.click({ go: 'now' });
+  page.waits.forEach((over) => over());
+  await page.settled();
+  page.click({ project: 'notes' });
+  assert.match(page.body(), /did not answer/);
+  page.act('say');
+  assert.equal(page.els['factory-words'].value, '');
+  page.act('goal');
+  assert.equal(page.els['factory-words'].value, 'Add tags');
+});
+
+test('the late close event of one dialog does not disarm the next', async (t) => {
+  const page = await inProject(t);
+  page.net.paired = true;
+  page.act('goal');
+  page.els['factory-ask'].open = false; // Cancel; a browser fires close in a later task
+  page.act('stop');
+  page.els['factory-ask'].on.close({});
+  await page.submit();
+  assert.deepEqual(page.net.posts.map(([path]) => path), ['stop']);
+});
+
+test('nothing is drawn anew under a finger: its tap would be lost', async (t) => {
+  const page = await inProject(t);
+  page.els['app-main'].on.pointerdown({ target: { closest: () => ({}) } });
+  page.net.projects = [{ ...page.net.projects[0], goal: 'Tags' }];
+  page.look();
+  await page.settled();
+  assert.match(page.body(), /Search/);
+  window.on.pointerup({});
+  await page.settled();
+  assert.match(page.body(), /Tags/);
+});
+
+test('Settings opens as a screen of the app, and back leads to the list', async (t) => {
+  const page = await boot(t, HERE);
+  page.click({ go: 'settings' });
+  await page.settled();
+  page.press('1', { timeStamp: performance.now() + 5000 });
+  await page.settled();
+  assert.deepEqual([card(page), page.answers], ['', []]); // a phone has no room for the question
+  assert.deepEqual([page.els['app-main'].dataset.v, location.hash], ['settings', '#settings']);
+  assert.ok(page.calls.includes('/api/devices/self'));
+  page.click({ act: 'read' }); // an agent's menu has such buttons too: this one is not its
+  page.click({ go: 'now' });
+  assert.equal(page.els['app-main'].dataset.v, 'now');
+});
+
+test('a reload keeps Settings open', async (t) => {
+  const page = await boot(t, HERE, { questions: 0, hash: '#settings' });
+  await page.settled();
+  assert.match(page.els['settings-body'].innerHTML, /Orchestrator/);
+});
+
+test('a press in Settings is not lost to what is drawn meanwhile', async (t) => {
+  const page = await boot(t, HERE, { questions: 0 });
+  page.click({ go: 'settings' });
+  await page.settled();
+  const body = page.els['settings-body'];
+  page.els['app-main'].on.pointerdown({ target: { closest: (s) => (s.includes('#settings-body') ? {} : null) } });
+  page.state.appState = { ...page.state.appState, version: 'v9.9' };
+  body.on.focusout({}); // the press took the keyboard out of a list
+  await page.settled();
+  assert.doesNotMatch(body.innerHTML, /v9\.9/);
+  window.on.pointerup({});
+  await page.settled();
+  assert.match(body.innerHTML, /v9\.9/);
+});
+
+test('a press whose end never comes does not hold the page: a menu took it, or a few seconds went by', async (t) => {
+  for (const end of [() => window.on.contextmenu({}), (page) => page.net.later.findLast(([ms]) => ms === 3000)[1]()]) {
+    const page = await inProject(t);
+    page.els['app-main'].on.pointerdown({ target: { closest: () => ({}) } });
+    page.net.projects = [{ ...page.net.projects[0], goal: 'Tags' }];
+    page.look();
+    await page.settled();
+    assert.match(page.body(), /Search/);
+    end(page);
+    await page.settled();
+    assert.match(page.body(), /Tags/);
+  }
+});
+
+test('beside an open project, a tap on another question leaves the project and shows it', async (t) => {
+  const page = await inProject(t, { wide: true });
+  const ask = (id, project) => page.asked.push({ id, kind: 'answer_prompt', question: id + '?', factory: { project }, options: [{ index: 1, label: 'Yes' }] });
+  ['notes', 'shop', 'notes'].forEach((p, i) => ask('q' + i, p));
+  page.look();
+  await page.settled();
+  assert.match(card(page), /q0\?/);
+  page.click({ pick: 'q2' }); // its own second question: the project stays
+  assert.match(card(page), /q2\?/);
+  assert.equal(location.hash, '#factory/notes');
+  page.click({ pick: 'q1' });
+  assert.match(card(page), /q1\?/);
+  assert.equal(location.hash, '');
+  page.press('1', { timeStamp: performance.now() + 5000 });
+  await page.until(() => /approval-outcome/.test(card(page)));
+  assert.deepEqual([...new Set(page.answers)], ['q1']);
+});
+
+test('Back from a project goes to the screen it was opened from', async (t) => {
+  const page = await inProject(t);
+  const back = () => page.els['app-main'].on.click({ target: { closest: (s) => (s === 'button' ? { id: 'factory-back', dataset: { go: 'now' }, closest: () => null } : null) } });
+  const seen = [];
+  back(); seen.push(location.hash);
+  page.click({ go: 'factory' });
+  page.click({ project: 'shop' });
+  back(); seen.push(location.hash);
+  back(); seen.push(location.hash);
+  page.click({ go: 'factory' });
+  page.click({ project: 'shop' });
+  page.click({ go: 'now' }); seen.push(location.hash, history.state); // past the list, not onto it
+  assert.deepEqual(seen, ['', '#factory', '', '', null]);
+});
+
+test('a request that failed after its page was left is shown where the person is', async (t) => {
+  const page = await inProject(t);
+  page.net.paired = page.net.hangs = true;
+  page.act('goal');
+  await page.submit('Add tags');
+  page.els['factory-ask'].close();
+  page.click({ go: 'now' });
+  page.waits.forEach((over) => over());
+  await page.settled();
+  assert.match(page.els.error.textContent, /^notes: .*did not answer/);
+  assert.equal(page.els.error.classList.contains('hidden'), false);
+});
+
+test('one press sends once, and its answer closes no later dialog', async (t) => {
+  const page = await inProject(t);
+  page.net.paired = true;
+  let answer;
+  page.net.factory = null;
+  page.act('goal');
+  page.els['factory-words'].value = 'Add tags';
+  page.net.graph = () => new Promise((resolve) => { answer = resolve; });
+  page.submit();
+  page.submit();
+  page.els['factory-ask'].open = false;
+  page.act('stop');
+  await page.settled();
+  assert.deepEqual(page.net.posts.map(([path]) => path), ['start']);
+  assert.equal(page.els['factory-ask'].open, true);
+  answer?.([]);
+});
+
+test('the tasks of one project never show under another', async (t) => {
+  const page = await inProject(t);
+  const reads = {};
+  page.net.graph = (url) => new Promise((resolve) => { reads[url.split('/')[4]] = resolve; });
+  page.look();
+  await page.settled();
+  page.click({ project: 'shop' });
+  reads.notes([{ ref: 'A', title: 'Of notes', stage: 'working' }]);
+  await page.settled();
+  assert.doesNotMatch(page.body(), /Of notes/);
+  reads.shop([{ ref: 'B', title: 'Of shop', stage: 'working' }]);
+  await page.settled();
+  assert.match(page.body(), /Of shop/);
+});
+
+test('a folder that already is a project is named before its goal is replaced, and a done start leaves the fields empty', async (t) => {
+  const page = await inProject(t);
+  page.net.paired = true;
+  page.act('start');
+  page.els['factory-folder'].value = '/';
+  page.els['factory-path'].value = '/r/shop/';
+  await page.submit('Sell');
+  assert.match(page.out(), /already is the project shop/);
+  await page.submit(undefined, 5200); // the second tap of a double tap
+  assert.equal(page.net.posts, undefined);
+  await page.submit(undefined, 9000);
+  assert.deepEqual(page.net.posts.map(([, body]) => body), [{ folder: '/r/shop/', goal: 'Sell' }]);
+  assert.deepEqual([page.els['factory-path'].value, page.els['factory-folder'].value], ['', '']);
+});
+
+test('a folder that does not exist is said in one line', async (t) => {
+  const page = await inProject(t);
+  page.net.paired = true;
+  page.net.factory = [400, { error: 'x', results: [{ name: 'start folder', status: 'fail', detail: 'This folder does not exist' }] }];
+  page.act('start');
+  page.els['factory-folder'].value = '/r/gone';
+  await page.submit('Build it');
+  assert.equal(page.out(), '<p class="bad">This folder does not exist</p>');
+  page.net.factory = [400, { error: 'x', results: [{ name: 'disk', status: 'fail', detail: 'It is full' }] }]; // any other check keeps its name, with or without a fix
+  await page.submit();
+  assert.match(page.out(), /Not started.*disk<\/b> It is full.*href="\/factory/);
+});
+
+test('words on their way with no computer in reach say so after seconds, and Try again cannot send them twice', async (t) => {
+  const page = await boot(t, HERE, { questions: 0 });
+  const looks = (ms) => page.net.later.filter(([after]) => after === ms).at(-1)[1]();
+  const row = () => page.els.msgs.innerHTML;
+  page.net.hangs = true;
+  page.els['text-input'].value = 'are you there';
+  page.els['btn-text'].on.click();
+  await page.settled();
+  assert.doesNotMatch(row(), /Not sent/); // an answer takes a while
+  looks(3000);
+  page.waits.at(-1)();
+  await page.settled();
+  assert.match(row(), /Not sent yet\./);
+  assert.deepEqual([page.els['send-off'].hidden, page.els['btn-text'].disabled], [false, true]);
+  assert.match(page.els.news.textContent, /^Not sent yet\./); // for the screen reader
+  const first = page.waits.at(-2);
+  page.net.hangs = false;
+  page.net.items = [said('are you there', 'shepherd', 1000), said('Yes.', 'dog', 2000)];
+  page.click({ retry: row().match(/data-retry="(\d+)"/)[1] });
+  await page.settled();
+  assert.equal(page.keys.length, 2);
+  assert.equal(page.keys[0], page.keys[1]);
+  assert.equal(page.state.asking, 0);
+  first(); // the first gives up long after
+  await page.settled();
+  assert.doesNotMatch(row(), /Not sent/);
+  assert.equal(row().match(/are you there/g).length, 1);
+  assert.deepEqual([page.state.asking, page.els['send-off'].hidden, page.els['btn-text'].disabled], [0, true, false]);
+});
+
+test('words that are late stay "Not sent yet" when the computer is back, until they are answered', async (t) => {
+  const page = await boot(t, HERE, { questions: 0 });
+  const row = () => page.els.msgs.innerHTML;
+  page.net.hangs = true;
+  page.els['text-input'].value = 'are you there';
+  page.els['btn-text'].on.click();
+  await page.settled();
+  page.net.later.filter(([ms]) => ms === 3000).at(-1)[1]();
+  page.waits.at(-1)();
+  await page.settled();
+  page.net.hangs = false; // Wi-Fi is back, the first request hangs on
+  page.look();
+  await page.settled();
+  assert.equal(page.state.offline, false);
+  assert.match(row(), /Not sent yet\..*data-retry/);
+  assert.doesNotMatch(row(), /Thinking/);
+  page.net.turn = [400, { error: 'Too long.' }];
+  page.click({ retry: row().match(/data-retry="(\d+)"/)[1] });
+  await page.settled();
+  assert.match(row(), /Not sent\. Too long\./);
+  assert.doesNotMatch(row(), /Not sent yet/);
+});
+
+test('a refusal of the first try does not end the second', async (t) => {
+  const page = await boot(t, HERE, { questions: 0 });
+  let refuse;
+  page.net.turn = new Promise((resolve) => { refuse = resolve; });
+  page.els['text-input'].value = 'are you there';
+  page.els['btn-text'].on.click();
+  await page.settled();
+  page.net.hangs = true;
+  page.net.later.filter(([ms]) => ms === 3000).at(-1)[1]();
+  page.waits.at(-1)();
+  await page.settled();
+  page.click({ retry: page.els.msgs.innerHTML.match(/data-retry="(\d+)"/)[1] });
+  await page.settled();
+  refuse([503, { error: 'Restarting.' }]);
+  await page.settled();
+  assert.match(page.els.msgs.innerHTML, /Not sent yet\./);
+  assert.equal(page.keys[0], page.keys[1]);
+});
+
+test('no look for the computer once the words are answered', async (t) => {
+  const page = await boot(t, HERE, { questions: 0 });
+  page.els['text-input'].value = 'are you there';
+  page.els['btn-text'].on.click();
+  await page.settled();
+  assert.equal(page.net.later.filter(([ms]) => ms === 3000).at(-1).cleared, true);
+});
+
+test('Now links to Setup only on the computer itself', async (t) => {
+  for (const [origin, there] of [[HERE, true], ['https://192.168.1.20:7777', false]]) await t.test(origin, async (t) => {
+    const page = await boot(t, origin, { questions: 0 });
+    page.net.app = { herdr: 'socket', herdr_backends: ['hc'], herdr_backend: 'hc' };
+    page.net.voice = { setup_needed: true };
+    page.look();
+    await page.settled();
+    assert.match(page.els.rest.innerHTML, /The voice has no key/);
+    assert.equal(/href="\/setup"/.test(page.els.rest.innerHTML), there);
+  });
+});
+
+test('while words are sent again, the end of the first try says nothing', async (t) => {
+  const page = await boot(t, HERE, { questions: 0 });
+  const look = () => page.net.later.filter(([ms]) => ms === 3000).at(-1)[1]();
+  page.net.hangs = true;
+  page.els['text-input'].value = 'are you there';
+  page.els['btn-text'].on.click();
+  await page.settled();
+  const first = page.waits.at(-1);
+  look();
+  page.waits.at(-1)();
+  await page.settled();
+  page.click({ retry: page.els.msgs.innerHTML.match(/data-retry="(\d+)"/)[1] });
+  first();
+  await page.settled();
+  assert.match(page.els.msgs.innerHTML, /Not sent yet\./); // the second is still on its way
+});
+
+test('a look for the computer that ends after the answer says nothing', async (t) => {
+  const page = await boot(t, HERE, { questions: 0 });
+  page.els['text-input'].value = 'are you there';
+  page.els['btn-text'].on.click();
+  await page.settled();
+  page.net.hangs = true;
+  page.net.later.filter(([ms]) => ms === 3000).at(-1)[1]();
+  page.waits.at(-1)();
+  await page.settled();
+  assert.deepEqual([page.state.offline, page.els['send-off'].hidden], [false, true]);
+});
+
+test('the keyboard does not take the conversation off its end', async (t) => {
+  const resized = {};
+  const page = await boot(t, HERE, { questions: 0, resized });
+  const chat = Object.assign(page.els.chat, { scrollHeight: 2000, clientHeight: 600, scrollTop: 1400 });
+  resized.f();
+  chat.scrollTop = 1400; // as far as a browser goes
+  chat.clientHeight = 200; // the keyboard comes while the last scroll is still told
+  chat.on.scroll();
+  resized.f();
+  assert.equal(chat.scrollTop, 2000);
+  chat.scrollTop = 500; // the reader
+  chat.on.scroll();
+  resized.f();
+  assert.equal(chat.scrollTop, 500);
+});
+
+test('an answer that takes long is not called unsent while the computer is there', async (t) => {
+  const page = await boot(t, HERE, { questions: 0 });
+  page.net.hangs = true;
+  page.els['text-input'].value = 'a hard one';
+  page.els['btn-text'].on.click();
+  await page.settled();
+  page.net.hangs = false;
+  page.net.later.filter(([ms]) => ms === 3000).at(-1)[1]();
+  await page.settled();
+  assert.doesNotMatch(page.els.msgs.innerHTML, /Not sent/);
+  assert.match(page.els.msgs.innerHTML, /Thinking/);
+});
+
+test('the page follows what Safari shows above the keyboard, and stays when the user zooms in', async (t) => {
+  const port = Object.assign(new EventTarget(), { height: 664, offsetTop: 0, scale: 1 });
+  const page = await boot(t, HERE, { port });
+  const at = (type, more) => { Object.assign(port, more).dispatchEvent(new Event(type)); return [page.net['--h'], page.net['--y']]; };
+  assert.deepEqual(at('resize', { height: 380 }), ['380px', '0px']);
+  assert.deepEqual(at('scroll', { offsetTop: 284 }), ['380px', '284px']); // while typing
+  assert.deepEqual(at('resize', { height: 664, offsetTop: 0 }), ['664px', '0px']);
+  assert.deepEqual(at('scroll', { height: 332, offsetTop: 100, scale: 2 }), ['664px', '0px']);
+});
+
+// The page of an agent; the others are payments and docs.
+async function agentPage(t, agent = {}, more = {}) {
+  const page = await boot(t, HERE, { questions: 0, ...more });
+  const [pay, docs] = [['m:pay', 'payments'], ['m:docs', 'docs']].map(([pane_id, alias]) => ({ pane_id, alias, state: 'working', attention: { group: 'working', turn: 0, seen: 0 } }));
+  page.net.agents = [Object.assign(pay, agent), docs];
+  page.look();
+  await page.settled();
+  page.open = (pane = 'm:pay') => page.click({ agent: pane });
+  page.type = (text) => { page.els['text-input'].value = text; page.els['btn-text'].on.click(); };
+  page.open();
+  await page.settled();
+  return page;
+}
+
+test("an agent's page shows its own question and no other, and the number keys answer that one", async (t) => {
+  const page = await agentPage(t, {}, { questions: 2 });
+  const [first, second] = page.asked;
+  Object.assign(first, { pane_id: 'm:docs' });
+  Object.assign(second, { pane_id: 'm:pay', question: 'Push it?' });
+  page.look();
+  await page.settled();
+  assert.match(card(page), /Push it/);
+  page.press('1');
+  await page.settled();
+  assert.equal(page.answers.at(-1), 'fask-1');
+  page.asked.pop();
+  page.look();
+  await page.settled();
+  assert.doesNotMatch(card(page), /Release/);
+});
+
+test("beside an agent's page, a tap on another's question leaves the page and shows it", async (t) => {
+  const page = await agentPage(t, {}, { questions: 2, wide: true });
+  Object.assign(page.asked[0], { pane_id: 'm:docs' });
+  Object.assign(page.asked[1], { pane_id: 'm:pay', question: 'Push it?' });
+  page.look();
+  await page.settled();
+  assert.match(card(page), /Push it/);
+  page.click({ pick: 'fask-0' });
+  assert.match(card(page), /Release/);
+  assert.equal(location.hash, '');
+});
+
+test('an agent opened beside a project goes back to Now, and the project shows no agent', async (t) => {
+  const page = await inProject(t, { wide: true });
+  page.net.agents = [{ pane_id: 'm:pay', alias: 'payments', state: 'working' }];
+  page.look();
+  await page.settled();
+  page.click({ go: 'factory' });
+  page.click({ project: 'shop' });
+  page.click({ agent: 'm:pay' });
+  assert.deepEqual([location.hash, page.els['agent-title'].textContent], ['#agent/m%3Apay', 'payments']);
+  page.click({ project: 'notes' });
+  assert.deepEqual([page.els['app-main'].dataset.v, page.els['factory-title'].textContent, page.els['text-input'].placeholder], ['factory', 'notes', 'Ask Sheepdog']);
+  page.click({ agent: 'm:pay' });
+  page.click({ go: 'now' });
+  assert.deepEqual([location.hash, history.state], ['', null]);
+});
+
+test('words begun for Sheepdog do not reach an agent, nor its words Sheepdog', async (t) => {
+  const page = await agentPage(t);
+  const input = page.els['text-input'];
+  input.value = 'for payments';
+  page.open('m:docs');
+  assert.equal(input.value, '');
+  page.type('for docs');
+  await page.settled();
+  assert.deepEqual(page.net.acts.map((a) => a.slice(0, 2)).filter((a) => /input/.test(a[0])), [['m:docs/input', { text: 'for docs' }]]);
+  page.click({ go: 'now' });
+  assert.equal(input.value, '');
+  page.open();
+  assert.equal(input.value, 'for payments');
+  assert.deepEqual(page.sent, []);
+});
+
+test('words an agent did not take stay, and are not typed twice when only the reply was lost', async (t) => {
+  const page = await agentPage(t);
+  const input = page.els['text-input'];
+  const replies = [() => { throw new Error('gone'); }, () => ({ ok: false, status: 409, json: async () => ({ error: 'payments waits at a prompt.' }) }), undefined];
+  for (const reply of replies) {
+    page.net.act = reply;
+    page.type('add retries');
+    page.els['btn-text'].on.click(); // a second tap meanwhile
+    await page.settled();
+    assert.equal(input.value, reply ? 'add retries' : '');
+  }
+  // The same after another agent got words in between.
+  page.net.act = replies[0];
+  page.type('pay it');
+  await page.settled();
+  page.net.act = undefined;
+  page.open('m:docs');
+  page.type('hi');
+  await page.settled();
+  page.open();
+  page.type(input.value);
+  await page.settled();
+  const [lost, again] = page.net.acts.filter((a) => a[1].text === 'pay it').map((a) => a[2]);
+  assert.ok(lost && lost === again);
+  const keys = page.net.acts.filter((a) => a[1].text === 'add retries').map((a) => a[2]);
+  assert.equal(keys.length, 3);
+  assert.ok(keys[0] === keys[1] && keys[1] !== keys[2]);
+});
+
+test('the terminal is read again while it is looked at, and its keys go out in the order pressed', async (t) => {
+  let now = 1e12;
+  t.mock.method(Date, 'now', () => now);
+  const page = await agentPage(t);
+  const term = () => page.net.reads.filter((r) => /screen/.test(r));
+  page.net.screen = { text: 'Running', hash: 'h1' };
+  page.net.tick();
+  await page.settled();
+  assert.deepEqual(term(), []);
+  page.click({ tab: 'term' });
+  for (const [wait, hidden, reads] of [[0, false, 1], [500, false, 1], [2500, true, 1], [0, false, 2]]) {
+    now += wait;
+    page.doc.hidden = hidden;
+    page.net.tick();
+    await page.settled();
+    assert.equal(term().length, reads);
+  }
+  assert.deepEqual(term(), ['m:pay/screen?ansi=1', 'm:pay/screen?ansi=1&hash=h1']);
+  assert.match(page.els['agent-term'].innerHTML, /Running/);
+  // The computer may be gone, or slow: the next read waits for this one.
+  page.net.reads = [];
+  page.net.slow = [];
+  for (const wait of [2500, 2500, 2500]) { now += wait; page.net.tick(); }
+  assert.equal(term().length, 1);
+  page.net.slow.pop()();
+  await page.settled();
+  page.state.offline = true;
+  now += 2500;
+  page.net.tick();
+  assert.equal(term().length, 1);
+});
+
+// An agent's terminal in sight, and a clock.
+async function atTerminal(t) {
+  const clock = { now: 1e12 };
+  t.mock.method(Date, 'now', () => clock.now);
+  const page = await agentPage(t);
+  page.net.screen = { text: 'Which one?', hash: 'h1' };
+  page.wait = async (ms) => { clock.now += ms; page.net.tick(); await page.settled(); };
+  page.inputs = () => (page.net.acts || []).filter((a) => /input/.test(a[0])).map(([to, body]) => [to.split('/')[0], body.text || body.keys[0]].join(' '));
+  page.hold = () => { const free = []; page.net.act = () => new Promise((resolve) => { free.push((ok = true) => resolve(ok ? { ok: true, status: 200, json: async () => ({}) } : { ok: false, status: 409, json: async () => ({ error: 'Someone types there.' }) })); }); return free; };
+  page.click({ tab: 'term' });
+  await page.wait(0);
+  return page;
+}
+
+test('keys and words go to an agent one after the other, and nothing goes after one that failed', async (t) => {
+  const page = await atTerminal(t);
+  let free = page.hold();
+  page.click({ key: 'esc' });
+  page.type('then this');
+  await page.settled();
+  assert.deepEqual(page.inputs(), ['m:pay esc']);
+  free.pop()();
+  await page.settled();
+  assert.deepEqual(page.inputs(), ['m:pay esc', 'm:pay then this']);
+  free.pop()();
+  await page.settled();
+  page.net.acts = [];
+  for (const key of ['down', 'down', 'enter']) page.click({ key });
+  await page.settled();
+  free.pop()(false);
+  await page.settled();
+  assert.deepEqual(page.inputs(), ['m:pay down']);
+  assert.match(page.els.error.textContent, /Someone types there.*not sent either/);
+});
+
+test('after a lost key the next tap waits for a picture asked for after the loss', async (t) => {
+  const page = await atTerminal(t);
+  const tap = async () => { page.click({ key: 'enter' }); await page.settled(); return page.inputs().length; };
+  const free = page.hold();
+  page.net.slow = [];
+  await page.wait(2001); // this read was asked for before the loss
+  const early = page.net.slow;
+  page.click({ key: 'down' });
+  await page.settled();
+  free.pop()(false);
+  await page.settled();
+  assert.deepEqual([page.els['agent-keys'].disabled, await tap()], [true, 1]);
+  await page.wait(1000);
+  page.net.slow = null;
+  for (const go of early) go();
+  await page.settled();
+  assert.equal(await tap(), 1); // the picture from before shows too little
+  await page.wait(0);
+  page.net.tick();
+  assert.deepEqual([page.els['agent-keys'].disabled, await tap()], [false, 2]);
+  free.pop()(false);
+  await page.settled();
+  await page.wait(999); // the new picture is here, the finger is still in its rhythm
+  assert.equal(await tap(), 2);
+  await page.wait(1);
+  assert.equal(await tap(), 3);
+});
+
+test('an update does not reload the page under the question whether to stop an agent', async (t) => {
+  const page = await agentPage(t);
+  let reloads = 0;
+  location.reload = () => { reloads++; };
+  const look = async (version) => { page.net.app = { version }; page.look(); page.net.EventSource.on.open(); await page.settled(); page.net.tick(); };
+  await look('v1');
+  page.els['agent-ask'].open = true;
+  await look('v2');
+  assert.equal(reloads, 0);
+  page.els['agent-ask'].open = false;
+  await look('v2');
+  assert.equal(reloads, 1);
+});
+
+test('what waits for its turn is not sent after the page was left, or after seconds', async (t) => {
+  const page = await atTerminal(t);
+  const free = page.hold();
+  page.click({ key: 'down' });
+  page.click({ key: 'enter' });
+  page.click({ go: 'now' });
+  assert.match(page.els.error.textContent, /not/);
+  page.open();
+  free.pop()();
+  await page.settled();
+  assert.deepEqual(page.inputs(), ['m:pay down']);
+  page.click({ tab: 'term' });
+  await page.wait(0);
+  page.click({ key: 'down' });
+  page.click({ key: 'enter' });
+  await page.wait(5001);
+  assert.match(page.els.error.textContent, /takes too long/);
+  page.click({ key: 'enter' }); // chosen on a picture without the key that was dropped
+  free.pop()();
+  await page.settled();
+  assert.deepEqual(page.inputs(), ['m:pay down', 'm:pay down']);
+});
+
+test('keys are off without a fresh picture of the terminal, and the page says why', async (t) => {
+  const page = await atTerminal(t);
+  const off = async () => { page.net.tick(); page.net.acts = []; page.click({ key: 'enter' }); page.type('words'); await page.settled(); return [page.els['agent-keys'].disabled, page.inputs().length]; };
+  page.net.tick();
+  assert.equal(page.els['agent-keys'].disabled, false);
+  page.net.slow = []; // the next read hangs
+  await page.wait(5001);
+  assert.deepEqual(await off(), [true, 0]);
+  page.net.slow = null;
+  page.net.screen = null; // it cannot be read
+  page.open('m:docs');
+  page.click({ tab: 'term' });
+  assert.deepEqual(await off(), [true, 0]);
+  await page.wait(2500);
+  assert.match(page.els['agent-trouble'].textContent, /could not be read/);
+  assert.equal(page.els['agent-trouble'].hidden, false);
+});
+
+test('a late answer about one agent is not shown for the next', async (t) => {
+  const page = await atTerminal(t);
+  page.net.slow = [];
+  page.net.files = [{ path: 'secret.txt', added: 1, deleted: 0 }];
+  page.click({ go: 'now' });
+  page.open();
+  page.click({ tab: 'term' });
+  await page.wait(2500);
+  const late = page.net.slow.splice(0);
+  assert.equal(late.length, 2);
+  page.net.files = page.net.slow = null;
+  page.open('m:docs');
+  page.net.screen = { text: 'Docs here', hash: 'h2' };
+  await page.settled();
+  for (const answer of late) answer();
+  await page.settled();
+  assert.doesNotMatch(page.els['agent-latest'].innerHTML, /secret/);
+  page.click({ tab: 'term' });
+  assert.doesNotMatch(page.els['agent-term'].innerHTML, /Which one/);
+});
+
+test('an agent that is gone says so and gets nothing more', async (t) => {
+  const page = await agentPage(t);
+  page.net.agents = [];
+  page.look();
+  await page.settled();
+  assert.match(page.els['agent-latest'].innerHTML, /ended or was closed/);
+  page.els['text-input'].value = 'hello';
+  page.els['text-input'].on.keydown({ key: 'Enter', preventDefault() {} });
+  await page.settled();
+  assert.match(page.els.error.textContent, /has ended/);
+  assert.equal((page.net.acts || []).filter((a) => /input/.test(a[0])).length, 0);
+  assert.deepEqual([page.els['text-input'].value, page.els['btn-text'].disabled], ['hello', true]);
+});
+
+test('words kept over a reload stay with the agent they were begun for', async (t) => {
+  const draft = JSON.stringify({ draft: 'for payments', at: Date.now() });
+  const page = await boot(t, HERE, { questions: 0, hash: '#agent/m%3Apay', kept: { 'sheepdog.voice.reload': draft } });
+  assert.equal(page.els['text-input'].value, 'for payments');
+  page.click({ go: 'now' });
+  assert.equal(page.els['text-input'].value, '');
+});
+
+test('an agent that waits for something only its terminal can answer opens there', async (t) => {
+  const page = await agentPage(t, { state: 'blocked' });
+  assert.deepEqual([page.els['agent-term'].hidden, page.els['agent-latest'].hidden], [false, true]);
+});
+
+test('a page that is loaded on an agent waits for the list before it picks Latest or Terminal', async (t) => {
+  const page = await boot(t, HERE, { questions: 0, hash: '#agent/m%3Apay' });
+  page.net.agents = [{ pane_id: 'm:pay', alias: 'payments', state: 'blocked' }];
+  page.look();
+  await page.settled();
+  assert.equal(page.els['agent-term'].hidden, false);
+});
+
+test('closing an agent asks first, and then the list is back', async (t) => {
+  const page = await agentPage(t);
+  page.net.acts = [];
+  const ask = page.els['agent-ask'];
+  const closed = () => page.net.acts.filter((a) => /close/.test(a[0])).length;
+  page.click({ act: 'close' });
+  assert.match(page.els['agent-ask-text'].textContent, /can't be undone/);
+  ask.open = true;
+  page.asked.push({ id: 'fask-9', kind: 'answer_prompt', pane_id: 'm:pay', question: 'Go?', options: [{ index: 1, label: 'Yes' }] });
+  page.look();
+  await page.settled();
+  page.press('1'); // a number behind the dialog answers nothing
+  await page.settled();
+  assert.deepEqual(page.answers, []);
+  ask.open = false;
+  ask.on.close();
+  await page.settled();
+  assert.deepEqual([closed(), page.els['app-main'].dataset.v], [0, 'agent']);
+  page.click({ act: 'close' });
+  ask.returnValue = 'yes';
+  page.open('m:docs'); // it still means the agent it named
+  ask.on.close();
+  await page.settled();
+  assert.deepEqual(page.net.acts.at(-1).slice(0, 1).concat(page.els['app-main'].dataset.v), ['m:pay/close', 'agent']);
+  page.open();
+  page.click({ act: 'close' });
+  ask.returnValue = 'yes';
+  ask.on.close();
+  await page.settled();
+  assert.deepEqual([closed(), page.els['app-main'].dataset.v], [2, 'now']);
+});
+
+test('what an agent finished is marked as seen once, and stays unread when the user says so', async (t) => {
+  const page = await agentPage(t, { state: 'done', attention: { group: 'done', unread: true, turn: 7, seen: 6 } });
+  const marks = () => page.net.acts.filter((a) => /seen/.test(a[0])).map((a) => a[1]);
+  page.look();
+  await page.settled();
+  assert.deepEqual(marks(), [{ turn: 7 }]);
+  page.click({ act: 'unread' });
+  await page.settled();
+  page.look();
+  await page.settled();
+  assert.deepEqual(marks(), [{ turn: 7 }, { unread: true }]);
+  assert.equal(page.els['app-main'].dataset.v, 'now');
+  page.open();
+  assert.deepEqual(marks().at(-1), { turn: 7 }); // looked at again
+  const mark = async (seen) => { page.net.agents[0].attention = { group: 'done', unread: seen < 7, turn: 7, seen }; page.look(); await page.settled(); };
+  await mark(7);
+  page.click({ go: 'now' });
+  page.open();
+  await mark(6); // another page says unread while this one shows it
+  assert.equal(marks().length, 3);
+});
+
+test('a new pairing link in the tab that is open loads the page again; another address part does not', async (t) => {
+  await boot(t, HERE);
+  let loads = 0;
+  location.reload = () => { loads++; };
+  location.hash = '#settings';
+  window.on.hashchange({});
+  assert.equal(loads, 0);
+  location.hash = '#pair=1&d=D1&e=ABCD-EFGH';
+  window.on.hashchange({});
+  assert.equal(loads, 1);
+});
+
+test('without a voice, Talk says so before it asks for the microphone, and sends only the computer itself to Setup', async (t) => {
+  for (const [origin, voice, says] of [
+    [HERE, { setup_needed: true }, /Add one at http:\/\/127\.0\.0\.1:7777\/setup/],
+    ['https://192.168.1.20:7777', { setup_needed: true }, /no voice key yet\. Open Setup on your computer/],
+    ['https://192.168.1.20:7777', { mode: 'off' }, /^The voice is off on your computer/],
+  ]) await t.test(origin + JSON.stringify(voice), async (t) => {
+    const page = await boot(t, origin, { questions: 0 });
+    page.net.voice = voice;
+    page.look();
+    await page.settled();
+    page.els['btn-connect'].on.click({});
+    await page.settled();
+    assert.match(page.els.error.textContent, says);
+    assert.deepEqual([page.asks.length, page.state.userDisconnected], [0, true]);
+  });
+});
+
+test('Now comes back where it was read, and another page starts at its top', async (t) => {
+  const page = await inProject(t);
+  const list = page.els.rest.parentElement = { scrollTop: 0 }, body = page.els['factory-body'];
+  page.click({ go: 'now' });
+  list.scrollTop = 320;
+  body.scrollTop = 90;
+  page.click({ go: 'factory' });
+  list.scrollTop = 0; // Safari, for what is hidden
+  assert.equal(body.scrollTop, 0);
+  page.click({ go: 'now' });
+  assert.equal(list.scrollTop, 320);
+});
+
+test('turned upright again the page is not left scrolled; the keyboard still moves it', async (t) => {
+  const port = Object.assign(new EventTarget(), { height: 797, offsetTop: 47, scale: 1 }), scrolls = [];
+  await boot(t, HERE, { port });
+  Object.assign(window, { innerHeight: 797, scrollY: 47, scrollTo: (...a) => scrolls.push(a) });
+  port.dispatchEvent(new Event('resize'));
+  assert.deepEqual(scrolls, [[0, 0]]);
+  port.height = 420; // the keyboard is up
+  port.dispatchEvent(new Event('scroll'));
+  assert.equal(scrolls.length, 1);
+});
+
+test('on a phone the Home Screen icon is in the page itself', async (t) => {
+  const page = await boot(t, HERE, { touch: 5 });
+  await page.settled();
+  assert.equal(page.icon.href, 'data:image/png,the icon');
+});
+
+test('a long folder path is not cut before its name', async (t) => {
+  const page = await inProject(t);
+  page.net.projects = [{ ...page.net.projects[0], folder: '/Users/demo/some/long/code/notes' }];
+  page.net.spaces = { folders: [{ path: '/Users/demo/some/long/code/shop', git: true }] };
+  page.look();
+  await page.settled();
+  assert.match(page.els['factory-state'].textContent, /, code\/notes$/);
+  page.act('start');
+  await page.settled();
+  assert.match(page.els['factory-folder'].innerHTML, /<option value="\/Users\/demo\/some\/long\/code\/shop">shop, in \/Users\/demo\/some\/long\/code</);
 });

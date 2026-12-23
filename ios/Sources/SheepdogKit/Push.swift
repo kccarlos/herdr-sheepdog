@@ -468,13 +468,36 @@ extension DaemonClient {
 
     /// `POST /api/push/activity`: the voice session's Live Activity push
     /// token, so the daemon can keep the lock-screen banner current while
-    /// the app is away. False when the daemon has no push service.
+    /// the app is away. `waitingOnly`: no voice runs, so the daemon also
+    /// ends the banner when nobody waits any more. Throws when the daemon
+    /// has no push service.
+    public func registerLiveActivity(token: String, environment: PushEnvironment, waitingOnly: Bool = false) async throws {
+        try await postBanner("/api/push/activity", token, environment, waitingOnly: waitingOnly ? true : nil)
+    }
+
+    /// `POST /api/push/activity-start`: the push-to-start token, so the
+    /// daemon can start the banner while the app is closed. Throws on a
+    /// daemon that does not know it.
+    public func allowBannerStart(token: String, environment: PushEnvironment) async throws {
+        try await postBanner("/api/push/activity-start", token, environment)
+    }
+
+    /// `DELETE /api/push/activity-start`: start no banner here any more.
     @discardableResult
-    public func registerLiveActivity(token: String, environment: PushEnvironment) async throws -> Bool {
+    public func forbidBannerStart() async throws -> Bool {
+        try await sendPush(try request(path: "/api/push/activity-start", method: "DELETE"))
+    }
+
+    private func postBanner(_ path: String, _ token: String, _ environment: PushEnvironment, waitingOnly: Bool? = nil) async throws {
+        struct Body: Encodable {
+            var token: String
+            var environment: String
+            var waiting_only: Bool?
+        }
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
-        let body = try encoder.encode(["token": token, "environment": environment.rawValue])
-        return try await sendPush(try request(path: "/api/push/activity", method: "POST", body: body))
+        let body = try encoder.encode(Body(token: token, environment: environment.rawValue, waiting_only: waitingOnly))
+        guard try await sendPush(try request(path: path, method: "POST", body: body)) else { throw DaemonError.malformed("no push service") }
     }
 
     /// `DELETE /api/push/activity`: the activity ended.

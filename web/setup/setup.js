@@ -123,8 +123,7 @@ function render() {
   if (!$('shell-on').disabled) $('shell-note').textContent = sh.note;
   renderPair();
   loadDevices();
-  loadClaudeCode(s.boot);
-  assistants.load(s.boot);
+  Promise.all([loadClaudeCode(s.boot), assistants.load(s.boot)]).then(fromLink);
 
   $('save-service').classList.toggle('hidden', !s.service.supported || s.service.installed);
   if (s.demo) renderDemo(s.demo);
@@ -135,6 +134,14 @@ async function loadClaudeCode(boot) {
   if (claudeBoot === boot || !(await claudeCode.load())) return;
   claudeBoot = boot;
   renderRows();
+}
+
+// fromLink opens the row that the web app's link asks for, /setup#assistants, once.
+function fromLink() {
+  if (location.hash !== '#assistants' || $('row-assistants').classList.contains('hidden')) return;
+  history.replaceState(null, '', location.pathname);
+  if (!open.assistants) toggleRow('assistants');
+  $('row-assistants').scrollIntoView();
 }
 
 // buildForm makes the Models form anew from what is saved: every choice and
@@ -208,7 +215,7 @@ function renderRows() {
   $('claude-code').classList.toggle('hidden', !claudeBoot);
   $('claude-web').classList.toggle('hidden', !a || !!a.code); // no gateway, or its list is damaged
   setText($('h-assistants'), a ? 'AI personal assistants' : 'Claude Code');
-  setText($('assistants-what'), a ? a.what || '' : 'Ask Claude Code what your agents are doing.');
+  setText($('assistants-what'), a ? a.what || '' : 'Add Sheepdog to Claude Code. It can check on your herdr agents, and hand over the ideas you work out together.');
   setRow('assistants', a || {});
   for (const name of Object.keys(open)) {
     const b = $(name + '-show');
