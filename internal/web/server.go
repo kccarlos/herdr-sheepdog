@@ -159,6 +159,9 @@ type Deps struct {
 	// "gemini"|"off").
 	HerdrMode, HerdrBackend, HerdrOverride, VoiceMode string
 	HerdrBackends                                     func(context.Context) []string
+	// NoVoice: the voice is off because the person chose that in setup, not
+	// for one run (--voice=off).
+	NoVoice bool
 	// SystemPrompt and Aliases are what GET /api/voice/system_prompt
 	// answers: the voice system prompt the session runs with (or would,
 	// with --voice=off) and the aliases rendered into it. SystemPrompt is

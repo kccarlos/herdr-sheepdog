@@ -88,12 +88,12 @@ The plugin adds four actions to herdr-tui (`herdr plugin action list --plugin kc
 
 Non-interactive (`--non-interactive`) asks nothing: each choice is a flag, each
 key comes from the environment or is kept from the env file, and with no choice
-at all it is the free trial. Every key is still checked live (unless
+at all it is the free trial, or no voice when no key is found either and no Sheepdog runs with one. Every key is still checked live (unless
 `--skip-validate`), and nothing is written if one fails.
 
 | Flag | Meaning |
 |---|---|
-| `--card ID` | Starting point: `free`, `recommended` (DeepSeek), `opus` (Claude, now Sonnet 5.6) or `custom`; `cost` is an older name for `recommended`. |
+| `--card ID` | Starting point: `none` (no voice, no key), `free`, `recommended` (DeepSeek), `opus` (Claude, now Sonnet 5.6) or `custom`; `cost` is an older name for `recommended`. |
 | `--voice ID` | `gemini` (AI Studio), `vertex` or `openai` (GPT-Live). |
 | `--voice-model ID`, `--voice-name NAME` | The voice's Live model and voice; the configured ones by default. |
 | `--orchestrator ID` | `anthropic`, `gemini`, `deepseek`, `vertex`, `openrouter`, `openai`, `ollama`, `lmstudio` or `other` (`compat` is the same). |

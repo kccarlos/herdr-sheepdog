@@ -5,6 +5,7 @@ import type { Env } from "../src/computer";
 import worker, * as entry from "../src/index";
 import { MAX_ANSWER } from "../src/link";
 import { REFUSED } from "../src/pages";
+import WORDMARK from "../../web/static/wordmark.svg";
 import { Store } from "../src/store";
 
 // Fake data only. Nothing reaches an assistant: made-up client documents, in the shape of the real ones, are served here.
@@ -29,7 +30,7 @@ const WAYS = {
   chatgpt: [["https://chatgpt.com/oauth/client.json", "https://chatgpt.com/connector_platform_oauth_redirect"]],
   gemini: [google("4a"), google("b7")],
 };
-const NAMES = { claude: "Claude", grok: "Grok", muse: "Muse", chatgpt: "ChatGPT Dots", gemini: "Gemini" };
+const NAMES = { claude: "Claude", grok: "Grok", muse: "Meta Muse", chatgpt: "ChatGPT", gemini: "Gemini" };
 type Who = keyof typeof WAYS;
 const ALL = (Object.keys(WAYS) as Who[]).flatMap((w) => WAYS[w].map(([client, callback]) => ({ w, client, callback })));
 /** Listed in the vendors' documents, but not ours to use. */
@@ -255,6 +256,9 @@ it("connects: Claude's box, a page that names computer and site, one named conne
   expect(p.html).not.toContain("<b>Mac");
   expect(p.html).toContain("<strong>claude.ai</strong>");
   expect(p.html).not.toContain("connected already");
+  expect(p.html).toContain(`alt="" src="data:image/webp`);
+  expect(p.html).toContain(`${WORDMARK}</p>`); // the name as web/static/wordmark.svg draws it
+  expect(WORDMARK).toContain('role="img" aria-label="sheepdog" fill="currentColor"');
   expect(p.headers.get("X-Frame-Options")).toBe("DENY");
   expect(p.headers.get("Cache-Control")).toBe("no-store");
   expect(p.headers.get("Content-Security-Policy")).toBe("default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'");
@@ -490,7 +494,7 @@ each("a token or renewal of one computer fails at another", async () => {
 each("connecting again says so and replaces the old connection, also while that one renews", async () => {
   const old = await signIn();
   const p = await visit(await press());
-  expect(p.html).toMatch(/(Claude|Grok|Muse|ChatGPT Dots|Gemini) is connected already\. This replaces that connection\./);
+  expect(p.html).toMatch(/(Claude|Grok|Meta Muse|ChatGPT|Gemini) is connected already\. This replaces that connection\./);
   const held = hold("unwrapKey");
   const renewal = renew(old.refresh_token);
   await held.reached;

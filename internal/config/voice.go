@@ -2,6 +2,10 @@ package config
 
 // Voice is the voice's spoken half, as the operator meets it.
 type Voice struct {
+	// Enabled is false when the person chose to start without a voice (the
+	// setup's "No voice for now"): the daemon then runs as with --voice=off.
+	// A wanted voice whose key is missing is another state (setup mode).
+	Enabled bool `toml:"enabled"`
 	// Name is what the voice calls itself, substituted into
 	// prompts/assistant.md as {name} (default "Sheepdog").
 	Name string `toml:"name"`

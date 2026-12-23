@@ -20,10 +20,12 @@ const presets = [
 ];
 const byId = (id) => presets.find((p) => p.id === id);
 
-test('four cards in order, Custom last', () => {
-  assert.deepEqual(info.cards.map((c) => c.id), ['free', 'recommended', 'opus', 'custom']);
-  assert.match(info.cards[1].need, /Paid DeepSeek key/);
-  assert.match(info.cards[2].need, /Paid Anthropic key/);
+test('five cards in order: the one without a key first, Custom last', () => {
+  assert.deepEqual(info.cards.map((c) => c.id), ['none', 'free', 'recommended', 'opus', 'custom']);
+  assert.deepEqual(cardRadios(info, 'none'), { voice: 'none', orch: '' });
+  assert.deepEqual([dataUse(info, 'none', ''), summary(info, { voice: 'none' })], ['', '']);
+  assert.match(info.cards.find((c) => c.id === 'recommended').need, /Paid DeepSeek key/);
+  assert.match(info.cards.find((c) => c.id === 'opus').need, /Paid Anthropic key/);
 });
 
 test('a card maps to the voice and orchestrator radios; Custom to none', () => {
@@ -35,6 +37,7 @@ test('a card maps to the voice and orchestrator radios; Custom to none', () => {
 });
 
 test('the matching card for a saved setup, else Custom', () => {
+  assert.equal(cardFor(info, 'none', 'gemini'), 'none');
   assert.equal(cardFor(info, 'gemini', 'deepseek'), 'recommended');
   assert.equal(cardFor(info, 'gemini', 'anthropic'), 'opus');
   assert.equal(cardFor(info, 'gemini', 'gemini'), 'free');
@@ -51,7 +54,7 @@ test('nothing saved selects the free trial; a saved setup selects its card', () 
 });
 
 test('a card about one model is not selected over another', () => {
-  const sonnet = info.cards[2].model;
+  const sonnet = info.cards.find((c) => c.id === 'opus').model;
   assert.equal(initialChoice(info, 'gemini', 'anthropic', sonnet).card, 'opus');
   assert.equal(initialChoice(info, 'gemini', 'anthropic', 'claude-opus-5-5').card, 'custom');
 });

@@ -1,4 +1,5 @@
 // The few pages a person sees. Every value that is not ours goes through esc.
+import WORDMARK from "../../web/static/wordmark.svg";
 import { DOG, LOGO, STYLE } from "./look";
 
 export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
@@ -15,7 +16,7 @@ export function page(status: number, title: string, body: string, headers = new 
   return new Response(
     `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${title} · Sheepdog</title>
 <style>${STYLE}</style>
-<p class="mark">sheepdog</p><main>${top}<h1>${title}</h1>${body}</main></html>`,
+<p class="mark">${LOGO}${WORDMARK}</p><main>${top}<h1>${title}</h1>${body}</main></html>`,
     { status, headers },
   );
 }

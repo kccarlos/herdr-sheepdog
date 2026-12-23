@@ -127,6 +127,26 @@ func TestKeysSetUsage(t *testing.T) {
 	}
 }
 
+// After "No voice for now" a key turns on only the orchestrator that uses it:
+// keys set says who then reads the agents' text, or that it stays off.
+func TestKeysSetWithoutAVoice(t *testing.T) {
+	for provider, says := range map[string]string{
+		"gemini":   "The orchestrator is on: what you type and what your agents write goes to Gemini.",
+		"deepseek": "The orchestrator is off",
+	} {
+		t.Run(provider, func(t *testing.T) {
+			noOnboardKeys(t)
+			unsetEnv(t, "GEMINI_API_KEY", "DEEPSEEK_API_KEY") // saved keys load into this process
+			cfgPath, _, _ := lifeSetup(t, "[voice]\nenabled = false\n")
+			var out, errb strings.Builder
+			code := runKeys(context.Background(), []string{"set", provider, "--config", cfgPath, "--stdin", "--skip-validate"}, strings.NewReader("AIza-none-test\n"), &out, &errb)
+			if code != 0 || !strings.Contains(out.String(), "the voice stays off") || !strings.Contains(out.String(), says) {
+				t.Errorf("exit %d\n%s%s", code, out.String(), errb.String())
+			}
+		})
+	}
+}
+
 // With a daemon running under the login service, keys set restarts it so
 // it uses the key, through the service; --no-restart only says how.
 func TestKeysSetRestartsTheDaemon(t *testing.T) {

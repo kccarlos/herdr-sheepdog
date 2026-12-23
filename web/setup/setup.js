@@ -166,7 +166,7 @@ function buildForm(s) {
   saveNote();
 
   const { card, voice, orch } = initialChoice(s.start, voiceChoice(s.voice), savedPreset(s), s.orchestrator.model);
-  renderVoiceGrid(s, voice);
+  renderVoiceGrid(s, voice === 'none' ? 'gemini' : voice);
   renderGrid(s.presets, orch);
   rememberSaved(s, orch);
   renderVertex(s, voice, orch);
@@ -196,7 +196,8 @@ function renderRows() {
   // Talk to it stays for an account problem: the next session shows that it is over.
   $('talk-box').classList.toggle('hidden', first || !!s.voice.problem);
   $('talk').classList.toggle('primary', running && !open.models);
-  const n = talkNote(s.herdr, !!s.demo && !s.demo.running && (s.voice.status === 'connected' || s.keys.gemini));
+  setText($('talk'), s.voice.no_voice ? 'Open Sheepdog' : 'Talk to it');
+  const n = talkNote(s.herdr, !!s.demo && !s.demo.running && (s.voice.status === 'connected' || s.keys.gemini), s.voice.no_voice);
   setText($('talk-note'), n.line);
   $('demo-start').classList.toggle('hidden', !n.offer);
   // One Models form: first on the page, or in its row. Moved only when that changes.
@@ -444,7 +445,7 @@ function currentPreset() {
 function showFields() {
   const { voice, orch } = choices();
   const f = vertexFields(voice, orch);
-  const pn = panel(currentPreset(), $('openai-reuse').checked);
+  const pn = voice === 'none' ? {} : panel(currentPreset(), $('openai-reuse').checked);
   $('openai-field').classList.toggle('hidden', voice !== 'openai');
   $('gemini-field').classList.toggle('hidden', !f.geminiNeeded);
   $('gemini-role').textContent = voice !== 'gemini' ? 'for agents' : orch !== 'gemini' ? 'for voice' : '';
@@ -743,7 +744,7 @@ async function saveModels() {
   };
   btn.disabled = saving = true;
   renderRows();
-  $('models-msg').textContent = 'Checking the keys…';
+  $('models-msg').textContent = voice === 'none' ? 'Saving…' : 'Checking the keys…';
   const old = state.boot;
   const r = await api('keys', body).catch((e) => ({ error: String(e) }));
   if (!r.ok) {
@@ -771,11 +772,11 @@ async function saveModels() {
     return;
   }
   clearKeys();
-  $('models-msg').textContent = 'Saved. Restarting sheepdog with your keys…';
+  $('models-msg').textContent = voice === 'none' ? 'Saved. Restarting Sheepdog…' : 'Saved. Restarting sheepdog with your keys…';
   const reloaded = await waitForReload(old, 20000);
   if (!reloaded) { btn.disabled = saving = false; renderRows(); $('models-msg').textContent = 'Saved, but sheepdog did not come back yet. Run `sheepdog status` in a terminal.'; return; }
   // The voice connects in the background: give it a few seconds.
-  for (let i = 0; i < 16 && state.voice.status !== 'connected' && !state.voice.problem; i++) {
+  for (let i = 0; i < 16 && state.voice.status !== 'connected' && !state.voice.problem && !state.voice.no_voice; i++) {
     await new Promise((res) => setTimeout(res, 500));
     await loadState();
   }

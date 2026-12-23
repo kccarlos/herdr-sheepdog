@@ -6,6 +6,8 @@ compatibility_date = "2026-09-01"
 compatibility_flags = ["global_fetch_strictly_public"]
 workers_dev = true
 preview_urls = false
+# The pages draw the name from web/static/wordmark.svg, taken in as text.
+rules = [{ type = "Text", globs = ["**/*.svg"], fallthrough = true }]
 
 [vars]
 # The only host name to answer on. Until it is set, everything is refused. It

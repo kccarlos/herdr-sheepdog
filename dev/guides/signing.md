@@ -26,10 +26,11 @@ keeps the prompt on that address.
 
 Signing runs in GitHub Actions, in `.github/workflows/release.yml`, since
 the repository went public (macOS runner minutes are free on public
-repositories). Pushing a `v*` tag runs three jobs:
+repositories). Pushing a `v*` tag releases in these jobs (the checks before
+them are in [release.md](release.md#what-the-v-tag-does)):
 
 ```
-release (ubuntu)                 build darwin/arm64 + linux/amd64 + linux/arm64, create the GitHub Release
+release (ubuntu)                 create the GitHub Release: darwin/arm64 + linux/amd64 + linux/arm64
    │                              (darwin tarball unsigned for now)
    ▼  ── the maintainer approves the `release` environment ──
 sign-macos (GitHub-hosted xcode-27, environment: release)
@@ -48,8 +49,8 @@ homebrew (GitHub-hosted ubuntu-latest, environment: release)
                                   brew install kccarlos/tap/sheepdog (Linux smoke test)
 ```
 
-1. **release** cross-builds both binaries with `CGO_ENABLED=0` and
-   publishes the Release with both tarballs and `checksums.txt`.
+1. **release** publishes the tarballs (cross-built with `CGO_ENABLED=0`) and
+   `checksums.txt`.
 2. **sign-macos** waits for the maintainer to approve the `release`
    environment (Actions ▸ the run ▸ Review deployments). It imports the
    Developer ID certificate into a throwaway keychain with a random

@@ -1,16 +1,17 @@
 # Quick start
 
-**From nothing to your first spoken answer from your agents, in about ten minutes.**
+**From nothing to answering your agents, by click or by voice, in about ten minutes.**
 
 Needs: a Mac with Apple silicon, or Linux on x86-64 or ARM64; herdr, with a
 coding agent running in it
-([which agents work](#which-agents-work)); a microphone (in a browser, the iPhone app or
-Sheepdog.app); and one API key for the voice. A free Gemini key from
-<https://aistudio.google.com/apikey> is enough to try it; for daily use, add a DeepSeek or Anthropic key
+([which agents work](#which-agents-work)). No key is needed to see your agents and
+answer them with a click. To talk to them, now or later, you also need a microphone (in a
+browser, the iPhone app or Sheepdog.app) and an API key. A free Gemini key from
+<https://aistudio.google.com/apikey> is enough to try the voice; for daily use, add a DeepSeek or Anthropic key
 ([Models](models.md#starting-points-on-the-setup-page)).
 
-There are two ways in. Both end in the same place: you ask "what are my agents
-doing?" and hear the answer.
+There are two ways in. Both end in the same place: you see what your agents are
+doing and answer them, and with a voice you can just ask.
 
 | | How | Best when |
 |---|---|---|
@@ -77,16 +78,18 @@ Homebrew, a server over SSH and the other ways are in [install.md](install.md).
 
 `sheepdog setup` starts Sheepdog, tells you which herdr it found, and opens
 the setup page at `http://127.0.0.1:7777/setup`. The first time it asks one
-question, "How do you want to use Sheepdog?" To try it with one free Gemini
-key, keep **Free trial** (Google may use what you send:
+question, "How do you want to use Sheepdog?" To start without a key, keep
+**No voice for now** and press **Start**. To try the voice with one free Gemini
+key, choose **Free trial** (Google may use what you send:
 [what that means](privacy.md#what-goes-to-which-provider)). Paste the key: it
 is checked on the spot ("key accepted"). Then press **Start**; nothing is saved
 if a key fails.
 
-After that the page says "Sheepdog is running". **Talk to it** opens the voice
-page in your browser, and five rows hold the rest:
+After that the page says "Sheepdog is running". **Talk to it** (**Open Sheepdog**
+without a voice) opens the voice page in your browser, and five rows hold the rest:
 
-- **Models.** What you use and what it costs. **Change** opens the choices again.
+- **Models.** What you use and what it costs. **Change** opens the choices again:
+  this is where you add a voice later.
 - **Phone.** Optional. **Turn on**, then scan the code with the iPhone app
   ([phone.md](phone.md#pair)).
 - **AI personal assistants.** Optional. **Show** says how to add Sheepdog to
@@ -112,7 +115,10 @@ In herdr, start a coding agent in a pane (`claude`, `codex` or `agy`), never
 with a flag that approves everything ([safety.md](safety.md)). Sheepdog follows
 it by itself.
 
-Now connect: press **Talk** on the web page (`sheepdog open`) and allow the microphone, tap
+Without a voice, open the page (`sheepdog open`) or the iPhone app: when an agent asks
+something, its question shows there, and you click the answer.
+
+With a voice, connect: press **Talk** on the web page (`sheepdog open`) and allow the microphone, tap
 the orb in the iPhone app, or press **Talk** in the Mac panel. Then say "What are my agents doing?"
 
 | iPhone | Web |
@@ -150,7 +156,7 @@ next free one), and is safe next to a running Sheepdog. Ctrl-C ends it.
 |---|---|
 | The setup page does not open | Open the address `sheepdog setup` printed. |
 | "rejected the key" | Copy the whole key again from AI Studio. Nothing was saved. |
-| The voice page says "There is no voice key yet" | Run `sheepdog setup` and save a key. |
+| The voice page says "There is no voice key yet" | Run `sheepdog setup` and save a key, or choose **No voice for now**. |
 | No microphone prompt, or "blocked" | Allow your browser under System Settings, Privacy & Security, Microphone ([browser.md](browser.md#if-it-does-not-work)). |
 | Your agents do not show up | Check that herdr is running, then run `sheepdog doctor`. |
 | Anything else | `sheepdog doctor`, then [troubleshooting.md](troubleshooting.md). |

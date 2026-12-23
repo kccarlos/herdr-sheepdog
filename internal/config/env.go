@@ -44,7 +44,7 @@ func applyCompatEnv(cfg *Config, lookup func(string) (string, bool)) {
 //	SHEEPDOG_SUPERVISOR_PROMISE_TTL_S, SHEEPDOG_SUPERVISOR_CANCEL_WINDOW_S,
 //	SHEEPDOG_SUPERVISOR_REPROMPT_POLL_S, SHEEPDOG_SUPERVISOR_REPEAT_WINDOW_S,
 //	SHEEPDOG_SUPERVISOR_AUTHORISE_WINDOW_S,
-//	SHEEPDOG_VOICE_NAME, SHEEPDOG_VOICE_PROVIDER, OPENAI_API_KEY,
+//	SHEEPDOG_VOICE_NAME, SHEEPDOG_VOICE_ENABLED, SHEEPDOG_VOICE_PROVIDER, OPENAI_API_KEY,
 //	SHEEPDOG_VOICE_OPENAI_MODEL, SHEEPDOG_VOICE_OPENAI_VOICE,
 //	SHEEPDOG_VOICE_OPENAI_IDLE_CLOSE_S,
 //	SHEEPDOG_GEMINI_START_SENSITIVITY, SHEEPDOG_GEMINI_END_SENSITIVITY,
@@ -272,6 +272,13 @@ func applyEnv(cfg *Config, lookup func(string) (string, bool)) error {
 // OPENAI_API_KEY, like the other provider keys), the [gemini]
 // sensitivities and backend, and [gemini.vertex] (VERTEX_*).
 func applyVoiceEnv(cfg *Config, lookup func(string) (string, bool)) error {
+	if v, ok := lookup("SHEEPDOG_VOICE_ENABLED"); ok {
+		b, err := strconv.ParseBool(v)
+		if err != nil {
+			return fmt.Errorf("config: SHEEPDOG_VOICE_ENABLED=%q: want true or false", v)
+		}
+		cfg.Voice.Enabled = b
+	}
 	if v, ok := lookup("SHEEPDOG_VOICE_PROVIDER"); ok {
 		cfg.Voice.Provider = strings.ToLower(strings.TrimSpace(v))
 	}

@@ -2,7 +2,7 @@
 
 **See your agents, answer them and talk to them from a web page, on any computer or phone with a browser.**
 
-Needs: Sheepdog running with a voice key saved
+Needs: Sheepdog running, and to talk, a voice key saved
 ([quick-start.md](quick-start.md)), a browser with a microphone, and, from
 another device, phone access turned on and the browser paired.
 

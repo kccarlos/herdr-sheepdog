@@ -94,7 +94,11 @@ func (s *Server) handleVoiceProviders(w http.ResponseWriter, r *http.Request) {
 // running and nothing is kept).
 func (s *Server) handleSetVoiceProvider(w http.ResponseWriter, r *http.Request) {
 	if s.deps.VoiceSwitch == nil {
-		writeError(w, http.StatusServiceUnavailable, "the voice is off (--voice=off)")
+		msg := "the voice is off (--voice=off)"
+		if s.deps.NoVoice {
+			msg = "no voice is set up; run sheepdog setup on the computer to add one"
+		}
+		writeError(w, http.StatusServiceUnavailable, msg)
 		return
 	}
 	var req SetVoiceProviderRequest

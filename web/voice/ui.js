@@ -2,9 +2,10 @@
 // state and draws; the call, the sign-in and the answers stay in app.js, so
 // the test page (?dev=1) uses the same ones.
 
+import { createAddVoice } from './addvoice.js';
 import { createAgent } from './agent.js';
 import { askerOf, openQuestions, summaryOf } from './approvals.js';
-import { callView, clock, conversationRows, nameOf, nextSteps } from './model.js';
+import { callView, clock, conversationRows, nameOf, nextSteps, nobodyAnswers } from './model.js';
 import { onThisComputer } from './pairing.js';
 import { conversationList, demoNote, nowList, otherQuestions, put, questionCard } from './screens.js';
 
@@ -20,9 +21,11 @@ const decoded = (s) => { try { return decodeURIComponent(s); } catch (_) { retur
 // microphone. The setup page opens only on the computer itself.
 export function noVoice(state, told = false) { // told: the daemon said so just now, before the state did
   const v = state.appState?.voice, on = state.host || 'your computer';
+  const setup = () => (onThisComputer(location.href) ? `Add one at ${location.origin}/setup` : `Open Setup on ${on} to add one`);
+  if (v?.no_voice) return `You chose no voice for now. ${setup()}.`;
   if (v?.mode === 'off') return `The voice is off on ${on}. Typing works.`;
   if (!told && !(v ? v.setup_needed : state.voiceReason === 'setup_needed')) return '';
-  return `There is no voice key yet. ${onThisComputer(location.href) ? `Add one at ${location.origin}/setup` : `Open Setup on ${on} to add one`}. Typing works.`;
+  return `There is no voice key yet. ${setup()}. Typing works.`;
 }
 
 // iOS fetches the Home Screen icon by itself and refuses our own certificate,
@@ -57,6 +60,7 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry, pl
   const drafts = {}; // and the others', so that none reach the wrong one
   const agent = createAgent({ state, read, act, note, showError, files, go, repaint: () => paint(), leave: () => go('now', { focus: true }), arrived });
 
+  const addVoice = createAddVoice();
   let instead = ''; // the page that takes the place of the one the browser goes back to
   /** trail: the pages back leads to, the first one first. */
   const keep = (to, trail, push) => history[push ? 'pushState' : 'replaceState']({ trail, up: trail.at(-1) }, '', location.pathname + location.search + (to === 'now' ? '' : '#' + to));
@@ -218,14 +222,13 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry, pl
     if (drawn !== seen) { seen = drawn; seenAt = performance.now(); }
     if (inCard && !$('approvals').contains(document.activeElement)) $(view + '-title').focus({ preventScroll: true });
     $('demo').hidden = !app?.demo;
-    $('app-main').classList.toggle('demo', Boolean(app?.demo));
     put($('demo'), () => demoNote(app));
     let read = [];
-    put($('msgs'), () => conversationList(read = rows(), { thinking: waiting() && !speaking() && !state.offline && !read.some((r) => r.late), older: Boolean(state.older), steps: state.offline ? [] : nextSteps(state.items, liveLines(), state.activity), demo: Boolean(app?.demo) }));
+    put($('msgs'), () => conversationList(read = rows(), { thinking: waiting() && !speaking() && !state.offline && !read.some((r) => r.late), older: Boolean(state.older), steps: state.offline || nobodyAnswers(app) ? [] : nextSteps(state.items, liveLines(), state.activity), nobody: nobodyAnswers(app) }));
     toEnd();
     const fresh = put($('rest'), () => {
       read = read.length ? read : rows();
-      return state.offline && !app ? '' : nowList({ app, host: state.host || undefined, local: !$('settings-link').hidden, asked: all.map((c) => c.pending), last: read.filter((r) => r.k !== 'day').at(-1), others: (wide.matches ? otherQuestions(list.filter((c) => c.phase === 'open')) : '') + (plans()?.rows() || ''), on: agent.id() }) + (plans()?.invite() || '');
+      return state.offline && !app ? '' : nowList({ app, host: state.host || undefined, local: !$('settings-link').hidden, asked: all.map((c) => c.pending), last: read.filter((r) => r.k !== 'day').at(-1), others: (wide.matches ? otherQuestions(list.filter((c) => c.phase === 'open')) : '') + (plans()?.rows() || ''), on: agent.id() }) + addVoice.line(app, all, { local: !$('settings-link').hidden, host: state.host || 'your computer' }) + (plans()?.invite() || '');
     });
     factory.paint();
     settings.paint();
@@ -251,12 +254,14 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry, pl
       $(id + '-n').textContent = n || '';
       $(id).setAttribute('aria-label', n ? `Back, ${n === 1 ? '1 question waits' : n + ' questions wait'}` : 'Back');
     }
-    const typed = $('text-input').value.trim() !== '';
+    const typed = $('text-input').value.trim() !== '', noVoice = state.appState?.voice?.mode === 'off';
     const to = agent.agent();
     const asks = aim ? 'Tell ' + (to ? nameOf(to) : 'the agent') : 'Ask Sheepdog';
     $('text-input').placeholder = state.offline ? 'Waiting for ' + host : asks;
     $('text-input').setAttribute('aria-label', asks);
-    $('btn-connect').hidden = !state.userDisconnected || typed || strip() !== null || Boolean(state.appState?.demo);
+    $('btn-connect').hidden = !state.userDisconnected || typed || strip() !== null || noVoice;
+    $('app-main').classList.toggle('voiceless', noVoice); // no T and M among the keys
+    $('app-main').classList.toggle('nobody', (!aim || Boolean(state.appState?.demo)) && nobodyAnswers(state.appState)); // a real agent still takes words
     $('btn-connect').disabled = $('btn-text').disabled = state.offline;
     if (aim && !to) $('btn-text').disabled = true; // it is gone
     $('send-off').hidden = !state.offline;
@@ -302,6 +307,11 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry, pl
     agent.tick();
   }
 
+  $('rest').addEventListener('click', (e) => {
+    if (!e.target.closest('[data-addvoice]')) return;
+    addVoice.end();
+    setTimeout(paint, 0); // after the link has opened
+  });
   function lift(ms) {
     clearTimeout(lifting);
     lifting = setTimeout(() => { down = false; if (late) { late = false; paint(); } }, ms);

@@ -263,6 +263,7 @@ func (a *App) wire() error {
 		Panel:         opts.Panel,
 		HerdrMode:     opts.Herdr,
 		VoiceMode:     opts.Voice,
+		NoVoice:       opts.Voice == VoiceOff && !cfg.Voice.Enabled,
 
 		SystemPrompt:   func() string { s, _ := gemini.SystemPrompt(gcfg); return s },
 		Aliases:        gcfg.Aliases,

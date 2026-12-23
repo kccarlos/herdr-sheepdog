@@ -21,6 +21,7 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/daemon"
 	"github.com/kccarlos/herdr-sheepdog/internal/eventlog"
 	"github.com/kccarlos/herdr-sheepdog/internal/logging"
+	"github.com/kccarlos/herdr-sheepdog/internal/onboard"
 	"github.com/kccarlos/herdr-sheepdog/internal/redact"
 	"github.com/kccarlos/herdr-sheepdog/internal/service"
 	"github.com/kccarlos/herdr-sheepdog/internal/update"
@@ -312,7 +313,11 @@ func runServe(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 		}
 		cur.Store(a)
 		if run == 0 {
-			recordEnvFile(cfg.DataDir, loadedEnv, !a.SetupNeeded(), stderr)
+			// Without an env file only a key or a choice in the environment
+			// counts: --voice=off needs neither.
+			if loadedEnv != "" || !onboard.NewInstall(cfg, nil, o.configPath) {
+				recordEnvFile(cfg.DataDir, loadedEnv, !a.SetupNeeded(), stderr)
+			}
 		}
 		if serveBuilt != nil {
 			serveBuilt(a)
@@ -433,15 +438,16 @@ func runServe(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 
 // recordEnvFile saves which env file this run loaded (daemon.EnvRecord)
 // and says plainly when the previous run had its keys from a file this
-// run did not load. Only paths are written or logged, never values.
+// run did not load. Keys from the environment, as sheepdog start passes them,
+// are recorded without a path. Only paths are written or logged, never values.
 func recordEnvFile(dataDir, loaded string, haveKeys bool, stderr io.Writer) {
 	prev := daemon.ReadEnvRecord(dataDir)
-	if prev.HadKeys && !haveKeys && prev.Path != loaded {
+	if prev.HadKeys && !haveKeys && prev.Path != "" && prev.Path != loaded {
 		fprintf(stderr, "sheepdog: the previous run had its keys from %s, which this run did not load (%s): the daemon is in setup mode. Pass --env-file %s, or copy that file to %s (chmod 600)\n",
 			prev.Path, envFileProblem(prev.Path), prev.Path, config.DefaultEnvPath())
 	}
-	if loaded == "" || (!haveKeys && prev.HadKeys && prev.Path != loaded) {
-		return // keep the record of the file that had the keys
+	if loaded == "" && (!haveKeys || prev.HadKeys) || (!haveKeys && prev.HadKeys && prev.Path != loaded) {
+		return // keep the record of the run that had the keys
 	}
 	if err := daemon.WriteEnvRecord(dataDir, daemon.EnvRecord{Path: loaded, HadKeys: haveKeys, At: time.Now().UTC()}); err != nil {
 		fprintf(stderr, "sheepdog: could not record the env file: %v\n", err)

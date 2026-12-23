@@ -260,6 +260,14 @@ jobs:
       # The release build: one tarball per target and checksums.txt.
       - if: needs.changes.outputs.code == 'true' && matrix.goos == 'linux' && matrix.goarch == 'amd64'
         run: sh scripts/release-build_test.sh
+      # release.yml's newcomer check on this commit, so that a change that
+      # breaks it fails here and not after the tags are pushed.
+      - if: needs.changes.outputs.code == 'true' && matrix.goos == 'linux' && matrix.goarch == 'amd64'
+        name: A newcomer's path, without any key
+        timeout-minutes: 7
+        run: |
+          scripts/release-build.sh v0.0.0-ci "$RUNNER_TEMP/newcomer-release"
+          sh scripts/newcomer.sh "$RUNNER_TEMP/newcomer-release"
       # The command the nightly's real-agent check starts each agent with.
       - if: needs.changes.outputs.code == 'true' && matrix.goos == 'linux' && matrix.goarch == 'amd64'
         run: sh scripts/e2e/real-agent_test.sh

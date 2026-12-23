@@ -17,11 +17,13 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/kccarlos/herdr-sheepdog/internal/app"
 	"github.com/kccarlos/herdr-sheepdog/internal/brain"
 	"github.com/kccarlos/herdr-sheepdog/internal/config"
 	"github.com/kccarlos/herdr-sheepdog/internal/daemon"
 	"github.com/kccarlos/herdr-sheepdog/internal/onboard"
 	"github.com/kccarlos/herdr-sheepdog/internal/service"
+	"github.com/kccarlos/herdr-sheepdog/internal/web"
 )
 
 // initPresets are the orchestrator presets init offers (tests point the
@@ -32,7 +34,8 @@ func printInitUsage(w io.Writer) {
 	fprintln(w, "usage: sheepdog init [flags]")
 	fprintln(w, "")
 	fprintln(w, "Sets sheepdog up in the terminal, with the same choices as the setup page:")
-	fprintln(w, "a starting point (Free trial, DeepSeek, Claude Sonnet 5.6 or Custom),")
+	fprintln(w, "a starting point (No voice for now, Free trial, DeepSeek, Claude Sonnet 5.6 or")
+	fprintln(w, "Custom),")
 	fprintln(w, "the voice (Gemini Live on AI Studio or Vertex AI, or GPT-Live) with its model")
 	fprintln(w, "and voice, and the orchestrator (a preset: Anthropic, Gemini, DeepSeek, Vertex")
 	fprintln(w, "AI, OpenRouter, OpenAI, Ollama, LM Studio or any OpenAI-compatible URL) with")
@@ -46,8 +49,9 @@ func printInitUsage(w io.Writer) {
 	fprintln(w, "  --non-interactive      ask nothing: keys come from the environment (GEMINI_API_KEY,")
 	fprintln(w, "                         ANTHROPIC_API_KEY, DEEPSEEK_API_KEY, OPENAI_API_KEY, VERTEX_API_KEY,")
 	fprintln(w, "                         OPENROUTER_API_KEY, OPENAI_ORCH_API_KEY, --compat-key-env) or are kept")
-	fprintln(w, "                         from the env file; without choices below: the free trial")
-	fprintln(w, "  --card ID              starting point: free | recommended | opus | custom")
+	fprintln(w, "                         from the env file; without choices below: the free trial, or")
+	fprintln(w, "                         no voice when nothing is chosen and there is no key yet")
+	fprintln(w, "  --card ID              starting point: none (no voice, no key) | free | recommended | opus | custom")
 	fprintln(w, "  --voice ID             gemini (AI Studio) | vertex | openai (GPT-Live)")
 	fprintln(w, "  --voice-model ID       the voice's Live model (default: the configured one)")
 	fprintln(w, "  --voice-name NAME      the voice (default: the configured one)")
@@ -279,6 +283,7 @@ type initFlow struct {
 	presets   []onboard.Preset
 	existing  map[string]string // the env file as read
 	cur       config.Config     // what the config says today
+	noVoice   bool              // the voice is off, or nothing is chosen yet
 	cardModel string            // the model the chosen card is about ("": any)
 	keys      map[string]string // env variable -> a key to write
 	have      map[string]string // env variable -> every key known this run (typed or saved)
@@ -300,11 +305,17 @@ func initRun(ctx context.Context, o initOptions, in *prompter, out io.Writer) er
 	if err != nil {
 		return fmt.Errorf("read %s: %w", o.envPath, err)
 	}
+	// What the daemon would read today, also the keys and choices only in the
+	// environment. When it cannot, nothing is written.
+	seen, err := config.LoadSaved(o.configPath, existing)
+	if err != nil {
+		return fmt.Errorf("nothing was saved: %w", err)
+	}
 	// What the config says today (the herdr socket, an existing token).
 	cur := config.Default()
 	if !newConfig {
-		if c, err := config.Load(o.configPath); err == nil {
-			cur = c
+		if cur, err = config.Load(o.configPath); err != nil {
+			return fmt.Errorf("nothing was saved: %w", err)
 		}
 	}
 	// The env file overrides the config, as it does for the daemon.
@@ -315,7 +326,8 @@ func initRun(ctx context.Context, o initOptions, in *prompter, out io.Writer) er
 		}
 	}
 	cur.Brain.Model = onboard.OrDefault(existing["SHEEPDOG_BRAIN_MODEL"], cur.Brain.Model)
-	f := &initFlow{ctx: ctx, o: o, in: in, out: out, ep: onboardEndpoints(), presets: initPresets(), existing: existing, cur: cur,
+	cur.Voice.Enabled = seen.Voice.Enabled
+	f := &initFlow{noVoice: !cur.Voice.Enabled || newInstall(ctx, seen, existing, o.configPath), ctx: ctx, o: o, in: in, out: out, ep: onboardEndpoints(), presets: initPresets(), existing: existing, cur: cur,
 		keys: map[string]string{}, have: map[string]string{}}
 	f.ep = onboard.AnthropicEndpoints(f.ep, cur)
 
@@ -335,12 +347,14 @@ func initRun(ctx context.Context, o initOptions, in *prompter, out io.Writer) er
 		return err
 	}
 	f.cardModel = card.Model
-	voice, err := f.voiceStep(card)
-	if err != nil {
-		return err
-	}
-	if _, err := f.orchestratorStep(card, voice); err != nil {
-		return err
+	voice := card.Voice
+	if voice != onboard.VoiceNone {
+		if voice, err = f.voiceStep(card); err != nil {
+			return err
+		}
+		if _, err := f.orchestratorStep(card, voice); err != nil {
+			return err
+		}
 	}
 
 	f.input.Voice = voice
@@ -351,8 +365,10 @@ func initRun(ctx context.Context, o initOptions, in *prompter, out io.Writer) er
 	if ch.Compat != nil && !ch.IsPreset && o.compat.APIKeyEnv != "" {
 		ch.Compat.APIKeyEnv = o.compat.APIKeyEnv
 	}
-	fprintln(out, "")
-	fprintln(out, "Summary: "+f.summary(ch))
+	if voice != onboard.VoiceNone {
+		fprintln(out, "")
+		fprintln(out, "Summary: "+f.summary(ch))
+	}
 
 	set := map[string]string{}
 	for k, v := range f.keys {
@@ -386,10 +402,49 @@ func initRun(ctx context.Context, o initOptions, in *prompter, out io.Writer) er
 	if !o.fromSetup {
 		fprintf(out, "sheepdog init: next: sheepdog doctor%[1]s, then sheepdog start%[1]s, and open http://127.0.0.1:%[2]d/voice (sheepdog open%[1]s)\n", pathFlags(o.configPath, o.envPath), cur.Web.Port)
 	}
+	if voice == onboard.VoiceNone {
+		if !f.noVoice {
+			fprintln(out, "sheepdog init: this turns the voice off. The keys and models you saved stay.")
+		}
+		if line, on := orchestratorNow(seen); on || !f.noVoice {
+			fprintln(out, "sheepdog init: "+line)
+		}
+		fprintln(out, "sheepdog init: to add a voice later, run sheepdog setup again.")
+	}
 	if f.preset.ID == brain.ProviderGemini {
 		fprintln(out, "sheepdog init: "+onboard.TrialLine+": run sheepdog setup again.")
 	}
 	return nil
+}
+
+// newInstall is onboard.NewInstall for a command, which cannot see the keys a
+// running daemon has from the shell that started it: with a voice or an
+// orchestrator there, or no answer, it is no new install.
+func newInstall(ctx context.Context, cfg config.Config, saved map[string]string, configPath string) bool {
+	if !onboard.NewInstall(cfg, saved, configPath) {
+		return false
+	}
+	info, _, running := (&lifecycle{cfg: cfg}).running(ctx)
+	if !running {
+		return true
+	}
+	var st web.StateResponse
+	err := getJSON(ctx, info.URL, "/api/state", &st)
+	return err == nil && st.Brain == nil && (st.Voice.Mode == app.VoiceOff || st.Voice.SetupNeeded)
+}
+
+// orchestratorNow says, for someone without a voice, whether the orchestrator
+// is on with cfg, and who then reads the agents' text.
+func orchestratorNow(cfg config.Config) (line string, on bool) {
+	if !onboard.OrchestratorReady(cfg) {
+		return "The orchestrator is off: it has no key here.", false
+	}
+	id, _ := onboard.PresetOf(initPresets(), cfg, cfg.Brain.Provider)
+	name := cfg.Brain.Provider
+	if p, ok := onboard.PresetByID(initPresets(), id); ok && id != onboard.PresetOther {
+		name = p.Label
+	}
+	return "The orchestrator is on: what you type and what your agents write goes to " + name + ".", true
 }
 
 // noHerdr reports whether this computer has no herdr at all: none is installed
@@ -403,8 +458,12 @@ func noHerdr(cfg config.Config) bool {
 	return !onboard.Detect(cfg, setupEnvironmentProbe(), setupPanel).HerdrApp && onboard.CheckHerdr(cfg.Herdr).Status != onboard.OK
 }
 
-// savedVoice is the voice card the saved setup uses.
+// savedVoice is the voice card the saved setup uses: none when the voice is
+// off or nothing is chosen yet.
 func (f *initFlow) savedVoice() string {
+	if f.noVoice {
+		return onboard.VoiceNone
+	}
 	provider := onboard.OrDefault(f.existing["SHEEPDOG_VOICE_PROVIDER"], onboard.OrDefault(f.cur.Voice.Provider, onboard.VoiceGemini))
 	backend := onboard.OrDefault(f.existing["SHEEPDOG_GEMINI_BACKEND"], f.cur.Gemini.Backend)
 	switch {
@@ -429,15 +488,15 @@ func (f *initFlow) hasPreset(id string) bool {
 
 // startingPoint asks for the card. With --card it is that card;
 // with --voice or --orchestrator it is Custom; non-interactive with no
-// choice at all it is the free trial (what init always did);
+// choice at all it is the free trial, or no voice where savedVoice says so;
 // otherwise the default is the setup page's: the card that matches the
-// saved setup, which on a fresh install is the free trial.
+// saved setup, which on a new install is no voice.
 func (f *initFlow) startingPoint() (onboard.StartCard, error) {
 	cards := onboard.StartCards()
 	if f.o.card != "" {
 		c, ok := onboard.CardByID(f.o.card)
 		if !ok {
-			return c, fmt.Errorf("--card %q: want free, recommended, opus or custom", f.o.card)
+			return c, fmt.Errorf("--card %q: want none, free, recommended, opus or custom", f.o.card)
 		}
 		if c.Orch != "" && !f.hasPreset(c.Orch) {
 			return c, fmt.Errorf("--card %s needs the %s preset", c.ID, c.Orch)
@@ -450,6 +509,9 @@ func (f *initFlow) startingPoint() (onboard.StartCard, error) {
 	}
 	if f.in.nonInteractive {
 		c, _ := onboard.CardByID(onboard.CardFree)
+		if f.savedVoice() == onboard.VoiceNone {
+			c, _ = onboard.CardByID(onboard.CardNone)
+		}
 		return f.announce(c), nil
 	}
 	init := onboard.InitialChoice(f.savedVoice(), f.savedOrch(), f.cur.Brain.Model)
@@ -471,7 +533,9 @@ func (f *initFlow) startingPoint() (onboard.StartCard, error) {
 
 // announce says what a card picks (Custom picks nothing).
 func (f *initFlow) announce(c onboard.StartCard) onboard.StartCard {
-	if c.Voice != "" {
+	if c.Voice == onboard.VoiceNone {
+		fprintf(f.out, "Starting point: %s. %s\n", c.Label, c.Short)
+	} else if c.Voice != "" {
 		p, _ := onboard.PresetByID(f.presets, c.Orch)
 		fprintf(f.out, "Starting point: %s (voice: %s, orchestrator: %s)\n", c.Label, voiceLabel(c.Voice), p.Label)
 		f.sayUse(c.Voice, c.Orch)

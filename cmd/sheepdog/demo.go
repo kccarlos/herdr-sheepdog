@@ -113,7 +113,7 @@ func runDemo(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		fprintln(stdout, "  Three scripted workers (docs, tests, refactor) start moving once you connect:")
 		fprintln(stdout, "  listen for the news, answer the approval, ask \"what's going on?\".")
 	} else {
-		fprintf(stdout, "sheepdog demo is running without a voice key: the voice is off (data in %s).\n\n", dir)
+		fprintf(stdout, "sheepdog demo is running without a voice (data in %s).\n\n", dir)
 		begin := "start working when it opens"
 		if *startNow {
 			begin = "are working"
@@ -214,12 +214,12 @@ func (r *demoRun) Close() {
 	r.d.Close()
 }
 
-// hasVoiceKey says whether the demo can talk: the voice needs a Gemini key
-// (AI Studio) unless it runs on Vertex or GPT-Live with their own
-// credentials.
+// hasVoiceKey says whether the demo can talk: the person did not choose "No
+// voice for now", and the voice has its Gemini key (AI Studio) unless it runs
+// on Vertex or GPT-Live with their own credentials.
 func hasVoiceKey(cfg config.Config) bool {
-	return cfg.Voice.Provider == "openai" && cfg.Voice.OpenAI.APIKey != "" ||
-		cfg.Gemini.Backend == "vertex" || cfg.Gemini.APIKey != ""
+	return cfg.Voice.Enabled && (cfg.Voice.Provider == "openai" && cfg.Voice.OpenAI.APIKey != "" ||
+		cfg.Gemini.Backend == "vertex" || cfg.Gemini.APIKey != "")
 }
 
 // demoPorts returns the candidate ports for a demo when --port is not set.

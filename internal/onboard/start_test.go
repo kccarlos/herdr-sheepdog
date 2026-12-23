@@ -12,6 +12,7 @@ import (
 
 	"github.com/kccarlos/herdr-sheepdog/internal/brain"
 	"github.com/kccarlos/herdr-sheepdog/internal/config"
+	"github.com/kccarlos/herdr-sheepdog/internal/daemon"
 )
 
 var updateFixture = flag.Bool("update", false, "rewrite web/setup/start.fixture.json")
@@ -69,12 +70,12 @@ func TestSummaryCases(t *testing.T) {
 	}
 }
 
-// The free card comes first and is called a trial; DeepSeek and Claude follow
+// No voice comes first and needs no key; the free card is called a trial; DeepSeek and Claude follow
 // as equals, with the same kind of facts; every card stays short; and only a
 // model we measured carries a cost per question (docs/models.md).
 // The page's dataUse (web/setup/start.test.mjs) says the same.
 func TestDataUse(t *testing.T) {
-	cards := StartCards()
+	cards := StartCards()[1:] // without "no voice"
 	for _, c := range [][3]string{
 		{VoiceGemini, "gemini", cards[0].Use}, {VoiceOpenAI, "gemini", cards[0].Use}, {VoiceGemini, "deepseek", cards[1].Use}, {VoiceGemini, "ollama", cards[2].Use},
 		{VoiceOpenAI, "deepseek", "DeepSeek may train on what it reads, unless you opt out by email."}, {VoiceOpenAI, "anthropic", ""},
@@ -87,8 +88,12 @@ func TestDataUse(t *testing.T) {
 
 func TestCardWords(t *testing.T) {
 	cards := StartCards()
+	if c := cards[0]; c.ID != CardNone || c.Need != "" || c.Use != "" || c.Price != "no key" {
+		t.Errorf("first card = %+v, want the one that needs no key", c)
+	}
+	cards = cards[1:]
 	if cards[0].ID != CardFree || cards[0].Label != "Free trial" || !strings.Contains(cards[0].Note, "not for daily or confidential work") {
-		t.Errorf("first card = %+v", cards[0])
+		t.Errorf("first card with a voice = %+v", cards[0])
 	}
 	facts := regexp.MustCompile(`^For daily use\. \w+ \$\d per 100 questions\. Company in [\w ]+\.$`)
 	for i, id := range []string{CardRecommended, CardOpus} {
@@ -99,7 +104,7 @@ func TestCardWords(t *testing.T) {
 	}
 	measured := map[string]bool{"deepseek-flash": true, "claude-sonnet-5-6": true}
 	notes := map[string]string{}
-	for _, c := range cards {
+	for _, c := range StartCards() {
 		notes["card "+c.ID] = c.Orch + "|" + c.Note
 		notes["choice "+c.ID] = c.Orch + "|" + c.Short + " " + c.Price
 		if c.Need != "" && !strings.Contains(strings.ToLower(c.Note), c.Price) {
@@ -130,18 +135,18 @@ func TestCardsAndInitialChoice(t *testing.T) {
 	for _, c := range StartCards() {
 		ids = append(ids, c.ID)
 	}
-	if len(ids) != 4 || ids[0] != "free" || ids[3] != "custom" {
+	if len(ids) != 5 || ids[0] != "none" || ids[4] != "custom" {
 		t.Errorf("cards = %v", ids)
 	}
 	for _, tc := range []struct{ v, o, want string }{
 		{"gemini", "deepseek", "recommended"}, {"gemini", "anthropic", "opus"}, {"gemini", "gemini", "free"},
-		{"openai", "anthropic", "custom"}, {"vertex", "vertex", "custom"}, {"gemini", "ollama", "custom"},
+		{"none", "gemini", "none"}, {"openai", "anthropic", "custom"}, {"vertex", "vertex", "custom"}, {"gemini", "ollama", "custom"},
 	} {
 		if got := CardFor(tc.v, tc.o, ""); got != tc.want {
 			t.Errorf("CardFor(%s,%s) = %s, want %s", tc.v, tc.o, got, tc.want)
 		}
 	}
-	// Nothing saved is the config's defaults; Enter must not lead to a paid key.
+	// The config's defaults; Enter must not lead to a paid key.
 	def := config.Default()
 	if c := InitialChoice(def.Voice.Provider, def.Brain.Provider, def.Brain.Model); c.Card != "free" || c.Orch != "gemini" {
 		t.Errorf("fresh = %+v", c)
@@ -157,5 +162,84 @@ func TestCardsAndInitialChoice(t *testing.T) {
 	}
 	if c, ok := CardByID("cost"); !ok || c.ID != "recommended" {
 		t.Errorf("the old cost card = %+v, %v", c, ok)
+	}
+}
+
+// Only a computer where nothing was chosen and no key is found starts without a
+// voice. Everyone else keeps what they have after an update: the files here are
+// what 0.2.26 saved.
+func TestNewInstall(t *testing.T) {
+	for name, tc := range map[string]struct {
+		env, toml string
+		shell     string // a variable only in the environment
+		last      string // the last daemon's record, FILE its env file
+		lastEnv   string
+		want      bool
+	}{
+		"nothing":                        {want: true},
+		"0.2.26's init config, no key":   {toml: config.Template(), want: true},
+		"other settings":                 {env: "SHEEPDOG_COMPUTER_NAME=test\nSHEEPDOG_WEB_BIND=0.0.0.0\n", toml: "[web]\nport = 7788\n", want: true},
+		"free trial":                     {env: "GEMINI_API_KEY=k\nSHEEPDOG_BRAIN_PROVIDER=gemini\nSHEEPDOG_GEMINI_BACKEND=aistudio\nSHEEPDOG_VOICE_PROVIDER=gemini\n"},
+		"a key only in the env file":     {env: "GEMINI_API_KEY=k\n"},
+		"a numbered key":                 {env: "GEMINI_API_KEY_2=k\n"},
+		"a key only in the environment":  {shell: "GEMINI_API_KEY"},
+		"OpenAI only in the environment": {shell: "OPENAI_API_KEY"},
+		"Vertex only in the environment": {shell: "VERTEX_API_KEY"},
+		"a key in config.toml":           {toml: "[gemini]\napi_key = \"k\"\n"},
+		"a choice whose key is gone":     {env: "SHEEPDOG_VOICE_PROVIDER=openai\n"},
+		"Vertex without a key":           {env: "SHEEPDOG_GEMINI_BACKEND=vertex\n"},
+		"an orchestrator in config.toml": {toml: "[brain]\nprovider = \"deepseek\"\n"},
+		"no voice chosen":                {env: "SHEEPDOG_VOICE_ENABLED=false\n"},
+
+		// The last daemon read another env file than the one here.
+		"it had keys":                 {last: `{"path":"FILE","had_keys":true}`, lastEnv: "SHEEPDOG_WEB_PORT=7788\n"},
+		"it had none, a choice is in": {last: `{"path":"FILE"}`, lastEnv: "SHEEPDOG_BRAIN_PROVIDER=deepseek\n"},
+		"a key was put in since":      {last: `{"path":"FILE"}`, lastEnv: "GEMINI_API_KEY=k\n"},
+		"nothing in it":               {last: `{"path":"FILE"}`, lastEnv: "SHEEPDOG_WEB_PORT=7788\n", want: true},
+		"the record is damaged":       {last: "{"},
+		"its file cannot be read":     {last: `{"path":"DIR"}`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			for _, kv := range os.Environ() { // this computer's own keys and choices decide nothing
+				if k, _, _ := strings.Cut(kv, "="); strings.Contains(k, "API_KEY") || strings.HasPrefix(k, "SHEEPDOG_") {
+					t.Setenv(k, "")
+					_ = os.Unsetenv(k)
+				}
+			}
+			dir := t.TempDir()
+			cfgPath, envPath := filepath.Join(dir, "config.toml"), filepath.Join(dir, ".env")
+			for path, text := range map[string]string{cfgPath: tc.toml, envPath: tc.env} {
+				if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc.shell != "" {
+				t.Setenv(tc.shell, "k")
+			}
+			t.Setenv("SHEEPDOG_DATA_DIR", dir)
+			if tc.last != "" {
+				lastEnv := filepath.Join(dir, "project.env")
+				record := strings.NewReplacer("FILE", lastEnv, "DIR", dir).Replace(tc.last)
+				for path, text := range map[string]string{lastEnv: tc.lastEnv, daemon.EnvRecordFile(dir): record} {
+					if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			cfg, err := config.Load(cfgPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !cfg.Voice.Enabled {
+				t.Error("the voice is off without that choice")
+			}
+			saved, err := ReadEnvFile(envPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := NewInstall(cfg, saved, cfgPath); got != tc.want {
+				t.Errorf("new install = %v, want %v", got, tc.want)
+			}
+		})
 	}
 }

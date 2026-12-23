@@ -109,7 +109,7 @@ func runService(ctx context.Context, args []string, stdout, stderr io.Writer) in
 		// in a repo is not something a login service should depend on);
 		// say so, and how to move the keys.
 		if dd := cfgDataDir(*configPath); dd != "" {
-			if rec := daemon.ReadEnvRecord(dd); rec.HadKeys && rec.Path != spec.EnvFile {
+			if rec := daemon.ReadEnvRecord(dd); rec.HadKeys && rec.Path != "" && rec.Path != spec.EnvFile {
 				fprintf(stderr, "sheepdog service: warning: the last daemon had its keys from %s, but the service reads %s; copy it there (chmod 600), or pass --env-file %s\n", rec.Path, spec.EnvFile, rec.Path)
 			}
 		}

@@ -447,7 +447,8 @@ func localNoModelsFix(id string) string {
 type ModelsInput struct {
 	GeminiKey string `json:"gemini_key"`
 	// Voice is gemini (default: Gemini Live on AI Studio), vertex (Gemini
-	// Live on Vertex AI) or openai (GPT-Live).
+	// Live on Vertex AI), openai (GPT-Live) or none, which saves only that:
+	// every other field is ignored and what is saved stays.
 	Voice     string `json:"voice"`
 	OpenAIKey string `json:"openai_key"`
 	// VoiceModel and VoiceName are the chosen voice's Live model and
@@ -493,6 +494,8 @@ type ModelsInput struct {
 // voice, the brain provider and model, and the entries a save writes.
 type ModelsChoice struct {
 	Voice string
+	// VoiceOn: the voice was off, so the save turns it on.
+	VoiceOn bool
 	// Orch is the orchestrator id as asked (a preset id, or compat).
 	Orch     string
 	VoiceSel VoiceSel
@@ -523,9 +526,13 @@ func SavedModel(cfg config.Config, provider string) string {
 // the choice is refused (nothing is read or written).
 func ResolveModels(cfg config.Config, presets []Preset, in ModelsInput) (c ModelsChoice, msg string) {
 	c.Voice = OrDefault(in.Voice, VoiceGemini)
+	if c.Voice == VoiceNone {
+		return c, ""
+	}
+	c.VoiceOn = !cfg.Voice.Enabled
 	c.Orch = OrDefault(in.Orchestrator, brain.ProviderGemini)
 	if c.Voice != VoiceGemini && c.Voice != VoiceVertex && c.Voice != VoiceOpenAI {
-		return c, "voice must be gemini, vertex or openai"
+		return c, "voice must be none, gemini, vertex or openai"
 	}
 	vs, msg := ChooseVoice(cfg, c.Voice, in.VoiceModel, in.VoiceName)
 	if msg != "" {
@@ -586,6 +593,16 @@ func ResolveModels(cfg config.Config, presets []Preset, in ModelsInput) (c Model
 func SaveModels(configPath, envPath string, saved map[string]string, c ModelsChoice, set map[string]string) ([]string, error) {
 	if set == nil {
 		set = map[string]string{}
+	}
+	if c.Voice == VoiceNone {
+		// Nothing else changes: the keys and models saved are there for later.
+		if err := EditEnvFile(envPath, map[string]string{"SHEEPDOG_VOICE_ENABLED": "false"}, nil); err != nil {
+			return nil, fmt.Errorf("cannot write %s: %w", envPath, err)
+		}
+		return []string{"SHEEPDOG_VOICE_ENABLED"}, nil
+	}
+	if c.VoiceOn {
+		set["SHEEPDOG_VOICE_ENABLED"] = "true"
 	}
 	if c.Compat != nil {
 		if err := UpsertCompat(configPath, *c.Compat); err != nil {

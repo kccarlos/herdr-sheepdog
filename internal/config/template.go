@@ -57,6 +57,7 @@ func Template() string {
 
 [voice]
 # name = %[37]q   # what the dog calls itself, substituted into the voice prompt as {name}
+# enabled = true   # false: no voice; you type and click (sheepdog setup, "No voice for now")
 # provider = "gemini"   # "gemini" (Gemini Live) | "openai" (GPT-Live, billed per minute); the runtime pick in the state file wins
 
 [voice.openai]
