@@ -13,7 +13,7 @@ preview_urls = false
 PUBLIC_HOST = ""
 # Off switch: any text here stops everything, and people read the text.
 PAUSED = ""
-# Abuse stop: ids of computers and of connections, with spaces.
+# Abuse stop: ids of computers, with spaces.
 BLOCKED = ""
 
 [[durable_objects.bindings]]
