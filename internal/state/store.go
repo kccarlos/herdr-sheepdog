@@ -106,7 +106,7 @@ func Open(path string, opts Options) (*Store, error) {
 	}
 	s.table = t
 	for id, a := range t.Agents {
-		if a.AliasAuto && !strings.HasPrefix(a.Alias, Slug(hc.Computer(id))) { // written before the computer was in it
+		if a.AliasAuto && !strings.HasSuffix(a.Alias, onComputerAlias(id)) {
 			a.Alias, a.AliasAuto = s.defaultAlias(a)
 		}
 	}
@@ -269,9 +269,13 @@ func (s *Store) defaultAlias(a *Agent) (alias string, auto bool) {
 	if alias, ok := s.opts.Aliases[a.PaneID]; ok && alias != "" {
 		return s.uniqueFor(a.PaneID, alias), false
 	}
-	// "studio-claude": the alias of an agent elsewhere is no name of one here.
-	where := strings.Trim(hc.Computer(a.PaneID)+" "+a.WorkspaceLabel, " ")
-	return s.uniqueFor(a.PaneID, deriveAlias(where, a.Name, a.Kind)), true
+	return s.uniqueFor(a.PaneID, deriveAlias(a.WorkspaceLabel, a.Name, a.Kind)+onComputerAlias(a.PaneID)), true
+}
+
+// onComputerAlias ends the alias of an agent on another computer, "-on-studio"
+// like its spoken name, so that it is no name of an agent here.
+func onComputerAlias(paneID string) string {
+	return strings.TrimPrefix(Slug("x"+onComputer(hc.Computer(paneID))), "x")
 }
 
 // uniqueFor returns alias or alias-N so that no other pane uses it.

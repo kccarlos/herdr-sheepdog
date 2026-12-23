@@ -40,7 +40,7 @@ Every agent has three names:
 | Layer | Example | Who uses it |
 |---|---|---|
 | **Machine id** | `w5:p1` (the herdr pane id) | Code, the app, the API. Never spoken. |
-| **Alias** | `herdr-sheepdog-claude-2` | Unique and stable (workspace label + herdr name or kind, the computer in front for an agent elsewhere, `-N` on a clash, or pinned in the config `[aliases]`). The orchestrator's tool calls. |
+| **Alias** | `herdr-sheepdog-claude-2` | Unique and stable (workspace label + herdr name or kind, `-on-<computer>` at the end for an agent elsewhere, `-N` on a clash, or pinned in the config `[aliases]`). The orchestrator's tool calls. |
 | **Spoken name** | "README Claude" | What the user hears and says. |
 
 The daemon computes the spoken name (`internal/state` `SpokenNames`,
@@ -74,7 +74,7 @@ and pass the alias to tools. Tool calls also resolve a spoken name or
 a unique session title, and the "on record" facts a request carries
 find an agent named by alias, spoken name or title. When herdr has agents
 of another computer, the exact spoken name wins over an alias, and a name
-that fits agents of two computers equally well finds none, so that the
+that fits agents of two computers alike finds none, so that the
 orchestrator asks which one is meant. Every sentence the
 daemon speaks itself (the briefing, "started on …", "finished", "has
 exited", echoes, promise and investigation lines) uses the spoken name;

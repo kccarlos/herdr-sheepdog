@@ -587,19 +587,17 @@ func (s *Supervisor) answerKeys(ctx context.Context, p state.PendingAction, keys
 }
 
 // onOneComputer keeps the rows of the computer whose agents the name fits
-// best: the exact spoken name, before an exact alias (which the user never
-// hears) or title, before a part of any of them. ok is false when it fits
-// agents of two computers equally well: which one is meant has to be asked.
+// best: the exact spoken name, then an alias as the roster spells it, then
+// all its words. ok is false when it fits agents of two computers alike:
+// which one is meant has to be asked.
 func onOneComputer(rows []state.Agent, name string, coordinators map[string]state.Agent) (kept []state.Agent, ok bool) {
-	name, slug := strings.TrimSpace(name), state.Slug(name)
-	is := func(s string) bool {
-		return s != "" && (strings.EqualFold(s, name) || slug != "" && state.Slug(s) == slug)
-	}
-	partOf := func(s string) bool { return slug != "" && strings.Contains(state.Slug(s), slug) }
+	name = strings.TrimSpace(name)
 	for _, fits := range []func(state.Agent) bool{
-		func(r state.Agent) bool { return is(state.Say(r)) },
-		func(r state.Agent) bool { return is(r.Alias) || is(r.Title) || is(coordinators[r.PaneID].Alias) },
-		func(r state.Agent) bool { return partOf(r.Alias) || partOf(state.Say(r)) || partOf(r.Title) },
+		func(r state.Agent) bool {
+			return strings.EqualFold(state.Say(r), name) || state.Slug(name) != "" && state.Slug(state.Say(r)) == state.Slug(name)
+		},
+		func(r state.Agent) bool { return r.Alias == name },
+		func(r state.Agent) bool { return hasWords(r, coordinators[r.PaneID].Alias, name) },
 	} {
 		on := map[string]bool{}
 		for _, r := range rows {
@@ -612,6 +610,13 @@ func onOneComputer(rows []state.Agent, name string, coordinators map[string]stat
 		}
 	}
 	return rows, true
+}
+
+// hasWords reports whether all words of name are in the agent's names.
+func hasWords(r state.Agent, coordinator, name string) bool {
+	names := strings.ToLower(strings.Join([]string{r.Alias, state.Say(r), r.Title, coordinator}, " "))
+	words := nameTokens(name)
+	return len(words) > 0 && !slices.ContainsFunc(words, func(w string) bool { return !strings.Contains(names, w) })
 }
 
 // findAlias matches an alias exactly, then by slug, then by prefix or
@@ -659,7 +664,7 @@ func matchAlias(rows []state.Agent, name string, coordinators map[string]state.A
 	var hit state.Agent
 	hits := 0
 	for _, r := range rows {
-		if slug != "" && (strings.HasPrefix(r.Alias, slug) || strings.Contains(r.Alias, slug)) {
+		if slug != "" && strings.Contains(r.Alias, slug) || r.Computer != "" && hasWords(r, "", name) {
 			hit, hits = r, hits+1
 		}
 	}

@@ -114,12 +114,13 @@ func TestNameIsNeverGuessedAcrossComputers(t *testing.T) {
 	}{
 		{"the spoken name wins over a hidden alias", "Codex", "t1", []state.Agent{hidden, row("t1", "shop-codex", "Codex", "")}},
 		{"the one elsewhere by its full name", "codex on studio", "studio~t1", []state.Agent{row("t1", "shop-codex", "Codex", ""), hidden}},
-		{"an alias from the roster", "shop-claude", "t1", []state.Agent{one, two, row("studio~t1", "studio-shop-claude", "Claude on studio", "")}},
-		{"an alias from the roster, elsewhere", "studio-claude", "studio~t1", []state.Agent{one, two, row("studio~t1", "studio-claude", "Claude on studio", "")}},
-		{"the same title on both", "readme", "", []state.Agent{one, row("studio~t1", "studio-codex", "Codex on studio", "README")}},
-		{"an alias there, a title here", "readme", "", []state.Agent{one, row("studio~t1", "readme", "readme on studio", "")}},
-		{"a part of names on both", "claude", "", []state.Agent{row("t1", "auth", "the big Claude", ""), row("studio~t1", "studio-claude", "Claude on studio", "")}},
-		{"a part of names on two others", "claude", "", []state.Agent{row("box~t1", "box-claude", "Claude on box", ""), row("studio~t1", "studio-claude", "Claude on studio", "")}},
+		{"an alias from the roster", "shop-claude", "t1", []state.Agent{one, two, row("studio~t1", "shop-claude-on-studio", "Claude on studio", "")}},
+		{"an alias from the roster, elsewhere", "claude-on-studio", "studio~t1", []state.Agent{one, two, row("studio~t1", "claude-on-studio", "Claude on studio", "")}},
+		{"the same title on both", "readme", "", []state.Agent{one, row("studio~t1", "codex-on-studio", "Codex on studio", "README")}},
+		{"an alias there, a title here", "README", "", []state.Agent{one, row("studio~t1", "readme", "readme on studio", "")}},
+		{"a title in another script on both", "购物车", "", []state.Agent{row("t1", "shop-claude", "Claude", "购物车"), row("studio~t1", "codex-on-studio", "Codex on studio", "购物车")}},
+		{"a part of names on both", "claude", "", []state.Agent{row("t1", "auth", "the big Claude", ""), row("studio~t1", "claude-on-studio", "Claude on studio", "")}},
+		{"a part of names on two others", "claude", "", []state.Agent{row("box~t1", "claude-on-box", "Claude on box", ""), row("studio~t1", "claude-on-studio", "Claude on studio", "")}},
 		{"one computer: the alias first, as before", "claude", "t1", []state.Agent{row("t1", "claude", "shop Claude", ""), row("t2", "docs-claude", "Claude", "")}},
 		{"one computer: a part of one alias, as before", "auth", "t1", []state.Agent{row("t1", "auth-codex", "Codex", ""), row("t2", "web-claude", "the auth Claude", "")}},
 	} {
@@ -143,5 +144,39 @@ func TestToolsAndVoiceTakeTheAgentHere(t *testing.T) {
 	}
 	if said, _, ok := h.sup.AgentNow("Claude"); !ok || said != "Claude" {
 		t.Errorf("AgentNow(Claude) = %q, %v", said, ok)
+	}
+}
+
+// A computer may be called like a space or like a kind of agent. Every
+// alias the roster shows still has to reach its own agent.
+func TestComputerCalledLikeASpaceOrAKind(t *testing.T) {
+	type agents [][3]string // pane, space, kind
+	for _, c := range []struct {
+		agents agents
+		want   map[string]string
+	}{
+		{agents{{"shop~t1", "", "claude"}, {"t1", "shop", "claude"}}, map[string]string{"Claude": "t1", "Claude on shop": "shop~t1", "shop Claude": ""}},
+		{agents{{"shop~t1", "", "claude"}, {"t1", "shop", "claude"}, {"t2", "docs", "claude"}}, map[string]string{"shop Claude": "t1", "docs Claude": "t2", "Claude on shop": "shop~t1"}},
+		{agents{{"shop~t1", "", "claude"}, {"t1", "shop", "claude"}, {"t2", "shop", "claude"}}, map[string]string{"shop Claude": "", "shop Claude 1": "t1"}},
+		{agents{{"claude~t1", "", "codex"}, {"t1", "shop", "claude"}, {"t2", "shop", "claude"}}, map[string]string{"Claude": "", "Codex on claude": "claude~t1"}},
+		{agents{{"studio~t1", "", "claude"}, {"t1", "shop", "claude"}, {"t2", "shop", "claude"}}, map[string]string{"Claude": "", "studio Claude": "studio~t1"}},
+		{agents{{"studio~t1", "shop", "claude"}, {"studio~t2", "shop", "claude"}, {"t1", "shop", "claude"}, {"t2", "shop", "claude"}}, map[string]string{"shop Claude 2": "t2", "shop Claude 2 on studio": "studio~t2"}},
+	} {
+		h := newHarness(t)
+		for _, a := range c.agents {
+			h.addAgent(a[0], a[1], a[2], herdr.StateIdle)
+		}
+		said := map[string]string{"": ""}
+		for _, a := range h.store.List() {
+			c.want[a.Alias], said[a.PaneID] = a.PaneID, a.Spoken
+		}
+		for name, pane := range c.want {
+			if got, ok := (brainHost{h.sup}).Resolve(name); got.PaneID != pane || ok != (pane != "") {
+				t.Errorf("%v: %q = %q, want %q", c.agents, name, got.PaneID, pane)
+			}
+			if got, _, _ := h.sup.AgentNow(name); got != said[pane] {
+				t.Errorf("%v: voice: %q = %q, want %q", c.agents, name, got, said[pane])
+			}
+		}
 	}
 }

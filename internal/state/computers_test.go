@@ -36,7 +36,7 @@ func TestAliasOnAnotherComputerHasItsName(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for pane, want := range map[string]string{"studio~t1": "studio-claude", "t1": "claude"} {
+	for pane, want := range map[string]string{"studio~t1": "claude-on-studio", "claude~t1": "claude-on-claude", "t1": "claude"} {
 		if a, _, err := s.Apply(herdr.Transition{PaneID: pane, Agent: "claude", To: herdr.StateIdle}); err != nil || a.Alias != want {
 			t.Errorf("%s: alias %q, %v, want %q", pane, a.Alias, err, want)
 		}
@@ -45,14 +45,16 @@ func TestAliasOnAnotherComputerHasItsName(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(path, bytes.ReplaceAll(data, []byte("studio-claude"), []byte("claude-2")), 0o600); err != nil {
+	if err := os.WriteFile(path, bytes.ReplaceAll(bytes.ReplaceAll(data, []byte("claude-on-studio"), []byte("claude-2")), []byte("claude-on-claude"), []byte("claude-3")), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if s, err = Open(path, Options{}); err != nil {
 		t.Fatal(err)
 	}
-	if a, _ := s.Get("studio~t1"); a.Alias != "studio-claude" {
-		t.Errorf("after the update: alias %q", a.Alias)
+	for pane, want := range map[string]string{"studio~t1": "claude-on-studio", "claude~t1": "claude-on-claude", "t1": "claude"} {
+		if a, _ := s.Get(pane); a.Alias != want {
+			t.Errorf("%s after the update: alias %q, want %q", pane, a.Alias, want)
+		}
 	}
 }
 
