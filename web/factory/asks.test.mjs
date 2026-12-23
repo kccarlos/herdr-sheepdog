@@ -341,7 +341,7 @@ class MiniElement {
     });
   }
   get children() { return this._nodes.filter((n) => n.nodeType === 1); }
-  appendChild(n) { n.parentElement = this; this._nodes.push(n); return n; }
+  append(...all) { for (const n of all) { n.parentElement = this; this._nodes.push(n); } } // no appendChild: app.js then draws whole
   get id() { return this._attrs.get('id') || ''; }
   set id(v) { this.setAttribute('id', v); }
   get className() { return this._attrs.get('class') || ''; }

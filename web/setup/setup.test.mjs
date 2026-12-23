@@ -399,6 +399,7 @@ test('one code for the app and the browser: the way picked is the address it ope
   assert.equal(els['step-done'].textContent, 'The phone says “Connected to home-server”');
   await choose('way', 'way-lan');
   assert.deepEqual(pairShown(), { qr: 'via=lan', opens: 'The browser opens 192.168.1.20', warned: true, cert: true, ways: true });
+  answers['/api/pair?new=1'] = pairing('100.101.102.103');
   await press('new-code');
   assert.equal(pairShown().qr, 'via=lan', 'the way picked is forgotten');
   asked.length = 0;

@@ -146,8 +146,7 @@ export function offerScan(host, { paired, without = () => {}, open = openScanner
   button.textContent = 'Scan the code';
   trouble.className = 'scan-trouble';
   trouble.setAttribute('role', 'alert');
-  host.appendChild(button);
-  host.appendChild(trouble);
+  host.append(button, trouble);
   const no = (why) => { button.hidden = true; trouble.textContent = why; without(); return false; };
   button.addEventListener('click', async () => {
     trouble.textContent = '';
