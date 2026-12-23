@@ -263,6 +263,8 @@ anything. "No repository" means the agent's folder is not a git repository.
 
 ### Files
 
+With a second computer paired, the header of Files and Changes names the computer.
+
 **⋯ ▸ Files** (and **Files** on a space's page) opens a read-only browser for
 the agent's or space's folder; it never changes a file. Folders come first, then
 files by name or modified date, with a path bar to step back up and a file-name

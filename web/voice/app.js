@@ -1269,6 +1269,13 @@ async function authGate() {
 // pairHere enrolls this browser and signs it in, then says so: Start loads
 // the page, which is signed in now.
 async function pairHere(pairing, deps, gate) {
+  // A second link must not make this browser a second device: its saved key still signs in.
+  if ((await signIn(pairing.daemonId, deps).catch(() => ({ ok: false }))).ok) {
+    const again = onThisComputer(location.href) ? 'sheepdog pair --browser here' : 'sheepdog pair';
+    $('auth-start').classList.remove('hidden');
+    $('auth-start').addEventListener('click', () => location.reload());
+    return gate('Already paired', 'This browser is already paired with ' + (pairing.name || 'this computer') + '. To pair another one, run ' + again + ' on your computer and open the new link there.');
+  }
   gate('Pairing…', 'Making this browser\'s key.');
   const r = await enroll(pairing, deps).catch((e) => ({ ok: false, message: String(e && e.message || e) }));
   if (!r.ok) return gate('Could not pair', r.message, true);

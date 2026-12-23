@@ -224,9 +224,11 @@ export function createAgent({ state, read, act, note, showError, files, go, leav
     $('agent-title').textContent = a ? nameOf(a) : gone ? 'Agent closed' : '';
     $('agent-state').textContent = a ? GROUPS[g] : '';
     $('agent-state').className = 'st ' + (g || '');
-    $('agent-where').textContent = a ? whereOf(a) + (a.state_since ? ', ' + ago(a.state_since) : '') : '';
-    $('agent-menu').hidden = $('agent-tabs').hidden = !a;
     const part = a && files.part();
+    // Files and Changes say whose computer they read, once a second one is known.
+    const computer = part && state.appState.agents.some((x) => x.computer) ? a.computer || state.host : '';
+    $('agent-where').textContent = a ? [computer, whereOf(a)].filter(Boolean).join(' · ') + (a.state_since ? ', ' + ago(a.state_since) : '') : '';
+    $('agent-menu').hidden = $('agent-tabs').hidden = !a;
     const on = part ? (part === 'changes' ? part : 'files') : tab;
     for (const t of ['latest', 'term', 'changes', 'files']) $('tab-' + t).setAttribute('aria-pressed', String(on === t));
     const inTerm = Boolean(a) && term(), inLive = inTerm && isLive();

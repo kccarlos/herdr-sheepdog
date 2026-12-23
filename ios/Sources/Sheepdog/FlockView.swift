@@ -466,6 +466,14 @@ struct AgentCard: View {
     @State private var filesElsewhere = false
     /// The agent's own computer has the file browser.
     private var showsFiles: Bool { computer == nil ? model.filesAvailable : filesElsewhere }
+
+    /// Under the Files sheet's title: the computer once a second one is
+    /// paired (as the agent window says it), then the space.
+    private var browserSubtitle: String? {
+        let name = model.showsComputerLabels ? model.computerName(computer) : nil
+        let line = [name, agent.workspaceLabel?.trimmedOrNil].compactMap { $0 }.joined(separator: " · ")
+        return line.isEmpty ? nil : line
+    }
     private var showsDetails: Bool { !waiting && expanded }
     private var tint: Color { Theme.color(for: agent.state) }
 
@@ -530,7 +538,7 @@ struct AgentCard: View {
         .sheet(item: $browser) { tab in
             BrowserSheet(
                 target: BrowserTarget(
-                    title: agent.displayName, subtitle: agent.workspaceLabel?.trimmedOrNil,
+                    title: agent.displayName, subtitle: browserSubtitle,
                     scope: .agent(paneID: agent.paneID), changesPane: agent.paneID, folder: agent.cwd,
                     filesAvailable: showsFiles
                 ),
