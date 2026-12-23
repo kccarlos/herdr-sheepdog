@@ -64,6 +64,7 @@ struct FactoryPageHeader: View {
     let place: String
     let title: String
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @State private var showsWholeTitle = false
 
     var body: some View {
         let isLarge = dynamicTypeSize.isAccessibilitySize
@@ -80,6 +81,7 @@ struct FactoryPageHeader: View {
             .accessibilityLabel("\(state.capitalizedFirst), \(place)")
             .accessibilityIdentifier("factory.pageState")
             Text(title).font(.title2.weight(.bold)).foregroundStyle(Theme.ink)
+                .lineLimit(showsWholeTitle || isLarge ? nil : 4).onTapGesture { showsWholeTitle.toggle() }
                 .fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
         }
     }
@@ -94,7 +96,7 @@ struct FactoryStepTrack: View {
         HStack(spacing: 3) {
             ForEach(marks.indices, id: \.self) { index in
                 let isNow = if case .now = marks[index] { true } else { false }
-                Capsule().fill(marks[index] == .toCome ? Theme.line : offline ? Theme.dash : marks[index].color)
+                Capsule().fill(marks[index].color(offline: offline))
                     .frame(width: isNow ? 18 : 13, height: isNow ? 6 : 4)
             }
         }
@@ -107,12 +109,14 @@ struct FactoryStepTrack: View {
 struct FactoryStepIcon: View {
     let mark: FactoryStepMark
     let size: CGFloat
+    let offline: Bool
 
     var body: some View {
+        let color = mark.color(offline: offline)
         Group {
             switch mark {
             case .toCome: Circle().strokeBorder(Theme.line, lineWidth: 2)
-            case .now(.working): Circle().strokeBorder(mark.color, lineWidth: size * 0.27)
+            case .now(.working): Circle().strokeBorder(color, lineWidth: size * 0.27)
             case .skipped: Image(systemName: "circle.dashed").resizable().overlay { Image(systemName: "minus").font(.system(size: size * 0.45)) }
             case .now(.needsYou): symbol("questionmark", glyph: Theme.onAccent)
             case .now(.quiet): symbol("pause")
@@ -120,23 +124,25 @@ struct FactoryStepIcon: View {
             case .done, .now(.done): symbol("checkmark")
             }
         }
-        .foregroundStyle(mark.color)
+        .foregroundStyle(color)
         .frame(width: size, height: size)
         .accessibilityHidden(true)
     }
 
     private func symbol(_ name: String, glyph: Color = Theme.card) -> some View {
-        Image(systemName: "\(name).circle.fill").resizable().symbolRenderingMode(.palette).foregroundStyle(glyph, mark.color)
+        Image(systemName: "\(name).circle.fill").resizable().symbolRenderingMode(.palette).foregroundStyle(glyph, mark.color(offline: offline))
     }
 }
 
 extension FactoryStepMark {
-    var color: Color {
+    /// Offline the colours may be out of date.
+    func color(offline: Bool) -> Color {
         switch self {
+        case .toCome: Theme.line
+        case _ where offline: Theme.dash
         case .done: Theme.done
         case let .now(tone): tone.color
         case .skipped, .ended: Theme.idle
-        case .toCome: Theme.line
         }
     }
 }
@@ -174,6 +180,11 @@ extension Date {
     /// "9:12 AM" today, else "Yesterday" or the date.
     @MainActor var factoryTime: String {
         (Calendar.current.isDateInToday(self) ? Self.factoryClock : Self.factoryDay).string(from: self)
+    }
+
+    /// "Yesterday, 4:10 PM"
+    @MainActor var factoryDayAndTime: String {
+        Calendar.current.isDateInToday(self) ? factoryTime : "\(factoryTime), \(Self.factoryClock.string(from: self))"
     }
 
     @MainActor private static let factoryClock = formatter(.none, .short), factoryDay = formatter(.medium, .none)

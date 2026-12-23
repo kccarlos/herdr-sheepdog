@@ -89,6 +89,8 @@ Every task state you will see on the graph and board:
 | **dropped** *(graph)* | Removed from the plan by the coordinator without merging. |
 | **split** *(graph)* | Ended without merging after a recap split the task into smaller tasks. |
 
+The iPhone and iPad app uses two more words: **not started** for a task that is queued or waits for others before any review, and **paused** for work that had begun when the project stopped or could not go on.
+
 ### Inside a task
 
 Click any task in the list or graph to see its steps checklist, its **brief**, the engine's current status (with an expandable **details** fold), its dependencies, and the log filtered to that task.

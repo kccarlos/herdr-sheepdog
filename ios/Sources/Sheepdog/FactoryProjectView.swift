@@ -127,7 +127,7 @@ struct FactoryProjectView: View {
                         tasksSection(board)
                             .frame(width: graph == .card ? boardLayout.listWidth : nil, alignment: .leading)
                         if graph == .card {
-                            FactoryTaskGraphView(tasks: tasks, asks: board.openAsks, paused: head.isPaused, onSelect: { open(.task($0)) }, onFullScreen: { showsGraph = true })
+                            FactoryTaskGraphView(tasks: tasks, asks: board.openAsks, paused: head.isPaused, offline: isOffline, onSelect: { open(.task($0)) }, onFullScreen: { showsGraph = true })
                         }
                     }
                 } else if loaded == nil, !isOffline {

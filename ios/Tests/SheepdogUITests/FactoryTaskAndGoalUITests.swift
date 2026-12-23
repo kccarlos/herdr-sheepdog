@@ -22,7 +22,10 @@ final class FactoryTaskAndGoalUITests: UITestCase {
     /// Tapping a task opens the task view with steps, run role/cli/model, last decision + why,
     /// rounds, brief, VoiceOver labels, dropped task view, empty states, and no worker window.
     func testTapTaskOpensTaskViewWithStepsRunLastDecisionRoundsEmptyAndNoWorkerWindow() throws {
-        let stub = try StubDaemon(.computer(name: "Work Mac", agents: "[]", questions: "[]", factory: Self.runningNotes))
+        func question(_ task: String) -> String {
+            #"{"id":"ask-\#(task)","pane_id":"factory:proj-1","kind":"answer_prompt","agent":"notes","question":"About \#(task)?","summary":"About \#(task)?","factory":{"project":"proj-1","task":"\#(task)","kind":"choice"},"options":[{"index":1,"label":"Yes","default":true},{"index":2,"label":"No"}]}"#
+        }
+        let stub = try StubDaemon(.computer(name: "Work Mac", agents: "[]", questions: "[\(question("T8")),\(question("T11"))]", factory: Self.runningNotes))
         stub.factoryGraphs["proj-1"] = Self.sampleGraph
         let host = try stub.start(); defer { stub.stop() }
 
@@ -36,11 +39,14 @@ final class FactoryTaskAndGoalUITests: UITestCase {
         tapWhenTappable(t8, "T8 row")
         XCTAssertTrue(app.descendants(matching: .any)["factoryTask.view"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["feat: tags"].exists)
+        XCTAssertTrue(app.buttons["question.ask-T8.option.1"].exists, "the task's own question can be answered here")
+        XCTAssertFalse(app.buttons["question.ask-T11.option.1"].exists, "not another task's")
         XCTAssertFalse(app.descendants(matching: .any)["agentScreen.terminal"].exists || app.buttons["factoryTask.window"].exists, "no worker window in v1")
 
         let step1 = app.descendants(matching: .any)["factoryTask.step.1"].firstMatch
         XCTAssertTrue(scrollToVisible(app, step1).label.hasPrefix("implementing, now: sent back from review round 1; 1 round done. Running now: worker, codex, gpt-6.2-sol"), step1.label)
         XCTAssertTrue(scrollToVisible(app, app.descendants(matching: .any)["factoryTask.lastDecision"].firstMatch).exists)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'coordinator · ' AND label CONTAINS ':05'")).firstMatch.exists, "a decision of an earlier day has its time too")
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'The tag index must be case-insensitive'")).firstMatch.exists)
         XCTAssertTrue(scrollToVisible(app, app.descendants(matching: .any)["factoryTask.brief"].firstMatch).exists)
         XCTAssertTrue(app.staticTexts["After T6"].exists)

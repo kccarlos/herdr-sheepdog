@@ -30,6 +30,7 @@ final class FactoryTaskAndGoalTests: XCTestCase {
         XCTAssertEqual(detail.afterLine, "After T6")
         XCTAssertEqual(detail.runLine, "worker · codex · gpt-6.2-sol · 31 min")
         XCTAssertEqual(detail.runAccessibilityLabel, "Running now: worker, codex, gpt-6.2-sol, started 31 minutes ago")
+        XCTAssertEqual(detail.roundsLine, "2 review rounds")
         XCTAssertEqual(detail.brief, "Tags on a note, and a tag filter on the notes page.")
 
         XCTAssertEqual(detail.steps.map(\.mark), [.done, .now(.working), .toCome, .skipped, .toCome])
@@ -71,6 +72,7 @@ final class FactoryTaskAndGoalTests: XCTestCase {
     func testDroppedAndEmptyTasks() throws {
         let dropped = FactoryTaskDetail(task: try decodeTask(#"{"ref":"T9","title":"feat: export to PDF","stage":"done","after":[],"dependents":[],"layer":0,"rounds":1,"last_actor_decision":{"at":"2026-11-25T11:04:00Z","by":"owner","decision":"answered ask-1"},"steps":[{"name":"planned","state":"done"},{"name":"dropped","state":"ended","text":"ended without merging"}]}"#), in: try head(state: .finished), now: now)
         XCTAssertEqual(dropped.word, "dropped")
+        XCTAssertEqual(dropped.roundsLine, "1 review round")
         XCTAssertEqual(dropped.tone, .quiet)
         XCTAssertNil(dropped.afterLine)
         XCTAssertNil(dropped.runLine)
@@ -82,6 +84,7 @@ final class FactoryTaskAndGoalTests: XCTestCase {
 
         let empty = FactoryTaskDetail(task: try decodeTask(#"{"ref":"T11","title":"feat: sync","brief":"  \n ","stage":"waiting_on_dep","after":["T7","T8"],"dependents":[],"layer":2,"rounds":0,"steps":[]}"#), in: try head(), now: now)
         XCTAssertEqual(empty.word, "not started")
+        XCTAssertNil(empty.roundsLine)
         XCTAssertEqual(empty.afterLine, "After T7 and T8")
         XCTAssertNil(empty.brief)
         XCTAssertNil(empty.lastDecision)

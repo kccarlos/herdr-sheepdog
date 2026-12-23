@@ -58,6 +58,8 @@ final class FactoryProjectBoardTests: XCTestCase {
 
         XCTAssertEqual(board.activeGroups[1].tasks.map(\.text), ["Review round 2", "Merging now, by your override", "Sent back from review round 1"])
         XCTAssertEqual(board.activeGroups[1].tasks.map(\.time), ["6 min", nil, "31 min"])
+        XCTAssertEqual(board.activeGroups[0].tasks[0].marks, [.done, .now(.needsYou)], "a mark for each step, the current one in the task's colour")
+        XCTAssertEqual((board.notStartedTasks + board.doneTasks).flatMap(\.marks), [], "none for a task that has not begun or is done")
         XCTAssertEqual(board.doneTasks[0].text, "Ended without merging")
         XCTAssertEqual(board.doneTasks[1].text, "Merged")
     }
