@@ -9,6 +9,7 @@ merges it; you step in for decisions.**
 
 A coordinator splits the goal into tasks, workers build each in its own git
 worktree, reviewers check the diffs, and passing pull requests are squash-merged.
+The factory is one way to lead a project: [who does what](how-it-works.md).
 
 ## What you need
 
