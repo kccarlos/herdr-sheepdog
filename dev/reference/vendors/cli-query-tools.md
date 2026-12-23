@@ -391,7 +391,7 @@ codex_cmd  = ["codex", "exec", "--sandbox", "read-only", "--skip-git-repo-check"
 claude_cmd = ["claude", "-p", "{question}", "--model", "{model}",
               "--tools", "Read,Grep,Glob,WebSearch",
               "--allowedTools", "Read,Grep,Glob,WebSearch",
-              "--strict-mcp-config",
+              "--strict-mcp-config", "--setting-sources", "user",
               "--permission-mode", "dontAsk", "--permission-prompts", "none",
               "--output-format", "json",
               "--max-budget-usd", "0.50"]
@@ -403,7 +403,7 @@ claude_resume_cmd = ["claude", "-p", "{question}", "--resume", "{session}",
                      "--model", "{model}",
                      "--tools", "Read,Grep,Glob,WebSearch",
                      "--allowedTools", "Read,Grep,Glob,WebSearch",
-                     "--strict-mcp-config",
+                     "--strict-mcp-config", "--setting-sources", "user",
                      "--permission-mode", "dontAsk", "--permission-prompts", "none",
                      "--output-format", "json",
                      "--max-budget-usd", "0.50"]
@@ -414,7 +414,7 @@ max_output_kb   = 16
 prefer          = "auto"  # codex if on PATH, else claude
 ```
 
-`internal/config/sections.go`'s `defaultCLI` is authoritative.
+The defaults are written once, in `internal/cli/cli.go`, and are authoritative.
 
 The fork templates of `investigate(source: "worker")` (§2c) are not in
 the config: they are fixed in `internal/cli` (`defaultClaudeForkCmd`,
