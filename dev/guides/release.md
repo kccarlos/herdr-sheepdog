@@ -67,10 +67,13 @@ Before a `v*` tag, connect once for real with every voice provider, on the commi
 
 ## What the `v*` tag does
 
-1. **Build.** The `release` job builds the darwin and linux tarballs with
-   `scripts/release-build.sh`, writes the release notes (the tag's
+1. **Build.** The `build` job builds the darwin and linux tarballs with
+   `scripts/release-build.sh` and writes the release notes (the tag's
    `changes/` files as "What's new", then the Conventional Commits since the
-   previous tag from `scripts/changelog.sh`) and creates the GitHub Release.
+   previous tag from `scripts/changelog.sh`). The `newcomer` job installs that
+   linux/amd64 package into an empty `HOME` and answers the demo's question
+   without any key (`scripts/newcomer.sh`). Only then does the `release` job
+   create the GitHub Release; a failure or timeout holds back steps 2 to 5.
 2. **Sign.** The `sign-macos` job waits for a maintainer to approve the
    `release` environment, then signs and notarizes the darwin binary and
    `Sheepdog.app`. How, the one-time setup, re-signing an existing release

@@ -1,7 +1,7 @@
 #!/bin/sh
 # Builds the release assets into <dir> (default release/): one
 # sheepdog_<tag>_<os>_<arch>.tar.gz per target, holding only the binary
-# stamped with the tag, and checksums.txt. release.yml's release job runs
+# stamped with the tag, and checksums.txt. release.yml's build job runs
 # it; scripts/install.sh, scripts/plugin-fetch.sh and `sheepdog update`
 # pick the asset by these names.
 #
