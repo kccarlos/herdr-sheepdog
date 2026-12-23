@@ -1,0 +1,1 @@
+In a wide browser window an open agent or factory project now sits beside the conversation, and the web app has new keys: / to type, T to start a call, and the up and down arrows for the next agent. Press ? for the list.

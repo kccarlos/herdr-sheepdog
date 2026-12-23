@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { voiceKeyAction } from './shortcuts.js';
+import { stepAgent, voiceKeyAction } from './shortcuts.js';
 
 test('? opens the keyboard shortcuts dialog, and ? or Esc closes it', () => {
   assert.deepEqual(voiceKeyAction({ key: '?' }, {}), { type: 'open-shortcuts' });
@@ -51,4 +51,42 @@ test('1-9 answers the primary open question unless hidden by shortcuts, card, au
   assert.equal(voiceKeyAction({ key: '2', ctrlKey: true }, { cards }), null);
   assert.equal(voiceKeyAction({ key: '9' }, { cards }), null);
   assert.equal(voiceKeyAction({ key: '2', repeat: true }, { cards }), null, 'a key held down answers once');
+});
+
+test('/ types, T talks and the arrows step, but never while somebody types or a dialog is open', () => {
+  const all = { canTalk: true, canStep: true };
+  assert.deepEqual(voiceKeyAction({ key: '/' }, all), { type: 'type', preventDefault: true });
+  assert.deepEqual(voiceKeyAction({ key: 't' }, all), { type: 'talk' });
+  assert.deepEqual(voiceKeyAction({ key: 'ArrowDown' }, all), { type: 'step-agent', by: 1, preventDefault: true });
+  assert.deepEqual(voiceKeyAction({ key: 'ArrowUp' }, all), { type: 'step-agent', by: -1, preventDefault: true });
+  for (const key of ['/', 't', 'ArrowDown']) {
+    for (const off of [{ inField: true }, { cardOpen: true }, { authOpen: true }, { shortcutsOpen: true }]) {
+      assert.equal(voiceKeyAction({ key }, { ...all, ...off }), null, key + ' ' + JSON.stringify(off));
+    }
+    for (const mod of ['ctrlKey', 'metaKey', 'altKey', 'isComposing']) assert.equal(voiceKeyAction({ key, [mod]: true }, all), null, key + ' ' + mod);
+  }
+  assert.equal(voiceKeyAction({ key: 't', repeat: true }, all), null, 'a key held down starts one call');
+  assert.equal(voiceKeyAction({ key: 't' }, {}), null, 'in a call T does nothing');
+  assert.equal(voiceKeyAction({ key: 'ArrowDown' }, {}), null, 'elsewhere the arrows scroll');
+  assert.equal(voiceKeyAction({ key: 'ArrowDown', shiftKey: true }, all), null);
+});
+
+test('the arrows open the next row, wrap around, and leave the keyboard on it', () => {
+  let open = '';
+  const seen = [];
+  const rows = ['a', 'b', 'c'].map((pane) => ({
+    dataset: { agent: pane },
+    getAttribute: () => (open === pane ? 'page' : null),
+    click: () => { open = pane; },
+    focus: () => seen.push(pane),
+  }));
+  const list = { querySelectorAll: () => rows };
+  for (const by of [1, 1, 1, 1]) stepAgent(list, by);
+  assert.deepEqual(seen, ['a', 'b', 'c', 'a']);
+  stepAgent(list, -1);
+  assert.equal(open, 'c');
+  open = '';
+  stepAgent(list, -1);
+  assert.equal(open, 'c', 'up with nothing open takes the last');
+  stepAgent({ querySelectorAll: () => [] }, 1); // no agents: nothing happens
 });

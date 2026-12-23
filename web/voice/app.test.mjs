@@ -1417,3 +1417,28 @@ test('a long folder path is not cut before its name', async (t) => {
   await page.settled();
   assert.match(page.els['factory-folder'].innerHTML, /<option value="\/Users\/demo\/some\/long\/code\/shop">shop, in \/Users\/demo\/some\/long\/code</);
 });
+
+test('/ goes to the field, T presses Talk, and the arrows step through the list only from the list', async (t) => {
+  const page = await boot(t, HERE, { questions: 0, wide: true });
+  let focused = 0, talked = 0, opened = [];
+  page.els['text-input'].focus = () => focused++;
+  page.els['btn-connect'].click = () => talked++;
+  const rows = ['m:docs', 'm:pay'].map((pane) => ({ dataset: { agent: pane }, getAttribute: () => null, click: () => opened.push(pane), focus() {} }));
+  page.els.rest.querySelectorAll = () => rows;
+  page.press('/');
+  page.press('t');
+  page.press('ArrowDown', { target: page.doc.body });
+  page.press('ArrowDown', { target: { tagName: 'PRE', closest: () => null } }); // the terminal scrolls
+  assert.deepEqual([focused, talked, opened], [1, 1, ['m:docs']]);
+  page.els['btn-connect'].hidden = true;
+  page.press('t');
+  assert.equal(talked, 1, 'no call starts where the button is not there');
+});
+
+test('on a narrow window the arrows are left alone', async (t) => {
+  const page = await boot(t, HERE, { questions: 0 });
+  let asked = 0;
+  page.els.rest.querySelectorAll = () => (asked++, []);
+  page.press('ArrowDown', { target: page.doc.body });
+  assert.equal(asked, 0);
+});
