@@ -36,7 +36,7 @@ test('a mute until the morning ends at the next eight on this clock', () => {
 });
 
 // The page on stand-ins. answers: by "METHOD path", a [status, body] or a function that gives one.
-async function open(t, more = {}) {
+async function open(t, more = {}, notify) {
   const on = {}, sent = [], told = [], later = [];
   const body = { innerHTML: '', addEventListener: (type, f) => { on[type] = f; }, contains: () => true, querySelector: (sel) => ({ focus: () => { page.focused = sel; } }), querySelectorAll: () => [] };
   // The computer: what is sent changes what it says the next time.
@@ -60,7 +60,7 @@ async function open(t, more = {}) {
   const page = { on, has, sent, told, answers, body, doc, refreshed: 0 };
   page.settled = async () => { for (let i = 0; i < 20; i++) { later.splice(0).forEach((f) => f()); await new Promise((go) => { setImmediate(go); }); } };
   page.state = { host: 'home', appState: { version: 'v1' } };
-  page.ui = createSettings({ state: page.state, tell: (text) => told.push(text), refresh: async () => { page.refreshed++; await page.refresh?.(); }, held: () => page.held, authedFetch: async (url, init = {}) => {
+  page.ui = createSettings({ state: page.state, tell: (text) => told.push(text), refresh: async () => { page.refreshed++; await page.refresh?.(); }, held: () => page.held, notify, authedFetch: async (url, init = {}) => {
     const method = init.method || 'GET', a = answers[method + ' ' + url];
     if (method !== 'GET') sent.push([url, init.body && JSON.parse(init.body)]);
     if (page.gone) throw new TypeError('gone');
@@ -148,6 +148,17 @@ test('how a choice ended shows once the finger is up, though its list still has 
   page.held = false;
   page.ui.paint();
   assert.match(page.body.innerHTML, /Not changed: the disk is full/);
+});
+
+test('the notifications button asks the browser at the press, and says how it ended', async (t) => {
+  let on = false, answer;
+  const page = await open(t, {}, { view: () => (on ? { text: 'On.', act: 'off' } : { text: 'Off.', act: 'on' }), turn: (to) => new Promise((go) => { answer = () => { on = to; go(); }; }) });
+  page.press('notify-on');
+  assert.ok(answer, 'the browser must be asked within the press');
+  answer();
+  await page.settled();
+  assert.match(page.body.innerHTML, /On\..*data-act="notify-off"/);
+  assert.equal(page.told.at(-1), 'On.');
 });
 
 test('a second tap on Unpair does not confirm it', async (t) => {

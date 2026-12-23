@@ -95,9 +95,15 @@ open agent or project is a third column, with the field under it.
   it. **All projects** has the finished ones and **New project**. Its graph, log
   and settings open on [`/factory`](factory.md). Starting and stopping need a
   paired browser, also on this computer.
+- **Notifications**, on a computer: open **Settings**, press **Turn on** under
+  **Notifications in this browser**, then **Allow**. While you look at another
+  tab or app, the browser tells you what the
+  [iPhone app](phone.md#notifications) would; press a notification to open its
+  agent. Keep the page open: a closed page gets none. Phones and tablets get
+  none, because their browser stops the page when you leave it.
 - **Settings**, the sliders at the top: the voice, the orchestrator's model, how
-  much Sheepdog tells you on its own, spaces that stay silent, the update, and
-  unpairing this browser. Keys and other devices are in Setup, which opens only
+  much Sheepdog tells you on its own, notifications, spaces that stay silent, the
+  update, and unpairing this browser. Keys and other devices are in Setup, which opens only
   on the computer itself.
 - **Catch up:** updates you missed are one line that opens, and **Catch me up**
   asks for a summary. **Show earlier** brings older words.
@@ -141,6 +147,7 @@ quiet microphone, open `/voice?gate=off` to turn it off, or
 | No microphone prompt, or the microphone is blocked | On a Mac: System Settings, Privacy & Security, Microphone, then turn on your browser. In the browser, allow the microphone for this address. |
 | "There is no voice key yet" | Run `sheepdog setup` and save a voice key. |
 | "The browser blocks the microphone" | Allow it under the icon beside the address, then press **Talk** again. |
+| No notifications | **Settings** says what this browser needs. If it says **On**, allow the browser in your computer's own notification settings. |
 | "Not sent" under your words | Press **Try again** beside them. The reason is there too. |
 | "… does not answer" | Wake the computer. From another network, turn on Tailscale. The page keeps trying. |
 | "Pair this browser" | Show the pairing code on your computer and scan it with this device. |
