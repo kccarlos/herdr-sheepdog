@@ -3,6 +3,10 @@ package brain
 import (
 	"context"
 	"time"
+
+	"google.golang.org/genai"
+
+	"github.com/kccarlos/herdr-sheepdog/internal/logging"
 )
 
 // QueuedTurns exposes the turn-lock waiter count to the external test
@@ -26,6 +30,17 @@ func (l *turnLock) waiting() int {
 
 // NewVertexModelAt is NewVertexModel against baseURL (a fake server).
 var NewVertexModelAt = newVertexModel
+
+// NewGenaiModelAt is NewGenaiModel against baseURL (a fake server).
+func NewGenaiModelAt(key, baseURL string, log logging.Logger) (*GenaiModel, error) {
+	m, err := NewGenaiModel(key, log)
+	if err == nil {
+		m.newClient = func(ctx context.Context, key string) (*genai.Client, error) {
+			return genai.NewClient(ctx, &genai.ClientConfig{APIKey: key, Backend: genai.BackendGeminiAPI, HTTPOptions: genai.HTTPOptions{BaseURL: baseURL}})
+		}
+	}
+	return m, err
+}
 
 // SetFailoverReserve shrinks the failover reserve and the minimum first
 // attempt (on a failing streak, and healthy) for a test; the returned

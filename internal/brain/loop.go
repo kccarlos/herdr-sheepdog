@@ -35,6 +35,9 @@ type turn struct {
 	// (generateStep): provider, model and impl are that one's from then
 	// on, and there is no second failover in the turn.
 	failedOver bool
+	// overload is the selected model's error once a second model on the
+	// same key took over (retryTarget): the turn's error if that fails too.
+	overload error
 	// retried is set once a step was retried on the same provider after
 	// a 499 CANCELLED (generateStep): once per turn.
 	retried bool

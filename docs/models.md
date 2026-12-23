@@ -149,6 +149,11 @@ known provider. The base URL stays visible, read-only, under **Details**.
   it, and starts the orchestrator on it. Details:
   [config.md](config.md#brainopenai_compat).
 
+When Gemini says its model is overloaded, or does not answer in time, and you have
+no other orchestrator key, Sheepdog asks a second Gemini model (`gemini-3.8-flash`)
+on the same key for the rest of that turn. The model you chose stays chosen, and the
+second model's use counts toward its own daily limit, or is billed, like any other.
+
 "Understood" is the share of simulated workday conversations the orchestrator
 handled correctly in our tests; how it is measured, with the full results, is in
 [the evaluation notes on GitHub](../dev/eval/README.md).
