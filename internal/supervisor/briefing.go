@@ -184,7 +184,7 @@ func describeAgent(a state.Agent, now time.Time) string {
 		}
 		return alias + " is idle"
 	default:
-		return alias + " is in an unknown state"
+		return alias + " does not say what it is doing"
 	}
 }
 
@@ -230,7 +230,7 @@ func describeRest(rest []state.Agent) string {
 		rank int
 		one  string
 		many string
-	}{{0, "is asking something", "are asking something"}, {1, "is working", "are working"}, {2, "is idle", "are idle"}, {3, "is in an unknown state", "are in an unknown state"}}
+	}{{0, "is asking something", "are asking something"}, {1, "is working", "are working"}, {2, "is idle", "are idle"}, {3, "does not say", "do not say"}}
 	var parts []string
 	for _, l := range labels {
 		n := counts[l.rank]

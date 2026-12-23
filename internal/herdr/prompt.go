@@ -436,7 +436,7 @@ func (p *Prompt) setYesNo() {
 // A digit chooses its row. live is true for any open box; p has no Options when
 // a digit would be typed as text (feedback in the reject row, "3 (●) ❯ …", or
 // the pattern editor) or the box is not on the screen whole (its top scrolled
-// off, "... Ctrl-F to expand"): nobody approves a command they cannot see.
+// off, "... Ctrl-F to expand", a row cut with "…"): nobody approves a command they cannot see.
 func parseGrokAsk(lines []string) (p Prompt, live bool) {
 	first, cursors, whole := -1, 0, true
 	for i, line := range lines {
@@ -475,7 +475,7 @@ func parseGrokAsk(lines []string) (p Prompt, live bool) {
 	var body []string
 	for _, line := range lines[top+1 : first] {
 		text := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "┃"))
-		whole = whole && !reMarker.MatchString(line) && !strings.HasSuffix(text, " to expand")
+		whole = whole && !reMarker.MatchString(line) && !strings.HasSuffix(text, " to expand") && !strings.HasSuffix(text, "…")
 		if text != "" && !strings.HasPrefix(text, "← → ") && text != "e edit pattern" {
 			body = append(body, text)
 		}

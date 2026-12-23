@@ -1714,6 +1714,13 @@ func TestVerdictRefusalTellsReviewerOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// While its input line does not show nothing is typed; the next pass tells it.
+	srv.SetScreen("t-rev", "› Review round 1\n\n• Looks good.\n• self-check misses: 0\n"+
+		`  <report>{"code":"code1","round":1,"head":"`+c1+`","verdict":"pass","majors":0}</report>`+"\n")
+	eng.passProject(ctx, projID, false)
+	if got := sendsTo(t, srv.Requests(), "t-rev"); len(got) != 0 {
+		t.Fatalf("typed without an input line: %q", got)
+	}
 	// First refusal: missing deletable line -> reviewer is told why once.
 	srv.SetScreen("t-rev", "› Review round 1\n\n• Looks good.\n• self-check misses: 0\n"+
 		`  <report>{"code":"code1","round":1,"head":"`+c1+`","verdict":"pass","majors":0}</report>`+"\n\n› Ask Codex to do anything\n\n  gpt-6.2-sol high\n")

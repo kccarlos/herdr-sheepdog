@@ -380,7 +380,7 @@ func TestOpenCodeBoxIsSaidAndItsEndIsNot(t *testing.T) {
 	if got := h.pushTexts(); !slices.Equal(got, said) {
 		t.Errorf("at the box: said %q, want %q", got, said)
 	}
-	if got := h.roster(); got != "One agent: auth is asking something to answer in its terminal." {
+	if got := h.roster(); got != "One agent: auth is asking a question Sheepdog cannot answer." {
 		t.Errorf("at the box: roster = %q", got)
 	}
 	if _, err := h.sup.WindowPrompt(context.Background(), "w5:p1", "yes"); err == nil || !strings.Contains(err.Error(), "answer it in its terminal first") {

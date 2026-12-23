@@ -91,7 +91,7 @@ func TestBriefingCacheInvalidation(t *testing.T) {
 	}
 	h.exit("w5:p1", herdr.StateBlocked)
 	h.exit("w6:p1", herdr.StateWorking)
-	if got := h.roster(); got != "Two agents: auth is in an unknown state and docs is in an unknown state." {
+	if got := h.roster(); got != "Two agents: auth does not say what it is doing and docs does not say what it is doing." {
 		t.Errorf("after exits: %q", got)
 	}
 	h.sup.HandleTransition(context.Background(), herdr.Transition{PaneID: "w5:p1", Closed: true, To: herdr.StateUnknown})
@@ -534,6 +534,47 @@ func TestAgentExitPushesInterrupt(t *testing.T) {
 	h.exit("w6:p1", herdr.StateIdle)
 	if len(h.pusher.all()) != before {
 		t.Error("idle exit pushed")
+	}
+}
+
+// herdr can report the unknown state before it stops listing the agent: the
+// exit is said once, at the state for a working agent and at the release for
+// one that was at a prompt. A release long after the prompt is no such exit.
+func TestExitToldBeforeTheAgentIsUnlisted(t *testing.T) {
+	const exit = "auth has exited while it was busy."
+	for _, c := range []struct {
+		name          string
+		from          herdr.State
+		wait          time.Duration
+		first, second int // how often the exit was said after each step
+	}{
+		{"working", herdr.StateWorking, time.Second, 1, 1},
+		{"at a prompt", herdr.StateBlocked, time.Second, 0, 1},
+		{"long after a prompt", herdr.StateBlocked, time.Minute, 0, 0},
+		{"idle", herdr.StateIdle, time.Second, 0, 0},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			h := twoAgents(t)
+			h.transition("w5:p1", herdr.StateIdle, c.from)
+			said := func() (n int) {
+				for _, text := range h.pushTexts() {
+					if text == exit {
+						n++
+					}
+				}
+				return n
+			}
+			h.transition("w5:p1", c.from, herdr.StateUnknown)
+			if got := said(); got != c.first {
+				t.Errorf("at the unknown state: said %d times, want %d", got, c.first)
+			}
+			h.clock.Advance(c.wait)
+			h.srv.RemoveAgent("w5:p1")
+			h.sup.HandleTransition(context.Background(), herdr.Transition{PaneID: "w5:p1", From: herdr.StateUnknown, To: herdr.StateUnknown, At: h.clock.Now(), Released: true})
+			if got := said(); got != c.second {
+				t.Errorf("after the release: said %d times, want %d", got, c.second)
+			}
+		})
 	}
 }
 

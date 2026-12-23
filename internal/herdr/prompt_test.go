@@ -705,6 +705,7 @@ func TestParseGrokAsk(t *testing.T) {
 	// Not whole on the screen, or a digit is text: still a question, no options.
 	for name, s := range map[string]string{
 		"collapsed":            strings.Replace(box, "  ┃  sleep 6", "  ┃  ... Ctrl-F to expand\n  ┃  sleep 6", 1),
+		"last row clipped":     strings.Replace(box, "rm approved.txt\n  ┃  ←", "rm appro…\n  ┃  ←", 1),
 		"top scrolled off":     box[strings.Index(box, "  ┃  sleep 6"):],
 		"pattern editor":       strings.Replace(box, "  ┃  ← →", "  ┃  ❯ rm *\n  ┃  ← →", 1),
 		"no option selected":   strings.Replace(box, "1 (●)", "1 (○)", 1),
