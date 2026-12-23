@@ -379,6 +379,8 @@ model = "openai/gpt-oss-120b"
 - With bought credit the preset starts on `deepseek/deepseek-v4.1-flash`: the model family
   sheepdog uses on DeepSeek itself, cheap and able to call tools. It is not
   measured through OpenRouter. Any model that calls tools can be picked.
+- A provider key of your own, added at OpenRouter (BYOK), is used only for a
+  model that provider serves there, under your OpenRouter privacy settings.
 
 **Entries the setup page writes.** Picking the OpenRouter, OpenAI, Ollama or
 LM Studio preset in `sheepdog setup` creates the entry named after it, or
