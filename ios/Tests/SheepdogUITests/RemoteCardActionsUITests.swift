@@ -64,6 +64,7 @@ final class RemoteCardActionsUITests: UITestCase {
     /// Catches: the Files sheet of another computer's card not saying whose
     /// files it shows.
     // slow: two stub computers must both connect first, as above.
+    // ui-only: navigation; only the card's own sheet says whether it passes its computer to the header.
     func testFilesOnAnotherComputersCardNameThatComputer() throws {
         let work = try StubDaemon(.computer(name: "Work Mac", agents: agents("work-docs", pinned: false), questions: "[]"))
         let home = try StubDaemon(.computer(name: "Home Mac", agents: agents("home-docs", pinned: false), questions: "[]"))

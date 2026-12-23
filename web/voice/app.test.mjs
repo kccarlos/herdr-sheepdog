@@ -1991,6 +1991,12 @@ test('a second pairing link in a paired browser says so, and makes no second dev
   assert.equal(page.calls.includes('/api/devices/enroll'), false);
 });
 
+test('a browser the computer removed enrolls again with a new pairing link', async (t) => {
+  const page = await boot(t, HERE, { questions: 0, hash: '#pair=1&d=D1&n=Studio&e=c0de', refuses: true }); // a saved key, and device_revoked for it
+  await page.until(() => ['Already paired', 'Could not pair'].includes(page.els['auth-title']?.textContent));
+  assert.equal(page.calls.includes('/api/devices/enroll'), true);
+});
+
 test("Files and Changes of an agent name its computer only once a second computer is known", async (t) => {
   const page = await agentPage(t);
   page.state.host = 'Studio';
