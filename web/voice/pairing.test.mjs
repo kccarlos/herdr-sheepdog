@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { webcrypto } from 'node:crypto';
-import { onThisComputer, parsePairing, isAppleMobile, deviceName, appLink, signedText, enroll, signIn, renewSession, classifyWsClose, MSG } from './pairing.js';
+import { onThisComputer, parsePairing, isAppleMobile, deviceName, appLink, signedText, enroll, homeText, pastedLink, signIn, renewSession, classifyWsClose, MSG } from './pairing.js';
 
 const hash = '#pair=1&d=DAEMONID&e=c0de&k=PIN&n=Studio+Mac+%26+co&u=100.101.102.103%3A7777&u=192.168.1.20%3A7777';
 
@@ -80,6 +80,8 @@ test('a used or expired code says so', async () => {
   const store = memStore();
   const r = await enroll(parsePairing(hash), { fetch: d.fetch, subtle: webcrypto.subtle, ua: '', touch: 0, ...store });
   assert.deepEqual(r, { ok: false, message: MSG.used });
+  assert.match(homeText(MSG.used), /used or has expired.*tap Copy for the Home Screen app.*paste the new link/); // a scan opens Safari
+  assert.equal(homeText(MSG.other), MSG.other);
   assert.equal(store.m.size, 0);
 });
 
@@ -146,4 +148,10 @@ test('classifyWsClose stops on 4003 device_revoked and re-signs on 4004 session_
 test('onThisComputer is true for loopback names only', () => {
   for (const h of ['127.0.0.1:7777', 'localhost:7777', '[::1]:7777']) assert.ok(onThisComputer('http://' + h + '/voice'), h);
   for (const h of ['192.168.1.20:7777', 'studio.example.ts.net', '127.0.0.1.example.com', 'localhost.example.com']) assert.ok(!onThisComputer('https://' + h + '/voice'), h);
+});
+
+test('a pasted link counts only when it is a pairing link', () => {
+  assert.deepEqual(pastedLink(' https://a:7777/voice#pair=1&d=D&e=c \n', 'D'), { hash: '#pair=1&d=D&e=c' });
+  for (const text of ['', 'c0de', 'https://a:7777/voice', 'https://a:7777/voice#agent/x']) assert.deepEqual(pastedLink(text, ''), { message: MSG.notLink });
+  assert.deepEqual(pastedLink('https://a:7777/voice#pair=1&d=E&e=c', 'D'), { message: MSG.other });
 });

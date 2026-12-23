@@ -10,6 +10,7 @@ import (
 
 	"github.com/kccarlos/herdr-sheepdog/internal/herdr"
 	"github.com/kccarlos/herdr-sheepdog/internal/push"
+	"github.com/kccarlos/herdr-sheepdog/internal/supervisor"
 )
 
 // startPush records the starts instead of sending them, and remembers that
@@ -154,6 +155,37 @@ func TestWaitingAgentStartsOneBanner(t *testing.T) {
 	r.step(activityTick, 2)
 	if s := r.rec.sent(); len(s) != 3 || !s[2].End {
 		t.Errorf("the second banner did not end: %+v", s)
+	}
+}
+
+// iOS held a priority 5 update back for minutes, so the banner went on
+// showing an agent that was answered: that is urgent too, also when another
+// asks in the same look and the count stays. In a muted space it is not, also
+// when the mute came after the question.
+func TestAnAnsweredAgentLeavesTheBannerAtOnce(t *testing.T) {
+	r := started(t)
+	stub := &stubAttention{Supervisor: r.srv.deps.Supervisor.(*supervisor.Supervisor)}
+	r.srv.deps.Supervisor = stub
+	r.set("w2:p1", herdr.StateBlocked)
+	r.set("w3:p1", herdr.StateBlocked)
+	r.step(activityGrace+activityTick, 1)
+	r.set("w2:p1", herdr.StateWorking)
+	r.step(activityTick, 1)
+	if s := r.rec.sent(); len(s) != 2 || s[1].State.Waiting != 2 || !s[1].Urgent {
+		t.Fatalf("after an answer: %+v", s)
+	}
+	r.set("w1:p1", herdr.StateWorking)
+	r.set("w4:p1", herdr.StateBlocked)
+	r.step(activityTick, 1)
+	if s := r.rec.sent(); len(s) != 3 || s[2].State.Waiting != 2 || !s[2].Urgent {
+		t.Fatalf("after an answer and a new question: %+v", s)
+	}
+	stub.muted = map[string]bool{"w3:p1": true}
+	r.step(activityTick, 1)
+	r.set("w3:p1", herdr.StateWorking)
+	r.step(activityTick, 1)
+	if s := r.rec.sent(); len(s) != 4 || s[3].State.Waiting != 1 || s[3].Urgent {
+		t.Errorf("after an answer in a muted space: %+v", s)
 	}
 }
 

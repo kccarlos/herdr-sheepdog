@@ -17,6 +17,11 @@ func CheckVertexLive(ctx context.Context, apiKey, project, location, model strin
 	return checkLive(ctx, newSDKDialer(&Vertex{Project: project, Location: location}), apiKey, model)
 }
 
+// CheckLive is CheckVertexLive for a Google AI Studio key.
+func CheckLive(ctx context.Context, apiKey, model string) error {
+	return checkLive(ctx, newSDKDialer(nil), apiKey, model)
+}
+
 func checkLive(ctx context.Context, d Dialer, apiKey, model string) error {
 	conn, err := d.Dial(ctx, apiKey, model, &genai.LiveConnectConfig{ResponseModalities: []genai.Modality{genai.ModalityAudio}})
 	if err != nil {

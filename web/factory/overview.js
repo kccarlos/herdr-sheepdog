@@ -1,7 +1,7 @@
 // Project overview and header needs-you indicator for /factory (plan.md PR 14.10, FactoryWebOverview boards).
 import { esc, isOwnerAsk, ERR_ICO } from './asks.js';
 import { goalTitle } from './goal.js';
-import { projectState, PLUS_ICO, ST_DOT } from './project.js';
+import { projectState, stateWord, PLUS_ICO, ST_DOT } from './project.js';
 
 const enc = encodeURIComponent;
 const MSG_ICO = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"></path></svg>';
@@ -45,11 +45,11 @@ function projectCardHTML(pr, needs) {
   const total = Object.values(c).reduce((s, v) => s + (Number(v) || 0), 0);
   const done = Number(c.done) || 0;
   const prog = total ? `${done} of ${total} done` : 'no tasks yet';
-  const aria = [name, title, st, n ? `needs you: ${n}` : '', prog].filter(Boolean).join(', ');
+  const aria = [name, title, stateWord(pr), n ? `needs you: ${n}` : '', prog].filter(Boolean).join(', ');
   return `<a class="card ov-card${n ? ' needs' : ''}" href="#${esc(enc(pr.id))}" data-ov-proj="${esc(pr.id)}" aria-label="${esc(aria)}">` +
     `<div class="ov-top"><span class="mono muted small">${esc(name)}</span>${n ? `<span class="ov-needs">needs you: ${n}</span>` : ''}</div>` +
     `<span class="ov-goal">${esc(title)}</span>` +
-    `<div class="ov-foot"><span class="pill"><span class="dot ${ST_DOT[st] || 'idle'}" aria-hidden="true"></span>${esc(st)}</span>` +
+    `<div class="ov-foot"><span class="pill"><span class="dot ${ST_DOT[st] || 'idle'}" aria-hidden="true"></span>${esc(stateWord(pr))}</span>` +
     `<span class="small muted">${esc(prog)}</span></div></a>`;
 }
 

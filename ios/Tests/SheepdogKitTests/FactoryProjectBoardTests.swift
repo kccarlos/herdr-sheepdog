@@ -138,6 +138,10 @@ final class FactoryProjectBoardTests: XCTestCase {
         let planned = FactoryProjectBoard(head: try head(goal: "Dark mode", plan: "pln-1"), tasks: [])
         XCTAssertEqual(planned.emptyTasksDetail, "The coordinator plans from your plan. You do not need to say start.")
 
+        var held = try head(coordinatorPane: nil)
+        held.blocked = true
+        XCTAssertEqual(FactoryProjectBoard(head: held, tasks: []).emptyTasksDetail, "Nothing can start until this is solved.")
+
         let stopped = FactoryProjectBoard(head: try head(state: .stopped, coordinatorPane: nil), tasks: [])
         XCTAssertTrue(!stopped.canStop)
         XCTAssertEqual(stopped.resumeAccessibilityLabel, "Resume this project")

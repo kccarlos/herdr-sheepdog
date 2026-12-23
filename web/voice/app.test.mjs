@@ -22,8 +22,8 @@ crypto.subtle.sign = (...a) => { const p = sign(...a); signs.add(p); return p; }
 const turns = () => new Promise((resolve) => { let n = 20; const next = () => (n-- ? setImmediate(next) : resolve()); next(); });
 let boots = 0;
 
-async function boot(t, origin, { saved = true, questions = 1, turn = [200, { reply: 'Two agents work.' }], ua = '', stored = {}, hash = '', kept = {}, port, resized, wide = false, touch = 0 } = {}) {
-  const els = {}, calls = [], sent = [], answers = [], waits = [], asks = [], sockets = [], keys = [], net = {}, asked = Array.from({ length: questions }, (_, i) => ({ id: 'fask-' + i, kind: 'answer_prompt', question: 'Release?', options: [{ index: 1, label: 'Allow release' }] }));
+async function boot(t, origin, { saved = true, questions = 1, turn = [200, { reply: 'Two agents work.' }], ua = '', stored = {}, hash = '', kept = {}, port, resized, wide = false, touch = 0, refuses = false, standalone, copied, iconOK = true } = {}) {
+  const els = {}, calls = [], sent = [], answers = [], waits = [], asks = [], sockets = [], keys = [], net = { refuses }, asked = Array.from({ length: questions }, (_, i) => ({ id: 'fask-' + i, kind: 'answer_prompt', question: 'Release?', options: [{ index: 1, label: 'Allow release' }] }));
   let session = false;
   (els['auth-gate'] = el()).classList.add('hidden');
   const reply = (status, body) => ({ ok: status < 300, status, json: async () => body });
@@ -41,7 +41,7 @@ async function boot(t, origin, { saved = true, questions = 1, turn = [200, { rep
     calls.push(url);
     if (net.hangs) { if (url === '/api/turn') keys.push(init.headers['Idempotency-Key']); if (url.startsWith('/api/factory') && init.method) net.lostKey = init.headers['Idempotency-Key']; return new Promise((_, reject) => { init.signal?.addEventListener('abort', () => reject(init.signal.reason)); }); }
     if (net.refuses && /^\/api\/(state|auth)/.test(url)) return url === '/api/auth/challenge' ? reply(200, { daemon_id: 'D1', nonce: 'n' }) : reply(401, { reason: 'device_revoked' });
-    if (url === '/static/apple-touch-icon.png') return { blob: async () => 'the icon' };
+    if (url === '/static/apple-touch-icon.png') return { ok: iconOK, blob: async () => 'the icon' };
     if (url === '/api/turn') return keys.push(init.headers['Idempotency-Key']), sent.push(JSON.parse(init.body).text), reply(...await (net.turn || turn));
     if (net.space && /^\/api\/(agents$|spaces)/.test(url)) return init.method && (net.sent ||= []).push([init.method, url.slice(5), init.body && JSON.parse(init.body), init.headers['Idempotency-Key'], init.signal.ms]), net.space(url.slice(5), init.method, reply);
     if (net.at && url in net.at) return (net.asked ||= []).push(url), net.at[url] ? reply(200, net.at[url]) : reply(404, { reason: 'not_found' });
@@ -78,7 +78,7 @@ async function boot(t, origin, { saved = true, questions = 1, turn = [200, { rep
   const at = new URL(origin + '/voice' + hash), move = (state, _, url) => { at.href = new URL(url, at).href; return [state, at.href]; };
   const pages = [[null, at.href]], past = { n: 0, get state() { return pages[this.n][0]; }, pushState(...a) { pages.splice(++this.n, pages.length, move(...a)); }, replaceState(...a) { pages[this.n] = move(...a); }, back() { this.go(-1); }, forward() { this.go(1); }, go(by) { this.n += by; at.href = pages[this.n][1]; win.on.popstate({}); } };
   const stand = { clearTimeout: (id) => { if (net.later?.[id - 1]) net.later[id - 1].cleared = true; else clearImmediate(id); }, document: doc, window: win, location: at, history: past, indexedDB: idb, sessionStorage: { getItem: (k) => kept[k], setItem: (k, v) => { kept[k] = v; }, removeItem: (k) => { delete kept[k]; } }, localStorage: { getItem: (k) => stored[k], setItem: (k, v) => { stored[k] = v; } }, fetch, EventSource: class { constructor() { this.on = {}; net.EventSource = this; } addEventListener(e, f) { this.on[e] = f; } close() {} }, FileReader, WebSocket, AudioWorkletNode: class { constructor() { Object.assign(this, node()); } },
-    navigator: { userAgent: ua, maxTouchPoints: touch, mediaDevices: { getUserMedia } }, setInterval: (f, ms) => { if (ms === 100) net.tick = f; return 0; }, setTimeout: (f, ms) => (ms > 1000 ? (net.later ||= []).push([ms, f]) : setImmediate(f)), // no test waits for a clock
+    navigator: { userAgent: ua, standalone, clipboard: { writeText: async (s) => { copied.push(s); } }, maxTouchPoints: touch, mediaDevices: { getUserMedia } }, setInterval: (f, ms) => { if (ms === 100) net.tick = f; return 0; }, setTimeout: (f, ms) => (ms > 1000 ? (net.later ||= []).push([ms, f]) : setImmediate(f)), // no test waits for a clock
     AbortSignal: { timeout(ms) { const c = new AbortController(); c.signal.ms = ms; waits.push(() => c.abort(new DOMException('late', 'TimeoutError'))); return c.signal; } } };
   win.AudioContext = AudioContext;
   win.matchMedia = () => ({ matches: wide });
@@ -95,13 +95,13 @@ async function boot(t, origin, { saved = true, questions = 1, turn = [200, { rep
   for (const [k, value] of Object.entries(stand)) Object.defineProperty(globalThis, k, { value, configurable: true, writable: true });
   await import('./app.js?boot=' + ++boots);
   const until = (done) => new Promise((resolve) => { changed = () => { if (done()) resolve(); }; changed(); });
-  await until(() => window.sheepdogVoice);
+  await until(() => window.sheepdogVoice || !els['auth-gate'].classList.contains('hidden')); // the app, or the way to pair
   const tap = (timeStamp) => els.approvals.on.click({ timeStamp, target: { closest: () => ({ dataset: { pendingId: 'fask-0', optionIndex: '1' } }) } });
   const press = (k, more) => doc.on.keydown({ key: k, target: { tagName: 'BODY' }, preventDefault() {}, ...more });
   const click = (dataset) => els['app-main'].on.click({ target: { closest: (s) => (s === 'button' ? { dataset, closest: () => null } : null) } });
   const look = () => { win.sheepdogVoice.state.lookedAt = 0; net.tick(); }; // time to read the state again
   const settled = turns;
-  return { els, icon, calls, sent, keys, answers, asked, waits, asks, sockets, net, doc, tap, until, press, click, look, settled, state: win.sheepdogVoice.state };
+  return { els, icon, calls, sent, keys, answers, asked, waits, asks, sockets, net, doc, tap, until, press, click, look, settled, state: win.sheepdogVoice?.state };
 }
 const HERE = 'http://127.0.0.1:7777';
 const said = (text, kind = 'shepherd', later = 0) => ({ id: (Date.now() + later) * 1000, ts: new Date(Date.now() + later).toISOString(), kind, text });
@@ -1837,6 +1837,9 @@ test('on a phone the Home Screen icon is in the page itself', async (t) => {
   const page = await boot(t, HERE, { touch: 5 });
   await page.settled();
   assert.equal(page.icon.href, 'data:image/png,the icon');
+  const old = await boot(t, HERE, { touch: 5, iconOK: false }); // an error page is no icon
+  await old.settled();
+  assert.equal(old.icon.href, '/static/apple-touch-icon.png');
 });
 
 test('a long folder path is not cut before its name', async (t) => {
@@ -1849,6 +1852,44 @@ test('a long folder path is not cut before its name', async (t) => {
   page.act('start');
   await page.settled();
   assert.match(page.els['factory-folder'].innerHTML, /<option value="\/Users\/demo\/some\/long\/code\/shop">shop, in \/Users\/demo\/some\/long\/code</);
+});
+
+test('a voice key saved after a call failed for want of one: Talk works without a reload', async (t) => {
+  const page = await inCall(t);
+  page.says({ type: 'status', voice: 'closed', reason: 'setup_needed' });
+  assert.match(page.els.error.textContent, /no voice key yet/);
+  page.els['btn-connect'].on.click({}); // End
+  await page.settled();
+  page.look(); // the state has a voice that needs nothing
+  await page.settled();
+  page.els['btn-connect'].on.click({});
+  await page.settled();
+  assert.equal(page.asks.length, 1);
+});
+
+test('the Home Screen app without a pairing says how to get one, and takes a pasted link like an opened one', async (t) => {
+  const page = await boot(t, 'https://192.168.1.20:7777', { questions: 0, saved: false, refuses: true, standalone: true });
+  assert.deepEqual([page.els['auth-title'].textContent, page.els['auth-paste'].hidden], ['Pair this browser', false]);
+  assert.match(page.els['auth-text'].textContent, /tap Copy for the Home Screen app/);
+  const paste = (link) => { document.getElementById('auth-link').value = link; page.els['auth-paste'].onsubmit({ preventDefault() {} }); };
+  paste('https://192.168.1.20:7777/voice#pair=1&d=OTHER&e=c0de');
+  assert.match(page.els['auth-text'].textContent, /another computer/);
+  assert.equal(location.hash, '');
+  paste(' https://192.168.1.20:7777/voice#pair=1&d=D1&e=c0de\n');
+  assert.equal(location.hash, '#pair=1&d=D1&e=c0de');
+});
+
+test('Safari copies the link it was opened with, for the Home Screen app; that app pairs itself at once', async (t) => {
+  const hash = '#pair=1&d=D1&n=Mac&e=c0de', copied = [], ua = 'iPhone';
+  const page = await boot(t, 'https://192.168.1.20:7777', { questions: 0, saved: false, ua, touch: 5, hash, copied });
+  page.els['auth-copy'].on.click({});
+  await page.settled();
+  assert.deepEqual([copied, location.hash], [['https://192.168.1.20:7777/voice' + hash], '']);
+  assert.equal(page.calls.includes('/api/devices/enroll'), false); // the code is still good
+  const app = await boot(t, 'https://192.168.1.20:7777', { questions: 0, saved: false, ua, touch: 5, hash, standalone: true });
+  const enrolled = () => app.calls.includes('/api/devices/enroll');
+  await app.until(() => enrolled() || /or use sheepdog in this browser/.test(app.els['auth-text'].textContent)); // making the key takes a while
+  assert.equal(enrolled(), true);
 });
 
 // Something in the list, and plain words that a click left the keyboard on.

@@ -34,6 +34,12 @@ Sheepdog app. It works on a Mac and an iPhone too.
 On an iPhone or iPad, the page offers **Open in the Sheepdog app** or **Use in
 this browser**.
 
+**On the iPhone's Home Screen:** add the page with Safari's **Share**, **Add to
+Home Screen**. iOS keeps that app apart from Safari, so it needs its own pairing
+once it says **Pair this browser**: show a new code, open it with the camera, tap
+**Copy for the Home Screen app**, then paste the link in the app and press
+**Pair**.
+
 A browser asks for the microphone only on `http://localhost`,
 `http://127.0.0.1` or an https address. It asks per address, so
 `127.0.0.1:7777` and `localhost:7777` are two separate permissions.

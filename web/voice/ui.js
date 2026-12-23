@@ -5,6 +5,7 @@
 import { createAgent } from './agent.js';
 import { askerOf, openQuestions, summaryOf } from './approvals.js';
 import { callView, clock, conversationRows, nameOf, nextSteps } from './model.js';
+import { onThisComputer } from './pairing.js';
 import { conversationList, nowList, otherQuestions, put, questionCard } from './screens.js';
 
 const $ = (id) => document.getElementById(id);
@@ -14,6 +15,26 @@ const HELD_MS = 3000; // a press whose end never came holds the screen no longer
 const REDRAW_TICKS = 300; // of 100 ms: "6 min" becomes "7 min"
 
 const decoded = (s) => { try { return decodeURIComponent(s); } catch (_) { return s; } };
+
+// noVoice is why a call cannot work, known before the browser asks for the
+// microphone. The setup page opens only on the computer itself.
+export function noVoice(state, told = false) { // told: the daemon said so just now, before the state did
+  const v = state.appState?.voice, on = state.host || 'your computer';
+  if (v?.mode === 'off') return `The voice is off on ${on}. Typing works.`;
+  if (!told && !(v ? v.setup_needed : state.voiceReason === 'setup_needed')) return '';
+  return `There is no voice key yet. ${onThisComputer(location.href) ? `Add one at ${location.origin}/setup` : `Open Setup on ${on} to add one`}. Typing works.`;
+}
+
+// iOS fetches the Home Screen icon by itself and refuses our own certificate,
+// so the icon is put into the page.
+export async function homeIcon() {
+  const link = document.querySelector('link[rel=apple-touch-icon]');
+  const png = await fetch(link.href).then((r) => (r.ok ? r.blob() : null)).catch(() => null);
+  if (!png) return;
+  const file = new FileReader();
+  file.onload = () => { link.href = file.result; };
+  file.readAsDataURL(png);
+}
 
 export function createUI({ state, approvals, openCard, say, loadOlder, retry, plans, read, act, note, showError, factory, settings, files, spaces }) {
   const wide = window.matchMedia?.('(min-width: 720px)') || { matches: false };

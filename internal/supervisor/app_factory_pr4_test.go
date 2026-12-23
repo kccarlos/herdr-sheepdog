@@ -230,6 +230,23 @@ func TestProjectRowsRosterResolveAndBlockedMerge(t *testing.T) {
 	}
 }
 
+// The voice hears why nothing starts, from the same field as the pages.
+func TestBlockedProjectTellsWhy(t *testing.T) {
+	fac := inject.NewFactory(nil)
+	head := factory.ProjectHead{ID: "proj-1a2b3c4d", Folder: "/work/notes", Goal: "Notes", State: "running", Blocked: true, Alert: &factory.ProjectAlert{Kind: flow.AlertDisk, Cause: "volume / is 95% full", Fix: "free space on /"}}
+	fac.SetProject(inject.FactoryProject{ProjectHead: head})
+	e := newPR4Env(t, braintest.NewModel(), fac)
+	const want = "No agent can start: volume / is 95% full. To fix it: free space on /."
+	if got := e.roster(); !strings.Contains(got, want) {
+		t.Errorf("roster = %q", got)
+	}
+	head.Blocked = false
+	fac.SetProject(inject.FactoryProject{ProjectHead: head})
+	if got := e.roster(); strings.Contains(got, "No agent can start") {
+		t.Errorf("roster of a working project = %q", got)
+	}
+}
+
 // Pins app-factory.md §5.2 & §5.1: tool helper refuses interrupt, close, rename
 // (note branch), run_cli, promise, read_screen(session), investigate(worker),
 // and unblocked send_keys; blocked coordinator send_keys routes to hc:coord-1.

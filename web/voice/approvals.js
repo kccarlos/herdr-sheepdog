@@ -27,9 +27,15 @@ export function summaryOf(q) {
   return 'An agent is waiting for your answer.';
 }
 
-export const labelOf = (option) => (option && option.title && String(option.title).trim()) || (option && option.label) || '';
+export const labelOf = (option) => String((option && option.title && String(option.title).trim()) || (option && option.label) || '').replaceAll('`', '');
 
 export const askerOf = (q) => (q && q.agent && String(q.agent).trim()) || 'An agent';
+
+/** What it asks, under a line that already says who: "Run npm test." */
+export function askOf(q) {
+  const text = summaryOf(q), lead = `${askerOf(q)} asks to `;
+  return text.startsWith(lead) ? text[lead.length].toUpperCase() + text.slice(lead.length + 1) : text;
+}
 
 /** Generates an ASCII Idempotency-Key for POST /api/pending/answer. */
 export function newIdempotencyKey() {

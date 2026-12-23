@@ -36,6 +36,18 @@ func (a *App) setVoiceIssue(s string) {
 	a.issueMu.Unlock()
 }
 
+// noteVoice keeps the issue of a voice that cannot reconnect until it is
+// connected again; startVoice does so for the first connect.
+func (a *App) noteVoice(ev voice.Event) {
+	if st, ok := ev.(voice.EventStatus); ok && st.Status == voice.StatusConnected {
+		a.setVoiceIssue("")
+	}
+	if e, ok := ev.(voice.EventError); ok && e.Err != nil && a.voiceSwitch != nil && a.voiceSwitch.Status() == voice.StatusReconnecting {
+		issue := voiceIssueText(a.VoiceProvider(), e.Err, 0, a.cfg.Gemini.OldKeysNote())
+		a.setVoiceIssue(strings.TrimSuffix(issue, " in 0s.") + ".") // the session does not say when it tries again
+	}
+}
+
 // initialVoiceProvider is the provider the voice starts on before the
 // state file is consulted: the --voice flag when it names one, else
 // voice.provider.
