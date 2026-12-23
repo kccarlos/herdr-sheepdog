@@ -4,41 +4,44 @@ How the shared gateway opens, for Claude alone ([0019](../design/0019-connect-as
 To shut it: [gateway-emergency.md](gateway-emergency.md).
 
 **Owner** buys, clicks in dashboards and approves. **Agent** does everything else and
-never types a token. `HOST` is the gateway's host name, such as `gateway.example.com`.
-Do the steps in order. Only made-up data passes until the release in step 11.
+never types a token. The gateway's host is `gateway.sheepdog.top`.
+Do the steps in order. Only made-up data passes until the release in step 12.
 
 Clicks marked * come from Cloudflare's docs of 2026-12-22, not from our own try. If a
 button has another name, stop and look; do not guess.
 
 | # | Step | Who | Time |
 |---|---|---|---|
-| 1 | Domain | Owner | 10 min |
+| 1 | Domain | Owner; bought on 2026-12-22 | up to a day for the nameservers |
 | 2 | Paid plan | Owner | 3 min |
 | 3 | Spending limit and alert | Owner | 5 min |
 | 4 | Domain's security settings | Owner | 10 min |
 | 5 | Deploy token and environment | Owner | 10 min |
-| 6 | Write the host into the code | Agent | 15 min and CI |
+| 6 | The host in the code | Agent | done with #1213 |
 | 7 | Deploy | Agent, Owner approves | 10 min |
 | 8 | Health check, and a try of the emergency page | both | 20 min |
 | 9 | Two-account test | Owner and a second person | 20 min |
 | 10 | One idle night | Agent | a night |
-| 11 | Merge docs, site and default; release | Agent, Owner approves | half a day with CI |
-| 12 | First person | Agent watches | 1 day |
-| 13 | First week | Agent, daily | 5 min a day |
+| 11 | Finish the security review | Agent, a reviewer who wrote none of it | 1 hour |
+| 12 | Merge docs, site and default; release | Agent, Owner approves | half a day with CI |
+| 13 | First person | Agent watches | 1 day |
+| 14 | First week | Agent, daily | 5 min a day |
 
 ## 1. Domain (Owner)
 
-The host is part of every connection. **Changing it later makes everyone connect again.**
-Take a domain that fits the name Sheepdog, with an ending that has no bad name for spam.
-Use it for Sheepdog only.
+`sheepdog.top` was bought at Spaceship and stays registered there. Cloudflare runs its DNS, as a
+zone on the free plan. The host is part of every connection: **changing it later makes everyone
+connect again.** Use the domain for Sheepdog only.
 
-1. Cloudflare dashboard, the account that has the push relay: **Register domains***.
-2. Search, **Purchase**, choose one year, fill in the contact, **Complete purchase**.
+1. Cloudflare, the account that has the push relay: add `sheepdog.top`, plan **Free**. It shows two nameservers.
+2. Spaceship, the domain's nameserver settings: replace the ones there with these two. If DNSSEC
+   is on there, turn it off first, or the domain stops answering.
 3. Open the mail that asks you to confirm your address. Without it the domain can be put on hold.
-4. Tell the agent the domain, and the host if it is not `gateway.` and the domain.
+4. Spaceship: auto-renew on. If the domain runs out, every connection ends.
+5. Make no DNS record for `gateway`. The deploy makes it, and an old CNAME would stop it.
 
-- **Check:** the domain is listed as **Active**.
-- **Undo:** no refund. Turn off auto-renew.
+- **Check:** `dig +short NS sheepdog.top` shows Cloudflare's two; the dashboard says **Active**.
+- **Undo:** put Spaceship's own nameservers back. The gateway is then unreachable.
 
 ## 2. Paid plan (Owner)
 
@@ -68,7 +71,7 @@ Use it for Sheepdog only.
 Open the domain in the dashboard first.
 
 1. **Rules**, **Create rule**, **Configuration Rule***. Name: `gateway: no browser check`.
-   Custom filter: **Hostname** equals `HOST`. Setting: **Browser Integrity Check**, off. **Deploy**.
+   Custom filter: **Hostname** equals `gateway.sheepdog.top`. Setting: **Browser Integrity Check**, off. **Deploy**.
    Without it, Cloudflare refuses programs with a plain user agent (error 1010).
 2. **Security**, **Settings***, filter **Bot traffic**: **Bot fight mode** off. In **AI Crawler
    and Agent access policies**, **Agent** says **Allow**.
@@ -99,57 +102,60 @@ itself, without protection. It would hold no token, so nothing could be deployed
   `required_reviewers` and `branch_policy`; `gh secret list --env gateway` shows the name.
 - **Undo:** delete the token in Cloudflare, then the environment.
 
-## 6. Write the host into the code (Agent)
+## 6. The host in the code (Agent)
 
-1. In `gateway/wrangler.toml`, part `[env.shared]`, put the host in `routes` and in
-   `PUBLIC_HOST`. Leave the top part alone. `DefaultGatewayURL` stays empty.
-2. Pull request, review, merge.
+`gateway/wrangler.toml`, part `[env.shared]`, has the host in `routes` and in `PUBLIC_HOST`.
+`DefaultGatewayURL` stays empty until step 12.
 
-- **Check:** `TestDefaultGatewayIsTheSharedOne` passes: both places say the same.
-- **Undo:** revert the pull request.
+- **Check:** #1213 is merged, and `TestDefaultGatewayIsTheSharedOne` passes: both places say the same.
+- **Undo:** revert it.
 
 ## 7. Deploy (Agent starts, Owner approves)
 
-1. Agent: `gh workflow run gateway-deploy.yml -f host=HOST`.
+1. Agent: `gh workflow run gateway-deploy.yml -f host=gateway.sheepdog.top`.
 2. Owner: GitHub, **Actions**, **Gateway deploy**, the run, **Review deployments**, tick
    `gateway`, **Approve and deploy**.
 3. Agent checks. A new domain's certificate can take some minutes.
 
 | Check | Right |
 |---|---|
-| `curl https://HOST/v1/health` | `{"ok":true,…}` |
+| `curl https://gateway.sheepdog.top/v1/health` | `{"ok":true,…}` |
 | the same with `-A Python-urllib/3.12` | the same, no 403 and no 1010 |
 | 150 quick requests to it from one address | some 429; fine again after 10 seconds |
 | the push relay's `/v1/health` | as before |
-| Cloudflare's list of Workers | `sheepdog-gateway-shared` has `HOST` and no workers.dev address |
+| Cloudflare's list of Workers | `sheepdog-gateway-shared` has `gateway.sheepdog.top` and no workers.dev address |
 
 - **Undo:** the emergency page. A later deploy can be taken back: the Worker,
-  **Deployments**, the three dots at the older one, **Rollback**. The first one cannot.
+  **Deployments**, the three dots at the older one, **Rollback**. The first one cannot. A rollback
+  brings back that version's `PAUSED` and `BLOCKED`, mostly empty: set them again, then check `/v1/health`.
 
 ## 8. Health check, and a try of the emergency page (both)
 
-1. Agent: `gh variable set GATEWAY_URL --body https://HOST`. From now on
-   `gateway-health.yml` asks every 5 minutes. A failed run mails the person who last changed its
-   schedule. It costs nothing and needs no new account.
+1. Agent: `gh variable set GATEWAY_URL --body https://gateway.sheepdog.top`. From now on
+   `gateway-health.yml` asks every 5 minutes. The first run that finds the gateway down fails, and
+   GitHub mails the person who last changed the schedule. It costs nothing and needs no new account.
 2. Owner: GitHub, your picture, **Settings**, **Notifications**, **Actions**: mail for failed
    workflows is on.
-3. Owner: pause the gateway as the [emergency page](gateway-emergency.md) says, with a clock.
-   Agent: `gh workflow run gateway-health.yml`; the run fails.
-4. Owner: the mail is there. Open the gateway again: empty `PAUSED` in the same place, or approve
+3. Agent: the trial Sheepdog of step 9 has a sign-in open, so its link to the gateway is up.
+4. Owner: pause the gateway as the [emergency page](gateway-emergency.md) says, with a clock.
+   Agent: `gh workflow run gateway-health.yml`; the run fails. A second run only warns.
+5. Agent: **pausing does not cut links that are open already.** Note whether the trial's link stays
+   up. Its sign-in page must show the sentence, so nothing gets through.
+6. Owner: the mail is there. Open the gateway again: empty `PAUSED` in the same place, or approve
    one more deploy if the dashboard refuses an empty value. The agent's next run is green.
 
-- **Know:** GitHub may start a run late or skip one, so "every 5 minutes" is a wish. While the
-  gateway is down there is a mail for each run. After 60 days without any activity in the
+- **Know:** GitHub may start a run late or skip one, so "every 5 minutes" is a wish. One
+  outage is one mail: later runs are green with a warning, and no mail says that it is up again. After 60 days without any activity in the
   repository GitHub stops the schedule.
 - **Undo:** `gh variable delete GATEWAY_URL`. This also stops the mails.
 
 ## 9. Two-account test (Owner and a second person)
 
 It asks: can a stranger get into my computer by sending me **his** sign-in page? Made-up data
-only. The agent runs a trial Sheepdog with `gateway_url = "https://HOST"` in its own config.
+only. The agent runs a trial Sheepdog with `gateway_url = "https://gateway.sheepdog.top"` in its own config.
 
 1. Second person, in their own Claude: add a custom connector with the trial computer's
-   address (`https://HOST/c/…/mcp`, the agent gives it). Press **Connect**. Stop at the page
+   address (`https://gateway.sheepdog.top/c/…/mcp`, the agent gives it). Press **Connect**. Stop at the page
    that opens and send its address to the owner.
 2. Owner, on the trial's setup page: **Continue**, **Open the sign-in page**, **Continue to
    Claude**. Do nothing in Claude's form.
@@ -171,16 +177,34 @@ The trial stays connected and nobody asks anything.
 - **If not:** do not open. Each connected computer would cost money all day.
 - **After:** disconnect, remove the connector in Claude, stop the trial.
 
-## 11. Merge and release (Agent, Owner approves)
+## 11. Finish the security review (Agent)
+
+Design 0019, section 3, item 12. A reviewer who wrote none of the code did it on 2026-12-22, on main
+at 8eeb8c25, and found no way to another person's computer. What is left:
+
+| From the review | State |
+|---|---|
+| limits for token requests and opened sign-ins (F1); our page when another website presses **Continue** (F5) | in the code since #1197 and #1198 |
+| the rule for one address and the spending limit (F2) | steps 3 and 4 |
+| the two-account test on the final domain (F3) | step 9 |
+| words: read a plan as if a stranger wrote it (F6); Cloudflare can see addresses | #1173 and #1200, before step 12 |
+| what changed after 8eeb8c25: #1197, #1198, #1213 | **open:** a reviewer who wrote none of it reads the difference in `gateway/` and `internal/gateway` |
+| a stranger's token address (F4) | may wait for Claude; **must pass before Grok and Muse open** |
+
+- **Check:** no finding marked "before" is open. Write the date and result into design 0019.
+- **If something is found:** fix, review the fix, deploy again (step 7), then go on.
+
+## 12. Merge and release (Agent, Owner approves)
 
 **The release is the opening.** The docs on the website come from the release tag, so
 everything is merged before the tag. In this order:
 
 1. The app's words about the gateway (#1200) are merged, and an app release with them is out.
 2. **Docs, #1173.** Claude alone opens: take Grok and Meta Muse out of `assistants.md`.
-   In `config.md`, the default of `assistants.gateway_url` is now "sheepdog's shared
-   gateway", and `gateway_url = ""` turns it off.
-3. **Default address:** `DefaultGatewayURL = "https://HOST"` in `internal/config/push.go`,
+   In `config.md`, the default of `assistants.gateway_url` is now "sheepdog's shared gateway".
+   `config.md`, `gateway.md`, `data.md` and `privacy.md` say that `gateway_url = ""` turns it off. In
+   `gateway.md`, taking the line out of the config now goes back to the shared gateway, not to off.
+3. **Default address:** `DefaultGatewayURL = "https://gateway.sheepdog.top"` in `internal/config/push.go`,
    with a `changes/` file (`kind: new`, `weight: major`, `product: computer`, `docs: assistants`):
    "Add Sheepdog to Claude. It can check on your herdr agents and hand over the ideas you work
    out together; they start when you press Start." `offers` in `internal/gateway/link.go` stays `claude`.
@@ -198,7 +222,7 @@ everything is merged before the tag. In this order:
 - **Undo:** a release cannot be called back. Pause the gateway at once; then release again with
   `DefaultGatewayURL = ""`.
 
-## 12. First person
+## 13. First person
 
 Someone who has not seen it connects Claude with the public docs alone. Real data from here on.
 
@@ -207,11 +231,11 @@ Someone who has not seen it connects Claude with the public docs alone. Real dat
 - **If they are stuck:** help, then fix the page or the docs the same day. Pause only for a
   safety problem.
 
-## 13. First week (Agent, each day)
+## 14. First week (Agent, each day)
 
 | Look at | Act when |
 |---|---|
-| mails and runs of the health check | red twice in a row: emergency page |
+| mails and runs of the health check | red, or green with the warning "still down": emergency page |
 | Durable Object requests, duration and rows | more than double the day before, without more people |
 | **Billable Usage** | the alert at 10 dollars: find the reason the same day |
 | the domain's **Security**, **Analytics**: blocked addresses | Claude's servers are blocked: raise the 100 |
