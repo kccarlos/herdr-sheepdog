@@ -90,11 +90,6 @@ struct FactoryProjectView: View {
                 FactoryGoalSheet(head: head, computer: computer, onGone: projectGone)
             }
         }
-        // Here and not in the menu, which has closed by then.
-        .alert(board.stopConfirm.title, isPresented: $confirmingStop) {
-            Button(board.stopConfirm.keepLabel, role: .cancel) {}
-            Button(board.stopConfirm.confirmLabel, role: .destructive) { actions.stop(head, on: computer, onGone: projectGone) }
-        } message: { Text(board.stopConfirm.message) }
     }
 
     private enum MenuAction { case goal, settings, stop }
@@ -148,6 +143,11 @@ struct FactoryProjectView: View {
         .navigationTitle(head.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .topBarTrailing) { boardMenu } }
+        // Not in the menu, which has closed by then, and not on the terminal's page, which a pushed Board covers.
+        .alert(board.stopConfirm.title, isPresented: $confirmingStop) {
+            Button(board.stopConfirm.keepLabel, role: .cancel) {}
+            Button(board.stopConfirm.confirmLabel, role: .destructive) { actions.stop(head, on: computer, onGone: projectGone) }
+        } message: { Text(board.stopConfirm.message) }
         .onGeometryChange(for: CGFloat.self) { $0.size.width.rounded() } action: { boardWidth = $0 }
         .task(id: loadID) { await load() }
     }

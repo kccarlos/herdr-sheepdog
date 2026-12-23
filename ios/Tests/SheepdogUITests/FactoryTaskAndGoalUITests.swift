@@ -41,7 +41,7 @@ final class FactoryTaskAndGoalUITests: UITestCase {
         let step1 = app.descendants(matching: .any)["factoryTask.step.1"].firstMatch
         XCTAssertTrue(scrollToVisible(app, step1).label.hasPrefix("implementing, now: sent back from review round 1; 1 round done. Running now: worker, codex, gpt-6.2-sol"), step1.label)
         XCTAssertTrue(scrollToVisible(app, app.descendants(matching: .any)["factoryTask.lastDecision"].firstMatch).exists)
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'the tag index must be case-insensitive'")).firstMatch.exists)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'The tag index must be case-insensitive'")).firstMatch.exists)
         XCTAssertTrue(scrollToVisible(app, app.descendants(matching: .any)["factoryTask.brief"].firstMatch).exists)
         XCTAssertTrue(app.staticTexts["After T6"].exists)
 
@@ -50,7 +50,7 @@ final class FactoryTaskAndGoalUITests: UITestCase {
         tapWhenTappable(scrollToVisible(app, app.descendants(matching: .any)["factoryProject.task.T9"].firstMatch), "T9 dropped row")
         XCTAssertTrue(app.descendants(matching: .any)["factoryTask.view"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'ended without merging'")).firstMatch.exists)
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'owner said to skip the export'")).firstMatch.exists)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Owner said to skip the export'")).firstMatch.exists)
         XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Running now'")).firstMatch.exists)
 
         app.navigationBars.buttons.element(boundBy: 0).tap()
