@@ -2,10 +2,14 @@ import Foundation
 
 /// The app's words are English. It also has Chinese tables (Siri's phrases),
 /// so on a phone in Chinese `Locale.current` would put Chinese dates into
-/// English sentences. A phone in any other language keeps what it had.
+/// English sentences. Only the language becomes English: the phone keeps its
+/// region and its 12 or 24 hour clock.
 extension Locale {
     public static func app(_ locale: Locale = .current) -> Locale {
-        locale.language.languageCode == .english ? locale : Locale(identifier: "en_US")
+        guard locale.language.languageCode != .english else { return locale }
+        var english = Locale.Components(languageCode: .english, languageRegion: locale.region)
+        english.hourCycle = locale.hourCycle
+        return Locale(components: english)
     }
 }
 
