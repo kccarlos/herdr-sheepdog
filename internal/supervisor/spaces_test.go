@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -62,6 +63,54 @@ func TestSpacesListsSpacesFoldersAndKinds(t *testing.T) {
 	}
 	if v.NeedsAccess == nil || len(v.NeedsAccess) != 0 {
 		t.Errorf("needs_access = %#v, want []", v.NeedsAccess)
+	}
+}
+
+// An agent started with plain hc run is in no space: its repository is a free
+// folder. A shell somewhere else, and a space's second folder, are not.
+func TestSpacesListsTheRepositoryOfAnAgentInNoSpace(t *testing.T) {
+	w := spacesWorld(t)
+	dir := t.TempDir()
+	repo, home, inSpace := filepath.Join(dir, "shop"), filepath.Join(dir, "home"), filepath.Join(dir, "lib")
+	blog, labelled, data := filepath.Join(dir, "blog"), filepath.Join(dir, "labelled"), filepath.Join(dir, "data")
+	for _, d := range []string{filepath.Join(repo, "web"), filepath.Join(blog, "src")} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, d := range []string{repo, inSpace, blog, labelled, filepath.Join(data, "wt")} {
+		if err := os.MkdirAll(filepath.Join(d, ".git"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(d, ".git", "HEAD"), []byte("ref: refs/heads/main\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Mkdir(home, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	w.srv.SetPane(herdr.PaneInfo{PaneID: "hc:a1", Cwd: repo, Agent: "codex"})
+	w.srv.SetPane(herdr.PaneInfo{PaneID: "hc:s1", Cwd: home})
+	w.srv.SetPane(herdr.PaneInfo{PaneID: "w3:p3", WorkspaceID: "w3", Cwd: inSpace})
+	// Below the top of a repository, one of them already listed.
+	w.srv.SetPane(herdr.PaneInfo{PaneID: "hc:a2", Cwd: filepath.Join(repo, "web"), Agent: "codex"})
+	w.srv.SetPane(herdr.PaneInfo{PaneID: "hc:a3", Cwd: filepath.Join(blog, "src"), Agent: "codex"})
+	// The factory's own: a labelled agent, and a worktree in the data folder.
+	w.srv.SetPane(herdr.PaneInfo{PaneID: "hc:f1", Cwd: labelled, Agent: "codex"})
+	w.srv.SetAgent(herdr.AgentInfo{PaneID: "hc:f1", Agent: "codex", Cwd: labelled, Labels: map[string]string{"sheepdog.project": "p"}})
+	w.sup.cfg.DataDir = data
+	w.srv.SetPane(herdr.PaneInfo{PaneID: "hc:f2", Cwd: filepath.Join(data, "wt"), Agent: "codex"})
+	v, err := w.sup.Spaces(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, f := range v.Folders {
+		names = append(names, f.Name)
+	}
+	slices.Sort(names)
+	if strings.Join(names, " ") != "app blog shop" {
+		t.Errorf("folders = %+v", v.Folders)
 	}
 }
 
