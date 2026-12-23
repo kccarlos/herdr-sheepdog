@@ -32,7 +32,7 @@ public enum BrowserPairingError: Error, Equatable, Sendable {
 
     public var title: String {
         switch self {
-        case .daemonDown: return "Sheepdog isn't running"
+        case .daemonDown: return "Sheepdog is not reachable"
         case .notEnrolled: return "This Mac app isn't paired with Sheepdog"
         case .rateLimited: return "Too many pairing attempts"
         case .serverError: return "Sheepdog couldn't create a pairing code"

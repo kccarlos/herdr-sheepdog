@@ -283,7 +283,7 @@ extension SessionViewModel {
         // still reads "Connecting…".
         if let other = session(id), !other.canTalkTo {
             notices.banner = Banner(tone: .warning, message: "Can't reach \(other.name).",
-                            hint: "Still talking to \(currentComputerName). Is \(other.name) awake and on the same network?", retryTitle: nil)
+                            hint: "Still talking to \(currentComputerName). Is \(other.name) awake with sheepdog running (`sheepdog status`), and is this phone on a network that reaches it?", retryTitle: nil)
             other.retry()
             return
         }

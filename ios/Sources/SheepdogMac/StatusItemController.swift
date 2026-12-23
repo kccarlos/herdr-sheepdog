@@ -47,6 +47,10 @@ public final class StatusItemController: NSObject {
     ) -> [MenuItemSpec.Row] {
         let daemonUp = state.kind != .daemonDown
         var rows: [MenuItemSpec.Row] = [.status(state.line)]
+        if !daemonUp {
+            rows.append(.status("In Terminal, run “sheepdog start”"))
+            rows.append(.status("If that fails, run “sheepdog doctor”"))
+        }
         if let problem = voice.problem { rows.append(.status(problem)) }
         if let update {
             if let line = update.status { rows.append(.status(line)) }
