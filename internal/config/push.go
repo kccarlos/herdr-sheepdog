@@ -26,8 +26,9 @@ const (
 // PushModes are the valid push.mode values ("" is also accepted: auto).
 var PushModes = []string{PushModeRelay, PushModeAPNs, PushModeOff}
 
-// DefaultRelayURL is sheepdog's shared push relay (relay/README.md).
-const DefaultRelayURL = "https://sheepdog-relay.kccarlos-an.workers.dev"
+// DefaultRelayURL is sheepdog's shared push relay (relay/README.md). Older
+// daemons call the same relay at its workers.dev address.
+const DefaultRelayURL = "https://push.sheepdog.top"
 
 // Assistants is the gateway that assistants on the web come through; empty: off
 // (dev/design/0019-connect-assistants.md).
