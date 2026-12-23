@@ -707,6 +707,9 @@ test('Assistants: another page may show the same steps, with its own fetch', asy
   await flow.load();
   assert.deepEqual([calls, flow.row().line, flow.inUse(), hidden('assistants-ask')], [['/api/assistants'], '', false, false]);
   assert.match(mine.html, /<div class="pic"><style>[^<]*<\/style>\s*<div class="pm pm-s" role="img" aria-label="Sheepdog plugs into your AI personal assistant\./, 'the picture, with its words for a screen reader');
+  assert.deepEqual([...mine.html.matchAll(/<span class="p-label">([^<]*)<\/span><span class="p-note">([^<]*)<\/span>/g)].map((m) => `${m[1]}: ${m[2]}`), [
+    'Claude: Claude.ai or Claude Duet', 'ChatGPT: ChatGPT or OpenAI Dots', 'Grok: Grok or Grok Bot', 'Gemini: gemini.google.com', 'Meta Muse: muse.ai',
+  ], 'the cards, in the order and words of README.md');
   assert.deepEqual(Object.keys(mine.on).filter((t) => t.startsWith('animation')), ['animationstart', 'animationend'], 'closing and opening the row plays it again');
   Object.assign(els, saved);
 });
