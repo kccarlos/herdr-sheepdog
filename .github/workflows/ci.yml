@@ -260,6 +260,9 @@ jobs:
       # The release build: one tarball per target and checksums.txt.
       - if: needs.changes.outputs.code == 'true' && matrix.goos == 'linux' && matrix.goarch == 'amd64'
         run: sh scripts/release-build_test.sh
+      # The command the nightly's real-agent check starts each agent with.
+      - if: needs.changes.outputs.code == 'true' && matrix.goos == 'linux' && matrix.goarch == 'amd64'
+        run: sh scripts/e2e/real-agent_test.sh
       # The Homebrew formula render and the tap commit (scratch repo, no push).
       - if: needs.changes.outputs.code == 'true' && matrix.goos == 'linux' && matrix.goarch == 'amd64'
         run: bash packaging/homebrew/tap-update_test.sh
