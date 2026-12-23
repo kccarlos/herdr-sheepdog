@@ -391,6 +391,9 @@ func (s *Supervisor) menuOnScreen(ctx context.Context, row state.Agent) (voice.T
 	case err == nil:
 		return voice.ToolResult{}, nil, false
 	case errors.Is(err, herdr.ErrAgentBlocked):
+		if len(prompt.Options) == 0 {
+			return s.reportBlocked(ctx, row), err, true
+		}
 		return s.pendingFromPrompt(ctx, row, prompt), err, true
 	case errors.Is(err, ErrNoInputLine):
 		return voice.ToolResult{Spoken: noInputLine(alias), Scheduling: voice.UrgencyInterrupt}, err, true
@@ -435,7 +438,11 @@ func (s *Supervisor) menuOf(ctx context.Context, row state.Agent) (herdr.Prompt,
 	if prompt, open := herdr.OpenMenu(read.Text); err == nil && open {
 		return prompt, ErrMenuOnScreen
 	}
-	if known := row.State != "" && row.State != herdr.StateUnknown; known || err == nil && herdr.TakesText(read.Text) {
+	takes := err == nil && herdr.TakesText(read.Text)
+	if row.State == herdr.StateBlocked && err == nil && !takes {
+		return herdr.Prompt{}, herdr.ErrAgentBlocked // herdr-core refuses only what reported its state
+	}
+	if known := row.State != "" && row.State != herdr.StateUnknown; known || takes {
 		return herdr.Prompt{}, nil
 	}
 	return herdr.Prompt{}, ErrNoInputLine

@@ -70,6 +70,11 @@ var (
 	reInputBox  = regexp.MustCompile(`^\s*╹▀+\s*$`)
 	reEdge      = regexp.MustCompile(`^[\s─━]*$|^\s*[╭╰┌└][─━]`)
 	reOverlay   = regexp.MustCompile(`\S.*\s{3}esc\s*$`)
+	// reGrokRow is an option row of Grok Build's permission box; reBarRow a row
+	// of a box drawn as one bar, reEnterKey its hint for the enter key.
+	reGrokRow  = regexp.MustCompile(`^\s*[┃│]\s*(\d)\s+\(([○●•])\)\s+(.+?)\s*$`)
+	reBarRow   = regexp.MustCompile(`^\s*┃`)
+	reEnterKey = regexp.MustCompile(`\s{2}enter \S+`)
 	// reEnterFooter is the footer of Codex 0.166's "Folder access" dialog
 	// ("enter continue · esc back"): its digits only move the cursor.
 	reEnterFooter = regexp.MustCompile(`(?i)^\s*enter\s+continue\b`)
@@ -188,6 +193,9 @@ func ParsePrompt(screen string) (Prompt, bool) {
 	lines := all[max(len(all)-promptTailLines, 0):]
 	if p, handled := parseOmpAsk(lines); handled {
 		return p, p.Options != nil
+	}
+	if p, ok := parseGrokAsk(lines); ok {
+		return p, true
 	}
 	opts, first, cursor, ok := findOptions(lines)
 	numbered := ok
@@ -373,8 +381,13 @@ func parseOmpAsk(lines []string) (p Prompt, handled bool) {
 	for i, label := range rows {
 		p.Options = append(p.Options, recommended(Option{Number: i + 1, Label: truncate(label, promptMaxOptionLabel), Keys: navKeys(i - cursor)}))
 	}
-	// As in ParsePrompt: yes is the first "Yes…" option, else what enter does.
-	p.YesKeys = p.Options[cursor].Keys
+	p.setYesNo()
+	return p, true
+}
+
+// setYesNo is as in ParsePrompt: yes is the first "Yes…" option, else what enter does.
+func (p *Prompt) setYesNo() {
+	p.YesKeys = p.Options[p.Default].Keys
 	for _, o := range slices.Backward(p.Options) {
 		switch label := strings.ToLower(o.Label); {
 		case strings.HasPrefix(label, "yes"):
@@ -383,7 +396,93 @@ func parseOmpAsk(lines []string) (p Prompt, handled bool) {
 			p.NoKeys = o.Keys
 		}
 	}
+}
+
+// parseGrokAsk reads Grok Build's permission box at the end of the screen
+// (layout from its source, permission_view.rs):
+//
+//	┃  Remove the old file
+//	┃  rm approved.txt
+//	┃  ← → narrow scope  ·  e edit pattern
+//	┃
+//	┃  1 (●) Yes, proceed
+//	┃  2 (○) No, reject (type to add feedback)
+//
+// A digit chooses its row, except while feedback is typed in the reject row
+// ("3 (●) ❯ …"): that box has no options to press.
+func parseGrokAsk(lines []string) (p Prompt, ok bool) {
+	first, cursors := -1, 0
+	for i, line := range lines {
+		m := reGrokRow.FindStringSubmatch(line)
+		if m == nil {
+			continue
+		}
+		if m[1] == "1" {
+			p, first, cursors = Prompt{}, i, 0
+		}
+		if first < 0 || i != first+len(p.Options) || m[1] != strconv.Itoa(len(p.Options)+1) || reMarker.MatchString(m[3]) {
+			return Prompt{}, false
+		}
+		if m[2] != "○" {
+			p.Default, cursors = len(p.Options), cursors+1
+		}
+		p.Options = append(p.Options, recommended(Option{Number: len(p.Options) + 1, Label: truncate(m[3], promptMaxOptionLabel), Keys: []string{m[1]}}))
+	}
+	if len(p.Options) < 2 || cursors != 1 {
+		return Prompt{}, false
+	}
+	below := 0
+	for _, line := range lines[first+len(p.Options):] {
+		if strings.Trim(line, " ┃│") != "" {
+			below++
+		}
+		if below > ompAskTrailer || reMarker.MatchString(line) {
+			return Prompt{}, false
+		}
+	}
+	var body []string
+	for _, line := range slices.Backward(lines[:first]) {
+		text, bar := strings.CutPrefix(strings.TrimSpace(line), "┃")
+		if text = strings.TrimSpace(text); !bar || text == "" && len(body) > 0 {
+			break
+		}
+		if text != "" && !strings.HasPrefix(text, "← → ") && text != "e edit pattern" {
+			body = append([]string{text}, body...)
+		}
+	}
+	if len(body) > 1 && strings.HasSuffix(body[0], "):") { // which subagent asks
+		body = body[1:]
+	}
+	if len(body) > 0 {
+		p.Question = body[0]
+		// A command stands under its description or "Allow `rm`?".
+		if !strings.HasSuffix(p.Question, "?") || strings.Contains(p.Question, "`") {
+			p.Command = strings.Join(body[1:], " ")
+		}
+	}
+	p.setYesNo()
 	return p, true
+}
+
+// BoxAsks reports a question in a box this package cannot read the options
+// of, such as OpenCode's "Permission required": the last ┃ box on the screen
+// says what enter does and has no closing edge, as OpenCode's input has.
+// Which button is selected is colour only, so enter could mean any of them.
+func BoxAsks(screen string) bool {
+	lines := tailLines(strings.TrimRight(screen, " \t\r\n"), promptTailLines)
+	end := len(lines) - 1
+	for end >= max(0, len(lines)-4) && !reBarRow.MatchString(lines[end]) {
+		if reInputBox.MatchString(lines[end]) {
+			return false
+		}
+		end--
+	}
+	for i := end; i >= max(0, end-4) && reBarRow.MatchString(lines[i]); i-- {
+		if reEnterKey.MatchString(lines[i]) {
+			return true
+		}
+	}
+	return false
 }
 
 // EndsInQuestion reports whether the screen's tail is waiting for the

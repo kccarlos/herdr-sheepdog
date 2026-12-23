@@ -419,6 +419,8 @@ func (s *Supervisor) waitStarted(ctx context.Context, paneID string) startOutcom
 			return startOutcome{Blocked: true}
 		case err == nil && !info.LaunchPending && info.Agent != "" && info.Status != herdr.StateUnknown && info.Status != "":
 			return startOutcome{}
+		case err == nil && !info.LaunchPending && info.Agent != "" && s.atInputLine(ctx, paneID, info.Agent):
+			return startOutcome{}
 		}
 		if time.Now().After(deadline) {
 			return fail(fmt.Sprintf("it was not ready after %d s", int(spawnStartWait.Seconds())))
@@ -429,6 +431,15 @@ func (s *Supervisor) waitStarted(ctx context.Context, paneID string) startOutcom
 		case <-time.After(spawnPoll / 4):
 		}
 	}
+}
+
+// atInputLine reports whether a new agent whose state herdr does not know
+// (OpenCode never reports one) shows its input line. The shell line that
+// started it is none, though it can look like one.
+func (s *Supervisor) atInputLine(ctx context.Context, paneID, kind string) bool {
+	read, err := s.herdr.Read(ctx, paneID, herdr.SourceVisible, 0)
+	started := regexp.MustCompile(`\b` + regexp.QuoteMeta(kind) + `( -.*)?$`).MatchString(strings.TrimSpace(read.Text))
+	return err == nil && !started && herdr.TakesText(read.Text)
 }
 
 // Spawn implements brain.Spawner.
@@ -737,7 +748,7 @@ func (s *Supervisor) followStart(st started, kind, text string, waitLaunch bool)
 	for {
 		row, ok := s.store.Get(paneID)
 		switch {
-		case ok && row.State != herdr.StateUnknown && row.State != "":
+		case ok && (row.State != herdr.StateUnknown && row.State != "" || s.atInputLine(ctx, paneID, kind)):
 			if !seen {
 				seen = true
 				s.log.Log(logSource, "supervisor.spawn_ready", paneID, map[string]any{"kind": kind, "state": string(row.State), "agent": aliasOr(row.Alias), "waited_s": int(time.Since(start).Seconds())})
@@ -756,7 +767,7 @@ func (s *Supervisor) followStart(st started, kind, text string, waitLaunch bool)
 				}
 				break
 			}
-			if row.State == herdr.StateIdle || row.State == herdr.StateDone {
+			if row.State != herdr.StateWorking && row.State != herdr.StateBlocked {
 				_, err := brainHost{s}.Prompt(ctx, paneID, text)
 				fields := map[string]any{"kind": kind, "text": text}
 				if err != nil {

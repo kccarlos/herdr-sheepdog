@@ -671,3 +671,57 @@ func TestTakesText(t *testing.T) {
 		}
 	}
 }
+
+// Grok Build's permission box, laid out as its source draws it: the command
+// and the true options with their digits. While feedback is typed in the
+// reject row a digit is text, so that box has no options to press.
+func TestParseGrokAsk(t *testing.T) {
+	box := screen(t, "grok-permission.screen.txt")
+	p, ok := herdr.ParsePrompt(box)
+	if !ok || len(p.Options) != 3 {
+		t.Fatalf("ParsePrompt = %+v, %v; want three options", p, ok)
+	}
+	if p.Question != "Remove the old marker file" || p.Command != "sleep 6 && rm approved.txt" {
+		t.Errorf("question %q, command %q", p.Question, p.Command)
+	}
+	if o := p.Options[2]; o.Label != "No, reject (type to add feedback)" || strings.Join(o.Keys, " ") != "3" {
+		t.Errorf("third option = %+v", o)
+	}
+	if strings.Join(p.YesKeys, " ") != "1" || strings.Join(p.NoKeys, " ") != "3" || p.Default != 0 {
+		t.Errorf("yes %v, no %v, default %d", p.YesKeys, p.NoKeys, p.Default)
+	}
+	edit, ok := herdr.ParsePrompt("  ┃  Allow Edit to a.go?\n  ┃  a protected file\n  ┃\n  ┃  1 (○) Yes\n  ┃  2 (●) No, reject (type to add feedback)\n")
+	if !ok || edit.Question != "Allow Edit to a.go?" || edit.Command != "" || edit.Default != 1 {
+		t.Errorf("edit box = %+v, %v; want its question, no command, the cursor on 2", edit, ok)
+	}
+	for name, s := range map[string]string{
+		"feedback being typed":      strings.Replace(strings.Replace(box, "1 (●)", "1 (○)", 1), "3 (○) No, reject (type to add feedback)", "3 (●) ❯ use trash", 1),
+		"quoted above Grok's input": box + "  ╭────────╮\n  │ ❯      │\n  ╰────────╯\n",
+	} {
+		if p, ok := herdr.ParsePrompt(s); ok {
+			t.Errorf("%s: parsed as %+v, want no prompt", name, p)
+		}
+	}
+}
+
+// OpenCode never reports a state: its question boxes are told from its input
+// box and its side panels by their shape.
+func TestBoxAsks(t *testing.T) {
+	for _, c := range []struct {
+		name, screen string
+		asks         bool
+	}{
+		{"permission", screen(t, "opencode-permission.screen.txt"), true},
+		{"permission in a narrow pane", "  ┃\n  ┃  △ Permission required\n  ┃\n  ┃   Allow once   Reject\n  ┃\n  ┃  ⇆ select  enter confirm\n  ┃\n", true},
+		{"done", screen(t, "opencode-done.screen.txt"), false},
+		{"working", screen(t, "opencode-working.screen.txt"), false},
+		{"dialog the user opened", screen(t, "opencode-dialog.screen.txt"), false},
+		{"subagents panel", "  ┃  Subagents  Shell   esc\n  ┃\n  ┃  No active subagents\n  ┃\n  ┃  show inactive ctrl+a  tabs ←/→\n  ┃\n", false},
+		{"codex working", screen(t, "codex-working.screen.txt"), false},
+		{"pi done", screen(t, "pi-done.screen.txt"), false},
+	} {
+		if got := herdr.BoxAsks(c.screen); got != c.asks {
+			t.Errorf("%s: asks = %v, want %v", c.name, got, c.asks)
+		}
+	}
+}

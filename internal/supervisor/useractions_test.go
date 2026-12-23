@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os/exec"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -322,4 +323,52 @@ func TestUserCloseRenameInterrupt(t *testing.T) {
 	if _, err := h.sup.UserInterrupt(context.Background(), "w9:p9"); !errors.Is(err, ErrNoSuchAgent) {
 		t.Errorf("interrupt of an unknown pane = %v", err)
 	}
+}
+
+// OpenCode reports no state, so its start is done when its input line shows,
+// not after the 60 s that ended in "not ready"; its first task goes in then.
+func TestUserNewAgentWithoutAStateIsReadyAtItsInputLine(t *testing.T) {
+	w := newSpawnWorld(t)
+	w.startAs = herdr.StateUnknown
+	oldLook := lookPath
+	lookPath = func(name string) (string, error) { return "/usr/local/bin/" + name, nil }
+	t.Cleanup(func() { lookPath = oldLook })
+	var mu sync.Mutex
+	looks := 0
+	w.sup.herdr = &spawnScreens{spawnHerdr: w.sup.herdr.(spawnHerdr), read: func() string {
+		mu.Lock()
+		defer mu.Unlock()
+		if looks++; looks < 3 {
+			return "~/bench\n\n❯ opencode" // the shell line that started it
+		}
+		return fixture(t, "opencode-done.screen.txt")
+	}}
+	res, err := w.sup.UserNewAgent(context.Background(), NewAgentRequest{Kind: "opencode", Dir: "bench"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Spoken != "OpenCode is ready in bench." {
+		t.Errorf("result = %+v", res)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if looks < 3 {
+		t.Errorf("ready after %d looks, while the shell line still showed", looks)
+	}
+}
+
+// spawnHerdr is what a start needs of the backend.
+type spawnHerdr interface {
+	Herdr
+	Spawner
+}
+
+// spawnScreens gives every read of a pane the text of read.
+type spawnScreens struct {
+	spawnHerdr
+	read func() string
+}
+
+func (s *spawnScreens) Read(_ context.Context, paneID string, source herdr.ReadSource, _ int) (herdr.ReadResult, error) {
+	return herdr.ReadResult{PaneID: paneID, Source: source, Text: s.read()}, nil
 }

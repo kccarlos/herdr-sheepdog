@@ -2,6 +2,8 @@ package herdrcore_test
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -199,5 +201,30 @@ func TestSubscribeFleetIncludesRemoteTerminals(t *testing.T) {
 	srv.Finish("m/t1", "exited")
 	if ev := receive(t, ch); ev.Kind != herdr.FleetPaneExited || ev.PaneID != "m~t1" {
 		t.Fatalf("finished event = %+v, want FleetPaneExited for m~t1", ev)
+	}
+}
+
+// OpenCode reports nothing to herdr-core: its permission box makes it
+// blocked, and it is unknown again once its input is back.
+func TestOpenCodePermissionIsBlocked(t *testing.T) {
+	b, srv := newBackend(t)
+	srv.Add(liveTerminal("t1", "opencode"))
+	show := func(name string) herdr.State {
+		text, err := os.ReadFile(filepath.Join("..", "..", "testdata", "herdr", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		srv.SetScreen("t1", string(text))
+		info, err := b.GetAgent(testContext(t), "t1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return info.Status
+	}
+	if got := show("opencode-permission.screen.txt"); got != herdr.StateBlocked {
+		t.Errorf("at its permission box = %q, want blocked", got)
+	}
+	if got := show("opencode-done.screen.txt"); got != herdr.StateUnknown {
+		t.Errorf("at its input = %q, want unknown", got)
 	}
 }

@@ -304,3 +304,18 @@ func TestUnknownStateNeedsAnInputLine(t *testing.T) {
 		})
 	}
 }
+
+// A question herdr-core knows only from the screen is not refused by its
+// send, so the voice must not count on that: nothing is typed.
+func TestInstructionNotTypedAtABoxWithoutOptions(t *testing.T) {
+	h := newHarness(t)
+	h.addAgent("w5:p1", "auth", "opencode", herdr.StateWorking)
+	h.block("w5:p1", "opencode-permission.screen.txt")
+	_, err := brainHost{s: h.sup}.Prompt(context.Background(), "w5:p1", "No, do not run that.")
+	if !errors.Is(err, herdr.ErrAgentBlocked) || !strings.Contains(err.Error(), "waiting at a prompt") {
+		t.Errorf("err = %v, want blocked, waiting at a prompt", err)
+	}
+	if got := h.promptRequests(); len(got) != 0 {
+		t.Errorf("agent.prompt = %v, want nothing typed", got)
+	}
+}

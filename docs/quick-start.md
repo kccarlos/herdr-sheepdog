@@ -156,7 +156,8 @@ Claude Code, Codex and agy (Antigravity CLI), also in the
 [factory](factory.md). Sheepdog answers an omp (oh-my-pi) question only when it
 has a single choice, Yes or No included; checkboxes, typed answers and several
 questions wait for you in the terminal. On herdr-core it also recognises
-`gemini`, `opencode` and `pi`, but cannot yet rename or close a space, use
-worktrees or rename an agent.
+`gemini`, `opencode`, `pi` and `grok` (Grok Build), but cannot yet rename or
+close a space, use worktrees or rename an agent. It tells you when OpenCode asks
+for permission; answer that in the terminal. It cannot tell when OpenCode is done.
 
 No agents yet? `sheepdog demo` or the iPhone app's demo.
