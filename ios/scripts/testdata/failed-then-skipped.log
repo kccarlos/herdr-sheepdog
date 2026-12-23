@@ -1,0 +1,13 @@
+Test Suite 'Selected tests' started at 2026-12-23 21:34:12.144.
+Test Suite 'SheepdogUITests.xctest' started at 2026-12-23 21:34:12.145.
+Test Suite 'ReconnectUITests' started at 2026-12-23 21:34:12.145.
+/repo/ios/Tests/SheepdogUITests/ReconnectUITests.swift:77: error: -[SheepdogUITests.ReconnectUITests testADaemonRestartReconnectsByItselfWithNoBanner] : XCTAssertTrue failed - reconnects by itself once the daemon is back; got Reconnecting…
+Test Case '-[SheepdogUITests.ReconnectUITests testADaemonRestartReconnectsByItselfWithNoBanner]' failed (163.060 seconds).
+Test Case '-[SheepdogUITests.ReconnectUITests testADaemonRestartReconnectsByItselfWithNoBanner]' skipped (18.434 seconds).
+Test Suite 'ReconnectUITests' failed at 2026-12-23 21:37:13.682.
+
+Test Suite 'SheepdogUITests.xctest' failed at 2026-12-23 21:37:13.686.
+
+Test Suite 'Selected tests' failed at 2026-12-23 21:37:13.687.
+
+** TEST EXECUTE SUCCEEDED **
