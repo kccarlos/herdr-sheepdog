@@ -10,7 +10,7 @@ The web app at `/voice` is the way in on Linux and Android, where there is no
 Sheepdog app. It works on a Mac and an iPhone too.
 
 <p align="center">
-  <img src="../assets/docs/conversation-web.webp" alt="The Sheepdog web app: the agent list beside a conversation about what each agent is doing" width="760">
+  <img src="../assets/docs/conversation-web.webp" alt="The Sheepdog web app: the agent list, a conversation, and the auth agent waiting with its question" width="760">
 </p>
 
 ## Open it
@@ -63,6 +63,7 @@ open agent or project is a third column, with the field under it.
   wait one behind the other. A [factory](factory.md#when-it-needs-you) question
   needs a paired browser, also on this computer. An agent under **Needs you**
   waits for something only its terminal can answer: tap it and use the keys.
+  <br><img src="../assets/docs/approval-web-phone.webp" alt="A question card on a phone: an agent asks to run npm install, with three answers" width="240">
 - **Open an agent:** tap it. **Latest** has its task, its last words and the
   files changed in its project. **Terminal** is live: tap it and type,
   paste or scroll, with the keys a phone lacks under it. **Ctrl** is for the next
@@ -86,6 +87,7 @@ open agent or project is a third column, with the field under it.
   changed. Press one to see its lines. **Files** has everything in that folder,
   with a search by name; it shows text, Markdown and pictures. You can only read
   here. Files that may hold secrets, such as `.env`, are counted but not shown.
+  <br><img src="../assets/docs/changes-web-phone.webp" alt="Reading the diff of one file on a phone" width="240">
 - **Start a plan** that [Claude Code or your AI personal assistant](commands.md#hand-over-a-plan)
   handed over: open it under **A plan for you**, read it, pick how to run it and
   press **Start**, or **Decline**. A browser on this computer must be paired for
@@ -130,10 +132,6 @@ you are back. One device talks at a time: when another one takes the call, press
 
 When Sheepdog is updated, the page reloads itself once no call is on, and keeps
 anything you were typing.
-
-| Web: answer a question | Web: see changes |
-|---|---|
-| ![A question card on a phone: an agent asks to run npm install, with three answers](../assets/docs/approval-web-phone.webp) | ![Reading the diff of one file on a phone](../assets/docs/changes-web-phone.webp) |
 
 ### Keyboard shortcuts
 

@@ -469,10 +469,6 @@ type one, or ask it aloud. The demo starts with the microphone off and asks for
 the microphone and speech recognition when you first tap it. It needs no
 computer, no key and no network. **Leave** returns to setup.
 
-<p align="center">
-  <img src="../assets/docs/offline-iphone.webp" alt="The app saying it cannot reach your computer, with Try now and How to fix this" width="240">
-</p>
-
 ### Pairing
 
 Showing a new code replaces the old one. To scan again later, open ⋯ ▸
@@ -482,6 +478,10 @@ key and shows **Paired with <computer>**. Every other paired device is told that
 a new one was added.
 
 ### Connection and addresses
+
+<p align="center">
+  <img src="../assets/docs/offline-iphone.webp" alt="The app saying it cannot reach your computer, with Try now and How to fix this" width="240">
+</p>
 
 The connection is encrypted, and the app checks the computer's certificate on
 every connection. There is no address to type and no password.
