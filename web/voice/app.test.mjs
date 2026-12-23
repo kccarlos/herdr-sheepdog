@@ -1938,7 +1938,7 @@ test('the field shows only while someone answers it: the orchestrator, or the ag
     page.net.app = app;
     page.look();
     await page.settled();
-    assert.deepEqual([!page.els['app-main'].classList.contains('nobody'), !page.els['btn-connect'].hidden], [field, talk], JSON.stringify([voice, app]));
+    assert.deepEqual([!page.els['app-main'].classList.contains('nobody'), !page.els['btn-connect'].hidden, !page.els['app-main'].classList.contains('voiceless')], [field, talk, talk], JSON.stringify([voice, app]));
   }
   page.click({ agent: 'p' });
   assert.equal(page.els['app-main'].classList.contains('nobody'), false);
