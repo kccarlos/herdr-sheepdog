@@ -328,6 +328,7 @@ for (const { w, client, callback } of ALL)
     [who, CLIENT, CALLBACK] = [w, client, callback];
     const no = await visit(await press());
     expect(no.html).toContain(`<strong>${new URL(callback).host}</strong>`);
+    expect(no.html).toContain("reads it in passing and stores no questions, answers or plans. Its code is open source.");
     expect(no.html).toContain("Go on only if you added this connector yourself, with the address from Sheepdog.");
     expect(no.html).toContain(`<h1>Connect ${NAMES[w]} to `);
     expect((await answer(no, "no")).headers.get("Location")).toContain(callback + "?error=access_denied");

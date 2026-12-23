@@ -542,6 +542,7 @@ test('Assistants: consent, link, connected, and Disconnect; a refresh changes no
   assert.deepEqual([hidden('claude-web'), hidden('claude-code'), els['assistants-show'].textContent, els['assistants-what'].textContent], [false, false, 'Show', 'Add Sheepdog to Claude Duet or Claude. It can check on your herdr agents, and hand over the ideas you work out together.']);
   await press('assistants-show');
   assert.deepEqual([steps(), els['assistants-host'].textContent, opened(), els['cc-box'].open, hidden('assistants-pick'), hidden('assistants-choice-grok')], ['ask', 'gateway.test', 0, false, true, true], 'nothing opens before the consent');
+  assert.match(els['claude-web'].html, /The gateway reads it in passing and stores no questions, answers or plans; its code is open source\./);
   answers['/api/assistants/open'] = { http: 503, error: 'the gateway is not answering' };
   await press('assistants-go');
   await refresh();
