@@ -64,7 +64,7 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry, pl
     const from = location.hash.slice(1) || 'now', trail = history.state?.trail || [];
     if (from !== to) {
       const [a, b] = [from, to].map((x) => x.split('/'));
-      const push = from === 'now' || (a[0] === 'spaces' && b[0] === 'agent') || (a[0] === b[0] && (a[1] ?? b[1]) === b[1] && (a.length < b.length || (b[2] === 'file' && a[2] !== 'file'))); // deeper into the same, from a space to its agent, or from the changes to the file
+      const push = from === 'now' || (b[0] === 'agent' && a[0] !== 'agent') || (a[0] === b[0] && (a[1] ?? b[1]) === b[1] && (a.length < b.length || (b[2] === 'file' && a[2] !== 'file'))); // into an agent, deeper into the same, or from the changes to the file
       const was = trail.findIndex((x) => x === to || x.startsWith(to + '/'));
       if (was < 0) keep(to, push ? [...trail, from] : trail, push);
       else { // back to where it was opened, or to what is below it, whose place it takes. After Forward the trail can name another page than the browser has there.
@@ -338,7 +338,9 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry, pl
     for (const id of ['menu', 'agent-menu', 'add-menu']) if (b || !e.target.closest('#' + id)) $(id).removeAttribute('open');
     if (!b) return;
     const up = history.state?.up;
-    if (up && b.id === up + '-back') go(up, { focus: true }); // from one project or space to all of them
+    // From an agent, to the page it was opened from.
+    if (b.id === 'agent-back') go((history.state?.trail || []).findLast((x) => !x.startsWith('agent/')) || 'now', { focus: true });
+    else if (up && b.id === up + '-back') go(up, { focus: true }); // from one project or space to all of them
     else if (b.dataset.go) go(b.dataset.go, { focus: true });
     else if (b.dataset.agent) go('agent/' + encodeURIComponent(b.dataset.agent), { focus: true });
     else if (b.dataset.project) go('factory/' + encodeURIComponent(b.dataset.project), { focus: true });

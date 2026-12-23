@@ -728,26 +728,27 @@ func killLeaked(t *testing.T, f *fake) {
 
 // After terminal.closed the bridge finishes at once, whatever still holds
 // the child's stdout: draining to EOF first made OnClose wait for a
-// grandchild that inherited the pipe.
+// grandchild that inherited the pipe. The grandchild holds it for longer
+// than waitClosed waits, so no clock is read here: the time the bridge
+// takes to start under load says nothing about this.
 func TestBridgeClosedFinishesDespiteInheritedStdout(t *testing.T) {
+	// The fake herdr is a race-built test binary, which by default sleeps 1 s
+	// as it exits: two thirds of the time this test took.
+	t.Setenv("GORACE", "atexit_sleep_ms=0")
 	f := newFake(t, map[string]string{"script.jsonl": `
 {"emit": {"type": "terminal.frame", "seq": 1, "width": 44, "height": 30, "full": true, "bytes": ""}}
 {"emit": {"type": "terminal.closed", "reason": "pane closed"}}
-{"leak_pipes_ms": 4000}
+{"leak_pipes_ms": 60000}
 {"exit": 0}
 `})
 	killLeaked(t, f)
 	o := f.opts()
 	s := newSink()
 	s.wire(&o)
-	start := time.Now()
 	if _, err := StartBridge(context.Background(), o); err != nil {
 		t.Fatal(err)
 	}
 	s.waitClosed(t)
-	if d := time.Since(start); d > 2500*time.Millisecond {
-		t.Errorf("the bridge took %v to finish, want well under the 4 s the grandchild held stdout", d)
-	}
 }
 
 // Release ends a bridge whose child's stdout a grandchild still holds:
