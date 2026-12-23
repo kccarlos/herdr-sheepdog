@@ -4,8 +4,8 @@
 on your herdr agents, and hand over the ideas you work out together. Sheepdog
 gets your agents to build them, once you press Start.**
 
-It works with Claude Duet, Claude on the web, Grok on the web with Grok Bot, and
-Meta Muse on the web. Claude Code is a coding agent, not one of these:
+It works with Claude Duet, Claude on the web, Grok on the web with Grok Bot,
+Meta Muse on the web, ChatGPT Dots and Gemini. Claude Code is a coding agent, not one of these:
 [Ask from Claude Code](commands.md#ask-from-claude-code).
 
 ## Two ways to talk to your Herdr agents
@@ -25,7 +25,7 @@ On the computer, run `sheepdog setup`. Next to **AI personal assistants**, press
 where you are signed in to your AI personal assistant. The link works once, for 15
 minutes.
 
-The names below are what we saw on December 22, 2026.
+The names below are what we saw on December 22 and 23, 2026.
 
 ### Claude Duet and Claude
 
@@ -68,19 +68,64 @@ In our test Grok did not ask before it sent a plan. The plan still waits for you
    This covers every address on the site's domain. Muse can then also check on your
    agents later by itself, if you ask it to.
 
+### ChatGPT Dots
+
+You add it once, on chatgpt.com, not in ChatGPT's phone app. A Free account worked in our
+test, but [OpenAI's help](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt)
+names only Business, Enterprise and Edu. There, an admin must add it or allow you to.
+
+**We tested this in a normal ChatGPT chat, not in a dot.** OpenAI says that a dot
+[uses shared ChatGPT settings](https://help.openai.com/en/articles/20001530-getting-started-with-your-dot)
+for plugins, and that the apps you can use there may differ.
+
+1. On the sign-in page, press **Continue** and copy the address.
+2. On chatgpt.com, open **Plugins**. Press **Add**, then **Add custom MCP server**.
+   Type Sheepdog as the **Name** and paste the address in **Server URL**. Leave
+   **Authentication** on OAuth.
+3. Tick **I understand and want to continue** and press **Create as a plugin**. In
+   the box that opens, press **Continue to Sheepdog**.
+4. A sign-in page opens. Check that it names your computer, then press **Allow**.
+   ChatGPT goes back to Plugins without a message; Sheepdog's setup page says that
+   it is connected.
+
+In our test ChatGPT did not ask before it sent a plan. The plan still waits for you.
+
+### Gemini
+
+You add it once, on gemini.google.com. You can then use it in Gemini's phone app too.
+[Google allows this](https://support.google.com/gemini/answer/17209137) only with a
+personal account, for people of 18 or older in the US, in English and with **History** on.
+
+1. On the sign-in page, press **Continue to Gemini**.
+2. Google has filled in the address. Check that it is the one Sheepdog shows and press
+   **Next**. Tick the box and press **Connect**.
+3. Wait some seconds for Google's page "Link your Google Account…". Scroll down and
+   press **Agree and continue**.
+4. Our sign-in page opens. Check that it names your computer, then press **Allow**.
+5. Back in Gemini, on "Save your custom app", press **Connect** once more. Without
+   this it is not saved, although Sheepdog already says that Gemini is connected.
+
+When Gemini asks before it uses Sheepdog, press **Allow**. Google makes the name in its
+list from the gateway's address, so it is not "Sheepdog".
+
 Each computer is a connector of its own.
 
 ## Try it
 
 Say to your AI personal assistant:
 
-- **Check on your agents:** "How are my herdr agents doing?"
+- **Check on your agents:** "Ask Sheepdog how my herdr agents are doing." Say the
+  name, or Gemini may look in your mail instead.
 - **Brainstorm an idea and hand it over:** "Let's work out an idea for my
   project. Then send the plan to Sheepdog." Name one of your folders instead of
   "my project".
 
 The plan waits in the [web app](browser.md#use-it) and in the iPhone or iPad app
 until you press **Start** or **Decline** ([limits](commands.md#hand-over-a-plan)).
+
+| iPhone | iPad |
+|---|---|
+| ![A plan from claude.ai on an iPhone: its words, the ways to run it, and the buttons Start and Decline](../assets/docs/ai-assistants-iphone.webp) | ![The same plan on an iPad](../assets/docs/ai-assistants-ipad.webp) |
 
 ## What it sees
 
@@ -105,8 +150,8 @@ in Sheepdog.
 
 On the setup page, next to **AI personal assistants**, press **Show**, then
 **Disconnect**. It counts at once, even while the gateway is down, and plans
-that still wait are declined. Then remove Sheepdog in Claude or Grok too. Removing
-it only there leaves it in Sheepdog's list.
+that still wait are declined. Then remove Sheepdog in Claude, Grok, ChatGPT or Gemini
+too. Removing it only there leaves it in Sheepdog's list.
 
 To turn AI personal assistants off altogether, set
 [`gateway_url = ""`](config.md#assistants) and run `sheepdog restart`.
@@ -121,7 +166,7 @@ To turn AI personal assistants off altogether, set
 | No popup opens | Allow popups for that website in your browser, then connect again there |
 | "This sign-in was not started in this browser" | Start again, and open the link in the browser where you are signed in to your AI personal assistant |
 | "This link has ended" or "No sign-in is open" | Start again on the setup page for a new link |
-| It is connected, but does not use Sheepdog | Name it in a new chat: "Use Sheepdog: how are my herdr agents doing?" |
+| It is connected, but does not use Sheepdog | Name it in a new chat: "Ask Sheepdog how my herdr agents are doing." |
 | "Check the Client ID" | Connect again in Muse and type `sheepdog` as the **Client ID** |
 | Muse asks again and again to share information | Press **Always allow this site**. **Allow once** counts for one request only |
 | Muse reports error 1010 or 403 from Cloudflare | Tell Muse: "Send another User-Agent with your requests to Sheepdog." |

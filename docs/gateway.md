@@ -11,7 +11,8 @@ passes through your account at Cloudflare instead of ours.
 ## What you need
 
 - A Cloudflare account. The free plan was enough for our tests: one person, with
-  Claude Duet, Claude, Grok and Meta Muse, on December 22, 2026. We have not tried more.
+  Claude Duet, Claude, Grok, Meta Muse, ChatGPT and Gemini, on December 22 and 23, 2026.
+  We have not tried more.
 - `git`, and Node.js 22 or later.
 
 ## Set it up
@@ -43,7 +44,8 @@ passes through your account at Cloudflare instead of ours.
 
 ## Look after it
 
-- **Update** it when you update Sheepdog. In the same folder: `git pull`,
+- **Update** it before you update Sheepdog: an older gateway cannot connect an AI
+  personal assistant that is new in Sheepdog. In the same folder: `git pull`,
   `npm ci`, then the deploy command. If `git pull` stops because of
   `wrangler.toml`, run `git checkout wrangler.toml`, pull again and set your
   `PUBLIC_HOST` again before you deploy.
