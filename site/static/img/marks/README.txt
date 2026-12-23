@@ -7,6 +7,8 @@ GrokBot_Mark_*.svg, GrokBuild_Mark_*.svg  SpaceXSI (formerly xAI), "Download all
                        Rules: https://spacexsi.com/legal/brand-guidelines (February 14, 2025), accepted by the project's owner. Only these
                        files, unaltered: no recolouring, filter or fading. Black on light, white on dark. A site test checks the files.
 claude-duet.png        Anthropic, the app icon of "Claude Duet by Anthropic" in the App Store (id 6803276000), as Apple serves it at 96 px.
+chatgpt-dots.png       OpenAI, the dot character on https://chatgpt.com/dots/ (blossie-portrait-3d), served at 96 px. Dots has no icon file
+                       of its own; ChatGPT marks its Dot tab with this character in outline.
 codex.png              OpenAI, the icon of its extension "Codex" in the VS Code Marketplace (openai.chatgpt).
 google-ai-studio.png   Google, the icon https://aistudio.google.com itself loads, 64 px.
 gemini-platform.png    Google, the logo https://cloud.google.com/gemini/platform itself loads, 96 px. Vertex AI has this name now:
@@ -20,7 +22,7 @@ claudecode-color       Anthropic     the creature on https://claude.com/product/
 anthropic-mono         Anthropic     same as https://www.anthropic.com/favicon.ico
 muse-color             Meta          the figure in the app icon of "Muse from Meta" (id 6760173601)
 antigravity-color      Google        same as on https://antigravity.google
-openai-mono            OpenAI        same as https://openai.com/favicon.svg; beside "OpenAI" and, as ChatGPT's own mark, "ChatGPT"
+openai-mono            OpenAI        same as https://openai.com/favicon.svg
 deepseek-color         DeepSeek      same as https://www.deepseek.com/favicon.ico
 openrouter-mono        OpenRouter    same shape as https://openrouter.ai/favicon/glyph.png
 pi-mono                Earendil      same shape as https://pi.dev/favicon.svg
