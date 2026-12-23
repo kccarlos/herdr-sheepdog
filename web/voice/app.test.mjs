@@ -1416,6 +1416,26 @@ test('an agent that did not start keeps the words and says why; after no answer 
   assert.deepEqual([location.hash, page.els['space-words'].value], ['#agent/m%3Ashell', 'Go']); // its terminal says why
 });
 
+// Catches: an agent that never started was shown as closed, and the reason went away after some seconds.
+test('an agent that did not start: its page keeps the reason and says what to do, until it runs after all', async (t) => {
+  const page = await inSpaces(t);
+  const shows = () => [page.els['agent-title'].textContent, page.els['agent-latest'].innerHTML];
+  await page.press({ space: 'agent' });
+  page.pick('s:w1');
+  page.els['space-kind'].value = 'claude';
+  page.net.answer = [502, { error: 'claude did not start in shop: <timeout>', pane_id: 'm:shell', reason: 'timeout' }];
+  await page.submit();
+  const [title, text] = shows();
+  assert.equal(title, 'Did not start');
+  assert.match(text, /Claude did not start in shop: &lt;timeout&gt;.*terminal is still open on .*close it there/);
+  assert.doesNotMatch(text, /ended|was closed/);
+  const at = async (agents) => { page.net.agents = agents; page.look(); await page.settled(); };
+  await at([{ pane_id: 'm:shell', alias: 'late', state: 'working' }]);
+  assert.equal(shows()[0], 'late');
+  await at([]);
+  assert.match(shows().join(), /^Agent closed,.*has ended or was closed/); // now it did
+});
+
 test('without an agent program on the computer it says what to install', async (t) => {
   const page = await inSpaces(t, { kinds: [] });
   await page.press({ space: 'agent' });

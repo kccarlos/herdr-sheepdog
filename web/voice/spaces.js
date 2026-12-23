@@ -211,8 +211,11 @@ export function createSpaces({ state, read, act, go, note, fail, tell, refresh, 
       return here ? out(why) : fail(why);
     }
     if (here) $('space-ask').close();
-    if (r.error) fail(plain(r.error)); // it did not start; its terminal says why
-    else if (a.what === 'agent') $('space-words').value = $('space-branch').value = '';
+    if (r.error) { // it did not start; its page keeps the reason
+      state.notStarted = { ...state.notStarted, [r.pane_id]: plain(r.error) };
+      if (here) tell(plain(r.error));
+      else fail(plain(r.error));
+    } else if (a.what === 'agent') $('space-words').value = $('space-branch').value = '';
     const said = r.spoken || q.done;
     if (said && !r.error) { note(said); tell(said); }
     await Promise.all([load(), refresh()]);
