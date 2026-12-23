@@ -3,7 +3,9 @@ package onboard
 import (
 	"context"
 	"io"
+	"net"
 	"net/http"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -69,7 +71,17 @@ func TestOpenRouterWarningFollowsTheModelInUse(t *testing.T) {
 // Doctor judges the account against the model that runs (brain.model), not
 // the entry's own.
 func TestDoctorOpenRouterUsesTheModelInUse(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
 	cfg := config.Default()
+	cfg.Herdr.Socket = filepath.Join(t.TempDir(), "none.sock")
+	cfg.Herdr.HCSocket = filepath.Join(t.TempDir(), "none-hc.sock")
+	cfg.Push.Mode = config.PushModeOff
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.Web.Port = l.Addr().(*net.TCPAddr).Port
+	_ = l.Close()
 	cfg.Brain.Provider, cfg.Brain.Model = "openrouter", "a/b:free"
 	cfg.Brain.OpenAICompat = []config.OpenAICompat{{Name: "openrouter", BaseURL: "https://openrouter.ai/api/v1", APIKeyEnv: "OPENROUTER_API_KEY", APIKey: "k", Model: "paid/one"}}
 	for _, r := range Doctor(context.Background(), cfg, DoctorOptions{Endpoints: openRouterFree(false)}) {
