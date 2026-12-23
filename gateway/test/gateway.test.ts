@@ -124,10 +124,10 @@ async function visit(jar: string[], over: Record<string, string> = {}): Promise<
 }
 const answer = (p: Page, decision = "allow") => send(p.path, form({ handle: p.html.match(/name="handle" value="([^"]+)"/)?.[1] ?? "", decision }, p.jar));
 /** The proof ChatGPT and Gemini add to a token request; nothing for the others. */
-async function proof(which = id, key = rsa.privateKey): Promise<Record<string, string>> {
+async function proof(which = id, key = rsa.privateKey, iss = CLIENT): Promise<Record<string, string>> {
   if (!shape(CLIENT)) return {};
   const now = Math.floor(Date.now() / 1000);
-  const text = [{ alg: "RS256", kid: "k" }, { iss: CLIENT, sub: CLIENT, aud: `${HOST}/c/${which}/oauth/token`, iat: now, exp: now + 300, jti: crypto.randomUUID() }].map((x) => b64(new TextEncoder().encode(JSON.stringify(x)))).join(".");
+  const text = [{ alg: "RS256", kid: "k" }, { iss, sub: iss, aud: `${HOST}/c/${which}/oauth/token`, iat: now, exp: now + 300, jti: crypto.randomUUID() }].map((x) => b64(new TextEncoder().encode(JSON.stringify(x)))).join(".");
   const sig = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, new TextEncoder().encode(text));
   return { client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer", client_assertion: `${text}.${b64(sig)}` };
 }
@@ -434,7 +434,8 @@ it("gemini: Continue opens Google's box with the address, and only a pair with o
   ];
   for (const [client_id, redirect_uri] of wrong) expect((await visit(jar, { client_id, redirect_uri })).html, client_id + " " + redirect_uri).toContain(REFUSED.client);
   expect(fetched).toEqual([]);
-  expect((await visit(jar)).status).toBe(200);
+  const page = await visit(jar);
+  expect([page.status, page.html.includes("Press Connect there once more.")]).toEqual([200, true]);
 });
 
 for (const w of ["chatgpt", "gemini"] as const)
@@ -443,7 +444,9 @@ for (const w of ["chatgpt", "gemini"] as const)
     const p = await visit(await press());
     const code = new URL((await answer(p)).headers.get("Location")!).searchParams.get("code")!;
     const other = (await crypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" }, true, ["sign", "verify"])) as CryptoKeyPair;
-    const ask = async (key?: CryptoKey) => send(`/c/${id}/oauth/token`, form({ grant_type: "authorization_code", code, redirect_uri: CALLBACK, code_verifier: p.verifier, resource: `${HOST}/c/${id}/mcp`, ...(await proof(id, key)) }));
+    const ask = async (key?: CryptoKey, iss?: string) => send(`/c/${id}/oauth/token`, form({ grant_type: "authorization_code", code, redirect_uri: CALLBACK, code_verifier: p.verifier, resource: `${HOST}/c/${id}/mcp`, ...(await proof(id, key, iss)) }));
+    fetched = [];
+    expect([(await ask(undefined, "https://claude.ai/slow")).status, fetched]).toEqual([400, []]); // another client is refused before anything is fetched
     expect([(await ask(other.privateKey)).status, await computer().connections()]).toEqual([401, []]);
     expect((await call(tokens(await ask()).access_token)).status).toBe(200);
   });

@@ -73,7 +73,7 @@ func TestNothingDialsTheSharedGatewayBeforeContinue(t *testing.T) {
 		}
 		if page == "/api/assistants" {
 			var s gateway.State
-			if err := json.Unmarshal(body, &s); err != nil || s.Host != "gateway.sheepdog.top" || s.Linked || !slices.Equal(s.Offers, []string{"claude", "grok", "muse"}) {
+			if err := json.Unmarshal(body, &s); err != nil || s.Host != "gateway.sheepdog.top" || s.Linked || !slices.Equal(s.Offers, []string{"claude", "grok", "muse", "chatgpt", "gemini"}) {
 				t.Errorf("the row shows %s, %v", body, err)
 			}
 		}

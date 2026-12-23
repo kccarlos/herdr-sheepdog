@@ -667,6 +667,11 @@ test('Assistants: ChatGPT gets an address to copy, Gemini a link that fills its 
     await settle();
     const shown = ['chatgpt', 'gemini'].filter((x) => el.querySelectorAll('.for-' + x).some((li) => !li.classes.has('hidden')));
     assert.deepEqual([shown, !hidden('assistants-app'), els['assistants-msg'].textContent], [[id], app, 'Waiting for you to press Allow…']);
+    state.connections = [{ id: id + '1', assistant: id, since: '2026-12-23T10:42:00Z' }];
+    await flow.load();
+    assert.deepEqual([hidden('assistants-on'), /press Connect once more/.test(els['assistants-msg'].textContent)], [false, id === 'gemini'], 'what is left to do in Gemini');
+    state.connections = [];
+    await flow.load();
   }
   Object.assign(els, saved);
 });

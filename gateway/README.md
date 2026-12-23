@@ -73,7 +73,9 @@ its document, new sign-ins are refused, the page says why, and the log says
 document, then change the list and its copy in the tests. Gemini has a pattern
 instead of a list: Google makes a client for each person's connector, with the same id in
 its document's address and in its callback. ChatGPT and Gemini sign their token
-requests; the library reads their public keys from the address in the document. Muse's connectors made
+requests; the library reads their public keys from the address in the document.
+A new assistant needs the gateway first, then Sheepdog: an older gateway cannot
+open a sign-in for one it does not know. Muse's connectors made
 in a chat have no document we could read: there we answer for one fixed client,
 `sheepdog`, with the callback Muse showed once (`MUSE_BACK`). Meta does not publish
 it, so nothing tells us if it is given up. A mistyped Client ID is logged as `id`. Connections made

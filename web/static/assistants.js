@@ -32,21 +32,22 @@ const KNOWN = {
   },
   chatgpt: {
     name: 'ChatGPT', call: 'ChatGPT', note: 'chatgpt.com', app: true,
-    plan: 'On Business or Enterprise, an admin must add it or allow you to.',
+    plan: 'OpenAI’s help names only Business, Enterprise and Edu, where an admin adds it or allows you to. The form was there on a Free account too when we looked.',
     steps: ['Press <b>Continue</b>, then copy the address.', 'On chatgpt.com, open <b>Plugins</b>, press <b>Add</b>, then <b>Add custom MCP server</b>. Type Sheepdog as the <b>Name</b> and paste the address in <b>Server URL</b>.', 'Tick <b>I understand and want to continue</b> and press <b>Create as a plugin</b>.', 'A sign-in page opens. ' + LOOK],
     late: 'In ChatGPT, press Create as a plugin, then sign in from there',
   },
   gemini: {
     name: 'Gemini', call: 'Gemini', note: 'gemini.google.com',
-    plan: 'Google allows this only with a personal account, for adults in the US, with Keep Activity on.',
-    steps: ['Press <b>Continue to Gemini</b>.', 'Check that the address begins with <b class="a-address"></b> and press <b>Next</b>. Tick the box and press <b>Connect</b>.', 'On Google’s page press <b>Agree and continue</b>.', LOOK],
+    plan: 'Google allows this only with a personal account, for people of 18 or older in the US, in English and with History on.',
+    steps: ['Press <b>Continue to Gemini</b>.', 'Check that the address begins with <b class="a-address"></b> and press <b>Next</b>. Tick the box and press <b>Connect</b>.', 'Wait some seconds for Google’s page. Scroll down and press <b>Agree and continue</b>.', LOOK, 'Back in Gemini, on “Save your custom app”, press <b>Connect</b> once more.'],
+    after: 'In Gemini, on “Save your custom app”, press Connect once more.',
     late: 'In Gemini, press Next, then Connect, then Agree and continue',
   },
 };
 const IDS = Object.keys(KNOWN);
 const name = (id) => (KNOWN[id] ? KNOWN[id].name : id);
 const names = (a) => IDS.filter((id) => a.connections.some((c) => c.assistant === id)).map(name).join(', ');
-const QUESTION = 'How are my herdr agents doing?';
+const QUESTION = 'Ask Sheepdog how my herdr agents are doing.'; // with its name, or Gemini may look in the person's mail instead
 // such: "Claude Duet", or "Claude Duet, Grok Bot or Meta Muse": those that can be connected now.
 export const such = (a) => a.offers.map((id) => KNOWN[id]?.call || id).join(', ').replace(/, ([^,]+)$/, ' or $1');
 const ENDED = new Map([
@@ -168,7 +169,7 @@ export function mountAssistants(el, { fetch = globalThis.fetch, changed = () => 
   function draw(pressed) {
     if (last && !last.code) {
       const p = signIn && progress(signIn, last, Date.now());
-      if (p) msg = p.connected ? '' : p.text;
+      if (p) msg = p.connected ? KNOWN[chosen]?.after || '' : p.text;
       if (p && p.connected) signIn = null, again = false;
       const step = signIn ? 'link' : last.connections.length && !again ? 'on' : 'ask';
       if (step === 'on') chosen = '', example();

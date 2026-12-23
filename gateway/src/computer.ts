@@ -23,6 +23,8 @@ interface Known {
   ways: [client: string, callback: string][] | RegExp;
   /** Its install link, or, without one, what the person does with the address. */
   add: (name: string, address: string) => string | Step[];
+  /** What is left to do there after Allow. */
+  after?: string;
 }
 /**
  * The Client ID a person types into Muse's form. Everyone knows it, like a client document's address: it is no secret and
@@ -90,9 +92,18 @@ const ASSISTANTS: Record<Assistant, Known> = {
     name: "Gemini",
     // Google makes a client for each person's connector. Its id stands in both addresses and must be the same.
     ways: /^https:\/\/accountlinking\.google\.com\/clientidmetadata\/user_bound_provider\/(user_bound_custom-mcp-[0-9a-f]{24}) https:\/\/oauth-redirect\.googleusercontent\.com\/r\/\1$/,
-    // Google does not document this link. Seen on its own page, 2026-12-22.
+    // Google does not document this link. It filled in the address on 2026-12-23.
     add: (_, address) => "https://gemini.google.com/customize/connectors?mcp_url=" + encodeURIComponent(address),
+    after: "After you press Allow, Gemini says “Save your custom app”. Press Connect there once more.",
   },
+};
+/** Who a signed request says it is. Nothing is checked here: the library checks the signature. */
+const issuerOf = (jwt: unknown): unknown => {
+  try {
+    return JSON.parse(atob(String(jwt).split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).iss;
+  } catch {
+    return null;
+  }
 };
 /** Where this sign-in goes back to, if its client and callback are a pair of this assistant. */
 const callbackOf = (a: Assistant, asked: URLSearchParams) => {
@@ -321,8 +332,8 @@ export class Computer extends DurableObject<Env> {
     const row = this.store.row(`oauth:grant:${id}:${grant}`);
     if (!row) return null;
     const { clientId } = JSON.parse(row.v as string) as { clientId: string };
-    // A client that signs its requests may name itself only there: the library reads that name and checks the signature.
-    return clientId === form.get("client_id") || (!form.has("client_id") && form.has("client_assertion")) ? grant : null;
+    // A client that signs its requests may name itself only there.
+    return clientId === (form.get("client_id") ?? issuerOf(form.get("client_assertion"))) ? grant : null;
   }
 
   /**
@@ -370,7 +381,8 @@ export class Computer extends DurableObject<Env> {
     const consent = await oauth.beginConsent(request);
     const o = this.opening();
     if (o?.id !== first.id) return refuse(this.whyClosed());
-    return allowPage(ASSISTANTS[o.assistant].name, o.computer, new URL(callback).host, consent.handle, consent.headers, replaces);
+    const { name, after } = ASSISTANTS[o.assistant];
+    return allowPage(name, o.computer, new URL(callback).host, consent.handle, consent.headers, replaces, after);
   }
 
   /** The person pressed a button on the sign-in page. */
