@@ -11,8 +11,11 @@ const SETTLE_MS = 700; // a second tap this soon is not a yes; arrow keys pass o
 const READ_MS = 30000; // a model list comes from its maker
 const CHANGE_MS = 60000; // the voice must say a sentence first
 
+// The computer's own words for these are for its log.
+const VOICE_WHY = { 409: 'the voice is connecting. Try again in a moment.', 502: 'this voice did not speak when Sheepdog tried it. The one you had stays. Pick another.' };
+
 const LEVELS = { quiet: 'Quiet: only what needs you', normal: 'Normal: also agents you used lately', chatty: 'Chatty: every agent that finishes' };
-const WAYS = { on: 'On', hour: 'Off for 1 hour', morning: 'Off until tomorrow morning', off: 'Off until I turn it on' };
+const WAYS = { on: 'On', hour: 'Mute for 1 hour', morning: 'Mute until tomorrow morning', off: 'Mute until I turn them back on' };
 
 /** When a mute ends that starts now: undefined is never. */
 export function muteEnd(way, now = new Date()) {
@@ -33,10 +36,14 @@ const when = (iso) => new Date(iso).toLocaleString(undefined, { weekday: 'short'
 function modelOptions(providers, now, picked) {
   return providers.map((p) => {
     const models = p.available && p.id === now.provider && now.model && !p.models.some((m) => m.id === now.model) ? [{ id: now.model }, ...p.models] : p.models;
-    const rows = p.available && models.length ? models.map((m) => option(pick(p.id, m.id), (m.name || m.id) + (m.default ? ' (default)' : ''), picked)).join('') : `<option disabled>${esc((!p.available && p.reason) || 'No models found')}</option>`;
+    const rows = p.available && models.length ? models.map((m) => option(pick(p.id, m.id), (m.name || m.id) + (m.default ? ' (default)' : ''), picked)).join('') : `<option disabled>${esc((!p.available && p.reason) || (p.trouble ? 'The list could not be fetched' : 'No models found'))}</option>`;
     return `<optgroup label="${esc(p.label + (p.billing === 'per_minute' ? ', billed per minute' : ''))}">${rows}</optgroup>`;
   }).join('');
 }
+
+/** The models are there, but their maker did not answer just now. */
+const old = (providers) => providers.filter((p) => p.available && p.trouble && p.models.length).map((p) => `The list of ${p.label} could not be fetched now. It may be old.`);
+const lines = (texts) => texts.filter(Boolean).map(esc).join('<br>');
 
 /** The page. data: what each part read, {failed} when it could not.
  * want: a choice on its way. said: how the last one ended. */
@@ -48,21 +55,21 @@ export function settingsPage({ data, want = {}, said = {}, app, host, local = fa
     return h2(title) + (!d ? '<p class="mu">Reading</p>' : d.failed ? `<p class="bad">${esc(d.failed)}</p><p class="acts"><button class="pill2 quiet" data-act="read" data-part="${name}">Try again</button></p>` : draw(d));
   };
   const model = (key, label, note) => (d) => (d.providers.length ? select(key, label, modelOptions(d.providers, d, want[key] ?? pick(d.provider, d.model)), note(d)) : '<p class="mu">Off on this computer.</p>');
-  const u = app?.update, news = bannerModel(u);
-  return part('voice', 'Voice', model('voice', 'Voice', () => 'Sheepdog tries it before it changes. A call goes on with the new voice.'))
+  const u = app?.update, news = bannerModel(u && want.update ? { ...u, state: 'installing' } : u);
+  return part('voice', 'Voice', model('voice', 'Voice', (d) => lines(['Sheepdog tries it before it changes. A call goes on with the new voice.', ...old(d.providers)])))
     + part('brain', 'Orchestrator', model('brain', 'Orchestrator', (d) => {
       const down = d.providers.find((p) => p.id === d.provider)?.down;
-      return ['It thinks, and manages your agents.', down && `It does not work now: ${down}`, d.notice].filter(Boolean).map(esc).join('<br>');
+      return lines(['It thinks, and manages your agents.', down && `It does not work now: ${down}`, d.notice, ...old(d.providers)]);
     }))
     + part('level', 'What Sheepdog tells you', (d) => select('level', 'What Sheepdog tells you', d.levels.map((l) => option(l, LEVELS[l] || l, want.level ?? d.chattiness)).join('')))
     + part('spaces', 'Notifications by space', (d) => (d.spaces.length ? d.spaces.map((s) => {
       const key = 'space:' + s.id, now = s.muted ? 'now' : 'on';
-      return select(key, s.name + (s.worktree && s.branch ? ', ' + s.branch : ''), (s.muted ? option('now', s.until ? 'Off until ' + when(s.until) : WAYS.off, want[key] ?? now) : '') + Object.entries(WAYS).filter(([way]) => !(way === 'off' && s.muted && !s.until)).map(([way, text]) => option(way, text, want[key] ?? now)).join(''));
-    }).join('') + '<p class="mu sm">Off: no alert, and the voice does not bring it up. Its questions still show.</p>' : '<p class="mu">No spaces yet.</p>'))
-    + h2('Version') + `<p>${esc(app?.version || '')}${u?.latest && !news ? ', the newest' : ''}</p>`
-    + (news ? `<p>${esc(news.text)}${news.code ? `<code>${esc(news.code)}</code>` : ''}${news.link ? `<a class="more" href="${esc(news.link.href)}" target="_blank" rel="noopener">${esc(news.link.label)}</a>` : ''}</p>${want.update ? '<p class="mu sm">Starting the update</p>' : line('update')}${news.action && !want.update ? `<p class="acts"><button class="pill2" data-act="update">${esc(news.action)}</button></p>` : ''}` : '')
+      return select(key, s.name + (s.worktree && s.branch ? ', ' + s.branch : ''), (s.muted ? option('now', s.until ? 'Muted until ' + when(s.until) : 'Muted until you turn it back on', want[key] ?? now) : '') + Object.entries(WAYS).filter(([way]) => !(way === 'off' && s.muted && !s.until)).map(([way, text]) => option(way, text, want[key] ?? now)).join(''));
+    }).join('') + '<p class="mu sm">Muted: no alert, and the voice does not bring it up. Its questions still show.</p>' : '<p class="mu">No spaces yet.</p>'))
+    + h2('Version') + (app ? `<p>${esc(app.version || '')}${u?.latest && !news ? ', the newest' : ''}</p>` : `<p class="bad">${esc(host)} does not answer.</p>`)
+    + (news ? `<p>${esc(news.text)}${news.code ? `<code>${esc(news.code)}</code>` : ''}${news.link ? `<a class="more" href="${esc(news.link.href)}" target="_blank" rel="noopener">${esc(news.link.label)}</a>` : ''}</p>${want.update ? '' : line('update')}${news.action ? `<p class="acts"><button class="pill2" data-act="update">${esc(news.action)}</button></p>` : ''}` : '')
     + part('me', 'This browser', (d) => (d.kind === 'local' ? '<p class="mu">It runs on the computer itself and needs no pairing.</p>'
-      : `<p>Paired with ${esc(host)} as ${esc(d.name)}.</p>${line('me')}` + (asking ? `<p class="acts"><button class="pill2" data-act="unpair-yes">Unpair it</button><button class="pill2 quiet" data-act="unpair-no">Keep it</button></p><p class="mu sm">To come back you need a new pairing code.</p>`
+      : `<p>Paired with ${esc(host)} as ${esc(d.name)}.</p>${line('me')}` + (want.me ? '' : asking ? `<p class="acts"><button class="pill2" data-act="unpair-yes">Unpair it</button><button class="pill2 quiet" data-act="unpair-no">Keep it</button></p><p class="mu sm">To come back you need a new pairing code.</p>`
         : '<p class="acts"><button class="pill2 quiet" data-act="unpair">Unpair this browser</button></p>')))
     + h2('Keys and other devices') + (local ? '' : `<p class="mu">Open Setup on ${esc(host)}.</p>`);
 }
@@ -70,8 +77,9 @@ export function settingsPage({ data, want = {}, said = {}, app, host, local = fa
 export function createSettings({ state, authedFetch, tell, refresh, held }) {
   const body = $('settings-body');
   let on = false, asking = 0, due = false; // due: draw it even while a list has the keyboard
-  let data = {}, want = {}, said = {};
-  const turn = {}, queue = {}, writes = {}; // by what is chosen; writes by part
+  let away = false;
+  let data = {}, want = {}, said = {}, ended = {}; // ended: answered, and shown once the part was read again
+  const turn = {}, queue = {}, stamp = {}; // by what is chosen; stamp by part
   const host = () => state.host || 'your computer';
   const Host = () => state.host || 'Your computer';
 
@@ -79,79 +87,102 @@ export function createSettings({ state, authedFetch, tell, refresh, held }) {
     try {
       const r = await authedFetch(url, init, ms);
       const got = await r.json().catch(() => ({}));
-      return r.ok ? got : { failed: got.error || `${Host()} answered with error ${r.status}.` };
+      return r.ok ? got : { status: r.status, failed: got.error || `${Host()} answered with error ${r.status}.` };
     } catch (_) { return { failed: Host() + ' did not answer.' }; }
   }
 
   const READ = {
-    voice: () => ask('/api/voice/providers?refresh=1'),
+    voice: async () => {
+      const got = await ask('/api/voice/providers?refresh=1');
+      return got.failed ? got : { ...got, providers: got.providers.map((p) => ({ ...p, trouble: p.models_error })) };
+    },
     brain: async () => {
       const now = await ask('/api/brain/models');
       if (now.failed) return now;
       const of = (got, id) => (got.models || []).filter((m, _, all) => m.recommended || !all.some((x) => x.recommended) || (id === now.provider && m.name === now.model)).map((m) => ({ id: m.name, name: m.display_name }));
       const lists = await Promise.all(now.providers.map((p) => (!p.available ? {} : p.id === now.models_provider ? now : ask('/api/brain/models?provider=' + encodeURIComponent(p.id)))));
-      return { ...now, providers: now.providers.map((p, i) => ({ ...p, models: of(lists[i], p.id) })) };
+      return { ...now, providers: now.providers.map((p, i) => ({ ...p, models: of(lists[i], p.id), trouble: lists[i].failed || lists[i].error })) };
     },
     level: () => ask('/api/settings'),
     spaces: () => ask('/api/spaces'),
     me: () => ask('/api/devices/self'),
   };
 
-  /** Reads a part. A choice made meanwhile is newer than what was read. */
+  const partOf = (key) => (key.startsWith('space:') ? 'spaces' : key);
+
+  /** Reads a part and draws what the computer says. Only the newest reading counts,
+   * and none that began before a change. */
   async function read(part) {
-    const before = writes[part];
+    const mine = stamp[part] = (stamp[part] || 0) + 1;
     const got = await READ[part]();
-    if (before !== writes[part]) return;
-    if (!got.failed || !data[part] || data[part].failed) data[part] = got;
-    paint();
+    if (mine !== stamp[part]) return;
+    data[part] = got;
+    for (const key of Object.keys(ended).filter((k) => partOf(k) === part)) {
+      said[key] = ended[key];
+      delete want[key];
+      delete ended[key];
+      tell(said[key] || 'Changed.');
+    }
+    paint(true);
+  }
+  const readAll = () => Object.keys(READ).forEach(read);
+  /** Back in front: something may have changed elsewhere. */
+  function look() {
+    if (on && !document.hidden) readAll();
   }
 
-  // How each choice is sent, and what its answer changes on the page.
+  // How each choice is sent. What it changed is read again.
   const SEND = {
-    voice: ([provider, model]) => ['/api/voice/provider', 'PUT', { provider, model }, (r) => { data.voice = r; }],
-    brain: ([provider, model]) => ['/api/brain/model', 'PUT', { provider, model }, (r) => { data.brain = { ...data.brain, provider: r.provider, model: r.model, notice: r.notice }; }],
-    level: (chattiness) => ['/api/settings', 'PUT', { chattiness }, (r) => { data.level = r; }],
-    space: (way, id) => [`/api/spaces/${encodeURIComponent(id)}/mute`, 'POST', { muted: way !== 'on', until: muteEnd(way) }, (r) => { Object.assign(data.spaces.spaces.find((s) => s.id === id) || {}, { until: undefined }, r.space, { id }); }],
+    voice: ([provider, model]) => ['/api/voice/provider', 'PUT', { provider, model }],
+    brain: ([provider, model]) => ['/api/brain/model', 'PUT', { provider, model }],
+    level: (chattiness) => ['/api/settings', 'PUT', { chattiness }],
+    space: (way, id) => [`/api/spaces/${encodeURIComponent(id)}/mute`, 'POST', { muted: way !== 'on', until: muteEnd(way) }],
   };
 
   /** One at a time for each setting, and the last choice wins. */
   async function change(key, value) {
-    const [kind, id] = [key.split(':')[0], key.slice(key.indexOf(':') + 1)];
-    const part = kind === 'space' ? 'spaces' : kind;
+    const [kind, id] = [key.split(':')[0], key.slice(key.indexOf(':') + 1)], part = partOf(key);
     const mine = turn[key] = (turn[key] || 0) + 1;
     want[key] = value;
+    delete ended[key];
+    body.shown = null; // the list shows the choice already: draw it in any case
     paint(true);
     await new Promise((go) => { setTimeout(go, SETTLE_MS); });
     await queue[key];
     if (mine !== turn[key]) return;
-    const [url, method, sent, done] = SEND[kind](/^(voice|brain)$/.test(kind) ? JSON.parse(value) : value, id);
-    writes[part] = (writes[part] || 0) + 1;
+    const [url, method, sent] = SEND[kind](/^(voice|brain)$/.test(kind) ? JSON.parse(value) : value, id);
     const r = await (queue[key] = ask(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(sent) }, CHANGE_MS));
-    writes[part] += 1;
-    if (!r.failed) done(r);
-    if (mine !== turn[key]) return paint(true);
-    delete want[key];
-    said[key] = r.failed ? 'Not changed: ' + r.failed : '';
-    tell(said[key] || 'Changed.');
-    paint(true);
-    if (r.failed) read(part); // it may have arrived all the same
+    if (kind === 'voice' && r.failed) console.warn('[voice] settings:', r.failed);
+    const why = (kind === 'voice' && VOICE_WHY[r.status]) || r.failed;
+    if (mine === turn[key]) ended[key] = !why ? '' : r.status ? 'Not changed: ' + why : why + ' This is how it stands now.';
+    read(part); // also after a failure: it may have arrived all the same
   }
 
   function paint(own = false) {
     if (!on) return;
+    if (away !== Boolean(state.offline)) {
+      away = Boolean(state.offline);
+      if (!away) readAll();
+      else for (const part of Object.keys(READ)) { stamp[part] = (stamp[part] || 0) + 1; data[part] = { failed: Host() + ' does not answer.' }; }
+      own = true;
+    }
     due ||= own;
     if (held()) return; // ui.js paints when the finger is up
     // An open list closes when it is drawn anew.
     if (!due && document.activeElement?.tagName === 'SELECT' && body.contains(document.activeElement)) return;
     due = false;
-    put(body, () => settingsPage({ data, want, said, app: state.appState, host: host(), local: !$('settings-link').hidden, asking: Boolean(asking) }));
+    put(body, () => settingsPage({ data, want, said, app: away ? null : state.appState, host: host(), local: !$('settings-link').hidden, asking: Boolean(asking) }));
   }
 
   async function unpair() {
+    want.me = true;
+    paint(true);
     const r = await ask('/api/devices/self', { method: 'DELETE' });
+    delete want.me;
     said.me = r.failed ? 'Not unpaired: ' + r.failed : '';
     if (r.failed) tell(said.me);
-    else { delete data.me; read('me'); refresh(); } // the page asks for a code, except on the computer itself
+    read('me');
+    refresh(); // the page asks for a code, except on the computer itself
     paint(true);
   }
 
@@ -159,13 +190,11 @@ export function createSettings({ state, authedFetch, tell, refresh, held }) {
   async function updates(url, init) {
     const r = await authedFetch(url, init).catch(() => null);
     if (init.method) {
-      delete want.update;
-      const failed = r ? !r.ok && (await r.clone().json().catch(() => ({}))).error : Host() + ' did not answer.';
-      said.update = failed ? 'Not updated: ' + failed : '';
-      if (failed) tell(said.update);
-      paint(true);
-    }
-    refresh();
+      said.update = !r ? Host() + ' did not answer.' : r.ok ? '' : 'Not updated: ' + ((await r.clone().json().catch(() => ({}))).error || 'error ' + r.status);
+      if (said.update) tell(said.update);
+      // No second press until the computer says how it stands.
+      refresh().then(() => { delete want.update; paint(true); });
+    } else refresh();
     return r || Promise.reject(new Error(Host() + ' did not answer.'));
   }
 
@@ -173,25 +202,30 @@ export function createSettings({ state, authedFetch, tell, refresh, held }) {
   body.addEventListener('focusout', () => setTimeout(paint));
   body.addEventListener('click', (e) => {
     const { act, part } = e.target.closest('button')?.dataset || {};
-    if (act === 'read') { delete data[part]; read(part); }
-    if (act === 'update') {
+    if (act === 'read') { delete data[part]; read(part); if (away) refresh(); }
+    if (act === 'update' && !want.update) {
       want.update = true;
+      said.update = '';
       startUpdate(document, state.appState?.update?.current, { fetchFn: updates });
     }
     if (act === 'unpair-yes' && e.timeStamp - asking < SETTLE_MS) return;
     if (act === 'unpair-yes') unpair();
     if (act?.startsWith('unpair')) asking = act === 'unpair' ? e.timeStamp : 0;
     if (act) paint(true);
-    if (act === 'unpair') body.querySelector('[data-act=unpair-no]')?.focus();
+    const next = act?.startsWith('unpair') && body.querySelector(`[data-act=${act === 'unpair' ? 'unpair-no' : 'unpair'}]`);
+    if (next) next.focus();
+    else if (act && !body.contains(document.activeElement)) $('settings-title').focus({ preventScroll: true }); // the button went away
   });
 
+  document.addEventListener('visibilitychange', look);
+  window.addEventListener('focus', look);
   return {
     open(to) {
       if (to === on) return;
       on = to;
       if (!on) return;
-      [said, asking] = [{}, 0];
-      Object.keys(READ).forEach(read);
+      [data, said, asking, away] = [{}, {}, 0, false]; // a paint follows, and says so when the computer is away
+      readAll();
     },
     paint: () => paint(),
   };

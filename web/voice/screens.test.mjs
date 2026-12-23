@@ -52,6 +52,16 @@ test('a new minute changes the times only: nothing is built again under a finger
   assert.equal(built, 2);
 });
 
+test('a list that had the keyboard has it again when it is drawn anew', (t) => {
+  const was = globalThis.document, old = { dataset: { set: 'level' } };
+  t.after(() => { globalThis.document = was; });
+  globalThis.document = { activeElement: old };
+  const focused = [], drawn = { SELECT: 'level', BUTTON: 'x' };
+  const el = { contains: (e) => e === old, querySelector: () => null, querySelectorAll: (sel) => Object.keys(drawn).filter((tag) => sel.split(', ').includes(tag.toLowerCase())).map((tag) => ({ dataset: { set: drawn[tag] }, focus: () => focused.push(tag) })) };
+  put(el, () => 'new');
+  assert.deepEqual(focused, ['SELECT']);
+});
+
 test('Details that are open stay open when something else changes', () => {
   const opened = [];
   const el = { innerHTML: '', querySelectorAll: (s) => (s === 'details[open]' ? [{ dataset: { d: 'd7' } }] : []), querySelector: (s) => ({ setAttribute: (name) => opened.push(s + ' ' + name) }) };

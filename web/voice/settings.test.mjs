@@ -38,26 +38,33 @@ test('a mute until the morning ends at the next eight on this clock', () => {
 // The page on stand-ins. answers: by "METHOD path", a [status, body] or a function that gives one.
 async function open(t, more = {}) {
   const on = {}, sent = [], told = [], later = [];
-  const body = { innerHTML: '', addEventListener: (type, f) => { on[type] = f; }, contains: () => true, querySelector: () => null, querySelectorAll: () => [] };
+  const body = { innerHTML: '', addEventListener: (type, f) => { on[type] = f; }, contains: () => true, querySelector: (sel) => ({ focus: () => { page.focused = sel; } }), querySelectorAll: () => [] };
+  // The computer: what is sent changes what it says the next time.
+  const has = { voice: { provider: 'gemini', model: 'g-1' }, brain: { provider: 'gemini', model: 'b-1' }, level: { chattiness: 'chatty' }, spaces: [{ id: 'w:1', name: 'notes', muted: false }, { id: 'w:2', name: 'shop', muted: true }] };
+  const mute = (id) => ({ muted, until }) => { Object.assign(has.spaces.find((x) => x.id === id), { muted, until }); return [200, { ok: true }]; };
   const answers = {
-    'GET /api/voice/providers?refresh=1': [200, { provider: 'gemini', model: 'g-1', providers: PROVIDERS }],
-    'GET /api/brain/models': [200, { provider: 'gemini', model: 'b-1', models_provider: 'gemini', providers: [{ id: 'gemini', label: 'Gemini', available: true }], models: [{ name: 'b-1', recommended: true }, { name: 'b-tts' }] }],
-    'GET /api/settings': [200, { chattiness: 'chatty', levels: ['quiet', 'normal', 'chatty'] }],
-    'GET /api/spaces': [200, { spaces: [{ id: 'w:1', name: 'notes', muted: false }, { id: 'w:2', name: 'shop', muted: true }] }],
+    'PUT /api/voice/provider': (b) => { has.voice = b; return [200, {}]; }, 'PUT /api/brain/model': (b) => { has.brain = b; return [200, {}]; }, 'PUT /api/settings': (b) => { has.level = b; return [200, {}]; },
+    'POST /api/spaces/w%3A1/mute': mute('w:1'), 'POST /api/spaces/w%3A2/mute': mute('w:2'),
+    'GET /api/voice/providers?refresh=1': () => [200, { ...has.voice, providers: PROVIDERS }],
+    'GET /api/brain/models': () => [200, { ...has.brain, models_provider: 'gemini', providers: [{ id: 'gemini', label: 'Gemini', available: true, down: has.down }, { id: 'deepseek', label: 'DeepSeek', available: true }], models: [{ name: 'b-1', recommended: true }, { name: 'b-tts' }], error: has.error }],
+    'GET /api/brain/models?provider=deepseek': () => [200, { models: has.deepseek || [{ name: 'd-1' }], error: has.error }],
+    'GET /api/settings': () => [200, { ...has.level, levels: ['quiet', 'normal', 'chatty'] }],
+    'GET /api/spaces': () => [200, { spaces: has.spaces }],
     'GET /api/devices/self': [200, { id: 'd', name: 'Pixel' }], ...more };
-  const doc = { getElementById: (id) => ({ 'settings-body': body, 'update-banner': null }[id] === undefined ? { hidden: true } : id === 'settings-body' ? body : null), activeElement: null, querySelector: () => null, createElement: () => ({ dataset: {}, setAttribute() {}, append() {}, addEventListener() {} }) };
-  for (const [k, value] of Object.entries({ document: doc, setTimeout: (f) => { later.push(f); } })) {
+  const doc = { getElementById: (id) => ({ 'settings-body': body, 'update-banner': null }[id] === undefined ? { hidden: true } : id === 'settings-body' ? body : null), activeElement: null, addEventListener: (type, f) => { on[type] = f; }, querySelector: () => null, createElement: () => ({ dataset: {}, setAttribute() {}, append() {}, addEventListener() {} }) };
+  for (const [k, value] of Object.entries({ document: doc, window: { addEventListener: (type, f) => { on[type] = f; } }, setTimeout: (f) => { later.push(f); } })) {
     const was = Object.getOwnPropertyDescriptor(globalThis, k);
     Object.defineProperty(globalThis, k, { value, configurable: true, writable: true });
     t.after(() => (was ? Object.defineProperty(globalThis, k, was) : delete globalThis[k]));
   }
-  const page = { on, sent, told, answers, body, doc, refreshed: 0 };
+  const page = { on, has, sent, told, answers, body, doc, refreshed: 0 };
   page.settled = async () => { for (let i = 0; i < 20; i++) { later.splice(0).forEach((f) => f()); await new Promise((go) => { setImmediate(go); }); } };
   page.state = { host: 'home', appState: { version: 'v1' } };
-  page.ui = createSettings({ state: page.state, tell: (text) => told.push(text), refresh: () => { page.refreshed++; }, held: () => page.held, authedFetch: async (url, init = {}) => {
+  page.ui = createSettings({ state: page.state, tell: (text) => told.push(text), refresh: async () => { page.refreshed++; await page.refresh?.(); }, held: () => page.held, authedFetch: async (url, init = {}) => {
     const method = init.method || 'GET', a = answers[method + ' ' + url];
     if (method !== 'GET') sent.push([url, init.body && JSON.parse(init.body)]);
-    const [status, got] = typeof a === 'function' ? await a() : a;
+    if (page.gone) throw new TypeError('gone');
+    const [status, got] = typeof a === 'function' ? await a(init.body && JSON.parse(init.body)) : a;
     const r = { ok: status < 300, status, json: async () => got, clone: () => r };
     return r;
   } });
@@ -69,7 +76,7 @@ async function open(t, more = {}) {
 }
 
 test('of choices made quickly after one another only the last is sent', async (t) => {
-  const page = await open(t, { 'PUT /api/settings': [200, { chattiness: 'quiet', levels: ['quiet', 'normal', 'chatty'] }] });
+  const page = await open(t);
   page.choose('level', 'normal');
   page.choose('level', 'quiet');
   assert.equal(picked(page.body.innerHTML, 'level'), 'quiet');
@@ -85,16 +92,17 @@ test('a voice that cannot run is not shown as chosen, and the reason stays', asy
   await page.settled();
   assert.deepEqual(page.sent, [['/api/voice/provider', { provider: 'gemini', model: 'g-2' }]]);
   assert.equal(picked(page.body.innerHTML, 'voice'), '["gemini","g-1"]');
-  assert.match(page.body.innerHTML, /Not changed: no sound came/);
+  assert.match(page.body.innerHTML, /Not changed: this voice did not speak/);
 });
 
 test('what was read before a choice does not undo it', async (t) => {
   const page = await open(t);
   let slow;
+  const reads = page.answers['GET /api/settings'];
   page.answers['GET /api/settings'] = () => new Promise((go) => { slow = go; });
-  page.answers['PUT /api/settings'] = [200, { chattiness: 'quiet', levels: ['quiet', 'chatty'] }];
   page.ui.open(false);
   page.ui.open(true);
+  page.answers['GET /api/settings'] = reads;
   page.choose('level', 'quiet');
   await page.settled();
   slow([200, { chattiness: 'chatty', levels: ['quiet', 'chatty'] }]);
@@ -103,7 +111,7 @@ test('what was read before a choice does not undo it', async (t) => {
 });
 
 test('a space is muted by its own id, and turned on again', async (t) => {
-  const page = await open(t, { 'POST /api/spaces/w%3A1/mute': [200, { space: { id: 'w:1', muted: true, until: '2099-01-02T08:00:00Z' } }], 'POST /api/spaces/w%3A2/mute': [200, { space: { id: 'w:2', muted: false } }] });
+  const page = await open(t);
   assert.equal(picked(page.body.innerHTML, 'space:w:2'), 'now');
   page.choose('space:w:1', 'hour');
   page.choose('space:w:2', 'on');
@@ -167,8 +175,152 @@ test('an update that is refused says why, and can be tried again', async (t) => 
   const page = await open(t, { 'POST /api/update': [409, { error: 'the disk is full' }] });
   page.state.appState = { version: 'v1', update: { current: 'v1', latest: 'v2', available: true, can_install: true } };
   page.press('update');
-  assert.match(page.body.innerHTML, /Starting the update/);
+  assert.match(page.body.innerHTML, /Installing sheepdog v2/);
+  assert.doesNotMatch(page.body.innerHTML, /data-act="update"/);
   await page.settled();
   assert.match(page.body.innerHTML, /Not updated: the disk is full/);
   assert.match(page.body.innerHTML, /data-act="update"/);
+});
+
+test('each choice goes to its own address, and the page shows what the computer says afterwards', async (t) => {
+  const page = await open(t);
+  page.choose('voice', '["gemini","g-2"]');
+  page.choose('brain', '["deepseek","d-1"]');
+  page.choose('level', 'normal');
+  page.choose('space:w:1', 'off');
+  await page.settled();
+  assert.deepEqual(page.sent, [['/api/voice/provider', { provider: 'gemini', model: 'g-2' }], ['/api/brain/model', { provider: 'deepseek', model: 'd-1' }], ['/api/settings', { chattiness: 'normal' }], ['/api/spaces/w%3A1/mute', { muted: true }]]);
+  assert.deepEqual(['voice', 'brain', 'level', 'space:w:1'].map((key) => picked(page.body.innerHTML, key)), ['["gemini","g-2"]', '["deepseek","d-1"]', 'normal', 'now']);
+  assert.doesNotMatch(page.body.innerHTML, /Changing/);
+});
+
+test('what a choice changed beside itself is shown too: a second space of the folder, a provider that works again', async (t) => {
+  const page = await open(t);
+  page.has.down = 'key refused';
+  page.on.focus();
+  await page.settled();
+  assert.match(page.body.innerHTML, /does not work now: key refused/);
+  page.answers['PUT /api/brain/model'] = (b) => { Object.assign(page.has, { brain: b, down: '' }); return [200, {}]; };
+  page.answers['POST /api/spaces/w%3A1/mute'] = () => { page.has.spaces = page.has.spaces.map((x) => ({ ...x, muted: true })); return [200, {}]; };
+  page.has.spaces[1].muted = false;
+  page.choose('brain', '["gemini","b-1"]');
+  page.choose('space:w:1', 'off');
+  await page.settled();
+  assert.doesNotMatch(page.body.innerHTML, /does not work now/);
+  assert.equal(picked(page.body.innerHTML, 'space:w:2'), 'now');
+});
+
+test('after a change without an answer the page shows how it stands, though the list has the keyboard', async (t) => {
+  const page = await open(t);
+  page.answers['PUT /api/settings'] = (b) => { page.has.level = b; throw new TypeError('lost'); };
+  page.doc.activeElement = { tagName: 'SELECT', dataset: {} };
+  page.choose('level', 'quiet');
+  await page.settled();
+  assert.equal(picked(page.body.innerHTML, 'level'), 'quiet');
+  assert.match(page.body.innerHTML, /home did not answer\. This is how it stands now/);
+  page.answers['PUT /api/settings'] = () => { page.has.level = { chattiness: 'normal' }; return [409, { error: 'busy' }]; };
+  page.choose('level', 'chatty');
+  await page.settled();
+  assert.equal(picked(page.body.innerHTML, 'level'), 'normal'); // somebody else's choice
+  assert.match(page.body.innerHTML, /Not changed: busy/);
+});
+
+test('a second choice waits for the answer to the first, and the first one\'s end is not shown', async (t) => {
+  const page = await open(t);
+  const answer = [];
+  page.answers['PUT /api/settings'] = (b) => new Promise((go) => { answer.push((r) => { if (r[0] === 200) page.has.level = b; go(r); }); });
+  page.choose('level', 'normal');
+  await page.settled();
+  page.choose('level', 'quiet');
+  await page.settled();
+  assert.equal(page.sent.length, 1);
+  answer[0]([500, { error: 'no' }]);
+  await page.settled();
+  assert.equal(picked(page.body.innerHTML, 'level'), 'quiet');
+  assert.doesNotMatch(page.body.innerHTML, /Not changed/);
+  answer[1]([200, {}]);
+  await page.settled();
+  assert.deepEqual([page.sent.map(([, b]) => b.chattiness), page.has.level.chattiness, picked(page.body.innerHTML, 'level')], [['normal', 'quiet'], 'quiet', 'quiet']);
+});
+
+test('back in front, and when the computer is back, the page is read again; while it is away it shows no old values', async (t) => {
+  const page = await open(t);
+  page.has.level = { chattiness: 'normal' };
+  page.on.visibilitychange();
+  await page.settled();
+  assert.equal(picked(page.body.innerHTML, 'level'), 'normal');
+  page.gone = page.state.offline = true;
+  page.ui.paint();
+  assert.doesNotMatch(page.body.innerHTML, /<select|v1/);
+  page.ui.open(false);
+  page.ui.open(true);
+  page.ui.paint();
+  await page.settled();
+  assert.doesNotMatch(page.body.innerHTML, /<select|v1/);
+  assert.match(page.body.innerHTML, /home does not answer\..*Try again/);
+  page.has.level = { chattiness: 'quiet' };
+  page.gone = page.state.offline = false;
+  page.ui.paint();
+  await page.settled();
+  assert.equal(picked(page.body.innerHTML, 'level'), 'quiet');
+});
+
+test('opened again, Settings shows no value and no failure of the last time', async (t) => {
+  const page = await open(t, { 'PUT /api/settings': [500, { error: 'the disk is full' }] });
+  page.choose('level', 'quiet');
+  await page.settled();
+  page.ui.open(false);
+  page.ui.open(true);
+  page.ui.paint();
+  assert.doesNotMatch(page.body.innerHTML, /<select|the disk is full/);
+  await page.settled();
+  assert.doesNotMatch(page.body.innerHTML, /the disk is full/);
+});
+
+test('a list of models that could not be fetched says so', async (t) => {
+  const page = await open(t);
+  Object.assign(page.has, { error: 'timeout', deepseek: [] });
+  page.on.focus();
+  await page.settled();
+  assert.match(page.body.innerHTML, /The list of Gemini could not be fetched now\. It may be old/);
+  assert.match(page.body.innerHTML, /label="DeepSeek"><option disabled>The list could not be fetched/);
+});
+
+test('Keep it unpairs nothing and gives the keyboard back; Unpair it asks once, and a refusal is shown', async (t) => {
+  const page = await open(t, { 'DELETE /api/devices/self': [500, { error: 'the disk is full' }] });
+  page.press('unpair', 1000);
+  assert.match(page.focused, /unpair-no/);
+  page.press('unpair-no', 3000);
+  await page.settled();
+  assert.deepEqual([page.sent, page.focused], [[], '[data-act=unpair]']);
+  page.press('unpair', 5000);
+  page.press('unpair-yes', 7000);
+  assert.doesNotMatch(page.body.innerHTML, /data-act="unpair/); // no second press while it is on its way
+  await page.settled();
+  assert.match(page.body.innerHTML, /Not unpaired: the disk is full/);
+  assert.match(page.body.innerHTML, /data-act="unpair"/);
+});
+
+test('the computer itself has nothing to unpair and is not sent to itself for Setup', () => {
+  const page = (local) => settingsPage({ data: { me: { kind: local ? 'local' : 'browser', name: 'Pixel' } }, host: 'home', local });
+  assert.doesNotMatch(page(true), /data-act="unpair"|Open Setup on/);
+  assert.match(page(false), /data-act="unpair".*Open Setup on home/);
+});
+
+test('an update is started once, and says Installing until the computer says how it stands', async (t) => {
+  const page = await open(t, { 'POST /api/update': [202, { state: 'installing' }] });
+  const update = { current: 'v1', latest: 'v2', available: true, can_install: true };
+  page.state.appState = { version: 'v1', update };
+  let read;
+  page.refresh = () => new Promise((go) => { read = go; });
+  page.press('update');
+  page.press('update');
+  await page.settled();
+  assert.equal(page.sent.length, 1);
+  assert.match(page.body.innerHTML, /Installing sheepdog v2/); // the state read last still offers it
+  assert.doesNotMatch(page.body.innerHTML, /data-act="update"/);
+  page.state.appState = { version: 'v1', update: { ...update, state: 'installing' } };
+  read();
+  await page.settled();
+  assert.match(page.body.innerHTML, /Installing sheepdog v2/);
 });
