@@ -121,7 +121,7 @@ export function row(a) {
 // over: only a new one helps.
 export function progress(s, a, now) {
   const ids = a.connections.map((c) => c.id);
-  if (ids.some((id) => !s.before.includes(id))) return { connected: true };
+  if (a.connections.some((c) => c.assistant === s.assistant && !s.before.includes(c.id))) return { connected: true }; // another one may connect elsewhere
   const r = a.request || {};
   s.opened ||= r.opened_at;
   const mine = r.opened_at === s.opened, k = KNOWN[s.assistant];
@@ -142,7 +142,7 @@ export function mountAssistants(el, { fetch = globalThis.fetch, changed = () => 
   let chosen = ''; // the one to connect, from when its step opens
   let again = false; // Connect another was pressed
   let signIn = null; // the one that waits: { assistant, at, before: the ids connected then, old: this assistant's, link: if it was opened here }
-  let just = ''; // the one that connected here
+  let just = ''; // the one that connected here, until its page is left
   let msg = '';
   let folder = ''; // of this computer, for the words to try
   el.innerHTML = STEPS;
@@ -185,7 +185,7 @@ export function mountAssistants(el, { fetch = globalThis.fetch, changed = () => 
         stage('link', p.over && !p.allowed ? 'Link ended' : '✓ Link ready', p.over && !p.allowed ? 'ended' : 'done');
         stage('allow', p.allowed ? '✓ Allowed' : 'Not allowed yet', p.allowed ? 'done' : '');
       }
-      if (p && p.connected) signIn = null, again = false, just = chosen;
+      if (p && p.connected) just = signIn.assistant, signIn = null, again = false;
       const step = signIn ? 'link' : last.connections.length && !again ? 'on' : 'ask';
       if (step === 'on') chosen = '', example();
       const id = pick(), many = last.offers.length > 1, over = p && p.over, allowed = p && p.allowed, renew = over || (signIn && !signIn.link && !allowed);
@@ -271,21 +271,21 @@ export function mountAssistants(el, { fetch = globalThis.fetch, changed = () => 
     say('assistants-msg', msg);
   }
 
-  // adopt goes on with a sign-in that waits, or that stopped halfway, after a reload too. Not one that is over
-  // while something is connected: Disconnect must stay in reach.
+  // adopt goes on with a sign-in that waits, or that stopped halfway, after a reload too. Not with one that was over
+  // before this page saw it while something is connected: there Disconnect is more use.
   function adopt() {
     const r = last && !last.code && last.request;
     if (!signIn && r && KNOWN[r.assistant] && (!r.ended || r.ended === 'used')) {
       const old = of(r.assistant);
       signIn = { assistant: r.assistant, at: Date.parse(r.opened_at), opened: r.opened_at, before: last.connections.map((c) => c.id), old: old && old.id };
+      if (last.connections.length && progress(signIn, last, Date.now()).over) signIn = null;
     }
-    if (signIn && last.connections.length && progress(signIn, last, Date.now()).over) signIn = null;
     if (signIn) chosen = signIn.assistant;
   }
 
   // enter is a new look at the steps: at the sign-in that waits, or else at the first step or at Disconnect.
   function enter() {
-    just = msg = '';
+    msg = '';
     again = false;
     if (!signIn) chosen = '';
     if (last && !last.code) adopt();
@@ -318,8 +318,13 @@ export function mountAssistants(el, { fetch = globalThis.fetch, changed = () => 
   on('copy-idea', () => copy($('assistants-idea').textContent));
   return {
     load, enter,
+    leave: () => { just = ''; },
     // null: nothing to show. waits: whose sign-in is open here, or stopped halfway; the note says how far it is.
-    row: () => last && { ...row(last), waits: signIn ? name(signIn.assistant) : '', ...(signIn && !last.code && { what: '', note: progress(signIn, last, Date.now()).text }) },
+    row: () => last && {
+      ...row(last), waits: signIn ? name(signIn.assistant) : '',
+      ...(!last.code && KNOWN[just]?.after && of(just) && { note: 'One step is left. ' + KNOWN[just].after }),
+      ...(signIn && !last.code && { what: '', note: progress(signIn, last, Date.now()).text }),
+    },
     inUse: () => !!last && (!!last.code || last.connections.length > 0), // one is connected, or the list is damaged
   };
 }

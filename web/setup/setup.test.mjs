@@ -604,6 +604,8 @@ test('Assistants: consent, link, connected, and Disconnect; a refresh changes no
   list(undefined, 'c1');
   await toggle('assistants');
   await toggle('assistants');
+  assert.deepEqual([steps(), hidden('assistants-retry')], ['link', false], 'Continue does not lead to what the list says');
+  await press('assistants-other');
   assert.equal(steps(), 'on', 'Disconnect is out of reach while a sign-in is open');
   Date.now = now;
 
@@ -706,6 +708,126 @@ test('Assistants: ChatGPT gets an address to copy, Gemini a link that fills its 
     assert.equal(left(), id === 'gemini', 'the next refresh took the last step away');
     state.connections = [];
     await flow.load();
+  }
+  Object.assign(els, saved);
+});
+
+// waiting opens the flow, chooses id and presses Continue; the daemon then has its sign-in, and these connections.
+const conn = (id, assistant) => ({ id, assistant, since: '2026-12-22T10:42:00Z' });
+const daemon = (request, ...connections) => { answers['/api/assistants'] = { computer: 'Studio', host: 'g.test', offers: ['claude', 'grok', 'gemini'], request, connections }; };
+const waiting = async (id, ...connections) => {
+  answers['/api/assistants/open'] = { link: 'https://g.test/start/k/one' };
+  daemon(undefined, ...connections);
+  await refresh();
+  if (!els.main.classes.has('one')) await press('assistants-show');
+  if (!hidden('assistants-on')) await press('assistants-again');
+  els['assistants-is-' + id].dispatchEvent(new Event('change'));
+  daemon({ assistant: id, opened_at: new Date().toISOString() }, ...connections);
+  await press('assistants-go');
+  assert.equal(els.title.textContent, 'Connect ' + { claude: 'Claude', gemini: 'Gemini' }[id]);
+};
+
+test('Assistants: one that expires while the list shows is still there behind Continue, with Start again', async () => {
+  if (els.main.classes.has('one')) await press('back');
+  state.boot += '+';
+  await waiting('claude', conn('g1', 'grok'));
+  await press('back');
+  const now = Date.now;
+  Date.now = () => now() + 16 * 60000;
+  await refresh();
+  assert.deepEqual([els['assistants-show'].textContent, /^Not finished: /.test(els['assistants-note'].textContent)], ['Continue', true]);
+  await press('assistants-show');
+  assert.deepEqual([els.title.textContent, hidden('assistants-link'), hidden('assistants-retry'), /^Not finished: /.test(els['assistants-msg'].textContent)], ['Connect Claude', false, false, true]);
+  await press('assistants-other');
+  Date.now = now;
+  daemon();
+  await refresh();
+  await press('back');
+});
+
+test('Assistants: Gemini\'s last step is not lost when it connects while the list shows', async () => {
+  await waiting('gemini');
+  await press('back');
+  daemon(undefined, conn('m1', 'gemini'));
+  await refresh();
+  const left = 'One step is left. Back in Gemini, on “Save your custom app”, press Connect once more.';
+  assert.deepEqual([els['assistants-line'].textContent, els['assistants-note'].textContent], ['✓ Gemini', left]);
+  await press('assistants-show');
+  assert.equal(els['assistants-after'].textContent, '✓ Gemini is connected. ' + left);
+  await press('back');
+  await press('assistants-show');
+  assert.equal(els['assistants-after'].textContent, '', 'it is said once');
+  await press('back');
+});
+
+test('Assistants: a damaged list says what to run in the open flow too', async () => {
+  answers['/api/assistants'] = { http: 503, code: 'files_damaged' };
+  state.boot += '+';
+  await refresh();
+  await press('assistants-show');
+  assert.deepEqual(['bad', 'note', 'code'].map((x) => els['assistants-' + x].textContent), ['✗ The list cannot be read.', 'On the computer, run:', 'sheepdog doctor']);
+  await press('back');
+});
+
+test('a first visit has a way back to a sign-in that waits, and All settings works in Phone while Start saves', async () => {
+  const saved = { phone: state.phone, service: state.service, voice: state.voice };
+  answers['/api/devices'] = { devices: [] };
+  daemon();
+  Object.assign(state, { boot: state.boot + '+', phone: { enabled: false, addresses: [] }, service: { supported: true }, voice: { provider: 'gemini', setup_needed: true } });
+  await refresh();
+  assert.equal(hidden('rows'), true);
+  const link = async () => { past.push({ hash: '#assistants', state: null }); window.dispatchEvent(new Event('popstate')); await settle(); };
+  await link();
+  await press('back');
+  assert.equal(focused, 'title', 'the focus is on a button that nobody sees');
+  await link();
+  await waiting('claude');
+  await press('back');
+  await refresh();
+  assert.deepEqual([hidden('rows'), els['assistants-show'].textContent, focused], [false, 'Continue', 'assistants-show']);
+
+  state.phone = { enabled: true, addresses: [] };
+  await refresh();
+  let answer;
+  answers['/api/setup/keys'] = new Promise((done) => { answer = done; });
+  await press('save-models');
+  await press('phone-show');
+  assert.equal(els.back.disabled, false);
+  await press('back');
+  assert.equal(els.main.classes.has('one'), false);
+  answer({ error: 'Nothing was saved.' });
+  await settle();
+  Object.assign(state, saved, { boot: state.boot + '+' });
+  daemon();
+  await refresh();
+});
+
+test('an open flow hides the offer of an update, not one that runs and will load the page anew', async () => {
+  const { bannerModel } = await import('../static/update-banner.js');
+  const [, only] = /body:has\(> \.one\) \.update-banner(.*) \{ display: none; \}/.exec(read('./style.css'));
+  const away = [...only.matchAll(/\[data-key\^="([^"]*)"\]/g)].map((m) => m[1]);
+  const hides = (u) => !away.length || away.some((x) => bannerModel(u).key.startsWith(x));
+  assert.deepEqual([{ available: true, latest: 'v2' }, { restart_pending: true, restart_to: 'v2' }, { state: 'installing', latest: 'v2' }, { state: 'failed', latest: 'v2' }].map(hides), [true, true, false, false]);
+});
+
+test('Assistants: every one of them keeps its safety texts', async () => {
+  const { mountAssistants } = await import('../static/assistants.js');
+  const saved = { ...els };
+  for (const [id, name, address] of [['claude', 'Claude', true], ['chatgpt', 'ChatGPT', false], ['grok', 'Grok', false], ['gemini', 'Gemini', true], ['muse', 'Meta Muse', false]]) {
+    const el = new El('div'), state = { computer: 'Studio', host: 'g.test', offers: [id], connections: [] };
+    const flow = mountAssistants(el, { fetch: async (path) => ({ status: 200, json: async () => (path.endsWith('/open') ? { link: 'https://g.test/start/k/two' } : state) }) });
+    await flow.load();
+    state.request = { assistant: id, opened_at: 'now' };
+    await press('assistants-go');
+    assert.deepEqual([hidden('assistants-link'), hidden('assistants-links'), hidden('assistants-step-open')], [false, false, false]);
+    const said = (cls) => [...new Set(el.querySelectorAll('.a-' + cls).map((e) => e.textContent))].join();
+    const text = el.html.replaceAll('<span class="a-name"></span>', said('name')).replaceAll('<b class="a-computer"></b>', said('computer')).replaceAll('<b class="a-address"></b>', said('address')).replace(/<\/?b>/g, '');
+    assert.ok(text.includes('Only for you: whoever opens it can connect their own ' + name + '.'), id + ': only for you');
+    assert.ok(el.querySelectorAll('.for-' + id).every((li) => !li.classes.has('hidden')), id + ': a step is hidden');
+    const steps = [...text.matchAll(new RegExp('<li class="for-' + id + '">(.*)</li>', 'g'))].map((m) => m[1]);
+    assert.ok(steps.some((s) => s === 'Check that the page names Studio, then press Allow.'), id + ': the computer name');
+    // A link fills the form of these two. In the others the person pastes the address that our own page shows.
+    assert.equal(steps.some((s) => s.includes('address begins with https://g.test/c/')), address, id + ': the address');
   }
   Object.assign(els, saved);
 });

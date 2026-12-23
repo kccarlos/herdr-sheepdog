@@ -168,13 +168,14 @@ function view(name) {
   shown = name;
   if (!state) return;
   if (was === 'models') buildForm(state); // not saved: back to what is
+  if (was === 'assistants') assistants.leave();
   if (name === 'assistants') enterAssistants();
   if (name === 'phone') codeDrawn = '';
   render();
   if (name) {
     $('title').focus({ preventScroll: true });
     window.scrollTo(0, 0);
-  } else $([was + '-show', was + '-enable'].find((id) => $(id) && !$(id).classList.contains('hidden')) || 'title').focus();
+  } else $([was + '-show', was + '-enable'].find((id) => !$('rows').classList.contains('hidden') && $(id) && !$(id).classList.contains('hidden')) || 'title').focus();
 }
 
 // buildForm makes the Models form anew from what is saved: every choice and
@@ -232,20 +233,20 @@ function renderRows() {
   const home = $(first ? 'form-first' : 'models-body');
   if ($('models-form').parentElement !== home) home.append($('models-form'));
 
-  const rows = assistants.inUse() || showRows(s, devices);
+  const a = assistants.row();
+  const rows = assistants.inUse() || !!(a && a.waits) || showRows(s, devices); // also on a first visit: the way back to a sign-in
   $('rows').classList.toggle('hidden', !rows && !shown);
   if (rows && !checksAsked) runChecks();
   setRow('models', { ...modelsRow(s), ...(shown === 'models' && { note: '' }) }); // open: the choices say it
   setRow('phone', phoneRow(s.phone, devices));
   if (!$('save-service').disabled) setRow('login', (!s.service.installed && loginFailed) || loginRow(s.service));
   renderChecks();
-  const a = assistants.row();
   $('row-assistants').classList.toggle('hidden', !claudeBoot && !a);
   $('claude-code').classList.toggle('hidden', !claudeBoot || (!!a && !!a.waits)); // away while another one is being connected
   $('claude-web').classList.toggle('hidden', !a || !!a.code); // no gateway, or its list is damaged
   setText($('h-assistants'), a || !entered ? 'AI personal assistants' : 'Claude Code');
   setText($('assistants-what'), a || !entered ? (a && a.what) || '' : 'Add Sheepdog to Claude Code. It can check on your herdr agents, and hand over the ideas you work out together.');
-  setRow('assistants', { ...a, ...(shown && { line: '', note: '' }) }); // open: the steps say it
+  setRow('assistants', { ...a, ...(shown && a && !a.code && { line: '', note: '' }) }); // open: the steps say it, unless the list is damaged
   setText($('assistants-show'), a && a.waits ? 'Continue' : 'Show');
   for (const name of FLOWS) {
     $(name + '-body').classList.toggle('hidden', shown !== name);
@@ -257,7 +258,7 @@ function renderRows() {
   // An open flow has the title, and of the voice's problem only what stops it.
   $('main').classList.toggle('one', !!shown);
   $('back').classList.toggle('hidden', !shown);
-  $('back').disabled = saving;
+  $('back').disabled = saving && shown === 'models'; // as Back
   setText($('title'), shown === 'assistants' && a && a.waits ? 'Connect ' + a.waits : shown ? $('h-' + shown).textContent : t.line);
   setText($('title-bad'), (!shown || shown === 'models') && t.bad ? t.bad : '');
   $('models-show').classList.toggle('hidden', first);
