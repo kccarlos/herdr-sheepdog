@@ -66,9 +66,11 @@ The app itself talks to no AI service. In real use, the sheepdog daemon on
 your computer does, with the API keys you put in its configuration. **The app
 asks you first.** Before the first real voice session or typed line, a screen
 names the services your computer uses (read from the daemon, with a generic list
-when it has not said), says that the developer of sheepdog never sees your voice, text, photos or
-screens and that a push relay forwards notifications it
-cannot read (what it does see is under "Phone notifications" below), and
+when it has not said). It says that the developer of sheepdog never sees your
+voice, typed lines, photos or screens, that a push relay forwards notifications it
+cannot read (what it does see is under "Phone notifications" below), and what an
+AI personal assistant gets if you connect one, who runs the gateway in between and
+what that gateway keeps ([AI personal assistants](#ai-personal-assistants)). It
 has **Agree** and **Learn more** (this page). Nothing is sent until you tap
 Agree. The answer is kept on the phone and asked again if the text changes in
 a way that matters. The demo uses no AI service and never asks.
@@ -187,13 +189,14 @@ sends nothing.
 
 An AI personal assistant, such as Claude Duet or Claude on the web, reaches your
 computer through a gateway on Cloudflare. The Sheepdog project operates the
-shared one; you can run [your own](gateway.md). Your computer opens a link to it only while you
-connect an AI personal assistant or have one connected.
+shared one; you can run [your own](gateway.md). Your computer opens a link to it
+only while you connect an AI personal assistant or have one connected.
 
-**Unlike the push relay, the gateway can read what passes through it:** what
-it asks, the plans it sends and what your computer answers
-([the rows about AI personal assistants](#what-goes-to-which-provider)). It passes them on
-and does not store or log them.
+**Unlike the push relay, whoever runs the gateway, and Cloudflare, can read what
+passes through it:** what the AI personal assistant asks, the plans it sends and what
+your computer answers, with a plan's task titles and pull request links
+([the rows about AI personal assistants](#what-goes-to-which-provider)). The gateway
+passes them on and does not store or log them.
 
 | The gateway stores | Until |
 |---|---|
@@ -208,9 +211,9 @@ If the gateway is down when you disconnect, your computer refuses it
 at once, and the gateway deletes the records when it answers again. Its log
 holds the kind of request, the result and, for a failed sign-in, a fixed reason:
 no name, id or address. It uses your IP address to limit tries and does not
-store it. Cloudflare, which runs the gateway's servers, can see the IP addresses that
-call it and the web addresses they ask for, which hold your computer's id. What the AI personal assistant keeps is up to its company and your account
-there.
+store it. Cloudflare, which runs the gateway's servers, can see the IP addresses
+that call it and the web addresses they ask for, which hold your computer's id.
+What the AI personal assistant keeps is up to its company and your account there.
 
 ## Delete your data
 

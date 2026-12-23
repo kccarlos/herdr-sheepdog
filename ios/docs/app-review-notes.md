@@ -36,9 +36,10 @@ Limit: 4,000 characters.
 > Gemini or OpenAI for the voice; Google Gemini, DeepSeek, Anthropic, an OpenAI-compatible
 > service or a local model for answers). Before the first real voice session or typed line,
 > the app shows a consent screen that names these services, says that the app's developer
-> never sees the voice, text, photos or screens, that the relay only forwards notifications (it
+> never sees the voice, typed lines, photos or screens, that the relay only forwards notifications (it
 > cannot read them), that an AI personal assistant the user connects goes through a
-> gateway that can read what passes, and that a photo goes to the user's computer and the coding agent it is sent
+> gateway on Cloudflare that can read what passes (the user runs their own, or uses the shared one that the
+> Sheepdog project runs), and that a photo goes to the user's computer and the coding agent it is sent
 > to passes it to its own AI service, and has Agree and Learn more (the privacy policy). Nothing is sent until
 > the user taps Agree. Settings > Privacy > "Send to AI services" withdraws consent: the voice
 > stops and typed lines are blocked until the user agrees again. The demo uses no AI service,
