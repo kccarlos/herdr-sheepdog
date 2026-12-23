@@ -109,6 +109,10 @@ const DAY = 86_400;
 const UNUSED_SECONDS = 90 * DAY;
 const PAGES_PER_DAY = 10;
 const NUMBERS_PER_REQUEST = 3;
+/** For one connection, which needs about one an hour. */
+const TOKENS_PER_HOUR = 60;
+/** For one computer: one for each press of Continue. */
+const OPENS_PER_REQUEST = 10;
 
 const seconds = () => Date.now() / 1000;
 const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
@@ -145,6 +149,8 @@ export class Computer extends DurableObject<Env> {
 
   private async asked(m: Record<string, unknown>, host: string): Promise<Record<string, unknown>> {
     if (m.do === "open") {
+      await this.cleanUpLater(); // first: also a refused one leaves its count
+      if (!this.store.within("opens", OPENS_PER_REQUEST, OPEN_SECONDS)) return { error: "too many" };
       const path = await this.open(String(m.assistant) as Assistant, String(m.computer ?? ""));
       return { link: `https://${host}${path}` };
     }
@@ -193,7 +199,7 @@ export class Computer extends DurableObject<Env> {
     const key = secret();
     const o: Opening = { id: secret(), assistant, computer, link: await sha(key) };
     this.store.put("open", o, seconds() + OPEN_SECONDS);
-    if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(Date.now() + DAY * 1000);
+    await this.cleanUpLater();
     return `/start/${this.ctx.id.name}/${key}`;
   }
 
@@ -229,6 +235,10 @@ export class Computer extends DurableObject<Env> {
     return { oauth, items: (await oauth.listUserGrants(this.ctx.id.name!)).items };
   }
 
+  private async cleanUpLater() {
+    if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(Date.now() + DAY * 1000);
+  }
+
   /** Once a day: forget what expired. A computer unused for 90 days has nothing left and disappears. */
   async alarm() {
     if (this.store.sweep() > 0) await this.ctx.storage.setAlarm(Date.now() + DAY * 1000);
@@ -257,7 +267,13 @@ export class Computer extends DurableObject<Env> {
       // Before the line and before the library, which would fetch and keep any
       // client's document: a stranger may neither hold the line up nor fill storage.
       const form = await req.clone().formData().catch(() => null);
-      if (!form || !this.namesGrant(form)) return Response.json({ error: "invalid_grant" }, { status: 400 });
+      const grant = form && this.namesGrant(form);
+      if (!grant) return Response.json({ error: "invalid_grant" }, { status: 400 });
+      // Each connection for itself: one that loops locks out no other, and not the person who connects again.
+      if (!this.store.within("tokens:" + grant, TOKENS_PER_HOUR, 3600)) {
+        const wait = Math.ceil(this.store.row("tokens:" + grant)!.exp - seconds());
+        return Response.json({ error: "temporarily_unavailable", error_description: "Too many sign-in requests for this connection. Wait an hour, then ask again. Nothing was disconnected." }, { status: 429, headers: { "Retry-After": String(wait) } });
+      }
       return this.inLine(async () => {
         const res = await auth.fetch(req, env, this.context());
         // The assistant came back for its token: only now is it connected. Or it gave one back, or used a code twice, which ends the connection.
@@ -305,13 +321,13 @@ export class Computer extends DurableObject<Env> {
     return say(m, `${who.computer} is not reachable. It may be asleep. Wake it and ask again. If it is awake, open Sheepdog or run \`sheepdog start\`.`);
   }
 
-  /** Whether a code or token names a grant that exists and is not blocked, for the client that asks. The library checks the secret in it. */
-  private namesGrant(form: FormData): boolean {
+  /** The grant a code or token names, if it exists and is not blocked, for the client that asks. The library checks the secret in it. */
+  private namesGrant(form: FormData): string | null {
     const [id, grant] = String(form.get("code") ?? form.get("refresh_token") ?? form.get("token")).split(":");
     const row = this.store.row(`oauth:grant:${id}:${grant}`);
-    if (!row) return false;
+    if (!row) return null;
     const { clientId, metadata } = JSON.parse(row.v as string) as { clientId: string; metadata?: Connection };
-    return clientId === form.get("client_id") && !this.isBlocked(metadata?.id);
+    return clientId === form.get("client_id") && !this.isBlocked(metadata?.id) ? grant : null;
   }
 
   /**
@@ -331,7 +347,8 @@ export class Computer extends DurableObject<Env> {
     const to = add("Sheepdog · " + o.computer, address);
     if (typeof to !== "string" && mine === o.cookie) return addressPage(name, o.computer, to, new Headers());
     if (o.link !== link) return refuse("link");
-    if (req.method !== "POST") return startPage(name, o.computer, typeof to === "string");
+    // Another website can send the press, but not see our page: the person has to press it here.
+    if (req.method !== "POST" || req.headers.get("Sec-Fetch-Site") === "cross-site") return startPage(name, o.computer, typeof to === "string");
     this.save({ ...o, link: undefined, cookie: hash });
     const headers = new Headers({ "Set-Cookie": this.setCookie(cookie), "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" });
     if (typeof to !== "string") return addressPage(name, o.computer, to, headers);

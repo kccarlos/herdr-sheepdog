@@ -22,6 +22,9 @@ func (f *fakeLink) State() gateway.State {
 }
 func (f *fakeLink) Open(_ context.Context, a string) (string, error) {
 	f.did = append(f.did, "open "+a)
+	if a == "often" {
+		return "", gateway.ErrTooMany
+	}
 	if a != "claude" {
 		return "", gateway.ErrUnknown
 	}
@@ -188,6 +191,7 @@ func TestAssistantsRoutes(t *testing.T) {
 	}{
 		{"POST", "/api/assistants/open", `{"assistant":"claude"}`, "open claude", "/start/CANARY", 200},
 		{"POST", "/api/assistants/open", `{"assistant":"other"}`, "open other", "not_found", 404},
+		{"POST", "/api/assistants/open", `{"assistant":"often"}`, "open often", "too_many", 429},
 		{"POST", "/api/assistants/number", `{"number":"CANARY"}`, "number CANARY", "wrong", 200},
 		{"POST", "/api/assistants/numbers", "{}", "numbers", "gateway_away", 503},
 		{"POST", "/api/assistants/number", `{"number":"0"}`, "number 0", "key_refused", 503},

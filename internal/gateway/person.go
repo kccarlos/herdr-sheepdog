@@ -21,6 +21,7 @@ var (
 	ErrRefused = errors.New("the gateway answers, but refused this")
 	ErrKey     = errors.New("the gateway did not accept Sheepdog's key")
 	ErrUnknown = errors.New("no such assistant or connection")
+	ErrTooMany = errors.New("10 sign-ins were opened in 15 minutes: wait 15 minutes")
 )
 
 var aWord = regexp.MustCompile(`^[a-z ]{1,20}$`)
@@ -174,6 +175,8 @@ func (l *Link) ask(ctx context.Context, opens string, m msg) (frame, error) {
 	case f, ok := <-a.done:
 		if ok && f.Error == "" {
 			return f, nil
+		} else if ok && f.Error == "too many" {
+			return frame{}, ErrTooMany
 		} else if ok {
 			return frame{}, ErrRefused
 		}

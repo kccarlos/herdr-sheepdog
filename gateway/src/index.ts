@@ -11,7 +11,7 @@ const MAX_BODY = 64 * 1024; // bytes
 
 const ID = "[a-z0-9]{16,64}";
 /** Why a sign-in failed: the only words the log may add. */
-const REASONS = new Set([...Object.keys(REFUSED), "invalid_request", "invalid_client", "invalid_grant", "invalid_target", "unauthorized_client", "unsupported_grant_type"]);
+const REASONS = new Set([...Object.keys(REFUSED), "invalid_request", "invalid_client", "invalid_grant", "invalid_target", "unauthorized_client", "unsupported_grant_type", "temporarily_unavailable"]);
 /** The name is what the log says. */
 const ROUTES: [name: string, methods: string, path: RegExp][] = [
   ["start", "GET POST", new RegExp(`^/start/${ID}/[0-9a-f]{64}$`)],
