@@ -214,7 +214,8 @@ class FloorTest(unittest.TestCase):
         cases = [  # tag, preview, refused
             ("v0.1.36", False, True),
             ("v0.1.41", False, True),
-            ("v0.1.42", False, False),
+            ("v0.1.42", False, True),
+            ("v0.1.43", False, False),
             ("v0.2.0", False, False),
             ("v0.1.36", True, False),
         ]

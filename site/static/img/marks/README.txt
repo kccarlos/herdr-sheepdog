@@ -13,7 +13,8 @@ codex.png              OpenAI, the icon of its extension "Codex" in the VS Code 
 google-ai-studio.png   Google, the icon https://aistudio.google.com itself loads, 64 px.
 gemini-platform.png    Google, the logo https://cloud.google.com/gemini/platform itself loads, 96 px. Vertex AI has this name now:
                        https://docs.cloud.google.com/gemini-enterprise-agent-platform/vertex-ai-name-changes. The old name stands
-                       beside it, because Sheepdog's setup and docs still say Vertex AI.
+                       beside it, because Sheepdog's setup and docs still say Vertex AI. The same file, the Gemini spark, stands
+                       beside "Gemini", the Gemini app.
 
 From https://github.com/lobehub/lobe-icons, MIT License, Copyright (c) 2023 LobeHub, content unchanged. The licence covers the drawing,
 not the trademark. A -mono file is black; site.css shows it white in the dark.

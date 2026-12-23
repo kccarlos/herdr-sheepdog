@@ -34,23 +34,23 @@ import changes  # noqa: E402
 SITE = os.path.join(ROOT, "site")
 REPO = "kccarlos/herdr-sheepdog"
 BASE_URL = "https://kccarlos.github.io/herdr-sheepdog/"
-# The oldest release a deploy may show: the first after v0.1.41, because the templates come
-# from main and link doc sections that v0.1.41 does not have (docs/quick-start/#which-agents-work).
+# The oldest release a deploy may show: v0.1.43, the first with the shared gateway open to
+# Claude, Grok and Muse, which the front page shows as working.
 # PR builds use --preview from older tags.
-DEPLOY_FLOOR = "v0.1.42"
+DEPLOY_FLOOR = "v0.1.43"
 # The four doors: one page each at /start/<machine>/, all from templates/start.html.
 MACHINES = ["mac-app", "mac-terminal", "linux", "server"]
 VARIANTS = MACHINES + ["lost", "factory"]  # the pages a "key.<page>" string may name
 # "What it works with" on the front page: one row per label (a string), per name (name, tested, icon).
-# Until tested is True the name is quiet and says "soon". The icon is a file in site/static/img/marks;
+# Until tested is True the name is quiet and says "soon": to announce one, change only its flag here. The icon is a file in site/static/img/marks;
 # "" shows the name alone, everywhere on the page. Some owners ask for approval: see README.txt there.
 WORKS = [
-    ("wk_idea", [("Claude Duet", True, "claude-duet.png"), ("Grok Bot", False, "GrokBot_Mark_Black.svg"),
-                 ("Meta Muse", False, "muse-color.svg"), ("ChatGPT Dots", False, "chatgpt-dots.png")]),
+    ("wk_idea", [("Claude Duet", True, "claude-duet.png"), ("Grok Bot", True, "GrokBot_Mark_Black.svg"),
+                 ("Meta Muse", True, "muse-color.svg"), ("ChatGPT Dots", False, "chatgpt-dots.png"), ("Gemini", False, "gemini-platform.png")]),
     ("wk_build", [("Claude Code", True, "claudecode-color.svg"), ("Codex", True, "codex.png"), ("Antigravity CLI", True, "antigravity-color.svg"),
                   ("Pi", True, "pi-mono.svg"), ("Grok Build", True, "GrokBuild_Mark_Black.svg"), ("OpenCode", True, "opencode-mono.svg")]),
     ("wk_key", [("Google AI Studio", True, "google-ai-studio.png"), ("Gemini platform (Vertex AI)", True, "gemini-platform.png"), ("OpenAI", True, "openai-mono.svg"),
-                ("Anthropic", True, "anthropic-mono.svg"), ("DeepSeek", True, "deepseek-color.svg"), ("OpenRouter", False, "openrouter-mono.svg")]),
+                ("Anthropic", True, "anthropic-mono.svg"), ("DeepSeek", True, "deepseek-color.svg"), ("OpenRouter", True, "openrouter-mono.svg")]),
 ]
 LANGS = ["en"]  # en is served at the root; zh-Hans comes later
 MAX_PAGE_BYTES = 100_000
