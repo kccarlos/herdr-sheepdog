@@ -34,7 +34,6 @@ final class VoiceEngineTests: XCTestCase {
         func voiceEngine(_ engine: VoiceEngine, socket event: VoiceSocket.Event) {}
         func voiceEngine(_ engine: VoiceEngine, control message: WSMessage) { controls.append(message.type) }
         func voiceEngine(_ engine: VoiceEngine, notice: LocalNotice) { notices.append(notice) }
-        var voiceEngineSendsDrains: Bool { false }
         var voiceEngineCanShowTip: Bool { canShowTip }
         func voiceEngineShowMicrophoneTip(_ engine: VoiceEngine) { tipsShown += 1 }
     }

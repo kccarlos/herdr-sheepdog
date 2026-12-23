@@ -424,7 +424,6 @@ struct SessionMenus {
         var computers: [Computer]
         var wantsConnection: Bool
         var isConfigured: Bool
-        var resetSupported: Bool
         var voiceName: String
         var noVoice = false
         var canAddVoice = false
@@ -435,7 +434,7 @@ struct SessionMenus {
         /// conversation needs only the daemon; Stop and End only while
         /// the session runs, Start once it has ended.
         var controls: [Control] {
-            (resetSupported ? [.newConversation] : []) + (wantsConnection ? [.stop, .end] : noVoice ? (canAddVoice ? [.addVoice] : []) : [.start])
+            [.newConversation] + (wantsConnection ? [.stop, .end] : noVoice ? (canAddVoice ? [.addVoice] : []) : [.start])
         }
     }
 
@@ -450,7 +449,6 @@ struct SessionMenus {
             } : [],
             wantsConnection: model.voice.wantsConnection,
             isConfigured: model.isConfigured,
-            resetSupported: model.conversationResetSupported,
             voiceName: model.voiceName,
             noVoice: model.showsNoVoice,
             canAddVoice: model.voiceNotChosen

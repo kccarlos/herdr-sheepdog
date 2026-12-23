@@ -29,16 +29,13 @@ public struct Hello: Codable, Equatable, Sendable {
     public var auth: String
     public var ws: String
     public var audio: Audio
-    /// The live session's provider and model (`gemini`, `gemini-3.8-live`),
-    /// on daemons that can switch provider. Absent on older ones.
+    /// The live session's provider and model (`gemini`, `gemini-3.8-live`).
     public var voiceProvider: String?
     public var voiceModel: String?
-    /// Optional contract features, available before `/ws` opens. Missing
-    /// on older daemons; in that case callers can use a handshake if any.
+    /// Optional contract features, available before `/ws` opens.
     public var features: [String]?
     /// The `/ws` protocol the daemon speaks and the oldest client protocol
     /// it serves (dev/ws-contract.md "Protocol version and handshake").
-    /// Absent on daemons from before the handshake: protocol 1.
     public var `protocol`: Int?
     public var minProtocol: Int?
     /// This computer: its id (the daemon id the app keys everything by)
@@ -46,11 +43,11 @@ public struct Hello: Codable, Equatable, Sendable {
     public var computer: Computer?
     /// The daemon keeps the reply to a POST sent with an `Idempotency-Key`
     /// (dev/reference/ws-contract.md "Idempotency keys"), so a typed line or a
-    /// New agent may be retried after a timeout. Absent on older daemons.
+    /// New agent may be retried after a timeout.
     public var idempotencyKeys: Bool?
     /// Why the live terminal is unavailable, from this daemon (e.g. an old
     /// herdr or herdr-core without `terminal.attach`). Absent when the
-    /// live terminal is available and on older daemons.
+    /// live terminal is available.
     public var termUnavailable: String?
 
     public struct Computer: Codable, Equatable, Sendable {
@@ -528,7 +525,7 @@ public struct PendingAction: Codable, Equatable, Sendable {
 }
 
 /// The orchestrator's model, from `/api/state`'s `brain`, when the daemon
-/// sends one. Optional throughout: an older daemon simply omits the key.
+/// sends one.
 public struct BrainInfo: Codable, Equatable, Sendable {
     public var provider: String?
     public var model: String?
@@ -548,9 +545,7 @@ public struct BrainInfo: Codable, Equatable, Sendable {
 /// `POST /api/conversation/reset {"via": "app"}` — forgets the orchestrator's
 /// and the voice model's short-term conversation; the roster, open
 /// approvals, promises and notes, and the scrollback itself, are kept (see
-/// dev/reference/roles.md "New conversation"). `DaemonClient.resetConversation`
-/// answers `nil` for a 404, the same convention as `voiceProviders()`: an
-/// older daemon simply does not have the route yet.
+/// dev/reference/roles.md "New conversation").
 public struct ConversationReset: Codable, Equatable, Sendable {
     public var ok: Bool
     public var resetID: String
@@ -567,22 +562,6 @@ public struct ConversationReset: Codable, Equatable, Sendable {
         self.resetID = resetID
         self.at = at
     }
-}
-
-/// Whether the "New conversation" action is worth offering, learned from
-/// the daemon's own answer rather than assumed. `nil` (a 404) is the only
-/// thing that hides it; any real response — success or a thrown
-/// `DaemonError` — leaves the previous answer alone, since neither tells
-/// the app the route does not exist.
-public enum ConversationResetAvailability: Equatable, Sendable {
-    case supported
-    case unsupported
-
-    public init(response: ConversationReset?) {
-        self = response == nil ? .unsupported : .supported
-    }
-
-    public var showsAction: Bool { self == .supported }
 }
 
 /// The reply to `POST /api/utterance`: `{"ok":true,"via":"voice"}`
@@ -648,8 +627,8 @@ public enum TypedTurnFailure: LocalizedError, Equatable, Sendable {
 /// `GET /api/state`, trimmed to what the app shows.
 public struct DaemonState: Codable, Equatable, Sendable {
     public struct VoiceInfo: Codable, Equatable, Sendable {
-        /// The `/ws` holder (`voice.client`): who has the voice. Absent on a
-        /// daemon that predates it, and while no client is attached.
+        /// The `/ws` holder (`voice.client`): who has the voice. Absent
+        /// while no client is attached.
         public struct Client: Codable, Equatable, Sendable {
             public var name: String
             /// `ios`, `macos`, or whatever the client reported.
@@ -732,16 +711,13 @@ public struct DaemonState: Codable, Equatable, Sendable {
     public var voiceProvider: String?
     public var voiceModel: String?
     /// When the current conversation started — the last reset, or the
-    /// daemon's own start if there has not been one. Absent on a daemon
-    /// that predates "New conversation".
+    /// daemon's own start if there has not been one.
     public var conversationStartedAt: Date?
-    /// The daemon's update notice; nil on a daemon too old to report one
-    /// or with `update.check` off.
+    /// The daemon's update notice; nil with `update.check` off.
     public var update: UpdateInfo?
-    /// How many agents are in each group (feature `attention`); nil from an
-    /// older daemon.
+    /// How many agents are in each group (feature `attention`).
     public var attentionCounts: AttentionCounts?
-    /// The muted spaces (feature `space-mute`); nil from an older daemon.
+    /// The muted spaces (feature `space-mute`).
     public var spaceMutes: [SpaceMute]?
     /// One head per factory project; nil from a daemon with no projects
     /// (or without the factory), `[]` when the key is an empty list.
@@ -923,8 +899,8 @@ public struct UpdateInfo: Codable, Equatable, Sendable {
 
     /// The one line Settings and the banner show, or nil when there is
     /// nothing to say. `action` is the button that sends `POST /api/update`
-    /// (what `sheepdog update` does); a source checkout, or a daemon too old
-    /// to update itself, gets the command instead.
+    /// (what `sheepdog update` does); a source checkout gets the
+    /// command instead.
     public var notice: UpdateNotice? {
         func trimmed(_ s: String?) -> String? {
             guard let t = s?.trimmingCharacters(in: .whitespacesAndNewlines), !t.isEmpty else { return nil }

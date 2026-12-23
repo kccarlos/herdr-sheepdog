@@ -556,7 +556,7 @@ extension DaemonClient {
         return try await factoryReply(T.self, request: req, what: what, structuredRefusal: structuredRefusal)
     }
 
-    /// One factory read. Unlike `sendJSON`, a 404 is not "an older daemon":
+    /// One factory read. A 404 has its own meaning here:
     /// the factory routes answer it for an unknown project, and 503 for a
     /// daemon with no factory; both carry the daemon's words (`.rejected`).
     private func factoryGet<T: Decodable>(_ type: T.Type, encodedPath: String, what: String) async throws -> T {
