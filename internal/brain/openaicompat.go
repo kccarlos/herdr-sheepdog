@@ -2,6 +2,7 @@ package brain
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -191,14 +192,12 @@ type (
 	chatResponse struct {
 		// Model is the model that answered; Error is OpenRouter's failure
 		// after it has already sent HTTP 200.
-		Model string `json:"model"`
-		Error *struct {
-			Code    any    `json:"code"`
-			Message string `json:"message"`
-		} `json:"error"`
+		Model   string       `json:"model"`
+		Error   *chatFailure `json:"error"`
 		Choices []struct {
-			Message      chatMessage `json:"message"`
-			FinishReason string      `json:"finish_reason"`
+			Message      chatMessage  `json:"message"`
+			FinishReason string       `json:"finish_reason"`
+			Error        *chatFailure `json:"error"`
 		} `json:"choices"`
 		Usage *struct {
 			PromptTokens     int `json:"prompt_tokens"`
@@ -215,6 +214,10 @@ type (
 				ReasoningTokens int `json:"reasoning_tokens"`
 			} `json:"completion_tokens_details"`
 		} `json:"usage"`
+	}
+	chatFailure struct {
+		Code    any    `json:"code"`
+		Message string `json:"message"`
 	}
 	chatError struct {
 		Error *struct {
@@ -321,14 +324,6 @@ func (m *OpenAICompatModel) buildRequest(model string, msgs []chatMessage, cfg *
 // assistant message to store (raw).
 func (m *OpenAICompatModel) response(out chatResponse) (*genai.GenerateContentResponse, json.RawMessage, error) {
 	if len(out.Choices) == 0 {
-		if e := out.Error; e != nil && e.Message != "" {
-			code, _ := e.Code.(float64)
-			apiErr := &APIError{Provider: m.cfg.Provider, Status: int(code), Message: e.Message}
-			if apiErr.Status == http.StatusTooManyRequests {
-				return nil, nil, fmt.Errorf("%w: %w", ErrRateLimited, apiErr)
-			}
-			return nil, nil, apiErr
-		}
 		return nil, nil, fmt.Errorf("%s: response without choices", m.cfg.Provider)
 	}
 	choice := out.Choices[0]
@@ -449,24 +444,48 @@ func (m *OpenAICompatModel) do(req *http.Request, model string, out any) error {
 		return fmt.Errorf("%s: read response: %w", m.cfg.Provider, err)
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		apiErr := &APIError{Provider: m.cfg.Provider, Status: resp.StatusCode, Message: errorMessage(data, resp.Status)}
-		if resp.StatusCode != http.StatusTooManyRequests {
-			return apiErr
-		}
-		if secs, perr := strconv.Atoi(resp.Header.Get("Retry-After")); perr == nil && secs > 0 {
-			apiErr.RetryAfter = time.Duration(secs) * time.Second
-		} else if wait, ok := retryDelay(apiErr); ok {
-			apiErr.RetryAfter = wait
-		}
-		m.log.Log(logSource, "brain.rate_limited", "", map[string]any{
-			"provider": m.cfg.Provider, "model": model, "retry_after_ms": apiErr.RetryAfter.Milliseconds(),
-		})
-		return fmt.Errorf("%w: %w", ErrRateLimited, apiErr)
+		return m.apiError(model, resp, resp.StatusCode, errorMessage(data, resp.Status))
 	}
 	if err := json.Unmarshal(data, out); err != nil {
 		return fmt.Errorf("%s: decode response: %w", m.cfg.Provider, err)
 	}
+	// A failure after HTTP 200 voids the text and tool calls that came with it.
+	if c, ok := out.(*chatResponse); ok {
+		if e := c.failure(); e != nil {
+			code, _ := e.Code.(float64)
+			return m.apiError(model, resp, int(code), e.Message)
+		}
+	}
 	return nil
+}
+
+// apiError is the error of a call the API refused or broke off.
+func (m *OpenAICompatModel) apiError(model string, resp *http.Response, status int, message string) error {
+	apiErr := &APIError{Provider: m.cfg.Provider, Status: status, Message: message}
+	if status != http.StatusTooManyRequests {
+		return apiErr
+	}
+	if secs, perr := strconv.Atoi(resp.Header.Get("Retry-After")); perr == nil && secs > 0 {
+		apiErr.RetryAfter = time.Duration(secs) * time.Second
+	} else if wait, ok := retryDelay(apiErr); ok {
+		apiErr.RetryAfter = wait
+	}
+	m.log.Log(logSource, "brain.rate_limited", "", map[string]any{
+		"provider": m.cfg.Provider, "model": model, "retry_after_ms": apiErr.RetryAfter.Milliseconds(),
+	})
+	return fmt.Errorf("%w: %w", ErrRateLimited, apiErr)
+}
+
+// failure is the answer's error: on its choice, or at the top with none.
+func (r *chatResponse) failure() *chatFailure {
+	if len(r.Choices) == 0 {
+		return r.Error
+	}
+	c := r.Choices[0]
+	if c.Error == nil && c.FinishReason != "error" {
+		return nil
+	}
+	return cmp.Or(c.Error, r.Error, &chatFailure{Message: "the provider ended the answer with an error"})
 }
 
 // errorMessage is the API's error.message, else the body's first line

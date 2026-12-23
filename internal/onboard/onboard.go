@@ -391,6 +391,31 @@ func consoleOf(name, base string) string {
 	return "the provider's console"
 }
 
+// openRouterKey is what OpenRouter's GET /key says about a key.
+type openRouterKey struct {
+	Usage float64  `json:"usage"`
+	Limit *float64 `json:"limit"`
+	// Only Remaining says a limit is reached: it can reset, Usage does not.
+	Remaining  *float64 `json:"limit_remaining"`
+	IsFreeTier bool     `json:"is_free_tier"`
+}
+
+func readOpenRouterKey(ctx context.Context, ep Endpoints, base, key string) (openRouterKey, error) {
+	var out struct {
+		Data openRouterKey `json:"data"`
+	}
+	err := getJSON(ctx, ep.client(), strings.TrimSuffix(base, "/")+"/key", map[string]string{"Authorization": "Bearer " + key}, &out)
+	return out.Data, err
+}
+
+// ModelInUse is brain.model for the configured orchestrator, else c's own.
+func ModelInUse(cfg config.Config, c config.OpenAICompat) string {
+	if cfg.Brain.Provider == c.Name && cfg.Brain.Model != "" {
+		return cfg.Brain.Model
+	}
+	return c.Model
+}
+
 // balanceOf reads the balance or credit left where the API exposes it.
 // OpenRouter lists its models to anyone, so there a wrong key shows only
 // here: the result is then the key's.
@@ -425,23 +450,13 @@ func balanceOf(ctx context.Context, ep Endpoints, c Compat) (Result, bool) {
 		}
 		return Result{Name: name, Status: OK, Detail: cmp.Or(left, "some") + " left"}, true
 	case strings.Contains(c.BaseURL, "openrouter.ai"):
-		var out struct {
-			Data struct {
-				Usage float64  `json:"usage"`
-				Limit *float64 `json:"limit"`
-				// Usage is all-time, but a limit can reset (monthly):
-				// only Remaining says whether it is reached.
-				Remaining  *float64 `json:"limit_remaining"`
-				IsFreeTier bool     `json:"is_free_tier"`
-			} `json:"data"`
-		}
-		if err := getJSON(ctx, ep.client(), strings.TrimSuffix(c.BaseURL, "/")+"/key", auth, &out); err != nil {
+		d, err := readOpenRouterKey(ctx, ep, c.BaseURL, c.APIKey)
+		if err != nil {
 			if status, _ := statusOf(err); status == http.StatusUnauthorized {
 				return keyFailure(c.Name+" key", c.Name, c.KeyEnv, consoleOf(c.Name, c.BaseURL), c.APIKey, err), true
 			}
 			return Result{Name: name, Status: Warn, Detail: "could not read the key's credit: " + scrub(err.Error(), c.APIKey)}, true
 		}
-		d := out.Data
 		switch {
 		case d.Remaining != nil && *d.Remaining <= 0:
 			return Result{Name: name, Status: Fail, Problem: KeyBalance, Detail: "the key reached its spending limit", Fix: "raise the key's limit at https://openrouter.ai/settings/keys or wait for its reset"}, true

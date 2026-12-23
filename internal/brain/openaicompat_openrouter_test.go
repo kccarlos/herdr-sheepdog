@@ -2,6 +2,7 @@ package brain_test
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -33,6 +34,36 @@ func TestOpenRouterErrorInA200Body(t *testing.T) {
 	_, err := m.Generate(context.Background(), "a/b", []*genai.Content{genai.NewContentFromText("hi", genai.RoleUser)}, nil)
 	if got := brain.AccountProblemOfErr(err); got != brain.ProblemBalance {
 		t.Errorf("problem = %q, err = %v", got, err)
+	}
+}
+
+// A failure on the choice (finish_reason "error") is not an answer: the
+// partial text or tool call that came with it must not be used.
+func TestOpenRouterErrorOnTheChoice(t *testing.T) {
+	for name, tc := range map[string]struct {
+		body string
+		want brain.AccountProblem
+	}{
+		"partial text": {`{"choices":[{"message":{"content":"I have sent"},"finish_reason":"error"}]}`, brain.ProblemNone},
+		"no balance":   {`{"choices":[{"message":{"content":""},"finish_reason":"error","error":{"code":402,"message":"Insufficient credits"}}]}`, brain.ProblemBalance},
+		"tool call":    {`{"choices":[{"message":{"tool_calls":[{"id":"c1","type":"function","function":{"name":"approve","arguments":"{}"}}]},"error":{"code":502,"message":"Provider disconnected"}}]}`, brain.ProblemNone},
+	} {
+		m := openRouterModel(t, func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, tc.body) })
+		resp, err := m.Generate(context.Background(), "a/b", []*genai.Content{genai.NewContentFromText("hi", genai.RoleUser)}, nil)
+		var api *brain.APIError
+		if !errors.As(err, &api) || resp != nil || brain.AccountProblemOfErr(err) != tc.want {
+			t.Errorf("%s: resp = %v, err = %v", name, resp, err)
+		}
+	}
+}
+
+func TestOpenRouterRateLimitInA200Body(t *testing.T) {
+	m := openRouterModel(t, func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, `{"error":{"code":429,"message":"Rate limit reached"}}`)
+	})
+	_, err := m.Generate(context.Background(), "a/b", []*genai.Content{genai.NewContentFromText("hi", genai.RoleUser)}, nil)
+	if !errors.Is(err, brain.ErrRateLimited) {
+		t.Errorf("err = %v", err)
 	}
 }
 

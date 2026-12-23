@@ -106,7 +106,7 @@ func Doctor(ctx context.Context, cfg config.Config, o DoctorOptions) []Result {
 			out = append(out, keyFix(Result{Name: c.Name + " key", Status: st, Detail: c.APIKeyEnv + " is not set"}, c.APIKeyEnv, consoleOf(c.Name, c.BaseURL)))
 			continue
 		}
-		out = append(out, CheckCompat(ctx, o.Endpoints, Compat{Name: c.Name, BaseURL: c.BaseURL, APIKey: c.APIKey, KeyEnv: c.APIKeyEnv, NoKey: c.KeyOptional(), Model: c.Model}, o.Probe)...)
+		out = append(out, CheckCompat(ctx, o.Endpoints, Compat{Name: c.Name, BaseURL: c.BaseURL, APIKey: c.APIKey, KeyEnv: c.APIKeyEnv, NoKey: c.KeyOptional(), Model: ModelInUse(cfg, c)}, o.Probe)...)
 	}
 	out = append(out, checkOrchestrator(cfg))
 	out = append(out, CheckOpenAIVoiceKey(ctx, o.Endpoints, cfg.Voice.OpenAI.APIKey))

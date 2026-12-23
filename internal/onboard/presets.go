@@ -32,6 +32,9 @@ const OpenAIOrchKeyEnv = "OPENAI_ORCH_API_KEY"
 // tools. Not measured through OpenRouter.
 const openRouterDefaultModel = "deepseek/deepseek-v4.1-flash"
 
+// openRouterFreeModel, measured with tools on 2026-12-22, is for no credit.
+const openRouterFreeModel = "nvidia/nemotron-3-ultra-550b-a55b:free"
+
 // Preset is one orchestrator choice on the setup page: the page shows the
 // grid in this order and asks only for what the preset needs.
 type Preset struct {
@@ -135,7 +138,7 @@ func ChatModels(p Preset, list []ModelEntry) []ModelEntry {
 // SuggestModel is the model the page fills in after a model list: the
 // preset's default when listed; for OpenAI the newest small chat model
 // (gpt-N-mini) in the live list; for a local server the first model that
-// says it calls tools, else the first listed. "" (OpenRouter, or nothing
+// says it calls tools, else the first listed. "" (nothing
 // fitting): the user picks from the list.
 func SuggestModel(p Preset, list []ModelEntry) string {
 	if p.DefaultModel != "" {

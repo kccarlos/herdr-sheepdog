@@ -374,8 +374,9 @@ model = "openai/gpt-oss-120b"
 
 - Until the account has bought credits, a key works only for models ending in
   `:free` (OpenRouter limits how many free requests a day, and a free
-  provider may keep what you send). The key check warns about this.
-- The preset starts on `deepseek/deepseek-v4.1-flash`: the model family
+  provider may keep what you send). The key check warns about this, and the
+  setup page then fills in `nvidia/nemotron-3-ultra-550b-a55b:free`.
+- With bought credit the preset starts on `deepseek/deepseek-v4.1-flash`: the model family
   sheepdog uses on DeepSeek itself, cheap and able to call tools. It is not
   measured through OpenRouter. Any model that calls tools can be picked.
 
