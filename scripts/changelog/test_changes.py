@@ -437,6 +437,8 @@ class ReleaseWorkflowTest(unittest.TestCase):
     def test_the_github_release_waits_for_a_newcomers_path(self):
         jobs, needs = self.jobs()
         self.assertIn("sh scripts/newcomer.sh release", jobs.get("newcomer", ""))
+        # Its failure must fail the job: nothing after the command, no continue-on-error.
+        self.assertNotRegex(jobs["newcomer"], r"continue-on-error|newcomer\.sh release *[^ \n]")
         publishing = [name for name, body in jobs.items() if "action-gh-release" in body]
         self.assertTrue(publishing)
         for name in publishing:

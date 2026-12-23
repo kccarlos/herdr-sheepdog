@@ -74,6 +74,10 @@ Before a `v*` tag, connect once for real with every voice provider, on the commi
    linux/amd64 package into an empty `HOME` and answers the demo's question
    without any key (`scripts/newcomer.sh`). Only then does the `release` job
    create the GitHub Release; a failure or timeout holds back steps 2 to 5.
+   When `newcomer` fails for a fault of the runner, use "Re-run failed jobs",
+   which checks the files already built. For a real bug a rerun cannot help:
+   fix it and release with new tags. The iOS build of the old tags may
+   already be out.
 2. **Sign.** The `sign-macos` job waits for a maintainer to approve the
    `release` environment, then signs and notarizes the darwin binary and
    `Sheepdog.app`. How, the one-time setup, re-signing an existing release
