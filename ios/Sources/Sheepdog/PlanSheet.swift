@@ -107,7 +107,7 @@ struct PlanSheet: View {
         }
         VStack(alignment: .leading, spacing: 4) {
             Text(verbatim: plan.heading).font(.footnote.weight(.semibold)).foregroundStyle(Theme.blockedText)
-            Text(verbatim: [host, plan.createdAt?.formatted(date: .abbreviated, time: .shortened)].compactMap { $0 }.joined(separator: " · "))
+            Text(verbatim: [host, plan.createdAt?.appFormatted(date: .abbreviated, time: .shortened)].compactMap { $0 }.joined(separator: " · "))
                 .font(.footnote).foregroundStyle(Theme.muted)
             Text(verbatim: plan.folder).font(.footnote.monospaced()).foregroundStyle(Theme.muted)
                 .accessibilityLabel("Folder \(plan.folder)")

@@ -125,7 +125,7 @@ public struct LiveActivityContent: Codable, Hashable, Sendable {
     }
 
     /// The content with a pushed update's sealed rows opened under `key`
-    /// (the push content key the app stored in the App Group keychain).
+    /// (the push content key, from its copy in the App Group's container).
     /// Without a key, or with rows that do not open, it stays as it is:
     /// the counts still show.
     public func opened(key: Data?) -> LiveActivityContent {
