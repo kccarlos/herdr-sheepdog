@@ -251,7 +251,7 @@ public struct FactoryTaskDetail: Equatable, Sendable {
 
     public let word: String
     public let tone: FactoryTaskStatus.Tone
-    public let afterLine, runLine, runAccessibilityLabel, brief: String?
+    public let afterLine, runLine, runAccessibilityLabel, roundsLine, brief: String?
     public let steps: [Step]
     public let lastDecision: LastDecision?
 
@@ -260,6 +260,7 @@ public struct FactoryTaskDetail: Equatable, Sendable {
         word = task.endedStep ?? status.word
         tone = task.endedStep == nil ? status.tone : .quiet
         afterLine = String(FactoryGraph.phrase("After", task.after).dropFirst(2)).nonEmpty
+        roundsLine = task.rounds > 0 ? "\(task.rounds) review \(task.rounds == 1 ? "round" : "rounds")" : nil
         brief = task.brief?.trimmed.nonEmpty
         steps = task.steps.enumerated().map { id, step in
             var text = step.text?.trimmed.nonEmpty

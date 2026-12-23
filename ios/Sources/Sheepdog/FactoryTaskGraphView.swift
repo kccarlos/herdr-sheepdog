@@ -22,6 +22,8 @@ struct FactoryTaskGraphView: View {
     var fits = 0
     /// The window says the graph may be out of date while this computer does not answer.
     var unreachableComputer: String? = nil
+    /// The colours may be out of date.
+    var offline = false
     let onSelect: (FactoryTask) -> Void
     var onFullScreen: () -> Void = {}
 
@@ -140,7 +142,7 @@ struct FactoryTaskGraphView: View {
     }
 
     private func boxes(_ graph: FactoryGraph, _ layout: FactoryGraphLayout) -> some View {
-        FactoryGraphBoxes(graph: graph, layout: layout, tasks: tasks, highlighted: selection.highlighted, id: id,
+        FactoryGraphBoxes(graph: graph, layout: layout, tasks: tasks, highlighted: selection.highlighted, offline: offline, id: id,
                           minWidth: fullScreen ? 0 : width, onTap: tap, onPoint: point,
                           onBackground: { selection.tapBackground() }, onTallest: { tallestBox = $0 })
     }
@@ -212,6 +214,7 @@ struct FactoryGraphBoxes: View {
     let layout: FactoryGraphLayout
     let tasks: [FactoryTask]
     let highlighted: String?
+    let offline: Bool
     /// The prefix of the identifiers.
     let id: String
     let minWidth: CGFloat
@@ -273,7 +276,7 @@ struct FactoryGraphBoxes: View {
         return Button { onTap(box, focused == box.id) } label: {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 5) {
-                    Circle().fill(box.tone.color).frame(width: dotSize, height: dotSize)
+                    Circle().fill(offline ? Theme.dash : box.tone.color).frame(width: dotSize, height: dotSize)
                     Text(isFold ? "\(box.taskRefs.count) \(box.kind == .doneFold ? "done" : "not started")" : box.id)
                         .font(.caption.weight(.bold))
                 }

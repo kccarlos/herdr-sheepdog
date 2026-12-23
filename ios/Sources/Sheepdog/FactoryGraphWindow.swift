@@ -24,7 +24,7 @@ struct FactoryGraphWindow: View {
                     Button("Fit") { fits += 1 }.accessibilityIdentifier("factoryGraph.fit")
                 }
                 .buttonStyle(PillButtonStyle(fullWidth: false))
-                FactoryTaskGraphView(tasks: tasks, asks: asks, paused: head.isPaused, fullScreen: true, fits: fits, unreachableComputer: unreachableComputer) { selectedTask = $0 }
+                FactoryTaskGraphView(tasks: tasks, asks: asks, paused: head.isPaused, fullScreen: true, fits: fits, unreachableComputer: unreachableComputer, offline: unreachableComputer != nil) { selectedTask = $0 }
             }
             .background(Theme.surface)
             .toolbar(.hidden, for: .navigationBar)

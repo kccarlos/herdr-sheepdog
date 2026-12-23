@@ -59,7 +59,6 @@ public struct FactoryAgentsList: Equatable, Sendable {
             return head.state == .running ? .working : head.state == .finished ? .done : .quiet
         }
 
-
         public var alertLine: String? {
             guard let alert = head.alert else { return nil }
             // Another coordinator may have taken over: never say "not running" over its terminal.

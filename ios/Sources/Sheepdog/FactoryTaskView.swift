@@ -7,13 +7,14 @@ struct FactoryTaskView: View {
     /// Answers the task's question.
     let computer: ComputerModel?
     @ScaledMetric(relativeTo: .body) private var iconSize: CGFloat = 22
+    private var isOffline: Bool { if case .offline = computer?.reachability { true } else { false } }
 
     var body: some View {
         let detail = FactoryTaskDetail(task: task, in: head)
         let asks = computer?.questions.filter { $0.factory?.project == head.id && $0.factory?.task == task.ref } ?? []
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
-                FactoryPageHeader(state: detail.word, tone: detail.tone, place: head.name, title: task.title)
+                FactoryPageHeader(state: detail.word, tone: isOffline ? .quiet : detail.tone, place: head.name, title: task.title)
                 if let computer, !asks.isEmpty {
                     AgentSectionHeader(group: .needsYou)
                     FactoryAskCards(asks: asks, computer: computer)
@@ -23,10 +24,11 @@ struct FactoryTaskView: View {
                     VStack(alignment: .leading, spacing: 0) {
                         ForEach(detail.steps) { step($0, run: detail, isLast: $0.id == detail.steps.count - 1) }
                     }
+                    detail.roundsLine.map { Text($0).font(.footnote).foregroundStyle(Theme.muted) }
                 }
                 if let last = detail.lastDecision {
                     card("Last decision") {
-                        let about = Text([last.actorLabel, last.at?.factoryTime].compactMap { $0 }.joined(separator: " · ")).font(.footnote).foregroundStyle(Theme.muted)
+                        let about = Text([last.actorLabel, last.at?.factoryDayAndTime].compactMap { $0 }.joined(separator: " · ")).font(.footnote).foregroundStyle(Theme.muted)
                         let decision = Text(last.decision.capitalizedFirst).font(.body.weight(.semibold))
                         ViewThatFits(in: .horizontal) {
                             HStack(alignment: .firstTextBaseline, spacing: 8) { decision; Spacer(minLength: 0); about }
@@ -50,10 +52,12 @@ struct FactoryTaskView: View {
     /// One stop of the rail: its icon with the line to the next, its name, and for the current one what happens and who has it.
     private func step(_ step: FactoryTaskDetail.Step, run detail: FactoryTaskDetail, isLast: Bool) -> some View {
         let isNow = step.state == "now", isMine = step.mark == .now(.needsYou), isQuiet = step.mark == .toCome || step.mark == .skipped
+        // Offline a time would go on counting.
+        let showsRun = isNow && !isOffline
         return HStack(alignment: .top, spacing: 12) {
             VStack(spacing: 0) {
-                FactoryStepIcon(mark: step.mark, size: iconSize)
-                if !isLast { Rectangle().fill(step.mark == .done ? Theme.done : Theme.line).frame(width: 2).frame(maxHeight: .infinity) }
+                FactoryStepIcon(mark: step.mark, size: iconSize, offline: isOffline)
+                if !isLast { Rectangle().fill(step.mark == .done && !isOffline ? Theme.done : Theme.line).frame(width: 2).frame(maxHeight: .infinity) }
             }
             VStack(alignment: .leading, spacing: 3) {
                 Text(step.name.capitalizedFirst).font(.body.weight(isNow ? .bold : .regular)).foregroundStyle(isQuiet ? Theme.muted : Theme.ink)
@@ -61,7 +65,7 @@ struct FactoryTaskView: View {
                     Text($0.capitalizedFirst).font(.subheadline.weight(isMine ? .semibold : .regular))
                         .foregroundStyle(isMine ? Theme.blockedText : step.mark == .skipped ? Theme.muted : Theme.ink)
                 }
-                if isNow, let run = detail.runLine {
+                if showsRun, let run = detail.runLine {
                     Text(run).font(.footnote).foregroundStyle(Theme.muted)
                 }
             }
@@ -69,7 +73,7 @@ struct FactoryTaskView: View {
         }
         .fixedSize(horizontal: false, vertical: true)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel([step.accessibilityLabel, isNow ? detail.runAccessibilityLabel : nil].compactMap { $0 }.joined(separator: ". "))
+        .accessibilityLabel([step.accessibilityLabel, showsRun ? detail.runAccessibilityLabel : nil].compactMap { $0 }.joined(separator: ". "))
         .accessibilityIdentifier("factoryTask.step.\(step.id)")
     }
 
