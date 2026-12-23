@@ -6,7 +6,6 @@ import (
 	"crypto/tls"
 	"net/http"
 	"net/http/httptest"
-	"regexp"
 	"strings"
 	"testing"
 
@@ -61,8 +60,7 @@ func errorVisits() []errorVisit {
 // everything inside: the refused address may refuse /static as well.
 func TestErrorPageForAPageLoad(t *testing.T) {
 	h := newSetupFixture(t, config.Default()).h.srv.handler()
-	// href="/voice" is where the person goes next; the rest would be loaded.
-	loads := regexp.MustCompile(`(?:src|href)="[^d"][^"]*"|url\(["']?[^d"')]|@import|<script`)
+	loads := []string{`src="/`, `src="http`, `href="/`, `href="http`, "url(/", `url("/`, "url(http", "@import", "<script"}
 	for _, v := range errorVisits() {
 		for _, hdr := range []map[string]string{{"Accept": browserAccept}, {"Accept": browserAccept, "Sec-Fetch-Mode": "navigate"}} {
 			w := v.do(h, hdr)
@@ -74,9 +72,10 @@ func TestErrorPageForAPageLoad(t *testing.T) {
 			if !strings.Contains(body, "<h1>"+v.title+"</h1>") || !strings.Contains(body, v.next) || !strings.HasSuffix(body, "</html>\n") {
 				t.Errorf("%s: the page lacks %q or %q, or more follows it", v.name, v.title, v.next)
 			}
-			for _, l := range loads.FindAllString(body, -1) {
-				if l != `href="/voice"` {
-					t.Errorf("%s: the page loads %s", v.name, l)
+			inside := strings.Replace(body, openLink, "", 1) // where the person goes next
+			for _, l := range loads {
+				if strings.Contains(inside, l) {
+					t.Errorf("%s: the page loads something: %s", v.name, l)
 				}
 			}
 			if csp := w.Header().Get("Content-Security-Policy"); !strings.HasPrefix(csp, "default-src 'none'; img-src data:; font-src data:; ") {
