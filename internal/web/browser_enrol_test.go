@@ -1526,6 +1526,11 @@ func TestLocalBrowserCodeFile(t *testing.T) {
 	if w := f.doLoopback(http.MethodPost, "/api/devices/enroll", body("ABCD-EFGH"), ""); w.Code != http.StatusGone {
 		t.Errorf("a wrong code = %d %s", w.Code, w.Body)
 	}
+	// Neither for a phone's kind nor for a caller that is not on this computer,
+	// and such a try does not use the code up.
+	if f.srv.burnEnrollCode(DeviceIOS, code, true, f.now) == "" || f.srv.burnEnrollCode(DeviceBrowser, code, false, f.now) == "" {
+		t.Error("the code worked for a phone or a remote caller")
+	}
 	if w := f.doLoopback(http.MethodPost, "/api/devices/enroll", body(code), ""); w.Code != http.StatusOK {
 		t.Errorf("this computer = %d %s", w.Code, w.Body)
 	}

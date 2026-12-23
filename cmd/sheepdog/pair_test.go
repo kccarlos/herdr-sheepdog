@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -17,6 +18,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/kccarlos/herdr-sheepdog/internal/daemon"
 	"github.com/kccarlos/herdr-sheepdog/internal/onboard"
 	"github.com/kccarlos/herdr-sheepdog/internal/pair"
 )
@@ -194,8 +196,11 @@ func TestPairThisComputersBrowser(t *testing.T) {
 		name, typed string
 		args        []string
 		pipe        bool
+		runs        string // the daemon in the data folder: "" is the one that answers
 		want, not   string
 	}{
+		{name: "another data folder", args: []string{"--browser", "here"}, runs: "none", want: "does not use the data folder", not: link},
+		{name: "another port", args: []string{"--browser", "here"}, runs: "http://127.0.0.1:1", want: "does not use the data folder", not: link},
 		{name: "Enter", typed: "\n", want: link, not: "paired devices only?"},
 		{name: "a phone", typed: "2\n\n", want: "Nothing was changed", not: link},
 		{name: "input ends", want: "input ended", not: link},
@@ -221,6 +226,16 @@ func TestPairThisComputersBrowser(t *testing.T) {
 				t.Fatal(err)
 			}
 			unsetWebEnv(t)
+			if tc.runs != "none" {
+				lock, err := daemon.Acquire(dir)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer lock.Release()
+				if err := lock.Write(daemon.Info{PID: os.Getpid(), URL: cmp.Or(tc.runs, srv.URL)}); err != nil {
+					t.Fatal(err)
+				}
+			}
 			var out strings.Builder
 			in := newPrompter(strings.NewReader(tc.typed), &out)
 			in.tty = os.Stdin

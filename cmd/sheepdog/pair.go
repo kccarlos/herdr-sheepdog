@@ -108,7 +108,7 @@ func runPairWith(ctx context.Context, args []string, in *prompter, stdout, stder
 		return 1
 	}
 	if p.PhoneAccessOff && *via == "" && !*compact && in.tty != nil && stdoutIsTerminal(stdout) {
-		if *via, err = in.chooseDef("What do you want to pair", []string{browserHere, "phone"}, []string{"The browser on this computer", "A phone or another computer (turns phone access on)"}, browserHere); err != nil {
+		if *via, err = in.chooseDef("What do you want to pair", []string{browserHere, "phone"}, []string{"The browser on this computer, or one forwarded over SSH", "A phone or another computer (turns phone access on)"}, browserHere); err != nil {
 			fprintf(stderr, "sheepdog pair: %v\n", err)
 			return 1
 		}
@@ -192,6 +192,11 @@ func pairThisComputer(ctx context.Context, base, dataDir string, stdout, stderr 
 		fprintln(stderr, "sheepdog pair: the link is shown only in a terminal: run sheepdog pair --browser here in your own.")
 		return 1
 	}
+	// The code goes through the data folder: another one's daemon never sees it.
+	if info, ok := daemon.Running(dataDir); !ok || info.URL != "" && info.URL != base {
+		fprintf(stderr, "sheepdog pair: the sheepdog running at %s does not use the data folder %s, so a link would not work. It was started with another --data-dir or --config, or by another user. Run sheepdog pair as that user, with the same --config, and with SHEEPDOG_DATA_DIR set to its --data-dir if it has one.\n", base, dataDir)
+		return 1
+	}
 	var hello struct {
 		Computer struct{ ID, Name string }
 	}
@@ -205,7 +210,7 @@ func pairThisComputer(ctx context.Context, base, dataDir string, stdout, stderr 
 		return 1
 	}
 	q := url.Values{"d": {hello.Computer.ID}, "n": {hello.Computer.Name}, "e": {code}}
-	fprintf(stdout, "Open this link in the browser on this computer, or paste it where the page asks for a code:\n\n%s/voice#pair=1&%s\n\nIt works once, for %d minutes, and only on this computer. Phone access stays as it is.\n", base, q.Encode(), int(web.BrowserCodeLifetime/time.Minute))
+	fprintf(stdout, "Open this link in the browser on this computer, or paste it where the page asks for a code:\n\n%s/voice#pair=1&%s\n\nIt works once, for %d minutes, and only on this computer or through ssh -L to it. Phone access stays as it is.\n", base, q.Encode(), int(web.BrowserCodeLifetime/time.Minute))
 	return 0
 }
 
