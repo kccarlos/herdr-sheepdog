@@ -80,7 +80,7 @@ const STEPS = `
   <p>Add it, connect it, allow it. It is not finished until this page says that <span class="a-name"></span> is connected.</p>
   <ol class="guide">
     <li id="assistants-step-open">Open this in the browser where you use <span class="a-name"></span>.<span id="assistants-app"> If you use the app, take your default browser.</span> It works once, for 15 minutes.
-      <div class="row"><a class="button" id="assistants-open" href="#" target="_blank" rel="noopener">Open the sign-in page</a><button id="assistants-copy-link">Copy link</button></div>
+      <div class="row"><a class="button primary" id="assistants-open" href="#" target="_blank" rel="noopener">Open the sign-in page</a><button id="assistants-copy-link">Copy link</button></div>
       <p class="small muted">Only for you: whoever opens it can connect their own <span class="a-name"></span>.</p></li>${each((id, k) => k.steps.map((t) => `
     <li class="for-${id}">${t}</li>`).join(''))}
   </ol>
@@ -318,8 +318,8 @@ export function mountAssistants(el, { fetch = globalThis.fetch, changed = () => 
   on('copy-idea', () => copy($('assistants-idea').textContent));
   return {
     load, enter,
-    // null: nothing to show. waits: a sign-in is open here, or stopped halfway; the note says how far it is.
-    row: () => last && { ...row(last), waits: !!signIn, ...(signIn && !last.code && { what: '', note: progress(signIn, last, Date.now()).text }) },
+    // null: nothing to show. waits: whose sign-in is open here, or stopped halfway; the note says how far it is.
+    row: () => last && { ...row(last), waits: signIn ? name(signIn.assistant) : '', ...(signIn && !last.code && { what: '', note: progress(signIn, last, Date.now()).text }) },
     inUse: () => !!last && (!!last.code || last.connections.length > 0), // one is connected, or the list is damaged
   };
 }

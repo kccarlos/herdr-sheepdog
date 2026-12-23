@@ -241,7 +241,7 @@ function renderRows() {
   renderChecks();
   const a = assistants.row();
   $('row-assistants').classList.toggle('hidden', !claudeBoot && !a);
-  $('claude-code').classList.toggle('hidden', !claudeBoot || (!!a && a.waits)); // away while another one is being connected
+  $('claude-code').classList.toggle('hidden', !claudeBoot || (!!a && !!a.waits)); // away while another one is being connected
   $('claude-web').classList.toggle('hidden', !a || !!a.code); // no gateway, or its list is damaged
   setText($('h-assistants'), a || !entered ? 'AI personal assistants' : 'Claude Code');
   setText($('assistants-what'), a || !entered ? (a && a.what) || '' : 'Add Sheepdog to Claude Code. It can check on your herdr agents, and hand over the ideas you work out together.');
@@ -258,7 +258,7 @@ function renderRows() {
   $('main').classList.toggle('one', !!shown);
   $('back').classList.toggle('hidden', !shown);
   $('back').disabled = saving;
-  setText($('title'), shown ? $('h-' + shown).textContent : t.line);
+  setText($('title'), shown === 'assistants' && a && a.waits ? 'Connect ' + a.waits : shown ? $('h-' + shown).textContent : t.line);
   setText($('title-bad'), (!shown || shown === 'models') && t.bad ? t.bad : '');
   $('models-show').classList.toggle('hidden', first);
   setText($('save-models'), first ? 'Start' : 'Save');

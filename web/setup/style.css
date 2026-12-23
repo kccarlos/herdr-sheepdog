@@ -162,8 +162,10 @@ button, a.button { border-radius: var(--radius-pill); }
 .guide li { position: relative; padding: 0 0 1rem 2.6rem; counter-increment: n; }
 .guide li::before { content: counter(n); position: absolute; left: 0; top: -.1rem; width: 1.75rem; height: 1.75rem; border-radius: 50%; background: var(--code); font-weight: 600; font-size: .9em; line-height: 1.75rem; text-align: center; }
 .guide .copy, #assistants-on .copy, #claude-code .copy { padding: .45rem .45rem .45rem .9rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); }
-/* How far the sign-in is. A stage turns green when the daemon says so. */
+#assistants-on > p { margin: .9rem 0 .6rem; } #assistants-on > p:first-child, #assistants-after:empty + p { margin-top: 0; }
+/* How far the sign-in is, apart from the steps above it. A stage turns green when the daemon says so. */
 .srow .body .stages { list-style: none; display: flex; flex-wrap: wrap; gap: .4rem; margin: 0 0 .6rem; padding: 0; font-size: .9em; }
+#assistants-links:not(.hidden) + .stages { margin-top: 1rem; }
 .stages li { padding: .25rem .8rem; border: 1px solid var(--line); border-radius: var(--radius-pill); color: var(--muted); }
 .stages .done { color: var(--ok); background: var(--ok-bg); border-color: transparent; font-weight: 600; } .stages .ended { color: var(--danger); border-color: var(--danger-line); }
 @media (prefers-reduced-motion: no-preference) { .stages li { transition: color .4s, background-color .4s, border-color .4s; } #assistants-after:not(:empty) { animation: soft .4s; } @keyframes soft { from { opacity: 0; } } }

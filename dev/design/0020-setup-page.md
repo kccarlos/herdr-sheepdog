@@ -93,7 +93,7 @@ Rules that the boards do not show:
 
 Changed on 2026-12-23 at the owner's wish: after he had started to connect Claude, the page still showed the models and everything else. The boards above are older than this.
 
-- **An open flow has the page for itself**: Models, Phone or AI personal assistants, with its title, its steps, its state and one way back, **All settings**. The other rows, Talk to it, the question of a first visit and the update notice are away. While another assistant is being connected, "Claude Code on this computer" is away too.
+- **An open flow has the page for itself**: Models, Phone or AI personal assistants, with its title, its steps, its state and one way back, **All settings**. The other rows, Talk to it, the question of a first visit and the update notice are away. While another assistant is being connected, "Claude Code on this computer" is away too, and the title names the assistant: "Connect Claude".
 - **The address says which** (`/setup#models`, `#phone`, `#assistants`), so Back, reload and a link do what a person expects. A flow with nothing to show goes back to the list.
 - **The focus** goes to the flow's title, and on the way back to the button of its row. A save of the models goes back by itself; a connected phone or assistant says so first.
 - **Nothing opens a flow by itself**, a voice problem neither: it would take the page away from whatever the person is doing. The open Models flow shows that problem too.
