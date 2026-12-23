@@ -3,7 +3,7 @@ import SwiftUI
 
 /// What an AI personal assistant on the web gets, and the way there, for both places a person
 /// decides about sharing. True before and after the shared gateway opens.
-private let assistantFacts = "Only if you connect one, such as Claude on the web. It gets the names of your computer, folders, agents and projects, their states, what waits for you, and for its plans, task titles and pull request links. Never your screens, commands or questions. This goes through a gateway on Cloudflare, run by you or, for the shared one, by the Sheepdog project. Whoever runs it, and Cloudflare, can read what passes; Cloudflare also sees IP addresses. The gateway does not store what passes. It keeps your computer's name and sign-in records until you disconnect or they go unused for 90 days; Cloudflare can restore them for 30 more."
+private let assistantFacts = "Only if you connect one. It gets the names of your computer, folders, agents and projects, their states, what waits for you, and for its plans, task titles and pull request links. Never your screens, commands or questions. This passes through a gateway on Cloudflare, run by you or, for the shared one, by the Sheepdog project. Its operator and Cloudflare can read it; Cloudflare also sees IP addresses. The gateway does not store it, but keeps your computer's name and sign-in records until you disconnect or 90 days unused; Cloudflare can restore them for 30 more."
 
 /// The one-time screen before the first real voice session or typed line:
 /// what goes where, what the app's developer gets (never your voice, text or screens), and how to
