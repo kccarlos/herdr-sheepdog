@@ -1,6 +1,8 @@
 package supervisor
 
 import (
+	"context"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -110,6 +112,24 @@ func TestSpokenWordsAnswerAFactoryQuestion(t *testing.T) {
 				t.Error("the orchestrator was not told which option was taken, so the user cannot hear it")
 			}
 		})
+	}
+}
+
+// The host checks the option itself: the orchestrator's own check of the keys
+// reads a roster that may be older than the answer.
+func TestSpokenAnswerTakesOnlyAnOption(t *testing.T) {
+	r := newSpokenRig(t, spokenAsk("a1", "", flow.KindGate))
+	r.readOut(t, "a1")
+	r.hear("yeah, go ahead")
+	in := r.sup.inputs[len(r.sup.inputs)-1]
+	ctx := context.WithValue(context.Background(), utteranceKey{}, &inflightUtterance{text: in.text, start: in.at, ins: []*shepherdInput{in}})
+	for _, keys := range [][]string{{"3"}, {"1", "2"}, {"enter"}, nil} {
+		if res, err := (brainHost{r.sup}).AnswerPrompt(ctx, factoryPanePrefix+"demo", keys); !errors.Is(err, brain.ErrNotPermitted) || r.eng.askByID("a1").Status != flow.AskStatusOpen {
+			t.Errorf("keys %v: %q, %v", keys, res, err)
+		}
+	}
+	if _, err := (brainHost{r.sup}).AnswerPrompt(ctx, factoryPanePrefix+"demo", []string{"2"}); err != nil || r.eng.askByID("a1").Answer != "Change the plan" {
+		t.Errorf("a real option: %v, %+v", err, r.eng.askByID("a1"))
 	}
 }
 
