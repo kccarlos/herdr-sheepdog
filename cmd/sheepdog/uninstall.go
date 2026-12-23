@@ -169,7 +169,7 @@ func runUninstall(ctx context.Context, args []string, stdout, stderr io.Writer) 
 	}
 	switch detectInstall(exe).Kind {
 	case "homebrew":
-		fprintln(stdout, "To remove the program: brew uninstall sheepdog")
+		fprintln(stdout, "To remove the program: brew uninstall kccarlos/tap/sheepdog")
 	case "binary":
 		fprintf(stdout, "To remove the program: rm %s\n", exe)
 	}

@@ -1,5 +1,5 @@
 // The Settings screen of the app: the voice, the orchestrator, what Sheepdog
-// tells you, spaces, the update and this browser. Keys and other devices are on
+// tells you, notifications, spaces, the update and this browser. Keys and other devices are on
 // /setup, which only the computer itself opens.
 
 import { esc } from '../static/markdown.js';
@@ -47,7 +47,7 @@ const lines = (texts) => texts.filter(Boolean).map(esc).join('<br>');
 
 /** The page. data: what each part read, {failed} when it could not.
  * want: a choice on its way. said: how the last one ended. */
-export function settingsPage({ data, want = {}, said = {}, app, host, local = false, asking = false }) {
+export function settingsPage({ data, want = {}, said = {}, app, host, local = false, asking = false, alerts }) {
   const line = (key) => (want[key] !== undefined ? '<p class="mu sm">Changing</p>' : said[key] ? `<p class="bad sm">${esc(said[key])}</p>` : '');
   const select = (key, label, options, note = '') => `<label class="set"><span${key.startsWith('space') ? '' : ' class="sr"'}>${esc(label)}</span><select data-set="${esc(key)}">${options}</select></label>${line(key)}${note ? `<p class="mu sm">${note}</p>` : ''}`;
   const part = (name, title, draw) => {
@@ -62,6 +62,7 @@ export function settingsPage({ data, want = {}, said = {}, app, host, local = fa
       return lines(['It thinks, and manages your agents.', down && `It does not work now: ${down}`, d.notice, ...old(d.providers)]);
     }))
     + part('level', 'What Sheepdog tells you', (d) => select('level', 'What Sheepdog tells you', d.levels.map((l) => option(l, LEVELS[l] || l, want.level ?? d.chattiness)).join('')))
+    + (alerts ? `${h2('Notifications in this browser')}<p class="mu">${esc(alerts.text)}</p>${alerts.act ? `<p class="acts"><button class="pill2${alerts.act === 'off' ? ' quiet' : ''}" data-act="notify-${alerts.act}" aria-label="Turn ${alerts.act} notifications">Turn ${alerts.act}</button></p>` : ''}` : '')
     + part('spaces', 'Notifications by space', (d) => (d.spaces.length ? d.spaces.map((s) => {
       const key = 'space:' + s.id, now = s.muted ? 'now' : 'on';
       return select(key, s.name + (s.worktree && s.branch ? ', ' + s.branch : ''), (s.muted ? option('now', s.until ? 'Muted until ' + when(s.until) : 'Muted until you turn it back on', want[key] ?? now) : '') + Object.entries(WAYS).filter(([way]) => !(way === 'off' && s.muted && !s.until)).map(([way, text]) => option(way, text, want[key] ?? now)).join(''));
@@ -74,7 +75,7 @@ export function settingsPage({ data, want = {}, said = {}, app, host, local = fa
     + h2('Keys and other devices') + (local ? '' : `<p class="mu">Open Setup on ${esc(host)}.</p>`);
 }
 
-export function createSettings({ state, authedFetch, tell, refresh, held }) {
+export function createSettings({ state, authedFetch, tell, refresh, held, notify }) {
   const body = $('settings-body');
   let on = false, asking = 0;
   const due = new Set(); // the lists to draw though they have the keyboard; '*': all
@@ -175,7 +176,7 @@ export function createSettings({ state, authedFetch, tell, refresh, held }) {
     const open = list?.tagName === 'SELECT' && body.contains(list) && !due.has('*') && !due.has(list.dataset.set);
     due.clear();
     if (open) return;
-    put(body, () => settingsPage({ data, want, said, app: away ? null : state.appState, host: host(), local: !$('settings-link').hidden, asking: Boolean(asking) }));
+    put(body, () => settingsPage({ data, want, said, app: away ? null : state.appState, host: host(), local: !$('settings-link').hidden, asking: Boolean(asking), alerts: notify?.view() }));
   }
 
   async function unpair() {
@@ -202,11 +203,20 @@ export function createSettings({ state, authedFetch, tell, refresh, held }) {
     return r || Promise.reject(new Error(Host() + ' did not answer.'));
   }
 
+  async function alerts(to) {
+    await notify.turn(to);
+    if (!on) return;
+    paint('*');
+    body.querySelector('[data-act^=notify]')?.focus();
+    tell(notify.view().text);
+  }
+
   body.addEventListener('change', (e) => { if (e.target.dataset.set) change(e.target.dataset.set, e.target.value); });
   body.addEventListener('focusout', () => setTimeout(paint));
   body.addEventListener('click', (e) => {
     const { act, part } = e.target.closest('button')?.dataset || {};
     if (act === 'read') { delete data[part]; read(part); if (away) refresh(); }
+    if (act?.startsWith('notify')) alerts(act === 'notify-on');
     if (act === 'update' && !want.update) {
       want.update = true;
       said.update = '';

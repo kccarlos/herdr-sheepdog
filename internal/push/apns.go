@@ -2,6 +2,7 @@ package push
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/ecdsa"
 	"crypto/rand"
@@ -376,9 +377,10 @@ func (s *Sender) Devices() []Device {
 
 // Notify sends n to every registered device in the background, once per
 // dedupe key (Notification.Key): a second Notify about the same event is
-// dropped. It never blocks on APNs.
+// dropped. It never blocks on APNs. The push.notice event, which an open web
+// app shows itself, goes out also when sending is disabled.
 func (s *Sender) Notify(n Notification) {
-	if !s.Enabled() {
+	if s == nil {
 		return
 	}
 	if key := n.Key(); key != "" {
@@ -394,6 +396,12 @@ func (s *Sender) Notify(n Notification) {
 			s.seenList = s.seenList[1:]
 		}
 		s.mu.Unlock()
+	}
+	// The id keeps two tabs from showing one notice twice. One made here stays
+	// here: the relay sees the collapse id, and has none for such a notice.
+	s.log.Log(logSource, "push.notice", n.PaneID, map[string]any{"id": cmp.Or(n.CollapseID(), rand.Text()), "kind": n.Kind, "title": n.title(), "text": n.Text, "pending_id": n.PendingID, "needs_you": n.NeedsYou})
+	if !s.on {
+		return
 	}
 	if n.Computer == "" {
 		n.Computer = s.cfg.ComputerID

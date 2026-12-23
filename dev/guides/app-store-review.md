@@ -209,6 +209,12 @@ than it takes to serve the request in real time. That is not the case here:
   off (`relay/wrangler.toml`: `[observability] enabled = false`). The IP address is used only
   as a rate-limit key (`relay/src/index.ts:73`). Data that is sent with a request and not
   retained does not have to be declared.
+- **The gateway for AI personal assistants** (dev/design/0019; the Sheepdog project runs the
+  shared one on Cloudflare) is used only after the user connects one on their computer. The
+  user's computer talks to it; the app never does. It passes questions, plans and answers
+  through without storing them, but keeps the computer's name (on a Mac often the person's
+  first name), which assistant connected and when, and the sign-in records, until disconnected
+  or 90 days unused; Cloudflare can restore deleted records for 30 more days.
 - **Show screen (Mac)** sends the Mac's screen and the touches and keys you type straight between the phone and that Mac. The developer never receives them. The Mac account's name and password stay in the phone's Keychain.
 - **No analytics, no crash reporting SDK, no ads, no tracking.**
 
@@ -217,6 +223,15 @@ declare Audio Data, Other User Content and Photos or Videos, each as *Not linked
 *Not used for tracking*, purpose *App Functionality*. It is not chosen. Keep it ready in case
 the reviewer asks, because the consent screen tells users that their voice goes to Google or
 OpenAI.
+
+**Before the shared gateway opens (owner, in App Store Connect; nothing is changed yet).**
+The answer above still rests on the app itself sending nothing to the gateway. The project does
+keep the records listed above. If the label should cover the whole service and not only the
+app, "Data Not Collected" no longer holds: declare Name (the computer's name), Device ID (the
+computer's id) and Other Data (the sign-in records), purpose *App Functionality*, *Linked to the
+user*, *Not used for tracking*; and match `PrivacyInfo.xcprivacy` to it. Also check that the
+Privacy Policy URL says who runs the gateway, and paste the current
+[reviewer notes](../../ios/docs/app-review-notes.md).
 
 ## 6. Questionnaires
 

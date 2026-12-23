@@ -2038,6 +2038,17 @@ events that need the user, whether or not a `/ws` client is attached.
 The contract (routes, payload, when an alert is sent) is in
 [`push.md`](push.md).
 
+### Browser notifications
+
+The web app shows each `push.notice` event of `GET /events` (the daemon's own
+decision, [`push.md`](push.md#when-a-notification-is-sent)) with the browser's
+`Notification`, unless a tab of it is in front. One with a `pending_id` waits for a
+fresh `/api/state` and is dropped when that question is closed; an open one is
+taken away when it closes. One without `needs_you` (a finish) is dropped when its `ts` is over 5 minutes before
+the state's `now`. There is no service worker and no Web Push: browsers
+refuse a service worker under the daemon's own certificate, so a closed page
+hears nothing. `web/voice/notify.js` has the rules.
+
 ### Desktop notifications
 
 Sheepdog.app uses the same `GET /events` stream for local macOS notifications;

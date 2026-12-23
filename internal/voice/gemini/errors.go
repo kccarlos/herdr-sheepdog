@@ -47,14 +47,21 @@ func isRateLimited(err error) bool {
 	if err == nil {
 		return false
 	}
-	s := strings.ToLower(err.Error())
-	for _, needle := range []string{"resource_exhausted", "429", "quota", "rate limit", "rate-limit", "too many requests"} {
+	s := addresses.ReplaceAllString(strings.ToLower(err.Error()), " ")
+	for _, needle := range []string{"resource_exhausted", "quota", "rate limit", "rate-limit", "too many requests"} {
 		if strings.Contains(s, needle) {
 			return true
 		}
 	}
-	return false
+	return status429.MatchString(s)
 }
+
+var (
+	// addresses are cut out before an error's words are read: a port or a
+	// path can hold "429".
+	addresses = regexp.MustCompile(`(wss?|https?)://\S+|[0-9.\]]+:[0-9]+`)
+	status429 = regexp.MustCompile(`\b429\b`)
+)
 
 // keyRefused reports whether a connect failure needs the long wait of a
 // rate limit: one, or a WebSocket handshake rejection whose HTTP status

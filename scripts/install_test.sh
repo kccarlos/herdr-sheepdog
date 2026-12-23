@@ -168,7 +168,7 @@ Darwin_arm64 | Linux_x86_64 | Linux_amd64 | Linux_aarch64 | Linux_arm64)
 		sh "$here/install.sh" 2>&1) && rc=0 || rc=$?
 	if [ "$rc" -eq 0 ] && [ ! -e "$bin/sheepdog" ]; then rc=0; else rc=1; fi
 	check "Homebrew install is left alone" "$rc"
-	case "$out" in *"upgrade it with: brew upgrade sheepdog"*) rc=0 ;; *) rc=1 ;; esac
+	case "$out" in *"upgrade it with: brew upgrade kccarlos/tap/sheepdog"*) rc=0 ;; *) rc=1 ;; esac
 	check "Homebrew says how it upgrades" "$rc"
 
 	# 5. SHEEPDOG_VERSION pins the release URL. A fake curl maps GitHub

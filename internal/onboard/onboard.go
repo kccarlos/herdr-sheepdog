@@ -31,6 +31,7 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/fsaccess"
 	"github.com/kccarlos/herdr-sheepdog/internal/pair"
 	"github.com/kccarlos/herdr-sheepdog/internal/push"
+	"github.com/kccarlos/herdr-sheepdog/internal/redact"
 	"github.com/kccarlos/herdr-sheepdog/internal/voice/gemini"
 )
 
@@ -237,7 +238,7 @@ func statusOf(err error) (int, string) {
 // repeat the key they refuse.
 func keyFailure(name, service, keyVar, consoleURL, key string, err error) Result {
 	status, msg := statusOf(err)
-	msg = scrub(msg, key)
+	msg = redact.New().String(scrub(msg, key)) // and a masked copy's tail
 	if service == "openrouter" {
 		service = brain.ServiceOf(service).Name
 	}
