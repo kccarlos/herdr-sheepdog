@@ -43,12 +43,12 @@ svg.i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-widt
 .top h1 { display: block; overflow-wrap: anywhere; font-size: min(1.3125rem, 10vw); line-height: 1.2; outline: 0; box-shadow: none; }
 .ib { width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; position: relative; flex: none; color: inherit; }
 .back { display: flex; align-items: center; width: auto; min-width: 46px; padding-left: 12px; }
-.back span:not(:empty) { align-self: flex-start; margin: 2px 0 0 -6px; min-width: 1.6em; padding: 0 .4em; border-radius: 1em; background: var(--blocked); color: var(--ink); font-size: .75rem; font-weight: 700; line-height: 1.6; text-align: center; }
+.back span:not(:empty) { align-self: flex-start; margin: 2px 0 0 -6px; min-width: 1.6em; padding: 0 .4em; border-radius: 1em; background: var(--blocked); color: var(--ink); font-size: min(.75rem, 20px); font-weight: 700; line-height: 1.6; text-align: center; }
 .live::before, .st:not(:empty)::before { content: ""; display: inline-block; width: 7px; height: 7px; margin: 0 6px 1px 0; border-radius: 50%; background: var(--done); }
 .live.off::before { background: var(--danger); }
 .live.wait::before { background: var(--blocked); }
 .menu { position: relative; }
-.menu > div { position: absolute; right: 0; top: 100%; z-index: 3; min-width: 230px; padding: 6px; border-radius: 18px; background: var(--card); border: 1px solid var(--line); }
+.menu > div { max-height: calc(100cqh - 72px); overflow-y: auto; position: absolute; right: 0; top: 100%; z-index: 3; min-width: 230px; padding: 6px; border-radius: 18px; background: var(--card); border: 1px solid var(--line); }
 .menu > div > * { display: flex; align-items: center; width: 100%; min-height: 48px; padding: 6px 14px; border-radius: 12px; color: var(--fg); text-decoration: none; font-weight: 500; }
 
 .st:not(:empty)::before { background: currentColor; }
@@ -104,7 +104,7 @@ time { margin-left: auto; flex: none; font-size: .8125rem; color: var(--muted); 
 .q .t { font-weight: 600; font-size: 1.125rem; line-height: 1.35; overflow-wrap: anywhere; }
 .q pre { margin: 10px 0 0; padding: 10px 12px; background: var(--code); border-radius: 10px; font-size: .875rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 .q .bad { margin-top: 10px; font-size: .9375rem; }
-.opts { display: grid; gap: 8px; margin-top: 13px; }
+.opts { display: flex; flex-direction: column; gap: 8px; margin-top: 13px; } /* no grid: after a turn of the phone Safari keeps its old heights */
 .o { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 9px 16px; border-radius: 15px; font-weight: 500; background: color-mix(in srgb, var(--fg) 10%, var(--card)); }
 .o small { display: block; font-size: .875rem; font-weight: 400; color: var(--muted); }
 .o.rec { background: var(--orange); color: var(--ink); }
@@ -228,8 +228,8 @@ summary::-webkit-details-marker { display: none; }
 #auth-start { align-self: stretch; justify-content: center; min-height: 52px; border-radius: 26px; }
 #auth-choice { display: flex; flex-wrap: wrap; justify-content: center; gap: 9px; }
 #btn-hold[aria-pressed=true]::after { content: "On"; margin-left: auto; color: var(--blocked-text); }
-.mark { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(7.5rem, 100%), 1fr)); gap: 9px; padding: 1rem; }
-.mark h2 { margin: 0; }
+.mark { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(7.5rem, 100%), 1fr)); gap: 9px; padding: 16px; }
+.mark h2 { margin: 0; color: inherit; }
 .mark h2, .mark p, .mark input, .mark .ib { grid-column: 1 / -1; }
 .mark .pill2 { justify-content: center; padding: 0 10px; overflow-wrap: normal; }
 .mark input { min-height: 46px; padding: 0 14px; border: 1px solid var(--edge); border-radius: 14px; background: var(--bg); }
@@ -247,7 +247,7 @@ summary::-webkit-details-marker { display: none; }
 .task .card-body, .words { padding: 0 0 12px; }
 .task ol { padding-left: 1.3rem; }
 details[open] > summary > svg:last-child { transform: rotate(180deg); }
-.ask { display: grid; gap: 12px; padding: 1rem; }
+form.ask { display: grid; gap: 12px; padding: 16px; }
 .ask h2, .ask .acts { margin: 0; }
 .ask h2 { color: inherit; font-size: 1.125rem; }
 #factory-out:empty { margin-top: -12px; } /* no gap for nothing */
@@ -291,5 +291,8 @@ details[open] > summary > svg:last-child { transform: rotate(180deg); }
   .app:has(#text-input:focus) .say > * { min-height: min(52px, 100cqh); max-height: 100cqh; }
 }
 @container (max-height: 240px) and (min-width: 720px) { .app:has(#text-input:focus) .list { display: none; } }
-@media (hover: hover) and (pointer: fine) { .o kbd { display: inline-block; } }
+#btn-shortcuts { display: none; }
+@media (hover: hover) and (pointer: fine) { .o kbd { display: inline-block; } #btn-shortcuts { display: flex; } }
+/* Very large text: names and titles wrap instead of being cut. */
+@container (max-width: 15rem) { .l1 { flex-wrap: wrap; } :is(.l1, .top, .q.min) .cut { white-space: normal; overflow-wrap: anywhere; } .menu > div { max-height: 60cqh; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

@@ -138,9 +138,11 @@ export function put(el, make) {
   const focused = globalThis.document?.activeElement;
   const at = focused && el.contains?.(focused) ? Object.entries(focused.dataset) : null;
   const open = [...(el.querySelectorAll?.('details[open]') || [])].map((d) => d.dataset.d);
+  const top = el.scrollTop; // Safari starts again at the top
   el.shown = html;
   el.innerHTML = html;
   for (const id of open) el.querySelector(`details[data-d="${id}"]`)?.setAttribute('open', '');
+  if (top) el.scrollTop = top;
   if (at) {
     const same = [...el.querySelectorAll('button, summary, select')].find((b) => at.length && !b.disabled && at.every(([k, v]) => b.dataset[k] === v));
     (same || el.querySelector('[tabindex="-1"]'))?.focus({ preventScroll: true });

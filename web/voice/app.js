@@ -659,7 +659,7 @@ function onControl(m) {
       state.voiceStalled = !!m.stalled;
       state.daemonMuted = !!m.muted;
       if (m.provider) setPlaybackPolicy(m.provider);
-      if (m.voice === 'closed' && m.reason === 'setup_needed') showError(`Setup needed: there is no voice key yet. Finish setup at ${location.origin}/setup (or run \`sheepdog setup\` on this computer).`);
+      if (m.voice === 'closed' && m.reason === 'setup_needed') showError(noVoice());
       else if (m.voice === 'closed' && m.reason && m.reason !== 'voice_off' && (DEV || !['replaced', 'shutdown'].includes(m.reason))) showError(`voice session closed: ${m.reason}`);
       break;
     case 'flush':
@@ -734,6 +734,15 @@ function closeTranscript(dir) {
 }
 
 // ---------------------------------------------------------------- actions
+
+// noVoice is why a call cannot work, known before the browser asks for the
+// microphone. The setup page opens only on the computer itself.
+function noVoice() {
+  const v = state.appState?.voice, on = state.host || 'your computer';
+  if (v?.mode === 'off') return `The voice is off on ${on}. Typing works.`;
+  if (!v?.setup_needed && state.voiceReason !== 'setup_needed') return '';
+  return `There is no voice key yet. ${onThisComputer(location.href) ? `Add one at ${location.origin}/setup` : `Open Setup on ${on} to add one`}. Typing works.`;
+}
 
 async function connect() {
   const call = ++state.callNo;
@@ -1591,8 +1600,22 @@ function wireTestSource() {
   });
 }
 
+// iOS fetches the Home Screen icon by itself and refuses our own certificate,
+// so the icon is put into the page.
+async function homeIcon() {
+  const link = document.querySelector('link[rel=apple-touch-icon]');
+  const png = await fetch(link.href).then((r) => r.blob()).catch(() => null);
+  if (!png) return;
+  const file = new FileReader();
+  file.onload = () => { link.href = file.result; };
+  file.readAsDataURL(png);
+}
+
 async function init() {
   $('debug-link').hidden = !onThisComputer(location.href);
+  if (navigator.maxTouchPoints > 1) homeIcon();
+  // A new pairing link opened in this same tab changes only the part after #.
+  window.addEventListener('hashchange', () => { if (parsePairing(location.hash)) location.reload(); });
   if (!(await authGate())) return; // pairing or the pair prompt is up
   const params = new URLSearchParams(location.search);
   state.gate.opts = gateOptions(params);
@@ -1607,7 +1630,11 @@ async function init() {
   const restoredDraft = takeReloadDraft(typeof sessionStorage !== 'undefined' ? sessionStorage : null);
   if (restoredDraft) $('text-input').value = restoredDraft; // after startApp: it is for the page that is open
 
-  $('btn-connect').addEventListener('click', () => (state.userDisconnected ? connect() : disconnect()));
+  $('btn-connect').addEventListener('click', () => {
+    if (!state.userDisconnected) return disconnect();
+    const why = DEV ? '' : noVoice();
+    return why ? showError(why) : connect();
+  });
   $('btn-mute').addEventListener('click', () => setMuted(!state.muted));
   $('btn-stop').addEventListener('click', () => { if (!state.hold) stop(); });
   $('btn-new-conversation').addEventListener('click', resetConversation);
