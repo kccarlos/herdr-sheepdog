@@ -97,7 +97,7 @@ func TestSpacesListsTheRepositoryOfAnAgentInNoSpace(t *testing.T) {
 	w.srv.SetPane(herdr.PaneInfo{PaneID: "hc:a3", Cwd: filepath.Join(blog, "src"), Agent: "codex"})
 	// The factory's own: a labelled agent, and a worktree in the data folder.
 	w.srv.SetPane(herdr.PaneInfo{PaneID: "hc:f1", Cwd: labelled, Agent: "codex"})
-	w.sup.HandleTransition(context.Background(), herdr.Transition{PaneID: "hc:f1", To: herdr.StateIdle, At: w.clock.Now(), Agent: "codex", Cwd: labelled, Labels: map[string]string{"sheepdog.project": "p"}})
+	w.srv.SetAgent(herdr.AgentInfo{PaneID: "hc:f1", Agent: "codex", Cwd: labelled, Labels: map[string]string{"sheepdog.project": "p"}})
 	w.sup.cfg.DataDir = data
 	w.srv.SetPane(herdr.PaneInfo{PaneID: "hc:f2", Cwd: filepath.Join(data, "wt"), Agent: "codex"})
 	v, err := w.sup.Spaces(context.Background())

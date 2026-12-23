@@ -172,7 +172,7 @@ func (s *Supervisor) Spaces(ctx context.Context) (SpacesView, error) {
 		if taken[d.Path] || slices.ContainsFunc(snap.Panes, func(p herdr.PaneInfo) bool { return p.PaneID == d.Pane && p.WorkspaceID != "" }) {
 			continue
 		}
-		if d.Pane != "" && (rows[d.Pane].Labels["sheepdog.project"] != "" || data != "" && inside(d.Path, data)) {
+		if d.Pane != "" && (s.refuseFactoryPane(ctx, d.Pane) != nil || data != "" && inside(d.Path, data)) {
 			continue
 		}
 		g, git := herdr.GitCheckout{}, false
