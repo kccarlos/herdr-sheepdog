@@ -227,6 +227,23 @@ func TestParseReplyAndHelpers(t *testing.T) {
 	if !isRateLimited(genai.APIError{Code: 429}) || !isRateLimited(errors.New("RESOURCE_EXHAUSTED")) || isRateLimited(errors.New("nope")) {
 		t.Error("isRateLimited")
 	}
+	// An address that holds the number says nothing about the limit, and an
+	// API error's status decides over its words.
+	for _, tc := range []struct {
+		err  error
+		want bool
+	}{
+		{errors.New("Error 429, Message: slow down"), true},
+		{errors.New(`Post "http://127.0.0.1:42987/v1/models/m:generateContent": context deadline exceeded`), false},
+		{errors.New(`Post "https://example.com/v1/projects/gen-lang-client-0429/x": context deadline exceeded`), false},
+		{errors.New("read tcp 192.0.2.1:54293->192.0.2.2:443: read: connection reset by peer"), false},
+		{errors.New("read tcp [2001:db8::1]:429->[2001:db8::2]:443: i/o timeout"), false},
+		{genai.APIError{Code: 400, Message: "the input token count 429 exceeds the limit"}, false},
+	} {
+		if got := isRateLimited(tc.err); got != tc.want {
+			t.Errorf("isRateLimited(%v) = %v, want %v", tc.err, got, tc.want)
+		}
+	}
 }
 
 // Only a per-day refusal from Google has a known reset: midnight in
