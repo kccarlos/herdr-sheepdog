@@ -6,7 +6,7 @@ name: Gateway health
 
 on:
   schedule:
-    - cron: "23,53 * * * *"
+    - cron: "3-58/5 * * * *" # GitHub's shortest; it may start late or skip one
   workflow_dispatch:
 
 permissions: {}

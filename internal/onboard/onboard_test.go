@@ -651,7 +651,7 @@ func TestCheckGateway(t *testing.T) {
 			_, _ = w.Write([]byte(body))
 		}))
 		e := Endpoints{HTTP: srv.Client()}
-		if r := CheckGateway(context.Background(), e, srv.URL+"/"); r.Status != want {
+		if r := CheckGateway(context.Background(), e, srv.URL+"/", false); r.Status != want {
 			t.Errorf("%s: %+v, want %s", body, r, want)
 		}
 		relay := strings.Replace(srv.URL, "://", "://me:hunter2"+"@", 1)
@@ -659,8 +659,11 @@ func TestCheckGateway(t *testing.T) {
 			t.Errorf("the relay's redirect was followed, or its password is shown: %+v", r)
 		}
 		srv.Close()
-		if r := CheckGateway(context.Background(), e, srv.URL); r.Status != Fail {
+		if r := CheckGateway(context.Background(), e, srv.URL, false); r.Status != Fail {
 			t.Errorf("gone: %+v", r)
+		}
+		if r := CheckGateway(context.Background(), e, srv.URL, true); r.Status != Warn {
+			t.Errorf("the shared one is gone: %+v, and doctor fails for people who never used it", r)
 		}
 	}
 }
