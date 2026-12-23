@@ -74,6 +74,7 @@ final class ConsentUITests: XCTestCase {
     }
 
     /// Settings > Privacy says what an AI personal assistant gets.
+    // ui-only: that the section is on the screen a person reaches from Settings; no unit test sees a SwiftUI Form.
     func testSettingsPrivacyHasTheAssistantsSection() throws {
         let app = launchConfigured()
         openPrivacy(app)
