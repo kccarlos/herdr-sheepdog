@@ -108,7 +108,7 @@ test("the stream asks only for the kinds those events come from", () => {
 });
 
 test("the status carries the agents per group and their line, while the badge stays the open questions", () => {
-  const agents = [{ state: "blocked", attention: { group: "needs_you" } }, { state: "working" }, { state: "working" }, { state: "done", attention: { group: "done" } }];
+  const agents = [{ state: "blocked", attention: { group: "needs_you" } }, { state: "working", attention: { group: "working" } }, { state: "working", attention: { group: "working" } }, { state: "done", attention: { group: "done" } }];
   const status = deriveStatus(snap({ app: { voice: voice(), questions: [], agents } }));
   assert.equal(status.agentLine, "1 needs you · 2 working · 1 done", "no question card, so no pill: the line says it");
   const asked = deriveStatus(snap({ app: { voice: voice(), questions: [{ id: "q" }], agents } }));
