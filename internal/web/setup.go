@@ -326,6 +326,10 @@ type SetupVoice struct {
 	Status      string `json:"status"`
 	Problem     string `json:"problem,omitempty"`
 	SetupNeeded bool   `json:"setup_needed"`
+	// NoVoice: the person chose no voice for now. New: nothing is chosen and
+	// no key is there yet, so the page starts on that choice.
+	NoVoice bool `json:"no_voice"`
+	New     bool `json:"new"`
 	// Gemini is the Gemini Live model and voice (AI Studio and Vertex
 	// share them), OpenAI GPT-Live's; OpenAIPrice is GPT-Live's price.
 	Gemini      SetupVoicePick `json:"gemini"`
@@ -398,7 +402,7 @@ func (s *Server) setupState(ctx context.Context) SetupState {
 		Boot: sd.Boot.UTC().Format(time.RFC3339Nano), Version: s.deps.Version, URL: "http://" + s.Addr(),
 		EnvFile: sd.EnvPath, ConfigFile: sd.ConfigPath,
 		Keys:   SetupKeys{Gemini: cfg.Gemini.APIKey != "", OpenAI: cfg.Voice.OpenAI.APIKey != "", DeepSeek: cfg.DeepSeek.APIKey != "", Vertex: cfg.Gemini.Vertex.APIKey != "", Anthropic: s.savedKey("ANTHROPIC_API_KEY") != ""},
-		Voice:  SetupVoice{Provider: s.voiceProvider(), Backend: cfg.Gemini.Backend, Status: hs.status.String()},
+		Voice:  SetupVoice{Provider: s.voiceProvider(), Backend: cfg.Gemini.Backend, Status: hs.status.String(), NoVoice: s.deps.NoVoice},
 		Vertex: setupVertex(cfg),
 		Links:  map[string]string{"get_key": GeminiKeyURL, "testflight": TestFlightURL, "ios_repo": IOSRepoURL, "models_doc": ModelsDocURL, "remote_doc": RemoteDocURL},
 	}
@@ -409,6 +413,9 @@ func (s *Server) setupState(ctx context.Context) SetupState {
 	}
 	if s.deps.SetupNeeded != nil {
 		st.Voice.SetupNeeded = s.deps.SetupNeeded()
+	}
+	if saved, err := onboard.ReadEnvFile(sd.EnvPath); err == nil {
+		st.Voice.New = onboard.NewInstall(cfg, saved, sd.ConfigPath)
 	}
 	if b := s.brainInfo(); b != nil {
 		st.Orchestrator = SetupOrchestrator{On: true, Provider: b.Provider, Model: b.Model}
@@ -787,7 +794,7 @@ func (s *Server) saveKeys(ctx context.Context, req SetupKeysRequest) (SetupKeysR
 		resp.Error = err.Error()
 		return resp, http.StatusInternalServerError
 	}
-	if sd.ClearOverrides != nil {
+	if sd.ClearOverrides != nil && voiceP != onboard.VoiceNone {
 		if err := sd.ClearOverrides(voiceP); err != nil {
 			s.log.Log(logSource, "web.setup_error", "", map[string]any{"step": "clear_overrides", "error": err.Error()})
 		}

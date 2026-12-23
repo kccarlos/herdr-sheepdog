@@ -61,13 +61,17 @@ func TestHasVoiceKey(t *testing.T) {
 	if !hasVoiceKey(c) {
 		t.Error("an OpenAI voice key does not count")
 	}
+	c.Voice.Enabled = false
+	if hasVoiceKey(c) {
+		t.Error("the demo talks although the person chose no voice")
+	}
 }
 
 // startTestDemo runs `sheepdog demo` in an empty home with a quick story,
 // without a key but for env, until it said how to end it.
 func startTestDemo(t *testing.T, env map[string]string, args ...string) (base, home string, out *syncBuffer, stop func() int) {
 	t.Helper()
-	for _, k := range []string{"GEMINI_API_KEY", "GEMINI_API_KEY_1", "OPENAI_API_KEY", "SHEEPDOG_GEMINI_BACKEND", "SHEEPDOG_VOICE_PROVIDER", "SHEEPDOG_BRAIN_PROVIDER"} {
+	for _, k := range []string{"GEMINI_API_KEY", "GEMINI_API_KEY_1", "OPENAI_API_KEY", "SHEEPDOG_GEMINI_BACKEND", "SHEEPDOG_VOICE_ENABLED", "SHEEPDOG_VOICE_PROVIDER", "SHEEPDOG_BRAIN_PROVIDER"} {
 		t.Setenv(k, "") // restored at the end
 		_ = os.Unsetenv(k)
 	}

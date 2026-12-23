@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"time"
@@ -14,7 +15,8 @@ import (
 //
 //	<data_dir>/env-file.json   JSON {path, had_keys, at}
 type EnvRecord struct {
-	// Path is the absolute path of the env file the daemon loaded.
+	// Path is the absolute path of the env file the daemon loaded; "" when
+	// its keys were in its environment.
 	Path string `json:"path"`
 	// HadKeys is true when that run came up with its keys (not in setup
 	// mode).
@@ -27,11 +29,21 @@ func EnvRecordFile(dataDir string) string { return filepath.Join(dataDir, "env-f
 
 // ReadEnvRecord reads the record; the zero value when there is none.
 func ReadEnvRecord(dataDir string) EnvRecord {
-	var r EnvRecord
-	if b, err := os.ReadFile(EnvRecordFile(dataDir)); err == nil {
-		_ = json.Unmarshal(b, &r)
-	}
+	r, _ := LoadEnvRecord(dataDir)
 	return r
+}
+
+// LoadEnvRecord is ReadEnvRecord that says when a record is there and cannot
+// be read.
+func LoadEnvRecord(dataDir string) (r EnvRecord, err error) {
+	b, err := os.ReadFile(EnvRecordFile(dataDir))
+	if errors.Is(err, os.ErrNotExist) {
+		return r, nil
+	}
+	if err == nil {
+		err = json.Unmarshal(b, &r)
+	}
+	return r, err
 }
 
 // WriteEnvRecord saves the record (mode 0600).

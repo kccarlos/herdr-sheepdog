@@ -32,13 +32,7 @@ func TestSetupPageFlowEndToEnd(t *testing.T) {
 	ln, _ := net.Listen("tcp", "127.0.0.1:0")
 	t.Setenv("GOOGLE_GEMINI_BASE_URL", "http://"+ln.Addr().String())
 	_ = ln.Close()
-	t.Cleanup(func() {
-		_ = os.Unsetenv("GEMINI_API_KEY")
-		_ = os.Unsetenv("SHEEPDOG_WEB_BIND")
-	})
-	for _, k := range []string{"SHEEPDOG_VOICE_PROVIDER", "SHEEPDOG_BRAIN_PROVIDER"} {
-		t.Cleanup(func() { _ = os.Unsetenv(k) })
-	}
+	unsetEnv(t, "GEMINI_API_KEY", "SHEEPDOG_WEB_BIND")
 
 	dir := t.TempDir()
 	port := freePort(t)
@@ -106,6 +100,24 @@ func TestSetupPageFlowEndToEnd(t *testing.T) {
 	waitFor(t, func() bool { return state().Voice.SetupNeeded })
 	boot := state().Boot
 
+	// 0b. No voice for now: saved, still so after the reload, and no longer
+	// "a key is missing". The key below then turns the voice on.
+	if st := state(); !st.Voice.New || st.Voice.NoVoice {
+		t.Errorf("a new install: %+v", st.Voice)
+	}
+	if code, body := post("/api/setup/keys", `{"voice":"none"}`); code != 200 {
+		t.Fatalf("no voice: %d %s", code, body)
+	}
+	next()
+	waitFor(t, func() bool { return state().Boot != boot })
+	if st := state(); !st.Voice.NoVoice || st.Voice.SetupNeeded || st.Voice.New {
+		t.Errorf("no voice after the reload: %+v", st.Voice)
+	}
+	if _, body := get("/api/state"); !strings.Contains(body, `"no_voice": true`) {
+		t.Errorf("/api/state does not say no_voice")
+	}
+	boot = state().Boot
+
 	// 1. Models: a rejected key saves nothing, a good one reloads.
 	if code, body := post("/api/setup/keys", `{"gemini_key":"AIza-wrong-key-0000000000"}`); code != 422 || !strings.Contains(body, "rejected the key") {
 		t.Fatalf("bad key: %d %s", code, body)
@@ -116,7 +128,7 @@ func TestSetupPageFlowEndToEnd(t *testing.T) {
 	next()
 	waitFor(t, func() bool { st := state(); return st.Boot != boot && st.Keys.Gemini })
 	st := state()
-	if st.Voice.SetupNeeded || !st.Orchestrator.On {
+	if st.Voice.SetupNeeded || st.Voice.NoVoice || !st.Orchestrator.On {
 		t.Errorf("after the key: voice %+v orchestrator %+v", st.Voice, st.Orchestrator)
 	}
 	// The voice cannot reach (the fake) Gemini Live: the daemon stays up
@@ -200,7 +212,7 @@ func TestSetupNoDisplayUsesTheTerminal(t *testing.T) {
 		return nil, nil
 	}
 	var out, errb strings.Builder
-	code := runSetup(context.Background(), []string{"--config", cfgPath}, strings.NewReader("1\n"+initGeminiKey+"\n\n\n\nn\n"), &out, &errb)
+	code := runSetup(context.Background(), []string{"--config", cfgPath}, strings.NewReader("2\n"+initGeminiKey+"\n\n\n\nn\n"), &out, &errb)
 	if code != 0 || !strings.Contains(out.String(), "No display here (SSH?): setting up in the terminal") || !strings.Contains(out.String(), "wrote "+cfgPath) {
 		t.Fatalf("exit %d\n%s\n%s", code, out.String(), errb.String())
 	}

@@ -58,6 +58,9 @@ func newSetupFixture(t *testing.T, cfg config.Config) *setupFixture {
 		cfg.Push.Mode = "off" // never call the deployed relay from tests
 	}
 	dir := t.TempDir()
+	if cfg.DataDir == config.Default().DataDir {
+		cfg.DataDir = dir // not this computer's
+	}
 	f := &setupFixture{dir: dir, env: filepath.Join(dir, ".env"), restarts: make(chan string, 8), demo: &fakeDemo{}}
 	sd := &SetupDeps{
 		ConfigPath: filepath.Join(dir, "config.toml"), EnvPath: f.env, Config: cfg,

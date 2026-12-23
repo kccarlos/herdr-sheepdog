@@ -1029,6 +1029,8 @@ control messages; the daemon resamples for GPT-Live (which runs at
   `502` when the model fails that check (`"… did not say a test sentence: …; pick
   another model"`) or the new session fails to start (the old one keeps
   running, nothing is kept); `503` with `--voice=off`.
+- `GET /api/state`: `voice.setup_needed` means a voice is wanted but has no key; `voice.no_voice`
+  (with `mode` `off`) that the person chose no voice for now in setup. Both are left out when false.
 - `GET /api/state` has top-level `voice_provider` and `voice_model`, and
   `conversation_started_at`: when the current conversation began (the
   last "New conversation" reset, below, or daemon start), and `update`,

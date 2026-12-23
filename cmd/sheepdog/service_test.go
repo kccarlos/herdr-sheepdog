@@ -663,7 +663,7 @@ func TestSetupTerminalEnterRunsSheepdog(t *testing.T) {
 				return "", nil
 			}
 			var out, errb strings.Builder
-			in := strings.NewReader("\n" + initGeminiKey + strings.Repeat("\n", 12))
+			in := strings.NewReader("2\n" + initGeminiKey + strings.Repeat("\n", 12))
 			code := runSetup(context.Background(), []string{"--terminal", "--config", cfg}, in, &out, &errb)
 			_, running := daemon.Running(dataDir)
 			all := out.String() + errb.String()

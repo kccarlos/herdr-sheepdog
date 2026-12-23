@@ -94,6 +94,10 @@ test('without agents it says what is missing first, with one next step', () => {
   assert.doesNotMatch(now(none), /href="\/setup"/); // Setup opens only on the computer itself
   assert.equal(title(now({ voice: { mode: 'gemini', problem: 'dial tcp <x>' } })), 'The voice is not connected');
   for (const app of [{ voice: { mode: 'off', problem: 'x' } }, { voice: { mode: 'gemini' } }, { herdr: 'mock', herdr_backends: undefined }]) assert.equal(title(now(app)), 'No agents yet');
+  const chosen = now({ voice: { mode: 'off', no_voice: true } });
+  assert.equal(title(chosen), 'No agents yet');
+  assert.doesNotMatch(chosen + conversationList([], { nobody: true }), /Say or|voice|Ask what|say what/, 'nobody answers: nothing asks for words');
+  assert.match(now({ voice: { mode: 'off', no_voice: true }, brain: {} }), /Ask what is going on.*>Type what you want done/s, 'the orchestrator reads what is typed');
   assert.equal(title(now({ ...none, herdr_backends: undefined, agents: [{ pane_id: 'p', alias: 'a' }] })), undefined);
 });
 
@@ -134,8 +138,6 @@ test('the demo without a key says what to tap, then what comes next', () => {
   assert.match(demoNote({ demo: true, agents: [agent] }), /asks you something, on a card/);
   assert.match(demoNote({ demo: true, agents: [agent], questions: [q] }), /tests asks you something.*Tap “Yes, proceed” on its card/);
   assert.match(demoNote({ demo: true, agents: [{ ...agent, last_block: { answered: true } }] }), /tests has your answer.*sheepdog setup/);
-  assert.match(nowList({ app: { demo: true } }), /What your agents did/);
-  assert.doesNotMatch(nowList({ app: { demo: true } }) + conversationList([], { demo: true }), /Ask what|say what/i); // nobody answers
   assert.match(nowList({ app: {} }) + conversationList([]), /Ask what is going on<.*Ask what is going on, or say/);
   assert.ok(!demoNote({ demo: true, agents: [], questions: [{ ...q, agent: evil, options: [{ index: 1, label: evil }] }] }).includes('<img'));
 });

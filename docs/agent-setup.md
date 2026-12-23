@@ -112,9 +112,12 @@ Sheepdog follows one.
 | herdr-tui | **path T** | **path S** |
 | herdr-core, no herdr-app | **path S** | **path S** |
 
-**C. Which models?** One line each; let them pick. The default is the
-first, so suggest it to try Sheepdog; for daily use suggest the next two equally:
-- **Free trial** (card `free`, the default): one free Google Gemini key.
+**C. Do you want to talk to Sheepdog now, and with which models?** One line each;
+let them pick. The default is the first; to try the voice suggest the free trial,
+for daily use the next two equally:
+- **No voice for now** (card `none`, the default): no key. They see their agents
+  and answer them with a click, and can add a voice later.
+- **Free trial** (card `free`): one free Google Gemini key.
   To try Sheepdog, not for daily or confidential work: Google may use what they
   send, including their agents' screens, and people may read it.
 - **DeepSeek** (card `recommended`): for daily use. Under $1 per
@@ -127,10 +130,9 @@ first, so suggest it to try Sheepdog; for daily use suggest the next two equally
 
 Some of these companies may use what they send:
 [the comparison](models.md#starting-points-on-the-setup-page) has the details.
-If unsure, use **Free trial**, unless their work is confidential: they
-can switch later.
+If unsure, use **No voice for now**: they can switch later.
 
-**D. How do you want to talk?** (one or more)
+**D. Where do you want to use Sheepdog?** (one or more)
 - in a browser: on this computer, or over SSH in the browser of their own computer
 - on an iPhone or iPad (the TestFlight app; the person turns phone access on
   when they pair, step 6)
@@ -192,6 +194,7 @@ command per key of the card from question C:
 
 | Card | Keys |
 |---|---|
+| `none` | no key: go to step 6 |
 | `free` | `sheepdog keys set gemini` |
 | `recommended` | `sheepdog keys set gemini`, then `sheepdog keys set deepseek` |
 | `opus` | `sheepdog keys set gemini`, then `sheepdog keys set anthropic` |
@@ -218,11 +221,13 @@ daemon and opens the setup page.
 Run, with the answers from step 2:
 
 ```sh
-sheepdog setup --non-interactive --card free --herdr hc --service on
+sheepdog setup --non-interactive --card none --herdr hc --service on
 ```
 
-- `--card`: `free`, `recommended` or `opus` (question C). Leave it out to keep
-  the models already saved; with nothing saved yet, it picks `free`.
+- `--card`: `none`, `free`, `recommended` or `opus` (question C). Leave it out to keep
+  the models already saved; with nothing saved and no key yet, it picks `none`.
+  If Sheepdog already runs with a voice, `none` turns that voice off: ask first.
+  To add a voice later: step 5 for the key, then this command with its card.
 - `--herdr`: `hc` for herdr-core and herdr-app, `herdr` for herdr-tui (question A).
 - `--service on`: start at login. On Linux it needs a systemd user session;
   without one (a container, an `su` shell) it says so, installs nothing,
@@ -291,6 +296,9 @@ If they chose the iPhone, when they are ready:
 - **iPhone:** tap the orb.
 - **No agents yet:** `sheepdog demo` starts three scripted agents and opens
   a page, with or without a key; Ctrl-C ends it.
+
+With card `none` there is nothing to say yet: they open the same page or app, and
+click the answer when an agent's question shows there.
 
 Things to say: "what's going on?", "why did the tests fail?", "tell me when
 it is done".

@@ -47,6 +47,7 @@ test("the voice, in words", () => {
   const view = (v) => voiceView(voice(v));
   assert.equal(view({}).label, "Ready");
   assert.equal(view({ mode: "off" }).label, "Voice off");
+  assert.match(view({ mode: "off", no_voice: true }).note, /run sheepdog setup/);
   assert.equal(view({ status: "reconnecting" }).label, "Connecting");
   assert.equal(view({ status: "closed" }).label, "Voice not connected");
   assert.equal(view({ stalled: true }).label, "Waiting for the voice");

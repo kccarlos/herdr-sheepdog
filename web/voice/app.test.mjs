@@ -1926,6 +1926,24 @@ test('without a voice, Talk says so before it asks for the microphone, and sends
   });
 });
 
+test('the field shows only while someone answers it: the orchestrator, or the agent whose page is open; Talk needs a voice', async (t) => {
+  const page = await boot(t, HERE, { questions: 0 });
+  page.net.agents = [{ pane_id: 'p', alias: 'billing' }];
+  for (const [voice, app, field, talk] of [
+    [{}, {}, true, true],
+    [{ mode: 'off', no_voice: true }, { brain: { provider: 'deepseek' } }, true, false],
+    [{ mode: 'off', no_voice: true }, {}, false, false],
+  ]) {
+    page.net.voice = voice;
+    page.net.app = app;
+    page.look();
+    await page.settled();
+    assert.deepEqual([!page.els['app-main'].classList.contains('nobody'), !page.els['btn-connect'].hidden, !page.els['app-main'].classList.contains('voiceless')], [field, talk, talk], JSON.stringify([voice, app]));
+  }
+  page.click({ agent: 'p' });
+  assert.equal(page.els['app-main'].classList.contains('nobody'), false);
+});
+
 test('Now comes back where it was read, and another page starts at its top', async (t) => {
   const page = await inProject(t);
   const list = page.els.rest.parentElement = { scrollTop: 0 }, body = page.els['factory-body'];
@@ -2121,5 +2139,8 @@ test('the demo without a key says what to do and offers no call', async (t) => {
   await page.settled();
   assert.deepEqual([page.els['btn-connect'].hidden, page.els.demo.hidden], [true, false]);
   assert.match(page.els.demo.innerHTML, /This is a demo/);
+  assert.equal(page.els['app-main'].classList.contains('nobody'), true);
+  page.click({ agent: 'p' });
+  assert.equal(page.els['app-main'].classList.contains('nobody'), true, 'nor does a scripted agent take words');
   assert.match(page.els.msgs.innerHTML, /What your agents did shows here/);
 });

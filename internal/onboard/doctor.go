@@ -105,7 +105,7 @@ func Doctor(ctx context.Context, cfg config.Config, o DoctorOptions) []Result {
 	for _, c := range cfg.Brain.OpenAICompat {
 		if !c.Usable() {
 			st := Skip
-			if cfg.Brain.Provider == c.Name {
+			if cfg.Brain.Provider == c.Name && cfg.Voice.Enabled {
 				st = Fail
 			}
 			out = append(out, keyFix(Result{Name: c.Name + " key", Status: st, Detail: c.APIKeyEnv + " is not set"}, c.APIKeyEnv, consoleOf(c.Name, c.BaseURL)))
@@ -295,8 +295,9 @@ func checkAnthropic(ctx context.Context, o DoctorOptions, cfg config.Config) []R
 // key: the voice on Gemini AI Studio, or an enabled orchestrator on
 // gemini. A key left in the env file by an earlier setup does not count.
 func geminiKeyNeeded(cfg config.Config) bool {
-	voice := cfg.Voice.Provider == "gemini" && cfg.Gemini.Backend != "vertex"
-	brainOn := cfg.Brain.Enabled && cfg.Brain.Provider == brain.ProviderGemini
+	voice := cfg.Voice.Enabled && cfg.Voice.Provider == "gemini" && cfg.Gemini.Backend != "vertex"
+	// Without a voice the orchestrator is an extra: no key, no orchestrator.
+	brainOn := cfg.Brain.Enabled && cfg.Brain.Provider == brain.ProviderGemini && (cfg.Voice.Enabled || cfg.Gemini.APIKey != "")
 	return voice || brainOn
 }
 
@@ -318,6 +319,9 @@ func checkGeminiKeys(ctx context.Context, ep Endpoints, cfg config.Config) []Res
 	}
 	return out
 }
+
+// OrchestratorReady reports whether the daemon runs the orchestrator with cfg.
+func OrchestratorReady(cfg config.Config) bool { return checkOrchestrator(cfg).Status == OK }
 
 // checkOrchestrator reports whether brain.provider has what it needs (the
 // daemon turns the orchestrator off silently otherwise).
@@ -352,6 +356,9 @@ func checkOrchestrator(cfg config.Config) Result {
 		if c, ok := cfg.Brain.CompatProvider(p); ok && !c.Usable() {
 			missing = c.APIKeyEnv
 		}
+	}
+	if missing != "" && !cfg.Voice.Enabled {
+		return Result{Name: name, Status: Skip, Detail: "off: no " + missing + " (you chose no voice for now)"}
 	}
 	if missing != "" {
 		r := Result{Name: name, Status: Fail, Detail: fmt.Sprintf("brain.provider %s has no %s: the orchestrator would be off", p, missing), Fix: "set " + missing + " (sheepdog setup), or pick another brain.provider", Command: "sheepdog setup", Person: true}

@@ -788,6 +788,9 @@ func CheckPush(ctx context.Context, e Endpoints, p config.Push) Result {
 // whether voice.provider is one of them.
 func CheckVoice(cfg config.Config) Result {
 	const name = "voice"
+	if !cfg.Voice.Enabled {
+		return Result{Name: name, Status: Skip, Detail: "off: you chose no voice for now (sheepdog setup adds one)"}
+	}
 	var have []string
 	geminiOK := false
 	switch cfg.Gemini.Backend {

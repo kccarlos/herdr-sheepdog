@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -136,6 +138,97 @@ func TestKeysStatusMessages(t *testing.T) {
 	t.Cleanup(func() { configEnvPath = old })
 	if _, ok := envLocationCheck(dir, def); ok {
 		t.Error("the default env file must not warn")
+	}
+}
+
+// TestSetupAfterStopKeepsTheVoiceEndToEnd: the daemon that had a voice is
+// stopped, and setup runs where its key is not seen: it saves no "no voice".
+// A computer that never had a key still starts without a voice.
+//
+// slow: builds and links the real CLI (over 2 s of its time); start, stop and setup are real processes, because start is what hands the key over.
+func TestSetupAfterStopKeepsTheVoiceEndToEnd(t *testing.T) {
+	if testing.Short() {
+		t.Skip("builds the binary")
+	}
+	dir := t.TempDir()
+	bin := filepath.Join(dir, "sheepdog")
+	if out, err := exec.Command("go", "build", "-o", bin, ".").CombinedOutput(); err != nil {
+		t.Fatalf("build: %v\n%s", err, out)
+	}
+	const key = "GEMINI_API_KEY=AIza-fake-key-for-this-test-000"
+	for _, tc := range []struct {
+		name, dotEnv string
+		env, run     []string
+		code         int
+	}{
+		{name: "key in the project's .env", dotEnv: key + "\n", run: []string{"start"}, code: 1},
+		{name: "key in the shell", env: []string{key}, run: []string{"start"}, code: 1},
+		{name: "no key", run: []string{"start"}},
+		{name: "no key and --voice=off", run: []string{"serve", "--voice=off", "--herdr=mock"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			home, project, other := t.TempDir(), t.TempDir(), t.TempDir()
+			if tc.dotEnv != "" {
+				if err := os.WriteFile(filepath.Join(project, ".env"), []byte(tc.dotEnv), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			port := freePort(t)
+			sd := func(cwd string, env []string, args ...string) *exec.Cmd {
+				cmd := exec.Command(bin, args...)
+				cmd.Env = append([]string{"HOME=" + home, "PATH=/usr/bin:/bin", fmt.Sprintf("SHEEPDOG_WEB_PORT=%d", port),
+					"SHEEPDOG_HERDR_SOCKET=" + filepath.Join(home, "no-herdr.sock"), "GOOGLE_GEMINI_BASE_URL=http://127.0.0.1:9", "SHEEPDOG_ASSISTANTS_GATEWAY_URL="}, env...)
+				cmd.Dir = cwd
+				return cmd
+			}
+			t.Cleanup(func() { _ = sd(other, nil, "stop").Run() })
+			first := sd(project, tc.env, tc.run...)
+			if err := first.Start(); err != nil {
+				t.Fatal(err)
+			}
+			ended := make(chan error, 1)
+			go func() { ended <- first.Wait() }()
+			waitFor(t, func() bool {
+				_, err := daemon.GetHello(context.Background(), fmt.Sprintf("http://127.0.0.1:%d", port))
+				return err == nil
+			})
+			if tc.run[0] == "start" {
+				<-ended
+			}
+			if out, err := sd(other, nil, "stop").CombinedOutput(); err != nil {
+				t.Fatalf("stop: %v\n%s", err, out)
+			}
+			setup := sd(other, nil, "setup", "--non-interactive", "--start=false")
+			out, _ := setup.CombinedOutput()
+			saved, _ := os.ReadFile(filepath.Join(home, ".config", "sheepdog", ".env"))
+			if off := strings.Contains(string(saved), "SHEEPDOG_VOICE_ENABLED=false"); setup.ProcessState.ExitCode() != tc.code || off != (tc.code == 0) {
+				t.Errorf("exit %d, no voice saved %v\n%s", setup.ProcessState.ExitCode(), off, out)
+			}
+		})
+	}
+}
+
+// TestKeysFromTheEnvironmentHaveNoPath: what reads the record names no file
+// when the last keys were in the environment.
+func TestKeysFromTheEnvironmentHaveNoPath(t *testing.T) {
+	dir := t.TempDir()
+	recordEnvFile(dir, "", true, io.Discard)
+	var said strings.Builder
+	recordEnvFile(dir, filepath.Join(dir, "empty.env"), false, &said)
+	if rec := daemon.ReadEnvRecord(dir); !rec.HadKeys || rec.Path != "" || said.String() != "" {
+		t.Errorf("record %+v, said %q", rec, said.String())
+	}
+
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("SHEEPDOG_DATA_DIR", dir)
+	old := serviceRunner
+	serviceRunner = func(context.Context, string, ...string) (string, error) { return "", errors.New("test: no service") } // after the warnings
+	t.Cleanup(func() { serviceRunner = old })
+	var out, errb strings.Builder
+	run(context.Background(), []string{"service", "install", "--binary", "/usr/local/bin/sheepdog", "--config", filepath.Join(dir, "config.toml")}, &out, &errb)
+	if !strings.Contains(errb.String(), "does not exist yet") || strings.Contains(errb.String(), "the last daemon had its keys from") {
+		t.Errorf("service install: %s", errb.String())
 	}
 }
 

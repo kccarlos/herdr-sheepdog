@@ -1,6 +1,17 @@
 {
   "cards": [
     {
+      "id": "none",
+      "label": "No voice for now",
+      "voice": "none",
+      "orch": "",
+      "note": "No key. You answer your agents with a click. Add a voice later.",
+      "need": "",
+      "short": "You answer your agents with a click. Add a voice later.",
+      "price": "no key",
+      "use": ""
+    },
+    {
       "id": "free",
       "label": "Free trial",
       "voice": "gemini",

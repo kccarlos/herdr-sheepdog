@@ -150,6 +150,8 @@ type VoiceInfo struct {
 	Problem string `json:"problem,omitempty"`
 	// SetupNeeded: the voice has no credentials (run sheepdog setup).
 	SetupNeeded bool `json:"setup_needed,omitempty"`
+	// NoVoice: mode is off because the person chose no voice in setup.
+	NoVoice bool `json:"no_voice,omitempty"`
 }
 
 // VoiceClientInfo identifies the client holding /ws.
@@ -923,7 +925,7 @@ func (s *Server) handleHerdrEvent(w http.ResponseWriter, r *http.Request) {
 
 // voiceInfo is /api/state's voice object.
 func (s *Server) voiceInfo(hs hubState) VoiceInfo {
-	v := VoiceInfo{Mode: s.deps.VoiceMode, Name: s.deps.VoiceName, Status: hs.status.String(), Reason: hs.reason, Muted: hs.muted, Stalled: hs.stalled, Client: hs.clientInfo, ClientConnected: hs.client}
+	v := VoiceInfo{Mode: s.deps.VoiceMode, NoVoice: s.deps.NoVoice, Name: s.deps.VoiceName, Status: hs.status.String(), Reason: hs.reason, Muted: hs.muted, Stalled: hs.stalled, Client: hs.clientInfo, ClientConnected: hs.client}
 	if s.deps.Voice != nil {
 		v.Speaking = s.deps.Voice.Speaking()
 	}
