@@ -593,8 +593,7 @@ tomorrow morning** (08:00 on your phone's clock) or **Until I turn them back
 on**. Sheepdog then sends no alert and says nothing about that space, but
 nothing is hidden: its agents and their questions still show (a question in a
 muted space is marked and answered by tap), and the voice still answers when you
-ask. A muted space shows a crossed bell. A computer whose Sheepdog is too old
-for this does not show the controls.
+ask. A muted space shows a crossed bell.
 
 Apple delivers a notification only when it is sent with the push key of the
 team that publishes the app, so there are three ways to set this up

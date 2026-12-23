@@ -12,10 +12,10 @@ final class AgentScreenClientTests: XCTestCase {
     func testScreenDecodesTheContractsFrame() async throws {
         StubProtocol.handler = { _ in (200, Data(self.frame.utf8)) }
         let screen = try await StubProtocol.client(token: "tok").agentScreen(paneID: "w1:p2")
-        XCTAssertEqual(screen?.displayName, "Auth fix")
-        XCTAssertEqual(screen?.state, .working)
-        XCTAssertEqual(screen?.text, "$ make test\nok")
-        XCTAssertEqual(screen?.hash, "9f2c0e1a44b7d310")
+        XCTAssertEqual(screen.displayName, "Auth fix")
+        XCTAssertEqual(screen.state, .working)
+        XCTAssertEqual(screen.text, "$ make test\nok")
+        XCTAssertEqual(screen.hash, "9f2c0e1a44b7d310")
         let request = try XCTUnwrap(StubProtocol.seen.first)
         XCTAssertEqual(request.url?.absoluteString, "http://127.0.0.1:7799/api/agents/w1:p2/screen?lines=200&ansi=1")
     }
@@ -23,8 +23,8 @@ final class AgentScreenClientTests: XCTestCase {
     func testScreenSendsTheLastHashBack() async throws {
         StubProtocol.handler = { _ in (200, Data(#"{"pane_id":"w1:p2","alias":"auth","state":"idle","hash":"abc","unchanged":true}"#.utf8)) }
         let screen = try await StubProtocol.client().agentScreen(paneID: "w1:p2", lines: 50, hash: "abc")
-        XCTAssertEqual(screen?.unchanged, true)
-        XCTAssertNil(screen?.text)
+        XCTAssertEqual(screen.unchanged, true)
+        XCTAssertNil(screen.text)
         XCTAssertEqual(StubProtocol.seen.first?.url?.query, "lines=50&ansi=1&hash=abc")
     }
 

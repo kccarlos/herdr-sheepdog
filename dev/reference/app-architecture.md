@@ -55,11 +55,12 @@ show:
 - **Every (re)connection** sends mute, gate and speaking again: the daemon
   treats a client that reconnects as unmuted and ungated.
 - **Nothing waits for `bot-ready`.** Audio and mute follow `client-ready` at
-  once, so an older daemon costs nothing. A protocol mismatch closes the socket
+  once. A protocol mismatch closes the socket
   without reconnecting and says which side to update.
-- **An older daemon must still work.** New fields decode as optional, a feature
-  shows only when `bot-ready` or `/api/hello` lists it, and a 404 hides the
-  control instead of showing an error.
+- **No paths for older daemons.** The handshake's protocol number is the one
+  check (`ProtocolHandshake`): a daemon below `minDaemonProtocol` gets one
+  "update it there" message. The features still checked (`files`, `term`,
+  `plans`, `provider`, `push`, `models`) follow a setting or herdr, not our version.
 - **Tickets never go in a URL.** The session ticket is a header on every request,
   the WebSocket upgrades included.
 
