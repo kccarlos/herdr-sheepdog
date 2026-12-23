@@ -60,4 +60,32 @@ final class RemoteCardActionsUITests: UITestCase {
         waitFor("Home Mac got the pin") { home.requests("POST /api/agents/p1/pin") == 1 }
         XCTAssertEqual(work.requests("POST /api/agents/"), 0, "nothing went to the voice computer")
     }
+
+    /// Catches: the Files sheet of another computer's card not saying whose
+    /// files it shows.
+    // slow: two stub computers must both connect first, as above.
+    func testFilesOnAnotherComputersCardNameThatComputer() throws {
+        let work = try StubDaemon(.computer(name: "Work Mac", agents: agents("work-docs", pinned: false), questions: "[]"))
+        let home = try StubDaemon(.computer(name: "Home Mac", agents: agents("home-docs", pinned: false), questions: "[]"))
+        work.helloFeatures = ["files"]
+        home.helloFeatures = ["files"]
+        stubs = [work, home]
+        let app = XCUIApplication()
+        app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogComputers",
+                               "Work Mac=\(try work.start());Home Mac=\(try home.start())"]
+        app.launch()
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            tapWhenTappable(app.descendants(matching: .any)["sidebar.allAgents"].firstMatch, "All agents")
+        } else {
+            showAgentsPane(app)
+        }
+
+        let toggle = app.buttons["flock.agent.home-docs.toggle"].firstMatch
+        XCTAssertTrue(toggle.waitForExistence(timeout: 15), "Home Mac's agent is listed")
+        tapWhenTappable(scrollToVisible(app, toggle), "home-docs's card")
+        let files = app.buttons["flock.agent.home-docs.files"].firstMatch
+        tapWhenTappable(revealAboveCapsule(app, scrollToVisible(app, files)), "Files")
+        let header = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "home-docs, Home Mac")).firstMatch
+        XCTAssertTrue(header.waitForExistence(timeout: 10), "the sheet's header names Home Mac")
+    }
 }
