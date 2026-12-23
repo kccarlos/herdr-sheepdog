@@ -100,13 +100,11 @@ func Open(path string, opts Options) (*Store, error) {
 		}
 		a.Cwd = hc.LocalCwd(a.PaneID, a.Cwd)
 		a.Unreachable = false // the watcher finds out again
-		if alias, ok := s.opts.Aliases[id]; a.ProjectName == "" && ok && alias != "" && a.Alias != alias {
-			a.Alias, a.AliasAuto = s.uniqueFor(id, alias), false
-		}
 	}
 	s.table = t
+	s.pinConfigured()
 	for id, a := range t.Agents {
-		if a.AliasAuto && !strings.HasSuffix(a.Alias, onComputerAlias(id)) {
+		if a.AliasAuto && (!strings.HasSuffix(a.Alias, onComputerAlias(id)) || s.taken(id, a.Alias, true)) {
 			a.Alias, a.AliasAuto = s.defaultAlias(a)
 		}
 	}
@@ -278,16 +276,42 @@ func onComputerAlias(paneID string) string {
 	return strings.TrimPrefix(Slug("x"+onComputer(hc.Computer(paneID))), "x")
 }
 
-// uniqueFor returns alias or alias-N so that no other pane uses it.
-func (s *Store) uniqueFor(paneID, alias string) string {
-	u := uniqueAlias(alias, func(c string) bool {
-		for id, other := range s.table.Agents {
-			if id != paneID && other.Alias == c {
-				return true
-			}
+// pinConfigured gives the loaded rows their configured aliases. Where two are
+// alike, the first pane keeps it, and a derived alias gives way to either.
+func (s *Store) pinConfigured() {
+	var ids []string
+	for id, a := range s.table.Agents {
+		if a.ProjectName == "" && s.opts.Aliases[id] != "" {
+			ids = append(ids, id)
+			a.Alias, a.AliasAuto = "", false
 		}
-		return false
-	})
+	}
+	sort.Strings(ids)
+	for _, id := range ids {
+		s.table.Agents[id].Alias = s.unique(id, s.opts.Aliases[id], true)
+	}
+}
+
+// taken reports whether another pane answers to alias: names are matched
+// without regard to case, and a name also as its slug (matchAlias). With
+// kept, derived aliases do not count.
+func (s *Store) taken(paneID, alias string, kept bool) bool {
+	for id, other := range s.table.Agents {
+		if id == paneID || other.Alias == "" || kept && other.AliasAuto {
+			continue
+		}
+		if strings.EqualFold(other.Alias, alias) || other.Alias == Slug(alias) || alias == Slug(other.Alias) {
+			return true
+		}
+	}
+	return false
+}
+
+// uniqueFor returns alias or alias-N so that no other pane uses it.
+func (s *Store) uniqueFor(paneID, alias string) string { return s.unique(paneID, alias, false) }
+
+func (s *Store) unique(paneID, alias string, kept bool) string {
+	u := uniqueAlias(alias, func(c string) bool { return s.taken(paneID, c, kept) })
 	if u != alias {
 		s.warn("state: alias %q for %s already used; using %q", alias, paneID, u)
 	}
@@ -308,7 +332,7 @@ func (s *Store) SetAlias(paneID, alias string) error {
 		return fmt.Errorf("state: alias %q has no usable characters", alias)
 	}
 	for id, other := range s.table.Agents {
-		if id != paneID && other.Alias == slug {
+		if id != paneID && (other.Alias == slug || Slug(other.Alias) == slug) {
 			return fmt.Errorf("state: alias %q already used by %s", slug, id)
 		}
 	}

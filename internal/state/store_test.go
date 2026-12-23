@@ -244,6 +244,40 @@ func TestAliasDefaultsAndUniqueness(t *testing.T) {
 	}
 }
 
+// Two configured aliases that a name matches alike must not stay alike, or
+// the pane listed first answers for both.
+func TestConfiguredAliasesThatCollideStayApart(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "s.json")
+	s1, _ := Open(path, Options{})
+	for _, p := range []string{"w5:p1", "w5:p2", "w5:p3"} {
+		mustApply(t, s1, tr(p, "", herdr.StateIdle, t0))
+	}
+	// w5:p1 and w5:p2 collide with each other, and w5:p3's derived alias
+	// (-3) with nothing until a pin takes its name.
+	s2, err := Open(path, Options{Aliases: map[string]string{"w5:p1": "Auth", "w5:p2": "auth"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for p, want := range map[string]string{"w5:p1": "Auth", "w5:p2": "auth-2", "w5:p3": "sheepdog-recon-codex-3"} {
+		if a, _ := s2.Get(p); a.Alias != want {
+			t.Errorf("%s alias = %q, want %q", p, a.Alias, want)
+		}
+	}
+	s3, err := Open(path, Options{Aliases: map[string]string{"w5:p2": "sheepdog-recon-codex"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a, _ := s3.Get("w5:p1"); a.Alias == "sheepdog-recon-codex" {
+		t.Errorf("the derived alias did not give way to the pinned one: %+v", a)
+	}
+	// A new pane pinned to a name already held in other letters.
+	s4, _ := Open("", Options{Aliases: map[string]string{"w1:p1": "Shop API", "w1:p2": "shop-api"}})
+	mustApply(t, s4, tr("w1:p1", "", herdr.StateIdle, t0))
+	if a, _ := mustApply(t, s4, tr("w1:p2", "", herdr.StateIdle, t0)); a.Alias != "shop-api-2" {
+		t.Errorf("second pin = %q, want shop-api-2", a.Alias)
+	}
+}
+
 func TestSlug(t *testing.T) {
 	cases := map[string]string{
 		"Auth Service":   "auth-service",

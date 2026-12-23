@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -98,6 +99,16 @@ func TestUserNewAgentInAFreshWorktree(t *testing.T) {
 		if !errors.As(err, &re) || re.Reason != c.reason || !errors.Is(err, ErrUserAction) {
 			t.Errorf("%s: err = %v", name, err)
 		}
+	}
+	// A worktree typed by hand: herdr makes new ones only from the main
+	// folder, so that is what the refusal names.
+	side := filepath.Join(filepath.Dir(w.bench), "side")
+	if out, err := exec.Command("git", "-C", w.bench, "worktree", "add", "-q", side).CombinedOutput(); err != nil {
+		t.Fatalf("git worktree add: %v: %s", err, out)
+	}
+	_, err = w.sup.UserNewAgent(context.Background(), NewAgentRequest{Kind: "codex", Dir: side, Worktree: "fix-two"})
+	if !errors.Is(err, ErrUserAction) || !strings.HasSuffix(err.Error(), side+" is a worktree; for a new one, use the repository's main folder, "+w.bench) {
+		t.Errorf("from a worktree: %v", err)
 	}
 	if len(w.params("worktree.create")) != 1 {
 		t.Error("a refused worktree reached herdr")

@@ -3,6 +3,7 @@
 // (the supervisor's AnswerTap rail) with an Idempotency-Key. Pure logic + safe
 // escaped HTML so node --test covers it without DOM globals.
 
+import { nameOf } from './model.js';
 import { b64url } from './pairing.js';
 
 export const LINGER_MS = 4000;
@@ -17,7 +18,17 @@ export function openQuestions(app) {
   const list = app && Array.isArray(app.questions) && app.questions.length
     ? app.questions
     : app && app.pending_action ? [app.pending_action] : [];
-  return list.filter(answerable);
+  return list.filter(answerable).map((q) => named(q, app.agents));
+}
+
+/** A question names its agent by alias ("claude-2"); the list and the agent's
+ * page say the name people know ("Claude"), and so does the question. */
+function named(q, agents) {
+  const a = !q.factory && agents?.find((x) => x.pane_id === q.pane_id);
+  const was = askerOf(q), name = a && nameOf(a);
+  if (!name || name === 'An agent' || name === was) return q;
+  const summary = summaryOf(q);
+  return { ...q, agent: name, summary: summary.startsWith(was + ' ') ? name + summary.slice(was.length) : summary };
 }
 
 export function summaryOf(q) {

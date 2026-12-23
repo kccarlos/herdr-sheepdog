@@ -4,7 +4,10 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -247,6 +250,57 @@ func TestActivityRelayTokenRenewedAfter401(t *testing.T) {
 	}
 	if len(f.registers) != 2 || len(s.Activities()) != 0 {
 		t.Errorf("registers = %d, activities = %+v", len(f.registers), s.Activities())
+	}
+}
+
+// An update that may not have arrived goes once more; a refused one does not,
+// and a start never does (two banners).
+func TestActivityUpdateSentOnceMoreOnA5xxOrNoAnswer(t *testing.T) {
+	f := newFakeRelay(t)
+	s, _ := newRelaySender(t, f, "")
+	_ = s.RegisterActivity("dev-1", tokAct, EnvProduction, false)
+	for _, tc := range []struct {
+		answers []int
+		sends   int
+		ok      bool
+	}{
+		{[]int{502, 200}, 2, true},
+		{[]int{503, 503, 200}, 2, false},
+		{[]int{429, 200}, 1, false},
+	} {
+		before := len(f.activities)
+		f.actStatus = tc.answers
+		err := s.UpdateActivity(context.Background(), "dev-1", ActivityUpdate{State: activityState()})
+		if got := len(f.activities) - before; got != tc.sends || (err == nil) != tc.ok {
+			t.Errorf("%v: %d sends, %v; want %d", tc.answers, got, err, tc.sends)
+		}
+	}
+
+	// No answer at all: the relay drops the first connection.
+	var calls atomic.Int32
+	drop := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/register" {
+			_, _ = w.Write([]byte(`{"relay_token":"` + relayTokPrefix + `1"}`))
+			return
+		}
+		if calls.Add(1) == 1 {
+			panic(http.ErrAbortHandler)
+		}
+	}))
+	defer drop.Close()
+	s, _ = newRelaySender(t, &fakeRelay{srv: drop}, "")
+	_ = s.RegisterActivity("dev-1", tokAct, EnvProduction, false)
+	if err := s.UpdateActivity(context.Background(), "dev-1", ActivityUpdate{State: activityState()}); err != nil || calls.Load() != 2 {
+		t.Errorf("dropped connection: %d sends, %v", calls.Load(), err)
+	}
+
+	before := len(f.activities)
+	s, _ = newRelaySender(t, f, "")
+	_ = s.RegisterActivityStart("dev-1", tokAct, EnvProduction)
+	f.actStatus = []int{502, 200}
+	_ = s.StartActivity(context.Background(), s.ActivityStarts()[0], activityState(), time.Unix(1_800_000_900, 0))
+	if got := len(f.activities) - before; got != 1 {
+		t.Errorf("start sent %d times", got)
 	}
 }
 

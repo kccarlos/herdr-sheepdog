@@ -1359,7 +1359,9 @@ phone").
   `joined: true`), and only a folder with no space opens a new one.
   With `worktree` (a branch name: letters, digits and `. _ / -`), herdr's
   `worktree.create` makes the branch's worktree in that repository and
-  a new space opens there, even when a space works in the folder. herdr's `agent.start` starts the agent in
+  a new space opens there, even when a space works in the folder. A folder that
+  is itself a linked worktree is refused (`400`): herdr makes worktrees only from
+  the main one, which the error names. herdr's `agent.start` starts the agent in
   the new shell, and the answer comes once herdr reports it ready (up to
   about a minute): `spoken` is "Claude is ready in bench.", or, with
   `blocked: true`, the agent started at a question (its first-run trust

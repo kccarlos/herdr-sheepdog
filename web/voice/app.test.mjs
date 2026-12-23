@@ -1028,6 +1028,22 @@ test("beside an agent's page, a tap on another's question leaves the page and sh
   assert.equal(location.hash, '');
 });
 
+test('the back arrow of an agent leads to the page it was opened from', async (t) => {
+  const page = await agentPage(t);
+  const arrow = () => page.els['app-main'].on.click({ target: { closest: (s) => (s === 'button' ? { id: 'agent-back', dataset: { go: 'now' }, closest: () => null } : null) } });
+  arrow();
+  assert.equal(location.hash, ''); // opened from Now
+  for (const from of ['chat', 'spaces/w1']) {
+    page.click({ go: from });
+    page.open();
+    page.click({ tab: 'changes' });
+    page.open('m:docs'); // the next one, over this one
+    arrow();
+    assert.equal(location.hash, '#' + from);
+    page.click({ go: 'now' });
+  }
+});
+
 test('an agent opened beside a project goes back to Now, and the project shows no agent', async (t) => {
   const page = await inProject(t, { wide: true });
   page.net.agents = [{ pane_id: 'm:pay', alias: 'payments', state: 'working' }];
