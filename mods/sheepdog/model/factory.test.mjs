@@ -25,6 +25,7 @@ test("the status line: a question beats a stuck coordinator, which beats the ale
 test("a running project with no tasks asks for start, unless a plan already was the start", () => {
   assert.equal(emptyNote(head()), "The coordinator plans when you say start.");
   assert.equal(emptyNote(head({ goal: "Search the docs", plan: "pln-1" })), "The coordinator plans from your plan. You do not need to say start.");
+  assert.equal(emptyNote(head({ blocked: true })), "It goes on by itself when this is solved.");
   assert.equal(emptyNote(head({ plan: "pln-1", state: "stopped" })), "The coordinator has not planned this project yet.");
 });
 

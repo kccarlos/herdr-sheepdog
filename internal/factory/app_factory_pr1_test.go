@@ -71,12 +71,17 @@ func TestProjectViewNameCoordinatorPaneAndAlertPrecedence(t *testing.T) {
 func TestProjectBlockedOnlyWhileNothingRuns(t *testing.T) {
 	disk := map[string]flow.Alert{"disk": {Kind: flow.AlertDisk, Cause: "volume full"}}
 	run := &flow.RunRecord{Role: flow.RoleCoordinator, State: flow.PhaseWorking}
+	idle := &flow.RunRecord{Role: flow.RoleCoordinator, State: flow.PhaseIdle}
+	out := map[string]flow.Alert{"agents_down": {Kind: flow.AlertAgentsDown, Scope: "signed_out:claude"}}
 	for name, c := range map[string]struct {
 		p    flow.Project
 		want bool
 	}{
 		"held":          {flow.Project{ID: "p", Started: true, Alerts: disk}, true},
 		"still working": {flow.Project{ID: "p", Started: true, Alerts: disk, RunID: "c1", Run: run}, false},
+		"idle":          {flow.Project{ID: "p", Started: true, Alerts: disk, RunID: "c1", Run: idle}, true},
+		"signed out":    {flow.Project{ID: "p", Started: true, Alerts: out}, true},
+		"out, working":  {flow.Project{ID: "p", Started: true, Alerts: out, RunID: "c1", Run: run}, false},
 		"stopped":       {flow.Project{ID: "p", Alerts: disk}, false},
 		"red main":      {flow.Project{ID: "p", Started: true, Alerts: map[string]flow.Alert{"r": {Kind: flow.AlertMainRed}}}, false},
 	} {

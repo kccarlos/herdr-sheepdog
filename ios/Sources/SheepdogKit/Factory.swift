@@ -41,7 +41,7 @@ public struct FactoryProjectHead: Codable, Equatable, Hashable, Identifiable, Se
     /// Left out by the daemon when no coordinator runs.
     public var coordinatorPane: String?
     public var alert: FactoryProjectAlert?
-    /// It runs, but no agent does and the alert lets none start. Left out otherwise, and by an older daemon.
+    /// It runs, but no agent works and the alert lets none start. Left out otherwise, and by an older daemon.
     public var blocked: Bool?
     @FactoryDefaultEmpty public var goalUndelivered: Bool
     /// The plan the goal came from; left out for any other goal, and by a daemon older than plans.

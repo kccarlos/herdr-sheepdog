@@ -163,20 +163,29 @@ func (s *Supervisor) Spaces(ctx context.Context) (SpacesView, error) {
 		}
 		out.Spaces = append(out.Spaces, sp)
 	}
+	data := herdr.RealDir(s.cfg.DataDir)
 	for _, d := range s.spawnDirsIn(snap, access) {
 		// A folder an agent runs in counts only when no space lists that agent
-		// (started with plain hc run), and only as a git repository: a shell
-		// may sit anywhere.
+		// (started with plain hc run), and only as the top of its git
+		// repository: a shell may sit anywhere. The factory's agents and
+		// worktrees are its own.
 		if taken[d.Path] || slices.ContainsFunc(snap.Panes, func(p herdr.PaneInfo) bool { return p.PaneID == d.Pane && p.WorkspaceID != "" }) {
 			continue
 		}
-		git := false
-		if access.OK(d.Path) {
-			_, git = herdr.GitInfo(d.Path)
-		}
-		if d.Pane != "" && !git {
+		if d.Pane != "" && (rows[d.Pane].Labels["sheepdog.project"] != "" || data != "" && inside(d.Path, data)) {
 			continue
 		}
+		g, git := herdr.GitCheckout{}, false
+		if access.OK(d.Path) {
+			g, git = herdr.GitInfo(d.Path)
+		}
+		if d.Pane != "" {
+			if !git || taken[g.Root] {
+				continue
+			}
+			d.Name, d.Path = filepath.Base(g.Root), g.Root
+		}
+		taken[d.Path] = true
 		out.Folders = append(out.Folders, Folder{Name: d.Name, Path: d.Path, Git: git})
 	}
 	out.NeedsAccess = access.Blocked()

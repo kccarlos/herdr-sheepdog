@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { webcrypto } from 'node:crypto';
-import { onThisComputer, parsePairing, isAppleMobile, deviceName, appLink, signedText, enroll, pastedLink, signIn, renewSession, classifyWsClose, MSG } from './pairing.js';
+import { onThisComputer, parsePairing, isAppleMobile, deviceName, appLink, signedText, enroll, homeText, pastedLink, signIn, renewSession, classifyWsClose, MSG } from './pairing.js';
 
 const hash = '#pair=1&d=DAEMONID&e=c0de&k=PIN&n=Studio+Mac+%26+co&u=100.101.102.103%3A7777&u=192.168.1.20%3A7777';
 
@@ -80,6 +80,8 @@ test('a used or expired code says so', async () => {
   const store = memStore();
   const r = await enroll(parsePairing(hash), { fetch: d.fetch, subtle: webcrypto.subtle, ua: '', touch: 0, ...store });
   assert.deepEqual(r, { ok: false, message: MSG.used });
+  assert.match(homeText(MSG.used), /used or has expired.*tap Copy for the Home Screen app.*paste the new link/); // a scan opens Safari
+  assert.equal(homeText(MSG.other), MSG.other);
   assert.equal(store.m.size, 0);
 });
 

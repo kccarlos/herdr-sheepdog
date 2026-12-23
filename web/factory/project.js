@@ -10,6 +10,7 @@ export const ST_DOT = Object.assign(Object.create(null), { running: 'working', s
 const NG_GO = Object.assign(Object.create(null), { running: 'Give it this goal', stopped: 'Start with this goal', finished: 'Reopen with this goal' });
 export const projectState = (pr) => pr?.state || (pr?.running ? 'running' : 'stopped');
 /** Something of it still runs: a finished project can have an agent at work. */
+export const stateWord = (pr) => (pr?.blocked ? "can't start" : projectState(pr));
 export const canStop = (pr) => projectState(pr) === 'running' || (projectState(pr) === 'finished' && Boolean(pr?.live));
 export const CK_CANT = "Can't run the start checks: sheepdog did not answer in time. Check that sheepdog is running, then check again.";
 export const EMPTY_CARD_HTML = `<section class="card" aria-label="No project"><h2>no project yet</h2><p class="muted">A project is one folder with a git repository and one goal. The coordinator plans the tasks, workers build them, reviewers check them, and you are asked only for decisions.</p><div class="ask-opts"><button type="button" class="ask-opt pri" data-new-project="1">${PLUS_ICO}New project</button></div></section>`;
@@ -94,7 +95,7 @@ export function renderProjectActionsHTML(project, ui = {}) {
   if (ui.error && (ui.checks || ui.mode !== 'newgoal')) extra += ` <p class="ask-err" role="alert">${ERR_ICO}<span>${esc(ui.error)}</span></p>`;
   if (Array.isArray(ui.checks) && ui.checks.length) extra += ' ' + renderChecksHTML(ui.checks, { noSummary: true, copied: ui.copied });
   if (ui.pairState?.pending?.kind === 'project' && ui.pairState.pending.project === project?.id) extra += ' ' + pairBoxHTML(ui.pairState, 'pair-code-pa');
-  return `<section class="proj-bar" aria-label="This project"><div class="pa-st"><span class="pill"><span class="dot ${ST_DOT[st] || 'idle'}" aria-hidden="true"></span>${esc(project?.blocked ? "can't start" : st)}</span>${note ? ` <span class="small muted">${note}</span>` : ''}</div>${project?.alert?.cause ? ` <p class="pa-warn" role="status">${ERR_ICO}<span>${esc(project.alert.cause)}${project.alert.fix ? `. To fix it: ${esc(project.alert.fix)}` : ''}</span></p>` : ''}${undelHTML} <div class="ask-opts">${btns}</div>${extra}</section>`;
+  return `<section class="proj-bar" aria-label="This project"><div class="pa-st"><span class="pill"><span class="dot ${ST_DOT[st] || 'idle'}" aria-hidden="true"></span>${esc(stateWord(project))}</span>${note ? ` <span class="small muted">${note}</span>` : ''}</div>${project?.alert?.cause ? ` <p class="pa-warn" role="status">${ERR_ICO}<span>${esc(project.alert.cause)}${project.alert.fix ? `. To fix it: ${esc(project.alert.fix)}` : ''}</span></p>` : ''}${undelHTML} <div class="ask-opts">${btns}</div>${extra}</section>`;
 }
 
 export function renderNewProjectHTML(rows, ui = {}) {

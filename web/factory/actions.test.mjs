@@ -932,4 +932,8 @@ test('a project in which no agent can start says so and why, not "running"', asy
   assert.match(html, />can(&#39;|')t start</);
   assert.match(html, /volume \/ is 95% full\. To fix it: free space on \//);
   assert.doesNotMatch(html, />running</);
+  const { renderOverviewHTML } = await import('./overview.js');
+  const card = renderOverviewHTML([mkProj({ blocked: true })], new Map());
+  assert.match(card, /aria-label="[^"]*can(&#39;|')t start/);
+  assert.match(card, />can(&#39;|')t start</);
 });

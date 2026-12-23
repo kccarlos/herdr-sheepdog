@@ -62,7 +62,7 @@ type ProjectHead struct {
 	Folder          string         `json:"folder,omitempty"`
 	CoordinatorPane string         `json:"coordinator_pane,omitempty"`
 	Alert           *ProjectAlert  `json:"alert,omitempty"`
-	Blocked         bool           `json:"blocked,omitempty"` // running, but no agent runs and Alert lets none start
+	Blocked         bool           `json:"blocked,omitempty"` // running, but no agent works and Alert lets none start
 	GoalUndelivered bool           `json:"goal_undelivered,omitempty"`
 }
 
@@ -212,7 +212,11 @@ func projectHeadOf(s flow.State) ProjectHead {
 		h.State = "finished"
 	} else if p.Started {
 		h.State = "running"
-		h.Blocked = flow.StoppingAlert(p.Alerts) != nil && !projectLive(s)
+		busy := s
+		if p.Run != nil && p.Run.State == flow.PhaseIdle {
+			busy.Project.RunID, busy.Project.Run = "", nil // an idle coordinator waits too
+		}
+		h.Blocked = (flow.StoppingAlert(p.Alerts) != nil || p.CoordSignOutHold()) && !projectLive(busy)
 	}
 	if currentCoordinator(p) {
 		h.CoordinatorPane = p.RunID

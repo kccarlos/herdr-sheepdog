@@ -7,7 +7,7 @@
 import { AEC_HINT, aecStatus, aecWarn, isMobile } from './aec.js';
 import { Handshake, clientReady, HANDSHAKE_TIMEOUT_MS } from './handshake.js';
 import { visibilityMessage, cardsEnabled, cardBodyHTML, cardLabel } from './cards.js';
-import { onThisComputer, parsePairing, isAppleMobile, appLink, enroll, pastedLink, signIn, renewSession, classifyWsClose, keyStore, MSG } from './pairing.js';
+import { onThisComputer, parsePairing, isAppleMobile, appLink, enroll, homeText, pastedLink, signIn, renewSession, classifyWsClose, keyStore, MSG } from './pairing.js';
 import { createWakeController, createPingTracker } from './wake.js';
 import { createApprovals, newIdempotencyKey, openQuestions, renderApprovalCardsHTML, pageTitle } from './approvals.js';
 import { createBuildReloader, takeReloadDraft } from './reload.js';
@@ -1164,7 +1164,7 @@ function authDeps() {
 // it has its own storage, and the camera opens Safari.
 function showAuthGate(title, text, paste = false) {
   $('auth-title').textContent = title;
-  $('auth-text').textContent = navigator.standalone && [MSG.pair, MSG.revoked].includes(text) ? MSG.home : text;
+  $('auth-text').textContent = navigator.standalone ? homeText(text) : text;
   $('auth-paste').hidden = !paste;
   $('auth-paste').onsubmit = (e) => {
     e.preventDefault();

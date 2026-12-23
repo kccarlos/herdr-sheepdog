@@ -24,6 +24,10 @@ export function pastedLink(text, daemonId) {
   return daemonId && p.daemonId !== daemonId ? { message: MSG.other } : { hash };
 }
 
+// homeText is text for an app on the iOS Home Screen: the camera opens Safari, so
+// there a scan alone does not help.
+export const homeText = (text) => ({ [MSG.pair]: MSG.home, [MSG.revoked]: MSG.home, [MSG.used]: MSG.homeUsed }[text] || text);
+
 // isAppleMobile reports an iPhone or iPad browser, where the page offers
 // the app first (an iPad in desktop mode reports a Mac with touch).
 export function isAppleMobile(ua, touchPoints) {
@@ -79,6 +83,7 @@ export const MSG = {
   used: 'This code was already used or has expired. Open the setup page on your computer and scan the new code.',
   pair: 'Show the pairing code on your computer (its setup page, or sheepdog pair) and scan it with this device\'s camera.',
   home: 'This app keeps its own pairing. Scan the pairing code with the camera, tap Copy for the Home Screen app, then come back and paste the link here.',
+  homeUsed: 'This link was already used or has expired. Scan a new code with the camera, tap Copy for the Home Screen app, then paste the new link here.',
   notLink: 'That is not a pairing link. Show a new code on your computer and copy its link.',
   other: 'That link is for another computer.',
   copied: 'Now open Sheepdog on the Home Screen and paste the link there.',

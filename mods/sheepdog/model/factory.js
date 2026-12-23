@@ -104,6 +104,7 @@ export function boardDue(data, id, app, now) {
 // The line under "no tasks yet". A project from a plan (head.plan) already has the owner's start.
 export function emptyNote(head) {
   if (head.state !== "running") return "The coordinator has not planned this project yet.";
+  if (head.blocked) return "It goes on by itself when this is solved.";
   return head.plan ? "The coordinator plans from your plan. You do not need to say start." : "The coordinator plans when you say start.";
 }
 
