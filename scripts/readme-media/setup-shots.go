@@ -175,6 +175,7 @@ func main() {
 			if v, ok := st["voice"].(map[string]any); ok {
 				delete(v, "problem")
 			}
+			st["alerts"] = []any{}
 			body, _ = json.Marshal(st)
 		}
 		switch {
