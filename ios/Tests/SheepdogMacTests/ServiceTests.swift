@@ -182,7 +182,7 @@ final class StatusItemControllerTests: XCTestCase {
 
     func testTheMenuLayoutAndWhatIsDisabledWithTheDaemonDown() {
         let rows = StatusItemController.rows(for: MenuBarState(state: nil), loginItemEnabled: true)
-        XCTAssertEqual(rows.first, .status("Sheepdog isn't running"))
+        XCTAssertEqual(Array(rows.prefix(3)), [.status("Sheepdog is not reachable"), .status("In Terminal, run “sheepdog start”"), .status("If that fails, run “sheepdog doctor”")])
         let items = items(rows)
         XCTAssertEqual(items.map(\.title), ["Open panel", "Pair browser…", "Talk", "Mute", "Stop", "Use here", "⌥ Space", "⌃ Space", "⌃⌥ Space", "Launch at login", "Quit Sheepdog"])
         XCTAssertEqual(items.map(\.enabled), [true, false, false, false, false, false, true, true, true, true, true])

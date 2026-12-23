@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const read = (f) => readFileSync(new URL(f, import.meta.url), 'utf8');
-let focused = '';
+let focused = '', scrolled = '';
 class El {
   constructor(tag, id = '', cls = '') { Object.assign(this, { tag, id, value: '', kids: [], dataset: {}, style: {}, on: {}, classes: new Set(cls.split(' ')) }); }
   get classList() { const c = this.classes; return { contains: (n) => c.has(n), add: (n) => c.add(n), remove: (n) => c.delete(n), toggle: (n, on) => (on ? c.add(n) : c.delete(n)) }; }
@@ -21,6 +21,7 @@ class El {
   contains(el) { return this.all().includes(el); }
   querySelectorAll(sel) { return this.all().filter((k) => sel.split(', ').some((s) => (s[0] === '.' ? k.classes.has(s.slice(1)) : s === 'input[id]' ? k.tag === 'input' && k.id : k.tag === s))); }
   focus() { focused = this.id; document.activeElement = this; }
+  scrollIntoView() { scrolled = this.id; }
   click() { if (!this.disabled) this.dispatchEvent(new Event('click')); }
   setAttribute(name, v) { this[name] = v; }
   set innerHTML(html) { this.html = html; build(html, this); }
@@ -616,6 +617,7 @@ test('Assistants: with more than one offered the person chooses first; each has 
   assert.deepEqual([steps(), els['assistants-what'].textContent, els['assistants-again'].textContent, hidden('assistants-item-grok')], ['on', '', 'Connect another', true]);
   await press('assistants-again');
   assert.deepEqual([steps(), hidden('assistants-pick'), hidden('assistants-replaces'), words()], ['ask', false, true, 'Grok'], 'not the first that is missing');
+  assert.deepEqual([focused, scrolled], ['assistants-is-grok', 'assistants-pick'], 'the choice is out of sight, and Continue would take it');
   list(undefined, 'claude', 'grok'); // on another device
   await refresh();
   assert.deepEqual([words(), hidden('assistants-replaces')], ['Grok', false], 'the choice changed by itself');
@@ -650,6 +652,36 @@ test('Assistants: with more than one offered the person chooses first; each has 
   await press('assistants-off-grok');
   assert.match(question, /^Disconnect Grok from/);
   assert.deepEqual([steps(), els['assistants-msg'].textContent, focused, asked.filter((p) => /assistants\/\w+1$/.test(p)).at(-1)], ['on', 'Disconnected.', 'assistants-copy', '/api/assistants/grok1']);
+});
+
+test('Assistants: ChatGPT Dots gets an address to copy, Gemini a link that fills its form, each with its own steps', async () => {
+  const { mountAssistants } = await import('../static/assistants.js');
+  const saved = { ...els }, el = new El('div');
+  const state = { computer: 'Studio', host: 'g.test', offers: ['chatgpt', 'gemini'], connections: [] };
+  const flow = mountAssistants(el, { fetch: async (path) => ({ status: 200, json: async () => (path.endsWith('/open') ? { link: 'https://g.test/start/k/two' } : state) }) });
+  await flow.load();
+  assert.match(flow.row().what, /^Add Sheepdog to ChatGPT Dots or Gemini\./);
+  for (const [id, app] of [['chatgpt', true], ['gemini', false]]) {
+    state.request = { assistant: id, opened_at: id };
+    flow.reset();
+    els['assistants-is-' + id].dispatchEvent(new Event('change'));
+    els['assistants-go'].dispatchEvent(new Event('click'));
+    await settle();
+    const shown = ['chatgpt', 'gemini'].filter((x) => el.querySelectorAll('.for-' + x).some((li) => !li.classes.has('hidden')));
+    assert.deepEqual([shown, !hidden('assistants-app'), els['assistants-msg'].textContent], [[id], app, 'Waiting for you to press Allow…']);
+    state.connections = [{ id: id + '1', assistant: id, since: '2026-12-23T10:42:00Z' }];
+    await flow.load();
+    const left = () => /press Connect once more/.test(els['assistants-after'].textContent);
+    assert.deepEqual([hidden('assistants-on'), left(), els['assistants-first'].textContent], [false, id === 'gemini', id === 'gemini' ? 'Gemini' : 'ChatGPT'], 'what is left to do in Gemini');
+    els['assistants-copy'].dispatchEvent(new Event('click'));
+    await settle();
+    assert.deepEqual([els['assistants-msg'].textContent !== '', left()], [true, id === 'gemini'], 'Copy took the last step away');
+    await flow.load();
+    assert.equal(left(), id === 'gemini', 'the next refresh took the last step away');
+    state.connections = [];
+    await flow.load();
+  }
+  Object.assign(els, saved);
 });
 
 test('Assistants: once connected, the plan to try names a folder of this computer', async () => {

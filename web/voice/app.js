@@ -7,7 +7,7 @@
 import { AEC_HINT, aecStatus, aecWarn, isMobile } from './aec.js';
 import { Handshake, clientReady, HANDSHAKE_TIMEOUT_MS } from './handshake.js';
 import { visibilityMessage, cardsEnabled, cardBodyHTML, cardLabel } from './cards.js';
-import { onThisComputer, parsePairing, isAppleMobile, appLink, enroll, homeText, pastedLink, signIn, renewSession, classifyWsClose, keyStore, MSG } from './pairing.js';
+import { onThisComputer, parsePairing, isAppleMobile, appLink, homeText, pastedLink, pairHere, signIn, renewSession, classifyWsClose, keyStore, MSG } from './pairing.js';
 import { createWakeController, createPingTracker } from './wake.js';
 import { createApprovals, newIdempotencyKey, openQuestions, renderApprovalCardsHTML, pageTitle } from './approvals.js';
 import { createBuildReloader, takeReloadDraft } from './reload.js';
@@ -1238,11 +1238,11 @@ async function authGate() {
       $('auth-choice').classList.remove('hidden');
       $('auth-browser').addEventListener('click', async () => {
         $('auth-choice').classList.add('hidden');
-        await pairHere(pairing, deps, gate);
+        await pairHere(pairing, deps, gate, $);
       });
       return gate('Pair with ' + (pairing.name || 'this computer'), 'Open this code in the Sheepdog app, or use sheepdog in this browser.');
     }
-    return pairHere(pairing, deps, gate);
+    return pairHere(pairing, deps, gate, $);
   }
   let res;
   try {
@@ -1264,19 +1264,6 @@ async function authGate() {
     if (s.reason === 'device_revoked' || s.reason === 'unknown_device') return gate('Scan the pairing code again', MSG.revoked, true);
   }
   return gate('Pair this browser', MSG.pair, true);
-}
-
-// pairHere enrolls this browser and signs it in, then says so: Start loads
-// the page, which is signed in now.
-async function pairHere(pairing, deps, gate) {
-  gate('Pairing…', 'Making this browser\'s key.');
-  const r = await enroll(pairing, deps).catch((e) => ({ ok: false, message: String(e && e.message || e) }));
-  if (!r.ok) return gate('Could not pair', r.message, true);
-  const s = await signIn(r.daemonId, deps).catch(() => ({ ok: false }));
-  if (!s.ok) return gate('Could not sign in', 'Paired, but the computer refused the sign-in. Reload the page to try again.');
-  $('auth-start').classList.remove('hidden');
-  $('auth-start').addEventListener('click', () => location.reload());
-  return gate('Connected to ' + (pairing.name || 'this computer'), 'This browser is paired.');
 }
 
 // ---------------------------------------------------------------- approvals, state & reload

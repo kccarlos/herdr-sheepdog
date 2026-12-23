@@ -9,7 +9,11 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptrace"
 	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/config"
 )
@@ -30,15 +34,62 @@ var errAddress = errors.New("push.relay.url is not a valid address")
 type relayClient struct {
 	base   string // no trailing slash
 	client *http.Client
+	second *secondAddress // nil for a person's own relay
 }
 
-// relayAnswer is a relay's JSON answer: a relay token, or an error and
-// APNs' reason.
+// secondAddress remembers that the shared relay is reached at its fallback address for now.
+type secondAddress struct {
+	now   func() time.Time
+	mu    sync.Mutex
+	until time.Time
+}
+
+// secondAddressFor is how long the fallback stays the first choice, so that not
+// every notification waits for the default address to fail.
+const secondAddressFor = time.Hour
+
+func newRelayClient(base string, client *http.Client, now func() time.Time) relayClient {
+	c := relayClient{base: strings.TrimRight(base, "/"), client: client}
+	if c.base == config.DefaultRelayURL {
+		c.second = &secondAddress{now: now}
+	}
+	return c
+}
+
+// order is the shared relay's addresses, the one to try first in front.
+func (s *secondAddress) order() [2]string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.now().Before(s.until) {
+		return [2]string{config.SharedRelayFallbackURL, config.DefaultRelayURL}
+	}
+	return [2]string{config.DefaultRelayURL, config.SharedRelayFallbackURL}
+}
+
+// prefer puts address in front from now on.
+func (s *secondAddress) prefer(address string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.until = time.Time{}
+	if address == config.SharedRelayFallbackURL {
+		s.until = s.now().Add(secondAddressFor)
+	}
+}
+
+// relayAnswer is a relay's JSON answer: a relay token, its health, or an
+// error and APNs' reason.
 type relayAnswer struct {
 	RelayToken string `json:"relay_token"`
+	OK         bool   `json:"ok"`
+	Version    string `json:"version"`
 	Error      string `json:"error"`
 	Reason     string `json:"reason"`
 	Status     int    `json:"status"`
+}
+
+// fromRelay reports whether a relay wrote the answer, not a filter or a proxy.
+func (a relayAnswer) fromRelay() bool {
+	return a.OK || a.Version != "" || a.Error != "" || a.RelayToken != ""
 }
 
 // relayError is a relay answer other than 200.
@@ -51,27 +102,75 @@ func (e *relayError) Error() string {
 	return fmt.Sprintf("relay: HTTP %d: %s", e.status, e.reason)
 }
 
-// do posts body to path and decodes the answer; a non-200 answer is a
-// *relayError.
-func (c relayClient) do(ctx context.Context, path string, body any) (relayAnswer, error) {
-	var a relayAnswer
-	b, err := json.Marshal(body)
-	if err != nil {
-		return a, err
+// call makes one request and returns the answer, its HTTP status and the address
+// that gave it. The shared relay has two addresses: when no relay answers at
+// one, the request goes to the other. A request that may have reached the relay
+// is not made again (two notifications for one event), unless repeatable; only
+// the next one goes to the other address.
+func (c relayClient) call(ctx context.Context, method, path string, body []byte, repeatable bool) (relayAnswer, int, string, error) {
+	if c.second == nil {
+		a, status, _, err := c.try(ctx, method, c.base+path, body)
+		return a, status, c.base, err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.base+path, bytes.NewReader(b))
+	var first error
+	order := c.second.order()
+	for i, base := range order {
+		a, status, maybeTaken, err := c.try(ctx, method, base+path, body)
+		if err == nil && a.fromRelay() {
+			if i > 0 {
+				c.second.prefer(base)
+			}
+			return a, status, base, nil
+		}
+		if err == nil {
+			err = fmt.Errorf("%s: HTTP %d, not a sheepdog relay", base, status)
+		}
+		if first == nil {
+			first = err
+		}
+		if maybeTaken && !repeatable {
+			if i == 0 && ctx.Err() == nil {
+				c.second.prefer(order[1])
+			}
+			return a, status, base, err
+		}
+	}
+	return relayAnswer{}, 0, c.base, first
+}
+
+// try makes one request to one address. maybeTaken: the request went out and
+// what came back does not say that the relay never had it (no whole answer, or
+// a 5xx, which a proxy also gives for an answer it lost).
+func (c relayClient) try(ctx context.Context, method, address string, body []byte) (a relayAnswer, status int, maybeTaken bool, err error) {
+	var sent atomic.Bool
+	ctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{GotConn: func(httptrace.GotConnInfo) { sent.Store(true) }})
+	req, err := http.NewRequestWithContext(ctx, method, address, bytes.NewReader(body))
 	if err != nil {
-		return a, errAddress
+		return a, 0, false, errAddress
 	}
 	req.Header.Set("content-type", "application/json")
 	resp, err := c.client.Do(req)
 	if err != nil {
-		return a, errors.New("relay: " + config.HideLogin(err.Error()))
+		return a, 0, sent.Load(), errors.New(config.HideLogin(err.Error()))
 	}
 	defer func() { _ = resp.Body.Close() }()
-	rb, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+	rb, rerr := io.ReadAll(io.LimitReader(resp.Body, 4096))
 	_ = json.Unmarshal(rb, &a)
-	if resp.StatusCode != http.StatusOK {
+	return a, resp.StatusCode, rerr != nil || resp.StatusCode >= 500, nil
+}
+
+// do posts body to path and decodes the answer; a relay's non-200 answer is a
+// *relayError.
+func (c relayClient) do(ctx context.Context, path string, body any) (relayAnswer, error) {
+	b, err := json.Marshal(body)
+	if err != nil {
+		return relayAnswer{}, err
+	}
+	a, status, _, err := c.call(ctx, http.MethodPost, path, b, path == "/v1/register")
+	if err != nil {
+		return a, fmt.Errorf("relay: %w", err)
+	}
+	if status != http.StatusOK {
 		reason := a.Reason
 		if reason == "" {
 			reason = a.Error
@@ -79,7 +178,7 @@ func (c relayClient) do(ctx context.Context, path string, body any) (relayAnswer
 		if a.Status != 0 {
 			reason = fmt.Sprintf("%s (APNs %d)", reason, a.Status)
 		}
-		return a, &relayError{status: resp.StatusCode, reason: reason}
+		return a, &relayError{status: status, reason: reason}
 	}
 	return a, nil
 }
@@ -143,33 +242,22 @@ func relayKind(k string) string {
 	return k
 }
 
-// Health asks a relay's GET /v1/health (sheepdog doctor): nil when it
-// answers ok, else why not.
-func Health(ctx context.Context, client *http.Client, base string) (string, error) {
-	base = strings.TrimRight(base, "/")
+// Health asks a relay's GET /v1/health (sheepdog doctor): its version and the
+// address that answered, or why it is not well.
+func Health(ctx context.Context, client *http.Client, base string) (version, address string, err error) {
 	if strings.Contains(base, relayPlaceholder) {
-		return "", errors.New("the shared relay is not deployed yet (push.relay.url is a placeholder)")
+		return "", base, errors.New("the shared relay is not deployed yet (push.relay.url is a placeholder)")
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+"/v1/health", nil)
-	if err != nil {
-		return "", errAddress
+	a, status, address, err := newRelayClient(base, client, time.Now).call(ctx, http.MethodGet, "/v1/health", nil, true)
+	switch {
+	case err != nil:
+		return "", address, err
+	case status != http.StatusOK || !a.fromRelay():
+		return "", address, fmt.Errorf("HTTP %d, not a sheepdog relay", status)
+	case !a.OK:
+		return a.Version, address, errors.New("the relay answers but is missing its Apple key or secret")
 	}
-	resp, err := client.Do(req)
-	if err != nil {
-		return "", errors.New(config.HideLogin(err.Error()))
-	}
-	defer func() { _ = resp.Body.Close() }()
-	var h struct {
-		OK      bool   `json:"ok"`
-		Version string `json:"version"`
-	}
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 4096)).Decode(&h); err != nil || resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("HTTP %d, not a sheepdog relay", resp.StatusCode)
-	}
-	if !h.OK {
-		return h.Version, errors.New("the relay answers but is missing its Apple key or secret")
-	}
-	return h.Version, nil
+	return a.Version, address, nil
 }
 
 // sendRelay seals n with each device's content key and posts it through

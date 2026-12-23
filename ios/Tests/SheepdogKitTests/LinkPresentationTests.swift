@@ -97,7 +97,7 @@ final class LinkPresentationTests: XCTestCase {
         let p = present(offline())
         XCTAssertEqual(p.chip, "Offline")
         XCTAssertEqual(p.tint, .red)
-        XCTAssertEqual(p.inline, LinkPresentation.Inline(message: "Can't reach your computer. Last seen 9:12. Is it awake, and is this phone on a network that reaches it?", actions: [.tryNow]))
+        XCTAssertEqual(p.inline, LinkPresentation.Inline(message: "Can't reach your computer. Last seen 9:12. Is it awake with sheepdog running (`sheepdog status`), and is this phone on a network that reaches it?", actions: [.tryNow]))
         XCTAssertEqual(p.data, .dimmed(asOf: "9:12"))
         XCTAssertEqual(p.answers, .disabled("Reconnect to answer"))
         XCTAssertEqual(p.composer, .disabled("Reconnect to send"))
@@ -109,7 +109,7 @@ final class LinkPresentationTests: XCTestCase {
         d.send(.demandChanged(LinkDemand()))
         d.fail(lan)
         d.fire(.quiet)
-        XCTAssertEqual(present(d).inline?.message, "Can't reach your computer. Is it awake, and is this phone on a network that reaches it?")
+        XCTAssertEqual(present(d).inline?.message, "Can't reach your computer. Is it awake with sheepdog running (`sheepdog status`), and is this phone on a network that reaches it?")
         XCTAssertEqual(present(d).data, .dimmed(asOf: nil))
     }
 

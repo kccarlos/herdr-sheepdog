@@ -2009,6 +2009,34 @@ test('Safari copies the link it was opened with, for the Home Screen app; that a
   assert.equal(enrolled(), true);
 });
 
+test('a second pairing link in a paired browser says so, and makes no second device', async (t) => {
+  const page = await boot(t, HERE, { questions: 0, hash: '#pair=1&d=D1&n=Studio&e=c0de' });
+  const title = () => page.els['auth-title']?.textContent;
+  await page.until(() => title() === 'Already paired' || title() === 'Could not pair');
+  assert.match(page.els['auth-text'].textContent, /already paired with Studio\. .*run sheepdog pair --browser here/);
+  assert.equal(page.calls.includes('/api/devices/enroll'), false);
+});
+
+test('a browser the computer removed enrolls again with a new pairing link', async (t) => {
+  const page = await boot(t, HERE, { questions: 0, hash: '#pair=1&d=D1&n=Studio&e=c0de', refuses: true }); // a saved key, and device_revoked for it
+  await page.until(() => ['Already paired', 'Could not pair'].includes(page.els['auth-title']?.textContent));
+  assert.equal(page.calls.includes('/api/devices/enroll'), true);
+});
+
+test("Files and Changes of an agent name its computer only once a second computer is known", async (t) => {
+  const page = await agentPage(t);
+  page.state.host = 'Studio';
+  const where = async (tab) => { page.click({ tab }); await page.settled(); return page.els['agent-where'].textContent; };
+  for (const tab of ['files', 'changes']) assert.doesNotMatch(await where(tab), /Studio/, tab); // one computer
+  page.net.agents[1].computer = 'Work Mac';
+  page.look();
+  await page.settled();
+  for (const tab of ['files', 'changes']) assert.match(await where(tab), /^Studio/, tab);
+  assert.doesNotMatch(await where('latest'), /Studio/);
+  page.open('m:docs');
+  for (const tab of ['files', 'changes']) assert.match(await where(tab), /^Work Mac/, tab);
+});
+
 // Something in the list, and plain words that a click left the keyboard on.
 const inList = { tagName: 'BUTTON', closest: (s) => (s.includes('#rest') ? {} : null) };
 const plain = { tagName: 'BODY', closest: () => null };

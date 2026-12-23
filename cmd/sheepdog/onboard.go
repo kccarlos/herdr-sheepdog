@@ -123,7 +123,7 @@ func runDoctor(ctx context.Context, args []string, stdout, stderr io.Writer) int
 	environment := onboard.Detect(cfg, probe, herdrsheepdog.Panel)
 	svcInstalled, svcPATH := installedServicePATH()
 	results = append(results, onboard.Doctor(ctx, cfg, onboard.DoctorOptions{
-		Endpoints: onboardEndpoints(), Probe: !*noProbe, VoiceLive: true, ConfigPath: cfgPath, EnvPath: envPath,
+		Endpoints: onboardEndpoints(), Probe: !*noProbe, VoiceLive: true, SharedGateway: true, ConfigPath: cfgPath, EnvPath: envPath,
 		Environment: &environment, Home: probe.Home, TailscaleFunnel: onboardTailscaleFunnel(),
 		HerdrAppHomeEnv: os.Getenv("HERDR_APP_HOME"), HCSessionEnv: os.Getenv("HC_SESSION"),
 		ServiceInstalled: svcInstalled, ServicePATH: svcPATH, Linger: onboard.SystemLinger,

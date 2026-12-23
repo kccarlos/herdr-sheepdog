@@ -39,6 +39,10 @@ is selected on a first run. **Custom** lets you pick the voice and the
 orchestrator yourself, and says what they cost. A key you saved shows as
 "saved", with **Replace**; a new key keeps the model you had.
 
+<p align="center">
+  <img src="../assets/docs/models-web.webp" alt="Choosing models on the setup page: four choices, with Claude Sonnet 5.6 open and its two keys saved" width="560">
+</p>
+
 For daily use we recommend two orchestrators equally, **DeepSeek** and
 **Claude Sonnet 5.6**. Both keep Gemini Live as the voice. A third way keeps
 one key: turn on billing for your Gemini key.
@@ -293,3 +297,7 @@ Check each provider's own terms; what a free Gemini key means for your data is i
   `voice.openai.model`, `voice.openai.voice`, `brain.provider` and `brain.model` in
   [config.md](config.md), keys in `~/.config/sheepdog/.env`.
   `sheepdog config show` prints the effective config with keys redacted.
+
+<p align="center">
+  <img src="../assets/docs/models-iphone.webp" alt="Settings, Models in the iPhone app: the voice, its model and the orchestrator" width="240"><br><sub>Switching models in the app.</sub>
+</p>

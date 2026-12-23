@@ -161,6 +161,7 @@ func TestReportIncludesServicePATHAndEnvOverrideChecks(t *testing.T) {
 	}
 	t.Setenv("HOME", home)
 	t.Setenv("HC_SESSION", "custom-session")
+	t.Setenv("SHEEPDOG_ASSISTANTS_GATEWAY_URL", "") // else doctor asks the real one
 
 	old := onboardEndpoints
 	onboardEndpoints = func() onboard.Endpoints {

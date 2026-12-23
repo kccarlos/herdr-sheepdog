@@ -3,7 +3,7 @@
 Every file Sheepdog keeps, what it holds and for how long.
 
 Everything is under two directories (and `data_dir` moves the second).
-Nothing is sent anywhere except to the model providers you configured.
+What leaves this computer, and for whom: [privacy.md](privacy.md#what-goes-to-which-provider).
 
 | Path | What it holds | Kept |
 |---|---|---|
@@ -25,7 +25,7 @@ Nothing is sent anywhere except to the model providers you configured.
 | `~/.local/share/sheepdog/logs/stdio.log` | What a background daemon printed outside its log: an error before the log opened, or a crash. Normally empty. | Until `sheepdog data clear --all`. |
 | `~/.local/share/sheepdog/env-file.json` | The path of the env file the last daemon loaded its keys from, and whether it had them. A path only, no value. | Until you delete it. |
 | `~/.local/share/sheepdog/tls/` | This computer's id for the apps (`daemon_id`, 16 random bytes), its TLS key and self-signed certificate (`key.pem`, `cert.pem`; during a renewal also `next_key.pem`, `next_cert.pem`), and when `web.tailscale_https = true` the cached Tailscale certificate and key (`tsnet.crt`, `tsnet.key`). Directory 0700, files 0600. No personal data. | Until you delete it; Reset pairing replaces the self-signed key and certificate. |
-| `~/.local/share/sheepdog/assistants.json`, `tls/gateway_key` | Only with `assistants.gateway_url`: the AI personal assistants you connected (a name, an id and since when) and the open sign-in, and the key that proves this computer to the gateway (both mode 0600). | Until you delete them. |
+| `~/.local/share/sheepdog/assistants.json`, `tls/gateway_key` | The AI personal assistants you connected (a name, an id and since when) and the open sign-in, and the key that proves this computer to the gateway (both mode 0600). The key is made at the first start and never leaves this computer. With `assistants.gateway_url = ""` Sheepdog makes neither. | Until you delete them. |
 | `~/.local/share/sheepdog/assistant-invite-ended` | Empty. It exists once you answered the web app's invitation to connect Claude Code or an AI personal assistant, so that you are not invited again. | Until you delete it. |
 | `~/.local/share/sheepdog/browser-code` | A one-time code `sheepdog pair` made for a browser on this computer (mode 0600). | Until it is used; it stops working after 5 minutes. |
 | `~/.local/share/sheepdog/devices.json` | The paired phones and browsers: a name, a kind, each one's public key, when it paired and was last seen, and whether it was revoked (mode 0600). No secret: the private keys stay on the devices. | Until you delete it. |
