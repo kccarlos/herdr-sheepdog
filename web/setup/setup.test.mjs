@@ -126,7 +126,7 @@ test('a key with a warning is not called accepted', async () => {
 });
 
 const page = () => ['back', 'title-bad'].filter((id) => !hidden(id) && els[id].textContent !== '').concat(['models', 'phone', 'assistants'].filter((n) => els['row-' + n].classes.has('on')), els.title.textContent);
-els.back.textContent = 'All settings';
+for (const [id, text] of [['back', 'All settings'], ['h-models', 'Models'], ['h-phone', 'Phone']]) els[id].textContent = text; // the stand-in DOM keeps no text of the page
 
 test('one flow has the page for itself; All settings, Back and a save bring the list back, with the focus on its row', async () => {
   assert.deepEqual([page(), els.main.classes.has('one')], [['Sheepdog is running'], false]);
@@ -572,6 +572,7 @@ test('Assistants: consent, link, connected, and Disconnect; a refresh changes no
   assert.deepEqual([els['assistants-note'].textContent, els['assistants-show'].textContent, els['assistants-what'].textContent], [next, 'Continue', '']);
   await press('assistants-show');
   assert.deepEqual([steps(), els['assistants-open'].href, hidden('assistants-step-open'), els['assistants-note'].textContent], ['link', link, false, '']);
+  els['assistants-open'].focus();
   for (const [cls, want] of [['computer', 'Studio'], ['address', 'https://gateway.test/c/']]) assert.deepEqual([...new Set(els['claude-web'].querySelectorAll('.a-' + cls).map((e) => e.textContent))], [want]);
   assert.equal(hidden('assistants-app'), true);
   list({ opened_at: 'now', ended: 'declined' });
