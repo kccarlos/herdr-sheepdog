@@ -73,7 +73,7 @@ function noAgents(app, host, local) {
   const v = app.voice || {};
   if (app.herdr === 'socket' && !app.herdr_backends?.length) return hero('herdr is not running', `Your agents run in herdr. Install it or start it on ${esc(host)}.`, `<a class="pill2" href="${HERDR_DOC}" target="_blank" rel="noopener">Get herdr</a>`);
   if (v.mode !== 'off' && (v.setup_needed || v.problem)) return hero(v.setup_needed ? 'The voice has no key' : 'The voice is not connected', local ? 'Setup shows what it needs.' : `Open Setup on ${esc(host)}. It shows what the voice needs.`, local ? '<a class="pill2" href="/setup" target="_blank" rel="noopener">Open Setup</a>' : '');
-  return hero('No agents yet', 'Say or type what you want done, and in which folder. Sheepdog starts an agent for it.');
+  return hero('No agents yet', 'Say or type what you want done, and in which folder. Sheepdog starts an agent for it.', '<button class="pill2" data-space="agent">Start an agent</button>');
 }
 
 /** Now, below the questions: the conversation, then the agents by group. */

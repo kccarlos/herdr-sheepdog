@@ -34,6 +34,8 @@ jobs:
           node-version: "22"
           cache: npm
           cache-dependency-path: relay/package-lock.json
+      # Every released daemon calls the workers.dev address (wrangler.toml).
+      - run: sed '/^\[/,$d' wrangler.toml | grep -qx 'workers_dev = true' || { echo "::error::relay/wrangler.toml needs workers_dev = true"; exit 1; }
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
@@ -74,4 +76,7 @@ jobs:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           workingDirectory: relay
-          command: deploy
+          # RELAY_DOMAIN: the relay's own domain, next to workers.dev; unset, none
+          # (relay/README.md, "The shared relay's addresses"). Not in
+          # wrangler.toml, which people who host their own relay deploy too.
+          command: deploy ${{ vars.RELAY_DOMAIN && format('--domain {0}', vars.RELAY_DOMAIN) || '' }}

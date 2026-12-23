@@ -28,7 +28,10 @@ func (s *Server) agentActions(w http.ResponseWriter) (AgentActions, bool) {
 
 // actionStatus maps an action's error to its HTTP status.
 func actionStatus(err error) int {
+	var re *supervisor.ReasonError
 	switch {
+	case errors.As(err, &re) && re.Reason == supervisor.ReasonOpenWorktrees:
+		return http.StatusConflict
 	case errors.Is(err, supervisor.ErrUserAction):
 		return http.StatusBadRequest
 	case errors.Is(err, supervisor.ErrNoSuchSpace), errors.Is(err, supervisor.ErrNoSuchCommand):

@@ -1393,7 +1393,10 @@ close or removal refused while an agent there is busy, or a dirty
 worktree). A **space** is a herdr workspace: a folder with its agents and
 shells. Each action is logged as `web.space_action {action, space}` and
 `supervisor.space_*` / `supervisor.worktree_*` / `supervisor.wrapup_*`,
-and told to the orchestrator in one line.
+and told to the orchestrator in one line. A `409` says which it is in
+`reason`: `busy`, `dirty` (only this one is answered with `force`) or
+`open_worktrees` (herdr closes a repository's main space only after the
+spaces of its worktrees; `error` names them).
 
 **`needs_access`** (always present, `[]` when nothing is blocked) lists the
 folders the daemon could not read, so `GET /api/spaces` answers within a

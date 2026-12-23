@@ -36,7 +36,7 @@ export async function homeIcon() {
   file.readAsDataURL(png);
 }
 
-export function createUI({ state, approvals, openCard, say, loadOlder, retry, plans, read, act, note, showError, factory, settings, files }) {
+export function createUI({ state, approvals, openCard, say, loadOlder, retry, plans, read, act, note, showError, factory, settings, files, spaces }) {
   const wide = window.matchMedia?.('(min-width: 720px)') || { matches: false };
   let picked = ''; // the question on the screen stays there until the user turns to another
   let shown = null; // that question, while its options can be pressed
@@ -64,11 +64,11 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry, pl
     const from = location.hash.slice(1) || 'now', trail = history.state?.trail || [];
     if (from !== to) {
       const [a, b] = [from, to].map((x) => x.split('/'));
-      const push = from === 'now' || (a[0] === b[0] && (a[1] ?? b[1]) === b[1] && (a.length < b.length || (b[2] === 'file' && a[2] !== 'file'))); // deeper into the same, or from its changes to the file
+      const push = from === 'now' || (a[0] === 'spaces' && b[0] === 'agent') || (a[0] === b[0] && (a[1] ?? b[1]) === b[1] && (a.length < b.length || (b[2] === 'file' && a[2] !== 'file'))); // deeper into the same, from a space to its agent, or from the changes to the file
       const was = trail.findIndex((x) => x === to || x.startsWith(to + '/'));
       if (was < 0) keep(to, push ? [...trail, from] : trail, push);
-      else { // back to where it was opened, or, when only what is below it was, to take that place
-        if (trail[was] !== to) instead = to;
+      else { // back to where it was opened, or to what is below it, whose place it takes. After Forward the trail can name another page than the browser has there.
+        instead = to;
         history.go(was - trail.length);
       }
     }
@@ -78,9 +78,10 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry, pl
   function show(to = location.hash.slice(1) || 'now') {
     const box = () => ({ now: !wide.matches && $('rest').parentElement, factory: $('factory-body'), agent: $(files.part() ? 'agent-files' : 'agent-latest') })[view];
     if (/^(now|factory)$|\/(changes|files)\b/.test(page) && box()) places[page] = box().scrollTop;
-    view = /^factory(\/|$)/.test(to) ? 'factory' : to.startsWith('agent/') ? 'agent' : /^(chat|settings)$/.test(to) ? to : 'now';
+    view = /^(factory|spaces)(\/|$)/.test(to) ? to.split('/')[0] : to.startsWith('agent/') ? 'agent' : /^(chat|settings)$/.test(to) ? to : 'now';
     factory.open(view === 'factory' ? decoded(to.slice(8)) : null);
     settings.open(view === 'settings');
+    spaces.open(view === 'spaces' ? decoded(to.slice(7)) : null);
     const [pane = '', part, ...where] = view === 'agent' ? to.slice(6).split('/').map(decoded) : [];
     agent.open(pane, part, where.join('/'));
     if (aim !== agent.id()) {
@@ -224,6 +225,7 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry, pl
     });
     factory.paint();
     settings.paint();
+    spaces.paint();
     if (view === 'agent') agent.paint();
     if (fresh) plans()?.drawn();
     paintLink();
@@ -241,7 +243,7 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry, pl
     $('offline-seen').textContent = state.seenAt ? `What you saw at ${clock(state.seenAt)}:` : '';
     $('rest').classList.toggle('stale', state.offline);
     const n = openQuestions(state.appState).length;
-    for (const id of ['back', 'agent-back', 'factory-back', 'settings-back']) {
+    for (const id of ['back', 'agent-back', 'factory-back', 'settings-back', 'spaces-back']) {
       $(id + '-n').textContent = n || '';
       $(id).setAttribute('aria-label', n ? `Back, ${n === 1 ? '1 question waits' : n + ' questions wait'}` : 'Back');
     }
@@ -301,13 +303,13 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry, pl
     lifting = setTimeout(() => { down = false; if (late) { late = false; paint(); } }, ms);
   }
   $('app-main').addEventListener('pointerdown', (e) => {
-    down = Boolean(e.target.closest('#approvals, #rest, #msgs, #factory-body, #settings-body, #agent-latest, #agent-files'));
+    down = Boolean(e.target.closest('#approvals, #rest, #msgs, #factory-body, #settings-body, #spaces-body, #agent-latest, #agent-files'));
     lift(down ? HELD_MS : LIFT_MS);
   });
   window.addEventListener('click', () => { down = false; }, true);
   for (const type of ['pointerup', 'pointercancel', 'contextmenu']) window.addEventListener(type, () => lift(LIFT_MS)); // a menu can take the pointerup
   window.addEventListener('popstate', () => {
-    if (instead) keep(instead, history.state?.trail || []);
+    if (instead && instead !== (location.hash.slice(1) || 'now')) keep(instead, history.state?.trail || []);
     instead = '';
     show();
   });
@@ -333,13 +335,15 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry, pl
   $('btn-connect').addEventListener('click', () => { if (view !== 'agent' && view !== 'factory') go('chat'); });
   $('app-main').addEventListener('click', (e) => {
     const b = e.target.closest('button');
-    for (const id of ['menu', 'agent-menu']) if (b || !e.target.closest('#' + id)) $(id).removeAttribute('open');
+    for (const id of ['menu', 'agent-menu', 'add-menu']) if (b || !e.target.closest('#' + id)) $(id).removeAttribute('open');
     if (!b) return;
-    if (b.id === 'factory-back' && history.state?.up === 'factory') go('factory', { focus: true });
+    const up = history.state?.up;
+    if (up && b.id === up + '-back') go(up, { focus: true }); // from one project or space to all of them
     else if (b.dataset.go) go(b.dataset.go, { focus: true });
     else if (b.dataset.agent) go('agent/' + encodeURIComponent(b.dataset.agent), { focus: true });
     else if (b.dataset.project) go('factory/' + encodeURIComponent(b.dataset.project), { focus: true });
     else if (b.dataset.factory) factory.press(b.dataset.factory, e.timeStamp);
+    else if (b.dataset.space) spaces.press(b.dataset.space, e.timeStamp, b.dataset);
     else if (b.dataset.q) step(Number(b.dataset.q));
     else if (b.dataset.pick && !tooSoon(e)) pick(b.dataset.pick);
     else if (b.dataset.retry) retry(Number(b.dataset.retry));
