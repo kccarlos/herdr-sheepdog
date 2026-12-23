@@ -5,7 +5,7 @@ behind it. It comes from the App Store review audit (section 4)
 and is checked against the code. Nothing has been submitted for App Store
 review or external TestFlight review yet; the CEO decides when. The app
 name is **Sheepdog: Voice for AI Agents** (subtitle "Manage coding agents by voice"), decided by the CEO on 2026-10-26; the first App Store version is 0.2.0. The text for TestFlight is in
-[dev/testflight-metadata.md](../../dev/guides/testflight-metadata.md); the privacy policy
+[dev/guides/testflight-metadata.md](../../dev/guides/testflight-metadata.md); the privacy policy
 is [docs/privacy.md](../../docs/privacy.md).
 
 Before pasting, fill `<VIDEO LINK>`. The contact name, phone and email go in

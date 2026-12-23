@@ -271,7 +271,7 @@ func main() {
 			}
 			_ = json.Unmarshal(c.call(ctx, "Runtime.evaluate", map[string]any{"returnByValue": true, "expression": fmt.Sprintf(`(() => {
 				const y = Math.max(0, document.querySelector(%q).getBoundingClientRect().top + scrollY - 12);
-				return JSON.stringify({ x: 0, y, width: innerWidth, height: document.querySelector(%q).getBoundingClientRect().bottom + scrollY + 16 - y });
+				return JSON.stringify({ x: 0, y, width: innerWidth, height: document.querySelector(%q).getBoundingClientRect().bottom + scrollY + 8 - y });
 			})()`, top, bottom)}), &r)
 			var clip map[string]float64
 			if err := json.Unmarshal([]byte(r.Result.Result.Value), &clip); err != nil {
