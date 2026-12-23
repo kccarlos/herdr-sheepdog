@@ -60,17 +60,34 @@ func TestOpenRouterWarningFollowsTheModelInUse(t *testing.T) {
 		cfg.Brain.Provider, cfg.Brain.Model = "openrouter", model
 		entry := config.OpenAICompat{Name: "openrouter", BaseURL: "https://openrouter.ai/api/v1", Model: "paid/one"}
 		rs := CheckCompat(context.Background(), openRouterFree(false), Compat{Name: entry.Name, BaseURL: entry.BaseURL, APIKey: "k", Model: ModelInUse(cfg, entry)}, false)
-		if len(rs) != 2 || rs[1].Status != want {
+		if len(rs) != 2 || rs[1].Status != want || strings.Contains(rs[1].Detail, "$") {
 			t.Errorf("%s: %+v", model, rs)
 		}
 	}
+}
+
+// Doctor judges the account against the model that runs (brain.model), not
+// the entry's own.
+func TestDoctorOpenRouterUsesTheModelInUse(t *testing.T) {
+	cfg := config.Default()
+	cfg.Brain.Provider, cfg.Brain.Model = "openrouter", "a/b:free"
+	cfg.Brain.OpenAICompat = []config.OpenAICompat{{Name: "openrouter", BaseURL: "https://openrouter.ai/api/v1", APIKeyEnv: "OPENROUTER_API_KEY", APIKey: "k", Model: "paid/one"}}
+	for _, r := range Doctor(context.Background(), cfg, DoctorOptions{Endpoints: openRouterFree(false)}) {
+		if r.Name == "openrouter balance" {
+			if r.Status != OK {
+				t.Errorf("%+v", r)
+			}
+			return
+		}
+	}
+	t.Error("no openrouter balance line")
 }
 
 // A 402 sends the user to where credit is bought, not to the keys page.
 func TestOpenRouterBalanceFixNamesTheCreditsPage(t *testing.T) {
 	ep := openRouterAPI(map[string]string{"/chat/completions": `402 {"error":{"message":"Insufficient credits"}}`})
 	r := ProbeTools(context.Background(), ep, Compat{Name: "openrouter", BaseURL: "https://openrouter.ai/api/v1", APIKey: "k", Model: "a/b"})
-	if r.Problem != KeyBalance || !strings.Contains(r.Fix, "openrouter.ai/settings/credits") {
+	if r.Problem != KeyBalance || !strings.Contains(r.Detail, "OpenRouter says") || !strings.Contains(r.Fix, "openrouter.ai/settings/credits") {
 		t.Errorf("%+v", r)
 	}
 }

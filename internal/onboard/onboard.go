@@ -238,6 +238,9 @@ func statusOf(err error) (int, string) {
 func keyFailure(name, service, keyVar, consoleURL, key string, err error) Result {
 	status, msg := statusOf(err)
 	msg = scrub(msg, key)
+	if service == "openrouter" {
+		service = brain.ServiceOf(service).Name
+	}
 	switch brain.AccountProblemOf(status, msg) {
 	case brain.ProblemInvalidKey:
 		r := keyFix(Result{Name: name, Status: Fail, Detail: fmt.Sprintf("%s rejected the key (HTTP %d: %s)", service, status, msg)}, keyVar, consoleURL)
@@ -368,7 +371,7 @@ func probeToolCall(ctx context.Context, m generator, c Compat, console string) R
 	if err != nil {
 		r := keyFailure(name, c.Name, c.KeyEnv, console, c.APIKey, err)
 		if status, _ := statusOf(err); status == http.StatusNotFound || status == http.StatusBadRequest {
-			r.Fix = fmt.Sprintf("check that model %q exists on %s and supports tool calling", c.Model, c.Name)
+			r.Fix = fmt.Sprintf("check that model %q exists on %s and supports tool calling", c.Model, brain.ServiceOf(c.Name).Name)
 		}
 		return r
 	}
@@ -466,10 +469,10 @@ func balanceOf(ctx context.Context, ep Endpoints, c Compat) (Result, bool) {
 			// The key's own limit says nothing about the account's money:
 			// without bought credits every paid model answers 402.
 			return Result{Name: name, Status: Warn, Detail: "the account has never bought credits, so only models ending in :free work", Fix: "buy credits at " + brain.ServiceOf("openrouter").TopUp + " or pick a :free model"}, true
+		case d.IsFreeTier: // a :free model: the key's dollar limit is not money it has
+			return Result{Name: name, Status: OK, Detail: "free tier (daily request limit; :free models only)"}, true
 		case d.Remaining != nil && d.Limit != nil:
 			return Result{Name: name, Status: OK, Detail: fmt.Sprintf("$%.2f of $%.2f left", *d.Remaining, *d.Limit)}, true
-		case d.IsFreeTier:
-			return Result{Name: name, Status: OK, Detail: "free tier (daily request limit; :free models only)"}, true // a :free model
 		}
 		return Result{Name: name, Status: OK, Detail: fmt.Sprintf("$%.2f used", d.Usage)}, true
 	}
