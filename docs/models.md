@@ -166,27 +166,9 @@ other Gemini model you chose, and Vertex AI, are never replaced this way.
 handled correctly in our tests; how it is measured, with the full results, is in
 [the evaluation notes on GitHub](../dev/eval/README.md).
 
-OpenAI-compatible examples (each is one `[[brain.openai_compat]]` table in
-`~/.config/sheepdog/config.toml`; the setup page's presets and its Other URL
-choice write it for you):
-
-```toml
-[[brain.openai_compat]]
-name = "openrouter"
-base_url = "https://openrouter.ai/api/v1"
-api_key_env = "OPENROUTER_API_KEY"
-model = "deepseek/deepseek-v3.2"
-
-[[brain.openai_compat]]
-name = "ollama"
-base_url = "http://localhost:11434/v1"   # local: no key needed
-model = "qwen3:8b"
-
-[[brain.openai_compat]]
-name = "groq"
-base_url = "https://api.groq.com/openai/v1"
-model = "openai/gpt-oss-120b"
-```
+The setup page's presets and its **Other URL** choice write a
+`[[brain.openai_compat]]` table in `~/.config/sheepdog/config.toml` for you; to
+write one by hand, see [the examples](config.md#brainopenai_compat).
 
 On the setup page, **Find models** lists the models an OpenAI-compatible endpoint offers (free, and it marks the ones that support tool calling when the endpoint says so), and **Test tool calling** sends one small request to the model you typed (it may be billed, and it only runs when you press it). Typing the model name by hand always works.
 
@@ -199,7 +181,8 @@ The Anthropic preset talks to Claude through Anthropic's own Messages API, not
 an OpenAI-compatible shim. The default model is Claude Sonnet 5.6
 (`claude-sonnet-5-6`). **Find models** lists what your key can use (`GET
 /v1/models`, free), and **Test tool calling** sends one small billed request.
-`sheepdog doctor` checks the key with the same free model list; Anthropic does
+`sheepdog doctor` checks the key with the same free model list, then sends one
+small billed tool-calling request (skip it with `--no-probe`); Anthropic does
 not report a balance.
 
 What it costs (Anthropic's first-party prices per million tokens, December
