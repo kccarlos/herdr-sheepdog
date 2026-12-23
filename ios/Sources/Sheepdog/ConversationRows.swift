@@ -834,19 +834,21 @@ struct EmptyConversation: View {
     let voiceName: String
     /// Sends an example as if typed; nil when there is no daemon to ask.
     var ask: ((String) -> Void)?
+    var noVoice = false
+    var canAddVoice = false
 
     private static let examples = ["What's going on?", "Is anyone stuck?"]
 
     var body: some View {
         VStack(spacing: 12) {
-            MascotCard(name: "MascotListening", width: 150)
+            MascotCard(name: noVoice ? "MascotSleeping" : "MascotListening", width: 150)
                 .frame(height: 167)
-            Text("Just talk")
+            Text(noVoice ? "Answer by tapping" : "Just talk")
                 .font(.title.weight(.bold))
                 .fontDesign(.rounded)
                 .foregroundStyle(Theme.ink)
                 .padding(.top, 6)
-            Text("Ask what your agents are doing, or tell one what to do next.")
+            Text(LocalizedStringKey(detail))
                 .font(.body)
                 .foregroundStyle(Theme.muted)
                 .multilineTextAlignment(.center)
@@ -876,6 +878,13 @@ struct EmptyConversation: View {
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("conversation.empty")
+    }
+
+    private var detail: String {
+        let typed = "Ask what your agents are doing, or tell one what to do next."
+        guard noVoice else { return typed }
+        return "When an agent asks something, it shows here." + (ask == nil ? "" : " " + typed)
+            + (canAddVoice ? " To add a voice, open the setup page or run `sheepdog setup` on your computer." : "")
     }
 }
 

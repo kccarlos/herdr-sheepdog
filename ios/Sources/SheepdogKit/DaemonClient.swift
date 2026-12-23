@@ -551,12 +551,11 @@ public final class DaemonClient: @unchecked Sendable {
 
     /// `GET /api/brain/models[?provider=]` — the orchestrator's model catalog and
     /// current choice. `nil` on a daemon without the route (404); a daemon
-    /// whose orchestrator is off answers 503 with the reason, thrown as
-    /// `.rejected`.
+    /// whose orchestrator is off answers 503, thrown as `OrchestratorOff`.
     public func brainModels(provider: String? = nil) async throws -> BrainModels? {
         var query: [URLQueryItem] = []
         if let provider, !provider.isEmpty { query.append(URLQueryItem(name: "provider", value: provider)) }
-        return try await sendJSON(BrainModels.self, path: "/api/brain/models", query: query, what: "the orchestrator's model list")
+        return try await sendJSON(BrainModels.self, path: "/api/brain/models", query: query, what: "the orchestrator's model list", offIs503: true)
     }
 
     /// `PUT /api/brain/model {"provider", "model"}` — switches the orchestrator
@@ -610,7 +609,7 @@ public final class DaemonClient: @unchecked Sendable {
 
     /// One JSON request: 2xx decodes, 404 is `nil` (an older daemon), 401
     /// is the token, anything else carries the daemon's own words.
-    private func sendJSON<T: Decodable>(_ type: T.Type, path: String, query: [URLQueryItem] = [], method: String = "GET", body: Data? = nil, what: String) async throws -> T? {
+    private func sendJSON<T: Decodable>(_ type: T.Type, path: String, query: [URLQueryItem] = [], method: String = "GET", body: Data? = nil, what: String, offIs503: Bool = false) async throws -> T? {
         let request = try request(path: path, query: query, method: method, body: body)
         let (data, response) = try await perform(request)
         guard let http = response as? HTTPURLResponse else { throw DaemonError.malformed("no HTTP response") }
@@ -627,6 +626,7 @@ public final class DaemonClient: @unchecked Sendable {
             throw DaemonError.unauthorized(endpoint: endpoint.display)
         default:
             let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+            if offIs503, http.statusCode == 503 { throw OrchestratorOff(needsKey: object?["key"] != nil) }
             throw DaemonError.rejected(status: http.statusCode, message: (object?["error"] as? String) ?? "")
         }
     }
