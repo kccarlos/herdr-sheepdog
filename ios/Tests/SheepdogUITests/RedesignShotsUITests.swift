@@ -29,7 +29,8 @@ final class RedesignShotsUITests: UITestCase {
         let splash = app.descendants(matching: .any)["splash"]
         XCTAssertTrue(splash.waitForExistence(timeout: 10))
         // One element, so VoiceOver reads the name once.
-        XCTAssertEqual(splash.label, "Sheepdog")        sleep(1)
+        XCTAssertEqual(splash.label, "Sheepdog")
+        sleep(1)
         shot("splash")
     }
 

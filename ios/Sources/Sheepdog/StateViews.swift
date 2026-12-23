@@ -180,15 +180,15 @@ struct MascotCard: View {
     }
 }
 
-/// The splash: the launch screen's own picture (`LaunchLockup`, the logo and
-/// the wordmark) in the same place on `LaunchBackground`, so nothing appears
+/// The splash: the launch screen's own picture (`LaunchLogo`: the logo and the
+/// wordmark) in the same place on `LaunchBackground`, so nothing appears
 /// late or jumps when the app takes over; then it fades. The launch screen
 /// (Info.plist) centres the picture on the whole screen, so this ignores the
 /// safe area too.
 struct SplashView: View {
     var body: some View {
         Color("LaunchBackground")
-            .overlay { Image(decorative: "LaunchLockup") }
+            .overlay { Image(decorative: "LaunchLogo") }
             .ignoresSafeArea()
             .accessibilityElement()
             .accessibilityLabel("Sheepdog")

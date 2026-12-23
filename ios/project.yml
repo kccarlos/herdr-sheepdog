@@ -269,7 +269,7 @@ targets:
         # shows the same picture in the same place.
         UILaunchScreen:
           UIColorName: LaunchBackground
-          UIImageName: LaunchLockup
+          UIImageName: LaunchLogo
         UIBackgroundModes:
           - audio
         # The voice session's Live Activity (SheepdogWidgets). The app
