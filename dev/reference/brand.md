@@ -70,8 +70,6 @@ Same voice as the current README, which is already good: short sentences, second
 assets/brand/logo/           color SVG + PNG, one-colour (currentColor) logo and face SVGs, transparent sticker PNG
 assets/brand/icon/           tight-crop SVG, 1024 PNG on dark (canonical), orange and gray alternates
 assets/brand/illustrations/  hero banner (dark, carries the tagline), mascot states sheet
-assets/brand/source/         two raster sources the art was drawn from
-assets/brand/preview/        logo on dark/cream, icon under the iOS corner mask
 assets/brand/colors.json     colour source for iOS and anything else
 web/static/tokens.css        colour source for the web pages (a test keeps both files in step)
 ```

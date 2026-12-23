@@ -2188,14 +2188,14 @@ the person to connect one. `POST /api/assistants/not-now` with `{}` ends that fo
 
 Assistants on the web that may ask this computer (design 0019). These routes take a paired
 device, or this computer through the setup page's check (`Host`, `Origin`, JSON). `503` has a
-`code`: `off` (no gateway is set), `files_damaged` (its files cannot be read or written: see the log), `gateway_away`,
+`code`: `off` (`assistants.gateway_url` is empty), `files_damaged` (its files cannot be read or written: see the log), `gateway_away`,
 `gateway_refused` or `key_refused`. `web.assistants` logs the action, never a link.
 Its action `connected`, with the `assistant`, means a new connection: read the list again. Paired
 phones get a push too ([push.md](push.md)).
 
 - `GET /api/assistants` returns `{"protocol":1,"computer","host","offers","linked","problem"?,"connections":[{"id","assistant","since"}],"request"?}`.
   `computer` is this computer's name as the sign-in page shows it, `host` the gateway's.
-  `offers` are the assistants a page may show, such as `["claude"]`.
+  `offers` are the assistants a page may show, such as `["claude","grok","muse","chatgpt","gemini"]`.
   `request` is the open sign-in: `assistant`, `opened_at` and `ended`, the
   gateway's word for how it ended.
 - `POST /api/assistants/open` takes `{"assistant"}`, one of `offers`, and returns `{"link"}`, which works

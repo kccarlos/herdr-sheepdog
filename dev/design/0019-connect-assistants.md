@@ -1,6 +1,6 @@
 # 0019. Connect the assistants people already have (MCP)
 
-Design record · Accepted on 2026-12-21, not built · Code claims checked against main at a907c4a0 on 2026-12-21
+Design record · Accepted on 2026-12-21, built, opens with v0.2.26 · Code claims checked against main at a907c4a0 on 2026-12-21
 
 A person plans with an assistant they already use (Claude first, then Grok, others later), hands the plan to sheepdog, starts it with a tap, and can ask the same assistant how it goes. Vendor rules were read in Anthropic's, xAI's and Cloudflare's own docs on 2026-12-21, except where a line says **not proved**.
 
@@ -41,7 +41,16 @@ Neither has an install link. **Continue** opens a gateway page that sets the coo
 - **Grok**, one thing to copy: the address. On grok.com: settings, **Connect Apps**, at the bottom **Add a custom connector**, a **Name**, the address in **Server URL**, **Add MCP**; no app is needed. In the Grok Bot app: **Connect apps**, **Add a custom connector**, a name, **Remote HTTPS**, the address. Business and Enterprise need an admin to allow the connector first. **Tested once** on grok.com in a browser (2026-12-22): our page opened in a popup, the answer went to grok.com, and one connection served Grok's chats and Grok Bot on the web. **Not proved:** the Grok Bot app.
 - **Muse**, two things to copy: a sentence for the chat, address included, and a **Client ID**. Muse makes a connector and shows a card: **Connect**, **Continue**, then a form for the Client ID and **Add**. Ours is `sheepdog`, a fixed public client, taken only for a Muse request and only with `https://agent.meta.ai/api/hatch/oauth/callback`. The id is no secret, like the address of a client document; registration stays closed. **The callback is new:** before, a connector made in a Muse chat was always refused; now it can finish. Meta does not publish it. Muse showed it once (2026-12-22), and nothing tells us if Meta gives it up. **Proved once** on muse.ai (2026-12-22): sign-in, `status`, a plan, and a renewal by itself 98 minutes after connecting. Muse then asks "Allow Muse to share information with <site>?" for each request; only **Always allow this site** lets its own later checks run, and it covers the whole registered domain with all subdomains, so our page says so. **Not proved:** whether it ever uses its own document.
 
-The vendors' published client documents (read 2026-12-22) name the other callbacks; `gateway/src/computer.ts` lists the exact pairs. Both assistants stay closed until each passes the two tests in section 4.
+The vendors' published client documents (read 2026-12-22) name the other callbacks; `gateway/src/computer.ts` lists the exact pairs. Both open with release 0.2.26, as the owner decided on 2026-12-23 (section 12).
+
+### ChatGPT Dots and Gemini
+
+Added on 2026-12-23 at the owner's wish. Both identify themselves with a document on their own domain and sign their token requests with a key they publish (`private_key_jwt`); the library checks that.
+
+- **ChatGPT Dots** (id `chatgpt`), one thing to copy: the address. On chatgpt.com: **Plugins**, **Add**, **Add custom MCP server**, a **Name**, the address in **Server URL**, the box, **Create as a plugin**, then **Continue to Sheepdog** in a box, and our page. Back on Plugins there is no message. OpenAI documents no install link. **Worked** with a real Free account (2026-12-23, test gateway): sign-in, `status` and a plan, with no installing, no `@` and no question before a tool. OpenAI's help names only Business, Enterprise and Edu. ChatGPT compares `iss` before it uses a code, [says OpenAI](https://developers.openai.com/plugins/build/auth). A dot's plugins screen "uses shared ChatGPT settings", [says OpenAI](https://help.openai.com/en/articles/20001530-getting-started-with-your-dot); a custom server in a dot is **not proved**.
+- **Gemini:** **Continue** opens its box with our address in the link (`mcp_url`). Google does not document that link. Then **Next**, the box, **Connect**; after about 8 seconds Google's own page, **Agree and continue**; our page; and back in Gemini, on "Save your custom app", **Connect** once more. We say "connected" before that last press, so the Allow page and the setup page name it. **Worked** with a real personal account (2026-12-23, test gateway): sign-in, `status` and a plan. Gemini asks before a tool now and then, and before a plan ("Allow once", "Always allow"). "How are my herdr agents doing?" made Gemini look in the person's mail, "Ask Sheepdog how my herdr agents are doing." called us, so the sentence to copy names Sheepdog. In Gemini's list, **Connectors**, **Custom apps**, it is "Sheepdog" (seen 2026-12-23); the page "Link your Google Account" and the label of a tool show a name made from the gateway's host. Google makes a client for each person's connector, so `gateway/src/computer.ts` has a pattern: the same 24 hex digits must stand in the document's address and in the callback. Google allows custom apps only [with a personal account, for people of 18 or older in the US, in English and with History on](https://support.google.com/gemini/answer/17209137).
+
+The two tests in section 4 were not done for either, by the owner's decision.
 
 ### When it does not work
 
@@ -268,8 +277,8 @@ Version 1 has four plain seams, each with a real user from the first day:
 | `get_updates` (what changed since a cursor) | tools | fixed sentences per event type, never a payload; an answer for when the log no longer reaches back | `read_plan` gives progress |
 | `list_places` as its own tool | tools | nothing | `status` covers it; fewer tools are easier for a model to choose from |
 | Email, Slack, Telegram | outgoing, beside push | a message type of their own (`push.Notification` is made for phones), a fan-out, a setting per channel, the "never sent" rule | push already tells the person |
-| OpenAI's tunnel, ChatGPT and Dots | transport | an account to test with | we cannot test it now |
-| Muse and others | source: one more row on the connect sheet | a working OAuth test there | unproved |
+| OpenAI's tunnel | transport | a reason to use it | ChatGPT comes through the gateway |
+| Other assistants | source: one more row on the connect sheet | a working OAuth test there | unproved |
 | Claude's directory | transport **and sign-in**: one address for everyone, and a sign-in that starts in Claude with no request open, so our page must ask which computer | a new review of that sign-in, the shared gateway, a test account with sample data, docs, privacy policy, support contact, three example prompts | open to any paid Claude plan; the default is a scan and a "Community" label, "Verified" is Anthropic's choice. Gives search and suggestions in Claude |
 | Share sheet on the iPhone | plans, with the source "shared by you" | the iPhone card | useful for assistants without connectors |
 | herdr's extra data (unmanaged terminals, worktrees, other machines) | fields of `status` | names only, never screens | nobody has asked for it yet |
@@ -317,3 +326,7 @@ The owner decided on 2026-12-21:
 1. **Gateway account, plan and address.** The test gateway runs on the owner's Cloudflare account, on the free plan and a workers.dev address, with fake data only. The paid plan and a real domain are bought after the spike works and before the first real person connects, because a later change of address makes everyone connect again. People are asked to trust the domain, so it should not be one with a bad reputation for abuse, its ending included. Claude's directory also wants a domain that matches the product.
 2. **What an assistant may see.** Yes: folder names, states, counts, factory task titles (an agent's words) and pull request links; an agent's name only if the person gave it, else project, kind and number. No: session titles, questions, commands, screens. More detail can become a switch later.
 3. **Description B:** the tagline stays, with a second line about the assistant people already use.
+
+And on 2026-12-23:
+
+4. **The shared gateway opens for Claude, Grok, Muse, ChatGPT Dots and Gemini together,** with release v0.2.26 and the design as it is. The tests and the review that section 3 asks for before the opening (items 10 and 12) are not repeated first ([steps](../guides/gateway-opening.md)).

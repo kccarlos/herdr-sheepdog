@@ -648,6 +648,26 @@ func TestAServerWritesNoLineOfItsOwn(t *testing.T) {
 	}
 }
 
+type roundTrip func(*http.Request) (*http.Response, error)
+
+func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// Where a network blocks the shared relay's domain, doctor says which address notifications use.
+func TestCheckPushSharedRelayBlocked(t *testing.T) {
+	e := Endpoints{HTTP: &http.Client{Transport: roundTrip(func(r *http.Request) (*http.Response, error) {
+		if "https://"+r.URL.Host == config.DefaultRelayURL {
+			return nil, errors.New("no such host")
+		}
+		w := httptest.NewRecorder()
+		_, _ = w.WriteString(`{"ok":true,"version":"1.2.0"}`)
+		return w.Result(), nil
+	})}}
+	r := CheckPush(t.Context(), e, config.Default().Push)
+	if r.Status != OK || !strings.Contains(r.Detail, config.SharedRelayFallbackURL+" answers") || !strings.Contains(r.Detail, config.DefaultRelayURL+" cannot be reached") {
+		t.Errorf("%+v", r)
+	}
+}
+
 func TestCheckGateway(t *testing.T) {
 	const good = `{"ok":true,"version":"0.1.0"}`
 	for body, want := range map[string]Status{good: OK, `{"ok":false,"version":"0.1.0"}`: Warn, "This gateway is not set up": Fail, "{}": Fail, "elsewhere": Fail,
@@ -674,6 +694,39 @@ func TestCheckGateway(t *testing.T) {
 		}
 		if r := CheckGateway(context.Background(), e, srv.URL, true); r.Status != Warn {
 			t.Errorf("the shared one is gone: %+v, and doctor fails for people who never used it", r)
+		}
+	}
+}
+
+// The setup page's checks run when the page opens: they ask a gateway of your own, never the
+// shared one, however its address is written.
+func TestDoctorAsksTheSharedGatewayOnlyWhenTold(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	gone, cancel := context.WithCancel(context.Background()) // no check gets out
+	cancel()
+	for _, tc := range []struct {
+		address     string
+		told, asked bool
+	}{
+		{config.DefaultGatewayURL, false, false},
+		{config.DefaultGatewayURL + "/", false, false},
+		{"https://Gateway.Sheepdog.top", false, false},
+		{config.DefaultGatewayURL + "/", true, true},
+		{"https://gateway.example", false, true},
+		{"", true, false},
+	} {
+		cfg := config.Default()
+		cfg.DataDir = t.TempDir()
+		cfg.Herdr.Socket, cfg.Herdr.HCSocket = filepath.Join(cfg.DataDir, "no.sock"), filepath.Join(cfg.DataDir, "no-hc.sock")
+		cfg.Web.Port = 1
+		cfg.Push.Mode = config.PushModeOff
+		cfg.Assistants.GatewayURL = tc.address
+		asked := false
+		for _, r := range Doctor(gone, cfg, DoctorOptions{SharedGateway: tc.told}) {
+			asked = asked || r.Name == "assistants"
+		}
+		if asked != tc.asked {
+			t.Errorf("%q, told %v: asked %v", tc.address, tc.told, asked)
 		}
 	}
 }

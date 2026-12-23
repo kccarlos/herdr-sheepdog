@@ -9,6 +9,10 @@ another device, phone access turned on and the browser paired.
 The web app at `/voice` is the way in on Linux and Android, where there is no
 Sheepdog app. It works on a Mac and an iPhone too.
 
+<p align="center">
+  <img src="../assets/docs/conversation-web.webp" alt="The Sheepdog web app: the agent list, a conversation, and the auth agent waiting with its question" width="760">
+</p>
+
 ## Open it
 
 - **On the computer Sheepdog runs on:** run `sheepdog open`, or open
@@ -30,6 +34,10 @@ Sheepdog app. It works on a Mac and an iPhone too.
   avoid the warning: [remote-access.md](remote-access.md#pair-a-phone-or-a-browser).
 - **From a server over SSH:** forward the port to your own computer and open
   the page there ([install.md](install.md#on-a-server-over-ssh)).
+
+<p align="center">
+  <img src="../assets/docs/pairing-web-phone.webp" alt="The Pair this browser screen on a phone, with a field for the pairing link" width="240">
+</p>
 
 On an iPhone or iPad, the page offers **Open in the Sheepdog app** or **Use in
 this browser**.
@@ -55,6 +63,7 @@ open agent or project is a third column, with the field under it.
   wait one behind the other. A [factory](factory.md#when-it-needs-you) question
   needs a paired browser, also on this computer. An agent under **Needs you**
   waits for something only its terminal can answer: tap it and use the keys.
+  <br><img src="../assets/docs/approval-web-phone.webp" alt="A question card on a phone: an agent asks to run npm install, with three answers" width="240">
 - **Open an agent:** tap it. **Latest** has its task, its last words and the
   files changed in its project. **Terminal** is live: tap it and type,
   paste or scroll, with the keys a phone lacks under it. **Ctrl** is for the next
@@ -78,6 +87,7 @@ open agent or project is a third column, with the field under it.
   changed. Press one to see its lines. **Files** has everything in that folder,
   with a search by name; it shows text, Markdown and pictures. You can only read
   here. Files that may hold secrets, such as `.env`, are counted but not shown.
+  <br><img src="../assets/docs/changes-web-phone.webp" alt="Reading the diff of one file on a phone" width="240">
 - **Start a plan** that [Claude Code or your AI personal assistant](commands.md#hand-over-a-plan)
   handed over: open it under **A plan for you**, read it, pick how to run it and
   press **Start**, or **Decline**. A browser on this computer must be paired for
@@ -160,5 +170,9 @@ quiet microphone, open `/voice?gate=off` to turn it off, or
 | "Scan the pairing code again" | This browser was removed on your computer. Scan a new code. |
 | "This code was already used or has expired" | Show a new code on the computer and scan it. |
 | The browser warns about the certificate | Expected: the certificate is Sheepdog's own. Check you opened the address from the code. |
+
+<p align="center">
+  <img src="../assets/docs/offline-web-phone.webp" alt="The web app saying the computer does not answer, with a Try now button" width="240">
+</p>
 
 More in [troubleshooting.md](troubleshooting.md).
