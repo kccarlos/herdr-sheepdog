@@ -1183,16 +1183,18 @@ test('after a lost key the next tap waits for a picture asked for after the loss
   assert.equal(await tap(), 3);
 });
 
-test('an update does not reload the page under the question whether to stop an agent', async (t) => {
+test('an update does not reload the page under an open question or form', async (t) => {
   const page = await agentPage(t);
   let reloads = 0;
   location.reload = () => { reloads++; };
   const look = async (version) => { page.net.app = { version }; page.look(); page.net.EventSource.on.open(); await page.settled(); page.net.tick(); };
   await look('v1');
-  page.els['agent-ask'].open = true;
-  await look('v2');
-  assert.equal(reloads, 0);
-  page.els['agent-ask'].open = false;
+  for (const id of ['agent-ask', 'space-ask']) {
+    page.els[id].open = true;
+    await look('v2');
+    assert.equal(reloads, 0, id);
+    page.els[id].open = false;
+  }
   await look('v2');
   assert.equal(reloads, 1);
 });
