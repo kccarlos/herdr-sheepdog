@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"slices"
 	"time"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/logging"
@@ -144,6 +145,17 @@ var (
 		"--max-budget-usd", "0.50",
 	}
 )
+
+// DefaultTemplates is the four argv templates above, as copies, for
+// internal/config's defaults: the one place they are written.
+func DefaultTemplates() Config {
+	return Config{
+		CodexCmd:        slices.Clone(defaultCodexCmd),
+		ClaudeCmd:       slices.Clone(defaultClaudeCmd),
+		CodexResumeCmd:  slices.Clone(defaultCodexResumeCmd),
+		ClaudeResumeCmd: slices.Clone(defaultClaudeResumeCmd),
+	}
+}
 
 // The fork templates ask a worker's *own* session a side question
 // without writing into it (dev/reference/vendors/cli-query-tools.md §2c, verified

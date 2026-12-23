@@ -81,8 +81,10 @@ The Gemini Live voice session.
 Gemini Live on Vertex AI, used when `gemini.backend = "vertex"`. A
 rate limit (429 / `RESOURCE_EXHAUSTED`) logs
 `voice.rate_limited`, waits (the server's retry delay, else 30 s) and
-retries the same key, never a hot retry. `gemini.model` stays the bare
-id (`gemini-3.8-live`).
+retries the same key, never a hot retry. `gemini.model` stays a bare
+model id. Without it Vertex AI uses `gemini-live-1`, as AI Studio does;
+only `gemini-3.8-live` has been checked on Vertex AI: if the voice does
+not connect, set `gemini.model = "gemini-3.8-live"`.
 
 The same key and project also back the orchestrator's `vertex`
 provider ("Gemini (Vertex)" in the `/debug` picker), whatever
@@ -261,10 +263,10 @@ cannot answer from a screen alone (its `run_cli` tool).
 | `cli.prefer` | `SHEEPDOG_CLI_PREFER` | `auto` | Picks the backend: `codex`, `claude`, or `auto` (codex if detected on `PATH`, else claude, else the orchestrator simply has no `run_cli` tool). |
 | `cli.codex_bin` | `SHEEPDOG_CLI_CODEX_BIN` | `codex` | Looked up on `PATH`, or an absolute path; also becomes `argv[0]` of `cli.codex_cmd`. |
 | `cli.claude_bin` | `SHEEPDOG_CLI_CLAUDE_BIN` | `claude` | Same, for the claude backend and `cli.claude_cmd`. |
-| `cli.codex_cmd` | *(TOML only)* | see `internal/config/sections.go`'s `defaultCLI` | Argv template for the codex invocation; `{question}`, `{cwd}`, `{model}`, `{reasoning}` are substituted. No shell is invoked. It asks for `--json`, so the sub-agent's thread id is captured and an investigation's follow-up can resume it. |
-| `cli.claude_cmd` | *(TOML only)* | see `internal/config/sections.go`'s `defaultCLI` | Same, for claude; its `session_id` comes from the JSON result. |
-| `cli.codex_resume_cmd` | *(TOML only)* | see `internal/config/sections.go`'s `defaultCLI` | Argv template of a follow-up in an existing codex session (`codex exec resume`): `{session}` is substituted as well. `resume` has no `--sandbox`, `-C` or `--color` of its own, so the sandbox is set with `-c sandbox_mode=read-only` and the directory by the child's cwd. |
-| `cli.claude_resume_cmd` | *(TOML only)* | see `internal/config/sections.go`'s `defaultCLI` | Same, for claude (`claude -p --resume {session}`), with the same read-only flags as `cli.claude_cmd`. |
+| `cli.codex_cmd` | *(TOML only)* | see `internal/cli/cli.go`'s default templates | Argv template for the codex invocation; `{question}`, `{cwd}`, `{model}`, `{reasoning}` are substituted. No shell is invoked. It asks for `--json`, so the sub-agent's thread id is captured and an investigation's follow-up can resume it. |
+| `cli.claude_cmd` | *(TOML only)* | see `internal/cli/cli.go`'s default templates | Same, for claude; its `session_id` comes from the JSON result. |
+| `cli.codex_resume_cmd` | *(TOML only)* | see `internal/cli/cli.go`'s default templates | Argv template of a follow-up in an existing codex session (`codex exec resume`): `{session}` is substituted as well. `resume` has no `--sandbox`, `-C` or `--color` of its own, so the sandbox is set with `-c sandbox_mode=read-only` and the directory by the child's cwd. |
+| `cli.claude_resume_cmd` | *(TOML only)* | see `internal/cli/cli.go`'s default templates | Same, for claude (`claude -p --resume {session}`), with the same read-only flags as `cli.claude_cmd`. |
 | `cli.claude_model` | `SHEEPDOG_CLI_CLAUDE_MODEL` | `claude-haiku-4-5-20251001` | Fills `{model}` in `cli.claude_cmd`. |
 | `cli.codex_reasoning` | `SHEEPDOG_CLI_CODEX_REASONING` | `low` | Fills `{reasoning}` in `cli.codex_cmd`. |
 | `cli.timeout_s` | `SHEEPDOG_CLI_TIMEOUT_S` | `60` | Bounds one invocation of the orchestrator's `run_cli` lookup; the process group is killed on expiry. It does **not** bound a background investigation, which has `brain.investigate_max_s` instead. |
@@ -470,7 +472,7 @@ effect on the next pass ([factory.md](factory.md#how-the-factory-stays-safe)).
 | `plan_review_rounds` | `1` | 0–1 | Plan review rounds run before newly submitted tasks start (J16, N10). `0` disables plan review and marks nothing; `1` (the default) marks tasks added by `plan apply` or `plan amend` as `unreviewed` and holds them at N10 until the plan review is accepted (failing open as `unavailable` when no plan reviewer can run). |
 | `retro_after_rounds_with_majors` | `2` | 2–4 | Consecutive reviewer rounds with `majors > 0` (once round `retro_from_round` is reached) before the ladder treats the task as non-converging (routes to a retro round when `retros_per_task` allows, else opens a `review` recap at L12). |
 | `retro_from_round` | `3` | 2–6 | Earliest reviewer round at which the `retro_after_rounds_with_majors` streak triggers non-convergence (routes to a retro round when `retros_per_task` allows, else opens a `review` recap at L12). |
-| `checks_grace_minutes` | `5` | 1–60 | Minutes to wait for CI checks to appear on a new head commit (and after a workflow dispatch) before dispatching or waking the coordinator. |
+| `checks_grace_minutes` | `5` | 1–60 | Minutes to wait for CI checks to appear on a new head commit (and after a workflow dispatch) before dispatching or waking the coordinator. Also how long a merge GitHub accepted may leave the PR open before the coordinator is woken. |
 | `ci_stalled_minutes` | `90` | 10–600 | Minutes CI checks may stay pending on a head commit before N36 raises the `ci_stalled` alert and wakes the coordinator once for that head. |
 | `main_red_minutes` | `60` | 5–600 | Minutes the base branch's newest finished push run may stay red before the engine tells the oldest N38-held task's worker once per red spell to merge the base and say ready, and wakes the coordinator. |
 | `ci_fails_per_hour` | `3` | 1–10 | Distinct commits of a task with a failing CI check run in the last hour (and since the last recap decision) before the task stops at a `ci` recap (N13). |

@@ -29,6 +29,8 @@ if [ -z "${BROWSER:-}" ]; then
 	done
 fi
 [ -n "${BROWSER:-}" ] || { echo "no Chromium found: set BROWSER" >&2; exit 1; }
+. "$here/lib.sh"
+warm_browser "$BROWSER"
 
 pid=""
 cleanup() {

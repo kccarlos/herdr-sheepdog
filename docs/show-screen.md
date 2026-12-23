@@ -2,8 +2,7 @@
 
 **See and control your Mac's screen from your iPhone or iPad.**
 
-Needs: the Sheepdog app 0.2.16 or later (Fill screen needs 0.2.20, Standard the
-next app release) and a Mac running Sheepdog.
+Needs: the Sheepdog app 0.2.16 or later (Fill screen needs 0.2.20, Standard 0.2.23) and a Mac running Sheepdog.
 
 For what a terminal cannot show you: a macOS dialog, a browser sign-in, an app
 that wants a click.
