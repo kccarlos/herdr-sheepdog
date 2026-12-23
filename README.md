@@ -54,6 +54,7 @@ You need [herdr](docs/install.md#first-herdr) and one API key; a free Gemini key
 
 December 2026:
 
+- **Your AI personal assistant can work with your agents:** add Sheepdog to Claude, ChatGPT Dots, Gemini, Grok or Meta Muse, ask how your agents are doing, and hand over a plan that you start. [AI personal assistants](docs/assistants.md)
 - **The web app:** your agents, their questions, the conversation and the factory in a browser, on your computer or your phone, on Linux too. [Browser](docs/browser.md)
 - **Show screen:** see and control your Mac's screen from your iPhone or iPad. [Show screen](docs/show-screen.md)
 - **Run the factory from your Mac:** the herdr-app panel shows your factory projects, their board and task graph, and Sheepdog.app answers their questions. [Mac](docs/mac-details.md)
