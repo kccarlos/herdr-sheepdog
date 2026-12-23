@@ -213,7 +213,7 @@ struct FactorySettingsView: View {
                     }
                     .frame(minHeight: 44).contentShape(Rectangle())
                 }
-                .buttonStyle(.plain).allowsHitTesting(ask == nil)
+                .buttonStyle(UndimmedButtonStyle()).disabled(ask != nil)
                 .accessibilityLabel(ask == nil ? "Edit \(row.label)" : row.label).accessibilityValue(row.displayValue).accessibilityHint(help ?? row.metaLine)
                 .accessibilityFocused(voiceOver)
             } else {
@@ -309,7 +309,7 @@ struct FactorySettingsView: View {
                     .keyboardType(.numbersAndPunctuation)
                     .font(.subheadline.weight(.semibold)).monospacedDigit().multilineTextAlignment(.center)
                     .focused(editing)
-                    .frame(maxWidth: ax ? .infinity : CGFloat(12 + 12 * max(2, String(row.max).count)), minHeight: 44)
+                    .frame(maxWidth: ax ? .infinity : max(44, CGFloat(12 + 12 * String(row.max).count)), minHeight: 44)
                     .accessibilityLabel(row.label)
                     .accessibilityHint(
                         "default \(row.withUnit(row.displayDefault)), allowed \(row.min) to \(row.withUnit(String(row.max)))"

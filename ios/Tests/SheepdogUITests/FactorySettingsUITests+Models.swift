@@ -93,5 +93,8 @@ extension FactorySettingsUITests {
         stub.pendingActionState = extCard
         stub.emitFactoryChanged(project: "proj-1")
         XCTAssertTrue(app.textFields["factoryModels.model.0"].waitForNonExistence(timeout: 10), "external open ask on edited models row must close FactoryModelsEditor")
+        let locked = app.buttons["worker models"].firstMatch
+        XCTAssertTrue(locked.waitForExistence(timeout: 10))
+        XCTAssertFalse(locked.isEnabled, "VoiceOver must not offer a row that waits for its answer")
     }
 }
