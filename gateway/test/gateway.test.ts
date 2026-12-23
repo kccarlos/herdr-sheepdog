@@ -5,6 +5,7 @@ import type { Env } from "../src/computer";
 import worker, * as entry from "../src/index";
 import { MAX_ANSWER } from "../src/link";
 import { REFUSED } from "../src/pages";
+import WORDMARK from "../../web/static/wordmark.svg";
 import { Store } from "../src/store";
 
 // Fake data only. Nothing reaches an assistant: made-up client documents, in the shape of the real ones, are served here.
@@ -255,6 +256,9 @@ it("connects: Claude's box, a page that names computer and site, one named conne
   expect(p.html).not.toContain("<b>Mac");
   expect(p.html).toContain("<strong>claude.ai</strong>");
   expect(p.html).not.toContain("connected already");
+  expect(p.html).toContain(`alt="" src="data:image/webp`);
+  expect(p.html).toContain(`${WORDMARK}</p>`); // the name as web/static/wordmark.svg draws it
+  expect(WORDMARK).toContain('role="img" aria-label="sheepdog" fill="currentColor"');
   expect(p.headers.get("X-Frame-Options")).toBe("DENY");
   expect(p.headers.get("Cache-Control")).toBe("no-store");
   expect(p.headers.get("Content-Security-Policy")).toBe("default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'");
