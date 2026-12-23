@@ -42,7 +42,7 @@ final class NoVoiceTests: XCTestCase {
     }
 
     func testNoVoiceOffersNoTalking() async throws {
-        let model = try makeModel(voice: #""mode":"off","status":"closed""#)
+        let model = try makeModel(voice: #""mode":"off","no_voice":true,"status":"closed""#)
         defer { model.fleet.set([]) }
         await model.refreshState(quiet: true)
 
@@ -51,8 +51,53 @@ final class NoVoiceTests: XCTestCase {
         XCTAssertEqual(model.statusLine, "No voice · answer by tapping")
 
         model.handle(route: .talk) // Siri, the Action Button, Control Center
+        await pump("the banner") { model.notices.banner != nil }
         XCTAssertFalse(model.voice.wantsConnection)
         XCTAssertEqual(model.notices.banner?.message, "Voice is off on your computer.")
+        XCTAssertEqual(model.notices.banner?.hint?.contains("sheepdog setup"), true)
+    }
+
+    /// Setup cannot change `--voice=off`, so it is not advised.
+    func testAVoiceOffForThisRunAdvisesNoSetup() async throws {
+        let model = try makeModel(voice: #""mode":"off","status":"closed""#)
+        defer { model.fleet.set([]) }
+        await model.refreshState(quiet: true)
+
+        model.showNoVoice()
+        XCTAssertEqual(model.notices.banner?.hint, "You can still see your agents and answer them.")
+    }
+
+    /// A voice added while the app was in the background: "Talk to Sheepdog"
+    /// asks again instead of trusting the old answer, and the banner goes.
+    func testAVoiceAddedSinceTheLastAnswerCanBeTalkedTo() async throws {
+        let model = try makeModel(voice: #""mode":"off","no_voice":true,"status":"closed""#)
+        defer { model.fleet.set([]) }
+        model.agreeToAIServices()
+        await model.refreshState(quiet: true)
+        model.showNoVoice()
+
+        NoVoiceStub.voice = #""mode":"gemini","status":"closed""#
+        model.handle(route: .talk)
+        await pump("the session starts") { model.voice.wantsConnection }
+        XCTAssertNil(model.notices.banner)
+        model.voice.stop()
+    }
+
+    /// A computer that cannot be reached is offline, with its retry.
+    func testAnUnreachableComputerReadsAsOfflineNotAsVoiceless() async throws {
+        let model = try makeModel(voice: #""mode":"off","status":"closed""#)
+        defer { model.fleet.set([]) }
+        await model.refreshState(quiet: true)
+
+        model.fleet.current?.setPath(NetworkPath(satisfied: false))
+        XCTAssertEqual(model.shownVoiceState, .disconnected)
+        XCTAssertNotEqual(model.statusLine, "No voice · answer by tapping")
+    }
+
+    /// Catches a second iPad window offering "Use here" for a voice there is not.
+    func testWithNoVoiceNoWindowOffersToMoveIt() {
+        XCTAssertFalse(SessionCapsule.audioElsewhere(noVoice: true, ownsAudio: false, heldElsewhere: true))
+        XCTAssertTrue(SessionCapsule.audioElsewhere(noVoice: false, ownsAudio: false, heldElsewhere: false))
     }
 
     /// "Talk to Sheepdog" from a cold launch connects before the state is
@@ -86,6 +131,7 @@ final class NoVoiceTests: XCTestCase {
         NoVoiceStub.brain = (500, #"{"error":"broken"}"#)
         await model.settingsModel.loadBrainModels()
         XCTAssertNotNil(model.settingsModel.brainError)
+        XCTAssertNil(model.settingsModel.orchestratorOff, "one line or the other")
 
         XCTAssertEqual(ModelsView.offText(canAdd: false), "Off on this computer.")
         XCTAssertEqual(ModelsView.offText(canAdd: true), "Off on this computer. To add one, run `sheepdog setup`.")

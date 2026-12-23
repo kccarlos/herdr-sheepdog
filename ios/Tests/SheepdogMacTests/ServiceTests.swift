@@ -202,7 +202,9 @@ final class StatusItemControllerTests: XCTestCase {
     }
 
     func testWithNoVoiceTheMenuOffersNoTalking() {
-        let off = DaemonState(agents: [], voice: DaemonState.VoiceInfo(mode: "off", status: "off"))
+        var off = DaemonState(agents: [], voice: DaemonState.VoiceInfo(mode: "off", status: "off"))
+        XCTAssertFalse(StatusItemController.rows(for: MenuBarState(state: off), loginItemEnabled: false).contains(.status("To add a voice, run “sheepdog setup”")), "--voice=off: setup cannot change it")
+        off.voice.noVoice = true
         let rows = StatusItemController.rows(for: MenuBarState(state: off), loginItemEnabled: false)
         XCTAssertEqual(items(rows).map(\.title), ["Open panel", "Pair browser…", "Launch at login", "Quit Sheepdog"])
         XCTAssertTrue(rows.contains(.status("To add a voice, run “sheepdog setup”")))

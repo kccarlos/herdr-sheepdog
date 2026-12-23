@@ -158,17 +158,22 @@ final class SessionViewModel: ObservableObject {
 
     private func hasNoVoice(_ state: DaemonState) -> Bool { state.voice.isOff && !voice.fakeVoice }
 
-    /// The state the capsule draws: with no voice, "not connected" is not an
-    /// offer to connect.
     /// Off because "No voice for now" was chosen: setup can add one.
     var voiceNotChosen: Bool { fleet.current?.lastState?.voice.noVoice ?? false }
 
-    var shownVoiceState: SessionState { noVoice && voice.state == .disconnected ? .voiceOff : voice.state }
+    /// What the screens say: a computer that cannot be reached reads as
+    /// offline, with its retry, not as one without a voice.
+    var showsNoVoice: Bool { noVoice && !linkModel.presentation.computerUnreachable }
+
+    /// The state the capsule draws: with no voice, "not connected" is not an
+    /// offer to connect.
+    var shownVoiceState: SessionState { showsNoVoice && voice.state == .disconnected ? .voiceOff : voice.state }
 
     /// Why there is nothing to talk to, and the one step that changes it.
     func showNoVoice() {
         guard let words = LocalNotice.voiceOff.banner else { return }
-        show(Banner(tone: .info, message: words.message, hint: words.hint, retryTitle: nil))
+        let add = voiceNotChosen ? " To add a voice, open the setup page or run `sheepdog setup` on it." : ""
+        show(Banner(tone: .info, message: words.message, hint: words.hint + add, retryTitle: nil))
     }
     /// Settings is the presentation on screen.
     var showSettings: Bool { presentation.isShowing(.settings) }
@@ -247,7 +252,7 @@ final class SessionViewModel: ObservableObject {
         if demo != nil, voice.state == .noMicrophone || voice.state == .muted {
             return "Demo: tap a question above, or type"
         }
-        if noVoice, voice.state == .disconnected { return "No voice · answer by tapping" }
+        if showsNoVoice, voice.state == .disconnected { return "No voice · answer by tapping" }
         return VoiceBarModel.statusLine(state: voice.state, talkMode: voice.talkMode, holding: voice.holding, noSignal: voice.noMicSignal)
     }
 
@@ -906,7 +911,12 @@ final class SessionViewModel: ObservableObject {
             case .connect:
                 // Siri, the Action Button and Control Center cannot know
                 // that there is no voice: say so instead.
-                if noVoice { showNoVoice() } else { connect() }
+                // A voice may have been added since the last answer: ask again.
+                if noVoice {
+                    Task { if await refreshState(quiet: true), noVoice { showNoVoice() } else { connect() } }
+                } else {
+                    connect()
+                }
             case .toggleMute:
                 voice.toggleMute()
             case .toggleTalk:
@@ -1253,6 +1263,8 @@ final class SessionViewModel: ObservableObject {
         assign(\.stateVoiceModel, state.voiceModel)
         assign(\.stateVoiceClient, state.voice.client)
         assign(\.noVoice, hasNoVoice(state))
+        // A voice was added: "Voice is off" is no longer true.
+        if !state.voice.isOff, notices.banner?.message == LocalNotice.voiceOff.banner?.message { notices.banner = nil }
         notices.setUpdate(state.update)
     }
 

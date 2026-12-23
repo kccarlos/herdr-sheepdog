@@ -835,6 +835,7 @@ struct EmptyConversation: View {
     /// Sends an example as if typed; nil when there is no daemon to ask.
     var ask: ((String) -> Void)?
     var noVoice = false
+    var canAddVoice = false
 
     private static let examples = ["What's going on?", "Is anyone stuck?"]
 
@@ -847,15 +848,12 @@ struct EmptyConversation: View {
                 .fontDesign(.rounded)
                 .foregroundStyle(Theme.ink)
                 .padding(.top, 6)
-            Text(noVoice
-                ? "When an agent asks something, it shows here. To add a voice, open the setup page or run `sheepdog setup` on your computer."
-                : "Ask what your agents are doing, or tell one what to do next.")
+            Text(LocalizedStringKey(detail))
                 .font(.body)
                 .foregroundStyle(Theme.muted)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
-            // With no voice there may be nothing to answer a typed line either.
-            if let ask, !noVoice {
+            if let ask {
                 OptionFlow(spacing: 8) {
                     ForEach(Self.examples, id: \.self) { example in
                         Button { ask(example) } label: {
@@ -880,6 +878,13 @@ struct EmptyConversation: View {
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("conversation.empty")
+    }
+
+    private var detail: String {
+        let typed = "Ask what your agents are doing, or tell one what to do next."
+        guard noVoice else { return typed }
+        return "When an agent asks something, it shows here." + (ask == nil ? "" : " " + typed)
+            + (canAddVoice ? " To add a voice, open the setup page or run `sheepdog setup` on your computer." : "")
     }
 }
 

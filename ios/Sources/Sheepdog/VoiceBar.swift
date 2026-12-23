@@ -37,6 +37,7 @@ struct VoiceCapsule<MenuItem: Equatable>: View {
     var computerUnreachable = false
     /// The computer has no voice: the orb says so to VoiceOver.
     var noVoice = false
+    var canAddVoice = false
     /// Another window holds the audio (iPad): this capsule offers "Use
     /// here" in place of the keyboard.
     var audioElsewhere = false
@@ -202,7 +203,7 @@ struct VoiceCapsule<MenuItem: Equatable>: View {
     }
 
     private var orbLabel: String {
-        if noVoice, mode == .voiceOff { return "No voice. Answer questions by tapping. The voice menu says how to add one." }
+        if noVoice, mode == .voiceOff { return "No voice. Answer questions by tapping." + (canAddVoice ? " The voice menu says how to add one." : "") }
         switch mode {
         case .offline: return "Connect"
         case .stopped, .stoppedQuiet: return "Start talking"

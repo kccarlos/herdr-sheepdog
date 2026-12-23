@@ -57,7 +57,8 @@ public protocol VoiceControlling: AnyObject {
 @MainActor
 final class MacVoiceHost: VoiceControlling {
     /// The one line when the microphone is refused (the menu's words).
-    static let microphoneOff = "Microphone off: open System Settings"    /// How long a lost `/ws` waits before it opens again.
+    static let microphoneOff = "Microphone off: open System Settings"
+    /// How long a lost `/ws` waits before it opens again.
     static let reopenDelay: TimeInterval = 3
 
     /// The session's state and decisions. Fed only through `send(_:)`.

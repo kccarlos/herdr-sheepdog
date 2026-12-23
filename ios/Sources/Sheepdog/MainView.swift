@@ -266,7 +266,9 @@ struct ConversationPane: View {
             loadOlder: { await model.loadOlder() },
             followToken: model.conversationModel.typedSent,
             ask: model.isConfigured ? { text in Task { _ = await model.sendTyped(text) } } : nil,
-            noVoice: model.noVoice,
+            noVoice: model.showsNoVoice,
+            canAddVoice: model.voiceNotChosen,
+            canAsk: !model.showsNoVoice || model.brain != nil,
             showTechnical: showTechnical,
             replySender: model.isConfigured ? model.replySender : nil,
             computer: model.currentComputerID,
@@ -339,6 +341,12 @@ struct SessionCapsule: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let scenes = SceneCoordinator.shared
 
+    /// This window offers "Use here" in place of the keyboard. With no voice
+    /// there is nothing to move here.
+    static func audioElsewhere(noVoice: Bool, ownsAudio: Bool, heldElsewhere: Bool) -> Bool {
+        !noVoice && (!ownsAudio || heldElsewhere)
+    }
+
     var body: some View {
         VoiceCapsule(
             state: model.shownVoiceState,
@@ -356,8 +364,9 @@ struct SessionCapsule: View {
             canType: model.isConfigured,
             showsType: showsType,
             computerUnreachable: model.linkModel.presentation.computerUnreachable,
-            noVoice: model.noVoice,
-            audioElsewhere: !scenes.isOwner(sceneID) || model.voiceElsewhere,
+            noVoice: model.showsNoVoice,
+            canAddVoice: model.voiceNotChosen,
+            audioElsewhere: Self.audioElsewhere(noVoice: model.noVoice, ownsAudio: scenes.isOwner(sceneID), heldElsewhere: model.voiceElsewhere),
             elsewhereLabel: model.voiceElsewhere ? model.voiceElsewhereStatus : "In another window",
             onConnect: { model.connect() },
             onStop: { model.voice.stop() },
@@ -418,6 +427,7 @@ struct SessionMenus {
         var resetSupported: Bool
         var voiceName: String
         var noVoice = false
+        var canAddVoice = false
 
         enum Control: Hashable { case newConversation, stop, end, start, addVoice }
 
@@ -425,7 +435,7 @@ struct SessionMenus {
         /// conversation needs only the daemon; Stop and End only while
         /// the session runs, Start once it has ended.
         var controls: [Control] {
-            (resetSupported ? [.newConversation] : []) + (wantsConnection ? [.stop, .end] : noVoice ? [.addVoice] : [.start])
+            (resetSupported ? [.newConversation] : []) + (wantsConnection ? [.stop, .end] : noVoice ? (canAddVoice ? [.addVoice] : []) : [.start])
         }
     }
 
@@ -442,7 +452,8 @@ struct SessionMenus {
             isConfigured: model.isConfigured,
             resetSupported: model.conversationResetSupported,
             voiceName: model.voiceName,
-            noVoice: model.noVoice
+            noVoice: model.showsNoVoice,
+            canAddVoice: model.voiceNotChosen
         )
     }
 

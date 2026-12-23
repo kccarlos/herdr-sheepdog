@@ -214,8 +214,10 @@ final class SettingsModel {
             brainError = nil
             orchestratorOff = off
         } catch let error as DaemonError {
+            orchestratorOff = nil
             brainError = error.message
         } catch {
+            orchestratorOff = nil
             brainError = error.localizedDescription
         }
     }

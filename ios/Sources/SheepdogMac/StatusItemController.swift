@@ -71,7 +71,7 @@ public final class StatusItemController: NSObject {
             .item(title: "Stop", action: .stop, enabled: voice.heldHere, checked: false),
             .item(title: "Use here", action: .useHere, enabled: daemonUp && !voice.heldHere, checked: false),
         ]
-        rows += state.noVoice ? [.status("Answer agents' questions in the panel"), .status("To add a voice, run “sheepdog setup”")] : talking
+        rows += state.noVoice ? [.status("Answer agents' questions in the panel")] + (state.canAddVoice ? [.status("To add a voice, run “sheepdog setup”")] : []) : talking
         if voice.micDenied && !state.noVoice {
             rows.append(.item(title: "Open Microphone Settings…", action: .openMicrophoneSettings, enabled: true, checked: false))
         }
