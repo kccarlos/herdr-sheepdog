@@ -300,6 +300,8 @@ func main() {
 	eval(`const st = document.createElement('style'); st.textContent = '#addresses { display: none }'; document.head.appendChild(st)`)
 	time.Sleep(300 * time.Millisecond)
 	shot("1-first", "top", 760)
+	// Without a key the page offers no voice first; the key's field is in the free trial.
+	eval(`document.querySelector('input[name=start][value=free]').click()`)
 	// A fake key, "checked" by the stub above.
 	eval(`document.querySelector('#gemini-key').focus()`)
 	c.call(ctx, "Input.insertText", map[string]any{"text": "AIzaSyFAKE-readme-example-key-0000000"})
@@ -310,7 +312,12 @@ func main() {
 	eval(`document.querySelector('#phone-enable').click()`)
 	wait(`document.querySelector('#qr') && document.querySelector('#qr').complete && document.querySelector('#qr').naturalWidth > 0 && !document.querySelector('#phone-on').classList.contains('hidden')`)
 	time.Sleep(500 * time.Millisecond)
+	// The phone has the page for itself, and All settings brings the rest back.
+	shown := `[...document.querySelectorAll('#title, #form-first, .srow')].filter((e) => e.getClientRects().length).map((e) => e.id === 'title' ? e.textContent : e.id).join()`
+	wait(shown + ` === 'Phone,row-phone'`)
 	shot("3-pair", "#row-phone", 760)
+	eval(`document.querySelector('#back').click()`)
+	wait(shown + `.startsWith('How do you want to use Sheepdog?,form-first,row-models,row-phone,') && document.activeElement.id === 'phone-show'`)
 	var bg struct {
 		Result struct{ Result struct{ Value string } }
 	}

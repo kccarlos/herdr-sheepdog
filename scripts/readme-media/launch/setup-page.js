@@ -43,6 +43,7 @@
 
   window.__demo = async () => {
     await sleep(700);
+    document.querySelector('input[name=start][value=free]').click(); // the first choice has no key
     const input = $('gemini-key');
     input.focus();
     for (const ch of SHOWN) {
