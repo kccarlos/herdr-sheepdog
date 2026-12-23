@@ -87,7 +87,9 @@ final class ReconnectUITests: UITestCase {
             usleep(250_000) // sleep-ok: poll interval; the loop ends on the restarter's file or the 90 s deadline
         }
         XCTAssertTrue(FileManager.default.fileExists(atPath: restarted), "the fixture daemon never came back (the restarter wrote no 'restarted' file), so this run says nothing about reconnecting; see restarter.log")
-        let short = Date() < quietEnds
+        // The app may wait up to 15 s before its next try (its backoff's cap),
+        // so only a restart that leaves it that long must stay without a banner.
+        let short = Date() < quietEnds.addingTimeInterval(-15)
         XCTAssertTrue(waitFor(status, label: "Listening — just talk", timeout: 30, noBanner: short ? banner : nil), "reconnects by itself once the daemon is back; got \(status.label)")
         if short { XCTAssertFalse(banner.exists, "no banner for a restart shorter than the quiet period") }
         // The event stream retries on its own 2 s timer, so the chip may
