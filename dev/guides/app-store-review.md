@@ -28,7 +28,8 @@ fixes wait for the architecture phases that are running in parallel
 `Manage coding agents by voice` (29); no "Herdr" in the name or subtitle; EU trader status
 declared by the CEO in App Store Connect; privacy label "Data Not Collected"; no Mac and no
 Vision Pro availability; the CEO records a real-use video; the first App Store version is
-`0.2.0`. Rows below say "decided" where one of these settles them.
+`0.2.0` (the app has since passed that number: it shares one with the daemon,
+[release.md](release.md#one-version-number-two-tags)). Rows below say "decided" where one of these settles them.
 
 **Progress.** Done: privacy manifests (#416), purpose strings (#417), privacy policy and
 reviewer notes (#421), privacy and licence links in the app (#422), the AI consent screen with
@@ -315,7 +316,7 @@ of them are answered with the lowest value.
 | Description (≤ 4,000) | See below. | |
 | Support URL | `https://github.com/kccarlos/herdr-sheepdog/blob/main/docs/iphone-app.md#troubleshooting` | iphone-app.md has no Support section yet; the Troubleshooting section is the support page. |
 | Marketing URL | `https://github.com/kccarlos/herdr-sheepdog` | Optional. |
-| Privacy policy URL | `https://github.com/kccarlos/herdr-sheepdog/blob/main/docs/privacy.md` | Resolves: the repository is public. |
+| Privacy policy URL | `https://sheepdog.top/privacy/` | The website's copy of [privacy.md](../../docs/privacy.md). |
 | Category | Primary **Developer Tools**, secondary **Productivity** | |
 | Price | Free, no in-app purchases | |
 | Availability | Every country or region except mainland China | China mainland would also need an ICP filing. EU trader status is declared (risk 11). |

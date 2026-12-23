@@ -56,7 +56,7 @@ there.
 
 ```sh
 python3 -m unittest discover -s scripts/site
-python3 -I scripts/site/build.py --out /tmp/site --tag v0.1.38 --preview --docs-ref HEAD --offline
+python3 -I scripts/site/build.py --out /tmp/site --tag v0.2.26 --preview --docs-ref HEAD --offline
 ```
 
 `--preview` skips the deploy floor, adds `noindex` and writes a `PREVIEW`

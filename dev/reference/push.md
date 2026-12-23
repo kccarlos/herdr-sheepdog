@@ -1,6 +1,6 @@
 # Phone notifications (APNs)
 
-Reference · Current · Not verified since 2026-11-23
+Reference · Current · Daemon, relay and app code claims checked 2026-12-23; APNs and iOS behaviour and the deployed relay not re-tried
 
 The daemon sends a system notification to the iOS companion app when an
 agent needs the user, even when the app is closed. This is the
@@ -60,7 +60,7 @@ and `SHEEPDOG_APNS_*` environment variables (see
 mode = "relay"            # or "apns", "off"; unset: apns when [push.apns] is complete
 
 [push.relay]
-url = "https://sheepdog-relay.example.workers.dev"   # default: the shared relay
+# url = "https://relay.example.com"   # only for your own relay; unset: https://push.sheepdog.top
 ```
 
 For `push.mode = "apns"`:
@@ -173,7 +173,7 @@ read):
   Approve / Decline is never offered and tapping opens the card to pick a
   stored option;
 - a **factory override result** (the single summary line emitted for an
-  answered-Yes override card, `engine-v2/design.md` §4.3b): sent as
+  answered-Yes override card, [`factory/design.md`](factory/design.md) §4.3b): sent as
   `kind: done` (`NeedsYou: false`, `aps.category: "AGENT"`,
   `aps.interruption-level: "active"`, no card).
 
@@ -230,7 +230,9 @@ an event already notified is not sent again.
   no quick-reply options (O32 / AQ2).
 - `aps.interruption-level` is `time-sensitive` for needs-you events
   (blocked, approval, factory ask) and `active` for a kept promise or
-  factory override result. Time-sensitive
+  factory override result. On the direct path `device_paired` and
+  `assistant_connected` are `time-sensitive` too (the relay sends them as
+  `active`). Time-sensitive
   alerts need the app's
   `com.apple.developer.usernotifications.time-sensitive` entitlement;
   without it iOS delivers them as `active`.
@@ -266,7 +268,8 @@ Events (source `push`): `push.notice {id, kind, title, text, pending_id, needs_y
 `pane_id`, once per notification, also with no phone and with sending off (the
 web app shows it, [ws-contract.md](ws-contract.md#browser-notifications)); `push.enabled {mode, …}` / `push.disabled {mode, reason}` at
 startup, `push.registered`, `push.unregistered {reason}`, `push.sent`,
-`push.failed {status, reason}`, `push.activity.registered`,
+`push.failed {status, reason}`, `push.forget_failed`,
+`push.activity.registered`, `push.activity.start_registered`,
 `push.activity.sent {event, priority, waiting}` and
 `push.activity.failed {status, reason}`. A log line carries only the token's last
 six characters (`token_tail`), never the whole token, and never anything
@@ -315,7 +318,8 @@ locked, or closed).
 A device whose app sent a push-to-start token gets the banner without a voice
 session: when an agent in a space that is not muted begins to wait, the device
 has no banner and has been away for 30 seconds, the daemon sends one `start`.
-No published app sends that token yet. The design is
+The app (0.2.25 on) sends it; **Show on the Lock Screen
+when an agent waits** in its notification settings turns it off. The design is
 `dev/design/0021-waiting-banner.md`.
 
 - **Once for each question.** Whatever waits while a banner is up, or was up
