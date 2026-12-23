@@ -524,14 +524,12 @@ them up are in [phone.md](phone.md#notifications).
 
 Add Sheepdog to your AI personal assistant, such as Claude Duet. It can check on your herdr
 agents, and [hand over the ideas](commands.md#hand-over-a-plan) you work out together. Sheepdog
-gets your agents to build them, once you press Start. Off, and not ready for daily use: there is no shared
-gateway yet, so you need your own. With an address set, the setup page has the
-button to connect.
-[What it sees](privacy.md#what-goes-to-which-provider).
+gets your agents to build them, once you press Start. Nothing connects until you do it on the
+setup page: [assistants.md](assistants.md).
 
 | Key | Env override | Default | Meaning |
 |---|---|---|---|
-| `assistants.gateway_url` | `SHEEPDOG_ASSISTANTS_GATEWAY_URL` | empty (off) | `https://` and the host name of the gateway your computer dials out to (your own copy of [gateway/](../gateway/README.md)). It dials only while a sign-in is open or an AI personal assistant is connected. With the address emptied nothing dials, but the list of your AI personal assistants stays: the same address later brings them back. Another address ends the connections here, but the old gateway is not told: remove Sheepdog in the AI personal assistant too. `sheepdog doctor` checks that the gateway answers and that the key and the list can be read. Restart the daemon after a change. |
+| `assistants.gateway_url` | `SHEEPDOG_ASSISTANTS_GATEWAY_URL` | `https://gateway.sheepdog.top`, sheepdog's shared gateway | `https://` and the host name of the gateway your computer dials out to. It dials only while a sign-in is open or an AI personal assistant is connected. `""` turns AI personal assistants off: nothing dials, but the list of yours stays, and the same address later brings them back. Without this line it is the shared gateway: if you once turned yours off by removing the line, you now get the shared one, and `""` turns it off. You can also [run your own](gateway.md). Another address ends the connections here, but the old gateway is not told: remove Sheepdog in the AI personal assistant too. `sheepdog doctor` checks that the gateway answers and that the key and the list can be read. Restart the daemon after a change. |
 
 ## `[push.apns]`
 

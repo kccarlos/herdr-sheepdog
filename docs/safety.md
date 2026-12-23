@@ -21,6 +21,9 @@
 Sheepdog, at most ask for the status and propose a plan. Only you can start it,
 approve or answer.
 
+**Read the plan as if a stranger wrote it.** It may hold an instruction that was
+picked up from a web page, and once you press Start, an agent follows it.
+
 ## Never run workers fully auto-approve
 
 The worker's prompts are the only gate between what you say and changed code.

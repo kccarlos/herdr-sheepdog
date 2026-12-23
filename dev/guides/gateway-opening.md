@@ -242,7 +242,7 @@ everything is merged before the tag. For v0.2.26: #1239, #1173 and #1237 (ChatGP
 front page, with `DEPLOY_FLOOR` v0.2.26), then the gateway once more (step 7), then the hour below, then the tag.
 **The gateway goes before the tag,** or a new Sheepdog offers an assistant that the gateway does not know. Also
 before the tag: #1220 (the site at sheepdog.top) after #1151, once that address answers with a valid certificate.
-#1240 (pictures in the docs) and #1218 (the relay at push.sheepdog.top) are merged.
+#1239, #1173, #1240 (pictures in the docs) and #1218 (the relay at push.sheepdog.top) are merged.
 The daemon, the Mac app and the iOS app share the number 0.2.26.
 
 **The hour for ChatGPT and Gemini (Agent),** after the gateway is deployed and before the tag: connect both, with
@@ -269,8 +269,9 @@ What each part needs:
 - **Check:** a new user with an empty config opens the setup page and sees **AI personal
   assistants** with Claude, Grok, Muse, ChatGPT Dots and Gemini. `sheepdog doctor` says that the gateway answers. The same row
   works in the web app. The iPhone app has no connect button; it shows and starts plans.
-- **Check:** Gemini names its connector after the gateway's host. On the test gateway it said
-  "[Custom] Kccarlos An". Look what it says for `gateway.sheepdog.top`; there is nothing to set.
+- **Check:** Google's page "Link your Google Account" and the label of a tool in Gemini show a name made from the
+  gateway's host. On the test gateway it was "[Custom] Kccarlos An". Look what it is for `gateway.sheepdog.top`;
+  there is nothing to set. In Gemini's list of connectors it is "Sheepdog".
 - **People who update** get the row too. Nothing dials before they press Continue
   (`TestNothingDialsTheSharedGatewayBeforeContinue`); only `sheepdog doctor`, when they run it, asks whether
   the gateway answers. Whoever set their own gateway keeps it, and `gateway_url = ""` stays off.

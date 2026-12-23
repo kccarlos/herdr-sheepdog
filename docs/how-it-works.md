@@ -16,8 +16,8 @@ From top to bottom:
    an [iPhone or iPad](phone.md).
    - Your **AI personal assistant**, such as Claude Duet, is optional. It can ask
      how your agents are doing and hand over an idea, which you start in Sheepdog.
-     It never talks to an agent and never approves. Not open to everyone yet: today
-     it needs [your own gateway](config.md#assistants).
+     It never talks to an agent and never approves
+     ([how to connect it](assistants.md)).
 2. **Sheepdog**, one on each computer, has two parts. The voice talks with you. The
    orchestrator, a second model, reads the agents' screens and decides what to look
    at, say and do. Code, not a model, checks that an approval is yours.
