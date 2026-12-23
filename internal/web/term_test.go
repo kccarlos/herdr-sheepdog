@@ -553,8 +553,8 @@ func sizedTerm(t *testing.T, every time.Duration) (h *harness, ft *fakeTerm, set
 	}
 }
 
-func keepMsg(ch int, pane string) termproto.Message {
-	m := openMsg(ch, pane, termproto.ModeControl)
+func keepMsg() termproto.Message {
+	m := openMsg(1, "w1:p1", termproto.ModeControl)
 	m.KeepSize = true
 	return m
 }
@@ -565,7 +565,7 @@ func TestTermKeepSizeFollowsTheComputer(t *testing.T) {
 	h, ft, set := sizedTerm(t, 5*time.Millisecond)
 	trackWorking(t, h, "w1:p1", "auth", "$ ")
 	c := dialTerm(t, h, true)
-	c.send(keepMsg(1, "w1:p1"))
+	c.send(keepMsg())
 	if m := c.expect(termproto.TypeOpened); m.Cols != 131 || m.Rows != 43 {
 		t.Fatalf("opened at %dx%d, want the computer's 131x43", m.Cols, m.Rows)
 	}
@@ -589,7 +589,7 @@ func TestTermKeepSizeBeforeInput(t *testing.T) {
 	h, ft, set := sizedTerm(t, time.Hour)
 	trackWorking(t, h, "w1:p1", "auth", "$ ")
 	c := dialTerm(t, h, true)
-	c.send(keepMsg(1, "w1:p1"))
+	c.send(keepMsg())
 	c.expect(termproto.TypeOpened)
 	c.expectFrame()
 	set(100, 30, nil)
@@ -607,13 +607,13 @@ func TestTermKeepSizeUnknownIsRefused(t *testing.T) {
 	set(0, 0, errors.New("no layout"))
 	c := dialTerm(t, h, true)
 	for range termproto.MaxBridges { // each gives its place back
-		c.send(keepMsg(1, "w1:p1"))
+		c.send(keepMsg())
 		if m := c.expect(termproto.TypeClosed); m.Reason != termproto.ReasonHerdr {
 			t.Fatalf("closed %q, want %q", m.Reason, termproto.ReasonHerdr)
 		}
 	}
 	set(80, 24, nil)
-	c.send(keepMsg(1, "w1:p1"))
+	c.send(keepMsg())
 	c.expect(termproto.TypeOpened)
 	c.expectFrame()
 	if ft.bridge(t, 0).opts.Cols != 80 {
