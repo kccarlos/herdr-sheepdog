@@ -11,9 +11,8 @@ public enum FactoryTaskStatus: Hashable, Comparable, Sendable {
     /// Green, amber, blue, gray: the order of the bar.
     public enum Tone: CaseIterable, Sendable { case done, needsYou, working, quiet }
 
-    public init(stage: String, reviewed: Bool = false, in head: FactoryProjectHead) {
-        // The daemon keeps the stage of a task whose project is stopped.
-        let paused = head.state == .stopped || (head.state == .running && head.blocked == true)
+    /// `paused` is the project's `isPaused`: the daemon keeps the stage of a task whose project stands still.
+    public init(stage: String, reviewed: Bool = false, paused: Bool) {
         switch stage {
         case "done": self = .done
         case "owner_answer", "owner_gate": self = .needsYou
@@ -25,8 +24,8 @@ public enum FactoryTaskStatus: Hashable, Comparable, Sendable {
         }
     }
 
-    public init(_ task: FactoryTask, in head: FactoryProjectHead) {
-        self.init(stage: task.stage, reviewed: task.steps.contains { $0.name == "review" && $0.state != "todo" }, in: head)
+    public init(_ task: FactoryTask, paused: Bool) {
+        self.init(stage: task.stage, reviewed: task.steps.contains { $0.name == "review" && $0.state != "todo" }, paused: paused)
     }
 
     public var word: String {
@@ -53,6 +52,11 @@ public enum FactoryTaskStatus: Hashable, Comparable, Sendable {
     }
 }
 
+extension FactoryProjectHead {
+    /// Nothing moves: stopped, or running but nothing can start.
+    public var isPaused: Bool { state == .stopped || (state == .running && blocked == true) }
+}
+
 extension String {
     /// The daemon's words start small; on a line of their own they start with a capital.
     public var capitalizedFirst: String { prefix(1).uppercased() + dropFirst() }
@@ -70,15 +74,14 @@ public struct FactoryProjectBoard {
         public var ref: String { task.ref }
 
         init(_ task: FactoryTask, in head: FactoryProjectHead, unfinished: Set<String>, now: Date) {
-            let status = FactoryTaskStatus(task, in: head), why = task.whyWaiting?.trimmed.nonEmpty
-            let begun = status != .notStarted, stopped = head.state == .stopped
+            let status = FactoryTaskStatus(task, paused: head.isPaused), why = task.whyWaiting?.trimmed.nonEmpty
             var words: String?
             switch status {
             case .done: words = task.steps.last.map { $0.text?.trimmed.nonEmpty ?? $0.name }
             case .needsYou: break
             case .blocked: words = why
-            case _ where begun && (stopped || head.blocked == true): words = FactoryTaskStatus.paused.word
-            case _ where stopped:
+            case _ where status != .notStarted && head.isPaused: words = FactoryTaskStatus.paused.word
+            case _ where head.state == .stopped:
                 let after = task.after.filter(unfinished.contains)
                 words = after.isEmpty ? "next" : "after \(after.joined(separator: ", "))"
             case _ where task.runRole != nil:

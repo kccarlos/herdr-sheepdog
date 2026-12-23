@@ -23,7 +23,7 @@ public struct FactoryAgentsList: Equatable, Sendable {
 
         private func countWords(spoken: Bool) -> [String] {
             var counts: [FactoryTaskStatus: Int] = [:]
-            for (stage, count) in head.counts { counts[.init(stage: stage, in: head), default: 0] += count }
+            for (stage, count) in head.counts { counts[.init(stage: stage, paused: head.isPaused), default: 0] += count }
             let total = counts.values.reduce(0, +), done = counts.removeValue(forKey: .done) ?? 0
             counts[.needsYou] = waitingOnYouCount
             if !spoken { counts[.notStarted] = nil }
@@ -34,7 +34,7 @@ public struct FactoryAgentsList: Equatable, Sendable {
         /// The tasks of each colour, in the order of `FactoryTaskStatus.Tone`.
         public var barCounts: [Int] {
             FactoryTaskStatus.Tone.allCases.map { tone in
-                head.counts.reduce(0) { $0 + (FactoryTaskStatus(stage: $1.key, in: head).tone == tone ? $1.value : 0) }
+                head.counts.reduce(0) { $0 + (FactoryTaskStatus(stage: $1.key, paused: head.isPaused).tone == tone ? $1.value : 0) }
             }
         }
 

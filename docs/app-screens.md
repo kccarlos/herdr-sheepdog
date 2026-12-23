@@ -321,6 +321,12 @@ keeps Start off until **Check again** passes. Once started, the project opens in
 its coordinator's terminal, and the coordinator
 [waits for you to say start](factory.md#the-coordinator-asks-before-it-starts).
 
+**In Agents** each project is a card with a bar: green is done, amber waits for
+you, blue is being worked on and grey is the rest. The line under it counts the
+same. In a stopped project, work that had begun says **paused**. A stopped
+project has **Resume** on its card. When two projects have one name, each shows
+its folder.
+
 **A running project:** open it in **Agents** and you are in its coordinator's
 live terminal. Type there to ask or tell it something. It keeps Esc, Control-C
 and raw typing, and leaves out the agent menu, **Stop** and **Attach**. Words you

@@ -115,11 +115,11 @@ final class FactoryProjectBoardTests: XCTestCase {
             ("queued", running, "not started", .quiet), ("waiting_on_dep", running, "not started", .quiet), ("new_stage", running, "new stage", .quiet),
         ]
         for (stage, head, word, tone) in cases {
-            let status = FactoryTaskStatus(stage: stage, in: head)
+            let status = FactoryTaskStatus(stage: stage, paused: head.isPaused)
             XCTAssertEqual(status.word, word, stage)
             XCTAssertEqual(status.tone, tone, stage)
         }
-        XCTAssertEqual(FactoryTaskStatus(stage: "queued", reviewed: true, in: running).word, "waiting on others")
+        XCTAssertEqual(FactoryTaskStatus(stage: "queued", reviewed: true, paused: false).word, "waiting on others")
     }
 
     /// Queued and waiting tasks fold, except one that was reviewed and waits for its merge. The fold is open when it is all there is to do.
