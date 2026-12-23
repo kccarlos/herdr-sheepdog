@@ -179,7 +179,7 @@ summary::-webkit-details-marker { display: none; }
 #ask-chat, #send-off { flex: 0 1 auto; min-height: 0; overflow-y: auto; } /* a long question scrolls, the call and the field stay */
 #ask-chat:empty, #ask-chat:has(> :empty) { display: none; }
 #error, #aec-hint, .toast { border-radius: 18px; padding: 12px 16px; background: var(--danger-bg); overflow-wrap: anywhere; }
-#aec-hint { background: var(--soft); }
+#aec-hint, #demo { background: var(--soft); }
 #error.fine { background: var(--soft); }
 #error b { display: block; }
 .opts + .mu { margin-top: 10px; }
@@ -188,6 +188,7 @@ summary::-webkit-details-marker { display: none; }
 .unsent { align-self: flex-end; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px 12px; max-width: 94%; }
 .toast { display: grid; gap: 5px; margin: 6px 0 12px; }
 .toast button { justify-self: start; margin-top: 8px; }
+.demo .say, .demo .hints { display: none; } /* nobody there to answer */
 .say { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 9px; }
 #text-input { flex: 1 1 8rem; min-width: 0; min-height: 52px; padding: 0 18px; border-radius: 26px; background: var(--card); border: 1px solid var(--edge); }
 #text-input:focus { border-color: var(--fg); box-shadow: 0 0 0 1px var(--fg); }

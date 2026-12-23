@@ -6,7 +6,7 @@ import { createAgent } from './agent.js';
 import { askerOf, openQuestions, summaryOf } from './approvals.js';
 import { callView, clock, conversationRows, nameOf, nextSteps } from './model.js';
 import { onThisComputer } from './pairing.js';
-import { conversationList, nowList, otherQuestions, put, questionCard } from './screens.js';
+import { conversationList, demoNote, nowList, otherQuestions, put, questionCard } from './screens.js';
 
 const $ = (id) => document.getElementById(id);
 const SETTLE_MS = 700; // a tap or key this soon was meant for what was there before
@@ -217,6 +217,9 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry, pl
     const drawn = card ? [card.pending.id, card.phase, place.id].join() : '';
     if (drawn !== seen) { seen = drawn; seenAt = performance.now(); }
     if (inCard && !$('approvals').contains(document.activeElement)) $(view + '-title').focus({ preventScroll: true });
+    $('demo').hidden = !app?.demo;
+    $('app-main').classList.toggle('demo', Boolean(app?.demo));
+    put($('demo'), () => demoNote(app));
     let read = [];
     put($('msgs'), () => conversationList(read = rows(), { thinking: waiting() && !speaking() && !state.offline && !read.some((r) => r.late), older: Boolean(state.older), steps: state.offline ? [] : nextSteps(state.items, liveLines(), state.activity) }));
     toEnd();
@@ -253,7 +256,7 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry, pl
     const asks = aim ? 'Tell ' + (to ? nameOf(to) : 'the agent') : 'Ask Sheepdog';
     $('text-input').placeholder = state.offline ? 'Waiting for ' + host : asks;
     $('text-input').setAttribute('aria-label', asks);
-    $('btn-connect').hidden = !state.userDisconnected || typed || strip() !== null;
+    $('btn-connect').hidden = !state.userDisconnected || typed || strip() !== null || Boolean(state.appState?.demo);
     $('btn-connect').disabled = $('btn-text').disabled = state.offline;
     if (aim && !to) $('btn-text').disabled = true; // it is gone
     $('send-off').hidden = !state.offline;

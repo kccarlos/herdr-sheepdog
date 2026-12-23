@@ -290,7 +290,7 @@ If they chose the iPhone, when they are ready:
   `sheepdog status --json` shows its URL.)
 - **iPhone:** tap the orb.
 - **No agents yet:** `sheepdog demo` starts three scripted agents and opens
-  a page; Ctrl-C ends it.
+  a page, with or without a key; Ctrl-C ends it.
 
 Things to say: "what's going on?", "why did the tests fail?", "tell me when
 it is done".

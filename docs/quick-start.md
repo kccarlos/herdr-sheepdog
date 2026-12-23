@@ -130,18 +130,19 @@ these next:
 
 ## No agents yet? Use the demo
 
-On the setup page, **try three demo agents** starts three scripted
-agents: one finishes, one asks to run the test suite and then fails, one
-finishes later. It needs a saved voice key. From a terminal, once the key is
-saved:
-
 ```sh
 sheepdog demo
 ```
 
+It opens a page with three scripted agents: one finishes, one asks to run the
+test suite and then fails, one finishes later. You need no key: about 15 seconds
+after the page opens, a card says "tests asks". Tap **Yes, proceed** on it.
+
+With a saved voice key, press **Talk** on the page and speak instead. The setup
+page then has the same demo, under **try three demo agents**.
+
 The demo never touches herdr or real agents, runs on its own port (7778 or the
-next free one), and is safe next to a running Sheepdog. Press **Talk** on the
-page it opens and speak. Ctrl-C ends it.
+next free one), and is safe next to a running Sheepdog. Ctrl-C ends it.
 
 ## If something stalls
 
