@@ -62,7 +62,7 @@ func (b *Brain) StateNow() string { return b.stateNow() }
 
 // MarkDown marks provider's model down on err, as a call that got it would.
 func (b *Brain) MarkDown(provider, model string, err error) {
-	b.markDown(nil, provider, model, AccountProblemOfErr(err), err)
+	b.markDown(nil, provider, model, false, AccountProblemOfErr(err), err)
 }
 
 // Summarize is the compaction's model call.

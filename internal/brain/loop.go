@@ -35,8 +35,10 @@ type turn struct {
 	// (generateStep): provider, model and impl are that one's from then
 	// on, and there is no second failover in the turn.
 	failedOver bool
-	// overload is the selected model's error once a second model on the
-	// same key took over (retryTarget): the turn's error if that fails too.
+	// standIn is set while a second model on the same key answers for the
+	// Gemini default (retryTarget); overload is the default's error when it
+	// was asked first: the turn's error if the second fails too.
+	standIn  bool
 	overload error
 	// retried is set once a step was retried on the same provider after
 	// a 499 CANCELLED (generateStep): once per turn.
@@ -187,6 +189,7 @@ func (b *Brain) run(ctx context.Context, t *turn) (Reply, error) {
 	b.mu.Unlock()
 	b.traceTurn(t)
 	b.routeAroundDown(t)
+	b.routeAroundOverload(t)
 	if t.req.Facts != nil {
 		// Now, not when the turn was asked for: it may have queued
 		// behind another turn while the template line went out.

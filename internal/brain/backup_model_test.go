@@ -100,7 +100,7 @@ func geminiOnly(t *testing.T, f *fakeGemini) (*Brain, *braintest.Host, *recLog) 
 // 2026-12-22: gemini-helium answered 503 or nothing within our limit in 7 of
 // 8 turns, and a user with one Gemini key heard "the provider is busy". The
 // step now goes to a second Gemini model, which keeps the rest of the turn
-// (a tool round here); the next turn asks the user's own model again.
+// (a tool round here); the next turn asks the second model first.
 func TestOverloadedGeminiUsesASecondModel(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
@@ -124,7 +124,7 @@ func TestOverloadedGeminiUsesASecondModel(t *testing.T) {
 					t.Errorf("turn %d: reply = %+v", turn, rep)
 				}
 			}
-			if got, want := f.models(), []string{DefaultModel, backup, backup, DefaultModel, backup}; !slices.Equal(got, want) {
+			if got, want := f.models(), []string{DefaultModel, backup, backup, backup}; !slices.Equal(got, want) {
 				t.Errorf("models asked = %v, want %v", got, want)
 			}
 			p := payload(log.ofType("brain.failover")[0])
@@ -139,16 +139,27 @@ func TestOverloadedGeminiUsesASecondModel(t *testing.T) {
 }
 
 // The approval rule is in code, so it holds for the backup model too: a key
-// that is not an option of the prompt is not pressed.
+// that is not an option of the prompt is not pressed, and with no prompt open
+// nothing is (the live check of 2026-12-22 saw Flash-Lite try, on "tell it to
+// continue").
 func TestBackupModelIsHeldToTheApprovalRule(t *testing.T) {
-	f := &fakeGemini{busy: highDemand, answers: []string{`{"functionCall":{"name":"send_keys","args":{"agent":"auth","keys":["ctrl-c"]}}}`, textPart("I cannot do that.")}}
-	b, host, log := geminiOnly(t, f)
-	host.SetPending("w5:p1", approvalPrompt())
-	if _, err := b.Turn(context.Background(), Request{Kind: KindUtterance, Question: "answer yes", Agent: "auth"}); err != nil {
-		t.Fatal(err)
-	}
-	if len(host.Keys) != 0 || log.count("brain.rail_blocked") != 1 {
-		t.Errorf("keys %v, rail_blocked %d", host.Keys, log.count("brain.rail_blocked"))
+	for _, tc := range []struct{ name, say, key string }{
+		{"not an option", "answer yes", "ctrl-c"},
+		{"no prompt open", "tell it to continue", "enter"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := &fakeGemini{busy: highDemand, answers: []string{`{"functionCall":{"name":"send_keys","args":{"agent":"auth","keys":["` + tc.key + `"]}}}`, textPart("I cannot do that.")}}
+			b, host, log := geminiOnly(t, f)
+			if tc.name == "not an option" {
+				host.SetPending("w5:p1", approvalPrompt())
+			}
+			if _, err := b.Turn(context.Background(), Request{Kind: KindUtterance, Question: tc.say, Agent: "auth"}); err != nil {
+				t.Fatal(err)
+			}
+			if len(host.Keys)+len(host.Prompts) != 0 || log.count("brain.rail_blocked") != 1 {
+				t.Errorf("keys %v, prompts %v, rail_blocked %d", host.Keys, host.Prompts, log.count("brain.rail_blocked"))
+			}
+		})
 	}
 }
 
@@ -175,16 +186,20 @@ func modelsOf(m *braintest.Model) []string {
 
 var err503 = genai.APIError{Code: 503, Message: "This model is currently experiencing high demand.", Status: "UNAVAILABLE"}
 
-// Which model stands in, and when none does: a used-up quota and a bad
-// request keep their own path, and another provider goes first.
+// Only the overloaded AI Studio default has a stand-in: a model the user
+// chose, Vertex, a used-up quota and a bad request keep their own path, and
+// another provider goes first.
 func TestWhichModelStandsIn(t *testing.T) {
 	for _, tc := range []struct {
 		name, provider, model string
 		err                   error
 		want                  []string
 	}{
-		{"the backup itself is selected", ProviderGemini, backup, err503, []string{backup, DefaultModel}},
-		{"vertex", ProviderVertex, DefaultVertexModel, err504, []string{DefaultVertexModel, backup}},
+		{"overloaded", ProviderGemini, DefaultModel, err504, []string{DefaultModel, backup}},
+		{"the user chose the backup", ProviderGemini, backup, err503, []string{backup}},
+		{"the user chose another Gemini model", ProviderGemini, "gemini-3.8-flash", err503, []string{"gemini-3.8-flash"}},
+		{"vertex", ProviderVertex, DefaultVertexModel, err504, []string{DefaultVertexModel}},
+		{"the default's name on vertex", ProviderVertex, DefaultModel, err504, []string{DefaultModel}},
 		{"daily quota", ProviderGemini, DefaultModel, errDaily, []string{DefaultModel}},
 		{"rate limit", ProviderGemini, DefaultModel, ErrRateLimited, []string{DefaultModel}},
 		{"bad request", ProviderGemini, DefaultModel, genai.APIError{Code: 400, Status: "INVALID_ARGUMENT"}, []string{DefaultModel}},
@@ -206,6 +221,78 @@ func TestWhichModelStandsIn(t *testing.T) {
 	_ = h.brain.AddProvider(ProviderDeepSeek, ds)
 	if _, err := h.ask("how is auth?", "auth"); err != nil || len(ds.Calls()) != 1 || len(m.Calls()) != 1 {
 		t.Errorf("with DeepSeek: err %v, deepseek %d, gemini %v", err, len(ds.Calls()), modelsOf(m))
+	}
+}
+
+// In an outage in which the default hangs, each turn that asks it waits 20 s
+// first. For a minute the backup is asked first; then the default again. The
+// default still gets one try when the backup fails, and once it answers it
+// is first again.
+func TestBackupIsAskedFirstForAMinute(t *testing.T) {
+	errs := map[string]error{DefaultModel: context.DeadlineExceeded}
+	m, clock := byModel(errs), quotaClock()
+	h := newHarness(t, m, func(c *Config) { c.Now = clock.Now })
+	asked := 0
+	ask := func(after time.Duration, want ...string) {
+		t.Helper()
+		clock.Add(after)
+		if _, err := h.ask("how is auth?", "auth"); err != nil {
+			t.Errorf("fell back: %v", err)
+		}
+		got := modelsOf(m)[asked:]
+		if asked += len(got); !slices.Equal(got, want) {
+			t.Errorf("models asked = %v, want %v", got, want)
+		}
+	}
+	ask(0, DefaultModel, backup)
+	ask(30*time.Second, backup)
+	ask(29*time.Second, backup)
+	ask(2*time.Second, DefaultModel, backup)
+	delete(errs, DefaultModel)
+	errs[backup] = err503
+	ask(time.Second, backup, DefaultModel)
+	ask(time.Second, DefaultModel)
+}
+
+// The key or project is refused for the backup only: the turn ends with the
+// default's own error, logged under its own name, and neither the provider
+// nor the account is reported as broken.
+func TestBackupModelRefused(t *testing.T) {
+	for _, code := range []int{401, 403} {
+		m := byModel(map[string]error{DefaultModel: err503, backup: genai.APIError{Code: code, Message: "no access"}})
+		h := newHarness(t, m, nil)
+		_, err := h.ask("how is auth?", "auth")
+		if !ProviderBusy(err) || AccountProblemOfErr(err) != ProblemNone {
+			t.Errorf("%d: err = %v, want the 503", code, err)
+		}
+		if _, _, down := h.brain.ProviderDown(ProviderGemini); down || len(h.brain.Accounts().Active()) != 0 {
+			t.Errorf("%d: down %v, accounts %v", code, down, h.brain.Accounts().Active())
+		}
+		if p := payload(h.log.ofType("brain.step")[0]); p["model"] != DefaultModel {
+			t.Errorf("%d: brain.step = %v, want the default's name with its error", code, p)
+		}
+		if p := payload(h.log.ofType("brain.backup_failed")[0]); p["model"] != backup {
+			t.Errorf("%d: brain.backup_failed = %v", code, p)
+		}
+	}
+}
+
+// DeepSeek is selected and out of balance, so turns go to Gemini, whose
+// default is overloaded: the backup's used-up quota is not the user's.
+func TestBackupQuotaBehindAnotherProvider(t *testing.T) {
+	h := newHarness(t, failing(&APIError{Status: 402, Message: "Insufficient Balance"}), func(c *Config) {
+		c.Provider, c.Model, c.Now = ProviderDeepSeek, DefaultDeepSeekModel, quotaClock().Now
+	})
+	g := byModel(map[string]error{DefaultModel: err503, backup: errDaily})
+	_ = h.brain.AddProvider(ProviderGemini, g)
+	for range 2 {
+		_, _ = h.ask("how is auth?", "auth")
+	}
+	if !slices.Contains(modelsOf(g), backup) {
+		t.Fatalf("the backup was not asked: %v", modelsOf(g))
+	}
+	if a := h.brain.Accounts().Active(); len(a) != 1 || a[0].Provider != ProviderDeepSeek {
+		t.Errorf("accounts = %+v, want only DeepSeek's", a)
 	}
 }
 

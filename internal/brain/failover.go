@@ -27,7 +27,7 @@ import (
 // replayed, so the other provider can take the window as it is. The
 // switch lasts for the rest of the turn only; the selected provider
 // (SetModel, the state file) is never changed. With no other provider to
-// go to, an overloaded Gemini model is retried on a second model of the
+// go to, the overloaded Gemini default is retried on a second model of the
 // same key instead (retryTarget).
 const (
 	// DefaultDeepSeekModel is the DeepSeek model a failover uses when
@@ -74,6 +74,10 @@ var (
 	// an hour keeps every turn in between off it, and selecting the
 	// provider again (SetModel) retries it at once.
 	providerDownFor = 30 * time.Minute
+	// backupFirstFor is how long after the Gemini default was overloaded
+	// turns ask its backup first (routeAroundOverload): when the default
+	// hangs, one turn a minute waits for it, not every turn.
+	backupFirstFor = time.Minute
 )
 
 // failoverOrder is the order candidates are tried in after the failing
@@ -229,15 +233,16 @@ func refusedCode(err error) int {
 // when it is the selected one, for providerDownFor, or until its daily quota
 // resets when that is sooner (brain.provider_down),
 // and records the account problem p behind it (noteAccount). t is the
-// turn that found it, nil for the compaction.
-func (b *Brain) markDown(t *turn, provider, model string, p AccountProblem, err error) {
+// turn that found it, nil for the compaction. standIn says model answers
+// for the Gemini default (retryTarget): its failure says nothing about the
+// user's own model.
+func (b *Brain) markDown(t *turn, provider, model string, standIn bool, p AccountProblem, err error) {
 	if b.dailyQuota(provider, model) != nil {
 		return // marked already; the model was not asked again
 	}
 	now := b.cfg.Now()
 	d := providerDown{Until: now.Add(providerDownFor), Reason: oneLine(err.Error()), Problem: p, Model: model}
 	reset, daily := quotaReset(provider, err, now)
-	standIn := b.standsIn(provider, model)
 	if standIn && !daily {
 		return // not a reason to leave out the user's own model
 	}
@@ -263,15 +268,6 @@ func (b *Brain) markDown(t *turn, provider, model string, p AccountProblem, err 
 	}
 	b.noteFreeTier(provider, err)
 	b.noteAccount(t, provider, model, p, reset)
-}
-
-// standsIn reports whether model answers for the selected model on the
-// selected provider (retryTarget): what happens to it says nothing about
-// the user's choice.
-func (b *Brain) standsIn(provider, model string) bool {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return provider == b.curProvider && model != b.curModel
 }
 
 // dailyQuota is the error of the used-up daily quota of provider's model,
@@ -374,10 +370,10 @@ func (b *Brain) AccountAlertFor(err error) (AccountAlert, bool) {
 
 // answered ends provider's account problem, the mark on model and the
 // free-limit notice, if one was in force: it answered, so the account was
-// fixed and a later failure is news. A backup's answer ends nothing: the
-// selected model is still failing.
-func (b *Brain) answered(provider, model string) {
-	if b.standsIn(provider, model) {
+// fixed and a later failure is news. A backup's answer (standIn) ends
+// nothing: the default model is still failing.
+func (b *Brain) answered(provider, model string, standIn bool) {
+	if standIn {
 		return
 	}
 	b.mu.Lock()
@@ -385,7 +381,7 @@ func (b *Brain) answered(provider, model string) {
 		delete(b.down, provider)
 	}
 	if provider == ProviderGemini {
-		b.freeTierSeen = time.Time{}
+		b.freeTierSeen, b.backupUntil = time.Time{}, time.Time{}
 	}
 	b.mu.Unlock()
 	b.failoverSucceeded(provider)
@@ -471,22 +467,25 @@ func (b *Brain) failoverTarget(from, fromModel string, tried ...string) (provide
 	return provider, b.failoverModelLocked(provider, fromModel), b.models[provider], true
 }
 
-// retryTarget is failoverTarget or, when that has none and the Gemini model
-// fromModel is only overloaded (503, 504, no answer in time), a second Gemini
-// model on the same key: capacity and daily quota are per model.
-// 2026-12-22: gemini-helium failed 7 of 8 turns this way, and a user with
-// one Gemini key had nowhere else to go.
-func (b *Brain) retryTarget(from, fromModel, reason string, tried ...string) (provider, model string, impl Model, ok bool) {
+// retryTarget is failoverTarget or, when that has none and the AI Studio
+// default is only overloaded (503, 504, no answer in time), a second Gemini
+// model on the same key: capacity and daily quota are per model. A model the
+// user chose is not replaced. 2026-12-22: gemini-helium failed 7 of 8 turns
+// this way, and a user with one Gemini key had nowhere else to go. standIn
+// says fromModel is that second model, asked first (routeAroundOverload):
+// then the default is the one to try.
+func (b *Brain) retryTarget(from, fromModel, reason string, standIn bool, tried ...string) (provider, model string, impl Model, ok bool) {
 	if provider, model, impl, ok = b.failoverTarget(from, fromModel, tried...); ok {
 		return provider, model, impl, true
 	}
 	overloaded := reason == "http_503" || reason == "http_504" || reason == "timeout"
-	if !overloaded || (from != ProviderGemini && from != ProviderVertex) {
+	switch {
+	case standIn:
+		model = DefaultModel
+	case overloaded && from == ProviderGemini && fromModel == DefaultModel:
+		model = config.BackupGeminiModel
+	default:
 		return "", "", nil, false
-	}
-	model = config.BackupGeminiModel
-	if fromModel == model {
-		model = config.DefaultModelFor(from)
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -552,7 +551,7 @@ func (b *Brain) generateStep(ctx context.Context, t *turn, step int, msgs []Mess
 	actx := ctx
 	if !t.failedOver {
 		var cancel context.CancelFunc
-		actx, cancel = b.firstAttempt(ctx, t.provider, t.model, t.tried...)
+		actx, cancel = b.firstAttempt(ctx, t.provider, t.model, t.standIn, t.tried...)
 		defer cancel()
 	}
 	var resp *genai.GenerateContentResponse
@@ -574,14 +573,14 @@ func (b *Brain) generateStep(ctx context.Context, t *turn, step int, msgs []Mess
 	}
 	for {
 		if err == nil {
-			b.answered(t.provider, t.model)
+			b.answered(t.provider, t.model, t.standIn)
 			return resp, raw, nil
 		}
 		reason, ok := failoverReason(ctx, err)
 		problem := AccountProblemOfErr(err)
 		refused := ok && problem != ProblemNone
 		if refused {
-			b.markDown(t, t.provider, t.model, problem, err)
+			b.markDown(t, t.provider, t.model, t.standIn, problem, err)
 		}
 		if t.overload != nil && ctx.Err() == nil {
 			// The backup on the same key failed too: the user hears what is
@@ -589,26 +588,34 @@ func (b *Brain) generateStep(ctx context.Context, t *turn, step int, msgs []Mess
 			b.log.Log(logSource, "brain.backup_failed", "", map[string]any{
 				"provider": t.provider, "model": t.model, "error": err.Error(), "turn": t.n, "step": step,
 			})
+			t.model, t.standIn = DefaultModel, false // the model the error is about
 			return nil, nil, t.overload
 		}
 		if !ok || (t.failedOver && !refused) {
 			return nil, nil, err
 		}
 		t.tried = append(t.tried, t.provider)
-		to, model, impl, ok := b.retryTarget(t.provider, t.model, reason, t.tried...)
+		to, model, impl, ok := b.retryTarget(t.provider, t.model, reason, t.standIn, t.tried...)
 		if !ok {
 			return nil, nil, err
 		}
 		from, fromModel := t.provider, t.model
-		if to == from {
+		back := to == from && t.standIn // from the backup to the default
+		t.standIn = to == from && !back
+		if t.standIn {
 			t.overload = err
+			b.mu.Lock()
+			b.backupUntil = b.cfg.Now().Add(backupFirstFor)
+			b.mu.Unlock()
 		}
 		b.log.Log(logSource, "brain.failover", "", map[string]any{
 			"from": from, "from_model": fromModel, "to": to, "to_model": model, "reason": reason, "error": err.Error(),
 			"turn": t.n, "step": step, "call": "turn",
 		})
 		t.provider, t.model, t.impl, t.failedOver = to, model, impl, true
-		b.noteFailover(from, to)
+		if !back {
+			b.noteFailover(from, to)
+		}
 		resp, raw, err = b.generate(ctx, t, msgs, cfg)
 	}
 }
@@ -637,13 +644,33 @@ func (b *Brain) routeAroundDown(t *turn) {
 	b.noteFailover(from, to)
 }
 
+// routeAroundOverload starts a turn on the backup when the default was
+// overloaded within backupFirstFor. The turn may still go to the default once.
+func (b *Brain) routeAroundOverload(t *turn) {
+	b.mu.Lock()
+	until := b.backupUntil
+	b.mu.Unlock()
+	if until.IsZero() || !b.cfg.Now().Before(until) {
+		return
+	}
+	to, model, _, ok := b.retryTarget(t.provider, t.model, "timeout", false, t.tried...)
+	if !ok || to != t.provider {
+		return
+	}
+	b.log.Log(logSource, "brain.failover", "", map[string]any{
+		"from": to, "from_model": t.model, "to": to, "to_model": model, "reason": "recent_overload", "turn": t.n, "step": 0, "call": "turn",
+	})
+	t.model, t.standIn = model, true
+	b.noteFailover(to, to)
+}
+
 // firstAttempt is the context of a call's first attempt on provider:
 // ctx cut failoverReserve before its deadline when a failover target is
 // registered and the attempt still keeps its minimum — failoverMinAttempt
 // while provider is on a failing streak, failoverHealthyAttempt otherwise
 // — so a provider that hangs until it answers 504 leaves the retry a
 // real budget; else ctx itself.
-func (b *Brain) firstAttempt(ctx context.Context, provider, model string, tried ...string) (context.Context, context.CancelFunc) {
+func (b *Brain) firstAttempt(ctx context.Context, provider, model string, standIn bool, tried ...string) (context.Context, context.CancelFunc) {
 	dl, ok := ctx.Deadline()
 	if !ok {
 		return ctx, func() {}
@@ -655,7 +682,7 @@ func (b *Brain) firstAttempt(ctx context.Context, provider, model string, tried 
 	if time.Until(dl)-failoverReserve < least {
 		return ctx, func() {}
 	}
-	if _, _, _, ok := b.retryTarget(provider, model, "timeout", tried...); !ok {
+	if _, _, _, ok := b.retryTarget(provider, model, "timeout", standIn, tried...); !ok {
 		return ctx, func() {}
 	}
 	return context.WithDeadline(ctx, dl.Add(-failoverReserve))
@@ -678,17 +705,17 @@ func (b *Brain) generateSummary(ctx context.Context, contents []*genai.Content, 
 			provider, model, impl = to, toModel, toImpl
 		}
 	}
-	actx, cancel := b.firstAttempt(ctx, provider, model, tried...)
+	actx, cancel := b.firstAttempt(ctx, provider, model, false, tried...)
 	defer cancel()
 	var resp *genai.GenerateContentResponse
 	err := b.dailyQuota(provider, model)
 	if err == nil {
 		resp, err = impl.Generate(actx, model, contents, cfg)
 	}
-	failedOver := false
+	failedOver, standIn := false, false
 	for {
 		if err == nil {
-			b.answered(provider, model)
+			b.answered(provider, model, standIn)
 			return resp, nil
 		}
 		reason, ok := failoverReason(ctx, err)
@@ -698,13 +725,13 @@ func (b *Brain) generateSummary(ctx context.Context, contents []*genai.Content, 
 		problem := AccountProblemOfErr(err)
 		refused := problem != ProblemNone
 		if refused {
-			b.markDown(nil, provider, model, problem, err)
+			b.markDown(nil, provider, model, standIn, problem, err)
 		}
 		if failedOver && !refused {
 			return nil, err
 		}
 		tried = append(tried, provider)
-		to, toModel, toImpl, ok := b.retryTarget(provider, model, reason, tried...)
+		to, toModel, toImpl, ok := b.retryTarget(provider, model, reason, false, tried...)
 		if !ok {
 			return nil, err
 		}
@@ -712,6 +739,7 @@ func (b *Brain) generateSummary(ctx context.Context, contents []*genai.Content, 
 			"from": provider, "from_model": model, "to": to, "to_model": toModel, "reason": reason, "error": err.Error(), "call": "compaction",
 		})
 		b.noteFailover(provider, to)
+		standIn = to == provider
 		provider, model, impl, failedOver = to, toModel, toImpl, true
 		resp, err = impl.Generate(ctx, model, contents, cfg)
 	}

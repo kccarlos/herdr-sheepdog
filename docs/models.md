@@ -149,10 +149,14 @@ known provider. The base URL stays visible, read-only, under **Details**.
   it, and starts the orchestrator on it. Details:
   [config.md](config.md#brainopenai_compat).
 
-When Gemini says its model is overloaded, or does not answer in time, and you have
-no other orchestrator key, Sheepdog asks a second, smaller Gemini model (`gemini-3.5-flash-lite`)
-on the same key for the rest of that turn. The model you chose stays chosen, and the
-second model's use counts toward its own daily limit, or is billed, like any other.
+When the default Gemini model (`gemini-helium`) is overloaded or does not answer in
+about 20 seconds, and you have no other orchestrator key, Sheepdog asks a second,
+smaller Gemini model (`gemini-3.5-flash-lite`) on the same key. For the next minute it
+asks the smaller one first, then tries the default again. An answer that would have
+taken the default model longer than those 20 seconds comes from the smaller one. Its use
+counts toward its own daily limit, or is billed, like any other. This is only for the
+default model with a Google AI Studio key: a Gemini model you chose yourself, and
+Vertex AI, are never replaced this way.
 
 "Understood" is the share of simulated workday conversations the orchestrator
 handled correctly in our tests; how it is measured, with the full results, is in
