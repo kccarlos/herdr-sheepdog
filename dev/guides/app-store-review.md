@@ -316,7 +316,7 @@ of them are answered with the lowest value.
 | Description (≤ 4,000) | See below. | |
 | Support URL | `https://github.com/kccarlos/herdr-sheepdog/blob/main/docs/iphone-app.md#troubleshooting` | iphone-app.md has no Support section yet; the Troubleshooting section is the support page. |
 | Marketing URL | `https://github.com/kccarlos/herdr-sheepdog` | Optional. |
-| Privacy policy URL | `https://github.com/kccarlos/herdr-sheepdog/blob/main/docs/privacy.md` | Resolves: the repository is public. |
+| Privacy policy URL | `https://sheepdog.top/privacy/` | The website's copy of [privacy.md](../../docs/privacy.md). |
 | Category | Primary **Developer Tools**, secondary **Productivity** | |
 | Price | Free, no in-app purchases | |
 | Availability | Every country or region except mainland China | China mainland would also need an ICP filing. EU trader status is declared (risk 11). |
