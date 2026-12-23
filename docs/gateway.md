@@ -17,20 +17,16 @@ and Cloudflare, which runs it for you.
 ## Set it up
 
 1. Get the code and sign in to Cloudflare:
-
    ```sh
    git clone https://github.com/kccarlos/herdr-sheepdog
    cd herdr-sheepdog/gateway
    npm ci
    npx wrangler login
    ```
-
 2. Deploy it once to learn its address:
-
    ```sh
    npx wrangler deploy --env=""
    ```
-
    It prints `https://sheepdog-gateway.<your-subdomain>.workers.dev`. The gateway
    refuses everything until the next step.
 3. In `wrangler.toml`, near the top, set `PUBLIC_HOST` to that address without
@@ -38,12 +34,10 @@ and Cloudflare, which runs it for you.
    with another one, everyone has to connect again.
 4. Tell Sheepdog, in `~/.config/sheepdog/config.toml`, then run
    `sheepdog restart`:
-
    ```toml
    [assistants]
    gateway_url = "https://sheepdog-gateway.<your-subdomain>.workers.dev"
    ```
-
 5. Check it: `sheepdog doctor` shows an `assistants` line that says the gateway
    answers. Then [connect your AI personal assistant](assistants.md#connect).
 
