@@ -407,7 +407,7 @@ test('hold to talk: a press nobody can hold (screen reader, voice control) opens
   assert.equal(mic(), false);
   circle.on.click({ timeStamp: 5000 });
   assert.equal(mic(), true);
-  assert.equal(els['call-cap'].textContent, 'Tap the circle to send');
+  assert.equal(els['call-cap'].textContent, 'Tap the circle to send to Sheepdog');
   circle.on.click({ timeStamp: 6000 });
   assert.equal(mic(), false);
 });
@@ -1542,4 +1542,78 @@ test('a long folder path is not cut before its name', async (t) => {
   page.act('start');
   await page.settled();
   assert.match(page.els['factory-folder'].innerHTML, /<option value="\/Users\/demo\/some\/long\/code\/shop">shop, in \/Users\/demo\/some\/long\/code</);
+});
+
+// Something in the list, and plain words that a click left the keyboard on.
+const inList = { tagName: 'BUTTON', closest: (s) => (s.includes('#rest') ? {} : null) };
+const plain = { tagName: 'BODY', closest: () => null };
+
+test('/ goes to the field, T presses Talk, and the arrows step through the list only from the list', async (t) => {
+  const page = await boot(t, HERE, { questions: 0, wide: true });
+  let focused = 0, talked = 0;
+  page.els['text-input'].focus = () => focused++;
+  page.els['btn-connect'].click = () => talked++;
+  page.net.agents = [{ pane_id: 'm:docs', alias: 'docs', attention: { group: 'working' } }];
+  page.look();
+  await page.settled();
+  page.press('/');
+  page.press('t');
+  assert.deepEqual([focused, talked], [1, 1]);
+  page.press('ArrowDown', { target: plain }); // it scrolls what was clicked
+  page.press('ArrowDown', { target: page.doc.body });
+  assert.notEqual(page.els['app-main'].dataset.v, 'agent');
+  page.press('ArrowDown', { target: inList });
+  assert.equal(page.els['app-main'].dataset.v, 'agent');
+  page.els['btn-connect'].hidden = true;
+  page.press('t');
+  assert.equal(talked, 1, 'no call starts where the button is not there');
+});
+
+test("T starts no call while an agent's Terminal tab has the page", async (t) => {
+  const page = await agentPage(t, {}, { wide: true });
+  let talked = 0;
+  page.els['btn-connect'].hidden = false;
+  page.els['btn-connect'].click = () => talked++;
+  page.click({ tab: 'term' });
+  page.press('t');
+  assert.equal(talked, 0);
+  page.click({ tab: 'latest' });
+  page.press('t');
+  assert.equal(talked, 1);
+  page.click({ tab: 'term' });
+  page.click({ go: 'now' }); // the tab is left with the page
+  page.press('t');
+  assert.equal(talked, 2);
+});
+
+test('on a narrow window the arrows are left alone', async (t) => {
+  const page = await boot(t, HERE, { questions: 0 });
+  page.net.agents = [{ pane_id: 'm:docs', alias: 'docs', attention: { group: 'working' } }];
+  page.look();
+  await page.settled();
+  page.press('ArrowDown', { target: inList });
+  assert.notEqual(page.els['app-main'].dataset.v, 'agent');
+});
+
+test('the arrows get past two agents that ask, whose rows are drawn anew with the open one first', async (t) => {
+  const page = await agentPage(t, {}, { wide: true, questions: 2 });
+  Object.assign(page.asked[0], { pane_id: 'm:bill' });
+  Object.assign(page.asked[1], { pane_id: 'm:auth' });
+  page.net.agents = [['m:auth', 'auth'], ['m:bill', 'bill'], ['m:pay', 'payments'], ['m:docs', 'docs']]
+    .map(([pane_id, alias]) => ({ pane_id, alias, state: 'working', attention: { group: 'working' } }));
+  page.look();
+  await page.settled();
+  const openPane = () => (location.hash.startsWith('#agent/') ? decodeURIComponent(location.hash.slice(7)) : '');
+  // As the page draws them: the questions first, the open agent's in front, then the working agents.
+  page.els.rest.querySelectorAll = () => {
+    const asking = openPane() === 'm:auth' ? ['m:auth', 'm:bill'] : ['m:bill', 'm:auth'];
+    return [...asking.map((pane) => ({ dataset: { pane }, focus() {} })), ...['m:docs', 'm:pay'].map((agent) => ({ dataset: { agent }, focus() {} }))];
+  };
+  page.click({ go: 'now' });
+  const seen = [];
+  for (let i = 0; i < 5; i++) {
+    page.press('ArrowDown', { target: { tagName: 'BUTTON', closest: (s) => (s.includes('#rest') ? {} : null) } });
+    seen.push(openPane());
+  }
+  assert.deepEqual(seen, ['m:bill', 'm:auth', 'm:docs', 'm:pay', 'm:bill']);
 });

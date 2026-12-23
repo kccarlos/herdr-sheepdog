@@ -130,6 +130,7 @@ if (new URLSearchParams(location.search).get('dev') === '1') {
       <button id="btn-connect" class="talk"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.500 11.500a6.500 6.500 0 0013 0M12 18v3"/></svg>Talk</button>
       <button id="btn-text" class="talk send" aria-label="Send" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
     </div>
+    <p class="hints" aria-hidden="true"><span><kbd>/</kbd> type</span><span><kbd>T</kbd> talk</span><span><kbd>M</kbd> mute</span><span><kbd>1</kbd> answer</span><span><kbd>↓</kbd> next agent</span><span><kbd>?</kbd> keys</span></p>
   </div>
 </div>
 
@@ -290,6 +291,9 @@ if (new URLSearchParams(location.search).get('dev') === '1') {
   </form>
   <div class="card-body">
     <dl class="shortcuts-list">
+      <dt><kbd>/</kbd></dt><dd>Type to Sheepdog, or to the open agent</dd>
+      <dt><kbd>T</kbd></dt><dd>Start a call</dd>
+      <dt><kbd>↑</kbd> <kbd>↓</kbd></dt><dd>Previous or next agent, from the list in a wide window</dd>
       <dt><kbd>1</kbd>–<kbd>9</kbd></dt><dd>Pick an open question option</dd>
       <dt><kbd>M</kbd></dt><dd>Mute or unmute microphone</dd>
       <dt><kbd>Space</kbd> / <kbd>Esc</kbd></dt><dd>Stop voice playback and cancel current turn</dd>

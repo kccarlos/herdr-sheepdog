@@ -71,8 +71,8 @@ type peer struct {
 
 // sent is what the computer sent: a frame in either direction, as far as the tests look.
 type sent struct {
-	Type, ID, Key, Sig, Do, Assistant, Computer, Connection, Number, Body string
-	Status                                                                int
+	Type, ID, Key, Sig, Do, Assistant, Computer, Connection, Body string
+	Status                                                        int
 }
 
 // next bounds a failure only: pings would let the test wait for ever.
