@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 562" width="600" height="702" role="img" aria-labelledby="t d">
   <title id="t">How Sheepdog fits together</title>
-  <desc id="d">You talk or tap on the iPhone or iPad app, on the Mac, or in a browser. They reach Sheepdog on your computer over your home network or Tailscale. If you want, you also talk to an AI personal assistant, such as Claude Duet, Grok or Meta Muse. It reaches Sheepdog through the Sheepdog gateway, which your computer dials out to, and can only ask for status and propose plans. Only you start, approve and answer. Sheepdog uses a voice model and an orchestrator model with your own keys, and talks to herdr, which runs your coding agents.</desc>
+  <desc id="d">You talk or tap on the iPhone or iPad app, on the Mac, or in a browser. They reach Sheepdog on your computer over your home network or Tailscale. If you want, you also talk to an AI personal assistant, such as Claude Duet, ChatGPT, Gemini, Grok Bot or Meta Muse. It reaches Sheepdog through the Sheepdog gateway, which your computer dials out to, and can only ask for status and propose plans. Only you start, approve and answer. Sheepdog uses a voice model and an orchestrator model with your own keys, and talks to herdr, which runs your coding agents.</desc>
   <style>
     .bg { fill: #FAF8F3; }
     .card { fill: #FFFFFF; stroke: #E4E0D7; stroke-width: 1.5; }
@@ -46,13 +46,14 @@
   <rect class="pane" x="28" y="182" width="208" height="42" rx="8"/>
   <text class="p mid" x="132" y="208">Browser</text>
 
-  <rect class="card opt" x="276" y="72" width="188" height="98" rx="12"/>
-  <text class="h mid" x="370" y="97">AI personal</text>
-  <text class="h mid" x="370" y="117">assistant</text>
-  <text class="s mid" x="370" y="138">Claude Duet, Grok,</text>
-  <text class="s mid" x="370" y="156">Meta Muse</text>
-  <path class="line" d="M290 171 V218" marker-end="url(#a)"/>
-  <text class="s" x="302" y="191">MCP: asks for status,</text>
+  <rect class="card opt" x="276" y="72" width="188" height="106" rx="12"/>
+  <text class="h mid" x="370" y="94">AI personal</text>
+  <text class="h mid" x="370" y="113">assistant</text>
+  <text class="s mid" x="370" y="134">Claude Duet, ChatGPT,</text>
+  <text class="s mid" x="370" y="152">Gemini, Grok Bot,</text>
+  <text class="s mid" x="370" y="170">Meta Muse</text>
+  <path class="line" d="M290 179 V218" marker-end="url(#a)"/>
+  <text class="s" x="302" y="194">MCP: asks for status,</text>
   <text class="s" x="302" y="209">proposes plans</text>
   <rect class="card opt" x="276" y="221" width="188" height="40" rx="10"/>
   <text class="h mid" x="370" y="247" style="font-size:16px">Sheepdog gateway</text>
