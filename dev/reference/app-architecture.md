@@ -387,7 +387,9 @@ The wire formats, encryption and timing are in [push.md](push.md).
 - `SHEEPDOG_PUSH_ENVIRONMENT` must match the `aps-environment` entitlement; both
   are in `ios/project.yml` (Debug is `sandbox`, Release is `production`).
 - The content key is a keychain item readable after the *first unlock*, because a
-  push arrives while the phone is locked.
+  push arrives while the phone is locked. The widget extension gets
+  `errSecNotAvailable` for any keychain query, so `PushContentKeyStore` keeps
+  a copy for it in the App Group's container.
 - **The passcode gate.** The device key and the computer records are readable
   after the first unlock too, so that Approve can work from a notification.
   `.authenticationRequired` on both actions (`PushNotifications.swift`) is the

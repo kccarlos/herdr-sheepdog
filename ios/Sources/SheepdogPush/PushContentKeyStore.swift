@@ -21,14 +21,18 @@ public final class PushContentKeyStore {
     private let service: String
     private let account: String
     private let accessGroup: String?
+    private let copies: URL?
 
     /// `accessGroup` nil uses the target's default access group (tests).
+    /// `copies` is where the banner's copy goes (`bannerCopies`).
     public init(service: String = "com.github.kccarlos.herdr-sheepdog-ios.push",
                 account: String = "content-key",
-                accessGroup: String? = PushContentKeyStore.appGroup) {
+                accessGroup: String? = PushContentKeyStore.appGroup,
+                copies: URL? = nil) {
         self.service = service
         self.account = account
         self.accessGroup = accessGroup
+        self.copies = copies ?? accessGroup.flatMap(Self.bannerCopies)
     }
 
     /// The 32-byte key, or nil when none is stored (or it is damaged).
@@ -53,6 +57,9 @@ public final class PushContentKeyStore {
     @discardableResult
     public func store(_ data: Data) -> Bool {
         guard data.count == 32 else { return false }
+        // Also when the keychain has it: an app updated from a version
+        // without the copy has none.
+        copy(data)
         if key() == data { return true }
         let query = baseQuery()
         let update: [String: Any] = [
@@ -71,6 +78,38 @@ public final class PushContentKeyStore {
 
     public func remove() {
         SecItemDelete(baseQuery() as CFDictionary)
+        if let copyURL { try? FileManager.default.removeItem(at: copyURL) }
+    }
+
+    // MARK: - The banner's copy
+
+    /// On the phone the widget extension gets errSecNotAvailable from the
+    /// keychain, with or without the access group, so each key also lies in a
+    /// file of the App Group's container, which only this app and its
+    /// extensions can read. Like the keychain item it is readable after the
+    /// first unlock since boot, and not in a backup.
+    static func bannerCopies(group: String) -> URL? {
+        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)?
+            .appendingPathComponent("Library/Application Support/PushKeys", isDirectory: true)
+    }
+
+    private var copyURL: URL? {
+        account.addingPercentEncoding(withAllowedCharacters: .alphanumerics).flatMap { copies?.appendingPathComponent($0) }
+    }
+
+    private func copy(_ data: Data) {
+        guard var folder = copies, let copyURL else { return }
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try? folder.setResourceValues(values)
+        try? data.write(to: copyURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+    }
+
+    /// Every key's copy (one per computer), for the banner.
+    public func copiedKeys() -> [Data] {
+        guard let copies, let files = try? FileManager.default.contentsOfDirectory(at: copies, includingPropertiesForKeys: nil) else { return [] }
+        return files.compactMap { try? Data(contentsOf: $0) }.filter { $0.count == 32 }
     }
 
     // MARK: - Several computers

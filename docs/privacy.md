@@ -306,7 +306,9 @@ follows the git repository root, which can sit above the agent's folder.
 cache of the conversation. Each paired computer's entry (its id, addresses
 and certificate fingerprint) is in the iOS keychain, not synced to iCloud,
 and the phone's key for it is in the Secure Enclave: it cannot be copied
-off the phone and is not in backups. The demo runs entirely on the phone, with
+off the phone and is not in backups. The key that opens your notifications is
+in the keychain and, for the Lock Screen banner, in a file only the app and its
+extensions can read; neither is in backups. The demo runs entirely on the phone, with
 no network and a throwaway store. Removing the app deletes its data. To
 delete a phone from the daemon, revoke it on the setup page, remove its entry
 in `push_devices.json`, or run `sheepdog data clear --all`.

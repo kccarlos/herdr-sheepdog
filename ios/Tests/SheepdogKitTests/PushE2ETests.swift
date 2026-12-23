@@ -169,6 +169,33 @@ final class PushE2ETests: XCTestCase {
         XCTAssertNil(store.key())
     }
 
+    /// The banner cannot reach the keychain, so it lives off the copies: an
+    /// updated app writes the one it lacks, and leaving a computer takes
+    /// only that computer's away.
+    func testTheBannersCopyFollowsTheKey() throws {
+        let copies = FileManager.default.temporaryDirectory.appendingPathComponent("PushKeys-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: copies) }
+        let account = "tests.\(UUID().uuidString)/+"
+        let store = PushContentKeyStore(account: account, copies: copies)
+        let other = PushContentKeyStore(account: account + "2", copies: copies)
+        defer { store.remove(); other.remove() }
+        XCTAssertEqual(store.copiedKeys(), [])
+
+        XCTAssertTrue(store.store(Vector.keyData))
+        XCTAssertEqual(store.copiedKeys(), [Vector.keyData])
+        XCTAssertEqual(try copies.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup, true)
+
+        try FileManager.default.removeItem(at: copies) // stored by a version without copies
+        XCTAssertTrue(store.store(Vector.keyData))
+        XCTAssertEqual(store.copiedKeys(), [Vector.keyData])
+
+        let second = Data(repeating: 0x42, count: 32)
+        XCTAssertTrue(other.store(second))
+        XCTAssertEqual(Set(store.copiedKeys()), [Vector.keyData, second])
+        store.remove()
+        XCTAssertEqual(store.copiedKeys(), [second])
+    }
+
     func testKeyStoreUsesTheAppGroupTheExtensionReads() {
         XCTAssertEqual(PushContentKeyStore.appGroup, "group.com.github.kccarlos.herdr-sheepdog-ios")
     }
