@@ -192,6 +192,7 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry, pl
 
   /** Draws every screen that changed. */
   function paint() {
+    for (const a of state.appState?.agents || []) delete state.notStarted?.[a.pane_id]; // it runs after all
     if (held()) return;
     const had = document.activeElement; // hiding it takes the keyboard away at once
     paintCall();
