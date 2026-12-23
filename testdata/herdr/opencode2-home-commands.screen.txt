@@ -1,0 +1,28 @@
+              Search commands                                  esc
+
+              Suggested
+          ┃   Switch session                              ctrl+x l
+              Switch model                                ctrl+x m
+              Connect an integration
+              Open settings
+
+              VCS
+   ┃          Open diff viewer
+   ┃  Ask
+   ┃          System
+   ┃  Buil    Usage statistics
+   ╹▀▀▀▀▀▀    Plugins                                                 ▀▀▀▀▀▀▀▀
+   /…/work    Open settings                                           commands
+              View status                                 ctrl+x s
+
+
+
+
+
+
+
+
+
+
+
+                                                                         2.5.1

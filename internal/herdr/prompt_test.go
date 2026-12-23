@@ -648,6 +648,8 @@ func TestTakesText(t *testing.T) {
 		name, screen string
 		takes        bool
 	}{
+		{"opencode 2.5.1 home, box in the middle", screen(t, "opencode2-home.screen.txt"), true},
+		{"opencode 2.5.1 commands over home", screen(t, "opencode2-home-commands.screen.txt"), false},
 		{"opencode done", screen(t, "opencode-done.screen.txt"), true},
 		{"opencode working", screen(t, "opencode-working.screen.txt"), true},
 		{"grok idle", screen(t, "grok-idle.screen.txt"), true},
@@ -778,6 +780,13 @@ func TestListsAndDialogs(t *testing.T) {
 	}
 	if _, live := herdr.OpenMenu("❯ pick a colour\n\n" + screen(t, "omp-single-select-120.screen.txt")); !live {
 		t.Error("omp's question under the user's own words: not open")
+	}
+}
+
+// At 34 columns OpenCode 2.5.1 cuts "enter confirm" off its permission box.
+func TestBoxAsksNarrow(t *testing.T) {
+	if !herdr.BoxAsks(screen(t, "opencode2-permission-34col.screen.txt")) {
+		t.Error("the narrow permission box: no question")
 	}
 }
 

@@ -72,7 +72,7 @@ var (
 	reOverlay   = regexp.MustCompile(`\S.*\s{3}esc(?:\s{3}|\s*$)`)
 	reGrokRow   = regexp.MustCompile(`^\s*[┃│]\s*(\d)\s+\(([○●•])\)\s+(.+?)\s*$`)
 	reBarRow    = regexp.MustCompile(`^\s*┃`)
-	reEnterKey  = regexp.MustCompile(`\s{2}enter \S+`)
+	reEnterKey  = regexp.MustCompile(`\s{2}(enter \S+|⇆ select)`) // a narrow pane cuts "enter"
 	// reEnterFooter is the footer of Codex 0.166's "Folder access" dialog
 	// ("enter continue · esc back"): its digits only move the cursor.
 	reEnterFooter = regexp.MustCompile(`(?i)^\s*enter\s+continue\b`)
@@ -281,8 +281,10 @@ func TakesText(screen string) bool {
 	if _, open := OpenMenu(screen); open {
 		return false
 	}
-	for i := max(1, len(lines)-inputTailLines); i < len(lines)-1; i++ {
-		if !isInput(lines, i) {
+	for i := 1; i < len(lines)-1; i++ {
+		// OpenCode's home screen centres its box, far above the end of a
+		// tall pane; only what stands below it counts.
+		if i < len(lines)-inputTailLines && !reInputBox.MatchString(lines[i]) || !isInput(lines, i) {
 			continue
 		}
 		// text is where OpenCode's conversation starts, three columns in from
