@@ -1125,6 +1125,11 @@ func TestRateLimitHelpers(t *testing.T) {
 		{`{"error":{"code":429,"message":"You exceeded your current quota. Please retry in 12.5s.","status":"RESOURCE_EXHAUSTED"}}`, true, 12500 * time.Millisecond},
 		{`"retryDelay":"30s"`, false, 30 * time.Second},
 		{"websocket: close 1011 (internal server error)", false, 0},
+		{"failed to WebSocket dial: expected handshake response status code 101 but got 429", true, 0},
+		{"Error 429, Message: slow down", true, 0},
+		// A port that holds the number says nothing about the key.
+		{"Connect to wss://127.0.0.1:34299/ws/x failed: EOF", false, 0},
+		{"dial tcp 127.0.0.1:429: connect: connection refused", false, 0},
 		{"", false, 0},
 	}
 	for _, tc := range cases {

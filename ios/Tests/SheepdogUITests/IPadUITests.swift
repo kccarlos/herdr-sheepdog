@@ -6,7 +6,7 @@ import XCTest
 /// `TEST_RUNNER_SHEEPDOG_IPAD_SHOTS=<dir>` also saves screenshots there as
 /// `ipad-<screen>-<suffix>.png` (`TEST_RUNNER_SHEEPDOG_SHOTS_SUFFIX`, light
 /// by default). The appearance and text size are the simulator's.
-final class IPadUITests: XCTestCase {
+final class IPadUITests: UITestCase {
     private let environment = ProcessInfo.processInfo.environment
     private var windowedCleanup: (() -> Void)?
 
@@ -164,6 +164,29 @@ final class IPadUITests: XCTestCase {
         let keyboardKey = app.buttons.matching(identifier: "agentScreen.key.typing").firstMatch
         XCTAssertTrue(keyboardKey.waitForExistence(timeout: 10), "the key bar")
         XCTAssertTrue(keyboardKey.isHittable, "a terminal's key bar is never covered")
+    }
+
+    /// A relaunch in portrait opens on the detail, although iPadOS kept the last run's split view.
+    /// Catches the split view being made before its columns are known, which gets the sidebar put
+    /// back over the Conversation. On the app's own screen: the demo opens too late to be restored.
+    // ui-only: iPadOS state restoration across a relaunch of a real split view
+    func testRelaunchInPortraitKeepsTheSidebarHidden() throws {
+        XCUIDevice.shared.orientation = .portrait
+        let app = XCUIApplication()
+        let configured = ["-sheepdogNoAnimations", "-sheepdogAddress", "127.0.0.1:1"]
+        app.launchArguments = ["-sheepdogResetState"] + configured
+        app.launch()
+        XCTAssertTrue(element(app, "sidebar.show").waitForExistence(timeout: 30))
+        // iPadOS saves a window's state when the app leaves the screen.
+        XCUIDevice.shared.press(.home)
+        // Either background state: whether iPadOS goes on to suspend the app is its own choice.
+        wait(for: [expectation(for: NSPredicate { _, _ in [.runningBackground, .runningBackgroundSuspended].contains(app.state) },
+                               evaluatedWith: app)], timeout: 30)
+        app.terminate()
+        app.launchArguments = configured
+        app.launch()
+        XCTAssertTrue(element(app, "sidebar.show").waitForExistence(timeout: 30), "the sidebar is hidden")
+        XCTAssertFalse(element(app, "sidebar.conversation").exists, "nothing lies over the Conversation")
     }
 
     /// Two agents side by side: the split menu puts one beside the other,

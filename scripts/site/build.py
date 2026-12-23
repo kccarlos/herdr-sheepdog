@@ -13,6 +13,7 @@ checkout (main), not from the tag, so an app-only change shows once its ios-v* t
 import argparse
 import datetime
 import glob
+import hashlib
 import html.parser
 import json
 import os
@@ -34,23 +35,23 @@ import changes  # noqa: E402
 SITE = os.path.join(ROOT, "site")
 REPO = "kccarlos/herdr-sheepdog"
 BASE_URL = changes.SITE
-# The oldest release a deploy may show: the first after v0.1.41, because the templates come
-# from main and link doc sections that v0.1.41 does not have (docs/quick-start/#which-agents-work).
+# The oldest release a deploy may show: v0.2.26, the first with the shared gateway, which the
+# front page shows as working. It follows v0.1.42: the daemon, Mac and iOS now share one number.
 # PR builds use --preview from older tags.
-DEPLOY_FLOOR = "v0.1.42"
+DEPLOY_FLOOR = "v0.2.26"
 # The four doors: one page each at /start/<machine>/, all from templates/start.html.
 MACHINES = ["mac-app", "mac-terminal", "linux", "server"]
 VARIANTS = MACHINES + ["lost", "factory"]  # the pages a "key.<page>" string may name
 # "What it works with" on the front page: one row per label (a string), per name (name, tested, icon).
-# Until tested is True the name is quiet and says "soon". The icon is a file in site/static/img/marks;
+# Until tested is True the name is quiet and says "soon": to announce one, change only its flag here. The icon is a file in site/static/img/marks;
 # "" shows the name alone, everywhere on the page. Some owners ask for approval: see README.txt there.
 WORKS = [
-    ("wk_idea", [("Claude Duet", True, "claude-duet.png"), ("Grok Bot", False, "GrokBot_Mark_Black.svg"),
-                 ("Meta Muse", False, "muse-color.svg"), ("ChatGPT Dots", False, "chatgpt-dots.png")]),
+    ("wk_idea", [("Claude Duet", True, "claude-duet.png"), ("Grok Bot", True, "GrokBot_Mark_Black.svg"),
+                 ("Meta Muse", True, "muse-color.svg"), ("ChatGPT Dots", True, "chatgpt-dots.png"), ("Gemini", True, "gemini-platform.png")]),
     ("wk_build", [("Claude Code", True, "claudecode-color.svg"), ("Codex", True, "codex.png"), ("Antigravity CLI", True, "antigravity-color.svg"),
                   ("Pi", True, "pi-mono.svg"), ("Grok Build", True, "GrokBuild_Mark_Black.svg"), ("OpenCode", True, "opencode-mono.svg")]),
     ("wk_key", [("Google AI Studio", True, "google-ai-studio.png"), ("Gemini platform (Vertex AI)", True, "gemini-platform.png"), ("OpenAI", True, "openai-mono.svg"),
-                ("Anthropic", True, "anthropic-mono.svg"), ("DeepSeek", True, "deepseek-color.svg"), ("OpenRouter", False, "openrouter-mono.svg")]),
+                ("Anthropic", True, "anthropic-mono.svg"), ("DeepSeek", True, "deepseek-color.svg"), ("OpenRouter", True, "openrouter-mono.svg")]),
 ]
 LANGS = ["en"]  # en is served at the root; zh-Hans comes later
 MAX_PAGE_BYTES = 100_000
@@ -204,7 +205,8 @@ def works(values):
 
 def page(lang, name, path, context, preview, extra=None, variant=None):
     root = "./" + "../" * path.count("/")
-    values = dict(context, lang=lang, root=root, canonical=BASE_URL + path, head_extra="")
+    values = dict(context, lang=lang, root=root, canonical=BASE_URL + path, head_extra="",
+                  css_v=file_hash("site.css"), js_v=file_hash("app.js"))
     texts = for_variant(strings(lang), variant or name)
     values["on"] = texts.pop("on", "")  # "on this Mac", for the strings that say where
     values.update(resolve(texts, values))
@@ -219,22 +221,117 @@ def page(lang, name, path, context, preview, extra=None, variant=None):
     return sub(read(os.path.join(SITE, "templates", "layout.html")), values, "layout").replace("\x00", content)
 
 
+def file_hash(name):
+    """Goes after ?v= so a browser never shows a new page with the old cached file."""
+    with open(os.path.join(SITE, "static", name), "rb") as f:
+        return hashlib.sha256(f.read()).hexdigest()[:10]
+
+
 def git_show(tag, path):
     return subprocess.run(["git", "-C", ROOT, "show", "%s:%s" % (tag, path)], capture_output=True, check=True).stdout
 
 
+def docs_groups(tag):
+    """[(heading, names)]: the docs pages at the tag, as the tables under docs/README.md's
+    "## " headings list them. A page in no group fails the build, so the menu cannot miss
+    one; a moved page (REDIRECTS) needs none."""
+    groups, heading, seen = {}, "", set()
+    for line in git_show(tag, "docs/README.md").decode().splitlines():
+        if line.startswith("## "):
+            heading = line[3:].strip()
+        elif line.startswith("|"):
+            for name in re.findall(r"\]\(([\w-]+)\.md\)", line):
+                if heading and name not in seen:
+                    groups.setdefault(heading, []).append(name)
+                    seen.add(name)
+    files = re.findall(r"^([\w-]+)\.md$", git_show(tag, "docs").decode(), re.M)
+    missing = sorted(set(files) - seen - set(REDIRECTS) - {"README"})
+    if missing:
+        raise BuildError("docs pages in no group of docs/README.md at %s: %s" % (tag, ", ".join(missing)))
+    return list(groups.items())
+
+
+def docs_sentences(tag):
+    """{name: the sentence beside it} from docs/README.md's tables, for the cards of /docs/.
+    A closing "(…)" is for readers of the table and is left off."""
+    index = git_show(tag, "docs/README.md").decode()
+    return {name: re.sub(r"\s*\([^()]*\)$", "", text) for name, text in
+            re.findall(r"^\|\s*\[[^\]]*\]\(([\w-]+)\.md\)\s*\|\s*(.*?)\s*\|\s*$", index, re.M)}
+
+
+def short_name(name):
+    """A page's name in the menu and on its card: its file name in words."""
+    return name.replace("-", " ").capitalize()
+
+
 def docs_list(tag):
     """The docs pages at the tag, in the order docs/README.md lists them."""
-    index = git_show(tag, "docs/README.md").decode()
-    names = [m for m in re.findall(r"\]\(([\w-]+)\.md\)", index)]
-    return ["README"] + list(dict.fromkeys(names))
+    return ["README"] + [n for _, names in docs_groups(tag) for n in names]
+
+
+def docs_menu(groups, current, root, overview):
+    """The menu beside a docs page: the overview, then each group. The longest group is
+    folded, and open when it holds the current page."""
+    def item(name, label):
+        mark = ' aria-current="page"' if name == current else ""
+        return '<li><a href="%s%s"%s>%s</a></li>' % (root, doc_path(name), mark, label)
+    longest = max((names for _, names in groups), key=len)
+    out = ["<ul>%s</ul>" % item("README", overview)]
+    for n, (heading, names) in enumerate(groups):
+        items = "".join(item(name, short_name(name)) for name in names)
+        title = 'id="dg%d">%s' % (n, html.escape(heading))
+        if names is longest:
+            out.append('<details class="dg"%s><summary %s</summary><ul aria-labelledby="dg%d">%s</ul></details>'
+                       % (" open" if current in names else "", title, n, items))
+        else:
+            out.append('<div class="dg"><h2 %s</h2><ul aria-labelledby="dg%d">%s</ul></div>' % (title, n, items))
+    return "".join(out)
+
+
+def docs_index(groups, sentences, root):
+    """The body of /docs/: the first page as one wide card, then a section of cards per
+    group. The longest group is looked up, not read, so it is a list; the groups after it
+    are small and share a row."""
+    ids = set()
+    arrow = '<svg width="18" height="18" aria-hidden="true"><use href="#i-arr"/></svg>'
+
+    def link(name, cls=""):
+        text = md.render(sentences.get(name, ""))[0]
+        return '<a%s href="%s%s"><b>%s</b><span>%s</span>%s</a>' % (
+            cls, root, doc_path(name), short_name(name), re.sub(r"</?(a|p)\b[^>]*>", "", text), arrow if cls else "")
+
+    def section(heading, names, cls):
+        hid = md.slug(heading, ids)
+        return '<section class="%s" style="--n:%d"><h2 id="%s">%s</h2><ul aria-labelledby="%s">%s</ul></section>' % (
+            cls, len(names), hid, html.escape(heading), hid, "".join("<li>%s</li>" % link(n) for n in names))
+    first = groups[0][1][0]
+    longest = max((names for _, names in groups), key=len)
+    out, small, after = [link(first, ' class="first"')], [], False
+    for heading, names in groups:
+        if names is longest:
+            out.append(section(heading, names, "dlist"))
+            after = True
+        else:
+            (small if after else out).append(section(heading, [n for n in names if n != first], "dsec"))
+    if small:
+        out.append('<div class="dsmall">%s</div>' % "".join(small))
+    return "".join(out)
 
 
 def doc_path(name):
     return {"README": "docs/", "privacy": "privacy/"}.get(name, "docs/%s/" % name)
 
 
-def doc_page(tag, name, src, images):
+def link_pictures(content):
+    """Every picture in a docs page opens its full-size file; one that is a link already stays."""
+    def one(m):
+        if m.group(1):
+            return m.group(1)
+        return '<a href="%s">%s</a>' % (re.search(r'<img\b[^>]*?\bsrc="([^"]+)"', m.group(2)).group(1), m.group(2))
+    return re.sub(r"(<a[\s>].*?</a>)|(<picture\b.*?</picture>|<img\b[^>]*>)", one, content, flags=re.S)
+
+
+def doc_page(tag, name, src, images, sentences=None):
     """extra() for page(): renders docs/<name>.md with links rewritten for where the page lives."""
     def extra(root, values):
         def link(url):
@@ -254,7 +351,13 @@ def doc_page(tag, name, src, images):
                 return url
             images.add(posixpath.normpath(posixpath.join("docs", url)))
             return root + "static/docs/" + posixpath.normpath(posixpath.join("docs", url))
-        content, _ = md.render(src, link, image)
+        menu = docs_menu(values["doc_groups"], name, root, values["docs_overview"])
+        if name == "README":
+            title = values["doc_titles"]["README"]
+            return {"content": docs_index(values["doc_groups"], sentences, root), "page_title": title,
+                    "title": "%s · sheepdog docs" % title, "description": values["docs_lead"],
+                    "menu": menu, "here": values["docs_overview"]}
+        content = link_pictures(md.render(src, link, image)[0])
         h1 = re.search(r"<h1[^>]*>(.*?)</h1>", content, re.S)
         title = re.sub(r"<[^>]+>", "", h1.group(1)) if h1 else name
         lead = re.search(r"<p>(.*?)</p>", content, re.S)
@@ -263,8 +366,7 @@ def doc_page(tag, name, src, images):
                 "md_href": root + ("docs/README.md" if name == "README" else "docs/%s.md" % name),
                 "edit_href": "https://github.com/%s/edit/main/docs/%s.md" % (REPO, name),
                 "toc": "".join('<li><a href="#%s">%s</a></li>' % h for h in re.findall(r'<h2 id="([^"]+)">(.*?)</h2>', content)),
-                "nav_items": "".join('<li><a href="%s%s"%s>%s</a></li>' % (root, doc_path(n), ' aria-current="page"' if n == name else "", values["doc_titles"][n])
-                                     for n in values["doc_names"])}
+                "menu": menu, "here": short_name(name)}
     return extra
 
 
@@ -363,11 +465,13 @@ def build_docs(out, tag, context, preview, ref, docs):
     names, sources, _ = docs
     images, paths = set(), []
     titles = {n: html.escape(re.search(r"^# (.+)$", s, re.M).group(1).strip("*`")) for n, s in sources.items()}
-    ctx = dict(context, doc_names=names, doc_titles=titles)
+    ctx = dict(context, doc_names=names, doc_titles=titles, doc_groups=docs_groups(ref))
+    sentences = docs_sentences(ref)
     for n in names:
         path = doc_path(n)
         try:
-            text = page("en", "docs", path, ctx, preview, doc_page(tag, n, sources[n], images))
+            text = page("en", "docsindex" if n == "README" else "docs", path, ctx, preview,
+                        doc_page(tag, n, sources[n], images, sentences))
         except md.MarkdownError as e:
             raise BuildError("docs/%s.md at %s: %s" % (n, ref, e))
         write(os.path.join(out, path, "index.html"), text)
@@ -571,6 +675,7 @@ def check(out, tag, fetch=None):
             if re.match(r"[a-z]+:", link):
                 continue
             target, _, frag = link.partition("#")
+            target = target.partition("?")[0]
             dest = os.path.normpath(os.path.join(os.path.dirname(path), target)) if target else path
             if os.path.isdir(dest):
                 dest = os.path.join(dest, "index.html")

@@ -93,6 +93,8 @@ brew install kccarlos/tap/sheepdog
 sheepdog setup
 ```
 
+Homebrew asks once whether to trust it; answer `y`.
+
 If `sheepdog` is not found, add `export PATH="$HOME/.local/bin:$PATH"` to your
 shell profile and open a new terminal.
 
@@ -156,7 +158,8 @@ ssh -N -L 7777:127.0.0.1:7777 you@the-server    # on your computer
 ```
 
 Then open `http://127.0.0.1:7777/voice` there ([browser.md](browser.md)). Setup
-prints this line. The demo uses 7778 or the next free port.
+prints this line. To change things on `/factory` too, run
+`sheepdog pair --browser here` on the server and open its link in that browser. The demo uses 7778 or the next free port.
 
 With the default answers, Sheepdog runs at the end, as a login service.
 On Linux such a service stops when you log out, and after a restart it waits
@@ -175,7 +178,7 @@ Or the **Update** button on the setup and voice pages, the iPhone app and the Ma
 menu bar. It updates the way you installed (and Sheepdog.app when Homebrew
 installed it), then restarts; from a source checkout it prints the steps. A
 running [factory](factory.md#updates-while-it-runs) carries on. The iPhone app
-updates through TestFlight. `brew upgrade --cask sheepdog-app` updates only
+updates through TestFlight. `brew upgrade --cask kccarlos/tap/sheepdog-app` updates only
 Sheepdog.app. From a source checkout: `git pull`, then `make install`. What changed: [CHANGELOG](../CHANGELOG.md).
 
 Sheepdog checks once a day ([what it sends](privacy.md#the-daily-update-check));
@@ -193,9 +196,9 @@ It stops the daemon and removes the login service, the link and the herdr-app
 panel, layout and shortcut that setup added (files you changed stay), then asks
 before deleting your config, keys and data. `--yes` deletes them without asking,
 `--keep-data` keeps them, and `--dry-run` only shows what would go. Its last lines say how to remove the program itself (for example
-`brew uninstall sheepdog` or `herdr plugin uninstall kccarlos.sheepdog`). Then:
+`brew uninstall kccarlos/tap/sheepdog` or `herdr plugin uninstall kccarlos.sheepdog`). Then:
 
-- Sheepdog.app: `brew uninstall --cask sheepdog-app` (`--zap` for its
+- Sheepdog.app: `brew uninstall --cask kccarlos/tap/sheepdog-app` (`--zap` for its
   preferences too).
 - The phone: Settings, your computer's row, **Connection**, **Remove**. This also
   deletes the Mac password [Show screen](show-screen.md) saved.

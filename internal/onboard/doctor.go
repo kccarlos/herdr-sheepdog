@@ -19,6 +19,8 @@ type DoctorOptions struct {
 	// Probe runs one tiny tool-calling turn on each OpenAI-compatible
 	// orchestrator provider (a few tokens each).
 	Probe bool
+	// VoiceLive opens the Gemini Live socket once (checkVoiceLive).
+	VoiceLive bool
 	// ConfigPath and EnvPath are the files checked for permissions ("":
 	// not checked).
 	ConfigPath, EnvPath string
@@ -106,7 +108,7 @@ func Doctor(ctx context.Context, cfg config.Config, o DoctorOptions) []Result {
 			out = append(out, keyFix(Result{Name: c.Name + " key", Status: st, Detail: c.APIKeyEnv + " is not set"}, c.APIKeyEnv, consoleOf(c.Name, c.BaseURL)))
 			continue
 		}
-		out = append(out, CheckCompat(ctx, o.Endpoints, Compat{Name: c.Name, BaseURL: c.BaseURL, APIKey: c.APIKey, KeyEnv: c.APIKeyEnv, NoKey: c.KeyOptional(), Model: c.Model}, o.Probe)...)
+		out = append(out, CheckCompat(ctx, o.Endpoints, Compat{Name: c.Name, BaseURL: c.BaseURL, APIKey: c.APIKey, KeyEnv: c.APIKeyEnv, NoKey: c.KeyOptional(), Model: ModelInUse(cfg, c)}, o.Probe)...)
 	}
 	out = append(out, checkOrchestrator(cfg))
 	out = append(out, CheckOpenAIVoiceKey(ctx, o.Endpoints, cfg.Voice.OpenAI.APIKey))
@@ -126,7 +128,7 @@ func Doctor(ctx context.Context, cfg config.Config, o DoctorOptions) []Result {
 	out = append(out, CheckProjectRoots(cfg.Supervisor.ProjectRoots)...)
 	out = append(out, CheckPush(ctx, o.Endpoints, cfg.Push))
 	if u := cfg.Assistants.GatewayURL; u != "" {
-		out = append(out, CheckGateway(ctx, o.Endpoints, u))
+		out = append(out, CheckGateway(ctx, o.Endpoints, u, u == config.DefaultGatewayURL))
 	}
 	if o.ConfigPath != "" {
 		out = append(out, CheckSecretFile("config file", o.ConfigPath))
@@ -134,7 +136,13 @@ func Doctor(ctx context.Context, cfg config.Config, o DoctorOptions) []Result {
 	if o.EnvPath != "" {
 		out = append(out, CheckSecretFile("env file", o.EnvPath))
 	}
-	return linkCauses(cfg, out)
+	out = linkCauses(cfg, out)
+	for i, r := range out {
+		if r.Name == "voice" && r.Status == OK {
+			out[i] = checkVoiceLive(ctx, o.Endpoints, cfg, r, o.VoiceLive)
+		}
+	}
+	return out
 }
 
 // KeyFailures are the failed checks of a key the config uses that is not

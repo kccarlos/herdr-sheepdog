@@ -288,6 +288,18 @@ func (h brainHost) AnswerPrompt(ctx context.Context, paneID string, keys []strin
 	if p, has := s.store.Pending(); has && p.PaneID == paneID && p.Promoted {
 		s.dropDismissed(ctx, p) // as on the fast path
 	}
+	// As on the fast path, read the question again before answering it. A pane
+	// the voice is not on is read below, where its question is revived.
+	pending, open := s.store.Pending()
+	asked, wasAsked := h.dialogFor(paneID, pending, open)
+	if wasAsked && (isProject || asked.ID == pending.ID) {
+		if line, next, raised := s.recheck(ctx, asked); line != "" {
+			if raised {
+				next += " The daemon is reading it to the user, so do not repeat it."
+			}
+			return "", fmt.Errorf("%w: %s", brain.ErrNotPermitted, strings.TrimSpace(line+" "+next))
+		}
+	}
 	// So is the screen when the question may have to be revived: a slow
 	// herdr must not stall voice events and transitions on s.mu. The
 	// revival re-checks the pane under s.mu.
@@ -390,6 +402,10 @@ func (h brainHost) AnswerPrompt(ctx context.Context, paneID string, keys []strin
 			reason += "; ask the user to repeat their choice"
 		}
 		return "", fmt.Errorf("%w: %s", brain.ErrNotPermitted, reason)
+	}
+	if wasAsked && p.ID != asked.ID {
+		// The answer was for the question asked, not the one there now.
+		return "", fmt.Errorf("%w: the question changed while reading it; please ask again", brain.ErrNotPermitted)
 	}
 	if reviving {
 		s.setPendingMuted(p, false)

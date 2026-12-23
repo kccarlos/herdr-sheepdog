@@ -155,7 +155,8 @@ class PagesTest(unittest.TestCase):
 
 class DocsTest(unittest.TestCase):
     def test_links_are_rewritten_for_the_page(self):
-        values = {"doc_names": ["README", "quick-start", "privacy"], "doc_titles": {"README": "d", "quick-start": "q", "privacy": "p"}}
+        values = {"doc_names": ["README", "quick-start", "privacy"], "doc_titles": {"README": "d"}, "docs_overview": "All",
+                  "doc_groups": [("Start", ["quick-start"]), ("Trust", ["privacy"])]}
         src = "# T\n\n" + " ".join("[x](%s)" % u for u in [
             "quick-start.md#pair", "privacy.md", "README.md", "dev/architecture.md", "../CONFIG.md#web", "dev/", "#here", "https://a.dev/"])
         src += "\n\n![shot](../assets/a.png)"
@@ -168,6 +169,63 @@ class DocsTest(unittest.TestCase):
                      'href="#here"', 'href="https://a.dev/"', 'src="../../static/docs/assets/a.png"']:
             self.assertIn(want, html)
         self.assertEqual(images, {"assets/a.png"})
+
+    def test_every_picture_in_a_docs_page_links_to_its_file(self):
+        values = {"doc_names": ["README", "a"], "doc_titles": {"README": "d"}, "docs_overview": "All",
+                  "doc_groups": [("Start", ["a"])]}
+        src = ('# T\n\n![one](x.png)\n\n<picture><source media="m" srcset="d.svg"><img src="l.svg" alt="two"></picture>\n\n'
+               '<table><tr><td><img src="y.png" alt="three" width="240"></td></tr></table>\n\n[![four](z.png)](https://a.dev/)')
+        html = build.doc_page("v0.1.37", "a", src, set())("../", values)["content"]
+        for file, rest in (("x.png", '<img src="../static/docs/docs/x.png"'), ("l.svg", "<picture>"), ("y.png", '<img src="../static/docs/docs/y.png"')):
+            self.assertIn('<a href="../static/docs/docs/%s">%s' % (file, rest), html)
+        self.assertIn('<a href="https://a.dev/"><img src="../static/docs/docs/z.png"', html)
+        self.assertEqual(html.count("<a "), 4)
+
+    def test_the_menu_shows_the_readme_groups_with_the_longest_one_folded(self):
+        groups = [("Start", ["quick-start"]), ("Reference", ["app-screens", "config"])]
+        menu = build.docs_menu(groups, "quick-start", "../", "All")
+        self.assertIn('<h2 id="dg0">Start</h2><ul aria-labelledby="dg0"><li><a href="../docs/quick-start/" aria-current="page">Quick start</a>', menu)
+        self.assertIn('<details class="dg"><summary id="dg1">Reference</summary>', menu)
+        self.assertIn('<a href="../docs/app-screens/">App screens</a>', menu)
+        self.assertIn('<details class="dg" open>', build.docs_menu(groups, "config", "../", "All"))
+
+    def test_the_docs_index_is_cards_made_from_the_readme(self):
+        readme = ("# D\n## Start\n| Page | Read it to |\n|---|---|\n| [Front page](https://a.dev/) | x |\n"
+                  "| [quick-start.md](quick-start.md) | Begin with `sheepdog` (the guide) |\n| [a.md](a.md) | Do a |\n"
+                  "## Reference\n| [b.md](b.md) | B |\n| [c.md](c.md) | C |\n| [d.md](d.md) | D |\n## Trust\n| [privacy.md](privacy.md) | P |\n")
+        with mock.patch.object(build, "git_show", lambda tag, path: readme.encode()):
+            sentences = build.docs_sentences("x")
+        groups = [("Start", ["quick-start", "a"]), ("Reference", ["b", "c", "d"]), ("Trust", ["privacy"])]
+        page = build.docs_index(groups, sentences, "../")
+        self.assertTrue(page.startswith('<a class="first" href="../docs/quick-start/"><b>Quick start</b>'
+                                        '<span>Begin with <code>sheepdog</code></span><svg'), page)
+        self.assertEqual(page.count('href="../docs/quick-start/"'), 1)
+        self.assertIn('<section class="dlist" style="--n:3"><h2 id="reference">', page)
+        self.assertIn('<div class="dsmall"><section class="dsec" style="--n:1"><h2 id="trust">Trust</h2>', page)
+        self.assertIn('<a href="../privacy/"><b>Privacy</b><span>P</span></a>', page)
+        for gone in ("<table", ".md", "Front page"):
+            self.assertNotIn(gone, page)
+
+    def test_css_and_script_links_change_when_the_file_does(self):
+        out = tempfile.mkdtemp()
+        with AT_FLOOR:
+            build.build(out, "v0.1.36", False)
+        for path in ("index.html", "docs/index.html"):
+            page = build.read(os.path.join(out, path))
+            for name in ("site.css", "app.js"):
+                with open(os.path.join(out, "static", name), "rb") as f:
+                    self.assertIn('static/%s?v=%s"' % (name, hashlib.sha256(f.read()).hexdigest()[:10]), page, path)
+
+    def test_a_docs_page_in_no_group_fails_the_build(self):
+        readme = "# D\n## Start\n| [a](a.md) | [faq](faq.md) |\n"
+        for listing, missing in (("a.md\nfaq.md\nprivacy.md", None), ("a.md\nlost.md", "lost")):
+            files = {"docs/README.md": readme, "docs": "tree x:docs\n\nREADME.md\ndesktop.md\n" + listing.replace("privacy.md", "")}
+            with self.subTest(listing=listing), mock.patch.object(build, "git_show", lambda tag, path: files[path].encode()):
+                if missing:
+                    with self.assertRaisesRegex(build.BuildError, "in no group of docs/README.md at x: " + missing):
+                        build.docs_groups("x")
+                else:
+                    self.assertEqual(build.docs_groups("x"), [("Start", ["a", "faq"])])
 
     def test_docs_are_built_from_the_tag(self):
         out = tempfile.mkdtemp()
@@ -214,8 +272,11 @@ class FloorTest(unittest.TestCase):
         cases = [  # tag, preview, refused
             ("v0.1.36", False, True),
             ("v0.1.41", False, True),
-            ("v0.1.42", False, False),
-            ("v0.2.0", False, False),
+            ("v0.1.42", False, True),
+            ("v0.2.9", False, True),
+            ("v0.2.25", False, True),
+            ("v0.2.26", False, False),
+            ("v0.10.0", False, False),
             ("v0.1.36", True, False),
         ]
         for tag, preview, refused in cases:
@@ -407,7 +468,12 @@ class ChangelogTest(unittest.TestCase):
         feed = self.read("changelog.xml")
         self.assertTrue(feed.startswith('<?xml version="1.0" encoding="utf-8"?>'))
         self.assertIn('<feed xmlns="http://www.w3.org/2005/Atom">', feed)
-        self.assertIn("<id>%schangelog/#c-show-screen</id>" % build.BASE_URL, feed)
+        # Not one named change: the feed keeps the 50 newest, so any of them drops out one day.
+        page, entries = self.read("changelog/index.html"), feed.split("<entry>")[1:]
+        self.assertTrue(entries)
+        for e in entries:
+            anchor = e.split("<id>%schangelog/#" % build.BASE_URL)[1].split("</id>")[0]
+            self.assertIn('<li id="%s">' % anchor, page)
         import xml.dom.minidom
         xml.dom.minidom.parseString(feed.encode())
 

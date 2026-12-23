@@ -468,6 +468,8 @@ func (s *Supervisor) railInputLocked(p state.PendingAction, keys []string) (*she
 		return nil, fmt.Sprintf("the user has said nothing that could answer %s's prompt", alias)
 	case in.at.Before(s.promptSinceLocked(p)):
 		return nil, fmt.Sprintf("the user has said nothing since %s's prompt appeared", alias)
+	case in.seq <= s.rekeyed[p.ID]:
+		return nil, fmt.Sprintf("the cursor on %s's screen moved since the user answered", alias)
 	case in.used:
 		// Before the displacement rule: a second send on words whose
 		// answer was delivered is refused without asking the user again

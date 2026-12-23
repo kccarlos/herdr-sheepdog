@@ -13,7 +13,7 @@ import XCTest
 /// only a few rows fit); the order rule and the pinned row moving up are
 /// the unit tests' (AttentionFixtureTests, AttentionOverlayTests,
 /// MultiComputerIsolationTests).
-final class AgentAttentionUITests: XCTestCase {
+final class AgentAttentionUITests: UITestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
     }
@@ -90,7 +90,7 @@ final class AgentAttentionUITests: XCTestCase {
 /// agents stay in order, each row can be scrolled to past the capsule, and
 /// an open card's actions (one per line at these sizes, their own layout
 /// branch) still offer Pin.
-final class AgentAttentionLargestTextUITests: XCTestCase {
+final class AgentAttentionLargestTextUITests: UITestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
     }

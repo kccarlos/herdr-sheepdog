@@ -4,8 +4,12 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"regexp"
+	"strings"
 	"sync"
+	"time"
 
+	"github.com/coder/websocket"
 	"google.golang.org/genai"
 )
 
@@ -126,7 +130,7 @@ func (d *sdkDialer) Dial(ctx context.Context, apiKey, model string, cfg *genai.L
 	select {
 	case r := <-ch:
 		if r.err != nil {
-			return nil, r.err
+			return nil, handshakeError(ctx, apiKey, r.err)
 		}
 		return r.s, nil
 	case <-ctx.Done():
@@ -137,4 +141,27 @@ func (d *sdkDialer) Dial(ctx context.Context, apiKey, model string, cfg *genai.L
 		}()
 		return nil, ctx.Err()
 	}
+}
+
+var liveURL = regexp.MustCompile(`wss?://\S+`)
+
+// handshakeError is err with the HTTP status of a refused WebSocket
+// handshake. The SDK drops it ("bad handshake"), so the address it dialled
+// is asked once more; err comes back as it is when that says nothing.
+func handshakeError(ctx context.Context, apiKey string, err error) error {
+	u := liveURL.FindString(err.Error())
+	if u == "" || !strings.Contains(err.Error(), "bad handshake") {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	c, resp, derr := websocket.Dial(ctx, u, &websocket.DialOptions{HTTPHeader: http.Header{"X-Goog-Api-Key": {apiKey}}})
+	if derr == nil {
+		_ = c.CloseNow()
+		return err
+	}
+	if resp == nil || resp.StatusCode < 400 {
+		return err
+	}
+	return &HandshakeError{Status: resp.StatusCode, Err: err}
 }

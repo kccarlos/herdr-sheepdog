@@ -37,6 +37,16 @@ export function nowGroups(app, questions = []) {
   return groups;
 }
 
+/** The panes the arrows step through: who asks, in the state's order, then the
+ * list's groups. Opening an agent changes nothing here: the question rows put
+ * the open agent's first, and a finished agent moves once it is read. */
+export function stepOrder(app, questions = []) {
+  const asking = questions.filter((q) => q.pane_id && !q.factory).map((q) => q.pane_id);
+  const agents = (app?.agents || []).map((a) => ({ ...a, attention: { ...a.attention, unread: false } }));
+  const rest = Object.values(nowGroups({ ...app, agents }, questions)).flat().map((a) => a.pane_id);
+  return [...new Set([...asking, ...rest])];
+}
+
 /** "8 of 20 done" of a factory project. */
 export function progress(project) {
   const counts = project.counts || {};
@@ -63,11 +73,11 @@ export function callView({ on, open, wasOpen, voice, muted, hold, held, speaking
   if (voice === 'reconnecting') return { s: 'wait', title: 'Reconnecting', cap: 'The call goes on by itself' };
   if (voice === 'connecting' || voice === '…') return { s: 'wait', title: 'Connecting', cap: 'The voice is starting' };
   if (speaking) return { s: 'speaking', title: 'Speaking', cap: words || 'Tap the circle to stop' };
-  if (hold && !muted) return { s: 'listening', title: 'You talk', cap: words || (held ? 'Let go to send' : 'Tap the circle to send') };
-  if (hold && !thinking) return { s: 'hold', title: 'Hold to talk', cap: 'Hold the circle while you speak' };
+  if (hold && !muted) return { s: 'listening', title: 'You talk', cap: words || (held ? 'Let go to send to Sheepdog' : 'Tap the circle to send to Sheepdog') };
+  if (hold && !thinking) return { s: 'hold', title: 'Hold to talk', cap: 'Hold the circle and talk to Sheepdog' };
   if (muted && !hold) return { s: 'muted', title: 'Muted', cap: 'You are not heard' };
   if (thinking) return { s: 'thinking', title: 'Thinking', cap: 'Asking your agents' };
-  return { s: 'listening', title: 'Listening', cap: words || 'Just talk' };
+  return { s: 'listening', title: 'Listening', cap: words || 'Talk to Sheepdog' };
 }
 
 /** What to do about a microphone the browser did not give, or null. */

@@ -4,7 +4,7 @@ import XCTest
 /// version, uptime, the orchestrator picker from `GET /api/brain/models`, and
 /// chattiness changed through `PUT /api/settings` and read back from the
 /// daemon. Not in CI.
-final class HealthUITests: XCTestCase {
+final class HealthUITests: UITestCase {
     private let daemon = "http://\(Fixture.host)"
 
     override func setUpWithError() throws {

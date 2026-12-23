@@ -4,7 +4,7 @@ import XCTest
 /// voice session or changing the current computer. Uses the two fixture daemons
 /// when running (`Fixture.host` and `Fixture.pairHost`) and falls back to two
 /// `StubDaemon` instances otherwise.
-final class RemoteAgentWindowUITests: XCTestCase {
+final class RemoteAgentWindowUITests: UITestCase {
     private let pane = "p-remote-shared"
     private var usingFixtures = false
     private var workStub: StubDaemon?

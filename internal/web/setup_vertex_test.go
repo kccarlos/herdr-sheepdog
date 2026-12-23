@@ -126,13 +126,13 @@ func TestSetupVertexSaves(t *testing.T) {
 	if _, err := os.Stat(f.sd.ConfigPath); !os.IsNotExist(err) {
 		t.Fatal("a failed check wrote the config")
 	}
-	code, body = f.post(t, "/api/setup/keys", `{"voice":"vertex","orchestrator":"vertex","vertex":{"key":" `+vertexKey+` ","project":"good-proj","location":"us-central1","model":"gemini-3.8-flash"}}`)
+	code, body = f.post(t, "/api/setup/keys", `{"voice":"vertex","orchestrator":"vertex","vertex":{"key":" `+vertexKey+` ","project":"good-proj","location":"us-central1","model":"gemini-4-hydrogen"}}`)
 	if code != 200 || !strings.Contains(body, `"restarting": true`) || strings.Contains(body, vertexKey) {
 		t.Fatalf("save: %d %s", code, body)
 	}
 	f.waitRestart(t)
 	env, _ := onboard.ReadEnvFile(f.env)
-	want := map[string]string{"VERTEX_API_KEY": vertexKey, "SHEEPDOG_VOICE_PROVIDER": "gemini", "SHEEPDOG_GEMINI_BACKEND": "vertex", "SHEEPDOG_BRAIN_PROVIDER": "vertex", "SHEEPDOG_BRAIN_MODEL": "gemini-3.8-flash", "OTHER": "kept"}
+	want := map[string]string{"VERTEX_API_KEY": vertexKey, "SHEEPDOG_VOICE_PROVIDER": "gemini", "SHEEPDOG_GEMINI_BACKEND": "vertex", "SHEEPDOG_BRAIN_PROVIDER": "vertex", "SHEEPDOG_BRAIN_MODEL": "gemini-4-hydrogen", "OTHER": "kept"}
 	for k, v := range want {
 		if env[k] != v {
 			t.Errorf("env %s wrong (has %v)", k, keysOf(env))

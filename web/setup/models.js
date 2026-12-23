@@ -22,11 +22,12 @@ export function modelsStatus(r) {
   }
   const n = (r.models || []).length;
   const word = n === 1 ? '1 model found' : n + ' models found';
+  const note = r.note ? '. ' + r.note : '';
   if (r.tool_info) {
     const t = r.models.filter((m) => m.tools === true).length;
-    return { kind: 'ok', text: word + ', ' + t + ' marked as supporting tool calling' };
+    return { kind: 'ok', text: word + ', ' + t + ' marked as supporting tool calling' + note };
   }
-  return { kind: 'ok', text: word + '. Check that the one you pick supports tool calling.' };
+  return { kind: 'ok', text: word + '. Check that the one you pick supports tool calling' + (note || '.') };
 }
 
 // probeStatus is the inline result of the Test tool calling button.

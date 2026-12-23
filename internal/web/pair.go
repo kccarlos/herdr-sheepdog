@@ -9,6 +9,8 @@ import (
 	"math/big"
 	"net"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -112,6 +114,37 @@ func (e *enrollCodes) issueShort(now time.Time) (string, time.Time, error) {
 	}
 	e.cur, e.expires = string(buf[:]), now.Add(BrowserCodeLifetime)
 	return e.cur[:4] + "-" + e.cur[4:], e.expires, nil
+}
+
+// localCodeFile is in the data directory, which only this user can write. The
+// daemon hands out no code over HTTP without a device session, so that neither
+// a web page, another local user nor an agent's single request gets one.
+const localCodeFile = "browser-code"
+
+// NewLocalBrowserCode makes the code `sheepdog pair` shows for a browser on
+// this computer, with phone access on or off: like issueShort's, once and for
+// BrowserCodeLifetime.
+func NewLocalBrowserCode(dataDir string, now time.Time) (string, error) {
+	code, exp, err := new(enrollCodes).issueShort(now)
+	if err != nil {
+		return "", err
+	}
+	path := filepath.Join(dataDir, localCodeFile)
+	_ = os.Remove(path) // an older one, whatever its mode
+	return code, os.WriteFile(path, []byte(normalizeShortCode(code)+" "+strconv.FormatInt(exp.Unix(), 10)), 0o600)
+}
+
+// burnLocalCode uses the code of NewLocalBrowserCode; removing its file is
+// what makes it work once.
+func (s *Server) burnLocalCode(code string, now time.Time) bool {
+	path := filepath.Join(s.deps.DataDir, localCodeFile)
+	b, err := os.ReadFile(path)
+	want, until, _ := strings.Cut(string(b), " ")
+	if s.deps.DataDir == "" || err != nil || want == "" || subtle.ConstantTimeCompare([]byte(code), []byte(want)) != 1 {
+		return false
+	}
+	exp, _ := strconv.ParseInt(until, 10, 64)
+	return os.Remove(path) == nil && now.Unix() <= exp
 }
 
 func normalizeShortCode(s string) string {
@@ -359,6 +392,9 @@ func (s *Server) handleBrowserCode(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) burnEnrollCode(kind, code string, allowShort bool, now time.Time) string {
 	if allowShort && kind == DeviceBrowser {
+		if s.burnLocalCode(normalizeShortCode(code), now) {
+			return ""
+		}
 		if reason, known := s.browserEnroll.tryBurn(normalizeShortCode(code), now); known {
 			return reason
 		}
@@ -547,6 +583,7 @@ func (s *Server) handleResetPairing(w http.ResponseWriter, _ *http.Request) {
 	}
 	_, _, _, _ = s.enroll.current(s.deps.Now(), true)
 	s.browserEnroll.expire()
+	_ = os.Remove(filepath.Join(s.deps.DataDir, localCodeFile))
 	s.log.Log(logSource, "web.device.reset_pairing", "", map[string]any{"count": len(done)})
 	s.log.Log(logSource, "web.tls.rotate", "", map[string]any{"old_pin": old, "new_pin": s.deps.TLS.Pin(), "phase": "reset"})
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "count": len(done)})

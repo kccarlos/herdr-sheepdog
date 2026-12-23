@@ -7,7 +7,7 @@ import XCTest
 /// Mac's display follows rotation and window resizes with one display change
 /// each and no second connect, touch and the Mac keys reach the Mac, and
 /// Done closes the window.
-final class ScreenIPadWindowUITests: XCTestCase {
+final class ScreenIPadWindowUITests: UITestCase {
     private let app = XCUIApplication()
     private var badge: XCUIElement { app.buttons["screen.badge"] }
     private var handle: XCUIElement { app.buttons["screen.handle"] }

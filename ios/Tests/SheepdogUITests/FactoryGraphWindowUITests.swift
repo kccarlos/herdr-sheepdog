@@ -17,7 +17,7 @@ import XCTest
 ///   `factoryGraph.open` ("Open task") in it. Open task pushes `factoryTask.view` inside the window.
 /// The way to the board ("open the notes project") is one helper, `openBoard`, because the project page
 /// is redesigned later (factory-ui.md): the Graph button must stay one tap from the board.
-class FactoryGraphWindowUITests: XCTestCase {
+class FactoryGraphWindowUITests: UITestCase {
     private static let heads = #"[{"id":"proj-1","name":"notes","goal":"A notes page with search","state":"running","counts":{"working":2,"owner_answer":1,"done":4},"folder":"~/code/notes"}]"#
 
     private static let sampleGraph = #"""

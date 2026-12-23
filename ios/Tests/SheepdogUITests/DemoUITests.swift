@@ -4,7 +4,7 @@ import XCTest
 /// network. From the first-run screen, "Try the demo" shows the scripted
 /// agents; codex-payments' approval can be answered; a suggested question gets an
 /// answer; Leave returns to the setup.
-final class DemoUITests: XCTestCase {
+final class DemoUITests: UITestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
         addUIInterruptionMonitor(withDescription: "permissions") { alert in

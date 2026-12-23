@@ -7,7 +7,7 @@ import XCTest
 ///
 /// `TEST_RUNNER_SHEEPDOG_DEMO_SHOTS=<directory>` saves screenshots there
 /// (`TEST_RUNNER_SHEEPDOG_DEMO_SHOTS_SUFFIX` is added to each name).
-final class ShellDemoUITests: XCTestCase {
+final class ShellDemoUITests: UITestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
     }

@@ -58,7 +58,7 @@ struct FeedbackSheet: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("What happened?")
                     .font(.headline)
-                Text("Marked at \(at.formatted(date: .omitted, time: .standard))")
+                Text("Marked at \(at.appFormatted(date: .omitted, time: .standard))")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }

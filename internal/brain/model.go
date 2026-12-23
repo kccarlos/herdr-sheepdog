@@ -152,11 +152,13 @@ const VertexBaseURL = "https://aiplatform.googleapis.com/"
 // VertexModels is the Vertex provider's catalog for the /debug picker: a
 // static list, because Vertex's model listing (publishers/google/models,
 // and the OpenAI-compatible endpoints/openapi/models) refuses an API key
-// (401 / 404). Every entry answered generateContent at global on
+// (401 / 404). The Flash entries answered generateContent at global on
 // 2026-10-01; gemini-3.8-pro, gemini-3.5-pro and gemini-3.8-flash-lite
-// did not (404).
+// did not (404). gemini-4-hydrogen is here from Google's page for it
+// (2026-12-22), not from a call.
 var VertexModels = []ModelInfo{
 	{Name: "gemini-3.8-flash", DisplayName: "Gemini 3.8 Flash", Methods: []string{"generateContent"}, Recommended: true},
+	{Name: "gemini-4-hydrogen", DisplayName: "Gemini 4 Hydrogen", Methods: []string{"generateContent"}, Recommended: true},
 	{Name: "gemini-3.5-flash", DisplayName: "Gemini 3.5 Flash", Methods: []string{"generateContent"}, Recommended: true},
 	{Name: "gemini-3.5-flash-lite", DisplayName: "Gemini 3.5 Flash-Lite", Methods: []string{"generateContent"}, Recommended: true},
 }
@@ -200,7 +202,7 @@ func vertexClientConfig(apiKey, project, baseURL string) *genai.ClientConfig {
 		APIKey:      apiKey,
 		Project:     project,
 		Location:    VertexLocation,
-		HTTPOptions: genai.HTTPOptions{BaseURL: baseURL},
+		HTTPOptions: genai.HTTPOptions{BaseURL: baseURL, APIVersion: "v1beta1"},
 	}
 }
 

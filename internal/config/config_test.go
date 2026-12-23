@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/BurntSushi/toml"
 )
 
 func noEnv(string) (string, bool) { return "", false }
@@ -538,7 +540,7 @@ func TestBrainReplyWaitConfig(t *testing.T) {
 // Each provider starts on its own default model when nobody picked one, and
 // a picked model (config file or env) stays.
 func TestDefaultModelPerProvider(t *testing.T) {
-	for provider, want := range map[string]string{"": "gemini-helium", "gemini": "gemini-helium", "anthropic": "claude-sonnet-5-6", "deepseek": "deepseek-flash", "vertex": "gemini-3.5-flash"} {
+	for provider, want := range map[string]string{"": "gemini-helium", "gemini": "gemini-helium", "anthropic": "claude-sonnet-5-6", "deepseek": "deepseek-flash", "vertex": "gemini-3.8-flash"} {
 		env := map[string]string{}
 		if provider != "" {
 			env["SHEEPDOG_BRAIN_PROVIDER"] = provider
@@ -789,7 +791,7 @@ func TestAssistantsGatewayURL(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.toml")
 	_ = os.WriteFile(path, []byte("[assistants]\ngateway_url = \"https://gateway.example\"\n"), 0o600)
 	cfg, err := load(path, noEnv)
-	if err != nil || cfg.Assistants.GatewayURL != "https://gateway.example" || !strings.Contains(cfg.String(), "assistants.gateway_url=https://gateway.example") || Default().Assistants.GatewayURL != "" {
+	if err != nil || cfg.Assistants.GatewayURL != "https://gateway.example" || !strings.Contains(cfg.String(), "assistants.gateway_url=https://gateway.example") || Default().Assistants.GatewayURL != DefaultGatewayURL {
 		t.Errorf("from file: %+v, %v", cfg.Assistants, err)
 	}
 	for url, ok := range map[string]bool{"": true, "https://mine.example/": true, "http://mine.example": false, "mine.example": false, "https://mine.example/path": false,
@@ -802,6 +804,29 @@ func TestAssistantsGatewayURL(t *testing.T) {
 		if s := fmt.Sprint(cfg, err); strings.Contains(s, "hunter2") || (err == nil) != strings.HasPrefix(url, "http") { // a bad one must not stop the daemon
 			t.Errorf("relay %q: %s", url, s)
 		}
+	}
+}
+
+// The host of the shared gateway stands in three places. One typed wrong would send every
+// computer to an address where nobody answers.
+func TestDefaultGatewayIsTheSharedOne(t *testing.T) {
+	var w struct {
+		Env struct {
+			Shared struct {
+				Routes []struct{ Pattern string }
+				Vars   struct {
+					Host string `toml:"PUBLIC_HOST"`
+				}
+			}
+		}
+	}
+	_, err := toml.DecodeFile("../../gateway/wrangler.toml", &w)
+	s := w.Env.Shared
+	if err != nil || len(s.Routes) != 1 || s.Vars.Host == "" || s.Routes[0].Pattern != s.Vars.Host {
+		t.Fatalf("gateway/wrangler.toml [env.shared]: %+v, %v: want one host, in routes and in PUBLIC_HOST", s, err)
+	}
+	if DefaultGatewayURL != "" && DefaultGatewayURL != "https://"+s.Vars.Host {
+		t.Errorf("DefaultGatewayURL = %q, the shared gateway answers on %q", DefaultGatewayURL, s.Vars.Host)
 	}
 }
 

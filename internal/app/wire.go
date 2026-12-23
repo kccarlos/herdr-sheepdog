@@ -480,7 +480,7 @@ func herdrTerm(cfg config.Config, client *herdr.Client) *web.TermDeps {
 			p, err := client.Ping(ctx)
 			return p.Version, err
 		},
-		Shells: shellHost(client), ProjectRoots: cfg.Supervisor.ProjectRoots,
+		Size: client.PaneSize, Shells: shellHost(client), ProjectRoots: cfg.Supervisor.ProjectRoots,
 	}
 }
 

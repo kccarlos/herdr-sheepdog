@@ -1,0 +1,53 @@
+name: Gateway deploy
+
+# Puts the shared gateway (gateway/, [env.shared]) on its own domain. Never by
+# itself: a person starts it on main and types the host name, and the owner
+# approves it in the gateway environment, which holds the Cloudflare token.
+# Without that environment there is no token, and it stops. The steps around it:
+# dev/guides/gateway-opening.md. On GitHub's runner: our own never see the token.
+
+on:
+  workflow_dispatch:
+    inputs:
+      host:
+        description: The shared gateway's host name, as in gateway/wrangler.toml
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gateway-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: gateway
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: gateway
+    steps:
+      - uses: actions/checkout@v7
+      - name: The typed host is the one in wrangler.toml
+        env:
+          HOST: ${{ inputs.host }}
+        run: |
+          grep -qxF "PUBLIC_HOST = \"$HOST\"" wrangler.toml && [ -n "$HOST" ] ||
+            { echo "::error::that is not PUBLIC_HOST in [env.shared] of gateway/wrangler.toml"; exit 1; }
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      # No cache and no install scripts: the token is used in this job.
+      - run: npm ci --ignore-scripts
+      - run: npm run typecheck
+      - run: npm test
+      - name: Deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          : "${CLOUDFLARE_API_TOKEN:?not set in the gateway environment}" "${CLOUDFLARE_ACCOUNT_ID:?not set in the gateway environment}"
+          npx --no-install wrangler deploy --env shared

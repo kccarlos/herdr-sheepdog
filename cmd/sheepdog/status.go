@@ -154,6 +154,7 @@ func runStatus(ctx context.Context, args []string, stdout, stderr io.Writer) int
 	if !ok {
 		return code
 	}
+	l.sayIgnored() // on stderr: --json stays clean
 	r := l.status(ctx)
 	if *asJSON {
 		enc := json.NewEncoder(stdout)

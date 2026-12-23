@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -28,9 +29,9 @@ type fakeVertex struct {
 }
 
 func (f *fakeVertex) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	const want = "/projects/proj-1/locations/global/publishers/google/models/gemini-3.8-flash:generateContent"
-	if !strings.HasSuffix(r.URL.Path, want) {
-		f.t.Errorf("path = %s, want suffix %s", r.URL.Path, want)
+	const want = "/v1beta1/projects/proj-1/locations/global/publishers/google/models/gemini-3.8-flash:generateContent"
+	if r.URL.Path != want {
+		f.t.Errorf("path = %s, want %s", r.URL.Path, want)
 	}
 	if got := r.Header.Get("x-goog-api-key"); got != "vk-test" {
 		f.t.Errorf("x-goog-api-key = %q", got)
@@ -66,6 +67,7 @@ func jsonAnswer(v string) func(w http.ResponseWriter) {
 // and the function call's thought signature comes back on the model
 // content of the next step (Gemini 3 refuses a follow-up without it).
 func TestVertexTurnReplaysThoughtSignature(t *testing.T) {
+	t.Setenv("GOOGLE_GENAI_API_VERSION", "v1") // the version is ours, not the SDK's default
 	reply, _ := json.Marshal(braintest.Reply("Auth is asking whether it can create hello.txt.", ""))
 	fv := &fakeVertex{t: t, answers: []func(http.ResponseWriter){
 		jsonAnswer(`{"candidates":[{"content":{"role":"model","parts":[{"functionCall":{"name":"read_screen","args":{"agent":"auth"}},"thoughtSignature":"c2lnLXZlcnRleA=="}]}}],"usageMetadata":{"promptTokenCount":10,"candidatesTokenCount":3}}`),
@@ -162,8 +164,11 @@ func TestVertexCatalogAndConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, err := m.ListModels(context.Background())
-	if err != nil || len(got) != len(VertexModels) || got[0].Name != "gemini-3.8-flash" || len(fv.bodies) != 0 {
+	if err != nil || len(got) != len(VertexModels) || got[0].Name != DefaultVertexModel || len(fv.bodies) != 0 {
 		t.Errorf("ListModels = %v, %v (requests %d)", got, err, len(fv.bodies))
+	}
+	if !slices.ContainsFunc(got, func(m ModelInfo) bool { return m.Name == "gemini-4-hydrogen" }) {
+		t.Errorf("gemini-4-hydrogen cannot be picked on Vertex: %v", got)
 	}
 	if _, err := NewVertexModel("", "proj-1", nil); err == nil {
 		t.Error("empty key accepted")
