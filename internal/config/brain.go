@@ -212,6 +212,11 @@ const (
 	// gemini-helium says "available to verified enterprise customers"
 	// (docs.cloud.google.com/vertex-ai/generative-ai/docs/models/gemini/helium).
 	DefaultVertexModel = "gemini-3.5-flash"
+	// BackupGeminiModel answers for an overloaded Gemini model when no
+	// other provider can. Not a full Flash: on 2026-12-22 gemini-helium,
+	// gemini-3.8-flash and gemini-3.6-flash were overloaded together (0 of 7
+	// calls answered) while this one answered 3 of 3.
+	BackupGeminiModel = "gemini-3.5-flash-lite"
 )
 
 // DefaultModelFor is the model a built-in provider runs when nobody picked
