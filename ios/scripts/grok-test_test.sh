@@ -127,6 +127,7 @@ expect "a failed test" "1; the test step ended with 65; 1 failed or never ended;
   "$(run_job GoodUITests,BadUITests)"
 expect "a repeated test" "0" "$(run_job 3x/GoodUITests)"
 expect "it asks xcodebuild for the runs, with no second try" "1" "$(grep -c -- '-run-tests-until-failure -test-iterations 3' "$work/xcode-args")"
+expect "one run is not a repeat" "2; 1x/GoodUITests is not a UI test class or test; unit, smoke and shard-* run alone" "$(run_job 1x/GoodUITests)"
 expect "a class that does not exist" "1; nothing in SheepdogUITests/GoneUITests passed or retried" "$(run_job GoodUITests,GoneUITests)"
 expect "a test that does not exist" "1; nothing in SheepdogUITests/GoodUITests/testB passed or retried" "$(run_job GoodUITests/testB)"
 expect "a named class that only skips" "1; nothing in SheepdogUITests/SkipUITests passed or retried" "$(run_job GoodUITests,SkipUITests)"

@@ -279,7 +279,7 @@ run() { # run <ref> <job>: the job itself; its output is the job's log
     web | gateway | mac | browser) "$2_job"; finish "$2" ;;
   esac
   tests=$2
-  if [[ $2 =~ ^([1-9][0-9]?)x/(.+)$ ]]; then export REPEAT=${BASH_REMATCH[1]} tests=${BASH_REMATCH[2]}; fi
+  if [[ $2 =~ ^([2-9]|[1-9][0-9])x/(.+)$ ]]; then export REPEAT=${BASH_REMATCH[1]} tests=${BASH_REMATCH[2]}; fi
   case $tests in
     unit) ids=SheepdogKitTests ;;
     smoke | shard-*) ids=$(awk -v j="$tests" '$1 == j { print $2 }' ios/scripts/ci-shards.txt) ;;
