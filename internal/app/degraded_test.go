@@ -235,6 +235,7 @@ func TestHangingVoiceDialDoesNotBlockThePages(t *testing.T) {
 // TestVoiceLostLaterSaysWhy: a voice that connected and then cannot reconnect
 // has its reason in /api/state, which the setup page's checks count, and
 // loses it once it is back.
+// slow: waits out the real 1 s reconnect
 func TestVoiceLostLaterSaysWhy(t *testing.T) {
 	cfg := testConfig(t)
 	cfg.Gemini.APIKey = "test-key-not-real-0123456789"
