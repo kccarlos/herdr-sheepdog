@@ -67,6 +67,30 @@ func TestProjectViewNameCoordinatorPaneAndAlertPrecedence(t *testing.T) {
 	}
 }
 
+// A project whose alert lets nothing start says so, until an agent of it runs.
+func TestProjectBlockedOnlyWhileNothingRuns(t *testing.T) {
+	disk := map[string]flow.Alert{"disk": {Kind: flow.AlertDisk, Cause: "volume full"}}
+	run := &flow.RunRecord{Role: flow.RoleCoordinator, State: flow.PhaseWorking}
+	idle := &flow.RunRecord{Role: flow.RoleCoordinator, State: flow.PhaseIdle}
+	out := map[string]flow.Alert{"agents_down": {Kind: flow.AlertAgentsDown, Scope: "signed_out:claude"}}
+	for name, c := range map[string]struct {
+		p    flow.Project
+		want bool
+	}{
+		"held":          {flow.Project{ID: "p", Started: true, Alerts: disk}, true},
+		"still working": {flow.Project{ID: "p", Started: true, Alerts: disk, RunID: "c1", Run: run}, false},
+		"idle":          {flow.Project{ID: "p", Started: true, Alerts: disk, RunID: "c1", Run: idle}, true},
+		"signed out":    {flow.Project{ID: "p", Started: true, Alerts: out}, true},
+		"out, working":  {flow.Project{ID: "p", Started: true, Alerts: out, RunID: "c1", Run: run}, false},
+		"stopped":       {flow.Project{ID: "p", Alerts: disk}, false},
+		"red main":      {flow.Project{ID: "p", Started: true, Alerts: map[string]flow.Alert{"r": {Kind: flow.AlertMainRed}}}, false},
+	} {
+		if v := ProjectsView([]flow.State{{Project: c.p}})[0]; v.Blocked != c.want {
+			t.Errorf("%s: blocked = %v, want %v", name, v.Blocked, c.want)
+		}
+	}
+}
+
 // Pins app-factory.md §4 & §5.3: TaskView run_role, run_cli, run_started_at
 // (omitted unless live and not held), ended_at (done tasks only) and last_actor_decision {by, decision, why, at}
 // (last coordinator/owner log line for the task; last_rule/last_decision kept).

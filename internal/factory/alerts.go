@@ -329,6 +329,7 @@ func (e *Engine) observeDiskLocked(ctx context.Context, id string, s *flow.State
 	storeFull := e.storeENOSPC[id]
 	delete(e.storeENOSPC, id)
 	causes, vols := fullVolumes(limit, proj, data)
+	raiseLimit := map[bool]string{true: ", or raise Full disk in the project's settings"}[len(causes) > 0]
 	for _, c := range []struct {
 		on       bool
 		vol, msg string
@@ -337,6 +338,7 @@ func (e *Engine) observeDiskLocked(ctx context.Context, id string, s *flow.State
 		{gitFull || e.git != nil && e.git.TakeNoSpace(s.Project.Folder), projVol, "git write failed (no space left on device) on " + projVol},
 	} {
 		if c.on {
+			raiseLimit = "" // a write failed: the volume is really full
 			causes = append(causes, c.msg)
 			if !slices.Contains(vols, c.vol) {
 				vols = append(vols, c.vol)
@@ -347,7 +349,7 @@ func (e *Engine) observeDiskLocked(ctx context.Context, id string, s *flow.State
 		e.reconcileAlertLocked(id, s, flow.AlertDisk, true, flow.Alert{Kind: flow.AlertDisk, Cause: cause, Fix: "free space on " + fixVols, At: now, Rule: "J3"}, "J3", "")
 	}
 	if len(causes) > 0 {
-		raise(strings.Join(causes, "; "), strings.Join(vols, ", "))
+		raise(strings.Join(causes, "; "), strings.Join(vols, ", ")+raiseLimit)
 		return
 	}
 	if !s.Project.HasAlert(flow.AlertDisk) || !proj.Known || !data.Known {

@@ -9,7 +9,7 @@ public struct FactoryAgentsList: Equatable, Sendable {
 
         public var id: String { head.id }
         public var kindWord: String { "factory" }
-        public var stateWord: String { head.state.rawValue }
+        public var stateWord: String { head.blocked == true ? "can't start" : head.state.rawValue }
         public var waitingOnYouCount: Int {
             max(openAsks, head.counts["owner_answer", default: 0] + head.counts["owner_gate", default: 0])
         }
