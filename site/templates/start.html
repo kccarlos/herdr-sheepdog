@@ -30,14 +30,7 @@
 <p>{{s2_tunnel}}</p>
 <pre class="box">{{cmd_tunnel}}</pre>
 <p>{{s2_there}}</p>
-<p class="foot3">{{s2_noopen}}</p>
-<h3>{{s2_phone}}</h3>
-<p>{{s2_tail}}</p>
-<p><a href="{{root}}docs/remote-access/#away-from-home-tailscale">{{s2_put}}</a>. {{s2_run}}</p>
-<pre class="box">{{cmd_pair}}</pre>
-<a class="btn" href="https://testflight.apple.com/join/bjCaFYgK">{{s2_app}} <svg width="14" height="14" aria-hidden="true"><use href="#i-arr"/></svg></a>
-<p>{{s2_scan}}</p>
-<p>{{s2_browser}}</p>{{/}}
+<p class="foot3">{{s2_noopen}}</p>{{/}}
 <p class="foot3">{{s2_demo}}</p>
 </li>
 <li class="st"><h2><span class="num">3</span>{{s3}}</h2>
@@ -55,6 +48,14 @@
 <p class="foot3">{{s3_foot}}</p>
 </li>
 </ol>
+{{#server}}<section class="st sphone">
+<h2>{{s2_phone}}</h2>
+<p>{{s2_tail}}</p>
+<p><a href="{{root}}docs/remote-access/#away-from-home-tailscale">{{s2_put}}</a>. {{s2_run}}</p>
+<pre class="box">{{cmd_pair}}</pre>
+<a class="btn" href="https://testflight.apple.com/join/bjCaFYgK">{{s2_app}} <svg width="14" height="14" aria-hidden="true"><use href="#i-arr"/></svg></a>
+<p>{{s2_scan}}</p>
+<p>{{s2_browser}}</p></section>{{/}}
 {{#linux server}}<section class="wa" aria-labelledby="wa-h"><h2 id="wa-h">{{wa_title}}</h2>
 <ul><li><img src="{{root}}static/media/wa-now.webp" width="600" height="1077" loading="lazy" alt="{{wa_now_alt}}"><b>{{wa_now}}</b></li>
 <li><img src="{{root}}static/media/wa-factory.webp" width="600" height="1077" loading="lazy" alt="{{wa_factory_alt}}"><b>{{wa_factory}}</b></li>
