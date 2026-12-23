@@ -50,7 +50,7 @@ test('what is left out is said', () => {
   assert.match(page({ part: 'file', path: 'a', got: { kind: 'text', text: 'x', truncated: true } }), /Only the first 1 MB/);
   assert.match(page({ part: 'changes', got: { repo: false, reason: 'not_repo', files: [] } }), /not a git repository/);
   assert.match(page({ part: 'file', path: 'a.png', got: { path: 'a.png', kind: 'image', size: 17 * 1024 * 1024 } }), /too large/);
-  assert.match(page({ part: 'changes', path: 'a.png', got: { binary: true, added: 0, deleted: 0, status: 'modified', diff: '' } }), /not text/);
+  assert.match(page({ part: 'changes', path: 'a.png', got: { binary: true, added: 0, deleted: 0, status: 'untracked', diff: '' } }), /not text, or too large/);
 });
 
 test('a long file keeps its line numbers over its parts, and its blank lines', () => {

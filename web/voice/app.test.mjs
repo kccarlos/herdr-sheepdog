@@ -1384,6 +1384,76 @@ test('a link to a folder opens the folder', async (t) => {
   assert.match(page.shows(), /a\.md/);
 });
 
+test('a folder found by the search opens with all that is in it', async (t) => {
+  const page = await inFolder(t);
+  await page.go({ tab: 'files' });
+  page.net.at[PAY + '/files?path=&q=lin'] = { entries: [{ kind: 'link', name: 'link', path: 'link' }] };
+  page.net.at[PAY + '/files?path=link'] = page.net.at[PAY + '/files?path=docs'];
+  page.net.at[PAY + '/files?path=link&q=lin'] = { entries: [] };
+  page.els['files-search'].value = 'lin';
+  page.els['files-search'].on.input();
+  await page.settled();
+  const usual = fetch;
+  globalThis.fetch = async (url, init) => (url === PAY + '/files/link' ? { ok: false, status: 403, json: async () => ({ reason: 'not_file' }) } : usual(url, init));
+  await page.go({ go: AT + '/file/link' });
+  assert.match(page.shows(), /a\.md/);
+});
+
+test('an address with steps up in it asks the computer for nothing', async (t) => {
+  const page = await inFolder(t);
+  for (const where of ['/file/../../state', '/file/docs/%2e%2e/%2E%2e', '/changes/./x', '/files/..']) {
+    const before = page.calls.length;
+    await page.go({ go: AT + where });
+    assert.match(page.shows(), /leads out of the folder/, where);
+    assert.deepEqual(page.calls.slice(before), [], where);
+  }
+});
+
+test('no answer, and a picture that does not come, are said and can be tried again', async (t) => {
+  const page = await inFolder(t);
+  const usual = fetch;
+  globalThis.fetch = async (url, init) => { if (url === PAY + '/changes') throw new Error('lost'); return usual(url, init); };
+  await page.go({ tab: 'changes' });
+  assert.match(page.shows(), /did not answer.*Try again/);
+  globalThis.fetch = usual;
+  await page.go({ files: 'again' });
+  assert.match(page.shows(), /2 files changed/);
+  page.net.at[PAY + '/files/logo.png'] = { path: 'logo.png', kind: 'image', size: 9, modified: 'm1' };
+  await page.go({ go: AT + '/file/logo.png' });
+  assert.match(page.shows(), /<img /);
+  page.els['files-body'].on.error({ target: { tagName: 'IMG' } });
+  assert.match(page.shows(), /cannot be shown.*Try again/);
+  await page.go({ files: 'again' });
+  assert.match(page.shows(), /<img /);
+});
+
+test('while the computer is away what was read stays, and it is read again when it is back', async (t) => {
+  const page = await inFolder(t);
+  const away = async () => { page.net.hangs = true; page.look(); await page.settled(); page.waits.forEach((over) => over()); await page.settled(); };
+  await page.go({ tab: 'changes' });
+  await away();
+  assert.match(page.shows(), /2 files changed/);
+  page.net.hangs = false;
+  page.net.at[PAY + '/changes'] = { repo: true, files: [{ path: 'b.js', added: 1, deleted: 1 }] };
+  page.look();
+  await page.settled();
+  assert.match(page.shows(), /1 file changed/);
+  await away();
+  await page.go({ tab: 'files' });
+  assert.match(page.shows(), /does not answer/);
+});
+
+test("a changed file opens where the agent's own folder is, and the keyboard goes to its name", async (t) => {
+  const page = await inFolder(t, {}, { cwd: '/r/shop/docs' });
+  let focused = 0;
+  page.els['files-body'].querySelector = (s) => (s === '.name' ? { focus: () => { focused++; } } : null);
+  await page.go({ tab: 'changes' });
+  assert.equal(focused, 0); // it stays on the tab
+  await page.go({ go: AT + '/changes/docs/a.md' });
+  assert.equal(focused, 1);
+  assert.match(page.shows(), /data-go="agent\/m%3Apay\/file\/a\.md"/);
+});
+
 test('an agent that is gone says so and gets nothing more', async (t) => {
   const page = await agentPage(t);
   page.net.agents = [];

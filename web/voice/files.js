@@ -48,7 +48,7 @@ function changesList(got, at) {
   const n = got.files.length;
   if (!n) return empty('Nothing has changed' + (got.branch ? ' on ' + got.branch : '') + ' since the last commit. ' + secrets(got.hidden));
   return '<ul class="files">' + got.files.map((f) => changeRow(f, at)).join('') + '</ul>'
-    + say(['By any agent in this folder' + (got.branch ? ', on ' + got.branch : '') + '.', got.truncated && 'Not all are shown.', secrets(got.hidden)].filter(Boolean).join(' '));
+    + say(['By any agent, in the whole repository' + (got.branch ? ', on ' + got.branch : '') + '.', got.truncated && 'Not all are shown.', secrets(got.hidden)].filter(Boolean).join(' '));
 }
 
 /** A unified diff as HTML: what git says about the file is left out, and lines
@@ -70,7 +70,7 @@ export function diffHTML(diff) {
 function change(got, inFiles) {
   const lines = diffHTML(got.diff);
   return say([STATUS[got.status], got.old_path && 'before: ' + got.old_path, !got.binary && (got.added || got.deleted) && got.added + ' added, ' + got.deleted + ' removed'].filter(Boolean).join(', '))
-    + (lines ? '<pre class="diff">' + lines + '</pre>' : empty(got.binary ? 'This file is not text, so there are no lines to show.' : got.added || got.deleted ? 'Its lines could not be read.' : 'No line of it changed.'))
+    + (lines ? '<pre class="diff">' + lines + '</pre>' : empty(got.binary ? 'This file is not text, or too large, so there are no lines to show.' : got.added || got.deleted ? 'Its lines could not be read.' : 'No line of it changed.'))
     + (got.truncated ? say('The rest is too long to show here.') : '')
     + (inFiles && got.status !== 'deleted' ? '<p class="acts"><button class="pill2 quiet" data-go="' + esc(inFiles) + '">Open the file</button></p>' : '');
 }
@@ -130,8 +130,8 @@ export function createFiles({ state, authedFetch, tell, changed }) {
   let drawn = []; // what the page was last made of, and the page: a long file is not made twice
 
   const base = () => '/api/agents/' + encodeURIComponent(pane);
-  const list = () => base() + '/files?path=' + encodeURIComponent(path) + (asked ? '&q=' + encodeURIComponent(asked) : '');
-  const url = () => (part === 'files' ? list() : base() + (part === 'file' ? '/files/' : '/changes') + (part === 'changes' && path ? '/' : '') + steps(path));
+  const list = () => base() + '/files?path=' + encodeURIComponent(path);
+  const url = () => (part === 'files' ? list() + (asked ? '&q=' + encodeURIComponent(asked) : '') : base() + (part === 'file' ? '/files/' : '/changes') + (part === 'changes' && path ? '/' : '') + steps(path));
 
   function open(of, to = '', where = '') {
     if (of !== pane) kept = {};
@@ -156,7 +156,8 @@ export function createFiles({ state, authedFetch, tell, changed }) {
     const mine = ++no, to = url(), search = part === 'files' && asked;
     let got;
     try {
-      got = await read(to);
+      // The browser itself would follow these steps, to another address of the computer.
+      got = path.split('/').some((s) => s === '.' || s === '..') ? { failed: WHY.outside } : await read(to);
       if (part === 'file' && mine === no && got.reason === 'not_file') got = await read(list()); // a link to a folder
       const all = base() + '/changes';
       if (part === 'changes' && path && !got.failed && mine === no) got.root = (kept[all] ||= await read(all)).root;
