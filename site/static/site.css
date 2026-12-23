@@ -150,6 +150,17 @@ section.theatre{margin:8px;border-radius:var(--rl);box-shadow:inset 0 0 0 1px va
 .prose table img{width:100%;min-width:150px;border:1px solid var(--line);border-radius:var(--r)}
 .prose [id]{scroll-margin-top:84px}
 .crumb a{color:var(--ptext)}
+.prose a:has(>img,>picture){display:block}
+.prose p>a:has(>img,>picture){width:fit-content;max-width:100%}
+/* a narrow screen shows at most two pictures of a table in a row, each under its own heading */
+@media (max-width:700px){
+  .prose table:has(img){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;column-gap:10px}
+  .prose table:has(img) :is(thead,tbody,tr){display:contents}
+  .prose table:has(img) :is(th,td){min-width:0;padding:8px 0;overflow-wrap:anywhere}
+  .prose table img{min-width:0}
+  .prose table:has(img) thead th{order:1}.prose table:has(img) thead~tbody td{order:2}
+  .prose table:has(img) thead th:nth-child(n+3){order:3}.prose table:has(img) thead~tbody td:nth-child(n+3){order:4}
+}
 /* front page */
 .hero2{overflow:clip}
 .hero2::before{content:"";position:absolute;inset:-20% -10% auto 40%;height:120%;background:radial-gradient(closest-side,var(--glow),transparent 70%);pointer-events:none}
@@ -343,7 +354,6 @@ section.theatre{margin:8px;border-radius:var(--rl);box-shadow:inset 0 0 0 1px va
   .doors,.lgrid .doors{gap:10px;margin-top:16px}.in{padding:12px 12px 14px}.door b{font-size:17px}.say{font-size:13.5px}
   .tiles{grid-template-columns:minmax(0,1fr)}
   .st{padding:18px}
-  .prose table:has(img){display:table;table-layout:fixed;width:100%}.prose table:has(img) :is(th,td){padding:8px 4px;overflow-wrap:anywhere}.prose table img{min-width:0}
   .dindex ul{grid-template-columns:minmax(0,1fr);gap:10px}.dlist ul{gap:0}.dindex .lead{margin-bottom:20px}.dindex h2{margin-top:30px}
   .dindex .dlist a{grid-template-columns:minmax(0,1fr)}.dsmall{flex-direction:column;gap:0}.dsmall>section{flex:none}
   .dindex .first{padding:18px}.first b{font-size:22px}

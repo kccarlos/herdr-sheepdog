@@ -170,6 +170,17 @@ class DocsTest(unittest.TestCase):
             self.assertIn(want, html)
         self.assertEqual(images, {"assets/a.png"})
 
+    def test_every_picture_in_a_docs_page_links_to_its_file(self):
+        values = {"doc_names": ["README", "a"], "doc_titles": {"README": "d"}, "docs_overview": "All",
+                  "doc_groups": [("Start", ["a"])]}
+        src = ('# T\n\n![one](x.png)\n\n<picture><source media="m" srcset="d.svg"><img src="l.svg" alt="two"></picture>\n\n'
+               '<table><tr><td><img src="y.png" alt="three" width="240"></td></tr></table>\n\n[![four](z.png)](https://a.dev/)')
+        html = build.doc_page("v0.1.37", "a", src, set())("../", values)["content"]
+        for file, rest in (("x.png", '<img src="../static/docs/docs/x.png"'), ("l.svg", "<picture>"), ("y.png", '<img src="../static/docs/docs/y.png"')):
+            self.assertIn('<a href="../static/docs/docs/%s">%s' % (file, rest), html)
+        self.assertIn('<a href="https://a.dev/"><img src="../static/docs/docs/z.png"', html)
+        self.assertEqual(html.count("<a "), 4)
+
     def test_the_menu_shows_the_readme_groups_with_the_longest_one_folded(self):
         groups = [("Start", ["quick-start"]), ("Reference", ["app-screens", "config"])]
         menu = build.docs_menu(groups, "quick-start", "../", "All")

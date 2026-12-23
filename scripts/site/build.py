@@ -322,6 +322,15 @@ def doc_path(name):
     return {"README": "docs/", "privacy": "privacy/"}.get(name, "docs/%s/" % name)
 
 
+def link_pictures(content):
+    """Every picture in a docs page opens its full-size file; one that is a link already stays."""
+    def one(m):
+        if m.group(1):
+            return m.group(1)
+        return '<a href="%s">%s</a>' % (re.search(r'<img\b[^>]*?\bsrc="([^"]+)"', m.group(2)).group(1), m.group(2))
+    return re.sub(r"(<a[\s>].*?</a>)|(<picture\b.*?</picture>|<img\b[^>]*>)", one, content, flags=re.S)
+
+
 def doc_page(tag, name, src, images, sentences=None):
     """extra() for page(): renders docs/<name>.md with links rewritten for where the page lives."""
     def extra(root, values):
@@ -348,7 +357,7 @@ def doc_page(tag, name, src, images, sentences=None):
             return {"content": docs_index(values["doc_groups"], sentences, root), "page_title": title,
                     "title": "%s · sheepdog docs" % title, "description": values["docs_lead"],
                     "menu": menu, "here": values["docs_overview"]}
-        content, _ = md.render(src, link, image)
+        content = link_pictures(md.render(src, link, image)[0])
         h1 = re.search(r"<h1[^>]*>(.*?)</h1>", content, re.S)
         title = re.sub(r"<[^>]+>", "", h1.group(1)) if h1 else name
         lead = re.search(r"<p>(.*?)</p>", content, re.S)
