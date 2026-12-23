@@ -120,9 +120,9 @@ func TestOnlyOurRequestAddsAConnection(t *testing.T) {
 }
 
 // Each assistant the gateway knows can be asked for, answered, and named to the person and on a plan's card.
-func TestGrokAndMuseConnect(t *testing.T) {
+func TestEachAssistantConnects(t *testing.T) {
 	defer func(were []string) { offers = were }(offers)
-	for assistant, want := range map[string][2]string{"grok": {"grok.com", "Grok"}, "muse": {"muse.ai", "Muse"}} {
+	for assistant, want := range map[string][2]string{"grok": {"grok.com", "Grok"}, "muse": {"muse.ai", "Muse"}, "chatgpt": {"chatgpt.com", "ChatGPT Dots"}, "gemini": {"gemini.google.com", "Gemini"}} {
 		in(t, book{}, func(w *world) {
 			offers = []string{"claude"}
 			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
@@ -267,11 +267,11 @@ func TestTheRequestEndsOnBothClocks(t *testing.T) {
 	})
 }
 
-// A page shows what the state offers: the three that are open, and none without a name and a host.
+// A page shows what the state offers: the five that are open, and none without a name and a host.
 func TestWhatIsOfferedOpens(t *testing.T) {
 	in(t, book{}, func(w *world) {
 		shown := w.l.State().Offers
-		for _, id := range []string{"claude", "grok", "muse"} {
+		for _, id := range []string{"claude", "grok", "muse", "chatgpt", "gemini"} {
 			if !slices.Contains(shown, id) {
 				t.Errorf("the page is offered %v, not %s", shown, id)
 			}
