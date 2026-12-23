@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -163,8 +164,11 @@ func TestVertexCatalogAndConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, err := m.ListModels(context.Background())
-	if err != nil || len(got) != len(VertexModels) || got[0].Name != "gemini-3.8-flash" || len(fv.bodies) != 0 {
+	if err != nil || len(got) != len(VertexModels) || got[0].Name != DefaultVertexModel || len(fv.bodies) != 0 {
 		t.Errorf("ListModels = %v, %v (requests %d)", got, err, len(fv.bodies))
+	}
+	if !slices.ContainsFunc(got, func(m ModelInfo) bool { return m.Name == "gemini-4-hydrogen" }) {
+		t.Errorf("gemini-4-hydrogen cannot be picked on Vertex: %v", got)
 	}
 	if _, err := NewVertexModel("", "proj-1", nil); err == nil {
 		t.Error("empty key accepted")
