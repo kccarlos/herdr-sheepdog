@@ -333,8 +333,8 @@ targets:
   # The widget extension: the voice session's Live Activity (lock screen
   # and Dynamic Island) and, on iOS 18+, the "Talk to Sheepdog" control.
   # It renders only; its buttons are App Intents the system runs in the
-  # app's process. It joins the App Group for one thing: the push content
-  # key in the group's keychain, which opens the sealed rows of a pushed
+  # app's process. It joins the App Group for one thing: the copy of the push
+  # content key in the group's container, which opens the sealed rows of a pushed
   # Live Activity update (dev/reference/push.md). Its bundle ID needs App
   # Groups enabled and the group assigned before the next archive
   # (dev/xcode-cloud.md).
