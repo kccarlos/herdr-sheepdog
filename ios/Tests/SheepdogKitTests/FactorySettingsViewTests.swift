@@ -35,10 +35,10 @@ final class FactorySettingsViewFixRoundTests: XCTestCase {
 
     private static let topRowsForLayoutJSON = #"""
     {"protocol":1,"rows":[
-      {"name":"models.worker","label":"worker models","value":"claude/sonnet/medium","default":"claude/sonnet/medium","min":0,"max":0,"clis":["claude","codex","agy"],"top":true},
-      {"name":"max_running","label":"max running","value":"3","default":"3","min":1,"max":20,"top":true},
-      {"name":"task_size_limit","label":"task size limit","value":"400","default":"400","min":50,"max":2000,"top":true},
-      {"name":"dispatch_workflow","label":"dispatch workflow","value":"","default":"","min":0,"max":0,"top":true}
+      {"name":"models.worker","label":"worker models","value":"claude/sonnet/medium","default":"claude/sonnet/medium","min":0,"max":0,"clis":["claude","codex","agy"],"group":"main"},
+      {"name":"max_running","label":"max running","value":"3","default":"3","min":1,"max":20,"group":"main"},
+      {"name":"task_size_limit","label":"task size limit","value":"400","default":"400","min":50,"max":2000,"group":"main"},
+      {"name":"dispatch_workflow","label":"dispatch workflow","value":"","default":"","min":0,"max":0,"group":"main"}
     ]}
     """#
 

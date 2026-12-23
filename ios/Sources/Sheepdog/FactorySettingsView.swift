@@ -89,35 +89,26 @@ struct FactorySettingsView: View {
 
     @ViewBuilder
     private func settings(_ layout: FactorySettingsLayout) -> some View {
-        if layout.usesWords {
-            hint("For this project only. You confirm every change.").padding(.leading, 4)
-            card(layout.numbers)
-            if !layout.models.isEmpty {
-                heading("Models")
-                hint("In order: the first one that can start.").padding(.leading, 4)
-                card(layout.models)
-            }
-            if !layout.more.isEmpty || !layout.engine.isEmpty {
-                NavigationLink { morePage(layout) } label: {
-                    HStack(spacing: 8) {
-                        Text(layout.moreTitle).foregroundStyle(Theme.ink)
-                        Spacer()
-                        Image(systemName: "chevron.right")
-                            .font(.caption.weight(.semibold)).foregroundStyle(Theme.chevron)
-                            .accessibilityHidden(true)
-                    }
-                    .frame(maxWidth: .infinity, minHeight: 24).factoryCard().contentShape(Rectangle())
+        hint("For this project only. You confirm every change.").padding(.leading, 4)
+        card(layout.numbers)
+        if !layout.models.isEmpty {
+            heading("Models")
+            hint("In order: the first one that can start.").padding(.leading, 4)
+            card(layout.models)
+        }
+        if !layout.more.isEmpty || !layout.engine.isEmpty {
+            NavigationLink { morePage(layout) } label: {
+                HStack(spacing: 8) {
+                    Text(layout.moreTitle).foregroundStyle(Theme.ink)
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold)).foregroundStyle(Theme.chevron)
+                        .accessibilityHidden(true)
                 }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("factorySettings.moreLink")
+                .frame(maxWidth: .infinity, minHeight: 24).factoryCard().contentShape(Rectangle())
             }
-        } else {
-            hint("For this project only. A change is read back to you and saved when you confirm.")
-            card(layout.main)
-            if !layout.more.isEmpty {
-                fold(layout.moreTitle, id: "allFold")
-                if foldOpen { sections(layout.more) }
-            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("factorySettings.moreLink")
         }
         if let folder = head.folder?.trimmedOrNil {
             Text("\(folder) on \(computer?.name ?? "your computer")").font(.footnote.monospaced()).foregroundStyle(Theme.muted)

@@ -66,17 +66,15 @@ struct NewShellSheet: View {
                 } footer: {
                     if !view.spaces.isEmpty { Text("Tap a space to open a shell there. The default is the space you were last in.") }
                 }
-                if model.foldersAvailable {
-                    Section {
-                        Button { choosing = true } label: {
-                            Label("Choose another folder…", systemImage: "folder")
-                                .foregroundStyle(Theme.primaryText)
-                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                        }
-                        .accessibilityIdentifier("newShell.chooseFolder")
-                    } header: {
-                        Text("Elsewhere")
+                Section {
+                    Button { choosing = true } label: {
+                        Label("Choose another folder…", systemImage: "folder")
+                            .foregroundStyle(Theme.primaryText)
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                     }
+                    .accessibilityIdentifier("newShell.chooseFolder")
+                } header: {
+                    Text("Elsewhere")
                 }
             }
             .accessibilityIdentifier("newShell.where")

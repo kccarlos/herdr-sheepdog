@@ -3,21 +3,16 @@ import Foundation
 /// The `/ws` protocol handshake, client side (the daemon's
 /// dev/ws-contract.md "Protocol version and handshake").
 ///
-/// The app and the daemon ship separately. On every open the socket sends
-/// `client-ready` first; the daemon answers `bot-ready` with the protocol it
-/// speaks and its features. Nothing waits for that answer — audio and the
-/// mute state go out right behind `client-ready` — so an older daemon that
-/// never answers costs nothing:
+/// On every open the socket sends `client-ready` first; the daemon answers
+/// `bot-ready` with the protocol it speaks and its features. Nothing waits
+/// for that answer: audio and the mute state go out right behind
+/// `client-ready`. This is the one place that says "please update":
 ///
-/// * an older daemon answers `client-ready` with
-///   `error "wsproto: unknown type \"client-ready\""`, which is swallowed
-///   (it is not a problem to show) and means protocol 1, as does
-///   `ProtocolHandshake.timeout` without a `bot-ready`;
 /// * a daemon that refuses this app as too old sends its words as an
 ///   `error`, then `status closed` with reason `protocol_too_old`, and
 ///   closes — the socket must not reconnect in a loop;
-/// * a `bot-ready` below `minDaemonProtocol` means the daemon is too old
-///   for this app: close, and say so.
+/// * a `bot-ready` below `minDaemonProtocol`, or a daemon that does not know
+///   `client-ready`, is too old for this app: close, and say so.
 ///
 /// Pure, so `ProtocolHandshakeTests` walks every transition.
 public struct ProtocolHandshake: Equatable, Sendable {
@@ -25,8 +20,6 @@ public struct ProtocolHandshake: Equatable, Sendable {
     public static let protocolVersion = 1
     /// The oldest daemon protocol this app works with.
     public static let minDaemonProtocol = 1
-    /// A daemon that has not sent `bot-ready` by then is protocol 1.
-    public static let timeout: TimeInterval = 2
     /// The `status` reason a daemon refuses a too-old client with.
     public static let reasonTooOld = "protocol_too_old"
     /// The reason `VoiceSocket` reports when it closes over a mismatch.
@@ -39,8 +32,6 @@ public struct ProtocolHandshake: Equatable, Sendable {
         case waiting
         /// `bot-ready` arrived.
         case ready(protocol: Int, daemonVersion: String, features: [String])
-        /// An older daemon without the handshake: protocol 1.
-        case legacy
         /// The daemon refused this app; the words are the daemon's, or ours.
         case appTooOld(String)
         /// The daemon speaks a protocol older than this app supports.
@@ -76,16 +67,11 @@ public struct ProtocolHandshake: Equatable, Sendable {
         lastError = nil
     }
 
-    /// The timer ran out without a `bot-ready`.
-    public mutating func timedOut() {
-        if state == .waiting { state = .legacy }
-    }
-
     /// Folds one control message in.
     public mutating func receive(_ message: WSMessage) -> Action {
         switch message.type {
         case .botReady:
-            let p = message.protocol ?? 1
+            let p = message.protocol ?? 0
             guard p >= ProtocolHandshake.minDaemonProtocol else {
                 state = .daemonTooOld(protocol: p)
                 return .close
@@ -99,9 +85,8 @@ public struct ProtocolHandshake: Equatable, Sendable {
         case .error:
             guard state == .waiting, let text = message.message else { return .forward }
             if text.contains("client-ready") {
-                // An older daemon that does not know the handshake.
-                state = .legacy
-                return .swallow
+                state = .daemonTooOld(protocol: 0)
+                return .close
             }
             lastError = text
             return .forward
@@ -133,12 +118,11 @@ extension ProtocolHandshake.State {
     public var negotiatedProtocol: Int? {
         switch self {
         case let .ready(p, _, _): return p
-        case .legacy: return 1
         default: return nil
         }
     }
 
-    /// The daemon's features from `bot-ready` (empty for an older daemon).
+    /// The daemon's features from `bot-ready` (empty until it arrives).
     public var features: [String] {
         if case let .ready(_, _, f) = self { return f }
         return []
@@ -155,19 +139,17 @@ extension ProtocolHandshake.State {
     public var mismatchMessage: String? {
         switch self {
         case let .appTooOld(text): return text
-        case let .daemonTooOld(p):
-            return "The daemon speaks /ws protocol \(p); this app needs \(ProtocolHandshake.minDaemonProtocol) or newer. Update the daemon."
+        case .daemonTooOld: return "Sheepdog on your computer is too old for this app. Update it there."
         default: return nil
         }
     }
 
-    /// One line for Health: "1 (daemon 0.4.2)", "1 (older daemon)".
+    /// One line for Health: "1 (daemon 0.4.2)".
     public var summary: String {
         switch self {
         case .idle: return "—"
         case .waiting: return "Waiting for the daemon"
         case let .ready(p, version, _): return version.isEmpty ? "\(p)" : "\(p) (daemon \(version))"
-        case .legacy: return "1 (older daemon, no handshake)"
         case .appTooOld: return "Update the app"
         case .daemonTooOld: return "Update the daemon"
         }

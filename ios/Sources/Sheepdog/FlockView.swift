@@ -751,14 +751,7 @@ struct AgentCard: View {
                 VStack(alignment: .leading, spacing: 0) { actionButtons(fixed: false) }
             }
         }
-        if !agent.hasAttention && !model.keepsAttention(on: computer) {
-            // An older daemon there: moving the voice would not help.
-            Label("These actions need a newer sheepdog on \(model.computerName(computer)). Update it there.", systemImage: "info.circle")
-                .font(.footnote)
-                .foregroundStyle(Theme.muted)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityIdentifier("flock.agent.\(agent.alias).needsUpdate")
-        } else if let attention = agent.attention, !attention.shared {
+        if let attention = agent.attention, !attention.shared {
             Text("Seen and pinned on \(computer == nil ? "this computer" : model.computerName(computer)) only")
                 .font(.caption)
                 .foregroundStyle(Theme.muted)

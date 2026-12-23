@@ -48,7 +48,7 @@ public struct PushRegistration: Codable, Equatable, Sendable {
 /// `POST /api/push/register`'s answer: the phone's end-to-end content key
 /// (base64 of 32 bytes; the same key on every registration with the same
 /// daemon), which the Notification Service Extension decrypts relay
-/// notifications with. A daemon from before the relay answers no key.
+/// notifications with.
 public struct PushRegistrationAnswer: Codable, Equatable, Sendable {
     public var contentKey: String?
     /// `aes-256-gcm`.
@@ -80,8 +80,7 @@ public struct PushStatus: Codable, Equatable, Sendable {
     /// Why sending is off, when it is.
     public var reason: String?
     public var devices: Int
-    /// Nil from a daemon that predates the relay (it could only send
-    /// directly).
+    /// Nil for a mode this app does not know.
     public var mode: PushMode?
 
     public init(enabled: Bool, reason: String? = nil, devices: Int = 0, mode: PushMode? = nil) {
@@ -404,15 +403,14 @@ public enum PushActions {
 
 extension DaemonClient {
     /// `POST /api/push/register`. Returns false when the daemon has no
-    /// push service (503) or predates it (404); throws for a refused token
-    /// and any other refusal.
+    /// push service (503); throws for a refused token and any other refusal.
     @discardableResult
     public func registerPush(_ registration: PushRegistration) async throws -> Bool {
         try await registerPushDevice(registration) != nil
     }
 
     /// `POST /api/push/register` with its answer (the content key); nil
-    /// when the daemon has no push service (503) or predates it (404).
+    /// when the daemon has no push service (503).
     public func registerPushDevice(_ registration: PushRegistration) async throws -> PushRegistrationAnswer? {
         let request = try pushRegisterRequest(registration)
         let (data, response) = try await perform(request)
@@ -420,7 +418,7 @@ extension DaemonClient {
         switch http.statusCode {
         case 200 ..< 300:
             return (try? JSONDecoder().decode(PushRegistrationAnswer.self, from: data)) ?? PushRegistrationAnswer()
-        case 404, 503: return nil
+        case 503: return nil
         case 401: throw DaemonError.unauthorized(endpoint: endpoint.display)
         default:
             let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
@@ -443,8 +441,8 @@ extension DaemonClient {
         _ = try await perform(request)
     }
 
-    /// `GET /api/push/status`; nil on a daemon without the route.
-    public func pushStatus() async throws -> PushStatus? {
+    /// `GET /api/push/status`.
+    public func pushStatus() async throws -> PushStatus {
         let request = try request(path: "/api/push/status")
         let (data, response) = try await perform(request)
         guard let http = response as? HTTPURLResponse else { throw DaemonError.malformed("no HTTP response") }
@@ -454,7 +452,6 @@ extension DaemonClient {
                 throw DaemonError.malformed("the push status did not decode")
             }
             return status
-        case 404: return nil
         case 401: throw DaemonError.unauthorized(endpoint: endpoint.display)
         default: throw DaemonError.http(status: http.statusCode, endpoint: endpoint.display)
         }
@@ -511,7 +508,7 @@ extension DaemonClient {
         guard let http = response as? HTTPURLResponse else { throw DaemonError.malformed("no HTTP response") }
         switch http.statusCode {
         case 200 ..< 300: return true
-        case 404, 503: return false
+        case 503: return false
         case 401: throw DaemonError.unauthorized(endpoint: endpoint.display)
         default:
             let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]

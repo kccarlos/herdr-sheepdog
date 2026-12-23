@@ -590,7 +590,7 @@ final class IPadFactoryUITests: UITestCase {
         stub.enableEvents = true
         for (id, value) in [("proj-1", "3"), ("proj-2", "7")] {
             stub.factoryGraphs[id] = #"{"protocol":1,"project":"\#(id)","tasks":[]}"#
-            stub.factorySettings[id] = #"{"protocol":1,"rows":[{"name":"max_running","label":"max running","value":"\#(value)","default":"5","min":1,"max":20,"top":true}]}"#
+            stub.factorySettings[id] = #"{"protocol":1,"rows":[{"name":"max_running","label":"max running","value":"\#(value)","default":"5","min":1,"max":20,"group":"main"}]}"#
         }
         let host = try stub.start()
         defer { stub.stop() }

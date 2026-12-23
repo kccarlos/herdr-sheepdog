@@ -48,18 +48,6 @@ final class AgentScreenClientTests: XCTestCase {
         }
     }
 
-    func testAPlain404IsAnOlderDaemon() async throws {
-        StubProtocol.handler = { _ in (404, Data("404 page not found\n".utf8)) }
-        let screen = try await StubProtocol.client().agentScreen(paneID: "w1:p2")
-        XCTAssertNil(screen)
-        do {
-            _ = try await StubProtocol.client().agentInput(paneID: "w1:p2", keys: [.enter])
-            XCTFail("expected rejected")
-        } catch {
-            XCTAssertEqual(error as? DaemonError, .rejected(status: 404, message: AgentScreenModel.unsupportedMessage))
-        }
-    }
-
     func testAPromptPostsTextWithSubmit() async throws {
         StubProtocol.handler = { _ in (200, Data(#"{"ok":true,"kind":"prompt","spoken":"Sent."}"#.utf8)) }
         let reply = try await StubProtocol.client().agentInput(paneID: "w1:p2", text: "run the tests")
@@ -154,13 +142,6 @@ final class AgentScreenModelTests: XCTestCase {
         XCTAssertTrue(model.apply(frame(nil, hash: "h1", unchanged: true)), "recovering changes what is shown")
         XCTAssertNil(model.error)
         XCTAssertTrue(model.canOperate)
-    }
-
-    func testAnOlderDaemonIsUnsupported() {
-        var model = AgentScreenModel(paneID: "w1:p2")
-        model.markUnsupported()
-        XCTAssertFalse(model.canOperate)
-        XCTAssertEqual(model.error, AgentScreenModel.unsupportedMessage)
     }
 
     func testSendingDisablesControlsAndForcesAFullRead() {

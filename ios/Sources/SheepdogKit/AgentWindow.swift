@@ -13,8 +13,7 @@ import Foundation
 public enum TermAvailability: Equatable, Sendable {
     /// `bot-ready` lists `term` (or the demo).
     case yes
-    /// `bot-ready` came without `term`, or the daemon predates the
-    /// handshake: the snapshot path.
+    /// `bot-ready` came without `term`: the snapshot path.
     case no
     /// No `bot-ready` yet (the voice session is not connected): try
     /// `/term`, and fall back to the snapshot if it does not answer.
@@ -29,8 +28,6 @@ public enum TermAvailability: Equatable, Sendable {
         switch handshake {
         case let .ready(_, _, features):
             return features.contains(feature) ? .yes : .no
-        case .legacy:
-            return .no
         case .idle, .waiting, .appTooOld, .daemonTooOld:
             guard let remembered else { return .unknown }
             return remembered.contains(feature) ? .yes : .unknown

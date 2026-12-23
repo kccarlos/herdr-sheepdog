@@ -8,13 +8,13 @@ import XCTest
 final class FactorySettingsTests: XCTestCase {
     static let sampleRowsJSON = #"""
     {"protocol":1,"rows":[
-      {"name":"models.coordinator","label":"coordinator models","value":"claude/opus/medium","default":"claude/opus/medium","min":0,"max":0,"clis":["claude","codex","agy"],"top":true},
-      {"name":"models.worker","label":"worker models","value":"claude/sonnet/medium","default":"claude/sonnet/medium","min":0,"max":0,"clis":["claude","codex","agy"],"models":{"agy":["gemini-3.8-flash","gemini-4-carbon","gemini-4-hydrogen","gemini-4-neon"]},"top":true},
-      {"name":"models.reviewer","label":"reviewer models","value":"claude/opus/medium, claude/sonnet/medium","default":"claude/opus/medium, claude/sonnet/medium","min":0,"max":0,"clis":["claude","codex","agy"],"top":true},
-      {"name":"models.retro","label":"retro models","value":"claude/opus/high","default":"claude/opus/high","min":0,"max":0,"clis":["claude","agy"],"top":true},
-      {"name":"models.plan_reviewer","label":"plan reviewer models","value":"","default":"","min":0,"max":0,"clis":["claude","agy"],"top":true},
-      {"name":"models.integrator","label":"integrator models","value":"codex/gpt-6.2-sol/high","default":"codex/gpt-6.2-sol/high","min":0,"max":0,"clis":["claude","codex"],"top":true},
-      {"name":"max_running","label":"max running","value":"3","default":"3","min":1,"max":20,"top":true},
+      {"name":"models.coordinator","label":"coordinator models","value":"claude/opus/medium","default":"claude/opus/medium","min":0,"max":0,"clis":["claude","codex","agy"],"group":"main"},
+      {"name":"models.worker","label":"worker models","value":"claude/sonnet/medium","default":"claude/sonnet/medium","min":0,"max":0,"clis":["claude","codex","agy"],"models":{"agy":["gemini-3.8-flash","gemini-4-carbon","gemini-4-hydrogen","gemini-4-neon"]},"group":"main"},
+      {"name":"models.reviewer","label":"reviewer models","value":"claude/opus/medium, claude/sonnet/medium","default":"claude/opus/medium, claude/sonnet/medium","min":0,"max":0,"clis":["claude","codex","agy"],"group":"main"},
+      {"name":"models.retro","label":"retro models","value":"claude/opus/high","default":"claude/opus/high","min":0,"max":0,"clis":["claude","agy"],"group":"main"},
+      {"name":"models.plan_reviewer","label":"plan reviewer models","value":"","default":"","min":0,"max":0,"clis":["claude","agy"],"group":"main"},
+      {"name":"models.integrator","label":"integrator models","value":"codex/gpt-6.2-sol/high","default":"codex/gpt-6.2-sol/high","min":0,"max":0,"clis":["claude","codex"],"group":"main"},
+      {"name":"max_running","label":"max running","value":"3","default":"3","min":1,"max":20,"group":"main"},
       {"name":"review_rounds","label":"review rounds","value":"2","default":"2","min":1,"max":5},
       {"name":"ci_stalled_minutes","label":"ci stalled minutes","value":"0","default":"90","min":10,"max":600,"problem":"ci stalled minutes 0: allowed 10–600"},
       {"name":"second_reviewer","label":"second reviewer","value":"opus","default":"opus","min":0,"max":0,"allowed":["opus","codex"],"note":"not used while reviewer models are set"},
@@ -29,7 +29,7 @@ final class FactorySettingsTests: XCTestCase {
         StubProtocol.handler = { _ in (200, Data(Self.sampleRowsJSON.utf8)) }
 
         let rows = try await StubProtocol.client().factorySettings(projectID: "proj-1")
-        XCTAssertEqual(rows.filter(\.top).map(\.name), [
+        XCTAssertEqual(rows.filter { $0.group == "main" }.map(\.name), [
             "models.coordinator", "models.worker", "models.reviewer", "models.retro",
             "models.plan_reviewer", "models.integrator", "max_running",
         ])
