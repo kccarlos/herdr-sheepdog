@@ -583,7 +583,10 @@ test('Assistants: consent, link, connected, and Disconnect; a refresh changes no
   assert.deepEqual([hidden('assistants-links'), hidden('assistants-retry'), opened()], [false, true, 3]);
   list(undefined, 'c1');
   await refresh();
-  assert.deepEqual([steps(), els['assistants-line'].textContent, els['assistants-again'].textContent, hidden('assistants-item-claude'), hidden('assistants-item-grok')], ['on', '✓ Claude', 'Connect again', false, true]);
+  assert.deepEqual([steps(), els['assistants-after'].textContent, els['assistants-again'].textContent, hidden('assistants-item-claude'), hidden('assistants-item-grok')], ['on', '✓ Claude is connected.', 'Connect again', false, true]);
+  await press('back');
+  assert.deepEqual([els['assistants-line'].textContent, els['assistants-show'].textContent, focused], ['✓ Claude', 'Show', 'assistants-show']);
+  await press('assistants-show');
   await press('assistants-again');
   assert.deepEqual([steps(), hidden('assistants-replaces')], ['ask', false]);
   list({ opened_at: 'now' }, 'c1');
@@ -659,7 +662,7 @@ test('Assistants: with more than one offered the person chooses first; each has 
   assert.deepEqual(last(), { assistant: 'grok' }, 'Start again connects another one');
   list(undefined, 'grok', 'claude');
   await refresh();
-  assert.deepEqual([steps(), els['assistants-line'].textContent, hidden('assistants-item-grok'), hidden('assistants-item-muse')], ['on', '✓ Claude, Grok', false, true]);
+  assert.deepEqual([steps(), els['assistants-after'].textContent, hidden('assistants-item-grok'), hidden('assistants-item-muse')], ['on', '✓ Grok is connected.', false, true]);
   await press('assistants-again');
   assert.equal(words(), 'Meta Muse', 'the last choice stays after it connected');
   list(undefined, 'grok', 'claude', 'muse');
@@ -711,19 +714,20 @@ test('Assistants: a reload goes on where the sign-in stands, also after its 15 m
   const look = async (request, ...connections) => {
     const flow = mountAssistants(new El('div'), { fetch: async () => ({ status: 200, json: async () => ({ computer: 'Studio', host: 'g.test', offers: ['claude', 'grok'], request, connections }) }) });
     await flow.load();
+    const listed = flow.row().waits; // what the list says, before anybody opens it
     flow.enter();
     await settle();
-    return { flow, step: ['ask', 'link', 'on'].find((s) => !hidden('assistants-' + s)), stages: ['link', 'allow'].map((s) => els['assistants-stage-' + s].textContent), msg: els['assistants-msg'].textContent, steps: !hidden('assistants-links'), link: !hidden('assistants-step-open'), renew: !hidden('assistants-retry') };
+    return { flow, listed, step: ['ask', 'link', 'on'].find((s) => !hidden('assistants-' + s)), stages: ['link', 'allow'].map((s) => els['assistants-stage-' + s].textContent), msg: els['assistants-msg'].textContent, steps: !hidden('assistants-links'), link: !hidden('assistants-step-open'), renew: !hidden('assistants-retry') };
   };
   const ago = (min, more) => ({ assistant: 'grok', opened_at: new Date(Date.now() - min * 60000).toISOString(), ...more });
   const old = { id: 'c1', assistant: 'claude', since: '2026-12-22T10:42:00Z' };
   const part = ({ flow, ...rest }) => rest;
   const waits = await look(ago(1));
-  assert.deepEqual(part(waits), { step: 'link', stages: ['✓ Link ready', 'Not allowed yet'], msg: 'Not finished yet. In Grok, press Add MCP, then Allow on the page that opens.', steps: true, link: false, renew: true });
+  assert.deepEqual(part(waits), { listed: true, step: 'link', stages: ['✓ Link ready', 'Not allowed yet'], msg: 'Not finished yet. In Grok, press Add MCP, then Allow on the page that opens.', steps: true, link: false, renew: true });
   assert.deepEqual([waits.flow.row().waits, waits.flow.row().note], [true, waits.msg]);
   await press('assistants-other');
   assert.deepEqual([hidden('assistants-ask'), waits.flow.row().waits, focused], [false, false, 'assistants-is-claude']);
-  assert.deepEqual(part(await look(ago(16))), { step: 'link', stages: ['Link ended', 'Not allowed yet'], msg: 'Not finished: you did not get to Allow, and the link is too old. Start again for a new one.', steps: false, link: false, renew: true });
+  assert.deepEqual(part(await look(ago(16))), { listed: true, step: 'link', stages: ['Link ended', 'Not allowed yet'], msg: 'Not finished: you did not get to Allow, and the link is too old. Start again for a new one.', steps: false, link: false, renew: true });
   assert.deepEqual((await look(ago(2, { ended: 'used' }))).stages, ['✓ Link ready', '✓ Allowed']);
   assert.equal((await look(ago(2, { ended: 'declined' }))).step, 'ask');
   assert.equal((await look(ago(1), old)).step, 'link');
@@ -761,16 +765,17 @@ test('Assistants: another page may show the same steps, with its own fetch', asy
   Object.assign(els, saved);
 });
 
-test('a reload lands in the flow its address names, with no list before it, and Back still leaves', async () => {
+test('a reload lands in the flow its address names', async () => {
   past.push({ hash: '#assistants', state: { flow: true } });
-  answers['/api/assistants'] = { computer: 'Studio', host: 'g.test', offers: ['claude'], connections: [] };
+  answers['/api/assistants'] = { http: 503, code: 'off' };
+  els['cc-box'].open = false;
   let late;
   answers['/api/setup/state'] = new Promise((done) => { late = done; });
   await import('./setup.js?again'); // the page's script anew, on the same elements
   late(state);
   await settle();
   answers['/api/setup/state'] = state;
-  assert.deepEqual([page(), hidden('assistants-body'), hidden('assistants-ask')], [['back', 'assistants', 'AI personal assistants'], false, false]);
+  assert.deepEqual([page(), hidden('assistants-body'), els['cc-box'].open], [['back', 'assistants', 'Claude Code'], false, true]);
 });
 
 test('Assistants: a first visit shows the rows once one is connected, and Revoke points to it', async () => {
