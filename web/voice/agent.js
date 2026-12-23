@@ -1,5 +1,6 @@
-// One agent in the /voice app: its last words, its terminal as a picture that
-// is read again every two seconds, keys, and what its menu does. What it changed
+// One agent in the /voice app: its last words, its terminal (terminal.js; where
+// there is no live one, a picture that is read again every two seconds), keys,
+// and what its menu does. What it changed
 // and its files are files.js; the question card, the field and the call ui.js's.
 
 import { esc, renderMarkdown } from '../static/markdown.js';
@@ -7,6 +8,7 @@ import { newIdempotencyKey } from './approvals.js';
 import { changeRow } from './files.js';
 import { ago, nameOf } from './model.js';
 import { put } from './screens.js';
+import { createLive, LIVE_KEYS } from './terminal.js';
 
 const $ = (id) => document.getElementById(id);
 const READ_MS = 2000, FILES = 20; // how often the terminal is read; so many files are listed
@@ -14,7 +16,9 @@ const FRESH_MS = 5000; // so old a picture may be when a key goes out, and so lo
 const PAUSE_MS = 1000; // the keys stay off this long after an error, to be seen
 const GROUPS = { needs_you: 'Needs you', working: 'Working', done: 'Done', not_running: 'Not running' };
 // What the daemon lets through (WindowKeys), with what each is called.
-const KEYS = [['esc', 'Esc'], ['tab', 'Tab'], ['up', '↑', 'Up'], ['down', '↓', 'Down'], ['enter', '↵', 'Enter'], ...'123456789'.split('').map((n) => [n, n]), ['ctrl+c', '⌃C', 'Control C, interrupts the agent']];
+const KEYS = [...LIVE_KEYS.filter(([k]) => /^(esc|tab|up|down|enter)$/.test(k)), ...'123456789'.split('').map((n) => [n, n]), LIVE_KEYS.find(([k]) => k === 'ctrl+c')];
+
+const LIVE_SAYS = { opening: 'Opening the terminal', lost: 'The connection is gone. Connecting again.', gone: 'Its terminal has closed.', many: 'Too many terminals are open on your devices. Close one there, then come back.', busy: 'Another device is using this terminal.' };
 
 const group = (a) => (GROUPS[a.attention?.group] ? a.attention.group : a.state === 'blocked' ? 'needs_you' : a.state === 'working' ? 'working' : 'done');
 const text = (s) => String(s ?? '').trim();
@@ -104,6 +108,8 @@ export function createAgent({ state, read, act, note, showError, files, go, leav
   let lost = 0; // how often input did not go: a picture asked for before that shows too little
   let offTill = 0; // taps that were on their way to the finger when it failed are not meant for what comes next
   let end = true; // the terminal shows its end, and stays there
+  const live = createLive({ box: $('agent-live'), core: () => state.appState?.herdr_backend === 'hc', changed: () => repaint(), leave: () => ($('agent-keys').querySelector('button:enabled') || $('tab-term')).focus() });
+  const isLive = () => state.appState?.herdr === 'socket' && live.status() !== 'off'; // else the picture
   const queues = {}; // by agent: keys and words go out one after the other
   const told = {}; // by agent: the last words, until it has them
   let seen = '', asks = []; // the turn last marked as seen; what the dialog asks
@@ -114,7 +120,7 @@ export function createAgent({ state, read, act, note, showError, files, go, leav
   const shows = () => id && !document.hidden && !state.offline;
 
   // A key goes only where the user sees what it will do.
-  const fresh = () => Boolean(shows() && agent() && term() && !trouble && Date.now() >= offTill && Date.now() - goodAt < FRESH_MS);
+  const fresh = () => Boolean(shows() && agent() && term() && (isLive() ? live.status() === 'live' : !trouble && Date.now() >= offTill && Date.now() - goodAt < FRESH_MS));
 
   /** Sends one input when its turn comes; the daemon's answer, or { error }. */
   function send(body, key) {
@@ -223,12 +229,18 @@ export function createAgent({ state, read, act, note, showError, files, go, leav
     const part = a && files.part();
     const on = part ? (part === 'changes' ? part : 'files') : tab;
     for (const t of ['latest', 'term', 'changes', 'files']) $('tab-' + t).setAttribute('aria-pressed', String(on === t));
-    $('agent-trouble').textContent = trouble;
-    const inTerm = Boolean(a) && term();
-    $('agent-trouble').hidden = !trouble || !inTerm;
+    const inTerm = Boolean(a) && term(), inLive = inTerm && isLive();
+    const says = inLive ? LIVE_SAYS[live.status()] || '' : trouble;
+    $('agent-trouble').textContent = says;
+    $('agent-take').hidden = !inLive || live.status() !== 'busy';
+    $('agent-trouble').className = 'sm ' + (live.status() === 'opening' ? 'mu' : 'bad');
+    $('agent-trouble').hidden = !says || !inTerm;
     $('agent-latest').hidden = inTerm || Boolean(part);
     $('agent-files').hidden = !part;
-    $('agent-term').hidden = $('agent-keys').hidden = !inTerm;
+    $('agent-keys').hidden = !inTerm;
+    $('agent-term').hidden = !inTerm || inLive;
+    $('agent-live').hidden = !inLive;
+    put($('agent-keys'), () => (inLive ? LIVE_KEYS.filter(([k]) => k !== 'paste' || navigator.clipboard?.readText) : KEYS).map(([k, label, , say]) => '<button data-key="' + k + '"' + (say ? ' aria-label="' + say + '"' : '') + (inLive && live.on(k) !== undefined ? ' aria-pressed="' + live.on(k) + '"' : '') + '>' + label + '</button>').join(''));
     if (a) {
       $('act-pin').textContent = a.attention?.pinned ? 'Unpin' : 'Pin to the top';
       $('act-pin').hidden = !a.attention;
@@ -239,7 +251,7 @@ export function createAgent({ state, read, act, note, showError, files, go, leav
     }
     put($('agent-latest'), () => (gone ? '<p class="hero mu">This agent has ended or was closed.</p>' : a ? latestHTML(a, changes, here()) : ''));
     if (part) files.paint(a);
-    if (inTerm) {
+    if (inTerm && !inLive) {
       put($('agent-term'), () => screen ? terminalHTML(screen.text) : trouble ? '' : 'Reading the terminal');
       if (end) $('agent-term').scrollTop = $('agent-term').scrollHeight;
     }
@@ -250,7 +262,8 @@ export function createAgent({ state, read, act, note, showError, files, go, leav
   }
 
   function tick() {
-    if (reading !== id && shows() && term() && agent() && Date.now() - readAt > READ_MS) readScreen();
+    live.show(shows() && term() && agent() && state.appState.herdr === 'socket' ? id : '');
+    if (!isLive() && reading !== id && shows() && term() && agent() && Date.now() - readAt > READ_MS) readScreen();
     $('agent-keys').disabled = !fresh();
     const next = queues[id]?.[0];
     if (next && Date.now() - next.at > FRESH_MS && empty(queues[id])) {
@@ -260,6 +273,7 @@ export function createAgent({ state, read, act, note, showError, files, go, leav
   }
 
   async function press(key) {
+    if (isLive()) return fresh() ? live.press(key).catch(() => showError('The browser does not let this page read what you copied.')) : undefined;
     end = true;
     const r = await send({ keys: [key] }, newIdempotencyKey());
     if (r.error && !r.dropped) showError((r.lost ? 'Look at the terminal: the key may have arrived. ' : 'Not sent. ') + r.error);
@@ -296,11 +310,13 @@ export function createAgent({ state, read, act, note, showError, files, go, leav
     if (what === 'close' && to === path('close')) leave();
   });
   $('agent-term').addEventListener('scroll', () => { const t = $('agent-term'); end = t.scrollHeight - t.scrollTop - t.clientHeight < 40; });
-  $('agent-keys').innerHTML = KEYS.map(([k, label, say]) => '<button data-key="' + k + '"' + (say ? ' aria-label="' + say + '"' : '') + '>' + label + '</button>').join('');
+  // A key beside the keyboard leaves the keyboard open.
+  $('agent-keys').addEventListener('mousedown', (e) => { if (isLive()) e.preventDefault(); });
 
   function pressed(b) {
     const { key, tab: to, act: what } = b.dataset;
     if (key) press(key);
+    else if (b.dataset.take) live.take();
     else if (b.dataset.files) files.press(b.dataset.files);
     else if (to === 'changes' || to === 'files') go(here() + '/' + to);
     else if (to) { tab = to; end = true; if (files.part()) go(here()); else paint(); }
