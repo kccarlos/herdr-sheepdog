@@ -160,11 +160,14 @@ type (
 	// API returned is stored as Message.Raw in this shape and replayed
 	// from it.
 	chatMessage struct {
-		Role             string         `json:"role"`
-		Content          string         `json:"content"`
-		ReasoningContent string         `json:"reasoning_content,omitempty"`
-		ToolCalls        []chatToolCall `json:"tool_calls,omitempty"`
-		ToolCallID       string         `json:"tool_call_id,omitempty"`
+		Role             string `json:"role"`
+		Content          string `json:"content"`
+		ReasoningContent string `json:"reasoning_content,omitempty"`
+		// ReasoningDetails is OpenRouter's: opaque blocks (Gemini 3's
+		// thought signatures) it wants back with the turn's tool calls.
+		ReasoningDetails json.RawMessage `json:"reasoning_details,omitempty"`
+		ToolCalls        []chatToolCall  `json:"tool_calls,omitempty"`
+		ToolCallID       string          `json:"tool_call_id,omitempty"`
 	}
 	chatToolCall struct {
 		ID       string           `json:"id"`
@@ -186,6 +189,13 @@ type (
 		Parameters  map[string]any `json:"parameters,omitempty"`
 	}
 	chatResponse struct {
+		// Model is the model that answered; Error is OpenRouter's failure
+		// after it has already sent HTTP 200.
+		Model string `json:"model"`
+		Error *struct {
+			Code    any    `json:"code"`
+			Message string `json:"message"`
+		} `json:"error"`
 		Choices []struct {
 			Message      chatMessage `json:"message"`
 			FinishReason string      `json:"finish_reason"`
@@ -311,6 +321,14 @@ func (m *OpenAICompatModel) buildRequest(model string, msgs []chatMessage, cfg *
 // assistant message to store (raw).
 func (m *OpenAICompatModel) response(out chatResponse) (*genai.GenerateContentResponse, json.RawMessage, error) {
 	if len(out.Choices) == 0 {
+		if e := out.Error; e != nil && e.Message != "" {
+			code, _ := e.Code.(float64)
+			apiErr := &APIError{Provider: m.cfg.Provider, Status: int(code), Message: e.Message}
+			if apiErr.Status == http.StatusTooManyRequests {
+				return nil, nil, fmt.Errorf("%w: %w", ErrRateLimited, apiErr)
+			}
+			return nil, nil, apiErr
+		}
 		return nil, nil, fmt.Errorf("%s: response without choices", m.cfg.Provider)
 	}
 	choice := out.Choices[0]
@@ -329,7 +347,7 @@ func (m *OpenAICompatModel) response(out chatResponse) (*genai.GenerateContentRe
 		}
 		parts = append(parts, &genai.Part{FunctionCall: &genai.FunctionCall{ID: tc.ID, Name: tc.Function.Name, Args: args}})
 	}
-	resp := &genai.GenerateContentResponse{Candidates: []*genai.Candidate{{Content: &genai.Content{Role: genai.RoleModel, Parts: parts}, FinishReason: finishReason(choice.FinishReason)}}}
+	resp := &genai.GenerateContentResponse{Candidates: []*genai.Candidate{{Content: &genai.Content{Role: genai.RoleModel, Parts: parts}, FinishReason: finishReason(choice.FinishReason)}}, ModelVersion: out.Model}
 	if u := out.Usage; u != nil {
 		usage := &genai.GenerateContentResponseUsageMetadata{PromptTokenCount: int32(u.PromptTokens), CandidatesTokenCount: int32(u.CompletionTokens), TotalTokenCount: int32(u.TotalTokens)}
 		if u.PromptTokensDetails != nil {
@@ -618,7 +636,7 @@ func (m *OpenAICompatModel) messagesOfTraced(msgs []Message, model string, tr *[
 				if err := json.Unmarshal(msg.Raw, &cm); err == nil && len(cm.ToolCalls) > 0 {
 					cm.Role, cm.ToolCallID = "assistant", ""
 					if !current(msg) {
-						cm.ReasoningContent = ""
+						cm.ReasoningContent, cm.ReasoningDetails = "", nil
 					}
 					note(origin{msg: mi, item: len(out), part: -1, start: -1, end: -1})
 					out = append(out, cm)

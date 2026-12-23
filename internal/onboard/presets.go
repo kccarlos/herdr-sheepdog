@@ -27,6 +27,11 @@ const (
 // when the user ticks "use the same OpenAI key" (Preset.ReuseEnv).
 const OpenAIOrchKeyEnv = "OPENAI_ORCH_API_KEY"
 
+// openRouterDefaultModel is the DeepSeek Flash model sheepdog already
+// defaults to on DeepSeek itself, as OpenRouter names it: cheap and calls
+// tools. Not measured through OpenRouter.
+const openRouterDefaultModel = "deepseek/deepseek-v4.1-flash"
+
 // Preset is one orchestrator choice on the setup page: the page shows the
 // grid in this order and asks only for what the preset needs.
 type Preset struct {
@@ -66,7 +71,7 @@ func Presets() []Preset {
 		{ID: brain.ProviderVertex, Label: "Vertex AI", Kind: PresetNative, KeyEnv: "VERTEX_API_KEY", KeyNeeded: true,
 			DocsURL: VertexKeyDocURL, DefaultModel: brain.DefaultVertexModel, Note: "Gemini on Google Cloud"},
 		{ID: "openrouter", Label: "OpenRouter", Kind: PresetCompat, BaseURL: "https://openrouter.ai/api/v1", KeyEnv: "OPENROUTER_API_KEY", KeyNeeded: true,
-			DocsURL: "https://openrouter.ai/keys", Note: "one key, many models"},
+			DocsURL: "https://openrouter.ai/keys", DefaultModel: openRouterDefaultModel, Note: "one key, many models"},
 		{ID: "openai", Label: "OpenAI", Kind: PresetCompat, BaseURL: "https://api.openai.com/v1", KeyEnv: OpenAIOrchKeyEnv, ReuseEnv: "OPENAI_API_KEY", KeyNeeded: true,
 			DocsURL: "https://platform.openai.com/api-keys", Note: "paid per token"},
 		{ID: "ollama", Label: "Ollama", Kind: PresetCompat, BaseURL: "http://localhost:11434/v1", Local: true,

@@ -244,6 +244,9 @@ func keyFailure(name, service, keyVar, consoleURL, key string, err error) Result
 	case brain.ProblemQuota:
 		return Result{Name: name, Status: Fail, Problem: KeyQuota, Detail: fmt.Sprintf("%s says the quota is used up (HTTP %d: %s)", service, status, msg), Fix: fmt.Sprintf("wait for the quota to reset or raise it (%s)", consoleURL)}
 	case brain.ProblemBalance:
+		if strings.Contains(consoleURL, "openrouter.ai") {
+			consoleURL = brain.ServiceOf("openrouter").TopUp
+		}
 		return Result{Name: name, Status: Fail, Problem: KeyBalance, Detail: fmt.Sprintf("%s says the balance is used up (HTTP %d: %s)", service, status, msg), Fix: fmt.Sprintf("top up the account (%s)", consoleURL)}
 	}
 	if status != 0 {
@@ -381,7 +384,7 @@ func consoleOf(name, base string) string {
 	case name == brain.ProviderAnthropic:
 		return brain.ServiceOf(brain.ProviderAnthropic).Console
 	case strings.Contains(base, "openrouter.ai"):
-		return "https://openrouter.ai/settings/keys"
+		return brain.ServiceOf("openrouter").Console
 	case strings.Contains(base, "groq.com"):
 		return "https://console.groq.com/keys"
 	}
@@ -442,10 +445,14 @@ func balanceOf(ctx context.Context, ep Endpoints, c Compat) (Result, bool) {
 		switch {
 		case d.Remaining != nil && *d.Remaining <= 0:
 			return Result{Name: name, Status: Fail, Problem: KeyBalance, Detail: "the key reached its spending limit", Fix: "raise the key's limit at https://openrouter.ai/settings/keys or wait for its reset"}, true
+		case d.IsFreeTier && !strings.HasSuffix(c.Model, ":free") && c.Model != "openrouter/free":
+			// The key's own limit says nothing about the account's money:
+			// without bought credits every paid model answers 402.
+			return Result{Name: name, Status: Warn, Detail: "the account has never bought credits, so only models ending in :free work", Fix: "buy credits at " + brain.ServiceOf("openrouter").TopUp + " or pick a :free model"}, true
 		case d.Remaining != nil && d.Limit != nil:
 			return Result{Name: name, Status: OK, Detail: fmt.Sprintf("$%.2f of $%.2f left", *d.Remaining, *d.Limit)}, true
 		case d.IsFreeTier:
-			return Result{Name: name, Status: OK, Detail: "free tier (daily request limit; :free models only)"}, true
+			return Result{Name: name, Status: OK, Detail: "free tier (daily request limit; :free models only)"}, true // a :free model
 		}
 		return Result{Name: name, Status: OK, Detail: fmt.Sprintf("$%.2f used", d.Usage)}, true
 	}

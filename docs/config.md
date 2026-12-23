@@ -369,6 +369,16 @@ model = "openai/gpt-oss-120b"
 | `api_key_env` | `<NAME>_API_KEY` (`-` as `_`) | The environment variable (or `--env-file` entry) holding the key. The key itself never goes in the TOML file. Not needed when `base_url` is a loopback address (`localhost`, `127.0.0.1`, `::1`): the provider is registered without a key and sends no `Authorization` header. |
 | `model` | required | The model the provider runs by default: the initial `brain.model` when `brain.provider` names this entry and `brain.model` is not set, and the model a failover to this provider uses. |
 
+**OpenRouter.** It has its own entry on the setup page, and
+`sheepdog keys set openrouter` checks and saves the key.
+
+- Until the account has bought credits, a key works only for models ending in
+  `:free` (OpenRouter limits how many free requests a day, and a free
+  provider may keep what you send). The key check warns about this.
+- The preset starts on `deepseek/deepseek-v4.1-flash`: the model family
+  sheepdog uses on DeepSeek itself, cheap and able to call tools. It is not
+  measured through OpenRouter. Any model that calls tools can be picked.
+
 **Entries the setup page writes.** Picking the OpenRouter, OpenAI, Ollama or
 LM Studio preset in `sheepdog setup` creates the entry named after it, or
 updates its `base_url`, `api_key_env` and `model` in place (a `label` and
