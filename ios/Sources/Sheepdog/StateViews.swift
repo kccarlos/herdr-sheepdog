@@ -103,7 +103,7 @@ struct FlockUnavailableView: View {
                 ContentUnavailableView {
                     Label("Update needed", systemImage: "arrow.down.app")
                 } description: {
-                    Text(model.linkModel.handshake.mismatchMessage ?? "This app and the daemon speak different protocol versions. Update the older one.")
+                    Text(model.linkModel.presentation.inline?.message ?? "")
                 } actions: {
                     Button("Try again") { model.retryLink() }
                 }

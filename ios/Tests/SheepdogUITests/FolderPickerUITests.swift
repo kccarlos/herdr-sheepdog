@@ -107,6 +107,9 @@ final class FolderPickerUITests: UITestCase {
         waitForLabel(use, "Use new-app")
         XCTAssertTrue(use.isEnabled)
         shot("folders-created")
+        // The picker knows that it is not a repository, so Which agent says so.
+        tapWhenTappable(use, "Use new-app")
+        XCTAssertTrue(app.descendants(matching: .any)["newAgent.notGit"].waitForExistence(timeout: 10))
     }
 
     /// Catches: + ▸ New shell opening the first project folder without

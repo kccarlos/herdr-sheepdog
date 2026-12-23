@@ -192,12 +192,6 @@ public struct NewAgentOptions: Codable, Equatable, Sendable {
     public func kindName(_ kind: String) -> String {
         kindNames[kind] ?? kind
     }
-
-    /// A folder picked by its path: the app does not know whether it is a git
-    /// repository, so it neither offers a worktree nor says it is not one.
-    public static func isTyped(_ project: Project, in view: SpacesView) -> Bool {
-        project.space == nil && !view.folders.contains { $0.path == project.path }
-    }
 }
 
 /// The reply to an action: the line to show, and a new agent's pane.

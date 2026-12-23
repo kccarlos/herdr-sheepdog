@@ -89,7 +89,7 @@ final class VoiceEngine {
     /// The session's state and decisions. Fed only through `send(_:)`.
     @ObservationIgnored private(set) var core: SessionCore
     @ObservationIgnored private let socket: VoiceSocket
-    @ObservationIgnored private let audio = AudioEngine()
+    @ObservationIgnored let audio = AudioEngine()
     /// Mac sound stays off while this voice is wanted or its audio runs.
     @ObservationIgnored private let claim: VoiceAudioClaim
     @ObservationIgnored private var ticker: Task<Void, Never>?

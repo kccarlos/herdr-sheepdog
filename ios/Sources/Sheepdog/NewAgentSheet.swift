@@ -300,7 +300,7 @@ private struct NewAgentKindStep: View {
                         Text(hint)
                     }
                 }
-            } else if project.git == false, !NewAgentOptions.isTyped(project, in: spaces) {
+            } else if project.git == false {
                 Section {
                     Label("\(project.name) isn't a git repository, so the agent works in the folder itself.", systemImage: "info.circle")
                         .font(.footnote)

@@ -80,6 +80,28 @@ final class ProtocolHandshakeTests: XCTestCase {
         XCTAssertTrue(h.state.mismatchMessage?.contains("Update it there") ?? false)
     }
 
+    /// Catches a version read as text (0.10.0 before 0.2.26), or a development build called old.
+    func testOnlyAReleaseBeforeTheMinimumIsTooOld() {
+        let table: [(version: String?, tooOld: Bool)] = [
+            ("0.1.42", true), ("v0.1.42", true), ("0.2.25", true),
+            ("0.2.26", false), ("0.2.27", false), ("0.10.0", false),
+            ("dev", false), ("v0.2.25-3-gabc1234-dirty", false), ("", false), (nil, false),
+        ]
+        for (version, tooOld) in table {
+            let name = version ?? "nil"
+            XCTAssertEqual(ProtocolHandshake.isTooOld(version: version), tooOld, name)
+            var h = waiting()
+            XCTAssertEqual(h.receive(.botReady(protocol: 1, daemonVersion: name)), tooOld ? .close : .swallow, name)
+            XCTAssertEqual(h.isMismatch, tooOld, name)
+        }
+    }
+
+    func testABotReadyWithoutAProtocolIsTooOld() {
+        var h = waiting()
+        XCTAssertEqual(h.receive(WSMessage(type: .botReady)), .close)
+        XCTAssertEqual(h.state, .daemonTooOld(protocol: 0))
+    }
+
     func testOtherClosedStatusesAreNotTheHandshakes() {
         var h = waiting()
         XCTAssertEqual(h.receive(.status(.closed, reason: "replaced")), .forward)

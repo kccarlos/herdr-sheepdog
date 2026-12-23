@@ -11,8 +11,12 @@ import Foundation
 /// * a daemon that refuses this app as too old sends its words as an
 ///   `error`, then `status closed` with reason `protocol_too_old`, and
 ///   closes — the socket must not reconnect in a loop;
-/// * a `bot-ready` below `minDaemonProtocol`, or a daemon that does not know
-///   `client-ready`, is too old for this app: close, and say so.
+/// * a `bot-ready` below `minDaemonProtocol` or from a release before
+///   `minDaemonVersion`, or a daemon that does not know `client-ready`, is too
+///   old for this app: close, and say so.
+///
+/// A computer that does not hold the voice has no `/ws`: the link's probe and
+/// the Mac's menu ask `isTooOld` about the version in `/api/state`.
 ///
 /// Pure, so `ProtocolHandshakeTests` walks every transition.
 public struct ProtocolHandshake: Equatable, Sendable {
@@ -20,6 +24,20 @@ public struct ProtocolHandshake: Equatable, Sendable {
     public static let protocolVersion = 1
     /// The oldest daemon protocol this app works with.
     public static let minDaemonProtocol = 1
+    /// The oldest daemon release this app works with.
+    static let minDaemonVersion = [0, 2, 26]
+    public static let daemonTooOldMessage = "Sheepdog on your computer is too old for this app. Update it there."
+
+    /// A release (`0.1.42`, `v0.2.25`) before `minDaemonVersion`. A
+    /// development build or an unreadable version is never called old.
+    public static func isTooOld(version: String?) -> Bool {
+        var text = version ?? ""
+        if text.hasPrefix("v") { text.removeFirst() }
+        let parts = text.split(separator: ".", omittingEmptySubsequences: false)
+        let numbers = parts.compactMap { Int($0) }
+        return parts.count == 3 && numbers.count == 3 && numbers.lexicographicallyPrecedes(minDaemonVersion)
+    }
+
     /// The `status` reason a daemon refuses a too-old client with.
     public static let reasonTooOld = "protocol_too_old"
     /// The reason `VoiceSocket` reports when it closes over a mismatch.
@@ -34,7 +52,7 @@ public struct ProtocolHandshake: Equatable, Sendable {
         case ready(protocol: Int, daemonVersion: String, features: [String])
         /// The daemon refused this app; the words are the daemon's, or ours.
         case appTooOld(String)
-        /// The daemon speaks a protocol older than this app supports.
+        /// The daemon is older than this app supports.
         case daemonTooOld(protocol: Int)
     }
 
@@ -72,7 +90,7 @@ public struct ProtocolHandshake: Equatable, Sendable {
         switch message.type {
         case .botReady:
             let p = message.protocol ?? 0
-            guard p >= ProtocolHandshake.minDaemonProtocol else {
+            guard p >= ProtocolHandshake.minDaemonProtocol, !ProtocolHandshake.isTooOld(version: message.daemon?.version) else {
                 state = .daemonTooOld(protocol: p)
                 return .close
             }
@@ -139,7 +157,7 @@ extension ProtocolHandshake.State {
     public var mismatchMessage: String? {
         switch self {
         case let .appTooOld(text): return text
-        case .daemonTooOld: return "Sheepdog on your computer is too old for this app. Update it there."
+        case .daemonTooOld: return ProtocolHandshake.daemonTooOldMessage
         default: return nil
         }
     }

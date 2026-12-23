@@ -193,17 +193,15 @@ public struct Agent: Codable, Equatable, Identifiable, Sendable {
     public var journal: [JournalEntry]?
     /// Injected by the debug page rather than seen through herdr.
     public var synthetic: Bool?
-    /// The name the user hears (the daemon's spoken name); older
-    /// daemons omit it.
+    /// The name the user hears (the daemon's spoken name).
     public var spoken: String?
     /// The pane's working folder on the computer (where "Open shell here"
-    /// opens); older daemons omit it.
+    /// opens).
     public var cwd: String?
     /// The agent's own session title (Claude Code's, Codex's thread
     /// name), when it has one.
     public var title: String?
-    /// Group, unread, pinned and muted (`attention`), from a daemon that
-    /// keeps them; nil from an older one.
+    /// Group, unread, pinned and muted (`attention`).
     public var attention: AgentAttention?
     public var labels: [String: String]?
 
@@ -340,8 +338,7 @@ public struct PendingOption: Codable, Equatable, Hashable, Sendable {
     /// The option the prompt's cursor is on (what enter selects).
     public var isDefault: Bool
     /// The text the prompt draws under the label (`description`: Claude
-    /// Code's AskUserQuestion); nil from older daemons and for options
-    /// without one.
+    /// Code's AskUserQuestion); nil for options without one.
     public var detail: String?
     /// The agent recommends this one (`recommended`): its label ended in
     /// "(Recommended)" on the screen.
