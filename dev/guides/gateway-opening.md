@@ -1,6 +1,6 @@
 # Opening the shared gateway
 
-How the shared gateway opens, for Claude, Grok, Muse, ChatGPT Dots and Gemini together ([0019](../design/0019-connect-assistants.md)).
+How the shared gateway opens, for Claude, ChatGPT, Grok, Gemini and Meta Muse together ([0019](../design/0019-connect-assistants.md)).
 To shut it: [gateway-emergency.md](gateway-emergency.md).
 
 **It opened with v0.2.26 on 2026-12-23.** The steps stay as the record of how, and for a later
@@ -258,19 +258,20 @@ my herdr agents are doing.", wait over an hour, ask again.
 What each part needs:
 
 1. The app's words about the gateway (#1200) are in app 0.2.25. Check that people can get it.
-2. **Docs, #1173:** Claude, Grok, Meta Muse, ChatGPT Dots and Gemini.
+2. **Docs, #1173:** Claude, ChatGPT, Grok, Gemini and Meta Muse.
    In `config.md`, the default of `assistants.gateway_url` is now "sheepdog's shared gateway".
    `config.md`, `gateway.md`, `data.md` and `privacy.md` say that `gateway_url = ""` turns it off. In
    `gateway.md`, taking the line out of the config now goes back to the shared gateway, not to off.
 3. **Default address:** `DefaultGatewayURL = "https://gateway.sheepdog.top"` in `internal/config/push.go`,
-   with a `changes/` file (`kind: new`, `weight: major`, `product: computer`, `docs: assistants`):
-   "Add Sheepdog to Claude, Grok or Meta Muse. It can check on your herdr agents and hand over the ideas
-   you work out together; they start when you press Start." `offers` in `internal/gateway/link.go` has all five; ChatGPT Dots and Gemini have a `changes/` file of their own.
+   with a `changes/` file (`kind: new`, `weight: major`, `product: computer`, `docs: assistants`). In today's
+   names: "Add Sheepdog to Claude.ai or Claude Duet, Grok or Grok Bot, or Meta Muse. It can check on your herdr
+   agents and hand over the ideas you work out together; they start when you press Start."
+   `offers` in `internal/gateway/link.go` has all five; ChatGPT and Gemini have a `changes/` file of their own.
 4. Release `v*` as in [release.md](release.md). Owner approves the `release` environment.
    The docs on the website follow by themselves.
 
 - **Check:** a new user with an empty config opens the setup page and sees **AI personal
-  assistants** with Claude, Grok, Muse, ChatGPT Dots and Gemini. `sheepdog doctor` says that the gateway answers. The same row
+  assistants** with Claude, ChatGPT, Grok, Gemini and Meta Muse. `sheepdog doctor` says that the gateway answers. The same row
   works in the web app. The iPhone app has no connect button; it shows and starts plans.
 - **Check:** Google's page "Link your Google Account" and the label of a tool in Gemini show a name made from the
   gateway's host. On the test gateway it was "[Custom] Kccarlos An". Look what it is for `gateway.sheepdog.top`;

@@ -185,7 +185,7 @@ test('the invitation comes when nothing else wants the person, and either button
   assert.doesNotMatch(p.plans.invite(), /personal assistant/, 'no gateway is set');
   const q = page({ plans: { plans: [] }, assistants: { offers: ['claude', 'grok'], connections: [] } }, { local: true });
   await settle();
-  assert.match(q.plans.invite(), /Add Sheepdog to your AI personal assistant.*<div class="pic"><style>[^]*<div class="pm pm-s" role="img" aria-label="Sheepdog plugs into[^]*Ask Claude Duet or Grok Bot how/);
+  assert.match(q.plans.invite(), /Add Sheepdog to your AI personal assistant.*<div class="pic"><style>[^]*<div class="pm pm-s" role="img" aria-label="Sheepdog plugs into[^]*Ask Claude or Grok how/);
   assert.doesNotMatch(p.plans.invite(), /class="pm/, 'the picture is not about Claude Code');
   q.all.assistants = { offers: ['claude'], connections: [{ id: 'c1' }] };
   await q.plans.load(); // the page is in front again
