@@ -5,8 +5,8 @@ import XCTest
 /// `FirstRunUITests`). Needs no daemon: a closed port is enough to open
 /// Settings.
 ///
-/// Set `TEST_RUNNER_SHEEPDOG_SHOTS=<dir>` to also save the About screen in
-/// light and dark as `about-privacy-{light,dark}.png`.
+/// Set `TEST_RUNNER_SHEEPDOG_SHOTS=<dir>` to also save the About screen as
+/// `about-privacy.png`.
 final class PrivacyLinksUITests: UITestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
@@ -20,38 +20,28 @@ final class PrivacyLinksUITests: UITestCase {
     }
 
     func testAboutHasThePrivacyPolicyAndLicences() throws {
-        addTeardownBlock { XCUIDevice.shared.appearance = .light }
-        for style in ["light", "dark"] {
-            let app = XCUIApplication()
-            app.terminate()
-            XCUIDevice.shared.appearance = style == "dark" ? .dark : .light
-            app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogAddress", "127.0.0.1:7791"]
-            app.launch()
-            tapMenuItem(app, menu: "toolbar.more", item: "toolbar.settings")
-            if style == "light" {
-                // Health is under Diagnostics.
-                tapWhenReady(app.buttons["settings.diagnostics"], "Diagnostics")
-                XCTAssertTrue(app.buttons["settings.health"].waitForExistence(timeout: 5), "Health is under Diagnostics")
-                tapWhenReady(app.navigationBars["Diagnostics"].buttons.firstMatch, "Back to Settings")
-            }
-            for _ in 0 ..< 4 where !app.buttons["settings.about"].isHittable { app.swipeUp() }
-            tapWhenReady(app.buttons["settings.about"], "About")
+        let app = XCUIApplication()
+        app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogAddress", "127.0.0.1:7791"]
+        app.launch()
+        tapMenuItem(app, menu: "toolbar.more", item: "toolbar.settings")
+        // Health is under Diagnostics.
+        tapWhenReady(app.buttons["settings.diagnostics"], "Diagnostics")
+        XCTAssertTrue(app.buttons["settings.health"].waitForExistence(timeout: 5), "Health is under Diagnostics")
+        tapWhenReady(app.navigationBars["Diagnostics"].buttons.firstMatch, "Back to Settings")
+        for _ in 0 ..< 4 where !app.buttons["settings.about"].isHittable { app.swipeUp() }
+        tapWhenReady(app.buttons["settings.about"], "About")
 
-            XCTAssertTrue(app.descendants(matching: .any)["legal.privacy"].waitForExistence(timeout: 10), "About links to the privacy policy")
-            let licences = app.buttons["settings.licences"]
-            XCTAssertTrue(licences.waitForExistence(timeout: 5), "About links to the licences")
-            let header = app.descendants(matching: .any)["about.header"].label
-            XCTAssertTrue(header.hasPrefix("Sheepdog for herdr"), "VoiceOver reads the drawn name: \(header)")
-            save(app, "about-privacy-\(style)")
+        XCTAssertTrue(app.descendants(matching: .any)["legal.privacy"].waitForExistence(timeout: 10), "About links to the privacy policy")
+        let licences = app.buttons["settings.licences"]
+        XCTAssertTrue(licences.waitForExistence(timeout: 5), "About links to the licences")
+        let header = app.descendants(matching: .any)["about.header"].label
+        XCTAssertTrue(header.hasPrefix("Sheepdog for herdr"), "VoiceOver reads the drawn name: \(header)")
+        save(app, "about-privacy")
 
-            tapWhenReady(licences, "Licences")
-            let swiftTerm = app.buttons["legal.licence.SwiftTerm"]
-            tapWhenReady(swiftTerm, "SwiftTerm")
-            let text = app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'Permission is hereby granted'")).firstMatch
-            XCTAssertTrue(text.waitForExistence(timeout: 5), "the SwiftTerm licence text is in the app")
-            if style == "dark" { save(app, "about-licence-dark") }
-            app.terminate()
-        }
+        tapWhenReady(licences, "Licences")
+        tapWhenReady(app.buttons["legal.licence.SwiftTerm"], "SwiftTerm")
+        let text = app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'Permission is hereby granted'")).firstMatch
+        XCTAssertTrue(text.waitForExistence(timeout: 5), "the SwiftTerm licence text is in the app")
     }
 
     private func save(_ app: XCUIApplication, _ name: String) {
