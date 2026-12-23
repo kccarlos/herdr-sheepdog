@@ -19,12 +19,10 @@ li:last-child{padding-bottom:0}
 dl{margin:1.25rem 0;border:1px solid var(--line);border-radius:14px;background:var(--bg);font-size:.9375rem}
 dl div{display:flex;flex-wrap:wrap;gap:0 .75rem;padding:.65rem 1rem}dl div+div{border-top:1px solid var(--line)}
 dt{flex:0 0 5.5rem;font-weight:600}dd{flex:1 1 13rem;margin:0}
-summary{cursor:pointer;color:var(--say);font-weight:500;padding:.6rem 0}details dl{margin-top:.25rem}
 ol{list-style:none;margin:1.5rem 0;padding:0;counter-reset:n}
 li{position:relative;padding:0 0 1.25rem 2.75rem;white-space:pre-line;counter-increment:n}
 li:before{content:counter(n);position:absolute;left:0;top:-.15rem;width:1.8rem;height:1.8rem;border-radius:50%;background:var(--soft);font-weight:600;font-size:.9375rem;line-height:1.8rem;text-align:center}
 code{display:block;margin:.5rem 0;padding:.8rem 1rem;border:1px solid var(--edge);border-radius:14px;background:var(--bg);font:.9375rem/1.5 ui-monospace,Menlo,Consolas,monospace;-webkit-user-select:all;user-select:all}
-.n{margin:.25rem 0;font:700 4rem/1.1 var(--d);letter-spacing:.06em}
 form{display:flex;flex-wrap:wrap;gap:.6rem;margin-top:1.25rem}
 button{flex:1 1 12rem;min-height:3.25rem;padding:.6rem 1.25rem;border:0;border-radius:1.625rem;background:#F39C1F;color:#1F1F22;font:600 1.0625rem/1.3 Inter,system-ui,sans-serif;cursor:pointer}
 button:active{background:#D98718}button[value=no]{border:1px solid var(--edge);background:var(--soft);color:var(--fg)}
