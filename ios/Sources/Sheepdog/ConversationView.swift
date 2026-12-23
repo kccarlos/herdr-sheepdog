@@ -24,6 +24,8 @@ struct ConversationView: View {
     var followToken = 0
     /// The empty conversation's example questions.
     var ask: ((String) -> Void)?
+    /// The computer has no voice: the empty conversation invites no talking.
+    var noVoice = false
     /// Settings ▸ Health ▸ Show technical events: every row, ungrouped,
     /// with its exact time.
     var showTechnical = false
@@ -111,7 +113,7 @@ struct ConversationView: View {
                     // got a list much taller than its rows, scrolled to an
                     // end where nothing is drawn.
                     if !hasContent(layout.rows) {
-                        EmptyConversation(voiceName: voiceName, ask: ask)
+                        EmptyConversation(voiceName: voiceName, ask: ask, noVoice: noVoice)
                             .padding(.top, 60)
                     }
                     LazyVStack(spacing: 0) {

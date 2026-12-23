@@ -266,6 +266,7 @@ struct ConversationPane: View {
             loadOlder: { await model.loadOlder() },
             followToken: model.conversationModel.typedSent,
             ask: model.isConfigured ? { text in Task { _ = await model.sendTyped(text) } } : nil,
+            noVoice: model.noVoice,
             showTechnical: showTechnical,
             replySender: model.isConfigured ? model.replySender : nil,
             computer: model.currentComputerID,
@@ -340,7 +341,7 @@ struct SessionCapsule: View {
 
     var body: some View {
         VoiceCapsule(
-            state: model.voice.state,
+            state: model.shownVoiceState,
             meter: model.voice.meter,
             muted: model.voice.isMuted,
             name: model.capsuleName,
@@ -355,6 +356,7 @@ struct SessionCapsule: View {
             canType: model.isConfigured,
             showsType: showsType,
             computerUnreachable: model.linkModel.presentation.computerUnreachable,
+            noVoice: model.noVoice,
             audioElsewhere: !scenes.isOwner(sceneID) || model.voiceElsewhere,
             elsewhereLabel: model.voiceElsewhere ? model.voiceElsewhereStatus : "In another window",
             onConnect: { model.connect() },
@@ -415,14 +417,15 @@ struct SessionMenus {
         var isConfigured: Bool
         var resetSupported: Bool
         var voiceName: String
+        var noVoice = false
 
-        enum Control: Hashable { case newConversation, stop, end, start }
+        enum Control: Hashable { case newConversation, stop, end, start, addVoice }
 
         /// The voice session's controls, after Manage computers…: New
         /// conversation needs only the daemon; Stop and End only while
         /// the session runs, Start once it has ended.
         var controls: [Control] {
-            (resetSupported ? [.newConversation] : []) + (wantsConnection ? [.stop, .end] : [.start])
+            (resetSupported ? [.newConversation] : []) + (wantsConnection ? [.stop, .end] : noVoice ? [.addVoice] : [.start])
         }
     }
 
@@ -438,7 +441,8 @@ struct SessionMenus {
             wantsConnection: model.voice.wantsConnection,
             isConfigured: model.isConfigured,
             resetSupported: model.conversationResetSupported,
-            voiceName: model.voiceName
+            voiceName: model.voiceName,
+            noVoice: model.noVoice
         )
     }
 
@@ -478,6 +482,8 @@ struct SessionMenus {
                 .button(.control(control), title: "End voice session", image: "phone.down", id: "controls.end", destructive: true)
             case .start:
                 .button(.control(control), title: "Start voice session", image: "waveform", id: "voice.start", enabled: value.isConfigured)
+            case .addVoice:
+                .button(.control(control), title: "Add a voice…", image: "mic.slash", id: "voice.add")
             }
         }
         return entries
@@ -492,6 +498,7 @@ struct SessionMenus {
         case .control(.stop): model.voice.stop()
         case .control(.end): model.disconnect()
         case .control(.start): model.connect()
+        case .control(.addVoice): model.showNoVoice()
         }
     }
 

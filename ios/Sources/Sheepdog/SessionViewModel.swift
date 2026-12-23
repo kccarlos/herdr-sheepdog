@@ -151,6 +151,22 @@ final class SessionViewModel: ObservableObject {
     @Published private(set) var stateVoiceModel: String?
     /// The current `/ws` holder, from `/api/state voice.client`.
     @Published private(set) var stateVoiceClient: DaemonState.VoiceInfo.Client?
+    /// The computer has no voice (`voice.mode` "off": none chosen in setup,
+    /// or `--voice=off`), so nothing asks for the microphone or invites to
+    /// talk. A voice whose key is missing is a voice.
+    @Published private(set) var noVoice = false
+
+    private func hasNoVoice(_ state: DaemonState) -> Bool { state.voice.isOff && !voice.fakeVoice }
+
+    /// The state the capsule draws: with no voice, "not connected" is not an
+    /// offer to connect.
+    var shownVoiceState: SessionState { noVoice && voice.state == .disconnected ? .voiceOff : voice.state }
+
+    /// Why there is nothing to talk to, and the one step that changes it.
+    func showNoVoice() {
+        guard let words = LocalNotice.voiceOff.banner else { return }
+        show(Banner(tone: .info, message: words.message, hint: words.hint, retryTitle: nil))
+    }
     /// Settings is the presentation on screen.
     var showSettings: Bool { presentation.isShowing(.settings) }
 
@@ -228,6 +244,7 @@ final class SessionViewModel: ObservableObject {
         if demo != nil, voice.state == .noMicrophone || voice.state == .muted {
             return "Demo: tap a question above, or type"
         }
+        if noVoice, voice.state == .disconnected { return "No voice · answer by tapping" }
         return VoiceBarModel.statusLine(state: voice.state, talkMode: voice.talkMode, holding: voice.holding, noSignal: voice.noMicSignal)
     }
 
@@ -625,6 +642,7 @@ final class SessionViewModel: ObservableObject {
             stateVoiceProvider = nil
             stateVoiceModel = nil
             stateVoiceClient = nil
+            noVoice = false
             typedAttempt = nil
             conversationResetSupported = true
             attachCurrent()
@@ -730,6 +748,12 @@ final class SessionViewModel: ObservableObject {
             return
         }
         guard fleet.current === target, voice.core.connection.wantsConnection else { return }
+        // No voice to talk to: end here, before the microphone is asked for.
+        if noVoice {
+            send(.endTapped)
+            showNoVoice()
+            return
+        }
         // Why first, then the system prompt (only if the user goes on).
         let granted: Bool
         if AVAudioApplication.shared.recordPermission == .undetermined, !(await ask(.microphone)) {
@@ -877,7 +901,9 @@ final class SessionViewModel: ObservableObject {
             case .showConversation:
                 navigation.pane = .conversation
             case .connect:
-                connect()
+                // Siri, the Action Button and Control Center cannot know
+                // that there is no voice: say so instead.
+                if noVoice { showNoVoice() } else { connect() }
             case .toggleMute:
                 voice.toggleMute()
             case .toggleTalk:
@@ -997,6 +1023,7 @@ final class SessionViewModel: ObservableObject {
         }
         linkChanged(model.link)
         setLiveUpdates(model.liveUpdates)
+        noVoice = model.lastState.map(hasNoVoice) ?? false
     }
 
     private func detach(_ model: ComputerModel) {
@@ -1222,6 +1249,7 @@ final class SessionViewModel: ObservableObject {
         assign(\.stateVoiceProvider, state.voiceProvider)
         assign(\.stateVoiceModel, state.voiceModel)
         assign(\.stateVoiceClient, state.voice.client)
+        assign(\.noVoice, hasNoVoice(state))
         notices.setUpdate(state.update)
     }
 
