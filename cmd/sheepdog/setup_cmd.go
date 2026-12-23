@@ -314,10 +314,10 @@ func setupTerminal(ctx context.Context, configPath, envFile string, asked bool, 
 		fprintln(stdout, "  First "+onboard.HerdrInstall+" and start it. Sheepdog finds it by itself.")
 	}
 	fprintf(stdout, "  %-21s  pair a phone (QR code), or this computer's browser while phone access is off\n", "sheepdog pair"+l.flags())
-	fprintf(stdout, "  %-21s  the voice page, on this computer\n", "sheepdog open"+l.flags())
+	fprintf(stdout, "  %-21s  the Sheepdog page, on this computer\n", "sheepdog open"+l.flags())
 	if !hasDisplay() {
 		fprintln(stdout, "")
-		fprintf(stdout, "No browser here? Talk from your own computer: ssh -N -L %[1]d:127.0.0.1:%[1]d <this host>, then open http://127.0.0.1:%[1]d/voice there.\n", l.cfg.Web.Port)
+		fprintf(stdout, "No browser here? From your own computer: ssh -N -L %[1]d:127.0.0.1:%[1]d <this host>, then open http://127.0.0.1:%[1]d/voice there.\n", l.cfg.Web.Port)
 	}
 	return 0
 }

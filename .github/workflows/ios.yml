@@ -326,7 +326,11 @@ jobs:
           key: spm-${{ runner.os }}-${{ hashFiles('ios/Package.resolved') }}
 
       # For any simulator; arm64 only (the hosted Macs are Apple silicon),
-      # without the index store nobody reads.
+      # without the index store nobody reads. No debug dylib: with one, a
+      # Debug target links X.debug.dylib and __preview.dylib side by side,
+      # both write X_dependency_info.dat, and when the preview one is last
+      # App Intents extraction sees no AppIntents.framework and leaves the
+      # metadata out (no Siri phrases; dev/guides/ci.md).
       - &build
         name: Build for testing
         if: env.BUILD_HERE == 'true'
@@ -344,6 +348,7 @@ jobs:
             -skipPackagePluginValidation \
             ARCHS=arm64 \
             COMPILER_INDEX_STORE_ENABLE=NO \
+            ENABLE_DEBUG_DYLIB=NO \
             > "$RESULTS/build.log" 2>&1 || status=$?
           grep -E 'error:|^\*\* ' "$RESULTS/build.log" | tail -n 100 || true
           if [ "$status" -ne 0 ]; then tail -n 80 "$RESULTS/build.log"; fi
