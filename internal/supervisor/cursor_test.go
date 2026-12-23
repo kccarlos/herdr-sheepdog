@@ -2,7 +2,6 @@ package supervisor
 
 import (
 	"context"
-	"errors"
 	"strings"
 	"testing"
 
@@ -44,16 +43,46 @@ func TestCursorMovedInTheTerminal(t *testing.T) {
 		h, id := asked(t)
 		n := len(h.pushTexts())
 		h.srv.SetScreen(pane, moved)
-		res, err := h.sup.AnswerTap(context.Background(), id, 2)
-		if !errors.Is(err, ErrNotSent) || !strings.Contains(res.Spoken, "answer again") || len(h.sendKeysRequests()) != 0 {
-			t.Errorf("tap: %q, %v, keys %v", res.Spoken, err, h.sendKeysRequests())
-		}
-		rekeyed(t, h, id, n)
+		// A tap names the option: it presses that row's keys as they are now.
 		if _, err := h.sup.AnswerTap(context.Background(), id, 2); err != nil {
-			t.Errorf("second tap: %v", err)
+			t.Errorf("tap: %v", err)
 		}
 		if got := h.sendKeysRequests(); len(got) != 1 || got[0][1] != "enter" {
 			t.Errorf("keys = %v", got)
+		}
+		if got := h.pushTexts()[n:]; len(got) != 0 {
+			t.Errorf("announced %q", got)
+		}
+	})
+	// The key bar's Enter is the key itself, not the option that was on enter.
+	t.Run("key bar", func(t *testing.T) {
+		h, _ := asked(t)
+		for _, k := range []string{"down", "enter"} {
+			r, err := h.sup.WindowKeys(context.Background(), pane, []string{k})
+			if err != nil || r.Kind != "keys" {
+				t.Errorf("%s: %+v, %v", k, r, err)
+			}
+			h.srv.SetScreen(pane, moved)
+		}
+		if got := h.sendKeysRequests(); len(got) != 2 || got[1][1] != "enter" {
+			t.Errorf("keys = %v", got)
+		}
+	})
+	// The reconciler, for a question the voice has moved past.
+	t.Run("reconcile, other pane", func(t *testing.T) {
+		h, id := asked(t)
+		h.addAgent("w6:p1", "shop", "codex", herdr.StateWorking)
+		h.block("w6:p1", "codex-approval-prompt.screen.txt")
+		current, _ := h.pending()
+		n := len(h.pushTexts())
+		h.srv.SetScreen(pane, moved)
+		h.sup.reconcileReprompts(context.Background())
+		h.sup.replies.Wait()
+		if q, ok := h.store.Question(id); !ok || strings.Join(q.Options[1].Keys, " ") != "enter" {
+			t.Errorf("open question = %v %+v", ok, q.Options)
+		}
+		if p, _ := h.pending(); p.ID != current.ID || len(h.pushTexts()) != n {
+			t.Errorf("pending moved to %q, pushes %q", p.PaneID, h.pushTexts()[n:])
 		}
 	})
 	for _, st := range []herdr.State{herdr.StateBlocked, herdr.StateDone} {

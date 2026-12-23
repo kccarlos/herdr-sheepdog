@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -627,7 +626,6 @@ func (s *Supervisor) AnswerTapDevice(ctx context.Context, id string, option int,
 		s.mu.Unlock()
 		return voice.ToolResult{}, ErrPendingGone
 	}
-	moved := !slices.EqualFunc(p.Options, cur.Options, func(a, b state.Option) bool { return slices.Equal(a.Keys, b.Keys) })
 	p = cur
 	if !known {
 		s.mu.Unlock()
@@ -641,11 +639,6 @@ func (s *Supervisor) AnswerTapDevice(ctx context.Context, id string, option int,
 		s.promptGoneLocked(p, slot)
 		s.mu.Unlock()
 		return voice.ToolResult{}, ErrPendingGone
-	}
-
-	if moved {
-		s.mu.Unlock()
-		return voice.ToolResult{Spoken: cursorMovedLine(s.sayOf(p.PaneID), false)}, fmt.Errorf("%w: the cursor moved", ErrNotSent)
 	}
 
 	at := p.At(option)
