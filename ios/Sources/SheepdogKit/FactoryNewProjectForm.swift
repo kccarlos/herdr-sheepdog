@@ -26,8 +26,10 @@ public struct FactoryNewProjectForm: Equatable, Sendable {
 
     public let folders: [FolderOption]
     public let selectedFolder: String?
-    /// The failed checks of the picked folder. Warnings do not stop a project, so they are not shown.
+    /// The failed checks of the picked folder. Other warnings do not stop a project, so they are not shown.
     public let problems: [FactoryStartCheck]
+    /// A full disk does not stop Start either, but the factory then holds every agent, so it is said.
+    public let diskWarning: FactoryStartCheck?
     private let hasGoal: Bool
 
     /// `checks` are the results so far by folder: a late answer about another folder is never this one's.
@@ -44,7 +46,9 @@ public struct FactoryNewProjectForm: Equatable, Sendable {
             return FolderOption(path: clean, git: git, isExistingProject: existing.contains(clean))
         }
         self.selectedFolder = selectedFolder.map(Self.normalizePath)?.nonEmpty
-        problems = (self.selectedFolder.flatMap { checks[$0] } ?? []).filter { $0.status == "fail" }
+        let results = self.selectedFolder.flatMap { checks[$0] } ?? []
+        problems = results.filter { $0.status == "fail" }
+        diskWarning = results.first { $0.name == "disk" && $0.status == "warn" }
         hasGoal = !goal.trimmed.isEmpty
     }
 

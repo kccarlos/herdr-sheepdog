@@ -57,6 +57,9 @@ struct FactoryNewProjectSheet: View {
                             .accessibilityIdentifier("factoryNewProject.goal")
                             .id(Self.goalAnchor)
                         problemsCard
+                        if let disk = form.diskWarning, form.folderToCheck != nil {
+                            card { FactoryStartCheckRow(check: disk, computerName: host, framed: false) }
+                        }
                         if let actionError {
                             Text(actionError).font(.footnote.weight(.semibold)).foregroundStyle(Theme.danger)
                         }
