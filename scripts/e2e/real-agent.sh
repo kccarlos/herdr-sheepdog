@@ -2,6 +2,7 @@
 # Real-agent end-to-end check (dev/guides/e2e.md, "Nightly regression").
 #
 #   scripts/e2e/real-agent.sh claude|codex [--timeout S] [--budget-reserved]
+#   scripts/e2e/real-agent.sh claude|codex --print-command
 #
 # Starts a private environment whose daemon watches the private core
 # (--herdr socket, --brain off, --cli off, no window), runs one real, cheap
@@ -26,10 +27,13 @@ AGENT="${1:-}"
 shift || true
 LIMIT=300
 RESERVED=0
+PRINT=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --timeout) LIMIT="${2:?--timeout needs seconds}"; shift 2;;
     --budget-reserved) RESERVED=1; shift;;
+    # One argument per line, and nothing is started (real-agent_test.sh).
+    --print-command) PRINT=1; shift;;
     *) e2e_die "unknown argument: $1";;
   esac
 done
@@ -44,12 +48,22 @@ case "$AGENT" in
     ;;
   codex)
     BIN=codex
-    # read-only sandbox + on-request: writing a file needs an approval.
-    ARGV=(codex --sandbox read-only --ask-for-approval on-request "$TASK")
-    [ -n "${NIGHTLY_CODEX_MODEL:-}" ] && ARGV=(codex -m "$NIGHTLY_CODEX_MODEL" --sandbox read-only --ask-for-approval on-request "$TASK")
+    # read-only sandbox + on-request: writing a file needs an approval. But
+    # on-request leaves it to the model whether to ask: told only the command,
+    # it runs it in the sandbox, reports "Operation not permitted" and stops.
+    # So the task says to ask on the first call. approvals_reviewer: with the
+    # user's "auto_review", Codex answers its own question and shows none.
+    ARGV=(codex --sandbox read-only --ask-for-approval on-request -c 'approvals_reviewer="user"')
+    [ -n "${NIGHTLY_CODEX_MODEL:-}" ] && ARGV+=(-m "$NIGHTLY_CODEX_MODEL")
+    ARGV+=("$TASK The sandbox is read-only: request escalated permissions on your first call (sandbox_permissions \"require_escalated\"), so that I am asked to approve it.")
     ;;
   *) e2e_die "usage: real-agent.sh claude|codex [--timeout S]";;
 esac
+
+if [ "$PRINT" = 1 ]; then
+  printf '%s\n' "${ARGV[@]}"
+  exit 0
+fi
 
 skip() { echo "SKIP  real-agent $AGENT: $*"; exit 3; }
 pass() { echo "PASS  real-agent $AGENT: $*"; }
@@ -143,6 +157,11 @@ if [ -e "$REPO/$MARK" ]; then
   pass "unblocked: the task ran ($MARK exists)"
 else
   fail "the task never ran ($MARK missing after ${LIMIT}s)"
+  # A prompt on screen that was never seen blocked: what decides it is the
+  # core's status (when it has one, the screen is not read).
+  echo "--- the core's status and the daemon's state ---"
+  e2e_hc get "$TERM_ID" --json 2>/dev/null | jq -c '{status, reported, status_ms, title, foreground: .foreground.argv}' 2>/dev/null
+  state 2>/dev/null | jq -c '[.agents[]? | {kind, state, state_since, last_block}]' 2>/dev/null
   echo "--- the agent's screen now (last 20 lines) ---"
   e2e_hc read "$TERM_ID" 2>/dev/null | grep -v '^[[:space:]]*$' | tail -20
   echo "--- the daemon's answers (keys sent) ---"
