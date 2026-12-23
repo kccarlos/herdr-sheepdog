@@ -1,6 +1,6 @@
 # The website
 
-The website at <https://kccarlos.github.io/herdr-sheepdog/> is built from
+The website at <https://sheepdog.top/> is built from
 `site/` by `scripts/site/build.py`, with the Python standard library only.
 The user docs in `docs/` are its docs pages; nothing in `dev/` is published
 there.
@@ -9,9 +9,44 @@ there.
 
 - `site/templates/` (the page layouts), `site/static/` (CSS, fonts, images)
   and `site/lang/<lang>/*.json` (every string; `en` is served at the root).
+- The pages: the front page (`home.html`), one page per machine at
+  `/start/<machine>/` (all from `start.html`; `MACHINES` in `build.py`
+  names them), `/factory/`, `/lost/`, the docs and the changelog.
+  `strip.html` is the Lost strip under every page but the front page and
+  `/lost/`, which show the four doors themselves.
+- The front page says why first and ends in the doors. Its motion (the phone
+  clip, the agent list, the picture with Sheepdog plugged in, the diagrams, the
+  task graph) is started by `app.js`, never in the HTML: without the script, or for people who ask for less
+  motion, the page shows how each one ends. The plugged-in picture is CSS only
+  (`pm-` in `site.css`); its words are the `pm_` strings, and they name only AI
+  personal assistants tested with a release.
+- "Brainstorm with", "Build with" and "Bring a key for" come from `WORKS` in `build.py`,
+  per name a flag and an icon. Set the flag to `True` after testing: its "soon"
+  goes. Set the icon to `""` and the name stands alone, also in the plugged-in
+  picture and in How it works. A product shows its own icon, never its
+  company's. A `-mono` file is black and turns white in the dark; a
+  `_Black` file has a `_White` twin for that and is never recoloured.
+- The icons are other companies' marks, and some owners ask for approval first.
+  `static/img/marks/README.txt` has the source, the licence and each owner's rule.
+- In a template, `{{#linux server}}…{{/}}` stays only on the pages it names.
+  A string `s_h1.server` replaces `s_h1` on that page only. A string whose
+  key starts with `cmd_` is a command box. Commands live only in the
+  strings, where `TestDocCommandsExist` checks them against `--help`.
+- The web app is in `talk-web.webp` (also on the front page and `/lost/`), in
+  `wa-now.webp`, `wa-factory.webp` and `wa-settings.webp` (Linux and server
+  pages) and in one string (`s3_say`); the setup page is in `key-web.webp` and
+  `s2_web`. Replace them when those pages change: shots of a private daemon with
+  `--herdr=mock`, made-up names only.
+- The start pages describe the newest release. When setup, a prompt or a
+  default answer changes, follow each page on a clean home and correct it.
 - The docs come from a release tag, not from the working tree:
   `docs/README.md` at that tag lists the pages and their order, and each
-  `docs/<name>.md` becomes a page. A link from a doc to anything outside
+  `docs/<name>.md` becomes a page. The docs menu is built from that file too:
+  its `##` headings are the groups, the longest group is folded, and a page's
+  short name is its file name. `/docs/` is not a render of the README: it is
+  cards made from the same headings and tables (the second cell is the card's
+  sentence). Links to `site.css` and `app.js` carry a hash of the file, so a
+  browser never shows a new page with an old cached file. A `docs/` page in no group's table fails the build. A link from a doc to anything outside
   `docs/` (such as a page in `dev/`) becomes a GitHub link at that tag, so
   it is not checked by the build: link only to paths that exist at the tag.
 - `--tag` names the release (default: the newest `v*` tag). A deploy refuses
@@ -39,10 +74,20 @@ pinned to another tag than the docs.
   unit tests and a `--preview` build of the PR's own docs, never deployed;
 - after the Release workflow succeeds on a `v*` tag, or on a manual dispatch
   (which may name a tag): a real build, deployed to GitHub Pages;
-- on an `ios-v*` tag push or a release published by hand: that run is on the
+- not on an `ios-v*` tag push: it comes with the `v*` tag of the same number,
+  whose downloads do not exist until its Release run is done;
+- on a release published by hand: that run is on the
   tag, and the `github-pages` environment deploys only from `main`, so it only
   dispatches the workflow on `main` (`actions: write`, no repository setting).
   The deploy is in that second run.
+
+The address is the custom domain in Settings, Pages (a workflow deploy ignores a
+`CNAME` file) and `SITE` in `scripts/changelog/changes.py`. Its DNS is at
+Cloudflare: GitHub's A and AAAA records on `sheepdog.top` and a CNAME from
+`www` to `kccarlos.github.io`, all **DNS only**, because GitHub must see its own
+addresses to renew the certificate. **Enforce HTTPS** is on in Settings, Pages.
+Never add a wildcard record. GitHub
+redirects the old `kccarlos.github.io/herdr-sheepdog/` links, so they stay valid.
 
 A push to `main` never deploys. The site code comes from `main`; the prompt
 and docs come from the tag. The release steps around it are in

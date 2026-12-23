@@ -2195,7 +2195,7 @@ phones get a push too ([push.md](push.md)).
 
 - `GET /api/assistants` returns `{"protocol":1,"computer","host","offers","linked","problem"?,"connections":[{"id","assistant","since"}],"request"?}`.
   `computer` is this computer's name as the sign-in page shows it, `host` the gateway's.
-  `offers` are the assistants a page may show, such as `["claude","grok","muse"]`.
+  `offers` are the assistants a page may show, such as `["claude","grok","muse","chatgpt","gemini"]`.
   `request` is the open sign-in: `assistant`, `opened_at` and `ended`, the
   gateway's word for how it ended.
 - `POST /api/assistants/open` takes `{"assistant"}`, one of `offers`, and returns `{"link"}`, which works

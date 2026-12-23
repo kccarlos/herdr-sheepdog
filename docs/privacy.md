@@ -23,8 +23,8 @@ service. The developer never sees them.
 The checks on the setup page and in `sheepdog doctor` also use the network: they
 test your keys with their providers, and whether the push relay answers.
 `sheepdog doctor` also opens the Gemini Live voice once, without sound or words,
-and asks the gateway for AI personal assistants, if one
-is set, whether it answers.
+and asks the gateway for AI personal assistants whether it answers, without an id
+or a name; the setup page does that only for a gateway of your own.
 
 ## What goes to which provider
 
@@ -68,9 +68,11 @@ The app itself talks to no AI service. In real use, the sheepdog daemon on
 your computer does, with the API keys you put in its configuration. **The app
 asks you first.** Before the first real voice session or typed line, a screen
 names the services your computer uses (read from the daemon, with a generic list
-when it has not said), says that the developer of sheepdog never sees your voice, text, photos or
-screens and that a push relay forwards notifications it
-cannot read (what it does see is under "Phone notifications" below), and
+when it has not said). It says that the developer of sheepdog never sees your
+voice, typed lines, photos or screens, that a push relay forwards notifications it
+cannot read (what it does see is under "Phone notifications" below), and what an
+AI personal assistant gets if you connect one, who runs the gateway in between and
+what that gateway keeps ([AI personal assistants](#ai-personal-assistants)). It
 has **Agree** and **Learn more** (this page). Nothing is sent until you tap
 Agree. The answer is kept on the phone and asked again if the text changes in
 a way that matters. The demo uses no AI service and never asks.
@@ -137,7 +139,7 @@ Everything is in two directories you own; `data_dir` moves the second.
 | `~/.local/share/sheepdog/devices.json` | Your paired phones and browsers: their names, kinds, public keys and when each was last seen. No secret. | Until you delete it or revoke a device on the setup page. |
 | `~/.local/share/sheepdog/tls/` | This computer's id, its own TLS certificate and key, and when `web.tailscale_https = true` the cached Tailscale certificate and key (`tsnet.crt`, `tsnet.key`). | Until you delete it. |
 | `~/.local/share/sheepdog/plans.json` | Plans that Claude Code or an AI personal assistant handed over: title, text, "done when" lines, folder, who sent it, and what became of it (mode 0600). | 90 days after a plan ended or you started or declined it; one nobody starts ends after 14 days. |
-| `~/.local/share/sheepdog/assistants.json`, `tls/gateway_key` | Only with a gateway for AI personal assistants: the ones you connected (a name, an id and since when) and the open sign-in, and the key that proves this computer to the gateway (both mode 0600). | Until you delete them. |
+| `~/.local/share/sheepdog/assistants.json`, `tls/gateway_key` | The AI personal assistants you connected (a name, an id and since when) and the open sign-in, and the key that proves this computer to the gateway (both mode 0600). | Until you delete them. |
 | `~/.local/share/sheepdog/push_devices.json` | Your phones' notification tokens and each phone's notification encryption key. | Until a phone unregisters. |
 | `~/.local/share/sheepdog/logs/sheepdog.log` | The runtime log, with secrets redacted. | Rotated at 10 MB, 3 old files. |
 | `~/.local/share/sheepdog/logs/stdio.log` | What a background daemon printed outside its log; normally empty. | Until `sheepdog data clear --all`. |
@@ -187,6 +189,40 @@ sends nothing.
 
 The web app's notifications are made by your browser from the open page. They use
 no push service and no relay.
+
+## AI personal assistants
+
+An AI personal assistant, such as Claude Duet or Claude on the web, reaches your
+computer through a gateway on Cloudflare. The Sheepdog project operates the
+shared one. Your computer opens a link to it only while you connect an AI
+personal assistant or have one connected. To turn this off altogether, set
+[`assistants.gateway_url = ""`](config.md#assistants).
+
+**Unlike the push relay, this is not end-to-end encrypted: whoever runs the
+gateway, and Cloudflare, can read what passes through it for the moment it
+passes.** That is what the AI personal assistant asks, the plans it sends and what
+your computer answers, with a plan's task titles and pull request links
+([the rows about AI personal assistants](#what-goes-to-which-provider)). The gateway
+passes them on and stores or logs none of them. Its
+[code is open source](https://github.com/kccarlos/herdr-sheepdog/tree/main/gateway),
+so anyone can check. What it does store is small:
+
+| The gateway stores | Until |
+|---|---|
+| This computer's name (on a Mac often your first name) and its id, which AI personal assistant you connected and when, and the sign-in records, with tokens only as hashes | You disconnect, or the connection is unused for 90 days |
+| An open sign-in, and counts for its limits | They expire: minutes to a day, then deleted within about a day |
+| The id of a connection blocked for abuse | 90 days after you disconnect it |
+
+**Deleted is not gone at once:** Cloudflare can restore these records for
+another 30 days. They never held a question, a plan or an answer.
+
+If the gateway is down when you disconnect, your computer refuses it
+at once, and the gateway deletes the records when it answers again. Its log
+holds the kind of request, the result and, for a failed sign-in, a fixed reason:
+no name, id or address. It uses your IP address to limit tries and does not
+store it. Cloudflare, which runs the gateway's servers, can see the IP addresses
+that call it and the web addresses they ask for, which hold your computer's id.
+What the AI personal assistant keeps is up to its company and your account there.
 
 ## Delete your data
 

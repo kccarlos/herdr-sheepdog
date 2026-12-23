@@ -1,13 +1,13 @@
 # Opening the shared gateway
 
-How the shared gateway opens, for Claude, Grok and Muse together ([0019](../design/0019-connect-assistants.md)).
+How the shared gateway opens, for Claude, Grok, Muse, ChatGPT Dots and Gemini together ([0019](../design/0019-connect-assistants.md)).
 To shut it: [gateway-emergency.md](gateway-emergency.md).
 
 **Owner** buys, clicks in dashboards and approves. **Agent** does everything else and
 never types a token. The gateway's host is `gateway.sheepdog.top`.
 Do the steps in order. Only made-up data passes until the release in step 12.
 
-**Decided by the owner on 2026-12-23:** all three open on the same day, with release v0.2.26 and with
+**Decided by the owner on 2026-12-23:** all five open on the same day, with release v0.2.26 and with
 the design as it is. Steps 9 and 11 are not repeated first. The new front page (#1151) is part of this release.
 
 Clicks marked * come from Cloudflare's docs of 2026-12-22, not from our own try. If a
@@ -94,8 +94,9 @@ Open the domain in the dashboard first.
 - **If Skip does not offer rate limiting rules:** leave rule 4 off and tell the agent. Cloudflare's
   docs give the free plan five custom rules with Skip, but do not say it for this option.
 - **Undo:** switch the rule off in its list. Never switch off rule 3 while rule 4 is on.
-- **Grok and Muse:** we do not know which addresses they call from. Many people may share one, as with
-  Claude: look at the blocked addresses every day in the first week (step 14).
+- **Grok and Muse:** we do not know which addresses they call from. **ChatGPT Dots and Gemini:** OpenAI
+  publishes about 400 ranges and Google about 150, and they change, so rule 3 does not have them.
+  Many people may share one address, as with Claude: look at the blocked addresses every day in the first week (step 14).
 
 ## 5. Deploy token and environment (Owner)
 
@@ -211,7 +212,8 @@ The trial stays connected and nobody asks anything.
 - **Then, before you disconnect:** ask Claude "What are my agents doing?". Its token is over an hour old by
   now. **Pass:** it answers without a new sign-in. If it asks for one, do not open: the renewal is broken.
 - **Grok and Muse** answered the same question over an hour after they last asked, on the test gateway
-  on 2026-12-22, without a new sign-in.
+  on 2026-12-22, without a new sign-in. **ChatGPT Dots and Gemini** answered and sent
+  a plan on 2026-12-23; the question an hour later comes in step 12.
 - **After:** disconnect, remove the connector in Claude, stop the trial.
 
 ## 11. Finish the security review (Agent)
@@ -229,34 +231,47 @@ at 8eeb8c25, and found no way to another person's computer. What was left then:
 | words: read a plan as if a stranger wrote it (F6); Cloudflare can see addresses | #1173 and #1200, before step 12 |
 | what changed after 8eeb8c25: #1197, #1198, #1213 | read for Claude on 2026-12-22, at 049bea42: fine to open, with rule 3 of step 4. Later changes in `gateway/` or `internal/gateway` need a read of their own |
 | #1226: the Worker answers more by itself, counters in one row, clean-up when a row ends, the name only encrypted | reviewed at 23a14c00 on 2026-12-22: no hole; its points are fixed in the same pull request. The question after the idle night is step 10 |
-| a stranger's token address (F4) | decided by the owner on 2026-12-23: opens with the design as it is |
+| a stranger's token address (F4) | decided by the owner on 2026-12-23: opens with the design as it is. ChatGPT Dots and Gemini: not done, by the owner's decision |
 
 - **If something is found later:** fix, review the fix, deploy again (step 7). For a safety problem, pause first.
 
 ## 12. Merge and release (Agent, Owner approves)
 
 **The release is the opening.** The docs on the website come from the release tag, so
-everything is merged before the tag. For v0.2.26: #1239, #1173 and #1237 (ChatGPT and Gemini), then
-#1240 (pictures in the docs), then #1151 (the new front page, with `DEPLOY_FLOOR` v0.2.26), then the
-gateway once more (step 7), then the tag. Also before the tag: #1220 (the site at sheepdog.top) after #1151, once
-that address answers with a valid certificate, and #1218 (the relay at push.sheepdog.top), once it is tested there.
-The daemon, the Mac app and the iOS app share the number 0.2.26. What each part needs:
+everything is merged before the tag. For v0.2.26: #1239, #1173 and #1237 (ChatGPT Dots and Gemini), then #1151 (the new
+front page, with `DEPLOY_FLOOR` v0.2.26), then the gateway once more (step 7), then the hour below, then the tag.
+**The gateway goes before the tag,** or a new Sheepdog offers an assistant that the gateway does not know. Also
+before the tag: #1220 (the site at sheepdog.top) after #1151, once that address answers with a valid certificate.
+#1239, #1173, #1240 (pictures in the docs) and #1218 (the relay at push.sheepdog.top) are merged.
+The daemon, the Mac app and the iOS app share the number 0.2.26.
+
+**The hour for ChatGPT and Gemini (Agent),** after the gateway is deployed and before the tag: connect both, with
+real accounts, to a trial Sheepdog with made-up agents through `gateway.sheepdog.top`. Ask each "Ask Sheepdog how
+my herdr agents are doing.", wait over an hour, ask again.
+
+- **Pass:** both answer without a new sign-in.
+- **If not:** no tag. The renewal is broken for that assistant.
+
+What each part needs:
 
 1. The app's words about the gateway (#1200) are in app 0.2.25. Check that people can get it.
-2. **Docs, #1173:** Claude, Grok and Meta Muse.
+2. **Docs, #1173:** Claude, Grok, Meta Muse, ChatGPT Dots and Gemini.
    In `config.md`, the default of `assistants.gateway_url` is now "sheepdog's shared gateway".
    `config.md`, `gateway.md`, `data.md` and `privacy.md` say that `gateway_url = ""` turns it off. In
    `gateway.md`, taking the line out of the config now goes back to the shared gateway, not to off.
 3. **Default address:** `DefaultGatewayURL = "https://gateway.sheepdog.top"` in `internal/config/push.go`,
    with a `changes/` file (`kind: new`, `weight: major`, `product: computer`, `docs: assistants`):
    "Add Sheepdog to Claude, Grok or Meta Muse. It can check on your herdr agents and hand over the ideas
-   you work out together; they start when you press Start." `offers` in `internal/gateway/link.go` has the three.
+   you work out together; they start when you press Start." `offers` in `internal/gateway/link.go` has all five; ChatGPT Dots and Gemini have a `changes/` file of their own.
 4. Release `v*` as in [release.md](release.md). Owner approves the `release` environment.
    The docs on the website follow by themselves.
 
 - **Check:** a new user with an empty config opens the setup page and sees **AI personal
-  assistants** with Claude, Grok and Muse. `sheepdog doctor` says that the gateway answers. The same row
+  assistants** with Claude, Grok, Muse, ChatGPT Dots and Gemini. `sheepdog doctor` says that the gateway answers. The same row
   works in the web app. The iPhone app has no connect button; it shows and starts plans.
+- **Check:** Google's page "Link your Google Account" and the label of a tool in Gemini show a name made from the
+  gateway's host. On the test gateway it was "[Custom] Kccarlos An". Look what it is for `gateway.sheepdog.top`;
+  there is nothing to set. In Gemini's list of connectors it is "Sheepdog".
 - **People who update** get the row too. Nothing dials before they press Continue
   (`TestNothingDialsTheSharedGatewayBeforeContinue`); only `sheepdog doctor`, when they run it, asks whether
   the gateway answers. Whoever set their own gateway keeps it, and `gateway_url = ""` stays off.
@@ -265,7 +280,7 @@ The daemon, the Mac app and the iOS app share the number 0.2.26. What each part 
 
 ## 13. First person
 
-Someone who has not seen it connects Claude, Grok or Muse with the public docs alone. Real data from here on.
+Someone who has not seen it connects one of the five with the public docs alone. Real data from here on.
 
 - **Watch:** where they stop or ask. The health check. `sheepdog doctor` on their computer.
 - **Pass:** they connect, ask, hand over a plan and start it, without our help.
@@ -279,7 +294,7 @@ Someone who has not seen it connects Claude, Grok or Muse with the public docs a
 | mails and runs of the health check | red, or green with the warning "still down": emergency page |
 | Durable Object requests, duration and rows | more than double the day before, without more people |
 | **Billable Usage** | the alert at 10 dollars: find the reason the same day |
-| the domain's **Security**, **Analytics**: blocked addresses | many calls to `/mcp` from one address are blocked, so Grok or Muse may share it: switch rule 4 off and tell the owner. One of Claude's addresses is blocked: compare rule 3 of step 4 with Anthropic's list; until it is right, switch rule 4 off |
+| the domain's **Security**, **Analytics**: blocked addresses | many calls to `/mcp` from one address are blocked, so another assistant's users may share it: switch rule 4 off and tell the owner. One of Claude's addresses is blocked: compare rule 3 of step 4 with Anthropic's list; until it is right, switch rule 4 off |
 | issues and security mail | the same day |
 
 After seven quiet days, write the numbers into design 0019, set its status, and end the daily look.

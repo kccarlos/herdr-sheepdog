@@ -163,7 +163,7 @@ App Store Connect, not in this repository.
 Nothing here has been done. Each step is a change in App Store Connect that only the CEO makes.
 
 1. Run `ios/scripts/appstore-shots.sh` to capture the three screenshot sets (PR 5 #433 AI consent, PR 6 #434 demo microphone, and the screenshot script are done;
-   `MARKETING_VERSION` in `ios/project.yml` is `0.2.12`).
+   the version is `MARKETING_VERSION` in `ios/project.yml`).
 2. Business: declare EU trader status with your real name, address, phone and email, and
    verify them. They are shown on the product page and are never put in the repository.
 3. Apps, the app record: rename it to `Sheepdog: Voice for AI Agents`; subtitle `Manage coding
@@ -321,7 +321,7 @@ of them are answered with the lowest value.
 | Availability | Every country or region except mainland China | China mainland would also need an ICP filing. EU trader status is declared (risk 11). |
 | Mac and Vision Pro | Off (decided) | Risk 12. |
 | Copyright | `2026 <seller name>` (CEO) | |
-| Version | `0.2.x` (decided first App Store version `0.2.0`) | `MARKETING_VERSION` is `0.2.12` on `main` (`ios/project.yml:40`). |
+| Version | `0.2.x` (decided first App Store version `0.2.0`) | `MARKETING_VERSION` in `ios/project.yml`, one number with the daemon and the Mac app. |
 | Review contact | CEO fills in App Store Connect | Not in the repository. |
 
 Description draft (about 1,500 characters):
