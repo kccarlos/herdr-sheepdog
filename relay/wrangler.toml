@@ -4,8 +4,7 @@
 name = "sheepdog-relay"
 main = "src/index.ts"
 compatibility_date = "2026-09-01"
-# Never remove workers_dev = true: daemons before 0.2.26 call that address, and
-# newer ones fall back to it.
+# Never remove workers_dev = true: every released daemon calls that address.
 # relay.yml does not deploy without it.
 workers_dev = true
 
