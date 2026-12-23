@@ -9,6 +9,10 @@ another device, phone access turned on and the browser paired.
 The web app at `/voice` is the way in on Linux and Android, where there is no
 Sheepdog app. It works on a Mac and an iPhone too.
 
+<p align="center">
+  <img src="../assets/docs/conversation-web.webp" alt="The Sheepdog web app: the agent list beside a conversation about what each agent is doing" width="760">
+</p>
+
 ## Open it
 
 - **On the computer Sheepdog runs on:** run `sheepdog open`, or open
@@ -30,6 +34,10 @@ Sheepdog app. It works on a Mac and an iPhone too.
   avoid the warning: [remote-access.md](remote-access.md#pair-a-phone-or-a-browser).
 - **From a server over SSH:** forward the port to your own computer and open
   the page there ([install.md](install.md#on-a-server-over-ssh)).
+
+<p align="center">
+  <img src="../assets/docs/pairing-web-phone.webp" alt="The Pair this browser screen on a phone, with a field for the pairing link" width="240">
+</p>
 
 On an iPhone or iPad, the page offers **Open in the Sheepdog app** or **Use in
 this browser**.
@@ -123,6 +131,10 @@ you are back. One device talks at a time: when another one takes the call, press
 When Sheepdog is updated, the page reloads itself once no call is on, and keeps
 anything you were typing.
 
+| Web: answer a question | Web: see changes |
+|---|---|
+| ![A question card on a phone: an agent asks to run npm install, with three answers](../assets/docs/approval-web-phone.webp) | ![Reading the diff of one file on a phone](../assets/docs/changes-web-phone.webp) |
+
 ### Keyboard shortcuts
 
 In an agent's terminal every key goes to the agent, except Ctrl+Shift+Enter,
@@ -160,5 +172,9 @@ quiet microphone, open `/voice?gate=off` to turn it off, or
 | "Scan the pairing code again" | This browser was removed on your computer. Scan a new code. |
 | "This code was already used or has expired" | Show a new code on the computer and scan it. |
 | The browser warns about the certificate | Expected: the certificate is Sheepdog's own. Check you opened the address from the code. |
+
+<p align="center">
+  <img src="../assets/docs/offline-web-phone.webp" alt="The web app saying the computer does not answer, with a Try now button" width="240">
+</p>
 
 More in [troubleshooting.md](troubleshooting.md).
