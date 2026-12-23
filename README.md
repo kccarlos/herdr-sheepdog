@@ -22,7 +22,7 @@
 
 # Manage your Herdr agents by voice.
 
-**Sheepdog watches the coding agents you run in herdr and tells you, out loud, who needs you and what happened. You answer by voice or with a tap, from your iPhone, your Mac or a browser.**
+**Sheepdog tells you, out loud, which coding agents need you and what they finished. Answer by voice or with a tap, from your iPhone, your Mac or a browser. Got a new idea? Talk it through with your personal AI assistant, and your herdr agents build it.**
 
 https://github.com/user-attachments/assets/4d0834e2-9d1a-453b-a88b-ff4b75428a5a
 
@@ -33,6 +33,13 @@ https://github.com/user-attachments/assets/4d0834e2-9d1a-453b-a88b-ff4b75428a5a
   <img src="assets/readme/app/files.png" alt="The Files browser: the agent's folder, with its changed files marked" width="190">
 </p>
 <p align="center"><sub>The iPhone app in its offline demo. <a href="docs/app-screens.md#screenshots">More screenshots</a></sub></p>
+
+## What you can do
+
+- **Brainstorm, then hand it over.** Talk an idea through with your [personal AI assistant](docs/assistants.md). It hands the plan to Sheepdog, you press Start, and your herdr agents build it. Works with Claude.ai or Claude Duet, ChatGPT or OpenAI Dots, Grok or Grok Bot, Gemini, and Meta Muse.
+- **Stay in the loop without watching.** Sheepdog says who is waiting, who is done and what changed.
+- **Answer from anywhere.** Approve a command or answer a question by voice or with a tap.
+- **Let the factory run a whole project.** One agent plans the tasks, others build and review them, and you decide what only you can. [Factory](docs/factory.md)
 
 ## Start
 
