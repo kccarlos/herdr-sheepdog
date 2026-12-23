@@ -39,7 +39,6 @@ const QUESTION = 'How are my herdr agents doing?';
 export const such = (a) => a.offers.map((id) => KNOWN[id]?.call || id).join(', ').replace(/, ([^,]+)$/, ' or $1');
 const ENDED = new Map([
   ['declined', 'You pressed “Not this one”. Nothing was connected.'],
-  ['pages', 'The sign-in page was opened 10 times today. Wait a day, or start again and use the browser that opened the link.'],
 ]);
 
 const each = (f) => IDS.map((id) => f(id, KNOWN[id])).join('');

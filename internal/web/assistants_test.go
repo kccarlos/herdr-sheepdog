@@ -22,21 +22,10 @@ func (f *fakeLink) State() gateway.State {
 }
 func (f *fakeLink) Open(_ context.Context, a string) (string, error) {
 	f.did = append(f.did, "open "+a)
-	if a != "claude" {
-		return "", gateway.ErrUnknown
+	if err, ok := map[string]error{"often": gateway.ErrTooMany, "away": gateway.ErrAway, "key": gateway.ErrKey, "other": gateway.ErrUnknown}[a]; ok {
+		return "", err
 	}
 	return "https://gateway.example/start/CANARY", nil
-}
-func (f *fakeLink) Numbers(context.Context) (bool, error) {
-	f.did = append(f.did, "numbers")
-	return false, gateway.ErrAway
-}
-func (f *fakeLink) Number(_ context.Context, n string) (string, error) {
-	f.did = append(f.did, "number "+n)
-	if n == "0" {
-		return "", gateway.ErrKey
-	}
-	return "wrong", nil
 }
 func (f *fakeLink) Disconnect(_ context.Context, id string) error {
 	f.did = append(f.did, "disconnect "+id)
@@ -188,9 +177,9 @@ func TestAssistantsRoutes(t *testing.T) {
 	}{
 		{"POST", "/api/assistants/open", `{"assistant":"claude"}`, "open claude", "/start/CANARY", 200},
 		{"POST", "/api/assistants/open", `{"assistant":"other"}`, "open other", "not_found", 404},
-		{"POST", "/api/assistants/number", `{"number":"CANARY"}`, "number CANARY", "wrong", 200},
-		{"POST", "/api/assistants/numbers", "{}", "numbers", "gateway_away", 503},
-		{"POST", "/api/assistants/number", `{"number":"0"}`, "number 0", "key_refused", 503},
+		{"POST", "/api/assistants/open", `{"assistant":"often"}`, "open often", "too_many", 429},
+		{"POST", "/api/assistants/open", `{"assistant":"away"}`, "open away", "gateway_away", 503},
+		{"POST", "/api/assistants/open", `{"assistant":"key"}`, "open key", "key_refused", 503},
 		{"DELETE", "/api/assistants/unsaved", "", "disconnect unsaved", "the disk is full", 500},
 		{"DELETE", "/api/assistants/c1", "", "disconnect c1", "{}", 200},
 	}

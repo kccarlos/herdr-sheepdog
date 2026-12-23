@@ -5,11 +5,14 @@ import (
 	"encoding/json"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/coder/websocket"
 )
 
 // stateVoice reads /api/state's voice object.
@@ -227,4 +230,55 @@ func TestHangingVoiceDialDoesNotBlockThePages(t *testing.T) {
 	}
 	mu.Unlock()
 	_ = stop()
+}
+
+// TestVoiceLostLaterSaysWhy: a voice that connected and then cannot reconnect
+// has its reason in /api/state, which the setup page's checks count, and
+// loses it once it is back.
+// slow: waits out the real 1 s reconnect
+func TestVoiceLostLaterSaysWhy(t *testing.T) {
+	cfg := testConfig(t)
+	cfg.Gemini.APIKey = "test-key-not-real-0123456789"
+	cfg.Brain.Enabled = false
+	var refuse atomic.Bool
+	drop := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if refuse.Load() {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		c, err := websocket.Accept(w, r, nil)
+		if err != nil {
+			return
+		}
+		defer func() { _ = c.CloseNow() }()
+		if _, _, err := c.Read(r.Context()); err != nil {
+			return
+		}
+		_ = c.Write(r.Context(), websocket.MessageText, []byte(`{"setupComplete":{}}`))
+		<-drop
+	}))
+	defer srv.Close()
+	t.Setenv("GOOGLE_GEMINI_BASE_URL", "ws"+strings.TrimPrefix(srv.URL, "http"))
+	a, err := Build(cfg, Options{Herdr: HerdrMock, Drain: time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stop := runApp(t, a)
+	is := func(status, problem string) func() bool {
+		return func() bool {
+			v := stateVoice(t, a.URL())
+			return v.Status == status && strings.Contains(v.Problem, problem) && (problem != "" || v.Problem == "")
+		}
+	}
+	waitFor(t, 10*time.Second, is("connected", ""), "connected")
+	refuse.Store(true)
+	drop <- struct{}{}
+	waitFor(t, 10*time.Second, is("reconnecting", "HTTP 503). Retrying."), "the reason of the lost voice")
+	refuse.Store(false)
+	waitFor(t, 10*time.Second, is("connected", ""), "connected again, no problem left")
+	close(drop)
+	if err := stop(); err != nil {
+		t.Errorf("Run: %v", err)
+	}
 }

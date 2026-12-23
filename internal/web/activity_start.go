@@ -71,12 +71,13 @@ func (s *Server) activityStartStep(ctx context.Context) {
 		w.mu.Unlock()
 		if start {
 			pctx, cancel := context.WithTimeout(ctx, 15*time.Second)
-			snap, loud := s.activityState(), s.loudWaiting()
+			snap := s.activityState()
+			waits, _ := s.waitingPanes()
 			err := s.deps.Push.StartActivity(pctx, a, snap, now.Add(activityStale))
 			cancel()
 			if err == nil {
 				w.mu.Lock()
-				w.known[dev], w.loud[dev], w.pushed[dev] = snap, loud, now
+				w.known[dev], w.waits[dev], w.pushed[dev] = snap, waits, now
 				w.mu.Unlock()
 			}
 		}

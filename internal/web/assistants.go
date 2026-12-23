@@ -15,12 +15,10 @@ import (
 )
 
 // Assistants is the link to assistants on the web (dev/reference/ws-contract.md
-// "Assistants"). The log gets the action only: never a sign-in link or a number.
+// "Assistants"). The log gets the action only: never a sign-in link.
 type Assistants interface {
 	State() gateway.State
 	Open(ctx context.Context, assistant string) (string, error)
-	Numbers(ctx context.Context) (bool, error)
-	Number(ctx context.Context, number string) (string, error)
 	Disconnect(ctx context.Context, id string) error
 }
 
@@ -85,10 +83,10 @@ func (s *Server) assistants(w http.ResponseWriter, r *http.Request, action strin
 		}{1, l.State()})
 		return
 	}
-	var in struct{ Assistant, Number string }
-	if action == "open" || action == "number" {
+	var in struct{ Assistant string }
+	if action == "open" {
 		if err := readJSON(r, &in); err != nil {
-			writeError(w, http.StatusBadRequest, `want {"assistant": "claude"} or {"number": "…"}`)
+			writeError(w, http.StatusBadRequest, `want {"assistant": "claude"}`)
 			return
 		}
 	}
@@ -98,10 +96,6 @@ func (s *Server) assistants(w http.ResponseWriter, r *http.Request, action strin
 	switch action {
 	case "open":
 		out["link"], err = l.Open(ctx, in.Assistant)
-	case "numbers":
-		out["open"], err = l.Numbers(ctx)
-	case "number":
-		out["result"], err = l.Number(ctx, in.Number)
 	case "disconnect":
 		id := r.PathValue("id")
 		if err = l.Disconnect(ctx, id); s.deps.Plans != nil && !errors.Is(err, gateway.ErrUnknown) {
@@ -120,7 +114,7 @@ func (s *Server) assistants(w http.ResponseWriter, r *http.Request, action strin
 	for why, as := range map[error]struct {
 		status int
 		code   string
-	}{gateway.ErrAway: {503, "gateway_away"}, gateway.ErrRefused: {503, "gateway_refused"}, gateway.ErrKey: {503, "key_refused"}, gateway.ErrUnknown: {404, "not_found"}} {
+	}{gateway.ErrAway: {503, "gateway_away"}, gateway.ErrRefused: {503, "gateway_refused"}, gateway.ErrKey: {503, "key_refused"}, gateway.ErrUnknown: {404, "not_found"}, gateway.ErrTooMany: {429, "too_many"}} {
 		if errors.Is(err, why) {
 			writeJSON(w, as.status, map[string]string{"code": as.code, "error": err.Error()})
 			return

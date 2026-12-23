@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { clock, nowGroups, callView, joinLive, conversationRows, micProblem, coalesce, progress, keepEvents, joinPage, nextSteps, readActivity } from './model.js';
+import { clock, nowGroups, callView, joinLive, conversationRows, micProblem, coalesce, progress, keepEvents, joinPage, nextSteps, readActivity, stepOrder } from './model.js';
 
 const agent = (alias, group, more = {}) => ({ pane_id: 'p-' + alias, alias, attention: { group, ...more.attention }, ...(more.labels ? { labels: more.labels } : {}) });
 const names = (list) => list.map((a) => a.alias);
@@ -163,7 +163,7 @@ test('a closed row of updates shows the newest two, urgent ones first', () => {
 
 test('a microphone that nobody holds says how to close it', () => {
   const cap = (held) => callView({ on: true, open: true, voice: 'connected', hold: true, muted: false, held }).cap;
-  assert.deepEqual([cap(true), cap(false)], ['Let go to send', 'Tap the circle to send']);
+  assert.deepEqual([cap(true), cap(false)], ['Let go to send to Sheepdog', 'Tap the circle to send to Sheepdog']);
 });
 
 test('coalesce rests between reads, and what happens meanwhile is read once after', async () => {
@@ -196,4 +196,19 @@ test('an update that was kept and then spoken is one row, also when the event th
   const rows = (items) => conversationRows([item(0, 'dog', 'Hi'), ...items], [], T, [], held).filter((r) => r.text === 'Docs are done.').length;
   assert.deepEqual([rows([]), rows([item(5, 'push', 'Docs are done.')])], [1, 1]);
   assert.equal(rows([item(0.5, 'push', 'Docs are done.')]), 2); // the same words about an earlier turn
+});
+
+test('the call strip says that speech goes to Sheepdog, also beside an agent', () => {
+  const live = { on: true, open: true, voice: 'connected', muted: false };
+  assert.equal(callView(live).cap, 'Talk to Sheepdog');
+  assert.equal(callView({ ...live, hold: true, muted: true }).cap, 'Hold the circle and talk to Sheepdog');
+});
+
+test('the order of the arrows: who asks, then the groups, the same whether a finished agent was read or not', () => {
+  const agent = (pane_id, group, unread) => ({ pane_id, alias: pane_id, attention: { group, unread } });
+  const app = (unread) => ({ agents: [agent('a', 'done', false), agent('b', 'done', unread), agent('w', 'working'), agent('q', 'working')] });
+  const asked = [{ pane_id: 'q' }, { pane_id: 'f', factory: { project: 'notes' } }];
+  assert.deepEqual(stepOrder(app(true), asked), ['q', 'w', 'a', 'b']);
+  assert.deepEqual(stepOrder(app(false), asked), ['q', 'w', 'a', 'b']);
+  assert.deepEqual(stepOrder(null), []);
 });
