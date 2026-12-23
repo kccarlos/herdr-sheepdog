@@ -15,7 +15,8 @@ import (
 //
 //	<data_dir>/env-file.json   JSON {path, had_keys, at}
 type EnvRecord struct {
-	// Path is the absolute path of the env file the daemon loaded.
+	// Path is the absolute path of the env file the daemon loaded; "" when
+	// its keys were in its environment.
 	Path string `json:"path"`
 	// HadKeys is true when that run came up with its keys (not in setup
 	// mode).
