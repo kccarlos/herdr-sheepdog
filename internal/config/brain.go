@@ -210,8 +210,9 @@ const (
 	DefaultDeepSeekModel  = "deepseek-flash"
 	// DefaultVertexModel is not the Gemini default: Google's Vertex page for
 	// gemini-helium says "available to verified enterprise customers"
-	// (docs.cloud.google.com/vertex-ai/generative-ai/docs/models/gemini/helium).
-	DefaultVertexModel = "gemini-3.5-flash"
+	// (docs.cloud.google.com/vertex-ai/generative-ai/docs/models/gemini/helium);
+	// the page for this one names no such limit.
+	DefaultVertexModel = "gemini-4-hydrogen"
 )
 
 // DefaultModelFor is the model a built-in provider runs when nobody picked

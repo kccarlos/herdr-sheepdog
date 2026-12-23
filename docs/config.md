@@ -98,7 +98,7 @@ same adapter as `gemini` (bare model ids such as `gemini-3.8-flash`;
 thought signatures replayed with the model's tool calls), one key: a 429
 logs `brain.rate_limited {provider: "vertex"}` and fails that call, no
 retry. Vertex's model listing refuses an API key, so the picker shows a
-fixed list: `gemini-3.8-flash`, `gemini-3.5-flash`,
+fixed list: `gemini-4-hydrogen`, `gemini-3.8-flash`, `gemini-3.5-flash`,
 `gemini-3.5-flash-lite`. Paid per token on the project's billing account.
 
 | Key | Env override | Default | Meaning |
@@ -315,7 +315,7 @@ key.
 |---|---|---|---|
 | `brain.enabled` | `SHEEPDOG_BRAIN_ENABLED` | `true` | Route the user's words (`to_supervisor`) and the workers' events through the orchestrator (`serve --brain` overrides). |
 | `brain.provider` | `SHEEPDOG_BRAIN_PROVIDER` | `gemini` | The provider the orchestrator starts on: `gemini` (`[gemini]`), `deepseek` (`[deepseek]`), `anthropic` (`[anthropic]`), `vertex` (Gemini on Vertex AI with the `[gemini.vertex]` key and project) or the `name` of a `[[brain.openai_compat]]` entry. Set `brain.model` to a model of this provider; an OpenAI-compatible entry with no `brain.model` uses its own `model`. A choice made at runtime wins over this on restart. |
-| `brain.model` | `SHEEPDOG_BRAIN_MODEL` | the provider's: `gemini-helium`, `claude-sonnet-5-6`, `deepseek-flash` or, on Vertex, `gemini-3.5-flash` | The function-calling model the orchestrator starts on, a model of `brain.provider`. Leave it out to follow sheepdog's default for that provider, which can change with an update. The initial value only: a model picked at runtime (`/debug`, `PUT /api/brain/model`) is kept in the state file's `session.brain_model` and wins over this on restart. |
+| `brain.model` | `SHEEPDOG_BRAIN_MODEL` | the provider's: `gemini-helium`, `claude-sonnet-5-6`, `deepseek-flash` or, on Vertex, `gemini-4-hydrogen` | The function-calling model the orchestrator starts on, a model of `brain.provider`. Leave it out to follow sheepdog's default for that provider, which can change with an update. The initial value only: a model picked at runtime (`/debug`, `PUT /api/brain/model`) is kept in the state file's `session.brain_model` and wins over this on restart. |
 | `brain.max_steps` | `SHEEPDOG_BRAIN_MAX_STEPS` | `6` | Model calls one turn may make (each tool round is one); beyond it the turn falls back. |
 | `brain.utterance_timeout_s` | `SHEEPDOG_BRAIN_UTTERANCE_TIMEOUT_S` | `25` | Wall-clock budget of one utterance turn — the orchestrator's turn over the user's relayed words, which may be a question or an instruction — and of an investigation's delivery turn, tool rounds included. When less than `brain.step_reserve_s` of it remains after a tool round (or at the last step) the next model call is answer-only (tools disabled, "time is up") and may run up to `brain.final_grace_s` past the budget; only then does the daemon answer for itself. 25 s since the 2026-10-03 eval campaign (at 12 s, 45 of 130 Vertex runs had a turn time out); `brain.reply_wait_s` (30 s) is above this budget, so the answer is the `to_supervisor` call's own result and a longer budget only delays the slowest answers. |
 | `brain.window_tokens` | `SHEEPDOG_BRAIN_WINDOW_TOKENS` | `12000` | Context window target in estimated tokens; above it the oldest half of the window is compacted into one summary message (`brain.compaction`, capped at 600 tokens). A trigger, not a hard cap: the turn that crosses it runs on the full window and compaction follows it. |

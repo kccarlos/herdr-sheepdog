@@ -163,7 +163,7 @@ func TestVertexCatalogAndConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, err := m.ListModels(context.Background())
-	if err != nil || len(got) != len(VertexModels) || got[0].Name != "gemini-3.8-flash" || len(fv.bodies) != 0 {
+	if err != nil || len(got) != len(VertexModels) || got[0].Name != DefaultVertexModel || len(fv.bodies) != 0 {
 		t.Errorf("ListModels = %v, %v (requests %d)", got, err, len(fv.bodies))
 	}
 	if _, err := NewVertexModel("", "proj-1", nil); err == nil {
