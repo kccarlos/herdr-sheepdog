@@ -42,7 +42,8 @@ A browser asks for the microphone only on `http://localhost`,
 
 The first screen shows what matters now: questions for you on top, then the
 conversation, the agents at work, your [factory projects](factory.md) and what
-is done. On a wide window the conversation is beside it.
+is done. On a wide window the conversation is beside it, and on a wider one an
+open agent or project is a third column, with the field under it.
 
 - **Answer a question:** press one of its buttons, or say it. Several questions
   wait one behind the other. A [factory](factory.md#when-it-needs-you) question
@@ -106,6 +107,9 @@ anything you were typing.
 
 | Key | Does |
 |---|---|
+| / | Type to Sheepdog, or to the open agent |
+| T | Start a call (not on an agent's Terminal tab) |
+| Up or Down arrow | Previous or next agent in the list, one that asks included (wide window; with the keyboard in the list or on a heading) |
 | 1 to 9 | Pick an option of the open question |
 | M | Mute or unmute the microphone |
 | Space or Esc | Stop the voice and cancel the current turn |

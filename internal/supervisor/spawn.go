@@ -437,9 +437,10 @@ func (s *Supervisor) waitStarted(ctx context.Context, paneID string) startOutcom
 	}
 }
 
-// atInputLine reports whether a new agent whose state herdr does not know
-// (OpenCode never reports one) shows its own input line: the shell line that
-// started it, whatever stands beside or below it, is taken out first.
+// atInputLine reports whether a new agent whose state herdr does not know shows
+// its own input line: the shell line that started it, whatever stands beside or
+// below it, is taken out first. OpenCode 2.5.1 has a state with herdr 0.9.5 and
+// herdr-core 0.1.23; this is for when none comes.
 func (s *Supervisor) atInputLine(ctx context.Context, paneID, kind string) bool {
 	read, err := s.herdr.Read(ctx, paneID, herdr.SourceVisible, 0)
 	shell := regexp.MustCompile(`(?m)^.*[›❯>$%#].*\b` + regexp.QuoteMeta(kind) + `\b.*$`)

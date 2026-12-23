@@ -11,8 +11,8 @@ import { onThisComputer, parsePairing, isAppleMobile, appLink, enroll, signIn, r
 import { createWakeController, createPingTracker } from './wake.js';
 import { createApprovals, newIdempotencyKey, openQuestions, renderApprovalCardsHTML, pageTitle } from './approvals.js';
 import { createBuildReloader, takeReloadDraft } from './reload.js';
-import { voiceKeyAction } from './shortcuts.js';
-import { coalesce, joinLive, joinPage, keepEvents, micProblem, readActivity } from './model.js';
+import { stepAgent, voiceKeyAction } from './shortcuts.js';
+import { coalesce, joinLive, joinPage, keepEvents, micProblem, readActivity, stepOrder } from './model.js';
 import { createUI } from './ui.js';
 import { createFactory } from './factory.js';
 import { createSettings } from './settings.js';
@@ -1693,6 +1693,11 @@ async function init() {
       authOpen: Boolean($('auth-gate') && !$('auth-gate').classList.contains('hidden')),
       canStop: state.wsState === 'open',
       canMute: !state.userDisconnected,
+      // Not on the Terminal tab: a "t" meant for the terminal must not open the microphone.
+      canTalk: state.userDisconnected && !($('app-main')?.dataset.v === 'agent' && !$('agent-term').hidden),
+      // Only from the list beside the page, or from a heading: elsewhere arrows scroll.
+      canStep: Boolean(window.matchMedia?.('(min-width: 720px)').matches)
+        && Boolean(e.target?.closest?.('#rest, #now-title, #chat-title, #agent-title, #factory-title')),
       cards: ui ? (ui.tooSoon(e) ? [] : ui.cards()) : approvals.cards(state.appState),
     });
     if (!action) return;
@@ -1709,6 +1714,13 @@ async function init() {
       stop();
     } else if (action.type === 'toggle-mute') {
       setMuted(!state.muted);
+    } else if (action.type === 'type') {
+      $('text-input').focus();
+    } else if (action.type === 'talk') {
+      const talk = $('btn-connect'); // hidden where the button would not start a call
+      if (!talk.hidden && !talk.disabled) talk.click();
+    } else if (action.type === 'step-agent') {
+      stepAgent($('rest'), stepOrder(state.appState, openQuestions(state.appState)), action.by, ui?.agent.id(), (pane) => ui.go('agent/' + encodeURIComponent(pane), { focus: true }));
     }
   });
 

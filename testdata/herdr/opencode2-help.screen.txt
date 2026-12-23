@@ -1,0 +1,16 @@
+             Help                                         esc/enter
+
+             Press ctrl+p to see all available actions and commands
+             in any context.
+
+   ┃
+   ┃  Ask                                                  ok enter
+   ┃
+   ┃  Build · Big Pickle OpenCode
+   ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   /…/src/demo-projects/examples-x/proj  shift+tab agents  ctrl+p commands
+
+
+
+
+                                                                         2.5.1

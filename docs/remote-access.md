@@ -25,9 +25,9 @@ default. Only paired devices get in, over an encrypted link
 sheepdog pair
 ```
 
-While phone access is off, `sheepdog pair` asks to turn it on (Enter means no);
-a yes restarts sheepdog, ending a voice conversation. Both ask what you will use
-on the phone:
+While phone access is off, `sheepdog pair` asks what to pair. Choose a phone, and
+it asks to turn phone access on (Enter means no); a yes restarts sheepdog, ending
+a voice conversation. Both ask what you will use on the phone:
 
 | You choose | Works | How |
 |---|---|---|
@@ -48,8 +48,8 @@ minutes; revoke any listed device that is not yours.
 - **The browser on this computer:** `/factory` asks for a code when you first
   change something. On a Mac choose **Pair browser…** in
   [Sheepdog.app](mac.md#sheepdogapp) (a short code, 5 minutes, no phone access
-  needed); elsewhere paste the link `sheepdog pair` prints (it asks to turn
-  phone access on first).
+  needed); elsewhere run `sheepdog pair --browser here` in a terminal and
+  open the link it prints, or paste it (also 5 minutes, without phone access).
 
 ## Show screen away from home
 

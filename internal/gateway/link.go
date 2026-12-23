@@ -53,13 +53,12 @@ type Connection struct {
 	Since     time.Time `json:"since"`
 }
 
-// Request is the sign-in the person opened. WaitingSince is when a page began to wait for its
-// number. Ended is the gateway's word for how it ended: after "used" the assistant comes for its token.
+// Request is the sign-in the person opened. Ended is the gateway's word for how it ended:
+// after "used" the assistant comes for its token.
 type Request struct {
-	Assistant    string    `json:"assistant"`
-	OpenedAt     time.Time `json:"opened_at"`
-	WaitingSince time.Time `json:"waiting_since,omitzero"`
-	Ended        string    `json:"ended,omitempty"`
+	Assistant string    `json:"assistant"`
+	OpenedAt  time.Time `json:"opened_at"`
+	Ended     string    `json:"ended,omitempty"`
 }
 
 // book is assistants.json: our own list, which what the gateway says never adds to alone.
@@ -88,7 +87,6 @@ type Link struct {
 	stopped bool
 	problem string
 	last    int
-	noted   int // changes of the open request that were saved
 	asks    map[string]*ask
 	told    map[string]bool // connections we ended on this link
 	calls   map[string][]time.Time
@@ -101,20 +99,13 @@ type msg = map[string]any
 // frame is anything the gateway says.
 type frame struct {
 	Type, ID, Nonce, Connection, Body string
-	Link, Result, Error               string
-	Done                              bool
+	Link, Error, Ended                string
 	Headers                           map[string]string
 	Connections                       []listed
-	Request                           *waits
-	waits
+	Request                           *struct{ Ended string }
 }
 
 type listed struct{ ID, Assistant string }
-
-type waits struct {
-	Waiting bool
-	Ended   string
-}
 
 // New reads or makes the key and the list. It does not dial: Run does.
 func New(c Config) (*Link, error) {
@@ -375,11 +366,11 @@ func (l *Link) handle(ctx context.Context, conn *websocket.Conn, f frame) error 
 	switch f.Type {
 	case "welcome", "connections":
 		if f.Request != nil {
-			l.noteRequest(*f.Request)
+			l.noteRequest(f.Request.Ended)
 		}
 		return l.compare(ctx, conn, f.Connections)
 	case "request":
-		l.noteRequest(f.waits)
+		l.noteRequest(f.Ended)
 	case "reply":
 		if l.replied(f); f.ID == "cut" {
 			return write(ctx, conn, msg{"id": "list", "do": "connections"})
