@@ -190,3 +190,10 @@ test('an answered question has the time of the answer', () => {
   const [, , row] = conversationRows([item(-1, 'dog', 'Hi'), item(0, 'approval', 'Run it?', { agent: 'a', resolution: 'confirmed', answer: 'Yes', answered_at: at.toISOString() })], [], T);
   assert.deepEqual([row.text, row.time], ['You answered a: Yes', clock(at.getTime())]);
 });
+
+test('an update that was kept and then spoken is one row, also when the event that says so is missing', () => {
+  const held = readActivity([event(1, 'push_held', { push_id: 'p1', text: 'Docs are done.' })]);
+  const rows = (items) => conversationRows([item(0, 'dog', 'Hi'), ...items], [], T, [], held).filter((r) => r.text === 'Docs are done.').length;
+  assert.deepEqual([rows([]), rows([item(5, 'push', 'Docs are done.')])], [1, 1]);
+  assert.equal(rows([item(0.5, 'push', 'Docs are done.')]), 2); // the same words about an earlier turn
+});

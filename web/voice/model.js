@@ -180,7 +180,8 @@ const NOTICES = { start: 'Sheepdog restarted', reset: 'New conversation' };
  * `open` has the ids of the questions still on a card: the log calls one
  * "replaced" when another agent asks, but it can still be answered. */
 export function conversationRows(items, lines = [], now = Date.now(), open = [], { replies, held } = NONE) {
-  const missed = held.filter((h) => h.id > (items[0]?.id || 0));
+  const said = (h) => items.some((it) => it.kind === 'push' && it.id > h.id && trimmed(it.text) === trimmed(h.text)); // the event that says so can be missed
+  const missed = held.filter((h) => h.id > (items[0]?.id || 0) && !said(h));
   const joined = joinLive([...items, ...missed].sort((a, b) => a.id - b.id), lines);
   const details = detailsOf(joined.items, replies);
   const rows = [];
