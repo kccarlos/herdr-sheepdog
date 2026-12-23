@@ -84,15 +84,21 @@ is checked on the spot ("key accepted"). Then press **Start**; nothing is saved
 if a key fails.
 
 After that the page says "Sheepdog is running". **Talk to it** opens the voice
-page in your browser, and four rows hold the rest:
+page in your browser, and five rows hold the rest:
 
 - **Models.** What you use and what it costs. **Change** opens the choices again.
 - **Phone.** Optional. **Turn on**, then scan the code with the iPhone app
   ([phone.md](phone.md#pair)).
+- **AI personal assistants.** Optional. **Show** says how to add Sheepdog to
+  Claude Duet, Grok Bot or Meta Muse.
 - **Start at login.** Off until you turn it on. Installs a background service for
   your user, no admin rights; Sheepdog then comes back after a restart or a crash.
 - **Checks.** The same checks as `sheepdog doctor`, with the fix next to each
   problem.
+
+<p align="center">
+  <img src="../assets/docs/setup-web.webp" alt="The setup page saying Sheepdog is running, with rows for models, phone, AI personal assistants, start at login and checks" width="640">
+</p>
 
 On a Mac with herdr-app, setup also installs the Sheepdog panel and switches
 herdr-app to the Sheepdog layout. It then ends with "The rest is in the panel"
@@ -107,6 +113,10 @@ it by itself.
 
 Now connect: press **Talk** on the web page (`sheepdog open`) and allow the microphone, tap
 the orb in the iPhone app, or press **Talk** in the Mac panel. Then say "What are my agents doing?"
+
+| iPhone | Web |
+|---|---|
+| ![The Conversation view on an iPhone: you approve a command, ask what is going on, and Sheepdog answers](../assets/docs/conversation-iphone.webp) | ![The conversation in the web app on a phone](../assets/docs/conversation-web-phone.webp) |
 
 It names who needs you first, then who finished. That is the whole setup. Try
 these next:

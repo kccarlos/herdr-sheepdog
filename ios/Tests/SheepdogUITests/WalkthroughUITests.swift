@@ -2,8 +2,8 @@ import XCTest
 
 /// Drives the real app against a real daemon started with
 /// `--brain=fake --herdr=mock --voice=off --dev --port 7799`, and saves a
-/// screenshot of each step into the runner's Documents directory (the host
-/// copies them out into `docs/screenshots/`).
+/// screenshot of each step into the runner's Documents directory (copy them out
+/// of the simulator; they are not committed).
 ///
 /// It is deliberately **not** in the `Sheepdog` scheme: CI has no daemon.
 /// Run it with `-scheme SheepdogUITests` while the daemon is up.
