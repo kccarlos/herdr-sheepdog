@@ -23,7 +23,7 @@ Paste this line into a coding agent running on the computer where your agents
 run:
 
 ```text
-Set up Sheepdog on this computer for me: https://kccarlos.github.io/herdr-sheepdog/docs/agent-setup.md
+Set up Sheepdog on this computer for me: https://sheepdog.top/docs/agent-setup.md
 ```
 
 The agent looks at what is installed and asks you only what it cannot tell,

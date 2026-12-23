@@ -34,7 +34,7 @@ import changes  # noqa: E402
 
 SITE = os.path.join(ROOT, "site")
 REPO = "kccarlos/herdr-sheepdog"
-BASE_URL = "https://kccarlos.github.io/herdr-sheepdog/"
+BASE_URL = changes.SITE
 # The oldest release a deploy may show: v0.2.26, the first with the shared gateway, which the
 # front page shows as working. It follows v0.1.42: the daemon, Mac and iOS now share one number.
 # PR builds use --preview from older tags.

@@ -1,6 +1,6 @@
 # The website
 
-The website at <https://kccarlos.github.io/herdr-sheepdog/> is built from
+The website at <https://sheepdog.top/> is built from
 `site/` by `scripts/site/build.py`, with the Python standard library only.
 The user docs in `docs/` are its docs pages; nothing in `dev/` is published
 there.
@@ -80,6 +80,14 @@ pinned to another tag than the docs.
   tag, and the `github-pages` environment deploys only from `main`, so it only
   dispatches the workflow on `main` (`actions: write`, no repository setting).
   The deploy is in that second run.
+
+The address is the custom domain in Settings, Pages (a workflow deploy ignores a
+`CNAME` file) and `SITE` in `scripts/changelog/changes.py`. Its DNS is at
+Cloudflare: GitHub's A and AAAA records on `sheepdog.top` and a CNAME from
+`www` to `kccarlos.github.io`, all **DNS only**, because GitHub must see its own
+addresses to renew the certificate. **Enforce HTTPS** is on in Settings, Pages.
+Never add a wildcard record. GitHub
+redirects the old `kccarlos.github.io/herdr-sheepdog/` links, so they stay valid.
 
 A push to `main` never deploys. The site code comes from `main`; the prompt
 and docs come from the tag. The release steps around it are in

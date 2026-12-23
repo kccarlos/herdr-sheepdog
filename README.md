@@ -5,7 +5,7 @@
 <p align="center"><strong>sheepdog</strong></p>
 
 <p align="center">
-  <a href="#start">start</a> · <a href="https://kccarlos.github.io/herdr-sheepdog/">overview</a> · <a href="docs/quick-start.md">quick start</a> · <a href="https://kccarlos.github.io/herdr-sheepdog/docs/">docs</a> · <a href="docs/phone.md">iPhone app</a>
+  <a href="#start">start</a> · <a href="https://sheepdog.top/">overview</a> · <a href="docs/quick-start.md">quick start</a> · <a href="https://sheepdog.top/docs/">docs</a> · <a href="docs/phone.md">iPhone app</a>
 </p>
 
 <p align="center">
@@ -39,7 +39,7 @@ https://github.com/user-attachments/assets/4d0834e2-9d1a-453b-a88b-ff4b75428a5a
 Paste this into Claude Code, Codex or another coding agent on your computer. It sets Sheepdog up and has you type your API keys yourself, so it never sees them:
 
 ```text
-Set up Sheepdog on this computer for me: https://kccarlos.github.io/herdr-sheepdog/docs/agent-setup.md
+Set up Sheepdog on this computer for me: https://sheepdog.top/docs/agent-setup.md
 ```
 
 Or install it yourself on a Mac with Apple silicon or on Linux, then follow the setup page it opens:
@@ -64,7 +64,7 @@ Every change is in [CHANGELOG.md](CHANGELOG.md).
 
 ## Learn more
 
-[Overview](https://kccarlos.github.io/herdr-sheepdog/) · [Quick start](docs/quick-start.md) · [All docs](docs/README.md), also on [the website](https://kccarlos.github.io/herdr-sheepdog/docs/) · [Changelog](CHANGELOG.md) · [iPhone app on TestFlight](https://testflight.apple.com/join/bjCaFYgK)
+[Overview](https://sheepdog.top/) · [Quick start](docs/quick-start.md) · [All docs](docs/README.md), also on [the website](https://sheepdog.top/docs/) · [Changelog](CHANGELOG.md) · [iPhone app on TestFlight](https://testflight.apple.com/join/bjCaFYgK)
 
 Something wrong? Run `sheepdog doctor`; every problem prints its fix. Then see [troubleshooting](docs/troubleshooting.md), or [open an issue](https://github.com/kccarlos/herdr-sheepdog/issues/new/choose) with `sheepdog doctor --report`.
 
