@@ -3,7 +3,7 @@
 # It reproduces what release.yml builds today (darwin/arm64, linux/amd64
 # and linux/arm64 tarballs named sheepdog_<tag>_<os>_<arch>.tar.gz, plus
 # checksums.txt, version stamped through main.version/commit/date) so the
-# release job can switch to `goreleaser release` later without changing the
+# build job can switch to `goreleaser release` later without changing the
 # asset names that `make release-sign` and the Homebrew formula expect.
 #
 # Deliberately not here:

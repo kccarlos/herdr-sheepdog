@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/bench/voiceclient"
 	"github.com/kccarlos/herdr-sheepdog/internal/config"
@@ -137,8 +138,13 @@ func TestDemoWithAKey(t *testing.T) {
 		}
 		return len(st.Questions) == 1
 	}
+	// sleep-ok: a window that only asserts nothing happens; the story takes a few ms once started.
+	time.Sleep(200 * time.Millisecond)
 	if asked() {
 		t.Error("a question came before a voice client connected")
+	}
+	if strings.Contains(out.String(), "workers are moving") {
+		t.Errorf("the agents began before a voice client connected: %s", out.String())
 	}
 	c, err := voiceclient.Dial(context.Background(), voiceclient.Options{BaseURL: base})
 	if err != nil {
@@ -146,6 +152,7 @@ func TestDemoWithAKey(t *testing.T) {
 	}
 	defer c.Close()
 	waitFor(t, asked)
+	waitFor(t, func() bool { return strings.Contains(out.String(), "Connected: the workers are moving.") })
 	if code := stop(); code != 0 {
 		t.Errorf("exit %d", code)
 	}

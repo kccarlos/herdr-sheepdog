@@ -426,13 +426,30 @@ class ReleaseTest(unittest.TestCase):
 
 
 class ReleaseWorkflowTest(unittest.TestCase):
-    def test_every_release_job_waits_for_the_changelog_gate(self):
+    def jobs(self):
         with open(os.path.join(changes.ROOT, ".github", "workflows", "release.yml"), encoding="utf-8") as f:
             jobs_text = f.read().split("\njobs:\n", 1)[1]
         jobs = dict(re.findall(r"(?m)^  ([\w-]+):\n((?:(?:    .*)?\n)*)", jobs_text))
-        self.assertIn("check-changelog --tag", jobs["changelog"])
         needs = {name: set(re.findall(r"[\w-]+", (re.search(r"(?m)^    needs:(.*)$", body) or [None, ""])[1]))
                  for name, body in jobs.items()}
+        return jobs, needs
+
+    def test_the_github_release_waits_for_a_newcomers_path(self):
+        jobs, needs = self.jobs()
+        self.assertIn("sh scripts/newcomer.sh release", jobs.get("newcomer", ""))
+        # Its failure must fail the job: nothing after the command, no continue-on-error.
+        self.assertNotRegex(jobs["newcomer"], r"continue-on-error|newcomer\.sh release *[^ \n]")
+        publishing = [name for name, body in jobs.items() if "action-gh-release" in body]
+        self.assertTrue(publishing)
+        for name in publishing:
+            with self.subTest(name):
+                self.assertIn("newcomer", needs[name])
+                # A status function would run it after a failure; a build of its own would publish other files.
+                self.assertNotRegex(jobs[name], r"always\(|cancelled\(|failure\(|release-build")
+
+    def test_every_release_job_waits_for_the_changelog_gate(self):
+        jobs, needs = self.jobs()
+        self.assertIn("check-changelog --tag", jobs["changelog"])
         for name in jobs:
             seen, todo = set(), [name]
             while todo:
