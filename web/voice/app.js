@@ -15,6 +15,7 @@ import { voiceKeyAction } from './shortcuts.js';
 import { coalesce, joinLive, joinPage, keepEvents, micProblem, readActivity } from './model.js';
 import { createUI } from './ui.js';
 import { createFactory } from './factory.js';
+import { createSettings } from './settings.js';
 import { createPlans } from './plans.js';
 import { createAskFlow } from '../factory/asks.js';
 import { applyUpdateBanner } from '/static/update-banner.js';
@@ -1457,7 +1458,8 @@ function startApp() {
   $('btn-try').addEventListener('click', () => { refreshAppState(); openEventsStream(); });
   fetch('/api/hello').then((r) => r.json()).then((h) => { state.host = h.computer?.name || ''; render(); }).catch(() => {});
   const factory = createFactory({ state, read, authedFetch, authDeps, tell: (text) => ui.tell(text), fail: showError, changed: () => render() });
-  ui = createUI({ state, approvals, openCard, say, loadOlder, retry: retryTyped, plans: () => plans, read, act, note, showError, factory });
+  const settings = createSettings({ state, authedFetch, tell: (text) => ui.tell(text), refresh: () => refreshAppState(), held: () => ui?.held() });
+  ui = createUI({ state, approvals, openCard, say, loadOlder, retry: retryTyped, plans: () => plans, read, act, note, showError, factory, settings });
   plans = createPlans({
     $, fetch: authedFetch, local: onThisComputer(location.href), state, changed: () => render(), tell: ui.tell, tooSoon: ui.tooSoon, showError, closed: () => buildReloader.check(),
     signIn: () => renewSession(state.daemonId, authDeps()).then((s) => s.ok, () => false), pair: (code) => createAskFlow(authDeps()).pairWithCode(code),

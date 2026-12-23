@@ -663,6 +663,41 @@ test('nothing is drawn anew under a finger: its tap would be lost', async (t) =>
   assert.match(page.body(), /Tags/);
 });
 
+test('Settings opens as a screen of the app, and back leads to the list', async (t) => {
+  const page = await boot(t, HERE);
+  page.click({ go: 'settings' });
+  await page.settled();
+  page.press('1', { timeStamp: performance.now() + 5000 });
+  await page.settled();
+  assert.deepEqual([card(page), page.answers], ['', []]); // a phone has no room for the question
+  assert.deepEqual([page.els['app-main'].dataset.v, location.hash], ['settings', '#settings']);
+  assert.ok(page.calls.includes('/api/devices/self'));
+  page.click({ act: 'read' }); // an agent's menu has such buttons too: this one is not its
+  page.click({ go: 'now' });
+  assert.equal(page.els['app-main'].dataset.v, 'now');
+});
+
+test('a reload keeps Settings open', async (t) => {
+  const page = await boot(t, HERE, { questions: 0, hash: '#settings' });
+  await page.settled();
+  assert.match(page.els['settings-body'].innerHTML, /Orchestrator/);
+});
+
+test('a press in Settings is not lost to what is drawn meanwhile', async (t) => {
+  const page = await boot(t, HERE, { questions: 0 });
+  page.click({ go: 'settings' });
+  await page.settled();
+  const body = page.els['settings-body'];
+  page.els['app-main'].on.pointerdown({ target: { closest: (s) => (s.includes('#settings-body') ? {} : null) } });
+  page.state.appState = { ...page.state.appState, version: 'v9.9' };
+  body.on.focusout({}); // the press took the keyboard out of a list
+  await page.settled();
+  assert.doesNotMatch(body.innerHTML, /v9\.9/);
+  window.on.pointerup({});
+  await page.settled();
+  assert.match(body.innerHTML, /v9\.9/);
+});
+
 test('a press whose end never comes does not hold the page: a menu took it, or a few seconds went by', async (t) => {
   for (const end of [() => window.on.contextmenu({}), (page) => page.net.later.findLast(([ms]) => ms === 3000)[1]()]) {
     const page = await inProject(t);

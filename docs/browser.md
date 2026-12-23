@@ -72,6 +72,10 @@ is done. On a wide window the conversation is beside it.
   it. **All projects** has the finished ones and **New project**. Its graph, log
   and settings open on [`/factory`](factory.md). Starting and stopping need a
   paired browser, also on this computer.
+- **Settings**, the sliders at the top: the voice, the orchestrator's model, how
+  much Sheepdog tells you on its own, spaces that stay silent, the update, and
+  unpairing this browser. Keys and other devices are in Setup, which opens only
+  on the computer itself.
 - **Catch up:** updates you missed are one line that opens, and **Catch me up**
   asks for a summary. **Show earlier** brings older words.
 - **Mark this moment**, in the same menu, notes what went wrong for

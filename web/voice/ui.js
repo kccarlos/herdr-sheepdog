@@ -15,7 +15,7 @@ const REDRAW_TICKS = 300; // of 100 ms: "6 min" becomes "7 min"
 
 const decoded = (s) => { try { return decodeURIComponent(s); } catch (_) { return s; } };
 
-export function createUI({ state, approvals, openCard, say, loadOlder, retry, plans, read, act, note, showError, factory }) {
+export function createUI({ state, approvals, openCard, say, loadOlder, retry, plans, read, act, note, showError, factory, settings }) {
   const wide = window.matchMedia?.('(min-width: 720px)') || { matches: false };
   let picked = ''; // the question on the screen stays there until the user turns to another
   let shown = null; // that question, while its options can be pressed
@@ -46,8 +46,9 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry, pl
     if (focus) $(view + '-title').focus();
   }
   function show(to = location.hash.slice(1) || 'now') {
-    view = /^factory(\/|$)/.test(to) ? 'factory' : to.startsWith('agent/') ? 'agent' : to === 'chat' ? to : 'now';
+    view = /^factory(\/|$)/.test(to) ? 'factory' : to.startsWith('agent/') ? 'agent' : /^(chat|settings)$/.test(to) ? to : 'now';
     factory.open(view === 'factory' ? decoded(to.slice(8)) : null);
+    settings.open(view === 'settings');
     agent.open(view === 'agent' ? decoded(to.slice(6)) : '');
     if (aim !== agent.id()) {
       drafts[aim] = $('text-input').value;
@@ -66,6 +67,7 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry, pl
   function questions() {
     if (shown && !openQuestions(state.appState).some((q) => q.id === shown.id)) approvals.settle(shown);
     const all = approvals.cards(state.appState);
+    if (view === 'settings' && !wide.matches) return { all, at: -1 }; // the back button counts them
     const own = ownOf();
     if (own) return { all, at: all.indexOf(all.find((c) => own(c) && c.pending.id === picked) || all.find(own)) };
     return { all, at: Math.max(all.findIndex((c) => c.pending.id === picked), 0) };
@@ -76,6 +78,9 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry, pl
 
   /** The question on the screen, or what changed at another time, has just changed under the finger. */
   const tooSoon = (e, at = seenAt) => e.timeStamp - at < SETTLE_MS;
+
+  /** Whether a finger is on the screen; what changed is drawn when it is up. */
+  const held = () => down && (late = true);
 
   /** Says something to a screen reader, when it is free. */
   function tell(text) {
@@ -151,7 +156,7 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry, pl
 
   /** Draws every screen that changed. */
   function paint() {
-    if (down) return void (late = true);
+    if (held()) return;
     const had = document.activeElement; // hiding it takes the keyboard away at once
     paintCall();
     const app = state.appState;
@@ -183,6 +188,7 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry, pl
       return state.offline && !app ? '' : nowList({ app, host: state.host || undefined, local: !$('settings-link').hidden, asked: all.map((c) => c.pending), last: read.filter((r) => r.k !== 'day').at(-1), others: (wide.matches ? otherQuestions(list.filter((c) => c.phase === 'open')) : '') + (plans()?.rows() || ''), on: agent.id() }) + (plans()?.invite() || '');
     });
     factory.paint();
+    settings.paint();
     if (view === 'agent') agent.paint();
     if (fresh) plans()?.drawn();
     paintLink();
@@ -200,7 +206,7 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry, pl
     $('offline-seen').textContent = state.seenAt ? `What you saw at ${clock(state.seenAt)}:` : '';
     $('rest').classList.toggle('stale', state.offline);
     const n = openQuestions(state.appState).length;
-    for (const id of ['back', 'agent-back', 'factory-back']) {
+    for (const id of ['back', 'agent-back', 'factory-back', 'settings-back']) {
       $(id + '-n').textContent = n || '';
       $(id).setAttribute('aria-label', n ? `Back, ${n === 1 ? '1 question waits' : n + ' questions wait'}` : 'Back');
     }
@@ -260,7 +266,7 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry, pl
     lifting = setTimeout(() => { down = false; if (late) { late = false; paint(); } }, ms);
   }
   $('app-main').addEventListener('pointerdown', (e) => {
-    down = Boolean(e.target.closest('#approvals, #rest, #msgs, #factory-body'));
+    down = Boolean(e.target.closest('#approvals, #rest, #msgs, #factory-body, #settings-body'));
     lift(down ? HELD_MS : LIFT_MS);
   });
   window.addEventListener('click', () => { down = false; }, true);
@@ -298,7 +304,7 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry, pl
     else if (b.dataset.retry) retry(Number(b.dataset.retry));
     else if (b.dataset.say) say(b.dataset.say);
     else if ('older' in b.dataset) earlier(b);
-    else if (agent.pressed(b)) return;
+    else if (view === 'agent' && agent.pressed(b)) return; // the buttons of Settings are its own
     else if (b.dataset.card) openCard(state.items.find((it) => it.id === Number(b.dataset.card)).card);
   });
   show();
@@ -308,5 +314,5 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry, pl
     if ($('text-input').value.trim() === words) $('text-input').value = '';
     paintLink();
   }
-  return { paint, tick, go, cards, tooSoon, tell, agent, drafts: () => Object.entries(drafts).some(([to, words]) => to !== aim && words.trim()) };
+  return { paint, tick, go, cards, tooSoon, tell, held, agent, drafts: () => Object.entries(drafts).some(([to, words]) => to !== aim && words.trim()) };
 }

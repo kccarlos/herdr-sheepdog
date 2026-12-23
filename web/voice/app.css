@@ -35,10 +35,10 @@ svg.i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-widt
 .app[data-v=agent] { grid-template-rows: minmax(min(240px, 100% - 92px), 1fr) minmax(0, auto); }
 .app[data-v=agent] .dock { justify-content: flex-end; }
 .pane { display: none; grid-area: 1 / 1; flex-direction: column; min-width: 0; min-height: 0; }
-.app[data-v=now] .list, .app[data-v=chat] .chat, .app[data-v=agent] .agent, .app[data-v=factory] .factory { display: flex; }
+.app[data-v=now] .list, .app[data-v=chat] .chat, .app[data-v=agent] .agent, .app[data-v=factory] .factory, .app[data-v=settings] .settings { display: flex; }
 .scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-wrap: anywhere; overscroll-behavior: contain; padding: 4px 16px 20px; }
 .top { position: static; flex-wrap: nowrap; gap: 10px; min-height: 60px; padding: 8px 10px 8px 16px; background: none; border: 0; }
-.chat .top, .factory .top { padding-left: 6px; border-bottom: 1px solid var(--line); }
+.chat .top, .factory .top, .settings .top { padding-left: 6px; border-bottom: 1px solid var(--line); }
 .agent .top { padding-left: 6px; }
 .top h1 { display: block; overflow-wrap: anywhere; font-size: min(1.3125rem, 10vw); line-height: 1.2; outline: 0; box-shadow: none; }
 .ib { width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; position: relative; flex: none; color: inherit; }
@@ -252,16 +252,20 @@ details[open] > summary > svg:last-child { transform: rotate(180deg); }
 .ask h2 { color: inherit; font-size: 1.125rem; }
 #factory-out:empty { margin-top: -12px; } /* no gap for nothing */
 .ask label { display: block; margin-bottom: 4px; font-weight: 500; font-size: .875rem; }
-.ask :is(input, select, textarea) { width: 100%; min-height: 46px; padding: 9px 14px; border: 1px solid var(--edge); border-radius: 14px; background: var(--bg); color: inherit; font: inherit; }
+.ask :is(input, select, textarea), .set select { width: 100%; min-height: 46px; padding: 9px 14px; border: 1px solid var(--edge); border-radius: 14px; background: var(--bg); color: inherit; font: inherit; }
 .ask #factory-path { margin-top: 8px; }
 .ask pre { margin: 6px 0; padding: 10px 12px; background: var(--code); border-radius: 10px; font-size: .875rem; white-space: pre-wrap; }
 
+.set { display: block; margin-top: 10px; }
+.set span { display: block; margin-bottom: 4px; }
+.set ~ p { margin-top: 6px; }
+
 @media (min-width: 720px) {
   .app { grid-template-columns: 320px minmax(0, 1fr); }
-  .app .list, .app:not([data-v=agent], [data-v=factory]) .chat { display: flex; }
+  .app .list, .app:not([data-v=agent], [data-v=factory], [data-v=settings]) .chat { display: flex; }
   .list { grid-row: 1 / 3; border-right: 1px solid var(--line); background: color-mix(in srgb, var(--fg) 3%, var(--bg)); }
-  .chat, .agent, .factory, .dock { grid-column: 2; }
-  #factory-body > * { max-width: 46rem; margin-inline: auto; }
+  .chat, .agent, .factory, .settings, .dock { grid-column: 2; }
+  :is(#factory-body, .settings .scroll) > * { max-width: 46rem; margin-inline: auto; }
   .chat .top { padding-left: 20px; }
   #agent-latest > * { max-width: 46rem; }
   .app .dock { padding: 10px 24px 14px; border-top: 1px solid var(--line); }
@@ -281,7 +285,7 @@ details[open] > summary > svg:last-child { transform: rotate(180deg); }
 @container (max-height: 240px) {
   .app:has(#text-input:focus) { grid-template: minmax(0, 1fr) minmax(0, auto) / minmax(0, 1fr); }
   .app:has(#text-input:focus) :is(.top, .tabs, .keys, #agent-trouble, #ask-chat, #call) { display: none; }
-  .app:has(#text-input:focus) :is(.chat, .agent, .factory, .dock) { grid-column: 1; }
+  .app:has(#text-input:focus) :is(.chat, .agent, .factory, .settings, .dock) { grid-column: 1; }
   .app:has(#text-input:focus) .dock { justify-content: flex-end; gap: 0; padding-block: 0; border: 0; overflow: hidden; }
   .app:has(#text-input:focus) .say { flex: 0 1 auto; min-height: 0; flex-wrap: nowrap; }
   .app:has(#text-input:focus) .say > * { min-height: min(52px, 100cqh); max-height: 100cqh; }
