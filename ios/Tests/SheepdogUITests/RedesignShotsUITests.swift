@@ -26,8 +26,10 @@ final class RedesignShotsUITests: UITestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-sheepdogResetState", "-sheepdogAddress", "127.0.0.1:9", "-sheepdogSplashHold"]
         app.launch()
-        XCTAssertTrue(app.descendants(matching: .any)["splash"].waitForExistence(timeout: 10))
-        sleep(1)
+        let splash = app.descendants(matching: .any)["splash"]
+        XCTAssertTrue(splash.waitForExistence(timeout: 10))
+        // One element, so VoiceOver reads the name once.
+        XCTAssertEqual(splash.label, "Sheepdog")        sleep(1)
         shot("splash")
     }
 

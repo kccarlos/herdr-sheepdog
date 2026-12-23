@@ -264,10 +264,12 @@ targets:
             UTTypeConformsTo:
               - public.data
             UTTypeTagSpecification: {}
-        # Brand launch screen: #1B1D22 with the colour logo at 80 pt.
+        # Brand launch screen: #1B1D22 with the colour logo and the wordmark,
+        # drawn as outlines in one picture (no font is bundled). SplashView
+        # shows the same picture in the same place.
         UILaunchScreen:
           UIColorName: LaunchBackground
-          UIImageName: LaunchLogo
+          UIImageName: LaunchLockup
         UIBackgroundModes:
           - audio
         # The voice session's Live Activity (SheepdogWidgets). The app

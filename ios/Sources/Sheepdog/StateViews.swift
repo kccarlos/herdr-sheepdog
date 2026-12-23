@@ -180,27 +180,19 @@ struct MascotCard: View {
     }
 }
 
-/// The splash: the launch screen's logo on `LaunchBackground`, with the
-/// lowercase wordmark under it. The launch screen (Info.plist) shows the
-/// same logo at the same size and place, so the hand-off does not jump;
-/// the wordmark fades in, then the whole splash fades out.
+/// The splash: the launch screen's own picture (`LaunchLockup`, the logo and
+/// the wordmark) in the same place on `LaunchBackground`, so nothing appears
+/// late or jumps when the app takes over; then it fades. The launch screen
+/// (Info.plist) centres the picture on the whole screen, so this ignores the
+/// safe area too.
 struct SplashView: View {
     var body: some View {
-        ZStack {
-            Color("LaunchBackground").ignoresSafeArea()
-            Image(decorative: "LaunchLogo")
-                .overlay(alignment: .bottom) {
-                    Text("sheepdog")
-                        .font(.system(size: 36, weight: .bold, design: .rounded))
-                        .tracking(-0.4)
-                        .foregroundStyle(Theme.cream)
-                        .fixedSize()
-                        .offset(y: 58)
-                }
-        }
-        .accessibilityElement()
-        .accessibilityLabel("Sheepdog")
-        .accessibilityIdentifier("splash")
+        Color("LaunchBackground")
+            .overlay { Image(decorative: "LaunchLockup") }
+            .ignoresSafeArea()
+            .accessibilityElement()
+            .accessibilityLabel("Sheepdog")
+            .accessibilityIdentifier("splash")
     }
 }
 
