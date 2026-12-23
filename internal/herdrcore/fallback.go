@@ -16,7 +16,7 @@ func (b *Backend) screenState(ctx context.Context, address string) (state herdr.
 	if err != nil {
 		return herdr.StateUnknown, false
 	}
-	if _, found := herdr.ParsePrompt(res.Text); found {
+	if _, found := herdr.OpenMenu(res.Text); found {
 		return herdr.StateBlocked, true
 	}
 	return herdr.StateUnknown, true

@@ -64,12 +64,12 @@ var (
 	// reInputLine is an input line, empty or not (Claude Code's has a no-break
 	// space), reMarker one that may stand in a box, reInputBox the closing edge of
 	// OpenCode's input, reEdge a blank line, rule or box edge, reOverlay the title
-	// row of a dialog drawn over the screen ("Goal    esc").
+	// row of a dialog drawn over the screen ("Goal    esc", a sidebar may follow).
 	reInputLine = regexp.MustCompile(`^ ?[›❯>](?:[\s\x{00a0}]|$)`)
 	reMarker    = regexp.MustCompile(`^\s*[│┃]?\s*[›❯>](?:[\s\x{00a0}]|$)`)
 	reInputBox  = regexp.MustCompile(`^\s*╹▀+\s*$`)
 	reEdge      = regexp.MustCompile(`^[\s─━]*$|^\s*[╭╰┌└][─━]`)
-	reOverlay   = regexp.MustCompile(`\S.*\s{3}esc\s*$`)
+	reOverlay   = regexp.MustCompile(`\S.*\s{3}esc(?:\s{3}|\s*$)`)
 	// reEnterFooter is the footer of Codex 0.166's "Folder access" dialog
 	// ("enter continue · esc back"): its digits only move the cursor.
 	reEnterFooter = regexp.MustCompile(`(?i)^\s*enter\s+continue\b`)
@@ -240,22 +240,26 @@ func ParsePrompt(screen string) (Prompt, bool) {
 	return p, true
 }
 
-// OpenMenu is ParsePrompt for a screen about to be typed into. An open menu
-// replaces the agent's input line, so options above an input line are
-// conversation (a list the user sent, a menu the agent quoted).
+// OpenMenu is ParsePrompt for a screen about to be typed into: only a menu
+// that is live counts. From the end of the screen up, a menu's cursor (or
+// omp's box) that comes before any input line is live; one above an input
+// line is conversation (a list the user sent, a menu the agent quoted).
 func OpenMenu(screen string) (Prompt, bool) {
 	p, ok := ParsePrompt(screen)
 	if !ok {
 		return Prompt{}, false
 	}
-	lines := tailLines(screen, promptTailLines)
-	_, _, _, numbered := findOptions(lines)
-	for _, line := range slices.Backward(lines) {
-		// The cursor row comes first: it can look like an input line.
-		if m := reOption.FindStringSubmatch(line); m != nil && m[1] != "" || !numbered && reCursorRow.MatchString(line) {
-			break
-		}
-		if reInputLine.MatchString(line) {
+	lines := edged(screen)
+	lines = lines[max(0, len(lines)-promptTailLines-2):]
+	_, _, _, dialog := findCursorMenu(lines)
+	for i := len(lines) - 2; i > 0; i-- {
+		m := reOption.FindStringSubmatch(lines[i])
+		switch {
+		case isInput(lines, i):
+			return Prompt{}, false
+		case m != nil && m[1] != "", dialog && reCursorRow.MatchString(lines[i]), reOmpAskTop.MatchString(lines[i]):
+			return p, true
+		case reInputLine.MatchString(lines[i]):
 			return Prompt{}, false
 		}
 	}
@@ -263,22 +267,33 @@ func OpenMenu(screen string) (Prompt, bool) {
 }
 
 // TakesText reports whether the screen shows an agent's input line near its
-// end, for an agent whose state is not known. It goes by structure: a menu row
-// has another row beside it, and a dialog replaces the input or lies over it.
+// end and no dialog, for an agent whose state is not known.
 func TakesText(screen string) bool {
-	lines := strings.Split("\n"+strings.TrimRight(screen, " \t\r\n")+"\n", "\n")
-	lines = lines[max(0, len(lines)-promptTailLines):]
+	lines := edged(screen)
 	if _, open := OpenMenu(screen); open || slices.ContainsFunc(lines, reOverlay.MatchString) {
 		return false
 	}
 	for i := max(1, len(lines)-inputTailLines); i < len(lines)-1; i++ {
-		above, line, below := lines[i-1], lines[i], lines[i+1]
-		empty := strings.TrimSpace(line) == "" && strings.Contains(above, "──") && strings.Contains(below, "──") // pi's
-		if reInputBox.MatchString(line) || reEdge.MatchString(above) && reEdge.MatchString(below) && (empty || reMarker.MatchString(line)) {
+		if isInput(lines, i) {
 			return true
 		}
 	}
 	return false
+}
+
+// edged is the screen's lines without the blank end, between two blank ones.
+func edged(screen string) []string {
+	return strings.Split("\n"+strings.TrimRight(screen, " \t\r\n")+"\n", "\n")
+}
+
+// isInput reports whether line i is an agent's input line by its structure:
+// the closing edge of OpenCode's input, or a marked line (or pi's empty one)
+// between two edges. A menu row has another row beside it or a number.
+func isInput(lines []string, i int) bool {
+	above, line, below := lines[i-1], lines[i], lines[i+1]
+	empty := strings.TrimSpace(line) == "" && strings.Contains(above, "──") && strings.Contains(below, "──")
+	return reInputBox.MatchString(line) || reEdge.MatchString(above) && reEdge.MatchString(below) &&
+		(empty || reMarker.MatchString(line) && !reOption.MatchString(line))
 }
 
 // parseOmpAsk reads omp's (oh-my-pi) Ask form when it is the last box on the

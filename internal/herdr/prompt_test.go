@@ -671,3 +671,35 @@ func TestTakesText(t *testing.T) {
 		}
 	}
 }
+
+// The made- screens are edits of the captures beside them or written by
+// hand, not captures. live: a menu is open; takes: words may go in with the
+// state unknown. A live menu under an old list, and an input under one, need
+// the opposite answer.
+func TestListsAndDialogs(t *testing.T) {
+	for _, c := range []struct {
+		name        string
+		live, takes bool
+	}{
+		{"claude-list-then-dialog", true, false},
+		{"agy-list-then-dialog", true, false},
+		{"opencode-dialog-sidebar", false, false},
+		{"opencode-dialog-tall", false, false},
+		{"claude-chat-row", false, false},
+		{"grok-list-idle", false, true},
+		{"gemini-list-idle", false, true},
+		{"pi-quotes-menu", false, true},
+		{"opencode-quotes-menu", false, true},
+	} {
+		s := screen(t, "made-"+c.name+".screen.txt")
+		if _, live := herdr.OpenMenu(s); live != c.live {
+			t.Errorf("%s: open menu = %v, want %v", c.name, live, c.live)
+		}
+		if takes := herdr.TakesText(s); takes != c.takes {
+			t.Errorf("%s: takes text = %v, want %v", c.name, takes, c.takes)
+		}
+	}
+	if _, live := herdr.OpenMenu("❯ pick a colour\n\n" + screen(t, "omp-single-select-120.screen.txt")); !live {
+		t.Error("omp's question under the user's own words: not open")
+	}
+}

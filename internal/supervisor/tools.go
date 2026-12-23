@@ -217,11 +217,13 @@ func (s *Supervisor) mentionedIn(spoken string) {
 // under the cursor.
 func (s *Supervisor) sendInstruction(ctx context.Context, row state.Agent, text, echo string) (voice.ToolResult, error) {
 	alias := aliasOr(state.Say(row))
-	if res, err, blocked := s.menuOnScreen(ctx, row); blocked {
-		return res, err
-	}
+	// Looked at with the pane lock held: another send can hold it for 30 s.
 	ps := s.paneSend(row.PaneID)
 	ps.Lock()
+	if res, err, blocked := s.menuOnScreen(ctx, row); blocked {
+		ps.Unlock()
+		return res, err
+	}
 	if err := s.checkTypedInput(ctx, row.PaneID); err != nil {
 		ps.Unlock()
 		return voice.ToolResult{Spoken: "The terminal may have text being typed. Finish or clear it before sending; nothing was sent.", Scheduling: voice.UrgencyInterrupt}, err

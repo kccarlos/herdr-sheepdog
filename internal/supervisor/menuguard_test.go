@@ -304,3 +304,45 @@ func TestUnknownStateNeedsAnInputLine(t *testing.T) {
 		})
 	}
 }
+
+// Unsent words in the terminal are seen under an old numbered list too: the
+// list is not an open menu, which would end the check.
+func TestTypedInputSeenUnderAList(t *testing.T) {
+	h := twoAgents(t)
+	h.srv.SetScreen("w5:p1", "❯ 1. Fix the login test\n  2. Update the docs\n\n⏺ Done.\n\n────────\n❯ \x1b[0munfinished words\n────────")
+	if _, err := h.sup.WindowPrompt(context.Background(), "w5:p1", "run tests"); !errors.Is(err, ErrTerminalTyping) {
+		t.Errorf("err = %v, want ErrTerminalTyping", err)
+	}
+	if got := h.promptRequests(); len(got) != 0 {
+		t.Errorf("agent.prompt = %v, want nothing typed", got)
+	}
+}
+
+// Another send can hold the pane for as long as somebody types there: the
+// voice looks at the screen after that wait, not before it.
+func TestInstructionLooksAfterWaitingForThePane(t *testing.T) {
+	h := twoAgents(t)
+	h.srv.SetScreen("w5:p1", fixture(t, "claude-idle.screen.txt"))
+	looked := make(chan struct{}, 8)
+	h.sup.herdr = &interceptHerdr{Herdr: h.sup.herdr, onRead: func(context.Context, string, herdr.ReadSource, int) (herdr.ReadResult, error) {
+		looked <- struct{}{}
+		return herdr.ReadResult{Text: fixture(t, "claude-permission-prompt.screen.txt")}, nil
+	}}
+	ps := h.sup.paneSend("w5:p1")
+	ps.Lock()
+	row, _ := h.store.Get("w5:p1")
+	done := make(chan error, 1)
+	go func() {
+		_, err := h.sup.sendInstruction(context.Background(), row, "run tests", "")
+		done <- err
+	}()
+	select {
+	case <-looked:
+		t.Error("looked at the screen while another send held the pane")
+	case <-time.After(100 * time.Millisecond):
+	}
+	ps.Unlock()
+	if err := <-done; !errors.Is(err, ErrMenuOnScreen) {
+		t.Errorf("err = %v, want ErrMenuOnScreen", err)
+	}
+}

@@ -1,0 +1,9 @@
+❯ 1. Fix the login test
+  2. Update the docs
+
+⏺ Working.
+
+ ❯ No, exit
+   Yes, I trust this folder
+
+ Enter to confirm · Esc to cancel

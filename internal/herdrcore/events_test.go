@@ -201,3 +201,15 @@ func TestSubscribeFleetIncludesRemoteTerminals(t *testing.T) {
 		t.Fatalf("finished event = %+v, want FleetPaneExited for m~t1", ev)
 	}
 }
+
+// A numbered list the user sent is not a question of an agent that has not
+// reported its state.
+func TestScreenFallbackListIsNotBlocked(t *testing.T) {
+	b, srv := newBackend(t)
+	srv.Add(liveTerminal("t1", "codex"))
+	srv.SetScreen("t1", "› 1. Fix the login test\n  2. Update the docs\n\n• Done.\n\n› Ask Codex to do anything\n\n  gpt-5.6-luna max")
+	info, err := b.GetAgent(testContext(t), "t1")
+	if err != nil || info.Status != herdr.StateUnknown {
+		t.Fatalf("status = %q, %v, want unknown", info.Status, err)
+	}
+}
