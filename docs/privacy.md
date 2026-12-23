@@ -186,8 +186,8 @@ sends nothing.
 ## AI personal assistants
 
 An AI personal assistant, such as Claude Duet or Claude on the web, reaches your
-computer through a gateway on Cloudflare. The project runs one; you can run
-[your own](gateway.md). Your computer opens a link to it only while you
+computer through a gateway on Cloudflare. The Sheepdog project operates the
+shared one; you can run [your own](gateway.md). Your computer opens a link to it only while you
 connect an AI personal assistant or have one connected.
 
 **Unlike the push relay, the gateway can read what passes through it:** what
@@ -208,7 +208,8 @@ If the gateway is down when you disconnect, your computer refuses it
 at once, and the gateway deletes the records when it answers again. Its log
 holds the kind of request, the result and, for a failed sign-in, a fixed reason:
 no name, id or address. It uses your IP address to limit tries and does not
-store it. What the AI personal assistant keeps is up to its company and your account
+store it. Cloudflare, which runs the gateway's servers, can see the IP addresses that
+call it and the web addresses they ask for, which hold your computer's id. What the AI personal assistant keeps is up to its company and your account
 there.
 
 ## Delete your data

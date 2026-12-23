@@ -22,7 +22,8 @@ You can use both.
 
 On the computer, run `sheepdog setup`. Next to **AI personal assistants**, press
 **Show**, choose yours and press **Continue**. Open the sign-in page in the browser
-where you use it. The link works once, for 15 minutes.
+where you are signed in to your AI personal assistant. The link works once, for 15
+minutes.
 
 The names below are what we saw on December 22, 2026.
 
@@ -62,7 +63,8 @@ In our test Grok did not ask before it sent a plan. The plan still waits for you
 4. A sign-in page opens. Check that it names your computer, then press **Allow**.
 5. When you first ask about your agents, Muse asks to share information with the
    gateway's site. Press **Always allow this site**, or it asks for each request.
-   This covers every address on the site's domain.
+   This covers every address on the site's domain. Muse can then also check on your
+   agents later by itself, if you ask it to.
 
 Each computer is a connector of its own.
 
@@ -111,7 +113,7 @@ it only there leaves it in Sheepdog's list.
 | "Your computer did not answer" | Ask again. After a plan, look in Sheepdog first: it may have arrived |
 | "Too many questions in a short time" | Wait a minute |
 | No popup opens | Allow popups for that website in your browser, then connect again there |
-| "This sign-in was not started in this browser" | Start again, and open the link in the browser where you use the AI personal assistant |
+| "This sign-in was not started in this browser" | Start again, and open the link in the browser where you are signed in to your AI personal assistant |
 | "This link has ended" or "No sign-in is open" | Start again on the setup page for a new link |
 | It is connected, but does not use Sheepdog | Name it in a new chat: "Use Sheepdog: how are my herdr agents doing?" |
 | "Check the Client ID" | Connect again in Muse and type `sheepdog` as the **Client ID** |
