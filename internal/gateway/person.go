@@ -49,27 +49,14 @@ func (l *Link) joinsLocked(assistant string) bool {
 	return true
 }
 
-// noteRequest notes how the open request stands.
-func (l *Link) noteRequest(w waits) {
+// noteRequest notes how the open request ended, in the gateway's word.
+func (l *Link) noteRequest(ended string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if l.liveLocked() == nil {
-		return
-	}
-	r := *l.book.Request
-	if !w.Waiting {
-		r.WaitingSince = time.Time{}
-	} else if r.WaitingSince.IsZero() {
-		r.WaitingSince = l.now().wall
-	}
-	if aWord.MatchString(w.Ended) {
-		r.Ended = w.Ended
-	}
-	if r == *l.book.Request {
-		return
-	}
-	l.book.Request = &r
-	if l.noted++; l.noted < 50 { // more changes than a sign-in has: the gateway only makes us write
+	if r := l.liveLocked(); r != nil && r.Ended != ended && aWord.MatchString(ended) {
+		now := *r // a copy: State has given the old one away
+		now.Ended = ended
+		l.book.Request = &now
 		_ = l.saveLocked()
 	}
 }
@@ -93,21 +80,6 @@ func (l *Link) Open(ctx context.Context, assistant string) (string, error) {
 	}
 	f, err := l.ask(ctx, assistant, msg{"do": "open", "assistant": assistant, "computer": shortName(l.c.Computer)})
 	return f.Link, err
-}
-
-// Numbers lets a sign-in from another browser show a number. False: no sign-in is open.
-func (l *Link) Numbers(ctx context.Context) (bool, error) {
-	f, err := l.ask(ctx, "", msg{"do": "numbers"})
-	return f.Done, err
-}
-
-// Number passes on what the person typed. The answer is allowed, wrong, ended, nothing waits or empty.
-func (l *Link) Number(ctx context.Context, number string) (string, error) {
-	f, err := l.ask(ctx, "", msg{"do": "number", "number": number})
-	if f.Result == "allowed" {
-		l.noteRequest(waits{})
-	}
-	return f.Result, err
 }
 
 // ask is a question to the gateway. The one that opens a request names its assistant.
@@ -200,7 +172,7 @@ func (l *Link) replied(f frame) {
 	delete(l.asks, f.ID)
 	if a.opens != "" && f.Error == "" {
 		if strings.HasPrefix(f.Link, "https://"+l.host+"/start/"+l.key.id+"/") {
-			l.opened, l.noted = l.now(), 0
+			l.opened = l.now()
 			l.book.Request = &Request{Assistant: a.opens, OpenedAt: l.opened.wall}
 			_ = l.saveLocked()
 		} else {

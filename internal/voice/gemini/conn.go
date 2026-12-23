@@ -40,6 +40,14 @@ func newSDKDialer(vertex *Vertex) *sdkDialer {
 	return &sdkDialer{vertex: vertex, clients: map[string]*genai.Client{}}
 }
 
+// The API version each service serves the Live socket under. Always sent:
+// the SDK's default for AI Studio became v1 in 1.79, which answers 404 to
+// the Live handshake, and GOOGLE_GENAI_API_VERSION can change it too.
+const (
+	aiStudioLiveVersion = "v1beta"
+	vertexLiveVersion   = "v1beta1"
+)
+
 // clientConfig is the genai client configuration for one key.
 //
 // On Vertex (spike 2026-09-29, dev/eval/reports/2026-09-29-vertex-live-spike.md)
@@ -52,7 +60,7 @@ func newSDKDialer(vertex *Vertex) *sdkDialer {
 // the Live models, and it does not put the key on the Vertex socket.
 func (d *sdkDialer) clientConfig(apiKey string) *genai.ClientConfig {
 	if d.vertex == nil {
-		return &genai.ClientConfig{APIKey: apiKey, Backend: genai.BackendGeminiAPI, HTTPOptions: genai.HTTPOptions{BaseURL: d.baseURL}}
+		return &genai.ClientConfig{APIKey: apiKey, Backend: genai.BackendGeminiAPI, HTTPOptions: genai.HTTPOptions{BaseURL: d.baseURL, APIVersion: aiStudioLiveVersion}}
 	}
 	base := d.baseURL
 	if base == "" {
@@ -64,8 +72,9 @@ func (d *sdkDialer) clientConfig(apiKey string) *genai.ClientConfig {
 		Project:  d.vertex.Project,
 		Location: d.vertex.Location,
 		HTTPOptions: genai.HTTPOptions{
-			BaseURL: base,
-			Headers: http.Header{"X-Goog-Api-Key": []string{apiKey}},
+			BaseURL:    base,
+			APIVersion: vertexLiveVersion,
+			Headers:    http.Header{"X-Goog-Api-Key": []string{apiKey}},
 		},
 	}
 }

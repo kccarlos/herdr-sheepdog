@@ -97,6 +97,31 @@ func TestGenaiModelListModels(t *testing.T) {
 	}
 }
 
+// The orchestrator's own client lists and calls models on v1beta, whatever
+// the SDK's default is: Google's v1 list has no preview models.
+func TestGenaiModelUsesV1beta(t *testing.T) {
+	var paths []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		paths = append(paths, r.URL.Path)
+		_, _ = w.Write([]byte("{}"))
+	}))
+	defer srv.Close()
+	t.Setenv("GOOGLE_GEMINI_BASE_URL", srv.URL)
+	m, err := NewGenaiModel("k1", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.ListModels(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.Generate(context.Background(), "gemini-x", genai.Text("hi"), nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(paths, " "); got != "/v1beta/models /v1beta/models/gemini-x:generateContent" {
+		t.Errorf("paths = %s", got)
+	}
+}
+
 // TestGenaiModelListModelsLive fetches the real catalog once when
 // SHEEPDOG_LIVE_CATALOG=1 and a key is set (the model list is a free
 // call; it is still one request, so it is opt-in).
