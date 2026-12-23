@@ -540,7 +540,7 @@ test('Assistants: consent, link, connected, and Disconnect; a refresh changes no
   list();
   state.boot += '+';
   await refresh();
-  assert.deepEqual([hidden('claude-web'), hidden('claude-code'), els['assistants-show'].textContent, els['assistants-what'].textContent], [false, false, 'Show', 'Add Sheepdog to Claude Duet or Claude. It can check on your herdr agents, and hand over the ideas you work out together.']);
+  assert.deepEqual([hidden('claude-web'), hidden('claude-code'), els['assistants-show'].textContent, els['assistants-what'].textContent], [false, false, 'Show', 'Add Sheepdog to Claude.ai or Claude Duet. It can check on your herdr agents, and hand over the ideas you work out together.']);
   await press('assistants-show');
   assert.deepEqual([steps(), els['assistants-host'].textContent, opened(), els['cc-box'].open, hidden('assistants-pick'), hidden('assistants-choice-grok')], ['ask', 'gateway.test', 0, false, true, true], 'nothing opens before the consent');
   assert.match(els['claude-web'].html, /The gateway reads it in passing and stores no questions, answers or plans; its code is open source\./);
@@ -611,7 +611,7 @@ test('Assistants: with more than one offered the person chooses first; each has 
   state.boot += '+';
   await refresh();
   if (hidden('assistants-body')) await press('assistants-show');
-  assert.match(els['assistants-what'].textContent, /^Add Sheepdog to Claude Duet, Grok Bot or Meta Muse\./);
+  assert.match(els['assistants-what'].textContent, /^Add Sheepdog to Claude\.ai or Claude Duet, Grok or Grok Bot, or Meta Muse\./);
   list(undefined, 'claude');
   await refresh();
   assert.deepEqual([steps(), els['assistants-what'].textContent, els['assistants-again'].textContent, hidden('assistants-item-grok')], ['on', '', 'Connect another', true]);
@@ -627,7 +627,7 @@ test('Assistants: with more than one offered the person chooses first; each has 
   assert.deepEqual([hidden('assistants-replaces'), words()], [false, 'Claude']);
   await choose('muse');
   await refresh();
-  assert.equal(words(), 'Muse', 'a refresh changes the choice');
+  assert.equal(words(), 'Meta Muse', 'a refresh changes the choice');
   await choose('grok');
   assert.match(els['assistants-plan'].textContent, /Premium/);
   list({ assistant: 'grok', opened_at: 'now' }, 'claude');
@@ -640,7 +640,7 @@ test('Assistants: with more than one offered the person chooses first; each has 
   await refresh();
   assert.deepEqual([steps(), els['assistants-line'].textContent, hidden('assistants-item-grok'), hidden('assistants-item-muse')], ['on', '✓ Claude, Grok', false, true]);
   await press('assistants-again');
-  assert.equal(words(), 'Muse', 'the last choice stays after it connected');
+  assert.equal(words(), 'Meta Muse', 'the last choice stays after it connected');
   list(undefined, 'grok', 'claude', 'muse');
   await press('assistants-show');
   await press('assistants-show');
@@ -654,13 +654,13 @@ test('Assistants: with more than one offered the person chooses first; each has 
   assert.deepEqual([steps(), els['assistants-msg'].textContent, focused, asked.filter((p) => /assistants\/\w+1$/.test(p)).at(-1)], ['on', 'Disconnected.', 'assistants-copy', '/api/assistants/grok1']);
 });
 
-test('Assistants: ChatGPT Dots gets an address to copy, Gemini a link that fills its form, each with its own steps', async () => {
+test('Assistants: ChatGPT gets an address to copy, Gemini a link that fills its form, each with its own steps', async () => {
   const { mountAssistants } = await import('../static/assistants.js');
   const saved = { ...els }, el = new El('div');
   const state = { computer: 'Studio', host: 'g.test', offers: ['chatgpt', 'gemini'], connections: [] };
   const flow = mountAssistants(el, { fetch: async (path) => ({ status: 200, json: async () => (path.endsWith('/open') ? { link: 'https://g.test/start/k/two' } : state) }) });
   await flow.load();
-  assert.match(flow.row().what, /^Add Sheepdog to ChatGPT Dots or Gemini\./);
+  assert.match(flow.row().what, /^Add Sheepdog to ChatGPT or OpenAI Dots, or Gemini\./);
   for (const [id, app] of [['chatgpt', true], ['gemini', false]]) {
     state.request = { assistant: id, opened_at: id };
     flow.reset();
@@ -695,7 +695,7 @@ test('Assistants: once connected, the plan to try names a folder of this compute
   };
   assert.match(await idea({ spaces: [{ path: '/w/notes-app' }] }), /an idea for notes-app\./);
   assert.match(await idea({ spaces: [], folders: [] }), /an idea for my project\./);
-  assert.equal(els['assistants-first'].textContent, 'Claude Duet');
+  assert.equal(els['assistants-first'].textContent, 'Claude');
   Object.assign(els, saved);
 });
 

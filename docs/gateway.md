@@ -11,7 +11,7 @@ passes through your account at Cloudflare instead of ours.
 ## What you need
 
 - A Cloudflare account. The free plan was enough for our tests: one person, with
-  Claude Duet, Claude, Grok, Meta Muse, ChatGPT and Gemini, on December 22 and 23, 2026.
+  Claude, Claude Duet, ChatGPT, Grok, Gemini and Meta Muse, on December 22 and 23, 2026.
   We have not tried more.
 - `git`, and Node.js 22 or later.
 

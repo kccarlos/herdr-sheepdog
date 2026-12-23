@@ -46,8 +46,8 @@ VARIANTS = MACHINES + ["lost", "factory"]  # the pages a "key.<page>" string may
 # Until tested is True the name is quiet and says "soon": to announce one, change only its flag here. The icon is a file in site/static/img/marks;
 # "" shows the name alone, everywhere on the page. Some owners ask for approval: see README.txt there.
 WORKS = [
-    ("wk_idea", [("Claude Duet", True, "claude-duet.png"), ("Grok Bot", True, "GrokBot_Mark_Black.svg"),
-                 ("Meta Muse", True, "muse-color.svg"), ("ChatGPT Dots", True, "chatgpt-dots.png"), ("Gemini", True, "gemini-platform.png")]),
+    ("wk_idea", [("Claude Duet", True, "claude-duet.png"), ("OpenAI Dots", True, "chatgpt-dots.png"), ("Grok Bot", True, "GrokBot_Mark_Black.svg"),
+                 ("Gemini", True, "gemini-platform.png"), ("Meta Muse", True, "muse-color.svg")]),
     ("wk_build", [("Claude Code", True, "claudecode-color.svg"), ("Codex", True, "codex.png"), ("Antigravity CLI", True, "antigravity-color.svg"),
                   ("Pi", True, "pi-mono.svg"), ("Grok Build", True, "GrokBuild_Mark_Black.svg"), ("OpenCode", True, "opencode-mono.svg")]),
     ("wk_key", [("Google AI Studio", True, "google-ai-studio.png"), ("Gemini platform (Vertex AI)", True, "gemini-platform.png"), ("OpenAI", True, "openai-mono.svg"),
