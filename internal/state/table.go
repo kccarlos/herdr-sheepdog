@@ -1,6 +1,7 @@
 package state
 
 import (
+	"cmp"
 	"maps"
 	"time"
 
@@ -294,6 +295,20 @@ type PendingAction struct {
 	Promoted bool     `json:"promoted,omitempty"`
 }
 
+// Num is the number option i is picked by: the digit on the screen where
+// there is one (Option.Number), else its place in the list.
+func (p PendingAction) Num(i int) int { return cmp.Or(p.Options[i].Number, i+1) }
+
+// At is the place of the option picked by n, or -1.
+func (p PendingAction) At(n int) int {
+	for i := range p.Options {
+		if p.Num(i) == n {
+			return i
+		}
+	}
+	return -1
+}
+
 type FactoryAsk struct {
 	Project     string `json:"project"`
 	Task        string `json:"task,omitempty"`
@@ -313,6 +328,9 @@ type Option struct {
 	// stays in the option set the rail accepts, but the phone card, the
 	// push buttons and the yes/no and by-number mapping never offer it.
 	Meta bool `json:"meta,omitempty"`
+	// Number is the digit on the screen that picks the option, where the
+	// digits skip (herdr.Prompt.ByNumber); 0: its place in the list does.
+	Number int `json:"number,omitempty"`
 	// Description is the text the prompt draws under the label
 	// (herdr.Option.Description); the phone card shows it, nothing reads
 	// it aloud.

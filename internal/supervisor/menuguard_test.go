@@ -421,3 +421,39 @@ func TestShellLineIsNoInputLine(t *testing.T) {
 		t.Error("not ready at OpenCode's own input line")
 	}
 }
+
+// Grok Build's digits skip (1 3 4 5): the card, the voice and the window's key
+// bar all pick by the digit on its screen, never by the place in the list.
+func TestGrokOptionsArePickedByTheirDigit(t *testing.T) {
+	h := newHarness(t)
+	h.addAgent("w5:p1", "auth", "grok", herdr.StateWorking)
+	h.block("w5:p1", "grok-permission.screen.txt")
+	p, ok := h.store.Pending()
+	if !ok {
+		t.Fatal("no question")
+	}
+	var shown []int
+	for _, o := range PendingOptions(p) {
+		shown = append(shown, o.Index)
+	}
+	if !slices.Equal(shown, []int{1, 3, 4, 5}) {
+		t.Errorf("card numbers = %v", shown)
+	}
+	if keys, _, err := mapAnswer(p, "option 3"); err != nil || !slices.Equal(keys, []string{"3"}) {
+		t.Errorf("option 3 = %v, %v", keys, err)
+	}
+	for _, said := range []string{"option 2", "the third one"} {
+		if keys, _, err := mapAnswer(p, said); err == nil {
+			t.Errorf("%q pressed %v", said, keys)
+		}
+	}
+	if _, n, ok := h.sup.windowAnswer("w5:p1", []string{"2"}); ok {
+		t.Errorf("key 2, which no row has, answers option %d", n)
+	}
+	if _, err := h.sup.AnswerTap(context.Background(), p.ID, 4); err != nil {
+		t.Fatal(err)
+	}
+	if got := h.sendKeysRequests(); len(got) != 1 || got[0] != [2]string{"w5:p1", "4"} {
+		t.Errorf("tap on 4 sent %v", got)
+	}
+}

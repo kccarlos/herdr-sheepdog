@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -674,21 +675,28 @@ func TestTakesText(t *testing.T) {
 }
 
 // Grok Build's screens, captured from 2.0.25: its permission box (also beside
-// its list of sessions, and scrolled in 24 rows) gives the command and the
-// true options with their digits, its question about a new folder two letters.
-// While feedback is typed in the reject row a digit is text: no options then.
+// its list of sessions, scrolled in 24 rows, and with a wrapped command
+// expanded) gives the command as shown and the true options with their digits,
+// its question about a new folder two letters and the folder. Whatever is not
+// all understood is a question without options.
 func TestParseGrokAsk(t *testing.T) {
+	wrapped := "printf 'exit 0\\n' > .git/hooks/post-commit-scratch-hook-with-a-very-long-file-name-for-the-wrapping-test.sample && " +
+		"printf 'exit 0\\n' > .git/hooks/post-merge-scratch-hook-with-a-very-long-file-name-for-the-wrapping-test.sample"
 	for name, c := range map[string]struct{ question, command, keys, yes, no string }{
 		"grok-permission":          {"Remove u3.txt as requested", "rm u3.txt", "1 3 4 5", "3", "4"},
 		"grok-permission-sidebar":  {"Remove hello.txt from workspace", "rm hello.txt", "1 3 4 5", "3", "4"},
-		"grok-permission-scrolled": {"Remove u1.txt and u2.txt files", "rm u1.txt\nrm u2.txt", "2 3 4", "2", "3"},
-		"grok-trust":               {"Do you trust the contents of this directory?", "", "y n", "y", "n"},
+		"grok-permission-scrolled": {"Remove u1.txt and u2.txt files", "rm u1.txt\n\nrm u2.txt", "2 3 4", "2", "3"},
+		"grok-permission-wrapped":  {"Create two scratch hook sample files", wrapped, "2 3 4", "2", "3"},
+		"grok-trust":               {"Do you trust the contents of /Users/demo/Documents/demo?", "", "y n", "y", "n"},
 	} {
 		s := screen(t, name+".screen.txt")
 		p, ok := herdr.OpenMenu(s)
 		var keys []string
 		for _, o := range p.Options {
 			keys = append(keys, o.Keys...)
+			if p.ByNumber && strconv.Itoa(o.Number) != o.Keys[0] {
+				t.Errorf("%s: number %d for key %v", name, o.Number, o.Keys)
+			}
 		}
 		if got := strings.Join(keys, " "); !ok || got != c.keys || p.Question != c.question || p.Command != c.command {
 			t.Errorf("%s: open %v, keys %q, question %q, command %q", name, ok, got, p.Question, p.Command)
@@ -697,19 +705,32 @@ func TestParseGrokAsk(t *testing.T) {
 			t.Errorf("%s: yes %v, no %v", name, p.YesKeys, p.NoKeys)
 		}
 	}
-	box := screen(t, "grok-permission.screen.txt")
-	// Not whole on the screen, or a digit is text: still a question, no options.
+	box, trust := screen(t, "grok-permission.screen.txt"), screen(t, "grok-trust.screen.txt")
+	edit := func(s, old, to string) string {
+		if !strings.Contains(s, old) {
+			t.Fatalf("the capture has no %q", old)
+		}
+		return strings.Replace(s, old, to, 1)
+	}
 	for name, s := range map[string]string{
-		"long command":         screen(t, "grok-permission-long.screen.txt"),
-		"last row clipped":     strings.Replace(box, "│ rm u3.txt", "│ rm u3…", 1),
-		"top scrolled off":     box[strings.Index(box, "  ┃  │ rm"):],
-		"pattern editor":       strings.Replace(box, "  ┃  e edit pattern", "  ┃  ❯ rm *", 1),
-		"no option selected":   strings.Replace(box, "3 (●)", "3 (○)", 1),
-		"no row to refuse":     strings.Replace(box, "No, reject", "Reject", 1),
-		"feedback being typed": strings.Replace(strings.Replace(box, "3 (●)", "3 (○)", 1), "4 (○) No, reject (type to add feedback)", "4 (●) ❯ use trash", 1),
+		"collapsed command":     screen(t, "grok-permission-long.screen.txt"),
+		"collapsed wrap":        screen(t, "grok-permission-wrapped-collapsed.screen.txt"),
+		"a write, no command":   screen(t, "grok-allow-write.screen.txt"),
+		"command cut":           edit(box, "│ rm u3.txt", "│ rm u3…"),
+		"label cut":             edit(box, "Never allow: rm u3.txt", "Never allow: rm u…"),
+		"row of another kind":   edit(box, "  ┃  e edit pattern", "  ┃  and three more files"),
+		"wrapped no row":        edit(box, "feedback)\n", "\n  ┃  feedback)\n"),
+		"yes row scrolled off":  edit(box, "  ┃  3 (●) Yes, proceed\n", ""),
+		"no row to refuse":      edit(box, "No, reject", "Reject"),
+		"top scrolled off":      box[strings.Index(box, "  ┃  │ rm"):],
+		"pattern editor":        edit(box, "  ┃  e edit pattern", "  ┃  ❯ rm *"),
+		"no option selected":    edit(box, "3 (●)", "3 (○)"),
+		"feedback being typed":  edit(edit(box, "3 (●)", "3 (○)"), "4 (○) No, reject (type to add feedback)", "4 (●) ❯ use trash"),
+		"trust without folder":  edit(trust, "/Users/demo/Documents/demo", ""),
+		"trust, folder cut off": edit(trust, "/Users/demo/Documents/demo", "/Users/demo/Docu…"),
 	} {
-		if _, ok := herdr.ParsePrompt(s); ok || !herdr.BoxAsks(s) {
-			t.Errorf("%s: options = %v, asks = %v; want a question without options", name, ok, herdr.BoxAsks(s))
+		if p, ok := herdr.ParsePrompt(s); ok || !herdr.BoxAsks(s) {
+			t.Errorf("%s: options = %+v, asks = %v; want a question without options", name, p.Options, herdr.BoxAsks(s))
 		}
 	}
 	if p, ok := herdr.ParsePrompt(box + "  ╭────────╮\n  │ ❯      │\n  ╰────────╯\n"); ok {
