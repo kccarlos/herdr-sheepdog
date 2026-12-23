@@ -56,10 +56,15 @@ open agent or project is a third column, with the field under it.
   needs a paired browser, also on this computer. An agent under **Needs you**
   waits for something only its terminal can answer: tap it and use the keys.
 - **Open an agent:** tap it. **Latest** has its task, its last words and the
-  files changed in its folder. **Terminal** is a picture that is read again every
+  files changed in its project. **Terminal** is a picture that is read again every
   two seconds, with keys under it; they are off while it cannot be read. With
   herdr-core it has no colours. What you type goes to that agent. The menu pins,
   renames, stops or closes it.
+- **See what an agent changed:** **Changes** lists the files that are not
+  committed in the whole repository its folder is in, also those another agent
+  changed. Press one to see its lines. **Files** has everything in that folder, with a search by name; it
+  shows text, Markdown and pictures. You can only read here. Files that may hold
+  secrets, such as `.env`, are counted but not shown.
 - **Start a plan** that [Claude Code or your AI personal assistant](commands.md#hand-over-a-plan)
   handed over: open it under **A plan for you**, read it, pick how to run it and
   press **Start**, or **Decline**. A browser on this computer must be paired for

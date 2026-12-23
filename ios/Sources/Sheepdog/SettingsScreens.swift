@@ -104,10 +104,10 @@ struct DaemonSettingsView: View {
                     .foregroundStyle(Theme.muted)
                     .textSelection(.enabled)
                     .accessibilityIdentifier("settings.address")
-                Text("Paired \(computer.pairedAt.formatted(date: .abbreviated, time: .omitted)) · cert \(computer.shortPin)")
+                Text("Paired \(computer.pairedAt.appFormatted(date: .abbreviated, time: .omitted)) · cert \(computer.shortPin)")
                     .font(.caption)
                     .foregroundStyle(Theme.muted)
-                    .accessibilityLabel("Paired \(computer.pairedAt.formatted(date: .long, time: .omitted)). Certificate \(computer.shortPin)")
+                    .accessibilityLabel("Paired \(computer.pairedAt.appFormatted(date: .long, time: .omitted)). Certificate \(computer.shortPin)")
                     .accessibilityIdentifier("settings.pairedLine")
             }
             .padding(.vertical, 4)

@@ -103,7 +103,11 @@ generates at the phone's first registration and answers (base64) in
 every `POST /api/push/register` response, over the same authenticated
 connection as the rest of `/api` (it is as private as the device's key). The
 app keeps it where its Notification Service Extension can read it (the
-shared app-group keychain). It lives in `push_devices.json` (mode 600)
+shared app-group keychain), with a copy in a file of the App Group's
+container for the Live Activity, whose extension could not read the keychain
+([app-architecture.md](app-architecture.md#notifications-and-the-live-activity)): same
+protection (readable after the first unlock), not in backups, gone with
+the key. It lives in `push_devices.json` (mode 600)
 with the device and goes when the device is unregistered or dropped. A
 device registered before content keys existed gets one at its next
 notification, and the app learns it at its next registration (every
@@ -284,7 +288,7 @@ locked, or closed).
   ids) are sealed like a notification: `sealed {c, n}`, AES-256-GCM under
   the phone's content key, with `rows: []` in the clear. The relay and
   Apple see the phase and the three counts only. The widget opens the rows
-  with the key in the App Group keychain; without a key (the phone never
+  with its copy of the key (above); without a key (the phone never
   registered for notifications) the daemon sends the counts alone.
 - **Relay path:** the activity token is traded for a relay token with
   `/v1/register` like a device token, then `POST /v1/activity` with

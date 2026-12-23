@@ -1,6 +1,7 @@
 package brain
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"net/url"
@@ -131,6 +132,8 @@ type Service struct {
 	Name    string
 	KeyVar  string
 	Console string
+	// TopUp is where money is added, when it is not Console.
+	TopUp string
 }
 
 // ServiceOf describes a provider id (an orchestrator provider or a voice
@@ -146,6 +149,8 @@ func ServiceOf(id string) Service {
 		return Service{Name: "DeepSeek", KeyVar: "DEEPSEEK_API_KEY", Console: "https://platform.deepseek.com"}
 	case "openai":
 		return Service{Name: "OpenAI", KeyVar: "OPENAI_API_KEY", Console: "https://platform.openai.com/api-keys"}
+	case "openrouter":
+		return Service{Name: "OpenRouter", KeyVar: "OPENROUTER_API_KEY", Console: "https://openrouter.ai/settings/keys", TopUp: "https://openrouter.ai/settings/credits"}
 	case ProviderAnthropic:
 		return Service{Name: "Anthropic", KeyVar: "ANTHROPIC_API_KEY", Console: "https://console.anthropic.com/settings/keys"}
 	}
@@ -168,7 +173,7 @@ func (s Service) Fix(p AccountProblem) string {
 	case ProblemQuota:
 		return fmt.Sprintf("wait for the quota to reset or raise it (%s)", where)
 	case ProblemBalance:
-		return fmt.Sprintf("top up the account (%s)", where)
+		return fmt.Sprintf("top up the account (%s)", cmp.Or(s.TopUp, where))
 	}
 	return ""
 }

@@ -104,6 +104,10 @@ struct VoiceSessionLockScreenView: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
+        // The card is drawn here too: iOS colours the banner's own background
+        // for another appearance than the words at first, and gold while it
+        // is new.
+        .background(ActivityPalette.card)
         // Past AX2 the header's words would push the buttons off; the
         // headline and rows stay one line each and truncate instead.
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
@@ -335,12 +339,12 @@ enum ActivityPalette {
 }
 
 extension LiveActivityContent {
-    /// A pushed update's rows, opened with the push content key the app
-    /// stored in the App Group keychain (the widget shares the group).
+    /// A pushed update's rows, opened with the copy of the push content key
+    /// in the App Group's container: iOS keeps the keychain from the banner.
     func openedWithStoredKey() -> LiveActivityContent {
         guard sealed != nil else { return self }
         // One key per paired computer: the sender's opens the rows.
-        for key in PushContentKeyStore().allKeys() {
+        for key in PushContentKeyStore().copiedKeys() {
             let out = opened(key: key)
             if out.sealed == nil { return out }
         }

@@ -40,15 +40,11 @@ enabled = false
 # bindings into an environment, so they are written again.
 [env.shared]
 workers_dev = false
-# The domain is not chosen: write it here and in PUBLIC_HOST.
-routes = [{ pattern = "domain-not-chosen.invalid", custom_domain = true }]
-
-# Refuses the deploy, before anything is uploaded, while a placeholder is left.
-[env.shared.build]
-command = "! grep -nE '^[^#]*[.]invalid\"' wrangler.toml"
+# The host stands here, in PUBLIC_HOST and, once open, in DefaultGatewayURL (internal/config/push.go).
+routes = [{ pattern = "gateway.sheepdog.top", custom_domain = true }]
 
 [env.shared.vars]
-PUBLIC_HOST = "domain-not-chosen.invalid"
+PUBLIC_HOST = "gateway.sheepdog.top"
 PAUSED = ""
 BLOCKED = ""
 

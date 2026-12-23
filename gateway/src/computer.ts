@@ -72,7 +72,7 @@ const ASSISTANTS: Record<Assistant, Known> = {
       ["Copy this and send it to Muse. One press selects all of it.", `Create a custom connector for the remote MCP server at ${address}, with OAuth.`],
       ["On the card in the chat press Connect, then Continue."],
       ["Copy this into Client ID and press Add.", MUSE_ID],
-      SIGN_IN,
+      [SIGN_IN[0] + " Safari may block it the first time: then press Connect on the card again."],
       [`When Muse asks to share information with ${new URL(address).host}, press Always allow this site. Otherwise it asks each time, and its own later checks wait for you. This allows the whole site with its subdomains, not only Sheepdog's address.`],
     ],
   },

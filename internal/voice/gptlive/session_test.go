@@ -845,6 +845,9 @@ func TestOpenFailureBacksOff(t *testing.T) {
 	clk.Advance(cfg.OpenBackoff)
 	_ = s.SendAudio(tone(3000, 640))
 	waitFor(t, "a retry after the backoff", func() bool { return len(l.find("voice.session_error")) == 2 })
+	if got := (&HTTPError{Status: 401}).Error(); !strings.Contains(got, "OpenAI rejected the key") {
+		t.Errorf("401: %q", got)
+	}
 	if !isRateLimited(&HTTPError{Status: 429}) || isRateLimited(&HTTPError{Status: 401}) {
 		t.Fatal("isRateLimited")
 	}
