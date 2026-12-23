@@ -40,6 +40,8 @@ final class PrivacyLinksUITests: UITestCase {
             XCTAssertTrue(app.descendants(matching: .any)["legal.privacy"].waitForExistence(timeout: 10), "About links to the privacy policy")
             let licences = app.buttons["settings.licences"]
             XCTAssertTrue(licences.waitForExistence(timeout: 5), "About links to the licences")
+            let header = app.descendants(matching: .any)["about.header"].label
+            XCTAssertTrue(header.hasPrefix("Sheepdog for herdr"), "VoiceOver reads the drawn name: \(header)")
             save(app, "about-privacy-\(style)")
 
             tapWhenReady(licences, "Licences")
