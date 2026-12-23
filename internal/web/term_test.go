@@ -532,8 +532,6 @@ func TestTermObserverResizeReopens(t *testing.T) {
 	}
 }
 
-// Overflow: a channel whose queue is full drops its queued diffs, asks
-// herdr for a full frame (same-size resize) and skips diffs until it comes.
 // sizedTerm is a harness whose pane has a size on the computer that a test can change.
 func sizedTerm(t *testing.T, every time.Duration) (h *harness, ft *fakeTerm, set func(cols, rows int, err error)) {
 	var mu sync.Mutex
@@ -621,6 +619,8 @@ func TestTermKeepSizeUnknownIsRefused(t *testing.T) {
 	}
 }
 
+// Overflow: a channel whose queue is full drops its queued diffs, asks
+// herdr for a full frame (same-size resize) and skips diffs until it comes.
 func TestTermOverflowResyncs(t *testing.T) {
 	b := &fakeBridge{done: make(chan struct{})}
 	srv := &termServer{deps: TermDeps{QueueBytes: 250}}

@@ -5,7 +5,6 @@
 const RETRY_MS = [500, 1000, 2000, 5000, 10000]; // after a lost connection, until one works
 const SMALL = 11, LARGE = 13; // px: the letters shrink to show the whole width, no further
 const PASTE = 60000; // bytes in one message; the daemon takes 64 KB
-const FIT = 'sheepdog.term.fit';
 
 /** The keys a phone's keyboard lacks: name, label, bytes (or the letter of an arrow), spoken name. */
 export const LIVE_KEYS = [['esc', 'Esc', '\x1b'], ['tab', 'Tab', '\t'], ['ctrl', 'Ctrl', '', 'Control, with the next letter'], ['left', '←', 'D', 'Left'], ['up', '↑', 'A', 'Up'], ['down', '↓', 'B', 'Down'], ['right', '→', 'C', 'Right'], ['enter', '↵', '\r', 'Enter'], ['ctrl+c', '⌃C', '\x03', 'Control C, interrupts the agent'], ['paste', 'Paste', ''], ['fit', 'Fit', '', 'Fit the terminal to this screen']];
@@ -61,14 +60,15 @@ function theme(box) {
 }
 
 /** box: the element it is drawn in. core: whether the agent runs in herdr-core,
- * which sends the program's own output; herdr-tui sends the drawn screen. */
-export function createLive({ box, core, changed, load = loadXterm }) {
+ * which sends the program's own output; herdr-tui sends the drawn screen.
+ * leave: moves the keyboard out of the terminal, which gets every other key. */
+export function createLive({ box, core, changed, leave, load = loadXterm }) {
   let pane = '', ws = null, term = null, making = null;
   let ch = 0, seq = 0, whole = false; // the newest channel; its last frame; whether the screen is complete
   let ready = false, held = false, leaving = false; // the socket's channel: there can be one, it is there, it was asked to end
   let status = '', tries = 0, timer = 0, worked = false;
   let ctrl = false, follow = true, takeover = false, sized = 0, rest = 0;
-  let fit = localStorage.getItem(FIT) === '1';
+  let fit = false; // until the user leaves
 
   const set = (s) => { if (s !== status) { status = s; changed(); } };
   const say = (type, more) => ws?.readyState === 1 && ws.send(JSON.stringify({ type, ...more }));
@@ -86,15 +86,28 @@ export function createLive({ box, core, changed, load = loadXterm }) {
     }
   }
   function typed(data) {
-    if (ctrl) { ctrl = false; data = withCtrl(data); changed(); }
+    if (ctrl && data[0] !== '\x1b') { // what xterm.js reports by itself starts with Esc
+      ctrl = false;
+      data = withCtrl(data);
+      changed();
+    }
     send(data);
   }
+  /** Without Esc, or copied text could end its own marks and go on as typed keys. */
+  const paste = (s) => term.paste(s.replace(/[\x1b\x9b]/g, ''));
 
   async function make() {
     const xterm = await load();
-    term = newTerminal(xterm, { fontFamily: getComputedStyle(box).fontFamily, fontSize: LARGE, theme: theme(box), cursorBlink: true, scrollback: 5000, macOptionIsMeta: true });
+    term = newTerminal(xterm, { fontFamily: getComputedStyle(box).fontFamily, fontSize: LARGE, theme: theme(box), cursorBlink: true, scrollback: 5000 });
     term.open(box);
     term.onData(typed);
+    term.attachCustomKeyEventHandler((e) => {
+      if (e.key !== 'Enter' || !e.ctrlKey || !e.shiftKey) return true;
+      e.preventDefault();
+      if (e.type === 'keydown') leave();
+      return false;
+    });
+    box.addEventListener('paste', (e) => { e.preventDefault(); e.stopPropagation(); paste(e.clipboardData.getData('text/plain')); }, { capture: true });
     // The page's own keys (Esc, digits, /) are not for what is typed here.
     box.addEventListener('keydown', (e) => e.stopPropagation());
     // Before xterm.js, whose own scroll bar takes a wheel that starts at a finger for its opposite.
@@ -175,14 +188,14 @@ export function createLive({ box, core, changed, load = loadXterm }) {
     s.binaryType = 'arraybuffer';
     s.onopen = () => say('term-hello', { protocol: 1, client: { name: 'Sheepdog web', version: '1', platform: 'browser' } });
     s.onmessage = (e) => { if (s === ws) (typeof e.data === 'string' ? control(JSON.parse(e.data)) : frame(e.data)); };
-    s.onclose = () => {
+    s.onclose = (e) => {
       if (s !== ws) return;
       ws = null;
       ready = held = false;
       if (!pane) return;
-      // Never there: no herdr that can do it, or this browser is signed out. The picture says more.
-      if (!worked) return set('off');
-      takeover = true; // the computer may still hold the channel that was lost
+      // No herdr that can do it, or this browser was removed (4003). The picture says more.
+      if (!worked || e.code === 4003 || tries === RETRY_MS.length) return set('off');
+      if (live()) takeover = true; // the computer may still hold the channel that was lost
       set('lost');
       timer = setTimeout(connect, RETRY_MS[Math.min(tries++, RETRY_MS.length - 1)]);
     };
@@ -255,7 +268,7 @@ export function createLive({ box, core, changed, load = loadXterm }) {
       if (to === pane) return;
       pane = to;
       clearTimeout(timer);
-      ctrl = takeover = false;
+      ctrl = takeover = worked = fit = false;
       tries = 0;
       status = to && 'opening';
       if (to) term?.reset();
@@ -268,11 +281,13 @@ export function createLive({ box, core, changed, load = loadXterm }) {
     async press(key) {
       if (key === 'fit') {
         fit = !fit;
-        localStorage.setItem(FIT, fit ? '1' : '');
         set('opening');
         next();
       } else if (key === 'ctrl') { ctrl = !ctrl; changed(); }
-      else if (key === 'paste') term.paste(await navigator.clipboard.readText());
+      else if (key === 'paste') {
+        const at = ch, text = await navigator.clipboard.readText(); // the browser may ask first
+        if (ch === at) paste(text);
+      }
       else {
         const [, , code] = LIVE_KEYS.find(([k]) => k === key);
         send(/[A-D]/.test(code) ? '\x1b' + (term.modes.applicationCursorKeysMode ? 'O' : '[') + code : code);

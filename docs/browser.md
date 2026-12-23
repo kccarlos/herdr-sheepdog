@@ -125,7 +125,8 @@ anything you were typing.
 
 ### Keyboard shortcuts
 
-In an agent's terminal every key goes to the agent.
+In an agent's terminal every key goes to the agent, except Ctrl+Shift+Enter,
+which moves to the keys under it.
 
 | Key | Does |
 |---|---|

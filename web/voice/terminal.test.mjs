@@ -22,14 +22,22 @@ for (const name of ['width', 'width-diff', 'width-narrow', 'burst', 'colour']) {
   });
 }
 
+function clipboard(t, readText) {
+  const was = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  Object.defineProperty(globalThis, 'navigator', { value: { clipboard: { readText } }, configurable: true });
+  t.after(() => Object.defineProperty(globalThis, 'navigator', was));
+}
+
 /** createLive over a socket and a terminal that note what they are given. */
-async function page(t, { hc = true, fit = '', ...more } = {}) {
-  const sockets = [], stored = { 'sheepdog.term.fit': fit }, on = {}, timers = [];
+async function page(t, { hc = true, ...more } = {}) {
+  const sockets = [], on = {}, timers = [];
   let term;
   class FakeTerminal {
     constructor(options) { term = this; Object.assign(this, { options, cols: 80, rows: 24, wrote: [], scrolled: 0, modes: { applicationCursorKeysMode: false, mouseTrackingMode: 'none' }, buffer: { active: { type: 'normal', cursorX: 0, cursorY: 0 } }, unicode: { register() {} } }); }
     open() {}
     onData(f) { this.type = f; }
+    attachCustomKeyEventHandler(f) { this.key = f; }
+    paste(s) { this.type(s); }
     reset() { this.wrote = []; }
     resize(cols, rows) { Object.assign(this, { cols, rows }); }
     write(data) { this.wrote.push(typeof data === 'string' ? data : new TextDecoder().decode(data)); }
@@ -53,7 +61,7 @@ async function page(t, { hc = true, fit = '', ...more } = {}) {
   const drawn = { get offsetWidth() { return term.cols * 8; }, get offsetHeight() { return term.rows * 16; }, getBoundingClientRect: () => ({ left: 0, top: 0 }) };
   const box = { clientWidth: 400, clientHeight: 320, scrollLeft: 0, scrollTop: 0, querySelector: () => drawn, appendChild: (x) => x, addEventListener: (e, f) => { on[e] = f; } };
   const stand = {
-    localStorage: { getItem: (k) => stored[k], setItem: (k, v) => { stored[k] = v; } }, location: { origin: 'https://sheepdog.test' }, window: {}, WebSocket: FakeSocket,
+    location: { origin: 'https://sheepdog.test' }, window: {}, WebSocket: FakeSocket,
     getComputedStyle: () => ({ fontFamily: 'mono', color: 'red' }),
     document: { createElement: () => ({ style: {}, remove() {}, getContext: () => ({ fillRect() {}, getImageData: () => ({ data: [1, 2, 3, 255] }) }) }) },
     setTimeout: (f, ms) => timers.push({ f, ms }), clearTimeout: (id) => { if (timers[id - 1]) timers[id - 1].f = null; },
@@ -64,7 +72,7 @@ async function page(t, { hc = true, fit = '', ...more } = {}) {
   const live = createLive({ box, core: () => hc, changed() {}, load: async () => ({ Terminal: FakeTerminal, Unicode11Addon: class { activate() {} } }), ...more });
   live.show('p1');
   await turn();
-  return { live, sockets, on, timers, stored, box, term: () => term, wheel: (deltaY) => { const e = { deltaY, deltaX: 0, deltaMode: 0, clientX: 20, clientY: 40, preventDefault() {}, stopPropagation() { this.kept = true; } }; on.wheel(e); return e; } };
+  return { live, sockets, on, timers, box, term: () => term, wheel: (deltaY) => { const e = { deltaY, deltaX: 0, deltaMode: 0, clientX: 20, clientY: 40, preventDefault() {}, stopPropagation() { this.kept = true; } }; on.wheel(e); return e; } };
 }
 
 test('an agent is opened at the size it has on the computer, and drawn at what comes back', async (t) => {
@@ -115,15 +123,19 @@ test('after a missed frame the screen is asked for again, and half of one is not
 test('a lost connection comes back by itself; one that never worked leaves the picture', async (t) => {
   const { live, sockets, timers } = await page(t);
   sockets[0].open();
-  sockets[0].onclose();
+  sockets[0].onclose({ code: 1006 });
   assert.equal(live.status(), 'lost');
   timers.findLast((x) => x.f).f();
   sockets[1].open({ ch: 2 });
   assert.equal(sockets[1].said[1].takeover, true, 'the daemon may still hold the old channel');
   assert.equal(live.status(), 'live');
   const never = await page(t);
-  never.sockets[0].onclose();
+  never.sockets[0].onclose({ code: 1006 });
   assert.deepEqual([never.live.status(), never.timers.length], ['off', 0]);
+  live.show('p2'); // the first agent's terminal worked, this one's is not there
+  assert.equal(live.status(), 'opening');
+  sockets[1].onclose({ code: 1006 });
+  assert.equal(live.status(), 'off');
 });
 
 test('another device keeps the terminal until the user takes it', async (t) => {
@@ -138,6 +150,94 @@ test('another device keeps the terminal until the user takes it', async (t) => {
   s.tell('term-closed', { ch: 2, reason: 'taken_over', can_take_over: true });
   assert.equal(live.status(), 'busy');
   assert.equal(s.said.length, 3, 'two devices would take it from each other for ever');
+});
+
+test('a device whose terminal was taken does not take it back when its connection returns', async (t) => {
+  const { sockets, timers } = await page(t, { hc: false });
+  sockets[0].open();
+  sockets[0].tell('term-closed', { ch: 1, reason: 'taken_over', can_take_over: true });
+  sockets[0].onclose({ code: 1006 });
+  timers.findLast((x) => x.f).f();
+  sockets[1].open({ ch: 2 });
+  assert.equal(sockets[1].said[1].takeover, undefined);
+});
+
+test('a terminal once taken is asked for politely the next time', async (t) => {
+  const { live, sockets: [s] } = await page(t, { hc: false });
+  s.onopen();
+  s.tell('term-ready');
+  s.tell('term-closed', { ch: 1, reason: 'refused:busy' });
+  live.take();
+  s.tell('term-opened', { ch: 2, cols: 80, rows: 24 });
+  live.press('fit');
+  s.tell('term-closed', { ch: 2, reason: 'released' });
+  assert.deepEqual([s.said.at(-1).ch, s.said.at(-1).takeover], [3, undefined]);
+});
+
+test('a browser that was removed stops asking, and so does one that is only refused', async (t) => {
+  const { live, sockets } = await page(t);
+  sockets[0].open();
+  sockets[0].onclose({ code: 4003 });
+  assert.deepEqual([live.status(), sockets.length], ['off', 1]);
+  const refused = await page(t);
+  refused.sockets[0].open();
+  refused.sockets[0].onclose({ code: 1006 });
+  for (let n = 0; n < 20 && refused.live.status() === 'lost'; n++) {
+    refused.timers.at(-1).f();
+    refused.sockets.at(-1).onclose({ code: 1006 });
+  }
+  assert.equal(refused.live.status(), 'off');
+});
+
+test('Ctrl waits for the letter, not for what the terminal reports by itself', async (t) => {
+  const { live, sockets: [s], term } = await page(t);
+  s.open();
+  live.press('ctrl');
+  term().type('\x1b[I'); // it has the focus
+  term().type('c');
+  assert.deepEqual(s.typed.map(([, , d]) => d), ['\x1b[I', '\x03']);
+});
+
+test('pasted text has no Esc in it, from the keyboard or from the button', async (t) => {
+  const { live, sockets: [s], on } = await page(t);
+  s.open();
+  let kept = 0;
+  on.paste({ preventDefault() { kept++; }, stopPropagation() { kept++; }, clipboardData: { getData: () => 'a\x1b[201~b\x9bc' } });
+  assert.equal(kept, 2, 'xterm.js would paste it again');
+  clipboard(t, async () => 'd\x1b[201~e');
+  await live.press('paste');
+  assert.deepEqual(s.typed.map(([, , d]) => d), ['a[201~bc', 'd[201~e']);
+});
+
+test('a paste the browser asks about goes only to the terminal it was pressed in', async (t) => {
+  const { live, sockets: [s] } = await page(t);
+  let allow;
+  clipboard(t, () => new Promise((r) => { allow = r; }));
+  s.open();
+  const pasted = live.press('paste');
+  live.show('p2');
+  s.tell('term-closed', { ch: 1, reason: 'released' });
+  s.tell('term-opened', { ch: 2, cols: 80, rows: 24 });
+  allow('for p1');
+  await pasted;
+  assert.deepEqual(s.typed, []);
+});
+
+test('the page does not see what is typed, and Ctrl+Shift+Enter is the way out', async (t) => {
+  let left = 0;
+  const { on, term } = await page(t, { leave: () => { left++; } });
+  let kept = 0;
+  on.keydown({ stopPropagation() { kept++; } });
+  assert.equal(kept, 1, 'a digit would answer a question');
+  const key = (more) => term().key({ type: 'keydown', key: 'Enter', ctrlKey: false, shiftKey: false, preventDefault() {}, ...more });
+  assert.deepEqual([key(), key({ ctrlKey: true }), key({ shiftKey: true }), left], [true, true, true, 0]);
+  assert.deepEqual([key({ ctrlKey: true, shiftKey: true }), key({ ctrlKey: true, shiftKey: true, type: 'keyup' }), left], [false, false, 1]);
+});
+
+test('Option types its letters on a Mac, and a phone does not zoom in on the hidden field', async (t) => {
+  const { term } = await page(t);
+  assert.ok(!term().options.macOptionIsMeta);
+  assert.match(readFileSync(new URL('./app.css', import.meta.url), 'utf8'), /\.live-term \.xterm-helper-textarea \{ font-size: 16px !important; \}/);
 });
 
 test('the next agent is opened when the last one is let go; leaving lets go', async (t) => {
@@ -155,14 +255,18 @@ test('the next agent is opened when the last one is let go; leaving lets go', as
   assert.equal(s.closed, true);
 });
 
-test('Fit gives the terminal the size of this screen, and is remembered', async (t) => {
-  const { live, sockets: [s], stored } = await page(t);
+test('Fit gives the terminal the size of this screen until the user leaves', async (t) => {
+  const { live, sockets: [s] } = await page(t);
   s.open();
   live.press('fit');
   s.tell('term-closed', { ch: 1, reason: 'released' });
   const { cols, rows, keep_size } = s.said.at(-1);
   assert.deepEqual({ cols, rows, keep_size }, { cols: 50, rows: 20, keep_size: undefined });
-  assert.equal(stored['sheepdog.term.fit'], '1');
+  s.tell('term-opened', { ch: 2, cols, rows });
+  live.show('');
+  live.show('p1');
+  s.tell('term-closed', { ch: 2, reason: 'released' });
+  assert.deepEqual([s.said.at(-1).keep_size, live.on('fit')], [true, false]);
 });
 
 test('the wheel moves over the screen, then through what was there before', async (t) => {
