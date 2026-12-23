@@ -18,7 +18,7 @@ input:focus-visible { outline: 0; box-shadow: none; }
 p { margin: 0; }
 svg.i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .logo { display: inline-block; width: 34px; height: 34px; flex: none; background: url(/static/logo-color.svg) center / contain no-repeat; }
-.top .logo { width: 34px; height: 34px; }
+.top .logo { width: 28px; height: 28px; margin-right: -2px; } /* the header's 28px mark and .5rem gap, as on /setup */
 .mu, .muted { color: var(--muted); }
 .sm, .small { font-size: .875rem; }
 .grow { flex: 1; min-width: 0; }
@@ -41,6 +41,7 @@ svg.i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-widt
 .chat .top, .factory .top, .settings .top, .spaces .top { padding-left: 6px; border-bottom: 1px solid var(--line); }
 .agent .top { padding-left: 6px; }
 .top h1 { display: block; overflow-wrap: anywhere; font-size: min(1.3125rem, 10vw); line-height: 1.2; outline: 0; box-shadow: none; }
+.top h1.wordmark { font-size: min(1.25rem, 10vw); line-height: 1; margin-bottom: 2px; }
 .ib { width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; position: relative; flex: none; color: inherit; }
 .back { display: flex; align-items: center; width: auto; min-width: 46px; padding-left: 12px; }
 .back span:not(:empty) { align-self: flex-start; margin: 2px 0 0 -6px; min-width: 1.6em; padding: 0 .4em; border-radius: 1em; background: var(--blocked); color: var(--ink); font-size: min(.75rem, 20px); font-weight: 700; line-height: 1.6; text-align: center; }
