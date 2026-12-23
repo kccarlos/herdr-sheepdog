@@ -387,26 +387,24 @@ test('two presses save once, and a saved key does not stay in the page', async (
 
 const link = 'https://x/voice#pair=1&n=home-server';
 const pairing = (opens, more) => ({ link, opens: opens + ':7777', via: ['lan', 'tailscale'], expires: '2999-01-01T00:00:00Z', ...more });
-const choose = async (group, id) => { for (const el of ['use-browser', 'use-app', 'way-lan', 'way-tailscale']) if (el.startsWith(group)) els[el].checked = el === id; els[id].dispatchEvent(new Event('change')); await settle(); };
+const choose = async (group, id) => { for (const el of ['way-lan', 'way-tailscale']) if (el.startsWith(group)) els[el].checked = el === id; els[id].dispatchEvent(new Event('change')); await settle(); };
 const pairShown = () => ({ qr: (/via=\w+/.exec(els.qr.src) || [''])[0], opens: els['code-opens'].textContent, warned: !hidden('step-warning'), cert: !hidden('tsnet-box'), ways: !hidden('ways') });
 
-test('the code opens the address of the choice, and a choice never makes a new code', async () => {
+test('one code for the app and the browser: the way picked is the address it opens, and never makes a new code', async () => {
   Object.assign(answers, { '/api/pair': pairing('100.101.102.103'), '/api/pair?via=lan': pairing('192.168.1.20'), '/api/pair?via=tailscale': pairing('100.101.102.103') });
   await change({ phone: { enabled: true, tailscale: true, addresses: [{ kind: 'lan', url: 'https://192.168.1.20:7777' }] } });
   await toggle('phone');
-  await choose('use', 'use-browser');
   asked.length = 0;
-  assert.deepEqual(pairShown(), { qr: 'via=tailscale', opens: 'Opens 100.101.102.103', warned: true, cert: true, ways: true });
+  assert.deepEqual(pairShown(), { qr: 'via=tailscale', opens: 'The browser opens 100.101.102.103', warned: true, cert: true, ways: true });
   assert.equal(els['step-done'].textContent, 'The phone says “Connected to home-server”');
   await choose('way', 'way-lan');
-  assert.deepEqual(pairShown(), { qr: 'via=lan', opens: 'Opens 192.168.1.20', warned: true, cert: true, ways: true });
-  await choose('use', 'use-app');
-  assert.deepEqual([pairShown().qr, pairShown().ways, pairShown().cert, hidden('steps-app'), hidden('steps-browser')], ['', false, true, false, true]);
-  await choose('use', 'use-browser');
+  assert.deepEqual(pairShown(), { qr: 'via=lan', opens: 'The browser opens 192.168.1.20', warned: true, cert: true, ways: true });
+  await press('new-code');
   assert.equal(pairShown().qr, 'via=lan', 'the way picked is forgotten');
+  asked.length = 0;
   answers['/api/pair?via=tailscale'] = pairing('home-server.tail1234.ts.net', { trusted: true });
   await choose('way', 'way-tailscale');
-  assert.deepEqual(pairShown(), { qr: 'via=tailscale', opens: 'Opens home-server.tail1234.ts.net', warned: false, cert: true, ways: true });
+  assert.deepEqual(pairShown(), { qr: 'via=tailscale', opens: 'The browser opens home-server.tail1234.ts.net', warned: false, cert: true, ways: true });
   assert.ok(!asked.some((p) => p.includes('new=1')), 'a choice made a new code');
   assert.ok(hidden('get-tailscale'));
 });
@@ -416,7 +414,7 @@ test('without Tailscale only the Wi-Fi is offered, with how to get it', async ()
   Object.assign(answers, { '/api/pair': wifi, '/api/pair?via=lan': wifi });
   Object.assign(state.phone, { addresses: [], tailscale: false }); // the computer's addresses changed: drawn again without a press
   await refresh();
-  assert.deepEqual([pairShown().qr, hidden('way-tailscale-box'), hidden('get-tailscale'), pairShown().cert], ['via=lan', true, false, false]);
+  assert.deepEqual([pairShown().qr, pairShown().ways, hidden('get-tailscale'), pairShown().cert], ['via=lan', false, false, false]);
 });
 
 const boxes = () => [els['phone-connected'].textContent, hidden('code-box'), hidden('not-yours')];
@@ -479,7 +477,7 @@ test('a late answer does not replace the newer choice', async () => {
   await refresh(); // drawn again from what the page holds
   els['tsnet-on'].dispatchEvent(new Event('change'));
   await settle();
-  assert.deepEqual([pairShown().qr, pairShown().opens, hidden('way-tailscale-box')], ['via=tailscale', 'Opens 100.101.102.103', false]);
+  assert.deepEqual([pairShown().qr, pairShown().opens, hidden('way-tailscale-box')], ['via=tailscale', 'The browser opens 100.101.102.103', false]);
 });
 
 test('why there is no certificate stays on the page', async () => {

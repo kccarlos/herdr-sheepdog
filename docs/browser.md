@@ -22,7 +22,7 @@ Sheepdog app. It works on a Mac and an iPhone too.
   1. Turn on phone access and show a code: the Phone row of `sheepdog setup`, or
      `sheepdog pair`.
   2. If you are asked, choose the address the browser opens: on this Wi-Fi, or
-     anywhere with Tailscale. (The setup page asks for the browser or the app too.)
+     anywhere with Tailscale.
   3. Point the phone's camera at the code and open the link.
   4. The browser warns you, because the certificate is Sheepdog's own. In
      Chrome: Advanced, then Proceed. In Safari: Show Details, then visit this

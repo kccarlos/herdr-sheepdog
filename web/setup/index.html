@@ -209,26 +209,19 @@
     <button id="phone-enable" aria-describedby="h-phone">Turn on</button>
     <div id="phone-body" class="body">
     <div id="phone-on">
-      <div class="preset-grid two" role="radiogroup" aria-label="What will you use on the phone?">
-        <label class="preset"><input type="radio" name="use" id="use-browser" checked><span class="p-label">Phone's browser</span><span class="p-note">Android, or any phone. Nothing to install.</span></label>
-        <label class="preset"><input type="radio" name="use" id="use-app"><span class="p-label">Sheepdog app</span><span class="p-note">iPhone and iPad</span></label>
-      </div>
+      <p id="app-first">Have the Sheepdog app? Scan the code there. <span class="muted">It finds this computer by itself, on Wi-Fi and with Tailscale.</span></p>
       <div class="pair">
         <div>
           <div id="ways" role="radiogroup" aria-labelledby="ways-title">
-            <p id="ways-title" class="muted small">Where will you use it?</p>
+            <p id="ways-title" class="muted small">Where will the phone's browser use it?</p>
             <label class="preset" id="way-lan-box"><input type="radio" name="way" id="way-lan"><span class="p-label">Same Wi-Fi</span><span class="p-note">Only while the phone is on this Wi-Fi.</span></label>
             <label class="preset" id="way-tailscale-box"><input type="radio" name="way" id="way-tailscale"><span class="p-label">Anywhere, with Tailscale</span><span class="p-note">At home and away. Tailscale runs on the phone too.</span></label>
           </div>
           <p id="get-tailscale" class="small muted">Away from home too? Put <a href="https://tailscale.com/download" target="_blank" rel="noopener">Tailscale</a> on this computer and the phone.</p>
-          <ol id="steps-browser" class="steps">
-            <li>Point the phone's camera at the code<span>Then open the link it shows.</span></li>
+          <ol class="steps">
+            <li>No app? Point the phone's camera at the code<span>Then open the link it shows.</span></li>
             <li id="step-warning">The browser warns you. That is expected.<span>Sheepdog made its own certificate, so the browser does not know it.<br>Chrome: Advanced, then Proceed.<br>Safari: Show Details, then visit this website.<br>Firefox: Advanced, then Accept the Risk and Continue.</span></li>
-            <li><div id="step-done"></div><span>On an iPhone or iPad, first tap Use in this browser.</span></li>
-          </ol>
-          <ol id="steps-app" class="steps">
-            <li>Install Sheepdog on the iPhone or iPad<span><a id="get-app" href="#" target="_blank" rel="noopener">Get the app</a></span></li>
-            <li>Scan the code in the app<span>The app finds this computer by itself, on Wi-Fi and with Tailscale.</span></li>
+            <li><div id="step-done"></div><span>An iPhone or iPad first asks: this browser, or the app, which you can get there.</span></li>
           </ol>
         </div>
         <div class="code">
