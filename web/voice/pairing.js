@@ -107,6 +107,26 @@ export async function enroll(p, deps) {
   return { ok: true, daemonId: body.daemon_id || p.daemonId };
 }
 
+// pairHere enrolls this browser and signs it in, then says so: Start loads
+// the page, which is signed in now.
+export async function pairHere(pairing, deps, gate, $) {
+  // A second link must not make this browser a second device: its saved key still signs in.
+  if ((await signIn(pairing.daemonId, deps).catch(() => ({ ok: false }))).ok) {
+    const again = onThisComputer(location.href) ? 'sheepdog pair --browser here' : 'sheepdog pair';
+    $('auth-start').classList.remove('hidden');
+    $('auth-start').addEventListener('click', () => location.reload());
+    return gate('Already paired', 'This browser is already paired with ' + (pairing.name || 'this computer') + '. To pair another one, run ' + again + ' on your computer and open the new link there.');
+  }
+  gate('Pairing…', 'Making this browser\'s key.');
+  const r = await enroll(pairing, deps).catch((e) => ({ ok: false, message: String(e && e.message || e) }));
+  if (!r.ok) return gate('Could not pair', r.message, true);
+  const s = await signIn(r.daemonId, deps).catch(() => ({ ok: false }));
+  if (!s.ok) return gate('Could not sign in', 'Paired, but the computer refused the sign-in. Reload the page to try again.');
+  $('auth-start').classList.remove('hidden');
+  $('auth-start').addEventListener('click', () => location.reload());
+  return gate('Connected to ' + (pairing.name || 'this computer'), 'This browser is paired.');
+}
+
 // signIn signs a challenge with the saved key for daemonId; the daemon
 // answers with the session cookie. Returns {ok, reason?}.
 export async function signIn(daemonId, deps) {
