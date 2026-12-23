@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -301,7 +302,11 @@ func validateKey(ctx context.Context, ep Endpoints, cfg config.Config, presets [
 		if c.BaseURL == "" {
 			return Check{Name: name + " key", Status: "fail", Detail: "no base URL", Fix: "give the API root, e.g. https://openrouter.ai/api/v1"}
 		}
-		return compatCheck(CheckCompat(ctx, ep, Compat{Name: name, BaseURL: c.BaseURL, APIKey: key, KeyEnv: CompatKeyEnv(cfg, name, false), NoKey: c.KeyOptional()}, false))
+		model := ""
+		if saved, ok := cfg.Brain.CompatProvider(name); ok {
+			model = ModelInUse(cfg, saved)
+		}
+		return compatCheck(CheckCompat(ctx, ep, Compat{Name: name, BaseURL: c.BaseURL, APIKey: key, KeyEnv: CompatKeyEnv(cfg, name, false), NoKey: c.KeyOptional(), Model: model}, false))
 	case "vertex":
 		project := strings.TrimSpace(req.Project)
 		if key == "" {
@@ -348,6 +353,7 @@ type ModelsResponse struct {
 	Suggested string      `json:"suggested,omitempty"`
 	Error     string      `json:"error,omitempty"`
 	Fix       string      `json:"fix,omitempty"`
+	Note      string      `json:"note,omitempty"`
 }
 
 // FindModels lists the models of the compat endpoint req names, with the
@@ -414,6 +420,15 @@ func FindModels(ctx context.Context, client *http.Client, presets []Preset, req 
 		}
 	}
 	resp.Suggested = SuggestModel(preset, list)
+	if preset.ID == "openrouter" {
+		if d, err := readOpenRouterKey(ctx, Endpoints{HTTP: client}, base, key); err == nil && d.IsFreeTier {
+			resp.Suggested = ""
+			if slices.ContainsFunc(list, func(m ModelEntry) bool { return m.ID == openRouterFreeModel }) {
+				resp.Suggested = openRouterFreeModel
+			}
+			resp.Note = "This account has no bought credit: paid models need credit. " + openRouterFreeModel + " is free (its provider may keep what you send)."
+		}
+	}
 	return resp
 }
 

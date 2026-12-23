@@ -130,6 +130,9 @@ func TestSuggestModel(t *testing.T) {
 		}
 	}
 	p := get("openrouter")
+	if got := SuggestModel(p, entries("a", "deepseek/deepseek-v4.1-flash")); got != "deepseek/deepseek-v4.1-flash" {
+		t.Errorf("openrouter default: %q", got)
+	}
 	p.DefaultModel = "x/y"
 	if got := SuggestModel(p, entries("a", "x/y")); got != "x/y" {
 		t.Errorf("listed default: %q", got)

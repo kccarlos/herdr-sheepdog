@@ -97,6 +97,20 @@ final class FactoryNewProjectTests: XCTestCase {
         XCTAssertEqual(one.problemsSummary, "1 check failed. Fix it, then check again.")
         XCTAssertEqual(form(notes, "Goal", [notes: [fail, fail]]).problemsSummary, "2 checks failed. Fix them, then check again.")
 
+        // A full disk is the one warning that shows; it does not turn Start off.
+        let full = FactoryStartCheck(name: "disk", status: "warn", detail: "volume / is 97% full")
+        let low = form(notes, "Goal", [notes: [ok, warn, full]])
+        XCTAssertEqual(low.diskWarning, full)
+        XCTAssertTrue(low.canStart && low.problems.isEmpty)
+        XCTAssertNil(passed.diskWarning)
+        XCTAssertEqual(low.shownChecks, [full])
+        XCTAssertEqual(low.checksAnnouncement, "Warning: volume / is 97% full.")
+        XCTAssertEqual(low.canStartAnnouncement, "No check fails. You can start. Warning: volume / is 97% full.")
+        XCTAssertNil(passed.checksAnnouncement)
+        XCTAssertEqual(passed.canStartAnnouncement, "No check fails. You can start.")
+        XCTAssertEqual(form(notes, "Goal", [notes: [full, fail]]).checksAnnouncement,
+                       "1 check failed. Fix it, then check again. Warning: volume / is 97% full.")
+
         // A slow answer about the folder picked before says nothing about this one.
         let late = form("~/code/webapp", "Goal", [notes: [fail]])
         XCTAssertTrue(late.canStart && late.problems.isEmpty)

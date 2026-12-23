@@ -20,9 +20,9 @@ Current version: see `MARKETING_VERSION` in `ios/project.yml` and
 | Team | the Account Holder, Team ID `GV776BZVA8`, Apple ID: the Account Holder's (`DEVELOPMENT_TEAM` in `project.yml`) |
 | App bundle ID | `com.github.kccarlos.herdr-sheepdog-ios` |
 | Framework bundle ID | `com.github.kccarlos.herdr-sheepdog-ios.kit` (embedded, not registered separately) |
-| Widget extension bundle ID | `com.github.kccarlos.herdr-sheepdog-ios.widgets` (`SheepdogWidgets`: the Live Activity and the Talk control). Registered on the team with `asc` on 2026-10-05 (resource `3TB5FGDCW7`), with App Groups capability and `group.com.github.kccarlos.herdr-sheepdog-ios` assigned so the Live Activity reads the push content key |
+| Widget extension bundle ID | `com.github.kccarlos.herdr-sheepdog-ios.widgets` (`SheepdogWidgets`: the Live Activity and the Talk control). Registered on the team with `asc` on 2026-10-05 (resource `3TB5FGDCW7`), with App Groups capability and `group.com.github.kccarlos.herdr-sheepdog-ios` assigned so the Live Activity reads the copy of the push content key |
 | Notification Service Extension bundle ID | `com.github.kccarlos.herdr-sheepdog-ios.NotificationService` (`SheepdogNotificationService`: decrypts relay notifications). Resource `JTDHJGH486`, App Groups capability |
-| App Group | `group.com.github.kccarlos.herdr-sheepdog-ios` (`SHEEPDOG_APP_GROUP`), on the app, the Notification Service Extension and the widget extension: the push content key's keychain access group |
+| App Group | `group.com.github.kccarlos.herdr-sheepdog-ios` (`SHEEPDOG_APP_GROUP`), on the app, the Notification Service Extension and the widget extension: the push content key's keychain access group, and the container with its copy for the Live Activity |
 | App Store Connect record | "Sheepdog for herdr" (the name "Sheepdog" was taken), App ID 6817155887, SKU `herdr-sheepdog-ios` |
 | Product and scheme | `Sheepdog` (shared; Test runs `SheepdogKitTests` and `SheepdogUITests`, Archive uses Release) |
 | Version | `MARKETING_VERSION` in `ios/project.yml` (`0.2.12`) |
