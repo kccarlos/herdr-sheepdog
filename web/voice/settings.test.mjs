@@ -140,7 +140,7 @@ test('a list that is open is not drawn anew under the finger', async (t) => {
 
 test('how a choice ended shows once the finger is up, though its list still has the keyboard', async (t) => {
   const page = await open(t, { 'PUT /api/settings': [500, { error: 'the disk is full' }] });
-  page.doc.activeElement = { tagName: 'SELECT', dataset: {} };
+  page.doc.activeElement = { tagName: 'SELECT', dataset: { set: 'level' } };
   page.choose('level', 'quiet');
   page.held = true;
   await page.settled();
@@ -213,7 +213,7 @@ test('what a choice changed beside itself is shown too: a second space of the fo
 test('after a change without an answer the page shows how it stands, though the list has the keyboard', async (t) => {
   const page = await open(t);
   page.answers['PUT /api/settings'] = (b) => { page.has.level = b; throw new TypeError('lost'); };
-  page.doc.activeElement = { tagName: 'SELECT', dataset: {} };
+  page.doc.activeElement = { tagName: 'SELECT', dataset: { set: 'level' } };
   page.choose('level', 'quiet');
   await page.settled();
   assert.equal(picked(page.body.innerHTML, 'level'), 'quiet');
@@ -323,4 +323,55 @@ test('an update is started once, and says Installing until the computer says how
   read();
   await page.settled();
   assert.match(page.body.innerHTML, /Installing sheepdog v2/);
+});
+
+test('a list opened while the voices are still being read stays open', async (t) => {
+  const page = await open(t);
+  let voices;
+  page.answers['GET /api/voice/providers?refresh=1'] = () => new Promise((go) => { voices = go; });
+  page.ui.open(false);
+  page.ui.open(true);
+  await page.settled();
+  assert.match(page.body.innerHTML, /Reading/);
+  page.doc.activeElement = { tagName: 'SELECT', dataset: { set: 'level' } };
+  const was = page.body.innerHTML;
+  voices([200, { provider: 'gemini', model: 'g-2', providers: PROVIDERS }]);
+  await page.settled();
+  assert.equal(page.body.innerHTML, was);
+  page.doc.activeElement = null;
+  page.on.focusout();
+  await page.settled();
+  assert.equal(picked(page.body.innerHTML, 'voice'), '["gemini","g-2"]');
+});
+
+test('a level picked, then the orchestrator list opened: the end of the first does not close the second', async (t) => {
+  const page = await open(t);
+  page.doc.activeElement = { tagName: 'SELECT', dataset: { set: 'level' } };
+  page.choose('level', 'quiet');
+  assert.match(page.body.innerHTML, /Changing/);
+  page.doc.activeElement = { tagName: 'SELECT', dataset: { set: 'brain' } };
+  const was = page.body.innerHTML;
+  await page.settled();
+  assert.deepEqual([page.has.level.chattiness, page.body.innerHTML === was], ['quiet', true]);
+  page.doc.activeElement = { tagName: 'SELECT', dataset: { set: 'level' } }; // straight to the first again: open too
+  page.on.focusout();
+  await page.settled();
+  assert.equal(page.body.innerHTML, was);
+  page.state.offline = true; // this is drawn in any case
+  page.ui.paint();
+  assert.doesNotMatch(page.body.innerHTML, /<select/);
+});
+
+test('how the last choice ended does not stay after a new one', async (t) => {
+  const page = await open(t);
+  const works = page.answers['PUT /api/settings'];
+  page.answers['PUT /api/settings'] = [500, { error: 'the disk is full' }];
+  page.choose('level', 'quiet');
+  await page.settled();
+  assert.match(page.body.innerHTML, /the disk is full/);
+  page.answers['PUT /api/settings'] = works;
+  page.choose('level', 'normal');
+  assert.doesNotMatch(page.body.innerHTML, /the disk is full/);
+  await page.settled();
+  assert.doesNotMatch(page.body.innerHTML, /the disk is full/);
 });

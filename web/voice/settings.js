@@ -76,7 +76,8 @@ export function settingsPage({ data, want = {}, said = {}, app, host, local = fa
 
 export function createSettings({ state, authedFetch, tell, refresh, held }) {
   const body = $('settings-body');
-  let on = false, asking = 0, due = false; // due: draw it even while a list has the keyboard
+  let on = false, asking = 0;
+  const due = new Set(); // the lists to draw though they have the keyboard; '*': all
   let away = false;
   let data = {}, want = {}, said = {}, ended = {}; // ended: answered, and shown once the part was read again
   const turn = {}, queue = {}, stamp = {}; // by what is chosen; stamp by part
@@ -117,13 +118,14 @@ export function createSettings({ state, authedFetch, tell, refresh, held }) {
     const got = await READ[part]();
     if (mine !== stamp[part]) return;
     data[part] = got;
-    for (const key of Object.keys(ended).filter((k) => partOf(k) === part)) {
+    const now = Object.keys(ended).filter((k) => partOf(k) === part);
+    for (const key of now) {
       said[key] = ended[key];
       delete want[key];
       delete ended[key];
       tell(said[key] || 'Changed.');
     }
-    paint(true);
+    paint(...now);
   }
   const readAll = () => Object.keys(READ).forEach(read);
   /** Back in front: something may have changed elsewhere. */
@@ -146,7 +148,7 @@ export function createSettings({ state, authedFetch, tell, refresh, held }) {
     want[key] = value;
     delete ended[key];
     body.shown = null; // the list shows the choice already: draw it in any case
-    paint(true);
+    paint(key);
     await new Promise((go) => { setTimeout(go, SETTLE_MS); });
     await queue[key];
     if (mine !== turn[key]) return;
@@ -158,32 +160,34 @@ export function createSettings({ state, authedFetch, tell, refresh, held }) {
     read(part); // also after a failure: it may have arrived all the same
   }
 
-  function paint(own = false) {
+  function paint(...own) {
     if (!on) return;
     if (away !== Boolean(state.offline)) {
       away = Boolean(state.offline);
       if (!away) readAll();
       else for (const part of Object.keys(READ)) { stamp[part] = (stamp[part] || 0) + 1; data[part] = { failed: Host() + ' does not answer.' }; }
-      own = true;
+      own = ['*'];
     }
-    due ||= own;
+    own.forEach((key) => due.add(key));
     if (held()) return; // ui.js paints when the finger is up
-    // An open list closes when it is drawn anew.
-    if (!due && document.activeElement?.tagName === 'SELECT' && body.contains(document.activeElement)) return;
-    due = false;
+    // An open list closes when it is drawn anew: it waits until the keyboard leaves it.
+    const list = document.activeElement;
+    const open = list?.tagName === 'SELECT' && body.contains(list) && !due.has('*') && !due.has(list.dataset.set);
+    due.clear();
+    if (open) return;
     put(body, () => settingsPage({ data, want, said, app: away ? null : state.appState, host: host(), local: !$('settings-link').hidden, asking: Boolean(asking) }));
   }
 
   async function unpair() {
     want.me = true;
-    paint(true);
+    paint('*');
     const r = await ask('/api/devices/self', { method: 'DELETE' });
     delete want.me;
     said.me = r.failed ? 'Not unpaired: ' + r.failed : '';
     if (r.failed) tell(said.me);
     read('me');
     refresh(); // the page asks for a code, except on the computer itself
-    paint(true);
+    paint();
   }
 
   /** The update's own requests (update-banner.js): what they hear is shown here too. */
@@ -193,7 +197,7 @@ export function createSettings({ state, authedFetch, tell, refresh, held }) {
       said.update = !r ? Host() + ' did not answer.' : r.ok ? '' : 'Not updated: ' + ((await r.clone().json().catch(() => ({}))).error || 'error ' + r.status);
       if (said.update) tell(said.update);
       // No second press until the computer says how it stands.
-      refresh().then(() => { delete want.update; paint(true); });
+      refresh().then(() => { delete want.update; paint(); });
     } else refresh();
     return r || Promise.reject(new Error(Host() + ' did not answer.'));
   }
@@ -211,7 +215,7 @@ export function createSettings({ state, authedFetch, tell, refresh, held }) {
     if (act === 'unpair-yes' && e.timeStamp - asking < SETTLE_MS) return;
     if (act === 'unpair-yes') unpair();
     if (act?.startsWith('unpair')) asking = act === 'unpair' ? e.timeStamp : 0;
-    if (act) paint(true);
+    if (act) paint('*');
     const next = act?.startsWith('unpair') && body.querySelector(`[data-act=${act === 'unpair' ? 'unpair-no' : 'unpair'}]`);
     if (next) next.focus();
     else if (act && !body.contains(document.activeElement)) $('settings-title').focus({ preventScroll: true }); // the button went away
