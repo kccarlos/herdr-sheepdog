@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kccarlos/herdr-sheepdog/internal/app"
 	"github.com/kccarlos/herdr-sheepdog/internal/config"
 	"github.com/kccarlos/herdr-sheepdog/internal/daemon"
 	"github.com/kccarlos/herdr-sheepdog/internal/eventlog"
@@ -178,6 +179,9 @@ func (l *lifecycle) status(ctx context.Context) statusReport {
 		LogFile: daemon.LogFile(cfg.DataDir), DataDir: cfg.DataDir, Service: "not installed",
 		Voice:        statusVoice{Provider: cfg.Voice.Provider, Source: "config"},
 		Orchestrator: statusOrchestrator{Enabled: cfg.Brain.Enabled, Provider: cfg.Brain.Provider, Model: cfg.Brain.Model, Source: "config"},
+	}
+	if !cfg.Voice.Enabled {
+		r.Voice.Provider = app.VoiceOff
 	}
 	if l.mgr.Run != nil {
 		if st, err := l.mgr.Status(ctx); err == nil {

@@ -346,6 +346,9 @@ func Build(cfg config.Config, opts Options) (*App, error) {
 	if opts.Port > 0 {
 		cfg.Web.Port = opts.Port
 	}
+	if opts.Voice == VoiceOn && !cfg.Voice.Enabled {
+		opts.Voice = VoiceOff
+	}
 
 	elog, err := eventlog.Open(cfg.DataDir, eventlog.Options{Stderr: opts.Stderr})
 	if err != nil {

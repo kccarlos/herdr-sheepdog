@@ -36,7 +36,7 @@ func setupNIEnv(t *testing.T) (dir string, calls *[]string) {
 	osExecutable = func() (string, error) { return "/usr/local/bin/sheepdog", nil }
 	runtimeGOOS = "linux" // systemd: the fake service answers at once (launchd's install waits for the job)
 	t.Cleanup(func() { osExecutable, runtimeGOOS = origExe, origOS })
-	unsetEnv(t, "GEMINI_API_KEY", "DEEPSEEK_API_KEY", "SHEEPDOG_BRAIN_MODEL", "SHEEPDOG_HERDR_BACKEND", "SHEEPDOG_WEB_BIND", "SHEEPDOG_BRAIN_PROVIDER", "SHEEPDOG_GEMINI_BACKEND", "SHEEPDOG_VOICE_PROVIDER")
+	unsetEnv(t, "GEMINI_API_KEY", "DEEPSEEK_API_KEY", "SHEEPDOG_BRAIN_MODEL", "SHEEPDOG_HERDR_BACKEND", "SHEEPDOG_WEB_BIND", "SHEEPDOG_BRAIN_PROVIDER", "SHEEPDOG_GEMINI_BACKEND", "SHEEPDOG_VOICE_PROVIDER", "SHEEPDOG_VOICE_ENABLED")
 	t.Setenv("SHEEPDOG_WEB_PORT", strconv.Itoa(freePort(t)))
 	t.Setenv("SHEEPDOG_DEEPSEEK_BASE_URL", api) // the fake, which rejects any DeepSeek key: none leaves this machine
 	t.Setenv("PATH", t.TempDir())               // no herdr of this machine's
@@ -192,13 +192,40 @@ func TestSetupNonInteractiveKeepsAChoiceSavedByThePage(t *testing.T) {
 	}
 }
 
-// With no key anywhere it stops without asking (an agent cannot type one)
-// and names the command the person runs; it writes no config.
+// With no key anywhere, setup by an agent ends well without a voice: for
+// --card none, for no card, and over a config file that chooses nothing.
+func TestSetupNonInteractiveNoVoice(t *testing.T) {
+	for name, tc := range map[string]struct {
+		args []string
+		toml string
+	}{
+		"card none": {args: []string{"--card", "none"}}, "no card": {}, "a config that chooses nothing": {toml: "[web]\nshell = true\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir, _ := setupNIEnv(t)
+			cfgPath := filepath.Join(dir, "config.toml")
+			if tc.toml != "" {
+				if err := os.WriteFile(cfgPath, []byte(tc.toml), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			var out, errb strings.Builder
+			code := runSetup(context.Background(), append([]string{"--non-interactive", "--config", cfgPath, "--start=false"}, tc.args...), strings.NewReader(""), &out, &errb)
+			env, _ := onboard.ReadEnvFile(filepath.Join(dir, ".env"))
+			if code != 0 || env["SHEEPDOG_VOICE_ENABLED"] != "false" || len(env) != 1 {
+				t.Errorf("exit %d, saved %v\n%s\n%s", code, names(env), out.String(), errb.String())
+			}
+		})
+	}
+}
+
+// A voice card with no key anywhere stops without asking (an agent cannot type
+// one) and names the command the person runs; it writes no config.
 func TestSetupNonInteractiveMissingKey(t *testing.T) {
 	dir, _ := setupNIEnv(t)
 	cfgPath := filepath.Join(dir, "config.toml")
 	var out, errb strings.Builder
-	code := runSetup(context.Background(), []string{"--non-interactive", "--config", cfgPath, "--start=false"}, strings.NewReader(""), &out, &errb)
+	code := runSetup(context.Background(), []string{"--non-interactive", "--card", "free", "--config", cfgPath, "--start=false"}, strings.NewReader(""), &out, &errb)
 	if code == 0 || !strings.Contains(errb.String(), "sheepdog keys set gemini") || strings.Contains(out.String(), "Gemini API key:") {
 		t.Errorf("exit %d\n%s\n%s", code, out.String(), errb.String())
 	}

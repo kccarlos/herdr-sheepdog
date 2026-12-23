@@ -5,13 +5,16 @@ package onboard
 // the terminal setup prints the same text; neither keeps its own copy.
 
 import (
+	"os"
 	"strings"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/brain"
+	"github.com/kccarlos/herdr-sheepdog/internal/config"
 )
 
 // Starting-point card ids.
 const (
+	CardNone        = "none"
 	CardRecommended = "recommended"
 	CardOpus        = "opus"
 	CardFree        = "free"
@@ -20,6 +23,9 @@ const (
 	// Recommended; `--card cost` still selects it.
 	cardCostAlias = "cost"
 )
+
+// VoiceNone is the voice id of "No voice for now" (voice.enabled = false).
+const VoiceNone = "none"
 
 // StartCard is one starting point. Voice and Orch are the voice card and
 // the orchestrator preset it selects ("" for Custom, which changes
@@ -40,11 +46,14 @@ type StartCard struct {
 	Model string `json:"model,omitempty"`
 }
 
-// StartCards are the four starting points, in the order shown: the trial,
-// then two equal choices for daily use. A card stays at two short lines on a
+// StartCards are the starting points, in the order shown: no voice (no key),
+// the trial, then two equal choices for daily use. A card stays at two short lines on a
 // phone (TestCardWords); docs/models.md has the detail and the sources.
 func StartCards() []StartCard {
 	return []StartCard{
+		{ID: CardNone, Label: "No voice for now", Voice: VoiceNone,
+			Note:  "No key. You answer your agents with a click. Add a voice later.",
+			Short: "You answer your agents with a click. Add a voice later.", Price: "no key"},
 		{ID: CardFree, Label: "Free trial", Voice: VoiceGemini, Orch: brain.ProviderGemini,
 			Note:  "One free Gemini key. To try Sheepdog, not for daily or confidential work.",
 			Short: "To try it. Not for daily or confidential work.", Price: "one free key",
@@ -94,6 +103,9 @@ func CardByID(id string) (StartCard, bool) {
 // custom. The models inside a choice stay editable, but a card about one
 // model does not match another orchModel.
 func CardFor(voice, orch, orchModel string) string {
+	if voice == VoiceNone {
+		return CardNone
+	}
 	for _, c := range StartCards() {
 		if c.Voice != "" && c.Voice == voice && c.Orch == orch && (c.Model == "" || orchModel == "" || c.Model == orchModel) {
 			return c.ID
@@ -110,11 +122,33 @@ type StartChoice struct {
 }
 
 // InitialChoice is what the setup starts on: the saved voice and
-// orchestrator and the card that matches them. With nothing saved both are
-// Gemini, so a fresh install starts on the free trial and Enter never
-// leads to a paid key.
+// orchestrator and the card that matches them. Callers pass VoiceNone when
+// the voice is off and on a new install (NewInstall), so Enter needs no key.
 func InitialChoice(savedVoice, savedOrch, savedModel string) StartChoice {
 	return StartChoice{Card: CardFor(savedVoice, savedOrch, savedModel), Voice: savedVoice, Orch: savedOrch}
+}
+
+// NewInstall reports whether nobody chose a voice or an orchestrator here yet
+// and there is no key to use: the setup then starts on "No voice for now".
+// envFile is the env file as read; the daemon has it in its environment too.
+func NewInstall(cfg config.Config, envFile map[string]string, configPath string) bool {
+	for _, k := range []string{"SHEEPDOG_VOICE_ENABLED", "SHEEPDOG_VOICE_PROVIDER", "SHEEPDOG_GEMINI_BACKEND", "SHEEPDOG_BRAIN_PROVIDER", "SHEEPDOG_BRAIN_MODEL"} {
+		if envFile[k] != "" || os.Getenv(k) != "" {
+			return false
+		}
+	}
+	for k, v := range envFile {
+		if v != "" && strings.Contains(k, "_API_KEY") {
+			return false
+		}
+	}
+	for _, c := range cfg.Brain.OpenAICompat {
+		if c.APIKey != "" {
+			return false
+		}
+	}
+	return cfg.Gemini.APIKey+cfg.Gemini.Vertex.APIKey+cfg.Voice.OpenAI.APIKey+cfg.DeepSeek.APIKey+cfg.Anthropic.APIKey == "" &&
+		!config.FileSetsModels(configPath)
 }
 
 // CostRule says a model id containing Contains costs Cost.

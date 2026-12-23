@@ -35,7 +35,11 @@ func (f *initFlow) voiceStep(card onboard.StartCard) (string, error) {
 			"GPT-Live: OpenAI, " + onboard.GPTLivePrice,
 		}
 		var err error
-		voice, err = f.in.chooseDef("Voice", ids, labels, f.savedVoice(), f.o.voice)
+		def := f.savedVoice()
+		if def == onboard.VoiceNone {
+			def = onboard.VoiceGemini
+		}
+		voice, err = f.in.chooseDef("Voice", ids, labels, def, f.o.voice)
 		if err != nil {
 			return "", err
 		}

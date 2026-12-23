@@ -91,9 +91,13 @@ func setupNonInteractive(ctx context.Context, o setupNonInteractiveOptions, stdo
 			return 1
 		}
 		kept = ""
-		if saved["SHEEPDOG_BRAIN_PROVIDER"] != "" || saved["SHEEPDOG_VOICE_PROVIDER"] != "" {
+		if saved["SHEEPDOG_BRAIN_PROVIDER"] != "" || saved["SHEEPDOG_VOICE_PROVIDER"] != "" || saved["SHEEPDOG_VOICE_ENABLED"] != "" {
 			kept = envPath
 		}
+	}
+	// A file that chooses nothing, on a computer without a key, is no choice to keep.
+	if cfg, err := config.Load(o.configPath); err == nil && kept != "" && onboard.NewInstall(cfg, saved, cfgPath) {
+		kept = ""
 	}
 	// Phone access alone leaves the models alone: turning it off must work
 	// with nothing saved yet and with a key missing.

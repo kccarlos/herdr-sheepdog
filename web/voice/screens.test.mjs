@@ -94,6 +94,9 @@ test('without agents it says what is missing first, with one next step', () => {
   assert.doesNotMatch(now(none), /href="\/setup"/); // Setup opens only on the computer itself
   assert.equal(title(now({ voice: { mode: 'gemini', problem: 'dial tcp <x>' } })), 'The voice is not connected');
   for (const app of [{ voice: { mode: 'off', problem: 'x' } }, { voice: { mode: 'gemini' } }, { herdr: 'mock', herdr_backends: undefined }]) assert.equal(title(now(app)), 'No agents yet');
+  const chosen = now({ voice: { mode: 'off', no_voice: true } });
+  assert.equal(title(chosen), 'No agents yet');
+  assert.doesNotMatch(chosen, /Say or|voice/, 'nothing it cannot do is offered');
   assert.equal(title(now({ ...none, herdr_backends: undefined, agents: [{ pane_id: 'p', alias: 'a' }] })), undefined);
 });
 

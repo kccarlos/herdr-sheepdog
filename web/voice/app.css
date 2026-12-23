@@ -239,6 +239,8 @@ summary::-webkit-details-marker { display: none; }
 #plan-bar .pill2 { flex: 1; justify-content: center; }
 .pill2:disabled { background: var(--soft); color: var(--muted); }
 .q.min b.cut { font-size: 1rem; }
+.addvoice { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; margin: 22px 0 0; color: var(--muted); }
+.addvoice .grow { flex-basis: 100%; }
 .invite { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 22px; }
 /* In sight on a short screen, over the words; -20px is the padding of .scroll. Without that in a narrow column or with large text. */
 #rest { container-type: inline-size; }

@@ -17,14 +17,15 @@ export function cardRadios(info, id) {
 // 'custom'. The models inside a choice stay editable, but a card about one
 // model does not match another orchModel.
 export function cardFor(info, voice, orch, orchModel) {
+  if (voice === 'none') return 'none';
   const c = info.cards.find((x) => x.voice && x.voice === voice && x.orch === orch
     && (!x.model || !orchModel || x.model === orchModel));
   return c ? c.id : 'custom';
 }
 
 // initialChoice is what the page selects on load: the saved voice and
-// orchestrator and the card that matches them. With nothing saved both are
-// Gemini: the free trial.
+// orchestrator and the card that matches them. The voice is 'none' when it is
+// off and on a new install (voiceChoice).
 export function initialChoice(info, savedVoice, savedOrch, savedModel) {
   return { card: cardFor(info, savedVoice, savedOrch, savedModel), voice: savedVoice, orch: savedOrch };
 }
@@ -33,6 +34,7 @@ export function initialChoice(info, savedVoice, savedOrch, savedModel) {
 // choice with this orchestrator, without its part about a Gemini voice when
 // the voice is another one. The terminal says the same (onboard.DataUse).
 export function dataUse(info, voice, orch) {
+  if (voice === 'none') return '';
   const use = (id) => info.cards.find((c) => c.id === id).use;
   if (orch === 'gemini') return use('free');
   const line = use(orch === 'deepseek' ? 'recommended' : 'opus');
@@ -60,6 +62,7 @@ export function orchCost(info, preset, model) {
 // summary is the bar's text. f: voice, voiceModel, preset (the preset
 // object or null), orchModel, otherName (the typed name for Other URL).
 export function summary(info, f) {
+  if (f.voice === 'none') return '';
   const p = f.preset;
   const provider = p && p.kind === 'other' ? (f.otherName || info.other_fallback) : (p ? p.label : 'Gemini');
   const vals = {

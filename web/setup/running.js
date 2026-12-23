@@ -25,7 +25,8 @@ export function showRows(s, devices) {
 }
 
 // talkNote is the line under Talk to it; offer: the demo link follows.
-export function talkNote(h, canDemo) {
+export function talkNote(h, canDemo, noVoice) {
+  if (h.ok && h.agents && noVoice) return { line: many(h.agents, 'agent') + '. Their questions show there.', offer: false };
   if (h.ok && h.agents) return { line: many(h.agents, 'agent') + '. Press Talk, then ask “what\'s going on?”', offer: false };
   const line = h.ok ? 'No agents in herdr yet. Start one there' : 'herdr is not reachable: ' + h.detail + (h.fix ? '. Fix: ' + h.fix : '');
   return { line: line + (canDemo ? ', or ' : '.'), offer: canDemo };
@@ -45,6 +46,7 @@ function alertFix(a) {
 
 export function modelsRow(s) {
   const o = s.orchestrator;
+  if (s.voice.no_voice && !o.on) return { line: 'No voice for now', note: 'You answer your agents with a click. Press Change to add a voice.' };
   const p = presetById(s.presets, o.preset) || {};
   const voice = voiceChoice(s.voice);
   const card = s.start.cards.find((c) => c.orch === p.id && c.model && c.model === o.model);
@@ -52,14 +54,14 @@ export function modelsRow(s) {
   const name = card ? card.label : (p.kind === 'other' ? o.provider : p.label) + (usual ? '' : ' (' + o.model + ')');
   if (s.voice.setup_needed) return { line: name + '. The voice has no key.', note: 'Paste it above.' };
   const trial = voice === 'gemini' && p.id === 'gemini';
-  const line = name + (trial ? ', for voice and agents' : ', ' + { gemini: 'Gemini voice', vertex: 'Gemini voice on Vertex AI', openai: 'GPT-Live voice' }[voice]);
+  const line = name + (trial ? ', for voice and agents' : ', ' + { gemini: 'Gemini voice', vertex: 'Gemini voice on Vertex AI', openai: 'GPT-Live voice', none: 'no voice' }[voice]);
   const alerts = alertsInUse(s).sort((a, b) => (b.role === 'voice') - (a.role === 'voice'));
   const all = (f) => [...new Set(alerts.map(f))].join(' ');
   if (alerts.length) return { line, bad: '✗ ' + all((a) => sentence(a.message)), note: all(alertFix) };
   if (!o.on && o.off_reason) return { line, bad: '✗ The orchestrator is off: ' + sentence(o.off_reason) };
   if (trial) return { line, note: 'With a free key this is a trial. For daily use, turn on billing, or choose DeepSeek or Claude.' };
   const price = usual && /(about|under) \$\S+ per 100 questions/.exec(p.note);
-  return { line, note: sentence(price ? price[0] : orchCost(s.start, p, o.model)) + (voice === 'gemini' ? ' The voice is free with a free key.' : ' The voice: ' + voiceCost(s.start, voice) + '.') };
+  return { line, note: sentence(price ? price[0] : orchCost(s.start, p, o.model)) + (voice === 'none' ? ' Press Change to add a voice.' : voice === 'gemini' ? ' The voice is free with a free key.' : ' The voice: ' + voiceCost(s.start, voice) + '.') };
 }
 
 export function phoneRow(p, devices) {

@@ -1,8 +1,10 @@
 // Pure helpers of the setup page's Vertex AI block (no DOM): `make test-web`.
 
-// voiceChoice is the Voice radio the saved settings select.
+// voiceChoice is the Voice radio the saved settings select, or 'none': the
+// voice is off, or nothing is chosen on a new install.
 export function voiceChoice(voice) {
   if (!voice) return 'gemini';
+  if (voice.no_voice || voice.new) return 'none';
   if (voice.provider === 'openai') return 'openai';
   return voice.backend === 'vertex' ? 'vertex' : 'gemini';
 }

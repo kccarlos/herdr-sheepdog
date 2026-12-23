@@ -124,6 +124,7 @@ The voice you talk to.
 | Key | Env override | Default | Meaning |
 |---|---|---|---|
 | `voice.name` | `SHEEPDOG_VOICE_NAME` | `Sheepdog` | What the voice calls itself. Substituted into `prompts/assistant.md` (and `prompts/assistant-gptlive.md`) as `{name}`, so it is the name the voice model introduces itself by and answers to; the aliases of the agents it herds are separate (`[aliases]`). |
+| `voice.enabled` | `SHEEPDOG_VOICE_ENABLED` | `true` | `false` is "No voice for now" in setup: no voice and no voice key needed; you answer with a click. Saved keys and models stay. |
 | `voice.provider` | `SHEEPDOG_VOICE_PROVIDER` | `gemini` | The voice model the daemon starts on: `gemini` (Gemini Live, `[gemini]`; an idle session costs nothing) or `openai` (GPT-Live, `[voice.openai]`; **billed $0.05 per minute of open session**, so it opens only for speech or a push and closes when idle). A voice picked while the daemon runs (in the iPhone app, the Mac panel or `/debug`) is kept in the state file's `session.voice_provider` and wins over this on restart. `serve --voice=gemini` / `--voice=openai` force it for one run. |
 
 ### `[voice.openai]`

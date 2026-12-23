@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -60,6 +61,7 @@ func fakeKeyAPI(t *testing.T) (url string) {
 func noOnboardKeys(t *testing.T) {
 	t.Helper()
 	noKeys(t)
+	unsetEnv(t, "SHEEPDOG_VOICE_ENABLED")
 	for _, k := range []string{"GEMINI_API_KEY_4", "GEMINI_API_KEY_5", "GEMINI_API_KEY_6", "GEMINI_API_KEY_7", "GEMINI_API_KEY_8", "GEMINI_API_KEY_9", "OPENAI_API_KEY", "VERTEX_API_KEY", "VERTEX_PROJECT", "OPENROUTER_API_KEY"} {
 		t.Setenv(k, "")
 	}
@@ -177,7 +179,7 @@ func TestInitInteractiveCompat(t *testing.T) {
 	cfgPath := filepath.Join(dir, "config.toml")
 	// card Custom, voice Gemini, wrong key then the key, model and voice
 	// kept, orchestrator Other URL, name, base URL, key, model, no tool test.
-	stdin := strings.Join([]string{"4", "1", "AIza-wrong", initGeminiKey, "", "", "9", "openrouter", api, initCompatKey, "vendor/model-a", "n"}, "\n") + "\n"
+	stdin := strings.Join([]string{"5", "1", "AIza-wrong", initGeminiKey, "", "", "9", "openrouter", api, initCompatKey, "vendor/model-a", "n"}, "\n") + "\n"
 	code, out := runInitTest(t, stdin, "--config", cfgPath)
 	if code != 0 {
 		t.Fatalf("code %d: %s", code, out)
@@ -246,6 +248,30 @@ func TestDoctorCommand(t *testing.T) {
 	}
 	if strings.Contains(s, initGeminiKey) {
 		t.Error("the key was printed")
+	}
+}
+
+// "No voice for now" is a choice, not a fault: key, voice and orchestrator are
+// skipped. The same computer without that choice lacks a key, and fails.
+func TestDoctorNoVoice(t *testing.T) {
+	fakeKeyAPI(t)
+	noOnboardKeys(t)
+	t.Setenv("SHEEPDOG_ASSISTANTS_GATEWAY_URL", "") // else doctor asks the real one
+	t.Setenv("PATH", t.TempDir())
+	for env, want := range map[string]string{"SHEEPDOG_VOICE_ENABLED=false\n": "skip", "": "FAIL"} {
+		unsetEnv(t, "SHEEPDOG_VOICE_ENABLED")
+		dir := t.TempDir()
+		cfgPath, envPath := filepath.Join(dir, "config.toml"), filepath.Join(dir, ".env")
+		if err := errors.Join(os.WriteFile(cfgPath, fmt.Appendf(nil, "data_dir = %q\n[push]\nmode = \"off\"\n[web]\nport = %d\n", dir, freePort(t)), 0o600), os.WriteFile(envPath, []byte(env), 0o600)); err != nil {
+			t.Fatal(err)
+		}
+		var out bytes.Buffer
+		runDoctor(context.Background(), []string{"--config", cfgPath, "--env-file", envPath}, &out, &out)
+		for _, name := range []string{"gemini key", "voice", "orchestrator"} {
+			if !strings.Contains(out.String(), want+"  "+name+" ") {
+				t.Errorf("%q: %s is not %q\n%s", env, name, want, out.String())
+			}
+		}
 	}
 }
 

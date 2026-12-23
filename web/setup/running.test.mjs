@@ -7,7 +7,7 @@ import { title, showRows, talkNote, modelsRow, phoneRow, checksRow } from './run
 const start = JSON.parse(readFileSync(new URL('./start.fixture.json', import.meta.url), 'utf8'));
 const presets = [
   { id: 'gemini', label: 'Gemini', kind: 'native', default_model: 'g' },
-  { id: 'anthropic', label: 'Anthropic', kind: 'native', default_model: start.cards[2].model, note: 'for daily use · about $3 per 100 questions' },
+  { id: 'anthropic', label: 'Anthropic', kind: 'native', default_model: start.cards.find((c) => c.id === 'opus').model, note: 'for daily use · about $3 per 100 questions' },
 ];
 const state = (preset, model, more) => ({ start, presets, alerts: [], phone: {}, service: {}, voice: { provider: 'gemini' }, orchestrator: { on: true, preset, provider: preset, model }, ...more });
 const alert = { role: 'orchestrator', provider: 'gemini', problem: 'quota', message: 'Quota used up until midnight.', fix: 'wait' };
@@ -26,8 +26,22 @@ test('the title says whether you can talk, and the rows stay once something is o
   assert.deepEqual(talkNote({ ok: true, agents: 0 }, true), { line: 'No agents in herdr yet. Start one there, or ', offer: true });
 });
 
+test('with no voice chosen everything else is there, and one press adds a voice', () => {
+  const none = (orchestrator) => state('gemini', 'g', { voice: { provider: 'gemini', no_voice: true, status: 'closed' }, orchestrator });
+  const off = none({ on: false, preset: 'gemini', provider: 'gemini', model: 'g', off_reason: 'no key' });
+  assert.deepEqual(title(off), { line: 'Sheepdog is running' });
+  assert.equal(showRows(off, 0), true);
+  assert.equal(modelsRow(off).line, 'No voice for now');
+  assert.match(modelsRow(off).note, /Press Change to add a voice/);
+  // A saved orchestrator key still works without a voice.
+  const on = modelsRow(none({ on: true, preset: 'anthropic', provider: 'anthropic', model: presets[1].default_model }));
+  assert.equal(on.line, 'Claude Sonnet 5.6, no voice');
+  assert.match(on.note, /Press Change to add a voice\.$/);
+  assert.doesNotMatch(talkNote({ ok: true, agents: 2 }, false, true).line, /Talk/);
+});
+
 test('the Models row names the real model and only the account in use', () => {
-  const claude = state('anthropic', start.cards[2].model, { alerts: [alert] });
+  const claude = state('anthropic', presets[1].default_model, { alerts: [alert] });
   assert.deepEqual(modelsRow(claude), { line: 'Claude Sonnet 5.6, Gemini voice', note: 'About $3 per 100 questions. The voice is free with a free key.' });
   assert.match(modelsRow(state('anthropic', 'claude-opus-5-6')).line, /^Anthropic \(claude-opus-5-6\), /);
   assert.match(modelsRow(state('gemini', 'g')).note, /this is a trial/);

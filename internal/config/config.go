@@ -103,7 +103,7 @@ func Default() Config {
 		Anthropic:   Anthropic{BaseURL: DefaultAnthropicBaseURL, Effort: "medium", EventEffort: "low", Fallbacks: true},
 		Web:         Web{Bind: DefaultWebBind, Port: DefaultWebPort, Shell: true, Files: true},
 		CLI:         defaultCLI(),
-		Voice:       Voice{Name: DefaultVoiceName, Provider: "gemini", OpenAI: VoiceOpenAI{Model: "gpt-live-1", Voice: "marin", IdleCloseS: 45}},
+		Voice:       Voice{Enabled: true, Name: DefaultVoiceName, Provider: "gemini", OpenAI: VoiceOpenAI{Model: "gpt-live-1", Voice: "marin", IdleCloseS: 45}},
 		Supervisor:  Supervisor{Chattiness: DefaultChattiness, RecentMinutes: 30, PromiseTTLS: 7200, CancelWindowS: 30, RepromptPollS: 10, RepeatWindowS: 60, AuthoriseWindowS: 30, ProjectRoots: []string{"~/Documents"}},
 		Brain:       defaultBrain(),
 		Prompts:     Prompts{Dir: filepath.Join(home, ".config", "sheepdog", "prompts")},
@@ -148,6 +148,15 @@ func DefaultEnvPath() string {
 // is not an error; a malformed one is.
 func Load(path string) (Config, error) {
 	return load(path, os.LookupEnv)
+}
+
+// FileSetsModels says whether the TOML file at path names a voice or an
+// orchestrator.
+func FileSetsModels(path string) bool {
+	var v struct{}
+	md, err := toml.DecodeFile(path, &v)
+	return err == nil && (md.IsDefined("voice", "enabled") || md.IsDefined("voice", "provider") || md.IsDefined("gemini", "backend") ||
+		md.IsDefined("brain", "provider") || md.IsDefined("brain", "model") || md.IsDefined("brain", "openai_compat"))
 }
 
 // FileSetsBrainModel says whether the TOML file at path names a brain.model.

@@ -72,7 +72,7 @@ A first visit has 16 radio choices today, and 4 here. Revision 1 had 100 words o
 
 Rules that the boards do not show:
 
-- **Which page you see.** `setup_needed` picks it: true shows the question, false the running page. It follows the voice provider in use, so it can turn true on a computer that is already set up.
+- **Which page you see.** `setup_needed` picks it: true shows the question, false the running page. It follows the voice provider in use, so it can turn true on a computer that is already set up. With **No voice for now** (`voice.enabled = false`; the first choice, preselected when nothing is chosen and no key is found) it is false: the running page shows, and the Models row says how to add a voice.
 - **The rows never vanish.** They also show under the question when phone access is on, a device is paired or the login service is installed. So you can always turn phone access off or revoke a device.
 - **The title.** `voice.problem` gives "The voice is not connected", with the reason and the fix under it, and Models opens. While the voice starts: "Connecting…". Otherwise "Sheepdog is running".
 - **Pasting** checks a key at once, as today. A pasted key stays when you look at another choice. **Start**, or Enter in a key field, checks again, saves, restarts Sheepdog in place and shows the running page.
