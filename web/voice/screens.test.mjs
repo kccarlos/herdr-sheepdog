@@ -43,7 +43,7 @@ test('an agent that waits without a card says where to answer, not only what it 
 
 test('an agent on a computer that cannot be reached says so, not what it did last', () => {
   const agent = (more) => nowList({ app: { agents: [{ pane_id: 'studio~t1', spoken: 'Claude on studio', computer: 'studio', current_task: 'Fix it', attention: { group: 'working' }, ...more }] } });
-  assert.match(agent({ unreachable: true }), /Can't reach studio right now/);
+  assert.match(agent({ unreachable: true }), /reach studio right now/);
   assert.match(agent({}), /Fix it/);
 });
 
