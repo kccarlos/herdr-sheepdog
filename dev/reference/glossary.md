@@ -1,6 +1,6 @@
 # Glossary
 
-Reference · Partly stale: no entries yet for space, computer, attention or Show screen · Not verified since 2026-11-23
+Reference · Current; space, computer, attention and Show screen added 2026-12-23 · The other entries not verified since 2026-11-23
 
 One set of words for living docs, code comments and anything a person
 reads. The product and binary stay **sheepdog**. The contract behind the
@@ -19,6 +19,10 @@ words is [`roles.md`](roles.md); the models read the same words in
 | **herdr-tui** | The original terminal herdr. Select it with `herdr.backend = "herdr"` or `SHEEPDOG_HERDR_BACKEND=herdr`. |
 | **herdr-core** (`hc`) | The engine behind herdr-app. Select it with `herdr.backend = "hc"` or `SHEEPDOG_HERDR_BACKEND=hc`. |
 | **herdr-app** | The desktop app that runs on herdr-core. It has no `herdr.backend` value of its own. |
+| **Computer** | One machine running a sheepdog daemon, as the app sees it. The app can pair several; the voice is on one of them at a time. |
+| **Space** | herdr's group of terminals for a folder or worktree (a workspace in herdr-tui). A space can be muted: nothing about its agents is announced or pushed ([ws-contract](ws-contract.md#attention)). |
+| **Attention** | What the daemon says about which agents want the user: the groups **Needs you**, **Working** and **Done**, with unread and pinned marks ([ws-contract](ws-contract.md#attention)). |
+| **Show screen** | The app's view and control of a Mac's screen through macOS Screen Sharing. Not the agent window, which is one agent's terminal. |
 | **Briefing** | A labelled message the orchestrator or the daemon hands to the voice (a function response, a silent context line) so it can tell the user in its own words. |
 | **Rail** | A check in code that no model can talk its way past, for example "an approval prompt is answered only on the user's own fresh words". Rails make the orchestrator safe to give tools. |
 | **Chattiness** | The user's setting (`quiet`, `normal`, `chatty`) that caps how much the voice volunteers unasked. |

@@ -1494,7 +1494,7 @@ A `Space` is `{"id", "name", "path", "git", "repo"?, "branch"?,
 
 Features `attention` and `space-mute`. Which agents want a person's eyes,
 and which spaces the user asked not to hear about. The design and its
-decisions are in `design/unread-pinned-mute.md` (PR 538); words follow
+decisions are in [0013](../design/0013-unread-pinned-mute.md); words follow
 the [glossary](glossary.md). "Space mute" is not the voice mute
 (`POST /api/voice/mute`, which turns the microphone off).
 

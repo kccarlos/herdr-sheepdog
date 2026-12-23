@@ -116,14 +116,14 @@ allows a period of 10 or 60 seconds only).
 
 One Worker, with one set of secrets and limits, answers on both:
 
-- `https://sheepdog-relay.kccarlos-an.workers.dev`, which every released daemon
-  calls. **Keep it for good** (`workers_dev = true`; the workflow does not deploy
+- `https://sheepdog-relay.kccarlos-an.workers.dev`, which every daemon before
+  0.2.26 calls, and newer ones fall back to. **Keep it for good** (`workers_dev = true`; the workflow does not deploy
   without it).
 - `https://push.sheepdog.top`, a custom domain that the deploy in
   `.github/workflows/relay.yml` adds when the variable `RELAY_DOMAIN` (of the
   repository or its `relay` environment) is `push.sheepdog.top`. Unset, a deploy
-  adds no domain; it does not take away one that is there. Once a released daemon
-  calls the domain, keep it registered for good.
+  adds no domain; it does not take away one that is there. Daemons call it by
+  default from 0.2.26 on, so keep it registered for good.
 
 A relay token depends on `RELAY_SECRET` only, not on the address, so a daemon
 can change from one to the other with nobody pairing or registering again.

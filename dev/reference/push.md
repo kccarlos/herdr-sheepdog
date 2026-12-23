@@ -60,7 +60,7 @@ and `SHEEPDOG_APNS_*` environment variables (see
 mode = "relay"            # or "apns", "off"; unset: apns when [push.apns] is complete
 
 [push.relay]
-url = "https://sheepdog-relay.example.workers.dev"   # default: the shared relay
+# url = "https://relay.example.com"   # only for your own relay; unset: https://push.sheepdog.top
 ```
 
 For `push.mode = "apns"`:
@@ -173,7 +173,7 @@ read):
   Approve / Decline is never offered and tapping opens the card to pick a
   stored option;
 - a **factory override result** (the single summary line emitted for an
-  answered-Yes override card, `engine-v2/design.md` §4.3b): sent as
+  answered-Yes override card, [`factory/design.md`](factory/design.md) §4.3b): sent as
   `kind: done` (`NeedsYou: false`, `aps.category: "AGENT"`,
   `aps.interruption-level: "active"`, no card).
 

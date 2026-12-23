@@ -28,7 +28,8 @@ fixes wait for the architecture phases that are running in parallel
 `Manage coding agents by voice` (29); no "Herdr" in the name or subtitle; EU trader status
 declared by the CEO in App Store Connect; privacy label "Data Not Collected"; no Mac and no
 Vision Pro availability; the CEO records a real-use video; the first App Store version is
-`0.2.0`. Rows below say "decided" where one of these settles them.
+`0.2.0` (the app has since passed that number: it shares one with the daemon,
+[release.md](release.md#one-version-number-two-tags)). Rows below say "decided" where one of these settles them.
 
 **Progress.** Done: privacy manifests (#416), purpose strings (#417), privacy policy and
 reviewer notes (#421), privacy and licence links in the app (#422), the AI consent screen with
