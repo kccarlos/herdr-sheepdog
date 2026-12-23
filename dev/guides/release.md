@@ -42,6 +42,8 @@ in a PR if anything was merged after the prep. If the gate fails, the error
 says what differs: delete the tag (`git push --delete origin <tag>`), run
 the prep again in a PR, merge it and tag the new merge commit.
 
+Before a `v*` tag, connect once for real with every voice provider, on the commit you tag: `op run --env-file=<file with the op:// references of GEMINI_API_KEY and OPENAI_API_KEY> -- bin/sheepdog voice-test --check` must print `ok` for both.
+
 ## A daemon release (`v*`)
 
 1. **Build.** The `release` job builds the darwin and linux tarballs with
