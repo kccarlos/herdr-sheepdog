@@ -136,9 +136,9 @@ func (w *pageWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 // errorLook is the template and the brand, all inside the page: a refused
 // address may refuse /static too.
 var errorLook = sync.OnceValue(func() (look struct {
-	tmpl      *template.Template
-	Brand     template.CSS
-	Dog, Icon template.URL
+	tmpl            *template.Template
+	Brand           template.CSS
+	Logo, Dog, Icon template.URL
 }) {
 	read := func(name string) []byte {
 		b, err := fs.ReadFile(static.FS, name)
@@ -156,6 +156,7 @@ var errorLook = sync.OnceValue(func() (look struct {
 	}
 	look.tmpl = template.Must(template.New("error").Parse(string(read("error.html"))))
 	look.Brand = template.CSS(string(read("static/tokens.css")) + fonts)
+	look.Logo = template.URL(data("image/svg+xml", "static/logo-color.svg"))
 	look.Dog = template.URL(data("image/webp", "static/mascot-asks.webp"))
 	look.Icon = template.URL(data("image/png", "static/favicon-32.png"))
 	return look
@@ -166,9 +167,9 @@ func (p errorPage) html() []byte {
 	var b bytes.Buffer
 	if err := look.tmpl.Execute(&b, struct {
 		errorPage
-		Brand     template.CSS
-		Dog, Icon template.URL
-	}{p, look.Brand, look.Dog, look.Icon}); err != nil {
+		Brand           template.CSS
+		Logo, Dog, Icon template.URL
+	}{p, look.Brand, look.Logo, look.Dog, look.Icon}); err != nil {
 		return []byte(template.HTMLEscapeString(p.Title))
 	}
 	return b.Bytes()
