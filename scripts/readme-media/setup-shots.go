@@ -4,7 +4,8 @@
 // private daemon for the README's setup.gif (scripts/readme-media/setup.sh).
 // It starts a headless Chromium (Brave, Chrome, Edge) with a throwaway
 // profile, walks the page (a fake key, the checks, the pairing QR) and saves
-// one PNG per step in -out. The key check is answered by the tool itself, so
+// one PNG per step in -out. With -docs it saves the user docs' two pictures
+// of a running setup instead (setup.sh docs). The key check is answered by the tool itself, so
 // a fake key shows "key accepted" and nothing is saved or sent anywhere.
 //
 //	go run scripts/readme-media/setup-shots.go -browser <binary> -url http://127.0.0.1:18000/setup -out DIR
@@ -97,6 +98,7 @@ func main() {
 	out := flag.String("out", "shots", "output dir")
 	port := flag.Int("port", 9334, "DevTools port")
 	width := flag.Int("width", 760, "viewport width (CSS px)")
+	docs := flag.Bool("docs", false, "the docs pictures of a running setup, from a daemon that has keys")
 	flag.Parse()
 	if err := os.MkdirAll(*out, 0o755); err != nil {
 		log.Fatal(err)
@@ -154,6 +156,9 @@ func main() {
 		// no real address or one-time code is on screen.
 		ctype, body := "application/json", []byte(`{"status":"ok","detail":"valid"}`)
 		switch {
+		case strings.Contains(p.Request.Url, "setup/checks"):
+			// The private daemon's keys are fake, so its own checks would fail.
+			body = []byte(`{"checks":[{"name":"voice","status":"ok","detail":"ok"}]}`)
 		case strings.Contains(p.Request.Url, "voice-models"):
 			body = []byte(`{"models":["gemini-3.8-live","gemini-3.5-flash-live"],"default":"gemini-3.8-live"}`)
 		case strings.Contains(p.Request.Url, "qr.svg"):
@@ -218,9 +223,45 @@ func main() {
 
 	c.call(ctx, "Page.enable", map[string]any{})
 	c.call(ctx, "Emulation.setDeviceMetricsOverride", map[string]any{"width": *width, "height": 1400, "deviceScaleFactor": 1, "mobile": false})
-	c.call(ctx, "Emulation.setEmulatedMedia", map[string]any{"features": []map[string]string{{"name": "prefers-color-scheme", "value": "light"}}})
-	c.call(ctx, "Fetch.enable", map[string]any{"patterns": []map[string]string{{"urlPattern": "*/api/setup/validate*"}, {"urlPattern": "*/api/setup/voice-models*"}, {"urlPattern": "*/api/pair/qr.svg*"}}})
+	c.call(ctx, "Emulation.setEmulatedMedia", map[string]any{"features": []map[string]string{{"name": "prefers-color-scheme", "value": scheme}}})
+	c.call(ctx, "Fetch.enable", map[string]any{"patterns": []map[string]string{{"urlPattern": "*/api/setup/validate*"}, {"urlPattern": "*/api/setup/voice-models*"}, {"urlPattern": "*/api/pair/qr.svg*"}, {"urlPattern": "*/api/setup/checks*"}}})
+	scheme := "light"
+	if *docs {
+		scheme = "dark"
+	}
 	c.call(ctx, "Page.navigate", map[string]any{"url": *url})
+	if *docs {
+		wait(`!document.querySelector('#rows').classList.contains('hidden') && !document.querySelector('#row-assistants').classList.contains('hidden') && document.querySelector('#checks-line').textContent.includes('No problems')`)
+		time.Sleep(time.Second)
+		// webp saves the page from the top of top to the bottom of bottom.
+		webp := func(name, top, bottom string) {
+			var r struct {
+				Result struct{ Result struct{ Value string } }
+			}
+			_ = json.Unmarshal(c.call(ctx, "Runtime.evaluate", map[string]any{"returnByValue": true, "expression": fmt.Sprintf(`(() => {
+				const y = Math.max(0, document.querySelector(%q).getBoundingClientRect().top + scrollY - 12);
+				return JSON.stringify({ x: 0, y, width: innerWidth, height: document.querySelector(%q).getBoundingClientRect().bottom + scrollY + 16 - y });
+			})()`, top, bottom)}), &r)
+			var clip map[string]float64
+			if err := json.Unmarshal([]byte(r.Result.Result.Value), &clip); err != nil {
+				log.Fatalf("%s: no clip", name)
+			}
+			clip["scale"] = 1
+			var s struct{ Result struct{ Data string } }
+			_ = json.Unmarshal(c.call(ctx, "Page.captureScreenshot", map[string]any{"format": "webp", "quality": 85, "clip": clip, "captureBeyondViewport": true}), &s)
+			b, _ := base64.StdEncoding.DecodeString(s.Result.Data)
+			if err := os.WriteFile(filepath.Join(*out, name+".webp"), b, 0o644); err != nil {
+				log.Fatal(err)
+			}
+			fmt.Println("shot", name)
+		}
+		webp("setup-web", "body", "#row-checks")
+		eval(`document.querySelector('#assistants-show').click()`)
+		wait(`document.querySelector('#assistants-pick') && document.querySelector('#assistants-pick').getBoundingClientRect().height > 0`)
+		time.Sleep(time.Second)
+		webp("assistants-setup-web", "#row-assistants", "#assistants-pick")
+		return
+	}
 	wait(`document.querySelector('#start-grid') && document.querySelector('#start-grid').children.length > 0`)
 	time.Sleep(time.Second)
 	// Nothing real on screen: the page shows the private daemon's paths.

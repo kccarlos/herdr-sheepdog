@@ -1,5 +1,18 @@
 # Shared helpers for the README media scripts (sourced, not run).
 
+# warm_browser BINARY: start the Chromium once, load an empty page and quit.
+# The first start of Google Chrome on a Mac takes minutes (123 to 182 s on
+# three new cloud Macs, the next one 6 s), while the Go tools give its DevTools
+# page 20 s. Call it before them. The alarm only ends a browser that hangs.
+warm_browser() {
+	local profile
+	profile=$(mktemp -d -t sheepdog-warm)
+	perl -e 'alarm 400; exec @ARGV' "$1" --headless=new --user-data-dir="$profile" --no-first-run \
+		--no-default-browser-check --use-mock-keychain --dump-dom about:blank >/dev/null 2>&1 ||
+		{ echo "the browser did not start: $1" >&2; return 1; }
+	rm -rf "$profile"
+}
+
 # to_gif IN OUT WIDTH FPS [EXTRA_FILTER]: a palette GIF, scaled to WIDTH,
 # then squeezed with gifsicle when it is installed.
 to_gif() {

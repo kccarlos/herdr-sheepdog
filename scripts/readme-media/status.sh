@@ -50,6 +50,7 @@ if [ -z "${BROWSER:-}" ]; then
 		[ -x "$b" ] && BROWSER=$b && break
 	done
 fi
+warm_browser "$BROWSER"
 
 if [ -z "${RECUT:-}" ]; then
 	(cd "$repo" && go build -o "$work/sheepdog" ./cmd/sheepdog)
