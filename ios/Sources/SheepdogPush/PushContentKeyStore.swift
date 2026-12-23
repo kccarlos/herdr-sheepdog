@@ -21,14 +21,18 @@ public final class PushContentKeyStore {
     private let service: String
     private let account: String
     private let accessGroup: String?
+    private let copies: URL?
 
     /// `accessGroup` nil uses the target's default access group (tests).
+    /// `copies` is where the banner's copy goes (`bannerCopies`).
     public init(service: String = "com.github.kccarlos.herdr-sheepdog-ios.push",
                 account: String = "content-key",
-                accessGroup: String? = PushContentKeyStore.appGroup) {
+                accessGroup: String? = PushContentKeyStore.appGroup,
+                copies: URL? = nil) {
         self.service = service
         self.account = account
         self.accessGroup = accessGroup
+        self.copies = copies ?? accessGroup.flatMap(Self.bannerCopies)
     }
 
     /// The 32-byte key, or nil when none is stored (or it is damaged).
@@ -53,6 +57,7 @@ public final class PushContentKeyStore {
     @discardableResult
     public func store(_ data: Data) -> Bool {
         guard data.count == 32 else { return false }
+        copy(data, account: account)
         if key() == data { return true }
         let query = baseQuery()
         let update: [String: Any] = [
@@ -71,6 +76,60 @@ public final class PushContentKeyStore {
 
     public func remove() {
         SecItemDelete(baseQuery() as CFDictionary)
+        if let copyURL = copyURL(account) { try? FileManager.default.removeItem(at: copyURL) }
+    }
+
+    // MARK: - The banner's copy
+
+    /// In a development build on an iPhone (iOS 27) the widget extension got
+    /// errSecNotAvailable from the keychain, with or without the access group,
+    /// while its App Group container opened. So each key also lies in a file
+    /// there, which only this app and its extensions can read: like the keychain
+    /// item, readable after the first unlock since boot and not in a backup.
+    static func bannerCopies(group: String) -> URL? {
+        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)?
+            .appendingPathComponent("Library/Application Support/PushKeys", isDirectory: true)
+    }
+
+    static let copyOptions: Data.WritingOptions = [.atomic, .completeFileProtectionUntilFirstUserAuthentication]
+
+    private func copyURL(_ account: String) -> URL? {
+        account.addingPercentEncoding(withAllowedCharacters: .alphanumerics).flatMap { copies?.appendingPathComponent($0) }
+    }
+
+    private func copy(_ data: Data, account: String) {
+        guard var folder = copies, let copyURL = copyURL(account) else { return }
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try? folder.setResourceValues(values)
+        try? data.write(to: copyURL, options: Self.copyOptions)
+    }
+
+    /// At launch, with no network: copies the paired computers' keys (nil: the
+    /// one from before several computers) and deletes any other file. Before the
+    /// first unlock the keychain and the pairings cannot be read: no change.
+    public func syncCopies(computers: [String?]) {
+        var query = serviceQuery()
+        query[kSecReturnAttributes as String] = true
+        var items: CFTypeRef?
+        let status = SecItemCopyMatching(query as CFDictionary, &items)
+        guard let copies, status == errSecSuccess || status == errSecItemNotFound else { return }
+        let accounts = Set(computers.map { $0.map(Self.account) ?? "content-key" })
+        let kept = accounts.compactMap { copyURL($0)?.lastPathComponent }
+        for file in (try? FileManager.default.contentsOfDirectory(at: copies, includingPropertiesForKeys: nil)) ?? []
+            where !kept.contains(file.lastPathComponent) { try? FileManager.default.removeItem(at: file) }
+        for item in items as? [[String: Any]] ?? [] {
+            guard let account = item[kSecAttrAccount as String] as? String, accounts.contains(account),
+                  let data = item[kSecValueData as String] as? Data, data.count == 32 else { continue }
+            copy(data, account: account)
+        }
+    }
+
+    /// Every key's copy (one per computer), for the banner.
+    public func copiedKeys() -> [Data] {
+        guard let copies, let files = try? FileManager.default.contentsOfDirectory(at: copies, includingPropertiesForKeys: nil) else { return [] }
+        return files.compactMap { try? Data(contentsOf: $0) }.filter { $0.count == 32 }
     }
 
     // MARK: - Several computers
@@ -88,6 +147,13 @@ public final class PushContentKeyStore {
     /// extension tries each, since a key that is not the sender's fails
     /// AES-GCM's check.
     public func allKeys() -> [Data] {
+        var items: CFTypeRef?
+        guard SecItemCopyMatching(serviceQuery() as CFDictionary, &items) == errSecSuccess else { return [] }
+        let list = (items as? [Data]) ?? ((items as? Data).map { [$0] } ?? [])
+        return list.filter { $0.count == 32 }
+    }
+
+    private func serviceQuery() -> [String: Any] {
         var query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
@@ -95,10 +161,7 @@ public final class PushContentKeyStore {
             kSecMatchLimit as String: kSecMatchLimitAll,
         ]
         if let accessGroup { query[kSecAttrAccessGroup as String] = accessGroup }
-        var items: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &items) == errSecSuccess else { return [] }
-        let list = (items as? [Data]) ?? ((items as? Data).map { [$0] } ?? [])
-        return list.filter { $0.count == 32 }
+        return query
     }
 
     private func baseQuery() -> [String: Any] {

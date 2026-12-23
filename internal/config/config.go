@@ -112,6 +112,7 @@ func Default() Config {
 		Update:      Update{Check: true, AutoRestart: true},
 		Panel:       Panel{AutoUpdate: true},
 		Push:        Push{Relay: PushRelay{URL: DefaultRelayURL}},
+		Assistants:  Assistants{GatewayURL: DefaultGatewayURL},
 	}
 }
 

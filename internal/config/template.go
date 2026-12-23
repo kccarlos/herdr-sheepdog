@@ -172,7 +172,7 @@ func Template() string {
 
 [assistants]
 # The gateway that assistants on the web come through; empty is off.
-# gateway_url = ""
+# gateway_url = %[59]q
 
 [computer]
 # What this computer is called in the phone app; empty uses the macOS
@@ -232,5 +232,6 @@ func Template() string {
 		d.Anthropic.BaseURL, d.Anthropic.Effort, d.Anthropic.EventEffort, d.Anthropic.Fallbacks,
 		d.Panel.AutoUpdate,
 		d.Push.Relay.URL,
+		d.Assistants.GatewayURL,
 	)
 }

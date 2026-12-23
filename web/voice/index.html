@@ -35,7 +35,13 @@ if (new URLSearchParams(location.search).get('dev') === '1') {
   <div class="row hidden" id="auth-choice">
     <a id="auth-app" class="button primary" href="#">Open in the Sheepdog app</a>
     <button id="auth-browser">Use in this browser</button>
+    <button id="auth-copy">Copy for the Home Screen app</button>
   </div>
+  <form id="auth-paste" hidden>
+    <label for="auth-link">Paste a pairing link</label>
+    <input id="auth-link" type="url" autocomplete="off" required>
+    <button class="pill2">Pair</button>
+  </form>
   <button id="auth-start" class="primary hidden">Start</button>
 </section>
 
@@ -45,6 +51,10 @@ if (new URLSearchParams(location.search).get('dev') === '1') {
     <header class="top">
       <span class="logo" aria-hidden="true"></span>
       <div class="grow"><h1 id="now-title" tabindex="-1">Sheepdog</h1><p class="mu sm cut"><span id="link" class="live wait" role="status">Connecting</span></p></div>
+      <details id="add-menu" class="menu">
+        <summary class="ib" aria-label="New agent and spaces"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></summary>
+        <div><button data-space="agent">New agent</button><button data-go="spaces">Spaces</button></div>
+      </details>
       <button class="ib" data-go="settings" aria-label="Settings"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.700"/><circle cx="8" cy="17" r="2.700"/></svg></button>
     </header>
     <div class="scroll">
@@ -91,6 +101,13 @@ if (new URLSearchParams(location.search).get('dev') === '1') {
     </header>
     <div class="scroll"><div id="settings-body"></div><p class="acts"><a id="settings-link" class="pill2 quiet" href="/setup" target="_blank" rel="noopener" hidden>Open Setup</a></p></div>
   </section>
+  <section class="pane spaces" aria-labelledby="spaces-title">
+    <header class="top">
+      <button id="spaces-back" class="ib back" data-go="now" aria-label="Back"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><span id="spaces-back-n"></span></button>
+      <div class="grow"><h1 id="spaces-title" class="cut" tabindex="-1">Spaces</h1><p id="spaces-state" class="mu sm cut"></p></div>
+    </header>
+    <div class="scroll"><div id="spaces-body"></div></div>
+  </section>
   <section class="pane agent" aria-labelledby="agent-title">
     <header class="top">
       <button id="agent-back" class="ib back" data-go="now" aria-label="Back"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><span id="agent-back-n"></span></button>
@@ -102,12 +119,14 @@ if (new URLSearchParams(location.search).get('dev') === '1') {
           <button data-act="rename">Rename</button>
           <button id="act-unread" data-act="unread">Mark as unread</button>
           <button id="act-interrupt" data-act="interrupt">Stop this turn</button>
+          <button id="act-space" hidden>Open its space</button>
           <button data-act="close">Close the agent</button>
         </div>
       </details>
     </header>
-    <div id="agent-tabs" class="tabs" role="group" aria-label="Show"><button id="tab-latest" data-tab="latest">Latest</button><button id="tab-term" data-tab="term">Terminal</button></div>
+    <div id="agent-tabs" class="tabs" role="group" aria-label="Show"><button id="tab-latest" data-tab="latest">Latest</button><button id="tab-term" data-tab="term">Terminal</button><button id="tab-changes" data-tab="changes">Changes</button><button id="tab-files" data-tab="files">Files</button></div>
     <div id="agent-latest" class="scroll"></div>
+    <div id="agent-files" class="scroll" hidden><input id="files-search" type="search" aria-label="Search file names" placeholder="Search file names" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"><div id="files-body"></div></div>
     <p id="agent-trouble" class="bad sm" role="status" hidden></p>
     <pre id="agent-term" class="term" role="region" tabindex="0" aria-label="Terminal" hidden></pre>
     <fieldset id="agent-keys" class="keys" aria-label="Keys for the terminal" hidden disabled></fieldset>
@@ -129,6 +148,7 @@ if (new URLSearchParams(location.search).get('dev') === '1') {
       <button id="btn-connect" class="talk"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.500 11.500a6.500 6.500 0 0013 0M12 18v3"/></svg>Talk</button>
       <button id="btn-text" class="talk send" aria-label="Send" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
     </div>
+    <p class="hints" aria-hidden="true"><span><kbd>/</kbd> type</span><span><kbd>T</kbd> talk</span><span><kbd>M</kbd> mute</span><span><kbd>1</kbd> answer</span><span><kbd>↓</kbd> next agent</span><span><kbd>?</kbd> keys</span></p>
   </div>
 </div>
 
@@ -269,6 +289,21 @@ if (new URLSearchParams(location.search).get('dev') === '1') {
   </form>
 </dialog>
 
+<dialog id="space-ask" class="card-dialog" aria-labelledby="space-ask-title">
+  <form method="dialog" class="card-body ask">
+    <h2 id="space-ask-title"></h2>
+    <p id="space-ask-text" class="mu sm"></p>
+    <div id="space-where-row"><label for="space-where">Folder</label><select id="space-where"></select><input id="space-path" aria-label="Path of the folder" placeholder="/path/to/your/project" autocomplete="off" autocapitalize="off" spellcheck="false" hidden></div>
+    <div id="space-kind-row"><label for="space-kind">Agent</label><select id="space-kind"></select></div>
+    <div id="space-branch-row"><label for="space-branch">New branch, in a folder of its own (optional)</label><input id="space-branch" placeholder="fix-login" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+    <div id="space-name-row"><label for="space-name">Name</label><input id="space-name" autocomplete="off" maxlength="60"></div>
+    <div id="space-line-row"><label for="space-line">Command</label><input id="space-line" placeholder="make test" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+    <div id="space-words-row"><label for="space-words">What should it do? (optional)</label><textarea id="space-words" rows="3"></textarea></div>
+    <div id="space-out" role="alert"></div>
+    <div class="acts"><button id="space-yes" class="pill2"></button><button id="space-no" value="" class="pill2 quiet">Cancel</button></div>
+  </form>
+</dialog>
+
 <dialog id="agent-ask" class="card-dialog" aria-labelledby="agent-ask-title">
   <form method="dialog" class="card-body mark">
     <h2 id="agent-ask-title"></h2>
@@ -289,6 +324,9 @@ if (new URLSearchParams(location.search).get('dev') === '1') {
   </form>
   <div class="card-body">
     <dl class="shortcuts-list">
+      <dt><kbd>/</kbd></dt><dd>Type to Sheepdog, or to the open agent</dd>
+      <dt><kbd>T</kbd></dt><dd>Start a call</dd>
+      <dt><kbd>↑</kbd> <kbd>↓</kbd></dt><dd>Previous or next agent, from the list in a wide window</dd>
       <dt><kbd>1</kbd>–<kbd>9</kbd></dt><dd>Pick an open question option</dd>
       <dt><kbd>M</kbd></dt><dd>Mute or unmute microphone</dd>
       <dt><kbd>Space</kbd> / <kbd>Esc</kbd></dt><dd>Stop voice playback and cancel current turn</dd>

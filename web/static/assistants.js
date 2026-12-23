@@ -39,7 +39,6 @@ const QUESTION = 'How are my herdr agents doing?';
 export const such = (a) => a.offers.map((id) => KNOWN[id]?.call || id).join(', ').replace(/, ([^,]+)$/, ' or $1');
 const ENDED = new Map([
   ['declined', 'You pressed “Not this one”. Nothing was connected.'],
-  ['pages', 'The sign-in page was opened 10 times today. Wait a day, or start again and use the browser that opened the link.'],
 ]);
 
 const each = (f) => IDS.map((id) => f(id, KNOWN[id])).join('');
@@ -57,7 +56,7 @@ const STEPS = `
     <div><dt>Can</dt><dd>Send you a plan. It waits in Sheepdog until you press Start or Decline.</dd></div>
     <div><dt>Never</dt><dd>Your screens, commands or questions.</dd></div>
     <div><dt>Cannot</dt><dd>Start, approve or answer anything.</dd></div>
-    <div><dt>On the way</dt><dd>It passes through <b id="assistants-host"></b>. Whoever runs that gateway can read it.</dd></div>
+    <div><dt>On the way</dt><dd>It passes through <b id="assistants-host"></b>, a Cloudflare gateway, yours or the Sheepdog project’s shared one. Whoever runs it and Cloudflare can read it; Cloudflare also sees IP addresses. It is not stored, but this computer’s name and sign-in records are kept until you disconnect or 90 days unused, and Cloudflare can restore them for 30 more.</dd></div>
   </dl>
   <p id="assistants-replaces"><span class="a-name"></span> is connected already. When you press Allow, the old connection ends.</p>
   <p id="assistants-plan" class="small muted"></p>

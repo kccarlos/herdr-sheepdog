@@ -49,7 +49,7 @@ in the file. They have no `SHEEPDOG_*` override.
 
 | Key | Env override | Default | Meaning |
 |---|---|---|---|
-| `herdr.backend` | `SHEEPDOG_HERDR_BACKEND` | `auto` | Which herdr the agents run in: `herdr` means [herdr-tui](https://github.com/herdrdev/herdr), `hc` means herdr-core, and `auto` takes whichever answers (`herdr` when both do). `sheepdog setup` asks only when both are running, and never changes a choice you set. Settings in the iPhone app and the Sheepdog.app menu bar change it too. `sheepdog status` shows the one in use. On herdr-core some things are not available yet: renaming or closing a space, worktrees and renaming an agent. |
+| `herdr.backend` | `SHEEPDOG_HERDR_BACKEND` | `auto` | Which herdr the agents run in: `herdr` means [herdr-tui](https://github.com/herdrdev/herdr), `hc` means herdr-core, and `auto` takes whichever answers (`herdr` when both do). `sheepdog setup` asks only when both are running, and never changes a choice you set. Settings in the iPhone app and the Sheepdog.app menu bar change it too. `sheepdog status` shows the one in use. On herdr-core some things are not available yet: renaming or closing a space, running a command in it, worktrees and renaming an agent. |
 | `herdr.socket` | `SHEEPDOG_HERDR_SOCKET` | `~/.config/herdr/herdr.sock` | Path of the herdr-tui unix domain socket (`--herdr=socket`, the default; ignored under `--herdr=mock`). |
 | `herdr.bin` | `SHEEPDOG_HERDR_BIN` | *(empty)* | The herdr-tui binary the daemon runs for the iPhone app's live agent windows (`herdr terminal session control`, one child process per open window, pointed at `herdr.socket`). Empty finds `herdr` on `PATH`, then `~/.local/bin/herdr`. The live window needs herdr-tui 0.9.2 or newer; with an older herdr-tui the app shows the read-only screen instead. |
 | `herdr.hc_socket` | `SHEEPDOG_HC_SOCKET` | hc's own: `$HC_SOCKET`, else `<session>.sock` in `$XDG_RUNTIME_DIR/herdr-core/`, else `~/.local/state/herdr-core/<session>/<session>.sock` (`HC_SESSION`, default `default`) | Path of herdr-core's socket, for `herdr.backend = "hc"` or `auto`. |
@@ -368,6 +368,20 @@ model = "openai/gpt-oss-120b"
 | `base_url` | required | The API root, `http(s)://…`; `/chat/completions` and `/models` are appended (a trailing `/` is ignored). |
 | `api_key_env` | `<NAME>_API_KEY` (`-` as `_`) | The environment variable (or `--env-file` entry) holding the key. The key itself never goes in the TOML file. Not needed when `base_url` is a loopback address (`localhost`, `127.0.0.1`, `::1`): the provider is registered without a key and sends no `Authorization` header. |
 | `model` | required | The model the provider runs by default: the initial `brain.model` when `brain.provider` names this entry and `brain.model` is not set, and the model a failover to this provider uses. |
+
+**OpenRouter.** It has its own entry on the setup page, and
+`sheepdog keys set openrouter` checks and saves the key.
+
+- Until the account has bought credits, a key works only for models ending in
+  `:free` (OpenRouter limits how many free requests a day, and a free
+  provider may keep what you send). The key check warns about this, and the
+  setup page then fills in `nvidia/nemotron-3-ultra-550b-a55b:free`.
+- With bought credit the preset starts on `deepseek/deepseek-v4.1-flash`: the model family
+  sheepdog uses on DeepSeek itself, cheap and able to call tools. It is not
+  measured through OpenRouter. Any model that calls tools can be picked.
+- A provider key of your own, added at OpenRouter (BYOK), is used only for a
+  model that provider serves there, under your OpenRouter privacy settings.
+  It did not work for us without bought credit.
 
 **Entries the setup page writes.** Picking the OpenRouter, OpenAI, Ollama or
 LM Studio preset in `sheepdog setup` creates the entry named after it, or

@@ -2,7 +2,7 @@
 // node --test covers it (screens.test.mjs); ui.js puts it on the page.
 
 import { esc, renderMarkdown } from '../static/markdown.js';
-import { askerOf, labelOf, summaryOf } from './approvals.js';
+import { askerOf, askOf, labelOf } from './approvals.js';
 import { ago, nameOf, nowGroups, progress } from './model.js';
 
 const PATHS = {
@@ -16,6 +16,7 @@ const PATHS = {
   re: '<path d="M20 12a8 8 0 11-2.500-5.800M20 4v4.500h-4.500"/>',
   doc: '<path d="M7 3.500h7l4 4V20a.5.5 0 01-.5.5h-10A.5.5 0 016.500 20V4a.5.5 0 01.5-.5zM14 3.500V8h4"/>',
   off: '<path d="M7 12h10"/>',
+  dir: '<path d="M3.500 18.500v-12a1 1 0 011-1h4.500l2 2.500h8.500a1 1 0 011 1v9.500a1 1 0 01-1 1h-15a1 1 0 01-1-1z"/>',
   moon: '<path d="M19.500 14.500A8 8 0 019.500 4.500a8 8 0 1010 10z"/>',
 };
 export const icon = (name, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${PATHS[name]}</svg>`;
@@ -39,13 +40,13 @@ export function questionCard(card, { busy = false, at = 0, of = 1, now, here = f
     return `<button class="o approval-opt${mine ? ' go' : sent ? ' dim' : o.recommended ? ' rec' : ''}" data-pending-id="${esc(q.id)}" data-option-index="${Number(o.index)}"${sent || busy ? ' disabled' : ''}>`
       + `<span class="grow">${esc(labelOf(o))}${more ? `<small>${esc(more)}</small>` : ''}</span>${mine ? '<span class="sm">Sending</span>' : `<kbd>${Number(o.index)}</kbd>`}</button>`;
   }).join('');
-  return `<section class="q" tabindex="-1" aria-label="Question from ${who}"><div class="h"><span class="grow">${q.pane_id && !q.factory && !here ? `<button data-agent="${esc(q.pane_id)}"><b>${who}</b></button>` : `<b>${who}</b>`} asks</span>${pager}</div><p class="t">${esc(summaryOf(q))}</p>`
+  return `<section class="q" tabindex="-1" aria-label="Question from ${who}"><div class="h"><span class="grow">${q.pane_id && !q.factory && !here ? `<button data-agent="${esc(q.pane_id)}"><b>${who}</b></button>` : `<b>${who}</b>`} asks</span>${pager}</div><p class="t">${esc(askOf(q))}</p>`
     + (q.command ? `<pre>${esc(String(q.command).trim())}</pre>` : '')
     + `<div class="opts">${options}</div>${card.message ? `<p class="mu">${esc(card.message)}</p>` : ''}${card.error ? `<p class="bad approval-error" role="alert">${esc(card.error)}</p>` : ''}</section>`;
 }
 
 /** The questions behind the first one, small; a tap brings one up. */
-export const otherQuestions = (cards) => cards.map(({ pending: q }) => `<button class="q min" data-pick="${esc(q.id)}">${avatar('b', q.factory ? 'fac' : 'ask')}<span class="grow"><b>${esc(askerOf(q))} asks</b><span class="cut">${esc(summaryOf(q))}</span></span>${icon('chev')}</button>`).join('');
+export const otherQuestions = (cards) => cards.map(({ pending: q }) => `<button class="q min" data-pick="${esc(q.id)}"${q.pane_id && !q.factory ? ` data-pane="${esc(q.pane_id)}"` : ''}>${avatar('b', q.factory ? 'fac' : 'ask')}<span class="grow"><b>${esc(askerOf(q))} asks</b><span class="cut">${esc(askOf(q))}</span></span>${icon('chev')}</button>`).join('');
 
 const LOOK = { needs_you: ['b', 'ask'], working: ['w', 'work'], done: ['d', 'check'], not_running: ['', 'off'] };
 
@@ -59,8 +60,8 @@ function agentRow(a, group, now, on) {
 
 export function projectRow(p) {
   const { done, total } = progress(p);
-  const note = p.alert?.cause ? `<span class="cut warn">${esc(p.alert.cause)}</span>` : `<span class="bar"><i style="width:${total ? Math.round(done / total * 100) : 0}%"></i></span>`;
-  return `<button class="row" data-project="${esc(p.id)}">${avatar('', 'fac')}<span class="grow"><span class="l1"><b class="cut">${esc(p.name || p.id)}</b><time>${{ stopped: 'Stopped, ', finished: 'Finished, ' }[p.state] || ''}${done} of ${total} done</time></span>${note}</span></button>`;
+  const note = p.alert?.cause ? `<span class="${p.blocked ? '' : 'cut '}warn">${esc(p.alert.cause)}</span>` : `<span class="bar"><i style="width:${total ? Math.round(done / total * 100) : 0}%"></i></span>`;
+  return `<button class="row" data-project="${esc(p.id)}">${avatar('', 'fac')}<span class="grow"><span class="l1"><b class="cut">${esc(p.name || p.id)}</b><time>${p.blocked ? "Can't start, " : { stopped: 'Stopped, ', finished: 'Finished, ' }[p.state] || ''}${done} of ${total} done</time></span>${note}</span></button>`;
 }
 
 const HERDR_DOC = 'https://github.com/kccarlos/herdr-sheepdog/blob/main/docs/install.md#first-herdr';
@@ -72,7 +73,7 @@ function noAgents(app, host, local) {
   const v = app.voice || {};
   if (app.herdr === 'socket' && !app.herdr_backends?.length) return hero('herdr is not running', `Your agents run in herdr. Install it or start it on ${esc(host)}.`, `<a class="pill2" href="${HERDR_DOC}" target="_blank" rel="noopener">Get herdr</a>`);
   if (v.mode !== 'off' && (v.setup_needed || v.problem)) return hero(v.setup_needed ? 'The voice has no key' : 'The voice is not connected', local ? 'Setup shows what it needs.' : `Open Setup on ${esc(host)}. It shows what the voice needs.`, local ? '<a class="pill2" href="/setup" target="_blank" rel="noopener">Open Setup</a>' : '');
-  return hero('No agents yet', 'Say or type what you want done, and in which folder. Sheepdog starts an agent for it.');
+  return hero('No agents yet', 'Say or type what you want done, and in which folder. Sheepdog starts an agent for it.', '<button class="pill2" data-space="agent">Start an agent</button>');
 }
 
 /** Now, below the questions: the conversation, then the agents by group. */

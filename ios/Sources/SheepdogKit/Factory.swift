@@ -41,12 +41,14 @@ public struct FactoryProjectHead: Codable, Equatable, Hashable, Identifiable, Se
     /// Left out by the daemon when no coordinator runs.
     public var coordinatorPane: String?
     public var alert: FactoryProjectAlert?
+    /// It runs, but no agent works and the alert lets none start. Left out otherwise, and by an older daemon.
+    public var blocked: Bool?
     @FactoryDefaultEmpty public var goalUndelivered: Bool
     /// The plan the goal came from; left out for any other goal, and by a daemon older than plans.
     public var plan: String?
 
     enum CodingKeys: String, CodingKey {
-        case id, name, goal, state, counts, folder, alert, plan
+        case id, name, goal, state, counts, folder, alert, blocked, plan
         case coordinatorPane = "coordinator_pane"
         case goalUndelivered = "goal_undelivered"
     }

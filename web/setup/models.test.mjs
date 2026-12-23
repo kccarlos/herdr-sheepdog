@@ -28,6 +28,11 @@ test('status with tool info counts the marked models', () => {
   assert.deepEqual(modelsStatus({ models: list, tool_info: true }), { kind: 'ok', text: '4 models found, 2 marked as supporting tool calling' });
 });
 
+test('a note from the daemon follows the count', () => {
+  const r = { models: list, tool_info: true, note: 'Paid models need credit.' };
+  assert.equal(modelsStatus(r).text, '4 models found, 2 marked as supporting tool calling. Paid models need credit.');
+});
+
 test('status without tool info asks to check the pick', () => {
   const models = [{ id: 'a', tools: null }, { id: 'b', tools: null }];
   assert.equal(modelsStatus({ models, tool_info: false }).text, '2 models found. Check that the one you pick supports tool calling.');

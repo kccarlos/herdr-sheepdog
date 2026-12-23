@@ -799,7 +799,7 @@ struct AgentCard: View {
             }
             if let result = agent.lastResult, let spoken = result.spoken?.trimmedOrNil {
                 VStack(alignment: .leading, spacing: 2) {
-                    labelled(result.at.map { "Last result · \($0.formatted(date: .omitted, time: .shortened))" } ?? "Last result", spoken)
+                    labelled(result.at.map { "Last result · \($0.appFormatted(date: .omitted, time: .shortened))" } ?? "Last result", spoken)
                     if let detail = result.detail?.trimmedOrNil {
                         DisclosureGroup("Detail") {
                             MarkdownText(detail)
@@ -913,7 +913,7 @@ struct AgentCard: View {
                     .foregroundStyle(Theme.muted)
                 ForEach(Array(entries.enumerated()), id: \.offset) { _, entry in
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text([entry.at?.formatted(date: .omitted, time: .shortened), entry.event?.trimmedOrNil].compactMap { $0 }.joined(separator: " · "))
+                        Text([entry.at?.appFormatted(date: .omitted, time: .shortened), entry.event?.trimmedOrNil].compactMap { $0 }.joined(separator: " · "))
                             .font(.footnote.monospacedDigit())
                             .foregroundStyle(Theme.muted)
                             .fixedSize()
@@ -932,7 +932,7 @@ struct AgentCard: View {
     private func journalTitle(_ entry: Agent.JournalEntry) -> String {
         var title = "\(agent.alias) wrote"
         if let event = entry.event?.trimmedOrNil { title += " when \(event)" }
-        if let at = entry.at { title += " · \(at.formatted(date: .omitted, time: .shortened))" }
+        if let at = entry.at { title += " · \(at.appFormatted(date: .omitted, time: .shortened))" }
         return title
     }
 

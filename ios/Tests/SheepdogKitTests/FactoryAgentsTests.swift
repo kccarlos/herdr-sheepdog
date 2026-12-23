@@ -109,6 +109,13 @@ final class FactoryAgentsTests: XCTestCase {
         XCTAssertEqual(list.waitingCount, 2, "1 ordinary blocked agent + 1 open factory ask")
     }
 
+    /// The daemon says that nothing can start: the state word follows it, not "running".
+    func testBlockedProjectDoesNotSayRunning() throws {
+        let json = #"{"id":"p","name":"notes","goal":"g","state":"running","counts":{},"blocked":true,"alert":{"kind":"disk","cause":"full"}}"#
+        let held = try DaemonClient.decoder.decode(FactoryProjectHead.self, from: Data(json.utf8))
+        XCTAssertEqual(FactoryAgentsList(agents: [], heads: [held], questions: []).workingHeads.first?.stateWord, "can't start")
+    }
+
     /// Pins FactoryHead, FactoryHeadStates, and slice14-wording.md exact words
     /// (kind, state words, counts, no tasks yet, alert cause + fix, stuck copy,
     /// and VoiceOver labels).

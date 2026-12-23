@@ -533,6 +533,10 @@ def stale(text, git, tag=None, directory=None):
             (datetime.date.fromisoformat(d) - datetime.date.fromisoformat(real)).days) <= DATE_SLACK]
         choices.append([(t, d) for d in ([real] if real else []) + (ok if real else sorted(dates))])
     def part(s):
+        # A merged prep of a v* release already links to the docs of that release, so while it waits
+        # for its tag the PR check leaves the Docs links out; the gate compares them.
+        if any(TAG.fullmatch(t) for t in drop):
+            s = re.sub(r" \[Docs\]\([^)\n]*\)$", "", s, flags=re.M)
         return without(released_part(s), drop) if drop else released_part(s)
     want = None
     for combo in itertools.product(*choices):
