@@ -20,8 +20,8 @@ const KNOWN = {
   },
   grok: {
     name: 'Grok', call: 'Grok Bot', note: 'Grok Bot and grok.com', app: true,
-    plan: 'Grok Bot needs an X Subscription: Premium, Super or Ultra. On Business or Enterprise, an admin must allow it first.',
-    steps: ['Press <b>Continue</b>, then copy the address.', 'On grok.com, open settings, <b>Connect Apps</b>, <b>Add a custom connector</b>. Paste the address in <b>Server URL</b> and press <b>Add MCP</b>. You need no app; if you use the Grok Bot app, the page says where.', 'A sign-in page opens. ' + LOOK],
+    plan: 'A free account is enough on grok.com. Grok Bot needs an X Subscription: Premium, Super or Ultra. On Business or Enterprise, an admin must allow it first.',
+    steps: ['Press <b>Continue</b>, then copy the address.', 'On grok.com, open settings, <b>Connect Apps</b>, <b>Add a custom connector</b>. Type Sheepdog as the <b>Name</b>, paste the address in <b>Server URL</b> and press <b>Add MCP</b>. You need no app; if you use the Grok Bot app, the page says where.', 'A sign-in page opens. ' + LOOK],
     late: 'Add the address in Grok, then sign in from there',
   },
   muse: {

@@ -29,6 +29,8 @@ const ALL = (Object.keys(WAYS) as Who[]).flatMap((w) => WAYS[w].map(([client, ca
 const OTHERS = ["https://claude.ai/other", "http://localhost:8787/callback"];
 let who: Who, CLIENT: string, CALLBACK: string;
 const use = (w: Who, way = 0) => ([who, CLIENT, CALLBACK] = [w, WAYS[w][way][0], WAYS[w][way][1]]);
+/** Another client with this callback: for Muse's form that is a Client ID typed wrong. */
+const why = (callback: string) => (who === "muse" && callback === WAYS.muse[1][1] ? "id" : "client");
 /** A test for each assistant with its document. */
 const byDocument = (what: string, test: () => Promise<void>) => {
   for (const w of Object.keys(WAYS) as Who[]) it(w + ": " + what, () => (use(w), test()));
@@ -250,7 +252,7 @@ each("refuses a stranger with no open request, or without the cookie, and counts
 each("refuses another callback and another client without asking that client's site", async () => {
   const jar = await press();
   const wrong = [...OTHERS.map((o) => [CLIENT, o]), ["https://claude.example/client", CALLBACK], [CLIENT + "/other", CALLBACK], ...ALL.flatMap((a) => ALL.map((b) => [a.client, b.callback])).filter(([c, b]) => !WAYS[who].some(([client, callback]) => c === client && b === callback))];
-  for (const [client_id, redirect_uri] of wrong) expect((await visit(jar, { client_id, redirect_uri })).html, client_id + redirect_uri).toContain(REFUSED.client);
+  for (const [client_id, redirect_uri] of wrong) expect((await visit(jar, { client_id, redirect_uri })).html, client_id + redirect_uri).toContain(REFUSED[why(redirect_uri)]);
   expect(fetched).toEqual([]);
   // A page made for another callback, whatever let it through: Allow does not send a code there.
   const [handle, more] = await runInDurableObject(computer(), async (o) => {
@@ -296,6 +298,7 @@ for (const { w, client, callback } of ALL)
     [who, CLIENT, CALLBACK] = [w, client, callback];
     const no = await visit(await press());
     expect(no.html).toContain(`<strong>${new URL(callback).host}</strong>`);
+    expect(no.html).toContain("Go on only if you added this connector yourself, with the address from Sheepdog.");
     expect(no.html).toContain(`<h1>Connect ${{ claude: "Claude", grok: "Grok", muse: "Muse" }[w]} to `);
     expect((await answer(no, "no")).headers.get("Location")).toContain(callback + "?error=access_denied");
     const p = await visit(await press());
@@ -319,6 +322,16 @@ it("muse: the fixed client is public, needs PKCE, and is not looked up, stored o
   expect([fetched, (await kept()).includes("oauth:client:")]).toEqual([[], false]);
   const meta = JSON.parse((await send(`/.well-known/oauth-authorization-server/c/${id}`)).body);
   expect([meta.registration_endpoint, meta.token_endpoint_auth_methods_supported.includes("none")]).toEqual([undefined, true]);
+});
+
+it("muse: a Client ID typed with capitals or spaces connects and renews, a wrong one is named", async () => {
+  use("muse", 1);
+  const jar = await press();
+  expect((await visit(jar, { client_id: "sheepdogs" })).html).toContain(REFUSED.id);
+  CLIENT = " Sheepdog ";
+  const p = await visit(jar);
+  const t = tokens(await exchange(p, await answer(p)));
+  expect((await call(tokens(await renew(t.refresh_token)).access_token)).status).toBe(200);
 });
 
 it("grok: Allow does not answer for another of its own addresses or clients than the page showed", async () => {
@@ -459,7 +472,7 @@ each("whoever names no grant is refused before the line and before any fetch", a
     token({ grant_type: "authorization_code", code: `${id}:${grant}:x`, client_id: "https://claude.ai/slow" }),
     send(`/c/${id}/oauth/token`, { method: "POST", body: "x" }),
   ]);
-  expect(((await chance(strangers)) as Answer[] | undefined)?.map((r) => r.status)).toEqual([400, 400, 400, 400]);
+  expect((await strangers).map((r) => r.status)).toEqual([400, 400, 400, 400]); // in the line they would wait for the release below, for ever
   expect(fetched).toEqual([]);
   await held.release();
   expect((await renewal).status).toBe(200);
@@ -1083,7 +1096,7 @@ each("Not this one on the number page ends the request, and a daemon that dials 
 
 each("a new request starts without numbers, and a stranger's other client never counts as waiting", async () => {
   const { d } = await elsewhere();
-  expect((await visit([], { client_id: "https://claude.example/client" })).html).toContain(REFUSED.client);
+  expect((await visit([], { client_id: "https://claude.example/client" })).html).toContain(REFUSED[why(CALLBACK)]);
   expect((await visit([], { redirect_uri: OTHERS[0] })).html).toContain(REFUSED.client);
   expect(numberOn(await visit([]))).toBeDefined();
   await d.next();

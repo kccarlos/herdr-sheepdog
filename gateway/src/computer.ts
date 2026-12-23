@@ -26,11 +26,14 @@ interface Known {
 }
 /**
  * The Client ID a person types into Muse's form. Everyone knows it, like a client document's address: it is no secret and
- * proves nothing. A constant, so registration stays closed and nothing is stored.
+ * proves nothing. A constant, so registration stays closed and nothing is stored. Meta does not publish the callback: Muse
+ * showed it once (2026-12-22), and nothing tells us if Meta gives it up.
  */
 const MUSE_ID = "sheepdog";
 const MUSE_BACK = "https://agent.meta.ai/api/hatch/oauth/callback";
 const MUSE_CLIENT = { clientId: MUSE_ID, redirectUris: [MUSE_BACK], grantTypes: ["authorization_code", "refresh_token"], responseTypes: ["code"], tokenEndpointAuthMethod: "none" };
+/** Typed by hand, so spaces around it and capitals do not matter. */
+const known = (client: string | null) => (client?.trim().toLowerCase() === MUSE_ID ? MUSE_ID : client);
 /**
  * The assistants we know. When a vendor moves its document or its callback,
  * sign-ins are refused with words that say so until the pair is changed here.
@@ -54,8 +57,7 @@ const ASSISTANTS: Record<Assistant, Known> = {
     ],
     add: (_, address) => [
       ["Copy this address. One press selects all of it.", address],
-      ["On grok.com, no app needed: open settings, Connect Apps, and at the bottom Add a custom connector. Paste the address in Server URL and press Add MCP.\nIn the Grok Bot app: Connect apps, Add a custom connector, Remote HTTPS. It may sign in through www.cursor.com."],
-      ["If it asks for a name, type Sheepdog."],
+      ["On grok.com, no app needed: open settings, Connect Apps, and at the bottom Add a custom connector. Type Sheepdog as the Name, paste the address in Server URL and press Add MCP.\nIn the Grok Bot app: Connect apps, Add a custom connector, the Name, Remote HTTPS, then the address. It may sign in through www.cursor.com."],
     ],
   },
   muse: {
@@ -74,7 +76,7 @@ const ASSISTANTS: Record<Assistant, Known> = {
 };
 /** Where this sign-in goes back to, if its client and callback are a pair of this assistant. */
 const callbackOf = (a: Assistant, asked: URLSearchParams) =>
-  ASSISTANTS[a].ways.find(([client, callback]) => client === asked.get("client_id") && callback === asked.get("redirect_uri"))?.[1];
+  ASSISTANTS[a].ways.find(([client, callback]) => client === known(asked.get("client_id")) && callback === asked.get("redirect_uri"))?.[1];
 
 /** The one open request. It holds hashes, never the link or the cookie. */
 interface Opening {
@@ -341,7 +343,7 @@ export class Computer extends DurableObject<Env> {
     const callback = callbackOf(first.assistant, new URL(req.url).searchParams);
     const [mine, before] = [await this.cookie(req), await this.cookie(req, "-number")];
     // Refused before anything is fetched, stored or counted.
-    if (!callback) return refuse("client");
+    if (!callback) return refuse(first.assistant === "muse" && new URL(req.url).searchParams.get("redirect_uri") === MUSE_BACK ? "id" : "client");
     if (mine !== first.cookie && !first.numbers) return refuse("browser");
     if (await this.blocked(first.assistant)) return refuse("blocked");
     const oauth = auth.getOAuthApi(this.library());
@@ -477,7 +479,11 @@ export class Computer extends DurableObject<Env> {
 
   private library(): Env & { OAUTH_KV: KVNamespace } {
     const kv = this.store.asKV();
-    const get = async (key: string, how?: "json") => (key === "client:" + MUSE_ID ? { ...MUSE_CLIENT } : kv.get(key, how as "json"));
+    const get = async (key: string, how?: "json") => {
+      const client = key.replace(/^client:/, "");
+      // As it was typed: the library compares it with what the token request says.
+      return client !== key && known(client) === MUSE_ID ? { ...MUSE_CLIENT, clientId: client } : kv.get(key, how as "json");
+    };
     return { ...this.env, OAUTH_KV: { ...kv, get } as unknown as KVNamespace };
   }
 

@@ -44,6 +44,7 @@ export const REFUSED = {
   two: "Two sign-ins arrived, so we stopped. Start again, and only use a page you opened yourself. If it keeps happening, sign in from the browser that opened Sheepdog's link.",
   number: "The number was wrong three times. Start again in Sheepdog.",
   client: "This sign-in is not from the AI personal assistant you chose in Sheepdog, or it has changed how it signs in and this gateway does not know the new way yet. Nothing was connected.",
+  id: "Muse sent another Client ID than ours. Connect again in Muse and type sheepdog as the Client ID. Nothing was connected.",
   invalid: "This page has expired or was already used. Press Connect in your AI personal assistant again.",
   unreadable: "Your AI personal assistant could not be checked just now. Start again in Sheepdog. If this stays, it has changed how it signs in and this gateway does not know the new way yet.",
   blocked: "This connection was blocked by whoever runs this gateway.",
@@ -61,6 +62,7 @@ const TITLE: Record<Refusal, string> = {
   two: "We stopped, to be safe",
   number: "That was not the number",
   client: "We don’t know this sign-in",
+  id: "Check the Client ID",
   invalid: "Press Connect once more",
   unreadable: "We could not check who asks",
   blocked: "This connection is blocked",
@@ -91,7 +93,7 @@ export function allowPage(assistant: string, computer: string, host: string, han
   return page(
     200,
     `Connect ${esc(assistant)} to ${esc(computer)}?`,
-    `${early ? '<p class="need" role="alert"><strong>The number has not arrived from Sheepdog yet.</strong></p>' : ""}${number ? `<ol><li>Type this number in Sheepdog on ${esc(computer)} and press Allow there:<p class="n">${number}</p></li><li>Then press Continue here.</li></ol><p class="need">Did someone send you this page? Press <strong>Not this one</strong>.</p><details><summary>What ${esc(assistant)} gets</summary>${GIVES}</details>` : GIVES}<p class="c">The answer goes to <strong>${esc(host)}</strong>.${replaces ? ` ${esc(assistant)} is connected already. This replaces that connection.` : ""}</p>
+    `${early ? '<p class="need" role="alert"><strong>The number has not arrived from Sheepdog yet.</strong></p>' : ""}${number ? `<ol><li>Type this number in Sheepdog on ${esc(computer)} and press Allow there:<p class="n">${number}</p></li><li>Then press Continue here.</li></ol><p class="need">Did someone send you this page? Press <strong>Not this one</strong>.</p><details><summary>What ${esc(assistant)} gets</summary>${GIVES}</details>` : GIVES}<p class="c">The answer goes to <strong>${esc(host)}</strong>.${replaces ? ` ${esc(assistant)} is connected already. This replaces that connection.` : ""}</p><p class="need">Go on only if you added this connector yourself, with the address from Sheepdog.</p>
 <form method="post"><input type="hidden" name="handle" value="${esc(handle)}">
 <button name="decision" value="allow">${number ? "Continue" : "Allow"}</button><button name="decision" value="no">Not this one</button></form>`,
     headers,
