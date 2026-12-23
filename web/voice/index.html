@@ -112,8 +112,9 @@ if (new URLSearchParams(location.search).get('dev') === '1') {
         </div>
       </details>
     </header>
-    <div id="agent-tabs" class="tabs" role="group" aria-label="Show"><button id="tab-latest" data-tab="latest">Latest</button><button id="tab-term" data-tab="term">Terminal</button></div>
+    <div id="agent-tabs" class="tabs" role="group" aria-label="Show"><button id="tab-latest" data-tab="latest">Latest</button><button id="tab-term" data-tab="term">Terminal</button><button id="tab-changes" data-tab="changes">Changes</button><button id="tab-files" data-tab="files">Files</button></div>
     <div id="agent-latest" class="scroll"></div>
+    <div id="agent-files" class="scroll" hidden><input id="files-search" type="search" aria-label="Search file names" placeholder="Search file names" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"><div id="files-body"></div></div>
     <p id="agent-trouble" class="bad sm" role="status" hidden></p>
     <pre id="agent-term" class="term" role="region" tabindex="0" aria-label="Terminal" hidden></pre>
     <fieldset id="agent-keys" class="keys" aria-label="Keys for the terminal" hidden disabled></fieldset>
