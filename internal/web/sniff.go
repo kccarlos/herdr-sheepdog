@@ -206,11 +206,13 @@ func (s *Server) guard(next http.Handler) http.Handler {
 		validTicket := loop && s.hasValidTicket(r)
 		if loop && !isLoopbackHost(r.Host) && !validTicket && !proxied {
 			s.log.Log(logSource, "web.host_refused", "", map[string]any{"path": r.URL.Path, "host": r.Host})
+			explain(w, pageHost)
 			writeError(w, http.StatusForbidden, "host_not_allowed")
 			return
 		}
 		if crossOrigin(r, validTicket || proxied) {
 			s.log.Log(logSource, "web.origin_refused", "", map[string]any{"path": r.URL.Path, "origin": r.Header.Get("Origin")})
+			explain(w, pageOrigin)
 			writeError(w, http.StatusForbidden, "origin_not_allowed")
 			return
 		}

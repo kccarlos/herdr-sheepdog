@@ -696,6 +696,12 @@ plain HTTP.
   `127.x`), `::1` or `localhost`, with any port. Anything else answers
   `403 {"error":"host_not_allowed"}` (`web.host_refused`), which stops a
   DNS-rebinding page.
+- **A browser that opens a refused address gets a page**, not the body
+  given here (`internal/web/errorpage.go`): any error of any route. The
+  request's headers decide: `Accept` contains `text/html`, `Sec-Fetch-Mode`
+  is absent or `navigate`, and there is no `Upgrade`. The status is the same.
+  A program that sends such headers gets the page too; ask for
+  `application/json` or `*/*` to get the body as written here.
 - A connection has 10 seconds to send its first byte, and the TLS
   handshake and request headers must arrive within 10 seconds.
 

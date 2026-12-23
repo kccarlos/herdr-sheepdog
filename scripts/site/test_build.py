@@ -334,6 +334,10 @@ class CheckTest(unittest.TestCase):
     def test_a_good_site_passes(self):
         self.site({}, css=":root{--fg:#1F1F22}\n@media (x){:root{--fg:#FFF}}\n#add:hover{color:var(--fg)}")
 
+    def test_a_link_from_the_root_means_the_root_on_every_page(self):
+        deep = GOOD.replace('"b/#x"', '"/b/#x"').replace('"i.png"', '"/i.png"').replace("<body>", '<body id="x">')
+        self.assertEqual(self.site({"b/index.html": deep}), [])
+
     def test_each_broken_input_fails(self):
         cases = [  # name, pages, css, status, expected error
             ("missing page", {"index.html": GOOD.replace("b/#x", "c/")}, None, 200, "no page"),
@@ -395,6 +399,22 @@ class SeoTest(unittest.TestCase):
         out = tempfile.mkdtemp()
         build.build(out, "v0.1.36", True)
         self.assertIn("Disallow: /", build.read(os.path.join(out, "robots.txt")))
+
+
+class NotFoundTest(unittest.TestCase):
+    def test_the_404_page_works_at_any_depth_and_stays_out_of_the_index(self):
+        out = tempfile.mkdtemp()
+        with AT_FLOOR:
+            build.build(out, "v0.1.36", False)  # check() follows its links to files that exist
+        html = build.read(os.path.join(out, "404.html"))
+        page = build.Parse()
+        page.feed(html)
+        for link in page.links:
+            self.assertRegex(link, r"^(/|#|https://)")  # GitHub Pages shows it at /docs/nope/ too
+        for want in ("/", "/docs/", "/static/media/dog-asks.webp"):
+            self.assertIn(want, page.links)
+        self.assertIn('name="robots" content="noindex"', html)
+        self.assertNotIn("404", build.read(os.path.join(out, "sitemap.xml")))
 
 
 class WarnTest(unittest.TestCase):
