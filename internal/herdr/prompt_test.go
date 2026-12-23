@@ -655,6 +655,7 @@ func TestTakesText(t *testing.T) {
 		{"claude idle", screen(t, "claude-idle.screen.txt"), true},
 		{"claude with a suggestion", screen(t, "claude-suggestion-plain.screen.txt"), true},
 		{"codex working", screen(t, "codex-working.screen.txt"), true},
+		{"codex idle, two footer lines", screen(t, "../../internal/factory/testdata/codex-idle.screen.txt"), true},
 		{"codex after a decline", screen(t, "codex-declined-esc.screen.txt"), true},
 		{"agy idle", "Done.\n\n" + rule + "\n>\n" + rule + "\n? for shortcuts", true},
 		{"opencode permission", screen(t, "opencode-permission.screen.txt"), false},

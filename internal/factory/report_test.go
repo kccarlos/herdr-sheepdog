@@ -1716,7 +1716,7 @@ func TestVerdictRefusalTellsReviewerOnce(t *testing.T) {
 
 	// First refusal: missing deletable line -> reviewer is told why once.
 	srv.SetScreen("t-rev", "› Review round 1\n\n• Looks good.\n• self-check misses: 0\n"+
-		`  <report>{"code":"code1","round":1,"head":"`+c1+`","verdict":"pass","majors":0}</report>`+"\n")
+		`  <report>{"code":"code1","round":1,"head":"`+c1+`","verdict":"pass","majors":0}</report>`+"\n\n› Ask Codex to do anything\n\n  gpt-6.2-sol high\n")
 	eng.passProject(ctx, projID, false)
 	sends := sendsTo(t, srv.Requests(), "t-rev")
 	if len(sends) != 1 || !strings.Contains(sends[0], "deletable:") {
@@ -1726,7 +1726,7 @@ func TestVerdictRefusalTellsReviewerOnce(t *testing.T) {
 	// Second pass with same invalid screen, and third with a different invalid screen: never sent again.
 	eng.passProject(ctx, projID, false)
 	srv.SetScreen("t-rev", "› Your verdict was refused\n\n• Still missing misses.\n• deletable: none\n"+
-		`  <report>{"code":"code1","round":1,"head":"`+c1+`","verdict":"pass","majors":0}</report>`+"\n")
+		`  <report>{"code":"code1","round":1,"head":"`+c1+`","verdict":"pass","majors":0}</report>`+"\n\n› Ask Codex to do anything\n\n  gpt-6.2-sol high\n")
 	eng.passProject(ctx, projID, false)
 	if got := sendsTo(t, srv.Requests(), "t-rev"); len(got) != 1 {
 		t.Fatalf("repeated refusals sent %d times, want 1: %q", len(got), got)

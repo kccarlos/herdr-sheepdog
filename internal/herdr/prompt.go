@@ -274,8 +274,8 @@ func OpenMenu(screen string) (Prompt, bool) {
 
 // TakesText reports whether the screen shows an agent's input line near its
 // end and no dialog, for an agent whose state is not known. Below an input
-// line stands only a short footer (one line when no box or rule surrounds it):
-// with more there it is a sent message.
+// line stands only a short footer (Codex, with no box or rule around its line,
+// has two): with more there it is a sent message.
 func TakesText(screen string) bool {
 	lines := edged(screen)
 	if _, open := OpenMenu(screen); open {
@@ -287,7 +287,7 @@ func TakesText(screen string) bool {
 		}
 		// text is where OpenCode's conversation starts, three columns in from
 		// its box; the title of a dialog drawn over it stands further in.
-		footer, text := 1, strings.Index(lines[i], "╹")+3
+		footer, text := 2, strings.Index(lines[i], "╹")+3
 		if text > 2 || strings.ContainsAny(lines[i-1], "─━") {
 			footer = 4
 		}
