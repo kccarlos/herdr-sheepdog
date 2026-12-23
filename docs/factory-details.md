@@ -133,7 +133,7 @@ You can answer an open ask in four ways:
 
 On Linux (or a Mac without `Sheepdog.app`), run `sheepdog pair --browser here` in a terminal and open the link it prints, or paste it into the page (phone access can stay off), or answer from a paired phone or by live voice. Typed chat messages and agents can never answer a gated ask ([how the factory stays safe](factory.md#how-the-factory-stays-safe)).
 
-The Sheepdog panel in herdr-app shows an open ask too, but does not answer it itself: its card (behind **See question** when the panel is short) lists the options, and keys 1-9 do nothing while it is the first question. On a Mac with Sheepdog.app installed the card has **Answer…**, which opens the ask in Sheepdog.app; with an older Sheepdog.app it says "Get the latest Sheepdog.app (brew upgrade --cask sheepdog-app) to answer here". Elsewhere the card says to answer in one of the other ways. While the coordinator's terminal runs, the **Start with this plan?** card also says to say start there, with **Show the coordinator**.
+The Sheepdog panel in herdr-app shows an open ask too, but does not answer it itself: its card (behind **See question** when the panel is short) lists the options, and keys 1-9 do nothing while it is the first question. On a Mac with Sheepdog.app installed the card has **Answer…**, which opens the ask in Sheepdog.app; with an older Sheepdog.app it says "Get the latest Sheepdog.app (brew upgrade --cask kccarlos/tap/sheepdog-app) to answer here". Elsewhere the card says to answer in one of the other ways. While the coordinator's terminal runs, the **Start with this plan?** card also says to say start there, with **Show the coordinator**.
 
 ## Merging early (overrides)
 

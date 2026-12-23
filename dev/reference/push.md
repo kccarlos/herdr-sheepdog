@@ -254,7 +254,9 @@ device is sent to its own environment's host (`api.push.apple.com` or
 `api.sandbox.push.apple.com`) over HTTP/2. A `410 Unregistered` or
 `400 BadDeviceToken` removes the device.
 
-Events (source `push`): `push.enabled {mode, …}` / `push.disabled {mode, reason}` at
+Events (source `push`): `push.notice {id, kind, title, text, pending_id, needs_you}` with the
+`pane_id`, once per notification, also with no phone and with sending off (the
+web app shows it, [ws-contract.md](ws-contract.md#browser-notifications)); `push.enabled {mode, …}` / `push.disabled {mode, reason}` at
 startup, `push.registered`, `push.unregistered {reason}`, `push.sent`,
 `push.failed {status, reason}`, `push.activity.registered`,
 `push.activity.sent {event, priority, waiting}` and
