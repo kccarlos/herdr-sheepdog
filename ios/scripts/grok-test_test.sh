@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Tests scripts/grok-test.sh without a cloud Mac: how it counts a log's tests, the
 # end line its reader checks, a job that was killed, and whole jobs in a small
-# repository of their own, with stand-ins for Xcode, the simulator and the daemons.
+# repository of their own, with stand-ins for Xcode, the simulator, the daemons, go and npm.
 # Run: bash scripts/grok-test_test.sh
 set -euo pipefail
 
@@ -143,6 +143,81 @@ rm "$work/xcode"
 touch "$work/edits"
 expect "a build that changes tracked files" "1; tracked files changed during the run: tracked " "$(run_job GoodUITests)"
 rm "$work/edits"
+
+g checkout -qf main
+# The jobs without a simulator. go: one line of go test -json for each "<action> <package> [<test>]" of $HOME/go.
+mkdir -p "$repo/a" "$repo/b" "$repo/c" "$repo/gateway/node_modules/.bin" "$repo/scripts/readme-media" "$repo/assets"
+head -c 900 /dev/zero > "$repo/a/a_test.go"
+head -c 500 /dev/zero > "$repo/b/b_test.go"
+head -c 300 /dev/zero > "$repo/c/c_test.go"
+echo old > "$repo/assets/shot"
+stub "$repo/scripts/readme-media/factory-shots.sh" 'echo new > assets/shot'
+stub "$repo/scripts/readme-media/setup.sh" '[ ! -e "$HOME/bad-page" ]'
+stub "$repo/gateway/node_modules/.bin/vitest" <<'END'
+read -r p f <<< "$(cat "$HOME/vitest")"
+for arg; do case $arg in --outputFile.json=*) echo "{\"numPassedTests\": $p, \"numFailedTests\": $f, \"numPendingTests\": 0}" > "${arg#*=}" ;; esac; done
+[ "$f" = 0 ]
+END
+g add -f .
+g commit -qm more
+stub "$bin/node" 'echo v24'
+stub "$bin/npm" '[ "$1" != run ] || [ ! -e "$HOME/bad-types" ]'
+stub "$bin/ffmpeg" :
+stub "$bin/go" <<'END'
+case "$1 $2" in
+  "list -f") for p in a b c; do echo "x/$p $PWD/$p"; done ;;
+  list*) shift; for p; do p=${p#./} p=${p#x/}; [ -d "$p" ] || exit 1; echo "x/$p"; done ;;
+  test*)
+    echo "$*" > "$HOME/go-args"
+    while read -r action package test; do
+      echo "{\"Action\": \"$action\", \"Package\": \"x/$package\"${test:+, \"Test\": \"$test\"}, \"Elapsed\": 1}"
+    done < "$HOME/go"
+    ! grep -q ^fail "$HOME/go" ;;
+esac
+END
+printf '%s\n' "pass a TestOne" "skip a TestTwo" "pass a" "pass b TestOne" "pass b" "skip c" > "$work/go"
+expect "go: every package has its result" "0" "$(run_job go)"
+expect "go: the counts" "passed=2 failed=0 retried=0 skipped=1" "$(grep -oE 'passed=.*skipped=[0-9]+' "$work/job.log")"
+printf '%s\n' "pass a TestOne" "pass a" > "$work/go"
+expect "go: a package without a result" "1; no pass from x/b " "$(run_job go/a,b)"
+printf '%s\n' "fail a TestOne" "fail a" > "$work/go"
+expect "go: a failed test" "1; the test step ended with 1; 1 failed or never ended; no test passed; no pass from x/a " "$(run_job go/a)"
+expect "go: a package that does not exist" "2; no such package" "$(run_job go/gone)"
+shares() { for k in 1 2; do run_job go-${k}of2 > /dev/null; grep -oE 'x/.*' "$work/go-args"; done; }
+expect "go: two shares, about equal, with every package once" "$(printf 'x/a\nx/b x/c')" "$(shares)"
+expect "go: a share that does not exist" "2; there is no go-3of2" "$(run_job go-3of2)"
+
+stub "$bin/make" 'cat "$HOME/web"; ! grep -q "fail [1-9]" "$HOME/web"'
+printf '# pass 3\n# fail 0\n# cancelled 0\n# skipped 1\n' > "$work/web"
+expect "web: all pass" "0" "$(run_job web)"
+printf 'ℹ pass 3\nℹ fail 2\nℹ cancelled 0\n' > "$work/web"
+expect "web: failed tests" "1; the test step ended with 1; 2 failed or never ended" "$(run_job web)"
+echo "test-web: node not found, skipping" > "$work/web"
+expect "web: make test-web that skips itself" "1; no test passed" "$(run_job web)"
+
+echo "5 0" > "$work/vitest"
+expect "gateway: all pass" "0" "$(run_job gateway)"
+touch "$work/bad-types"
+expect "gateway: a type error" "1; the type check failed" "$(run_job gateway)"
+rm "$work/bad-types"
+echo "4 1" > "$work/vitest"
+expect "gateway: a failed test" "1; the test step ended with 1; 1 failed or never ended" "$(run_job gateway)"
+
+expect "browser: the pages are right, and the new pictures are dropped" "0" "$(run_job browser)"
+touch "$work/bad-page"
+expect "browser: a wrong page" "1; 1 failed or never ended" "$(run_job browser)"
+
+stub "$bin/xcodebuild" <<'END'
+case "$*" in *"-scheme SheepdogMac "*) end=$(cat "$HOME/mac") ;; *) end=passed ;; esac
+[ -z "$end" ] || { echo "Test Case '-[MacTests.A testA]' started."; echo "Test Case '-[MacTests.A testA]' $end (1.0 seconds)."; }
+[ "$end" != failed ]
+END
+echo passed > "$work/mac"
+expect "mac: both schemes pass" "0" "$(run_job mac)"
+echo failed > "$work/mac"
+expect "mac: a failed test" "1; SheepdogMac ended with 1; no test of SheepdogMac passed; 1 failed or never ended" "$(run_job mac | sed 's/; no test passed//')"
+echo > "$work/mac"
+expect "mac: a scheme that ran no test" "1; no test of SheepdogMac passed" "$(run_job mac)"
 
 # The same dirty checkout, and only the Mac's name differs.
 checkout() { # checkout <LocalHostName> <command>...

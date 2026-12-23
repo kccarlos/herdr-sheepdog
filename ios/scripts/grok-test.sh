@@ -1,5 +1,5 @@
 #!/bin/bash
-# Runs iOS tests on a Grok Build cloud Mac, new or used before
+# Runs tests on a Grok Build cloud Mac, new or used before
 # (dev/guides/testing.md, "On a cloud Mac"). The cloud agent only runs this
 # script; whoever sent it checks the log by its hash.
 #
@@ -7,8 +7,16 @@
 #   grok-test.sh wait <id>                wait up to 9.5 minutes for it, then print where it is
 #   grok-test.sh count <xcodebuild log>...
 #
-# <job> is a job of ci-shards.txt (shard-7, smoke), "unit", or UI test classes
-# or tests separated by commas (HealthUITests,CardsUITests/testX).
+# <job> is a job of ci-shards.txt (shard-7, smoke), "unit", UI test classes or
+# tests separated by commas (HealthUITests,CardsUITests/testX), or one of these,
+# which need no simulator:
+#   go                    go test -race of every package
+#   go-2of3               the second of three shares of them, for three machines
+#   go/internal/web,cmd/sheepdog   only these packages
+#   web                   make test-web
+#   gateway               the gateway's type check and tests, on a clean npm install
+#   mac                   SheepdogKitMac and SheepdogMac, built and tested
+#   browser               /factory and /setup in headless Chrome (scripts/readme-media)
 #
 # Once the job is over, wait prints its whole log and then
 #   ## end id=<id> exit=<status> lines=<n> sha256=<hash of the log above>
@@ -87,16 +95,185 @@ mark() { echo "## $1 +$(($(date +%s) - T0))s load $(load)"; }
 stop() { echo "## stopped: $*"; exit 2; }
 fault() { echo "## machine fault: $*"; exit 70; }
 
+# Any of these makes the job red. A tool's own status stays out of the exit status: it can be 70 too.
+red() { echo "not green: $*"; red=1; }
+
+verdict() { # verdict <status of the test step>: red unless it is 0, nothing failed and something passed
+  [ "$1" -eq 0 ] || red "the test step ended with $1"
+  [ "$failed" -eq 0 ] || red "$failed failed or never ended"
+  [ "$passed" -gt 0 ] || red "no test passed"
+}
+
+finish() { # the job's last lines and its exit status
+  git diff --quiet HEAD -- || red "tracked files changed during the run: $(git diff --name-only HEAD | head -5 | tr '\n' ' ')"
+  echo "## result commit=$sha job=$1 passed=$passed failed=$failed retried=$retried skipped=$skipped seconds=$(($(date +%s) - T0))"
+  exit "$red"
+}
+
+counts() { # the numbers of outcomes.txt, one "<outcome> <test>" line each
+  n() { grep -c "^$1 " "$RESULTS/outcomes.txt"; }
+  passed=$(($(n passed) + $(n retried))) failed=$(n failed) retried=$(n retried) skipped=$(n skipped)
+}
+
+xcode() { # the Xcode CI uses
+  want=$(sed -nE 's#.*/Applications/Xcode_([0-9.]+)\.app.*#\1#p' .github/workflows/ios.yml | head -1)
+  for app in /Applications/Xcode*.app; do
+    case "$(defaults read "$app/Contents/Info" CFBundleShortVersionString)" in "$want" | "$want".*) export DEVELOPER_DIR=$app/Contents/Developer ;; esac
+  done
+  [ -n "${DEVELOPER_DIR:-}" ] || fault "no Xcode $want, which CI uses"
+}
+
+need() { for tool; do command -v "$tool" > /dev/null || fault "no $tool on this machine"; done; }
+
+brief() { cut -c1-220 | head -"${1:-120}"; } # the log goes through an agent, so it stays short
+
+# share <k> <n>: the k-th of n shares of the packages, about equal by the size of their tests.
+share() {
+  go list -f '{{.ImportPath}} {{.Dir}}' ./... | python3 -I -c '
+import os, sys
+k, n = int(sys.argv[1]), int(sys.argv[2])
+size = lambda d: sum(os.path.getsize(os.path.join(d, f)) for f in os.listdir(d) if f.endswith("_test.go"))
+shares = [[0, []] for _ in range(n)]
+for s, p in sorted(((size(d), p) for p, d in (l.split(" ", 1) for l in sys.stdin.read().splitlines())), reverse=True):
+    lightest = min(shares, key=lambda x: x[0])
+    lightest[0] += s
+    lightest[1].append(p)
+print("\n".join(shares[k - 1][1]))' "$1" "$2"
+}
+
+go_job() { # go_job <job>
+  local pkgs status=0 k=1 of=1
+  need go python3
+  case $1 in
+    go/*) pkgs=${1#go/} pkgs=./${pkgs//,/ ./} ;;
+    *)
+      if [[ $1 =~ ^go-([1-9])of([1-9])$ ]]; then k=${BASH_REMATCH[1]} of=${BASH_REMATCH[2]}; fi
+      [ "$k" -le "$of" ] || stop "there is no $1"
+      pkgs=$(share "$k" "$of") ;;
+  esac
+  [ -n "$pkgs" ] || stop "no package in $1"
+  # shellcheck disable=SC2086 # a list of packages, here and below
+  go list $pkgs > "$RESULTS/packages.txt" 2> "$RESULTS/list.txt" || { brief 5 < "$RESULTS/list.txt"; stop "no such package"; }
+  echo "$(go version), $(sysctl -n hw.ncpu) CPUs, $(wc -l < "$RESULTS/packages.txt" | tr -d ' ') packages"
+  # A simulator left booted takes CPU from timed tests.
+  xcrun simctl shutdown all > /dev/null 2>&1
+  go build -o "$RESULTS/sheepdog" ./cmd/sheepdog 2>&1 | brief 20 # some tests build it; now it comes from the cache (ci.yml)
+  mark built
+  # shellcheck disable=SC2086
+  go test -race -count=1 -timeout=30m -json $pkgs > "$RESULTS/go.json" 2> "$RESULTS/go.err" || status=$?
+  mark "tested, status $status"
+  brief 20 < "$RESULTS/go.err"
+  # Each test once, by its last run; what the failed ones printed; a package without a result.
+  python3 - "$RESULTS" > "$RESULTS/go.txt" << 'END'
+import sys
+sys.path.insert(0, "scripts")
+import testreport
+results = sys.argv[1]
+with open(results + "/go.json", encoding="utf-8", errors="replace") as f:
+    tests, pkgs = testreport.go_tests(f, "", emit=lambda s: print(s) if s and not s.startswith(("ok ", "?", "PASS", "coverage:")) else None)
+with open(results + "/outcomes.txt", "w") as f:
+    f.writelines("%s %s\n" % (r["outcome"], t) for t, r in tests.items())
+with open(results + "/missing.txt", "w") as f:
+    f.writelines(p + "\n" for p in open(results + "/packages.txt").read().split() if pkgs.get(p, {}).get("outcome") not in ("passed", "skipped"))
+with open(results + "/slowest.txt", "w") as f:
+    f.writelines("%7.1f s  %s\n" % (r["duration"], p) for p, r in sorted(pkgs.items(), key=lambda x: -x[1]["duration"])[:5])
+END
+  brief < "$RESULTS/go.txt"
+  grep '^failed ' "$RESULTS/outcomes.txt" | brief 40
+  echo "slowest:"
+  cat "$RESULTS/slowest.txt"
+  counts
+  verdict $status
+  [ ! -s "$RESULTS/missing.txt" ] || red "no pass from $(head -5 "$RESULTS/missing.txt" | tr '\n' ' ')"
+}
+
+web_job() {
+  local status=0
+  need node make
+  echo "node $(node --version)"
+  make test-web > "$RESULTS/web.txt" 2>&1 || status=$?
+  # node's summary: "# pass 12" or, for a person, "i pass 12".
+  total() { awk -v w="$1" 'NF == 3 && $2 == w && $3 ~ /^[0-9]+$/ { v = $3 } END { print v + 0 }' "$RESULTS/web.txt"; }
+  passed=$(total pass) failed=$(($(total fail) + $(total cancelled))) skipped=$(($(total skipped) + $(total todo)))
+  mark "tested, status $status"
+  [ "$status" -eq 0 ] || grep -E -A14 '^ *(✖|not ok) ' "$RESULTS/web.txt" | brief
+  verdict $status
+}
+
+gateway_job() {
+  local status=0
+  need node npm python3
+  echo "node $(node --version), npm $(npm --version)"
+  cd gateway || stop "no gateway in this commit"
+  npm ci --ignore-scripts --no-audit --no-fund > "$RESULTS/npm.txt" 2>&1 || { tail -15 "$RESULTS/npm.txt" | brief; stop "npm ci failed"; }
+  mark installed
+  npm run typecheck > "$RESULTS/types.txt" 2>&1 || { brief 40 < "$RESULTS/types.txt"; red "the type check failed"; }
+  ./node_modules/.bin/vitest run --reporter=default --reporter=json --outputFile.json="$RESULTS/vitest.json" > "$RESULTS/vitest.txt" 2>&1 || status=$?
+  mark "tested, status $status"
+  read -r passed failed skipped <<< "$(python3 -I -c '
+import json, sys
+r = json.load(open(sys.argv[1]))
+print(r["numPassedTests"], r["numFailedTests"], r["numPendingTests"] + r.get("numTodoTests", 0))' "$RESULTS/vitest.json" 2> /dev/null || echo 0 0 0)"
+  [ "$status" -eq 0 ] || sed $'s/\033\\[[0-9;]*m//g' "$RESULTS/vitest.txt" | grep -vE '^ *✓' | brief
+  cd ..
+  verdict $status
+}
+
+mac_job() { # as ios.yml's macos job
+  local status=0 scheme
+  need xcodegen python3
+  xcode
+  echo "Xcode $want, $(sysctl -n hw.ncpu) CPUs"
+  cd ios || stop "no ios in this commit"
+  xcodegen generate --spec project.yml > "$RESULTS/xcodegen.log" 2>&1 || { tail -5 "$RESULTS/xcodegen.log"; stop "xcodegen failed"; }
+  for scheme in SheepdogKitMac SheepdogMac; do
+    # At most 20 minutes each: a hang must not stop the next one.
+    perl -e 'alarm 1200; exec @ARGV' xcodebuild test -project Sheepdog.xcodeproj -scheme $scheme -configuration Debug -destination 'platform=macOS' \
+      -test-timeouts-enabled YES -default-test-execution-time-allowance 180 -maximum-test-execution-time-allowance 600 \
+      -derivedDataPath "$CI/dd-mac" -clonedSourcePackagesDirPath "$CI/spm" -skipPackagePluginValidation \
+      COMPILER_INDEX_STORE_ENABLE=NO CODE_SIGN_IDENTITY=- > "$RESULTS/$scheme.log" 2>&1 || { status=$?; red "$scheme ended with $status"; }
+    mark "$scheme"
+    grep -E 'error:|exceeded execution time|Fatal error' "$RESULTS/$scheme.log" | sort -u | brief 40
+    count "$RESULTS/$scheme.log" | grep -q '^passed ' || red "no test of $scheme passed"
+  done
+  cd ..
+  count "$RESULTS/SheepdogKitMac.log" "$RESULTS/SheepdogMac.log" > "$RESULTS/outcomes.txt"
+  counts
+  grep '^failed ' "$RESULTS/outcomes.txt" | brief 40
+  verdict 0
+}
+
+browser_job() { # the README's pictures: each script starts a private daemon, checks its pages in Chrome and fails on a wrong one
+  local page
+  need go python3 ffmpeg
+  for page in factory-shots setup; do
+    if perl -e 'alarm 600; exec @ARGV' bash scripts/readme-media/$page.sh > "$RESULTS/$page.txt" 2>&1; then
+      passed=$((passed + 1))
+    else
+      failed=$((failed + 1))
+      echo "failed $page.sh:"
+      tail -25 "$RESULTS/$page.txt" | brief
+    fi
+    mark "$page"
+  done
+  git checkout -q -- assets # the pictures it wrote
+  verdict 0
+}
+
 run() { # run <ref> <job>: the job itself; its output is the job's log
   cloud_mac || { echo "$refusal"; exit 2; }
   T0=$(date +%s)
   echo "## start $2 script $(shasum -a 256 "$0" | cut -c1-16)"
   [ -z "$(git status --porcelain)" ] || { echo "dropping changes in the checkout:"; git status --porcelain | head -5; }
   git fetch -q origin "$1" && git checkout -qf --detach FETCH_HEAD && git clean -fdq || stop "cannot check out $1"
-  local sha root=$PWD want app device tests="" history="" reconnect="" status=0 red=0 need="passed|retried"
+  local passed=0 failed=0 retried=0 skipped=0 sha root=$PWD want app device tests="" history="" reconnect="" status=0 red=0 need="passed|retried"
   sha=$(git rev-parse HEAD)
   git log -1 --format='commit %H %s' | cut -c1-120
 
+  case $2 in
+    go | go-* | go/*) go_job "$2"; finish "$2" ;;
+    web | gateway | mac | browser) "$2_job"; finish "$2" ;;
+  esac
   case $2 in
     unit) ids=SheepdogKitTests ;;
     smoke | shard-*) ids=$(awk -v j="$2" '$1 == j { print $2 }' ios/scripts/ci-shards.txt) ;;
@@ -123,11 +300,7 @@ run() { # run <ref> <job>: the job itself; its output is the job's log
     for id in $ids; do case $id in SheepdogUITests/IPad*) ;; *) stop "$2 mixes iPad and iPhone tests" ;; esac; done ;;
   esac
 
-  want=$(sed -nE 's#.*/Applications/Xcode_([0-9.]+)\.app.*#\1#p' .github/workflows/ios.yml | head -1)
-  for app in /Applications/Xcode*.app; do
-    case "$(defaults read "$app/Contents/Info" CFBundleShortVersionString)" in "$want" | "$want".*) export DEVELOPER_DIR=$app/Contents/Developer ;; esac
-  done
-  [ -n "${DEVELOPER_DIR:-}" ] || fault "no Xcode $want, which CI uses"
+  xcode
   sound || fault "sound hangs on this machine"
   read -r udid name <<< "$(udid $device)"
   [ -n "$udid" ] || fault "no $device simulator"
@@ -209,8 +382,7 @@ run() { # run <ref> <job>: the job itself; its output is the job's log
   logs=()
   for f in tests tests.rerun history history.rerun reconnect reconnect.rerun; do [ ! -f "$RESULTS/$f.log" ] || logs+=("$RESULTS/$f.log"); done
   count "${logs[@]}" > "$RESULTS/outcomes.txt"
-  n() { grep -c "^$1 " "$RESULTS/outcomes.txt"; }
-  passed=$(($(n passed) + $(n retried)))
+  counts
   grep -E '^(failed|retried) ' "$RESULTS/outcomes.txt" | head -40
   # The last two are what a crash leaves: the app's own last words and xcodebuild's note.
   grep -hE 'error: -\[|exceeded execution time|Fatal error|Aborting now|^Restarting after' "${logs[@]}" |
@@ -219,19 +391,13 @@ run() { # run <ref> <job>: the job itself; its output is the job's log
   grep -hE "^Test Case .* (failed|passed) \(" "${logs[@]}" | sed -E "s/^Test Case '-\[[A-Za-z]+\.//; s/\]'//" | sort -t'(' -k2 -rn | head -5
   echo "machine:"
   awk 'NR % 4 == 1' "$RESULTS/machine.txt" | cut -c1-130 | tail -12
-  # Any of these makes the job red. xcodebuild's own status stays out of the exit status: it can be 70 too.
-  red() { echo "not green: $*"; red=1; }
-  [ "$status" -eq 0 ] || red "the test step ended with $status"
-  [ "$(n failed)" -eq 0 ] || red "$(n failed) failed or never ended"
-  [ "$passed" -gt 0 ] || red "no test passed"
+  verdict "$status"
   for id in $ids; do # xcodebuild ignores a name it does not know
     want=$need
     case "$history $reconnect " in *":$id "*) want="passed|retried" ;; esac # they skip only without their daemon
     grep -qE "^($want) $id(/|$)" "$RESULTS/outcomes.txt" || red "nothing in $id ${want//|/ or }"
   done
-  git diff --quiet HEAD -- || red "tracked files changed during the run: $(git diff --name-only HEAD | head -5 | tr '\n' ' ')"
-  echo "## result commit=$sha job=$2 passed=$passed failed=$(n failed) retried=$(n retried) skipped=$(n skipped) seconds=$(($(date +%s) - T0))"
-  exit "$red"
+  finish "$2"
 }
 
 alive() { # the pid in a job's folder is still that job (pids start again after a restart)
