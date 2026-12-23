@@ -17,7 +17,7 @@ const el = () => {
 const key = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
 let boots = 0;
 
-async function boot(t, origin, { saved = true, questions = 1, turn = [200, { reply: 'Two agents work.' }], ua = '', stored = {}, hash = '', kept = {} } = {}) {
+async function boot(t, origin, { saved = true, questions = 1, turn = [200, { reply: 'Two agents work.' }], ua = '', stored = {}, hash = '', kept = {}, port, resized } = {}) {
   const els = {}, calls = [], sent = [], answers = [], waits = [], asks = [], sockets = [], keys = [], net = {}, asked = Array.from({ length: questions }, (_, i) => ({ id: 'fask-' + i, kind: 'answer_prompt', question: 'Release?', options: [{ index: 1, label: 'Allow release' }] }));
   let session = false;
   (els['auth-gate'] = el()).classList.add('hidden');
@@ -37,7 +37,7 @@ async function boot(t, origin, { saved = true, questions = 1, turn = [200, { rep
     calls.push(url);
     if (net.hangs) { if (url === '/api/turn') keys.push(init.headers['Idempotency-Key']); return new Promise((_, reject) => { init.signal?.addEventListener('abort', () => reject(init.signal.reason)); }); }
     if (net.refuses && /^\/api\/(state|auth)/.test(url)) return url === '/api/auth/challenge' ? reply(200, { daemon_id: 'D1', nonce: 'n' }) : reply(401, { reason: 'device_revoked' });
-    if (url === '/api/turn') return keys.push(init.headers['Idempotency-Key']), sent.push(JSON.parse(init.body).text), reply(...(net.turn || turn));
+    if (url === '/api/turn') return keys.push(init.headers['Idempotency-Key']), sent.push(JSON.parse(init.body).text), reply(...await (net.turn || turn));
     if (url.startsWith('/api/agents/') && init.method === 'POST') { (net.acts ||= []).push([decodeURIComponent(url.slice(12)), JSON.parse(init.body), init.headers['Idempotency-Key']]); return net.act ? net.act() : reply(200, { ok: true, spoken: 'Done.' }); }
     if (url.startsWith('/api/agents/') && net.slow) { const late = url.includes('/screen') ? net.screen : { files: net.files }; (net.reads ||= []).push(decodeURIComponent(url.slice(12))); return new Promise((resolve) => { net.slow.push(() => resolve(reply(200, late))); }); }
     if (url.startsWith('/api/agents/')) return (net.reads ||= []).push(decodeURIComponent(url.slice(12))), url.includes('/screen') ? reply(net.screen ? 200 : 502, net.screen) : reply(200, { files: net.files || [] });
@@ -45,7 +45,7 @@ async function boot(t, origin, { saved = true, questions = 1, turn = [200, { rep
     if (url.startsWith('/api/conversation')) return reply(200, { items: net.items || [], next_before: net.before });
     if (url.startsWith('/api/events')) return reply(200, net.events || []);
     if (url === '/api/feedback') return (net.marks ||= []).push(JSON.parse(init.body)), reply(200, {});
-    if (url === '/api/state') return reply(200, { questions: [...asked], agents: net.agents, voice: { mode: 'gemini', client: { platform: 'ios' } }, ...net.app });
+    if (url === '/api/state') return reply(200, { questions: [...asked], agents: net.agents, voice: { mode: 'gemini', client: { platform: 'ios' }, ...net.voice }, ...net.app });
     if (net.plans && url === '/api/plans') return reply(200, { plans: net.plans });
     if (url === '/api/assistants') return reply(503, { code: 'off' });
     if (url === '/api/hello') return reply(200, { computer: { id: 'D1' } });
@@ -65,10 +65,13 @@ async function boot(t, origin, { saved = true, questions = 1, turn = [200, { rep
   }); });
   let handle;
   const win = Object.defineProperty(el(), 'sheepdogVoice', { get: () => handle, set: (v) => { handle = v; changed(); } });
-  const stand = { document: doc, window: win, location: place, history: { pushState(...a) { doc.went(...a); }, replaceState(...a) { doc.went(...a); }, back() {} }, indexedDB: idb, sessionStorage: { getItem: (k) => kept[k], setItem() {}, removeItem() {} }, localStorage: { getItem: (k) => stored[k], setItem: (k, v) => { stored[k] = v; } }, fetch, EventSource: class { constructor() { this.on = {}; net.EventSource = this; } addEventListener(e, f) { this.on[e] = f; } close() {} }, WebSocket, AudioWorkletNode: class { constructor() { Object.assign(this, node()); } },
-    navigator: { userAgent: ua, maxTouchPoints: 0, mediaDevices: { getUserMedia } }, setInterval: (f, ms) => { if (ms === 100) net.tick = f; return 0; }, setTimeout: (f, ms) => (ms > 1000 ? 0 : setImmediate(f)), // no test waits for a clock
+  const stand = { clearTimeout: (id) => { if (net.later?.[id - 1]) net.later[id - 1].cleared = true; else clearImmediate(id); }, document: doc, window: win, location: place, history: { pushState(...a) { doc.went(...a); }, replaceState(...a) { doc.went(...a); }, back() {} }, indexedDB: idb, sessionStorage: { getItem: (k) => kept[k], setItem() {}, removeItem() {} }, localStorage: { getItem: (k) => stored[k], setItem: (k, v) => { stored[k] = v; } }, fetch, EventSource: class { constructor() { this.on = {}; net.EventSource = this; } addEventListener(e, f) { this.on[e] = f; } close() {} }, WebSocket, AudioWorkletNode: class { constructor() { Object.assign(this, node()); } },
+    navigator: { userAgent: ua, maxTouchPoints: 0, mediaDevices: { getUserMedia } }, setInterval: (f, ms) => { if (ms === 100) net.tick = f; return 0; }, setTimeout: (f, ms) => (ms > 1000 ? (net.later ||= []).push([ms, f]) : setImmediate(f)), // no test waits for a clock
     AbortSignal: { timeout() { const c = new AbortController(); waits.push(() => c.abort(new DOMException('late', 'TimeoutError'))); return c.signal; } } };
   win.AudioContext = AudioContext;
+  win.visualViewport = port;
+  if (resized) stand.ResizeObserver = win.ResizeObserver = class { constructor(f) { resized.f = f; } observe() {} };
+  doc.documentElement = { style: { setProperty: (k, v) => { net[k] = v; } } };
   const before = Object.keys(stand).map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)]);
   t.after(() => before.forEach(([k, d]) => (d ? Object.defineProperty(globalThis, k, d) : delete globalThis[k])));
   for (const [k, value] of Object.entries(stand)) Object.defineProperty(globalThis, k, { value, configurable: true, writable: true });
@@ -509,6 +512,166 @@ test('a call whose microphone the system took says so', async (t) => {
   const page = await inCall(t);
   page.track.ended();
   assert.deepEqual([page.els['call-title'].textContent, /microphone stopped/.test(page.els['call-cap'].textContent)], ['Call paused', true]);
+});
+
+test('words on their way with no computer in reach say so after seconds, and Try again cannot send them twice', async (t) => {
+  const page = await boot(t, HERE, { questions: 0 });
+  const looks = (ms) => page.net.later.filter(([after]) => after === ms).at(-1)[1]();
+  const row = () => page.els.msgs.innerHTML;
+  page.net.hangs = true;
+  page.els['text-input'].value = 'are you there';
+  page.els['btn-text'].on.click();
+  await page.settled();
+  assert.doesNotMatch(row(), /Not sent/); // an answer takes a while
+  looks(3000);
+  page.waits.at(-1)();
+  await page.settled();
+  assert.match(row(), /Not sent yet\./);
+  assert.deepEqual([page.els['send-off'].hidden, page.els['btn-text'].disabled], [false, true]);
+  assert.match(page.els.news.textContent, /^Not sent yet\./); // for the screen reader
+  const first = page.waits.at(-2);
+  page.net.hangs = false;
+  page.net.items = [said('are you there', 'shepherd', 1000), said('Yes.', 'dog', 2000)];
+  page.click({ retry: row().match(/data-retry="(\d+)"/)[1] });
+  await page.settled();
+  assert.equal(page.keys.length, 2);
+  assert.equal(page.keys[0], page.keys[1]);
+  assert.equal(page.state.asking, 0);
+  first(); // the first gives up long after
+  await page.settled();
+  assert.doesNotMatch(row(), /Not sent/);
+  assert.equal(row().match(/are you there/g).length, 1);
+  assert.deepEqual([page.state.asking, page.els['send-off'].hidden, page.els['btn-text'].disabled], [0, true, false]);
+});
+
+test('words that are late stay "Not sent yet" when the computer is back, until they are answered', async (t) => {
+  const page = await boot(t, HERE, { questions: 0 });
+  const row = () => page.els.msgs.innerHTML;
+  page.net.hangs = true;
+  page.els['text-input'].value = 'are you there';
+  page.els['btn-text'].on.click();
+  await page.settled();
+  page.net.later.filter(([ms]) => ms === 3000).at(-1)[1]();
+  page.waits.at(-1)();
+  await page.settled();
+  page.net.hangs = false; // Wi-Fi is back, the first request hangs on
+  page.look();
+  await page.settled();
+  assert.equal(page.state.offline, false);
+  assert.match(row(), /Not sent yet\..*data-retry/);
+  assert.doesNotMatch(row(), /Thinking/);
+  page.net.turn = [400, { error: 'Too long.' }];
+  page.click({ retry: row().match(/data-retry="(\d+)"/)[1] });
+  await page.settled();
+  assert.match(row(), /Not sent\. Too long\./);
+  assert.doesNotMatch(row(), /Not sent yet/);
+});
+
+test('a refusal of the first try does not end the second', async (t) => {
+  const page = await boot(t, HERE, { questions: 0 });
+  let refuse;
+  page.net.turn = new Promise((resolve) => { refuse = resolve; });
+  page.els['text-input'].value = 'are you there';
+  page.els['btn-text'].on.click();
+  await page.settled();
+  page.net.hangs = true;
+  page.net.later.filter(([ms]) => ms === 3000).at(-1)[1]();
+  page.waits.at(-1)();
+  await page.settled();
+  page.click({ retry: page.els.msgs.innerHTML.match(/data-retry="(\d+)"/)[1] });
+  await page.settled();
+  refuse([503, { error: 'Restarting.' }]);
+  await page.settled();
+  assert.match(page.els.msgs.innerHTML, /Not sent yet\./);
+  assert.equal(page.keys[0], page.keys[1]);
+});
+
+test('no look for the computer once the words are answered', async (t) => {
+  const page = await boot(t, HERE, { questions: 0 });
+  page.els['text-input'].value = 'are you there';
+  page.els['btn-text'].on.click();
+  await page.settled();
+  assert.equal(page.net.later.filter(([ms]) => ms === 3000).at(-1).cleared, true);
+});
+
+test('Now links to Setup only on the computer itself', async (t) => {
+  for (const [origin, there] of [[HERE, true], ['https://192.168.1.20:7777', false]]) await t.test(origin, async (t) => {
+    const page = await boot(t, origin, { questions: 0 });
+    page.net.app = { herdr: 'socket', herdr_backends: ['hc'], herdr_backend: 'hc' };
+    page.net.voice = { setup_needed: true };
+    page.look();
+    await page.settled();
+    assert.match(page.els.rest.innerHTML, /The voice has no key/);
+    assert.equal(/href="\/setup"/.test(page.els.rest.innerHTML), there);
+  });
+});
+
+test('while words are sent again, the end of the first try says nothing', async (t) => {
+  const page = await boot(t, HERE, { questions: 0 });
+  const look = () => page.net.later.filter(([ms]) => ms === 3000).at(-1)[1]();
+  page.net.hangs = true;
+  page.els['text-input'].value = 'are you there';
+  page.els['btn-text'].on.click();
+  await page.settled();
+  const first = page.waits.at(-1);
+  look();
+  page.waits.at(-1)();
+  await page.settled();
+  page.click({ retry: page.els.msgs.innerHTML.match(/data-retry="(\d+)"/)[1] });
+  first();
+  await page.settled();
+  assert.match(page.els.msgs.innerHTML, /Not sent yet\./); // the second is still on its way
+});
+
+test('a look for the computer that ends after the answer says nothing', async (t) => {
+  const page = await boot(t, HERE, { questions: 0 });
+  page.els['text-input'].value = 'are you there';
+  page.els['btn-text'].on.click();
+  await page.settled();
+  page.net.hangs = true;
+  page.net.later.filter(([ms]) => ms === 3000).at(-1)[1]();
+  page.waits.at(-1)();
+  await page.settled();
+  assert.deepEqual([page.state.offline, page.els['send-off'].hidden], [false, true]);
+});
+
+test('the keyboard does not take the conversation off its end', async (t) => {
+  const resized = {};
+  const page = await boot(t, HERE, { questions: 0, resized });
+  const chat = Object.assign(page.els.chat, { scrollHeight: 2000, clientHeight: 600, scrollTop: 1400 });
+  resized.f();
+  chat.scrollTop = 1400; // as far as a browser goes
+  chat.clientHeight = 200; // the keyboard comes while the last scroll is still told
+  chat.on.scroll();
+  resized.f();
+  assert.equal(chat.scrollTop, 2000);
+  chat.scrollTop = 500; // the reader
+  chat.on.scroll();
+  resized.f();
+  assert.equal(chat.scrollTop, 500);
+});
+
+test('an answer that takes long is not called unsent while the computer is there', async (t) => {
+  const page = await boot(t, HERE, { questions: 0 });
+  page.net.hangs = true;
+  page.els['text-input'].value = 'a hard one';
+  page.els['btn-text'].on.click();
+  await page.settled();
+  page.net.hangs = false;
+  page.net.later.filter(([ms]) => ms === 3000).at(-1)[1]();
+  await page.settled();
+  assert.doesNotMatch(page.els.msgs.innerHTML, /Not sent/);
+  assert.match(page.els.msgs.innerHTML, /Thinking/);
+});
+
+test('the page follows what Safari shows above the keyboard, and stays when the user zooms in', async (t) => {
+  const port = Object.assign(new EventTarget(), { height: 664, offsetTop: 0, scale: 1 });
+  const page = await boot(t, HERE, { port });
+  const at = (type, more) => { Object.assign(port, more).dispatchEvent(new Event(type)); return [page.net['--h'], page.net['--y']]; };
+  assert.deepEqual(at('resize', { height: 380 }), ['380px', '0px']);
+  assert.deepEqual(at('scroll', { offsetTop: 284 }), ['380px', '284px']); // while typing
+  assert.deepEqual(at('resize', { height: 664, offsetTop: 0 }), ['664px', '0px']);
+  assert.deepEqual(at('scroll', { height: 332, offsetTop: 100, scale: 2 }), ['664px', '0px']);
 });
 
 // The page of an agent; the others are payments and docs.

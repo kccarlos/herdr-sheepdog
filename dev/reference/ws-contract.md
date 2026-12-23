@@ -1155,7 +1155,7 @@ answer a question by tap. All three need a paired device under "Auth".
   1 000) older than `before` (omit it for the newest page); pass
   `next_before` as the next `before` to page back, until it is `null`.
   Each item is `{id, ts, kind, text, via?, agent?, urgency?, pending_id?,
-  options?, answered?, answer?, resolution?, subkind?, reason?, version?,
+  options?, answered?, answered_at?, answer?, resolution?, subkind?, reason?, version?,
   card_id?, card?}`
   with `kind`:
   - `shepherd` — what the user said (voice transcript fragments
@@ -1166,8 +1166,8 @@ answer a question by tap. All three need a paired device under "Auth".
     and the `agent` it is about;
   - `approval` — a worker's approval prompt: `text` its summary,
     `agent`, `pending_id`, `options` `[{index, label, keys, default}]`,
-    `answered`, `answer` and `via` (`tap`, `fast_path`, `brain`) once
-    answered, `resolution` `open` | `confirmed` | `expired` |
+    `answered`, `answered_at`, `answer` and `via` (`tap`, `fast_path`,
+    `brain`) once answered, `resolution` `open` | `confirmed` | `expired` |
     `cancelled` | `replaced`; once closed unanswered, `reason` says how:
     `expired`, `replaced`, or the cancel reason (`prompt_gone`,
     `agent_exited`, `pane_closed`, `closed`, `brain_interrupt`; absent on

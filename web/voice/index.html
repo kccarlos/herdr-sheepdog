@@ -108,8 +108,9 @@ if (new URLSearchParams(location.search).get('dev') === '1') {
       <button id="btn-end" class="ib cb end" aria-label="End the call"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path transform="rotate(135 12 12)" d="M6.600 4h2.600l1.500 3.800-1.900 1.500a11 11 0 005.400 5.400l1.500-1.900 3.800 1.500v2.600A2 2 0 0117.500 19 13.500 13.500 0 014.600 6a2 2 0 012-2z"/></svg></button>
       <button id="call-act" class="pill2" hidden></button>
     </div>
+    <p id="send-off" class="sm mu" hidden></p>
     <div class="say">
-      <input id="text-input" aria-label="Ask Sheepdog" placeholder="Ask Sheepdog" autocomplete="off" enterkeyhint="send">
+      <input id="text-input" aria-describedby="send-off" aria-label="Ask Sheepdog" placeholder="Ask Sheepdog" autocomplete="off" enterkeyhint="send">
       <button id="btn-connect" class="talk"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.500 11.500a6.500 6.500 0 0013 0M12 18v3"/></svg>Talk</button>
       <button id="btn-text" class="talk send" aria-label="Send" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
     </div>
