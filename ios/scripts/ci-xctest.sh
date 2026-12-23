@@ -68,6 +68,7 @@ unfinished() { # the last word of every way out below
   exit "$ended"
 }
 trap unfinished EXIT
+rm -f "$RESULTS/$name.first.log" "$RESULTS/$name.rerun.log" # an older run's, in a reused folder
 status=0
 run "$name" "$@" || status=$?
 runner_error=$(grep -oE -m1 "never finished bootstrapping|failed to initialize for UI testing|Failed to install or launch the test runner" "$log" | head -n 1)

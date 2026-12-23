@@ -152,6 +152,8 @@ says="::error title=Expected failure::SheepdogUITests.IPadUITests testAllAgentsE
 new early; early > "$FAKE/early"; try 1 0 "$FAKE/early"
 check "ended early" 1 1
 expect "ended early: named" grep -qF "$says" "$FAKE/out"
+new early-before; early > "$RESULTS/ipad.first.log"; early > "$RESULTS/ipad.rerun.log"; try 1 0 "$FAKE/passed"
+check "ended early in an older run in the same folder" 0 1
 new early-second; early > "$FAKE/early"; try 1 65 "$logs/killed.log"; try 2 0 "$FAKE/early"
 check "killed, then ended early" 1 2 "| passed in 57 s |"
 new early-repeat; early > "$FAKE/early"; try 1 0 "$FAKE/early"
