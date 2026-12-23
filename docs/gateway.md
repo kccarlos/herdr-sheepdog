@@ -10,7 +10,7 @@ and Cloudflare, which runs it for you.
 
 ## What you need
 
-- A Cloudflare account. The free plan was enough in our test: one computer, with
+- A Cloudflare account. The free plan was enough for our tests: one person, with
   Claude Duet, Claude and Grok, on December 22, 2026. We have not tried more.
 - `git`, and Node.js 22 or later.
 
@@ -53,8 +53,8 @@ and Cloudflare, which runs it for you.
   assistant. Then take `gateway_url` out of the config, run `sheepdog restart`, and
   run `npx wrangler delete --env=""` in the `gateway` folder.
 
-**What we tried:** we run a test gateway set up like this. For this page we ran the
-commands up to the deploy without uploading (`--dry-run`); we have not paused or
-deleted a running one.
+**What we tried:** we run a test gateway from this code. For this page we ran
+`npm ci` and the deploy without uploading (`--dry-run`). We did not run the sign-in
+to Cloudflare again, and have not paused or deleted a running gateway.
 
 How it works inside: [gateway/README.md](../gateway/README.md).
