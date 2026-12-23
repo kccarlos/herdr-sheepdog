@@ -45,6 +45,10 @@ if (new URLSearchParams(location.search).get('dev') === '1') {
     <header class="top">
       <span class="logo" aria-hidden="true"></span>
       <div class="grow"><h1 id="now-title" tabindex="-1">Sheepdog</h1><p class="mu sm cut"><span id="link" class="live wait" role="status">Connecting</span></p></div>
+      <details id="add-menu" class="menu">
+        <summary class="ib" aria-label="New agent and spaces"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></summary>
+        <div><button data-space="agent">New agent</button><button data-go="spaces">Spaces</button></div>
+      </details>
       <button class="ib" data-go="settings" aria-label="Settings"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.700"/><circle cx="8" cy="17" r="2.700"/></svg></button>
     </header>
     <div class="scroll">
@@ -91,6 +95,13 @@ if (new URLSearchParams(location.search).get('dev') === '1') {
     </header>
     <div class="scroll"><div id="settings-body"></div><p class="acts"><a id="settings-link" class="pill2 quiet" href="/setup" target="_blank" rel="noopener" hidden>Open Setup</a></p></div>
   </section>
+  <section class="pane spaces" aria-labelledby="spaces-title">
+    <header class="top">
+      <button id="spaces-back" class="ib back" data-go="now" aria-label="Back"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><span id="spaces-back-n"></span></button>
+      <div class="grow"><h1 id="spaces-title" class="cut" tabindex="-1">Spaces</h1><p id="spaces-state" class="mu sm cut"></p></div>
+    </header>
+    <div class="scroll"><div id="spaces-body"></div></div>
+  </section>
   <section class="pane agent" aria-labelledby="agent-title">
     <header class="top">
       <button id="agent-back" class="ib back" data-go="now" aria-label="Back"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><span id="agent-back-n"></span></button>
@@ -102,6 +113,7 @@ if (new URLSearchParams(location.search).get('dev') === '1') {
           <button data-act="rename">Rename</button>
           <button id="act-unread" data-act="unread">Mark as unread</button>
           <button id="act-interrupt" data-act="interrupt">Stop this turn</button>
+          <button id="act-space" hidden>Open its space</button>
           <button data-act="close">Close the agent</button>
         </div>
       </details>
@@ -266,6 +278,21 @@ if (new URLSearchParams(location.search).get('dev') === '1') {
     <div id="factory-out" role="alert"></div>
     <div id="factory-code-row" hidden><label for="factory-code">Pairing code or link</label><input id="factory-code" placeholder="XXXX-XXXX" autocomplete="one-time-code"></div>
     <div class="acts"><button id="factory-yes" class="pill2"></button><button id="factory-no" value="" class="pill2 quiet">Cancel</button></div>
+  </form>
+</dialog>
+
+<dialog id="space-ask" class="card-dialog" aria-labelledby="space-ask-title">
+  <form method="dialog" class="card-body ask">
+    <h2 id="space-ask-title"></h2>
+    <p id="space-ask-text" class="mu sm"></p>
+    <div id="space-where-row"><label for="space-where">Folder</label><select id="space-where"></select><input id="space-path" aria-label="Path of the folder" placeholder="/path/to/your/project" autocomplete="off" autocapitalize="off" spellcheck="false" hidden></div>
+    <div id="space-kind-row"><label for="space-kind">Agent</label><select id="space-kind"></select></div>
+    <div id="space-branch-row"><label for="space-branch">New branch, in a folder of its own (optional)</label><input id="space-branch" placeholder="fix-login" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+    <div id="space-name-row"><label for="space-name">Name</label><input id="space-name" autocomplete="off" maxlength="60"></div>
+    <div id="space-line-row"><label for="space-line">Command</label><input id="space-line" placeholder="make test" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+    <div id="space-words-row"><label for="space-words">What should it do? (optional)</label><textarea id="space-words" rows="3"></textarea></div>
+    <div id="space-out" role="alert"></div>
+    <div class="acts"><button id="space-yes" class="pill2"></button><button id="space-no" value="" class="pill2 quiet">Cancel</button></div>
   </form>
 </dialog>
 

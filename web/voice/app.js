@@ -16,6 +16,7 @@ import { coalesce, joinLive, joinPage, keepEvents, micProblem, readActivity } fr
 import { createUI } from './ui.js';
 import { createFactory } from './factory.js';
 import { createSettings } from './settings.js';
+import { createSpaces } from './spaces.js';
 import { createPlans } from './plans.js';
 import { createAskFlow } from '../factory/asks.js';
 import { applyUpdateBanner } from '/static/update-banner.js';
@@ -872,11 +873,11 @@ function sendText() {
 // say sends words as if typed: from the field, or a suggested reply.
 // act does one thing to an agent: the daemon's answer, or { error } in words.
 // With no answer at all it is `lost`: the same key can be sent again.
-async function act(path, body, key = newIdempotencyKey()) {
+async function act(path, body, key = newIdempotencyKey(), method = 'POST') {
   try {
-    const r = await authedFetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key }, body: JSON.stringify(body) }, ACT_MS);
+    const r = await authedFetch(path, { method, headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key }, body: JSON.stringify(body) }, ACT_MS);
     const m = await r.json().catch(() => ({}));
-    return r.ok ? m : { error: m.error || `Sheepdog answered with an error (${r.status}).` };
+    return r.ok ? m : { pane_id: m.pane_id, status: r.status, error: m.error || `Sheepdog answered with an error (${r.status}).` };
   } catch (_) {
     return { error: 'Sheepdog does not answer.', lost: true };
   }
@@ -1171,7 +1172,7 @@ function showAuthGate(title, text) {
 function lockOutToAuthGate(gate) {
   disconnect();
   // Nothing of the agents stays in sight.
-  for (const id of ['card-dialog', 'mark-dialog', 'plan-dialog', 'factory-ask', 'shortcuts-dialog']) $(id).close?.();
+  for (const id of ['card-dialog', 'mark-dialog', 'plan-dialog', 'factory-ask', 'space-ask', 'shortcuts-dialog']) $(id).close?.();
   document.title = pageTitle(0, DEV ? undefined : 'Sheepdog');
   clearTimeout(state.eventsRetryTimer);
   state.eventsRetryTimer = 0;
@@ -1304,7 +1305,7 @@ const buildReloader = createBuildReloader({
     // Nor while words are on their way, or wait for Try again.
     approvalsBusy: approvals.busy() || state.asking > 0 || ui?.agent.busy() || ui?.drafts() || state.transcript.some((l) => l.failed),
     sinceTypedMs: state.lastTypedAt ? Date.now() - state.lastTypedAt : Infinity,
-    dialogOpen: Boolean($('mark-dialog')?.open || $('agent-ask')?.open || $('plan-dialog')?.open || $('factory-ask')?.open || ($('card-dialog') && $('card-dialog').open) || ($('shortcuts-dialog') && $('shortcuts-dialog').open)),
+    dialogOpen: Boolean($('mark-dialog')?.open || $('agent-ask')?.open || $('plan-dialog')?.open || $('factory-ask')?.open || $('space-ask')?.open || ($('card-dialog') && $('card-dialog').open) || ($('shortcuts-dialog') && $('shortcuts-dialog').open)),
   }),
   getDraft: () => ($('text-input') ? $('text-input').value : ''),
   storage: typeof sessionStorage !== 'undefined' ? sessionStorage : null,
@@ -1468,7 +1469,8 @@ function startApp() {
   fetch('/api/hello').then((r) => r.json()).then((h) => { state.host = h.computer?.name || ''; render(); }).catch(() => {});
   const factory = createFactory({ state, read, authedFetch, authDeps, tell: (text) => ui.tell(text), fail: showError, changed: () => render() });
   const settings = createSettings({ state, authedFetch, tell: (text) => ui.tell(text), refresh: () => refreshAppState(), held: () => ui?.held() });
-  ui = createUI({ state, approvals, openCard, say, loadOlder, retry: retryTyped, plans: () => plans, read, act, note, showError, factory, settings });
+  const spaces = createSpaces({ state, read, act, go: (to) => ui.go(to, { focus: true }), note, fail: showError, tell: (text) => ui.tell(text), refresh: () => refreshAppState(), changed: () => render() });
+  ui = createUI({ state, approvals, openCard, say, loadOlder, retry: retryTyped, plans: () => plans, read, act, note, showError, factory, settings, spaces });
   plans = createPlans({
     $, fetch: authedFetch, local: onThisComputer(location.href), state, changed: () => render(), tell: ui.tell, tooSoon: ui.tooSoon, showError, closed: () => buildReloader.check(),
     signIn: () => renewSession(state.daemonId, authDeps()).then((s) => s.ok, () => false), pair: (code) => createAskFlow(authDeps()).pairWithCode(code),
@@ -1686,7 +1688,7 @@ async function init() {
     const inField = Boolean(e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT'));
     const action = voiceKeyAction(e, {
       inField,
-      cardOpen: Boolean($('card-dialog')?.open || $('mark-dialog')?.open || $('agent-ask')?.open || $('plan-dialog')?.open || $('factory-ask')?.open),
+      cardOpen: Boolean($('card-dialog')?.open || $('mark-dialog')?.open || $('agent-ask')?.open || $('plan-dialog')?.open || $('factory-ask')?.open || $('space-ask')?.open),
       shortcutsOpen: Boolean(shortcutsDialog && shortcutsDialog.open),
       authOpen: Boolean($('auth-gate') && !$('auth-gate').classList.contains('hidden')),
       canStop: state.wsState === 'open',

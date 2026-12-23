@@ -43,6 +43,7 @@ async function boot(t, origin, { saved = true, questions = 1, turn = [200, { rep
     if (net.refuses && /^\/api\/(state|auth)/.test(url)) return url === '/api/auth/challenge' ? reply(200, { daemon_id: 'D1', nonce: 'n' }) : reply(401, { reason: 'device_revoked' });
     if (url === '/static/apple-touch-icon.png') return { blob: async () => 'the icon' };
     if (url === '/api/turn') return keys.push(init.headers['Idempotency-Key']), sent.push(JSON.parse(init.body).text), reply(...await (net.turn || turn));
+    if (net.space && /^\/api\/(agents$|spaces)/.test(url)) return init.method && (net.sent ||= []).push([init.method, url.slice(5), init.body && JSON.parse(init.body), init.headers['Idempotency-Key']]), net.space(url.slice(5), init.method, reply);
     if (url.startsWith('/api/agents/') && init.method === 'POST') { (net.acts ||= []).push([decodeURIComponent(url.slice(12)), JSON.parse(init.body), init.headers['Idempotency-Key']]); return net.act ? net.act() : reply(200, { ok: true, spoken: 'Done.' }); }
     if (url.startsWith('/api/agents/') && net.slow) { const late = url.includes('/screen') ? net.screen : { files: net.files }; (net.reads ||= []).push(decodeURIComponent(url.slice(12))); return new Promise((resolve) => { net.slow.push(() => resolve(reply(200, late))); }); }
     if (url.startsWith('/api/agents/')) return (net.reads ||= []).push(decodeURIComponent(url.slice(12))), url.includes('/screen') ? reply(net.screen ? 200 : 502, net.screen) : reply(200, { files: net.files || [] });
@@ -1256,6 +1257,148 @@ test('a late answer about one agent is not shown for the next', async (t) => {
   assert.doesNotMatch(page.els['agent-latest'].innerHTML, /secret/);
   page.click({ tab: 'term' });
   assert.doesNotMatch(page.els['agent-term'].innerHTML, /Which one/);
+});
+
+// Two spaces, shop in git and notes not, and a folder beside them.
+async function inSpaces(t, more = {}) {
+  const page = await boot(t, HERE, { questions: 0 });
+  const { net, els } = page;
+  net.agents = [];
+  net.got = { worktrees: true, kinds: [{ kind: 'claude', name: 'Claude Code' }], folders: [{ path: '/r/new', name: 'new', git: true }], spaces: [
+    { id: 'w1', name: 'shop', path: '/r/shop', git: true, branch: 'main', shells: [], commands: [{ id: 'c1', name: 'Test', command: 'make test' }], agents: [{ pane_id: 'm:pay', name: 'pay', state: 'idle' }] },
+    { id: 'w2', name: 'notes', path: '/r/notes', shells: [], commands: [], agents: [] }], ...more };
+  net.answer = [200, { ok: true }];
+  net.space = (url, method, reply) => (method ? reply(...net.answer) : url === 'spaces' ? reply(net.got ? 200 : 500, structuredClone(net.got)) : reply(200, { worktrees: [] }));
+  page.look();
+  await page.settled();
+  let now = performance.now() - 5000; // the tests press as if it were a while ago
+  const press = async (dataset) => { els['app-main'].on.click({ timeStamp: now, target: { closest: (s) => (s === 'button' ? { dataset, closest: () => null } : null) } }); await page.settled(); };
+  const submit = async (after = 1000, by = 'space-yes', timeStamp = now += after) => { els['space-ask'].on.submit({ timeStamp, submitter: els[by], preventDefault() {} }); await page.settled(); };
+  const pick = (value) => { els['space-where'].value = value; els['space-where'].on.change({}); };
+  return { ...page, press, submit, pick, body: () => els['spaces-body'].innerHTML, out: () => els['space-out'].innerHTML, sentTo: () => net.sent?.map((s) => s.slice(0, 3)) };
+}
+
+test('a new agent: the folder, the branch and the words go along, and its page opens', async (t) => {
+  const page = await inSpaces(t);
+  await page.press({ space: 'agent' });
+  await page.submit();
+  assert.match(page.out(), /Pick a folder/);
+  page.pick('s:w2');
+  assert.equal(page.els['space-branch-row'].hidden, true); // not in git
+  page.pick('s:w1');
+  assert.equal(page.els['space-branch-row'].hidden, false);
+  page.els['space-kind'].value = 'claude';
+  page.els['space-branch'].value = 'fix-login ';
+  page.els['space-words'].value = 'Fix the login';
+  page.net.answer = [200, { ok: true, pane_id: 'm:new', spoken: 'Started.' }];
+  page.net.agents = [{ pane_id: 'm:new', state: 'working' }];
+  await page.submit();
+  assert.deepEqual(page.sentTo(), [['POST', 'agents', { kind: 'claude', space: 'w1', worktree: { branch: 'fix-login' }, text: 'Fix the login' }]]);
+  assert.deepEqual([location.hash, page.els['space-ask'].open, page.els['space-words'].value], ['#agent/m%3Anew', false, '']);
+});
+
+test('an agent that did not start keeps the words and says why; after no answer the same request is not done twice', async (t) => {
+  const page = await inSpaces(t);
+  await page.press({ space: 'agent' });
+  page.pick('/');
+  page.els['space-path'].value = '/r/typed';
+  page.els['space-kind'].value = 'claude';
+  page.els['space-words'].value = 'Go';
+  page.net.answer = [403, { error: 'that folder is outside your projects' }];
+  await page.submit();
+  assert.match(page.out(), /That folder is outside your projects/);
+  assert.deepEqual([page.els['space-ask'].open, page.els['space-words'].value, page.els['space-yes'].textContent], [true, 'Go', 'Start']);
+  const { space } = page.net;
+  page.net.space = async (url, method, reply) => { if (method) throw new Error('lost'); return space(url, method, reply); };
+  await page.submit();
+  assert.match(page.out(), /did not answer\. Look whether/);
+  page.net.space = space;
+  await page.submit();
+  const keys = page.net.sent.map((s) => s[3]);
+  assert.deepEqual([page.net.sent[0][2].dir, keys[0] === keys[1], keys[1] === keys[2]], ['/r/typed', false, true]);
+  page.net.answer = [502, { error: 'claude did not start', pane_id: 'm:shell' }];
+  await page.submit();
+  assert.deepEqual([location.hash, page.els['space-words'].value], ['#agent/m%3Ashell', 'Go']); // its terminal says why
+});
+
+test('without an agent program on the computer it says what to install', async (t) => {
+  const page = await inSpaces(t, { kinds: [] });
+  await page.press({ space: 'agent' });
+  page.pick('s:w1');
+  await page.submit();
+  assert.match(page.out(), /No agent to start was found/);
+  assert.equal(page.net.sent, undefined);
+});
+
+test('spaces: back leads from one to all, and closing it asks first and not under a second tap', async (t) => {
+  const page = await inSpaces(t);
+  await page.press({ go: 'spaces' });
+  assert.match(page.body(), /shop.*1 agent, on main.*notes.*No agents/);
+  await page.press({ go: 'spaces/w1' });
+  assert.deepEqual([page.els['spaces-title'].textContent, history.state.up], ['shop', 'spaces']);
+  await page.press({ space: 'close' });
+  assert.match(page.els['space-ask-text'].textContent, /stops pay/);
+  await page.submit(100);
+  await page.submit(1000, 'space-no');
+  assert.equal(page.net.sent, undefined);
+  await page.submit();
+  assert.deepEqual([page.sentTo(), location.hash], [[['POST', 'spaces/w1/close', {}]], '#spaces']);
+});
+
+test('a space with a busy agent is not closed; a worktree with changes is removed only after a second yes', async (t) => {
+  const page = await inSpaces(t);
+  await page.press({ go: 'spaces/w1' });
+  const [shop] = page.net.got.spaces;
+  shop.worktree = true;
+  shop.agents[0].state = 'working';
+  page.net.agents = [{ pane_id: 'm:pay', state: 'working' }]; // a turn: the spaces are read again
+  page.look();
+  await page.settled();
+  await page.press({ space: 'close' });
+  assert.match(page.els.error.textContent, /First stop or answer pay/);
+  assert.notEqual(page.els['space-ask'].open, true);
+  shop.agents[0].state = 'idle';
+  page.net.agents = [];
+  page.look();
+  await page.settled();
+  await page.press({ space: 'remove' });
+  page.net.answer = [409, { error: 'uncommitted changes' }];
+  await page.submit();
+  assert.match(page.out(), /They would be lost/);
+  await page.submit(0, 'space-yes', performance.now()); // the second tap of a double tap
+  page.net.answer = [200, { ok: true }];
+  await page.submit(0, 'space-yes', performance.now() + 1000);
+  assert.deepEqual(page.sentTo(), [['POST', 'spaces/w1/worktree/remove', {}], ['POST', 'spaces/w1/worktree/remove', { force: true }]]);
+});
+
+test('commands run, are saved and deleted; a refusal is said', async (t) => {
+  const page = await inSpaces(t);
+  await page.press({ go: 'spaces/w1' });
+  await page.press({ space: 'start', cid: 'c1' });
+  assert.match(page.els.error.textContent, /Test runs in a new tab/);
+  await page.press({ space: 'save' });
+  page.els['space-name'].value = 'Lint';
+  await page.submit();
+  assert.match(page.out(), /Write the command/);
+  page.els['space-line'].value = 'make lint';
+  await page.submit();
+  await page.press({ space: 'forget', cid: 'c1' });
+  await page.submit();
+  page.net.answer = [403, { error: 'running commands is off on this computer' }];
+  await page.press({ space: 'start', cid: 'c1' });
+  assert.match(page.els.error.textContent, /running commands is off/);
+  assert.deepEqual(page.sentTo().slice(0, 3), [['POST', 'spaces/w1/commands/c1/run', {}], ['POST', 'spaces/w1/commands', { name: 'Lint', command: 'make lint' }], ['DELETE', 'spaces/w1/commands/c1', undefined]]);
+});
+
+test('spaces that could not be read say so, and Try again reads them', async (t) => {
+  const page = await inSpaces(t);
+  const { got } = page.net;
+  page.net.got = null;
+  await page.press({ go: 'spaces' });
+  assert.match(page.body(), /could not be read.*Try again/);
+  page.net.got = got;
+  await page.press({ space: 'again' });
+  assert.match(page.body(), /notes/);
 });
 
 test('an agent that is gone says so and gets nothing more', async (t) => {

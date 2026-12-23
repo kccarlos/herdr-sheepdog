@@ -52,7 +52,14 @@ is done. On a wide window the conversation is beside it.
   files changed in its folder. **Terminal** is a picture that is read again every
   two seconds, with keys under it; they are off while it cannot be read. With
   herdr-core it has no colours. What you type goes to that agent. The menu pins,
-  renames, stops or closes it.
+  renames, stops or closes it, and opens its space.
+- **Start an agent:** press **+** at the top, then **New agent**. Pick a folder,
+  the agent and, if you like, a new branch and what it should do. Its page opens
+  when it runs.
+- **Spaces**, also under **+**: every folder that is open in herdr, with its
+  agents. In a space you can start an agent, run or save a command, open another
+  worktree of the repository, and rename or close the space. Commands need
+  **Shell from your phone** turned on in Setup; a space with an agent at work cannot be closed.
 - **Start a plan** that [Claude Code or your AI personal assistant](commands.md#hand-over-a-plan)
   handed over: open it under **A plan for you**, read it, pick how to run it and
   press **Start**, or **Decline**. A browser on this computer must be paired for

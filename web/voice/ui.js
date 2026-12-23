@@ -15,7 +15,7 @@ const REDRAW_TICKS = 300; // of 100 ms: "6 min" becomes "7 min"
 
 const decoded = (s) => { try { return decodeURIComponent(s); } catch (_) { return s; } };
 
-export function createUI({ state, approvals, openCard, say, loadOlder, retry, plans, read, act, note, showError, factory, settings }) {
+export function createUI({ state, approvals, openCard, say, loadOlder, retry, plans, read, act, note, showError, factory, settings, spaces }) {
   const wide = window.matchMedia?.('(min-width: 720px)') || { matches: false };
   let picked = ''; // the question on the screen stays there until the user turns to another
   let shown = null; // that question, while its options can be pressed
@@ -39,7 +39,7 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry, pl
   function go(to, { focus = false } = {}) {
     const from = location.hash.slice(1) || 'now', { in: deep = 0, up } = history.state || {};
     if (from !== to) {
-      const push = from === 'now' || (from === 'factory' && to.startsWith('factory/'));
+      const push = from === 'now' || to.startsWith(from + '/') || (/^spaces/.test(from) && to.startsWith('agent/'));
       if (up === to) history.back(); // the screen it was opened from
       else if (to === 'now' && deep) history.go(-deep);
       else history[push ? 'pushState' : 'replaceState']({ in: push ? deep + 1 : deep, up: push ? from : up }, '', location.pathname + location.search + (to === 'now' ? '' : '#' + to));
@@ -50,9 +50,10 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry, pl
   function show(to = location.hash.slice(1) || 'now') {
     const box = () => ({ now: !wide.matches && $('rest').parentElement, factory: $('factory-body'), agent: $('agent-latest') })[view];
     if (/^(now|factory)$/.test(page) && box()) places[page] = box().scrollTop;
-    view = /^factory(\/|$)/.test(to) ? 'factory' : to.startsWith('agent/') ? 'agent' : /^(chat|settings)$/.test(to) ? to : 'now';
+    view = /^(factory|spaces)(\/|$)/.test(to) ? to.split('/')[0] : to.startsWith('agent/') ? 'agent' : /^(chat|settings)$/.test(to) ? to : 'now';
     factory.open(view === 'factory' ? decoded(to.slice(8)) : null);
     settings.open(view === 'settings');
+    spaces.open(view === 'spaces' ? decoded(to.slice(7)) : null);
     agent.open(view === 'agent' ? decoded(to.slice(6)) : '');
     if (aim !== agent.id()) {
       drafts[aim] = $('text-input').value;
@@ -195,6 +196,7 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry, pl
     });
     factory.paint();
     settings.paint();
+    spaces.paint();
     if (view === 'agent') agent.paint();
     if (fresh) plans()?.drawn();
     paintLink();
@@ -212,7 +214,7 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry, pl
     $('offline-seen').textContent = state.seenAt ? `What you saw at ${clock(state.seenAt)}:` : '';
     $('rest').classList.toggle('stale', state.offline);
     const n = openQuestions(state.appState).length;
-    for (const id of ['back', 'agent-back', 'factory-back', 'settings-back']) {
+    for (const id of ['back', 'agent-back', 'factory-back', 'settings-back', 'spaces-back']) {
       $(id + '-n').textContent = n || '';
       $(id).setAttribute('aria-label', n ? `Back, ${n === 1 ? '1 question waits' : n + ' questions wait'}` : 'Back');
     }
@@ -272,7 +274,7 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry, pl
     lifting = setTimeout(() => { down = false; if (late) { late = false; paint(); } }, ms);
   }
   $('app-main').addEventListener('pointerdown', (e) => {
-    down = Boolean(e.target.closest('#approvals, #rest, #msgs, #factory-body, #settings-body'));
+    down = Boolean(e.target.closest('#approvals, #rest, #msgs, #factory-body, #settings-body, #spaces-body'));
     lift(down ? HELD_MS : LIFT_MS);
   });
   window.addEventListener('click', () => { down = false; }, true);
@@ -300,13 +302,15 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry, pl
   $('btn-connect').addEventListener('click', () => { if (view !== 'agent' && view !== 'factory') go('chat'); });
   $('app-main').addEventListener('click', (e) => {
     const b = e.target.closest('button');
-    for (const id of ['menu', 'agent-menu']) if (b || !e.target.closest('#' + id)) $(id).removeAttribute('open');
+    for (const id of ['menu', 'agent-menu', 'add-menu']) if (b || !e.target.closest('#' + id)) $(id).removeAttribute('open');
     if (!b) return;
-    if (b.id === 'factory-back' && history.state?.up === 'factory') go('factory', { focus: true });
+    const up = history.state?.up;
+    if (up && b.id === up + '-back') go(up, { focus: true }); // from one project or space to all of them
     else if (b.dataset.go) go(b.dataset.go, { focus: true });
     else if (b.dataset.agent) go('agent/' + encodeURIComponent(b.dataset.agent), { focus: true });
     else if (b.dataset.project) go('factory/' + encodeURIComponent(b.dataset.project), { focus: true });
     else if (b.dataset.factory) factory.press(b.dataset.factory, e.timeStamp);
+    else if (b.dataset.space) spaces.press(b.dataset.space, e.timeStamp, b.dataset);
     else if (b.dataset.q) step(Number(b.dataset.q));
     else if (b.dataset.pick && !tooSoon(e)) pick(b.dataset.pick);
     else if (b.dataset.retry) retry(Number(b.dataset.retry));
