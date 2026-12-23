@@ -49,7 +49,7 @@ WORKS = [
                  ("Meta Muse", False, "muse-color.svg"), ("ChatGPT Dots", False, "chatgpt-dots.png")]),
     ("wk_build", [("Claude Code", True, "claudecode-color.svg"), ("Codex", True, "codex.png"), ("Antigravity CLI", True, "antigravity-color.svg"),
                   ("Pi", True, "pi-mono.svg"), ("Grok Build", False, "GrokBuild_Mark_Black.svg"), ("OpenCode", False, "opencode-mono.svg")]),
-    ("wk_key", [("Google AI Studio", True, "google-ai-studio.png"), ("Vertex AI", True, "vertexai-color.svg"), ("OpenAI", True, "openai-mono.svg"),
+    ("wk_key", [("Google AI Studio", True, "google-ai-studio.png"), ("Gemini platform (Vertex AI)", True, "gemini-platform.png"), ("OpenAI", True, "openai-mono.svg"),
                 ("Anthropic", True, "anthropic-mono.svg"), ("DeepSeek", True, "deepseek-color.svg"), ("OpenRouter", False, "openrouter-mono.svg")]),
 ]
 LANGS = ["en"]  # en is served at the root; zh-Hans comes later

@@ -11,6 +11,9 @@ chatgpt-dots.png       OpenAI, the dot character on https://chatgpt.com/dots/ (b
                        of its own; ChatGPT marks its Dot tab with this character in outline.
 codex.png              OpenAI, the icon of its extension "Codex" in the VS Code Marketplace (openai.chatgpt).
 google-ai-studio.png   Google, the icon https://aistudio.google.com itself loads, 64 px.
+gemini-platform.png    Google, the logo https://cloud.google.com/gemini/platform itself loads, 96 px. Vertex AI has this name now:
+                       https://docs.cloud.google.com/gemini-enterprise-agent-platform/vertex-ai-name-changes. The old name stands
+                       beside it, because Sheepdog's setup and docs still say Vertex AI.
 
 From https://github.com/lobehub/lobe-icons, MIT License, Copyright (c) 2023 LobeHub, content unchanged. The licence covers the drawing,
 not the trademark. A -mono file is black; site.css shows it white in the dark.
@@ -18,7 +21,6 @@ claudecode-color       Anthropic     the creature on https://claude.com/product/
 anthropic-mono         Anthropic     same as https://www.anthropic.com/favicon.ico
 muse-color             Meta          the figure in the app icon of "Muse from Meta" (id 6760173601)
 antigravity-color      Google        same as on https://antigravity.google
-vertexai-color         Google        not compared: Google's page now says "Gemini platform" and shows no Vertex AI icon
 openai-mono            OpenAI        same as https://openai.com/favicon.svg
 deepseek-color         DeepSeek      same as https://www.deepseek.com/favicon.ico
 openrouter-mono        OpenRouter    same shape as https://openrouter.ai/favicon/glyph.png

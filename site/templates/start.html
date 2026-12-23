@@ -25,14 +25,14 @@
 <pre class="box">{{cmd_key}}</pre>
 <p>{{s2_never}}</p></div>
 <div class="hand">{{#mac-app}}<div class="shot"><img src="{{root}}static/media/key-app.webp" width="346" height="216" loading="lazy" alt=""></div>
-<p>{{s2_panel}}</p>{{/}}{{#mac-terminal linux}}<div class="shot"><img src="{{root}}static/media/key-web.webp" width="608" height="380" loading="lazy" alt=""></div>
+<p>{{s2_panel}}</p>{{/}}{{#mac-terminal linux}}<div class="shot"><img src="{{root}}static/media/key-web.webp" width="912" height="570" loading="lazy" alt=""></div>
 <p>{{s2_web}}</p>{{/}}{{#linux}}
 <p>{{s2_linux_app}}</p>{{/}}{{#server}}<p>{{s2_terminal}}</p>{{/}}</div>
 <p class="foot3"><a href="{{root}}docs/models/#starting-points-on-the-setup-page">{{s2_daily}}</a></p>
 </li>
 <li class="st"><h2><span class="num">3</span>{{s3}}</h2>
 {{#mac-app}}<div class="shot"><img src="{{root}}static/media/talk-app.webp" width="760" height="475" loading="lazy" alt=""></div>
-<p>{{s3_app}}</p>{{/}}{{#mac-terminal linux}}<div class="shot"><img src="{{root}}static/media/talk-web.webp" width="640" height="400" loading="lazy" alt=""></div>
+<p>{{s3_app}}</p>{{/}}{{#mac-terminal linux}}<div class="shot"><img src="{{root}}static/media/talk-web.webp" width="960" height="600" loading="lazy" alt=""></div>
 <p>{{s3_web}} {{s3_say}}</p>{{/}}{{#server}}<h3>{{s3_own}}</h3>
 <p>{{s3_tunnel}}</p>
 <pre class="box">{{cmd_tunnel}}</pre>
@@ -43,10 +43,16 @@
 <p><a href="{{root}}docs/remote-access/#away-from-home-tailscale">{{s3_put}}</a>. {{s3_run}}</p>
 <pre class="box">{{cmd_pair}}</pre>
 <a class="btn" href="https://testflight.apple.com/join/bjCaFYgK">{{s3_get}} <svg width="14" height="14" aria-hidden="true"><use href="#i-arr"/></svg></a>
-<p>{{s3_scan}}</p>{{/}}
+<p>{{s3_scan}}</p>
+<p>{{s3_browser}}</p>{{/}}
 <p class="foot3">{{s3_foot}}</p>
 </li>
 </ol>
+{{#linux server}}<section class="wa" aria-labelledby="wa-h"><h2 id="wa-h">{{wa_title}}</h2>
+<ul><li><img src="{{root}}static/media/wa-now.webp" width="600" height="1077" loading="lazy" alt="{{wa_now_alt}}"><b>{{wa_now}}</b></li>
+<li><img src="{{root}}static/media/wa-factory.webp" width="600" height="1077" loading="lazy" alt="{{wa_factory_alt}}"><b>{{wa_factory}}</b></li>
+<li><img src="{{root}}static/media/wa-settings.webp" width="600" height="1077" loading="lazy" alt="{{wa_settings_alt}}"><b>{{wa_settings}}</b></li></ul>
+<p><a class="more" href="{{root}}docs/browser/">{{wa_more}} <svg width="14" height="14" aria-hidden="true"><use href="#i-arr"/></svg></a></p></section>{{/}}
 <section class="wrong" aria-labelledby="wrong-h"><h2 id="wrong-h">{{w_title}}</h2>
 <div class="tiles">
 <a href="{{root}}docs/troubleshooting/#install-and-setup">{{w_install}} <svg width="14" height="14" aria-hidden="true"><use href="#i-arr"/></svg></a>
@@ -54,5 +60,5 @@
 {{#mac-app}}<a href="{{root}}docs/troubleshooting/#mac-panel-and-sheepdogapp">{{w_hear}} <svg width="14" height="14" aria-hidden="true"><use href="#i-arr"/></svg></a>{{/}}{{#mac-terminal linux}}<a href="{{root}}docs/troubleshooting/#browser-voice-page">{{w_hear}} <svg width="14" height="14" aria-hidden="true"><use href="#i-arr"/></svg></a>{{/}}{{#server}}<a href="{{root}}docs/troubleshooting/#iphone-and-ipad-app">{{w_phone}} <svg width="14" height="14" aria-hidden="true"><use href="#i-arr"/></svg></a>{{/}}
 <a href="{{root}}docs/troubleshooting/#herdr">{{w_agents}} <svg width="14" height="14" aria-hidden="true"><use href="#i-arr"/></svg></a>
 </div></section>
-{{#mac-app mac-terminal linux}}<p class="also"><b>{{also}}</b><a class="btn" href="{{root}}docs/phone/#pair">{{also_phone}} <svg width="14" height="14" aria-hidden="true"><use href="#i-arr"/></svg></a></p>{{/}}
+{{#mac-app mac-terminal linux}}<p class="also"><b>{{also}}</b>{{/}}{{#mac-app mac-terminal}}<a class="btn" href="{{root}}docs/phone/#pair">{{also_phone}} <svg width="14" height="14" aria-hidden="true"><use href="#i-arr"/></svg></a></p>{{/}}{{#linux}}<a class="btn" href="{{root}}docs/browser/#open-it">{{also_open}} <svg width="14" height="14" aria-hidden="true"><use href="#i-arr"/></svg></a></p>{{/}}
 </div>
