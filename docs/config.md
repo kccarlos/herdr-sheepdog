@@ -83,7 +83,8 @@ rate limit (429 / `RESOURCE_EXHAUSTED`) logs
 `voice.rate_limited`, waits (the server's retry delay, else 30 s) and
 retries the same key, never a hot retry. `gemini.model` stays a bare
 model id. Without it Vertex AI uses `gemini-live-1`, as AI Studio does;
-only `gemini-3.8-live` has been checked on Vertex AI.
+only `gemini-3.8-live` has been checked on Vertex AI: if the voice does
+not connect, set `gemini.model = "gemini-3.8-live"`.
 
 The same key and project also back the orchestrator's `vertex`
 provider ("Gemini (Vertex)" in the `/debug` picker), whatever

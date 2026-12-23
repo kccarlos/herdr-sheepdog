@@ -111,8 +111,9 @@ shows the newest two; tap to open it).
   being off, audio stopped).
 
 **Mark this moment.** Right after something goes wrong, tap the flag button.
-Under "What happened?" tap **Paused**, **Wrong answer** or another tag, with a
-note if you like (closing the sheet saves nothing). Your computer records the
+Under "What happened?" type a note first if you like, then tap **Paused**,
+**Wrong answer** or another tag: the tap saves the mark and closes the sheet
+(closing it yourself saves nothing). Your computer records the
 mark and a snapshot of the last 30 seconds in its event log, so a bug report
 can point to it.
 
