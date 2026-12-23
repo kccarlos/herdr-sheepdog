@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { setTimeout as wait } from 'node:timers/promises';
+import { Terminal } from '../static/xterm/xterm.mjs';
 
 registerHooks({ resolve: (s, c, next) => next(s.startsWith('/static/') ? new URL('..' + s, import.meta.url).href : s, c) });
 
@@ -1190,6 +1191,60 @@ test('keys and words go to an agent one after the other, and nothing goes after 
   await page.settled();
   assert.deepEqual(page.inputs(), ['m:pay down']);
   assert.match(page.els.error.textContent, /Someone types there.*not sent either/);
+});
+
+// The same with a real herdr-core, whose terminal can be live; open stands for the browser's part of xterm.js.
+async function atLive(t, open) {
+  t.mock.method(Terminal.prototype, 'open', open);
+  const page = await agentPage(t), was = globalThis.getComputedStyle;
+  globalThis.getComputedStyle = () => ({ color: 'red', fontFamily: 'mono' });
+  t.after(() => { globalThis.getComputedStyle = was; });
+  page.doc.createElement = () => ({ ...el(), getContext: () => ({ fillRect() {}, getImageData: () => ({ data: [1, 2, 3, 255] }) }) });
+  page.els['agent-live'].appendChild = (x) => x;
+  page.els['agent-live'].querySelector = () => ({ offsetWidth: 640, offsetHeight: 384 });
+  page.net.screen = { text: 'Which one?', hash: 'h1' };
+  page.net.app = { herdr: 'socket', herdr_backend: 'hc' };
+  page.look();
+  await page.settled();
+  page.click({ tab: 'term' });
+  await page.settled();
+  page.net.tick();
+  await page.settled();
+  return page;
+}
+
+test('with a real herdr the terminal is live: keys go into it, and it is let go when nobody looks', async (t) => {
+  let onKey, focused;
+  t.mock.method(Terminal.prototype, 'attachCustomKeyEventHandler', (f) => { onKey = f; });
+  const page = await atLive(t, () => {});
+  const s = page.sockets.at(-1), told = (type, m) => s.onmessage({ data: JSON.stringify({ type, ch: 1, ...m }) });
+  s.onopen();
+  told('term-ready');
+  assert.deepEqual([s.sent.at(-1).type, s.sent.at(-1).target.pane_id], ['term-open', 'm:pay']);
+  assert.equal(page.els['agent-keys'].disabled, true, 'nothing is there to press keys in yet');
+  told('term-opened', { cols: 80, rows: 24 });
+  page.net.tick();
+  assert.deepEqual([page.els['agent-keys'].disabled, page.els['agent-term'].hidden, page.els['agent-live'].hidden, page.els['agent-trouble'].hidden], [false, true, false, true]);
+  page.els['agent-keys'].querySelector = () => ({ focus() { focused = 'keys'; } });
+  onKey({ type: 'keydown', key: 'Enter', ctrlKey: true, shiftKey: true, preventDefault() {} });
+  assert.equal(focused, 'keys', 'a keyboard alone could not leave');
+  s.send = (m) => { s.last = m; };
+  page.click({ key: 'esc' });
+  assert.deepEqual([...s.last], [2, 0, 1, 27]);
+  assert.deepEqual([page.net.acts, page.net.reads.filter((r) => /screen/.test(r))], [undefined, []], 'one way to the terminal, not two');
+  page.doc.hidden = true;
+  page.net.tick();
+  assert.equal(JSON.parse(s.last).type, 'term-close', 'a page nobody sees would keep it from others');
+});
+
+test('without a live terminal the page shows the picture and its keys', async (t) => {
+  const page = await atLive(t, () => { throw new Error('no canvas'); });
+  await page.until(() => page.els['agent-live'].hidden);
+  page.net.tick();
+  await page.settled();
+  page.net.tick();
+  assert.match(page.els['agent-term'].innerHTML, /Which one/);
+  assert.deepEqual([page.els['agent-term'].hidden, page.els['agent-live'].hidden, page.els['agent-keys'].disabled], [false, true, false]);
 });
 
 test('after a lost key the next tap waits for a picture asked for after the loss', async (t) => {

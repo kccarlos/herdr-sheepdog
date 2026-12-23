@@ -4,7 +4,7 @@ import XCTest
 /// (`-sheepdogDemoAttention`, no daemon): the expanded card's "Space · shop"
 /// opens Spaces pushed to that space's page; Back goes to the Spaces list.
 /// iPhone; the iPad's sidebar heading is in IPadUITests.
-final class SpaceLinkUITests: XCTestCase {
+final class SpaceLinkUITests: UITestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
     }

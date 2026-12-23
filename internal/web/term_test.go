@@ -532,6 +532,93 @@ func TestTermObserverResizeReopens(t *testing.T) {
 	}
 }
 
+// sizedTerm is a harness whose pane has a size on the computer that a test can change.
+func sizedTerm(t *testing.T, every time.Duration) (h *harness, ft *fakeTerm, set func(cols, rows int, err error)) {
+	var mu sync.Mutex
+	cols, rows, fail := 131, 43, error(nil)
+	ft = &fakeTerm{version: "0.9.5"}
+	deps := ft.deps()
+	deps.SizeEvery = every
+	deps.Size = func(context.Context, string) (int, int, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		return cols, rows, fail
+	}
+	return newHarness(t, harnessOpts{term: deps}), ft, func(c, r int, err error) {
+		mu.Lock()
+		defer mu.Unlock()
+		cols, rows, fail = c, r, err
+	}
+}
+
+func keepMsg() termproto.Message {
+	m := openMsg(1, "w1:p1", termproto.ModeControl)
+	m.KeepSize = true
+	return m
+}
+
+// A browser that keeps the size opens at the computer's, follows it there,
+// and cannot change it.
+func TestTermKeepSizeFollowsTheComputer(t *testing.T) {
+	h, ft, set := sizedTerm(t, 5*time.Millisecond)
+	trackWorking(t, h, "w1:p1", "auth", "$ ")
+	c := dialTerm(t, h, true)
+	c.send(keepMsg())
+	if m := c.expect(termproto.TypeOpened); m.Cols != 131 || m.Rows != 43 {
+		t.Fatalf("opened at %dx%d, want the computer's 131x43", m.Cols, m.Rows)
+	}
+	c.expectFrame()
+	b := ft.bridge(t, 0)
+	c.send(termproto.Message{Type: termproto.TypeResize, Ch: 1, Cols: 58, Rows: 30})
+	waitFor(t, 2*time.Second, func() bool { return len(b.commands()) == 1 }, "repaint")
+	if got := b.commands()[0]; got != "resize 131x43" {
+		t.Fatalf("a repaint asked for %q: the person at the computer sees another size", got)
+	}
+	set(100, 30, nil)
+	waitFor(t, 2*time.Second, func() bool { return len(b.commands()) == 3 }, "the new size, then a repaint")
+	if got := b.commands()[1:]; !slices.Equal(got, []string{"resize 100x30", "resize 100x30"}) {
+		t.Fatalf("after a resize at the computer: %q", got)
+	}
+}
+
+// herdr-core gives the size to whoever types: the first letter after a
+// resize at the computer must not bring the old size back.
+func TestTermKeepSizeBeforeInput(t *testing.T) {
+	h, ft, set := sizedTerm(t, time.Hour)
+	trackWorking(t, h, "w1:p1", "auth", "$ ")
+	c := dialTerm(t, h, true)
+	c.send(keepMsg())
+	c.expect(termproto.TypeOpened)
+	c.expectFrame()
+	set(100, 30, nil)
+	c.input(1, "x")
+	b := ft.bridge(t, 0)
+	waitFor(t, 2*time.Second, func() bool { return len(b.inputs()) == 1 }, "input")
+	if got := b.commands(); len(got) == 0 || got[0] != "resize 100x30" {
+		t.Fatalf("typed at the old size: %q", got)
+	}
+}
+
+func TestTermKeepSizeUnknownIsRefused(t *testing.T) {
+	h, ft, set := sizedTerm(t, time.Hour)
+	trackWorking(t, h, "w1:p1", "auth", "$ ")
+	set(0, 0, errors.New("no layout"))
+	c := dialTerm(t, h, true)
+	for range termproto.MaxBridges { // each gives its place back
+		c.send(keepMsg())
+		if m := c.expect(termproto.TypeClosed); m.Reason != termproto.ReasonHerdr {
+			t.Fatalf("closed %q, want %q", m.Reason, termproto.ReasonHerdr)
+		}
+	}
+	set(80, 24, nil)
+	c.send(keepMsg())
+	c.expect(termproto.TypeOpened)
+	c.expectFrame()
+	if ft.bridge(t, 0).opts.Cols != 80 {
+		t.Fatal("a bridge started for the pane of unknown size")
+	}
+}
+
 // Overflow: a channel whose queue is full drops its queued diffs, asks
 // herdr for a full frame (same-size resize) and skips diffs until it comes.
 func TestTermOverflowResyncs(t *testing.T) {

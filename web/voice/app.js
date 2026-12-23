@@ -1694,7 +1694,7 @@ async function init() {
       canStop: state.wsState === 'open',
       canMute: !state.userDisconnected,
       // Not on the Terminal tab: a "t" meant for the terminal must not open the microphone.
-      canTalk: state.userDisconnected && !($('app-main')?.dataset.v === 'agent' && !$('agent-term').hidden),
+      canTalk: state.userDisconnected && !($('app-main')?.dataset.v === 'agent' && !$('agent-keys').hidden),
       // Only from the list beside the page, or from a heading: elsewhere arrows scroll.
       canStep: Boolean(window.matchMedia?.('(min-width: 720px)').matches)
         && Boolean(e.target?.closest?.('#rest, #now-title, #chat-title, #agent-title, #factory-title')),

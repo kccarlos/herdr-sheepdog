@@ -4,7 +4,7 @@ import XCTest
 /// goes on, Not now asks again, and the demo never asks (withdrawing is
 /// `AIConsentTests` and `VoiceConsentTests`). Needs no daemon (a closed loopback
 /// port): the screen comes before anything is sent.
-final class ConsentUITests: XCTestCase {
+final class ConsentUITests: UITestCase {
     /// An iPad is tested in landscape: in portrait a relaunched app opens
     /// with the sidebar over the conversation, and the first tap closes it.
     override func setUpWithError() throws {
@@ -40,7 +40,7 @@ final class ConsentUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Your voice goes to AI services"].exists)
         XCTAssertTrue(app.descendants(matching: .any)["consent.learnMore"].exists, "Learn more")
         // The text is exactly true: the push relay, the gateway and photos are named.
-        for phrase in ["push relay", "forwards notifications it cannot read", "Never your screens, commands or questions", "task titles and pull request links", "the Sheepdog project's shared one", "Cloudflare can read it", "keeps your computer's name", "passes it to its own AI service"] {
+        for phrase in ["push relay", "forwards notifications it cannot read", "Never your screens, commands or questions", "task titles and pull request links", "the Sheepdog project's shared one", "reads it in passing and stores no questions, answers or plans", "its code is open source", "keeps your computer's name", "passes it to its own AI service"] {
             let match = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", phrase))
             XCTAssertTrue(match.firstMatch.exists, "the consent says: \(phrase)")
         }

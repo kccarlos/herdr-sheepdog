@@ -5,7 +5,7 @@ import XCTest
 /// its diff, and the diff's jump menu opens another file's.
 ///
 /// `TEST_RUNNER_SHEEPDOG_DEMO_SHOTS=<directory>` saves screenshots there.
-final class ChangesDemoUITests: XCTestCase {
+final class ChangesDemoUITests: UITestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
     }

@@ -6,7 +6,7 @@ import XCTest
 /// iPhone; ios.yml runs these on an iPad simulator. They check what the user
 /// sees (the menu stays open, its item unchanged), not body
 /// counts: see `assertMenuStaysOpen`'s `countsDraws`.
-final class IPadRenderChurnUITests: XCTestCase {
+final class IPadRenderChurnUITests: UITestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
         guard UIDevice.current.userInterfaceIdiom == .pad else { throw XCTSkip("iPad only") }

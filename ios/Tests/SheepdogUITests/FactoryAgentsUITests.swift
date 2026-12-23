@@ -4,7 +4,7 @@ import XCTest
 /// checkout): permanent project heads, Stopped section, collapsed Done for
 /// finished projects, filtering factory workers/coordinators, factory ask
 /// cards answering through `/api/pending/answer`, and VoiceOver labels.
-final class FactoryAgentsUITests: XCTestCase {
+final class FactoryAgentsUITests: UITestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
     }

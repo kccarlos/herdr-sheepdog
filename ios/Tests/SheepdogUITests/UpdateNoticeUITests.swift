@@ -6,7 +6,7 @@ import XCTest
 /// `-sheepdogDemoUpdate`, are the unit tests' (UpdateNoticeTests,
 /// DemoUpdateFlagTests, DemoDaemonTests.testUpdateOnlyWhenARecordingSetsOne):
 /// here they could only be checked as an absence after a fixed wait.
-final class UpdateNoticeUITests: XCTestCase {
+final class UpdateNoticeUITests: UITestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
     }

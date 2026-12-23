@@ -101,7 +101,7 @@ func TestSourceFilesStopGrowing(t *testing.T) {
 		default:
 			continue
 		}
-		if strings.HasSuffix(rel, "_test.go") || strings.HasSuffix(rel, "_test.py") || strings.HasPrefix(filepath.Base(rel), "test_") || strings.Contains(rel, ".test.") {
+		if strings.HasSuffix(rel, "_test.go") || strings.HasSuffix(rel, "_test.py") || strings.HasPrefix(filepath.Base(rel), "test_") || strings.Contains(rel, ".test.") || strings.HasPrefix(rel, "web/static/xterm/") { // vendored, nobody reads or edits it here
 			continue
 		}
 		info, err := os.Stat(filepath.Join(root, rel))

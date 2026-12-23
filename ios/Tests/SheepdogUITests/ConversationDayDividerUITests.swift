@@ -4,7 +4,7 @@ import XCTest
 /// stay visible and clear of reply bubbles when the conversation fits on one
 /// screen, and stay clear of overflowing replies while keeping the view
 /// anchored at the newest reply. Runs against `StubDaemon`.
-final class ConversationDayDividerUITests: XCTestCase {
+final class ConversationDayDividerUITests: UITestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
     }

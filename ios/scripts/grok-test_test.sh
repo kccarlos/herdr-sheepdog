@@ -129,7 +129,7 @@ expect "a class in a shard may skip itself" "0" "$(run_job shard-1)"
 expect "a shard where nothing passed" "1; no test passed" "$(run_job shard-2)"
 expect "a failed test" "1; the test step ended with 65; 1 failed or never ended; nothing in SheepdogUITests/BadUITests passed or retried" \
   "$(run_job GoodUITests,BadUITests)"
-expect "a test that an expected failure ended early" "1; tests cut short by an expected failure" "$(run_job GoodUITests,EarlyUITests)"
+expect "a test that an expected failure ended early" "1; tests cut short by an expected failure; the test step ended with 1" "$(run_job GoodUITests,EarlyUITests)"
 expect "the raw counts" "started 2, passed 1, failed 1, skipped 0, over time 0, cut short 0" \
   "$(run_job GoodUITests,BadUITests > /dev/null; sed -n 's/^in the raw logs: //p' "$work/job.log")"
 expect "a repeated test" "0" "$(run_job 3x/GoodUITests)"

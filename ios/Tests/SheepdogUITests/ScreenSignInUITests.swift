@@ -3,7 +3,7 @@ import XCTest
 /// The Mac password stays out of iCloud Keychain and Passwords: after Connect
 /// iOS must not offer "Save Password?" (it did with the .username and
 /// .password content types, on the iPhone and the simulator).
-final class ScreenSignInUITests: XCTestCase {
+final class ScreenSignInUITests: UITestCase {
     func testConnectOffersNoSavePasswordPrompt() throws {
         let app = XCUIApplication()
         app.launchArguments += ["-sheepdogScreenSignIn", "-sheepdogNoAnimations"]
