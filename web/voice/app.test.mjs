@@ -2110,3 +2110,16 @@ test('the arrows get past two agents that ask, whose rows are drawn anew with th
   }
   assert.deepEqual(seen, ['m:bill', 'm:auth', 'm:docs', 'm:pay', 'm:bill']);
 });
+
+test('the demo without a key says what to do and offers no call', async (t) => {
+  const page = await boot(t, HERE, { questions: 0 });
+  await page.settled();
+  assert.deepEqual([page.els['btn-connect'].hidden, page.els.demo.hidden], [false, true]);
+  page.net.app = { demo: true };
+  page.net.voice = { mode: 'off' };
+  page.look();
+  await page.settled();
+  assert.deepEqual([page.els['btn-connect'].hidden, page.els.demo.hidden], [true, false]);
+  assert.match(page.els.demo.innerHTML, /This is a demo/);
+  assert.match(page.els.msgs.innerHTML, /What your agents did shows here/);
+});

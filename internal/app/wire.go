@@ -315,6 +315,7 @@ func (a *App) wire() error {
 	}
 	deps.Term, deps.HerdrBackend = a.term, a.herdrBackend
 	deps.HerdrBackends, deps.HerdrOverride = a.herdrBackends, a.herdrOverride()
+	deps.DemoOpened = opts.DemoOpened
 	deps.Shell, deps.Files, deps.Advertise = cfg.Web.Shell, cfg.Web.Files, cfg.Web.Advertise
 	deps.TailscaleHTTPS = cfg.Web.TailscaleHTTPS
 	deps.TailscaleCert = func(ctx context.Context) (string, []byte, []byte, error) {
