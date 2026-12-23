@@ -1,0 +1,20 @@
+  main ~/Documents/demo                                        28k / 256k │ [Dashboard]
+
+     ❯ Run this as one shell command, all lines, do not change it:                       7:07 PM
+       rm v1.txt
+       rm v2.txt …
+
+   ◆ Remove v1 through v8 text files… 6.7s                                    11s ⇣28.1k [↓][stop]
+
+  ┃  ›  Remove v1 through v8 text files
+  ┃  │ rm v1.txt
+  ┃  │ rm v2.txt
+  ┃  │ rm v3.txt
+  ┃  │ rm v4.txt
+  ┃  … Ctrl+F to expand
+  ┃  2 (●) Yes, proceed
+  ┃  3 (○) No, reject (type to add feedback)
+  ┃  4 (○) Never allow: rm v1.txt
+  ┃    (○) Yes, and don't ask again for anything (always-approve mode)
+
+  2/4:select  │  Tab:next option  │  ←:scope  │  Ctrl+f:expand  │  Ctrl+c:cancel         [unified]

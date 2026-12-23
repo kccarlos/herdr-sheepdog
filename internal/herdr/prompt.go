@@ -65,14 +65,17 @@ var (
 	// space), reMarker one that may stand in a box, reInputBox the closing edge of
 	// OpenCode's input, reEdge a blank line, rule or box edge, reOverlay the title
 	// row of a dialog drawn over the screen ("Goal    esc", a sidebar may follow).
-	reInputLine = regexp.MustCompile(`^ ?[›❯>](?:[\s\x{00a0}]|$)`)
-	reMarker    = regexp.MustCompile(`^\s*[│┃]?\s*[›❯>](?:[\s\x{00a0}]|$)`)
-	reInputBox  = regexp.MustCompile(`^\s*╹▀+\s*$`)
-	reEdge      = regexp.MustCompile(`^[\s─━]*$|^\s*[╭╰┌└][─━]`)
-	reOverlay   = regexp.MustCompile(`\S.*\s{3}esc(?:\s{3}|\s*$)`)
-	reGrokRow   = regexp.MustCompile(`^\s*[┃│]\s*(\d)\s+\(([○●•])\)\s+(.+?)\s*$`)
-	reBarRow    = regexp.MustCompile(`^\s*┃`)
-	reEnterKey  = regexp.MustCompile(`\s{2}enter \S+`)
+	reInputLine  = regexp.MustCompile(`^ ?[›❯>](?:[\s\x{00a0}]|$)`)
+	reMarker     = regexp.MustCompile(`^\s*[│┃]?\s*[›❯>](?:[\s\x{00a0}]|$)`)
+	reInputBox   = regexp.MustCompile(`^\s*╹▀+\s*$`)
+	reEdge       = regexp.MustCompile(`^[\s─━]*$|^\s*[╭╰┌└][─━]`)
+	reOverlay    = regexp.MustCompile(`\S.*\s{3}esc(?:\s{3}|\s*$)`)
+	reGrokRow    = regexp.MustCompile(`^\s*[┃│]\s*(\d)\s+\(([○●•])\)\s+(.+?)\s*$`)
+	reGrokFree   = regexp.MustCompile(`^\s*┃\s+\(([○●•])\)\s`)
+	reGrokBeside = regexp.MustCompile(`^[^│┃]*│\s*┃\s+\d\s+\(`)
+	reGrokTrust  = regexp.MustCompile(`^\s*(Yes, proceed|No, quit)\s{3,}([yn])\s*$`)
+	reBarRow     = regexp.MustCompile(`^\s*┃`)
+	reEnterKey   = regexp.MustCompile(`\s{2}enter \S+`)
 	// reEnterFooter is the footer of Codex 0.166's "Folder access" dialog
 	// ("enter continue · esc back"): its digits only move the cursor.
 	reEnterFooter = regexp.MustCompile(`(?i)^\s*enter\s+continue\b`)
@@ -194,6 +197,9 @@ func ParsePrompt(screen string) (Prompt, bool) {
 	}
 	if p, live := parseGrokAsk(lines); live {
 		return p, p.Options != nil
+	}
+	if p, ok := parseGrokTrust(all); ok {
+		return p, true
 	}
 	opts, first, cursor, ok := findOptions(lines)
 	numbered := ok
@@ -426,31 +432,43 @@ func (p *Prompt) setYesNo() {
 }
 
 // parseGrokAsk reads Grok Build's permission box at the end of the screen
-// (layout from its source, permission_view.rs):
+// (captured from 2.0.25):
 //
-//	┃  Remove the old file
-//	┃  rm approved.txt
-//	┃  1 (●) Yes, proceed
-//	┃  2 (○) No, reject (type to add feedback)
+//	┃  ›  Remove the old file
+//	┃  │ rm approved.txt
+//	┃  1 (○) Always allow: rm approved.txt
+//	┃  3 (●) Yes, proceed
+//	┃  4 (○) No, reject (type to add feedback)
+//	┃    (○) Yes, and don't ask again for anything (always-approve mode)
 //
-// A digit chooses its row. live is true for any open box; p has no Options when
-// a digit would be typed as text (feedback in the reject row, "3 (●) ❯ …", or
-// the pattern editor) or the box is not on the screen whole (its top scrolled
-// off, "... Ctrl-F to expand", a row cut with "…"): nobody approves a command they cannot see.
+// A digit chooses its row; the digits skip, and a short terminal scrolls the
+// first ones away. live is true for any open box; p has no Options when a
+// digit would be typed as text (feedback in the reject row, "3 (●) ❯ …", or
+// the pattern editor), when no yes and no row shows, or when the command is
+// not on the screen whole (its top scrolled off, "… Ctrl+F to expand", a row
+// cut with "…"): nobody approves a command they cannot see.
 func parseGrokAsk(lines []string) (p Prompt, live bool) {
-	first, cursors, whole := -1, 0, true
+	first, cursors, whole, last := -1, 0, true, 0
+	// A wide terminal draws a list of sessions left of the box.
+	if slices.ContainsFunc(lines, reGrokBeside.MatchString) {
+		lines = slices.Clone(lines)
+		for i, line := range lines {
+			if _, right, ok := strings.Cut(line, "│"); ok {
+				lines[i] = right
+			}
+		}
+	}
 	for i, line := range lines {
 		m := reGrokRow.FindStringSubmatch(line)
 		if m == nil {
 			continue
 		}
-		if m[1] == "1" {
+		n, _ := strconv.Atoi(m[1])
+		if n <= last || first < 0 || i != first+len(p.Options) {
 			p, first, cursors, whole = Prompt{}, i, 0, true
 		}
+		last = n
 		whole = whole && !reMarker.MatchString(m[3])
-		if first < 0 || i != first+len(p.Options) || m[1] != strconv.Itoa(len(p.Options)+1) {
-			return Prompt{}, false
-		}
 		if m[2] != "○" {
 			p.Default, cursors = len(p.Options), cursors+1
 		}
@@ -464,6 +482,9 @@ func parseGrokAsk(lines []string) (p Prompt, live bool) {
 		if strings.Trim(line, " ┃│") != "" {
 			below++
 		}
+		if m := reGrokFree.FindStringSubmatch(line); m != nil && m[1] != "○" {
+			cursors++
+		}
 		if below > ompAskTrailer || reMarker.MatchString(line) {
 			return Prompt{}, false
 		}
@@ -475,21 +496,51 @@ func parseGrokAsk(lines []string) (p Prompt, live bool) {
 	var body []string
 	for _, line := range lines[top+1 : first] {
 		text := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "┃"))
-		whole = whole && !reMarker.MatchString(line) && !strings.HasSuffix(text, " to expand") && !strings.HasSuffix(text, "…")
-		if text != "" && !strings.HasPrefix(text, "← → ") && text != "e edit pattern" {
+		whole = whole && (strings.HasPrefix(text, "›") || !reMarker.MatchString(line)) && !strings.HasSuffix(text, " to expand") && !strings.HasSuffix(text, "…")
+		if text != "" && !strings.HasPrefix(text, "← ") && !strings.HasPrefix(text, "→ ") && text != "e edit pattern" {
 			body = append(body, text)
 		}
-	}
-	if !whole || cursors == 0 || top < 0 || len(body) == 0 {
-		return Prompt{}, true
 	}
 	if len(body) > 1 && strings.HasSuffix(body[0], "):") { // which subagent asks
 		body = body[1:]
 	}
-	p.Question, p.Reason = body[0], strings.Join(body[1:], "\n")
-	// A command stands under its description or "Allow `rm`?".
-	if !strings.HasSuffix(p.Question, "?") || strings.Contains(p.Question, "`") {
-		p.Command, p.Reason = p.Reason, ""
+	p.setYesNo()
+	if !whole || cursors == 0 || top < 0 || len(body) == 0 || p.YesKeys == nil || p.NoKeys == nil {
+		return Prompt{}, true
+	}
+	// The box starts "›  what it does", or a question; else its top is gone.
+	title, marked := strings.CutPrefix(body[0], "›")
+	if !marked && (!strings.HasSuffix(title, "?") || strings.HasPrefix(title, "│")) {
+		return Prompt{}, true
+	}
+	var command, reason []string
+	for _, text := range body[1:] {
+		if cmd, ok := strings.CutPrefix(text, "│"); !ok {
+			reason = append(reason, text)
+		} else if cmd = strings.TrimSpace(cmd); cmd != "" {
+			command = append(command, cmd)
+		}
+	}
+	p.Question, p.Command, p.Reason = strings.TrimSpace(title), strings.Join(command, "\n"), strings.Join(reason, "\n")
+	return p, true
+}
+
+// parseGrokTrust reads Grok Build's question about a new folder: its rows are
+// chosen with a letter, not a number. It takes the whole screen, since the
+// question stands in the middle and only the version line at the bottom.
+func parseGrokTrust(lines []string) (p Prompt, ok bool) {
+	asked, below := false, 0
+	for _, line := range lines {
+		if strings.TrimSpace(line) == "Do you trust the contents of this directory?" {
+			p, asked = Prompt{Question: strings.TrimSpace(line)}, true
+		} else if m := reGrokTrust.FindStringSubmatch(line); m != nil && asked {
+			p.Options, below = append(p.Options, Option{Number: len(p.Options) + 1, Label: m[1], Keys: []string{m[2]}}), 0
+		} else if strings.TrimSpace(line) != "" {
+			below++
+		}
+	}
+	if len(p.Options) != 2 || below > 1 {
+		return Prompt{}, false
 	}
 	p.setYesNo()
 	return p, true

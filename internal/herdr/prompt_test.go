@@ -673,57 +673,47 @@ func TestTakesText(t *testing.T) {
 	}
 }
 
-// Grok Build's permission box, laid out as its source draws it: the command
-// and the true options with their digits. While feedback is typed in the
-// reject row a digit is text, so that box has no options to press.
+// Grok Build's screens, captured from 2.0.25: its permission box (also beside
+// its list of sessions, and scrolled in 24 rows) gives the command and the
+// true options with their digits, its question about a new folder two letters.
+// While feedback is typed in the reject row a digit is text: no options then.
 func TestParseGrokAsk(t *testing.T) {
+	for name, c := range map[string]struct{ question, command, keys, yes, no string }{
+		"grok-permission":          {"Remove u3.txt as requested", "rm u3.txt", "1 3 4 5", "3", "4"},
+		"grok-permission-sidebar":  {"Remove hello.txt from workspace", "rm hello.txt", "1 3 4 5", "3", "4"},
+		"grok-permission-scrolled": {"Remove u1.txt and u2.txt files", "rm u1.txt\nrm u2.txt", "2 3 4", "2", "3"},
+		"grok-trust":               {"Do you trust the contents of this directory?", "", "y n", "y", "n"},
+	} {
+		s := screen(t, name+".screen.txt")
+		p, ok := herdr.OpenMenu(s)
+		var keys []string
+		for _, o := range p.Options {
+			keys = append(keys, o.Keys...)
+		}
+		if got := strings.Join(keys, " "); !ok || got != c.keys || p.Question != c.question || p.Command != c.command {
+			t.Errorf("%s: open %v, keys %q, question %q, command %q", name, ok, got, p.Question, p.Command)
+		}
+		if strings.Join(p.YesKeys, " ") != c.yes || strings.Join(p.NoKeys, " ") != c.no {
+			t.Errorf("%s: yes %v, no %v", name, p.YesKeys, p.NoKeys)
+		}
+	}
 	box := screen(t, "grok-permission.screen.txt")
-	p, ok := herdr.ParsePrompt(box)
-	if !ok || len(p.Options) != 3 {
-		t.Fatalf("ParsePrompt = %+v, %v; want three options", p, ok)
-	}
-	if p.Question != "Remove the old marker file" || p.Command != "sleep 6 && rm approved.txt" {
-		t.Errorf("question %q, command %q", p.Question, p.Command)
-	}
-	if o := p.Options[2]; o.Label != "No, reject (type to add feedback)" || strings.Join(o.Keys, " ") != "3" {
-		t.Errorf("third option = %+v", o)
-	}
-	if strings.Join(p.YesKeys, " ") != "1" || strings.Join(p.NoKeys, " ") != "3" || p.Default != 0 {
-		t.Errorf("yes %v, no %v, default %d", p.YesKeys, p.NoKeys, p.Default)
-	}
-	edit, ok := herdr.ParsePrompt("\n  ┃  Allow Edit to a.go?\n  ┃  a protected file\n  ┃\n  ┃  1 (○) Yes\n  ┃  2 (●) No, reject (type to add feedback)\n")
-	if !ok || edit.Question != "Allow Edit to a.go?" || edit.Command != "" || edit.Reason != "a protected file" || edit.Default != 1 {
-		t.Errorf("edit box = %+v, %v; want its question, no command, the cursor on 2", edit, ok)
-	}
-	if _, live := herdr.OpenMenu(box); !live {
-		t.Error("the box under the user's own words: not open")
-	}
-	many := strings.Replace(box, "  ┃  sleep 6 && rm approved.txt\n", "  ┃  rm -rf ~/work\n  ┃\n  ┃  echo done\n", 1)
-	if p, _ := herdr.ParsePrompt(many); p.Question != "Remove the old marker file" || p.Command != "rm -rf ~/work\necho done" {
-		t.Errorf("a command with a blank line: question %q, command %q", p.Question, p.Command)
-	}
 	// Not whole on the screen, or a digit is text: still a question, no options.
 	for name, s := range map[string]string{
-		"collapsed":            strings.Replace(box, "  ┃  sleep 6", "  ┃  ... Ctrl-F to expand\n  ┃  sleep 6", 1),
-		"last row clipped":     strings.Replace(box, "rm approved.txt\n  ┃  ←", "rm appro…\n  ┃  ←", 1),
-		"top scrolled off":     box[strings.Index(box, "  ┃  sleep 6"):],
-		"pattern editor":       strings.Replace(box, "  ┃  ← →", "  ┃  ❯ rm *\n  ┃  ← →", 1),
-		"no option selected":   strings.Replace(box, "1 (●)", "1 (○)", 1),
-		"feedback being typed": strings.Replace(strings.Replace(box, "1 (●)", "1 (○)", 1), "3 (○) No, reject (type to add feedback)", "3 (●) ❯ use trash", 1),
+		"long command":         screen(t, "grok-permission-long.screen.txt"),
+		"last row clipped":     strings.Replace(box, "│ rm u3.txt", "│ rm u3…", 1),
+		"top scrolled off":     box[strings.Index(box, "  ┃  │ rm"):],
+		"pattern editor":       strings.Replace(box, "  ┃  e edit pattern", "  ┃  ❯ rm *", 1),
+		"no option selected":   strings.Replace(box, "3 (●)", "3 (○)", 1),
+		"no row to refuse":     strings.Replace(box, "No, reject", "Reject", 1),
+		"feedback being typed": strings.Replace(strings.Replace(box, "3 (●)", "3 (○)", 1), "4 (○) No, reject (type to add feedback)", "4 (●) ❯ use trash", 1),
 	} {
-		if p, ok := herdr.ParsePrompt("❯ 1. Fix it\n  2. Docs\n\n" + s); ok && name != "top scrolled off" {
-			t.Errorf("%s: parsed as %+v, want no options", name, p)
-		}
 		if _, ok := herdr.ParsePrompt(s); ok || !herdr.BoxAsks(s) {
 			t.Errorf("%s: options = %v, asks = %v; want a question without options", name, ok, herdr.BoxAsks(s))
 		}
 	}
-	for name, s := range map[string]string{
-		"quoted above Grok's input": box + "  ╭────────╮\n  │ ❯      │\n  ╰────────╯\n",
-	} {
-		if p, ok := herdr.ParsePrompt(s); ok {
-			t.Errorf("%s: parsed as %+v, want no prompt", name, p)
-		}
+	if p, ok := herdr.ParsePrompt(box + "  ╭────────╮\n  │ ❯      │\n  ╰────────╯\n"); ok {
+		t.Errorf("quoted above Grok's input: parsed as %+v, want no prompt", p)
 	}
 }
 
