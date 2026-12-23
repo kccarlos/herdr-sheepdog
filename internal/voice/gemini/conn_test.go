@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -158,5 +159,33 @@ func testVertexRateLimitBacksOff(t *testing.T) {
 	recs := d.records()
 	if len(recs) != 2 || recs[1].key != "vertex-key" || recs[1].handle != "handle-V" {
 		t.Fatalf("dials = %+v, want the same key resuming handle-V", recs)
+	}
+}
+
+// TestRefusedHandshakeSaysWhy: a socket Google does not open names its HTTP
+// status; a 404 (the wrong API version, 0.1.40 and 0.1.41) is not called a
+// rate limit, and a 429 still is one.
+func TestRefusedHandshakeSaysWhy(t *testing.T) {
+	for status, want := range map[int]string{404: "update Sheepdog", 403: "HTTP 403", 429: "rate limited"} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(status) }))
+		d := newSDKDialer(nil)
+		d.baseURL = "ws" + strings.TrimPrefix(srv.URL, "http") + "/"
+		log := &recLogger{}
+		s, err := newSession(Config{APIKey: "test-key-1234"}, log, d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = s.Start(context.Background())
+		srv.Close()
+		if err == nil || !strings.Contains(err.Error(), want) || strings.Contains(err.Error(), "bad handshake") {
+			t.Errorf("%d: %v, want %q", status, err, want)
+		}
+		if got := errors.Is(err, ErrRateLimited); got != (status == 429) {
+			t.Errorf("%d: rate limited = %v", status, got)
+		}
+		p := log.payloads("voice.connect_error")
+		if len(p) != 1 || !strings.Contains(fmt.Sprint(p[0]["cause"]), ".v1beta.") {
+			t.Errorf("%d: the log does not name the address: %v", status, p)
+		}
 	}
 }

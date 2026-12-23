@@ -20,6 +20,22 @@ var (
 	ErrNotConnected = errors.New("gemini: not connected")
 )
 
+// HandshakeError is a Live socket that Google refused to open, before the
+// key, the model or a resumption handle was looked at. Err names the address.
+type HandshakeError struct {
+	Status int
+	Err    error
+}
+
+func (e *HandshakeError) Error() string {
+	if e.Status == 404 {
+		return "Google has no Gemini Live at the address this version of Sheepdog uses, HTTP 404: update Sheepdog; your key is not the cause"
+	}
+	return "Google refused to open the Live connection, HTTP " + strconv.Itoa(e.Status)
+}
+
+func (e *HandshakeError) Unwrap() error { return e.Err }
+
 // isRateLimited reports whether err looks like an HTTP 429 /
 // RESOURCE_EXHAUSTED, whether it arrived as a WebSocket close frame, an
 // error frame or a handshake failure message.
@@ -37,9 +53,8 @@ func isRateLimited(err error) bool {
 }
 
 // keyRefused reports whether a connect failure needs the long wait of a
-// rate limit: one, or a WebSocket handshake rejection, whose HTTP status
-// the SDK discards (a 429 or 403 at the handshake both look like
-// "bad handshake").
+// rate limit: one, or a WebSocket handshake rejection whose HTTP status
+// stayed unknown ("bad handshake"; a known one is a HandshakeError).
 func keyRefused(err error) bool {
 	return isRateLimited(err) || (err != nil && strings.Contains(err.Error(), "bad handshake"))
 }

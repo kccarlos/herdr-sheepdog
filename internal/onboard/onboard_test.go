@@ -3,6 +3,7 @@ package onboard
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -717,6 +718,55 @@ func TestValidateKeyProblem(t *testing.T) {
 		c := ValidateKey(context.Background(), ep, config.Default(), Presets(), tc.req)
 		if c.Status != tc.status || c.Problem != tc.problem || !strings.Contains(c.Detail, tc.detail) || strings.Contains(c.Name, "balance") || strings.Contains(c.Detail, "sk-test") || strings.Contains(c.Detail, "()") {
 			t.Errorf("%s: %+v", tc.name, c)
+		}
+	}
+}
+
+// Doctor opens the Live socket when asked to, fails on what that says, and
+// otherwise says that it did not connect (0.1.41: "voice starts" with no voice).
+func TestDoctorOpensTheVoice(t *testing.T) {
+	f := newFakeAPI(t)
+	cfg := config.Default()
+	cfg.Herdr.Socket = filepath.Join(t.TempDir(), "none.sock")
+	cfg.Herdr.HCSocket = filepath.Join(t.TempDir(), "none-hc.sock")
+	cfg.Gemini.APIKey = goodKey
+	cfg.Push.Mode = config.PushModeOff
+	cfg.Web.Port = 1 // closed: no daemon on this machine is asked
+	openai := cfg
+	openai.Voice.Provider, openai.Voice.OpenAI.APIKey = "openai", "set"
+	badKey := cfg
+	badKey.Gemini.APIKey = "AIza-wrong"
+	for _, tc := range []struct {
+		name  string
+		cfg   config.Config
+		live  bool
+		err   error
+		want  Status
+		says  string
+		dials int
+	}{
+		{"connects", cfg, true, nil, OK, "Gemini Live connected", 1},
+		{"refused", cfg, true, errors.New("HTTP 404 for " + goodKey), Fail, "HTTP 404 for [key]", 1},
+		{"not asked to", cfg, false, nil, OK, "did not connect", 0},
+		{"GPT-Live is billed", openai, true, nil, OK, "did not connect", 0},
+		{"the key failed already", badKey, true, nil, Fail, "did not pass its check", 0},
+	} {
+		dials := 0
+		ep := f.endpoints()
+		ep.GeminiLive = func(_ context.Context, key, model string) error {
+			dials++
+			if key != goodKey || model != cfg.Gemini.Model {
+				t.Errorf("%s: dialled with model %q", tc.name, model)
+			}
+			return tc.err
+		}
+		for _, r := range Doctor(context.Background(), tc.cfg, DoctorOptions{Endpoints: ep, VoiceLive: tc.live}) {
+			if r.Name == "voice" && (r.Status != tc.want || !strings.Contains(r.Detail, tc.says)) {
+				t.Errorf("%s: %+v", tc.name, r)
+			}
+		}
+		if dials != tc.dials {
+			t.Errorf("%s: %d dials, want %d", tc.name, dials, tc.dials)
 		}
 	}
 }

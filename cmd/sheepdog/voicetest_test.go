@@ -50,6 +50,7 @@ func TestVoiceTestFlagsAndValidation(t *testing.T) {
 	}{
 		{"help", []string{"-h"}, 0, "usage: sheepdog voice-test"},
 		{"nothing to do", []string{"--config", noConfig}, 2, "need at least one of"},
+		{"check without a key", []string{"--config", noConfig, "--check"}, 2, ""},
 		{"bad urgency", []string{"--config", noConfig, "--text", "x", "--push-urgency", "loud"}, 2, "unknown urgency"},
 		{"no key", []string{"--config", noConfig, "--text", "hi"}, 2, "no Gemini API key"},
 		{"wrong rate", []string{"--config", noConfig, "--in", bad}, 2, "sample rate 44100"},

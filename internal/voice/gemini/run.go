@@ -52,6 +52,10 @@ func (s *Session) connect(ctx context.Context) (conn Conn, resumed bool, err err
 	ev, p := "voice.connect_error", map[string]any{
 		"resumed": handle != "", "dur_ms": s.now().Sub(started).Milliseconds(), "backend": s.cfg.Backend(), "error": err.Error(),
 	}
+	var refused *HandshakeError
+	if errors.As(err, &refused) {
+		p["cause"] = refused.Err.Error()
+	}
 	if isAlreadyConnected(err) {
 		// Expected on AI Studio while the old connection is still
 		// open (handover.go), not a failure: the caller hands over.
@@ -298,7 +302,9 @@ func (s *Session) reconnect(ctx context.Context, backoff *time.Duration) bool {
 		// A refusal because the old connection still counts as open
 		// (handover.go) is the server lagging behind the close, not a
 		// dead handle: a few of those are retried first.
-		if s.hasHandle() && !isRateLimited(err) && !errors.Is(err, ErrRateLimited) {
+		// A refused handshake never got as far as the handle.
+		var handshake *HandshakeError
+		if s.hasHandle() && !isRateLimited(err) && !errors.Is(err, ErrRateLimited) && !errors.As(err, &handshake) {
 			if isAlreadyConnected(err) && refused < maxRefusedResumes {
 				refused++
 			} else if isSessionGone(err) {
