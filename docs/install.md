@@ -156,7 +156,8 @@ ssh -N -L 7777:127.0.0.1:7777 you@the-server    # on your computer
 ```
 
 Then open `http://127.0.0.1:7777/voice` there ([browser.md](browser.md)). Setup
-prints this line. The demo uses 7778 or the next free port.
+prints this line. To change things on `/factory` too, run
+`sheepdog pair --browser here` on the server and open its link in that browser. The demo uses 7778 or the next free port.
 
 With the default answers, Sheepdog runs at the end, as a login service.
 On Linux such a service stops when you log out, and after a restart it waits

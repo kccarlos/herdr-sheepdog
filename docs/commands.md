@@ -14,7 +14,7 @@
 | `sheepdog doctor --report` | A redacted diagnostic bundle for a bug report. `--out FILE` writes it (mode 0600); `--lines N` sets the log lines (default 200). |
 | `sheepdog keys set` | Type one API key, `<provider>` = `gemini`, `deepseek`, `anthropic`, `openai` or `openrouter`: hidden as you type, checked with the provider, saved in the env file (0600) only when it works, then a running daemon is restarted. Needs a terminal; `--stdin` reads it from a pipe for a script. `--skip-validate`, `--no-restart`. |
 | `sheepdog agent-guide` | Prints the guide an AI agent follows to set sheepdog up for you ([agent-setup.md](agent-setup.md)), the one that matches this version. |
-| `sheepdog pair` | The QR code your phone scans. In a terminal it asks what for: the Sheepdog app, or the phone's browser on the same Wi-Fi or anywhere with Tailscale. Then it says which phone connected. `--browser lan` or `--browser tailscale` skips the question. While phone access is off it asks whether to turn it on. `--compact` for a small window, `--plain` for no colour. |
+| `sheepdog pair` | The QR code your phone scans. In a terminal it asks what for: the Sheepdog app, or the phone's browser on the same Wi-Fi or anywhere with Tailscale. Then it says which phone connected. `--browser lan` or `--browser tailscale` skips the question. While phone access is off it asks what to pair: the browser on this computer (`--browser here`), which gets a link and needs no phone access, or a phone, and then whether to turn phone access on. `--compact` for a small window, `--plain` for no colour. |
 | `sheepdog demo` | Three scripted agents, no herdr needed (needs the Gemini key: the one `sheepdog setup` saved, or `GEMINI_API_KEY`). `--port N`, `--no-open`. |
 
 ## Run
