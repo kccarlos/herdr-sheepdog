@@ -53,6 +53,11 @@ is done. On a wide window the conversation is beside it.
   two seconds, with keys under it; they are off while it cannot be read. With
   herdr-core it has no colours. What you type goes to that agent. The menu pins,
   renames, stops or closes it.
+- **See what an agent changed:** **Changes** lists the files in its folder that
+  are not committed, also those another agent changed there. Press one to see
+  its lines. **Files** has everything in that folder, with a search by name; it
+  shows text, Markdown and pictures. You can only read here. Files that may hold
+  secrets, such as `.env`, are counted but not shown.
 - **Start a plan** that [Claude Code or your AI personal assistant](commands.md#hand-over-a-plan)
   handed over: open it under **A plan for you**, read it, pick how to run it and
   press **Start**, or **Decline**. A browser on this computer must be paired for

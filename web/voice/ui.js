@@ -15,7 +15,7 @@ const REDRAW_TICKS = 300; // of 100 ms: "6 min" becomes "7 min"
 
 const decoded = (s) => { try { return decodeURIComponent(s); } catch (_) { return s; } };
 
-export function createUI({ state, approvals, openCard, say, loadOlder, retry, plans, read, act, note, showError, factory, settings }) {
+export function createUI({ state, approvals, openCard, say, loadOlder, retry, plans, read, act, note, showError, factory, settings, files }) {
   const wide = window.matchMedia?.('(min-width: 720px)') || { matches: false };
   let picked = ''; // the question on the screen stays there until the user turns to another
   let shown = null; // that question, while its options can be pressed
@@ -34,26 +34,28 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry, pl
   const places = {}; // how far down the lists were read: Safari forgets it when it hides them
   let page = 'now';
   const drafts = {}; // and the others', so that none reach the wrong one
-  const agent = createAgent({ state, read, act, note, showError, leave: () => go('now', { focus: true }), arrived });
+  const agent = createAgent({ state, read, act, note, showError, files, go, repaint: () => paint(), leave: () => go('now', { focus: true }), arrived });
 
   function go(to, { focus = false } = {}) {
     const from = location.hash.slice(1) || 'now', { in: deep = 0, up } = history.state || {};
     if (from !== to) {
-      const push = from === 'now' || (from === 'factory' && to.startsWith('factory/'));
+      const [a, b] = [from, to].map((x) => x.split('/'));
+      const push = from === 'now' || (a[0] === b[0] && (a[1] ?? b[1]) === b[1] && (a.length < b.length || (b[2] === 'file' && a[2] !== 'file'))); // deeper into the same, or from its changes to the file
       if (up === to) history.back(); // the screen it was opened from
       else if (to === 'now' && deep) history.go(-deep);
       else history[push ? 'pushState' : 'replaceState']({ in: push ? deep + 1 : deep, up: push ? from : up }, '', location.pathname + location.search + (to === 'now' ? '' : '#' + to));
     }
     show(to);
-    if (focus) $(view + '-title').focus();
+    if (focus) ((files.part() && $('files-body').querySelector('.name')) || $(view + '-title')).focus();
   }
   function show(to = location.hash.slice(1) || 'now') {
-    const box = () => ({ now: !wide.matches && $('rest').parentElement, factory: $('factory-body'), agent: $('agent-latest') })[view];
-    if (/^(now|factory)$/.test(page) && box()) places[page] = box().scrollTop;
+    const box = () => ({ now: !wide.matches && $('rest').parentElement, factory: $('factory-body'), agent: $(files.part() ? 'agent-files' : 'agent-latest') })[view];
+    if (/^(now|factory)$|\/(changes|files)\b/.test(page) && box()) places[page] = box().scrollTop;
     view = /^factory(\/|$)/.test(to) ? 'factory' : to.startsWith('agent/') ? 'agent' : /^(chat|settings)$/.test(to) ? to : 'now';
     factory.open(view === 'factory' ? decoded(to.slice(8)) : null);
     settings.open(view === 'settings');
-    agent.open(view === 'agent' ? decoded(to.slice(6)) : '');
+    const [pane = '', part, ...where] = view === 'agent' ? to.slice(6).split('/').map(decoded) : [];
+    agent.open(pane, part, where.join('/'));
     if (aim !== agent.id()) {
       drafts[aim] = $('text-input').value;
       aim = agent.id();
@@ -272,7 +274,7 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry, pl
     lifting = setTimeout(() => { down = false; if (late) { late = false; paint(); } }, ms);
   }
   $('app-main').addEventListener('pointerdown', (e) => {
-    down = Boolean(e.target.closest('#approvals, #rest, #msgs, #factory-body, #settings-body'));
+    down = Boolean(e.target.closest('#approvals, #rest, #msgs, #factory-body, #settings-body, #agent-latest, #agent-files'));
     lift(down ? HELD_MS : LIFT_MS);
   });
   window.addEventListener('click', () => { down = false; }, true);

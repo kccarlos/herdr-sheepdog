@@ -43,6 +43,7 @@ async function boot(t, origin, { saved = true, questions = 1, turn = [200, { rep
     if (net.refuses && /^\/api\/(state|auth)/.test(url)) return url === '/api/auth/challenge' ? reply(200, { daemon_id: 'D1', nonce: 'n' }) : reply(401, { reason: 'device_revoked' });
     if (url === '/static/apple-touch-icon.png') return { blob: async () => 'the icon' };
     if (url === '/api/turn') return keys.push(init.headers['Idempotency-Key']), sent.push(JSON.parse(init.body).text), reply(...await (net.turn || turn));
+    if (net.at && url in net.at) return (net.asked ||= []).push(url), net.at[url] ? reply(200, net.at[url]) : reply(404, { reason: 'not_found' });
     if (url.startsWith('/api/agents/') && init.method === 'POST') { (net.acts ||= []).push([decodeURIComponent(url.slice(12)), JSON.parse(init.body), init.headers['Idempotency-Key']]); return net.act ? net.act() : reply(200, { ok: true, spoken: 'Done.' }); }
     if (url.startsWith('/api/agents/') && net.slow) { const late = url.includes('/screen') ? net.screen : { files: net.files }; (net.reads ||= []).push(decodeURIComponent(url.slice(12))); return new Promise((resolve) => { net.slow.push(() => resolve(reply(200, late))); }); }
     if (url.startsWith('/api/agents/')) return (net.reads ||= []).push(decodeURIComponent(url.slice(12))), url.includes('/screen') ? reply(net.screen ? 200 : 502, net.screen) : reply(200, { files: net.files || [] });
@@ -1256,6 +1257,131 @@ test('a late answer about one agent is not shown for the next', async (t) => {
   assert.doesNotMatch(page.els['agent-latest'].innerHTML, /secret/);
   page.click({ tab: 'term' });
   assert.doesNotMatch(page.els['agent-term'].innerHTML, /Which one/);
+});
+
+// The agent's folder: two changed files, and docs/a.md.
+const PAY = '/api/agents/m%3Apay';
+const FOLDER = () => ({
+  [PAY + '/changes']: { repo: true, root: '/r/shop', files: [{ path: 'docs/a.md', added: 2, deleted: 0 }, { path: 'b.js', added: 1, deleted: 1 }] },
+  [PAY + '/changes/docs/a.md']: { path: 'docs/a.md', status: 'modified', added: 2, deleted: 0, diff: '@@ -1 +1 @@\n+first' },
+  [PAY + '/files?path=']: { entries: [{ kind: 'dir', name: 'docs', path: 'docs' }] },
+  [PAY + '/files?path=docs']: { entries: [{ kind: 'file', name: 'a.md', path: 'docs/a.md', size: 5 }] },
+  [PAY + '/files/docs/a.md']: { path: 'docs/a.md', kind: 'text', text: '# Hello', size: 7 },
+});
+async function inFolder(t, more = {}, agent = {}) {
+  const page = await agentPage(t, { cwd: '/r/shop', ...agent }, more);
+  page.net.at = FOLDER();
+  page.go = async (dataset) => { page.click(dataset); await page.settled(); };
+  page.shows = () => page.els['files-body'].innerHTML;
+  return page;
+}
+const AT = 'agent/m%3Apay';
+
+test("an agent's changes: a file opens, and back leads up one step at a time", async (t) => {
+  const page = await inFolder(t);
+  await page.go({ tab: 'changes' });
+  assert.match(page.shows(), /2 files changed, not committed.*docs\/a\.md/);
+  assert.deepEqual(['agent-latest', 'agent-term', 'agent-files', 'files-search'].map((id) => page.els[id].hidden), [true, true, false, true]);
+  await page.go({ go: AT + '/changes/docs/a.md' });
+  assert.match(page.shows(), /\+first/);
+  assert.equal(location.hash, '#' + AT + '/changes/docs/a.md');
+  history.back();
+  assert.match(page.shows(), /2 files changed/); // at once, without reading
+  await page.go({ go: AT + '/changes/docs/a.md' });
+  await page.go({ go: AT + '/file/docs/a.md' });
+  history.back();
+  assert.match(page.shows(), /\+first/);
+  await page.go({ go: AT + '/changes' });
+  assert.equal(history.state.in, 2); // it went back, not on
+  history.back();
+  assert.deepEqual([location.hash, page.els['agent-latest'].hidden, page.els['agent-files'].hidden], ['#' + AT, false, true]);
+  await page.go({ go: 'now' });
+  assert.deepEqual([location.hash, history.state], ['', null]);
+});
+
+test('a reload keeps the file that is open, and Files leads up to its folder', async (t) => {
+  const page = await inFolder(t, { hash: '#' + AT + '/file/docs/a.md' });
+  history.replaceState(null, '', '#' + AT + '/file/docs/a.md');
+  window.on.popstate({});
+  await page.settled();
+  assert.match(page.shows(), /<h3>Hello<\/h3>/);
+  await page.go({ files: 'raw' });
+  assert.match(page.shows(), /<span># Hello<\/span>/);
+  await page.go({ go: AT + '/files/docs' });
+  assert.match(page.shows(), /a\.md.*5 B/);
+  assert.equal(page.els['files-search'].hidden, false);
+});
+
+test('words reach the agent from Changes also when it was opened from the terminal; its keys do not', async (t) => {
+  const page = await inFolder(t);
+  page.net.screen = { text: 'x', hash: '1' };
+  await page.go({ tab: 'term' });
+  await page.go({ tab: 'changes' });
+  assert.equal(page.els['agent-keys'].hidden, true);
+  const reads = page.net.reads.length;
+  page.net.tick();
+  assert.equal(page.net.reads.length, reads); // nobody looks at the terminal
+  page.click({ key: 'enter' });
+  page.type('go on');
+  await page.settled();
+  assert.deepEqual(page.net.acts.filter((a) => /input/.test(a[0])).map((a) => a[1]), [{ text: 'go on' }]);
+  await page.go({ tab: 'term' });
+  assert.deepEqual([page.els['agent-term'].hidden, page.els['agent-files'].hidden, location.hash], [false, true, '#' + AT]);
+});
+
+test('a late list of one folder is not shown for the next, nor for the next agent', async (t) => {
+  const page = await inFolder(t);
+  await page.go({ tab: 'files' });
+  page.net.at = null; // what is asked now is answered when the test says so
+  page.net.slow = [];
+  page.net.files = [];
+  await page.go({ go: AT + '/files/docs' });
+  assert.match(page.shows(), /Reading/);
+  await page.go({ agent: 'm:docs' });
+  await page.go({ tab: 'files' });
+  page.net.slow.splice(0, 2).forEach((answer) => answer());
+  await page.settled();
+  assert.match(page.shows(), /Reading/);
+});
+
+test('the search asks for the name that was typed, says what it found, and ends in another folder', async (t) => {
+  const page = await inFolder(t);
+  await page.go({ tab: 'files' });
+  const find = PAY + '/files?path=&q=a%20b';
+  page.net.at[find] = { entries: [{ kind: 'file', name: 'a b', path: 'x/a b', size: 1 }] };
+  page.els['files-search'].value = 'a';
+  page.els['files-search'].on.input();
+  page.els['files-search'].value = 'a b ';
+  page.els['files-search'].on.input();
+  await page.settled();
+  assert.deepEqual(page.net.asked.filter((u) => u.includes('&q=')), [find]);
+  assert.match(page.shows(), /x\/a b/);
+  assert.match(page.els.news.textContent, /1 found/);
+  await page.go({ go: AT + '/files/docs' });
+  assert.deepEqual([page.els['files-search'].value, /a\.md/.test(page.shows())], ['', true]);
+});
+
+test('what could not be read says why, and Try again reads it again; a new turn does too', async (t) => {
+  const page = await inFolder(t);
+  page.net.at[PAY + '/changes'] = null;
+  await page.go({ tab: 'changes' });
+  assert.match(page.shows(), /not there any more.*Try again/);
+  page.net.at = FOLDER();
+  await page.go({ files: 'again' });
+  assert.match(page.shows(), /2 files changed/);
+  page.net.at[PAY + '/changes'] = { repo: true, files: [{ path: 'b.js', added: 1, deleted: 1 }] };
+  page.net.agents[0].state_since = '2026-01-02T08:00:00Z';
+  page.look();
+  await page.settled();
+  assert.match(page.shows(), /1 file changed/);
+});
+
+test('a link to a folder opens the folder', async (t) => {
+  const page = await inFolder(t);
+  const usual = fetch;
+  globalThis.fetch = async (url, init) => (url === PAY + '/files/docs' ? { ok: false, status: 403, json: async () => ({ reason: 'not_file' }) } : usual(url, init));
+  await page.go({ go: AT + '/file/docs' });
+  assert.match(page.shows(), /a\.md/);
 });
 
 test('an agent that is gone says so and gets nothing more', async (t) => {
