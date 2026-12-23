@@ -72,7 +72,7 @@ You can set these before `sh`:
 
 | Variable | Does |
 |---|---|
-| `SHEEPDOG_VERSION=v0.1.38` | Install that release instead of the newest |
+| `SHEEPDOG_VERSION=v0.2.26` | Install that release instead of the newest |
 | `SHEEPDOG_INSTALL_DIR=/some/dir` | Install there instead of `~/.local/bin` |
 | `SHEEPDOG_NO_SETUP=1` | Do not offer to run setup |
 
