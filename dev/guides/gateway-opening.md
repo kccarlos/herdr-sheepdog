@@ -241,7 +241,9 @@ at 8eeb8c25, and found no way to another person's computer. What was left then:
 everything is merged before the tag. For v0.2.26: #1239, #1173 and #1237 (ChatGPT Dots and Gemini), then
 #1240 (pictures in the docs), then #1151 (the new front page, with `DEPLOY_FLOOR` v0.2.26), then the
 gateway once more (step 7), then the tag. **The gateway goes before the tag,** or a new Sheepdog offers an
-assistant that the gateway does not know. What each part needs:
+assistant that the gateway does not know. Also before the tag: #1220 (the site at sheepdog.top) after #1151, once
+that address answers with a valid certificate, and #1218 (the relay at push.sheepdog.top), once it is tested there.
+The daemon, the Mac app and the iOS app share the number 0.2.26. What each part needs:
 
 1. The app's words about the gateway (#1200) are in app 0.2.25. Check that people can get it.
 2. **Docs, #1173:** Claude, Grok, Meta Muse, ChatGPT Dots and Gemini.
