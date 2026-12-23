@@ -69,6 +69,8 @@ type StateResponse struct {
 	// MCPURL is where Claude Code on this computer asks.
 	MCPURL    string `json:"mcp_url,omitempty"`
 	MCPInvite bool   `json:"mcp_invite,omitempty"` // the web app may still invite to connect one
+	// Demo: this is `sheepdog demo` without a voice key.
+	Demo bool `json:"demo,omitempty"`
 }
 
 // SettingsResponse is the body of GET/PUT /api/settings (and the
@@ -198,7 +200,7 @@ func (s *Server) handleState(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, StateResponse{
 		MCPURL:                mcp,
-		MCPInvite:             mcp != "" && s.mayInvite(),
+		MCPInvite:             mcp != "" && s.deps.DemoOpened == nil && s.mayInvite(),
 		Agents:                views,
 		AttentionCounts:       counts,
 		SpaceMutes:            mutes,
@@ -220,6 +222,7 @@ func (s *Server) handleState(w http.ResponseWriter, r *http.Request) {
 		ConversationStartedAt: s.conversationStartedAt(),
 		Update:                s.updateStatus(),
 		Panel:                 s.panelState(),
+		Demo:                  s.deps.DemoOpened != nil,
 	})
 }
 

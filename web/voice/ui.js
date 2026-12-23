@@ -7,7 +7,7 @@ import { createAgent } from './agent.js';
 import { askerOf, openQuestions, summaryOf } from './approvals.js';
 import { callView, clock, conversationRows, nameOf, nextSteps, nobodyAnswers } from './model.js';
 import { onThisComputer } from './pairing.js';
-import { conversationList, nowList, otherQuestions, put, questionCard } from './screens.js';
+import { conversationList, demoNote, nowList, otherQuestions, put, questionCard } from './screens.js';
 
 const $ = (id) => document.getElementById(id);
 const SETTLE_MS = 700; // a tap or key this soon was meant for what was there before
@@ -221,6 +221,8 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry, pl
     const drawn = card ? [card.pending.id, card.phase, place.id].join() : '';
     if (drawn !== seen) { seen = drawn; seenAt = performance.now(); }
     if (inCard && !$('approvals').contains(document.activeElement)) $(view + '-title').focus({ preventScroll: true });
+    $('demo').hidden = !app?.demo;
+    put($('demo'), () => demoNote(app));
     let read = [];
     put($('msgs'), () => conversationList(read = rows(), { thinking: waiting() && !speaking() && !state.offline && !read.some((r) => r.late), older: Boolean(state.older), steps: state.offline || nobodyAnswers(app) ? [] : nextSteps(state.items, liveLines(), state.activity), nobody: nobodyAnswers(app) }));
     toEnd();
@@ -258,7 +260,7 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry, pl
     $('text-input').placeholder = state.offline ? 'Waiting for ' + host : asks;
     $('text-input').setAttribute('aria-label', asks);
     $('btn-connect').hidden = !state.userDisconnected || typed || strip() !== null || state.appState?.voice?.mode === 'off';
-    $('app-main').classList.toggle('nobody', !aim && nobodyAnswers(state.appState)); // an agent still takes words
+    $('app-main').classList.toggle('nobody', (!aim || Boolean(state.appState?.demo)) && nobodyAnswers(state.appState)); // a real agent still takes words
     $('btn-connect').disabled = $('btn-text').disabled = state.offline;
     if (aim && !to) $('btn-text').disabled = true; // it is gone
     $('send-off').hidden = !state.offline;

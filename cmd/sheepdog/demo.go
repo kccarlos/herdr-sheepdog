@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/kccarlos/herdr-sheepdog/internal/app"
 	"github.com/kccarlos/herdr-sheepdog/internal/bench"
 	"github.com/kccarlos/herdr-sheepdog/internal/bench/world"
 	"github.com/kccarlos/herdr-sheepdog/internal/config"
@@ -27,11 +28,12 @@ func printDemoUsage(w io.Writer) {
 	fprintln(w, "")
 	fprintln(w, "Try sheepdog without herdr: a daemon with three scripted workers (docs finishes,")
 	fprintln(w, "tests asks to run the test suite and then fails, refactor finishes later). Open")
-	fprintln(w, "the printed /voice page, press Talk and speak: hear the news, answer the")
-	fprintln(w, "approval, ask \"what's going on?\". The workers start moving once you connect.")
+	fprintln(w, "the printed /voice page and answer the question on its card.")
 	fprintln(w, "")
-	fprintln(w, "It needs GEMINI_API_KEY (free at https://aistudio.google.com/apikey) for the")
-	fprintln(w, "voice, and uses your configured orchestrator (Gemini by default). It never")
+	fprintln(w, "No key is needed: without a voice key the voice and the orchestrator are off,")
+	fprintln(w, "and the workers start moving when you open the page. With one (sheepdog setup")
+	fprintln(w, "saves it, or GEMINI_API_KEY), press Talk and speak: the workers start moving")
+	fprintln(w, "once you connect, and your configured orchestrator answers. The demo never")
 	fprintln(w, "touches herdr or real agents and runs on its own port and data dir, so it is")
 	fprintln(w, "safe next to a running daemon. Ctrl-C ends it.")
 	fprintln(w, "")
@@ -41,7 +43,7 @@ func printDemoUsage(w io.Writer) {
 	fprintln(w, "  --env-file PATH   env file (default ./.env, else ~/.config/sheepdog/.env, as serve)")
 	fprintln(w, "  --dir DIR         keep the demo's data here (default: a temp dir, removed at exit)")
 	fprintln(w, "  --no-open         print the URL without opening the browser")
-	fprintln(w, "  --start-now       start the workers at once, not when a client connects (for recordings)")
+	fprintln(w, "  --start-now       start the workers at once, not when you connect or open the page (for recordings)")
 }
 
 // demoOpen opens a URL in the browser (tests replace it).
@@ -82,10 +84,7 @@ func runDemo(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		fprintf(stderr, "sheepdog demo: %v\n", err)
 		return 1
 	}
-	if msg := demoKeyProblem(cfg); msg != "" {
-		fprintln(stderr, "sheepdog demo: "+msg)
-		return 1
-	}
+	voice := hasVoiceKey(cfg)
 	chosenPort, err := pickDemoPort(*port, demoPorts())
 	if err != nil {
 		fprintf(stderr, "sheepdog demo: %v\n", err)
@@ -108,10 +107,21 @@ func runDemo(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	defer d.Close()
 
 	url := d.URL + "/voice"
-	fprintf(stdout, "sheepdog demo is running (orchestrator %s, data in %s).\n\n", cfg.Brain.Provider, dir)
-	fprintf(stdout, "  Open %s, press Talk and allow the microphone.\n", url)
-	fprintln(stdout, "  Three scripted workers (docs, tests, refactor) start moving once you connect:")
-	fprintln(stdout, "  listen for the news, answer the approval, ask \"what's going on?\".")
+	if voice {
+		fprintf(stdout, "sheepdog demo is running (orchestrator %s, data in %s).\n\n", cfg.Brain.Provider, dir)
+		fprintf(stdout, "  Open %s, press Talk and allow the microphone.\n", url)
+		fprintln(stdout, "  Three scripted workers (docs, tests, refactor) start moving once you connect:")
+		fprintln(stdout, "  listen for the news, answer the approval, ask \"what's going on?\".")
+	} else {
+		fprintf(stdout, "sheepdog demo is running without a voice (data in %s).\n\n", dir)
+		begin := "start working when it opens"
+		if *startNow {
+			begin = "are working"
+		}
+		fprintf(stdout, "  Open %s. Three scripted agents %s.\n", url, begin)
+		fprintln(stdout, "  A few seconds later a card says \"tests asks\". Tap \"Yes, proceed\" on it.")
+		fprintln(stdout, "  To use Sheepdog with your own agents, run sheepdog setup.")
+	}
 	fprintf(stdout, "  %s/debug shows what the daemon, the voice and the orchestrator do.\n\n", d.URL)
 	fprintln(stdout, "Ctrl-C ends the demo.")
 	if !*noOpen {
@@ -122,10 +132,19 @@ func runDemo(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if *startNow {
 		fprintln(stdout, "The workers are moving.")
 		d.arm()
-	} else if !waitForClient(ctx, d.URL) {
-		return 0
-	} else {
+	} else if voice {
+		if !waitForClient(ctx, d.URL) {
+			return 0
+		}
 		fprintln(stdout, "Connected: the workers are moving.")
+		d.arm()
+	} else {
+		select {
+		case <-ctx.Done():
+			return 0
+		case <-d.opened:
+		}
+		fprintln(stdout, "The page is open: the agents are working.")
 		d.arm()
 	}
 	<-ctx.Done()
@@ -138,20 +157,39 @@ type demoRun struct {
 	d     *bench.Daemon
 	w     *world.World
 	armed sync.Once
+	// opened is closed when the page is first opened (without a voice key).
+	opened chan struct{}
 }
 
+// demoPace divides the workers' times without a voice key: nobody listens
+// to the news, so the question comes after 15 s and not 45.
+const demoPace = 3
+
+// demoScenario is the workers' story (tests make it quick).
+var demoScenario = demo.Scenario
+
 // startDemo starts the demo daemon on port with its data in dir (the
-// workers wait for arm).
+// workers wait for arm). Without a voice key the voice and the
+// orchestrator are off.
 func startDemo(ctx context.Context, cfg config.Config, port int, dir string, log io.Writer) (*demoRun, error) {
-	sc, screens, err := demo.Scenario(dir)
+	sc, screens, err := demoScenario(dir)
 	if err != nil {
 		return nil, fmt.Errorf("scenario: %w", err)
 	}
-	d, err := bench.StartDaemon(ctx, bench.DaemonOptions{
+	o := bench.DaemonOptions{
 		Config: cfg, Port: port, Dir: dir,
 		BrainProvider: cfg.Brain.Provider, BrainModel: cfg.Brain.Model,
 		Querier: world.Querier{Agents: sc.Agents}, Log: log,
-	})
+	}
+	opened := make(chan struct{})
+	if !hasVoiceKey(cfg) {
+		o.Voice, o.Brain = app.VoiceOff, app.BrainOff
+		o.DemoOpened = sync.OnceFunc(func() { close(opened) })
+		for i := range sc.Events {
+			sc.Events[i].AtMS /= demoPace
+		}
+	}
+	d, err := bench.StartDaemon(ctx, o)
 	if err != nil {
 		return nil, err
 	}
@@ -164,7 +202,7 @@ func startDemo(ctx context.Context, cfg config.Config, port int, dir string, log
 		d.Close()
 		return nil, err
 	}
-	return &demoRun{URL: d.URL, d: d, w: w}, nil
+	return &demoRun{URL: d.URL, d: d, w: w, opened: opened}, nil
 }
 
 // arm starts the workers' timeline (once).
@@ -176,19 +214,12 @@ func (r *demoRun) Close() {
 	r.d.Close()
 }
 
-// demoKeyProblem says what the demo lacks to talk, "" when it has it:
-// the voice needs a Gemini key (AI Studio) unless it runs on Vertex or
-// GPT-Live with their own credentials.
-func demoKeyProblem(cfg config.Config) string {
-	switch {
-	case cfg.Voice.Provider == "openai" && cfg.Voice.OpenAI.APIKey != "":
-		return ""
-	case cfg.Gemini.Backend == "vertex":
-		return ""
-	case cfg.Gemini.APIKey != "":
-		return ""
-	}
-	return "no GEMINI_API_KEY: create a free key at https://aistudio.google.com/apikey, then run sheepdog setup (or put GEMINI_API_KEY in ./.env)"
+// hasVoiceKey says whether the demo can talk: the person did not choose "No
+// voice for now", and the voice has its Gemini key (AI Studio) unless it runs
+// on Vertex or GPT-Live with their own credentials.
+func hasVoiceKey(cfg config.Config) bool {
+	return cfg.Voice.Enabled && (cfg.Voice.Provider == "openai" && cfg.Voice.OpenAI.APIKey != "" ||
+		cfg.Gemini.Backend == "vertex" || cfg.Gemini.APIKey != "")
 }
 
 // demoPorts returns the candidate ports for a demo when --port is not set.

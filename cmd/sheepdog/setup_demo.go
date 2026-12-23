@@ -79,7 +79,7 @@ func (m *setupDemo) Start(cfg config.Config) (web.DemoState, error) {
 	if m.cur != nil {
 		return m.stateLocked(), nil
 	}
-	if msg := demoKeyProblem(cfg); msg != "" {
+	if !hasVoiceKey(cfg) {
 		return m.stateLocked(), errors.New("the demo needs the voice key first: save it under Models")
 	}
 	port := 0

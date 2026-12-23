@@ -124,6 +124,9 @@ type Options struct {
 	// model. For harnesses that stand in for the user (`sheepdog
 	// bench run --tier 3`); `serve --heard-echo`.
 	HeardEcho bool
+	// DemoOpened, when set, makes this `sheepdog demo` without a voice
+	// key (web.Deps.DemoOpened).
+	DemoOpened func()
 	// Setup, when set, serves the setup page (/setup, loopback only)
 	// that writes these files (sheepdog serve sets it; the bench and the
 	// demo do not).

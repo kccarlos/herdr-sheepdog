@@ -38,6 +38,7 @@ test('with no voice chosen everything else is there, and one press adds a voice'
   assert.equal(on.line, 'Claude Sonnet 5.6, no voice');
   assert.match(on.note, /Press Change to add a voice\.$/);
   assert.doesNotMatch(talkNote({ ok: true, agents: 2 }, false, true).line, /Talk/);
+  assert.deepEqual(talkNote({ ok: true, agents: 0 }, true, true), { line: 'No agents in herdr yet. Start one there.', offer: false }); // a key is saved, but its demo needs a voice
 });
 
 test('the Models row names the real model and only the account in use', () => {

@@ -2,7 +2,7 @@
 // node --test covers it (screens.test.mjs); ui.js puts it on the page.
 
 import { esc, renderMarkdown } from '../static/markdown.js';
-import { askerOf, askOf, labelOf } from './approvals.js';
+import { askerOf, askOf, labelOf, openQuestions } from './approvals.js';
 import { ago, nameOf, nobodyAnswers, nowGroups, progress } from './model.js';
 
 const PATHS = {
@@ -43,6 +43,16 @@ export function questionCard(card, { busy = false, at = 0, of = 1, now, here = f
   return `<section class="q" tabindex="-1" aria-label="Question from ${who}"><div class="h"><span class="grow">${q.pane_id && !q.factory && !here ? `<button data-agent="${esc(q.pane_id)}"><b>${who}</b></button>` : `<b>${who}</b>`} asks</span>${pager}</div><p class="t">${esc(askOf(q))}</p>`
     + (q.command ? `<pre>${esc(String(q.command).trim())}</pre>` : '')
     + `<div class="opts">${options}</div>${card.message ? `<p class="mu">${esc(card.message)}</p>` : ''}${card.error ? `<p class="bad approval-error" role="alert">${esc(card.error)}</p>` : ''}</section>`;
+}
+
+/** `sheepdog demo` without a voice key: what to tap, then what comes next. */
+export function demoNote(app) {
+  if (!app?.demo) return '';
+  const [q] = openQuestions(app);
+  if (q) return `<b>${esc(askerOf(q))} asks you something.</b><span>Tap “${esc(labelOf(q.options[0]))}” on its card.</span>`;
+  const a = app.agents?.find((x) => x.last_block?.answered);
+  if (a) return `<b>${esc(nameOf(a))} has your answer.</b><span>Next, run <code>sheepdog setup</code> in a terminal to do this with your own agents.</span>`;
+  return '<b>This is a demo. The agents are not real.</b><span>In a few seconds one of them asks you something, on a card.</span>';
 }
 
 /** The questions behind the first one, small; a tap brings one up. */

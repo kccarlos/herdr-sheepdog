@@ -28,6 +28,7 @@ export function showRows(s, devices) {
 export function talkNote(h, canDemo, noVoice) {
   if (h.ok && h.agents && noVoice) return { line: many(h.agents, 'agent') + '. Their questions show there.', offer: false };
   if (h.ok && h.agents) return { line: many(h.agents, 'agent') + '. Press Talk, then ask “what\'s going on?”', offer: false };
+  if (noVoice) canDemo = false; // this page's demo is one to talk to
   const line = h.ok ? 'No agents in herdr yet. Start one there' : 'herdr is not reachable: ' + h.detail + (h.fix ? '. Fix: ' + h.fix : '');
   return { line: line + (canDemo ? ', or ' : '.'), offer: canDemo };
 }

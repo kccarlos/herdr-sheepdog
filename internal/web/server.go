@@ -245,6 +245,10 @@ type Deps struct {
 	// SetupNeeded, when set, reports whether the voice has no
 	// credentials yet (GET /api/state voice.setup_needed).
 	SetupNeeded func() bool
+	// DemoOpened, when set, makes this `sheepdog demo` without a voice
+	// key: GET /api/state says demo, for the page's words, and every GET
+	// of the /voice page calls it.
+	DemoOpened func()
 	// Setup, when set, serves the setup page (/setup, /api/setup/*) to
 	// loopback clients (setup.go).
 	Setup *SetupDeps
@@ -530,6 +534,17 @@ func (s *Server) routeTable() ([]route, error) {
 		pages, err := s.staticRoutes(p.name, p.a)
 		if err != nil {
 			return nil, err
+		}
+		if opened := s.deps.DemoOpened; p.name == "voice" && opened != nil {
+			for i := range pages {
+				serve := pages[i].h
+				pages[i].h = func(w http.ResponseWriter, r *http.Request) {
+					if r.URL.Path == "/voice" || r.URL.Path == "/voice/" { // the page, not its files
+						opened()
+					}
+					serve(w, r)
+				}
+			}
 		}
 		t = append(t, pages...)
 	}

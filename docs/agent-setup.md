@@ -295,7 +295,7 @@ If they chose the iPhone, when they are ready:
   `sheepdog status --json` shows its URL.)
 - **iPhone:** tap the orb.
 - **No agents yet:** `sheepdog demo` starts three scripted agents and opens
-  a page; Ctrl-C ends it.
+  a page, with or without a key; Ctrl-C ends it.
 
 With card `none` there is nothing to say yet: they open the same page or app, and
 click the answer when an agent's question shows there.
