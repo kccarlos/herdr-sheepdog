@@ -32,9 +32,7 @@ refused-pairing state, spinner while in flight; a quiet `/events` stream counts 
 the daemon answers 200), one agent window for the strip and the Flock cards,
 Health behind the chip and under Settings ▸ Diagnostics, empty and error
 states as `ContentUnavailableView`, Reduce Motion on the orb, and a shallow
-Settings menu with no Save or Cancel. Simulator only so far. Screenshots:
-`docs/screenshots/polish-{light,dark,xxxl}-*.png` (the older `review-*` ones
-are the "before" for chip, Flock, Health and Settings).
+Settings menu with no Save or Cancel. Simulator only so far.
 
 ## Distribution
 
@@ -124,52 +122,5 @@ Moved to [guides/testing.md](../guides/testing.md#the-app-ios) on 2026-12-17.
 
 ## Screenshots
 
-These come from the simulator (iPhone 17 Pro, iOS 27) against a fixture
-daemon. The launch flags `-sheepdogFakeVoice`, `-sheepdogFakeProviders` and
-the DEBUG-only `-sheepdogDemoMarkdown` stand in for things a fixture daemon
-cannot produce.
-
-| Light | Dark | What |
-|---|---|---|
-| ![](../../ios/docs/screenshots/review-light-first-run.png) | ![](../../ios/docs/screenshots/review-dark-first-run.png) | First run. Test connection sits right under the fields. |
-| ![](../../ios/docs/screenshots/review-light-voicebar-disconnected.png) | ![](../../ios/docs/screenshots/review-dark-voicebar-disconnected.png) | Not connected: "Tap the orb to connect". |
-| ![](../../ios/docs/screenshots/review-light-voicebar-live.png) | ![](../../ios/docs/screenshots/review-dark-voicebar-live.png) | The voice bar: mic, orb, status line, Type, End. |
-| ![](../../ios/docs/screenshots/review-light-voicebar-muted.png) | ![](../../ios/docs/screenshots/review-dark-voicebar-muted.png) | Muted. The first time, the status line explains what Mute does. |
-| ![](../../ios/docs/screenshots/review-light-conversation-approval.png) | ![](../../ios/docs/screenshots/review-dark-conversation-approval.png) | A long approval with nothing truncated. The question's other copies fold to a pointer. |
-| ![](../../ios/docs/screenshots/review-light-flock.png) | ![](../../ios/docs/screenshots/review-dark-flock.png) | Flock: blocked agents first, with the amber badge. |
-| ![](../../ios/docs/screenshots/review-light-flock-markdown.png) | ![](../../ios/docs/screenshots/review-dark-flock-markdown.png) | Markdown in a task and in a worker's message. |
-| ![](../../ios/docs/screenshots/review-light-flock-not-running.png) | ![](../../ios/docs/screenshots/review-dark-flock-not-running.png) | "Not running (1)", opened. |
-| ![](../../ios/docs/screenshots/review-light-health.png) | ![](../../ios/docs/screenshots/review-dark-health.png) | Health: voice and brain shown read-only, with "Change in Settings ›". |
-| ![](../../ios/docs/screenshots/review-light-models.png) | ![](../../ios/docs/screenshots/review-dark-models.png) | Settings ▸ Models: voice and brain. |
-| ![](../../ios/docs/screenshots/review-light-models-notifications.png) | ![](../../ios/docs/screenshots/review-dark-models-notifications.png) | Notifications: this phone, and the daemon's `GET /api/push/status`. |
-| ![](../../ios/docs/screenshots/review-light-agent-screen.png) | ![](../../ios/docs/screenshots/review-dark-agent-screen.png) | Agent window: an agent's live terminal from its Flock card, wide lines scrolling sideways, with the key bar and prompt field. |
-| ![](../../ios/docs/screenshots/review-light-agent-screen-confirm.png) | ![](../../ios/docs/screenshots/review-dark-agent-screen-confirm.png) | Ctrl-C asks before it is sent (Esc no longer does, so Esc Esc works). |
-| ![](../../ios/docs/screenshots/review-light-agent-screen-sent.png) | ![](../../ios/docs/screenshots/review-dark-agent-screen-sent.png) | A prompt sent from the window, echoed on the (mock) screen. |
-
-The Live Activity's lock-screen banner, drawn in the DEBUG gallery
-(`-sheepdogLiveActivityGallery one`) on a stand-in lock screen: listening,
-two agents waiting with their questions, the counts of agents working and
-done, Mute and End. `-sheepdogDemoLiveActivity listening|speaking|muted`
-starts a real activity with no session.
-
-| Light | Dark |
-|---|---|
-| ![](../../ios/docs/screenshots/live-activity-light.png) | ![](../../ios/docs/screenshots/live-activity-dark.png) |
-
-Batch B (`polish-*`, light and dark; `polish-xxxl-*` at the largest size):
-
-| Light | Dark | What |
-|---|---|---|
-| ![](../../ios/docs/screenshots/polish-light-conversation-strip.png) | ![](../../ios/docs/screenshots/polish-dark-conversation-strip.png) | Chip, two panes, strip: tap a chip for the agent window. |
-| ![](../../ios/docs/screenshots/polish-light-agent-window.png) | ![](../../ios/docs/screenshots/polish-dark-agent-window.png) | Agent window: state, kind, workspace and the open question in its header. |
-| ![](../../ios/docs/screenshots/polish-light-chip-popover.png) | ![](../../ios/docs/screenshots/polish-dark-chip-popover.png) | The chip's popover, with Health. |
-| ![](../../ios/docs/screenshots/polish-light-health.png) | ![](../../ios/docs/screenshots/polish-dark-health.png) | Health, pushed from the popover. |
-| ![](../../ios/docs/screenshots/polish-light-settings-menu.png) | ![](../../ios/docs/screenshots/polish-dark-settings-menu.png) | Settings as a shallow menu. |
-| ![](../../ios/docs/screenshots/polish-light-flock-empty.png) | ![](../../ios/docs/screenshots/polish-dark-flock-empty.png) | No agents: one action. |
-| ![](../../ios/docs/screenshots/polish-light-flock-unreachable.png) | ![](../../ios/docs/screenshots/polish-dark-flock-unreachable.png) | Daemon unreachable: Offline chip, one action. |
-
-At the largest accessibility text size (AX5):
-
-| | | | |
-|---|---|---|---|
-| ![](../../ios/docs/screenshots/review-xxxl-voicebar-live.png) | ![](../../ios/docs/screenshots/review-xxxl-conversation-approval.png) | ![](../../ios/docs/screenshots/review-xxxl-flock.png) | ![](../../ios/docs/screenshots/review-xxxl-flock-markdown.png) |
+The screenshots of this page were removed from the tree on 2026-12-23 (they
+showed the app before its redesign); git history has them.

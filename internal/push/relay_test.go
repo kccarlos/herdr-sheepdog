@@ -130,7 +130,7 @@ func TestRelayAddressHidesItsPassword(t *testing.T) {
 		s.LogStartup()
 		s.Notify(approval())
 		s.Wait()
-		_, err := Health(t.Context(), c, u)
+		_, _, err := Health(t.Context(), c, u)
 		if all := fmt.Sprint(log.of("push.enabled"), log.of("push.failed"), err); len(log.of("push.failed")) != 1 || err == nil || strings.Contains(all, "hunter2") || strings.Contains(all, "zz") {
 			t.Errorf("%s: %s", u, all)
 		}
@@ -386,20 +386,20 @@ func TestSealedPayloadFits(t *testing.T) {
 
 func TestHealth(t *testing.T) {
 	f := newFakeRelay(t)
-	if v, err := Health(context.Background(), f.srv.Client(), f.srv.URL+"/"); err != nil || v != "1.0.0" {
+	if v, _, err := Health(context.Background(), f.srv.Client(), f.srv.URL+"/"); err != nil || v != "1.0.0" {
 		t.Errorf("health = %q, %v", v, err)
 	}
-	if _, err := Health(context.Background(), f.srv.Client(), "https://sheepdog-relay.REPLACE.workers.dev"); err == nil || !strings.Contains(err.Error(), "not deployed") {
+	if _, _, err := Health(context.Background(), f.srv.Client(), "https://sheepdog-relay.REPLACE.workers.dev"); err == nil || !strings.Contains(err.Error(), "not deployed") {
 		t.Errorf("placeholder: %v", err)
 	}
 	bad := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(`{"ok":false,"version":"1.0.0"}`)) }))
 	defer bad.Close()
-	if _, err := Health(context.Background(), bad.Client(), bad.URL); err == nil {
+	if _, _, err := Health(context.Background(), bad.Client(), bad.URL); err == nil {
 		t.Error("ok:false passed")
 	}
 	nf := httptest.NewServer(http.NotFoundHandler())
 	defer nf.Close()
-	if _, err := Health(context.Background(), nf.Client(), nf.URL); err == nil {
+	if _, _, err := Health(context.Background(), nf.Client(), nf.URL); err == nil {
 		t.Error("404 passed")
 	}
 }

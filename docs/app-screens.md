@@ -17,16 +17,14 @@ and simulated factory projects.
 
 <table>
   <tr>
-    <td align="center" valign="top"><img src="../assets/readme/app/conversation.png" alt="The conversation: the voice answers what failed and suggests what to ask next" width="240"><br><sub>The conversation</sub></td>
-    <td align="center" valign="top"><img src="../assets/readme/app/agents.png" alt="Agents under their computer's header, grouped as Needs you, Working and Done" width="240"><br><sub>Agents: Needs you, Working, Done</sub></td>
-    <td align="center" valign="top"><img src="../assets/readme/app/approval.png" alt="An approval card with the agent's question and its options" width="240"><br><sub>An approval</sub></td>
-    <td align="center" valign="top"><img src="../assets/readme/app/agent-window.png" alt="An agent's window: its terminal and the keys to answer it" width="240"><br><sub>An agent's window</sub></td>
+    <td align="center" valign="top"><img src="../assets/docs/conversation-iphone.webp" alt="The Conversation view: you approve a command, ask what is going on, and Sheepdog answers" width="240"><br><sub>The conversation</sub></td>
+    <td align="center" valign="top"><img src="../assets/docs/agents-iphone.webp" alt="Agents grouped as Needs you, Working and Done" width="240"><br><sub>Agents</sub></td>
+    <td align="center" valign="top"><img src="../assets/docs/approval-iphone.webp" alt="An approval card with the command and the two answers" width="240"><br><sub>An approval</sub></td>
   </tr>
   <tr>
-    <td align="center" valign="top"><img src="../assets/readme/app/files.png" alt="The Files browser for an agent's folder" width="240"><br><sub>Files</sub></td>
-    <td align="center" valign="top"><img src="../assets/readme/app/markdown.png" alt="A Markdown file shown as a formatted page" width="240"><br><sub>A Markdown file</sub></td>
-    <td align="center" valign="top"><img src="../assets/readme/app/changes.png" alt="Changes: an agent's diff, with added and removed lines" width="240"><br><sub>Changes: a diff</sub></td>
-    <td align="center" valign="top"><img src="../assets/readme/app/dark-approval.png" alt="The same approval in dark mode" width="240"><br><sub>Dark mode</sub></td>
+    <td align="center" valign="top"><img src="../assets/docs/live-terminal-iphone.webp" alt="An agent's terminal with the keys and the message box" width="240"><br><sub>An agent's window</sub></td>
+    <td align="center" valign="top"><img src="../assets/docs/files-iphone.webp" alt="The Files browser for an agent's folder" width="240"><br><sub>Files</sub></td>
+    <td align="center" valign="top"><img src="../assets/docs/changes-iphone.webp" alt="A diff, with added and removed lines" width="240"><br><sub>Changes: a diff</sub></td>
   </tr>
 </table>
 
@@ -34,18 +32,15 @@ and simulated factory projects.
 
 <table>
   <tr>
-    <td align="center" valign="top"><img src="../assets/readme/app/factory-board.png" alt="A factory project board on iPhone: project state, Graph, Settings, New goal and Stop controls, and the working tasks with one line each on why they wait" width="240"><br><sub>Project board</sub></td>
-    <td align="center" valign="top"><img src="../assets/readme/app/factory-coordinator.png" alt="The coordinator's terminal on iPhone, with a waiting question, the keys and the prompt box" width="240"><br><sub>The coordinator's terminal</sub></td>
-    <td align="center" valign="top"><img src="../assets/readme/app/factory-new-project.png" alt="The New project sheet on iPhone: the folder list with one git repository picked and two folders greyed out as already projects, the goal, one failing start check with a copyable terminal fix, Check again, and a Start button that stays off" width="240"><br><sub>New project with start checks</sub></td>
-  </tr>
-  <tr>
-    <td align="center" valign="top"><img src="../assets/readme/app/factory-settings.png" alt="Factory project settings on iPhone: per-role model rows and a read-back confirmation ask for max running with Save (Recommended) and Keep current" width="240"><br><sub>Settings with a read-back ask</sub></td>
-    <td align="center" valign="top"><img src="../assets/readme/app/dark-factory-board.png" alt="The same factory project board in dark mode" width="240"><br><sub>Project board in dark mode</sub></td>
-    <td></td>
+    <td align="center" valign="top"><img src="../assets/docs/factory-overview-iphone.webp" alt="Factory projects beside the agents, each with its goal and progress" width="240"><br><sub>Projects</sub></td>
+    <td align="center" valign="top"><img src="../assets/docs/factory-board-iphone.webp" alt="A factory project's board with its working tasks" width="240"><br><sub>Project board</sub></td>
+    <td align="center" valign="top"><img src="../assets/docs/factory-task-iphone.webp" alt="One factory task with its steps, the last decision and the brief" width="240"><br><sub>One task</sub></td>
   </tr>
 </table>
 
-<p align="center"><img src="../assets/readme/app/ipad-factory.png" alt="On iPad a factory project shows the sidebar, the coordinator's terminal with its keys and prompt box on the left, and the Board with the open question and the tasks on the right" width="720"><br><sub>On iPad: the coordinator's terminal with the Board beside it</sub></p>
+<p align="center">
+  <img src="../assets/docs/factory-board-ipad.webp" alt="On an iPad, the coordinator's terminal with the Board and the task graph beside it" width="720"><br><sub>On iPad: the coordinator's terminal with the Board beside it</sub>
+</p>
 
 ## The main screen
 
@@ -169,6 +164,10 @@ Start waits until the agent is ready, then opens its window. If it does not
 start, the sheet says why (not installed, not a git repository, the branch is
 checked out elsewhere, it took too long) and, when a pane was left open, offers
 **Open the pane**.
+
+<p align="center">
+  <img src="../assets/docs/new-agent-iphone.webp" alt="New agent, step 2: pick the agent, a new worktree and a first prompt" width="240">
+</p>
 
 ### The folder picker
 
@@ -353,6 +352,10 @@ reached. A finished project needs a new goal to reopen.
   everything, and tap a task to follow its lines, then **Open task**. The voice
   goes on; tap **Close** to come back.
 
+<p align="center">
+  <img src="../assets/docs/factory-new-project-iphone.webp" alt="The New project sheet: a folder, the goal and the Start button" width="240">
+</p>
+
 ### Factory settings
 
 Tap **Settings** on a project's Board (running, stopped or finished). The page
@@ -402,6 +405,10 @@ the orchestrator answer in the language you use. **herdr** switches the computer
 between herdr-tui (`tui`) and herdr-core (`core`) when the other one is running,
 after confirming. **Diagnostics ▸ Health ▸ Chattiness** chooses Quiet, Normal or Chatty
 ([config.md](config.md#supervisor)).
+
+<p align="center">
+  <img src="../assets/docs/settings-iphone.webp" alt="The app's Settings: the computer, its models, and the settings of this phone" width="240">
+</p>
 
 ### Update notice
 
@@ -473,6 +480,10 @@ key and shows **Paired with <computer>**. Every other paired device is told that
 a new one was added.
 
 ### Connection and addresses
+
+<p align="center">
+  <img src="../assets/docs/offline-iphone.webp" alt="The app saying it cannot reach your computer, with Try now and How to fix this" width="240">
+</p>
 
 The connection is encrypted, and the app checks the computer's certificate on
 every connection. There is no address to type and no password.
@@ -598,7 +609,9 @@ but nothing arrives while it is closed.
 On an iPad with iPadOS 26 or later you install and pair the same way
 ([phone.md](phone.md#pair)).
 
-<p align="center"><img src="../assets/readme/app/ipad.png" alt="On iPad the agents sit in a sidebar under their computer's name, beside the detail" width="720"></p>
+<p align="center">
+  <img src="../assets/docs/conversation-ipad.webp" alt="The conversation on an iPad, with the computer and its agents in a sidebar" width="720">
+</p>
 
 In Slide Over or a narrow split, the iPad app looks exactly like the iPhone app.
 Everything else here is for a wider window.

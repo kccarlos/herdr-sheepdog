@@ -35,6 +35,12 @@ Each step is complete in itself. Stop at any step.
 4. **Hand over a goal.** The [factory](factory.md) plans, builds, reviews and
    merges it, and asks you only for decisions.
 
+| iPhone | Web |
+|---|---|
+| ![An agent asking permission to run a command, on an iPhone, with buttons to say yes or no](../assets/docs/approval-iphone.webp) | ![The same kind of question in the web app on a phone, with three answers](../assets/docs/approval-web-phone.webp) |
+
+Answering an approval.
+
 A new person needs Sheepdog and one agent in Herdr. The rest is optional:
 
 | Part | Leave it out or change it |

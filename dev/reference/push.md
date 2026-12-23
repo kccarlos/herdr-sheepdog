@@ -41,6 +41,14 @@ existing self-built setup keeps working), otherwise `relay` at
 `push.relay.url` (default: the shared relay, the `DefaultRelayURL`
 constant in `internal/config`).
 
+The shared relay has a second address, `SharedRelayFallbackURL`, for networks that block
+the first. When the default address cannot be reached, or something that is not the relay
+answers there (a filter's block page), the daemon makes that request at the second one and
+stays with it for an hour. A relay's own answer, also an error, never does this, and neither
+does your own `push.relay.url`. A notification or Live Activity push that may have arrived
+(no answer after it went out, or a proxy's 5xx) is not sent again at the other address, so
+none shows twice; the next one goes there. `sheepdog doctor` names the address that answers.
+
 ## Configuration
 
 `[push]` and `[push.apns]` in the config file, or the `SHEEPDOG_PUSH_*`
