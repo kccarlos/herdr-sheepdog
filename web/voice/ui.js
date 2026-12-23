@@ -221,7 +221,7 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry, pl
     $('app-main').classList.toggle('demo', Boolean(app?.demo));
     put($('demo'), () => demoNote(app));
     let read = [];
-    put($('msgs'), () => conversationList(read = rows(), { thinking: waiting() && !speaking() && !state.offline && !read.some((r) => r.late), older: Boolean(state.older), steps: state.offline ? [] : nextSteps(state.items, liveLines(), state.activity) }));
+    put($('msgs'), () => conversationList(read = rows(), { thinking: waiting() && !speaking() && !state.offline && !read.some((r) => r.late), older: Boolean(state.older), steps: state.offline ? [] : nextSteps(state.items, liveLines(), state.activity), demo: Boolean(app?.demo) }));
     toEnd();
     const fresh = put($('rest'), () => {
       read = read.length ? read : rows();

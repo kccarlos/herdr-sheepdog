@@ -2121,4 +2121,5 @@ test('the demo without a key says what to do and offers no call', async (t) => {
   await page.settled();
   assert.deepEqual([page.els['btn-connect'].hidden, page.els.demo.hidden], [true, false]);
   assert.match(page.els.demo.innerHTML, /This is a demo/);
+  assert.match(page.els.msgs.innerHTML, /What your agents did shows here/);
 });

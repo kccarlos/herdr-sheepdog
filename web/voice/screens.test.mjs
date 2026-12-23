@@ -134,5 +134,8 @@ test('the demo without a key says what to tap, then what comes next', () => {
   assert.match(demoNote({ demo: true, agents: [agent] }), /asks you something, on a card/);
   assert.match(demoNote({ demo: true, agents: [agent], questions: [q] }), /tests asks you something.*Tap “Yes, proceed” on its card/);
   assert.match(demoNote({ demo: true, agents: [{ ...agent, last_block: { answered: true } }] }), /tests has your answer.*sheepdog setup/);
+  assert.match(nowList({ app: { demo: true } }), /What your agents did/);
+  assert.doesNotMatch(nowList({ app: { demo: true } }) + conversationList([], { demo: true }), /Ask what|say what/i); // nobody answers
+  assert.match(nowList({ app: {} }) + conversationList([]), /Ask what is going on<.*Ask what is going on, or say/);
   assert.ok(!demoNote({ demo: true, agents: [], questions: [{ ...q, agent: evil, options: [{ index: 1, label: evil }] }] }).includes('<img'));
 });

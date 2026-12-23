@@ -97,7 +97,7 @@ export function nowList({ app, asked, last, others = '', now, on, host = 'your c
   const empty = !(app.agents || []).length && !(app.factory || []).length;
   return (down ? `<p class="bad sm">${names[0]} is not running on ${esc(host)}. Agents in ${names[1]} do not show here: Sheepdog is set up for ${names[0]}.</p>` : '') + others
     + section('Needs you', 'needs_you')
-    + `<button class="row first" data-go="chat">${avatar('s', 'dog')}<span class="grow"><span class="l1"><b>Conversation</b><time>${last ? esc(last.time || 'now') : ''}</time></span><span class="mu cut">${esc(last ? last.text : 'Ask what is going on')}</span></span></button>`
+    + `<button class="row first" data-go="chat">${avatar('s', 'dog')}<span class="grow"><span class="l1"><b>Conversation</b><time>${last ? esc(last.time || 'now') : ''}</time></span><span class="mu cut">${esc(last ? last.text : app.demo ? 'What your agents did' : 'Ask what is going on')}</span></span></button>`
     + section('Working', 'working')
     + h2('Factory') + projects.map(projectRow).join('')
     + `<button class="row" data-go="factory">${avatar('', 'fac')}<span class="grow"><b class="cut">${app.factory?.length ? 'All projects' : 'Start a project'}</b>${app.factory?.length ? '' : '<span class="mu cut">You give a goal, agents build it</span>'}</span></button>`
@@ -106,8 +106,8 @@ export function nowList({ app, asked, last, others = '', now, on, host = 'your c
 }
 
 /** The conversation's rows as HTML. */
-export function conversationList(rows, { thinking = false, older = false, steps = [] } = {}) {
-  if (!rows.length && !thinking) return '<p class="hero mu">Ask what is going on, or say what you want done.</p>';
+export function conversationList(rows, { thinking = false, older = false, steps = [], demo = false } = {}) {
+  if (!rows.length && !thinking) return `<p class="hero mu">${demo ? 'What your agents did shows here.' : 'Ask what is going on, or say what you want done.'}</p>`;
   const caret = '<span class="caret"></span>';
   const row = (r) => {
     const text = esc(r.text) + (r.live ? caret : '');
