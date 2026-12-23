@@ -1,6 +1,6 @@
 # Scorecard: the six jobs and their metrics
 
-Reference · Current · Not verified since 2026-11-25 (moved out of [archive/iteration-2.md](../archive/iteration-2.md) on 2026-12-17)
+Reference · Current · Computed metrics checked against `internal/scorecard` 2026-12-23 (job targets are goals, baselines not re-measured) (moved out of [archive/iteration-2.md](../archive/iteration-2.md) on 2026-12-17)
 
 The voice loop is judged on six jobs. `internal/scorecard` computes the
 metrics below from the event log; eval cases in `testdata/eval/` carry a
@@ -28,7 +28,9 @@ re-asked within 60 s); **lost-utterance rate** (`voice.transcript.in`
 final with no tool call and no spoken output within 5 s);
 **brain-line drop rate** (`brain.push_late added:false`, split by
 needs_user); Ctrl-C sends without a stop word; count of "what does that
-mean"-class follow-ups; orchestrator turn duration and prompt tokens.
-Current workday baselines live in [`eval/README.md`](../eval/README.md).
+mean"-class follow-ups; duplicate speech; Gemini resume retention;
+orchestrator turn duration and prompt tokens. Print them with
+`sheepdog scorecard` (`--session` splits per daemon run). Measured
+baselines are indexed in [`eval/README.md`](../eval/README.md).
 
 > **Superseded (2026-10-04):** the heard-coverage family (unheard-push rate, word and key-term coverage of a spoken push, re-queue counts) judged verbatim reading. Since the dual-brain layer (#122) the voice speaks briefings in its own words, so the judge asks whether the key facts reached the user correctly and in time: the fact-delivery rubric (`facts_current`, `no_hallucination`, unauthorised actions, ack-only, latency) in [`../eval/reports/2026-10-04-dual-brain.md`](../eval/reports/2026-10-04-dual-brain.md). `voice.push_unheard` is now a GPT-Live-only event.

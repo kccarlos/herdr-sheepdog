@@ -29,7 +29,7 @@ the repository went public (macOS runner minutes are free on public
 repositories). Pushing a `v*` tag runs three jobs:
 
 ```
-release (Cloud Run, ubuntu)      build darwin/arm64 + linux/amd64 + linux/arm64, create the GitHub Release
+release (ubuntu)                 build darwin/arm64 + linux/amd64 + linux/arm64, create the GitHub Release
    │                              (darwin tarball unsigned for now)
    ▼  ── the maintainer approves the `release` environment ──
 sign-macos (GitHub-hosted xcode-27, environment: release)
