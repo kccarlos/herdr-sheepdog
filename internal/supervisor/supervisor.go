@@ -821,8 +821,8 @@ func (s *Supervisor) push(paneID, text string, u voice.Urgency) {
 // reconnecting: the session's own queue (Gemini's pushQ, GPT-Live's
 // standby queue) holds it and sends it once the connection is back, so a
 // kept promise or a block line is never lost to a reconnect (audit B3).
-// Only a session-less daemon (--voice=off, or no session at all) skips
-// the push outright, logged as supervisor.push_skipped.
+// Only a daemon without a session (--voice=off, or a voice that has not
+// started, as before setup) skips the push outright, logged as supervisor.push_skipped.
 func (s *Supervisor) pushTagged(paneID, text string, u voice.Urgency, tags map[string]any) bool {
 	if text == "" {
 		return false
@@ -846,7 +846,11 @@ func (s *Supervisor) pushTagged(paneID, text string, u voice.Urgency, tags map[s
 	if u != voice.UrgencySilent {
 		s.notePromptLine(text, tags) // buried.go
 	}
-	if s.pusher == nil {
+	err := voice.ErrNotStarted
+	if s.pusher != nil {
+		err = s.pushTo(text, u, tags)
+	}
+	if errors.Is(err, voice.ErrNotStarted) {
 		payload := map[string]any{"text": text, "urgency": u.String()}
 		for k, v := range tags {
 			payload[k] = v
@@ -854,7 +858,7 @@ func (s *Supervisor) pushTagged(paneID, text string, u voice.Urgency, tags map[s
 		s.log.Log(logSource, "supervisor.push_skipped", paneID, payload)
 		return false
 	}
-	if err := s.pushTo(text, u, tags); err != nil {
+	if err != nil {
 		s.log.Log(logSource, "supervisor.push_error", paneID, map[string]any{"text": text, "urgency": u.String(), "error": err.Error()})
 		return false
 	}

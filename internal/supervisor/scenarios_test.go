@@ -699,6 +699,18 @@ func TestBlockedWithoutASessionOnlyLogs(t *testing.T) {
 	}
 }
 
+// TestBlockedBeforeTheVoiceStartedIsNoError: before setup the daemon waits
+// for a voice that never started. The push is skipped; an error event here
+// is what `sheepdog status` calls the last error, long after "No voice".
+func TestBlockedBeforeTheVoiceStartedIsNoError(t *testing.T) {
+	h := twoAgents(t)
+	h.pusher.err = voice.ErrNotStarted
+	h.block("w5:p1", "codex-approval-prompt.screen.txt")
+	if h.log.count("supervisor.push_error") != 0 || h.log.count("supervisor.push_skipped") != 1 {
+		t.Errorf("push_error=%d push_skipped=%d, want 0 and 1", h.log.count("supervisor.push_error"), h.log.count("supervisor.push_skipped"))
+	}
+}
+
 func TestBlockedReadAndParseErrors(t *testing.T) {
 	h := twoAgents(t)
 	h.block("w5:p1", "codex-working.screen.txt")

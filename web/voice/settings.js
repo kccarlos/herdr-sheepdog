@@ -54,7 +54,9 @@ export function settingsPage({ data, want = {}, said = {}, app, host, local = fa
     const d = data[name];
     return h2(title) + (!d ? '<p class="mu">Reading</p>' : d.failed ? `<p class="bad">${esc(d.failed)}</p><p class="acts"><button class="pill2 quiet" data-act="read" data-part="${name}">Try again</button></p>` : draw(d));
   };
-  const model = (key, label, note) => (d) => (d.providers.length ? select(key, label, modelOptions(d.providers, d, want[key] ?? pick(d.provider, d.model)), note(d)) : '<p class="mu">Off on this computer.</p>');
+  // Off is a normal state, not a failure. add: Setup can turn it on. The demo has no Setup.
+  const off = (add) => `<p class="mu">Off ${app?.demo ? 'in the demo' : 'on this computer'}.${add && !app?.demo ? ` To add one, open Setup${local ? '' : ' on ' + esc(host)}.` : ''}</p>`;
+  const model = (key, label, note) => (d) => (d.providers.length ? select(key, label, modelOptions(d.providers, d, want[key] ?? pick(d.provider, d.model)), note(d)) : off(key === 'voice' ? app?.voice?.no_voice : d.key));
   const u = app?.update, news = bannerModel(u && want.update ? { ...u, state: 'installing' } : u);
   return part('voice', 'Voice', model('voice', 'Voice', (d) => lines(['Sheepdog tries it before it changes. A call goes on with the new voice.', ...old(d.providers)])))
     + part('brain', 'Orchestrator', model('brain', 'Orchestrator', (d) => {
@@ -63,16 +65,16 @@ export function settingsPage({ data, want = {}, said = {}, app, host, local = fa
     }))
     + part('level', 'What Sheepdog tells you', (d) => select('level', 'What Sheepdog tells you', d.levels.map((l) => option(l, LEVELS[l] || l, want.level ?? d.chattiness)).join('')))
     + (alerts ? `${h2('Notifications in this browser')}<p class="mu">${esc(alerts.text)}</p>${alerts.act ? `<p class="acts"><button class="pill2${alerts.act === 'off' ? ' quiet' : ''}" data-act="notify-${alerts.act}" aria-label="Turn ${alerts.act} notifications">Turn ${alerts.act}</button></p>` : ''}` : '')
-    + part('spaces', 'Notifications by space', (d) => (d.spaces.length ? d.spaces.map((s) => {
+    + (app?.demo ? '' : part('spaces', 'Notifications by space', (d) => (d.spaces.length ? d.spaces.map((s) => {
       const key = 'space:' + s.id, now = s.muted ? 'now' : 'on';
       return select(key, s.name + (s.worktree && s.branch ? ', ' + s.branch : ''), (s.muted ? option('now', s.until ? 'Muted until ' + when(s.until) : 'Muted until you turn it back on', want[key] ?? now) : '') + Object.entries(WAYS).filter(([way]) => !(way === 'off' && s.muted && !s.until)).map(([way, text]) => option(way, text, want[key] ?? now)).join(''));
-    }).join('') + '<p class="mu sm">Muted: no alert, and the voice does not bring it up. Its questions still show.</p>' : '<p class="mu">No spaces yet.</p>'))
+    }).join('') + '<p class="mu sm">Muted: no alert, and the voice does not bring it up. Its questions still show.</p>' : '<p class="mu">No spaces yet.</p>')))
     + h2('Version') + (app ? `<p>${esc(app.version || '')}${u?.latest && !news ? ', the newest' : ''}</p>` : `<p class="bad">${esc(host)} does not answer.</p>`)
     + (news ? `<p>${esc(news.text)}${news.code ? `<code>${esc(news.code)}</code>` : ''}${news.link ? `<a class="more" href="${esc(news.link.href)}" target="_blank" rel="noopener">${esc(news.link.label)}</a>` : ''}</p>${want.update ? '' : line('update')}${news.action ? `<p class="acts"><button class="pill2" data-act="update">${esc(news.action)}</button></p>` : ''}` : '')
     + part('me', 'This browser', (d) => (d.kind === 'local' ? '<p class="mu">It runs on the computer itself and needs no pairing.</p>'
       : `<p>Paired with ${esc(host)} as ${esc(d.name)}.</p>${line('me')}` + (want.me ? '' : asking ? `<p class="acts"><button class="pill2" data-act="unpair-yes">Unpair it</button><button class="pill2 quiet" data-act="unpair-no">Keep it</button></p><p class="mu sm">To come back you need a new pairing code.</p>`
         : '<p class="acts"><button class="pill2 quiet" data-act="unpair">Unpair this browser</button></p>')))
-    + h2('Keys and other devices') + (local ? '' : `<p class="mu">Open Setup on ${esc(host)}.</p>`);
+    + (app?.demo ? '' : h2('Keys and other devices') + (local ? '' : `<p class="mu">Open Setup on ${esc(host)}.</p>`));
 }
 
 export function createSettings({ state, authedFetch, tell, refresh, held, notify }) {
@@ -89,7 +91,7 @@ export function createSettings({ state, authedFetch, tell, refresh, held, notify
     try {
       const r = await authedFetch(url, init, ms);
       const got = await r.json().catch(() => ({}));
-      return r.ok ? got : { status: r.status, failed: got.error || `${Host()} answered with error ${r.status}.` };
+      return r.ok ? got : { status: r.status, key: got.key, failed: got.error || `${Host()} answered with error ${r.status}.` };
     } catch (_) { return { failed: Host() + ' did not answer.' }; }
   }
 
@@ -100,6 +102,7 @@ export function createSettings({ state, authedFetch, tell, refresh, held, notify
     },
     brain: async () => {
       const now = await ask('/api/brain/models');
+      if (now.status === 503) return { providers: [], key: now.key }; // it is off; key: for want of this one
       if (now.failed) return now;
       const of = (got, id) => (got.models || []).filter((m, _, all) => m.recommended || !all.some((x) => x.recommended) || (id === now.provider && m.name === now.model)).map((m) => ({ id: m.name, name: m.display_name }));
       const lists = await Promise.all(now.providers.map((p) => (!p.available ? {} : p.id === now.models_provider ? now : ask('/api/brain/models?provider=' + encodeURIComponent(p.id)))));
