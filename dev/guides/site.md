@@ -21,13 +21,11 @@ there.
   (`pm-` in `site.css`); its words are the `pm_` strings, and they name only AI
   personal assistants tested with a release.
 - "Brainstorm with", "Build with" and "Bring a key for" come from `WORKS` in `build.py`,
-  one flag per name. Set it to `True` after testing: its "soon" goes, and its
-  wordmark, if it has one, takes the place of the name.
-- Another company's mark needs that company's leave. `static/img/marks/README.txt`
-  says where OpenCode's and Pi's come from. The others are names only: Anthropic,
-  Meta and Google ask for approval first, OpenAI does not allow logos for plugins,
-  and Grok's logo comes with terms the owner has to accept. An icon set's own
-  licence does not change that.
+  per name a flag and an icon. Set the flag to `True` after testing: its "soon"
+  goes. Set the icon to `""` and the name stands alone, also in the plugged-in
+  picture and in How it works.
+- The icons are other companies' marks, and some owners ask for approval first.
+  `static/img/marks/README.txt` has the source, the licence and each owner's rule.
 - In a template, `{{#linux server}}…{{/}}` stays only on the pages it names.
   A string `s_h1.server` replaces `s_h1` on that page only. A string whose
   key starts with `cmd_` is a command box. Commands live only in the

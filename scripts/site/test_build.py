@@ -120,11 +120,12 @@ class PagesTest(unittest.TestCase):
         self.assertEqual(re.findall(r'<img src="[^"]*/f-(\w+)\.webp"', fr), ["goal", "plan", "tasks", "prs", "merged"])  # the CSS pairs them by position
         self.assertIn("%sfactory/</loc>" % build.BASE_URL, build.read(os.path.join(self.out, "sitemap.xml")))
 
-    def test_an_untested_name_says_soon(self):
-        with mock.patch.object(build, "WORKS", [("wk_build", [("A", True, "a"), ("B", False, "b")])]):
-            html = build.works({"root": "./", "soon": "soon", "wk_build": "Build"})
-        self.assertRegex(html, r'<li style="--n:0"><picture>.*src="\./static/img/marks/a-light\.svg" alt="A"></picture></li>')
-        self.assertIn('<li style="--n:1" class="mut">B <small>soon</small></li>', html)
+    def test_an_untested_name_says_soon_and_a_name_without_an_icon_stands_alone(self):
+        with mock.patch.object(build, "WORKS", [("wk_build", [("A", True, "a-color"), ("B C", False, "")])]):
+            got = build.works({"root": "./", "soon": "soon", "wk_build": "Build"})
+        icon = '<img class="ic" src="./static/img/marks/a-color.svg" alt="" width="20" height="20">'
+        self.assertIn('<li style="--n:0">' + icon + 'A</li><li style="--n:1" class="mut">B C <small>soon</small></li>', got["works"])
+        self.assertEqual((got["i_a"], got["i_b_c"]), (icon, ""))
         self.assertIn('id="wk_build"', self.read(""))
 
     def test_without_the_script_nothing_moves_and_nothing_is_missing(self):

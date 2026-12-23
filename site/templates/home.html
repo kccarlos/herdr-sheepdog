@@ -10,6 +10,7 @@
 <div class="dev"><img src="{{root}}static/media/hero-trip.webp" width="356" height="760" alt="{{trip_alt}}" data-clip="{{root}}static/media/hero-trip.mp4"><button class="pz" type="button" aria-label="{{clip_pause}}" data-pause="{{clip_pause}}" data-play="{{clip_play}}" hidden><svg width="14" height="14" aria-hidden="true"><use href="#i-pause"/></svg></button></div>
 </div></section>
 <nav class="quick" aria-labelledby="quick-h"><div class="wrap"><b id="quick-h">{{quick_title}}</b><a href="{{root}}start/mac-app/">{{door_app}}</a><a href="{{root}}start/mac-terminal/">{{door_tui}}</a><a href="{{root}}start/linux/">{{door_linux}}</a><a href="{{root}}start/server/">{{door_server}}</a><a class="nh" href="{{root}}docs/install/#first-herdr">{{quick_none}}</a></div></nav>
+<div class="wrap wks" data-in>{{works}}</div>
 <section class="s4" id="features" aria-labelledby="why-h"><div class="wrap"><h2 class="h2 s" id="why-h">{{why_title}}</h2><div class="why">
 <article class="wy"><h3>{{why_1}}</h3><p>{{why_1_sub}}</p><div class="vz"><div class="bd" data-bd role="img" aria-label="{{why_1_alt}}">
 <div class="rw ask" style="--y:0;--y0:3"><span class="dt"></span><b>codex-payments</b><span class="stt"><i class="wk">{{st_working}}</i><i class="nd">{{st_needs}}</i></span></div>
@@ -21,7 +22,6 @@
 <article class="wy"><h3>{{why_3}}</h3><p>{{why_3_sub}}</p><div class="vz pl"><span class="p1"><img src="{{root}}static/media/door-app.webp" width="640" height="400" alt="{{pl_app}}"></span><span class="p2"><img src="{{root}}static/media/talk-web.webp" width="640" height="400" alt="{{pl_web}}"></span><span class="p3"><img src="{{root}}static/media/hero-trip.webp" width="356" height="760" alt="{{pl_phone}}"></span></div></article>
 </div></div></section>
 <section class="s4 alt" id="agents" aria-labelledby="agents-h"><div class="wrap"><h2 class="h2 s" id="agents-h">{{ai_title}}</h2>
-<div class="wks" data-in>{{works}}</div>
 <figure class="pm pm-l">
 <div class="pm-st" role="img" aria-label="{{pm_alt}}">
 <div class="pm-box pm-ch"><p class="pm-hd">{{how_pa}}</p>
@@ -36,15 +36,15 @@
 <div class="pm-box pm-ag"><p class="pm-hd">{{pm_agents}} <small>{{pm_where}}</small></p>
 <p class="pm-rw pm-nd"><span>website</span><span class="pm-sw"><i style="--at:3.5">{{st_needs}}</i></span></p><p class="pm-rw pm-wk"><span>notes-app</span><span class="pm-sw"><i style="--at:3.65">{{st_working}}</i></span></p>
 <div style="--at:11.9"><p class="pm-la">{{pm_task}}</p>
-<p class="pm-rw pm-dn"><span>Claude Code {{ai_builds}}</span><span class="pm-sw"><i style="--at:13.6">{{st_done}}</i><i class="pm-fl" style="--at:12.1;--for:1.5">{{st_working}}</i></span></p>
-<p class="pm-rw pm-dn"><span>Codex {{ai_reviews}}</span><span class="pm-sw"><i style="--at:13.6">{{st_done}}</i><i class="pm-fl" style="--at:12.1;--for:1.5">{{st_working}}</i></span></p></div></div>
+<p class="pm-rw pm-dn"><span>{{i_claude_code}}Claude Code {{ai_builds}}</span><span class="pm-sw"><i style="--at:13.6">{{st_done}}</i><i class="pm-fl" style="--at:12.1;--for:1.5">{{st_working}}</i></span></p>
+<p class="pm-rw pm-dn"><span>{{i_codex}}Codex {{ai_reviews}}</span><span class="pm-sw"><i style="--at:13.6">{{st_done}}</i><i class="pm-fl" style="--at:12.1;--for:1.5">{{st_working}}</i></span></p></div></div>
 </div>
 <ol><li style="--at:2.3"><b>1</b>{{pm_1}}</li><li style="--at:5.9"><b>2</b>{{pm_2}}</li><li style="--at:11.9"><b>3</b>{{pm_3}}</li></ol>
 <label class="pm-pz" hidden><input type="checkbox">{{clip_pause}}</label>
 </figure>
 <p class="after2"><a class="more" href="{{root}}docs/quick-start/#which-agents-work">{{ai_which}} <svg width="14" height="14" aria-hidden="true"><use href="#i-arr"/></svg></a></p></div></section>
 <section class="s4" id="how" aria-labelledby="how-h"><div class="wrap" id="fits"><h2 class="h2 s" id="how-h">{{how_title}}</h2>
-<div class="hw" data-go><div class="pc"><b class="tagl">{{how_here}}</b><div class="pn2"><h3>{{how_herdr}}</h3><p><span class="dt"></span>Claude Code</p><p class="a"><span class="dt"></span>Codex</p><p class="d"><span class="dt"></span>Antigravity CLI</p></div><div class="two"><div class="wr w1"><i></i></div><div class="wr w1b"><i></i></div></div><div class="dog"><img src="{{root}}static/logo-color.webp" width="208" height="181" alt=""><h3>Sheepdog</h3><p class="sub">{{how_dog}}</p></div></div>
+<div class="hw" data-go><div class="pc"><b class="tagl">{{how_here}}</b><div class="pn2"><h3>{{how_herdr}}</h3><p><span class="dt"></span>{{i_claude_code}}Claude Code</p><p class="a"><span class="dt"></span>{{i_codex}}Codex</p><p class="d"><span class="dt"></span>{{i_antigravity_cli}}Antigravity CLI</p></div><div class="two"><div class="wr w1"><i></i></div><div class="wr w1b"><i></i></div></div><div class="dog"><img src="{{root}}static/logo-color.webp" width="208" height="181" alt=""><h3>Sheepdog</h3><p class="sub">{{how_dog}}</p></div></div>
 <div class="wrs"><div><span>{{how_to_you}}</span><div class="wr w2"><i></i></div></div><div class="lv"><span>{{how_to_ai}}</span><div class="wr"></div></div><div class="pa"><span>{{how_to_pa}}</span><div class="wr w3"></div></div></div>
 <div class="outs"><div class="nd2"><h3>{{you}}</h3><p class="sub">{{how_you}}</p></div><div class="nd2 ai"><h3>{{how_ai}}</h3><p class="sub">{{how_keys}}</p></div><div class="nd2 pa"><h3>{{how_pa}}</h3><p class="sub">{{how_pa_sub}}</p></div></div></div>
 <p class="after2"><a class="more" href="{{root}}privacy/">{{how_leaves}} <svg width="14" height="14" aria-hidden="true"><use href="#i-arr"/></svg></a></p></div></section>
@@ -62,7 +62,8 @@
 <a href="{{root}}docs/remote-access/"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>{{trust_2}}</a>
 <a href="{{root}}privacy/"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6zM4 4l16 16"/></svg>{{trust_3}}</a>
 <a id="open-source" href="{{repo_url}}"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 7L3.5 12l5 5M15.5 7l5 5-5 5"/></svg>{{trust_4}}</a>
-</div></div></section>
+</div>
+<p class="after2 like"><span>{{star_line}}</span><a class="btn g" href="{{repo_url}}"><svg class="gh" width="18" height="18" aria-hidden="true"><use href="#i-gh"/></svg>{{star}}<svg class="gold" width="16" height="16" aria-hidden="true"><use href="#i-star"/></svg></a></p></div></section>
 <!-- The ids everywhere, fits, features, trust, open-source and faq were sections of an older front page: old links still land. -->
 <section class="s4 alt" id="install" aria-labelledby="doors-h"><div class="wrap" id="everywhere"><h2 class="h2 s" id="doors-h">{{doors_title}}</h2><p class="free">{{doors_free}}</p>
 <div class="doors">
