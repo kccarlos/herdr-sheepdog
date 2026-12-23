@@ -23,6 +23,9 @@ struct FactoryNewProjectSheet: View {
     /// The goal field's place in the form, for `showBelowGoal`.
     private static let goalAnchor = "factoryNewProject.goalAnchor"
 
+    /// The iPad's sheet is short: what Start costs must show under it without a scroll.
+    private var isTight: Bool { UIDevice.current.userInterfaceIdiom == .pad && !dynamicTypeSize.isAccessibilitySize }
+
     private var computer: ComputerModel? { computerID.map(model.fleet.model) ?? model.fleet.current }
     private var host: String { computer?.name ?? model.currentComputerName }
     private var checking: Bool {
@@ -38,7 +41,7 @@ struct FactoryNewProjectSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: isTight ? 8 : 12) {
                     if dynamicTypeSize.isAccessibilitySize {
                         Text("New project").font(.title2.weight(.bold)).fontDesign(.rounded)
                             .accessibilityAddTraits(.isHeader)
@@ -53,7 +56,7 @@ struct FactoryNewProjectSheet: View {
                         folderSection
                         AgentSectionHeader(group: .working, title: "What do you want?").accessibilityHidden(true)
                         TextField("", text: $goal, prompt: Text(FactoryNewProjectForm.goalHint).foregroundStyle(Theme.muted), axis: .vertical)
-                            .font(.body).lineLimit(3...5).padding(14).focused($goalFocused)
+                            .font(.body).lineLimit((isTight ? 2 : 3)...5).padding(14).focused($goalFocused)
                             .background(Theme.card, in: .rect(cornerRadius: Theme.Radius.card))
                             .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card).strokeBorder(Theme.line))
                             .accessibilityLabel("What do you want?")
