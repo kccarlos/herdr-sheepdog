@@ -456,7 +456,6 @@ func TestLiveActivityUrgencyIgnoresMutedSpaces(t *testing.T) {
 	}{
 		{name: "a new unmuted waiting agent alerts", known: 1, loud: 2, was: 1, had: true, wantUrgent: true},
 		{name: "a new waiting agent in a muted space does not", known: 1, loud: 1, was: 1, had: true, wantUrgent: false},
-		{name: "fewer waiting does not", known: 2, loud: 1, was: 2, had: true, wantUrgent: false},
 		{name: "the first update alerts for an unmuted one", loud: 1, had: false, wantUrgent: true},
 		{name: "the first update for a muted one does not", loud: 0, had: false, wantUrgent: false},
 	}

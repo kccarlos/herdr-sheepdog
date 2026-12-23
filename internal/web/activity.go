@@ -101,7 +101,7 @@ type activityWatch struct {
 	seen  map[string]time.Time
 	known map[string]push.ActivityState
 	// loud is how many waiting agents of unmuted spaces the device's banner
-	// last accounted for: a banner update is urgent only when it grows.
+	// last accounted for: only a change of it makes a banner update urgent.
 	loud map[string]int
 	// told and left are activityStartStep's.
 	told, left map[string]time.Time
@@ -198,8 +198,12 @@ func (s *Server) activityStep(ctx context.Context) {
 			seen = a.At
 		}
 		known, had := w.known[a.DeviceID]
+		same := had && reflect.DeepEqual(known, snap)
+		if same {
+			w.loud[a.DeviceID] = loud // a space was muted or unmuted since
+		}
 		fresh := !a.WaitingOnly || now.Sub(w.pushed[a.DeviceID]) < activityStale-activityEarly
-		if now.Sub(seen) < activityGrace || (had && fresh && reflect.DeepEqual(known, snap)) {
+		if now.Sub(seen) < activityGrace || (same && fresh) {
 			w.mu.Unlock()
 			continue
 		}
@@ -207,9 +211,9 @@ func (s *Server) activityStep(ctx context.Context) {
 		wasLoud := w.loud[a.DeviceID]
 		w.loud[a.DeviceID] = loud
 		w.mu.Unlock()
-		// A new waiting agent alerts (priority 10) unless its space is muted:
-		// that update still goes, at priority 5, so the banner stays right
-		// without waking the phone.
+		// A new waiting agent and an answered one go at priority 10, unless
+		// the space is muted: that update goes at priority 5, which iOS may
+		// hold back for minutes, and does not wake the phone.
 		u := push.ActivityUpdate{State: snap, Stale: now.Add(activityStale), Urgent: s.activityUrgent(snap, known, loud, wasLoud, had)}
 		pctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 		_ = s.deps.Push.UpdateActivity(pctx, a.DeviceID, u)
@@ -217,17 +221,17 @@ func (s *Server) activityStep(ctx context.Context) {
 	}
 }
 
-// activityUrgent reports whether a banner update alerts. Without space mutes
-// it is the old rule (more agents waiting than the banner showed); with
-// them, only waiting agents of unmuted spaces count.
+// activityUrgent reports whether a banner update must show at once: more
+// agents wait than the banner showed, or fewer. With space mutes only waiting
+// agents of unmuted spaces count, and muting one is not an answer.
 func (s *Server) activityUrgent(snap, known push.ActivityState, loud, wasLoud int, had bool) bool {
 	if _, ok := s.attentionHost(); !ok {
-		return snap.Waiting > known.Waiting
+		return snap.Waiting != known.Waiting
 	}
 	if !had {
 		wasLoud = known.Waiting
 	}
-	return loud > wasLoud
+	return loud > wasLoud || (loud < wasLoud && snap.Waiting < known.Waiting)
 }
 
 // loudWaiting is how many agents are waiting at something in a space that is
