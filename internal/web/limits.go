@@ -3,6 +3,7 @@ package web
 import (
 	"net"
 	"net/http"
+	"strconv"
 	"sync"
 	"time"
 )
@@ -83,17 +84,22 @@ func (l *rateLimiter) fail(bucket, ip string, limit int, now time.Time) bool {
 
 // isBlocked reports whether ip waits out a block for bucket.
 func (l *rateLimiter) isBlocked(bucket, ip string, now time.Time) bool {
+	return l.blockedFor(bucket, ip, now) > 0
+}
+
+// blockedFor is how much of ip's block for bucket is left; 0 means none.
+func (l *rateLimiter) blockedFor(bucket, ip string, now time.Time) time.Duration {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	until, ok := l.blocked[bucket+"|"+ip]
 	if !ok {
-		return false
+		return 0
 	}
-	if now.After(until) {
+	if !now.Before(until) {
 		delete(l.blocked, bucket+"|"+ip)
-		return false
+		return 0
 	}
-	return true
+	return until.Sub(now)
 }
 
 // sourceIP is the host part of a remote address.
@@ -169,8 +175,9 @@ func (c *countedConn) Close() error {
 	return c.Conn.Close()
 }
 
-// writeRateLimited answers 429 with a reason the clients read.
-func writeRateLimited(w http.ResponseWriter) {
-	w.Header().Set("Retry-After", "60")
+// writeRateLimited answers 429 with a reason the clients read; wait is how
+// long until a new try can work.
+func writeRateLimited(w http.ResponseWriter, wait time.Duration) {
+	w.Header().Set("Retry-After", strconv.Itoa(int((wait+time.Second-1)/time.Second)))
 	writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "Too many attempts from this address. Wait a few minutes and try again.", "reason": "rate_limited"})
 }

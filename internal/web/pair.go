@@ -411,8 +411,8 @@ func (s *Server) handleEnroll(w http.ResponseWriter, r *http.Request) {
 		src = s.rateLimitSource(r)
 	}
 	now := s.deps.Now()
-	if s.limits.isBlocked("enroll", src, now) {
-		writeRateLimited(w)
+	if wait := s.limits.blockedFor("enroll", src, now); wait > 0 {
+		writeRateLimited(w, wait)
 		return
 	}
 	var req EnrollRequest
@@ -458,7 +458,7 @@ func (s *Server) handleEnroll(w http.ResponseWriter, r *http.Request) {
 			blocked := s.limits.fail("enroll", src, badCodesPerMinute, now)
 			s.log.Log(logSource, "web.pair.code_refused", "", map[string]any{"reason": reason, "remote": r.RemoteAddr})
 			if !remote && blocked {
-				writeRateLimited(w)
+				writeRateLimited(w, limitBlock)
 				return
 			}
 			writeJSON(w, http.StatusGone, map[string]string{"error": "This code was already used or has expired. Show a new code on your computer and scan it.", "reason": reason})

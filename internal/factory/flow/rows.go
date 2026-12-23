@@ -732,7 +732,14 @@ var TaskRows = []Row[In]{
 		return say("branch update did not move the PR head within checks_grace_minutes: failed try", []string{key(AskFailUpdate, h)})(in)
 	}},
 	{ID: "N41", WaitsOn: "GitHub", Stage: "ci", Why: WhyCI, When: all(ladderSays(Passed), mergeAsked, prOpen, notBehind),
-		Then: say("a merge was asked for H")},
+		Then: func(in In) Decision {
+			h := headH(in)
+			if in.Now.Sub(LastAct(SinceRetry(in.acts()), key(AskMerge, h)).At) < checksGrace(in) {
+				return say("a merge was asked for H")(in)
+			}
+			return say(fmt.Sprintf("a merge was asked for H and the PR is still open past checks_grace_minutes: check it on GitHub; to ask again, run `sheepdog factory task retry %s --why \"<why>\"`", in.Task.ID),
+				once(SinceRetry(in.acts()), key(AskWake, "merge_open", h)))(in)
+		}},
 	{ID: "N42", WaitsOn: "GitHub", Stage: "ci", Why: WhyCI,
 		When: all(ladderSays(Passed), prOpen, prHeadIsH, tipAtOrBehindH, answered, githubAvail, checksGreen, mergeClean, noReviewRequired, notBehind, noOpenOwnerAsk, notWorking),
 		Then: func(in In) Decision {
