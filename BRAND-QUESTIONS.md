@@ -13,9 +13,6 @@ Raised by workstream A (tokens and shared assets). Each has a default that is al
 9. **Header logo.** Decided 2026-12-22: colour, like every other mark (see 10).
 10. **Favicons.** Decided 2026-12-22: the logo is in colour wherever it can be; the rule is in `dev/reference/brand.md`, section 5.
 11. **`internal/web/auth_test.go`** requests `/static/logo-color.svg` now; the one line the CEO allowed.
-12. **Launch video not re-rendered (B).** Only `assets/readme/launch-poster.png` was regenerated (banner framing plus a play button); `assets/readme/launch.mp4` and its lock-screen frames still use the old look. Re-render when the media scripts move to the new logos?
-13. **Social preview upload (B).** `assets/brand/social-preview.png` (1280x640) is in the repo; a maintainer has to upload it in Settings, General, Social preview.
-14. **Poster background (B).** The banner's own background is about `#14171E`, not `#1B1D22`; the poster keeps the banner pixels so the flock and dog are untouched. Flatten to `#1B1D22`?
 
 ## Raised by workstream D (web pages)
 

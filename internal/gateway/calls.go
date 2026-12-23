@@ -26,8 +26,8 @@ const (
 var sites = map[string]struct{ host, name string }{
 	"claude":  {"claude.ai", "Claude"},
 	"grok":    {"grok.com", "Grok"},
-	"muse":    {"muse.ai", "Muse"},
-	"chatgpt": {"chatgpt.com", "ChatGPT Dots"},
+	"muse":    {"muse.ai", "Meta Muse"},
+	"chatgpt": {"chatgpt.com", "ChatGPT"},
 	"gemini":  {"gemini.google.com", "Gemini"},
 }
 
