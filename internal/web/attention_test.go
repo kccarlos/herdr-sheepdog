@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -440,32 +441,33 @@ func TestLiveActivityUrgencyIgnoresMutedSpaces(t *testing.T) {
 	if snap.Waiting != 2 {
 		t.Fatalf("waiting = %d, want 2", snap.Waiting)
 	}
-	if got := h.srv.loudWaiting(); got != 2 {
-		t.Errorf("loud waiting with nothing muted = %d, want 2", got)
-	}
 	stub.muted = map[string]bool{"w1:p2": true}
-	if got := h.srv.loudWaiting(); got != 1 {
-		t.Errorf("loud waiting with one space muted = %d, want 1", got)
+	if got, loud := h.srv.waitingPanes(); !loud || !maps.Equal(got, map[string]bool{"w1:p2": false, "w1:p3": true}) {
+		t.Errorf("waiting with one space muted = %v, %v", got, loud)
 	}
+	stub.muted["w1:p3"] = true
+	if got, loud := h.srv.waitingPanes(); loud || len(got) != 2 {
+		t.Errorf("waiting with both spaces muted = %v, %v", got, loud)
+	}
+	type panes = map[string]bool // true: not muted
 	tests := []struct {
-		name       string
-		known      int
-		loud, was  int
-		had        bool
-		wantUrgent bool
+		name     string
+		was, now panes
+		want     bool
 	}{
-		{name: "a new unmuted waiting agent alerts", known: 1, loud: 2, was: 1, had: true, wantUrgent: true},
-		{name: "a new waiting agent in a muted space does not", known: 1, loud: 1, was: 1, had: true, wantUrgent: false},
-		{name: "the first update alerts for an unmuted one", loud: 1, had: false, wantUrgent: true},
-		{name: "the first update for a muted one does not", loud: 0, had: false, wantUrgent: false},
+		{name: "a new waiting agent", was: panes{"a": true}, now: panes{"a": true, "b": true}, want: true},
+		{name: "a new one in a muted space", was: panes{"a": true}, now: panes{"a": true, "b": false}},
+		{name: "an answered one", was: panes{"a": true, "b": true}, now: panes{"a": true}, want: true},
+		{name: "an answered one in a muted space", was: panes{"a": true, "b": false}, now: panes{"a": true}},
+		{name: "one answered while another asks", was: panes{"a": true}, now: panes{"b": true}, want: true},
+		{name: "a space muted", was: panes{"a": true, "b": true}, now: panes{"a": true, "b": false}},
+		{name: "a space unmuted", was: panes{"a": true, "b": false}, now: panes{"a": true, "b": true}},
+		{name: "the first update", now: panes{"a": true}, want: true},
+		{name: "the first update for a muted one", now: panes{"a": false}},
 	}
 	for _, tc := range tests {
-		known := snap
-		known.Waiting = tc.known
-		cur := snap
-		cur.Waiting = tc.known + 1
-		if got := h.srv.activityUrgent(cur, known, tc.loud, tc.was, tc.had); got != tc.wantUrgent {
-			t.Errorf("%s: urgent = %v, want %v", tc.name, got, tc.wantUrgent)
+		if got := activityUrgent(tc.was, tc.now); got != tc.want {
+			t.Errorf("%s: urgent = %v, want %v", tc.name, got, tc.want)
 		}
 	}
 }
