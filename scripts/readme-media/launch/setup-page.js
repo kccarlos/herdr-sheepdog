@@ -43,6 +43,7 @@
 
   window.__demo = async () => {
     await sleep(700);
+    document.querySelector('input[name=start][value=free]').click(); // the first choice has no key
     const input = $('gemini-key');
     input.focus();
     for (const ch of SHOWN) {
@@ -61,6 +62,8 @@
     await until(() => !$('phone-body').classList.contains('hidden') && $('qr').complete && $('qr').naturalWidth > 0);
     show('row-phone');
     await sleep(2400);
+    $('back').click();
+    await until(() => !$('main').classList.contains('one'));
     show('title');
     await sleep(1800);
     window.__done = true;

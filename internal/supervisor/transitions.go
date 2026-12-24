@@ -379,7 +379,7 @@ func (s *Supervisor) onDone(ctx context.Context, row state.Agent, instructed boo
 		return
 	}
 	if herdr.EndsInQuestion(read.Text) {
-		if prompt, ok := herdr.ParsePrompt(read.Text); ok && row.Kind != kindAgy && prompt.Command == "" {
+		if prompt, ok := herdr.ParsePrompt(read.Text); ok && row.Kind != kindAgy && prompt.Command == "" && !prompt.Unread {
 			s.announceFinishAsking(ctx, row, prompt, read.Text, alsoIdle, instructed, stopErr)
 			return
 		}

@@ -145,7 +145,8 @@ Factory tab, Settings and the ⋯ menu.
   up again** and **Not now**. With no agent installed the card lists the three
   with **How to install**, and notices one within about two minutes while it shows.
 - **Talk to your agents:** **Add a key** runs `sheepdog setup --terminal` in a
-  tab: it asks for the key and restarts the daemon. The Setup needed banner does
+  tab: it asks which voice
+  to use and for its key, then restarts the daemon. The Setup needed banner does
   the same.
 - **Use your iPhone:** **Show a code** opens the pairing code. With phone access
   off (the default), it first offers **Turn on phone access**, the setup page's

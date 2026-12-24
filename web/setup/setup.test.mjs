@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 
 const read = (f) => readFileSync(new URL(f, import.meta.url), 'utf8');
 let focused = '', scrolled = '';
+const past = [{ hash: '', state: null }]; // the browser's history
 class El {
   constructor(tag, id = '', cls = '') { Object.assign(this, { tag, id, value: '', kids: [], dataset: {}, style: {}, on: {}, classes: new Set(cls.split(' ')) }); }
   get classList() { const c = this.classes; return { contains: (n) => c.has(n), add: (n) => c.add(n), remove: (n) => c.delete(n), toggle: (n, on) => (on ? c.add(n) : c.delete(n)) }; }
@@ -59,7 +60,13 @@ Object.assign(globalThis, {
     getElementById: (id) => els[id] || null, createElement: (tag) => new El(tag), activeElement: null,
     querySelector: (sel) => { const [, name, value] = /name=(\w+)\](?:\[value="(.*)"\])?/.exec(sel); return radios(name).find((r) => (value === undefined ? r.checked : r.value === value)) || null; },
   },
-  window: new El('window'), location: { hash: '', pathname: '/setup' }, history: { replaceState() { location.hash = ''; } },
+  window: Object.assign(new El('window'), { scrollTo() {} }), location: { get hash() { return past.at(-1).hash; }, pathname: '/setup' },
+  history: {
+    get state() { return past.at(-1).state; },
+    pushState(state, _, hash) { past.push({ hash, state }); },
+    replaceState(state, _, url) { past[past.length - 1] = { hash: url.includes('#') ? url : '', state }; },
+    back() { past.pop(); window.dispatchEvent(new Event('popstate')); },
+  },
   fetch: async (path, opts) => {
     asked.push(path);
     if (opts && opts.body) sent.push([path, JSON.parse(opts.body)]);
@@ -83,7 +90,9 @@ const refresh = async () => { ticks[3000](); await settle(); };
 const hidden = (id) => els[id].classes.has('hidden');
 const posts = (path) => sent.filter(([p]) => p === '/api/setup/' + path).map(([, body]) => body);
 const key = 'made-up-key-0123456789';
-const change = async (more) => { Object.assign(state, { boot: state.boot + '+' }, more); await refresh(); await press('models-show'); }; // Change, with this saved
+// toggle opens the flow of a row, or goes back to the list from it.
+const toggle = async (name) => { const open = !hidden(name + '-body'); if (els.main.classes.has('one')) await press('back'); if (!open) await press(name + '-show'); };
+const change = async (more) => { Object.assign(state, { boot: state.boot + '+' }, more); await refresh(); await toggle('models'); }; // Change, with this saved
 let firstAnswer;
 answers['/api/setup/state'] = new Promise((done) => { firstAnswer = done; });
 await import('./setup.js');
@@ -93,20 +102,20 @@ answers['/api/setup/state'] = state;
 firstAnswer(state);
 await settle();
 
-test('a refresh keeps an open row, a typed key and the focus; the code is made when Phone opens', async () => {
+test('a refresh keeps an open flow and a typed key; the code is made when Phone opens', async () => {
   assert.deepEqual([early, hidden('models-form'), els.title.textContent], [true, false, 'Sheepdog is running']);
   assert.equal(els.custom.parentElement.className, 'inside', 'Custom shows outside its choice');
   await refresh();
   assert.ok(!asked.some((p) => p.startsWith('/api/pair')), 'a code for a closed row');
-  await press('phone-show');
-  await press('models-show');
+  await toggle('phone');
+  await refresh();
+  assert.deepEqual([hidden('phone-body'), asked.filter((p) => p === '/api/pair').length, focused], [false, 1, 'title']);
+  await toggle('models');
   els['gemini-key'].value = 'typed';
   await refresh();
-  assert.deepEqual([hidden('phone-body'), hidden('models-body'), els['gemini-key'].value, focused], [false, false, 'typed', '']);
-  assert.equal(asked.filter((p) => p === '/api/pair').length, 1);
-  assert.ok(!els.talk.classes.has('primary'), 'two orange buttons');
-  await press('models-show');
-  assert.equal(els['gemini-key'].value, '', 'Cancel keeps the pasted key');
+  assert.deepEqual([hidden('phone-body'), hidden('models-body'), els['gemini-key'].value], [true, false, 'typed']);
+  await press('back');
+  assert.equal(els['gemini-key'].value, '', 'All settings keeps the pasted key');
 });
 
 test('a key with a warning is not called accepted', async () => {
@@ -116,25 +125,47 @@ test('a key with a warning is not called accepted', async () => {
   assert.equal(els['deepseek-result'].textContent, '! could not read the balance');
 });
 
-test('Models opens once for a voice problem, and a save closes it and goes to the title', async () => {
-  state.voice.problem = 'Google rejected the key.';
-  await refresh();
-  assert.deepEqual([hidden('models-body'), hidden('talk-box'), els['title-bad'].textContent], [false, true, state.voice.problem]);
+const page = () => ['back', 'title-bad'].filter((id) => !hidden(id) && els[id].textContent !== '').concat(['models', 'phone', 'assistants'].filter((n) => els['row-' + n].classes.has('on')), els.title.textContent);
+for (const [id, text] of [['back', 'All settings'], ['h-models', 'Models'], ['h-phone', 'Phone']]) els[id].textContent = text; // the stand-in DOM keeps no text of the page
+
+test('one flow has the page for itself; All settings, Back and a save bring the list back, with the focus on its row', async () => {
+  assert.deepEqual([page(), els.main.classes.has('one')], [['Sheepdog is running'], false]);
+  await press('phone-show');
+  assert.deepEqual([page(), els.main.classes.has('one'), location.hash, focused], [['back', 'phone', 'Phone'], true, '#phone', 'title']);
+  history.back();
+  assert.deepEqual([page(), hidden('phone-body'), focused], [['Sheepdog is running'], true, 'phone-show']);
   await press('models-show');
-  await refresh();
-  assert.ok(hidden('models-body'), 'it opened again');
+  await press('back');
+  assert.deepEqual([page(), focused, past.length], [['Sheepdog is running'], 'models-show', 1], 'All settings leaves a step behind');
   await press('models-show');
   answers['/api/setup/keys'] = { ok: true };
-  Object.assign(state, { boot: '2', voice: { provider: 'gemini', status: 'connected' } });
+  state.boot = '1b';
   await press('save-models');
-  assert.deepEqual([hidden('models-body'), hidden('talk-box'), focused], [true, false, 'title']);
+  assert.deepEqual([page(), hidden('models-body'), focused], [['Sheepdog is running'], true, 'models-show']);
 });
 
-test('Cancel puts every choice and field back to what is saved', async () => {
+test('a voice problem opens nothing by itself: the list says it and offers Change, and the open Models flow says it too', async () => {
+  state.voice.problem = 'Google rejected the key.';
+  await press('phone-show');
+  await refresh();
+  assert.deepEqual(page(), ['back', 'phone', 'Phone'], 'it is about another flow');
+  await press('back');
+  assert.deepEqual([page(), hidden('talk-box'), els['models-show'].classes.has('primary')], [['title-bad', 'The voice is not connected'], true, true]);
+  await press('models-show');
+  assert.deepEqual([page(), els['title-bad'].textContent], [['back', 'title-bad', 'models', 'Models'], state.voice.problem]);
+  Object.assign(state, { boot: '2' });
+  await press('save-models');
+  assert.deepEqual([page(), focused], [['title-bad', 'The voice is not connected'], 'title'], 'a save that did not help');
+  state.voice = { provider: 'gemini', status: 'connected' };
+  await refresh();
+  assert.deepEqual([hidden('talk-box'), els['models-show'].classes.has('primary')], [false, false]);
+});
+
+test('All settings puts every choice and field back to what is saved', async () => {
   Object.assign(state, { boot: '3', keys: { gemini: true, anthropic: true }, orchestrator: { on: true, provider: 'anthropic', preset: 'anthropic', model: 'claude-opus-5-6' } });
   await refresh();
   const form = () => JSON.stringify([chosen('voice'), chosen('orch'), chosen('start'), ...els['models-form'].querySelectorAll('input[id], select').map((e) => [e.id, e.value, e.checked])]);
-  await press('models-show');
+  await toggle('models');
   const saved = form();
   await pick('start', 'opus');
   await pick('start', 'custom');
@@ -142,8 +173,8 @@ test('Cancel puts every choice and field back to what is saved', async () => {
   for (const el of els['models-form'].querySelectorAll('input[id]')) await type(el.id, key);
   els['openai-reuse'].checked = true;
   await pick('voice', 'openai');
-  await press('models-show');
-  await press('models-show');
+  await toggle('models');
+  await toggle('models');
   assert.equal(form(), saved);
   await typingEnds();
   assert.ok(!posts('validate').some((b) => b.kind === 'openai'), 'a cancelled key was sent');
@@ -151,19 +182,20 @@ test('Cancel puts every choice and field back to what is saved', async () => {
   await press('save-models');
   const body = posts('keys').at(-1);
   assert.deepEqual([body.orchestrator, body.anthropic_model, body.voice, body.anthropic_key], ['anthropic', 'claude-opus-5-6', 'gemini', '']);
-  await press('models-show');
+  await toggle('models');
 });
 
-test('Cancel is off while a save runs, and its error shows in the open form', async () => {
+test('there is no way out of Models while a save runs, and its error shows in the open form', async () => {
   let answer;
   answers['/api/setup/keys'] = new Promise((done) => { answer = done; });
-  await press('models-show');
+  await toggle('models');
   await press('save-models');
-  assert.equal(els['models-show'].disabled, true);
-  await press('models-show');
+  assert.equal(els.back.disabled, true);
+  history.back();
+  assert.deepEqual([hidden('models-body'), location.hash], [false, '#models']);
   answer({ error: 'Nothing was saved.' });
   await settle();
-  assert.deepEqual([hidden('models-body'), els['models-show'].disabled, els['models-msg'].textContent], [false, false, 'Nothing was saved.']);
+  assert.deepEqual([hidden('models-body'), els.back.disabled, els['models-msg'].textContent], [false, false, 'Nothing was saved.']);
 });
 
 test('a restart of the daemon leaves the open form as it is', async () => {
@@ -185,37 +217,16 @@ test('a key is checked only with the provider it was typed for', async () => {
   await type('compat-key', key);
   await typingEnds();
   assert.deepEqual(posts('validate').filter((b) => b.kind === 'compat').map((b) => b.base_url), ['https://openrouter.test/v1']);
-  await press('models-show');
-});
-
-test('a voice account problem opens Models, and its end closes a form nobody used', async () => {
-  const problem = async (on) => { state.alerts = on ? [{ role: 'voice', provider: 'gemini', problem: 'quota', message: 'Quota used up.', fix: 'wait' }] : []; await refresh(); };
-  const now = () => [hidden('models-body'), els['title-bad'].textContent, els.talk.classes.has('primary')];
-  await problem(true);
-  els['gemini-key'].focus();
-  await problem(false);
-  assert.equal(hidden('models-body'), false, 'it closed under the cursor');
-  els.title.focus();
-  await refresh();
-  await problem(true);
-  assert.deepEqual(now(), [false, 'Quota used up.', false]);
-  await problem(false);
-  assert.deepEqual(now(), [true, '', true]);
-  await problem(true);
-  await type('gemini-key', key);
-  await problem(false);
-  assert.deepEqual([hidden('models-body'), els['gemini-key'].value], [false, key]);
-  await press('models-show');
-  await problem(true);
-  await press('models-show');
-  assert.deepEqual(now(), [true, 'Quota used up.', false]);
+  await toggle('models');
 });
 
 test('Phone and Start at login send what their button says', async () => {
   answers['/api/setup/phone'] = { error: 'not now' };
+  await toggle('phone');
   await press('phone-disable');
   state.phone.enabled = false;
   await refresh();
+  assert.deepEqual([page().at(-1), location.hash], ['Sheepdog is running', ''], 'a flow with nothing left to show');
   await press('phone-enable');
   await press('save-service');
   assert.deepEqual([posts('phone'), posts('service')], [[{ enable: false }, { enable: true }], [{ install: true }]]);
@@ -244,13 +255,13 @@ test('a rejected save marks each bad key and puts the cursor in the first', asyn
   assert.deepEqual([els['gemini-result'].textContent, els['models-msg'].textContent], ['✗ HTTP 401', 'Nothing was saved.']);
 });
 
-test('Save and Cancel come back when the daemon never answers', async () => {
+test('Save and All settings come back when the daemon never answers', async () => {
   Object.assign(state, { keys: { gemini: true, deepseek: true, anthropic: true, vertex: true }, voice: { provider: 'gemini', status: 'connected' } });
   await change({});
   answers['/api/setup/keys'] = 'never';
   await press('save-models');
-  assert.deepEqual([els['save-models'].disabled, els['models-show'].disabled, els['models-msg'].textContent], [false, false, 'sheepdog did not answer. Try again.']);
-  await press('models-show');
+  assert.deepEqual([els['save-models'].disabled, els.back.disabled, els['models-msg'].textContent], [false, false, 'sheepdog did not answer. Try again.']);
+  await toggle('models');
 });
 
 test('a new key keeps the saved model; a choice about one model sends that model', async () => {
@@ -271,7 +282,7 @@ test('a new key keeps the saved model; a choice about one model sends that model
       await press('save-models');
       assert.equal(posts('keys').at(-1).anthropic_model, 'claude-sonnet-5-6');
     }
-    await press('models-show');
+    await toggle('models');
   }
 });
 
@@ -296,7 +307,7 @@ test('a failed voice test leaves the saved key alone; a bad OpenAI key for the a
   await press('save-models');
   assert.deepEqual([els['openai-result'].textContent, focused], ['', 'compat-key']);
   assert.match(els['compat-result'].textContent, /^✗ OpenAI rejected this key/);
-  await press('models-show');
+  await toggle('models');
   state.voice = { provider: 'gemini', status: 'connected' };
 });
 
@@ -317,7 +328,7 @@ test('a slow key check stays with its company when you look at another choice', 
     await pick('start', 'custom');
   }
   assert.deepEqual(posts('models').map((b) => b.preset), ['openrouter'], 'its models are not looked for');
-  await press('models-show');
+  await toggle('models');
 });
 
 test('a save while the daemon is away says so in plain words, until it is back', async () => {
@@ -332,7 +343,7 @@ test('a save while the daemon is away says so in plain words, until it is back',
   answers['/api/setup/state'] = state;
   await refresh();
   assert.deepEqual([hidden('offline'), els['models-msg'].textContent, chosen('start')], [true, 'Restarts Sheepdog.', 'opus']);
-  await press('models-show');
+  await toggle('models');
 });
 
 test('a model typed in Custom, or saved for OpenRouter, is the one that is sent', async () => {
@@ -341,20 +352,20 @@ test('a model typed in Custom, or saved for OpenRouter, is the one that is sent'
   await type('compat-key', key);
   await press('save-models');
   assert.deepEqual([els['compat-model'].value, posts('keys').at(-1).compat.model], ['router/two', 'router/two']);
-  await press('models-show');
+  await toggle('models');
   await change(orch('gemini'));
   await pick('start', 'custom');
   await type('gemini-model', 'gemini-typed');
   await press('save-models');
   assert.equal(posts('keys').at(-1).gemini_model, 'gemini-typed');
-  await press('models-show');
+  await toggle('models');
 });
 
 test('a refused key is asked for again, under what its company may do with your words', async () => {
   await change({ ...orch('deepseek'), alerts: [{ role: 'orchestrator', provider: 'deepseek', problem: 'invalid_key', message: 'Refused.' }] });
   assert.deepEqual([hidden('deepseek-key'), els['deepseek-saved'].textContent, els['deepseek-key']['aria-invalid']], [false, '', 'true']);
   assert.match(els['data-use'].textContent, /^DeepSeek may train/);
-  await press('models-show');
+  await toggle('models');
 });
 
 test('two presses save once, and a saved key does not stay in the page', async () => {
@@ -371,31 +382,30 @@ test('two presses save once, and a saved key does not stay in the page', async (
   assert.deepEqual([posts('keys').length - before, els['deepseek-key'].value], [1, '']);
   state.boot += '+';
   await settle();
-  assert.equal(focused, 'title');
+  assert.equal(focused, 'models-show');
 });
 
 const link = 'https://x/voice#pair=1&n=home-server';
 const pairing = (opens, more) => ({ link, opens: opens + ':7777', via: ['lan', 'tailscale'], expires: '2999-01-01T00:00:00Z', ...more });
-const choose = async (group, id) => { for (const el of ['use-browser', 'use-app', 'way-lan', 'way-tailscale']) if (el.startsWith(group)) els[el].checked = el === id; els[id].dispatchEvent(new Event('change')); await settle(); };
+const choose = async (group, id) => { for (const el of ['way-lan', 'way-tailscale']) if (el.startsWith(group)) els[el].checked = el === id; els[id].dispatchEvent(new Event('change')); await settle(); };
 const pairShown = () => ({ qr: (/via=\w+/.exec(els.qr.src) || [''])[0], opens: els['code-opens'].textContent, warned: !hidden('step-warning'), cert: !hidden('tsnet-box'), ways: !hidden('ways') });
 
-test('the code opens the address of the choice, and a choice never makes a new code', async () => {
+test('one code for the app and the browser: the way picked is the address it opens, and never makes a new code', async () => {
   Object.assign(answers, { '/api/pair': pairing('100.101.102.103'), '/api/pair?via=lan': pairing('192.168.1.20'), '/api/pair?via=tailscale': pairing('100.101.102.103') });
-  await change({ phone: { enabled: true, tailscale: true, addresses: [{ kind: 'lan', url: 'https://192.168.1.20:7777' }] } }); // it closes nothing: Phone is open from before
-  if (hidden('phone-body')) await press('phone-show');
-  await choose('use', 'use-browser');
+  await change({ phone: { enabled: true, tailscale: true, addresses: [{ kind: 'lan', url: 'https://192.168.1.20:7777' }] } });
+  await toggle('phone');
   asked.length = 0;
-  assert.deepEqual(pairShown(), { qr: 'via=tailscale', opens: 'Opens 100.101.102.103', warned: true, cert: true, ways: true });
+  assert.deepEqual(pairShown(), { qr: 'via=lan', opens: 'The browser opens 192.168.1.20', warned: true, cert: true, ways: true });
   assert.equal(els['step-done'].textContent, 'The phone says “Connected to home-server”');
-  await choose('way', 'way-lan');
-  assert.deepEqual(pairShown(), { qr: 'via=lan', opens: 'Opens 192.168.1.20', warned: true, cert: true, ways: true });
-  await choose('use', 'use-app');
-  assert.deepEqual([pairShown().qr, pairShown().ways, pairShown().cert, hidden('steps-app'), hidden('steps-browser')], ['', false, true, false, true]);
-  await choose('use', 'use-browser');
-  assert.equal(pairShown().qr, 'via=lan', 'the way picked is forgotten');
+  await choose('way', 'way-tailscale');
+  assert.deepEqual(pairShown(), { qr: 'via=tailscale', opens: 'The browser opens 100.101.102.103', warned: true, cert: true, ways: true });
+  answers['/api/pair?new=1'] = pairing('192.168.1.20');
+  await press('new-code');
+  assert.equal(pairShown().qr, 'via=tailscale', 'the way picked is forgotten');
+  asked.length = 0;
   answers['/api/pair?via=tailscale'] = pairing('home-server.tail1234.ts.net', { trusted: true });
   await choose('way', 'way-tailscale');
-  assert.deepEqual(pairShown(), { qr: 'via=tailscale', opens: 'Opens home-server.tail1234.ts.net', warned: false, cert: true, ways: true });
+  assert.deepEqual(pairShown(), { qr: 'via=tailscale', opens: 'The browser opens home-server.tail1234.ts.net', warned: false, cert: true, ways: true });
   assert.ok(!asked.some((p) => p.includes('new=1')), 'a choice made a new code');
   assert.ok(hidden('get-tailscale'));
 });
@@ -405,7 +415,7 @@ test('without Tailscale only the Wi-Fi is offered, with how to get it', async ()
   Object.assign(answers, { '/api/pair': wifi, '/api/pair?via=lan': wifi });
   Object.assign(state.phone, { addresses: [], tailscale: false }); // the computer's addresses changed: drawn again without a press
   await refresh();
-  assert.deepEqual([pairShown().qr, hidden('way-tailscale-box'), hidden('get-tailscale'), pairShown().cert], ['via=lan', true, false, false]);
+  assert.deepEqual([pairShown().qr, pairShown().ways, hidden('get-tailscale'), pairShown().cert], ['via=lan', false, false, false]);
 });
 
 const boxes = () => [els['phone-connected'].textContent, hidden('code-box'), hidden('not-yours')];
@@ -416,8 +426,8 @@ test('only the phone that used this code is named, also one paired before; Remov
   const now = (code_id) => { for (const q of ['', '?via=lan', '?new=1']) answers['/api/pair' + q] = pairing('192.168.1.20', { via: ['lan'], code_id }); };
   now('c1');
   answers['/api/devices'] = usedBy('c0', 'a', old);
-  await press('phone-show');
-  await press('phone-show');
+  await toggle('phone');
+  await toggle('phone');
   answers['/api/devices'] = usedBy('c0', 'b', old, laptop); // it came in by another code
   await refresh();
   assert.deepEqual(boxes(), ['', false, true]);
@@ -468,7 +478,7 @@ test('a late answer does not replace the newer choice', async () => {
   await refresh(); // drawn again from what the page holds
   els['tsnet-on'].dispatchEvent(new Event('change'));
   await settle();
-  assert.deepEqual([pairShown().qr, pairShown().opens, hidden('way-tailscale-box')], ['via=tailscale', 'Opens 100.101.102.103', false]);
+  assert.deepEqual([pairShown().qr, pairShown().opens, hidden('way-tailscale-box')], ['via=tailscale', 'The browser opens 100.101.102.103', false]);
 });
 
 test('why there is no certificate stays on the page', async () => {
@@ -492,7 +502,7 @@ test('Claude Code: the command names the daemon\'s port and computer, and Copy s
   await refresh();
   assert.equal(asked.filter((p) => p === '/api/state').length, loads, 'asked again in vain');
   assert.deepEqual([hidden('row-assistants'), els['h-assistants'].textContent, hidden('assistants-body'), els['assistants-show'].textContent, els['cc-computer'].textContent], [false, 'Claude Code', true, 'Show', 'Studio']);
-  await press('assistants-show');
+  await toggle('assistants');
   assert.deepEqual([hidden('assistants-body'), els['cc-box'].open], [false, true]);
 
   const copied = [];
@@ -504,19 +514,18 @@ test('Claude Code: the command names the daemon\'s port and computer, and Copy s
   navigator.clipboard = undefined; // a page without https
   await press('cc-copy-remove');
   assert.deepEqual(said(), ['', '', 'Could not copy.']);
-  await press('assistants-show');
+  await toggle('assistants');
 });
 
-test('the link from the web app opens the row, once', async () => {
-  assert.equal(hidden('assistants-body'), true);
-  location.hash = '#assistants';
-  let seen = 0;
-  els['row-assistants'].scrollIntoView = () => { seen++; };
+test('a link in the open page lands in the flow; All settings then stays on the page', async () => {
+  past.push({ hash: '#assistants', state: null });
+  window.dispatchEvent(new Event('popstate'));
+  await settle();
+  assert.deepEqual([page(), hidden('assistants-body'), els['cc-box'].open], [['back', 'assistants', 'Claude Code'], false, true]);
+  await press('back');
   await refresh();
-  assert.deepEqual([hidden('assistants-body'), els['cc-box'].open, seen], [false, true, 1]);
-  await press('assistants-show');
-  await refresh();
-  assert.deepEqual([hidden('assistants-body'), seen], [true, 1], 'it opened again after Close');
+  assert.deepEqual([page().at(-1), hidden('assistants-body'), location.hash, past.length], ['Sheepdog is running', true, '', 2]);
+  past.pop();
 });
 
 test('Assistants: with no gateway the row is for Claude Code; the daemon is not asked again', async () => {
@@ -536,12 +545,13 @@ test('Assistants: consent, link, connected, and Disconnect; a refresh changes no
   const link = 'https://gateway.test/start/k/one';
   const list = (request, ...ids) => { answers['/api/assistants'] = { computer: 'Studio', host: 'gateway.test', offers: ['claude'], request, connections: ids.map((id) => ({ id, assistant: 'claude', since: '2026-12-22T10:42:00Z' })) }; };
   const steps = () => ['ask', 'link', 'on'].filter((s) => !hidden('assistants-' + s)).join();
+  const stages = () => ['link', 'allow'].map((s) => els['assistants-stage-' + s].textContent);
   const opened = () => asked.filter((p) => p === '/api/assistants/open').length;
   list();
   state.boot += '+';
   await refresh();
   assert.deepEqual([hidden('claude-web'), hidden('claude-code'), els['assistants-show'].textContent, els['assistants-what'].textContent], [false, false, 'Show', 'Add Sheepdog to Claude.ai or Claude Duet. It can check on your herdr agents, and hand over the ideas you work out together.']);
-  await press('assistants-show');
+  await toggle('assistants');
   assert.deepEqual([steps(), els['assistants-host'].textContent, opened(), els['cc-box'].open, hidden('assistants-pick'), hidden('assistants-choice-grok')], ['ask', 'gateway.test', 0, false, true, true], 'nothing opens before the consent');
   assert.match(els['claude-web'].html, /The gateway reads it in passing and stores no questions, answers or plans; its code is open source\./);
   answers['/api/assistants/open'] = { http: 503, error: 'the gateway is not answering' };
@@ -550,9 +560,19 @@ test('Assistants: consent, link, connected, and Disconnect; a refresh changes no
   assert.deepEqual([steps(), els['assistants-msg'].textContent, els['assistants-go'].disabled], ['ask', 'The gateway is not answering. Try again.', false]);
   answers['/api/assistants/open'] = { link };
   list({ opened_at: 'now' });
+  assert.equal(hidden('claude-code'), false);
   await press('assistants-go');
   await refresh();
-  assert.deepEqual([steps(), els['assistants-open'].href, els['assistants-msg'].textContent, focused], ['link', link, 'Waiting for you to press Allow…', 'assistants-open']);
+  const next = 'Not finished yet. In Claude, press Connect, then Allow on the page that opens.';
+  assert.deepEqual([steps(), els['assistants-open'].href, els['assistants-msg'].textContent, focused], ['link', link, next, 'assistants-open']);
+  assert.equal(els.title.textContent, 'Connect Claude');
+  assert.deepEqual([stages(), hidden('claude-code')], [['✓ Link ready', 'Not allowed yet'], true]);
+  await press('back'); // leaving does not cancel it
+  await refresh();
+  assert.deepEqual([els['assistants-note'].textContent, els['assistants-show'].textContent, els['assistants-what'].textContent], [next, 'Continue', '']);
+  await press('assistants-show');
+  assert.deepEqual([steps(), els['assistants-open'].href, hidden('assistants-step-open'), els['assistants-note'].textContent], ['link', link, false, '']);
+  els['assistants-open'].focus();
   for (const [cls, want] of [['computer', 'Studio'], ['address', 'https://gateway.test/c/']]) assert.deepEqual([...new Set(els['claude-web'].querySelectorAll('.a-' + cls).map((e) => e.textContent))], [want]);
   assert.equal(hidden('assistants-app'), true);
   list({ opened_at: 'now', ended: 'declined' });
@@ -563,7 +583,11 @@ test('Assistants: consent, link, connected, and Disconnect; a refresh changes no
   assert.deepEqual([hidden('assistants-links'), hidden('assistants-retry'), opened()], [false, true, 3]);
   list(undefined, 'c1');
   await refresh();
-  assert.deepEqual([steps(), els['assistants-line'].textContent, els['assistants-again'].textContent, hidden('assistants-item-claude'), hidden('assistants-item-grok')], ['on', '✓ Claude', 'Connect again', false, true]);
+  assert.deepEqual([steps(), els['assistants-after'].textContent, els['assistants-again'].textContent, hidden('assistants-item-claude'), hidden('assistants-item-grok')], ['on', '✓ Claude is connected.', 'Connect again', false, true]);
+  assert.equal(els.title.textContent, 'AI personal assistants');
+  await press('back');
+  assert.deepEqual([els['assistants-line'].textContent, els['assistants-show'].textContent, focused], ['✓ Claude', 'Show', 'assistants-show']);
+  await press('assistants-show');
   await press('assistants-again');
   assert.deepEqual([steps(), hidden('assistants-replaces')], ['ask', false]);
   list({ opened_at: 'now' }, 'c1');
@@ -571,15 +595,18 @@ test('Assistants: consent, link, connected, and Disconnect; a refresh changes no
   assert.equal(steps(), 'link', 'the old connection is no success');
   list({ assistant: 'claude', opened_at: 'now', ended: 'used' });
   await refresh();
+  assert.deepEqual([stages(), els['assistants-msg'].textContent], [['✓ Link ready', '✓ Allowed'], 'Not finished yet: waiting for Claude. Leave its page open.']);
   const now = Date.now;
   Date.now = () => now() + 61000;
   await refresh();
-  Date.now = now;
-  assert.equal(els['assistants-msg'].textContent, 'Claude did not finish, and the old connection has ended.');
+  assert.equal(els['assistants-msg'].textContent, 'You pressed Allow, but Claude did not finish, and the old connection has ended. Start again for a new link.');
   list(undefined, 'c1');
-  await press('assistants-show');
-  await press('assistants-show');
+  await toggle('assistants');
+  await toggle('assistants');
+  assert.deepEqual([steps(), hidden('assistants-retry')], ['link', false], 'Continue does not lead to what the list says');
+  await press('assistants-other');
   assert.equal(steps(), 'on', 'Disconnect is out of reach while a sign-in is open');
+  Date.now = now;
 
   let question = '';
   globalThis.confirm = (q) => { question = q; return true; };
@@ -610,7 +637,7 @@ test('Assistants: with more than one offered the person chooses first; each has 
   list();
   state.boot += '+';
   await refresh();
-  if (hidden('assistants-body')) await press('assistants-show');
+  if (hidden('assistants-body')) await toggle('assistants');
   assert.match(els['assistants-what'].textContent, /^Add Sheepdog to Claude\.ai or Claude Duet, Grok or Grok Bot, or Meta Muse\./);
   list(undefined, 'claude');
   await refresh();
@@ -638,12 +665,12 @@ test('Assistants: with more than one offered the person chooses first; each has 
   assert.deepEqual(last(), { assistant: 'grok' }, 'Start again connects another one');
   list(undefined, 'grok', 'claude');
   await refresh();
-  assert.deepEqual([steps(), els['assistants-line'].textContent, hidden('assistants-item-grok'), hidden('assistants-item-muse')], ['on', '✓ Claude, Grok', false, true]);
+  assert.deepEqual([steps(), els['assistants-after'].textContent, hidden('assistants-item-grok'), hidden('assistants-item-muse')], ['on', '✓ Grok is connected.', false, true]);
   await press('assistants-again');
   assert.equal(words(), 'Meta Muse', 'the last choice stays after it connected');
   list(undefined, 'grok', 'claude', 'muse');
-  await press('assistants-show');
-  await press('assistants-show');
+  await toggle('assistants');
+  await toggle('assistants');
   assert.equal(els['assistants-again'].textContent, 'Replace one');
   let question = '';
   globalThis.confirm = (q) => { question = q; return true; };
@@ -663,12 +690,12 @@ test('Assistants: ChatGPT gets an address to copy, Gemini a link that fills its 
   assert.match(flow.row().what, /^Add Sheepdog to ChatGPT or OpenAI Dots, or Gemini\./);
   for (const [id, app] of [['chatgpt', true], ['gemini', false]]) {
     state.request = { assistant: id, opened_at: id };
-    flow.reset();
+    flow.enter();
     els['assistants-is-' + id].dispatchEvent(new Event('change'));
     els['assistants-go'].dispatchEvent(new Event('click'));
     await settle();
     const shown = ['chatgpt', 'gemini'].filter((x) => el.querySelectorAll('.for-' + x).some((li) => !li.classes.has('hidden')));
-    assert.deepEqual([shown, !hidden('assistants-app'), els['assistants-msg'].textContent], [[id], app, 'Waiting for you to press Allow…']);
+    assert.deepEqual([shown, !hidden('assistants-app'), els['assistants-msg'].textContent], [[id], app, `Not finished yet. In ${id === 'gemini' ? 'Gemini, press Agree and continue' : 'ChatGPT, press Continue to Sheepdog'}, then Allow on the page that opens.`]);
     state.connections = [{ id: id + '1', assistant: id, since: '2026-12-23T10:42:00Z' }];
     await flow.load();
     const left = () => /press Connect once more/.test(els['assistants-after'].textContent);
@@ -681,6 +708,153 @@ test('Assistants: ChatGPT gets an address to copy, Gemini a link that fills its 
     state.connections = [];
     await flow.load();
   }
+  Object.assign(els, saved);
+});
+
+// waiting opens the flow, chooses id and presses Continue; the daemon then has its sign-in, and these connections.
+const conn = (id, assistant) => ({ id, assistant, since: '2026-12-22T10:42:00Z' });
+const daemon = (request, ...connections) => { answers['/api/assistants'] = { computer: 'Studio', host: 'g.test', offers: ['claude', 'grok', 'gemini'], request, connections }; };
+const waiting = async (id, ...connections) => {
+  answers['/api/assistants/open'] = { link: 'https://g.test/start/k/one' };
+  daemon(undefined, ...connections);
+  await refresh();
+  if (!els.main.classes.has('one')) await press('assistants-show');
+  if (!hidden('assistants-on')) await press('assistants-again');
+  els['assistants-is-' + id].dispatchEvent(new Event('change'));
+  daemon({ assistant: id, opened_at: new Date().toISOString() }, ...connections);
+  await press('assistants-go');
+  assert.equal(els.title.textContent, 'Connect ' + { claude: 'Claude', gemini: 'Gemini' }[id]);
+};
+
+test('Assistants: one that expires while the list shows is still there behind Continue, with Start again', async () => {
+  if (els.main.classes.has('one')) await press('back');
+  state.boot += '+';
+  await waiting('claude', conn('g1', 'grok'));
+  await press('back');
+  const now = Date.now;
+  Date.now = () => now() + 16 * 60000;
+  await refresh();
+  assert.deepEqual([els['assistants-show'].textContent, /^Not finished: /.test(els['assistants-note'].textContent)], ['Continue', true]);
+  await press('assistants-show');
+  assert.deepEqual([els.title.textContent, hidden('assistants-link'), hidden('assistants-retry'), /^Not finished: /.test(els['assistants-msg'].textContent)], ['Connect Claude', false, false, true]);
+  await press('assistants-other');
+  Date.now = now;
+  daemon();
+  await refresh();
+  await press('back');
+});
+
+test('Assistants: Gemini\'s last step is not lost when it connects while the list shows', async () => {
+  await waiting('gemini');
+  await press('back');
+  daemon(undefined, conn('m1', 'gemini'));
+  await refresh();
+  const left = 'One step is left. Back in Gemini, on “Save your custom app”, press Connect once more.';
+  assert.deepEqual([els['assistants-line'].textContent, els['assistants-note'].textContent], ['✓ Gemini', left]);
+  await press('assistants-show');
+  assert.equal(els['assistants-after'].textContent, '✓ Gemini is connected. ' + left);
+  await press('back');
+  await press('assistants-show');
+  assert.equal(els['assistants-after'].textContent, '', 'it is said once');
+  await press('back');
+});
+
+test('Assistants: a damaged list says what to run in the open flow too', async () => {
+  answers['/api/assistants'] = { http: 503, code: 'files_damaged' };
+  state.boot += '+';
+  await refresh();
+  await press('assistants-show');
+  assert.deepEqual(['bad', 'note', 'code'].map((x) => els['assistants-' + x].textContent), ['✗ The list cannot be read.', 'On the computer, run:', 'sheepdog doctor']);
+  await press('back');
+});
+
+test('a first visit has a way back to a sign-in that waits, and All settings works in Phone while Start saves', async () => {
+  const saved = { phone: state.phone, service: state.service, voice: state.voice };
+  answers['/api/devices'] = { devices: [] };
+  daemon();
+  Object.assign(state, { boot: state.boot + '+', phone: { enabled: false, addresses: [] }, service: { supported: true }, voice: { provider: 'gemini', setup_needed: true } });
+  await refresh();
+  assert.equal(hidden('rows'), true);
+  const link = async () => { past.push({ hash: '#assistants', state: null }); window.dispatchEvent(new Event('popstate')); await settle(); };
+  await link();
+  await press('back');
+  assert.equal(focused, 'title', 'the focus is on a button that nobody sees');
+  await link();
+  await waiting('claude');
+  await press('back');
+  await refresh();
+  assert.deepEqual([hidden('rows'), els['assistants-show'].textContent, focused], [false, 'Continue', 'assistants-show']);
+
+  state.phone = { enabled: true, addresses: [] };
+  await refresh();
+  let answer;
+  answers['/api/setup/keys'] = new Promise((done) => { answer = done; });
+  await press('save-models');
+  await press('phone-show');
+  assert.equal(els.back.disabled, false);
+  await press('back');
+  assert.equal(els.main.classes.has('one'), false);
+  answer({ error: 'Nothing was saved.' });
+  await settle();
+  Object.assign(state, saved, { boot: state.boot + '+' });
+  daemon();
+  await refresh();
+});
+
+test('an open flow hides the offer of an update, not one that runs and will load the page anew', async () => {
+  const { bannerModel } = await import('../static/update-banner.js');
+  const [, only] = /body:has\(> \.one\) \.update-banner(.*) \{ display: none; \}/.exec(read('./style.css'));
+  const away = [...only.matchAll(/\[data-key\^="([^"]*)"\]/g)].map((m) => m[1]);
+  const hides = (u) => !away.length || away.some((x) => bannerModel(u).key.startsWith(x));
+  assert.deepEqual([{ available: true, latest: 'v2' }, { restart_pending: true, restart_to: 'v2' }, { state: 'installing', latest: 'v2' }, { state: 'failed', latest: 'v2' }].map(hides), [true, true, false, false]);
+});
+
+test('Assistants: every one of them keeps its safety texts', async () => {
+  const { mountAssistants } = await import('../static/assistants.js');
+  const saved = { ...els };
+  for (const [id, name, address] of [['claude', 'Claude', true], ['chatgpt', 'ChatGPT', false], ['grok', 'Grok', false], ['gemini', 'Gemini', true], ['muse', 'Meta Muse', false]]) {
+    const el = new El('div'), state = { computer: 'Studio', host: 'g.test', offers: [id], connections: [] };
+    const flow = mountAssistants(el, { fetch: async (path) => ({ status: 200, json: async () => (path.endsWith('/open') ? { link: 'https://g.test/start/k/two' } : state) }) });
+    await flow.load();
+    state.request = { assistant: id, opened_at: 'now' };
+    await press('assistants-go');
+    assert.deepEqual([hidden('assistants-link'), hidden('assistants-links'), hidden('assistants-step-open')], [false, false, false]);
+    const said = (cls) => [...new Set(el.querySelectorAll('.a-' + cls).map((e) => e.textContent))].join();
+    const text = el.html.replaceAll('<span class="a-name"></span>', said('name')).replaceAll('<b class="a-computer"></b>', said('computer')).replaceAll('<b class="a-address"></b>', said('address')).replace(/<\/?b>/g, '');
+    assert.ok(text.includes('Only for you: whoever opens it can connect their own ' + name + '.'), id + ': only for you');
+    assert.ok(el.querySelectorAll('.for-' + id).every((li) => !li.classes.has('hidden')), id + ': a step is hidden');
+    const steps = [...text.matchAll(new RegExp('<li class="for-' + id + '">(.*)</li>', 'g'))].map((m) => m[1]);
+    assert.ok(steps.some((s) => s === 'Check that the page names Studio, then press Allow.'), id + ': the computer name');
+    // A link fills the form of these two. In the others the person pastes the address that our own page shows.
+    assert.equal(steps.some((s) => s.includes('address begins with https://g.test/c/')), address, id + ': the address');
+  }
+  Object.assign(els, saved);
+});
+
+test('Assistants: a reload goes on where the sign-in stands, also after its 15 minutes; Disconnect stays in reach', async () => {
+  const { mountAssistants } = await import('../static/assistants.js');
+  const saved = { ...els };
+  const look = async (request, ...connections) => {
+    const flow = mountAssistants(new El('div'), { fetch: async () => ({ status: 200, json: async () => ({ computer: 'Studio', host: 'g.test', offers: ['claude', 'grok'], request, connections }) }) });
+    await flow.load();
+    const listed = flow.row().waits; // what the list says, before anybody opens it
+    flow.enter();
+    await settle();
+    return { flow, listed, step: ['ask', 'link', 'on'].find((s) => !hidden('assistants-' + s)), stages: ['link', 'allow'].map((s) => els['assistants-stage-' + s].textContent), msg: els['assistants-msg'].textContent, steps: !hidden('assistants-links'), link: !hidden('assistants-step-open'), renew: !hidden('assistants-retry') };
+  };
+  const ago = (min, more) => ({ assistant: 'grok', opened_at: new Date(Date.now() - min * 60000).toISOString(), ...more });
+  const old = { id: 'c1', assistant: 'claude', since: '2026-12-22T10:42:00Z' };
+  const part = ({ flow, ...rest }) => rest;
+  const waits = await look(ago(1));
+  assert.deepEqual(part(waits), { listed: 'Grok', step: 'link', stages: ['✓ Link ready', 'Not allowed yet'], msg: 'Not finished yet. In Grok, press Add MCP, then Allow on the page that opens.', steps: true, link: false, renew: true });
+  assert.deepEqual([waits.flow.row().waits, waits.flow.row().note], ['Grok', waits.msg]);
+  await press('assistants-other');
+  assert.deepEqual([hidden('assistants-ask'), waits.flow.row().waits, focused], [false, '', 'assistants-is-claude']);
+  assert.deepEqual(part(await look(ago(16))), { listed: 'Grok', step: 'link', stages: ['Link ended', 'Not allowed yet'], msg: 'Not finished: you did not get to Allow, and the link is too old. Start again for a new one.', steps: false, link: false, renew: true });
+  assert.deepEqual((await look(ago(2, { ended: 'used' }))).stages, ['✓ Link ready', '✓ Allowed']);
+  assert.equal((await look(ago(2, { ended: 'declined' }))).step, 'ask');
+  assert.equal((await look(ago(1), old)).step, 'link');
+  assert.equal((await look(ago(16), old)).step, 'on', 'Disconnect is out of reach');
   Object.assign(els, saved);
 });
 
@@ -712,6 +886,19 @@ test('Assistants: another page may show the same steps, with its own fetch', asy
   ], 'the cards, in the order and words of README.md');
   assert.deepEqual(Object.keys(mine.on).filter((t) => t.startsWith('animation')), ['animationstart', 'animationend'], 'closing and opening the row plays it again');
   Object.assign(els, saved);
+});
+
+test('a reload lands in the flow its address names', async () => {
+  past.push({ hash: '#assistants', state: { flow: true } });
+  answers['/api/assistants'] = { http: 503, code: 'off' };
+  els['cc-box'].open = false;
+  let late;
+  answers['/api/setup/state'] = new Promise((done) => { late = done; });
+  await import('./setup.js?again'); // the page's script anew, on the same elements
+  late(state);
+  await settle();
+  answers['/api/setup/state'] = state;
+  assert.deepEqual([page(), hidden('assistants-body'), els['cc-box'].open], [['back', 'assistants', 'Claude Code'], false, true]);
 });
 
 test('Assistants: a first visit shows the rows once one is connected, and Revoke points to it', async () => {

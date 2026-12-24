@@ -224,7 +224,8 @@ struct PairingFlowView: View {
                         primary: "Pair", secondary: "Cancel")
         case let .paired(name):
             return Copy(art: .mascot("MascotCelebrating"), title: "Paired with \(name)",
-                        message: "The connection is encrypted and checked against your computer's key. Tap the capsule to talk.",
+                        message: "The connection is encrypted and checked against your computer's key. "
+                            + (model.noVoice ? "Answer your agents' questions by tapping them." : "Tap the capsule to talk."),
                         primary: "Done", secondary: nil)
         case let .problem(problem):
             return Copy(art: problem == .pinMismatch ? .symbol("exclamationmark.shield") : .mascot("MascotAlert"),

@@ -286,6 +286,8 @@ type PendingAction struct {
 	// Command is the command an answer_prompt action is about, when the
 	// prompt shows one (Codex's "$ git diff --stat" line).
 	Command string `json:"command,omitempty"`
+	// Unread: the prompt does not say what it approves (herdr.Prompt.Unread).
+	Unread bool `json:"unread,omitempty"`
 	// Options are the choices on screen for an answer_prompt action.
 	Options []Option `json:"options,omitempty"`
 	// YesKeys / NoKeys are the keystrokes for a plain yes / no.

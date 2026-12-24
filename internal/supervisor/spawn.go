@@ -193,6 +193,9 @@ func (s *Supervisor) startAgent(ctx context.Context, req spawnStart) (started, e
 	} else {
 		dir, reason, err = resolveSpawnDir(req.Dir, s.spawnDirs(snap), s.cfg.ProjectRoots)
 		if err != nil {
+			if req.Via == "user" {
+				err = s.userDirError(reason, req.Dir, err)
+			}
 			return refuse(reason, err)
 		}
 		if req.NewSpace {
@@ -641,12 +644,7 @@ func (s *Supervisor) spawnDirsIn(snap herdr.Snapshot, access *fsaccess.Set) []sp
 // punctuation aside) when exactly one does. Otherwise the error lists
 // the candidates, for the orchestrator to ask the user.
 func resolveSpawnDir(want string, dirs []spawnDir, roots []string) (spawnDir, string, error) {
-	want = strings.TrimSpace(want)
-	if strings.HasPrefix(want, "~") {
-		if home, err := os.UserHomeDir(); err == nil {
-			want = filepath.Join(home, strings.TrimPrefix(want, "~"))
-		}
-	}
+	want = expandHome(want)
 	if filepath.IsAbs(want) {
 		path := herdr.RealDir(want)
 		if path == "" {
@@ -667,7 +665,7 @@ func resolveSpawnDir(want string, dirs []spawnDir, roots []string) (spawnDir, st
 			}
 		}
 		if !allowed {
-			return spawnDir{}, "outside project roots", fmt.Errorf("%w: %s is outside the project directories (supervisor.project_roots); the projects are %s", brain.ErrNotPermitted, want, dirNames(dirs))
+			return spawnDir{}, reasonOutsideRoots, fmt.Errorf("%w: %s is outside the project directories (supervisor.project_roots); the projects are %s", brain.ErrNotPermitted, want, dirNames(dirs))
 		}
 		return spawnDir{Name: filepath.Base(path), Path: path}, "", nil
 	}
@@ -700,6 +698,39 @@ func resolveSpawnDir(want string, dirs []spawnDir, roots []string) (spawnDir, st
 		}
 		return spawnDir{}, "ambiguous dir", fmt.Errorf("%q matches several directories: %s; ask the user which one", want, strings.Join(paths, ", "))
 	}
+}
+
+// reasonOutsideRoots is resolveSpawnDir's refusal of a real folder that is
+// neither inside a project root nor open in herdr.
+const reasonOutsideRoots = "outside project roots"
+
+// userDirError words that refusal for the person who picked the folder
+// (UserNewAgent, NewSpace); resolveSpawnDir's own words are the
+// orchestrator's. The rule is the same for both, because the daemon cannot
+// tell a typed folder from one an assistant's plan or a program on this
+// computer sent. What the person can do at once is open the folder in herdr,
+// which the rule allows.
+func (s *Supervisor) userDirError(reason, dir string, err error) error {
+	if reason != reasonOutsideRoots {
+		return err
+	}
+	dir = expandHome(dir)
+	how := "Open it in herdr, then try again."
+	if s.cfg.OpenFolder != "" {
+		how = "To use it, run this in a terminal on your computer, then try again: " + s.cfg.OpenFolder + " '" + strings.ReplaceAll(dir, "'", `'\''`) + "'"
+	}
+	return fmt.Errorf("%w: Sheepdog starts agents only inside your project folders or in a folder that is open in herdr, and %s is neither. %s", brain.ErrNotPermitted, dir, how)
+}
+
+// expandHome trims dir and turns a leading ~ into the home folder.
+func expandHome(dir string) string {
+	dir = strings.TrimSpace(dir)
+	if rest, ok := strings.CutPrefix(dir, "~"); ok {
+		if home, err := os.UserHomeDir(); err == nil {
+			return filepath.Join(home, rest)
+		}
+	}
+	return dir
 }
 
 // dirNames lists the candidates' names for an error the orchestrator reads.

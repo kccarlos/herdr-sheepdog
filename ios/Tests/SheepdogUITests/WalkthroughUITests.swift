@@ -67,11 +67,11 @@ final class WalkthroughUITests: UITestCase {
         XCTAssertTrue(waitForMenuItem(app, menu: "voice.menu", item: "chip.connection", label: "Connection: Connected", timeout: 15))
         shot(app, "15-voicebar-not-connected")
 
-        // 4. Connect. The daemon runs without a voice session and says so
-        //    rather than pretending to listen.
-        tapWhenReady(app.buttons["controls.orb"], "Connect")
-        XCTAssertTrue(app.staticTexts["Voice is off on the daemon"].waitForExistence(timeout: 15), "the orb must be honest about --voice=off")
-        shot(app, "16-voicebar-connected-voice-off")
+        // 4. The daemon runs without a voice: the bar says what works and the
+        //    orb offers no talking.
+        XCTAssertTrue(app.staticTexts["No voice · answer by tapping"].waitForExistence(timeout: 15), "the bar must be honest about --voice=off")
+        XCTAssertFalse(app.buttons["controls.orb"].isEnabled, "nothing to connect to")
+        shot(app, "16-voicebar-voice-off")
         XCTAssertTrue(app.staticTexts["No agents yet — start one in herdr."].waitForExistence(timeout: 10), "connected, with no agents")
 
         // The chip's own sheet: address, round trip, daemon/voice info,

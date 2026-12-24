@@ -25,7 +25,8 @@ func printPairUsage(w io.Writer) {
 	fprintln(w, "usage: sheepdog pair [flags]")
 	fprintln(w, "")
 	fprintln(w, "Asks the running daemon for a new pairing code and prints it as a QR code. Scan it")
-	fprintln(w, "in the iOS app, or with any phone's camera to use sheepdog in the browser. The code")
+	fprintln(w, "in the Sheepdog app, or point any phone's camera at it to use sheepdog in the browser")
+	fprintln(w, "or to get the app; the phone asks which. The code")
 	fprintln(w, "works once and expires after 10 minutes; showing a new one (here or on the setup")
 	fprintln(w, "page) replaces it. It holds the computer's addresses, its certificate's")
 	fprintln(w, "fingerprint and the one-time code.")
@@ -33,11 +34,12 @@ func printPairUsage(w io.Writer) {
 	fprintln(w, "While phone access is off, no phone can reach sheepdog: in a terminal, pair asks")
 	fprintln(w, "whether to turn it on (Enter means no), restarts the daemon and shows the code.")
 	fprintln(w, "")
-	fprintln(w, "In a terminal it asks whether the phone uses the app or its browser. The browser on")
-	fprintln(w, "this computer needs no phone access: choose it, or use --browser here.")
+	fprintln(w, "When a phone can come in by Wi-Fi and by Tailscale, it asks in a terminal which")
+	fprintln(w, "address a browser opens (the app tries them all). The browser on this computer needs")
+	fprintln(w, "no phone access: choose it, or use --browser here.")
 	fprintln(w, "")
 	fprintln(w, "flags:")
-	fprintln(w, "  --browser WAY     for a phone's browser, without the question: lan (the same Wi-Fi)")
+	fprintln(w, "  --browser WAY     the address a browser opens, without the question: lan (the same Wi-Fi)")
 	fprintln(w, "                    or tailscale (at home and away); here is this computer's browser")
 	fprintln(w, "  --config PATH     config file (default ~/.config/sheepdog/config.toml)")
 	fprintln(w, "  --env-file PATH   env file (default ./.env, else ~/.config/sheepdog/.env, as serve)")
@@ -126,9 +128,9 @@ func runPairWith(ctx context.Context, args []string, in *prompter, stdout, stder
 		}
 	}
 	// A script, a pipe or the plugin's small window (--compact) is not asked.
-	asked := len(p.Via) > 0 && p.Link != "" && *via == "" && !*compact && in.tty != nil && stdoutIsTerminal(stdout)
-	if asked {
-		if *via, err = askPhoneUse(in, p.Via); err != nil {
+	person := len(p.Via) > 0 && p.Link != "" && *via == "" && !*compact && in.tty != nil && stdoutIsTerminal(stdout)
+	if person && len(p.Via) > 1 {
+		if *via, err = askAddress(in); err != nil {
 			fprintf(stderr, "sheepdog pair: %v\n", err)
 			return 1
 		}
@@ -165,14 +167,11 @@ func runPairWith(ctx context.Context, args []string, in *prompter, stdout, stder
 	if p.Expires != nil {
 		expires = p.Expires.Local().Format("15:04")
 	}
-	if *via != "" {
-		printPairBrowser(stdout, code, *via, expires, p)
-	} else if *compact {
-		return printPairCompact(stdout, code, p.Addresses, expires)
-	} else {
-		printPairApp(stdout, code, expires, p.Addresses, tty)
+	if *compact {
+		return printPairCompact(stdout, code, p, expires)
 	}
-	if asked && p.Expires != nil {
+	printPair(stdout, code, expires, p, tty)
+	if person && p.Expires != nil {
 		waitForPhone(ctx, base, p.CodeID, *p.Expires, stdout)
 	}
 	return 0
@@ -210,35 +209,11 @@ func pairThisComputer(ctx context.Context, base, dataDir string, stdout, stderr 
 	return 0
 }
 
-// askPhoneUse asks what the code is for: "" is the Sheepdog app, else the way
-// (--browser) the phone's browser comes in, of those this computer has.
-func askPhoneUse(in *prompter, ways []string) (string, error) {
-	where := map[string]string{pair.KindLAN: "on the same Wi-Fi", pair.KindTailscale: "anywhere, with Tailscale"}
-	ids, labels := []string{"app"}, []string{"Sheepdog app      iPhone and iPad"}
-	for _, w := range ways {
-		ids, labels = append(ids, w), append(labels, "Phone's browser   "+where[w])
-	}
-	if !slices.Contains(ways, pair.KindTailscale) {
-		fprintln(in.out, "Away from home too? Put Tailscale on this computer and the phone first: https://tailscale.com/download")
-	}
-	use, err := in.chooseDef("What will you use on the phone", ids, labels, "app")
-	if use == "app" {
-		use = ""
-	}
-	return use, err
-}
-
-// printPairBrowser is the code for a phone's browser, with the certificate
-// warning said before the phone shows it.
-func printPairBrowser(w io.Writer, code, via, expires string, p pairResponse) {
-	fprintln(w, "Point the phone's camera at this code.")
-	if !p.Trusted {
-		fprintln(w, "The browser warns you. That is expected.\n  Chrome: Advanced, then Proceed.\n  Safari: Show Details, then visit this website, then Visit Website.\n  Firefox: Advanced, then Accept the Risk and Continue.")
-	}
-	fprintln(w, "On an iPhone or iPad, then tap Use in this browser.")
-	_, _ = io.WriteString(w, code)
-	where := map[string]string{pair.KindLAN: "only while the phone is on this Wi-Fi", pair.KindTailscale: "at home and away, with Tailscale on the phone too"}
-	fprintf(w, "Opens %s, %s.\nWorks once, until %s.\n", p.Opens, where[via], expires)
+// askAddress asks which address the code opens in a phone's browser, which stays
+// there. The app gets every address, so it does not matter to the app.
+func askAddress(in *prompter) (string, error) {
+	return in.chooseDef("Where will the phone's browser use sheepdog (the app works with both)", []string{pair.KindLAN, pair.KindTailscale},
+		[]string{"On this Wi-Fi", "Anywhere: the phone needs the Tailscale app, switched on"}, pair.KindLAN)
 }
 
 var pairPoll = time.Second // how often waitForPhone looks
@@ -265,22 +240,35 @@ func waitForPhone(ctx context.Context, base, code string, until time.Time, w io.
 	}
 }
 
-// printPairApp is the code for the app, which any phone's camera opens too.
-func printPairApp(stdout io.Writer, code, expires string, addrs []pair.Address, tty bool) {
-	fprintln(stdout, "Scan this in the Sheepdog app, or with your phone's camera:")
-	fprintln(stdout, "")
-	_, _ = io.WriteString(stdout, code)
-	fprintln(stdout, "")
+// printPair is the one code for the app's scanner and for any phone's camera,
+// with the browser's certificate warning said before the phone shows it.
+func printPair(w io.Writer, code, expires string, p pairResponse, tty bool) {
+	fprintln(w, "Have the Sheepdog app? Scan the code there. If not, point the phone's camera at it:\nthe page it opens works in the browser, and on an iPhone or iPad also gets you the app.")
+	if !p.Trusted {
+		fprintln(w, "The browser (not the app) warns you first. That is expected: the certificate is sheepdog's own.\n  Safari: Show Details, then visit this website, then Visit Website.\n  Chrome: Advanced, then Proceed.\n  Firefox: Advanced, then Accept the Risk and Continue.")
+	}
+	fprintln(w, "")
+	_, _ = io.WriteString(w, code)
+	fprintln(w, "")
 	if !tty {
-		fprintln(stdout, "Does not scan? Try --invert (for a light background).")
-		fprintln(stdout, "")
+		fprintln(w, "Does not scan? Try --invert (for a light background).")
+		fprintln(w, "")
 	}
-	fprintln(stdout, pair.Explain(addrs))
-	fprintln(stdout, "The code holds these addresses (the app keeps the first that answers):")
-	for _, a := range addrs {
-		fprintf(stdout, "  %-10s %s\n", a.Kind, pair.HostPort(a.URL))
+	where := "" // an address of web.advertise: only its owner knows
+	if p.Trusted || p.Opens == pair.Front(p.Addresses, pair.KindTailscale) {
+		where = ", at home and away: the phone needs the Tailscale app, switched on"
+	} else if slices.ContainsFunc(p.Addresses, func(a pair.Address) bool { return a.Kind == pair.KindLAN && pair.HostPort(a.URL) == p.Opens }) {
+		where = ", only while the phone is on this Wi-Fi"
 	}
-	fprintf(stdout, "It works once and expires at %s. Every device already paired is told when a new one pairs.\n", expires)
+	fprintf(w, "The browser opens %s%s.\n", p.Opens, where)
+	fprintln(w, "The app keeps the first of these that answers:")
+	for _, a := range p.Addresses {
+		fprintf(w, "  %-10s %s\n", a.Kind, pair.HostPort(a.URL))
+	}
+	if pair.Front(p.Addresses, pair.KindTailscale) == "" {
+		fprintln(w, "Away from home too? Put Tailscale on this computer and the phone, then pair again: https://tailscale.com/download")
+	}
+	fprintf(w, "The code works once, until %s. Every device already paired is told when a new one pairs.\n", expires)
 }
 
 // phoneOffCommand turns phone access off again, for the files pair was given.
@@ -417,15 +405,20 @@ var stdoutIsTerminal = func(w io.Writer) bool {
 	return ok && isTerminal(f)
 }
 
-// printPairCompact is the code with a one-line title and
-// the addresses, one per line.
-func printPairCompact(w io.Writer, code string, addrs []pair.Address, expires string) int {
-	fprintln(w, "Scan in the Sheepdog app or with your phone's camera:")
+// printPairCompact is the code with a one-line title and the addresses.
+func printPairCompact(w io.Writer, code string, p pairResponse, expires string) int {
+	fprintln(w, "Have the Sheepdog app? Scan it there. If not, use the phone's camera:")
 	_, _ = io.WriteString(w, code)
-	fprintln(w, wrapText(pair.Explain(addrs), 68))
-	for _, a := range addrs {
-		fprintln(w, pair.HostPort(a.URL))
+	explain := pair.Explain(p.Addresses)
+	if p.Opens == pair.Front(p.Addresses, pair.KindLAN) && pair.Front(p.Addresses, pair.KindTailscale) != "" {
+		explain = "The browser uses this Wi-Fi. Away from home too: run sheepdog pair --browser tailscale; the phone needs the Tailscale app, switched on."
 	}
+	fprintln(w, wrapText(explain, 68))
+	var hosts []string
+	for _, a := range p.Addresses {
+		hosts = append(hosts, pair.HostPort(a.URL))
+	}
+	fprintln(w, wrapText(strings.Join(hosts, " "), 68)) // a line each does not fit the plugin's popup
 	fprintf(w, "Works once, until %s.\n", expires)
 	return 0
 }

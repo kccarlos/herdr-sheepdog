@@ -240,6 +240,11 @@ func (s *Server) pairing(fresh bool, via string) PairResponse {
 			resp.Via = append(resp.Via, v)
 		}
 	}
+	// Without a choice the Wi-Fi: with iOS's Connectivity Assist on, Safari shows a blank
+	// page, not the certificate warning, for our own certificate at a Tailscale address.
+	if via == "" && pair.Front(addrs, pair.KindLAN) != "" {
+		via = pair.KindLAN
+	}
 	front := pair.Front(addrs, via)
 	if via != "" && front == "" {
 		resp.Error = "this computer has no such address: join the Wi-Fi, or start Tailscale, then try again"

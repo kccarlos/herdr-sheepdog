@@ -15,8 +15,8 @@ computer:
 Set up Sheepdog on this computer for me: https://sheepdog.top/docs/agent-setup.md
 ```
 
-It installs Sheepdog, asks you a few questions and has you type each API key in
-your own terminal, so it never sees them ([what it follows](agent-setup.md)).
+It installs Sheepdog and asks you a few questions. If you want a voice, you type
+each API key in your own terminal, so it never sees them ([what it follows](agent-setup.md)).
 If herdr is missing, it offers to install it too.
 
 ## First: herdr
@@ -146,8 +146,9 @@ Then run `sheepdog setup`.
 sheepdog setup --terminal
 ```
 
-It asks for [the models](models.md) and keys (typed without echo and checked),
-then offers phone access and the login service. For scripts:
+It asks for a starting point: Enter keeps **No voice for now**, which needs no
+key. The other choices ask for their [models](models.md) and keys (typed without
+echo and checked). Then it offers phone access and the login service. For scripts:
 [`sheepdog init --non-interactive`](commands.md#flags-of-sheepdog-init).
 
 The voice and setup pages open only on the server itself, so forward the port

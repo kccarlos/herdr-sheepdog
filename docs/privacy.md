@@ -191,6 +191,9 @@ sends nothing.
 The web app's notifications are made by your browser from the open page. They use
 no push service and no relay.
 
+The web app opens the camera only when you press **Scan the code**, to read the
+pairing code. The pictures stay in the page: none is sent or kept.
+
 ## AI personal assistants
 
 An AI personal assistant, such as Claude Duet, reaches your

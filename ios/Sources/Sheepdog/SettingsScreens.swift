@@ -259,8 +259,11 @@ struct VoiceSettingsView: View {
     @State private var keepListening = true
 
     /// Why Mic Mode cannot open now (iOS shows it empty without the microphone).
-    static func micOffNote(voiceOn: Bool) -> String {
-        voiceOn ? "Turn the microphone on (or allow it) to change it: iOS offers Mic Mode only while the microphone runs."
+    static func micOffNote(voiceOn: Bool, noVoice: Bool = false, canAddVoice: Bool = false) -> String {
+        if noVoice {
+            return "This computer has no voice." + (canAddVoice ? " To add one, open the setup page or run `sheepdog setup` on it." : "")
+        }
+        return voiceOn ? "Turn the microphone on (or allow it) to change it: iOS offers Mic Mode only while the microphone runs."
             : "Start the voice to change it: iOS offers Mic Mode only while the microphone is on. Then come back here, or use Control Center ▸ Mic Mode."
     }
 
@@ -293,7 +296,7 @@ struct VoiceSettingsView: View {
                         // off: say what to do instead of opening it.
                         VStack(alignment: .leading, spacing: 4) {
                             microphoneModeRow(chevron: false)
-                            Text(Self.micOffNote(voiceOn: model.voice.wantsConnection))
+                            Text(LocalizedStringKey(Self.micOffNote(voiceOn: model.voice.wantsConnection, noVoice: model.showsNoVoice, canAddVoice: model.voiceNotChosen)))
                                 .font(.footnote)
                                 .foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -320,9 +323,11 @@ struct VoiceSettingsView: View {
             } footer: {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(model.voice.microphoneMode.advice + (model.voice.preferredMicrophoneMode != model.voice.microphoneMode ? " (Chosen: \(model.voice.preferredMicrophoneMode.label) — it applies while the microphone is running.)" : ""))
-                    Text(model.voice.talkMode == .holdToTalk
-                        ? "Hold to talk is on: hold the orb while you speak, let go to send. Nothing is sent otherwise."
-                        : "Off: just talk. \(model.voiceName) listens all the time and ignores the room; the mic button only mutes.")
+                    if !model.showsNoVoice {
+                        Text(model.voice.talkMode == .holdToTalk
+                            ? "Hold to talk is on: hold the orb while you speak, let go to send. Nothing is sent otherwise."
+                            : "Off: just talk. \(model.voiceName) listens all the time and ignores the room; the mic button only mutes.")
+                    }
                 }
             }
 

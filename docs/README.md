@@ -11,7 +11,7 @@
 | Page | Read it to |
 |---|---|
 | [Front page](https://sheepdog.top/) | See what Sheepdog does |
-| [quick-start.md](quick-start.md) | Check which agents work, and go from nothing to your first spoken answer |
+| [quick-start.md](quick-start.md) | Check which agents work, and go from nothing to your first answer, by click or by voice |
 | [how-it-works.md](how-it-works.md) | Learn who does what: you, Sheepdog, your projects and their agents |
 | [agent-setup.md](agent-setup.md) | Let your coding agent set Sheepdog up (the page the agent follows; also `sheepdog agent-guide`) |
 | [install.md](install.md) | Install another way, update, or uninstall |

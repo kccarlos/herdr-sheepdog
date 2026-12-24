@@ -59,7 +59,7 @@ label.check input { margin-top: .3rem; }
 .pair > div { flex: 1 1 14rem; } .pair > .code { flex: 0 1 220px; }
 #ways .preset { margin: .3rem 0; }
 .steps { padding-left: 1.4rem; margin: .8rem 0; } .steps li { font-weight: 600; margin: .5rem 0; } .steps span { display: block; font-weight: 400; font-size: .9em; color: var(--muted); }
-#phone-connected:not(:empty) { padding: 2rem 1rem; border-radius: var(--radius); background: var(--ok-bg); font-weight: 600; text-align: center; overflow-wrap: anywhere; }
+#phone-connected:not(:empty), #assistants-after:not(:empty) { padding: 2rem 1rem; border-radius: var(--radius); background: var(--ok-bg); font-weight: 600; text-align: center; overflow-wrap: anywhere; }
 #tsnet-box { border: 1px solid var(--line); border-radius: var(--radius); padding: .6rem .8rem; margin: 0 0 .8rem; } #tsnet-title { font-weight: 600; }
 .error { color: var(--danger); background: var(--danger-bg); border: 1px solid var(--danger-line); border-radius: 6px; padding: .5rem .7rem; margin: 0; }
 @media (max-width: 480px) {
@@ -138,11 +138,19 @@ p:empty, code:empty { display: none; }
 @container (max-width: 17rem) { .srow .say { flex-basis: 100%; } }
 @media (max-width: 480px) { a.button.big { display: block; text-align: center; } }
 
+/* An open flow has the page for itself (setup.js, go): the title is its name, and All settings the way back. */
+#back { align-self: flex-start; margin: .4rem 0 -1.3rem; min-height: 2.75rem; } #back:disabled { opacity: .55; }
+.one #talk-box, .one #form-first, .one .srow:not(.on), .one .srow h3, .one .srow > [id$=-show] { display: none; }
+.one .srow { border: 0; } .one .srow .body { border: 0; margin: 0; padding: 0; }
+body:has(> .one) .update-banner:is([data-key^="available:"], [data-key^="restart:"]) { display: none; } /* not one that runs: it reloads the page */
+.srow button { scroll-margin: 5rem 0 2rem; } /* the page's head stays on top */
+
 /* The Assistants part, in step with the gateway's pages (gateway/src/look.ts). */
 /* One value for the whole setup page: its buttons get the pill of the website and the web app. */
 button, a.button { border-radius: var(--radius-pill); }
 #assistants-body { display: flex; flex-direction: column; gap: 1.25rem; }
 #assistants-body button, #assistants-body a.button { min-height: 2.75rem; padding: .5rem 1.1rem; font-weight: 500; }
+#assistants-body button.link { padding: 0; } #assistants-links > p { margin-bottom: .8rem; }
 #assistants-body .wide { width: 100%; margin-top: .5rem; font-weight: 600; }
 #assistants-body details { margin: 0; } #cc-box > summary { color: var(--fg); font: 600 1.15rem/1.4 var(--font-display); } #cc-box > summary b { font-weight: 600; } #cc-box .guide { margin-top: .9rem; }
 #claude-web:not(.hidden) + #claude-code { border-top: 1px solid var(--line); padding-top: 1rem; }
@@ -154,5 +162,12 @@ button, a.button { border-radius: var(--radius-pill); }
 .guide li { position: relative; padding: 0 0 1rem 2.6rem; counter-increment: n; }
 .guide li::before { content: counter(n); position: absolute; left: 0; top: -.1rem; width: 1.75rem; height: 1.75rem; border-radius: 50%; background: var(--code); font-weight: 600; font-size: .9em; line-height: 1.75rem; text-align: center; }
 .guide .copy, #assistants-on .copy, #claude-code .copy { padding: .45rem .45rem .45rem .9rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); }
-#row-assistants, .pick { scroll-margin-top: 4rem; } /* the page's head stays on top */
+#assistants-on > p { margin: .9rem 0 .6rem; } #assistants-on > p:first-child, #assistants-after:empty + p { margin-top: 0; }
+/* How far the sign-in is, apart from the steps above it. A stage turns green when the daemon says so. */
+.srow .body .stages { list-style: none; display: flex; flex-wrap: wrap; gap: .4rem; margin: 0 0 .6rem; padding: 0; font-size: .9em; }
+#assistants-links:not(.hidden) + .stages { margin-top: 1rem; }
+.stages li { padding: .25rem .8rem; border: 1px solid var(--line); border-radius: var(--radius-pill); color: var(--muted); }
+.stages .done { color: var(--ok); background: var(--ok-bg); border-color: transparent; font-weight: 600; } .stages .ended { color: var(--danger); border-color: var(--danger-line); }
+@media (prefers-reduced-motion: no-preference) { .stages li { transition: color .4s, background-color .4s, border-color .4s; } #assistants-after:not(:empty) { animation: soft .4s; } @keyframes soft { from { opacity: 0; } } }
+.pick { scroll-margin-top: 4rem; } /* the page's head stays on top */
 #claude-code .copy code { flex: 1 1 15rem; padding: 0; background: none; }

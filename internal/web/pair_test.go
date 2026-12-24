@@ -67,7 +67,7 @@ func TestPairAllInterfaces(t *testing.T) {
 	if len(in.Addresses) != 2 || pair.HostPort(in.Addresses[0].URL) != "100.101.102.103:"+port || pair.HostPort(in.Addresses[1].URL) != "192.168.1.20:"+port {
 		t.Errorf("addresses = %+v", in.Addresses)
 	}
-	if !strings.HasPrefix(resp.Link, "https://100.101.102.103:"+port+"/voice#pair=1&") {
+	if !strings.HasPrefix(resp.Link, "https://192.168.1.20:"+port+"/voice#pair=1&") { // a browser opens the Wi-Fi; the app has both
 		t.Errorf("link = %s", resp.Link)
 	}
 	var matrix pair.Matrix
@@ -140,7 +140,7 @@ func TestPairVia(t *testing.T) {
 			t.Errorf("qr.svg%s is not the link's code", query)
 		}
 	}
-	check("", "100.101.102.103", false)
+	check("", "192.168.1.20", false)
 	check("?via=lan", "192.168.1.20", false)
 	check("?via=tailscale", "100.101.102.103", false)
 	h.srv.deps.TailscaleCert = fakeTailscaleCert(t, testTSName)
@@ -149,7 +149,7 @@ func TestPairVia(t *testing.T) {
 	}
 	check("?via=tailscale", testTSName, true)
 	check("?via=lan", "192.168.1.20", false)
-	check("", testTSName, true)
+	check("", "192.168.1.20", false)
 
 	sys = []pair.IfaceAddr{lan}
 	var resp PairResponse
