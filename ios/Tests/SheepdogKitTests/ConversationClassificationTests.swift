@@ -157,6 +157,18 @@ final class ConversationClassificationTests: XCTestCase {
         }
     }
 
+    /// Catches the place lost when a run of updates goes on in an earlier
+    /// page: the run is one row whose id is its first update's.
+    func testThePlaceIsFoundByWhatARowHolds() {
+        func layout(_ ids: ClosedRange<Int64>) -> ConversationLayout {
+            ConversationTimeline.layout(ids.map { .item(item($0, (3 ... 8).contains($0) ? .push : .dog)) }, showTechnical: false)
+        }
+        let known = layout(6 ... 10).timelineIDs
+        XCTAssertEqual(layout(1 ... 10).firstRow(holding: known), "updates.item.3")
+        XCTAssertEqual(layout(2 ... 10).firstRow(holding: layout(9 ... 10).timelineIDs), "item.9")
+        XCTAssertNil(layout(6 ... 11).firstRow(holding: known), "nothing came in above")
+    }
+
     func testADayHeadingWithNothingUnderItIsDropped() {
         let day1 = Date(timeIntervalSince1970: 1_790_000_000)
         let day2 = Date(timeIntervalSince1970: 1_790_100_000)

@@ -167,6 +167,16 @@ final class ConversationHistoryTests: XCTestCase {
         XCTAssertEqual(history.nextBefore, 90, "rows are missing between 60 and 90")
     }
 
+    /// Catches rows that nothing can load any more: a push the event stream
+    /// replayed after a gap was taken for the end of what the server gave.
+    func testARefreshThatStartsAtAReplayedPushStillLoadsTheRowsBeforeIt() {
+        var history = ConversationHistory()
+        history.applyNewest(ConversationPage(items: [item(10), item(20)], nextBefore: nil))
+        history.upsert(item(95, .push))
+        history.applyNewest(ConversationPage(items: [item(95, .push), item(100)], nextBefore: 95))
+        XCTAssertEqual(history.nextBefore, 95, "rows are missing between 20 and 95")
+    }
+
     func testUpsertKeepsIDOrderAndEachIDOnce() {
         var history = ConversationHistory()
         history.upsert(item(30))
