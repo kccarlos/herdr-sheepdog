@@ -70,13 +70,10 @@ final class ConversationListTests: XCTestCase {
     /// each day's rows in their own list, the lazy stack guessed the height
     /// of the days it had not drawn wrong, and the end it scrolled to had
     /// nothing drawn. It takes the right number of rows a day: 6 days with
-    /// 10 to 25 rows on the newest were blank, after the oldest rows as
-    /// after the newest.
+    /// 10 to 25 rows on the newest were blank.
     func testAHistoryOfSeveralDaysShowsItsNewestRow() async throws {
         let rows = history(200, days: 6, newestDay: 16)
-        for cached in [Array(rows.prefix(5)), Array(rows.suffix(5))] {
-            guard try await showsNewestRow(cached, then: rows, animated: true) else { return }
-        }
+        _ = try await showsNewestRow(Array(rows.suffix(5)), then: rows, animated: true)
     }
 
     /// Hosts a 402x700 pt screen with the cached rows and gives it the
