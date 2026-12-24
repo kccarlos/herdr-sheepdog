@@ -903,15 +903,19 @@ final class SessionViewModel: ObservableObject {
         if let code = PairingCode(url.absoluteString) {
             // Whatever is up (Settings) closes first, so the question is
             // on top.
-            presentation.presentInstead(.pairing(.confirm(code)))
+            presentation.presentInstead(.pairing(linkStage(code)))
             return
         }
         guard let route = AppRoute(url: url) else {
-            SheepdogLog.session.info("ignored link \(url.absoluteString, privacy: .public)")
+            SheepdogLog.session.info("\(Self.unreadableLinkLine(url), privacy: .public)")
             return
         }
         handle(route: route)
     }
+
+    /// The log's line for a link the app cannot read. Never the link: it may
+    /// hold a pairing code.
+    static func unreadableLinkLine(_ url: URL) -> String { "ignored a link the app cannot read" }
 
     func handle(route: AppRoute) {
         for action in route.actions(wantsConnection: wantsConnection, muted: voice.isMuted, talkMode: voice.talkMode) {
@@ -2241,6 +2245,17 @@ final class SessionViewModel: ObservableObject {
         case paired(PairedComputer)
         case problem(PairingProblem)
         case failed(title: String, detail: String)
+    }
+
+    /// What a pairing link from outside the app leads to: the question, or,
+    /// for a computer this phone knows by another key, the way to the app's
+    /// scanner. Only a code scanned in the app replaces a computer's key.
+    func linkStage(_ code: PairingCode) -> PairingStage {
+        let id = code.daemonID.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let known = settings.computers.computer(id),
+              !settings.computers.credentials(for: id).pins.contains(code.pin) else { return .confirm(code) }
+        return .failed(title: "\(known.displayName) is already paired",
+                       detail: "This link has a different security key for it, so nothing was changed. The key is new after sheepdog was reinstalled, pairing was reset, or the certificate was renewed while this phone was away. If that fits, tap Scan again and scan the code on your computer.")
     }
 
     /// Pairs with the computer a scanned code names (dev/reference/ws-contract.md

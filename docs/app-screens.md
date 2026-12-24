@@ -498,6 +498,12 @@ first. The app checks the computer's key against the code, makes this phone's ow
 key and shows **Paired with <computer>**. Every other paired device is told that
 a new one was added.
 
+When a link opens the app, it asks first and lists every address in the link; one
+that the app cannot place on your network or Tailscale says **May be on the
+internet**. A link cannot change the security key of a computer you already
+paired: after a reinstall, a pairing reset or a certificate renewed while the
+phone was away, tap **Scan again** and scan the code in the app.
+
 ### Connection and addresses
 
 <p align="center">

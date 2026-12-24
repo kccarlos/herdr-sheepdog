@@ -53,10 +53,18 @@ final class PairingLinkUITests: UITestCase {
         app.launch()
         XCTAssertTrue(app.buttons["settings.scan"].waitForExistence(timeout: 10), "first run opens Settings")
 
-        open(deadLink, in: app)
+        // Nothing is contacted: the test declines.
+        open(URL(string: deadLink.absoluteString + "&u=203.0.113.9%3A7777")!, in: app)
         let confirm = app.descendants(matching: .any)["pairing.confirm"]
         XCTAssertTrue(confirm.waitForExistence(timeout: 10), "the question shows after Settings closed")
         XCTAssertTrue(app.staticTexts["Pair with Studio?"].exists, "it names the computer")
+        let addresses = app.descendants(matching: .any).matching(identifier: "pairing.address").allElementsBoundByIndex.map(\.label)
+        XCTAssertEqual(addresses.count, 2, "\(addresses)")
+        XCTAssertTrue(addresses.first?.contains("203.0.113.9:7777") == true && addresses.first?.contains("May be on the internet") == true, "\(addresses)")
+        XCTAssertEqual(addresses.last, "127.0.0.1:9")
+        let warning = app.descendants(matching: .any)["pairing.internet"]
+        XCTAssertTrue(warning.exists, "said above the title too")
+        XCTAssertLessThan(warning.frame.maxY, app.staticTexts["pairing.title"].frame.minY, "a long name cannot push it down")
         for i in 0 ..< 10 {
             usleep(200_000)
             XCTAssertTrue(confirm.exists, "the question is still up after \(i * 200 + 200) ms")
@@ -67,6 +75,34 @@ final class PairingLinkUITests: UITestCase {
         XCTAssertEqual(counts["pairing.appear"], 1, "the question came up once, not again on a re-render")
         app.buttons["pairing.secondary"].tap()
         XCTAssertTrue(app.buttons["settings.scan"].waitForExistence(timeout: 10), "declining returns to the first-run Settings")
+    }
+
+    /// The demo covers the app: a link closes it and asks.
+    // ui-only: the system hands the link to an app covered by a full-screen cover, which has to close first.
+    func testPairingLinkOverTheDemoAsks() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogDemoSilent", "-sheepdogOpenDemo"]
+        app.launch()
+        XCTAssertTrue(app.descendants(matching: .any)["demo.header"].waitForExistence(timeout: 15))
+
+        // Not `app.open`: it launches the app again, and that opens the demo again.
+        XCUIDevice.shared.system.open(deadLink)
+        XCTAssertTrue(app.staticTexts["Pair with Studio?"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.descendants(matching: .any)["demo.header"].exists)
+    }
+
+    /// The question can be up while its computer is paired another way: Pair
+    /// looks again and does not replace the key. The debug launch shows the
+    /// question for `fixture-1`, which has another key.
+    // ui-only: a tap on the view's Pair button; the check sits in the view.
+    func testPairLooksAgainForAPairedComputer() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogNoNetwork",
+                               "-sheepdogComputers", "Work Mac=127.0.0.1:9", "-sheepdogPairingScreen", "confirm"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["Pair with Studio Mac?"].waitForExistence(timeout: 10))
+        app.buttons["pairing.primary"].tap()
+        XCTAssertTrue(app.staticTexts["Work Mac is already paired"].waitForExistence(timeout: 10))
     }
 
     func testPairReportsAnUnreachableCode() throws {
