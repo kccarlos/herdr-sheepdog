@@ -173,7 +173,7 @@ quiet microphone, open `/voice?gate=off` to turn it off, or
 | "… does not answer" | Wake the computer. From another network, turn on Tailscale. The page keeps trying. |
 | "Pair this browser" | Show the pairing code on your computer and press **Scan the code**. |
 | "Scan the pairing code again" | This browser was removed on your computer. Press **Scan the code** and scan a new one. |
-| "The browser blocks the camera" | Allow the camera for this address in the browser's settings, then press **Scan the code** again, or paste a link. |
+| "The browser blocks the camera" | Press **Scan the code** again and allow it. If the browser does not ask, allow the camera for this address in its settings, or paste a link. |
 | "This code is for …" | You scanned another computer's code. Show the code on the computer whose page this is. |
 | "This code was already used or has expired" | Show a new code on the computer and scan it. |
 | The browser warns about the certificate | Expected: the certificate is Sheepdog's own. Check you opened the address from the code. |

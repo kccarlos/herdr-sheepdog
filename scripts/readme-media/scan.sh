@@ -47,7 +47,8 @@ mkdir -p "$work"/{home,xdg/config,xdg/data,xdg/state,xdg/cache,data} "$shots"
 warm_browser "$BROWSER"
 private=(env -i HOME="$work/home" XDG_CONFIG_HOME="$work/xdg/config" XDG_DATA_HOME="$work/xdg/data"
 	XDG_STATE_HOME="$work/xdg/state" XDG_CACHE_HOME="$work/xdg/cache" PATH=/usr/bin:/bin:/usr/sbin:/sbin
-	SHEEPDOG_COMPUTER_NAME=Studio SHEEPDOG_WEB_BIND=0.0.0.0 SHEEPDOG_WEB_PORT=$port SHEEPDOG_DATA_DIR="$work/data")
+	SHEEPDOG_COMPUTER_NAME=Studio SHEEPDOG_WEB_BIND=0.0.0.0 SHEEPDOG_WEB_PORT=$port SHEEPDOG_DATA_DIR="$work/data"
+	SHEEPDOG_WEB_ADVERTISE=100.101.102.103) # an example, so that the setup page offers Tailscale too
 "${private[@]}" "$work/sheepdog" serve --herdr=mock --cli=off --port "$port" --data-dir "$work/data" </dev/null >"$work/daemon.log" 2>&1 &
 pid=$!
 for _ in $(seq 1 40); do

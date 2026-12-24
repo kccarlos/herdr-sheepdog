@@ -63,7 +63,9 @@ for (const [path, theme] of [['native', 'light'], ['vendored', 'dark']]) {
   await until(T('#auth-title') + "==='Pair this browser'&&document.querySelector('.scan-btn')?.hidden===false", 'the scan button');
   await sleep(400); await shot(theme + '-1-not-paired');
   if (theme === 'dark') await shot('pairing-web-phone', 'webp');
-  await scanning('', 'The camera is on'); await sleep(700); await shot(theme + '-2-scanning'); await cancel(); await off(1);
+  await scanning('', 'The camera is on'); await sleep(700); await shot(theme + '-2-scanning');
+  assert.deepEqual(await js("(()=>{const h=document.activeElement,s=getComputedStyle(h);return [h.id,h.matches(':focus-visible'),s.outlineStyle,s.boxShadow]})()"), ['scan-title', true, 'none', 'none'], 'a box around the focused title');
+  await cancel(); await off(1);
   await scanning('https://example.com/menu', 'not a Sheepdog code'); await sleep(300); await shot(theme + '-3-foreign-code'); await cancel(); await off(2);
   const link = await code(), other = link.replace(/([#&]d=)[^&]+/, '$1AAAAAAAAAAAAAAAAAAAAAA').replace(/([#&]n=)[^&]+/, '$1Studio+Mac');
   await scanning(other, 'This code is for Studio Mac'); await sleep(300); await shot(theme + '-4-other-computer'); await cancel(); await off(3);

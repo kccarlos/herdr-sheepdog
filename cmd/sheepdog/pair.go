@@ -217,7 +217,7 @@ func pairThisComputer(ctx context.Context, base, dataDir string, stdout, stderr 
 // there. The app gets every address, so it does not matter to the app.
 func askAddress(in *prompter) (string, error) {
 	return in.chooseDef("Where will the phone's browser use sheepdog (the app works with both)", []string{pair.KindLAN, pair.KindTailscale},
-		[]string{"On this Wi-Fi", "Anywhere, with Tailscale on the phone too"}, pair.KindTailscale)
+		[]string{"On this Wi-Fi", "Anywhere: the phone needs Tailscale too, switched on"}, pair.KindTailscale)
 }
 
 var pairPoll = time.Second // how often waitForPhone looks

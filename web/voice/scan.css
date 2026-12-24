@@ -5,7 +5,6 @@
 .scan { box-sizing: border-box; width: min(26rem, calc(100vw - 24px)); max-height: calc(100dvh - 24px); padding: 18px; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--card); color: var(--fg); text-align: center; overflow: auto; }
 .scan::backdrop { background: color-mix(in srgb, var(--ink) 70%, transparent); }
 .scan h2 { margin: 0 0 12px; color: inherit; font: 600 1.25rem/1.3 var(--font-display); }
-.scan h2:focus { outline: 0; }
 .scan p { margin: 12px 0 0; }
 .scan .muted { font-size: .875rem; }
 .scan-view { position: relative; aspect-ratio: 1; max-height: 55dvh; margin: auto; overflow: hidden; border-radius: var(--radius); background: var(--ink); }

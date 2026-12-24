@@ -17,7 +17,7 @@ export const SAY = {
 };
 const BUSY = 'Another app is using the camera. Close it, then try again.';
 const TROUBLE = {
-  NotAllowedError: 'The browser blocks the camera. Allow it for this page in the browser\'s settings, then try again.',
+  NotAllowedError: 'The browser blocks the camera. Press the button again and allow it. If it does not ask, allow the camera for this page in the browser\'s settings.',
   NotFoundError: 'The browser found no camera on this device.',
   NotReadableError: BUSY,
   AbortError: BUSY,

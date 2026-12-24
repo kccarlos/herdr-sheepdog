@@ -141,7 +141,7 @@ p:empty, code:empty { display: none; }
 /* An open flow has the page for itself (setup.js, go): the title is its name, and All settings the way back. */
 #back { align-self: flex-start; margin: .4rem 0 -1.3rem; min-height: 2.75rem; } #back:disabled { opacity: .55; }
 .one #talk-box, .one #form-first, .one .srow:not(.on), .one .srow h3, .one .srow > [id$=-show] { display: none; }
-#title:focus-visible { outline: none; } .one .srow { border: 0; } .one .srow .body { border: 0; margin: 0; padding: 0; }
+.one .srow { border: 0; } .one .srow .body { border: 0; margin: 0; padding: 0; }
 body:has(> .one) .update-banner:is([data-key^="available:"], [data-key^="restart:"]) { display: none; } /* not one that runs: it reloads the page */
 .srow button { scroll-margin: 5rem 0 2rem; } /* the page's head stays on top */
 

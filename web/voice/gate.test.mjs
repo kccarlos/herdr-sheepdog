@@ -75,7 +75,7 @@ test('without the camera\'s permission the page says why and shows the way to pa
   const p = page(t, { refuse: 'NotAllowedError', standalone: true });
   assert.equal(p.els['auth-text'].textContent, MSG.pair);
   await p.button.on.click();
-  assert.match(p.trouble.textContent, /blocks the camera/);
+  assert.match(p.trouble.textContent, /blocks the camera\. Press the button again.*settings/);
   assert.deepEqual([p.seen('auth-paste'), p.els['auth-text'].textContent, p.button.hidden], [true, MSG.home, false]);
 });
 
