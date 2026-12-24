@@ -49,7 +49,8 @@ await cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, devic
 await cdp('Page.addScriptToEvaluateOnNewDocument', { source: "{const g=navigator.mediaDevices?.getUserMedia.bind(navigator.mediaDevices);window.cams=[];if(g)navigator.mediaDevices.getUserMedia=async(c)=>{const s=await g(c);cams.push({audio:c.audio,tracks:s.getTracks()});return s;};const N=window.BarcodeDetector;if(N){window.native=0;const d=N.prototype.detect;N.prototype.detect=function(x){window.native++;return d.call(this,x);};}}" });
 const allow = (setting) => cdp('Browser.setPermission', { origin, permission: { name: 'camera' }, setting });
 const open = async (url, ua = UA) => { await cdp('Emulation.setUserAgentOverride', { userAgent: ua }); await cdp('Page.navigate', { url: 'about:blank' }); await sleep(200); await cdp('Page.navigate', { url }); };
-const forget = () => cdp('Storage.clearDataForOrigin', { origin, storageTypes: 'all' });
+// Leaves the page first: one that still runs signs in again, and holds its key's database.
+const forget = async () => { await cdp('Page.navigate', { url: 'about:blank' }); await cdp('Storage.clearDataForOrigin', { origin, storageTypes: 'all' }); };
 const off = async (n) => assert.deepEqual(await js('cams.map(c=>[c.audio,c.tracks.map(t=>t.kind+t.readyState).join()])'), Array(n).fill([false, 'videoended']), 'a camera still runs, or the microphone was asked for');
 const press = (sel) => js(`document.querySelector(${JSON.stringify(sel)}).click()`);
 const scanning = async (text, says) => { show(text); await press('.scan-btn'); await until(T('#scan-say') + '.includes(' + JSON.stringify(says) + ')', says); };
