@@ -76,7 +76,7 @@ final class ProtocolGoldenTests: XCTestCase {
         }
         let ready = try WSMessage.decode(try XCTUnwrap(goldens("ws/server").first { $0.name == "bot-ready" }).data)
         XCTAssertEqual(ready.protocol, ProtocolHandshake.protocolVersion)
-        XCTAssertTrue(ready.features?.contains(AgentScreenStream.ansiFeature) == true, "\(ready.features ?? [])")
+        XCTAssertTrue(ready.features?.contains("screen-ansi") == true, "\(ready.features ?? [])")
         let screen = try WSMessage.decode(try XCTUnwrap(goldens("ws/server").first { $0.name == "screen" }).data)
         XCTAssertEqual(screen.screen?.ansi, true)
         XCTAssertNotNil(screen.screen?.stateSince, "a screen's state_since must decode as a date")

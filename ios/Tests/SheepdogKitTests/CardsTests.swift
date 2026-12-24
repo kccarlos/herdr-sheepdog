@@ -62,15 +62,6 @@ final class CardsTests: XCTestCase {
     // MARK: - Visibility reports
 
     private let ready = ProtocolHandshake.State.ready(protocol: 1, daemonVersion: "0.9.0", features: ["screen", "cards"])
-    private let readyWithout = ProtocolHandshake.State.ready(protocol: 1, daemonVersion: "0.8.0", features: ["screen"])
-
-    func testNothingIsSentToADaemonWithoutCards() {
-        var v = CardVisibility()
-        XCTAssertNil(v.update(visible: true, voiceScreen: true))
-        XCTAssertNil(v.handshake(readyWithout))
-        XCTAssertNil(v.update(visible: false, voiceScreen: false))
-        XCTAssertFalse(v.showing)
-    }
 
     func testTheStateGoesOutRightAfterTheHandshakeAndOnEveryChange() {
         var v = CardVisibility()

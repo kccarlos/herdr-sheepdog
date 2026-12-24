@@ -15,10 +15,13 @@ final class VoiceEngineTests: XCTestCase {
         var controls: [WSMessage.Kind] = []
         var notices: [LocalNotice] = []
         var canShowTip = true
+        /// The engine opens its socket for real; every other effect stays here.
+        var opensSocket = false
         var tipsShown = 0
 
         func voiceEngine(_ engine: VoiceEngine, run effect: SessionEffect) -> Bool {
             effects.append(effect)
+            if case .openSocket = effect { return !opensSocket }
             return true
         }
 
@@ -34,7 +37,6 @@ final class VoiceEngineTests: XCTestCase {
         func voiceEngine(_ engine: VoiceEngine, socket event: VoiceSocket.Event) {}
         func voiceEngine(_ engine: VoiceEngine, control message: WSMessage) { controls.append(message.type) }
         func voiceEngine(_ engine: VoiceEngine, notice: LocalNotice) { notices.append(notice) }
-        var voiceEngineSendsDrains: Bool { false }
         var voiceEngineCanShowTip: Bool { canShowTip }
         func voiceEngineShowMicrophoneTip(_ engine: VoiceEngine) { tipsShown += 1 }
     }
@@ -64,8 +66,8 @@ final class VoiceEngineTests: XCTestCase {
         super.tearDown()
     }
 
-    private func engine(talkMode: TalkMode = .openMic, host: Host, claim: VoiceAudioClaim? = nil) -> VoiceEngine {
-        let engine = VoiceEngine(endpoint: DaemonEndpoint(host: "127.0.0.1", port: 9), talkMode: talkMode,
+    private func engine(talkMode: TalkMode = .openMic, host: Host, claim: VoiceAudioClaim? = nil, port: Int = 9) -> VoiceEngine {
+        let engine = VoiceEngine(endpoint: DaemonEndpoint(host: "127.0.0.1", port: port), talkMode: talkMode,
                                  keepListeningWhenLocked: false, defaults: defaults,
                                  microphoneModes: { [unowned self] in self.modes },
                                  openMicrophoneModes: { [unowned self] in self.micModePanels += 1 }, claim: claim ?? VoiceAudioClaim())
@@ -81,6 +83,23 @@ final class VoiceEngineTests: XCTestCase {
         engine.send(.socketOpened)
         engine.send(.status(.status(.connected, muted: muted)))
         engine.send(.audioStarted(gateClosed: engine.talkMode == .holdToTalk))
+    }
+
+    /// Catches a player that ran dry and never told the daemon (a marked pause then has no cause).
+    func testADrainGoesToTheDaemon() async throws {
+        let server = try LocalWebSocketServer()
+        defer { server.stop() }
+        let port = try await server.start()
+        let host = Host()
+        host.opensSocket = true
+        let engine = engine(host: host, port: Int(port))
+        engine.send(.connectTapped)
+        engine.send(.probeSucceeded(micGranted: true))
+        _ = try await server.texts(count: 3, timeout: 10)  // client-ready, mute, speaking
+        engine.audio.onDrain?(.init(at: 0, bufferMilliseconds: 0, playedMilliseconds: 10, receivedMilliseconds: 10, reason: .dry))
+        await eventually("the drain arrived", timeout: 5) { server.received.contains { $0.contains(#""type":"drain""#) } }
+        engine.send(.endTapped)
+        withExtendedLifetime(engine) {}
     }
 
     /// iOS shows Control Center's Mic Mode panel empty unless the app's

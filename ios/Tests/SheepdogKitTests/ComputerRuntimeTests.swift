@@ -41,6 +41,12 @@ final class FakeComputerNetwork: @unchecked Sendable {
         set { lock.withLock { _voiceQuestion = newValue } }
     }
     private var _voiceQuestion: [String: String] = [:]
+    /// The version each address reports.
+    var version: [String: String] {
+        get { lock.withLock { _version } }
+        set { lock.withLock { _version = newValue } }
+    }
+    private var _version: [String: String] = [:]
 
     func setMode(_ mode: Mode, for address: String) { lock.withLock { _mode[address] = mode } }
     func setFailure(_ error: Error?, for address: String) { lock.withLock { _failure[address] = error } }
@@ -62,7 +68,8 @@ final class FakeComputerNetwork: @unchecked Sendable {
         return DaemonState(agents: [Agent(paneID: "\(address):p1", alias: "\(address)#\(generation)", state: .blocked)],
                     pendingAction: voice,
                     questions: questions,
-                    voice: .init(mode: "live", status: "idle"))
+                    voice: .init(mode: "live", status: "idle"),
+                    version: version[address])
     }
 
     func makeRequests(_ address: String) -> ComputerRequests? {
@@ -230,6 +237,23 @@ final class ComputerRuntimeTests: XCTestCase {
         XCTAssertEqual(home.reachability, .online)
         // Both stream `/events` in the foreground (decision 2).
         await eventually("streams open") { self.network.openStreams("home") == 1 && self.network.openStreams("work") == 1 }
+    }
+
+    /// Catches a too old computer used as if it fits, or its message reaching the others.
+    func testATooOldComputerSaysUpdateAndLeavesTheOthersAlone() async {
+        network.version = ["home": "v0.1.42", "work": "v0.2.26"]
+        let home = makeModel("home")
+        let work = makeModel("work")
+        home.start()
+        work.start()
+        await eventually("work online") { work.link.isUsable }
+        await eventually("home stopped") { home.link.state == .incompatible(message: ProtocolHandshake.daemonTooOldMessage) }
+        XCTAssertTrue(home.agents.isEmpty)
+        XCTAssertEqual(work.reachability, .online)
+        // Updated: Try again is enough.
+        network.version["home"] = "v0.2.27"
+        home.retry()
+        await eventually("home online") { home.link.isUsable }
     }
 
     func testAnEventRefreshesOnlyItsComputer() async {

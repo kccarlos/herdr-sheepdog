@@ -353,10 +353,4 @@ final class ConversationResetTests: XCTestCase {
         reducer.apply(.reset)
         XCTAssertEqual(reducer.bubbles, before)
     }
-
-    func testAvailabilityIsHiddenOnlyByANilResponse() {
-        XCTAssertFalse(ConversationResetAvailability(response: nil).showsAction)
-        let reset = ConversationReset(ok: true, resetID: "r1", at: Date())
-        XCTAssertTrue(ConversationResetAvailability(response: reset).showsAction)
-    }
 }

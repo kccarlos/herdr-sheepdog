@@ -43,8 +43,8 @@ struct BrowserServices {
     var list: FileBrowserModel.List
     var read: FileViewerModel.Read
     var image: FileViewerModel.Image
-    var changes: (@MainActor () async throws -> AgentChanges?)?
-    var diff: @MainActor (String) async throws -> FileDiff?
+    var changes: (@MainActor () async throws -> AgentChanges)?
+    var diff: @MainActor (String) async throws -> FileDiff
     var describe: (Error) -> RequestFailure
 }
 
@@ -240,11 +240,7 @@ struct BrowserSheet: View {
         guard let read = services.changes else { return }
         if case .loaded = changes {} else { changes = .loading }
         do {
-            guard let loaded = try await read() else {
-                changes = .olderDaemon
-                return
-            }
-            changes = .loaded(loaded)
+            changes = .loaded(try await read())
         } catch {
             if error is CancellationError { return }
             changes = .failed(error, describe: services.describe)

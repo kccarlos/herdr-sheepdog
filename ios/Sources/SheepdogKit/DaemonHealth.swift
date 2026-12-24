@@ -250,7 +250,7 @@ public struct BrainModels: Codable, Equatable, Sendable {
     public var stale: Bool?
     public var error: String?
     /// One line from the daemon to show with the picker: the free trial.
-    /// `nil` when there is none, and from an older daemon.
+    /// `nil` when there is none.
     public var notice: String?
 
     enum CodingKeys: String, CodingKey {
@@ -282,8 +282,7 @@ public struct BrainModels: Codable, Equatable, Sendable {
 }
 
 /// `GET/PUT /api/settings`: the push chattiness and its levels, and the
-/// user's language preference with the catalog to pick from (both
-/// `nil` from a daemon older than the language setting).
+/// user's language preference with the catalog to pick from.
 public struct DaemonSettings: Codable, Equatable, Sendable {
     public var chattiness: String
     public var levels: [String]
@@ -303,9 +302,6 @@ public struct DaemonSettings: Codable, Equatable, Sendable {
         self.languages = languages
         self.languageOptions = languageOptions
     }
-
-    /// Whether this daemon has the language setting.
-    public var supportsLanguages: Bool { languageOptions?.isEmpty == false }
 
     /// The chosen languages as catalog entries, in preference order
     /// (a code the catalog no longer lists is skipped).

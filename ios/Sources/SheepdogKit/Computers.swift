@@ -8,7 +8,8 @@ public enum Reachability: Equatable, Sendable {
     case connecting
     case online
     /// It stopped answering; `since` is when it last did (nil: never).
-    case offline(since: Date?)
+    /// `update`: it answers, but one side is too old (the words to show).
+    case offline(since: Date?, update: String? = nil)
 
     public var isOnline: Bool { self == .online }
 
@@ -24,7 +25,9 @@ public enum Reachability: Equatable, Sendable {
             self = .connecting
         case let .connecting(_, outage):
             self = outage?.long == true ? .offline(since: link.lastSeen) : .connecting
-        case .offline, .noNetwork, .untrustedAnswer, .refused, .incompatible:
+        case let .incompatible(message):
+            self = .offline(since: link.lastSeen, update: message)
+        case .offline, .noNetwork, .untrustedAnswer, .refused:
             self = .offline(since: link.lastSeen)
         }
     }
@@ -44,6 +47,7 @@ public struct ComputerHeader: Equatable, Sendable {
     public var name: String
     public var summary: String
     public var offline: Bool
+    public var needsUpdate: Bool
     public var voice: Voice
     /// Several computers: the name is a fold button with a chevron.
     public var foldable: Bool
@@ -55,6 +59,7 @@ public struct ComputerHeader: Equatable, Sendable {
         name = isDemo ? "Demo Mac" : snapshot.name
         summary = snapshot.summary(now: now, calendar: calendar)
         if case .offline = snapshot.reachability { offline = true } else { offline = false }
+        needsUpdate = snapshot.updateMessage != nil
         voice = !snapshot.isCurrent ? .none : offline || !voiceRunning ? .idle : .here
         foldable = computerCount > 1
         showsScreen = !isDemo && screenSharing == .mac
@@ -125,7 +130,9 @@ public struct ComputerSnapshot: Equatable, Sendable, Identifiable {
         switch reachability {
         case .connecting:
             return "Connecting…"
-        case let .offline(since):
+        case .offline(_, _?):
+            return "Update needed"
+        case let .offline(since, _):
             guard let since else { return "Offline" }
             return "Offline since \(Self.time(since, now: now, calendar: calendar))"
         case .online:
@@ -146,10 +153,16 @@ public struct ComputerSnapshot: Equatable, Sendable, Identifiable {
         return parts.isEmpty ? "No agents" : parts.joined(separator: " · ")
     }
 
+    /// What to update when the app and this computer cannot work together.
+    public var updateMessage: String? {
+        guard case let .offline(_, update) = reachability else { return nil }
+        return update
+    }
+
     /// "Last seen 9:12." for an offline computer that answered before, nil
     /// otherwise.
     public func lastSeen(now: Date = Date(), calendar: Calendar = .current) -> String? {
-        guard case let .offline(since?) = reachability else { return nil }
+        guard case let .offline(since?, _) = reachability else { return nil }
         return "Last seen \(Self.time(since, now: now, calendar: calendar))."
     }
 

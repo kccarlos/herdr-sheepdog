@@ -52,6 +52,18 @@ final class ComputersTests: XCTestCase {
         XCTAssertEqual(c.summary(now: now, calendar: utc), "Offline since 9:12")
         c.reachability = .offline(since: nil)
         XCTAssertEqual(c.summary(now: now, calendar: utc), "Offline")
+        XCTAssertNil(c.updateMessage)
+    }
+
+    /// A computer that is too old says so instead of "Offline".
+    func testATooOldComputerIsNotCalledOffline() {
+        var d = LinkDriver()
+        d.online()
+        d.send(.requestFailed(.incompatible("Update it.")))
+        let c = ComputerSnapshot(id: "h", name: "Home Mac", isCurrent: false, reachability: Reachability(d.link))
+        XCTAssertEqual(c.summary(), "Update needed")
+        XCTAssertEqual(c.updateMessage, "Update it.")
+        XCTAssertFalse(c.canTalkTo)
     }
 
     /// UI reach pass A: the header names the computer with one computer
