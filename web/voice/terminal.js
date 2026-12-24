@@ -62,8 +62,9 @@ function theme(box) {
 
 /** box: the element it is drawn in. core: whether the agent runs in herdr-core,
  * which sends the program's own output; herdr-tui sends the drawn screen.
+ * covered: px of its height that a question card takes now.
  * leave: moves the keyboard out of the terminal, which gets every other key. */
-export function createLive({ box, core, changed, leave, load = loadXterm }) {
+export function createLive({ box, core, changed, leave, covered = () => 0, load = loadXterm }) {
   let pane = '', ws = null, term = null, making = null;
   let ch = 0, seq = 0, whole = false; // the newest channel; its last frame; whether the screen is complete
   let ready = false, held = false, leaving = false; // the socket's channel: there can be one, it is there, it was asked to end
@@ -124,14 +125,22 @@ export function createLive({ box, core, changed, leave, load = loadXterm }) {
   // The size.
   const cell = () => { const s = box.querySelector('.xterm-screen'); return { w: s.offsetWidth / term.cols || 8, h: s.offsetHeight / term.rows || 15 }; };
   const EDGE = 4; // px left and above (.live-term)
-  const room = () => { const { w, h } = cell(); return { cols: Math.max(20, Math.floor((box.clientWidth - EDGE) / w)), rows: Math.max(5, Math.floor((box.clientHeight - EDGE) / h)) }; };
+  let place = {}; // what the size was last made for: the box's width, its height without what covers it for a while, the window's height
+  /** The size for the window and the column. A card, a call or a keyboard only covers a part of it: the box scrolls. */
+  function room() {
+    const { w, h } = cell(), wide = box.offsetWidth, all = box.offsetHeight + covered(), win = window.innerHeight; // offset: a scroll bar changes nothing
+    const same = wide === place.wide && (win === place.win || window.matchMedia?.('(pointer: coarse)').matches); // there only a keyboard changes the height alone
+    place = { wide, win, tall: same ? Math.max(place.tall, all) : all };
+    return { cols: Math.max(20, Math.floor((wide - EDGE) / w)), rows: Math.max(20, Math.floor((place.tall - EDGE) / h)) };
+  }
   /** At the computer's size, letters as large as the width allows. */
   function letters() {
+    box.classList.toggle('fills', !own);
     const size = !own ? (window.innerWidth < 720 ? SMALL : LARGE) : Math.min(LARGE, Math.max(SMALL, Math.floor(term.options.fontSize * box.clientWidth / (cell().w * term.cols))));
     if (size !== term.options.fontSize) term.options.fontSize = size;
   }
   function resized() {
-    if (!term || !box.clientWidth) return;
+    if (!term || !box.offsetWidth) return;
     letters();
     if (!own && live()) {
       const to = room(), size = to.cols + 'x' + to.rows;

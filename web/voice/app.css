@@ -85,6 +85,7 @@ svg.i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-widt
 .term { --t0: var(--slate); --t1: color-mix(in srgb, var(--danger) 60%, var(--cream)); --t2: color-mix(in srgb, var(--done) 55%, var(--cream)); --t3: var(--orange); --t4: color-mix(in srgb, var(--working) 55%, var(--cream)); --t5: color-mix(in srgb, var(--thinking) 50%, var(--cream)); --t6: color-mix(in srgb, var(--working) 35%, var(--cream)); --t7: var(--cream);
   flex: 1; min-height: 0; margin: 0; padding: 12px 14px; overflow: auto; overscroll-behavior: contain; background: var(--ink); color: var(--cream); font: .8125rem/1.45 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 .live-term { padding: 4px 0 0 4px; white-space: normal; overflow-wrap: normal; touch-action: none; }
+.live-term.fills { scrollbar-width: none; } .live-term.fills::-webkit-scrollbar { display: none; } /* it would take columns, and give them back */
 .live-term .xterm-helper-textarea { font-size: 16px !important; } /* Safari zooms in on smaller ones */
 .live-term .xterm { width: max-content; min-width: 100%; }
 .keys [aria-pressed=true] { background: var(--orange); color: var(--ink); }

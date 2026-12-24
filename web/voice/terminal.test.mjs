@@ -29,7 +29,7 @@ function clipboard(t, readText) {
 }
 
 /** createLive over a socket and a terminal that note what they are given. */
-async function page(t, { hc = true, kept = {}, ...more } = {}) {
+async function page(t, { hc = true, kept = {}, touch = false, ...more } = {}) {
   const sockets = [], on = {}, timers = [];
   let changed;
   let term;
@@ -60,10 +60,11 @@ async function page(t, { hc = true, kept = {}, ...more } = {}) {
     }
   }
   const drawn = { get offsetWidth() { return term.cols * 8; }, get offsetHeight() { return term.rows * 16; }, getBoundingClientRect: () => ({ left: 0, top: 0 }) };
-  const box = { clientWidth: 644, clientHeight: 388, // 80 by 24, and the edge
+  const box = { offsetWidth: 644, offsetHeight: 388, // 80 by 24, and the edge
+    get clientWidth() { return this.offsetWidth - (this.bar ? 15 : 0); }, get clientHeight() { return this.offsetHeight; }, classList: { toggle() {} },
     scrollLeft: 0, scrollTop: 0, querySelector: () => drawn, appendChild: (x) => x, addEventListener: (e, f) => { on[e] = f; } };
   const stand = {
-    location: { origin: 'https://sheepdog.test' }, window: { innerWidth: 1440, ResizeObserver: true }, WebSocket: FakeSocket,
+    location: { origin: 'https://sheepdog.test' }, window: { innerWidth: 1440, innerHeight: 900, ResizeObserver: true, matchMedia: () => ({ matches: touch }) }, WebSocket: FakeSocket,
     ResizeObserver: class { constructor(f) { changed = f; } observe() {} },
     localStorage: { getItem: (k) => kept[k] ?? null, setItem: (k, v) => { kept[k] = v; } },
     getComputedStyle: () => ({ fontFamily: 'mono', color: 'red' }),
@@ -77,7 +78,7 @@ async function page(t, { hc = true, kept = {}, ...more } = {}) {
   live.show('p1');
   await turn();
   /** The box gets this size in a few steps, and comes to rest. */
-  const size = (w, h) => { for (const part of [.9, .95, 1]) { Object.assign(box, { clientWidth: w * part, clientHeight: h * part }); changed(); } for (const x of timers) { const f = x.ms === 150 && x.f; if (f) { x.f = null; f(); } } };
+  const size = (w, h) => { for (const part of [.9, .95, 1]) { Object.assign(box, { offsetWidth: w * part, offsetHeight: h * part }); changed(); } for (const x of timers) { const f = x.ms === 150 && x.f; if (f) { x.f = null; f(); } } };
   return { live, sockets, on, timers, box, size, term: () => term, wheel: (deltaY) => { const e = { deltaY, deltaX: 0, deltaMode: 0, clientX: 20, clientY: 40, preventDefault() {}, stopPropagation() { this.kept = true; } }; on.wheel(e); return e; } };
 }
 
@@ -107,6 +108,51 @@ test('the terminal follows the window, once when it comes to rest', async (t) =>
     size(390, 500);
     assert.equal(term().options.fontSize, 11, 'small letters on a phone, as in the app');
   }
+});
+
+test('a card or a keyboard over the terminal does not resize the program; the window does', async (t) => {
+  let card = 0;
+  const { sockets: [s], size, box } = await page(t, { hc: false, covered: () => card });
+  const last = () => { const { type, cols, rows } = s.said.at(-1); return [s.said.length, type, cols, rows]; };
+  box.offsetHeight = 660; // 41 rows
+  s.open({ rows: 41 });
+  card = 368;
+  size(644, 292);
+  assert.deepEqual([s.said.length, box.scrollTop], [2, 0], 'a question: the program keeps its 41 rows');
+  size(484, 292);
+  assert.deepEqual(last(), [3, 'term-resize', 60, 41], 'a narrower column meanwhile: as many rows as without the card');
+  window.innerHeight = 800;
+  size(484, 192);
+  assert.deepEqual(last(), [4, 'term-resize', 60, 34], 'a lower window');
+  card = 0;
+  size(484, 560);
+  assert.equal(s.said.length, 4, 'answered: nothing to change');
+  window.innerHeight = 300;
+  size(484, 60);
+  assert.deepEqual(last(), [5, 'term-resize', 60, 20], 'never fewer');
+  const phone = await page(t, { hc: false, touch: true });
+  phone.sockets[0].open();
+  window.innerHeight = 480; // Android makes the window lower for its keyboard
+  phone.size(644, 100);
+  assert.equal(phone.sockets[0].said.length, 2);
+});
+
+test('a terminal opened under a card has the rows it will have without it', async (t) => {
+  const { sockets: [s], box } = await page(t, { covered: () => 368 });
+  box.offsetHeight = 292;
+  s.onopen();
+  s.tell('term-ready');
+  assert.equal(s.said[1].rows, 41);
+});
+
+test('a scroll bar that comes and goes does not change the size', async (t) => {
+  const { sockets: [s], size, box } = await page(t, { hc: false });
+  s.open();
+  box.bar = true;
+  size(484, 388);
+  box.bar = false;
+  size(484, 388);
+  assert.deepEqual(s.said.slice(2), [{ type: 'term-resize', ch: 1, cols: 60, rows: 24 }]);
 });
 
 test('a window that changed while the terminal opened is followed too', async (t) => {
@@ -231,7 +277,7 @@ test('five tries again each time the user comes back and after each terminal tha
 
 test('at the computer’s size letters shrink for a wide terminal, but stay readable', async (t) => {
   const { sockets: [s], term, box } = await page(t, { kept: { 'sheepdog.terminal-computer-size': '1' } });
-  box.clientWidth = 400;
+  box.offsetWidth = 400;
   s.open({ cols: 40 });
   assert.equal(term().options.fontSize, 13);
   s.frame(1, 'wide', { full: true, cols: 132 });

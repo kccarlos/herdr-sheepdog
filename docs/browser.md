@@ -71,7 +71,8 @@ narrow for that, the conversation makes room until you go back or press
   files changed in its project. **Terminal** is live: tap it and type,
   paste or scroll, with the keys a phone lacks under it. **Ctrl** is for the next
   letter. It fills your window and follows it, as in the iPhone app: while you
-  look, the agent on the computer has that size too. **Computer's size** keeps
+  look, the agent on the computer has that size too; a browser that falls asleep
+  gives it back within about two minutes. **Computer's size** keeps
   the size it has there, in this browser, until you press it again. What you
   write in the field goes to that agent. The menu pins,
   renames, stops or closes it, and opens its space.
