@@ -141,14 +141,9 @@ test("a factory question sends nothing and stays open", async () => {
 // the panel sends no answer itself.
 test("Answer… opens a new enough Sheepdog.app with the question's id only", async () => {
   const mac = (installed, appVersion) => answersInApp({ platform: "macos", installed, appVersion });
-  // The released app carries the daemon's version (scripts/release-sign-app.sh
-  // line 47-48, 81), a local build carries ios/project.yml's 0.2.x.
-  assert.equal(mac(true, "0.1.34"), "answer");
-  assert.equal(mac(true, "0.1.35"), "answer");
-  assert.equal(mac(true, "0.1.33"), "update");
+  assert.equal(mac(true, "0.1.42"), "update");
+  assert.equal(mac(true, "0.2.25"), "update");
   assert.equal(mac(true, "0.2.26"), "answer"); // the first release after 0.1.42
-  assert.equal(mac(true, "0.2.15"), "answer");
-  assert.equal(mac(true, "0.2.14"), "update");
   assert.equal(mac(true, "0.10.0"), "answer");
   assert.equal(mac(true, null), null);
   assert.equal(mac(null, "0.3.0"), null);

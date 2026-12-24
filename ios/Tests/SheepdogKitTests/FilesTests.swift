@@ -490,7 +490,7 @@ final class FileProblemTests: XCTestCase {
     func testEveryProblemHasWords() {
         let all: [FileProblem] = [
             .noAgent, .noSpace, .noCwd, .notFound, .outside, .sensitive, .homeRoot, .privateRoot,
-            .filesOff, .notFile, .denied, .tooLarge, .notImage, .badPath, .failed, .olderDaemon,
+            .filesOff, .notFile, .denied, .tooLarge, .notImage, .badPath, .failed,
         ]
         for problem in all {
             let words = problem.words()
@@ -702,10 +702,7 @@ final class FileBrowserModelTests: XCTestCase {
         XCTAssertEqual(model.scopeName, "shop")
     }
 
-    func testAnOlderDaemonAndARefusalAndAnOfflineComputer() async {
-        let older = model { _, _ in nil }
-        await older.start()
-        XCTAssertEqual(older.folder, .failed(.problem(.olderDaemon)))
+    func testARefusalAndAnOfflineComputer() async {
         let refused = model { _, _ in throw FilesRefusal(status: 404, problem: .notFound, message: "not found") }
         await refused.start()
         XCTAssertEqual(refused.folder, .failed(.problem(.notFound)))
@@ -856,7 +853,7 @@ final class FileViewerModelTests: XCTestCase {
             path: path,
             read: { _ in
                 if let failure { throw failure }
-                return content
+                return try XCTUnwrap(content)
             },
             image: { _ in image },
             describe: { RequestFailure($0, linkUsable: true) }
@@ -967,16 +964,13 @@ final class FileViewerModelTests: XCTestCase {
         XCTAssertEqual(viewer.content?.size, FileBrowser.imageLimit + 1, "the size is there for the words")
     }
 
-    func testBinaryAndRefusalsAndAnOlderDaemon() async {
+    func testBinaryAndRefusals() async {
         let binary = model("a.sqlite", content: FileContent(path: "a.sqlite", size: 9, kind: .binary))
         await binary.load()
         XCTAssertEqual(binary.phase, .binary)
         let hidden = model(".env", content: nil, failure: FilesRefusal(status: 403, problem: .sensitive, message: "hidden for safety"))
         await hidden.load()
         XCTAssertEqual(hidden.phase, .failed(.problem(.sensitive)))
-        let older = model("a.md", content: nil)
-        await older.load()
-        XCTAssertEqual(older.phase, .failed(.problem(.olderDaemon)))
         let offline = model("a.md", content: nil, failure: DaemonError.timedOut(endpoint: "x:1"))
         await offline.load()
         guard case let .failed(failure) = offline.phase else { return XCTFail("\(offline.phase)") }

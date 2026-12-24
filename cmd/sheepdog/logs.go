@@ -6,7 +6,6 @@ import (
 	"flag"
 	"io"
 	"os"
-	"path/filepath"
 	"time"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/daemon"
@@ -48,9 +47,6 @@ func runLogs(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	path := daemon.LogFile(l.cfg.DataDir)
 	if _, err := os.Stat(path); err != nil {
 		fprintf(stderr, "No log yet: %s does not exist, so sheepdog has not run here yet.\n", path)
-		if old := oldServiceLog(); old != "" {
-			fprintf(stderr, "An older sheepdog wrote its log to %s.\n", old)
-		}
 		if !*follow {
 			fprintln(stderr, "Start it with: sheepdog start")
 			return 0
@@ -67,20 +63,6 @@ func runLogs(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	}
 	followFile(ctx, path, stdout)
 	return 0
-}
-
-// oldServiceLog is the launchd agent's log of sheepdog versions before
-// the runtime log, when it exists.
-func oldServiceLog() string {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return ""
-	}
-	p := filepath.Join(home, "Library", "Logs", "sheepdog", "serve.log")
-	if fileSize(p) > 0 {
-		return p
-	}
-	return ""
 }
 
 // tailLines is the last n lines of path (read from at most the last

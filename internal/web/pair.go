@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -191,7 +192,8 @@ type PairResponse struct {
 	Expires   *time.Time     `json:"expires,omitempty"`
 	Addresses []pair.Address `json:"addresses"`
 	// Opens is the host:port a camera opens in the browser, Trusted that it
-	// does so without a certificate warning, and Via what ?via= can be here.
+	// does so without a certificate warning, and Via what ?via= can be
+	// here, the one to use without a choice first.
 	Opens   string   `json:"opens,omitempty"`
 	Trusted bool     `json:"trusted,omitempty"`
 	Via     []string `json:"via,omitempty"`
@@ -235,22 +237,27 @@ func (s *Server) pairing(fresh bool, via string) PairResponse {
 		return resp
 	}
 	resp.Addresses = addrs
-	for _, v := range []string{pair.KindLAN, pair.KindTailscale} {
+	// The first way is the one used without a choice: the Wi-Fi, since with iOS's
+	// Connectivity Assist on Safari shows a blank page, not the certificate warning, for our
+	// own certificate at a Tailscale address; or Tailscale, once it has a real certificate.
+	name, ways := s.tailscaleHost(port(s.Addr())), []string{pair.KindLAN, pair.KindTailscale}
+	if name != "" {
+		slices.Reverse(ways)
+	}
+	for _, v := range ways {
 		if pair.Front(addrs, v) != "" {
 			resp.Via = append(resp.Via, v)
 		}
 	}
-	// Without a choice the Wi-Fi: with iOS's Connectivity Assist on, Safari shows a blank
-	// page, not the certificate warning, for our own certificate at a Tailscale address.
-	if via == "" && pair.Front(addrs, pair.KindLAN) != "" {
-		via = pair.KindLAN
+	if via == "" && len(resp.Via) > 0 {
+		via = resp.Via[0]
 	}
 	front := pair.Front(addrs, via)
 	if via != "" && front == "" {
 		resp.Error = "this computer has no such address: join the Wi-Fi, or start Tailscale, then try again"
 		return resp
 	}
-	if name := s.tailscaleHost(port(s.Addr())); name != "" && via != pair.KindLAN {
+	if name != "" && via != pair.KindLAN {
 		front, resp.Trusted = name, true
 	}
 	if front == "" {

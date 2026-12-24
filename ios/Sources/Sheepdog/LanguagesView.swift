@@ -11,14 +11,12 @@ struct LanguagesView: View {
 
     var body: some View {
         List {
-            if let settings = model.settingsModel.daemonSettings, settings.supportsLanguages {
+            if let settings = model.settingsModel.daemonSettings {
                 chosenSection(settings)
                 otherSection(settings)
             } else {
                 Section {
-                    Text(model.settingsModel.settingsError ?? (model.settingsModel.daemonSettings == nil
-                        ? "Connect to the daemon to choose your languages."
-                        : "This daemon is too old for the language setting. Update sheepdog on your computer."))
+                    Text(model.settingsModel.settingsError ?? "Connect to the daemon to choose your languages.")
                         .foregroundStyle(.secondary)
                         .accessibilityIdentifier("languages.unavailable")
                 }

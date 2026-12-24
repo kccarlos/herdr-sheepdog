@@ -100,7 +100,7 @@ for (const [path, theme] of [['native', 'light'], ['vendored', 'dark']]) {
   show(link); await press('.scan-btn'); await until(T('#auth-text') + ".includes('already used')", 'used code'); await shot(theme + '-7-used'); ok(path + ': a used code says so');
   // factory
   await forget(); await open(origin + '/factory'); await until("document.querySelector('#gate-scan .scan-btn')&&!document.querySelector('#gate').hidden", 'the factory gate');
-  await shot(theme + '-8-factory-not-paired'); show(await code()); await press('.scan-btn'); await until("document.querySelector('#gate').hidden", 'the factory opens'); await off(1); ok(path + ': /factory pairs by scanning');
+  await shot(theme + '-8-factory-not-paired'); show(await code()); await press('#gate-scan .scan-btn'); await until("document.querySelector('#gate').hidden", 'the factory opens'); await off(1); ok(path + ': /factory pairs by scanning');
   // the choice page
   await forget(); const l2 = await code(); await open(l2, IOS); await until("!document.querySelector('#auth-choice').classList.contains('hidden')", 'the choice');
   await sleep(400); await shot(theme + '-9-choice'); assert.equal(await js('location.hash'), '');

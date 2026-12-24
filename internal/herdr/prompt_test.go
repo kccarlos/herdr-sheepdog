@@ -969,6 +969,9 @@ func TestParsePromptWholeCommandOrUnread(t *testing.T) {
 		{"codex, several lines", swap(codex, codexCmd, "  $ rm -rf old\n    $ ls\n"), "rm -rf old\n$ ls"},
 		{"codex, tall", swap(codex, codexCmd, tall), "git diff --stat; git status --short" + strings.Repeat("\necho more", 20)},
 		{"codex, wrapped question", swap(codex, ask, "Would you like to run the following\n  command?"), "git diff --stat; git status --short"},
+		{"codex, 44 columns", strings.Replace(swap(codex, ask, "Would you like to run the\n  following command?"), "  Reason: Do", "  Reason: x.\n  Do", 1), "git diff --stat; git status --short"},
+		{"claude, a header in the command", swap("claude-bash-prompt.screen.txt", " go test ./shop -v\n╌", " rm -rf old\n╌╌╌╌\n Bash command\n List it\n╌╌╌╌\n ls\n╌"), "rm -rf old\n╌╌╌╌\nBash command\nList it\n╌╌╌╌\nls"},
+		{"claude, a long MCP name at 44 columns", screen(t, "claude-2.1.354-mcp-44col.screen.txt"), "shop — Add A Very Special Item To T…\nname: \"apple\"\ncount: 3"},
 		{"codex, top off the screen", strings.Replace(noTop, codexCmd, "    echo ready?\n    $ ls\n", 1), ""},
 		{"claude, box top off the screen", screen(t, "claude-2.1.354-read.screen.txt")[strings.Index(screen(t, "claude-2.1.354-read.screen.txt"), "Read file"):], ""},
 	} {
@@ -978,5 +981,17 @@ func TestParsePromptWholeCommandOrUnread(t *testing.T) {
 				t.Errorf("command = %q, unread %v, want %q (ok %v)", p.Command, p.Unread, c.want, ok)
 			}
 		})
+	}
+}
+
+// A narrow pane wraps Codex's other questions too: they say what is asked, so
+// they are no unread command.
+func TestCodexWrappedEditQuestion(t *testing.T) {
+	s := strings.Replace(screen(t, "codex-git-prompt.screen.txt"), "Would you like to run the following command?", "Would you like to make the following\n  edits?", 1)
+	s = strings.Replace(s, "  $ git diff --stat; git status --short\n", "    README.md (+1 -0)\n", 1)
+	s = strings.Replace(s, "  Reason: Do you want to allow Git to verify which unrelated changes remain unstaged?\n", "", 1)
+	p, ok := herdr.ParsePrompt(s)
+	if !ok || p.Unread || p.Question != "Would you like to make the following edits?" {
+		t.Errorf("prompt = %+v (ok %v)", p, ok)
 	}
 }

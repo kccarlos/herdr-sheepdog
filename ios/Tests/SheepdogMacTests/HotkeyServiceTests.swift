@@ -65,6 +65,14 @@ final class HotkeyServiceTests: XCTestCase {
         XCTAssertEqual(registrar.registration?.modifiers, UInt32(controlKey))
     }
 
+    /// As 0.2.26 and 0.2.27 saved it: the test above writes and reads with the same key.
+    @MainActor
+    func testTheChoiceSavedBy0226IsRead() {
+        let defaults = defaults()
+        defaults.set("controlSpace", forKey: "hotkey.shortcut")
+        XCTAssertEqual(HotkeyService(defaults: defaults, registrar: FakeRegistrar()).shortcut, .controlSpace)
+    }
+
     private func defaults() -> UserDefaults {
         let suite = NSTemporaryDirectory() + "sheepdog-hotkey-tests-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!

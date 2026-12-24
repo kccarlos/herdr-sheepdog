@@ -3,13 +3,13 @@ import XCTest
 
 /// The `/ws` protocol handshake's state machine (dev/ws-contract.md
 /// "Protocol version and handshake" on the daemon side): every transition,
-/// against a new daemon, an older one, and a mismatch either way.
+/// against a daemon that fits and a mismatch either way.
 final class ProtocolHandshakeTests: XCTestCase {
     func testRestFeaturesEnableFilesBeforeAnyVoiceHandshake() {
         XCTAssertTrue(DaemonFeatureSupport.has(FileBrowser.feature, handshake: .idle,
                                                helloFeatures: [FileBrowser.feature], remembered: nil))
         XCTAssertFalse(DaemonFeatureSupport.has(FileBrowser.feature, handshake: .idle,
-                                                helloFeatures: nil, remembered: nil), "older daemons without REST features stay unavailable")
+                                                helloFeatures: nil, remembered: nil), "no features known yet")
         XCTAssertFalse(DaemonFeatureSupport.has(FileBrowser.feature, handshake: .ready(protocol: 1, daemonVersion: "x", features: []),
                                                 helloFeatures: [FileBrowser.feature], remembered: [FileBrowser.feature]), "live handshake remains authoritative")
     }
@@ -23,7 +23,6 @@ final class ProtocolHandshakeTests: XCTestCase {
     func testTheConstantsMatchTheContract() {
         XCTAssertEqual(ProtocolHandshake.protocolVersion, 1)
         XCTAssertEqual(ProtocolHandshake.minDaemonProtocol, 1)
-        XCTAssertEqual(ProtocolHandshake.timeout, 2)
         XCTAssertEqual(ProtocolHandshake().state, .idle)
     }
 
@@ -38,9 +37,6 @@ final class ProtocolHandshakeTests: XCTestCase {
         XCTAssertEqual(h.state.negotiatedProtocol, 1)
         XCTAssertEqual(h.state.features, ["playback", "push"])
         XCTAssertEqual(h.state.summary, "1 (daemon 0.4.2)")
-        // A late timer changes nothing.
-        h.timedOut()
-        XCTAssertEqual(h.state.negotiatedProtocol, 1)
         XCTAssertFalse(h.isMismatch)
     }
 
@@ -50,26 +46,11 @@ final class ProtocolHandshakeTests: XCTestCase {
         XCTAssertEqual(h.state.negotiatedProtocol, ProtocolHandshake.protocolVersion)
     }
 
-    func testAnOlderDaemonsUnknownTypeErrorIsSwallowedAndMeansProtocolOne() {
+    func testADaemonThatDoesNotKnowClientReadyIsTooOld() {
         var h = waiting()
-        XCTAssertEqual(h.receive(.error(#"wsproto: unknown type "client-ready""#)), .swallow, "not a problem to show")
-        XCTAssertEqual(h.state, .legacy)
-        XCTAssertEqual(h.state.negotiatedProtocol, 1)
-        XCTAssertEqual(h.state.features, [])
-        // Later errors are the daemon's to show.
-        XCTAssertEqual(h.receive(.error("rate limited")), .forward)
-    }
-
-    func testAnOlderDaemonThatSaysNothingIsProtocolOneAfterTheTimeout() {
-        var h = waiting()
-        XCTAssertEqual(h.receive(.status(.connected)), .forward)
-        XCTAssertEqual(h.receive(.transcript(.outgoing, "hi", final: false)), .forward)
-        h.timedOut()
-        XCTAssertEqual(h.state, .legacy)
-        XCTAssertEqual(h.state.summary, "1 (older daemon, no handshake)")
-        // A bot-ready after all still wins.
-        _ = h.receive(.botReady(protocol: 1, daemonVersion: "late"))
-        XCTAssertEqual(h.state, .ready(protocol: 1, daemonVersion: "late", features: []))
+        XCTAssertEqual(h.receive(.error(#"wsproto: unknown type "client-ready""#)), .close)
+        XCTAssertEqual(h.state, .daemonTooOld(protocol: 0))
+        XCTAssertEqual(h.state.mismatchMessage, "Sheepdog on your computer is too old for this app. Update it there.")
     }
 
     func testTheDaemonRefusingTheAppClosesWithItsOwnWords() {
@@ -96,7 +77,29 @@ final class ProtocolHandshakeTests: XCTestCase {
         var h = waiting()
         XCTAssertEqual(h.receive(.botReady(protocol: 0, daemonVersion: "0.0.1")), .close)
         XCTAssertEqual(h.state, .daemonTooOld(protocol: 0))
-        XCTAssertTrue(h.state.mismatchMessage?.contains("Update the daemon") ?? false)
+        XCTAssertTrue(h.state.mismatchMessage?.contains("Update it there") ?? false)
+    }
+
+    /// Catches a version read as text (0.10.0 before 0.2.26), or a development build called old.
+    func testOnlyAReleaseBeforeTheMinimumIsTooOld() {
+        let table: [(version: String?, tooOld: Bool)] = [
+            ("0.1.42", true), ("v0.1.42", true), ("0.2.25", true),
+            ("0.2.26", false), ("0.2.27", false), ("0.10.0", false),
+            ("dev", false), ("v0.2.25-3-gabc1234-dirty", false), ("", false), (nil, false),
+        ]
+        for (version, tooOld) in table {
+            let name = version ?? "nil"
+            XCTAssertEqual(ProtocolHandshake.isTooOld(version: version), tooOld, name)
+            var h = waiting()
+            XCTAssertEqual(h.receive(.botReady(protocol: 1, daemonVersion: name)), tooOld ? .close : .swallow, name)
+            XCTAssertEqual(h.isMismatch, tooOld, name)
+        }
+    }
+
+    func testABotReadyWithoutAProtocolIsTooOld() {
+        var h = waiting()
+        XCTAssertEqual(h.receive(WSMessage(type: .botReady)), .close)
+        XCTAssertEqual(h.state, .daemonTooOld(protocol: 0))
     }
 
     func testOtherClosedStatusesAreNotTheHandshakes() {

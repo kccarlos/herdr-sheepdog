@@ -605,9 +605,9 @@ func TestFlowNonInteractiveFlags(t *testing.T) {
 	t.Setenv("OPENROUTER_API_KEY", flowRouter)
 	// A card.
 	t.Setenv("DEEPSEEK_API_KEY", flowDeepSeek)
-	r := runFlow(t, "", "--non-interactive", "--card", "cost", "--voice-name", "Puck")
+	r := runFlow(t, "", "--non-interactive", "--card", "recommended", "--voice-name", "Puck")
 	if r.code != 0 || r.env["SHEEPDOG_BRAIN_PROVIDER"] != "deepseek" || r.env["DEEPSEEK_API_KEY"] != flowDeepSeek || !strings.Contains(r.out, "Starting point: DeepSeek") {
-		t.Fatalf("cost: code %d\n%s", r.code, r.out)
+		t.Fatalf("recommended: code %d\n%s", r.code, r.out)
 	}
 	// Custom with flags: a preset, a model, a Live model.
 	r = runFlow(t, "", "--non-interactive", "--orchestrator", "openrouter", "--model", "vendor/with-tools", "--voice-model", "gemini-3.5-live")

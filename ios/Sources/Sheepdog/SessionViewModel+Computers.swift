@@ -282,7 +282,7 @@ extension SessionViewModel {
         // A computer that is backing off is not switched to, even while it
         // still reads "Connecting…".
         if let other = session(id), !other.canTalkTo {
-            notices.banner = Banner(tone: .warning, message: "Can't reach \(other.name).",
+            notices.banner = other.snapshot.updateMessage.map { Banner(.protocolMismatch($0)) } ?? Banner(tone: .warning, message: "Can't reach \(other.name).",
                             hint: "Still talking to \(currentComputerName). Is \(other.name) awake with sheepdog running (`sheepdog status`), and is this phone on a network that reaches it?", retryTitle: nil)
             other.retry()
             return
