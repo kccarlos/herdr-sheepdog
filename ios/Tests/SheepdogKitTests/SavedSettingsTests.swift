@@ -44,6 +44,8 @@ final class SavedSettingsTests: XCTestCase {
         XCTAssertEqual(SnippetStore.load(defaults).items, ["run the tests", "git status"])
         XCTAssertEqual(AgentWindowController.fontSizeKey, "agentWindow.fontSize")
         XCTAssertEqual(FactoryTaskGraphView.filterKey, "factoryGraphFilter")
+        XCTAssertEqual(TechnicalEvents.key, "showTechnicalEvents")
+        XCTAssertEqual(DeviceKey.tag(for: "d1"), "sheepdog.device.d1", "the paired key would not be found")
     }
 }
 #endif
