@@ -11,6 +11,7 @@ final class NoVoiceTests: XCTestCase {
     private var directory: URL!
 
     override func setUp() {
+        NoVoiceStub.version = "v0.2.26"
         UserDefaults().removePersistentDomain(forName: suite)
         directory = FileManager.default.temporaryDirectory.appendingPathComponent("NoVoiceTests-\(UUID().uuidString)", isDirectory: true)
     }
@@ -124,6 +125,28 @@ final class NoVoiceTests: XCTestCase {
         XCTAssertEqual(model.notices.banner?.message, "Voice is off on your computer.")
     }
 
+    /// The orb on a computer that is too old says what to update instead of
+    /// staying on "Connecting…", and finds the computer again once it is updated.
+    func testAConnectToATooOldComputerSaysWhatToUpdate() async throws {
+        let model = try makeModel(voice: #""mode":"off","status":"closed""#)
+        defer { model.fleet.set([]) }
+        model.agreeToAIServices()
+        let link = try XCTUnwrap(model.fleet.current)
+        link.send(.requestFailed(.incompatible(ProtocolHandshake.daemonTooOldMessage)))
+        XCTAssertEqual(link.snapshot.updateMessage, ProtocolHandshake.daemonTooOldMessage)
+
+        NoVoiceStub.version = "v0.1.42"
+        model.connect()
+        await pump("the session ends") { !model.voice.wantsConnection }
+        XCTAssertEqual(model.notices.banner?.message, ProtocolHandshake.daemonTooOldMessage)
+
+        NoVoiceStub.version = "v0.2.26"
+        model.connect()
+        await pump("the session goes on to the voice check") { !model.voice.wantsConnection }
+        XCTAssertEqual(model.notices.banner?.message, "Voice is off on your computer.")
+        XCTAssertNil(link.snapshot.updateMessage, "the link does not wait on the old answer")
+    }
+
     /// Settings ▸ Models: an orchestrator that is off is a quiet line, not the
     /// daemon's own words in red; a real failure is still an error.
     func testAnOrchestratorThatIsOffIsNotAnError() async throws {
@@ -159,6 +182,7 @@ final class NoVoiceTests: XCTestCase {
 
 private final class NoVoiceStub: URLProtocol {
     nonisolated(unsafe) static var voice = ""
+    nonisolated(unsafe) static var version = "v0.2.26"
     nonisolated(unsafe) static var brain = (404, "{}")
 
     override class func canInit(with request: URLRequest) -> Bool { true }
@@ -168,7 +192,7 @@ private final class NoVoiceStub: URLProtocol {
     override func startLoading() {
         let isState = request.url?.path == "/api/state"
         let other = request.url?.path == "/api/brain/models" ? Self.brain : (404, "{}")
-        let body = isState ? #"{"agents":[],"voice":{\#(Self.voice),"muted":false,"stalled":false,"client_connected":false}}"# : other.1
+        let body = isState ? #"{"agents":[],"voice":{\#(Self.voice),"muted":false,"stalled":false,"client_connected":false},"version":"\#(Self.version)"}"# : other.1
         let response = HTTPURLResponse(url: request.url!, statusCode: isState ? 200 : other.0, httpVersion: "HTTP/1.1", headerFields: nil)!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: Data(body.utf8))

@@ -64,12 +64,6 @@ final class StubDaemon {
         set { lock.withLock { _factoryState = newValue } }
     }
     private var _factoryState: String?
-    /// The version `/api/state` reports in `.computer` mode.
-    var stateVersion: String {
-        get { lock.withLock { _stateVersion } }
-        set { lock.withLock { _stateVersion = newValue } }
-    }
-    private var _stateVersion = "v0.2.26"
     var questionsState: String? {
         get { lock.withLock { _questionsState } }
         set { lock.withLock { _questionsState = newValue } }
@@ -305,7 +299,7 @@ final class StubDaemon {
                 let currentPending = pendingActionState ?? pendingAction
                 let factoryPart = currentFactory.map { #","factory":"# + $0 } ?? ""
                 let pendingPart = currentPending.map { #","pending_action":"# + $0 } ?? ""
-                return http(200, "application/json", #"{"agents":"# + (agentsState ?? agents) + #","questions":"# + currentQuestions + factoryPart + pendingPart + "," + voice + #","version":""# + stateVersion + #""}"#)
+                return http(200, "application/json", #"{"agents":"# + (agentsState ?? agents) + #","questions":"# + currentQuestions + factoryPart + pendingPart + "," + voice + #","version":"v0.2.26"}"#)
             }
             if path.hasPrefix("/api/plans"), let (status, json) = plansHandler?(method, path, body) {
                 return http(status, "application/json", json)
