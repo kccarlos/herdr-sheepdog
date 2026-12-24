@@ -118,7 +118,8 @@ false) takes control from another device. A `target` of
 {"type":"term-open","ch":4,"target":{"pane_id":"w1:p3"},"mode":"control","cols":58,"rows":30,"keep_size":true}
 ```
 
-With `keep_size` (the web app) the pane keeps the size it has on the
+With `keep_size` (the web app's **Computer's size**; else it fills its window, as
+the iPhone app does) the pane keeps the size it has on the
 computer: the daemon opens at that size, follows it (every second, and before
 input) and uses `cols` and `rows` of the client for nothing. The frame
 header says the size. When it cannot be read, the channel closes with

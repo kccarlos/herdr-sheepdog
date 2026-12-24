@@ -1252,6 +1252,26 @@ test('with a real herdr the terminal is live: keys go into it, and it is let go 
   assert.equal(JSON.parse(s.last).type, 'term-close', 'a page nobody sees would keep it from others');
 });
 
+test('the terminal opens when its place has stopped moving: one size for the program, not two', async (t) => {
+  const page = await atLive(t, () => {}), s = page.sockets.at(-1), told = (type) => s.onmessage({ data: JSON.stringify({ type, ch: 1, reason: 'released' }) });
+  s.onopen();
+  told('term-ready');
+  page.click({ tab: 'latest' });
+  page.net.tick();
+  told('term-closed');
+  let moving = [{}];
+  page.els['app-main'].getAnimations = () => moving;
+  const before = page.sockets.length;
+  page.click({ tab: 'term' });
+  page.net.tick();
+  await page.settled();
+  assert.equal(page.sockets.length, before);
+  moving = [];
+  page.net.tick();
+  await page.settled();
+  assert.equal(page.sockets.length, before + 1);
+});
+
 test('without a live terminal the page shows the picture and its keys', async (t) => {
   const page = await atLive(t, () => { throw new Error('no canvas'); });
   await page.until(() => page.els['agent-live'].hidden);
