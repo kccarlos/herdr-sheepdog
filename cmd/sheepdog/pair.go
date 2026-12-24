@@ -172,7 +172,7 @@ func runPairWith(ctx context.Context, args []string, in *prompter, stdout, stder
 		expires = p.Expires.Local().Format("15:04")
 	}
 	if *compact {
-		return printPairCompact(stdout, code, p.Addresses, expires)
+		return printPairCompact(stdout, code, p, expires)
 	}
 	printPair(stdout, code, expires, p, tty)
 	if person && p.Expires != nil {
@@ -217,7 +217,7 @@ func pairThisComputer(ctx context.Context, base, dataDir string, stdout, stderr 
 // there. The app gets every address, so it does not matter to the app.
 func askAddress(in *prompter) (string, error) {
 	return in.chooseDef("Where will the phone's browser use sheepdog (the app works with both)", []string{pair.KindLAN, pair.KindTailscale},
-		[]string{"On this Wi-Fi", "Anywhere: the phone needs Tailscale too, switched on"}, pair.KindTailscale)
+		[]string{"On this Wi-Fi", "Anywhere: the phone needs the Tailscale app, switched on"}, pair.KindLAN)
 }
 
 var pairPoll = time.Second // how often waitForPhone looks
@@ -261,7 +261,7 @@ func printPair(w io.Writer, code, expires string, p pairResponse, tty bool) {
 	if p.Opens != "" {
 		where := "" // an address of web.advertise: only its owner knows
 		if p.Trusted || p.Opens == pair.Front(p.Addresses, pair.KindTailscale) {
-			where = ", at home and away, with Tailscale on the phone too"
+			where = ", at home and away: the phone needs the Tailscale app, switched on"
 		} else if slices.ContainsFunc(p.Addresses, func(a pair.Address) bool { return a.Kind == pair.KindLAN && pair.HostPort(a.URL) == p.Opens }) {
 			where = ", only while the phone is on this Wi-Fi"
 		}
@@ -412,12 +412,16 @@ var stdoutIsTerminal = func(w io.Writer) bool {
 }
 
 // printPairCompact is the code with a one-line title and the addresses.
-func printPairCompact(w io.Writer, code string, addrs []pair.Address, expires string) int {
+func printPairCompact(w io.Writer, code string, p pairResponse, expires string) int {
 	fprintln(w, "Have the Sheepdog app? Scan it there. If not, use the phone's camera:")
 	_, _ = io.WriteString(w, code)
-	fprintln(w, wrapText(pair.Explain(addrs), 68))
+	explain := pair.Explain(p.Addresses)
+	if p.Opens != "" && p.Opens == pair.Front(p.Addresses, pair.KindLAN) && pair.Front(p.Addresses, pair.KindTailscale) != "" {
+		explain = "The browser uses this Wi-Fi. Away from home too: run sheepdog pair --browser tailscale; the phone needs the Tailscale app, switched on."
+	}
+	fprintln(w, wrapText(explain, 68))
 	var hosts []string
-	for _, a := range addrs {
+	for _, a := range p.Addresses {
 		hosts = append(hosts, pair.HostPort(a.URL))
 	}
 	fprintln(w, wrapText(strings.Join(hosts, " "), 68)) // a line each does not fit the plugin's popup

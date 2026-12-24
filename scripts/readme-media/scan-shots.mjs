@@ -113,12 +113,18 @@ for (const [path, theme] of [['native', 'light'], ['vendored', 'dark']]) {
   if (gone) await cdp('Page.removeScriptToEvaluateOnNewDocument', gone);
   await cdp('Emulation.setDeviceMetricsOverride', { width: 760, height: 1000, deviceScaleFactor: 1, mobile: false });
   await open('http://127.0.0.1:' + port + '/setup#phone'); await until("document.querySelector('#code-opens')?.textContent.startsWith('The browser opens')", 'the Phone row'); await sleep(500); await shot(theme + '-11-setup-phone');
+  assert.deepEqual(await js("['way-lan','way-tailscale'].map((id)=>document.getElementById(id).checked)"), [true, false], 'the Wi-Fi is the choice shown first');
   await cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
 }
 await open('about:blank');
 await js("document.body.style.cssText='margin:0;padding:24px;background:#111;color:#eee;width:max-content';document.body.append(Object.assign(document.createElement('pre'),{id:'pair',style:'margin:0;font:14px/1.2 Menlo,monospace'}))");
 await cdp('Emulation.setDeviceMetricsOverride', { width: 860, height: 1000, deviceScaleFactor: 1, mobile: false });
-await js(`document.querySelector('#pair').textContent = ${JSON.stringify(readFileSync(work + '/pair.txt', 'utf8'))}`);
-await shot('terminal');
+for (const [file, name] of [['pair', 'terminal'], ['compact', 'terminal-compact']]) {
+  await js(`document.querySelector('#pair').textContent = ${JSON.stringify(readFileSync(work + '/' + file + '.txt', 'utf8'))}`);
+  await shot(name);
+}
+const gone = new Promise((r) => chrome.on('exit', r));
+cdp('Browser.close').catch(() => {}); // and wait: scan.sh removes its profile, which it still writes
+await gone;
 console.log('all passed');
 process.exit(0);

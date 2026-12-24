@@ -395,13 +395,13 @@ test('one code for the app and the browser: the way picked is the address it ope
   await change({ phone: { enabled: true, tailscale: true, addresses: [{ kind: 'lan', url: 'https://192.168.1.20:7777' }] } });
   await toggle('phone');
   asked.length = 0;
-  assert.deepEqual(pairShown(), { qr: 'via=tailscale', opens: 'The browser opens 100.101.102.103', warned: true, cert: true, ways: true });
-  assert.equal(els['step-done'].textContent, 'The phone says “Connected to home-server”');
-  await choose('way', 'way-lan');
   assert.deepEqual(pairShown(), { qr: 'via=lan', opens: 'The browser opens 192.168.1.20', warned: true, cert: true, ways: true });
-  answers['/api/pair?new=1'] = pairing('100.101.102.103');
+  assert.equal(els['step-done'].textContent, 'The phone says “Connected to home-server”');
+  await choose('way', 'way-tailscale');
+  assert.deepEqual(pairShown(), { qr: 'via=tailscale', opens: 'The browser opens 100.101.102.103', warned: true, cert: true, ways: true });
+  answers['/api/pair?new=1'] = pairing('192.168.1.20');
   await press('new-code');
-  assert.equal(pairShown().qr, 'via=lan', 'the way picked is forgotten');
+  assert.equal(pairShown().qr, 'via=tailscale', 'the way picked is forgotten');
   asked.length = 0;
   answers['/api/pair?via=tailscale'] = pairing('home-server.tail1234.ts.net', { trusted: true });
   await choose('way', 'way-tailscale');

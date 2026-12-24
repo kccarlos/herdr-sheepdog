@@ -35,7 +35,7 @@ func fakePairDaemon(t *testing.T, addrs []pair.Address, errText string) (cfgPath
 			return
 		}
 		exp := time.Date(2026, 10, 21, 12, 10, 0, 0, time.UTC)
-		resp := map[string]any{"addresses": addrs, "link": link, "expires": exp}
+		resp := map[string]any{"addresses": addrs, "link": link, "expires": exp, "opens": pair.Front(addrs, pair.KindLAN)}
 		if errText != "" {
 			resp = map[string]any{"addresses": []pair.Address{}, "error": errText}
 		}
@@ -366,6 +366,10 @@ func TestPairCompactFitsThePluginPopup(t *testing.T) {
 	if width > 70 || len(lines) > 40 {
 		t.Errorf("%d x %d does not fit the 72 x 42 popup", width, len(lines))
 	}
+	// It opens the Wi-Fi address, so it must not say that the code works anywhere.
+	if text := strings.Join(strings.Fields(out.String()), " "); !strings.Contains(text, "The browser uses this Wi-Fi. Away from home too: run sheepdog pair --browser tailscale") || strings.Contains(text, "Uses your Tailscale address") {
+		t.Errorf("which address it opens:\n%s", text)
+	}
 }
 
 // One code serves the app and the browser, and the phone decides: at a terminal
@@ -377,7 +381,7 @@ func TestPairAsksOnlyWhichAddress(t *testing.T) {
 	t.Cleanup(func() { stdoutIsTerminal, pairPoll = origTTY, origPoll })
 	pairPoll = time.Millisecond
 	const question, warning = "Where will the phone's browser", "warns you first"
-	const app = "Have the Sheepdog app? Scan the code there."
+	const app, needs = "Have the Sheepdog app? Scan the code there.", "the phone needs the Tailscale app, switched on"
 	both, wifi := []string{"lan", "tailscale"}, []string{"lan"}
 	for _, tc := range []struct {
 		name, typed string
@@ -392,7 +396,8 @@ func TestPairAsksOnlyWhichAddress(t *testing.T) {
 		not         string
 	}{
 		{name: "Wi-Fi", typed: "1\n", ways: both, asks: "new=1 via=lan", want: []string{question, app, "The browser opens 192.168.1.20:7777, only while the phone is on this Wi-Fi", warning, "Firefox:", "Safari:", "tailscale  100.101.102.103:7777", "Old phone is connected."}, not: "Laptop"},
-		{name: "Tailscale, on Enter", typed: "\n", ways: both, asks: "new=1 via=tailscale", want: []string{app, "The browser opens 100.101.102.103:7777, at home and away", warning}, not: "tailscale.com/download"},
+		{name: "Wi-Fi, on Enter", typed: "\n", ways: both, asks: "new=1 via=lan", want: []string{"Anywhere: " + needs, "The browser opens 192.168.1.20:7777"}, not: "at home and away"},
+		{name: "Tailscale", typed: "2\n", ways: both, asks: "new=1 via=tailscale", want: []string{app, "The browser opens 100.101.102.103:7777, at home and away: " + needs, warning}, not: "tailscale.com/download"},
 		{name: "Tailscale certificate", typed: "2\n", ways: both, trusted: true, asks: "new=1 via=tailscale", want: []string{app, "point the phone's camera"}, not: warning},
 		{name: "one address", ways: wifi, asks: "new=1", want: []string{app, "tailscale.com/download", "The browser opens 192.168.1.20:7777", "Old phone is connected."}, not: question},
 		{name: "an address of web.advertise", addrs: []pair.Address{{URL: "https://203.0.113.5:7777", Kind: pair.KindAdvertised}}, asks: "new=1", want: []string{app, "The browser opens 203.0.113.5:7777.\n"}, not: "on this Wi-Fi"},

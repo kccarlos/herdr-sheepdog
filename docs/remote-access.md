@@ -36,16 +36,18 @@ a voice conversation. Then scan the code, and choose on the phone:
   goes straight on.
 
 A browser opens one address. With Wi-Fi and Tailscale on this computer you are asked
-which: **on this Wi-Fi**, or **anywhere, with Tailscale** on the phone too.
+which: **on this Wi-Fi** (the default), or **anywhere, with Tailscale**, for which the
+phone needs the Tailscale app, switched on.
 
 The browser warns you, because the certificate is sheepdog's own: accept it
 ([steps for each browser](browser.md#open-it)). The setup page then names the
 device that connected. Not yours? **Remove it**. A code works once, for 10
 minutes; revoke any listed device that is not yours.
 
-- **A browser stays at the address the code opened.** To use it both ways, choose
-  Tailscale. To change later, scan a new code with the other choice; the phone is
-  then listed twice.
+- **A browser stays at the address the code opened.** To use it away from home too,
+  choose Tailscale. To change later, scan a new code with the other choice; the phone
+  is then listed twice. The app needs no second code: each one holds all addresses
+  the computer has at that moment.
 - **No Tailscale choice?** Tailscale is not running on this computer
   ([set it up](#away-from-home-tailscale)).
 - **The browser on this computer:** `/factory` asks for a code when you first
@@ -98,6 +100,7 @@ shell or attachments; the read-only file browser stays.
 | The code has no Tailscale address | Start Tailscale, then show a new code. |
 | The phone's browser cannot open the page | Join the same Wi-Fi, or choose **Anywhere, with Tailscale** and scan again. |
 | App says Offline at home | Check `sheepdog status`, then scan a new code. |
+| The Tailscale code opens a blank page in Safari | [Use the Wi-Fi code, or change one iOS setting](troubleshooting.md#iphone-and-ipad-app). |
 | Guest or office Wi-Fi blocks it | It isolates devices. Use Tailscale. |
 
 More in [troubleshooting](troubleshooting.md#iphone-and-ipad-app).

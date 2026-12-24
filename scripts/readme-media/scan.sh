@@ -55,7 +55,8 @@ for _ in $(seq 1 40); do
 	curl -fs --max-time 2 "http://127.0.0.1:$port/api/hello" >/dev/null && break
 	sleep 0.5
 done
-"${private[@]}" "$work/sheepdog" pair --plain >"$work/pair.txt"
+"${private[@]}" "$work/sheepdog" pair --plain --browser tailscale >"$work/pair.txt"
+"${private[@]}" "$work/sheepdog" pair --plain --compact >"$work/compact.txt"
 node "$here/scan-shots.mjs" "$BROWSER" "$port" "$work" "$shots"
 if [ "${1:-}" = docs ]; then
 	cp "$shots/pairing-web-phone.webp" "$repo/assets/docs/"

@@ -113,5 +113,6 @@ you answer questions by tapping. To add a voice, open the setup page or run
 
 ## When something is wrong
 
-See [troubleshooting](troubleshooting.md#iphone-and-ipad-app). Right after it
+A blank page in Safari with the Tailscale code, and the rest: see
+[troubleshooting](troubleshooting.md#iphone-and-ipad-app). Right after it
 happens, tap the flag button (**Mark this moment**).
