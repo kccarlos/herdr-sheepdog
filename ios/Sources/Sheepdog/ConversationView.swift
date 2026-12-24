@@ -53,7 +53,7 @@ struct ConversationView: View {
     /// back at the first of them.
     @State private var rowsToKeep: Set<String> = []
     @State private var scrolling = false
-    @State private var atTop = false
+    @State private var nearTop = false
     /// The "N agent updates" rows the user opened, by their id.
     @State private var openGroups: Set<String> = []
     /// When "Catch me up" was tapped, until the voice starts answering.
@@ -247,8 +247,9 @@ struct ConversationView: View {
                 scrolling = phase != .idle
                 keepPlace(in: layout, proxy)
             }
-            .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top < 1 } action: { _, top in
-                atTop = top
+            // The button, a day heading and the start of the first row.
+            .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top < 120 } action: { _, near in
+                nearTop = near
             }
             .onChange(of: followToken) { _, _ in
                 atBottom = true
@@ -333,8 +334,8 @@ struct ConversationView: View {
 
     private func keepPlace(in layout: ConversationLayout, _ proxy: ScrollViewProxy) {
         guard !scrolling, !rowsToKeep.isEmpty else { return }
-        // Away from the top the list keeps its place by itself.
-        if atTop, let row = layout.firstRow(holding: rowsToKeep) { proxy.scrollTo(row, anchor: .top) }
+        // Not for a reader who has left the first row in the meantime.
+        if nearTop, let row = layout.firstRow(holding: rowsToKeep) { proxy.scrollTo(row, anchor: .top) }
         rowsToKeep = []
     }
 
