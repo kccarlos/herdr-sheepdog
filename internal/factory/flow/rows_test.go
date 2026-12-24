@@ -140,7 +140,7 @@ var (
 		in.Facts.Tip, in.Facts.PR.Head = "m2", "m2"
 	}
 	workingF   = func(in *In) { in.Facts.Worker.State = RunWorking }
-	asked      = func(in *In) { a0(in).Acts = append(a0(in).Acts, Act{Key: "merge@c1", Result: "done"}) }
+	asked      = func(in *In) { a0(in).Acts = append(a0(in).Acts, Act{Key: "merge@c1", Result: "done", At: now}) }
 	red        = func(in *In) { in.Facts.PR.Checks = ChecksRed }
 	noAnswer   = func(in *In) { in.Facts.PR.Answered = false }
 	closedPR   = func(in *In) { in.Facts.PR.State = PRClosed }

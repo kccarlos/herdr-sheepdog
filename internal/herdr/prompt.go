@@ -1,6 +1,7 @@
 package herdr
 
 import (
+	"path"
 	"regexp"
 	"slices"
 	"strconv"
@@ -24,6 +25,7 @@ import (
 const (
 	promptTailLines      = 40
 	promptQuestionLines  = 12
+	inputTailLines       = 14 // how far from the end an input line may stand
 	promptCommandWords   = 4
 	promptMaxOptionLabel = 200
 	// promptMaxOptionDescription caps the description an option may carry
@@ -60,6 +62,22 @@ var (
 	// then the label (Claude Code 2.1.288's trust dialog draws
 	// "❯ No, exit" over "  Yes, I trust this folder", agy "> Yes, …").
 	reCursorRow = regexp.MustCompile(`^(\s*)([›❯>])\s+(\S.*?)\s*$`)
+	// reInputLine is an input line, empty or not (Claude Code's has a no-break
+	// space), reMarker one that may stand in a box, reInputBox the closing edge of
+	// OpenCode's input, reEdge a blank line, rule or box edge, reOverlay the title
+	// row of a dialog drawn over the screen ("Goal    esc", a sidebar may follow).
+	reInputLine  = regexp.MustCompile(`^ ?[›❯>](?:[\s\x{00a0}]|$)`)
+	reMarker     = regexp.MustCompile(`^\s*[│┃]?\s*[›❯>](?:[\s\x{00a0}]|$)`)
+	reInputBox   = regexp.MustCompile(`^\s*╹▀+\s*$`)
+	reEdge       = regexp.MustCompile(`^[\s─━]*$|^\s*[╭╰┌└][─━]`)
+	reOverlay    = regexp.MustCompile(`\S.*\s{3}esc(?:/enter)?(?:\s{3}|\s*$)`)
+	reTitleGap   = regexp.MustCompile(`\s{10}esc`)
+	reGrokRow    = regexp.MustCompile(`^\s*[┃│]\s*(\d)\s+\(([○●•])\)\s+(.+?)\s*$`)
+	reGrokFree   = regexp.MustCompile(`^\s*┃\s+\(([○●•])\)\s`)
+	reGrokBeside = regexp.MustCompile(`^[^│┃]*│\s*┃\s+\d\s+\(`)
+	reGrokTrust  = regexp.MustCompile(`^\s*(Yes, proceed|No, quit)\s{3,}([yn])\s*$`)
+	reBarRow     = regexp.MustCompile(`^\s*┃`)
+	reEnterKey   = regexp.MustCompile(`\s{2}(enter \S+|⇆ select)`) // a narrow pane cuts "enter"
 	// reEnterFooter is the footer of Codex 0.166's "Folder access" dialog
 	// ("enter continue · esc back"): its digits only move the cursor.
 	reEnterFooter = regexp.MustCompile(`(?i)^\s*enter\s+continue\b`)
@@ -142,6 +160,15 @@ type Prompt struct {
 	// whose label starts with "No".
 	YesKeys []string
 	NoKeys  []string
+
+	ByNumber bool // picked by the screen's digit, not by place (Grok Build)
+	// Tool is the tool the prompt is about, as the screen names it ("Read",
+	// MCP's "shop — Add Item"); Command is then the call with its arguments.
+	Tool string
+	// Unread marks an approval that nothing readable says what it is for:
+	// its question names nothing and no command was found.
+	Unread bool
+	Folder string
 }
 
 // Answers are the options that answer the question: Options without the
@@ -179,6 +206,12 @@ func ParsePrompt(screen string) (Prompt, bool) {
 	if p, handled := parseOmpAsk(lines); handled {
 		return p, p.Options != nil
 	}
+	if p, live := parseGrokAsk(lines); live {
+		return p, p.Options != nil
+	}
+	if p, live := parseGrokTrust(all); live {
+		return p, p.Options != nil
+	}
 	opts, first, cursor, ok := findOptions(lines)
 	numbered := ok
 	if !ok {
@@ -208,9 +241,28 @@ func ParsePrompt(screen string) (Prompt, bool) {
 	opts = kept
 	p := Prompt{Options: opts, Default: def}
 	p.Question, p.Command, p.Reason = above(lines[:first])
-	if p.Command == "" {
-		// shortcut: commands taller than the screen read lose their header and parse as empty, widen ReadLines or scroll blocked hc reads if needed
-		p.Command, p.Reason = claudeCommand(all[:len(all)-len(lines)+first])
+	// shortcut: commands taller than the screen read lose their header and parse as empty, widen ReadLines or scroll blocked hc reads if needed
+	if cmd, reason := claudeCommand(all[:len(all)-len(lines)+first]); cmd != "" { // its own "$ …" line is not the whole
+		p.Command, p.Reason = cmd, reason
+	}
+	above := all[:len(all)-len(lines)+first]
+	if codex := slices.ContainsFunc(opts, func(o Option) bool { return strings.Contains(o.Label, "tell Codex") }); codex {
+		ask, cmd := codexAsks(above)
+		if ask != "" {
+			p.Question = ask // whole, also when a narrow pane wraps it
+		}
+		if cmd != "" {
+			p.Command = cmd
+		} else if ask == "" || ask == codexQuestion || p.Command != "" {
+			// The top of the prompt is off the screen: the line read as its
+			// question or command is part of a longer command.
+			p.Command, p.Unread = "", true
+		}
+	} else if p.Command == "" && reNamesNothing.MatchString(p.Question) && !slices.ContainsFunc(opts, func(o Option) bool { return o.Meta }) {
+		if p.Command = agyCommand(above); p.Command == "" {
+			p.Command, p.Tool = claudeCall(above)
+		}
+		p.Unread = p.Command == ""
 	}
 	for _, o := range opts {
 		if o.Meta {
@@ -228,6 +280,78 @@ func ParsePrompt(screen string) (Prompt, bool) {
 		p.YesKeys = opts[p.Default].Keys
 	}
 	return p, true
+}
+
+// OpenMenu is ParsePrompt for a screen about to be typed into: only a menu
+// that is live counts. From the end of the screen up, a menu's cursor (or a
+// box's row) that comes before any input line is live; one above an input
+// line is conversation (a list the user sent, a menu the agent quoted).
+func OpenMenu(screen string) (Prompt, bool) {
+	p, ok := ParsePrompt(screen)
+	if !ok {
+		return Prompt{}, false
+	}
+	lines := edged(screen)
+	lines = lines[max(0, len(lines)-promptTailLines-2):]
+	_, _, _, dialog := findCursorMenu(lines)
+	for i := len(lines) - 2; i > 0; i-- {
+		m := reOption.FindStringSubmatch(lines[i])
+		switch {
+		case isInput(lines, i):
+			return Prompt{}, false
+		case m != nil && m[1] != "", dialog && reCursorRow.MatchString(lines[i]), reOmpAskTop.MatchString(lines[i]), reGrokRow.MatchString(lines[i]):
+			return p, true
+		case reInputLine.MatchString(lines[i]):
+			return Prompt{}, false
+		}
+	}
+	return p, true
+}
+
+// TakesText reports whether the screen shows an agent's input line near its
+// end and no dialog, for an agent whose state is not known. Below an input
+// line stands only a short footer (Codex, with no box or rule around its line,
+// has two): with more there it is a sent message.
+func TakesText(screen string) bool {
+	lines := edged(screen)
+	if _, open := OpenMenu(screen); open {
+		return false
+	}
+	for i := max(1, len(lines)-inputTailLines); i < len(lines)-1; i++ {
+		if !isInput(lines, i) {
+			continue
+		}
+		// text is where OpenCode's conversation starts, three columns in from
+		// its box, so 2 or less is no OpenCode box. A dialog drawn over one
+		// names esc on its title row, which a narrow pane puts left of that column.
+		footer, text := 2, strings.Index(lines[i], "╹")+3
+		if text > 2 || strings.ContainsAny(lines[i-1], "─━") {
+			footer = 4
+		}
+		dialog := text > 2 && slices.ContainsFunc(lines, func(l string) bool {
+			// At the conversation's column only a title's wide gap tells it from text.
+			return reOverlay.MatchString(l) && (len(l)-len(strings.TrimLeft(l, " ")) != text || reTitleGap.MatchString(l))
+		})
+		if below := slices.DeleteFunc(slices.Clone(lines[i+1:]), reEdge.MatchString); len(below) <= footer && !dialog {
+			return true
+		}
+	}
+	return false
+}
+
+// edged is the screen's lines without the blank end, between two blank ones.
+func edged(screen string) []string {
+	return strings.Split("\n"+strings.TrimRight(screen, " \t\r\n")+"\n", "\n")
+}
+
+// isInput reports whether line i is an agent's input line by its structure:
+// the closing edge of OpenCode's input, or a marked line (or pi's empty one)
+// between two edges. A menu row has another row beside it or a number.
+func isInput(lines []string, i int) bool {
+	above, line, below := lines[i-1], lines[i], lines[i+1]
+	empty := strings.TrimSpace(line) == "" && strings.Contains(above, "──") && strings.Contains(below, "──")
+	return reInputBox.MatchString(line) || reEdge.MatchString(above) && reEdge.MatchString(below) &&
+		(empty || reMarker.MatchString(line) && !reOption.MatchString(line))
 }
 
 // parseOmpAsk reads omp's (oh-my-pi) Ask form when it is the last box on the
@@ -322,8 +446,13 @@ func parseOmpAsk(lines []string) (p Prompt, handled bool) {
 	for i, label := range rows {
 		p.Options = append(p.Options, recommended(Option{Number: i + 1, Label: truncate(label, promptMaxOptionLabel), Keys: navKeys(i - cursor)}))
 	}
-	// As in ParsePrompt: yes is the first "Yes…" option, else what enter does.
-	p.YesKeys = p.Options[cursor].Keys
+	p.setYesNo()
+	return p, true
+}
+
+// setYesNo is as in ParsePrompt: yes is the first "Yes…" option, else what enter does.
+func (p *Prompt) setYesNo() {
+	p.YesKeys = p.Options[p.Default].Keys
 	for _, o := range slices.Backward(p.Options) {
 		switch label := strings.ToLower(o.Label); {
 		case strings.HasPrefix(label, "yes"):
@@ -332,7 +461,166 @@ func parseOmpAsk(lines []string) (p Prompt, handled bool) {
 			p.NoKeys = o.Keys
 		}
 	}
+}
+
+// parseGrokAsk reads Grok Build's permission box at the end of the screen
+// (captured from 2.0.25):
+//
+//	┃  ›  Remove the old files
+//	┃  │ rm approved.txt ·
+//	┃  ┆ old.txt
+//	┃  1 (○) Always allow: rm approved.txt
+//	┃  3 (●) Yes, proceed
+//	┃  4 (○) No, reject (type to add feedback)
+//
+// Digits skip; "┆" goes on with the line above, "·" for the space it wrapped at.
+// p has Options only for a box read whole: nobody approves what they cannot see.
+func parseGrokAsk(lines []string) (p Prompt, live bool) {
+	// A wide terminal draws a list of sessions left of the box.
+	if slices.ContainsFunc(lines, reGrokBeside.MatchString) {
+		lines = slices.Clone(lines)
+		for i, line := range lines {
+			if _, right, ok := strings.Cut(line, "│"); ok {
+				lines[i] = right
+			}
+		}
+	}
+	p.Default = -1 // none when the cursor is on the row without a digit
+	end := len(lines)
+	for end > 0 && !reGrokRow.MatchString(lines[end-1]) {
+		end--
+	}
+	if end == 0 {
+		return Prompt{}, false
+	}
+	top := end - 1
+	for top > 0 && reBarRow.MatchString(lines[top-1]) {
+		top--
+	}
+	for end < len(lines) && reBarRow.MatchString(lines[end]) {
+		end++
+	}
+	below := 0
+	for _, line := range lines[end:] {
+		if strings.Trim(line, " │") != "" {
+			below++
+		}
+		if below > ompAskTrailer || reMarker.MatchString(line) {
+			return Prompt{}, false // quoted above the input line
+		}
+	}
+	title, yes, no, cursors, last, known := "", []string(nil), []string(nil), 0, 0, true
+	var command, reason []string
+	for _, line := range lines[top:end] {
+		text := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "┃"))
+		cut := strings.HasSuffix(text, "…")
+		if m := reGrokRow.FindStringSubmatch(line); m != nil {
+			n, _ := strconv.Atoi(m[1])
+			known = known && !cut && n > last && !reMarker.MatchString(m[3])
+			if m[2] != "○" {
+				p.Default, cursors = len(p.Options), cursors+1
+			}
+			switch last = n; {
+			case strings.HasPrefix(m[3], "Yes, proceed"):
+				yes = []string{m[1]}
+			case strings.HasPrefix(m[3], "No, reject"):
+				no = []string{m[1]}
+			}
+			p.Options = append(p.Options, recommended(Option{Number: n, Label: truncate(m[3], promptMaxOptionLabel), Keys: []string{m[1]}}))
+			continue
+		}
+		rest, isCommand := strings.CutPrefix(text, "│")
+		wrapped, isWrap := strings.CutPrefix(text, "┆")
+		switch m := reGrokFree.FindStringSubmatch(line); {
+		case text == "":
+		case cut:
+			known = false
+		case len(p.Options) > 0: // below the first row only the row without a digit
+			known = known && m != nil
+			if m != nil && m[1] != "○" {
+				cursors++
+			}
+		case title == "":
+			after, ok := strings.CutPrefix(text, "›")
+			title, known = strings.TrimSpace(after), known && ok
+		case isCommand:
+			command = append(command, strings.TrimPrefix(rest, " "))
+		case isWrap && len(command) > 0:
+			head, spaced := strings.CutSuffix(command[len(command)-1], "·")
+			if spaced {
+				head += " "
+			}
+			command[len(command)-1] = head + strings.TrimPrefix(wrapped, " ")
+		case text == "Auto-review can't approve this action on its own.":
+			reason = append(reason, text)
+		case strings.HasPrefix(text, "← "), strings.HasPrefix(text, "→ "), text == "e edit pattern":
+		default:
+			known = false
+		}
+	}
+	p.Question, p.Command, p.Reason = title, strings.Join(command, "\n"), strings.Join(reason, "\n")
+	p.YesKeys, p.NoKeys, p.ByNumber = yes, no, true
+	if !known || cursors != 1 || strings.TrimSpace(p.Command) == "" || yes == nil || no == nil {
+		return Prompt{}, true
+	}
 	return p, true
+}
+
+// parseGrokTrust reads the new-folder question; no Options unless it names one.
+func parseGrokTrust(lines []string) (p Prompt, live bool) {
+	var after []string // what stands below the question, blank lines left out
+	below := 0
+	for _, line := range lines {
+		text := strings.TrimSpace(line)
+		switch m := reGrokTrust.FindStringSubmatch(line); {
+		case text == "Do you trust the contents of this directory?":
+			p, after, below, live = Prompt{}, nil, 0, true
+		case !live || text == "":
+		case m != nil:
+			p.Options, below = append(p.Options, Option{Number: len(p.Options) + 1, Label: m[1], Keys: []string{m[2]}}), 0
+		default:
+			after, below = append(after, text), below+1
+		}
+	}
+	if !live || below > 1 {
+		return Prompt{}, false
+	}
+	if len(p.Options) != 2 || p.Options[0].Label != "Yes, proceed" || p.Options[1].Label != "No, quit" ||
+		len(after) < 2 || !strings.ContainsAny(after[0][:1], "/~") || strings.HasSuffix(after[0], "…") ||
+		!strings.HasPrefix(after[1], "Grok Build may run") {
+		return Prompt{}, true
+	}
+	p.Question, p.Folder = "Do you trust the contents of "+after[0]+"?", after[0]
+	p.setYesNo()
+	return p, true
+}
+
+// BoxAsks reports a question in a box this package cannot read the options
+// of: Grok Build's when parseGrokAsk gives none, and OpenCode's "Permission
+// required", the last ┃ box on the screen, which says what enter does and has
+// no closing edge, as OpenCode's input has. Which of its buttons is selected
+// is colour only, so enter could mean any of them.
+func BoxAsks(screen string) bool {
+	lines := tailLines(strings.TrimRight(screen, " \t\r\n"), promptTailLines)
+	if _, live := parseGrokAsk(lines); live {
+		return true
+	}
+	if p, live := parseGrokTrust(strings.Split(screen, "\n")); live && p.Options == nil {
+		return true
+	}
+	end := len(lines) - 1
+	for end >= max(0, len(lines)-4) && !reBarRow.MatchString(lines[end]) {
+		if reInputBox.MatchString(lines[end]) {
+			return false
+		}
+		end--
+	}
+	for i := end; i >= max(0, end-4) && reBarRow.MatchString(lines[i]); i-- {
+		if reEnterKey.MatchString(lines[i]) {
+			return true
+		}
+	}
+	return false
 }
 
 // EndsInQuestion reports whether the screen's tail is waiting for the
@@ -355,6 +643,9 @@ func EndsInQuestion(screen string) bool {
 // Phrase is Question as it fits after "<alias> is asking …": no trailing
 // question mark, lower-cased first letter.
 func (p Prompt) Phrase() string {
+	if p.Unread {
+		return UnreadLine
+	}
 	q := strings.TrimSpace(strings.TrimRight(strings.TrimSpace(p.Question), "?"))
 	if q == "" {
 		return ""
@@ -377,6 +668,18 @@ func (p Prompt) Summary(alias string) string { return p.SummaryIn(alias, false) 
 func (p Prompt) SummaryIn(alias string, zh bool) string {
 	cmd := spokenCommand(p.Command)
 	switch {
+	case zh && p.Unread:
+		return alias + " 需要你批准。读不到命令，请先看终端，再点卡片或说“option one”。"
+	case p.Unread:
+		return alias + " needs your approval. " + UnreadLine
+	case zh && p.Tool != "":
+		return alias + " 请求使用 " + p.Tool + "。"
+	case p.Tool != "":
+		return alias + " asks to use " + p.Tool + "."
+	case zh && p.Folder != "":
+		return alias + " 在问是否信任文件夹 " + path.Base(p.Folder) + "。"
+	case p.Folder != "":
+		return alias + " asks whether to trust the folder " + path.Base(p.Folder) + "."
 	case zh && p.Command != "" && cmd != "":
 		return alias + " 请求运行 " + cmd + "。"
 	case zh && p.Command != "":
@@ -695,6 +998,19 @@ func above(lines []string) (question, command, reason string) {
 	return question, command, reason
 }
 
+// UnreadLine is what the card and the voice say about an Unread prompt.
+const UnreadLine = `Can't read the command. Look at the terminal, then tap the card or say "option one".`
+
+// reNamesNothing is an approval question that does not say what it is about.
+var reNamesNothing = regexp.MustCompile(`(?i)^(do you want to proceed|run this command)\?$`)
+
+// codexQuestion is Codex's command approval.
+const codexQuestion = "Would you like to run the following command?"
+
+// reCodexAsks is where a question of Codex's starts: it indents it by two, a
+// command's own lines stand deeper.
+var reCodexAsks = regexp.MustCompile(`^ {0,2}(Would you like|Do you want) to `)
+
 // claudeBashHeader is the header line of Claude Code's command approval.
 const claudeBashHeader = "bash command"
 
@@ -710,11 +1026,13 @@ const claudeBashHeader = "bash command"
 //
 //	 Do you want to proceed?
 //
-// The command is the block between the last two dashed rules, the
+// The command is the block between the first and the last dashed rule, the
 // reason the description between the header and the first rule. Only a
 // "Bash command" header makes it a command: a file prompt draws the same
 // rules around the file's contents ("Create file" … "1 hello from
-// claude"). Both are "" when the layout is not there.
+// claude"). The header is the first line under the solid rule that opens the
+// box, never one in the command; 2.1.354 draws an empty line above the first dashed rule. Both are ""
+// when the layout is not there.
 func claudeCommand(lines []string) (command, reason string) {
 	dashed := func(line string) bool { return strings.Contains(line, "╌") && reRule.MatchString(line) }
 	r2 := -1
@@ -727,41 +1045,22 @@ func claudeCommand(lines []string) (command, reason string) {
 			break
 		}
 	}
-	r1 := -1
-	for i := r2 - 1; i >= 0; i-- {
-		if dashed(lines[i]) {
-			r1 = i
-			break
-		}
-		if strings.Contains(lines[i], "─") && reRule.MatchString(lines[i]) {
-			break
-		}
-	}
-	if r1 < 0 {
-		return "", ""
-	}
-	header := -1
-	for i := r1 - 1; i >= 0 && i >= r1-4; i-- {
-		t := strings.TrimSpace(lines[i])
-		if t == "" || reRule.MatchString(t) {
-			break
-		}
-		if strings.EqualFold(t, claudeBashHeader) {
+	solid := func(line string) bool { return strings.Contains(line, "─") && reRule.MatchString(line) }
+	header := r2 // the first line of the box: one further down is the command's text
+	for i := r2 - 1; i >= 0 && !solid(lines[i]); i-- {
+		if strings.TrimSpace(lines[i]) != "" {
 			header = i
-			break
 		}
 	}
-	if header < 0 {
+	if header < 0 || !strings.EqualFold(strings.TrimSpace(lines[header]), claudeBashHeader) {
 		return "", ""
 	}
-	join := func(ls []string, sep string) string {
-		var out []string
-		for _, l := range ls {
-			if t := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(l), "│")); t != "" {
-				out = append(out, t)
-			}
-		}
-		return strings.Join(out, sep)
+	r1 := header + 1
+	for r1 < r2 && !dashed(lines[r1]) {
+		r1++
+	}
+	if r1 == r2 {
+		return "", ""
 	}
 	// Claude Code 2.1.30x adds a "Tip: …" paragraph under the header; it
 	// is advice about auto mode, not the command's reason. Its wrapped
@@ -777,7 +1076,117 @@ func claudeCommand(lines []string) (command, reason string) {
 			desc = desc[1:]
 		}
 	}
-	return join(lines[r1+1:r2], "\n"), join(desc, " ")
+	return joinBlock(lines[r1+1:r2], "\n"), joinBlock(desc, " ")
+}
+
+// joinBlock joins the lines of a block that have text, without their gutter.
+func joinBlock(lines []string, sep string) string {
+	var out []string
+	for _, l := range lines {
+		if t := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(l), "│")); t != "" {
+			out = append(out, t)
+		}
+	}
+	return strings.Join(out, sep)
+}
+
+// reCall is a tool call as Claude Code draws it: "Read(/etc/hosts)".
+var reCall = regexp.MustCompile(`^([^():]+)\(.*\)$`)
+
+// claudeCall reads the box Claude Code draws for a tool with no question of
+// its own, under "Tool use", "Read file" or "Search": an MCP tool with its arguments,
+// or a call such as Web Search("golang"). The box must be on the screen up to
+// its solid rule. Both are "" when no tool is named.
+func claudeCall(lines []string) (call, tool string) {
+	top := len(lines) - 1
+	for top >= 0 && (!strings.Contains(lines[top], "─") || !reRule.MatchString(lines[top])) {
+		if reOption.MatchString(lines[top]) {
+			return "", ""
+		}
+		top--
+	}
+	end := len(lines) // the last line, below, is the question
+	for i := end - 1; i > top; i-- {
+		// Claude Code's own heading; an argument's line has the gutter.
+		if strings.HasPrefix(strings.TrimSpace(lines[i]), "About the ") {
+			end = i + 1
+		}
+	}
+	body := strings.Split(joinBlock(lines[max(top, 0):end], "\n"), "\n")
+	if top < 0 || len(body) < 3 || !slices.Contains([]string{"tool use", "read file", "search"}, strings.ToLower(body[1])) {
+		return "", ""
+	}
+	var out []string
+	if name, isMCP := strings.CutSuffix(body[2], "(MCP)"); isMCP { // a long name is cut: "shop — Add A Ver… (MCP)"
+		body[2] = strings.TrimSuffix(strings.TrimSpace(name), " Tool:")
+		if tool = strings.TrimSuffix(body[2], "…"); reCall.MatchString(tool) {
+			tool = reCall.FindStringSubmatch(tool)[1]
+		}
+	}
+	for _, l := range body[2 : len(body)-1] { // without the question or the heading
+		if reRule.MatchString(l) {
+			continue
+		}
+		if m := reCall.FindStringSubmatch(l); m != nil && tool == "" {
+			tool = strings.TrimSpace(m[1])
+		}
+		out = append(out, l)
+	}
+	if tool == "" {
+		return "", ""
+	}
+	return strings.Join(out, "\n"), tool
+}
+
+// agyCommand reads the command agy draws, indented, between "Requesting
+// permission for:" and "Run this command?". The first such line below the
+// box's rule is agy's own; a later one is the command's text.
+func agyCommand(lines []string) string {
+	start, end := -1, len(lines)-1
+	for end >= 0 && strings.TrimSpace(lines[end]) == "" {
+		end--
+	}
+	if end < 0 || strings.TrimSpace(lines[end]) != "Run this command?" {
+		return ""
+	}
+	for i := end - 1; i >= 0; i-- {
+		if strings.HasPrefix(lines[i], "───") {
+			if start < 0 {
+				return ""
+			}
+			return joinBlock(lines[start+1:end], "\n")
+		}
+		if strings.TrimRight(lines[i], " ") == "Requesting permission for:" {
+			start = i
+		}
+	}
+	return ""
+}
+
+// codexAsks reads the question of Codex's approval, its wrapped lines
+// joined, and for a command the whole of it, from its "$" to the options.
+// question is "" when it is off the screen.
+func codexAsks(lines []string) (question, command string) {
+	for i := len(lines) - 1; i >= 0 && !reOption.MatchString(lines[i]); i-- {
+		if !reCodexAsks.MatchString(lines[i]) {
+			continue
+		}
+		q, _, whole := strings.Cut(joinBlock(lines[i:min(i+4, len(lines))], " "), "?")
+		if q += "?"; !whole || question != "" && q != codexQuestion {
+			continue // the nearest question, but a command's above its reason
+		}
+		question = q
+		if q != codexQuestion {
+			continue
+		}
+		for j := i + 1; j < len(lines); j++ {
+			if m := reCommand.FindStringSubmatch(lines[j]); m != nil {
+				return q, strings.TrimSpace(m[1] + "\n" + joinBlock(lines[j+1:], "\n"))
+			}
+		}
+		return q, ""
+	}
+	return question, ""
 }
 
 // tailLines returns the last n lines of text.

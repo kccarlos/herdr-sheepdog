@@ -53,38 +53,114 @@ enum Haptics {
     }
 }
 
-/// The needs-you cue: a Core Haptics pattern and a 0.3 s chime. The chime
-/// plays through `AVAudioPlayer` on the app's shared audio session — the
-/// running voice session's route, AirPods included — rather than as a
-/// system sound, which is not heard in AirPods mid-session.
-@MainActor
-final class NeedsYouCue {
-    static let shared = NeedsYouCue()
+/// What `NeedsYouChime` needs of an `AVAudioPlayer`; the tests pass their own.
+protocol ChimePlayer: AnyObject {
+    var currentTime: TimeInterval { get set }
+    func prepareToPlay() -> Bool
+    func play() -> Bool
+    func stop()
+}
 
-    private var engine: CHHapticEngine?
-    private var player: AVAudioPlayer?
+extension AVAudioPlayer: ChimePlayer {}
 
-    private init() {
-        if CHHapticEngine.capabilitiesForHardware().supportsHaptics {
-            engine = try? CHHapticEngine()
-            engine?.isAutoShutdownEnabled = true
-        }
-        player = try? AVAudioPlayer(data: Self.chime())
-        player?.volume = 0.6
-        player?.prepareToPlay()
+/// Plays the chime without ever blocking the caller. Creating, preparing and
+/// starting an `AVAudioPlayer` are synchronous calls to the audio service; on
+/// a cloud Mac's simulator the main thread was found waiting for a lock in
+/// `prepareToPlay`, 15 and 50 s after launch, and the app was frozen
+/// (2026-12-21). So every call to the player is made on one private serial
+/// queue. Questions behind a stuck call wait there and are dropped as late.
+final class NeedsYouChime: @unchecked Sendable {
+    /// A chime later than this is dropped. It goes with a haptic of under half
+    /// a second: past about a second it no longer reads as the same cue, and
+    /// the question is already on the screen.
+    static let latest: Duration = .seconds(1)
+
+    private let queue: DispatchQueue
+    private let makePlayer: () -> ChimePlayer?
+    private let now: () -> ContinuousClock.Instant
+    /// Only used on `queue`.
+    private var player: ChimePlayer?
+
+    init(queue: DispatchQueue = DispatchQueue(label: "sheepdog.needs-you-chime", qos: .userInitiated),
+         now: @escaping () -> ContinuousClock.Instant = { .now },
+         makePlayer: @escaping () -> ChimePlayer? = NeedsYouChime.audioPlayer) {
+        self.queue = queue
+        self.now = now
+        self.makePlayer = makePlayer
     }
 
     func play() {
-        playHaptic()
-        player?.currentTime = 0
-        player?.play()
+        let asked = now()
+        queue.async { [self] in
+            if player == nil { player = makePlayer() }
+            guard let player else { return }
+            _ = player.prepareToPlay()
+            guard now() - asked <= Self.latest else {
+                // Preparing took the audio hardware; only stop() gives it
+                // back when nothing plays.
+                player.stop()
+                return
+            }
+            player.currentTime = 0
+            _ = player.play()
+        }
     }
 
-    private func playHaptic() {
-        guard let engine else {
-            UINotificationFeedbackGenerator().notificationOccurred(.warning)
-            return
+    private static func audioPlayer() -> ChimePlayer? {
+        let player = try? AVAudioPlayer(data: NeedsYouCue.chime())
+        player?.volume = 0.6
+        return player
+    }
+}
+
+protocol CueEngine: AnyObject {
+    func start() throws
+    func playCue() throws
+}
+
+/// Creating and starting the haptic engine held an iPhone 13's main thread for
+/// 0.13 s at the first question, so, like the chime, it has its own queue.
+final class NeedsYouVibration: @unchecked Sendable {
+    private let queue: DispatchQueue
+    private let makeEngine: () throws -> CueEngine?
+    private let fallback: @MainActor @Sendable () -> Void
+    private var engine: CueEngine?  // only used on `queue`
+
+    init(queue: DispatchQueue = DispatchQueue(label: "sheepdog.needs-you-vibration", qos: .userInteractive),
+         fallback: @escaping @MainActor @Sendable () -> Void = { Haptics.warning() },
+         makeEngine: @escaping () throws -> CueEngine? = NeedsYouVibration.hapticEngine) {
+        self.queue = queue
+        self.fallback = fallback
+        self.makeEngine = makeEngine
+    }
+
+    func play() {
+        let asked = ContinuousClock.now
+        queue.async { [self] in
+            do {
+                if engine == nil { engine = try makeEngine() }
+                guard let engine else { return fallBack() }
+                try engine.start()
+                guard .now - asked <= NeedsYouChime.latest else { return }
+                try engine.playCue()
+            } catch {
+                fallBack()
+            }
         }
+    }
+
+    private func fallBack() { DispatchQueue.main.async { [fallback] in fallback() } }
+
+    private static func hapticEngine() throws -> CueEngine? {
+        guard CHHapticEngine.capabilitiesForHardware().supportsHaptics else { return nil }
+        let engine = try CHHapticEngine()
+        engine.isAutoShutdownEnabled = true
+        return engine
+    }
+}
+
+extension CHHapticEngine: CueEngine {
+    func playCue() throws {
         let sharp = [CHHapticEventParameter(parameterID: .hapticIntensity, value: 1), CHHapticEventParameter(parameterID: .hapticSharpness, value: 0.9)]
         let events = [
             CHHapticEvent(eventType: .hapticTransient, parameters: sharp, relativeTime: 0),
@@ -94,17 +170,34 @@ final class NeedsYouCue {
                 CHHapticEventParameter(parameterID: .hapticSharpness, value: 0.3),
             ], relativeTime: 0.26, duration: 0.18),
         ]
-        do {
-            try engine.start()
-            let pattern = try CHHapticPattern(events: events, parameters: [])
-            try engine.makePlayer(with: pattern).start(atTime: CHHapticTimeImmediate)
-        } catch {
-            UINotificationFeedbackGenerator().notificationOccurred(.warning)
-        }
+        let pattern = try CHHapticPattern(events: events, parameters: [])
+        try makePlayer(with: pattern).start(atTime: CHHapticTimeImmediate)
+    }
+}
+
+/// The needs-you cue: a Core Haptics pattern and a 0.3 s chime. The chime
+/// plays through `AVAudioPlayer` on the app's shared audio session — the
+/// running voice session's route, AirPods included — rather than as a
+/// system sound, which is not heard in AirPods mid-session.
+@MainActor
+final class NeedsYouCue {
+    static let shared = NeedsYouCue()
+
+    private let vibration = NeedsYouVibration()
+    private let chime = NeedsYouChime()
+
+    private init() {}
+
+    func play() {
+        vibration.play()
+        #if DEBUG
+        if DebugLaunch.demoSilent { return }
+        #endif
+        chime.play()
     }
 
     /// Two short notes (E6 then A6) with soft edges, as a 16-bit mono WAV.
-    static func chime(sampleRate: Double = 44_100) -> Data {
+    nonisolated static func chime(sampleRate: Double = 44_100) -> Data {
         var samples: [Int16] = []
         for (frequency, seconds) in [(1318.5, 0.11), (1760.0, 0.17)] {
             let count = Int(sampleRate * seconds)

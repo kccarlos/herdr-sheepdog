@@ -2,12 +2,12 @@ import XCTest
 
 /// Drives the real app against a real daemon started with
 /// `--brain=fake --herdr=mock --voice=off --dev --port 7799`, and saves a
-/// screenshot of each step into the runner's Documents directory (the host
-/// copies them out into `docs/screenshots/`).
+/// screenshot of each step into the runner's Documents directory (copy them out
+/// of the simulator; they are not committed).
 ///
 /// It is deliberately **not** in the `Sheepdog` scheme: CI has no daemon.
 /// Run it with `-scheme SheepdogUITests` while the daemon is up.
-final class WalkthroughUITests: XCTestCase {
+final class WalkthroughUITests: UITestCase {
     private let daemon = "http://\(Fixture.host)"
 
     override func setUpWithError() throws {
@@ -27,6 +27,15 @@ final class WalkthroughUITests: XCTestCase {
         guard reachable(daemon) else {
             throw XCTSkip("no sheepdog daemon on \(Fixture.host) — start one with --voice=off --herdr=mock --brain=fake")
         }
+    }
+
+    /// Runs even if the test fails partway through: `w1:p1` is left asking,
+    /// and the daemon keeps that question over a restart, so a later test's
+    /// question would be one of two and get no card of its own
+    /// (HistoryApprovalUITests).
+    override func tearDownWithError() throws {
+        for pane in ["w1:p1", "w1:p2"] { _ = post("/api/inject/remove", ["pane_id": pane]) }
+        try super.tearDownWithError()
     }
 
     // MARK: - The walkthrough
@@ -67,11 +76,11 @@ final class WalkthroughUITests: XCTestCase {
         XCTAssertTrue(waitForMenuItem(app, menu: "voice.menu", item: "chip.connection", label: "Connection: Connected", timeout: 15))
         shot(app, "15-voicebar-not-connected")
 
-        // 4. Connect. The daemon runs without a voice session and says so
-        //    rather than pretending to listen.
-        tapWhenReady(app.buttons["controls.orb"], "Connect")
-        XCTAssertTrue(app.staticTexts["Voice is off on the daemon"].waitForExistence(timeout: 15), "the orb must be honest about --voice=off")
-        shot(app, "16-voicebar-connected-voice-off")
+        // 4. The daemon runs without a voice: the bar says what works and the
+        //    orb offers no talking.
+        XCTAssertTrue(app.staticTexts["No voice · answer by tapping"].waitForExistence(timeout: 15), "the bar must be honest about --voice=off")
+        XCTAssertFalse(app.buttons["controls.orb"].isEnabled, "nothing to connect to")
+        shot(app, "16-voicebar-voice-off")
         XCTAssertTrue(app.staticTexts["No agents yet — start one in herdr."].waitForExistence(timeout: 10), "connected, with no agents")
 
         // The chip's own sheet: address, round trip, daemon/voice info,
@@ -160,9 +169,7 @@ final class WalkthroughUITests: XCTestCase {
     /// the hierarchy but not hittable, and XCUITest happily taps nothing.
     private func tapWhenReady(_ element: XCUIElement, _ what: String, timeout: TimeInterval = 10, file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertTrue(element.waitForExistence(timeout: timeout), "\(what) never appeared", file: file, line: line)
-        let deadline = Date().addingTimeInterval(timeout)
-        while !element.isTappable, Date() < deadline { usleep(150_000) }
-        XCTAssertTrue(element.isTappable, "\(what) never became tappable", file: file, line: line)
+        XCTAssertTrue(element.waitUntilTappable(timeout: timeout), "\(what) never became tappable", file: file, line: line)
         element.tap()
     }
 

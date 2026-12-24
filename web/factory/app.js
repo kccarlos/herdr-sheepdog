@@ -2,8 +2,10 @@
 // views and delegates ask answers, setting proposals and browser pairing to asks.js & settings.js.
 import { esc, renderAskCardsHTML, createAskFlow, browserAskDeps, OK_ICO } from './asks.js';
 import { renderSettingsHTML, proposeSetting, parseModelCandidates } from './settings.js';
-import { renderNewProjectHTML, renderProjectActionsHTML, loadNewProject, checkProject, startProject, stopProject, projectState, EMPTY_CARD_HTML, PLUS_ICO } from './project.js';
+import { renderNewProjectHTML, renderProjectActionsHTML, loadNewProject, checkProject, startProject, stopProject, projectState, stateWord, canStop, EMPTY_CARD_HTML, PLUS_ICO } from './project.js';
 import { renderMarkdown } from '../static/markdown.js';
+import { MSG, RELOAD, RESCAN } from '../voice/pairing.js';
+import { offerScan } from '../voice/scan.js';
 import { goalTitle } from './goal.js';
 import { renderGraphSection, syncGraphBox, highlightGraph } from './graph.js';
 import { renderLogHTML } from './log.js';
@@ -24,7 +26,8 @@ let data = null, down = false, lastOK = 0, timer = 0, busy = false, again = fals
 let taskView = (() => { try { return globalThis.sessionStorage?.getItem('factory-view') === 'graph' ? 'graph' : 'list'; } catch { return 'list'; } })();
 const started = Date.now(), noticeTimers = new Map();
 const mq = globalThis.matchMedia?.('(max-width: 760px)') || null;
-const askFlow = createAskFlow(browserAskDeps());
+let gate = null; // why this browser may not see the factory (another computer, not paired or removed)
+const askFlow = createAskFlow(browserAskDeps((g) => { gate ||= g; $('gate-scan').hidden = gate === RELOAD; }));
 const askUI = { busyId: '', error: '', errorAskId: '', needsPairing: false, pairDone: false, pairMessage: '', pairError: '', pairCode: '', pairingBusy: false, pending: null };
 const setUI = { project: '', rows: null, error: '', busy: '', edits: {}, errors: {}, fixes: {}, notices: {}, editor: null, copied: '' };
 const emptyNP = () => ({ open: false, rows: null, spaces: null, spacesError: false, folder: '', goal: '', notGit: false, goalErr: false, edits: {}, errors: {}, fixes: {}, editor: null, checks: null, hasChecked: false, checking: false, checkError: '', starting: false, startError: '' });
@@ -79,7 +82,8 @@ async function poll() {
   const [want, task] = route();
   let next = data, off = false, setP = null;
   try {
-    const [{ projects = [] }, { asks = [] }] = await Promise.all([get('/api/factory/projects'), get('/api/factory/asks')]);
+    const [{ projects = [] }, { asks = [], voice = false }] = await Promise.all([get('/api/factory/projects'), get('/api/factory/asks')]);
+    gate = null; askUI.voice = voice && asks.length === 1; // "option 1" alone is ambiguous with more open, in any project
     const sp = justStarted && (projects.find((x) => !justStarted.ids.has(x.id)) || projects.find((x) => x.folder === justStarted.folder));
     const p = sp ? sp.id : (projects.some((x) => x.id === want) ? want : (projects.length === 1 ? projects[0].id : ''));
     if (sp || !again) justStarted = null;
@@ -125,10 +129,10 @@ async function poll() {
   data = next; down = off;
   const prevPr = !off && prev?.p === next?.p && prev?.projects.find((x) => x.id === next.p), nextPr = !off && next?.projects.find((x) => x.id === next.p);
   if (nextPr && !paUI.busy) {
-    const st = projectState(nextPr), canStop = st === 'running' || (st === 'finished' && Boolean(nextPr.live));
-    if (paUI.mode === 'stop' && !canStop) paUI.mode = '';
+    const st = projectState(nextPr), stops = canStop(nextPr);
+    if (paUI.mode === 'stop' && !stops) paUI.mode = '';
     if (prevPr && projectState(prevPr) !== st) { paUI.error = ''; paUI.checks = null; }
-    if (askUI.pending?.kind === 'project' && ((askUI.pending.action === 'stop' && !canStop) || (askUI.pending.action === 'resume' && st !== 'stopped'))) clearPair();
+    if (askUI.pending?.kind === 'project' && ((askUI.pending.action === 'stop' && !stops) || (askUI.pending.action === 'resume' && st !== 'stopped'))) clearPair();
   }
   if (setUI.editor && projAsks(next).some((a) => a.set?.name === setUI.editor.row)) setUI.editor = null;
   if (!off) lastOK = Date.now();
@@ -150,7 +154,7 @@ async function poll() {
   }
   busy = false;
   if (again) return poll();
-  timer = setTimeout(poll, POLL_MS);
+  if (!gate) timer = setTimeout(poll, POLL_MS);
 }
 
 // set replaces an element's HTML only when it changed, then reopens the <details>
@@ -192,6 +196,14 @@ function syncNeeds(html) {
 }
 
 function render() {
+  $('gate').hidden = !gate;
+  if (gate) {
+    $('gate-title').textContent = gate.title; $('gate-text').textContent = gate.text;
+    $('gate-reload').hidden = !gate.text.startsWith(MSG.store);
+    $('link-dot').className = 'dot idle'; $('link-text').textContent = 'not paired';
+    for (const id of ['offline', 'loading', 'unreachable', 'skeleton', 'board']) $(id).hidden = true;
+    return syncNeeds('');
+  }
   $('link-dot').className = 'dot ' + (down ? 'idle' : 'done');
   $('link-text').textContent = down ? 'not connected' : 'live';
   $('offline').hidden = !(down && data);
@@ -250,7 +262,7 @@ function render() {
 
 const counts = (c = {}) => Object.entries(c).map(([k, n]) => `${n} ${(STAGE[k] || [k])[0]}`).join(' · ');
 const projHTML = (pr) => `<a class="proj" href="#${enc(pr.id)}"${pr.id === data.p ? ' aria-current="true"' : ''}><span class="proj-title">${esc(goalTitle(pr.goal, pr.id))}</span> ` +
-  `<span class="muted">${pr.error ? esc(pr.error) : esc(projectState(pr)) + (counts(pr.counts) ? ' · ' + esc(counts(pr.counts)) : '')}</span></a>`;
+  `<span class="muted">${pr.error ? esc(pr.error) : esc(stateWord(pr)) + (counts(pr.counts) ? ' · ' + esc(counts(pr.counts)) : '')}</span></a>`;
 
 function boardHTML(tasks, part) {
   const many = data.projects.length >= 2, pr = data.projects.find((x) => x.id === data.p), done = tasks.filter((x) => x.stage === 'done');
@@ -265,7 +277,7 @@ function boardHTML(tasks, part) {
     const goalHead = many ? `<div class="goal-head"><span class="mono muted small">${esc(projectName(pr))}</span><p class="goal-title">${esc(title)}</p></div>` : `<p class="goal-title">${esc(title)}</p>`;
     top += goalHead + (rawGoal && rawGoal !== title ? `<details class="goal-full"><summary>full project goal</summary><div class="md-body">${renderMarkdown(pr.goal)}</div></details>` : '') + ' ' + renderProjectActionsHTML(pr, paState());
     if (boardNotice?.project === pr.id) body += `<p class="set-ok" role="status">${OK_ICO}<span>${esc(boardNotice.text)}</span></p>`;
-    if (!tasks.length) body += `<section class="card" aria-label="No tasks"><h2>no tasks yet</h2><p class="muted">${projectState(pr) === 'running' ? 'The coordinator plans when you say start.' : 'The coordinator has not planned this project yet.'}</p></section>`;
+    if (!tasks.length) body += `<section class="card" aria-label="No tasks"><h2>no tasks yet</h2><p class="muted">${pr.blocked ? 'Nothing can start until this is solved.' : projectState(pr) === 'running' ? (pr.plan ? 'The coordinator plans from your plan. You do not need to say start.' : 'The coordinator plans when you say start.') : 'The coordinator has not planned this project yet.'}</p></section>`;
     else if (showGraph) body += renderGraphSection(tasks, pr.id);
     else {
       const other = [...new Set(tasks.map((x) => x.stage))].filter((s) => s !== 'done' && !ORDER.includes(s));
@@ -608,6 +620,20 @@ $('needs-you').addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && needsOpen) { e.preventDefault(); needsOpen = false; render(); $('ni-btn')?.focus({ preventScroll: true }); }
 });
 $('retry').addEventListener('click', poll);
+$('gate-reload').addEventListener('click', () => location.reload());
+offerScan($('gate-scan'), { without: () => { $('gate-paste').hidden = false; }, paired: async (p) => {
+  const say = (title, text) => { gate = { title, text }; render(); };
+  $('gate-scan').hidden = true;
+  say('Pairing…', 'Making this browser\'s key.');
+  const r = await askFlow.pairWithCode(p.code).catch((e) => ({ ok: false, message: String(e?.message || e) }));
+  $('gate-scan').hidden = r.ok || r.message === MSG.store;
+  if (r.message === MSG.store) return say(RESCAN.title, RESCAN.text);
+  if (!r.ok) return say('Could not pair', r.status === 410 ? MSG.used : r.message);
+  say('Connected to ' + (p.name || 'this computer'), 'This browser is paired.');
+  return poll();
+} });
+// Paired in another tab meanwhile: look again when the user comes back to this one.
+addEventListener('visibilitychange', () => { if (gate && !document.hidden) poll(); });
 addEventListener('hashchange', () => {
   if (npUI.open) closeNewProject();
   if (pendingAskFocus && route()[0] !== pendingAskFocus.project) pendingAskFocus = null;

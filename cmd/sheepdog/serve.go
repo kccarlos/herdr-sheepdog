@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"flag"
@@ -9,6 +10,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -19,6 +21,7 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/daemon"
 	"github.com/kccarlos/herdr-sheepdog/internal/eventlog"
 	"github.com/kccarlos/herdr-sheepdog/internal/logging"
+	"github.com/kccarlos/herdr-sheepdog/internal/onboard"
 	"github.com/kccarlos/herdr-sheepdog/internal/redact"
 	"github.com/kccarlos/herdr-sheepdog/internal/service"
 	"github.com/kccarlos/herdr-sheepdog/internal/update"
@@ -150,6 +153,7 @@ func loadServeEnvFileAt(path string, stderr io.Writer) (code int, ok bool, loade
 		return 0, true, "", nil // no default .env: not an error
 	}
 	names, err := config.LoadEnvFileNames(path)
+	bindFromEnvFile = bindFromEnvFile || slices.Contains(names, webBindVar)
 	if err != nil {
 		fprintf(stderr, "sheepdog: %v\n", err)
 		return 1, false, "", names
@@ -186,15 +190,14 @@ func runServe(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 	}
 
 	// One daemon per data dir (the lock), and a clear word when the port
-	// is held by a daemon that has no lock (an older sheepdog, another
-	// --data-dir) or by another program.
+	// is held by a daemon with another --data-dir or by another program.
 	lock, err := daemon.Acquire(cfg.DataDir)
 	if err != nil {
 		fprintf(stderr, "%v\n", err)
 		return 1
 	}
 	defer func() { lock.Release() }() // lock is re-taken after a failed hand-over
-	if msg := portBusyMessage(ctx, cfg); msg != "" {
+	if msg := portBusyMessage(ctx, cfg, o.configPath); msg != "" {
 		fprintln(stderr, msg)
 		return 1
 	}
@@ -299,7 +302,7 @@ func runServe(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 		}
 		if err := listenRetry(a, run > 0); err != nil {
 			if errors.Is(err, syscall.EADDRINUSE) {
-				if msg := portBusyMessage(ctx, cfg); msg != "" {
+				if msg := portBusyMessage(ctx, cfg, o.configPath); msg != "" {
 					fprintln(stderr, msg)
 					return 1
 				}
@@ -309,7 +312,11 @@ func runServe(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 		}
 		cur.Store(a)
 		if run == 0 {
-			recordEnvFile(cfg.DataDir, loadedEnv, !a.SetupNeeded(), stderr)
+			// Without an env file only a key or a choice in the environment
+			// counts: --voice=off needs neither.
+			if loadedEnv != "" || !onboard.NewInstall(cfg, nil, o.configPath) {
+				recordEnvFile(cfg.DataDir, loadedEnv, !a.SetupNeeded(), stderr)
+			}
 		}
 		if serveBuilt != nil {
 			serveBuilt(a)
@@ -419,7 +426,7 @@ func runServe(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 		}
 		if err != nil && !errors.Is(err, app.ErrRestart) {
 			fprintf(stderr, "sheepdog serve: %v\n", err)
-			if errors.Is(err, gemini.ErrAllKeysExhausted) {
+			if errors.Is(err, gemini.ErrRateLimited) {
 				return 3
 			}
 			return 1
@@ -430,15 +437,16 @@ func runServe(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 
 // recordEnvFile saves which env file this run loaded (daemon.EnvRecord)
 // and says plainly when the previous run had its keys from a file this
-// run did not load. Only paths are written or logged, never values.
+// run did not load. Keys from the environment, as sheepdog start passes them,
+// are recorded without a path. Only paths are written or logged, never values.
 func recordEnvFile(dataDir, loaded string, haveKeys bool, stderr io.Writer) {
 	prev := daemon.ReadEnvRecord(dataDir)
-	if prev.HadKeys && !haveKeys && prev.Path != loaded {
+	if prev.HadKeys && !haveKeys && prev.Path != "" && prev.Path != loaded {
 		fprintf(stderr, "sheepdog: the previous run had its keys from %s, which this run did not load (%s): the daemon is in setup mode. Pass --env-file %s, or copy that file to %s (chmod 600)\n",
 			prev.Path, envFileProblem(prev.Path), prev.Path, config.DefaultEnvPath())
 	}
-	if loaded == "" || (!haveKeys && prev.HadKeys && prev.Path != loaded) {
-		return // keep the record of the file that had the keys
+	if loaded == "" && (!haveKeys || prev.HadKeys) || (!haveKeys && prev.HadKeys && prev.Path != loaded) {
+		return // keep the record of the run that had the keys
 	}
 	if err := daemon.WriteEnvRecord(dataDir, daemon.EnvRecord{Path: loaded, HadKeys: haveKeys, At: time.Now().UTC()}); err != nil {
 		fprintf(stderr, "sheepdog: could not record the env file: %v\n", err)
@@ -567,18 +575,31 @@ func applyPort(cfg *config.Config, port int) {
 
 // portBusyMessage says who holds the daemon's port, or "" when it is
 // free (or port is 0: a free one is picked).
-func portBusyMessage(ctx context.Context, cfg config.Config) string {
+func portBusyMessage(ctx context.Context, cfg config.Config, configPath string) string {
 	port := cfg.Web.Port
 	if port <= 0 {
 		return ""
 	}
 	switch st, h := daemon.ProbePort(ctx, cfg.Web.Bind, port); st {
 	case daemon.PortSheepdog:
-		return fmt.Sprintf("sheepdog is already running (%s, version %s; it has no pid file in %s: started by an older sheepdog or with another --data-dir)", daemon.LocalURL(cfg.Web.Bind, port), h.Version, cfg.DataDir)
+		return fmt.Sprintf("sheepdog is already running (%s, version %s; it has no pid file in %s: %s)", daemon.LocalURL(cfg.Web.Bind, port), h.Version, cfg.DataDir, startedElsewhere)
 	case daemon.PortOther:
-		return fmt.Sprintf("port %d is in use by another program, so sheepdog cannot listen on %s.\nFind it with: lsof -nP -iTCP:%d -sTCP:LISTEN\nOr give sheepdog another port: set web.port in %s.", port, daemon.LocalURL(cfg.Web.Bind, port), port, config.DefaultPath())
+		return fmt.Sprintf("port %d is in use by another program, so sheepdog cannot listen on %s.\nFind it with: lsof -nP -iTCP:%d -sTCP:LISTEN\nOr give sheepdog another port: %s", port, daemon.LocalURL(cfg.Web.Bind, port), port, otherPort(configPath, port))
 	}
 	return ""
+}
+
+// otherPort says how to move the web port off port: a line in the config file,
+// or the command that makes the file when there is none yet.
+func otherPort(configPath string, port int) string {
+	path := cmp.Or(configPath, config.DefaultPath())
+	if abs, err := filepath.Abs(path); err == nil {
+		path = abs
+	}
+	if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
+		return fmt.Sprintf("mkdir -p %s && printf '[web]\\nport = %d\\n' >> %s", shellWord(filepath.Dir(path)), port+1, shellWord(path))
+	}
+	return fmt.Sprintf("set port, for example %d, under [web] in %s", port+1, path)
 }
 
 // retentionEvery is how often the event retention runs after startup.

@@ -2,6 +2,7 @@ package brain
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -66,7 +67,7 @@ type OpenAICompatConfig struct {
 }
 
 // OpenAICompatModel is a Model over an OpenAI-compatible chat
-// completions endpoint (DeepSeek), one key, no rotation: a 429 fails the
+// completions endpoint (DeepSeek), one key: a 429 fails the
 // call (logged as brain.rate_limited) and is never retried here — the
 // turn falls back to the code sentence. It implements MessageModel, so
 // the loop hands it the window's messages and it re-attaches the
@@ -160,11 +161,14 @@ type (
 	// API returned is stored as Message.Raw in this shape and replayed
 	// from it.
 	chatMessage struct {
-		Role             string         `json:"role"`
-		Content          string         `json:"content"`
-		ReasoningContent string         `json:"reasoning_content,omitempty"`
-		ToolCalls        []chatToolCall `json:"tool_calls,omitempty"`
-		ToolCallID       string         `json:"tool_call_id,omitempty"`
+		Role             string `json:"role"`
+		Content          string `json:"content"`
+		ReasoningContent string `json:"reasoning_content,omitempty"`
+		// ReasoningDetails is OpenRouter's: opaque blocks (Gemini 3's
+		// thought signatures) it wants back with the turn's tool calls.
+		ReasoningDetails json.RawMessage `json:"reasoning_details,omitempty"`
+		ToolCalls        []chatToolCall  `json:"tool_calls,omitempty"`
+		ToolCallID       string          `json:"tool_call_id,omitempty"`
 	}
 	chatToolCall struct {
 		ID       string           `json:"id"`
@@ -186,9 +190,14 @@ type (
 		Parameters  map[string]any `json:"parameters,omitempty"`
 	}
 	chatResponse struct {
+		// Model is the model that answered; Error is OpenRouter's failure
+		// after it has already sent HTTP 200.
+		Model   string       `json:"model"`
+		Error   *chatFailure `json:"error"`
 		Choices []struct {
-			Message      chatMessage `json:"message"`
-			FinishReason string      `json:"finish_reason"`
+			Message      chatMessage  `json:"message"`
+			FinishReason string       `json:"finish_reason"`
+			Error        *chatFailure `json:"error"`
 		} `json:"choices"`
 		Usage *struct {
 			PromptTokens     int `json:"prompt_tokens"`
@@ -205,6 +214,10 @@ type (
 				ReasoningTokens int `json:"reasoning_tokens"`
 			} `json:"completion_tokens_details"`
 		} `json:"usage"`
+	}
+	chatFailure struct {
+		Code    any    `json:"code"`
+		Message string `json:"message"`
 	}
 	chatError struct {
 		Error *struct {
@@ -329,7 +342,7 @@ func (m *OpenAICompatModel) response(out chatResponse) (*genai.GenerateContentRe
 		}
 		parts = append(parts, &genai.Part{FunctionCall: &genai.FunctionCall{ID: tc.ID, Name: tc.Function.Name, Args: args}})
 	}
-	resp := &genai.GenerateContentResponse{Candidates: []*genai.Candidate{{Content: &genai.Content{Role: genai.RoleModel, Parts: parts}, FinishReason: finishReason(choice.FinishReason)}}}
+	resp := &genai.GenerateContentResponse{Candidates: []*genai.Candidate{{Content: &genai.Content{Role: genai.RoleModel, Parts: parts}, FinishReason: finishReason(choice.FinishReason)}}, ModelVersion: out.Model}
 	if u := out.Usage; u != nil {
 		usage := &genai.GenerateContentResponseUsageMetadata{PromptTokenCount: int32(u.PromptTokens), CandidatesTokenCount: int32(u.CompletionTokens), TotalTokenCount: int32(u.TotalTokens)}
 		if u.PromptTokensDetails != nil {
@@ -415,8 +428,7 @@ func (m *OpenAICompatModel) url(path string) string {
 
 // do performs the request. A non-2xx status is an *APIError carrying
 // the API's error.message (or the body's first line); a 429 is also
-// wrapped in ErrAllKeysRateLimited (one key: nothing to rotate to) and
-// logged as brain.rate_limited.
+// wrapped in ErrRateLimited and logged as brain.rate_limited.
 func (m *OpenAICompatModel) do(req *http.Request, model string, out any) error {
 	if m.cfg.APIKey != "" {
 		req.Header.Set("Authorization", "Bearer "+m.cfg.APIKey)
@@ -432,24 +444,48 @@ func (m *OpenAICompatModel) do(req *http.Request, model string, out any) error {
 		return fmt.Errorf("%s: read response: %w", m.cfg.Provider, err)
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		apiErr := &APIError{Provider: m.cfg.Provider, Status: resp.StatusCode, Message: errorMessage(data, resp.Status)}
-		if resp.StatusCode != http.StatusTooManyRequests {
-			return apiErr
-		}
-		if secs, perr := strconv.Atoi(resp.Header.Get("Retry-After")); perr == nil && secs > 0 {
-			apiErr.RetryAfter = time.Duration(secs) * time.Second
-		} else if wait, ok := retryDelay(apiErr); ok {
-			apiErr.RetryAfter = wait
-		}
-		m.log.Log(logSource, "brain.rate_limited", "", map[string]any{
-			"provider": m.cfg.Provider, "model": model, "key_index": 0, "keys": 1, "retry_after_ms": apiErr.RetryAfter.Milliseconds(),
-		})
-		return fmt.Errorf("%w: %w", ErrAllKeysRateLimited, apiErr)
+		return m.apiError(model, resp, resp.StatusCode, errorMessage(data, resp.Status))
 	}
 	if err := json.Unmarshal(data, out); err != nil {
 		return fmt.Errorf("%s: decode response: %w", m.cfg.Provider, err)
 	}
+	// A failure after HTTP 200 voids the text and tool calls that came with it.
+	if c, ok := out.(*chatResponse); ok {
+		if e := c.failure(); e != nil {
+			code, _ := e.Code.(float64)
+			return m.apiError(model, resp, int(code), e.Message)
+		}
+	}
 	return nil
+}
+
+// apiError is the error of a call the API refused or broke off.
+func (m *OpenAICompatModel) apiError(model string, resp *http.Response, status int, message string) error {
+	apiErr := &APIError{Provider: m.cfg.Provider, Status: status, Message: message}
+	if status != http.StatusTooManyRequests {
+		return apiErr
+	}
+	if secs, perr := strconv.Atoi(resp.Header.Get("Retry-After")); perr == nil && secs > 0 {
+		apiErr.RetryAfter = time.Duration(secs) * time.Second
+	} else if wait, ok := retryDelay(apiErr); ok {
+		apiErr.RetryAfter = wait
+	}
+	m.log.Log(logSource, "brain.rate_limited", "", map[string]any{
+		"provider": m.cfg.Provider, "model": model, "retry_after_ms": apiErr.RetryAfter.Milliseconds(),
+	})
+	return fmt.Errorf("%w: %w", ErrRateLimited, apiErr)
+}
+
+// failure is the answer's error: on its choice, or at the top with none.
+func (r *chatResponse) failure() *chatFailure {
+	if len(r.Choices) == 0 {
+		return r.Error
+	}
+	c := r.Choices[0]
+	if c.Error == nil && c.FinishReason != "error" {
+		return nil
+	}
+	return cmp.Or(c.Error, r.Error, &chatFailure{Message: "the provider ended the answer with an error"})
 }
 
 // errorMessage is the API's error.message, else the body's first line
@@ -619,7 +655,7 @@ func (m *OpenAICompatModel) messagesOfTraced(msgs []Message, model string, tr *[
 				if err := json.Unmarshal(msg.Raw, &cm); err == nil && len(cm.ToolCalls) > 0 {
 					cm.Role, cm.ToolCallID = "assistant", ""
 					if !current(msg) {
-						cm.ReasoningContent = ""
+						cm.ReasoningContent, cm.ReasoningDetails = "", nil
 					}
 					note(origin{msg: mi, item: len(out), part: -1, start: -1, end: -1})
 					out = append(out, cm)

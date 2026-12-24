@@ -245,11 +245,25 @@ def cmd_go(base, count):
     return 1 if status or over else 0
 
 
+# The one failure that is the hosted Mac's and not the test's: the app never started, so no
+# test code ran. The whole message must be this.
+LAUNCH_TIMEOUT = re.compile(r"(?:(?:<unknown>|[\w+.-]+\.swift):\d+: )?Failed to launch <XCUIApplicationImpl: [^<>]*> "
+                            r"via Xcode: Timed out while launching application via Xcode\.?")
+
+
+def launch_timeout_only(r):
+    """Whether every failed run of a times record says why, and only with the launch timeout."""
+    tries = r.get("failures")
+    return bool(tries) and not r.get("timed_out") and all(
+        t and all(LAUNCH_TIMEOUT.fullmatch(m) for m in t) for t in tries)
+
+
 def ios_gate(times, tests_dir, jobs, touched_ids, retry_gate="changed"):
     """Errors, notes, flaky tests and warnings from the ios-test-times artifacts of a run:
     a retry pass or a test that failed in one attempt and passed in a later one (an error
     for a changed test, or for any test when retry_gate is "all"; else a warning), a test
-    job with no artifact, and a changed test over budget in its job's last attempt."""
+    job with no artifact, and a changed test over budget in its job's last attempt. A failed
+    run that was only the app's launch timing out is a warning for any test."""
     runs, errors, notes, flaky, warnings = {}, [], [], [], []
     strict = lambda n: retry_gate == "all" or n in touched_ids
 
@@ -270,18 +284,22 @@ def ios_gate(times, tests_dir, jobs, touched_ids, retry_gate="changed"):
     errors += ["tests (%s) left no test times, so its tests cannot be checked" % j for j in jobs if j not in runs]
     last = {}
     for job, attempts in sorted(runs.items()):
-        failed = set()
+        failed, machine = set(), set()  # failed earlier: by the test; only at launch
         for a in sorted(attempts):
             for n, r in sorted(attempts[a].items()):
                 where = "tests (%s), attempt %d" % (job, a)
+                fault = launch_timeout_only(r)
                 if r["retried"] and r.get("timed_out"):
                     retry(n, "%s timed out and passed only when run once more (%s; the job summary has the first try)" % (n, where))
-                elif r["retried"]:
+                elif r["retried"] and not fault:
                     retry(n, "%s passed only on a retry (%s; its log has both runs)" % (n, where))
                 elif r["outcome"] == "passed" and n in failed:
                     retry(n, "%s failed in an earlier attempt and passed in %s" % (n, where))
+                elif r["outcome"] == "passed" and (r["retried"] or n in machine):
+                    warnings.append("%s: passed in %s after a run where only the app launch timed out; a fault "
+                                    "of the Mac, not of the test" % (n, where))
                 if r["outcome"] == "failed":
-                    failed.add(n)
+                    (machine if fault else failed).add(n)
         last.update(attempts[max(attempts)])
     slow = set()
     for p in tr.source_files([tests_dir], lambda p: p.endswith(".swift")):

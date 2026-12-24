@@ -43,7 +43,10 @@ func validate(cfg Config) error {
 		return fmt.Errorf("config: push.mode=%q: want one of %s", cfg.Push.Mode, strings.Join(PushModes, ", "))
 	}
 	if cfg.Push.EffectiveMode() == PushModeRelay && !strings.HasPrefix(cfg.Push.Relay.URL, "https://") && !strings.HasPrefix(cfg.Push.Relay.URL, "http://") {
-		return fmt.Errorf("config: push.relay.url=%q: want an http(s) URL", cfg.Push.Relay.URL)
+		return fmt.Errorf("config: push.relay.url=%q: want an http(s) URL", HideLogin(cfg.Push.Relay.URL))
+	}
+	if g := cfg.Assistants.GatewayURL; g != "" && GatewayHost(g) == "" {
+		return fmt.Errorf("config: assistants.gateway_url=%q: want https:// and a host name, nothing else", HideLogin(g))
 	}
 	if !oneOf(cfg.Herdr.Backend, HerdrBackends) {
 		return fmt.Errorf("config: herdr.backend=%q: want one of %s", cfg.Herdr.Backend, strings.Join(HerdrBackends, ", "))

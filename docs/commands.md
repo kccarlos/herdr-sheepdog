@@ -8,14 +8,14 @@
 
 | Command | What it does |
 |---|---|
-| `sheepdog setup` | Starts the daemon if needed. With herdr-app it installs the Sheepdog panel and ends there ("The rest is in the panel"); otherwise the browser wizard: key, checks, start at login, phone, talk. Run it again any time. `--terminal` asks in the terminal; `--no-open` prints the URL only; `--non-interactive` asks nothing, for an agent or a script: it takes `sheepdog init`'s model flags (`--card` …; keys only from the environment or the env file), `--herdr auto\|herdr\|hc`, `--phone-access on\|off`, `--service on\|off` and `--start=false`, then starts or restarts the daemon ([agent-setup.md](agent-setup.md)); `--layout` only builds the Sheepdog layout for herdr-app again from herdr-app's window (an edited one is kept as a backup). |
+| `sheepdog setup` | Starts the daemon if needed. With herdr-app it installs the Sheepdog panel and ends there ("The rest is in the panel"); otherwise the browser wizard: key, checks, start at login, phone, talk. Run it again any time. `--terminal` asks in the terminal, as it does by itself over SSH or on Linux without a display (with no terminal to ask in, it then stops and names `--non-interactive`), then starts the daemon and says whether it comes back after a restart of the computer; `--no-open` prints the URL only; `--non-interactive` asks nothing, for an agent or a script: it takes `sheepdog init`'s model flags (`--card` …; keys only from the environment or the env file), `--herdr auto\|herdr\|hc`, `--phone-access on\|off`, `--service on\|off` and `--start=false`, then starts or restarts the daemon ([agent-setup.md](agent-setup.md)); `--layout` only builds the Sheepdog layout for herdr-app again from herdr-app's window (an edited one is kept as a backup). |
 | `sheepdog init` | The Models step in the terminal (also `sheepdog setup --terminal`): starting point, voice, orchestrator, keys checked live, a summary, then saved like the setup page. `--non-interactive` for scripts: [flags](#flags-of-sheepdog-init). |
-| `sheepdog doctor` | One line per check with its fix: herdr, the herdr-app panel and `Sheepdog.app` on macOS, login service `PATH`, `HERDR_APP_HOME` / `HC_SESSION` shell overrides, every key, the orchestrator's tool calling, the web port, bind, project folders, push, config and env file permissions, and a warning when your keys live in a `./.env` instead of `~/.config/sheepdog/.env`. Exit 1 on any FAIL. `--no-probe` spends no tokens. A check that fails only because another did says which to fix first. `--json` prints the checks for an agent as one JSON object, `ok` plus `checks`: each has `name` (stable: agents may match on it), `status` (`ok`, `warn`, `fail`, `skip`), `detail`, and for `warn` and `fail` the `fix`, the `command` that fixes it and whether only a `person` can (a key, a sign-in), plus `caused_by`, the failed check to fix first. Not with `--report`. |
+| `sheepdog doctor` | One line per check with its fix: herdr, the herdr-app panel and `Sheepdog.app` on macOS, login service `PATH`, `HERDR_APP_HOME` / `HC_SESSION` shell overrides, every key, one free connection to the Gemini Live voice (GPT-Live is not tried: it bills open sessions), the orchestrator's tool calling, the web port, bind, project folders, push, config and env file permissions, a `plans.json` that cannot be read, and a warning when your keys live in a `./.env` instead of `~/.config/sheepdog/.env`. Exit 1 on any FAIL. `--no-probe` spends no tokens. A check that fails only because another did says which to fix first. `--json` prints the checks for an agent as one JSON object, `ok` plus `checks`: each has `name` (stable: agents may match on it), `status` (`ok`, `warn`, `fail`, `skip`), `detail`, and for `warn` and `fail` the `fix`, the `command` that fixes it and whether only a `person` can (a key, a sign-in), plus `caused_by`, the failed check to fix first. When a check fails, the output ends with one link to its [troubleshooting](troubleshooting.md) heading, `help` in the JSON. Not with `--report`. |
 | `sheepdog doctor --report` | A redacted diagnostic bundle for a bug report. `--out FILE` writes it (mode 0600); `--lines N` sets the log lines (default 200). |
 | `sheepdog keys set` | Type one API key, `<provider>` = `gemini`, `deepseek`, `anthropic`, `openai` or `openrouter`: hidden as you type, checked with the provider, saved in the env file (0600) only when it works, then a running daemon is restarted. Needs a terminal; `--stdin` reads it from a pipe for a script. `--skip-validate`, `--no-restart`. |
 | `sheepdog agent-guide` | Prints the guide an AI agent follows to set sheepdog up for you ([agent-setup.md](agent-setup.md)), the one that matches this version. |
-| `sheepdog pair` | The QR code the iPhone app scans. `--compact` for a small window, `--plain` for no colour. |
-| `sheepdog demo` | Three scripted agents, no herdr needed (needs the Gemini key: the one `sheepdog setup` saved, or `GEMINI_API_KEY`). `--port N`, `--no-open`. |
+| `sheepdog pair` | The QR code your phone scans. Scan it in the Sheepdog app, or with the phone's camera, whose page offers the browser or the app. With Wi-Fi and Tailscale it asks in a terminal which address the browser opens. Then it says which phone connected. `--browser lan` or `--browser tailscale` skips the question. While phone access is off it asks what to pair: the browser on this computer (`--browser here`), which gets a link and needs no phone access, or a phone, and then whether to turn phone access on. `--compact` for a small window, `--plain` for no colour. |
+| `sheepdog demo` | Three scripted agents, no herdr and no key needed: open the page and answer the question on its card. With a voice key (the one `sheepdog setup` saved, or `GEMINI_API_KEY`) you can also talk to it. `--port N`, `--no-open`. |
 
 ## Run
 
@@ -26,12 +26,12 @@
 | `sheepdog restart` | Stop, then start; with the login service, one restart through launchd or systemd (nothing is unloaded). Reads the env file the last run loaded (not the `./.env` of the directory you are in); `--env-file PATH` overrides it. |
 | `sheepdog status` | Running or not: pid, version, URL, models, herdr, phones, last error, and which env file the keys came from (with a warning when it is not `~/.config/sheepdog/.env`). `--json` for scripts. Exit 0 running, 3 not running, 1 error. |
 | `sheepdog logs` | The runtime log. `-f` follows, `-n N` sets the lines (default 100). |
-| `sheepdog open` | Open the voice page; `sheepdog open setup` and `sheepdog open debug` open the others. Over SSH it opens nothing and prints the `ssh -N -L` line that reaches the page. The factory board is served directly at `http://127.0.0.1:7777/factory` (loopback only). |
+| `sheepdog open` | Open the voice page; `sheepdog open setup`, `sheepdog open factory` and `sheepdog open debug` open the others. Over SSH it opens nothing and prints the `ssh -N -L` line that reaches the page. The factory board is served directly at `http://127.0.0.1:7777/factory`. |
 | `sheepdog serve` | Run the daemon in this terminal; Ctrl-C stops it. |
 
 ## Factory
 
-Run and inspect the unattended factory over `herdr-core` ([factory.md](factory.md)). The factory web board is served at `http://127.0.0.1:7777/factory` (loopback only; use your `web.port` if changed).
+Run and inspect the unattended factory over `herdr-core` ([factory.md](factory.md)). The factory web board is served at `http://127.0.0.1:7777/factory` (use your `web.port` if changed), and to a paired browser on another device.
 
 | Command | What it does |
 |---|---|
@@ -45,6 +45,28 @@ Run and inspect the unattended factory over `herdr-core` ([factory.md](factory.m
 | `sheepdog factory stop` | Stop a started factory project (`[folder]`, optional when only one is running) and its runs. `--config PATH`. |
 
 The factory's own coordinator, worker and reviewer runs use more `sheepdog factory` subcommands, such as `plan apply` and `report ready`. They work only inside a factory run and are refused from your own terminal; `sheepdog factory --help` lists them.
+
+## Ask from Claude Code
+
+Claude Code on the same computer can tell you what your agents are doing. (To ask Claude Duet or another assistant, see [AI personal assistants](assistants.md).) Add Sheepdog to it once, with the daemon running (use your `web.port` if changed; the setup page has the command to copy, under **Claude Code**):
+
+```sh
+claude mcp add --scope user --transport http sheepdog http://127.0.0.1:7777/mcp
+```
+
+Then ask it "How are my herdr agents doing?". It gets this computer's name (on a Mac often your first name), each agent's name, state and since when, the folder names of every open space and every factory project, also those without an agent, and whether a factory project runs there. Each folder has an id made from its path: it does not show the path, but someone who guesses the path can check the guess. It also gets what kind of thing waits for you (an agent's question or approval, a factory decision or a factory approval), in which folder, and where to answer it. An agent goes by its folder, its kind and a number, or by the name you gave it under `[aliases]` in [config.md](config.md). It never gets session titles, questions, commands, screens or full paths, and through these tools it cannot start, approve or answer anything. What it gets goes to Claude Code's AI provider, like the rest of that conversation. To take it out again: `claude mcp remove --scope user sheepdog`.
+
+### Hand over a plan
+
+Plan the work with Claude Code, then say "Send this plan to Sheepdog". The plan names one of the folders above and holds a title (up to 80 characters), the text (up to 8,000) and one to eight lines that say when it is done. It then waits in the [web app](browser.md) and in the Sheepdog app on your iPhone or iPad, above the agents, as "Plan from a program on this computer". Nothing runs yet. Read it there, choose the factory or one agent, and press **Start**, or press **Decline**. Only a paired device can do that; a browser on this computer asks for a pairing code the first time. There is no notification yet, so open the app.
+
+A plan that nobody starts ends after 14 days. At most five plans wait on a computer in all, whoever sent them, and programs on this computer can send ten an hour together. A folder where a factory project is not finished takes no plan. After you start one, ask Claude Code "How is that plan going?": it gets whether the plan waits, was declined, started, is done or ended. For a factory project it also gets how many of the tasks added since you pressed Start are at each step, each one's title and step, and its pull request link; for a single agent, only its state.
+
+An AI personal assistant, such as Claude Duet, hands over a plan in the same way once you [connected it](assistants.md). The plan waits in the same places as "Plan from claude.ai", and there is no notification for it either. It can send ten an hour, and sees only the plans it sent over its present connection: after **Connect again** it no longer sees the older ones, but those that wait stay there for you. **Disconnect** declines the plans that still wait; one you started goes on.
+
+This limits what these tools can do, not Claude Code itself: it also has a shell on your computer, with the rights you gave it.
+
+The address answers only programs on this computer, but for any user of it: whoever is signed in there can ask. Any program that speaks MCP over HTTP can use it.
 
 ## Manage
 
@@ -66,12 +88,12 @@ The plugin adds four actions to herdr-tui (`herdr plugin action list --plugin kc
 
 Non-interactive (`--non-interactive`) asks nothing: each choice is a flag, each
 key comes from the environment or is kept from the env file, and with no choice
-at all it is the Free quick start. Every key is still checked live (unless
+at all it is the free trial, or no voice when no key is found either and no Sheepdog runs with one. Every key is still checked live (unless
 `--skip-validate`), and nothing is written if one fails.
 
 | Flag | Meaning |
 |---|---|
-| `--card ID` | Starting point: `recommended` (DeepSeek), `opus` (Claude Opus 5.5), `free` or `custom`; `cost` is an older name for `recommended`. |
+| `--card ID` | Starting point: `none` (no voice, no key), `free`, `recommended` (DeepSeek), `opus` (Claude, now Sonnet 5.6) or `custom`. |
 | `--voice ID` | `gemini` (AI Studio), `vertex` or `openai` (GPT-Live). |
 | `--voice-model ID`, `--voice-name NAME` | The voice's Live model and voice; the configured ones by default. |
 | `--orchestrator ID` | `anthropic`, `gemini`, `deepseek`, `vertex`, `openrouter`, `openai`, `ollama`, `lmstudio` or `other` (`compat` is the same). |

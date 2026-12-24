@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"google.golang.org/genai"
@@ -45,7 +46,9 @@ func payload(e logging.Line) map[string]any {
 // The turn lock hands over to user waiters first, survives a cancelled
 // waiter, and keeps at most one event waiter per key: a newer event turn
 // about the same agent replaces the queued one, which gets ErrCoalesced.
-func TestTurnLock(t *testing.T) {
+func TestTurnLock(t *testing.T) { synctest.Test(t, testTurnLock) }
+
+func testTurnLock(t *testing.T) {
 	var l turnLock
 	acquire := func(ctx context.Context, ceo bool, key string) error {
 		_, err := l.acquire(ctx, ceo, key)
@@ -144,16 +147,14 @@ func TestTurnLock(t *testing.T) {
 	l.release()
 }
 
-// waitWaiting waits until the lock queues exactly ceo user turns and all
-// turns in all, so the next step starts from a known queue.
+// waitWaiting lets every goroutine of the bubble run until it waits, then
+// checks that the lock queues ceo user turns and all turns in all, so the
+// next step starts from a known queue.
 func waitWaiting(t *testing.T, l *turnLock, ceo, all int) {
 	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
-	for l.ceoWaiting() != ceo || l.waiting() != all {
-		if time.Now().After(deadline) {
-			t.Fatalf("ceoWaiting=%d waiting=%d, want %d and %d", l.ceoWaiting(), l.waiting(), ceo, all)
-		}
-		time.Sleep(time.Millisecond) // sleep-ok: poll interval; the loop ends on the counts or the deadline
+	synctest.Wait()
+	if l.ceoWaiting() != ceo || l.waiting() != all {
+		t.Fatalf("ceoWaiting=%d waiting=%d, want %d and %d", l.ceoWaiting(), l.waiting(), ceo, all)
 	}
 }
 
@@ -225,5 +226,45 @@ func TestParseReplyAndHelpers(t *testing.T) {
 	}
 	if !isRateLimited(genai.APIError{Code: 429}) || !isRateLimited(errors.New("RESOURCE_EXHAUSTED")) || isRateLimited(errors.New("nope")) {
 		t.Error("isRateLimited")
+	}
+	// An address that holds the number says nothing about the limit, and an
+	// API error's status decides over its words.
+	for _, tc := range []struct {
+		err  error
+		want bool
+	}{
+		{errors.New("Error 429, Message: slow down"), true},
+		{errors.New(`Post "http://127.0.0.1:42987/v1/models/m:generateContent": context deadline exceeded`), false},
+		{errors.New(`Post "https://example.com/v1/projects/gen-lang-client-0429/x": context deadline exceeded`), false},
+		{errors.New("read tcp 192.0.2.1:54293->192.0.2.2:443: read: connection reset by peer"), false},
+		{errors.New("read tcp [2001:db8::1]:429->[2001:db8::2]:443: i/o timeout"), false},
+		{genai.APIError{Code: 400, Message: "the input token count 429 exceeds the limit"}, false},
+	} {
+		if got := isRateLimited(tc.err); got != tc.want {
+			t.Errorf("isRateLimited(%v) = %v, want %v", tc.err, got, tc.want)
+		}
+	}
+}
+
+// Only a per-day refusal from Google has a known reset: midnight in
+// California, in winter and in summer time.
+func TestQuotaReset(t *testing.T) {
+	day := errors.New("quota exceeded: requests per day limit exceeded")
+	for _, tc := range []struct {
+		provider  string
+		err       error
+		now, want string // UTC; want "" is no known reset
+	}{
+		{ProviderGemini, day, "2026-12-22T06:06:00Z", "2026-12-22T08:00:00Z"},
+		{ProviderGemini, day, "2026-07-01T07:30:00Z", "2026-07-02T07:00:00Z"},
+		{ProviderGemini, errors.New("You exceeded your current quota"), "2026-12-22T06:06:00Z", ""},
+		{ProviderGemini, errors.New("You exceeded your current quota: per minute, not per day"), "2026-12-22T06:06:00Z", ""},
+		{ProviderDeepSeek, day, "2026-12-22T06:06:00Z", ""},
+	} {
+		now, _ := time.Parse(time.RFC3339, tc.now)
+		got, ok := quotaReset(tc.provider, tc.err, now)
+		if ok != (tc.want != "") || (ok && got.Format(time.RFC3339) != tc.want) {
+			t.Errorf("%s %v at %s = %v, %v; want %q", tc.provider, tc.err, tc.now, got, ok, tc.want)
+		}
 	}
 }

@@ -62,6 +62,7 @@ func hcTerm(core *herdrcore.Backend, roots []string) *web.TermDeps {
 	return &web.TermDeps{
 		Check:        core.TermReady,
 		Off:          hcTermOff,
+		Size:         core.PaneSize,
 		Shells:       shellHost(core),
 		ProjectRoots: roots,
 		Start: func(ctx context.Context, o herdr.BridgeOptions) (web.TermBridge, error) {
@@ -113,6 +114,15 @@ func probeBackends(ctx context.Context, old, core pinger) (oldUp, coreUp bool) {
 	go probe(core, &coreUp)
 	wg.Wait()
 	return oldUp, coreUp
+}
+
+// openFolder is the command that opens a folder in the herdr in use, the
+// folder last: a space of herdr's, or a shell on herdr-core.
+func openFolder(backend string) string {
+	if backend == config.HerdrBackendHC {
+		return "hc run --bg --cwd"
+	}
+	return "herdr workspace create --cwd"
 }
 
 func (a *App) herdrBackends(ctx context.Context) []string {

@@ -1,6 +1,7 @@
 package state
 
 import (
+	"cmp"
 	"maps"
 	"time"
 
@@ -10,6 +11,10 @@ import (
 // Agent is one row of the state table (plan §3.2), keyed by pane id.
 type Agent struct {
 	PaneID string `json:"pane_id"`
+	// Computer is the other computer the agent runs on, empty on this one.
+	// While herdr cannot reach it (Unreachable), State is the last known.
+	Computer    string `json:"computer,omitempty"`
+	Unreachable bool   `json:"unreachable,omitempty"`
 	// Alias is the short spoken name ("auth", "vps-one"): from config when
 	// present, otherwise derived from the workspace label and agent kind.
 	Alias string `json:"alias"`
@@ -41,6 +46,9 @@ type Agent struct {
 	// no longer renames it (phone test 2026-10-04: an auto-title renamed
 	// an agent the user knew as "herdr sheepdog Claude").
 	SpokenPinned bool `json:"spoken_pinned,omitempty"`
+
+	// FirstSeen is when this agent appeared in the pane. A later agent there has its own.
+	FirstSeen time.Time `json:"first_seen,omitzero"`
 
 	State herdr.State `json:"state"`
 	// StateSince changes only when State changes.
@@ -278,6 +286,8 @@ type PendingAction struct {
 	// Command is the command an answer_prompt action is about, when the
 	// prompt shows one (Codex's "$ git diff --stat" line).
 	Command string `json:"command,omitempty"`
+	// Unread: the prompt does not say what it approves (herdr.Prompt.Unread).
+	Unread bool `json:"unread,omitempty"`
 	// Options are the choices on screen for an answer_prompt action.
 	Options []Option `json:"options,omitempty"`
 	// YesKeys / NoKeys are the keystrokes for a plain yes / no.
@@ -287,10 +297,22 @@ type PendingAction struct {
 	Promoted bool     `json:"promoted,omitempty"`
 }
 
+func (p PendingAction) Num(i int) int { return cmp.Or(p.Options[i].Number, i+1) }
+
+func (p PendingAction) At(n int) int {
+	for i := range p.Options {
+		if p.Num(i) == n {
+			return i
+		}
+	}
+	return -1
+}
+
 type FactoryAsk struct {
 	Project     string `json:"project"`
 	Task        string `json:"task,omitempty"`
 	Kind        string `json:"kind"`
+	AskedBy     string `json:"asked_by,omitempty"`
 	ProjectName string `json:"-"`
 }
 
@@ -305,6 +327,8 @@ type Option struct {
 	// stays in the option set the rail accepts, but the phone card, the
 	// push buttons and the yes/no and by-number mapping never offer it.
 	Meta bool `json:"meta,omitempty"`
+	// Number is the screen digit where digits skip; 0: the place in the list.
+	Number int `json:"number,omitempty"`
 	// Description is the text the prompt draws under the label
 	// (herdr.Option.Description); the phone card shows it, nothing reads
 	// it aloud.

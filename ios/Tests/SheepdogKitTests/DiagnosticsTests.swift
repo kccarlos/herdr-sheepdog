@@ -122,6 +122,9 @@ final class DiagnosticsTests: XCTestCase {
         XCTAssertEqual(models.providers[1].reason, "no DEEPSEEK_API_KEY")
         XCTAssertFalse(models.providers[1].available)
         XCTAssertEqual(models.choices.map(\.name), ["fake-reflex", "gemini-3.8-flash", "gemma-4"])
+        XCTAssertNil(models.notice)
+        let trial = brainModelsJSON.replacingOccurrences(of: #""stale":false"#, with: #""stale":false,"notice":"You are on the free trial.""#)
+        XCTAssertEqual(try DaemonClient.decoder.decode(BrainModels.self, from: Data(trial.utf8)).notice, "You are on the free trial.")
     }
 
     func testSwitchingProviderPicksFromTheNewCatalogNeverTheOldModel() throws {
@@ -174,9 +177,5 @@ final class DiagnosticsTests: XCTestCase {
         XCTAssertEqual(settings, DaemonSettings(chattiness: "normal", levels: ["quiet", "normal", "chatty"]))
         let quiet = try await client.setChattiness("quiet")
         XCTAssertEqual(quiet.chattiness, "quiet")
-
-        StubProtocol.handler = { _ in (404, Data()) }
-        let none = try await client.brainModels()
-        XCTAssertNil(none, "an older daemon without the route hides the picker")
     }
 }

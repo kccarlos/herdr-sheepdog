@@ -1,0 +1,34 @@
+name: Gateway
+
+# The gateway for assistants (gateway/): tests only, no deploy, no secret.
+
+on:
+  pull_request:
+    paths: ["gateway/**", "web/static/wordmark.svg", ".github/workflows/gateway.yml"]
+  push:
+    branches: [main]
+    paths: ["gateway/**", "web/static/wordmark.svg", ".github/workflows/gateway.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gateway-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || vars.CI_RUNNER || 'cloudrun' }}
+    defaults:
+      run:
+        working-directory: gateway
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: gateway/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test

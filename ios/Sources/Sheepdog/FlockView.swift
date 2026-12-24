@@ -167,8 +167,11 @@ private struct FlockScrollContent: View {
                 .padding(.top, headerTopPadding(id))
         }
         if isExpanded(id) {
+            PlanRows(computerID: id)
             if flock.running.isEmpty && !inputs.factory.hasFactoryContent {
-                if sectioned {
+                if sectioned, let computer = computers.first(where: \.isCurrent), let update = computer.updateMessage {
+                    OfflineComputerRow(name: computer.name, lastSeen: nil, update: update) { retry(id) }
+                } else if sectioned {
                     Text("No agents running here.")
                         .font(.subheadline)
                         .foregroundStyle(Theme.muted)
@@ -237,7 +240,7 @@ private struct FlockScrollContent: View {
         let dialog = item.coordinatorDialog.map {
             inputs.approvals?.model.factoryAskCard($0, computer: computer) ?? .init(pending: $0)
         }
-        return FactoryHeadCard(item: item, computer: computer, dialog: dialog, answer: answer)
+        return FactoryProjectCard(item: item, computer: computer, dialog: dialog, answer: answer)
     }
 
     private func card(_ agent: Agent, primary: Bool? = nil, computer: ComputerSnapshot? = nil) -> some View {
@@ -269,10 +272,12 @@ private struct FlockScrollContent: View {
         let offline: Bool = { if case .offline = computer.reachability { return true }; return false }()
         ComputerHeaderRow(id: computer.id)
             .padding(.top, headerTopPadding(computer.id))
+            .task(id: computer.reachability) { await inputs.approvals?.model.learnPlans(on: computer.id) }
         if isExpanded(computer.id) {
             if offline {
-                OfflineComputerRow(name: computer.name, lastSeen: computer.lastSeen()) { retry(computer.id) }
+                OfflineComputerRow(name: computer.name, lastSeen: computer.lastSeen(), update: computer.updateMessage) { retry(computer.id) }
             } else {
+                PlanRows(computerID: computer.id)
                 rows(computer.factoryList, id: computer.id, computer: computer)
             }
         }
@@ -370,7 +375,7 @@ struct SectionFoldRow: View {
 /// with the headings rotor.
 struct AgentSectionHeader: View {
     let group: AgentGroup
-    let count: Int
+    var count: Int?
     var title: String?
 
     var body: some View {
@@ -379,9 +384,11 @@ struct AgentSectionHeader: View {
                 .font(.footnote.weight(.semibold))
                 .textCase(.uppercase)
                 .foregroundStyle(group == .needsYou ? Theme.blockedText : Theme.muted)
-            Text("\(count)")
-                .font(.footnote.monospacedDigit())
-                .foregroundStyle(Theme.muted)
+            if let count {
+                Text("\(count)")
+                    .font(.footnote.monospacedDigit())
+                    .foregroundStyle(Theme.muted)
+            }
             Spacer(minLength: 0)
         }
         .padding(.top, 6)
@@ -463,6 +470,14 @@ struct AgentCard: View {
     @State private var filesElsewhere = false
     /// The agent's own computer has the file browser.
     private var showsFiles: Bool { computer == nil ? model.filesAvailable : filesElsewhere }
+
+    /// Under the Files sheet's title: the computer once a second one is
+    /// paired (as the agent window says it), then the space.
+    private var browserSubtitle: String? {
+        let name = model.showsComputerLabels ? model.computerName(computer) : nil
+        let line = [name, agent.workspaceLabel?.trimmedOrNil].compactMap { $0 }.joined(separator: " · ")
+        return line.isEmpty ? nil : line
+    }
     private var showsDetails: Bool { !waiting && expanded }
     private var tint: Color { Theme.color(for: agent.state) }
 
@@ -527,7 +542,7 @@ struct AgentCard: View {
         .sheet(item: $browser) { tab in
             BrowserSheet(
                 target: BrowserTarget(
-                    title: agent.displayName, subtitle: agent.workspaceLabel?.trimmedOrNil,
+                    title: agent.displayName, subtitle: browserSubtitle,
                     scope: .agent(paneID: agent.paneID), changesPane: agent.paneID, folder: agent.cwd,
                     filesAvailable: showsFiles
                 ),
@@ -738,14 +753,7 @@ struct AgentCard: View {
                 VStack(alignment: .leading, spacing: 0) { actionButtons(fixed: false) }
             }
         }
-        if !agent.hasAttention && !model.keepsAttention(on: computer) {
-            // An older daemon there: moving the voice would not help.
-            Label("These actions need a newer sheepdog on \(model.computerName(computer)). Update it there.", systemImage: "info.circle")
-                .font(.footnote)
-                .foregroundStyle(Theme.muted)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityIdentifier("flock.agent.\(agent.alias).needsUpdate")
-        } else if let attention = agent.attention, !attention.shared {
+        if let attention = agent.attention, !attention.shared {
             Text("Seen and pinned on \(computer == nil ? "this computer" : model.computerName(computer)) only")
                 .font(.caption)
                 .foregroundStyle(Theme.muted)
@@ -796,7 +804,7 @@ struct AgentCard: View {
             }
             if let result = agent.lastResult, let spoken = result.spoken?.trimmedOrNil {
                 VStack(alignment: .leading, spacing: 2) {
-                    labelled(result.at.map { "Last result · \($0.formatted(date: .omitted, time: .shortened))" } ?? "Last result", spoken)
+                    labelled(result.at.map { "Last result · \($0.appFormatted(date: .omitted, time: .shortened))" } ?? "Last result", spoken)
                     if let detail = result.detail?.trimmedOrNil {
                         DisclosureGroup("Detail") {
                             MarkdownText(detail)
@@ -910,7 +918,7 @@ struct AgentCard: View {
                     .foregroundStyle(Theme.muted)
                 ForEach(Array(entries.enumerated()), id: \.offset) { _, entry in
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text([entry.at?.formatted(date: .omitted, time: .shortened), entry.event?.trimmedOrNil].compactMap { $0 }.joined(separator: " · "))
+                        Text([entry.at?.appFormatted(date: .omitted, time: .shortened), entry.event?.trimmedOrNil].compactMap { $0 }.joined(separator: " · "))
                             .font(.footnote.monospacedDigit())
                             .foregroundStyle(Theme.muted)
                             .fixedSize()
@@ -929,7 +937,7 @@ struct AgentCard: View {
     private func journalTitle(_ entry: Agent.JournalEntry) -> String {
         var title = "\(agent.alias) wrote"
         if let event = entry.event?.trimmedOrNil { title += " when \(event)" }
-        if let at = entry.at { title += " · \(at.formatted(date: .omitted, time: .shortened))" }
+        if let at = entry.at { title += " · \(at.appFormatted(date: .omitted, time: .shortened))" }
         return title
     }
 
@@ -1004,222 +1012,129 @@ struct SeenWhileVisible: ViewModifier {
     }
 }
 
-struct FactoryHeadCard: View {
+/// A factory project on the Agents list, in the shape of an agent's card (dev/design/0022-ios-factory-pages.md):
+/// what it is, how far it is, and what is wrong. A tap opens the project.
+struct FactoryProjectCard: View {
     let item: FactoryAgentsList.Item
     let computer: ComputerSnapshot?
     let dialog: ApprovalFlow.Card?
     let answer: (String, Int) -> Void
-    var project: FactoryProjectBoard?
-    var onGone: (() -> Void)?
-    var onGoal: (() -> Void)?
-    var onSettings: (() -> Void)?
-    var onGraph: (() -> Void)?
+    /// iPad: shows the project in the detail; nil pushes it.
     var onOpen: (() -> Void)?
 
     @EnvironmentObject private var model: SessionViewModel
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @State private var confirmingStop = false
-    @State private var showsWholeGoal = false
-    @State private var actionError: String?
-    @State private var actionChecks: [FactoryStartCheck] = []
+    @State private var actions = FactoryProjectActions()
 
     private var session: ComputerModel? { model.fleet.model(computer?.id ?? model.currentComputerID) }
-    private var headLabel: String {
-        [item.accessibilitySummary, computer?.name.trimmedOrNil].compactMap { $0 }.joined(separator: ", ")
-    }
-
-    private var tint: Color {
-        switch item.head.state {
-        case .running: return Theme.color(for: .working)
-        case .finished: return Theme.done
-        default: return Theme.idle
-        }
-    }
+    private var isOffline: Bool { if case .offline = session?.reachability { true } else { false } }
+    /// Under the name, past the dot.
+    private static let indent: CGFloat = 15
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if project != nil {
-                summary
-            } else if let onOpen {
-                Button(action: onOpen) {
-                    summary.contentShape(Rectangle())
+            Group {
+                if let onOpen {
+                    Button(action: onOpen) { summary }
+                } else {
+                    NavigationLink(value: FactoryProjectRoute(head: item.head, computerID: computer?.id ?? model.currentComputerID)) { summary }
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(headLabel)
-                .accessibilityIdentifier("flock.factory.\(item.id)")
-            } else {
-                NavigationLink(value: FactoryProjectRoute(head: item.head, computerID: computer?.id ?? model.currentComputerID)) {
-                    summary.contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(headLabel)
-                .accessibilityIdentifier("flock.factory.\(item.id)")
             }
-            item.alertLine.map {
-                Text($0).font(.subheadline.weight(.semibold))
-                    .foregroundStyle(item.alertIsAmber ? Theme.blockedText : Theme.muted)
-                    .accessibilityIdentifier("factoryProject.alert.cause")
+            .buttonStyle(.plain)
+            .accessibilityLabel([item.accessibilitySummary, computer?.name.trimmedOrNil].compactMap { $0 }.joined(separator: ", "))
+            .accessibilityIdentifier("flock.factory.\(item.id)")
+            Group {
+                if let folder = item.resumableFolder { resumeRow(folder) }
+                if actions.error != nil { FactoryActionFailure(head: item.head, actions: actions, computerName: computer?.name) }
+                if let cause = item.alertLine { alert(cause) }
+                if item.coordinatorBlocked { stuck }
             }
-            item.alertFixLine.map {
-                Text($0).font(.footnote).foregroundStyle(Theme.muted)
-                    .accessibilityIdentifier("factoryProject.alert.fix")
-            }
-            if let note = project?.goalUndeliveredNote {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Image(systemName: "exclamationmark.triangle").accessibilityHidden(true)
-                    Text(note).fixedSize(horizontal: false, vertical: true)
-                        .accessibilityIdentifier("factoryProject.goalUndelivered")
-                }
-                .font(.footnote.weight(.semibold)).foregroundStyle(Theme.blockedText)
-            }
-            let canStop = project?.canStop == true, folder = canStop ? nil : item.resumableFolder, canGoal = project?.canChangeGoal == true && onGoal != nil
-            let reopens = canGoal && item.head.state == .finished
-            if project != nil, let folder { resumeButton(folder).buttonStyle(PillButtonStyle(prominent: true)) }
-            if reopens, let project, let onGoal {
-                Button(project.goalActionLabel, action: onGoal)
-                    .buttonStyle(PillButtonStyle(prominent: true)).accessibilityIdentifier("factoryProject.reopen")
-            }
-            if project != nil || folder != nil {
-                OptionFlow(spacing: 8) {
-                    if let onGraph {
-                        Button("Graph", action: onGraph)
-                            .accessibilityLabel("Open the task graph").accessibilityIdentifier("factoryProject.graphButton")
-                    }
-                    if let onSettings {
-                        Button("Settings", action: onSettings).accessibilityIdentifier("factoryProject.settings")
-                    }
-                    if let project, canGoal, !reopens, let onGoal {
-                        Button(project.goalActionLabel, action: onGoal).accessibilityIdentifier("factoryProject.newGoal")
-                    }
-                    if project == nil, let folder { resumeButton(folder) }
-                    if let project, canStop {
-                        let confirm = project.stopConfirm
-                        Button("Stop") { confirmingStop = true }
-                            .tint(Theme.danger)
-                            .disabled(session?.actions.isInFlight("stop:\(item.id)") == true)
-                            .accessibilityLabel(project.stopAccessibilityLabel).accessibilityIdentifier("factoryProject.stop")
-                            .alert(confirm.title, isPresented: $confirmingStop) {
-                                Button(confirm.keepLabel, role: .cancel) {}
-                                Button(confirm.confirmLabel, role: .destructive) {
-                                    changeProject("stop") { [id = item.id] in try await $0.stopFactory(projectID: id) }
-                                }
-                            } message: { Text(confirm.message) }
-                    }
-                }.buttonStyle(.bordered).tint(Theme.ink).controlSize(.large)
-            }
-            actionError.map {
-                Text($0).font(.footnote).foregroundStyle(Theme.danger)
-                    .accessibilityIdentifier("factoryProject.actionError")
-            }
-            if detailsLast { details }
-            ForEach(actionChecks.indices, id: \.self) { FactoryStartCheckRow(check: actionChecks[$0], computerName: computer?.name) }
-            project?.barNote.map { Text($0).font(.footnote).foregroundStyle(Theme.muted) }
-            if item.coordinatorBlocked {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(item.stuckHeading).font(.subheadline.weight(.semibold))
-                        .padding(EdgeInsets(top: 12, leading: 12, bottom: dialog == nil ? 12 : 0, trailing: 12))
-                    if let dialog {
-                        ApprovalCardView(card: dialog, embedded: true, idPrefix: "question.\(item.id)",
-                                         coordinatorHint: item.stuckNoHint) { answer(dialog.pending.id, $0) }
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Theme.card, in: RoundedRectangle(cornerRadius: Theme.Radius.card))
-            }
+            .padding(.leading, Self.indent)
         }
-        .fixedSize(horizontal: false, vertical: true)
-        .padding(12)
+        .padding(EdgeInsets(top: 12, leading: 14, bottom: 12, trailing: 12))
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(item.coordinatorBlocked ? Theme.accentSoft : Theme.card,
-                    in: RoundedRectangle(cornerRadius: Theme.Radius.card))
-        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card).strokeBorder(item.coordinatorBlocked ? Theme.blocked : Theme.line))
-        .onChange(of: actionError) { if let actionError { AccessibilityNotification.Announcement(actionError).post() } }
-        .onChange(of: item.head.state) { actionError = nil; actionChecks = [] }
-    }
-
-    private func resumeButton(_ folder: String) -> some View {
-        let resuming = session?.actions.isInFlight("resume:\(item.id)") == true
-        return Button(resuming ? "Resuming…" : "Resume") {
-            changeProject("resume") { [goal = item.head.goal] in try await $0.resumeFactory(folder: folder, goal: goal) }
-        }
-        .disabled(resuming).accessibilityLabel(resuming ? "Resuming \(item.head.name)" : project?.resumeAccessibilityLabel ?? "Resume \(item.head.name)")
-        .accessibilityIdentifier(project == nil ? "" : "factoryProject.resume")
-    }
-
-    private var counts: AttributedString {
-        var text = AttributedString(item.countsLine)
-        if item.waitingOnYouCount > 0, let range = text.range(of: "\(item.waitingOnYouCount) waiting on you") {
-            text[range].foregroundColor = Theme.blockedText
-            text[range].font = .footnote.weight(.semibold)
-        }
-        return text
-    }
-
-    private func changeProject(_ action: String, operation: @escaping @Sendable (DaemonClient) async throws -> Void) {
-        guard let session else {
-            actionError = "Check the computer's connection, then try again."
-            return
-        }
-        actionError = nil; actionChecks = []
-        Task {
-            do {
-                try await session.actions.run("\(action):\(item.id)", .init(timeout: 60, keyed: true), as: DaemonClient.self, operation)
-                await session.refresh()
-            } catch {
-                if FactoryProjectBoard.isProjectGone(error), let onGone { onGone(); return }
-                actionChecks = action == "resume" ? (error as? FactoryStartChecksError)?.results ?? [] : []
-                actionError = action == "stop"
-                    ? FactoryProjectBoard.stopErrorMessage(error, computerName: session.name, linkUsable: session.link.isUsable)
-                    : FactoryAgentsList.resumeErrorMessage(error, computerName: session.name, linkUsable: session.link.isUsable)
-            }
-        }
+        .background(Theme.card, in: .rect(cornerRadius: Theme.Radius.card))
+        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card)
+            .strokeBorder(item.coordinatorBlocked ? Theme.blocked : Theme.line, lineWidth: item.coordinatorBlocked ? 1.5 : 1))
     }
 
     private var summary: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            let layout = dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 6))
-            ViewThatFits(in: .horizontal) {
-                HStack { layout { name; kind }.fixedSize(); Spacer(minLength: 8); state.fixedSize() }
-                VStack(alignment: .leading, spacing: 4) { layout { name; kind }; state }
+        VStack(alignment: .leading, spacing: 3) {
+            if dynamicTypeSize.isAccessibilitySize {
+                HStack(spacing: 7) { dot; name }
+                kind
+                state
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: 7) { dot; name; kind; Spacer(minLength: 4); state }.fixedSize(horizontal: false, vertical: true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(alignment: .firstTextBaseline, spacing: 7) { dot; name; kind }
+                        state.padding(.leading, Self.indent)
+                    }
+                }
             }
-            if !detailsLast { details }
+            VStack(alignment: .leading, spacing: 3) {
+                item.path.map { Text($0).font(.caption.monospaced()) }
+                Text(item.head.goal).font(.subheadline)
+                FactoryProgressBar(counts: item.barCounts, offline: isOffline).padding(.vertical, 5)
+                if item.resumableFolder == nil { FactoryCountsLine(item: item) }
+            }
+            .foregroundStyle(Theme.muted)
+            .multilineTextAlignment(.leading)
+            .padding(.leading, Self.indent)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
     }
 
-    /// At the largest text a long goal would push Stop off the Board's screen.
-    private var detailsLast: Bool { project != nil && dynamicTypeSize.isAccessibilitySize }
-
-    @ViewBuilder private var details: some View {
-        goal
-        Text(counts).font(.footnote).foregroundStyle(Theme.muted)
-        item.caption(computerName: computer?.name).map { Text($0).font(.caption.monospaced()).foregroundStyle(Theme.muted) }
+    private var dot: some View {
+        Circle().fill(item.tone.color).frame(width: 8, height: 8).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1 }
     }
 
-    /// Two lines on the Board; a tap shows all.
-    @ViewBuilder private var goal: some View {
-        let text = Text(item.head.goal).font(.subheadline)
-        if project == nil { text } else {
-            text.lineLimit(showsWholeGoal || dynamicTypeSize.isAccessibilitySize ? nil : 2).onTapGesture { showsWholeGoal.toggle() }
-        }
-    }
-
-    private var name: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "point.3.connected.trianglepath.dotted").foregroundStyle(tint).accessibilityRepresentation { EmptyView() }
-            Text(item.head.name).font(.body.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
-    private var kind: some View { Text(item.kindWord).font(.footnote).foregroundStyle(Theme.muted) }
+    private var name: some View { Text(item.head.name).font(.body.weight(.semibold)).foregroundStyle(Theme.ink) }
+    private var kind: some View { Text(item.kindWord).font(.caption).foregroundStyle(Theme.muted) }
 
     private var state: some View {
-        HStack(spacing: 5) {
-            Circle().fill(tint).frame(width: 7, height: 7).accessibilityRepresentation { EmptyView() }
-            Text(item.stateWord)
+        HStack(spacing: 8) {
+            Text(item.stateWord.capitalizedFirst).font(.footnote.weight(.medium)).foregroundStyle(item.tone.textColor)
+            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.chevron)
         }
-        .font(.caption.weight(.semibold))
-        .padding(.horizontal, 8)
-        .padding(.vertical, 3)
-        .background(Theme.fill, in: Capsule())
+    }
+
+    /// The counts are in the summary's words already.
+    private func resumeRow(_ folder: String) -> some View {
+        let counts = FactoryCountsLine(item: item).accessibilityHidden(true)
+        let resume = FactoryResumeButton(head: item.head, folder: folder, computer: session, actions: actions)
+            .buttonStyle(PillButtonStyle(fullWidth: false))
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) { counts.fixedSize(); Spacer(minLength: 8); resume }
+            VStack(alignment: .leading, spacing: 8) { counts; resume }
+        }
+    }
+
+    @ViewBuilder private func alert(_ cause: String) -> some View {
+        Divider().overlay(Theme.line)
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: "exclamationmark.triangle").accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(cause).accessibilityIdentifier("factoryProject.alert.cause")
+                item.alertFixLine.map {
+                    Text($0).font(.footnote).foregroundStyle(Theme.muted).accessibilityIdentifier("factoryProject.alert.fix")
+                }
+            }
+        }
+        .font(.subheadline.weight(.semibold))
+        .foregroundStyle(item.alertIsAmber ? Theme.blockedText : Theme.muted)
+    }
+
+    /// The coordinator waits at a prompt of its own.
+    @ViewBuilder private var stuck: some View {
+        Divider().overlay(Theme.line)
+        Text(item.stuckHeading).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.blockedText)
+        if let dialog {
+            ApprovalCardView(card: dialog, embedded: true, idPrefix: "question.\(item.id)",
+                             coordinatorHint: item.stuckNoHint) { answer(dialog.pending.id, $0) }
+                .padding([.horizontal, .bottom], -12)  // the card's own padding is there already
+        }
     }
 }

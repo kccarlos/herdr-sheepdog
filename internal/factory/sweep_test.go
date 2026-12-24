@@ -1097,301 +1097,311 @@ func TestEngineSweepRestartBetweenDoneAndCleanup(t *testing.T) {
 	})
 }
 
+const codexAuthSecret = "TEST-CODEX-AUTH-SECRET-DO-NOT-READ"
+
+var (
+	codexFileCountRe = regexp.MustCompile(`\b2\s+files?\b`)
+	codexSize500Re   = regexp.MustCompile(`\b500\s*(B|bytes?)\b`)
+	codexAnyCountRe  = regexp.MustCompile(`\b[0-9]+\s+files?\b`)
+	codexAnySizeRe   = regexp.MustCompile(`\b[0-9]+(\.[0-9]+)?\s*(B|bytes?|KiB|KB|MiB|MB)\b`)
+)
+
+func populateCodexHome(t *testing.T, paths Paths) (codexHome string) {
+	t.Helper()
+	codexHome = filepath.Join(paths.DataDir, "factory", "codex-home")
+	ownerDir := t.TempDir()
+	ownerAuth := filepath.Join(ownerDir, "auth.json")
+	// Pad auth.json to 4096 bytes so following the symlink would skew size away from 500 bytes.
+	payload := codexAuthSecret + strings.Repeat("x", 4096-len(codexAuthSecret))
+	if err := os.WriteFile(ownerAuth, []byte(payload), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(codexHome, "sessions", "2026", "11", "21"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(codexHome, "log"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(ownerAuth, filepath.Join(codexHome, "auth.json")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(codexHome, "sessions", "2026", "11", "21", "rollout-1.jsonl"), bytes.Repeat([]byte("a"), 300), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(codexHome, "log", "codex.log"), bytes.Repeat([]byte("b"), 200), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return codexHome
+}
+
+func mentionsCodexHome(s, dir string) bool {
+	if strings.Contains(s, dir) {
+		return true
+	}
+	if real, err := filepath.EvalSymlinks(dir); err == nil && real != "" && strings.Contains(s, real) {
+		return true
+	}
+	return false
+}
+func mentionsCodexLabel(s string) bool {
+	low := strings.ToLower(s)
+	return strings.Contains(low, "codex_home") || strings.Contains(low, "codex-home") || strings.Contains(low, "codex home")
+}
+
 // Slice 5b row 5b.10 (plan.md 5b.10; design.md 11.3; KB-ENV-9): the sweep and
 // doctor list the shared Codex home (<data_dir>/factory/codex-home) with its
 // location, file count and gathered size, once per episode, without ever
 // reading or leaking any auth file contents, and report unknown with its reason
 // if the directory cannot be read.
-func TestEngineSweepAndDoctorListCodexHomeWithoutReadingAuth(t *testing.T) {
-	const authSecret = "TEST-CODEX-AUTH-SECRET-DO-NOT-READ"
-	fileCountRe := regexp.MustCompile(`\b2\s+files?\b`)
-	size500Re := regexp.MustCompile(`\b500\s*(B|bytes?)\b`)
-	anyCountRe := regexp.MustCompile(`\b[0-9]+\s+files?\b`)
-	anySizeRe := regexp.MustCompile(`\b[0-9]+(\.[0-9]+)?\s*(B|bytes?|KiB|KB|MiB|MB)\b`)
+func TestEngineSweepListsCodexHomeOncePerEpisode(t *testing.T) {
+	_, id, paths, srv, _, _, _ := setupSweepRepo(t)
+	codexHome := populateCodexHome(t, paths)
 
-	populateCodexHome := func(t *testing.T, paths Paths) (codexHome string) {
-		t.Helper()
-		codexHome = filepath.Join(paths.DataDir, "factory", "codex-home")
-		ownerDir := t.TempDir()
-		ownerAuth := filepath.Join(ownerDir, "auth.json")
-		// Pad auth.json to 4096 bytes so following the symlink would skew size away from 500 bytes.
-		payload := authSecret + strings.Repeat("x", 4096-len(authSecret))
-		if err := os.WriteFile(ownerAuth, []byte(payload), 0o600); err != nil {
-			t.Fatal(err)
+	var logBuf bytes.Buffer
+	now := time.Date(2026, 11, 21, 12, 0, 0, 0, time.UTC)
+	eng := newGitTestEngine(t, paths, hc.NewClient(srv.Path))
+	eng.Now = func() time.Time { return now }
+	eng.Log = logging.NewJSONLLogger(&logBuf)
+
+	// Pass 1: Codex home reported with location, 2 files, 500 bytes, no auth secret, untouched.
+	eng.passProject(context.Background(), id, false)
+	st, err := LoadState(paths.State(id))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var codexWake *flow.Wake
+	for i := range st.Project.Wakes {
+		if mentionsCodexHome(st.Project.Wakes[i].Why+" "+st.Project.Wakes[i].Facts, codexHome) {
+			codexWake = &st.Project.Wakes[i]
+			break
 		}
-		if err := os.MkdirAll(filepath.Join(codexHome, "sessions", "2026", "11", "21"), 0o700); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.MkdirAll(filepath.Join(codexHome, "log"), 0o700); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.Symlink(ownerAuth, filepath.Join(codexHome, "auth.json")); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(codexHome, "sessions", "2026", "11", "21", "rollout-1.jsonl"), bytes.Repeat([]byte("a"), 300), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(codexHome, "log", "codex.log"), bytes.Repeat([]byte("b"), 200), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		return codexHome
+	}
+	if codexWake == nil {
+		t.Fatalf("no sweep wake listing codex home %s (wakes=%+v)", codexHome, st.Project.Wakes)
+	}
+	text := codexWake.Why + " " + codexWake.Facts
+	if !codexFileCountRe.MatchString(text) || !codexSize500Re.MatchString(text) {
+		t.Errorf("codex home wake = %q, want 2 files and 500 B/bytes (without following auth symlink)", text)
+	}
+	sLines := sweepLogLines(t, paths, id)
+	if len(sLines) != 1 || !mentionsCodexHome(sLines[0].Decision, codexHome) {
+		t.Fatalf("sweep log lines = %+v, want 1 line naming %s", sLines, codexHome)
+	}
+	if strings.Contains(text, codexAuthSecret) || strings.Contains(sLines[0].Decision, codexAuthSecret) || strings.Contains(logBuf.String(), codexAuthSecret) {
+		t.Fatalf("auth secret leaked into sweep output")
+	}
+	if _, err := os.Stat(filepath.Join(codexHome, "sessions", "2026", "11", "21", "rollout-1.jsonl")); err != nil {
+		t.Fatalf("sweep removed codex session file: %v", err)
 	}
 
-	mentionsCodexHome := func(s, dir string) bool {
-		if strings.Contains(s, dir) {
-			return true
+	// Pass 2 (+5m) and restart (+6m): still present -> NOT reported again.
+	clearProjectWakes(t, paths, id)
+	now = now.Add(5 * time.Minute)
+	eng.passProject(context.Background(), id, false)
+	st, _ = LoadState(paths.State(id))
+	for _, w := range st.Project.Wakes {
+		if mentionsCodexHome(w.Why+" "+w.Facts, codexHome) {
+			t.Fatalf("codex home repeated on pass 2: %+v", st.Project.Wakes)
 		}
-		if real, err := filepath.EvalSymlinks(dir); err == nil && real != "" && strings.Contains(s, real) {
-			return true
-		}
-		return false
 	}
-	mentionsCodexLabel := func(s string) bool {
-		low := strings.ToLower(s)
-		return strings.Contains(low, "codex_home") || strings.Contains(low, "codex-home") || strings.Contains(low, "codex home")
+	now = now.Add(time.Minute)
+	eng = newGitTestEngine(t, paths, hc.NewClient(srv.Path))
+	eng.Now = func() time.Time { return now }
+	eng.passProject(context.Background(), id, false)
+	st, _ = LoadState(paths.State(id))
+	for _, w := range st.Project.Wakes {
+		if mentionsCodexHome(w.Why+" "+w.Facts, codexHome) {
+			t.Fatalf("codex home repeated after restart: %+v", st.Project.Wakes)
+		}
 	}
 
-	t.Run("engine sweep lists location, count and size once per episode without leaking auth", func(t *testing.T) {
-		_, id, paths, srv, _, _, _ := setupSweepRepo(t)
-		codexHome := populateCodexHome(t, paths)
+	// Disappear and reappear: reported again.
+	if err := os.RemoveAll(codexHome); err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(5 * time.Minute)
+	eng.passProject(context.Background(), id, false)
+	clearProjectWakes(t, paths, id)
 
-		var logBuf bytes.Buffer
-		now := time.Date(2026, 11, 21, 12, 0, 0, 0, time.UTC)
-		eng := newGitTestEngine(t, paths, hc.NewClient(srv.Path))
-		eng.Now = func() time.Time { return now }
-		eng.Log = logging.NewJSONLLogger(&logBuf)
+	if err := os.MkdirAll(codexHome, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(codexHome, "new.log"), bytes.Repeat([]byte("z"), 120), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(5 * time.Minute)
+	eng.passProject(context.Background(), id, false)
+	st, _ = LoadState(paths.State(id))
+	var returned bool
+	for _, w := range st.Project.Wakes {
+		if mentionsCodexHome(w.Why+" "+w.Facts, codexHome) {
+			returned = true
+		}
+	}
+	if !returned {
+		t.Fatalf("codex home did not report again after disappearing and coming back: %+v", st.Project.Wakes)
+	}
+}
 
-		// Pass 1: Codex home reported with location, 2 files, 500 bytes, no auth secret, untouched.
-		eng.passProject(context.Background(), id, false)
-		st, err := LoadState(paths.State(id))
-		if err != nil {
-			t.Fatal(err)
+func TestDoctorListsSharedCodexHome(t *testing.T) {
+	// The codex-home probe runs for any folder, so no repository is needed.
+	folder, paths, srv := t.TempDir(), Paths{DataDir: t.TempDir()}, hctest.New(t)
+	codexHome := populateCodexHome(t, paths)
+	srv.OnRun = func(term hc.Terminal, _ hc.RunParams) { srv.FinishExit(term.Address, "exited", 0) }
+	// The probe is faked and no limit can expire, so a busy machine cannot time
+	// it out; TestEngineSweepListsCodexHomeOncePerEpisode runs the real script.
+	srv.OnExec = func(p hc.ExecParams) (hc.ExecResult, error) {
+		if p.Argv[0] == "/bin/sh" && p.Argv[len(p.Argv)-1] == codexHome {
+			return hc.ExecResult{Code: new(int), Stdout: []byte("7 1234\n")}, nil
 		}
-		var codexWake *flow.Wake
-		for i := range st.Project.Wakes {
-			if mentionsCodexHome(st.Project.Wakes[i].Why+" "+st.Project.Wakes[i].Facts, codexHome) {
-				codexWake = &st.Project.Wakes[i]
-				break
-			}
-		}
-		if codexWake == nil {
-			t.Fatalf("no sweep wake listing codex home %s (wakes=%+v)", codexHome, st.Project.Wakes)
-		}
-		text := codexWake.Why + " " + codexWake.Facts
-		if !fileCountRe.MatchString(text) || !size500Re.MatchString(text) {
-			t.Errorf("codex home wake = %q, want 2 files and 500 B/bytes (without following auth symlink)", text)
-		}
-		sLines := sweepLogLines(t, paths, id)
-		if len(sLines) != 1 || !mentionsCodexHome(sLines[0].Decision, codexHome) {
-			t.Fatalf("sweep log lines = %+v, want 1 line naming %s", sLines, codexHome)
-		}
-		if strings.Contains(text, authSecret) || strings.Contains(sLines[0].Decision, authSecret) || strings.Contains(logBuf.String(), authSecret) {
-			t.Fatalf("auth secret leaked into sweep output")
-		}
-		if _, err := os.Stat(filepath.Join(codexHome, "sessions", "2026", "11", "21", "rollout-1.jsonl")); err != nil {
-			t.Fatalf("sweep removed codex session file: %v", err)
-		}
+		return hctest.GitExec(p)
+	}
+	env := newFakeEnv("hc", "claude", "gh", "codexbar")
+	env.handlers["claude auth"] = func(string, []string, []string) CommandOutput { return CommandOutput{Stdout: `{"loggedIn":true}`} }
+	env.handlers["gh auth"] = func(string, []string, []string) CommandOutput { return CommandOutput{Exit: 0} }
+	env.handlers["git -C"] = func(string, []string, []string) CommandOutput { return CommandOutput{Exit: 1} }
+	env.handlers["codexbar --version"] = func(string, []string, []string) CommandOutput { return CommandOutput{Stdout: "1.0"} }
 
-		// Pass 2 (+5m) and restart (+6m): still present -> NOT reported again.
-		clearProjectWakes(t, paths, id)
-		now = now.Add(5 * time.Minute)
-		eng.passProject(context.Background(), id, false)
-		st, _ = LoadState(paths.State(id))
-		for _, w := range st.Project.Wakes {
-			if mentionsCodexHome(w.Why+" "+w.Facts, codexHome) {
-				t.Fatalf("codex home repeated on pass 2: %+v", st.Project.Wakes)
-			}
-		}
-		now = now.Add(time.Minute)
-		eng = newGitTestEngine(t, paths, hc.NewClient(srv.Path))
-		eng.Now = func() time.Time { return now }
-		eng.passProject(context.Background(), id, false)
-		st, _ = LoadState(paths.State(id))
-		for _, w := range st.Project.Wakes {
-			if mentionsCodexHome(w.Why+" "+w.Facts, codexHome) {
-				t.Fatalf("codex home repeated after restart: %+v", st.Project.Wakes)
-			}
-		}
-
-		// Disappear and reappear: reported again.
-		if err := os.RemoveAll(codexHome); err != nil {
-			t.Fatal(err)
-		}
-		now = now.Add(5 * time.Minute)
-		eng.passProject(context.Background(), id, false)
-		clearProjectWakes(t, paths, id)
-
-		if err := os.MkdirAll(codexHome, 0o700); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(codexHome, "new.log"), bytes.Repeat([]byte("z"), 120), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		now = now.Add(5 * time.Minute)
-		eng.passProject(context.Background(), id, false)
-		st, _ = LoadState(paths.State(id))
-		var returned bool
-		for _, w := range st.Project.Wakes {
-			if mentionsCodexHome(w.Why+" "+w.Facts, codexHome) {
-				returned = true
-			}
-		}
-		if !returned {
-			t.Fatalf("codex home did not report again after disappearing and coming back: %+v", st.Project.Wakes)
-		}
+	rs := Doctor(context.Background(), DoctorOptions{
+		Folder: folder, HCSocket: srv.Path, DataDir: paths.DataDir, Canary: false,
+		TempDir: t.TempDir(), LookPath: env.lookPath, RunCommand: env.run,
+		VolumeTimeout: time.Hour, AuthTimeout: time.Hour,
 	})
+	var found string
+	for _, r := range rs {
+		if strings.Contains(r.Detail, codexAuthSecret) {
+			t.Fatalf("doctor leaked auth secret: %+v", r)
+		}
+		if mentionsCodexHome(r.Detail, codexHome) {
+			found = r.Detail
+		}
+	}
+	if found == "" {
+		t.Fatalf("doctor did not list shared codex home %s in %+v", codexHome, rs)
+	}
+	if !strings.Contains(found, "(7 files, 1234 B)") {
+		t.Errorf("doctor codex home detail = %q, want the probe's 7 files and 1234 B", found)
+	}
+}
 
-	t.Run("unreadable auth.json is never opened", func(t *testing.T) {
-		if os.Geteuid() == 0 {
-			t.Skip("root bypasses chmod 0000")
-		}
-		_, id, paths, srv, _, _, _ := setupSweepRepo(t)
-		codexHome := populateCodexHome(t, paths)
-		authPath := filepath.Join(codexHome, "auth.json")
-		if err := os.Remove(authPath); err != nil {
-			t.Fatal(err)
-		}
-		const divergedSecret = "TEST-CODEX-DIVERGED-SECRET"
-		if err := os.WriteFile(authPath, []byte(divergedSecret), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.Chmod(authPath, 0o000); err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { _ = os.Chmod(authPath, 0o600) })
+func TestCodexHomeUnreadableIsReportedUnknown(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root bypasses chmod 0000")
+	}
+	repo, id, paths, srv, _, _, _ := setupSweepRepo(t)
+	codexHome := filepath.Join(paths.DataDir, "factory", "codex-home")
+	locked := filepath.Join(codexHome, "sessions")
+	if err := os.MkdirAll(locked, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(locked, 0o000); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(locked, 0o700) })
 
-		var logBuf bytes.Buffer
-		eng := newGitTestEngine(t, paths, hc.NewClient(srv.Path))
-		eng.Log = logging.NewJSONLLogger(&logBuf)
-		eng.passProject(context.Background(), id, false)
+	eng := newGitTestEngine(t, paths, hc.NewClient(srv.Path))
+	eng.passProject(context.Background(), id, false)
+	sLines := sweepLogLines(t, paths, id)
+	var sawUnknown bool
+	for _, l := range sLines {
+		text := l.Decision + " " + l.Why
+		low := strings.ToLower(text)
+		if (mentionsCodexLabel(text) || mentionsCodexHome(text, codexHome)) && strings.Contains(low, "unknown") && strings.Contains(low, "permission denied") {
+			sawUnknown = true
+		}
+	}
+	if !sawUnknown {
+		t.Fatalf("engine sweep log lines = %+v, want unknown codex home with permission denied reason", sLines)
+	}
 
-		st, err := LoadState(paths.State(id))
-		if err != nil {
-			t.Fatal(err)
-		}
-		var got string
-		for _, w := range st.Project.Wakes {
-			if mentionsCodexHome(w.Why+" "+w.Facts, codexHome) {
-				got = w.Why + " " + w.Facts
-			}
-		}
-		if got == "" {
-			t.Fatalf("codex home with chmod-0000 auth.json was not listed (wakes=%+v, log=%s)", st.Project.Wakes, logBuf.String())
-		}
-		if !anyCountRe.MatchString(got) || !anySizeRe.MatchString(got) {
-			t.Errorf("codex home line = %q, want file count and size", got)
-		}
-		if strings.Contains(got, divergedSecret) || strings.Contains(logBuf.String(), divergedSecret) {
-			t.Fatalf("diverged auth.json secret leaked")
-		}
-		if strings.Contains(strings.ToLower(logBuf.String()), "permission denied") {
-			t.Fatalf("sweep attempted to open unreadable auth.json: %s", logBuf.String())
-		}
+	srv.OnRun = func(term hc.Terminal, _ hc.RunParams) { srv.FinishExit(term.Address, "exited", 0) }
+	env := newFakeEnv("hc", "claude", "gh", "codexbar")
+	env.handlers["claude auth"] = func(string, []string, []string) CommandOutput { return CommandOutput{Stdout: `{"loggedIn":true}`} }
+	env.handlers["gh auth"] = func(string, []string, []string) CommandOutput { return CommandOutput{Exit: 0} }
+	env.handlers["git -C"] = func(string, []string, []string) CommandOutput { return CommandOutput{Exit: 1} }
+	env.handlers["codexbar --version"] = func(string, []string, []string) CommandOutput { return CommandOutput{Stdout: "1.0"} }
+	rs := Doctor(context.Background(), DoctorOptions{
+		Folder: repo, HCSocket: srv.Path, DataDir: paths.DataDir, Canary: false,
+		TempDir: t.TempDir(), LookPath: env.lookPath, RunCommand: env.run,
+		VolumeTimeout: time.Hour, AuthTimeout: time.Hour, // no budget for the real probe to miss
 	})
+	var sawDocUnknown bool
+	for _, r := range rs {
+		text := r.Name + " " + r.Detail
+		low := strings.ToLower(text)
+		if r.Status == onboard.Warn && (mentionsCodexLabel(text) || mentionsCodexHome(text, codexHome)) && strings.Contains(low, "unknown") && strings.Contains(low, "permission denied") {
+			sawDocUnknown = true
+		}
+	}
+	if !sawDocUnknown {
+		t.Fatalf("doctor results = %+v, want Warn for unknown codex home with permission denied reason", rs)
+	}
+}
 
-	t.Run("doctor lists shared codex home", func(t *testing.T) {
-		repo, _, paths, srv, _, _, _ := setupSweepRepo(t)
-		codexHome := populateCodexHome(t, paths)
-		srv.OnRun = func(term hc.Terminal, _ hc.RunParams) { srv.FinishExit(term.Address, "exited", 0) }
-		env := newFakeEnv("hc", "claude", "gh", "codexbar")
-		env.handlers["claude auth"] = func(string, []string, []string) CommandOutput { return CommandOutput{Stdout: `{"loggedIn":true}`} }
-		env.handlers["gh auth"] = func(string, []string, []string) CommandOutput { return CommandOutput{Exit: 0} }
-		env.handlers["git -C"] = func(string, []string, []string) CommandOutput { return CommandOutput{Exit: 1} }
-		env.handlers["codexbar --version"] = func(string, []string, []string) CommandOutput { return CommandOutput{Stdout: "1.0"} }
+func TestEngineSweepNeverOpensCodexAuth(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root bypasses chmod 0000")
+	}
+	_, id, paths, srv, _, _, _ := setupSweepRepo(t)
+	codexHome := populateCodexHome(t, paths)
+	authPath := filepath.Join(codexHome, "auth.json")
+	if err := os.Remove(authPath); err != nil {
+		t.Fatal(err)
+	}
+	const divergedSecret = "TEST-CODEX-DIVERGED-SECRET"
+	if err := os.WriteFile(authPath, []byte(divergedSecret), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(authPath, 0o000); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(authPath, 0o600) })
 
-		rs := Doctor(context.Background(), DoctorOptions{
-			Folder: repo, HCSocket: srv.Path, DataDir: paths.DataDir, Canary: false,
-			TempDir: t.TempDir(), LookPath: env.lookPath, RunCommand: env.run,
-			VolumeTimeout: time.Second, AuthTimeout: time.Second,
-		})
-		var found string
-		for _, r := range rs {
-			if strings.Contains(r.Detail, authSecret) {
-				t.Fatalf("doctor leaked auth secret: %+v", r)
-			}
-			if mentionsCodexHome(r.Detail, codexHome) {
-				found = r.Detail
-			}
-		}
-		if found == "" {
-			t.Fatalf("doctor did not list shared codex home %s in %+v", codexHome, rs)
-		}
-		if !fileCountRe.MatchString(found) || !size500Re.MatchString(found) {
-			t.Errorf("doctor codex home detail = %q, want 2 files and 500 B/bytes", found)
-		}
-	})
+	var logBuf bytes.Buffer
+	eng := newGitTestEngine(t, paths, hc.NewClient(srv.Path))
+	eng.Log = logging.NewJSONLLogger(&logBuf)
+	eng.passProject(context.Background(), id, false)
 
-	t.Run("unreadable codex home reports unknown with reason", func(t *testing.T) {
-		if os.Geteuid() == 0 {
-			t.Skip("root bypasses chmod 0000")
+	st, err := LoadState(paths.State(id))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got string
+	for _, w := range st.Project.Wakes {
+		if mentionsCodexHome(w.Why+" "+w.Facts, codexHome) {
+			got = w.Why + " " + w.Facts
 		}
-		repo, id, paths, srv, _, _, _ := setupSweepRepo(t)
-		codexHome := filepath.Join(paths.DataDir, "factory", "codex-home")
-		locked := filepath.Join(codexHome, "sessions")
-		if err := os.MkdirAll(locked, 0o700); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.Chmod(locked, 0o000); err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { _ = os.Chmod(locked, 0o700) })
+	}
+	if got == "" {
+		t.Fatalf("codex home with chmod-0000 auth.json was not listed (wakes=%+v, log=%s)", st.Project.Wakes, logBuf.String())
+	}
+	if !codexAnyCountRe.MatchString(got) || !codexAnySizeRe.MatchString(got) {
+		t.Errorf("codex home line = %q, want file count and size", got)
+	}
+	if strings.Contains(got, divergedSecret) || strings.Contains(logBuf.String(), divergedSecret) {
+		t.Fatalf("diverged auth.json secret leaked")
+	}
+	if strings.Contains(strings.ToLower(logBuf.String()), "permission denied") {
+		t.Fatalf("sweep attempted to open unreadable auth.json: %s", logBuf.String())
+	}
+}
 
-		eng := newGitTestEngine(t, paths, hc.NewClient(srv.Path))
-		eng.passProject(context.Background(), id, false)
-		sLines := sweepLogLines(t, paths, id)
-		var sawUnknown bool
-		for _, l := range sLines {
-			text := l.Decision + " " + l.Why
-			low := strings.ToLower(text)
-			if (mentionsCodexLabel(text) || mentionsCodexHome(text, codexHome)) && strings.Contains(low, "unknown") && strings.Contains(low, "permission denied") {
-				sawUnknown = true
-			}
+func TestEngineSweepSkipsAbsentCodexHome(t *testing.T) {
+	_, id, paths, srv, _, _, _ := setupSweepRepo(t)
+	codexHome := filepath.Join(paths.DataDir, "factory", "codex-home")
+	eng := newGitTestEngine(t, paths, hc.NewClient(srv.Path))
+	eng.passProject(context.Background(), id, false)
+	st, _ := LoadState(paths.State(id))
+	for _, w := range st.Project.Wakes {
+		if mentionsCodexHome(w.Why+" "+w.Facts, codexHome) || mentionsCodexLabel(w.Key+" "+w.Why+" "+w.Facts) {
+			t.Fatalf("absent codex home produced a wake: %+v", w)
 		}
-		if !sawUnknown {
-			t.Fatalf("engine sweep log lines = %+v, want unknown codex home with permission denied reason", sLines)
+	}
+	for _, l := range sweepLogLines(t, paths, id) {
+		if mentionsCodexHome(l.Decision+" "+l.Why, codexHome) || mentionsCodexLabel(l.Decision+" "+l.Why) {
+			t.Fatalf("absent codex home logged in sweep: %+v", l)
 		}
-
-		srv.OnRun = func(term hc.Terminal, _ hc.RunParams) { srv.FinishExit(term.Address, "exited", 0) }
-		env := newFakeEnv("hc", "claude", "gh", "codexbar")
-		env.handlers["claude auth"] = func(string, []string, []string) CommandOutput { return CommandOutput{Stdout: `{"loggedIn":true}`} }
-		env.handlers["gh auth"] = func(string, []string, []string) CommandOutput { return CommandOutput{Exit: 0} }
-		env.handlers["git -C"] = func(string, []string, []string) CommandOutput { return CommandOutput{Exit: 1} }
-		env.handlers["codexbar --version"] = func(string, []string, []string) CommandOutput { return CommandOutput{Stdout: "1.0"} }
-		rs := Doctor(context.Background(), DoctorOptions{
-			Folder: repo, HCSocket: srv.Path, DataDir: paths.DataDir, Canary: false,
-			TempDir: t.TempDir(), LookPath: env.lookPath, RunCommand: env.run,
-			VolumeTimeout: time.Second, AuthTimeout: time.Second,
-		})
-		var sawDocUnknown bool
-		for _, r := range rs {
-			text := r.Name + " " + r.Detail
-			low := strings.ToLower(text)
-			if r.Status == onboard.Warn && (mentionsCodexLabel(text) || mentionsCodexHome(text, codexHome)) && strings.Contains(low, "unknown") && strings.Contains(low, "permission denied") {
-				sawDocUnknown = true
-			}
-		}
-		if !sawDocUnknown {
-			t.Fatalf("doctor results = %+v, want Warn for unknown codex home with permission denied reason", rs)
-		}
-	})
-
-	t.Run("absent codex home is not reported or unknown", func(t *testing.T) {
-		_, id, paths, srv, _, _, _ := setupSweepRepo(t)
-		codexHome := filepath.Join(paths.DataDir, "factory", "codex-home")
-		eng := newGitTestEngine(t, paths, hc.NewClient(srv.Path))
-		eng.passProject(context.Background(), id, false)
-		st, _ := LoadState(paths.State(id))
-		for _, w := range st.Project.Wakes {
-			if mentionsCodexHome(w.Why+" "+w.Facts, codexHome) || mentionsCodexLabel(w.Key+" "+w.Why+" "+w.Facts) {
-				t.Fatalf("absent codex home produced a wake: %+v", w)
-			}
-		}
-		for _, l := range sweepLogLines(t, paths, id) {
-			if mentionsCodexHome(l.Decision+" "+l.Why, codexHome) || mentionsCodexLabel(l.Decision+" "+l.Why) {
-				t.Fatalf("absent codex home logged in sweep: %+v", l)
-			}
-		}
-	})
+	}
 }
 
 // Slice 5b row 5b.10 (design.md 11.3; KB-ENV-9): an unknown sweep probe result
@@ -1494,6 +1504,7 @@ func TestEngineSweepUnknownLogsReasonOncePerEpisode(t *testing.T) {
 // in the daemon), without holding the engine lock across it, and timeouts or
 // refusals from herdr-core must surface as unknown with their reason.
 func TestEngineAndDoctorCodexHomeThroughHCWithoutEngineLock(t *testing.T) {
+	serial(t) // real doctor timeouts
 	const authSecret = "TEST-HC-CODEX-SECRET"
 	fileCountRe := regexp.MustCompile(`\b2\s+files?\b`)
 	size500Re := regexp.MustCompile(`\b500\s*(B|bytes?)\b`)
@@ -1780,6 +1791,7 @@ func TestEngineAndDoctorCodexHomeThroughHCWithoutEngineLock(t *testing.T) {
 // unknown with a reason; and Doctor still reports the home when the project
 // folder check fails early.
 func TestSweepAndDoctorEmptyAndNonDirCodexHome(t *testing.T) {
+	serial(t) // real doctor timeouts
 	const authSecret = "TEST-EMPTY-CODEX-SECRET"
 	zeroFilesRe := regexp.MustCompile(`\b0\s+files?\b`)
 	zeroBytesRe := regexp.MustCompile(`\b0\s*(B|bytes?)\b`)

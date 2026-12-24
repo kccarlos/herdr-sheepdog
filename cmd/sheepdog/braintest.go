@@ -171,8 +171,8 @@ func runBrainTest(ctx context.Context, args []string, stdout, stderr io.Writer) 
 			// brain.model is another provider's; run the entry's own.
 			bcfg.Model = c.Model
 		}
-		if o.provider == brain.ProviderAnthropic && cfg.Brain.Provider != brain.ProviderAnthropic {
-			bcfg.Model = brain.DefaultAnthropicModel
+		if m := config.DefaultModelFor(o.provider); m != "" && o.provider != cfg.Brain.Provider {
+			bcfg.Model = m
 		}
 	}
 	if o.model != "" {

@@ -55,7 +55,7 @@ func TestResetReconnectsWithoutHandle(t *testing.T) {
 
 // Reset before Start (or after Close) is a harmless no-op.
 func TestResetBeforeStartIsNoop(t *testing.T) {
-	s, err := newSession(Config{APIKeys: []string{"k"}}, nil, &fakeDialer{})
+	s, err := newSession(Config{APIKey: "k"}, nil, &fakeDialer{})
 	if err != nil {
 		t.Fatal(err)
 	}

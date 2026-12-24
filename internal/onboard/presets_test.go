@@ -58,8 +58,7 @@ func TestPresetTable(t *testing.T) {
 		if p.Label == "" || p.Note == "" {
 			t.Errorf("%s: no label or note", p.ID)
 		}
-		// DeepSeek's "★ most recommended" is the project's pick (the
-		// 2026-10-19 decision); both notes carry measured numbers.
+		// TestCardWords reads the two measured ones closer.
 		if p.ID != "deepseek" && p.ID != "anthropic" && claims.MatchString(p.Note) {
 			t.Errorf("%s: quality claim in %q (only our measured ones may claim)", p.ID, p.Note)
 		}
@@ -71,11 +70,12 @@ func TestPresetTable(t *testing.T) {
 		}
 	}
 	a := Presets()[0]
-	if a.ID != "anthropic" || a.Kind != PresetNative || a.KeyEnv != "ANTHROPIC_API_KEY" || !a.KeyNeeded || a.DefaultModel != "claude-opus-5-5" || strings.Contains(a.Note, "★") {
+	if a.ID != "anthropic" || a.Kind != PresetNative || a.KeyEnv != "ANTHROPIC_API_KEY" || !a.KeyNeeded || a.DefaultModel != "claude-sonnet-5-6" || strings.Contains(a.Note, "★") {
 		t.Errorf("first preset = %+v, want the native Anthropic one", a)
 	}
-	if d, _ := PresetByID(Presets(), "deepseek"); !strings.Contains(d.Note, "★ most recommended") {
-		t.Errorf("deepseek = %+v, want the star", d)
+	// The two are recommended equally for daily use (owner, 2026-12-21).
+	if d, _ := PresetByID(Presets(), "deepseek"); !strings.HasPrefix(d.Note, "for daily use · ") || !strings.HasPrefix(a.Note, "for daily use · ") {
+		t.Errorf("deepseek %q, anthropic %q: want both for daily use", d.Note, a.Note)
 	}
 }
 
@@ -130,6 +130,9 @@ func TestSuggestModel(t *testing.T) {
 		}
 	}
 	p := get("openrouter")
+	if got := SuggestModel(p, entries("a", "deepseek/deepseek-v4.1-flash")); got != "deepseek/deepseek-v4.1-flash" {
+		t.Errorf("openrouter default: %q", got)
+	}
 	p.DefaultModel = "x/y"
 	if got := SuggestModel(p, entries("a", "x/y")); got != "x/y" {
 		t.Errorf("listed default: %q", got)

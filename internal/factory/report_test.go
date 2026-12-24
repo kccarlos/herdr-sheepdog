@@ -1406,6 +1406,7 @@ func TestCheckOutcomesRejectsEqualsAndNewline(t *testing.T) {
 // output_path and artifact are capped at 500 runes; proofHead reads only
 // regular files inside the worktree's .git dir and never blocks on a FIFO.
 func TestReportReadyProofCleaningCapsAndPathGuard(t *testing.T) {
+	serial(t) // real 300 ms deadline
 	ctx := context.Background()
 	paths := testPaths(t)
 	repo, baseSHA := initGitRepoWithRemote(t)
@@ -1713,9 +1714,16 @@ func TestVerdictRefusalTellsReviewerOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// First refusal: missing deletable line -> reviewer is told why once.
+	// While its input line does not show nothing is typed; the next pass tells it.
 	srv.SetScreen("t-rev", "› Review round 1\n\n• Looks good.\n• self-check misses: 0\n"+
 		`  <report>{"code":"code1","round":1,"head":"`+c1+`","verdict":"pass","majors":0}</report>`+"\n")
+	eng.passProject(ctx, projID, false)
+	if got := sendsTo(t, srv.Requests(), "t-rev"); len(got) != 0 {
+		t.Fatalf("typed without an input line: %q", got)
+	}
+	// First refusal: missing deletable line -> reviewer is told why once.
+	srv.SetScreen("t-rev", "› Review round 1\n\n• Looks good.\n• self-check misses: 0\n"+
+		`  <report>{"code":"code1","round":1,"head":"`+c1+`","verdict":"pass","majors":0}</report>`+"\n\n› Ask Codex to do anything\n\n  gpt-6.2-sol high\n")
 	eng.passProject(ctx, projID, false)
 	sends := sendsTo(t, srv.Requests(), "t-rev")
 	if len(sends) != 1 || !strings.Contains(sends[0], "deletable:") {
@@ -1725,7 +1733,7 @@ func TestVerdictRefusalTellsReviewerOnce(t *testing.T) {
 	// Second pass with same invalid screen, and third with a different invalid screen: never sent again.
 	eng.passProject(ctx, projID, false)
 	srv.SetScreen("t-rev", "› Your verdict was refused\n\n• Still missing misses.\n• deletable: none\n"+
-		`  <report>{"code":"code1","round":1,"head":"`+c1+`","verdict":"pass","majors":0}</report>`+"\n")
+		`  <report>{"code":"code1","round":1,"head":"`+c1+`","verdict":"pass","majors":0}</report>`+"\n\n› Ask Codex to do anything\n\n  gpt-6.2-sol high\n")
 	eng.passProject(ctx, projID, false)
 	if got := sendsTo(t, srv.Requests(), "t-rev"); len(got) != 1 {
 		t.Fatalf("repeated refusals sent %d times, want 1: %q", len(got), got)

@@ -89,9 +89,9 @@ func TestBriefingCacheInvalidation(t *testing.T) {
 	if got := h.roster(); !strings.Contains(got, `docs is working on "write the readme"`) {
 		t.Errorf("after the instruction: %q", got)
 	}
-	h.transition("w5:p1", herdr.StateBlocked, herdr.StateUnknown)
-	h.transition("w6:p1", herdr.StateWorking, herdr.StateUnknown)
-	if got := h.roster(); got != "Two agents: auth has exited and docs has exited." {
+	h.exit("w5:p1", herdr.StateBlocked)
+	h.exit("w6:p1", herdr.StateWorking)
+	if got := h.roster(); got != "Two agents: auth does not say what it is doing and docs does not say what it is doing." {
 		t.Errorf("after exits: %q", got)
 	}
 	h.sup.HandleTransition(context.Background(), herdr.Transition{PaneID: "w5:p1", Closed: true, To: herdr.StateUnknown})
@@ -521,7 +521,7 @@ func TestReplacementAnnouncement(t *testing.T) {
 func TestAgentExitPushesInterrupt(t *testing.T) {
 	h := twoAgents(t)
 	h.block("w5:p1", "codex-approval-prompt.screen.txt")
-	h.transition("w5:p1", herdr.StateBlocked, herdr.StateUnknown)
+	h.exit("w5:p1", herdr.StateBlocked)
 	push := h.pusher.last(t)
 	if push.Text != "auth has exited while it was busy." || push.Urgency != voice.UrgencyInterrupt {
 		t.Errorf("push = %+v", push)
@@ -531,9 +531,50 @@ func TestAgentExitPushesInterrupt(t *testing.T) {
 	}
 	// Idle → unknown is not worth interrupting.
 	before := len(h.pusher.all())
-	h.transition("w6:p1", herdr.StateIdle, herdr.StateUnknown)
+	h.exit("w6:p1", herdr.StateIdle)
 	if len(h.pusher.all()) != before {
 		t.Error("idle exit pushed")
+	}
+}
+
+// herdr can report the unknown state before it stops listing the agent: the
+// exit is said once, at the state for a working agent and at the release for
+// one that was at a prompt. A release long after the prompt is no such exit.
+func TestExitToldBeforeTheAgentIsUnlisted(t *testing.T) {
+	const exit = "auth has exited while it was busy."
+	for _, c := range []struct {
+		name          string
+		from          herdr.State
+		wait          time.Duration
+		first, second int // how often the exit was said after each step
+	}{
+		{"working", herdr.StateWorking, time.Second, 1, 1},
+		{"at a prompt", herdr.StateBlocked, time.Second, 0, 1},
+		{"long after a prompt", herdr.StateBlocked, time.Minute, 0, 0},
+		{"idle", herdr.StateIdle, time.Second, 0, 0},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			h := twoAgents(t)
+			h.transition("w5:p1", herdr.StateIdle, c.from)
+			said := func() (n int) {
+				for _, text := range h.pushTexts() {
+					if text == exit {
+						n++
+					}
+				}
+				return n
+			}
+			h.transition("w5:p1", c.from, herdr.StateUnknown)
+			if got := said(); got != c.first {
+				t.Errorf("at the unknown state: said %d times, want %d", got, c.first)
+			}
+			h.clock.Advance(c.wait)
+			h.srv.RemoveAgent("w5:p1")
+			h.sup.HandleTransition(context.Background(), herdr.Transition{PaneID: "w5:p1", From: herdr.StateUnknown, To: herdr.StateUnknown, At: h.clock.Now(), Released: true})
+			if got := said(); got != c.second {
+				t.Errorf("after the release: said %d times, want %d", got, c.second)
+			}
+		})
 	}
 }
 
@@ -655,6 +696,18 @@ func TestBlockedWithoutASessionOnlyLogs(t *testing.T) {
 	}
 	if !strings.Contains(h.log.ofType("supervisor.push_skipped")[0].Payload.(map[string]any)["text"].(string), "auth asks to run") {
 		t.Error("skipped push text not logged")
+	}
+}
+
+// TestBlockedBeforeTheVoiceStartedIsNoError: before setup the daemon waits
+// for a voice that never started. The push is skipped; an error event here
+// is what `sheepdog status` calls the last error, long after "No voice".
+func TestBlockedBeforeTheVoiceStartedIsNoError(t *testing.T) {
+	h := twoAgents(t)
+	h.pusher.err = voice.ErrNotStarted
+	h.block("w5:p1", "codex-approval-prompt.screen.txt")
+	if h.log.count("supervisor.push_error") != 0 || h.log.count("supervisor.push_skipped") != 1 {
+		t.Errorf("push_error=%d push_skipped=%d, want 0 and 1", h.log.count("supervisor.push_error"), h.log.count("supervisor.push_skipped"))
 	}
 }
 

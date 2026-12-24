@@ -293,6 +293,7 @@ type Reply struct {
 	// declaration is the only way an entry clears before its expiry; the
 	// daemon never judges whether an answer was good.
 	AnswersEarlier []string `json:"answers_earlier,omitempty"`
+	SaysActedOn    []string `json:"acted_on,omitempty"` // agents Spoken says this turn acted on (checkClaim)
 	// Turn is the turn that produced the reply, filled in by the orchestrator
 	// and never by the model: the supervisor names it when it drops a
 	// line that came too late (brain.push_late).
@@ -462,6 +463,9 @@ type InvestigationInfo struct {
 type AgentInfo struct {
 	PaneID string
 	Alias  string
+	// Computer is the other computer the agent runs on ("" for this one).
+	Computer    string
+	Unreachable bool
 	// Project marks a factory contact rather than a terminal.
 	Project bool
 	// Spoken is the name the user hears and says (dev/reference/roles.md
@@ -558,6 +562,8 @@ type Option struct {
 	// it exists for a free-text answer and never offers it as a choice
 	// (dev/eval/reports/2026-10-03-eval-campaign.md H2).
 	Meta bool
+
+	Number int
 }
 
 // AllowedKeys returns every key the prompt's option set permits.

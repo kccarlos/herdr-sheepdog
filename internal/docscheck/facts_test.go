@@ -36,12 +36,14 @@ func TestDocFacts(t *testing.T) {
 		}
 	}
 
-	// Finding #2 & #9: docs/config.md storage table, env vars, and init prose.
-	cfgDoc := read("docs/config.md")
-	mustContain("docs/config.md", cfgDoc,
+	// Finding #2 & #9: the storage table (docs/data.md), env vars, and init prose.
+	mustContain("docs/data.md", read("docs/data.md"),
 		"cards.jsonl",
 		"wrapups.json",
 		"tsnet.crt",
+	)
+	cfgDoc := read("docs/config.md")
+	mustContain("docs/config.md", cfgDoc,
 		"ANTHROPIC_API_KEY",
 		"OPENAI_API_KEY",
 	)
@@ -67,11 +69,11 @@ func TestDocFacts(t *testing.T) {
 
 	// Finding #4, #6, #7: docs/quick-start.md and docs/models.md.
 	qsDoc := read("docs/quick-start.md")
-	mustContain("docs/quick-start.md", qsDoc, "Free quick start")
+	mustContain("docs/quick-start.md", qsDoc, "Free trial")
 	mustNotContain("docs/quick-start.md", qsDoc, "install.sh | sh\nsheepdog setup")
 
 	modDoc := read("docs/models.md")
-	mustContain("docs/models.md", modDoc, "Free quick start")
+	mustContain("docs/models.md", modDoc, "Free trial")
 
 	// Finding #5: docs/safety.md network bullet and SECURITY.md threat model.
 	safeDoc := read("docs/safety.md")
@@ -100,7 +102,7 @@ func TestDocFacts(t *testing.T) {
 	mustNotContain("docs/commands.md", cmdDoc, "port, bind, token, push")
 
 	// Finding #3/F1, #10, F2, F3: the app's screen tour and the iPad guide
-	// (split out of the old docs/iphone-app.md).
+	// (split out of the old docs/iphone-app.md; the iPad guide is part of the tour).
 	screensDoc := read("docs/app-screens.md")
 	mustContain("docs/app-screens.md", screensDoc,
 		"Save a command",
@@ -110,8 +112,7 @@ func TestDocFacts(t *testing.T) {
 		"**Files**",
 	)
 	mustNotContain("docs/app-screens.md", screensDoc, "Add a command…")
-	padDoc := read("docs/ipad.md")
-	mustContain("docs/ipad.md", padDoc, "⌘K")
+	mustContain("docs/app-screens.md", screensDoc, "⌘K")
 	phoneDoc := read("docs/phone.md")
 	mustContain("docs/phone.md", phoneDoc, "Mark this moment")
 	mustNotContain("docs/phone.md", phoneDoc, "Add a command…")

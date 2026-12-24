@@ -5,7 +5,7 @@ import XCTest
 ///
 /// With one computer paired the Agents page names it (UI reach pass A), but
 /// there is no computer-level switch: no Talk to, no computer in the capsule.
-final class ComputersUITests: XCTestCase {
+final class ComputersUITests: UITestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
     }
@@ -172,7 +172,8 @@ final class ComputersUITests: XCTestCase {
         shot(app, "agents-after-talk-to")
     }
 
-    /// At a large text size every header is still leading-aligned.
+    /// At a large text size every header is still leading-aligned, and a section's name folds only
+    /// its agents (the voice moves only from the capsule's Talk to).
     func testStackedSectionHeadersAreLeadingAligned() throws {
         let workStub = try StubDaemon(.computer(name: "Work Mac", agents: #"[{"pane_id":"w1:p1","alias":"api","kind":"claude","state":"working","workspace_label":"webapp"}]"#, questions: "[]"))
         let homeStub = try StubDaemon(.computer(name: "Home Mac", agents: "[]", questions: "[]"))
@@ -186,29 +187,9 @@ final class ComputersUITests: XCTestCase {
         app.launch()
         showAgentsPane(app)
         assertHeadersAlignedAndInOrder(app, ["fixture-1", "fixture-2"])
-    }
-
-    /// A section's name folds only its agents (the voice moves only from
-    /// the capsule's Talk to).
-    func testSectionNameCollapsesItsAgents() throws {
-        let workStub = try StubDaemon(.computer(
-            name: "Work Mac",
-            agents: #"[{"pane_id":"w1:p1","alias":"api","kind":"claude","state":"working","workspace_label":"webapp"}]"#,
-            questions: "[]"
-        ))
-        let homeStub = try StubDaemon(.computer(name: "Home Mac", agents: "[]", questions: "[]"))
-        let workHost = try workStub.start()
-        let homeHost = try homeStub.start()
-        defer { workStub.stop(); homeStub.stop() }
-
-        let app = XCUIApplication()
-        app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogComputers", "Work Mac=\(workHost);Home Mac=\(homeHost)"]
-        app.launch()
-        showAgentsPane(app)
 
         let workName = app.buttons["computerLabel.section.fixture-1"]
         let workCard = app.descendants(matching: .any).matching(identifier: "flock.agent.api").firstMatch
-        XCTAssertTrue(workName.waitForExistence(timeout: 10))
         XCTAssertTrue(workCard.waitForExistence(timeout: 10))
         tapWhenTappable(workName, "Work Mac's section name")
         XCTAssertTrue(workCard.waitForNonExistence(timeout: 5), "the name folds the current computer's agents")

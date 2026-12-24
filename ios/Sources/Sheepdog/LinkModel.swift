@@ -57,12 +57,10 @@ final class LinkModel {
     }
 
     /// The `/ws` protocol for Health: the handshake's word once a socket
-    /// opened, otherwise what `/api/hello` says (nothing there: an older
-    /// daemon, protocol 1).
+    /// opened, otherwise what `/api/hello` says.
     var protocolDisplay: String {
         if handshake != .idle { return handshake.summary }
-        guard let hello else { return "—" }
-        guard let p = hello.protocol else { return "1 (older daemon)" }
+        guard let hello, let p = hello.protocol else { return "—" }
         return "\(p) (serves \(hello.minProtocol ?? p) and up)"
     }
 }

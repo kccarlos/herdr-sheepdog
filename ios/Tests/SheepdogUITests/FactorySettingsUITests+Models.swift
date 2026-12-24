@@ -17,12 +17,13 @@ extension FactorySettingsUITests {
         let app = launch(host: host)
         showAgentsPane(app)
         tapWhenTappable(scrollToVisible(app, app.descendants(matching: .any)["flock.factory.proj-1"].firstMatch), "notes head")
-        tapWhenTappable(scrollToVisible(app, app.buttons["factoryProject.settings"].firstMatch), "Settings")
+        openFactorySettings(app)
 
         for role in ["coordinator", "worker", "reviewer", "retro", "plan reviewer"] {
             let editButton = scrollToVisible(app, app.buttons["Edit \(role) models"].firstMatch)
             XCTAssertTrue(editButton.exists, "VoiceOver Edit \(role) models")
             XCTAssertGreaterThanOrEqual(editButton.frame.height, 43.5, "Edit button must meet 44pt minimum height")
+            XCTAssertGreaterThan(editButton.frame.width, app.windows.firstMatch.frame.width / 2, "the whole row opens the editor")
         }
 
         // 1. Back to the default on models.plan_reviewer (default "") renders "not set" in editor (Carbon §3.2).
@@ -92,5 +93,8 @@ extension FactorySettingsUITests {
         stub.pendingActionState = extCard
         stub.emitFactoryChanged(project: "proj-1")
         XCTAssertTrue(app.textFields["factoryModels.model.0"].waitForNonExistence(timeout: 10), "external open ask on edited models row must close FactoryModelsEditor")
+        let locked = app.buttons["worker models"].firstMatch
+        XCTAssertTrue(locked.waitForExistence(timeout: 10))
+        XCTAssertFalse(locked.isEnabled, "VoiceOver must not offer a row that waits for its answer")
     }
 }

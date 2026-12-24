@@ -4,12 +4,18 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/brain"
 	"github.com/kccarlos/herdr-sheepdog/internal/brain/braintest"
+	"github.com/kccarlos/herdr-sheepdog/internal/factory"
 	"github.com/kccarlos/herdr-sheepdog/internal/herdr"
 )
 
@@ -49,7 +55,43 @@ func TestUserNewAgentIsTheUsersTap(t *testing.T) {
 	}
 }
 
+// The refusal is the same for a tap, but its words are the person's, and what
+// they say to do works.
+func TestAFolderOutsideTheProjectsSaysHowToUseIt(t *testing.T) {
+	w := newSpawnWorld(t)
+	w.sup.cfg.OpenFolder = "herdr workspace create --cwd"
+	home, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", home)
+	dir := filepath.Join(home, "it's mine")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	start := func() error {
+		_, err := w.sup.UserNewAgent(ctx, NewAgentRequest{Kind: "claude", Dir: "~/it's mine"})
+		return err
+	}
+	_, _, space := w.sup.NewSpace(ctx, "~/it's mine", "", "")
+	for what, err := range map[string]error{"agent": start(), "space": space} {
+		if !errors.Is(err, brain.ErrNotPermitted) {
+			t.Fatalf("%s: err = %v, want the rule to hold", what, err)
+		}
+		if msg := err.Error(); !strings.HasSuffix(msg, `: herdr workspace create --cwd '`+home+`/it'\''s mine'`) || strings.Contains(msg, "supervisor.") {
+			t.Errorf("%s: %s", what, msg)
+		}
+	}
+	// What the command does: the folder is open in herdr.
+	w.srv.SetPane(herdr.PaneInfo{PaneID: "w9:p1", WorkspaceID: "w9", Cwd: dir})
+	if err := start(); err != nil {
+		t.Errorf("after the command: %v", err)
+	}
+}
+
 func TestUserNewAgentInAFreshWorktree(t *testing.T) {
+	oldGit(t)
 	w := newSpawnWorld(t)
 	w.srv.Handle("worktree.create", func(p json.RawMessage) (any, error) {
 		pane := herdr.PaneInfo{PaneID: "w30:p1", WorkspaceID: "w30", Cwd: w.bench + "-fix-login", Status: herdr.StateUnknown}
@@ -95,8 +137,29 @@ func TestUserNewAgentInAFreshWorktree(t *testing.T) {
 			t.Errorf("%s: err = %v", name, err)
 		}
 	}
+	// A worktree typed by hand: herdr makes new ones only from the main
+	// folder, so that is what the refusal names.
+	side := filepath.Join(filepath.Dir(w.bench), "side")
+	if out, err := exec.Command("git", "-C", w.bench, "worktree", "add", "-q", side).CombinedOutput(); err != nil {
+		t.Fatalf("git worktree add: %v: %s", err, out)
+	}
+	_, err = w.sup.UserNewAgent(context.Background(), NewAgentRequest{Kind: "codex", Dir: side, Worktree: "fix-two"})
+	if !errors.Is(err, ErrUserAction) || !strings.HasSuffix(err.Error(), side+" is a worktree; for a new one, use the repository's main folder, "+w.bench) {
+		t.Errorf("from a worktree: %v", err)
+	}
 	if len(w.params("worktree.create")) != 1 {
 		t.Error("a refused worktree reached herdr")
+	}
+	// A bare repository has no main folder to send them to.
+	bare, its := filepath.Join(filepath.Dir(w.bench), "bare.git"), filepath.Join(filepath.Dir(w.bench), "bare-side")
+	for _, args := range [][]string{{"clone", "-q", "--bare", w.bench, bare}, {"-C", bare, "worktree", "add", "-q", "-b", "other", its}} {
+		if out, err := exec.Command("git", args...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
+	}
+	_, err = w.sup.UserNewAgent(context.Background(), NewAgentRequest{Kind: "codex", Dir: its, Worktree: "fix-three"})
+	if !errors.Is(err, ErrUserAction) || !strings.Contains(err.Error(), "a worktree of a bare repository") || len(w.params("worktree.create")) != 1 {
+		t.Errorf("from a bare repository's worktree: %v", err)
 	}
 	// An existing branch checked out nowhere opens (herdr checks it out).
 	if out, err := exec.Command("git", "-C", w.bench, "branch", "spare").CombinedOutput(); err != nil {
@@ -110,6 +173,22 @@ func TestUserNewAgentInAFreshWorktree(t *testing.T) {
 	if len(w.params("worktree.create")) != 2 {
 		t.Error("the spare branch did not reach herdr")
 	}
+}
+
+// oldGit puts a git before 2.31 on PATH: it prints --path-format back instead
+// of taking it (Debian 11, Ubuntu 20.04).
+func oldGit(t *testing.T) {
+	t.Helper()
+	git, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	shim := "#!/bin/sh\nfor a; do shift; if [ \"$a\" = --path-format=absolute ]; then echo \"$a\"; else set -- \"$@\" \"$a\"; fi; done\nexec '" + git + "' \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(dir, "git"), []byte(shim), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 }
 
 // gitRepo makes dir a git repository whose branch main has one commit.
@@ -164,6 +243,111 @@ func TestUserNewAgentStartsAgy(t *testing.T) {
 	}
 }
 
+// An agent started from an assistant's plan gets the framed goal; the orchestrator
+// and the voice know its task by the plan's title.
+func TestUserNewAgentFromAPlanIsNamedByItsTitle(t *testing.T) {
+	w := newSpawnWorld(t)
+	if _, err := w.sup.UserNewAgent(context.Background(), NewAgentRequest{Kind: "claude", Dir: "bench", Text: factory.PlanGoal("pln-1", "Dark mode", "Add it.")}); err != nil {
+		t.Fatal(err)
+	}
+	// The instruction goes while the move to idle is still being handled:
+	// that move must not finish it.
+	sent := func() bool { return w.log.count("supervisor.spawn_instruction") == 1 }
+	inMove(w.harness, func() {
+		for end := time.Now().Add(processInfoTimeout); !sent() && time.Now().Before(end); {
+			time.Sleep(time.Millisecond)
+		}
+	})
+	w.detect("w20:p1", "", herdr.StateIdle)
+	waitFor(t, sent, "supervisor.spawn_instruction")
+	if got := w.promptRequests(); len(got) != 1 || !strings.Contains(got[0][1], "The owner read this plan") {
+		t.Errorf("first prompt = %v, want the frame", got)
+	}
+	row, _ := w.store.Get("w20:p1")
+	if p, _ := w.store.Pending(); row.CurrentTask != "Dark mode" || !strings.HasSuffix(p.SpokenSummary, " to dark mode.") {
+		t.Errorf("task = %q, said %q, want the plan's title", row.CurrentTask, p.SpokenSummary)
+	}
+}
+
+// inMove runs fn once inside the next HandleTransition, after the row has its
+// new state and before the finish is announced.
+func inMove(h *harness, fn func()) {
+	var ran atomic.Bool
+	h.srv.Handle("pane.process_info", func(json.RawMessage) (any, error) {
+		if ran.CompareAndSwap(false, true) {
+			fn()
+		}
+		return map[string]any{"type": "pane_process_info", "process_info": shellInfo(nil)}, nil
+	})
+}
+
+// A move to idle finishes the instruction that was there before it, and no other.
+func TestMoveToIdleAndTheNextInstruction(t *testing.T) {
+	const pane = "w5:p1"
+	running := func(t *testing.T) *harness {
+		h := newHarness(t)
+		h.addAgent(pane, "auth", "claude", herdr.StateIdle)
+		h.send(pane, "do A")
+		h.clock.Advance(time.Second)
+		h.transition(pane, herdr.StateIdle, herdr.StateWorking)
+		h.clock.Advance(time.Second)
+		return h
+	}
+	t.Run("a refused send does not bring the finished task back", func(t *testing.T) {
+		h := running(t)
+		asked, refuse, done := make(chan struct{}), make(chan struct{}), make(chan struct{})
+		h.srv.Handle("agent.prompt", func(json.RawMessage) (any, error) {
+			close(asked)
+			<-refuse
+			return nil, errors.New("refused")
+		})
+		go func() { defer close(done); h.send(pane, "do B") }()
+		<-asked
+		inMove(h, func() { close(refuse); <-done })
+		h.transition(pane, herdr.StateWorking, herdr.StateIdle)
+		if row, _ := h.store.Get(pane); row.CurrentTask != "" {
+			t.Errorf("an idle agent still has the task %q", row.CurrentTask)
+		}
+	})
+	t.Run("the same words sent again are a new instruction", func(t *testing.T) {
+		h := running(t)
+		inMove(h, func() { h.send(pane, "do A") })
+		h.transition(pane, herdr.StateWorking, herdr.StateIdle)
+		if row, _ := h.store.Get(pane); row.CurrentTask != "do A" {
+			t.Errorf("task = %q, want the second one", row.CurrentTask)
+		}
+	})
+	t.Run("looking at a finished agent keeps the next instruction", func(t *testing.T) {
+		h := running(t)
+		h.transition(pane, herdr.StateWorking, herdr.StateDone)
+		h.send(pane, "do B")
+		h.transition(pane, herdr.StateDone, herdr.StateIdle)
+		h.transition(pane, herdr.StateIdle, herdr.StateWorking)
+		h.say("stop")
+		assertStopped(t, h, stopPhaseInterrupt, StopTriggerBareWord)
+	})
+}
+
+// "started on" and the fact about a queued instruction name a plan by its title too.
+func TestStartedAndQueuedNameAPlanByItsTitle(t *testing.T) {
+	goal := factory.PlanGoal("pln-1", "Dark mode", "Add it.")
+	h := newBrainHarness(t, braintest.NewModel(), func(c *Config) { c.Chattiness = string(Chatty) })
+	h.addAgent("w5:p1", "auth", "claude", herdr.StateIdle)
+	h.send("w5:p1", goal)
+	h.clock.Advance(time.Second)
+	h.transition("w5:p1", herdr.StateIdle, herdr.StateWorking)
+	if got := h.pusher.all(); len(got) == 0 || got[len(got)-1].Text != `auth started on "Dark mode".` {
+		t.Errorf("pushes = %+v", got)
+	}
+	h.clock.Advance(10 * time.Second)
+	h.send("w5:p1", goal) // typed into the running turn
+	h.clock.Advance(5 * time.Second)
+	h.say("stop")
+	if ev := h.log.ofType("supervisor.stopped"); len(ev) != 1 || payload(ev[0])["queued"] != "Dark mode" {
+		t.Errorf("supervisor.stopped = %+v", ev)
+	}
+}
+
 // A tap start that herdr detects at its trust question has started; one
 // that never shows up fails with its pane, left at the shell prompt.
 func TestUserNewAgentBlockedAndFailed(t *testing.T) {
@@ -214,4 +398,57 @@ func TestUserCloseRenameInterrupt(t *testing.T) {
 	if _, err := h.sup.UserInterrupt(context.Background(), "w9:p9"); !errors.Is(err, ErrNoSuchAgent) {
 		t.Errorf("interrupt of an unknown pane = %v", err)
 	}
+}
+
+// Where no state comes for OpenCode, its start is done when its input line shows,
+// not after the 60 s that ended in "not ready"; its first task goes in then.
+func TestUserNewAgentWithoutAStateIsReadyAtItsInputLine(t *testing.T) {
+	w := newSpawnWorld(t)
+	w.startAs = herdr.StateUnknown
+	oldLook := lookPath
+	lookPath = func(name string) (string, error) { return "/usr/local/bin/" + name, nil }
+	t.Cleanup(func() { lookPath = oldLook })
+	var mu sync.Mutex
+	looks := 0
+	w.sup.herdr = &spawnScreens{spawnHerdr: w.sup.herdr.(spawnHerdr), read: func() string {
+		mu.Lock()
+		defer mu.Unlock()
+		if looks++; looks < 3 {
+			return "~/bench\n\n❯ opencode                      14:32:07" // the shell line that started it
+		}
+		return fixture(t, "opencode-done.screen.txt")
+	}}
+	res, err := w.sup.UserNewAgent(context.Background(), NewAgentRequest{Kind: "opencode", Dir: "bench", Text: "fix the login test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Spoken != "OpenCode is ready in bench." {
+		t.Errorf("result = %+v", res)
+	}
+	mu.Lock()
+	if looks < 3 {
+		t.Errorf("ready after %d looks, while the shell line still showed", looks)
+	}
+	mu.Unlock()
+	w.sup.HandleTransition(context.Background(), herdr.Transition{PaneID: "w20:p1", To: herdr.StateUnknown, At: w.clock.Now(), Agent: "opencode", WorkspaceID: "w20", WorkspaceLabel: "bench", Cwd: w.bench})
+	waitFor(t, func() bool { return w.log.count("supervisor.spawn_instruction") == 1 }, "supervisor.spawn_instruction")
+	if got := w.promptRequests(); len(got) != 1 || !strings.Contains(got[0][1], "fix the login test") {
+		t.Errorf("first prompt = %v, want the task once", got)
+	}
+}
+
+// spawnHerdr is what a start needs of the backend.
+type spawnHerdr interface {
+	Herdr
+	Spawner
+}
+
+// spawnScreens gives every read of a pane the text of read.
+type spawnScreens struct {
+	spawnHerdr
+	read func() string
+}
+
+func (s *spawnScreens) Read(_ context.Context, paneID string, source herdr.ReadSource, _ int) (herdr.ReadResult, error) {
+	return herdr.ReadResult{PaneID: paneID, Source: source, Text: s.read()}, nil
 }

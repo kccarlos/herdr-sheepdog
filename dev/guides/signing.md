@@ -19,17 +19,18 @@ one Xcode Cloud/Xcode use for the iOS app.
 
 The README's "Or let your coding agent set it up" prompt needs no edit after
 a release. It points at the website's copy of the guide
-(`kccarlos.github.io/herdr-sheepdog/docs/agent-setup.md`), which the site
+(`sheepdog.top/docs/agent-setup.md`), which the site
 deploy after each `v*` tag rebuilds from that tag and stamps with it, so the
 agent installs the release the page belongs to. `go test ./internal/docscheck`
 keeps the prompt on that address.
 
 Signing runs in GitHub Actions, in `.github/workflows/release.yml`, since
 the repository went public (macOS runner minutes are free on public
-repositories). Pushing a `v*` tag runs three jobs:
+repositories). Pushing a `v*` tag releases in these jobs (the checks before
+them are in [release.md](release.md#what-the-v-tag-does)):
 
 ```
-release (Cloud Run, ubuntu)      build darwin/arm64 + linux/amd64 + linux/arm64, create the GitHub Release
+release (ubuntu)                 create the GitHub Release: darwin/arm64 + linux/amd64 + linux/arm64
    │                              (darwin tarball unsigned for now)
    ▼  ── the maintainer approves the `release` environment ──
 sign-macos (GitHub-hosted xcode-27, environment: release)
@@ -48,8 +49,8 @@ homebrew (GitHub-hosted ubuntu-latest, environment: release)
                                   brew install kccarlos/tap/sheepdog (Linux smoke test)
 ```
 
-1. **release** cross-builds both binaries with `CGO_ENABLED=0` and
-   publishes the Release with both tarballs and `checksums.txt`.
+1. **release** publishes the tarballs (cross-built with `CGO_ENABLED=0`) and
+   `checksums.txt`.
 2. **sign-macos** waits for the maintainer to approve the `release`
    environment (Actions ▸ the run ▸ Review deployments). It imports the
    Developer ID certificate into a throwaway keychain with a random
@@ -261,11 +262,12 @@ sheepdog-notary`.
 
 ### Per release (local)
 
+Push the release's two tags as [release.md](release.md#one-version-number-two-tags)
+says (`v*` alone stops `release.yml`), then, for `v0.2.26`:
+
 ```sh
-git tag v0.1.0
-git push origin v0.1.0
 gh run watch "$(gh run list --workflow release.yml --limit 1 --json databaseId -q '.[0].databaseId')"
-make release-sign TAG=v0.1.0
+make release-sign TAG=v0.2.26
 ```
 
 The tag push also starts the Actions flow above; reject its environment

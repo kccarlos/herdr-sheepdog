@@ -6,6 +6,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kccarlos/herdr-sheepdog/internal/hc"
+	"github.com/kccarlos/herdr-sheepdog/internal/herdr"
+	"github.com/kccarlos/herdr-sheepdog/internal/prose"
 	"github.com/kccarlos/herdr-sheepdog/internal/state"
 	"github.com/kccarlos/herdr-sheepdog/internal/voice"
 )
@@ -100,6 +103,11 @@ func (s *Supervisor) fastAnswer(ctx context.Context, in *shepherdInput, text str
 		s.mu.Unlock()
 		return voice.ToolResult{}, false
 	}
+	if reason := s.unreadYes(p, in, keys); reason != "" {
+		s.railBlockedLocked(p, keys, "fast_path", reason)
+		s.mu.Unlock()
+		return voice.ToolResult{Spoken: p.SpokenSummary, Clarify: true}, true
+	}
 	if p.Held || s.heldQuestion(p.ID) || ((mutedPane == p.PaneID || s.paneMutedCached(p.PaneID)) && (!p.Promoted || !s.toldOpenLocked(p))) {
 		// A muted space's question the user was not told about (recorded
 		// unheld while the folder index was cold, or its space muted
@@ -127,6 +135,13 @@ func (s *Supervisor) fastAnswer(ctx context.Context, in *shepherdInput, text str
 	if p.Promoted && s.dropDismissed(ctx, p) {
 		// Once held, dismissed on the pane before or after it was announced.
 		return voice.ToolResult{}, false
+	}
+
+	if line, next, raised := s.recheck(ctx, p); line != "" {
+		if !raised && next != "" {
+			line += " " + next
+		}
+		return voice.ToolResult{Spoken: line, Clarify: true, Scheduling: voice.UrgencyInterrupt}, true
 	}
 
 	s.mu.Lock()
@@ -180,6 +195,72 @@ func (s *Supervisor) fastAnswer(ctx context.Context, in *shepherdInput, text str
 		s.brain.Daemon(fmt.Sprintf("fast path: the user said %q; %s", text, lowerFirst(res.Spoken)))
 	}
 	return res, true
+}
+
+// recheck reads p's screen before a spoken answer is pressed, on the fast path
+// and the model's. line is empty while p is still on it. Otherwise press nothing:
+// line says why, next is the question there now, and a blocked pane's is raised,
+// which reads it out. A question that left the screen also spends the user's
+// words. Call without s.mu.
+func (s *Supervisor) recheck(ctx context.Context, p state.PendingAction) (line, next string, raised bool) {
+	row, listed := s.store.Get(p.PaneID)
+	if !listed {
+		return "", "", false
+	}
+	read, err := s.herdr.Read(ctx, p.PaneID, herdr.SourceRecentUnwrapped, s.cfg.ReadLines)
+	now, asks := herdr.ParsePrompt(read.Text)
+	if err == nil && asks && s.promptSignature(now) == pendingSignature(p) {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if !s.rekeyLocked(p, now) {
+			return "", "", false
+		}
+		return cursorMovedLine(s.sayOf(p.PaneID), s.ceoChineseLocked()), "", false
+	}
+	muted := s.paneMuted(ctx, p.PaneID) // never read out: left to the reconciler
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	alias, zh := s.sayOf(p.PaneID), s.ceoChineseLocked()
+	if err != nil {
+		if c := hc.Computer(p.PaneID); c != "" {
+			return "I can't reach " + c + " right now, so nothing was sent.", "", false
+		}
+		return pickLang(zh, "I could not read "+alias+"'s screen, so nothing was sent.", "我读不到"+alias+"的屏幕，所以什么也没发。"), "", false
+	}
+	if in := s.lastInputLocked(); in != nil {
+		in.used = true
+	}
+	if cur, slot, has := s.questionByID(p.ID); has && !muted {
+		s.promptGoneLocked(cur, slot)
+	}
+	if !asks || row.State == herdr.StateWorking {
+		return pickLang(zh, "The question on "+alias+"'s screen is gone, so I pressed nothing.", alias+"屏幕上的问题没有了，所以我什么也没按。"), "", false
+	}
+	line = pickLang(zh, "The question on "+alias+"'s screen changed, so I pressed nothing.", alias+"屏幕上的问题变了，所以我什么也没按。")
+	if muted {
+		return line, "", false
+	}
+	next = s.cfg.Redactor.String(prose.Spoken(now.SummaryIn(alias, zh), 0))
+	sig := s.promptSignature(now)
+	prev := s.lastPrompt[p.PaneID]
+	if row.State != herdr.StateBlocked || s.shut || prev == sig {
+		return line, next, false
+	}
+	s.lastPrompt[p.PaneID] = sig
+	s.replies.Add(1)
+	go func() { // announcing may run the orchestrator, which may be the caller
+		defer s.replies.Done()
+		if !s.raiseReprompt(s.life, row, now, "recheck", 0) {
+			s.releasePromptClaim(p.PaneID, sig, prev)
+		}
+	}()
+	return line, next, true
+}
+
+// cursorMovedLine asks for an answer again: the question is the same, but the
+// keys that answer it changed.
+func cursorMovedLine(alias string, zh bool) string {
+	return pickLang(zh, "The cursor on "+alias+"'s screen moved, so I pressed nothing. Please answer again.", alias+"屏幕上的光标动过了，所以我什么也没按。请再回答一次。")
 }
 
 // bareAnswer maps a whole-utterance answer onto the pending prompt's

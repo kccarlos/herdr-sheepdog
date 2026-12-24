@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kccarlos/herdr-sheepdog/internal/app"
 	"github.com/kccarlos/herdr-sheepdog/internal/config"
 	"github.com/kccarlos/herdr-sheepdog/internal/daemon"
 	"github.com/kccarlos/herdr-sheepdog/internal/eventlog"
@@ -25,7 +26,7 @@ import (
 // statusReport is `sheepdog status --json`.
 type statusReport struct {
 	Running bool `json:"running"`
-	// PID is 0 when the daemon left no pid file (an older version).
+	// PID is 0 when the daemon left no pid file here (startedElsewhere).
 	PID       int        `json:"pid,omitempty"`
 	StartedAt *time.Time `json:"started_at,omitempty"`
 	// StartedBy is "login service", "background" (sheepdog start) or
@@ -154,6 +155,7 @@ func runStatus(ctx context.Context, args []string, stdout, stderr io.Writer) int
 	if !ok {
 		return code
 	}
+	l.sayIgnored() // on stderr: --json stays clean
 	r := l.status(ctx)
 	if *asJSON {
 		enc := json.NewEncoder(stdout)
@@ -178,6 +180,9 @@ func (l *lifecycle) status(ctx context.Context) statusReport {
 		Voice:        statusVoice{Provider: cfg.Voice.Provider, Source: "config"},
 		Orchestrator: statusOrchestrator{Enabled: cfg.Brain.Enabled, Provider: cfg.Brain.Provider, Model: cfg.Brain.Model, Source: "config"},
 	}
+	if !cfg.Voice.Enabled {
+		r.Voice.Provider = app.VoiceOff
+	}
 	if l.mgr.Run != nil {
 		if st, err := l.mgr.Status(ctx); err == nil {
 			r.Service = st
@@ -188,6 +193,10 @@ func (l *lifecycle) status(ctx context.Context) statusReport {
 	r.Running = running
 	if running {
 		r.URL, r.Version = info.URL, info.Version
+		// `service install` refuses over a background daemon.
+		if info.Background && strings.HasPrefix(r.Service, "not installed") {
+			r.Service = "not installed (run: sheepdog stop" + l.flags() + " && sheepdog service install" + l.flags() + ")"
+		}
 		if pidKnown {
 			r.PID = info.PID
 			if !info.StartedAt.IsZero() {
@@ -292,7 +301,7 @@ func printStatus(w io.Writer, r statusReport, now time.Time) {
 		fprintln(w, "sheepdog is running")
 		switch {
 		case r.PID == 0:
-			row("pid", "unknown (no pid file: an older sheepdog, or another --data-dir)")
+			row("pid", "unknown (no pid file here: "+startedElsewhere+")")
 		case r.StartedAt != nil:
 			row("pid", fmt.Sprintf("%d (started %s, %s)", r.PID, ago(now, *r.StartedAt), r.StartedBy))
 		default:
@@ -368,8 +377,7 @@ func printStatus(w io.Writer, r statusReport, now time.Time) {
 const maxErrorMsg = 200
 
 // lastError is the newest error event in the event log (the newest day
-// file that has one), redacted. The event log is written by every
-// sheepdog version, so this works for an older daemon too.
+// file that has one), redacted.
 func lastError(dataDir string, red *redact.Redactor) *statusLastError {
 	files, err := eventlog.DayFiles(dataDir)
 	if err != nil {

@@ -1,11 +1,13 @@
 # Gemini Live API notes for `internal/voice/gemini`
 
-Vendor notes · Partly stale: sections 10 to 13 describe the replaced v1 tools · Not verified since 2026-11-25
+Vendor notes · Partly stale: the v1 tools in §5 and §§9 to 13 are replaced · Code references in §§7, 13 and 14 checked 2026-12-23; vendor API behaviour not re-tried
 
-Recorded 2026-09-17 against Google AI Studio; dated reference, not
-rewritten since. §§10–13 come from the v1 tool surface (the `briefing`,
-`propose` and `confirm` tools, since replaced by `to_supervisor` and
-`stop`). Vertex AI's differences are in
+Recorded 2026-09-17 against Google AI Studio; a dated reference with later
+dated additions. The v1 tool surface in §5's example and in §§9–13 (the
+`briefing`, `propose`, `confirm` and other tools) is replaced: the voice now
+has two tools, `to_supervisor` and `stop` (`internal/voice/gemini/tools.go`).
+The turn health in §13 and the downgrade rule in §14 are still in the code.
+`go.mod` now pins a later SDK than the one below. Vertex AI's differences are in
 [`../../eval/reports/2026-09-29-vertex-live-spike.md`](../../eval/reports/2026-09-29-vertex-live-spike.md)
 and docs/config.md `[gemini.vertex]`.
 
@@ -50,7 +52,7 @@ Sources, in order of authority:
   wire protocol is plain JSON text frames.
 
 Preview status: the SDK marks the whole Live surface `Preview`; the API version
-used is `v1beta` (SDK default for `BackendGeminiAPI`). `LiveConnectConfig.GenerationConfig`
+used is `v1beta` (Sheepdog sets it; the SDK default was `v1beta` until 1.79). `LiveConnectConfig.GenerationConfig`
 was removed in an earlier major version (fields are flattened onto
 `LiveConnectConfig`). Expect churn; pin the SDK version in `go.mod`.
 
@@ -78,9 +80,9 @@ was removed in an earlier major version (fields are flattened onto
    Only `AUDIO` works. For cheap/automated tests use `AUDIO` and read
    `OutputTranscription.Text` (this is what the smoke test does); the audio
    bytes can be discarded.
-6. `Connect` returns an error if `HTTPOptions.APIVersion` is empty — leave the
-   client defaults alone (`genai.NewClient(ctx, nil)` sets `v1beta` and reads
-   `GEMINI_API_KEY`), or set `APIVersion` explicitly if you pass `ClientConfig`.
+6. Always set `HTTPOptions.APIVersion`: `v1beta` on AI Studio, `v1beta1` on
+   Vertex AI. The SDK's own default is not stable: for AI Studio it became `v1`
+   in 1.79, where the Live handshake answers 404 (Sheepdog 0.1.40 and 0.1.41).
 7. `SetupComplete.SessionID` was `""` in every run; do not rely on it.
 8. Enum types are Go string types: `genai.BehaviorNonBlocking` == `"NON_BLOCKING"`,
    `genai.FunctionResponseSchedulingInterrupt` == `"INTERRUPT"`, etc.
@@ -90,7 +92,10 @@ was removed in an earlier major version (fields are flattened onto
 ```go
 import "google.golang.org/genai"
 
-client, err := genai.NewClient(ctx, nil) // GEMINI_API_KEY from env, BackendGeminiAPI, APIVersion v1beta
+client, err := genai.NewClient(ctx, &genai.ClientConfig{ // GEMINI_API_KEY from env
+	Backend:     genai.BackendGeminiAPI,
+	HTTPOptions: genai.HTTPOptions{APIVersion: "v1beta"},
+})
 
 cfg := &genai.LiveConnectConfig{
     ResponseModalities: []genai.Modality{genai.ModalityAudio}, // TEXT is rejected by gemini-3.8-live
@@ -745,8 +750,8 @@ pre-send flush). `Speaking()` is `speaking` **or** the client still
 playing the reply, from its playback reports (#70, dev/reference/ws-contract.md
 "Playback reports"), so it is dev/reference/roles.md "Pushes"'s "the voice is
 speaking". There is no API-level "queue this INTERRUPT for later" (§4):
-the daemon downgrades in its own queue instead — `peekPush` mutates the
-head item from INTERRUPT to WHEN_IDLE, in place, the moment it is
+the daemon downgrades in its own queue instead — `pickPush` changes the
+queued item from INTERRUPT to WHEN_IDLE, in place, the moment it is
 speaking-and-not-exempt, so the item then runs the ordinary WHEN_IDLE
 wait with no other change to the push policy; `execTool` makes the same
 call at send time (after the `turnDone`/`ToolResponseWait` wait, so

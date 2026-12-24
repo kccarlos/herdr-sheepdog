@@ -171,7 +171,7 @@ struct FolderPickerView: View {
                 if listing.truncated { Text("More folders than shown. Paste the path instead.").accessibilityIdentifier("folders.truncated") }
             }
         }
-        if FolderPicker.showsNewFolder(listing, create: model.folderCreateAvailable) {
+        if FolderPicker.showsNewFolder(listing) {
             Section {
                 newFolder(listing)
                     .padding(.horizontal, 16)

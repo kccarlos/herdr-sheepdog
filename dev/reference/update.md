@@ -1,6 +1,6 @@
 # Updates: the check, `sheepdog update` and the restart after an upgrade
 
-Reference · Current · Not verified since 2026-12-14
+Reference · Current · Code claims checked 2026-12-23; panel layout rules only spot-checked, brew and herdr behaviour not re-tried
 
 Code: `internal/update` (the check, the cache, the installer, the watcher), `cmd/sheepdog/update.go`
 (`sheepdog update`), `cmd/sheepdog/updater.go`
@@ -26,7 +26,7 @@ it from there (from the cache when the daemon is down). Commands that end with a
 `init`, `doctor`, `pair`, `start`, `open`) print one line about a newer release at most once a day
 (`<data_dir>/update-notice.json`), read from the cache: only the daemon and `sheepdog update` ask
 GitHub. They also print, every time, "The running sheepdog is vA; vB is installed" when
-`/api/hello` shows a daemon older than the CLI.
+`/api/hello` shows a daemon on another version than the CLI.
 
 ## `sheepdog update`
 

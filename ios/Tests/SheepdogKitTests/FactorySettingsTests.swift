@@ -8,13 +8,13 @@ import XCTest
 final class FactorySettingsTests: XCTestCase {
     static let sampleRowsJSON = #"""
     {"protocol":1,"rows":[
-      {"name":"models.coordinator","label":"coordinator models","value":"claude/opus/medium","default":"claude/opus/medium","min":0,"max":0,"clis":["claude","codex","agy"],"top":true},
-      {"name":"models.worker","label":"worker models","value":"claude/sonnet/medium","default":"claude/sonnet/medium","min":0,"max":0,"clis":["claude","codex","agy"],"models":{"agy":["gemini-3.8-flash","gemini-4-carbon","gemini-4-hydrogen","gemini-4-neon"]},"top":true},
-      {"name":"models.reviewer","label":"reviewer models","value":"claude/opus/medium, claude/sonnet/medium","default":"claude/opus/medium, claude/sonnet/medium","min":0,"max":0,"clis":["claude","codex","agy"],"top":true},
-      {"name":"models.retro","label":"retro models","value":"claude/opus/high","default":"claude/opus/high","min":0,"max":0,"clis":["claude","agy"],"top":true},
-      {"name":"models.plan_reviewer","label":"plan reviewer models","value":"","default":"","min":0,"max":0,"clis":["claude","agy"],"top":true},
-      {"name":"models.integrator","label":"integrator models","value":"codex/gpt-6.2-sol/high","default":"codex/gpt-6.2-sol/high","min":0,"max":0,"clis":["claude","codex"],"top":true},
-      {"name":"max_running","label":"max running","value":"3","default":"3","min":1,"max":20,"top":true},
+      {"name":"models.coordinator","label":"coordinator models","value":"claude/opus/medium","default":"claude/opus/medium","min":0,"max":0,"clis":["claude","codex","agy"],"group":"main"},
+      {"name":"models.worker","label":"worker models","value":"claude/sonnet/medium","default":"claude/sonnet/medium","min":0,"max":0,"clis":["claude","codex","agy"],"models":{"agy":["gemini-3.8-flash","gemini-4-carbon","gemini-4-hydrogen","gemini-4-neon"]},"group":"main"},
+      {"name":"models.reviewer","label":"reviewer models","value":"claude/opus/medium, claude/sonnet/medium","default":"claude/opus/medium, claude/sonnet/medium","min":0,"max":0,"clis":["claude","codex","agy"],"group":"main"},
+      {"name":"models.retro","label":"retro models","value":"claude/opus/high","default":"claude/opus/high","min":0,"max":0,"clis":["claude","agy"],"group":"main"},
+      {"name":"models.plan_reviewer","label":"plan reviewer models","value":"","default":"","min":0,"max":0,"clis":["claude","agy"],"group":"main"},
+      {"name":"models.integrator","label":"integrator models","value":"codex/gpt-6.2-sol/high","default":"codex/gpt-6.2-sol/high","min":0,"max":0,"clis":["claude","codex"],"group":"main"},
+      {"name":"max_running","label":"max running","value":"3","default":"3","min":1,"max":20,"group":"main"},
       {"name":"review_rounds","label":"review rounds","value":"2","default":"2","min":1,"max":5},
       {"name":"ci_stalled_minutes","label":"ci stalled minutes","value":"0","default":"90","min":10,"max":600,"problem":"ci stalled minutes 0: allowed 10–600"},
       {"name":"second_reviewer","label":"second reviewer","value":"opus","default":"opus","min":0,"max":0,"allowed":["opus","codex"],"note":"not used while reviewer models are set"},
@@ -29,7 +29,7 @@ final class FactorySettingsTests: XCTestCase {
         StubProtocol.handler = { _ in (200, Data(Self.sampleRowsJSON.utf8)) }
 
         let rows = try await StubProtocol.client().factorySettings(projectID: "proj-1")
-        XCTAssertEqual(rows.filter(\.top).map(\.name), [
+        XCTAssertEqual(rows.filter { $0.group == "main" }.map(\.name), [
             "models.coordinator", "models.worker", "models.reviewer", "models.retro",
             "models.plan_reviewer", "models.integrator", "max_running",
         ])
@@ -82,6 +82,17 @@ final class FactorySettingsTests: XCTestCase {
         let workflow = try XCTUnwrap(rows.first { $0.name == "dispatch_workflow" })
         XCTAssertFalse(workflow.isModels || workflow.isChoice || workflow.isNumber)
         XCTAssertEqual(workflow.metaLine, "default not set")
+    }
+
+    /// A value that is not allowed can go back to the default, but does not say "Changed". Models go back in their editor.
+    func testWhatCanGoBackToTheDefault() throws {
+        func row(_ value: String, _ extra: String = "") throws -> FactorySettingRow {
+            try JSONDecoder().decode(FactorySettingRow.self, from: Data(#"{"name":"n","label":"Tasks at once","value":"\#(value)","default":"5","min":1,"max":20\#(extra)}"#.utf8))
+        }
+        let changed = try row("6"), notAllowed = try row("40", #","problem":"not allowed""#), models = try row("claude/opus/high", #","clis":["claude"]"#)
+        XCTAssertEqual([try row("5"), changed, notAllowed, models].map(\.canReset), [false, true, true, false])
+        XCTAssertEqual(changed.changedLine, "Changed. Default 5.")
+        XCTAssertNil(notAllowed.changedLine)
     }
 
     func testFactorySettingsGetAndProposeClientRoutes() async throws {

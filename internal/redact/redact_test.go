@@ -13,8 +13,8 @@ import (
 // the config holds.
 func fakeSecrets() (config.Config, map[string]string) {
 	s := map[string]string{
-		"gemini pool 1":   "gem1-FAKEVALUEaaaaaaaaaaaa",
-		"gemini pool 2":   "gem2-FAKEVALUEbbbbbbbbbbbb",
+		"gemini":          "gem1-FAKEVALUEaaaaaaaaaaaa",
+		"gemini unused":   "gem2-FAKEVALUEbbbbbbbbbbbb",
 		"vertex":          "vtx-FAKEVALUEcccccccccccc",
 		"deepseek":        "dsk-FAKEVALUEdddddddddddd",
 		"openai voice":    "oai-FAKEVALUEeeeeeeeeeeee",
@@ -22,7 +22,7 @@ func fakeSecrets() (config.Config, map[string]string) {
 		"env-only secret": "envonly-FAKEVALUEhhhhhhh",
 	}
 	cfg := config.Default()
-	cfg.Gemini.APIKeys = []string{s["gemini pool 1"], s["gemini pool 2"]}
+	cfg.Gemini.APIKey, cfg.Gemini.OldKeys = s["gemini"], []string{s["gemini unused"]}
 	cfg.Gemini.Vertex.APIKey = s["vertex"]
 	cfg.DeepSeek.APIKey = s["deepseek"]
 	cfg.Voice.OpenAI.APIKey = s["openai voice"]
@@ -69,18 +69,20 @@ func TestShapesAreRedactedWithoutConfig(t *testing.T) {
 		"GEMINI_API_KEY_2=AIzaSecondKeyFakeFake0123456",
 		`{"access_token":"plainlongtokenvalue"}`,
 		"Incorrect API key provided: sk-FakeK****************0000. You can",
+		"Authentication Fails, Your api key: ****qzxv is invalid",
 		"-----BEGIN PRIVATE KEY-----\nMIGTAgEAMBMGByqGSM49\n-----END PRIVATE KEY-----",
 		"pushed with " + ghpTok + " to origin",
 		"oauth " + ghoTok + " ok",
 		"fine-grained " + ghPat + " in log",
 		"slack bot " + slackBot + " and user " + slackUser,
 		"aws id " + awsKey + " in output",
+		"relay https://me:hunter2pass" + "@relay.example is up",
 	} {
 		out := r.String(in)
 		for _, leak := range []string{
 			"AIzaSyA123", "abcdefghijklmnop", "sk-or-v1", "ZZZsecretZZZ", "AIzaSecond",
-			"plainlongtokenvalue", "MIGTAgEAMBMG", "sk-FakeK",
-			ghpTok, ghoTok, ghPat, slackBot, slackUser, awsKey,
+			"plainlongtokenvalue", "MIGTAgEAMBMG", "sk-FakeK", "qzxv",
+			ghpTok, ghoTok, ghPat, slackBot, slackUser, awsKey, "hunter2pass",
 		} {
 			if strings.Contains(out, leak) {
 				t.Errorf("%q -> %q leaks %q", in, out, leak)
@@ -89,9 +91,10 @@ func TestShapesAreRedactedWithoutConfig(t *testing.T) {
 	}
 	// Ordinary log text survives, including tool call IDs and short prefixes.
 	for _, keep := range []string{
-		"gemini.api_keys=4 web.token=set",
+		"gemini.api_key=set web.token=set",
 		"pane_id w5:p1 turn_id t-12",
 		"monkey: banana-split",
+		"https://unpkg.com/pkg@1.0 ssh://git@github.com/a/b",
 		"call_00_xoxuwTT1s9a12esbdi0Z9019",
 		"prefixes ghp_ github_pat_ xoxb- xoxp- AKIA alone",
 	} {

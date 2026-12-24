@@ -152,6 +152,31 @@ final class ConversationHistoryTests: XCTestCase {
         XCTAssertFalse(history.canLoadOlder)
     }
 
+    /// Catches a refresh that offers the pages above the newest one again:
+    /// the button for earlier rows came back and loaded what was there.
+    func testARefreshGoesOnFromTheOldestPageLoaded() {
+        var history = ConversationHistory()
+        history.applyNewest(ConversationPage(items: [item(30), item(40)], nextBefore: 30))
+        history.applyOlder(ConversationPage(items: [item(10), item(20)], nextBefore: 10))
+        history.applyNewest(ConversationPage(items: [item(30), item(40), item(50)], nextBefore: 30))
+        XCTAssertEqual(history.nextBefore, 10)
+        history.applyOlder(ConversationPage(items: [item(5)], nextBefore: nil))
+        history.applyNewest(ConversationPage(items: [item(40), item(50), item(60)], nextBefore: 40))
+        XCTAssertFalse(history.canLoadOlder, "all of it is here")
+        history.applyNewest(ConversationPage(items: [item(90), item(100)], nextBefore: 90))
+        XCTAssertEqual(history.nextBefore, 90, "rows are missing between 60 and 90")
+    }
+
+    /// Catches rows that nothing can load any more: a push the event stream
+    /// replayed after a gap was taken for the end of what the server gave.
+    func testARefreshThatStartsAtAReplayedPushStillLoadsTheRowsBeforeIt() {
+        var history = ConversationHistory()
+        history.applyNewest(ConversationPage(items: [item(10), item(20)], nextBefore: nil))
+        history.upsert(item(95, .push))
+        history.applyNewest(ConversationPage(items: [item(95, .push), item(100)], nextBefore: 95))
+        XCTAssertEqual(history.nextBefore, 95, "rows are missing between 20 and 95")
+    }
+
     func testUpsertKeepsIDOrderAndEachIDOnce() {
         var history = ConversationHistory()
         history.upsert(item(30))
@@ -304,6 +329,18 @@ final class ConversationTimelineTests: XCTestCase {
         XCTAssertEqual(rows.map { if case .day = $0 { return "day" } else { return "row" } }, ["day", "row", "day", "row"])
     }
 
+    /// Catches a day that comes back (a clock that jumped) with the id of
+    /// its first heading: the list drew an empty gap in its place.
+    func testADayThatComesBackHasAHeadingOfItsOwn() {
+        let items = [1_790_060_000, 1_790_160_000, 1_790_060_100].enumerated().map { i, at in
+            ConversationItem(id: Int64(i + 1), ts: Date(timeIntervalSince1970: at), kind: .dog, text: "t")
+        }
+        let rows = ConversationTimeline.rows(history: items, live: [], calendar: calendar, timeFormatter: formatter)
+        let titles = rows.compactMap { if case let .day(d) = $0 { return ConversationTimeline.dayTitle(d, now: items[1].ts, calendar: calendar, locale: Locale(identifier: "en_US")) } else { return nil } }
+        XCTAssertEqual(titles, ["Monday, September 21", "Today", "Monday, September 21"])
+        XCTAssertEqual(Set(rows.map(\.id)).count, rows.count, "row ids are unique")
+    }
+
     func testDayTitles() {
         let now = Date(timeIntervalSince1970: 1_790_127_700)
         let today = calendar.startOfDay(for: now)
@@ -352,11 +389,5 @@ final class ConversationResetTests: XCTestCase {
         let before = reducer.bubbles
         reducer.apply(.reset)
         XCTAssertEqual(reducer.bubbles, before)
-    }
-
-    func testAvailabilityIsHiddenOnlyByANilResponse() {
-        XCTAssertFalse(ConversationResetAvailability(response: nil).showsAction)
-        let reset = ConversationReset(ok: true, resetID: "r1", at: Date())
-        XCTAssertTrue(ConversationResetAvailability(response: reset).showsAction)
     }
 }

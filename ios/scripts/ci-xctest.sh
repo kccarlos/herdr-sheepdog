@@ -12,6 +12,8 @@
 # and .first.xcresult, RUNNER_RERUN=true in $GITHUB_ENV makes ios.yml upload
 # them, and the job summary says so. A test that started and failed, even in
 # its launch, is not run again this way.
+# A test that failed and never passed makes the step fail, even when xcodebuild
+# calls the run succeeded (its retry was skipped).
 # A test that hangs fails after its execution time allowance: 3 minutes
 # (the unmarked UI tests passed in at most about 110 s on a slow runner), or
 # what a test marked "// slow:" sets for itself, at most 10. XCTest rounds an
@@ -24,6 +26,9 @@
 # reports). TIMEOUT_RERUN=true in $GITHUB_ENV makes ios.yml upload them.
 # With REPEAT=<n> (the changed tests) each test runs n times with no retry,
 # stopping at its first failure, a timeout included.
+# An expected failure (XCTExpectFailure) makes the step fail, however it ends:
+# with continueAfterFailure = false it ends the test on the spot, and xcodebuild
+# still calls that test passed.
 # Tests: bash scripts/ci-xctest_test.sh
 name=$1
 udid=$2
@@ -54,6 +59,29 @@ run() { # run <output name> <arguments...>
 # they stay in the simulator's log.
 plutil -replace SheepdogUITests.UITargetAppEnvironmentVariables.OS_ACTIVITY_DT_MODE -string NO "$XCTESTRUN" ||
   { echo "::error::cannot set OS_ACTIVITY_DT_MODE in $XCTESTRUN"; exit 1; }
+unfinished() { # the last word of every way out below
+  ended=$?
+  # -retry-tests-on-failure calls the run succeeded when the retry of a failed
+  # test is skipped, so a test that failed and passed in no later try fails here.
+  never=$(cat "$RESULTS/$name.log" "$RESULTS/$name.rerun.log" 2>/dev/null |
+    sed -nE "s/^Test Case '-\[([^]]+)\]' (passed|failed) .*/\2 \1/p" |
+    awk '{ t = $2 " " $3 } $1 == "failed" { f[t] = 1 } $1 == "passed" { delete f[t] } END { for (t in f) print t }' | sort)
+  if [ "$ended" -eq 0 ] && [ -n "$never" ]; then
+    echo "$never" | while read -r t; do
+      echo "::error title=Failed test::$t failed and never passed (its retry was skipped or did not run)"
+    done
+    ended=1
+  fi
+  tests=$(sed -nE 's/^.*Expected failure in -\[([^]]+)\]: .*/\1/p' "$RESULTS/$name.log" "$RESULTS/$name".*.log 2>/dev/null | sort -u)
+  [ -n "$tests" ] || exit "$ended"
+  echo "$tests" | while read -r t; do
+    echo "::error title=Expected failure::$t recorded an expected failure, which can end a test early and still call it passed"
+  done
+  [ "$ended" -ne 0 ] || ended=1
+  exit "$ended"
+}
+trap unfinished EXIT
+rm -f "$RESULTS/$name.first.log" "$RESULTS/$name.rerun.log" # an older run's, in a reused folder
 status=0
 run "$name" "$@" || status=$?
 runner_error=$(grep -oE -m1 "never finished bootstrapping|failed to initialize for UI testing|Failed to install or launch the test runner" "$log" | head -n 1)

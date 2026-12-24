@@ -15,6 +15,7 @@ package factory
 //   - Engine.Changes() emits one Change per accepted ask and per accepted answer.
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -33,6 +34,7 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/factory/world"
 	"github.com/kccarlos/herdr-sheepdog/internal/hc"
 	"github.com/kccarlos/herdr-sheepdog/internal/hc/hctest"
+	"github.com/kccarlos/herdr-sheepdog/internal/logging"
 )
 
 type askRig struct {
@@ -224,8 +226,8 @@ func TestWorkerAnswerDeliveredAfterWorkerRestartBetweenAskAndAnswer(t *testing.T
 }
 
 // TestAskRolesAndOwnerAnswerProof checks design.md 7.1, 7.2 and KB-ASK-15,
-// KB-ASK-17, KB-ASK-19: workers/reviewers open only decision asks and never
-// answer; coordinators open any v1 kind and answer only decision asks; gated
+// KB-ASK-17, KB-ASK-19: reviewers open only decision asks, workers also the
+// owner's kinds no rule acts on, and neither ever answers; coordinators open any v1 kind and answer only decision asks; gated
 // asks require a verified in-process AnswerProof from a paired device or live
 // voice (refusing empty proof, local device, typed input, and forged/mismatched proofs).
 func TestAskRolesAndOwnerAnswerProof(t *testing.T) {
@@ -244,8 +246,8 @@ func TestAskRolesAndOwnerAnswerProof(t *testing.T) {
 			}
 		})
 
-		// Workers and reviewers cannot open any gated ask kind.
-		for _, kind := range []string{flow.KindGate, flow.KindRelease, flow.KindPaidKey, flow.KindDelete, flow.KindInstall, flow.KindReset, flow.KindRule} {
+		// A worker cannot open the kinds the engine acts on; a reviewer no gated kind.
+		for _, kind := range []string{flow.KindGate, flow.KindRule} {
 			payload := fmt.Sprintf(`{"kind":%q,"question":"Proceed?","options":["Yes","No"],"recommend":"Yes"}`, kind)
 			err := r.eng.Report(r.workTok, "ask", json.RawMessage(payload))
 			if refusalCode(err) != "kind_not_allowed" {
@@ -549,7 +551,7 @@ func TestEngineAsksAnswerSayAndChanges(t *testing.T) {
 		}
 
 		// A refused ask and a refused answer emit zero changes.
-		_ = r.eng.Report(r.workTok, "ask", json.RawMessage(`{"kind":"release","question":"Bad?","options":["Yes","No"],"recommend":"Yes"}`))
+		_ = r.eng.Report(r.workTok, "ask", json.RawMessage(`{"kind":"gate","question":"Bad?","options":["Yes","No"],"recommend":"Yes"}`))
 		_ = r.eng.Answer(openAsks[1].ID, "Yes, tag v0.9.0", AnswerProof{})
 		if stray := drainChanges(sub); len(stray) != 0 {
 			t.Fatalf("refusals emitted changes: %+v", stray)
@@ -568,12 +570,17 @@ func TestEngineAsksAnswerSayAndChanges(t *testing.T) {
 		}
 
 		// Answer ask 2 (owner with proof) -> 1 change; Asks(true) is empty, Asks(false) has 2 answered.
+		var refusals bytes.Buffer
+		r.eng.Log = logging.NewJSONLLogger(&refusals)
 		prf, err := r.eng.MintProof(openAsks[1].ID, "Yes, tag v0.9.0", ProofInputTap, "dev-browser-1")
 		if err != nil {
 			t.Fatalf("MintProof: %v", err)
 		}
 		if err := r.eng.Answer(openAsks[1].ID, "Yes, tag v0.9.0", prf); err != nil {
 			t.Fatalf("answer ask 2: %v", err)
+		}
+		if strings.Contains(refusals.String(), "factory.refused") {
+			t.Errorf("an accepted answer logged a refusal: %s", refusals.String())
 		}
 		ev4 := drainChanges(sub)
 		if len(ev4) != 1 || ev4[0].AskID != openAsks[1].ID {
@@ -607,6 +614,196 @@ func TestEngineAsksAnswerSayAndChanges(t *testing.T) {
 	})
 }
 
+// TestWorkerAsksTheOwner checks a worker's owner ask (design.md 7.1): only the
+// owner's proof answers it, the engine writes its options, a task has one open at
+// a time, and the answer reaches the worker, or the coordinator when none is live.
+func TestWorkerAsksTheOwner(t *testing.T) {
+	t.Parallel()
+	open := func(r *askRig, kind string) error {
+		return r.eng.Report(r.workTok, "ask", json.RawMessage(fmt.Sprintf(`{"kind":%q,"question":"May I do the %s?"}`, kind, kind)))
+	}
+	ownerSays := func(t *testing.T, r *askRig, a flow.Ask) {
+		t.Helper()
+		prf, err := r.eng.MintProof(a.ID, a.Options[0], ProofInputTap, "dev-phone-1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := r.eng.Answer(a.ID, a.Options[0], prf); err != nil {
+			t.Fatalf("owner's answer: %v", err)
+		}
+	}
+	// told is what whoever learns the answer must read: the kind, the question and the answer.
+	told := func(s, kind string) bool {
+		return strings.Contains(s, kind+" question") && strings.Contains(s, "May I do the "+kind+"?") && strings.Contains(s, "Allow: "+strings.ReplaceAll(kind, "-", " "))
+	}
+	coordTold := func(t *testing.T, r *askRig, id, kind string) {
+		t.Helper()
+		todo := map[bool]string{true: "The task has ended: if the owner allowed it, plan a task for it.", false: "The answer waits for the task's worker."}[flow.Ended(r.state().Tasks[0])]
+		if wakes := r.state().Project.Wakes; !slices.ContainsFunc(wakes, func(w flow.Wake) bool {
+			return w.Key == "ask_answer:"+id && told(w.Facts, kind) && strings.HasSuffix(w.Facts, "Do not do it yourself. "+todo)
+		}) {
+			t.Fatalf("no wake tells the coordinator the answer: %+v", wakes)
+		}
+	}
+
+	t.Run("each kind waits for the owner and the answer returns to the worker", func(t *testing.T) {
+		t.Parallel()
+		r := newAskRig(t)
+		coordBefore := len(sendsTo(t, r.srv.Requests(), r.coordAddr))
+		if err := r.eng.Report(r.workTok, "ask", json.RawMessage(`{"kind":"delete","question":"Drop it?","options":["Yes","No"],"recommend":"Yes"}`)); refusalCode(err) != "invalid_ask" {
+			t.Fatalf("a worker's own options on an owner ask = %v, want invalid_ask", err)
+		}
+		for i, kind := range []string{flow.KindRelease, flow.KindPaidKey, flow.KindDelete, flow.KindInstall, flow.KindReset} {
+			if err := open(r, kind); err != nil {
+				t.Fatalf("worker asks %s: %v", kind, err)
+			}
+			a := r.state().Asks[i]
+			if !a.Gated || a.Kind != kind || a.Task != "T1" || a.AskedBy != flow.RoleWorker || a.Recommend != flow.OwnerOptionRefuse {
+				t.Fatalf("stored %s ask = %+v", kind, a)
+			}
+			if err := open(r, flow.KindDelete); refusalCode(err) != "ask_open" {
+				t.Fatalf("second owner ask while %s is open = %v, want ask_open", kind, err)
+			}
+			answer := json.RawMessage(fmt.Sprintf(`{"ask":%q,"option":"1"}`, a.ID))
+			if err := r.eng.Report(r.coordTok, "answer", answer); refusalCode(err) != "proof_required" {
+				t.Fatalf("coordinator answers a worker's %s ask = %v, want proof_required", kind, err)
+			}
+			if err := r.eng.Report(r.workTok, "answer", answer); refusalCode(err) != "kind_not_allowed" {
+				t.Fatalf("worker answers its own %s ask = %v, want kind_not_allowed", kind, err)
+			}
+			r.waitIdle(r.workerID)
+			before := len(sendsTo(t, r.srv.Requests(), r.workerID))
+			ownerSays(t, r, a)
+			if got := sendsTo(t, r.srv.Requests(), r.workerID)[before:]; len(got) != 1 || !told(got[0], kind) {
+				t.Fatalf("worker sends after the owner's %s answer = %q", kind, got)
+			}
+		}
+		if got := sendsTo(t, r.srv.Requests(), r.coordAddr)[coordBefore:]; len(got) != 0 {
+			t.Fatalf("the coordinator was woken for the owner's asks: %q", got)
+		}
+	})
+
+	t.Run("dropping the task neither withdraws the ask nor loses its answer", func(t *testing.T) {
+		t.Parallel()
+		r := newAskRig(t)
+		if err := open(r, flow.KindRelease); err != nil {
+			t.Fatal(err)
+		}
+		if err := r.eng.Report(r.coordTok, "task", json.RawMessage(`{"action":"drop","task":"T1","why":"not needed"}`)); err != nil {
+			t.Fatal(err)
+		}
+		for i := range 6 { // the project would finish, and close the ask, after a few passes
+			r.waitIdle(r.coordAddr)
+			if st := r.state(); st.Asks[0].Status != flow.AskStatusOpen || st.Project.Finished {
+				t.Fatalf("round %d: ask %s, finished %v", i, st.Asks[0].Status, st.Project.Finished)
+			}
+		}
+		before := len(sendsTo(t, r.srv.Requests(), r.coordAddr))
+		for range 72 { // three days with nothing to do but wait
+			r.now = r.now.Add(time.Hour)
+			r.pass()
+		}
+		if got := sendsTo(t, r.srv.Requests(), r.coordAddr)[before:]; len(got) != 0 || r.state().Project.RunID != r.coordAddr {
+			t.Fatalf("the waiting project woke its coordinator %d times (now %s): %q", len(got), r.state().Project.RunID, got)
+		}
+		a := r.state().Asks[0]
+		ownerSays(t, r, a)
+		coordTold(t, r, a.ID, a.Kind)
+		r.waitIdle(r.coordAddr)
+		if got := sendsTo(t, r.srv.Requests(), r.coordAddr)[before:]; len(got) != 1 || !told(got[0], a.Kind) {
+			t.Fatalf("coordinator sends after the answer: %q", got)
+		}
+	})
+
+	for name, gone := range map[string]func(*askRig){
+		"terminal dead": func(*askRig) {},
+		"attempt closed": func(r *askRig) {
+			r.edit(func(s *flow.State) {
+				a := &s.Tasks[0].Attempts[0]
+				a.Closed, a.Run, a.RunID, a.RunTokenHash = "new attempt", nil, "", ""
+			})
+		},
+	} {
+		t.Run(name+": the coordinator and the next worker get the answer", func(t *testing.T) {
+			t.Parallel()
+			r := newAskRig(t)
+			first := r.workerID
+			if err := open(r, flow.KindDelete); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := r.client.Kill(r.ctx, first); err != nil {
+				t.Fatal(err)
+			}
+			gone(r)
+			a := r.state().Asks[0]
+			ownerSays(t, r, a)
+			coordTold(t, r, a.ID, a.Kind)
+			for i := 0; i < 4 && r.workerID == first; i++ {
+				r.now = r.now.Add(65 * time.Second)
+				r.pass()
+			}
+			if got := strings.Join(workerTexts(t, r.srv, r.client, r.workerID), "\n"); r.workerID == first || !told(got, a.Kind) {
+				t.Fatalf("next worker %s (first %s) reads:\n%s", r.workerID, first, got)
+			}
+		})
+	}
+
+	t.Run("parked: the coordinator gets the answer", func(t *testing.T) {
+		t.Parallel()
+		r := newAskRig(t)
+		if err := open(r, flow.KindDelete); err != nil {
+			t.Fatal(err)
+		}
+		r.edit(func(s *flow.State) { s.Tasks[0].Parked = true })
+		a := r.state().Asks[0]
+		ownerSays(t, r, a)
+		coordTold(t, r, a.ID, a.Kind)
+		// Merged with the answer unread: told once more, over restarts, before the project finishes.
+		r.edit(func(s *flow.State) { s.Tasks[0].Done = &flow.Merged{MergedCommit: "m1"} })
+		for range 8 {
+			r.restart()
+			r.srv.SetStatus(r.coordAddr, &hc.Status{App: "claude-code", State: "working"}) // takes its turn
+			r.pass()
+			sent := sendsTo(t, r.srv.Requests(), r.coordAddr)
+			r.srv.SetScreen(r.coordAddr, completedWakeScreen("claude", strings.Join(sent[max(len(sent)-1, 0):], ""), "Done."))
+			r.waitIdle(r.coordAddr)
+		}
+		got := strings.Join(sendsTo(t, r.srv.Requests(), r.coordAddr), "\n")
+		if n := strings.Count(got, answerTaskEnded); n != 1 || !r.state().Project.Finished {
+			t.Fatalf("told %d times that the task ended, finished %v:\n%s", n, r.state().Project.Finished, got)
+		}
+	})
+
+	t.Run("cards in every slot are told once", func(t *testing.T) {
+		t.Parallel()
+		r := newAskRig(t)
+		r.edit(func(s *flow.State) {
+			s.Settings.MaxRunning = 1
+			s.Tasks = append(s.Tasks, flow.Task{ID: "T2", Title: "feat: next", Brief: "Next.", EstimateLines: 50})
+		})
+		r.pass()
+		r.pass() // T2 has its worktree and waits for a slot
+		if a, ok := r.state().Project.Alerts[flow.AlertOwnerAsks]; ok {
+			t.Fatalf("notice with no card open: %+v", a)
+		}
+		if err := open(r, flow.KindRelease); err != nil {
+			t.Fatal(err)
+		}
+		for range 3 {
+			r.pass()
+		}
+		log, _ := os.ReadFile(r.paths.Log(r.id))
+		if a := r.state().Project.Alerts[flow.AlertOwnerAsks]; a.Cause != "1 task waits for your answer; nothing else can start" || strings.Count(string(log), "alert raised: owner_asks") != 1 {
+			t.Fatalf("alert %+v, log:\n%s", a, log)
+		}
+		ownerSays(t, r, r.state().Asks[0])
+		r.pass()
+		if a, ok := r.state().Project.Alerts[flow.AlertOwnerAsks]; ok {
+			t.Fatalf("notice stays after the answer: %+v", a)
+		}
+	})
+}
+
 // TestTemplatesMentionReportAskAndAnswer checks prompts.md 5.1, 5.3 and 7:
 // worker.md names `sheepdog factory report ask` with `--option` and `--recommend`
 // (and never `AskUserQuestion`), and coordinator.md names `sheepdog factory answer`
@@ -623,6 +820,11 @@ func TestTemplatesMentionReportAskAndAnswer(t *testing.T) {
 			Run:   []string{"sheepdog factory report ask"},
 			Says:  []string{"--option", "--recommend"},
 			Never: []string{"AskUserQuestion"},
+		},
+		{
+			ID:   "W-ask-owner",
+			Role: "worker",
+			Run:  []string{"sheepdog factory report ask --kind <release|paid-key|delete|install|reset>"},
 		},
 		{
 			ID:   "C-answer",
@@ -661,7 +863,7 @@ func summarizeAskRestart(w *restartWorld) askRestartEnd {
 	askWakes := 0
 	for _, r := range w.srv.Requests() {
 		var p struct{ Terminal, Text string }
-		if r.Method == "terminal.send" && json.Unmarshal(r.Params, &p) == nil && strings.Contains(p.Text, "Keep cache in SQLite or Plain JSON?") {
+		if r.Method == "terminal.send" && json.Unmarshal(r.Params, &p) == nil && strings.Contains(p.Text, "Keep cache in SQLite or Plain JSON?") && strings.Contains(p.Text, "factory answer") {
 			askWakes++
 		}
 	}

@@ -132,6 +132,15 @@ final class NotificationRoutingTests: XCTestCase {
         XCTAssertFalse(model.agentsModel.expandedAgents.contains("%1"), "current computer's colliding %1 card should not be expanded")
     }
 
+    func testAComputersNameFoldsOnlyItsSectionAndOpensItAgain() {
+        let agents = makeModel().agentsModel
+        agents.toggleComputer("home-id")
+        XCTAssertFalse(agents.isComputerExpanded("home-id"))
+        XCTAssertTrue(agents.isComputerExpanded("work-id"), "the other computer stays open")
+        agents.toggleComputer("home-id")
+        XCTAssertTrue(agents.isComputerExpanded("home-id"))
+    }
+
     func testIPadRegularWidthSwitchesDetailToAllAgentsWhenFocusingAgent() async {
         let model = makeModel()
         let work = PairedComputer(daemonID: "work-id", name: "Work Mac", addresses: ["192.0.2.10:7777"], pin: "pin_w", deviceID: "dw", pairedAt: Date())
@@ -401,6 +410,26 @@ final class NotificationRoutingTests: XCTestCase {
             viewingAgents: false,
             otherComputerEventsOpen: false
         ))
+    }
+
+    /// "New device paired to …" is on no screen and the voice does not say it. Hiding its banner
+    /// while the person talks, or looks at Agents, would hide that someone else got in.
+    func testAPushThatNamesNoAgentIsAlwaysShown() {
+        for sender in ["work-id", "home-id", nil] {
+            let push = PushPayload(userInfo: ["sheepdog": ["kind": "a kind from a newer daemon", "pane_id": "", "event_id": "e1", "computer": sender ?? ""]])
+            XCTAssertNotNil(push)
+            for (voice, agents) in [(true, false), (false, true), (true, true)] {
+                XCTAssertFalse(PushPolicy.shouldSuppressForegroundBanner(
+                    payload: push,
+                    currentComputerID: "work-id",
+                    currentLinkUsable: true,
+                    currentEventsOpen: true,
+                    voiceConnected: voice,
+                    viewingAgents: agents,
+                    otherComputerEventsOpen: true
+                ), "from \(sender ?? "an unnamed computer"), voice \(voice), Agents \(agents)")
+            }
+        }
     }
 
     func testPushRegistrationStateTracksMultipleComputersAcrossFailover() {

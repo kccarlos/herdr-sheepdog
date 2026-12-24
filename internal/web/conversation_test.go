@@ -58,7 +58,7 @@ func syntheticLog(t *testing.T) string {
 	}
 	defer func() { _ = l.Close() }()
 	l.Log("daemon", "daemon.start", "", map[string]any{"version": "t", "voice": "gemini"})
-	l.Log("voice", "voice.connect", "", map[string]any{"key_index": 0})
+	l.Log("voice", "voice.connect", "", map[string]any{"resumed": false})
 	l.Log("voice", "voice.transcript.in", "", map[string]any{"text": " what's", "final": false})
 	l.Log("voice", "voice.transcript.in", "", map[string]any{"text": " everyone doing?", "final": false})
 	l.Log("voice", "voice.tool_call", "", map[string]any{"id": "c1", "name": "to_supervisor"})
@@ -70,6 +70,7 @@ func syntheticLog(t *testing.T) string {
 		"options": []map[string]any{{"index": 1, "label": "Yes", "keys": []string{"y"}, "default": true}, {"index": 2, "label": "No", "keys": []string{"esc"}}}})
 	l.Log("voice", "voice.push", "", map[string]any{"text": "auth asks to run git diff.", "urgency": "interrupt", "agent": "auth"})
 	l.Log("voice", "voice.push", "", map[string]any{"text": "context only", "urgency": "silent"})
+	c.Set(time.Date(2026, 9, 23, 0, 56, 0, 0, time.UTC))
 	l.Log("supervisor", "pending.confirmed", "w5:p1", map[string]any{"id": "ap-1", "answer": "Yes", "keys": []string{"y"}, "via": "tap", "option": 1})
 	l.Log("supervisor", "pending.created", "w6:p1", map[string]any{"id": "ap-2", "kind": "answer_prompt", "agent": "docs", "summary": "docs asks to write a file.", "options": 2})
 	l.Log("supervisor", "pending.expired", "w6:p1", map[string]any{"id": "ap-2"})
@@ -142,6 +143,9 @@ func TestConversationRebuiltFromTheLog(t *testing.T) {
 	ap := it[6]
 	if ap.Agent != "auth" || ap.PendingID != "ap-1" || ap.Answered == nil || !*ap.Answered || ap.Answer != "Yes" || ap.Via != "tap" || ap.Resolution != "confirmed" || len(ap.Options) != 2 || !ap.Options[0].Default {
 		t.Errorf("approval = %+v", ap)
+	}
+	if ap.AnsweredAt == nil || !ap.AnsweredAt.After(ap.TS) || it[8].AnsweredAt != nil {
+		t.Errorf("answered at %v (asked %v), expired one %v", ap.AnsweredAt, ap.TS, it[8].AnsweredAt)
 	}
 	if push := it[7]; push.Agent != "auth" || push.Urgency != "interrupt" {
 		t.Errorf("push = %+v", push)

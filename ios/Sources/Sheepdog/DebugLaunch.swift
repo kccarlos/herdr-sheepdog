@@ -43,8 +43,9 @@ enum DebugLaunch {
     /// even when started with `-sheepdogAddress` (the UI tests otherwise
     /// skip it, so no system alert covers what they tap).
     static var askPush: Bool { arguments.contains("-sheepdogAskPush") }
-    /// `-sheepdogDemoSilent`: the demo without speech synthesis or speech
-    /// recognition, so no audio unit starts and no permission is asked.
+    /// `-sheepdogDemoSilent`: the demo without speech synthesis, speech
+    /// recognition or the question chime, so no audio unit starts and no
+    /// permission is asked.
     /// For the UI tests: on Xcode Cloud's simulators the audio server hangs
     /// and the app aborts in `AURemoteIO::Initialize` (an RPC timeout).
     static var demoSilent: Bool { arguments.contains("-sheepdogDemoSilent") }
@@ -86,12 +87,8 @@ enum DebugLaunch {
     /// pairing sheet first appears, so a UI test reaches it on a still
     /// screen however long the launch took.
     static var renderChurnOnPairing: Bool { arguments.contains("-sheepdogRenderChurnOnPairing") }
-    /// `-sheepdogFrameChurn`: the demo's terminal moves a working agent's
-    /// status line twenty times a second instead of once, so a UI test can
-    /// count what re-renders per frame.
-    static var frameChurn: Bool { arguments.contains("-sheepdogFrameChurn") }
-    /// `-sheepdogCountRenders`: count model and window change
-    /// announcements, terminal frames and the menus' body evaluations
+    /// `-sheepdogCountRenders`: count the model's change
+    /// announcements and the menus' body evaluations
     /// (`RenderProbe`), shown in a hidden element `debug.renders`.
     static var countRenders: Bool { arguments.contains("-sheepdogCountRenders") }
     /// `-sheepdogNoAnimations`: no UIKit or SwiftUI animations
@@ -166,9 +163,6 @@ enum DebugLaunch {
         guard let i = arguments.firstIndex(of: "-sheepdogDemoTerm"), i + 1 < arguments.count else { return .normal }
         return DemoTermTransport.Behavior(rawValue: arguments[i + 1]) ?? .normal
     }
-    /// `-sheepdogDemoNoFolders`: the demo without the folder picker, like a
-    /// daemon older than `folders` (New agent's typed path).
-    static var demoNoFolders: Bool { arguments.contains("-sheepdogDemoNoFolders") }
     /// `-sheepdogDemoSecondQuestion`: a second agent waits too, so two
     /// questions float at once (screenshots; its answer goes nowhere).
     static var demoSecondQuestion: Bool { arguments.contains("-sheepdogDemoSecondQuestion") }

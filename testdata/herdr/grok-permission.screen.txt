@@ -1,0 +1,22 @@
+  main ~/Documents/demo                                        27k / 256k │ [Dashboard]
+
+     ❯ Use the shell tool to run exactly: rm u3.txt                                      7:08 PM
+
+     ◆ Thought for 0.3s
+     ◆ Running remove u3.txt as requested
+
+   ◆ Remove u3.txt as requested… 6.2s                                        7.5s ⇣27.2k [↓][stop]
+
+  ┃
+  ┃  ›  Remove u3.txt as requested
+  ┃  │ rm u3.txt
+  ┃  e edit pattern
+  ┃
+  ┃  1 (○) Always allow: rm u3.txt
+  ┃  3 (●) Yes, proceed
+  ┃  4 (○) No, reject (type to add feedback)
+  ┃  5 (○) Never allow: rm u3.txt
+  ┃    (○) Yes, and don't ask again for anything (always-approve mode)
+  ┃
+
+  1/5:select  │  Tab:next option  │  e:edit pattern  │  Ctrl+c:cancel  │  Esc:scrollback [unified]

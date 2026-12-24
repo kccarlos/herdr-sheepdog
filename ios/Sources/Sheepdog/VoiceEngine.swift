@@ -28,8 +28,6 @@ protocol VoiceEngineHost: AnyObject {
     /// A notice from the audio engine: the host decides where it shows
     /// (the voice bar, a banner, the log).
     func voiceEngine(_ engine: VoiceEngine, notice: LocalNotice)
-    /// The daemon takes the player's drain records (feature `feedback`).
-    var voiceEngineSendsDrains: Bool { get }
     /// No banner is up, so the Voice Isolation tip may show.
     var voiceEngineCanShowTip: Bool { get }
     /// Show the Voice Isolation tip.
@@ -91,7 +89,7 @@ final class VoiceEngine {
     /// The session's state and decisions. Fed only through `send(_:)`.
     @ObservationIgnored private(set) var core: SessionCore
     @ObservationIgnored private let socket: VoiceSocket
-    @ObservationIgnored private let audio = AudioEngine()
+    @ObservationIgnored let audio = AudioEngine()
     /// Mac sound stays off while this voice is wanted or its audio runs.
     @ObservationIgnored private let claim: VoiceAudioClaim
     @ObservationIgnored private var ticker: Task<Void, Never>?
@@ -313,11 +311,9 @@ final class VoiceEngine {
         audio.onPlaybackReport = { [weak self] report in
             self?.socket.send(report.message)
         }
-        // Every dry ring, for diagnosing a marked pause: only to a daemon
-        // that takes it (an older one answers an unknown type with an error).
+        // Every dry ring, for diagnosing a marked pause.
         audio.onDrain = { [weak self] drain in
-            guard let self, self.host?.voiceEngineSendsDrains == true else { return }
-            self.socket.send(drain.message)
+            self?.socket.send(drain.message)
         }
         audio.onMicSignal = { [weak self] noSignal in
             self?.send(.micSignal(ok: !noSignal))

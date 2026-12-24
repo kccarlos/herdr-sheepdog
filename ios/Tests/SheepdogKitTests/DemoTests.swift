@@ -205,7 +205,7 @@ final class DemoDaemonTests: XCTestCase {
         let state = try await client.state()
         XCTAssertTrue(state.agents.allSatisfy { $0.cwd == "~/code/shop" })
         let changes = try await client.agentChanges(paneID: DemoWorld.authPane)
-        XCTAssertEqual(changes?.root, "/Users/demo/code/shop")
+        XCTAssertEqual(changes.root, "/Users/demo/code/shop")
     }
 
     func testRoundTrip() async throws {
@@ -236,7 +236,7 @@ final class DemoDaemonTests: XCTestCase {
         XCTAssertEqual(reply.spoken, "claude-auth is done, claude-migration failed, codex-docs is still writing.")
 
         let screen = try await client.agentScreen(paneID: DemoWorld.authPane, hash: nil)
-        XCTAssertEqual(screen?.alias, "claude-auth")
+        XCTAssertEqual(screen.alias, "claude-auth")
 
         let events = try await client.recentEvents()
         XCTAssertTrue(events.contains { $0.type == "pending.confirmed" })

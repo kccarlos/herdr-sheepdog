@@ -1,27 +1,30 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 500" width="720" height="500" role="img" aria-labelledby="t d">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 562" width="600" height="702" role="img" aria-labelledby="t d">
   <title id="t">How Sheepdog fits together</title>
-  <desc id="d">You talk or tap on the iPhone or iPad app, the Mac panel with Sheepdog.app, or the browser voice page. They reach Sheepdog on your computer over your home network or Tailscale. Sheepdog uses a voice model and an orchestrator model with your own keys, and talks to herdr, which runs your coding agents.</desc>
+  <desc id="d">You talk or tap on the iPhone or iPad app, on the Mac, or in a browser. They reach Sheepdog on your computer over your home network or Tailscale. If you want, you also talk to an AI personal assistant, such as Claude Duet, OpenAI Dots, Grok Bot, Gemini or Meta Muse. It reaches Sheepdog through the Sheepdog gateway, which your computer dials out to, and can only ask for status and propose plans. Only you start, approve and answer. Sheepdog uses a voice model and an orchestrator model with your own keys, and talks to herdr, which runs your coding agents.</desc>
   <style>
     .bg { fill: #FAF8F3; }
     .card { fill: #FFFFFF; stroke: #E4E0D7; stroke-width: 1.5; }
+    .opt { stroke: #8E929A; stroke-dasharray: 5 4; }
     .main { fill: #FFF6E6; stroke: #F39C1F; stroke-width: 2; }
     .pane { fill: #F1EEE7; stroke: #E4E0D7; stroke-width: 1; }
     .line { stroke: #8E929A; stroke-width: 1.5; fill: none; }
     .head { fill: #8E929A; }
     text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1F1F22; }
-    .h { font-size: 15px; font-weight: 600; }
-    .s { font-size: 12.5px; fill: #5F636B; }
-    .m { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
-    .note { font-size: 12px; fill: #5F636B; font-style: italic; }
+    .h { font-size: 17px; font-weight: 600; }
+    .s { font-size: 14.5px; fill: #5F636B; }
+    .p { font-size: 15.5px; }
+    .m { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 15px; }
+    .mid { text-anchor: middle; }
     @media (prefers-color-scheme: dark) {
       .bg { fill: #16181C; }
       .card { fill: #1F2126; stroke: #2E3138; }
+      .opt { stroke: #A3A7AF; }
       .main { fill: #2A2416; stroke: #F39C1F; }
       .pane { fill: #26292F; stroke: #2E3138; }
       .line { stroke: #A3A7AF; }
       .head { fill: #A3A7AF; }
       text { fill: #F5F2EA; }
-      .s, .note { fill: #A3A7AF; }
+      .s { fill: #A3A7AF; }
     }
   </style>
   <defs>
@@ -29,49 +32,59 @@
       <path class="head" d="M0,0 L10,5 L0,10 z"/>
     </marker>
   </defs>
-  <rect class="bg" x="0" y="0" width="720" height="500" rx="16"/>
+  <rect class="bg" x="0" y="0" width="480" height="562" rx="16"/>
 
-  <text class="h" x="360" y="38" text-anchor="middle">You, by voice or with a tap</text>
-  <path class="line" d="M360 48 V70" marker-end="url(#a)"/>
+  <text class="h mid" x="240" y="30">You, by voice or with a tap</text>
+  <path class="line" d="M240 40 V54 H132 V68" marker-end="url(#a)"/>
+  <path class="line" d="M240 54 H370 V68" marker-end="url(#a)"/>
 
-  <rect class="card" x="30" y="78" width="200" height="66" rx="10"/>
-  <text class="h" x="130" y="106" text-anchor="middle">iPhone and iPad app</text>
-  <text class="s" x="130" y="126" text-anchor="middle">notifications, Lock Screen</text>
+  <rect class="card" x="16" y="72" width="232" height="164" rx="12"/>
+  <rect class="pane" x="28" y="84" width="208" height="42" rx="8"/>
+  <text class="p mid" x="132" y="110">iPhone and iPad app</text>
+  <rect class="pane" x="28" y="133" width="208" height="42" rx="8"/>
+  <text class="p mid" x="132" y="159">Mac panel, Sheepdog.app</text>
+  <rect class="pane" x="28" y="182" width="208" height="42" rx="8"/>
+  <text class="p mid" x="132" y="208">Browser</text>
 
-  <rect class="card" x="260" y="78" width="200" height="66" rx="10"/>
-  <text class="h" x="360" y="106" text-anchor="middle">Mac panel</text>
-  <text class="s" x="360" y="126" text-anchor="middle">in herdr-app, with Sheepdog.app</text>
+  <rect class="card opt" x="276" y="72" width="188" height="106" rx="12"/>
+  <text class="h mid" x="370" y="94">AI personal</text>
+  <text class="h mid" x="370" y="113">assistant</text>
+  <text class="s mid" x="370" y="134">Claude Duet,</text>
+  <text class="s mid" x="370" y="152">OpenAI Dots, Grok Bot,</text>
+  <text class="s mid" x="370" y="170">Gemini, Meta Muse</text>
+  <path class="line" d="M290 179 V218" marker-end="url(#a)"/>
+  <text class="s" x="302" y="194">MCP: asks for status,</text>
+  <text class="s" x="302" y="209">proposes plans</text>
+  <rect class="card opt" x="276" y="221" width="188" height="40" rx="10"/>
+  <text class="h mid" x="370" y="247" style="font-size:16px">Sheepdog gateway</text>
+  <path class="line" d="M290 263 V314" marker-start="url(#a)" marker-end="url(#a)"/>
+  <text class="s" x="302" y="285">optional: your</text>
+  <text class="s" x="302" y="303">computer dials out</text>
 
-  <rect class="card" x="490" y="78" width="200" height="66" rx="10"/>
-  <text class="h" x="590" y="106" text-anchor="middle">Browser voice page</text>
-  <text class="s" x="590" y="126" text-anchor="middle">any computer, Linux, Android</text>
+  <path class="line" d="M42 237 V314" marker-end="url(#a)"/>
+  <text class="s" x="54" y="268">your home network or</text>
+  <text class="s" x="54" y="286">Tailscale, encrypted</text>
 
-  <path class="line" d="M130 144 V176 H360" />
-  <path class="line" d="M590 144 V176 H360" />
-  <path class="line" d="M360 144 V212" marker-end="url(#a)"/>
-  <text class="note" x="372" y="196">your home network, or Tailscale when away; encrypted</text>
+  <rect class="main" x="16" y="318" width="448" height="88" rx="12"/>
+  <text class="h mid" x="240" y="345" style="font-size:19px">Sheepdog</text>
+  <text class="s mid" x="240" y="368">runs on your computer, next to herdr</text>
+  <text class="p mid" x="240" y="391">Only you start, approve and answer.</text>
 
-  <rect class="main" x="140" y="220" width="300" height="84" rx="12"/>
-  <text class="h" x="290" y="254" text-anchor="middle">Sheepdog</text>
-  <text class="s" x="290" y="276" text-anchor="middle">runs on your computer, next to herdr</text>
+  <path class="line" d="M166 408 V434" marker-start="url(#a)" marker-end="url(#a)"/>
+  <path class="line" d="M398 408 V434" marker-start="url(#a)" marker-end="url(#a)"/>
 
-  <rect class="card" x="500" y="220" width="190" height="84" rx="10"/>
-  <text class="h" x="595" y="250" text-anchor="middle">AI models</text>
-  <text class="s" x="595" y="270" text-anchor="middle">a voice and an orchestrator,</text>
-  <text class="s" x="595" y="288" text-anchor="middle">with your own keys</text>
-  <path class="line" d="M442 262 H496" marker-start="url(#a)" marker-end="url(#a)"/>
+  <rect class="card" x="16" y="438" width="300" height="108" rx="12"/>
+  <text class="h mid" x="166" y="466">herdr runs your agents</text>
+  <rect class="pane" x="28" y="484" width="86" height="46" rx="8"/>
+  <text class="m mid" x="71" y="512">claude</text>
+  <rect class="pane" x="123" y="484" width="86" height="46" rx="8"/>
+  <text class="m mid" x="166" y="512">codex</text>
+  <rect class="pane" x="218" y="484" width="86" height="46" rx="8"/>
+  <text class="m mid" x="261" y="512">agy</text>
 
-  <path class="line" d="M290 304 V340" marker-start="url(#a)" marker-end="url(#a)"/>
-
-  <rect class="card" x="60" y="348" width="460" height="122" rx="12"/>
-  <text class="h" x="80" y="376">herdr</text>
-  <text class="s" x="132" y="376">herdr-tui or herdr-core</text>
-  <rect class="pane" x="80" y="392" width="130" height="58" rx="6"/>
-  <text class="m" x="145" y="426" text-anchor="middle">claude</text>
-  <rect class="pane" x="225" y="392" width="130" height="58" rx="6"/>
-  <text class="m" x="290" y="426" text-anchor="middle">codex</text>
-  <rect class="pane" x="370" y="392" width="130" height="58" rx="6"/>
-  <text class="m" x="435" y="426" text-anchor="middle">agy</text>
-  <text class="note" x="540" y="414">your coding agents,</text>
-  <text class="note" x="540" y="432">each in its own pane</text>
+  <rect class="card" x="332" y="438" width="132" height="108" rx="12"/>
+  <text class="h mid" x="398" y="466">AI models</text>
+  <text class="s mid" x="398" y="490">voice and</text>
+  <text class="s mid" x="398" y="508">orchestrator,</text>
+  <text class="s mid" x="398" y="526">your own keys</text>
 </svg>

@@ -19,7 +19,9 @@ import (
 	herdrsheepdog "github.com/kccarlos/herdr-sheepdog"
 	"github.com/kccarlos/herdr-sheepdog/internal/config"
 	"github.com/kccarlos/herdr-sheepdog/internal/daemon"
+	"github.com/kccarlos/herdr-sheepdog/internal/gateway"
 	"github.com/kccarlos/herdr-sheepdog/internal/onboard"
+	"github.com/kccarlos/herdr-sheepdog/internal/plans"
 	"github.com/kccarlos/herdr-sheepdog/internal/service"
 	"github.com/kccarlos/herdr-sheepdog/internal/web"
 )
@@ -45,7 +47,7 @@ func printDoctorUsage(w io.Writer) {
 	fprintln(w, "  --config PATH     config file (default ~/.config/sheepdog/config.toml)")
 	fprintln(w, "  --env-file PATH   env file (default ./.env, else ~/.config/sheepdog/.env, as serve)")
 	fprintln(w, "  --no-probe        skip the tool-calling probe (no tokens spent)")
-	fprintln(w, "  --json            the checks as JSON for an agent (fields: docs/commands.md); same exit code")
+	fprintln(w, "  --json            the checks as JSON for an agent (fields: https://github.com/kccarlos/herdr-sheepdog/blob/main/docs/commands.md); same exit code")
 	fprintln(w, "  --report          print a diagnostic bundle for a bug report instead: versions,")
 	fprintln(w, "                    OS, config, doctor, status and the last log lines, with every")
 	fprintln(w, "                    secret, key and token redacted")
@@ -55,6 +57,7 @@ func printDoctorUsage(w io.Writer) {
 
 // runDoctor implements `sheepdog doctor`.
 func runDoctor(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	addUserBinToPath()
 	fs := flag.NewFlagSet("doctor", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	fs.Usage = func() { printDoctorUsage(stderr) }
@@ -82,7 +85,7 @@ func runDoctor(ctx context.Context, args []string, stdout, stderr io.Writer) int
 	var envErr bytes.Buffer
 	if code, ok := loadServeEnvFile(*envFile, &envErr); !ok {
 		if *asJSON { // still one JSON object for the agent
-			return printDoctor(stdout, []onboard.Result{{Name: "env file", Status: onboard.Fail, Detail: strings.TrimSpace(envErr.String()), Fix: "pass an env file that exists, or leave out --env-file"}}, true)
+			return printDoctor(stdout, []onboard.Result{{Name: "env file", Status: onboard.Fail, Detail: strings.TrimSpace(envErr.String()), Fix: "pass an env file that exists, or leave out --env-file"}}, true, true)
 		}
 		_, _ = stderr.Write(envErr.Bytes())
 		return code
@@ -109,7 +112,7 @@ func runDoctor(ctx context.Context, args []string, stdout, stderr io.Writer) int
 		return 0
 	}
 	if err != nil {
-		return printDoctor(stdout, []onboard.Result{{Name: "config", Status: onboard.Fail, Detail: err.Error(), Fix: "fix the file, or move it away and run sheepdog init"}}, *asJSON)
+		return printDoctor(stdout, []onboard.Result{{Name: "config", Status: onboard.Fail, Detail: err.Error(), Fix: "fix the file, or move it away and run sheepdog init"}}, *asJSON, true)
 	}
 	src := cfgPath
 	if _, err := os.Stat(cfgPath); err != nil {
@@ -120,26 +123,51 @@ func runDoctor(ctx context.Context, args []string, stdout, stderr io.Writer) int
 	environment := onboard.Detect(cfg, probe, herdrsheepdog.Panel)
 	svcInstalled, svcPATH := installedServicePATH()
 	results = append(results, onboard.Doctor(ctx, cfg, onboard.DoctorOptions{
-		Endpoints: onboardEndpoints(), Probe: !*noProbe, ConfigPath: cfgPath, EnvPath: envPath,
+		Endpoints: onboardEndpoints(), Probe: !*noProbe, VoiceLive: true, SharedGateway: true, ConfigPath: cfgPath, EnvPath: envPath,
 		Environment: &environment, Home: probe.Home, TailscaleFunnel: onboardTailscaleFunnel(),
 		HerdrAppHomeEnv: os.Getenv("HERDR_APP_HOME"), HCSessionEnv: os.Getenv("HC_SESSION"),
 		ServiceInstalled: svcInstalled, ServicePATH: svcPATH, Linger: onboard.SystemLinger,
 	})...)
+	nameRunningBrain(ctx, cfg, results)
+	results = append(append(results, plans.Check(cfg.DataDir)...), gateway.Check(cfg)...)
 	if r, ok := envLocationCheck(cfg.DataDir, envPath); ok {
 		results = append(results, r)
 	}
-	return printDoctor(stdout, results, *asJSON)
+	return printDoctor(stdout, results, *asJSON, true)
+}
+
+// nameRunningBrain adds the daemon's model to the configured one's check.
+func nameRunningBrain(ctx context.Context, cfg config.Config, results []onboard.Result) {
+	o := (&lifecycle{cfg: cfg}).status(ctx).Orchestrator
+	if o.Source != "daemon" || !o.Enabled || o.Provider == cfg.Brain.Provider && o.Model == cfg.Brain.Model {
+		return
+	}
+	for i := range results {
+		if results[i].Name == "orchestrator" {
+			results[i].Detail += "; running " + o.Provider + "/" + o.Model
+		}
+	}
 }
 
 // printDoctor prints doctor's results, one line each or as one JSON
-// object, and returns the exit code: 1 when any check failed.
-func printDoctor(stdout io.Writer, results []onboard.Result, asJSON bool) int {
+// object, and returns the exit code: 1 when any check failed. With help, a
+// failure adds the link to its troubleshooting heading.
+func printDoctor(stdout io.Writer, results []onboard.Result, asJSON, help bool) int {
+	url := ""
+	if help {
+		url = onboard.HelpURL(results, version)
+	}
 	if asJSON {
-		b, _ := json.MarshalIndent(onboard.Report(results), "", "  ")
+		rep := onboard.Report(results)
+		rep.Help = url
+		b, _ := json.MarshalIndent(rep, "", "  ")
 		fprintln(stdout, string(b))
 	} else {
 		for _, r := range results {
 			fprintln(stdout, r.Line())
+		}
+		if url != "" {
+			fprintln(stdout, "Help: "+url)
 		}
 	}
 	if onboard.Failed(results) {

@@ -3,8 +3,9 @@
 You are an AI coding agent. A person sent you this page because they want
 [Sheepdog](https://github.com/kccarlos/herdr-sheepdog) set up on this computer.
 Sheepdog is a daemon that watches the coding agents running in **herdr** and
-lets the person talk to them by voice: in a browser, in the iPhone app, or on
-a Mac in herdr-app's Sheepdog panel with Sheepdog.app.
+lets the person answer them with a click or talk to them by voice: in a browser,
+in the iPhone app, or on a Mac in herdr-app's Sheepdog panel with Sheepdog.app.
+A voice needs an API key; the rest needs none.
 
 Do the steps below yourself. Talk to the person in their own language. Ask
 only the questions in step 2, and only those step 1 did not answer. Once
@@ -14,16 +15,16 @@ the installed version: prefer that copy.
 **Which version.** Install the release this page belongs to, so the program
 and this page agree. That release, the tag used in step 3, is:
 - the line under the title, on the website's copy
-  (`https://kccarlos.github.io/herdr-sheepdog/docs/agent-setup.md`, rebuilt
+  (`https://sheepdog.top/docs/agent-setup.md`, rebuilt
   from the newest release); or
 - the tag in the address you read this page from,
-  `…/herdr-sheepdog/TAG/docs/agent-setup.md`, for example `v0.1.37`.
+  `…/herdr-sheepdog/TAG/docs/agent-setup.md`, for example `v0.2.26`.
 
 If neither names one (a branch such as `main`), install the latest release.
 (The herdr-tui plugin and the Sheepdog.app cask are not pinned: they install
 the latest release.)
 
-There are two parts. **Part 1** (steps 1-7) sets up voice. **Part 2**, the
+There are two parts. **Part 1** (steps 1-7) sets up Sheepdog, with or without a voice. **Part 2**, the
 factory, is separate: offer it once, after part 1 (see Report), and start it
 only if the person says yes.
 
@@ -112,21 +113,27 @@ Sheepdog follows one.
 | herdr-tui | **path T** | **path S** |
 | herdr-core, no herdr-app | **path S** | **path S** |
 
-**C. Which models?** One line each; let them pick. The default is the
-first, so suggest it unless they want more:
-- **Free quick start** (card `free`, the default): one free Google Gemini key
-  for everything. Good to try; can be slow when busy.
-- **Recommended** (card `recommended`): Gemini voice plus DeepSeek for the
-  thinking. Faster and better, costs a little; a free Gemini key and a paid
-  DeepSeek key.
-- **Claude Opus** (card `opus`): Gemini voice plus Anthropic. Fewest wrong
-  statements, slower, costs much more; a Gemini key and an Anthropic key.
+**C. Do you want to talk to Sheepdog now, and with which models?** One line each;
+let them pick. The default is the first; to try the voice suggest the free trial,
+for daily use the next two equally:
+- **No voice for now** (card `none`, the default): no key. They see their agents
+  and answer them with a click, and can add a voice later.
+- **Free trial** (card `free`): one free Google Gemini key.
+  To try Sheepdog, not for daily or confidential work: Google may use what they
+  send, including their agents' screens, and people may read it.
+- **DeepSeek** (card `recommended`): for daily use. Under $1 per
+  100 questions. Company in China. A paid DeepSeek key and a Gemini key.
+- **Claude Sonnet 5.6** (card `opus`, its older name): for daily use.
+  About $3 per 100 questions. Company in the US. A paid Anthropic key and a
+  Gemini key.
 - **Something else** (GPT-Live voice, OpenRouter, OpenAI, Ollama, Vertex AI):
   they choose it themselves with `sheepdog setup` (step 5).
 
-If unsure, use **Free quick start**: they can switch later.
+Some of these companies may use what they send:
+[the comparison](models.md#starting-points-on-the-setup-page) has the details.
+If unsure, use **No voice for now**: they can switch later.
 
-**D. How do you want to talk?** (one or more)
+**D. Where do you want to use Sheepdog?** (one or more)
 - in a browser: on this computer, or over SSH in the browser of their own computer
 - on an iPhone or iPad (the TestFlight app; the person turns phone access on
   when they pair, step 6)
@@ -147,9 +154,9 @@ Skip if `sheepdog version` worked.
 - **herdr-tui:** `herdr plugin install kccarlos/herdr-sheepdog` (not pinned: it
   installs the latest release; then prefer `sheepdog agent-guide`)
 - **herdr-app or herdr-core (Mac or Linux):** set `TAG` to the tag from
-  "Which version" (`v0.1.37` below is an example):
+  "Which version" (`v0.2.26` below is an example):
   ```sh
-  TAG=v0.1.37
+  TAG=v0.2.26
   curl -fsSL https://raw.githubusercontent.com/kccarlos/herdr-sheepdog/$TAG/scripts/install.sh | SHEEPDOG_VERSION=$TAG SHEEPDOG_NO_SETUP=1 sh
   ```
   With no tag (see "Which version"), use `main` for `$TAG` in the path only and leave
@@ -160,7 +167,7 @@ Skip if `sheepdog version` worked.
   **Check it worked:** a tag that does not exist makes `curl` fetch a 404 page
   and `sh` run it, which exits 0 and installs nothing. Run
   `~/.local/bin/sheepdog version`: it must print the tag's number
-  (`0.1.37` for `v0.1.37`). If it fails or prints another version, stop
+  (`0.2.26` for `v0.2.26`). If it fails or prints another version, stop
   and tell the person (that tag may not exist).
 - **Path M:** also `brew install --cask kccarlos/tap/sheepdog-app`
   (Sheepdog.app: the Mac's microphone, and the place to answer factory
@@ -188,6 +195,7 @@ command per key of the card from question C:
 
 | Card | Keys |
 |---|---|
+| `none` | no key: go to step 6 |
 | `free` | `sheepdog keys set gemini` |
 | `recommended` | `sheepdog keys set gemini`, then `sheepdog keys set deepseek` |
 | `opus` | `sheepdog keys set gemini`, then `sheepdog keys set anthropic` |
@@ -204,19 +212,23 @@ the setup page; over SSH it asks in the terminal) and choose there. Then run
 step 6 without `--card`: it keeps their models.
 
 Do not run `sheepdog keys set` yourself, nor `sheepdog setup` or
-`sheepdog init` without `--non-interactive`: with no terminal for the person they stop and
-save nothing.
+`sheepdog init` without `--non-interactive`. With no terminal for the person,
+`keys set` and `init` stop and save nothing, and so does `setup` over SSH, on
+Linux without a display or with `--terminal`; elsewhere `setup` starts the
+daemon and opens the setup page.
 
 ## Step 6. Set up, then check
 
 Run, with the answers from step 2:
 
 ```sh
-sheepdog setup --non-interactive --card free --herdr hc --service on
+sheepdog setup --non-interactive --card none --herdr hc --service on
 ```
 
-- `--card`: `free`, `recommended` or `opus` (question C). Leave it out to keep
-  the models already saved; with nothing saved yet, it picks `free`.
+- `--card`: `none`, `free`, `recommended` or `opus` (question C). Leave it out to keep
+  the models already saved; with nothing saved and no key yet, it picks `none`.
+  If Sheepdog already runs with a voice, `none` turns that voice off: ask first.
+  To add a voice later: step 5 for the key, then this command with its card.
 - `--herdr`: `hc` for herdr-core and herdr-app, `herdr` for herdr-tui (question A).
 - `--service on`: start at login. On Linux it needs a systemd user session;
   without one (a container, an `su` shell) it says so, installs nothing,
@@ -263,11 +275,11 @@ If they chose the iPhone, when they are ready:
    they press **Show a code** in herdr-app's Sheepdog panel, which first asks
    them to turn phone access on (it opens sheepdog to the network and restarts
    it). Everywhere else (a Linux desktop, SSH, herdr-tui) they run, in their
-   own terminal, `sheepdog setup --non-interactive --phone-access on` (it
-   restarts sheepdog; `sheepdog pair` fails while access is off), then
-   `sheepdog pair`. Give them these commands; never run them. They scan the
-   code in the app. The code works once, for 10 minutes; never print or copy
-   it yourself.
+   own terminal, `sheepdog pair`: while phone access is off they choose a phone
+   (2; Enter is this computer's browser), then it asks whether to turn phone
+   access on, restarts sheepdog on a yes and shows the code. Give them this command;
+   never run it or answer its question. They scan the code in the app (the phone's camera works too: its page has the app's link). The code
+   works once, for 10 minutes; never print or copy it yourself.
 3. Away from home: Tailscale on the computer and the phone, signed in to the
    same account, then pair again.
 
@@ -277,14 +289,17 @@ If they chose the iPhone, when they are ready:
 - **Path L (Linux desktop):** the panel cannot start the voice. Use a browser
   (next) or the iPhone.
 - **A browser on this computer:** `sheepdog open` opens the voice page. They
-  press **Connect**, allow the microphone and say "what's going on?".
+  press **Talk**, allow the microphone and say "what's going on?".
 - **Over SSH:** on *their own* computer they run
   `ssh -N -L 7777:127.0.0.1:7777 user@server` (their own user and server) and open
   `http://127.0.0.1:7777/voice` there. (Use the daemon's port if it is not 7777:
   `sheepdog status --json` shows its URL.)
 - **iPhone:** tap the orb.
 - **No agents yet:** `sheepdog demo` starts three scripted agents and opens
-  a page; Ctrl-C ends it.
+  a page, with or without a key; Ctrl-C ends it.
+
+With card `none` there is nothing to say yet: they open the same page or app, and
+click the answer when an agent's question shows there.
 
 Things to say: "what's going on?", "why did the tests fail?", "tell me when
 it is done".
@@ -294,14 +309,16 @@ it is done".
 End with a short summary: what you installed, what they chose, the doctor
 checks that are still not `ok` and why that is fine (or what they still need
 to do), and where to look next:
-[troubleshooting](https://kccarlos.github.io/herdr-sheepdog/docs/troubleshooting/).
+[troubleshooting](https://sheepdog.top/docs/troubleshooting/).
+If they ask who does what or who approves, answer from
+[How it works](https://sheepdog.top/docs/how-it-works/).
 
 If they chose the iPhone or iPad and this computer is a Mac with Apple silicon
 and macOS 14 or later, tell them about **Show screen**: the app can show and
 control this Mac's screen once they turn on Screen Sharing (System Settings,
 General, Sharing, Screen Sharing). They turn it on themselves; do not change
 the Mac's sharing settings. Details:
-[Show screen](https://kccarlos.github.io/herdr-sheepdog/docs/show-screen/).
+[Show screen](https://sheepdog.top/docs/show-screen/).
 
 Then offer the factory once: if they work in a git repository with a GitHub
 remote, say that it (Part 2) can build work there unattended and ask whether
@@ -322,7 +339,7 @@ Run `sheepdog factory --skill` and follow it. In short: check the folder
 with `sheepdog factory doctor --json` in the repository (the same fields as
 above; do only the fixes the person agrees to), ask the person for the goal in one sentence, and start
 it with `sheepdog factory start`. Details:
-[factory](https://kccarlos.github.io/herdr-sheepdog/docs/factory/).
+[factory](https://sheepdog.top/docs/factory/).
 
 On path M, the panel's Welcome has **Build something**, **Set up with an
 agent**: it opens an agent in a new space with this same skill.
@@ -335,7 +352,9 @@ is answered only by the person, never by you and never from a terminal:
   in a browser paired with a code from Sheepdog.app's **Pair browser…**;
 - on an iPhone or iPad: the question card in the app;
 - anywhere, by live voice: while a voice session is live, Sheepdog reads
-  open questions and the person says the option.
+  open questions and the person says the option (or, for an ordinary question
+  such as starting the plan and with an orchestrator other than Gemini, an OK
+  in their own words).
 
 On Linux with no phone, that means live voice: over SSH, the voice page
 through the tunnel of step 7. They can watch `/factory` through the same

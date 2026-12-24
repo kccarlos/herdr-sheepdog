@@ -1,6 +1,5 @@
-// Pure helpers of the setup page's starting-point cards and summary bar
-// (no DOM): `make test-web`. A card only pre-fills the voice and
-// orchestrator radios; nothing is saved until Save.
+// Pure helpers of the setup page's four choices and summary bar (no DOM):
+// `make test-web`. Nothing is saved until Start or Save.
 
 // The cards, the cost lines and the summary template come from the daemon
 // (/api/setup/state, start; internal/onboard/start.go), the same table the
@@ -11,38 +10,35 @@
 // Custom (and unknown ids).
 export function cardRadios(info, id) {
   const c = info.cards.find((x) => x.id === id);
-  return c && c.voice ? { voice: c.voice, orch: c.orch } : null;
+  return c && c.voice ? { voice: c.voice, orch: c.orch, ...(c.model && { model: c.model }) } : null;
 }
 
 // cardFor is the card matching a voice and orchestrator choice, or
-// 'custom'. The models inside a choice do not matter: they stay editable.
-export function cardFor(info, voice, orch) {
-  const c = info.cards.find((x) => x.voice && x.voice === voice && x.orch === orch);
+// 'custom'. The models inside a choice stay editable, but a card about one
+// model does not match another orchModel.
+export function cardFor(info, voice, orch, orchModel) {
+  if (voice === 'none') return 'none';
+  const c = info.cards.find((x) => x.voice && x.voice === voice && x.orch === orch
+    && (!x.model || !orchModel || x.model === orchModel));
   return c ? c.id : 'custom';
 }
 
-// initialChoice is what the page selects on load: with nothing saved
-// (the voice has no credentials) the Recommended card, else the saved
-// voice and orchestrator, and the card that matches them.
-export function initialChoice(state, savedVoice, savedOrch) {
-  const info = state.start;
-  const hasDeepSeek = ((state && state.presets) || []).some((p) => p.id === 'deepseek');
-  const fresh = !!(state && state.voice && state.voice.setup_needed);
-  if (fresh && hasDeepSeek) return { card: 'recommended', voice: 'gemini', orch: 'deepseek' };
-  return { card: cardFor(info, savedVoice, savedOrch), voice: savedVoice, orch: savedOrch };
+// initialChoice is what the page selects on load: the saved voice and
+// orchestrator and the card that matches them. The voice is 'none' when it is
+// off and on a new install (voiceChoice).
+export function initialChoice(info, savedVoice, savedOrch, savedModel) {
+  return { card: cardFor(info, savedVoice, savedOrch, savedModel), voice: savedVoice, orch: savedOrch };
 }
 
-// nextCard is the card index an arrow key moves to (wrapping), or -1 for
-// other keys. Home and End jump to the ends.
-export function nextCard(key, index, count) {
-  if (count < 1) return -1;
-  switch (key) {
-    case 'ArrowRight': case 'ArrowDown': return (index + 1) % count;
-    case 'ArrowLeft': case 'ArrowUp': return (index - 1 + count) % count;
-    case 'Home': return 0;
-    case 'End': return count - 1;
-    default: return -1;
-  }
+// dataUse says what the companies may do with your words: the line of the
+// choice with this orchestrator, without its part about a Gemini voice when
+// the voice is another one. The terminal says the same (onboard.DataUse).
+export function dataUse(info, voice, orch) {
+  if (voice === 'none') return '';
+  const use = (id) => info.cards.find((c) => c.id === id).use;
+  if (orch === 'gemini') return use('free');
+  const line = use(orch === 'deepseek' ? 'recommended' : 'opus');
+  return voice === 'gemini' ? line : line.replace(use('opus'), '').trim();
 }
 
 // voiceCost is the voice's cost line.
@@ -66,6 +62,7 @@ export function orchCost(info, preset, model) {
 // summary is the bar's text. f: voice, voiceModel, preset (the preset
 // object or null), orchModel, otherName (the typed name for Other URL).
 export function summary(info, f) {
+  if (f.voice === 'none') return '';
   const p = f.preset;
   const provider = p && p.kind === 'other' ? (f.otherName || info.other_fallback) : (p ? p.label : 'Gemini');
   const vals = {
@@ -76,5 +73,7 @@ export function summary(info, f) {
     voice_cost: voiceCost(info, f.voice),
     orch_cost: orchCost(info, p, f.orchModel),
   };
-  return info.template.replace(/\{(\w+)\}/g, (_, k) => vals[k]);
+  // The same cost for both is said once.
+  const template = vals.orch_cost === vals.voice_cost ? info.template.replace(' · {orch_cost}', '') : info.template;
+  return template.replace(/\{(\w+)\}/g, (_, k) => vals[k]);
 }

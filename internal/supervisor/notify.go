@@ -41,8 +41,8 @@ func (s *Supervisor) notify(a announcement, kept []state.Promise, text string) {
 	case a.pending != "":
 		n.Kind = push.KindApproval
 		n.PendingID = a.pending
-		if p, _, ok := s.questionByID(a.pending); ok {
-			n.Options = s.pushOptions(p.Options)
+		if p, _, ok := s.questionByID(a.pending); ok && !p.Unread { // no buttons for what nobody can read
+			n.Options = s.pushOptions(p)
 		}
 	case a.event == brain.PromiseEventBlocked:
 		n.Kind = push.KindBlocked
@@ -52,11 +52,11 @@ func (s *Supervisor) notify(a announcement, kept []state.Promise, text string) {
 	s.cfg.Notifier.Notify(n)
 }
 
-func (s *Supervisor) pushOptions(opts []state.Option) []push.Option {
-	out := make([]push.Option, 0, len(opts))
-	for i, o := range opts {
+func (s *Supervisor) pushOptions(p state.PendingAction) []push.Option {
+	out := make([]push.Option, 0, len(p.Options))
+	for i, o := range p.Options {
 		if !o.Meta {
-			out = append(out, push.Option{Index: i + 1, Label: s.cfg.Redactor.String(o.Label)})
+			out = append(out, push.Option{Index: p.Num(i), Label: s.cfg.Redactor.String(o.Label)})
 		}
 	}
 	return out

@@ -27,10 +27,10 @@ agent working in this repository), **maintainer** (cuts releases),
 
 | Page | Reader | Kind | Status |
 |---|---|---|---|
-| [architecture.md](reference/architecture.md) | contributor, agent | code map of the daemon | partly stale |
-| [app-architecture.md](reference/app-architecture.md) | contributor, agent | the iPhone, iPad and Mac app | current |
+| [architecture.md](reference/architecture.md) | contributor, agent | code map of the daemon: layers, request flow, packages, contracts, smallest tests | current; package names checked by a test |
+| [app-architecture.md](reference/app-architecture.md) | contributor, agent | the iPhone, iPad and Mac app: where things are, and the rules and quirks the code does not show | current |
 | [roles.md](reference/roles.md) | contributor, agent | behaviour contract for the voice, the orchestrator and the workers | current |
-| [glossary.md](reference/glossary.md) | everyone | the words docs and code use | partly stale |
+| [glossary.md](reference/glossary.md) | everyone | the words docs and code use | current |
 | [ws-contract.md](reference/ws-contract.md) | contributor, agent | WebSocket and HTTP API contract, checked by a test | current |
 | [term-contract.md](reference/term-contract.md) | contributor, agent | `/term` socket contract, checked by a test | current |
 | [push.md](reference/push.md) | contributor, maintainer | phone notifications and the push relay | current |
@@ -55,7 +55,7 @@ Vendor notes, each recorded against one version of someone else's API:
 
 | Page | Reader | Kind | Status |
 |---|---|---|---|
-| [development.md](guides/development.md) | contributor, agent | developer commands, daemon flags, how it behaves | current |
+| [development.md](guides/development.md) | contributor, agent | developer commands, daemon flags, protocol goldens, known limits | current |
 | [platform-check.md](guides/platform-check.md) | contributor, agent | the platforms to check on every change, and how | current |
 | [testing.md](guides/testing.md) | contributor, agent | running the Go, web, panel and app tests | current |
 | [ci.md](guides/ci.md) | contributor, maintainer | the CI workflows and their rules | current |
@@ -64,6 +64,8 @@ Vendor notes, each recorded against one version of someone else's API:
 | [xcode-cloud.md](guides/xcode-cloud.md) | maintainer | TestFlight builds on `ios-v*` tags | current |
 | [testflight-metadata.md](guides/testflight-metadata.md) | maintainer | TestFlight test information (draft) | draft |
 | [app-store-review.md](guides/app-store-review.md) | maintainer | App Store review audit and form drafts (audited 2026-10-25) | partly stale |
+| [gateway-opening.md](guides/gateway-opening.md) | maintainer | opening the shared gateway for the AI personal assistants, step by step | opened with v0.2.26 |
+| [gateway-emergency.md](guides/gateway-emergency.md) | maintainer | shutting the shared gateway in one minute | not tried yet |
 | [site.md](guides/site.md) | contributor, maintainer | building and deploying the website | current |
 | [e2e.md](guides/e2e.md) | agent, contributor | the private end-to-end environment | current |
 | [e2e/checklists/panel.md](guides/e2e/checklists/panel.md) | agent | panel acceptance checklist | current |
@@ -75,7 +77,8 @@ Vendor notes, each recorded against one version of someone else's API:
 
 One decision per record, numbered in the order the decisions were made.
 A record is not rewritten when the code moves on; a later record supersedes
-it. Status is one of Proposed, Accepted, Implemented or Superseded by NNNN.
+it. Status is one of Proposed, Accepted, Implemented, Decided against or
+Superseded by NNNN.
 
 | Record | Decision | Status |
 |---|---|---|
@@ -97,6 +100,11 @@ it. Status is one of Proposed, Accepted, Implemented or Superseded by NNNN.
 | [0016](design/0016-factory-ui.md) | the factory screens and Settings in the app | Implemented |
 | [0017](design/0017-task-graph.md) | the task graph | Implemented |
 | [0018](design/0018-herdr-app.md) | sheepdog in herdr-app | Implemented |
+| [0019](design/0019-connect-assistants.md) | connect the assistants people already have (MCP) | Implemented |
+| [0020](design/0020-setup-page.md) | the setup page: one question, then four rows | Implemented (PRs 1 to 3) |
+| [0021](design/0021-waiting-banner.md) | the banner that appears when an agent waits | Implemented, except the Watch and CarPlay view |
+| [0022](design/0022-ios-factory-pages.md) | the factory pages in the app, drawn again | Implemented |
+| [0023](design/0023-pairing-page.md) | pairing does not go through a page on sheepdog.top | Decided against |
 
 The [design canvas](design/canvas/README.md) is a read-only export of the
 boards the app and panel designs are drawn on, with the

@@ -30,6 +30,7 @@ import (
 
 	"github.com/kccarlos/herdr-sheepdog/internal/factory/flow"
 	"github.com/kccarlos/herdr-sheepdog/internal/hc"
+	"github.com/kccarlos/herdr-sheepdog/internal/herdr"
 )
 
 // CodedError wraps an executor error with its section 8 failure class.
@@ -288,12 +289,22 @@ func childMap(parent map[string]any, key string) (map[string]any, bool) {
 	return m, ok
 }
 
-// SendRun pastes text into terminal id and submits it.
+// SendRun pastes text into terminal id and submits it, unless its screen shows
+// an open menu or, when herdr-core has no status for it, no input line.
 func SendRun(ctx context.Context, client *hc.Client, id, text string) error {
 	if client == nil || id == "" {
 		return Fail(flow.ClassSettled, errors.New("world: SendRun requires hc client and terminal id"))
 	}
-	_, err := client.Send(ctx, id, text, false)
+	t, err := client.Get(ctx, id)
+	if err != nil {
+		return hcFail(err)
+	}
+	rd, err := client.Read(ctx, id, 0)
+	screen := ansiRe.ReplaceAllString(strings.ReplaceAll(rd.Text, "\r\n", "\n"), "")
+	if _, menu := herdr.OpenMenu(screen); menu || herdr.BoxAsks(screen) || t.Status == nil && (err != nil || !herdr.TakesText(screen)) {
+		return Fail(flow.ClassTransient, fmt.Errorf("world: %s is not at its input line; answer it in its terminal", id))
+	}
+	_, err = client.Send(ctx, id, text, false)
 	return hcFail(err)
 }
 
@@ -472,7 +483,7 @@ func screenClassify(cli, text string) (string, string) {
 	for _, r := range [][4]string{
 		{"claude", flow.ScreenSignedOut, "not logged in · please run /login*|invalid api key · please run /login*|not logged in|please run /login", ""},
 		{"claude", flow.ScreenLimit, "you've hit your limit*|claude ai usage limit reached*", ""},
-		{"claude", flow.ScreenTrust, "quick safety check: is this a project*|is this a project you created or one you trust?*", "yes, i trust this folder|1. yes, i trust this folder"},
+		{"claude", flow.ScreenTrust, "quick safety check: is this a project*|is this a project you created or one you trust?*|trust this folder?*", "yes, i trust this folder|1. yes, i trust this folder"},
 		{"claude", flow.ScreenConfirm, "warning: claude code running in bypass permissions mode*|bypass permissions mode*", "1. no, exit|no, exit"},
 		{CodexCLI, flow.ScreenSignedOut, "sign in with chatgpt*|not logged in", ""},
 		{CodexCLI, flow.ScreenLimit, "you've hit your usage limit*|you've hit your limit*|you exceeded your current quota*", ""},
@@ -762,7 +773,17 @@ func ActRun(ctx context.Context, client *hc.Client, rec flow.RunRecord, act, msg
 	switch act {
 	case flow.RunActKeys:
 		if keys := flow.ScreenKeys(rec.CLI, rec.Screen); len(keys) > 0 {
-			_, err = client.Keys(ctx, rec.Address, keys...)
+			// Only while the dialog the keys answer is still on the screen.
+			rd, rerr := client.Read(ctx, rec.Address, 200)
+			if rerr != nil {
+				return rerr
+			}
+			clean := ansiRe.ReplaceAllString(strings.ReplaceAll(rd.Text, "\r\n", "\n"), "")
+			if cls, _ := screenClassify(rec.CLI, clean); cls == rec.Screen {
+				_, err = client.Keys(ctx, rec.Address, keys...)
+			} else if strings.TrimSpace(clean) == "" || agyTrustDrawing(clean) {
+				err = errors.New("world: the start dialog is still being drawn") // retried
+			}
 		}
 	case flow.RunActSend, flow.RunActSendHeld:
 		if msg != "" {

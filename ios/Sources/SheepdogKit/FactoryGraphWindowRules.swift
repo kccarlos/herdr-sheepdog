@@ -26,8 +26,8 @@ public struct FactoryGraphWindowContent: Equatable, Sendable {
     public let notice: String?
 
     public init(tasks: [FactoryTask], filter: FactoryGraphFilter, asks: [PendingAction] = [], held: String? = nil,
-                unreachableComputer: String? = nil) {
-        let graph = FactoryGraph.canDraw(tasks) ? FactoryGraph(tasks: tasks, filter: filter, asks: asks, held: held) : nil
+                unreachableComputer: String? = nil, paused: Bool = false) {
+        let graph = FactoryGraph.canDraw(tasks) ? FactoryGraph(tasks: tasks, filter: filter, asks: asks, held: held, paused: paused) : nil
         let words: String? = switch graph?.message {
         case _ where graph == nil: "Nothing to draw yet. The graph needs two tasks."
         case .everyTaskDone: "Every task is done."

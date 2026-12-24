@@ -11,9 +11,10 @@ import (
 
 // The /ws protocol handshake (dev/reference/ws-contract.md "Protocol version and
 // handshake"). Every client sends client-ready as its first frame and the
-// daemon answers bot-ready. A client whose first frame is anything else,
-// or that sends nothing for Deps.HandshakeTimeout, predates the handshake:
-// it is refused like a client below the minimum protocol.
+// daemon answers bot-ready. A client whose first frame is anything else
+// predates the handshake: it is refused like a client below the minimum
+// protocol. One that sends nothing for Deps.HandshakeTimeout may be a
+// current app that was suspended: it is closed, and connects again.
 
 // unreadyProtocol is the protocol a client that skipped client-ready is
 // refused as: older than every protocol the daemon serves.
@@ -69,6 +70,9 @@ func (s *Server) features() []string {
 	if s.term.available() {
 		f = append(f, wsproto.FeatureTerm)
 	}
+	if s.deps.Plans != nil {
+		f = append(f, wsproto.FeaturePlans)
+	}
 	return append(f, wsproto.FeatureFeedback)
 }
 
@@ -107,7 +111,14 @@ func (c *client) readyOrRefuse(why string) bool {
 	if closed {
 		return false
 	}
-	ok := c.checkProtocol(unreadyProtocol)
+	ok := false
+	if why == "timeout" {
+		// Not too old, as far as anyone knows: no such words, and a close
+		// after which the apps and the page connect again by themselves.
+		c.closeAfterFlush(websocket.StatusTryAgainLater, "no client-ready in time: connect again")
+	} else {
+		ok = c.checkProtocol(unreadyProtocol)
+	}
 	c.h.s.log.Log(logSource, "web.client.hello", "", map[string]any{
 		"client_id": c.id, "protocol": unreadyProtocol, "client": nil, "why": why, "accepted": ok,
 	})
@@ -176,8 +187,8 @@ func (c *client) checkProtocol(protocol int) bool {
 		return true
 	}
 	c.enqueue(controlFrame(wsproto.Error(fmt.Sprintf(
-		"This app speaks /ws protocol %d; the daemon (version %s) needs protocol %d or newer. Update the app.",
-		protocol, c.h.s.deps.Version, min))))
+		"This app is too old for the Sheepdog on your computer (version %s). Update the app.",
+		c.h.s.deps.Version))))
 	c.enqueue(controlFrame(c.h.closedStatus(wsproto.ReasonProtocolTooOld)))
 	c.closeAfterFlush(websocket.StatusCode(wsproto.CloseProtocolUnsupported),
 		fmt.Sprintf("update the app: /ws protocol %d < %d", protocol, min))

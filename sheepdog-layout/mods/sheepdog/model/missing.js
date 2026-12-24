@@ -8,7 +8,7 @@ import { pathExists, sheepdogPaths } from "./host-app.js";
 import { setupChoice } from "./welcome.js";
 
 // The prompt of README.md: the website's guide, rebuilt from each release.
-export const SETUP_PROMPT = "Set up Sheepdog on this computer for me: https://kccarlos.github.io/herdr-sheepdog/docs/agent-setup.md";
+export const SETUP_PROMPT = "Set up Sheepdog on this computer for me: https://sheepdog.top/docs/agent-setup.md";
 // The agents the factory can use too, as internal/factory/setup_agents.go has
 // them. `installer` is the maker's own published one-line install, where we
 // vouch for one; the others get their page.

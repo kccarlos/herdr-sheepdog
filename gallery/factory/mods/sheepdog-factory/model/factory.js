@@ -101,6 +101,13 @@ export function boardDue(data, id, app, now) {
   return age >= 15000 || (data.app !== app && age > 2000);
 }
 
+// The line under "no tasks yet". A project from a plan (head.plan) already has the owner's start.
+export function emptyNote(head) {
+  if (head.state !== "running") return "The coordinator has not planned this project yet.";
+  if (head.blocked) return "Nothing can start until this is solved.";
+  return head.plan ? "The coordinator plans from your plan. You do not need to say start." : "The coordinator plans when you say start.";
+}
+
 // `sheepdog factory …` arguments: start the folder with `goal` (Resume passes
 // the stored goal, unchanged), or stop it. Null when the project has no folder
 // or the goal is empty.

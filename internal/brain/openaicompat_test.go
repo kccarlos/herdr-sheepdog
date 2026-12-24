@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"google.golang.org/genai"
@@ -309,7 +310,7 @@ func TestOpenAICompatResponseParsing(t *testing.T) {
 
 // HTTP errors: a 402 (insufficient balance) and a 5xx surface the
 // API's message verbatim as an *APIError; a 429 is that plus
-// ErrAllKeysRateLimited (one key, nothing to rotate to) and a
+// ErrRateLimited and a
 // brain.rate_limited event with the Retry-After.
 func TestOpenAICompatErrors(t *testing.T) {
 	srv := newCompatServer(t,
@@ -326,17 +327,17 @@ func TestOpenAICompatErrors(t *testing.T) {
 	}
 	var api *APIError
 	err := gen()
-	if !errors.As(err, &api) || api.Status != 402 || api.Message != "Insufficient Balance" || err.Error() != "deepseek: HTTP 402: Insufficient Balance" || errors.Is(err, ErrAllKeysRateLimited) {
+	if !errors.As(err, &api) || api.Status != 402 || api.Message != "Insufficient Balance" || err.Error() != "deepseek: HTTP 402: Insufficient Balance" || errors.Is(err, ErrRateLimited) {
 		t.Errorf("402 = %v", err)
 	}
 	if err := gen(); !errors.As(err, &api) || api.Status != 503 || api.Message != "<html>Server Overloaded</html>" {
 		t.Errorf("503 = %v", err)
 	}
 	err = gen()
-	if !errors.Is(err, ErrAllKeysRateLimited) || !errors.As(err, &api) || api.Status != 429 || api.RetryAfter != 12*time.Second || !strings.Contains(err.Error(), "Rate limit reached") {
+	if !errors.Is(err, ErrRateLimited) || !errors.As(err, &api) || api.Status != 429 || api.RetryAfter != 12*time.Second || !strings.Contains(err.Error(), "Rate limit reached") {
 		t.Errorf("429 = %v", err)
 	}
-	if rl := log.ofType("brain.rate_limited"); len(rl) != 1 || payload(rl[0])["retry_after_ms"] != int64(12000) || payload(rl[0])["keys"] != 1 || payload(rl[0])["provider"] != "deepseek" || payload(rl[0])["model"] != "deepseek-flash" {
+	if rl := log.ofType("brain.rate_limited"); len(rl) != 1 || payload(rl[0])["retry_after_ms"] != int64(12000) || payload(rl[0])["provider"] != "deepseek" || payload(rl[0])["model"] != "deepseek-flash" {
 		t.Errorf("brain.rate_limited = %v", rl)
 	}
 	if err := gen(); !errors.As(err, &api) || api.Status != 400 || !strings.Contains(err.Error(), "reasoning_content") {
@@ -573,7 +574,9 @@ func TestBrainOverOpenAICompatErrors(t *testing.T) {
 // flips provider and model together (marker and event carry both), a
 // switch mid-turn keeps the turn on the provider it started with, and
 // the per-provider catalogs are independent.
-func TestSetModelProvider(t *testing.T) {
+func TestSetModelProvider(t *testing.T) { synctest.Test(t, testSetModelProvider) }
+
+func testSetModelProvider(t *testing.T) {
 	m1, m2 := braintest.NewModel(), braintest.NewModel()
 	m1.Models, m2.Models = braintest.Catalog(), braintest.Catalog2()
 	h := newHarness(t, m1, nil)
@@ -631,10 +634,7 @@ func TestSetModelProvider(t *testing.T) {
 		rep, _ := h.ask("q1", "auth")
 		done <- rep
 	}()
-	deadline := time.Now().Add(2 * time.Second)
-	for len(m2.Calls()) == 0 && time.Now().Before(deadline) {
-		time.Sleep(time.Millisecond)
-	}
+	synctest.Wait()
 	if err := h.brain.SetModel("gemini", "gemini-3.8-flash", "debug"); err != nil {
 		t.Fatal(err)
 	}

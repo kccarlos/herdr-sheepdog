@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -234,16 +235,41 @@ type Check struct {
 	Status string `json:"status"` // ok | warn | fail | skip
 	Detail string `json:"detail"`
 	Fix    string `json:"fix,omitempty"`
+	// Problem is why a key failed; ValidateKey sets it on every failure.
+	Problem KeyProblem `json:"problem,omitempty"`
 }
 
 // CheckOf is r as a Check.
 func CheckOf(r Result) Check {
-	return Check{Name: r.Name, Status: strings.ToLower(r.Status.String()), Detail: r.Detail, Fix: r.Fix}
+	return Check{Name: r.Name, Status: strings.ToLower(r.Status.String()), Detail: r.Detail, Fix: r.Fix, Problem: r.Problem}
+}
+
+// compatCheck is CheckCompat's results as one check of the key: a used-up
+// balance fails it, a balance that cannot be read is a warning.
+func compatCheck(rs []Result) Check {
+	c := CheckOf(rs[0])
+	if len(rs) == 1 || rs[1].Status == OK {
+		return c
+	}
+	b := CheckOf(rs[1])
+	b.Name = c.Name
+	if b.Status == "warn" {
+		b.Detail = c.Detail + ", but " + b.Detail
+	}
+	return b
 }
 
 // ValidateKey checks one key live (no key in any result). cfg is what is
 // saved today, presets the preset list.
 func ValidateKey(ctx context.Context, ep Endpoints, cfg config.Config, presets []Preset, req ValidateRequest) Check {
+	c := validateKey(ctx, ep, cfg, presets, req)
+	if c.Status == "fail" && c.Problem == "" {
+		c.Problem = KeyOther
+	}
+	return c
+}
+
+func validateKey(ctx context.Context, ep Endpoints, cfg config.Config, presets []Preset, req ValidateRequest) Check {
 	key := strings.TrimSpace(req.Key)
 	switch req.Kind {
 	case "gemini":
@@ -259,7 +285,11 @@ func ValidateKey(ctx context.Context, ep Endpoints, cfg config.Config, presets [
 		return CheckOf(CheckOpenAIVoiceKey(ctx, ep, key))
 	case "deepseek":
 		off := false
-		return CheckOf(CheckCompat(ctx, ep, Compat{Name: brain.ProviderDeepSeek, BaseURL: config.DefaultDeepSeekBaseURL, APIKey: key, KeyEnv: "DEEPSEEK_API_KEY", Thinking: &off}, false)[0])
+		c := compatCheck(CheckCompat(ctx, ep, Compat{Name: brain.ProviderDeepSeek, BaseURL: config.DefaultDeepSeekBaseURL, APIKey: key, KeyEnv: "DEEPSEEK_API_KEY", Thinking: &off}, false))
+		if c.Status == "fail" && strings.Contains(c.Detail, "rejected the key") {
+			c.Fix = "check that you copied the whole key, or create a new one at " + brain.ServiceOf(brain.ProviderDeepSeek).Console
+		}
+		return c
 	case "anthropic":
 		c := CheckOf(CheckAnthropicKey(ctx, AnthropicEndpoints(ep, cfg), key))
 		if c.Status == "fail" && strings.Contains(c.Detail, "rejected the key") {
@@ -272,7 +302,11 @@ func ValidateKey(ctx context.Context, ep Endpoints, cfg config.Config, presets [
 		if c.BaseURL == "" {
 			return Check{Name: name + " key", Status: "fail", Detail: "no base URL", Fix: "give the API root, e.g. https://openrouter.ai/api/v1"}
 		}
-		return CheckOf(CheckCompat(ctx, ep, Compat{Name: name, BaseURL: c.BaseURL, APIKey: key, KeyEnv: CompatKeyEnv(cfg, name, false), NoKey: c.KeyOptional()}, false)[0])
+		model := ""
+		if saved, ok := cfg.Brain.CompatProvider(name); ok {
+			model = ModelInUse(cfg, saved)
+		}
+		return compatCheck(CheckCompat(ctx, ep, Compat{Name: name, BaseURL: c.BaseURL, APIKey: key, KeyEnv: CompatKeyEnv(cfg, name, false), NoKey: c.KeyOptional(), Model: model}, false))
 	case "vertex":
 		project := strings.TrimSpace(req.Project)
 		if key == "" {
@@ -319,6 +353,7 @@ type ModelsResponse struct {
 	Suggested string      `json:"suggested,omitempty"`
 	Error     string      `json:"error,omitempty"`
 	Fix       string      `json:"fix,omitempty"`
+	Note      string      `json:"note,omitempty"`
 }
 
 // FindModels lists the models of the compat endpoint req names, with the
@@ -385,6 +420,15 @@ func FindModels(ctx context.Context, client *http.Client, presets []Preset, req 
 		}
 	}
 	resp.Suggested = SuggestModel(preset, list)
+	if preset.ID == "openrouter" {
+		if d, err := readOpenRouterKey(ctx, Endpoints{HTTP: client}, base, key); err == nil && d.IsFreeTier {
+			resp.Suggested = ""
+			if slices.ContainsFunc(list, func(m ModelEntry) bool { return m.ID == openRouterFreeModel }) {
+				resp.Suggested = openRouterFreeModel
+			}
+			resp.Note = "This account has no bought credit: paid models need credit. " + openRouterFreeModel + " is free (its provider may keep what you send)."
+		}
+	}
 	return resp
 }
 
@@ -403,7 +447,8 @@ func localNoModelsFix(id string) string {
 type ModelsInput struct {
 	GeminiKey string `json:"gemini_key"`
 	// Voice is gemini (default: Gemini Live on AI Studio), vertex (Gemini
-	// Live on Vertex AI) or openai (GPT-Live).
+	// Live on Vertex AI), openai (GPT-Live) or none, which saves only that:
+	// every other field is ignored and what is saved stays.
 	Voice     string `json:"voice"`
 	OpenAIKey string `json:"openai_key"`
 	// VoiceModel and VoiceName are the chosen voice's Live model and
@@ -449,6 +494,8 @@ type ModelsInput struct {
 // voice, the brain provider and model, and the entries a save writes.
 type ModelsChoice struct {
 	Voice string
+	// VoiceOn: the voice was off, so the save turns it on.
+	VoiceOn bool
 	// Orch is the orchestrator id as asked (a preset id, or compat).
 	Orch     string
 	VoiceSel VoiceSel
@@ -463,13 +510,29 @@ type ModelsChoice struct {
 	VertexProject, VertexLocation string
 }
 
+// SavedModel is the model cfg runs on provider: the picked one, the saved
+// entry's own, or the provider's default ("" for none).
+func SavedModel(cfg config.Config, provider string) string {
+	if cfg.Brain.Provider == provider && cfg.Brain.Model != "" {
+		return cfg.Brain.Model
+	}
+	if c, ok := cfg.Brain.CompatProvider(provider); ok {
+		return c.Model
+	}
+	return config.DefaultModelFor(provider)
+}
+
 // ResolveModels turns in into a ModelsChoice; msg is a plain reason when
 // the choice is refused (nothing is read or written).
 func ResolveModels(cfg config.Config, presets []Preset, in ModelsInput) (c ModelsChoice, msg string) {
 	c.Voice = OrDefault(in.Voice, VoiceGemini)
+	if c.Voice == VoiceNone {
+		return c, ""
+	}
+	c.VoiceOn = !cfg.Voice.Enabled
 	c.Orch = OrDefault(in.Orchestrator, brain.ProviderGemini)
 	if c.Voice != VoiceGemini && c.Voice != VoiceVertex && c.Voice != VoiceOpenAI {
-		return c, "voice must be gemini, vertex or openai"
+		return c, "voice must be none, gemini, vertex or openai"
 	}
 	vs, msg := ChooseVoice(cfg, c.Voice, in.VoiceModel, in.VoiceName)
 	if msg != "" {
@@ -490,9 +553,9 @@ func ResolveModels(cfg config.Config, presets []Preset, in ModelsInput) (c Model
 	case brain.ProviderGemini:
 		c.Model = strings.TrimSpace(in.GeminiModel)
 	case brain.ProviderVertex:
-		c.Model = OrDefault(in.Vertex.Model, brain.DefaultModel)
+		c.Model = OrDefault(in.Vertex.Model, brain.DefaultVertexModel)
 	case brain.ProviderDeepSeek:
-		c.Model = brain.DefaultDeepSeekModel
+		c.Model = SavedModel(cfg, c.Orch) // no field for it: a hand-set model stays
 	case brain.ProviderAnthropic:
 		c.Model = OrDefault(in.AnthropicModel, brain.DefaultAnthropicModel)
 		if !ValidModelName(c.Model) {
@@ -531,6 +594,16 @@ func SaveModels(configPath, envPath string, saved map[string]string, c ModelsCho
 	if set == nil {
 		set = map[string]string{}
 	}
+	if c.Voice == VoiceNone {
+		// Nothing else changes: the keys and models saved are there for later.
+		if err := EditEnvFile(envPath, map[string]string{"SHEEPDOG_VOICE_ENABLED": "false"}, nil); err != nil {
+			return nil, fmt.Errorf("cannot write %s: %w", envPath, err)
+		}
+		return []string{"SHEEPDOG_VOICE_ENABLED"}, nil
+	}
+	if c.VoiceOn {
+		set["SHEEPDOG_VOICE_ENABLED"] = "true"
+	}
 	if c.Compat != nil {
 		if err := UpsertCompat(configPath, *c.Compat); err != nil {
 			return nil, fmt.Errorf("cannot add the provider to %s: %w", configPath, err)
@@ -563,7 +636,11 @@ func SaveModels(configPath, envPath string, saved map[string]string, c ModelsCho
 		set[c.VoiceSel.VoiceEnv] = c.VoiceSel.Voice
 	}
 	set["SHEEPDOG_BRAIN_PROVIDER"] = c.Provider
-	if c.Model != "" {
+	if c.Model != "" && c.Model == config.DefaultModelFor(c.Provider) && !config.FileSetsBrainModel(configPath) {
+		// The default is not a pick: saved, it would hold this person on
+		// today's default after the next one.
+		del = append(del, "SHEEPDOG_BRAIN_MODEL")
+	} else if c.Model != "" {
 		set["SHEEPDOG_BRAIN_MODEL"] = c.Model
 	} else if p := saved["SHEEPDOG_BRAIN_PROVIDER"]; p != "" && p != c.Provider {
 		// Back to Gemini from another provider: that provider's model

@@ -3,7 +3,7 @@ import XCTest
 /// A Mac screen that does not connect (design PR 10, board 7 b), with no
 /// daemon and no Mac: the debug hook connects to a closed loopback port, so
 /// nothing ever reaches a real Mac's Screen Sharing.
-final class ScreenErrorsUITests: XCTestCase {
+final class ScreenErrorsUITests: UITestCase {
     /// Port 9 (discard) is closed on the test Mac: a refusal, as when Screen Sharing is off.
     private func launchAgainstAClosedPort(_ arguments: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()

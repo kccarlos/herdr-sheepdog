@@ -10,9 +10,13 @@ sheepdog is a border collie wearing a headset. It sits between you and your floc
 - **Warm, not corporate.** Cream and charcoal, rounded shapes, a sticker outline. Not slate-blue dashboards, not neon "AI" gradients.
 - **The headset is the accent.** Orange appears where the product listens or needs your word. It is not decoration.
 
-Tagline (keep verbatim): **Manage your Herdr agents by voice.**
+Tagline (keep verbatim): **Manage your Herdr agent swarm by voice.**
 
-Wordmark: **sheepdog**, lowercase in prose and code; **SHEEPDOG** in all caps only in the banner/hero lockup. Never "Sheepdog for herdr" in UI chrome; "for herdr" is a subtitle, used once per surface at most.
+Second line (keep verbatim): **Brainstorm with your AI personal assistant. Your swarm builds it.**
+
+Short places (browser title, GitHub description, command line, app and package descriptions, the share picture) carry the tagline alone. Large places (the website's front page, the top of the README) carry the tagline with the second line directly under it; the text around them does not say the same thing again.
+
+Wordmark: beside or under the colour logo the name is **sheepdog**, lower case, Outfit 700, letter-spacing -.01em, as at the top left of `/setup`; where the font cannot be loaded, draw it with [`web/static/wordmark.svg`](../../web/static/wordmark.svg) (the same letters as outlines; `sheepdog-wordmark-ink.svg` and `-cream.svg` in `assets/brand/logo/` are its coloured copies: change all three together). Lower case also in code. In sentences, window titles and as the speaker of a line in a conversation it is plain text, **Sheepdog**; **SHEEPDOG** in all caps only in the banner/hero lockup. Never "Sheepdog for herdr" in UI chrome; "for herdr" is a subtitle, used once per surface at most.
 
 ## 2. Palette
 
@@ -51,14 +55,14 @@ Use the mascot sparingly and consistently:
 
 | Asset | Use for |
 |---|---|
-| `assets/brand/logo/sheepdog-logo-color.svg` | README and docs headers (both modes), app About screen, social avatar |
-| `assets/brand/logo/sheepdog-logo-mono-ink.svg` / `-cream.svg` / `-currentcolor.svg` | the one-colour logo with the headset: web page headers, the iOS in-app mark, anything single-colour. Web copies crop the viewBox to the drawing (`viewBox="299 296 1450 1450"`) |
-| `assets/brand/logo/sheepdog-face-ink.svg` / `-cream.svg` / `-currentcolor.svg` | the face without the headset, only where the mark is 20px or smaller and the headset turns to mush: browser tab favicons and the Mac menu bar. Nowhere else |
+| `assets/brand/logo/sheepdog-logo-color.svg` | the mark, everywhere it can be shown: README and docs, web page headers and tab icons, home-screen and app icons, splash and About, the herdr panel |
+| `assets/brand/logo/sheepdog-logo-mono-currentcolor.svg` | the one-colour logo with the headset, only where the place itself is single-colour. Crop the viewBox to the drawing (`viewBox="299 296 1450 1450"`) |
+| `assets/brand/logo/sheepdog-face-currentcolor.svg` | the face without the headset, in one colour: the Mac menu bar |
 | `assets/brand/icon/sheepdog-icon.svg` + `assets/brand/icon/AppIcon-1024-dark.png` | iOS app icon (dark background is the canonical one). Also the GitHub repo social preview's left half |
-| `assets/brand/illustrations/hero-banner-dark.jpeg` | README hero / repo social preview (1280×640 crop) / docs landing. Replace the current launch-poster only if the banner carries the same CTA |
+| `assets/brand/illustrations/hero-banner-dark.jpeg` | README hero / repo social preview (1280×640 crop) / docs landing. |
 | `assets/brand/illustrations/mascot-states-sheet.jpg` | reference for the four moods: listening, alert, sleeping, celebrating. Use *one* state per empty/status screen (iOS Flock view empty state = sleeping; "all agents done" = celebrating; "sheepdog is listening" = listening; "agent blocked" = alert). Crop single poses from the sheet; do not redraw them |
 
-Every mark wears the headset, except the two tiny ones in the table (tab favicon, menu bar). Never: recolour the dog, flip the headset to the right side, put text over the face, use a different dog, add a gradient.
+**Colour wherever it can be.** The logo is shown in colour; black-and-white only where the place itself is single-colour (the macOS menu bar template icon, tinted iOS surfaces). A browser tab icon may be mono, but colour is preferred while it reads at 16 and 32 px, and ours does. Every mark wears the headset, except the menu bar face. Never: recolour the dog, flip the headset to the right side, put text over the face, use a different dog, add a gradient.
 
 ## 6. Voice (copy)
 
@@ -67,13 +71,11 @@ Same voice as the current README, which is already good: short sentences, second
 ## 7. Assets
 
 ```
-assets/brand/logo/           color SVG + PNG, mono (ink / cream / currentColor) SVG + PNG, transparent sticker PNG
-assets/brand/icon/           tight-crop SVG, 1024 PNG on dark (canonical), orange and gray alternates
+assets/brand/logo/           color SVG + PNG, one-colour (currentColor) logo and face SVGs, transparent sticker PNG
+assets/brand/icon/           tight-crop SVG, 1024 PNG on dark (canonical)
 assets/brand/illustrations/  hero banner (dark, carries the tagline), mascot states sheet
-assets/brand/source/         two raster sources the art was drawn from
-assets/brand/preview/        logo on dark/cream, icon under the iOS corner mask
 assets/brand/colors.json     colour source for iOS and anything else
 web/static/tokens.css        colour source for the web pages (a test keeps both files in step)
 ```
 
-Web favicons live in `web/static/` (`favicon.svg`, `favicon-32.png`, `apple-touch-icon.png`), and the pages use `web/static/logo-color.svg` and `logo-mark.svg`, copies of the brand logos. `favicon.svg` is the face in ink or cream by colour scheme and `favicon-32.png` the cream face on `#1B1D22` (tab-sized); `apple-touch-icon.png` is the cream headset logo on `#1B1D22`. The project site uses `site/static/mark-ink.svg` and `mark-cream.svg` (headset, the same crop) and the same `favicon.svg`.
+Web copies live in `web/static/`: `logo-color.svg` and `favicon.svg` are the colour logo cropped to the drawing (`viewBox="269 265 1510 1510"`, as in the herdr mods), `favicon-32.png` is the same at 32 px, `logo-color-132.webp` is a small copy for the error page, `apple-touch-icon.png` is it on `#1B1D22`, and `mascot-asks.webp` is the dog that asks, for the page a browser gets instead of an error (`web/error.html`); the gateway's pages carry the same picture. The project site keeps its own copies under `site/static/`.

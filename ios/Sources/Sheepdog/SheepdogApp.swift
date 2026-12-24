@@ -5,8 +5,8 @@ import SwiftUI
 struct SheepdogApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var model = SessionViewModel(settings: SheepdogApp.settings())
-    /// The splash covers the first moment after the launch screen, then
-    /// fades. Touches pass through it.
+    /// The splash carries the launch screen's picture over to the first
+    /// frame, then fades. Touches pass through it.
     @State private var showsSplash = true
     /// Until the splash has faded: sheets wait for it.
     @State private var splashCovering = true
@@ -119,7 +119,7 @@ struct SheepdogApp: App {
         case "denied": return .denied
         case "noCamera": return .noCamera
         case "scanning": return .scanning
-        case "confirm": return .confirm(PairingCode(daemonID: "d", name: "Studio Mac", pin: "p", code: "c", addresses: ["192.168.1.20:7777"]))
+        case "confirm": return .confirm(PairingCode(daemonID: "fixture-1", name: "Studio Mac", pin: "p", code: "c", addresses: ["192.168.1.20:7777", "203.0.113.9:7777"]))
         case "working": return .working("Studio Mac")
         case "paired": return .paired("Studio Mac")
         case "pairedMachineID": return .paired("M944QD4VY")
@@ -146,9 +146,11 @@ struct SheepdogApp: App {
                 #if DEBUG
                 if DebugLaunch.splashHold { return }
                 #endif
-                try? await Task.sleep(for: .milliseconds(600))
-                withAnimation(.easeOut(duration: 0.3)) { showsSplash = false }
-                try? await Task.sleep(for: .milliseconds(300))
+                // No hold: the launch screen has already shown the name. The
+                // fade (opacity only, so Reduce Motion keeps it) covers the
+                // main view's first layout.
+                withAnimation(.easeOut(duration: 0.2)) { showsSplash = false }
+                try? await Task.sleep(for: .milliseconds(200))
                 splashCovering = false
                 #if DEBUG
                 // After start() has shown the first-run sheet, which

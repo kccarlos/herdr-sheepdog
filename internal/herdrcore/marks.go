@@ -358,7 +358,7 @@ func (b *Backend) currentMarks(ctx context.Context, address string) (herdr.Marks
 func (b *Backend) pane(ctx context.Context, address string) (hc.Terminal, error) {
 	t, err := b.client.Get(ctx, address)
 	if err != nil {
-		return hc.Terminal{}, translate(err)
+		return hc.Terminal{}, translate(address, err)
 	}
 	if !isPane(t) {
 		return hc.Terminal{}, fmt.Errorf("%w: terminal %s is not live", herdr.ErrPaneNotFound, address)
@@ -427,7 +427,7 @@ func (b *Backend) writeMarks(ctx context.Context, address string, decide func(he
 			b.cancelEcho(address)
 		}
 		b.updateMarksQuiet(address, current)
-		return herdr.Marks{}, translate(err)
+		return herdr.Marks{}, translate(address, err)
 	}
 	m := marksOf(t)
 	b.updateMarksQuiet(address, m)

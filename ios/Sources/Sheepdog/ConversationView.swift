@@ -24,6 +24,11 @@ struct ConversationView: View {
     var followToken = 0
     /// The empty conversation's example questions.
     var ask: ((String) -> Void)?
+    /// The computer has no voice: the empty conversation invites no talking.
+    var noVoice = false
+    var canAddVoice = false
+    /// A typed question gets an answer here.
+    var canAsk = true
     /// Settings ▸ Health ▸ Show technical events: every row, ungrouped,
     /// with its exact time.
     var showTechnical = false
@@ -44,6 +49,11 @@ struct ConversationView: View {
     /// The list's own height on screen.
     @State private var visibleHeight: CGFloat = 1000
     @State private var lastSeenID: String?
+    /// The rows there were when an earlier page came in, until the list is
+    /// back at the first of them.
+    @State private var rowsToKeep: Set<String> = []
+    @State private var scrolling = false
+    @State private var nearTop = false
     /// The "N agent updates" rows the user opened, by their id.
     @State private var openGroups: Set<String> = []
     /// When "Catch me up" was tapped, until the voice starts answering.
@@ -64,25 +74,9 @@ struct ConversationView: View {
         display.contains { if case .row(.day) = $0 { return false } else { return true } }
     }
 
-    /// One day's rows under its day heading.
-    private struct DaySection: Identifiable {
-        var id: String
-        var day: Date?
-        var rows: [ConversationDisplayRow]
-    }
-
-    private static func sections(_ rows: [ConversationDisplayRow]) -> [DaySection] {
-        var out: [DaySection] = []
-        for display in rows {
-            if case let .row(.day(date)) = display {
-                out.append(DaySection(id: display.id, day: date, rows: []))
-            } else if out.isEmpty {
-                out.append(DaySection(id: "start", day: nil, rows: [display]))
-            } else {
-                out[out.count - 1].rows.append(display)
-            }
-        }
-        return out
+    private func startsWithDay(_ display: [ConversationDisplayRow]) -> Bool {
+        if case .row(.day)? = display.first { return true }
+        return false
     }
 
     var body: some View {
@@ -96,61 +90,73 @@ struct ConversationView: View {
         }
         let positions = showTechnical ? [:] : ConversationTimeline.ledgerPositions(display, excluding: pointerIDs)
         let gaps = Self.gaps(display, positions: positions, technical: showTechnical)
-        let sections = Self.sections(display)
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(spacing: 0) {
+                VStack(spacing: 0) {
                     if canLoadOlder {
                         OlderButton(loading: loadingOlder) {
-                            Task { await loadKeepingPosition(proxy) }
+                            Task { await loadKeepingPosition() }
                         }
                     }
+                    // Not in the lazy stack: that one guesses the height of
+                    // the rows it has not drawn from the views it has, and
+                    // this one is several rows tall. The first history then
+                    // got a list much taller than its rows, scrolled to an
+                    // end where nothing is drawn.
                     if !hasContent(layout.rows) {
-                        EmptyConversation(voiceName: voiceName, ask: ask)
+                        EmptyConversation(voiceName: voiceName, ask: canAsk ? ask : nil, noVoice: noVoice, canAddVoice: canAddVoice)
                             .padding(.top, 60)
                     }
-                    // Runs of the agents' updates fold into one "N agent
-                    // updates" row; what was said stays in the open.
-                    ForEach(Array(sections.enumerated()), id: \.element.id) { index, section in
-                        if let day = section.day {
-                            DayDivider(date: day)
-                                .id(section.id)
-                        }
-                        ForEach(section.rows) { row in
-                            rowView(row, layout: layout, pointers: pointers)
-                                .environment(\.ledgerPosition, positions[row.id] ?? .single)
-                                .padding(.top, gaps[row.id] ?? 0)
-                                .id(row.id)
-                        }
-                        if index < sections.count - 1 { Color.clear.frame(height: 8) }
-                    }
-                    Color.clear
-                        .frame(height: 1)
-                        .id(Self.bottomAnchor)
-                        // Folded into the sentinel rather than a separate
-                        // `.onChange(of: atBottom)`: a relayout burst (a
-                        // connect, or a sheet dismissing) can make this view
-                        // appear and disappear within one frame, and a Bool
-                        // `onChange` firing twice in that frame is a
-                        // reproducible SwiftUI "action tried to update
-                        // multiple times per frame" fault that hangs the
-                        // main thread on this iOS build. The write is
-                        // pushed to the next run-loop turn, not made
-                        // in-line, because `onAppear`/`onDisappear` firing
-                        // *during* the same relayout that triggered them
-                        // (a taller, more-often-full-height conversation
-                        // makes that common) re-enters SwiftUI's update
-                        // while it is still settling and reproduced as an
-                        // indefinite main-thread hang with a longer history.
-                        .onAppear {
-                            DispatchQueue.main.async {
-                                atBottom = true
-                                lastSeenID = layout.rows.last?.id
+                    LazyVStack(spacing: 0) {
+                        // Runs of the agents' updates fold into one "N agent
+                        // updates" row; what was said stays in the open.
+                        // A day heading is one of the rows: with the rows in
+                        // a list per day, a history over several days could
+                        // end in a blank page, likely because the lazy stack
+                        // guessed the height of the days it had not drawn wrong.
+                        // Each row is one view (a stack, not a group), so the
+                        // lazy stack need not look into the rows it does not
+                        // draw: with 1000 rows it opens in half the time.
+                        ForEach(display) { row in
+                            VStack(spacing: 0) {
+                                if case let .row(.day(date)) = row {
+                                    DayDivider(date: date)
+                                        .padding(.top, row.id == display.first?.id ? 0 : 8)
+                                } else {
+                                    rowView(row, layout: layout, pointers: pointers)
+                                        .environment(\.ledgerPosition, positions[row.id] ?? .single)
+                                        .padding(.top, gaps[row.id] ?? 0)
+                                }
                             }
                         }
-                        .onDisappear {
-                            DispatchQueue.main.async { atBottom = false }
-                        }
+                        Color.clear
+                            .frame(height: 1)
+                            .id(Self.bottomAnchor)
+                            // Folded into the sentinel rather than a separate
+                            // `.onChange(of: atBottom)`: a relayout burst (a
+                            // connect, or a sheet dismissing) can make this view
+                            // appear and disappear within one frame, and a Bool
+                            // `onChange` firing twice in that frame is a
+                            // reproducible SwiftUI "action tried to update
+                            // multiple times per frame" fault that hangs the
+                            // main thread on this iOS build. The write is
+                            // pushed to the next run-loop turn, not made
+                            // in-line, because `onAppear`/`onDisappear` firing
+                            // *during* the same relayout that triggered them
+                            // (a taller, more-often-full-height conversation
+                            // makes that common) re-enters SwiftUI's update
+                            // while it is still settling and reproduced as an
+                            // indefinite main-thread hang with a longer history.
+                            .onAppear {
+                                DispatchQueue.main.async {
+                                    atBottom = true
+                                    lastSeenID = layout.rows.last?.id
+                                }
+                            }
+                            .onDisappear {
+                                DispatchQueue.main.async { atBottom = false }
+                            }
+                    }
                 }
                 // The iPad reads in a column, not edge to edge.
                 .frame(maxWidth: sizeClass == .regular ? 680 : .infinity)
@@ -159,7 +165,7 @@ struct ConversationView: View {
                 // The first day heading already includes the 12 pt top margin
                 // via `DayDivider.topInset`, so only add top padding when the
                 // list does not start with a day heading.
-                .padding(.top, sections.first?.day == nil ? 12 : 0)
+                .padding(.top, startsWithDay(display) ? 0 : 12)
                 .padding(.bottom, 12)
             }
             // Which reply's options are live, from the whole timeline (a
@@ -185,7 +191,9 @@ struct ConversationView: View {
             .refreshable {
                 // Pulling down at the top is "show me what came before".
                 guard canLoadOlder else { return }
-                await loadKeepingPosition(proxy)
+                // In a task of its own: SwiftUI can cancel this one while the
+                // page is on its way, and then nothing loads.
+                await Task { await loadKeepingPosition() }.value
             }
             .overlay(alignment: .bottom) {
                 // Not when the list is a sliver (keyboard and question up):
@@ -220,12 +228,28 @@ struct ConversationView: View {
             // transaction — cheap on a short list — became a reliable
             // main-thread hang once the conversation was long enough (seen
             // while testing this bar with a pre-populated history).
-            .onChange(of: layout.rows.last) { _, newest in
+            .onChange(of: layout.rows.last) { previous, newest in
                 guard atBottom else { return }
                 if let id = newest?.id, id != lastSeenID { lastSeenID = id }
-                withAnimation(Theme.ease) {
+                // Only for a row that joins the ones on screen: an animated
+                // scroll that starts before a whole history is laid out
+                // stops short of the end or past it.
+                let joins = previous != nil && layout.rows.suffix(2).contains { $0.id == previous?.id }
+                withAnimation(joins ? Theme.ease : nil) {
                     scrollPosition.scrollTo(edge: .bottom)
                 }
+            }
+            // Not right after the page is loaded: the list does not have the
+            // new rows yet. And not under a finger or while the pull springs
+            // back, which would take the list to the top again.
+            .onChange(of: rowsToKeep) { _, _ in keepPlace(in: layout, proxy) }
+            .onScrollPhaseChange { _, phase in
+                scrolling = phase != .idle
+                keepPlace(in: layout, proxy)
+            }
+            // The button, a day heading and the start of the first row.
+            .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top < 120 } action: { _, near in
+                nearTop = near
             }
             .onChange(of: followToken) { _, _ in
                 atBottom = true
@@ -302,15 +326,17 @@ struct ConversationView: View {
 
     /// Loads the older page and puts the row that was at the top back at
     /// the top, so the conversation does not jump under the thumb.
-    private func loadKeepingPosition(_ proxy: ScrollViewProxy) async {
-        // A display row's id: the first update of a folded run is not on
-        // screen under its own id.
-        let anchor = layout.rows
-            .first { if case .row(.day) = $0 { return false } else { return true } }?.id
+    private func loadKeepingPosition() async {
+        let known = layout.timelineIDs
         await loadOlder()
-        if let anchor {
-            proxy.scrollTo(anchor, anchor: .top)
-        }
+        rowsToKeep = known
+    }
+
+    private func keepPlace(in layout: ConversationLayout, _ proxy: ScrollViewProxy) {
+        guard !scrolling, !rowsToKeep.isEmpty else { return }
+        // Not for a reader who has left the first row in the meantime.
+        if nearTop, let row = layout.firstRow(holding: rowsToKeep) { proxy.scrollTo(row, anchor: .top) }
+        rowsToKeep = []
     }
 
     private static let bottomAnchor = "conversation.bottom"

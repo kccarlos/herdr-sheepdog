@@ -17,6 +17,17 @@ export function parsePairing(hash) {
   return p;
 }
 
+// pastedLink reads a pairing link the user pasted: {hash} to open, or {message}.
+export function pastedLink(text, daemonId) {
+  const hash = String(text).trim().replace(/^[^#]*/, ''), p = parsePairing(hash);
+  if (!p) return { message: MSG.notLink };
+  return daemonId && p.daemonId !== daemonId ? { message: MSG.other } : { hash };
+}
+
+// homeText is text for an app on the iOS Home Screen: the camera opens Safari, so
+// there a scan alone does not help.
+export const homeText = (text) => ({ [MSG.pair]: MSG.home, [MSG.revoked]: MSG.home, [MSG.used]: MSG.homeUsed }[text] || text);
+
 // isAppleMobile reports an iPhone or iPad browser, where the page offers
 // the app first (an iPad in desktop mode reports a Mac with touch).
 export function isAppleMobile(ua, touchPoints) {
@@ -45,6 +56,10 @@ export function deviceName(ua, touchPoints) {
   return os + ' · ' + browser;
 }
 
+// onThisComputer reports a page opened on the computer sheepdog runs on. Only
+// there does the typed short code work (pair.go) and /debug answer.
+export const onThisComputer = (href) => /^(localhost|127(\.\d+){3}|\[::1\])$/.test(new URL(href).hostname);
+
 // appLink is the link that hands the pairing to the Sheepdog app.
 export function appLink(hash) {
   return 'sheepdog://pair#' + String(hash || '').replace(/^#/, '');
@@ -65,10 +80,22 @@ export function b64url(bytes) {
 
 // Messages the page shows.
 export const MSG = {
-  used: 'This code was already used or has expired. Open the setup page on your computer and scan the new code.',
-  pair: 'Pair this browser: show the pairing code on your computer (its setup page, or sheepdog pair) and scan it with this device\'s camera.',
+  used: 'This code was already used or has expired. Scan a new one: open the setup page on your computer, or run sheepdog pair.',
+  pair: 'Show the pairing code on your computer (its setup page, or sheepdog pair) and scan it with this device\'s camera.',
+  home: 'This app keeps its own pairing. Scan the pairing code with the camera, tap Copy the link for the Home Screen app, then come back and paste it here.',
+  homeUsed: 'This link was already used or has expired. Scan a new code with the camera, tap Copy the link for the Home Screen app, then paste it here.',
+  notLink: 'That is not a pairing link. Show a new code on your computer and copy its link.',
+  other: 'That link is for another computer.',
+  choose: 'How do you want to use Sheepdog on this device?',
+  copied: 'Copied. Now open Sheepdog on the Home Screen, press Paste a link instead, and paste it there.',
+  store: 'The browser did not open the storage where this page keeps its pairing.',
   revoked: 'This browser was removed on your computer. Scan the pairing code again to reconnect.',
 };
+
+// RELOAD is the gate when that storage fails; its text brings the button to load the page again.
+export const RELOAD = { title: 'Reload this page', text: MSG.store };
+// RESCAN is the same where a code was just scanned or opened: the reload drops it.
+export const RESCAN = { title: RELOAD.title, text: MSG.store + ' Reload the page, then scan the code again.' };
 
 // enroll makes a key, enrolls it with the code and saves it. deps:
 // fetch, subtle (crypto.subtle), save(daemonId, record), ua, touch.
@@ -87,10 +114,33 @@ export async function enroll(p, deps) {
   return { ok: true, daemonId: body.daemon_id || p.daemonId };
 }
 
+// pairHere enrolls this browser and signs it in, then says so: Start loads
+// the page, which is signed in now.
+export async function pairHere(pairing, deps, gate, $) {
+  // A second link must not make this browser a second device: its saved key still signs in.
+  const saved = await signIn(pairing.daemonId, deps).catch(() => ({ ok: false }));
+  if (saved.reason === 'no_store') return gate(RESCAN.title, RESCAN.text); // a new key could not be kept, and the code would be spent
+  if (saved.ok) {
+    const again = onThisComputer(location.href) ? 'sheepdog pair --browser here' : 'sheepdog pair';
+    $('auth-start').classList.remove('hidden');
+    $('auth-start').addEventListener('click', () => location.reload());
+    return gate('Already paired', 'This browser is already paired with ' + (pairing.name || 'this computer') + '. To pair another one, run ' + again + ' on your computer and open the new link there.');
+  }
+  gate('Pairing…', 'Making this browser\'s key.');
+  const r = await enroll(pairing, deps).catch((e) => ({ ok: false, message: String(e && e.message || e) }));
+  if (!r.ok) return gate('Could not pair', r.message, true);
+  const s = await signIn(r.daemonId, deps).catch(() => ({ ok: false }));
+  if (!s.ok) return gate('Could not sign in', 'Paired, but the computer refused the sign-in. Reload the page to try again.');
+  $('auth-start').classList.remove('hidden');
+  $('auth-start').addEventListener('click', () => location.reload());
+  return gate('Connected to ' + (pairing.name || 'this computer'), 'This browser is paired.');
+}
+
 // signIn signs a challenge with the saved key for daemonId; the daemon
 // answers with the session cookie. Returns {ok, reason?}.
 export async function signIn(daemonId, deps) {
-  const rec = await deps.load(daemonId);
+  let rec;
+  try { rec = await deps.load(daemonId); } catch (_) { return { ok: false, reason: 'no_store' }; }
   if (!rec) return { ok: false, reason: 'no_key' };
   const ch = await (await deps.fetch('/api/auth/challenge', { cache: 'no-store' })).json();
   const now = Math.floor(deps.now() / 1000);
@@ -101,12 +151,14 @@ export async function signIn(daemonId, deps) {
   });
   if (r.ok) return { ok: true };
   const body = await r.json().catch(() => ({}));
-  if (body.reason === 'device_revoked' || body.reason === 'unknown_device') await deps.forget(daemonId);
+  if (body.reason === 'device_revoked' || body.reason === 'unknown_device') {
+    try { await deps.forget(daemonId); } catch (_) { /* the refusal counts, not the storage */ }
+  }
   return { ok: false, reason: body.reason || String(r.status) };
 }
 
 // renewSession refreshes computer.id from /api/hello and re-signs the session
-// cookie with IndexedDB's key. When no key is stored for this daemon and
+// cookie with IndexedDB's key. When no key is stored for this daemon (or the storage fails) and
 // /api/state answers 401 (a remote browser, or a rotated daemon id after
 // `sheepdog data clear --all`), it returns the pairing gate so the page stops
 // retrying; on loopback (/api/state 200) or while offline, gate is null.
@@ -121,10 +173,10 @@ export async function renewSession(cachedDaemonId, deps) {
   if (s.reason === 'device_revoked' || s.reason === 'unknown_device') {
     return { ok: false, daemonId: id, gate: { title: 'Scan the pairing code again', text: MSG.revoked } };
   }
-  if (s.reason === 'no_key') {
+  if (s.reason === 'no_key' || s.reason === 'no_store') {
     const check = await deps.fetch('/api/state', { cache: 'no-store' }).catch(() => null);
     if (check && check.status === 401) {
-      return { ok: false, daemonId: id, gate: { title: 'Pair this browser', text: MSG.pair } };
+      return { ok: false, daemonId: id, gate: s.reason === 'no_store' ? RELOAD : { title: 'Pair this browser', text: MSG.pair } };
     }
   }
   return { ok: false, daemonId: id, gate: null };
@@ -152,8 +204,14 @@ export function classifyWsClose({ code, reason, opened, handshakeState, userDisc
 }
 
 // keyStore is IndexedDB, keyed by daemon id (a CryptoKey is stored as
-// itself; it stays non-extractable).
+// itself; it stays non-extractable). A browser may leave it without any answer: then
+// each call fails after STORE_MS.
+const STORE_MS = 10_000; // the first open after the browser started took 3.3 s on a slow Mac
 export function keyStore(idb) {
+  const soon = (work) => {
+    let timer;
+    return Promise.race([work, new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(MSG.store)), STORE_MS); })]).finally(() => clearTimeout(timer));
+  };
   const open = () => new Promise((resolve, reject) => {
     const req = idb.open('sheepdog', 1);
     req.onupgradeneeded = () => req.result.createObjectStore('devices');
@@ -170,8 +228,8 @@ export function keyStore(idb) {
     });
   };
   return {
-    save: (id, rec) => run('readwrite', (s) => s.put(rec, id)),
-    load: (id) => run('readonly', (s) => s.get(id)),
-    forget: (id) => run('readwrite', (s) => s.delete(id)),
+    save: (id, rec) => soon(run('readwrite', (s) => s.put(rec, id))),
+    load: (id) => soon(run('readonly', (s) => s.get(id))),
+    forget: (id) => soon(run('readwrite', (s) => s.delete(id))),
   };
 }

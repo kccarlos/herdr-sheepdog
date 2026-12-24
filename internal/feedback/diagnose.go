@@ -181,7 +181,7 @@ func Diagnose(p Payload) Diagnosis {
 		first, last := stats[0], stats[len(stats)-1]
 		if du := num(last["underruns"]) - num(first["underruns"]); du > 0 {
 			clientVerdict = VerdictClientPlayback
-			clientFinding = fmt.Sprintf("the app counted %.0f underrun(s) in the window (no drain reports: an older app)", du)
+			clientFinding = fmt.Sprintf("the app counted %.0f underrun(s) in the window (no drain reports)", du)
 		}
 	}
 

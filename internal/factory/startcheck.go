@@ -1,11 +1,14 @@
 package factory
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net/url"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
@@ -92,6 +95,9 @@ func StartChecks(ctx context.Context, opts DoctorOptions) []onboard.Result {
 		}
 		return c
 	}
+	if _, err := os.Stat(o.Folder); o.Folder != "" && errors.Is(err, fs.ErrNotExist) {
+		return []onboard.Result{resFail("start folder", "This folder does not exist", "")}
+	}
 	top := gitLine(ctx, o, o.Folder, "rev-parse", "--show-toplevel")
 	r := startRepo{root: firstNonEmpty(top, o.Folder), remote: "origin"}
 	r.slug, r.originErr = readGitHubOrigin(ctx, o, r.root, inHC)
@@ -108,7 +114,9 @@ func StartChecks(ctx context.Context, opts DoctorOptions) []onboard.Result {
 	}
 	gh := checkStartGH(ctx, o, &r)
 	r.empty = r.view != nil && r.view.DefaultBranchRef.Name == ""
-	out = append(append(out, checkStartCLIs(ctx, o, r, inHC)...), gh, checkChecksRead(ctx, o, r), checkStartRemote(ctx, o, r), checkPRWorkflow(ctx, o, r))
+	s := storedStart(o, r, inHC)
+	out = append(append(out, checkStartCLIs(ctx, o, s)...), checkStartDisk(ctx, o, r.root, s.Settings)...)
+	out = append(out, gh, checkChecksRead(ctx, o, r), checkStartRemote(ctx, o, r), checkPRWorkflow(ctx, o, r))
 	if gitFailure != nil {
 		return gitFailure
 	}
@@ -130,7 +138,30 @@ func checkGitVersion(ctx context.Context, o DoctorOptions) onboard.Result {
 	return resOK(name, firstLine(c.Stdout))
 }
 
-func checkStartCLIs(ctx context.Context, o DoctorOptions, r startRepo, inHC bool) []onboard.Result {
+// DiskCheck names the start check that a full volume adds, and DiskHolds ends its detail.
+const DiskCheck, DiskHolds = "disk", ", so the factory holds its agents"
+
+// checkStartDisk warns of a volume at the limit, where J3 holds every agent. It does not
+// refuse the start: the limit can be changed only once the project exists.
+func checkStartDisk(ctx context.Context, o DoctorOptions, root string, s flow.Settings) []onboard.Result {
+	read := func(path string) DiskReading {
+		if path == "" {
+			return DiskReading{}
+		}
+		if c := o.run(ctx, o.TempDir, "df", "-kP", path); cmdOK(c) {
+			return parseDF(c.Stdout)
+		}
+		return DiskReading{}
+	}
+	causes, vols := fullVolumes(cmp.Or(s.DiskFullPercent, flow.DefaultSettings().DiskFullPercent), read(root), read(o.DataDir))
+	if len(causes) == 0 {
+		return nil
+	}
+	return []onboard.Result{resWarn(DiskCheck, strings.Join(causes, "; ")+DiskHolds, "free space on "+strings.Join(vols, ", "))}
+}
+
+// storedStart is the folder's stored project, with the settings chosen for this start.
+func storedStart(o DoctorOptions, r startRepo, inHC bool) flow.State {
 	var s flow.State
 	if o.DataDir != "" {
 		match := underFolderLocal
@@ -144,6 +175,10 @@ func checkStartCLIs(ctx context.Context, o DoctorOptions, r startRepo, inHC bool
 	if o.Settings != nil {
 		s.Settings = *o.Settings
 	}
+	return s
+}
+
+func checkStartCLIs(ctx context.Context, o DoctorOptions, s flow.State) []onboard.Result {
 	used := map[string]bool{}
 	for _, c := range projectCandidates(s) {
 		used[c.CLI] = true
@@ -195,7 +230,7 @@ func checkStartCLIs(ctx context.Context, o DoctorOptions, r startRepo, inHC bool
 		}
 		if res.Status == onboard.Fail {
 			if roles := blocked[cli]; len(roles) > 0 {
-				res.Detail = fmt.Sprintf("%s, and no other %s candidate is usable; to use other models, choose them when you start the project (the second look and plan check need claude or agy)", res.Detail, strings.Join(roles, ", "))
+				res.Detail = fmt.Sprintf("%s, and the project has no other model that works as %s. Fix it, or choose other models when you start the project, on the factory page or with --set (the second look and plan check need claude or agy)", res.Detail, strings.Join(roles, " or "))
 			} else {
 				res.Status = onboard.Warn
 			}
@@ -218,11 +253,11 @@ func checkStartAgy(ctx context.Context, o DoctorOptions) onboard.Result {
 	c := o.run(ctx, o.TempDir, world.AgyCLI, "models")
 	switch {
 	case c.Exit == 127 || errors.Is(c.Err, exec.ErrNotFound):
-		return withCommand(resFail(name, "agy is not installed", cliAuthFix(world.AgyCLI, false)), "", true)
+		return withCommand(resFail(name, "agy is not installed", cliAuthFix(world.AgyCLI, false)), "")
 	case cmdOK(c) && len(parseAgyModels(c.Stdout)) > 0:
 		return resOK(name, "agy is signed in")
 	case agySignedOut(c):
-		return withCommand(resFail(name, "agy is not signed in", cliAuthFix(world.AgyCLI, true)), cliLogin[world.AgyCLI], true)
+		return withCommand(resFail(name, "agy is not signed in", cliAuthFix(world.AgyCLI, true)), cliLogin[world.AgyCLI])
 	default:
 		return resWarn(name, "agy sign-in unknown ("+agyUnreadableReason(c)+")", "run agy models in a terminal and check herdr-core")
 	}
@@ -234,11 +269,11 @@ func checkStartCLI(ctx context.Context, o DoctorOptions, cli string, ok func(Com
 	c := o.RunCommand(cCtx, o.TempDir, env, argv...)
 	cancel()
 	if c.Exit == 127 || errors.Is(c.Err, exec.ErrNotFound) {
-		return withCommand(resFail(name, cli+" is not installed", cliAuthFix(cli, false)), "", true)
+		return withCommand(resFail(name, cli+" is not installed", cliAuthFix(cli, false)), "")
 	} else if why, unk := authProbeUnknown(c); unk {
 		return resWarn(name, cli+" sign-in "+why, "run: "+strings.Join(argv, " "))
 	} else if !ok(c) {
-		return withCommand(resFail(name, cli+" is not signed in", cliAuthFix(cli, true)), cliLogin[cli], true)
+		return withCommand(resFail(name, cli+" is not signed in", cliAuthFix(cli, true)), cliLogin[cli])
 	}
 	return resOK(name, cli+" is signed in")
 }
@@ -257,7 +292,7 @@ func checkStartGH(ctx context.Context, o DoctorOptions, r *startRepo) onboard.Re
 	}
 	var v ghRepoView
 	if !cmdOK(c) || json.Unmarshal([]byte(c.Stdout), &v) != nil {
-		return withCommand(resFail(name, "cannot read "+r.slug+" with gh (not signed in or no access): "+cleanReason(firstNonEmpty(c.Stderr, "no answer")), fix), "gh auth login", true)
+		return withCommand(resFail(name, "cannot read "+r.slug+" with gh (not signed in or no access): "+cleanReason(firstNonEmpty(c.Stderr, "no answer")), fix), "gh auth login")
 	}
 	if p := v.ViewerPermission; p != "WRITE" && p != "MAINTAIN" && p != "ADMIN" {
 		return resFail(name, fmt.Sprintf("your access to %s is %q, not push", r.slug, p), fix)
@@ -292,7 +327,7 @@ func checkChecksRead(ctx context.Context, o DoctorOptions, r startRepo) onboard.
 		case cmdOK(c):
 			continue
 		case world.GHDenied(c.Stderr + "\n" + c.Stdout):
-			return withCommand(resFail(name, "gh cannot read "+read.what+" of "+r.slug+": "+reason, fix), "gh auth login", true)
+			return withCommand(resFail(name, "gh cannot read "+read.what+" of "+r.slug+": "+reason, fix), "gh auth login")
 		default:
 			return resWarn(name, "could not read "+read.what+" of "+r.slug+": "+reason, "run: sheepdog factory doctor again")
 		}

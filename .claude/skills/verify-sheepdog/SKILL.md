@@ -96,12 +96,23 @@ BROWSER="/Applications/Brave Browser.app/Contents/MacOS/Brave Browser"
 scripts/e2e/scenario.sh "$DIR" voice-on && scripts/e2e/scenario.sh "$DIR" approval
 printf '3.0\t(()=>{const i=document.querySelector("#text-input");i.value="status check";i.dispatchEvent(new Event("input",{bubbles:true}));document.querySelector("#btn-text").click();})()\n5.0\tdocument.querySelector("#approvals .approval-opt[data-option-index=\\"1\\"]").click()\n' >"$EVID/steps.tsv"
 perl -e 'alarm 45; exec @ARGV' go run scripts/readme-media/cdprec.go \
-  -browser "$BROWSER" -port 19333 -url "$E2E_URL/voice" -click '#btn-connect' \
+  -browser "$BROWSER" -port 19333 -url "$E2E_URL/voice?dev=1" -click '#btn-connect' \
   -steps "$EVID/steps.tsv" -done-when 'document.querySelectorAll("#transcript .line.out").length>=1 && document.querySelectorAll(".approval-outcome").length>=1' \
   -seconds 15 -out "$EVID/voice-frames" | tee "$EVID/cdprec.log"
 curl -fsS --max-time 3 "$E2E_URL/api/state" | jq -e '(.questions | length) == 0' && ls "$EVID"/voice-frames/frame-*.jpg >/dev/null
 ```
-Real `/voice` DOM handles (`web/voice/index.html`, `web/voice/approvals.js`): `#btn-connect`, `#btn-mute`, `#btn-stop`, `#ws-text` (`ws: open`), `#voice-text` (`voice: connected`), `#text-input`, `#btn-text`, `#transcript .line.out`, `#approvals .approval-card.primary`, `#approvals .approval-opt[data-option-index="1"]`, `.approval-outcome`, `#source` (`file`), `#file-input`, `#file-bundled`, `#file-play`.
+`?dev=1` is the test page: the same call, answers and sign-in as the app, with a transcript, counters and a test file. Also run one check against the app itself, which is what users see:
+```sh
+scripts/e2e/scenario.sh "$DIR" approval
+printf '6.0\tdocument.querySelector("#approvals .approval-opt[data-option-index=\\"1\\"]").click()\n' >"$EVID/app-steps.tsv"
+perl -e 'alarm 45; exec @ARGV' go run scripts/readme-media/cdprec.go \
+  -browser "$BROWSER" -port 19333 -url "$E2E_URL/voice" -click '#btn-connect' -steps "$EVID/app-steps.tsv" \
+  -done-when 'document.querySelector("#call").dataset.s==="listening" && document.querySelectorAll(".approval-outcome").length>=1' \
+  -seconds 15 -out "$EVID/app-frames" | tee "$EVID/app-cdprec.log"
+```
+App handles: `#btn-connect` (Talk), `#btn-text` (Send), `#text-input`, `#call[data-s]` (`wait`, `listening`, `speaking`, `thinking`, `muted`, `paused`, `else`), `#btn-stop`, `#btn-mute`, `#btn-end`, `#call-act`, `#msgs`, `#rest`, `#back`, and the same `#approvals .approval-opt` and `.approval-outcome`.
+
+`/voice?dev=1` DOM handles (`web/voice/index.html`, `web/voice/approvals.js`): `#btn-connect`, `#btn-mute`, `#btn-stop`, `#ws-text` (`ws: open`), `#voice-text` (`voice: connected`), `#text-input`, `#btn-text`, `#transcript .line.out`, `#approvals .approval-card.primary`, `#approvals .approval-opt[data-option-index="1"]`, `.approval-outcome`, `#source` (`file`), `#file-input`, `#file-bundled`, `#file-play`.
 
 ## 5. Real Voice & Daily Budget
 
@@ -126,7 +137,7 @@ perl -e 'alarm 240; exec @ARGV' scripts/e2e/real-voice.sh --only status-question
   ```
 - **iPhone 13 + private LAN daemon (preventing device-walk failures):**
   1. **Distinct name & fresh TLS pairing:** export `SHEEPDOG_COMPUTER_NAME="QA scratch" SHEEPDOG_WEB_BIND=0.0.0.0 SHEEPDOG_WEB_ADVERTISE="<lan-ip>:18080"` before `scripts/e2e/up.sh --no-herdr-app --port 18080` (without `SHEEPDOG_COMPUTER_NAME`, private runs reuse the Mac's hostname and stack duplicate entries). Every new daemon has a new ID and TLS certificate (stale phone entries fail with TLS EOFs and `"Your computer is taking longer than usual to answer"`): read `GET /api/pair?new=1` on loopback into a shell variable, rewrite `#<fragment>` onto `sheepdog://pair#<fragment>` **without printing it**, open on phone, tap SpringBoard `"Open"`, `pairing.confirm` -> `pairing.primary` -> wait `pairing.paired` -> `pairing.primary`, and verify `web.device.enroll` + `web.device.session` in `/api/events`.
-  2. **Confirm `"QA scratch"` before any orb or approval tap:** **never read `voice.capsule.label`**—`voice.capsule` (`VoiceBar.swift`) is a `.contain` `ScrollView` whose `.label` is always `""`! Read `app.buttons["voice.menu"].label`: with >1 computer paired it is `"Voice: <ComputerName>"` and MUST equal `"Voice: QA scratch"`, and on `main.pane.flock` `computer.voiceMarker.<daemonID>.label` MUST equal `"Voice is on QA scratch"`. With 1 computer (`computerLabel.*` absent), `voice.menu.label` is `"Voice: <voiceName>"`; verify `toolbar.more` -> `toolbar.settings` -> `settings.daemon` -> `settings.address` matches `<lan-ip>:<port>`. Switch via tapping `computer.voiceMarker.<daemonID>`, `voice.menu` -> button `label BEGINSWITH "Talk to QA scratch"` (SwiftUI `Menu` strips `voice.talkTo.<id>` IDs), or `toolbar.more` -> `toolbar.settings` -> `computerLabel.settings.<id>` -> `computer.talkTo`. **Stop if unsure.**
+  2. **Confirm `"QA scratch"` before any orb or approval tap:** **never read `voice.capsule.label`**—`voice.capsule` (`VoiceBar.swift`) is a `.contain` `ScrollView` whose `.label` is always `""`! Read `app.buttons["voice.menu"].label`: with >1 computer paired it is `"Voice: <ComputerName>"` and MUST equal `"Voice: QA scratch"`, and on `main.pane.flock` the header `computerLabel.section.<daemonID>.label` MUST start with `"QA scratch, voice is here"` (`computerLabel.sidebar.<daemonID>` in the iPad sidebar). With 1 computer, `voice.menu.label` is `"Voice: <voiceName>"`; verify `toolbar.more` -> `toolbar.settings` -> `settings.daemon` -> `settings.address` matches `<lan-ip>:<port>`. Switch via `voice.menu` -> button `label BEGINSWITH "Talk to QA scratch"` (SwiftUI `Menu` strips `voice.talkTo.<id>` IDs), or `toolbar.more` -> `toolbar.settings` -> `computerLabel.settings.<id>` -> `computer.talkTo`. **Stop if unsure.**
   3. **Real `ios/Sources` IDs & `PaneSwitch.swift` flows** (`tapWhenTappable`, `tapMenuItem(until:)`, `typeWhenFocused`, `openAgentWindow`, `revealAboveCapsule`):
      - **Dismiss consent** (`ConsentUITests.swift`): when `consent.screen` appears on first connect, `tapWhenTappable(app.buttons["consent.agree"])` (`consent.notNow` cancels; later in `toolbar.more` -> `toolbar.settings` -> `settings.privacy` -> `privacy.aiSwitch`).
      - **Start voice** (`VoiceRobustnessUITests.swift`): run `scenario.sh "$DIR" voice-on`, pass step 2's computer check, tap `controls.orb` (or `voice.menu` -> `voice.start`; becomes `controls.end`). Handle in order: `consent.agree` (`consent.screen`), `primer.allow` (`primer.microphone`), poll `XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.buttons["Allow"].firstMatch` inside the wait loop (interruption monitors do not fire during waits), `controls.coachMark.dismiss` if tappable; assert `controls.statusLine` (`"Listening — just talk"`) and `/api/state` `.voice.client_connected == true`.

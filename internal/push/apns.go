@@ -2,6 +2,7 @@ package push
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/ecdsa"
 	"crypto/rand"
@@ -16,10 +17,12 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/kccarlos/herdr-sheepdog/internal/config"
 	"github.com/kccarlos/herdr-sheepdog/internal/logging"
 )
 
@@ -97,6 +100,7 @@ type Sender struct {
 	reason  string            // why disabled
 	devs    *devices
 	acts    activities
+	starts  activities // push-to-start tokens
 	client  *http.Client
 	baseURL map[string]string
 
@@ -135,6 +139,9 @@ func New(cfg Config, log logging.Logger) (*Sender, error) {
 	if client == nil {
 		client = &http.Client{Timeout: 10 * time.Second}
 	}
+	direct := *client // a copy that follows no redirect: one could lead back to this computer
+	direct.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	client = &direct
 	path := ""
 	if cfg.DataDir != "" {
 		path = filepath.Join(cfg.DataDir, DevicesFile)
@@ -143,18 +150,20 @@ func New(cfg Config, log logging.Logger) (*Sender, error) {
 	if err != nil {
 		return nil, err
 	}
-	actsPath := ""
+	actsPath, startsPath := "", ""
 	if cfg.DataDir != "" {
-		actsPath = filepath.Join(cfg.DataDir, ActivitiesFile)
+		actsPath, startsPath = filepath.Join(cfg.DataDir, ActivitiesFile), filepath.Join(cfg.DataDir, ActivityStartsFile)
 	}
 	s := &Sender{cfg: cfg, log: log, devs: devs, client: client, seen: map[string]bool{},
 		baseURL: map[string]string{EnvProduction: cfg.ProductionURL, EnvSandbox: cfg.SandboxURL}}
+	s.acts.life = ActivityLifetime
 	s.acts.load(actsPath, cfg.Now())
+	s.starts.load(startsPath, cfg.Now())
 	switch cfg.Mode {
 	case ModeOff:
 		s.reason = "push.mode is off"
 	case ModeRelay:
-		s.relay = relayClient{base: strings.TrimRight(cfg.RelayURL, "/"), client: client}
+		s.relay = newRelayClient(cfg.RelayURL, client, cfg.Now)
 		switch {
 		case strings.TrimSpace(cfg.RelayURL) == "":
 			s.reason = "push.relay.url is empty"
@@ -188,7 +197,7 @@ func (s *Sender) LogStartup() {
 		return
 	}
 	if s.cfg.Mode == ModeRelay {
-		s.log.Log(logSource, "push.enabled", "", map[string]any{"mode": ModeRelay, "relay": s.relay.base, "bundle_id": s.cfg.BundleID, "devices": s.devs.count()})
+		s.log.Log(logSource, "push.enabled", "", map[string]any{"mode": ModeRelay, "relay": config.HideLogin(s.relay.base), "bundle_id": s.cfg.BundleID, "devices": s.devs.count()})
 		return
 	}
 	s.log.Log(logSource, "push.enabled", "", map[string]any{"mode": ModeAPNs, "key_id": s.cfg.KeyID, "team_id": s.cfg.TeamID, "topic": s.cfg.Topic, "devices": s.devs.count()})
@@ -339,8 +348,14 @@ func (s *Sender) ForgetDevices(ids []string) error {
 	if s == nil || len(ids) == 0 {
 		return nil
 	}
+	for _, a := range s.Activities() {
+		if s.Enabled() && slices.Contains(ids, a.DeviceID) {
+			s.endRevoked(a)
+		}
+	}
 	for _, id := range ids {
 		s.ForgetActivity(id)
+		s.ForgetActivityStart(id)
 	}
 	n, err := s.devs.removeDevices(ids)
 	if err != nil {
@@ -362,9 +377,10 @@ func (s *Sender) Devices() []Device {
 
 // Notify sends n to every registered device in the background, once per
 // dedupe key (Notification.Key): a second Notify about the same event is
-// dropped. It never blocks on APNs.
+// dropped. It never blocks on APNs. The push.notice event, which an open web
+// app shows itself, goes out also when sending is disabled.
 func (s *Sender) Notify(n Notification) {
-	if !s.Enabled() {
+	if s == nil {
 		return
 	}
 	if key := n.Key(); key != "" {
@@ -380,6 +396,12 @@ func (s *Sender) Notify(n Notification) {
 			s.seenList = s.seenList[1:]
 		}
 		s.mu.Unlock()
+	}
+	// The id keeps two tabs from showing one notice twice. One made here stays
+	// here: the relay sees the collapse id, and has none for such a notice.
+	s.log.Log(logSource, "push.notice", n.PaneID, map[string]any{"id": cmp.Or(n.CollapseID(), rand.Text()), "kind": n.Kind, "title": n.title(), "text": n.Text, "pending_id": n.PendingID, "needs_you": n.NeedsYou})
+	if !s.on {
+		return
 	}
 	if n.Computer == "" {
 		n.Computer = s.cfg.ComputerID

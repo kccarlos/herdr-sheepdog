@@ -1,6 +1,7 @@
 name: Release
 
-# Tag push: build -> (approve the `release` environment) -> sign and
+# Tag push: build -> walk a newcomer's path with the Linux package -> create
+# the GitHub Release -> (approve the `release` environment) -> sign and
 # notarize the darwin binary and Sheepdog.app -> publish the Homebrew
 # formula and cask.
 # Dispatch: re-sign and re-publish an existing release without rebuilding it
@@ -39,17 +40,32 @@ jobs:
         with:
           fetch-depth: 0 # every tag and the history, to date each change
           persist-credentials: false
+      # One number for the daemon, the Mac app and the iPhone and iPad app.
+      - name: The app's tag is on this commit with the same version
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          if [ "$(git rev-parse -q --verify "refs/tags/ios-v$version^{commit}")" != "$(git rev-parse HEAD)" ]; then
+            echo "::error::ios-v$version is not a tag on this commit. If it was not pushed yet, push it on this same commit and re-run this job; if it is on another commit, delete both tags and push them together (dev/guides/release.md)"
+            exit 1
+          fi
+          if ! grep -qF "MARKETING_VERSION: \"$version\"" ios/project.yml; then
+            echo "::error::MARKETING_VERSION in ios/project.yml is not $version (dev/guides/release.md)"
+            exit 1
+          fi
       - name: CHANGELOG.md is current for this tag
         run: python3 -I scripts/changelog/changes.py check-changelog --tag "${GITHUB_REF_NAME}"
 
-  # Builds the binaries and creates the GitHub Release. Self-hosted Cloud
-  # Run runner by default; CI_RUNNER=ubuntu-latest switches back
-  # (infra/ci-runners). Tag pushes only: a dispatch must not rebuild and
-  # overwrite the signed assets.
-  release:
+  # Builds the binaries and the release notes, and hands both on as an
+  # artifact. Self-hosted Cloud Run runner by default;
+  # CI_RUNNER=ubuntu-latest switches back (infra/ci-runners). Tag pushes only:
+  # a dispatch must not rebuild and overwrite the signed assets.
+  build:
     needs: changelog
     if: github.event_name == 'push'
     runs-on: ${{ vars.CI_RUNNER || 'cloudrun' }}
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v7
         with:
@@ -88,6 +104,47 @@ jobs:
             cat "$RUNNER_TEMP/whats-new.md"
             ./scripts/changelog.sh "${PREV_TAG:+${PREV_TAG}..}${GITHUB_REF_NAME}" "$heading"
           } > release/notes.md
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-files
+          path: release/
+          if-no-files-found: error
+          overwrite: true # "Re-run all jobs" builds them again
+
+  # Installs the linux/amd64 package just built into an empty HOME, starts the
+  # demo without any key and answers its question (scripts/newcomer.sh). No
+  # release is created unless this passes. GitHub-hosted: a fresh x86-64 VM
+  # with curl, jq and perl.
+  newcomer:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-files
+          path: release
+      - name: A newcomer's path, without any key
+        timeout-minutes: 7 # second line: the script kills all it started after 5
+        run: sh scripts/newcomer.sh release
+
+  # Publishes the very files the newcomer job ran. Skipped when that job
+  # fails or times out, and then so are signing, Homebrew and the website.
+  release:
+    needs: [build, newcomer]
+    if: github.event_name == 'push'
+    runs-on: ${{ vars.CI_RUNNER || 'cloudrun' }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-files
+          path: release
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v3

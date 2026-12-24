@@ -61,7 +61,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	case "agent-guide":
 		return runAgentGuide(args[1:], stdout, stderr)
 	case "pair":
-		return runPair(ctx, args[1:], stdout, stderr)
+		return runPair(ctx, args[1:], os.Stdin, stdout, stderr)
 	case "demo":
 		return runDemo(ctx, args[1:], stdout, stderr)
 	case "start":
@@ -174,7 +174,7 @@ func versionString(version, commit, date string) string {
 }
 
 func printUsage(w io.Writer) {
-	fprintln(w, "sheepdog: talk to your coding agents by voice.")
+	fprintln(w, "sheepdog: Manage your Herdr agent swarm by voice.")
 	fprintln(w, "")
 	fprintln(w, "usage: sheepdog <command> [flags]      (sheepdog <command> --help for its flags)")
 	fprintln(w, "")
@@ -185,7 +185,7 @@ func printUsage(w io.Writer) {
 	fprintln(w, "  pair        show the QR code the iOS app scans")
 	fprintln(w, "  keys        set <provider>: type an API key in this terminal, checked and saved (no echo)")
 	fprintln(w, "  agent-guide  the guide an AI agent follows to set sheepdog up for you")
-	fprintln(w, "  demo        try it without herdr-tui or herdr-core: scripted workers (needs GEMINI_API_KEY)")
+	fprintln(w, "  demo        try it without herdr-tui or herdr-core: scripted workers (no key needed)")
 	fprintln(w, "  factory     unattended plan, build, review and merge on a repo (factory doctor checks it)")
 	fprintln(w, "")
 	fprintln(w, "Run:")
@@ -194,7 +194,7 @@ func printUsage(w io.Writer) {
 	fprintln(w, "  restart     stop, then start")
 	fprintln(w, "  status      running or not: pid, version, URL, models, herdr backend, phones, last error")
 	fprintln(w, "  logs        print the runtime log (-f to follow, -n N lines)")
-	fprintln(w, "  open        open the voice page in your browser (or: open setup | open debug)")
+	fprintln(w, "  open        open the voice page in your browser (or: open setup | factory | debug)")
 	fprintln(w, "  serve       run the daemon in this terminal (Ctrl-C stops it)")
 	fprintln(w, "")
 	fprintln(w, "Manage:")

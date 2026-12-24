@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -162,14 +163,29 @@ func (s *Supervisor) Spaces(ctx context.Context) (SpacesView, error) {
 		}
 		out.Spaces = append(out.Spaces, sp)
 	}
+	data := herdr.RealDir(s.cfg.DataDir)
 	for _, d := range s.spawnDirsIn(snap, access) {
-		if d.Pane != "" || taken[d.Path] {
+		// A folder an agent runs in counts only when no space lists that agent
+		// (started with plain hc run), and only as the top of its git
+		// repository: a shell may sit anywhere. The factory's agents and
+		// worktrees are its own.
+		if taken[d.Path] || slices.ContainsFunc(snap.Panes, func(p herdr.PaneInfo) bool { return p.PaneID == d.Pane && p.WorkspaceID != "" }) {
 			continue
 		}
-		git := false
-		if access.OK(d.Path) {
-			_, git = herdr.GitInfo(d.Path)
+		if d.Pane != "" && (s.refuseFactoryPane(ctx, d.Pane) != nil || data != "" && inside(d.Path, data)) {
+			continue
 		}
+		g, git := herdr.GitCheckout{}, false
+		if access.OK(d.Path) {
+			g, git = herdr.GitInfo(d.Path)
+		}
+		if d.Pane != "" {
+			if !git || taken[g.Root] {
+				continue
+			}
+			d.Name, d.Path = filepath.Base(g.Root), g.Root
+		}
+		taken[d.Path] = true
 		out.Folders = append(out.Folders, Folder{Name: d.Name, Path: d.Path, Git: git})
 	}
 	out.NeedsAccess = access.Blocked()
@@ -362,7 +378,7 @@ func (s *Supervisor) NewSpace(ctx context.Context, dir, name, branch string) (sp
 	}
 	d, reason, err := resolveSpawnDir(dir, s.spawnDirs(snap), s.cfg.ProjectRoots)
 	if err != nil {
-		return refuse(reason, err)
+		return refuse(reason, s.userDirError(reason, dir, err))
 	}
 	label := name
 	if label == "" {
@@ -438,12 +454,16 @@ func (s *Supervisor) CloseSpace(ctx context.Context, id string) (string, error) 
 		return "", err
 	}
 	if who := busyIn(sp); who != "" {
-		return refuse("busy", fmt.Errorf("%w: %s is still working or waiting for an answer in %s; stop it or answer it first", ErrSpaceBusy, who, sp.Name))
+		return refuse("busy", &ReasonError{Reason: ReasonBusy, Err: fmt.Errorf("%w: %s is still working or waiting for an answer in %s; stop it or answer it first", ErrSpaceBusy, who, sp.Name)})
 	}
 	if s.ownPaneIn(sp) {
 		return refuse("own pane", fmt.Errorf("%w: sheepdog itself runs in %s; close it on your computer", brain.ErrNotPermitted, sp.Name))
 	}
 	if err := h.CloseWorkspace(ctx, id); err != nil {
+		var he *herdr.Error
+		if errors.As(err, &he) && he.Code == "workspace_group_close_required" {
+			return refuse("open worktrees", &ReasonError{Reason: ReasonOpenWorktrees, Err: fmt.Errorf("first close %s, then %s", s.openWorktrees(ctx, h, id), sp.Name)})
+		}
 		s.log.Log(logSource, "supervisor.space_close_error", "", map[string]any{"space": id, "error": err.Error()})
 		return "", fmt.Errorf("could not close %s: %w", sp.Name, err)
 	}
@@ -455,6 +475,26 @@ func (s *Supervisor) CloseSpace(ctx context.Context, id string) (string, error) 
 	s.log.Log(logSource, "supervisor.space_close", "", map[string]any{"space": id, "name": sp.Name, "agents": len(sp.Agents), "via": "user"})
 	s.tellBrain(fmt.Sprintf("the user closed the space %s from the phone", sp.Name))
 	return "Closed " + sp.Name + ".", nil
+}
+
+// openWorktrees names the other spaces open on worktrees of space id's
+// repository: herdr closes the main one last.
+func (s *Supervisor) openWorktrees(ctx context.Context, h SpaceHost, id string) string {
+	var names []string
+	if list, err := h.ListWorktrees(ctx, id); err == nil {
+		for _, w := range list.Worktrees {
+			if w.OpenWorkspace == "" || w.OpenWorkspace == id {
+				continue
+			}
+			if sp, err := s.space(ctx, w.OpenWorkspace); err == nil {
+				names = append(names, sp.Name)
+			}
+		}
+	}
+	if len(names) == 0 {
+		return "the spaces of its worktrees"
+	}
+	return strings.Join(names, " and ")
 }
 
 // ownPaneIn reports whether the pane sheepdog runs in is in sp.
@@ -553,7 +593,7 @@ func (s *Supervisor) RemoveWorktree(ctx context.Context, id string, force bool) 
 		return refuse("not a worktree", fmt.Errorf("%w: %s is not a linked worktree; only those are removed", ErrUserAction, sp.Name))
 	}
 	if who := busyIn(sp); who != "" {
-		return refuse("busy", fmt.Errorf("%w: %s is still working or waiting for an answer in %s", ErrSpaceBusy, who, sp.Name))
+		return refuse("busy", &ReasonError{Reason: ReasonBusy, Err: fmt.Errorf("%w: %s is still working or waiting for an answer in %s", ErrSpaceBusy, who, sp.Name)})
 	}
 	if s.ownPaneIn(sp) {
 		return refuse("own pane", fmt.Errorf("%w: sheepdog itself runs in %s", brain.ErrNotPermitted, sp.Name))
@@ -564,7 +604,7 @@ func (s *Supervisor) RemoveWorktree(ctx context.Context, id string, force bool) 
 			return refuse("status failed", fmt.Errorf("could not check %s for changes: %w", sp.Name, err))
 		}
 		if dirty != "" {
-			return refuse("dirty", fmt.Errorf("%w: %s has uncommitted changes (%s); remove it anyway with force", ErrDirtyWorktree, sp.Name, dirty))
+			return refuse("dirty", &ReasonError{Reason: ReasonDirty, Err: fmt.Errorf("%w: %s has uncommitted changes (%s); remove it anyway with force", ErrDirtyWorktree, sp.Name, dirty)})
 		}
 	}
 	if err := h.RemoveWorktree(ctx, id, force); err != nil {

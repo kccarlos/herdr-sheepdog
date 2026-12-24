@@ -27,6 +27,7 @@ tier none "Go outside the API" internal/brain/brain.go
 tier none "no paths"
 tier smoke "the daemon's web API" internal/web/server.go
 tier smoke "a wire golden" testdata/protocol/ws/hello.json
+tier smoke "the pairing link the app reads" testdata/pair/link.txt
 tier smoke "go.mod" go.mod dev/guides/development.md
 tier full "app source" ios/Sources/Sheepdog/App.swift
 tier full "the shard list" ios/scripts/ci-shards.txt
@@ -94,12 +95,13 @@ plan "tier=full draft=false" "20000-file diff" pull_request DRAFT=false
 tests="$work/uitests"
 mkdir -p "$tests/sub"
 cat > "$tests/A.swift" <<'EOF'
-final class AUITests: XCTestCase {
+class UITestCase: XCTestCase {}
+final class AUITests: UITestCase {
     func testOne() {}
     func testTwo() {}
 }
 EOF
-printf 'class BUITests : XCTestCase {}\n' > "$tests/sub/B.swift"
+printf 'class BUITests : UITestCase {}\n' > "$tests/sub/B.swift"
 printf 'final class CUITests: XCTestCase {}\nfinal class Helper {}\n' > "$tests/C.swift"
 # The same tree plus an iPad class, for the one-simulator-per-job rule.
 ipad_tests="$work/uitests-ipad"

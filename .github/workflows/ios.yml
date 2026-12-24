@@ -73,6 +73,9 @@ jobs:
       - name: The test step script's tests
         run: bash ios/scripts/ci-xctest_test.sh
 
+      - name: The cloud Mac script's tests
+        run: bash ios/scripts/grok-test_test.sh
+
       - name: The vendored-tests script's tests
         run: bash ios/scripts/test-vendored_test.sh
 
@@ -323,7 +326,11 @@ jobs:
           key: spm-${{ runner.os }}-${{ hashFiles('ios/Package.resolved') }}
 
       # For any simulator; arm64 only (the hosted Macs are Apple silicon),
-      # without the index store nobody reads.
+      # without the index store nobody reads. No debug dylib: with one, a
+      # Debug target links X.debug.dylib and __preview.dylib side by side,
+      # both write X_dependency_info.dat, and when the preview one is last
+      # App Intents extraction sees no AppIntents.framework and leaves the
+      # metadata out (no Siri phrases; dev/guides/ci.md).
       - &build
         name: Build for testing
         if: env.BUILD_HERE == 'true'
@@ -341,6 +348,7 @@ jobs:
             -skipPackagePluginValidation \
             ARCHS=arm64 \
             COMPILER_INDEX_STORE_ENABLE=NO \
+            ENABLE_DEBUG_DYLIB=NO \
             > "$RESULTS/build.log" 2>&1 || status=$?
           grep -E 'error:|^\*\* ' "$RESULTS/build.log" | tail -n 100 || true
           if [ "$status" -ne 0 ]; then tail -n 80 "$RESULTS/build.log"; fi
@@ -350,17 +358,18 @@ jobs:
       # Build/Products holds the .app, the test bundles and the .xctestrun
       # (whose paths are relative to it); bin/sheepdog is the daemon,
       # ios/scripts has the fixture daemon and summary scripts, and some
-      # tests read testdata/protocol and ios/Tests at their #filePath (the
-      # same workspace path on every runner), so the other jobs need no
-      # checkout. An artifact keeps neither execute bits nor symlinks,
-      # hence the tar.
+      # tests read testdata, ios/Sources and ios/Tests at their #filePath (the
+      # same workspace path on every runner), so the other jobs, and a rerun
+      # of this one, need no checkout. All of testdata (5 MB) goes in: a list
+      # of its folders missed the next one a test read. An artifact keeps
+      # neither execute bits nor symlinks, hence the tar.
       - &pack
         name: Pack the build
         if: env.BUILD_HERE == 'true'
         run: |
           start=$(date +%s)
           tar -cf - -C "$DERIVED/Build" Products \
-            -C "$GITHUB_WORKSPACE" bin ios/scripts ios/Tests testdata/protocol scripts/testreport.py scripts/testgate.py \
+            -C "$GITHUB_WORKSPACE" bin ios/scripts ios/Sources ios/Tests testdata scripts/testreport.py scripts/testgate.py \
             | zstd -T0 -3 -q -o "$RUNNER_TEMP/$BUILD_ARTIFACT"
           echo "XCTESTRUN=$(ls "$DERIVED"/Build/Products/*.xctestrun)" >> "$GITHUB_ENV"
           echo "products $(du -sh "$DERIVED/Build/Products" | cut -f1), packed $(du -h "$RUNNER_TEMP/$BUILD_ARTIFACT" | cut -f1) in $(( $(date +%s) - start )) s" \
@@ -540,6 +549,10 @@ jobs:
             ios/scripts/fixture-daemons.sh start
           echo "fixture daemons up $(date +%s)" >> "$TIMINGS"
 
+      # Runs until the job ends; a red job uploads it with the results.
+      - name: Log who uses the CPU
+        run: python3 ios/scripts/ci-cpu-log.py 10 > "$RESULTS/cpu.log" 2>&1 &
+
       # scripts/ci-xctest.sh: a test that fails is run once more and the job
       # fails only if it fails twice; one or two that time out, with no other
       # failure, are run once more too (a warning and the job summary show both
@@ -642,6 +655,22 @@ jobs:
         if: always() && env.SHEEPDOG_FIXTURE_DATA != ''
         run: ios/scripts/fixture-daemons.sh stop || true
 
+      # The fixture daemons' event logs (<data dir>/events/*.jsonl: each
+      # request, state change and supervisor step with its time), which say
+      # what a slow daemon was doing; the last 2 MB of each file, beside the
+      # app log in the results.
+      - name: Collect the daemons' event logs
+        if: (failure() || env.TIMEOUT_RERUN == 'true') && env.SHEEPDOG_FIXTURE_DATA != ''
+        continue-on-error: true
+        run: |
+          for d in main:"$SHEEPDOG_FIXTURE_DATA" pair:"$SHEEPDOG_FIXTURE_DATA/pair" voice:"$SHEEPDOG_FIXTURE_DATA/voice"; do
+            for f in "${d#*:}"/events/*.jsonl; do
+              [ -f "$f" ] || continue
+              mkdir -p "$RESULTS/fixture-events"
+              tail -c 2000000 "$f" > "$RESULTS/fixture-events/${d%%:*}-$(basename "$f")"
+            done
+          done
+
       # When the simulator was ready and the first test started, in seconds
       # from the job's start (the runner's clock and xcodebuild's are UTC).
       - name: Timings
@@ -653,6 +682,7 @@ jobs:
           if [ -n "$first" ]; then
             echo "first test $(date -j -u -f '%Y-%m-%d %H:%M:%S' "$first" +%s)" >> "$TIMINGS"
           fi
+          tail -n 1 "$RESULTS/cpu.log" || true
           awk 'NR == 1 { t0 = $NF } { $NF = sprintf("+%ds", $NF - t0); print }' "$TIMINGS" | sort -t+ -k2 -n | tee -a "$GITHUB_STEP_SUMMARY"
 
       # Report only (scripts/testreport.py): the job's slowest tests, the
@@ -702,13 +732,14 @@ jobs:
 
   # SheepdogKit built for macOS (the Mac app's shared code,
   # dev/design/0012-desktop-client.md) and its platform-neutral unit tests,
-  # run hostless on the runner itself: no simulator, no fixture daemon and
-  # no build shared with the tests jobs. It runs beside them; only
+  # run hostless on the runner itself, then the Mac app's own unit tests
+  # (SheepdogMacTests), hosted in the app: no simulator, no fixture daemon
+  # and no build shared with the tests jobs. It runs beside them; only
   # ios-summary waits for it.
   macos:
     needs: plan
     if: needs.plan.outputs.tier != 'none'
-    name: macos (SheepdogKitMac)
+    name: macos (SheepdogKitMac, SheepdogMac)
     runs-on: xcode-27
     # 30 minutes, and 10 more for the opt-in vendored package tests.
     timeout-minutes: 40
@@ -739,13 +770,17 @@ jobs:
           xcodegen --version
           xcodegen generate --spec project.yml
 
+      # A limit per test step: a hang here must not stop the next one from running.
       - name: Build and test SheepdogKitMac
+        timeout-minutes: 10
         working-directory: ios
-        run: |
+        env:
+          SCHEME: SheepdogKitMac
+        run: &mactest |
           status=0
           xcodebuild test \
             -project Sheepdog.xcodeproj \
-            -scheme SheepdogKitMac \
+            -scheme "$SCHEME" \
             -configuration Debug \
             -destination 'platform=macOS' \
             -test-timeouts-enabled YES \
@@ -754,10 +789,21 @@ jobs:
             -derivedDataPath "$RUNNER_TEMP/DerivedData" \
             -skipPackagePluginValidation \
             COMPILER_INDEX_STORE_ENABLE=NO \
+            CODE_SIGN_IDENTITY=- \
             > "$RUNNER_TEMP/macos.log" 2>&1 || status=$?
           grep -E 'error:|^\*\* |Executed [0-9]+ tests' "$RUNNER_TEMP/macos.log" | tail -n 100 || true
           if [ "$status" -ne 0 ]; then tail -n 80 "$RUNNER_TEMP/macos.log"; fi
           exit "$status"
+
+      # The Mac app, signed ad hoc (no certificate here), from the Kit built
+      # above. It runs even when the Kit's tests failed.
+      - name: Build and test SheepdogMac
+        if: ${{ !cancelled() }}
+        timeout-minutes: 10
+        working-directory: ios
+        env:
+          SCHEME: SheepdogMac
+        run: *mactest
 
       # Opt-in (Run workflow with "vendored" ticked, full tier only): the
       # vendored Marionette packages' own tests, swift test on this Mac

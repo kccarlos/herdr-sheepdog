@@ -10,7 +10,7 @@ import "fmt"
 // SHEEPDOG_* environment override, if it has one.
 func Template() string {
 	d := Default()
-	return fmt.Sprintf(`# sheepdog config — see docs/config.md for every key, its SHEEPDOG_* env
+	return fmt.Sprintf(`# sheepdog config — see https://github.com/kccarlos/herdr-sheepdog/blob/main/docs/config.md for every key, its SHEEPDOG_* env
 # override (env always wins over this file) and its default. Every line
 # below is commented out with its built-in default; uncomment and edit to
 # change it. This file is optional: sheepdog runs on defaults alone.
@@ -36,17 +36,17 @@ func Template() string {
 # full_fsync = %[7]t   # hardware-durable fsync; slower, off by default
 
 [gemini]
-# api_keys is normally left unset here: GEMINI_API_KEY (and
-# GEMINI_API_KEY_1 .. GEMINI_API_KEY_9 for a rotation pool) are read from
-# the environment instead, so keys never sit in a checked-in file.
-# api_keys = ["AIza..."]
+# api_key is normally left unset here: GEMINI_API_KEY is read from the
+# environment instead, so the key never sits in a checked-in file.
+# api_key = "AIza..."
+# An old api_keys list still loads, but only one key is used.
 # model = %[8]q
 # voice = %[9]q
 # stall_after_s = %[18]d   # no model response this long after an utterance logs voice.stalled; twice recycles the connection
 # start_sensitivity = "low"   # Live speech-start detection: "low" | "high" | "default"; low keeps room noise from being transcribed
 # end_sensitivity = "default"   # Live speech-end detection: "low" | "high" | "default"
 # briefing_channel = "function_response"   # how briefings reach Live: "function_response" (labelled tool results) | "user_turn" (marked user-role turns, the old way)
-# backend = "aistudio"   # "aistudio" (Google AI Studio, api_keys) | "vertex" (Vertex AI, [gemini.vertex])
+# backend = "aistudio"   # "aistudio" (Google AI Studio, api_key) | "vertex" (Vertex AI, [gemini.vertex])
 
 [gemini.vertex]
 # Used when backend = "vertex". api_key and project are normally left
@@ -57,6 +57,7 @@ func Template() string {
 
 [voice]
 # name = %[37]q   # what the dog calls itself, substituted into the voice prompt as {name}
+# enabled = true   # false: no voice; you type and click (sheepdog setup, "No voice for now")
 # provider = "gemini"   # "gemini" (Gemini Live) | "openai" (GPT-Live, billed per minute); the runtime pick in the state file wins
 
 [voice.openai]
@@ -83,7 +84,7 @@ func Template() string {
 # docs/models.md). api_key is normally left unset here:
 # ANTHROPIC_API_KEY is read from the environment instead. With a key,
 # anthropic appears in the /debug model picker whatever brain.provider
-# says; brain.provider = "anthropic" starts on claude-opus-5-5.
+# says; brain.provider = "anthropic" starts on claude-sonnet-5-6.
 # api_key = ""
 # base_url = %[53]q
 # effort = %[54]q   # utterance turns: "low" | "medium" | "high" | "xhigh" | "max"
@@ -109,7 +110,7 @@ func Template() string {
 # timeout_s = %[16]d
 # max_output_kb = %[17]d
 # codex_cmd / claude_cmd and codex_resume_cmd / claude_resume_cmd (argv
-# templates; TOML-only, see docs/config.md) keep their built-in defaults
+# templates; TOML-only, see https://github.com/kccarlos/herdr-sheepdog/blob/main/docs/config.md) keep their built-in defaults
 # unless set here.
 
 [supervisor]
@@ -140,10 +141,10 @@ func Template() string {
 # investigate_session_ttl_s = %[40]d   # how long a finished investigation's sub-agent session stays resumable for a follow-up
 
 # Any OpenAI-compatible endpoint as an extra orchestrator provider, one
-# [[brain.openai_compat]] table each (docs/config.md). The key comes from the
-# environment variable api_key_env names, never from this file; a
-# loopback base_url (a local Ollama) needs none. Its name is a valid
-# brain.provider and shows in the /debug picker.
+# [[brain.openai_compat]] table each (https://github.com/kccarlos/herdr-sheepdog/blob/main/docs/config.md).
+# The key comes from the environment variable api_key_env names, never from
+# this file; a loopback base_url (a local Ollama) needs none. Its name is a
+# valid brain.provider and shows in the /debug picker.
 # [[brain.openai_compat]]
 # name = "openrouter"
 # base_url = "https://openrouter.ai/api/v1"
@@ -169,6 +170,10 @@ func Template() string {
 # key_id = ""     # the key's 10-character id
 # team_id = ""    # the Apple Developer team id the key belongs to
 # topic = ""      # the iOS app's bundle id
+
+[assistants]
+# The gateway that assistants on the web come through; "" turns it off.
+# gateway_url = %[59]q
 
 [computer]
 # What this computer is called in the phone app; empty uses the macOS
@@ -228,5 +233,6 @@ func Template() string {
 		d.Anthropic.BaseURL, d.Anthropic.Effort, d.Anthropic.EventEffort, d.Anthropic.Fallbacks,
 		d.Panel.AutoUpdate,
 		d.Push.Relay.URL,
+		d.Assistants.GatewayURL,
 	)
 }

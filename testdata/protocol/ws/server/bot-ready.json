@@ -19,6 +19,7 @@
     "agent-actions",
     "cards",
     "term",
+    "plans",
     "feedback"
   ]
 }

@@ -315,6 +315,64 @@ final class PairingSafetyTests: XCTestCase {
         turnA.end()
     }
 
+    // MARK: - A link from outside the app
+
+    /// A link with another key for a paired computer changes nothing and
+    /// leads to the scanner; scanned in the app, the same code replaces the
+    /// key (a renewed certificate) and keeps the local name.
+    func testALinkNeverReplacesAPairedComputersKeyButAScanDoes() async throws {
+        let daemonID = "test-link-\(UUID().uuidString)"
+        defer { DeviceKey.delete(daemonID: daemonID) }
+        let model = makeModel()
+        defer { model.fleet.set([]) }
+        let known = PairedComputer(daemonID: daemonID, name: "Studio Mac", addresses: ["192.168.1.20:7777"], pin: "old-pin",
+                                   deviceID: "dev-1", pairedAt: Date(), localName: "Office")
+        model.settings.computers.save(known, address: "192.168.1.20:7777")
+        model.settings.hasBeenConfigured = true
+
+        // Spaces around the id, as pairing trims them, are the same computer.
+        for id in [daemonID, "%20\(daemonID)+"] {
+            model.presentation.dismissAll()
+            model.open(url: try XCTUnwrap(URL(string: "sheepdog://pair#pair=1&d=\(id)&n=Studio&k=pin_test_123&e=one-time&u=127.0.0.1%3A1")))
+            guard case let .pairing(.failed(title, detail)) = model.presentation.current else {
+                return XCTFail("expected a refusal, got \(String(describing: model.presentation.current))")
+            }
+            XCTAssertEqual(title, "Office is already paired", "the name this phone knows, not the link's")
+            XCTAssertTrue(detail.contains("Scan again"), detail)
+        }
+        XCTAssertEqual(model.settings.computers.computer(daemonID), known)
+
+        PairStubProtocol.enrolledDaemonID = daemonID
+        guard case .paired = await model.pair(try makeCode(daemonID: daemonID), protocolClasses: [PairStubProtocol.self]) else {
+            return XCTFail("a code scanned in the app pairs again")
+        }
+        XCTAssertEqual(model.settings.computers.computer(daemonID)?.pin, "pin_test_123")
+        XCTAssertEqual(model.settings.computers.computer(daemonID)?.localName, "Office")
+    }
+
+    /// The same key, or the next one the computer announced, and a computer
+    /// the phone does not know: the link asks as before.
+    func testALinkWithAKnownKeyOrANewComputerAsks() throws {
+        let model = makeModel()
+        model.settings.computers.save(
+            PairedComputer(daemonID: "d1", name: "Studio Mac", addresses: ["192.168.1.20:7777"], pin: "now", nextPin: "next",
+                           deviceID: "dev-1", pairedAt: Date()),
+            address: "192.168.1.20:7777")
+        for (id, pin) in [("d1", "now"), ("d1", "next"), ("d2", "other")] {
+            model.presentation.dismissAll()
+            let link = "sheepdog://pair#pair=1&d=\(id)&n=Studio&k=\(pin)&e=\(id)-\(pin)&u=127.0.0.1%3A1"
+            model.open(url: try XCTUnwrap(URL(string: link)))
+            XCTAssertEqual(model.presentation.current, .pairing(.confirm(try XCTUnwrap(PairingCode(link)))), "\(id) \(pin)")
+        }
+    }
+
+    /// The log says that a link could not be read, and nothing of the link:
+    /// it may be a pairing code cut short.
+    func testTheLogSaysNothingOfALinkTheAppCannotRead() throws {
+        let line = SessionViewModel.unreadableLinkLine(try XCTUnwrap(URL(string: "sheepdog://pair#pair=1&d=d1&e=one-time")))
+        XCTAssertEqual(line, "ignored a link the app cannot read")
+    }
+
     // MARK: - Finding 11: Post-enroll ticket warm-up failure does not fail pairing
 
     func testPairingSucceedsAndUpdatesFleetWhenInitialTicketWarmupFails() async throws {

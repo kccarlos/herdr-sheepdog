@@ -27,6 +27,14 @@ const (
 // when the user ticks "use the same OpenAI key" (Preset.ReuseEnv).
 const OpenAIOrchKeyEnv = "OPENAI_ORCH_API_KEY"
 
+// openRouterDefaultModel is the DeepSeek Flash model sheepdog already
+// defaults to on DeepSeek itself, as OpenRouter names it: cheap and calls
+// tools. Not measured through OpenRouter.
+const openRouterDefaultModel = "deepseek/deepseek-v4.1-flash"
+
+// openRouterFreeModel, measured with tools on 2026-12-22, is for no credit.
+const openRouterFreeModel = "nvidia/nemotron-3-ultra-550b-a55b:free"
+
 // Preset is one orchestrator choice on the setup page: the page shows the
 // grid in this order and asks only for what the preset needs.
 type Preset struct {
@@ -58,15 +66,15 @@ type Preset struct {
 func Presets() []Preset {
 	return []Preset{
 		{ID: brain.ProviderAnthropic, Label: "Anthropic", Kind: PresetNative, KeyEnv: "ANTHROPIC_API_KEY", KeyNeeded: true,
-			DocsURL: "https://console.anthropic.com/settings/keys", DefaultModel: brain.DefaultAnthropicModel, Note: "92 % understood in our tests · fewer unsupported statements · slower, costs more"},
+			DocsURL: "https://console.anthropic.com/settings/keys", DefaultModel: brain.DefaultAnthropicModel, Note: "for daily use · about $3 per 100 questions"},
 		{ID: brain.ProviderGemini, Label: "Gemini", Kind: PresetNative, KeyEnv: "GEMINI_API_KEY", KeyNeeded: true,
-			DocsURL: "https://aistudio.google.com/apikey", DefaultModel: brain.DefaultModel, Note: "free, can be slow or busy"},
+			DocsURL: "https://aistudio.google.com/apikey", DefaultModel: brain.DefaultModel, Note: "free trial, can be slow or busy"},
 		{ID: brain.ProviderDeepSeek, Label: "DeepSeek", Kind: PresetNative, KeyEnv: "DEEPSEEK_API_KEY", KeyNeeded: true,
-			DocsURL: "https://platform.deepseek.com/api_keys", DefaultModel: brain.DefaultDeepSeekModel, Note: "★ most recommended · 92 % understood in our tests · fast, low cost"},
+			DocsURL: "https://platform.deepseek.com/api_keys", DefaultModel: brain.DefaultDeepSeekModel, Note: "for daily use · under $1 per 100 questions"},
 		{ID: brain.ProviderVertex, Label: "Vertex AI", Kind: PresetNative, KeyEnv: "VERTEX_API_KEY", KeyNeeded: true,
-			DocsURL: VertexKeyDocURL, DefaultModel: brain.DefaultModel, Note: "Gemini on Google Cloud"},
+			DocsURL: VertexKeyDocURL, DefaultModel: brain.DefaultVertexModel, Note: "Gemini on Google Cloud"},
 		{ID: "openrouter", Label: "OpenRouter", Kind: PresetCompat, BaseURL: "https://openrouter.ai/api/v1", KeyEnv: "OPENROUTER_API_KEY", KeyNeeded: true,
-			DocsURL: "https://openrouter.ai/keys", Note: "one key, many models"},
+			DocsURL: "https://openrouter.ai/keys", DefaultModel: openRouterDefaultModel, Note: "one key, many models"},
 		{ID: "openai", Label: "OpenAI", Kind: PresetCompat, BaseURL: "https://api.openai.com/v1", KeyEnv: OpenAIOrchKeyEnv, ReuseEnv: "OPENAI_API_KEY", KeyNeeded: true,
 			DocsURL: "https://platform.openai.com/api-keys", Note: "paid per token"},
 		{ID: "ollama", Label: "Ollama", Kind: PresetCompat, BaseURL: "http://localhost:11434/v1", Local: true,
@@ -130,7 +138,7 @@ func ChatModels(p Preset, list []ModelEntry) []ModelEntry {
 // SuggestModel is the model the page fills in after a model list: the
 // preset's default when listed; for OpenAI the newest small chat model
 // (gpt-N-mini) in the live list; for a local server the first model that
-// says it calls tools, else the first listed. "" (OpenRouter, or nothing
+// says it calls tools, else the first listed. "" (nothing
 // fitting): the user picks from the list.
 func SuggestModel(p Preset, list []ModelEntry) string {
 	if p.DefaultModel != "" {
@@ -183,7 +191,7 @@ func ListGeminiModels(ctx context.Context, ep Endpoints, key string) ([]string, 
 	}
 	u := strings.TrimSuffix(ep.GeminiBase, "/") + "/v1beta/models?pageSize=1000"
 	if err := getJSON(ctx, ep.client(), u, map[string]string{"x-goog-api-key": key}, &out); err != nil {
-		return nil, keyFailure(name, "Gemini (AI Studio)", "GEMINI_API_KEY", console, err)
+		return nil, keyFailure(name, "Gemini (AI Studio)", "GEMINI_API_KEY", console, key, err)
 	}
 	var ids []string
 	seen := map[string]bool{}

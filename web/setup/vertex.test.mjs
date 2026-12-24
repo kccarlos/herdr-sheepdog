@@ -11,6 +11,9 @@ test('the saved settings pick the radios', () => {
   assert.equal(voiceChoice({ provider: 'gemini', backend: 'aistudio' }), 'gemini');
   assert.equal(voiceChoice({ provider: 'openai', backend: 'vertex' }), 'openai');
   assert.equal(voiceChoice(undefined), 'gemini');
+  assert.equal(voiceChoice({ provider: 'openai', no_voice: true }), 'none');
+  assert.equal(voiceChoice({ provider: 'gemini', new: true, setup_needed: true }), 'none');
+  assert.equal(voiceChoice({ provider: 'gemini', setup_needed: true }), 'gemini', 'a voice was wanted: only its key is missing');
 });
 
 test('which Vertex fields show', () => {

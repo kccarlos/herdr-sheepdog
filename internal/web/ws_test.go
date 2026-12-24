@@ -731,12 +731,19 @@ func TestWSModelAudioWithNoClientIsLoggedUnheard(t *testing.T) {
 		}
 		return n
 	}
+	// handled waits until the hub has taken n chunks off the audio pump
+	// (it records each one after marking the run unheard).
+	handled := func(n int) {
+		waitFor(t, 2*time.Second, func() bool { return len(h.srv.audio.Since(time.Time{})) == n }, "the hub to take the audio")
+	}
 	h.session.audio <- []byte{1, 2}
 	h.session.audio <- []byte{3, 4}
 	waitFor(t, 2*time.Second, func() bool { return unheard() == 1 }, "web.audio_unheard for the first unheard chunk")
+	handled(2)
 	h.session.emit(voice.EventTurnComplete{})
-	// Events and audio are pumped separately: wait until the turn's end is
-	// handled before the next turn's audio.
+	// Events and audio are pumped separately: the turn's end may only be
+	// sent once both chunks are handled (above), and the next turn's audio
+	// only once the turn's end is.
 	waitFor(t, 2*time.Second, func() bool {
 		h.srv.hub.mu.Lock()
 		defer h.srv.hub.mu.Unlock()
@@ -745,6 +752,7 @@ func TestWSModelAudioWithNoClientIsLoggedUnheard(t *testing.T) {
 	h.session.audio <- []byte{5, 6}
 	h.session.audio <- []byte{6, 7}
 	waitFor(t, 2*time.Second, func() bool { return unheard() == 2 }, "a second web.audio_unheard for the next turn")
+	handled(4) // or 6,7 would be sent to the client dialled next
 
 	c := dialWS(t, h)
 	c.expect(wsproto.TypeStatus)

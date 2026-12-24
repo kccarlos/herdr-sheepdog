@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -82,9 +83,8 @@ type ModelCatalog interface {
 	ListModels(ctx context.Context) ([]ModelInfo, error)
 }
 
-// ErrAllKeysRateLimited is returned when every key of the pool was rate
-// limited on one call.
-var ErrAllKeysRateLimited = errors.New("brain: all API keys rate limited")
+// ErrRateLimited is returned when the provider answered 429.
+var ErrRateLimited = errors.New("brain: rate limited")
 
 // ErrNoCatalog is returned by Brain.Models when the model does not
 // implement ModelCatalog.
@@ -99,13 +99,12 @@ const catalogPageSize = 1000
 // computer use and the Live API.
 var notRecommended = regexp.MustCompile(`tts|image|transcribe|lyria|robotics|computer-use|omni|antigravity|deep-research|live|embedding|banana`)
 
-// GenaiModel calls Gemini's GenerateContent with a key pool: a 429 on one
-// key moves to the next, once per key, never a retry on the same key
-// (the free tier needs a cool-down, not a hot loop). One client per key is
-// built lazily. Safe for concurrent use.
+// GenaiModel calls Gemini's GenerateContent with one key: a 429 fails the
+// call, never a retry here (the free tier needs a cool-down, not a hot
+// loop). The client is built lazily. Safe for concurrent use.
 type GenaiModel struct {
-	keys []string
-	log  logging.Logger
+	key string
+	log logging.Logger
 	// provider is the id brain.rate_limited names (ProviderGemini or
 	// ProviderVertex).
 	provider string
@@ -116,23 +115,23 @@ type GenaiModel struct {
 	// (Generate).
 	noMinimal sync.Map
 
-	mu      sync.Mutex
-	idx     int
-	clients map[int]*genai.Client
+	mu     sync.Mutex
+	client *genai.Client
 	// newClient overrides the genai constructor (tests).
 	newClient func(ctx context.Context, key string) (*genai.Client, error)
 }
 
-// NewGenaiModel returns a GenaiModel over the key pool. log may be nil.
-func NewGenaiModel(keys []string, log logging.Logger) (*GenaiModel, error) {
-	if len(keys) == 0 {
-		return nil, errors.New("brain: no API keys configured")
+// NewGenaiModel returns a GenaiModel calling with key. log may be nil.
+func NewGenaiModel(key string, log logging.Logger) (*GenaiModel, error) {
+	if key == "" {
+		return nil, errors.New("brain: no API key configured")
 	}
 	if log == nil {
 		log = logging.NopLogger{}
 	}
-	return &GenaiModel{keys: append([]string(nil), keys...), log: log, provider: ProviderGemini, clients: map[int]*genai.Client{}, newClient: func(ctx context.Context, key string) (*genai.Client, error) {
-		return genai.NewClient(ctx, &genai.ClientConfig{APIKey: key, Backend: genai.BackendGeminiAPI})
+	return &GenaiModel{key: key, log: log, provider: ProviderGemini, newClient: func(ctx context.Context, key string) (*genai.Client, error) {
+		// v1, the SDK's default since 1.79, leaves the preview models out.
+		return genai.NewClient(ctx, &genai.ClientConfig{APIKey: key, Backend: genai.BackendGeminiAPI, HTTPOptions: genai.HTTPOptions{APIVersion: "v1beta"}})
 	}}, nil
 }
 
@@ -153,11 +152,13 @@ const VertexBaseURL = "https://aiplatform.googleapis.com/"
 // VertexModels is the Vertex provider's catalog for the /debug picker: a
 // static list, because Vertex's model listing (publishers/google/models,
 // and the OpenAI-compatible endpoints/openapi/models) refuses an API key
-// (401 / 404). Every entry answered generateContent at global on
+// (401 / 404). The Flash entries answered generateContent at global on
 // 2026-10-01; gemini-3.8-pro, gemini-3.5-pro and gemini-3.8-flash-lite
-// did not (404).
+// did not (404). gemini-4-hydrogen is here from Google's page for it
+// (2026-12-22), not from a call.
 var VertexModels = []ModelInfo{
 	{Name: "gemini-3.8-flash", DisplayName: "Gemini 3.8 Flash", Methods: []string{"generateContent"}, Recommended: true},
+	{Name: "gemini-4-hydrogen", DisplayName: "Gemini 4 Hydrogen", Methods: []string{"generateContent"}, Recommended: true},
 	{Name: "gemini-3.5-flash", DisplayName: "Gemini 3.5 Flash", Methods: []string{"generateContent"}, Recommended: true},
 	{Name: "gemini-3.5-flash-lite", DisplayName: "Gemini 3.5 Flash-Lite", Methods: []string{"generateContent"}, Recommended: true},
 }
@@ -167,7 +168,7 @@ var VertexModels = []ModelInfo{
 // VertexLocation. It is the Gemini provider's model, so thought
 // signatures round-trip exactly as there (Message.Raw holds the model
 // content); a 429 logs brain.rate_limited once and fails the call with
-// ErrAllKeysRateLimited, no retry. log may be nil.
+// ErrRateLimited, no retry. log may be nil.
 func NewVertexModel(apiKey, project string, log logging.Logger) (*GenaiModel, error) {
 	return newVertexModel(apiKey, project, VertexBaseURL, log)
 }
@@ -179,7 +180,7 @@ func newVertexModel(apiKey, project, baseURL string, log logging.Logger) (*Genai
 	case project == "":
 		return nil, errors.New("brain: vertex: no project configured")
 	}
-	m, err := NewGenaiModel([]string{apiKey}, log)
+	m, err := NewGenaiModel(apiKey, log)
 	if err != nil {
 		return nil, fmt.Errorf("brain: vertex: %w", err)
 	}
@@ -201,7 +202,7 @@ func vertexClientConfig(apiKey, project, baseURL string) *genai.ClientConfig {
 		APIKey:      apiKey,
 		Project:     project,
 		Location:    VertexLocation,
-		HTTPOptions: genai.HTTPOptions{BaseURL: baseURL},
+		HTTPOptions: genai.HTTPOptions{BaseURL: baseURL, APIVersion: "v1beta1"},
 	}
 }
 
@@ -217,19 +218,43 @@ func (m *GenaiModel) Generate(ctx context.Context, model string, contents []*gen
 	if minimal && (strings.Contains(model, "-pro") || refused) {
 		cfg, minimal = thinkingLow(cfg), false
 	}
+	contents = signCalls(contents)
 	var resp *genai.GenerateContentResponse
 	call := func(client *genai.Client) error {
 		var err error
 		resp, err = client.Models.GenerateContent(ctx, model, contents, cfg)
 		return err
 	}
-	err := m.withKeys(ctx, model, call)
+	err := m.withClient(ctx, model, call)
 	if minimal && minimalRefused(err) {
 		m.noMinimal.Store(model, true)
 		cfg = thinkingLow(cfg)
-		err = m.withKeys(ctx, model, call)
+		err = m.withClient(ctx, model, call)
 	}
 	return resp, err
+}
+
+// signCalls gives a step whose first function call has no thought signature
+// (another provider or model made it) Google's value that skips the check.
+// Without one helium, 4 Hydrogen and 3.8 Flash answered 400 on AI Studio
+// (2026-12-21); with the value all three answered. Not tried on Vertex.
+// contents is not changed.
+func signCalls(contents []*genai.Content) []*genai.Content {
+	out := slices.Clone(contents)
+	for i, c := range contents {
+		if c == nil || c.Role != genai.RoleModel {
+			continue
+		}
+		j := slices.IndexFunc(c.Parts, func(p *genai.Part) bool { return p != nil && p.FunctionCall != nil })
+		if j < 0 || len(c.Parts[j].ThoughtSignature) > 0 {
+			continue
+		}
+		part, signed := *c.Parts[j], *c
+		part.ThoughtSignature = []byte("skip_thought_signature_validator")
+		signed.Parts = slices.Clone(c.Parts)
+		signed.Parts[j], out[i] = &part, &signed
+	}
+	return out
 }
 
 // thinkingLow is cfg at thinking level low.
@@ -257,13 +282,13 @@ func minimalRefused(err error) bool {
 // ListModels implements ModelCatalog: the Gemini model list (a free
 // call, not billed against the per-model quota), filtered to the models
 // that support generateContent, recommended ones first then newest name
-// first. The key pool applies as for Generate.
+// first.
 func (m *GenaiModel) ListModels(ctx context.Context) ([]ModelInfo, error) {
 	if m.catalog != nil {
 		return append([]ModelInfo(nil), m.catalog...), nil
 	}
 	var raw []*genai.Model
-	err := m.withKeys(ctx, "", func(client *genai.Client) error {
+	err := m.withClient(ctx, "", func(client *genai.Client) error {
 		raw = raw[:0]
 		page, err := client.Models.List(ctx, &genai.ListModelsConfig{PageSize: catalogPageSize})
 		for err == nil {
@@ -324,78 +349,66 @@ func supports(methods []string, want string) bool {
 	return false
 }
 
-// withKeys runs call with the current key's client, moving to the next
-// key on a 429 (once per key, never a retry on the same key). model is
-// for the brain.rate_limited event only.
-func (m *GenaiModel) withKeys(ctx context.Context, model string, call func(*genai.Client) error) error {
-	var last error
-	for attempt := 0; attempt < len(m.keys); attempt++ {
-		idx, client, err := m.client(ctx)
-		if err != nil {
-			return err
-		}
-		err = call(client)
-		if err == nil {
-			return nil
-		}
-		last = err
-		if !isRateLimited(err) || ctx.Err() != nil {
-			return err
-		}
-		wait, _ := retryDelay(err)
-		m.log.Log(logSource, "brain.rate_limited", "", map[string]any{
-			"provider": m.provider, "model": model, "key_index": idx, "keys": len(m.keys), "retry_after_ms": wait.Milliseconds(),
-		})
-		m.rotate(idx)
+// withClient runs call with the client, built on first use. A 429 is
+// logged (model is for that event only) and fails the call, no retry.
+func (m *GenaiModel) withClient(ctx context.Context, model string, call func(*genai.Client) error) error {
+	client, err := m.getClient(ctx)
+	if err != nil {
+		return err
 	}
-	return fmt.Errorf("%w: %v", ErrAllKeysRateLimited, last)
+	err = call(client)
+	if !isRateLimited(err) || ctx.Err() != nil {
+		return err
+	}
+	wait, _ := retryDelay(err)
+	m.log.Log(logSource, "brain.rate_limited", "", map[string]any{
+		"provider": m.provider, "model": model, "retry_after_ms": wait.Milliseconds(),
+	})
+	return fmt.Errorf("%w: %v", ErrRateLimited, err)
 }
 
-// client returns the current key's client, building it on first use.
-func (m *GenaiModel) client(ctx context.Context) (int, *genai.Client, error) {
+// getClient returns the client, building it on first use.
+func (m *GenaiModel) getClient(ctx context.Context) (*genai.Client, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	idx := m.idx
-	if c, ok := m.clients[idx]; ok {
-		return idx, c, nil
+	if m.client == nil {
+		c, err := m.newClient(ctx, m.key)
+		if err != nil {
+			return nil, fmt.Errorf("brain: client: %w", err)
+		}
+		m.client = c
 	}
-	c, err := m.newClient(ctx, m.keys[idx])
-	if err != nil {
-		return idx, nil, fmt.Errorf("brain: client: %w", err)
-	}
-	m.clients[idx] = c
-	return idx, c, nil
+	return m.client, nil
 }
 
-// rotate moves past key idx unless another call already did.
-func (m *GenaiModel) rotate(idx int) {
-	m.mu.Lock()
-	if m.idx == idx {
-		m.idx = (m.idx + 1) % len(m.keys)
-	}
-	m.mu.Unlock()
-}
+var (
+	// addresses are cut out before an error's words are read: a port, or a
+	// project id in a path, can hold "429".
+	addresses = regexp.MustCompile(`(wss?|https?)://\S+|[0-9.\]]+:[0-9]+`)
+	status429 = regexp.MustCompile(`\b429\b`)
+)
 
-// isRateLimited reports whether err is an HTTP 429 / RESOURCE_EXHAUSTED.
+// isRateLimited reports whether err is an HTTP 429 / RESOURCE_EXHAUSTED. The
+// status of an API error decides; only an error without one is read.
 func isRateLimited(err error) bool {
 	if err == nil {
 		return false
 	}
 	var api genai.APIError
-	if errors.As(err, &api) && api.Code == 429 {
-		return true
+	if errors.As(err, &api) && api.Code != 0 {
+		return api.Code == 429
 	}
 	var compat *APIError
 	if errors.As(err, &compat) {
 		return compat.Status == 429
 	}
-	s := strings.ToLower(err.Error())
-	for _, needle := range []string{"resource_exhausted", "429", "quota", "rate limit", "too many requests"} {
+	s := addresses.ReplaceAllString(strings.ToLower(err.Error()), " ")
+	for _, needle := range []string{"resource_exhausted", "quota", "rate limit", "too many requests"} {
 		if strings.Contains(s, needle) {
 			return true
 		}
 	}
-	return false
+	return status429.MatchString(s)
 }
 
 var retryDelayRE = regexp.MustCompile(`(?i)(?:retrydelay"?\s*:\s*"?|retry (?:in|after)\s+)(\d+(?:\.\d+)?)\s*s`)

@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import SheepdogKit
 
 /// Starts a program without blocking the caller, and says how it ended.
 public protocol ProcessLaunching {
@@ -78,7 +79,7 @@ public enum PanelOpenProblem: Equatable, Sendable {
         case .herdrAppMissing:
             return "The panel lives in herdr-app, and Sheepdog could not find the herdr-app command. Install herdr-app, then choose Open panel again."
         case .panelMissing:
-            return "Copy the panel into herdr-app's mods folder from a copy of the sheepdog repository:\n\nmkdir -p ~/.config/herdr-app/mods\ncp -R mods/sheepdog ~/.config/herdr-app/mods/\n\nThen choose Open panel again. The guide has the details."
+            return "Run `sheepdog setup` in a terminal: it installs the panel into herdr-app. Then choose Open panel again. The guide has the details."
         case let .failed(said):
             return "herdr-app said: \(said)"
         }
@@ -122,9 +123,19 @@ public struct PanelProblemAlert: PanelProblemReporting {
 /// sheepdog` (dev/design/0012-desktop-client.md section 2).
 public protocol PanelOpening {
     func openPanel() throws
+    /// Which herdr the daemon says it follows.
+    func follow(_ backend: HerdrBackendSwitch.Kind?)
+    /// herdr-tui without herdr-app: there is no panel, so "Open panel"
+    /// opens the daemon's voice page instead.
+    var opensVoicePage: Bool { get }
 }
 
-public struct PanelOpener: PanelOpening {
+public extension PanelOpening {
+    func follow(_: HerdrBackendSwitch.Kind?) {}
+    var opensVoicePage: Bool { false }
+}
+
+public final class PanelOpener: PanelOpening {
     public static let arguments = ["herdr-app", "do", "mod.open", "--name", "sheepdog"]
 
     /// Where `herdr-app` lives. A menu-bar app starts with launchd's
@@ -139,22 +150,46 @@ public struct PanelOpener: PanelOpening {
     private let environment: [String: String]
     private let reporter: PanelProblemReporting
     private let log: AppLogging?
+    private let voicePage: URL?
+    private let isExecutable: (String) -> Bool
+    private let openURL: (URL) -> Void
+    private var backend: HerdrBackendSwitch.Kind?
 
     public init(
         launcher: ProcessLaunching = ProcessLauncher(),
         environment: [String: String] = ProcessInfo.processInfo.environment,
         reporter: PanelProblemReporting = PanelProblemAlert(),
-        log: AppLogging? = nil
+        log: AppLogging? = nil,
+        voicePage: URL? = nil,
+        isExecutable: @escaping (String) -> Bool = { FileManager.default.isExecutableFile(atPath: $0) },
+        openURL: @escaping (URL) -> Void = { NSWorkspace.shared.open($0) }
     ) {
+        self.voicePage = voicePage
+        self.isExecutable = isExecutable
+        self.openURL = openURL
         self.launcher = launcher
         self.environment = environment
         self.reporter = reporter
         self.log = log
     }
 
+    public func follow(_ backend: HerdrBackendSwitch.Kind?) {
+        self.backend = backend
+    }
+
+    public var opensVoicePage: Bool {
+        guard backend == .tui, voicePage != nil else { return false }
+        let dirs = Self.searchPath(inherited: environment["PATH"]).split(separator: ":")
+        return !dirs.contains { isExecutable($0 + "/herdr-app") }
+    }
+
     /// Throws only when the command could not start at all; what herdr-app
     /// answers is reported to the user when it ends.
     public func openPanel() throws {
+        if opensVoicePage, let voicePage {
+            openURL(voicePage)
+            return
+        }
         var env = environment
         env["PATH"] = Self.searchPath(inherited: environment["PATH"])
         let reporter = reporter

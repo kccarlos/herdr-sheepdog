@@ -4,14 +4,15 @@
 
 # Documentation
 
-**For people who use Sheepdog. New here? Read the overview, then the quick start.**
+**For people who use Sheepdog. New here? Read the quick start.**
 
 ## Start
 
 | Page | Read it to |
 |---|---|
-| [overview.md](overview.md) | See what Sheepdog does and how the parts fit together |
-| [quick-start.md](quick-start.md) | Go from nothing to your first spoken answer |
+| [Front page](https://sheepdog.top/) | See what Sheepdog does |
+| [quick-start.md](quick-start.md) | Check which agents work, and go from nothing to your first answer, by click or by voice |
+| [how-it-works.md](how-it-works.md) | Learn who does what: you, Sheepdog, your projects and their agents |
 | [agent-setup.md](agent-setup.md) | Let your coding agent set Sheepdog up (the page the agent follows; also `sheepdog agent-guide`) |
 | [install.md](install.md) | Install another way, update, or uninstall |
 
@@ -19,12 +20,12 @@
 
 | Page | Read it to |
 |---|---|
-| [phone.md](phone.md) | Install the iPhone app, pair it, get notifications and answer your agents |
-| [ipad.md](ipad.md) | Use the iPad's room: agents side by side, windows and keyboard shortcuts |
+| [phone.md](phone.md) | Install the iPhone and iPad app, pair it, get notifications and answer your agents |
 | [show-screen.md](show-screen.md) | See and control your Mac's screen from your iPhone or iPad |
 | [mac.md](mac.md) | Use the Sheepdog panel in herdr-app and talk through Sheepdog.app |
 | [browser.md](browser.md) | Talk from a browser, on Linux, Android or any computer |
 | [factory.md](factory.md) | Give a repository a goal and let the factory build it |
+| [assistants.md](assistants.md) | Add Sheepdog to your AI personal assistant, such as Claude Duet, to check on your herdr agents and hand over ideas to build |
 | [remote-access.md](remote-access.md) | Use it away from home with Tailscale, and stay safe |
 
 ## Reference
@@ -32,15 +33,18 @@
 | Page | Read it to |
 |---|---|
 | [app-screens.md](app-screens.md) | Look up a screen or button in the iPhone and iPad app |
+| [mac-details.md](mac-details.md) | Look up a control in the Mac panel or Sheepdog.app |
+| [factory-details.md](factory-details.md) | Look up the factory board, merging early and factory settings |
 | [commands.md](commands.md) | Look up a `sheepdog` command |
 | [config.md](config.md) | Look up a config key |
+| [gateway.md](gateway.md) | Run your own gateway for AI personal assistants |
+| [data.md](data.md) | See every file Sheepdog keeps and for how long |
 | [models.md](models.md) | Choose and switch the voice and orchestrator models |
 
 ## Help
 
 | Page | Read it to |
 |---|---|
-| [faq.md](faq.md) | Get quick answers |
 | [troubleshooting.md](troubleshooting.md) | Fix a problem from what you see |
 
 ## Trust

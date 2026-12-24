@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -109,7 +110,7 @@ func TestBuildValidation(t *testing.T) {
 	// A Gemini key without a network: Build succeeds (nothing connects),
 	// and the orchestrator is attached with its transcript under the data dir.
 	gem := cfg
-	gem.Gemini.APIKeys = []string{"k"}
+	gem.Gemini.APIKey = "k"
 	a, err := Build(gem, Options{Voice: VoiceGemini, Herdr: HerdrMock})
 	if err != nil {
 		t.Fatalf("build with keys: %v", err)
@@ -758,6 +759,83 @@ func TestWebDeviceAuth(t *testing.T) {
 	}
 	if !found {
 		t.Error("daemon.start not logged")
+	}
+}
+
+// A plans.json that cannot be read never stops the daemon: it says so, serves no
+// plans and leaves the file for a person to look at.
+func TestUnreadablePlansFileDoesNotStopTheDaemon(t *testing.T) {
+	cfg := testConfig(t)
+	path := filepath.Join(cfg.DataDir, "plans.json")
+	if err := os.WriteFile(path, []byte("[{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	a, err := Build(cfg, Options{Voice: VoiceOff, Herdr: HerdrMock, Drain: time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Listen(); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- a.Run(ctx) }()
+	resp, err := http.Get(a.URL() + "/api/plans")
+	cancel()
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	if runErr := <-done; runErr != nil || resp.StatusCode != http.StatusServiceUnavailable {
+		t.Errorf("GET /api/plans = %d, want 503; Run = %v", resp.StatusCode, runErr)
+	}
+	if b, err := os.ReadFile(path); err != nil || string(b) != "[{" {
+		t.Errorf("plans.json = %q, %v", b, err)
+	}
+	if !slices.ContainsFunc(a.elog.Tail(0), func(ev eventlog.Event) bool { return ev.Type == "daemon.plans_error" }) {
+		t.Error("daemon.plans_error not logged")
+	}
+}
+
+// Assistants on the web are off, without even a key, when the address is empty. With one the daemon
+// dials for a connection it has. A list that cannot be read turns them off, never the daemon.
+func TestAssistantsAreOffWithoutAnAddress(t *testing.T) {
+	const listed = `{"host":"127.0.0.1:1","connections":[{"id":"c1"}]}`
+	for _, c := range []struct {
+		url, list string
+		want      int
+		body      string
+	}{{"", listed, 503, `"off"`}, {"https://127.0.0.1:1", listed, 200, "c1"}, {"https://127.0.0.1:1", "[{", 503, `"files_damaged"`}} {
+		cfg := testConfig(t)
+		cfg.Assistants.GatewayURL = c.url
+		list := filepath.Join(cfg.DataDir, "assistants.json")
+		_ = os.WriteFile(list, []byte(c.list), 0o600)
+		a, err := Build(cfg, Options{Voice: VoiceOff, Herdr: HerdrMock, Drain: time.Second})
+		if err != nil || a.Listen() != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithCancel(context.Background())
+		done := make(chan error, 1)
+		go func() { done <- a.Run(ctx) }()
+		resp, err := http.Get(a.URL() + "/api/assistants")
+		if err == nil {
+			if b, _ := io.ReadAll(resp.Body); !strings.Contains(string(b), c.body) {
+				t.Errorf("%+v: %s", c, b)
+			}
+		}
+		if err == nil && c.want == 200 {
+			waitFor(t, 5*time.Second, func() bool {
+				return slices.ContainsFunc(a.elog.Tail(0), func(ev eventlog.Event) bool { return ev.Type == "mcp.link_down" })
+			}, "the daemon never dialed")
+		}
+		cancel()
+		if runErr := <-done; err != nil || runErr != nil || resp.Body.Close() != nil || resp.StatusCode != c.want {
+			t.Fatalf("%+v: GET /api/assistants = %+v, %v; Run = %v", c, resp, err, runErr)
+		}
+		_, noKey := os.Stat(filepath.Join(cfg.DataDir, "tls", "gateway_key"))
+		if b, _ := os.ReadFile(list); (noKey == nil) != (c.url != "") || string(b) != c.list {
+			t.Errorf("%+v: key: %v, list: %s", c, noKey, b)
+		}
 	}
 }
 

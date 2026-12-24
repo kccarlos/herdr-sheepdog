@@ -103,7 +103,7 @@ func ListLiveModels(ctx context.Context, ep Endpoints, key string) ([]string, Re
 	}
 	u := strings.TrimSuffix(ep.GeminiBase, "/") + "/v1beta/models?pageSize=1000"
 	if err := getJSON(ctx, ep.client(), u, map[string]string{"x-goog-api-key": key}, &out); err != nil {
-		return nil, scrubbed(keyFailure(name, "Gemini (AI Studio)", "GEMINI_API_KEY", console, err), key)
+		return nil, keyFailure(name, "Gemini (AI Studio)", "GEMINI_API_KEY", console, key, err)
 	}
 	var ids []string
 	seen := map[string]bool{}
@@ -132,7 +132,7 @@ func ListGPTLiveModels(ctx context.Context, ep Endpoints, key string) ([]string,
 	}
 	u := strings.TrimSuffix(ep.OpenAIBase, "/") + "/models"
 	if err := getJSON(ctx, ep.client(), u, map[string]string{"Authorization": "Bearer " + key}, &out); err != nil {
-		return nil, scrubbed(keyFailure(name, "OpenAI", "OPENAI_API_KEY", console, err), key)
+		return nil, keyFailure(name, "OpenAI", "OPENAI_API_KEY", console, key, err)
 	}
 	var ids []string
 	seen := map[string]bool{}
@@ -144,11 +144,4 @@ func ListGPTLiveModels(ctx context.Context, ep Endpoints, key string) ([]string,
 	}
 	sort.Sort(sort.Reverse(sort.StringSlice(ids)))
 	return ids, Result{Name: name, Status: OK, Detail: fmt.Sprintf("%d Live models", len(ids))}
-}
-
-// scrubbed is r with key taken out of its texts: some APIs repeat the
-// key they refuse.
-func scrubbed(r Result, key string) Result {
-	r.Detail, r.Fix = scrub(r.Detail, key), scrub(r.Fix, key)
-	return r
 }

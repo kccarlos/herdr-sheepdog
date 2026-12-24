@@ -19,6 +19,7 @@ import (
 	"github.com/anthropics/anthropic-sdk-go/packages/param"
 	"google.golang.org/genai"
 
+	"github.com/kccarlos/herdr-sheepdog/internal/config"
 	"github.com/kccarlos/herdr-sheepdog/internal/logging"
 )
 
@@ -29,7 +30,7 @@ const (
 	ProviderAnthropic = "anthropic"
 	// DefaultAnthropicModel is what brain.provider = "anthropic" runs
 	// without brain.model, and what a failover to Anthropic uses.
-	DefaultAnthropicModel = "claude-opus-5-5"
+	DefaultAnthropicModel = config.DefaultAnthropicModel
 	// AnthropicBaseURL is the API root.
 	AnthropicBaseURL = "https://api.anthropic.com"
 	// anthropicMaxTokens bounds one response, thinking included (it
@@ -150,8 +151,8 @@ func (m *AnthropicModel) DefaultModel() string { return m.cfg.DefaultModel }
 var currentModel = regexp.MustCompile(`^claude-(opus|sonnet|haiku|fable|mythos)-5`)
 
 // fallbackModels take server-side fallbacks "default" (the Claude API
-// guide: Fable 5.1, Opus 5.5, Opus 5, Sonnet 5.5; Haiku 5.5 has none).
-var fallbackModels = map[string]bool{"claude-opus-5-5": true, "claude-opus-5": true, "claude-fable-5-1": true, "claude-sonnet-5-5": true}
+// guide: Fable 5.1, Opus 5.6, 5.5 and 5, Sonnet 5.6 and 5.5; Haiku 5.5 has none).
+var fallbackModels = map[string]bool{"claude-sonnet-5-6": true, "claude-opus-5-6": true, "claude-opus-5-5": true, "claude-opus-5": true, "claude-fable-5-1": true, "claude-sonnet-5-5": true}
 
 // anthropicRaw is what Message.Raw holds for a message this adapter
 // produced: the content blocks as request params (replayed verbatim in
@@ -404,7 +405,7 @@ func setCacheControl(b *ablock) {
 
 // stream sends params and accumulates the streamed message. An error is
 // the brain's *APIError (anthropicError), a 429 also wrapped in
-// ErrAllKeysRateLimited and logged as brain.rate_limited.
+// ErrRateLimited and logged as brain.rate_limited.
 func (m *AnthropicModel) stream(ctx context.Context, model string, params anthropic.BetaMessageNewParams) (anthropic.BetaMessage, error) {
 	s := m.client.Beta.Messages.NewStreaming(ctx, params)
 	defer func() { _ = s.Close() }()
@@ -455,9 +456,9 @@ func (m *AnthropicModel) mapError(model string, err error) error {
 		}
 	}
 	m.log.Log(logSource, "brain.rate_limited", "", map[string]any{
-		"provider": ProviderAnthropic, "model": model, "key_index": 0, "keys": 1, "retry_after_ms": apiErr.RetryAfter.Milliseconds(),
+		"provider": ProviderAnthropic, "model": model, "retry_after_ms": apiErr.RetryAfter.Milliseconds(),
 	})
-	return fmt.Errorf("%w: %w", ErrAllKeysRateLimited, apiErr)
+	return fmt.Errorf("%w: %w", ErrRateLimited, apiErr)
 }
 
 // anthropicErrorBody is the error type and message of the API's error

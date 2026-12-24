@@ -4,11 +4,14 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"unicode/utf8"
 )
@@ -23,6 +26,7 @@ type fakeRelay struct {
 	sendStatus []int
 	activities []activityBody
 	actStatus  []int
+	onActivity func() // runs while an activity request is out
 	minted     int
 }
 
@@ -65,6 +69,9 @@ func newFakeRelay(t *testing.T) *fakeRelay {
 			var a activityBody
 			_ = json.Unmarshal(b, &a)
 			f.activities = append(f.activities, a)
+			if f.onActivity != nil {
+				f.onActivity()
+			}
 			status := 200
 			if len(f.actStatus) > 0 {
 				status, f.actStatus = f.actStatus[0], f.actStatus[1:]
@@ -93,6 +100,41 @@ func newRelaySender(t *testing.T, f *fakeRelay, dataDir string) (*Sender, *recLo
 		t.Fatal(err)
 	}
 	return s, log
+}
+
+// A redirect could make the daemon post to its own local routes, or hand a phone's token on.
+func TestNoRedirectIsFollowed(t *testing.T) {
+	var hits atomic.Int32
+	elsewhere := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { hits.Add(1) }))
+	defer elsewhere.Close()
+	f := &fakeRelay{srv: httptest.NewServer(http.RedirectHandler(elsewhere.URL, http.StatusTemporaryRedirect))}
+	defer f.srv.Close()
+	s, log := newRelaySender(t, f, t.TempDir())
+	if _, err := s.RegisterDevice(Registration{Token: tokA, Environment: EnvSandbox, Name: "iPhone"}); err != nil {
+		t.Fatal(err)
+	}
+	s.Notify(approval())
+	s.Wait()
+	if hits.Load() != 0 || len(log.of("push.sent")) != 0 || len(log.of("push.failed")) != 1 {
+		t.Errorf("%d requests went elsewhere; sent %v, failed %v", hits.Load(), log.of("push.sent"), log.of("push.failed"))
+	}
+}
+
+// An address no request can be made to fails each send, and its password stays out of the log and doctor.
+func TestRelayAddressHidesItsPassword(t *testing.T) {
+	c := &http.Client{Transport: &http.Transport{DialContext: func(context.Context, string, string) (net.Conn, error) { return nil, io.EOF }}}
+	for _, u := range []string{"https://me:/hunter2" + "@relay.example", "https://me:hunter2%zz" + "@relay.example", "http://me:12?hunter2" + "@relay.example"} {
+		log := &recLog{}
+		s, _ := New(Config{Mode: ModeRelay, RelayURL: u, Client: c}, log)
+		_ = s.Register(tokA, EnvProduction, "")
+		s.LogStartup()
+		s.Notify(approval())
+		s.Wait()
+		_, _, err := Health(t.Context(), c, u)
+		if all := fmt.Sprint(log.of("push.enabled"), log.of("push.failed"), err); len(log.of("push.failed")) != 1 || err == nil || strings.Contains(all, "hunter2") || strings.Contains(all, "zz") {
+			t.Errorf("%s: %s", u, all)
+		}
+	}
 }
 
 // The relay path: the daemon gets a relay token for the device token,
@@ -344,20 +386,20 @@ func TestSealedPayloadFits(t *testing.T) {
 
 func TestHealth(t *testing.T) {
 	f := newFakeRelay(t)
-	if v, err := Health(context.Background(), f.srv.Client(), f.srv.URL+"/"); err != nil || v != "1.0.0" {
+	if v, _, err := Health(context.Background(), f.srv.Client(), f.srv.URL+"/"); err != nil || v != "1.0.0" {
 		t.Errorf("health = %q, %v", v, err)
 	}
-	if _, err := Health(context.Background(), f.srv.Client(), "https://sheepdog-relay.REPLACE.workers.dev"); err == nil || !strings.Contains(err.Error(), "not deployed") {
+	if _, _, err := Health(context.Background(), f.srv.Client(), "https://sheepdog-relay.REPLACE.workers.dev"); err == nil || !strings.Contains(err.Error(), "not deployed") {
 		t.Errorf("placeholder: %v", err)
 	}
 	bad := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(`{"ok":false,"version":"1.0.0"}`)) }))
 	defer bad.Close()
-	if _, err := Health(context.Background(), bad.Client(), bad.URL); err == nil {
+	if _, _, err := Health(context.Background(), bad.Client(), bad.URL); err == nil {
 		t.Error("ok:false passed")
 	}
 	nf := httptest.NewServer(http.NotFoundHandler())
 	defer nf.Close()
-	if _, err := Health(context.Background(), nf.Client(), nf.URL); err == nil {
+	if _, _, err := Health(context.Background(), nf.Client(), nf.URL); err == nil {
 		t.Error("404 passed")
 	}
 }

@@ -4,7 +4,7 @@ import SheepdogKit
 
 final class DaemonLocatorTests: XCTestCase {
     private func defaults() -> UserDefaults {
-        let suite = "sheepdog-mac-tests-\(UUID().uuidString)"
+        let suite = NSTemporaryDirectory() + "sheepdog-mac-tests-\(UUID().uuidString)"
         let d = UserDefaults(suiteName: suite)!
         d.removePersistentDomain(forName: suite)
         return d
@@ -81,7 +81,27 @@ final class PanelOpenerTests: XCTestCase {
             let guide = problem.guide.absoluteString
             XCTAssertTrue(guide.contains("docs/mac.md#") || guide.contains("docs/install.md#"), guide)
         }
-        XCTAssertTrue(PanelOpenProblem.panelMissing.message.contains("cp -R mods/sheepdog ~/.config/herdr-app/mods/"))
+        XCTAssertTrue(PanelOpenProblem.panelMissing.message.contains("sheepdog setup"))
+    }
+
+    func testHerdrTuiWithoutHerdrAppOpensTheVoicePage() throws {
+        let page = try XCTUnwrap(URL(string: "http://127.0.0.1:7777/voice"))
+        let cases: [(backend: HerdrBackendSwitch.Kind?, installed: Bool, voicePage: Bool)] = [
+            (.tui, false, true), (.tui, true, false), (.core, false, false), (nil, false, false),
+        ]
+        for c in cases {
+            let launcher = FakeLauncher()
+            var opened: [URL] = []
+            let opener = PanelOpener(
+                launcher: launcher, environment: [:], reporter: PanelProblemAlertNever(), voicePage: page,
+                isExecutable: { c.installed && $0 == "/opt/homebrew/bin/herdr-app" }, openURL: { opened.append($0) }
+            )
+            opener.follow(c.backend)
+            try opener.openPanel()
+            XCTAssertEqual(opener.opensVoicePage, c.voicePage, "\(c)")
+            XCTAssertEqual(opened, c.voicePage ? [page] : [], "\(c)")
+            XCTAssertEqual(launcher.launches.count, c.voicePage ? 0 : 1, "\(c)")
+        }
     }
 
     func testAFailedOpenIsReportedOnTheMainActorAndLogged() async throws {
@@ -162,7 +182,7 @@ final class StatusItemControllerTests: XCTestCase {
 
     func testTheMenuLayoutAndWhatIsDisabledWithTheDaemonDown() {
         let rows = StatusItemController.rows(for: MenuBarState(state: nil), loginItemEnabled: true)
-        XCTAssertEqual(rows.first, .status("Sheepdog isn't running"))
+        XCTAssertEqual(Array(rows.prefix(3)), [.status("Sheepdog is not reachable"), .status("In Terminal, run “sheepdog start”"), .status("If that fails, run “sheepdog doctor”")])
         let items = items(rows)
         XCTAssertEqual(items.map(\.title), ["Open panel", "Pair browser…", "Talk", "Mute", "Stop", "Use here", "⌥ Space", "⌃ Space", "⌃⌥ Space", "Launch at login", "Quit Sheepdog"])
         XCTAssertEqual(items.map(\.enabled), [true, false, false, false, false, false, true, true, true, true, true])
@@ -179,6 +199,15 @@ final class StatusItemControllerTests: XCTestCase {
         XCTAssertFalse(items(busy).contains { $0.title.hasPrefix("Update") })
         let none = StatusItemController.rows(for: MenuBarState(state: listening), loginItemEnabled: false)
         XCTAssertFalse(items(none).contains { $0.title.hasPrefix("Update") })
+    }
+
+    func testWithNoVoiceTheMenuOffersNoTalking() {
+        var off = DaemonState(agents: [], voice: DaemonState.VoiceInfo(mode: "off", status: "off"))
+        XCTAssertFalse(StatusItemController.rows(for: MenuBarState(state: off), loginItemEnabled: false).contains(.status("To add a voice, run “sheepdog setup”")), "--voice=off: setup cannot change it")
+        off.voice.noVoice = true
+        let rows = StatusItemController.rows(for: MenuBarState(state: off), loginItemEnabled: false)
+        XCTAssertEqual(items(rows).map(\.title), ["Open panel", "Pair browser…", "Launch at login", "Quit Sheepdog"])
+        XCTAssertTrue(rows.contains(.status("To add a voice, run “sheepdog setup”")))
     }
 
     func testTheVoiceRowsWithTheDaemonUpAndNoSessionHere() {
@@ -217,6 +246,27 @@ final class StatusItemControllerTests: XCTestCase {
         let (c, _) = make(panel: panel)
         c.perform(.openPanel)
         XCTAssertEqual(panel.opened, 1)
+    }
+
+    func testThePanelFollowsTheDaemonsHerdrAndKeepsItWhileItIsDown() {
+        let panel = FakePanel()
+        let (c, _) = make(panel: panel)
+        let voice = DaemonState.VoiceInfo(mode: "off", status: "off")
+        c.update(DaemonState(agents: [], voice: voice, herdrBackend: "herdr", herdrBackends: ["herdr"]))
+        c.update(nil)
+        XCTAssertEqual(panel.followed, [.tui])
+    }
+
+    func testTheMenuOffersTheVoicePageOnlyWhileTheDaemonAnswers() throws {
+        let panel = FakePanel()
+        panel.opensVoicePage = true
+        let (c, _) = make(panel: panel)
+        c.update(listening)
+        XCTAssertTrue(try XCTUnwrap(c.menu().items.first { $0.title == "Open voice page" }).isEnabled)
+        c.update(nil)
+        XCTAssertFalse(try XCTUnwrap(c.menu().items.first { $0.title == "Open voice page" }).isEnabled)
+        panel.opensVoicePage = false
+        XCTAssertTrue(try XCTUnwrap(c.menu().items.first { $0.title == "Open panel" }).isEnabled)
     }
 
     func testAnOpenPanelFailureIsLoggedNotThrown() {
@@ -287,7 +337,7 @@ final class StatusItemControllerTests: XCTestCase {
         let (c, source) = make()
         c.update(DaemonState(agents: [], voice: DaemonState.VoiceInfo(mode: "off", status: "off"), version: "v0.2.5", update: UpdateInfo(current: "v0.2.5", latest: "v0.2.6", available: true, canInstall: true)))
         c.perform(.updateApp)
-        for _ in 0 ..< 100 where source.installs == 0 { await Task.yield() }
+        await fulfillment(of: [source.installed], timeout: 10)
         XCTAssertEqual(source.installs, 1)
     }
 

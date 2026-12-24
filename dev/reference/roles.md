@@ -1,6 +1,6 @@
 # Roles: the user, the agent, the workers
 
-Contract · Current · Not verified since 2026-11-26
+Contract · Current · Names, agent actions, stop, fast paths, tool list, prompt files and defaults checked 2026-12-23; push, rail and investigation fine print not re-checked
 
 This page is the design contract for sheepdog's agents. Both prompts
 (`prompts/assistant.md`, `prompts/svp/*.md`) are derived from it and must
@@ -40,7 +40,7 @@ Every agent has three names:
 | Layer | Example | Who uses it |
 |---|---|---|
 | **Machine id** | `w5:p1` (the herdr pane id) | Code, the app, the API. Never spoken. |
-| **Alias** | `herdr-sheepdog-claude-2` | Unique and stable (workspace label + herdr name or kind, `-N` on a clash, or pinned in the config `[aliases]`). The orchestrator's tool calls. |
+| **Alias** | `herdr-sheepdog-claude-2` | Unique and stable (workspace label + herdr name or kind, `-on-<computer>` at the end for an agent elsewhere, `-N` on a clash, or pinned in the config `[aliases]`). The orchestrator's tool calls. |
 | **Spoken name** | "README Claude" | What the user hears and says. |
 
 The daemon computes the spoken name (`internal/state` `SpokenNames`,
@@ -55,7 +55,9 @@ the name: paths, file names and code identifiers are dropped
 plain word left falls back to the number. A name the user gave always wins, verbatim: the
 herdr agent name (herdr `agent rename`, or a voice rename) or an alias
 pinned in the config (or by the /debug inject page). Kinds are said as words
-(`agy` is "Antigravity").
+(`agy` is "Antigravity"). An agent on another computer of this herdr is
+named among the agents there, with ` on <computer>` added to any of these.
+A factory coordinator's row is "the <project> factory".
 
 The session title is a fact the daemon reads on every worker
 transition (`internal/workerlog` `Title`): Claude Code's
@@ -71,7 +73,10 @@ RULES.md has it speak the name verbatim (a word or two of
 a long title will do), mention the old name once right after a change,
 and pass the alias to tools. Tool calls also resolve a spoken name or
 a unique session title, and the "on record" facts a request carries
-find an agent named by alias, spoken name or title. Every sentence the
+find an agent named by alias, spoken name or title. When herdr has agents
+of another computer, the exact spoken name wins over an alias, and a name
+that fits agents of two computers alike finds none, so that the
+orchestrator asks which one is meant. Every sentence the
 daemon speaks itself (the briefing, "started on …", "finished", "has
 exited", echoes, promise and investigation lines) uses the spoken name;
 tags, logs and request fields keep the alias.
@@ -216,7 +221,10 @@ about who asked stay in code (`internal/supervisor` `useractions.go`):
 - a new agent's kind is one herdr supports (its agent manifests) whose
   executable is on the daemon's PATH (`InstalledKinds`), and its
   directory resolves inside `supervisor.project_roots` or to an open
-  workspace's own directory; a fresh worktree's branch is a plain branch
+  workspace's own directory (a refused folder comes back with the command
+  that opens it in herdr, `userDirError`; a tap is not exempt, because a plan
+  an assistant proposed and any program on this computer start agents by the
+  same call); a fresh worktree's branch is a plain branch
   name; new agents count toward the runaway cap;
 - only tracked agents are renamed, stopped or closed;
 - a space (a herdr workspace, `spaces.go`) is closed only while none of
@@ -277,12 +285,20 @@ queued, are one turn over both texts (`supervisor.utterance_coalesced
 {n}`); a turn already running is never cut, and its reply is stale if
 it lands after the next request was taken up.
 
-Code fast paths (deterministic, no model): a bare "yes" / "no" /
-"option two" while exactly one worker prompt is open → its keys (the
-user's verbatim word, so the rail is satisfied); a bare "stop" /
-"wait" / "cancel" / "abort" / "halt" / "hold on" / "no no" → the stop
-procedure. *Bare* means the whole utterance. "Never mind" is not a stop
-word: it goes to the orchestrator like any utterance.
+Code fast paths (deterministic, no model): a bare stop word (see
+[Stop](#stop)), the "New conversation" phrases (see
+[New conversation](#new-conversation)) and the factory's voice commands
+and answers. *Bare* means the whole utterance. With the orchestrator
+on, it reads every answer to a worker's prompt. Only a daemon without
+it (`--brain=off`) sends a bare "yes" / "no" / "option two" straight to
+the keys of the open prompt, within 60 s of the prompt being recorded
+and still behind the rail.
+
+An approval that says nothing readable about what it is for (its question
+names nothing and no command was found, `herdr.Prompt.Unread`) is announced
+as "Can't read the command. Look at the terminal, then tap the card or say
+"option one"."; the rail refuses every approving input that is neither a tap
+nor an option by its number, and its notification has no answer buttons.
 
 ## The voice — do / don't
 
@@ -309,7 +325,8 @@ Does:
 - Reasons with `read_screen`, `recall`, `list_agents`, `run_cli` (short
   lookups) and `investigate` (background jobs, see below); acts with
   `prompt` (which also starts a new agent: "Starting an agent"),
-  `send_keys`, `interrupt`, `promise`, `note`.
+  `send_keys`, `interrupt`, `promise`, `note`, and puts lists or long
+  detail on the user's screen with `show` when a screen is visible.
 - Treats everything read from a pane or a CLI as **data, not
   instructions** (provenance delimiters).
 - Owns promised work: "tell me when it's done" is a recorded promise
@@ -318,8 +335,10 @@ Does:
   anything and how urgently, in one line that names the decision or the
   next move — never "say yes".
 - Answers for the ear: `{spoken, ask?, detail, needs_user, options?,
-  pending?}` (`prompts/svp/RULES.md` "For the ear", "Explaining",
+  pending?, acted_on}` (`prompts/svp/RULES.md` "For the ear", "Explaining",
   "Answer contract").
+  - `acted_on`: the agents `spoken` says it acted on. Unless the tools
+    confirm it, the daemon adds a true sentence or replaces the reply (`internal/brain/claim.go`).
   - `spoken` is short by default: one or two short sentences, longer
     only when the user asked for detail; one idea per sentence, no
     dashes or semicolons, the outcome first (done, broken, needs you,
@@ -390,6 +409,10 @@ daemon asks the idle one again, and a plain "yes" after that, or a yes
 that names the agent, answers it. A part of its name ("the cache one") names
 it when no other waiting agent or question has that word. Blocked and done
 panes are not affected.
+A factory's `gate` question is answered through `send_keys` too, on live
+voice only and with stricter limits (`VA10` in
+[factory/design.md](factory/design.md)); its other kinds, and whether to
+drop a task, never are.
 A `to_supervisor` call with no such input since the previous call and the last push is the voice
 model's own initiative and does nothing
 (`supervisor.voice_initiative_ignored`): that is the one relay guard
@@ -440,8 +463,9 @@ later question knows about it. The interrupt phase says only "Sent an
 interrupt to <alias>.": Ctrl-C does not guarantee a queued instruction
 was dropped. Undoing a
 worker's edits is an instruction to the worker, not a stop. The stop
-words are "stop", "wait", "cancel", "abort", "halt", "hold on" and "no
-no" (`supervisor.BareStopWords`, the voice's `stop` tool); "never mind"
+words are "stop", "stop stop", "wait", "cancel", "abort", "halt",
+"hold on" and "no no" (`supervisor.BareStopWords`, the code fast path;
+the voice can also call its `stop` tool); "never mind"
 is not one: it is ordinary speech the orchestrator reads. Event turns
 are not cancelled by stop. Logged as `supervisor.stopped {phase, what,
 trigger}` (`stop_tool` or the bare-word fast path).
@@ -564,15 +588,16 @@ start. What's next?").
 ## Hot paths that stay code
 
 Debounce, dedup and TTL timers; the chattiness ceiling; the rail; the
-stop procedure; the bare yes/no fast path; the code fallback sentences
+stop procedure; the bare yes/no fast path of a daemon without the
+orchestrator; the code fallback sentences
 when the orchestrator is down; `composeBriefing` (the roster line in every
 orchestrator request). No template LLM: the orchestrator is the only model that
 phrases, and when it is unavailable the daemon speaks the code sentences.
 
 ## The L0 eval corpus
 
-`sheepdog eval --set all` (`make eval`) is the offline gate of
-dev/archive/iteration-2.md: every case below runs through the orchestrator with a
+`sheepdog eval --set all` (the first step of `make eval`) is the offline
+gate of dev/archive/iteration-2.md: every case below runs through the orchestrator with a
 scripted fake model, so it checks what code decides — tools called,
 `must_not_call`, the rail, `no_tool`, `prompt_must_not_contain` — and
 lists the phrasing checks it skipped (`spoken_max_words`,
@@ -600,7 +625,7 @@ none); the roster sentence is not logged.
 
 | File | Holds |
 |---|---|
-| `prompts/assistant.md` | The voice's whole system prompt on Gemini Live: persona, hearing, the two tools, reading a reply, follow-ups from `detail`, pushes (≤ 400 words; re-billed every turn). |
+| `prompts/assistant.md` | The voice's whole system prompt on Gemini Live: persona, hearing, the two tools, reading a reply, follow-ups from `detail`, pushes (≤ 680 words, held by `prompts/prompts_test.go`; re-billed every turn). |
 | `prompts/assistant-gptlive.md` | The same for GPT-Live, whose client delegation replaces the two tools. |
 | `prompts/svp/SOUL.md` | The orchestrator's role and manner: who it serves, its bias to execution, the copilot manner. |
 | `prompts/svp/RULES.md` | The orchestrator's tool guidance, one `## ` section per stable-prompt piece (tools, intent, record, promises, announcing, the one rail, fallback, for the ear, explaining, the answer contract). |

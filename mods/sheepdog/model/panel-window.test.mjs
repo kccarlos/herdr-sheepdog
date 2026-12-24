@@ -1,6 +1,7 @@
 // The panel's window and the docked block share one outbox; the window keeps it
-// while it is open. It runs the real main.js on stand-ins for herdr-app's
-// modules: `make test-panel`.
+// while it is open. And what the panel draws without a voice, and without
+// sheepdog. It runs the real main.js on stand-ins for herdr-app's modules:
+// `make test-panel`.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { register } from "node:module";
@@ -8,33 +9,41 @@ import { INSTALLING_KEY, SETUP_PROMPT } from "./missing.js";
 import { OUTBOX_KEY, PANEL_WINDOW_FRESH_MS } from "./outbox.js";
 import { createStore } from "./store.js";
 
-// A drawn element: any style method returns it; its children, id and click are kept.
-function element() {
-  const node = { kids: [], attrs: {} };
-  const at = new Proxy(node, {
-    get: (n, key) => {
-      if (key in n) return n[key];
-      if (key === "child") return (kid) => (n.kids.push(kid), at);
-      if (key === "children") return (kids) => (n.kids.push(...kids), at);
-      if (key === "when") return (yes, draw) => (yes ? draw(at) : at);
-      return (value) => ((n.attrs[key] = value), at);
+const host = (globalThis.herdrHost = { props: {}, shared: new Map(), ran: [], execs: [], execCode: () => 1, spaces: [] });
+
+// What is drawn: an element keeps its id, its press, its tooltip and its
+// children, and takes every other call.
+host.el = (...kids) => {
+  const own = { kids };
+  const el = new Proxy(own, {
+    get: (_o, name) => name in own ? own[name] : (...args) => {
+      if (name === "id") own.key = args[0];
+      else if (name === "on_click") own.press = args[0];
+      else if (name === "tooltip") own.tip = args[0];
+      else if (name === "child") kids.push(args[0]);
+      else if (name === "children") kids.push(...args[0]);
+      else if (name === "when" && args[0]) args[1](el);
+      return el;
     },
   });
-  return at;
-}
-const all = (el) => (el?.kids ? [el, ...el.kids.flatMap(all)] : [el]);
-const words = (el) => all(el).filter((x) => typeof x === "string").join("\n");
-const find = (el, id) => all(el).find((x) => x?.attrs?.id === id);
+  return el;
+};
 
-const host = (globalThis.herdrHost = { props: {}, shared: new Map(), ran: [], execs: [], execCode: () => 1, spaces: [], el: element });
+// Every element under `el`, and the words among them.
+const all = (el) => [el, ...(el?.kids ?? []).flatMap(all)];
+const words = (el) => all(el).filter((x) => typeof x === "string").join("\n");
+const find = (el, id) => all(el).find((x) => x?.key === id);
 
 // Every named import of these modules must exist, so each stand-in lists them.
 const inert = (names) => names.map((n) => `export const ${n} = () => ({});`).join("\n");
+const drawn = (names) => names.map((n) => `export const ${n} = () => globalThis.herdrHost.el();`).join("\n");
 const STAND_INS = {
-  "gpui-kit": `export class View {}\nexport const div = globalThis.herdrHost.el, image = div;\n${inert(["Background", "PathBuilder", "list", "svg", "uniform_list"])}`,
+  "gpui-kit": `export class View {}\n${inert(["Background", "PathBuilder"])}\n${drawn(["div", "image", "list", "svg", "uniform_list"])}`,
   "gpui-base": `const field = { new: () => ({ set_auto_grow() {}, set_value() {}, value: () => "", on() {}, focus() {}, release() {} }) };
-    export const TextareaState = field, InputState = field, h_flex = globalThis.herdrHost.el, v_flex = h_flex;
-    ${inert(["Input", "Scrollbar", "TextView", "Textarea"])}`,
+    export const TextareaState = field, InputState = field;
+    export const Textarea = { new: () => globalThis.herdrHost.el("the message box") }, Scrollbar = { vertical: () => globalThis.herdrHost.el() };
+    ${inert(["Input", "TextView"])}
+    ${drawn(["h_flex", "v_flex"])}`,
   herdr: `const host = globalThis.herdrHost;
     export const props = () => host.props;
     export const shared = (key) => host.shared.get(key);
@@ -80,6 +89,37 @@ test("the docked block leaves the outbox to the panel's window for as long as it
   assert.equal(block.isOutboxOwner(), true, "closed");
 });
 
+// Buttons that do nothing, and a message box whose sends the daemon refuses.
+test("without a voice there is nothing to talk with, one line offers a voice, and typing needs an orchestrator", async () => {
+  const { view } = open({});
+  view.size = { width: 340, height: 1050 }; // a docked panel of a 1080p screen: the card is inline
+  const state = view.store.getState();
+  const draw = (voice, brain) => {
+    view.store.getState = () => ({ ...state, daemon: "up", app: { voice, brain, questions: [{ id: "q", kind: "answer_prompt", options: [{ index: 1, label: "Yes" }] }] } });
+    const els = all(view.render());
+    return { els, talk: els.some((e) => e?.key === "voice-talk"), hold: els.some((e) => e?.key === "voice-ptt"), box: els.includes("the message box"), add: els.find((e) => e?.key === "voice-add") };
+  };
+  const shows = ({ talk, hold, box, add }) => [talk, hold, box, Boolean(add)];
+  const none = { mode: "off", no_voice: true };
+  assert.deepEqual(shows(draw({ mode: "gemini", status: "connected" }, { provider: "deepseek" })), [true, true, true, false]);
+  assert.deepEqual(shows(draw(none, { provider: "deepseek" })), [false, false, true, true]);
+  assert.deepEqual(shows(draw({ mode: "off" })), [false, false, false, false], "--voice=off: setup cannot change it");
+  const quiet = draw(none);
+  assert.deepEqual(shows(quiet), [false, false, false, true]);
+  assert.ok(quiet.els.includes("You can also talk to Sheepdog."));
+  assert.ok(quiet.els.includes("Yes"), "the question still has its buttons");
+
+  // Enter has no box to go to.
+  view.composer = { focus: () => assert.fail("focused a message box that is not there") };
+  view.panelFocus = { is_focused: () => true };
+  view.onKey({ key: "enter" }, { stop_propagation() {}, notify() {} });
+
+  let done;
+  quiet.add.press({}, { spawn: (fn) => { done = fn({ notify() {} }); }, notify() {} });
+  await done;
+  assert.match(JSON.stringify(host.ran), /"setup"\]/, "Setup itself, not the key prompt");
+});
+
 // The panel from herdr.dev on a computer without sheepdog, drawn whole, with the
 // daemon refusing connections and a remote space in front.
 async function withoutSheepdog() {
@@ -96,7 +136,7 @@ async function withoutSheepdog() {
   const settle = async () => {
     while (tasks.length) await Promise.all(tasks.splice(0));
   };
-  const press = (id) => find(view.render(), id).attrs.on_click({}, cx);
+  const press = (id) => find(view.render(), id).press({}, cx);
   assert.match(words(view.render()), /Looking for Sheepdog…/);
   view.trackMissing(cx);
   await settle();
@@ -111,7 +151,7 @@ test("without sheepdog nothing runs before a press; then the picked agent opens,
   assert.deepEqual([host.ran, host.execs], [[], ["sh -c command -v sheepdog"]]);
 
   press("missing-change");
-  const setUp = find(view.render(), "missing-setup").attrs.on_click;
+  const setUp = find(view.render(), "missing-setup").press;
   setUp({}, cx);
   setUp({}, cx); // a double press
   await settle();
@@ -122,7 +162,7 @@ test("without sheepdog nothing runs before a press; then the picked agent opens,
   press("missing-show");
   assert.deepEqual(host.ran.at(-1), ["space.select", { id: "s" }]);
   view.size = { ...view.size, width: 44 };
-  assert.equal(find(view.render(), "rail").attrs.tooltip, "Sheepdog isn't installed");
+  assert.equal(find(view.render(), "rail").tip, "Sheepdog isn't installed");
 });
 
 test("Install Sheepdog runs on this computer, and the panel follows it until the daemon answers", async () => {

@@ -66,7 +66,9 @@ export function loadSettings(host, cx) {
       http.recentEvents("voice.billed_seconds"),
     ]);
     let form = host.settingsForm;
-    for (const [part, result] of [["state", state], ["voice", voice], ["brain", brain], ["settings", settings], ["devices", devices], ["setup", setup]]) {
+    // Off is a normal state, not a failure; ui/settings.js says below it how to add a key.
+    const off = brain.reason?.status === 503 && { providers: [], notice: "Off on this computer." };
+    for (const [part, result] of [["state", state], ["voice", voice], ["brain", off ? { status: "fulfilled", value: off } : brain], ["settings", settings], ["devices", devices], ["setup", setup]]) {
       form = result.status === "fulfilled" ? settingsLoaded(form, part, result.value) : settingsFailed(form, part, words(result.reason));
     }
     const use = [stats, billed].find((r) => r.status === "rejected");
@@ -90,7 +92,8 @@ export function loadChecks(host, cx) {
 // One request that changes a part of the form: `call` makes it, `part` is the
 // form part its answer replaces, and `notice` (or `notice(value)`) is shown
 // when it worked. A refusal changes nothing but the error (and `failed`, for a
-// change whose refusal has its own words). `after(cx, value)` runs once the
+// change whose refusal has its own words). `call` gets the spawned `cx`.
+// `after(cx, value)` runs once the
 // answer is shown, for what the answer left out (it uses only the spawned
 // `cx`; a failure there changes nothing).
 function change(host, cx, { name, part, notice, call, done = (form) => form, failed = (form) => form, plain = words, after = null }) {
@@ -98,7 +101,7 @@ function change(host, cx, { name, part, notice, call, done = (form) => form, fai
   return later(cx, async (cx) => {
     let value;
     try {
-      value = await call();
+      value = await call(cx);
       let form = finishSettingsAction(host.settingsForm, name, { notice: typeof notice === "function" ? notice(value) : notice });
       if (part) form = settingsLoaded(form, part, value);
       setSettings(host, done(form, value), cx);
@@ -247,14 +250,36 @@ export function askPhoneAccess(host, cx) {
   setSettings(host, askToRemoveDevice(host.settingsForm, PHONE_ASK), cx);
 }
 
+// Has Sheepdog save phone access and restart. Resolves with its state
+// (/api/setup/state) once it is back and says phone access is as asked, or with
+// null when it cannot restart itself. A SHEEPDOG_WEB_BIND in its environment
+// wins over what it saves: then it comes back as it was, which is the error.
+async function savePhoneAccess(host, on, cx) {
+  const { boot } = await host.http.setupState();
+  if (!(await host.http.setPhone(on)).restarting) return null;
+  for (let i = 0; i < 15; i++) {
+    await cx.sleep(2000);
+    const setup = await host.http.setupState().catch(() => null); // restarting
+    if (!setup || setup.boot === boot) continue;
+    if (setup.phone?.enabled === on) return setup;
+    throw new Error(`Phone access is still ${on ? "off" : "on"}: your choice was saved, but a SHEEPDOG_WEB_BIND set where Sheepdog is started wins over it. Remove it there (your shell or a service file), then run: sheepdog restart`);
+  }
+  throw new Error("Sheepdog did not come back. Run sheepdog status in a terminal.");
+}
+
+const RESTART_YOURSELF = "Saved. Restart Sheepdog to use it: sheepdog restart";
+
 export function setPhoneAccess(host, on, cx) {
   if (host.settingsForm.busy) return;
   return change(host, cx, {
     name: "devices",
-    notice: (res) => `${on ? "Phones can connect" : "Only this computer can reach Sheepdog"} now. ${res?.restarting ? "Sheepdog is restarting." : "Restart Sheepdog to use it: sheepdog restart"}`,
+    notice: (setup) => (!setup ? RESTART_YOURSELF : on ? "Phones can connect now." : "Only this computer can reach Sheepdog now."),
     plain: refused,
-    call: () => host.http.setPhone(on),
-    done: (form) => cancelDeviceRemoval({ ...form, setup: { ...form.setup, phone: { ...form.setup?.phone, enabled: on } } }),
+    call: (cx) => {
+      setSettings(host, { ...cancelDeviceRemoval(host.settingsForm), notice: "Saving, then restarting Sheepdog…" }, cx);
+      return savePhoneAccess(host, on, cx);
+    },
+    done: (form, setup) => cancelDeviceRemoval(setup ? settingsLoaded(form, "setup", setup) : form),
     failed: cancelDeviceRemoval,
   });
 }
@@ -305,17 +330,11 @@ export function turnOnPhone(host, cx) {
   cx.notify();
   return later(cx, async (cx) => {
     try {
-      const res = await host.http.setupPhone();
-      if (!res.restarting) throw new Error("Phone access is on. Restart Sheepdog to use it: sheepdog restart");
-      for (let i = 0; i < 15; i++) {
-        await cx.sleep(2000);
-        const pair = await host.http.pair(false).catch(() => ({})); // restarting
-        if (pair.link) {
-          host.pairForm = { loading: false, error: "", link: pair.link, matrix: await host.http.pairQR() };
-          return cx.notify();
-        }
-      }
-      throw new Error("Sheepdog did not come back. Run sheepdog status in a terminal.");
+      if (!(await savePhoneAccess(host, true, cx))) throw new Error(RESTART_YOURSELF);
+      const pair = await host.http.pair(false);
+      if (!pair.link) throw new Error(pair.error || "Sheepdog gave no code. Press Refresh.");
+      host.pairForm = { loading: false, error: "", link: pair.link, matrix: await host.http.pairQR() };
+      cx.notify();
     } catch (error) {
       host.pairForm = { ...host.pairForm, busy: false, error: words(error) };
       cx.notify();

@@ -77,7 +77,7 @@ struct HealthView: View {
     @ViewBuilder
     private var modelsSection: some View {
         Section {
-            LabeledContent("Status", value: model.voice.state.title)
+            LabeledContent("Status", value: model.showsNoVoice ? "No voice" : model.voice.state.title)
             LabeledContent("Voice", value: model.voiceProviderDisplay ?? "—")
                 .accessibilityIdentifier("health.voiceModel")
             LabeledContent("Orchestrator", value: model.brainDisplay ?? "—")
@@ -249,7 +249,7 @@ struct ProblemRow: View {
                             .font(.subheadline.weight(.medium))
                             .fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 4)
-                        Text(problem.ts.formatted(date: .omitted, time: .standard))
+                        Text(problem.ts.appFormatted(date: .omitted, time: .standard))
                             .font(.caption2.monospacedDigit())
                             .foregroundStyle(.secondary)
                     }

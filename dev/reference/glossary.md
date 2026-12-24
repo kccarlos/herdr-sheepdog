@@ -1,6 +1,6 @@
 # Glossary
 
-Reference · Partly stale: no entries yet for space, computer, attention or Show screen · Not verified since 2026-11-23
+Reference · Current · Checked against the code 2026-12-23, assistant product names not re-checked
 
 One set of words for living docs, code comments and anything a person
 reads. The product and binary stay **sheepdog**. The contract behind the
@@ -13,11 +13,16 @@ words is [`roles.md`](roles.md); the models read the same words in
 | **Orchestration agent** | The one agent the user talks to, operating their herdr. It has two parts that are one character to the user: the voice and the orchestrator. |
 | **Voice** | The part that talks with the user and owns the conversation (Gemini Live or GPT-Live; two tools, `to_supervisor` and `stop`). Formerly the fast brain, the dog, the Gemini Live layer, "assistant". |
 | **Orchestrator** | The part that reads screens, investigates, decides, remembers and acts behind the rails: one stateful agent with tools (`internal/brain`). Formerly the slow brain, the brain, the supervisor brain, SVP. |
-| **Agents / workers** | The coding agents (Claude Code, Codex, agy) running in herdr panes. Say "agents" or "workers", never "flock". |
+| **Agents / workers** | The coding agents (such as Claude Code, Codex and agy) running in herdr panes. Say "agents" or "workers", never "flock". |
+| **AI personal assistant** | An assistant the user already has elsewhere and connects through the gateway. Their names, always in this order: Claude.ai or Claude Duet; ChatGPT or OpenAI Dots; Grok or Grok Bot; Gemini; Meta Muse. Short, on a card title, a connected row or a waiting line: Claude, ChatGPT, Grok, Gemini, Meta Muse. As product labels side by side: Claude Duet, OpenAI Dots, Grok Bot, Gemini, Meta Muse. Not Claude Code or another coding agent, and not Sheepdog's own voice. In text for people never just "assistant"; code names, config keys and API paths stay `assistants`. |
 | **herdr** | The family of programs that host agent panes and report their state: herdr-tui, herdr-core, and herdr-app. Use it when a statement is true of all three. |
 | **herdr-tui** | The original terminal herdr. Select it with `herdr.backend = "herdr"` or `SHEEPDOG_HERDR_BACKEND=herdr`. |
 | **herdr-core** (`hc`) | The engine behind herdr-app. Select it with `herdr.backend = "hc"` or `SHEEPDOG_HERDR_BACKEND=hc`. |
 | **herdr-app** | The desktop app that runs on herdr-core. It has no `herdr.backend` value of its own. |
+| **Computer** | One machine running a sheepdog daemon, as the app sees it. The app can pair several; the voice is on one of them at a time. |
+| **Space** | herdr's group of terminals for a folder or worktree (a workspace in herdr-tui). A space can be muted: nothing about its agents is announced or pushed ([ws-contract](ws-contract.md#attention)). |
+| **Attention** | What the daemon says about which agents want the user: the groups **Needs you**, **Working** and **Done**, with unread and pinned marks ([ws-contract](ws-contract.md#attention)). |
+| **Show screen** | The app's view and control of a Mac's screen through macOS Screen Sharing. Not the agent window, which is one agent's terminal. |
 | **Briefing** | A labelled message the orchestrator or the daemon hands to the voice (a function response, a silent context line) so it can tell the user in its own words. |
 | **Rail** | A check in code that no model can talk its way past, for example "an approval prompt is answered only on the user's own fresh words". Rails make the orchestrator safe to give tools. |
 | **Chattiness** | The user's setting (`quiet`, `normal`, `chatty`) that caps how much the voice volunteers unasked. |
@@ -36,8 +41,8 @@ Terms used by `internal/factory` and [`dev/reference/factory/design.md`](factory
 | **Record / Fact / Rule** | A **record** is a stored commit-tied decision or report in `state.json`; a **fact** is a live world reading from observers (PR checks, worktree tip, run state, quota pools); a **rule** is one row of the ordered first-match table (`internal/factory/flow`). |
 | **Head (`H`) / Covers** | `H` is an attempt's current commit. An earlier record (review round, gate answer, or override) **covers** `H` when `H` is the same commit or ahead of it only by clean base merges (`merge_only`). |
 | **Ask / Gated ask / Answer proof** | A structured question (`flow.Ask`). `decision` asks are answered by the coordinator; gated kinds (`gate`, `release`, `override`, `paid-key`, `delete`, `install`, `reset`, `rule`) go to the owner and require an in-process `AnswerProof` (`proofs.json`) from a paired-device tap or live voice answer. |
-| **Quiet rule (factory)** | `herdr.IsFactoryQuiet` silences non-coordinator factory terminals completely and silences coordinator transitions except `blocked` (`StateBlocked`), so only owner asks, override results, and coordinator dialog blocks reach voice and APNs pushes on `main` (factory alerts are persisted in `state.json` and `log.jsonl` and surfaced in `sheepdog factory status` and `log`). |
-| **Stopping alert** | A persisted alert episode (`no_pool`, `disk`, `consent_prompt`) that holds new factory starts until its clear condition is observed; non-stopping alerts (`main_red`, `ci_stalled`, `agents_down`) surface conditions without halting unrelated starts. |
+| **Quiet rule (factory)** | `herdr.IsFactoryQuiet` silences non-coordinator factory terminals completely and silences coordinator transitions except `blocked` (`StateBlocked`), so only owner asks, override results, and coordinator dialog blocks reach voice and APNs pushes (factory alerts are persisted in `state.json` and `log.jsonl` and surfaced in `sheepdog factory status` and `log`). |
+| **Stopping alert** | A persisted alert episode (`no_pool`, `disk`, `consent_prompt`) that holds new factory starts until its clear condition is observed; non-stopping alerts (such as `main_red`, `ci_stalled`, `agents_down`, `github_unavailable`, `hc_unavailable`) surface conditions without halting unrelated starts. |
 
 ## Former names
 
@@ -62,6 +67,6 @@ stored data, clients or history:
 - Event types and payload fields (`brain.turn`, `ceo_say`, `trigger: ceo`),
   JSON and wire fields, state-file fields, config keys and env vars
   (`[brain]`, `SHEEPDOG_BRAIN_*`).
-- History: `dev/archive/`, dated reports under `dev/eval/reports/`, `docs/handover-*.md`, the
+- History: `dev/archive/`, dated reports under `dev/eval/reports/`, the
   changelog and the history sections of design docs. They say what was
   true when written.

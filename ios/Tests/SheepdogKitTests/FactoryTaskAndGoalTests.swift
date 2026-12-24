@@ -21,65 +21,74 @@ final class FactoryTaskAndGoalTests: XCTestCase {
         try DaemonClient.decoder.decode(FactoryTask.self, from: Data(json.utf8))
     }
 
-    /// Task view model: steps + VoiceOver, run role/cli/model/elapsed (suppressed when
-    /// stopped/finished), last decision + why, rounds, dependencies, brief, no worker window.
-    func testTaskDetailStepsRunLastDecisionRoundsBriefAndNoWorkerWindow() throws {
+    /// The task's page: its steps with their icons and VoiceOver, who has it now, the last decision and the brief.
+    func testTaskPageShowsStepsRunLastDecisionAndBrief() throws {
         let task = try decodeTask(#"{"ref":"T8","title":"feat: tags","brief":"Tags on a note, and a tag filter on the notes page.","stage":"working","why_waiting":"Worker is working","after":["T6"],"dependents":["T11"],"layer":1,"rounds":2,"model":"gpt-6.2-sol","terminal":"w-8","run_role":"worker","run_cli":"codex","run_started_at":"2026-11-25T11:01:00Z","last_actor_decision":{"at":"2026-11-25T11:05:00Z","by":"coordinator","decision":"sent back","why":"the tag index must be case-insensitive"},"steps":[{"name":"planned","state":"done"},{"name":"implementing","state":"now","text":"sent back from review round 1; 1 round done"},{"name":"review","state":"todo","text":"needs 2 passing, at most 5"},{"name":"CI","state":"skipped","text":"skipped by your override"},{"name":"merged","state":"todo"}]}"#)
-        let detail = FactoryTaskDetail(task: task, projectName: "notes", projectState: .running, now: now)
-        XCTAssertEqual(detail.stageLabel, "working")
-        XCTAssertEqual(detail.afterLine, "after T6")
+        let detail = FactoryTaskDetail(task: task, in: try head(), now: now)
+        XCTAssertEqual(detail.word, "working")
+        XCTAssertEqual(detail.tone, .working)
+        XCTAssertEqual(detail.afterLine, "After T6")
         XCTAssertEqual(detail.runLine, "worker · codex · gpt-6.2-sol · 31 min")
         XCTAssertEqual(detail.runAccessibilityLabel, "Running now: worker, codex, gpt-6.2-sol, started 31 minutes ago")
         XCTAssertEqual(detail.roundsLine, "2 review rounds")
         XCTAssertEqual(detail.brief, "Tags on a note, and a tag filter on the notes page.")
-        XCTAssertFalse(detail.showsWorkerWindowButton, "worker/reviewer windows are not in v1 even when terminal is set")
-        XCTAssertFalse(detail.isEmptySteps)
 
-        XCTAssertEqual(detail.steps.map(\.stateWord), ["done", "now", "to come", "skipped", "to come"])
-        XCTAssertEqual(detail.steps[0].accessibilityLabel, "planned, done")
-        XCTAssertEqual(detail.steps[1].accessibilityLabel, "implementing, now: sent back from review round 1; 1 round done")
-        XCTAssertEqual(detail.steps[2].accessibilityLabel, "review, to come: needs 2 passing, at most 5")
-        XCTAssertEqual(detail.steps[3].accessibilityLabel, "CI, skipped: skipped by your override")
+        XCTAssertEqual(detail.steps.map(\.mark), [.done, .now(.working), .toCome, .skipped, .toCome])
+        XCTAssertEqual(detail.steps.map(\.accessibilityLabel), [
+            "planned, done", "implementing, now: sent back from review round 1; 1 round done", "review, to come: needs 2 passing, at most 5",
+            "CI, skipped: skipped by your override", "merged, to come",
+        ])
+        XCTAssertEqual(detail.lastDecision, .init(actorLabel: "coordinator", decision: "sent back", why: "the tag index must be case-insensitive",
+                                                  at: RFC3339Date.date(from: "2026-11-25T11:05:00Z")))
 
-        let last = try XCTUnwrap(detail.lastDecision)
-        XCTAssertEqual(last.heading, "Last decision")
-        XCTAssertEqual(last.actorLabel, "coordinator")
-        XCTAssertEqual(last.decision, "sent back")
-        XCTAssertEqual(last.whyLine, "Why: the tag index must be case-insensitive")
-        XCTAssertEqual(last.at, RFC3339Date.date(from: "2026-11-25T11:05:00Z"))
-        XCTAssertTrue(last.accessibilityLabel.contains("coordinator") && last.accessibilityLabel.contains("sent back") && last.accessibilityLabel.contains("the tag index must be case-insensitive"))
-
-        XCTAssertNil(FactoryTaskDetail(task: task, projectName: "notes", projectState: .stopped, now: now).runLine)
-        XCTAssertNil(FactoryTaskDetail(task: task, projectName: "notes", projectState: .finished, now: now).runLine)
+        // Nothing is under way in a project that stands still: no run, and a quiet step.
+        var cannotStart = try head()
+        cannotStart.blocked = true
+        for paused in [try head(state: .stopped), cannotStart] {
+            let detail = FactoryTaskDetail(task: task, in: paused, now: now)
+            XCTAssertNil(detail.runLine)
+            XCTAssertEqual(detail.word, "paused")
+            XCTAssertEqual(detail.steps[1].mark, .now(.quiet))
+            XCTAssertEqual(detail.steps[1].text, "paused")
+        }
     }
 
-    /// Dropped/closed tasks, owner decision wording (`you`), singular review round,
-    /// and empty states (no steps, no brief, no run, no last decision).
-    func testTaskDetailDroppedClosedOwnerDecisionAndEmptyStates() throws {
-        let dropped = try decodeTask(#"{"ref":"T9","title":"feat: export to PDF","stage":"done","after":[],"dependents":[],"layer":0,"rounds":1,"last_actor_decision":{"at":"2026-11-25T11:04:00Z","by":"owner","decision":"answered ask-1"},"steps":[{"name":"planned","state":"done"},{"name":"dropped","state":"ended","text":"ended without merging"}]}"#)
-        let droppedDetail = FactoryTaskDetail(task: dropped, projectName: "notes", projectState: .finished, now: now)
-        XCTAssertEqual(droppedDetail.stageLabel, "done")
-        XCTAssertNil(droppedDetail.afterLine)
-        XCTAssertNil(droppedDetail.runLine)
-        XCTAssertNil(droppedDetail.runAccessibilityLabel)
-        XCTAssertEqual(droppedDetail.roundsLine, "1 review round")
-        XCTAssertNil(droppedDetail.brief)
-        XCTAssertEqual(droppedDetail.steps.last?.stateWord, "ended")
-        XCTAssertEqual(droppedDetail.steps.last?.accessibilityLabel, "dropped, ended: ended without merging")
-        let ownerLast = try XCTUnwrap(droppedDetail.lastDecision)
-        XCTAssertEqual(ownerLast.actorLabel, "you")
-        XCTAssertNil(ownerLast.whyLine)
-        XCTAssertFalse(ownerLast.accessibilityLabel.contains("owner"))
+    /// What the current step says when the task waits, and for whom.
+    func testTheCurrentStepSaysWhatTheTaskWaitsFor() throws {
+        func now(_ stage: String, why: String) throws -> FactoryTaskDetail.Step {
+            let task = try decodeTask(#"{"ref":"T1","title":"t","stage":"\#(stage)","why_waiting":"\#(why)","after":[],"dependents":[],"layer":0,"rounds":1,"steps":[{"name":"review","state":"now","text":"round 2"}]}"#)
+            return try XCTUnwrap(FactoryTaskDetail(task: task, in: try head(), now: self.now).steps.first)
+        }
+        let asked = try now("owner_answer", why: "Delete the old table?")
+        XCTAssertEqual(asked.text, "waiting on you", "the question is on the page, over the steps")
+        XCTAssertEqual(asked.mark, .now(.needsYou))
+        let blocked = try now("blocked_or_failed", why: "At size recap, waiting on the coordinator")
+        XCTAssertEqual(blocked.text, "At size recap, waiting on the coordinator")
+        XCTAssertEqual(blocked.mark, .now(.quiet))
+        XCTAssertEqual(try now("ci", why: "CI is running").text, "round 2")
+    }
 
-        let empty = try decodeTask(#"{"ref":"T11","title":"feat: sync","brief":"  \n ","stage":"waiting_on_dep","after":["T7","T8"],"dependents":[],"layer":2,"rounds":0,"steps":[]}"#)
-        let emptyDetail = FactoryTaskDetail(task: empty, projectName: "notes", projectState: .running, now: now)
-        XCTAssertEqual(emptyDetail.stageLabel, "waiting on others")
-        XCTAssertEqual(emptyDetail.afterLine, "after T7, T8")
-        XCTAssertNil(emptyDetail.roundsLine)
-        XCTAssertNil(emptyDetail.brief)
-        XCTAssertNil(emptyDetail.lastDecision)
-        XCTAssertTrue(emptyDetail.isEmptySteps)
-        XCTAssertEqual(emptyDetail.emptyStepsMessage, "No steps recorded yet.")
+    /// A task that ended without a merge says how, in gray, and one with nothing to tell has no empty parts.
+    func testDroppedAndEmptyTasks() throws {
+        let dropped = FactoryTaskDetail(task: try decodeTask(#"{"ref":"T9","title":"feat: export to PDF","stage":"done","after":[],"dependents":[],"layer":0,"rounds":1,"last_actor_decision":{"at":"2026-11-25T11:04:00Z","by":"owner","decision":"answered ask-1"},"steps":[{"name":"planned","state":"done"},{"name":"dropped","state":"ended","text":"ended without merging"}]}"#), in: try head(state: .finished), now: now)
+        XCTAssertEqual(dropped.word, "dropped")
+        XCTAssertEqual(dropped.roundsLine, "1 review round")
+        XCTAssertEqual(dropped.tone, .quiet)
+        XCTAssertNil(dropped.afterLine)
+        XCTAssertNil(dropped.runLine)
+        XCTAssertNil(dropped.brief)
+        XCTAssertEqual(dropped.steps.map(\.mark), [.done, .ended])
+        XCTAssertEqual(dropped.steps.last?.accessibilityLabel, "dropped, ended: ended without merging")
+        XCTAssertEqual(dropped.lastDecision?.actorLabel, "you")
+        XCTAssertNil(dropped.lastDecision?.why)
+
+        let empty = FactoryTaskDetail(task: try decodeTask(#"{"ref":"T11","title":"feat: sync","brief":"  \n ","stage":"waiting_on_dep","after":["T7","T8"],"dependents":[],"layer":2,"rounds":0,"steps":[]}"#), in: try head(), now: now)
+        XCTAssertEqual(empty.word, "not started")
+        XCTAssertNil(empty.roundsLine)
+        XCTAssertEqual(empty.afterLine, "After T7 and T8")
+        XCTAssertNil(empty.brief)
+        XCTAssertNil(empty.lastDecision)
+        XCTAssertTrue(empty.steps.isEmpty)
     }
 
     /// Board & goal form wording for running/stopped New goal and finished Reopen

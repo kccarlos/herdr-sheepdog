@@ -1,6 +1,10 @@
 import SheepdogKit
 import SwiftUI
 
+/// What an AI personal assistant on the web gets, and the way there, for both places a person
+/// decides about sharing. True before and after the shared gateway opens.
+private let assistantFacts = "Only if you connect one. It gets your computer, folder, agent and project names, their states, what waits for you and, for plans, task titles and pull request links. Never your screens, commands or questions. It passes through a Cloudflare gateway, yours or the Sheepdog project's shared one. The gateway reads it in passing and stores no questions, answers or plans; its code is open source. Cloudflare also sees IP addresses. The gateway keeps your computer's name and sign-in records until you disconnect or 90 days unused, and Cloudflare can restore them for 30 more."
+
 /// The one-time screen before the first real voice session or typed line:
 /// what goes where, what the app's developer gets (never your voice, text or screens), and how to
 /// take it back. After a withdrawal the same screen is the way back.
@@ -25,7 +29,7 @@ struct AIConsentView: View {
                     MascotCard(name: "MascotListening", width: 100)
                         .frame(maxHeight: 110)
                         .padding(.top, 8)
-                    Text(withdrawn ? "Sending to AI services is off" : "Your voice goes to AI services")
+                    Text(withdrawn ? "Sending to AI services is off" : model.showsNoVoice ? "What you type goes to AI services" : "Your voice goes to AI services")
                         .font(.title.weight(.bold))
                         .fontDesign(.rounded)
                         .foregroundStyle(Theme.ink)
@@ -43,11 +47,12 @@ struct AIConsentView: View {
                     }
                     VStack(alignment: .leading, spacing: 16) {
                         fact("arrow.up.right", "What is sent",
-                             "What you say and type, and what your agents' screens show. A photo you attach goes to your computer, and the coding agent you send it to passes it to its own AI service.")
+                             (model.showsNoVoice ? "What you type (and what you say, if you add a voice)" : "What you say and type") + ", and what your agents' screens show. A photo you attach goes to your computer, and the coding agent you send it to passes it to its own AI service.")
                         fact("desktopcomputer", "Where it goes",
                              "To your own computer, then to \(model.aiServicesSummary). They have their own terms.")
                         fact("lock.shield", "What we get",
-                             "Sheepdog's developer never sees your voice, text, photos or screens. We run one small service, a push relay, which forwards notifications it cannot read.")
+                             "Sheepdog's developer never sees your voice, typed lines, photos or screens. Our push relay forwards notifications it cannot read.")
+                        fact("person.wave.2", "AI personal assistants", assistantFacts)
                     }
                     .padding(16)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -159,6 +164,15 @@ struct PrivacyView: View {
             } footer: {
                 Text(footer)
                     .accessibilityIdentifier("privacy.aiFooter")
+            }
+            Section {
+                Text(assistantFacts)
+                    .font(.subheadline)
+                    .accessibilityIdentifier("privacy.assistants")
+            } header: {
+                Text("AI personal assistants")
+            } footer: {
+                Text("The switch above does not affect them. To disconnect one, run sheepdog setup on your computer.")
             }
             Section {
                 Link(destination: SetupHelp.privacyURL) {

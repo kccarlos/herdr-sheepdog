@@ -24,12 +24,25 @@ struct ModelsView: View {
         .accessibilityIdentifier("models.list")
     }
 
+    /// Off is a normal state, in the words the web page and the herdr panel use.
+    static func offText(canAdd: Bool) -> String {
+        "Off on this computer." + (canAdd ? " To add one, run `sheepdog setup`." : "")
+    }
+
+    private func offLine(canAdd: Bool, id: String) -> some View {
+        Text(LocalizedStringKey(Self.offText(canAdd: canAdd)))
+            .foregroundStyle(.secondary)
+            .accessibilityIdentifier(id)
+    }
+
     // MARK: - Voice
 
     @ViewBuilder
     private var voiceSection: some View {
         Section {
-            if let list = model.settingsModel.voiceProviders, !list.providers.isEmpty {
+            if model.noVoice {
+                offLine(canAdd: model.voiceNotChosen, id: "models.voice.off")
+            } else if let list = model.settingsModel.voiceProviders, !list.providers.isEmpty {
                 ForEach(list.providers) { option in
                     Button {
                         model.settingsModel.selectVoiceProvider(option.id)
@@ -86,7 +99,7 @@ struct ModelsView: View {
         } header: {
             Text("Voice")
         } footer: {
-            Text(voiceFooter)
+            if !model.noVoice { Text(voiceFooter) }
         }
     }
 
@@ -109,16 +122,7 @@ struct ModelsView: View {
                 }
             }
             HStack(spacing: 8) {
-                // At accessibility sizes a menu row does not grow with its
-                // wrapped value, so the label and the model clip: a list
-                // of its own then.
-                Group {
-                    if dynamicTypeSize.isAccessibilitySize {
-                        picker.pickerStyle(.navigationLink)
-                    } else {
-                        picker.pickerStyle(.menu)
-                    }
-                }
+                fitted(picker)
                 .disabled(model.settingsModel.switchingProvider)
                 .accessibilityIdentifier("models.voiceModel")
                 // The picker already reads its label and the chosen model.
@@ -128,6 +132,15 @@ struct ModelsView: View {
                         .accessibilityLabel("Updating the model list")
                 }
             }
+        }
+    }
+
+    /// A menu cuts a long value at accessibility sizes: a list of its own then.
+    @ViewBuilder private func fitted(_ picker: some View) -> some View {
+        if dynamicTypeSize.isAccessibilitySize {
+            picker.pickerStyle(.navigationLink)
+        } else {
+            picker.pickerStyle(.menu)
         }
     }
 
@@ -161,8 +174,10 @@ struct ModelsView: View {
     @ViewBuilder
     private var brainSection: some View {
         Section {
-            if let models = model.settingsModel.brainModels {
-                Picker("Provider", selection: Binding(
+            if let off = model.settingsModel.orchestratorOff {
+                offLine(canAdd: off.needsKey, id: "models.brain.off")
+            } else if let models = model.settingsModel.brainModels {
+                fitted(Picker("Provider", selection: Binding(
                     get: { models.provider },
                     set: { provider in
                         // A provider's catalog first, then a model from it.
@@ -181,21 +196,24 @@ struct ModelsView: View {
                         Text(provider.available ? provider.displayName : "\(provider.displayName) (\(provider.reason ?? "unavailable"))")
                             .tag(provider.id)
                     }
-                }
+                })
                 .disabled(model.settingsModel.switchingBrain)
                 .accessibilityIdentifier("models.brainProvider")
-                Picker("Model", selection: Binding(
+                fitted(Picker("Model", selection: Binding(
                     get: { models.model },
                     set: { model.settingsModel.selectBrain(provider: models.provider, model: $0) }
                 )) {
                     ForEach(models.choices) { choice in
                         Text(choice.displayName ?? choice.name).tag(choice.name)
                     }
-                }
+                })
                 .disabled(model.settingsModel.switchingBrain)
                 .accessibilityIdentifier("models.brainModel")
                 if let error = models.error, !error.isEmpty {
                     Text("Model list not fresh: \(error)").font(.caption).foregroundStyle(.secondary)
+                }
+                if let notice = models.notice, !notice.isEmpty {
+                    Text(notice).font(.footnote).foregroundStyle(.secondary).accessibilityIdentifier("models.brainNotice")
                 }
             } else if let brain = model.brain?.display {
                 LabeledContent("Orchestrator", value: brain)
@@ -211,7 +229,9 @@ struct ModelsView: View {
         } header: {
             Text("Orchestrator")
         } footer: {
-            Text("The model that decides what \(model.voiceName) says and does. Takes effect on the orchestrator's next turn; the daemon keeps the choice across restarts.")
+            if model.settingsModel.orchestratorOff == nil {
+                Text("The model that decides what \(model.voiceName) says and does. Takes effect on the orchestrator's next turn; the daemon keeps the choice across restarts.")
+            }
         }
     }
 }

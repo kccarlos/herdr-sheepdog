@@ -1,0 +1,72 @@
+<div class="wrap start">
+<nav class="mach" aria-label="{{s_machine}}"><a href="{{root}}start/mac-app/"{{#mac-app}} aria-current="page"{{/}}>{{door_app}}</a><a href="{{root}}start/mac-terminal/"{{#mac-terminal}} aria-current="page"{{/}}>{{door_tui}}</a><a href="{{root}}start/linux/"{{#linux}} aria-current="page"{{/}}>{{door_linux}}</a><a href="{{root}}start/server/"{{#server}} aria-current="page"{{/}}>{{door_server}}</a></nav>
+<div class="phead">
+<div><h1 class="ph1">{{s_h1}}</h1><p>{{s_lead}} <a href="{{root}}docs/install/#first-herdr">{{s_no_herdr}}</a></p><p class="foot3">{{s_need}}</p></div>
+<fieldset class="who"><legend>{{s_who}}</legend><div class="seg2"><input class="os" type="radio" name="who" id="who-agent" checked><label for="who-agent">{{s_agent}}</label><input class="os" type="radio" name="who" id="who-hand"><label for="who-hand">{{s_hand}}</label></div></fieldset>
+</div>
+<p class="send" data-send hidden>{{s_phone}} <button class="btn s" type="button" data-sent="{{s_sent}}">{{s_send}}</button></p>
+<ol class="st3">
+<li class="st"><h2><span class="num">1</span>{{s1}}</h2>
+<div class="agent"><p>{{s1_agent}}</p>
+<pre class="box" id="c-prompt">{{prompt}}</pre>
+<button class="btn p" type="button" data-copy="c-prompt" aria-describedby="c-prompt" hidden><svg width="16" height="16" aria-hidden="true"><use href="#i-copy"/></svg><span>{{copy}}</span></button>
+<p class="foot3">{{s1_agent_foot}}</p></div>
+<div class="hand"><p>{{s1_hand}}</p>
+<pre class="box" id="c-install">{{cmd_install}}</pre>
+<button class="btn p" type="button" data-copy="c-install" aria-describedby="c-install" hidden><svg width="16" height="16" aria-hidden="true"><use href="#i-copy"/></svg><span>{{copy}}</span></button>
+{{#mac-terminal}}<p>{{s1_yes}}</p>{{/}}{{#mac-app}}<p>{{s1_enter}}</p>
+<p class="foot3">{{s1_no_brew}} <a href="{{app_url}}">{{s1_get_app}}</a> {{s1_drag}}</p>{{/}}</div>
+</li>
+<li class="st"><h2><span class="num">2</span>{{s2}}</h2>
+<p>{{s2_lead}}</p>{{#mac-app}}
+<div class="shot"><img src="{{root}}static/media/talk-app.webp" width="760" height="475" loading="lazy" alt="{{s2_panel_alt}}"></div>{{/}}{{#mac-terminal linux server}}
+<img class="ask" src="{{root}}static/media/ask-web.webp" width="780" height="950" loading="lazy" alt="{{s2_ask_alt}}">{{/}}
+<div class="agent"><p>{{s2_agent}}</p>{{#mac-terminal linux}}
+<p>{{s2_open}}</p>{{/}}</div>{{#mac-app}}
+<p>{{s2_panel}}</p>{{/}}
+<div class="hand">{{#mac-terminal linux}}<p>{{s2_web}}</p>{{/}}{{#server}}<p>{{s2_terminal}}</p>{{/}}</div>{{#linux}}
+<p>{{s2_linux_app}}</p>{{/}}{{#server}}
+<h3>{{s2_own}}</h3>
+<p>{{s2_tunnel}}</p>
+<pre class="box">{{cmd_tunnel}}</pre>
+<p>{{s2_there}}</p>
+<p class="foot3">{{s2_noopen}}</p>{{/}}
+<p class="foot3">{{s2_demo}}</p>
+</li>
+<li class="st"><h2><span class="num">3</span>{{s3}}</h2>
+<p>{{s3_lead}}</p>
+<a class="btn" href="https://aistudio.google.com/apikey">{{s3_get}} <svg width="14" height="14" aria-hidden="true"><use href="#i-arr"/></svg></a>
+<p class="foot3">{{s3_free}}</p>
+<div class="agent"><p>{{s3_agent}}</p>
+<pre class="box">{{cmd_key}}</pre>
+<p>{{s3_never}}</p></div>
+<div class="hand">{{#mac-app}}<div class="shot"><img src="{{root}}static/media/key-app.webp" width="346" height="216" loading="lazy" alt=""></div>
+<p>{{s3_panel}}</p>{{/}}{{#mac-terminal linux}}<div class="shot"><img src="{{root}}static/media/key-web.webp" width="912" height="570" loading="lazy" alt=""></div>
+<p>{{s3_setup}}</p>{{/}}{{#server}}<p>{{s3_terminal}}</p>{{/}}</div>
+<p class="foot3"><a href="{{root}}docs/models/#starting-points-on-the-setup-page">{{s3_daily}}</a></p>
+{{#mac-app}}<p>{{s3_app}}</p>{{/}}{{#mac-terminal linux}}<p>{{s3_web}} {{s3_say}}</p>{{/}}{{#server}}<p>{{s3_server}} {{s3_say}}</p>{{/}}
+<p class="foot3">{{s3_foot}}</p>
+</li>
+</ol>
+{{#server}}<section class="st sphone">
+<h2>{{s2_phone}}</h2>
+<p>{{s2_tail}}</p>
+<p><a href="{{root}}docs/remote-access/#away-from-home-tailscale">{{s2_put}}</a>. {{s2_run}}</p>
+<pre class="box">{{cmd_pair}}</pre>
+<a class="btn" href="https://testflight.apple.com/join/bjCaFYgK">{{s2_app}} <svg width="14" height="14" aria-hidden="true"><use href="#i-arr"/></svg></a>
+<p>{{s2_scan}}</p>
+<p>{{s2_browser}}</p></section>{{/}}
+{{#linux server}}<section class="wa" aria-labelledby="wa-h"><h2 id="wa-h">{{wa_title}}</h2>
+<ul><li><img src="{{root}}static/media/wa-now.webp" width="600" height="1077" loading="lazy" alt="{{wa_now_alt}}"><b>{{wa_now}}</b></li>
+<li><img src="{{root}}static/media/wa-factory.webp" width="600" height="1077" loading="lazy" alt="{{wa_factory_alt}}"><b>{{wa_factory}}</b></li>
+<li><img src="{{root}}static/media/wa-settings.webp" width="600" height="1077" loading="lazy" alt="{{wa_settings_alt}}"><b>{{wa_settings}}</b></li></ul>
+<p><a class="more" href="{{root}}docs/browser/">{{wa_more}} <svg width="14" height="14" aria-hidden="true"><use href="#i-arr"/></svg></a></p></section>{{/}}
+<section class="wrong" aria-labelledby="wrong-h"><h2 id="wrong-h">{{w_title}}</h2>
+<div class="tiles">
+<a href="{{root}}docs/troubleshooting/#install-and-setup">{{w_install}} <svg width="14" height="14" aria-hidden="true"><use href="#i-arr"/></svg></a>
+<a href="{{root}}docs/troubleshooting/#keys-and-models">{{w_key}} <svg width="14" height="14" aria-hidden="true"><use href="#i-arr"/></svg></a>
+{{#mac-app}}<a href="{{root}}docs/troubleshooting/#mac-panel-and-sheepdogapp">{{w_hear}} <svg width="14" height="14" aria-hidden="true"><use href="#i-arr"/></svg></a>{{/}}{{#mac-terminal linux}}<a href="{{root}}docs/troubleshooting/#browser-voice-page">{{w_hear}} <svg width="14" height="14" aria-hidden="true"><use href="#i-arr"/></svg></a>{{/}}{{#server}}<a href="{{root}}docs/troubleshooting/#iphone-and-ipad-app">{{w_phone}} <svg width="14" height="14" aria-hidden="true"><use href="#i-arr"/></svg></a>{{/}}
+<a href="{{root}}docs/troubleshooting/#herdr">{{w_agents}} <svg width="14" height="14" aria-hidden="true"><use href="#i-arr"/></svg></a>
+</div></section>
+{{#mac-app mac-terminal linux}}<p class="also"><b>{{also}}</b>{{/}}{{#mac-app mac-terminal}}<a class="btn" href="{{root}}docs/phone/#pair">{{also_phone}} <svg width="14" height="14" aria-hidden="true"><use href="#i-arr"/></svg></a></p>{{/}}{{#linux}}<a class="btn" href="{{root}}docs/browser/#open-it">{{also_open}} <svg width="14" height="14" aria-hidden="true"><use href="#i-arr"/></svg></a></p>{{/}}
+</div>

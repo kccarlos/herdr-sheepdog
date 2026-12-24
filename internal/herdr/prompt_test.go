@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -110,6 +111,7 @@ func TestParsePrompt(t *testing.T) {
 			fixture:  "agy-approval-prompt.screen.txt",
 			alias:    "one",
 			question: "Run this command?",
+			command:  "go test ./...",
 			options: []wantOption{
 				{"Yes, run command", "1"},
 				{"Yes, and always allow in this conversation for commands that start with 'go test ./...'", "2"},
@@ -117,7 +119,7 @@ func TestParsePrompt(t *testing.T) {
 				{"No, cancel", "4"},
 			},
 			def: 0, yes: "1", no: "4",
-			summary: "one is asking run this command.",
+			summary: "one asks to run go test.",
 		},
 		{
 			fixture:  "agy-edit-prompt.screen.txt",
@@ -199,6 +201,121 @@ func TestParsePrompt(t *testing.T) {
 			def:      0, yes: "enter", no: "down enter",
 			summary: "one is asking do you trust the contents of this project.",
 		},
+		// Claude Code 2.1.354, captured 2026-12-23 with a local stub as the
+		// model: an empty line stands above the first dashed rule, and a
+		// command of several lines has a bar before each.
+		{
+			fixture:  "claude-2.1.354-bash.screen.txt",
+			alias:    "Claude",
+			question: "Do you want to proceed?",
+			command:  "touch stock.txt",
+			reason:   "Create the stock file",
+			options:  []wantOption{{"Yes", "1"}, {"Yes, and always allow access to /Users/dev/code/shop from this project", "2"}, {"Yes, and switch to auto mode · auto mode handles these prompts for you", "3"}, {"No", "4"}},
+			def:      0, yes: "1", no: "4",
+			summary: "Claude asks to run touch.",
+		},
+		{
+			fixture:  "claude-2.1.354-bash-lines.screen.txt",
+			alias:    "Claude",
+			question: "Do you want to proceed?",
+			command:  "mkdir -p reports\ntouch reports/may.txt\nrm -f reports/april.txt",
+			reason:   "Prepare the reports folder",
+			options:  []wantOption{{"Yes", "1"}, {"Yes, and don't ask again for mkdir -p reports, touch reports/may.txt, and rm -f reports/april.txt commands in /Users/dev/code/shop", "2"}, {"Yes, and switch to auto mode · auto mode handles these prompts for you", "3"}, {"No", "4"}},
+			def:      0, yes: "1", no: "4",
+			summary: "Claude asks to run mkdir.",
+		},
+		{
+			fixture:  "claude-2.1.354-bash-blank-line.screen.txt",
+			alias:    "Claude",
+			question: "Do you want to proceed?",
+			command:  "cat > notes.txt <<'EOF'\nFirst paragraph\nSecond paragraph\nEOF\nrm -f old-notes.txt",
+			reason:   "Write the notes",
+			options:  []wantOption{{"Yes", "1"}, {"Yes, and don't ask again for cat and rm -f old-notes.txt commands in /Users/dev/code/shop", "2"}, {"Yes, and switch to auto mode · auto mode handles these prompts for you", "3"}, {"No", "4"}},
+			def:      0, yes: "1", no: "4",
+			summary: "Claude asks to run cat.",
+		},
+		{
+			fixture:  "claude-2.1.354-bash-wrapped.screen.txt",
+			alias:    "Claude",
+			question: "Do you want to proceed?",
+			command:  "go test -race -count=1 -timeout 120s -run 'TestCheckoutTotals|TestCheckoutDiscounts|TestCheckoutShipping' ./internal/checkout ./internal/basket ./internal/catalogue ./internal/payments\n./internal/shipping ./internal/warehouse ./internal/reports && rm -rf ./build/cache ./build/old-reports && echo finished",
+			reason:   "Test every shop package and clear the build cache",
+			options:  []wantOption{{"Yes", "1"}, {"Yes, and don't ask again for go test * and rm -rf ./build/cache ./build/old-reports commands in /Users/dev/code/shop", "2"}, {"Yes, and switch to auto mode · auto mode handles these prompts for you", "3"}, {"No", "4"}},
+			def:      0, yes: "1", no: "4",
+			summary: "Claude asks to run go test.",
+		},
+		{
+			fixture:  "claude-2.1.354-mcp.screen.txt",
+			alias:    "Claude",
+			question: "Do you want to proceed?",
+			command:  "shop — Add Item\nname: \"apple\"\ncount: 3",
+			options:  []wantOption{{"Yes", "1"}, {"Yes, and don't ask again for shop — Add Item commands in /Users/dev/code/shop", "2"}, {"No", "3"}},
+			def:      0, yes: "1", no: "3",
+			summary: "Claude asks to use shop — Add Item.",
+		},
+		{
+			fixture:  "claude-2.1.354-edit.screen.txt",
+			alias:    "Claude",
+			question: "Do you want to make this edit to prices.txt?",
+			command:  "",
+			options:  []wantOption{{"Yes", "1"}, {"Yes, and switch to accept edits (auto-approve file edits and common file commands) for this session (shift+tab)", "2"}, {"No", "3"}},
+			def:      0, yes: "1", no: "3",
+			summary: "Claude is asking do you want to make this edit to prices.txt.",
+		},
+		{
+			fixture:  "claude-2.1.354-write.screen.txt",
+			alias:    "Claude",
+			question: "Do you want to create hello.txt?",
+			command:  "",
+			options:  []wantOption{{"Yes", "1"}, {"Yes, and switch to accept edits (auto-approve file edits and common file commands) for this session (shift+tab)", "2"}, {"No", "3"}},
+			def:      0, yes: "1", no: "3",
+			summary: "Claude is asking do you want to create hello.txt.",
+		},
+		{
+			fixture:  "claude-2.1.354-fetch.screen.txt",
+			alias:    "Claude",
+			question: "Do you want to allow Claude to fetch this content?",
+			command:  "",
+			options:  []wantOption{{"Yes", "1"}, {"Yes, and don't ask again for example.com", "2"}, {"No, and tell Claude what to do differently", "3"}},
+			def:      0, yes: "1", no: "3",
+			summary: "Claude is asking do you want to allow Claude to fetch this content.",
+		},
+		{
+			fixture:  "claude-2.1.354-mcp-no-arguments.screen.txt",
+			alias:    "Claude",
+			question: "Do you want to proceed?",
+			command:  "shop — None",
+			options:  []wantOption{{"Yes", "1"}, {"Yes, and don't ask again for shop — None commands in /Users/dev/code/shop", "2"}, {"No", "3"}},
+			def:      0, yes: "1", no: "3",
+			summary: "Claude asks to use shop — None.",
+		},
+		{
+			fixture:  "claude-2.1.354-read.screen.txt",
+			alias:    "Claude",
+			question: "Do you want to proceed?",
+			command:  "Read(/etc/hosts)",
+			options:  []wantOption{{"Yes", "1"}, {"Yes, allow reading from /etc and /private/etc during this session", "2"}, {"No", "3"}},
+			def:      0, yes: "1", no: "3",
+			summary: "Claude asks to use Read.",
+		},
+		{
+			fixture:  "claude-2.1.354-web-search.screen.txt",
+			alias:    "Claude",
+			question: "Do you want to proceed?",
+			command:  "Claude wants to search the web for: golang release\nWeb Search(\"golang release\")",
+			options:  []wantOption{{"Yes", "1"}, {"Yes, and don't ask again for Web Search commands in /Users/dev/code/shop", "2"}, {"No", "3"}},
+			def:      0, yes: "1", no: "3",
+			summary: "Claude asks to use Web Search.",
+		},
+		{
+			fixture:  "claude-2.1.354-mcp-about-argument.screen.txt",
+			alias:    "Claude",
+			question: "Do you want to proceed?",
+			command:  "shop — Add Item\nname:\nhi\nAbout the price\nx\ncount: 3",
+			options:  []wantOption{{"Yes", "1"}, {"Yes, and don't ask again for shop — Add Item commands in /Users/dev/code/shop", "2"}, {"No", "3"}},
+			def:      0, yes: "1", no: "3",
+			summary: "Claude asks to use shop — Add Item.",
+		},
 	}
 	for _, c := range cases {
 		t.Run(c.fixture, func(t *testing.T) {
@@ -211,6 +328,9 @@ func TestParsePrompt(t *testing.T) {
 			}
 			if p.Command != c.command {
 				t.Errorf("command = %q, want %q", p.Command, c.command)
+			}
+			if p.Unread {
+				t.Error("unread, but the prompt says what it approves")
 			}
 			if p.Reason != c.reason {
 				t.Errorf("reason = %q, want %q", p.Reason, c.reason)
@@ -600,5 +720,278 @@ func TestPhraseKeepsAMultiByteFirstCharacter(t *testing.T) {
 	}
 	if got := (herdr.Prompt{Question: "Énorme?"}).Phrase(); got != "énorme" {
 		t.Errorf("Phrase = %q, want the first letter lower-cased", got)
+	}
+}
+
+// An open menu replaces the agent's input line: one below the options
+// means they are conversation, whatever draws the marker.
+func TestOpenMenu(t *testing.T) {
+	const (
+		rule  = "────────────────────"
+		input = "❯\xc2\xa0" // Claude Code's marker and no-break space
+	)
+	for _, c := range []struct {
+		name, screen string
+		open         bool
+	}{
+		{"codex approval", screen(t, "codex-approval-prompt.screen.txt"), true},
+		{"codex update menu under a shell line", screen(t, "codex-update-menu.screen.txt"), true},
+		{"claude permission", screen(t, "claude-permission-prompt.screen.txt"), true},
+		{"claude question with descriptions", screen(t, "claude-askuserquestion.screen.txt"), true},
+		{"claude prompt after a result", screen(t, "claude-result-then-prompt.screen.txt"), true},
+		{"claude unnumbered dialog", screen(t, "claude-trust-dialog.screen.txt"), true},
+		{"agy approval", screen(t, "agy-approval-prompt.screen.txt"), true},
+		{"agy unnumbered dialog", screen(t, "agy-trust-dialog.screen.txt"), true},
+		{"omp question", screen(t, "omp-single-select-120.screen.txt"), true},
+		{"the cursor on the second option", "Proceed?\n  1. Yes\n❯ 2. No\n", true},
+		{"a dialog under the user's own words", "❯ fix the build\n\nProceed?\n    ❯ 1. Yes\n      2. No\n", true},
+		{"claude, a list the user sent", "❯ 1. Fix the login test\n  2. Update the docs\n\n⏺ Both are done.\n\n" + rule + "\n" + input + "\n" + rule + "\n  ? for shortcuts", false},
+		{"claude, a menu the agent quoted", "⏺ It then asks:\n  ❯ 1. Yes\n    2. No\n\n" + rule + "\n" + input + "commit it\n" + rule, false},
+		{"claude, two lines the user sent", "❯ fix the login test\n  and update the docs\n\n" + rule + "\n❯\n" + rule, false},
+		{"codex, a list the user sent", "› 1. Fix the login test\n  2. Update the docs\n\n• Working (3s • esc to interrupt)\n\n› Ask Codex to do anything\n\n  gpt-5.6-luna max", false},
+		{"agy, a menu the agent quoted", "It then asks:\n> 1. Yes\n  2. No\n\n" + rule + "\n>\n" + rule + "\n? for shortcuts", false},
+	} {
+		if _, open := herdr.OpenMenu(c.screen); open != c.open {
+			t.Errorf("%s: open = %v, want %v", c.name, open, c.open)
+		}
+	}
+}
+
+// With no state from herdr only the screen can say that an agent takes
+// text. OpenCode's permission box (its Enter chooses "Allow once") and any
+// screen without an input line do not; the input lines of every agent do.
+// The OpenCode permission, working and dialog screens are its own rendered
+// fixtures; the pi, Grok and other OpenCode screens are captures.
+func TestTakesText(t *testing.T) {
+	const rule = "────────────────────"
+	for _, c := range []struct {
+		name, screen string
+		takes        bool
+	}{
+		{"opencode 2.5.1 help over home", screen(t, "opencode2-help.screen.txt"), false},
+		{"opencode 2.5.1 status, 45 columns", screen(t, "opencode2-status-45col.screen.txt"), false},
+		{"opencode done", screen(t, "opencode-done.screen.txt"), true},
+		{"opencode working", screen(t, "opencode-working.screen.txt"), true},
+		{"grok idle", screen(t, "grok-idle.screen.txt"), true},
+		{"pi done", screen(t, "pi-done.screen.txt"), true},
+		{"claude idle", screen(t, "claude-idle.screen.txt"), true},
+		{"claude with a suggestion", screen(t, "claude-suggestion-plain.screen.txt"), true},
+		{"codex working", screen(t, "codex-working.screen.txt"), true},
+		{"codex idle, two footer lines", screen(t, "../../internal/factory/testdata/codex-idle.screen.txt"), true},
+		{"codex after a decline", screen(t, "codex-declined-esc.screen.txt"), true},
+		{"agy idle", "Done.\n\n" + rule + "\n>\n" + rule + "\n? for shortcuts", true},
+		{"opencode permission", screen(t, "opencode-permission.screen.txt"), false},
+		{"opencode dialog over its input", screen(t, "opencode-dialog.screen.txt"), false},
+		{"codex approval", screen(t, "codex-approval-prompt.screen.txt"), false},
+		{"claude permission", screen(t, "claude-permission-prompt.screen.txt"), false},
+		{"omp free-text question", screen(t, "omp-free-text-ask-120.screen.txt"), false},
+		{"a menu with unaligned rows", "Allow it?\n› Allow once\n    Reject\n\nenter confirm", false},
+		{"output only", "Building...\n[12/40] compiling\n", false},
+		{"an empty screen", "", false},
+	} {
+		if got := herdr.TakesText(c.screen); got != c.takes {
+			t.Errorf("%s: takes text = %v, want %v", c.name, got, c.takes)
+		}
+	}
+}
+
+// Grok Build's screens, captured from 2.0.25: its permission box (also beside
+// its list of sessions, scrolled in 24 rows, and with a wrapped command
+// expanded) gives the command as shown and the true options with their digits,
+// its question about a new folder two letters and the folder. Whatever is not
+// all understood is a question without options.
+func TestParseGrokAsk(t *testing.T) {
+	wrapped := "printf 'exit 0\\n' > .git/hooks/post-commit-scratch-hook-with-a-very-long-file-name-for-the-wrapping-test.sample && " +
+		"printf 'exit 0\\n' > .git/hooks/post-merge-scratch-hook-with-a-very-long-file-name-for-the-wrapping-test.sample"
+	for name, c := range map[string]struct{ question, command, keys, yes, no string }{
+		"grok-permission":          {"Remove u3.txt as requested", "rm u3.txt", "1 3 4 5", "3", "4"},
+		"grok-permission-sidebar":  {"Remove hello.txt from workspace", "rm hello.txt", "1 3 4 5", "3", "4"},
+		"grok-permission-scrolled": {"Remove u1.txt and u2.txt files", "rm u1.txt\n\nrm u2.txt", "2 3 4", "2", "3"},
+		"grok-permission-wrapped":  {"Create two scratch hook sample files", wrapped, "2 3 4", "2", "3"},
+		"grok-trust":               {"Do you trust the contents of /Users/demo/Documents/demo?", "", "y n", "y", "n"},
+	} {
+		s := screen(t, name+".screen.txt")
+		p, ok := herdr.OpenMenu(s)
+		var keys []string
+		for _, o := range p.Options {
+			keys = append(keys, o.Keys...)
+			if p.ByNumber && strconv.Itoa(o.Number) != o.Keys[0] {
+				t.Errorf("%s: number %d for key %v", name, o.Number, o.Keys)
+			}
+		}
+		if got := strings.Join(keys, " "); !ok || got != c.keys || p.Question != c.question || p.Command != c.command {
+			t.Errorf("%s: open %v, keys %q, question %q, command %q", name, ok, got, p.Question, p.Command)
+		}
+		if strings.Join(p.YesKeys, " ") != c.yes || strings.Join(p.NoKeys, " ") != c.no {
+			t.Errorf("%s: yes %v, no %v", name, p.YesKeys, p.NoKeys)
+		}
+	}
+	box, trust := screen(t, "grok-permission.screen.txt"), screen(t, "grok-trust.screen.txt")
+	edit := func(s, old, to string) string {
+		if !strings.Contains(s, old) {
+			t.Fatalf("the capture has no %q", old)
+		}
+		return strings.Replace(s, old, to, 1)
+	}
+	for name, s := range map[string]string{
+		"collapsed command":     screen(t, "grok-permission-long.screen.txt"),
+		"collapsed wrap":        screen(t, "grok-permission-wrapped-collapsed.screen.txt"),
+		"a write, no command":   screen(t, "grok-allow-write.screen.txt"),
+		"command cut":           edit(box, "│ rm u3.txt", "│ rm u3…"),
+		"label cut":             edit(box, "Never allow: rm u3.txt", "Never allow: rm u…"),
+		"row of another kind":   edit(box, "  ┃  e edit pattern", "  ┃  and three more files"),
+		"wrapped no row":        edit(box, "feedback)\n", "\n  ┃  feedback)\n"),
+		"yes row scrolled off":  edit(box, "  ┃  3 (●) Yes, proceed\n", ""),
+		"no row to refuse":      edit(box, "No, reject", "Reject"),
+		"top scrolled off":      box[strings.Index(box, "  ┃  │ rm"):],
+		"pattern editor":        edit(box, "  ┃  e edit pattern", "  ┃  ❯ rm *"),
+		"no option selected":    edit(box, "3 (●)", "3 (○)"),
+		"feedback being typed":  edit(edit(box, "3 (●)", "3 (○)"), "4 (○) No, reject (type to add feedback)", "4 (●) ❯ use trash"),
+		"trust without folder":  edit(trust, "/Users/demo/Documents/demo", ""),
+		"trust, folder cut off": edit(trust, "/Users/demo/Documents/demo", "/Users/demo/Docu…"),
+	} {
+		if p, ok := herdr.ParsePrompt(s); ok || !herdr.BoxAsks(s) {
+			t.Errorf("%s: options = %+v, asks = %v; want a question without options", name, p.Options, herdr.BoxAsks(s))
+		}
+	}
+	onFree := edit(edit(box, "3 (●)", "3 (○)"), "    (○) Yes, and", "    (●) Yes, and")
+	if p, ok := herdr.ParsePrompt(onFree); !ok || p.Default != -1 {
+		t.Errorf("cursor on the row without a digit: default %d, %v; want none", p.Default, ok)
+	}
+	if p, ok := herdr.ParsePrompt(box + "  ╭────────╮\n  │ ❯      │\n  ╰────────╯\n"); ok {
+		t.Errorf("quoted above Grok's input: parsed as %+v, want no prompt", p)
+	}
+}
+
+// Where herdr gives OpenCode no state, its question boxes are told from its input
+// box and its side panels by their shape.
+func TestBoxAsks(t *testing.T) {
+	for _, c := range []struct {
+		name, screen string
+		asks         bool
+	}{
+		{"permission", screen(t, "opencode-permission.screen.txt"), true},
+		{"permission in a narrow pane", "  ┃\n  ┃  △ Permission required\n  ┃\n  ┃   Allow once   Reject\n  ┃\n  ┃  ⇆ select  enter confirm\n  ┃\n", true},
+		{"done", screen(t, "opencode-done.screen.txt"), false},
+		{"working", screen(t, "opencode-working.screen.txt"), false},
+		{"dialog the user opened", screen(t, "opencode-dialog.screen.txt"), false},
+		{"subagents panel", "  ┃  Subagents  Shell   esc\n  ┃\n  ┃  No active subagents\n  ┃\n  ┃  show inactive ctrl+a  tabs ←/→\n  ┃\n", false},
+		{"codex working", screen(t, "codex-working.screen.txt"), false},
+		{"pi done", screen(t, "pi-done.screen.txt"), false},
+	} {
+		if got := herdr.BoxAsks(c.screen); got != c.asks {
+			t.Errorf("%s: asks = %v, want %v", c.name, got, c.asks)
+		}
+	}
+}
+
+// The made- screens are edits of the captures beside them or written by
+// hand, not captures. live: a menu is open; takes: words may go in with the
+// state unknown. A live menu under an old list, and an input under one, need
+// the opposite answer.
+func TestListsAndDialogs(t *testing.T) {
+	for _, c := range []struct {
+		name        string
+		live, takes bool
+	}{
+		{"claude-list-then-dialog", true, false},
+		{"agy-list-then-dialog", true, false},
+		{"opencode-dialog-sidebar", false, false},
+		{"opencode-dialog-tall", false, false},
+		{"claude-chat-row", false, false},
+		{"grok-list-idle", false, true},
+		{"gemini-list-idle", false, true},
+		{"pi-quotes-menu", false, true},
+		{"opencode-quotes-menu", false, true},
+	} {
+		s := screen(t, "made-"+c.name+".screen.txt")
+		if _, live := herdr.OpenMenu(s); live != c.live {
+			t.Errorf("%s: open menu = %v, want %v", c.name, live, c.live)
+		}
+		if takes := herdr.TakesText(s); takes != c.takes {
+			t.Errorf("%s: takes text = %v, want %v", c.name, takes, c.takes)
+		}
+	}
+	if _, live := herdr.OpenMenu("❯ pick a colour\n\n" + screen(t, "omp-single-select-120.screen.txt")); !live {
+		t.Error("omp's question under the user's own words: not open")
+	}
+}
+
+// At 34 columns OpenCode 2.5.1 cuts "enter confirm" off its permission box.
+func TestBoxAsksNarrow(t *testing.T) {
+	if !herdr.BoxAsks(screen(t, "opencode2-permission-34col.screen.txt")) {
+		t.Error("the narrow permission box: no question")
+	}
+}
+
+// A sent message has the look of an input line; what stands below it tells
+// them apart. The boxes under it are made by hand, but for Grok Build's.
+func TestTakesTextNotUnderASentMessage(t *testing.T) {
+	for name, s := range map[string]string{
+		"grok permission":  screen(t, "grok-permission.screen.txt"),
+		"unparsed buttons": "› remove the old file\n\n  Allow rm old?\n\n  [ Allow ]   [ Reject ]\n\n  enter confirm\n",
+		"omp multi-select": "❯ ask about toppings\n\n╭─ Ask ───────╮\n│ Which toppings? │\n│ ❯ ☐ Cheese  │\n│   ☐ Ham     │\n│   Submit    │\n╰─────────────╯\n\n  ⎋ Asking\n╰─\n",
+		"unclosed box":     "❯ remove the old file\n\n  ┃  △ Permission required\n  ┃  - rm old\n  ┃   Allow once   Reject       enter confirm\n",
+	} {
+		if herdr.TakesText(s) {
+			t.Errorf("%s: takes text", name)
+		}
+	}
+	if herdr.TakesText("     Help                                  esc/enter\n" + screen(t, "opencode-done.screen.txt")) {
+		t.Error("a title at the conversation's column: takes text")
+	}
+	// "esc" in the conversation is no dialog title.
+	for _, name := range []string{"opencode-done", "opencode-working", "claude-idle", "codex-working", "grok-idle", "pi-done"} {
+		if !herdr.TakesText("     Close the panel    esc\n" + screen(t, name+".screen.txt")) {
+			t.Errorf("%s with a table naming esc: takes no text", name)
+		}
+	}
+}
+
+// The command read must be the whole one, never a part that hides the rest;
+// when its top is off the screen the prompt is unread (review of #1284). The
+// screens are the real ones with their command lines changed.
+func TestParsePromptWholeCommandOrUnread(t *testing.T) {
+	swap := func(name, old, next string) string {
+		s := screen(t, name)
+		if !strings.Contains(s, old) {
+			t.Fatalf("%s has no %q", name, old)
+		}
+		return strings.Replace(s, old, next, 1)
+	}
+	const agy, codex = "agy-approval-prompt.screen.txt", "codex-git-prompt.screen.txt"
+	const codexCmd, ask = "  $ git diff --stat; git status --short\n", "Would you like to run the following command?"
+	tall := codexCmd + strings.Repeat("    echo more\n", 20)
+	noTop := swap(codex, ask, "x")
+	for _, c := range []struct{ name, screen, want string }{
+		{"agy's words inside the command", swap(agy, "   go test ./...\n", "   rm -rf old\n   Requesting permission for:\n   ls\n"), "rm -rf old\nRequesting permission for:\nls"},
+		{"claude, a $ line in the command", swap("claude-bash-prompt.screen.txt", " go test ./shop -v\n╌", " rm -rf old\n $ ls\n╌"), "rm -rf old\n$ ls"},
+		{"codex, several lines", swap(codex, codexCmd, "  $ rm -rf old\n    $ ls\n"), "rm -rf old\n$ ls"},
+		{"codex, tall", swap(codex, codexCmd, tall), "git diff --stat; git status --short" + strings.Repeat("\necho more", 20)},
+		{"codex, wrapped question", swap(codex, ask, "Would you like to run the following\n  command?"), "git diff --stat; git status --short"},
+		{"codex, 44 columns", strings.Replace(swap(codex, ask, "Would you like to run the\n  following command?"), "  Reason: Do", "  Reason: x.\n  Do", 1), "git diff --stat; git status --short"},
+		{"claude, a header in the command", swap("claude-bash-prompt.screen.txt", " go test ./shop -v\n╌", " rm -rf old\n╌╌╌╌\n Bash command\n List it\n╌╌╌╌\n ls\n╌"), "rm -rf old\n╌╌╌╌\nBash command\nList it\n╌╌╌╌\nls"},
+		{"claude, a long MCP name at 44 columns", screen(t, "claude-2.1.354-mcp-44col.screen.txt"), "shop — Add A Very Special Item To T…\nname: \"apple\"\ncount: 3"},
+		{"codex, top off the screen", strings.Replace(noTop, codexCmd, "    echo ready?\n    $ ls\n", 1), ""},
+		{"claude, box top off the screen", screen(t, "claude-2.1.354-read.screen.txt")[strings.Index(screen(t, "claude-2.1.354-read.screen.txt"), "Read file"):], ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			p, ok := herdr.ParsePrompt(c.screen)
+			if !ok || p.Command != c.want || p.Unread != (c.want == "") {
+				t.Errorf("command = %q, unread %v, want %q (ok %v)", p.Command, p.Unread, c.want, ok)
+			}
+		})
+	}
+}
+
+// A narrow pane wraps Codex's other questions too: they say what is asked, so
+// they are no unread command.
+func TestCodexWrappedEditQuestion(t *testing.T) {
+	s := strings.Replace(screen(t, "codex-git-prompt.screen.txt"), "Would you like to run the following command?", "Would you like to make the following\n  edits?", 1)
+	s = strings.Replace(s, "  $ git diff --stat; git status --short\n", "    README.md (+1 -0)\n", 1)
+	s = strings.Replace(s, "  Reason: Do you want to allow Git to verify which unrelated changes remain unstaged?\n", "", 1)
+	p, ok := herdr.ParsePrompt(s)
+	if !ok || p.Unread || p.Question != "Would you like to make the following edits?" {
+		t.Errorf("prompt = %+v (ok %v)", p, ok)
 	}
 }

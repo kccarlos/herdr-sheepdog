@@ -101,6 +101,9 @@ func runKeys(ctx context.Context, args []string, stdin io.Reader, stdout, stderr
 			return 1
 		}
 		fprintf(stdout, "  %s: %s\n", c.Status, c.Detail)
+		if c.Status == "warn" && c.Fix != "" {
+			fprintf(stdout, "  fix: %s\n", c.Fix)
+		}
 	}
 	envPath := setupEnvPath(*configPath, *envFile)
 	if err := onboard.EditEnvFile(envPath, map[string]string{p.Env: key}, nil); err != nil {
@@ -119,6 +122,10 @@ func restartForKey(ctx context.Context, configPath, envPath string, noRestart bo
 		return code
 	}
 	l.out = stdout
+	if !l.cfg.Voice.Enabled {
+		line, _ := orchestratorNow(l.cfg)
+		fprintln(stdout, "You chose no voice for now, so the voice stays off. To add one, run sheepdog setup. "+line)
+	}
 	_, pidKnown, running := l.running(ctx)
 	switch {
 	case !running:

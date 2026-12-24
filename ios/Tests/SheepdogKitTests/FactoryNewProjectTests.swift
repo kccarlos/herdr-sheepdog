@@ -34,21 +34,30 @@ final class FactoryNewProjectTests: XCTestCase {
         XCTAssertFalse(form.isEmptyFolders)
         XCTAssertEqual(form.folders.map(\.path), ["~/code/notes", "~/code/photos", "~/code/webapp", "~/Documents/drafts", "~/code/recipes"])
 
-        XCTAssertEqual(form.folders[0].mark, "git repository")
+        XCTAssertNil(form.folders[0].mark)
         XCTAssertTrue(form.folders[0].isSelectable && form.folders[0].git)
-        XCTAssertEqual(form.folders[0].accessibilityLabel, "~/code/notes, git repository")
+        XCTAssertEqual(form.folders[0].accessibilityLabel, "notes")
 
         XCTAssertTrue(form.folders[1].isExistingProject && !form.folders[1].isSelectable)
         XCTAssertEqual(form.folders[1].mark, "already a project: open it to give it a new goal")
-        XCTAssertEqual(form.folders[1].accessibilityLabel, "~/code/photos, already a project: open it to give it a new goal")
+        XCTAssertEqual(form.folders[1].accessibilityLabel, "photos, already a project: open it to give it a new goal")
 
         XCTAssertFalse(form.folders[3].git)
         XCTAssertTrue(form.folders[3].isSelectable)
         XCTAssertEqual(form.folders[3].mark, "not a git repository")
-        XCTAssertEqual(form.folders[3].accessibilityLabel, "~/Documents/drafts, not a git repository")
+        XCTAssertEqual(form.folders[3].accessibilityLabel, "drafts, not a git repository")
 
         XCTAssertTrue(form.folders[4].isExistingProject && !form.folders[4].isSelectable)
         XCTAssertEqual(form.folders[4].mark, "already a project: open it to give it a new goal")
+    }
+
+    /// Folders go by their name; only two of one name show where they are, also to VoiceOver.
+    func testOnlyFoldersOfOneNameShowTheirPath() throws {
+        let heads = [try head(id: "p1", name: "notes", state: .stopped, folder: "~/archive/notes")]
+        let folders = FactoryNewProjectForm(spaces: try sampleSpaces(), heads: heads, selectedFolder: nil, goal: "").folders
+        XCTAssertEqual(folders.map(\.name), ["notes", "photos", "webapp", "drafts", "notes"])
+        XCTAssertEqual(folders.map(\.shownPath), ["~/code/notes", nil, nil, nil, "~/archive/notes"])
+        XCTAssertEqual(folders[0].accessibilityLabel, "notes, ~/code/notes")
     }
 
     /// A folder and a sentence are enough: checks run once both are there, a known failure turns Start
@@ -66,7 +75,7 @@ final class FactoryNewProjectTests: XCTestCase {
         XCTAssertTrue(FactoryNewProjectForm(spaces: nil, heads: [], selectedFolder: nil, goal: "").isEmptyFolders)
         let off: [(FactoryNewProjectForm, String)] = [
             (form(nil), pick), (form("   "), pick), (form("~/code/gone"), pick),
-            (form("~/code/photos"), pick), (form("~/Documents/drafts"), pick),
+            (form("~/code/photos"), pick), (form("~/Documents/drafts"), "This folder is not a git repository. Pick another folder, or make it one."),
             (form(notes, " \n\t "), say),
         ]
         for (row, (form, hint)) in off.enumerated() {
@@ -74,8 +83,6 @@ final class FactoryNewProjectTests: XCTestCase {
             XCTAssertNil(form.folderToCheck, "row \(row)")
             XCTAssertEqual(form.startHint, hint, "row \(row)")
         }
-        XCTAssertEqual(form("~/Documents/drafts").notGitMessage, "This folder is not a git repository. Pick another folder, or make it one.")
-        XCTAssertNil(form(notes).notGitMessage)
 
         // The daemon checks again at Start, so an unanswered check does not hold it back.
         XCTAssertEqual(form("~/code/notes/", "G").folderToCheck, notes)
@@ -96,6 +103,20 @@ final class FactoryNewProjectTests: XCTestCase {
         XCTAssertEqual(one.startHint, failing)
         XCTAssertEqual(one.problemsSummary, "1 check failed. Fix it, then check again.")
         XCTAssertEqual(form(notes, "Goal", [notes: [fail, fail]]).problemsSummary, "2 checks failed. Fix them, then check again.")
+
+        // A full disk is the one warning that shows; it does not turn Start off.
+        let full = FactoryStartCheck(name: "disk", status: "warn", detail: "volume / is 97% full")
+        let low = form(notes, "Goal", [notes: [ok, warn, full]])
+        XCTAssertEqual(low.diskWarning, full)
+        XCTAssertTrue(low.canStart && low.problems.isEmpty)
+        XCTAssertNil(passed.diskWarning)
+        XCTAssertEqual(low.shownChecks, [full])
+        XCTAssertEqual(low.checksAnnouncement, "Warning: volume / is 97% full.")
+        XCTAssertEqual(low.canStartAnnouncement, "No check fails. You can start. Warning: volume / is 97% full.")
+        XCTAssertNil(passed.checksAnnouncement)
+        XCTAssertEqual(passed.canStartAnnouncement, "No check fails. You can start.")
+        XCTAssertEqual(form(notes, "Goal", [notes: [full, fail]]).checksAnnouncement,
+                       "1 check failed. Fix it, then check again. Warning: volume / is 97% full.")
 
         // A slow answer about the folder picked before says nothing about this one.
         let late = form("~/code/webapp", "Goal", [notes: [fail]])
@@ -155,6 +176,7 @@ final class FactoryNewProjectTests: XCTestCase {
         try await StubProtocol.client().startFactory(folder: "~/code/notes", goal: "A notes page with search")
 
         XCTAssertEqual(FactoryNewProjectForm.spacesFailureMessage(computerName: "Work Mac"), "No folders to pick: herdr cannot be reached on Work Mac. Open herdr-app on Work Mac, then try again.")
+        XCTAssertEqual(FactoryNewProjectForm.spacesFailureMessage(.failure(DaemonError.unauthorized(endpoint: "192.0.2.1:7777")), computerName: "Work Mac"), "192.0.2.1:7777 turned this phone down. Scan the pairing code again.", "only a 502 is herdr's")
         XCTAssertEqual(FactoryNewProjectForm.startErrorMessage(DaemonError.rejected(status: 403, message: "proof_required"), computerName: "Work Mac"), "Not started: Work Mac no longer knows this phone. Pair this phone again in Settings ▸ Work Mac, then press Start again.")
         XCTAssertTrue(FactoryNewProjectForm.isFactoryUnavailable(DaemonError.rejected(status: 503, message: "factory is not available")))
     }

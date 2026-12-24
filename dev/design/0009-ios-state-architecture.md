@@ -1011,7 +1011,7 @@ Order and dependencies:
 
     The pane switcher's menu cannot show today, because the top bar caps
     the text size below the accessibility sizes.
-  - **Measured** (`RenderChurnUITests.testTerminalFramesReRenderOnlyTheSurface`,
+  - **Measured** (by a UI test that is now the unit test `TerminalFrameTests`,
     4 s of the demo terminal at 20 frames a second, about 105 frames):
 
     | Count | Before | After |
@@ -1025,11 +1025,11 @@ Order and dependencies:
     `screen` push used to announce a change on the app-wide model as well;
     it now announces nothing.
   - **Tests:** `RenderChurnUITests` (iPhone: the main menus, the agent
-    window's ⋯ and Attach, Spaces' `+`, and the frame count) and
+    window's ⋯ and Attach, and Spaces' `+`) and
     `IPadRenderChurnUITests` (the sidebar's menus, the voice and mini
     capsule menus, a pane's split and ⋯). Each opens a menu under
     `-sheepdogRenderChurn` and checks that it stays open with the same
-    items; the iPhone tests also check it is not drawn again, and
+    items and is not refreshed in place, and
     `StableMenuTests` checks the value-only equality.
     `ScreenStreamRouterTests` is in Kit.
   - **Left for later phases:**

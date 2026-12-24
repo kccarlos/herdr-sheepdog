@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { actions, barNote, board, boardDue, factoryJump, failureNote, projects, startArgs, statusLine, stopArgs, timedOut } from "./factory.js";
+import { actions, barNote, board, boardDue, emptyNote, factoryJump, failureNote, projects, startArgs, statusLine, stopArgs, timedOut } from "./factory.js";
 
 const head = (over = {}) => ({ id: "notes", name: "notes", goal: "Make notes fast.", state: "running", counts: { working: 2, done: 1 }, folder: "/Users/me/notes", coordinator_pane: "t9", ...over });
 
@@ -20,6 +20,13 @@ test("the status line: a question beats a stuck coordinator, which beats the ale
   assert.deepEqual(line(app({ agents: [], factory: [head({ alert: { kind: "disk", cause: "The disk is full.", fix: "free 5 GB" } })] })), { text: "The disk is full.", amber: true, fix: "Fix: free 5 GB" });
   assert.deepEqual(line(app({ agents: [], factory: [head()] })), { text: "2 working · 1 of 3 done", amber: false });
   assert.deepEqual(line(app({ agents: [], factory: [head({ counts: {} })] })), { text: "No plan yet", amber: false });
+});
+
+test("a running project with no tasks asks for start, unless a plan already was the start", () => {
+  assert.equal(emptyNote(head()), "The coordinator plans when you say start.");
+  assert.equal(emptyNote(head({ goal: "Search the docs", plan: "pln-1" })), "The coordinator plans from your plan. You do not need to say start.");
+  assert.equal(emptyNote(head({ blocked: true })), "Nothing can start until this is solved.");
+  assert.equal(emptyNote(head({ plan: "pln-1", state: "stopped" })), "The coordinator has not planned this project yet.");
 });
 
 // Resume keeps the goal: the stored goal goes to sheepdog factory start byte for byte.

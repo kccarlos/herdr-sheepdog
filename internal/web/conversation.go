@@ -48,7 +48,7 @@ type ConversationItem struct {
 	// New-conversation divider), "closed" (the voice session closed),
 	// "context_lost" (the voice dropped its resumption handle), "resumed"
 	// (reconnected, conversation continues) or "fresh" (reconnected
-	// without the earlier context). Absent from daemons that predate it.
+	// without the earlier context).
 	Subkind string `json:"subkind,omitempty"`
 	// Reason is why: for a "closed" or "context_lost" notice the event's
 	// own reason (shutdown, session_refresh, ...); for an approval that
@@ -69,7 +69,9 @@ type ConversationItem struct {
 	PendingID string                     `json:"pending_id,omitempty"`
 	Options   []supervisor.PendingOption `json:"options,omitempty"`
 	Answered  *bool                      `json:"answered,omitempty"`
-	Answer    string                     `json:"answer,omitempty"`
+	// AnsweredAt is when; TS is when it was asked.
+	AnsweredAt *time.Time `json:"answered_at,omitempty"`
+	Answer     string     `json:"answer,omitempty"`
 	// Resolution is an approval's fate: open, confirmed, expired,
 	// cancelled or replaced.
 	Resolution string `json:"resolution,omitempty"`
@@ -368,7 +370,7 @@ func (b *convoBuilder) add(ev eventlog.Event) {
 	case "pending.confirmed":
 		if it := b.approvals[p.ID]; it != nil {
 			answered := true
-			it.Answered, it.Answer, it.Via, it.Resolution = &answered, p.Answer, p.Via, "confirmed"
+			it.Answered, it.Answer, it.Via, it.Resolution, it.AnsweredAt = &answered, p.Answer, p.Via, "confirmed", &ev.TS
 		}
 	case "pending.expired":
 		b.resolve(p.ID, "expired", "expired")

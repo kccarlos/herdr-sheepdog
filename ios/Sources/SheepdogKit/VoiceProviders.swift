@@ -3,22 +3,19 @@ import Foundation
 /// One voice provider the daemon can run the live session on, from
 /// `GET /api/voice/providers`.
 ///
-/// Lenient on purpose: every field but `id` is optional, so a daemon that
-/// is a version ahead or behind still decodes.
+/// Lenient on purpose: every field but `id` is optional.
 public struct VoiceProviderOption: Codable, Equatable, Identifiable, Hashable, Sendable {
     public var id: String
     public var label: String?
     public var model: String?
-    /// Missing means available: an older daemon that lists providers
-    /// without the flag only lists the ones it can run.
+    /// Missing means available.
     public var available: Bool?
     /// Why it is unavailable ("no OPENAI_API_KEY"), when it is.
     public var reason: String?
     /// `per_minute` for GPT-Live; absent for the others.
     public var billing: String?
     /// The models a PUT accepts for this provider, the default first. nil
-    /// on a daemon that cannot change the model: the app then never sends
-    /// one (an older daemon would ignore it).
+    /// when it cannot run.
     public var models: [VoiceModelChoice]?
     public var defaultModel: String?
     /// Where `models` came from: `live` (the provider's own list),
@@ -120,14 +117,6 @@ public struct VoiceProviders: Codable, Equatable, Sendable {
     public var current: VoiceProviderOption? {
         guard let provider else { return nil }
         return providers.first { $0.id == provider }
-    }
-
-    /// What to tell the user when a PUT that asked for `model` on
-    /// `provider` answered 200 but runs something else: the daemon is too
-    /// old to change the model (it ignored the field). nil when it took it.
-    public func modelChangeProblem(asked model: String, on provider: String) -> String? {
-        let runs = providers.first { $0.id == provider }?.model ?? (self.provider == provider ? self.model : nil)
-        return runs == model ? nil : "This computer's sheepdog is too old to change the voice model; update it."
     }
 
     /// "Gemini Live · gemini-3.8-live" — for the connection sheet.

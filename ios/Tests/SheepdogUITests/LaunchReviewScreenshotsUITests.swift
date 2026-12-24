@@ -8,7 +8,7 @@ import XCTest
 ///       TEST_RUNNER_SHEEPDOG_LAUNCH_SHOTS=/path/to/dir TEST_RUNNER_SHEEPDOG_LAUNCH_PREFIX=light
 ///
 /// Not in CI: it only takes pictures. dev/launch-review.md cites the files.
-final class LaunchReviewScreenshotsUITests: XCTestCase {
+final class LaunchReviewScreenshotsUITests: UITestCase {
     private let environment = ProcessInfo.processInfo.environment
     private var directory: String { environment["SHEEPDOG_LAUNCH_SHOTS"] ?? "" }
     private var prefix: String { environment["SHEEPDOG_LAUNCH_PREFIX"] ?? "light" }

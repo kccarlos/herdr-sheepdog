@@ -64,7 +64,7 @@ screenshots in section 5 are the oldest layer and lose to all of them.
   address, "Paired <date> · cert <short fingerprint>", **Test
   connection**, **Scan a new code** and **Remove**.
 - **Voice:** remove every voice line that names another computer. The
-  voice never talks about other computers (section 4).
+  voice never talks about the app's other computers (section 4).
 - **One computer:** no "Talk to"; the Agents list still names the computer
   in its header (UI reach pass A).
 - **First run:** remove "Type the address". Pairing is by QR only; keep
@@ -205,8 +205,14 @@ expanded, waiting), `IPadSidebar`, `AgentPane` (the iPad window pane).
   conversation ("Just talk" and two example chips) and the mic permission
   primer. Alert: the notification permission primer. Celebrating: the
   "Paired with Work Mac" screen only.
-- Splash: `LaunchBackground` (#1B1D22), the colour logo and the lowercase
-  wordmark "sheepdog" in rounded type.
+- Launch screen and splash: `LaunchBackground` (#1B1D22) and one picture,
+  `LaunchLogo`: the colour logo in the middle of the screen with the wordmark
+  "sheepdog" under it (Outfit 700, lower case, cream, drawn as outlines from
+  `web/static/wordmark.svg`, so no font is bundled). The splash shows the
+  same picture in the same place and fades at once (0.2 s); there is no hold.
+  The notification sample uses `LaunchMark`, the logo without the name.
+  The launch picture keeps its asset name: iOS caches launch screens, and
+  after an update a new name showed an empty one.
 
 **iPad** (section 6 has the layout).
 
@@ -291,7 +297,7 @@ the end); everything else appears only when a second computer is paired.
 | Agents page | One list under the computer's header (name, voice glyph, summary, Show screen), then "Add a computer" | One section per computer, in the order they were paired; a waveform after the voice computer's name, no switch in the header |
 | Agent window title | Agent name | Agent name, plus "Work Mac · webapp" underneath |
 | Floating question | As today | Labelled "Home Mac · blog" when it is not on the current computer, with "Answers by tap go to Home Mac." and **Talk to Home Mac** |
-| Voice | Never names a computer | Never names a computer (section 4) |
+| Voice | Never names a computer | Names only computers added to its own Herdr (section 4) |
 | Notifications and Live Activity | As today | The computer is added only to rows from another computer |
 | Settings | One computer row | A Computers list; each computer has its own settings page |
 
@@ -343,10 +349,15 @@ with its own voice and orchestrator. The app opens `/ws` to the current
 computer only, and `/events` to all of them. The other computers' agents
 and questions appear as cards, badges and pushes; a tap switches.
 
-- **The voice never talks about other computers.** No facts from other
-  computers reach the current daemon, the voice prompt does not change,
-  and there are no wording rules for computer names. With one or many
-  computers, the voice never names a computer, not even after a switch.
+- **The voice never talks about the app's other computers.** No facts from
+  them reach the current daemon, and it names none of them, not even after
+  a switch.
+- **It names a computer added to its own Herdr** (`hc machine add`), changed
+  2026-12-22. Until then the voice never named a computer. The owner decided
+  that one main Sheepdog reaches other computers through Herdr, and there "shop
+  Claude 2" did not say where it ran, and a lost connection sounded like closed
+  agents. The name is part of the agent's spoken name ("Claude on studio"),
+  for the agents over there only; with one computer nothing is said or shown.
 - The app UI carries every computer label: the capsule's name, section
   headers, the floating question's "Answers by tap go to Home Mac." and
   its **Talk to Home Mac** button.

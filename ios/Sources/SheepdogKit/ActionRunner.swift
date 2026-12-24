@@ -144,7 +144,7 @@ public final class ActionRunner {
 
     /// No reply came: a timeout or a dropped connection. A reply, even an
     /// error, is the daemon's answer and is never retried.
-    public static func isTransport(_ error: Error) -> Bool {
+    public nonisolated static func isTransport(_ error: Error) -> Bool {
         switch error as? DaemonError {
         case .timedOut?, .unreachable?: return true
         default: return false

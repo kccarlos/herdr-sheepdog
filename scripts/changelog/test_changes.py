@@ -29,7 +29,7 @@ class FakeGit(changes.Git):
         self._added, self._tags, self._dates = added or {}, contains or {}, dates or {}
 
     def added(self, path):
-        return self._added.get(path)
+        return (self._added[path],) if path in self._added else ()
 
     def run(self, *args):
         if args[:2] == ("tag", "--contains"):
@@ -340,8 +340,8 @@ class ReleaseTest(unittest.TestCase):
                     self.assertIsNone(self.main("check-changelog")[1])  # and on main after the tag
                 else:
                     self.assertIn("not current for v0.1.1", err or "")
-                    self.assertIn("make changelog TAG=v0.1.1", err)
-                    self.assertIn("git push --delete origin v0.1.1", err)
+                    self.assertIn('make changelog TAG="v0.1.1 ios-v0.1.1"', err)
+                    self.assertIn("git push --delete origin v0.1.1 ios-v0.1.1", err)
                     self.assertIn("not what make changelog writes", self.main("check-changelog")[1] or "")
 
     def test_a_prep_keeps_a_waiting_prep_of_the_other_kind(self):
@@ -367,6 +367,52 @@ class ReleaseTest(unittest.TestCase):
             self.git("tag", tag)
             self.assertIsNone(self.main("check-changelog", "--tag", tag)[1])
 
+    def test_a_prep_may_move_the_docs_links_of_older_releases(self):
+        """The coming release takes a page off the website: the prep's links already go to the
+        page that has its words now, and neither the PR check nor the gate may refuse that."""
+        self.untag("v0.1.1"), self.untag("v0.1.2")
+        self.git("checkout", "-q", "-B", "moved", self.base)
+        self.commit("2026-12-11", {"changes/e.md": change(docs="ipad", text="On the iPad."), "docs/ipad.md": "# iPad\n",
+                                   "docs/phone.md": "# Phone\n", "docs/README.md": "[X](x.md) [P](phone.md) [I](ipad.md)\n"})
+        self.git("tag", "v0.1.1")
+        self.addCleanup(self.untag, "v0.1.1")
+        self.commit("2026-12-12", {"docs/README.md": "[X](x.md) [P](phone.md)\n", "changes/f.md": change(text="New f.")})
+        prep = self.main("changelog", "--as-tag", "v0.1.2", "--date", "2026-12-12")[0]
+        self.assertIn("docs/phone/", prep)
+        self.commit("2026-12-12", {"CHANGELOG.md": prep})
+        self.assertIsNone(self.main("check-changelog")[1])
+        self.git("tag", "v0.1.2")
+        self.addCleanup(self.untag, "v0.1.2")
+        self.assertIsNone(self.main("check-changelog", "--tag", "v0.1.2")[1])
+        self.commit("2026-12-12", {"CHANGELOG.md": prep.replace("docs/phone/", "docs/ipad/")})
+        self.assertIsNotNone(self.main("check-changelog")[1])  # no prep waits: links count again
+
+    def test_a_squash_merged_file_on_a_stacked_branch_is_released(self):
+        """The branch keeps its own commit of d.md, main has the tagged squash of it, and main
+        is merged into the branch: d.md was added twice, and only main's commit is in a tag."""
+        self.untag("v0.1.1")
+        self.git("checkout", "-q", "-B", "stacked", self.base)
+        self.commit("2026-12-11", {"changes/d.md": change(text="Squashed d."), "stacked.txt": "more work"})
+        self.git("checkout", "-q", "-B", "squashed", self.base)
+        self.commit("2026-12-12", {"changes/d.md": change(text="Squashed d.")})
+        self.git("tag", "v0.1.1")
+        self.addCleanup(self.untag, "v0.1.1")
+        current = self.main("changelog")[0]
+        self.assertIn("Squashed d.** *(Sheepdog 0.1.1, 2026-12-12)*", current)
+        self.git("checkout", "-q", "stacked")
+        self.git("merge", "-q", "--no-edit", "squashed")
+        self.assertEqual(self.main("changelog"), (current, None))
+
+    def test_a_file_deleted_and_added_again_keeps_its_first_release(self):
+        self.untag("v0.1.1")
+        self.git("checkout", "-q", "-B", "again", self.base)
+        os.remove(os.path.join(self.root, "changes", "a.md"))
+        self.commit("2026-12-11", {})
+        self.commit("2026-12-12", {"changes/a.md": change()})
+        self.git("tag", "v0.1.1")
+        self.addCleanup(self.untag, "v0.1.1")
+        self.assertIn("A thing you can do.** *(Sheepdog 0.1.0, 2026-12-01)*", self.main("changelog")[0])
+
     def test_the_gate_needs_the_tag_and_the_whole_history(self):
         self.untag("v0.1.1")
         self.git("checkout", "-q", "-B", "history", self.base)
@@ -380,13 +426,30 @@ class ReleaseTest(unittest.TestCase):
 
 
 class ReleaseWorkflowTest(unittest.TestCase):
-    def test_every_release_job_waits_for_the_changelog_gate(self):
+    def jobs(self):
         with open(os.path.join(changes.ROOT, ".github", "workflows", "release.yml"), encoding="utf-8") as f:
             jobs_text = f.read().split("\njobs:\n", 1)[1]
         jobs = dict(re.findall(r"(?m)^  ([\w-]+):\n((?:(?:    .*)?\n)*)", jobs_text))
-        self.assertIn("check-changelog --tag", jobs["changelog"])
         needs = {name: set(re.findall(r"[\w-]+", (re.search(r"(?m)^    needs:(.*)$", body) or [None, ""])[1]))
                  for name, body in jobs.items()}
+        return jobs, needs
+
+    def test_the_github_release_waits_for_a_newcomers_path(self):
+        jobs, needs = self.jobs()
+        self.assertIn("sh scripts/newcomer.sh release", jobs.get("newcomer", ""))
+        # Its failure must fail the job: nothing after the command, no continue-on-error.
+        self.assertNotRegex(jobs["newcomer"], r"continue-on-error|newcomer\.sh release *[^ \n]")
+        publishing = [name for name, body in jobs.items() if "action-gh-release" in body]
+        self.assertTrue(publishing)
+        for name in publishing:
+            with self.subTest(name):
+                self.assertIn("newcomer", needs[name])
+                # A status function would run it after a failure; a build of its own would publish other files.
+                self.assertNotRegex(jobs[name], r"always\(|cancelled\(|failure\(|release-build")
+
+    def test_every_release_job_waits_for_the_changelog_gate(self):
+        jobs, needs = self.jobs()
+        self.assertIn("check-changelog --tag", jobs["changelog"])
         for name in jobs:
             seen, todo = set(), [name]
             while todo:

@@ -1,10 +1,13 @@
 package config
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/BurntSushi/toml"
 )
 
 func noEnv(string) (string, bool) { return "", false }
@@ -184,50 +187,35 @@ func TestGeminiDefaultModel(t *testing.T) {
 	}
 }
 
-func TestGeminiKeyPool(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "config.toml")
-	body := `
-[gemini]
-api_keys = ["file-key-a", "file-key-b"]
-model = "gemini-file"
-`
-	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	cfg, err := load(path, noEnv)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(cfg.Gemini.APIKeys) != 2 || cfg.Gemini.APIKeys[0] != "file-key-a" || cfg.Gemini.Model != "gemini-file" || cfg.Gemini.Voice != "Puck" {
-		t.Errorf("file gemini section = %+v", cfg.Gemini)
-	}
-
-	cfg, err = load(path, envFrom(map[string]string{
-		"GEMINI_API_KEY":        "env-0",
-		"GEMINI_API_KEY_1":      "env-1",
-		"GEMINI_API_KEY_2":      "",
-		"GEMINI_API_KEY_3":      "env-3",
-		"SHEEPDOG_GEMINI_MODEL": "gemini-env",
-		"SHEEPDOG_GEMINI_VOICE": "Kore",
-	}))
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := []string{"env-0", "env-1", "env-3"}
-	if len(cfg.Gemini.APIKeys) != len(want) {
-		t.Fatalf("keys = %d, want %d", len(cfg.Gemini.APIKeys), len(want))
-	}
-	for i := range want {
-		if cfg.Gemini.APIKeys[i] != want[i] {
-			t.Errorf("key[%d] = %q, want %q", i, cfg.Gemini.APIKeys[i], want[i])
+// One Gemini key is used. A setup from when several were (the numbered
+// variables, api_keys in the file) keeps its first one and still loads.
+func TestOneGeminiKey(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.toml")
+	const oldList = "api_keys = [\"\", \"file-a\", \"file-b\"]\n"
+	for _, tc := range []struct {
+		name, file string
+		env        map[string]string
+		want, old  string
+	}{
+		{"old list only", oldList, nil, "file-a", "file-b"},
+		{"api_key before the old list", oldList + "api_key = \"file-k\"\n", nil, "file-k", "file-a file-b"},
+		{"numbered only", "", map[string]string{"GEMINI_API_KEY": "", "GEMINI_API_KEY_1": "env-1"}, "env-1", ""},
+		{"GEMINI_API_KEY first", oldList, map[string]string{"GEMINI_API_KEY_9": "env-9", "GEMINI_API_KEY": "env-0"}, "env-0", "env-9 file-a file-b"},
+		{"the same key twice", "", map[string]string{"GEMINI_API_KEY": "env-0", "GEMINI_API_KEY_1": "env-0"}, "env-0", ""},
+	} {
+		if err := os.WriteFile(path, []byte("[gemini]\n"+tc.file), 0o600); err != nil {
+			t.Fatal(err)
 		}
-	}
-	if cfg.Gemini.Model != "gemini-env" || cfg.Gemini.Voice != "Kore" {
-		t.Errorf("env overrides not applied: %+v", cfg.Gemini)
-	}
-	if s := cfg.String(); strings.Contains(s, "env-0") || !strings.Contains(s, "gemini.api_keys=3") {
-		t.Errorf("String leaks or omits key count: %s", s)
+		cfg, err := load(path, envFrom(tc.env))
+		if err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		if old := strings.Join(cfg.Gemini.OldKeys, " "); cfg.Gemini.APIKey != tc.want || old != tc.old {
+			t.Errorf("%s: key %q, old %q; want %q, %q", tc.name, cfg.Gemini.APIKey, old, tc.want, tc.old)
+		}
+		if s := cfg.String(); strings.Contains(s, tc.want) || !strings.Contains(s, "gemini.api_key=set") {
+			t.Errorf("%s: String leaks or omits the key: %s", tc.name, s)
+		}
 	}
 }
 
@@ -549,6 +537,29 @@ func TestBrainReplyWaitConfig(t *testing.T) {
 	}
 }
 
+// Each provider starts on its own default model when nobody picked one, and
+// a picked model (config file or env) stays.
+func TestDefaultModelPerProvider(t *testing.T) {
+	for provider, want := range map[string]string{"": "gemini-helium", "gemini": "gemini-helium", "anthropic": "claude-sonnet-5-6", "deepseek": "deepseek-flash", "vertex": "gemini-3.8-flash"} {
+		env := map[string]string{}
+		if provider != "" {
+			env["SHEEPDOG_BRAIN_PROVIDER"] = provider
+		}
+		cfg, err := load(filepath.Join(t.TempDir(), "missing.toml"), envFrom(env))
+		if err != nil || cfg.Brain.Model != want {
+			t.Errorf("provider %q: model %q, want %q (%v)", provider, cfg.Brain.Model, want, err)
+		}
+		cfg, err = load(writeConfig(t, "[brain]\nmodel = \"gemini-3.5-flash\"\n"), envFrom(env))
+		if err != nil || cfg.Brain.Model != "gemini-3.5-flash" {
+			t.Errorf("provider %q: the model in config.toml became %q (%v)", provider, cfg.Brain.Model, err)
+		}
+		env["SHEEPDOG_BRAIN_MODEL"] = "claude-opus-5-5"
+		if cfg, err = load(filepath.Join(t.TempDir(), "missing.toml"), envFrom(env)); err != nil || cfg.Brain.Model != "claude-opus-5-5" {
+			t.Errorf("provider %q: the model in the env became %q (%v)", provider, cfg.Brain.Model, err)
+		}
+	}
+}
+
 func TestBrainConfig(t *testing.T) {
 	cfg, err := load(filepath.Join(t.TempDir(), "missing.toml"), noEnv)
 	if err != nil {
@@ -773,6 +784,54 @@ func TestPushModeConfig(t *testing.T) {
 	}
 	if _, err := load(path, envFrom(map[string]string{"SHEEPDOG_PUSH_RELAY_URL": "relay.example"})); err == nil || !strings.Contains(err.Error(), "push.relay.url") {
 		t.Errorf("bad url: %v", err)
+	}
+}
+
+func TestAssistantsGatewayURL(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.toml")
+	_ = os.WriteFile(path, []byte("[assistants]\ngateway_url = \"https://gateway.example\"\n"), 0o600)
+	cfg, err := load(path, noEnv)
+	if err != nil || cfg.Assistants.GatewayURL != "https://gateway.example" || !strings.Contains(cfg.String(), "assistants.gateway_url=https://gateway.example") || Default().Assistants.GatewayURL != DefaultGatewayURL {
+		t.Errorf("from file: %+v, %v", cfg.Assistants, err)
+	}
+	off := filepath.Join(t.TempDir(), "off.toml")
+	_ = os.WriteFile(off, []byte("[assistants]\ngateway_url = \"\"\n"), 0o600)
+	if cfg, err := load(off, noEnv); err != nil || cfg.Assistants.GatewayURL != "" {
+		t.Errorf("an empty address does not turn it off: %+v, %v", cfg.Assistants, err)
+	}
+	for url, ok := range map[string]bool{"": true, "https://mine.example/": true, "http://mine.example": false, "mine.example": false, "https://mine.example/path": false,
+		"https://mine.example?x=1": false, "https://mine.example#": false, "https://:443": false, "https://mine.example ": false, "https://me:a@hunter2" + "@mine.example": false, "https://me:hunter2/%zz" + "@mine.example": false} {
+		cfg, err := load(path, envFrom(map[string]string{"SHEEPDOG_ASSISTANTS_GATEWAY_URL": url}))
+		if (err == nil) != ok || ok && cfg.Assistants.GatewayURL != url || !ok && (!strings.Contains(err.Error(), "assistants.gateway_url") || strings.Contains(err.Error(), "hunter2")) {
+			t.Errorf("%q: %+v, %v", url, cfg.Assistants, err)
+		}
+		cfg, err = load(path, envFrom(map[string]string{"SHEEPDOG_PUSH_RELAY_URL": url}))
+		if s := fmt.Sprint(cfg, err); strings.Contains(s, "hunter2") || (err == nil) != strings.HasPrefix(url, "http") { // a bad one must not stop the daemon
+			t.Errorf("relay %q: %s", url, s)
+		}
+	}
+}
+
+// The host of the shared gateway stands in three places. One typed wrong would send every
+// computer to an address where nobody answers.
+func TestDefaultGatewayIsTheSharedOne(t *testing.T) {
+	var w struct {
+		Env struct {
+			Shared struct {
+				Routes []struct{ Pattern string }
+				Vars   struct {
+					Host string `toml:"PUBLIC_HOST"`
+				}
+			}
+		}
+	}
+	_, err := toml.DecodeFile("../../gateway/wrangler.toml", &w)
+	s := w.Env.Shared
+	if err != nil || len(s.Routes) != 1 || s.Vars.Host == "" || s.Routes[0].Pattern != s.Vars.Host {
+		t.Fatalf("gateway/wrangler.toml [env.shared]: %+v, %v: want one host, in routes and in PUBLIC_HOST", s, err)
+	}
+	if DefaultGatewayURL != "https://"+s.Vars.Host {
+		t.Errorf("DefaultGatewayURL = %q, the shared gateway answers on %q", DefaultGatewayURL, s.Vars.Host)
 	}
 }
 

@@ -25,6 +25,7 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/inject"
 	"github.com/kccarlos/herdr-sheepdog/internal/logging"
 	"github.com/kccarlos/herdr-sheepdog/internal/panelsync"
+	"github.com/kccarlos/herdr-sheepdog/internal/plans"
 	"github.com/kccarlos/herdr-sheepdog/internal/state"
 	"github.com/kccarlos/herdr-sheepdog/internal/supervisor"
 	"github.com/kccarlos/herdr-sheepdog/internal/update"
@@ -148,6 +149,8 @@ type Deps struct {
 	// connects later, and adds the voice provider's own (accounts.go).
 	// nil gets an empty set.
 	Accounts *brain.AccountAlerts
+	// GeminiKeysNote is config.Gemini.OldKeysNote.
+	GeminiKeysNote string
 	// BrainProviders lists the providers the picker offers, available
 	// or not (with the reason: "no DEEPSEEK_API_KEY"); nil lists the
 	// orchestrator's registered providers, all available.
@@ -156,6 +159,9 @@ type Deps struct {
 	// "gemini"|"off").
 	HerdrMode, HerdrBackend, HerdrOverride, VoiceMode string
 	HerdrBackends                                     func(context.Context) []string
+	// NoVoice: the voice is off because the person chose that in setup, not
+	// for one run (--voice=off).
+	NoVoice bool
 	// SystemPrompt and Aliases are what GET /api/voice/system_prompt
 	// answers: the voice system prompt the session runs with (or would,
 	// with --voice=off) and the aliases rendered into it. SystemPrompt is
@@ -239,6 +245,10 @@ type Deps struct {
 	// SetupNeeded, when set, reports whether the voice has no
 	// credentials yet (GET /api/state voice.setup_needed).
 	SetupNeeded func() bool
+	// DemoOpened, when set, makes this `sheepdog demo` without a voice
+	// key: GET /api/state says demo, for the page's words, and every GET
+	// of the /voice page calls it.
+	DemoOpened func()
 	// Setup, when set, serves the setup page (/setup, /api/setup/*) to
 	// loopback clients (setup.go).
 	Setup *SetupDeps
@@ -276,6 +286,14 @@ type Deps struct {
 	GitBin string
 	// Factory backs POST /api/factory/{start,stop,setting,report}; nil answers 503.
 	Factory Factory
+	// Plans backs /api/plans; nil answers 503.
+	Plans *plans.Store
+	// MCP answers POST /mcp for programs on this computer (internal/mcp); nil answers 503.
+	MCP http.Handler
+	// Assistants backs /api/assistants; nil (off) answers 503.
+	Assistants Assistants
+	// AssistantsDamaged: a gateway is set, but its key or list on this computer cannot be used.
+	AssistantsDamaged bool
 
 	// TLS is the daemon's key and self-signed certificate (tlsid.go),
 	// served on the same port as plain HTTP; nil makes a fresh one in
@@ -490,6 +508,11 @@ func (s *Server) loopbackOnly(h http.HandlerFunc) http.HandlerFunc {
 		}
 		if why != "" {
 			s.log.Log(logSource, "web.loopback_only", "", map[string]any{"path": r.URL.Path, "remote": r.RemoteAddr, "why": why})
+			if why == "tailscale_funnel" {
+				explain(w, pageFunnel)
+			} else {
+				explain(w, pageElsewhere)
+			}
 			writeError(w, http.StatusForbidden, "loopback_only")
 			return
 		}
@@ -507,10 +530,21 @@ func (s *Server) routeTable() ([]route, error) {
 	for _, p := range []struct {
 		name string
 		a    access
-	}{{"voice", accessPublic}, {"static", accessPublic}, {"debug", accessLoopback}, {"factory", accessLoopback}} {
+	}{{"voice", accessPublic}, {"static", accessPublic}, {"factory", accessPublic}, {"debug", accessLoopback}} {
 		pages, err := s.staticRoutes(p.name, p.a)
 		if err != nil {
 			return nil, err
+		}
+		if opened := s.deps.DemoOpened; p.name == "voice" && opened != nil {
+			for i := range pages {
+				serve := pages[i].h
+				pages[i].h = func(w http.ResponseWriter, r *http.Request) {
+					if r.URL.Path == "/voice" || r.URL.Path == "/voice/" { // the page, not its files
+						opened()
+					}
+					serve(w, r)
+				}
+			}
 		}
 		t = append(t, pages...)
 	}
@@ -587,6 +621,8 @@ func (s *Server) routeTable() ([]route, error) {
 		route{"DELETE /api/push/register", accessDevice, s.handlePushUnregister},
 		route{"POST /api/push/activity", accessDevice, s.handlePushActivity},
 		route{"DELETE /api/push/activity", accessDevice, s.handlePushActivityEnd},
+		route{"POST /api/push/activity-start", accessDevice, s.handlePushActivityStart},
+		route{"DELETE /api/push/activity-start", accessDevice, s.handlePushActivityStartEnd},
 		route{"GET /api/push/status", accessDevice, s.handlePushStatus},
 		route{"POST /api/feedback", accessDevice, s.handleFeedback},
 		route{"GET /api/factory/projects", accessDevice, s.handleFactoryView("projects")},
@@ -602,6 +638,15 @@ func (s *Server) routeTable() ([]route, error) {
 		route{"POST /api/factory/projects/{id}/settings", accessDevice, s.handleFactorySettings},
 		route{"GET /api/factory/asks", accessDevice, s.handleFactoryAsks},
 		route{"POST /api/factory/asks/{id}/answer", accessDevice, s.handleFactoryAskAnswer},
+		route{"GET /api/plans", accessDevice, s.handlePlanList},
+		route{"GET /api/plans/{id}", accessDevice, s.handlePlan("read")},
+		route{"POST /api/plans/{id}/check", accessDevice, s.handlePlan("check")},
+		route{"POST /api/plans/{id}/start", accessDevice, s.handlePlan("start")},
+		route{"POST /api/plans/{id}/decline", accessDevice, s.handlePlan("decline")},
+		route{"GET /api/assistants", accessDevice, s.handleAssistants("read")},
+		route{"POST /api/assistants/open", accessDevice, s.handleAssistants("open")},
+		route{"POST /api/assistants/not-now", accessDevice, s.handleAssistants("not-now")},
+		route{"DELETE /api/assistants/{id}", accessDevice, s.handleAssistants("disconnect")},
 		route{"POST /api/pair/browser-code", accessDevice, s.handleBrowserCode},
 
 		// This computer only: pairing, debug and internal routes.
@@ -633,6 +678,7 @@ func (s *Server) routeTable() ([]route, error) {
 		route{"POST /api/factory/stop", accessLoopback, s.handleFactory("stop")},
 		route{"POST /api/factory/setting", accessLoopback, s.handleFactory("setting")},
 		route{"POST /api/factory/report", accessLoopback, s.handleFactory("report")},
+		route{"POST /mcp", accessSetup, s.handleMCP},
 	)
 	setup, err := s.setupRoutes()
 	if err != nil {
@@ -675,6 +721,11 @@ func (s *Server) staticRoutes(name string, a access) ([]route, error) {
 	}
 	files := http.FileServerFS(sub)
 	serve := func(w http.ResponseWriter, r *http.Request) {
+		p := r.URL.Path // no folder listings (static has no index.html) and no test files
+		if strings.HasSuffix(p, "/") && (p != "/" || name == "static") || strings.Contains(p, "testdata") || strings.HasSuffix(p, ".test.mjs") {
+			http.NotFound(w, r)
+			return
+		}
 		w.Header().Set("Cache-Control", "no-cache")
 		files.ServeHTTP(w, r)
 	}
@@ -825,8 +876,9 @@ func (s *Server) Serve(ctx context.Context, drain time.Duration) error {
 	return nil
 }
 
-// handler is the routed mux behind the guard (sniff.go).
-func (s *Server) handler() http.Handler { return s.guard(s.mux) }
+// handler is the routed mux behind the guard (sniff.go); a person sees its
+// errors as a page (errorpage.go).
+func (s *Server) handler() http.Handler { return pageErrors(s.guard(s.mux)) }
 
 // writeJSON encodes v with the given status.
 func writeJSON(w http.ResponseWriter, status int, v any) {

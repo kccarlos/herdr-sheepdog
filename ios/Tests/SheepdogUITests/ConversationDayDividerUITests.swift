@@ -4,7 +4,7 @@ import XCTest
 /// stay visible and clear of reply bubbles when the conversation fits on one
 /// screen, and stay clear of overflowing replies while keeping the view
 /// anchored at the newest reply. Runs against `StubDaemon`.
-final class ConversationDayDividerUITests: XCTestCase {
+final class ConversationDayDividerUITests: UITestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
     }
@@ -12,6 +12,7 @@ final class ConversationDayDividerUITests: XCTestCase {
     func testTodayDividerDoesNotOverlapTypedReplyBubble() throws {
         let factoryHead = #"[{"id":"proj-1","name":"test_repo","goal":"Create 2 tasks","state":"running","counts":{"working":1,"done":0},"folder":"~/code/test_repo"}]"#
         let stub = try StubDaemon(.computer(name: "QA factory", agents: "[]", questions: "[]", history: 0, factory: factoryHead))
+        stub.brain = #"{"provider":"fake"}"#
 
         let now = Date()
         let startOfToday = Calendar.current.startOfDay(for: now)

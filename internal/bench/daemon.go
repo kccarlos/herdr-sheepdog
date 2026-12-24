@@ -49,6 +49,10 @@ type DaemonOptions struct {
 	// Querier answers run_cli and investigations (the scenario's
 	// scripted findings); nil leaves them unavailable (--cli=off).
 	Querier supervisor.Querier
+	// DemoOpened is app.Options.DemoOpened.
+	DemoOpened func()
+	// Version is what the daemon says it is (default "bench").
+	Version string
 	// Log receives the daemon's one-line warnings.
 	Log io.Writer
 }
@@ -76,10 +80,10 @@ func ScratchConfig(o DaemonOptions) config.Config {
 	cfg.Herdr.Socket = filepath.Join(o.Dir, "no-herdr.sock")
 	cfg.Herdr.HCSocket = filepath.Join(o.Dir, "no-hc.sock")
 	if cfg.Gemini.Backend == "vertex" {
-		// The voice runs on Vertex; the AI Studio key pool would only
+		// The voice runs on Vertex; the AI Studio key would only
 		// register the free-tier gemini orchestrator provider as a failover
 		// target (the eval sim leaves it out unless asked, too).
-		cfg.Gemini.APIKeys = nil
+		cfg.Gemini.APIKey = ""
 	}
 	cfg.Brain.Enabled = true
 	cfg.Brain.Provider = orStr(o.BrainProvider, brain.ProviderDeepSeek)
@@ -112,7 +116,7 @@ func StartDaemon(ctx context.Context, o DaemonOptions) (*Daemon, error) {
 	}
 	opts := app.Options{
 		Voice: orStr(o.Voice, app.VoiceGemini), Herdr: app.HerdrMock, Brain: orStr(o.Brain, app.BrainOn),
-		CLI: app.CLIOff, Querier: o.Querier, Port: o.Port, Version: "bench", Stderr: stderr,
+		CLI: app.CLIOff, Querier: o.Querier, DemoOpened: o.DemoOpened, Port: o.Port, Version: orStr(o.Version, "bench"), Stderr: stderr,
 	}
 	a, err := app.Build(cfg, opts)
 	if err != nil {

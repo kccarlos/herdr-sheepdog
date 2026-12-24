@@ -4,6 +4,8 @@
 (1080x1920), `launch-poster.png` (the title lockup with a play button) and
 `assets/readme/install.gif` (800 px, about 18 s). This cut is the
 synthetic version, made from the parts the offline demo can show honestly.
+None of these files is committed. The website and the README show another,
+newer film, `site/static/media/swarm-1280.mp4`, which is not made here.
 
 ## Video
 

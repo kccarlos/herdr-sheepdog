@@ -27,6 +27,12 @@ public struct MenuBarState: Equatable, Sendable {
     /// Open questions: the "needs you" badge.
     public var needsYou: Int
     public var herdr: HerdrBackendSwitch?
+    /// The daemon has no voice at all: the menu offers no talking.
+    public var noVoice = false
+    /// "No voice for now" was chosen, so setup can add one.
+    public var canAddVoice = false
+    /// The daemon answered, and is older than this app works with.
+    public var tooOld = false
 
     public init(kind: Kind, needsYou: Int = 0, herdr: HerdrBackendSwitch? = nil) {
         self.kind = kind
@@ -46,6 +52,8 @@ public struct MenuBarState: Equatable, Sendable {
         let voice = state.voice
         if voice.isOff {
             self.init(kind: .off, needsYou: badge)
+            noVoice = true
+            canAddVoice = voice.noVoice
         } else if let client = voice.client {
             if client.platform != Self.platform {
                 self.init(kind: .voiceElsewhere(holder: client.name), needsYou: badge)
@@ -60,13 +68,15 @@ public struct MenuBarState: Equatable, Sendable {
             self.init(kind: .off, needsYou: badge)
         }
         self.herdr = HerdrBackendSwitch(state: state)
+        tooOld = ProtocolHandshake.isTooOld(version: state.version)
     }
 
     /// The menu's first line.
     public var line: String {
+        if tooOld { return ProtocolHandshake.daemonTooOldMessage }
         let base: String
         switch kind {
-        case .daemonDown: return "Sheepdog isn't running"
+        case .daemonDown: return "Sheepdog is not reachable"
         case .off: base = "Voice off"
         case let .voiceElsewhere(holder): base = holder.map { "Voice on \($0)" } ?? "Voice on another device"
         case .muted: base = "Muted"
@@ -79,6 +89,7 @@ public struct MenuBarState: Equatable, Sendable {
 
     /// The icon is dimmed: nothing is listening or the daemon is away.
     public var isDimmed: Bool {
+        if tooOld { return true }
         switch kind {
         case .daemonDown, .off, .voiceElsewhere: return true
         case .muted, .speaking, .listening: return false

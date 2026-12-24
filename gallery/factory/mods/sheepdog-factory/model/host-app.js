@@ -14,20 +14,10 @@ export const INSTALL_COMMAND = "brew install --cask kccarlos/tap/sheepdog-app";
 export const RUNNING_COMMAND = ["pgrep", ["-x", APP_PROCESS]];
 export const runningFrom = (res) => (res?.code === 0 ? true : res?.code === 1 ? false : null);
 
-// Sheepdog.app's version, read-only from its Info.plist. A release build takes
-// the daemon's version (scripts/release-sign-app.sh: MARKETING_VERSION from the
-// tag), a local build ios/project.yml's 0.2.x. The first of each that opens
-// sheepdog://answer links (an older one ignores them, so Answer… would do
-// nothing): 0.1.34 released, 0.2.15 local. Before the daemon reaches 0.2.0,
-// the two lines overlap: change this rule then (a released 0.2.x below 0.2.15
-// would be told to update).
-export const ANSWER_APP_RELEASE = "0.1.34";
-export const ANSWER_APP_LOCAL = "0.2.15";
-export function canAnswerApp(version) {
-  const [major, minor] = String(version).split(".").map((n) => Number.parseInt(n, 10) || 0);
-  if (major === 0 && minor === 1) return atLeast(version, ANSWER_APP_RELEASE);
-  return atLeast(version, ANSWER_APP_LOCAL);
-}
+// Sheepdog.app's version, read-only from its Info.plist. The app shares the
+// daemon's number from 0.2.26 on; an older one is told to update.
+export const MIN_APP = "0.2.26";
+export const canAnswerApp = (version) => atLeast(version, MIN_APP);
 export const versionCommand = (app) => ["plutil", ["-extract", "CFBundleShortVersionString", "raw", "-o", "-", app + "/Contents/Info.plist"]];
 export function atLeast(version, min) {
   const parts = (v) => String(v).split(".").map((n) => Number.parseInt(n, 10) || 0);
@@ -51,7 +41,7 @@ export function noHolderView(host = {}) {
 function pick({ platform, installed = null, running = null }) {
   const generic = { label: "Ready", note: "Open Sheepdog on your phone or computer to talk.", tone: "dim", action: null, install: null };
   if (platform == null) return generic;
-  if (platform !== "macos") return { ...generic, note: "Open Sheepdog on your phone to talk." };
+  if (platform !== "macos") return { ...generic, note: "Open Sheepdog on your phone to talk, or run sheepdog open for the voice page in a browser here." };
   if (running === true) {
     return { label: "Connecting to Sheepdog.app", note: "Sheepdog.app is open and should connect in a moment. If not, check its menu-bar icon.", tone: "working", action: null, install: null };
   }

@@ -39,7 +39,7 @@ func demoWithFake(t *testing.T) (*setupDemo, *[]*fakeDemoSession) {
 
 func keyed() config.Config {
 	c := config.Default()
-	c.Gemini.APIKeys = []string{"k"}
+	c.Gemini.APIKey = "k"
 	return c
 }
 
@@ -98,19 +98,21 @@ func TestSetupDemoStopsWithoutThePage(t *testing.T) {
 		t.Errorf("stopped = %q", st.Stopped)
 	}
 
-	// Pings keep it alive.
-	demoPingTimeout, demoMaxRun = 150*time.Millisecond, time.Hour
-	m, made = demoWithFake(t)
+	// A ping starts the timeout again. The watcher sleeps through the test.
+	demoPingTimeout, demoMaxRun, demoWatchEvery = time.Hour, time.Hour, time.Hour
+	m, _ = demoWithFake(t)
 	if _, err := m.Start(keyed()); err != nil {
 		t.Fatal(err)
 	}
-	for i := 0; i < 10; i++ {
-		// sleep-ok: the test is about the ping timeout (no fake clock): pings 50 ms apart for 3x the 150 ms timeout
-		time.Sleep(50 * time.Millisecond)
-		m.Ping()
-	}
-	if (*made)[0].isClosed() {
-		t.Error("stopped while the page pinged")
+	m.mu.Lock()
+	m.lastPing = time.Now().Add(-2 * time.Hour)
+	m.mu.Unlock()
+	m.Ping()
+	m.mu.Lock()
+	age := time.Since(m.lastPing)
+	m.mu.Unlock()
+	if age > time.Minute {
+		t.Errorf("last ping %s ago after a ping", age)
 	}
 	m.Stop("done")
 }

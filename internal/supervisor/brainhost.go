@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/brain"
+	"github.com/kccarlos/herdr-sheepdog/internal/factory"
 	"github.com/kccarlos/herdr-sheepdog/internal/hc"
 	"github.com/kccarlos/herdr-sheepdog/internal/herdr"
 	"github.com/kccarlos/herdr-sheepdog/internal/prose"
@@ -41,6 +42,7 @@ func (h brainHost) Agents() []brain.AgentInfo {
 func (h brainHost) info(a state.Agent, pending state.PendingAction, has bool) brain.AgentInfo {
 	info := brain.AgentInfo{PaneID: a.PaneID, Alias: a.Alias, Kind: a.Kind, State: string(a.State), StateSince: a.StateSince, Task: withoutSignOff(a.CurrentTask), LastTask: withoutSignOff(a.LastTask)}
 	info.Spoken, info.Title, info.SpokenWas = state.Say(a), a.Title, h.s.spokenWasToMention(a)
+	info.Computer, info.Unreachable = a.Computer, a.Unreachable
 	info.Journal = journalInfo(a.Journal)
 	if a.LastResult != nil && a.LastResult.Spoken != "" {
 		info.LastResult = a.LastResult.Spoken
@@ -64,7 +66,7 @@ func (h brainHost) info(a state.Agent, pending state.PendingAction, has bool) br
 			// Meta goes along as a fact: the orchestrator must know the
 			// free-text entry is not an answer (the phone card and
 			// the yes/no mapping never offer it).
-			p.Options = append(p.Options, brain.Option{Label: o.Label, Keys: o.Keys, Meta: o.Meta})
+			p.Options = append(p.Options, brain.Option{Label: o.Label, Keys: o.Keys, Meta: o.Meta, Number: o.Number})
 		}
 		info.Pending = p
 	}
@@ -159,7 +161,7 @@ func (h brainHost) ReadSession(ctx context.Context, paneID string) (brain.Sessio
 		return brain.SessionRead{}, errors.New("that agent is gone")
 	}
 	if hc.IsRemote(paneID) {
-		return brain.SessionRead{}, errors.New("read_screen: the agent runs on another machine; read its screen instead")
+		return brain.SessionRead{}, fmt.Errorf("read_screen: the agent runs on %s, and its session record is there; read its screen instead", hc.Computer(paneID))
 	}
 	alias := aliasOr(row.Alias)
 	roots := h.s.paneRoots(ctx, row)
@@ -205,7 +207,7 @@ func (h brainHost) RunCLI(ctx context.Context, paneID, question string) (string,
 		return "", errors.New("that agent is gone")
 	}
 	if hc.IsRemote(paneID) {
-		return "", errors.New("run_cli: the agent runs on another machine; read its screen instead")
+		return "", fmt.Errorf("run_cli: the agent runs on %s, and so do its files; read its screen instead", hc.Computer(paneID))
 	}
 	h.s.touch(paneID)
 	h.s.setSubject(paneID)
@@ -249,7 +251,7 @@ func (h brainHost) Prompt(ctx context.Context, paneID, text string) (string, err
 		return "", errors.New("that agent is gone")
 	}
 	text = withoutSignOff(text)
-	echo := "Telling " + aliasOr(state.Say(row)) + " to " + lowerFirst(strings.TrimRight(strings.TrimSpace(text), ".")) + "."
+	echo := "Telling " + aliasOr(state.Say(row)) + " to " + lowerFirst(strings.TrimRight(strings.TrimSpace(factory.GoalLine(text)), ".")) + "."
 	if isSlashCommand(text) {
 		text = trimCommandPunct(strings.TrimSpace(text)) // sent bare, no trailer
 	} else {
@@ -272,10 +274,11 @@ func (h brainHost) AnswerPrompt(ctx context.Context, paneID string, keys []strin
 	s := h.s
 	project, isProject := strings.CutPrefix(paneID, factoryPanePrefix)
 	if isProject {
-		paneID = h.projectHead(project).CoordinatorPane
-		if paneID == "" {
-			return "", errNoCoordinatorDialog
+		head := h.projectHead(project)
+		if row, _ := s.store.Get(head.CoordinatorPane); !blockedCoordinator(head, row) {
+			return h.answerSpokenAsk(ctx, paneID, keys)
 		}
+		paneID = head.CoordinatorPane
 	}
 	ps := s.paneSend(paneID)
 	ps.Lock()
@@ -285,6 +288,18 @@ func (h brainHost) AnswerPrompt(ctx context.Context, paneID string, keys []strin
 	muted := s.paneMuted(ctx, paneID)
 	if p, has := s.store.Pending(); has && p.PaneID == paneID && p.Promoted {
 		s.dropDismissed(ctx, p) // as on the fast path
+	}
+	// As on the fast path, read the question again before answering it. A pane
+	// the voice is not on is read below, where its question is revived.
+	pending, open := s.store.Pending()
+	asked, wasAsked := h.dialogFor(paneID, pending, open)
+	if wasAsked && (isProject || asked.ID == pending.ID) {
+		if line, next, raised := s.recheck(ctx, asked); line != "" {
+			if raised {
+				next += " The daemon is reading it to the user, so do not repeat it."
+			}
+			return "", fmt.Errorf("%w: %s", brain.ErrNotPermitted, strings.TrimSpace(line+" "+next))
+		}
 	}
 	// So is the screen when the question may have to be revived: a slow
 	// herdr must not stall voice events and transitions on s.mu. The
@@ -388,6 +403,10 @@ func (h brainHost) AnswerPrompt(ctx context.Context, paneID string, keys []strin
 			reason += "; ask the user to repeat their choice"
 		}
 		return "", fmt.Errorf("%w: %s", brain.ErrNotPermitted, reason)
+	}
+	if wasAsked && p.ID != asked.ID {
+		// The answer was for the question asked, not the one there now.
+		return "", fmt.Errorf("%w: the question changed while reading it; please ask again", brain.ErrNotPermitted)
 	}
 	if reviving {
 		s.setPendingMuted(p, false)
@@ -499,6 +518,7 @@ func (h brainHost) Interrupt(ctx context.Context, paneID string) (string, error)
 	}
 	running, read := h.screenShowsRunningTurn(ctx, paneID)
 	if !read {
+		brain.Unconfirmed(ctx)
 		h.unmarkInterrupted(paneID)
 		s.log.Log(logSource, "supervisor.interrupt_unconfirmed", paneID, map[string]any{"agent": alias, "why": "screen_unreadable"})
 		return "Sent Ctrl-C to " + alias + "; herdr still reports it working, and I could not read its screen to confirm, so I sent no second one.", nil
@@ -514,6 +534,7 @@ func (h brainHost) Interrupt(ctx context.Context, paneID string) (string, error)
 	if !h.stillWorking(ctx, paneID) {
 		return "The first Ctrl-C did not stop " + alias + "; a second one did, and it stopped.", nil
 	}
+	brain.Unconfirmed(ctx)
 	h.unmarkInterrupted(paneID)
 	s.log.Log(logSource, "supervisor.interrupt_failed", paneID, map[string]any{"agent": alias, "ctrl_c": 2})
 	return "Sent Ctrl-C to " + alias + " twice, and it is still working: it has not stopped.", nil

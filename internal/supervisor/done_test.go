@@ -75,7 +75,7 @@ func TestDoneEndingInQuestionBecomesBlock(t *testing.T) {
 			h.addAgent("w5:p1", "w5", "agy", herdr.StateWorking)
 			h.srv.SetScreen("w5:p1", fixture(t, "agy-approval-prompt.screen.txt"))
 			h.transition("w5:p1", herdr.StateWorking, herdr.StateDone)
-			if push := h.pusher.last(t); push.Text != "auth is asking run this command." {
+			if push := h.pusher.last(t); push.Text != "auth asks to run go test." {
 				t.Errorf("push = %+v", push)
 			}
 			p, ok := h.pending()

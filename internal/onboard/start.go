@@ -5,22 +5,26 @@ package onboard
 // the terminal setup prints the same text; neither keeps its own copy.
 
 import (
+	"os"
+	"slices"
 	"strings"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/brain"
 	"github.com/kccarlos/herdr-sheepdog/internal/config"
+	"github.com/kccarlos/herdr-sheepdog/internal/daemon"
 )
 
 // Starting-point card ids.
 const (
+	CardNone        = "none"
 	CardRecommended = "recommended"
 	CardOpus        = "opus"
 	CardFree        = "free"
 	CardCustom      = "custom"
-	// cardCostAlias is the old Cost-effective card, now part of
-	// Recommended; `--card cost` still selects it.
-	cardCostAlias = "cost"
 )
+
+// VoiceNone is the voice id of "No voice for now" (voice.enabled = false).
+const VoiceNone = "none"
 
 // StartCard is one starting point. Voice and Orch are the voice card and
 // the orchestrator preset it selects ("" for Custom, which changes
@@ -32,26 +36,57 @@ type StartCard struct {
 	Orch  string `json:"orch"`
 	Note  string `json:"note"`
 	Need  string `json:"need"`
+	// Short, Price and Use are the setup page's words: it asks for the keys
+	// inside the choice. Use says what the companies may do with your words.
+	Short string `json:"short"`
+	Price string `json:"price"`
+	Use   string `json:"use"`
+	// Model is the one model Label and Note are about ("": any).
+	Model string `json:"model,omitempty"`
 }
 
-// StartCards are the four starting points, in the order shown.
+// StartCards are the starting points, in the order shown: no voice (no key),
+// the trial, then two equal choices for daily use. A card stays at two short lines on a
+// phone (TestCardWords); docs/models.md has the detail and the sources.
 func StartCards() []StartCard {
 	return []StartCard{
-		{ID: CardRecommended, Label: "Recommended", Voice: VoiceGemini, Orch: brain.ProviderDeepSeek,
-			Note: "DeepSeek: 92 % understood in our tests, replies in about 3 s, and costs little.", Need: "Needs a DeepSeek API key (paid)."},
-		{ID: CardOpus, Label: "Claude Opus 5.5", Voice: VoiceGemini, Orch: brain.ProviderAnthropic,
-			Note: "92 % understood in our tests, like DeepSeek, with fewer unsupported statements. Slower (about 7 s) and costs much more.", Need: "Needs an Anthropic API key (paid)."},
-		{ID: CardFree, Label: "Free quick start", Voice: VoiceGemini, Orch: brain.ProviderGemini,
-			Note: "One free key for both. Good for trying; can be slow or busy. Upgrade any time."},
-		{ID: CardCustom, Label: "Custom", Note: "Pick each part yourself."},
+		{ID: CardNone, Label: "No voice for now", Voice: VoiceNone,
+			Note:  "No key. You answer your agents with a click. Add a voice later.",
+			Short: "You answer your agents with a click. Add a voice later.", Price: "no key"},
+		{ID: CardFree, Label: "Free trial", Voice: VoiceGemini, Orch: brain.ProviderGemini,
+			Note:  "One free Gemini key. To try Sheepdog, not for daily or confidential work.",
+			Short: "To try it. Not for daily or confidential work.", Price: "one free key",
+			Use: useGemini},
+		{ID: CardRecommended, Label: "DeepSeek", Voice: VoiceGemini, Orch: brain.ProviderDeepSeek,
+			Note: "For daily use. Under $1 per 100 questions. Company in China.", Need: "Paid DeepSeek key + Gemini key.",
+			Short: "For daily use. Company in China.", Price: "under $1 per 100 questions",
+			Use: useDeepSeek + " " + useVoice},
+		{ID: CardOpus, Label: "Claude Sonnet 5.6", Voice: VoiceGemini, Orch: brain.ProviderAnthropic,
+			Note: "For daily use. About $3 per 100 questions. Company in the US.", Need: "Paid Anthropic key + Gemini key.",
+			Short: "For daily use. Company in the US.", Price: "about $3 per 100 questions", Use: useVoice,
+			Model: brain.DefaultAnthropicModel},
+		{ID: CardCustom, Label: "Custom", Note: "Pick each part yourself.", Short: "Pick the voice, the model and the company yourself."},
 	}
+}
+
+// DataUse is what the companies may do with your words, for a voice and an
+// orchestrator; the page's dataUse (start.js) says the same.
+func DataUse(voice, orch string) string {
+	line := useVoice
+	switch orch {
+	case brain.ProviderGemini:
+		return useGemini
+	case brain.ProviderDeepSeek:
+		line = useDeepSeek + " " + useVoice
+	}
+	if voice != VoiceGemini {
+		line = strings.TrimSpace(strings.TrimSuffix(line, useVoice))
+	}
+	return line
 }
 
 // CardByID finds a card.
 func CardByID(id string) (StartCard, bool) {
-	if id == cardCostAlias {
-		id = CardRecommended
-	}
 	for _, c := range StartCards() {
 		if c.ID == id {
 			return c, true
@@ -61,10 +96,14 @@ func CardByID(id string) (StartCard, bool) {
 }
 
 // CardFor is the card matching a voice and orchestrator choice, or
-// custom. The models inside a choice do not matter: they stay editable.
-func CardFor(voice, orch string) string {
+// custom. The models inside a choice stay editable, but a card about one
+// model does not match another orchModel.
+func CardFor(voice, orch, orchModel string) string {
+	if voice == VoiceNone {
+		return CardNone
+	}
 	for _, c := range StartCards() {
-		if c.Voice != "" && c.Voice == voice && c.Orch == orch {
+		if c.Voice != "" && c.Voice == voice && c.Orch == orch && (c.Model == "" || orchModel == "" || c.Model == orchModel) {
 			return c.ID
 		}
 	}
@@ -78,30 +117,51 @@ type StartChoice struct {
 	Orch  string `json:"orch"`
 }
 
-// InitialChoice is what the setup starts on: with nothing saved (the
-// voice has no credentials) the Recommended card, else the saved voice
-// and orchestrator and the card that matches them. hasDeepSeek: the
-// DeepSeek preset exists (an older daemon keeps the saved choice).
-func InitialChoice(setupNeeded, hasDeepSeek bool, savedVoice, savedOrch string) StartChoice {
-	if setupNeeded && hasDeepSeek {
-		return StartChoice{Card: CardRecommended, Voice: VoiceGemini, Orch: brain.ProviderDeepSeek}
-	}
-	return StartChoice{Card: CardFor(savedVoice, savedOrch), Voice: savedVoice, Orch: savedOrch}
+// InitialChoice is what the setup starts on: the saved voice and
+// orchestrator and the card that matches them. Callers pass VoiceNone when
+// the voice is off and on a new install (NewInstall), so Enter needs no key.
+func InitialChoice(savedVoice, savedOrch, savedModel string) StartChoice {
+	return StartChoice{Card: CardFor(savedVoice, savedOrch, savedModel), Voice: savedVoice, Orch: savedOrch}
 }
 
-// VoiceSetupNeeded says whether the saved voice has no credentials yet
-// (the daemon's setup_needed): saved is the env file, cfg the config.
-func VoiceSetupNeeded(cfg config.Config, saved map[string]string) bool {
-	has := func(env string) bool { return strings.TrimSpace(saved[env]) != "" }
-	provider := OrDefault(saved["SHEEPDOG_VOICE_PROVIDER"], OrDefault(cfg.Voice.Provider, VoiceGemini))
-	backend := OrDefault(saved["SHEEPDOG_GEMINI_BACKEND"], cfg.Gemini.Backend)
-	switch {
-	case provider == VoiceOpenAI:
-		return !has("OPENAI_API_KEY") && cfg.Voice.OpenAI.APIKey == ""
-	case backend == VoiceVertex:
-		return !has("VERTEX_API_KEY") && cfg.Gemini.Vertex.APIKey == ""
+var choiceVars = []string{"SHEEPDOG_VOICE_ENABLED", "SHEEPDOG_VOICE_PROVIDER", "SHEEPDOG_GEMINI_BACKEND", "SHEEPDOG_BRAIN_PROVIDER", "SHEEPDOG_BRAIN_MODEL"}
+
+// setsModels reports whether an env file has a key or a choice of models.
+func setsModels(envFile map[string]string) bool {
+	for k, v := range envFile {
+		if v != "" && (strings.Contains(k, "_API_KEY") || slices.Contains(choiceVars, k)) {
+			return true
+		}
 	}
-	return !has("GEMINI_API_KEY") && len(cfg.Gemini.APIKeys) == 0
+	return false
+}
+
+// NewInstall reports whether nobody chose a voice or an orchestrator here yet
+// and there is no key to use: the setup then starts on "No voice for now".
+// envFile is the env file as read; the daemon has it in its environment too.
+// The last daemon may have read another one, with the keys; what cannot be
+// read counts as set up, so that nobody loses a voice.
+func NewInstall(cfg config.Config, envFile map[string]string, configPath string) bool {
+	last, err := daemon.LoadEnvRecord(cfg.DataDir)
+	if err != nil || last.HadKeys {
+		return false
+	}
+	lastFile := map[string]string{}
+	if last.Path != "" {
+		if lastFile, err = ReadEnvFile(last.Path); err != nil {
+			return false
+		}
+	}
+	if setsModels(envFile) || setsModels(lastFile) || slices.ContainsFunc(choiceVars, func(k string) bool { return os.Getenv(k) != "" }) {
+		return false
+	}
+	for _, c := range cfg.Brain.OpenAICompat {
+		if c.APIKey != "" {
+			return false
+		}
+	}
+	return cfg.Gemini.APIKey+cfg.Gemini.Vertex.APIKey+cfg.Voice.OpenAI.APIKey+cfg.DeepSeek.APIKey+cfg.Anthropic.APIKey == "" &&
+		!config.FileSetsModels(configPath)
 }
 
 // CostRule says a model id containing Contains costs Cost.
@@ -125,6 +185,11 @@ type StartInfo struct {
 	// Template has {voice_model} {voice_provider} {orch_model}
 	// {orch_provider} {voice_cost} {orch_cost}.
 	Template string `json:"template"`
+	// DataNote and CompareURL are the one line shown with the cards; Trial
+	// ends a setup on Gemini.
+	DataNote   string `json:"data_note"`
+	CompareURL string `json:"compare_url"`
+	Trial      string `json:"trial"`
 	// Fallbacks while a model or a name is not chosen yet.
 	VoiceModelFallback string `json:"voice_model_fallback"`
 	OrchModelFallback  string `json:"orch_model_fallback"`
@@ -136,6 +201,14 @@ const (
 	costBilled    = "billed to your Google Cloud project"
 	costLocal     = "free on this computer"
 	costPayPerUse = "pay per use"
+
+	useGemini   = "Google may use what you say and what your agents show, and people may read it, unless billing is on for this key."
+	useDeepSeek = "DeepSeek may train on what it reads, unless you opt out by email."
+	dataNote    = "What you say and what your agents show goes to the companies you choose. Keys are saved only on this computer."
+	useVoice    = "With a free Gemini key, Google may use what the voice hears, and people may read it."
+	compareURL  = "https://github.com/kccarlos/herdr-sheepdog/blob/main/docs/models.md#starting-points-on-the-setup-page"
+	// TrialLine: the key does not show whether billing is on, so it says so.
+	TrialLine = "You are on the free trial, unless billing is on for your Gemini key. For daily use, add a DeepSeek or Anthropic key"
 )
 
 // Start is the StartInfo.
@@ -146,11 +219,14 @@ func Start() StartInfo {
 		VoiceCosts:     map[string]string{VoiceGemini: costFreeDaily, VoiceVertex: costBilled, VoiceOpenAI: "$0.05/min of open session"},
 		AnthropicCosts: []CostRule{
 			{"opus-5-5", "$4/$20 per million tokens"},
+			{"opus-5-6", "$4/$20 per million tokens"},
+			{"sonnet-5-6", "$2/$10 per million tokens"},
 			{"sonnet-5-5", "$2/$10 per million tokens"},
 			{"haiku-5-5", "$0.10/$0.50 per million tokens"},
 		},
 		PayPerUse: costPayPerUse, FreeLocal: costLocal, FreeDaily: costFreeDaily, Billed: costBilled,
-		Template:           "You talk to {voice_model} ({voice_provider}). Your agents are handled by {orch_model} ({orch_provider}). Cost: {voice_cost} · {orch_cost}",
+		Template: "You talk to {voice_model} ({voice_provider}). Your agents are handled by {orch_model} ({orch_provider}). Cost: {voice_cost} · {orch_cost}",
+		DataNote: dataNote, CompareURL: compareURL, Trial: TrialLine,
 		VoiceModelFallback: "a Live model", OrchModelFallback: "a model of your choice", OtherFallback: "your server",
 	}
 }
@@ -209,12 +285,16 @@ func Summary(in SummaryInput) string {
 			provider = OrDefault(in.OtherName, st.OtherFallback)
 		}
 	}
+	voiceCost, orchCost := VoiceCost(in.Voice), OrchCost(in.Preset, in.OrchModel)
+	if orchCost == voiceCost { // say it once
+		st.Template = strings.Replace(st.Template, " · {orch_cost}", "", 1)
+	}
 	return strings.NewReplacer(
 		"{voice_model}", OrDefault(in.VoiceModel, st.VoiceModelFallback),
 		"{voice_provider}", voiceProv,
 		"{orch_model}", OrDefault(in.OrchModel, st.OrchModelFallback),
 		"{orch_provider}", provider,
-		"{voice_cost}", VoiceCost(in.Voice),
-		"{orch_cost}", OrchCost(in.Preset, in.OrchModel),
+		"{voice_cost}", voiceCost,
+		"{orch_cost}", orchCost,
 	).Replace(st.Template)
 }

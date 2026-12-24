@@ -126,10 +126,6 @@ final class SessionViewModel: ObservableObject {
     /// The orchestrator's model, from `/api/state`'s `brain`, when the
     /// daemon reports one.
     @Published private(set) var brain: BrainInfo?
-    /// Whether the ⋯ menu offers "New conversation" — learned from the
-    /// daemon's own answer to `POST /api/conversation/reset` (a 404 hides
-    /// it), optimistic (shown) until then.
-    @Published private(set) var conversationResetSupported = true
     /// The banner, the feedback line, the update and pairing notices.
     let notices = NoticeModel()
     /// The typed line in flight or last failed, with its idempotency key.
@@ -151,6 +147,39 @@ final class SessionViewModel: ObservableObject {
     @Published private(set) var stateVoiceModel: String?
     /// The current `/ws` holder, from `/api/state voice.client`.
     @Published private(set) var stateVoiceClient: DaemonState.VoiceInfo.Client?
+    /// The computer has no voice (`voice.mode` "off": none chosen in setup,
+    /// or `--voice=off`), so nothing asks for the microphone or invites to
+    /// talk. A voice whose key is missing is a voice.
+    @Published private(set) var noVoice = false
+
+    private func hasNoVoice(_ state: DaemonState) -> Bool {
+        #if DEBUG
+        if voice.fakeVoice { return false }
+        #endif
+        return state.voice.isOff
+    }
+
+    /// Off because "No voice for now" was chosen: setup can add one.
+    var voiceNotChosen: Bool { fleet.current?.lastState?.voice.noVoice ?? false }
+
+    /// What the screens say: a computer that cannot be reached reads as
+    /// offline, with its retry, not as one without a voice.
+    var showsNoVoice: Bool { noVoice && !linkModel.presentation.computerUnreachable }
+
+    /// Something answers a typed line: the voice, or an orchestrator model
+    /// without one. Else there is no keyboard button and no composer.
+    var canAsk: Bool { !showsNoVoice || brain != nil }
+
+    /// The state the capsule draws: with no voice, "not connected" is not an
+    /// offer to connect.
+    var shownVoiceState: SessionState { showsNoVoice && voice.state == .disconnected ? .voiceOff : voice.state }
+
+    /// Why there is nothing to talk to, and the one step that changes it.
+    func showNoVoice() {
+        guard let words = LocalNotice.voiceOff.banner else { return }
+        let add = voiceNotChosen ? " To add a voice, open the setup page or run `sheepdog setup` on it." : ""
+        show(Banner(tone: .info, message: words.message, hint: words.hint + add, retryTitle: nil))
+    }
     /// Settings is the presentation on screen.
     var showSettings: Bool { presentation.isShowing(.settings) }
 
@@ -158,7 +187,7 @@ final class SessionViewModel: ObservableObject {
     static func screenRouteStart(presented: Presentation?) -> ScreenRouteStart {
         switch presented {
         case nil: .openFresh
-        case .newAgent, .newShell, .spaces, .connection, .card, .newFactoryProject: .replaceSheet
+        case .newAgent, .newShell, .spaces, .connection, .card, .newFactoryProject, .plan: .replaceSheet
         case .settings, .pairing, .consent, .primer, .demo: .ignore
         }
     }
@@ -228,6 +257,7 @@ final class SessionViewModel: ObservableObject {
         if demo != nil, voice.state == .noMicrophone || voice.state == .muted {
             return "Demo: tap a question above, or type"
         }
+        if showsNoVoice, voice.state == .disconnected { return "No voice · answer by tapping" }
         return VoiceBarModel.statusLine(state: voice.state, talkMode: voice.talkMode, holding: voice.holding, noSignal: voice.noMicSignal)
     }
 
@@ -457,7 +487,6 @@ final class SessionViewModel: ObservableObject {
         }
         presentation.onClosed = { [weak self] closed in self?.presentationClosed(closed) }
         away.onRoute = { [weak self] route in self?.handle(route: route) }
-        away.onActivityToken = { [weak self] token in self?.sendActivityToken(token) }
         // The last conversation, at once: before the network, or without it.
         loadCache()
         conversationChanged(save: false)
@@ -626,8 +655,8 @@ final class SessionViewModel: ObservableObject {
             stateVoiceProvider = nil
             stateVoiceModel = nil
             stateVoiceClient = nil
+            noVoice = false
             typedAttempt = nil
-            conversationResetSupported = true
             attachCurrent()
             conversationChanged(save: false)
             return
@@ -661,9 +690,6 @@ final class SessionViewModel: ObservableObject {
             notices.clearForSwitch()
             if !conversation.loaded { loadCache() }
             conversationChanged(save: false)
-            // Learned per daemon: a different one gets the benefit of the
-            // doubt again rather than staying hidden from the last one's 404.
-            conversationResetSupported = true
             // What the new computer last said, at once.
             if let state = fleet.current?.lastState { apply(state) }
         }
@@ -714,7 +740,16 @@ final class SessionViewModel: ObservableObject {
             return
         }
         do {
-            accept(try await current { try await $0.state() })
+            let state = try await current { try await $0.state() }
+            guard fleet.current === target else { return }
+            if ProtocolHandshake.isTooOld(version: state.version) {
+                send(.endTapped)
+                show(Banner(.protocolMismatch(ProtocolHandshake.daemonTooOldMessage)))
+                return
+            }
+            // Updated since: without this the link still waits, and the socket with it.
+            if case .incompatible? = target?.link.state { target?.retry() }
+            accept(state)
             await loadHello()
             await settingsModel.loadVoiceProviders()
         } catch is ComputerFleet.Moved, is ComputerModel.Stale {
@@ -731,6 +766,12 @@ final class SessionViewModel: ObservableObject {
             return
         }
         guard fleet.current === target, voice.core.connection.wantsConnection else { return }
+        // No voice to talk to: end here, before the microphone is asked for.
+        if noVoice {
+            send(.endTapped)
+            showNoVoice()
+            return
+        }
         // Why first, then the system prompt (only if the user goes on).
         let granted: Bool
         if AVAudioApplication.shared.recordPermission == .undetermined, !(await ask(.microphone)) {
@@ -804,6 +845,9 @@ final class SessionViewModel: ObservableObject {
     var muteCaption: String { "Mic off — \(voiceName) can still talk" }
 
     func setTalkMode(_ mode: TalkMode) {
+        #if DEBUG
+        SheepdogLog.session.notice("setTalkMode \(mode.rawValue, privacy: .public), was \(self.voice.core.mic.talkMode.rawValue, privacy: .public)")
+        #endif
         guard mode != voice.core.mic.talkMode else { return }
         settings.talkMode = mode
         send(.talkModeChanged(mode))
@@ -821,7 +865,8 @@ final class SessionViewModel: ObservableObject {
 
     /// The Live Activity and the earbud remote follow the session: there
     /// while a voice session is wanted, gone the moment it ends.
-    private func syncAway() {
+    /// `stateArrived`: the current computer just said who waits.
+    private func syncAway(stateArrived: Bool = false) {
         // The Live Activity and the earbud remote belong to the real session.
         guard demo == nil else { return }
         #if DEBUG
@@ -844,19 +889,11 @@ final class SessionViewModel: ObservableObject {
             )
             : nil
         away.sync(activityState, voiceName: voiceName)
-    }
-
-    /// The Live Activity's push token to the daemon (nil: the activity
-    /// ended), so it can update the banner while the app is away. Best
-    /// effort: without it the banner just stops updating while away.
-    private func sendActivityToken(_ token: String?) {
-        guard demo == nil else { return }
-        Task {
-            if let token {
-                _ = try? await current { try await $0.registerLiveActivity(token: token, environment: PushCoordinator.environment) }
-            } else {
-                _ = try? await current { try await $0.endLiveActivity() }
-            }
+        // Only a state just read may end the banner: what this app knew
+        // before it was away, or before its first state, is old.
+        if stateArrived, activityState == nil {
+            away.syncWaiting(.waitingBanner(agents: agentsModel.agents, questions: agentsModel.questions,
+                                            computer: showsComputerLabels ? currentComputerName : nil))
         }
     }
 
@@ -866,15 +903,19 @@ final class SessionViewModel: ObservableObject {
         if let code = PairingCode(url.absoluteString) {
             // Whatever is up (Settings) closes first, so the question is
             // on top.
-            presentation.presentInstead(.pairing(.confirm(code)))
+            presentation.presentInstead(.pairing(linkStage(code)))
             return
         }
         guard let route = AppRoute(url: url) else {
-            SheepdogLog.session.info("ignored link \(url.absoluteString, privacy: .public)")
+            SheepdogLog.session.info("\(Self.unreadableLinkLine(url), privacy: .public)")
             return
         }
         handle(route: route)
     }
+
+    /// The log's line for a link the app cannot read. Never the link: it may
+    /// hold a pairing code.
+    static func unreadableLinkLine(_ url: URL) -> String { "ignored a link the app cannot read" }
 
     func handle(route: AppRoute) {
         for action in route.actions(wantsConnection: wantsConnection, muted: voice.isMuted, talkMode: voice.talkMode) {
@@ -882,7 +923,14 @@ final class SessionViewModel: ObservableObject {
             case .showConversation:
                 navigation.pane = .conversation
             case .connect:
-                connect()
+                // Siri, the Action Button and Control Center cannot know
+                // that there is no voice: say so instead.
+                // A voice may have been added since the last answer: ask again.
+                if noVoice {
+                    Task { if await refreshState(quiet: true), noVoice { showNoVoice() } else { connect() } }
+                } else {
+                    connect()
+                }
             case .toggleMute:
                 voice.toggleMute()
             case .toggleTalk:
@@ -1002,6 +1050,8 @@ final class SessionViewModel: ObservableObject {
         }
         linkChanged(model.link)
         setLiveUpdates(model.liveUpdates)
+        noVoice = model.lastState.map(hasNoVoice) ?? false
+        brain = model.lastState?.brain
     }
 
     private func detach(_ model: ComputerModel) {
@@ -1022,6 +1072,7 @@ final class SessionViewModel: ObservableObject {
         agentsModel.setHello(fetched)
         model.hello = fetched
         linkModel.setHello(fetched)
+        Task { await model.refreshPlans() }
     }
 
     /// The link moved: what the screen shows follows, and the transitions
@@ -1049,7 +1100,7 @@ final class SessionViewModel: ObservableObject {
 
     func flockPaneState(hasAgents: Bool) -> FlockPaneState {
         _ = linkModel.presentation
-        return FlockPaneState.resolve(link: link, hasAgents: hasAgents)
+        return FlockPaneState.resolve(link: link, hasAgents: hasAgents || fleet.current?.openPlans.isEmpty == false)
     }
 
     private func presentLink() {
@@ -1221,11 +1272,14 @@ final class SessionViewModel: ObservableObject {
         }
         questionsSeen = true
         // The Live Activity's rows and counts.
-        if agentsChanged || questionsChanged { syncAway() }
+        if agentsChanged || questionsChanged || away.showsWaitingBanner { syncAway(stateArrived: true) }
         assign(\.brain, state.brain)
         assign(\.stateVoiceProvider, state.voiceProvider)
         assign(\.stateVoiceModel, state.voiceModel)
         assign(\.stateVoiceClient, state.voice.client)
+        assign(\.noVoice, hasNoVoice(state))
+        // A voice was added: "Voice is off" is no longer true.
+        if !state.voice.isOff, notices.banner?.message == LocalNotice.voiceOff.banner?.message { notices.banner = nil }
         notices.setUpdate(state.update)
     }
 
@@ -1385,7 +1439,7 @@ final class SessionViewModel: ObservableObject {
     /// `dog`/`typed` conversation item. Returns true when the daemon took it.
     func sendTyped(_ text: String) async -> Bool {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, settings.endpoint != nil, !conversationModel.sendingTyped else { return false }
+        guard !text.isEmpty, settings.endpoint != nil, !conversationModel.sendingTyped, canAsk else { return false }
         guard requireAIConsent() else {
             if consent.decision == .withdrawn { conversationModel.setTypedError(Self.aiOffMessage) }
             return false
@@ -1441,7 +1495,7 @@ final class SessionViewModel: ObservableObject {
 
     /// `GET /api/agents/{pane}/screen` for `AgentScreenView`. Throws when no
     /// daemon is configured.
-    func agentScreen(paneID: String, hash: String?, computer: String? = nil) async throws -> AgentScreen? {
+    func agentScreen(paneID: String, hash: String?, computer: String? = nil) async throws -> AgentScreen {
         guard settings.endpoint != nil else { throw DaemonError.malformed("no daemon address set") }
         if let id = computer {
             guard let target = session(id) else { throw DaemonError.malformed("no daemon address set") }
@@ -1468,13 +1522,13 @@ final class SessionViewModel: ObservableObject {
     }
 
     /// `GET /api/agents/{pane}/changes` (the changes view).
-    func agentChanges(paneID: String) async throws -> AgentChanges? {
+    func agentChanges(paneID: String) async throws -> AgentChanges {
         guard settings.endpoint != nil else { throw DaemonError.malformed("no daemon address set") }
         return try await current { try await $0.agentChanges(paneID: paneID) }
     }
 
     /// `GET /api/agents/{pane}/changes/{path}`.
-    func agentDiff(paneID: String, path: String) async throws -> FileDiff? {
+    func agentDiff(paneID: String, path: String) async throws -> FileDiff {
         guard settings.endpoint != nil else { throw DaemonError.malformed("no daemon address set") }
         return try await current { try await $0.agentDiff(paneID: paneID, path: path) }
     }
@@ -1490,29 +1544,6 @@ final class SessionViewModel: ObservableObject {
                                         remembered: fleet.current?.features)
     }
 
-    /// Whether the daemon has the folder picker (`folders`); without it New
-    /// agent keeps the typed path. The demo has it.
-    var foldersAvailable: Bool {
-        if demo != nil {
-            #if DEBUG
-            return !DebugLaunch.demoNoFolders
-            #else
-            return true
-            #endif
-        }
-        return DaemonFeatureSupport.has(FolderPicker.feature, handshake: linkModel.handshake,
-                                        helloFeatures: linkModel.hello?.features,
-                                        remembered: fleet.current?.features)
-    }
-
-    /// The picker's "New folder here" (`folders.create`).
-    var folderCreateAvailable: Bool {
-        if demo != nil { return foldersAvailable }
-        return DaemonFeatureSupport.has(FolderPicker.createFeature, handshake: linkModel.handshake,
-                                        helloFeatures: linkModel.hello?.features,
-                                        remembered: fleet.current?.features)
-    }
-
     /// The voice computer's agent window opened last: New shell's default
     /// space. In memory only.
     var lastAgentPane: String?
@@ -1522,6 +1553,19 @@ final class SessionViewModel: ObservableObject {
     func filesAvailable(on computer: String?) async -> Bool {
         guard let id = computer, id != currentComputerID else { return filesAvailable }
         guard let other = session(id) else { return false }
+        await learnHello(other)
+        return (other.hello?.features ?? other.features ?? []).contains(FileBrowser.feature)
+    }
+
+    /// Another computer's plans, once its `/api/hello` says that it offers them.
+    func learnPlans(on computer: String) async {
+        guard let other = session(computer), other.link.isUsable else { return }
+        await learnHello(other)
+        await other.refreshPlans()
+    }
+
+    private func learnHello(_ other: ComputerModel) async {
+        let id = other.id
         if other.hello == nil {
             let fetch = helloFetches[id] ?? Task { try? await other.request(as: DaemonClient.self) { try await $0.hello() } }
             helloFetches[id] = fetch
@@ -1529,7 +1573,6 @@ final class SessionViewModel: ObservableObject {
             helloFetches[id] = nil  // a failure is asked again by the next card
             if let hello { other.hello = hello }
         }
-        return (other.hello?.features ?? other.features ?? []).contains(FileBrowser.feature)
     }
 
     /// The browser's reads, on the agent's computer (`computer`, nil for the
@@ -1547,7 +1590,7 @@ final class SessionViewModel: ObservableObject {
             image: { path in try await daemon { try await $0.fileImage(scope, path: path) } },
             changes: changesPane.map { pane in { try await daemon { try await $0.agentChanges(paneID: pane) } } },
             diff: { path in
-                guard let pane = changesPane else { return nil }
+                guard let pane = changesPane else { throw DaemonError.malformed("no changes here") }
                 return try await daemon { try await $0.agentDiff(paneID: pane, path: path) }
             },
             describe: { self.requestFailure($0, for: id) }
@@ -1595,13 +1638,11 @@ final class SessionViewModel: ObservableObject {
         if let demo {
             #if DEBUG
             let behavior = DebugLaunch.demoTerm
-            let tickInterval: TimeInterval = DebugLaunch.frameChurn ? 0.05 : 1
             #else
             let behavior = DemoTermTransport.Behavior.normal
-            let tickInterval: TimeInterval = 1
             #endif
             return TermHub(endpoint: DemoDaemon.endpoint, makeTransport: { _ in
-                DemoTermTransport(behavior: behavior, tickInterval: tickInterval) { [weak demo] pane in demo?.agentScreen(paneID: pane) }
+                DemoTermTransport(behavior: behavior) { [weak demo] pane in demo?.agentScreen(paneID: pane) }
             })
         }
         return TermHub(endpoint: settings.endpoint ?? DaemonEndpoint(host: "127.0.0.1"))
@@ -1663,7 +1704,7 @@ final class SessionViewModel: ObservableObject {
         Task { [weak self] in
             guard let self else { return }
             do {
-                if let info = try await self.current({ try await $0.installUpdate() }) { self.notices.setUpdate(info) }
+                self.notices.setUpdate(try await self.current { try await $0.installUpdate() })
             } catch {
                 var failed = self.notices.update ?? UpdateInfo()
                 failed.state = "failed"
@@ -1686,12 +1727,7 @@ final class SessionViewModel: ObservableObject {
         Task { [weak self] in
             guard let self else { return }
             do {
-                let response = try await self.current { try await $0.resetConversation(via: "app") }
-                self.conversationResetSupported = ConversationResetAvailability(response: response).showsAction
-                guard response != nil else {
-                    self.show(Banner(tone: .info, message: "This daemon doesn't have New conversation yet.", hint: nil, retryTitle: nil))
-                    return
-                }
+                _ = try await self.current { try await $0.resetConversation(via: "app") }
                 // No optimistic local divider: the daemon already logged
                 // the reset before answering, so the next history sync (or
                 // the `conversation.reset` event, on the same event loop
@@ -1845,13 +1881,9 @@ final class SessionViewModel: ObservableObject {
         Task { [weak self] in
             guard let self else { return }
             do {
-                if try await self.current { try await $0.sendFeedback(mark) } != nil {
-                    Haptics.answered()
-                    self.showFeedbackNotice("Noted")
-                } else {
-                    Haptics.answerFailed()
-                    self.showFeedbackNotice("This daemon can't take marks yet")
-                }
+                _ = try await self.current { try await $0.sendFeedback(mark) }
+                Haptics.answered()
+                self.showFeedbackNotice("Noted")
             } catch {
                 Haptics.answerFailed()
                 self.showFeedbackNotice("Couldn't save the mark")
@@ -2213,6 +2245,17 @@ final class SessionViewModel: ObservableObject {
         case paired(PairedComputer)
         case problem(PairingProblem)
         case failed(title: String, detail: String)
+    }
+
+    /// What a pairing link from outside the app leads to: the question, or,
+    /// for a computer this phone knows by another key, the way to the app's
+    /// scanner. Only a code scanned in the app replaces a computer's key.
+    func linkStage(_ code: PairingCode) -> PairingStage {
+        let id = code.daemonID.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let known = settings.computers.computer(id),
+              !settings.computers.credentials(for: id).pins.contains(code.pin) else { return .confirm(code) }
+        return .failed(title: "\(known.displayName) is already paired",
+                       detail: "This link has a different security key for it, so nothing was changed. The key is new after sheepdog was reinstalled, pairing was reset, or the certificate was renewed while this phone was away. If that fits, tap Scan again and scan the code on your computer.")
     }
 
     /// Pairs with the computer a scanned code names (dev/reference/ws-contract.md
@@ -2609,8 +2652,6 @@ extension SessionViewModel: VoiceEngineHost {
         if notices.banner?.audioNotice != nil { notices.banner = nil }
     }
 
-    var voiceEngineSendsDrains: Bool { feedbackSupported }
-
     var voiceEngineCanShowTip: Bool { notices.banner == nil }
 
     func voiceEngineShowMicrophoneTip(_ engine: VoiceEngine) {
@@ -2747,7 +2788,7 @@ extension SessionViewModel.Banner {
             self.init(
                 tone: .error,
                 message: text,
-                hint: "The app and the daemon ship separately; the newer one still works with the older one only down to its minimum.",
+                hint: nil,
                 retryTitle: nil
             )
         case let .audioResumeFailed(message):

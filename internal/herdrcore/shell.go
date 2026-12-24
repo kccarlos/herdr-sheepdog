@@ -40,12 +40,12 @@ func (b *Backend) CloseShell(ctx context.Context, paneID string) error {
 	}
 	t, err := b.client.Get(ctx, paneID)
 	if err != nil {
-		return translate(err)
+		return translate(paneID, err)
 	}
 	if hc.IsRemote(t.Address) || t.Labels[spawnLabel] != shellValue {
 		return fmt.Errorf("herdrcore: terminal %s is not a phone shell", paneID)
 	}
 	_, err = b.client.Kill(ctx, paneID)
 	b.logEvent("herdr.close_shell", paneID, map[string]any{"error": errString(err)})
-	return translate(err)
+	return translate(paneID, err)
 }

@@ -22,7 +22,7 @@ func (f *initFlow) key(k initKey) (string, error) {
 		return "", err
 	}
 	f.have[k.env] = v
-	if v != "" {
+	if v != "" && (v != k.saved || f.existing[k.env] != "") {
 		f.keys[k.env] = v
 	}
 	return v, nil
@@ -32,7 +32,7 @@ func (f *initFlow) key(k initKey) (string, error) {
 // non-interactive mode), the environment's (non-interactive), or typed
 // in without echo; validated live unless skip.
 func initAskKey(ctx context.Context, k initKey, existing map[string]string, in *prompter, skip bool, out io.Writer) (string, error) {
-	have := existing[k.env]
+	have := onboard.OrDefault(existing[k.env], k.saved)
 	if in.nonInteractive {
 		v := strings.TrimSpace(os.Getenv(k.env))
 		if v == "" {
@@ -57,7 +57,7 @@ func initAskKey(ctx context.Context, k initKey, existing map[string]string, in *
 		return v, nil
 	}
 	if have != "" {
-		keep, err := in.yesNo(fmt.Sprintf("%s is already in the env file. Keep it?", k.env), true)
+		keep, err := in.yesNo(fmt.Sprintf("%s is already saved. Keep it?", k.env), true)
 		if err != nil {
 			return "", err
 		}
@@ -65,16 +65,19 @@ func initAskKey(ctx context.Context, k initKey, existing map[string]string, in *
 			return have, nil
 		}
 	}
+	unchecked := "" // the key the network kept from being checked
 	for attempt := 0; attempt < 3; attempt++ {
 		label := k.label
-		if k.optional {
+		if unchecked != "" {
+			label += " (Enter to check the same key again)"
+		} else if k.optional {
 			label += " (optional for a local server; Enter to skip)"
 		}
 		v, err := in.secret(label)
 		if err != nil {
 			return "", err
 		}
-		if v == "" {
+		if v = onboard.OrDefault(v, unchecked); v == "" {
 			if k.optional {
 				return "", nil
 			}
@@ -89,14 +92,32 @@ func initAskKey(ctx context.Context, k initKey, existing map[string]string, in *
 			fprintln(out, "  "+r.Line())
 			return v, nil
 		}
-		fprintln(out, "  "+r.Line())
+		if r.Problem != onboard.KeyUnreachable {
+			unchecked = ""
+			fprintln(out, "  "+r.Line())
+			continue
+		}
+		unchecked = v
+		what, _, _ := strings.Cut(r.Detail, ":")
+		fprintln(out, "  "+what+". That is the network, not your key.")
+		yes, err := in.yesNo("Save the key without checking it, and go on?", true)
+		if err != nil {
+			return "", err
+		}
+		if yes {
+			fprintln(out, "  Not checked. When the network works, run: sheepdog doctor")
+			return v, nil
+		}
 	}
-	return "", fmt.Errorf("%s: no valid key after 3 tries; nothing written", k.env)
+	if unchecked != "" {
+		return "", fmt.Errorf("%s: the network did not answer, so the key was not checked and nothing was saved. When the network works, run sheepdog setup again", k.env)
+	}
+	return "", fmt.Errorf("%s: no working key after 3 tries, so nothing was saved. Get a key at the address above, then run sheepdog setup again", k.env)
 }
 
 // resultOf is a check as a doctor-style result.
 func resultOf(c onboard.Check) onboard.Result {
-	r := onboard.Result{Name: c.Name, Detail: c.Detail, Fix: c.Fix}
+	r := onboard.Result{Name: c.Name, Detail: c.Detail, Fix: c.Fix, Problem: c.Problem}
 	switch c.Status {
 	case "ok":
 		r.Status = onboard.OK

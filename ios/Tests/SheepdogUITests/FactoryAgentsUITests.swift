@@ -4,7 +4,7 @@ import XCTest
 /// checkout): permanent project heads, Stopped section, collapsed Done for
 /// finished projects, filtering factory workers/coordinators, factory ask
 /// cards answering through `/api/pending/answer`, and VoiceOver labels.
-final class FactoryAgentsUITests: XCTestCase {
+final class FactoryAgentsUITests: UITestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
     }
@@ -42,9 +42,7 @@ final class FactoryAgentsUITests: XCTestCase {
         let app = launch(host: host)
         let agentsTab = app.buttons["main.pane.flock"].firstMatch
         XCTAssertTrue(agentsTab.waitForExistence(timeout: 15))
-        let badgePredicate = NSPredicate(format: "label == %@", "Agents, 1 waiting on you")
-        expectation(for: badgePredicate, evaluatedWith: agentsTab)
-        waitForExpectations(timeout: 15)
+        waitForText(app.buttons, "main.pane.flock", "label == %@", "Agents, 1 waiting on you", timeout: 15)
 
         showAgentsPane(app)
 
@@ -69,12 +67,12 @@ final class FactoryAgentsUITests: XCTestCase {
         scrollToTop(app)
         let notesHead = scrollToVisible(app, app.descendants(matching: .any)["flock.factory.proj-1"].firstMatch)
         XCTAssertTrue(notesHead.label.contains("notes factory"), "VoiceOver label on head: \(notesHead.label)")
-        XCTAssertTrue(notesHead.label.contains("3 working · 1 waiting on you · 1 not started · 9 of 14 done"), notesHead.label)
+        XCTAssertTrue(notesHead.label.contains("9 of 14 done, 1 waiting on you, 3 working, 1 not started"), notesHead.label)
 
         // Ask card meta line, VoiceOver label, and answering through `/api/pending/answer`.
         scrollToTop(app)
         let askCard = scrollToVisible(app, app.descendants(matching: .any)["factoryAsk.fask-del-1.card"].firstMatch)
-        XCTAssertTrue(app.staticTexts["notes · T10 · the coordinator asks"].exists)
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "notes needs your answer, T10 · the coordinator asks")).firstMatch.exists)
         XCTAssertTrue(askCard.label.contains("notes, T10, needs your answer") || app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "notes, T10, needs your answer")).firstMatch.exists)
 
         let option1 = revealAboveCapsule(app, scrollToVisible(app, app.buttons["factoryAsk.fask-del-1.option.1"].firstMatch))

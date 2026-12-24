@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// Where the daemon lives and whether it is the paired computer.
 ///
@@ -275,12 +276,44 @@ public final class DaemonClient: @unchecked Sendable {
     /// The sessions were made here (not handed in, like the demo's).
     private let ownsSessions: Bool
 
-    /// Cancels what is in flight and releases the sessions (and their
-    /// delegates). The client is unusable afterwards.
+    /// Requests being made, and whether `invalidate` was called.
+    private let gate = OSAllocatedUnfairLock(initialState: (making: 0, closed: false))
+
+    /// Cancels what is in flight (but for a request just being made, see
+    /// below) and releases the sessions (and their delegates). The client is
+    /// unusable afterwards: a request that comes later is refused as a
+    /// cancellation.
     public func invalidate() {
         guard ownsSessions else { return }
+        let idle = gate.withLock { $0.closed = true; return $0.making == 0 }
+        if idle { return closeSessions() }
+        // The last of them closes the sessions. One that has no task yet is
+        // not seen here: it runs to its answer or its timeout, and the
+        // caller drops the reply.
+        for session in [session, streamSession] {
+            session.getAllTasks { $0.forEach { $0.cancel() } }
+        }
+    }
+
+    private func closeSessions() {
         session.invalidateAndCancel()
         streamSession.invalidateAndCancel()
+    }
+
+    /// Makes one request. A new task on an invalidated session is an
+    /// Objective-C exception, which ends the app, so the sessions stay open
+    /// while a request is being made, and none is made after `invalidate`.
+    private func whileOpen<T>(_ request: () async throws -> T) async throws -> T {
+        let open = gate.withLock { state in
+            if !state.closed { state.making += 1 }
+            return !state.closed
+        }
+        guard open else { throw URLError(.cancelled) }
+        defer {
+            let last = gate.withLock { $0.making -= 1; return $0.closed && $0.making == 0 }
+            if last { closeSessions() }
+        }
+        return try await request()
     }
 
     public func update(endpoint: DaemonEndpoint) {
@@ -360,18 +393,15 @@ public final class DaemonClient: @unchecked Sendable {
         }
     }
 
-    /// `GET /api/voice/providers` — the live session's provider and the
-    /// choices. `nil` when the daemon predates provider switching (404), so
-    /// the app hides the picker instead of showing an error.
-    /// `GET /api/voice/providers`; with `refresh`, `?refresh=1`: the
+    /// `GET /api/voice/providers`: the live session's provider and the
+    /// choices; with `refresh`, `?refresh=1`: the
     /// daemon waits (at most 5 s) for a fresh model list from the provider.
-    public func voiceProviders(refresh: Bool = false) async throws -> VoiceProviders? {
+    public func voiceProviders(refresh: Bool = false) async throws -> VoiceProviders {
         let request = try request(path: "/api/voice/providers", query: refresh ? [URLQueryItem(name: "refresh", value: "1")] : [])
         let (data, response) = try await perform(request)
         guard let http = response as? HTTPURLResponse else { throw DaemonError.malformed("no HTTP response") }
         switch http.statusCode {
         case 200 ..< 300: break
-        case 404: return nil
         case 401: throw DaemonError.unauthorized(endpoint: endpoint.display)
         default: throw DaemonError.http(status: http.statusCode, endpoint: endpoint.display)
         }
@@ -388,9 +418,7 @@ public final class DaemonClient: @unchecked Sendable {
 
     /// `PUT /api/voice/provider {"provider": id, "model": model}` — switches
     /// the live session; `model` is left out when nil (the provider's
-    /// remembered model). Send a model only to a daemon whose list carried
-    /// `models`: an older one ignores it. The daemon answers with the same
-    /// shape as the list; an unknown or unavailable provider, or a model not
+    /// remembered model). The daemon answers with the same shape as the list; an unknown or unavailable provider, or a model not
     /// in its list, is a 400 with the reason, a model that failed the test
     /// sentence a 502.
     public func setVoiceProvider(_ id: String, model: String? = nil) async throws -> VoiceProviders {
@@ -417,17 +445,14 @@ public final class DaemonClient: @unchecked Sendable {
     }
 
     /// `POST /api/conversation/reset {"via": <via>}` — the gear/⋯ menu's
-    /// "New conversation". `nil` when the daemon predates the feature
-    /// (404): the caller hides the action instead of showing an error, the
-    /// same convention as `voiceProviders()`.
-    public func resetConversation(via: String) async throws -> ConversationReset? {
+    /// "New conversation".
+    public func resetConversation(via: String) async throws -> ConversationReset {
         let body = try JSONSerialization.data(withJSONObject: ["via": via])
         let request = try request(path: "/api/conversation/reset", method: "POST", body: body)
         let (data, response) = try await perform(request)
         guard let http = response as? HTTPURLResponse else { throw DaemonError.malformed("no HTTP response") }
         switch http.statusCode {
         case 200 ..< 300: break
-        case 404: return nil
         case 401: throw DaemonError.unauthorized(endpoint: endpoint.display)
         default:
             let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
@@ -442,8 +467,8 @@ public final class DaemonClient: @unchecked Sendable {
 
     /// `POST /api/update`: the daemon installs the newest release and
     /// restarts (what `sheepdog update` does); progress is `/api/state`'s
-    /// `update`. `nil` from a daemon that predates it (404).
-    public func installUpdate() async throws -> UpdateInfo? {
+    /// `update`. A daemon that cannot update itself answers 404.
+    public func installUpdate() async throws -> UpdateInfo {
         try await sendJSON(UpdateInfo.self, path: "/api/update", method: "POST", what: "the update reply")
     }
 
@@ -517,13 +542,12 @@ public final class DaemonClient: @unchecked Sendable {
     }
 
     /// `GET /api/brain/models[?provider=]` — the orchestrator's model catalog and
-    /// current choice. `nil` on a daemon without the route (404); a daemon
-    /// whose orchestrator is off answers 503 with the reason, thrown as
-    /// `.rejected`.
-    public func brainModels(provider: String? = nil) async throws -> BrainModels? {
+    /// current choice. A daemon whose orchestrator is off answers 503,
+    /// thrown as `OrchestratorOff`.
+    public func brainModels(provider: String? = nil) async throws -> BrainModels {
         var query: [URLQueryItem] = []
         if let provider, !provider.isEmpty { query.append(URLQueryItem(name: "provider", value: provider)) }
-        return try await sendJSON(BrainModels.self, path: "/api/brain/models", query: query, what: "the orchestrator's model list")
+        return try await sendJSON(BrainModels.self, path: "/api/brain/models", query: query, what: "the orchestrator's model list", offIs503: true)
     }
 
     /// `PUT /api/brain/model {"provider", "model"}` — switches the orchestrator
@@ -532,25 +556,18 @@ public final class DaemonClient: @unchecked Sendable {
         var body: [String: String] = ["model": model]
         if let provider, !provider.isEmpty { body["provider"] = provider }
         let data = try JSONSerialization.data(withJSONObject: body)
-        guard let models = try await sendJSON(BrainModels.self, path: "/api/brain/model", method: "PUT", body: data, what: "the orchestrator model reply") else {
-            throw DaemonError.rejected(status: 404, message: "this daemon cannot switch the orchestrator's model")
-        }
-        return models
+        return try await sendJSON(BrainModels.self, path: "/api/brain/model", method: "PUT", body: data, what: "the orchestrator model reply")
     }
 
-    /// `GET /api/settings` — the chattiness and its levels. `nil` on a
-    /// daemon without the route.
-    public func settings() async throws -> DaemonSettings? {
+    /// `GET /api/settings` — the chattiness and its levels.
+    public func settings() async throws -> DaemonSettings {
         try await sendJSON(DaemonSettings.self, path: "/api/settings", what: "the settings")
     }
 
     /// `PUT /api/settings {"chattiness": level}`.
     public func setChattiness(_ level: String) async throws -> DaemonSettings {
         let data = try JSONSerialization.data(withJSONObject: ["chattiness": level])
-        guard let settings = try await sendJSON(DaemonSettings.self, path: "/api/settings", method: "PUT", body: data, what: "the settings reply") else {
-            throw DaemonError.rejected(status: 404, message: "this daemon has no settings to change")
-        }
-        return settings
+        return try await sendJSON(DaemonSettings.self, path: "/api/settings", method: "PUT", body: data, what: "the settings reply")
     }
 
     /// `PUT /api/settings {"languages": codes}` — the language preference,
@@ -558,10 +575,7 @@ public final class DaemonClient: @unchecked Sendable {
     /// left as it is.
     public func setLanguages(_ codes: [String]) async throws -> DaemonSettings {
         let data = try JSONSerialization.data(withJSONObject: ["languages": codes])
-        guard let settings = try await sendJSON(DaemonSettings.self, path: "/api/settings", method: "PUT", body: data, what: "the settings reply") else {
-            throw DaemonError.rejected(status: 404, message: "this daemon has no settings to change")
-        }
-        return settings
+        return try await sendJSON(DaemonSettings.self, path: "/api/settings", method: "PUT", body: data, what: "the settings reply")
     }
 
     /// `PUT /api/herdr/backend {"backend": "herdr"|"hc"}`.
@@ -569,15 +583,11 @@ public final class DaemonClient: @unchecked Sendable {
     public func setHerdrBackend(_ kind: HerdrBackendSwitch.Kind) async throws -> String {
         struct Reply: Decodable { let backend: String }
         let data = try JSONSerialization.data(withJSONObject: ["backend": kind.rawValue])
-        guard let reply = try await sendJSON(Reply.self, path: "/api/herdr/backend", method: "PUT", body: data, what: "the herdr backend reply") else {
-            throw DaemonError.rejected(status: 404, message: "this daemon cannot switch herdr")
-        }
-        return reply.backend
+        return try await sendJSON(Reply.self, path: "/api/herdr/backend", method: "PUT", body: data, what: "the herdr backend reply").backend
     }
 
-    /// One JSON request: 2xx decodes, 404 is `nil` (an older daemon), 401
-    /// is the token, anything else carries the daemon's own words.
-    private func sendJSON<T: Decodable>(_ type: T.Type, path: String, query: [URLQueryItem] = [], method: String = "GET", body: Data? = nil, what: String) async throws -> T? {
+    /// One JSON request: 2xx decodes, 401 is the token, anything else carries the daemon's own words.
+    private func sendJSON<T: Decodable>(_ type: T.Type, path: String, query: [URLQueryItem] = [], method: String = "GET", body: Data? = nil, what: String, offIs503: Bool = false) async throws -> T {
         let request = try request(path: path, query: query, method: method, body: body)
         let (data, response) = try await perform(request)
         guard let http = response as? HTTPURLResponse else { throw DaemonError.malformed("no HTTP response") }
@@ -588,12 +598,11 @@ public final class DaemonClient: @unchecked Sendable {
             } catch {
                 throw DaemonError.malformed("\(what) did not decode")
             }
-        case 404:
-            return nil
         case 401:
             throw DaemonError.unauthorized(endpoint: endpoint.display)
         default:
             let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+            if offIs503, http.statusCode == 503 { throw OrchestratorOff(needsKey: object?["key"] != nil) }
             throw DaemonError.rejected(status: http.statusCode, message: (object?["error"] as? String) ?? "")
         }
     }
@@ -642,7 +651,7 @@ public final class DaemonClient: @unchecked Sendable {
         let first = try await send(request)
         guard let reason = Self.refusal(first) else { return first }
         if let problem = PairingProblem(reason: reason) { throw DaemonError.pairing(problem) }
-        endpoint.credentials?.dropTicket()
+        endpoint.credentials?.dropTicket(refused: request)
         try await authorize(&request)
         let second = try await send(request)
         if let reason = Self.refusal(second), let problem = PairingProblem(reason: reason) { throw DaemonError.pairing(problem) }
@@ -671,7 +680,7 @@ public final class DaemonClient: @unchecked Sendable {
         // session's: this request's verdict is its own.
         let attempt = trust.delegate.attempt()
         do {
-            return try await session.data(for: request, delegate: attempt)
+            return try await whileOpen { try await session.data(for: request, delegate: attempt) }
         } catch let error as URLError {
             // The app's own cancellation stays a cancellation: it is never
             // "unreachable" (`LinkError.cancelled`).
@@ -755,7 +764,7 @@ public final class DaemonClient: @unchecked Sendable {
                     let response: URLResponse
                     let attempt = self.trust.delegate.attempt()
                     do {
-                        (bytes, response) = try await self.streamSession.bytes(for: request, delegate: attempt)
+                        (bytes, response) = try await self.whileOpen { try await self.streamSession.bytes(for: request, delegate: attempt) }
                     } catch let error as URLError {
                         if error.code == .cancelled, !attempt.sawMismatch { throw error }
                         throw Self.translate(error, endpoint: self.endpoint, sawMismatch: attempt.sawMismatch)
@@ -766,7 +775,7 @@ public final class DaemonClient: @unchecked Sendable {
                             throw DaemonError.pairing(problem)
                         }
                         // An expired ticket: the next attempt signs in again.
-                        self.endpoint.credentials?.dropTicket()
+                        self.endpoint.credentials?.dropTicket(refused: request)
                         throw DaemonError.unauthorized(endpoint: self.endpoint.display)
                     }
                     // Only a 200 is a stream: a 404 or a 500 body is not

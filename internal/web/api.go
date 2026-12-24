@@ -66,6 +66,11 @@ type StateResponse struct {
 	// attention and space-mute features (attention.go).
 	AttentionCounts *supervisor.AttentionCounts `json:"attention_counts,omitempty"`
 	SpaceMutes      []supervisor.SpaceMuteInfo  `json:"space_mutes,omitempty"`
+	// MCPURL is where Claude Code on this computer asks.
+	MCPURL    string `json:"mcp_url,omitempty"`
+	MCPInvite bool   `json:"mcp_invite,omitempty"` // the web app may still invite to connect one
+	// Demo: this is `sheepdog demo` without a voice key.
+	Demo bool `json:"demo,omitempty"`
 }
 
 // SettingsResponse is the body of GET/PUT /api/settings (and the
@@ -145,6 +150,8 @@ type VoiceInfo struct {
 	Problem string `json:"problem,omitempty"`
 	// SetupNeeded: the voice has no credentials (run sheepdog setup).
 	SetupNeeded bool `json:"setup_needed,omitempty"`
+	// NoVoice: mode is off because the person chose no voice in setup.
+	NoVoice bool `json:"no_voice,omitempty"`
 }
 
 // VoiceClientInfo identifies the client holding /ws.
@@ -187,7 +194,13 @@ func (s *Server) handleState(w http.ResponseWriter, r *http.Request) {
 			pending = &qs[i]
 		}
 	}
+	mcp := ""
+	if s.deps.MCP != nil {
+		mcp = mcpURL(s.Addr())
+	}
 	writeJSON(w, http.StatusOK, StateResponse{
+		MCPURL:                mcp,
+		MCPInvite:             mcp != "" && s.deps.DemoOpened == nil && s.mayInvite(),
 		Agents:                views,
 		AttentionCounts:       counts,
 		SpaceMutes:            mutes,
@@ -209,6 +222,7 @@ func (s *Server) handleState(w http.ResponseWriter, r *http.Request) {
 		ConversationStartedAt: s.conversationStartedAt(),
 		Update:                s.updateStatus(),
 		Panel:                 s.panelState(),
+		Demo:                  s.deps.DemoOpened != nil,
 	})
 }
 
@@ -911,7 +925,7 @@ func (s *Server) handleHerdrEvent(w http.ResponseWriter, r *http.Request) {
 
 // voiceInfo is /api/state's voice object.
 func (s *Server) voiceInfo(hs hubState) VoiceInfo {
-	v := VoiceInfo{Mode: s.deps.VoiceMode, Name: s.deps.VoiceName, Status: hs.status.String(), Reason: hs.reason, Muted: hs.muted, Stalled: hs.stalled, Client: hs.clientInfo, ClientConnected: hs.client}
+	v := VoiceInfo{Mode: s.deps.VoiceMode, NoVoice: s.deps.NoVoice, Name: s.deps.VoiceName, Status: hs.status.String(), Reason: hs.reason, Muted: hs.muted, Stalled: hs.stalled, Client: hs.clientInfo, ClientConnected: hs.client}
 	if s.deps.Voice != nil {
 		v.Speaking = s.deps.Voice.Speaking()
 	}

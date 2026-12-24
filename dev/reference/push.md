@@ -1,6 +1,6 @@
 # Phone notifications (APNs)
 
-Reference · Current · Not verified since 2026-11-23
+Reference · Current · Daemon, relay and app code claims checked 2026-12-23; APNs and iOS behaviour and the deployed relay not re-tried
 
 The daemon sends a system notification to the iOS companion app when an
 agent needs the user, even when the app is closed. This is the
@@ -41,6 +41,14 @@ existing self-built setup keeps working), otherwise `relay` at
 `push.relay.url` (default: the shared relay, the `DefaultRelayURL`
 constant in `internal/config`).
 
+The shared relay has a second address, `SharedRelayFallbackURL`, for networks that block
+the first. When the default address cannot be reached, or something that is not the relay
+answers there (a filter's block page), the daemon makes that request at the second one and
+stays with it for an hour. A relay's own answer, also an error, never does this, and neither
+does your own `push.relay.url`. A notification or Live Activity push that may have arrived
+(no answer after it went out, or a proxy's 5xx) is not sent again at the other address, so
+none shows twice; the next one goes there. `sheepdog doctor` names the address that answers.
+
 ## Configuration
 
 `[push]` and `[push.apns]` in the config file, or the `SHEEPDOG_PUSH_*`
@@ -52,7 +60,7 @@ and `SHEEPDOG_APNS_*` environment variables (see
 mode = "relay"            # or "apns", "off"; unset: apns when [push.apns] is complete
 
 [push.relay]
-url = "https://sheepdog-relay.example.workers.dev"   # default: the shared relay
+# url = "https://relay.example.com"   # only for your own relay; unset: https://push.sheepdog.top
 ```
 
 For `push.mode = "apns"`:
@@ -81,8 +89,10 @@ ticket, [`ws-contract.md`](ws-contract.md) "Auth").
 |---|---|---|
 | `POST /api/push/register` | `{"token":"<hex device token>","relay_token":"<optional>","environment":"production"\|"sandbox","device":"<optional name>"}` | `200 {"ok":true,"content_key":"<base64, 32 bytes>","encryption":"aes-256-gcm"}`. Idempotent: the same token again updates its environment, name and relay token and answers the **same** content key. The registration belongs to the paired device whose ticket sent it: a device has one registration (a new token replaces its old one), and revoking the device drops it. A new device's pairing pushes every other registered device (kind `device_paired`: "New device paired to <computer>. Not you? Open the computer's setup page to revoke."). `token` may be left out when `relay_token` is given (then `environment` is optional). `400` for a token that is not hex (64+ hex digits), a relay token that is not base64url, or an unknown environment; `503` when the daemon has no push service. |
 | `DELETE /api/push/register` | `{"token":"..."}` or `{"relay_token":"..."}` | `200 {"ok":true}`, also for an unknown token. |
-| `POST /api/push/activity` | `{"token":"<hex activity push token>","environment":"production"\|"sandbox"}` | `200 {"ok":true}`. The voice session's Live Activity push token, for the paired device whose ticket sent it (one per device; a new one replaces it; revoking the device drops it). Kept in `push_activities.json` under the data directory (mode 0600) so a restart keeps updating the banner, at most 8 hours. `400` from loopback (no paired device) or for a bad token or environment. See "Live Activity updates". |
+| `POST /api/push/activity` | `{"token":"<hex activity push token>","environment":"production"\|"sandbox","waiting_only":true?}` | `200 {"ok":true}`. With `waiting_only` (a banner the daemon started and no voice took over) the daemon ends it when nobody waits. The voice session's Live Activity push token, for the paired device whose ticket sent it (one per device; a new one replaces it; revoking the device ends the banner with one push, best effort, and drops it). Kept in `push_activities.json` under the data directory (mode 0600) so a restart keeps updating the banner, at most 8 hours. `400` from loopback (no paired device) or for a bad token or environment. See "Live Activity updates". |
 | `DELETE /api/push/activity` | — | `200 {"ok":true}`: the activity ended. |
+| `POST /api/push/activity-start` | `{"token":"<hex push-to-start token>","environment":"production"\|"sandbox"}` | `200 {"ok":true}`. Lets the daemon start the banner while the app is closed ("Starting the banner" below). One per paired device, in `push_activity_starts.json` (mode 0600) until APNs says it is gone (`410`), the device is revoked or the app deletes it. `400` as above. |
+| `DELETE /api/push/activity-start` | — | `200 {"ok":true}`: do not start banners on this device. |
 | `GET /api/push/status` | — | `{"enabled":bool,"reason":"<why not, when disabled>","devices":N,"mode":"relay"\|"apns"\|"off"}` |
 
 The app need not talk to the relay itself: in relay mode the daemon
@@ -101,7 +111,11 @@ generates at the phone's first registration and answers (base64) in
 every `POST /api/push/register` response, over the same authenticated
 connection as the rest of `/api` (it is as private as the device's key). The
 app keeps it where its Notification Service Extension can read it (the
-shared app-group keychain). It lives in `push_devices.json` (mode 600)
+shared app-group keychain), with a copy in a file of the App Group's
+container for the Live Activity, whose extension could not read the keychain
+([app-architecture.md](app-architecture.md#notifications-and-the-live-activity)): same
+protection (readable after the first unlock), not in backups, gone with
+the key. It lives in `push_devices.json` (mode 600)
 with the device and goes when the device is unregistered or dropped. A
 device registered before content keys existed gets one at its next
 notification, and the app learns it at its next registration (every
@@ -122,7 +136,7 @@ cannot decrypt, the placeholder stays. The sealed JSON is kept under
 payload under 4 KiB): a longer sentence is cut with an ellipsis.
 
 In the clear, the relay gets `kind` (`approval`, `blocked`, `done`,
-`idle`), because the category and interruption level an extension cannot
+`idle`, `device_paired`, `assistant_connected`), because the category and interruption level an extension cannot
 change follow from it (`approval` → `APPROVAL`, anything else → `AGENT`;
 `approval` and `blocked` are `time-sensitive`, others `active`), and
 `collapse_id` (the pending or event id, an opaque counter).
@@ -148,6 +162,8 @@ read):
   (`kind: blocked`);
 - a **kept promise** the user asked for ("tell me when auth
   finishes"): `kind` is the promise's event (`done`, `idle`, …);
+- a **new connection of an assistant** on the web (`kind: assistant_connected`, no ids, from
+  `internal/app/assistant.go`): once for each connection, in the daemon's own words;
 - a **factory ask** (`fask-<ask_id>`, from `internal/supervisor/factory.go`
   for every open gated factory ask, including gates and overrides): always
   sent as `kind: blocked` (`NeedsYou: true`, `aps.category: "AGENT"`,
@@ -157,7 +173,7 @@ read):
   Approve / Decline is never offered and tapping opens the card to pick a
   stored option;
 - a **factory override result** (the single summary line emitted for an
-  answered-Yes override card, `engine-v2/design.md` §4.3b): sent as
+  answered-Yes override card, [`factory/design.md`](factory/design.md) §4.3b): sent as
   `kind: done` (`NeedsYou: false`, `aps.category: "AGENT"`,
   `aps.interruption-level: "active"`, no card).
 
@@ -165,7 +181,8 @@ Plain finishes, starts, status chatter and silent context are never
 sent. The notification goes out whether or not a voice client is
 attached and regardless of the chattiness level (a block is spoken at
 every level anyway); the app suppresses the banner itself while it is in
-the foreground. When the orchestrator's line about an event is skipped as stale
+the foreground and shows or says the same. Only a push with a `pane_id` can be
+suppressed: no screen shows the others, such as `device_paired`. When the orchestrator's line about an event is skipped as stale
 (the prompt was answered meanwhile) or the orchestrator decides to say nothing,
 nothing is sent either: the phone hears exactly what the voice would.
 
@@ -213,7 +230,9 @@ an event already notified is not sent again.
   no quick-reply options (O32 / AQ2).
 - `aps.interruption-level` is `time-sensitive` for needs-you events
   (blocked, approval, factory ask) and `active` for a kept promise or
-  factory override result. Time-sensitive
+  factory override result. On the direct path `device_paired` and
+  `assistant_connected` are `time-sensitive` too (the relay sends them as
+  `active`). Time-sensitive
   alerts need the app's
   `com.apple.developer.usernotifications.time-sensitive` entitlement;
   without it iOS delivers them as `active`.
@@ -245,9 +264,12 @@ device is sent to its own environment's host (`api.push.apple.com` or
 `api.sandbox.push.apple.com`) over HTTP/2. A `410 Unregistered` or
 `400 BadDeviceToken` removes the device.
 
-Events (source `push`): `push.enabled {mode, …}` / `push.disabled {mode, reason}` at
+Events (source `push`): `push.notice {id, kind, title, text, pending_id, needs_you}` with the
+`pane_id`, once per notification, also with no phone and with sending off (the
+web app shows it, [ws-contract.md](ws-contract.md#browser-notifications)); `push.enabled {mode, …}` / `push.disabled {mode, reason}` at
 startup, `push.registered`, `push.unregistered {reason}`, `push.sent`,
-`push.failed {status, reason}`, `push.activity.registered`,
+`push.failed {status, reason}`, `push.forget_failed`,
+`push.activity.registered`, `push.activity.start_registered`,
 `push.activity.sent {event, priority, waiting}` and
 `push.activity.failed {status, reason}`. A log line carries only the token's last
 six characters (`token_tail`), never the whole token, and never anything
@@ -268,17 +290,18 @@ locked, or closed).
   is in charge and the daemon only notes what the banner shows. After 30
   seconds without one, each change of the banner's content is pushed:
   phase `away` ("Not listening"), the waiting rows and the counts. A new
-  waiting agent goes at priority 10, anything else at 5 (iOS rate-limits
-  priority 10 per activity; priority 5 is not counted). A new waiting agent
-  in a [muted space](ws-contract.md#attention) goes at 5 too, so the banner
-  stays right without alerting; its row and the counts are unchanged. Each update moves
+  waiting agent and an answered one go at priority 10, so at most one every 5
+  seconds; anything else goes at 5 (iOS rate-limits priority 10 per activity;
+  priority 5 is not counted, but an iPhone still showed the old count 8 minutes
+  later). In a [muted space](ws-contract.md#attention) both go at 5;
+  the rows and the counts are the same. Each update moves
   the stale date 30 minutes on. An activity older than 8 hours (iOS ends
   it) is forgotten, and so is one APNs reports gone (`410`).
 - **Privacy.** The content state's `rows` (agent names, questions, pane
   ids) are sealed like a notification: `sealed {c, n}`, AES-256-GCM under
   the phone's content key, with `rows: []` in the clear. The relay and
   Apple see the phase and the three counts only. The widget opens the rows
-  with the key in the App Group keychain; without a key (the phone never
+  with its copy of the key (above); without a key (the phone never
   registered for notifications) the daemon sends the counts alone.
 - **Relay path:** the activity token is traded for a relay token with
   `/v1/register` like a device token, then `POST /v1/activity` with
@@ -289,6 +312,35 @@ locked, or closed).
 - **Direct path:** `apns-push-type: liveactivity`, topic
   `<topic>.push-type.liveactivity`, body `{"aps": {timestamp, event,
   content-state, stale-date}}`.
+
+### Starting the banner
+
+A device whose app sent a push-to-start token gets the banner without a voice
+session: when an agent in a space that is not muted begins to wait, the device
+has no banner and has been away for 30 seconds, the daemon sends one `start`.
+The app (0.2.25 on) sends it; **Show on the Lock Screen
+when an agent waits** in its notification settings turns it off. The design is
+`dev/design/0021-waiting-banner.md`.
+
+- **Once for each question.** Whatever waits while a banner is up, or was up
+  before the daemon started, never starts another. Until the app sends the new
+  banner's own token or connects, no second start goes out for 30 minutes, when
+  that banner is out of date.
+- **`waiting_only: true`** in the content state, in the clear, says that no
+  voice session stands behind the banner, so the phone shows no Mute and End.
+  Relays pass the content state on unchecked, so an old one is no obstacle.
+- **Long waits.** A `waiting_only` banner that has not changed is sent again
+  every 25 minutes at priority 5, so it never dims while it is right, and is
+  ended five minutes before the 8 hours are up. An end that fails is tried
+  again once a minute.
+- **One more try.** An update or end that got no answer, or `500`, `503` or `504`, is
+  sent once more at once (not `502`: the relay answers it for Apple's refusals). It says the whole state and carries its time, so a second
+  copy changes nothing. A start is never sent twice.
+- **In the clear:** the counts, the name `Sheepdog` and the alert "An agent is
+  waiting for you", which has no sound. Agents and questions are sealed as
+  above.
+- **Relay path:** `event: "start"` needs relay 1.2.0. An older one answers
+  `400`: no banner, and the notification still comes.
 
 The content state is the app's `LiveActivityContent`
 (`ios/Sources/SheepdogKit/LiveActivityContent.swift`); `ActivityState` in

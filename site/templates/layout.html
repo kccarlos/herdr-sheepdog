@@ -20,38 +20,29 @@
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="{{og_alt}}">
 <meta name="twitter:card" content="summary_large_image">
-<script>(function(d){d.classList.add("js");if(matchMedia("(prefers-reduced-motion: no-preference)").matches&&"IntersectionObserver"in window&&d.getAnimations){d.classList.add("anim");setTimeout(function(){if(!d.classList.contains("ready"))d.classList.remove("anim")},3000)}})(document.documentElement)</script>
-<script src="{{root}}static/app.js" defer></script>
+<script src="{{root}}static/app.js?v={{js_v}}" defer></script>
 {{head_extra}}
-<link rel="icon" href="{{root}}static/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="{{root}}static/favicon-64.png" type="image/png" sizes="64x64">
 <link rel="preload" href="{{root}}static/fonts/outfit.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="{{root}}static/fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="{{root}}static/site.css">
+<link rel="stylesheet" href="{{root}}static/site.css?v={{css_v}}">
+<link rel="alternate" type="text/plain" title="llms.txt" href="{{root}}llms.txt">
 <link rel="alternate" type="application/atom+xml" title="{{cl_feed_title}}" href="{{root}}changelog.xml">
 </head>
 <body>
-<svg width="0" height="0" class="sprite" aria-hidden="true" focusable="false"><symbol id="i-star" viewBox="0 0 16 16"><path d="M8 1.6l1.9 4 4.3.5-3.2 3 .9 4.3L8 11.2 4.1 13.4l.9-4.3-3.2-3 4.3-.5z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></symbol><symbol id="i-arr" viewBox="0 0 14 14"><path d="M2.5 7h9M8 3.5L11.5 7 8 10.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol><symbol id="i-mic" viewBox="0 0 18 18"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="6" y="2" width="6" height="10" rx="3"/><path d="M3.5 9a5.5 5.5 0 0 0 11 0M9 14.5V16.5"/></g></symbol><symbol id="i-copy" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.5"><rect x="5.5" y="5.5" width="8" height="8" rx="2"/><path d="M10.5 3.5v-.5a1.5 1.5 0 0 0-1.5-1.5H4A1.5 1.5 0 0 0 2.5 3v5A1.5 1.5 0 0 0 4 9.5h.5"/></g></symbol><symbol id="i-play" viewBox="0 0 12 12"><path d="M3 1.8v8.4L10 6z" fill="currentColor"/></symbol><symbol id="i-pause" viewBox="0 0 12 12"><path d="M3 2h2v8H3zM7 2h2v8H7z" fill="currentColor"/></symbol><symbol id="i-replay" viewBox="0 0 14 14"><path d="M2.5 7a4.5 4.5 0 1 0 1.4-3.3M3.5 1.5v2.6h2.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol></svg>
+<svg width="0" height="0" class="sprite" aria-hidden="true" focusable="false"><symbol id="i-arr" viewBox="0 0 14 14"><path d="M2.5 7h9M8 3.5L11.5 7 8 10.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol><symbol id="i-copy" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.5"><rect x="5.5" y="5.5" width="8" height="8" rx="2"/><path d="M10.5 3.5v-.5a1.5 1.5 0 0 0-1.5-1.5H4A1.5 1.5 0 0 0 2.5 3v5A1.5 1.5 0 0 0 4 9.5h.5"/></g></symbol><symbol id="i-play" viewBox="0 0 12 12"><path d="M3 1.8v8.4L10 6z" fill="currentColor"/></symbol><symbol id="i-gh" viewBox="0 0 16 16"><path d="M6.766 11.328c-2.063-.25-3.516-1.734-3.516-3.656 0-.781.281-1.625.75-2.188-.203-.515-.172-1.609.063-2.062.625-.078 1.468.25 1.968.703.594-.187 1.219-.281 1.985-.281.765 0 1.39.094 1.953.265.484-.437 1.344-.765 1.969-.687.218.422.25 1.515.046 2.047.5.593.766 1.39.766 2.203 0 1.922-1.453 3.375-3.547 3.64.531.344.89 1.094.89 1.954v1.625c0 .468.391.734.86.547C13.781 14.359 16 11.53 16 8.03 16 3.61 12.406 0 7.984 0 3.563 0 0 3.61 0 8.031a7.88 7.88 0 0 0 5.172 7.422c.422.156.828-.125.828-.547v-1.25c-.219.094-.5.156-.75.156-1.031 0-1.64-.562-2.078-1.609-.172-.422-.36-.672-.719-.719-.187-.015-.25-.093-.25-.187 0-.188.313-.328.625-.328.453 0 .844.281 1.25.86.313.452.64.655 1.031.655s.641-.14 1-.5c.266-.265.47-.5.657-.656" fill="currentColor"/></symbol><symbol id="i-star" viewBox="0 0 16 16"><path d="M8 .25a.75.75 0 0 1 .673.418l1.882 3.815 4.21.612a.75.75 0 0 1 .416 1.279l-3.046 2.97.719 4.192a.751.751 0 0 1-1.088.791L8 12.347l-3.766 1.98a.75.75 0 0 1-1.088-.79l.72-4.194L.818 6.374a.75.75 0 0 1 .416-1.28l4.21-.611L7.327.668A.75.75 0 0 1 8 .25Zm0 2.445L6.615 5.5a.75.75 0 0 1-.564.41l-3.097.45 2.24 2.184a.75.75 0 0 1 .216.664l-.528 3.084 2.769-1.456a.75.75 0 0 1 .698 0l2.77 1.456-.53-3.084a.75.75 0 0 1 .216-.664l2.24-2.183-3.096-.45a.75.75 0 0 1-.564-.41L8 2.694Z" fill="currentColor"/></symbol></svg>
 <a class="skip" href="#main">{{skip}}</a>
 <header class="top">
 <div class="wrap nav">
-<a class="brand" href="{{root}}"><picture><source srcset="{{root}}static/mark-ink.svg" media="(prefers-color-scheme: light)"><img class="face" src="{{root}}static/mark-cream.svg" alt="" width="28" height="28"></picture>sheepdog</a>
-<nav class="links" aria-label="{{nav_label}}"><a href="{{root}}#how">{{nav_how}}</a><a href="{{root}}#everywhere">{{nav_ways}}</a><a href="{{root}}#factory">{{nav_factory}}</a><a href="{{root}}docs/">{{nav_docs}}</a><a href="{{root}}changelog/">{{nav_changelog}}</a></nav>
-<a class="star" href="{{repo_url}}" aria-label="{{star_aria}}"><svg width="16" height="16" aria-hidden="true"><use href="#i-star"/></svg><span class="star-l" aria-hidden="true">{{star}}</span>{{star_count}}</a>
-<a class="btn s g navcta" href="{{root}}#install" data-navcta>{{nav_install}}</a>
-<details class="menu" data-menu><summary aria-label="{{menu_label}}"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M3 5h12M3 9h12M3 13h12" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></summary><nav aria-label="{{nav_label}}"><a href="{{root}}#how">{{nav_how}}</a><a href="{{root}}#everywhere">{{nav_ways}}</a><a href="{{root}}#factory">{{nav_factory}}</a><a href="{{root}}#install">{{nav_install}}</a><a href="{{root}}docs/">{{nav_docs}}</a><a href="{{root}}changelog/">{{nav_changelog}}</a></nav></details>
+<a class="brand" href="{{root}}"><img src="{{root}}static/logo-color.webp" alt="" width="208" height="181">sheepdog</a>
+<nav class="links" aria-label="{{nav_label}}"><a href="{{root}}#install">{{nav_start}}</a><a href="{{root}}docs/">{{nav_docs}}</a><a href="{{root}}support/">{{nav_support}}</a><a class="star" href="{{repo_url}}"><svg class="gh" width="18" height="18" aria-hidden="true"><use href="#i-gh"/></svg><span>{{star}}</span><svg class="gold" width="16" height="16" aria-hidden="true"><use href="#i-star"/></svg></a></nav>
 </div>
 </header>
 <main id="main">
 {{body}}
 </main>
-<footer class="foot">
-<div class="wrap fgrid">
-<div class="fbrand"><a class="brand" href="{{root}}"><picture><source srcset="{{root}}static/mark-ink.svg" media="(prefers-color-scheme: light)"><img class="face" src="{{root}}static/mark-cream.svg" alt="" width="28" height="28"></picture>sheepdog</a><p class="sm mut">{{footer_tag}}</p><p class="xs mut">{{footer_made}}</p><p class="xs mut">{{f_license}} · {{footer_showing}}</p><button class="ctl" type="button" data-motion data-play="{{motion_play}}" data-pause="{{motion_pause}}" hidden><svg class="ic-p" width="12" height="12" aria-hidden="true"><use href="#i-pause"/></svg><svg class="ic-r" width="12" height="12" aria-hidden="true"><use href="#i-play"/></svg><span data-motion-label>{{motion_pause}}</span></button></div>
-<nav class="fcol" aria-label="{{footer_product}}"><h2 class="fh">{{footer_product}}</h2><a href="{{root}}#how">{{nav_how}}</a><a href="{{root}}#features">{{nav_features}}</a><a href="{{root}}#everywhere">{{nav_ways}}</a><a href="{{root}}#factory">{{nav_factory}}</a><a href="{{root}}#install">{{nav_install}}</a></nav>
-<nav class="fcol" aria-label="{{footer_docs}}"><h2 class="fh">{{footer_docs}}</h2><a href="{{root}}docs/quick-start/">{{f_quick}}</a><a href="{{root}}{{d_phone}}">{{f_iphone_doc}}</a><a href="{{root}}{{d_show_screen}}">{{f_show_screen}}</a><a href="{{root}}{{d_mac}}">{{f_mac}}</a><a href="{{root}}docs/models/">{{f_models}}</a><a href="{{root}}docs/faq/">{{f_faq}}</a><a href="{{root}}docs/troubleshooting/">{{f_trouble}}</a></nav>
-<nav class="fcol" aria-label="{{footer_project}}"><h2 class="fh">{{footer_project}}</h2><a href="{{repo_url}}">GitHub</a><a href="{{root}}changelog/">{{nav_changelog}}</a><a href="{{repo_url}}/releases">{{f_releases}}</a><a href="{{repo_url}}/issues">{{f_issues}}</a><a href="{{tree_url}}CONTRIBUTING.md">{{f_contrib}}</a><a href="{{tree_url}}SECURITY.md">{{f_security}}</a><a href="{{root}}llms.txt">{{f_agents}}</a></nav>
-<nav class="fcol" aria-label="{{footer_legal}}"><h2 class="fh">{{footer_legal}}</h2><a href="{{tree_url}}LICENSE">{{f_license}}</a><a href="{{root}}privacy/">{{footer_privacy}}</a><a href="{{root}}docs/safety/">{{f_safety}}</a></nav>
-</div>
-</footer>
+{{strip}}
+<footer class="foot"><div class="wrap"><img src="{{root}}static/logo-color.webp" alt="" width="208" height="181"><span>{{footer_made}}</span><a href="{{root}}docs/">{{nav_docs}}</a><a href="{{root}}changelog/">{{nav_changelog}}</a><a href="{{repo_url}}">GitHub</a><a href="{{root}}privacy/">{{footer_privacy}}</a><a href="{{root}}docs/safety/">{{f_safety}}</a><a href="{{tree_url}}LICENSE">{{f_license}}</a><span>{{f_marks}}</span></div></footer>
+<p class="sr" role="status" data-copied data-ok="{{copied}}" data-fail="{{copy_failed}}"></p>
 </body>
 </html>

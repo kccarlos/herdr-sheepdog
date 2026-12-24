@@ -48,7 +48,7 @@ public struct PushRegistration: Codable, Equatable, Sendable {
 /// `POST /api/push/register`'s answer: the phone's end-to-end content key
 /// (base64 of 32 bytes; the same key on every registration with the same
 /// daemon), which the Notification Service Extension decrypts relay
-/// notifications with. A daemon from before the relay answers no key.
+/// notifications with.
 public struct PushRegistrationAnswer: Codable, Equatable, Sendable {
     public var contentKey: String?
     /// `aes-256-gcm`.
@@ -80,8 +80,7 @@ public struct PushStatus: Codable, Equatable, Sendable {
     /// Why sending is off, when it is.
     public var reason: String?
     public var devices: Int
-    /// Nil from a daemon that predates the relay (it could only send
-    /// directly).
+    /// Nil for a mode this app does not know.
     public var mode: PushMode?
 
     public init(enabled: Bool, reason: String? = nil, devices: Int = 0, mode: PushMode? = nil) {
@@ -404,15 +403,14 @@ public enum PushActions {
 
 extension DaemonClient {
     /// `POST /api/push/register`. Returns false when the daemon has no
-    /// push service (503) or predates it (404); throws for a refused token
-    /// and any other refusal.
+    /// push service (503); throws for a refused token and any other refusal.
     @discardableResult
     public func registerPush(_ registration: PushRegistration) async throws -> Bool {
         try await registerPushDevice(registration) != nil
     }
 
     /// `POST /api/push/register` with its answer (the content key); nil
-    /// when the daemon has no push service (503) or predates it (404).
+    /// when the daemon has no push service (503).
     public func registerPushDevice(_ registration: PushRegistration) async throws -> PushRegistrationAnswer? {
         let request = try pushRegisterRequest(registration)
         let (data, response) = try await perform(request)
@@ -420,7 +418,7 @@ extension DaemonClient {
         switch http.statusCode {
         case 200 ..< 300:
             return (try? JSONDecoder().decode(PushRegistrationAnswer.self, from: data)) ?? PushRegistrationAnswer()
-        case 404, 503: return nil
+        case 503: return nil
         case 401: throw DaemonError.unauthorized(endpoint: endpoint.display)
         default:
             let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
@@ -443,8 +441,8 @@ extension DaemonClient {
         _ = try await perform(request)
     }
 
-    /// `GET /api/push/status`; nil on a daemon without the route.
-    public func pushStatus() async throws -> PushStatus? {
+    /// `GET /api/push/status`.
+    public func pushStatus() async throws -> PushStatus {
         let request = try request(path: "/api/push/status")
         let (data, response) = try await perform(request)
         guard let http = response as? HTTPURLResponse else { throw DaemonError.malformed("no HTTP response") }
@@ -454,7 +452,6 @@ extension DaemonClient {
                 throw DaemonError.malformed("the push status did not decode")
             }
             return status
-        case 404: return nil
         case 401: throw DaemonError.unauthorized(endpoint: endpoint.display)
         default: throw DaemonError.http(status: http.statusCode, endpoint: endpoint.display)
         }
@@ -468,13 +465,36 @@ extension DaemonClient {
 
     /// `POST /api/push/activity`: the voice session's Live Activity push
     /// token, so the daemon can keep the lock-screen banner current while
-    /// the app is away. False when the daemon has no push service.
+    /// the app is away. `waitingOnly`: no voice runs, so the daemon also
+    /// ends the banner when nobody waits any more. Throws when the daemon
+    /// has no push service.
+    public func registerLiveActivity(token: String, environment: PushEnvironment, waitingOnly: Bool = false) async throws {
+        try await postBanner("/api/push/activity", token, environment, waitingOnly: waitingOnly ? true : nil)
+    }
+
+    /// `POST /api/push/activity-start`: the push-to-start token, so the
+    /// daemon can start the banner while the app is closed. Throws on a
+    /// daemon that does not know it.
+    public func allowBannerStart(token: String, environment: PushEnvironment) async throws {
+        try await postBanner("/api/push/activity-start", token, environment)
+    }
+
+    /// `DELETE /api/push/activity-start`: start no banner here any more.
     @discardableResult
-    public func registerLiveActivity(token: String, environment: PushEnvironment) async throws -> Bool {
+    public func forbidBannerStart() async throws -> Bool {
+        try await sendPush(try request(path: "/api/push/activity-start", method: "DELETE"))
+    }
+
+    private func postBanner(_ path: String, _ token: String, _ environment: PushEnvironment, waitingOnly: Bool? = nil) async throws {
+        struct Body: Encodable {
+            var token: String
+            var environment: String
+            var waiting_only: Bool?
+        }
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
-        let body = try encoder.encode(["token": token, "environment": environment.rawValue])
-        return try await sendPush(try request(path: "/api/push/activity", method: "POST", body: body))
+        let body = try encoder.encode(Body(token: token, environment: environment.rawValue, waiting_only: waitingOnly))
+        guard try await sendPush(try request(path: path, method: "POST", body: body)) else { throw DaemonError.malformed("no push service") }
     }
 
     /// `DELETE /api/push/activity`: the activity ended.
@@ -488,7 +508,7 @@ extension DaemonClient {
         guard let http = response as? HTTPURLResponse else { throw DaemonError.malformed("no HTTP response") }
         switch http.statusCode {
         case 200 ..< 300: return true
-        case 404, 503: return false
+        case 503: return false
         case 401: throw DaemonError.unauthorized(endpoint: endpoint.display)
         default:
             let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
@@ -531,7 +551,8 @@ public enum PushPolicy {
 
     /// Whether a notification arriving while the app is in the foreground
     /// should suppress its system banner/sound because the screen or voice
-    /// already shows it live.
+    /// already shows it live. That can only be a push about a pane: nothing
+    /// shows or says any other, such as a new device paired.
     public static func shouldSuppressForegroundBanner(
         payload: PushPayload?,
         currentComputerID: String?,
@@ -543,7 +564,7 @@ public enum PushPolicy {
         viewingVoiceScreen: Bool = true,
         demoActive: Bool = false
     ) -> Bool {
-        guard let payload, !demoActive else { return false }
+        guard let payload, !payload.paneID.isEmpty, !demoActive else { return false }
         let approvalSurfaceVisible = viewingVoiceScreen || viewingAgents
         let isOther = payload.computer != nil && currentComputerID != nil && payload.computer != currentComputerID
         if isOther {

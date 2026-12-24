@@ -11,15 +11,15 @@ import SheepdogKit
 @MainActor
 @Observable
 final class SettingsModel {
-    /// The orchestrator's catalog and choice; nil until loaded, and on a
-    /// daemon without the route.
+    /// The orchestrator's catalog and choice; nil until loaded.
     private(set) var brainModels: BrainModels?
     private(set) var switchingBrain = false
     var brainError: String?
+    private(set) var orchestratorOff: OrchestratorOff?
     /// The push chattiness; nil until loaded, and without an orchestrator.
     private(set) var daemonSettings: DaemonSettings?
     var settingsError: String?
-    /// nil until loaded, and when the daemon has no provider API (404).
+    /// nil until loaded.
     private(set) var voiceProviders: VoiceProviders? {
         didSet { onVoiceProvidersChange?() }
     }
@@ -43,6 +43,7 @@ final class SettingsModel {
         brainModels = nil
         switchingBrain = false
         brainError = nil
+        orchestratorOff = nil
         daemonSettings = nil
         settingsError = nil
         voiceProviders = nil
@@ -67,7 +68,7 @@ final class SettingsModel {
             guard generation == gen, !switchingProvider else { return }
             #if DEBUG
             // The fixture daemon (`--voice=off`) lists no providers.
-            if list?.providers.isEmpty ?? true, DebugLaunch.fakeProviders {
+            if list.providers.isEmpty, DebugLaunch.fakeProviders {
                 // Keeps a model picked before: the screen loads again when
                 // the voice model list (a pushed page at large text) closes.
                 voiceProviders = Self.fakeProviders(current: voiceProviders?.provider ?? "gemini", model: voiceProviders?.current?.model)
@@ -75,7 +76,7 @@ final class SettingsModel {
             }
             #endif
             voiceProviders = list
-            if list?.providers.contains(where: \.wantsModelRefresh) == true {
+            if list.providers.contains(where: \.wantsModelRefresh) {
                 await refreshVoiceModels(gen: gen)
             }
         } catch where Self.isSuperseded(error) || generation != gen {
@@ -119,9 +120,8 @@ final class SettingsModel {
                 let reply = try await session.current { try await $0.setVoiceProvider(id, model: modelID) }
                 guard self.generation == gen else { return }
                 self.voiceProviders = reply
-                self.providerError = reply.modelChangeProblem(asked: modelID, on: id)
                 session.voiceProviderSelected(reply.provider)
-                if self.providerError == nil { Haptics.tap() }
+                Haptics.tap()
             } catch where Self.isSuperseded(error) || self.generation != gen {
                 return
             } catch let error as DaemonError {
@@ -204,11 +204,18 @@ final class SettingsModel {
             guard generation == gen else { return }
             brainModels = loaded
             brainError = nil
+            orchestratorOff = nil
         } catch where Self.isSuperseded(error) || generation != gen {
             return
+        } catch let off as OrchestratorOff {
+            brainModels = nil
+            brainError = nil
+            orchestratorOff = off
         } catch let error as DaemonError {
+            orchestratorOff = nil
             brainError = error.message
         } catch {
+            orchestratorOff = nil
             brainError = error.localizedDescription
         }
     }

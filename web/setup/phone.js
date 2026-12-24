@@ -1,5 +1,13 @@
 // Pure helpers of the setup page's phone step (no DOM): `make test-web`.
 
+// phoneSaved is the message after phone access was saved on or off: '' once
+// the daemon is back (back) and its /api/setup/state phone says so.
+export function phoneSaved(enable, back, phone) {
+  if (!back) return 'Saved, but sheepdog has not come back yet. Check: sheepdog status';
+  if (!!(phone && phone.enabled) === enable) return '';
+  return 'Phone access is still ' + (enable ? 'off' : 'on') + ': your choice was saved, but a SHEEPDOG_WEB_BIND set where sheepdog is started wins over it. Remove it there (your shell or a service file), then run: sheepdog restart';
+}
+
 // shellSwitch is the "Shell from your phone" switch's view of
 // /api/setup/state phone: shown only once phone access is on, checked
 // when web.shell is on, and the line under it. One switch per computer,
@@ -9,9 +17,7 @@ export function shellSwitch(phone) {
   return {
     show: !!p.enabled,
     checked: !!p.shell,
-    note: p.shell
-      ? 'On: your paired phones can open a shell and send attachments here.'
-      : 'Off: no shell and no attachments from your phones. Agent windows still work.',
+    note: 'Also lets it send attachments.',
   };
 }
 
@@ -22,25 +28,30 @@ export function shellSaved(r) {
   return r.shell ? 'Saved. Your phones can open a shell.' : 'Saved. The phone shell is off.';
 }
 
-// tsnetSwitch is the "Use a Tailscale certificate for browsers" switch
-// (web.tailscale_https): shown once phone access is on and Tailscale is
-// on this computer, off by default. The note says the cost first: the
-// machine name goes into the public certificate logs.
+// wayOf is the way a phone's browser comes in: the one picked while this
+// computer has it (ways: "via" of GET /api/pair), else the first, the daemon's own choice.
+export function wayOf(picked, ways) {
+  return ways.includes(picked) ? picked : ways[0] || '';
+}
+
+// tsnetSwitch is the Tailscale certificate switch (web.tailscale_https):
+// shown while this computer has Tailscale or it is on, off by default. The
+// note says the cost: the machine name goes into the public certificate logs.
 export function tsnetSwitch(phone) {
   const p = phone || {};
-  let note = 'Browsers on other computers open sheepdog with no warning. Tailscale\'s certificates are public: this computer\'s name and your tailnet\'s name get logged in public certificate logs. The app does not need it.';
+  let note = 'Tailscale gives this computer a real certificate. This computer\'s and your tailnet\'s names become public.';
   if (p.tailscale_https) {
     note = p.tailscale_name
       ? 'On: browsers open https://' + p.tailscale_name + ' without a warning. This name is in the public certificate logs.'
       : 'On, but there is no certificate yet' + (p.tailscale_error ? ': ' + p.tailscale_error : '.');
   }
-  return { show: !!p.enabled && !!p.tailscale, checked: !!p.tailscale_https, note };
+  return { show: !!(p.enabled && (p.tailscale || p.tailscale_https)), checked: !!p.tailscale_https, title: p.tailscale_name ? 'No warning with Tailscale' : 'Get rid of the warning with Tailscale', note };
 }
 
 // tsnetSaved is the message after the switch was saved (r is the
 // POST /api/setup/tailscale_https answer).
-export function tsnetSaved(r) {
-  if (!r || r.error) return 'Not turned on: ' + ((r && r.error) || 'no answer');
+export function tsnetSaved(r, on = true) {
+  if (!r || r.error) return 'Not turned ' + (on ? 'on' : 'off') + ': ' + ((r && r.error) || 'no answer');
   return r.tailscale_https ? 'Saved. Browsers can open https://' + r.name + '.' : 'Saved. Browsers use the computer\'s own certificate again.';
 }
 
@@ -61,13 +72,6 @@ export function deviceKind(d) {
     case 'browser': return 'Browser';
   }
   return 'Device';
-}
-
-// devicesSectionState reports whether the setup page's Devices section and its
-// empty-state hint should be shown for phoneEnabled and paired device count.
-export function devicesSectionState(phoneEnabled, count) {
-  const n = count || 0;
-  return { show: !!(phoneEnabled || n > 0), showEmpty: !!(phoneEnabled && n === 0) };
 }
 
 // lastSeen says when and how a device last came in: "Wi-Fi · 5 min ago",

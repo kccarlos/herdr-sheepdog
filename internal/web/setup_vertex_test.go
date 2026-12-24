@@ -126,13 +126,13 @@ func TestSetupVertexSaves(t *testing.T) {
 	if _, err := os.Stat(f.sd.ConfigPath); !os.IsNotExist(err) {
 		t.Fatal("a failed check wrote the config")
 	}
-	code, body = f.post(t, "/api/setup/keys", `{"voice":"vertex","orchestrator":"vertex","vertex":{"key":" `+vertexKey+` ","project":"good-proj","location":"us-central1","model":"gemini-3.8-flash"}}`)
+	code, body = f.post(t, "/api/setup/keys", `{"voice":"vertex","orchestrator":"vertex","vertex":{"key":" `+vertexKey+` ","project":"good-proj","location":"us-central1","model":"gemini-4-hydrogen"}}`)
 	if code != 200 || !strings.Contains(body, `"restarting": true`) || strings.Contains(body, vertexKey) {
 		t.Fatalf("save: %d %s", code, body)
 	}
 	f.waitRestart(t)
 	env, _ := onboard.ReadEnvFile(f.env)
-	want := map[string]string{"VERTEX_API_KEY": vertexKey, "SHEEPDOG_VOICE_PROVIDER": "gemini", "SHEEPDOG_GEMINI_BACKEND": "vertex", "SHEEPDOG_BRAIN_PROVIDER": "vertex", "SHEEPDOG_BRAIN_MODEL": "gemini-3.8-flash", "OTHER": "kept"}
+	want := map[string]string{"VERTEX_API_KEY": vertexKey, "SHEEPDOG_VOICE_PROVIDER": "gemini", "SHEEPDOG_GEMINI_BACKEND": "vertex", "SHEEPDOG_BRAIN_PROVIDER": "vertex", "SHEEPDOG_BRAIN_MODEL": "gemini-4-hydrogen", "OTHER": "kept"}
 	for k, v := range want {
 		if env[k] != v {
 			t.Errorf("env %s wrong (has %v)", k, keysOf(env))
@@ -160,7 +160,7 @@ func TestSetupVertexSaves(t *testing.T) {
 	}
 
 	// Back to AI Studio for the voice: the backend follows.
-	f.sd.Config.Gemini.APIKeys = []string{goodKey}
+	f.sd.Config.Gemini.APIKey = goodKey
 	code, body = f.post(t, "/api/setup/keys", `{"voice":"gemini","orchestrator":"gemini"}`)
 	if code != 200 {
 		t.Fatalf("back: %d %s", code, body)
@@ -203,7 +203,7 @@ func TestSetupVertexSavedKeyOnlyForItsProject(t *testing.T) {
 	if _, ok := env["VERTEX_API_KEY"]; ok {
 		t.Error("the kept key was written again")
 	}
-	if env["SHEEPDOG_BRAIN_MODEL"] != "gemini-3.5-flash" || env["SHEEPDOG_VOICE_PROVIDER"] != "openai" {
+	if _, pinned := env["SHEEPDOG_BRAIN_MODEL"]; pinned || env["SHEEPDOG_VOICE_PROVIDER"] != "openai" {
 		t.Errorf("env %v", keysOf(env))
 	}
 	if _, ok := env["SHEEPDOG_GEMINI_BACKEND"]; ok {

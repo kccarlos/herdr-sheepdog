@@ -155,6 +155,32 @@ class RerunBundleTests(unittest.TestCase):
         self.assertEqual((outcome, timed_out), ("failed", True))
 
 
+class StopsTests(unittest.TestCase):
+    # Catches a run whose only failures are a timeout and a runner crash going without an error
+    # that names them (CI run 50796239227 shard 3: its failing-tests list named neither), and an
+    # error for a timed-out test that passed on its second try. The node shapes are that run's.
+    def test_a_timeout_and_a_runner_crash_are_named(self):
+        crash = {"nodeType": "Test Suite", "name": "System Failures", "children": [
+            {"nodeType": "Test Case", "name": "SheepdogUITests-Runner (25522) encountered an error", "result": "Failed",
+             "children": [{"nodeType": "Failure Message", "name": "Early unexpected exit, operation never finished bootstrapping"}]}]}
+        def case(name, result):
+            return {"nodeType": "Test Case", "name": name + "()", "nodeIdentifier": "SpacesDemoUITests/%s()" % name,
+                    "result": result, "children": [
+                        {"nodeType": "Failure Message", "name": "Test exceeded execution time allowance of 3 minutes"}]}
+        doc = {"testNodes": [{"nodeType": "UI test bundle", "name": "SheepdogUITests", "children": [
+            crash, {"nodeType": "Test Suite", "name": "SpacesDemoUITests",
+                    "children": [case("testRun", "Failed"), case("testPassedLater", "Passed")]}]}]}
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "tests.tests.json")
+            with open(p, "w") as f:
+                json.dump(doc, f)
+            errors = tr.stops(tr.load_bundles([p]), [p])
+        self.assertEqual(errors, [
+            "::error title=Test timed out::SheepdogUITests/SpacesDemoUITests/testRun was stopped at its time allowance: it hung",
+            "::error title=Test runner crashed::SheepdogUITests-Runner (25522) encountered an error: "
+            "Early unexpected exit, operation never finished bootstrapping"])
+
+
 class GoTests(unittest.TestCase):
     # Catches subtests counted as tests, a lost marker, and a log that drops a
     # failure's detail, a build error, a non-JSON line or the output of a test
@@ -181,7 +207,13 @@ class LintTests(unittest.TestCase):
     # clock's func sleep, and a trailing marker that leaks to the next line.
     def test_waits(self):
         hits = tr.lint([os.path.join(DATA, "lint")])
-        self.assertEqual([(k, n) for k, _, n, _ in hits], [("sleep", 3), ("yield", 9), ("sleep", 11)])
+        self.assertEqual([(k, n) for k, p, n, _ in hits if p.endswith("WaitsTests.swift")], [("sleep", 3), ("yield", 9), ("sleep", 11)])
+
+    # Catches a wait on an element's label or value that comes back, its predicate on
+    # the line or in a let above, and a hit for exists == false, a comment or waitForText.
+    def test_element_text(self):
+        hits = tr.lint([os.path.join(DATA, "lint")])
+        self.assertEqual([(k, n) for k, p, n, _ in hits if p.endswith("ElementTextUITests.swift")], [("element text", 3), ("element text", 5)])
 
 
 class PollTests(unittest.TestCase):

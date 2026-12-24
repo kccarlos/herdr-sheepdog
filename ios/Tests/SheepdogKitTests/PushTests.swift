@@ -34,6 +34,30 @@ final class PushTests: XCTestCase {
         XCTAssertEqual(String(decoding: request.httpBody ?? Data(), as: UTF8.self), #"{"device":"iPhone","environment":"sandbox","token":"abcd"}"#)
     }
 
+    func testBannerRequestsMatchTheDaemonContract() async throws {
+        let client = StubProtocol.client()
+        StubProtocol.handler = { _ in (200, Data(#"{"ok":true}"#.utf8)) }
+        try await client.registerLiveActivity(token: "ab", environment: .sandbox)
+        try await client.registerLiveActivity(token: "ab", environment: .sandbox, waitingOnly: true)
+        try await client.allowBannerStart(token: "cd", environment: .production)
+        try await client.forbidBannerStart()
+        let sent = StubProtocol.seen.map { "\($0.httpMethod ?? "") \($0.url?.path ?? "") \(String(decoding: $0.httpBody ?? Data(), as: UTF8.self))" }
+        XCTAssertEqual(sent, [
+            #"POST /api/push/activity {"environment":"sandbox","token":"ab"}"#,
+            #"POST /api/push/activity {"environment":"sandbox","token":"ab","waiting_only":true}"#,
+            #"POST /api/push/activity-start {"environment":"production","token":"cd"}"#,
+            "DELETE /api/push/activity-start ",
+        ])
+        // A refusal is not taken for a yes.
+        StubProtocol.handler = { _ in (503, Data()) }
+        for refused in [{ try await client.allowBannerStart(token: "cd", environment: .production) }, { try await client.registerLiveActivity(token: "ab", environment: .sandbox) }] {
+            do {
+                try await refused()
+                XCTFail("a daemon that did not take the token counts as told")
+            } catch {}
+        }
+    }
+
     func testRegisterAnswersTrueOnOkAndFalseWithoutAPushService() async throws {
         let client = StubProtocol.client()
         StubProtocol.handler = { _ in (200, Data(#"{"ok":true}"#.utf8)) }
@@ -73,12 +97,9 @@ final class PushTests: XCTestCase {
         StubProtocol.handler = { _ in (200, Data(#"{"enabled":false,"reason":"push.apns not configured","devices":1}"#.utf8)) }
         let status = try await client.pushStatus()
         XCTAssertEqual(status, PushStatus(enabled: false, reason: "push.apns not configured", devices: 1))
-        XCTAssertEqual(status?.summary, "Off — push.apns not configured")
+        XCTAssertEqual(status.summary, "Off — push.apns not configured")
         XCTAssertEqual(PushStatus(enabled: true, devices: 2).summary, "On · 2 devices")
         XCTAssertEqual(PushStatus(enabled: true, devices: 1).summary, "On · 1 device")
-        StubProtocol.handler = { _ in (404, Data()) }
-        let missing = try await client.pushStatus()
-        XCTAssertNil(missing, "an older daemon has no route")
     }
 
     func testStatusModeDecidesWhetherItCanSend() async throws {
@@ -86,14 +107,14 @@ final class PushTests: XCTestCase {
         StubProtocol.handler = { _ in (200, Data(#"{"enabled":true,"devices":1,"mode":"relay"}"#.utf8)) }
         let relay = try await client.pushStatus()
         XCTAssertEqual(relay, PushStatus(enabled: true, devices: 1, mode: .relay))
-        XCTAssertEqual(relay?.canSend, true)
-        XCTAssertEqual(relay?.summary, "On · shared relay · 1 device")
+        XCTAssertEqual(relay.canSend, true)
+        XCTAssertEqual(relay.summary, "On · shared relay · 1 device")
         XCTAssertEqual(PushStatus(enabled: true, devices: 2, mode: .apns).summary, "On · your push key · 2 devices")
         XCTAssertFalse(PushStatus(enabled: true, mode: .off).canSend)
         StubProtocol.handler = { _ in (200, Data(#"{"enabled":true,"devices":1,"mode":"carrier-pigeon"}"#.utf8)) }
         let unknown = try await client.pushStatus()
-        XCTAssertNil(unknown?.mode, "an unknown mode decodes as none")
-        XCTAssertEqual(unknown?.canSend, true)
+        XCTAssertNil(unknown.mode, "an unknown mode decodes as none")
+        XCTAssertEqual(unknown.canSend, true)
     }
 
     func testRegisterAnswerCarriesTheContentKey() async throws {
@@ -103,7 +124,7 @@ final class PushTests: XCTestCase {
         XCTAssertEqual(answer, PushRegistrationAnswer(contentKey: "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=", encryption: "aes-256-gcm"))
         StubProtocol.handler = { _ in (200, Data(#"{"ok":true}"#.utf8)) }
         let old = try await client.registerPushDevice(PushRegistration(token: "ab", environment: .production))
-        XCTAssertEqual(old, PushRegistrationAnswer(), "a daemon from before the relay answers no key")
+        XCTAssertEqual(old, PushRegistrationAnswer(), "a daemon that answers no key")
         StubProtocol.handler = { _ in (503, Data()) }
         let none = try await client.registerPushDevice(PushRegistration(token: "ab", environment: .production))
         XCTAssertNil(none)

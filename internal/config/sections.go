@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 
+	"github.com/kccarlos/herdr-sheepdog/internal/cli"
 	"github.com/kccarlos/herdr-sheepdog/internal/hc"
 )
 
@@ -111,7 +112,7 @@ type CLI struct {
 }
 
 // Log configures the daemon's runtime log, <data_dir>/logs/sheepdog.log
-// (docs/config.md "What sheepdog stores"). Secrets are always redacted.
+// (docs/data.md "What sheepdog stores"). Secrets are always redacted.
 type Log struct {
 	// Level is debug, info (default), warn or error: which events are
 	// mirrored into the runtime log as text lines (logging.EventMirror).
@@ -210,57 +211,21 @@ type State struct {
 	FullFsync bool `toml:"full_fsync"`
 }
 
-// defaultCLI mirrors the argv templates verified in
-// dev/reference/vendors/cli-query-tools.md §3. {question}, {cwd}, {model} and {reasoning}
-// are substituted by internal/cli; no shell is invoked.
+// defaultCLI takes the argv templates from internal/cli, which also
+// substitutes {question}, {cwd}, {model} and {reasoning}; no shell is invoked.
 func defaultCLI() CLI {
+	d := cli.DefaultTemplates()
 	return CLI{
-		Prefer:    "auto",
-		CodexBin:  "codex",
-		ClaudeBin: "claude",
-		CodexCmd: []string{
-			"codex", "exec",
-			"--sandbox", "read-only",
-			"--skip-git-repo-check",
-			"--color", "never",
-			"-c", "model_reasoning_effort={reasoning}",
-			"-C", "{cwd}",
-			"--json",
-			"{question}",
-		},
-		ClaudeCmd: []string{
-			"claude", "-p", "{question}",
-			"--model", "{model}",
-			"--tools", "Read,Grep,Glob,WebSearch",
-			"--allowedTools", "Read,Grep,Glob,WebSearch",
-			"--strict-mcp-config",
-			"--permission-mode", "dontAsk",
-			"--permission-prompts", "none",
-			"--output-format", "json",
-			"--max-budget-usd", "0.50",
-		},
-		CodexResumeCmd: []string{
-			"codex", "exec", "resume", "{session}", "{question}",
-			"-c", "sandbox_mode=read-only",
-			"-c", "model_reasoning_effort={reasoning}",
-			"--skip-git-repo-check",
-			"--json",
-		},
-		ClaudeResumeCmd: []string{
-			"claude", "-p", "{question}",
-			"--resume", "{session}",
-			"--model", "{model}",
-			"--tools", "Read,Grep,Glob,WebSearch",
-			"--allowedTools", "Read,Grep,Glob,WebSearch",
-			"--strict-mcp-config",
-			"--permission-mode", "dontAsk",
-			"--permission-prompts", "none",
-			"--output-format", "json",
-			"--max-budget-usd", "0.50",
-		},
-		ClaudeModel:    "claude-haiku-4-5-20251001",
-		CodexReasoning: "low",
-		TimeoutS:       60,
-		MaxOutputKB:    16,
+		Prefer:          "auto",
+		CodexBin:        "codex",
+		ClaudeBin:       "claude",
+		CodexCmd:        d.CodexCmd,
+		ClaudeCmd:       d.ClaudeCmd,
+		CodexResumeCmd:  d.CodexResumeCmd,
+		ClaudeResumeCmd: d.ClaudeResumeCmd,
+		ClaudeModel:     "claude-haiku-4-5-20251001",
+		CodexReasoning:  "low",
+		TimeoutS:        60,
+		MaxOutputKB:     16,
 	}
 }

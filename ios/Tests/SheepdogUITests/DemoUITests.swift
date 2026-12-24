@@ -4,7 +4,7 @@ import XCTest
 /// network. From the first-run screen, "Try the demo" shows the scripted
 /// agents; codex-payments' approval can be answered; a suggested question gets an
 /// answer; Leave returns to the setup.
-final class DemoUITests: XCTestCase {
+final class DemoUITests: UITestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
         addUIInterruptionMonitor(withDescription: "permissions") { alert in
@@ -56,74 +56,6 @@ final class DemoUITests: XCTestCase {
     private func shot(_ name: String) {
         guard let dir = ProcessInfo.processInfo.environment["SHEEPDOG_DEMO_SHOTS"] else { return }
         try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: dir).appendingPathComponent(name + ".png"))
-    }
-
-    /// The voice session's controls are in the capsule's menu, and ⋯ holds
-    /// only places (UI reach pass, item C). Catches Stop or New
-    /// conversation missing from the capsule (the only place left for
-    /// them), the old ⋯ items coming back, and Stop staying after End.
-    /// The silent demo starts its voice session by itself.
-    func testVoiceControlsAreInTheCapsuleMenuNotInMore() throws {
-        // On iPad, ⋯ is in the sidebar, which sits beside the detail in landscape.
-        // Local runs only: CI runs this class on an iPhone.
-        if UIDevice.current.userInterfaceIdiom == .pad {
-            XCUIDevice.shared.orientation = .landscapeLeft
-            addTeardownBlock { XCUIDevice.shared.orientation = .portrait }
-        }
-        let app = XCUIApplication()
-        app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogDemoSilent", "-sheepdogDemoPaused", "-sheepdogOpenDemo"]
-        app.launch()
-        XCTAssertTrue(app.descendants(matching: .any)["demo.header"].waitForExistence(timeout: 15))
-
-        // The capsule while the session runs: New conversation, Stop, End.
-        openMenu(app, "voice.menu", until: "voice.stop")
-        XCTAssertTrue(app.buttons["voice.newConversation"].exists)
-        XCTAssertTrue(app.buttons["controls.end"].exists)
-        XCTAssertEqual(app.buttons.matching(identifier: "voice.start").count, 0)
-        shot("capsule-menu-running")
-        dismissMenu(app, item: "voice.stop")
-
-        // After End: New conversation stays, Start replaces Stop and End.
-        tapMenuItem(app, menu: "voice.menu", item: "controls.end")
-        openMenu(app, "voice.menu", until: "voice.start")
-        XCTAssertTrue(app.buttons["voice.newConversation"].exists)
-        XCTAssertEqual(app.buttons.matching(identifier: "voice.stop").count, 0, "no Stop once the session has ended")
-        shot("capsule-menu-ended")
-        dismissMenu(app, item: "voice.start")
-
-        // ⋯: Spaces and Settings. Absence counts only once the menu is open.
-        openMenu(app, "toolbar.more", until: "toolbar.settings")
-        XCTAssertTrue(app.buttons["toolbar.spaces"].exists)
-        for gone in ["toolbar.newConversation", "toolbar.stop", "toolbar.end"] {
-            XCTAssertEqual(app.buttons.matching(identifier: gone).count, 0, "\(gone) left ⋯")
-        }
-        shot("more-menu")
-    }
-
-    /// Closes an open menu with a tap beside it, until `item` is gone: at
-    /// the left edge on iPhone (as `closeMenu`), at the right edge on iPad,
-    /// where the left edge is the sidebar and a tap there can open an
-    /// agent (no capsule there).
-    private func dismissMenu(_ app: XCUIApplication, item: String) {
-        let gone = NSPredicate(format: "exists == false")
-        let x: CGFloat = UIDevice.current.userInterfaceIdiom == .pad ? 0.97 : 0.03
-        for _ in 0 ..< 4 {
-            app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.45)).tap()
-            let wait = XCTNSPredicateExpectation(predicate: gone, object: app.buttons[item])
-            if XCTWaiter().wait(for: [wait], timeout: 2) == .completed { return }
-        }
-        XCTFail("\(item)'s menu stayed open")
-    }
-
-    /// Opens the visible copy of a menu until `item` shows; a tap can be
-    /// lost while something still animates.
-    private func openMenu(_ app: XCUIApplication, _ menu: String, until item: String) {
-        for _ in 0 ..< 4 {
-            tapVisible(app.buttons, menu)
-            if app.buttons[item].waitForExistence(timeout: 3) { return }
-            closeMenu(app)
-        }
-        XCTFail("no \(item) in \(menu)")
     }
 
     func testTryTheDemoFromTheFirstRun() throws {

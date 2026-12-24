@@ -7,7 +7,7 @@ variables override the file, and the environment always wins.
 
 Keys for AI services live in `~/.config/sheepdog/.env`, the file
 `sheepdog setup` and `sheepdog init` write (mode 0600). It holds
-`KEY=VALUE` lines such as `GEMINI_API_KEY` (or the pool `GEMINI_API_KEY_1`…`GEMINI_API_KEY_9`),
+`KEY=VALUE` lines such as `GEMINI_API_KEY`,
 `VERTEX_API_KEY`, `VERTEX_PROJECT`, `VERTEX_LOCATION`, `DEEPSEEK_API_KEY`,
 `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, and the key each
 `[[brain.openai_compat]]` entry names (`OPENROUTER_API_KEY`,
@@ -49,7 +49,7 @@ in the file. They have no `SHEEPDOG_*` override.
 
 | Key | Env override | Default | Meaning |
 |---|---|---|---|
-| `herdr.backend` | `SHEEPDOG_HERDR_BACKEND` | `auto` | Which herdr the agents run in: `herdr` means [herdr-tui](https://github.com/herdrdev/herdr), `hc` means herdr-core, and `auto` takes whichever answers (`herdr` when both do). `sheepdog setup` asks only when both are running, and never changes a choice you set. Settings in the iPhone app and the Sheepdog.app menu bar change it too. `sheepdog status` shows the one in use. On herdr-core some things are not available yet: renaming or closing a space, worktrees and renaming an agent. |
+| `herdr.backend` | `SHEEPDOG_HERDR_BACKEND` | `auto` | Which herdr the agents run in: `herdr` means [herdr-tui](https://github.com/herdrdev/herdr), `hc` means herdr-core, and `auto` takes whichever answers (`herdr` when both do). `sheepdog setup` asks only when both are running, and never changes a choice you set. Settings in the iPhone app and the Sheepdog.app menu bar change it too. `sheepdog status` shows the one in use. On herdr-core some things are not available yet: renaming or closing a space, running a command in it, worktrees and renaming an agent. |
 | `herdr.socket` | `SHEEPDOG_HERDR_SOCKET` | `~/.config/herdr/herdr.sock` | Path of the herdr-tui unix domain socket (`--herdr=socket`, the default; ignored under `--herdr=mock`). |
 | `herdr.bin` | `SHEEPDOG_HERDR_BIN` | *(empty)* | The herdr-tui binary the daemon runs for the iPhone app's live agent windows (`herdr terminal session control`, one child process per open window, pointed at `herdr.socket`). Empty finds `herdr` on `PATH`, then `~/.local/bin/herdr`. The live window needs herdr-tui 0.9.2 or newer; with an older herdr-tui the app shows the read-only screen instead. |
 | `herdr.hc_socket` | `SHEEPDOG_HC_SOCKET` | hc's own: `$HC_SOCKET`, else `<session>.sock` in `$XDG_RUNTIME_DIR/herdr-core/`, else `~/.local/state/herdr-core/<session>/<session>.sock` (`HC_SESSION`, default `default`) | Path of herdr-core's socket, for `herdr.backend = "hc"` or `auto`. |
@@ -67,22 +67,24 @@ The Gemini Live voice session.
 
 | Key | Env override | Default | Meaning |
 |---|---|---|---|
-| `gemini.api_keys` | `GEMINI_API_KEY`, `GEMINI_API_KEY_1`…`GEMINI_API_KEY_9` | `[]` | The Gemini Live key pool; the voice session binds one key per connection and rotates to the next on a rate-limit error. Normally left out of the TOML file and set via the environment (or `--env-file`) so keys never sit in a checked-in file; any env key found replaces the whole pool from the file. |
+| `gemini.api_key` | `GEMINI_API_KEY` | `""` | The Google AI Studio key, for the voice and the `gemini` orchestrator. Normally left out of the TOML file and set via the environment (or `--env-file`) so the key never sits in a checked-in file. Older versions switched between several keys (`GEMINI_API_KEY_1`…`GEMINI_API_KEY_9`, `gemini.api_keys`). Those still load, but only one key is used: `GEMINI_API_KEY`, else the first numbered one, else the first in the file. `sheepdog doctor` says when others are left over. |
 | `gemini.model` | `SHEEPDOG_GEMINI_MODEL` | `gemini-live-1` | The Live API model name. A voice model picked while the daemon runs is kept in the state file's `session.voice_models`, separately for AI Studio, Vertex AI and GPT-Live, and wins over this and `voice.openai.model` on restart; saving the voice on the setup page forgets that backend's pick. |
 | `gemini.voice` | `SHEEPDOG_GEMINI_VOICE` | `Puck` | The prebuilt voice name. The setup page's voice picker writes the model and the voice to the env file ([docs/models.md](models.md#choosing-the-voice-on-the-setup-page)). |
 | `gemini.stall_after_s` | `SHEEPDOG_GEMINI_STALL_AFTER_S` | `10` | Seconds an utterance may go without any model response (tool call or audio) before `voice.stalled` is logged and the pages show "stalled". The second stall on one connection (or the second idle push that outwaits the 30 s turn timeout) recycles the connection: a reconnect with the still-valid resumption handle (`voice.recycle`), keeping the conversation. |
 | `gemini.start_sensitivity` | `SHEEPDOG_GEMINI_START_SENSITIVITY` | `low` | Live's automatic activity detection, start of speech: `low`, `high` or `default` (the server's own). `low` needs clearer speech before a turn starts, so room noise is not transcribed as words ("fishing", "Discord" were heard from noise at the default). |
 | `gemini.end_sensitivity` | `SHEEPDOG_GEMINI_END_SENSITIVITY` | `default` | End of speech: `low` (waits longer before closing the turn), `high` (closes sooner) or `default`. |
 | `gemini.briefing_channel` | `SHEEPDOG_GEMINI_BRIEFING_CHANNEL` | `function_response` | How the daemon's and the orchestrator's words reach the Live model: `function_response` (a function response to a call the model never made, named `briefing`, labelled with who it comes from, the time and how it relates to earlier briefings) or `user_turn` (the older marked user-role client turn). |
-| `gemini.backend` | `SHEEPDOG_GEMINI_BACKEND` | `aistudio` | Where the Gemini Live connection goes: `aistudio` (Google AI Studio, the `gemini.api_keys` pool) or `vertex` (Vertex AI, `[gemini.vertex]`). Only the connection differs: session, pushes, re-seed, tools and playback are the same. The `/debug` voice picker labels the backend ("Gemini Live (Vertex)") and `voice.connect` carries `backend`. The orchestrator uses the AI Studio pool as provider `gemini`; with `[gemini.vertex]` key and project set it can also run on Vertex as provider `vertex`, whatever this says (`[brain]`). |
+| `gemini.backend` | `SHEEPDOG_GEMINI_BACKEND` | `aistudio` | Where the Gemini Live connection goes: `aistudio` (Google AI Studio, `gemini.api_key`) or `vertex` (Vertex AI, `[gemini.vertex]`). Only the connection differs: session, pushes, re-seed, tools and playback are the same. The `/debug` voice picker labels the backend ("Gemini Live (Vertex)") and `voice.connect` carries `backend`. The orchestrator uses the AI Studio key as provider `gemini`; with `[gemini.vertex]` key and project set it can also run on Vertex as provider `vertex`, whatever this says (`[brain]`). |
 
 ### `[gemini.vertex]`
 
-Gemini Live on Vertex AI, used when `gemini.backend = "vertex"`. One key,
-no pool: a rate limit (429 / `RESOURCE_EXHAUSTED`) logs
+Gemini Live on Vertex AI, used when `gemini.backend = "vertex"`. A
+rate limit (429 / `RESOURCE_EXHAUSTED`) logs
 `voice.rate_limited`, waits (the server's retry delay, else 30 s) and
-retries the same key, never a hot retry. `gemini.model` stays the bare
-id (`gemini-3.8-live`).
+retries the same key, never a hot retry. `gemini.model` stays a bare
+model id. Without it Vertex AI uses `gemini-live-1`, as AI Studio does;
+only `gemini-3.8-live` has been checked on Vertex AI: if the voice does
+not connect, set `gemini.model = "gemini-3.8-live"`.
 
 The same key and project also back the orchestrator's `vertex`
 provider ("Gemini (Vertex)" in the `/debug` picker), whatever
@@ -98,7 +100,7 @@ same adapter as `gemini` (bare model ids such as `gemini-3.8-flash`;
 thought signatures replayed with the model's tool calls), one key: a 429
 logs `brain.rate_limited {provider: "vertex"}` and fails that call, no
 retry. Vertex's model listing refuses an API key, so the picker shows a
-fixed list: `gemini-3.8-flash`, `gemini-3.5-flash`,
+fixed list: `gemini-3.8-flash`, `gemini-4-hydrogen`, `gemini-3.5-flash`,
 `gemini-3.5-flash-lite`. Paid per token on the project's billing account.
 
 | Key | Env override | Default | Meaning |
@@ -107,7 +109,7 @@ fixed list: `gemini-3.8-flash`, `gemini-3.5-flash`,
 | `gemini.vertex.project` | `VERTEX_PROJECT` | `""` | The Google Cloud project id. |
 | `gemini.vertex.location` | `VERTEX_LOCATION` | `us-central1` | The Vertex AI location. `gemini-3.8-live` is served from `us-central1` and the `us` multi-region, not from `global` (the setup is refused with close 1008 "Publisher model … was not found"). |
 
-The setup page's "Google Cloud (Vertex AI)" block writes `project` and
+The setup page's "Google Cloud (Vertex AI, now called Gemini platform)" block writes `project` and
 `location` here and the key to the env file as `VERTEX_API_KEY`; it removes
 `VERTEX_PROJECT` and `VERTEX_LOCATION` from the env file, which would
 otherwise override them (a variable exported in the shell that starts the
@@ -122,6 +124,7 @@ The voice you talk to.
 | Key | Env override | Default | Meaning |
 |---|---|---|---|
 | `voice.name` | `SHEEPDOG_VOICE_NAME` | `Sheepdog` | What the voice calls itself. Substituted into `prompts/assistant.md` (and `prompts/assistant-gptlive.md`) as `{name}`, so it is the name the voice model introduces itself by and answers to; the aliases of the agents it herds are separate (`[aliases]`). |
+| `voice.enabled` | `SHEEPDOG_VOICE_ENABLED` | `true` | `false` is "No voice for now" in setup: no voice and no voice key needed; you answer with a click. Saved keys and models stay, and an orchestrator that has its key stays on. |
 | `voice.provider` | `SHEEPDOG_VOICE_PROVIDER` | `gemini` | The voice model the daemon starts on: `gemini` (Gemini Live, `[gemini]`; an idle session costs nothing) or `openai` (GPT-Live, `[voice.openai]`; **billed $0.05 per minute of open session**, so it opens only for speech or a push and closes when idle). A voice picked while the daemon runs (in the iPhone app, the Mac panel or `/debug`) is kept in the state file's `session.voice_provider` and wins over this on restart. `serve --voice=gemini` / `--voice=openai` force it for one run. |
 
 ### `[voice.openai]`
@@ -183,7 +186,7 @@ finishes on the pair it started with.
 
 | Key | Env override | Default | Meaning |
 |---|---|---|---|
-| `deepseek.api_key` | `DEEPSEEK_API_KEY` | `""` | The DeepSeek API key (Bearer). Like `GEMINI_API_KEY`, normally left out of the TOML file and set via the environment or `--env-file`; an empty env value does not clear a file value. Never logged: `config show` prints `set`/`unset`. Without it the provider is listed in the picker as unavailable ("no DEEPSEEK_API_KEY") and `brain.provider = "deepseek"` leaves the orchestrator off. One key, no pool: a 429 fails the turn (`brain.rate_limited`, then the daemon's own sentence), it is not retried. |
+| `deepseek.api_key` | `DEEPSEEK_API_KEY` | `""` | The DeepSeek API key (Bearer). Like `GEMINI_API_KEY`, normally left out of the TOML file and set via the environment or `--env-file`; an empty env value does not clear a file value. Never logged: `config show` prints `set`/`unset`. Without it the provider is listed in the picker as unavailable ("no DEEPSEEK_API_KEY") and `brain.provider = "deepseek"` leaves the orchestrator off. A 429 fails the turn (`brain.rate_limited`, then the daemon's own sentence), it is not retried. |
 | `deepseek.base_url` | `SHEEPDOG_DEEPSEEK_BASE_URL` | `https://api.deepseek.com` | API root; `/chat/completions` and `/models` are appended. |
 | `deepseek.thinking` | `SHEEPDOG_DEEPSEEK_THINKING` | `true` | DeepSeek's thinking mode for user turns (`"thinking": {"type": "enabled"}`); `false` sends `disabled`. Event turns and compaction summaries are always sent `disabled` (above). On, the orchestrator replays the current turn's `reasoning_content` as described above. |
 | `deepseek.reasoning_effort` | `SHEEPDOG_DEEPSEEK_REASONING_EFFORT` | `low` | `low`, `high` or `max`; sent only with thinking on (so never on an event turn). `low` and `high` measured the same latency on screen questions, so the cheaper one is the default; `max` is untested. |
@@ -195,7 +198,7 @@ API (official Go SDK), **paid per token** (docs/models.md). With a key,
 `anthropic` is offered in the `/debug` model picker whatever
 `brain.provider` says, and `sheepdog brain-test --provider anthropic`
 runs a turn on it. `brain.provider = "anthropic"` without `brain.model`
-starts on `claude-opus-5-5`. The voice session never uses it.
+starts on `claude-sonnet-5-6`. The voice session never uses it.
 
 **Thinking is always on** on the current models, so effort is the only
 control: `anthropic.effort` on user turns, `anthropic.event_effort` on
@@ -215,8 +218,8 @@ their text and tool calls.
 **Refusals.** With `anthropic.fallbacks` on (the default), a request the
 safety classifiers decline is re-served inside the same call by the
 model Anthropic recommends for the category (`fallbacks: "default"`,
-beta `server-side-fallback-2026-07-01`; for Opus 5.5, Opus 5, Sonnet 5.5
-and Fable 5.1). A request still refused fails the turn (`refused
+beta `server-side-fallback-2026-07-01`; for Sonnet 5.6 and 5.5, Opus 5.6,
+5.5 and 5, and Fable 5.1). A request still refused fails the turn (`refused
 (category …)` on `brain.step`) and the daemon answers for itself.
 
 The SDK client reads nothing from the environment besides what the
@@ -228,8 +231,8 @@ fails the call and the orchestrator's failover decides.
 |---|---|---|---|
 | `anthropic.api_key` | `ANTHROPIC_API_KEY` | `""` | The Anthropic API key (`x-api-key`). Normally left out of the TOML file and set via the environment or `--env-file`; an empty env value does not clear a file value. Never logged: `config show` prints `set`/`unset`. Without it the provider is listed in the picker as unavailable ("no ANTHROPIC_API_KEY") and `brain.provider = "anthropic"` leaves the orchestrator off. A 401 or 402 marks the provider down (`brain.provider_down`) and the user is told which key to fix or to top up. |
 | `anthropic.base_url` | `SHEEPDOG_ANTHROPIC_BASE_URL` | `https://api.anthropic.com` | API root. A proxy here that rejects the beta headers is retried once without them. |
-| `anthropic.effort` | `SHEEPDOG_ANTHROPIC_EFFORT` | `medium` | `output_config.effort` on user turns: `low`, `medium`, `high`, `xhigh` or `max`. `medium` is Opus 5.5's own default. |
-| `anthropic.event_effort` | `SHEEPDOG_ANTHROPIC_EVENT_EFFORT` | `low` | The same on event turns and the compaction summary, which have the shortest budgets (`brain.announce_turn_timeout_s`). Measured at `low`: 4.8 s median, 7.2 s p90 against the 6 s budget. |
+| `anthropic.effort` | `SHEEPDOG_ANTHROPIC_EFFORT` | `medium` | `output_config.effort` on user turns: `low`, `medium`, `high`, `xhigh` or `max`. `medium` is Sonnet 5.6's own default. |
+| `anthropic.event_effort` | `SHEEPDOG_ANTHROPIC_EVENT_EFFORT` | `low` | The same on event turns and the compaction summary, which have the shortest budgets (`brain.announce_turn_timeout_s`). Measured at `low` with Opus 5.5 (not yet with Sonnet 5.6): 4.8 s median, 7.2 s p90 against the 6 s budget. |
 | `anthropic.fallbacks` | `SHEEPDOG_ANTHROPIC_FALLBACKS` | `true` | Server-side refusal fallbacks (above). `false` sends none: a refusal fails the turn. |
 
 ## `[web]`
@@ -243,11 +246,11 @@ device (docs/remote-access.md).
 |---|---|---|---|
 | `web.bind` | `SHEEPDOG_WEB_BIND` | `127.0.0.1` | The listen address. `127.0.0.1` (or `localhost`, `::1`) is loopback: reachable only from this machine. Any other address — a LAN IP, a Tailscale IP, or `0.0.0.0` for every interface — lets paired devices in: off this machine the daemon answers TLS only, with its own certificate, and every request needs a paired device's session. With a non-loopback bind, `daemon.start`'s `urls` and the startup banner list every non-loopback IPv4 address of the host, so you can read the LAN URL off the log instead of guessing which interface it is. A single LAN or Tailscale IP also gets a loopback listener on the same port, so `sheepdog status`, `open`, `pair` and the setup page keep working on this machine. |
 | `web.port` | `SHEEPDOG_WEB_PORT` | `7777` | TCP port (`serve --port N` overrides it for one run, including the logged `web.port` and the `SHEEPDOG_WEB_PORT` passed to factory runs). `0` with an empty config picks a free port (used by tests). |
-| `web.dev` | *(flag only: `serve --dev`)* | `false` | Turns on developer-only routes: `/testdata/<name>.wav` serves the audio fixtures so `/voice?src=file` can use one as a fake microphone. |
+| `web.dev` | *(flag only: `serve --dev`)* | `false` | Turns on developer-only routes: `/testdata/<name>.wav` serves the audio fixtures so `/voice?dev=1&src=file` can use one as a fake microphone. |
 | `web.dev_testdata_dir` | *(TOML only)* | `testdata/audio` (relative to the working directory) | Where `/testdata/` serves from when `web.dev` is on and this is empty. |
 | `web.shell` | `SHEEPDOG_WEB_SHELL` | `true` | Lets paired devices open the iPhone app's plain shell and send attachments, on every network. One switch per computer: the setup page's **Shell from your phone** writes it to the env file and applies it at once, with no restart. Off, the shell target of `/term` answers `refused:shell_off`, attachments and wrap-up commands answer `403`; agent windows, git changes and the read-only file browser stay available. See [docs/remote-access.md](remote-access.md#the-phone-shell). |
 | `web.files` | `SHEEPDOG_WEB_FILES` | `true` | The phone's read-only file browser. When `false`, the file routes refuse and the phone shows no Files entries; Changes stays. |
-| `web.advertise` | `SHEEPDOG_WEB_ADVERTISE` (comma-separated) | `[]` | More `host:port` addresses for the pairing code, listed after the daemon's own Tailscale and LAN addresses: a router's port forward, whose address the daemon cannot see (for example `["100.101.1.1:7777"]`). A host without a port gets `7777`. Subnet routing needs nothing. See [docs/remote-access.md](remote-access.md#through-a-router). |
+| `web.advertise` | `SHEEPDOG_WEB_ADVERTISE` (comma-separated) | `[]` | More `host:port` addresses for the pairing code, listed after the daemon's own Tailscale and LAN addresses: a router's port forward, whose address the daemon cannot see (for example `["100.101.1.1:7777"]`). The app tries them all; a phone's browser opens one only when the computer has no Wi-Fi (or Tailscale) address of its own, and a Tailscale address or `*.ts.net` name counts as Tailscale. A host without a port gets `7777`. Subnet routing needs nothing. See [docs/remote-access.md](remote-access.md#through-a-router). |
 | `web.tailscale_https` | `SHEEPDOG_WEB_TAILSCALE_HTTPS` | `false` | Serve a real certificate for this computer's Tailscale name (`<machine>.<tailnet>.ts.net`, from `tailscale cert`) to browsers that open that name, so `/voice` opens in a browser without a certificate warning. **Off by default: turning it on logs the machine name publicly** in the certificate transparency logs. The pairing code's browser link then uses the name; the app keeps using the addresses and the daemon's own pinned key. Needs Tailscale on this computer with HTTPS certificates enabled for the tailnet. Set by the setup page's switch. See [docs/remote-access.md](remote-access.md#a-real-certificate-for-browsers). |
 
 ## `[cli]`
@@ -261,10 +264,10 @@ cannot answer from a screen alone (its `run_cli` tool).
 | `cli.prefer` | `SHEEPDOG_CLI_PREFER` | `auto` | Picks the backend: `codex`, `claude`, or `auto` (codex if detected on `PATH`, else claude, else the orchestrator simply has no `run_cli` tool). |
 | `cli.codex_bin` | `SHEEPDOG_CLI_CODEX_BIN` | `codex` | Looked up on `PATH`, or an absolute path; also becomes `argv[0]` of `cli.codex_cmd`. |
 | `cli.claude_bin` | `SHEEPDOG_CLI_CLAUDE_BIN` | `claude` | Same, for the claude backend and `cli.claude_cmd`. |
-| `cli.codex_cmd` | *(TOML only)* | see `internal/config/sections.go`'s `defaultCLI` | Argv template for the codex invocation; `{question}`, `{cwd}`, `{model}`, `{reasoning}` are substituted. No shell is invoked. It asks for `--json`, so the sub-agent's thread id is captured and an investigation's follow-up can resume it. |
-| `cli.claude_cmd` | *(TOML only)* | see `internal/config/sections.go`'s `defaultCLI` | Same, for claude; its `session_id` comes from the JSON result. |
-| `cli.codex_resume_cmd` | *(TOML only)* | see `internal/config/sections.go`'s `defaultCLI` | Argv template of a follow-up in an existing codex session (`codex exec resume`): `{session}` is substituted as well. `resume` has no `--sandbox`, `-C` or `--color` of its own, so the sandbox is set with `-c sandbox_mode=read-only` and the directory by the child's cwd. |
-| `cli.claude_resume_cmd` | *(TOML only)* | see `internal/config/sections.go`'s `defaultCLI` | Same, for claude (`claude -p --resume {session}`), with the same read-only flags as `cli.claude_cmd`. |
+| `cli.codex_cmd` | *(TOML only)* | see `internal/cli/cli.go`'s default templates | Argv template for the codex invocation; `{question}`, `{cwd}`, `{model}`, `{reasoning}` are substituted. No shell is invoked. It asks for `--json`, so the sub-agent's thread id is captured and an investigation's follow-up can resume it. |
+| `cli.claude_cmd` | *(TOML only)* | see `internal/cli/cli.go`'s default templates | Same, for claude; its `session_id` comes from the JSON result. |
+| `cli.codex_resume_cmd` | *(TOML only)* | see `internal/cli/cli.go`'s default templates | Argv template of a follow-up in an existing codex session (`codex exec resume`): `{session}` is substituted as well. `resume` has no `--sandbox`, `-C` or `--color` of its own, so the sandbox is set with `-c sandbox_mode=read-only` and the directory by the child's cwd. |
+| `cli.claude_resume_cmd` | *(TOML only)* | see `internal/cli/cli.go`'s default templates | Same, for claude (`claude -p --resume {session}`), with the same read-only flags as `cli.claude_cmd`. |
 | `cli.claude_model` | `SHEEPDOG_CLI_CLAUDE_MODEL` | `claude-haiku-4-5-20251001` | Fills `{model}` in `cli.claude_cmd`. |
 | `cli.codex_reasoning` | `SHEEPDOG_CLI_CODEX_REASONING` | `low` | Fills `{reasoning}` in `cli.codex_cmd`. |
 | `cli.timeout_s` | `SHEEPDOG_CLI_TIMEOUT_S` | `60` | Bounds one invocation of the orchestrator's `run_cli` lookup; the process group is killed on expiry. It does **not** bound a background investigation, which has `brain.investigate_max_s` instead. |
@@ -297,7 +300,7 @@ tool call and no speech from the voice for 4 s is relayed by the daemon.
 
 The orchestrator: the model that reads your agents' screens, answers
 your questions about them and sends them your instructions. It runs on
-Gemini (the key pool), DeepSeek (`[deepseek]`), Anthropic (`[anthropic]`),
+Gemini (`[gemini]`), DeepSeek (`[deepseek]`), Anthropic (`[anthropic]`),
 Gemini on Vertex AI (`[gemini.vertex]`) or any OpenAI-compatible endpoint
 (`[[brain.openai_compat]]`, below). It keeps one transcript per daemon run
 at `<data_dir>/brain/<run-id>.jsonl`. When it errors or runs out of time,
@@ -314,8 +317,8 @@ key.
 | Key | Env override | Default | Meaning |
 |---|---|---|---|
 | `brain.enabled` | `SHEEPDOG_BRAIN_ENABLED` | `true` | Route the user's words (`to_supervisor`) and the workers' events through the orchestrator (`serve --brain` overrides). |
-| `brain.provider` | `SHEEPDOG_BRAIN_PROVIDER` | `gemini` | The provider the orchestrator starts on: `gemini` (the key pool), `deepseek` (`[deepseek]`), `anthropic` (`[anthropic]`; `claude-opus-5-5` when `brain.model` is not set), `vertex` (Gemini on Vertex AI with the `[gemini.vertex]` key and project) or the `name` of a `[[brain.openai_compat]]` entry. Set `brain.model` to a model of this provider; an OpenAI-compatible entry with no `brain.model` uses its own `model`. A choice made at runtime wins over this on restart. |
-| `brain.model` | `SHEEPDOG_BRAIN_MODEL` | `gemini-3.5-flash` | The function-calling model the orchestrator starts on, a model of `brain.provider`. The initial value only: a model picked at runtime (`/debug`, `PUT /api/brain/model`) is kept in the state file's `session.brain_model` and wins over this on restart. |
+| `brain.provider` | `SHEEPDOG_BRAIN_PROVIDER` | `gemini` | The provider the orchestrator starts on: `gemini` (`[gemini]`), `deepseek` (`[deepseek]`), `anthropic` (`[anthropic]`), `vertex` (Gemini on Vertex AI with the `[gemini.vertex]` key and project) or the `name` of a `[[brain.openai_compat]]` entry. Set `brain.model` to a model of this provider; an OpenAI-compatible entry with no `brain.model` uses its own `model`. A choice made at runtime wins over this on restart. |
+| `brain.model` | `SHEEPDOG_BRAIN_MODEL` | the provider's: `gemini-helium`, `claude-sonnet-5-6`, `deepseek-flash` or, on Vertex, `gemini-3.8-flash` | The function-calling model the orchestrator starts on, a model of `brain.provider`. Leave it out to follow sheepdog's default for that provider, which can change with an update. The initial value only: a model picked at runtime (`/debug`, `PUT /api/brain/model`) is kept in the state file's `session.brain_model` and wins over this on restart. |
 | `brain.max_steps` | `SHEEPDOG_BRAIN_MAX_STEPS` | `6` | Model calls one turn may make (each tool round is one); beyond it the turn falls back. |
 | `brain.utterance_timeout_s` | `SHEEPDOG_BRAIN_UTTERANCE_TIMEOUT_S` | `25` | Wall-clock budget of one utterance turn — the orchestrator's turn over the user's relayed words, which may be a question or an instruction — and of an investigation's delivery turn, tool rounds included. When less than `brain.step_reserve_s` of it remains after a tool round (or at the last step) the next model call is answer-only (tools disabled, "time is up") and may run up to `brain.final_grace_s` past the budget; only then does the daemon answer for itself. 25 s since the 2026-10-03 eval campaign (at 12 s, 45 of 130 Vertex runs had a turn time out); `brain.reply_wait_s` (30 s) is above this budget, so the answer is the `to_supervisor` call's own result and a longer budget only delays the slowest answers. |
 | `brain.window_tokens` | `SHEEPDOG_BRAIN_WINDOW_TOKENS` | `12000` | Context window target in estimated tokens; above it the oldest half of the window is compacted into one summary message (`brain.compaction`, capped at 600 tokens). A trigger, not a hard cap: the turn that crosses it runs on the full window and compaction follows it. |
@@ -368,6 +371,20 @@ model = "openai/gpt-oss-120b"
 | `base_url` | required | The API root, `http(s)://…`; `/chat/completions` and `/models` are appended (a trailing `/` is ignored). |
 | `api_key_env` | `<NAME>_API_KEY` (`-` as `_`) | The environment variable (or `--env-file` entry) holding the key. The key itself never goes in the TOML file. Not needed when `base_url` is a loopback address (`localhost`, `127.0.0.1`, `::1`): the provider is registered without a key and sends no `Authorization` header. |
 | `model` | required | The model the provider runs by default: the initial `brain.model` when `brain.provider` names this entry and `brain.model` is not set, and the model a failover to this provider uses. |
+
+**OpenRouter.** It has its own entry on the setup page, and
+`sheepdog keys set openrouter` checks and saves the key.
+
+- Until the account has bought credits, a key works only for models ending in
+  `:free` (OpenRouter limits how many free requests a day, and a free
+  provider may keep what you send). The key check warns about this, and the
+  setup page then fills in `nvidia/nemotron-3-ultra-550b-a55b:free`.
+- With bought credit the preset starts on `deepseek/deepseek-v4.1-flash`: the model family
+  sheepdog uses on DeepSeek itself, cheap and able to call tools. It is not
+  measured through OpenRouter. Any model that calls tools can be picked.
+- A provider key of your own, added at OpenRouter (BYOK), is used only for a
+  model that provider serves there, under your OpenRouter privacy settings.
+  It did not work for us without bought credit.
 
 **Entries the setup page writes.** Picking the OpenRouter, OpenAI, Ollama or
 LM Studio preset in `sheepdog setup` creates the entry named after it, or
@@ -456,7 +473,7 @@ effect on the next pass ([factory.md](factory.md#how-the-factory-stays-safe)).
 | `plan_review_rounds` | `1` | 0–1 | Plan review rounds run before newly submitted tasks start (J16, N10). `0` disables plan review and marks nothing; `1` (the default) marks tasks added by `plan apply` or `plan amend` as `unreviewed` and holds them at N10 until the plan review is accepted (failing open as `unavailable` when no plan reviewer can run). |
 | `retro_after_rounds_with_majors` | `2` | 2–4 | Consecutive reviewer rounds with `majors > 0` (once round `retro_from_round` is reached) before the ladder treats the task as non-converging (routes to a retro round when `retros_per_task` allows, else opens a `review` recap at L12). |
 | `retro_from_round` | `3` | 2–6 | Earliest reviewer round at which the `retro_after_rounds_with_majors` streak triggers non-convergence (routes to a retro round when `retros_per_task` allows, else opens a `review` recap at L12). |
-| `checks_grace_minutes` | `5` | 1–60 | Minutes to wait for CI checks to appear on a new head commit (and after a workflow dispatch) before dispatching or waking the coordinator. |
+| `checks_grace_minutes` | `5` | 1–60 | Minutes to wait for CI checks to appear on a new head commit (and after a workflow dispatch) before dispatching or waking the coordinator. Also how long a merge GitHub accepted may leave the PR open before the coordinator is woken. |
 | `ci_stalled_minutes` | `90` | 10–600 | Minutes CI checks may stay pending on a head commit before N36 raises the `ci_stalled` alert and wakes the coordinator once for that head. |
 | `main_red_minutes` | `60` | 5–600 | Minutes the base branch's newest finished push run may stay red before the engine tells the oldest N38-held task's worker once per red spell to merge the base and say ready, and wakes the coordinator. |
 | `ci_fails_per_hour` | `3` | 1–10 | Distinct commits of a task with a failing CI check run in the last hour (and since the last recap decision) before the task stops at a `ci` recap (N13). |
@@ -494,44 +511,7 @@ effect on the next pass ([factory.md](factory.md#how-the-factory-stays-safe)).
 
 ## What sheepdog stores
 
-Everything is under two directories (and `data_dir` moves the second).
-Nothing is sent anywhere except to the model providers you configured.
-
-| Path | What it holds | Kept |
-|---|---|---|
-| `~/.config/sheepdog/config.toml` | Your settings (mode 0600). | Until you delete it (`sheepdog uninstall` asks). |
-| `~/.config/sheepdog/.env` | Your API keys (mode 0600). | Until you delete it. |
-| `~/.config/sheepdog/prompts/` | Your prompt overrides, if you made any (`prompts.dir`). | Until you delete it. |
-| `~/.local/share/sheepdog/events/YYYY-MM-DD.jsonl` | The event log: every event of the daemon, including **transcripts of what you said**, the voice's and the orchestrator's answers, and agent screen excerpts. | `events.retention_days` (14 days). `sheepdog data clear --events` deletes it now. |
-| `~/.local/share/sheepdog/brain/<run>.jsonl`, `<run>.requests.jsonl` | The orchestrator's transcripts and the requests it sent to its model, one pair per daemon run: they include what you said. | `events.retention_days`, counted from the run's start and its last write. Deleted with the event log. |
-| `~/.local/share/sheepdog/cards.jsonl` | Cards the orchestrator showed on your screen (`show` tool): markdown notes, agent cards, terminal excerpts and approval prompt snapshots (mode 0600, capped at the newest 500 cards). | `events.retention_days`. Deleted with the event log (`sheepdog data clear --events`). |
-| `~/.local/share/sheepdog/notes.jsonl` | The notes the orchestrator wrote down about your agents (its `note` tool). | Until you delete it. |
-| `~/.local/share/sheepdog/state.json` | The agent table, aliases, pending questions and your runtime settings (`state.path`). | Overwritten as it changes. |
-| `~/.local/share/sheepdog/agent_marks.json` | With the original herdr, which has no labels: for each terminal, how many turns it finished, the last one you looked at, and whether you pinned it (mode 0600). herdr-core keeps these in terminal labels instead. No text from your sessions. | Each terminal's entry is removed when the terminal closes. |
-| `~/.local/share/sheepdog/space_mutes.json` | Which spaces you muted notifications for, by folder path, when, until when and from where (mode 0600). No text from your sessions. | A mute is removed when it ends, when you turn it off, or at start when its folder no longer exists. |
-| `~/.local/share/sheepdog/wrapups.json` | Wrap-up commands you saved per project folder from the iPhone app: label, shell command and folder path (mode 0600). | Until you delete a command in the app or run `sheepdog data clear --all`. |
-| `~/.local/share/sheepdog/attachments/<pane>/` | Photos and files you attached from the iPhone app for an agent (mode 0600). | 7 days. |
-| `~/.local/share/sheepdog/push_devices.json` | The phones registered for notifications: device tokens, relay tokens and each phone's notification content key. | Until a phone unregisters. |
-| `~/.local/share/sheepdog/logs/sheepdog.log` | The runtime log (`[log]`), secrets redacted. | Rotated at `log.max_size_mb`, `log.max_files` old files. |
-| `~/.local/share/sheepdog/logs/stdio.log` | What a background daemon printed outside its log: an error before the log opened, or a crash. Normally empty. | Until `sheepdog data clear --all`. |
-| `~/.local/share/sheepdog/env-file.json` | The path of the env file the last daemon loaded its keys from, and whether it had them. A path only, no value. | Until you delete it. |
-| `~/.local/share/sheepdog/tls/` | This computer's id for the apps (`daemon_id`, 16 random bytes), its TLS key and self-signed certificate (`key.pem`, `cert.pem`; during a renewal also `next_key.pem`, `next_cert.pem`), and when `web.tailscale_https = true` the cached Tailscale certificate and key (`tsnet.crt`, `tsnet.key`). Directory 0700, files 0600. No personal data. | Until you delete it; Reset pairing replaces the self-signed key and certificate. |
-| `~/.local/share/sheepdog/devices.json` | The paired phones and browsers: a name, a kind, each one's public key, when it paired and was last seen, and whether it was revoked (mode 0600). No secret: the private keys stay on the devices. | Until you delete it. |
-| `~/.local/share/sheepdog/sheepdog.pid` | The running daemon's pid, URL and version (empty when it is stopped). | While it runs. |
-| `~/.local/share/sheepdog/update-check.json`, `update-notice.json`, `update-restart.json` | The last answer of the daily update check, when a command last printed the update notice, and the last automatic restart after an upgrade. No personal data. | Until you delete them. |
-| `~/.local/share/sheepdog/factory/projects/<id>/state.json`, `log.jsonl` | For each project started with `sheepdog factory start`: the project record, settings, tasks and commits (`state.json`), and the pass log (`log.jsonl`), both mode 0600. `state.json` also keeps a hash of each run's random token, which tells the daemon which run a report comes from ([factory.md](factory.md#how-the-factory-stays-safe)). | Until `sheepdog data clear --all` or you delete it. |
-| `~/.local/share/sheepdog/factory/projects/<id>/worktrees/<task>-<attempt>/` | Git worktrees created from the fresh remote base for each factory task attempt (`task/<id>-<slug>`), where workers edit and commit. | Until task cleanup removes a clean worktree, `sheepdog data clear --all`, or you delete it. |
-| `~/.local/share/sheepdog/factory/projects/<id>/briefs/<task>.md` | Task brief and outcomes markdown written for a worker handoff (mode 0600), passed by path so resumed/handoff runs read the full specification. | Until `sheepdog data clear --all` or you delete it. |
-| `~/.local/share/sheepdog/factory/projects/<id>/reports/<task>-r<n>.md` | Findings and notes read from each accepted review round's terminal report (mode 0600), passed to the worker as a file path when changes are needed. | Until `sheepdog data clear --all` or you delete it. |
-| `~/.local/share/sheepdog/factory/proofs.json` | Verified owner `AnswerProof` records minted for paired-device taps and live voice answers to gated factory asks (`proof_id`, `ask_id`, `option`, `input_kind`, `device_id`, `answered_at`; mode 0600, never spoken words). | 24 hours (pruned on the next mint/check), or until `sheepdog data clear --all`. |
-| `~/.local/share/sheepdog/factory/pool-cooldowns.json` | Per-candidate quota cooldown reset timestamps recorded when a factory run hits a provider usage limit (mode 0600). | Pruned once expired, or until `sheepdog data clear --all`. |
-| `~/.local/share/sheepdog/factory/codex-home/` | Shared `CODEX_HOME` directory for factory Codex runs: sheepdog creates only a symlink to your `~/.codex/auth.json` (`$CODEX_HOME` if set) so Codex reads none of your global `AGENTS.md`, config or skills, while Codex writes its own session and log files there (inspected by the sweep and `sheepdog factory doctor`). | Until you delete it or run `sheepdog data clear --all`. |
-| `<repo>/.git/config` (`sheepdog.projectId`) | The project id written to local git config by `sheepdog factory start`, so renaming or moving the checkout keeps the same project. | Until you unset `sheepdog.projectId` in the repo. |
-| `<git-dir>/sheepdog-proofs/<head>-<n>.log` | Command output logs written in the worktree's git directory (`git rev-parse --absolute-git-dir`, e.g. `<repo>/.git/worktrees/<wt>/sheepdog-proofs/`) when `sheepdog factory report ready` runs `--proof` commands (mode 0600). | Until the worktree's git directory is pruned or deleted. |
-
-`sheepdog data clear --events` deletes the event log, `--all` everything
-under `data_dir`; both ask first. `sheepdog uninstall` removes the
-service and asks before deleting either directory.
+The list is on its own page: [What sheepdog stores](data.md).
 
 ## `[push]`
 
@@ -542,6 +522,17 @@ them up are in [phone.md](phone.md#notifications).
 |---|---|---|---|
 | `push.mode` | `SHEEPDOG_PUSH_MODE` | unset: `apns` when all four `[push.apns]` keys are set, else `relay` | How notifications reach Apple. `relay`: through sheepdog's shared relay (or your own, `push.relay.url`); the daemon needs no Apple key, and the content is end-to-end encrypted with a key only the phone has, so the relay sees only the device token, the timing, the size and the kind. `apns`: straight to Apple with your own key (`[push.apns]`), for an app you build yourself. `off`: no notifications (phones can still register). |
 | `push.relay.url` | `SHEEPDOG_PUSH_RELAY_URL` | sheepdog's shared relay | The relay's base URL, for `push.mode = "relay"`. Point it at your own deployment of `relay/` (relay/README.md) to self-host. |
+
+## `[assistants]`
+
+Add Sheepdog to your AI personal assistant, such as Claude Duet. It can check on your herdr
+agents, and [hand over the ideas](commands.md#hand-over-a-plan) you work out together. Sheepdog
+gets your agents to build them, once you press Start. Nothing connects until you do it on the
+setup page: [assistants.md](assistants.md).
+
+| Key | Env override | Default | Meaning |
+|---|---|---|---|
+| `assistants.gateway_url` | `SHEEPDOG_ASSISTANTS_GATEWAY_URL` | `https://gateway.sheepdog.top`, sheepdog's shared gateway | `https://` and the host name of the gateway your computer dials out to. It dials only while a sign-in is open or an AI personal assistant is connected. `""` turns AI personal assistants off: nothing dials, but the list of yours stays, and the same address later brings them back. Without this line it is the shared gateway: if you once turned yours off by removing the line, you now get the shared one, and `""` turns it off. You can also [run your own](gateway.md). Another address ends the connections here, but the old gateway is not told: remove Sheepdog in the AI personal assistant too. `sheepdog doctor` checks that the gateway answers and that the key and the list can be read. Restart the daemon after a change. |
 
 ## `[push.apns]`
 

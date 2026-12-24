@@ -113,8 +113,6 @@ public struct AgentScreenModel: Equatable, Sendable {
     public private(set) var revision = 0
     /// The last read failed; the view shows `error` inline.
     public private(set) var error: String?
-    /// The daemon predates the route (a plain 404).
-    public private(set) var unsupported = false
     /// An input is in flight.
     public private(set) var sending = false
     /// The last input's failure, shown under the input field.
@@ -132,7 +130,7 @@ public struct AgentScreenModel: Equatable, Sendable {
 
     /// The controls work only while the window is live: a frame arrived and
     /// the last read did not fail.
-    public var canOperate: Bool { screen != nil && error == nil && !unsupported && !sending }
+    public var canOperate: Bool { screen != nil && error == nil && !sending }
 
     /// Applies a read. Returns true when what the view shows changed.
     @discardableResult
@@ -176,14 +174,6 @@ public struct AgentScreenModel: Equatable, Sendable {
     public mutating func fail(message: String) {
         error = message
     }
-
-    /// Records that the daemon has no agent windows (a plain 404).
-    public mutating func markUnsupported() {
-        unsupported = true
-        error = AgentScreenModel.unsupportedMessage
-    }
-
-    public static let unsupportedMessage = "This daemon doesn't have agent windows yet. Update sheepdog on your computer."
 
     public mutating func beginSend() {
         sending = true
@@ -241,24 +231,14 @@ public enum AgentScreenEvent: Equatable, Sendable {
 /// and socket events and sends what it returns.
 ///
 /// The window streams only once the first `screen` frame for it arrived
-/// after a subscribe on the current connection; until then — an older
-/// daemon without the `screen` feature, a legacy or missing connection, a
-/// subscribe that never got out — `AgentScreenView` polls
-/// `GET /api/agents/{pane}/screen` as before.
+/// after a subscribe on the current connection; until then (no connection,
+/// a subscribe that never got out) `AgentScreenView` polls
+/// `GET /api/agents/{pane}/screen`.
 public struct AgentScreenStream: Equatable, Sendable {
-    /// The `bot-ready` feature that says the daemon streams windows.
-    public static let feature = "screen"
-    /// The feature that says it can stream them in colour.
-    public static let ansiFeature = "screen-ansi"
-
     /// The window on screen, if any.
     public private(set) var paneID: String?
-    /// The lines it asks for.
-    public private(set) var lines = AgentScreenModel.lines
-    /// The connection is up and its daemon listed `screen`.
+    /// The connection is up: its `bot-ready` came.
     public private(set) var available = false
-    /// Its daemon also listed `screen-ansi`: subscribe in colour.
-    public private(set) var ansi = false
     /// The pane subscribed on this connection, and whether a frame for it
     /// arrived since.
     public private(set) var subscribed: String?
@@ -272,9 +252,8 @@ public struct AgentScreenStream: Equatable, Sendable {
     }
 
     /// A window opened (or is still open): the subscribe to send, if any.
-    public mutating func open(paneID: String, lines: Int = AgentScreenModel.lines) -> WSMessage? {
+    public mutating func open(paneID: String) -> WSMessage? {
         self.paneID = paneID
-        self.lines = lines
         return subscribeIfNeeded()
     }
 
@@ -290,18 +269,10 @@ public struct AgentScreenStream: Equatable, Sendable {
         return available ? .screenUnsubscribe : nil
     }
 
-    /// The handshake moved: a `bot-ready` listing `screen` makes the
-    /// stream available (and subscribes the open window); anything else
-    /// means poll.
+    /// The handshake moved: `bot-ready` makes the stream available (and
+    /// subscribes the open window); anything else means poll.
     public mutating func handshake(_ state: ProtocolHandshake.State) -> WSMessage? {
-        let nowAvailable: Bool
-        if case let .ready(_, _, features) = state {
-            nowAvailable = features.contains(AgentScreenStream.feature)
-            ansi = features.contains(AgentScreenStream.ansiFeature)
-        } else {
-            nowAvailable = false
-            ansi = false
-        }
+        let nowAvailable = if case .ready = state { true } else { false }
         if !nowAvailable || !available {
             // A new connection (or none): nothing is subscribed on it yet.
             subscribed = nil
@@ -345,7 +316,7 @@ public struct AgentScreenStream: Equatable, Sendable {
         guard available, let paneID, subscribed != paneID else { return nil }
         subscribed = paneID
         confirmed = false
-        return .screenSubscribe(paneID: paneID, lines: ansi ? nil : lines, ansi: ansi ? true : nil)
+        return .screenSubscribe(paneID: paneID, ansi: true)
     }
 }
 
@@ -361,11 +332,9 @@ extension DaemonClient {
     }
 
     /// `GET /api/agents/{pane_id}/screen?lines=&hash=&ansi=1` — the agent's
-    /// current window, in colour when the daemon can (`ansi: true` in the
-    /// reply; an older daemon ignores `ansi=1`). `nil` when the daemon
-    /// predates the route (a plain 404); a pane the daemon does not track
-    /// is `.rejected(404, "no such agent")`.
-    public func agentScreen(paneID: String, lines: Int = AgentScreenModel.lines, hash: String? = nil, ansi: Bool = true) async throws -> AgentScreen? {
+    /// current window, in colour. A pane the daemon does not track is
+    /// `.rejected(404, "no such agent")`.
+    public func agentScreen(paneID: String, lines: Int = AgentScreenModel.lines, hash: String? = nil, ansi: Bool = true) async throws -> AgentScreen {
         var query = [URLQueryItem(name: "lines", value: String(lines))]
         if ansi { query.append(URLQueryItem(name: "ansi", value: "1")) }
         if let hash, !hash.isEmpty { query.append(URLQueryItem(name: "hash", value: hash)) }
@@ -390,16 +359,11 @@ extension DaemonClient {
     private func postAgentInput(paneID: String, body: Data) async throws -> AgentInputReply {
         let request = try request(encodedPath: DaemonClient.agentPath(paneID: paneID, suffix: "input"), method: "POST", body: body)
         let (data, response) = try await perform(request)
-        guard let reply = try decodeAgentReply(AgentInputReply.self, data: data, response: response, what: "the input reply") else {
-            throw DaemonError.rejected(status: 404, message: AgentScreenModel.unsupportedMessage)
-        }
-        return reply
+        return try decodeAgentReply(AgentInputReply.self, data: data, response: response, what: "the input reply")
     }
 
-    /// 2xx decodes; a 404 with the daemon's `{"error"}` is a refusal (no
-    /// such agent), a 404 without one is an older daemon (`nil`); 401 is the
-    /// token; anything else carries the daemon's words.
-    func decodeAgentReply<T: Decodable>(_ type: T.Type, data: Data, response: URLResponse, what: String) throws -> T? {
+    /// 2xx decodes; 401 is the token; anything else carries the daemon's words.
+    func decodeAgentReply<T: Decodable>(_ type: T.Type, data: Data, response: URLResponse, what: String) throws -> T {
         guard let http = response as? HTTPURLResponse else { throw DaemonError.malformed("no HTTP response") }
         let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
         switch http.statusCode {
@@ -411,9 +375,6 @@ extension DaemonClient {
             }
         case 401:
             throw DaemonError.unauthorized(endpoint: endpoint.display)
-        case 404:
-            guard let message = object?["error"] as? String else { return nil }
-            throw DaemonError.rejected(status: 404, message: message)
         default:
             throw DaemonError.rejected(status: http.statusCode, message: (object?["error"] as? String) ?? "")
         }

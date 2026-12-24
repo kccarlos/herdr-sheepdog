@@ -4,7 +4,7 @@ import XCTest
 /// (`--brain=fake --herdr=mock --voice=off`): an injected worker question
 /// answered from its agent card, and a typed utterance answered by the
 /// daemon's text router. Not in CI.
-final class FlockTypingUITests: XCTestCase {
+final class FlockTypingUITests: UITestCase {
     private let daemon = "http://\(Fixture.host)"
 
     override func setUpWithError() throws {
@@ -34,9 +34,8 @@ final class FlockTypingUITests: XCTestCase {
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogAddress", Fixture.host]
         app.launch()
 
-        // Connect, then a worker asks.
-        tapWhenReady(app.buttons["controls.orb"], "the orb")
-        app.tap()
+        // A worker asks. The fixture daemon has no voice, so there is
+        // nothing to connect.
         _ = try postJSON("\(daemon)/api/inject/blocked", [
             "pane_id": "p-flock", "alias": "deploy", "kind": "codex", "screen": Self.codexApproval,
         ])

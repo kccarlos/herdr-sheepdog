@@ -82,16 +82,17 @@ extension VoiceSocket: VoiceChannel {}
 /// `openSession` does: a daemon that is not there is told plainly here, not
 /// as a failed WebSocket upgrade.
 protocol DaemonProbing {
-    func probe() async throws
+    /// Whether the daemon answers, and whether it has no voice at all.
+    func probe() async throws -> Bool
 }
 
 struct DaemonProbe: DaemonProbing {
     let locator: DaemonLocating
 
-    func probe() async throws {
+    func probe() async throws -> Bool {
         let client = DaemonClient(endpoint: locator.endpoint)
         defer { client.invalidate() }
-        _ = try await client.state()
+        return try await client.state().voice.isOff
     }
 }
 

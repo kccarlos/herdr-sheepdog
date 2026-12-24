@@ -154,8 +154,8 @@ test('answering from an unenrolled browser shows how to pair and never auto-fetc
   );
 
   // Pairing on demand with a short code stores a non-extractable WebCrypto key and allows answering.
-  const paired = await flow.pairWithCode('ABCD-EFGH');
-  assert.equal(paired.ok, true);
+  const paired = await flow.pairWithCode('https://192.168.1.20:7777/voice#pair=1&d=DAEMON_TEST_1&e=ABCD-EFGH&n=x');
+  assert.equal(paired.ok, true, 'a pasted pairing link works like its code');
   const rec = store.m.get('DAEMON_TEST_1');
   assert.ok(rec && rec.deviceId === 'dev-browser-1');
   assert.equal(rec.key.extractable, false, 'browser key must be non-extractable');
@@ -341,6 +341,7 @@ class MiniElement {
     });
   }
   get children() { return this._nodes.filter((n) => n.nodeType === 1); }
+  append(...all) { for (const n of all) { n.parentElement = this; this._nodes.push(n); } } // no appendChild: app.js then draws whole
   get id() { return this._attrs.get('id') || ''; }
   set id(v) { this.setAttribute('id', v); }
   get className() { return this._attrs.get('class') || ''; }
@@ -1028,6 +1029,12 @@ test('the /factory page shows no card for a worker decision ask meant for the co
     assert.match(asksEl.innerHTML, /No open asks right now\./);
     assert.doesNotMatch(asksEl.innerHTML, /\b1 open\b/);
   });
+});
+
+test('a card a worker opened names the worker and its task', () => {
+  const ask = { id: 'ask-w', kind: 'release', gated: true, task: 'T3', question: 'Tag it?', options: ['Yes', 'No'], recommend: 'No' };
+  assert.match(renderAskCardsHTML([{ ...ask, asked_by: 'worker' }], {}), /<code>T3<\/code><span>the worker asks<\/span>/);
+  assert.doesNotMatch(renderAskCardsHTML([{ ...ask, asked_by: 'coordinator' }], {}), /the worker asks/);
 });
 
 test('override ask card renders its multi-line command with each PR, short H, checks and unreported work, escaped', async (t) => {

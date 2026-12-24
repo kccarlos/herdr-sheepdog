@@ -22,12 +22,16 @@ enum LiveActivitySamples {
     /// The same push when the widget cannot open the rows: counts only.
     static let awayCounts = LiveActivityContent(phase: .away, waiting: 2, working: 3, done: 1)
 
+    /// A banner the daemon started: no voice session, no buttons.
+    static let waiting = LiveActivityContent.waitingBanner(agents: [Agent(paneID: "w1:p1", alias: "auth-fix", state: .blocked, lastBlock: .init(question: authFix.question))], questions: [])
+
     static func named(_ name: String) -> LiveActivityContent {
         switch name {
         case "several": return several
         case "many": return many
         case "quiet": return quiet
         case "away": return away
+        case "waiting": return waiting
         case "away-counts": return awayCounts
         default: return one
         }
@@ -42,7 +46,7 @@ enum LiveActivitySamples {
     }
 }
 
-/// `-sheepdogLiveActivityGallery [one|several|many|quiet|away|away-counts|stale]`: the
+/// `-sheepdogLiveActivityGallery [one|several|many|quiet|away|away-counts|waiting|stale]`: the
 /// Live Activity's lock-screen banner, the widget's own view, drawn on a
 /// stand-in lock screen for screenshots (a simulator cannot be locked
 /// from a script).

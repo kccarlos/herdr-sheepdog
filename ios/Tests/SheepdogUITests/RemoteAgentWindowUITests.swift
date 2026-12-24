@@ -4,7 +4,7 @@ import XCTest
 /// voice session or changing the current computer. Uses the two fixture daemons
 /// when running (`Fixture.host` and `Fixture.pairHost`) and falls back to two
 /// `StubDaemon` instances otherwise.
-final class RemoteAgentWindowUITests: XCTestCase {
+final class RemoteAgentWindowUITests: UITestCase {
     private let pane = "p-remote-shared"
     private var usingFixtures = false
     private var workStub: StubDaemon?
@@ -85,8 +85,7 @@ final class RemoteAgentWindowUITests: XCTestCase {
 
         let terminal = app.descendants(matching: .any)["agentScreen.terminal"]
         XCTAssertTrue(terminal.waitForExistence(timeout: 10))
-        expectation(for: NSPredicate(format: "value CONTAINS 'HOME_MAC_TERMINAL_222'"), evaluatedWith: terminal)
-        waitForExpectations(timeout: 15)
+        waitForText(app.descendants(matching: .any), "agentScreen.terminal", "value CONTAINS %@", "HOME_MAC_TERMINAL_222", timeout: 15)
         XCTAssertFalse((terminal.value as? String ?? "").contains("WORK_MAC_TERMINAL_111"))
 
         let windowComputer = app.descendants(matching: .any).matching(identifier: "computerLabel.window").firstMatch

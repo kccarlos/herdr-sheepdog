@@ -63,7 +63,7 @@ func runUninstall(ctx context.Context, args []string, stdout, stderr io.Writer) 
 	}
 
 	// 2. The login service.
-	if !l.serviceInstalled() {
+	if l.mgr.Run == nil || !l.mgr.Installed() {
 		fprintln(stdout, "login service: not installed")
 	} else if *dryRun {
 		fprintf(stdout, "would stop and remove login service (%s)\n", l.mgr.Spec.UnitPath())
@@ -169,7 +169,7 @@ func runUninstall(ctx context.Context, args []string, stdout, stderr io.Writer) 
 	}
 	switch detectInstall(exe).Kind {
 	case "homebrew":
-		fprintln(stdout, "To remove the program: brew uninstall sheepdog")
+		fprintln(stdout, "To remove the program: brew uninstall kccarlos/tap/sheepdog")
 	case "binary":
 		fprintf(stdout, "To remove the program: rm %s\n", exe)
 	}

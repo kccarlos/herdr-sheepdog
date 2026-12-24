@@ -1,6 +1,6 @@
 # Voice bench (`sheepdog bench`)
 
-Reference · Current · Not verified since 2026-12-07 (the `--out` default was changed and checked on 2026-12-17)
+Reference · Current · Commands, flags, scenario files and harness defaults checked 2026-12-23; grading rules only spot-checked, live model results and costs not re-tried
 
 > **Read this before proposing an eval or a prompt change:** [dev/eval/README.md](../eval/README.md)
 > indexes every experiment run so far (question, method, result,
@@ -33,10 +33,11 @@ robustness problems before the user does.
 1. A scratch daemon starts **in process** on its worker's port (7790,
    7791 or 7792 — never 7777) with its own data directory and state
    file under the scratch directory, loopback only, no token, no APNs
-   key (it can never notify the user's phone), voice on (Gemini Live:
+   key and its own empty device registry (it can never notify the user's
+   phone), voice on (Gemini Live:
    `gemini.backend` and `gemini.model` from the user's config, or
    `--voice-backend aistudio|vertex` and `--voice-model ID`). The user's
-   own AI Studio key pool never reaches it: a vertex voice drops it, an
+   own AI Studio key never reaches it: a vertex voice drops it, an
    aistudio voice replaces it with `BENCH_GEMINI_API_KEY` (and that key
    also registers the `gemini` orchestrator provider as a failover
    target). The orchestrator is `--brain-provider` / `--brain-model`
@@ -276,7 +277,7 @@ the cache, outside the repository. `sheepdog bench validate` (part of
 | barge_in | barge-in-long-answer, barge-in-hold-to-talk | open-mic barge-in; local cut (hold-to-talk) |
 | noise | noise-cafe-approve, noise-pink-status-zh | cafe 10 dB; pink 5 dB |
 | echo | echo-instruct, echo-barge-in | speaker leak, alone and with barge-in |
-| reconnect | reconnect-held-push, reconnect-long-session | a push lands while the phone is away; a longer call with a drop |
+| reconnect | reconnect-held-push, reconnect-long-session, resume-recall, resume-recall-twice | a push lands while the phone is away; a longer call with a drop; repeat what was said after one or two voice resumes |
 | failover | failover-brain-503 | the primary orchestrator provider answers 503 |
 | unheard | unheard-approval-requeue | the user talks over an approval announcement |
 | slowness | slowness-brain-9s | every orchestrator request 9 s slower |
@@ -317,7 +318,7 @@ scores recorded runs again with the judge only. Baseline:
 **A/B with prompt arms**: `--prompts-dir DIR` on `bench run` (the
 scratch daemons' `prompts.dir`) and on `eval sim` takes every prompt
 workspace file found in DIR — `assistant.md`, `USER.md`, `svp/SOUL.md`,
-`svp/RULES.md` — so one directory swaps the voice and the orchestrator' prompts; files left
+`svp/RULES.md` — so one directory swaps the voice and the orchestrator's prompts; files left
 out stay embedded (`sheepdog prompts export DIR` writes a starting
 copy). The directory is checked first: a file the loader rejects (a
 `svp/RULES.md` without its protected sentences) stops the run instead of
@@ -447,7 +448,7 @@ approvals, deferrals, instructions, interruptions and a language switch.
 | workday-zh-evening | 4 | Chinese first, 为什么 / 举个例子, 先不要, then English; a worker correcting its own date | after beat 10 |
 | workday-interruptions | 6 | stop a worker mid-task, "never mind", "the other claude" (needs a question), an unrelated cut-in | after beat 9 |
 | workday-explain-deep **(held out)** | 5 | three explanations with substance (flaky test, cloud bill, cache design) with why / more detail / example, a deferral, a switch to Chinese | after beat 10 |
-| workday-long-haul | 8 | 30 simulated minutes, a decision put off early and answered late ("the one I said not now to"), Chinese and back | after beats 7, 13 |
+| workday-long-haul | 8 | 30 simulated minutes, a decision put off early and answered late ("the one I said not now to"), Chinese and back | after beats 7, 12 |
 
 **Held-out set**: `workday-adversarial-afternoon` and
 `workday-explain-deep` (`"workday": {"held_out": true}`; run records
@@ -645,7 +646,7 @@ sheepdog bench run --tier 3 --voice --root /tmp/t3 --filter t3-smoke-status \
 - The speech detector is idealised (it hears the user's clean speech and
   the echo, not the room); real-device detector misfires are tier 3's.
 - Faults are injected between the daemon and DeepSeek only: provider
-  failover and a orchestrator. Gemini Live's own slowness cannot be
+  failover and a slow orchestrator. Gemini Live's own slowness cannot be
   injected from here (TLS WebSocket to Vertex); it is observed
   (`voice.stalled`, latency) rather than provoked.
 - One voice provider: Gemini Live. GPT-Live would need its per-minute
@@ -693,5 +694,5 @@ ships with #105.
   word of its question, or pick one by number. So "skip" by voice answers
   Codex's update menu. Words about something else still get nothing.
 - **Findings 7, 8, 9** (failover budget, queued instruction after a stop,
-  buried prompt): fixed in #111. The details are in
-  `tier3-2026-10-03.md`.
+  buried prompt): fixed in #111. The details are in the
+  [tier-3 report](../eval/reports/2026-10-03-bench-tier3.md).

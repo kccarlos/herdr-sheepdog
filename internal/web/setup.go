@@ -21,8 +21,10 @@ import (
 
 	"github.com/kccarlos/herdr-sheepdog/internal/brain"
 	"github.com/kccarlos/herdr-sheepdog/internal/config"
+	"github.com/kccarlos/herdr-sheepdog/internal/gateway"
 	"github.com/kccarlos/herdr-sheepdog/internal/onboard"
 	"github.com/kccarlos/herdr-sheepdog/internal/pair"
+	"github.com/kccarlos/herdr-sheepdog/internal/plans"
 	"github.com/kccarlos/herdr-sheepdog/internal/voice/gemini"
 )
 
@@ -149,10 +151,10 @@ func (p *phoneTracker) last() (time.Time, string) {
 func (s *Server) localOnly(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		msg := localProblem(r)
-		tmpl := setupNotLocal
+		tmpl, page := setupNotLocal, pageSetupElsewhere
 		if msg == "" && s.funnelActive(r.Context(), r) {
 			msg = "tailscale funnel"
-			tmpl = setupFunnelMsg
+			tmpl, page = setupFunnelMsg, pageFunnel
 		}
 		if msg != "" {
 			s.log.Log(logSource, "web.setup_refused", "", map[string]any{"path": r.URL.Path, "remote": r.RemoteAddr, "why": msg})
@@ -163,6 +165,15 @@ func (s *Server) localOnly(h http.HandlerFunc) http.HandlerFunc {
 				}
 			}
 			text := fmt.Sprintf(tmpl, port)
+			if msg != "tailscale funnel" && port != "" {
+				page.Address = "http://127.0.0.1:" + port + "/setup"
+			}
+			if r.Method == http.MethodGet || r.Method == http.MethodHead {
+				explain(w, page) // a form sent here is no visit to the setup page
+			}
+			if r.URL.Path == "/mcp" {
+				text = mcpNotLocal
+			}
 			if strings.HasPrefix(r.URL.Path, "/api/") {
 				writeError(w, http.StatusForbidden, text)
 				return
@@ -263,6 +274,19 @@ type SetupState struct {
 	Service ServiceState      `json:"service"`
 	Demo    *DemoState        `json:"demo,omitempty"`
 	Links   map[string]string `json:"links"`
+	// Alerts are the account problems in force, as /ws tells them.
+	Alerts []SetupAlert `json:"alerts"`
+}
+
+// SetupAlert is one account problem (brain.AccountAlert) in the daemon's
+// words: a used-up daily quota says when it resets. Role is orchestrator
+// or voice; Problem is invalid_key, quota or balance.
+type SetupAlert struct {
+	Role     string `json:"role"`
+	Provider string `json:"provider"`
+	Problem  string `json:"problem"`
+	Message  string `json:"message"`
+	Fix      string `json:"fix"`
 }
 
 // SetupKeys: which keys the running daemon has.
@@ -302,6 +326,10 @@ type SetupVoice struct {
 	Status      string `json:"status"`
 	Problem     string `json:"problem,omitempty"`
 	SetupNeeded bool   `json:"setup_needed"`
+	// NoVoice: the person chose no voice for now. New: nothing is chosen and
+	// no key is there yet, so the page starts on that choice.
+	NoVoice bool `json:"no_voice"`
+	New     bool `json:"new"`
 	// Gemini is the Gemini Live model and voice (AI Studio and Vertex
 	// share them), OpenAI GPT-Live's; OpenAIPrice is GPT-Live's price.
 	Gemini      SetupVoicePick `json:"gemini"`
@@ -373,8 +401,8 @@ func (s *Server) setupState(ctx context.Context) SetupState {
 	st := SetupState{
 		Boot: sd.Boot.UTC().Format(time.RFC3339Nano), Version: s.deps.Version, URL: "http://" + s.Addr(),
 		EnvFile: sd.EnvPath, ConfigFile: sd.ConfigPath,
-		Keys:   SetupKeys{Gemini: len(cfg.Gemini.APIKeys) > 0, OpenAI: cfg.Voice.OpenAI.APIKey != "", DeepSeek: cfg.DeepSeek.APIKey != "", Vertex: cfg.Gemini.Vertex.APIKey != "", Anthropic: s.savedKey("ANTHROPIC_API_KEY") != ""},
-		Voice:  SetupVoice{Provider: s.voiceProvider(), Backend: cfg.Gemini.Backend, Status: hs.status.String()},
+		Keys:   SetupKeys{Gemini: cfg.Gemini.APIKey != "", OpenAI: cfg.Voice.OpenAI.APIKey != "", DeepSeek: cfg.DeepSeek.APIKey != "", Vertex: cfg.Gemini.Vertex.APIKey != "", Anthropic: s.savedKey("ANTHROPIC_API_KEY") != ""},
+		Voice:  SetupVoice{Provider: s.voiceProvider(), Backend: cfg.Gemini.Backend, Status: hs.status.String(), NoVoice: s.deps.NoVoice},
 		Vertex: setupVertex(cfg),
 		Links:  map[string]string{"get_key": GeminiKeyURL, "testflight": TestFlightURL, "ios_repo": IOSRepoURL, "models_doc": ModelsDocURL, "remote_doc": RemoteDocURL},
 	}
@@ -386,10 +414,13 @@ func (s *Server) setupState(ctx context.Context) SetupState {
 	if s.deps.SetupNeeded != nil {
 		st.Voice.SetupNeeded = s.deps.SetupNeeded()
 	}
+	if saved, err := onboard.ReadEnvFile(sd.EnvPath); err == nil {
+		st.Voice.New = onboard.NewInstall(cfg, saved, sd.ConfigPath)
+	}
 	if b := s.brainInfo(); b != nil {
 		st.Orchestrator = SetupOrchestrator{On: true, Provider: b.Provider, Model: b.Model}
 	} else {
-		st.Orchestrator = SetupOrchestrator{Provider: cfg.Brain.Provider, OffReason: s.deps.BrainOffReason}
+		st.Orchestrator = SetupOrchestrator{Provider: cfg.Brain.Provider, Model: onboard.SavedModel(cfg, cfg.Brain.Provider), OffReason: s.deps.BrainOffReason}
 	}
 	st.Orchestrator.Preset, st.Orchestrator.BaseURL = s.presetOf(st.Orchestrator.Provider)
 	st.Presets = s.setupPresets()
@@ -407,6 +438,10 @@ func (s *Server) setupState(ctx context.Context) SetupState {
 	if sd.Demo != nil {
 		d := sd.Demo.State()
 		st.Demo = &d
+	}
+	st.Alerts = []SetupAlert{}
+	for _, a := range s.deps.Accounts.Active() {
+		st.Alerts = append(st.Alerts, SetupAlert{Role: a.Role, Provider: a.Provider, Problem: string(a.Problem), Message: a.Message, Fix: a.Fix})
 	}
 	return st
 }
@@ -459,9 +494,7 @@ func (s *Server) savedKey(env string) string {
 	case "VERTEX_API_KEY":
 		return cfg.Gemini.Vertex.APIKey
 	case "GEMINI_API_KEY":
-		if len(cfg.Gemini.APIKeys) > 0 {
-			return cfg.Gemini.APIKeys[0]
-		}
+		return cfg.Gemini.APIKey
 	}
 	for _, o := range cfg.Brain.OpenAICompat {
 		if o.APIKeyEnv == env && o.APIKey != "" {
@@ -508,7 +541,7 @@ const DefaultVertexLocation = onboard.DefaultVertexLocation
 func setupVertex(cfg config.Config) SetupVertex {
 	v := SetupVertex{
 		Project: cfg.Gemini.Vertex.Project, Location: cfg.Gemini.Vertex.Location, DefaultLocation: DefaultVertexLocation,
-		LiveModel: cfg.Gemini.VertexModel(), Voice: cfg.Gemini.Voice, DefaultModel: brain.DefaultModel, APIURL: onboard.VertexAPIURL,
+		LiveModel: cfg.Gemini.VertexModel(), Voice: cfg.Gemini.Voice, DefaultModel: brain.DefaultVertexModel, APIURL: onboard.VertexAPIURL,
 		Models: []string{}, LiveModels: append([]string(nil), gemini.VertexModels...),
 	}
 	// The configured model counts as known on Vertex only when the voice
@@ -621,7 +654,13 @@ func (s *Server) saveKeys(ctx context.Context, req SetupKeysRequest) (SetupKeysR
 	if err != nil {
 		return SetupKeysResponse{Error: "cannot read " + sd.EnvPath + ": " + err.Error()}, http.StatusInternalServerError
 	}
-	ch, msg := onboard.ResolveModels(cfg, s.presets(), req)
+	// The page has no DeepSeek model field: keep the model running now, which
+	// a pick made since the start put in the state this save clears.
+	now := cfg
+	if b := s.brainInfo(); b != nil && b.Provider == brain.ProviderDeepSeek {
+		now.Brain.Provider, now.Brain.Model = b.Provider, b.Model
+	}
+	ch, msg := onboard.ResolveModels(now, s.presets(), req)
 	if msg != "" {
 		return SetupKeysResponse{Error: msg}, http.StatusBadRequest
 	}
@@ -654,7 +693,7 @@ func (s *Server) saveKeys(ctx context.Context, req SetupKeysRequest) (SetupKeysR
 		needs = append(needs, n)
 	}
 	if voiceP == "gemini" || orch == brain.ProviderGemini {
-		needs = append(needs, need{kind: "gemini", env: "GEMINI_API_KEY", given: req.GeminiKey, have: len(cfg.Gemini.APIKeys) > 0})
+		needs = append(needs, need{kind: "gemini", env: "GEMINI_API_KEY", given: req.GeminiKey, have: cfg.Gemini.APIKey != ""})
 	}
 	if voiceP == "openai" {
 		needs = append(needs, need{kind: "openai", env: "OPENAI_API_KEY", given: req.OpenAIKey, have: cfg.Voice.OpenAI.APIKey != ""})
@@ -755,7 +794,7 @@ func (s *Server) saveKeys(ctx context.Context, req SetupKeysRequest) (SetupKeysR
 		resp.Error = err.Error()
 		return resp, http.StatusInternalServerError
 	}
-	if sd.ClearOverrides != nil {
+	if sd.ClearOverrides != nil && voiceP != onboard.VoiceNone {
 		if err := sd.ClearOverrides(voiceP); err != nil {
 			s.log.Log(logSource, "web.setup_error", "", map[string]any{"step": "clear_overrides", "error": err.Error()})
 		}
@@ -782,10 +821,7 @@ func (s *Server) checkVoiceModel(ctx context.Context, voiceP, model string, set 
 	}
 	cfg := sd.Config
 	g, o := s.setupVoicePicks()
-	env, configured, key, same := "GEMINI_API_KEY", g.Model, "", cfg.Voice.Provider == onboard.VoiceGemini && cfg.Gemini.Backend != "vertex"
-	if len(cfg.Gemini.APIKeys) > 0 {
-		key = cfg.Gemini.APIKeys[0]
-	}
+	env, configured, key, same := "GEMINI_API_KEY", g.Model, cfg.Gemini.APIKey, cfg.Voice.Provider == onboard.VoiceGemini && cfg.Gemini.Backend != "vertex"
 	if voiceP == onboard.VoiceOpenAI {
 		env, configured, key, same = "OPENAI_API_KEY", o.Model, cfg.Voice.OpenAI.APIKey, cfg.Voice.Provider == onboard.VoiceOpenAI
 	}
@@ -844,6 +880,7 @@ func (s *Server) handleSetupChecks(w http.ResponseWriter, r *http.Request) {
 		Endpoints: sd.Endpoints, ConfigPath: sd.ConfigPath, EnvPath: sd.EnvPath,
 		TailscaleFunnel: s.deps.TailscaleFunnel,
 	})
+	results = append(append(results, plans.Check(sd.Config.DataDir)...), gateway.Check(sd.Config)...)
 	out := make([]SetupCheck, 0, len(results))
 	for _, res := range results {
 		out = append(out, checkOf(res))

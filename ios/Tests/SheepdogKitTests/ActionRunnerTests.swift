@@ -20,6 +20,11 @@ final class FakeActionDaemon: @unchecked Sendable {
     private var _effects: [String] = []
     private var _seenKeys: Set<String> = []
     private var nextID = 0
+    /// One element for each call that hangs, once it is in `pending`.
+    let arrivals: AsyncStream<Void>
+    let arrived: AsyncStream<Void>.Continuation
+
+    init() { (arrivals, arrived) = AsyncStream.makeStream() }
 
     var hang: Bool {
         get { lock.withLock { _hang } }
@@ -57,6 +62,7 @@ final class FakeActionDaemon: @unchecked Sendable {
                 lock.withLock {
                     _calls.append(Call(id: id, address: address, key: key, text: text) { continuation.resume(with: $0) })
                 }
+                arrived.yield()
             }
         } onCancel: {
             let call: Call? = lock.withLock {
@@ -173,12 +179,27 @@ final class ActionRunnerTests: XCTestCase {
         XCTAssertFalse(home.actions.isInFlight("utter:home"))
     }
 
+    /// One element for each attempt the daemon holds. Attempts are waited for
+    /// as events, not against a clock: a stall of the main actor at app launch
+    /// once outlasted `eventually`'s 2 s. An action that ends first closes the
+    /// stream, so a lost attempt fails at once.
+    private func attempts(of result: Task<Result<String, Error>, Never>) -> AsyncStream<Void>.AsyncIterator {
+        let arrived = daemon.arrived
+        Task { @MainActor in
+            _ = await result.value
+            arrived.finish()
+        }
+        return daemon.arrivals.makeAsyncIterator()
+    }
+
     func testATimeoutRetriesWithTheSameKeyAndActsOnce() async throws {
         let home = makeModel("home")
         let result = tap(home, "utter:home", .typedLine)
-        await eventually("first attempt") { daemon.pending.count == 1 }
+        var calls = attempts(of: result)
+        guard await calls.next() != nil else { return XCTFail("no first attempt: \(await result.value)") }
         clock.advance(ActionRunner.Kind.typedLine.timeout)
-        await eventually("the retry") { daemon.made.count == 2 && daemon.pending.count == 1 }
+        guard await calls.next() != nil else { return XCTFail("no retry: \(await result.value)") }
+        XCTAssertEqual(daemon.pending.count, 1, "the first attempt was cancelled")
         let keys = daemon.made.map(\.key)
         XCTAssertNotNil(keys[0])
         XCTAssertEqual(keys[0], keys[1], "the retry carries the first attempt's key")
@@ -195,9 +216,10 @@ final class ActionRunnerTests: XCTestCase {
         // Keep this test about the runner's slow-answer words: the real
         // typed-turn timeout is longer than the link's quiet period.
         let result = tap(home, "utter:home", .init(timeout: 10, keyed: true))
-        await eventually("first attempt") { daemon.pending.count == 1 }
+        var calls = attempts(of: result)
+        guard await calls.next() != nil else { return XCTFail("no first attempt: \(await result.value)") }
         clock.advance(10)
-        await eventually("the retry") { daemon.made.count == 2 }
+        guard await calls.next() != nil else { return XCTFail("no retry: \(await result.value)") }
         clock.advance(10)
         guard case let .failure(error) = await result.value else { return XCTFail("it succeeded") }
         let failure = home.failure(error)
@@ -220,9 +242,10 @@ final class ActionRunnerTests: XCTestCase {
     func testAnAnswerRetriesWithoutAKey() async throws {
         let home = makeModel("home", keys: false)
         let result = tap(home, ActionRunner.Key.answer("home", "q1"), .answer)
-        await eventually("first attempt") { daemon.pending.count == 1 }
+        var calls = attempts(of: result)
+        guard await calls.next() != nil else { return XCTFail("no first attempt: \(await result.value)") }
         clock.advance(ActionRunner.Kind.answer.timeout)
-        await eventually("the retry") { daemon.made.count == 2 && daemon.pending.count == 1 }
+        guard await calls.next() != nil else { return XCTFail("no retry: \(await result.value)") }
         XCTAssertEqual(daemon.made.map(\.key), [nil, nil], "answers are idempotent by question, no key")
         daemon.resolve()
         _ = try await result.value.get()

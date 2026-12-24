@@ -286,9 +286,13 @@ The user sees what they see today: scan, a moment, connected.
    The browser opens `https://<address>:7777/voice#pair=…` and warns once
    about the certificate, unless the `*.ts.net` switch is on.
 2. The page reads the fragment, then removes it from the address bar
-   (`history.replaceState`) so it does not stay in history.
+   (`history.replaceState`) so it does not stay in history, nor in an icon
+   added to the Home Screen. While step 3 asks, the tab's `sessionStorage`
+   keeps it, for at most 10 minutes: iOS may drop the page while the person
+   gets the app, and loads it again after.
 3. On an iPhone or iPad (from the user agent), it stops here and shows
-   two buttons: **Open in the Sheepdog app** and **Use in this browser**.
+   two choices: **Use in this browser** and **Open in the Sheepdog app**,
+   with the TestFlight link.
    The code is burnt only by whichever enrolls, so handing it to the app
    works. A self-hosted IP address cannot use Universal Links, so the app
    cannot take the link before Safari does. Other platforms go straight
@@ -302,6 +306,10 @@ The user sees what they see today: scan, a moment, connected.
 6. It signs a challenge and receives its session cookie (section 5), then
    shows the voice page.
 7. The daemon sends the new-device push to every other device.
+
+A browser that is not paired can also scan the QR itself
+(`web/voice/scan.js`): the camera's pictures stay in the page, only this
+computer's link is taken, it is never opened, and its code goes to step 5.
 
 There is no 6-digit code, no request waiting for approval and no phone
 approving a browser.
@@ -512,7 +520,9 @@ computer has one process-wide `DeviceCredentials` (from `ComputerStore`)
 that holds its pins and its ticket. Every `DaemonEndpoint` names its
 computer's, and every `URLSession` checks that computer's pins
 (`PinnedTrustDelegate`: HTTP, `/events`, `/ws`, `/term`, push, intents),
-so a mismatch on one computer never marks another. Sign-in is single-flight, refreshed 30 minutes before
+so a mismatch on one computer never marks another. Each address has at most one
+sign-in in flight; the first address to succeed ends the others and its
+ticket serves them all. The ticket is refreshed 30 minutes before
 expiry and once more on `401 no_session`/`session_expired`. `401
 device_revoked`/`unknown_device` and a key that matches no pin open
 "Please scan again". The ATS setting is `NSAllowsArbitraryLoads`
@@ -524,10 +534,10 @@ run the whole path against the pair fixture daemon.
 
 | Platform | Device key | Other data | Notes |
 |---|---|---|---|
-| iPhone, iPad | Secure Enclave P-256 (`kSecAttrTokenIDSecureEnclave`), `.privateKeyUsage`, accessible after first unlock, this device only. One key per daemon, tagged `sheepdog.device.<daemon id>`. | Daemon id, name, addresses, pin, next pin, certificate expiry, device id, paired date in the Keychain (this device only). The ticket in memory only. | "After first unlock" lets a notification's Approve work while the phone is locked. The key is not in backups and not in iCloud Keychain; a restored or new phone pairs again. |
+| iPhone, iPad | Secure Enclave P-256 (`kSecAttrTokenIDSecureEnclave`), `.privateKeyUsage`, accessible after first unlock, this device only. One key per daemon, tagged `sheepdog.device.<daemon id>`. | Daemon id, name, addresses, pin, next pin, certificate expiry, device id, paired date in the Keychain (this device only). The ticket in memory only. | "After first unlock" lets a notification's Approve work from the lock screen; only `.authenticationRequired` on the action asks for the passcode. The key is not in backups and not in iCloud Keychain; a restored or new phone pairs again. |
 | iOS Simulator | Software P-256 key in the Keychain, same attributes | Same | No Secure Enclave. The enroll call says `hardware: false`. |
 | macOS menu-bar app (`Sheepdog.app`) | Software P-256 key in the Login Keychain (`hardware: false`), one key per daemon, tagged `sheepdog.device.<daemon id>`, isolated by the signed app's code-signing ACL. | Device id in the Login Keychain (`KeychainSecretStore`, keyed `mac.device.<daemon id>`); ticket in memory only; TLS pin read from `GET /api/hello` at sign-in. | Enrols on demand over unproxied loopback (`kind: "macos"`, no code) on the first **Pair browser…** click or factory answer (after a removal, see "A removed Mac stays removed" above); does not use `kSecAttrAccessControl` or Data Protection Keychain. |
-| Browser | WebCrypto ECDSA P-256, `extractable: false`, `["sign"]`, stored as a `CryptoKey` in IndexedDB, keyed by daemon id | Device id in IndexedDB; ticket in the `HttpOnly` cookie | Per origin: `https://192.168.1.20:7777`, `https://100.x:7777` and `https://mac.tailnet.ts.net:7777` are three devices. Private windows keep nothing. Clearing site data, or Safari's tracking prevention after long disuse, removes the key; the browser scans a new QR. |
+| Browser | WebCrypto ECDSA P-256, `extractable: false`, `["sign"]`, stored as a `CryptoKey` in IndexedDB, keyed by daemon id | Device id in IndexedDB; ticket in the `HttpOnly` cookie | Per origin: `https://192.168.1.20:7777`, `https://100.x:7777` and `https://mac.tailnet.ts.net:7777` are three devices. Private windows keep nothing. Clearing site data, or Safari's tracking prevention after long disuse, removes the key; the browser scans a new QR. An app on the iOS Home Screen has its own storage: iOS copies the cookie into it, not the key, so its first session ends with the ticket (a daemon restart, or 12 hours). It pairs on its own: Safari's pairing page copies the link, the app takes it pasted. The cookie alone never enrolls a key, so a copied cookie stays short-lived. |
 | Daemon | Not applicable | `<data_dir>/tls/` (TLS key, certificate, next key during rotation, daemon id), `<data_dir>/devices.json` (0600: id, name, kind, public key, created, last seen, last network kind, hardware flag). | The push device list gets a `device_id` link, so revoking a device also drops its push registration and content key. `web.token` is removed from the config. |
 
 Push content keys are already per phone and stay as they are
@@ -610,6 +620,13 @@ These refuse any non-loopback caller with `403 {"error":"loopback_only"}`:
   remove), `/api/herdr/event` (the herdr hooks), `/api/prompts/reload`,
   `/api/brain/*`, `/api/context/*`, `/testdata/*`;
 - the `/debug` page itself.
+
+The `/factory` page left this list on 2026-12-22: its files are public like
+`/voice`'s, and its data and buttons use the device routes the iPhone app uses.
+A browser elsewhere pairs by the scanned code only; the typed short code stays
+on this computer. The factory routes above stay loopback-only. The cookie is
+`SameSite=Strict` and a change with another site's `Origin` is refused, so
+another website cannot press its buttons.
 
 `/debug` from another computer loses those panels; that is intended.
 

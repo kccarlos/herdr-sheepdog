@@ -3,7 +3,9 @@ package main
 import (
 	"context"
 	"fmt"
+	"io"
 	"net"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -39,6 +41,14 @@ func TestMain(m *testing.M) {
 			panic("a test probed " + addr + ", the port a live sheepdog listens on: give its config a closed port")
 		}
 		return (&net.Dialer{Timeout: 500 * time.Millisecond}).DialContext(ctx, network, addr)
+	}
+	web := http.DefaultTransport.(*http.Transport)
+	dial := web.DialContext
+	web.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		if host, _, _ := net.SplitHostPort(addr); host == config.GatewayHost(config.DefaultGatewayURL) {
+			panic("a test dialled the shared gateway, the default: set SHEEPDOG_ASSISTANTS_GATEWAY_URL to nothing")
+		}
+		return dial(ctx, network, addr)
 	}
 	configEnvPath = func() string { return "" }
 	daemonRestartWait = 0 // tests that call a closed port fail at once; postjson_retry_test.go sets its own
@@ -102,5 +112,40 @@ func pinGoCaches() {
 	}
 	for i, k := range keys {
 		_ = os.Setenv(k, vals[i])
+	}
+}
+
+// In the terminal that ran the installers ~/.local/bin is not yet on PATH, and
+// setup said herdr-core and herdr-app were missing.
+func TestSetupOnLinuxSeesToolsInUserBin(t *testing.T) {
+	home := t.TempDir()
+	bin := filepath.Join(home, ".local", "bin")
+	if err := os.MkdirAll(bin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"hc", "herdr-app"} {
+		if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	oldOS := runtimeGOOS
+	t.Cleanup(func() { runtimeGOOS = oldOS })
+	for _, goos := range []string{"darwin", "linux"} {
+		t.Setenv("HOME", home)
+		t.Setenv("PATH", t.TempDir())
+		runtimeGOOS = goos
+		for name, run := range map[string]func(){
+			"setup": func() {
+				runSetup(context.Background(), []string{"stray"}, strings.NewReader(""), io.Discard, io.Discard)
+			},
+			"doctor": func() { runDoctor(context.Background(), []string{"--no-such-flag"}, io.Discard, io.Discard) },
+		} {
+			t.Setenv("PATH", t.TempDir())
+			run()
+			env := onboard.Detect(config.Config{}, onboard.Probe{LookPath: exec.LookPath}, nil)
+			if want := goos == "linux"; env.HerdrApp != want || env.HerdrCore.Installed != want {
+				t.Errorf("%s on %s: herdr-app %v, herdr-core %v", name, goos, env.HerdrApp, env.HerdrCore.Installed)
+			}
+		}
 	}
 }

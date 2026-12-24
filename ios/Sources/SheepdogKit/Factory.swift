@@ -41,10 +41,14 @@ public struct FactoryProjectHead: Codable, Equatable, Hashable, Identifiable, Se
     /// Left out by the daemon when no coordinator runs.
     public var coordinatorPane: String?
     public var alert: FactoryProjectAlert?
+    /// It runs, but no agent works and the alert lets none start. Left out otherwise.
+    public var blocked: Bool?
     @FactoryDefaultEmpty public var goalUndelivered: Bool
+    /// The plan the goal came from; left out for any other goal.
+    public var plan: String?
 
     enum CodingKeys: String, CodingKey {
-        case id, name, goal, state, counts, folder, alert
+        case id, name, goal, state, counts, folder, alert, blocked, plan
         case coordinatorPane = "coordinator_pane"
         case goalUndelivered = "goal_undelivered"
     }
@@ -56,11 +60,19 @@ public struct FactoryAskMeta: Codable, Equatable, Sendable {
     public var project: String
     public var task: String?
     public var kind: String
+    /// The role that asks (`worker`, `coordinator`).
+    public var askedBy: String?
 
-    public init(project: String, task: String? = nil, kind: String) {
+    enum CodingKeys: String, CodingKey {
+        case project, task, kind
+        case askedBy = "asked_by"
+    }
+
+    public init(project: String, task: String? = nil, kind: String, askedBy: String? = nil) {
         self.project = project
         self.task = task
         self.kind = kind
+        self.askedBy = askedBy
     }
 }
 
@@ -145,7 +157,7 @@ public struct FactoryTask: Decodable, Hashable, Identifiable, Sendable {
     public var runRole: String?
     public var runCLI: String?
     public var runStartedAt: Date?
-    /// When a done task ended; nil from an older daemon.
+    /// When a done task ended.
     public var endedAt: Date?
     /// The newest decision by the coordinator or the owner on this task.
     public var lastActorDecision: FactoryLogEntry?
@@ -224,17 +236,18 @@ public struct FactorySettingRow: Decodable, Equatable, Identifiable, Sendable {
     @FactoryDefaultEmpty public var models: [String: [String]]
     public var problem: String?
     public var note: String?
-    /// What the setting does, where it belongs and what it counts; an older daemon sends none of them.
+    /// What the setting does, where it belongs and what it counts.
     public var help: String?
     public var group: String?
     public var unit: String?
-    @FactoryDefaultEmpty public var top: Bool
 
     public var id: String { name }
     public var isModels: Bool { !clis.isEmpty }
     public var isChoice: Bool { !isModels && !allowed.isEmpty }
     public var isNumber: Bool { !isModels && !isChoice && max >= min && (min != 0 || max != 0) }
     public var isChanged: Bool { value != defaultValue && problem == nil }
+    /// Its row can go back to the default, also from a value that is not allowed. Models do that in their editor.
+    public var canReset: Bool { value != defaultValue && !isModels }
     public var displayDefault: String { display(defaultValue) }
     public var changedLine: String? { isChanged ? "Changed. Default \(withUnit(displayDefault))." : nil }
     public var rangeLine: String? { isNumber ? "From \(min) to \(withUnit(String(max)))" : nil }
@@ -362,33 +375,28 @@ public struct FactorySettingRow: Decodable, Equatable, Identifiable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case name, label, value, min, max, allowed, clis, models, problem, note, help, group, unit, top
+        case name, label, value, min, max, allowed, clis, models, problem, note, help, group, unit
         case defaultValue = "default"
     }
 }
 
-/// Where each setting is shown. A daemon that explains its settings (`help`) also groups them;
-/// an older one only marks the `top` rows, and the rest stay in one fold.
+/// Where each setting is shown: by the group the daemon gives it.
 public struct FactorySettingsLayout: Sendable {
     public struct Section: Sendable {
         public let title: String?
         public var rows: [FactorySettingRow]
     }
 
-    public let usesWords: Bool
     /// The main page, in the daemon's order.
     public private(set) var main: [FactorySettingRow] = []
     public private(set) var more: [Section] = []
     public private(set) var engine: [Section] = []
 
     public init(rows: [FactorySettingRow]) {
-        usesWords = rows.contains { $0.help?.trimmed.nonEmpty != nil }
         for row in rows {
             let group = row.group ?? ""
-            if usesWords ? group == "main" : row.top {
+            if group == "main" {
                 main.append(row)
-            } else if !usesWords {
-                Self.add(row, under: nil, to: &more)
             } else if group.isEmpty || group == "Engine" {
                 Self.add(row, under: nil, to: &engine)
             } else if group.hasPrefix("Engine: ") {
@@ -403,9 +411,7 @@ public struct FactorySettingsLayout: Sendable {
     public var models: [FactorySettingRow] { main.filter(\.isModels) }
     public var engineCount: Int { engine.reduce(0) { $0 + $1.rows.count } }
     public var engineTitle: String { "Engine (\(engineCount))" }
-    public var moreTitle: String {
-        usesWords ? "More settings" : "All settings (\(more.reduce(0) { $0 + $1.rows.count }))"
-    }
+    public var moreTitle: String { "More settings" }
 
     private static func add(_ row: FactorySettingRow, under title: String?, to sections: inout [Section]) {
         if let index = sections.firstIndex(where: { $0.title == title }) {
@@ -531,7 +537,7 @@ extension DaemonClient {
     public func resumeFactory(folder: String, goal: String) async throws { try await startFactory(folder: folder, goal: goal) }
     public func stopFactory(projectID: String) async throws { try await factoryPost("/api/factory/projects/stop", ["project": projectID]) }
 
-    private func factoryPathSegment(_ id: String) -> String {
+    func factoryPathSegment(_ id: String) -> String {
         let allowed = CharacterSet.urlPathAllowed.subtracting(CharacterSet(charactersIn: "/%?#"))
         return id.addingPercentEncoding(withAllowedCharacters: allowed) ?? id
     }
@@ -550,14 +556,14 @@ extension DaemonClient {
         return try await factoryReply(T.self, request: req, what: what, structuredRefusal: structuredRefusal)
     }
 
-    /// One factory read. Unlike `sendJSON`, a 404 is not "an older daemon":
+    /// One factory read. A 404 has its own meaning here:
     /// the factory routes answer it for an unknown project, and 503 for a
     /// daemon with no factory; both carry the daemon's words (`.rejected`).
     private func factoryGet<T: Decodable>(_ type: T.Type, encodedPath: String, what: String) async throws -> T {
         try await factoryReply(type, request: request(encodedPath: encodedPath), what: what)
     }
 
-    private func factoryReply<T: Decodable>(
+    func factoryReply<T: Decodable>(
         _ type: T.Type, request: URLRequest, what: String, structuredRefusal: Bool = false
     ) async throws -> T {
         let (data, response) = try await perform(request)

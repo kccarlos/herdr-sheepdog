@@ -198,7 +198,7 @@ test("a new action clears the last alert", () => {
   assert.equal(beginSettingsAction({ ...emptySettingsForm(), alert: "It did not answer." }, "voice").alert, "");
 });
 
-// Catches a picker for an older daemon (no models), for a one-model list, for
+// Catches a picker for a one-model list, for
 // a provider not in use, and a list whose current or default is lost.
 test("voice models are offered for the provider in use only", () => {
   const gemini = { id: "gemini", model: "gemini-4-live", models_source: "stale", models: [{ id: "gemini-live-1", default: true }, { id: "gemini-4-live" }] };
@@ -212,7 +212,6 @@ test("voice models are offered for the provider in use only", () => {
   assert.equal(voiceModelChoices({ provider: "openai", providers: [gemini, { ...openai, models_source: "builtin", models_error: "HTTP 401" }] }).note, "Couldn't reach OpenAI for the latest models; showing the built-in list.");
   assert.equal(voiceModelChoices({ provider: "gemini", providers: [{ ...gemini, models_source: "fixed" }] }).note, "Vertex AI models are a fixed list.");
   assert.equal(voiceModelChoices({ provider: "openai", providers: [gemini, { ...openai, models_source: "fixed" }] }).note, "", "only Vertex AI has a fixed list");
-  assert.equal(voiceModelChoices({ provider: "gemini", providers: [{ id: "gemini", model: "gemini-live-1" }] }), null, "an older daemon lists no models");
   assert.equal(voiceModelChoices({ provider: "gemini", providers: [{ ...gemini, models: [{ id: "gemini-live-1" }] }] }), null, "one model is no choice");
   assert.equal(voiceModelChoices({ provider: "openai", providers: [gemini, { ...openai, available: false }] }), null);
 });

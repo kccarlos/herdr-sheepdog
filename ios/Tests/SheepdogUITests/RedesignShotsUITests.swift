@@ -10,7 +10,7 @@ import XCTest
 /// Each screen lands as `ui-<screen>-<suffix>.png`. The appearance and the
 /// text size are the simulator's (`xcrun simctl ui <id> appearance dark`,
 /// `xcrun simctl ui <id> content_size accessibility-extra-large`).
-final class RedesignShotsUITests: XCTestCase {
+final class RedesignShotsUITests: UITestCase {
     private let environment = ProcessInfo.processInfo.environment
     private var directory: String? { environment["SHEEPDOG_REDESIGN_SHOTS"] }
     private var suffix: String { environment["SHEEPDOG_SHOTS_SUFFIX"] ?? "light" }
@@ -26,7 +26,10 @@ final class RedesignShotsUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-sheepdogResetState", "-sheepdogAddress", "127.0.0.1:9", "-sheepdogSplashHold"]
         app.launch()
-        XCTAssertTrue(app.descendants(matching: .any)["splash"].waitForExistence(timeout: 10))
+        let splash = app.descendants(matching: .any)["splash"]
+        XCTAssertTrue(splash.waitForExistence(timeout: 10))
+        // One element, so VoiceOver reads the name once.
+        XCTAssertEqual(splash.label, "Sheepdog")
         sleep(1)
         shot("splash")
     }
@@ -281,8 +284,7 @@ final class RedesignShotsUITests: XCTestCase {
         stub.emitFactoryChanged(project: "proj-1")
         let terminal = app.descendants(matching: .any)["agentScreen.terminal"].firstMatch
         XCTAssertTrue(terminal.waitForExistence(timeout: 15))
-        expectation(for: NSPredicate(format: "value CONTAINS 'notes coordinator'"), evaluatedWith: terminal)
-        waitForExpectations(timeout: 15)
+        waitForText(app.descendants(matching: .any), "agentScreen.terminal", "value CONTAINS %@", "notes coordinator", timeout: 15)
         XCTAssertFalse(app.descendants(matching: .any)["agentScreen.notice"].exists, "live coordinator window shows no snapshot banner")
         XCTAssertTrue(app.buttons["1 question for you"].waitForExistence(timeout: 10))
         sleep(1)
@@ -298,13 +300,13 @@ final class RedesignShotsUITests: XCTestCase {
         shot("factory-board")
 
         // 3. Project settings with a read-back confirmation ask.
-        tapWhenTappable(scrollToVisible(app, app.buttons["factoryProject.settings"].firstMatch), "Settings")
-        XCTAssertTrue(app.staticTexts["For this project only. A change is read back to you and saved when you confirm."].waitForExistence(timeout: 10))
+        openFactorySettings(app)
+        XCTAssertTrue(app.staticTexts["For this project only. You confirm every change."].waitForExistence(timeout: 10))
         let plusMaxRun = scrollToVisible(app, app.buttons["factorySettings.increment.max_running"].firstMatch)
         tapWhenTappable(plusMaxRun, "+ max running")
         tapWhenTappable(scrollToVisible(app, app.buttons["Change max running"].firstMatch), "Change max running")
         XCTAssertTrue(app.staticTexts["This project: max running 4 (now 3). Save?"].waitForExistence(timeout: 10))
-        _ = scrollToVisible(app, app.buttons["factorySettings.allFold"].firstMatch)
+        _ = scrollToVisible(app, app.buttons["factorySettings.moreLink"].firstMatch)
         sleep(1)
         shot("factory-settings")
 
@@ -317,7 +319,7 @@ final class RedesignShotsUITests: XCTestCase {
         showAgentsPane(app)
         let sheet = app.descendants(matching: .any)["factoryNewProject.sheet"].firstMatch
         tapMenuItem(app, menu: "toolbar.new", item: "new.factoryProject", until: sheet)
-        tapWhenTappable(scrollToVisible(app, app.buttons["~/code/bookmarks, git repository"].firstMatch), "bookmarks folder")
+        tapWhenTappable(scrollToVisible(app, app.buttons["bookmarks"].firstMatch), "bookmarks folder")
         let goalField = scrollToVisible(app, app.descendants(matching: .any)["factoryNewProject.goal"].firstMatch)
         typeWhenFocused(goalField, "Tag and search saved links")
         // Dismiss the software keyboard so the failed check is visible.

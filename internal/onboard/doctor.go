@@ -19,6 +19,11 @@ type DoctorOptions struct {
 	// Probe runs one tiny tool-calling turn on each OpenAI-compatible
 	// orchestrator provider (a few tokens each).
 	Probe bool
+	// VoiceLive opens the Gemini Live socket once (checkVoiceLive).
+	VoiceLive bool
+	// SharedGateway asks sheepdog's shared gateway whether it answers. Off on the setup
+	// page: nothing goes there before the person presses Continue.
+	SharedGateway bool
 	// ConfigPath and EnvPath are the files checked for permissions ("":
 	// not checked).
 	ConfigPath, EnvPath string
@@ -100,13 +105,13 @@ func Doctor(ctx context.Context, cfg config.Config, o DoctorOptions) []Result {
 	for _, c := range cfg.Brain.OpenAICompat {
 		if !c.Usable() {
 			st := Skip
-			if cfg.Brain.Provider == c.Name {
+			if cfg.Brain.Provider == c.Name && cfg.Voice.Enabled {
 				st = Fail
 			}
 			out = append(out, keyFix(Result{Name: c.Name + " key", Status: st, Detail: c.APIKeyEnv + " is not set"}, c.APIKeyEnv, consoleOf(c.Name, c.BaseURL)))
 			continue
 		}
-		out = append(out, CheckCompat(ctx, o.Endpoints, Compat{Name: c.Name, BaseURL: c.BaseURL, APIKey: c.APIKey, KeyEnv: c.APIKeyEnv, NoKey: c.KeyOptional(), Model: c.Model}, o.Probe)...)
+		out = append(out, CheckCompat(ctx, o.Endpoints, Compat{Name: c.Name, BaseURL: c.BaseURL, APIKey: c.APIKey, KeyEnv: c.APIKeyEnv, NoKey: c.KeyOptional(), Model: ModelInUse(cfg, c)}, o.Probe)...)
 	}
 	out = append(out, checkOrchestrator(cfg))
 	out = append(out, CheckOpenAIVoiceKey(ctx, o.Endpoints, cfg.Voice.OpenAI.APIKey))
@@ -125,13 +130,24 @@ func Doctor(ctx context.Context, cfg config.Config, o DoctorOptions) []Result {
 	}
 	out = append(out, CheckProjectRoots(cfg.Supervisor.ProjectRoots)...)
 	out = append(out, CheckPush(ctx, o.Endpoints, cfg.Push))
+	u := cfg.Assistants.GatewayURL
+	shared := config.GatewayHost(u) == config.GatewayHost(config.DefaultGatewayURL)
+	if u != "" && (o.SharedGateway || !shared) {
+		out = append(out, CheckGateway(ctx, o.Endpoints, u, shared))
+	}
 	if o.ConfigPath != "" {
 		out = append(out, CheckSecretFile("config file", o.ConfigPath))
 	}
 	if o.EnvPath != "" {
 		out = append(out, CheckSecretFile("env file", o.EnvPath))
 	}
-	return linkCauses(cfg, out)
+	out = linkCauses(cfg, out)
+	for i, r := range out {
+		if r.Name == "voice" && r.Status == OK {
+			out[i] = checkVoiceLive(ctx, o.Endpoints, cfg, r, o.VoiceLive)
+		}
+	}
+	return out
 }
 
 // KeyFailures are the failed checks of a key the config uses that is not
@@ -139,7 +155,7 @@ func Doctor(ctx context.Context, cfg config.Config, o DoctorOptions) []Result {
 // called; doctor reports a rejected key.
 func KeyFailures(cfg config.Config) []Result {
 	rs := []Result{checkOrchestrator(cfg), CheckVoice(cfg)}
-	if geminiKeyNeeded(cfg) && len(cfg.Gemini.APIKeys) == 0 {
+	if geminiKeyNeeded(cfg) && cfg.Gemini.APIKey == "" {
 		rs = append([]Result{CheckGeminiKey(context.Background(), Endpoints{}, "")}, rs...) // no call without a key
 	}
 	var out []Result
@@ -153,28 +169,19 @@ func KeyFailures(cfg config.Config) []Result {
 
 // linkCauses marks the checks that fail only because a key does, so the
 // cause gets fixed: they say "fix <key> first", with the key's command.
-// The voice check looks only at whether a key is set: with every Gemini
+// The voice check looks only at whether a key is set: with the Gemini
 // key missing or rejected it fails too (a key that could not be checked,
 // offline, explains nothing). The orchestrator is linked only to a
 // missing key: the daemon keeps it on with a rejected one.
 func linkCauses(cfg config.Config, out []Result) []Result {
-	// badKey is the first check named name (or "name i/n") when every one
-	// is missing or rejected; missing reports that none was rejected.
+	// badKey is the check named name when its key is missing or rejected.
 	badKey := func(name string) (cause Result, missing, ok bool) {
-		missing = true
 		for _, r := range out {
-			if r.Name != name && !strings.HasPrefix(r.Name, name+" ") {
-				continue
+			if r.Name == name {
+				return r, r.Problem != KeyRejected, r.Status == Fail && r.keyBad
 			}
-			if r.Status != Fail || !r.keyBad {
-				return Result{}, false, false
-			}
-			if !ok {
-				cause, ok = r, true
-			}
-			missing = missing && !r.rejected
 		}
-		return cause, missing, ok
+		return Result{}, false, false
 	}
 	link := func(r, cause Result) Result {
 		r.CausedBy, r.Fix, r.Command, r.Person = cause.Name, "fix "+cause.Name+" first", cause.Command, cause.Person
@@ -188,7 +195,7 @@ func linkCauses(cfg config.Config, out []Result) []Result {
 				continue
 			}
 			if r.Status == OK {
-				r.Status, r.Detail = Fail, "starts on gemini, but no Gemini key passed its check"
+				r.Status, r.Detail = Fail, "starts on gemini, but the Gemini key did not pass its check"
 				if cfg.Voice.OpenAI.APIKey != "" {
 					r.Status = Warn
 					r.Detail += " (openai is set up and can be picked on the phone)"
@@ -285,38 +292,36 @@ func checkAnthropic(ctx context.Context, o DoctorOptions, cfg config.Config) []R
 }
 
 // geminiKeyNeeded reports whether the configured providers use the Gemini
-// key pool: the voice on Gemini AI Studio, or an enabled orchestrator on
+// key: the voice on Gemini AI Studio, or an enabled orchestrator on
 // gemini. A key left in the env file by an earlier setup does not count.
 func geminiKeyNeeded(cfg config.Config) bool {
-	voice := cfg.Voice.Provider == "gemini" && cfg.Gemini.Backend != "vertex"
-	brainOn := cfg.Brain.Enabled && cfg.Brain.Provider == brain.ProviderGemini
+	voice := cfg.Voice.Enabled && cfg.Voice.Provider == "gemini" && cfg.Gemini.Backend != "vertex"
+	// Without a voice the orchestrator is an extra: no key, no orchestrator.
+	brainOn := cfg.Brain.Enabled && cfg.Brain.Provider == brain.ProviderGemini && (cfg.Voice.Enabled || cfg.Gemini.APIKey != "")
 	return voice || brainOn
 }
 
-// checkGeminiKeys checks every key of the Gemini pool, and only when a
-// configured provider needs one.
+// checkGeminiKeys checks the Gemini key when a configured provider needs
+// it, and says so when other keys are left from when several were used.
 func checkGeminiKeys(ctx context.Context, ep Endpoints, cfg config.Config) []Result {
-	keys := cfg.Gemini.APIKeys
+	key := cfg.Gemini.APIKey
 	if !geminiKeyNeeded(cfg) {
 		detail := "not needed by this config"
-		if len(keys) == 0 {
+		if key == "" {
 			detail = "GEMINI_API_KEY not set (not needed by this config)"
 		}
 		return []Result{{Name: "gemini key", Status: Skip, Detail: detail}}
 	}
-	if len(keys) == 0 {
-		return []Result{CheckGeminiKey(ctx, ep, "")}
-	}
-	var out []Result
-	for i, k := range keys {
-		r := CheckGeminiKey(ctx, ep, k)
-		if len(keys) > 1 {
-			r.Name = fmt.Sprintf("gemini key %d/%d", i+1, len(keys))
-		}
-		out = append(out, r)
+	out := []Result{CheckGeminiKey(ctx, ep, key)}
+	if len(cfg.Gemini.OldKeys) > 0 {
+		out = append(out, Result{Name: "extra gemini keys", Status: Warn, Detail: "sheepdog uses one Gemini key now: GEMINI_API_KEY, or else the first one it finds. Your other Gemini keys are not used any more",
+			Fix: "save the key you want with sheepdog keys set gemini, then delete GEMINI_API_KEY_1 to _9 and gemini.api_keys where you set them"})
 	}
 	return out
 }
+
+// OrchestratorReady reports whether the daemon runs the orchestrator with cfg.
+func OrchestratorReady(cfg config.Config) bool { return checkOrchestrator(cfg).Status == OK }
 
 // checkOrchestrator reports whether brain.provider has what it needs (the
 // daemon turns the orchestrator off silently otherwise).
@@ -329,7 +334,7 @@ func checkOrchestrator(cfg config.Config) Result {
 	missing := ""
 	switch p {
 	case brain.ProviderGemini:
-		if len(cfg.Gemini.APIKeys) == 0 {
+		if cfg.Gemini.APIKey == "" {
 			missing = "GEMINI_API_KEY"
 		}
 	case brain.ProviderDeepSeek:
@@ -351,6 +356,9 @@ func checkOrchestrator(cfg config.Config) Result {
 		if c, ok := cfg.Brain.CompatProvider(p); ok && !c.Usable() {
 			missing = c.APIKeyEnv
 		}
+	}
+	if missing != "" && !cfg.Voice.Enabled {
+		return Result{Name: name, Status: Skip, Detail: "off: no " + missing + " (you chose no voice for now)"}
 	}
 	if missing != "" {
 		r := Result{Name: name, Status: Fail, Detail: fmt.Sprintf("brain.provider %s has no %s: the orchestrator would be off", p, missing), Fix: "set " + missing + " (sheepdog setup), or pick another brain.provider", Command: "sheepdog setup", Person: true}

@@ -27,7 +27,7 @@ export function voiceView(voice, host) {
   const holder = holderOf(v);
   const elsewhere = holder != null && !holder.here;
   const base = { holder, elsewhere };
-  if (v.mode === "off") return { ...base, label: "Voice off", note: "The daemon runs without a voice model.", tone: "dim" };
+  if (v.mode === "off") return { ...base, label: "Voice off", note: v.no_voice ? "To add one, run sheepdog setup." : "The daemon runs without a voice model.", tone: "dim" };
   if (v.status === "connecting" || v.status === "reconnecting") return { ...base, label: "Connecting", note: "", tone: "working" };
   if (v.status === "closed") return { ...base, label: "Voice not connected", note: "", tone: "dim" };
   if (v.stalled) return { ...base, label: "Waiting for the voice", note: "The model is slow to answer.", tone: "working" };

@@ -9,6 +9,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -21,6 +22,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -54,7 +56,7 @@ func loadLifecycle(ctx context.Context, name, configPath, envFile string, stdout
 	// (an explicit --env-file wins), not whatever ./.env this working
 	// directory offers.
 	if envFile == "" && (name == "start" || name == "restart" || name == "redact-logs") {
-		if p := recordedEnvFile(configPath); p != "" {
+		if p := startEnvFile(configPath, ""); p != config.DefaultEnvPath() {
 			envFile = p
 			fprintf(stdout, "using the env file the last run loaded: %s\n", p)
 		}
@@ -75,6 +77,13 @@ func loadLifecycle(ctx context.Context, name, configPath, envFile string, stdout
 	return l, 0, true
 }
 
+// startEnvFile is the env file the daemon reads on the next sheepdog start or
+// restart with these flags: the one given, else the last daemon's, else the
+// default one.
+func startEnvFile(configPath, envFile string) string {
+	return cmp.Or(envFile, recordedEnvFile(configPath), config.DefaultEnvPath())
+}
+
 // recordedEnvFile is the env file the last daemon recorded
 // (daemon.EnvRecord) when it still exists and differs from the default
 // ("" otherwise: the usual lookup applies).
@@ -93,8 +102,76 @@ func recordedEnvFile(configPath string) string {
 	return p
 }
 
-// serviceInstalled reports whether the login service's unit file exists.
-func (l *lifecycle) serviceInstalled() bool { return l.mgr.Run != nil && l.mgr.Installed() }
+// serviceInstalled reports whether the login service is there and runs this
+// Sheepdog. Another one's service is left alone.
+func (l *lifecycle) serviceInstalled() bool {
+	return l.mgr.Run != nil && l.mgr.Installed() && serviceOurs(l.mgr, l.cfg.DataDir)
+}
+
+// serviceOurs reports whether the installed service runs the Sheepdog of
+// dataDir: a Sheepdog is its data folder and the lock in it, whatever path its
+// config has. When the unit or its config does not tell, it is ours.
+func serviceOurs(m service.Manager, dataDir string) bool {
+	path, envFile := m.InstalledFlag("--config"), m.InstalledFlag("--env-file")
+	if _, err := os.Stat(path); envFile == "" || path != "" && err != nil {
+		return true
+	}
+	cfg, err := config.Load(path)
+	env, _ := onboard.ReadEnvFile(envFile) // it can set the data folder too
+	return err != nil || sameDir(cfg.DataDir, dataDir) || sameDir(env[dataDirVar], dataDir)
+}
+
+func sameDir(a, b string) bool {
+	if r, err := filepath.EvalSymlinks(a); err == nil {
+		a = r
+	}
+	if r, err := filepath.EvalSymlinks(b); err == nil {
+		b = r
+	}
+	return filepath.Clean(a) == filepath.Clean(b)
+}
+
+// otherService reports whether the login service runs another config.
+func (l *lifecycle) otherService() bool {
+	return l.mgr.Run != nil && l.mgr.Installed() && !l.serviceInstalled()
+}
+
+// sayIgnored says when --config names another file than the one the login
+// service of this data folder runs: the service starts with its own.
+func (l *lifecycle) sayIgnored() {
+	if l.configPath == "" || !l.serviceInstalled() {
+		return
+	}
+	runs := cmp.Or(l.mgr.InstalledFlag("--config"), config.DefaultPath())
+	if mine, err := filepath.Abs(l.configPath); err == nil && !sameDir(mine, runs) {
+		fprintf(l.errw, "The login service for this data folder runs %s, not %s. To change that: sheepdog service install%s\n", runs, mine, l.flags())
+	}
+}
+
+// flags are the --config and --env-file a printed command needs, absolute: it
+// may be run from another folder.
+func (l *lifecycle) flags() string { return pathFlags(l.configPath, l.envFile) }
+
+func pathFlags(configPath, envFile string) (s string) {
+	add := func(flag, path, def string) {
+		if abs, err := filepath.Abs(path); path != "" && err == nil && abs != def {
+			s += flag + shellWord(abs)
+		}
+	}
+	add(" --config ", configPath, config.DefaultPath())
+	add(" --env-file ", envFile, config.DefaultEnvPath())
+	return s
+}
+
+// serviceFailed says that the login service did not do what (start, stop …),
+// and what helps when this shell cannot reach it.
+func (l *lifecycle) serviceFailed(what string, err error) int {
+	fprintf(l.errw, "sheepdog %s: the login service did not %s: %v\n", what, what, err)
+	if errors.Is(err, service.ErrNoUserSession) {
+		fprintln(l.errw, "A shell from su or sudo cannot reach the login service. Log in as this user directly (ssh, or the login screen) and run the same command there.")
+	}
+	return 1
+}
 
 // useEnvFile makes later start and stop calls use envFile, even when setup has
 // just created it beside a custom config.
@@ -108,9 +185,8 @@ func (l *lifecycle) useEnvFile(envFile string) {
 // url is the daemon's local base URL from config.
 func (l *lifecycle) url() string { return daemon.LocalURL(l.cfg.Web.Bind, l.cfg.Web.Port) }
 
-// running is the running daemon: from the pid file, or (an older
-// sheepdog that writes none, or one on another data dir) whatever
-// sheepdog answers on the configured port. pidKnown is false then.
+// running is the running daemon: from the pid file, or (startedElsewhere)
+// whatever sheepdog answers on the configured port. pidKnown is false then.
 func (l *lifecycle) running(ctx context.Context) (info daemon.Info, pidKnown, ok bool) {
 	if info, ok := daemon.Running(l.cfg.DataDir); ok {
 		if info.URL == "" {
@@ -124,11 +200,15 @@ func (l *lifecycle) running(ctx context.Context) (info daemon.Info, pidKnown, ok
 	return daemon.Info{}, false, false
 }
 
+// startedElsewhere is why a running sheepdog has no pid file in this data
+// folder.
+const startedElsewhere = "started with another --data-dir or --config, or by another user"
+
 func alreadyRunning(info daemon.Info, pidKnown bool) string {
 	if pidKnown {
 		return (&daemon.ErrRunning{Info: info}).Error()
 	}
-	return fmt.Sprintf("sheepdog is already running (%s; no pid file: started by an older sheepdog or with another --data-dir)", info.URL)
+	return fmt.Sprintf("sheepdog is already running (%s; no pid file here: %s)", info.URL, startedElsewhere)
 }
 
 func printStartUsage(w io.Writer) {
@@ -156,6 +236,7 @@ func runStart(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 	if !ok {
 		return code
 	}
+	l.sayIgnored()
 	return l.start(ctx)
 }
 
@@ -164,7 +245,15 @@ func (l *lifecycle) start(ctx context.Context) int { return l.launch(ctx, 0) }
 // restart restarts the daemon: in one step through the login service when
 // it runs under it (nothing is unloaded), otherwise stop and start.
 func (l *lifecycle) restart(ctx context.Context) int {
-	if info, pidKnown, running := l.running(ctx); running && pidKnown && l.serviceInstalled() && l.mgr.Runs(ctx) {
+	info, pidKnown, running := l.running(ctx)
+	if running && pidKnown && info.PID == 0 {
+		// It holds the lock but has not written its pid: setup's service
+		// install started it a moment ago.
+		if up, err := l.waitUp(ctx, nil, 0); err == nil {
+			info = up
+		}
+	}
+	if running && pidKnown && l.serviceInstalled() && l.mgr.Runs(ctx) {
 		return l.launch(ctx, info.PID)
 	}
 	if code := l.stop(ctx); code != 0 {
@@ -180,7 +269,7 @@ func (l *lifecycle) launch(ctx context.Context, oldPID int) int {
 		fprintln(l.out, alreadyRunning(info, pidKnown))
 		return 0
 	}
-	if msg := portBusyMessage(ctx, l.cfg); msg != "" && oldPID == 0 {
+	if msg := portBusyMessage(ctx, l.cfg, l.configPath); msg != "" && oldPID == 0 {
 		fprintln(l.errw, msg)
 		return 1
 	}
@@ -196,6 +285,9 @@ func (l *lifecycle) launch(ctx context.Context, oldPID int) int {
 	from, logFrom := fileSize(stdio), fileSize(logFile)
 	var exited <-chan error
 	how := "in the background"
+	if l.otherService() {
+		how += ", because the login service runs another config"
+	}
 	if oldPID != 0 {
 		if err := l.mgr.Restart(ctx); err != nil {
 			fprintf(l.errw, "sheepdog restart: the login service did not restart: %v\n", err)
@@ -204,12 +296,11 @@ func (l *lifecycle) launch(ctx context.Context, oldPID int) int {
 		how = "again by the login service"
 	} else if l.serviceInstalled() {
 		if _, _, err := l.mgr.Start(ctx); err != nil {
-			fprintf(l.errw, "sheepdog start: the login service did not start: %v\n", err)
-			return 1
+			return l.serviceFailed("start", err)
 		}
 		how = "by the login service"
 	} else {
-		ch, err := spawnDetached(l.mgr.Spec.Args(), stdio, l.mgr.Spec.Home)
+		ch, err := spawnDetached(l.mgr.Spec.Args(), l.daemonEnv(), stdio, l.mgr.Spec.Home)
 		if err != nil {
 			fprintf(l.errw, "sheepdog start: %v\n", err)
 			return 1
@@ -231,7 +322,7 @@ func (l *lifecycle) launch(ctx context.Context, oldPID int) int {
 	}
 	fprintf(l.out, "sheepdog started %s (pid %d)\n", how, info.PID)
 	fprintf(l.out, "  voice page  %s/voice\n", info.URL)
-	fprintln(l.out, "  logs        sheepdog logs -f")
+	fprintln(l.out, "  logs        sheepdog logs -f"+l.flags())
 	if onboard.CheckVoice(l.cfg).Status == onboard.Fail && !l.fromSetup {
 		fprintf(l.out, "  setup       no voice key yet, so the voice is off: run `sheepdog setup` (%s/setup)\n", info.URL)
 	}
@@ -263,10 +354,33 @@ func (l *lifecycle) waitUp(ctx context.Context, exited <-chan error, oldPID int)
 	}
 }
 
+const (
+	webBindVar = "SHEEPDOG_WEB_BIND"
+	webPortVar = "SHEEPDOG_WEB_PORT"
+	dataDirVar = "SHEEPDOG_DATA_DIR"
+)
+
+// bindFromEnvFile: this process has webBindVar from an env file, not from
+// the shell that started it.
+var bindFromEnvFile bool
+
+// daemonEnv is the detached daemon's environment: this process's, less a bind
+// that came from the env file when the daemon reads one from its own. The
+// environment wins over the file, so a bind passed on would keep phone access
+// as it was, whatever the file says after setup, pair or the panel changed it.
+func (l *lifecycle) daemonEnv() []string {
+	env := os.Environ()
+	saved, err := onboard.ReadEnvFile(l.mgr.Spec.EnvFile)
+	if !bindFromEnvFile || err != nil || saved[webBindVar] == "" {
+		return env
+	}
+	return slices.DeleteFunc(env, func(kv string) bool { return strings.HasPrefix(kv, webBindVar+"=") })
+}
+
 // spawnDetached starts argv in a new session with stdin from /dev/null
 // and stdout/stderr appended to stdio, and reports its exit on the
 // channel. Tests replace it.
-var spawnDetached = func(argv []string, stdio, dir string) (<-chan error, error) {
+var spawnDetached = func(argv, env []string, stdio, dir string) (<-chan error, error) {
 	if err := os.MkdirAll(filepath.Dir(stdio), 0o700); err != nil {
 		return nil, err
 	}
@@ -279,6 +393,7 @@ var spawnDetached = func(argv []string, stdio, dir string) (<-chan error, error)
 	cmd.Stdin = nil
 	cmd.Stdout, cmd.Stderr = f, f
 	cmd.Dir = dir
+	cmd.Env = env
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := cmd.Start(); err != nil {
 		return nil, err
@@ -347,6 +462,7 @@ func runStop(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if !ok {
 		return code
 	}
+	l.sayIgnored()
 	return l.stop(ctx)
 }
 
@@ -354,17 +470,13 @@ func runStop(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 func (l *lifecycle) stop(ctx context.Context) int {
 	info, pidKnown, running := l.running(ctx)
 	if l.serviceInstalled() {
+		ran := l.mgr.Runs(ctx) // asked before the unload
 		if _, err := l.mgr.Stop(ctx); err != nil {
-			fprintf(l.errw, "sheepdog stop: %v\n", err)
-			return 1
+			return l.serviceFailed("stop", err)
 		}
-		if running && pidKnown {
-			if !waitGone(ctx, l.cfg.DataDir, info.PID, stopTimeout) {
-				fprintf(l.errw, "sheepdog stop: the login service was unloaded but pid %d is still running\n", info.PID)
-				return 1
-			}
-		}
-		if running {
+		// A daemon the service does not run (started before the unit was
+		// written, or in a terminal) is signalled below like any other.
+		if running && (!pidKnown || ran && waitGone(ctx, l.cfg.DataDir, info.PID, stopTimeout)) {
 			fprintln(l.out, "sheepdog stopped (login service unloaded; it starts again at login or with sheepdog start)")
 			return 0
 		}
@@ -374,9 +486,20 @@ func (l *lifecycle) stop(ctx context.Context) int {
 		fprintln(l.out, "sheepdog is not running")
 		return 0
 	case !pidKnown:
-		fprintf(l.errw, "a sheepdog is running at %s but left no pid file (an older version, or started with another --data-dir).\n", info.URL)
+		fprintf(l.errw, "a sheepdog is running at %s but left no pid file here (%s).\n", info.URL, startedElsewhere)
 		fprintln(l.errw, "Stop it where it was started (Ctrl-C in its terminal), or find its pid with:")
 		fprintf(l.errw, "  lsof -nP -iTCP:%d -sTCP:LISTEN\n", l.cfg.Web.Port)
+		return 1
+	}
+	// Read again just before the signal: only the holder of this data dir's
+	// lock is signalled, and never pid 0, which is this process's group.
+	info, held := daemon.Running(l.cfg.DataDir)
+	if !held {
+		fprintln(l.out, "sheepdog stopped")
+		return 0
+	}
+	if info.PID <= 0 {
+		fprintf(l.errw, "sheepdog stop: %s names no process; nothing was signalled\n", daemon.PidFile(l.cfg.DataDir))
 		return 1
 	}
 	if err := syscall.Kill(info.PID, syscall.SIGTERM); err != nil && !errors.Is(err, syscall.ESRCH) {
@@ -426,6 +549,7 @@ func runRestart(ctx context.Context, args []string, stdout, stderr io.Writer) in
 	if !ok {
 		return code
 	}
+	l.sayIgnored()
 	return l.restart(ctx)
 }
 
@@ -447,14 +571,14 @@ var openBrowser = func(url string) error {
 }
 
 // pages are what `sheepdog open` opens.
-var pages = map[string]string{"voice": "/voice", "setup": "/setup", "debug": "/debug"}
+var pages = map[string]string{"voice": "/voice", "setup": "/setup", "factory": "/factory", "debug": "/debug"}
 
-// runOpen implements `sheepdog open [voice|setup|debug]`.
+// runOpen implements `sheepdog open [voice|setup|factory|debug]`.
 func runOpen(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("open", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	fs.Usage = func() {
-		fprintln(stderr, "usage: sheepdog open [voice|setup|debug] [--config PATH]")
+		fprintln(stderr, "usage: sheepdog open [voice|setup|factory|debug] [--config PATH]")
 		fprintln(stderr, "")
 		fprintln(stderr, "Opens a page of the running daemon in your browser (default: voice).")
 	}
@@ -468,7 +592,7 @@ func runOpen(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	}
 	path, known := pages[page]
 	if !known {
-		fprintf(stderr, "sheepdog open: unknown page %q (want voice, setup or debug)\n", page)
+		fprintf(stderr, "sheepdog open: unknown page %q (want voice, setup, factory or debug)\n", page)
 		return 2
 	}
 	l, code, ok := loadLifecycle(ctx, "open", *configPath, *envFile, stdout, stderr)
@@ -550,13 +674,18 @@ var daemonClient = &http.Client{Transport: &http.Transport{DialContext: func(ctx
 // reset or a timeout included, may come after the daemon read the request,
 // so it is returned as it is.
 func postJSONTimeout(ctx context.Context, base, path string, in any, timeout time.Duration) error {
+	return postJSONInto(ctx, base, path, in, nil, timeout)
+}
+
+// postJSONInto is postJSONTimeout that also reads the reply into out, when set.
+func postJSONInto(ctx context.Context, base, path string, in, out any, timeout time.Duration) error {
 	body, err := json.Marshal(in)
 	if err != nil {
 		return err
 	}
 	until := time.Now().Add(daemonRestartWait)
 	for {
-		err := postOnce(ctx, base, path, body, timeout)
+		err := postOnce(ctx, base, path, body, out, timeout)
 		if !errors.Is(err, syscall.ECONNREFUSED) {
 			return err
 		}
@@ -571,13 +700,14 @@ func postJSONTimeout(ctx context.Context, base, path string, in any, timeout tim
 	}
 }
 
-func postOnce(ctx context.Context, base, path string, body []byte, timeout time.Duration) error {
+func postOnce(ctx context.Context, base, path string, body []byte, out any, timeout time.Duration) error {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, base+path, bytes.NewReader(body))
 	if err != nil {
 		return err
 	}
+	req.Header.Set("Content-Type", "application/json") // the setup API refuses a change without it
 	resp, err := daemonClient.Do(req)
 	if err != nil {
 		return err
@@ -585,6 +715,9 @@ func postOnce(ctx context.Context, base, path string, body []byte, timeout time.
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
 		return apiError(path, resp)
+	}
+	if out != nil {
+		return json.NewDecoder(resp.Body).Decode(out)
 	}
 	return nil
 }

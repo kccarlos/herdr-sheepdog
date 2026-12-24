@@ -49,6 +49,11 @@ var shapes = []shapeRule{
 		mayMatch: func(s, _ string) bool { return strings.Contains(s, "sk-") },
 	},
 	{
+		// The same without the prefix, as DeepSeek says it: "api key: ****1234".
+		re:       regexp.MustCompile(`(?i)(api[ _-]?key:\s*)\*{3,}[0-9A-Za-z_\-]*`),
+		mayMatch: func(s, _ string) bool { return strings.Contains(s, "***") },
+	},
+	{
 		// OpenAI / DeepSeek / OpenRouter / Anthropic style keys.
 		re:       regexp.MustCompile(`()\bsk-[0-9A-Za-z_\-]{12,}`),
 		mayMatch: func(s, _ string) bool { return strings.Contains(s, "sk-") },
@@ -92,6 +97,11 @@ var shapes = []shapeRule{
 		mayMatch: func(s, lower string) bool {
 			return strings.ContainsAny(s, "?&") && (strings.Contains(lower, "key") || strings.Contains(lower, "token"))
 		},
+	},
+	{
+		// The name and password in an address (https://me:password@host).
+		re:       regexp.MustCompile(`(://)[^\s"'<>/?#@]*:[^\s"'<>/?#@]+@`),
+		mayMatch: func(s, _ string) bool { return strings.Contains(s, "://") && strings.Contains(s, "@") },
 	},
 	{
 		// PEM private keys (an APNs .p8 pasted into an issue).
@@ -171,11 +181,11 @@ func jsonEscapeString(s string, escapeHTML bool) string {
 	return string(b[1 : len(b)-1])
 }
 
-// ConfigSecrets are every secret value in cfg: the Gemini key pool, the
-// Vertex, DeepSeek and OpenAI voice keys, each OpenAI-compatible
+// ConfigSecrets are every secret value in cfg: the Gemini keys (the
+// unused ones too), the Vertex, DeepSeek and OpenAI voice keys, each OpenAI-compatible
 // provider's key.
 func ConfigSecrets(cfg config.Config) []string {
-	out := append([]string{}, cfg.Gemini.APIKeys...)
+	out := append([]string{cfg.Gemini.APIKey}, cfg.Gemini.OldKeys...)
 	out = append(out, cfg.Gemini.Vertex.APIKey, cfg.DeepSeek.APIKey, cfg.Voice.OpenAI.APIKey, cfg.Anthropic.APIKey)
 	for _, c := range cfg.Brain.OpenAICompat {
 		out = append(out, c.APIKey)

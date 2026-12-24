@@ -165,7 +165,7 @@ func (e *Engine) observeCoordSignInLocked(ctx context.Context, id string, s *flo
 		e.probeMu.Lock()
 		delete(e.cliProbes, heldCLI)
 		e.probeMu.Unlock()
-	case flow.ProjectFinished(s.Project, s.Tasks):
+	case flow.ProjectFinished(s.Project, s.Tasks, s.Asks...):
 		return false
 	}
 	facts := e.probeLaunchFacts(ctx, flow.RoleCoordinator, flow.Task{}, s.Settings)
@@ -297,7 +297,12 @@ func (e *Engine) readDiskVolume(ctx context.Context, path string) DiskReading {
 	if timedOut || err != nil || derefExit(res.Code) != 0 {
 		return DiskReading{Unknown: cmp.Or(map[bool]string{true: "df timed out"}[timedOut], flow.CleanErr(errText(err)), flow.CleanErr(string(res.Stderr)), "df failed")}
 	}
-	lines := strings.Split(strings.TrimSpace(string(res.Stdout)), "\n")
+	return parseDF(string(res.Stdout))
+}
+
+// parseDF reads the answer of df -kP for one path.
+func parseDF(stdout string) DiskReading {
+	lines := strings.Split(strings.TrimSpace(stdout), "\n")
 	if m := dfCapacity.FindStringSubmatch(lines[len(lines)-1]); len(lines) >= 2 && m != nil {
 		if pct, perr := strconv.Atoi(m[1]); perr == nil {
 			return DiskReading{Volume: strings.TrimSpace(m[2]), UsedPercent: pct, Known: true}
@@ -306,22 +311,34 @@ func (e *Engine) readDiskVolume(ctx context.Context, path string) DiskReading {
 	return DiskReading{Unknown: "unparseable df output"}
 }
 
+// fullVolumes says which volumes are at the limit, each once: the project and the data
+// folder are often on the same one.
+func fullVolumes(limit int, readings ...DiskReading) (causes, vols []string) {
+	for _, r := range readings {
+		if r.Known && r.UsedPercent >= limit && !slices.Contains(vols, r.Volume) {
+			causes = append(causes, fmt.Sprintf("volume %s is %d%% full (limit %d%%)", r.Volume, r.UsedPercent, limit))
+			vols = append(vols, r.Volume)
+		}
+	}
+	return causes, vols
+}
+
 func (e *Engine) observeDiskLocked(ctx context.Context, id string, s *flow.State, now time.Time, gitFull bool) {
 	proj, data := e.readDiskVolume(ctx, s.Project.Folder), e.readDiskVolume(ctx, e.Paths.DataDir)
 	limit, projVol, dataVol := cmp.Or(s.Settings.DiskFullPercent, flow.DefaultSettings().DiskFullPercent), cmp.Or(proj.Volume, s.Project.Folder), cmp.Or(data.Volume, e.Paths.DataDir)
 	storeFull := e.storeENOSPC[id]
 	delete(e.storeENOSPC, id)
-	var causes, vols []string
+	causes, vols := fullVolumes(limit, proj, data)
+	raiseLimit := map[bool]string{true: ", or raise Full disk in the project's settings"}[len(causes) > 0]
 	for _, c := range []struct {
 		on       bool
 		vol, msg string
 	}{
 		{storeFull, dataVol, "store write failed (no space left on device) on " + dataVol},
 		{gitFull || e.git != nil && e.git.TakeNoSpace(s.Project.Folder), projVol, "git write failed (no space left on device) on " + projVol},
-		{proj.Known && proj.UsedPercent >= limit, projVol, fmt.Sprintf("volume %s is %d%% full (limit %d%%)", projVol, proj.UsedPercent, limit)},
-		{data.Known && data.UsedPercent >= limit, dataVol, fmt.Sprintf("volume %s is %d%% full (limit %d%%)", dataVol, data.UsedPercent, limit)},
 	} {
 		if c.on {
+			raiseLimit = "" // a write failed: the volume is really full
 			causes = append(causes, c.msg)
 			if !slices.Contains(vols, c.vol) {
 				vols = append(vols, c.vol)
@@ -332,7 +349,7 @@ func (e *Engine) observeDiskLocked(ctx context.Context, id string, s *flow.State
 		e.reconcileAlertLocked(id, s, flow.AlertDisk, true, flow.Alert{Kind: flow.AlertDisk, Cause: cause, Fix: "free space on " + fixVols, At: now, Rule: "J3"}, "J3", "")
 	}
 	if len(causes) > 0 {
-		raise(strings.Join(causes, "; "), strings.Join(vols, ", "))
+		raise(strings.Join(causes, "; "), strings.Join(vols, ", ")+raiseLimit)
 		return
 	}
 	if !s.Project.HasAlert(flow.AlertDisk) || !proj.Known || !data.Known {

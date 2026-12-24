@@ -133,7 +133,7 @@ public enum LocalNotice: Equatable, Sendable {
         case let .audioStopped(why):
             return (why, "Tap the orb to start listening again.")
         case .voiceOff:
-            return ("Voice is off on the daemon.", "Status, transcripts and pushes still work. Start the daemon without `--voice=off` to talk.")
+            return ("Voice is off on your computer.", "You can still see your agents and answer them.")
         case let .voiceClosed(reason):
             return ("The daemon's voice session closed (\(reason)).", "Status, transcripts and pushes still work.")
         default:

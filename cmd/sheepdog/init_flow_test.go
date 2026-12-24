@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -11,10 +12,12 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/config"
+	"github.com/kccarlos/herdr-sheepdog/internal/daemon"
 	"github.com/kccarlos/herdr-sheepdog/internal/onboard"
 )
 
@@ -81,7 +84,7 @@ func fakeFlowAPI(t *testing.T) {
 				jsonOK(w, `{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}`)
 				return
 			}
-			jsonOK(w, `{"data":[{"id":"claude-opus-5-5","display_name":"Claude Opus 5.5","type":"model","created_at":"2026-09-01T00:00:00Z"},{"id":"claude-sonnet-5-5","display_name":"Claude Sonnet 5.5","type":"model","created_at":"2026-09-01T00:00:00Z"}],"has_more":false}`)
+			jsonOK(w, `{"data":[{"id":"claude-sonnet-5-6","display_name":"Claude Sonnet 5.6","type":"model","created_at":"2026-09-01T00:00:00Z"},{"id":"claude-sonnet-5-5","display_name":"Claude Sonnet 5.5","type":"model","created_at":"2026-09-01T00:00:00Z"}],"has_more":false}`)
 		case p == "/v1/models", p == "/h/api.openai.com/v1/models":
 			if bearer != flowOpenAI {
 				w.WriteHeader(401)
@@ -244,31 +247,31 @@ func TestFlowCards(t *testing.T) {
 		labels  int
 	}{
 		{
-			// 2 Claude Opus 5.5: Gemini key; voice model and voice kept; the
+			// 4 Claude Sonnet 5.6: Gemini key; voice model and voice kept; the
 			// Anthropic key and model kept; no tool test.
 			name:    "opus",
-			stdin:   answers("2", flowGemini, "", "", flowAnthropic, "", "n", "n"),
-			summary: "Summary: You talk to gemini-live-1 (Google AI Studio). Your agents are handled by claude-opus-5-5 (Anthropic). Cost: free with daily limits · $4/$20 per million tokens",
+			stdin:   answers("4", flowGemini, "", "", flowAnthropic, "", "n", "n"),
+			summary: "Summary: You talk to gemini-live-1 (Google AI Studio). Your agents are handled by claude-sonnet-5-6 (Anthropic). Cost: free with daily limits · $2/$10 per million tokens",
 			keys:    map[string]string{"GEMINI_API_KEY": flowGemini, "ANTHROPIC_API_KEY": flowAnthropic},
 			input:   onboard.ModelsInput{Voice: "gemini", Orchestrator: "anthropic"},
 			labels:  2,
 		},
 		{
-			// 1 Recommended: DeepSeek, and the third listed Live model (the
+			// 3 DeepSeek, and the third listed Live model (the
 			// default is first) and a voice.
 			name:    "recommended",
-			stdin:   answers("1", flowGemini, "3", "kore", flowDeepSeek, "n"),
+			stdin:   answers("3", flowGemini, "3", "kore", flowDeepSeek, "n"),
 			summary: "Summary: You talk to gemini-3.5-live (Google AI Studio). Your agents are handled by deepseek-flash (DeepSeek). Cost: free with daily limits · pay per use",
 			keys:    map[string]string{"GEMINI_API_KEY": flowGemini, "DEEPSEEK_API_KEY": flowDeepSeek},
 			input:   onboard.ModelsInput{Voice: "gemini", Orchestrator: "deepseek", VoiceModel: "gemini-3.5-live", VoiceName: "Kore"},
 			labels:  2,
 		},
 		{
-			// 3 Free quick start: one key for both; the orchestrator
+			// 2 Free trial: one key for both; the orchestrator
 			// model is the second one listed (the default is first).
 			name:    "free",
-			stdin:   answers("3", flowGemini, "", "", "2", "n"),
-			summary: "Summary: You talk to gemini-live-1 (Google AI Studio). Your agents are handled by gemini-3.8-flash (Gemini). Cost: free with daily limits · free with daily limits",
+			stdin:   answers("2", flowGemini, "", "", "2", "n"),
+			summary: "Summary: You talk to gemini-live-1 (Google AI Studio). Your agents are handled by gemini-3.8-flash (Gemini). Cost: free with daily limits",
 			keys:    map[string]string{"GEMINI_API_KEY": flowGemini},
 			input:   onboard.ModelsInput{Voice: "gemini", Orchestrator: "gemini", GeminiModel: "gemini-3.8-flash"},
 			labels:  1,
@@ -283,6 +286,12 @@ func TestFlowCards(t *testing.T) {
 			}
 			if !strings.Contains(r.out, c.summary) {
 				t.Errorf("summary missing:\n%s", r.out)
+			}
+			if trial := strings.Contains(r.out, "You are on the free trial"); trial != (c.name == "free") {
+				t.Errorf("free trial line at the end: %v", trial)
+			}
+			if use := onboard.DataUse(c.input.Voice, c.input.Orchestrator); use == "" || strings.Count(r.out, use) != 1 {
+				t.Errorf("what the companies may do with your words is not there once: %q\n%s", use, r.out)
 			}
 			if len(*prompts) != c.labels {
 				t.Errorf("hidden key prompts: %v", *prompts)
@@ -304,13 +313,129 @@ func TestFlowCards(t *testing.T) {
 	}
 }
 
-func TestFlowDefaultCardIsRecommendedOnAFreshInstall(t *testing.T) {
+// On a fresh install, Enter at Custom's questions asks for the free Gemini
+// key only (at the starting point it needs none: TestFlowNoVoice).
+func TestFlowFreshInstallDefaultsAreFree(t *testing.T) {
 	fakeFlowAPI(t)
 	noOnboardKeys(t)
-	// Enter at the first question takes the default card.
-	r := runFlow(t, answers("", flowGemini, "", "", flowDeepSeek, "n"))
-	if r.code != 0 || !strings.Contains(r.out, "choice [1]") || !strings.Contains(r.out, "Starting point: Recommended") || r.env["SHEEPDOG_BRAIN_PROVIDER"] != "deepseek" {
-		t.Fatalf("code %d\n%s", r.code, r.out)
+	prompts := keyPrompts(t)
+	for name, tc := range map[string]struct{ stdin, want string }{
+		"custom": {answers("5", "1", flowGemini, "", "", "", "", "n"), "Orchestrator (the model that reads"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			*prompts = nil
+			r := runFlow(t, tc.stdin)
+			if r.code != 0 || !strings.Contains(r.out, tc.want) || strings.Contains(r.out, "Step 1") || r.env["SHEEPDOG_BRAIN_PROVIDER"] != "gemini" {
+				t.Fatalf("code %d, orchestrator %q\n%s", r.code, r.env["SHEEPDOG_BRAIN_PROVIDER"], r.out)
+			}
+			if use := onboard.DataUse("gemini", "gemini"); strings.Count(r.out, use) != 1 {
+				t.Errorf("want once: %s\n%s", use, r.out)
+			}
+			if len(*prompts) != 1 || !strings.Contains((*prompts)[0], "Gemini") {
+				t.Errorf("key prompts %v, want the Gemini key only", *prompts)
+			}
+		})
+	}
+}
+
+// Without a network a good key was called bad, and Enter then said "a key is
+// needed". It can be saved unchecked, and three tries end with the next step.
+func TestFlowKeyWithoutNetwork(t *testing.T) {
+	for name, tc := range map[string]struct {
+		down  bool
+		stdin string
+		code  int
+		want  string
+	}{
+		"saved unchecked": {true, answers("2", flowGemini, "", "", "", "", "n"), 0, "Not checked."},
+		"three tries":     {true, answers("2", flowGemini, "n", "", "n", "", "n"), 1, "When the network works, run sheepdog setup again"},
+		"a bad key":       {false, answers("2", "bad", "bad", "bad"), 1, "no working key after 3 tries, so nothing was saved. Get a key at the address above, then run sheepdog setup again"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			fakeFlowAPI(t)
+			noOnboardKeys(t)
+			ep := onboardEndpoints()
+			if tc.down {
+				ep.GeminiBase = "http://gemini.down"
+			}
+			onboardEndpoints = func() onboard.Endpoints { return ep } // fakeFlowAPI puts it back
+			r := runFlow(t, tc.stdin)
+			if r.code != tc.code || !strings.Contains(r.out, tc.want) || strings.Contains(r.out, "That is the network, not your key.") != tc.down || strings.Contains(r.out, "a key is needed") {
+				t.Errorf("exit %d\n%s", r.code, r.out)
+			}
+			if saved := r.env["GEMINI_API_KEY"] == flowGemini; saved != (tc.code == 0) {
+				t.Errorf("key saved %v", saved)
+			}
+		})
+	}
+}
+
+// Running init again and pressing Enter keeps a saved DeepSeek choice: only
+// a new install starts without a voice.
+func TestFlowEnterKeepsASavedDeepSeekChoice(t *testing.T) {
+	fakeFlowAPI(t)
+	noOnboardKeys(t)
+	fakeService(t)
+	dir := t.TempDir()
+	envPath := filepath.Join(dir, ".env")
+	saved := "GEMINI_API_KEY=" + flowGemini + "\nDEEPSEEK_API_KEY=" + flowDeepSeek + "\nSHEEPDOG_BRAIN_PROVIDER=deepseek\n"
+	if err := os.WriteFile(envPath, []byte(saved), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	code, out := runInitTest(t, answers("", "", "", "", "", "n"), "--config", filepath.Join(dir, "config.toml"))
+	env, err := onboard.ReadEnvFile(envPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code != 0 || !strings.Contains(out, "Starting point: DeepSeek") || env["SHEEPDOG_BRAIN_PROVIDER"] != "deepseek" {
+		t.Fatalf("code %d, orchestrator %q\n%s", code, env["SHEEPDOG_BRAIN_PROVIDER"], out)
+	}
+}
+
+// Enter through the whole menu on a saved setup keeps the model picked
+// before, whatever the provider; with no pick it saves none.
+func TestFlowEnterKeepsTheSavedModel(t *testing.T) {
+	keys := "GEMINI_API_KEY=" + flowGemini + "\nDEEPSEEK_API_KEY=" + flowDeepSeek + "\nANTHROPIC_API_KEY=" + flowAnthropic + "\nVERTEX_API_KEY=" + flowVertex + "\nOPENROUTER_API_KEY=" + flowRouter + "\n"
+	for provider, model := range map[string]string{
+		"deepseek": "deepseek-v4-pro", "gemini": "gemini-3.8-flash", "anthropic": "claude-sonnet-5-5",
+		"vertex": "gemini-4-hydrogen", "openrouter": "vendor/picked", "ollama": "nomic-embed-text",
+	} {
+		for _, where := range []string{"env", "toml", "nowhere"} {
+			saved, compat := model, config.DefaultModelFor(provider) == ""
+			if where == "nowhere" {
+				saved = ""
+			}
+			if where != "env" && compat {
+				continue // an OpenAI-compatible provider always has a model
+			}
+			t.Run(provider+"/"+where, func(t *testing.T) {
+				fakeFlowAPI(t)
+				noOnboardKeys(t)
+				fakeService(t)
+				keyPrompts(t)
+				dir := t.TempDir()
+				cfgPath, envPath := filepath.Join(dir, "config.toml"), filepath.Join(dir, ".env")
+				cfg, env := "[gemini.vertex]\nproject = \"my-project\"\n", keys+"SHEEPDOG_BRAIN_PROVIDER="+provider+"\n"
+				if pr, ok := onboard.CompatPreset(initPresets(), provider); ok {
+					cfg += "[[brain.openai_compat]]\nname = \"" + provider + "\"\nbase_url = \"" + pr.BaseURL + "\"\nmodel = \"" + saved + "\"\n"
+				}
+				if where == "toml" {
+					cfg += "[brain]\nmodel = \"" + saved + "\"\n"
+				}
+				if where == "env" {
+					env += "SHEEPDOG_BRAIN_MODEL=" + saved + "\n"
+				}
+				if err := errors.Join(os.WriteFile(cfgPath, []byte(cfg), 0o600), os.WriteFile(envPath, []byte(env), 0o600)); err != nil {
+					t.Fatal(err)
+				}
+				var out bytes.Buffer
+				code := runInit(context.Background(), []string{"--config", cfgPath}, strings.NewReader(strings.Repeat("\n", 30)), &out, &out)
+				got, _ := onboard.ReadEnvFile(envPath)
+				if code != 0 || got["SHEEPDOG_BRAIN_PROVIDER"] != provider || got["SHEEPDOG_BRAIN_MODEL"] != saved {
+					t.Errorf("code %d: %s on %q, want %s on %q\n%s", code, got["SHEEPDOG_BRAIN_PROVIDER"], got["SHEEPDOG_BRAIN_MODEL"], provider, saved, out.String())
+				}
+			})
+		}
 	}
 }
 
@@ -321,7 +446,7 @@ func TestFlowCustomOllama(t *testing.T) {
 	// Custom; voice Gemini and its key (model and voice kept); the
 	// orchestrator Ollama (7): found running, the embedding model is not
 	// the suggestion, pick llama3.2 by Enter; no tool test.
-	r := runFlow(t, answers("4", "1", flowGemini, "", "", "7", "", "n", "n"))
+	r := runFlow(t, answers("5", "1", flowGemini, "", "", "7", "", "n", "n"))
 	if r.code != 0 {
 		t.Fatalf("code %d\n%s", r.code, r.out)
 	}
@@ -348,12 +473,33 @@ func TestFlowCustomOllama(t *testing.T) {
 	}
 }
 
+// A saved local model that is no longer installed would leave the
+// orchestrator without a model: setup says so and offers an installed one.
+func TestFlowSavedLocalModelNoLongerInstalled(t *testing.T) {
+	fakeFlowAPI(t)
+	noOnboardKeys(t)
+	fakeService(t)
+	dir := t.TempDir()
+	cfgPath, envPath := filepath.Join(dir, "config.toml"), filepath.Join(dir, ".env")
+	ollama, _ := onboard.CompatPreset(initPresets(), "ollama")
+	cfg := "[[brain.openai_compat]]\nname = \"ollama\"\nbase_url = \"" + ollama.BaseURL + "\"\nmodel = \"gone:7b\"\n"
+	env := "GEMINI_API_KEY=" + flowGemini + "\nSHEEPDOG_BRAIN_PROVIDER=ollama\nSHEEPDOG_BRAIN_MODEL=gone:7b\n"
+	if err := errors.Join(os.WriteFile(cfgPath, []byte(cfg), 0o600), os.WriteFile(envPath, []byte(env), 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	code, out := runInitTest(t, strings.Repeat("\n", 30), "--config", cfgPath)
+	got, _ := onboard.ReadEnvFile(envPath)
+	if code != 0 || got["SHEEPDOG_BRAIN_MODEL"] != "llama3.2" || !strings.Contains(out, "gone:7b is not installed") {
+		t.Errorf("code %d, model %q\n%s", code, got["SHEEPDOG_BRAIN_MODEL"], out)
+	}
+}
+
 func TestFlowLocalServerNotRunning(t *testing.T) {
 	fakeFlowAPI(t)
 	noOnboardKeys(t)
 	// LM Studio (8) is down: it is reported with the fix, "s" types the
 	// model name instead.
-	r := runFlow(t, answers("4", "1", flowGemini, "", "", "8", "s", "my-model", "n", "n"))
+	r := runFlow(t, answers("5", "1", flowGemini, "", "", "8", "s", "my-model", "n", "n"))
 	if r.code != 0 || !strings.Contains(r.out, "LM Studio is not running. Start LM Studio, then press Check again.") || r.env["SHEEPDOG_BRAIN_MODEL"] != "my-model" {
 		t.Fatalf("code %d\n%s", r.code, r.out)
 	}
@@ -365,7 +511,7 @@ func TestFlowOpenRouterListsToolModelsFirst(t *testing.T) {
 	prompts := keyPrompts(t)
 	// OpenRouter (5): the key is hidden; models with tool calling come
 	// first and are marked; "1" picks the first of them.
-	r := runFlow(t, answers("4", "1", flowGemini, "", "", "5", flowRouter, "1", "n", "n"))
+	r := runFlow(t, answers("5", "1", flowGemini, "", "", "5", flowRouter, "1", "n", "n"))
 	if r.code != 0 {
 		t.Fatalf("code %d\n%s", r.code, r.out)
 	}
@@ -388,7 +534,7 @@ func TestFlowGPTLiveAndOpenAIOrchestratorReusingTheKey(t *testing.T) {
 	// Custom; voice GPT-Live (3) + its key, model 2, voice kept; the
 	// orchestrator OpenAI (6): reuse the voice key (y); model: the newest
 	// small chat model is suggested (Enter); test tool calling (y).
-	r := runFlow(t, answers("4", "3", flowOpenAI, "2", "", "6", "y", "", "y", "n"))
+	r := runFlow(t, answers("5", "3", flowOpenAI, "2", "", "6", "y", "", "y", "n"))
 	if r.code != 0 {
 		t.Fatalf("code %d\n%s", r.code, r.out)
 	}
@@ -420,7 +566,7 @@ func TestFlowVertexVoiceAndOrchestrator(t *testing.T) {
 	prompts := keyPrompts(t)
 	// Custom; voice Vertex (2): project, location kept, key; Live model
 	// and voice kept; orchestrator Vertex (4): its model kept.
-	r := runFlow(t, answers("4", "2", "my-project", "", flowVertex, "", "", "4", ""))
+	r := runFlow(t, answers("5", "2", "my-project", "", flowVertex, "", "", "4", ""))
 	if r.code != 0 {
 		t.Fatalf("code %d\n%s", r.code, r.out)
 	}
@@ -433,7 +579,7 @@ func TestFlowVertexVoiceAndOrchestrator(t *testing.T) {
 	if !strings.Contains(r.cfg, `project = "my-project"`) || !strings.Contains(r.cfg, `location = "us-central1"`) {
 		t.Errorf("config:\n%s", r.cfg)
 	}
-	if !strings.Contains(r.out, "Google Vertex AI") || !strings.Contains(r.out, "billed to your Google Cloud project · billed to your Google Cloud project") {
+	if !strings.Contains(r.out, "Google Vertex AI") || !strings.Contains(r.out, "billed to your Google Cloud project") {
 		t.Errorf("summary:\n%s", r.out)
 	}
 	in := onboard.ModelsInput{Voice: "vertex", Orchestrator: "vertex"}
@@ -446,7 +592,7 @@ func TestFlowVertexVoiceAndOrchestrator(t *testing.T) {
 func TestFlowWrongKeyIsRetriedAndNeverPrinted(t *testing.T) {
 	fakeFlowAPI(t)
 	noOnboardKeys(t)
-	r := runFlow(t, answers("3", "AIza-flow-wrong-key", flowGemini, "", "", "", "n"))
+	r := runFlow(t, answers("2", "AIza-flow-wrong-key", flowGemini, "", "", "", "n"))
 	if r.code != 0 || !strings.Contains(r.out, "rejected the key") || strings.Contains(r.out, "AIza-flow-wrong-key") {
 		t.Fatalf("code %d\n%s", r.code, r.out)
 	}
@@ -459,9 +605,9 @@ func TestFlowNonInteractiveFlags(t *testing.T) {
 	t.Setenv("OPENROUTER_API_KEY", flowRouter)
 	// A card.
 	t.Setenv("DEEPSEEK_API_KEY", flowDeepSeek)
-	r := runFlow(t, "", "--non-interactive", "--card", "cost", "--voice-name", "Puck")
-	if r.code != 0 || r.env["SHEEPDOG_BRAIN_PROVIDER"] != "deepseek" || r.env["DEEPSEEK_API_KEY"] != flowDeepSeek || !strings.Contains(r.out, "Starting point: Recommended") {
-		t.Fatalf("cost: code %d\n%s", r.code, r.out)
+	r := runFlow(t, "", "--non-interactive", "--card", "recommended", "--voice-name", "Puck")
+	if r.code != 0 || r.env["SHEEPDOG_BRAIN_PROVIDER"] != "deepseek" || r.env["DEEPSEEK_API_KEY"] != flowDeepSeek || !strings.Contains(r.out, "Starting point: DeepSeek") {
+		t.Fatalf("recommended: code %d\n%s", r.code, r.out)
 	}
 	// Custom with flags: a preset, a model, a Live model.
 	r = runFlow(t, "", "--non-interactive", "--orchestrator", "openrouter", "--model", "vendor/with-tools", "--voice-model", "gemini-3.5-live")
@@ -531,11 +677,149 @@ func TestFlowMissingKeyNamesACommand(t *testing.T) {
 	}
 }
 
+// Enter never writes a shell or numbered key, and a saved one is not copied.
+func TestFlowKeepsOnlyKeysOnDisk(t *testing.T) {
+	const other = "AIza-shell-other"
+	enter := strings.Repeat("\n", 8)
+	for _, tc := range []struct {
+		name, shell, env, toml, want string // want: GEMINI_API_KEY in the env file after
+		auto                         bool   // --non-interactive
+		code                         int
+	}{
+		{name: "file beats shell", shell: "GEMINI_API_KEY", env: "GEMINI_API_KEY=" + flowGemini + "\n", want: flowGemini},
+		{name: "shell only: asked", shell: "GEMINI_API_KEY", code: 1},
+		{name: "numbered in the shell: asked", shell: "GEMINI_API_KEY_3", code: 1},
+		{name: "numbered in the file", env: "GEMINI_API_KEY_2=" + flowGemini + "\n", auto: true},
+		{name: "config.toml", toml: "[gemini]\napi_keys = [\"" + flowGemini + "\"]\n", auto: true},
+		{name: "config.toml, Enter", toml: "[gemini]\napi_key = \"" + flowGemini + "\"\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fakeFlowAPI(t)
+			noOnboardKeys(t)
+			unsetEnv(t, "GEMINI_API_KEY")
+			fakeService(t)
+			if tc.shell != "" {
+				t.Setenv(tc.shell, other)
+			}
+			dir := t.TempDir()
+			cfgPath, envPath := filepath.Join(dir, "config.toml"), filepath.Join(dir, ".env")
+			for p, b := range map[string]string{cfgPath: tc.toml, envPath: tc.env} {
+				if err := os.WriteFile(p, []byte(b), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			args := []string{"--config", cfgPath, "--non-interactive=" + strconv.FormatBool(tc.auto)}
+			var out bytes.Buffer
+			code := runInit(context.Background(), args, strings.NewReader(enter), &out, &out)
+			env, _ := onboard.ReadEnvFile(envPath)
+			if code != tc.code || env["GEMINI_API_KEY"] != tc.want || strings.Contains(out.String(), flowGemini) {
+				t.Errorf("code %d, wrote the other key: %v\n%s", code, env["GEMINI_API_KEY"] == other, out.String())
+			}
+		})
+	}
+}
+
+// Saved Opus: Enter keeps it; choosing the Sonnet card saves Sonnet.
+func TestFlowSonnetCardOverSavedOpus(t *testing.T) {
+	for stdin, opus := range map[string]bool{strings.Repeat("\n", 12): true, "4" + strings.Repeat("\n", 12): false} {
+		fakeFlowAPI(t)
+		noOnboardKeys(t)
+		fakeService(t)
+		dir := t.TempDir()
+		envPath := filepath.Join(dir, ".env")
+		env := "GEMINI_API_KEY=" + flowGemini + "\nANTHROPIC_API_KEY=" + flowAnthropic + "\nSHEEPDOG_BRAIN_PROVIDER=anthropic\nSHEEPDOG_BRAIN_MODEL=claude-opus-5-5\n"
+		if err := os.WriteFile(envPath, []byte(env), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		var out bytes.Buffer
+		code := runInit(context.Background(), []string{"--config", filepath.Join(dir, "config.toml")}, strings.NewReader(stdin), &out, &out)
+		b, _ := os.ReadFile(envPath)
+		if code != 0 || strings.Contains(string(b), "claude-opus-5-5") != opus || strings.Contains(out.String(), "Starting point: Claude Sonnet") == opus {
+			t.Errorf("opus kept %v: code %d\n%s", opus, code, out.String())
+		}
+	}
+}
+
 // The state the page loads names the same cards and summary the terminal
 // printed.
 func TestStartTableIsJSONServedToThePage(t *testing.T) {
 	b, err := json.Marshal(onboard.Start())
 	if err != nil || !strings.Contains(string(b), `"id":"recommended"`) || !strings.Contains(string(b), `"template":"You talk to {voice_model}`) {
 		t.Errorf("%v %s", err, b)
+	}
+}
+
+// Enter keeps the voice of someone whose last daemon had its keys elsewhere:
+// "no voice" is not preselected.
+func TestFlowVoiceFromAnotherEnvFile(t *testing.T) {
+	fakeFlowAPI(t)
+	noOnboardKeys(t)
+	fakeService(t)
+	keyPrompts(t)
+	dir := t.TempDir()
+	t.Setenv("SHEEPDOG_DATA_DIR", dir)
+	if err := daemon.WriteEnvRecord(dir, daemon.EnvRecord{Path: filepath.Join(dir, "project.env"), HadKeys: true}); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	runInit(context.Background(), []string{"--config", filepath.Join(dir, "config.toml")}, strings.NewReader(answers("")), &out, &out)
+	if !strings.Contains(out.String(), "Starting point: Free trial") {
+		t.Error(out.String())
+	}
+}
+
+// A config that does not load stops init before anything is saved.
+func TestFlowBrokenConfigSavesNothing(t *testing.T) {
+	noOnboardKeys(t)
+	dir := t.TempDir()
+	cfgPath, envPath := filepath.Join(dir, "config.toml"), filepath.Join(dir, ".env")
+	if err := os.WriteFile(cfgPath, []byte("[web\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	code := runInit(context.Background(), []string{"--config", cfgPath, "--non-interactive", "--card", "none"}, strings.NewReader(""), &out, &out)
+	if _, err := os.Stat(envPath); code != 1 || !os.IsNotExist(err) || !strings.Contains(out.String(), cfgPath) {
+		t.Errorf("exit %d, env file: %v\n%s", code, err, out.String())
+	}
+}
+
+// A new install and Enter at the starting point: no key is asked for, only
+// "no voice" is saved, and it stays the choice on the next run. Then one card
+// adds a voice and turns it on; and going back to none keeps the saved keys.
+func TestFlowNoVoice(t *testing.T) {
+	fakeFlowAPI(t)
+	noOnboardKeys(t)
+	fakeService(t)
+	prompts := keyPrompts(t)
+	dir := t.TempDir()
+	cfgPath, envPath := filepath.Join(dir, "config.toml"), filepath.Join(dir, ".env")
+	for _, step := range []struct {
+		name, stdin, want string
+		args              []string
+		enabled           string
+		keys              int // hidden key prompts so far
+	}{
+		{"new, Enter", answers("", "n"), "Starting point: No voice for now.", nil, "false", 0},
+		{"again, Enter", answers("", "n"), "Starting point: No voice for now.", nil, "false", 0},
+		{"an agent, no card", "", "Starting point: No voice for now.", []string{"--non-interactive"}, "false", 0},
+		{"add a voice", answers("2", flowGemini, "", "", "", "n"), "Starting point: Free trial", nil, "true", 1},
+		{"Enter keeps the voice", answers("", "", "", "", "", "n"), "Starting point: Free trial", nil, "true", 1},
+		{"back to none", "", "Starting point: No voice for now.", []string{"--non-interactive", "--card", "none"}, "false", 1},
+	} {
+		var out bytes.Buffer
+		code := runInit(context.Background(), append([]string{"--config", cfgPath}, step.args...), strings.NewReader(step.stdin), &out, &out)
+		env, err := onboard.ReadEnvFile(envPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if code != 0 || !strings.Contains(out.String(), step.want) || env["SHEEPDOG_VOICE_ENABLED"] != step.enabled || len(*prompts) != step.keys {
+			t.Fatalf("%s: code %d, enabled %q, key prompts %v\n%s", step.name, code, env["SHEEPDOG_VOICE_ENABLED"], *prompts, out.String())
+		}
+		if step.keys == 0 && len(env) != 1 {
+			t.Errorf("%s: saved %v, want only the choice", step.name, names(env))
+		}
+		if step.keys > 0 && (env["GEMINI_API_KEY"] != flowGemini || env["SHEEPDOG_VOICE_PROVIDER"] != "gemini") {
+			t.Errorf("%s: the saved key or voice is gone: %v", step.name, names(env))
+		}
 	}
 }

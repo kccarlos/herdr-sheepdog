@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"google.golang.org/genai"
@@ -311,9 +312,11 @@ func TestStepBudgetFallback(t *testing.T) {
 }
 
 // (7) Wall-clock budget: a slow model call ends in ErrFallback.
-func TestWallClockFallback(t *testing.T) {
+func TestWallClockFallback(t *testing.T) { synctest.Test(t, testWallClockFallback) }
+
+func testWallClockFallback(t *testing.T) {
 	slow := braintest.Step{Fn: func(braintest.Call) (*genai.GenerateContentResponse, error) {
-		time.Sleep(100 * time.Millisecond) // sleep-ok: fixture delay in a fake model that ignores ctx: the answer arrives past the budget
+		<-time.After(100 * time.Millisecond) // ignores ctx: the answer arrives past the budget
 		return braintest.Response(braintest.Step{Text: braintest.Reply("late", "")}), nil
 	}}
 	h := newHarness(t, braintest.NewModel(slow), func(c *Config) { c.UtteranceTimeout, c.FinalGrace = 30*time.Millisecond, -1 })
@@ -332,8 +335,8 @@ func TestWallClockFallback(t *testing.T) {
 	if _, err := h1.ask("what?", "auth"); !errors.Is(err, ErrFallback) {
 		t.Fatalf("err = %v", err)
 	}
-	if time.Since(start) > 150*time.Millisecond {
-		t.Errorf("turn took %s; the budget did not cut it", time.Since(start))
+	if d := time.Since(start); d != 30*time.Millisecond {
+		t.Errorf("turn took %s, want its 30 ms budget", d)
 	}
 	close(block)
 	// A slow tool is cut too.
@@ -493,7 +496,9 @@ func TestCompaction(t *testing.T) {
 
 // (11) Turn serialisation: a user turn queued during an event turn runs
 // before a queued event turn, and no turn interleaves with another.
-func TestTurnSerialisation(t *testing.T) {
+func TestTurnSerialisation(t *testing.T) { synctest.Test(t, testTurnSerialisation) }
+
+func testTurnSerialisation(t *testing.T) {
 	release := make(chan struct{})
 	m := braintest.NewModel(braintest.Step{Block: release, Text: braintest.Reply("event one done", "")})
 	m.Default = &braintest.Step{Text: braintest.Reply("done", "")}
@@ -513,10 +518,7 @@ func TestTurnSerialisation(t *testing.T) {
 		done("event1")
 	}()
 	// Wait until event one holds the lock (its model call is blocked).
-	deadline := time.Now().Add(2 * time.Second)
-	for len(h.model.Calls()) == 0 && time.Now().Before(deadline) {
-		time.Sleep(time.Millisecond)
-	}
+	synctest.Wait()
 	wg.Add(2)
 	go func() {
 		defer wg.Done()
@@ -760,13 +762,13 @@ func TestSystemPromptSections(t *testing.T) {
 	}
 }
 
-// waitQueued blocks until n turns are waiting on the orchestrator's turn lock, so
-// the serialisation test does not depend on goroutine scheduling speed.
 // (11b) An event turn yields to a user turn: when a user turn is waiting
 // for the lock, the event turn stops before its next model call
 // (ErrYielded wrapped in ErrFallback, brain.yielded, a fallback turn)
 // and the user turn runs next; the step in flight is not cut short.
-func TestEventTurnYieldsToCEO(t *testing.T) {
+func TestEventTurnYieldsToCEO(t *testing.T) { synctest.Test(t, testEventTurnYieldsToCEO) }
+
+func testEventTurnYieldsToCEO(t *testing.T) {
 	release := make(chan struct{})
 	m := braintest.NewModel(braintest.Step{Block: release, Calls: []*genai.FunctionCall{braintest.FC(ToolRecall, map[string]any{"query": "auth"})}})
 	m.Default = &braintest.Step{Text: braintest.Reply("done", "")}
@@ -783,10 +785,7 @@ func TestEventTurnYieldsToCEO(t *testing.T) {
 		order = append(order, "event")
 		mu.Unlock()
 	}()
-	deadline := time.Now().Add(2 * time.Second)
-	for len(h.model.Calls()) == 0 && time.Now().Before(deadline) {
-		time.Sleep(time.Millisecond)
-	}
+	synctest.Wait()
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
@@ -838,35 +837,34 @@ func TestEventTurnYieldsToCEO(t *testing.T) {
 // same agent replaces the queued one (brain.event_coalesced; the old
 // turn fails with ErrCoalesced), while events about other agents and user
 // turns queue as before.
-func TestEventTurnsCoalesce(t *testing.T) {
+func TestEventTurnsCoalesce(t *testing.T) { synctest.Test(t, testEventTurnsCoalesce) }
+
+func testEventTurnsCoalesce(t *testing.T) {
 	release := make(chan struct{})
 	m := braintest.NewModel(braintest.Step{Block: release, Text: braintest.Reply("first", "")})
 	m.Default = &braintest.Step{Text: braintest.Reply("done", "")}
 	h := newHarness(t, m, nil)
 	var wg sync.WaitGroup
-	run := func(kind Kind, agent, event string, errc chan<- error) {
+	run := func(agent, event string, errc chan<- error) {
 		defer wg.Done()
-		_, err := h.brain.Turn(context.Background(), Request{Kind: kind, Agent: agent, Event: event, Template: agent + " " + event + "."})
+		_, err := h.brain.Turn(context.Background(), Request{Kind: KindAnnounce, Agent: agent, Event: event, Template: agent + " " + event + "."})
 		errc <- err
 	}
 	wg.Add(1)
 	first := make(chan error, 1)
-	go run(KindAnnounce, "auth", "blocked", first)
-	deadline := time.Now().Add(2 * time.Second)
-	for len(h.model.Calls()) == 0 && time.Now().Before(deadline) {
-		time.Sleep(time.Millisecond)
-	}
+	go run("auth", "blocked", first)
+	synctest.Wait()
 	wg.Add(1)
 	queued := make(chan error, 1)
-	go run(KindAnnounce, "auth", "working", queued)
+	go run("auth", "working", queued)
 	waitQueued(t, h.brain, 1)
 	wg.Add(1)
 	docs := make(chan error, 1)
-	go run(KindAnnounce, "docs", "done", docs)
+	go run("docs", "done", docs)
 	waitQueued(t, h.brain, 2)
 	wg.Add(1)
 	newer := make(chan error, 1)
-	go run(KindAnnounce, "auth", "done", newer)
+	go run("auth", "done", newer)
 	// The queued auth turn is dropped at once, before the lock is free.
 	if err := <-queued; !errors.Is(err, ErrCoalesced) || !errors.Is(err, ErrFallback) {
 		t.Errorf("queued auth turn err = %v", err)
@@ -901,22 +899,12 @@ func TestEventTurnsCoalesce(t *testing.T) {
 // user turn, started a ~2 s step with ~1 s left and timed out). The wait
 // itself is bounded by what it can wait behind, one user turn's budget
 // (queue_timeout).
-func TestQueuedEventTurnGetsItsFullBudget(t *testing.T) {
-	release := make(chan struct{})
-	step := func(ctx context.Context, _ braintest.Call) (*genai.GenerateContentResponse, error) {
-		select {
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		case <-time.After(150 * time.Millisecond):
-			return braintest.Response(braintest.Step{Text: braintest.Reply("auth finished the tests", "")}), nil
-		}
-	}
-	m := braintest.NewModel(braintest.Step{Block: release, Text: braintest.Reply("first", "")}, braintest.Step{FnCtx: step})
-	// The user turn's budget, which also bounds the event turn's wait, is
-	// not what is under test, so it is well above the 350 ms the user
-	// turn holds the lock: it runs on the wall clock from before the
-	// event turn queues, and at 400 ms a slow runner spent the last
-	// ~50 ms getting to the release and timed the user turn out.
+func TestQueuedEventTurnGetsItsFullBudget(t *testing.T) { synctest.Test(t, testQueuedBudget) }
+
+func testQueuedBudget(t *testing.T) {
+	// The event turn queues for the user turn's 350 ms, longer than its own
+	// 300 ms budget; its step then takes 150 ms.
+	m := braintest.NewModel(answerAfter(350*time.Millisecond, "first"), answerAfter(150*time.Millisecond, "auth finished the tests"))
 	h := newHarness(t, m, func(c *Config) {
 		c.AnnounceTurnTimeout, c.UtteranceTimeout, c.FinalGrace = 300*time.Millisecond, 2*time.Second, -1
 	})
@@ -925,10 +913,7 @@ func TestQueuedEventTurnGetsItsFullBudget(t *testing.T) {
 		_, err := h.brain.Turn(context.Background(), Request{Kind: KindUtterance, Question: "status?"})
 		ceo <- err
 	}()
-	deadline := time.Now().Add(2 * time.Second)
-	for len(h.model.Calls()) == 0 && time.Now().Before(deadline) {
-		time.Sleep(time.Millisecond)
-	}
+	synctest.Wait()
 	type result struct {
 		rep Reply
 		err error
@@ -938,11 +923,6 @@ func TestQueuedEventTurnGetsItsFullBudget(t *testing.T) {
 		rep, err := h.brain.Turn(context.Background(), Request{Kind: KindAnnounce, Agent: "auth", Event: "done", Template: "auth finished."})
 		ev <- result{rep, err}
 	}()
-	waitQueued(t, h.brain, 1)
-	// Queued for 350 ms, longer than its own 300 ms budget but within
-	// the user turn's 2 s; its step then takes 150 ms.
-	time.Sleep(350 * time.Millisecond) // sleep-ok: the queue wait must outlast the 300 ms budget in real time (no clock hook in the brain)
-	close(release)
 	if err := <-ceo; err != nil {
 		t.Fatalf("user turn err = %v", err)
 	}
@@ -957,7 +937,7 @@ func TestQueuedEventTurnGetsItsFullBudget(t *testing.T) {
 			started = p
 		}
 	}
-	if started == nil || started["budget_ms"] != int64(300) || started["queue_ms"].(int64) < 350 {
+	if started == nil || started["budget_ms"] != int64(300) || started["queue_ms"] != int64(350) {
 		t.Errorf("announce brain.turn_started = %v", started)
 	}
 	if h.log.count("brain.fallback") != 0 {
@@ -981,29 +961,26 @@ func TestQueuedEventTurnGetsItsFullBudget(t *testing.T) {
 		c.AnnounceTurnTimeout, c.UtteranceTimeout, c.FinalGrace = 50*time.Millisecond, 80*time.Millisecond, -1
 	})
 	go func() { _, _ = h2.brain.Turn(context.Background(), Request{Kind: KindUtterance, Question: "status?"}) }()
-	for len(h2.model.Calls()) == 0 && time.Now().Before(deadline) {
-		time.Sleep(time.Millisecond)
-	}
+	synctest.Wait()
 	start := time.Now()
 	if _, err := h2.brain.Turn(context.Background(), Request{Kind: KindAnnounce, Agent: "auth", Event: "done", Template: "auth finished."}); !errors.Is(err, ErrFallback) {
 		t.Fatalf("queued past its bound: err = %v", err)
 	}
-	if d := time.Since(start); d > time.Second {
-		t.Errorf("queue wait took %s; the bound did not cut it", d)
+	if d := time.Since(start); d != 80*time.Millisecond {
+		t.Errorf("queue wait took %s, want the user turn's 80 ms", d)
 	}
 	if fb := h2.log.ofType("brain.fallback"); len(fb) != 1 || payload(fb[0])["reason"] != "queue_timeout" {
 		t.Errorf("brain.fallback = %v", fb)
 	}
 }
 
+// waitQueued lets every goroutine of the bubble run until it waits, then
+// checks that n turns are queued for the turn lock.
 func waitQueued(t *testing.T, b *Brain, n int) {
 	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
-	for b.QueuedTurns() < n {
-		if time.Now().After(deadline) {
-			t.Fatalf("only %d turns queued, want %d", b.QueuedTurns(), n)
-		}
-		time.Sleep(time.Millisecond)
+	synctest.Wait()
+	if got := b.QueuedTurns(); got != n {
+		t.Fatalf("%d turns queued, want %d", got, n)
 	}
 }
 
@@ -1210,7 +1187,9 @@ func TestReflexModel(t *testing.T) {
 // closes the orchestrator after its drain, and a turn that outlived it must not
 // race the after-turn WaitGroup or write to a closed transcript (CI,
 // PR #63).
-func TestCloseEndsATurnInFlight(t *testing.T) {
+func TestCloseEndsATurnInFlight(t *testing.T) { synctest.Test(t, testCloseEndsATurnInFlight) }
+
+func testCloseEndsATurnInFlight(t *testing.T) {
 	m := braintest.NewModel()
 	m.Default = &braintest.Step{Block: make(chan struct{})}
 	h := newHarness(t, m, nil)
@@ -1219,15 +1198,16 @@ func TestCloseEndsATurnInFlight(t *testing.T) {
 		_, err := h.ask("what is auth doing?", "auth")
 		done <- err
 	}()
-	deadline := time.Now().Add(5 * time.Second)
-	for len(m.Calls()) == 0 {
-		if time.Now().After(deadline) {
-			t.Fatal("the turn never reached the model")
-		}
-		time.Sleep(time.Millisecond)
+	synctest.Wait()
+	if len(m.Calls()) == 0 {
+		t.Fatal("the turn never reached the model")
 	}
+	start := time.Now()
 	if err := h.brain.Close(); err != nil {
 		t.Fatal(err)
+	}
+	if d := time.Since(start); d != 0 {
+		t.Errorf("Close waited %s for the turn instead of ending it", d)
 	}
 	// Busy reads the turn's own counter, which Turn drops before it
 	// returns; the send on done comes after that, in this test's

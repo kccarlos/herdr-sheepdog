@@ -226,10 +226,8 @@ final class SessionCoreTests: XCTestCase {
         XCTAssertEqual(core.connection.handshake, .idle)
     }
 
-    func testANegotiatedOrLegacyHandshakeLeavesTheSessionAlone() {
+    func testANegotiatedHandshakeLeavesTheSessionAlone() {
         var core = connected()
-        _ = core.apply(.handshakeChanged(.legacy), now: t0)
-        XCTAssertEqual(core.sessionState, connected().sessionState)
         _ = core.apply(.handshakeChanged(.ready(protocol: 1, daemonVersion: "x", features: [])), now: t0)
         XCTAssertEqual(core.sessionState, connected().sessionState)
         XCTAssertEqual(core.connection.socket, .open)
@@ -704,7 +702,7 @@ final class SessionCoreTests: XCTestCase {
         var core = connected()
         _ = core.apply(.gateChanged(closed: false), now: t0)
         let effects = core.apply(.audioStopped("The microphone went away with the route change."), now: at(1))
-        XCTAssertEqual(effects, [.notice("The microphone went away with the route change.")], "no restart inside the route change")
+        XCTAssertEqual(effects, [.send(.speaking(false)), .notice("The microphone went away with the route change.")], "the daemon hears the speech end; no restart inside the route change")
         XCTAssertFalse(core.mic.speaking)
         XCTAssertEqual(core.sessionState, .audioPaused, "the orb offers the way back")
 

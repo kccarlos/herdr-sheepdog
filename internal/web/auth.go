@@ -168,8 +168,12 @@ type ChallengeResponse struct {
 func (s *Server) handleChallenge(w http.ResponseWriter, r *http.Request) {
 	if s.isRateLimitedCaller(r) {
 		ip, now := s.rateLimitSource(r), s.deps.Now()
-		if s.limits.isBlocked("signature", ip, now) || !s.limits.allow("challenge", ip, challengesPerMinute, now) {
-			writeRateLimited(w)
+		if wait := s.limits.blockedFor("signature", ip, now); wait > 0 {
+			writeRateLimited(w, wait)
+			return
+		}
+		if !s.limits.allow("challenge", ip, challengesPerMinute, now) {
+			writeRateLimited(w, time.Minute)
 			return
 		}
 	}
@@ -241,8 +245,8 @@ func SignedText(daemonID, pin, deviceID, nonce string, unix int64) string {
 func (s *Server) handleSession(w http.ResponseWriter, r *http.Request) {
 	limited := s.isRateLimitedCaller(r)
 	src := s.rateLimitSource(r)
-	if limited && s.limits.isBlocked("signature", src, s.deps.Now()) {
-		writeRateLimited(w)
+	if wait := s.limits.blockedFor("signature", src, s.deps.Now()); limited && wait > 0 {
+		writeRateLimited(w, wait)
 		return
 	}
 	var req SessionRequest
@@ -505,7 +509,7 @@ type HelloResponse struct {
 	Shell bool `json:"shell"`
 	// TermUnavailable is why the live terminal is unavailable, in plain
 	// words (an old herdr, or herdr-core without terminal.attach). Empty
-	// when `/term` is available and on daemons that predate the field.
+	// when `/term` is available.
 	TermUnavailable string `json:"term_unavailable,omitempty"`
 }
 

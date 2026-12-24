@@ -97,6 +97,7 @@ func (a *App) Run(ctx context.Context) (err error) {
 			for ev := range a.voice.Events() {
 				a.watchdog.OnVoiceEvent(ev)
 				a.sup.OnVoiceEvent(ev)
+				a.noteVoice(ev)
 				a.web.OnVoiceEvent(ev)
 			}
 		}()
@@ -107,6 +108,11 @@ func (a *App) Run(ctx context.Context) (err error) {
 	if a.factory != nil {
 		wg.Add(1)
 		go func() { defer wg.Done(); a.factory.Run(inner) }()
+	}
+
+	if a.assistants != nil {
+		wg.Add(1)
+		go func() { defer wg.Done(); a.assistants.Run(inner) }()
 	}
 
 	serveErr := make(chan error, 1)

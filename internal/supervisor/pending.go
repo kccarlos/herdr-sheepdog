@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -32,6 +33,7 @@ func (s *Supervisor) newAnswerPrompt(paneID string, prompt herdr.Prompt, alias s
 		SpokenSummary: s.cfg.Redactor.String(prose.Spoken(prompt.SummaryIn(alias, s.ceoChineseLocked()), 0)),
 		Question:      s.cfg.Redactor.String(prompt.Phrase()),
 		Command:       s.cfg.Redactor.String(prompt.Command),
+		Unread:        prompt.Unread,
 		YesKeys:       append([]string(nil), prompt.YesKeys...),
 		NoKeys:        append([]string(nil), prompt.NoKeys...),
 		// No ExpiresAt: an answer_prompt lives while the pane is
@@ -39,8 +41,12 @@ func (s *Supervisor) newAnswerPrompt(paneID string, prompt herdr.Prompt, alias s
 		CreatedAt: now,
 	}
 	for i, o := range prompt.Options {
-		p.Options = append(p.Options, state.Option{Label: s.cfg.Redactor.String(o.Label), Keys: o.Keys, Default: i == prompt.Default, Meta: o.Meta,
-			Description: s.cfg.Redactor.String(o.Description), Recommended: o.Recommended, Title: s.cfg.Redactor.String(o.Title)})
+		opt := state.Option{Label: s.cfg.Redactor.String(o.Label), Keys: o.Keys, Default: i == prompt.Default, Meta: o.Meta,
+			Description: s.cfg.Redactor.String(o.Description), Recommended: o.Recommended, Title: s.cfg.Redactor.String(o.Title)}
+		if prompt.ByNumber {
+			opt.Number = o.Number
+		}
+		p.Options = append(p.Options, opt)
 	}
 	// Remembered so the post-answer poll and the reconciler can tell a
 	// new prompt from this one (dev/reference/roles.md "blocked -> blocked is a
@@ -276,11 +282,11 @@ func (s *Supervisor) revivePrompt(paneID, source string, screen *paneScreen) (p 
 	if !parsed {
 		return state.PendingAction{}, false, false, ""
 	}
-	if cur, has := s.store.Pending(); has && cur.Kind == state.PendingAnswerPrompt && cur.PaneID == paneID && pendingSignature(cur) == s.promptSignature(prompt) {
-		return cur, false, true, ""
-	}
 	for _, q := range s.store.Questions() {
 		if q.Kind == state.PendingAnswerPrompt && q.PaneID == paneID && pendingSignature(q) == s.promptSignature(prompt) {
+			if s.rekeyLocked(q, prompt) {
+				return state.PendingAction{}, false, false, cursorMovedLine(aliasOr(state.Say(row)), false)
+			}
 			return q, false, true, ""
 		}
 	}
@@ -365,7 +371,7 @@ func (s *Supervisor) wordsAboutMenuLocked(prompt herdr.Prompt, row state.Agent) 
 	if in == nil || strings.TrimSpace(in.text) == "" {
 		return false
 	}
-	if n := optionNumber(normalizeAnswer(in.text)); n > 0 && n <= len(prompt.Options) {
+	if n := optionNumber(normalizeAnswer(in.text), row.Alias); n > 0 && n <= len(prompt.Options) {
 		return true
 	}
 	skip := map[string]bool{}
@@ -406,12 +412,16 @@ func menuWords(text string) []string {
 
 var (
 	reOptionNumber = regexp.MustCompile(`^(?:option|number|choice|the)?\s*(\d+)(?:st|nd|rd|th)?$`)
+	reOrdinal      = regexp.MustCompile(`first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|\d(?:st|nd|rd|th)\b|第`)
+	// reOptionZH is a whole answer that names an option ("选项一", "第一个").
+	reOptionZH = regexp.MustCompile(`^(?:选项|第)\s*([一二三四五六七八九]|\d+)[个项]?$`)
 	// ordinals covers both the ordinal ("second") and cardinal ("two")
 	// word forms of an option pick, so "option two" and "the second one"
 	// both resolve (optionNumber).
 	ordinals = map[string]int{
 		"first": 1, "second": 2, "third": 3, "fourth": 4, "fifth": 5, "sixth": 6, "seventh": 7, "eighth": 8, "ninth": 9,
 		"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9,
+		"一": 1, "二": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9,
 	}
 	yesWords = map[string]bool{
 		"": true, "yes": true, "y": true, "yeah": true, "yep": true, "yup": true, "ok": true, "okay": true, "sure": true,
@@ -445,11 +455,16 @@ func mapAnswer(p state.PendingAction, answer string) ([]string, string, error) {
 		}
 		return keys, "no", nil
 	}
-	if n := optionNumber(a); n > 0 {
-		if n > len(p.Options) || p.Options[n-1].Meta {
+	if n := optionNumber(a, ""); n > 0 {
+		// "The third one" is a place in the list, not the digit 3.
+		if reOrdinal.MatchString(a) && slices.ContainsFunc(p.Options, func(o state.Option) bool { return o.Number > 0 }) {
+			return nil, "", fmt.Errorf("say the option's number on the screen, not %q", answer)
+		}
+		i := p.At(n)
+		if i < 0 || p.Options[i].Meta {
 			return nil, "", fmt.Errorf("there is no option %d", n)
 		}
-		return p.Options[n-1].Keys, "option " + strconv.Itoa(n), nil
+		return p.Options[i].Keys, "option " + strconv.Itoa(n), nil
 	}
 	if o, ok := matchLabel(answerOptions(p), a); ok {
 		return o.Keys, o.Label, nil
@@ -460,16 +475,29 @@ func mapAnswer(p state.PendingAction, answer string) ([]string, string, error) {
 // normalizeAnswer lowercases and strips punctuation and filler.
 func normalizeAnswer(a string) string {
 	a = strings.ToLower(strings.TrimSpace(a))
-	a = strings.Trim(a, ".!?,;: ")
+	a = strings.Trim(a, ".!?,;: 。！，")
 	for _, prefix := range []string{"answer ", "say ", "tell it ", "tell them ", "tell him ", "tell her "} {
 		a = strings.TrimPrefix(a, prefix)
 	}
 	return strings.TrimSpace(a)
 }
 
-// optionNumber extracts an option index from "2", "option 2", "the
-// second one", or 0.
-func optionNumber(a string) int {
+// optionNumber extracts an option index from an answer that is only that:
+// "2", "option 2", "the second one", "第二个", with a yes before "option",
+// "please" or "for <alias>" around it; else 0 ("not option one").
+func optionNumber(a, alias string) int {
+	for yes := range yesWords {
+		if rest, ok := strings.CutPrefix(a, yes); ok && yes != "" {
+			if rest = strings.TrimLeft(rest, ", "); strings.HasPrefix(rest, "option ") {
+				a = rest
+				break
+			}
+		}
+	}
+	a = strings.TrimRight(strings.TrimSuffix(a, " please"), ", ")
+	if alias != "" {
+		a = strings.TrimSuffix(a, " for "+strings.ToLower(alias))
+	}
 	if a != "option one" {
 		a = strings.TrimSuffix(a, " one")
 	}
@@ -481,6 +509,12 @@ func optionNumber(a string) int {
 		if a == word || a == "the "+word || a == "option "+word {
 			return n
 		}
+	}
+	if m := reOptionZH.FindStringSubmatch(a); m != nil {
+		if n, err := strconv.Atoi(m[1]); err == nil {
+			return n
+		}
+		return ordinals[m[1]]
 	}
 	return 0
 }

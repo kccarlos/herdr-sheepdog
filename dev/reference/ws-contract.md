@@ -1,6 +1,6 @@
 # Browser ↔ daemon WebSocket contract
 
-Contract · Current · JSON examples checked on 2026-12-17 against main by `internal/voice/wsproto/contract_test.go`; prose not verified since 2026-12-15
+Contract · Current · Routes, features and limits checked against the code 2026-12-23, behaviour prose only in part; JSON examples checked on 2026-12-17 by `internal/voice/wsproto/contract_test.go`
 
 The Go types for every control message live in `internal/voice/wsproto`;
 the WS server, the browser page and the iOS app are all built from this
@@ -89,9 +89,10 @@ binary version.
   | `attention` | each agent of `/api/state` has an `attention`, plus `attention_counts`; `POST /api/agents/{pane_id}/seen` and `/pin`; the `agent.attention` event (*Attention*) | when the daemon keeps seen and pinned marks (always, in practice) |
   | `space-mute` | `POST /api/spaces/{id}/mute`, `space_mutes` in `/api/state`, `muted` on a space, the `space.muted` event (*Attention*) | when the daemon keeps space mutes (always, in practice) |
   | `term` | the terminal socket `GET /term` for live agent windows ([`term-contract.md`](term-contract.md)) | when herdr is 0.9.2 or newer, or herdr-core has `terminal.attach` (not with `--herdr=mock`) |
-  | `files` | the read-only file browser of an agent's or a space's folder (*Files*) | always |
+  | `files` | the read-only file browser of an agent's or a space's folder (*Files*) | unless `web.files` is false |
   | `folders` | the folder picker, `GET /api/folders` (*Folders*) | always |
   | `folders.create` | New folder here, `POST /api/folders` (*Folders*) | with `folders` |
+  | `plans` | the plans assistants proposed, `/api/plans` (*Plans*) | when `plans.json` can be read (always, in practice) |
 
   A new optional part of the contract is a new feature, not a new
   protocol: a client uses it only when `bot-ready` lists it, and a
@@ -102,11 +103,13 @@ binary version.
   not wait for `bot-ready` before it sends audio or its `mute`/`silence`
   state — it sends `client-ready` first and carries on.
 - **No `client-ready`.** A client whose first frame is anything other
-  than `client-ready` (a control message or audio), or that sends nothing
-  for **10 s**, predates the handshake. It is refused as protocol 0, as
-  under *Too old*, and nothing it sent reaches the voice.
+  than `client-ready` (a control message or audio) predates the
+  handshake. It is refused as protocol 0, as under *Too old*, and nothing
+  it sent reaches the voice. One that sends nothing for **10 s** may be a
+  current app that was suspended: it gets no `error`, only a close with
+  code **1013**, and should connect again.
 - **Too old.** A client below `min_protocol` (a `client-ready` with a
-  lower `protocol`, or no `client-ready` at all)
+  lower `protocol`, or another first frame)
   gets an `error` it can show as is, then `status` `closed` with reason
   `protocol_too_old`, then a close with WebSocket code **4001** and a
   short reason; it sees no `bot-ready`. It should not reconnect in a
@@ -114,7 +117,7 @@ binary version.
   replaces the client already attached.
 
   ```json
-  {"type":"error","message":"This app speaks /ws protocol 0; the daemon (version 0.4.2) needs protocol 1 or newer. Update the app."}
+  {"type":"error","message":"This app is too old for the Sheepdog on your computer (version 0.4.2). Update the app."}
   {"type":"status","voice":"closed","muted":false,"reason":"protocol_too_old"}
   ```
 
@@ -235,8 +238,7 @@ to each client that attaches while it lasts (after the first `status`).
 It lasts until the provider answers again (or, for the orchestrator, the
 provider is selected again in the model picker). Nothing tells the
 client that it ended; a client may hide it after a while. Show `message`
-and `fix`; an older client shows `message` alone, which is a complete
-sentence. The orchestrator's problems are also spoken once by the voice,
+and `fix`; `message` alone is a complete sentence. The orchestrator's problems are also spoken once by the voice,
 in the user's language (and are the answer to the user's words while the
 orchestrator has no provider left). The voice's own problems cannot be
 spoken by the voice: `/voice` reads them aloud once with the browser's
@@ -409,7 +411,7 @@ What the daemon does with them:
   run with no `drained` stops counting 5 s after the expected end of
   the audio sent (a lost message cannot pin the voice "speaking"), and
   a client that detaches or is replaced is forgotten at once.
-- **Without playback reports** (an older client, `voice-test`) the
+- **Without playback reports** (`voice-test`) the
   daemon falls back to a timing guess: a reply counts as playing until
   the audio sent so far would have finished at real time from when it
   started arriving (audio_ms delivered minus wall time), with no
@@ -669,7 +671,7 @@ reliably removes is the *click* — an underrun is a faded pause.
   (bounded, oldest dropped) and replayed on reconnect; nothing is required
   from the client.
 - **Voice closed.** `status: closed` with a `reason` means the voice session
-  is gone for good (daemon shutting down, all API keys exhausted). The client
+  is gone for good (daemon shutting down, the API key rate limited). The client
   should stop capturing and show the reason. It may retry `/ws` after a few
   seconds; a `connecting` status means the daemon is trying again.
 
@@ -695,6 +697,12 @@ plain HTTP.
   `127.x`), `::1` or `localhost`, with any port. Anything else answers
   `403 {"error":"host_not_allowed"}` (`web.host_refused`), which stops a
   DNS-rebinding page.
+- **A browser that opens a refused address gets a page**, not the body
+  given here (`internal/web/errorpage.go`): any error of any route. The
+  request's headers decide: `Accept` contains `text/html`, `Sec-Fetch-Mode`
+  is absent or `navigate`, and there is no `Upgrade`. The status is the same.
+  A program that sends such headers gets the page too; ask for
+  `application/json` or `*/*` to get the body as written here.
 - A connection has 10 seconds to send its first byte, and the TLS
   handshake and request headers must arrive within 10 seconds.
 
@@ -720,18 +728,22 @@ other caller with `403 {"error":"loopback_only"}` (`web.loopback_only
   hooks), `POST /api/prompts/reload`, `GET /api/voice/system_prompt`,
   `GET /api/brain/{transcript,context,system_prompt}`,
   `GET /api/context/*`, `/testdata/*`;
-- factory local board and CLI control: the `/factory` page,
-  `GET /api/factory/status`, `POST /api/factory/{start,stop,report}`;
-- the setup page, `/setup` and `/api/setup/*`, which also wants a change
-  from its own origin as JSON (*Auth*).
+- factory CLI control: `GET /api/factory/status`,
+  `POST /api/factory/{start,stop,setting,report}`;
+- the setup page (`/setup`, `/api/setup/*`), the device list's changes and
+  `POST /mcp` (the local way in for assistants), which also want a change
+  from their own origin as JSON (*Auth*).
 
 The model picker (`GET /api/brain/models`, `PUT /api/brain/model`), the
 composer (`POST /api/utterance`) and pending cancellation
 (`POST /api/pending/cancel`) stay open to a paired device (`accessDevice`):
 
 - `GET /api/brain/models[?provider=<id>&refresh=1]` →
-  `{"provider":"…","model":"…","providers":[{"id":"…","label":"…","default_model":"…","available":true|false,"reason":"…"?}],"models":["…"],"notes":{"<model>":"…"}?,"account_problem":{"provider":"…","kind":"…","status":401,"detail":"…","fix":"…","at":"…"}?,"error":"…"?}`
-  (`503` when the orchestrator is off).
+  `{"provider":"…","model":"…","providers":[{"id":"…","label":"…","default_model":"…","available":true|false,"reason":"…"?}],"models":["…"],"notes":{"<model>":"…"}?,"account_problem":{"provider":"…","kind":"…","status":401,"detail":"…","fix":"…","at":"…"}?,"error":"…"?,"notice":"…"?}`
+  (`503` when the orchestrator is off). `notice` is one line to show with the
+  picker: Google's free limit was reached, while the orchestrator is on Gemini and
+  Google refused a call on its free tier's daily limit in the last 24 hours; a
+  later answer from Gemini clears it.
 - `PUT /api/brain/model {"provider":"…"?, "model":"…"}` switches the
   orchestrator's provider and/or model at runtime (`brain.SetModel`),
   persists `session.brain_provider` and `session.brain_model` in the
@@ -799,14 +811,22 @@ https://100.101.102.103:7777/voice#pair=1&d=<daemon id>&n=<name>&k=<pin>&e=<code
 Only this computer gets one (loopback only):
 
 - `GET /api/pair` answers `{"link":"…","expires":"…","addresses":[{"url":"https://…","kind":"tailscale"|"lan"|"advertised"}]}`,
+  with `opens` (the `host:port` a camera opens in the browser), `trusted` (that
+  address has the Tailscale certificate, so no warning), `via` (what `?via=`
+  can be on this computer) and `code_id` (names the code without being one),
   or `{"addresses":[],"error":"…"}` when there is no reachable address, with
   `"phone_access_off":true` when the daemon listens on loopback only
   (`POST /api/setup/phone {"enable":true}` turns phone access on and restarts it).
   Reading it again returns the same code until it expires or is used;
   `?new=1` makes a new one, which invalidates the old one.
-- `GET /api/pair/qr.svg` is the current code as SVG (`?new=1` as above).
+  `?via=lan` or `?via=tailscale` opens the computer's address of that kind in the
+  browser (the `*.ts.net` name when its certificate is on; else a
+  `web.advertise` one of that kind), because a browser's key belongs to one
+  address. The code and the `u` list stay the same, so the app reads any of
+  them. A kind the computer lacks answers an `error` and no link.
+- `GET /api/pair/qr.svg` is the current code as SVG (`?new=1` and `?via=` as above).
 - `GET /api/pair/qr.json` is the current code as
-  `{"size":n,"modules":["010…","…"]}` (`?new=1` as above). `modules` has
+  `{"size":n,"modules":["010…","…"]}` (`?new=1` and `?via=` as above). `modules` has
   `n` rows, each `n` characters: `1` is a dark module and `0` is light.
   The quiet zone is included, and these are the same modules the SVG
   draws. Rows of strings are smaller than a boolean matrix.
@@ -840,7 +860,11 @@ refusing ticketless loopback with `403 device_session_required`) issues a
 for `kind: "browser"` only, without disturbing active phone QR codes.
 `Sheepdog.app` (**Pair browser…**) uses it after enrolling as `macos` so the
 owner can pair a local browser on `/factory` to answer gated asks
-([`factory/design.md`](factory/design.md) §7.1).
+([`factory/design.md`](factory/design.md) §7.1). Without `Sheepdog.app`,
+`sheepdog pair --browser here` writes such a code to `<data_dir>/browser-code`
+(mode 0600) and prints an `http://127.0.0.1:<port>/voice#pair=1&…` link with it
+in a terminal; the daemon reads and removes the file at enrolment. Phone access
+can stay off, and no HTTP answer holds the code.
 
 After pairing, a phone that allows notifications registers with
 `POST /api/push/register` (authenticated like the rest of `/api`). The
@@ -857,9 +881,9 @@ encryption").
 `/voice` opened with a pairing fragment removes it from the address bar
 (`history.replaceState`), then:
 
-- on an iPhone or iPad offers **Open in the Sheepdog app**
-  (`sheepdog://pair#<the same fragment>`) and **Use in this browser**; the
-  code is used only by whichever enrolls;
+- on an iPhone or iPad offers **Use in this browser** and **Open in the
+  Sheepdog app** (`sheepdog://pair#<the same fragment>`), with the TestFlight
+  link; the code is used only by whichever enrolls;
 - elsewhere, or after "Use in this browser", makes a non-extractable
   WebCrypto P-256 key, enrolls it (`kind: "browser"`, a name such as
   "Android · Chrome"), keeps it in IndexedDB keyed by daemon id, and signs
@@ -876,7 +900,7 @@ Every device holds its own P-256 key; there is no shared secret
 - **This computer** (loopback, with a loopback `Host`) needs nothing: the
   local pages, the herdr hooks and the CLI. A ticket presented on
   loopback is still checked.
-- **Public:** `GET /`, `/voice` and their assets, `GET /api/hello`,
+- **Public:** `GET /`, `/voice`, `/factory`, `/static` and their assets, `GET /api/hello`,
   `GET /api/auth/challenge`, `POST /api/auth/session` and
   `POST /api/devices/enroll`.
 - **Loopback only:** the routes in *Loopback-only routes*.
@@ -926,7 +950,9 @@ request forgery). The app sends no `Origin`.
 - `GET /api/devices/self` is the caller's record; `DELETE /api/devices/self`
   unpairs it (the app's Remove), logged as `web.device.revoke {device_id, by: "self"}`.
 - The setup page's list (loopback only; a change only from its own
-  origin as JSON): `GET /api/devices` → `{"devices":[{"id","name","kind","public_key","hardware","created","last_seen","last_network"}]}`;
+  origin as JSON): `GET /api/devices` → `{"devices":[{"id","name","kind","public_key","hardware","created","last_seen","last_network"}],"paired":{"code_id","device_id","name"}}`,
+  where `paired` is the pairing code used last and the device that used it (a
+  device that scans again keeps its id);
   `PATCH /api/devices/{id} {"name"}`; `DELETE /api/devices/{id}`;
   `POST /api/devices/disconnect-all` → `{"ok":true,"count":n}` (the
   certificate stays); `POST /api/devices/reset-pairing` (also a new TLS
@@ -943,8 +969,8 @@ request forgery). The app sends no `Origin`.
   origin as JSON; anything else gets `403` with "The setup page only
   opens on the computer sheepdog runs on…".
 - When `web.files` is false, `files` is omitted from both feature lists and the four file routes return 403 with reason `files_off`; Changes remains available.
-- `GET /api/hello` answers `{"name":"sheepdog","version":"…","voice_name":"…","auth":"device","ws":"/ws","audio":{"in_hz":16000,"out_hz":24000,"format":"pcm16le mono"},"voice_provider":"gemini"|"openai"|"off","voice_model":"…","protocol":1,"min_protocol":1,"features":["playback","speaking","silence","history","files","feedback"],"computer":{"id":"…","name":"Studio Mac"},"security":{"pin":"…","cert_expires":"…","tailscale_https":"…"?},"idempotency_keys":true,"shell":true|false}`. `features` lists the daemon's current optional contract features, matching `/ws` `bot-ready`; it lets clients expose available features before opening a voice session. Older daemons omit it.
-  so a client can confirm it found a sheepdog daemon, this contract's audio format, the voice model behind it and the
+- `GET /api/hello` answers `{"name":"sheepdog","version":"…","voice_name":"…","auth":"device","ws":"/ws","audio":{"in_hz":16000,"out_hz":24000,"format":"pcm16le mono"},"voice_provider":"gemini"|"openai"|"off","voice_model":"…","protocol":1,"min_protocol":1,"features":["playback","speaking","silence","history","files","feedback"],"computer":{"id":"…","name":"Studio Mac"},"security":{"pin":"…","cert_expires":"…","tailscale_https":"…"?},"idempotency_keys":true,"shell":true|false}`. `features` lists the daemon's current optional contract features, matching `/ws` `bot-ready`; it lets clients expose available features before opening a voice session. The answer lets a
+  client confirm it found a sheepdog daemon, this contract's audio format, the voice model behind it and the
   `/ws` protocol (*Protocol version and handshake*) before it ever opens
   `/ws`. `computer.id` is the daemon id (`<data_dir>/tls/daemon_id`, 16
   random bytes base64url, made once): the app keys a computer's
@@ -1004,6 +1030,8 @@ control messages; the daemon resamples for GPT-Live (which runs at
   `502` when the model fails that check (`"… did not say a test sentence: …; pick
   another model"`) or the new session fails to start (the old one keeps
   running, nothing is kept); `503` with `--voice=off`.
+- `GET /api/state`: `voice.setup_needed` means a voice is wanted but has no key; `voice.no_voice`
+  (with `mode` `off`) that the person chose no voice for now in setup. Both are left out when false.
 - `GET /api/state` has top-level `voice_provider` and `voice_model`, and
   `conversation_started_at`: when the current conversation began (the
   last "New conversation" reset, below, or daemon start), and `update`,
@@ -1050,11 +1078,12 @@ control messages; the daemon resamples for GPT-Live (which runs at
 
 Off-loopback connections and auth endpoints are rate-limited per source IP
 (`internal/web/limits.go`): `maxRemoteConns = 32` concurrent non-loopback
-connections, `challengesPerMinute = 30` (`POST /api/auth/challenge`),
-`badSignaturesPerMinute = 10` (`POST /api/auth/session` and `POST /api/pair`),
-and `badCodesPerMinute = 5` (`POST /api/pair`), with a 5-minute block
-(`limitBlock`) after a limit is exceeded (`429` with `Retry-After: 60` and
-`{"error":"…","reason":"rate_limited"}`).
+connections, `challengesPerMinute = 30` (`GET /api/auth/challenge`),
+`badSignaturesPerMinute = 10` (`POST /api/auth/session`) and
+`badCodesPerMinute = 5` (`POST /api/devices/enroll`, loopback guesses
+included). Too many bad signatures or codes block the address for 5 minutes
+(`limitBlock`). A refusal is `429` with `Retry-After: 60` and
+`{"error":"…","reason":"rate_limited"}`.
 
 ## Settings
 
@@ -1108,16 +1137,15 @@ answer a question by tap. All three need a paired device under "Auth".
   `herdr.state` is `herdr`, `pending.created` is `pending`, and
   `supervisor.relay` is `supervisor`. The current kinds are `agent`,
   `brain`, `card`, `cli`, `context`, `conversation`, `daemon`,
-  `eventlog`, `events`, `factory`, `files`, `herdr`, `investigation`, `note`,
-  `observe`, `pending`, `promise`, `prompts`, `push`, `question`,
+  `eventlog`, `events`, `factory`, `files`, `herdr`, `investigation`, `mcp`,
+  `note`, `observe`, `panel`, `pending`, `promise`, `prompts`, `push`, `question`,
   `space`, `supervisor`, `turn`, `user`, `voice`, `web`, and `worker`.
   An unknown kind is a 400 with
   `{"error":"unknown event kind \"…\""}`. Without `kinds`, the existing
   `source`, `pane`, and `type` filters behave as before. `GET /api/events`
   accepts the same filters. The herdr-app panel (`mods/sheepdog`,
-  a client of this section, `GET /api/state` and six POSTs over loopback,
-  never `/ws`) asks for
-  `kinds=card,conversation,daemon,pending,voice,web`
+  a client of this section over loopback, never `/ws`) asks for the `kinds`
+  it reads (`mods/sheepdog/model/events.js`)
   and `since=<newest conversation item id>`, sends `Last-Event-ID` on a
   reconnect, reads the stream over a raw socket (so it de-chunks the HTTP
   body) and takes the `: keepalive` comment as its liveness: no frame for
@@ -1125,14 +1153,10 @@ answer a question by tap. All three need a paired device under "Auth".
   and `GET /api/conversation` again; the one payload it reads is a
   `voice.tool_result` of `to_supervisor`, whose `options` are the suggested
   replies it offers (the conversation items do not carry them). Its overlays
-  use the same daemon routes as the phone: Settings reads and changes the
-  voice and orchestrator models, languages and chattiness, lists and removes
-  paired devices, and shows `/api/state`'s update notice; Pair a phone reads
-  `/api/pair` and `/api/pair/qr.json`; agent details read `/api/agents`.
-  It makes six POSTs, each with an `Idempotency-Key`: `/api/turn`,
-  `/api/pending/answer`, `/api/conversation/reset {"via":"app"}` after a
-  confirmation, and `/api/voice/mute`, `/api/voice/stop` and
-  `/api/voice/ptt` for the voice controls. It reuses a typed line's key only
+  use daemon routes too (settings, pairing, agent details, the factory); the
+  list is `mods/sheepdog/net/http.js`. It resets the conversation with
+  `{"via":"app"}` after a confirmation, and sends an `Idempotency-Key` with
+  the turn, answer, reset and voice POSTs. It reuses a typed line's key only
   when the send got no answer, because the daemon keeps a refusal under its
   key too.
 - **`GET /api/conversation?limit=200&before=<id>`** answers
@@ -1141,7 +1165,7 @@ answer a question by tap. All three need a paired device under "Auth".
   1 000) older than `before` (omit it for the newest page); pass
   `next_before` as the next `before` to page back, until it is `null`.
   Each item is `{id, ts, kind, text, via?, agent?, urgency?, pending_id?,
-  options?, answered?, answer?, resolution?, subkind?, reason?, version?,
+  options?, answered?, answered_at?, answer?, resolution?, subkind?, reason?, version?,
   card_id?, card?}`
   with `kind`:
   - `shepherd` — what the user said (voice transcript fragments
@@ -1152,8 +1176,8 @@ answer a question by tap. All three need a paired device under "Auth".
     and the `agent` it is about;
   - `approval` — a worker's approval prompt: `text` its summary,
     `agent`, `pending_id`, `options` `[{index, label, keys, default}]`,
-    `answered`, `answer` and `via` (`tap`, `fast_path`, `brain`) once
-    answered, `resolution` `open` | `confirmed` | `expired` |
+    `answered`, `answered_at`, `answer` and `via` (`tap`, `fast_path`,
+    `brain`) once answered, `resolution` `open` | `confirmed` | `expired` |
     `cancelled` | `replaced`; once closed unanswered, `reason` says how:
     `expired`, `replaced`, or the cancel reason (`prompt_gone`,
     `agent_exited`, `pane_closed`, `closed`, `brain_interrupt`; absent on
@@ -1166,7 +1190,7 @@ answer a question by tap. All three need a paired device under "Auth".
     event's), `context_lost` (the voice dropped its resumption handle;
     `reason` the handle drop's), `fresh` (reconnected with a fresh session,
     earlier context lost) or `resumed` (reconnected, the conversation
-    continues). A client that sees no `subkind` (an older daemon) or one it
+    continues). A client that sees one it
     does not know reads `text`.
 
   `id` is the first event's id, so items sort and page with the SSE
@@ -1198,7 +1222,7 @@ answer a question by tap. All three need a paired device under "Auth".
   AskUserQuestion), never part of `label`; `recommended` is true when the
   label ends in the agent's recommendation marker ("(Recommended)",
   "(推荐)"), and `title` is then the label without it. The three are
-  optional additions: an older client shows `label` alone. It is the
+  optional additions. It is the
   question the voice is on. `questions` lists **every** open question
   in the same shape, oldest first: one per blocked agent whose prompt
   was read, `pending_action`'s among them, so each blocked agent gets
@@ -1229,6 +1253,11 @@ answer a question by tap. All three need a paired device under "Auth".
   the agent left the question some other way (answered at the computer,
   cancelled). Each agent also carries `title`, its own session title
   (Claude Code's, Codex's thread name) when it has one.
+- **Another computer.** An agent on a computer added to herdr carries
+  `computer`, its name; the spoken name ends in it too. `unreachable: true`
+  means that herdr has no connection to it now: the row is the last one known,
+  and input is refused with `502` and a sentence naming the computer. Both are
+  absent otherwise.
 - **An agent exit.** When an agent exits back to its shell, it leaves
   `GET /api/state`'s `agents` (and `/api/agents`) on the next watcher
   transition; the terminal remains a shell and still appears in its
@@ -1263,7 +1292,7 @@ run on that machine, not on the daemon's.
   "lines", "hash", "unchanged": true}` without `text`, so an idle window
   costs a few bytes. A client whose daemon lists the `screen` feature
   streams the window over `/ws` instead (*Agent window over /ws*); this
-  route stays for older daemons and for one-off reads, where polling
+  route is for one-off reads, where polling
   every 1–2 s is the intended use. A read herdr refuses is `502`. Reading a window does not
   make the agent the conversation's subject: looking is not talking.
 - **`POST /api/agents/{pane_id}/input`** — the user operating the window
@@ -1273,7 +1302,9 @@ run on that machine, not on the daemon's.
     `400`). Text is trimmed, non-empty, at most 64 KB (a pasted log or
     file reaches the agent whole). The agent's `current_task`, and the
     orchestrator's note below, get its first 600 bytes. An agent waiting at an approval or
-    question prompt refuses a prompt: `409` with the reason.
+    question prompt refuses a prompt: `409` with the reason, also when only
+    its screen shows the prompt, or herdr does not know the agent's state and
+    the screen shows no input line.
   - `{"keys": ["enter"]}` — up to 8 keys from the allow-list `enter`,
     `esc`, `ctrl+c`, `1`…`9`, `up`, `down`, `tab` (anything else is
     `400`), sent as one `pane.send_keys`.
@@ -1334,7 +1365,9 @@ phone").
   `joined: true`), and only a folder with no space opens a new one.
   With `worktree` (a branch name: letters, digits and `. _ / -`), herdr's
   `worktree.create` makes the branch's worktree in that repository and
-  a new space opens there, even when a space works in the folder. herdr's `agent.start` starts the agent in
+  a new space opens there, even when a space works in the folder. A folder that
+  is itself a linked worktree is refused (`400`): herdr makes worktrees only from
+  the main one, which the error names. herdr's `agent.start` starts the agent in
   the new shell, and the answer comes once herdr reports it ready (up to
   about a minute): `spoken` is "Claude is ready in bench.", or, with
   `blocked: true`, the agent started at a question (its first-run trust
@@ -1368,7 +1401,10 @@ close or removal refused while an agent there is busy, or a dirty
 worktree). A **space** is a herdr workspace: a folder with its agents and
 shells. Each action is logged as `web.space_action {action, space}` and
 `supervisor.space_*` / `supervisor.worktree_*` / `supervisor.wrapup_*`,
-and told to the orchestrator in one line.
+and told to the orchestrator in one line. A `409` says which it is in
+`reason`: `busy`, `dirty` (only this one is answered with `force`) or
+`open_worktrees` (herdr closes a repository's main space only after the
+spaces of its worktrees; `error` names them).
 
 **`needs_access`** (always present, `[]` when nothing is blocked) lists the
 folders the daemon could not read, so `GET /api/spaces` answers within a
@@ -1419,7 +1455,9 @@ A `Space` is `{"id", "name", "path", "git", "repo"?, "branch"?,
 - `agents` are the space's tracked agents with their spoken `name`;
   `shells` are its panes with no agent.
 - **Folders** are the folders directly inside `supervisor.project_roots`
-  that no space works in yet: where a new space can open.
+  that no space works in yet, and the git repositories (their top folder) of
+  terminals that no space lists (started with plain `hc run`), without the
+  factory's own: where a new space can open.
 - **Kinds** are the agent kinds herdr supports (its agent manifests,
   `server.agent_manifests`) whose executable is on the daemon's PATH, in
   herdr's order, each with the `name` the user hears ("agy",
@@ -1462,7 +1500,7 @@ A `Space` is `{"id", "name", "path", "git", "repo"?, "branch"?,
 
 Features `attention` and `space-mute`. Which agents want a person's eyes,
 and which spaces the user asked not to hear about. The design and its
-decisions are in `design/unread-pinned-mute.md` (PR 538); words follow
+decisions are in [0013](../design/0013-unread-pinned-mute.md); words follow
 the [glossary](glossary.md). "Space mute" is not the voice mute
 (`POST /api/voice/mute`, which turns the microphone off).
 
@@ -1967,7 +2005,7 @@ way to answer (the user answers through the existing approval card,
   all the same and the client files it as a conversation row (a notice
   the user can tap), and the orchestrator is told so. A client starts not
   visible, and a replaced or disconnected client stops counting, so a
-  client that never reports (an older app or page) never gets a card:
+  client that never reports never gets a card:
   the tool then answers "not visible" and the orchestrator speaks.
   Logged as `web.client.visibility {client_id, visible, voice_screen}`
   on a change.
@@ -2008,6 +2046,17 @@ events that need the user, whether or not a `/ws` client is attached.
 The contract (routes, payload, when an alert is sent) is in
 [`push.md`](push.md).
 
+### Browser notifications
+
+The web app shows each `push.notice` event of `GET /events` (the daemon's own
+decision, [`push.md`](push.md#when-a-notification-is-sent)) with the browser's
+`Notification`, unless a tab of it is in front. One with a `pending_id` waits for a
+fresh `/api/state` and is dropped when that question is closed; an open one is
+taken away when it closes. One without `needs_you` (a finish) is dropped when its `ts` is over 5 minutes before
+the state's `now`. There is no service worker and no Web Push: browsers
+refuse a service worker under the daemon's own certificate, so a closed page
+hears nothing. `web/voice/notify.js` has the rules.
+
 ### Desktop notifications
 
 Sheepdog.app uses the same `GET /events` stream for local macOS notifications;
@@ -2041,16 +2090,24 @@ app's `UserDefaults` as `hotkey.shortcut`.
 ## Factory
 
 The factory engine (`internal/factory`) serves HTTP routes alongside the
-`/factory` board (`accessLoopback`). Per rule V1 in
+`/factory` board, whose files are public like `/voice`'s: it holds no data, and
+off this computer it signs in with the browser's paired key or says how to pair
+(`renewSession`). Per rule V1 in
 [`factory/design.md`](factory/design.md#121-what-the-surfaces-read), the
 Go structs returned by `internal/factory` and `internal/web/factory.go` are
 the single source of truth for factory JSON shapes.
 
 - **Paired device (`accessDevice`):** `GET /api/factory/projects`,
+  `POST /api/factory/projects/{check,start,stop}` (`start` and `stop` refuse
+  ticketless loopback with `403 proof_required`),
+  `GET /api/factory/settings`, `GET` and `POST
+  /api/factory/projects/{id}/settings` (a `POST` opens a setting's card and
+  also needs a paired device),
   `GET /api/factory/projects/{id}/graph`, `GET /api/factory/projects/{id}/log`,
   `GET /api/factory/asks`, and `POST /api/factory/asks/{id}/answer` (refuses
   ticketless loopback with `403 proof_required` and mints an in-process
-  `AnswerProof` for paired devices).
+  `AnswerProof` for paired devices). `GET /api/factory/asks` also says `voice`:
+  whether the voice is set up, so the page may offer a spoken answer.
 - `GET /api/factory/agents` (`accessDevice`, read only) lists the agent
   programs the factory can launch (`claude`, `codex`, `agy`) as
   `{"agents":[{"cli","name","known","installed","signed_in","prompt_flag","install"}]}`,
@@ -2070,19 +2127,26 @@ the single source of truth for factory JSON shapes.
 
 `GET /api/state` includes `factory` when there are projects. Each entry has
 `id`, `name`, `goal`, `state` (running, stopped or finished), and `counts`
-(task counts by stage). It also includes `folder` when known,
+(task counts by stage). The `goal` of a project that an assistant's plan
+started is the plan's title, and `plan` is the plan's id (left out when no plan
+gave the goal); a start with that title means the plan's whole goal. The entry also includes `folder` when known,
 `coordinator_pane` when the coordinator has a live pane, and `alert` when
-one is open. The alert has `kind`, `cause`, and an optional `fix`. The
+one is open. `blocked: true` marks a running project of which no agent works (its
+coordinator is idle or gone) and whose alert (`no_pool`, `disk`,
+`consent_prompt`, or `agents_down` for a signed-out coordinator) lets none
+start: clients say that instead of running. The alert has `kind`, `cause`, and an optional `fix`. The
 stopping alert wins, then the first `agents_down` alert by key, then the
 first remaining alert by key. It also includes `goal_undelivered: true` when
 a running project's current new goal has no queued or in-flight delivery and
 no handling evidence in the current generation. The project view shares
-`name`, `coordinator_pane`, `alert` and `goal_undelivered` with this entry.
+`name`, `goal`, `plan`, `coordinator_pane`, `alert`, `blocked` and `goal_undelivered` with
+this entry.
 The name comes from the last
 part of the folder path and falls back to the id when there is no folder.
 
-Factory question cards include `factory` with `project` (the id), `kind`
-and `task` when the ask is about a task. Their `agent` is the project name.
+Factory question cards include `factory` with `project` (the id), `kind`,
+`task` when the ask is about a task, and `asked_by` (who opened it, such as
+`coordinator` or `worker`). Their `agent` is the project name.
 Graph tasks can include `run_role`, `run_cli` and `run_started_at` from
 the live run (left out while the task is held, for example for quota),
 `ended_at` on a done task (the time of the engine's last rule on it), plus `last_actor_decision` with `by`, `decision`, `at` and
@@ -2096,6 +2160,65 @@ project state. Factory-quiet `herdr.transition` events carry `muted: true`.
 
 See [`factory/design.md`](factory/design.md) §7.1 (asks, browser
 enrolment, `AnswerProof`, and O32 no-quick-reply pushes) and §12.1 (views).
+
+## Plans
+
+Plans an assistant proposed (design 0019, section 6). All five routes are
+`accessDevice` and answer `503` when `plans.json` cannot be read. A refusal is
+`{"code", "error"}`: `404 not_found`, `400 bad_choice` for an unknown `as` or a
+`kind` that does not fit it, `409` for the others below. No event
+carries a plan's words. `web.plan` logs the id and the `action`: `propose` when a new
+plan arrives, `start` and `decline` with the device: read the list again on it. A plan
+that expires, or that is sent again while it waits, sends none.
+
+- `GET /api/plans` returns `{"protocol":1,"plans":[…]}`, newest first, each with
+  `id`, `source`, `folder`, `folder_name`, `title`, `state` (`waiting`,
+  `starting`, `started`, `declined`, `expired`), `created_at` and `changed_at`.
+  `source` is the daemon's own word for who sent it, never the sender's: `claude.ai`
+  for an assistant on the web, `a program on this computer` with the `connection`
+  `local`. Every card shows it, as "Plan from claude.ai".
+  `GET /api/plans/{id}` adds `text`, `done_when` and `fingerprint`. Show the text
+  whole and raw, with Start below it.
+- `POST /api/plans/{id}/check` runs the start checks. Call it only when the person
+  opens the card: it returns `{"recommend":"factory"|"agent","reason","fix"?,"results"?}`.
+  A full disk is a warning named `disk`, and recommends an agent.
+- `POST /api/plans/{id}/start` takes `{"fingerprint","as":"factory"|"agent","kind"?,"again"?}`
+  and returns the plan with its `project` or `pane_id`. Only a paired device may:
+  this computer itself gets `403 proof_required`. `plan_changed` means another text
+  than the one shown, `project_running` that the folder's project is not finished,
+  `already_closed` that the plan is no longer waiting. `start_unclear` means the
+  daemon stopped during an earlier start: ask the person to look, then send
+  `"again": true`. A failed start leaves the plan as it was.
+- `POST /api/plans/{id}/decline` ends it. Only a paired device may, as for start.
+
+## Demo
+
+`GET /api/state` has `demo: true` in `sheepdog demo` without a voice key, and only there: `/voice`
+then says which card to tap, and has no Talk button, no text field, no invitation to connect an
+assistant, and no way to Setup, to herdr's spaces or to a new factory project. The scripted agents begin at the first `GET /voice` or `GET /voice/`.
+
+## Assistants
+
+`GET /api/state` has `mcp_url`, the address Claude Code on this computer asks (its port is the
+daemon's; a page behind an SSH tunnel has another), and `mcp_invite` while the web app may invite
+the person to connect one. `POST /api/assistants/not-now` with `{}` ends that for every browser.
+
+Assistants on the web that may ask this computer (design 0019). These routes take a paired
+device, or this computer through the setup page's check (`Host`, `Origin`, JSON). `503` has a
+`code`: `off` (`assistants.gateway_url` is empty), `files_damaged` (its files cannot be read or written: see the log), `gateway_away`,
+`gateway_refused` or `key_refused`. `web.assistants` logs the action, never a link.
+Its action `connected`, with the `assistant`, means a new connection: read the list again. Paired
+phones get a push too ([push.md](push.md)).
+
+- `GET /api/assistants` returns `{"protocol":1,"computer","host","offers","linked","problem"?,"connections":[{"id","assistant","since"}],"request"?}`.
+  `computer` is this computer's name as the sign-in page shows it, `host` the gateway's.
+  `offers` are the assistants a page may show, such as `["claude","grok","muse","chatgpt","gemini"]`.
+  `request` is the open sign-in: `assistant`, `opened_at` and `ended`, the
+  gateway's word for how it ended.
+- `POST /api/assistants/open` takes `{"assistant"}`, one of `offers`, and returns `{"link"}`, which works
+  once: open it in the browser where the person uses the assistant. `429 too_many`: 10 were opened in 15 minutes.
+- `DELETE /api/assistants/{id}` disconnects, here at once, and declines the plans of that connection that
+  still wait (a `web.plan` for each). `500`: not saved yet, the daemon keeps trying.
 
 ## Non-goals
 

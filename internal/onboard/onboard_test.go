@@ -3,6 +3,8 @@ package onboard
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -16,6 +18,7 @@ import (
 
 	"github.com/kccarlos/herdr-sheepdog/internal/brain"
 	"github.com/kccarlos/herdr-sheepdog/internal/config"
+	"github.com/kccarlos/herdr-sheepdog/internal/voice/gemini"
 )
 
 const goodKey = "AIza-good-key-0123456789"
@@ -55,6 +58,9 @@ func newFakeAPI(t *testing.T) *fakeAPI {
 		case auth == "Bearer broke-key":
 			w.WriteHeader(402)
 			_, _ = io.WriteString(w, `{"error":{"message":"Insufficient Balance"}}`)
+		case auth == "Bearer masked-key":
+			w.WriteHeader(401)
+			_, _ = io.WriteString(w, `{"error":{"message":"Authentication Fails, Your api key: ****qzxv is invalid"}}`)
 		case auth != "Bearer good" && auth != "":
 			w.WriteHeader(401)
 			_, _ = io.WriteString(w, `{"error":{"message":"Authentication Fails"}}`)
@@ -63,7 +69,7 @@ func newFakeAPI(t *testing.T) *fakeAPI {
 		case strings.HasSuffix(r.URL.Path, "/user/balance"):
 			_, _ = io.WriteString(w, `{"is_available":true,"balance_infos":[{"currency":"CNY","total_balance":"42.50"}]}`)
 		case strings.HasSuffix(r.URL.Path, "/key"):
-			_, _ = io.WriteString(w, `{"data":{"usage":1.25,"limit":5}}`)
+			_, _ = io.WriteString(w, `{"data":{"usage":61.25,"limit":5,"limit_remaining":3.75}}`)
 		case strings.HasSuffix(r.URL.Path, "/chat/completions"):
 			msg := map[string]any{"role": "assistant", "content": "ready"}
 			if toolCall {
@@ -114,7 +120,7 @@ func TestCheckCompat(t *testing.T) {
 		t.Errorf("deepseek: %+v", rs)
 	}
 	rs = CheckCompat(ctx, f.endpoints(), Compat{Name: "openrouter", BaseURL: f.srv.URL + "/openrouter.ai/api/v1", APIKey: "good", KeyEnv: "OPENROUTER_API_KEY", Model: "x/y"}, false)
-	if len(rs) != 2 || rs[1].Detail != "$1.25 of $5.00 used" {
+	if len(rs) != 2 || rs[1].Detail != "$3.75 of $5.00 left" {
 		t.Errorf("openrouter: %+v", rs)
 	}
 	rs = CheckCompat(ctx, f.endpoints(), Compat{Name: "groq", BaseURL: f.srv.URL + "/v1", APIKey: "nope", KeyEnv: "GROQ_API_KEY", Model: "m"}, true)
@@ -127,6 +133,10 @@ func TestCheckCompat(t *testing.T) {
 	}
 	if rs := CheckCompat(ctx, f.endpoints(), Compat{Name: "x", BaseURL: f.srv.URL, KeyEnv: "X_API_KEY"}, false); rs[0].Status != Fail || !strings.Contains(rs[0].Detail, "X_API_KEY is not set") {
 		t.Errorf("no key: %+v", rs)
+	}
+	rs = CheckCompat(ctx, f.endpoints(), Compat{Name: brain.ProviderDeepSeek, BaseURL: f.srv.URL, APIKey: "masked-key", KeyEnv: "DEEPSEEK_API_KEY"}, false)
+	if rs[0].Status != Fail || !strings.Contains(rs[0].Detail, "Authentication Fails") || strings.Contains(rs[0].Detail, "qzxv") {
+		t.Errorf("masked key: %+v", rs)
 	}
 	f.mu.Lock()
 	f.toolCall = false
@@ -245,7 +255,7 @@ func TestCheckBindPushVoice(t *testing.T) {
 	if r := CheckVoice(cfg); r.Status != Fail {
 		t.Errorf("no key: %+v", r)
 	}
-	cfg.Gemini.APIKeys = []string{"k"}
+	cfg.Gemini.APIKey = "k"
 	if r := CheckVoice(cfg); r.Status != OK {
 		t.Errorf("gemini: %+v", r)
 	}
@@ -289,10 +299,11 @@ func TestEnvFile(t *testing.T) {
 // Doctor runs every check and never prints a key.
 func TestDoctor(t *testing.T) {
 	f := newFakeAPI(t)
+	t.Setenv("PATH", t.TempDir()) // with hc on PATH the herdr line is herdr-core's
 	cfg := config.Default()
 	cfg.Herdr.Socket = filepath.Join(t.TempDir(), "none.sock")
 	cfg.Herdr.HCSocket = filepath.Join(t.TempDir(), "none-hc.sock")
-	cfg.Gemini.APIKeys = []string{goodKey}
+	cfg.Gemini.APIKey = goodKey
 	cfg.Brain.OpenAICompat = []config.OpenAICompat{{Name: "openrouter", BaseURL: f.srv.URL + "/v1", APIKeyEnv: "OPENROUTER_API_KEY", Model: "x/y", APIKey: "good"}, {Name: "groq", BaseURL: "https://api.groq.com/openai/v1", APIKeyEnv: "GROQ_API_KEY", Model: "m"}}
 	cfg.Brain.Provider = "openrouter"
 	cfg.Push.Mode = config.PushModeOff // the relay check has its own test; no network here
@@ -332,7 +343,7 @@ func TestDoctorFailsOnActiveTailscaleFunnel(t *testing.T) {
 	cfg := config.Default()
 	cfg.Herdr.Socket = filepath.Join(t.TempDir(), "none.sock")
 	cfg.Herdr.HCSocket = filepath.Join(t.TempDir(), "none-hc.sock")
-	cfg.Gemini.APIKeys = []string{goodKey}
+	cfg.Gemini.APIKey = goodKey
 	cfg.Push.Mode = config.PushModeOff
 	cfg.Web.Port = 1 // closed: no daemon on this machine is asked
 
@@ -383,14 +394,14 @@ func TestGeminiKeyOnlyWhenNeeded(t *testing.T) {
 	cfg := config.Default()
 	cfg.Voice.Provider = "openai"
 	cfg.Brain.Provider = "deepseek"
-	for _, keys := range [][]string{nil, {"stale-key"}} {
-		cfg.Gemini.APIKeys = keys
+	for _, key := range []string{"", "stale-key"} {
+		cfg.Gemini.APIKey, cfg.Gemini.OldKeys = key, []string{"old"}
 		rs := checkGeminiKeys(context.Background(), f.endpoints(), cfg)
 		if len(rs) != 1 || rs[0].Status != Skip {
-			t.Errorf("openai voice + deepseek, keys %v: %+v, want one Skip", keys, rs)
+			t.Errorf("openai voice + deepseek, key %q: %+v, want one Skip", key, rs)
 		}
 	}
-	cfg.Gemini.APIKeys = nil
+	cfg.Gemini.APIKey = ""
 	cfg.Brain.Provider = "gemini"
 	cfg.Brain.Enabled = false
 	if rs := checkGeminiKeys(context.Background(), f.endpoints(), cfg); rs[0].Status != Skip {
@@ -404,6 +415,13 @@ func TestGeminiKeyOnlyWhenNeeded(t *testing.T) {
 	cfg.Brain.Provider = "deepseek"
 	if rs := checkGeminiKeys(context.Background(), f.endpoints(), cfg); rs[0].Status != Fail {
 		t.Errorf("gemini voice, no key: %+v, want Fail", rs)
+	}
+	// Several keys from an older setup: the used one is checked, the rest get
+	// one line together, which stops nothing.
+	cfg.Gemini.APIKey, cfg.Gemini.OldKeys = goodKey, []string{"old-1", "old-2"}
+	rs := checkGeminiKeys(context.Background(), f.endpoints(), cfg)
+	if len(rs) != 2 || rs[0].Status != OK || rs[1].Status != Warn || !strings.Contains(rs[1].Detail, "not used any more") {
+		t.Errorf("old keys: %+v, want the key ok and one Warn", rs)
 	}
 }
 
@@ -489,7 +507,7 @@ func TestCheckHerdrFollowsBackend(t *testing.T) {
 // TestLinkCauses: only a key that is missing or rejected explains the
 // voice line: it then fails too and its fix says to fix the key first (the
 // setup page shows that fix). A key that cannot be checked (offline) blames
-// nothing; a pool with one good key leaves the voice ok; with the OpenAI
+// nothing; with the OpenAI
 // voice set up it only warns. The orchestrator line is never changed: the
 // daemon keeps it on with a rejected key.
 func TestLinkCauses(t *testing.T) {
@@ -504,7 +522,6 @@ func TestLinkCauses(t *testing.T) {
 	if rejected.Status != Fail || missing.Status != Fail || offline.Status != Fail || good.Status != OK {
 		t.Fatalf("fixtures: %v %v %v %v", rejected.Status, missing.Status, offline.Status, good.Status)
 	}
-	named := func(r Result, name string) Result { r.Name = name; return r }
 
 	cfg := config.Default()
 	cfg.Brain.Enabled = true
@@ -530,8 +547,6 @@ func TestLinkCauses(t *testing.T) {
 		{"rejected key", cfg, []Result{rejected, voiceOK}, "voice", Fail, "gemini key"},
 		{"missing key", cfg, []Result{missing, voiceOK}, "voice", Fail, "gemini key"},
 		{"offline: the key could not be checked", cfg, []Result{offline, voiceOK}, "voice", OK, ""},
-		{"one good key in the pool", cfg, []Result{named(rejected, "gemini key 1/2"), named(good, "gemini key 2/2"), voiceOK}, "voice", OK, ""},
-		{"every pool key rejected", cfg, []Result{named(rejected, "gemini key 1/2"), named(rejected, "gemini key 2/2"), voiceOK}, "voice", Fail, "gemini key 1/2"},
 		{"rejected key, openai voice set up", withOpenAI, []Result{rejected, voiceOK}, "voice", Warn, "gemini key"},
 		{"rejected deepseek key leaves the orchestrator", cfg, []Result{{Name: "deepseek key", Status: Fail, keyBad: true}, {Name: "orchestrator", Status: OK}}, "orchestrator", OK, ""},
 		{"good key", cfg, []Result{good, voiceOK}, "voice", OK, ""},
@@ -586,7 +601,7 @@ func TestJSONContract(t *testing.T) {
 		command string
 		person  bool
 	}{
-		{"herdr-core not running", checkHC(dead), "fail", "hc server start", false},
+		{"herdr-core not running", checkHC(dead), "fail", "hc server start", true},
 		{"herdr-tui not installed", pathed(noHerdr, func() Result { return checkOldHerdr(dead) }), "fail", "", true},
 		{"herdr-tui installed, not running", pathed(withHerdr, func() Result { return checkOldHerdr(dead) }), "fail", "", true},
 		{"phones cannot reach a loopback daemon", CheckBind(config.Web{Bind: "127.0.0.1"}, 1), "warn", "sheepdog setup --non-interactive --phone-access on", true},
@@ -607,6 +622,220 @@ func TestJSONContract(t *testing.T) {
 	for st, want := range map[Status]string{OK: "ok", Warn: "warn", Fail: "fail", Skip: "skip"} {
 		if got := Report([]Result{{Status: st}}).Checks[0].Status; got != want {
 			t.Errorf("status %v = %q, want %q", st, got, want)
+		}
+	}
+}
+
+type roundTripper func(*http.Request) (*http.Response, error)
+
+func (f roundTripper) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// The setup page checks a pasted key: a rejected one is fixed by checking
+// what was copied, not by a terminal command.
+func TestRejectedDeepSeekKeyFix(t *testing.T) {
+	answer := roundTripper(func(*http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: 401, Header: http.Header{}, Body: io.NopCloser(strings.NewReader("{}"))}, nil
+	})
+	c := ValidateKey(context.Background(), Endpoints{HTTP: &http.Client{Transport: answer}}, config.Default(), Presets(), ValidateRequest{Kind: "deepseek", Key: "sk-wrong"})
+	if c.Status != "fail" || !strings.Contains(c.Fix, "copied the whole key") || strings.Contains(c.Fix, "sheepdog keys set") {
+		t.Errorf("check = %+v", c)
+	}
+}
+
+func TestAServerWritesNoLineOfItsOwn(t *testing.T) {
+	if s := (Result{Detail: "HTTP 500: a\x1b[2J\nok    brain", Fix: "b\U0000202e"}).Line(); strings.ContainsAny(s, "\x1b\n\U0000202e") {
+		t.Errorf("%q", s)
+	}
+}
+
+type roundTrip func(*http.Request) (*http.Response, error)
+
+func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// Where a network blocks the shared relay's domain, doctor says which address notifications use.
+func TestCheckPushSharedRelayBlocked(t *testing.T) {
+	e := Endpoints{HTTP: &http.Client{Transport: roundTrip(func(r *http.Request) (*http.Response, error) {
+		if "https://"+r.URL.Host == config.DefaultRelayURL {
+			return nil, errors.New("no such host")
+		}
+		w := httptest.NewRecorder()
+		_, _ = w.WriteString(`{"ok":true,"version":"1.2.0"}`)
+		return w.Result(), nil
+	})}}
+	r := CheckPush(t.Context(), e, config.Default().Push)
+	if r.Status != OK || !strings.Contains(r.Detail, config.SharedRelayFallbackURL+" answers") || !strings.Contains(r.Detail, config.DefaultRelayURL+" cannot be reached") {
+		t.Errorf("%+v", r)
+	}
+}
+
+func TestCheckGateway(t *testing.T) {
+	const good = `{"ok":true,"version":"0.1.0"}`
+	for body, want := range map[string]Status{good: OK, `{"ok":false,"version":"0.1.0"}`: Warn, "This gateway is not set up": Fail, "{}": Fail, "elsewhere": Fail,
+		`{"ok":true,"version":"1\nok    brain"}`: Fail} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path != "/v1/health" {
+				_, _ = w.Write([]byte(good)) // what a redirect leads to
+			} else if body == "elsewhere" {
+				http.Redirect(w, r, "/", http.StatusFound)
+			}
+			_, _ = w.Write([]byte(body))
+		}))
+		e := Endpoints{HTTP: srv.Client()}
+		if r := CheckGateway(context.Background(), e, srv.URL+"/", false); r.Status != want {
+			t.Errorf("%s: %+v, want %s", body, r, want)
+		}
+		relay := strings.Replace(srv.URL, "://", "://me:hunter2"+"@", 1)
+		if r := CheckPush(context.Background(), e, config.Push{Relay: config.PushRelay{URL: relay}}); body == "elsewhere" && r.Status != Fail || body == good && r.Status != OK || strings.Contains(r.Detail, "hunter2") {
+			t.Errorf("the relay's redirect was followed, or its password is shown: %+v", r)
+		}
+		srv.Close()
+		if r := CheckGateway(context.Background(), e, srv.URL, false); r.Status != Fail {
+			t.Errorf("gone: %+v", r)
+		}
+		if r := CheckGateway(context.Background(), e, srv.URL, true); r.Status != Warn {
+			t.Errorf("the shared one is gone: %+v, and doctor fails for people who never used it", r)
+		}
+	}
+}
+
+// The setup page's checks run when the page opens: they ask a gateway of your own, never the
+// shared one, however its address is written.
+func TestDoctorAsksTheSharedGatewayOnlyWhenTold(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	gone, cancel := context.WithCancel(context.Background()) // no check gets out
+	cancel()
+	for _, tc := range []struct {
+		address     string
+		told, asked bool
+	}{
+		{config.DefaultGatewayURL, false, false},
+		{config.DefaultGatewayURL + "/", false, false},
+		{"https://Gateway.Sheepdog.top", false, false},
+		{config.DefaultGatewayURL + "/", true, true},
+		{"https://gateway.example", false, true},
+		{"", true, false},
+	} {
+		cfg := config.Default()
+		cfg.DataDir = t.TempDir()
+		cfg.Herdr.Socket, cfg.Herdr.HCSocket = filepath.Join(cfg.DataDir, "no.sock"), filepath.Join(cfg.DataDir, "no-hc.sock")
+		cfg.Web.Port = 1
+		cfg.Push.Mode = config.PushModeOff
+		cfg.Assistants.GatewayURL = tc.address
+		asked := false
+		for _, r := range Doctor(gone, cfg, DoctorOptions{SharedGateway: tc.told}) {
+			asked = asked || r.Name == "assistants"
+		}
+		if asked != tc.asked {
+			t.Errorf("%q, told %v: asked %v", tc.address, tc.told, asked)
+		}
+	}
+}
+
+// Why a key failed is a code the setup page words itself. A used-up
+// DeepSeek balance or OpenRouter limit fails the key too (the model list
+// still answers then), and so does an OpenRouter key only /key refuses; a
+// balance that cannot be read only warns. No text repeats the key.
+func TestValidateKeyProblem(t *testing.T) {
+	type answers map[string]string // "status body" by the end of the path; nil: no connection
+	const models = `200 {"data":[{"id":"m1"}]}`
+	openrouter := ValidateRequest{Kind: "compat", Preset: "openrouter"}
+	for _, tc := range []struct {
+		name    string
+		req     ValidateRequest
+		api     answers
+		status  string
+		problem KeyProblem
+		detail  string
+	}{
+		{"rejected", ValidateRequest{Kind: "gemini"}, answers{"/models": `400 {"error":{"message":"API key not valid: sk-test"}}`}, "fail", KeyRejected, "rejected the key"},
+		{"quota", ValidateRequest{Kind: "gemini"}, answers{"/models": `429 {"error":{"message":"Quota exceeded"}}`}, "fail", KeyQuota, "quota is used up"},
+		{"unreachable", ValidateRequest{Kind: "anthropic"}, nil, "fail", KeyUnreachable, "unreachable"},
+		{"other", ValidateRequest{Kind: "openai"}, answers{"/models": "503 down"}, "fail", KeyOther, "HTTP 503"},
+		{"vertex rejected", ValidateRequest{Kind: "vertex", Project: "p"}, answers{":countTokens": `400 {"error":{"message":"API key not valid."}}`}, "fail", KeyRejected, "rejected the key"},
+		{"vertex unreachable", ValidateRequest{Kind: "vertex", Project: "p"}, nil, "fail", KeyUnreachable, "unreachable"},
+		{"no project", ValidateRequest{Kind: "vertex"}, nil, "fail", KeyOther, "no Google Cloud project"},
+		{"deepseek", ValidateRequest{Kind: "deepseek"}, answers{"/models": models, "/user/balance": `200 {"is_available":true}`}, "ok", "", "valid"},
+		{"deepseek, no balance", ValidateRequest{Kind: "deepseek"}, answers{"/models": models, "/user/balance": `200 {"is_available":false,"balance_infos":[{"currency":"USD","total_balance":"0.00"}]}`}, "fail", KeyBalance, "balance used up (0.00 USD)"},
+		{"deepseek, balance not read", ValidateRequest{Kind: "deepseek"}, answers{"/models": models, "/user/balance": "500 down"}, "warn", "", "could not read the balance"},
+		{"deepseek, no balance and no sums", ValidateRequest{Kind: "deepseek"}, answers{"/models": models, "/user/balance": `200 {"is_available":false}`}, "fail", KeyBalance, "balance used up"},
+		{"deepseek, answer without is_available", ValidateRequest{Kind: "deepseek"}, answers{"/models": models, "/user/balance": "200 {}"}, "warn", "", "could not read the balance"},
+		{"openrouter, limit reached", openrouter, answers{"/models": models, "/key": `200 {"data":{"usage":5,"limit":5,"limit_remaining":0}}`}, "fail", KeyBalance, "reached its spending limit"},
+		{"openrouter, limit reset since", openrouter, answers{"/models": models, "/key": `200 {"data":{"usage":60,"limit":5,"limit_remaining":4.5,"limit_reset":"monthly"}}`}, "ok", "", "valid"},
+		{"openrouter, never bought credits", openrouter, answers{"/models": models, "/key": `200 {"data":{"limit":1,"limit_remaining":1,"is_free_tier":true}}`}, "warn", "", "never bought credits"},
+		{"openrouter, wrong key", openrouter, answers{"/models": models, "/key": `401 {"error":{"message":"No user for sk-test"}}`}, "fail", KeyRejected, "rejected the key"},
+		{"openrouter, credit refused", openrouter, answers{"/models": models, "/key": "403 not for sk-test"}, "warn", "", "could not read the key's credit"},
+		{"openrouter, credit down", openrouter, answers{"/models": models, "/key": "503 down"}, "warn", "", "could not read the key's credit"},
+		{"openrouter, credit unreachable", openrouter, answers{"/models": models}, "warn", "", "could not read the key's credit"},
+		{"openrouter, credit unreadable", openrouter, answers{"/models": models, "/key": "200 <html>"}, "warn", "", "could not read the key's credit"},
+	} {
+		api := roundTripper(func(r *http.Request) (*http.Response, error) {
+			for end, a := range tc.api {
+				if strings.HasSuffix(r.URL.Path, end) {
+					status, body, _ := strings.Cut(a, " ")
+					code, _ := strconv.Atoi(status)
+					return &http.Response{StatusCode: code, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(body))}, nil
+				}
+			}
+			return nil, io.ErrUnexpectedEOF
+		})
+		ep := DefaultEndpoints()
+		ep.HTTP = &http.Client{Transport: api}
+		tc.req.Key = "sk-test"
+		c := ValidateKey(context.Background(), ep, config.Default(), Presets(), tc.req)
+		if c.Status != tc.status || c.Problem != tc.problem || !strings.Contains(c.Detail, tc.detail) || strings.Contains(c.Name, "balance") || strings.Contains(c.Detail, "sk-test") || strings.Contains(c.Detail, "()") {
+			t.Errorf("%s: %+v", tc.name, c)
+		}
+	}
+}
+
+// Doctor opens the Live socket when asked to, fails on what that says, and
+// otherwise says that it did not connect (0.1.41: "voice starts" with no voice).
+func TestDoctorOpensTheVoice(t *testing.T) {
+	f := newFakeAPI(t)
+	cfg := config.Default()
+	cfg.Herdr.Socket = filepath.Join(t.TempDir(), "none.sock")
+	cfg.Herdr.HCSocket = filepath.Join(t.TempDir(), "none-hc.sock")
+	cfg.Gemini.APIKey = goodKey
+	cfg.Push.Mode = config.PushModeOff
+	cfg.Web.Port = 1 // closed: no daemon on this machine is asked
+	openai := cfg
+	openai.Voice.Provider, openai.Voice.OpenAI.APIKey = "openai", "set"
+	badKey := cfg
+	badKey.Gemini.APIKey = "AIza-wrong"
+	for _, tc := range []struct {
+		name  string
+		cfg   config.Config
+		live  bool
+		err   error
+		want  Status
+		says  string
+		dials int
+		fix   string
+	}{
+		{"connects", cfg, true, nil, OK, "Gemini Live connected", 1, ""},
+		{"refused", cfg, true, errors.New("HTTP 404 for " + goodKey), Fail, "HTTP 404 for [key]", 1, "check the key"},
+		{"too old", cfg, true, &gemini.HandshakeError{Status: 404}, Fail, "HTTP 404", 1, "sheepdog update"},
+		{"offline", cfg, true, fmt.Errorf("failed: %w", &net.OpError{Op: "dial", Err: errors.New("no route to host")}), Fail, "no connection to Google", 1, "network"},
+		{"not asked to", cfg, false, nil, OK, "did not connect", 0, ""},
+		{"GPT-Live is billed", openai, true, nil, OK, "did not connect", 0, ""},
+		{"the key failed already", badKey, true, nil, Fail, "did not pass its check", 0, "fix gemini key first"},
+	} {
+		dials := 0
+		ep := f.endpoints()
+		ep.GeminiLive = func(_ context.Context, key, model string) error {
+			dials++
+			if key != goodKey || model != cfg.Gemini.Model {
+				t.Errorf("%s: dialled with model %q", tc.name, model)
+			}
+			return tc.err
+		}
+		for _, r := range Doctor(context.Background(), tc.cfg, DoctorOptions{Endpoints: ep, VoiceLive: tc.live}) {
+			if r.Name == "voice" && (r.Status != tc.want || !strings.Contains(r.Detail, tc.says) || !strings.Contains(r.Fix, tc.fix)) {
+				t.Errorf("%s: %+v", tc.name, r)
+			}
+		}
+		if dials != tc.dials {
+			t.Errorf("%s: %d dials, want %d", tc.name, dials, tc.dials)
 		}
 	}
 }

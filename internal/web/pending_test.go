@@ -3,6 +3,7 @@ package web
 import (
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -118,6 +119,7 @@ func toolCall(text string) voice.ToolCall {
 // submit POST /api/pending/answer: every answer goes through the same auth,
 // idempotency, screen-verification and user-input approval rail as spoken or
 // typed answers.
+// slow: waits out the real 1.5 s input grace for a relay with no user words
 func TestVoiceApprovalRail(t *testing.T) {
 	h := newHarness(t, harnessOpts{})
 	sendCount := func() int {
@@ -197,19 +199,16 @@ func TestVoiceApprovalRail(t *testing.T) {
 	// 4. User-input approval rail (railInputLocked): a negative option label can
 	// never send approving keys even through AnswerTap — refused with 403 and
 	// logged as brain.rail_blocked (trigger: "tap").
-	if code, body := h.postJSON("/api/inject/blocked", map[string]any{"pane_id": "fake:3", "alias": "billing", "screen": codexScreen(t)}, nil); code != http.StatusOK {
+	screen := strings.Replace(codexScreen(t), "(esc)", "(y)", 1) // "No" on the approving key
+	if code, body := h.postJSON("/api/inject/blocked", map[string]any{"pane_id": "fake:3", "alias": "billing", "screen": screen}, nil); code != http.StatusOK {
 		t.Fatalf("inject billing = %d %s", code, body)
 	}
 	cur, has := h.store.Pending()
 	if !has || len(cur.Options) < 3 {
 		t.Fatalf("billing pending = %+v (has=%v)", cur, has)
 	}
-	cur.Options[2].Keys = append([]string(nil), cur.Options[0].Keys...)
-	if err := h.store.SetPending(cur); err != nil {
-		t.Fatalf("SetPending: %v", err)
-	}
-	if err := h.store.SetQuestion(cur); err != nil {
-		t.Fatalf("SetQuestion: %v", err)
+	if !slices.Equal(cur.Options[2].Keys, cur.Options[0].Keys) {
+		t.Fatalf("the screen's No is not on the approving key: %+v", cur.Options)
 	}
 	code, body := h.postJSON("/api/pending/answer", map[string]any{"id": cur.ID, "option": 3}, &errBody)
 	if code != http.StatusForbidden || !strings.Contains(errBody["error"], "cannot approve billing's prompt") || sendCount() != 1 {

@@ -212,10 +212,10 @@ func TestPortTakenByAnotherProgram(t *testing.T) {
 	}
 }
 
-// TestPortHeldByOlderSheepdog: a daemon without a pid file on the port
-// (an older version) is recognised, not reported as another program, and
+// TestPortHeldByAnotherDataDir: a daemon without a pid file on the port
+// (one with another --data-dir) is recognised, not reported as another program, and
 // stop refuses to guess its pid.
-func TestPortHeldByOlderSheepdog(t *testing.T) {
+func TestPortHeldByAnotherDataDir(t *testing.T) {
 	old := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`{"name":"sheepdog","version":"v0.0.9"}`))
 	}))
@@ -275,7 +275,10 @@ func TestOpen(t *testing.T) {
 	if code, _, _ := runCLI("open", "debug", "--config", cfg); code != 0 {
 		t.Errorf("debug: exit %d", code)
 	}
-	if strings.Join(opened, " ") != base+"/voice "+base+"/debug" {
+	if code, _, _ := runCLI("open", "factory", "--config", cfg); code != 0 {
+		t.Errorf("factory: exit %d", code)
+	}
+	if strings.Join(opened, " ") != base+"/voice "+base+"/debug "+base+"/factory" {
 		t.Errorf("opened %q", opened)
 	}
 	// Over SSH it opens nothing and says how to reach the page.

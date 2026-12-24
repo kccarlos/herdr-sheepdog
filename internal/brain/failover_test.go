@@ -13,6 +13,7 @@ import (
 	"sync"
 	"syscall"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"google.golang.org/genai"
@@ -118,7 +119,7 @@ func TestFailoverOn504(t *testing.T) {
 // Between the two Gemini endpoints the model id is kept; a rate limit
 // is a failover reason too.
 func TestFailoverKeepsGeminiModelAcrossEndpoints(t *testing.T) {
-	h := newHarness(t, failing(fmt.Errorf("%w: quota", ErrAllKeysRateLimited)), func(c *Config) { c.Model = "gemini-3.8-flash" })
+	h := newHarness(t, failing(fmt.Errorf("%w: quota", ErrRateLimited)), func(c *Config) { c.Model = "gemini-3.8-flash" })
 	vx := answering("Fine.")
 	if err := h.brain.AddProvider(ProviderVertex, vx); err != nil {
 		t.Fatal(err)
@@ -135,7 +136,8 @@ func TestFailoverKeepsGeminiModelAcrossEndpoints(t *testing.T) {
 }
 
 // Not every error fails over: a bad request is the same anywhere, and
-// with no other provider registered there is nowhere to go.
+// with no other provider registered there is nowhere to go (Gemini has a
+// second model: backup_model_test.go).
 func TestNoFailover(t *testing.T) {
 	t.Run("client error", func(t *testing.T) {
 		h := newHarness(t, failing(genai.APIError{Code: 400, Message: "bad request", Status: "INVALID_ARGUMENT"}), nil)
@@ -149,7 +151,7 @@ func TestNoFailover(t *testing.T) {
 		}
 	})
 	t.Run("alone", func(t *testing.T) {
-		h := newHarness(t, failing(err504), nil)
+		h := newHarness(t, failing(err504), func(c *Config) { c.Provider, c.Model = ProviderDeepSeek, DefaultDeepSeekModel })
 		if _, err := h.ask("how is auth?", "auth"); !errors.Is(err, ErrFallback) {
 			t.Fatalf("err = %v, want ErrFallback", err)
 		}
@@ -239,7 +241,9 @@ func TestFailoverNotice(t *testing.T) {
 // Vertex shape) is cut early and the retry still answers. Without the
 // streak, a turn too short to keep the healthy minimum is not cut, and
 // the same hang runs out the turn.
-func TestFailoverReserveOnFailingStreak(t *testing.T) {
+func TestFailoverReserveOnFailingStreak(t *testing.T) { synctest.Test(t, testStreakReserve) }
+
+func testStreakReserve(t *testing.T) {
 	defer SetFailoverReserve(400*time.Millisecond, 100*time.Millisecond, 800*time.Millisecond)()
 	hang := braintest.Step{FnCtx: func(ctx context.Context, _ braintest.Call) (*genai.GenerateContentResponse, error) {
 		<-ctx.Done()
@@ -280,7 +284,9 @@ func TestFailoverReserveOnFailingStreak(t *testing.T) {
 // retry outside a failing streak too, whenever the attempt keeps the
 // healthy minimum: the hang is cut, the retry answers with the reserve
 // left, and a healthy call that answers inside its cut is untouched.
-func TestFailoverReserveWithoutStreak(t *testing.T) {
+func TestFailoverReserveWithoutStreak(t *testing.T) { synctest.Test(t, testHealthyReserve) }
+
+func testHealthyReserve(t *testing.T) {
 	defer SetFailoverReserve(400*time.Millisecond, 100*time.Millisecond, 400*time.Millisecond)()
 	var cut time.Duration
 	hang := braintest.Step{FnCtx: func(ctx context.Context, _ braintest.Call) (*genai.GenerateContentResponse, error) {
@@ -289,14 +295,7 @@ func TestFailoverReserveWithoutStreak(t *testing.T) {
 		cut = time.Since(start)
 		return nil, err504 // Vertex's answer when its own deadline expires
 	}}
-	slowOK := braintest.Step{FnCtx: func(ctx context.Context, _ braintest.Call) (*genai.GenerateContentResponse, error) {
-		select {
-		case <-time.After(300 * time.Millisecond):
-			return braintest.Response(braintest.Step{Text: braintest.Reply("Slow but fine.", "")}), nil
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		}
-	}}
+	slowOK := answerAfter(300*time.Millisecond, "Slow but fine.")
 	primary := braintest.NewModel(hang, slowOK)
 	h := newHarness(t, primary, func(c *Config) {
 		c.Provider, c.Model = ProviderVertex, "gemini-3.8-flash"
@@ -319,11 +318,11 @@ func TestFailoverReserveWithoutStreak(t *testing.T) {
 	if rep.Spoken != "Fine." {
 		t.Errorf("reply = %+v", rep)
 	}
-	if cut > 800*time.Millisecond {
-		t.Errorf("first attempt ran %s, want cut at about 600 ms", cut)
+	if cut != 600*time.Millisecond {
+		t.Errorf("first attempt ran %s, want cut at 600 ms", cut)
 	}
-	if retryLeft < 300*time.Millisecond {
-		t.Errorf("retry had %s left, want about the 400 ms reserve", retryLeft)
+	if retryLeft != 400*time.Millisecond {
+		t.Errorf("retry had %s left, want the 400 ms reserve", retryLeft)
 	}
 	if ev := h.log.ofType("brain.failover"); len(ev) != 1 || payload(ev[0])["from"] != ProviderVertex {
 		t.Errorf("brain.failover = %v", ev)
@@ -336,6 +335,7 @@ func TestFailoverReserveWithoutStreak(t *testing.T) {
 	}
 	// Alone, a provider's first attempt keeps the whole turn.
 	h2 := newHarness(t, braintest.NewModel(slowOK), func(c *Config) {
+		c.Provider, c.Model = ProviderDeepSeek, DefaultDeepSeekModel
 		c.UtteranceTimeout, c.FinalGrace = 500*time.Millisecond, 500*time.Millisecond
 	})
 	if rep, err := h2.ask("how is auth?", "auth"); err != nil || rep.Spoken != "Slow but fine." {
@@ -452,7 +452,7 @@ var err403 = genai.APIError{Code: 403, Message: "Request rejected in accordance 
 
 // 2026-10-08 00:16: DeepSeek (selected) timed out, the step failed over
 // to Vertex, which refused with 403, and the turn fell back although the
-// Gemini key pool was registered and working. Now the refusal marks
+// Gemini provider was registered and working. Now the refusal marks
 // Vertex down and the step goes on to Gemini; the turns after it skip
 // Vertex until the window passes, and then it is tried again.
 func TestFailoverPastRefusedProvider(t *testing.T) {
@@ -510,6 +510,26 @@ func TestFailoverPastRefusedProvider(t *testing.T) {
 	}
 	if n := h.log.count("brain.provider_down"); n != 2 {
 		t.Errorf("brain.provider_down count = %d, want 2", n)
+	}
+}
+
+// Vertex does not serve every AI Studio model: a failover to it takes the
+// model along only when Vertex has it, else Vertex's own default.
+func TestFailoverToVertexUsesAModelItServes(t *testing.T) {
+	for _, tc := range []struct{ provider, model, want string }{
+		{ProviderGemini, DefaultModel, DefaultVertexModel},
+		{ProviderGemini, "gemini-3.8-flash", "gemini-3.8-flash"},
+		{ProviderDeepSeek, DefaultDeepSeekModel, DefaultVertexModel},
+	} {
+		h := newHarness(t, failing(err504), func(c *Config) { c.Provider, c.Model = tc.provider, tc.model })
+		vx := answering("Fine.")
+		_ = h.brain.AddProvider(ProviderVertex, vx)
+		if _, err := h.ask("how is auth?", "auth"); err != nil {
+			t.Fatal(err)
+		}
+		if calls := vx.Calls(); len(calls) != 1 || calls[0].Model != tc.want {
+			t.Errorf("%s/%s: vertex calls = %+v, want one on %s", tc.provider, tc.model, calls, tc.want)
+		}
 	}
 }
 
@@ -683,7 +703,7 @@ func TestFailureReason(t *testing.T) {
 		{err403, "the orchestrator's model provider refused the daemon's key or credentials; the user must fix the account, a retry will not help"},
 		{err402, "the orchestrator's model provider says the account balance is used up; the user must top it up, a retry will not help"},
 		{errors.New("bad reply"), "the orchestrator's model returned an error"},
-		{fmt.Errorf("%w: q", ErrAllKeysRateLimited), "the orchestrator's model is rate-limited"},
+		{fmt.Errorf("%w: q", ErrRateLimited), "the orchestrator's model is rate-limited"},
 	} {
 		if got := FailureReason(fmt.Errorf("%w (model_error): %w", ErrFallback, c.err)); got != c.want {
 			t.Errorf("FailureReason(%v) = %q, want %q", c.err, got, c.want)

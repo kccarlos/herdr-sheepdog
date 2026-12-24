@@ -128,6 +128,9 @@ type toldEntry struct {
 	// closedAt is when the question left the open questions; zero while
 	// open.
 	closedAt time.Time
+	// closedAfter is toldState.delivery when it closed; 0 when the user's
+	// own answer closed it.
+	closedAfter uint64
 	telling
 	// readSeq is s.inputSeq when it was told, once mention is false (seq
 	// is when it was mentioned, if that came first); mentioned says a
@@ -408,7 +411,7 @@ func (s *Supervisor) syncToldLocked() {
 	now := s.cfg.Now()
 	for k, e := range t.told {
 		if _, ok := open[k]; !ok && e.closedAt.IsZero() {
-			e.closedAt = now
+			e.closedAt, e.closedAfter = now, t.delivery
 		}
 		if !e.closedAt.IsZero() && now.Sub(e.closedAt) > s.cfg.AuthoriseWindow {
 			delete(t.told, k)

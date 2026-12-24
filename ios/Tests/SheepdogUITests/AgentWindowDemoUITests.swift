@@ -7,7 +7,7 @@ import XCTest
 /// and the closed state.
 ///
 /// `TEST_RUNNER_SHEEPDOG_DEMO_SHOTS=<directory>` saves screenshots there.
-final class AgentWindowDemoUITests: XCTestCase {
+final class AgentWindowDemoUITests: UITestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
     }
@@ -102,22 +102,6 @@ final class AgentWindowDemoUITests: XCTestCase {
         tapWhenTappable(app.alerts.buttons["Cancel"].firstMatch, "Cancel the rename")
     }
 
-    /// Paste is offered only where input goes somewhere: the live window,
-    /// not the snapshot.
-    func testPasteOnlyOnALiveWindow() throws {
-        UIPasteboard.general.string = "x"
-        let app = openWindow("claude-migration", term: "herdr")
-        let notice = app.descendants(matching: .any)["agentScreen.notice.text"]
-        XCTAssertTrue(notice.waitForExistence(timeout: 10))
-        let terminal = app.descendants(matching: .any)["agentScreen.terminal"]
-        terminal.press(forDuration: 1.2)
-        // The terminal's menu always offers Select All: once it is up, the
-        // menu is complete, and Paste is not in it.
-        XCTAssertTrue(app.menuItems["Select All"].waitForExistence(timeout: 10), "the terminal's menu opened")
-        XCTAssertFalse(app.menuItems["Paste"].exists, "no Paste on the snapshot")
-        shot("paste-snapshot")
-    }
-
     /// New agent from the Agents tab.
     func testNewAgentSheet() throws {
         let app = XCUIApplication()
@@ -191,29 +175,6 @@ final class AgentWindowDemoUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["agentScreen.terminal"].waitForExistence(timeout: 10), "Open the pane opens its window")
     }
 
-    /// Choose another folder… on a daemon without the folder picker
-    /// (`-sheepdogDemoNoFolders`): a path typed in goes on to Which agent,
-    /// with no worktree switch and no claim about git.
-    func testNewAgentInAnotherFolder() throws {
-        let app = XCUIApplication()
-        app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogDemoSilent", "-sheepdogOpenDemo", "-sheepdogDemoNoFolders"]
-        app.launch()
-        XCTAssertTrue(app.descendants(matching: .any)["demo.header"].waitForExistence(timeout: 15))
-        openNewAgent(app)
-        scrollToVisible(app, app.buttons["newAgent.chooseFolder"]).tap()
-        let field = app.textFields["newAgent.folderPath"]
-        XCTAssertTrue(field.waitForExistence(timeout: 5))
-        field.typeText("packages")
-        XCTAssertTrue(app.descendants(matching: .any)["newAgent.folderPathError"].waitForExistence(timeout: 5), "not a full path")
-        XCTAssertFalse(app.buttons["newAgent.folderNext"].isEnabled)
-        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 8) + "/Users/demo/code/shop/packages/api")
-        shot("new-agent-folder")
-        scrollToVisible(app, app.buttons["newAgent.folderNext"]).tap()
-        XCTAssertTrue(app.buttons["newAgent.start"].waitForExistence(timeout: 10), "Which agent, with Start")
-        XCTAssertFalse(app.switches["newAgent.worktree"].exists)
-        XCTAssertFalse(app.descendants(matching: .any)["newAgent.notGit"].exists)
-    }
-
     func testAnotherDeviceInControlShowsTheObserveBanner() throws {
         let app = openWindow("claude-auth", term: "busy")
         let notice = app.descendants(matching: .any)["agentScreen.notice.text"]
@@ -258,5 +219,13 @@ final class AgentWindowDemoUITests: XCTestCase {
         expectation(for: NSPredicate(format: "value CONTAINS 'make migrate-staging'"), evaluatedWith: terminal)
         waitForExpectations(timeout: 10)
         shot("agent-window-herdr")
+
+        // The terminal's menu always offers Select All: once it is up, the
+        // menu is complete, and Paste, which would go nowhere, is not in it.
+        UIPasteboard.general.string = "x"
+        terminal.press(forDuration: 1.2)
+        XCTAssertTrue(app.menuItems["Select All"].waitForExistence(timeout: 10), "the terminal's menu opened")
+        XCTAssertFalse(app.menuItems["Paste"].exists, "no Paste on the snapshot")
+        shot("paste-snapshot")
     }
 }

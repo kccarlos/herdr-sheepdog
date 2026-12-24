@@ -21,9 +21,10 @@ import SheepdogKit
 /// audio is buffered, so a provider that delivers slower than real time
 /// (GPT-Live) is stretched a little instead of running dry.
 ///
-/// The session is `.playAndRecord` / `.voiceChat`, which turns on the
-/// system's echo canceller: without it the voice hears itself out of the
-/// speaker and interrupts its own sentence.
+/// The session is `.playAndRecord` / `.voiceChat`. The echo canceller is
+/// turned on apart from it, by `setVoiceProcessingEnabled(true)` on the
+/// input node: without it the voice hears itself out of the speaker and
+/// interrupts its own sentence.
 @MainActor
 final class AudioEngine {
     enum Failure: LocalizedError {
@@ -783,6 +784,20 @@ final class AudioEngine {
         onStopped?(message)
     }
 
+    /// A rebuilt capture chain starts from fresh state on `format`. The
+    /// session goes on, so when the reset moves the gate, the session and
+    /// the daemon must hear it: the next frame's push reports no transition.
+    func resetCaptureForRebuild(format: AVAudioFormat) throws {
+        converter = try PCMConverter(inputFormat: format)
+        metrics.hardwareSampleRate = format.sampleRate
+        chunker.reset()
+        let wasClosed = gate.isGated
+        gate.reset()
+        guard gate.isGated != wasClosed else { return }
+        isGateClosed = gate.isGated
+        onGate?(isGateClosed, nil)
+    }
+
     private func rebuildCapture() throws {
         engine.inputNode.removeTap(onBus: 0)
         engine.stop()
@@ -798,11 +813,7 @@ final class AudioEngine {
         let input = engine.inputNode
         let format = input.inputFormat(forBus: 0)
         try requireCapturable(format)
-        let converter = try PCMConverter(inputFormat: format)
-        self.converter = converter
-        metrics.hardwareSampleRate = format.sampleRate
-        chunker.reset()
-        gate.reset()
+        try resetCaptureForRebuild(format: format)
         input.installTap(onBus: 0, bufferSize: 4_096, format: format) { [weak self] buffer, _ in
             self?.handleCaptured(buffer)
         }

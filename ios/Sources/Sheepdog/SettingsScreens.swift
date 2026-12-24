@@ -104,10 +104,10 @@ struct DaemonSettingsView: View {
                     .foregroundStyle(Theme.muted)
                     .textSelection(.enabled)
                     .accessibilityIdentifier("settings.address")
-                Text("Paired \(computer.pairedAt.formatted(date: .abbreviated, time: .omitted)) · cert \(computer.shortPin)")
+                Text("Paired \(computer.pairedAt.appFormatted(date: .abbreviated, time: .omitted)) · cert \(computer.shortPin)")
                     .font(.caption)
                     .foregroundStyle(Theme.muted)
-                    .accessibilityLabel("Paired \(computer.pairedAt.formatted(date: .long, time: .omitted)). Certificate \(computer.shortPin)")
+                    .accessibilityLabel("Paired \(computer.pairedAt.appFormatted(date: .long, time: .omitted)). Certificate \(computer.shortPin)")
                     .accessibilityIdentifier("settings.pairedLine")
             }
             .padding(.vertical, 4)
@@ -259,8 +259,11 @@ struct VoiceSettingsView: View {
     @State private var keepListening = true
 
     /// Why Mic Mode cannot open now (iOS shows it empty without the microphone).
-    static func micOffNote(voiceOn: Bool) -> String {
-        voiceOn ? "Turn the microphone on (or allow it) to change it: iOS offers Mic Mode only while the microphone runs."
+    static func micOffNote(voiceOn: Bool, noVoice: Bool = false, canAddVoice: Bool = false) -> String {
+        if noVoice {
+            return "This computer has no voice." + (canAddVoice ? " To add one, open the setup page or run `sheepdog setup` on it." : "")
+        }
+        return voiceOn ? "Turn the microphone on (or allow it) to change it: iOS offers Mic Mode only while the microphone runs."
             : "Start the voice to change it: iOS offers Mic Mode only while the microphone is on. Then come back here, or use Control Center ▸ Mic Mode."
     }
 
@@ -293,7 +296,7 @@ struct VoiceSettingsView: View {
                         // off: say what to do instead of opening it.
                         VStack(alignment: .leading, spacing: 4) {
                             microphoneModeRow(chevron: false)
-                            Text(Self.micOffNote(voiceOn: model.voice.wantsConnection))
+                            Text(LocalizedStringKey(Self.micOffNote(voiceOn: model.voice.wantsConnection, noVoice: model.showsNoVoice, canAddVoice: model.voiceNotChosen)))
                                 .font(.footnote)
                                 .foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -305,7 +308,14 @@ struct VoiceSettingsView: View {
 
                 Toggle("Hold to talk", isOn: Binding(
                     get: { model.voice.talkMode == .holdToTalk },
-                    set: { model.setTalkMode($0 ? .holdToTalk : .openMic) }
+                    set: { on in
+                        #if DEBUG
+                        // Diagnostics for a UI test whose tap on this switch
+                        // did nothing: did the switch call its setter at all?
+                        SheepdogLog.session.notice("hold-to-talk switch set \(on, privacy: .public)")
+                        #endif
+                        model.setTalkMode(on ? .holdToTalk : .openMic)
+                    }
                 ))
                 .accessibilityIdentifier("settings.holdToTalk")
             } header: {
@@ -313,9 +323,11 @@ struct VoiceSettingsView: View {
             } footer: {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(model.voice.microphoneMode.advice + (model.voice.preferredMicrophoneMode != model.voice.microphoneMode ? " (Chosen: \(model.voice.preferredMicrophoneMode.label) — it applies while the microphone is running.)" : ""))
-                    Text(model.voice.talkMode == .holdToTalk
-                        ? "Hold to talk is on: hold the orb while you speak, let go to send. Nothing is sent otherwise."
-                        : "Off: just talk. \(model.voiceName) listens all the time and ignores the room; the mic button only mutes.")
+                    if !model.showsNoVoice {
+                        Text(model.voice.talkMode == .holdToTalk
+                            ? "Hold to talk is on: hold the orb while you speak, let go to send. Nothing is sent otherwise."
+                            : "Off: just talk. \(model.voiceName) listens all the time and ignores the room; the mic button only mutes.")
+                    }
                 }
             }
 
@@ -438,6 +450,8 @@ struct DiagnosticsView: View {
 struct AboutView: View {
     @EnvironmentObject private var model: SessionViewModel
     @State private var confirmClear = false
+    /// The wordmark at the size of a title3 name (20 pt type, 1.26 of it high), growing with Dynamic Type.
+    @ScaledMetric(relativeTo: .title3) private var wordmarkHeight = 25.2
 
     var body: some View {
         Form {
@@ -448,16 +462,25 @@ struct AboutView: View {
                         .scaledToFit()
                         .frame(width: 96, height: 96)
                         .accessibilityHidden(true)
-                    Text("sheepdog for herdr")
-                        .font(.title3.weight(.semibold))
-                        .fontDesign(.rounded)
+                    VStack(spacing: 2) {
+                        Image(decorative: "Wordmark")
+                            .resizable()
+                            .scaledToFit()
+                            .frame(height: wordmarkHeight)
+                            .foregroundStyle(Theme.ink)
+                        Text("for herdr")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
                     Text(Bundle.appVersion)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity)
                 .listRowBackground(Color.clear)
-                .accessibilityElement(children: .combine)
+                // The name is a picture, so the header says it, once.
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Sheepdog for herdr, \(Bundle.appVersion)")
                 .accessibilityIdentifier("about.header")
             }
 

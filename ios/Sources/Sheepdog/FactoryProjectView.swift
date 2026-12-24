@@ -19,14 +19,21 @@ struct FactoryProjectView: View {
     @State private var pageWidth: CGFloat = 0
     @State private var showsGoalSheet = false
     @State private var showsGraph = false
+    @State private var confirmingStop = false
+    @State private var actions = FactoryProjectActions()
     /// nil until the owner opens or closes the fold.
     @State private var showNotStarted: Bool?
-    @State private var showDone = false
+    @State private var showDone: Bool?
 
     private var computer: ComputerModel? { model.fleet.model(computerID) }
     private var head: FactoryProjectHead { computer?.factoryHeads.first { $0.id == initialHead.id } ?? initialHead }
     private var tasks: [FactoryTask] { (try? loaded?.get())?.0 ?? [] }
     private var loadID: String { "\(computer?.factoryChanges[head.id] ?? 0):\(head.state.rawValue):\(head.goal):\(head.goalUndelivered)" }
+    private var isOffline: Bool { if case .offline = computer?.reachability { true } else { false } }
+    private var board: FactoryProjectBoard {
+        .init(head: head, tasks: tasks, asks: computer?.questions ?? [], live: (try? loaded?.get())?.1 ?? false)
+    }
+    private var isLarge: Bool { dynamicTypeSize.isAccessibilitySize }
     private var isRegular: Bool { sizeClass == .regular }
     private var boardLayout: FactoryBoardLayout {
         .init(
@@ -43,8 +50,9 @@ struct FactoryProjectView: View {
         let item = snapshot?.factoryList.items.first { $0.id == head.id }
         let pane = snapshot?.coordinatorPane(of: head.id)
         VStack(spacing: 0) {
-            if onDismiss != nil, leading != nil || pane != nil {
-                DetailHeader(title: head.name, leading: { leading }, trailing: { if pane != nil, !boardIsBeside { FactoryBoardButton { open(.board) } } })
+            if onDismiss != nil {
+                DetailHeader(title: head.name, leading: { leading },
+                             trailing: { if pane != nil, !boardIsBeside { FactoryBoardButton { open(.board) } } else { boardMenu } })
             }
             if let computer, let snapshot, let item, let pane {
                 FactoryCoordinatorView(head: head, pane: pane, computer: computer, status: snapshot.statusLine(of: item), draft: draft,
@@ -67,15 +75,14 @@ struct FactoryProjectView: View {
                     FactorySettingsView(initialHead: head, computerID: computerID, onGone: projectGone)
                 case let .task(pushed):
                     let current = tasks.first { $0.ref == pushed.ref } ?? pushed
-                    FactoryTaskView(task: current, projectName: head.name, projectState: head.state)
+                    FactoryTaskView(task: current, head: head, computer: computer)
                 }
             }
             .toolbar(.visible, for: .navigationBar)
         }
         .fullScreenCover(isPresented: $showsGraph) {
-            let offline = if case .offline = computer?.reachability { true } else { false }
-            FactoryGraphWindow(head: head, tasks: tasks, asks: (computer?.questions ?? []).filter { $0.factory?.project == head.id },
-                               unreachableComputer: offline ? computer?.name : nil)
+            FactoryGraphWindow(head: head, tasks: tasks, asks: board.openAsks, computer: computer,
+                               unreachableComputer: isOffline ? computer?.name : nil)
                 .task(id: loadID) { await load() }  // the terminal may be under it
         }
         .sheet(isPresented: $showsGoalSheet) {
@@ -85,137 +92,204 @@ struct FactoryProjectView: View {
         }
     }
 
+    private enum MenuAction { case goal, settings, stop }
+
+    private var boardMenu: some View {
+        let board = board
+        var entries: [MenuEntry<MenuAction>] = []
+        if board.canChangeGoal, head.state != .finished { entries.append(.button(.goal, title: board.goalActionLabel, image: "flag", id: "factoryProject.newGoal")) }
+        entries.append(.button(.settings, title: "Settings", image: "gearshape", id: "factoryProject.settings"))
+        if board.canStop {
+            entries += [.divider, .button(.stop, title: board.stopConfirm.confirmLabel, image: "stop", id: "factoryProject.stop",
+                                          enabled: computer?.actions.isInFlight("stop:\(head.id)") != true, destructive: true)]
+        }
+        return BarMenuButton(entries: entries, identifier: "factoryProject.menu", image: "ellipsis", tint: UIColor(named: "Ink"), pointSize: 17, weight: .semibold) {
+            switch $0 {
+            case .goal: showsGoalSheet = true
+            case .settings: open(.settings)
+            case .stop: confirmingStop = true
+            }
+        }
+    }
+
     private var boardScroll: some View {
         ScrollView {
-            let name = computer?.name ?? "your computer"
-            let line = computer.flatMap { c in c.snapshot.factoryList.items.first { $0.id == head.id }.map(c.snapshot.statusLine) }
-            let result = try? loaded?.get(), isOffline = line?.kind == .offline
-            if case let .failure(error) = loaded, !isOffline {
-                let failure = FactoryProjectBoard.loadFailure(projectName: head.name, computerName: name, error: error, linkUsable: computer?.link.isUsable == true)
-                VStack(spacing: 12) {
-                    Text(failure.heading)
-                        .font(.headline)
-                        .accessibilityIdentifier("factoryProject.loadError.heading")
-                    Text(failure.detail)
-                        .foregroundStyle(Theme.muted)
-                        .accessibilityIdentifier("factoryProject.loadError.detail")
-                    Button(failure.retryLabel) { Task { await load() } }
-                        .buttonStyle(PillButtonStyle(fullWidth: false)).accessibilityIdentifier("factoryProject.retry")
-                }.multilineTextAlignment(.center).padding()
-            } else if result != nil || isOffline, let computer {
-                let (tasks, live) = result ?? ([], false)
-                let board = FactoryProjectBoard(head: head, tasks: tasks, asks: computer.questions, computerName: name, live: live)
-                VStack(alignment: .leading, spacing: 12) {
-                    if let line { status(line, on: computer) }
-                    let graph = FactoryGraphPlacement(tasks: tasks, regularWidth: isRegular)
-                    FactoryHeadCard(item: board.summary, computer: computer.snapshot, dialog: nil, answer: { _, _ in }, project: board, onGone: projectGone, onGoal: { showsGoalSheet = true },
-                                    onSettings: { open(.settings) }, onGraph: graph == .button ? { showsGraph = true } : nil)
+            let board = board, graph = FactoryGraphPlacement(tasks: tasks, regularWidth: isRegular)
+            VStack(alignment: .leading, spacing: 12) {
+                header(board, graph: graph)
+                notices(board)
+                controls(board)
+                if (try? loaded?.get()) != nil {
                     let layout = boardLayout.sideBySide && graph == .card
                         ? AnyLayout(HStackLayout(alignment: .top, spacing: 16))
                         : AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
-                    if result != nil { layout {
-                        tasksSection(board, on: computer)
+                    layout {
+                        tasksSection(board)
                             .frame(width: graph == .card ? boardLayout.listWidth : nil, alignment: .leading)
                         if graph == .card {
-                            FactoryTaskGraphView(tasks: tasks, asks: board.openAsks, onSelect: { open(.task($0)) }, onFullScreen: { showsGraph = true })
+                            FactoryTaskGraphView(tasks: tasks, asks: board.openAsks, paused: head.isPaused, offline: isOffline, onSelect: { open(.task($0)) }, onFullScreen: { showsGraph = true })
                         }
-                    } }
+                    }
+                } else if loaded == nil, !isOffline {
+                    ProgressView(FactoryProjectBoard.loadingMessage(projectName: head.name, computerName: computerName)).frame(maxWidth: .infinity).padding()
                 }
-                .frame(maxWidth: isRegular ? .infinity : 660, alignment: .leading)
-                .padding(16)
-                .accessibilityElement(children: .contain).accessibilityIdentifier("factoryProject.board")
-            } else {
-                ProgressView(FactoryProjectBoard.loadingMessage(projectName: head.name, computerName: name)).padding()
             }
+            .frame(maxWidth: isRegular ? .infinity : 660, alignment: .leading)
+            .padding(16)
+            .accessibilityElement(children: .contain).accessibilityIdentifier("factoryProject.board")
         }
         .scrollDismissesKeyboard(.interactively)
         .background(Theme.surface)
         .navigationTitle(head.name)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar { ToolbarItem(placement: .topBarTrailing) { boardMenu } }
+        // Not in the menu, which has closed by then, and not on the terminal's page, which a pushed Board covers.
+        .alert(board.stopConfirm.title, isPresented: $confirmingStop) {
+            Button(board.stopConfirm.keepLabel, role: .cancel) {}
+            Button(board.stopConfirm.confirmLabel, role: .destructive) { actions.stop(head, on: computer, onGone: projectGone) }
+        } message: { Text(board.stopConfirm.message) }
         .onGeometryChange(for: CGFloat.self) { $0.size.width.rounded() } action: { boardWidth = $0 }
         .task(id: loadID) { await load() }
     }
 
-    private func tasksSection(_ board: FactoryProjectBoard, on computer: ComputerModel) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            if !board.openAsks.isEmpty {
-                Text(board.asksHeading).font(.headline).foregroundStyle(Theme.blockedText)
-                    .accessibilityAddTraits(.isHeader)
-            }
-            FactoryAskCards(asks: board.openAsks, computer: computer)
-            Text("Tasks").font(.headline).accessibilityAddTraits(.isHeader)
-            if board.isEmptyTasks {
-                Text(board.emptyTasksHeading)
-                    .accessibilityIdentifier("factoryProject.emptyTasks.heading")
-                Text(board.emptyTasksDetail)
-                    .foregroundStyle(Theme.muted)
-                    .accessibilityIdentifier("factoryProject.emptyTasks.detail")
-            } else {
-                taskCard(board)
+    private var computerName: String { computer?.name ?? "your computer" }
+
+    @ViewBuilder private func header(_ board: FactoryProjectBoard, graph: FactoryGraphPlacement) -> some View {
+        FactoryPageHeader(state: isOffline ? "Not connected" : board.stateWord, tone: isOffline ? .quiet : board.summary.tone,
+                          place: computerName, title: head.goal)
+        if board.summary.barCounts.contains(where: { $0 > 0 }) {
+            FactoryProgressBar(counts: board.summary.barCounts, offline: isOffline, height: 8)
+            (isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 8))) {
+                FactoryCountsLine(item: board.summary).frame(maxWidth: .infinity, alignment: .leading)
+                if graph == .button {
+                    Button("Graph", systemImage: "point.3.connected.trianglepath.dotted") { showsGraph = true }
+                        .font(.footnote.weight(.semibold)).foregroundStyle(Theme.primaryText)
+                        .frame(minHeight: 44).contentShape(Rectangle()).buttonStyle(.plain)
+                        .accessibilityLabel("Open the task graph").accessibilityIdentifier("factoryProject.graphButton")
+                }
             }
         }
     }
 
-    /// One card: the tasks under way by stage, then the two folds.
-    private func taskCard(_ board: FactoryProjectBoard) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ForEach(board.activeGroups, id: \.stage) { group in
-                if group.stage != board.activeGroups.first?.stage { Divider() }
-                Text("\(group.label) \(group.tasks.count)").font(.subheadline.weight(.semibold))
-                    .foregroundStyle(group.isAlert ? Theme.blockedText : Theme.muted).accessibilityAddTraits(.isHeader)
-                    .padding(.horizontal, 12).padding(.top, 10)
-                ForEach(group.tasks, content: row)
-            }
-            if !board.notStartedTasks.isEmpty {
-                if !board.activeGroups.isEmpty { Divider() }
-                let shown = showNotStarted ?? board.opensNotStarted
-                SectionFoldRow(title: board.notStartedFoldLabel, expanded: shown, identifier: "factoryProject.notStartedFold") { showNotStarted = !shown }
-                    .padding(.horizontal, 12)
-                if shown { ForEach(board.notStartedTasks, content: row) }
-            }
-            if !board.doneTasks.isEmpty {
-                if !board.activeGroups.isEmpty || !board.notStartedTasks.isEmpty { Divider() }
-                SectionFoldRow(title: board.doneFoldLabel, expanded: showDone, identifier: "factoryProject.doneFold") { showDone.toggle() }
-                    .padding(.horizontal, 12)
-                if showDone { ForEach(board.doneTasks, content: row) }
+    /// What is wrong, before the tasks.
+    @ViewBuilder private func notices(_ board: FactoryProjectBoard) -> some View {
+        if isOffline, let computer {
+            FactoryNotice(icon: "wifi.slash", text: "Can't reach \(computer.name). This may be out of date.", identifier: "factoryProject.boardStatus") {
+                Button("Try again") { computer.retry() }
+                    .buttonStyle(PillButtonStyle(fullWidth: false)).accessibilityIdentifier("factoryProject.reconnect")
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.card, in: .rect(cornerRadius: Theme.Radius.card))
-        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card).strokeBorder(Theme.line))
+        if let cause = board.summary.alertLine {
+            FactoryNotice(text: cause, detail: board.summary.alertFixLine, isAmber: board.summary.alertIsAmber,
+                          identifier: "factoryProject.alert.cause", detailIdentifier: "factoryProject.alert.fix") {}
+        }
+        if let note = board.goalUndeliveredNote {
+            FactoryNotice(text: note, isAmber: true, identifier: "factoryProject.goalUndelivered") {
+                Button("Give it the goal again") { showsGoalSheet = true }
+                    .buttonStyle(PillButtonStyle(fullWidth: false)).accessibilityIdentifier("factoryProject.goalAgain")
+            }
+        }
+        if let error = FactoryProjectBoard.shownLoadError(loaded, isOffline: isOffline) {
+            let failure = FactoryProjectBoard.loadFailure(projectName: head.name, computerName: computerName, error: error, linkUsable: computer?.link.isUsable == true)
+            FactoryNotice(text: failure.heading, detail: failure.detail, identifier: "factoryProject.loadError.heading",
+                          detailIdentifier: "factoryProject.loadError.detail") {
+                Button(failure.retryLabel) { Task { await load() } }
+                    .buttonStyle(PillButtonStyle(fullWidth: false)).accessibilityIdentifier("factoryProject.retry")
+            }
+        }
+    }
+
+    /// The one thing to do with a project that does not run, and why the last Stop or Resume failed.
+    @ViewBuilder private func controls(_ board: FactoryProjectBoard) -> some View {
+        let beside = isRegular && !isLarge
+        if !board.canStop || board.barNote != nil { (beside ? AnyLayout(HStackLayout(spacing: 16)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 10))) {
+            if !board.canStop, let folder = board.summary.resumableFolder {
+                FactoryResumeButton(head: head, folder: folder, computer: computer, actions: actions, label: board.resumeAccessibilityLabel, onGone: projectGone)
+                    .buttonStyle(PillButtonStyle(prominent: true, fullWidth: !beside)).accessibilityIdentifier("factoryProject.resume")
+            }
+            if head.state == .finished, board.canChangeGoal {
+                Button(board.goalActionLabel) { showsGoalSheet = true }
+                    .buttonStyle(PillButtonStyle(prominent: true, fullWidth: !beside)).accessibilityIdentifier("factoryProject.reopen")
+            }
+            board.barNote.map { Text($0).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true) }
+        } }
+        if actions.error != nil { FactoryActionFailure(head: head, actions: actions, computerName: computer?.name) }
+    }
+
+    @ViewBuilder private func tasksSection(_ board: FactoryProjectBoard) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            let mine = board.activeGroups.first { $0.status == .needsYou }?.tasks ?? []
+            if !mine.isEmpty || !board.openAsks.isEmpty {
+                AgentSectionHeader(group: .needsYou, count: max(mine.count, board.openAsks.count))
+                if let computer { FactoryAskCards(asks: board.openAsks, computer: computer) }
+                rows(mine)
+            }
+            ForEach(board.activeGroups.filter { $0.status != .needsYou }) { group in
+                AgentSectionHeader(group: .working, count: group.tasks.count, title: group.title)
+                rows(group.tasks)
+            }
+            if !board.notStartedTasks.isEmpty {
+                let shown = showNotStarted ?? board.opensNotStarted
+                SectionFoldRow(title: board.notStartedFoldLabel, expanded: shown, identifier: "factoryProject.notStartedFold") { showNotStarted = !shown }
+                if shown { rows(board.notStartedTasks) }
+            }
+            if !board.doneTasks.isEmpty {
+                let shown = showDone ?? (head.state == .finished)
+                SectionFoldRow(title: board.doneFoldLabel, expanded: shown, identifier: "factoryProject.doneFold") { showDone = !shown }
+                if shown { rows(board.doneTasks) }
+            }
+            if board.isEmptyTasks {
+                VStack(spacing: 6) {
+                    MascotCard(name: "MascotSleeping", width: 190)
+                    Text(board.emptyTasksHeading).font(.title3.weight(.bold)).accessibilityIdentifier("factoryProject.emptyTasks.heading")
+                    Text(board.emptyTasksDetail).foregroundStyle(Theme.muted).accessibilityIdentifier("factoryProject.emptyTasks.detail")
+                }
+                .multilineTextAlignment(.center).frame(maxWidth: .infinity).padding(.top, 24)
+            }
+        }
+    }
+
+    @ViewBuilder private func rows(_ tasks: [FactoryProjectBoard.Row]) -> some View {
+        if !tasks.isEmpty {
+            VStack(spacing: 0) {
+                ForEach(tasks) { row in
+                    if row.id != tasks.first?.id { Rectangle().fill(Theme.line).frame(height: 1).padding(.leading, 14) }
+                    self.row(row)
+                }
+            }
+            .background(Theme.card, in: .rect(cornerRadius: Theme.Radius.card))
+            .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card).strokeBorder(Theme.line))
+        }
     }
 
     private func row(_ row: FactoryProjectBoard.Row) -> some View {
-        Button { open(.task(row.task)) } label: {
-            HStack(spacing: 8) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("\(Text(row.ref).font(.footnote.monospaced()).foregroundStyle(Theme.muted)) \(Text(row.task.title).fontWeight(.semibold))")
-                    Text(row.reason).font(.footnote)
+        // Offline a time would go on counting.
+        let time = isOffline ? nil : row.status == .done ? row.task.endedAt?.factoryTime : row.time
+        return Button { open(.task(row.task)) } label: {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(row.task.title).foregroundStyle(Theme.ink).frame(maxWidth: .infinity, alignment: .leading)
+                        if !isLarge, let time { Text(time).font(.footnote).foregroundStyle(Theme.muted) }
+                    }
+                    (isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))) {
+                        if !row.marks.isEmpty { FactoryStepTrack(marks: row.marks, offline: isOffline) }
+                        Text([row.ref, row.text, isLarge ? time : nil].compactMap { $0 }.joined(separator: " · "))
+                            .font(.footnote.weight(row.status == .needsYou ? .semibold : .regular))
+                            .foregroundStyle(row.status == .needsYou ? Theme.blockedText : Theme.muted)
+                    }
                 }
-                .multilineTextAlignment(.leading)
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.chevron).accessibilityHidden(true)
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.chevron)
             }
-            .font(.subheadline).padding(.horizontal, 12).padding(.vertical, 8).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 14).padding(.vertical, 12)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel([row.ref, row.task.title, row.text, time].compactMap { $0 }.joined(separator: ", "))
         .accessibilityHint("Opens task details")
         .accessibilityIdentifier("factoryProject.task.\(row.ref)")
-    }
-
-    /// What the card under it does not say already.
-    @ViewBuilder private func status(_ line: FactoryStatusLine, on computer: ComputerModel) -> some View {
-        // Beside the terminal, the line over both halves already says the question.
-        if line.kind == .offline || (line.kind == .question && !boardIsBeside) {
-            Text(line.text).font(.subheadline.weight(.semibold))
-                .foregroundStyle(line.isAmber ? Theme.blockedText : Theme.muted)
-                .accessibilityIdentifier("factoryProject.boardStatus")
-        }
-        if line.kind == .offline {
-            Button("Try again") { computer.retry() }
-                .buttonStyle(PillButtonStyle(fullWidth: false)).accessibilityIdentifier("factoryProject.reconnect")
-        }
     }
 
     private func load() async {

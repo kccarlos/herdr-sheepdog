@@ -111,10 +111,14 @@ public enum ConversationTimeline {
         var out: [TimelineRow] = []
         out.reserveCapacity(merged.count + 4)
         var currentDay: Date?
+        var headings: [Date: Int] = [:]
         for row in merged {
             let day = calendar.startOfDay(for: row.date)
             if day != currentDay {
-                out.append(.day(day))
+                // A time that jumps back brings a day back: its heading is a
+                // second later, for an id of its own, or it is not drawn.
+                out.append(.day(day.addingTimeInterval(Double(headings[day, default: 0]))))
+                headings[day, default: 0] += 1
                 currentDay = day
             }
             out.append(row)
@@ -176,7 +180,7 @@ public enum ConversationTimeline {
 
     /// "Today", "Yesterday", or "Monday 21 September" (with the year when
     /// it is not this one).
-    public static func dayTitle(_ day: Date, now: Date = Date(), calendar: Calendar = .current, locale: Locale = .current) -> String {
+    public static func dayTitle(_ day: Date, now: Date = Date(), calendar: Calendar = .current, locale: Locale = .app()) -> String {
         if calendar.isDate(day, inSameDayAs: now) { return "Today" }
         if let yesterday = calendar.date(byAdding: .day, value: -1, to: now), calendar.isDate(day, inSameDayAs: yesterday) {
             return "Yesterday"
@@ -192,6 +196,7 @@ public enum ConversationTimeline {
 
     public static let defaultTimeFormatter: DateFormatter = {
         let f = DateFormatter()
+        f.locale = .app()
         f.dateStyle = .none
         f.timeStyle = .short
         return f

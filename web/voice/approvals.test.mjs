@@ -25,6 +25,14 @@ const sampleQuestion = (id = 'ap-1', agent = 'auth') => ({
   ],
 });
 
+test('a question names its agent as the list and the agent page do, not by alias', () => {
+  const q = { ...sampleQuestion('ap-1', 'claude-2'), summary: 'claude-2 asks to run the migration' };
+  const factory = { ...sampleQuestion('ap-2', 'shop'), factory: { project: 'shop' }, pane_id: 'w1:p1' };
+  const app = { questions: [q, factory], agents: [{ pane_id: 'w1:p1', alias: 'claude-2', spoken: 'Claude' }] };
+  assert.deepEqual(openQuestions(app).map((o) => [o.agent, o.summary]), [['Claude', 'Claude asks to run the migration'], ['shop', factory.summary]]);
+  assert.equal(openQuestions({ questions: [q] })[0], q); // no row for it: as it came
+});
+
 test('openQuestions reads questions first and falls back to pending_action', () => {
   const q1 = sampleQuestion('ap-1', 'auth');
   const q2 = sampleQuestion('ap-2', 'docs');
@@ -105,6 +113,7 @@ test('renderApprovalCardsHTML escapes HTML, marks buttons with data attributes, 
   assert.ok(html.includes('&lt;done&gt;'));
   assert.match(html, /data-pending-id="ap-xss"/);
   assert.match(html, /data-option-index="1"/);
+  assert.match(html, /aria-label="[^"]*: option 1, Yes, proceed/, 'a screen reader hears the number shown');
   assert.match(html, /Recommended/);
   assert.match(html, /Leave database untouched/);
 
@@ -124,4 +133,27 @@ test('approvalDigitOption maps 1-9 to primary open card only outside text fields
   assert.equal(approvalDigitOption(cards, '2', { inField: false, metaKey: true, ctrlKey: false, altKey: false, dialogOpen: false }), null);
   assert.equal(approvalDigitOption(cards, '2', { inField: false, metaKey: false, ctrlKey: false, altKey: false, dialogOpen: true }), null);
   assert.equal(approvalDigitOption(cards, '9', { inField: false, metaKey: false, ctrlKey: false, altKey: false, dialogOpen: false }), null);
+});
+
+test('a factory answer the daemon wants proof for signs in with the saved key, else says how to answer', async () => {
+  const q = { ...sampleQuestion('fask-1'), factory: { kind: 'release' } };
+  q.options.push({ index: 4, label: 'Ask me later' });
+  for (const [saved, voice, opt = 1, said = voice] of [[true, true], [false, true], [false, true, 2, false], [false, false]]) {
+    let session = false, posts = 0;
+    const flow = createApprovals({
+      postAnswer: async () => (posts++, session ? { status: 200, body: {} } : { status: 403, body: { error: 'proof_required: owner asks require a paired device session' } }),
+      signIn: async () => (session = saved),
+      canSay: () => voice,
+    });
+    await flow.answer(q, q.options[opt]);
+    const [card] = flow.cards({ questions: [q] });
+    assert.equal(card.phase, saved ? 'answered' : 'open');
+    assert.equal(posts, saved ? 2 : 1);
+    if (!saved) {
+      assert.match(card.error, /not paired.*factory page/);
+      assert.equal(/say "/.test(card.error), said);
+      if (said) assert.match(card.error, /say "option 2"/);
+      assert.doesNotMatch(card.error, /proof_required/);
+    }
+  }
 });

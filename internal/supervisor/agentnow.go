@@ -31,6 +31,9 @@ func (s *Supervisor) AgentNow(alias string) (name, st string, ok bool) {
 
 // agentState is the state sentence of AgentNow.
 func agentState(a state.Agent, now time.Time) string {
+	if a.Unreachable {
+		return "on a computer that can't be reached right now"
+	}
 	since := ""
 	if !a.StateSince.IsZero() && now.After(a.StateSince) {
 		since = " for " + spokenAge(now.Sub(a.StateSince))
@@ -47,7 +50,7 @@ func agentState(a state.Agent, now time.Time) string {
 			st = "idle, ready for input"
 		}
 	default:
-		return "no longer running"
+		return "in an unknown state: herdr cannot tell what it is doing"
 	}
 	if a.LastResult != nil && !a.LastResult.At.IsZero() {
 		if clause := stopClause(a.LastResult.StopReason); clause != "" {

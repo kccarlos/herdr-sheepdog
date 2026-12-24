@@ -109,6 +109,27 @@ final class FactoryAgentsTests: XCTestCase {
         XCTAssertEqual(list.waitingCount, 2, "1 ordinary blocked agent + 1 open factory ask")
     }
 
+    /// A project's colour on its card, in the sidebar and on its Board. Amber only when the owner can fix it.
+    func testEveryProjectStateHasItsColour() throws {
+        let fixable = FactoryProjectAlert(kind: "disk", cause: "full", fix: "free some space"), wait = FactoryProjectAlert(kind: "no_pool", cause: "out of quota", fix: nil)
+        let cases: [(FactoryProjectState, FactoryProjectAlert?, blocked: Bool, FactoryTaskStatus.Tone)] = [
+            (.running, nil, false, .working), (.running, fixable, false, .working), (.stopped, nil, false, .quiet), (.finished, nil, false, .done),
+            (.unknown, nil, false, .quiet), (.running, fixable, true, .needsYou), (.running, wait, true, .quiet),
+        ]
+        for (row, (state, alert, blocked, tone)) in cases.enumerated() {
+            var head = try head(id: "p", name: "notes", state: state, alert: alert)
+            head.blocked = blocked
+            XCTAssertEqual(FactoryAgentsList(agents: [], heads: [head], questions: []).items[0].tone, tone, "row \(row)")
+        }
+    }
+
+    /// The daemon says that nothing can start: the state word follows it, not "running".
+    func testBlockedProjectDoesNotSayRunning() throws {
+        let json = #"{"id":"p","name":"notes","goal":"g","state":"running","counts":{},"blocked":true,"alert":{"kind":"disk","cause":"full"}}"#
+        let held = try DaemonClient.decoder.decode(FactoryProjectHead.self, from: Data(json.utf8))
+        XCTAssertEqual(FactoryAgentsList(agents: [], heads: [held], questions: []).workingHeads.first?.stateWord, "can't start")
+    }
+
     /// Pins FactoryHead, FactoryHeadStates, and slice14-wording.md exact words
     /// (kind, state words, counts, no tasks yet, alert cause + fix, stuck copy,
     /// and VoiceOver labels).
@@ -117,8 +138,8 @@ final class FactoryAgentsTests: XCTestCase {
         let runningItem = try XCTUnwrap(FactoryAgentsList(agents: [], heads: [running], questions: []).workingHeads.first)
         XCTAssertEqual(runningItem.kindWord, "factory")
         XCTAssertEqual(runningItem.stateWord, "running")
-        XCTAssertEqual(runningItem.countsLine, "3 working · 1 waiting on you · 1 not started · 9 of 14 done")
-        XCTAssertEqual(runningItem.accessibilityLabel, "notes factory, A notes page with search, running, 3 working · 1 waiting on you · 1 not started · 9 of 14 done")
+        XCTAssertEqual(runningItem.countsLine, "9 of 14 done · 1 waiting on you · 3 working")
+        XCTAssertEqual(runningItem.accessibilityLabel, "notes factory, A notes page with search, running, 9 of 14 done, 1 waiting on you, 3 working, 1 not started")
 
         let noTasks = try head(id: "p0", name: "scratch", goal: "Plan the app", state: .running, counts: [:])
         let noTasksItem = try XCTUnwrap(FactoryAgentsList(agents: [], heads: [noTasks], questions: []).workingHeads.first)
@@ -140,7 +161,7 @@ final class FactoryAgentsTests: XCTestCase {
         )
         let stoppedItem = try XCTUnwrap(FactoryAgentsList(agents: [], heads: [stopped], questions: []).stoppedHeads.first)
         XCTAssertEqual(stoppedItem.stateWord, "stopped")
-        XCTAssertEqual(stoppedItem.countsLine, "4 not started · 2 of 6 done")
+        XCTAssertEqual(stoppedItem.countsLine, "2 of 6 done")
         XCTAssertEqual(stoppedItem.alertLine, "CI pending")
         XCTAssertNil(stoppedItem.alertFixLine)
 
@@ -155,23 +176,17 @@ final class FactoryAgentsTests: XCTestCase {
         let stuckItem = try XCTUnwrap(FactoryAgentsList(agents: [blockedCoord], heads: [stuckHead], questions: []).needsYouHeads.first)
         XCTAssertEqual(stuckItem.stuckHeading, "The notes coordinator is stuck on a prompt")
         XCTAssertEqual(stuckItem.stuckNoHint, "To say what to do instead, open notes and use the keys in its terminal.")
-        XCTAssertEqual(stuckItem.accessibilityLabel, "notes factory, A notes page with search, running, 3 working · 2 not started · 9 of 14 done, the coordinator is stuck on a prompt")
+        XCTAssertEqual(stuckItem.accessibilityLabel, "notes factory, A notes page with search, running, 9 of 14 done, 3 working, 2 not started, the coordinator is stuck on a prompt")
     }
 
-    func testHeadCaptionUsesOnlyNonblankFolderAndComputerName() throws {
-        let cases: [(folder: String?, computer: String?, caption: String?)] = [
-            (nil, nil, nil),
-            ("", "Home Mac", "Home Mac"),
-            (" \n ", "Home Mac", "Home Mac"),
-            ("~/code/notes", nil, "~/code/notes"),
-            (" ~/code/notes ", "Home Mac", "~/code/notes · Home Mac"),
-            (nil, " \n ", nil),
-        ]
-        for entry in cases {
-            let project = try head(id: "p1", name: "notes", folder: entry.folder)
-            let item = try XCTUnwrap(FactoryAgentsList(agents: [], heads: [project], questions: []).workingHeads.first)
-            XCTAssertEqual(item.caption(computerName: entry.computer), entry.caption)
-        }
+    /// Two projects of one name on a computer are told apart by their folder, on the card and by VoiceOver.
+    func testOnlyProjectsOfOneNameShowTheirPath() throws {
+        let heads = [try head(id: "a", name: "notes", folder: "~/code/notes"), try head(id: "b", name: "notes", folder: "~/work/notes"),
+                     try head(id: "c", name: "photos", folder: "~/code/photos")]
+        let items = FactoryAgentsList(agents: [], heads: heads, questions: []).items
+        XCTAssertEqual(items.map(\.path), ["~/code/notes", "~/work/notes", nil])
+        XCTAssertTrue(items[0].sidebarAccessibilityLabel.hasPrefix("notes factory, ~/code/notes, "))
+        XCTAssertEqual(items[1].accessibilitySummary, "notes factory, ~/work/notes, A notes page with search, running, no tasks yet")
     }
 
     /// Pins FactoryAskCard, FactoryAskCardStates, app-factory.md §4, and
@@ -182,25 +197,31 @@ final class FactoryAgentsTests: XCTestCase {
         XCTAssertNil(FactoryAskCardPresentation(ordinary))
 
         let deleteCard = try XCTUnwrap(FactoryAskCardPresentation(factoryAsk(id: "f1", project: "p1", name: "notes", task: "T10", kind: "delete", question: "Delete the old notes table in the migration?")))
-        XCTAssertEqual(deleteCard.headerLine, "notes · T10 · the coordinator asks")
+        XCTAssertEqual(deleteCard.name, "notes")
+        XCTAssertEqual(deleteCard.about, "T10 · the coordinator asks")
         XCTAssertNil(deleteCard.overrideFooter)
         XCTAssertEqual(deleteCard.accessibilityLabel, "notes, T10, needs your answer")
 
         let releaseCard = try XCTUnwrap(FactoryAskCardPresentation(factoryAsk(id: "f2", project: "p1", name: "notes", task: nil, kind: "release", question: "Tag 0.2.0 now?")))
-        XCTAssertEqual(releaseCard.headerLine, "notes · the coordinator asks")
+        XCTAssertEqual(releaseCard.about, "the coordinator asks")
         XCTAssertEqual(releaseCard.accessibilityLabel, "notes needs your answer")
 
+        let fromWorker = Data(#"{"id":"f6","agent":"notes","factory":{"project":"p1","task":"T3","kind":"release","asked_by":"worker"}}"#.utf8)
+        let workerCard = try XCTUnwrap(FactoryAskCardPresentation(JSONDecoder().decode(PendingAction.self, from: fromWorker)))
+        XCTAssertEqual(workerCard.about, "T3 · the worker asks")
+        XCTAssertEqual(workerCard.accessibilityLabel, "notes, T3, the worker asks, needs your answer")
+
         let ruleCard = try XCTUnwrap(FactoryAskCardPresentation(factoryAsk(id: "f3", project: "p1", name: "notes", task: nil, kind: "rule", question: "This project: review rounds 3 (now 2). Save?")))
-        XCTAssertEqual(ruleCard.headerLine, "notes · setting · the engine asks")
+        XCTAssertEqual(ruleCard.about, "setting")
         XCTAssertEqual(ruleCard.accessibilityLabel, "notes, a setting, needs your answer")
 
         let overrideCard = try XCTUnwrap(FactoryAskCardPresentation(factoryAsk(id: "f4", project: "p1", name: "notes", task: "T7", kind: "override", question: "Merge T7 now, without waiting for review and CI?")))
-        XCTAssertEqual(overrideCard.headerLine, "notes · T7 · override")
+        XCTAssertEqual(overrideCard.about, "T7 · override")
         XCTAssertEqual(overrideCard.overrideFooter, "Only you can answer this. A conflict, or a commit newer than this card, is not merged.")
         XCTAssertEqual(overrideCard.accessibilityLabel, "notes, T7, override, needs your answer")
 
         let otherCard = try XCTUnwrap(FactoryAskCardPresentation(factoryAsk(id: "f5", project: "p1", name: "notes", task: "T4", kind: "gate", question: "Approve T4?")))
-        XCTAssertEqual(otherCard.headerLine, "notes · T4")
+        XCTAssertEqual(otherCard.about, "T4")
         XCTAssertNil(otherCard.overrideFooter)
         XCTAssertEqual(otherCard.accessibilityLabel, "notes, T4, needs your answer")
     }
@@ -330,24 +351,24 @@ final class FactoryAgentsTests: XCTestCase {
         let gateHead = try head(id: "proj-gate", name: "notes", state: .running, counts: ["working": 2, "owner_gate": 1, "done": 4])
         let gateItem = try XCTUnwrap(FactoryAgentsList(agents: [], heads: [gateHead], questions: []).workingHeads.first)
         XCTAssertEqual(gateItem.waitingOnYouCount, 1)
-        XCTAssertEqual(gateItem.countsLine, "2 working · 1 waiting on you · 4 of 7 done")
+        XCTAssertEqual(gateItem.countsLine, "4 of 7 done · 1 waiting on you · 2 working")
 
         let bothHead = try head(id: "proj-both", name: "notes", state: .running, counts: ["working": 1, "owner_answer": 1, "owner_gate": 1, "done": 3])
         let bothItem = try XCTUnwrap(FactoryAgentsList(agents: [], heads: [bothHead], questions: []).workingHeads.first)
         XCTAssertEqual(bothItem.waitingOnYouCount, 2)
-        XCTAssertEqual(bothItem.countsLine, "1 working · 2 waiting on you · 3 of 6 done")
+        XCTAssertEqual(bothItem.countsLine, "3 of 6 done · 2 waiting on you · 1 working")
 
         let readbackHead = try head(id: "proj-rb", name: "notes", state: .running, counts: ["working": 2, "done": 5])
         let ruleAsk = factoryAsk(id: "fask-rule", project: "proj-rb", name: "notes", task: nil, kind: "rule", question: "Save?", command: "rule")
         let readbackItem = try XCTUnwrap(FactoryAgentsList(agents: [], heads: [readbackHead], questions: [ruleAsk]).workingHeads.first)
         XCTAssertEqual(readbackItem.waitingOnYouCount, 1)
-        XCTAssertEqual(readbackItem.countsLine, "2 working · 1 waiting on you · 5 of 7 done")
+        XCTAssertEqual(readbackItem.countsLine, "5 of 7 done · 1 waiting on you · 2 working")
 
         let releaseHead = try head(id: "proj-rel", name: "notes", state: .running, counts: ["done": 8])
         let releaseAsk = factoryAsk(id: "fask-rel", project: "proj-rel", name: "notes", task: nil, kind: "release", question: "Tag 0.2.0?", command: "release")
         let releaseItem = try XCTUnwrap(FactoryAgentsList(agents: [], heads: [releaseHead], questions: [releaseAsk]).workingHeads.first)
         XCTAssertEqual(releaseItem.waitingOnYouCount, 1)
-        XCTAssertEqual(releaseItem.countsLine, "1 waiting on you · 8 of 8 done")
+        XCTAssertEqual(releaseItem.countsLine, "8 of 8 done · 1 waiting on you")
 
         let taskHead = try head(id: "proj-task", name: "notes", state: .running, counts: ["working": 3, "owner_answer": 1, "done": 9])
         let deleteAsk = factoryAsk(id: "fask-del", project: "proj-task", name: "notes", task: "T10", kind: "delete", question: "Delete?", command: "delete · T10")
@@ -413,7 +434,8 @@ final class FactoryAgentsTests: XCTestCase {
             factory: FactoryAskMeta(project: "proj-1", task: "  ", kind: "delete")
         )
         let blankCard = try XCTUnwrap(FactoryAskCardPresentation(blankAsk))
-        XCTAssertEqual(blankCard.headerLine, "proj-1 · the coordinator asks")
+        XCTAssertEqual(blankCard.name, "proj-1")
+        XCTAssertEqual(blankCard.about, "the coordinator asks")
         XCTAssertEqual(blankCard.accessibilityLabel, "proj-1 needs your answer")
     }
 }

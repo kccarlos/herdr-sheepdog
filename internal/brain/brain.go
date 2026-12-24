@@ -15,6 +15,7 @@ import (
 
 	"google.golang.org/genai"
 
+	"github.com/kccarlos/herdr-sheepdog/internal/config"
 	"github.com/kccarlos/herdr-sheepdog/internal/ctxcap"
 	"github.com/kccarlos/herdr-sheepdog/internal/logging"
 	"github.com/kccarlos/herdr-sheepdog/internal/redact"
@@ -26,8 +27,9 @@ const logSource = "brain"
 
 // Defaults for Config zero values.
 const (
-	DefaultModel    = "gemini-3.5-flash"
-	DefaultMaxSteps = 6
+	DefaultModel       = config.DefaultBrainModel
+	DefaultVertexModel = config.DefaultVertexModel
+	DefaultMaxSteps    = 6
 	// DefaultUtteranceTimeout bounds a user utterance turn including its
 	// tools (it may turn out to be an instruction) and an investigation
 	// delivery turn. 25 s since the 2026-10-03 eval campaign: at 12 s,
@@ -121,12 +123,21 @@ type Config struct {
 	KeyVars map[string]string
 }
 
+// defaultModelFor is the provider's default model, Gemini's for a provider
+// that has none here.
+func defaultModelFor(provider string) string {
+	if m := config.DefaultModelFor(provider); m != "" {
+		return m
+	}
+	return DefaultModel
+}
+
 func (c Config) withDefaults() Config {
 	if c.Provider == "" {
 		c.Provider = ProviderGemini
 	}
 	if c.Model == "" {
-		c.Model = DefaultModel
+		c.Model = defaultModelFor(c.Provider)
 	}
 	if c.MaxSteps <= 0 {
 		c.MaxSteps = DefaultMaxSteps
@@ -180,6 +191,7 @@ type Brain struct {
 	requests  *ctxcap.BrainLog
 	engine    ContextEngine
 	tools     []*genai.Tool // the full surface (user turns)
+	exact     []*genai.Tool // tools where not ownWords
 	readTools []*genai.Tool // the read-only surface (event turns)
 
 	lock  turnLock
@@ -190,6 +202,7 @@ type Brain struct {
 	inFlight sync.WaitGroup
 	// activeTurns counts the same turns for Busy.
 	activeTurns atomic.Int32
+	ownWords    atomic.Bool // OwnWords
 	closed      bool
 	ctx         context.Context // ends on Close (bounds after-turn work)
 	stop        context.CancelFunc
@@ -214,6 +227,7 @@ type Brain struct {
 	// lastCompaction is the most recent successful compaction (zero
 	// value when none), for the Supervisor tab.
 	lastCompaction CompactionInfo
+	tried          sync.Map // aliases a send was tried on in this conversation
 	// compactCancel / compactDone are the compaction in flight (nil
 	// when none): one at a time, off the turn lock (afterTurn).
 	compactCancel context.CancelFunc
@@ -228,6 +242,12 @@ type Brain struct {
 	// down are the providers that refused the daemon's credentials,
 	// left out of failover until their time (markDown).
 	down map[string]providerDown
+	// freeTierSeen is when Google last refused a call on its free tier's
+	// daily limit (freetrial.go).
+	freeTierSeen time.Time
+	// backupUntil is until when the Gemini default's backup is asked first
+	// (routeAroundOverload).
+	backupUntil time.Time
 	// accounts are the account problems in force (account.go); the
 	// orchestrator's are told once each (tellAccount).
 	accounts *AccountAlerts
@@ -262,7 +282,7 @@ func New(cfg Config, model Model, log logging.Logger) (*Brain, error) {
 	// Every event a turn logs gets the turn's ids (trace.go).
 	trace := newTraceLog(log)
 	log = trace
-	b := &Brain{cfg: cfg, log: log, trace: trace, models: map[string]Model{cfg.Provider: model}, curProvider: cfg.Provider, curModel: cfg.Model, lastModel: map[string]string{cfg.Provider: cfg.Model}, curRunID: cfg.RunID, tools: toolDeclarations(false), readTools: toolDeclarations(true)}
+	b := &Brain{cfg: cfg, log: log, trace: trace, models: map[string]Model{cfg.Provider: model}, curProvider: cfg.Provider, curModel: cfg.Model, lastModel: map[string]string{cfg.Provider: cfg.Model}, curRunID: cfg.RunID, tools: toolDeclarations(false), exact: exactTools(), readTools: toolDeclarations(true)}
 	b.accounts = cfg.Accounts
 	if b.accounts == nil {
 		b.accounts = NewAccountAlerts()
@@ -833,6 +853,7 @@ func (b *Brain) Reset(ctx context.Context, via string) (string, error) {
 	b.mu.Lock()
 	b.curRunID = id
 	b.lastCompaction = CompactionInfo{}
+	b.tried.Clear()
 	b.mu.Unlock()
 	b.log.Log(logSource, "brain.reset", "", map[string]any{"via": via, "reset_id": id})
 	return id, nil

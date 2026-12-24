@@ -7,6 +7,7 @@
 package onboard
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -17,9 +18,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"google.golang.org/genai"
 
@@ -28,6 +31,7 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/fsaccess"
 	"github.com/kccarlos/herdr-sheepdog/internal/pair"
 	"github.com/kccarlos/herdr-sheepdog/internal/push"
+	"github.com/kccarlos/herdr-sheepdog/internal/redact"
 	"github.com/kccarlos/herdr-sheepdog/internal/voice/gemini"
 )
 
@@ -74,9 +78,21 @@ type Result struct {
 	// keyBad marks a key that is missing or was rejected (keyFix), the
 	// only key failures that explain another check.
 	keyBad bool
-	// rejected marks a key the provider refused (not a missing one).
-	rejected bool
+	// Problem says why a key failed its check ("" for anything else).
+	Problem KeyProblem
 }
+
+// KeyProblem is why a key failed its live check, as a short code: a page
+// words it itself, beside the key's field.
+type KeyProblem string
+
+const (
+	KeyRejected    KeyProblem = "rejected"
+	KeyQuota       KeyProblem = "quota"
+	KeyBalance     KeyProblem = "balance"
+	KeyUnreachable KeyProblem = "unreachable"
+	KeyOther       KeyProblem = "other"
+)
 
 // Line renders the result as one line: status, name, detail, fix.
 func (r Result) Line() string {
@@ -84,7 +100,12 @@ func (r Result) Line() string {
 	if r.Fix != "" && r.Status != OK {
 		s += " — fix: " + r.Fix
 	}
-	return s
+	return strings.Map(func(r rune) rune { // a server's words must not write a line of their own
+		if unicode.IsPrint(r) {
+			return r
+		}
+		return ' '
+	}, s)
 }
 
 // keyFix is the fix of a missing or rejected key: where to get one and
@@ -112,6 +133,8 @@ type Endpoints struct {
 	// VertexLive opens a setup-only Gemini Live session on Vertex AI and
 	// closes it (CheckVertex's location check); nil skips that check.
 	VertexLive func(ctx context.Context, apiKey, project, location, model string) error
+	// GeminiLive is VertexLive for an AI Studio key (doctor's voice check).
+	GeminiLive func(ctx context.Context, apiKey, model string) error
 	// AnthropicBase is the Anthropic API root ("":
 	// https://api.anthropic.com).
 	AnthropicBase string
@@ -121,7 +144,7 @@ type Endpoints struct {
 
 // DefaultEndpoints are the real API roots.
 func DefaultEndpoints() Endpoints {
-	return Endpoints{GeminiBase: "https://generativelanguage.googleapis.com", OpenAIBase: "https://api.openai.com/v1", VertexLive: gemini.CheckVertexLive}
+	return Endpoints{GeminiBase: "https://generativelanguage.googleapis.com", OpenAIBase: "https://api.openai.com/v1", VertexLive: gemini.CheckVertexLive, GeminiLive: gemini.CheckLive}
 }
 
 func (e Endpoints) client() *http.Client {
@@ -129,6 +152,13 @@ func (e Endpoints) client() *http.Client {
 		return e.HTTP
 	}
 	return &http.Client{Timeout: 10 * time.Second}
+}
+
+// direct follows no redirect: one could lead to a local route of this computer.
+func (e Endpoints) direct() *http.Client {
+	c := *e.client()
+	c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	return &c
 }
 
 // httpStatusError is a non-2xx answer: the status and the API's message.
@@ -204,23 +234,31 @@ func statusOf(err error) (int, string) {
 
 // keyFailure turns a failed key call into a Result naming the service
 // and the fix: an invalid key, an exhausted quota or balance, or an
-// unreachable API.
-func keyFailure(name, service, keyVar, consoleURL string, err error) Result {
+// unreachable API. The key is taken out of the provider's text: some APIs
+// repeat the key they refuse.
+func keyFailure(name, service, keyVar, consoleURL, key string, err error) Result {
 	status, msg := statusOf(err)
+	msg = redact.New().String(scrub(msg, key)) // and a masked copy's tail
+	if service == "openrouter" {
+		service = brain.ServiceOf(service).Name
+	}
 	switch brain.AccountProblemOf(status, msg) {
 	case brain.ProblemInvalidKey:
 		r := keyFix(Result{Name: name, Status: Fail, Detail: fmt.Sprintf("%s rejected the key (HTTP %d: %s)", service, status, msg)}, keyVar, consoleURL)
-		r.rejected = true
+		r.Problem = KeyRejected
 		return r
 	case brain.ProblemQuota:
-		return Result{Name: name, Status: Fail, Detail: fmt.Sprintf("%s says the quota is used up (HTTP %d: %s)", service, status, msg), Fix: fmt.Sprintf("wait for the quota to reset or raise it (%s)", consoleURL)}
+		return Result{Name: name, Status: Fail, Problem: KeyQuota, Detail: fmt.Sprintf("%s says the quota is used up (HTTP %d: %s)", service, status, msg), Fix: fmt.Sprintf("wait for the quota to reset or raise it (%s)", consoleURL)}
 	case brain.ProblemBalance:
-		return Result{Name: name, Status: Fail, Detail: fmt.Sprintf("%s says the balance is used up (HTTP %d: %s)", service, status, msg), Fix: fmt.Sprintf("top up the account (%s)", consoleURL)}
+		if strings.Contains(consoleURL, "openrouter.ai") {
+			consoleURL = brain.ServiceOf("openrouter").TopUp
+		}
+		return Result{Name: name, Status: Fail, Problem: KeyBalance, Detail: fmt.Sprintf("%s says the balance is used up (HTTP %d: %s)", service, status, msg), Fix: fmt.Sprintf("top up the account (%s)", consoleURL)}
 	}
 	if status != 0 {
 		return Result{Name: name, Status: Fail, Detail: fmt.Sprintf("%s answered HTTP %d: %s", service, status, msg), Fix: "check the key and the service status, then run sheepdog doctor again"}
 	}
-	return Result{Name: name, Status: Fail, Detail: fmt.Sprintf("%s unreachable: %v", service, err), Fix: "check the network (and base_url), then run sheepdog doctor again"}
+	return Result{Name: name, Status: Fail, Problem: KeyUnreachable, Detail: fmt.Sprintf("%s unreachable: %s", service, scrub(err.Error(), key)), Fix: "check the network (and base_url), then run sheepdog doctor again"}
 }
 
 // CheckGeminiKey validates an AI Studio key with a model-list call (free).
@@ -237,7 +275,7 @@ func CheckGeminiKey(ctx context.Context, ep Endpoints, key string) Result {
 	}
 	u := strings.TrimSuffix(ep.GeminiBase, "/") + "/v1beta/models?pageSize=1000"
 	if err := getJSON(ctx, ep.client(), u, map[string]string{"x-goog-api-key": key}, &out); err != nil {
-		return keyFailure(name, "Gemini (AI Studio)", "GEMINI_API_KEY", console, err)
+		return keyFailure(name, "Gemini (AI Studio)", "GEMINI_API_KEY", console, key, err)
 	}
 	return Result{Name: name, Status: OK, Detail: fmt.Sprintf("valid (%d models); AI Studio does not expose the quota left — a 429 means today's free quota is used up", len(out.Models))}
 }
@@ -250,7 +288,7 @@ func CheckOpenAIVoiceKey(ctx context.Context, ep Endpoints, key string) Result {
 	}
 	u := strings.TrimSuffix(ep.OpenAIBase, "/") + "/models"
 	if err := getJSON(ctx, ep.client(), u, map[string]string{"Authorization": "Bearer " + key}, nil); err != nil {
-		return keyFailure(name, "OpenAI", "OPENAI_API_KEY", console, err)
+		return keyFailure(name, "OpenAI", "OPENAI_API_KEY", console, key, err)
 	}
 	return Result{Name: name, Status: OK, Detail: "valid; billed per minute of open session (balance not exposed by the API)"}
 }
@@ -287,12 +325,12 @@ func CheckCompat(ctx context.Context, ep Endpoints, c Compat, probe bool) []Resu
 	}
 	m, err := brain.NewOpenAICompatModel(brain.OpenAICompatConfig{Provider: c.Name, BaseURL: c.BaseURL, APIKey: c.APIKey, NoKey: c.NoKey, Thinking: c.Thinking, HTTPClient: ep.client()})
 	if err != nil {
-		return []Result{{Name: name, Status: Fail, Detail: err.Error(), Fix: "fix the provider's config (docs/config.md [[brain.openai_compat]])"}}
+		return []Result{{Name: name, Status: Fail, Detail: err.Error(), Fix: "fix the provider's config ([[brain.openai_compat]] in https://github.com/kccarlos/herdr-sheepdog/blob/main/docs/config.md)"}}
 	}
 	console := consoleOf(c.Name, c.BaseURL)
 	models, err := m.ListModels(ctx)
 	if err != nil {
-		return []Result{keyFailure(name, c.Name, c.KeyEnv, console, err)}
+		return []Result{keyFailure(name, c.Name, c.KeyEnv, console, c.APIKey, err)}
 	}
 	detail := fmt.Sprintf("valid (%d models)", len(models))
 	if c.NoKey && c.APIKey == "" {
@@ -300,6 +338,9 @@ func CheckCompat(ctx context.Context, ep Endpoints, c Compat, probe bool) []Resu
 	}
 	out := []Result{{Name: name, Status: OK, Detail: detail}}
 	if b, ok := balanceOf(ctx, ep, c); ok {
+		if b.Problem == KeyRejected {
+			return []Result{b}
+		}
 		out = append(out, b)
 	}
 	if probe && c.Model != "" {
@@ -329,9 +370,9 @@ func probeToolCall(ctx context.Context, m generator, c Compat, console string) R
 		return Result{Name: name, Status: Warn, Detail: fmt.Sprintf("model %s declined the probe request", c.Model), Fix: "try again, or pick another model"}
 	}
 	if err != nil {
-		r := keyFailure(name, c.Name, c.KeyEnv, console, err)
+		r := keyFailure(name, c.Name, c.KeyEnv, console, c.APIKey, err)
 		if status, _ := statusOf(err); status == http.StatusNotFound || status == http.StatusBadRequest {
-			r.Fix = fmt.Sprintf("check that model %q exists on %s and supports tool calling", c.Model, c.Name)
+			r.Fix = fmt.Sprintf("check that model %q exists on %s and supports tool calling", c.Model, brain.ServiceOf(c.Name).Name)
 		}
 		return r
 	}
@@ -349,64 +390,101 @@ func consoleOf(name, base string) string {
 	case name == brain.ProviderAnthropic:
 		return brain.ServiceOf(brain.ProviderAnthropic).Console
 	case strings.Contains(base, "openrouter.ai"):
-		return "https://openrouter.ai/settings/keys"
+		return brain.ServiceOf("openrouter").Console
 	case strings.Contains(base, "groq.com"):
 		return "https://console.groq.com/keys"
 	}
 	return "the provider's console"
 }
 
+// openRouterKey is what OpenRouter's GET /key says about a key.
+type openRouterKey struct {
+	Usage float64  `json:"usage"`
+	Limit *float64 `json:"limit"`
+	// Only Remaining says a limit is reached: it can reset, Usage does not.
+	Remaining  *float64 `json:"limit_remaining"`
+	IsFreeTier bool     `json:"is_free_tier"`
+}
+
+func readOpenRouterKey(ctx context.Context, ep Endpoints, base, key string) (openRouterKey, error) {
+	var out struct {
+		Data openRouterKey `json:"data"`
+	}
+	err := getJSON(ctx, ep.client(), strings.TrimSuffix(base, "/")+"/key", map[string]string{"Authorization": "Bearer " + key}, &out)
+	return out.Data, err
+}
+
+// ModelInUse is brain.model for the configured orchestrator, else c's own.
+func ModelInUse(cfg config.Config, c config.OpenAICompat) string {
+	if cfg.Brain.Provider == c.Name && cfg.Brain.Model != "" {
+		return cfg.Brain.Model
+	}
+	return c.Model
+}
+
 // balanceOf reads the balance or credit left where the API exposes it.
+// OpenRouter lists its models to anyone, so there a wrong key shows only
+// here: the result is then the key's.
 func balanceOf(ctx context.Context, ep Endpoints, c Compat) (Result, bool) {
 	name := c.Name + " balance"
 	auth := map[string]string{"Authorization": "Bearer " + c.APIKey}
 	switch {
 	case c.Name == brain.ProviderDeepSeek:
 		var out struct {
-			IsAvailable  bool `json:"is_available"`
+			IsAvailable  *bool `json:"is_available"`
 			BalanceInfos []struct {
 				Currency     string `json:"currency"`
 				TotalBalance string `json:"total_balance"`
 			} `json:"balance_infos"`
 		}
 		if err := getJSON(ctx, ep.client(), strings.TrimSuffix(c.BaseURL, "/")+"/user/balance", auth, &out); err != nil {
-			return Result{Name: name, Status: Warn, Detail: "could not read the balance: " + err.Error()}, true
+			return Result{Name: name, Status: Warn, Detail: "could not read the balance: " + scrub(err.Error(), c.APIKey)}, true
+		}
+		if out.IsAvailable == nil {
+			return Result{Name: name, Status: Warn, Detail: "could not read the balance: the answer does not say it"}, true
 		}
 		var parts []string
 		for _, b := range out.BalanceInfos {
 			parts = append(parts, b.TotalBalance+" "+b.Currency)
 		}
-		if !out.IsAvailable {
-			return Result{Name: name, Status: Fail, Detail: "balance used up (" + strings.Join(parts, ", ") + ")", Fix: "top up at https://platform.deepseek.com"}, true
+		left := strings.Join(parts, ", ")
+		if !*out.IsAvailable {
+			if left != "" {
+				left = " (" + left + ")"
+			}
+			return Result{Name: name, Status: Fail, Problem: KeyBalance, Detail: "balance used up" + left, Fix: "top up at https://platform.deepseek.com"}, true
 		}
-		return Result{Name: name, Status: OK, Detail: strings.Join(parts, ", ") + " left"}, true
+		return Result{Name: name, Status: OK, Detail: cmp.Or(left, "some") + " left"}, true
 	case strings.Contains(c.BaseURL, "openrouter.ai"):
-		var out struct {
-			Data struct {
-				Usage      float64  `json:"usage"`
-				Limit      *float64 `json:"limit"`
-				IsFreeTier bool     `json:"is_free_tier"`
-			} `json:"data"`
+		d, err := readOpenRouterKey(ctx, ep, c.BaseURL, c.APIKey)
+		if err != nil {
+			if status, _ := statusOf(err); status == http.StatusUnauthorized {
+				return keyFailure(c.Name+" key", c.Name, c.KeyEnv, consoleOf(c.Name, c.BaseURL), c.APIKey, err), true
+			}
+			return Result{Name: name, Status: Warn, Detail: "could not read the key's credit: " + scrub(err.Error(), c.APIKey)}, true
 		}
-		if err := getJSON(ctx, ep.client(), strings.TrimSuffix(c.BaseURL, "/")+"/key", auth, &out); err != nil {
-			return Result{Name: name, Status: Warn, Detail: "could not read the key's credit: " + err.Error()}, true
-		}
-		d := out.Data
 		switch {
-		case d.Limit != nil && d.Usage >= *d.Limit:
-			return Result{Name: name, Status: Fail, Detail: fmt.Sprintf("credit used up ($%.2f of $%.2f)", d.Usage, *d.Limit), Fix: "add credit at https://openrouter.ai/settings/credits"}, true
-		case d.Limit != nil:
-			return Result{Name: name, Status: OK, Detail: fmt.Sprintf("$%.2f of $%.2f used", d.Usage, *d.Limit)}, true
-		case d.IsFreeTier:
+		case d.Remaining != nil && *d.Remaining <= 0:
+			return Result{Name: name, Status: Fail, Problem: KeyBalance, Detail: "the key reached its spending limit", Fix: "raise the key's limit at https://openrouter.ai/settings/keys or wait for its reset"}, true
+		case d.IsFreeTier && !strings.HasSuffix(c.Model, ":free") && c.Model != "openrouter/free":
+			// The key's own limit says nothing about the account's money:
+			// without bought credits every paid model answers 402.
+			return Result{Name: name, Status: Warn, Detail: "the account has never bought credits, so only models ending in :free work", Fix: "buy credits at " + brain.ServiceOf("openrouter").TopUp + " or pick a :free model"}, true
+		case d.IsFreeTier: // a :free model: the key's dollar limit is not money it has
 			return Result{Name: name, Status: OK, Detail: "free tier (daily request limit; :free models only)"}, true
+		case d.Remaining != nil && d.Limit != nil:
+			return Result{Name: name, Status: OK, Detail: fmt.Sprintf("$%.2f of $%.2f left", *d.Remaining, *d.Limit)}, true
 		}
-		return Result{Name: name, Status: OK, Detail: fmt.Sprintf("$%.2f used, no limit set", d.Usage)}, true
+		return Result{Name: name, Status: OK, Detail: fmt.Sprintf("$%.2f used", d.Usage)}, true
 	}
 	return Result{}, false
 }
 
 // HerdrInstallHint is the one-line fix when herdr-tui is missing.
 const HerdrInstallHint = "install herdr-tui from https://github.com/herdrdev/herdr/releases and start it with herdr, then run sheepdog doctor again"
+
+// HerdrInstall names both herdr apps, for a computer that has neither.
+const HerdrInstall = "install herdr-app (https://herdr.dev/download/) or herdr-tui (https://github.com/herdrdev/herdr)"
 
 // CheckHerdr reports whether the multiplexer herdr.backend picks
 // answers: herdr-tui's socket (and its binary on PATH), herdr-core's socket,
@@ -469,7 +547,7 @@ func checkHC(socket string) Result {
 	if socketAnswers(socket) {
 		return Result{Name: name, Status: OK, Detail: "socket " + socket + " answers"}
 	}
-	return Result{Name: name, Status: Fail, Detail: "herdr-core's socket " + socket + " does not answer", Fix: "run: hc server start (or set herdr.hc_socket / SHEEPDOG_HC_SOCKET)", Command: "hc server start"}
+	return Result{Name: name, Status: Fail, Detail: "herdr-core's socket " + socket + " does not answer", Fix: "run: hc server start (or set herdr.hc_socket / SHEEPDOG_HC_SOCKET)", Command: "hc server start", Person: true}
 }
 
 // checkOldHerdr reports whether herdr-tui's socket answers and its binary is
@@ -582,6 +660,8 @@ type JSONCheck struct {
 type JSONReport struct {
 	OK     bool        `json:"ok"`
 	Checks []JSONCheck `json:"checks"`
+	// Help is doctor's link for its first failure (HelpURL).
+	Help string `json:"help,omitempty"`
 }
 
 // jsonStatus is each Status as doctor --json spells it, fixed whatever
@@ -622,6 +702,41 @@ func CheckProjectRoots(roots []string) []Result {
 		Fix: "Allow sheepdog in System Settings ▸ Privacy & Security ▸ Files and Folders (or Full Disk Access)"}}
 }
 
+var reVersion = regexp.MustCompile(`^[0-9][0-9A-Za-z.+-]{0,31}$`)
+
+// CheckGateway asks the gateway for assistants on the web (GET /v1/health) whether it is
+// there and set up. It sends no id and no key.
+// The shared one only warns: nobody chose it, and voice, phone and factory work without it.
+func CheckGateway(ctx context.Context, e Endpoints, base string, shared bool) Result {
+	r := Result{Name: "assistants", Status: Fail, Fix: "check the network and assistants.gateway_url (gateway/README.md)"}
+	if shared {
+		r.Status, r.Fix = Warn, "nothing, unless an AI personal assistant is connected: then check the network and try again later"
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(base, "/")+"/v1/health", nil)
+	var res *http.Response
+	if err == nil {
+		res, err = e.direct().Do(req)
+	}
+	if err != nil {
+		r.Detail = "the gateway does not answer: " + err.Error()
+		return r
+	}
+	defer func() { _ = res.Body.Close() }()
+	var h struct {
+		OK      bool
+		Version string
+	}
+	switch {
+	case json.NewDecoder(io.LimitReader(res.Body, 4096)).Decode(&h) != nil || res.StatusCode != http.StatusOK || !reVersion.MatchString(h.Version):
+		r.Detail = fmt.Sprintf("%s answers HTTP %d: not a sheepdog gateway, or one that is not set up", base, res.StatusCode)
+	case !h.OK:
+		r.Status, r.Detail, r.Fix = Warn, "the gateway "+base+" is paused", ""
+	default:
+		return Result{Name: r.Name, Status: OK, Detail: fmt.Sprintf("the gateway %s answers (v%s)", base, h.Version)}
+	}
+	return r
+}
+
 // CheckPush checks phone notifications by push.mode: the relay's
 // GET /v1/health (relay), the [push.apns] key file (apns), or nothing
 // (off). A half-filled [push.apns] is reported in every mode: with the
@@ -640,16 +755,20 @@ func CheckPush(ctx context.Context, e Endpoints, p config.Push) Result {
 	}
 	switch mode {
 	case config.PushModeOff:
-		return Result{Name: name, Status: Skip, Detail: "push.mode is off: no phone notifications (docs/phone.md#notifications)"}
+		return Result{Name: name, Status: Skip, Detail: "push.mode is off: no phone notifications (https://github.com/kccarlos/herdr-sheepdog/blob/main/docs/phone.md#notifications)"}
 	case config.PushModeRelay:
-		v, err := push.Health(ctx, e.client(), p.Relay.URL)
+		v, relay, err := push.Health(ctx, e.direct(), p.Relay.URL)
 		switch {
 		case err != nil && strings.Contains(p.Relay.URL, ".REPLACE."):
-			return Result{Name: name, Status: Warn, Detail: "push.mode relay: " + err.Error(), Fix: "set push.relay.url to your own relay, or push.mode = \"apns\" with your own key (docs/phone.md#notifications)"}
+			return Result{Name: name, Status: Warn, Detail: "push.mode relay: " + err.Error(), Fix: "set push.relay.url to your own relay, or push.mode = \"apns\" with your own key (https://github.com/kccarlos/herdr-sheepdog/blob/main/docs/phone.md#notifications)"}
 		case err != nil:
-			return Result{Name: name, Status: Fail, Detail: "push relay " + p.Relay.URL + ": " + err.Error(), Fix: "check the network and push.relay.url (relay/README.md)"}
+			return Result{Name: name, Status: Fail, Detail: "push relay " + config.HideLogin(p.Relay.URL+": "+err.Error()), Fix: "check the network and push.relay.url (relay/README.md)"}
 		}
-		return Result{Name: name, Status: OK, Detail: fmt.Sprintf("push.mode relay: %s answers (v%s); notification content is end-to-end encrypted", p.Relay.URL, v)}
+		detail := fmt.Sprintf("push.mode relay: %s answers (v%s); notification content is end-to-end encrypted", config.HideLogin(relay), v)
+		if relay == config.SharedRelayFallbackURL && relay != strings.TrimRight(p.Relay.URL, "/") {
+			detail += "; " + p.Relay.URL + " cannot be reached from here, so notifications use this address"
+		}
+		return Result{Name: name, Status: OK, Detail: detail}
 	}
 	a := p.APNs
 	if set == 0 {
@@ -669,13 +788,16 @@ func CheckPush(ctx context.Context, e Endpoints, p config.Push) Result {
 // whether voice.provider is one of them.
 func CheckVoice(cfg config.Config) Result {
 	const name = "voice"
+	if !cfg.Voice.Enabled {
+		return Result{Name: name, Status: Skip, Detail: "off: you chose no voice for now (sheepdog setup adds one)"}
+	}
 	var have []string
 	geminiOK := false
 	switch cfg.Gemini.Backend {
 	case "vertex":
 		geminiOK = cfg.Gemini.Vertex.APIKey != "" && cfg.Gemini.Vertex.Project != ""
 	default:
-		geminiOK = len(cfg.Gemini.APIKeys) > 0
+		geminiOK = cfg.Gemini.APIKey != ""
 	}
 	if geminiOK {
 		have = append(have, "gemini ("+cfg.Gemini.Backend+")")
@@ -695,6 +817,40 @@ func CheckVoice(cfg config.Config) Result {
 		return Result{Name: name, Status: Fail, Detail: "voice.provider " + cfg.Voice.Provider + " has no credentials", Fix: fix}
 	}
 	return Result{Name: name, Status: OK, Detail: "starts on " + cfg.Voice.Provider + "; available: " + strings.Join(have, ", ")}
+}
+
+// checkVoiceLive is r, a voice check that passed, after opening the Gemini
+// Live socket once. Nothing is said, so it costs nothing. With try false,
+// or for GPT-Live (billed while a session is open), r says it did not connect.
+func checkVoiceLive(ctx context.Context, ep Endpoints, cfg config.Config, r Result, try bool) Result {
+	g := cfg.Gemini
+	vertex := g.Backend == "vertex"
+	if !try || cfg.Voice.Provider != "gemini" || (vertex && ep.VertexLive == nil) || (!vertex && ep.GeminiLive == nil) {
+		r.Detail += " (this check did not connect)"
+		return r
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	key, model := g.APIKey, g.Model
+	var err error
+	if vertex {
+		key, model = g.Vertex.APIKey, g.VertexModel()
+		err = ep.VertexLive(ctx, key, g.Vertex.Project, g.Vertex.Location, model)
+	} else {
+		err = ep.GeminiLive(ctx, key, model)
+	}
+	if err != nil {
+		r = Result{Name: r.Name, Status: Fail, Detail: "Gemini Live did not connect with " + model + ": " + scrub(err.Error(), key), Fix: "check the key and the voice model (sheepdog setup)"}
+		var refused *gemini.HandshakeError
+		if ne := net.Error(nil); errors.As(err, &refused) && refused.Status == http.StatusNotFound {
+			r.Fix = "run sheepdog update"
+		} else if errors.As(err, &ne) {
+			r.Detail, r.Fix = "no connection to Google: "+scrub(err.Error(), key), "check this computer's network, then run sheepdog doctor again"
+		}
+		return r
+	}
+	r.Detail += "; Gemini Live connected"
+	return r
 }
 
 // CheckSecretFile warns when a file holding secrets is readable by other

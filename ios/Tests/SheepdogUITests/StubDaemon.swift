@@ -34,6 +34,16 @@ final class StubDaemon {
     /// How long a POST waits before its answer (a slow computer), so a
     /// second tap lands while the first is in flight.
     var postDelay: TimeInterval = 0
+    /// Holds the answers to requests whose path ends so, until `releaseHeld()`. Set it before the app asks.
+    var holdSuffix: String?
+    private var held: [() -> Void] = []
+    func releaseHeld() {
+        queue.async { [self] in
+            holdSuffix = nil
+            held.forEach { $0() }
+            held = []
+        }
+    }
     /// Optional response delay for `GET /api/factory/.../settings` alone.
     var settingsGetDelay: TimeInterval {
         get { lock.withLock { _settingsGetDelay } }
@@ -48,6 +58,9 @@ final class StubDaemon {
     private var answers: [String] = []
     /// Terminal screen snapshots by pane id (`GET /api/agents/<pane>/screen`).
     var screens: [String: String] = [:]
+    /// The `brain` member of `/api/state`: a text model that answers a typed line. Nil: nothing answers,
+    /// and the app shows no keyboard button. Set it before `start()`.
+    var brain: String?
     /// Dynamic overrides for `/api/state` fields (when set).
     var factoryState: String? {
         get { lock.withLock { _factoryState } }
@@ -100,6 +113,8 @@ final class StubDaemon {
     var proposeSettingHandler: ((String, String) -> (Int, String))?
     var answerHandler: ((String) -> (Int, String))?
     var askAnswerHandler: ((String, String) -> (Int, String))?
+    /// Answers `/api/plans…` (method, path, body); nil is a daemon without plans.
+    var plansHandler: ((String, String, String) -> (Int, String))?
     /// `/api/state`'s agents (a JSON array) instead of the mode's, when set.
     var agentsState: String? {
         get { lock.withLock { _agentsState } }
@@ -113,6 +128,8 @@ final class StubDaemon {
     var agentInputHandler: ((String, String) -> (Int, String))?
     /// Optional custom handler for `GET /api/conversation` (receives typed lines so far).
     var conversationHandler: (([String]) -> String)?
+    /// Answers `GET /api/conversation?before=<id>`, an earlier page.
+    var olderHandler: ((Int) -> String)?
     /// Enable SSE `/events` streaming so tests can push `factory.changed`.
     var enableEvents = false
     /// Enable live `/term` WebSocket streaming from `screens` so agent/coordinator windows go live instead of falling back to snapshots.
@@ -247,9 +264,9 @@ final class StubDaemon {
         } else {
             method == "POST" ? postDelay : 0
         }
-        queue.asyncAfter(deadline: .now() + delay) {
-            connection.send(content: reply, completion: .contentProcessed { _ in connection.cancel() })
-        }
+        let send = { connection.send(content: reply, completion: .contentProcessed { _ in connection.cancel() }) }
+        if let holdSuffix, path.hasSuffix(holdSuffix) { return held.append(send) }
+        queue.asyncAfter(deadline: .now() + delay, execute: send)
     }
 
     private func response(for path: String, method: String = "GET", body: String = "") -> Data {
@@ -263,18 +280,18 @@ final class StubDaemon {
             return http(401, "application/json", #"{"error":"unauthorized"}"#)
         case .daemon(let update):
             if path.hasPrefix("/api/hello") {
-                return http(200, "application/json", #"{"name":"sheepdog","version":"v0.1.4","auth":"token","ws":"/ws","audio":{"in_hz":16000,"out_hz":24000,"format":"pcm16le mono"}}"#)
+                return http(200, "application/json", #"{"name":"sheepdog","version":"v0.2.26","auth":"token","ws":"/ws","audio":{"in_hz":16000,"out_hz":24000,"format":"pcm16le mono"}}"#)
             }
             if path.hasPrefix("/api/state") {
                 let voice = #""voice":{"mode":"gemini","status":"connected","muted":false,"stalled":false,"client_connected":false}"#
                 let tail = update.map { #","update":"# + $0 } ?? ""
-                return http(200, "application/json", #"{"agents":[],"# + voice + #","version":"v0.1.4""# + tail + "}")
+                return http(200, "application/json", #"{"agents":[],"# + voice + #","version":"v0.2.26""# + tail + "}")
             }
             return http(404, "application/json", #"{"error":"not found"}"#)
         case let .computer(name, agents, questions, history, idBase, factory, pendingAction):
             if path.hasPrefix("/api/hello") {
                 let feats = helloFeatures.map { #","features":["# + $0.map(Self.json).joined(separator: ",") + "]" } ?? ""
-                return http(200, "application/json", #"{"name":"sheepdog","version":"v0.1.4","auth":"token","ws":"/ws","audio":{"in_hz":16000,"out_hz":24000,"format":"pcm16le mono"},"computer":{"id":"stub","name":""# + name + #""}"# + feats + "}")
+                return http(200, "application/json", #"{"name":"sheepdog","version":"v0.2.26","auth":"token","ws":"/ws","audio":{"in_hz":16000,"out_hz":24000,"format":"pcm16le mono"},"computer":{"id":"stub","name":""# + name + #""}"# + feats + "}")
             }
             if method == "GET", path.hasPrefix("/api/spaces") {
                 if let err = spacesError { return http(err.0, "application/json", err.1) }
@@ -287,7 +304,11 @@ final class StubDaemon {
                 let currentPending = pendingActionState ?? pendingAction
                 let factoryPart = currentFactory.map { #","factory":"# + $0 } ?? ""
                 let pendingPart = currentPending.map { #","pending_action":"# + $0 } ?? ""
-                return http(200, "application/json", #"{"agents":"# + (agentsState ?? agents) + #","questions":"# + currentQuestions + factoryPart + pendingPart + "," + voice + #","version":"v0.1.4"}"#)
+                let brainPart = brain.map { #","brain":"# + $0 } ?? ""
+                return http(200, "application/json", #"{"agents":"# + (agentsState ?? agents) + #","questions":"# + currentQuestions + factoryPart + pendingPart + brainPart + "," + voice + #","version":"v0.2.26"}"#)
+            }
+            if path.hasPrefix("/api/plans"), let (status, json) = plansHandler?(method, path, body) {
+                return http(status, "application/json", json)
             }
             if path.hasPrefix("/api/factory/") {
                 return factoryResponse(path: path, method: method, body: body, fallback: factory)
@@ -301,6 +322,9 @@ final class StubDaemon {
                 return http(200, "application/json", #"{"reply":"Received.","turn_id":"stub-turn-\#(turn)","acted":false}"#)
             }
             if path.hasPrefix("/api/conversation") {
+                if let olderHandler, let before = URLComponents(string: path)?.queryItems?.first(where: { $0.name == "before" })?.value.flatMap(Int.init) {
+                    return http(200, "application/json", olderHandler(before))
+                }
                 if let custom = conversationHandler {
                     let typedLines = lock.withLock { self.typed }
                     return http(200, "application/json", custom(typedLines))

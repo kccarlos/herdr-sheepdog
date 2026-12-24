@@ -19,6 +19,7 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/ctxcap"
 	"github.com/kccarlos/herdr-sheepdog/internal/eventlog"
 	"github.com/kccarlos/herdr-sheepdog/internal/factory"
+	"github.com/kccarlos/herdr-sheepdog/internal/gateway"
 	"github.com/kccarlos/herdr-sheepdog/internal/herdr"
 	"github.com/kccarlos/herdr-sheepdog/internal/inject"
 	"github.com/kccarlos/herdr-sheepdog/internal/logging"
@@ -123,6 +124,9 @@ type Options struct {
 	// model. For harnesses that stand in for the user (`sheepdog
 	// bench run --tier 3`); `serve --heard-echo`.
 	HeardEcho bool
+	// DemoOpened, when set, makes this `sheepdog demo` without a voice
+	// key (web.Deps.DemoOpened).
+	DemoOpened func()
 	// Setup, when set, serves the setup page (/setup, loopback only)
 	// that writes these files (sheepdog serve sets it; the bench and the
 	// demo do not).
@@ -204,6 +208,7 @@ type App struct {
 	voiceCtx       *ctxcap.VoiceLog     // the voice context log (/debug Context tab)
 	routerCtx      *ctxcap.VoiceSession // the text router's session in it (--voice=off)
 	web            *web.Server
+	assistants     *gateway.Link // nil when off
 	factory        *factory.Engine
 	prompts        *prompts.Loader
 
@@ -343,6 +348,9 @@ func Build(cfg config.Config, opts Options) (*App, error) {
 	}
 	if opts.Port > 0 {
 		cfg.Web.Port = opts.Port
+	}
+	if opts.Voice == VoiceOn && !cfg.Voice.Enabled {
+		opts.Voice = VoiceOff
 	}
 
 	elog, err := eventlog.Open(cfg.DataDir, eventlog.Options{Stderr: opts.Stderr})

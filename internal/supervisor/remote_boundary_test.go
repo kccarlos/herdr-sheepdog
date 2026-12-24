@@ -51,12 +51,12 @@ func TestInvestigateRefusesRemoteBeforePlanInvestigation(t *testing.T) {
 		Agent: "claude", WorkspaceID: "s-remote", WorkspaceLabel: "remote", Cwd: localDir,
 	})
 
-	// Default (cli) source: refused with "another machine" and 0 investigator runs.
+	// Default (cli) source: refused with "runs on box" and 0 investigator runs.
 	if _, err := h.sup.startInvestigation(context.Background(), "box~t4", brain.InvestigationRequest{
 		Question: "what is in secret.txt?",
 		Turn:     1,
-	}); err == nil || !strings.Contains(err.Error(), "another machine") {
-		t.Errorf("default source err = %v, want remote refusal ('another machine')", err)
+	}); err == nil || !strings.Contains(err.Error(), "runs on box") {
+		t.Errorf("default source err = %v, want remote refusal ('runs on box')", err)
 	}
 
 	// Worker source: must refuse BEFORE planInvestigation -> workerFork.
@@ -65,8 +65,8 @@ func TestInvestigateRefusesRemoteBeforePlanInvestigation(t *testing.T) {
 		Source:   brain.InvestigationSourceWorker,
 		Turn:     1,
 	})
-	if err == nil || !strings.Contains(err.Error(), "another machine") {
-		t.Fatalf("worker source err = %v, want remote refusal ('another machine') before planInvestigation", err)
+	if err == nil || !strings.Contains(err.Error(), "runs on box") {
+		t.Fatalf("worker source err = %v, want remote refusal ('runs on box') before planInvestigation", err)
 	}
 	if strings.Contains(err.Error(), "investigate without source") {
 		t.Errorf("worker source returned misleading workerFork error before remote check: %v", err)
@@ -369,8 +369,8 @@ func TestReadSessionAndJournalNeverReadLocalTranscriptForRemotePane(t *testing.T
 	}
 
 	sr, err := (brainHost{h.sup}).ReadSession(ctx, "box~t4")
-	if err == nil || !strings.Contains(err.Error(), "another machine") {
-		t.Fatalf("ReadSession(box~t4) = (%+v, %v), want remote refusal ('another machine')", sr, err)
+	if err == nil || !strings.Contains(err.Error(), "runs on box") {
+		t.Fatalf("ReadSession(box~t4) = (%+v, %v), want remote refusal ('runs on box')", sr, err)
 	}
 }
 

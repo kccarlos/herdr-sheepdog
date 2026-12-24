@@ -32,7 +32,7 @@ type Address struct {
 }
 
 // ErrLoopback: the daemon listens on loopback only; no phone can reach it.
-var ErrLoopback = errors.New(`the daemon listens on 127.0.0.1 only, so a phone cannot reach it: turn on phone access in step 4 of the setup page (sheepdog setup), or set web.bind (a LAN or Tailscale address, or "0.0.0.0") yourself and restart`)
+var ErrLoopback = errors.New(`the daemon listens on 127.0.0.1 only, so a phone cannot reach it: turn on phone access on the setup page (sheepdog setup), or set web.bind (a LAN or Tailscale address, or "0.0.0.0") yourself and restart`)
 
 // tailnet is Tailscale's IPv4 range (CGNAT 100.64.0.0/10); tailnet6 is
 // its IPv6 range (fd7a:115c:a1e0::/48).
@@ -215,16 +215,8 @@ func Explain(addrs []Address) string {
 		return u.Hostname()
 	}
 	first := addrs[0]
-	hasLAN := false
-	for _, a := range addrs[1:] {
-		hasLAN = hasLAN || a.Kind == KindLAN
-	}
 	if first.Kind == KindTailscale {
-		s := "Uses your Tailscale address " + host(first) + ": works anywhere your phone is on Tailscale."
-		if hasLAN {
-			s += " If the phone is not on Tailscale yet, it falls back to your Wi-Fi address on the same Wi-Fi."
-		}
-		return s
+		return "Uses your Tailscale address " + host(first) + ": works anywhere your phone is on Tailscale."
 	}
 	return "Uses your Wi-Fi address " + host(first) + ": the phone must be on the same Wi-Fi. To use it away from home, install Tailscale on this computer and your phone, then pair again."
 }
@@ -240,8 +232,9 @@ type LinkInfo struct {
 	Code      string
 	Addresses []Address
 	// Host, when set, is the host:port the browser link opens instead of
-	// the first address: the *.ts.net name with a real certificate
-	// (web.tailscale_https). The app reads only the u= addresses.
+	// the first address: the one picked with Front, or the *.ts.net name
+	// with a real certificate (web.tailscale_https). The app reads only
+	// the u= addresses.
 	Host string
 }
 
@@ -326,6 +319,26 @@ func Advertised(list []string) []Address {
 		out = append(out, Address{URL: "https://" + a, Kind: KindAdvertised})
 	}
 	return out
+}
+
+// Front is the host:port a browser opens for via (KindLAN or KindTailscale),
+// "" when there is none: the computer's own address, else one from
+// web.advertise, which counts as Tailscale when it is a Tailscale address or
+// a *.ts.net name.
+func Front(addrs []Address, via string) string {
+	for _, a := range addrs { // web.advertise comes last (Merge)
+		hp, kind := HostPort(a.URL), a.Kind
+		if kind == KindAdvertised {
+			host, _, _ := net.SplitHostPort(hp)
+			if kind = Kind(net.ParseIP(host), ""); strings.HasSuffix(host, ".ts.net") {
+				kind = KindTailscale
+			}
+		}
+		if kind == via {
+			return hp
+		}
+	}
+	return ""
 }
 
 // Merge appends extra to addrs, skipping any already there.

@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -28,9 +29,9 @@ type fakeVertex struct {
 }
 
 func (f *fakeVertex) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	const want = "/projects/proj-1/locations/global/publishers/google/models/gemini-3.8-flash:generateContent"
-	if !strings.HasSuffix(r.URL.Path, want) {
-		f.t.Errorf("path = %s, want suffix %s", r.URL.Path, want)
+	const want = "/v1beta1/projects/proj-1/locations/global/publishers/google/models/gemini-3.8-flash:generateContent"
+	if r.URL.Path != want {
+		f.t.Errorf("path = %s, want %s", r.URL.Path, want)
 	}
 	if got := r.Header.Get("x-goog-api-key"); got != "vk-test" {
 		f.t.Errorf("x-goog-api-key = %q", got)
@@ -66,6 +67,7 @@ func jsonAnswer(v string) func(w http.ResponseWriter) {
 // and the function call's thought signature comes back on the model
 // content of the next step (Gemini 3 refuses a follow-up without it).
 func TestVertexTurnReplaysThoughtSignature(t *testing.T) {
+	t.Setenv("GOOGLE_GENAI_API_VERSION", "v1") // the version is ours, not the SDK's default
 	reply, _ := json.Marshal(braintest.Reply("Auth is asking whether it can create hello.txt.", ""))
 	fv := &fakeVertex{t: t, answers: []func(http.ResponseWriter){
 		jsonAnswer(`{"candidates":[{"content":{"role":"model","parts":[{"functionCall":{"name":"read_screen","args":{"agent":"auth"}},"thoughtSignature":"c2lnLXZlcnRleA=="}]}}],"usageMetadata":{"promptTokenCount":10,"candidatesTokenCount":3}}`),
@@ -128,11 +130,11 @@ func TestVertexTurnReplaysThoughtSignature(t *testing.T) {
 }
 
 // A 429 is one request, brain.rate_limited naming the provider, and
-// ErrAllKeysRateLimited: no retry on the single key.
+// ErrRateLimited: no retry.
 func TestVertexRateLimitedNoRetry(t *testing.T) {
 	fv := &fakeVertex{t: t, answers: []func(http.ResponseWriter){func(w http.ResponseWriter) {
 		w.WriteHeader(429)
-		_, _ = io.WriteString(w, `{"error":{"code":429,"message":"Resource exhausted","status":"RESOURCE_EXHAUSTED"}}`)
+		_, _ = io.WriteString(w, `{"error":{"code":429,"message":"Resource exhausted, retry in 7s","status":"RESOURCE_EXHAUSTED"}}`)
 	}}}
 	srv := httptest.NewServer(fv)
 	defer srv.Close()
@@ -142,11 +144,11 @@ func TestVertexRateLimitedNoRetry(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err = m.Generate(context.Background(), "gemini-3.8-flash", []*genai.Content{{Role: genai.RoleUser, Parts: []*genai.Part{{Text: "x"}}}}, &genai.GenerateContentConfig{})
-	if !errors.Is(err, ErrAllKeysRateLimited) || len(fv.bodies) != 1 {
+	if !errors.Is(err, ErrRateLimited) || len(fv.bodies) != 1 {
 		t.Errorf("err = %v requests = %d", err, len(fv.bodies))
 	}
 	rl := log.ofType("brain.rate_limited")
-	if len(rl) != 1 || payload(rl[0])["provider"] != ProviderVertex {
+	if len(rl) != 1 || payload(rl[0])["provider"] != ProviderVertex || payload(rl[0])["retry_after_ms"] != int64(7000) {
 		t.Errorf("brain.rate_limited = %v", rl)
 	}
 }
@@ -162,8 +164,11 @@ func TestVertexCatalogAndConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, err := m.ListModels(context.Background())
-	if err != nil || len(got) != len(VertexModels) || got[0].Name != "gemini-3.8-flash" || len(fv.bodies) != 0 {
+	if err != nil || len(got) != len(VertexModels) || got[0].Name != DefaultVertexModel || len(fv.bodies) != 0 {
 		t.Errorf("ListModels = %v, %v (requests %d)", got, err, len(fv.bodies))
+	}
+	if !slices.ContainsFunc(got, func(m ModelInfo) bool { return m.Name == "gemini-4-hydrogen" }) {
+		t.Errorf("gemini-4-hydrogen cannot be picked on Vertex: %v", got)
 	}
 	if _, err := NewVertexModel("", "proj-1", nil); err == nil {
 		t.Error("empty key accepted")
@@ -183,6 +188,46 @@ func TestGenaiModelMinimalRefusedFallsBackToLow(t *testing.T) {
 		"Thinking level MINIMAL is not supported for this model. Please retry with other thinking level.",
 	} {
 		t.Run(msg[:24], func(t *testing.T) { testMinimalRefused(t, msg) })
+	}
+}
+
+// Gemini refuses (400) a step whose first function call has no thought
+// signature, which is what a failover sends after another provider's tool
+// call. Such a call goes out with Google's skip value; a real signature, a
+// step's later calls and the caller's contents stay as they are.
+func TestUnsignedFunctionCallGetsTheSkipSignature(t *testing.T) {
+	fv := &fakeVertex{t: t, answers: []func(http.ResponseWriter){jsonAnswer(`{"candidates":[{"content":{"role":"model","parts":[{"text":"{}"}]}}]}`)}}
+	srv := httptest.NewServer(fv)
+	defer srv.Close()
+	m, err := NewVertexModelAt("vk-test", "proj-1", srv.URL, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	call := func(name, sig string) *genai.Part {
+		return &genai.Part{FunctionCall: &genai.FunctionCall{Name: name}, ThoughtSignature: []byte(sig)}
+	}
+	contents := []*genai.Content{
+		{Role: genai.RoleModel, Parts: []*genai.Part{call("a", ""), call("b", "")}},
+		{Role: genai.RoleModel, Parts: []*genai.Part{call("c", "real"), call("d", "")}},
+	}
+	if _, err := m.Generate(context.Background(), "gemini-3.8-flash", contents, nil); err != nil {
+		t.Fatal(err)
+	}
+	var req struct{ Contents []*genai.Content }
+	if err := json.Unmarshal([]byte(fv.body(0)), &req); err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, c := range req.Contents {
+		for _, p := range c.Parts {
+			got = append(got, p.FunctionCall.Name+"="+string(p.ThoughtSignature))
+		}
+	}
+	if want := "a=skip_thought_signature_validator b= c=real d="; strings.Join(got, " ") != want {
+		t.Errorf("signatures = %q, want %q", strings.Join(got, " "), want)
+	}
+	if len(contents[0].Parts[0].ThoughtSignature) != 0 {
+		t.Error("caller's contents modified")
 	}
 }
 

@@ -11,7 +11,7 @@ import XCTest
 /// Opens an agent from its Agents card, checks the screen text arrives,
 /// sends Enter and a prompt, confirms Ctrl-C asks first, and saves
 /// `review-<prefix>-agent-screen*.png` to the runner's Documents. Not in CI.
-final class AgentScreenUITests: XCTestCase {
+final class AgentScreenUITests: UITestCase {
     private let environment = ProcessInfo.processInfo.environment
     private var prefix: String { environment["SHEEPDOG_SHOTS"] ?? "" }
     private var host: String { "127.0.0.1:" + (environment["SHEEPDOG_FIXTURE_PUSH_PORT"] ?? "7797") }
@@ -57,18 +57,14 @@ final class AgentScreenUITests: XCTestCase {
 
         let text = app.descendants(matching: .any)["agentScreen.terminal"]
         XCTAssertTrue(text.waitForExistence(timeout: 10))
-        let arrived = NSPredicate(format: "value CONTAINS 'make test'")
-        expectation(for: arrived, evaluatedWith: text)
-        waitForExpectations(timeout: 10)
+        waitForText(app.descendants(matching: .any), "agentScreen.terminal", "value CONTAINS %@", "make test", timeout: 10)
         sleep(1)
         shot(app, "agent-screen")
 
         // New output on the daemon reaches the open window (pushed over
         // /ws by a daemon with the `screen` feature, else the next poll).
         status("POST", "/api/inject/screen", ["pane_id": pane, "screen": Self.screen + "\n• Ran go vet ./...\n"])
-        let updated = NSPredicate(format: "value CONTAINS 'Ran go vet'")
-        expectation(for: updated, evaluatedWith: text)
-        waitForExpectations(timeout: 10)
+        waitForText(app.descendants(matching: .any), "agentScreen.terminal", "value CONTAINS %@", "Ran go vet", timeout: 10)
 
         // Enter goes straight through.
         let enter = app.buttons["agentScreen.key.enter"]
@@ -89,9 +85,7 @@ final class AgentScreenUITests: XCTestCase {
         field.tap()
         field.typeText("run the integration tests too")
         app.buttons["agentScreen.send"].tap()
-        let echoed = NSPredicate(format: "value CONTAINS 'run the integration tests too'")
-        expectation(for: echoed, evaluatedWith: text)
-        waitForExpectations(timeout: 10)
+        waitForText(app.descendants(matching: .any), "agentScreen.terminal", "value CONTAINS %@", "run the integration tests too", timeout: 10)
         if app.keyboards.firstMatch.exists { app.descendants(matching: .any)["agentScreen.terminal"].tap() }
         sleep(1)
         shot(app, "agent-screen-sent")
@@ -112,25 +106,19 @@ final class AgentScreenUITests: XCTestCase {
         let orb = app.buttons["controls.orb"]
         XCTAssertTrue(orb.waitForExistence(timeout: 10))
         orb.tap()
-        let statusLine = app.staticTexts["controls.statusLine"]
-        let listening = NSPredicate(format: "label == 'Listening — just talk'")
-        expectation(for: listening, evaluatedWith: statusLine)
-        waitForExpectations(timeout: 15)
+        waitForText(app.staticTexts, "controls.statusLine", "label == %@", "Listening — just talk", timeout: 15)
 
         app.buttons["main.pane.flock"].tap()
         let open = app.buttons["flock.agent.auth.window"]
         XCTAssertTrue(open.waitForExistence(timeout: 15))
         open.tap()
-        let text = app.descendants(matching: .any)["agentScreen.terminal"]
-        expectation(for: NSPredicate(format: "value CONTAINS 'make test'"), evaluatedWith: text)
-        waitForExpectations(timeout: 10)
+        waitForText(app.descendants(matching: .any), "agentScreen.terminal", "value CONTAINS %@", "make test", timeout: 10)
         guard waitForEvent("web.screen.subscribe", timeout: 5) else {
             throw XCTSkip("the daemon on \(host) does not stream agent windows")
         }
 
         status("POST", "/api/inject/screen", ["pane_id": pane, "screen": Self.screen + "\n• Ran go vet ./...\n"])
-        expectation(for: NSPredicate(format: "value CONTAINS 'Ran go vet'"), evaluatedWith: text)
-        waitForExpectations(timeout: 5)
+        waitForText(app.descendants(matching: .any), "agentScreen.terminal", "value CONTAINS %@", "Ran go vet", timeout: 5)
 
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(waitForEvent("web.screen.end", timeout: 5), "leaving the window ends the stream")

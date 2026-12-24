@@ -3,8 +3,11 @@ package config
 import (
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/BurntSushi/toml"
 )
 
 // applyCompatEnv fills each [[brain.openai_compat]] key from its
@@ -41,7 +44,7 @@ func applyCompatEnv(cfg *Config, lookup func(string) (string, bool)) {
 //	SHEEPDOG_SUPERVISOR_PROMISE_TTL_S, SHEEPDOG_SUPERVISOR_CANCEL_WINDOW_S,
 //	SHEEPDOG_SUPERVISOR_REPROMPT_POLL_S, SHEEPDOG_SUPERVISOR_REPEAT_WINDOW_S,
 //	SHEEPDOG_SUPERVISOR_AUTHORISE_WINDOW_S,
-//	SHEEPDOG_VOICE_NAME, SHEEPDOG_VOICE_PROVIDER, OPENAI_API_KEY,
+//	SHEEPDOG_VOICE_NAME, SHEEPDOG_VOICE_ENABLED, SHEEPDOG_VOICE_PROVIDER, OPENAI_API_KEY,
 //	SHEEPDOG_VOICE_OPENAI_MODEL, SHEEPDOG_VOICE_OPENAI_VOICE,
 //	SHEEPDOG_VOICE_OPENAI_IDLE_CLOSE_S,
 //	SHEEPDOG_GEMINI_START_SENSITIVITY, SHEEPDOG_GEMINI_END_SENSITIVITY,
@@ -56,14 +59,12 @@ func applyCompatEnv(cfg *Config, lookup func(string) (string, bool)) {
 //	SHEEPDOG_PROMPTS_DIR,
 //	SHEEPDOG_PUSH_MODE, SHEEPDOG_PUSH_RELAY_URL,
 //	SHEEPDOG_APNS_KEY_PATH, SHEEPDOG_APNS_KEY_ID, SHEEPDOG_APNS_TEAM_ID,
-//	SHEEPDOG_APNS_TOPIC.
+//	SHEEPDOG_APNS_TOPIC, SHEEPDOG_ASSISTANTS_GATEWAY_URL.
 //	The [cli] argv templates (codex_cmd, claude_cmd) are TOML-only, like
 //	[aliases].
 //
-// The Gemini key pool is collected from GEMINI_API_KEY, then
-// GEMINI_API_KEY_1 … GEMINI_API_KEY_9, in that order; if any is set the
-// pool from the file is replaced. Aliases are only configurable through
-// the TOML file.
+// The Gemini key is GEMINI_API_KEY (pickGeminiKey). Aliases are only
+// configurable through the TOML file.
 func applyEnv(cfg *Config, lookup func(string) (string, bool)) error {
 	if v, ok := lookup("SHEEPDOG_GEMINI_MODEL"); ok {
 		cfg.Gemini.Model = v
@@ -78,9 +79,7 @@ func applyEnv(cfg *Config, lookup func(string) (string, bool)) error {
 		}
 		cfg.Gemini.StallAfterS = n
 	}
-	if keys := geminiKeysFromEnv(lookup); len(keys) > 0 {
-		cfg.Gemini.APIKeys = keys
-	}
+	pickGeminiKey(&cfg.Gemini, lookup)
 	if err := applyDeepSeekEnv(cfg, lookup); err != nil {
 		return err
 	}
@@ -273,6 +272,13 @@ func applyEnv(cfg *Config, lookup func(string) (string, bool)) error {
 // OPENAI_API_KEY, like the other provider keys), the [gemini]
 // sensitivities and backend, and [gemini.vertex] (VERTEX_*).
 func applyVoiceEnv(cfg *Config, lookup func(string) (string, bool)) error {
+	if v, ok := lookup("SHEEPDOG_VOICE_ENABLED"); ok {
+		b, err := strconv.ParseBool(v)
+		if err != nil {
+			return fmt.Errorf("config: SHEEPDOG_VOICE_ENABLED=%q: want true or false", v)
+		}
+		cfg.Voice.Enabled = b
+	}
 	if v, ok := lookup("SHEEPDOG_VOICE_PROVIDER"); ok {
 		cfg.Voice.Provider = strings.ToLower(strings.TrimSpace(v))
 	}
@@ -430,7 +436,7 @@ func applyBrainEnv(cfg *Config, lookup func(string) (string, bool)) error {
 }
 
 // applyPushEnv overrides [push] from SHEEPDOG_PUSH_* and [push.apns]
-// from SHEEPDOG_APNS_*.
+// from SHEEPDOG_APNS_*, and [assistants].
 func applyPushEnv(cfg *Config, lookup func(string) (string, bool)) {
 	for _, e := range []struct {
 		name string
@@ -442,6 +448,7 @@ func applyPushEnv(cfg *Config, lookup func(string) (string, bool)) {
 		{"SHEEPDOG_APNS_KEY_ID", &cfg.Push.APNs.KeyID},
 		{"SHEEPDOG_APNS_TEAM_ID", &cfg.Push.APNs.TeamID},
 		{"SHEEPDOG_APNS_TOPIC", &cfg.Push.APNs.Topic},
+		{"SHEEPDOG_ASSISTANTS_GATEWAY_URL", &cfg.Assistants.GatewayURL},
 	} {
 		if v, ok := lookup(e.name); ok {
 			*e.dst = v
@@ -484,17 +491,36 @@ func applyCLIEnv(cfg *Config, lookup func(string) (string, bool)) error {
 	return nil
 }
 
-// geminiKeysFromEnv returns the non-empty values of GEMINI_API_KEY and
-// GEMINI_API_KEY_1..9 in that order.
-func geminiKeysFromEnv(lookup func(string) (string, bool)) []string {
-	var keys []string
-	if v, ok := lookup("GEMINI_API_KEY"); ok && v != "" {
-		keys = append(keys, v)
-	}
+// SavedGeminiKey is the Gemini key on disk (config file and env file).
+func SavedGeminiKey(path string, env map[string]string) string {
+	var v struct{ Gemini Gemini }
+	_, _ = toml.DecodeFile(path, &v)
+	pickGeminiKey(&v.Gemini, func(name string) (string, bool) { k, ok := env[name]; return k, ok })
+	return v.Gemini.APIKey
+}
+
+// pickGeminiKey sets APIKey to the first non-empty key of GEMINI_API_KEY,
+// the old GEMINI_API_KEY_1..9, the file's api_key and its old api_keys, so
+// a setup from when several were used keeps working. The rest go to OldKeys.
+func pickGeminiKey(g *Gemini, lookup func(string) (string, bool)) {
+	names := []string{"GEMINI_API_KEY"}
 	for i := 1; i <= 9; i++ {
-		if v, ok := lookup(fmt.Sprintf("GEMINI_API_KEY_%d", i)); ok && v != "" {
-			keys = append(keys, v)
+		names = append(names, fmt.Sprintf("GEMINI_API_KEY_%d", i))
+	}
+	var found []string
+	for _, name := range names {
+		v, _ := lookup(name)
+		found = append(found, v)
+	}
+	found = append(append(found, g.APIKey), g.OldKeys...)
+	g.APIKey, g.OldKeys = "", nil
+	for _, k := range found {
+		switch k = strings.TrimSpace(k); {
+		case k == "" || k == g.APIKey || slices.Contains(g.OldKeys, k):
+		case g.APIKey == "":
+			g.APIKey = k
+		default:
+			g.OldKeys = append(g.OldKeys, k)
 		}
 	}
-	return keys
 }

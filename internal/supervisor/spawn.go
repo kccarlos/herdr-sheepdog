@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/brain"
+	"github.com/kccarlos/herdr-sheepdog/internal/factory"
 	"github.com/kccarlos/herdr-sheepdog/internal/fsaccess"
 	"github.com/kccarlos/herdr-sheepdog/internal/hc"
 	"github.com/kccarlos/herdr-sheepdog/internal/herdr"
@@ -192,6 +193,9 @@ func (s *Supervisor) startAgent(ctx context.Context, req spawnStart) (started, e
 	} else {
 		dir, reason, err = resolveSpawnDir(req.Dir, s.spawnDirs(snap), s.cfg.ProjectRoots)
 		if err != nil {
+			if req.Via == "user" {
+				err = s.userDirError(reason, req.Dir, err)
+			}
 			return refuse(reason, err)
 		}
 		if req.NewSpace {
@@ -265,19 +269,19 @@ func (s *Supervisor) startAgent(ctx context.Context, req spawnStart) (started, e
 func spaceDir(snap herdr.Snapshot, id string) (spawnDir, error) {
 	label := snap.WorkspaceLabel(id)
 	var first herdr.PaneInfo
-	var remote bool
+	var remote string
 	for _, p := range snap.Panes {
 		if p.WorkspaceID != id {
 			continue
 		}
-		if hc.IsRemote(p.PaneID) {
-			remote = true
+		if c := hc.Computer(p.PaneID); c != "" {
+			remote = c
 		} else if first.PaneID == "" || paneLess(p.PaneID, first.PaneID) {
 			first = p
 		}
 	}
-	if first.PaneID == "" && remote {
-		return spawnDir{}, fmt.Errorf("the space %s runs on another machine", label)
+	if first.PaneID == "" && remote != "" {
+		return spawnDir{}, fmt.Errorf("the space %s is on %s; Sheepdog cannot start an agent there yet", label, remote)
 	}
 	if first.PaneID == "" {
 		return spawnDir{}, fmt.Errorf("%w: %s", ErrNoSuchSpace, id)
@@ -320,9 +324,13 @@ const (
 	ReasonBranchExists = "branch_exists"
 	ReasonTimeout      = "timeout"
 	ReasonStartFailed  = "start_failed"
+	// Why a space is not closed or a worktree not removed (each a 409).
+	ReasonBusy          = "busy"
+	ReasonDirty         = "dirty"
+	ReasonOpenWorktrees = "open_worktrees"
 )
 
-// ReasonError is a refused start with its code.
+// ReasonError is a refused start, close or removal with its code.
 type ReasonError struct {
 	Reason string
 	Err    error
@@ -338,10 +346,41 @@ func worktreeRefusal(ctx context.Context, dir spawnDir, branch string) (string, 
 	if !isGit {
 		return "not git", &ReasonError{Reason: ReasonNotGit, Err: fmt.Errorf("%w: %s is not in a git repository, so it cannot have a fresh worktree", ErrUserAction, dir.Name)}
 	}
+	if main, linked := mainCheckout(ctx, g.Root); linked {
+		if main == "" {
+			return "linked worktree", fmt.Errorf("%w: %s is a worktree of a bare repository, which has no main folder to make a new one from", ErrUserAction, g.Root)
+		}
+		return "linked worktree", fmt.Errorf("%w: %s is a worktree; for a new one, use the repository's main folder, %s", ErrUserAction, g.Root, main)
+	}
 	if branchCheckedOut(ctx, g.Root, branch) {
 		return "branch exists", &ReasonError{Reason: ReasonBranchExists, Err: fmt.Errorf("%w: the branch %s is already checked out in %s; open its worktree instead", ErrUserAction, branch, g.Repo)}
 	}
 	return "", nil
+}
+
+// mainCheckout says whether root is a linked worktree, and of which main
+// folder ("" for a bare repository): herdr makes worktrees only from the main
+// one. A submodule has a ".git" file too, but its own git directory.
+func mainCheckout(ctx context.Context, root string) (main string, linked bool) {
+	git := func(args ...string) []string {
+		out, err := exec.CommandContext(ctx, "git", append([]string{"-C", root}, args...)...).Output()
+		if err != nil {
+			return nil
+		}
+		return strings.Split(string(out), "\n")
+	}
+	// Plain flags, run at the root: a main checkout answers ".git" twice.
+	// --path-format would need git 2.31, and an older git prints it back.
+	dirs := git("rev-parse", "--git-dir", "--git-common-dir")
+	if len(dirs) < 2 || dirs[0] == dirs[1] {
+		return "", false
+	}
+	list := git("worktree", "list", "--porcelain")
+	if len(list) < 2 || list[1] == "bare" {
+		return "", true
+	}
+	main, _ = strings.CutPrefix(list[0], "worktree ")
+	return main, true
 }
 
 // branchCheckedOut reports whether branch (already checked by
@@ -418,6 +457,8 @@ func (s *Supervisor) waitStarted(ctx context.Context, paneID string) startOutcom
 			return startOutcome{Blocked: true}
 		case err == nil && !info.LaunchPending && info.Agent != "" && info.Status != herdr.StateUnknown && info.Status != "":
 			return startOutcome{}
+		case err == nil && !info.LaunchPending && info.Agent != "" && s.atInputLine(ctx, paneID, info.Agent):
+			return startOutcome{}
 		}
 		if time.Now().After(deadline) {
 			return fail(fmt.Sprintf("it was not ready after %d s", int(spawnStartWait.Seconds())))
@@ -428,6 +469,16 @@ func (s *Supervisor) waitStarted(ctx context.Context, paneID string) startOutcom
 		case <-time.After(spawnPoll / 4):
 		}
 	}
+}
+
+// atInputLine reports whether a new agent whose state herdr does not know shows
+// its own input line: the shell line that started it, whatever stands beside or
+// below it, is taken out first. OpenCode 2.5.1 has a state with herdr 0.9.5 and
+// herdr-core 0.1.23; this is for when none comes.
+func (s *Supervisor) atInputLine(ctx context.Context, paneID, kind string) bool {
+	read, err := s.herdr.Read(ctx, paneID, herdr.SourceVisible, 0)
+	shell := regexp.MustCompile(`(?m)^.*[›❯>$%#].*\b` + regexp.QuoteMeta(kind) + `\b.*$`)
+	return err == nil && herdr.TakesText(shell.ReplaceAllString(read.Text, ""))
 }
 
 // Spawn implements brain.Spawner.
@@ -593,12 +644,7 @@ func (s *Supervisor) spawnDirsIn(snap herdr.Snapshot, access *fsaccess.Set) []sp
 // punctuation aside) when exactly one does. Otherwise the error lists
 // the candidates, for the orchestrator to ask the user.
 func resolveSpawnDir(want string, dirs []spawnDir, roots []string) (spawnDir, string, error) {
-	want = strings.TrimSpace(want)
-	if strings.HasPrefix(want, "~") {
-		if home, err := os.UserHomeDir(); err == nil {
-			want = filepath.Join(home, strings.TrimPrefix(want, "~"))
-		}
-	}
+	want = expandHome(want)
 	if filepath.IsAbs(want) {
 		path := herdr.RealDir(want)
 		if path == "" {
@@ -619,7 +665,7 @@ func resolveSpawnDir(want string, dirs []spawnDir, roots []string) (spawnDir, st
 			}
 		}
 		if !allowed {
-			return spawnDir{}, "outside project roots", fmt.Errorf("%w: %s is outside the project directories (supervisor.project_roots); the projects are %s", brain.ErrNotPermitted, want, dirNames(dirs))
+			return spawnDir{}, reasonOutsideRoots, fmt.Errorf("%w: %s is outside the project directories (supervisor.project_roots); the projects are %s", brain.ErrNotPermitted, want, dirNames(dirs))
 		}
 		return spawnDir{Name: filepath.Base(path), Path: path}, "", nil
 	}
@@ -652,6 +698,39 @@ func resolveSpawnDir(want string, dirs []spawnDir, roots []string) (spawnDir, st
 		}
 		return spawnDir{}, "ambiguous dir", fmt.Errorf("%q matches several directories: %s; ask the user which one", want, strings.Join(paths, ", "))
 	}
+}
+
+// reasonOutsideRoots is resolveSpawnDir's refusal of a real folder that is
+// neither inside a project root nor open in herdr.
+const reasonOutsideRoots = "outside project roots"
+
+// userDirError words that refusal for the person who picked the folder
+// (UserNewAgent, NewSpace); resolveSpawnDir's own words are the
+// orchestrator's. The rule is the same for both, because the daemon cannot
+// tell a typed folder from one an assistant's plan or a program on this
+// computer sent. What the person can do at once is open the folder in herdr,
+// which the rule allows.
+func (s *Supervisor) userDirError(reason, dir string, err error) error {
+	if reason != reasonOutsideRoots {
+		return err
+	}
+	dir = expandHome(dir)
+	how := "Open it in herdr, then try again."
+	if s.cfg.OpenFolder != "" {
+		how = "To use it, run this in a terminal on your computer, then try again: " + s.cfg.OpenFolder + " '" + strings.ReplaceAll(dir, "'", `'\''`) + "'"
+	}
+	return fmt.Errorf("%w: Sheepdog starts agents only inside your project folders or in a folder that is open in herdr, and %s is neither. %s", brain.ErrNotPermitted, dir, how)
+}
+
+// expandHome trims dir and turns a leading ~ into the home folder.
+func expandHome(dir string) string {
+	dir = strings.TrimSpace(dir)
+	if rest, ok := strings.CutPrefix(dir, "~"); ok {
+		if home, err := os.UserHomeDir(); err == nil {
+			return filepath.Join(home, rest)
+		}
+	}
+	return dir
 }
 
 // dirNames lists the candidates' names for an error the orchestrator reads.
@@ -736,7 +815,7 @@ func (s *Supervisor) followStart(st started, kind, text string, waitLaunch bool)
 	for {
 		row, ok := s.store.Get(paneID)
 		switch {
-		case ok && row.State != herdr.StateUnknown && row.State != "":
+		case ok && (row.State != herdr.StateUnknown && row.State != "" || s.atInputLine(ctx, paneID, kind)):
 			if !seen {
 				seen = true
 				s.log.Log(logSource, "supervisor.spawn_ready", paneID, map[string]any{"kind": kind, "state": string(row.State), "agent": aliasOr(row.Alias), "waited_s": int(time.Since(start).Seconds())})
@@ -755,7 +834,7 @@ func (s *Supervisor) followStart(st started, kind, text string, waitLaunch bool)
 				}
 				break
 			}
-			if row.State == herdr.StateIdle || row.State == herdr.StateDone {
+			if row.State != herdr.StateWorking && row.State != herdr.StateBlocked {
 				_, err := brainHost{s}.Prompt(ctx, paneID, text)
 				fields := map[string]any{"kind": kind, "text": text}
 				if err != nil {
@@ -774,9 +853,7 @@ func (s *Supervisor) followStart(st started, kind, text string, waitLaunch bool)
 				reason = "herdr never recognised the agent"
 			}
 			s.log.Log(logSource, "supervisor.spawn_instruction_dropped", paneID, map[string]any{"kind": kind, "text": text, "reason": reason, "waited_s": int(spawnFirstWait.Seconds())})
-			if text != "" {
-				s.tellBrain(fmt.Sprintf("the new %s's first instruction was not sent: %s within %d minutes. The instruction was: %q", state.KindWord(kind), reason, int(spawnFirstWait.Minutes()), text))
-			}
+			s.tellNotSent(kind, fmt.Sprintf("%s within %d minutes", reason, int(spawnFirstWait.Minutes())), text)
 			return
 		}
 		select {
@@ -823,8 +900,14 @@ func (s *Supervisor) spawnScreen(ctx context.Context, paneID string) (tail strin
 // instruction went.
 func (s *Supervisor) spawnGone(paneID, kind, text string) {
 	s.log.Log(logSource, "supervisor.spawn_instruction_dropped", paneID, map[string]any{"kind": kind, "text": text, "reason": "the pane closed"})
+	s.tellNotSent(kind, "its pane was closed before it was ready", text)
+}
+
+// tellNotSent tells the orchestrator that a new agent never got its first
+// instruction, a plan by its title only.
+func (s *Supervisor) tellNotSent(kind, why, text string) {
 	if text != "" {
-		s.tellBrain(fmt.Sprintf("the new %s's pane was closed before it was ready; its first instruction was not sent: %q", state.KindWord(kind), text))
+		s.tellBrain(fmt.Sprintf("the new %s's first instruction was not sent: %s. The instruction was: %q", state.KindWord(kind), why, factory.GoalLine(text)))
 	}
 }
 

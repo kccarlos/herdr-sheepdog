@@ -359,6 +359,7 @@ func TestPoolWaitSurvivesRestart(t *testing.T) {
 // weekly one only); the reason carries the earliest reset across the
 // blocking windows; a model-scoped extra window never counts.
 func TestPoolFloorEdges(t *testing.T) {
+	t.Parallel()
 	hold := func(d time.Duration) *time.Duration { return &d }
 	for _, tc := range []struct {
 		name     string
@@ -467,6 +468,7 @@ func TestPoolHealthyCandidateIsUsedAndNoSlotIsSpent(t *testing.T) {
 // tool error, timeout, unparsable, empty) is unknown, not zero and not full,
 // and a task on it starts and is never held (KB-QTA-1, design.md 7.3).
 func TestUnknownPoolNeverBlocks(t *testing.T) {
+	t.Parallel()
 	for name, out := range map[string]CommandOutput{
 		"tool missing":  {Exit: 127, Stderr: "sh: codexbar: not found"},
 		"run error":     {Exit: -1, Err: errors.New("hc: connection refused")},
@@ -617,6 +619,7 @@ func TestReviewerPoolExhaustedWaitsAndSpendsNoRetry(t *testing.T) {
 // task, coordinator and reviewer launch; it is read again only when it is
 // pool_minutes old, or right after a reset it showed, and not once per task.
 func TestPoolReadingIsSharedAndRefreshed(t *testing.T) {
+	t.Parallel()
 	t.Run("pool_minutes", func(t *testing.T) {
 		c := newCodexRoles(t, nil, true)
 		fake := newPoolFake(t)
@@ -778,6 +781,7 @@ func reasonHasDay(why string, reset time.Time) bool {
 // fails (timeout, hc error or bad JSON). After the reset passes, either a fresh
 // good reading or a failed reading (unknown never blocks) lets the task start.
 func TestPoolFloorSurvivesFailedRefreshUntilReset(t *testing.T) {
+	t.Parallel()
 	failures := []struct {
 		name string
 		out  CommandOutput
@@ -863,6 +867,7 @@ func TestPoolFloorSurvivesFailedRefreshUntilReset(t *testing.T) {
 // reset time) is visible and not hidden (satisfied whether quota wins as the
 // binding blocker or both reasons are shown).
 func TestPoolWaitReasonAcrossCandidates(t *testing.T) {
+	t.Parallel()
 	t.Run("worker two candidates at floor names soonest reset", func(t *testing.T) {
 		models := map[string][]flow.Candidate{
 			flow.RoleWorker: {

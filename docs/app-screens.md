@@ -6,9 +6,9 @@ Needs: the Sheepdog app on iOS or iPadOS 26 or later, paired with a computer
 ([phone.md](phone.md#pair)). Some controls need an up-to-date Sheepdog on that
 computer; the app says so where one is missing.
 
-For the everyday tasks, start with [phone.md](phone.md). The iPad's own layout
-is in [ipad.md](ipad.md), and Show screen has its own page,
-[show-screen.md](show-screen.md).
+For the everyday tasks, start with [phone.md](phone.md). Below the screens:
+[connecting](#setting-up-and-connecting), [notifications](#notifications), the
+[iPad layout](#ipad) and [Show screen](#show-screen) in detail.
 
 ## Screenshots
 
@@ -17,16 +17,14 @@ and simulated factory projects.
 
 <table>
   <tr>
-    <td align="center" valign="top"><img src="../assets/readme/app/conversation.png" alt="The conversation: the voice answers what failed and suggests what to ask next" width="240"><br><sub>The conversation</sub></td>
-    <td align="center" valign="top"><img src="../assets/readme/app/agents.png" alt="Agents under their computer's header, grouped as Needs you, Working and Done" width="240"><br><sub>Agents: Needs you, Working, Done</sub></td>
-    <td align="center" valign="top"><img src="../assets/readme/app/approval.png" alt="An approval card with the agent's question and its options" width="240"><br><sub>An approval</sub></td>
-    <td align="center" valign="top"><img src="../assets/readme/app/agent-window.png" alt="An agent's window: its terminal and the keys to answer it" width="240"><br><sub>An agent's window</sub></td>
+    <td align="center" valign="top"><img src="../assets/docs/conversation-iphone.webp" alt="The Conversation view: you approve a command, ask what is going on, and Sheepdog answers" width="240"><br><sub>The conversation</sub></td>
+    <td align="center" valign="top"><img src="../assets/docs/agents-iphone.webp" alt="Agents grouped as Needs you, Working and Done" width="240"><br><sub>Agents</sub></td>
+    <td align="center" valign="top"><img src="../assets/docs/approval-iphone.webp" alt="An approval card with the command and the two answers" width="240"><br><sub>An approval</sub></td>
   </tr>
   <tr>
-    <td align="center" valign="top"><img src="../assets/readme/app/files.png" alt="The Files browser for an agent's folder" width="240"><br><sub>Files</sub></td>
-    <td align="center" valign="top"><img src="../assets/readme/app/markdown.png" alt="A Markdown file shown as a formatted page" width="240"><br><sub>A Markdown file</sub></td>
-    <td align="center" valign="top"><img src="../assets/readme/app/changes.png" alt="Changes: an agent's diff, with added and removed lines" width="240"><br><sub>Changes: a diff</sub></td>
-    <td align="center" valign="top"><img src="../assets/readme/app/dark-approval.png" alt="The same approval in dark mode" width="240"><br><sub>Dark mode</sub></td>
+    <td align="center" valign="top"><img src="../assets/docs/live-terminal-iphone.webp" alt="An agent's terminal with the keys and the message box" width="240"><br><sub>An agent's window</sub></td>
+    <td align="center" valign="top"><img src="../assets/docs/files-iphone.webp" alt="The Files browser for an agent's folder" width="240"><br><sub>Files</sub></td>
+    <td align="center" valign="top"><img src="../assets/docs/changes-iphone.webp" alt="A diff, with added and removed lines" width="240"><br><sub>Changes: a diff</sub></td>
   </tr>
 </table>
 
@@ -34,24 +32,22 @@ and simulated factory projects.
 
 <table>
   <tr>
-    <td align="center" valign="top"><img src="../assets/readme/app/factory-board.png" alt="A factory project board on iPhone: project state, Graph, Settings, New goal and Stop controls, and the working tasks with one line each on why they wait" width="240"><br><sub>Project board</sub></td>
-    <td align="center" valign="top"><img src="../assets/readme/app/factory-coordinator.png" alt="The coordinator's terminal on iPhone, with a waiting question, the keys and the prompt box" width="240"><br><sub>The coordinator's terminal</sub></td>
-    <td align="center" valign="top"><img src="../assets/readme/app/factory-new-project.png" alt="The New project sheet on iPhone: the folder list with one git repository picked and two folders greyed out as already projects, the goal, one failing start check with a copyable terminal fix, Check again, and a Start button that stays off" width="240"><br><sub>New project with start checks</sub></td>
-  </tr>
-  <tr>
-    <td align="center" valign="top"><img src="../assets/readme/app/factory-settings.png" alt="Factory project settings on iPhone: per-role model rows and a read-back confirmation ask for max running with Save (Recommended) and Keep current" width="240"><br><sub>Settings with a read-back ask</sub></td>
-    <td align="center" valign="top"><img src="../assets/readme/app/dark-factory-board.png" alt="The same factory project board in dark mode" width="240"><br><sub>Project board in dark mode</sub></td>
-    <td></td>
+    <td align="center" valign="top"><img src="../assets/docs/factory-overview-iphone.webp" alt="Factory projects beside the agents, each with its goal and progress" width="240"><br><sub>Projects</sub></td>
+    <td align="center" valign="top"><img src="../assets/docs/factory-board-iphone.webp" alt="A factory project's board: its progress, the question waiting for you and the working tasks" width="240"><br><sub>Project board</sub></td>
+    <td align="center" valign="top"><img src="../assets/docs/factory-task-iphone.webp" alt="One factory task with its steps, the last decision and the brief" width="240"><br><sub>One task</sub></td>
   </tr>
 </table>
 
-<p align="center"><img src="../assets/readme/app/ipad-factory.png" alt="On iPad a factory project shows the sidebar, the coordinator's terminal with its keys and prompt box on the left, and the Board with the open question and the tasks on the right" width="720"><br><sub>On iPad: the coordinator's terminal with the Board beside it</sub></p>
+<p align="center">
+  <img src="../assets/docs/factory-board-ipad.webp" alt="On an iPad, the coordinator's terminal with the project's Board beside it" width="720"><br><sub>On iPad: the coordinator's terminal with the Board beside it</sub>
+</p>
 
 ## The main screen
 
 At the top: **Conversation | Agents** (the badge counts the agents waiting on
-you), a flag button (**Mark this moment**), **+** (New agent, New factory
-project, New shell) and **⋯** (Spaces, Settings).
+you), **+** (New agent, New factory project, New shell) and **⋯** (Spaces,
+Settings). A flag button (**Mark this moment**) sits over the top right of the
+conversation.
 
 Hands-free, you can start a fresh conversation by saying "new conversation" or
 "start over" and confirming within 20 seconds with "yes, start over" or
@@ -114,10 +110,12 @@ shows the newest two; tap to open it).
   appears when something needs your tap ("Tap the orb to resume", the voice
   being off, audio stopped).
 
-**Mark this moment.** Right after something goes wrong, tap the flag button at
-the top right. It asks "What went wrong?" (you can skip it) and records a
-30-second diagnostic snapshot in the event log on your computer, so a bug
-report can point to it.
+**Mark this moment.** Right after something goes wrong, tap the flag button.
+Under "What happened?" type a note first if you like, then tap **Paused**,
+**Wrong answer** or another tag: the tap saves the mark and closes the sheet
+(closing it yourself saves nothing). Your computer records the
+mark and a snapshot of the last 30 seconds in its event log, so a bug report
+can point to it.
 
 **Technical events.** Settings ▸ Diagnostics ▸ Health ▸ **Show technical events** shows every
 row with its original text, the exact time and a three-letter code (DLG, ASK,
@@ -142,7 +140,8 @@ works on.
   the agents that need you, never the unread ones.
 - **An expanded card** shows the last result, what the agent last wrote, the
   files it touched, the last question it was asked and your answer, and its
-  space, with one row of buttons: **Pin to top · Mark as unread · Files**. A
+  space, with one row of buttons: **Pin to top · Mark as unread · Files** (**Mark
+  as unread** only on a finished agent you have seen). A
   waiting card has the same in its long-press menu. These work on every
   computer's agents, and the voice stays where it is.
 - On herdr-core, seen state and pins are shared with herdr. On herdr-tui they
@@ -165,10 +164,17 @@ works on.
    gives the agent its own branch and folder, and is hidden when the folder is
    not a git repository), and an optional first prompt.
 
+A folder outside your project folders works too once it is open in herdr: when
+you type one that is not, the answer names the command that opens it.
+
 Start waits until the agent is ready, then opens its window. If it does not
 start, the sheet says why (not installed, not a git repository, the branch is
 checked out elsewhere, it took too long) and, when a pane was left open, offers
 **Open the pane**.
+
+<p align="center">
+  <img src="../assets/docs/new-agent-iphone.webp" alt="New agent, step 2: pick the agent, a new worktree and a first prompt" width="240">
+</p>
 
 ### The folder picker
 
@@ -207,7 +213,7 @@ and shells), each with its branch and how its agents are doing.
 - An agent's space also opens from its expanded card (**Space · webapp ›**, or
   **Open space** in its long-press menu). This works for the computer the voice
   is on.
-- To mute a space's notifications, see [phone.md](phone.md#notifications).
+- To mute a space's notifications, see [Notifications](#notifications).
 
 ## Agent window
 
@@ -262,6 +268,8 @@ added and removed; tap one for its diff. It only shows changes and never edits
 anything. "No repository" means the agent's folder is not a git repository.
 
 ### Files
+
+In the app, with a second computer paired, the header of Files and Changes names the computer.
 
 **⋯ ▸ Files** (and **Files** on a space's page) opens a read-only browser for
 the agent's or space's folder; it never changes a file. Folders come first, then
@@ -322,6 +330,14 @@ keeps Start off until **Check again** passes. Once started, the project opens in
 its coordinator's terminal, and the coordinator
 [waits for you to say start](factory.md#the-coordinator-asks-before-it-starts).
 
+**In Agents** each project is a card with a bar: green is done, amber waits for
+you, blue is being worked on and grey is the rest. The line under it counts the
+tasks in words, and the questions for you: one about the whole project belongs to
+no task, so only the line has it. In a stopped project, work that had begun says
+**paused**. A stopped
+project has **Resume** on its card. When two projects have one name, each shows
+its folder.
+
 **A running project:** open it in **Agents** and you are in its coordinator's
 live terminal. Type there to ask or tell it something. It keeps Esc, Control-C
 and raw typing, and leaves out the agent menu, **Stop** and **Attach**. Words you
@@ -333,31 +349,40 @@ for you, a problem, or how the tasks are going. It is amber when there is
 something for you to do. Tap it to answer the questions; typing in the terminal
 does not answer them. Without a question it opens the **Board**.
 
-**The Board** is one tap away at the top. It has the project's tasks, open
-questions, and the **Stop**, **Resume**, **New goal** or **Reopen with a new
-goal** controls. It is the whole page while there is no terminal: the project is
-stopped or finished, its coordinator is starting, or your computer cannot be
-reached. A finished project needs a new goal to reopen.
+**The Board** is one tap away at the top. It has the project's goal, how far it
+is, open questions and its tasks. **⋯** has **New goal**, **Settings** and **Stop
+the project**; a stopped project has **Resume** on the page, and a finished one
+**Reopen with a new goal**. The Board is the whole page while there is no
+terminal: the project is stopped or finished, its coordinator is starting, or
+your computer cannot be reached.
 
-- Each task has one line under its title: who works on it and for how long, or
-  what it waits for. An amber heading means it waits for you; a blocked task is
-  grey, because it waits for the coordinator or a worker.
-- Tasks that have not started are folded under **not started**, and finished
-  ones under **done**, the newest first.
-- Tap a task for its read-only view: its steps, live run, review rounds, last
-  decision and brief. Worker and reviewer terminals are not opened on the phone.
+- Each task shows its steps as small bars and one line: the step it is at, with
+  how long its agent has worked at the right, or what it waits for. Tasks under
+  **Needs you** wait for you; a blocked task waits for the coordinator or a
+  worker.
+- Tasks that have not started are folded under **Not started**, and finished
+  ones under **Done**, the newest first.
+- Tap a task for its read-only view: its question, if it has one, its steps, who
+  works on it now, the last decision and the brief. Worker and reviewer terminals
+  are not opened on the phone.
 - With two or more tasks, tap **Graph** to see which task waits for which:
   choose **Not done**, **Working** or **All**, drag and pinch, tap **Fit** to see
   everything, and tap a task to follow its lines, then **Open task**. The voice
   goes on; tap **Close** to come back.
 
+<p align="center">
+  <img src="../assets/docs/factory-new-project-iphone.webp" alt="The New project sheet: a folder, the goal and the Start button" width="240">
+</p>
+
 ### Factory settings
 
-Tap **Settings** on a project's Board (running, stopped or finished). The page
+Tap **⋯ ▸ Settings** on a project's Board (running, stopped or finished). The page
 shows the settings that matter most, each with what it does, then the models for
 each role. **More settings** has the rest, and its folded **Engine** section has
 the factory's own timers and retries, which you rarely need. A setting you
-changed says so, with its default and **Back to the default**.
+changed says so, with its default and **Back to the default**; a value that is
+not allowed says why and has **Back to the default** too. Tap a role to change
+its models.
 
 Every change is read back to you first (**Save** or **Keep current**), never
 applied directly. When you propose a model list, Sheepdog checks that the role
@@ -393,13 +418,16 @@ Under the voice provider, **Voice model** picks that provider's model from
 the list your computer gets from Google or OpenAI (Vertex AI has a fixed
 list); the default is gemini-live-1. Each provider keeps its own choice. A new
 model first says one test sentence on your computer: if it cannot run, the
-choice stays as it was and the reason shows in red under the list. With an
-older Sheepdog on the computer there is no model list: update it.
+choice stays as it was and the reason shows in red under the list.
 **Languages** sets the languages you speak, most preferred first; the voice and
 the orchestrator answer in the language you use. **herdr** switches the computer
 between herdr-tui (`tui`) and herdr-core (`core`) when the other one is running,
 after confirming. **Diagnostics ▸ Health ▸ Chattiness** chooses Quiet, Normal or Chatty
 ([config.md](config.md#supervisor)).
+
+<p align="center">
+  <img src="../assets/docs/settings-iphone.webp" alt="The app's Settings: the computer, its models, and the settings of this phone" width="240">
+</p>
 
 ### Update notice
 
@@ -423,11 +451,17 @@ working and done. The Dynamic Island works the same way.
   button becomes tap to talk: the banner says "Tap to talk". Tap once to start
   ("Talking — tap to send"), tap again to send. A tap you forget sends by itself
   after 60 seconds.
-- The banner starts and ends with the voice session. When the app has been away
+- **Without a voice session**, the banner also appears when an agent waits and
+  the app is closed, and goes when nobody waits any more. It has no buttons; tap
+  an agent to open it. Swiped away, it does not come back for the same question.
+  Your computer needs a Sheepdog version that can start it. Turn it off in
+  **Settings ▸ Notifications**, **Show on the Lock Screen when an agent waits**.
+- With a voice session, the banner starts and ends with it. When the app has been away
   for half a minute, your computer keeps it current through the same push
   service as notifications, with the agents' names and questions encrypted for
   your phone. A banner nothing has updated for a while dims and says "May have
-  ended".
+  ended", or "May be out of date" without a voice session. That happens when the
+  phone cannot reach your computer, for example away from home without Tailscale.
 - Turn it off in iOS Settings ▸ Sheepdog ▸ Live Activities.
 
 ## Earbuds, Siri and Control Center
@@ -435,4 +469,408 @@ working and done. The Dynamic Island works the same way.
 - **Earbuds:** play/pause on earbuds or AirPods mutes and unmutes the
   microphone; next track stops what is in flight.
 - **Siri, Shortcuts and the Action Button:** "Talk to Sheepdog" starts a session.
+  Siri's other phrases are "Start Sheepdog" and "Open Sheepdog and listen". You
+  can also try it in Chinese: "跟 Sheepdog 说话", "打开 Sheepdog 语音",
+  "跟 Sheepdog 聊聊" or "让 Sheepdog 听我说" (Traditional characters too).
 - **Control Center and the Lock Screen:** a control opens the app to talk.
+
+## Setting up and connecting
+
+The app is the microphone, the speaker and the screen. Sheepdog on your computer
+holds the models, your keys and the connection to your agents. The app talks to
+your computer, to Apple for notifications, and, if you use
+[Show screen](show-screen.md), straight to your Mac's Screen Sharing.
+
+### The demo
+
+Tap **Try the demo** on the first screen. Scripted agents run on the phone: one
+finishes, one fails, one asks for an approval you can answer. The voice reads
+the news aloud with on-device speech, and you can tap a suggested question,
+type one, or ask it aloud. The demo starts with the microphone off and asks for
+the microphone and speech recognition when you first tap it. It needs no
+computer, no key and no network. **Leave** returns to setup.
+
+### Pairing
+
+Showing a new code replaces the old one. To scan again later, open ⋯ ▸
+Settings, your computer's row, **Scan a new code**; the app asks for the camera
+first. The app checks the computer's key against the code, makes this phone's own
+key and shows **Paired with <computer>**. Every other paired device is told that
+a new one was added.
+
+When a link opens the app, it asks first and lists every address in the link; one
+that the app cannot place on your network or Tailscale says **May be on the
+internet**. A link cannot change the security key of a computer you already
+paired: after a reinstall, a pairing reset or a certificate renewed while the
+phone was away, tap **Scan again** and scan the code in the app.
+
+### Connection and addresses
+
+<p align="center">
+  <img src="../assets/docs/offline-iphone.webp" alt="The app saying it cannot reach your computer, with Try now and How to fix this" width="240">
+</p>
+
+The connection is encrypted, and the app checks the computer's certificate on
+every connection. There is no address to type and no password.
+
+The app tries the computer's addresses from the code one after another, a third
+of a second apart, and uses the first that answers with this computer's
+certificate. It remembers which one worked on Wi-Fi and which on cellular, so at
+home it goes straight to the Wi-Fi address and away from home to the Tailscale
+one. Leaving home or coming back needs nothing from you.
+
+Settings, your computer's row, **Connection** shows the address in use, the
+date you paired and the start of the certificate's fingerprint, with **Test
+connection**, **Scan a new code** and **Remove** (the computer forgets this
+phone too).
+
+**Addresses** lists the computer's addresses from the code. The one in use says
+why ("In use on Wi-Fi"); **Preferred** marks the one the app tries first. Tap
+another address to prefer it: the app moves there if it answers, and stays where
+it is if not. An address where something answered with another certificate says
+"Answered with another key": the app sends nothing there. Swipe left to remove
+an address that is neither preferred nor in use.
+
+If you reach the computer through a router's port forward, tap **Add address**
+and type the router's address and port (for example `100.101.1.1:7777`), or put
+it in `web.advertise` on the computer
+([remote-access.md](remote-access.md#through-a-router)). The app keeps an
+address only after it answers with this computer's certificate. Use an IP
+address, not a `.ts.net` name.
+
+The certificate renews itself every year. The app learns the next one in
+advance, so nothing changes for you. Only a phone that was not used for the
+whole month before the renewal asks you to scan again. If the app says
+**Please scan again** or **Not verified**, see
+[troubleshooting.md](troubleshooting.md#iphone-and-ipad-app).
+
+### Computers
+
+Each computer runs its own Sheepdog, with its own voice, orchestrator and
+conversation. To add one, run `sheepdog pair` on it and tap ⋯ ▸ Settings ▸
+**Add a computer**. Scanning a computer you already paired updates it instead
+of adding it twice.
+
+- The voice talks to one computer at a time, the one you picked last (at first,
+  the one you paired first). The app never switches on its own. To switch, tap
+  the capsule's name ▸ **Talk to**, or tap **Talk to Home Mac** on a question.
+  The voice never talks about the other computers.
+- The Agents page has one section per computer, in the order you paired them.
+  Tap a computer's name to fold or unfold its agents. A waveform after the name
+  marks the computer the voice talks to.
+- A question from another computer floats under the current one's, labelled
+  with that computer's name. Tapping an answer sends it to that computer.
+- Notifications from another computer carry its name.
+- Settings ▸ **Computers** lists them. A computer's page renames it on this
+  phone, switches to it, and removes it.
+
+### Agents on added machines
+
+If a Mac runs herdr-core with machines added through `hc machine add`, agents on
+those machines appear in the conversation, the Agents list and the agent window
+like the Mac's own. Anything that uses a folder on the Mac (Spaces, **Open shell
+here**, **Files**, **Changes** and **Attach**) is not available for them,
+because their folders are on the other machine.
+
+### Consent for AI services
+
+The first time you start a real voice session or send a typed line, the app asks
+once: your voice and words go to your own computer, and from there to the AI
+voice and answer services you set up on it (for example Google Gemini, DeepSeek
+or OpenAI). The app's developer never sees your voice, typed lines, photos or screens;
+the push relay only forwards notifications to Apple and cannot read them. It also
+says what an [AI personal assistant](privacy.md) you connect gets, never gets
+and passes through. Tap
+**Agree** to go on, or **Learn more** for the
+[privacy policy](privacy.md#ai-services). The demo never asks.
+
+To take it back, open Settings, **Privacy**, and turn off **Send to AI
+services**. A running voice session ends, and the app starts no voice session
+and sends no typed line until you agree again (turn the switch on, or tap
+**Turn it back on** on the screen the app shows). Your agents keep working.
+
+## Notifications
+
+A notification is time-sensitive and goes through Apple's push service. Tapping
+it opens that agent. A factory question has no Approve or Decline on the
+notification: tap it to open the card and pick an option, or say the option.
+
+**Mute a space.** ⋯ ▸ **Spaces**, then swipe a space right (or long-press it, or
+open it and tap **Mute notifications**) and choose **For 1 hour**, **Until
+tomorrow morning** (08:00 on your phone's clock) or **Until I turn them back
+on**. Sheepdog then sends no alert and says nothing about that space, but
+nothing is hidden: its agents and their questions still show (a question in a
+muted space is marked and answered by tap), and the voice still answers when you
+ask. A muted space shows a crossed bell.
+
+Apple delivers a notification only when it is sent with the push key of the
+team that publishes the app, so there are three ways to set this up
+(`push.mode` in [config.md](config.md#push)):
+
+1. **The shared relay (the default, nothing to set up).** Your computer sends
+   each notification through Sheepdog's push relay, which holds the App Store
+   app's key. The content is end-to-end encrypted: your computer gives the
+   phone its own key when the phone registers, and encrypts every notification
+   with it. The relay sees your phone's push token, when a notification is
+   sent, its size and its kind (approval, blocked, done), never the agent, the
+   text or the options ([privacy.md](privacy.md#phone-notifications)).
+2. **Your own key, with an app you build yourself.** Build the app under your
+   own Apple team, create an APNs key and put it in `[push.apns]`. Your
+   computer then talks to Apple directly, with no relay. With all four
+   `[push.apns]` values set and `push.mode` unset, this is what it uses.
+3. **Your own relay.** Deploy `relay/` to your own Cloudflare account with your
+   own Apple key and point `push.relay.url` at it
+   ([relay/README.md](../relay/README.md)). This keeps a self-built app's key
+   off your computer, or serves several computers from one key.
+
+`sheepdog doctor`'s `push` line shows the mode and whether the relay answers.
+`push.mode = "off"` turns notifications off. Without them the app still works
+while it is open and connected, with the Live Activity and the earbud remote,
+but nothing arrives while it is closed.
+
+## iPad
+
+On an iPad with iPadOS 26 or later you install and pair the same way
+([phone.md](phone.md#pair)).
+
+<p align="center">
+  <img src="../assets/docs/conversation-ipad.webp" alt="The conversation on an iPad, with the computer and its agents in a sidebar" width="720">
+</p>
+
+In Slide Over or a narrow split, the iPad app looks exactly like the iPhone app.
+Everything else here is for a wider window.
+
+### Sidebar and detail
+
+- **Sidebar:** Conversation, All agents (with how many are waiting), active
+  factory projects, then your agents under their spaces. On the computer the
+  voice is on, tap a space's name to open its page in Spaces. A waiting agent
+  shows a hand and "waiting"; the others show how long they have been in their
+  state. Tapping a factory project opens it directly, even on another computer,
+  without moving the voice.
+- **Detail:** what you picked in the sidebar.
+  - An agent's window: its terminal, its question above the keys, the keys and
+    a box to send it a prompt.
+  - A factory project: its coordinator's terminal with the Board beside it, or
+    in a narrow window the Board one tap away. The Board shows the task graph
+    under its tasks, or beside them when there is room. In the graph, choose
+    **Not done**, **Working** or **All**, tap a task to follow its lines, tap it
+    again to open its details, and tap the arrows in the corner to see the graph
+    over the whole screen.
+  - The Conversation, in a centred column.
+  - **All agents:** every factory project and agent as a card in two columns
+    (with **Stopped** and a folded **Done** for finished projects), the filters
+    All, Waiting and Working, and **Expand all**. Expanded cards also list up to
+    three earlier messages.
+- **Portrait:** the sidebar hides. Tap the sidebar button to slide it over.
+
+### The voice capsule
+
+The capsule floats at the bottom centre of the detail, as on the iPhone, and
+moves aside when the sidebar shows. The keyboard button turns it into a text
+field.
+
+Beside an agent's terminal, or a page such as a task or a shell, the capsule
+waits at the foot of the sidebar instead, so nothing covers the terminal's keys.
+It has no keyboard button there, because the keyboard is the terminal's. The
+orb, mute and the name's menu (New conversation, Stop, End voice session) work
+as anywhere else. Hide the sidebar for a clean view without it.
+
+### Two agents side by side
+
+Tap the split button in an agent's header and pick another agent, or drag an
+agent from the sidebar onto the window. In portrait the two stack.
+
+- Each has its own question, keys and prompt box; the one you used last has a
+  dark line on top.
+- Drag the line between them to share the room; ✕ closes one.
+- A new agent opens beside the one you are looking at.
+
+### Several windows
+
+An agent's ⋯ ▸ **Open in New Window** gives it a window of its own, for Split
+View or Stage Manager. There is still one voice session: the first window holds
+the audio. Another window's capsule says "In another window", and **Use here**
+moves the session to it.
+
+### Keyboard shortcuts
+
+| Keys | Does |
+|---|---|
+| ⌘N | New agent |
+| ⌘1 to ⌘9 | Jump to the agents in sidebar order |
+| ⌘K | Switch the voice to the next computer |
+| ⌘⇧M | Mute or unmute |
+| ⌘↩ | Start the agent in New agent |
+
+Hold ⌘ to see the list.
+
+A mouse or a Magic Keyboard's trackpad also works in
+[Show screen](#touch-and-trackpad), as on a Mac.
+
+## Show screen
+
+The everyday page is [show-screen.md](show-screen.md). These are the details.
+
+### Picture modes
+
+- **High Performance** when it can: a sharp picture and a screen sized to
+  your phone. It needs an Apple silicon Mac with macOS 14 or later, and a direct
+  path from the phone to the Mac that lets UDP 5900 to 5902 through. Home
+  Wi-Fi works. Over Tailscale it works when Tailscale connects directly, not
+  through a relay ([remote-access.md](remote-access.md#show-screen-away-from-home)).
+- **Standard** otherwise, by itself: when the Mac or the path can't do High
+  Performance, the app shows the Mac's own screen instead, over the same
+  connection as the sign-in, so it needs only TCP 5900. It is slower and softer,
+  with no Mac sound. You see the Mac's own display (its main display only, when
+  it has several) with black bands around it; zoom with two fingers. **In
+  Standard, people at the Mac can see what you do, and you see whatever is on
+  the Mac's display.** Once a visit is in Standard it stays there; leave and
+  show the screen again to try High Performance. Behind a proxy set in iOS
+  Settings, the screen comes in Standard through the proxy, still encrypted.
+  Standard is tried on Apple silicon Macs with macOS 14 or later; on an Intel
+  Mac or an older macOS it is untried.
+
+A Linux computer has no Show screen.
+
+### The screen button
+
+The button appears once the app has found the Mac's Screen Sharing. The app
+looks for it by itself when a computer's page opens and when a computer
+connects over your local network: it checks port 5900 at the address it
+reached the computer on, in the background and at most once a minute, and
+reads only the version the Mac announces. A Mac reached only over Tailscale
+is checked from its page. A Mac with Screen Sharing off shows no button and no
+message. A Mac that is asleep or away keeps its button, so you can tap it and
+see why it does not answer. The demo has no Show screen, and neither does an
+agent on a machine added to herdr-core or an agent in its own iPad window.
+
+### Signing in
+
+The first tap explains what the Mac needs. Then you enter the Mac account's name
+and password, the ones you sign in to the Mac with.
+
+- **Remember on this iPhone** (on an iPad, **Remember on this iPad**) is on by default. The password is saved only in
+  this device's Keychain, never synced, and opened with Face ID or your
+  passcode on every connection. The account name is shown only after Face ID
+  too. **Forget password** on the computer's Screen sign-in page deletes it,
+  and so does removing the computer from the app.
+- With **Remember** off, or on a device with no passcode (Remember is then
+  dimmed), the password stays in memory for one session and the app asks again
+  next time.
+- The password is saved once the Mac accepts it. If the Keychain cannot save it,
+  the session's details say so, and the app asks for it next time.
+- The password goes only to your Mac, encrypted, to sign in. The app requires
+  Apple's secure sign-in, which also proves the Mac is the one you meant. A Mac
+  that offers no such sign-in is refused, with no "connect anyway".
+
+If someone else is signed in at the Mac, the app signs you in as yourself. It
+does not ask to share their screen.
+
+### The toolbar
+
+The Mac's screen takes over the phone's screen. A toolbar over it has **Done**,
+a badge that names the input (**Touch** or **Trackpad**, and **Standard** in
+Standard mode), a keyboard button and
+**More**. It hides after 4 seconds; tap the thin handle or swipe down to bring
+it back. With VoiceOver on, it stays.
+
+Tap the badge to switch between **Touch** and **Trackpad**, to turn **Fill
+screen** on or off, or to show or hide the session details (High Performance or
+Standard, the codec, the size and the encryption, and in Standard what it means; they also show for a few seconds when a
+session starts). Each Mac starts in Touch with Fill screen off: the Mac's screen
+keeps clear of the camera and the home indicator, with black bands around it.
+With Fill screen on, the Mac's screen is resized to the whole screen (in High
+Performance; Standard never resizes the Mac), under the camera too; the toolbar stays where you can reach it. The app remembers both
+choices for each Mac, on this device only, and forgets them when you remove the
+computer. After a switch, a short note says what the gestures do (VoiceOver
+reads it instead).
+
+In High Performance the Mac's screen is resized to the shape of your phone, so
+text is readable without zooming; Standard shows the Mac's display as it is, and
+Fill screen and rotating change only how it fits. On iPhone the session turns with the phone (portrait or either
+landscape, not upside down; the rest of the app stays portrait, and leaving the
+session returns to it). In High Performance, rotating the phone or changing the window size asks the
+Mac for a new size once, after the window has stopped moving. The keyboard never
+resizes the screen: the picture moves up so the text cursor stays visible.
+
+### Touch and trackpad
+
+In Touch mode taps land where your finger is, as on a touch screen. In Trackpad
+mode the screen is a trackpad: the Mac's own cursor marks the pointer, and a
+white ring shows around it while you move it and while the Mac hides its cursor
+(when you type, for example); it fades out 1.5 seconds after you stop. With the
+keyboard up the pointer stays above the Mac keys. While zoomed in, a two-finger
+double tap goes back to fit, but the first tap has already right-clicked on the
+Mac; press Esc or click to close the menu.
+
+On an iPad, a mouse or the trackpad of a Magic Keyboard works as on a Mac, in
+both modes: the Mac's pointer goes where you point, the buttons click and
+right-click, two fingers or the wheel scroll, and a trackpad pinch zooms the
+view. The iPad's own pointer hides over the Mac's picture and shows over the
+edges and the toolbar.
+
+### Keys on the Mac
+
+A row of Mac keys sits above the iPhone keyboard: Esc, Tab, the arrows, and
+Control, Option, Shift and Command. A modifier key latches: tap once for the
+next key only, again to lock it, again to release. **More** has shortcuts
+(Mission Control, switching apps, Spotlight, a screenshot of a selection, copy,
+paste) and the fn key: fn with the arrows gives Home, End, Page Up and Page
+Down. A hardware keyboard types too.
+
+If the Mac's screen is locked, type its password with the keyboard (the Mac's
+lock screen has its password field ready). Keys go through the keyboard you
+use, and a third-party keyboard with Full Access can see them, so type passwords
+on the iPhone's own keyboard. The app can't always tell that the Mac is locked
+(in High Performance it usually can't); when it can, a notice says so and the
+keyboard switches to secure entry: iOS offers only its own keyboard, with no
+dictation and no suggestions.
+
+### Leaving a session
+
+When you leave the app, the session pauses (one still connecting, once it
+connects). Back within 60 seconds, it carries on. After that, or if the
+connection dropped meanwhile, it reconnects once, behind Face ID. Changing the
+iPhone's clock does not change how long you were away. If the network drops
+during a session, the app retries once, quietly, without asking for Face ID
+again.
+
+### Mac sound
+
+To hear the Mac, turn on **Mac sound** in **More**. Mac sound needs High
+Performance; in Standard the item says so.
+It is off each time you connect, and stays on when the app reconnects by itself after a short drop. It
+plays only while the voice is off: when you tap the orb, Mac sound stops so the
+voice can hear you, and it comes back by itself when you end the voice. It plays
+even with the silent switch on, so mind where you turn it on, and it stops when
+you leave the app. If you hear nothing, check the Mac's volume, and end any
+call on this device: Mac sound cannot play during one.
+
+### Clipboard
+
+**More ▸ Clipboard, keys and shortcuts** has two rows for text.
+**Paste to Mac** (the system Paste button) replaces the Mac's clipboard with the
+text you copied on this device, then pastes it where the Mac's cursor is; iOS
+asks no "Allow Paste" question. **Copy from Mac** copies the text on the Mac's
+clipboard to this device only, not to your other devices: copy on the Mac first.
+It is slow when the Mac's clipboard holds a large picture, and says so when the
+Mac's clipboard has no text. Nothing moves between the two clipboards unless you
+tap one of these rows, with one exception: the Mac types only plain English
+letters as keys, so text you type beyond them (Chinese or Japanese from an input
+method, accented letters, emoji) is pasted, which replaces the Mac's clipboard.
+The word you are spelling stays on this device until you pick it. At the Mac's
+lock screen, or while the Mac has secure typing on (a password field, or a
+terminal's Secure Keyboard Entry), only plain letters go, and the app says when
+it left something out.
+
+### Other connection errors
+
+| The page says | Fix |
+|---|---|
+| This isn't a Mac's Screen Sharing | Show screen works for a Mac only. |
+| (the Mac) turned the connection away | Allow your account in the Mac's Screen Sharing options. |
+| (the Mac) didn't offer a safe sign-in, or This might not be (the Mac) | The password is not sent. Check you are on your own network. |
+| Sheepdog can't use the local network | iOS Settings, Privacy & Security, Local Network, turn on Sheepdog. |
+| Screen sharing stopped halfway | Wake the Mac and retry; if it repeats, restart Screen Sharing. |
+| (the Mac) ended screen sharing | **Connect again**. |

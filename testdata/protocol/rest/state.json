@@ -8,6 +8,7 @@
       "spoken": "auth",
       "spoken_was": "Codex",
       "spoken_changed_at": "2026-10-21T09:00:00Z",
+      "first_seen": "2026-10-21T09:00:00Z",
       "state": "blocked",
       "state_since": "2026-10-21T09:00:00Z",
       "last_block": {
@@ -26,6 +27,7 @@
       "spoken": "docs",
       "spoken_was": "Codex",
       "spoken_changed_at": "2026-10-21T09:00:00Z",
+      "first_seen": "2026-10-21T09:00:00Z",
       "state": "working",
       "state_since": "2026-10-21T09:00:00Z",
       "last_block": {
@@ -684,7 +686,7 @@
   },
   "brain": {
     "provider": "gemini",
-    "model": "gemini-3.5-flash"
+    "model": "gemini-helium"
   },
   "herdr": "mock",
   "version": "test",

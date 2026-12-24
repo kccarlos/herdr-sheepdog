@@ -184,7 +184,7 @@ type WindowResult struct {
 // WindowPrompt submits text to the tracked agent in paneID as the user's
 // own prompt (agent.prompt): its current task becomes the text, and the
 // orchestrator is told. herdr.ErrAgentBlocked comes back as is (the agent is at
-// a prompt; answer that first).
+// a prompt; answer that first), ErrMenuOnScreen when only its screen shows one.
 func (s *Supervisor) WindowPrompt(ctx context.Context, paneID, text string) (WindowResult, error) {
 	text = strings.TrimSpace(text)
 	if text == "" || len(text) > WindowMaxText {
@@ -202,11 +202,23 @@ func (s *Supervisor) WindowPrompt(ctx context.Context, paneID, text string) (Win
 	}
 	name := aliasOr(state.Say(row))
 	blocked := func(err error) error {
-		return fmt.Errorf("%s is waiting at a prompt; answer it first (%w)", name, err)
+		where := ""
+		if row.LastBlock != nil && row.LastBlock.Question == terminalQuestion {
+			where = " in its terminal"
+		}
+		return fmt.Errorf("%s is waiting at a prompt; answer it%s first (%w)", name, where, err)
 	}
 	if row.State == herdr.StateBlocked {
 		ps.Unlock()
 		return WindowResult{}, blocked(herdr.ErrAgentBlocked)
+	}
+	if _, _, err := s.openMenu(ctx, row); err != nil {
+		ps.Unlock()
+		s.log.Log(logSource, "supervisor.window_prompt_refused", paneID, map[string]any{"agent": aliasOr(row.Alias), "state": string(row.State), "reason": err.Error()})
+		if errors.Is(err, ErrNoInputLine) {
+			return WindowResult{Spoken: noInputLine(name)}, err
+		}
+		return WindowResult{Spoken: name + " is waiting at a prompt, so nothing was typed. Answer it in its terminal, then send again."}, err
 	}
 	if err := s.checkTypedInput(ctx, paneID); err != nil {
 		ps.Unlock()
@@ -331,6 +343,9 @@ func (s *Supervisor) WindowKeys(ctx context.Context, paneID string, keys []strin
 // a plain key, and the transition off blocked closes the question
 // (transitions.go).
 func (s *Supervisor) windowAnswer(paneID string, keys []string) (string, int, bool) {
+	if len(keys) == 1 && keys[0] == "enter" {
+		return "", 0, false
+	}
 	p, has := s.store.Pending()
 	if !has || p.Kind != state.PendingAnswerPrompt || p.PaneID != paneID {
 		has = false
@@ -348,8 +363,8 @@ func (s *Supervisor) windowAnswer(paneID string, keys []string) (string, int, bo
 		if o.Meta {
 			continue
 		}
-		if slices.Equal(o.Keys, keys) || (len(keys) == 1 && keys[0] == strconv.Itoa(i+1)) {
-			return p.ID, i + 1, true
+		if slices.Equal(o.Keys, keys) || (len(keys) == 1 && keys[0] == strconv.Itoa(p.Num(i))) {
+			return p.ID, p.Num(i), true
 		}
 	}
 	return "", 0, false
@@ -392,7 +407,7 @@ func (s *Supervisor) checkTypedInput(ctx context.Context, paneID string) error {
 		return nil
 	}
 	clean := reANSI.ReplaceAllString(read.Text, "")
-	if _, menu := herdr.ParsePrompt(clean); menu {
+	if _, menu := herdr.OpenMenu(clean); menu {
 		return nil
 	}
 	typed, known := herdr.TypedInput(read.Text)

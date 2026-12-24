@@ -2,14 +2,20 @@ package web
 
 import (
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/subtle"
+	"encoding/hex"
 	"errors"
 	"math/big"
 	"net"
 	"net/http"
+	"os"
+	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/pair"
@@ -32,6 +38,21 @@ type enrollCodes struct {
 	expires time.Time
 	old     map[string]string // code -> code_used | code_expired
 	order   []string
+	paired  atomic.Pointer[PairedBy]
+}
+
+// PairedBy is the code used last (code_id of GET /api/pair) and the device
+// that used it: new, or one that scanned again.
+type PairedBy struct {
+	Code   string `json:"code_id"`
+	Device string `json:"device_id"`
+	Name   string `json:"name"`
+}
+
+// codeID names a code without being one.
+func codeID(code string) string {
+	sum := sha256.Sum256([]byte(code))
+	return hex.EncodeToString(sum[:8])
 }
 
 // current returns the valid code, making a new one when there is none or
@@ -96,6 +117,37 @@ func (e *enrollCodes) issueShort(now time.Time) (string, time.Time, error) {
 	return e.cur[:4] + "-" + e.cur[4:], e.expires, nil
 }
 
+// localCodeFile is in the data directory, which only this user can write. The
+// daemon hands out no code over HTTP without a device session, so that neither
+// a web page, another local user nor an agent's single request gets one.
+const localCodeFile = "browser-code"
+
+// NewLocalBrowserCode makes the code `sheepdog pair` shows for a browser on
+// this computer, with phone access on or off: like issueShort's, once and for
+// BrowserCodeLifetime.
+func NewLocalBrowserCode(dataDir string, now time.Time) (string, error) {
+	code, exp, err := new(enrollCodes).issueShort(now)
+	if err != nil {
+		return "", err
+	}
+	path := filepath.Join(dataDir, localCodeFile)
+	_ = os.Remove(path) // an older one, whatever its mode
+	return code, os.WriteFile(path, []byte(normalizeShortCode(code)+" "+strconv.FormatInt(exp.Unix(), 10)), 0o600)
+}
+
+// burnLocalCode uses the code of NewLocalBrowserCode; removing its file is
+// what makes it work once.
+func (s *Server) burnLocalCode(code string, now time.Time) bool {
+	path := filepath.Join(s.deps.DataDir, localCodeFile)
+	b, err := os.ReadFile(path)
+	want, until, _ := strings.Cut(string(b), " ")
+	if s.deps.DataDir == "" || err != nil || want == "" || subtle.ConstantTimeCompare([]byte(code), []byte(want)) != 1 {
+		return false
+	}
+	exp, _ := strconv.ParseInt(until, 10, 64)
+	return os.Remove(path) == nil && now.Unix() <= exp
+}
+
 func normalizeShortCode(s string) string {
 	return strings.NewReplacer(" ", "", "\t", "", "-", "").Replace(strings.ToUpper(s))
 }
@@ -136,9 +188,16 @@ func (e *enrollCodes) tryBurn(code string, now time.Time) (string, bool) {
 // none.
 type PairResponse struct {
 	Link      string         `json:"link,omitempty"`
+	CodeID    string         `json:"code_id,omitempty"` // see PairedBy
 	Expires   *time.Time     `json:"expires,omitempty"`
 	Addresses []pair.Address `json:"addresses"`
-	Error     string         `json:"error,omitempty"`
+	// Opens is the host:port a camera opens in the browser, Trusted that it
+	// does so without a certificate warning, and Via what ?via= can be
+	// here, the one to use without a choice first.
+	Opens   string   `json:"opens,omitempty"`
+	Trusted bool     `json:"trusted,omitempty"`
+	Via     []string `json:"via,omitempty"`
+	Error   string   `json:"error,omitempty"`
 	// PhoneAccessOff: the daemon listens on loopback only; POST
 	// /api/setup/phone turns phone access on (the herdr-app panel offers it).
 	PhoneAccessOff bool `json:"phone_access_off,omitempty"`
@@ -167,8 +226,10 @@ func (s *Server) pairAddresses(addr string) ([]pair.Address, error) {
 	return pair.Merge(addrs, extra), nil
 }
 
-// pairing is the pairing response; fresh makes a new code.
-func (s *Server) pairing(fresh bool) PairResponse {
+// pairing is the pairing response; fresh makes a new code. via (lan or
+// tailscale) picks the address a browser opens; it changes neither the code
+// nor the addresses the app reads.
+func (s *Server) pairing(fresh bool, via string) PairResponse {
 	resp := PairResponse{Addresses: []pair.Address{}}
 	addrs, err := s.pairAddresses(s.Addr())
 	if err != nil {
@@ -176,6 +237,32 @@ func (s *Server) pairing(fresh bool) PairResponse {
 		return resp
 	}
 	resp.Addresses = addrs
+	// The first way is the one used without a choice: the Wi-Fi, since with iOS's
+	// Connectivity Assist on Safari shows a blank page, not the certificate warning, for our
+	// own certificate at a Tailscale address; or Tailscale, once it has a real certificate.
+	name, ways := s.tailscaleHost(port(s.Addr())), []string{pair.KindLAN, pair.KindTailscale}
+	if name != "" {
+		slices.Reverse(ways)
+	}
+	for _, v := range ways {
+		if pair.Front(addrs, v) != "" {
+			resp.Via = append(resp.Via, v)
+		}
+	}
+	if via == "" && len(resp.Via) > 0 {
+		via = resp.Via[0]
+	}
+	front := pair.Front(addrs, via)
+	if via != "" && front == "" {
+		resp.Error = "this computer has no such address: join the Wi-Fi, or start Tailscale, then try again"
+		return resp
+	}
+	if name != "" && via != pair.KindLAN {
+		front, resp.Trusted = name, true
+	}
+	if front == "" {
+		front = pair.HostPort(addrs[0].URL)
+	}
 	if s.deps.Computer.ID == "" {
 		resp.Error = errNoComputerID.Error()
 		return resp
@@ -190,8 +277,9 @@ func (s *Server) pairing(fresh bool) PairResponse {
 	}
 	resp.Link = pair.Link(pair.LinkInfo{
 		DaemonID: s.deps.Computer.ID, Name: s.deps.Computer.Name, Pin: s.deps.TLS.Pin(),
-		Code: code, Addresses: addrs, Host: s.tailscaleHost(port(s.Addr())),
+		Code: code, Addresses: addrs, Host: front,
 	})
+	resp.Opens, resp.CodeID = front, codeID(code)
 	e := exp.UTC()
 	resp.Expires = &e
 	return resp
@@ -214,15 +302,30 @@ func freshCodeAsked(r *http.Request) bool {
 	return false
 }
 
+// pairingFor is the pairing response r asks for (?new=1, ?via=), or a 400.
+func (s *Server) pairingFor(w http.ResponseWriter, r *http.Request) (PairResponse, bool) {
+	via := r.URL.Query().Get("via")
+	if via != "" && via != pair.KindLAN && via != pair.KindTailscale {
+		writeError(w, http.StatusBadRequest, "via must be lan or tailscale")
+		return PairResponse{}, false
+	}
+	return s.pairing(freshCodeAsked(r), via), true
+}
+
 // handlePair answers the current pairing code (?new=1 makes a new one).
 func (s *Server) handlePair(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, s.pairing(freshCodeAsked(r)))
+	if p, ok := s.pairingFor(w, r); ok {
+		writeJSON(w, http.StatusOK, p)
+	}
 }
 
 // pairQRLink returns the current pairing link for a QR renderer, or
 // writes the same conflict /api/pair would answer when there is none.
 func (s *Server) pairQRLink(w http.ResponseWriter, r *http.Request) (string, bool) {
-	p := s.pairing(freshCodeAsked(r))
+	p, ok := s.pairingFor(w, r)
+	if !ok {
+		return "", false
+	}
 	if p.Link == "" {
 		writeError(w, http.StatusConflict, p.Error)
 		return "", false
@@ -301,6 +404,9 @@ func (s *Server) handleBrowserCode(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) burnEnrollCode(kind, code string, allowShort bool, now time.Time) string {
 	if allowShort && kind == DeviceBrowser {
+		if s.burnLocalCode(normalizeShortCode(code), now) {
+			return ""
+		}
 		if reason, known := s.browserEnroll.tryBurn(normalizeShortCode(code), now); known {
 			return reason
 		}
@@ -317,8 +423,8 @@ func (s *Server) handleEnroll(w http.ResponseWriter, r *http.Request) {
 		src = s.rateLimitSource(r)
 	}
 	now := s.deps.Now()
-	if s.limits.isBlocked("enroll", src, now) {
-		writeRateLimited(w)
+	if wait := s.limits.blockedFor("enroll", src, now); wait > 0 {
+		writeRateLimited(w, wait)
 		return
 	}
 	var req EnrollRequest
@@ -364,7 +470,7 @@ func (s *Server) handleEnroll(w http.ResponseWriter, r *http.Request) {
 			blocked := s.limits.fail("enroll", src, badCodesPerMinute, now)
 			s.log.Log(logSource, "web.pair.code_refused", "", map[string]any{"reason": reason, "remote": r.RemoteAddr})
 			if !remote && blocked {
-				writeRateLimited(w)
+				writeRateLimited(w, limitBlock)
 				return
 			}
 			writeJSON(w, http.StatusGone, map[string]string{"error": "This code was already used or has expired. Show a new code on your computer and scan it.", "reason": reason})
@@ -385,6 +491,9 @@ func (s *Server) handleEnroll(w http.ResponseWriter, r *http.Request) {
 	}
 	s.log.Log(logSource, "web.device.enroll", "", map[string]any{"device_id": d.ID, "kind": d.Kind, "name": d.Name, "hardware": d.Hardware, "remote_kind": s.requestKind(r)})
 	s.devicePaired(d)
+	if req.Code != "" { // a Mac needs none
+		s.enroll.paired.Store(&PairedBy{Code: codeID(req.Code), Device: d.ID, Name: d.Name})
+	}
 	writeJSON(w, http.StatusOK, EnrollResponse{DeviceID: d.ID, DaemonID: s.deps.Computer.ID, Name: d.Name})
 }
 
@@ -420,7 +529,7 @@ func (s *Server) handleDevices(w http.ResponseWriter, _ *http.Request) {
 	if list == nil {
 		list = []Device{}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"devices": list})
+	writeJSON(w, http.StatusOK, map[string]any{"devices": list, "paired": s.enroll.paired.Load()})
 }
 
 // handleDeviceRename is PATCH /api/devices/{id} {"name"}.
@@ -486,6 +595,7 @@ func (s *Server) handleResetPairing(w http.ResponseWriter, _ *http.Request) {
 	}
 	_, _, _, _ = s.enroll.current(s.deps.Now(), true)
 	s.browserEnroll.expire()
+	_ = os.Remove(filepath.Join(s.deps.DataDir, localCodeFile))
 	s.log.Log(logSource, "web.device.reset_pairing", "", map[string]any{"count": len(done)})
 	s.log.Log(logSource, "web.tls.rotate", "", map[string]any{"old_pin": old, "new_pin": s.deps.TLS.Pin(), "phase": "reset"})
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "count": len(done)})

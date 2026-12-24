@@ -49,7 +49,7 @@ test("a daemon that does not name its holder is taken as a holder on this Mac", 
   assert.equal(c.useHere, false);
 });
 
-test("no daemon, a setup problem or no voice: every button is off, and the voice off says why", () => {
+test("no daemon, a setup problem or no voice: every button is off, and with the voice off there are none", () => {
   const off = { talk: false, mute: false, stop: false, ptt: false };
   for (const phase of ["loading", "down", "setup"]) {
     const c = voiceControls({ phase, voice: voice({ client_connected: true, client: mac }), view: { holder: { here: true }, elsewhere: false } });
@@ -57,7 +57,8 @@ test("no daemon, a setup problem or no voice: every button is off, and the voice
   }
   const none = controls(voice({ mode: "off" }));
   assert.deepEqual(enabled(none), Object.values(off));
-  assert.match(none.hint, /voice is off/);
+  assert.deepEqual([none.gone, none.addVoice, none.hint], [true, false, ""]);
+  assert.equal(controls(voice({ mode: "off", no_voice: true })).addVoice, true);
 });
 
 test("Sheepdog.app not installed: no voice on this Mac, with the brew command", () => {
@@ -287,7 +288,7 @@ test("off the Mac there is no Sheepdog.app to miss and nothing for Talk or Use h
   assert.deepEqual(enabled(c), [false, false, false, false]);
   assert.equal(c.install, null);
   assert.equal(c.useHereEnabled, false);
-  assert.equal(c.hint, "Open Sheepdog on your phone to talk.");
+  assert.equal(c.hint, "Open Sheepdog on your phone to talk, or run sheepdog open for the voice page in a browser here.");
   const phoneHolds = voiceControls({ phase: "ok", voice: voice({ client_connected: true, client: phone }), view: { holder: { here: false }, elsewhere: true }, installed: false, platform: "linux" });
   assert.equal(phoneHolds.useHereEnabled, false);
   assert.equal(phoneHolds.install, null);

@@ -2,9 +2,12 @@ package supervisor
 
 import (
 	"context"
+	"slices"
 	"strings"
+	"time"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/brain"
+	"github.com/kccarlos/herdr-sheepdog/internal/factory"
 	"github.com/kccarlos/herdr-sheepdog/internal/herdr"
 	"github.com/kccarlos/herdr-sheepdog/internal/state"
 	"github.com/kccarlos/herdr-sheepdog/internal/voice"
@@ -16,6 +19,10 @@ import (
 // model call on `blocked`, so callers that must not stall run it in a
 // goroutine per transition.
 func (s *Supervisor) HandleTransition(ctx context.Context, t herdr.Transition) {
+	if t.Computer != "" {
+		s.computerTransition(ctx, t)
+		return
+	}
 	prev, hadPrev := s.store.Get(t.PaneID)
 	labels := t.Labels
 	if len(labels) == 0 {
@@ -62,12 +69,28 @@ func (s *Supervisor) HandleTransition(ctx context.Context, t herdr.Transition) {
 			break
 		}
 	}
-	row, _, err := s.store.ApplyWithProjectName(t, s.coordinatorName(labels))
+	from := t.From
+	if from == "" {
+		from = prev.State
+	}
+	pureRename := t.Renamed && !t.Closed && (t.From == "" || t.From == t.To)
+	projectName := s.coordinatorName(labels)
+	s.mu.Lock()
+	row, _, err := s.store.ApplyWithProjectName(t, projectName)
 	if err != nil {
 		s.log.Log(logSource, "supervisor.state_error", t.PaneID, map[string]any{"error": err.Error()})
 	}
+	// The instruction ends under the same lock as the state changes: once the
+	// row reads idle, followStart or the user may send the next one, which this
+	// move must not end. ended is the row with the task that did. Done -> idle
+	// is the same finish seen again (the user looked) and ends nothing.
+	ended := row
+	seenAgain := from == herdr.StateDone && prev.State == herdr.StateDone
+	if !t.Closed && !t.Released && !pureRename && !seenAgain && (t.To == herdr.StateIdle || t.To == herdr.StateDone) {
+		s.dropPendingFor(t.PaneID, "finished", state.PendingSendInstruction)
+		s.finishTaskLocked(t.PaneID)
+	}
 	// Apply drops the pane's question when it leaves blocked or closes.
-	s.mu.Lock()
 	if previousQuestion != "" {
 		if _, ok := s.store.Question(previousQuestion); !ok {
 			s.attMu.Lock()
@@ -78,7 +101,6 @@ func (s *Supervisor) HandleTransition(ctx context.Context, t herdr.Transition) {
 	s.syncToldLocked() // displaced.go
 	s.mu.Unlock()
 	var roots workerlog.ProcessRoots
-	pureRename := t.Renamed && !t.Closed && (t.From == "" || t.From == t.To)
 	if !t.Closed && !t.Released && t.To != herdr.StateUnknown {
 		if !pureRename || row.SessionValue == "" {
 			roots = s.paneRoots(ctx, row)
@@ -95,7 +117,7 @@ func (s *Supervisor) HandleTransition(ctx context.Context, t herdr.Transition) {
 	if !t.Closed && !t.Released {
 		s.attentionAfterTransition(ctx, row)
 	}
-	if t.Renamed && !t.Closed && (t.From == "" || t.From == t.To) {
+	if pureRename {
 		// A name-only update (herdr's own rename, found by the
 		// snapshot diff): the row has the new name and the voice gets
 		// the names line; it is not a state change, so nothing is
@@ -108,11 +130,11 @@ func (s *Supervisor) HandleTransition(ctx context.Context, t herdr.Transition) {
 		return
 	}
 
-	from := t.From
-	if from == "" {
-		from = prev.State
-	}
-	wasBusy := from == herdr.StateWorking || from == herdr.StateBlocked
+	s.mu.Lock()
+	left, leftPrompt := s.leftPrompt[t.PaneID]
+	delete(s.leftPrompt, t.PaneID)
+	s.mu.Unlock()
+	wasBusy := from == herdr.StateWorking || from == herdr.StateBlocked || leftPrompt && s.cfg.Now().Sub(left) <= exitAfterPrompt
 	if s.brain != nil {
 		alias := row.Alias
 		if alias == "" {
@@ -160,10 +182,21 @@ func (s *Supervisor) HandleTransition(ctx context.Context, t herdr.Transition) {
 		}
 		s.onBlocked(ctx, row)
 	case herdr.StateUnknown:
+		runs := from != herdr.StateWorking && s.stillRuns(ctx, t.PaneID)
 		s.mu.Lock()
-		s.dropPendingFor(t.PaneID, "agent_exited")
+		if runs {
+			if from == herdr.StateBlocked {
+				s.leftPrompt[t.PaneID] = s.cfg.Now()
+			}
+			s.dropPendingFor(t.PaneID, "prompt_gone", state.PendingAnswerPrompt)
+		} else {
+			s.dropPendingFor(t.PaneID, "agent_exited")
+		}
 		s.forgetPrompt(t.PaneID)
 		s.mu.Unlock()
+		if runs {
+			return // OpenCode's box closed; an exit is said if the release follows
+		}
 		s.cfg.WorkerLog.Forget(t.PaneID)
 		s.journal.clearMissing(t.PaneID)
 		if wasBusy {
@@ -187,11 +220,10 @@ func (s *Supervisor) HandleTransition(ctx context.Context, t herdr.Transition) {
 			s.dropPendingFor(t.PaneID, "prompt_gone", state.PendingAnswerPrompt)
 			s.forgetPrompt(t.PaneID)
 		}
-		s.dropPendingFor(t.PaneID, "finished", state.PendingSendInstruction)
 		s.mu.Unlock()
-		// Read before finishTask moves the task to last_task: was the
-		// agent running an instruction the user gave this run?
-		instructed := s.runningShepherdTask(row)
+		// Was the agent running an instruction the user gave this run?
+		instructed := s.runningShepherdTask(ended)
+		row.CurrentTask = ended.CurrentTask // for the journal
 		finish := from == herdr.StateWorking || s.finishedAfterApproval(prev, from)
 		var stopErr *workerlog.TurnError
 		if from != herdr.StateDone && from != "" {
@@ -201,7 +233,6 @@ func (s *Supervisor) HandleTransition(ctx context.Context, t herdr.Transition) {
 			// seen at rest has no news (its transcript is history).
 			stopErr = s.recordJournal(ctx, row, roots, string(t.To), finish)
 		}
-		s.finishTask(t.PaneID)
 		if r, ok := s.store.Get(t.PaneID); ok {
 			row = r
 		}
@@ -270,7 +301,7 @@ func (s *Supervisor) startedInstruction(paneID string, from herdr.State) (starte
 		return "", false
 	}
 	justSent = s.cfg.Now().Sub(p.CreatedAt) <= s.cfg.CancelWindow
-	if t := shortTask(withoutSignOff(p.PayloadText)); t != "" {
+	if t := shortTask(factory.GoalLine(withoutSignOff(p.PayloadText))); t != "" {
 		return t, justSent
 	}
 	return "the instruction", justSent
@@ -294,8 +325,8 @@ func (s *Supervisor) pushStarted(paneID, text string, justSent bool) {
 	s.pushTagged(paneID, text, voice.UrgencySilent, nil)
 }
 
-// finishTask moves the row's current task to last_task.
-func (s *Supervisor) finishTask(paneID string) {
+// finishTaskLocked moves the row's current task to last_task. Caller holds s.mu.
+func (s *Supervisor) finishTaskLocked(paneID string) {
 	_, err := s.store.Update(paneID, func(a *state.Agent) {
 		if a.CurrentTask != "" {
 			a.LastTask, a.CurrentTask = withoutSignOff(a.CurrentTask), ""
@@ -304,7 +335,7 @@ func (s *Supervisor) finishTask(paneID string) {
 	if err != nil {
 		s.log.Log(logSource, "supervisor.state_error", paneID, map[string]any{"error": err.Error()})
 	}
-	s.invalidateBriefing()
+	s.invalidateBriefingLocked()
 }
 
 // onDone reads the pane of a finished agent and hands "<alias> finished."
@@ -348,7 +379,7 @@ func (s *Supervisor) onDone(ctx context.Context, row state.Agent, instructed boo
 		return
 	}
 	if herdr.EndsInQuestion(read.Text) {
-		if prompt, ok := herdr.ParsePrompt(read.Text); ok && row.Kind != kindAgy && prompt.Command == "" {
+		if prompt, ok := herdr.ParsePrompt(read.Text); ok && row.Kind != kindAgy && prompt.Command == "" && !prompt.Unread {
 			s.announceFinishAsking(ctx, row, prompt, read.Text, alsoIdle, instructed, stopErr)
 			return
 		}
@@ -421,6 +452,19 @@ func (s *Supervisor) recordResult(paneID, spoken, stopReason string) {
 	s.invalidateBriefing()
 }
 
+// terminalQuestion is the question shown for a box herdr.BoxAsks sees.
+const terminalQuestion = "a question Sheepdog cannot answer"
+
+// exitAfterPrompt is how soon after a prompt an agent's release is still an
+// exit at that prompt: herdr can tell the state before it unlists the agent.
+const exitAfterPrompt = 10 * time.Second
+
+// stillRuns: the pane has its agent, or herdr cannot say. An unknown state is no exit.
+func (s *Supervisor) stillRuns(ctx context.Context, paneID string) bool {
+	agents, err := s.herdr.ListAgents(ctx)
+	return err != nil || slices.ContainsFunc(agents, func(a herdr.AgentInfo) bool { return a.PaneID == paneID })
+}
+
 // onBlocked reads the pane, parses the prompt, records the question
 // and — when the agent is really asking — creates the pending action and
 // announces it.
@@ -455,8 +499,12 @@ func (s *Supervisor) announceBlock(ctx context.Context, row state.Agent, screen 
 		// Blocked at something with no options to send: the user has to
 		// look. Nothing is pending, so nothing can be answered for them.
 		s.log.Log(logSource, "supervisor.blocked_no_question", row.PaneID, map[string]any{"alias": alias})
-		s.recordBlock(row.PaneID, "", true)
-		s.announce(ctx, announcement{row: row, kind: pushQuestion, event: brain.PromiseEventBlocked, sentence: alias + " is waiting at a prompt.", screen: screen})
+		sentence, question := alias+" is waiting at a prompt.", ""
+		if herdr.BoxAsks(screen) {
+			sentence, question = sentence+" Answer it in its terminal.", terminalQuestion
+		}
+		s.recordBlock(row.PaneID, question, question == "")
+		s.announce(ctx, announcement{row: row, kind: pushQuestion, event: brain.PromiseEventBlocked, sentence: sentence, screen: screen})
 		return
 	}
 	s.recordBlock(row.PaneID, s.cfg.Redactor.String(prompt.Phrase()), false)

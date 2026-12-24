@@ -35,6 +35,11 @@ type turn struct {
 	// (generateStep): provider, model and impl are that one's from then
 	// on, and there is no second failover in the turn.
 	failedOver bool
+	// standIn is set while a second model on the same key answers for the
+	// Gemini default (retryTarget); overload is the default's error when it
+	// was asked first: the turn's error if the second fails too.
+	standIn  bool
+	overload error
 	// retried is set once a step was retried on the same provider after
 	// a 499 CANCELLED (generateStep): once per turn.
 	retried bool
@@ -50,6 +55,10 @@ type turn struct {
 	tokOut   int
 	acted    []string        // spoken echoes of actions sent
 	actedOn  []string        // the panes those actions went to, each once
+	sentTo   []string        // aliases of the agents a send or stop is confirmed for (checkClaim)
+	sentAs   []string        // the same agents as the user hears them
+	touched  bool            // a send or stop was tried
+	spawned  bool            // an agent was started
 	prompted map[string]bool // pane + instruction already typed this turn (execTool)
 	// notVerified: the tool calls that timed out (Reply.NotVerified);
 	// consulted: the aliases the tools named (Reply.Agents).
@@ -184,6 +193,8 @@ func (b *Brain) run(ctx context.Context, t *turn) (Reply, error) {
 	b.mu.Unlock()
 	b.traceTurn(t)
 	b.routeAroundDown(t)
+	b.routeAroundOverload(t)
+	b.ownWords.Store(ownWords(t.provider, t.model))
 	if t.req.Facts != nil {
 		// Now, not when the turn was asked for: it may have queued
 		// behind another turn while the template line went out.
@@ -229,7 +240,6 @@ func (b *Brain) run(ctx context.Context, t *turn) (Reply, error) {
 	}
 
 	system, secs, state := b.systemPrompt()
-	base := b.turnConfig(t.req.Kind, t.req.Trigger)
 	corrected := false
 	for step := 1; step <= b.cfg.MaxSteps; step++ {
 		if err := ctx.Err(); err != nil {
@@ -259,7 +269,7 @@ func (b *Brain) run(ctx context.Context, t *turn) (Reply, error) {
 		// another tool round, is answer-only: the model must reply from
 		// what it has.
 		forced := step == b.cfg.MaxSteps || (step > 1 && t.soft.Sub(b.cfg.Now()) < b.cfg.StepReserve) || t.prior != nil
-		config := base // one config per step: the fake model keeps the pointer
+		config := b.turnConfig(t.req.Kind, t.req.Trigger, t.provider, t.model) // one config per step: the fake model keeps the pointer
 		if forced {
 			config.ToolConfig = &genai.ToolConfig{FunctionCallingConfig: &genai.FunctionCallingConfig{Mode: genai.FunctionCallingConfigModeNone}}
 			if t.prior == nil { // a recheck's note says what to do
@@ -343,6 +353,9 @@ func (b *Brain) run(ctx context.Context, t *turn) (Reply, error) {
 					continue
 				}
 				return b.fail(t, "bad_reply", perr)
+			}
+			if b.checkClaim(t, &reply) {
+				answer, raw = mustJSON(reply), nil // the next turn reads what was heard
 			}
 			b.ingest(t.reply(answer, raw), t.n)
 			reply.Turn, reply.Acted, reply.ActedOn = t.n, len(t.acted) > 0, t.actedOn
@@ -437,7 +450,9 @@ func (b *Brain) execCalls(ctx context.Context, t *turn, resp *genai.GenerateCont
 	for i, fc := range calls {
 		id := ids[i]
 		t0 := b.cfg.Now()
-		out, limit := b.runTool(ctx, t, fc)
+		cctx, unconfirmed := WithUnconfirmed(ctx)
+		out, limit := b.runTool(cctx, t, fc)
+		b.noteSend(t, fc.Name, out, !unconfirmed.Load())
 		dur := b.cfg.Now().Sub(t0).Milliseconds()
 		if limit > 0 {
 			b.log.Log(logSource, "brain.tool_timeout", "", map[string]any{"id": id, "name": fc.Name, "timeout_ms": limit.Milliseconds(), "agent": out.agent, "turn": t.n})
@@ -852,7 +867,7 @@ func reasonFor(err error) string {
 		return "timeout"
 	case errors.Is(err, context.Canceled):
 		return "cancelled"
-	case errors.Is(err, ErrAllKeysRateLimited):
+	case errors.Is(err, ErrRateLimited):
 		return "rate_limited"
 	case isTransportError(err):
 		return "transport"
@@ -865,10 +880,13 @@ func reasonFor(err error) string {
 // (read-only on event turns) and the thinking setting. The system
 // instruction is set per step (systemWith). The cache warm-up builds
 // its request from the same function, so its prefix is the turn's.
-func (b *Brain) turnConfig(kind Kind, trigger Trigger) genai.GenerateContentConfig {
+func (b *Brain) turnConfig(kind Kind, trigger Trigger, provider, model string) genai.GenerateContentConfig {
 	tools := b.tools
-	if kind.ReadOnly() {
+	switch {
+	case kind.ReadOnly():
 		tools = b.readTools
+	case !ownWords(provider, model):
+		tools = b.exact
 	}
 	return genai.GenerateContentConfig{Tools: tools, ThinkingConfig: turnThinking(trigger, b.cfg.ThinkingLevel)}
 }

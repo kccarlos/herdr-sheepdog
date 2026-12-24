@@ -7,7 +7,7 @@ import XCTest
 ///
 /// `TEST_RUNNER_SHEEPDOG_DEMO_SHOTS=<directory>` saves screenshots there
 /// (`TEST_RUNNER_SHEEPDOG_DEMO_SHOTS_SUFFIX` is added to each name).
-final class ShellDemoUITests: XCTestCase {
+final class ShellDemoUITests: UITestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
     }
@@ -136,6 +136,7 @@ final class ShellDemoUITests: XCTestCase {
         XCTAssertTrue(header.label.contains("Shell · shop"), header.label)
     }
 
+    /// Also: the demo's Settings lists only what the demo has, no models or notifications to show as "—".
     func testNoShellOfferedMeansNoEntryAndSettingsSaysWhy() throws {
         let app = launch(term: "noShell")
         // Check Settings while the demo is still the active screen. Opening
@@ -145,6 +146,10 @@ final class ShellDemoUITests: XCTestCase {
         let row = app.descendants(matching: .any).matching(identifier: "settings.shell").firstMatch
         tapMenuItem(app, menu: "toolbar.more", item: "toolbar.settings", until: row)
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'setup page'")).firstMatch.exists)
+        XCTAssertTrue(app.buttons["settings.leaveDemo"].exists)
+        XCTAssertTrue(app.buttons["settings.voice"].exists, "the section that has Notifications outside the demo is on screen")
+        XCTAssertFalse(app.buttons["settings.models"].exists)
+        XCTAssertFalse(app.buttons["settings.notifications"].exists)
         tapWhenTappable(app.buttons["settings.done"], "Done")
 
         tapVisible(app.buttons, "flock.agent.claude-auth.window")

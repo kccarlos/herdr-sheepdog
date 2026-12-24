@@ -29,6 +29,12 @@ const (
 	activityTick = 5 * time.Second
 	// activityStale is when a pushed banner dims as out of date.
 	activityStale = 30 * time.Minute
+	// activityEarly is how long before a limit of iOS the daemon acts: it
+	// sends an unchanged banner again before it goes stale, and ends one
+	// before ActivityLifetime.
+	activityEarly = 5 * time.Minute
+	// activityEndRetry spaces the tries of an end that fails.
+	activityEndRetry = time.Minute
 	// The cuts the app makes too (LiveActivityContent).
 	activityQuestionLimit = 90
 	activityNameLimit     = 32
@@ -38,10 +44,22 @@ const (
 type pushActivityRequest struct {
 	Token       string `json:"token"`
 	Environment string `json:"environment"`
+	// WaitingOnly: a banner the daemon started and no voice took over.
+	WaitingOnly bool `json:"waiting_only"`
 }
 
 // handlePushActivity stores the device's Live Activity push token.
 func (s *Server) handlePushActivity(w http.ResponseWriter, r *http.Request) {
+	s.storeActivity(w, r, func(dev string, req pushActivityRequest) error {
+		err := s.deps.Push.RegisterActivity(dev, req.Token, req.Environment, req.WaitingOnly)
+		if err == nil && !req.WaitingOnly { // that one shows what the start said
+			s.activityWatch.reset(dev)
+		}
+		return err
+	})
+}
+
+func (s *Server) storeActivity(w http.ResponseWriter, r *http.Request, store func(dev string, req pushActivityRequest) error) {
 	if s.deps.Push == nil {
 		writeError(w, http.StatusServiceUnavailable, "push not available")
 		return
@@ -55,7 +73,7 @@ func (s *Server) handlePushActivity(w http.ResponseWriter, r *http.Request) {
 	if dev == localDevice {
 		dev = ""
 	}
-	if err := s.deps.Push.RegisterActivity(dev, req.Token, req.Environment); err != nil {
+	if err := store(dev, req); err != nil {
 		if errors.Is(err, push.ErrNoDevice) {
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
@@ -63,7 +81,6 @@ func (s *Server) handlePushActivity(w http.ResponseWriter, r *http.Request) {
 		writePushError(w, err)
 		return
 	}
-	s.activityWatch.reset(dev)
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
@@ -83,9 +100,21 @@ type activityWatch struct {
 	mu    sync.Mutex
 	seen  map[string]time.Time
 	known map[string]push.ActivityState
-	// loud is how many waiting agents of unmuted spaces the device's banner
-	// last accounted for: a banner update is urgent only when it grows.
-	loud map[string]int
+	// waits is waitingPanes as each device's banner last showed them.
+	waits map[string]map[string]bool
+	// told and left are activityStartStep's.
+	told, left map[string]time.Time
+	// pushed is when a banner was last sent, endTried when its end was.
+	pushed, endTried map[string]time.Time
+}
+
+// init makes the maps; w.mu is held.
+func (w *activityWatch) init() {
+	if w.seen == nil {
+		w.seen, w.known, w.waits = map[string]time.Time{}, map[string]push.ActivityState{}, map[string]map[string]bool{}
+		w.told, w.left = map[string]time.Time{}, map[string]time.Time{}
+		w.pushed, w.endTried = map[string]time.Time{}, map[string]time.Time{}
+	}
 }
 
 func (w *activityWatch) reset(dev string) {
@@ -93,7 +122,8 @@ func (w *activityWatch) reset(dev string) {
 	defer w.mu.Unlock()
 	delete(w.seen, dev)
 	delete(w.known, dev)
-	delete(w.loud, dev)
+	delete(w.waits, dev)
+	delete(w.endTried, dev)
 }
 
 // watchActivities pushes Live Activity updates until ctx ends.
@@ -109,6 +139,7 @@ func (s *Server) watchActivities(ctx context.Context) {
 			return
 		case <-t.C:
 			s.activityStep(ctx)
+			s.activityStartStep(ctx)
 		}
 	}
 }
@@ -122,7 +153,7 @@ func (s *Server) activityStep(ctx context.Context) {
 	}
 	now := s.deps.Now()
 	snap := s.activityState()
-	loud := s.loudWaiting()
+	waits, loud := s.waitingPanes()
 	w := &s.activityWatch
 	for _, a := range acts {
 		if now.Sub(a.At) > push.ActivityLifetime {
@@ -131,13 +162,34 @@ func (s *Server) activityStep(ctx context.Context) {
 			continue
 		}
 		w.mu.Lock()
-		if w.seen == nil {
-			w.seen, w.known, w.loud = map[string]time.Time{}, map[string]push.ActivityState{}, map[string]int{}
-		}
+		w.init()
 		if s.deviceConnected(a.DeviceID) {
 			// The app updates the banner itself.
-			w.seen[a.DeviceID], w.known[a.DeviceID], w.loud[a.DeviceID] = now, snap, loud
+			w.seen[a.DeviceID], w.known[a.DeviceID], w.waits[a.DeviceID] = now, snap, waits
+			delete(w.pushed, a.DeviceID) // the app's own stale date is shorter
 			w.mu.Unlock()
+			continue
+		}
+		began := a.StartedAt
+		if began.IsZero() {
+			began = a.At
+		}
+		if a.WaitingOnly && (!loud || now.Sub(began) >= push.ActivityLifetime-activityEarly) {
+			// Nobody waits any more, or iOS would soon leave it on the
+			// Lock Screen without updates: the banner goes.
+			due := now.Sub(w.endTried[a.DeviceID]) >= activityEndRetry
+			if due {
+				w.endTried[a.DeviceID] = now
+			}
+			w.mu.Unlock()
+			if due {
+				pctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+				err := s.deps.Push.UpdateActivity(pctx, a.DeviceID, push.ActivityUpdate{State: snap, End: true, Dismissal: now, Urgent: true})
+				cancel()
+				if err == nil {
+					w.reset(a.DeviceID)
+				}
+			}
 			continue
 		}
 		seen, ok := w.seen[a.DeviceID]
@@ -145,48 +197,58 @@ func (s *Server) activityStep(ctx context.Context) {
 			seen = a.At
 		}
 		known, had := w.known[a.DeviceID]
-		if now.Sub(seen) < activityGrace || (had && reflect.DeepEqual(known, snap)) {
+		same := had && reflect.DeepEqual(known, snap)
+		if same {
+			w.waits[a.DeviceID] = waits // a space was muted or unmuted since
+		}
+		fresh := !a.WaitingOnly || now.Sub(w.pushed[a.DeviceID]) < activityStale-activityEarly
+		if now.Sub(seen) < activityGrace || (same && fresh) {
 			w.mu.Unlock()
 			continue
 		}
-		w.known[a.DeviceID] = snap
-		wasLoud := w.loud[a.DeviceID]
-		w.loud[a.DeviceID] = loud
+		w.known[a.DeviceID], w.pushed[a.DeviceID] = snap, now
+		was := w.waits[a.DeviceID]
+		w.waits[a.DeviceID] = waits
 		w.mu.Unlock()
-		// A new waiting agent alerts (priority 10) unless its space is muted:
-		// that update still goes, at priority 5, so the banner stays right
-		// without waking the phone.
-		u := push.ActivityUpdate{State: snap, Stale: now.Add(activityStale), Urgent: s.activityUrgent(snap, known, loud, wasLoud, had)}
+		// A new waiting agent and an answered one go at priority 10, unless
+		// the space is muted: that update goes at priority 5, which iOS may
+		// hold back for minutes, and does not wake the phone.
+		u := push.ActivityUpdate{State: snap, Stale: now.Add(activityStale), Urgent: activityUrgent(was, waits)}
 		pctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 		_ = s.deps.Push.UpdateActivity(pctx, a.DeviceID, u)
 		cancel()
 	}
 }
 
-// activityUrgent reports whether a banner update alerts. Without space mutes
-// it is the old rule (more agents waiting than the banner showed); with
-// them, only waiting agents of unmuted spaces count.
-func (s *Server) activityUrgent(snap, known push.ActivityState, loud, wasLoud int, had bool) bool {
-	if _, ok := s.attentionHost(); !ok {
-		return snap.Waiting > known.Waiting
-	}
-	if !had {
-		wasLoud = known.Waiting
-	}
-	return loud > wasLoud
-}
-
-// loudWaiting is how many agents are waiting at something in a space that is
-// not muted.
-func (s *Server) loudWaiting() int {
-	host, _ := s.attentionHost()
-	n := 0
-	for _, a := range s.deps.Store.List() {
-		if a.State == herdr.StateBlocked && (host == nil || !host.PaneMuted(a.PaneID)) {
-			n++
+// activityUrgent reports whether a banner that showed was must show now at
+// once: an agent began to wait, or one no longer does. Neither counts in a
+// muted space, and muting or unmuting one is neither.
+func activityUrgent(was, now map[string]bool) bool {
+	for id, loud := range now {
+		if _, shown := was[id]; loud && !shown {
+			return true
 		}
 	}
-	return n
+	for id, loud := range was {
+		if _, waits := now[id]; loud && !waits {
+			return true
+		}
+	}
+	return false
+}
+
+// waitingPanes is the pane of every agent waiting at something, true unless
+// its space is muted, and whether any is true.
+func (s *Server) waitingPanes() (panes map[string]bool, loud bool) {
+	host, _ := s.attentionHost()
+	panes = map[string]bool{}
+	for _, a := range s.deps.Store.List() {
+		if a.State == herdr.StateBlocked {
+			panes[a.PaneID] = host == nil || !host.PaneMuted(a.PaneID)
+			loud = loud || panes[a.PaneID]
+		}
+	}
+	return panes, loud
 }
 
 // deviceConnected reports whether the paired device holds a live

@@ -14,77 +14,14 @@ import (
 	"google.golang.org/genai"
 )
 
-// A 429 on one key moves to the next key without a retry on the same key;
-// when every key is rate limited the call fails with ErrAllKeysRateLimited
-// and brain.rate_limited is logged per key.
-func TestGenaiModelRotatesOn429(t *testing.T) {
-	var hits atomic.Int32
-	limited := map[string]bool{"k1": true, "k2": true}
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		hits.Add(1)
-		key := r.Header.Get("x-goog-api-key")
-		if !strings.Contains(r.URL.Path, "generateContent") {
-			http.Error(w, "bad path "+r.URL.Path, 404)
-			return
-		}
-		if limited[key] {
-			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(429)
-			_, _ = w.Write([]byte(`{"error":{"code":429,"message":"Resource has been exhausted","status":"RESOURCE_EXHAUSTED","details":[{"@type":"type.googleapis.com/google.rpc.RetryInfo","retryDelay":"7s"}]}}`))
-			return
-		}
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"candidates":[{"content":{"parts":[{"text":"{\"spoken\":\"hi\"}"}],"role":"model"}}],"usageMetadata":{"promptTokenCount":3,"candidatesTokenCount":2}}`))
-	}))
-	defer srv.Close()
-
-	log := &recLog{}
-	m, err := NewGenaiModel([]string{"k1", "k2", "k3"}, log)
-	if err != nil {
-		t.Fatal(err)
-	}
-	m.newClient = func(ctx context.Context, key string) (*genai.Client, error) {
-		return genai.NewClient(ctx, &genai.ClientConfig{APIKey: key, Backend: genai.BackendGeminiAPI, HTTPOptions: genai.HTTPOptions{BaseURL: srv.URL}})
-	}
-	resp, err := m.Generate(context.Background(), "test-model", []*genai.Content{{Role: genai.RoleUser, Parts: []*genai.Part{{Text: "x"}}}}, &genai.GenerateContentConfig{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := resp.Text(); got != `{"spoken":"hi"}` {
-		t.Errorf("text = %q", got)
-	}
-	if hits.Load() != 3 || m.KeyIndex() != 2 {
-		t.Errorf("hits = %d key = %d", hits.Load(), m.KeyIndex())
-	}
-	rl := log.ofType("brain.rate_limited")
-	if len(rl) != 2 || payload(rl[0])["key_index"] != 0 || payload(rl[1])["key_index"] != 1 || payload(rl[0])["retry_after_ms"] != int64(7000) {
-		t.Errorf("brain.rate_limited = %v", rl)
-	}
-	// The key that worked stays in use; the next call is one hit.
-	hits.Store(0)
-	if _, err := m.Generate(context.Background(), "test-model", nil, &genai.GenerateContentConfig{}); err != nil || hits.Load() != 1 {
-		t.Errorf("second call: err = %v hits = %d", err, hits.Load())
-	}
-	// All limited: no hot loop, one attempt per key, ErrAllKeysRateLimited.
-	limited["k3"] = true
-	hits.Store(0)
-	_, err = m.Generate(context.Background(), "test-model", nil, &genai.GenerateContentConfig{})
-	if !errors.Is(err, ErrAllKeysRateLimited) || hits.Load() != 3 {
-		t.Errorf("all limited: err = %v hits = %d", err, hits.Load())
-	}
-	if _, err := NewGenaiModel(nil, nil); err == nil {
-		t.Error("empty pool accepted")
-	}
-}
-
-// ListModels pages through the model list on the current key, keeps the
+// ListModels pages through the model list, keeps the
 // generateContent models without their "models/" prefix, recommends the
 // text models of the gemini / gemma families only, and orders
-// recommended first then newest name first; a 429 rotates the key as
-// Generate does.
+// recommended first then newest name first; a 429 is one request and
+// ErrRateLimited.
 func TestGenaiModelListModels(t *testing.T) {
 	var hits atomic.Int32
-	limited := map[string]bool{"k1": true}
+	var limited atomic.Bool
 	pages := map[string]string{
 		"": `{"models":[
 			{"name":"models/gemini-3.5-flash","displayName":"Gemini 3.5 Flash","description":"fast","inputTokenLimit":1048576,"outputTokenLimit":65536,"supportedGenerationMethods":["generateContent","countTokens"]},
@@ -106,7 +43,7 @@ func TestGenaiModelListModels(t *testing.T) {
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
-		if limited[r.Header.Get("x-goog-api-key")] {
+		if limited.Load() {
 			w.WriteHeader(429)
 			_, _ = w.Write([]byte(`{"error":{"code":429,"message":"Resource has been exhausted","status":"RESOURCE_EXHAUSTED"}}`))
 			return
@@ -125,7 +62,7 @@ func TestGenaiModelListModels(t *testing.T) {
 	defer srv.Close()
 
 	log := &recLog{}
-	m, err := NewGenaiModel([]string{"k1", "k2"}, log)
+	m, err := NewGenaiModel("k1", log)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -151,13 +88,37 @@ func TestGenaiModelListModels(t *testing.T) {
 	if f := list[2]; f.DisplayName != "Gemini 3.5 Flash" || f.Description != "fast" || f.InputTokenLimit != 1048576 || f.OutputTokenLimit != 65536 || strings.Join(f.Methods, ",") != "generateContent,countTokens" {
 		t.Errorf("gemini-3.5-flash = %+v", f)
 	}
-	// One 429 on k1, then both pages on k2.
-	if hits.Load() != 3 || m.KeyIndex() != 1 || len(log.ofType("brain.rate_limited")) != 1 {
-		t.Errorf("hits = %d key = %d rate_limited = %d", hits.Load(), m.KeyIndex(), len(log.ofType("brain.rate_limited")))
+	limited.Store(true)
+	if _, err := m.ListModels(context.Background()); !errors.Is(err, ErrRateLimited) || hits.Load() != 3 || len(log.ofType("brain.rate_limited")) != 1 {
+		t.Errorf("limited: err = %v hits = %d, want 3 (two pages, one 429)", err, hits.Load())
 	}
-	limited["k2"] = true
-	if _, err := m.ListModels(context.Background()); !errors.Is(err, ErrAllKeysRateLimited) {
-		t.Errorf("all limited: err = %v", err)
+	if _, err := NewGenaiModel("", nil); err == nil {
+		t.Error("empty key accepted")
+	}
+}
+
+// The orchestrator's own client lists and calls models on v1beta, whatever
+// the SDK's default is: Google's v1 list has no preview models.
+func TestGenaiModelUsesV1beta(t *testing.T) {
+	var paths []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		paths = append(paths, r.URL.Path)
+		_, _ = w.Write([]byte("{}"))
+	}))
+	defer srv.Close()
+	t.Setenv("GOOGLE_GEMINI_BASE_URL", srv.URL)
+	m, err := NewGenaiModel("k1", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.ListModels(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.Generate(context.Background(), "gemini-x", genai.Text("hi"), nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(paths, " "); got != "/v1beta/models /v1beta/models/gemini-x:generateContent" {
+		t.Errorf("paths = %s", got)
 	}
 }
 
@@ -172,7 +133,7 @@ func TestGenaiModelListModelsLive(t *testing.T) {
 	if key == "" {
 		t.Skip("GEMINI_API_KEY not set")
 	}
-	m, err := NewGenaiModel([]string{key}, nil)
+	m, err := NewGenaiModel(key, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

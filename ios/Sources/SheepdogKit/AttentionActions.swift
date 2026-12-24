@@ -56,7 +56,7 @@ public enum MuteChoice: String, CaseIterable, Identifiable, Sendable {
 
     /// "Muted until 8:00 AM", "Muted until Wed 8:00 AM": the line under a
     /// muted space.
-    public static func status(until: Date?, now: Date, calendar: Calendar = .current, locale: Locale = .current) -> String {
+    public static func status(until: Date?, now: Date, calendar: Calendar = .current, locale: Locale = .app()) -> String {
         guard let until else { return "Muted until you turn it back on" }
         let formatter = DateFormatter()
         formatter.locale = locale
@@ -107,15 +107,6 @@ extension DaemonClient {
         let (reply, response) = try await perform(request)
         try checkSpace(data: reply, response: response)
         return (try? DaemonClient.decoder.decode(AttentionReply.self, from: reply))?.attention
-    }
-}
-
-extension DaemonError {
-    /// The daemon does not keep these marks or mutes: an older one (no such
-    /// route) or one without the feature (`503`). Not a failure to show.
-    public var meansFeatureAbsent: Bool {
-        if case let .rejected(status, _) = self { return status == 503 || status == 404 }
-        return false
     }
 }
 
@@ -183,7 +174,7 @@ public struct AttentionOverlay: Equatable, Sendable {
     private func live(_ at: Date, _ now: Date) -> Bool { now.timeIntervalSince(at) < Self.lifetime }
 
     /// The agents as the user just left them, over the daemon's state.
-    /// An agent without `attention` (an older daemon) is left alone.
+    /// An agent without `attention` is left alone.
     public func applying(to agents: [Agent], now: Date) -> [Agent] {
         guard !entries.isEmpty else { return agents }
         return agents.map { agent in
@@ -260,11 +251,11 @@ public struct SeenTracker: Equatable, Sendable {
 
 /// How the live events concern attention.
 public enum AttentionEvents {
-    /// `agent.attention`, `space.muted` and `factory.changed` mean the state
+    /// `agent.attention`, `space.muted`, `factory.changed` and `web.plan` mean the state
     /// moved: clients re-read `/api/state` (debounced, as for
     /// `herdr.transition`).
     public static func refreshesState(_ type: String) -> Bool {
-        type == "agent.attention" || type == "space.muted" || type == "factory.changed"
+        type == "agent.attention" || type == "space.muted" || type == "factory.changed" || type == "web.plan"
     }
 
     /// A question or finish in a muted space does not buzz the phone

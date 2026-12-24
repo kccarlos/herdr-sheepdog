@@ -98,6 +98,7 @@ type Engine struct {
 	logClean          map[string]bool                                   // true after TrimLog + state write-back succeeded under mu
 	git               *world.Git
 	mu                sync.Mutex
+	idMu              sync.Mutex // held while a folder's project id is read and made; its git calls stay out of mu
 	projectHeadsOnce  sync.Once
 	projectHeadsMu    sync.RWMutex
 	projectHeads      map[string]ProjectHead
@@ -264,6 +265,35 @@ func (e *Engine) Start(folder, goal string, maxRunning int) error {
 
 // StartSet starts folder with goal, applying Top settings in set at a first start only (SE10).
 func (e *Engine) StartSet(folder, goal string, set map[string]string) error {
+	return e.startSet(folder, goal, "", set, nil, nil)
+}
+
+// StartSetWarnings is StartSet that also returns the warnings of its start checks.
+func (e *Engine) StartSetWarnings(folder, goal string, set map[string]string) (warnings []onboard.Result, err error) {
+	err = e.startSet(folder, goal, "", set, nil, &warnings)
+	return warnings, err
+}
+
+// repoProject reads the folder's project id and, the first time, makes it.
+// Only the making holds idMu: a git that hangs on the read delays this start
+// alone, not every other one.
+func (e *Engine) repoProject(folder string) (root, id string, err error) {
+	read := func(create bool) (string, string, error) {
+		ctx, cancel := context.WithTimeout(context.Background(), lockGitTimeout)
+		defer cancel()
+		return e.git.RepoProject(ctx, folder, create)
+	}
+	if root, id, err = read(false); err != nil || id != "" {
+		return root, id, err
+	}
+	e.idMu.Lock() // the timeout starts after, so waiting here costs none of it
+	defer e.idMu.Unlock()
+	return read(true)
+}
+
+// startSet is StartSet; plan is the id of an assistant's plan, admit, when set, sees the stored project under e.mu and may refuse,
+// and warnings, when set, gets the start checks' warnings.
+func (e *Engine) startSet(folder, goal, plan string, set map[string]string, admit func(id string, s flow.State) error, warnings *[]onboard.Result) error {
 	folder, goal = strings.TrimSpace(folder), strings.TrimSpace(goal)
 	if folder == "" || goal == "" {
 		return errors.New("folder and goal are required")
@@ -295,17 +325,19 @@ func (e *Engine) StartSet(folder, goal string, set map[string]string) error {
 	for _, r := range results {
 		if r.Status == onboard.Fail {
 			failed = append(failed, r.Line())
+		} else if r.Status == onboard.Warn && warnings != nil {
+			*warnings = append(*warnings, r)
 		}
 	}
 	if len(failed) > 0 {
 		return &StartChecksError{Msg: fmt.Sprintf("not starting; fix these first (sheepdog factory doctor %s shows every check):\n%s", folder, strings.Join(failed, "\n")), Results: results}
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), lockGitTimeout)
-	defer cancel()
-	root, id, err := e.git.RepoProject(ctx, folder, true)
+	root, id, err := e.repoProject(folder)
 	if err != nil {
 		return err
 	}
+	ctx, cancel := context.WithTimeout(context.Background(), lockGitTimeout)
+	defer cancel()
 	repoURL := e.git.GitHubRepoURL(ctx, root)
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -320,11 +352,19 @@ func (e *Engine) StartSet(folder, goal string, set map[string]string) error {
 	} else if _, err = applyStartSet(s.Settings, set, true); len(set) > 0 && err != nil {
 		return err
 	}
+	if admit != nil {
+		if err := admit(id, s); err != nil {
+			return err
+		}
+	}
 	if err := e.freshLocked(id, s); err != nil {
 		return err
 	}
 	if err := s.Settings.Validate(); err != nil {
 		return &StoredSettingsError{err}
+	}
+	if goal == GoalLine(s.Project.Goal) {
+		goal = s.Project.Goal // Resume sends back the goal it was shown, which of a plan is the title
 	}
 	if s.Project.Finished && goal == s.Project.Goal && len(s.Project.Wakes) == 0 {
 		return e.refuse(id, flow.RefuseClosed, "This project is finished. Give it a new goal.")
@@ -334,6 +374,7 @@ func (e *Engine) StartSet(folder, goal string, set map[string]string) error {
 	}
 	if goal != s.Project.Goal {
 		s.Project.GoalGen++
+		s.Project.Plan, s.Project.PlanTasks = plan, len(s.Tasks)
 	}
 	requeueNewGoal := s.Project.Goal != "" && goal != s.Project.Goal && (len(s.Tasks) > 0 || s.Project.RunID != "" || flow.HasNewGoalWake(s.Project.Wakes))
 	if requeueNewGoal {
@@ -359,7 +400,7 @@ func (e *Engine) StartSet(folder, goal string, set map[string]string) error {
 			}
 		}
 	}
-	return e.commitLocked(id, &s, LogLine{By: "owner", Input: map[string]string{"cmd": "start", "folder": root, "goal": goal}, Rule: "start", Decision: "started", Why: goal})
+	return e.commitLocked(id, &s, LogLine{By: "owner", Input: map[string]string{"cmd": "start", "folder": root, "goal": goal}, Rule: "start", Decision: "started", Why: GoalLine(goal)})
 }
 
 // taskRuns names every run the task may have started: the recorded ones,
@@ -694,6 +735,9 @@ func (e *Engine) passProject(ctx context.Context, id string, _ ...bool) {
 			}
 		}
 		yieldIDs := flow.YieldSlots(len(refused), running, len(granted), s.Settings.MaxRunning, s.Tasks, obsFacts, workerState, s.Asks, s.Settings, now)
+		cards := flow.RunningTasks(slices.DeleteFunc(slices.Clone(s.Tasks), func(t flow.Task) bool { return !flow.WorkerCardOpen(s.Asks, t.ID) }), workerState)
+		cause := map[bool]string{true: "1 task waits", false: fmt.Sprintf("%d tasks wait", cards)}[cards == 1] + " for your answer; nothing else can start"
+		e.reconcileAlertLocked(id, &s, flow.AlertOwnerAsks, len(refused) > 0 && cards > 0 && cards == running, flow.Alert{Kind: flow.AlertOwnerAsks, Cause: cause, Fix: "answer the open questions", At: now, Rule: "slot"}, "slot", "")
 		e.observeNoPoolLocked(ctx, id, &s, obs, now)
 		ranTasks := false
 		for i := range s.Tasks {
@@ -874,6 +918,7 @@ func (e *Engine) passProjectRulesLocked(ctx context.Context, id string, s *flow.
 	if !e.cleanLocked(id) {
 		return
 	}
+	e.handOverAnswersLocked(id, s, now)
 	prReady, prWhy := false, ""
 	if n := len(s.Project.PlanReviews); (n == 0 || !s.Project.PlanReviews[n-1].Accepted.IsZero()) && slices.ContainsFunc(s.Tasks, func(t flow.Task) bool { return !flow.Ended(t) && t.Unreviewed }) {
 		prReady, prWhy = e.planReviewerReady(ctx, *s)
@@ -884,7 +929,7 @@ func (e *Engine) passProjectRulesLocked(ctx context.Context, id string, s *flow.
 		e.planReady.Delete(id)
 	}
 	match := func(rows []flow.Row[flow.ProjectIn]) (flow.Row[flow.ProjectIn], flow.Decision) {
-		return flow.FirstMatch(rows, flow.ProjectIn{Project: s.Project, Tasks: s.Tasks, Settings: s.Settings, Now: now, CoordFallbackReady: e.passCoordFallback, PlanReviewerReady: prReady, PlanRun: append(planRun, flow.Run{})[0]})
+		return flow.FirstMatch(rows, flow.ProjectIn{Project: s.Project, Tasks: s.Tasks, Asks: s.Asks, Settings: s.Settings, Now: now, CoordFallbackReady: e.passCoordFallback, PlanReviewerReady: prReady, PlanRun: append(planRun, flow.Run{})[0]})
 	}
 	if r, d := match(flow.CoordRows); len(d.Asked) > 0 && d.Asked[0] == flow.AskCoordDialogStuck {
 		s.Project.CoordDialogStucks++
@@ -1370,7 +1415,7 @@ func (e *Engine) startCoordLocked(ctx context.Context, id string, s *flow.State,
 	adopt, bin := s.Project.Run == nil || s.Project.Run.State != flow.PhaseEnded, cmp.Or(e.Bin, "sheepdog")
 	if !adopt {
 		stopped := e.stopCoordWithBackoffLocked(ctx, id, s, now, true)
-		r, d := flow.FirstMatch(flow.CoordRows, flow.ProjectIn{Project: s.Project, Tasks: s.Tasks, Settings: s.Settings, Now: now, CoordFallbackReady: e.passCoordFallback})
+		r, d := flow.FirstMatch(flow.CoordRows, flow.ProjectIn{Project: s.Project, Tasks: s.Tasks, Asks: s.Asks, Settings: s.Settings, Now: now, CoordFallbackReady: e.passCoordFallback})
 		if !stopped {
 			e.logProjectWaitLocked(id, s, r.ID, "waiting", d.Why, r.ID+":"+d.Why)
 			return
@@ -2120,8 +2165,12 @@ func (e *Engine) execNewAttempt(ctx context.Context, id string, s *flow.State, t
 	defer cancel()
 	wt, err := e.git.NewWorktree(gctx, s.Project.Folder, e.Paths.Worktree(id, t.ID, n), tag, t.Title)
 	if err == nil {
+		var held []string // an answer the last attempt's worker never got
+		if n := len(t.Attempts); n > 0 {
+			held = slices.DeleteFunc(slices.Clone(t.Attempts[n-1].Held), func(m string) bool { return !strings.HasPrefix(m, ownerAnswerPrefix) })
+		}
 		t.Acts = slices.DeleteFunc(t.Acts, func(a flow.Act) bool { return a.Key == flow.AskNewAttempt && a.Result == "failed" })
-		t.Attempts = append(t.Attempts, flow.Attempt{BaseCommit: wt.BaseCommit, Branch: wt.Branch, Worktree: wt.Path, Ready: []flow.Ready{}, Rounds: []flow.Round{}, Accepts: []flow.Accept{}, Acts: []flow.Act{},
+		t.Attempts = append(t.Attempts, flow.Attempt{Held: held, BaseCommit: wt.BaseCommit, Branch: wt.Branch, Worktree: wt.Path, Ready: []flow.Ready{}, Rounds: []flow.Round{}, Accepts: []flow.Accept{}, Acts: []flow.Act{},
 			SizeCap: s.Settings.SizeCapFactor * t.EstimateLines})
 	}
 	return "new attempt " + wt.Branch, false, err

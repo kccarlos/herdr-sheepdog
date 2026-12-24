@@ -207,6 +207,13 @@ public struct DaemonHealth: Equatable, Sendable {
     }
 }
 
+/// The orchestrator is off on the computer (`GET /api/brain/models` answers
+/// 503): a normal state, not a failure.
+public struct OrchestratorOff: Error, Equatable, Sendable {
+    /// A key it lacks is the reason, so setup can add one.
+    public var needsKey: Bool
+}
+
 /// `GET /api/brain/models` and `PUT /api/brain/model`: the orchestrator's current
 /// provider and model, the providers to choose from, and the model catalog
 /// of `modelsProvider`. A discovery failure is not an HTTP error: `error`
@@ -242,9 +249,12 @@ public struct BrainModels: Codable, Equatable, Sendable {
     public var models: [Model]
     public var stale: Bool?
     public var error: String?
+    /// One line from the daemon to show with the picker: the free trial.
+    /// `nil` when there is none.
+    public var notice: String?
 
     enum CodingKeys: String, CodingKey {
-        case provider, providers, model, models, stale, error
+        case provider, providers, model, models, stale, error, notice
         case modelsProvider = "models_provider"
     }
 
@@ -272,8 +282,7 @@ public struct BrainModels: Codable, Equatable, Sendable {
 }
 
 /// `GET/PUT /api/settings`: the push chattiness and its levels, and the
-/// user's language preference with the catalog to pick from (both
-/// `nil` from a daemon older than the language setting).
+/// user's language preference with the catalog to pick from.
 public struct DaemonSettings: Codable, Equatable, Sendable {
     public var chattiness: String
     public var levels: [String]
@@ -293,9 +302,6 @@ public struct DaemonSettings: Codable, Equatable, Sendable {
         self.languages = languages
         self.languageOptions = languageOptions
     }
-
-    /// Whether this daemon has the language setting.
-    public var supportsLanguages: Bool { languageOptions?.isEmpty == false }
 
     /// The chosen languages as catalog entries, in preference order
     /// (a code the catalog no longer lists is skipped).

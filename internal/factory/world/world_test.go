@@ -437,6 +437,10 @@ func TestScreenClassUIOnlyAndVerifiedKeys(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	claudeTrustNew, err := os.ReadFile("../../../testdata/herdr/claude-2.1.357-trust-dialog.screen.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
 	claudeIdle, err := os.ReadFile("../../../testdata/herdr/claude-idle.screen.txt")
 	if err != nil {
 		t.Fatal(err)
@@ -455,6 +459,7 @@ func TestScreenClassUIOnlyAndVerifiedKeys(t *testing.T) {
 		{"cross-cli limit ignored", "claude", "Individual quota reached · resets tomorrow\n" + string(claudeIdle), flow.ScreenNone, nil},
 		{"agy trust verified enter", "agy", string(agyTrust), flow.ScreenTrust, []string{"enter"}},
 		{"claude trust default is No exit", "claude", string(claudeTrust), flow.ScreenTrust, nil},
+		{"claude 2.1.357 trust default is No exit", "claude", string(claudeTrustNew), flow.ScreenTrust, nil},
 		{"claude bypass default is No exit", "claude", "WARNING: Claude Code running in Bypass Permissions mode\n❯ 1. No, exit\n  2. Yes, I accept\n", flow.ScreenConfirm, nil},
 		{"codex hooks unverified", CodexCLI, "Hooks need review\n1. Review hooks\n3. Continue without trusting\n", flow.ScreenConfirm, nil},
 	} {
@@ -1525,5 +1530,40 @@ func TestStartTerminalDelegatesOwnershipToCaller(t *testing.T) {
 	})
 	if err != nil || !minted || first.Address == second.Address {
 		t.Fatalf("StartTerminal reused a live terminal: minted=%t first=%q second=%q err=%v", minted, first.Address, second.Address, err)
+	}
+}
+
+// Engine messages end with Enter too: they are held while the screen shows an
+// open menu, or no input line when herdr-core has no status for the run.
+func TestSendRunOnlyAtAnInputLine(t *testing.T) {
+	fixture := func(name string) string {
+		b, err := os.ReadFile(filepath.Join("..", "..", "..", "testdata", "herdr", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	idle := &hc.Status{App: "claude-code", State: "idle"}
+	for _, c := range []struct {
+		name, screen string
+		status       *hc.Status
+		sent         bool
+	}{
+		{"idle at its input line", fixture("claude-idle.screen.txt"), idle, true},
+		{"menu herdr-core calls idle", fixture("claude-trust-dialog.screen.txt"), idle, false},
+		{"codex without a status", fixture("codex-working.screen.txt"), nil, true},
+		{"a question without options, called idle", fixture("opencode-permission.screen.txt"), idle, false},
+		{"no status and a dialog", fixture("opencode-permission.screen.txt"), nil, false},
+	} {
+		srv := hctest.New(t)
+		srv.Add(hc.Terminal{Address: "t1", State: "live", Status: c.status})
+		srv.SetScreen("t1", c.screen)
+		err := SendRun(context.Background(), hc.NewClient(srv.Path), "t1", "continue")
+		if sent := err == nil; sent != c.sent {
+			t.Errorf("%s: err = %v, want sent %v", c.name, err, c.sent)
+		}
+		if err != nil && FailureClass(err) != flow.ClassTransient {
+			t.Errorf("%s: class = %q, want transient, so it is tried again", c.name, FailureClass(err))
+		}
 	}
 }

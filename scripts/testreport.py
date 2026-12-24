@@ -30,7 +30,10 @@ WAITS = [
     ("sleep", re.compile(r"\bTask\.sleep\b|\busleep\(|\bThread\.sleep\b|(?<![\w.])(?<!func )sleep\(|\btime\.Sleep\(|\bRunLoop\.(current|main)\.run\b")),
     ("yield", re.compile(r"\bTask\.yield\(|\bruntime\.Gosched\(")),
 ]
-
+# expectation(for:evaluatedWith:) on an element's label or value: see element_text
+ELEMENT_WAIT = re.compile(r"(?<!func )\bexpectation\(for:\s*(.+?),\s*evaluatedWith:")
+TEXT_FORMAT = re.compile(r'NSPredicate\(format:\s*"[^"]*\b(?:label|value)\b')
+ADVICE = {"element text": "use waitForText (WaitForText.swift): XCTest describes the whole element between two looks"}
 
 RERUN_MAX = 2  # more tests than this stopped in one run: a sick runner, not a stray hang
 CASE_END = re.compile(r"^Test Case '-\[(\w+)\.(\w+) (\w+)\]' (passed|failed|skipped) \((\d+\.\d+) seconds\)")
@@ -48,6 +51,17 @@ def marked(lines, i, kinds=("slow",)):
     while j >= 0 and lines[j].strip().startswith("@"):
         j -= 1
     return has(lines[i]) or (j >= 0 and lines[j].lstrip().startswith("//") and has(lines[j]))
+
+
+def element_text(lines, i):
+    """Whether line i waits for an element's label or value with expectation(for:evaluatedWith:),
+    its predicate on the line or in a let above it."""
+    m = ELEMENT_WAIT.search(lines[i])
+    if not m or lines[i].lstrip().startswith("//"):
+        return False
+    made = re.compile(r"\blet %s\s*=" % re.escape(m.group(1)))
+    above = next((l for l in reversed(lines[:i]) if made.search(l)), "")
+    return bool(TEXT_FORMAT.search(m.group(1)) or TEXT_FORMAT.search(above))
 
 
 LOOP = re.compile(r"^\s*(?:\w+:\s*)?(for|while|repeat)\b")
@@ -316,6 +330,21 @@ def slow_funcs(roots, want, pattern, key):
     return slow
 
 
+def failure_messages(node):
+    """The text of every "Failure Message" in node."""
+    own = [node.get("name", "")] if node.get("nodeType") == "Failure Message" else []
+    return own + [m for c in node.get("children", []) for m in failure_messages(c)]
+
+
+def failed_tries(case, reps):
+    """The failure messages of each failed run of a test case (a run with none: an empty list);
+    messages outside the repetitions count as one more."""
+    if not reps:
+        return [failure_messages(case)] if case.get("result") == "Failed" else []
+    outside = [m for c in case.get("children", []) if c.get("nodeType") != "Repetition" for m in failure_messages(c)]
+    return [failure_messages(r) for r in reps if r.get("result") == "Failed"] + ([outside] if outside else [])
+
+
 def xcresult_tests(doc):
     """name -> record for every test case in one xcresulttool tests document."""
     tests = {}
@@ -331,6 +360,7 @@ def xcresult_tests(doc):
             notes = [c for n in [node] + reps for c in n.get("children", [])]
             name = bundle + "/" + node.get("nodeIdentifier", node.get("name", "")).removesuffix("()")
             tests[name] = {"kind": kind, "outcome": outcome, "runs": runs, "duration": round(sum(runs), 3),
+                           "failures": failed_tries(node, reps),  # why, for testgate.py
                            "retried": outcome == "passed" and any(r.get("result") == "Failed" for r in reps),
                            "timed_out": any(c.get("name", "").startswith("Test exceeded execution time allowance") for c in notes)}
             return
@@ -348,6 +378,7 @@ def merge(tests, more):
         if old and old["outcome"] != "skipped":
             r = dict(r, runs=old["runs"] + r["runs"], duration=round(old["duration"] + r["duration"], 3),
                      outcome="failed" if "failed" in (old["outcome"], r["outcome"]) else r["outcome"],
+                     failures=old["failures"] + r["failures"],
                      retried=old["retried"] or r["retried"], timed_out=old["timed_out"] or r["timed_out"])
         tests[n] = r
 
@@ -356,10 +387,10 @@ def add_rerun(tests, rerun):
     """Adds the one more run of the timed-out tests to their first run's tests: both runs stay,
     the second decides. A test the rerun has no pass for stays failed."""
     for n, r in rerun.items():
-        old = tests.get(n, {"runs": [], "duration": 0.0})
+        old = tests.get(n, {"runs": [], "duration": 0.0, "failures": []})
         passed = r["outcome"] == "passed"
         tests[n] = dict(r, runs=old["runs"] + r["runs"], duration=round(old["duration"] + r["duration"], 3),
-                        outcome="passed" if passed else "failed", retried=passed, timed_out=True)
+                        failures=old["failures"] + r["failures"], outcome="passed" if passed else "failed", retried=passed, timed_out=True)
 
 
 def load_bundles(paths):
@@ -557,6 +588,31 @@ def go_slow(root):
                       lambda p, n: os.path.relpath(os.path.dirname(p), root) + "." + n)
 
 
+def stops(tests, paths):
+    """Errors that name what a failing-tests list and the times table hide: a test stopped at its
+    time allowance and not passed on a second try, and a test runner that crashed (XCTest files
+    it under "System Failures", not under any test, and the tests after it did not run)."""
+    errors = ["::error title=Test timed out::%s was stopped at its time allowance: it hung" % n
+              for n, r in sorted(tests.items()) if r["outcome"] == "failed" and r.get("timed_out")]
+    def walk(node, suite):
+        if node.get("nodeType") == "Test Suite":
+            suite = node.get("name", "")
+        if suite == "System Failures" and node.get("nodeType") == "Test Case":
+            notes = [c.get("name", "") for c in node.get("children", []) if c.get("nodeType") == "Failure Message"]
+            errors.append("::error title=Test runner crashed::%s: %s" % (node.get("name", ""), " ".join(notes)[:300]))
+            return
+        for c in node.get("children", []):
+            walk(c, suite)
+    for p in paths:
+        try:
+            with open(p) as f:
+                for n in json.load(f).get("testNodes", []):
+                    walk(n, "")
+        except (OSError, ValueError):
+            pass  # load_bundles has warned
+    return errors
+
+
 def report(title, tests, slow, extra=(), retries=True):
     ran = {n: r for n, r in tests.items() if r["outcome"] != "skipped"}
     md = ["### " + title, "", "%d tests ran, %.0f s in tests." % (len(ran), sum(r["duration"] for r in ran.values()))]
@@ -600,15 +656,17 @@ def lint(roots):
             for kind, rx in WAITS:
                 if rx.search(code) and not exempt(lines, i):
                     hits.append((kind, p.removeprefix("./"), i + 1, line.strip()))
+            if element_text(lines, i):
+                hits.append(("element text", p.removeprefix("./"), i + 1, line.strip()))
     return hits
 
 
 def lint_report(hits):
     """Annotations (GitHub shows the first few) and the full list for the job summary."""
     for kind, p, n, _ in hits:
-        print("::warning file=%s,line=%d,title=Test wait (%s)::wait for a lasting state with a timeout, or mark it // sleep-ok: <reason>" % (p, n, kind))
+        print("::warning file=%s,line=%d,title=Test wait (%s)::%s" % (p, n, kind, ADVICE.get(kind, "wait for a lasting state with a timeout, or mark it // sleep-ok: <reason>")))
     md = ["### Waits in tests (report only)", ""]
-    for kind, _ in WAITS:
+    for kind in [k for k, _ in WAITS] + list(ADVICE):
         md.append("- %s: %d" % (kind, sum(1 for h in hits if h[0] == kind)))
     per = {}
     for h in hits:
@@ -636,7 +694,11 @@ def main(argv):
     tests_dir, timing_file = option(args, "--tests"), option(args, "--timings")
     if cmd == "xcresult":
         tests = load_bundles(args)
+        errors = stops(tests, args)
+        for e in errors:
+            print(e)
         md = report("Test times", tests, swift_slow(tests_dir, tests), timings(timing_file))
+        md[1:1] = ["", "**Stopped, not an assertion** (%d)" % len(errors), ""] + ["- " + e.split("::", 2)[2] for e in errors]
     elif cmd == "go":
         gomod = os.path.join(root, "go.mod")
         module = next((l.split()[1] for l in read_lines(gomod) if l.startswith("module ")), "") if os.path.exists(gomod) else ""

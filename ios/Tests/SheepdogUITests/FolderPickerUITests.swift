@@ -4,7 +4,7 @@ import XCTest
 /// small folder tree sits under ~/code (`DemoFolders`).
 ///
 /// `TEST_RUNNER_SHEEPDOG_DEMO_SHOTS=<directory>` saves screenshots there.
-final class FolderPickerUITests: XCTestCase {
+final class FolderPickerUITests: UITestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
     }
@@ -107,6 +107,9 @@ final class FolderPickerUITests: XCTestCase {
         waitForLabel(use, "Use new-app")
         XCTAssertTrue(use.isEnabled)
         shot("folders-created")
+        // The picker knows that it is not a repository, so Which agent says so.
+        tapWhenTappable(use, "Use new-app")
+        XCTAssertTrue(app.descendants(matching: .any)["newAgent.notGit"].waitForExistence(timeout: 10))
     }
 
     /// Catches: + ▸ New shell opening the first project folder without

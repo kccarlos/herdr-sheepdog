@@ -123,7 +123,7 @@ func TestReviewerRetriesFailureWakesOnce(t *testing.T) {
 	paths := testPaths(t)
 	repo, _ := initGitRepoWithRemote(t)
 	githubOrigin(t, repo)
-	gh := installFakeGH(t)
+	gh := bindRepoFakeGH(t, repo)
 	eng := newGitTestEngine(t, paths, client)
 	eng.Log = logging.NewJSONLLogger(&bytes.Buffer{})
 	if err := eng.Start(repo, "Goal", 0); err != nil {
@@ -296,6 +296,16 @@ func TestWakeMessageBounded(t *testing.T) {
 	msg := wakeMessage(s)
 	if n := strings.Count(msg, "\n- T"); n != 20 || !strings.Contains(msg, "and 5 more") || !strings.HasPrefix(msg, "Wake: #42 25 ") {
 		t.Fatalf("listed %d wakes, want 20 then \"and 5 more\" with numbered header:\n%s", n, msg)
+	}
+}
+
+// Facts that are a sentence already get no second full stop.
+func TestWakeMessageEndsEachLineOnce(t *testing.T) {
+	t.Parallel()
+	s := flow.State{Settings: flow.DefaultSettings()}
+	s.Project.Wakes = []flow.Wake{{Key: "a", Why: "one", Facts: "It waits."}, {Key: "b", Why: "two", Facts: "green"}}
+	if msg := wakeMessage(s); !strings.Contains(msg, "one. It waits. (wake a ") || !strings.Contains(msg, "two. green. (wake b ") {
+		t.Fatalf("wake lines:\n%s", msg)
 	}
 }
 

@@ -1,8 +1,8 @@
 import XCTest
 
 /// iOS PR 2 "settings in plain words" against `StubDaemon`: a daemon that sends `help` and `group`
-/// (`dev/design/0016-factory-ui.md` section 5). The older-daemon layout stays covered by `FactorySettingsUITests`.
-final class FactorySettingsWordsUITests: XCTestCase {
+/// (`dev/design/0016-factory-ui.md` section 5).
+final class FactorySettingsWordsUITests: UITestCase {
     override func setUpWithError() throws { continueAfterFailure = false }
 
     static let tasksHelp = "How many tasks the factory works on at the same time."
@@ -10,8 +10,8 @@ final class FactorySettingsWordsUITests: XCTestCase {
 
     static func rows(maxRunning: String = "5", startMinutes: String = "2") -> String {
         #"{"protocol":1,"rows":["#
-            + #"{"name":"max_running","label":"Tasks at once","help":"\#(tasksHelp)","group":"main","value":"\#(maxRunning)","default":"5","min":1,"max":20,"top":true},"#
-            + #"{"name":"models.worker","label":"Worker models","help":"Write the code.","group":"main","value":"claude/sonnet/medium","default":"claude/sonnet/medium","min":0,"max":0,"clis":["claude","codex"],"top":true},"#
+            + #"{"name":"max_running","label":"Tasks at once","help":"\#(tasksHelp)","group":"main","value":"\#(maxRunning)","default":"5","min":1,"max":20},"#
+            + #"{"name":"models.worker","label":"Worker models","help":"Write the code.","group":"main","value":"claude/sonnet/medium","default":"claude/sonnet/medium","min":0,"max":0,"clis":["claude","codex"]},"#
             + #"{"name":"task_size_limit","label":"Largest task","help":"The biggest task the coordinator may plan.","group":"Task size","value":"400","default":"400","min":50,"max":2000},"#
             + #"{"name":"start_minutes","label":"Time to start","help":"\#(engineHelp)","group":"Engine: Agents","unit":"minutes","value":"\#(startMinutes)","default":"2","min":1,"max":10}]}"#
     }
@@ -23,7 +23,7 @@ final class FactorySettingsWordsUITests: XCTestCase {
         app.launch()
         showAgentsPane(app)
         tapWhenTappable(scrollToVisible(app, app.descendants(matching: .any)["flock.factory.proj-1"].firstMatch), "notes head")
-        tapWhenTappable(scrollToVisible(app, app.buttons["factoryProject.settings"].firstMatch), "Settings")
+        openFactorySettings(app)
         return app
     }
 

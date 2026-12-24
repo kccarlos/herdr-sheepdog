@@ -42,10 +42,15 @@ public final class StatusItemController: NSObject {
         loginItemEnabled: Bool,
         voice: VoiceMenuState = VoiceMenuState(),
         hotkey: HotkeyShortcut = .optionSpace,
-        update: MacUpdatePresentation? = nil
+        update: MacUpdatePresentation? = nil,
+        opensVoicePage: Bool = false
     ) -> [MenuItemSpec.Row] {
         let daemonUp = state.kind != .daemonDown
         var rows: [MenuItemSpec.Row] = [.status(state.line)]
+        if !daemonUp {
+            rows.append(.status("In Terminal, run “sheepdog start”"))
+            rows.append(.status("If that fails, run “sheepdog doctor”"))
+        }
         if let problem = voice.problem { rows.append(.status(problem)) }
         if let update {
             if let line = update.status { rows.append(.status(line)) }
@@ -55,23 +60,26 @@ public final class StatusItemController: NSObject {
         }
         rows += [
             .separator,
-            .item(title: "Open panel", action: .openPanel, enabled: true, checked: false),
+            // The voice page is the daemon's; the panel opens without it.
+            .item(title: opensVoicePage ? "Open voice page" : "Open panel", action: .openPanel, enabled: daemonUp || !opensVoicePage, checked: false),
             .item(title: "Pair browser…", action: .pairBrowser, enabled: daemonUp, checked: false),
             .separator,
+        ]
+        let talking: [MenuItemSpec.Row] = [
             .item(title: "Talk", action: .talk, enabled: daemonUp && (!voice.heldHere || voice.muted), checked: false),
             .item(title: "Mute", action: .toggleMute, enabled: voice.heldHere, checked: voice.muted),
             .item(title: "Stop", action: .stop, enabled: voice.heldHere, checked: false),
             .item(title: "Use here", action: .useHere, enabled: daemonUp && !voice.heldHere, checked: false),
         ]
-        if voice.micDenied {
+        rows += state.noVoice ? [.status("Answer agents' questions in the panel")] + (state.canAddVoice ? [.status("To add a voice, run “sheepdog setup”")] : []) : talking
+        if voice.micDenied && !state.noVoice {
             rows.append(.item(title: "Open Microphone Settings…", action: .openMicrophoneSettings, enabled: true, checked: false))
         }
-        rows += [
-            .separator,
-            .status("Hotkey"),
-        ]
-        rows += HotkeyShortcut.allCases.map {
-            .item(title: $0.title, action: .selectHotkey($0), enabled: true, checked: $0 == hotkey)
+        if !state.noVoice {
+            rows += [.separator, .status("Hotkey")]
+            rows += HotkeyShortcut.allCases.map {
+                .item(title: $0.title, action: .selectHotkey($0), enabled: true, checked: $0 == hotkey)
+            }
         }
         if let herdr = state.herdr {
             rows.append(.separator)
@@ -102,7 +110,7 @@ public final class StatusItemController: NSObject {
     private let updater: MacUpdater
     private let browserPairing: BrowserPairingClient?
     private let browserPairingPresenter: BrowserPairingPresenting?
-    private var pairBrowserTask: Task<Void, Never>?
+    private(set) var pairBrowserTask: Task<Void, Never>?
     private var statusItem: NSStatusItem?
 
     /// The state the menu shows; the daemon is "down" until it answers.
@@ -193,6 +201,8 @@ public final class StatusItemController: NSObject {
 
     public func update(_ daemon: DaemonState?) {
         state = MenuBarState(state: daemon)
+        // A daemon that is down keeps the herdr it last named.
+        if let daemon { panel.follow(daemon.herdrBackend.flatMap(HerdrBackendSwitch.Kind.init(rawValue:))) }
         offer = MacUpdateOffer(info: daemon?.update)
         updater.follow(daemon)
         render()
@@ -286,7 +296,7 @@ public final class StatusItemController: NSObject {
     func menu() -> NSMenu {
         let menu = NSMenu()
         menu.autoenablesItems = false
-        for row in Self.rows(for: state, loginItemEnabled: loginItem.isEnabled, voice: voice.state, hotkey: hotkey.shortcut, update: MacUpdatePresentation(offer: offer, state: updater.state)) {
+        for row in Self.rows(for: state, loginItemEnabled: loginItem.isEnabled, voice: voice.state, hotkey: hotkey.shortcut, update: MacUpdatePresentation(offer: offer, state: updater.state), opensVoicePage: panel.opensVoicePage) {
             switch row {
             case let .status(text):
                 let line = NSMenuItem(title: text, action: nil, keyEquivalent: "")

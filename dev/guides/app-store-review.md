@@ -28,7 +28,8 @@ fixes wait for the architecture phases that are running in parallel
 `Manage coding agents by voice` (29); no "Herdr" in the name or subtitle; EU trader status
 declared by the CEO in App Store Connect; privacy label "Data Not Collected"; no Mac and no
 Vision Pro availability; the CEO records a real-use video; the first App Store version is
-`0.2.0`. Rows below say "decided" where one of these settles them.
+`0.2.0` (the app has since passed that number: it shares one with the daemon,
+[release.md](release.md#one-version-number-two-tags)). Rows below say "decided" where one of these settles them.
 
 **Progress.** Done: privacy manifests (#416), purpose strings (#417), privacy policy and
 reviewer notes (#421), privacy and licence links in the app (#422), the AI consent screen with
@@ -66,14 +67,14 @@ fix column says what to change. "PR n" refers to the PR list in section 3.
 |---|---|---|---|
 | 2.1(a): the app is complete, with no placeholder content and working URLs | pass | The first-run screen explains what the app needs and offers the demo ([ios-launch-review-2026-10-20.md](../archive/ios-launch-review-2026-10-20.md) P0 1). The demo's Settings show no empty daemon pages (P1 7). The URLs in `ios/Sources/SheepdogKit/SetupHelp.swift:10-15` resolve: the repository is public (`gh repo view`: PUBLIC). | None. Check every URL again on the submission day. |
 | 2.1(a): if the app has a login, give a demo account, or a demo mode with Apple's prior approval | pass | There is no login or account. Pairing is a QR code from the user's own computer. The built-in demo needs no network (`ios/Sources/SheepdogKit/DemoDaemon.swift`, `DemoWorld.swift`). | Reviewer notes (section 4) walk through the demo. Because there is no account, the demo-account rule does not apply. |
-| 2.1(a): the reviewer must be able to see the real features | CEO (video) | Real use needs a sheepdog daemon on a Mac or Linux computer that runs herdr. The launch video in the README is a synthetic cut ([scripts/readme-media/launch/README.md](../../scripts/readme-media/launch/README.md)). | Decided: the CEO records it. A 1 to 2 minute screen recording on a real iPhone: scan the pairing code, start a voice session, approve a prompt, open an agent window and a shell. Link it in the reviewer notes (an unlisted video, or a GitHub release asset). Offering reviewers a reachable test daemon is possible but exposes a real computer. Not recommended. |
+| 2.1(a): the reviewer must be able to see the real features | CEO (video) | Real use needs a sheepdog daemon on a Mac or Linux computer that runs herdr. The film on the website is drawn, with an imagined example. | Decided: the CEO records it. A 1 to 2 minute screen recording on a real iPhone: scan the pairing code, start a voice session, approve a prompt, open an agent window and a shell. Link it in the reviewer notes (an unlisted video, or a GitHub release asset). Offering reviewers a reachable test daemon is possible but exposes a real computer. Not recommended. |
 | 2.1(a): no crashes on device; built with the release SDK | pass | `ios.yml` runs the unit and UI tests on Xcode 27.1 (`.github/workflows/ios.yml:158`). Xcode Cloud archives with "Latest Release" ([xcode-cloud.md](xcode-cloud.md)). | Before submitting, install the exact TestFlight build on one iPhone and one iPad and walk the reviewer notes. |
 | SDK minimum: built with Xcode 26 or later and the iOS 26 SDK (since 2026-04-28) | pass | Xcode 27.1 locally and in CI. The deployment target is iOS 26.0 (`ios/project.yml:4-6`). | None. |
 | 2.3.1, 2.3.7: accurate metadata; name of 30 characters or fewer; no trademark stuffing; the subtitle does not reference other apps | decided | Name `Sheepdog: Voice for AI Agents` (29), subtitle `Manage coding agents by voice` (29). The App Store Connect record is still named "Sheepdog for herdr" (read with `asc apps list`). | The CEO renames the record (a mutation). Keep Claude, Codex, Gemini and herdr out of the keywords. |
 | 2.3.3, 2.3.4: screenshots show the app in use | pass (plan) | `LaunchReviewScreenshotsUITests` already drives the demo without a daemon ([ios-launch-review-2026-10-20.md](../archive/ios-launch-review-2026-10-20.md)). | Section 8 gives the plan. The demo is labelled "Demo" on screen, which is honest. |
 | 2.3.8: metadata is suitable for 4+ | pass | The icon and screens contain no mature content. | None. |
 | 2.3.10: no references to other platforms in metadata | pass | The description mentions Mac and Linux only as the computer the daemon runs on. | Keep it that way; do not mention Android. |
-| 2.4.1: iPhone apps should run on iPad | pass | `TARGETED_DEVICE_FAMILY: "1,2"` (`ios/project.yml:98`). There is an iPad layout ([iphone-app.md](../../docs/ipad.md)). | None. iPad screenshots are required (section 8). |
+| 2.4.1: iPhone apps should run on iPad | pass | `TARGETED_DEVICE_FAMILY: "1,2"` (`ios/project.yml:98`). There is an iPad layout ([app-screens.md](../../docs/app-screens.md#ipad)). | None. iPad screenshots are required (section 8). |
 | iPad multitasking: all four orientations, several scenes, no `UIRequiresFullScreen` | pass | `ios/project.yml:136-144`. | None. Fix the open iPad flake `testOpenInNewWindow` (a separate task) before the review build. |
 | 2.4 (Mac and visionOS): an iPad app is offered on Apple silicon Macs and Vision Pro unless you opt out | decided: off | Not tested there. Microphone, Live Activity and APNs behave differently on those devices. | The CEO, in App Store Connect ▸ Pricing and Availability, untick "Make this app available" for Mac and for Apple Vision Pro for 1.0. |
 | 2.5.1: public APIs only | pass | No `NSClassFromString`, `dlopen` or private selectors in `ios/Sources` (grep). | None. |
@@ -163,7 +164,7 @@ App Store Connect, not in this repository.
 Nothing here has been done. Each step is a change in App Store Connect that only the CEO makes.
 
 1. Run `ios/scripts/appstore-shots.sh` to capture the three screenshot sets (PR 5 #433 AI consent, PR 6 #434 demo microphone, and the screenshot script are done;
-   `MARKETING_VERSION` in `ios/project.yml` is `0.2.12`).
+   the version is `MARKETING_VERSION` in `ios/project.yml`).
 2. Business: declare EU trader status with your real name, address, phone and email, and
    verify them. They are shown on the product page and are never put in the repository.
 3. Apps, the app record: rename it to `Sheepdog: Voice for AI Agents`; subtitle `Manage coding
@@ -209,6 +210,12 @@ than it takes to serve the request in real time. That is not the case here:
   off (`relay/wrangler.toml`: `[observability] enabled = false`). The IP address is used only
   as a rate-limit key (`relay/src/index.ts:73`). Data that is sent with a request and not
   retained does not have to be declared.
+- **The gateway for AI personal assistants** (dev/design/0019; the Sheepdog project runs the
+  shared one on Cloudflare) is used only after the user connects one on their computer. The
+  user's computer talks to it; the app never does. It passes questions, plans and answers
+  through without storing them, but keeps the computer's name (on a Mac often the person's
+  first name), which assistant connected and when, and the sign-in records, until disconnected
+  or 90 days unused; Cloudflare can restore deleted records for 30 more days.
 - **Show screen (Mac)** sends the Mac's screen and the touches and keys you type straight between the phone and that Mac. The developer never receives them. The Mac account's name and password stay in the phone's Keychain.
 - **No analytics, no crash reporting SDK, no ads, no tracking.**
 
@@ -217,6 +224,15 @@ declare Audio Data, Other User Content and Photos or Videos, each as *Not linked
 *Not used for tracking*, purpose *App Functionality*. It is not chosen. Keep it ready in case
 the reviewer asks, because the consent screen tells users that their voice goes to Google or
 OpenAI.
+
+**Before the shared gateway opens (owner, in App Store Connect; nothing is changed yet).**
+The answer above still rests on the app itself sending nothing to the gateway. The project does
+keep the records listed above. If the label should cover the whole service and not only the
+app, "Data Not Collected" no longer holds: declare Name (the computer's name), Device ID (the
+computer's id) and Other Data (the sign-in records), purpose *App Functionality*, *Linked to the
+user*, *Not used for tracking*; and match `PrivacyInfo.xcprivacy` to it. Also check that the
+Privacy Policy URL says who runs the gateway, and paste the current
+[reviewer notes](../../ios/docs/app-review-notes.md).
 
 ## 6. Questionnaires
 
@@ -294,19 +310,19 @@ of them are answered with the lowest value.
 | Field | Draft | Notes |
 |---|---|---|
 | Name (≤ 30) | `Sheepdog: Voice for AI Agents` (29), decided by the CEO | Replaces `Sheepdog — voice for Herdr agents` (33, too long, and it used another product's name). "Sheepdog" alone is too generic to be unique: "Iron Sheepdog" and "SheepDogAG" are on the store. The home-screen label stays `Sheepdog`. |
-| Subtitle (≤ 30) | `Manage coding agents by voice` (29), decided by the CEO | The tagline "Manage your Herdr agents by voice." has 34 characters, and subtitles may not reference other apps. |
+| Subtitle (≤ 30) | `Manage coding agents by voice` (29), decided by the CEO | The tagline "Manage your Herdr agent swarm by voice." has 39 characters, and subtitles may not reference other apps. |
 | Keywords (≤ 100, comma-separated) | `voice,coding,agent,terminal,developer,ai,assistant,approval,cli,remote,shell,supervise,hands-free` (97) | No trademarks (Claude, Codex, Gemini, herdr). Words already in the name and subtitle are not repeated. |
 | Promotional text (≤ 170) | `Hear what your coding agents did, answer their approval prompts by tap or by voice, and look at any agent's terminal from your iPhone or iPad. Free and open source.` (164) | Can change without review. |
 | Description (≤ 4,000) | See below. | |
 | Support URL | `https://github.com/kccarlos/herdr-sheepdog/blob/main/docs/iphone-app.md#troubleshooting` | iphone-app.md has no Support section yet; the Troubleshooting section is the support page. |
 | Marketing URL | `https://github.com/kccarlos/herdr-sheepdog` | Optional. |
-| Privacy policy URL | `https://github.com/kccarlos/herdr-sheepdog/blob/main/docs/privacy.md` | Resolves: the repository is public. |
+| Privacy policy URL | `https://sheepdog.top/privacy/` | The website's copy of [privacy.md](../../docs/privacy.md). |
 | Category | Primary **Developer Tools**, secondary **Productivity** | |
 | Price | Free, no in-app purchases | |
 | Availability | Every country or region except mainland China | China mainland would also need an ICP filing. EU trader status is declared (risk 11). |
 | Mac and Vision Pro | Off (decided) | Risk 12. |
 | Copyright | `2026 <seller name>` (CEO) | |
-| Version | `0.2.x` (decided first App Store version `0.2.0`) | `MARKETING_VERSION` is `0.2.12` on `main` (`ios/project.yml:40`). |
+| Version | `0.2.x` (decided first App Store version `0.2.0`) | `MARKETING_VERSION` in `ios/project.yml`, one number with the daemon and the Mac app. |
 | Review contact | CEO fills in App Store Connect | Not in the repository. |
 
 Description draft (about 1,500 characters):

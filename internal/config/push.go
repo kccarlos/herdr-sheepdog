@@ -1,6 +1,7 @@
 package config
 
 import (
+	"net/url"
 	"strings"
 )
 
@@ -26,7 +27,39 @@ const (
 var PushModes = []string{PushModeRelay, PushModeAPNs, PushModeOff}
 
 // DefaultRelayURL is sheepdog's shared push relay (relay/README.md).
-const DefaultRelayURL = "https://sheepdog-relay.kccarlos-an.workers.dev"
+const DefaultRelayURL = "https://push.sheepdog.top"
+
+// SharedRelayFallbackURL is the same relay's first address: older daemons call it,
+// and a daemon on the default uses it where a network blocks the domain.
+const SharedRelayFallbackURL = "https://sheepdog-relay.kccarlos-an.workers.dev"
+
+// DefaultGatewayURL is sheepdog's shared gateway for assistants on the web: "https://" and the
+// host in gateway/wrangler.toml, [env.shared]. Nothing dials it before the person connects one.
+const DefaultGatewayURL = "https://gateway.sheepdog.top"
+
+// Assistants is the gateway that assistants on the web come through; empty: off
+// (dev/design/0019-connect-assistants.md).
+type Assistants struct {
+	// GatewayURL defaults to DefaultGatewayURL; a config that sets it wins, also with "".
+	GatewayURL string `toml:"gateway_url"`
+}
+
+// GatewayHost is the host of a gateway's address: "" unless that is https:// and a host name alone.
+func GatewayHost(address string) string {
+	u, err := url.Parse(address)
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || strings.Trim(u.Path, "/") != "" || strings.ContainsAny(address, "?#") {
+		return ""
+	}
+	return strings.ToLower(u.Host)
+}
+
+// HideLogin masks all that stands before an address's host name: it can be a password.
+func HideLogin(text string) string {
+	if i := strings.LastIndexByte(text, '@'); i >= 0 {
+		return "[REDACTED]" + text[i:]
+	}
+	return text
+}
 
 // PushRelay configures the push relay.
 type PushRelay struct {

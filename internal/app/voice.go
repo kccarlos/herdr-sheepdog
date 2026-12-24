@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"net"
 	"strings"
 	"time"
 
@@ -32,6 +34,18 @@ func (a *App) setVoiceIssue(s string) {
 	a.issueMu.Lock()
 	a.voiceIssue = s
 	a.issueMu.Unlock()
+}
+
+// noteVoice keeps the issue of a voice that cannot reconnect until it is
+// connected again; startVoice does so for the first connect.
+func (a *App) noteVoice(ev voice.Event) {
+	if st, ok := ev.(voice.EventStatus); ok && st.Status == voice.StatusConnected {
+		a.setVoiceIssue("")
+	}
+	if e, ok := ev.(voice.EventError); ok && e.Err != nil && a.voiceSwitch != nil && a.voiceSwitch.Status() == voice.StatusReconnecting {
+		issue := voiceIssueText(a.VoiceProvider(), e.Err, 0, a.cfg.Gemini.OldKeysNote())
+		a.setVoiceIssue(strings.TrimSuffix(issue, " in 0s.") + ".") // the session does not say when it tries again
+	}
 }
 
 // initialVoiceProvider is the provider the voice starts on before the
@@ -71,7 +85,7 @@ func (a *App) voiceProviders(gcfg gemini.Config, handler voice.ToolHandler) []vo
 			return gemini.New(c, a.log)
 		}
 		g.Check = func(ctx context.Context, model string) error {
-			return scrubKeys(gemini.SpeakCheck(ctx, gcfg, model), gcfg.APIKeys...)
+			return scrubKeys(gemini.SpeakCheck(ctx, gcfg, model), gcfg.APIKey)
 		}
 	} else {
 		g.Reason = "no " + missing
@@ -137,11 +151,7 @@ func (a *App) fetchVoiceModels(opts Options) web.VoiceModelFetcher {
 		var res onboard.Result
 		switch id {
 		case VoiceGemini:
-			key := ""
-			if len(cfg.Gemini.APIKeys) > 0 {
-				key = cfg.Gemini.APIKeys[0]
-			}
-			ids, res = onboard.ListLiveModels(ctx, ep, key)
+			ids, res = onboard.ListLiveModels(ctx, ep, cfg.Gemini.APIKey)
 		case VoiceOpenAI:
 			ids, res = onboard.ListGPTLiveModels(ctx, ep, cfg.Voice.OpenAI.APIKey)
 		default:
@@ -164,7 +174,7 @@ func (a *App) setupVoiceCheck(gcfg gemini.Config) func(ctx context.Context, v, k
 			return scrubKeys(gptlive.SpeakCheck(ctx, gptlive.Config{APIKey: key, Voice: oc.Voice}, model), key)
 		}
 		c := gcfg
-		c.APIKeys, c.Vertex = []string{key}, nil
+		c.APIKey, c.Vertex = key, nil
 		return scrubKeys(gemini.SpeakCheck(ctx, c, model), key)
 	}
 }
@@ -291,7 +301,7 @@ func (a *App) startVoice(ctx context.Context) {
 			a.voiceSwitch.Report(voice.EventStatus{Status: voice.StatusClosed, Reason: "setup_needed"})
 			return
 		}
-		issue := voiceIssueText(provider, err, wait)
+		issue := voiceIssueText(provider, err, wait, a.cfg.Gemini.OldKeysNote())
 		a.setVoiceIssue(issue)
 		a.log.Log("daemon", "daemon.voice_error", "", map[string]any{"error": err.Error(), "attempt": attempt, "retry_in_s": int(wait.Seconds())})
 		a.voiceSwitch.Report(voice.EventError{Err: err})
@@ -323,19 +333,31 @@ func SetupIssue(provider string) string {
 
 // voiceIssueText words a failed voice connect for a screen: the account
 // problem when it is one, else the error, and when the next try is.
-func voiceIssueText(provider string, err error, wait time.Duration) string {
+// geminiNote is config.Gemini.OldKeysNote.
+func voiceIssueText(provider string, err error, wait time.Duration, geminiNote string) string {
 	retry := fmt.Sprintf(" Retrying in %s.", wait.Round(time.Second))
 	svc := provider
 	if svc == VoiceOpenAI {
 		svc = "openai"
 	}
 	if p := brain.AccountProblemOfErr(err); p != brain.ProblemNone {
-		al := brain.NewAccountAlert(brain.RoleVoice, svc, p, false)
+		al := brain.NewVoiceAlert(svc, p, geminiNote)
 		return al.Message + " Fix: " + al.Fix + "." + retry
+	}
+	// The raw dial error (an address and a socket call) is in the event log.
+	if ne := net.Error(nil); errors.As(err, &ne) || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+		who := "Google"
+		if provider == VoiceOpenAI {
+			who = "OpenAI"
+		}
+		return "The voice cannot connect: " + who + " did not answer. Check this computer's network." + retry
 	}
 	msg := err.Error()
 	if len(msg) > 200 {
 		msg = msg[:200] + "…"
 	}
-	return "The voice cannot connect (" + msg + ")." + retry
+	if !errors.Is(err, gemini.ErrRateLimited) {
+		geminiNote = "" // not about the key
+	}
+	return "The voice cannot connect (" + msg + ")" + geminiNote + "." + retry
 }

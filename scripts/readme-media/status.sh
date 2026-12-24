@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # status.gif: `sheepdog demo` in the browser, at the moment an agent
 # needs you. The demo starts its workers at once (--start-now); the
-# /voice page connects ~20 s in, hears that docs finished, then (45 s in)
+# /voice?dev=1 page connects ~20 s in, hears that docs finished, then (45 s in)
 # that the tests worker asks for approval. Once that is said, a spoken
 # "What's going on?" (macOS `say`) goes in through the page's test-file
 # source, the answer (which should lead with the approval) shows in the
@@ -52,6 +52,7 @@ if [ -z "${BROWSER:-}" ]; then
 fi
 
 if [ -z "${RECUT:-}" ]; then
+	warm_browser "$BROWSER"
 	(cd "$repo" && go build -o "$work/sheepdog" ./cmd/sheepdog)
 	say -v Samantha -o "$work/q.aiff" "What's going on?"
 	say -v Samantha -o "$work/a.aiff" "Approve it."
@@ -77,7 +78,7 @@ if [ -z "${RECUT:-}" ]; then
 	rm -rf "$work/frames"
 	sleep $((wait_s - ($(date +%s) - started)))
 	(cd "$repo" && go run scripts/readme-media/cdprec.go -browser "$BROWSER" \
-		-url "http://127.0.0.1:$port/voice?src=file&gate=off" -css "$css" \
+		-url "http://127.0.0.1:$port/voice?dev=1&src=file&gate=off" -css "$css" \
 		-click '#btn-connect' -file "$work/question.wav" -file-at 2.5 -file-when "$q_when" -hold 1.2 \
 		-file2 "$work/approve.wav" -file2-at 2.5 -file2-when "$a_when" -hold2 5 \
 		-after2 10 -seconds 90 -out "$work/frames") | tee "$work/cdprec.log"

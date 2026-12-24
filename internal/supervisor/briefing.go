@@ -167,9 +167,15 @@ func describeAgent(a state.Agent, now time.Time) string {
 	if alias == "" {
 		alias = "an agent"
 	}
+	if a.Unreachable {
+		return alias + " can't be reached right now"
+	}
 	switch a.State {
 	case herdr.StateBlocked:
 		if a.LastBlock != nil && a.LastBlock.Question != "" {
+			if a.LastBlock.Question == herdr.UnreadLine {
+				return alias + " needs your approval" // the trailer says why
+			}
 			return alias + " is asking " + a.LastBlock.Question
 		}
 		return alias + " is blocked at a prompt"
@@ -184,7 +190,7 @@ func describeAgent(a state.Agent, now time.Time) string {
 		}
 		return alias + " is idle"
 	default:
-		return alias + " has exited"
+		return alias + " does not say what it is doing"
 	}
 }
 
@@ -220,7 +226,7 @@ func stopClause(stopReason string) string {
 }
 
 // describeRest tallies the agents that were not listed: "the other two
-// are working", "two more are working and one has exited".
+// are working", "two more are working and one more is idle".
 func describeRest(rest []state.Agent) string {
 	counts := map[int]int{}
 	for _, a := range rest {
@@ -230,7 +236,7 @@ func describeRest(rest []state.Agent) string {
 		rank int
 		one  string
 		many string
-	}{{0, "is asking something", "are asking something"}, {1, "is working", "are working"}, {2, "is idle", "are idle"}, {3, "has exited", "have exited"}}
+	}{{0, "is asking something", "are asking something"}, {1, "is working", "are working"}, {2, "is idle", "are idle"}, {3, "does not say", "do not say"}}
 	var parts []string
 	for _, l := range labels {
 		n := counts[l.rank]
@@ -266,6 +272,9 @@ func pendingTrailer(agents []state.Agent, pending state.PendingAction, sentence 
 	}
 	if alias == "" {
 		return ""
+	}
+	if pending.Unread {
+		return pending.Question
 	}
 	r, n := utf8.DecodeRuneInString(alias)
 	name := string(unicode.ToUpper(r)) + alias[n:]

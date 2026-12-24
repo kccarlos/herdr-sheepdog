@@ -6,6 +6,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/kccarlos/herdr-sheepdog/internal/config"
 	"github.com/kccarlos/herdr-sheepdog/internal/onboard"
 	"github.com/kccarlos/herdr-sheepdog/internal/voice/gemini"
 )
@@ -22,7 +23,7 @@ func voiceLabel(v string) string {
 	return "Gemini Live on AI Studio"
 }
 
-// voiceStep is step 2: the voice, its key (or Vertex credentials) and the
+// voiceStep is the voice, its key (or Vertex credentials) and the
 // optional model and voice. It returns the voice id.
 func (f *initFlow) voiceStep(card onboard.StartCard) (string, error) {
 	voice := card.Voice
@@ -34,7 +35,11 @@ func (f *initFlow) voiceStep(card onboard.StartCard) (string, error) {
 			"GPT-Live: OpenAI, " + onboard.GPTLivePrice,
 		}
 		var err error
-		voice, err = f.in.chooseDef("Step 2 of 3. Voice", ids, labels, f.savedVoice(), f.o.voice)
+		def := f.savedVoice()
+		if def == onboard.VoiceNone {
+			def = onboard.VoiceGemini
+		}
+		voice, err = f.in.chooseDef("Voice", ids, labels, def, f.o.voice)
 		if err != nil {
 			return "", err
 		}
@@ -122,7 +127,7 @@ func (f *initFlow) listNote(ids []string, r onboard.Result, what string) []strin
 }
 
 func (f *initFlow) geminiKey() initKey {
-	return initKey{env: "GEMINI_API_KEY", label: "Gemini API key (" + onboard.GeminiKeyURL + ")",
+	return initKey{env: "GEMINI_API_KEY", saved: config.SavedGeminiKey(f.o.configPath, f.existing), label: "Gemini API key (" + onboard.GeminiKeyURL + ")",
 		check: func(ctx context.Context, k string) onboard.Result {
 			return resultOf(onboard.ValidateKey(ctx, f.ep, f.cur, f.presets, onboard.ValidateRequest{Kind: "gemini", Key: k}))
 		}}

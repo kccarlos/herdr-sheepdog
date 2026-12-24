@@ -230,6 +230,23 @@ func TestProjectRowsRosterResolveAndBlockedMerge(t *testing.T) {
 	}
 }
 
+// The voice hears why nothing starts, from the same field as the pages.
+func TestBlockedProjectTellsWhy(t *testing.T) {
+	fac := inject.NewFactory(nil)
+	head := factory.ProjectHead{ID: "proj-1a2b3c4d", Folder: "/work/notes", Goal: "Notes", State: "running", Blocked: true, Alert: &factory.ProjectAlert{Kind: flow.AlertDisk, Cause: "volume / is 95% full", Fix: "free space on /"}}
+	fac.SetProject(inject.FactoryProject{ProjectHead: head})
+	e := newPR4Env(t, braintest.NewModel(), fac)
+	const want = "No agent can start: volume / is 95% full. To fix it: free space on /."
+	if got := e.roster(); !strings.Contains(got, want) {
+		t.Errorf("roster = %q", got)
+	}
+	head.Blocked = false
+	fac.SetProject(inject.FactoryProject{ProjectHead: head})
+	if got := e.roster(); strings.Contains(got, "No agent can start") {
+		t.Errorf("roster of a working project = %q", got)
+	}
+}
+
 // Pins app-factory.md §5.2 & §5.1: tool helper refuses interrupt, close, rename
 // (note branch), run_cli, promise, read_screen(session), investigate(worker),
 // and unblocked send_keys; blocked coordinator send_keys routes to hc:coord-1.
@@ -526,6 +543,20 @@ func TestBlockedCoordinatorAlternateAliasDoesNotBreakNameTie(t *testing.T) {
 	}
 	if got, ok := host.Resolve(alias2); !ok || got.PaneID != "factory:proj-4d5e6f70" || got.Pending != nil {
 		t.Errorf("Resolve(%q) = (%+v, %v), want proj-4d5e6f70 without Pending", alias2, got, ok)
+	}
+}
+
+// A worker's own owner ask must reach every client as the worker's.
+func TestFactoryAskCardSaysTheWorkerAsks(t *testing.T) {
+	fac := inject.NewFactory(nil)
+	fac.SetProject(inject.FactoryProject{
+		ProjectHead: factory.ProjectHead{ID: "proj-1a2b3c4d", Folder: "/work/notes", Goal: "Notes", State: "running"},
+		Asks:        []flow.Ask{{ID: "ask-1", Project: "proj-1a2b3c4d", Task: "T3", Kind: flow.KindRelease, AskedBy: flow.RoleWorker, Question: "Tag it?", Options: []string{"Yes", "No"}, Recommend: "No", At: pr4T0}},
+	})
+	e := newPR4Env(t, braintest.NewModel(), fac)
+	e.sup.SyncFactoryAsksForTest()
+	if q := e.sup.FactoryQuestions(); len(q) != 1 || q[0].Factory.AskedBy != flow.RoleWorker || q[0].Factory.Task != "T3" {
+		t.Errorf("card = %+v, want one asked by the worker of T3", q)
 	}
 }
 

@@ -518,11 +518,11 @@ private struct MenuRow: View {
                 Text(value)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
-                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         } else {
             LabeledContent {
-                Text(value).lineLimit(1)
+                Text(value)
             } label: {
                 Label(title, systemImage: symbol)
             }

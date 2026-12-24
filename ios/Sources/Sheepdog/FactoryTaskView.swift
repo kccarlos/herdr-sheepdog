@@ -3,66 +3,85 @@ import SwiftUI
 
 struct FactoryTaskView: View {
     let task: FactoryTask
-    var projectName = ""
-    let projectState: FactoryProjectState
-    private static let decisionTime: DateFormatter = { let f = DateFormatter(); f.dateStyle = .medium; f.timeStyle = .short; f.doesRelativeDateFormatting = true; return f }()
+    let head: FactoryProjectHead
+    /// Answers the task's question.
+    let computer: ComputerModel?
+    @ScaledMetric(relativeTo: .body) private var iconSize: CGFloat = 22
+    private var isOffline: Bool { if case .offline = computer?.reachability { true } else { false } }
 
     var body: some View {
-        let detail = FactoryTaskDetail(task: task, projectName: projectName, projectState: projectState)
+        let detail = FactoryTaskDetail(task: task, in: head)
+        let asks = computer?.questions.filter { $0.factory?.project == head.id && $0.factory?.task == task.ref } ?? []
         ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(detail.task.title).font(.title2.weight(.bold)).fontDesign(.rounded).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
-                    OptionFlow(spacing: 8) {
-                        HStack(spacing: 5) { Circle().fill(Self.stageColor(detail.task.stage)).frame(width: 7, height: 7).accessibilityHidden(true); Text(detail.stageLabel) }
-                            .font(.footnote.weight(.semibold)).padding(.horizontal, 9).padding(.vertical, 3).background(Theme.fill, in: Capsule())
-                        detail.afterLine.map { Text($0).font(.footnote).foregroundStyle(Theme.muted) }
-                        detail.roundsLine.map { Text($0).font(.footnote).foregroundStyle(Theme.muted) }
-                    }
-                    if let run = detail.runLine {
-                        Label(run, systemImage: "person").font(.footnote).foregroundStyle(Theme.muted)
-                            .accessibilityElement(children: .combine).accessibilityLabel(detail.runAccessibilityLabel ?? run).accessibilityIdentifier("factoryTask.run")
-                    }
+            VStack(alignment: .leading, spacing: 8) {
+                FactoryPageHeader(state: detail.word, tone: isOffline ? .quiet : detail.tone, place: head.name, title: task.title)
+                if let computer, !asks.isEmpty {
+                    AgentSectionHeader(group: .needsYou)
+                    FactoryAskCards(asks: asks, computer: computer)
                 }
                 card("Steps") {
-                    if detail.isEmptySteps { Text(detail.emptyStepsMessage).font(.subheadline).foregroundStyle(Theme.muted) } else {
-                        ForEach(detail.steps) { step in
-                            HStack(alignment: .top, spacing: 10) {
-                                Image(systemName: stepIcon(step.state)).foregroundStyle(stepColor(step.state)).accessibilityHidden(true)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    HStack(alignment: .firstTextBaseline, spacing: 6) { Text(step.name).font(.subheadline.weight(step.state == "now" ? .bold : .medium)); Text(step.stateWord).font(.caption).foregroundStyle(Theme.muted) }
-                                    step.text.map { Text($0).font(.footnote).foregroundStyle(Theme.muted) }
-                                }
-                            }
-                            .accessibilityElement(children: .combine).accessibilityAddTraits(.isStaticText)
-                            .accessibilityLabel(step.accessibilityLabel).accessibilityIdentifier("factoryTask.step.\(step.id)")
-                        }
+                    if detail.steps.isEmpty { Text("No steps recorded yet.").font(.subheadline).foregroundStyle(Theme.muted) }
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(detail.steps) { step($0, run: detail, isLast: $0.id == detail.steps.count - 1) }
                     }
+                    detail.roundsLine.map { Text($0).font(.footnote).foregroundStyle(Theme.muted).padding(.top, 6) }
                 }
                 if let last = detail.lastDecision {
-                    card(last.heading) {
-                        Text("\(last.actorLabel): \(last.decision)").font(.subheadline.weight(.semibold))
-                        last.whyLine.map { Text($0).font(.subheadline) }
-                        last.at.map { Text(Self.decisionTime.string(from: $0)).font(.footnote).foregroundStyle(Theme.muted) }
+                    card("Last decision") {
+                        let about = Text([last.actorLabel, last.at?.factoryDayAndTime].compactMap { $0 }.joined(separator: " · ")).font(.footnote).foregroundStyle(Theme.muted)
+                        let decision = Text(last.decision.capitalizedFirst).font(.body.weight(.semibold))
+                        ViewThatFits(in: .horizontal) {
+                            HStack(alignment: .firstTextBaseline, spacing: 8) { decision; Spacer(minLength: 0); about }
+                            VStack(alignment: .leading, spacing: 2) { decision; about }
+                        }
+                        last.why.map { Text($0.capitalizedFirst).font(.subheadline) }
                     }.accessibilityElement(children: .contain).accessibilityIdentifier("factoryTask.lastDecision")
                 }
-                if let brief = detail.brief {
-                    card("Brief") { Text(brief).font(.subheadline).textSelection(.enabled) }.accessibilityElement(children: .contain).accessibilityIdentifier("factoryTask.brief")
+                if detail.brief != nil || detail.afterLine != nil {
+                    card("Brief") {
+                        detail.brief.map { Text($0).font(.subheadline).textSelection(.enabled) }
+                        detail.afterLine.map { Text($0).font(.footnote).foregroundStyle(Theme.muted) }
+                    }.accessibilityElement(children: .contain).accessibilityIdentifier("factoryTask.brief")
                 }
             }
             .frame(maxWidth: 660, alignment: .leading).padding(16).accessibilityElement(children: .contain).accessibilityIdentifier("factoryTask.view").frame(maxWidth: .infinity)
         }
-        .background(Theme.surface).navigationTitle(detail.task.ref).navigationBarTitleDisplayMode(.inline)
+        .background(Theme.surface).navigationTitle(task.ref).navigationBarTitleDisplayMode(.inline)
     }
 
-    private func card<Content: View>(_ heading: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 8) { Text(heading).font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted).accessibilityAddTraits(.isHeader); content() }
+    /// One stop of the rail: its icon with the line to the next, its name, and for the current one what happens and who has it.
+    private func step(_ step: FactoryTaskDetail.Step, run detail: FactoryTaskDetail, isLast: Bool) -> some View {
+        let isNow = step.state == "now", isMine = step.mark == .now(.needsYou), isQuiet = step.mark == .toCome || step.mark == .skipped
+        // Offline a time would go on counting.
+        let showsRun = isNow && !isOffline
+        return HStack(alignment: .top, spacing: 12) {
+            VStack(spacing: 0) {
+                FactoryStepIcon(mark: step.mark, size: iconSize, offline: isOffline)
+                if !isLast { Rectangle().fill(step.mark == .done && !isOffline ? Theme.done : Theme.line).frame(width: 2).frame(maxHeight: .infinity) }
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                Text(step.name.capitalizedFirst).font(.body.weight(isNow ? .bold : .regular)).foregroundStyle(isQuiet ? Theme.muted : Theme.ink)
+                step.text.map {
+                    Text($0.capitalizedFirst).font(.subheadline.weight(isMine ? .semibold : .regular))
+                        .foregroundStyle(isMine ? Theme.blockedText : step.mark == .skipped ? Theme.muted : Theme.ink)
+                }
+                if showsRun, let run = detail.runLine {
+                    Text(run).font(.footnote).foregroundStyle(Theme.muted)
+                }
+            }
+            .padding(.bottom, isLast ? 0 : 14)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel([step.accessibilityLabel, showsRun ? detail.runAccessibilityLabel : nil].compactMap { $0 }.joined(separator: ". "))
+        .accessibilityIdentifier("factoryTask.step.\(step.id)")
+    }
+
+    @ViewBuilder private func card<Content: View>(_ heading: String, @ViewBuilder content: () -> Content) -> some View {
+        AgentSectionHeader(group: .working, title: heading)
+        VStack(alignment: .leading, spacing: 6, content: content)
             .padding(14).frame(maxWidth: .infinity, alignment: .leading).background(Theme.card, in: .rect(cornerRadius: Theme.Radius.card)).overlay(RoundedRectangle(cornerRadius: Theme.Radius.card).strokeBorder(Theme.line))
     }
-
-    static func stageColor(_ s: String) -> Color { s == "working" || s == "ci" ? Theme.working : s == "done" ? Theme.done : ["owner_gate", "owner_answer"].contains(s) ? Theme.blocked : Theme.idle }
-    private func stepIcon(_ s: String) -> String { ["done": "checkmark.circle.fill", "now": "circle.fill", "skipped": "minus.circle", "ended": "xmark.circle"][s] ?? "circle" }
-    private func stepColor(_ s: String) -> Color { s == "done" ? Theme.done : s == "now" ? Theme.working : s == "ended" ? Theme.idle : Theme.muted }
 }
 
 struct FactoryCommandCopyRow: View {

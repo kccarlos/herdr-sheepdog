@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
 
+	"github.com/kccarlos/herdr-sheepdog/internal/hc"
 	"github.com/kccarlos/herdr-sheepdog/internal/state"
 	"github.com/kccarlos/herdr-sheepdog/internal/voice"
 )
@@ -137,6 +139,8 @@ type claim struct {
 	retryOf     string
 	retryReason string
 	stopRest    bool
+	// resets is Supervisor.resets when the words were claimed.
+	resets uint64
 }
 
 // maxInputs bounds the remembered inputs.
@@ -434,7 +438,7 @@ func (s *Supervisor) claimRunLocked(run []*shepherdInput) claim {
 	s.relayedSeq = s.inputSeq
 	s.acceptedSeq++
 	s.disarmRelayLocked()
-	return claim{in: run[len(run)-1], text: strings.Join(words, " "), n: len(run), id: s.nextID("utt"), start: run[0].at, ins: run}
+	return claim{in: run[len(run)-1], text: strings.Join(words, " "), n: len(run), id: s.nextID("utt"), start: run[0].at, ins: run, resets: s.resets}
 }
 
 // promptSinceLocked is when p's prompt appeared: its pending action's
@@ -465,6 +469,8 @@ func (s *Supervisor) railInputLocked(p state.PendingAction, keys []string) (*she
 		return nil, fmt.Sprintf("the user has said nothing that could answer %s's prompt", alias)
 	case in.at.Before(s.promptSinceLocked(p)):
 		return nil, fmt.Sprintf("the user has said nothing since %s's prompt appeared", alias)
+	case in.seq <= s.rekeyed[p.ID]:
+		return nil, fmt.Sprintf("the cursor on %s's screen moved since the user answered", alias)
 	case in.used:
 		// Before the displacement rule: a second send on words whose
 		// answer was delivered is refused without asking the user again
@@ -478,8 +484,25 @@ func (s *Supervisor) railInputLocked(p state.PendingAction, keys []string) (*she
 		return nil, "the user's last words were empty"
 	case negativeInput(in.text) && approves(p, keys):
 		return nil, fmt.Sprintf("the user said %q, which cannot approve %s's prompt", strings.TrimSpace(in.text), alias)
+	case s.unreadYes(p, in, keys) != "":
+		return nil, s.unreadYes(p, in, keys)
 	}
 	return in, ""
+}
+
+// unreadYes is why spoken or typed words do not approve p: nothing could be
+// read of what it approves, so the user was not told. "" when they may: they
+// name the option ("option one"), or are a tap on the card, which says so.
+func (s *Supervisor) unreadYes(p state.PendingAction, in *shepherdInput, keys []string) string {
+	if !p.Unread || in.kind == InputTap || !approves(p, keys) {
+		return ""
+	}
+	if n := optionNumber(normalizeAnswer(in.text), s.aliasOf(p.PaneID)); n > 0 {
+		if i := p.At(n); i >= 0 && slices.Equal(p.Options[i].Keys, keys) {
+			return ""
+		}
+	}
+	return fmt.Sprintf("the command on %s's screen could not be read, so only its option approves it: the user has to look at the terminal, then tap the card or say \"option one\"", s.aliasOf(p.PaneID))
 }
 
 // Whether the user's words decline, put off or question a prompt is
@@ -624,7 +647,11 @@ func (s *Supervisor) AnswerTapDevice(ctx context.Context, id string, option int,
 	p = cur
 	if !known {
 		s.mu.Unlock()
-		return voice.ToolResult{}, fmt.Errorf("%w: the screen could not be read to check the question", ErrNotSent)
+		var res voice.ToolResult
+		if c := hc.Computer(p.PaneID); c != "" {
+			res.Spoken = "I can't reach " + c + " right now, so nothing was sent."
+		}
+		return res, fmt.Errorf("%w: the screen could not be read to check the question", ErrNotSent)
 	}
 	if !asking {
 		s.promptGoneLocked(p, slot)
@@ -632,11 +659,12 @@ func (s *Supervisor) AnswerTapDevice(ctx context.Context, id string, option int,
 		return voice.ToolResult{}, ErrPendingGone
 	}
 
-	if option < 1 || option > len(p.Options) || p.Options[option-1].Meta {
+	at := p.At(option)
+	if at < 0 || p.Options[at].Meta {
 		s.mu.Unlock()
 		return voice.ToolResult{}, fmt.Errorf("%w: %d (the question has %d)", ErrNoSuchOption, option, len(p.Options))
 	}
-	o := p.Options[option-1]
+	o := p.Options[at]
 	s.closeVoiceLocked()
 	zh := s.ceoChineseLocked()
 	s.addInputLocked(&shepherdInput{kind: InputTap, text: o.Label})
@@ -671,7 +699,7 @@ func (s *Supervisor) AnswerTapDevice(ctx context.Context, id string, option int,
 // PendingOption is one choice of a pending question as the pages and a
 // tap see it: Index is 1-based (what POST /api/pending/answer takes),
 // Default marks the option the cursor is on. Description, Recommended and
-// Title are additive (older clients show Label alone): the text under the
+// Title are the text under the
 // label, the agent's recommendation, and the label without its marker
 // (only with Recommended).
 type PendingOption struct {
@@ -691,7 +719,7 @@ func PendingOptions(p state.PendingAction) []PendingOption {
 		if o.Meta {
 			continue
 		}
-		out = append(out, PendingOption{Index: i + 1, Label: o.Label, Keys: append([]string{}, o.Keys...), Default: o.Default,
+		out = append(out, PendingOption{Index: p.Num(i), Label: o.Label, Keys: append([]string{}, o.Keys...), Default: o.Default,
 			Description: o.Description, Recommended: o.Recommended, Title: o.Title})
 	}
 	return out

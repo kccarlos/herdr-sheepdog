@@ -86,7 +86,7 @@ public struct LinkPresentation: Equatable, Sendable {
         func offlineInline() -> Inline {
             var message = "Can't reach \(computer)."
             if let lastSeen { message += " Last seen \(lastSeen)." }
-            message += " Is it awake, and is this phone on a network that reaches it?"
+            message += " Is it awake with sheepdog running (`sheepdog status`), and is this phone on a network that reaches it?"
             return Inline(message: message, actions: [.tryNow])
         }
 
@@ -205,6 +205,6 @@ public struct LinkPresentation: Equatable, Sendable {
 
     /// "9:12" in the user's locale.
     public static func shortTime(_ date: Date) -> String {
-        date.formatted(date: .omitted, time: .shortened)
+        date.appFormatted(date: .omitted, time: .shortened)
     }
 }

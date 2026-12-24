@@ -6,7 +6,7 @@ other step; the last is a command you run and paste:
 
 - the website's changelog at /changelog/ and its Atom feed, /changelog.xml;
 - [CHANGELOG.md](../CHANGELOG.md) (`make changelog` rewrites it; don't edit it by hand;
-  the release prep PR runs `make changelog TAG=<tag>`, see below);
+  the release prep PR runs it with the two new tags, see below);
 - the "What's new" part of each daemon release on GitHub, above the commit list;
 - the "What to Test" text of an app build on TestFlight: Xcode Cloud doesn't fill it in
   yet, so run `changes.py testflight ios-vX.Y.Z` (below) and paste the output into App
@@ -41,12 +41,12 @@ links, HTML, file paths, API routes or plan ids.
 
 ## Versions and dates come from git
 
-Leave them out. The first `v*` tag and the first `ios-v*` tag that contain the commit that added
+Leave them out. The first `v*` tag and the first `ios-v*` tag that contain a commit that added
 the file say which release ships it, and the tag's date is the entry's date. Until a tag
 contains it, the change is unreleased: CHANGELOG.md lists it under Unreleased, and the website
 and the release notes leave it out. So a change file needs nothing at release time, and a squash
 merge loses nothing. Only CHANGELOG.md is written before the tag, by the release prep PR:
-`make changelog TAG=v0.1.40` writes it as it will be once that tag exists
+`make changelog TAG="v0.2.26 ios-v0.2.26"` writes it as it will be once those tags exist
 ([release.md](../dev/guides/release.md#before-the-tag-the-release-prep-pr)).
 
 The files written after the fact for October to December 2026 name their release instead,
@@ -68,7 +68,7 @@ because they were added after the tags: `version: v0.1.38` (daemon), `app_versio
 
 ```sh
 python3 -I scripts/changelog/changes.py changelog --out CHANGELOG.md   # make changelog
-python3 -I scripts/changelog/changes.py changelog --as-tag v0.1.40 --out CHANGELOG.md  # make changelog TAG=v0.1.40
+python3 -I scripts/changelog/changes.py changelog --as-tag v0.2.26 --as-tag ios-v0.2.26 --out CHANGELOG.md  # make changelog TAG="v0.2.26 ios-v0.2.26"
 python3 -I scripts/changelog/changes.py release-notes v0.1.38          # What's new for a release
 python3 -I scripts/changelog/changes.py testflight ios-v0.2.20         # What to Test for an app build
 ```
