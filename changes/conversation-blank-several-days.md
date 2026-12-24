@@ -1,6 +1,6 @@
 ---
 kind: fixed
-weight: major
+weight: minor
 product: app
 ---
-A conversation of several days no longer opens as a blank page. With some histories the iPhone and iPad app showed only "Jump to latest", and tapping it did not bring the messages back.
+A conversation of several days could open as a blank page on iPhone and iPad. It showed only "Jump to latest", and tapping that did not bring the messages back; now it opens at the newest message.
