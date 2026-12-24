@@ -46,11 +46,13 @@ func TestBackupClaimsWorkItDidNotDo(t *testing.T) {
 	}
 }
 
-// unsureHost cannot confirm its sends.
+// unsureHost cannot confirm its sends to docs.
 type unsureHost struct{ *braintest.Host }
 
 func (h unsureHost) Prompt(ctx context.Context, pane, text string) (string, error) {
-	Unconfirmed(ctx)
+	if pane == "w6:p1" {
+		Unconfirmed(ctx)
+	}
 	return h.Host.Prompt(ctx, pane, text)
 }
 
@@ -72,9 +74,9 @@ func TestClaimsFollowWhatTheTurnDid(t *testing.T) {
 		{"true claim", []*genai.FunctionCall{send("auth")}, "I told auth.", []string{"auth"}, "I told auth.", nil},
 		{"lists no work", nil, "Docs is idle.", nil, "Docs is idle.", nil},
 		{"nothing done", nil, "I told docs.", []string{"docs"}, deny, nil},
-		{"partly done", []*genai.FunctionCall{send("auth")}, "I told both.", []string{"auth", "web"}, "I told both. Just now only auth got something.", nil},
-		{"unknown name", []*genai.FunctionCall{send("auth")}, "I told both.", []string{"auth", "ghost"}, "I told both. Just now only auth got something.", nil},
-		{"in Chinese", []*genai.FunctionCall{send("auth")}, "都通知了。", []string{"auth", "web"}, "都通知了。 刚才只发给了auth。",
+		{"partly done", []*genai.FunctionCall{send("auth")}, "I told both.", []string{"auth", "web"}, "I told both. Only auth is confirmed just now.", nil},
+		{"unknown name", []*genai.FunctionCall{send("auth")}, "I told both.", []string{"auth", "ghost"}, "I told both. Only auth is confirmed just now.", nil},
+		{"in Chinese", []*genai.FunctionCall{send("auth")}, "都通知了。", []string{"auth", "web"}, "都通知了。 刚才只确认了auth。",
 			func(_ *harness, r *Request) {
 				r.Facts = func() EventFacts { return EventFacts{Language: LanguageChinese} }
 			}},
@@ -83,11 +85,21 @@ func TestClaimsFollowWhatTheTurnDid(t *testing.T) {
 		{"closed an agent", []*genai.FunctionCall{braintest.FC(ToolInterrupt, map[string]any{"agent": "docs", "close": true})},
 			"I closed docs.", []string{"docs"}, "I closed docs.", nil},
 		{"only a promise", []*genai.FunctionCall{braintest.FC(ToolPromise, map[string]any{"agent": "docs", "text": "say when done", "event": "done"})},
-			"I told docs.", []string{"docs"}, "I told docs." + nothing, nil},
+			"I told docs.", []string{"docs"}, "I told docs. Nothing was sent just now.", nil},
 		{"the send failed", []*genai.FunctionCall{send("docs")}, "I could not reach docs, it shows a menu.", []string{"docs"},
 			"I could not reach docs, it shows a menu." + nothing, func(h *harness, _ *Request) { h.host.PromptErr = errors.New("menu") }},
 		{"unconfirmed", []*genai.FunctionCall{send("docs")}, "I told docs.", []string{"docs"}, "I told docs." + nothing,
 			func(h *harness, _ *Request) { h.brain.SetHost(unsureHost{h.host}) }},
+		{"one confirmed, one not", []*genai.FunctionCall{send("auth"), send("docs")}, "I told both.", []string{"auth", "docs"}, "I told both. Only auth is confirmed just now.",
+			func(h *harness, _ *Request) { h.brain.SetHost(unsureHost{h.host}) }},
+		{"spoken names", []*genai.FunctionCall{send("auth")}, "I told both.", []string{"auth", "web"}, "I told both. Only Auth Codex is confirmed just now.",
+			func(h *harness, _ *Request) {
+				h.host.SetAgent(AgentInfo{PaneID: "w5:p1", Alias: "auth", Spoken: "Auth Codex", Kind: "codex", State: "idle"})
+			}},
+		{"spoken name, replaced", nil, "I told web.", []string{"web"}, "Nothing went to README Claude just now. Please say it again if it should.",
+			func(h *harness, _ *Request) {
+				h.host.SetAgent(AgentInfo{PaneID: "w7:p1", Alias: "web", Spoken: "README Claude", Kind: "claude", State: "idle"})
+			}},
 		{"an event reports earlier work", nil, "Docs did what I told it.", []string{"docs"}, "Docs did what I told it.",
 			func(_ *harness, r *Request) { r.Kind, r.Trigger = KindAnnounce, TriggerEvent }},
 	} {
@@ -137,7 +149,7 @@ func TestClaimAboutAnEarlierTurnStands(t *testing.T) {
 		}
 	}
 	hear(told)
-	hear(told + " Nothing new is confirmed as sent just now.")
+	hear(told + " Nothing was sent just now.")
 	if _, err := h.brain.Reset(context.Background(), "test"); err != nil {
 		t.Fatal(err)
 	}

@@ -225,7 +225,7 @@ type Brain struct {
 	// lastCompaction is the most recent successful compaction (zero
 	// value when none), for the Supervisor tab.
 	lastCompaction CompactionInfo
-	tried          []string // agents a send was tried on in this conversation
+	tried          sync.Map // aliases a send was tried on in this conversation
 	// compactCancel / compactDone are the compaction in flight (nil
 	// when none): one at a time, off the turn lock (afterTurn).
 	compactCancel context.CancelFunc
@@ -851,7 +851,7 @@ func (b *Brain) Reset(ctx context.Context, via string) (string, error) {
 	b.mu.Lock()
 	b.curRunID = id
 	b.lastCompaction = CompactionInfo{}
-	b.tried = nil
+	b.tried.Clear()
 	b.mu.Unlock()
 	b.log.Log(logSource, "brain.reset", "", map[string]any{"via": via, "reset_id": id})
 	return id, nil

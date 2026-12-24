@@ -55,8 +55,10 @@ type turn struct {
 	tokOut   int
 	acted    []string        // spoken echoes of actions sent
 	actedOn  []string        // the panes those actions went to, each once
-	sentTo   []string        // the agents a send or stop is confirmed for (checkClaim)
-	spawned  bool            // the turn started an agent
+	sentTo   []string        // aliases of the agents a send or stop is confirmed for (checkClaim)
+	sentAs   []string        // the same agents as the user hears them
+	touched  bool            // a send or stop was tried
+	spawned  bool            // an agent was started
 	prompted map[string]bool // pane + instruction already typed this turn (execTool)
 	// notVerified: the tool calls that timed out (Reply.NotVerified);
 	// consulted: the aliases the tools named (Reply.Agents).

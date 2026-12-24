@@ -511,7 +511,6 @@ func (h brainHost) Interrupt(ctx context.Context, paneID string) (string, error)
 		return "Interrupted " + alias + "; it stopped.", nil
 	}
 	if ctx.Err() != nil {
-		brain.Unconfirmed(ctx)
 		h.unmarkInterrupted(paneID)
 		s.log.Log(logSource, "supervisor.interrupt_unconfirmed", paneID, map[string]any{"agent": alias, "why": "turn_ended"})
 		return "Sent Ctrl-C to " + alias + "; the turn ran out of time before I could confirm it stopped.", nil
