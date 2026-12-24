@@ -214,8 +214,8 @@ summary::-webkit-details-marker { display: none; }
 .cb:not([aria-pressed=true]) .slash { display: none; }
 .cb[aria-pressed=true] { background: var(--fg); color: var(--bg); }
 .cb.end { background: var(--danger-bg); color: var(--danger); margin-left: -3px; }
-.pill2, a.button, #auth-start, #auth-choice button, .card-head button, #btn-reload-now { display: inline-flex; align-items: center; min-height: 46px; padding: 0 18px; border-radius: 23px; font-weight: 600; background: var(--orange); color: var(--ink); flex: none; text-decoration: none; }
-.pill2.quiet, #auth-choice button, .card-head button { background: var(--card); color: var(--fg); border: 1px solid var(--edge); }
+.pill2, a.button, #auth-start, #auth-browser, .card-head button, #btn-reload-now { display: inline-flex; align-items: center; min-height: 46px; padding: 0 18px; border-radius: 23px; font-weight: 600; background: var(--orange); color: var(--ink); flex: none; text-decoration: none; }
+.pill2.quiet, a#auth-get, .card-head button { background: var(--card); color: var(--fg); border: 1px solid var(--edge); }
 
 /* A plan: the whole page on a phone, a third column on a wide window. */
 .plan { inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; padding: 0; border: 0; background: var(--bg); color: var(--fg); }
@@ -254,7 +254,16 @@ summary::-webkit-details-marker { display: none; }
 #auth-gate { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; max-width: 30rem; margin: auto; padding: 24px; text-align: center; }
 #auth-gate::before { content: ""; width: 92px; height: 92px; background: url(/static/logo-color.svg) center / contain no-repeat; }
 #auth-start { align-self: stretch; justify-content: center; min-height: 52px; border-radius: 26px; }
-#auth-choice { display: flex; flex-wrap: wrap; justify-content: center; gap: 9px; }
+#auth-scan { align-self: stretch; }
+#auth-other, #auth-copy { min-height: 44px; padding: 0 12px; color: var(--primary-text); text-align: center; }
+#auth-copy { font-size: .875rem; }
+#auth-choice { align-self: stretch; display: grid; gap: 12px; }
+#auth-choice section { display: grid; gap: 9px; padding: 15px; border: 1px solid var(--edge); border-radius: 20px; background: var(--card); }
+#auth-choice h3 { margin: 0; font: 600 1.125rem/1.3 var(--font-ui); }
+#auth-choice :is(#auth-browser, .button) { justify-content: center; text-align: center; }
+/* The choices are long: the page scrolls, and the logo makes room. */
+#auth-gate:has(#auth-choice:not(.hidden)) { justify-content: flex-start; width: 100%; overflow-y: auto; }
+#auth-gate:has(#auth-choice:not(.hidden))::before { flex: none; width: 56px; height: 56px; }
 #auth-paste:not([hidden]) { align-self: stretch; display: grid; gap: 9px; margin-top: 12px; }
 #auth-paste input { min-height: 46px; padding: 0 14px; border: 1px solid var(--edge); border-radius: 14px; background: var(--card); }
 #auth-paste button { justify-content: center; }

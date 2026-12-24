@@ -3,8 +3,9 @@
 You are an AI coding agent. A person sent you this page because they want
 [Sheepdog](https://github.com/kccarlos/herdr-sheepdog) set up on this computer.
 Sheepdog is a daemon that watches the coding agents running in **herdr** and
-lets the person talk to them by voice: in a browser, in the iPhone app, or on
-a Mac in herdr-app's Sheepdog panel with Sheepdog.app.
+lets the person answer them with a click or talk to them by voice: in a browser,
+in the iPhone app, or on a Mac in herdr-app's Sheepdog panel with Sheepdog.app.
+A voice needs an API key; the rest needs none.
 
 Do the steps below yourself. Talk to the person in their own language. Ask
 only the questions in step 2, and only those step 1 did not answer. Once
@@ -23,7 +24,7 @@ If neither names one (a branch such as `main`), install the latest release.
 (The herdr-tui plugin and the Sheepdog.app cask are not pinned: they install
 the latest release.)
 
-There are two parts. **Part 1** (steps 1-7) sets up voice. **Part 2**, the
+There are two parts. **Part 1** (steps 1-7) sets up Sheepdog, with or without a voice. **Part 2**, the
 factory, is separate: offer it once, after part 1 (see Report), and start it
 only if the person says yes.
 
@@ -277,7 +278,7 @@ If they chose the iPhone, when they are ready:
    own terminal, `sheepdog pair`: while phone access is off they choose a phone
    (2; Enter is this computer's browser), then it asks whether to turn phone
    access on, restarts sheepdog on a yes and shows the code. Give them this command;
-   never run it or answer its question. They scan the code in the app. The code
+   never run it or answer its question. They scan the code in the app (the phone's camera works too: its page has the app's link). The code
    works once, for 10 minutes; never print or copy it yourself.
 3. Away from home: Tailscale on the computer and the phone, signed in to the
    same account, then pair again.

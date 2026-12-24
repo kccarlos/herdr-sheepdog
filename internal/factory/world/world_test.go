@@ -437,6 +437,10 @@ func TestScreenClassUIOnlyAndVerifiedKeys(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	claudeTrustNew, err := os.ReadFile("../../../testdata/herdr/claude-2.1.357-trust-dialog.screen.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
 	claudeIdle, err := os.ReadFile("../../../testdata/herdr/claude-idle.screen.txt")
 	if err != nil {
 		t.Fatal(err)
@@ -455,6 +459,7 @@ func TestScreenClassUIOnlyAndVerifiedKeys(t *testing.T) {
 		{"cross-cli limit ignored", "claude", "Individual quota reached · resets tomorrow\n" + string(claudeIdle), flow.ScreenNone, nil},
 		{"agy trust verified enter", "agy", string(agyTrust), flow.ScreenTrust, []string{"enter"}},
 		{"claude trust default is No exit", "claude", string(claudeTrust), flow.ScreenTrust, nil},
+		{"claude 2.1.357 trust default is No exit", "claude", string(claudeTrustNew), flow.ScreenTrust, nil},
 		{"claude bypass default is No exit", "claude", "WARNING: Claude Code running in Bypass Permissions mode\n❯ 1. No, exit\n  2. Yes, I accept\n", flow.ScreenConfirm, nil},
 		{"codex hooks unverified", CodexCLI, "Hooks need review\n1. Review hooks\n3. Continue without trusting\n", flow.ScreenConfirm, nil},
 	} {

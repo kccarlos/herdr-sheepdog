@@ -103,6 +103,11 @@ func (s *Supervisor) fastAnswer(ctx context.Context, in *shepherdInput, text str
 		s.mu.Unlock()
 		return voice.ToolResult{}, false
 	}
+	if reason := s.unreadYes(p, in, keys); reason != "" {
+		s.railBlockedLocked(p, keys, "fast_path", reason)
+		s.mu.Unlock()
+		return voice.ToolResult{Spoken: p.SpokenSummary, Clarify: true}, true
+	}
 	if p.Held || s.heldQuestion(p.ID) || ((mutedPane == p.PaneID || s.paneMutedCached(p.PaneID)) && (!p.Promoted || !s.toldOpenLocked(p))) {
 		// A muted space's question the user was not told about (recorded
 		// unheld while the folder index was cold, or its space muted

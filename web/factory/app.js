@@ -4,6 +4,8 @@ import { esc, renderAskCardsHTML, createAskFlow, browserAskDeps, OK_ICO } from '
 import { renderSettingsHTML, proposeSetting, parseModelCandidates } from './settings.js';
 import { renderNewProjectHTML, renderProjectActionsHTML, loadNewProject, checkProject, startProject, stopProject, projectState, stateWord, canStop, EMPTY_CARD_HTML, PLUS_ICO } from './project.js';
 import { renderMarkdown } from '../static/markdown.js';
+import { MSG } from '../voice/pairing.js';
+import { offerScan } from '../voice/scan.js';
 import { goalTitle } from './goal.js';
 import { renderGraphSection, syncGraphBox, highlightGraph } from './graph.js';
 import { renderLogHTML } from './log.js';
@@ -617,6 +619,16 @@ $('needs-you').addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && needsOpen) { e.preventDefault(); needsOpen = false; render(); $('ni-btn')?.focus({ preventScroll: true }); }
 });
 $('retry').addEventListener('click', poll);
+offerScan($('gate-scan'), { without: () => { $('gate-paste').hidden = false; }, paired: async (p) => {
+  const say = (title, text) => { gate = { title, text }; render(); };
+  $('gate-scan').hidden = true;
+  say('Pairing…', 'Making this browser\'s key.');
+  const r = await askFlow.pairWithCode(p.code).catch((e) => ({ ok: false, message: String(e?.message || e) }));
+  $('gate-scan').hidden = r.ok;
+  if (!r.ok) return say('Could not pair', r.status === 410 ? MSG.used : r.message);
+  say('Connected to ' + (p.name || 'this computer'), 'This browser is paired.');
+  return poll();
+} });
 // Paired in another tab meanwhile: look again when the user comes back to this one.
 addEventListener('visibilitychange', () => { if (gate && !document.hidden) poll(); });
 addEventListener('hashchange', () => {
