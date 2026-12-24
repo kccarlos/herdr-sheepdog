@@ -350,6 +350,11 @@ func (b *Brain) run(ctx context.Context, t *turn) (Reply, error) {
 				}
 				return b.fail(t, "bad_reply", perr)
 			}
+			if b.correctClaim(t, &reply) {
+				// The window keeps what the user hears, or the next turn
+				// would believe the claim.
+				answer, raw = mustJSON(reply), nil
+			}
 			b.ingest(t.reply(answer, raw), t.n)
 			reply.Turn, reply.Acted, reply.ActedOn = t.n, len(t.acted) > 0, t.actedOn
 			reply.NotVerified, reply.Agents, reply.Shown = t.notVerified, t.consulted, t.shown
