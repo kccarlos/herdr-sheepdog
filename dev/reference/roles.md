@@ -335,8 +335,10 @@ Does:
   anything and how urgently, in one line that names the decision or the
   next move — never "say yes".
 - Answers for the ear: `{spoken, ask?, detail, needs_user, options?,
-  pending?}` (`prompts/svp/RULES.md` "For the ear", "Explaining",
+  pending?, acted_on}` (`prompts/svp/RULES.md` "For the ear", "Explaining",
   "Answer contract").
+  - `acted_on`: the agents `spoken` says it acted on. Unless the tools
+    confirm it, the daemon adds a true sentence or replaces the reply (`internal/brain/claim.go`).
   - `spoken` is short by default: one or two short sentences, longer
     only when the user asked for detail; one idea per sentence, no
     dashes or semicolons, the outcome first (done, broken, needs you,

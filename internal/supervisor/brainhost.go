@@ -518,6 +518,7 @@ func (h brainHost) Interrupt(ctx context.Context, paneID string) (string, error)
 	}
 	running, read := h.screenShowsRunningTurn(ctx, paneID)
 	if !read {
+		brain.Unconfirmed(ctx)
 		h.unmarkInterrupted(paneID)
 		s.log.Log(logSource, "supervisor.interrupt_unconfirmed", paneID, map[string]any{"agent": alias, "why": "screen_unreadable"})
 		return "Sent Ctrl-C to " + alias + "; herdr still reports it working, and I could not read its screen to confirm, so I sent no second one.", nil
@@ -533,6 +534,7 @@ func (h brainHost) Interrupt(ctx context.Context, paneID string) (string, error)
 	if !h.stillWorking(ctx, paneID) {
 		return "The first Ctrl-C did not stop " + alias + "; a second one did, and it stopped.", nil
 	}
+	brain.Unconfirmed(ctx)
 	h.unmarkInterrupted(paneID)
 	s.log.Log(logSource, "supervisor.interrupt_failed", paneID, map[string]any{"agent": alias, "ctrl_c": 2})
 	return "Sent Ctrl-C to " + alias + " twice, and it is still working: it has not stopped.", nil

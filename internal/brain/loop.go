@@ -55,6 +55,10 @@ type turn struct {
 	tokOut   int
 	acted    []string        // spoken echoes of actions sent
 	actedOn  []string        // the panes those actions went to, each once
+	sentTo   []string        // aliases of the agents a send or stop is confirmed for (checkClaim)
+	sentAs   []string        // the same agents as the user hears them
+	touched  bool            // a send or stop was tried
+	spawned  bool            // an agent was started
 	prompted map[string]bool // pane + instruction already typed this turn (execTool)
 	// notVerified: the tool calls that timed out (Reply.NotVerified);
 	// consulted: the aliases the tools named (Reply.Agents).
@@ -350,6 +354,9 @@ func (b *Brain) run(ctx context.Context, t *turn) (Reply, error) {
 				}
 				return b.fail(t, "bad_reply", perr)
 			}
+			if b.checkClaim(t, &reply) {
+				answer, raw = mustJSON(reply), nil // the next turn reads what was heard
+			}
 			b.ingest(t.reply(answer, raw), t.n)
 			reply.Turn, reply.Acted, reply.ActedOn = t.n, len(t.acted) > 0, t.actedOn
 			reply.NotVerified, reply.Agents, reply.Shown = t.notVerified, t.consulted, t.shown
@@ -443,7 +450,9 @@ func (b *Brain) execCalls(ctx context.Context, t *turn, resp *genai.GenerateCont
 	for i, fc := range calls {
 		id := ids[i]
 		t0 := b.cfg.Now()
-		out, limit := b.runTool(ctx, t, fc)
+		cctx, unconfirmed := WithUnconfirmed(ctx)
+		out, limit := b.runTool(cctx, t, fc)
+		b.noteSend(t, fc.Name, out, !unconfirmed.Load())
 		dur := b.cfg.Now().Sub(t0).Milliseconds()
 		if limit > 0 {
 			b.log.Log(logSource, "brain.tool_timeout", "", map[string]any{"id": id, "name": fc.Name, "timeout_ms": limit.Milliseconds(), "agent": out.agent, "turn": t.n})

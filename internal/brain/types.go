@@ -293,6 +293,7 @@ type Reply struct {
 	// declaration is the only way an entry clears before its expiry; the
 	// daemon never judges whether an answer was good.
 	AnswersEarlier []string `json:"answers_earlier,omitempty"`
+	SaysActedOn    []string `json:"acted_on,omitempty"` // agents Spoken says this turn acted on (checkClaim)
 	// Turn is the turn that produced the reply, filled in by the orchestrator
 	// and never by the model: the supervisor names it when it drops a
 	// line that came too late (brain.push_late).

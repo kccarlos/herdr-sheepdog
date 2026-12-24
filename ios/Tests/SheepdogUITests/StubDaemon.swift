@@ -128,6 +128,8 @@ final class StubDaemon {
     var agentInputHandler: ((String, String) -> (Int, String))?
     /// Optional custom handler for `GET /api/conversation` (receives typed lines so far).
     var conversationHandler: (([String]) -> String)?
+    /// Answers `GET /api/conversation?before=<id>`, an earlier page.
+    var olderHandler: ((Int) -> String)?
     /// Enable SSE `/events` streaming so tests can push `factory.changed`.
     var enableEvents = false
     /// Enable live `/term` WebSocket streaming from `screens` so agent/coordinator windows go live instead of falling back to snapshots.
@@ -320,6 +322,9 @@ final class StubDaemon {
                 return http(200, "application/json", #"{"reply":"Received.","turn_id":"stub-turn-\#(turn)","acted":false}"#)
             }
             if path.hasPrefix("/api/conversation") {
+                if let olderHandler, let before = URLComponents(string: path)?.queryItems?.first(where: { $0.name == "before" })?.value.flatMap(Int.init) {
+                    return http(200, "application/json", olderHandler(before))
+                }
                 if let custom = conversationHandler {
                     let typedLines = lock.withLock { self.typed }
                     return http(200, "application/json", custom(typedLines))
