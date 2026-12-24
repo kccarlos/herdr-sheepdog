@@ -87,7 +87,7 @@ public enum AIServices {
 
     /// The services this computer uses, as one phrase: "Google Gemini
     /// (voice) and DeepSeek (answers)". The generic words when the daemon
-    /// has not said (not connected yet, an older daemon).
+    /// has not said (not connected yet).
     public static func summary(voice: String?, brain: String?) -> String {
         let voiceName = voice.flatMap(displayName)
         let brainName = brain.flatMap(displayName)

@@ -3,11 +3,12 @@
 // sends and sends what the user types. agent.js says whose, and when.
 
 const RETRY_MS = [500, 1000, 2000, 5000, 10000]; // after a lost connection, until one works
-const SMALL = 11, LARGE = 13; // px: the letters shrink to show the whole width, no further
+const SMALL = 11, LARGE = 13; // px: a phone has the small ones, as in the app; at the computer's size they shrink to show the whole width, no further
+const OWN = 'sheepdog.terminal-computer-size';
 const PASTE = 60000; // bytes in one message; the daemon takes 64 KB
 
 /** The keys a phone's keyboard lacks: name, label, bytes (or the letter of an arrow), spoken name. */
-export const LIVE_KEYS = [['esc', 'Esc', '\x1b'], ['tab', 'Tab', '\t'], ['ctrl', 'Ctrl', '', 'Control, with the next letter'], ['left', '←', 'D', 'Left'], ['up', '↑', 'A', 'Up'], ['down', '↓', 'B', 'Down'], ['right', '→', 'C', 'Right'], ['enter', '↵', '\r', 'Enter'], ['ctrl+c', '⌃C', '\x03', 'Control C, interrupts the agent'], ['paste', 'Paste', ''], ['fit', 'Fit', '', 'Fit the terminal to this screen']];
+export const LIVE_KEYS = [['esc', 'Esc', '\x1b'], ['tab', 'Tab', '\t'], ['ctrl', 'Ctrl', '', 'Control, with the next letter'], ['left', '←', 'D', 'Left'], ['up', '↑', 'A', 'Up'], ['down', '↓', 'B', 'Down'], ['right', '→', 'C', 'Right'], ['enter', '↵', '\r', 'Enter'], ['ctrl+c', '⌃C', '\x03', 'Control C, interrupts the agent'], ['paste', 'Paste', ''], ['own', 'Computer’s size', '', 'Computer’s size, not the size of this window']];
 
 /** What Ctrl makes of a typed letter. */
 export const withCtrl = (s) => (/^[@-_a-z]$/.test(s) ? String.fromCharCode(s.toUpperCase().charCodeAt(0) & 31) : s === ' ' ? '\0' : s);
@@ -61,14 +62,17 @@ function theme(box) {
 
 /** box: the element it is drawn in. core: whether the agent runs in herdr-core,
  * which sends the program's own output; herdr-tui sends the drawn screen.
+ * covered: px of its height that a question card takes now.
  * leave: moves the keyboard out of the terminal, which gets every other key. */
-export function createLive({ box, core, changed, leave, load = loadXterm }) {
+export function createLive({ box, core, changed, leave, covered = () => 0, load = loadXterm }) {
   let pane = '', ws = null, term = null, making = null;
   let ch = 0, seq = 0, whole = false; // the newest channel; its last frame; whether the screen is complete
   let ready = false, held = false, leaving = false; // the socket's channel: there can be one, it is there, it was asked to end
   let status = '', tries = 0, timer = 0, worked = false; // worked: a terminal was live on this page
   let ctrl = false, follow = true, takeover = false, sized = 0, rest = 0;
-  let fit = false; // until the user leaves
+  let own = false; // the terminal keeps the size it has on the computer, instead of filling the box
+  try { own = localStorage.getItem(OWN) === '1'; } catch (_) { /* no storage: it fills the box */ }
+  let asked = ''; // the size the daemon was last asked for
 
   const set = (s) => { if (s !== status) { status = s; changed(); } };
   const say = (type, more) => ws?.readyState === 1 && ws.send(JSON.stringify({ type, ...more }));
@@ -120,18 +124,32 @@ export function createLive({ box, core, changed, leave, load = loadXterm }) {
 
   // The size.
   const cell = () => { const s = box.querySelector('.xterm-screen'); return { w: s.offsetWidth / term.cols || 8, h: s.offsetHeight / term.rows || 15 }; };
-  const room = () => { const { w, h } = cell(); return { cols: Math.max(20, Math.floor(box.clientWidth / w)), rows: Math.max(5, Math.floor(box.clientHeight / h)) }; };
-  /** Letters as large as the width allows. */
+  const EDGE = 4; // px left and above (.live-term)
+  let place = {}; // what the size was last made for: the box's width, its height without what covers it for a while, the window's height
+  /** The size for the window and the column. A card, a call or a keyboard only covers a part of it: the box scrolls. */
+  function room() {
+    const { w, h } = cell(), wide = box.offsetWidth, all = box.offsetHeight + covered(), win = window.innerHeight; // offset: a scroll bar changes nothing
+    const same = wide === place.wide && (win === place.win || window.matchMedia?.('(pointer: coarse)').matches); // there only a keyboard changes the height alone
+    place = { wide, win, tall: same ? Math.max(place.tall, all) : all };
+    return { cols: Math.max(20, Math.floor((wide - EDGE) / w)), rows: Math.max(20, Math.floor((place.tall - EDGE) / h)) };
+  }
+  /** At the computer's size, letters as large as the width allows. */
   function letters() {
-    const size = fit ? LARGE : Math.min(LARGE, Math.max(SMALL, Math.floor(term.options.fontSize * box.clientWidth / (cell().w * term.cols))));
+    box.classList.toggle('fills', !own);
+    const size = !own ? (window.innerWidth < 720 ? SMALL : LARGE) : Math.min(LARGE, Math.max(SMALL, Math.floor(term.options.fontSize * box.clientWidth / (cell().w * term.cols))));
     if (size !== term.options.fontSize) term.options.fontSize = size;
   }
   function resized() {
-    if (!term || !box.clientWidth) return;
+    if (!term || !box.offsetWidth) return;
     letters();
-    if (fit && live()) {
-      const to = room();
-      if (to.cols !== term.cols || to.rows !== term.rows) say('term-resize', { ch, ...to });
+    if (!own && live()) {
+      const to = room(), size = to.cols + 'x' + to.rows;
+      if (size !== asked) {
+        asked = size;
+        say('term-resize', { ch, ...to });
+        // herdr-core sends only what the program prints next, and wraps old lines in its own way: the same size again is a full repaint.
+        if (core()) say('term-resize', { ch, ...to });
+      }
     }
     toCursor();
   }
@@ -144,6 +162,7 @@ export function createLive({ box, core, changed, leave, load = loadXterm }) {
     else if (x < box.scrollLeft || right > box.scrollLeft) box.scrollLeft = right;
     if (y < box.scrollTop) box.scrollTop = y;
     else if (low > box.scrollTop) box.scrollTop = low;
+    box.scrollTop = Math.min(box.scrollTop, Math.max(0, term.rows * h + EDGE - box.clientHeight)); // a terminal that got shorter: nothing empty below it
   }
 
   // The finger, the wheel and the click.
@@ -218,7 +237,7 @@ export function createLive({ box, core, changed, leave, load = loadXterm }) {
     held = true;
     leaving = false;
     letters();
-    say('term-open', { ch: ++ch, target: { pane_id: pane }, mode: 'control', ...room(), ...(fit ? {} : { keep_size: true }), ...(takeover ? { takeover } : {}) });
+    say('term-open', { ch: ++ch, target: { pane_id: pane }, mode: 'control', ...room(), ...(own ? { keep_size: true } : {}), ...(takeover ? { takeover } : {}) });
     takeover = false;
   }
   function control(m) {
@@ -233,8 +252,9 @@ export function createLive({ box, core, changed, leave, load = loadXterm }) {
       term.resize(m.cols, m.rows);
       // herdr-tui knows whether the program wants pasted text marked, and unmarks it if not.
       if (!core()) term.write('\x1b[?2004h');
-      letters();
+      asked = m.cols + 'x' + m.rows;
       set('live');
+      resized(); // the window may have changed while it opened
     } else if (m.type === 'term-closed') {
       held = false;
       if (leaving) next();
@@ -269,7 +289,7 @@ export function createLive({ box, core, changed, leave, load = loadXterm }) {
       if (to === pane) return;
       pane = to;
       clearTimeout(timer);
-      ctrl = takeover = fit = false;
+      ctrl = takeover = false;
       tries = 0;
       status = to && 'opening';
       if (to) term?.reset();
@@ -277,11 +297,12 @@ export function createLive({ box, core, changed, leave, load = loadXterm }) {
       else if (to) start();
     },
     status: () => status,
-    on: (key) => (key === 'ctrl' ? ctrl : key === 'fit' ? fit : undefined),
+    on: (key) => (key === 'ctrl' ? ctrl : key === 'own' ? own : undefined),
     take() { takeover = true; set('opening'); openPane(); },
     async press(key) {
-      if (key === 'fit') {
-        fit = !fit;
+      if (key === 'own') {
+        own = !own;
+        try { localStorage.setItem(OWN, own ? '1' : ''); } catch (_) { /* for this visit only */ }
         set('opening');
         next();
       } else if (key === 'ctrl') { ctrl = !ctrl; changed(); }

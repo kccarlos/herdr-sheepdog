@@ -77,8 +77,8 @@ public struct FeedbackMark: Encodable, Equatable, Sendable {
 
 extension DaemonClient {
     /// `POST /api/feedback` — logs the mark with the daemon's snapshot.
-    /// Returns its id, or `nil` from a daemon without the route (404).
-    public func sendFeedback(_ mark: FeedbackMark) async throws -> String? {
+    /// Returns its id.
+    public func sendFeedback(_ mark: FeedbackMark) async throws -> String {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         let request = try request(path: "/api/feedback", method: "POST", body: try encoder.encode(mark))
@@ -88,8 +88,6 @@ extension DaemonClient {
         switch http.statusCode {
         case 200 ..< 300:
             return (object?["id"] as? String) ?? ""
-        case 404:
-            return nil
         case 401:
             throw DaemonError.unauthorized(endpoint: endpoint.display)
         default:

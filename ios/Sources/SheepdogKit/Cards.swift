@@ -143,14 +143,10 @@ public struct ScreenCard: Codable, Equatable, Hashable, Identifiable, Sendable {
 /// visible" on the daemon, so every new ready handshake re-sends the
 /// current state; otherwise only a change is sent.
 public struct CardVisibility: Equatable, Sendable {
-    /// The `bot-ready` feature that says the daemon takes reports and
-    /// sends cards.
-    public static let feature = "cards"
-
     /// What the screen is right now.
     public private(set) var visible = false
     public private(set) var voiceScreen = false
-    /// The connection is up and its daemon listed `cards`.
+    /// The connection is up: its `bot-ready` came.
     public private(set) var available = false
     /// What this connection was last told; nil until the first report.
     public private(set) var sent: (visible: Bool, voiceScreen: Bool)?
@@ -162,7 +158,7 @@ public struct CardVisibility: Equatable, Sendable {
             && a.sent?.visible == b.sent?.visible && a.sent?.voiceScreen == b.sent?.voiceScreen
     }
 
-    /// Cards can be shown: the daemon supports them and the screen is up.
+    /// Cards can be shown: the connection and the screen are up.
     public var showing: Bool { available && visible && voiceScreen }
 
     /// The screen changed: the report to send, if any.
@@ -173,10 +169,9 @@ public struct CardVisibility: Equatable, Sendable {
         return reportIfNeeded()
     }
 
-    /// The handshake moved: a `bot-ready` listing `cards` (re)sends the
-    /// state to this connection.
+    /// The handshake moved: `bot-ready` (re)sends the state to this connection.
     public mutating func handshake(_ state: ProtocolHandshake.State) -> WSMessage? {
-        if case let .ready(_, _, features) = state, features.contains(CardVisibility.feature) {
+        if case .ready = state {
             if !available { sent = nil }
             available = true
         } else {

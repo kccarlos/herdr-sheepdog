@@ -175,29 +175,6 @@ final class AgentWindowDemoUITests: UITestCase {
         XCTAssertTrue(app.descendants(matching: .any)["agentScreen.terminal"].waitForExistence(timeout: 10), "Open the pane opens its window")
     }
 
-    /// Choose another folder… on a daemon without the folder picker
-    /// (`-sheepdogDemoNoFolders`): a path typed in goes on to Which agent,
-    /// with no worktree switch and no claim about git.
-    func testNewAgentInAnotherFolder() throws {
-        let app = XCUIApplication()
-        app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogDemoSilent", "-sheepdogOpenDemo", "-sheepdogDemoNoFolders"]
-        app.launch()
-        XCTAssertTrue(app.descendants(matching: .any)["demo.header"].waitForExistence(timeout: 15))
-        openNewAgent(app)
-        scrollToVisible(app, app.buttons["newAgent.chooseFolder"]).tap()
-        let field = app.textFields["newAgent.folderPath"]
-        XCTAssertTrue(field.waitForExistence(timeout: 5))
-        field.typeText("packages")
-        XCTAssertTrue(app.descendants(matching: .any)["newAgent.folderPathError"].waitForExistence(timeout: 5), "not a full path")
-        XCTAssertFalse(app.buttons["newAgent.folderNext"].isEnabled)
-        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 8) + "/Users/demo/code/shop/packages/api")
-        shot("new-agent-folder")
-        scrollToVisible(app, app.buttons["newAgent.folderNext"]).tap()
-        XCTAssertTrue(app.buttons["newAgent.start"].waitForExistence(timeout: 10), "Which agent, with Start")
-        XCTAssertFalse(app.switches["newAgent.worktree"].exists)
-        XCTAssertFalse(app.descendants(matching: .any)["newAgent.notGit"].exists)
-    }
-
     func testAnotherDeviceInControlShowsTheObserveBanner() throws {
         let app = openWindow("claude-auth", term: "busy")
         let notice = app.descendants(matching: .any)["agentScreen.notice.text"]

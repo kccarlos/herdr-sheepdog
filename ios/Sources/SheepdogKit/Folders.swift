@@ -102,9 +102,6 @@ public struct FolderFailure: Error, Equatable, Sendable {
 
 /// The picker's rules and words.
 public enum FolderPicker {
-    public static let feature = "folders"
-    public static let createFeature = "folders.create"
-
     /// What the chosen folder is for.
     public enum Purpose: String, Sendable, Hashable {
         case space, agent, shell
@@ -147,10 +144,10 @@ public enum FolderPicker {
         return listing.parent == nil ? "Pick a project inside \(listing.display)." : "This computer can't start agents here."
     }
 
-    /// "New folder here": at a root or inside one, when the daemon makes
-    /// folders and could read this one.
-    public static func showsNewFolder(_ listing: FolderListing, create: Bool) -> Bool {
-        create && !listing.path.isEmpty && listing.needsAccess.isEmpty
+    /// "New folder here": at a root or inside one, when the daemon could
+    /// read this one.
+    public static func showsNewFolder(_ listing: FolderListing) -> Bool {
+        !listing.path.isEmpty && listing.needsAccess.isEmpty
     }
 
     /// "~/code and ~/Documents", "~/code and 3 more".

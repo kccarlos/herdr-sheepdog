@@ -62,7 +62,10 @@ A browser asks for the microphone only on `http://localhost`,
 The first screen shows what matters now: questions for you on top, then the
 conversation, the agents at work, your [factory projects](factory.md) and what
 is done. On a wide window the conversation is beside it, and on a wider one an
-open agent or project is a third column, with the field under it.
+open agent or project is a third column, with the field under it. An agent's
+**Terminal**, **Changes** and **Files** get most of the width; in a window too
+narrow for that, the conversation makes room until you go back or press
+**Latest**.
 
 - **Answer a question:** press one of its buttons, or say it. Several questions
   wait one behind the other. A [factory](factory.md#when-it-needs-you) question
@@ -72,9 +75,11 @@ open agent or project is a third column, with the field under it.
 - **Open an agent:** tap it. **Latest** has its task, its last words and the
   files changed in its project. **Terminal** is live: tap it and type,
   paste or scroll, with the keys a phone lacks under it. **Ctrl** is for the next
-  letter. It keeps the size it has on the computer; **Fit** gives it the size of
-  your screen, there too, until you leave. What you write in the field goes to
-  that agent. The menu pins,
+  letter. It fills your window and follows it, as in the iPhone app: while you
+  look, the agent on the computer has that size too; a browser that falls asleep
+  gives it back within about two minutes. **Computer's size** keeps
+  the size it has there, in this browser, until you press it again. What you
+  write in the field goes to that agent. The menu pins,
   renames, stops or closes it, and opens its space.
 - **Start an agent:** press **+** at the top, then **New agent**. Pick a folder,
   the agent and, if you like, a new branch and what it should do. Its page opens

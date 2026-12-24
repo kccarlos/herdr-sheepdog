@@ -104,7 +104,6 @@ public final class VoiceSocket: LinkChannelClient {
     private var task: URLSessionWebSocketTask?
     private var receiveLoop: Task<Void, Never>?
     private var pingLoop: Task<Void, Never>?
-    private var handshakeTimer: Task<Void, Never>?
     private var userClosed = true
     private var pingSentAt: Date?
     private var pingSentMonoMs: Int64?
@@ -220,8 +219,6 @@ public final class VoiceSocket: LinkChannelClient {
         generation += 1
         pingLoop?.cancel()
         pingLoop = nil
-        handshakeTimer?.cancel()
-        handshakeTimer = nil
         receiveLoop?.cancel()
         receiveLoop = nil
         pingSentAt = nil
@@ -267,11 +264,8 @@ public final class VoiceSocket: LinkChannelClient {
         lastRttMs = nil
         openReporter?.opened()
         // The handshake first, before anything else on the connection.
-        // An older daemon answers it with an "unknown type" error, which
-        // the handshake swallows.
         handshake.start()
         send(.clientReady(client: client))
-        startHandshakeTimer()
         onEvent?(.handshake(handshake.state))
         // A reconnecting client starts unmuted and ungated on the daemon,
         // or with whatever mute it last had: say which, every time.
@@ -388,23 +382,6 @@ public final class VoiceSocket: LinkChannelClient {
         uplinkSeq += 1
         task.send(.data(frame)) { _ in }
         return true
-    }
-
-    private func startHandshakeTimer() {
-        handshakeTimer?.cancel()
-        let generation = self.generation
-        handshakeTimer = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: UInt64(ProtocolHandshake.timeout * 1_000_000_000))
-            guard let self, !Task.isCancelled, generation == self.generation else { return }
-            self.handshakeTimedOut()
-        }
-    }
-
-    /// No `bot-ready` within `ProtocolHandshake.timeout`: an older daemon.
-    func handshakeTimedOut() {
-        let before = handshake.state
-        handshake.timedOut()
-        if handshake.state != before { onEvent?(.handshake(handshake.state)) }
     }
 
     private func startPinging() {

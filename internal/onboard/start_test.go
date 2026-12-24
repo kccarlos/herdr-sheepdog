@@ -160,9 +160,6 @@ func TestCardsAndInitialChoice(t *testing.T) {
 			t.Errorf("saved %s: card %s, want %s", model, c.Card, want)
 		}
 	}
-	if c, ok := CardByID("cost"); !ok || c.ID != "recommended" {
-		t.Errorf("the old cost card = %+v, %v", c, ok)
-	}
 }
 
 // Only a computer where nothing was chosen and no key is found starts without a

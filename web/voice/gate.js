@@ -26,6 +26,7 @@ export function createGate({ $, daemonId, authDeps }) {
     if (!$('auth-start').classList.contains('hidden')) $('auth-start').focus();
   };
   $('auth-other').addEventListener('click', () => { paste(); $('auth-link').focus(); });
+  $('auth-reload').addEventListener('click', () => location.reload());
   $('auth-paste').onsubmit = (e) => {
     e.preventDefault();
     const got = pastedLink($('auth-link').value, daemonId());
@@ -41,6 +42,7 @@ export function createGate({ $, daemonId, authDeps }) {
     words = text;
     $('auth-title').textContent = title;
     $('auth-text').textContent = text;
+    $('auth-reload').hidden = !text.startsWith(MSG.store);
     $('auth-scan').hidden = !canPair;
     $('auth-other').hidden = !canPair;
     $('auth-paste').hidden = true;

@@ -21,7 +21,6 @@ final class AgentWindowTests: XCTestCase {
     func testAvailabilityComesFromTheHandshake() {
         XCTAssertEqual(TermAvailability.from(handshake: .ready(protocol: 1, daemonVersion: "1", features: ["screen", "term"]), remembered: nil), .yes)
         XCTAssertEqual(TermAvailability.from(handshake: .ready(protocol: 1, daemonVersion: "1", features: ["screen"]), remembered: ["term"]), .no)
-        XCTAssertEqual(TermAvailability.from(handshake: .legacy, remembered: nil), .no)
         // No voice session: what this daemon said last time, else try.
         XCTAssertEqual(TermAvailability.from(handshake: .idle, remembered: ["term"]), .yes)
         XCTAssertEqual(TermAvailability.from(handshake: .idle, remembered: ["screen"]), .unknown)

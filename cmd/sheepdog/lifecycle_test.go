@@ -212,10 +212,10 @@ func TestPortTakenByAnotherProgram(t *testing.T) {
 	}
 }
 
-// TestPortHeldByOlderSheepdog: a daemon without a pid file on the port
-// (an older version) is recognised, not reported as another program, and
+// TestPortHeldByAnotherDataDir: a daemon without a pid file on the port
+// (one with another --data-dir) is recognised, not reported as another program, and
 // stop refuses to guess its pid.
-func TestPortHeldByOlderSheepdog(t *testing.T) {
+func TestPortHeldByAnotherDataDir(t *testing.T) {
 	old := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`{"name":"sheepdog","version":"v0.0.9"}`))
 	}))

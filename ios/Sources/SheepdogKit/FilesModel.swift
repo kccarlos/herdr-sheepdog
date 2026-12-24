@@ -53,8 +53,8 @@ private func filesFailure(_ error: Error, describe: (Error) -> RequestFailure) -
 @MainActor
 @Observable
 public final class FileBrowserModel {
-    /// `GET …/files?path=&q=`; nil from a daemon without the routes.
-    public typealias List = @MainActor (_ path: String, _ query: String?) async throws -> FileListing?
+    /// `GET …/files?path=&q=`.
+    public typealias List = @MainActor (_ path: String, _ query: String?) async throws -> FileListing
 
     /// Where a tapped link goes.
     public enum LinkTarget: Equatable, Sendable {
@@ -171,19 +171,17 @@ public final class FileBrowserModel {
         folderRead += 1
         let mine = folderRead
         do {
-            if let listing = try await list(entry.path, nil) {
-                guard mine == folderRead else { return .file }
-                path = entry.path
-                folder = .loaded(listing)
-                if !listing.rootName.isEmpty { rootName = listing.rootName }
-                return .folder(entry.path)
-            }
+            let listing = try await list(entry.path, nil)
+            guard mine == folderRead else { return .file }
+            path = entry.path
+            folder = .loaded(listing)
+            if !listing.rootName.isEmpty { rootName = listing.rootName }
+            return .folder(entry.path)
         } catch {
             // The viewer reports any refusal or transport failure; the probe
             // must leave the current list intact.
             return .file
         }
-        return .file
     }
 
     // MARK: Reads
@@ -192,10 +190,7 @@ public final class FileBrowserModel {
         folderRead += 1
         let mine = folderRead
         do {
-            guard let listing = try await list(target, nil) else {
-                if mine == folderRead, path == target { folder = .failed(.problem(.olderDaemon)) }
-                return
-            }
+            let listing = try await list(target, nil)
             guard mine == folderRead, path == target else { return }
             if !listing.rootName.isEmpty { rootName = listing.rootName }
             folder = .loaded(listing)
@@ -210,10 +205,7 @@ public final class FileBrowserModel {
         let mine = searchRead
         let target = path
         do {
-            guard let listing = try await list(target, text) else {
-                if mine == searchRead { results = .failed(.problem(.olderDaemon)) }
-                return
-            }
+            let listing = try await list(target, text)
             guard mine == searchRead, text == trimmedQuery, target == path else { return }
             results = .loaded(listing)
         } catch {
@@ -251,7 +243,7 @@ public final class FileBrowserModel {
 @MainActor
 @Observable
 public final class FileViewerModel {
-    public typealias Read = @MainActor (_ path: String) async throws -> FileContent?
+    public typealias Read = @MainActor (_ path: String) async throws -> FileContent
     public typealias Image = @MainActor (_ path: String) async throws -> Data
 
     public enum Phase: Equatable, Sendable {
@@ -315,10 +307,7 @@ public final class FileViewerModel {
         reads += 1
         let mine = reads
         do {
-            guard let found = try await read(path) else {
-                if mine == reads { phase = .failed(.problem(.olderDaemon)) }
-                return
-            }
+            let found = try await read(path)
             guard mine == reads else { return }
             content = found
             switch found.kind {

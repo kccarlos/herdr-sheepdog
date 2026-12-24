@@ -181,7 +181,7 @@ extension DaemonClient {
         guard !(200 ..< 300).contains(http.statusCode) else { return }
         let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
         if http.statusCode == 401 { throw DaemonError.unauthorized(endpoint: endpoint.display) }
-        let message = (object?["error"] as? String) ?? (http.statusCode == 404 ? "Update sheepdog on your computer to do this from the phone." : "")
+        let message = (object?["error"] as? String) ?? ""
         throw DaemonError.rejected(status: http.statusCode, message: message)
     }
 }

@@ -226,10 +226,8 @@ final class SessionCoreTests: XCTestCase {
         XCTAssertEqual(core.connection.handshake, .idle)
     }
 
-    func testANegotiatedOrLegacyHandshakeLeavesTheSessionAlone() {
+    func testANegotiatedHandshakeLeavesTheSessionAlone() {
         var core = connected()
-        _ = core.apply(.handshakeChanged(.legacy), now: t0)
-        XCTAssertEqual(core.sessionState, connected().sessionState)
         _ = core.apply(.handshakeChanged(.ready(protocol: 1, daemonVersion: "x", features: [])), now: t0)
         XCTAssertEqual(core.sessionState, connected().sessionState)
         XCTAssertEqual(core.connection.socket, .open)

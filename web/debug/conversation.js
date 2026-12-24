@@ -21,11 +21,7 @@
 //                  through and so was sent WHEN_IDLE instead (a tool
 //                  result's `deferred` is the same, on its `result`)
 
-import { NESTED_TYPES, DIVIDERS, fmtMs, estimateTokens, argSummary, ToolPairer, Fragments, toolFamily } from './grouping.js';
-
-// Re-exported for the tests and older importers; the definitions live in
-// grouping.js, shared with the swimlane.
-export { NESTED_TYPES, fmtMs, estimateTokens, argSummary };
+import { NESTED_TYPES, DIVIDERS, estimateTokens, argSummary, ToolPairer, Fragments, toolFamily } from './grouping.js';
 
 /**
  * Grouper folds events one at a time (the page feeds the SSE stream into

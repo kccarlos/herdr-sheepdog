@@ -390,7 +390,6 @@ func TestPairAsksOnlyWhichAddress(t *testing.T) {
 		ways        []string
 		addrs       []pair.Address // twoAddrs when nil
 		trusted     bool
-		old         bool   // a daemon from before ?via=
 		asks        string // what the daemon was asked for the code
 		want        []string
 		not         string
@@ -398,15 +397,13 @@ func TestPairAsksOnlyWhichAddress(t *testing.T) {
 		{name: "Wi-Fi", typed: "1\n", ways: both, asks: "new=1 via=lan", want: []string{question, app, "The browser opens 192.168.1.20:7777, only while the phone is on this Wi-Fi", warning, "Firefox:", "Safari:", "tailscale  100.101.102.103:7777", "Old phone is connected."}, not: "Laptop"},
 		{name: "Wi-Fi, on Enter", typed: "\n", ways: both, asks: "new=1 via=lan", want: []string{"Anywhere: " + needs, "The browser opens 192.168.1.20:7777"}, not: "at home and away"},
 		{name: "Tailscale", typed: "2\n", ways: both, asks: "new=1 via=tailscale", want: []string{app, "The browser opens 100.101.102.103:7777, at home and away: " + needs, warning}, not: "tailscale.com/download"},
-		{name: "Tailscale certificate", typed: "2\n", ways: both, trusted: true, asks: "new=1 via=tailscale", want: []string{app, "point the phone's camera"}, not: warning},
+		{name: "Tailscale certificate, on Enter", typed: "\n", ways: []string{"tailscale", "lan"}, trusted: true, asks: "new=1 via=tailscale", want: []string{app, "point the phone's camera"}, not: warning},
 		{name: "one address", ways: wifi, asks: "new=1", want: []string{app, "tailscale.com/download", "The browser opens 192.168.1.20:7777", "Old phone is connected."}, not: question},
 		{name: "an address of web.advertise", addrs: []pair.Address{{URL: "https://203.0.113.5:7777", Kind: pair.KindAdvertised}}, asks: "new=1", want: []string{app, "The browser opens 203.0.113.5:7777.\n"}, not: "on this Wi-Fi"},
 		{name: "input ends", typed: "", ways: both, asks: "new=1", want: []string{question, "input ended"}, not: "▀"},
 		{name: "--browser", args: []string{"--browser", "tailscale"}, ways: both, asks: "new=1 via=tailscale", want: []string{"opens 100.101.102.103:7777"}, not: question},
 		{name: "--browser in a script", args: []string{"--browser", "lan"}, noTTY: true, pipe: true, ways: both, asks: "new=1 via=lan", want: []string{"opens 192.168.1.20:7777"}, not: "Waiting"},
 		{name: "--browser wrong", args: []string{"--browser", "wifi"}, want: []string{"want lan, tailscale or here"}, not: "▀"},
-		{name: "an older daemon", typed: "2\n", old: true, asks: "new=1", want: []string{app}, not: question},
-		{name: "an older daemon, --browser", args: []string{"--browser", "lan"}, old: true, asks: "new=1", want: []string{app, "sheepdog restart"}, not: "The browser opens"},
 		{name: "to a file", pipe: true, ways: both, asks: "new=1", want: []string{app}, not: question},
 		{name: "a script", noTTY: true, ways: both, asks: "new=1", want: []string{app}, not: question},
 		{name: "the plugin's window", args: []string{"--compact"}, ways: both, asks: "new=1", want: []string{"Works once"}, not: question},
@@ -439,11 +436,6 @@ func TestPairAsksOnlyWhichAddress(t *testing.T) {
 				resp := map[string]any{
 					"link": pair.Link(pair.LinkInfo{DaemonID: "d", Pin: "p", Code: "c", Addresses: addrs, Host: front}), "expires": time.Now().Add(5 * time.Second), // so a missed phone fails soon
 					"addresses": addrs, "opens": front, "trusted": tc.trusted, "via": tc.ways, "code_id": "now",
-				}
-				if tc.old {
-					for _, k := range []string{"opens", "trusted", "via", "code_id"} {
-						delete(resp, k)
-					}
 				}
 				_ = json.NewEncoder(w).Encode(resp)
 			}))

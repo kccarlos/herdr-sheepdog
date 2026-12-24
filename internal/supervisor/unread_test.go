@@ -76,6 +76,21 @@ func TestUnreadApprovalRefusesABareYes(t *testing.T) {
 			t.Errorf("send_keys after the tap = %v", keys)
 		}
 	})
+	t.Run("orchestrator/enter", func(t *testing.T) {
+		// The cursor may have moved since the screen was read.
+		for _, words := range []string{"yes", "option one"} {
+			m := braintest.NewModel(
+				braintest.Step{Calls: []*genai.FunctionCall{braintest.FC(brain.ToolSendKeys, map[string]any{"agent": "auth", "keys": []any{"enter"}})}},
+				braintest.Step{Text: braintest.Reply("Done.", "")},
+			)
+			h := newBrainHarness(t, m, func(c *Config) { c.bareAnswers = false })
+			blockUnread(t, h)
+			h.say(words)
+			if keys := h.sendKeysRequests(); len(keys) != 0 {
+				t.Errorf("%q with enter: send_keys = %v, want none", words, keys)
+			}
+		}
+	})
 	// Whatever the words and the language, only an option by its number approves.
 	for words, sent := range map[string]int{"yes": 0, "好的": 0, "可以": 0, "go for it": 0, "option two": 0, "option one": 1, "the first one": 1} {
 		t.Run("orchestrator/"+words, func(t *testing.T) {

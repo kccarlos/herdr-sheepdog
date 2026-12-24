@@ -75,7 +75,7 @@ struct ComputerSectionHeader: View {
             Label {
                 Text(header.summary)
             } icon: {
-                if header.offline { Image(systemName: "wifi.slash") }
+                if header.offline { Image(systemName: header.needsUpdate ? "arrow.down.app" : "wifi.slash") }
             }
             .labelStyle(SummaryLabelStyle())
             .font(style == .section ? .footnote : .caption)
@@ -162,22 +162,24 @@ struct AddComputerRow: View {
     }
 }
 
-/// A computer that does not answer: one dashed row with Retry. Its
+/// A computer that does not answer, or needs an update: one dashed row with Retry. Its
 /// last-known agents are not shown as if they were live.
 struct OfflineComputerRow: View {
     let name: String
     /// "Last seen 9:12.", nil when it never answered.
     let lastSeen: String?
+    /// What to update, when that is why (`ComputerSnapshot.updateMessage`).
+    var update: String?
     let retry: () -> Void
 
     private var message: String {
-        ["Can't reach \(name).", lastSeen, "Is it awake with sheepdog running (`sheepdog status`), and is this phone on a network that reaches it?"].compactMap { $0 }.joined(separator: " ")
+        update ?? ["Can't reach \(name).", lastSeen, "Is it awake with sheepdog running (`sheepdog status`), and is this phone on a network that reaches it?"].compactMap { $0 }.joined(separator: " ")
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Image(systemName: "wifi.slash")
+                Image(systemName: update == nil ? "wifi.slash" : "arrow.down.app")
                     .foregroundStyle(Theme.muted)
                     .accessibilityHidden(true)
                 Text(message)
