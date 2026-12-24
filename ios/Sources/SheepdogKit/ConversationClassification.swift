@@ -102,6 +102,15 @@ public enum ConversationDisplayRow: Identifiable, Equatable, Sendable {
         }
     }
 
+    /// The timeline rows it draws; none for a day heading.
+    var timelineIDs: [String] {
+        switch self {
+        case .row(.day): return []
+        case let .row(row): return [row.id]
+        case let .updates(_, rows): return rows.map(\.id)
+        }
+    }
+
     /// A line of the ledger (`RowClass.ledger`); a folded group is one.
     public var joinsLedger: Bool {
         switch self {
@@ -122,6 +131,18 @@ public struct ConversationLayout: Equatable, Sendable {
     public init(rows: [ConversationDisplayRow], attached: [String: [TimelineRow]]) {
         self.rows = rows
         self.attached = attached
+    }
+
+    /// The timeline rows drawn, without the day headings.
+    public var timelineIDs: Set<String> { Set(rows.flatMap(\.timelineIDs)) }
+
+    /// The first display row with one of these timeline rows in it, when
+    /// new rows came in above it. By what it holds: a run of updates that
+    /// goes on in the earlier page has another id then.
+    public func firstRow(holding known: Set<String>) -> String? {
+        let drawn = rows.filter { !$0.timelineIDs.isEmpty }
+        guard let first = drawn.first, known.isDisjoint(with: first.timelineIDs.prefix(1)) else { return nil }
+        return drawn.first { !known.isDisjoint(with: $0.timelineIDs) }?.id
     }
 }
 

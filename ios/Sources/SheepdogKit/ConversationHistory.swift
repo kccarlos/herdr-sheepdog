@@ -233,6 +233,9 @@ public struct ConversationHistory: Equatable, Sendable {
     public private(set) var nextBefore: Int64?
     /// True once a server page has been applied this run.
     public private(set) var synced = false
+    /// The newest item of the last server page, while it is kept: up to
+    /// here nothing is missing. A live item after it can have a gap before.
+    private var serverEnd: Int64?
 
     public init(items: [ConversationItem] = [], nextBefore: Int64? = nil) {
         self.items = ConversationHistory.normalise(items)
@@ -253,9 +256,10 @@ public struct ConversationHistory: Equatable, Sendable {
     /// `requestedAt` bounds an empty page: with no items to say where the
     /// server's record ends, it ends when the request was sent.
     public mutating func applyNewest(_ page: ConversationPage, requestedAt: Date = .distantPast) {
-        // The page starts at an item we already have: nothing is missing
-        // between it and the older pages, which go on where they were.
-        let joins = synced && page.nextBefore != nil && items.contains { $0.id == page.items.first?.id }
+        // The page starts within what the server gave before: nothing is
+        // missing between the two, and the older pages go on where they were.
+        let joins = page.nextBefore != nil && (page.items.first?.id ?? .max) <= (serverEnd ?? .min)
+        serverEnd = page.items.last?.id
         synced = true
         let serverIDs = Set(page.items.map(\.id))
         let lower: Int64 = page.nextBefore == nil ? Int64.min : (page.items.first?.id ?? Int64.min)
@@ -279,6 +283,7 @@ public struct ConversationHistory: Equatable, Sendable {
             // Paging back far enough is a deliberate act; keep the old
             // end and let the newest page bring the rest back.
             items.removeLast(items.count - ConversationHistory.memoryCapacity)
+            serverEnd = serverEnd.map { min($0, items.last?.id ?? $0) }
         }
     }
 
@@ -301,6 +306,7 @@ public struct ConversationHistory: Equatable, Sendable {
         items.removeAll()
         nextBefore = nil
         synced = false
+        serverEnd = nil
     }
 
     /// The approval item for a pending id, if the conversation has it.
