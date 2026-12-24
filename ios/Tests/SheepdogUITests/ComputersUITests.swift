@@ -195,7 +195,6 @@ final class ComputersUITests: UITestCase {
         XCTAssertTrue(app.buttons["computerLabel.section.fixture-2"].label.contains("no agents"), app.buttons["computerLabel.section.fixture-2"].label)
 
         tapWhenTappable(app.buttons["controls.orb"], "the orb")
-        tapWhenTappable(app.buttons["consent.agree"], "Agree")
         XCTAssertTrue(words.element(boundBy: 1).waitForExistence(timeout: 10), "the orb's banner says it too")
         XCTAssertFalse(app.buttons["controls.orb"].label.contains("Connecting"), app.buttons["controls.orb"].label)
 
