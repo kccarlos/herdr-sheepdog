@@ -156,7 +156,12 @@ final class SessionViewModel: ObservableObject {
     /// talk. A voice whose key is missing is a voice.
     @Published private(set) var noVoice = false
 
-    private func hasNoVoice(_ state: DaemonState) -> Bool { state.voice.isOff && !voice.fakeVoice }
+    private func hasNoVoice(_ state: DaemonState) -> Bool {
+        #if DEBUG
+        if voice.fakeVoice { return false }
+        #endif
+        return state.voice.isOff
+    }
 
     /// Off because "No voice for now" was chosen: setup can add one.
     var voiceNotChosen: Bool { fleet.current?.lastState?.voice.noVoice ?? false }
