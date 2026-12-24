@@ -152,6 +152,21 @@ final class ConversationHistoryTests: XCTestCase {
         XCTAssertFalse(history.canLoadOlder)
     }
 
+    /// Catches a refresh that offers the pages above the newest one again:
+    /// the button for earlier rows came back and loaded what was there.
+    func testARefreshGoesOnFromTheOldestPageLoaded() {
+        var history = ConversationHistory()
+        history.applyNewest(ConversationPage(items: [item(30), item(40)], nextBefore: 30))
+        history.applyOlder(ConversationPage(items: [item(10), item(20)], nextBefore: 10))
+        history.applyNewest(ConversationPage(items: [item(30), item(40), item(50)], nextBefore: 30))
+        XCTAssertEqual(history.nextBefore, 10)
+        history.applyOlder(ConversationPage(items: [item(5)], nextBefore: nil))
+        history.applyNewest(ConversationPage(items: [item(40), item(50), item(60)], nextBefore: 40))
+        XCTAssertFalse(history.canLoadOlder, "all of it is here")
+        history.applyNewest(ConversationPage(items: [item(90), item(100)], nextBefore: 90))
+        XCTAssertEqual(history.nextBefore, 90, "rows are missing between 60 and 90")
+    }
+
     func testUpsertKeepsIDOrderAndEachIDOnce() {
         var history = ConversationHistory()
         history.upsert(item(30))
