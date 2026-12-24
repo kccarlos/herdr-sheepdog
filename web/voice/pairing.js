@@ -94,6 +94,8 @@ export const MSG = {
 
 // RELOAD is the gate when that storage fails; its text brings the button to load the page again.
 export const RELOAD = { title: 'Reload this page', text: MSG.store };
+// RESCAN is the same where a code was just scanned or opened: the reload drops it.
+export const RESCAN = { title: RELOAD.title, text: MSG.store + ' Reload the page, then scan the code again.' };
 
 // enroll makes a key, enrolls it with the code and saves it. deps:
 // fetch, subtle (crypto.subtle), save(daemonId, record), ua, touch.
@@ -117,7 +119,7 @@ export async function enroll(p, deps) {
 export async function pairHere(pairing, deps, gate, $) {
   // A second link must not make this browser a second device: its saved key still signs in.
   const saved = await signIn(pairing.daemonId, deps).catch(() => ({ ok: false }));
-  if (saved.reason === 'no_store') return gate(RELOAD.title, RELOAD.text); // a new key could not be kept, and the code would be spent
+  if (saved.reason === 'no_store') return gate(RESCAN.title, RESCAN.text); // a new key could not be kept, and the code would be spent
   if (saved.ok) {
     const again = onThisComputer(location.href) ? 'sheepdog pair --browser here' : 'sheepdog pair';
     $('auth-start').classList.remove('hidden');
@@ -149,12 +151,14 @@ export async function signIn(daemonId, deps) {
   });
   if (r.ok) return { ok: true };
   const body = await r.json().catch(() => ({}));
-  if (body.reason === 'device_revoked' || body.reason === 'unknown_device') await deps.forget(daemonId);
+  if (body.reason === 'device_revoked' || body.reason === 'unknown_device') {
+    try { await deps.forget(daemonId); } catch (_) { /* the refusal counts, not the storage */ }
+  }
   return { ok: false, reason: body.reason || String(r.status) };
 }
 
 // renewSession refreshes computer.id from /api/hello and re-signs the session
-// cookie with IndexedDB's key. When no key is stored for this daemon and
+// cookie with IndexedDB's key. When no key is stored for this daemon (or the storage fails) and
 // /api/state answers 401 (a remote browser, or a rotated daemon id after
 // `sheepdog data clear --all`), it returns the pairing gate so the page stops
 // retrying; on loopback (/api/state 200) or while offline, gate is null.
@@ -169,11 +173,10 @@ export async function renewSession(cachedDaemonId, deps) {
   if (s.reason === 'device_revoked' || s.reason === 'unknown_device') {
     return { ok: false, daemonId: id, gate: { title: 'Scan the pairing code again', text: MSG.revoked } };
   }
-  if (s.reason === 'no_store') return { ok: false, daemonId: id, gate: RELOAD };
-  if (s.reason === 'no_key') {
+  if (s.reason === 'no_key' || s.reason === 'no_store') {
     const check = await deps.fetch('/api/state', { cache: 'no-store' }).catch(() => null);
     if (check && check.status === 401) {
-      return { ok: false, daemonId: id, gate: { title: 'Pair this browser', text: MSG.pair } };
+      return { ok: false, daemonId: id, gate: s.reason === 'no_store' ? RELOAD : { title: 'Pair this browser', text: MSG.pair } };
     }
   }
   return { ok: false, daemonId: id, gate: null };
@@ -203,7 +206,7 @@ export function classifyWsClose({ code, reason, opened, handshakeState, userDisc
 // keyStore is IndexedDB, keyed by daemon id (a CryptoKey is stored as
 // itself; it stays non-extractable). A browser may leave it without any answer: then
 // each call fails after STORE_MS.
-const STORE_MS = 5000;
+const STORE_MS = 10_000; // the first open after the browser started took 3.3 s on a slow Mac
 export function keyStore(idb) {
   const soon = (work) => {
     let timer;

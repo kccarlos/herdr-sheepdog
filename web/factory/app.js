@@ -4,7 +4,7 @@ import { esc, renderAskCardsHTML, createAskFlow, browserAskDeps, OK_ICO } from '
 import { renderSettingsHTML, proposeSetting, parseModelCandidates } from './settings.js';
 import { renderNewProjectHTML, renderProjectActionsHTML, loadNewProject, checkProject, startProject, stopProject, projectState, stateWord, canStop, EMPTY_CARD_HTML, PLUS_ICO } from './project.js';
 import { renderMarkdown } from '../static/markdown.js';
-import { MSG, RELOAD } from '../voice/pairing.js';
+import { MSG, RELOAD, RESCAN } from '../voice/pairing.js';
 import { offerScan } from '../voice/scan.js';
 import { goalTitle } from './goal.js';
 import { renderGraphSection, syncGraphBox, highlightGraph } from './graph.js';
@@ -199,7 +199,7 @@ function render() {
   $('gate').hidden = !gate;
   if (gate) {
     $('gate-title').textContent = gate.title; $('gate-text').textContent = gate.text;
-    $('gate-reload').hidden = gate !== RELOAD;
+    $('gate-reload').hidden = !gate.text.startsWith(MSG.store);
     $('link-dot').className = 'dot idle'; $('link-text').textContent = 'not paired';
     for (const id of ['offline', 'loading', 'unreachable', 'skeleton', 'board']) $(id).hidden = true;
     return syncNeeds('');
@@ -626,7 +626,8 @@ offerScan($('gate-scan'), { without: () => { $('gate-paste').hidden = false; }, 
   $('gate-scan').hidden = true;
   say('Pairing…', 'Making this browser\'s key.');
   const r = await askFlow.pairWithCode(p.code).catch((e) => ({ ok: false, message: String(e?.message || e) }));
-  $('gate-scan').hidden = r.ok;
+  $('gate-scan').hidden = r.ok || r.message === MSG.store;
+  if (r.message === MSG.store) return say(RESCAN.title, RESCAN.text);
   if (!r.ok) return say('Could not pair', r.status === 410 ? MSG.used : r.message);
   say('Connected to ' + (p.name || 'this computer'), 'This browser is paired.');
   return poll();

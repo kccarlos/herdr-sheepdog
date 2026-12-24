@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createGate, keptLink } from './gate.js';
-import { MSG, RELOAD, parsePairing } from './pairing.js';
+import { MSG, RESCAN, parsePairing } from './pairing.js';
 import { SAY } from './scan.js';
 
 const LINK = 'https://192.168.1.20:7777/voice#pair=1&d=D1&n=Studio&e=c0de';
@@ -130,7 +130,7 @@ test('while the browser does not open its storage a code is not spent, and a but
   location.reload = () => { loads++; };
   assert.equal(p.seen('auth-reload'), false);
   await p.button.on.click();
-  assert.deepEqual([p.els['auth-title'].textContent, p.els['auth-text'].textContent, p.seen('auth-reload'), p.seen('auth-scan'), p.sent], [RELOAD.title, RELOAD.text, true, false, []]);
+  assert.deepEqual([p.els['auth-title'].textContent, p.els['auth-text'].textContent, p.seen('auth-reload'), p.seen('auth-scan'), p.sent], [RESCAN.title, RESCAN.text, true, false, []]);
   p.els['auth-reload'].on.click();
   assert.equal(loads, 1);
 });

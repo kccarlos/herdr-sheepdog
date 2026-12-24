@@ -1,6 +1,6 @@
 // Factory ask cards, on-demand short-code browser pairing, and automatic
 // WebCrypto re-authentication after a daemon restart or 401 (design.md 7.1).
-import { enroll, signIn, keyStore, renewSession, parsePairing, onThisComputer } from '../voice/pairing.js';
+import { enroll, signIn, keyStore, renewSession, parsePairing, onThisComputer, MSG } from '../voice/pairing.js';
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 export const isOwnerAsk = (a) => Boolean(a && a.gated !== false && a.kind !== 'decision');
@@ -82,6 +82,7 @@ export function createAskFlow(deps) {
       const typed = String(code || '').trim(), clean = parsePairing(typed.split('#')[1])?.code || typed;
       if (!clean) return { ok: false, message: 'Enter the pairing code or link.' };
       let st = 0, id = await resolveId();
+      try { await deps.load(id); } catch { return { ok: false, message: MSG.store }; } // a new key could not be kept, and the code would be spent
       const enr = await enroll({ code: clean, daemonId: id }, { ...deps, fetch: async (u, i) => { const r = await deps.fetch(u, i); st = r.status; return r; } });
       if (!enr.ok) return { ok: false, status: st, message: st === 410 ? PAIR_WRONG : enr.message };
       daemonId = enr.daemonId || id;

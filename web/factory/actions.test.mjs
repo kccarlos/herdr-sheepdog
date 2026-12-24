@@ -887,15 +887,21 @@ test('a browser that does not open its storage gets a button to load the page ag
   const daemon = { get inFlight() { return inner.inFlight; }, fetch: async (path, init) => (/^\/api\/hello/.test(path) ? inner.fetch(path, init) : { ok: false, status: 401, json: async () => ({ error: 'unauthorized' }) }) };
   const page = await bootPage(t, daemon, { origin: 'https://192.168.1.20:7777', idb: { pending: 0, open: () => ({}) } }), $ = (id) => page.doc.getElementById(id);
   assert.equal($('gate').hidden, true);
-  [...page.timers.values()].find((x) => x.ms === 5000).fn();
+  [...page.timers.values()].find((x) => x.ms === 10_000).fn();
   await page.flush();
   assert.deepEqual([$('gate').hidden, $('gate-title').textContent, $('gate-reload').hidden, $('gate-scan').hidden], [false, 'Reload this page', false, true]);
+  let loads = 0;
+  location.reload = () => { loads++; };
+  $('gate-reload').click();
+  assert.equal(loads, 1);
 });
 
 test('on another computer the code can be scanned in the page: a used one says so, a good one opens the board', async (t) => {
   const inner = fakeDaemon();
-  let paired = false, sees = 'e=USED';
+  const idb = createIDB(), open = idb.open;
+  let paired = false, sees = 'e=USED', enrolls = 0;
   const daemon = { get inFlight() { return inner.inFlight; }, fetch: async (path, init) => {
+    if (path === '/api/devices/enroll') enrolls++;
     if (path === '/api/auth/session') paired = true;
     else if (!paired && !/^\/api\/(hello|auth|devices)/.test(path)) return { ok: false, status: 401, json: async () => ({ error: 'unauthorized' }) };
     return inner.fetch(path, init);
@@ -909,7 +915,7 @@ test('on another computer the code can be scanned in the page: a used one says s
     Object.defineProperty(globalThis, k, { value, configurable: true, writable: true });
     t.after(() => (was ? Object.defineProperty(globalThis, k, was) : delete globalThis[k]));
   }
-  const page = await bootPage(t, daemon, { origin: 'https://192.168.1.20:7777' }), make = page.doc.createElement.bind(page.doc), $ = (id) => page.doc.getElementById(id);
+  const page = await bootPage(t, daemon, { origin: 'https://192.168.1.20:7777', idb }), make = page.doc.createElement.bind(page.doc), $ = (id) => page.doc.getElementById(id);
   page.doc.body = page.doc.root;
   page.doc.createElement = (tag) => Object.assign(make(tag), { showModal() {}, close() {}, getContext: () => ({ drawImage() {} }) });
   const video = { play: async () => {}, videoWidth: 640, videoHeight: 480 }; // the one in the dialog's HTML
@@ -922,9 +928,14 @@ test('on another computer the code can be scanned in the page: a used one says s
   assert.match($('gate-text').textContent, /already used or has expired/);
   assert.equal($('gate-scan').hidden, false);
   sees = 'e=ABCDEFGH';
+  idb.open = () => ({}); // it does not answer: the code must not be spent
+  await scanCode(() => { const limit = [...page.timers.values()].find((x) => x.ms === 10_000); limit?.fn(); return limit; });
+  assert.match($('gate-text').textContent, /did not open the storage.*scan the code again/);
+  assert.deepEqual([enrolls, $('gate-reload').hidden, $('gate-scan').hidden], [1, false, true]);
+  idb.open = open;
   await scanCode(() => $('gate').hidden);
   assert.equal($('board').hidden, false);
-  assert.deepEqual(tracks.map((x) => x.live), [false, false]);
+  assert.deepEqual(tracks.map((x) => x.live), [false, false, false]);
 });
 
 test('on another computer the page says how to pair, works once paired and is cut off when removed', async (t) => {

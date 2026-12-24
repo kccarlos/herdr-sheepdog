@@ -165,13 +165,29 @@ test('a pasted link counts only when it is a pairing link', () => {
 test('a storage that never answers ends after a while, as a page to load again', { timeout: 10_000 }, async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const store = keyStore({ open: () => ({}) }), calls = [];
-  const fetch = async (path) => { calls.push(path); return { ok: true, json: async () => ({ computer: { id: 'D1' } }) }; };
+  const fetch = async (path) => { calls.push(path); return { ok: path === '/api/hello', status: path === '/api/hello' ? 200 : 401, json: async () => ({ computer: { id: 'D1' } }) }; };
   const got = renewSession('D1', { fetch, ...store });
   await new Promise(setImmediate); // it asked for the key
-  t.mock.timers.tick(5000);
+  t.mock.timers.tick(10_000);
   assert.deepEqual(await got, { ok: false, daemonId: 'D1', gate: RELOAD });
   const saved = store.save('D1', {});
-  t.mock.timers.tick(5000);
+  t.mock.timers.tick(10_000);
   await assert.rejects(saved, { message: MSG.store });
-  assert.deepEqual(calls, ['/api/hello']);
+  assert.deepEqual(calls, ['/api/hello', '/api/state']);
+});
+
+test('a storage that fails locks out only a browser the computer refuses, and hides no removal', async () => {
+  const deps = (status) => ({
+    now: Date.now, subtle: { sign: async () => new ArrayBuffer(64) },
+    load: async () => { throw new Error(MSG.store); }, forget: async () => { throw new Error(MSG.store); },
+    fetch: async (path) => {
+      if (path === '/api/state' && !status) throw new TypeError('offline');
+      if (path === '/api/state') return { ok: status === 200, status };
+      if (path === '/api/auth/session') return { ok: false, status: 401, json: async () => ({ reason: 'device_revoked' }) };
+      return { ok: true, status: 200, json: async () => ({ computer: { id: 'D1' }, nonce: 'n' }) };
+    },
+  });
+  for (const [status, gate] of [[200, null], [0, null], [401, RELOAD]]) assert.deepEqual(await renewSession('D1', deps(status)), { ok: false, daemonId: 'D1', gate });
+  const removed = await renewSession('D1', { ...deps(401), load: async () => ({ deviceId: 'dev-1' }) });
+  assert.equal(removed.gate?.text, MSG.revoked);
 });

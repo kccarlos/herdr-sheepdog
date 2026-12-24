@@ -42,7 +42,7 @@ export function createGate({ $, daemonId, authDeps }) {
     words = text;
     $('auth-title').textContent = title;
     $('auth-text').textContent = text;
-    $('auth-reload').hidden = text !== MSG.store;
+    $('auth-reload').hidden = !text.startsWith(MSG.store);
     $('auth-scan').hidden = !canPair;
     $('auth-other').hidden = !canPair;
     $('auth-paste').hidden = true;
