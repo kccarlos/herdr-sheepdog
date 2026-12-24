@@ -253,6 +253,9 @@ public struct ConversationHistory: Equatable, Sendable {
     /// `requestedAt` bounds an empty page: with no items to say where the
     /// server's record ends, it ends when the request was sent.
     public mutating func applyNewest(_ page: ConversationPage, requestedAt: Date = .distantPast) {
+        // The page starts at an item we already have: nothing is missing
+        // between it and the older pages, which go on where they were.
+        let joins = synced && page.nextBefore != nil && items.contains { $0.id == page.items.first?.id }
         synced = true
         let serverIDs = Set(page.items.map(\.id))
         let lower: Int64 = page.nextBefore == nil ? Int64.min : (page.items.first?.id ?? Int64.min)
@@ -261,7 +264,7 @@ public struct ConversationHistory: Equatable, Sendable {
             !serverIDs.contains(item.id) && !(item.id >= lower && item.id <= upper)
         }
         items = ConversationHistory.normalise(kept + page.items)
-        nextBefore = page.nextBefore
+        if !joins { nextBefore = page.nextBefore }
         trimFront()
     }
 
