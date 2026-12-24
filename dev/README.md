@@ -77,7 +77,8 @@ Vendor notes, each recorded against one version of someone else's API:
 
 One decision per record, numbered in the order the decisions were made.
 A record is not rewritten when the code moves on; a later record supersedes
-it. Status is one of Proposed, Accepted, Implemented or Superseded by NNNN.
+it. Status is one of Proposed, Accepted, Implemented, Decided against or
+Superseded by NNNN.
 
 | Record | Decision | Status |
 |---|---|---|
@@ -103,7 +104,7 @@ it. Status is one of Proposed, Accepted, Implemented or Superseded by NNNN.
 | [0020](design/0020-setup-page.md) | the setup page: one question, then four rows | Implemented (PRs 1 to 3) |
 | [0021](design/0021-waiting-banner.md) | the banner that appears when an agent waits | Implemented, except the Watch and CarPlay view |
 | [0022](design/0022-ios-factory-pages.md) | the factory pages in the app, drawn again | Implemented |
-| [0023](design/0023-pairing-page.md) | the pairing code opens a page on sheepdog.top first | Proposed |
+| [0023](design/0023-pairing-page.md) | pairing does not go through a page on sheepdog.top | Decided against |
 
 The [design canvas](design/canvas/README.md) is a read-only export of the
 boards the app and panel designs are drawn on, with the
