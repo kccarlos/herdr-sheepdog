@@ -115,12 +115,6 @@ final class FeedbackTests: XCTestCase {
         XCTAssertEqual(body["tag"] as? String, "misheard")
     }
 
-    func testAnOlderDaemonAnswersNil() async throws {
-        StubProtocol.handler = { _ in (404, Data()) }
-        let id = try await StubProtocol.client().sendFeedback(FeedbackMark(tag: .other, at: Date()))
-        XCTAssertNil(id)
-    }
-
     func testTheTagsMatchTheDaemon() {
         XCTAssertEqual(FeedbackTag.allCases.map(\.rawValue), ["paused", "wrong_answer", "too_short", "too_long", "misheard", "other"])
         XCTAssertEqual(FeedbackTag.feature, "feedback")

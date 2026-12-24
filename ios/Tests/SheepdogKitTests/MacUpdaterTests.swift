@@ -67,6 +67,12 @@ final class MacUpdaterTests: XCTestCase {
         XCTAssertEqual(refused.state, .failed("The daemon refused: sheepdog v0.2.6 is up to date"))
         XCTAssertEqual(MacUpdatePresentation(offer: offer(), state: refused.state).itemTitle, "Try the update again — v0.2.6")
 
+        let cannot = MacUpdater(install: { throw DaemonError.rejected(status: 404, message: "this daemon cannot update itself") }, launcher: FakeLauncher(), openURL: { opened.urls.append($0) })
+        await cannot.start(offer: try XCTUnwrap(offer()))
+        XCTAssertEqual(cannot.state, .idle)
+        XCTAssertEqual(opened.urls.count, 1, "it cannot update itself: the release page")
+        opened.urls = []
+
         let down = MacUpdater(install: { throw DaemonError.unreachable(endpoint: "127.0.0.1:7777", detail: "") }, launcher: FakeLauncher(), openURL: { opened.urls.append($0) })
         await down.start(offer: try XCTUnwrap(offer()))
         XCTAssertEqual(down.state, .idle)
@@ -77,7 +83,7 @@ final class MacUpdaterTests: XCTestCase {
         let bundle = try makeBundle(version: "0.2.5")
         let launcher = FakeLauncher()
         var quits = 0
-        let updater = MacUpdater(install: { nil }, launcher: launcher, openURL: { _ in }, bundleURL: bundle, quit: { quits += 1 })
+        let updater = MacUpdater(install: { UpdateInfo() }, launcher: launcher, openURL: { _ in }, bundleURL: bundle, quit: { quits += 1 })
         updater.follow(daemon("v0.2.5"))
         updater.follow(daemon("v0.2.6"))
         XCTAssertEqual(quits, 0, "a daemon update that left the app alone: no relaunch")

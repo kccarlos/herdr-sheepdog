@@ -123,11 +123,10 @@ final class BarMenuButtonTests: XCTestCase {
         let folders = [SpacesView.Folder(name: "website", path: "/src/website", git: true)]
         let coordinator = BarMenuButton<SpacesSheet.NewSpaceItem>.Coordinator()
         let button = UIButton(type: .system)
-        coordinator.update(button, entries: SpacesSheet.newSpaceEntries(folders, chooser: true), title: "New space in", perform: { _ in })
+        coordinator.update(button, entries: SpacesSheet.newSpaceEntries(folders), title: "New space in", perform: { _ in })
         XCTAssertEqual(button.menu?.title, "New space in")
         XCTAssertEqual(button.menu?.children.map(\.title), ["website", "Choose another folder…"])
         XCTAssertEqual(action(button.menu?.children ?? [], "Choose another folder…")?.accessibilityIdentifier, "spaces.chooseFolder")
-        XCTAssertEqual(SpacesSheet.newSpaceEntries(folders, chooser: false).count, 1, "no picker without the daemon's folders feature")
     }
 }
 #endif

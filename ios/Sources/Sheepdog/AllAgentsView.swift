@@ -186,7 +186,7 @@ struct AllAgentsView: View {
                                 if computer.isCurrent {
                                     sectioned(factoryList, computer: nil)
                                 } else if offline {
-                                    OfflineComputerRow(name: computer.name, lastSeen: computer.lastSeen()) { model.session(computer.id)?.retry() }
+                                    OfflineComputerRow(name: computer.name, lastSeen: computer.lastSeen(), update: computer.updateMessage) { model.session(computer.id)?.retry() }
                                 } else {
                                     sectioned(computer.factoryList, computer: computer)
                                 }

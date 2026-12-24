@@ -57,10 +57,12 @@ show:
 - **Nothing waits for `bot-ready`.** Audio and mute follow `client-ready` at
   once. A protocol mismatch closes the socket
   without reconnecting and says which side to update.
-- **No code for older versions.** The app and the daemon share one version
-  number. When the other side is too old, the handshake says which one to
-  update. A feature that depends on a setting or on herdr shows only when
-  `bot-ready` or `/api/hello` lists it.
+- **No paths for older daemons.** `ProtocolHandshake` holds the one
+  check: a daemon below `minDaemonProtocol`, or a release before
+  `minDaemonVersion`, gets one "update it there" message on that computer only.
+  `/ws` asks it with `bot-ready`; the link's probe and the Mac's menu ask it with
+  the version in `/api/state`, since most computers do not hold the voice. The features still checked (`files`, `term`,
+  `plans`, `provider`, `push`, `models`) follow a setting or herdr, not our version.
 - **Tickets never go in a URL.** The session ticket is a header on every request,
   the WebSocket upgrades included.
 

@@ -659,20 +659,18 @@ struct IPadConversationDetail: View {
             DetailHeader(title: "Conversation") {
                 if let leading { leading }
             } trailing: {
-                if model.conversationResetSupported {
-                    Button {
-                        ui.confirmNewConversation = true
-                    } label: {
-                        Image(systemName: "arrow.counterclockwise")
-                            .font(.system(size: 17, weight: .medium))
-                            .foregroundStyle(Theme.ink)
-                            .frame(width: 44, height: 44)
-                            .contentShape(Circle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("New conversation")
-                    .accessibilityIdentifier("conversation.new")
+                Button {
+                    ui.confirmNewConversation = true
+                } label: {
+                    Image(systemName: "arrow.counterclockwise")
+                        .font(.system(size: 17, weight: .medium))
+                        .foregroundStyle(Theme.ink)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Circle())
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel("New conversation")
+                .accessibilityIdentifier("conversation.new")
             }
             SessionBanners()
                 .frame(maxWidth: Self.column)
