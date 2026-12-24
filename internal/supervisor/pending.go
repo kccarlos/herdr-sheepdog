@@ -412,13 +412,19 @@ func menuWords(text string) []string {
 
 var (
 	reOptionNumber = regexp.MustCompile(`^(?:option|number|choice|the)?\s*(\d+)(?:st|nd|rd|th)?$`)
-	reOrdinal      = regexp.MustCompile(`first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|\d(?:st|nd|rd|th)\b`)
+	reOrdinal      = regexp.MustCompile(`first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|\d(?:st|nd|rd|th)\b|第`)
+	// reNamedOption is an option named inside a longer answer ("yes, option
+	// one", "option one for auth", "选项一"); reOrdinalZH a whole answer that
+	// is a place in the list ("第一个"), not one that goes on ("第一个问题…").
+	reNamedOption = regexp.MustCompile(`(?:\boption\s+|选项\s*)(\d+|[a-z]+|[一二三四五六七八九])`)
+	reOrdinalZH   = regexp.MustCompile(`^第([一二三四五六七八九]|\d+)[个项]?(?:选项)?$`)
 	// ordinals covers both the ordinal ("second") and cardinal ("two")
 	// word forms of an option pick, so "option two" and "the second one"
 	// both resolve (optionNumber).
 	ordinals = map[string]int{
 		"first": 1, "second": 2, "third": 3, "fourth": 4, "fifth": 5, "sixth": 6, "seventh": 7, "eighth": 8, "ninth": 9,
 		"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9,
+		"一": 1, "二": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9,
 	}
 	yesWords = map[string]bool{
 		"": true, "yes": true, "y": true, "yeah": true, "yep": true, "yup": true, "ok": true, "okay": true, "sure": true,
@@ -482,6 +488,7 @@ func normalizeAnswer(a string) string {
 // optionNumber extracts an option index from "2", "option 2", "the
 // second one", or 0.
 func optionNumber(a string) int {
+	whole := a
 	if a != "option one" {
 		a = strings.TrimSuffix(a, " one")
 	}
@@ -494,7 +501,25 @@ func optionNumber(a string) int {
 			return n
 		}
 	}
-	return 0
+	named := reNamedOption.FindAllStringSubmatch(whole, -1)
+	if m := reOrdinalZH.FindStringSubmatch(strings.Trim(whole, "。！，")); m != nil {
+		named = append(named, m)
+	}
+	found := 0
+	for _, m := range named {
+		n, err := strconv.Atoi(m[1])
+		if err != nil {
+			n = ordinals[m[1]]
+		}
+		if n == 0 {
+			continue
+		}
+		if found != 0 && n != found {
+			return 0 // two options: which one is not said
+		}
+		found = n
+	}
+	return found
 }
 
 // matchLabel finds the option whose label best matches the answer:

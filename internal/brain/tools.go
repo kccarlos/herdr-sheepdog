@@ -413,7 +413,7 @@ func (b *Brain) execTool(ctx context.Context, t *turn, call *genai.FunctionCall)
 		t.prompted[key] = true
 		out.acted, out.result = echo, echo
 	case ToolSendKeys:
-		keys := keysArg(call.Args["keys"])
+		keys := enterAsOption(row.Pending, keysArg(call.Args["keys"]))
 		if reason := b.rail(trigger, row, keys); reason != "" {
 			out.railBlocked = reason
 			out.err = fmt.Errorf("%w: %s", ErrNotPermitted, reason)
@@ -648,6 +648,20 @@ func (b *Brain) rail(trigger Trigger, row AgentInfo, keys []string) string {
 		return fmt.Sprintf("keys %v mix more than one option; send just the one option's key(s), from %v", keys, allowed)
 	}
 	return ""
+}
+
+// enterAsOption gives enter alone the keys of the option the cursor is on, so
+// the rail judges it as that option.
+func enterAsOption(p *PendingPrompt, keys []string) []string {
+	if p == nil || len(keys) != 1 || keys[0] != "enter" || p.SelectedBy(keys) {
+		return keys
+	}
+	for _, o := range p.Options {
+		if o.Default && !o.Meta {
+			return o.Keys
+		}
+	}
+	return keys
 }
 
 // keysArg normalises the keys argument (an array of strings, or one
