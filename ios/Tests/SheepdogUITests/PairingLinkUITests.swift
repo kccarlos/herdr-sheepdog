@@ -38,7 +38,7 @@ final class PairingLinkUITests: UITestCase {
     /// re-renders ten times a second, and declining brings Settings back.
     func testPairingLinkOverSettingsIsQueuedNotDropped() throws {
         let app = XCUIApplication()
-        app.launchArguments = ["-sheepdogResetState", "-sheepdogRenderChurnOnPairing"]
+        app.launchArguments = ["-sheepdogResetState", "-sheepdogRenderChurnOnPairing", "-sheepdogCountRenders"]
         // The churn starts with the question, not with the app: on a busy
         // CI runner it took a whole core, and XCTest was told that the app
         // runs only after its 60 s ("does not have a process ID").
@@ -61,6 +61,10 @@ final class PairingLinkUITests: UITestCase {
             usleep(200_000)
             XCTAssertTrue(confirm.exists, "the question is still up after \(i * 200 + 200) ms")
         }
+        // A sheet closed and opened again can be back between two looks.
+        let counts = RenderCounts(app)
+        XCTAssertGreaterThan(counts["churn"], 0, "the session re-renders under the question")
+        XCTAssertEqual(counts["pairing.appear"], 1, "the question came up once, not again on a re-render")
         app.buttons["pairing.secondary"].tap()
         XCTAssertTrue(app.buttons["settings.scan"].waitForExistence(timeout: 10), "declining returns to the first-run Settings")
     }
