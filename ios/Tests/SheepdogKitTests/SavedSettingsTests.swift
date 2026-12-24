@@ -28,7 +28,7 @@ final class SavedSettingsTests: XCTestCase {
         for (key, value) in saved { defaults.set(value, forKey: key) }
         let secrets = InMemorySecretStore()
         for (id, name) in [("d1", "Work Mac"), ("d2", "Home Mac")] {
-            secrets.setSecret(#"{"daemonID":"\#(id)","name":"\#(name)","addresses":["10.0.0.2:7777"],"pin":"pin-\#(id)","deviceID":"dev-\#(id)","pairedAt":800000000,"localName":"My \#(name)"}"#, for: "daemon.computer.\#(id)")
+            secrets.setSecret(#"{"daemonID":"\#(id)","name":"\#(name)","addresses":["10.0.0.2:7777"],"pin":"pin-\#(id)","deviceID":"dev-\#(id)","pairedAt":800000000,"localName":"My \#(name)"}"#, for: "daemon.computer.\(id)")
         }
 
         let store = SettingsStore(defaults: defaults, computers: ComputerStore(defaults: defaults, secrets: secrets))
