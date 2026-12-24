@@ -123,7 +123,7 @@ func toolDeclarations(readOnly bool) []*genai.Tool {
 				"new_agent_kind":  {Type: genai.TypeString, Enum: SpawnKinds, Description: "only to start a new agent: claude (default) or codex"},
 				"new_agent_model": str("only when the user asks for a model; for a cheap Claude, haiku"),
 			}, nil)},
-		{Name: ToolSendKeys, Description: "Answer an agent's approval prompt, or a factory's question, with the keys of the option the user chose, in whatever words (see the roster). Permitted only when the user authorised that answer in this turn. The daemon itself tells the user which option a factory's question got; do not repeat it.",
+		{Name: ToolSendKeys, Description: "Answer an agent's approval prompt, or a factory's question, with the keys of the option the user chose, in whatever words (see the roster). Permitted only when the user authorised that answer in this turn. The daemon itself tells the user which option a factory's question got: do not say it in any words; answer what else they asked, or say just \"OK.\"",
 			Parameters: obj(map[string]*genai.Schema{"agent": agent, "keys": {Type: genai.TypeArray, Items: str("one key name, e.g. enter, esc, y, 1"), Description: "the option's keys, in order"}}, []string{"agent", "keys"})},
 		{Name: ToolInterrupt, Description: "Send Ctrl-C to an agent to stop what it is doing. The result says whether it stopped. " +
 			"With close true it closes the agent instead: its pane and session end, only when the user asks to close or shut down that agent or its session (not to stop a task). If it is unclear which agent, ask first.",
