@@ -42,7 +42,7 @@ const code = async () => { const r = await api('/api/pair?new=1'); assert.ok(r.l
 const devices = async () => (await api('/api/devices')).devices.length;
 const ok = (what) => console.log('ok ' + what);
 
-for (const d of ['Page', 'Runtime', 'Network']) await cdp(d + '.enable');
+for (const d of ['Page', 'Runtime', 'Network', 'DOM', 'CSS']) await cdp(d + '.enable');
 const origin = new URL(await code()).origin, IOS = 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Mobile/15E148 Safari/604.1';
 const UA = await js('navigator.userAgent');
 await cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
@@ -53,6 +53,14 @@ const forget = () => cdp('Storage.clearDataForOrigin', { origin, storageTypes: '
 const off = async (n) => assert.deepEqual(await js('cams.map(c=>[c.audio,c.tracks.map(t=>t.kind+t.readyState).join()])'), Array(n).fill([false, 'videoended']), 'a camera still runs, or the microphone was asked for');
 const press = (sel) => js(`document.querySelector(${JSON.stringify(sel)}).click()`);
 const scanning = async (text, says) => { show(text); await press('.scan-btn'); await until(T('#scan-say') + '.includes(' + JSON.stringify(says) + ')', says); };
+// Whether sel has a ring with :focus-visible, which Safari gives the title and Chromium only after a key.
+const ringed = async (sel) => {
+  const { root } = await cdp('DOM.getDocument'), { nodeId } = await cdp('DOM.querySelector', { nodeId: root.nodeId, selector: sel });
+  await cdp('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: ['focus-visible'] });
+  const ring = await js(`(()=>{const s=getComputedStyle(document.querySelector('${sel}'));return s.outlineStyle!=='none'||s.boxShadow!=='none'})()`);
+  await cdp('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: [] });
+  return ring;
+};
 const cancel = async () => { await press('#scan-cancel'); await until("!document.querySelector('dialog.scan')", 'the scanner closes'); };
 
 for (const [path, theme] of [['native', 'light'], ['vendored', 'dark']]) {
@@ -64,7 +72,8 @@ for (const [path, theme] of [['native', 'light'], ['vendored', 'dark']]) {
   await sleep(400); await shot(theme + '-1-not-paired');
   if (theme === 'dark') await shot('pairing-web-phone', 'webp');
   await scanning('', 'The camera is on'); await sleep(700); await shot(theme + '-2-scanning');
-  assert.deepEqual(await js("(()=>{const h=document.activeElement,s=getComputedStyle(h);return [h.id,h.matches(':focus-visible'),s.outlineStyle,s.boxShadow]})()"), ['scan-title', true, 'none', 'none'], 'a box around the focused title');
+  assert.equal(await js('document.activeElement.id'), 'scan-title');
+  assert.deepEqual([await ringed('#scan-title'), await ringed('#scan-cancel')], [false, true], 'a keyboard ring on the title, or none on the button');
   await cancel(); await off(1);
   await scanning('https://example.com/menu', 'not a Sheepdog code'); await sleep(300); await shot(theme + '-3-foreign-code'); await cancel(); await off(2);
   const link = await code(), other = link.replace(/([#&]d=)[^&]+/, '$1AAAAAAAAAAAAAAAAAAAAAA').replace(/([#&]n=)[^&]+/, '$1Studio+Mac');
