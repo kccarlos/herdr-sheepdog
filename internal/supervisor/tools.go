@@ -325,6 +325,7 @@ func (s *Supervisor) unconfirmedSend(ctx context.Context, row state.Agent, text,
 		strings.Contains(strings.Join(strings.Fields(read.Text), " "), probe) {
 		return voice.ToolResult{Spoken: "Herdr did not confirm it, but the instruction is on " + alias + "'s screen, so it arrived. Do not send it again.", Scheduling: voice.UrgencyInterrupt}
 	}
+	brain.Unconfirmed(ctx)
 	return voice.ToolResult{Spoken: "Herdr did not confirm the send to " + alias + ", so the instruction may have arrived. Check its screen with read_screen; if the instruction is not there, send it again.", Scheduling: voice.UrgencyInterrupt}
 }
 
