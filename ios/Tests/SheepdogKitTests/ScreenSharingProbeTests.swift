@@ -12,7 +12,7 @@ import XCTest
 /// "RFB 003.889"; another RFB version is another server, and a refusal,
 /// silence or garbage is "not found".
 final class ScreenSharingProbeTests: XCTestCase {
-    /// The app's own budget: a server that answers ends the probe long before it.
+    /// The app's own budget: an answer or a refusal ends the probe long before it.
     private let probe = ScreenSharingProbe()
 
     func testAppleBannerIsAMacWithScreenSharing() async throws {
@@ -69,7 +69,7 @@ final class ScreenSharingProbeTests: XCTestCase {
         let server = try await FakeRFBServer(greeting: nil)
         let port = server.port
         await server.stopListening()
-        let result = await ScreenSharingProbe().check(host: "127.0.0.1", port: port)
+        let result = await probe.check(host: "127.0.0.1", port: port)
         XCTAssertEqual(result, .notFound)
         XCTAssertEqual(server.connections, 0, "refused, not a silent server that ran out the budget")
     }
