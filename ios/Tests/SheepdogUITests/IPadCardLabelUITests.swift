@@ -31,7 +31,10 @@ final class IPadCardLabelUITests: UITestCase {
                                "-sheepdogDemoCard", "-sheepdogDemoCardOn", "draft", "-sheepdogDemoCardAfter", "1", "-sheepdogCardLabelSeconds", "120"]
         app.launch()
         XCTAssertTrue(app.descendants(matching: .any)["demo.header"].waitForExistence(timeout: 30))
-        tapWhenTappable(app.descendants(matching: .any)["sidebar.agent.claude-auth"].firstMatch, "claude-auth in the sidebar")
+        // ⌘1, not a tap on the row: the row can be dragged, and on a busy Mac a
+        // tap held long enough lifts it and opens nothing (IPadUITests taps it).
+        XCTAssertTrue(app.descendants(matching: .any)["sidebar.agent.claude-auth"].waitForExistence(timeout: 10), "claude-auth in the sidebar")
+        app.typeKey("1", modifierFlags: .command)
 
         let field = app.textFields["agentScreen.field"]
         tapWhenTappable(field, "the composer")
