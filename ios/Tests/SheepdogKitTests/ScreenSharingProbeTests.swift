@@ -58,13 +58,17 @@ final class ScreenSharingProbeTests: XCTestCase {
     /// Nothing listens (Screen Sharing off, or a computer that has none).
     /// This pins the vendored transport's
     /// `unreachable(detail:)` text for ECONNREFUSED.
+    ///
+    /// The transport dials three times, one and two seconds apart, and reports
+    /// the third refusal: that ends the probe, not the budget. A budget of
+    /// 0.5 s ended it on a busy runner before the first refusal had arrived,
+    /// which is "unreachable".
+    // slow: the three dials take 3 s
     func testAClosedPortIsNotFound() async throws {
         let server = try await FakeRFBServer(greeting: nil)
         let port = server.port
         await server.stopListening()
-        // Network.framework waits on a refusal and the probe reports it when
-        // its budget runs out, so a short budget keeps the test short.
-        let result = await ScreenSharingProbe(budget: .milliseconds(500)).check(host: "127.0.0.1", port: port)
+        let result = await ScreenSharingProbe().check(host: "127.0.0.1", port: port)
         XCTAssertEqual(result, .notFound)
         XCTAssertEqual(server.connections, 0, "refused, not a silent server that ran out the budget")
     }
