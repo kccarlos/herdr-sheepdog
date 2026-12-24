@@ -8,7 +8,8 @@ import XCTest
 /// here, not on a phone.
 ///
 /// The files are read from the source tree (`#filePath`), which the
-/// simulator can reach; nothing is bundled.
+/// simulator can reach; nothing is in the test bundle. CI's build artifact
+/// carries all of `testdata` for the jobs without a checkout (ios.yml, "Pack the build").
 final class ProtocolGoldenTests: XCTestCase {
     /// testdata/protocol, four levels up from this file
     /// (ios/Tests/SheepdogKitTests/ProtocolGoldenTests.swift).

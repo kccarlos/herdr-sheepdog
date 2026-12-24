@@ -12,7 +12,8 @@ import XCTest
 /// "RFB 003.889"; another RFB version is another server, and a refusal,
 /// silence or garbage is "not found".
 final class ScreenSharingProbeTests: XCTestCase {
-    private let probe = ScreenSharingProbe(budget: .seconds(2))
+    /// The app's own budget: an answer or a refusal ends the probe long before it.
+    private let probe = ScreenSharingProbe()
 
     func testAppleBannerIsAMacWithScreenSharing() async throws {
         let server = try await FakeRFBServer(greeting: Data("RFB 003.889\n".utf8))
@@ -58,13 +59,17 @@ final class ScreenSharingProbeTests: XCTestCase {
     /// Nothing listens (Screen Sharing off, or a computer that has none).
     /// This pins the vendored transport's
     /// `unreachable(detail:)` text for ECONNREFUSED.
+    ///
+    /// The transport dials three times, one and two seconds apart, and reports
+    /// the third refusal: that ends the probe, not the budget. A budget of
+    /// 0.5 s ended it on a busy runner before Network.framework had passed on
+    /// the first refusal, which is "unreachable".
+    // slow: the three dials take 3 s
     func testAClosedPortIsNotFound() async throws {
         let server = try await FakeRFBServer(greeting: nil)
         let port = server.port
         await server.stopListening()
-        // Network.framework waits on a refusal and the probe reports it when
-        // its budget runs out, so a short budget keeps the test short.
-        let result = await ScreenSharingProbe(budget: .milliseconds(500)).check(host: "127.0.0.1", port: port)
+        let result = await probe.check(host: "127.0.0.1", port: port)
         XCTAssertEqual(result, .notFound)
         XCTAssertEqual(server.connections, 0, "refused, not a silent server that ran out the budget")
     }
