@@ -66,7 +66,7 @@ final class ConversationPaneSwitchUITests: UITestCase {
         let stub = try StubDaemon(.computer(name: "Mac", agents: "[]", questions: "[]"))
         stub.conversationHandler = { _ in page(81 ..< 121) }
         stub.olderHandler = { before in
-            usleep(500_000)
+            usleep(500_000) // sleep-ok: fixture delay in a fake: the slow page is the case under test
             return page(before - 40 ..< before)
         }
         let host = try stub.start()
@@ -91,12 +91,14 @@ final class ConversationPaneSwitchUITests: UITestCase {
             // The swipe can still spring back.
             XCTAssertTrue(text(first).waitForExistence(timeout: 5), "row \(first), the first one")
             var before = try XCTUnwrap(top(first)), still = 0
-            while still < 2 {
-                usleep(200_000)
+            let settled = Date().addingTimeInterval(5)
+            while still < 2, Date() < settled {
+                usleep(200_000) // sleep-ok: polls until the list stands still, with a deadline
                 let next = try XCTUnwrap(top(first))
                 still = next == before ? still + 1 : 0
                 before = next
             }
+            XCTAssertEqual(still, 2, "the list stands still")
             if pull {
                 high.press(forDuration: 0.05, thenDragTo: low, withVelocity: 600, thenHoldForDuration: 0.2)
             } else {
@@ -108,7 +110,7 @@ final class ConversationPaneSwitchUITests: UITestCase {
             var now: CGFloat?
             repeat {
                 now = top(first)
-                usleep(200_000)
+                usleep(200_000) // sleep-ok: polls for a lasting state, with a deadline
             } while !(now.map { (before - 120 ... before - 30).contains($0) } ?? false) && Date() < deadline
             XCTAssertTrue(now.map { (before - 120 ... before - 30).contains($0) } ?? false,
                           "row \(first) stays at the top after the \(pull ? "pull" : "tap"): was at \(before), now \(now.map { "\($0)" } ?? "not on screen")")
