@@ -557,7 +557,7 @@ def atom(entries, title, subtitle):
 
 LLMS = """# sheepdog
 
-> To set up Sheepdog, follow %(base)sdocs/agent-setup.md (the guide for %(tag)s). Sheepdog manages your Herdr agents by voice. These are the docs of %(tag)s, as Markdown.
+> To set up Sheepdog, follow %(base)sdocs/agent-setup.md (the guide for %(tag)s). Sheepdog lets you manage your Herdr agent swarm by voice. These are the docs of %(tag)s, as Markdown.
 
 ## Docs
 
