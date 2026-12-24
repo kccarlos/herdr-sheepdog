@@ -27,6 +27,7 @@ tier none "Go outside the API" internal/brain/brain.go
 tier none "no paths"
 tier smoke "the daemon's web API" internal/web/server.go
 tier smoke "a wire golden" testdata/protocol/ws/hello.json
+tier smoke "the pairing link the app reads" testdata/pair/link.txt
 tier smoke "go.mod" go.mod dev/guides/development.md
 tier full "app source" ios/Sources/Sheepdog/App.swift
 tier full "the shard list" ios/scripts/ci-shards.txt

@@ -30,7 +30,7 @@ on GitHub's.
 |---|---|
 | A PR that changes `ios/` or `ios.yml`; a manual run | the full suite: smoke, seven shards and `macos` |
 | The same PR while it is a draft, unless it has the `ios-full` label | smoke |
-| A PR that changes only the daemon's API: `cmd/`, `internal/web/`, `internal/voice/wsproto/`, `internal/termproto/`, `testdata/protocol/`, `go.mod`, `go.sum` | smoke |
+| A PR that changes only the daemon's API: `cmd/`, `internal/web/`, `internal/voice/wsproto/`, `internal/termproto/`, `testdata/protocol/`, `testdata/pair/`, `go.mod`, `go.sum` | smoke |
 | A PR that changes only what no UI test uses: `ios/Tests/SheepdogKitTests/`, `ios/Tests/SheepdogMacTests/`, `ios/ci_scripts/`, `scripts/testreport.py`, `scripts/testgate.py` | smoke |
 | A push to `main` with any of the above since main's last green run | smoke |
 | Anything else: Markdown (also in `ios/`), other Go code, the web pages | none |
