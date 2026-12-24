@@ -183,3 +183,27 @@ test("Install Sheepdog runs on this computer, and the panel follows it until the
   view.trackMissing(cx);
   assert.equal(host.shared.get(INSTALLING_KEY), null);
 });
+
+test("Run setup opens on this computer, and an address on another computer keeps the old screen", async () => {
+  const { view, cx, press, settle } = await withoutSheepdog();
+  press("run-setup");
+  await settle();
+  assert.deepEqual(host.ran.map(([name, args]) => [name, args.machine]), [["space.new", ""]], "never the remote space in front");
+  view.url = "http://studio:7777";
+  view.missing.at = 0;
+  view.trackMissing(cx);
+  await settle();
+  assert.match(words(view.render()), /The Sheepdog daemon isn't running/);
+});
+
+test("a second press on Install Claude Code shows the first installer", async () => {
+  const { view, cx, press } = await withoutSheepdog();
+  view.welcome.herdr = [];
+  press("missing-install-claude");
+  press("missing-install-claude"); // before its space shows
+  host.spaces = [...host.spaces, { id: "new", machine: null, tabs: [] }];
+  view.trackMissing(cx);
+  press("missing-install-claude");
+  assert.deepEqual(host.ran.map(([name]) => name), ["space.new", "space.select"]);
+  assert.deepEqual(host.ran[1][1], { id: "new" });
+});

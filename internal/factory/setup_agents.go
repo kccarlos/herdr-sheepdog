@@ -25,7 +25,7 @@ type SetupAgent struct {
 var setupAgentNames = []SetupAgent{
 	{CLI: "claude", Name: "Claude Code", Install: "https://code.claude.com/docs/en/setup"},
 	{CLI: world.CodexCLI, Name: "Codex", Install: "https://github.com/openai/codex"},
-	{CLI: world.AgyCLI, Name: "Antigravity CLI", PromptFlag: "-i=", Install: "https://antigravity.google/cli"},
+	{CLI: world.AgyCLI, Name: "Antigravity CLI", PromptFlag: "-i=", Install: "https://antigravity.google/docs/getting-started/?tab=cli"},
 }
 
 // SetupAgents reads the launches' cache (e.cliProbes) and probes the CLIs with

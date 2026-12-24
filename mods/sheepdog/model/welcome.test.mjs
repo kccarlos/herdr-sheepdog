@@ -157,8 +157,11 @@ test("a start the daemon refused after the press is shown, with its failed check
   assert.deepEqual(refusalFor(record, { at: refused.at, error: "folder and goal are required" }).lines, ["folder and goal are required"]);
 });
 
-test("setup runs in a tab, or in a new space when none is open", () => {
+test("setup runs on this computer: in a tab, or in a new space when none is open or a remote one is in front", () => {
   const argv = ["sheepdog", "setup", "--layout"];
-  assert.deepEqual(setupCall(argv, 2), ["terminal.open", { argv, place: "tab" }]);
-  assert.deepEqual(setupCall(argv, 0), ["space.new", { name: "Sheepdog setup", argv, machine: "" }]);
+  const here = { machine: null }, far = { machine: "server" };
+  const space = ["space.new", { name: "Sheepdog setup", argv, machine: "" }];
+  assert.deepEqual(setupCall(argv, [far, { ...here, active: true }]), ["terminal.open", { argv, place: "tab" }]);
+  assert.deepEqual(setupCall(argv, [here, { ...far, active: true }]), space);
+  assert.deepEqual(setupCall(argv, []), space);
 });

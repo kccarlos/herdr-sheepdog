@@ -135,8 +135,9 @@ export function refusalFor(record, refused) {
   return { folder: refused.folder ?? "", lines: lines.length > 1 ? lines.slice(1) : lines };
 }
 
-// How the panel runs `sheepdog setup …`: in a tab, or in a new space when
-// none is open, since herdr-app opens no terminal without a space.
-export function setupCall(argv, spaceCount) {
-  return spaceCount === 0 ? ["space.new", { name: "Sheepdog setup", argv, machine: "" }] : ["terminal.open", { argv, place: "tab" }];
+// How the panel runs `sheepdog setup …`, always on this computer: in a tab, or
+// in a new space when none is open (herdr-app opens no terminal without one) or
+// the one in front is on another machine (a tab would open there).
+export function setupCall(argv, spaces) {
+  return !spaces.length || spaces.find((s) => s.active)?.machine ? ["space.new", { name: "Sheepdog setup", argv, machine: "" }] : ["terminal.open", { argv, place: "tab" }];
 }

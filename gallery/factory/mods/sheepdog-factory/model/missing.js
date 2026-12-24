@@ -7,6 +7,8 @@
 import { pathExists, sheepdogPaths } from "./host-app.js";
 import { setupChoice } from "./welcome.js";
 
+const LOOPBACK = /^http:\/\/(localhost|127(\.\d+){3}|\[::1\])(:\d+)?\/*$/i;
+
 // The prompt of README.md: the website's guide, rebuilt from each release.
 export const SETUP_PROMPT = "Set up Sheepdog on this computer for me: https://sheepdog.top/docs/agent-setup.md";
 // The agents the factory can use too, as internal/factory/setup_agents.go has
@@ -15,7 +17,7 @@ export const SETUP_PROMPT = "Set up Sheepdog on this computer for me: https://sh
 export const SETUP_AGENTS = [
   { cli: "claude", name: "Claude Code", install: "https://code.claude.com/docs/en/setup", installer: { url: "https://claude.ai/install.sh", shell: "bash" } },
   { cli: "codex", name: "Codex", install: "https://github.com/openai/codex" },
-  { cli: "agy", name: "Antigravity CLI", prompt_flag: "-i=", install: "https://antigravity.google/cli" },
+  { cli: "agy", name: "Antigravity CLI", prompt_flag: "-i=", install: "https://antigravity.google/docs/getting-started/?tab=cli" },
 ];
 // docs/install.md's one-line installer (the latest release), and the link it
 // leaves alone, saying all is well, even when the link is broken.
@@ -23,11 +25,15 @@ export const SHEEPDOG_INSTALLER = { url: "https://raw.githubusercontent.com/kcca
 // The press being followed, in shared state: model/welcome.js trackSetup's
 // record, with `installer: true` for the installer's space.
 export const INSTALLING_KEY = "sheepdog.installing";
+// The same for an agent's installer, only so that a second press opens no second one.
+export const INSTALLING_AGENT_KEY = "sheepdog.installingAgent";
 
 // Is there no sheepdog here? Only when every install place and the PATH say no
-// and it was never set up (its config or key file: looked for, never read).
+// and it was never set up (its config or key file: looked for, never read; or
+// `url`, the person's own address for it, on another computer).
 // Any doubt is "not missing": a wrong "not installed" is the worse error.
-export async function sheepdogMissing({ exists, exec, home }) {
+export async function sheepdogMissing({ exists, exec, home, url }) {
+  if (url && !LOOPBACK.test(String(url).trim())) return false;
   const config = `${String(home).replace(/\/+$/, "")}/.config/sheepdog`;
   for (const path of [...sheepdogPaths(home), `${config}/config.toml`, `${config}/.env`]) {
     if ((await pathExists(path, { exists, exec })) !== false) return false;

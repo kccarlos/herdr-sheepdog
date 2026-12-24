@@ -29,6 +29,18 @@ test("missing only when every place and the PATH say no; what cannot be told is 
   assert.equal((await look(async () => { throw new Error("outside every granted read root"); }, null)).missing, false);
 });
 
+test("a path that cannot be looked at is not missing, though the PATH has no sheepdog", async () => {
+  const exists = async () => { throw new Error("outside every granted read root"); };
+  const exec = async (command) => ({ code: command === "test" ? 2 : 127 });
+  assert.equal(await sheepdogMissing({ exists, exec, home: "/h" }), false);
+});
+
+test("the person's own address on another computer is not missing; one on this computer says nothing", async () => {
+  const look = (url) => sheepdogMissing({ exists: async () => false, exec: async () => ({ code: 127 }), home: "/h", url });
+  for (const url of ["http://studio:7777", "http://192.0.2.4:7777", "https://sheepdog.example", "http://127.0.0.1.example"]) assert.equal(await look(url), false, url);
+  for (const url of [undefined, "http://127.0.0.1:7801", "http://localhost:7777/", "http://[::1]:7777"]) assert.equal(await look(url), true, String(url));
+});
+
 test("the agents come from herdr-app's list, and change goes round the installed ones", () => {
   const herdr = [
     { key: "gemini", run: ["gemini"], installed: true },

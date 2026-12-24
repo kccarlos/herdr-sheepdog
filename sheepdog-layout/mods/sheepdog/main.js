@@ -38,7 +38,7 @@ import { badgeStep, badgeText, COPIES_KEY, logView, taskPage, TOAST_KEY, toastPl
 import { sameValue } from "./model/equal.js";
 import { INSTALL_COMMAND, palettePopupOf, sheepdogProgram, startDaemon } from "./model/host-app.js";
 import { later } from "./model/later.js";
-import { agentsBeforeInstall, installArgv, INSTALLING_KEY, SETUP_PROMPT, SHEEPDOG_INSTALLER, sheepdogMissing } from "./model/missing.js";
+import { agentsBeforeInstall, installArgv, INSTALLING_AGENT_KEY, INSTALLING_KEY, SETUP_PROMPT, SHEEPDOG_INSTALLER, sheepdogMissing } from "./model/missing.js";
 import { layoutNotice, panelUpdateNotice, showsNotice } from "./model/panel-update.js";
 import { openCommand } from "./model/setup-link.js";
 import { deriveStatus } from "./model/status.js";
@@ -716,7 +716,7 @@ export default class Sheepdog extends View {
     later(cx, async () => {
       const program = await sheepdogProgram({ exists, exec, home: home() });
       const argv = [program, "setup", ...extra];
-      run(...setupCall(argv, spaces().length));
+      run(...setupCall(argv, spaces()));
       after();
     });
   }
@@ -725,7 +725,7 @@ export default class Sheepdog extends View {
   async setupInTab(extra) {
     try {
       const program = await sheepdogProgram({ exists, exec, home: home() });
-      run(...setupCall([program, "setup", ...extra], spaces().length));
+      run(...setupCall([program, "setup", ...extra], spaces()));
       return { ok: true };
     } catch {
       return { ok: false, error: "Could not open a tab for sheepdog setup. Run sheepdog setup --terminal in a terminal." };
@@ -802,11 +802,12 @@ export default class Sheepdog extends View {
   // panel shows the daemon down; and the press it follows (model/missing.js).
   trackMissing(cx) {
     const m = this.missing;
-    const record = shared(INSTALLING_KEY);
     const up = this.store.getState().daemon === "up";
-    if (record) {
+    for (const key of [INSTALLING_KEY, INSTALLING_AGENT_KEY]) {
+      const record = shared(key);
+      if (!record) continue;
       const next = up ? null : trackSetup(record, spaces(), panes(), 0, Date.now());
-      if (next !== record) setShared(INSTALLING_KEY, next);
+      if (next !== record) setShared(key, next);
     }
     if (up && m.missing !== null) {
       m.missing = null;
@@ -815,7 +816,7 @@ export default class Sheepdog extends View {
     if (!m.down || m.looking || Date.now() - m.at < POLL_MS) return;
     m.looking = true;
     cx.spawn(async (acx) => {
-      const missing = await sheepdogMissing({ exists, exec, home: home() });
+      const missing = await sheepdogMissing({ exists, exec, home: home(), url: this.url });
       const changed = missing !== m.missing;
       Object.assign(m, { missing, looking: false, at: Date.now() });
       if (changed) acx.notify();
@@ -846,17 +847,20 @@ export default class Sheepdog extends View {
   }
 
   // An installer in a space of its own, so always on this computer (a tab opens
-  // where the focused space lives). Sheepdog's is followed, an agent's is not
-  // (its row goes once it is there).
+  // where the focused space lives). The panel shows Sheepdog's being followed;
+  // for an agent's (its row goes once it is there) a second press shows its space.
   runInstaller(installer, name, cx) {
     const m = this.missing;
-    const mine = installer === SHEEPDOG_INSTALLER;
-    const record = shared(INSTALLING_KEY);
-    if (mine && record && !record.ended) return; // a double press
+    const key = installer === SHEEPDOG_INSTALLER ? INSTALLING_KEY : INSTALLING_AGENT_KEY;
+    const record = shared(key);
+    if (record && !record.ended) { // a second press
+      if (key === INSTALLING_AGENT_KEY && record.space) run("space.select", { id: record.space });
+      return;
+    }
     const before = spaces().map((s) => s.id);
     try {
       run("space.new", { name: `Install ${name}`, argv: installArgv(installer), machine: "" });
-      if (mine) setShared(INSTALLING_KEY, { installer: true, name: "the installer", before, projects: 0, at: Date.now() });
+      setShared(key, { installer: true, name: "the installer", before, projects: 0, at: Date.now() });
       m.note = null;
     } catch {
       m.note = "herdr-app could not open a space for the installer.";
@@ -1160,7 +1164,7 @@ export default class Sheepdog extends View {
   runInTab(cx, args) {
     later(cx, async () => {
       const program = await sheepdogProgram({ exists, exec, home: home() });
-      run(...setupCall([program, ...args], spaces().length));
+      run(...setupCall([program, ...args], spaces()));
     });
   }
 
