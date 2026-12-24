@@ -390,7 +390,6 @@ func TestPairAsksOnlyWhichAddress(t *testing.T) {
 		ways        []string
 		addrs       []pair.Address // twoAddrs when nil
 		trusted     bool
-		old         bool   // a daemon from before ?via=
 		asks        string // what the daemon was asked for the code
 		want        []string
 		not         string
@@ -405,8 +404,6 @@ func TestPairAsksOnlyWhichAddress(t *testing.T) {
 		{name: "--browser", args: []string{"--browser", "tailscale"}, ways: both, asks: "new=1 via=tailscale", want: []string{"opens 100.101.102.103:7777"}, not: question},
 		{name: "--browser in a script", args: []string{"--browser", "lan"}, noTTY: true, pipe: true, ways: both, asks: "new=1 via=lan", want: []string{"opens 192.168.1.20:7777"}, not: "Waiting"},
 		{name: "--browser wrong", args: []string{"--browser", "wifi"}, want: []string{"want lan, tailscale or here"}, not: "▀"},
-		{name: "an older daemon", typed: "2\n", old: true, asks: "new=1", want: []string{app}, not: question},
-		{name: "an older daemon, --browser", args: []string{"--browser", "lan"}, old: true, asks: "new=1", want: []string{app, "sheepdog restart"}, not: "The browser opens"},
 		{name: "to a file", pipe: true, ways: both, asks: "new=1", want: []string{app}, not: question},
 		{name: "a script", noTTY: true, ways: both, asks: "new=1", want: []string{app}, not: question},
 		{name: "the plugin's window", args: []string{"--compact"}, ways: both, asks: "new=1", want: []string{"Works once"}, not: question},
@@ -439,11 +436,6 @@ func TestPairAsksOnlyWhichAddress(t *testing.T) {
 				resp := map[string]any{
 					"link": pair.Link(pair.LinkInfo{DaemonID: "d", Pin: "p", Code: "c", Addresses: addrs, Host: front}), "expires": time.Now().Add(5 * time.Second), // so a missed phone fails soon
 					"addresses": addrs, "opens": front, "trusted": tc.trusted, "via": tc.ways, "code_id": "now",
-				}
-				if tc.old {
-					for _, k := range []string{"opens", "trusted", "via", "code_id"} {
-						delete(resp, k)
-					}
 				}
 				_ = json.NewEncoder(w).Encode(resp)
 			}))

@@ -88,11 +88,7 @@ extension SessionViewModel {
     private func failed(_ field: AttentionOverlay.Field, pane: String, on computer: String?, _ words: String, _ error: Error) {
         agentsModel.change(on: computer) { $0.rollback(pane, field) }
         Haptics.answerFailed()
-        if let daemonError = error as? DaemonError, daemonError.meansFeatureAbsent {
-            notices.showFeedback("\(words) Update sheepdog on \(computerName(computer)).")
-        } else {
-            notices.showFeedback("\(words) Try again.")
-        }
+        notices.showFeedback("\(words) Try again.")
         SheepdogLog.session.error("attention: \(String(describing: error), privacy: .public)")
     }
 }
@@ -101,11 +97,5 @@ extension SessionViewModel {
     /// A computer's name for the copy (nil: the current one's).
     func computerName(_ computer: String?) -> String {
         computer.flatMap { session($0)?.name } ?? currentComputerName
-    }
-
-    /// The computer's daemon keeps pin and unread: one of its agents says
-    /// so (a new pane can briefly come without its marks).
-    func keepsAttention(on computer: String?) -> Bool {
-        (computer.flatMap { session($0)?.agents } ?? agentsModel.agents).contains(where: \.hasAttention)
     }
 }

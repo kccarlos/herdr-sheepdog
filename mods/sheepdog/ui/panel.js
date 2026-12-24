@@ -115,7 +115,7 @@ function down(t, status, retryMs, { onStart, onSetup, note }) {
     .p(16)
     .gap(10)
     .child(div().text_size(14).font_semibold().text_color(t.foreground).child("The Sheepdog daemon isn't running"))
-    .child(div().text_size(12.5).text_color(t.muted).child(status.detail || "Sheepdog is the daemon that lets you manage your agents by voice. Nothing answered on this computer."))
+    .child(div().text_size(12.5).text_color(t.muted).child(status.detail || "Sheepdog is the daemon that lets you manage your Herdr agent swarm by voice. Nothing answered on this computer."))
     .child(div().text_size(12.5).text_color(t.muted).child("Start it, or run setup if this is the first time. In a terminal:"))
     .child(command(t, "sheepdog start"))
     .child(h_flex().gap(8).child(button(t, "start-sheepdog", "Start Sheepdog", onStart, true)).child(button(t, "run-setup", "Run setup", onSetup)))

@@ -10,7 +10,11 @@ sheepdog is a border collie wearing a headset. It sits between you and your floc
 - **Warm, not corporate.** Cream and charcoal, rounded shapes, a sticker outline. Not slate-blue dashboards, not neon "AI" gradients.
 - **The headset is the accent.** Orange appears where the product listens or needs your word. It is not decoration.
 
-Tagline (keep verbatim): **Manage your Herdr agents by voice.**
+Tagline (keep verbatim): **Manage your Herdr agent swarm by voice.**
+
+Second line (keep verbatim): **Brainstorm with your AI personal assistant. Your swarm builds it.**
+
+Short places (browser title, GitHub description, command line, app and package descriptions, the share picture) carry the tagline alone. Large places (the website's front page, the top of the README) carry the tagline with the second line directly under it; the text around them does not say the same thing again.
 
 Wordmark: beside or under the colour logo the name is **sheepdog**, lower case, Outfit 700, letter-spacing -.01em, as at the top left of `/setup`; where the font cannot be loaded, draw it with [`web/static/wordmark.svg`](../../web/static/wordmark.svg) (the same letters as outlines; `sheepdog-wordmark-ink.svg` and `-cream.svg` in `assets/brand/logo/` are its coloured copies: change all three together). Lower case also in code. In sentences, window titles and as the speaker of a line in a conversation it is plain text, **Sheepdog**; **SHEEPDOG** in all caps only in the banner/hero lockup. Never "Sheepdog for herdr" in UI chrome; "for herdr" is a subtitle, used once per surface at most.
 

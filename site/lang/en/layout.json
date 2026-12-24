@@ -1,5 +1,5 @@
 {
- "title": "sheepdog: Manage your Herdr agents by voice.",
+ "title": "sheepdog: Manage your Herdr agent swarm by voice.",
  "title.support": "Support · sheepdog",
  "title.notfound": "Page not found · sheepdog",
  "description": "sheepdog listens to the coding agents in your Herdr (Claude Code, Codex, Antigravity CLI), tells you who needs you first and takes your answer by voice: on your iPhone, at your Mac or in a browser. Free and open source, for Mac and Linux.",
@@ -16,7 +16,7 @@
  "nav_support": "Support",
  "nav_changelog": "Changelog",
  "star": "Star on GitHub",
- "og_alt": "The sheepdog face and the tagline: Manage your Herdr agents by voice.",
+ "og_alt": "The sheepdog face and the tagline: Manage your Herdr agent swarm by voice.",
  "door_app": "Mac, herdr-app",
  "door_tui": "Mac, terminal",
  "door_linux": "Linux desktop",

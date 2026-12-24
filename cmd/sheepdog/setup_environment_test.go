@@ -976,14 +976,6 @@ func TestSetupDaemonHerdrMessage(t *testing.T) {
 			},
 		},
 		{
-			name:       "older daemon without herdr_backend prints single restart line without claiming chosen backend",
-			stateJSON:  `{"herdr":"socket"}`,
-			chosenKind: config.HerdrBackendHC,
-			wantLines:  1,
-			wantText:   []string{"Daemon herdr: the running daemon is too old to report its herdr; run `sheepdog restart`."},
-			forbidText: []string{"herdr-core", "herdr-tui", "differs from your choice"},
-		},
-		{
 			name:       "mock daemon prints nothing",
 			stateJSON:  `{"herdr":"mock"}`,
 			chosenKind: config.HerdrBackendHC,
@@ -1032,7 +1024,7 @@ func TestSetupDaemonHerdrMessage(t *testing.T) {
 	}
 }
 
-func TestStatusHerdrOlderAndCurrentDaemon(t *testing.T) {
+func TestStatusNamesTheDaemonsHerdr(t *testing.T) {
 	var stateJSON string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
@@ -1055,21 +1047,9 @@ func TestStatusHerdrOlderAndCurrentDaemon(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Older daemon omits herdr_backend: status keeps its previous output without claiming daemon source.
-	stateJSON = `{"herdr":"socket"}`
-	code, out, errs := runCLI("status", "--config", cfgPath)
-	if code != 0 || !strings.Contains(out, "  herdr         herdr-core NOT reachable:") || !strings.Contains(out, "/fake/hc.sock") {
-		t.Fatalf("older daemon status: exit %d err=%q:\n%s", code, errs, out)
-	}
-	for _, bad := range []string{"Daemon herdr", "too old", "from daemon"} {
-		if strings.Contains(out, bad) {
-			t.Errorf("older daemon status unexpectedly contains %q:\n%s", bad, out)
-		}
-	}
-
-	// Current daemon reports herdr_backend: status reports the daemon's backend over local config.
+	// Status reports the daemon's backend over local config.
 	stateJSON = `{"herdr":"socket","herdr_backend":"herdr"}`
-	code, out, errs = runCLI("status", "--config", cfgPath)
+	code, out, errs := runCLI("status", "--config", cfgPath)
 	if code != 0 || !strings.Contains(out, "  herdr         herdr-tui NOT reachable:") || !strings.Contains(out, "/fake/old.sock") {
 		t.Fatalf("current daemon status: exit %d err=%q:\n%s", code, errs, out)
 	}

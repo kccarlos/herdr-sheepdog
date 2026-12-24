@@ -46,15 +46,9 @@ final class VoiceProvidersTests: XCTestCase {
     func testGetReturnsTheList() async throws {
         StubProtocol.handler = { _ in (200, Data(Self.list.utf8)) }
         let list = try await StubProtocol.client().voiceProviders()
-        XCTAssertEqual(list?.providers.count, 2)
+        XCTAssertEqual(list.providers.count, 2)
         XCTAssertEqual(StubProtocol.seen.first?.url?.path, "/api/voice/providers")
         XCTAssertEqual(StubProtocol.seen.first?.httpMethod, "GET")
-    }
-
-    func testAnOlderDaemonAnswers404AndThePickerHides() async throws {
-        StubProtocol.handler = { _ in (404, Data("404 page not found".utf8)) }
-        let list = try await StubProtocol.client().voiceProviders()
-        XCTAssertNil(list)
     }
 
     func testPutSwitchesAndReturnsTheSameShape() async throws {
@@ -97,19 +91,12 @@ final class VoiceProvidersTests: XCTestCase {
         XCTAssertEqual(state.voiceModel, "gemini-3.8-live")
     }
 
-    func testOlderPayloadsWithoutTheFieldsStillDecode() throws {
-        let hello = try DaemonClient.decoder.decode(Hello.self, from: Data(#"{"name":"sheepdog","version":"0.8","auth":"none","ws":"/ws","audio":{"in_hz":16000,"out_hz":24000,"format":"pcm16le mono"}}"#.utf8))
-        XCTAssertNil(hello.voiceProvider)
-        let state = try DaemonClient.decoder.decode(DaemonState.self, from: Data(#"{"agents":[],"voice":{"mode":"off","status":"closed","muted":false,"stalled":false,"client_connected":false}}"#.utf8))
-        XCTAssertNil(state.voiceModel)
-    }
-
     func testTheStatusMessageCarriesTheProvider() throws {
         let m = try WSMessage.decode(Data(#"{"type":"status","voice":"connected","muted":false,"provider":"openai"}"#.utf8))
         XCTAssertEqual(m.provider, "openai")
         XCTAssertEqual(try WSMessage.status(.connected, provider: "gemini").encodedString(), #"{"muted":false,"provider":"gemini","type":"status","voice":"connected"}"#)
-        let old = try WSMessage.decode(Data(#"{"type":"status","voice":"connected"}"#.utf8))
-        XCTAssertNil(old.provider)
+        let bare = try WSMessage.decode(Data(#"{"type":"status","voice":"connected"}"#.utf8))
+        XCTAssertNil(bare.provider)
         XCTAssertEqual(try WSMessage.status(.connected).encodedString(), #"{"muted":false,"type":"status","voice":"connected"}"#, "no provider, no key — same bytes as before")
     }
 
@@ -123,10 +110,9 @@ final class VoiceProvidersTests: XCTestCase {
     ]}
     """#
 
-    /// A daemon that lists models offers the picker; one that does not
-    /// (today's list) offers none, so the app never sends a model it
-    /// would ignore. Catches a decode failure against either daemon.
-    func testDecodesTheModelListAndAnOlderDaemonOffersNone() throws {
+    /// A provider that lists models offers the picker; one that does not
+    /// offers none.
+    func testDecodesTheModelListAndAProviderWithoutOneOffersNone() throws {
         let list = try DaemonClient.decoder.decode(VoiceProviders.self, from: Data(Self.modelList.utf8))
         let gemini = try XCTUnwrap(list.current)
         XCTAssertTrue(gemini.offersModels)
@@ -136,9 +122,9 @@ final class VoiceProvidersTests: XCTestCase {
         XCTAssertEqual(gemini.defaultModel, "gemini-live-1")
         XCTAssertEqual(gemini.modelsSource, "stale")
         XCTAssertEqual(gemini.modelsError, "gemini: 503")
-        let old = try DaemonClient.decoder.decode(VoiceProviders.self, from: Data(Self.list.utf8))
-        XCTAssertFalse(old.providers.contains(where: \.offersModels))
-        XCTAssertFalse(old.providers.contains(where: \.wantsModelRefresh))
+        let bare = try DaemonClient.decoder.decode(VoiceProviders.self, from: Data(Self.list.utf8))
+        XCTAssertFalse(bare.providers.contains(where: \.offersModels))
+        XCTAssertFalse(bare.providers.contains(where: \.wantsModelRefresh))
     }
 
     /// The PUT carries `model` only when one was chosen (a provider tap
@@ -165,14 +151,6 @@ final class VoiceProvidersTests: XCTestCase {
         _ = try await StubProtocol.client().voiceProviders()
         _ = try await StubProtocol.client().voiceProviders(refresh: true)
         XCTAssertEqual(StubProtocol.seen.map { $0.url?.query }, [nil, "refresh=1"])
-    }
-
-    /// A 200 that runs another model means the daemon ignored the field:
-    /// the user is told to update instead of seeing a silent no-op.
-    func testADaemonThatIgnoredTheModelIsCaught() throws {
-        let reply = try DaemonClient.decoder.decode(VoiceProviders.self, from: Data(Self.modelList.utf8))
-        XCTAssertNil(reply.modelChangeProblem(asked: "gemini-4-live", on: "gemini"))
-        XCTAssertEqual(reply.modelChangeProblem(asked: "gemini-live-1", on: "gemini"), "This computer's sheepdog is too old to change the voice model; update it.")
     }
 
     /// The caption says why a list may be old, names the right company,

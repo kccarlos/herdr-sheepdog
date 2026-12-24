@@ -126,10 +126,6 @@ final class SessionViewModel: ObservableObject {
     /// The orchestrator's model, from `/api/state`'s `brain`, when the
     /// daemon reports one.
     @Published private(set) var brain: BrainInfo?
-    /// Whether the ⋯ menu offers "New conversation" — learned from the
-    /// daemon's own answer to `POST /api/conversation/reset` (a 404 hides
-    /// it), optimistic (shown) until then.
-    @Published private(set) var conversationResetSupported = true
     /// The banner, the feedback line, the update and pairing notices.
     let notices = NoticeModel()
     /// The typed line in flight or last failed, with its idempotency key.
@@ -661,7 +657,6 @@ final class SessionViewModel: ObservableObject {
             stateVoiceClient = nil
             noVoice = false
             typedAttempt = nil
-            conversationResetSupported = true
             attachCurrent()
             conversationChanged(save: false)
             return
@@ -695,9 +690,6 @@ final class SessionViewModel: ObservableObject {
             notices.clearForSwitch()
             if !conversation.loaded { loadCache() }
             conversationChanged(save: false)
-            // Learned per daemon: a different one gets the benefit of the
-            // doubt again rather than staying hidden from the last one's 404.
-            conversationResetSupported = true
             // What the new computer last said, at once.
             if let state = fleet.current?.lastState { apply(state) }
         }
@@ -748,7 +740,16 @@ final class SessionViewModel: ObservableObject {
             return
         }
         do {
-            accept(try await current { try await $0.state() })
+            let state = try await current { try await $0.state() }
+            guard fleet.current === target else { return }
+            if ProtocolHandshake.isTooOld(version: state.version) {
+                send(.endTapped)
+                show(Banner(.protocolMismatch(ProtocolHandshake.daemonTooOldMessage)))
+                return
+            }
+            // Updated since: without this the link still waits, and the socket with it.
+            if case .incompatible? = target?.link.state { target?.retry() }
+            accept(state)
             await loadHello()
             await settingsModel.loadVoiceProviders()
         } catch is ComputerFleet.Moved, is ComputerModel.Stale {
@@ -902,15 +903,19 @@ final class SessionViewModel: ObservableObject {
         if let code = PairingCode(url.absoluteString) {
             // Whatever is up (Settings) closes first, so the question is
             // on top.
-            presentation.presentInstead(.pairing(.confirm(code)))
+            presentation.presentInstead(.pairing(linkStage(code)))
             return
         }
         guard let route = AppRoute(url: url) else {
-            SheepdogLog.session.info("ignored link \(url.absoluteString, privacy: .public)")
+            SheepdogLog.session.info("\(Self.unreadableLinkLine(url), privacy: .public)")
             return
         }
         handle(route: route)
     }
+
+    /// The log's line for a link the app cannot read. Never the link: it may
+    /// hold a pairing code.
+    static func unreadableLinkLine(_ url: URL) -> String { "ignored a link the app cannot read" }
 
     func handle(route: AppRoute) {
         for action in route.actions(wantsConnection: wantsConnection, muted: voice.isMuted, talkMode: voice.talkMode) {
@@ -1490,7 +1495,7 @@ final class SessionViewModel: ObservableObject {
 
     /// `GET /api/agents/{pane}/screen` for `AgentScreenView`. Throws when no
     /// daemon is configured.
-    func agentScreen(paneID: String, hash: String?, computer: String? = nil) async throws -> AgentScreen? {
+    func agentScreen(paneID: String, hash: String?, computer: String? = nil) async throws -> AgentScreen {
         guard settings.endpoint != nil else { throw DaemonError.malformed("no daemon address set") }
         if let id = computer {
             guard let target = session(id) else { throw DaemonError.malformed("no daemon address set") }
@@ -1517,13 +1522,13 @@ final class SessionViewModel: ObservableObject {
     }
 
     /// `GET /api/agents/{pane}/changes` (the changes view).
-    func agentChanges(paneID: String) async throws -> AgentChanges? {
+    func agentChanges(paneID: String) async throws -> AgentChanges {
         guard settings.endpoint != nil else { throw DaemonError.malformed("no daemon address set") }
         return try await current { try await $0.agentChanges(paneID: paneID) }
     }
 
     /// `GET /api/agents/{pane}/changes/{path}`.
-    func agentDiff(paneID: String, path: String) async throws -> FileDiff? {
+    func agentDiff(paneID: String, path: String) async throws -> FileDiff {
         guard settings.endpoint != nil else { throw DaemonError.malformed("no daemon address set") }
         return try await current { try await $0.agentDiff(paneID: paneID, path: path) }
     }
@@ -1535,29 +1540,6 @@ final class SessionViewModel: ObservableObject {
     var filesAvailable: Bool {
         if demo != nil { return true }
         return DaemonFeatureSupport.has(FileBrowser.feature, handshake: linkModel.handshake,
-                                        helloFeatures: linkModel.hello?.features,
-                                        remembered: fleet.current?.features)
-    }
-
-    /// Whether the daemon has the folder picker (`folders`); without it New
-    /// agent keeps the typed path. The demo has it.
-    var foldersAvailable: Bool {
-        if demo != nil {
-            #if DEBUG
-            return !DebugLaunch.demoNoFolders
-            #else
-            return true
-            #endif
-        }
-        return DaemonFeatureSupport.has(FolderPicker.feature, handshake: linkModel.handshake,
-                                        helloFeatures: linkModel.hello?.features,
-                                        remembered: fleet.current?.features)
-    }
-
-    /// The picker's "New folder here" (`folders.create`).
-    var folderCreateAvailable: Bool {
-        if demo != nil { return foldersAvailable }
-        return DaemonFeatureSupport.has(FolderPicker.createFeature, handshake: linkModel.handshake,
                                         helloFeatures: linkModel.hello?.features,
                                         remembered: fleet.current?.features)
     }
@@ -1608,7 +1590,7 @@ final class SessionViewModel: ObservableObject {
             image: { path in try await daemon { try await $0.fileImage(scope, path: path) } },
             changes: changesPane.map { pane in { try await daemon { try await $0.agentChanges(paneID: pane) } } },
             diff: { path in
-                guard let pane = changesPane else { return nil }
+                guard let pane = changesPane else { throw DaemonError.malformed("no changes here") }
                 return try await daemon { try await $0.agentDiff(paneID: pane, path: path) }
             },
             describe: { self.requestFailure($0, for: id) }
@@ -1722,7 +1704,7 @@ final class SessionViewModel: ObservableObject {
         Task { [weak self] in
             guard let self else { return }
             do {
-                if let info = try await self.current({ try await $0.installUpdate() }) { self.notices.setUpdate(info) }
+                self.notices.setUpdate(try await self.current { try await $0.installUpdate() })
             } catch {
                 var failed = self.notices.update ?? UpdateInfo()
                 failed.state = "failed"
@@ -1745,12 +1727,7 @@ final class SessionViewModel: ObservableObject {
         Task { [weak self] in
             guard let self else { return }
             do {
-                let response = try await self.current { try await $0.resetConversation(via: "app") }
-                self.conversationResetSupported = ConversationResetAvailability(response: response).showsAction
-                guard response != nil else {
-                    self.show(Banner(tone: .info, message: "This daemon doesn't have New conversation yet.", hint: nil, retryTitle: nil))
-                    return
-                }
+                _ = try await self.current { try await $0.resetConversation(via: "app") }
                 // No optimistic local divider: the daemon already logged
                 // the reset before answering, so the next history sync (or
                 // the `conversation.reset` event, on the same event loop
@@ -1904,13 +1881,9 @@ final class SessionViewModel: ObservableObject {
         Task { [weak self] in
             guard let self else { return }
             do {
-                if try await self.current { try await $0.sendFeedback(mark) } != nil {
-                    Haptics.answered()
-                    self.showFeedbackNotice("Noted")
-                } else {
-                    Haptics.answerFailed()
-                    self.showFeedbackNotice("This daemon can't take marks yet")
-                }
+                _ = try await self.current { try await $0.sendFeedback(mark) }
+                Haptics.answered()
+                self.showFeedbackNotice("Noted")
             } catch {
                 Haptics.answerFailed()
                 self.showFeedbackNotice("Couldn't save the mark")
@@ -2272,6 +2245,17 @@ final class SessionViewModel: ObservableObject {
         case paired(PairedComputer)
         case problem(PairingProblem)
         case failed(title: String, detail: String)
+    }
+
+    /// What a pairing link from outside the app leads to: the question, or,
+    /// for a computer this phone knows by another key, the way to the app's
+    /// scanner. Only a code scanned in the app replaces a computer's key.
+    func linkStage(_ code: PairingCode) -> PairingStage {
+        let id = code.daemonID.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let known = settings.computers.computer(id),
+              !settings.computers.credentials(for: id).pins.contains(code.pin) else { return .confirm(code) }
+        return .failed(title: "\(known.displayName) is already paired",
+                       detail: "This link has a different security key for it, so nothing was changed. The key is new after sheepdog was reinstalled, pairing was reset, or the certificate was renewed while this phone was away. If that fits, tap Scan again and scan the code on your computer.")
     }
 
     /// Pairs with the computer a scanned code names (dev/reference/ws-contract.md
@@ -2668,8 +2652,6 @@ extension SessionViewModel: VoiceEngineHost {
         if notices.banner?.audioNotice != nil { notices.banner = nil }
     }
 
-    var voiceEngineSendsDrains: Bool { feedbackSupported }
-
     var voiceEngineCanShowTip: Bool { notices.banner == nil }
 
     func voiceEngineShowMicrophoneTip(_ engine: VoiceEngine) {
@@ -2806,7 +2788,7 @@ extension SessionViewModel.Banner {
             self.init(
                 tone: .error,
                 message: text,
-                hint: "The app and the daemon ship separately; the newer one still works with the older one only down to its minimum.",
+                hint: nil,
                 retryTitle: nil
             )
         case let .audioResumeFailed(message):

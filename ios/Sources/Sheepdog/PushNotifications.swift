@@ -139,7 +139,6 @@ final class PushCoordinator: NSObject, UNUserNotificationCenterDelegate {
 
     private enum Key {
         static let token = "push.deviceToken"
-        static let registeredWith = "push.registeredWith"
         static let registeredTargets = "push.registeredTargets"
         static let asked = "push.askedPermission"
     }
@@ -185,18 +184,12 @@ final class PushCoordinator: NSObject, UNUserNotificationCenterDelegate {
             defaults.set(initialDeviceToken, forKey: Key.token)
         }
         deviceToken = defaults.string(forKey: Key.token)
-        var saved = Set(defaults.stringArray(forKey: Key.registeredTargets) ?? [])
-        if saved.isEmpty, let legacy = defaults.string(forKey: Key.registeredWith), !legacy.isEmpty {
-            let migrated = PushRegistrationState.targetKey(computerID: store.currentID, endpointDisplay: legacy)
-            saved.insert(migrated)
-        }
-        registrationState = PushRegistrationState(registeredTargets: saved)
+        registrationState = PushRegistrationState(registeredTargets: Set(defaults.stringArray(forKey: Key.registeredTargets) ?? []))
     }
 
     private func persistRegistrationTargets() {
         if registrationState.registeredTargets.isEmpty {
             defaults.removeObject(forKey: Key.registeredTargets)
-            defaults.removeObject(forKey: Key.registeredWith)
         } else {
             defaults.set(Array(registrationState.registeredTargets).sorted(), forKey: Key.registeredTargets)
         }
@@ -525,7 +518,7 @@ final class PushCoordinator: NSObject, UNUserNotificationCenterDelegate {
                   makeSettings().endpoint.map(ConversationCache.key(for:)) == targetKey
             else { return }
             daemonStatus = status
-            daemonStatusError = status == nil ? "This daemon predates notifications." : nil
+            daemonStatusError = nil
         } catch let error as DaemonError {
             guard statusEpoch == epoch,
                   store.currentID == targetID,

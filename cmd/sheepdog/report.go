@@ -150,10 +150,6 @@ func buildReport(ctx context.Context, o reportOptions) string {
 		h("Output outside the log (" + stdio + ")")
 		code(string(tailLines(stdio, 50)))
 	}
-	if old := oldServiceLog(); old != "" {
-		h(fmt.Sprintf("Older service log (last %d lines of %s)", o.lines, old))
-		code(string(tailLines(old, o.lines)))
-	}
 
 	out := red.String(b.String())
 	if home, err := os.UserHomeDir(); err == nil && len(home) > 1 {

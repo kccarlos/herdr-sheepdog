@@ -211,8 +211,8 @@ public enum Attachments {
 }
 
 extension DaemonClient {
-    /// `GET /api/agents/{pane}/changes`. `nil` from a daemon without the route.
-    public func agentChanges(paneID: String) async throws -> AgentChanges? {
+    /// `GET /api/agents/{pane}/changes`.
+    public func agentChanges(paneID: String) async throws -> AgentChanges {
         let request = try request(encodedPath: DaemonClient.agentPath(paneID: paneID, suffix: "changes"))
         let (data, response) = try await perform(request)
         try throwChangesRefusal(data: data, response: response)
@@ -220,7 +220,7 @@ extension DaemonClient {
     }
 
     /// `GET /api/agents/{pane}/changes/{path}`.
-    public func agentDiff(paneID: String, path: String) async throws -> FileDiff? {
+    public func agentDiff(paneID: String, path: String) async throws -> FileDiff {
         let escaped = Self.escapedFilePath(path)
         let request = try request(encodedPath: DaemonClient.agentPath(paneID: paneID, suffix: "changes/" + escaped))
         let (data, response) = try await perform(request)
@@ -228,8 +228,7 @@ extension DaemonClient {
         return try decodeAgentReply(FileDiff.self, data: data, response: response, what: "the diff")
     }
 
-    /// `POST /api/agents/{pane}/attachments`. A daemon without the route
-    /// is a refusal with plain words.
+    /// `POST /api/agents/{pane}/attachments`.
     public func uploadAttachment(paneID: String, data: Data, fileName: String, mimeType: String) async throws -> AttachmentReply {
         guard data.count <= Attachments.maxBytes else {
             throw DaemonError.rejected(status: 413, message: Attachments.tooBigMessage)
@@ -243,10 +242,7 @@ extension DaemonClient {
         if (response as? HTTPURLResponse)?.statusCode == 413 {
             throw DaemonError.rejected(status: 413, message: Attachments.tooBigMessage)
         }
-        guard let reply = try decodeAgentReply(AttachmentReply.self, data: body, response: response, what: "the upload reply") else {
-            throw DaemonError.rejected(status: 404, message: "Update sheepdog on your computer to attach files.")
-        }
-        return reply
+        return try decodeAgentReply(AttachmentReply.self, data: body, response: response, what: "the upload reply")
     }
 }
 

@@ -56,12 +56,8 @@ struct NewAgentSheet: View {
                 }
                 .navigationDestination(for: ChooseFolderRoute.self) { _ in
                     if case let .loaded(view) = load {
-                        if model.foldersAvailable {
-                            FolderPickerView(purpose: .agent, spacePaths: Set(view.spaces.map(\.path))) { listing in
-                                path.append(NewAgentOptions.project(for: listing, in: view))
-                            }
-                        } else {
-                            ChooseFolderStep(spaces: view) { path.append($0) }
+                        FolderPickerView(purpose: .agent, spacePaths: Set(view.spaces.map(\.path))) { listing in
+                            path.append(NewAgentOptions.project(for: listing, in: view))
                         }
                     }
                 }
@@ -102,7 +98,7 @@ struct NewAgentSheet: View {
             } description: {
                 Text("Open a workspace in herdr, or list your code folders in supervisor.project_roots in sheepdog's config on your computer.")
             } actions: {
-                if model.foldersAvailable { NavigationLink("Choose a folder…", value: ChooseFolderRoute()).accessibilityIdentifier("newAgent.chooseFolder") }
+                NavigationLink("Choose a folder…", value: ChooseFolderRoute()).accessibilityIdentifier("newAgent.chooseFolder")
             }
             .needsAccessAbove(view.needsAccess) { Task { await fetch() } }
             .accessibilityIdentifier("newAgent.empty")
@@ -304,7 +300,7 @@ private struct NewAgentKindStep: View {
                         Text(hint)
                     }
                 }
-            } else if project.git == false, !NewAgentOptions.isTyped(project, in: spaces) {
+            } else if project.git == false {
                 Section {
                     Label("\(project.name) isn't a git repository, so the agent works in the folder itself.", systemImage: "info.circle")
                         .font(.footnote)
@@ -488,86 +484,5 @@ private struct NewAgentKindStep: View {
                 Haptics.answerFailed()
             }
         }
-    }
-}
-
-/// "Choose another folder…": any folder inside the project roots, by its
-/// path on the computer. The roots are shown so the path is easy to
-/// start; the daemon refuses a folder outside them and the kind step
-/// shows its reason.
-private struct ChooseFolderStep: View {
-    let spaces: SpacesView
-    let choose: (NewAgentOptions.Project) -> Void
-
-    @State private var text = ""
-    @FocusState private var focused: Bool
-
-    private var roots: [String] { NewAgentOptions.roots(spaces) }
-    private var choice: NewAgentOptions.Project? { NewAgentOptions.typedFolder(text, in: spaces) }
-
-    var body: some View {
-        Form {
-            Section {
-                TextField("/Users/you/code/webapp", text: $text)
-                    .font(.body.monospaced())
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .keyboardType(.URL)
-                    .submitLabel(.next)
-                    .focused($focused)
-                    .onSubmit(next)
-                    .accessibilityLabel("Folder path on your computer")
-                    .accessibilityIdentifier("newAgent.folderPath")
-            } header: {
-                Text("Folder on your computer")
-            } footer: {
-                if !text.isEmpty, choice == nil {
-                    Label("Type the full path, starting with / or ~/.", systemImage: "exclamationmark.circle")
-                        .foregroundStyle(Theme.danger)
-                        .accessibilityIdentifier("newAgent.folderPathError")
-                } else {
-                    Text("It must be inside your project roots (supervisor.project_roots in sheepdog's config).")
-                }
-            }
-            if !roots.isEmpty {
-                Section("Project roots") {
-                    ForEach(roots, id: \.self) { root in
-                        Button {
-                            text = root + "/"
-                            focused = true
-                        } label: {
-                            HStack(alignment: .firstTextBaseline, spacing: 12) {
-                                Image(systemName: "folder")
-                                    .foregroundStyle(Theme.muted)
-                                    .frame(width: 24)
-                                    .accessibilityHidden(true)
-                                Text(root)
-                                    .font(.callout.monospaced())
-                                    .foregroundStyle(Theme.ink)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
-                            .frame(minHeight: 44)
-                        }
-                        .accessibilityHint("Starts the path here")
-                    }
-                }
-            }
-            Section {
-                Button("Next", action: next)
-                    .buttonStyle(PillButtonStyle(prominent: true))
-                    .disabled(choice == nil)
-                    .listRowBackground(Color.clear)
-                    .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
-                    .accessibilityIdentifier("newAgent.folderNext")
-            }
-        }
-        .navigationTitle("Another folder")
-        .navigationBarTitleDisplayMode(.inline)
-        .onAppear { focused = true }
-    }
-
-    private func next() {
-        guard let choice else { return }
-        choose(choice)
     }
 }

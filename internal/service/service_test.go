@@ -40,6 +40,7 @@ func spec(t *testing.T, goos string) Spec {
 func TestPlist(t *testing.T) {
 	s := spec(t, "darwin")
 	s.ConfigPath = "/Users/a b/cfg & co.toml"
+	s.StdioPath = filepath.Join(s.Home, "logs", "stdio.log")
 	data, err := s.Render()
 	if err != nil {
 		t.Fatal(err)
@@ -62,7 +63,7 @@ func TestPlist(t *testing.T) {
 		"<key>RunAtLoad</key>\n\t<true/>",
 		"<key>KeepAlive</key>\n\t<true/>",
 		"<string>/opt/homebrew/bin:/usr/bin:/bin</string>",
-		"<string>" + filepath.Join(s.Home, "Library", "Logs", "sheepdog", "serve.log") + "</string>",
+		"<string>" + s.StdioPath + "</string>",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("plist lacks %q:\n%s", want, text)
@@ -113,6 +114,7 @@ func TestRenderRefuses(t *testing.T) {
 
 func TestInstallDarwin(t *testing.T) {
 	s := spec(t, "darwin")
+	s.StdioPath = filepath.Join(s.Home, "logs", "stdio.log")
 	f := &fakeRunner{fail: map[string]bool{"launchctl print gui/501/" + Label: true}}
 	var out strings.Builder
 	m := Manager{Spec: s, Run: f.run, Out: &out, Sleep: func(time.Duration) {}}
@@ -125,7 +127,7 @@ func TestInstallDarwin(t *testing.T) {
 	if _, err := os.Stat(s.UnitPath()); err != nil {
 		t.Fatalf("plist not written: %v", err)
 	}
-	if _, err := os.Stat(filepath.Dir(s.LogPath())); err != nil {
+	if _, err := os.Stat(filepath.Dir(s.StdioPath)); err != nil {
 		t.Errorf("log dir not made: %v", err)
 	}
 	want := []string{"launchctl bootout gui/501/" + Label, "launchctl print gui/501/" + Label, "launchctl bootstrap gui/501 " + s.UnitPath()}

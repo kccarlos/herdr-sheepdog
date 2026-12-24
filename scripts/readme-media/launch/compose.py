@@ -541,7 +541,7 @@ def draw_title(im, L, t, a):
     y += lg.height + 40
     centered(d, "sheepdog", L.f_title, L.W / 2, y - 18, CREAM + (255,))
     y += L.f_title.size + 40
-    tag = "Manage your Herdr agents by voice."
+    tag = "Manage your Herdr agent swarm by voice."
     if L.portrait:
         for l in wrap(tag, L.f_tag, L.W - 160, d):
             centered(d, l, L.f_tag, L.W / 2, y, CREAM + (255,))
@@ -571,7 +571,7 @@ def draw_end(im, L, t, a):
     y += lg.height + 28
     centered(d, "sheepdog", L.f_title, L.W / 2, y - 18, CREAM + (255,))
     y += L.f_title.size + 24
-    tag = "Manage your Herdr agents by voice."
+    tag = "Manage your Herdr agent swarm by voice."
     for l in (wrap(tag, L.f_tag, L.W - 160, d) if L.portrait else [tag]):
         centered(d, l, L.f_tag, L.W / 2, y, CREAM + (255,))
         y += int(L.f_tag.size * 1.3)

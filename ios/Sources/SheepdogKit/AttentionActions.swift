@@ -110,15 +110,6 @@ extension DaemonClient {
     }
 }
 
-extension DaemonError {
-    /// The daemon does not keep these marks or mutes: an older one (no such
-    /// route) or one without the feature (`503`). Not a failure to show.
-    public var meansFeatureAbsent: Bool {
-        if case let .rejected(status, _) = self { return status == 503 || status == 404 }
-        return false
-    }
-}
-
 /// What the screen shows between a tap and the daemon's state catching up:
 /// the pin, seen, unread or mute the user just set. An entry goes when
 /// `/api/state` shows it, when 5 s pass, or when its write fails. Two
@@ -183,7 +174,7 @@ public struct AttentionOverlay: Equatable, Sendable {
     private func live(_ at: Date, _ now: Date) -> Bool { now.timeIntervalSince(at) < Self.lifetime }
 
     /// The agents as the user just left them, over the daemon's state.
-    /// An agent without `attention` (an older daemon) is left alone.
+    /// An agent without `attention` is left alone.
     public func applying(to agents: [Agent], now: Date) -> [Agent] {
         guard !entries.isEmpty else { return agents }
         return agents.map { agent in

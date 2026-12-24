@@ -23,8 +23,8 @@ const STATE = new Set([
   "voice.client", "voice.connect", "voice.connect_error", "voice.disconnected", "voice.muted",
   "voice.stalled", "voice.session_open", "voice.session_close", "voice.session_error",
   "voice.standby", "voice.provider_changed",
-  // An agent's state moved (older daemons say nothing else), its attention or
-  // its group changed, a space was muted, or a provider hit an account problem:
+  // An agent's state moved, its attention or its group changed, a space was
+  // muted, or a provider hit an account problem:
   // the status line's counts and notice follow. A held question promoted (a
   // kept promise, a finished instruction) becomes the voice's question with no
   // other event.

@@ -289,8 +289,7 @@ export function voiceModelMatches(voice, id, model) {
 }
 
 // The models of the voice provider in use, when the daemon offers a choice
-// (GET /api/voice/providers `models`): an older daemon sends none, and one
-// model is no choice.
+// (GET /api/voice/providers `models`): one model is no choice.
 export function voiceModelChoices(voice) {
   const current = (voice?.providers || []).find((p) => p?.id === voice?.provider);
   const models = Array.isArray(current?.models) ? current.models.filter((m) => m && m.id) : [];

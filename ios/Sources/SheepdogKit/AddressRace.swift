@@ -15,7 +15,7 @@ public enum LinkError: Equatable, Sendable {
     case httpOther(Int)
     /// The reply could not be read.
     case decode
-    /// The protocol handshake found the app and the daemon cannot talk.
+    /// The app and the daemon cannot talk: one of them needs an update.
     case incompatible(String)
     /// The app cancelled it. Never an error.
     case cancelled
