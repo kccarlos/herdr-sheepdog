@@ -140,7 +140,15 @@ func TestPairVia(t *testing.T) {
 			t.Errorf("qr.svg%s is not the link's code", query)
 		}
 	}
+	firstWay := func(want string) { // the clients preselect the first way
+		t.Helper()
+		var resp PairResponse
+		if h.getJSON("/api/pair?via=lan", &resp); len(resp.Via) != 2 || resp.Via[0] != want {
+			t.Errorf("ways %v, want %s first", resp.Via, want)
+		}
+	}
 	check("", "192.168.1.20", false)
+	firstWay(pair.KindLAN)
 	check("?via=lan", "192.168.1.20", false)
 	check("?via=tailscale", "100.101.102.103", false)
 	h.srv.deps.TailscaleCert = fakeTailscaleCert(t, testTSName)
@@ -149,7 +157,8 @@ func TestPairVia(t *testing.T) {
 	}
 	check("?via=tailscale", testTSName, true)
 	check("?via=lan", "192.168.1.20", false)
-	check("", "192.168.1.20", false)
+	check("", testTSName, true) // a real certificate: no warning, no blank page
+	firstWay(pair.KindTailscale)
 
 	sys = []pair.IfaceAddr{lan}
 	var resp PairResponse
