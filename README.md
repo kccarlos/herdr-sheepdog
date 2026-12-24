@@ -33,7 +33,7 @@
 
 https://github.com/user-attachments/assets/0ed2a79b-e862-4e4c-82f6-79aacd4254d1
 
-<p align="center"><sub>1:47, with sound. The whale game is an imagined example. Not playing? <a href="https://sheepdog.top/static/media/swarm-1280.mp4">Watch it on the website</a>.</sub></p>
+<p align="center"><sub>1:47, with sound. Not playing? <a href="https://sheepdog.top/static/media/swarm-1280.mp4">Watch it on the website</a>.</sub></p>
 
 <p align="center">
   <img src="assets/readme/app/conversation.png" alt="The iPhone app's conversation: the voice tells you what each agent did and suggests what to ask next" width="190">
