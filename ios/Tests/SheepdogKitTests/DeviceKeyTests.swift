@@ -63,20 +63,20 @@ final class DeviceKeyTests: XCTestCase {
         XCTAssertEqual(try name("a" + String(repeating: "\u{301}", count: 500))?.unicodeScalars.count, 60)
     }
 
-    /// The pairing question marks the addresses that are not on this
+    /// The pairing question marks the addresses that may not be on this
     /// device, the local network or a tailnet.
-    func testWhichAddressesAreOnTheInternet() {
+    func testWhichAddressesMayBeOnTheInternet() {
         for near in ["10.0.0.2:7777", "172.16.0.1:7777", "172.31.255.254:7777", "192.168.1.20:7777", "169.254.3.4:7777",
                      "100.64.0.1:7777", "100.127.255.254:7777", "127.0.0.1:9", "localhost:9", "[::1]:9",
                      "[fd7a:115c:a1e0::1]:7777", "[fe80::1]:7777",
                      "Studio.local:7777", "studio.local.:7777", "studio.tail1234.ts.net:7777"] {
-            XCTAssertFalse(PairingCode.isOnInternet(near), near)
+            XCTAssertFalse(PairingCode.mayBeOnInternet(near), near)
         }
         for far in ["8.8.8.8:7777", "172.15.0.1:7777", "172.32.0.1:7777", "192.169.0.1:7777", "100.63.0.1:7777", "100.128.0.1:7777",
                     "[2001:db8::1]:7777", "[fec0::1]:7777", "home.example.com:7777", "10.0.0.2.example.com:7777", "xts.net:7777",
                     // Ports a tailnet name can answer on for everyone.
                     "studio.tail1234.ts.net:443", "studio.tail1234.ts.net:8443", "studio.tail1234.ts.net.:10000", "studio.tail1234.ts.net"] {
-            XCTAssertTrue(PairingCode.isOnInternet(far), far)
+            XCTAssertTrue(PairingCode.mayBeOnInternet(far), far)
         }
     }
 

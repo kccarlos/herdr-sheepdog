@@ -220,7 +220,7 @@ struct PairingFlowView: View {
         case let .confirm(code):
             let name = code.name.isEmpty ? code.addresses[0] : code.name
             return Copy(art: .mascot("MascotListening"), title: "Pair with \(name)?",
-                        message: "This phone gets its own key for \(name), and every other paired device is told. Only pair with a computer you own.",
+                        message: "This phone gets its own key for this computer, and every other paired device is told. Only pair with a computer you own.",
                         primary: "Pair", secondary: "Cancel")
         case let .paired(name):
             return Copy(art: .mascot("MascotCelebrating"), title: "Paired with \(name)",
@@ -304,17 +304,23 @@ struct PairingFlowView: View {
     /// list cannot hide one below the fold.
     private func addressList(_ addresses: [String]) -> some View {
         VStack(spacing: 10) {
+            if addresses.contains(where: PairingCode.mayBeOnInternet) {
+                Label("This link has an address that may be on the internet.", systemImage: "globe")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Theme.blockedText)
+                    .accessibilityIdentifier("pairing.internet")
+            }
             Text(addresses.count == 1 ? "Address in this link" : "Addresses in this link")
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Theme.ink)
                 .accessibilityAddTraits(.isHeader)
-            ForEach(addresses.filter(PairingCode.isOnInternet) + addresses.filter { !PairingCode.isOnInternet($0) }, id: \.self) { address in
+            ForEach(addresses.filter(PairingCode.mayBeOnInternet) + addresses.filter { !PairingCode.mayBeOnInternet($0) }, id: \.self) { address in
                 VStack(spacing: 2) {
                     Text(verbatim: address)
                         .font(.callout.monospaced())
                         .foregroundStyle(Theme.ink)
-                    if PairingCode.isOnInternet(address) {
-                        Label("On the internet", systemImage: "globe")
+                    if PairingCode.mayBeOnInternet(address) {
+                        Label("May be on the internet", systemImage: "globe")
                             .font(.footnote.weight(.semibold))
                             .foregroundStyle(Theme.blockedText)
                     }
@@ -408,7 +414,9 @@ struct PairingFlowView: View {
         case .noCamera:
             dismiss()
         case let .confirm(code):
-            run(code)
+            // Asked again: the computer may have been paired since the link came.
+            stage = model.linkStage(code)
+            if case .confirm = stage { run(code) }
         case .paired:
             finishPaired()
             dismiss()
