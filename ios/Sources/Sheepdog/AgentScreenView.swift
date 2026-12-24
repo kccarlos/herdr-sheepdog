@@ -811,7 +811,7 @@ final class AgentWindowController {
     /// every frame; the views read `snapshotUsable` instead.
     @ObservationIgnored private(set) var snapshot: AgentScreenModel {
         didSet {
-            let usable = snapshot.screen != nil && !snapshot.unsupported
+            let usable = snapshot.screen != nil
             if usable != snapshotUsable { snapshotUsable = usable }
         }
     }
@@ -1117,7 +1117,6 @@ final class AgentWindowController {
                 }
                 guard let self else { return }
                 await self.refreshSnapshot()
-                if self.snapshot.unsupported { return }
                 try? await Task.sleep(nanoseconds: UInt64(AgentScreenModel.pollInterval * 1_000_000_000))
             }
         }
@@ -1131,12 +1130,7 @@ final class AgentWindowController {
     private func refreshSnapshot() async {
         guard let model else { return }
         do {
-            if let frame = try await model.agentScreen(paneID: paneID, hash: snapshot.hashForNextRead, computer: computer) {
-                applySnapshot(frame)
-            } else {
-                snapshot.markUnsupported()
-                feedMessage(AgentScreenModel.unsupportedMessage)
-            }
+            applySnapshot(try await model.agentScreen(paneID: paneID, hash: snapshot.hashForNextRead, computer: computer))
         } catch is CancellationError {
             return
         } catch {

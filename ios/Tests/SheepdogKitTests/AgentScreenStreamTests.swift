@@ -6,7 +6,6 @@ import XCTest
 /// window streams or falls back to polling.
 final class AgentScreenStreamTests: XCTestCase {
     private let ready = ProtocolHandshake.State.ready(protocol: 1, daemonVersion: "0.5.0", features: ["playback", "history", "screen"])
-    private let oldDaemon = ProtocolHandshake.State.ready(protocol: 1, daemonVersion: "0.4.2", features: ["playback", "history"])
 
     private func frame(_ pane: String = "w1:p2", text: String = "$ make test\nok", hash: String = "9f2c") -> WSMessage {
         .screen(AgentScreen(paneID: pane, alias: "auth", state: .working, text: text, lines: 200, truncated: false, hash: hash))
@@ -56,7 +55,7 @@ final class AgentScreenStreamTests: XCTestCase {
         var handshake = ProtocolHandshake()
         handshake.start()
         _ = handshake.receive(m)
-        XCTAssertTrue(handshake.state.features.contains(AgentScreenStream.feature))
+        XCTAssertTrue(handshake.state.features.contains("screen"))
     }
 
     // MARK: - Stream or poll
@@ -65,7 +64,7 @@ final class AgentScreenStreamTests: XCTestCase {
         var stream = AgentScreenStream()
         XCTAssertNil(stream.open(paneID: "w1:p2"), "no connection yet: poll")
         XCTAssertFalse(stream.isStreaming("w1:p2"))
-        XCTAssertEqual(stream.handshake(ready), .screenSubscribe(paneID: "w1:p2", lines: AgentScreenModel.lines))
+        XCTAssertEqual(stream.handshake(ready), .screenSubscribe(paneID: "w1:p2", ansi: true))
         XCTAssertFalse(stream.isStreaming("w1:p2"), "subscribed, nothing back yet: keep polling")
         XCTAssertEqual(stream.receive(frame()), .frame(frame().screen!))
         XCTAssertTrue(stream.isStreaming("w1:p2"))
@@ -75,16 +74,14 @@ final class AgentScreenStreamTests: XCTestCase {
     func testOpeningOnAReadyConnectionSubscribesAtOnce() {
         var stream = AgentScreenStream()
         XCTAssertNil(stream.handshake(ready))
-        XCTAssertEqual(stream.open(paneID: "w1:p2", lines: 50), .screenSubscribe(paneID: "w1:p2", lines: 50))
-        XCTAssertNil(stream.open(paneID: "w1:p2", lines: 50), "already subscribed")
+        XCTAssertEqual(stream.open(paneID: "w1:p2"), .screenSubscribe(paneID: "w1:p2", ansi: true))
+        XCTAssertNil(stream.open(paneID: "w1:p2"), "already subscribed")
     }
 
-    func testAnOlderDaemonOrLegacyConnectionPolls() {
+    func testAConnectionThatIsNotReadyPolls() {
         var stream = AgentScreenStream()
         _ = stream.open(paneID: "w1:p2")
         XCTAssertNil(stream.handshake(.waiting))
-        XCTAssertNil(stream.handshake(oldDaemon), "no screen feature: never subscribe")
-        XCTAssertNil(stream.handshake(.legacy))
         XCTAssertFalse(stream.isStreaming("w1:p2"))
         XCTAssertNil(stream.receive(frame()), "a frame nobody asked for is ignored")
         XCTAssertFalse(stream.isStreaming("w1:p2"))
@@ -100,7 +97,7 @@ final class AgentScreenStreamTests: XCTestCase {
         XCTAssertFalse(stream.isStreaming("w1:p2"), "no connection: poll")
         XCTAssertNil(stream.close(paneID: "w1:p3"), "another window's close changes nothing")
         XCTAssertNil(stream.handshake(.waiting))
-        XCTAssertEqual(stream.handshake(ready), .screenSubscribe(paneID: "w1:p2", lines: AgentScreenModel.lines), "the new connection subscribes again")
+        XCTAssertEqual(stream.handshake(ready), .screenSubscribe(paneID: "w1:p2", ansi: true), "the new connection subscribes again")
         XCTAssertFalse(stream.isStreaming("w1:p2"))
         _ = stream.receive(frame())
         XCTAssertTrue(stream.isStreaming("w1:p2"))
@@ -125,7 +122,7 @@ final class AgentScreenStreamTests: XCTestCase {
         _ = stream.open(paneID: "w1:p2")
         _ = stream.receive(frame())
         // A second window replaces the first (the daemon allows one).
-        XCTAssertEqual(stream.open(paneID: "w1:p3"), .screenSubscribe(paneID: "w1:p3", lines: AgentScreenModel.lines))
+        XCTAssertEqual(stream.open(paneID: "w1:p3"), .screenSubscribe(paneID: "w1:p3", ansi: true))
         XCTAssertNil(stream.receive(frame("w1:p2")), "the old window's frames are dropped")
         XCTAssertFalse(stream.isStreaming("w1:p2"))
         // The first window's disappearance does not end the second's stream.
@@ -168,11 +165,10 @@ final class AgentScreenStreamTests: XCTestCase {
 
     // MARK: - Colour (screen-ansi)
 
-    func testSubscribesInColourWhenTheDaemonCan() throws {
-        let colour = ProtocolHandshake.State.ready(protocol: 1, daemonVersion: "0.9.0", features: ["screen", "screen-ansi"])
+    func testSubscribesInColour() throws {
         var stream = AgentScreenStream()
         _ = stream.open(paneID: "w1:p2")
-        let sub = stream.handshake(colour)
+        let sub = stream.handshake(ready)
         XCTAssertEqual(sub, .screenSubscribe(paneID: "w1:p2", ansi: true))
         XCTAssertEqual(try sub?.encodedString(), #"{"ansi":true,"pane_id":"w1:p2","type":"screen-subscribe"}"#)
     }

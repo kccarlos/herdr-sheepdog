@@ -310,7 +310,7 @@ of them are answered with the lowest value.
 | Field | Draft | Notes |
 |---|---|---|
 | Name (≤ 30) | `Sheepdog: Voice for AI Agents` (29), decided by the CEO | Replaces `Sheepdog — voice for Herdr agents` (33, too long, and it used another product's name). "Sheepdog" alone is too generic to be unique: "Iron Sheepdog" and "SheepDogAG" are on the store. The home-screen label stays `Sheepdog`. |
-| Subtitle (≤ 30) | `Manage coding agents by voice` (29), decided by the CEO | The tagline "Manage your Herdr agents by voice." has 34 characters, and subtitles may not reference other apps. |
+| Subtitle (≤ 30) | `Manage coding agents by voice` (29), decided by the CEO | The tagline "Manage your Herdr agent swarm by voice." has 39 characters, and subtitles may not reference other apps. |
 | Keywords (≤ 100, comma-separated) | `voice,coding,agent,terminal,developer,ai,assistant,approval,cli,remote,shell,supervise,hands-free` (97) | No trademarks (Claude, Codex, Gemini, herdr). Words already in the name and subtitle are not repeated. |
 | Promotional text (≤ 170) | `Hear what your coding agents did, answer their approval prompts by tap or by voice, and look at any agent's terminal from your iPhone or iPad. Free and open source.` (164) | Can change without review. |
 | Description (≤ 4,000) | See below. | |

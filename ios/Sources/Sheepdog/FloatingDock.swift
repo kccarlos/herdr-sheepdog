@@ -65,7 +65,7 @@ struct FloatingDock: View {
             }
 
             ZStack {
-                if ui.typing, !docked, scenes.isOwner(sceneID), !model.voiceElsewhere {
+                if ui.typing, !docked, model.canAsk, scenes.isOwner(sceneID), !model.voiceElsewhere {
                     CapsuleComposer(
                         voiceName: model.voiceName,
                         sending: model.conversationModel.sendingTyped,

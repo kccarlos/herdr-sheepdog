@@ -153,8 +153,7 @@ public struct FileContent: Codable, Equatable, Sendable {
 // MARK: - Refusals
 
 /// Why the daemon would not list or read something: its `reason`
-/// (dev/reference/ws-contract.md "Files", Errors), plus the one answer that is
-/// not a refusal: a daemon from before the feature.
+/// (dev/reference/ws-contract.md "Files", Errors).
 public enum FileProblem: String, Equatable, Sendable {
     case noAgent = "no_agent"
     case noSpace = "no_space"
@@ -171,8 +170,6 @@ public enum FileProblem: String, Equatable, Sendable {
     case notImage = "not_image"
     case badPath = "bad_path"
     case failed
-    /// A 404 with no reason: the daemon has no files routes.
-    case olderDaemon = "older_daemon"
 
     /// A refusal's `reason`; anything unknown is `failed`.
     public init(reason: String?) {
@@ -250,8 +247,6 @@ public enum FileProblem: String, Equatable, Sendable {
             return Words(title: "That path is not valid", message: "Sheepdog can only open what is inside the folder.", symbol: "folder")
         case .failed:
             return Words(title: "Could not read this \(what)", message: "Your computer could not read it. Try again.", symbol: "exclamationmark.triangle")
-        case .olderDaemon:
-            return Words(title: "Update sheepdog", message: "Update sheepdog on your computer to browse files. Changes still work.", symbol: "arrow.clockwise")
         }
     }
 
@@ -277,8 +272,8 @@ public struct FilesRefusal: Error, Equatable, Sendable {
 
 extension DaemonClient {
     /// `GET …/files?path=&q=`: a folder, or with `query` the names under it
-    /// that contain it. `nil` from a daemon without the routes.
-    public func files(_ scope: FileScope, path: String = "", query: String? = nil) async throws -> FileListing? {
+    /// that contain it.
+    public func files(_ scope: FileScope, path: String = "", query: String? = nil) async throws -> FileListing {
         var pairs: [(String, String)] = []
         if !path.isEmpty { pairs.append(("path", path)) }
         if let query, !query.isEmpty { pairs.append(("q", query)) }
@@ -288,8 +283,8 @@ extension DaemonClient {
     }
 
     /// `GET …/files/{path}`: a text's characters, or an image's or binary
-    /// file's kind and size. `nil` from a daemon without the routes.
-    public func file(_ scope: FileScope, path: String) async throws -> FileContent? {
+    /// file's kind and size.
+    public func file(_ scope: FileScope, path: String) async throws -> FileContent {
         let request = try filesRequest(encodedPath: scope.basePath + "/" + Self.escapedFilePath(path), query: [])
         let (data, response) = try await perform(request)
         return try decodeFilesReply(FileContent.self, data: data, response: response)
@@ -331,10 +326,9 @@ extension DaemonClient {
         return request
     }
 
-    /// 2xx decodes; a refusal with a `reason` is a `FilesRefusal`; a 404
-    /// with no JSON is a daemon from before the feature (`nil`); 401 is
+    /// 2xx decodes; a refusal with a `reason` is a `FilesRefusal`; 401 is
     /// the token.
-    private func decodeFilesReply<T: Decodable>(_ type: T.Type, data: Data, response: URLResponse) throws -> T? {
+    private func decodeFilesReply<T: Decodable>(_ type: T.Type, data: Data, response: URLResponse) throws -> T {
         guard let http = response as? HTTPURLResponse else { throw DaemonError.malformed("no HTTP response") }
         switch http.statusCode {
         case 200 ..< 300:
@@ -343,8 +337,6 @@ extension DaemonClient {
             } catch {
                 throw DaemonError.malformed("the files did not decode")
             }
-        case 404 where (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] == nil:
-            return nil
         default:
             throw refusal(data: data, status: http.statusCode) ?? DaemonError.http(status: http.statusCode, endpoint: endpoint.display)
         }

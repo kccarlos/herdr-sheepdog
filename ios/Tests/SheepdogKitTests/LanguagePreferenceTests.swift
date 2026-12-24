@@ -21,21 +21,12 @@ final class LanguagePreferenceTests: XCTestCase {
 
     func testDecodesTheLanguagesAndTheCatalog() throws {
         let s = try DaemonClient.decoder.decode(DaemonSettings.self, from: Data(Self.settingsJSON.utf8))
-        XCTAssertTrue(s.supportsLanguages)
         XCTAssertEqual(s.languages, ["zh-Hans", "en"])
         XCTAssertEqual(s.chosenLanguages.map(\.native), ["简体中文", "English"], "in preference order, not catalog order")
         XCTAssertEqual(s.otherLanguages.map(\.code), ["zh-Hant", "ja"], "the rest in catalog order")
         XCTAssertEqual(s.languagesSummary, "简体中文, English")
         XCTAssertEqual(s.languageOptions?[0].providersSummary, "Gemini Live and GPT-Live")
         XCTAssertEqual(s.languageOptions?[3].providersSummary, "Gemini Live only")
-    }
-
-    func testAnOlderDaemonHasNoLanguageSetting() throws {
-        let s = try DaemonClient.decoder.decode(DaemonSettings.self, from: Data(#"{"chattiness":"normal","levels":["quiet","normal","chatty"]}"#.utf8))
-        XCTAssertFalse(s.supportsLanguages)
-        XCTAssertEqual(s, DaemonSettings(chattiness: "normal", levels: ["quiet", "normal", "chatty"]))
-        XCTAssertEqual(s.languagesSummary, "Not set")
-        XCTAssertEqual(s.chosenLanguages, [])
     }
 
     func testAStaleCodeIsSkipped() {

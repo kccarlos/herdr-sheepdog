@@ -107,7 +107,7 @@ test('the herdr it looks after is down while the other one answers: said above t
   assert.match(html, /^<p class="bad sm">herdr-core is not running on &lt;mini&gt;\./);
   assert.match(now('herdr', ['hc']), /^<p class="bad sm">herdr-tui is not running/);
   assert.doesNotMatch(now('herdr', ['hc']), /No agents yet/);
-  for (const same of [now('hc', ['hc', 'herdr']), now(undefined, ['hc'])]) assert.doesNotMatch(same, /not running/); // an older daemon does not say which
+  for (const same of [now('hc', ['hc', 'herdr'])]) assert.doesNotMatch(same, /not running/);
 });
 
 test('what is drawn anew stays as far down as it was read', () => {

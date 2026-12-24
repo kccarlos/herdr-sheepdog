@@ -378,7 +378,7 @@ func (s *Supervisor) NewSpace(ctx context.Context, dir, name, branch string) (sp
 	}
 	d, reason, err := resolveSpawnDir(dir, s.spawnDirs(snap), s.cfg.ProjectRoots)
 	if err != nil {
-		return refuse(reason, err)
+		return refuse(reason, s.userDirError(reason, dir, err))
 	}
 	label := name
 	if label == "" {

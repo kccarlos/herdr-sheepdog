@@ -149,8 +149,7 @@ final class MacVoiceHost: VoiceControlling {
             self?.channel.send(report.message)
         }
         audio.onDrain = { [weak self] drain in
-            guard let self, self.core.connection.handshake.features.contains(FeedbackTag.feature) else { return }
-            self.channel.send(drain.message)
+            self?.channel.send(drain.message)
         }
         audio.onMicSignal = { [weak self] noSignal in
             self?.send(.micSignal(ok: !noSignal))

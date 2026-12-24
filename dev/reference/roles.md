@@ -221,7 +221,10 @@ about who asked stay in code (`internal/supervisor` `useractions.go`):
 - a new agent's kind is one herdr supports (its agent manifests) whose
   executable is on the daemon's PATH (`InstalledKinds`), and its
   directory resolves inside `supervisor.project_roots` or to an open
-  workspace's own directory; a fresh worktree's branch is a plain branch
+  workspace's own directory (a refused folder comes back with the command
+  that opens it in herdr, `userDirError`; a tap is not exempt, because a plan
+  an assistant proposed and any program on this computer start agents by the
+  same call); a fresh worktree's branch is a plain branch
   name; new agents count toward the runaway cap;
 - only tracked agents are renamed, stopped or closed;
 - a space (a herdr workspace, `spaces.go`) is closed only while none of
@@ -290,6 +293,12 @@ on, it reads every answer to a worker's prompt. Only a daemon without
 it (`--brain=off`) sends a bare "yes" / "no" / "option two" straight to
 the keys of the open prompt, within 60 s of the prompt being recorded
 and still behind the rail.
+
+An approval that says nothing readable about what it is for (its question
+names nothing and no command was found, `herdr.Prompt.Unread`) is announced
+as "Can't read the command. Look at the terminal, then tap the card or say
+"option one"."; the rail refuses every approving input that is neither a tap
+nor an option by its number, and its notification has no answer buttons.
 
 ## The voice — do / don't
 

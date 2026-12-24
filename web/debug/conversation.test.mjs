@@ -1,7 +1,8 @@
 // Unit tests for the /debug conversation grouping: `make test-web`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { groupEvents, Grouper, argSummary, estimateTokens, fmtMs } from './conversation.js';
+import { groupEvents, Grouper } from './conversation.js';
+import { argSummary, estimateTokens, fmtMs } from './grouping.js';
 
 let t0 = Date.parse('2026-09-18T05:39:00.000Z');
 // ev builds one log line `ms` after the previous one.

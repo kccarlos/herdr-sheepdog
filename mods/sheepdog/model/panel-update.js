@@ -31,7 +31,7 @@ export function layoutNotice(panel, seen) {
 // { title, text, command } or null.
 export function panelUpdateNotice(panel) {
   if (!panel || !panel.installed || !panel.update_available) return null;
-  if (!panel.modified && panel.auto_update !== false) return null;
+  if (!panel.modified && panel.auto_update) return null;
   const why = panel.modified
     ? "This panel was changed on this computer or not installed by sheepdog, so it is left as it is."
     : "Updating the panel by itself is turned off (panel.auto_update).";

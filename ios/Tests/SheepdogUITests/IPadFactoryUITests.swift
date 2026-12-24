@@ -242,6 +242,7 @@ final class IPadFactoryUITests: UITestCase {
     func testTheComposerDoesNotComeBackWhenAProjectsTerminalGoes() throws {
         func heads(_ pane: String) -> String { #"[{"id":"proj-1","name":"notes","goal":"A notes page","state":"running","counts":{"working":2},"folder":"~/code/notes"\#(pane)}]"# }
         let stub = try StubDaemon(.computer(name: "Work Mac", agents: "[]", questions: "[]", factory: heads(#","coordinator_pane":"coord-1""#)))
+        stub.brain = #"{"provider":"fake"}"#
         stub.enableEvents = true
         stub.factoryGraphs["proj-1"] = Self.sampleGraph
         stub.screens["coord-1"] = "notes coordinator ready\n"
@@ -590,7 +591,7 @@ final class IPadFactoryUITests: UITestCase {
         stub.enableEvents = true
         for (id, value) in [("proj-1", "3"), ("proj-2", "7")] {
             stub.factoryGraphs[id] = #"{"protocol":1,"project":"\#(id)","tasks":[]}"#
-            stub.factorySettings[id] = #"{"protocol":1,"rows":[{"name":"max_running","label":"max running","value":"\#(value)","default":"5","min":1,"max":20,"top":true}]}"#
+            stub.factorySettings[id] = #"{"protocol":1,"rows":[{"name":"max_running","label":"max running","value":"\#(value)","default":"5","min":1,"max":20,"group":"main"}]}"#
         }
         let host = try stub.start()
         defer { stub.stop() }

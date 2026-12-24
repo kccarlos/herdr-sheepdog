@@ -41,7 +41,7 @@ BASE_URL = changes.SITE
 DEPLOY_FLOOR = "v0.2.26"
 # The four doors: one page each at /start/<machine>/, all from templates/start.html.
 MACHINES = ["mac-app", "mac-terminal", "linux", "server"]
-VARIANTS = MACHINES + ["lost", "factory", "notfound"]  # the pages a "key.<page>" string may name
+VARIANTS = MACHINES + ["support", "factory", "notfound"]  # the pages a "key.<page>" string may name
 # "What it works with" on the front page: one row per label (a string), per name (name, tested, icon).
 # Until tested is True the name is quiet and says "soon": to announce one, change only its flag here. The icon is a file in site/static/img/marks;
 # "" shows the name alone, everywhere on the page. Some owners ask for approval: see README.txt there.
@@ -217,7 +217,7 @@ def page(lang, name, path, context, preview, extra=None, variant=None):
     if name == "home":
         values["head_extra"] = json_ld(context["tag"], values["description"])
         values.update(works(values))
-    values["strip"] = "" if name in ("home", "lost") else sub(read(os.path.join(SITE, "templates", "strip.html")), values, "strip")
+    values["strip"] = "" if name in ("home", "support") else sub(read(os.path.join(SITE, "templates", "strip.html")), values, "strip")
     values["body"] = sub(only(read(os.path.join(SITE, "templates", name + ".html")), variant), dict(values, content="\x00"), name)
     return sub(read(os.path.join(SITE, "templates", "layout.html")), values, "layout").replace("\x00", content)
 
@@ -557,7 +557,7 @@ def atom(entries, title, subtitle):
 
 LLMS = """# sheepdog
 
-> To set up Sheepdog, follow %(base)sdocs/agent-setup.md (the guide for %(tag)s). Sheepdog manages your Herdr agents by voice. These are the docs of %(tag)s, as Markdown.
+> To set up Sheepdog, follow %(base)sdocs/agent-setup.md (the guide for %(tag)s). Sheepdog lets you manage your Herdr agent swarm by voice. These are the docs of %(tag)s, as Markdown.
 
 ## Docs
 
@@ -597,7 +597,7 @@ def build(out, tag, preview, fetch=None, docs_ref=None):
         for m in MACHINES:
             paths.append("start/%s/" % m)
             write(os.path.join(out, paths[-1], "index.html"), page(lang, "start", paths[-1], context, preview, variant=m))
-        for name in ("factory", "lost"):
+        for name in ("factory", "support"):
             paths.append(name + "/")
             write(os.path.join(out, name, "index.html"), page(lang, name, paths[-1], context, preview))
     write(os.path.join(out, "404.html"), page("en", "notfound", "404.html", context, preview))  # not in paths: no sitemap

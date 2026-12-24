@@ -13,8 +13,7 @@ final class NoticeModel {
     var banner: SessionViewModel.Banner?
     /// "Noted" (or why a feedback mark did not land), shown for a moment.
     private(set) var feedbackNotice: String?
-    /// `/api/state`'s update notice (Settings shows one line for it); nil
-    /// on a daemon too old to report one.
+    /// `/api/state`'s update notice (Settings shows one line for it).
     private(set) var update: UpdateInfo?
     /// Why the app must scan again, while it must.
     private(set) var pairingProblem: PairingProblem?

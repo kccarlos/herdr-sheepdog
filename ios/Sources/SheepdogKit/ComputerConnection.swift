@@ -121,13 +121,17 @@ public actor ComputerConnection {
 
     // MARK: - Requests
 
-    /// The link's probe: a pinned `GET /api/state` on one address.
+    /// The link's probe: a pinned `GET /api/state` on one address. A daemon
+    /// too old for this app stops this computer's link with the update message.
     public func probe(address: String, epoch: Int) async -> ComputerReply<LinkProbeResult> {
         guard enter(epoch) else { return reply(epoch, .failure(.cancelled)) }
         guard let client = client(for: address) else { return reply(epoch, .failure(.transport)) }
         let started = Date()
         do {
             let state = try await client.state()
+            if ProtocolHandshake.isTooOld(version: state.version) {
+                return reply(epoch, .failure(.incompatible(ProtocolHandshake.daemonTooOldMessage)))
+            }
             let rtt = Date().timeIntervalSince(started)
             return reply(epoch, .success(rtt: rtt, state: state), rtt: rtt)
         } catch {

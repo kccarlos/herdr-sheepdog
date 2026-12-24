@@ -74,7 +74,7 @@ func (a *App) resolveHeldPushes(now time.Time) {
 }
 
 // heldPushKey identifies a push across its held / released / dropped
-// events: its push_id, else its text (older daemons sent no id), the same
+// events: its push_id, else its text (a handoff push has no id), the same
 // key the app uses.
 func heldPushKey(p map[string]any) string {
 	if id, _ := p["push_id"].(string); id != "" {

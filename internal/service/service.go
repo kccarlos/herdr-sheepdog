@@ -88,16 +88,6 @@ func (s Spec) UnitPath() string {
 	return filepath.Join(s.Home, ".config", "systemd", "user", Unit)
 }
 
-// LogPath is where the service manager writes the daemon's stdout and
-// stderr: StdioPath, or (unset) the launchd agent's old
-// ~/Library/Logs/sheepdog/serve.log.
-func (s Spec) LogPath() string {
-	if s.StdioPath != "" {
-		return s.StdioPath
-	}
-	return filepath.Join(s.Home, "Library", "Logs", "sheepdog", "serve.log")
-}
-
 func (s Spec) check() error {
 	if s.OS != "darwin" && s.OS != "linux" {
 		return ErrUnsupported
@@ -129,7 +119,7 @@ func xmlText(v string) string {
 }
 
 // plist is the launchd agent: started at login (RunAtLoad), restarted
-// when it exits (KeepAlive) at most every 10 s, output to LogPath.
+// when it exits (KeepAlive) at most every 10 s, output to StdioPath.
 func (s Spec) plist() []byte {
 	var b strings.Builder
 	b.WriteString(`<?xml version="1.0" encoding="UTF-8"?>
@@ -161,9 +151,9 @@ func (s Spec) plist() []byte {
 	<key>ProcessType</key>
 	<string>Interactive</string>
 	<key>StandardOutPath</key>
-	<string>` + xmlText(s.LogPath()) + `</string>
+	<string>` + xmlText(s.StdioPath) + `</string>
 	<key>StandardErrorPath</key>
-	<string>` + xmlText(s.LogPath()) + `</string>
+	<string>` + xmlText(s.StdioPath) + `</string>
 </dict>
 </plist>
 `)
@@ -187,7 +177,7 @@ func (s Spec) systemdUnit() []byte {
 		words = append(words, systemdQuote(a))
 	}
 	return []byte(`[Unit]
-Description=sheepdog: manage coding agents by voice
+Description=sheepdog: manage your Herdr agent swarm by voice
 After=network-online.target
 
 [Service]
@@ -309,7 +299,7 @@ func (m Manager) Install(ctx context.Context) error {
 		_ = os.Remove(path)
 		return fmt.Errorf("%w; the new unit file was removed", err)
 	}
-	if err := os.MkdirAll(filepath.Dir(m.Spec.LogPath()), 0o700); err != nil {
+	if err := os.MkdirAll(filepath.Dir(m.Spec.StdioPath), 0o700); err != nil {
 		return err
 	}
 	if m.Spec.OS == "darwin" {

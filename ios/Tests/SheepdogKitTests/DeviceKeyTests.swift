@@ -36,6 +36,50 @@ final class DeviceKeyTests: XCTestCase {
         XCTAssertNil(PairingCode("https://1.2.3.4:7777/voice#pair=1&d=x&k=y&e=z"))
     }
 
+    /// Only a plain host:port is an address; a code with none is no code.
+    func testAnAddressIsAPlainHostAndPort() throws {
+        func code(_ u: String) throws -> PairingCode? {
+            PairingCode("sheepdog://pair#pair=1&d=x&k=y&e=z&u=" + (try XCTUnwrap(u.addingPercentEncoding(withAllowedCharacters: .alphanumerics))))
+        }
+        for good in ["192.168.1.20:7777", "Studio.local.:7777", "home-2.example.com:443", "[fd7a:115c:a1e0::1]:7777"] {
+            XCTAssertEqual(try code(good)?.addresses, [good])
+        }
+        for bad in ["10.0.0.2:7777@example.com", "me@10.0.0.2:7777", "example.com?.local:7777", "example.com#.local:7777", "example.com%23:7777",
+                    "10.0.0.2:7777x", "10.0.0.2:7777 x", "10.0.0.2", "10.0.0.2:", "10.0.0.2:0", "10.0.0.2:70000", "fe80::1:7777", "10.0.0.2:7777\n"] {
+            XCTAssertNil(try code(bad), bad)
+        }
+    }
+
+    /// The name is one short line, whatever the code holds.
+    func testThePairingCodesNameIsOneShortLine() throws {
+        func name(_ n: String) throws -> String? {
+            PairingCode("sheepdog://pair#pair=1&d=x&k=y&e=z&u=10.0.0.2%3A7777&n=" + (try XCTUnwrap(n.addingPercentEncoding(withAllowedCharacters: .alphanumerics))))?.name
+        }
+        XCTAssertEqual(try name("Kim’s Mac (büro) 書斎"), "Kim’s Mac (büro) 書斎")
+        XCTAssertEqual(try name("Studio\nMac\u{2028}2"), "Studio Mac 2")
+        XCTAssertEqual(try name("\u{202E}Studio\u{2069}"), "Studio")
+        XCTAssertEqual(try name(" \n\t"), "")
+        XCTAssertEqual(try name(String(repeating: "a", count: 500)), String(repeating: "a", count: 60))
+        XCTAssertEqual(try name("a" + String(repeating: "\u{301}", count: 500))?.unicodeScalars.count, 60)
+    }
+
+    /// The pairing question marks the addresses that may not be on this
+    /// device, the local network or a tailnet.
+    func testWhichAddressesMayBeOnTheInternet() {
+        for near in ["10.0.0.2:7777", "172.16.0.1:7777", "172.31.255.254:7777", "192.168.1.20:7777", "169.254.3.4:7777",
+                     "100.64.0.1:7777", "100.127.255.254:7777", "127.0.0.1:9", "localhost:9", "[::1]:9",
+                     "[fd7a:115c:a1e0::1]:7777", "[fe80::1]:7777",
+                     "Studio.local:7777", "studio.local.:7777", "studio.tail1234.ts.net:7777"] {
+            XCTAssertFalse(PairingCode.mayBeOnInternet(near), near)
+        }
+        for far in ["8.8.8.8:7777", "172.15.0.1:7777", "172.32.0.1:7777", "192.169.0.1:7777", "100.63.0.1:7777", "100.128.0.1:7777",
+                    "[2001:db8::1]:7777", "[fec0::1]:7777", "home.example.com:7777", "10.0.0.2.example.com:7777", "xts.net:7777",
+                    // Ports a tailnet name can answer on for everyone.
+                    "studio.tail1234.ts.net:443", "studio.tail1234.ts.net:8443", "studio.tail1234.ts.net.:10000", "studio.tail1234.ts.net"] {
+            XCTAssertTrue(PairingCode.mayBeOnInternet(far), far)
+        }
+    }
+
     /// The pin is SHA-256 over the P-256 SubjectPublicKeyInfo, as Go's
     /// x509 writes it: CryptoKit's DER export is the reference.
     func testPinMatchesTheDaemonsDefinition() throws {
