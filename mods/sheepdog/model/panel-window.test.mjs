@@ -87,7 +87,7 @@ test("without a voice there is nothing to talk with, one line offers a voice, an
   const { view } = open({});
   const state = view.store.getState();
   const draw = (voice, brain) => {
-    view.store.getState = () => ({ ...state, daemon: "up", app: { voice, brain, questions: [{ id: "q", pane_id: "p", options: [{ id: "1", label: "Yes" }] }] } });
+    view.store.getState = () => ({ ...state, daemon: "up", app: { voice, brain, questions: [{ id: "q", kind: "answer_prompt", options: [{ index: 1, label: "Yes" }] }] } });
     const els = all(view.render());
     return { els, talk: els.some((e) => e?.key === "voice-talk"), hold: els.some((e) => e?.key === "voice-ptt"), box: els.includes("the message box"), add: els.find((e) => e?.key === "voice-add") };
   };
