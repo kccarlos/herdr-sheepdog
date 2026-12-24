@@ -90,6 +90,7 @@ Anybody can write such a link, with their own computer's address and the name "S
 - **In the browser only private addresses work; in the app, the question protects the person.** So the page is no springboard to other websites. What is left is a computer on the same Wi-Fi or tailnet.
 - **The name is only what the link says.** The page shows it in quotes, as plain text, at most 60 characters, without control or direction marks, always with the address. Only the person can know whose computer it is, by looking at the screen the code is on. Hence the sentence above the buttons.
 - **The app** asks before it pairs. For a link from outside, its question shows every address and marks the public ones, and a link with a new security key does not replace a computer the app already knows (#1298).
+
 ### No internet, or the site is down
 
 The camera shows the browser's error page. So the words beside the code say beforehand: "Phone without internet? Scan it in the app, or show the direct code." The scanners and the direct code need no internet.
