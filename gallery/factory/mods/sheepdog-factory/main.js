@@ -1371,7 +1371,9 @@ export default class Sheepdog extends View {
       if (status.phase === "setup") bannerHeights.push(130 + 22 * Math.ceil(String(status.detail ?? "").length / 48)); // the daemon's words wrap
       if (status.paused && status.phase !== "down") bannerHeights.push(40);
       const voiceHeight = status.phase === "ok" && !factoryOnly
-        ? (controls.gone ? (controls.addVoice ? 45 : 0) : controls.action ? 130 : controls.useHere || controls.hint || controls.install || voice.notice ? 88 : 58)
+        ? controls.gone
+          ? (controls.addVoice ? 45 : 0) + (questionCards.length ? 16 : 0) // the line, and the space around the cards
+          : (controls.action ? 130 : controls.useHere || controls.hint || controls.install || voice.notice ? 88 : 58)
         : 0;
       const interactiveOutbox = outbox.entries.filter((e) => e.phase === "failed" || e.phase === "queued").length;
       const quiet = nobodyAnswers(snapshot.app);

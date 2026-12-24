@@ -27,6 +27,7 @@ export const SPACING = 8;
 // What the cards (12.5 px text, 14 px padding) cost, in px.
 const LINE = 17;
 const SMALL_LINE = 15;
+const LABEL_LINE = 20;
 const CHAR = 6.8;
 const CARD_CHROME = 14 * 2 + 18 + 10; // padding, the header line, the gap under it
 const OPTION_CHROME = 10 * 2 + 18 + 6; // padding, the label line, the gap after the row
@@ -48,7 +49,7 @@ export function estimateHeight(question, { width, appMode = null, coordinator = 
     return h + 4 + (appMode === "answer" ? 28 + 8 : 0) + (coordinator ? 28 + 6 : 0) + lines(whereToAnswer(appMode, coordinator), perLine) * SMALL_LINE;
   }
   for (const option of question.options ?? []) {
-    h += OPTION_CHROME;
+    h += OPTION_CHROME + (lines(labelOf(option), perLine) - 1) * LABEL_LINE;
     if (option.description?.trim()) h += lines(option.description, perLine) * SMALL_LINE;
   }
   return h;
