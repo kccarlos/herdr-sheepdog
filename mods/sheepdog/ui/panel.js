@@ -17,6 +17,7 @@ import { notice, rowView } from "./rows.js";
 import { paused } from "./rail.js";
 import { shortcutsSheet } from "./shortcuts.js";
 import { voiceBar } from "./voice.js";
+import { missingView } from "./missing.js";
 import { welcomeView } from "./welcome.js";
 import { button, command, dot, logo, toneColor } from "./widgets.js";
 import { tabs } from "./factory.js";
@@ -226,7 +227,7 @@ function empty(t, text, minHeight = 0) {
 // "questions", onClose } or { type: "shortcuts", platform, onClose }.
 // `tab`: "conversation" or "factory"; `factory`: the Factory tab's body (ui/factory.js), drawn in place of the composer and the list.
 // `factoryOnly`: the software factory mod, the board alone: no tabs and no voice bar.
-export function panelView(t, { factoryOnly = false, factoryJumps = false, status, entries, paging, technical, retryMs, compose, questions, voice, layout, dock, panelNotice, sheet, onSetup, onNotice, onStart, downNote, onToggleTechnical, onShortcuts, onMenu, onClose, onEndShown, onOpenRow, tab, onTab, factory, welcome, onAddKey }) {
+export function panelView(t, { factoryOnly = false, factoryJumps = false, status, entries, paging, technical, retryMs, compose, questions, voice, layout, dock, panelNotice, sheet, onSetup, onNotice, onStart, downNote, onToggleTechnical, onShortcuts, onMenu, onClose, onEndShown, onOpenRow, tab, onTab, factory, welcome, missing, onAddKey }) {
   const up = status.phase === "ok" || status.phase === "setup";
   const head = header(t, status, { title: factoryOnly ? "Software factory" : "Sheepdog", voiceLine: !factoryOnly, technical, onToggleTechnical: factoryOnly ? null : onToggleTechnical, onShortcuts, onMenu, onClose }).flex_none();
   // Welcome (ui/welcome.js) is the whole panel until it goes.
@@ -238,6 +239,7 @@ export function panelView(t, { factoryOnly = false, factoryJumps = false, status
   let body;
   if (sheet?.type === "shortcuts") body = shortcutsSheet(t, sheet);
   else if (status.phase === "loading") body = empty(t, "Looking for Sheepdog…");
+  else if (status.phase === "down" && missing) body = missing.looking ? empty(t, "Looking for Sheepdog…") : missingView(t, { ...missing, onStart, onSetup, downNote });
   else if (status.phase === "down") body = down(t, status, retryMs, { onStart, onSetup, note: downNote });
   else if (sheet?.type === "card") body = cardSheet(t, sheet.card, sheet);
   else if (factory && !sheet) body = factory;

@@ -70,10 +70,9 @@ export function freshFolder(homeDir, taken) {
 // repository, or `fresh`: made for it); the message as the agent's first one
 // (its task), or behind its flag.
 export const whereOf = (at) => (at?.folder ? (at.fresh ? "fresh" : "here") : null);
-export function spaceArgs(choice, at, program) {
+export function spaceArgs(choice, at, program, message = setupMessage(program, whereOf(at), at?.folder), name = "New project") {
   const flag = choice.prompt_flag;
-  const message = setupMessage(program, whereOf(at), at?.folder);
-  const args = { name: "New project", argv: flag ? [...choice.run, flag + message] : [...choice.run] };
+  const args = { name, argv: flag ? [...choice.run, flag + message] : [...choice.run] };
   if (!flag) args.task = message;
   args.machine = "";
   if (at?.folder) args.folder = at.folder;
@@ -136,8 +135,9 @@ export function refusalFor(record, refused) {
   return { folder: refused.folder ?? "", lines: lines.length > 1 ? lines.slice(1) : lines };
 }
 
-// How the panel runs `sheepdog setup …`: in a tab, or in a new space when
-// none is open, since herdr-app opens no terminal without a space.
-export function setupCall(argv, spaceCount) {
-  return spaceCount === 0 ? ["space.new", { name: "Sheepdog setup", argv, machine: "" }] : ["terminal.open", { argv, place: "tab" }];
+// How the panel runs `sheepdog setup …`, always on this computer: in a tab, or
+// in a new space when none is open (herdr-app opens no terminal without one) or
+// the one in front is on another machine (a tab would open there).
+export function setupCall(argv, spaces) {
+  return !spaces.length || spaces.find((s) => s.active)?.machine ? ["space.new", { name: "Sheepdog setup", argv, machine: "" }] : ["terminal.open", { argv, place: "tab" }];
 }

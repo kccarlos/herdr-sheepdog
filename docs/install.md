@@ -128,6 +128,9 @@ way ([when it does not](mac-details.md#adding-and-updating-the-panel)).
 From [herdr.dev/mods](https://herdr.dev/mods/), through a coding agent or
 [by hand](mac-details.md#adding-the-panel-without-setup).
 
+If Sheepdog isn't installed yet, the panel says so and helps:
+[Adding the panel without setup](mac-details.md#adding-the-panel-without-setup).
+
 ## Other ways
 
 - **Release download:** each [GitHub release](https://github.com/kccarlos/herdr-sheepdog/releases)

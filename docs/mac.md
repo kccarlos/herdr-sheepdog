@@ -54,6 +54,7 @@ attachments, Spaces, the phone shell and investigations do not work for them.
 
 | You see | Fix |
 |---|---|
+| **Sheepdog isn't installed on this computer** | Press **Set up with an agent** or **Install Sheepdog** ([how](mac-details.md#adding-the-panel-without-setup)). Already installed? Press **Start Sheepdog**. |
 | **Sheepdog is not reachable** | Run `sheepdog start`; if that fails, `sheepdog doctor`. |
 | **Voice on iPhone** | Choose **Use here**. |
 | Sheepdog.app is not installed | Run the Homebrew line above; the panel notices within 30 seconds. |

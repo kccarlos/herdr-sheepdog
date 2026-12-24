@@ -92,7 +92,8 @@ by hand.
 
 1. `scenario.sh <dir> daemon-down`. Expect "The Sheepdog daemon isn't
    running" with `sheepdog start`, "Start Sheepdog" and "Run setup", and
-   `herdr-app status` to list no errors.
+   `herdr-app status` to list no errors. On a computer with no `sheepdog`
+   installed (the VM) it says "Sheepdog isn't installed on this computer".
 2. `daemon-up`: the panel recovers on its own within a few seconds, with the
    conversation back.
 

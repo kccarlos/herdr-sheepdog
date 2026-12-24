@@ -69,6 +69,7 @@ export const sheepdogPaths = (home) => [
   `${String(home).replace(/\/+$/, "")}/.local/bin/sheepdog`,
   "/opt/homebrew/bin/sheepdog",
   "/usr/local/bin/sheepdog",
+  "/home/linuxbrew/.linuxbrew/bin/sheepdog",
 ];
 
 // Does a file or folder exist? true, false, or null when it cannot be told.

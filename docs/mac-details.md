@@ -257,5 +257,12 @@ herdr-app check "$HERDR_APP_HOME/mods/sheepdog"
 sheepdog setup
 ```
 
+If Sheepdog isn't installed on the computer yet, the panel says so. **Set up
+with an agent** opens Claude Code, Codex or Antigravity CLI in a new space (press
+**change** to pick another one you have) with the line from
+[Ask your coding agent](install.md#ask-your-coding-agent). **Install Sheepdog**
+runs the one-line installer in a new space instead. Without a coding agent it
+offers to install Claude Code. Nothing is installed until you press a button.
+
 A panel added these ways is not updated by the daemon until you run
 `sheepdog setup`, which hands its updates, and the layout, to Sheepdog.
