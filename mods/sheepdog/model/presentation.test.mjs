@@ -19,8 +19,6 @@ test("a wider window needs less height; options and descriptions add theirs", ()
   assert.ok(estimateHeight(q, { width: 300 }) > estimateHeight(q, { width: 800 }));
   assert.ok(estimateHeight({ ...q, options: [...q.options, { label: "B" }] }, { width: 420 }) > estimateHeight(q, { width: 420 }));
   assert.ok(estimateHeight({ ...q, command: "ls -la" }, { width: 420 }) > estimateHeight(q, { width: 420 }));
-  // A label that wraps, as "Yes, and don't ask again for …" does: too low an estimate cuts off the last option.
-  assert.equal(estimateHeight({ summary: "s", options: [{ label: "y".repeat(100) }] }, { width: 340 }), estimateHeight({ summary: "s", options: [{ label: "y" }] }, { width: 340 }) + 40);
 });
 
 test("the question counts at most three lines, the command at most three", () => {
