@@ -901,7 +901,8 @@ final class SessionViewModel: ObservableObject {
             return
         }
         guard let route = AppRoute(url: url) else {
-            SheepdogLog.session.info("ignored link \(url.absoluteString, privacy: .public)")
+            // Never the link: it may hold a pairing code.
+            SheepdogLog.session.info("ignored a link the app cannot read")
             return
         }
         handle(route: route)
