@@ -518,11 +518,13 @@ func (b *Brain) failoverModelLocked(provider, fromModel string) string {
 }
 
 // ownWords reports whether an OK in the user's own words may answer a factory
-// question when a model of provider reads it. Not with Gemini, on either
-// endpoint: on 2026-12-24 gemini-helium took 2 of 7 utterances that were no
+// question when this model reads it. Not a Gemini, whoever serves it: on
+// 2026-12-24 gemini-helium took 2 of 7 utterances that were no
 // answer as one ("okay, and what about the tests?") and missed 3 of 8 clear
 // OKs; Claude Sonnet 5.6 and DeepSeek took no such words.
-func ownWords(provider string) bool { return provider != ProviderGemini && provider != ProviderVertex }
+func ownWords(provider, model string) bool {
+	return provider != ProviderGemini && provider != ProviderVertex && !strings.Contains(strings.ToLower(model), "gemini")
+}
 
 // OwnWords is ownWords for the model that answers the running turn, a backup
 // included.
@@ -637,9 +639,9 @@ func (b *Brain) generateStep(ctx context.Context, t *turn, step int, msgs []Mess
 		if !back {
 			b.noteFailover(from, to)
 		}
-		if ownWords(from) != ownWords(to) { // other tools, other roster
-			b.ownWords.Store(ownWords(to))
-			cfg.Tools = b.turnConfig(t.req.Kind, t.req.Trigger, to).Tools
+		if own := ownWords(to, model); own != ownWords(from, fromModel) { // other tools, other roster
+			b.ownWords.Store(own)
+			cfg.Tools = b.turnConfig(t.req.Kind, t.req.Trigger, to, model).Tools
 			msgs[len(msgs)-1].Content = b.stateNow() // withState's own copy
 		}
 		resp, raw, err = b.generate(ctx, t, msgs, cfg)

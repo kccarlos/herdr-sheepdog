@@ -69,7 +69,7 @@ func newSpokenRig(t *testing.T, asks ...flow.Ask) *spokenRig {
 	if err := r.sup.brain.AddProvider(brain.ProviderDeepSeek, r.m); err != nil {
 		t.Fatal(err)
 	}
-	r.use(t, brain.ProviderDeepSeek)
+	r.use(t, brain.ProviderDeepSeek, config.DefaultModelFor(brain.ProviderDeepSeek))
 	for _, a := range asks {
 		r.eng.openAsk(a)
 	}
@@ -77,10 +77,10 @@ func newSpokenRig(t *testing.T, asks ...flow.Ask) *spokenRig {
 	return r
 }
 
-// use picks the orchestrator's provider; the script answers for each.
-func (r *spokenRig) use(t *testing.T, provider string) {
+// use picks the orchestrator's model; the script answers for each.
+func (r *spokenRig) use(t *testing.T, provider, model string) {
 	t.Helper()
-	if err := r.sup.brain.SetModel(provider, config.DefaultModelFor(provider), "test"); err != nil {
+	if err := r.sup.brain.SetModel(provider, model, "test"); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -147,38 +147,52 @@ func TestSpokenWordsAnswerAFactoryQuestion(t *testing.T) {
 // option's keys nor the tool's words about a factory's question. The option's
 // name still answers.
 func TestSpokenWordsNeedAnotherModelThanGemini(t *testing.T) {
+	const custom, customModel, tuned = "openrouter", "google/Gemini-3.8-flash", "tuned-1"
+	deepseek, gemini := config.DefaultModelFor(brain.ProviderDeepSeek), config.DefaultModelFor(brain.ProviderGemini)
 	down := braintest.Step{Err: genai.APIError{Code: 504, Status: "DEADLINE_EXCEEDED"}}
+	refused := braintest.Step{Err: genai.APIError{Code: 401, Status: "UNAUTHENTICATED"}}
 	for _, tc := range []struct {
-		name, provider string
-		before         []braintest.Step // answered by provider; the backup takes over
-		answers        bool
+		name, provider, model string
+		before                []braintest.Step // failed calls; then the backup takes over
+		by                    string           // the model that answers
+		answers               bool
 	}{
-		{"gemini", brain.ProviderGemini, nil, false},
-		{"gemini on vertex", brain.ProviderVertex, nil, false},
-		{"gemini as the backup", brain.ProviderDeepSeek, []braintest.Step{down}, false},
-		{"a backup for gemini", brain.ProviderGemini, []braintest.Step{down}, true},
+		{"a tuned gemini", brain.ProviderGemini, tuned, nil, tuned, false},
+		{"a tuned gemini on vertex", brain.ProviderVertex, tuned, nil, tuned, false},
+		{"gemini on another provider", custom, customModel, nil, customModel, false},
+		{"gemini as the backup", brain.ProviderDeepSeek, deepseek, []braintest.Step{down}, gemini, false},
+		{"gemini on another provider as the backup", brain.ProviderDeepSeek, deepseek, []braintest.Step{refused, refused}, customModel, false},
+		{"a backup for gemini", brain.ProviderGemini, gemini, []braintest.Step{down}, deepseek, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := newSpokenRig(t, spokenAsk("a1", "", flow.KindGate))
-			if tc.provider == brain.ProviderVertex {
-				if err := r.sup.brain.AddProvider(tc.provider, r.m); err != nil {
+			for _, id := range []string{custom, tc.provider} {
+				if err := r.sup.brain.AddProvider(id, r.m); err != nil {
 					t.Fatal(err)
 				}
 			}
+			r.use(t, custom, customModel) // the model a failover to it runs
+			r.use(t, brain.ProviderDeepSeek, deepseek)
 			r.say("how is it going?") // DeepSeek answered the turn before
-			r.use(t, tc.provider)
+			r.use(t, tc.provider, tc.model)
 			r.readOut(t, "a1")
 			first := len(r.m.Calls())
 			r.m.Add(tc.before...)
 			r.script(keysCall("demo", "1"))
 			r.say("yeah, go ahead")
-			call := r.m.Calls()[first+len(tc.before)]
+			calls := r.m.Calls()[first+len(tc.before):]
+			call := calls[0]
+			if call.Model != tc.by || len(calls) != 2 {
+				t.Fatalf("%d calls, the first on %s, want 2 on %s", len(calls), call.Model, tc.by)
+			}
 			if got := strings.Contains(call.State(), "keys [1]"); got != tc.answers {
 				t.Errorf("%s was shown the option's keys: %v", call.Model, got)
 			}
-			for _, d := range call.Config.Tools[0].FunctionDeclarations {
-				if got := strings.Contains(d.Description, "factory's question"); d.Name == brain.ToolSendKeys && got != tc.answers {
-					t.Errorf("%s was told send_keys answers a factory's question: %v", call.Model, got)
+			for i, call := range calls { // the step after the tool call too
+				for _, d := range call.Config.Tools[0].FunctionDeclarations {
+					if got := strings.Contains(d.Description, "factory's question"); d.Name == brain.ToolSendKeys && got != tc.answers {
+						t.Errorf("step %d: %s was told send_keys answers a factory's question: %v", i+1, call.Model, got)
+					}
 				}
 			}
 			if got := r.eng.askByID("a1").Status == flow.AskStatusAnswered; got != tc.answers {
