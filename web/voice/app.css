@@ -88,6 +88,8 @@ svg.i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-widt
 .live-term .xterm { width: max-content; min-width: 100%; }
 .keys [aria-pressed=true] { background: var(--orange); color: var(--ink); }
 #agent-trouble { padding: 9px 16px; }
+/* Over the empty terminal: a line of its own would make it shorter, and the program there be resized twice. */
+#agent-trouble.mu { z-index: 1; height: 0; padding-block: 0; line-height: 38px; color: var(--cream); }
 #agent-take { align-self: start; margin: 0 16px 9px; }
 .rule { display: inline-block; max-width: calc(100% - 3ch); overflow: hidden; white-space: nowrap; vertical-align: bottom; }
 .keys:disabled button { opacity: .4; }
