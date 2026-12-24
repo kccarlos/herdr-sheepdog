@@ -189,7 +189,9 @@ struct PhoneRootView: View {
                             currentID: model.currentComputerID,
                             showsHeader: model.showsComputerHeader,
                             remoteCard: { model.remoteCard(computer: $0, paneID: $1) },
-                            retry: { model.session($0)?.retry() },
+                            retry: { id in
+                                if let other = model.session(id) { other.retry() } else { model.retryLink() }
+                            },
                             collapsedComputers: model.agentsModel.collapsedComputers,
                             expandComputer: { model.agentsModel.expandComputer($0) }
                         )

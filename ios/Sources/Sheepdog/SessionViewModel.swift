@@ -731,7 +731,16 @@ final class SessionViewModel: ObservableObject {
             return
         }
         do {
-            accept(try await current { try await $0.state() })
+            let state = try await current { try await $0.state() }
+            guard fleet.current === target else { return }
+            if ProtocolHandshake.isTooOld(version: state.version) {
+                send(.endTapped)
+                show(Banner(.protocolMismatch(ProtocolHandshake.daemonTooOldMessage)))
+                return
+            }
+            // Updated since: without this the link still waits, and the socket with it.
+            if case .incompatible? = target?.link.state { target?.retry() }
+            accept(state)
             await loadHello()
             await settingsModel.loadVoiceProviders()
         } catch is ComputerFleet.Moved, is ComputerModel.Stale {

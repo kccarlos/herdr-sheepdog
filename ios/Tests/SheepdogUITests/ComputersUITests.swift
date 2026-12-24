@@ -172,6 +172,38 @@ final class ComputersUITests: UITestCase {
         shot(app, "agents-after-talk-to")
     }
 
+    /// A computer older than the app needs says so in its section and on the
+    /// orb (it used to read "Offline" and "Connecting…"), the other computer
+    /// keeps working, and Retry finds it again once it is updated.
+    func testATooOldComputerSaysWhatToUpdate() throws {
+        let oldStub = try StubDaemon(.computer(name: "Old Mac", agents: "[]", questions: "[]"))
+        oldStub.stateVersion = "v0.1.42"
+        let newStub = try StubDaemon(.computer(name: "New Mac", agents: "[]", questions: "[]"))
+        let oldHost = try oldStub.start()
+        let newHost = try newStub.start()
+        defer { oldStub.stop(); newStub.stop() }
+
+        let app = XCUIApplication()
+        app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogComputers", "Old Mac=\(oldHost);New Mac=\(newHost)"]
+        app.launch()
+        showAgentsPane(app)
+        let row = app.descendants(matching: .any).matching(identifier: "computerLabel.offline.Old Mac").firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 20), "Old Mac's row")
+        let words = app.staticTexts.matching(NSPredicate(format: "label == %@", "Sheepdog on your computer is too old for this app. Update it there."))
+        XCTAssertEqual(words.count, 1, "the sentence, on Old Mac only")
+        XCTAssertTrue(app.buttons["computerLabel.section.fixture-1"].label.contains("update needed"), app.buttons["computerLabel.section.fixture-1"].label)
+        XCTAssertTrue(app.buttons["computerLabel.section.fixture-2"].label.contains("no agents"), app.buttons["computerLabel.section.fixture-2"].label)
+
+        tapWhenTappable(app.buttons["controls.orb"], "the orb")
+        tapWhenTappable(app.buttons["consent.agree"], "Agree")
+        XCTAssertTrue(words.element(boundBy: 1).waitForExistence(timeout: 10), "the orb's banner says it too")
+        XCTAssertFalse(app.buttons["controls.orb"].label.contains("Connecting"), app.buttons["controls.orb"].label)
+
+        oldStub.stateVersion = "v0.2.26"
+        tapWhenTappable(app.buttons["Retry Old Mac"], "Retry")
+        XCTAssertTrue(row.waitForNonExistence(timeout: 10), "an updated computer is back")
+    }
+
     /// At a large text size every header is still leading-aligned, and a section's name folds only
     /// its agents (the voice moves only from the capsule's Talk to).
     func testStackedSectionHeadersAreLeadingAligned() throws {
