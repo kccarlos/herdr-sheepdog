@@ -48,7 +48,7 @@ https://sheepdog.top/pair#pair=1&d=…&n=…&k=…&e=…&u=…&u=…&b=192.168.1
 | The request and GitHub's logs | browsers do not send what follows `#`. GitHub sees the visitor's IP address, as on every page of the site; [privacy.md](../../docs/privacy.md) has to say so |
 | `Referer` | never holds the fragment; `no-referrer` hides the page too |
 | The address bar and history | the page first reads the fragment and removes it (`history.replaceState`), also when a second link opens in the same tab (`hashchange`). **Not proved:** a browser may note the first address before that, and one that syncs history may send it to its maker. The same holds for today's link |
-| Storage | this tab only (`sessionStorage`), for 10 minutes, as `web/voice/gate.js` does today: iOS may drop the page while the person gets the app, and "Go back" on the certificate warning must not lose it. No cookie, no service worker |
+| Storage | this tab only (`sessionStorage`), for 10 minutes, as `web/voice/gate.js` does today: iOS may drop the page while the person gets the app, and "Go back" on the certificate warning must not lose it. A newly scanned link replaces the kept one, and an expired one is deleted when found. No cookie, no service worker |
 | Other scripts | none: one file with its own style and script inside, not the site's layout or `app.js` |
 
 **Content policy.** `default-src 'none'`, the hashes of the one script and one style, `img-src data:`, `base-uri 'none'`, `form-action 'none'`. GitHub Pages lets us set no headers, so it is a `<meta>` tag. It stops our own mistakes from loading or sending something. **It does not stop someone who can change the page.**
@@ -87,9 +87,9 @@ The website already gives people their install command, so a changed site can al
 Anybody can write such a link, with their own computer's address and the name "Studio Mac".
 
 - **Nothing of the victim's computer is in it:** it holds the sender's code. The danger is talking to somebody else's computer.
-- **Only private addresses** work, so the page is no springboard to other websites. What is left is a computer on the same Wi-Fi or tailnet.
+- **In the browser only private addresses work; in the app, the question protects the person.** So the page is no springboard to other websites. What is left is a computer on the same Wi-Fi or tailnet.
 - **The name is only what the link says.** The page shows it in quotes, as plain text, at most 60 characters, without control or direction marks, always with the address. Only the person can know whose computer it is, by looking at the screen the code is on. Hence the sentence above the buttons.
-- **The app** asks before it pairs. A separate change to that question comes first; this design waits for it.
+- **The app** asks before it pairs. For a link from outside, its question shows every address and marks the public ones, and a link with a new security key does not replace a computer the app already knows (#1298). **Still to do:** in demo mode the app ignores a pairing link; it should say why nothing happens.
 
 ### No internet, or the site is down
 
@@ -113,7 +113,7 @@ The camera shows the browser's error page. So the words beside the code say befo
 | Tests | 190 |
 | User docs, privacy page, contract, 0008 | 60 |
 
-**Order:** the change to the app's question; then the page, by a manual site deploy; then the computer. A release deploys the site only after itself, which would be too late for the page.
+**Order:** the page first, by a manual site deploy; then the computer. A release deploys the site only after itself, which would be too late for the page.
 
 **Later, only if the extra tap annoys app owners:** a Universal Link, so that the camera opens the app without the page.
 
@@ -125,7 +125,7 @@ The camera shows the browser's error page. So the words beside the code say befo
 | **A second code for TestFlight beside the first** | about 40 lines and no new trust, but two codes, which the owner does not want |
 | **A page that never gets the secret,** and a short code typed on the computer's page | the owner does not want digit codes |
 
-**Recommendation:** build it, after the account work and the change to the app's question.
+**Recommendation:** build it, after the account work.
 
 ## 7. Test plan
 
