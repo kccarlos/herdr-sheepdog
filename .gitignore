@@ -64,11 +64,6 @@ go.work.sum
 # given (cmd/sheepdog/bench.go). Raw run data stays out of the tree.
 bench-results/
 
-# the launch film's master and poster (scripts/readme-media/launch/make.sh)
-/assets/readme/launch.mp4
-/assets/readme/launch-vertical.mp4
-/assets/readme/launch-poster.png
-
 # website build output (scripts/site/build.py)
 /_site/
 __pycache__/

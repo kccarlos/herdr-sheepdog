@@ -16,8 +16,8 @@ final class UpdateNoticeUITests: UITestCase {
         element.tap()
     }
 
-    /// `-sheepdogDemoUpdate`: the offline demo shows the notice, for the
-    /// launch video's shot 10b without an older daemon. On the same launch,
+    /// `-sheepdogDemoUpdate`: the offline demo shows the notice, so it can
+    /// be filmed without an older daemon. On the same launch,
     /// the capsule's menu: the silent demo starts its voice session by itself,
     /// and End swaps the session's controls. Which controls and what is in ⋯
     /// are the unit tests' (VoiceMenuControlsTests, BarMenuButtonTests).

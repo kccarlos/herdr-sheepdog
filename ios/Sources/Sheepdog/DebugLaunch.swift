@@ -104,15 +104,14 @@ enum DebugLaunch {
     /// of `NWPathMonitor`), for the "No network" screens and their test.
     static var noNetwork: Bool { arguments.contains("-sheepdogNoNetwork") }
     /// `-sheepdogDemoUpdate`: the demo's daemon reports a newer release,
-    /// so the update notice can be filmed without an older daemon
-    /// (dev/launch-video.md, shot 10b).
+    /// so the update notice can be filmed without an older daemon.
     static var demoUpdate: UpdateInfo? { demoUpdate(arguments: arguments) }
     static func demoUpdate(arguments: [String]) -> UpdateInfo? {
         guard arguments.contains("-sheepdogDemoUpdate") else { return nil }
         return UpdateInfo(current: "v0.1.16", latest: "v0.1.17", available: true, how: "brew upgrade sheepdog", autoRestart: true)
     }
     /// `-sheepdogDemoRecording`: a prompt sent to a demo agent is answered
-    /// as a daemon answers it, for the launch video's shot 8.
+    /// as a daemon answers it, for a recording.
     static var demoRecording: Bool { arguments.contains("-sheepdogDemoRecording") }
     /// `-sheepdogSplashHold`: keep the splash up, for its screenshot.
     static var splashHold: Bool { arguments.contains("-sheepdogSplashHold") }
