@@ -31,7 +31,10 @@
 
 **Sheepdog is a Herdr plugin. Herdr runs your coding agents. Sheepdog tells you which one needs you and what finished. You set goals and answer by speaking or with a tap, from your iPhone, your Mac or a browser.**
 
-https://github.com/user-attachments/assets/4d0834e2-9d1a-453b-a88b-ff4b75428a5a
+<p align="center">
+  <a href="https://sheepdog.top/static/media/swarm-1280.mp4"><img src="site/static/media/swarm-poster.webp" alt="Watch the film: from an idea told to an AI assistant to a finished game" width="720"></a>
+</p>
+<p align="center"><a href="https://sheepdog.top/static/media/swarm-1280.mp4"><b>▶ Watch the film</b></a> (1:47, with sound)<br><sub>The whale game is an imagined example.</sub></p>
 
 <p align="center">
   <img src="assets/readme/app/conversation.png" alt="The iPhone app's conversation: the voice tells you what each agent did and suggests what to ask next" width="190">
