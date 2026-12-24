@@ -177,7 +177,7 @@ func (s Spec) systemdUnit() []byte {
 		words = append(words, systemdQuote(a))
 	}
 	return []byte(`[Unit]
-Description=sheepdog: manage coding agents by voice
+Description=sheepdog: manage your Herdr agent swarm by voice
 After=network-online.target
 
 [Service]
