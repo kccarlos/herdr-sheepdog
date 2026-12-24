@@ -38,7 +38,7 @@ function agentCard(t, m) {
   const notes = [a?.ended && ENDED[a.ended]?.(a.name), m.note].filter(Boolean).map((words) => problem(t, words));
   if (a?.ended === "quit") notes.push(h_flex().child(button(t, "missing-show", "Show it", m.onShow)));
   if (m.choice) {
-    return card(t, "missing-agent", "Set up with an agent", `${m.choice.name} installs it and walks you through setup in a new space, in a new empty folder (~/new-project, or the next free name). You need no AI key to start. If you want a voice, you type the key yourself; it never sees it.`,
+    return card(t, "missing-agent", "Set up with an agent", `${m.choice.name} installs it and walks you through setup in a new space, in a new empty folder (~/new-project, or the next free name). If you want a voice, you type the key yourself; it never sees it.`,
       ...notes,
       h_flex().gap(8).items_center().flex_wrap()
         .child(button(t, "missing-setup", "Set up with an agent", m.onSetUp, true))
@@ -65,9 +65,9 @@ export function missingView(t, m) {
   const busy = Boolean(m.record && !m.record.ended);
   return v_flex().id("sheepdog-missing").flex_1().min_h(0).w_full().p(14).gap(12).overflow_y_scroll()
     .child(div().text_size(17).font_semibold().text_color(t.foreground).child(m.missing ? "Sheepdog isn't installed on this computer" : "Setting up Sheepdog"))
-    .child(div().text_size(12.5).text_color(t.muted).child("Manage your Herdr agent swarm by voice. Sheepdog tells you which agent needs you, and you answer here or on your phone."))
+    .child(div().text_size(12.5).text_color(t.muted).child("Manage your Herdr agent swarm by voice. Sheepdog tells you which agent needs you, and you answer here or on your phone. No AI key is needed to start."))
     .child(agentCard(t, m))
-    .when(!busy, (el) => el.child(card(t, "missing-myself", "Install it myself", "Runs the installer in a new space. It then offers to run setup, which ends here in the panel. You need no AI key.", h_flex().child(button(t, "missing-install", "Install Sheepdog", m.onInstall)))))
+    .when(!busy, (el) => el.child(card(t, "missing-myself", "Install it myself", "Runs the installer in a new space. It then offers to run setup, which ends here in the panel.", h_flex().child(button(t, "missing-install", "Install Sheepdog", m.onInstall)))))
     .child(card(t, "missing-installed", "Already installed?", "The panel looks for sheepdog on this computer every 3 seconds, in the usual places.",
       h_flex().gap(8).child(button(t, "start-sheepdog", "Start Sheepdog", m.onStart)).child(button(t, "run-setup", "Run setup", m.onSetup)),
       ...(m.downNote ? [problem(t, m.downNote)] : [])));
