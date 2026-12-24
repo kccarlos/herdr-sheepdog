@@ -83,7 +83,7 @@
  "wa_settings": "Settings",
  "wa_settings_alt": "Settings in a phone’s browser: the voice, the orchestrator’s model and how much Sheepdog says by itself.",
  "wa_more": "Everything it does",
- "l_title": "Lost?",
+ "l_title": "Support",
  "l_see": "What do you see?",
  "l_else": "Something else? Run this where Sheepdog runs. It names the problem and the fix:",
  "cmd_doctor": "sheepdog doctor",

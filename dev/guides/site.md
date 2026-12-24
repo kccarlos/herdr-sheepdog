@@ -12,9 +12,9 @@ there.
   fonts, images) and `site/lang/<lang>/*.json` (every string; `en` is served at the root).
 - The pages: the front page (`home.html`), one page per machine at
   `/start/<machine>/` (all from `start.html`; `MACHINES` in `build.py`
-  names them), `/factory/`, `/lost/`, the docs and the changelog.
+  names them), `/factory/`, `/support/`, the docs and the changelog.
   `strip.html` is the Lost strip under every page but the front page and
-  `/lost/`, which show the four doors themselves.
+  `/support/`, which show the four doors themselves.
 - The front page says why first and ends in the doors. Its motion (the phone
   clip, the agent list, the picture with Sheepdog plugged in, the diagrams, the
   task graph) is started by `app.js`, never in the HTML: without the script, or for people who ask for less
@@ -33,7 +33,7 @@ there.
   A string `s_h1.server` replaces `s_h1` on that page only. A string whose
   key starts with `cmd_` is a command box. Commands live only in the
   strings, where `TestDocCommandsExist` checks them against `--help`.
-- The web app is in `talk-web.webp` (also on the front page and `/lost/`), in
+- The web app is in `talk-web.webp` (also on the front page and `/support/`), in
   `wa-now.webp`, `wa-factory.webp` and `wa-settings.webp` (Linux and server
   pages) and in one string (`s3_say`); the setup page is in `key-web.webp` and
   `s2_web`. Replace them when those pages change: shots of a private daemon with
