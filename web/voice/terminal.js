@@ -162,6 +162,7 @@ export function createLive({ box, core, changed, leave, covered = () => 0, load 
     else if (x < box.scrollLeft || right > box.scrollLeft) box.scrollLeft = right;
     if (y < box.scrollTop) box.scrollTop = y;
     else if (low > box.scrollTop) box.scrollTop = low;
+    box.scrollTop = Math.min(box.scrollTop, Math.max(0, term.rows * h + EDGE - box.clientHeight)); // a terminal that got shorter: nothing empty below it
   }
 
   // The finger, the wheel and the click.

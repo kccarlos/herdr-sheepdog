@@ -145,6 +145,20 @@ test('a terminal opened under a card has the rows it will have without it', asyn
   assert.equal(s.said[1].rows, 41);
 });
 
+test('a terminal that got shorter is not left scrolled past its end', async (t) => {
+  const { live, sockets: [s], size, box, term } = await page(t, { hc: false });
+  s.open();
+  term().buffer.active.cursorY = 23;
+  window.innerHeight = 800;
+  size(644, 324);
+  assert.equal(box.scrollTop, 64, 'the program still has 24 rows: the last one in sight');
+  term().resize(80, 20);
+  term().buffer.active.cursorY = 19;
+  size(644, 324);
+  assert.equal(box.scrollTop, 0, 'now all of it fits');
+  live.show('');
+});
+
 test('a scroll bar that comes and goes does not change the size', async (t) => {
   const { sockets: [s], size, box } = await page(t, { hc: false });
   s.open();
