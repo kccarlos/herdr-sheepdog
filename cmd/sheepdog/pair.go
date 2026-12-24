@@ -127,10 +127,6 @@ func runPairWith(ctx context.Context, args []string, in *prompter, stdout, stder
 			return 1
 		}
 	}
-	if p.Link != "" && len(p.Via) == 0 && *via != "" { // a daemon from before ?via=
-		fprintln(stderr, "The running sheepdog is older and cannot choose the address: run sheepdog restart, then try again.")
-		*via = ""
-	}
 	// A script, a pipe or the plugin's small window (--compact) is not asked.
 	person := len(p.Via) > 0 && p.Link != "" && *via == "" && !*compact && in.tty != nil && stdoutIsTerminal(stdout)
 	if person && len(p.Via) > 1 {
@@ -193,7 +189,7 @@ func pairThisComputer(ctx context.Context, base, dataDir string, stdout, stderr 
 	}
 	// The code goes through the data folder: another one's daemon never sees it.
 	if info, ok := daemon.Running(dataDir); !ok || info.URL != "" && info.URL != base {
-		fprintf(stderr, "sheepdog pair: the sheepdog running at %s does not use the data folder %s, so a link would not work. It was started with another --data-dir or --config, or by another user. Run sheepdog pair as that user, with the same --config, and with SHEEPDOG_DATA_DIR set to its --data-dir if it has one.\n", base, dataDir)
+		fprintf(stderr, "sheepdog pair: the sheepdog running at %s does not use the data folder %s, so a link would not work. It was %s. Run sheepdog pair as that user, with the same --config, and with SHEEPDOG_DATA_DIR set to its --data-dir if it has one.\n", base, dataDir, startedElsewhere)
 		return 1
 	}
 	var hello struct {
@@ -259,15 +255,13 @@ func printPair(w io.Writer, code, expires string, p pairResponse, tty bool) {
 		fprintln(w, "Does not scan? Try --invert (for a light background).")
 		fprintln(w, "")
 	}
-	if p.Opens != "" {
-		where := "" // an address of web.advertise: only its owner knows
-		if p.Trusted || p.Opens == pair.Front(p.Addresses, pair.KindTailscale) {
-			where = ", at home and away: the phone needs the Tailscale app, switched on"
-		} else if slices.ContainsFunc(p.Addresses, func(a pair.Address) bool { return a.Kind == pair.KindLAN && pair.HostPort(a.URL) == p.Opens }) {
-			where = ", only while the phone is on this Wi-Fi"
-		}
-		fprintf(w, "The browser opens %s%s.\n", p.Opens, where)
+	where := "" // an address of web.advertise: only its owner knows
+	if p.Trusted || p.Opens == pair.Front(p.Addresses, pair.KindTailscale) {
+		where = ", at home and away: the phone needs the Tailscale app, switched on"
+	} else if slices.ContainsFunc(p.Addresses, func(a pair.Address) bool { return a.Kind == pair.KindLAN && pair.HostPort(a.URL) == p.Opens }) {
+		where = ", only while the phone is on this Wi-Fi"
 	}
+	fprintf(w, "The browser opens %s%s.\n", p.Opens, where)
 	fprintln(w, "The app keeps the first of these that answers:")
 	for _, a := range p.Addresses {
 		fprintf(w, "  %-10s %s\n", a.Kind, pair.HostPort(a.URL))
@@ -417,7 +411,7 @@ func printPairCompact(w io.Writer, code string, p pairResponse, expires string) 
 	fprintln(w, "Have the Sheepdog app? Scan it there. If not, use the phone's camera:")
 	_, _ = io.WriteString(w, code)
 	explain := pair.Explain(p.Addresses)
-	if p.Opens != "" && p.Opens == pair.Front(p.Addresses, pair.KindLAN) && pair.Front(p.Addresses, pair.KindTailscale) != "" {
+	if p.Opens == pair.Front(p.Addresses, pair.KindLAN) && pair.Front(p.Addresses, pair.KindTailscale) != "" {
 		explain = "The browser uses this Wi-Fi. Away from home too: run sheepdog pair --browser tailscale; the phone needs the Tailscale app, switched on."
 	}
 	fprintln(w, wrapText(explain, 68))

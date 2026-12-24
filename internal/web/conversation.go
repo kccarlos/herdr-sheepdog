@@ -48,7 +48,7 @@ type ConversationItem struct {
 	// New-conversation divider), "closed" (the voice session closed),
 	// "context_lost" (the voice dropped its resumption handle), "resumed"
 	// (reconnected, conversation continues) or "fresh" (reconnected
-	// without the earlier context). Absent from daemons that predate it.
+	// without the earlier context).
 	Subkind string `json:"subkind,omitempty"`
 	// Reason is why: for a "closed" or "context_lost" notice the event's
 	// own reason (shutdown, session_refresh, ...); for an approval that

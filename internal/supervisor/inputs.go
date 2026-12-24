@@ -497,7 +497,7 @@ func (s *Supervisor) unreadYes(p state.PendingAction, in *shepherdInput, keys []
 	if !p.Unread || in.kind == InputTap || !approves(p, keys) {
 		return ""
 	}
-	if n := optionNumber(normalizeAnswer(in.text)); n > 0 {
+	if n := optionNumber(normalizeAnswer(in.text), s.aliasOf(p.PaneID)); n > 0 {
 		if i := p.At(n); i >= 0 && slices.Equal(p.Options[i].Keys, keys) {
 			return ""
 		}
@@ -699,7 +699,7 @@ func (s *Supervisor) AnswerTapDevice(ctx context.Context, id string, option int,
 // PendingOption is one choice of a pending question as the pages and a
 // tap see it: Index is 1-based (what POST /api/pending/answer takes),
 // Default marks the option the cursor is on. Description, Recommended and
-// Title are additive (older clients show Label alone): the text under the
+// Title are the text under the
 // label, the agent's recommendation, and the label without its marker
 // (only with Recommended).
 type PendingOption struct {
