@@ -29,7 +29,7 @@
 
 ### Brainstorm with your AI personal assistant. Your swarm builds it.
 
-**Sheepdog tells you, out loud, which coding agents need you and what they finished. Answer by voice or with a tap, from your iPhone, your Mac or a browser.**
+**Sheepdog is a Herdr plugin. Herdr runs your coding agents. Sheepdog tells you which one needs you and what finished, and you answer by speaking or with a tap, from your iPhone, your Mac or a browser.**
 
 https://github.com/user-attachments/assets/4d0834e2-9d1a-453b-a88b-ff4b75428a5a
 
