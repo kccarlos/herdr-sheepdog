@@ -76,7 +76,7 @@ func TestClaimsFollowWhatTheTurnDid(t *testing.T) {
 		{"nothing done", nil, "I told docs.", []string{"docs"}, deny, nil},
 		{"partly done", []*genai.FunctionCall{send("auth")}, "I told both.", []string{"auth", "web"}, "I told both. Only auth is confirmed just now.", nil},
 		{"unknown name", []*genai.FunctionCall{send("auth")}, "I told both.", []string{"auth", "ghost"}, "I told both. Only auth is confirmed just now.", nil},
-		{"in Chinese", []*genai.FunctionCall{send("auth")}, "都通知了。", []string{"auth", "web"}, "都通知了。 刚才只确认了auth。",
+		{"in Chinese", []*genai.FunctionCall{send("auth")}, "都通知了。", []string{"auth", "web"}, "都通知了。 刚才只有 auth 得到确认。",
 			func(_ *harness, r *Request) {
 				r.Facts = func() EventFacts { return EventFacts{Language: LanguageChinese} }
 			}},
@@ -92,6 +92,7 @@ func TestClaimsFollowWhatTheTurnDid(t *testing.T) {
 			func(h *harness, _ *Request) { h.brain.SetHost(unsureHost{h.host}) }},
 		{"one confirmed, one not", []*genai.FunctionCall{send("auth"), send("docs")}, "I told both.", []string{"auth", "docs"}, "I told both. Only auth is confirmed just now.",
 			func(h *harness, _ *Request) { h.brain.SetHost(unsureHost{h.host}) }},
+		{"two confirmed", []*genai.FunctionCall{send("auth"), send("docs")}, "I told all three.", []string{"auth", "docs", "web"}, "I told all three. Only auth and docs are confirmed just now.", nil},
 		{"spoken names", []*genai.FunctionCall{send("auth")}, "I told both.", []string{"auth", "web"}, "I told both. Only Auth Codex is confirmed just now.",
 			func(h *harness, _ *Request) {
 				h.host.SetAgent(AgentInfo{PaneID: "w5:p1", Alias: "auth", Spoken: "Auth Codex", Kind: "codex", State: "idle"})
@@ -123,6 +124,57 @@ func TestClaimsFollowWhatTheTurnDid(t *testing.T) {
 				t.Errorf("heard %q, want %q", rep.Spoken, tc.want)
 			}
 		})
+	}
+}
+
+// closingHost forgets a closed agent, as the daemon does.
+type closingHost struct {
+	*braintest.Host
+	closed bool
+}
+
+func (h *closingHost) CloseAgent(ctx context.Context, req CloseRequest) (string, error) {
+	h.closed = true
+	return h.Host.CloseAgent(ctx, req)
+}
+
+func (h *closingHost) Resolve(name string) (AgentInfo, bool) {
+	if h.closed && name == "docs-claude" {
+		name = "docs-claude-2" // the only alias left that starts so
+	}
+	return h.Host.Resolve(name)
+}
+
+// Once docs-claude is closed its name resolves to docs-claude-2, which is
+// another agent: it lends neither its spoken name nor its lack of a send.
+func TestClaimAboutAClosedAgentIsNotAboutItsNamesake(t *testing.T) {
+	m := braintest.NewModel(
+		braintest.Step{Calls: []*genai.FunctionCall{braintest.FC(ToolInterrupt, map[string]any{"agent": "docs-claude", "close": true})}},
+		braintest.Step{Text: claimReply("I closed docs-claude.", "docs-claude")},
+		braintest.Step{Text: claimReply("I closed docs-claude.", "docs-claude")},
+		braintest.Step{Calls: []*genai.FunctionCall{braintest.FC(ToolInterrupt, map[string]any{"agent": "docs-claude", "close": true})}},
+		braintest.Step{Text: claimReply("I closed both.", "docs-claude", "auth")},
+	)
+	h := newHarness(t, m, nil)
+	h.host.SetAgent(AgentInfo{PaneID: "w8:p1", Alias: "docs-claude", Spoken: "Docs Claude", Kind: "claude", State: "idle"})
+	h.host.SetAgent(AgentInfo{PaneID: "w9:p1", Alias: "docs-claude-2", Spoken: "Second Docs Claude", Kind: "claude", State: "idle"})
+	host := &closingHost{Host: h.host}
+	h.brain.SetHost(host)
+	for i, want := range []string{
+		"I closed docs-claude.",
+		"I closed docs-claude. Nothing was sent just now.",
+		"I closed both. Only docs-claude is confirmed just now.",
+	} {
+		if i == 2 {
+			host.closed = false // a new agent took the name
+		}
+		rep, err := h.ask("close docs-claude", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if rep.Spoken != want {
+			t.Errorf("turn %d: heard %q, want %q", i+1, rep.Spoken, want)
+		}
 	}
 }
 

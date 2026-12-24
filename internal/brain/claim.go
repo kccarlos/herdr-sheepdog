@@ -34,8 +34,11 @@ func (b *Brain) noteSend(t *turn, tool string, out toolOutcome, confirmed bool) 
 	t.touched = true
 	b.tried.Store(out.agent, true)
 	if out.acted != "" && confirmed && !slices.Contains(t.sentTo, out.agent) {
-		row, _ := b.host.Resolve(out.agent) // gone after a close
-		t.sentTo, t.sentAs = append(t.sentTo, out.agent), append(t.sentAs, cmp.Or(row.Spoken, out.agent))
+		said := out.agent
+		if row, _ := b.host.Resolve(said); row.Alias == said { // else closed, and this is docs-2 for docs
+			said = cmp.Or(row.Spoken, said)
+		}
+		t.sentTo, t.sentAs = append(t.sentTo, out.agent), append(t.sentAs, said)
 	}
 }
 
@@ -51,11 +54,12 @@ func (b *Brain) checkClaim(t *turn, reply *Reply) bool {
 	stands := len(t.acted) > 0
 	for _, name := range reply.SaysActedOn {
 		said := name
-		if row, ok := b.host.Resolve(name); ok {
+		_, before := b.tried.Load(name)
+		if row, ok := b.host.Resolve(name); ok && (!before || row.Alias == name) {
 			name, said = row.Alias, cmp.Or(row.Spoken, row.Alias)
+			_, before = b.tried.Load(name)
 		}
 		if !slices.Contains(t.sentTo, name) {
-			_, before := b.tried.Load(name)
 			missed, stands = append(missed, said), stands || before
 		}
 	}
@@ -70,7 +74,11 @@ func (b *Brain) checkClaim(t *turn, reply *Reply) bool {
 		zh = "刚才没有发给" + strings.Join(missed, "、") + "。需要的话请再说一遍。"
 		reply.Spoken, reply.Detail, reply.NeedsUser, reply.AnswersEarlier = "", "", true, nil
 	case len(t.sentAs) > 0:
-		fact, zh = "Only "+strings.Join(t.sentAs, ", ")+" is confirmed just now.", "刚才只确认了"+strings.Join(t.sentAs, "、")+"。"
+		last := len(t.sentAs) - 1
+		fact, zh = "Only "+t.sentAs[last]+" is confirmed just now.", "刚才只有 "+strings.Join(t.sentAs, "、")+" 得到确认。"
+		if last > 0 {
+			fact = "Only " + strings.Join(t.sentAs[:last], ", ") + " and " + t.sentAs[last] + " are confirmed just now."
+		}
 	case t.touched:
 		fact, zh = "Nothing new is confirmed as sent just now.", "刚才没有确认发出新的内容。"
 	}
