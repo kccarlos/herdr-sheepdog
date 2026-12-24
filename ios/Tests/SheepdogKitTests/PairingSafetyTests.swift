@@ -1,6 +1,5 @@
 #if os(iOS)
 import Foundation
-import OSLog
 import SwiftUI
 import UIKit
 import XCTest
@@ -367,16 +366,11 @@ final class PairingSafetyTests: XCTestCase {
         }
     }
 
-    /// A link the app cannot read (here a pairing code cut short) leaves a
-    /// line in the log, but nothing of the link itself.
-    func testALinkTheAppCannotReadIsNotWrittenToTheLog() throws {
-        let marker = "cut-\(UUID().uuidString)"
-        let store = try OSLogStore(scope: .currentProcessIdentifier)
-        let start = store.position(date: Date())
-        makeModel().open(url: try XCTUnwrap(URL(string: "sheepdog://pair#pair=1&d=d1&e=\(marker)")))
-        let lines = try store.getEntries(at: start, matching: NSPredicate(format: "category == 'session'")).map(\.composedMessage)
-        XCTAssertTrue(lines.contains { $0.hasPrefix("ignored") && $0.contains("link") }, "the log is readable here: \(lines.count) lines")
-        XCTAssertFalse(lines.contains { $0.contains(marker) }, "the link is in the log")
+    /// The log says that a link could not be read, and nothing of the link:
+    /// it may be a pairing code cut short.
+    func testTheLogSaysNothingOfALinkTheAppCannotRead() throws {
+        let line = SessionViewModel.unreadableLinkLine(try XCTUnwrap(URL(string: "sheepdog://pair#pair=1&d=d1&e=one-time")))
+        XCTAssertEqual(line, "ignored a link the app cannot read")
     }
 
     // MARK: - Finding 11: Post-enroll ticket warm-up failure does not fail pairing

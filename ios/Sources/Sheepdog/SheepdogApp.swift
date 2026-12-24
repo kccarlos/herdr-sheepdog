@@ -119,7 +119,7 @@ struct SheepdogApp: App {
         case "denied": return .denied
         case "noCamera": return .noCamera
         case "scanning": return .scanning
-        case "confirm": return .confirm(PairingCode(daemonID: "d", name: "Studio Mac", pin: "p", code: "c", addresses: ["192.168.1.20:7777", "203.0.113.9:7777"]))
+        case "confirm": return .confirm(PairingCode(daemonID: "fixture-1", name: "Studio Mac", pin: "p", code: "c", addresses: ["192.168.1.20:7777", "203.0.113.9:7777"]))
         case "working": return .working("Studio Mac")
         case "paired": return .paired("Studio Mac")
         case "pairedMachineID": return .paired("M944QD4VY")

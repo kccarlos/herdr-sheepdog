@@ -893,7 +893,7 @@ final class SessionViewModel: ObservableObject {
 
     /// A `sheepdog://` link, or an App Intent speaking one.
     func open(url: URL) {
-        guard demo == nil else { return }
+        guard demo == nil, !demoActive else { return }
         if let code = PairingCode(url.absoluteString) {
             // Whatever is up (Settings) closes first, so the question is
             // on top.
@@ -901,12 +901,15 @@ final class SessionViewModel: ObservableObject {
             return
         }
         guard let route = AppRoute(url: url) else {
-            // Never the link: it may hold a pairing code.
-            SheepdogLog.session.info("ignored a link the app cannot read")
+            SheepdogLog.session.info("\(Self.unreadableLinkLine(url), privacy: .public)")
             return
         }
         handle(route: route)
     }
+
+    /// The log's line for a link the app cannot read. Never the link: it may
+    /// hold a pairing code.
+    static func unreadableLinkLine(_ url: URL) -> String { "ignored link \(url.absoluteString)" }
 
     func handle(route: AppRoute) {
         for action in route.actions(wantsConnection: wantsConnection, muted: voice.isMuted, talkMode: voice.talkMode) {

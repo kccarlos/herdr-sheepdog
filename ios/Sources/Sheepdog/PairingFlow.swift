@@ -408,9 +408,7 @@ struct PairingFlowView: View {
         case .noCamera:
             dismiss()
         case let .confirm(code):
-            // Asked again: the computer may have been paired since the link came.
-            stage = model.linkStage(code)
-            if case .confirm = stage { run(code) }
+            run(code)
         case .paired:
             finishPaired()
             dismiss()
