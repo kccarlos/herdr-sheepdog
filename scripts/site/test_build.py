@@ -147,7 +147,7 @@ class PagesTest(unittest.TestCase):
         for start in ("t0", "g-1", "play", "pm-wait"):  # the states before the motion hide words; only the script sets them
             self.assertNotRegex(home, r'class="([^"]* )?%s[ "]' % start)
         self.assertRegex(home, r'<label class="pm-pz" hidden>')
-        self.assertRegex(home, r'<a [^>]*href="[^"]+launch-1280\.mp4" data-film>')  # a plain link without the script
+        self.assertRegex(home, r'<a [^>]*href="[^"]+swarm-1280\.mp4" data-film>')  # a plain link without the script
         for html in self.start.values():
             self.assertRegex(html, r'<button [^>]*data-copy="c-install"[^>]* hidden>')  # the script shows what needs it
             self.assertRegex(html, r"<p [^>]*data-send hidden>")
