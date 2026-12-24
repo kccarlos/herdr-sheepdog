@@ -58,10 +58,10 @@ final class StubDaemon {
     private var answers: [String] = []
     /// Terminal screen snapshots by pane id (`GET /api/agents/<pane>/screen`).
     var screens: [String: String] = [:]
-    /// Dynamic overrides for `/api/state` fields (when set).
     /// The `brain` member of `/api/state`: a text model that answers a typed line. Nil: nothing answers,
     /// and the app shows no keyboard button. Set it before `start()`.
     var brain: String?
+    /// Dynamic overrides for `/api/state` fields (when set).
     var factoryState: String? {
         get { lock.withLock { _factoryState } }
         set { lock.withLock { _factoryState = newValue } }
