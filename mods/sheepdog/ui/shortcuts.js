@@ -50,7 +50,7 @@ function section(t, title, rows, note = null) {
     .when(Boolean(note), (el) => el.child(div().text_size(11).text_color(t.dim).child(note)));
 }
 
-export function shortcutsSheet(t, { platform, onClose }) {
+export function shortcutsSheet(t, { platform, typing = true, onClose }) {
   const focusChord = platform === "macos" ? "⌘⇧S" : "Ctrl+Shift+S";
   return v_flex()
     .flex_1()
@@ -97,20 +97,20 @@ export function shortcutsSheet(t, { platform, onClose }) {
             )
             .child(
               section(t, "When the panel has focus", [
-                shortcutRow(t, "Enter", "Write a message in the composer"),
-                shortcutRow(t, "1–9", "Pick an open question option or suggested reply"),
+                ...(typing ? [shortcutRow(t, "Enter", "Write a message in the composer")] : []),
+                shortcutRow(t, "1–9", typing ? "Pick an open question option or suggested reply" : "Pick an open question option"),
                 shortcutRow(t, "a", "Open a compact question's Answer bar"),
                 shortcutRow(t, "?", "Show or hide keyboard shortcuts"),
                 shortcutRow(t, "Esc", "Close open sheet/window, or return to your pane"),
               ]),
             )
-            .child(
+            .when(typing, (el) => el.child(
               section(t, "In the message composer", [
                 shortcutRow(t, "Enter", "Send message (or queue while a turn runs)"),
                 shortcutRow(t, "Shift+Enter", "New line"),
                 shortcutRow(t, "Esc", "Return focus to the panel"),
               ]),
-            ),
+            )),
         ),
     );
 }
