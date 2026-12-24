@@ -3,8 +3,6 @@
 How every image and video under `assets/readme/` is made. Split out of
 [development.md](development.md) on 2026-12-17. The film on the website and in
 the README, `site/static/media/swarm-1280.mp4`, is made outside this repo.
-`install.gif` has its own page,
-[scripts/readme-media/launch/README.md](../../scripts/readme-media/launch/README.md).
 
 Nothing in `assets/readme/` is edited by hand; each file has a script, run locally (never in CI):
 
