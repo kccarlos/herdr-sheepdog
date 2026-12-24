@@ -307,6 +307,15 @@ func TestParsePrompt(t *testing.T) {
 			def:      0, yes: "1", no: "3",
 			summary: "Claude asks to use Web Search.",
 		},
+		{
+			fixture:  "claude-2.1.354-mcp-about-argument.screen.txt",
+			alias:    "Claude",
+			question: "Do you want to proceed?",
+			command:  "shop — Add Item\nname:\nhi\nAbout the price\nx\ncount: 3",
+			options:  []wantOption{{"Yes", "1"}, {"Yes, and don't ask again for shop — Add Item commands in /Users/dev/code/shop", "2"}, {"No", "3"}},
+			def:      0, yes: "1", no: "3",
+			summary: "Claude asks to use shop — Add Item.",
+		},
 	}
 	for _, c := range cases {
 		t.Run(c.fixture, func(t *testing.T) {

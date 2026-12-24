@@ -1110,7 +1110,14 @@ func claudeCall(lines []string) (call, tool string) {
 		}
 		top--
 	}
-	body := strings.Split(joinBlock(lines[max(top, 0):], "\n"), "\n")
+	end := len(lines) // the last line, below, is the question
+	for i := end - 1; i > top; i-- {
+		// Claude Code's own heading; an argument's line has the gutter.
+		if strings.HasPrefix(strings.TrimSpace(lines[i]), "About the ") {
+			end = i + 1
+		}
+	}
+	body := strings.Split(joinBlock(lines[max(top, 0):end], "\n"), "\n")
 	if top < 0 || len(body) < 3 || !slices.Contains([]string{"tool use", "read file", "search"}, strings.ToLower(body[1])) {
 		return "", ""
 	}
@@ -1119,10 +1126,7 @@ func claudeCall(lines []string) (call, tool string) {
 	if isMCP {
 		tool = name
 	}
-	for _, l := range body[2 : len(body)-1] { // the last line is the question
-		if strings.HasPrefix(l, "About the ") {
-			break
-		}
+	for _, l := range body[2 : len(body)-1] { // without the question or the heading
 		if reRule.MatchString(l) {
 			continue
 		}
