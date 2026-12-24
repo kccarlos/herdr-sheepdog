@@ -57,7 +57,10 @@ A browser asks for the microphone only on `http://localhost`,
 The first screen shows what matters now: questions for you on top, then the
 conversation, the agents at work, your [factory projects](factory.md) and what
 is done. On a wide window the conversation is beside it, and on a wider one an
-open agent or project is a third column, with the field under it.
+open agent or project is a third column, with the field under it. An agent's
+**Terminal**, **Changes** and **Files** get most of the width; in a window too
+narrow for that, the conversation makes room until you go back or press
+**Latest**.
 
 - **Answer a question:** press one of its buttons, or say it. Several questions
   wait one behind the other. A [factory](factory.md#when-it-needs-you) question

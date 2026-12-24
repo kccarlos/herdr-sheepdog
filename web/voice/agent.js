@@ -264,8 +264,11 @@ export function createAgent({ state, read, act, note, showError, files, go, leav
     }
   }
 
+  // A terminal opens once its place has stopped moving: each size it is given is one for the program too.
+  const still = () => live.status() || !$('app-main').getAnimations?.().length;
+
   function tick() {
-    live.show(shows() && term() && agent() && state.appState.herdr === 'socket' ? id : '');
+    live.show(shows() && term() && agent() && state.appState.herdr === 'socket' && still() ? id : '');
     if (!isLive() && reading !== id && shows() && term() && agent() && Date.now() - readAt > READ_MS) readScreen();
     $('agent-keys').disabled = !fresh();
     const next = queues[id]?.[0];
