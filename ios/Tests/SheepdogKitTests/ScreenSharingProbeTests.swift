@@ -12,7 +12,8 @@ import XCTest
 /// "RFB 003.889"; another RFB version is another server, and a refusal,
 /// silence or garbage is "not found".
 final class ScreenSharingProbeTests: XCTestCase {
-    private let probe = ScreenSharingProbe(budget: .seconds(2))
+    /// The app's own budget: a server that answers ends the probe long before it.
+    private let probe = ScreenSharingProbe()
 
     func testAppleBannerIsAMacWithScreenSharing() async throws {
         let server = try await FakeRFBServer(greeting: Data("RFB 003.889\n".utf8))
@@ -61,8 +62,8 @@ final class ScreenSharingProbeTests: XCTestCase {
     ///
     /// The transport dials three times, one and two seconds apart, and reports
     /// the third refusal: that ends the probe, not the budget. A budget of
-    /// 0.5 s ended it on a busy runner before the first refusal had arrived,
-    /// which is "unreachable".
+    /// 0.5 s ended it on a busy runner before Network.framework had passed on
+    /// the first refusal, which is "unreachable".
     // slow: the three dials take 3 s
     func testAClosedPortIsNotFound() async throws {
         let server = try await FakeRFBServer(greeting: nil)
