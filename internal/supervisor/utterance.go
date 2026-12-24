@@ -522,7 +522,7 @@ func (s *Supervisor) utteranceTurn(ctx context.Context, u *inflightUtterance) ut
 	if unsaid { // the reply is not spoken (deliverLate), but the answer stands
 		s.push("", line, voice.UrgencyIdle)
 	}
-	if err != nil && line == "" {
+	if err != nil {
 		return utteranceOutcome{err: err}
 	}
 	res := toolResultFrom(rep, prose.EarRunaway)
@@ -533,5 +533,5 @@ func (s *Supervisor) utteranceTurn(ctx context.Context, u *inflightUtterance) ut
 		return utteranceOutcome{acted: rep.Acted}
 	}
 	s.markBriefingDelivered(brief)
-	return utteranceOutcome{res: res, ok: true, acted: rep.Acted || line != "", actedOn: rep.ActedOn, needsUser: rep.NeedsUser, focus: focusFromReply("", res.Spoken, rep)}
+	return utteranceOutcome{res: res, ok: true, acted: rep.Acted, actedOn: rep.ActedOn, needsUser: rep.NeedsUser, focus: focusFromReply("", res.Spoken, rep)}
 }

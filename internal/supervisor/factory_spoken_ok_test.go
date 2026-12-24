@@ -275,14 +275,6 @@ func TestSpokenAnswerLimits(t *testing.T) {
 			r.m.Add(midTurn(func() { r.hear("hmm, one moment") }, keysCall("demo", "1")), braintest.Step{Text: braintest.Reply("Okay.", "")})
 			r.say(words)
 		}},
-		{"the user went on speaking", "okay, and what about the tests? don't start yet", []flow.Ask{gate}, func(t *testing.T, r *spokenRig) {
-			r.readOut(t, "a1")
-			r.m.Add(midTurn(func() {
-				r.sup.OnVoiceEvent(voice.EventTranscript{Dir: voice.DirIn, Text: ", and what about the tests? don't start yet", Final: true})
-			}, keysCall("demo", "1")), braintest.Step{Text: braintest.Reply("Okay.", "")})
-			r.sup.OnVoiceEvent(voice.EventTranscript{Dir: voice.DirIn, Text: "okay"})
-			r.relay("okay")
-		}},
 		{"never read out", unread, []flow.Ask{gate}, say()},
 		{"only mentioned", unread, []flow.Ask{gate}, func(t *testing.T, r *spokenRig) {
 			waitFactoryPush(t, r.harness, factoryAskPrefix+"a1")
@@ -306,14 +298,6 @@ func TestSpokenAnswerLimits(t *testing.T) {
 			r.relay(words)
 		}},
 		{"two open, none named", unnamed, []flow.Ask{spokenAsk("a1", "T1", flow.KindGate), spokenAsk("a2", "T2", flow.KindGate)}, say("a1", "a2")},
-		{"the other one closed just before", `"Start with this plan a1?" has closed and "Start with this plan a2?" is still open`, []flow.Ask{spokenAsk("a1", "T1", flow.KindGate), spokenAsk("a2", "T2", flow.KindGate)}, func(t *testing.T, r *spokenRig) {
-			r.readOut(t, "a2", "a1")
-			r.eng.closeAsk("a1")
-			r.sup.syncFactoryAsks()
-			r.clock.Advance(time.Second)
-			r.script(keysCall("demo", "1"))
-			r.say(words)
-		}},
 		{"the other one closed meanwhile", "has closed", []flow.Ask{gate, spokenAsk("a2", "T2", flow.KindGate)}, func(t *testing.T, r *spokenRig) {
 			r.readOut(t, "a1", "a2")
 			r.hear(words)
@@ -339,6 +323,28 @@ func TestSpokenAnswerLimits(t *testing.T) {
 			r.script(keysCall("demo", "3"))
 			r.say(words)
 		}},
+	}
+	// A fragment that comes in after the turn took the words, also one that ends in them.
+	for _, w := range [][2]string{{"okay", ", and what about the tests? don't start yet"}, {"go ahead", "? no, don't go ahead"}, {"可以", "吗？我觉得不可以"}} {
+		limits = append(limits, limit{"went on speaking after " + w[0], w[0] + w[1], []flow.Ask{gate}, func(t *testing.T, r *spokenRig) {
+			r.readOut(t, "a1")
+			r.m.Add(midTurn(func() {
+				r.sup.OnVoiceEvent(voice.EventTranscript{Dir: voice.DirIn, Text: w[1], Final: true})
+			}, keysCall("demo", "1")), braintest.Step{Text: braintest.Reply("Okay.", "")})
+			r.sup.OnVoiceEvent(voice.EventTranscript{Dir: voice.DirIn, Text: w[0]})
+			r.relay(w[0])
+		}})
+	}
+	// T1 closed just before: only T2's own name says they mean T2.
+	for _, w := range []string{words, "for T1 in the demo factory, go ahead", "tell the demo factory to go ahead"} {
+		limits = append(limits, limit{"the other one closed just before: " + w, `"Start with this plan a1?" has closed and "Start with this plan a2?" is still open`, []flow.Ask{spokenAsk("a1", "T1", flow.KindGate), spokenAsk("a2", "T2", flow.KindGate)}, func(t *testing.T, r *spokenRig) {
+			r.readOut(t, "a2", "a1")
+			r.eng.closeAsk("a1")
+			r.sup.syncFactoryAsks()
+			r.clock.Advance(time.Second)
+			r.script(keysCall("demo", "1"))
+			r.say(w)
+		}})
 	}
 	drop := spokenAsk("a1", "T3", flow.KindGate)
 	drop.AskedBy, drop.Options, drop.Recommend = flow.AskedByN24, []string{flow.N24OptionDrop, flow.N24OptionContinue}, flow.N24OptionDrop

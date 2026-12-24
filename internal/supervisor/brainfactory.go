@@ -163,7 +163,7 @@ func (s *Supervisor) spokenAskLocked(u *inflightUtterance) (p state.PendingActio
 		}
 		said = strings.TrimSpace(said + " " + strings.TrimSpace(in.text))
 	}
-	if !strings.HasSuffix(said, u.text) { // a fragment came in after the turn took the words
+	if said != u.text { // a fragment came in after the turn took the words
 		return p, fmt.Sprintf("the user went on speaking and said %q in all; reply to that and ask again", said)
 	}
 	s.syncToldLocked()
@@ -181,22 +181,23 @@ func (s *Supervisor) spokenAskLocked(u *inflightUtterance) (p state.PendingActio
 		}
 	}
 	// Another told question may be the one they meant: one still open, or one
-	// that closed as they spoke or, not by their answer, since p was read out.
+	// that closed, not by their answer, since p was read out.
 	k, other, closed := keyOf(p), len(asks) > 1, ""
 	e := s.told.told[k]
 	for k2, e2 := range s.told.told {
 		switch {
 		case e2.closedAt.IsZero():
 			other = other || k2 != k
-		case !e2.closedAt.Before(u.start), e != nil && e2.closedAfter > 0 && e2.closedAfter >= e.lastBefore(u.ins[0].began):
+		case e != nil && e2.closedAfter > 0 && e2.closedAfter >= e.lastBefore(u.ins[0].began):
 			closed, _, _ = strings.Cut(k2.sig, "\x00")
 		}
 	}
+	task := nameTokens(p.Factory.Task)
 	switch {
 	case other && (tie || best == 0):
 		return p, "more than one question is open, so the user must name the project or task they answer"
-	case closed != "" && best == 0:
-		return p, fmt.Sprintf("%q has closed and %q is still open; tell the user both, and that they must name the project or task they answer", closed, p.Question)
+	case closed != "" && (len(task) == 0 || !containsWords(words, task)): // the project's name fits both
+		return p, fmt.Sprintf("%q has closed and %q is still open; tell the user both, and that they must name the open one's task or say the words of its option", closed, p.Question)
 	case p.Factory.Kind != flow.KindGate || p.Factory.AskedBy == flow.AskedByN24: // drop or go on: "go ahead" can mean either
 		var says []string
 		for i, o := range p.Options {
