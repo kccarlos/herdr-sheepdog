@@ -55,6 +55,41 @@ func TestUserNewAgentIsTheUsersTap(t *testing.T) {
 	}
 }
 
+// The refusal is the same for a tap, but its words are the person's, and what
+// they say to do works.
+func TestAFolderOutsideTheProjectsSaysHowToUseIt(t *testing.T) {
+	w := newSpawnWorld(t)
+	w.sup.cfg.OpenFolder = "herdr workspace create --cwd"
+	home, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", home)
+	dir := filepath.Join(home, "it's mine")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	start := func() error {
+		_, err := w.sup.UserNewAgent(ctx, NewAgentRequest{Kind: "claude", Dir: "~/it's mine"})
+		return err
+	}
+	_, _, space := w.sup.NewSpace(ctx, "~/it's mine", "", "")
+	for what, err := range map[string]error{"agent": start(), "space": space} {
+		if !errors.Is(err, brain.ErrNotPermitted) {
+			t.Fatalf("%s: err = %v, want the rule to hold", what, err)
+		}
+		if msg := err.Error(); !strings.HasSuffix(msg, `: herdr workspace create --cwd '`+home+`/it'\''s mine'`) || strings.Contains(msg, "supervisor.") {
+			t.Errorf("%s: %s", what, msg)
+		}
+	}
+	// What the command does: the folder is open in herdr.
+	w.srv.SetPane(herdr.PaneInfo{PaneID: "w9:p1", WorkspaceID: "w9", Cwd: dir})
+	if err := start(); err != nil {
+		t.Errorf("after the command: %v", err)
+	}
+}
+
 func TestUserNewAgentInAFreshWorktree(t *testing.T) {
 	oldGit(t)
 	w := newSpawnWorld(t)

@@ -278,7 +278,7 @@ If they chose the iPhone, when they are ready:
    own terminal, `sheepdog pair`: while phone access is off they choose a phone
    (2; Enter is this computer's browser), then it asks whether to turn phone
    access on, restarts sheepdog on a yes and shows the code. Give them this command;
-   never run it or answer its question. They scan the code in the app. The code
+   never run it or answer its question. They scan the code in the app (the phone's camera works too: its page has the app's link). The code
    works once, for 10 minutes; never print or copy it yourself.
 3. Away from home: Tailscale on the computer and the phone, signed in to the
    same account, then pair again.

@@ -65,7 +65,7 @@ you changed `web.port`.
 | No microphone prompt, or the browser blocks the microphone | On a Mac: System Settings, Privacy & Security, Microphone, then turn on your browser. Browsers ask per address, so `127.0.0.1:7777` and `localhost:7777` are separate. The microphone works only on `localhost`, `127.0.0.1` or an https address. |
 | A quiet microphone is cut off | The page has a room-noise gate. Open `/voice?gate=off` to turn it off, or `/voice?gate_floor=0.008` to lower its floor. |
 | The voice page says "There is no voice key yet" | Run `sheepdog setup` and save a key, or choose **No voice for now**. |
-| "Pair this browser" or "Scan the pairing code again" | Show a new pairing code on the computer and scan it ([browser.md](browser.md#open-it)). |
+| "Pair this browser" or "Scan the pairing code again" | Show a new pairing code on the computer and press **Scan the code** ([browser.md](browser.md#open-it)). |
 
 ## iPhone and iPad app
 
@@ -77,6 +77,7 @@ you changed `web.port`.
 | The camera refuses to scan | Allow Camera for Sheepdog in iOS Settings (the app has an **Open Settings** button). |
 | "This code was already used or has expired" | Each code works once, for 10 minutes. Show a new code on the computer and scan it. |
 | The setup page never says the phone is connected, or `sheepdog pair` stays on "Waiting for the phone…" | The phone cannot reach the address the code opens. Put it on the same Wi-Fi, or choose **Anywhere, with Tailscale** with Tailscale running on both ([remote-access.md](remote-access.md#pair-a-phone-or-a-browser)). |
+| Safari stays blank after you scan the code for **Anywhere, with Tailscale** | With an iOS Wi-Fi setting on, Safari does not show the certificate warning there. Choose **Same Wi-Fi** and scan again, or on the iPhone turn off **Settings ▸ Wi-Fi ▸ ⓘ ▸ Use Connectivity Assist**. The phone also needs the Tailscale app, switched on. |
 | **Please scan again** | This phone was removed on the computer. Show a new code and scan it. |
 | **Not verified** | Something on this network answered with a different certificate, so the app sent nothing. That happens on some hotel or office networks, and after Sheepdog was reinstalled or **Reset pairing** was used on the computer. Tap **Try again** on another network. If you reset the computer, scan its new code. If you did neither, do not continue on that network. |
 | The computer "renewed its security certificate while this phone was away" | The phone was not used for the whole month before the yearly renewal. Scan a new code. |

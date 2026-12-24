@@ -165,6 +165,10 @@ final class SessionViewModel: ObservableObject {
     /// offline, with its retry, not as one without a voice.
     var showsNoVoice: Bool { noVoice && !linkModel.presentation.computerUnreachable }
 
+    /// Something answers a typed line: the voice, or an orchestrator model
+    /// without one. Else there is no keyboard button and no composer.
+    var canAsk: Bool { !showsNoVoice || brain != nil }
+
     /// The state the capsule draws: with no voice, "not connected" is not an
     /// offer to connect.
     var shownVoiceState: SessionState { showsNoVoice && voice.state == .disconnected ? .voiceOff : voice.state }
@@ -1037,6 +1041,7 @@ final class SessionViewModel: ObservableObject {
         linkChanged(model.link)
         setLiveUpdates(model.liveUpdates)
         noVoice = model.lastState.map(hasNoVoice) ?? false
+        brain = model.lastState?.brain
     }
 
     private func detach(_ model: ComputerModel) {
@@ -1424,7 +1429,7 @@ final class SessionViewModel: ObservableObject {
     /// `dog`/`typed` conversation item. Returns true when the daemon took it.
     func sendTyped(_ text: String) async -> Bool {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, settings.endpoint != nil, !conversationModel.sendingTyped else { return false }
+        guard !text.isEmpty, settings.endpoint != nil, !conversationModel.sendingTyped, canAsk else { return false }
         guard requireAIConsent() else {
             if consent.decision == .withdrawn { conversationModel.setTypedError(Self.aiOffMessage) }
             return false

@@ -22,14 +22,16 @@ Tap **Try the demo**: scripted agents, no computer, key or network.
    row of `sheepdog setup`, or **Turn on phone access** in the Mac panel. Over
    SSH, run `sheepdog pair`, choose a phone and answer `y`. Only paired devices
    get in, over an encrypted link ([what protects it](data.md#who-can-reach-sheepdog)).
-2. **Show a code:** the Phone row, or `sheepdog pair`, and choose **Sheepdog
-   app**. The code works once, for 10 minutes.
-3. **On the same Wi-Fi, scan it:** **Scan the pairing code** in the app, then
-   allow notifications. To talk, also allow the microphone and tap the orb. The setup page says
-   your phone is connected. Not yours? **Remove it**.
+2. **Show a code:** the Phone row, or `sheepdog pair`. The code works once, for 10
+   minutes.
+3. **Scan it.** Have the app? **Scan the pairing code** there. If not, point the
+   phone's camera at the code and open the page: it gets you the app from TestFlight
+   and then opens it with the same code, or you go on
+   [in the browser](browser.md#open-it).
+4. Allow notifications. To talk, also allow the microphone and tap the orb. The
+   setup page says your phone is connected. Not yours? **Remove it**.
 
-There is no Android app: there, or with no app, use
-[the phone's browser](remote-access.md#pair-a-phone-or-a-browser).
+There is no Android app: there the same code opens the browser.
 
 <p align="center">
   <img src="../assets/docs/pairing-iphone.webp" alt="The app asking whether to pair with a computer named Work Mac" width="240"><br><sub>The app asks before it pairs from a link.</sub>
@@ -106,10 +108,12 @@ computer, and on to the AI services you set up there. Take it back in
 **Settings ▸ Privacy** ([privacy.md](privacy.md#ai-services)).
 
 If the computer has no voice set up, the app does not ask for the microphone:
-you answer questions by tapping. To add a voice, open the setup page or run
-`sheepdog setup` on the computer ([quick start](quick-start.md)).
+you answer questions by tapping. The keyboard button for typing to Sheepdog
+stays only if an orchestrator model is set up to answer. To add a voice, open
+the setup page or run `sheepdog setup` on the computer ([quick start](quick-start.md)).
 
 ## When something is wrong
 
-See [troubleshooting](troubleshooting.md#iphone-and-ipad-app). Right after it
+A blank page in Safari with the Tailscale code, and the rest: see
+[troubleshooting](troubleshooting.md#iphone-and-ipad-app). Right after it
 happens, tap the flag button (**Mark this moment**).

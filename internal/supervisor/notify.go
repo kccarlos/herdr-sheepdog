@@ -41,7 +41,7 @@ func (s *Supervisor) notify(a announcement, kept []state.Promise, text string) {
 	case a.pending != "":
 		n.Kind = push.KindApproval
 		n.PendingID = a.pending
-		if p, _, ok := s.questionByID(a.pending); ok {
+		if p, _, ok := s.questionByID(a.pending); ok && !p.Unread { // no buttons for what nobody can read
 			n.Options = s.pushOptions(p)
 		}
 	case a.event == brain.PromiseEventBlocked:

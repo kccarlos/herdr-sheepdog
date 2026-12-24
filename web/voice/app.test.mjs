@@ -2020,7 +2020,7 @@ test('a voice key saved after a call failed for want of one: Talk works without 
 test('the Home Screen app without a pairing says how to get one, and takes a pasted link like an opened one', async (t) => {
   const page = await boot(t, 'https://192.168.1.20:7777', { questions: 0, saved: false, refuses: true, standalone: true });
   assert.deepEqual([page.els['auth-title'].textContent, page.els['auth-paste'].hidden], ['Pair this browser', false]);
-  assert.match(page.els['auth-text'].textContent, /tap Copy for the Home Screen app/);
+  assert.match(page.els['auth-text'].textContent, /tap Copy the link for the Home Screen app/);
   const paste = (link) => { document.getElementById('auth-link').value = link; page.els['auth-paste'].onsubmit({ preventDefault() {} }); };
   paste('https://192.168.1.20:7777/voice#pair=1&d=OTHER&e=c0de');
   assert.match(page.els['auth-text'].textContent, /another computer/);
@@ -2030,15 +2030,17 @@ test('the Home Screen app without a pairing says how to get one, and takes a pas
 });
 
 test('Safari copies the link it was opened with, for the Home Screen app; that app pairs itself at once', async (t) => {
-  const hash = '#pair=1&d=D1&n=Mac&e=c0de', copied = [], ua = 'iPhone';
-  const page = await boot(t, 'https://192.168.1.20:7777', { questions: 0, saved: false, ua, touch: 5, hash, copied });
-  page.els['auth-copy'].on.click({});
-  await page.settled();
-  assert.deepEqual([copied, location.hash], [['https://192.168.1.20:7777/voice' + hash], '']);
+  const hash = '#pair=1&d=D1&n=Mac&e=c0de', copied = [], ua = 'iPhone', kept = {};
+  const page = await boot(t, 'https://192.168.1.20:7777', { questions: 0, saved: false, ua, touch: 5, hash, copied, kept });
+  assert.equal(location.hash, ''); // a Home Screen icon keeps the address for ever
+  await page.els['auth-copy'].onclick();
+  assert.deepEqual(copied, ['https://192.168.1.20:7777/voice' + hash]);
   assert.equal(page.calls.includes('/api/devices/enroll'), false); // the code is still good
+  const again = await boot(t, 'https://192.168.1.20:7777', { questions: 0, saved: false, ua, touch: 5, kept });
+  assert.equal(again.els['auth-app']?.href, 'sheepdog://pair' + hash); // iOS loaded the page again: the same choice
   const app = await boot(t, 'https://192.168.1.20:7777', { questions: 0, saved: false, ua, touch: 5, hash, standalone: true });
   const enrolled = () => app.calls.includes('/api/devices/enroll');
-  await app.until(() => enrolled() || /or use sheepdog in this browser/.test(app.els['auth-text'].textContent)); // making the key takes a while
+  await app.until(() => enrolled() || app.els['auth-choice']?.classList.contains('hidden') === false); // making the key takes a while
   assert.equal(enrolled(), true);
 });
 
