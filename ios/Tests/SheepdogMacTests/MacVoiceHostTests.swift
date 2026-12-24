@@ -56,6 +56,17 @@ final class MacVoiceHostTests: XCTestCase {
         XCTAssertNil(rig.host.state.problem)
     }
 
+    /// The hotkey or a `sheepdog://talk` link on a computer with no voice.
+    func testWithNoVoiceTheMicrophoneIsNotAskedFor() async {
+        let rig = Rig(access: .notDetermined)
+        rig.probe.noVoice = true
+        rig.host.handle(route: .talk)
+        await rig.host.opening?.value
+        XCTAssertEqual(rig.microphone.requests, 0)
+        XCTAssertEqual(rig.channel.connects, 0)
+        XCTAssertFalse(rig.host.state.heldHere)
+    }
+
     func testUseHereWhileConnectedDoesNothing() async {
         let rig = Rig()
         await connect(rig)
@@ -151,17 +162,13 @@ final class MacVoiceHostTests: XCTestCase {
         XCTAssertEqual(rig.audio.enqueued, [Data([4, 5])])
     }
 
-    func testPlaybackReportsGoToTheDaemonAndDrainsOnlyWhenItTakesThem() async {
+    func testPlaybackReportsAndDrainsGoToTheDaemon() async {
         let rig = Rig()
         await connect(rig)
         let drain = PlaybackQueue.DrainRecord(at: 0, bufferMilliseconds: 0, playedMilliseconds: 10, receivedMilliseconds: 10, reason: .dry)
         rig.audio.onPlaybackReport?(PlaybackQueue.Report(.started, playedMilliseconds: 0))
         rig.audio.onDrain?(drain)
-        XCTAssertEqual(rig.channel.sent, [.playback(.started, playedMs: 0)])
-
-        rig.channel.emit(.handshake(.ready(protocol: 1, daemonVersion: "test", features: [FeedbackTag.feature])))
-        rig.audio.onDrain?(drain)
-        XCTAssertEqual(rig.channel.sent.last, drain.message)
+        XCTAssertEqual(rig.channel.sent, [.playback(.started, playedMs: 0), drain.message])
     }
 
     func testTheGateTellsTheDaemonSilenceAndSpeech() async {

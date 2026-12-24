@@ -16,8 +16,8 @@
 #   go/internal/web,cmd/sheepdog   only these packages
 #   web                   make test-web
 #   gateway               the gateway's type check and tests, on a clean npm install
-#   mac                   SheepdogKitMac and SheepdogMac, built and tested
-#   browser               /factory and /setup in headless Chrome (scripts/readme-media)
+#   mac                   SheepdogKitMac and SheepdogMac, built and tested, and the iOS app built for release
+#   browser               /factory, /setup and pairing with the camera in headless Chrome (scripts/readme-media)
 #
 # Once the job is over, wait prints its whole log and then
 #   ## end id=<id> exit=<status> lines=<n> sha256=<hash of the log above>
@@ -237,6 +237,12 @@ mac_job() { # as ios.yml's macos job
     grep -E 'error:|exceeded execution time|Fatal error' "$RESULTS/$scheme.log" | sort -u | brief 40
     count "$RESULTS/$scheme.log" | grep -q '^passed ' || red "no test of $scheme passed"
   done
+  # Tests build Debug only; what ships is Release, where every "#if DEBUG" is gone.
+  perl -e 'alarm 1200; exec @ARGV' xcodebuild build -project Sheepdog.xcodeproj -scheme Sheepdog -configuration Release \
+    -destination 'generic/platform=iOS Simulator' -derivedDataPath "$CI/dd-release" -clonedSourcePackagesDirPath "$CI/spm" \
+    -disableAutomaticPackageResolution -skipPackagePluginValidation ARCHS=arm64 COMPILER_INDEX_STORE_ENABLE=NO CODE_SIGNING_ALLOWED=NO \
+    > "$RESULTS/release-build.log" 2>&1 || { red "the app does not build for release"; grep error: "$RESULTS/release-build.log" | sort -u | brief 40; }
+  mark "app built for release"
   cd ..
   count "$RESULTS/SheepdogKitMac.log" "$RESULTS/SheepdogMac.log" > "$RESULTS/outcomes.txt"
   counts
@@ -246,8 +252,9 @@ mac_job() { # as ios.yml's macos job
 
 browser_job() { # the README's pictures: each script starts a private daemon, checks its pages in Chrome and fails on a wrong one
   local page
-  need go python3 ffmpeg
-  for page in factory-shots setup; do
+  need go python3 ffmpeg node
+  export SHOTS=$RESULTS/shots
+  for page in factory-shots setup scan; do
     if perl -e 'alarm 600; exec @ARGV' bash scripts/readme-media/$page.sh > "$RESULTS/$page.txt" 2>&1; then
       passed=$((passed + 1))
     else
@@ -258,6 +265,10 @@ browser_job() { # the README's pictures: each script starts a private daemon, ch
     mark "$page"
   done
   git checkout -q -- assets # the pictures it wrote
+  # Those of scan.sh can be fetched from here with the cloud agents' API.
+  local files=${ARTIFACTS:-/opt/cursor/artifacts}
+  { mkdir -p "$files" || sudo -n sh -c "mkdir -p $files && chmod 777 $files"; } 2> /dev/null
+  cp "$SHOTS"/* "$files/" || echo "could not hand over the pictures"
   verdict 0
 }
 
@@ -328,7 +339,7 @@ run() { # run <ref> <job>: the job itself; its output is the job's log
   rm -f "$CI"/dd/Build/Products/*.xctestrun
   xcodebuild build-for-testing -project Sheepdog.xcodeproj -scheme Sheepdog -configuration Debug \
     -destination 'generic/platform=iOS Simulator' -derivedDataPath "$CI/dd" -clonedSourcePackagesDirPath "$CI/spm" \
-    -disableAutomaticPackageResolution -skipPackagePluginValidation ARCHS=arm64 COMPILER_INDEX_STORE_ENABLE=NO \
+    -disableAutomaticPackageResolution -skipPackagePluginValidation ARCHS=arm64 COMPILER_INDEX_STORE_ENABLE=NO ENABLE_DEBUG_DYLIB=NO \
     > "$RESULTS/build.log" 2>&1 || { grep error: "$RESULTS/build.log" | sort -u | head; stop "the app does not build"; }
   mark "built, $(grep -c '^SwiftCompile ' "$RESULTS/build.log") Swift compile steps"
   # A boot can end without an error and leave the simulator shut down; xcodebuild would then boot it under the tests.

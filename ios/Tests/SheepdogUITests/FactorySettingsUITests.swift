@@ -1,7 +1,7 @@
 import XCTest
 
 /// UI tests for app-factory PR 11a against `StubDaemon`: read-only settings screen from
-/// `FactoryProjectView`, top rows & "All settings (N)" VoiceOver fold, chips & notes,
+/// `FactoryProjectView`, main rows, More settings & its Engine fold, chips & notes,
 /// stored-value problem alerts, live `factory.changed` reloads, finished projects (D11),
 /// and load error / retry / empty states.
 final class FactorySettingsUITests: UITestCase {
@@ -46,17 +46,17 @@ final class FactorySettingsUITests: UITestCase {
         maxRounds: String = "3",
         taskSizeLimit: String = "400"
     ) -> String {
-        #"{"protocol":1,"rows":[{"name":"models.coordinator","label":"coordinator models","value":"claude/opus/medium","default":"claude/opus/medium","min":0,"max":0,"clis":["claude","codex","agy"],"top":true},"#
-            + #"{"name":"models.worker","label":"worker models","value":"\#(worker)","default":"claude/sonnet/medium","min":0,"max":0,"clis":["claude","codex","agy"],"models":{"agy":["gemini-4-carbon","gemini-4-neon"]},"top":true},"#
-            + #"{"name":"models.reviewer","label":"reviewer models","value":"claude/opus/medium, claude/sonnet/medium","default":"claude/opus/medium, claude/sonnet/medium","min":0,"max":0,"clis":["claude","codex","agy"],"top":true},"#
-            + #"{"name":"models.retro","label":"retro models","value":"claude/opus/high","default":"claude/opus/high","min":0,"max":0,"clis":["claude","agy"],"top":true},"#
-            + #"{"name":"models.plan_reviewer","label":"plan reviewer models","value":"\#(planReviewer)","default":"","min":0,"max":0,"clis":["claude","agy"],"top":true},"#
-            + #"{"name":"max_running","label":"max running","value":"\#(maxRunning)","default":"3","min":1,"max":20,"top":true},"#
-            + #"{"name":"review_rounds","label":"review rounds","value":"2","default":"2","min":1,"max":5},"#
-            + #"{"name":"max_rounds","label":"max rounds","value":"\#(maxRounds)","default":"5","min":2,"max":10},"#
-            + #"{"name":"task_size_limit","label":"task size limit","value":"\#(taskSizeLimit)","default":"400","min":50,"max":2000},"#
-            + #"{"name":"second_reviewer","label":"second reviewer","value":"opus","default":"opus","min":0,"max":0,"allowed":["opus","codex"],"note":"not used while reviewer models are set"},"#
-            + #"{"name":"dispatch_workflow","label":"dispatch workflow","value":"","default":"","min":0,"max":0}]}"#
+        #"{"protocol":1,"rows":[{"name":"models.coordinator","label":"coordinator models","value":"claude/opus/medium","default":"claude/opus/medium","min":0,"max":0,"clis":["claude","codex","agy"],"group":"main"},"#
+            + #"{"name":"models.worker","label":"worker models","value":"\#(worker)","default":"claude/sonnet/medium","min":0,"max":0,"clis":["claude","codex","agy"],"models":{"agy":["gemini-4-carbon","gemini-4-neon"]},"group":"main"},"#
+            + #"{"name":"models.reviewer","label":"reviewer models","value":"claude/opus/medium, claude/sonnet/medium","default":"claude/opus/medium, claude/sonnet/medium","min":0,"max":0,"clis":["claude","codex","agy"],"group":"main"},"#
+            + #"{"name":"models.retro","label":"retro models","value":"claude/opus/high","default":"claude/opus/high","min":0,"max":0,"clis":["claude","agy"],"group":"main"},"#
+            + #"{"name":"models.plan_reviewer","label":"plan reviewer models","value":"\#(planReviewer)","default":"","min":0,"max":0,"clis":["claude","agy"],"group":"main"},"#
+            + #"{"name":"max_running","label":"max running","value":"\#(maxRunning)","default":"3","min":1,"max":20,"group":"main"},"#
+            + #"{"name":"review_rounds","label":"review rounds","value":"2","default":"2","min":1,"max":5,"group":"Reviews"},"#
+            + #"{"name":"max_rounds","label":"max rounds","value":"\#(maxRounds)","default":"5","min":2,"max":10,"group":"Reviews"},"#
+            + #"{"name":"task_size_limit","label":"task size limit","value":"\#(taskSizeLimit)","default":"400","min":50,"max":2000,"group":"Task size"},"#
+            + #"{"name":"second_reviewer","label":"second reviewer","value":"opus","default":"opus","min":0,"max":0,"allowed":["opus","codex"],"note":"not used while reviewer models are set","group":"Reviews"},"#
+            + #"{"name":"dispatch_workflow","label":"dispatch workflow","value":"","default":"","min":0,"max":0,"group":"Engine: Agents"}]}"#
     }
 
     func waitUntil(_ timeout: TimeInterval = 5, _ check: () -> Bool) -> Bool {

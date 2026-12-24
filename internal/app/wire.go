@@ -156,6 +156,7 @@ func (a *App) wire() error {
 		RepeatWindow:     time.Duration(cfg.Supervisor.RepeatWindowS) * time.Second,
 		AuthoriseWindow:  time.Duration(cfg.Supervisor.AuthoriseWindowS) * time.Second,
 		ProjectRoots:     cfg.Supervisor.ProjectRoots,
+		OpenFolder:       openFolder(a.herdrBackend),
 		ProtectedDirs:    ownDir(),
 		OwnPane:          os.Getenv("HERDR_PANE_ID"),
 

@@ -71,7 +71,7 @@ export function renderSettingsHTML(rows, asks = [], ui = {}) {
   if (!rows) return '<h2>settings</h2><p class="status" role="status"><span class="dot working" aria-hidden="true"></span><span>Loading the settings…</span></p><span class="set-sk" aria-hidden="true"></span><span class="set-sk" aria-hidden="true"></span><span class="set-sk" aria-hidden="true"></span>';
   const prior = rows.filter((r) => r.clis?.length).flatMap((r) => [...parseModelCandidates(r.value), ...parseModelCandidates(r.default)]);
   const isTop = (r) => r.top || r.group === 'main', top = rows.filter(isTop), rest = rows.filter((r) => !isTop(r)), engine = rest.filter((r) => r.group?.startsWith('Engine: ')), others = rest.filter((r) => !engine.includes(r));
-  // An older daemon's rows have no group.
+  // A setting the daemon has no words for yet has no group.
   const grouped = (list) => [...new Set(list.map((r) => r.group))].map((g) => (g ? `<h3>${esc(g.replace('Engine: ', ''))}</h3>` : '') + list.filter((r) => r.group === g).map((r) => rowHTML(r, asks, ui, prior)).join('')).join('');
   return `<div class="set-head"><h2>settings</h2><p class="muted small">For this project only. A change is read back to you and saved when you confirm.</p></div>${top.map((r) => rowHTML(r, asks, ui, prior)).join('')}${rest.length ? `<details class="all-settings"><summary>all settings (${rest.length})</summary>${grouped(others)}${engine.length ? `<details class="all-settings engine"><summary>Engine (${engine.length})</summary>${grouped(engine)}</details>` : ''}</details>` : ''}`;
 }

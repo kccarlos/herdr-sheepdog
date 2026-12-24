@@ -21,9 +21,6 @@ const (
 	CardOpus        = "opus"
 	CardFree        = "free"
 	CardCustom      = "custom"
-	// cardCostAlias is the old Cost-effective card, now part of
-	// Recommended; `--card cost` still selects it.
-	cardCostAlias = "cost"
 )
 
 // VoiceNone is the voice id of "No voice for now" (voice.enabled = false).
@@ -90,9 +87,6 @@ func DataUse(voice, orch string) string {
 
 // CardByID finds a card.
 func CardByID(id string) (StartCard, bool) {
-	if id == cardCostAlias {
-		id = CardRecommended
-	}
 	for _, c := range StartCards() {
 		if c.ID == id {
 			return c, true

@@ -3,6 +3,7 @@ package pair
 import (
 	"errors"
 	"net"
+	"os"
 	"regexp"
 	"strconv"
 	"strings"
@@ -107,6 +108,20 @@ func TestFrontFollowsTheChoice(t *testing.T) {
 		if got := Link(LinkInfo{DaemonID: "AAAAAAAAAAAAAAAAAAAAAA", Name: "Studio Mac", Pin: "pin_-x", Code: "c0de", Addresses: addrs, Host: front}); got != "https://"+front+rest {
 			t.Errorf("link = %s", got)
 		}
+	}
+}
+
+// The one link of all three scanners: the app's (ProtocolGoldenTests.swift) and the
+// web page's (web/voice/pairing.test.mjs) parsers read this same file.
+func TestLinkIsTheOneTheScannersRead(t *testing.T) {
+	want, err := os.ReadFile("../../testdata/pair/link.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addrs := []Address{{"https://100.101.102.103:7777", KindTailscale}, {"https://192.168.1.20:7777", KindLAN}}
+	got := Link(LinkInfo{DaemonID: "AAAAAAAAAAAAAAAAAAAAAA", Name: "Studio Mac & co", Pin: "pin_-x", Code: "c0de", Addresses: addrs, Host: Front(addrs, KindLAN)})
+	if got != strings.TrimSpace(string(want)) {
+		t.Errorf("link = %s\nwant   %s", got, want)
 	}
 }
 

@@ -115,7 +115,7 @@ function down(t, status, retryMs, { onStart, onSetup, note }) {
     .p(16)
     .gap(10)
     .child(div().text_size(14).font_semibold().text_color(t.foreground).child("The Sheepdog daemon isn't running"))
-    .child(div().text_size(12.5).text_color(t.muted).child(status.detail || "Sheepdog is the daemon that lets you manage your agents by voice. Nothing answered on this computer."))
+    .child(div().text_size(12.5).text_color(t.muted).child(status.detail || "Sheepdog is the daemon that lets you manage your Herdr agent swarm by voice. Nothing answered on this computer."))
     .child(div().text_size(12.5).text_color(t.muted).child("Start it, or run setup if this is the first time. In a terminal:"))
     .child(command(t, "sheepdog start"))
     .child(h_flex().gap(8).child(button(t, "start-sheepdog", "Start Sheepdog", onStart, true)).child(button(t, "run-setup", "Run setup", onSetup)))
@@ -217,7 +217,7 @@ function empty(t, text, minHeight = 0) {
 }
 
 // `paging`: { synced, canLoadOlder, atMemoryLimit, loadingOlder } of the history. `compose`:
-// what ui/composer.js draws. `questions`: { cards, presentation, busy,
+// what ui/composer.js draws, or null when nobody reads a typed line. `questions`: { cards, presentation, busy,
 // onAnswer, onOpen } for the floating questions (ui/questions.js). `voice`:
 // { controls, state, on } for the voice bar (ui/voice.js). `dock`: the
 // "put Sheepdog in the sidebar" hint of a window that is not the docked
@@ -246,8 +246,9 @@ export function panelView(t, { factoryOnly = false, factoryJumps = false, status
   else if (entries.length === 0) body = empty(t, "Nothing has been said yet.", layout.timelineMinHeight);
   else body = timeline(t, { entries, ...paging, minHeight: layout.timelineMinHeight, onEndShown, onOpenRow });
   const floating = up && sheet?.type !== "questions" && questions.cards.length > 0;
+  const showVoice = status.phase === "ok" && !factoryOnly && (!voice.controls.gone || voice.controls.addVoice);
   const showPanelNotice = Boolean(panelNotice) && showsNotice(status.phase);
-  const topVisible = up && sheet?.type !== "shortcuts" && (dock || showPanelNotice || status.phase === "setup" || status.paused || (status.phase === "ok" && !factoryOnly) || floating);
+  const topVisible = up && sheet?.type !== "shortcuts" && (dock || showPanelNotice || status.phase === "setup" || status.paused || showVoice || floating);
   const top = v_flex()
     .w_full()
     .min_h(0)
@@ -258,7 +259,7 @@ export function panelView(t, { factoryOnly = false, factoryJumps = false, status
     .when(showPanelNotice, (el) => el.child(panelUpdate(t, panelNotice, onNotice, layout.compactBanners)))
     .when(status.phase === "setup", (el) => el.child(setup(t, status, onAddKey, layout.compactBanners)))
     .when(status.paused && status.phase !== "down", (el) => el.child(div().w_full().px(12).pt(8).child(paused(t))))
-    .when(status.phase === "ok" && !factoryOnly, (el) => el.child(voiceBar(t, voice.controls, voice.state, voice.on)))
+    .when(showVoice, (el) => el.child(voiceBar(t, voice.controls, voice.state, voice.on)))
     // The question floats at the top, where it cannot be missed.
     .when(floating && questions.presentation === "inline", (el) => el.child(div().w_full().pt(8).child(questionStack(t, questions.cards, questions))))
     .when(floating && questions.presentation === "compact", (el) => el.child(div().w_full().pt(8).child(questionBar(t, questions.cards, questions))));
@@ -270,6 +271,6 @@ export function panelView(t, { factoryOnly = false, factoryJumps = false, status
     .child(head)
     .when(up && sheet?.type !== "shortcuts" && !factoryOnly, (el) => el.child(tabs(t, tab, onTab, factoryJumps).flex_none()))
     .when(topVisible, (el) => el.child(top.flex_none()))
-    .when(up && sheet?.type !== "shortcuts" && !factory, (el) => el.child(composerView(t, compose)))
+    .when(up && sheet?.type !== "shortcuts" && !factory && Boolean(compose), (el) => el.child(composerView(t, compose)))
     .child(body);
 }

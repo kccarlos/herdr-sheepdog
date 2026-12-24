@@ -4,6 +4,8 @@ import { esc, renderAskCardsHTML, createAskFlow, browserAskDeps, OK_ICO } from '
 import { renderSettingsHTML, proposeSetting, parseModelCandidates } from './settings.js';
 import { renderNewProjectHTML, renderProjectActionsHTML, loadNewProject, checkProject, startProject, stopProject, projectState, stateWord, canStop, EMPTY_CARD_HTML, PLUS_ICO } from './project.js';
 import { renderMarkdown } from '../static/markdown.js';
+import { MSG, RELOAD, RESCAN } from '../voice/pairing.js';
+import { offerScan } from '../voice/scan.js';
 import { goalTitle } from './goal.js';
 import { renderGraphSection, syncGraphBox, highlightGraph } from './graph.js';
 import { renderLogHTML } from './log.js';
@@ -25,7 +27,7 @@ let taskView = (() => { try { return globalThis.sessionStorage?.getItem('factory
 const started = Date.now(), noticeTimers = new Map();
 const mq = globalThis.matchMedia?.('(max-width: 760px)') || null;
 let gate = null; // why this browser may not see the factory (another computer, not paired or removed)
-const askFlow = createAskFlow(browserAskDeps((g) => { gate ||= g; }));
+const askFlow = createAskFlow(browserAskDeps((g) => { gate ||= g; $('gate-scan').hidden = gate === RELOAD; }));
 const askUI = { busyId: '', error: '', errorAskId: '', needsPairing: false, pairDone: false, pairMessage: '', pairError: '', pairCode: '', pairingBusy: false, pending: null };
 const setUI = { project: '', rows: null, error: '', busy: '', edits: {}, errors: {}, fixes: {}, notices: {}, editor: null, copied: '' };
 const emptyNP = () => ({ open: false, rows: null, spaces: null, spacesError: false, folder: '', goal: '', notGit: false, goalErr: false, edits: {}, errors: {}, fixes: {}, editor: null, checks: null, hasChecked: false, checking: false, checkError: '', starting: false, startError: '' });
@@ -197,6 +199,7 @@ function render() {
   $('gate').hidden = !gate;
   if (gate) {
     $('gate-title').textContent = gate.title; $('gate-text').textContent = gate.text;
+    $('gate-reload').hidden = !gate.text.startsWith(MSG.store);
     $('link-dot').className = 'dot idle'; $('link-text').textContent = 'not paired';
     for (const id of ['offline', 'loading', 'unreachable', 'skeleton', 'board']) $(id).hidden = true;
     return syncNeeds('');
@@ -617,6 +620,18 @@ $('needs-you').addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && needsOpen) { e.preventDefault(); needsOpen = false; render(); $('ni-btn')?.focus({ preventScroll: true }); }
 });
 $('retry').addEventListener('click', poll);
+$('gate-reload').addEventListener('click', () => location.reload());
+offerScan($('gate-scan'), { without: () => { $('gate-paste').hidden = false; }, paired: async (p) => {
+  const say = (title, text) => { gate = { title, text }; render(); };
+  $('gate-scan').hidden = true;
+  say('Pairing…', 'Making this browser\'s key.');
+  const r = await askFlow.pairWithCode(p.code).catch((e) => ({ ok: false, message: String(e?.message || e) }));
+  $('gate-scan').hidden = r.ok || r.message === MSG.store;
+  if (r.message === MSG.store) return say(RESCAN.title, RESCAN.text);
+  if (!r.ok) return say('Could not pair', r.status === 410 ? MSG.used : r.message);
+  say('Connected to ' + (p.name || 'this computer'), 'This browser is paired.');
+  return poll();
+} });
 // Paired in another tab meanwhile: look again when the user comes back to this one.
 addEventListener('visibilitychange', () => { if (gate && !document.hidden) poll(); });
 addEventListener('hashchange', () => {

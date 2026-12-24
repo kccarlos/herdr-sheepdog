@@ -22,6 +22,15 @@ final class MenuBarStateTests: XCTestCase {
         XCTAssertTrue(s.isDimmed)
     }
 
+    func testATooOldDaemonSaysUpdateFirst() {
+        var state = daemon(client: mac)
+        state.version = "v0.1.42"
+        XCTAssertEqual(MenuBarState(state: state).line, "Sheepdog on your computer is too old for this app. Update it there.")
+        XCTAssertTrue(MenuBarState(state: state).isDimmed)
+        state.version = "v0.2.26"
+        XCTAssertEqual(MenuBarState(state: state).line, "Listening")
+    }
+
     func testVoiceOffAndNobodyHoldingIt() {
         XCTAssertEqual(MenuBarState(state: daemon(mode: "off")).kind, .off)
         XCTAssertEqual(MenuBarState(state: daemon(connected: false)).kind, .off)

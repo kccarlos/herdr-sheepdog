@@ -41,5 +41,5 @@ Wait+Screen /spaces/
 Sleep 1s
 Type "herdr plugin pane open --plugin kccarlos.sheepdog --entrypoint pair >/dev/null"
 Enter
-Wait+Screen /Scan in the Sheepdog app/
+Wait+Screen /Have the Sheepdog app/
 Sleep 12s

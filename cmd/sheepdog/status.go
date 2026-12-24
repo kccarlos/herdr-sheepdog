@@ -26,7 +26,7 @@ import (
 // statusReport is `sheepdog status --json`.
 type statusReport struct {
 	Running bool `json:"running"`
-	// PID is 0 when the daemon left no pid file (an older version).
+	// PID is 0 when the daemon left no pid file here (startedElsewhere).
 	PID       int        `json:"pid,omitempty"`
 	StartedAt *time.Time `json:"started_at,omitempty"`
 	// StartedBy is "login service", "background" (sheepdog start) or
@@ -301,7 +301,7 @@ func printStatus(w io.Writer, r statusReport, now time.Time) {
 		fprintln(w, "sheepdog is running")
 		switch {
 		case r.PID == 0:
-			row("pid", "unknown (no pid file: an older sheepdog, or another --data-dir)")
+			row("pid", "unknown (no pid file here: "+startedElsewhere+")")
 		case r.StartedAt != nil:
 			row("pid", fmt.Sprintf("%d (started %s, %s)", r.PID, ago(now, *r.StartedAt), r.StartedBy))
 		default:
@@ -377,8 +377,7 @@ func printStatus(w io.Writer, r statusReport, now time.Time) {
 const maxErrorMsg = 200
 
 // lastError is the newest error event in the event log (the newest day
-// file that has one), redacted. The event log is written by every
-// sheepdog version, so this works for an older daemon too.
+// file that has one), redacted.
 func lastError(dataDir string, red *redact.Redactor) *statusLastError {
 	files, err := eventlog.DayFiles(dataDir)
 	if err != nil {

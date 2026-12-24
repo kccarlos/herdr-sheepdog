@@ -108,7 +108,8 @@ export function createAgent({ state, read, act, note, showError, files, go, leav
   let lost = 0; // how often input did not go: a picture asked for before that shows too little
   let offTill = 0; // taps that were on their way to the finger when it failed are not meant for what comes next
   let end = true; // the terminal shows its end, and stays there
-  const live = createLive({ box: $('agent-live'), core: () => state.appState?.herdr_backend === 'hc', changed: () => repaint(), leave: () => ($('agent-keys').querySelector('button:enabled') || $('tab-term')).focus() });
+  const live = createLive({ box: $('agent-live'), core: () => state.appState?.herdr_backend === 'hc', changed: () => repaint(), covered: () => { const card = $('ask-chat').offsetHeight; return card ? card + 9 : 0; }, // and the gap (.dock)
+    leave: () => ($('agent-keys').querySelector('button:enabled') || $('tab-term')).focus() });
   const isLive = () => state.appState?.herdr === 'socket' && live.status() !== 'off'; // else the picture
   const queues = {}; // by agent: keys and words go out one after the other
   const told = {}; // by agent: the last words, until it has them
@@ -264,8 +265,11 @@ export function createAgent({ state, read, act, note, showError, files, go, leav
     }
   }
 
+  // A terminal opens once its place has stopped moving: each size it is given is one for the program too.
+  const still = () => live.status() || !$('app-main').getAnimations?.().length;
+
   function tick() {
-    live.show(shows() && term() && agent() && state.appState.herdr === 'socket' ? id : '');
+    live.show(shows() && term() && agent() && state.appState.herdr === 'socket' && still() ? id : '');
     if (!isLive() && reading !== id && shows() && term() && agent() && Date.now() - readAt > READ_MS) readScreen();
     $('agent-keys').disabled = !fresh();
     const next = queues[id]?.[0];

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -483,8 +484,25 @@ func (s *Supervisor) railInputLocked(p state.PendingAction, keys []string) (*she
 		return nil, "the user's last words were empty"
 	case negativeInput(in.text) && approves(p, keys):
 		return nil, fmt.Sprintf("the user said %q, which cannot approve %s's prompt", strings.TrimSpace(in.text), alias)
+	case s.unreadYes(p, in, keys) != "":
+		return nil, s.unreadYes(p, in, keys)
 	}
 	return in, ""
+}
+
+// unreadYes is why spoken or typed words do not approve p: nothing could be
+// read of what it approves, so the user was not told. "" when they may: they
+// name the option ("option one"), or are a tap on the card, which says so.
+func (s *Supervisor) unreadYes(p state.PendingAction, in *shepherdInput, keys []string) string {
+	if !p.Unread || in.kind == InputTap || !approves(p, keys) {
+		return ""
+	}
+	if n := optionNumber(normalizeAnswer(in.text), s.aliasOf(p.PaneID)); n > 0 {
+		if i := p.At(n); i >= 0 && slices.Equal(p.Options[i].Keys, keys) {
+			return ""
+		}
+	}
+	return fmt.Sprintf("the command on %s's screen could not be read, so only its option approves it: the user has to look at the terminal, then tap the card or say \"option one\"", s.aliasOf(p.PaneID))
 }
 
 // Whether the user's words decline, put off or question a prompt is
@@ -681,7 +699,7 @@ func (s *Supervisor) AnswerTapDevice(ctx context.Context, id string, option int,
 // PendingOption is one choice of a pending question as the pages and a
 // tap see it: Index is 1-based (what POST /api/pending/answer takes),
 // Default marks the option the cursor is on. Description, Recommended and
-// Title are additive (older clients show Label alone): the text under the
+// Title are the text under the
 // label, the agent's recommendation, and the label without its marker
 // (only with Recommended).
 type PendingOption struct {

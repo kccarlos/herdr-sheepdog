@@ -51,9 +51,8 @@ final class HistoryApprovalUITests: UITestCase {
         XCTAssertNotNil(find(app, "divider.notice", labelBeginsWith: "Sheepdog restarted", timeout: 15), "the restart divider comes from /api/conversation")
         shot(app, "10-history-restart-divider")
 
-        // 2. Connect, then a worker asks for approval.
-        app.buttons["controls.orb"].tap()
-        app.tap() // lets the interruption monitor answer a microphone prompt
+        // 2. A worker asks for approval. The fixture daemon has no voice, so
+        //    there is nothing to connect.
         XCTAssertEqual(post("/api/inject/blocked", [
             "pane_id": "p-billing", "alias": "billing", "kind": "codex", "screen": Fixtures.codexApproval,
         ]), 200)

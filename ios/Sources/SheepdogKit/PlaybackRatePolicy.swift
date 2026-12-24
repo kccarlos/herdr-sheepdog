@@ -23,7 +23,7 @@ public struct PlaybackProfile: Equatable, Sendable {
     public static let openAI = PlaybackProfile(floorMilliseconds: 400, ceilingMilliseconds: 2_000)
 
     /// The profile for a `/ws` `status.provider` value. Unknown or absent
-    /// providers (older daemons) get Gemini's, which was the only one.
+    /// providers get Gemini's.
     public static func forProvider(_ provider: String?) -> PlaybackProfile {
         switch provider?.lowercased() {
         case "openai": return .openAI

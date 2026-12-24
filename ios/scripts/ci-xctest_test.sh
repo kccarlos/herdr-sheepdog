@@ -99,6 +99,14 @@ check "no timeout" 65 1
 new green; try 1 0 "$FAKE/passed"
 check "green" 0 1
 
+# Catches a test with no pass in a green step: xcodebuild says TEST EXECUTE
+# SUCCEEDED (exit 0) when a failed test's retry skips (a real log).
+new retry-skipped; try 1 0 "$here/testdata/failed-then-skipped.log"
+check "failed, its retry skipped" 1 1
+expect "the error names the test" grep -qF "::error title=Failed test::SheepdogUITests.ReconnectUITests testADaemonRestartReconnectsByItselfWithNoBanner failed" "$FAKE/out"
+new retry-passed; cat "$FAKE/failed" "$FAKE/passed" > "$FAKE/flaky"; try 1 0 "$FAKE/flaky"
+check "failed, then passes on the retry" 0 1
+
 # Catches a runner that ran no UI test (the unit tests passed) failing the
 # step without a second start, and a second start hiding a real failure.
 init="$here/testdata/runner-init-failed.log"

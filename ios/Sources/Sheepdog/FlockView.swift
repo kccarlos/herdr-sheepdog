@@ -169,7 +169,9 @@ private struct FlockScrollContent: View {
         if isExpanded(id) {
             PlanRows(computerID: id)
             if flock.running.isEmpty && !inputs.factory.hasFactoryContent {
-                if sectioned {
+                if sectioned, let computer = computers.first(where: \.isCurrent), let update = computer.updateMessage {
+                    OfflineComputerRow(name: computer.name, lastSeen: nil, update: update) { retry(id) }
+                } else if sectioned {
                     Text("No agents running here.")
                         .font(.subheadline)
                         .foregroundStyle(Theme.muted)
@@ -273,7 +275,7 @@ private struct FlockScrollContent: View {
             .task(id: computer.reachability) { await inputs.approvals?.model.learnPlans(on: computer.id) }
         if isExpanded(computer.id) {
             if offline {
-                OfflineComputerRow(name: computer.name, lastSeen: computer.lastSeen()) { retry(computer.id) }
+                OfflineComputerRow(name: computer.name, lastSeen: computer.lastSeen(), update: computer.updateMessage) { retry(computer.id) }
             } else {
                 PlanRows(computerID: computer.id)
                 rows(computer.factoryList, id: computer.id, computer: computer)
@@ -751,14 +753,7 @@ struct AgentCard: View {
                 VStack(alignment: .leading, spacing: 0) { actionButtons(fixed: false) }
             }
         }
-        if !agent.hasAttention && !model.keepsAttention(on: computer) {
-            // An older daemon there: moving the voice would not help.
-            Label("These actions need a newer sheepdog on \(model.computerName(computer)). Update it there.", systemImage: "info.circle")
-                .font(.footnote)
-                .foregroundStyle(Theme.muted)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityIdentifier("flock.agent.\(agent.alias).needsUpdate")
-        } else if let attention = agent.attention, !attention.shared {
+        if let attention = agent.attention, !attention.shared {
             Text("Seen and pinned on \(computer == nil ? "this computer" : model.computerName(computer)) only")
                 .font(.caption)
                 .foregroundStyle(Theme.muted)

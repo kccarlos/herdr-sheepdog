@@ -48,7 +48,7 @@ class InlineTest(unittest.TestCase):
 
 
 class PagesTest(unittest.TestCase):
-    """The front page's four doors, /start/<machine>/ and /lost/."""
+    """The front page's four doors, /start/<machine>/ and /support/."""
 
     @classmethod
     def setUpClass(cls):
@@ -62,7 +62,7 @@ class PagesTest(unittest.TestCase):
         return build.read(os.path.join(cls.out, path, "index.html"))
 
     def test_the_front_page_and_lost_open_all_four_doors(self):
-        for page, root in (("", "./"), ("lost/", "./../")):
+        for page, root in (("", "./"), ("support/", "./../")):
             for m in build.MACHINES:
                 self.assertIn('class="door" href="%sstart/%s/"' % (root, m), self.read(page))
         self.assertIn("%sstart/server/" % build.BASE_URL, build.read(os.path.join(self.out, "sitemap.xml")))
@@ -108,9 +108,9 @@ class PagesTest(unittest.TestCase):
 
     def test_the_lost_strip_is_under_every_page_but_lost_and_the_front_page(self):
         for path in ["start/linux/", "factory/", "docs/", "docs/phone/", "changelog/"]:
-            self.assertIn('class="lost"', self.read(path), path)
-        for path in ["", "lost/"]:  # both show the four doors themselves
-            self.assertNotIn('class="lost"', self.read(path), path)
+            self.assertIn('class="strip"', self.read(path), path)
+        for path in ["", "support/"]:  # both show the four doors themselves
+            self.assertNotIn('class="strip"', self.read(path), path)
 
     def test_the_factory_page_opens_from_the_front_page_and_shows_a_picture_per_step(self):
         self.assertIn('href="./factory/"', self.read(""))

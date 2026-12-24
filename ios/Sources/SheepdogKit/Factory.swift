@@ -41,10 +41,10 @@ public struct FactoryProjectHead: Codable, Equatable, Hashable, Identifiable, Se
     /// Left out by the daemon when no coordinator runs.
     public var coordinatorPane: String?
     public var alert: FactoryProjectAlert?
-    /// It runs, but no agent works and the alert lets none start. Left out otherwise, and by an older daemon.
+    /// It runs, but no agent works and the alert lets none start. Left out otherwise.
     public var blocked: Bool?
     @FactoryDefaultEmpty public var goalUndelivered: Bool
-    /// The plan the goal came from; left out for any other goal, and by a daemon older than plans.
+    /// The plan the goal came from; left out for any other goal.
     public var plan: String?
 
     enum CodingKeys: String, CodingKey {
@@ -60,7 +60,7 @@ public struct FactoryAskMeta: Codable, Equatable, Sendable {
     public var project: String
     public var task: String?
     public var kind: String
-    /// The role that asks (`worker`, `coordinator`); nil from an older daemon.
+    /// The role that asks (`worker`, `coordinator`).
     public var askedBy: String?
 
     enum CodingKeys: String, CodingKey {
@@ -157,7 +157,7 @@ public struct FactoryTask: Decodable, Hashable, Identifiable, Sendable {
     public var runRole: String?
     public var runCLI: String?
     public var runStartedAt: Date?
-    /// When a done task ended; nil from an older daemon.
+    /// When a done task ended.
     public var endedAt: Date?
     /// The newest decision by the coordinator or the owner on this task.
     public var lastActorDecision: FactoryLogEntry?
@@ -236,11 +236,10 @@ public struct FactorySettingRow: Decodable, Equatable, Identifiable, Sendable {
     @FactoryDefaultEmpty public var models: [String: [String]]
     public var problem: String?
     public var note: String?
-    /// What the setting does, where it belongs and what it counts; an older daemon sends none of them.
+    /// What the setting does, where it belongs and what it counts.
     public var help: String?
     public var group: String?
     public var unit: String?
-    @FactoryDefaultEmpty public var top: Bool
 
     public var id: String { name }
     public var isModels: Bool { !clis.isEmpty }
@@ -376,33 +375,28 @@ public struct FactorySettingRow: Decodable, Equatable, Identifiable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case name, label, value, min, max, allowed, clis, models, problem, note, help, group, unit, top
+        case name, label, value, min, max, allowed, clis, models, problem, note, help, group, unit
         case defaultValue = "default"
     }
 }
 
-/// Where each setting is shown. A daemon that explains its settings (`help`) also groups them;
-/// an older one only marks the `top` rows, and the rest stay in one fold.
+/// Where each setting is shown: by the group the daemon gives it.
 public struct FactorySettingsLayout: Sendable {
     public struct Section: Sendable {
         public let title: String?
         public var rows: [FactorySettingRow]
     }
 
-    public let usesWords: Bool
     /// The main page, in the daemon's order.
     public private(set) var main: [FactorySettingRow] = []
     public private(set) var more: [Section] = []
     public private(set) var engine: [Section] = []
 
     public init(rows: [FactorySettingRow]) {
-        usesWords = rows.contains { $0.help?.trimmed.nonEmpty != nil }
         for row in rows {
             let group = row.group ?? ""
-            if usesWords ? group == "main" : row.top {
+            if group == "main" {
                 main.append(row)
-            } else if !usesWords {
-                Self.add(row, under: nil, to: &more)
             } else if group.isEmpty || group == "Engine" {
                 Self.add(row, under: nil, to: &engine)
             } else if group.hasPrefix("Engine: ") {
@@ -417,9 +411,7 @@ public struct FactorySettingsLayout: Sendable {
     public var models: [FactorySettingRow] { main.filter(\.isModels) }
     public var engineCount: Int { engine.reduce(0) { $0 + $1.rows.count } }
     public var engineTitle: String { "Engine (\(engineCount))" }
-    public var moreTitle: String {
-        usesWords ? "More settings" : "All settings (\(more.reduce(0) { $0 + $1.rows.count }))"
-    }
+    public var moreTitle: String { "More settings" }
 
     private static func add(_ row: FactorySettingRow, under title: String?, to sections: inout [Section]) {
         if let index = sections.firstIndex(where: { $0.title == title }) {
@@ -564,7 +556,7 @@ extension DaemonClient {
         return try await factoryReply(T.self, request: req, what: what, structuredRefusal: structuredRefusal)
     }
 
-    /// One factory read. Unlike `sendJSON`, a 404 is not "an older daemon":
+    /// One factory read. A 404 has its own meaning here:
     /// the factory routes answer it for an unknown project, and 503 for a
     /// daemon with no factory; both carry the daemon's words (`.rejected`).
     private func factoryGet<T: Decodable>(_ type: T.Type, encodedPath: String, what: String) async throws -> T {

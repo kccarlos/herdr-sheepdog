@@ -78,7 +78,7 @@ final class FakeStatusSource: DaemonStatusSource {
     func stop() { running = false }
     var installs = 0
     let installed = XCTestExpectation(description: "install asked")
-    func installUpdate() async throws -> UpdateInfo? { installs += 1; installed.fulfill(); return UpdateInfo(state: "installing") }
+    func installUpdate() async throws -> UpdateInfo { installs += 1; installed.fulfill(); return UpdateInfo(state: "installing") }
 
     func emit(_ event: DaemonEvent) {
         MainActor.assumeIsolated { onEvent?(event) }
@@ -184,11 +184,13 @@ final class FakeChannel: VoiceChannel {
 
 final class FakeProbe: DaemonProbing {
     var failure: Error?
+    var noVoice = false
     private(set) var probes = 0
 
-    func probe() async throws {
+    func probe() async throws -> Bool {
         probes += 1
         if let failure { throw failure }
+        return noVoice
     }
 }
 

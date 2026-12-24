@@ -30,6 +30,21 @@ final class ProtocolGoldenTests: XCTestCase {
         "rest/files": ["image", "list", "text"],
     ]
 
+    /// The link the daemon makes now (testdata/pair/link.txt, checked by
+    /// internal/pair and web/voice): the app's scanner reads the same code as a
+    /// phone's camera, and so does the hand-off from the page the camera opens.
+    func testPairingLinkIsRead() throws {
+        let file = Self.root.deletingLastPathComponent().appendingPathComponent("pair/link.txt")
+        let link = try String(contentsOf: file, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)
+        let handOff = try "sheepdog://pair" + XCTUnwrap(link.firstIndex(of: "#").map { link[$0...] })
+        for text in [link, handOff] {
+            XCTAssertEqual(PairingCode(text), PairingCode(
+                daemonID: "AAAAAAAAAAAAAAAAAAAAAA", name: "Studio Mac & co", pin: "pin_-x", code: "c0de",
+                addresses: ["100.101.102.103:7777", "192.168.1.20:7777"]
+            ))
+        }
+    }
+
     private func goldens(_ dir: String) throws -> [(name: String, data: Data)] {
         let url = Self.root.appendingPathComponent(dir)
         let names = try FileManager.default.contentsOfDirectory(atPath: url.path)
@@ -61,7 +76,7 @@ final class ProtocolGoldenTests: XCTestCase {
         }
         let ready = try WSMessage.decode(try XCTUnwrap(goldens("ws/server").first { $0.name == "bot-ready" }).data)
         XCTAssertEqual(ready.protocol, ProtocolHandshake.protocolVersion)
-        XCTAssertTrue(ready.features?.contains(AgentScreenStream.ansiFeature) == true, "\(ready.features ?? [])")
+        XCTAssertTrue(ready.features?.contains("screen-ansi") == true, "\(ready.features ?? [])")
         let screen = try WSMessage.decode(try XCTUnwrap(goldens("ws/server").first { $0.name == "screen" }).data)
         XCTAssertEqual(screen.screen?.ansi, true)
         XCTAssertNotNil(screen.screen?.stateSince, "a screen's state_since must decode as a date")

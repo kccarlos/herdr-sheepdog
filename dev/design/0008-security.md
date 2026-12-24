@@ -286,9 +286,13 @@ The user sees what they see today: scan, a moment, connected.
    The browser opens `https://<address>:7777/voice#pair=…` and warns once
    about the certificate, unless the `*.ts.net` switch is on.
 2. The page reads the fragment, then removes it from the address bar
-   (`history.replaceState`) so it does not stay in history.
+   (`history.replaceState`) so it does not stay in history, nor in an icon
+   added to the Home Screen. While step 3 asks, the tab's `sessionStorage`
+   keeps it, for at most 10 minutes: iOS may drop the page while the person
+   gets the app, and loads it again after.
 3. On an iPhone or iPad (from the user agent), it stops here and shows
-   two buttons: **Open in the Sheepdog app** and **Use in this browser**.
+   two choices: **Use in this browser** and **Open in the Sheepdog app**,
+   with the TestFlight link.
    The code is burnt only by whichever enrolls, so handing it to the app
    works. A self-hosted IP address cannot use Universal Links, so the app
    cannot take the link before Safari does. Other platforms go straight
@@ -302,6 +306,10 @@ The user sees what they see today: scan, a moment, connected.
 6. It signs a challenge and receives its session cookie (section 5), then
    shows the voice page.
 7. The daemon sends the new-device push to every other device.
+
+A browser that is not paired can also scan the QR itself
+(`web/voice/scan.js`): the camera's pictures stay in the page, only this
+computer's link is taken, it is never opened, and its code goes to step 5.
 
 There is no 6-digit code, no request waiting for approval and no phone
 approving a browser.

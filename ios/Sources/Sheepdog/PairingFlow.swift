@@ -220,11 +220,12 @@ struct PairingFlowView: View {
         case let .confirm(code):
             let name = code.name.isEmpty ? code.addresses[0] : code.name
             return Copy(art: .mascot("MascotListening"), title: "Pair with \(name)?",
-                        message: "This phone gets its own key for \(name), and every other paired device is told. Only pair with a computer you own.",
+                        message: "This phone gets its own key for this computer, and every other paired device is told. Only pair with a computer you own.",
                         primary: "Pair", secondary: "Cancel")
         case let .paired(name):
             return Copy(art: .mascot("MascotCelebrating"), title: "Paired with \(name)",
-                        message: "The connection is encrypted and checked against your computer's key. Tap the capsule to talk.",
+                        message: "The connection is encrypted and checked against your computer's key. "
+                            + (model.noVoice ? "Answer your agents' questions by tapping them." : "Tap the capsule to talk."),
                         primary: "Done", secondary: nil)
         case let .problem(problem):
             return Copy(art: problem == .pinMismatch ? .symbol("exclamationmark.shield") : .mascot("MascotAlert"),
@@ -257,6 +258,14 @@ struct PairingFlowView: View {
                 }
                 .accessibilityHidden(true)
                 .padding(.top, 24)
+                // Above the title: a long name cannot push it off the screen.
+                if case let .confirm(code) = stage, code.addresses.contains(where: PairingCode.mayBeOnInternet) {
+                    Label("This link has an address that may be on the internet.", systemImage: "globe")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.blockedText)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("pairing.internet")
+                }
                 Text(copy.title)
                     .font(.title.weight(.bold))
                     .fontDesign(.rounded)
@@ -270,6 +279,7 @@ struct PairingFlowView: View {
                     .foregroundStyle(Theme.muted)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
+                if case let .confirm(code) = stage { addressList(code.addresses) }
                 if case let .paired(name) = stage, let suggestion = ComputerNaming.suggestion(for: name) {
                     nameSuggestion(for: name, suggestion: suggestion)
                 }
@@ -296,6 +306,34 @@ struct PairingFlowView: View {
             }
         }
         .background(Theme.surface.ignoresSafeArea())
+    }
+
+    /// Every address in the link, those on the internet first, so a long
+    /// list cannot hide one below the fold.
+    private func addressList(_ addresses: [String]) -> some View {
+        VStack(spacing: 10) {
+            Text(addresses.count == 1 ? "Address in this link" : "Addresses in this link")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Theme.ink)
+                .accessibilityAddTraits(.isHeader)
+            ForEach(addresses.filter(PairingCode.mayBeOnInternet) + addresses.filter { !PairingCode.mayBeOnInternet($0) }, id: \.self) { address in
+                VStack(spacing: 2) {
+                    Text(verbatim: address)
+                        .font(.callout.monospaced())
+                        .foregroundStyle(Theme.ink)
+                    if PairingCode.mayBeOnInternet(address) {
+                        Label("May be on the internet", systemImage: "globe")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(Theme.blockedText)
+                    }
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("pairing.address")
+            }
+        }
+        .multilineTextAlignment(.center)
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.top, 6)
     }
 
     private func actionButtons(_ copy: Copy) -> some View {
@@ -378,7 +416,9 @@ struct PairingFlowView: View {
         case .noCamera:
             dismiss()
         case let .confirm(code):
-            run(code)
+            // Asked again: the computer may have been paired since the link came.
+            stage = model.linkStage(code)
+            if case .confirm = stage { run(code) }
         case .paired:
             finishPaired()
             dismiss()

@@ -174,7 +174,7 @@ func versionString(version, commit, date string) string {
 }
 
 func printUsage(w io.Writer) {
-	fprintln(w, "sheepdog: talk to your coding agents by voice.")
+	fprintln(w, "sheepdog: Manage your Herdr agent swarm by voice.")
 	fprintln(w, "")
 	fprintln(w, "usage: sheepdog <command> [flags]      (sheepdog <command> --help for its flags)")
 	fprintln(w, "")

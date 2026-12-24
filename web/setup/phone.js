@@ -29,10 +29,9 @@ export function shellSaved(r) {
 }
 
 // wayOf is the way a phone's browser comes in: the one picked while this
-// computer has it (ways: "via" of GET /api/pair), else Tailscale, which works
-// at home and away, else the Wi-Fi.
+// computer has it (ways: "via" of GET /api/pair), else the first, the daemon's own choice.
 export function wayOf(picked, ways) {
-  return ways.includes(picked) ? picked : ways.includes('tailscale') ? 'tailscale' : ways[0] || '';
+  return ways.includes(picked) ? picked : ways[0] || '';
 }
 
 // tsnetSwitch is the Tailscale certificate switch (web.tailscale_https):

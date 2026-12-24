@@ -34,9 +34,8 @@ final class FlockTypingUITests: UITestCase {
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogAddress", Fixture.host]
         app.launch()
 
-        // Connect, then a worker asks.
-        tapWhenReady(app.buttons["controls.orb"], "the orb")
-        app.tap()
+        // A worker asks. The fixture daemon has no voice, so there is
+        // nothing to connect.
         _ = try postJSON("\(daemon)/api/inject/blocked", [
             "pane_id": "p-flock", "alias": "deploy", "kind": "codex", "screen": Self.codexApproval,
         ])

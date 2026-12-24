@@ -24,6 +24,11 @@ struct ConversationView: View {
     var followToken = 0
     /// The empty conversation's example questions.
     var ask: ((String) -> Void)?
+    /// The computer has no voice: the empty conversation invites no talking.
+    var noVoice = false
+    var canAddVoice = false
+    /// A typed question gets an answer here.
+    var canAsk = true
     /// Settings ▸ Health ▸ Show technical events: every row, ungrouped,
     /// with its exact time.
     var showTechnical = false
@@ -64,25 +69,9 @@ struct ConversationView: View {
         display.contains { if case .row(.day) = $0 { return false } else { return true } }
     }
 
-    /// One day's rows under its day heading.
-    private struct DaySection: Identifiable {
-        var id: String
-        var day: Date?
-        var rows: [ConversationDisplayRow]
-    }
-
-    private static func sections(_ rows: [ConversationDisplayRow]) -> [DaySection] {
-        var out: [DaySection] = []
-        for display in rows {
-            if case let .row(.day(date)) = display {
-                out.append(DaySection(id: display.id, day: date, rows: []))
-            } else if out.isEmpty {
-                out.append(DaySection(id: "start", day: nil, rows: [display]))
-            } else {
-                out[out.count - 1].rows.append(display)
-            }
-        }
-        return out
+    private func startsWithDay(_ display: [ConversationDisplayRow]) -> Bool {
+        if case .row(.day)? = display.first { return true }
+        return false
     }
 
     var body: some View {
@@ -96,7 +85,6 @@ struct ConversationView: View {
         }
         let positions = showTechnical ? [:] : ConversationTimeline.ledgerPositions(display, excluding: pointerIDs)
         let gaps = Self.gaps(display, positions: positions, technical: showTechnical)
-        let sections = Self.sections(display)
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(spacing: 0) {
@@ -111,24 +99,30 @@ struct ConversationView: View {
                     // got a list much taller than its rows, scrolled to an
                     // end where nothing is drawn.
                     if !hasContent(layout.rows) {
-                        EmptyConversation(voiceName: voiceName, ask: ask)
+                        EmptyConversation(voiceName: voiceName, ask: canAsk ? ask : nil, noVoice: noVoice, canAddVoice: canAddVoice)
                             .padding(.top, 60)
                     }
                     LazyVStack(spacing: 0) {
                         // Runs of the agents' updates fold into one "N agent
                         // updates" row; what was said stays in the open.
-                        ForEach(Array(sections.enumerated()), id: \.element.id) { index, section in
-                            if let day = section.day {
-                                DayDivider(date: day)
-                                    .id(section.id)
+                        // A day heading is one of the rows: with the rows in
+                        // a list per day, a history over several days could
+                        // end in a blank page, likely because the lazy stack
+                        // guessed the height of the days it had not drawn wrong.
+                        // Each row is one view (a stack, not a group), so the
+                        // lazy stack need not look into the rows it does not
+                        // draw: with 1000 rows it opens in half the time.
+                        ForEach(display) { row in
+                            VStack(spacing: 0) {
+                                if case let .row(.day(date)) = row {
+                                    DayDivider(date: date)
+                                        .padding(.top, row.id == display.first?.id ? 0 : 8)
+                                } else {
+                                    rowView(row, layout: layout, pointers: pointers)
+                                        .environment(\.ledgerPosition, positions[row.id] ?? .single)
+                                        .padding(.top, gaps[row.id] ?? 0)
+                                }
                             }
-                            ForEach(section.rows) { row in
-                                rowView(row, layout: layout, pointers: pointers)
-                                    .environment(\.ledgerPosition, positions[row.id] ?? .single)
-                                    .padding(.top, gaps[row.id] ?? 0)
-                                    .id(row.id)
-                            }
-                            if index < sections.count - 1 { Color.clear.frame(height: 8) }
                         }
                         Color.clear
                             .frame(height: 1)
@@ -166,7 +160,7 @@ struct ConversationView: View {
                 // The first day heading already includes the 12 pt top margin
                 // via `DayDivider.topInset`, so only add top padding when the
                 // list does not start with a day heading.
-                .padding(.top, sections.first?.day == nil ? 12 : 0)
+                .padding(.top, startsWithDay(display) ? 0 : 12)
                 .padding(.bottom, 12)
             }
             // Which reply's options are live, from the whole timeline (a

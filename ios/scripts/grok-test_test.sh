@@ -150,7 +150,7 @@ touch "$work/history-skips"
 expect "a history step that only skips" "1; nothing in SheepdogUITests/HistoryApprovalUITests passed or retried" "$(run_job smoke)"
 expect "the same in a shard" "1; nothing in SheepdogUITests/HistoryApprovalUITests passed or retried" "$(run_job shard-3)"
 echo 0 > "$work/xcode"
-expect "a failed test that xcodebuild passes over" "1; 1 failed or never ended" "$(run_job GoodUITests,BadUITests | sed 's/; nothing in.*//')"
+expect "a failed test that xcodebuild passes over" "1; the test step ended with 1; 1 failed or never ended" "$(run_job GoodUITests,BadUITests | sed 's/; nothing in.*//')"
 echo 70 > "$work/xcode"
 expect "xcodebuild's own 70 is no machine fault" "1; the test step ended with 70" "$(run_job GoodUITests)"
 rm "$work/xcode"
@@ -167,6 +167,7 @@ head -c 300 /dev/zero > "$repo/c/c_test.go"
 echo old > "$repo/assets/shot"
 stub "$repo/scripts/readme-media/factory-shots.sh" 'echo new > assets/shot'
 stub "$repo/scripts/readme-media/setup.sh" '[ ! -e "$HOME/bad-page" ]'
+stub "$repo/scripts/readme-media/scan.sh" 'mkdir -p "$SHOTS" && echo scan > "$SHOTS/scan.png"'
 stub "$repo/gateway/node_modules/.bin/vitest" <<'END'
 read -r p f <<< "$(cat "$HOME/vitest")"
 for arg; do case $arg in --outputFile.json=*) echo "{\"numPassedTests\": $p, \"numFailedTests\": $f, \"numPendingTests\": 0}" > "${arg#*=}" ;; esac; done
@@ -223,7 +224,9 @@ rm "$work/bad-types"
 echo "4 1" > "$work/vitest"
 expect "gateway: a failed test" "1; the test step ended with 1; 1 failed or never ended" "$(run_job gateway)"
 
+export ARTIFACTS=$work/artifacts
 expect "browser: the pages are right, and the new pictures are dropped" "0" "$(run_job browser)"
+expect "browser: the scanner's pictures are handed over" "scan" "$(cat "$work/artifacts/scan.png")"
 touch "$work/bad-page"
 expect "browser: a wrong page" "1; 1 failed or never ended" "$(run_job browser)"
 

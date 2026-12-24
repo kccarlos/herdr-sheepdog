@@ -29,8 +29,9 @@ function clipboard(t, readText) {
 }
 
 /** createLive over a socket and a terminal that note what they are given. */
-async function page(t, { hc = true, ...more } = {}) {
+async function page(t, { hc = true, kept = {}, touch = false, ...more } = {}) {
   const sockets = [], on = {}, timers = [];
+  let changed;
   let term;
   class FakeTerminal {
     constructor(options) { term = this; Object.assign(this, { options, cols: 80, rows: 24, wrote: [], scrolled: 0, modes: { applicationCursorKeysMode: false, mouseTrackingMode: 'none' }, buffer: { active: { type: 'normal', cursorX: 0, cursorY: 0 } }, unicode: { register() {} } }); }
@@ -59,9 +60,13 @@ async function page(t, { hc = true, ...more } = {}) {
     }
   }
   const drawn = { get offsetWidth() { return term.cols * 8; }, get offsetHeight() { return term.rows * 16; }, getBoundingClientRect: () => ({ left: 0, top: 0 }) };
-  const box = { clientWidth: 400, clientHeight: 320, scrollLeft: 0, scrollTop: 0, querySelector: () => drawn, appendChild: (x) => x, addEventListener: (e, f) => { on[e] = f; } };
+  const box = { offsetWidth: 644, offsetHeight: 388, // 80 by 24, and the edge
+    get clientWidth() { return this.offsetWidth - (this.bar ? 15 : 0); }, get clientHeight() { return this.offsetHeight; }, classList: { toggle() {} },
+    scrollLeft: 0, scrollTop: 0, querySelector: () => drawn, appendChild: (x) => x, addEventListener: (e, f) => { on[e] = f; } };
   const stand = {
-    location: { origin: 'https://sheepdog.test' }, window: {}, WebSocket: FakeSocket,
+    location: { origin: 'https://sheepdog.test' }, window: { innerWidth: 1440, innerHeight: 900, ResizeObserver: true, matchMedia: () => ({ matches: touch }) }, WebSocket: FakeSocket,
+    ResizeObserver: class { constructor(f) { changed = f; } observe() {} },
+    localStorage: { getItem: (k) => kept[k] ?? null, setItem: (k, v) => { kept[k] = v; } },
     getComputedStyle: () => ({ fontFamily: 'mono', color: 'red' }),
     document: { createElement: () => ({ style: {}, remove() {}, getContext: () => ({ fillRect() {}, getImageData: () => ({ data: [1, 2, 3, 255] }) }) }) },
     setTimeout: (f, ms) => timers.push({ f, ms }), clearTimeout: (id) => { if (timers[id - 1]) timers[id - 1].f = null; },
@@ -72,11 +77,110 @@ async function page(t, { hc = true, ...more } = {}) {
   const live = createLive({ box, core: () => hc, changed() {}, load: async () => ({ Terminal: FakeTerminal, Unicode11Addon: class { activate() {} } }), ...more });
   live.show('p1');
   await turn();
-  return { live, sockets, on, timers, box, term: () => term, wheel: (deltaY) => { const e = { deltaY, deltaX: 0, deltaMode: 0, clientX: 20, clientY: 40, preventDefault() {}, stopPropagation() { this.kept = true; } }; on.wheel(e); return e; } };
+  /** The box gets this size in a few steps, and comes to rest. */
+  const size = (w, h) => { for (const part of [.9, .95, 1]) { Object.assign(box, { offsetWidth: w * part, offsetHeight: h * part }); changed(); } for (const x of timers) { const f = x.ms === 150 && x.f; if (f) { x.f = null; f(); } } };
+  return { live, sockets, on, timers, box, size, term: () => term, wheel: (deltaY) => { const e = { deltaY, deltaX: 0, deltaMode: 0, clientX: 20, clientY: 40, preventDefault() {}, stopPropagation() { this.kept = true; } }; on.wheel(e); return e; } };
 }
 
-test('an agent is opened at the size it has on the computer, and drawn at what comes back', async (t) => {
+test('an agent is opened at the size of the window, as in the app', async (t) => {
   const { live, sockets: [s], term } = await page(t);
+  s.open();
+  const { cols, rows, keep_size } = s.said[1];
+  assert.deepEqual({ cols, rows, keep_size }, { cols: 80, rows: 24, keep_size: undefined });
+  assert.deepEqual([live.on('own'), term().options.fontSize, s.said.length], [false, 13, 2], 'and is not resized again');
+});
+
+test('the terminal follows the window, once when it comes to rest', async (t) => {
+  for (const [hc, times] of [[true, 2], [false, 1]]) { // herdr-core repaints when it is asked for the same size
+    const { sockets: [s], size, term } = await page(t, { hc });
+    s.open();
+    const to = (cols, rows) => Array(times).fill({ type: 'term-resize', ch: 1, cols, rows });
+    size(484, 324);
+    assert.deepEqual(s.said.slice(2), to(60, 20));
+    size(644, 388); // back before the answer came
+    assert.deepEqual(s.said.slice(2 + times), to(80, 24));
+    size(646, 389);
+    s.frame(1, 'a phone has it', { full: true, cols: 50, rows: 30 });
+    assert.equal(s.said.length, 2 + 2 * times, 'less than a letter, or a size another device gave it: two would do it for ever');
+    size(0, 0);
+    assert.equal(s.said.length, 2 + 2 * times, 'out of sight');
+    window.innerWidth = 390;
+    size(390, 500);
+    assert.equal(term().options.fontSize, 11, 'small letters on a phone, as in the app');
+  }
+});
+
+test('a card or a keyboard over the terminal does not resize the program; the window does', async (t) => {
+  let card = 0;
+  const { sockets: [s], size, box } = await page(t, { hc: false, covered: () => card });
+  const last = () => { const { type, cols, rows } = s.said.at(-1); return [s.said.length, type, cols, rows]; };
+  box.offsetHeight = 660; // 41 rows
+  s.open({ rows: 41 });
+  card = 368;
+  size(644, 292);
+  assert.deepEqual([s.said.length, box.scrollTop], [2, 0], 'a question: the program keeps its 41 rows');
+  size(484, 292);
+  assert.deepEqual(last(), [3, 'term-resize', 60, 41], 'a narrower column meanwhile: as many rows as without the card');
+  window.innerHeight = 800;
+  size(484, 192);
+  assert.deepEqual(last(), [4, 'term-resize', 60, 34], 'a lower window');
+  card = 0;
+  size(484, 560);
+  assert.equal(s.said.length, 4, 'answered: nothing to change');
+  window.innerHeight = 300;
+  size(484, 60);
+  assert.deepEqual(last(), [5, 'term-resize', 60, 20], 'never fewer');
+  const phone = await page(t, { hc: false, touch: true });
+  phone.sockets[0].open();
+  window.innerHeight = 480; // Android makes the window lower for its keyboard
+  phone.size(644, 100);
+  assert.equal(phone.sockets[0].said.length, 2);
+});
+
+test('a terminal opened under a card has the rows it will have without it', async (t) => {
+  const { sockets: [s], box } = await page(t, { covered: () => 368 });
+  box.offsetHeight = 292;
+  s.onopen();
+  s.tell('term-ready');
+  assert.equal(s.said[1].rows, 41);
+});
+
+test('a terminal that got shorter is not left scrolled past its end', async (t) => {
+  const { live, sockets: [s], size, box, term } = await page(t, { hc: false });
+  s.open();
+  term().buffer.active.cursorY = 23;
+  window.innerHeight = 800;
+  size(644, 324);
+  assert.equal(box.scrollTop, 64, 'the program still has 24 rows: the last one in sight');
+  term().resize(80, 20);
+  term().buffer.active.cursorY = 19;
+  size(644, 324);
+  assert.equal(box.scrollTop, 0, 'now all of it fits');
+  live.show('');
+});
+
+test('a scroll bar that comes and goes does not change the size', async (t) => {
+  const { sockets: [s], size, box } = await page(t, { hc: false });
+  s.open();
+  box.bar = true;
+  size(484, 388);
+  box.bar = false;
+  size(484, 388);
+  assert.deepEqual(s.said.slice(2), [{ type: 'term-resize', ch: 1, cols: 60, rows: 24 }]);
+});
+
+test('a window that changed while the terminal opened is followed too', async (t) => {
+  const { sockets: [s], size } = await page(t, { hc: false });
+  s.onopen();
+  s.tell('term-ready');
+  size(484, 324);
+  assert.equal(s.said.length, 2);
+  s.tell('term-opened', { ch: 1, cols: 80, rows: 24 });
+  assert.deepEqual(s.said.slice(2), [{ type: 'term-resize', ch: 1, cols: 60, rows: 20 }]);
+});
+
+test('at the computer’s size it is drawn at what comes back, and the window changes nothing there', async (t) => {
+  const { live, sockets: [s], term, size } = await page(t, { kept: { 'sheepdog.terminal-computer-size': '1' } });
   assert.equal(s.url, 'wss://sheepdog.test/term');
   s.open({ cols: 132, rows: 43 });
   assert.equal(s.said[0].type, 'term-hello');
@@ -85,6 +189,8 @@ test('an agent is opened at the size it has on the computer, and drawn at what c
   assert.deepEqual([term().cols, term().rows, live.status()], [132, 43, 'live']);
   s.frame(1, 'wider', { full: true, cols: 150, rows: 50 }); // the person there made the window larger
   assert.deepEqual([term().cols, term().rows, term().wrote.at(-1)], [150, 50, 'wider']);
+  size(484, 324);
+  assert.equal(s.said.length, 2);
 });
 
 test('typing goes to the channel as UTF-8, and nothing goes before it is live', async (t) => {
@@ -183,8 +289,9 @@ test('five tries again each time the user comes back and after each terminal tha
   assert.equal(fail(), 'off');
 });
 
-test('letters shrink for a wide terminal, but stay readable', async (t) => {
-  const { sockets: [s], term } = await page(t);
+test('at the computer’s size letters shrink for a wide terminal, but stay readable', async (t) => {
+  const { sockets: [s], term, box } = await page(t, { kept: { 'sheepdog.terminal-computer-size': '1' } });
+  box.offsetWidth = 400;
   s.open({ cols: 40 });
   assert.equal(term().options.fontSize, 13);
   s.frame(1, 'wide', { full: true, cols: 132 });
@@ -222,7 +329,7 @@ test('a terminal once taken is asked for politely the next time', async (t) => {
   s.tell('term-closed', { ch: 1, reason: 'refused:busy' });
   live.take();
   s.tell('term-opened', { ch: 2, cols: 80, rows: 24 });
-  live.press('fit');
+  live.press('own');
   s.tell('term-closed', { ch: 2, reason: 'released' });
   assert.deepEqual([s.said.at(-1).ch, s.said.at(-1).takeover], [3, undefined]);
 });
@@ -316,18 +423,25 @@ test('the next agent is opened when the last one is let go; leaving lets go', as
   assert.equal(s.closed, true);
 });
 
-test('Fit gives the terminal the size of this screen until the user leaves', async (t) => {
-  const { live, sockets: [s] } = await page(t);
+test('the computer’s size is one press away, and this browser keeps the choice for every agent', async (t) => {
+  const kept = {};
+  const { live, sockets: [s] } = await page(t, { kept });
   s.open();
-  live.press('fit');
+  live.press('own');
+  assert.deepEqual(s.said.at(-1), { type: 'term-close', ch: 1 });
   s.tell('term-closed', { ch: 1, reason: 'released' });
-  const { cols, rows, keep_size } = s.said.at(-1);
-  assert.deepEqual({ cols, rows, keep_size }, { cols: 50, rows: 20, keep_size: undefined });
-  s.tell('term-opened', { ch: 2, cols, rows });
-  live.show('');
-  live.show('p1');
+  assert.deepEqual([s.said.at(-1).keep_size, live.on('own')], [true, true]);
+  s.tell('term-opened', { ch: 2, cols: 132, rows: 43 });
+  live.show('p2');
   s.tell('term-closed', { ch: 2, reason: 'released' });
-  assert.deepEqual([s.said.at(-1).keep_size, live.on('fit')], [true, false]);
+  assert.deepEqual([s.said.at(-1).target.pane_id, s.said.at(-1).keep_size], ['p2', true]);
+  const later = await page(t, { kept });
+  later.sockets[0].open();
+  assert.equal(later.sockets[0].said[1].keep_size, true);
+  later.live.press('own');
+  later.sockets[0].tell('term-closed', { ch: 1, reason: 'released' });
+  assert.equal(later.sockets[0].said.at(-1).keep_size, undefined);
+  assert.equal((await page(t, { kept })).live.on('own'), false);
 });
 
 test('the wheel moves over the screen, then through what was there before', async (t) => {

@@ -18,8 +18,6 @@ final class HealthUITests: UITestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogAddress", Fixture.host]
         app.launch()
-        tapWhenReady(app.buttons["controls.orb"], "the orb")
-
         // Health is not a pane any more: connection chip > Health.
         XCTAssertFalse(app.buttons["main.pane.health"].exists, "Health left the pane switcher")
         tapMenuItem(app, menu: "voice.menu", item: "chip.connection")

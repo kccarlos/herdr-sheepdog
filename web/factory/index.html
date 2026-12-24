@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="/static/fonts.css">
 <link rel="stylesheet" href="/static/shared.css">
 <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+<link rel="stylesheet" href="/voice/scan.css">
 <link rel="stylesheet" href="/factory/style.css">
 <script type="module" src="/factory/app.js"></script>
 </head>
@@ -21,7 +22,7 @@
     <a href="/voice">voice</a>
     <div id="needs-you" class="ni-slot"></div>
   </header>
-  <section id="gate" class="card" role="status" hidden><h2 id="gate-title"></h2><p id="gate-text"></p></section>
+  <section id="gate" class="card" role="status" hidden><h2 id="gate-title"></h2><p id="gate-text"></p><button type="button" id="gate-reload" class="scan-btn" hidden>Reload the page</button><div id="gate-scan"></div><p id="gate-paste" class="muted" hidden>Without the camera, <a href="/voice">open the app</a> and paste a pairing link there.</p></section>
   <div id="loading" class="card status" role="status"><span class="dot working" aria-hidden="true"></span>Loading the factory…</div>
   <div id="unreachable" class="card dashed" role="status" hidden>
     <span class="status"><span class="dot idle" aria-hidden="true"></span><b>Can't reach sheepdog. Trying again…</b></span>
