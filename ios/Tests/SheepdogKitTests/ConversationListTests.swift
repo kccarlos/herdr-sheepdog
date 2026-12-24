@@ -67,9 +67,9 @@ final class ConversationListTests: XCTestCase {
     }
 
     /// Catches a blank conversation when the history spans several days: with
-    /// each day's rows in their own list, the lazy stack guessed the height
-    /// of the days it had not drawn wrong, and the end it scrolled to had
-    /// nothing drawn. It takes the right number of rows a day: 6 days with
+    /// each day's rows in their own list, the end it scrolled to had nothing
+    /// drawn, likely because the lazy stack guessed the height of the days
+    /// it had not drawn wrong. It takes the right number of rows a day: 6 days with
     /// 10 to 25 rows on the newest were blank.
     func testAHistoryOfSeveralDaysShowsItsNewestRow() async throws {
         let rows = history(200, days: 6, newestDay: 16)

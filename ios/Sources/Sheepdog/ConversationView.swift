@@ -106,9 +106,9 @@ struct ConversationView: View {
                         // Runs of the agents' updates fold into one "N agent
                         // updates" row; what was said stays in the open.
                         // A day heading is one of the rows: with the rows in
-                        // a list per day, the lazy stack guessed the height of
-                        // the days it had not drawn wrong, and a history over
-                        // several days ended in a blank page.
+                        // a list per day, a history over several days could
+                        // end in a blank page, likely because the lazy stack
+                        // guessed the height of the days it had not drawn wrong.
                         // Each row is one view (a stack, not a group), so the
                         // lazy stack need not look into the rows it does not
                         // draw: with 1000 rows it opens in half the time.
