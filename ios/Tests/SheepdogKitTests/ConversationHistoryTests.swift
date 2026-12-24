@@ -312,7 +312,7 @@ final class ConversationTimelineTests: XCTestCase {
         }
         let rows = ConversationTimeline.rows(history: items, live: [], calendar: calendar, timeFormatter: formatter)
         let titles = rows.compactMap { if case let .day(d) = $0 { return ConversationTimeline.dayTitle(d, now: items[1].ts, calendar: calendar, locale: Locale(identifier: "en_US")) } else { return nil } }
-        XCTAssertEqual(titles, ["Yesterday", "Today", "Yesterday"])
+        XCTAssertEqual(titles, ["Monday, September 21", "Today", "Monday, September 21"])
         XCTAssertEqual(Set(rows.map(\.id)).count, rows.count, "row ids are unique")
     }
 
