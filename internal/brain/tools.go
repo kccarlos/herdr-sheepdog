@@ -88,6 +88,17 @@ const (
 	RecallFromStart = "start"
 )
 
+// exactTools is toolDeclarations with no word of a factory's question.
+func exactTools() []*genai.Tool {
+	tools := toolDeclarations(false)
+	for _, d := range tools[0].FunctionDeclarations {
+		if d.Name == ToolSendKeys {
+			d.Description = "Answer an agent's approval prompt with the keys of one of its on-screen options (see the roster). Permitted only when the user authorised that answer in this turn."
+		}
+	}
+	return tools
+}
+
 // toolDeclarations is the function surface (plain GenerateContent
 // declarations; no Live-only behaviour field). readOnly is the surface
 // of an event turn: the read tools only, no actions, promise or

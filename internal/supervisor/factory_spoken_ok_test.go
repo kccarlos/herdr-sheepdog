@@ -11,6 +11,7 @@ import (
 
 	"github.com/kccarlos/herdr-sheepdog/internal/brain"
 	"github.com/kccarlos/herdr-sheepdog/internal/brain/braintest"
+	"github.com/kccarlos/herdr-sheepdog/internal/config"
 	"github.com/kccarlos/herdr-sheepdog/internal/factory"
 	"github.com/kccarlos/herdr-sheepdog/internal/factory/flow"
 	"github.com/kccarlos/herdr-sheepdog/internal/herdr"
@@ -65,11 +66,23 @@ func newSpokenRig(t *testing.T, asks ...flow.Ask) *spokenRig {
 	t.Helper()
 	r := &spokenRig{eng: newDemoFactory(), m: braintest.NewModel()}
 	r.harness = newBrainHarness(t, r.m, func(c *Config) { c.Factory, c.bareAnswers = boardFake{r.eng}, false })
+	if err := r.sup.brain.AddProvider(brain.ProviderDeepSeek, r.m); err != nil {
+		t.Fatal(err)
+	}
+	r.use(t, brain.ProviderDeepSeek)
 	for _, a := range asks {
 		r.eng.openAsk(a)
 	}
 	r.sup.syncFactoryAsks()
 	return r
+}
+
+// use picks the orchestrator's provider; the script answers for each.
+func (r *spokenRig) use(t *testing.T, provider string) {
+	t.Helper()
+	if err := r.sup.brain.SetModel(provider, config.DefaultModelFor(provider), "test"); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // readOut is the voice reading the question out.
@@ -129,10 +142,68 @@ func TestSpokenWordsAnswerAFactoryQuestion(t *testing.T) {
 	}
 }
 
+// Gemini's reading of the user's own words answers nothing, also when it stands
+// in for another provider, and it is not invited to: it sees neither the
+// option's keys nor the tool's words about a factory's question. The option's
+// name still answers.
+func TestSpokenWordsNeedAnotherModelThanGemini(t *testing.T) {
+	down := braintest.Step{Err: genai.APIError{Code: 504, Status: "DEADLINE_EXCEEDED"}}
+	for _, tc := range []struct {
+		name, provider string
+		before         []braintest.Step // answered by provider; the backup takes over
+		answers        bool
+	}{
+		{"gemini", brain.ProviderGemini, nil, false},
+		{"gemini on vertex", brain.ProviderVertex, nil, false},
+		{"gemini as the backup", brain.ProviderDeepSeek, []braintest.Step{down}, false},
+		{"a backup for gemini", brain.ProviderGemini, []braintest.Step{down}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newSpokenRig(t, spokenAsk("a1", "", flow.KindGate))
+			if tc.provider == brain.ProviderVertex {
+				if err := r.sup.brain.AddProvider(tc.provider, r.m); err != nil {
+					t.Fatal(err)
+				}
+			}
+			r.say("how is it going?") // DeepSeek answered the turn before
+			r.use(t, tc.provider)
+			r.readOut(t, "a1")
+			first := len(r.m.Calls())
+			r.m.Add(tc.before...)
+			r.script(keysCall("demo", "1"))
+			r.say("yeah, go ahead")
+			call := r.m.Calls()[first+len(tc.before)]
+			if got := strings.Contains(call.State(), "keys [1]"); got != tc.answers {
+				t.Errorf("%s was shown the option's keys: %v", call.Model, got)
+			}
+			for _, d := range call.Config.Tools[0].FunctionDeclarations {
+				if got := strings.Contains(d.Description, "factory's question"); d.Name == brain.ToolSendKeys && got != tc.answers {
+					t.Errorf("%s was told send_keys answers a factory's question: %v", call.Model, got)
+				}
+			}
+			if got := r.eng.askByID("a1").Status == flow.AskStatusAnswered; got != tc.answers {
+				t.Fatalf("answered = %v on %s", got, call.Model)
+			}
+			if tc.answers {
+				return
+			}
+			blocked := r.log.ofType("brain.rail_blocked")
+			if len(blocked) != 1 || !strings.Contains(payload(blocked[0])["reason"].(string), `say "start" or "change the plan"`) {
+				t.Errorf("rail_blocked = %+v", blocked)
+			}
+			r.say("Start")
+			if got := r.eng.askByID("a1"); got.Answer != "Start" {
+				t.Errorf("the option's name did not answer: %+v", got)
+			}
+		})
+	}
+}
+
 // The host checks the option itself: the orchestrator's own check of the keys
 // reads a roster that may be older than the answer.
 func TestSpokenAnswerTakesOnlyAnOption(t *testing.T) {
 	r := newSpokenRig(t, spokenAsk("a1", "", flow.KindGate))
+	r.say("how is it going?") // a turn, so that DeepSeek is the model answering
 	r.readOut(t, "a1")
 	r.hear("yeah, go ahead")
 	in := r.sup.inputs[len(r.sup.inputs)-1]

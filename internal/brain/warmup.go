@@ -73,7 +73,7 @@ func (b *Brain) WarmCache() {
 // send now.
 func (b *Brain) warmConfig(kind Kind, trigger Trigger) *genai.GenerateContentConfig {
 	system, _, _ := b.systemPrompt()
-	cfg := b.turnConfig(kind, trigger)
+	cfg := b.turnConfig(kind, trigger, b.Provider())
 	text := systemWith(system, b.engine.Assemble(b.cfg.WindowTokens).SystemAddition)
 	cfg.SystemInstruction = &genai.Content{Parts: []*genai.Part{{Text: text}}}
 	return &cfg

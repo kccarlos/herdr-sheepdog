@@ -190,6 +190,7 @@ func (b *Brain) run(ctx context.Context, t *turn) (Reply, error) {
 	b.traceTurn(t)
 	b.routeAroundDown(t)
 	b.routeAroundOverload(t)
+	b.ownWords.Store(ownWords(t.provider))
 	if t.req.Facts != nil {
 		// Now, not when the turn was asked for: it may have queued
 		// behind another turn while the template line went out.
@@ -235,7 +236,6 @@ func (b *Brain) run(ctx context.Context, t *turn) (Reply, error) {
 	}
 
 	system, secs, state := b.systemPrompt()
-	base := b.turnConfig(t.req.Kind, t.req.Trigger)
 	corrected := false
 	for step := 1; step <= b.cfg.MaxSteps; step++ {
 		if err := ctx.Err(); err != nil {
@@ -265,7 +265,7 @@ func (b *Brain) run(ctx context.Context, t *turn) (Reply, error) {
 		// another tool round, is answer-only: the model must reply from
 		// what it has.
 		forced := step == b.cfg.MaxSteps || (step > 1 && t.soft.Sub(b.cfg.Now()) < b.cfg.StepReserve) || t.prior != nil
-		config := base // one config per step: the fake model keeps the pointer
+		config := b.turnConfig(t.req.Kind, t.req.Trigger, t.provider) // one config per step: the fake model keeps the pointer
 		if forced {
 			config.ToolConfig = &genai.ToolConfig{FunctionCallingConfig: &genai.FunctionCallingConfig{Mode: genai.FunctionCallingConfigModeNone}}
 			if t.prior == nil { // a recheck's note says what to do
@@ -871,10 +871,13 @@ func reasonFor(err error) string {
 // (read-only on event turns) and the thinking setting. The system
 // instruction is set per step (systemWith). The cache warm-up builds
 // its request from the same function, so its prefix is the turn's.
-func (b *Brain) turnConfig(kind Kind, trigger Trigger) genai.GenerateContentConfig {
+func (b *Brain) turnConfig(kind Kind, trigger Trigger, provider string) genai.GenerateContentConfig {
 	tools := b.tools
-	if kind.ReadOnly() {
+	switch {
+	case kind.ReadOnly():
 		tools = b.readTools
+	case !ownWords(provider):
+		tools = b.exact
 	}
 	return genai.GenerateContentConfig{Tools: tools, ThinkingConfig: turnThinking(trigger, b.cfg.ThinkingLevel)}
 }

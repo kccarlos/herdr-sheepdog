@@ -198,7 +198,7 @@ func (s *Supervisor) spokenAskLocked(u *inflightUtterance) (p state.PendingActio
 		return p, "more than one question is open, so the user must name the project or task they answer"
 	case closed != "" && (len(task) == 0 || !containsWords(words, task)): // the project's name fits both
 		return p, fmt.Sprintf("%q has closed and %q is still open; tell the user both, and that they must name the open one's task or say the words of its option", closed, p.Question)
-	case p.Factory.Kind != flow.KindGate || p.Factory.AskedBy == flow.AskedByN24: // drop or go on: "go ahead" can mean either
+	case p.Factory.Kind != flow.KindGate || p.Factory.AskedBy == flow.AskedByN24 || !s.brain.OwnWords(): // N24, drop or go on: "go ahead" can mean either
 		var says []string
 		for i, o := range p.Options {
 			say := BareWord(o.Label)
