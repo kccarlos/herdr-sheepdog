@@ -162,7 +162,13 @@ type Prompt struct {
 	NoKeys  []string
 
 	ByNumber bool // picked by the screen's digit, not by place (Grok Build)
-	Folder   string
+	// Tool is the MCP tool the prompt is about, as the screen names it
+	// ("shop — Add Item"); Command is then that name and its arguments.
+	Tool string
+	// Unread marks an approval that nothing readable says what it is for:
+	// its question names nothing and no command was found.
+	Unread bool
+	Folder string
 }
 
 // Answers are the options that answer the question: Options without the
@@ -237,8 +243,12 @@ func ParsePrompt(screen string) (Prompt, bool) {
 	p.Question, p.Command, p.Reason = above(lines[:first])
 	if p.Command == "" {
 		// shortcut: commands taller than the screen read lose their header and parse as empty, widen ReadLines or scroll blocked hc reads if needed
-		p.Command, p.Reason = claudeCommand(all[:len(all)-len(lines)+first])
+		p.Command, p.Reason, p.Tool = claudeCommand(all[:len(all)-len(lines)+first])
 	}
+	if p.Command == "" {
+		p.Command = agyCommand(lines[:first])
+	}
+	p.Unread = p.Command == "" && reNamesNothing.MatchString(p.Question) && !slices.ContainsFunc(opts, func(o Option) bool { return o.Meta })
 	for _, o := range opts {
 		if o.Meta {
 			continue
@@ -618,6 +628,9 @@ func EndsInQuestion(screen string) bool {
 // Phrase is Question as it fits after "<alias> is asking …": no trailing
 // question mark, lower-cased first letter.
 func (p Prompt) Phrase() string {
+	if p.Unread {
+		return unreadLine
+	}
 	q := strings.TrimSpace(strings.TrimRight(strings.TrimSpace(p.Question), "?"))
 	if q == "" {
 		return ""
@@ -640,6 +653,14 @@ func (p Prompt) Summary(alias string) string { return p.SummaryIn(alias, false) 
 func (p Prompt) SummaryIn(alias string, zh bool) string {
 	cmd := spokenCommand(p.Command)
 	switch {
+	case zh && p.Unread:
+		return alias + " 需要你批准。读不到命令，请看终端。"
+	case p.Unread:
+		return alias + " needs your approval. " + unreadLine
+	case zh && p.Tool != "":
+		return alias + " 请求使用 " + p.Tool + "。"
+	case p.Tool != "":
+		return alias + " asks to use " + p.Tool + "."
 	case zh && p.Folder != "":
 		return alias + " 在问是否信任文件夹 " + path.Base(p.Folder) + "。"
 	case p.Folder != "":
@@ -962,8 +983,18 @@ func above(lines []string) (question, command, reason string) {
 	return question, command, reason
 }
 
-// claudeBashHeader is the header line of Claude Code's command approval.
-const claudeBashHeader = "bash command"
+// unreadLine is what the card and the voice say about an Unread prompt.
+const unreadLine = "Can't read the command. Look at the terminal."
+
+// reNamesNothing is an approval question that does not say what it is about.
+var reNamesNothing = regexp.MustCompile(`(?i)^(do you want to proceed|run this command|would you like to run the following command)\?$`)
+
+// claudeBashHeader is the header line of Claude Code's command approval,
+// claudeToolHeader that of an MCP tool's.
+const (
+	claudeBashHeader = "bash command"
+	claudeToolHeader = "tool use"
+)
 
 // claudeCommand reads Claude Code's command approval layout above its
 // options (tier-3 bench 2026-10-03, finding 3):
@@ -981,8 +1012,12 @@ const claudeBashHeader = "bash command"
 // reason the description between the header and the first rule. Only a
 // "Bash command" header makes it a command: a file prompt draws the same
 // rules around the file's contents ("Create file" … "1 hello from
-// claude"). Both are "" when the layout is not there.
-func claudeCommand(lines []string) (command, reason string) {
+// claude"). The header is looked for up to the solid rule that opens the
+// box: 2.1.354 draws an empty line above the first dashed rule. Under a
+// "Tool use" header the line below it is an MCP tool ("shop — Add Item
+// Tool: (MCP)") and the block its arguments. All are "" when the layout is
+// not there.
+func claudeCommand(lines []string) (command, reason, tool string) {
 	dashed := func(line string) bool { return strings.Contains(line, "╌") && reRule.MatchString(line) }
 	r2 := -1
 	for i := len(lines) - 1; i >= max(len(lines)-promptQuestionLines, 0); i-- {
@@ -1005,21 +1040,21 @@ func claudeCommand(lines []string) (command, reason string) {
 		}
 	}
 	if r1 < 0 {
-		return "", ""
+		return "", "", ""
 	}
-	header := -1
-	for i := r1 - 1; i >= 0 && i >= r1-4; i-- {
+	header, isTool := -1, false
+	for i := r1 - 1; i >= 0; i-- {
 		t := strings.TrimSpace(lines[i])
-		if t == "" || reRule.MatchString(t) {
+		if t != "" && reRule.MatchString(t) {
 			break
 		}
-		if strings.EqualFold(t, claudeBashHeader) {
+		if isTool = strings.EqualFold(t, claudeToolHeader); isTool || strings.EqualFold(t, claudeBashHeader) {
 			header = i
 			break
 		}
 	}
 	if header < 0 {
-		return "", ""
+		return "", "", ""
 	}
 	join := func(ls []string, sep string) string {
 		var out []string
@@ -1044,7 +1079,35 @@ func claudeCommand(lines []string) (command, reason string) {
 			desc = desc[1:]
 		}
 	}
-	return join(lines[r1+1:r2], "\n"), join(desc, " ")
+	if isTool {
+		name, _, _ := strings.Cut(join(desc, " "), " Tool: (MCP)")
+		return strings.TrimSpace(name + "\n" + join(lines[r1+1:r2], "\n")), "", name
+	}
+	return join(lines[r1+1:r2], "\n"), join(desc, " "), ""
+}
+
+// agyCommand reads the command agy draws between "Requesting permission
+// for:" and "Run this command?", within its box; "" when it is not there.
+func agyCommand(lines []string) string {
+	end := len(lines) - 1
+	for end >= 0 && strings.TrimSpace(lines[end]) == "" {
+		end--
+	}
+	if end < 0 || strings.TrimSpace(lines[end]) != "Run this command?" {
+		return ""
+	}
+	for i := end - 1; i >= 0 && !strings.Contains(lines[i], "───"); i-- {
+		if strings.TrimSpace(lines[i]) == "Requesting permission for:" {
+			var out []string
+			for _, l := range lines[i+1 : end] {
+				if t := strings.TrimSpace(l); t != "" {
+					out = append(out, t)
+				}
+			}
+			return strings.Join(out, "\n")
+		}
+	}
+	return ""
 }
 
 // tailLines returns the last n lines of text.

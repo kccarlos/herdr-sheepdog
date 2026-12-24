@@ -483,8 +483,20 @@ func (s *Supervisor) railInputLocked(p state.PendingAction, keys []string) (*she
 		return nil, "the user's last words were empty"
 	case negativeInput(in.text) && approves(p, keys):
 		return nil, fmt.Sprintf("the user said %q, which cannot approve %s's prompt", strings.TrimSpace(in.text), alias)
+	case s.unreadYes(p, in, keys) != "":
+		return nil, s.unreadYes(p, in, keys)
 	}
 	return in, ""
+}
+
+// unreadYes is why a bare spoken or typed yes does not approve p: nothing
+// could be read of what it approves, so the user was not told. "" when it
+// may. A tap names its option on a card that says so, and passes.
+func (s *Supervisor) unreadYes(p state.PendingAction, in *shepherdInput, keys []string) string {
+	if !p.Unread || in.kind == InputTap || !approves(p, keys) || !yesWords[normalizeAnswer(in.text)] && !bareYesWords[BareWord(in.text)] {
+		return ""
+	}
+	return fmt.Sprintf("the command on %s's screen could not be read, so a plain yes does not approve it: the user has to look at the terminal", s.aliasOf(p.PaneID))
 }
 
 // Whether the user's words decline, put off or question a prompt is

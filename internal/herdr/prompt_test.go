@@ -111,6 +111,7 @@ func TestParsePrompt(t *testing.T) {
 			fixture:  "agy-approval-prompt.screen.txt",
 			alias:    "one",
 			question: "Run this command?",
+			command:  "go test ./...",
 			options: []wantOption{
 				{"Yes, run command", "1"},
 				{"Yes, and always allow in this conversation for commands that start with 'go test ./...'", "2"},
@@ -118,7 +119,7 @@ func TestParsePrompt(t *testing.T) {
 				{"No, cancel", "4"},
 			},
 			def: 0, yes: "1", no: "4",
-			summary: "one is asking run this command.",
+			summary: "one asks to run go test.",
 		},
 		{
 			fixture:  "agy-edit-prompt.screen.txt",
@@ -200,6 +201,85 @@ func TestParsePrompt(t *testing.T) {
 			def:      0, yes: "enter", no: "down enter",
 			summary: "one is asking do you trust the contents of this project.",
 		},
+		// Claude Code 2.1.354, captured 2026-12-23 with a local stub as the
+		// model: an empty line stands above the first dashed rule, and a
+		// command of several lines has a bar before each.
+		{
+			fixture:  "claude-2.1.354-bash.screen.txt",
+			alias:    "Claude",
+			question: "Do you want to proceed?",
+			command:  "touch stock.txt",
+			reason:   "Create the stock file",
+			options:  []wantOption{{"Yes", "1"}, {"Yes, and always allow access to /Users/dev/code/shop from this project", "2"}, {"Yes, and switch to auto mode · auto mode handles these prompts for you", "3"}, {"No", "4"}},
+			def:      0, yes: "1", no: "4",
+			summary: "Claude asks to run touch.",
+		},
+		{
+			fixture:  "claude-2.1.354-bash-lines.screen.txt",
+			alias:    "Claude",
+			question: "Do you want to proceed?",
+			command:  "mkdir -p reports\ntouch reports/may.txt\nrm -f reports/april.txt",
+			reason:   "Prepare the reports folder",
+			options:  []wantOption{{"Yes", "1"}, {"Yes, and don't ask again for mkdir -p reports, touch reports/may.txt, and rm -f reports/april.txt commands in /Users/dev/code/shop", "2"}, {"Yes, and switch to auto mode · auto mode handles these prompts for you", "3"}, {"No", "4"}},
+			def:      0, yes: "1", no: "4",
+			summary: "Claude asks to run mkdir.",
+		},
+		{
+			fixture:  "claude-2.1.354-bash-blank-line.screen.txt",
+			alias:    "Claude",
+			question: "Do you want to proceed?",
+			command:  "cat > notes.txt <<'EOF'\nFirst paragraph\nSecond paragraph\nEOF\nrm -f old-notes.txt",
+			reason:   "Write the notes",
+			options:  []wantOption{{"Yes", "1"}, {"Yes, and don't ask again for cat and rm -f old-notes.txt commands in /Users/dev/code/shop", "2"}, {"Yes, and switch to auto mode · auto mode handles these prompts for you", "3"}, {"No", "4"}},
+			def:      0, yes: "1", no: "4",
+			summary: "Claude asks to run cat.",
+		},
+		{
+			fixture:  "claude-2.1.354-bash-wrapped.screen.txt",
+			alias:    "Claude",
+			question: "Do you want to proceed?",
+			command:  "go test -race -count=1 -timeout 120s -run 'TestCheckoutTotals|TestCheckoutDiscounts|TestCheckoutShipping' ./internal/checkout ./internal/basket ./internal/catalogue ./internal/payments\n./internal/shipping ./internal/warehouse ./internal/reports && rm -rf ./build/cache ./build/old-reports && echo finished",
+			reason:   "Test every shop package and clear the build cache",
+			options:  []wantOption{{"Yes", "1"}, {"Yes, and don't ask again for go test * and rm -rf ./build/cache ./build/old-reports commands in /Users/dev/code/shop", "2"}, {"Yes, and switch to auto mode · auto mode handles these prompts for you", "3"}, {"No", "4"}},
+			def:      0, yes: "1", no: "4",
+			summary: "Claude asks to run go test.",
+		},
+		{
+			fixture:  "claude-2.1.354-mcp.screen.txt",
+			alias:    "Claude",
+			question: "Do you want to proceed?",
+			command:  "shop — Add Item\nname: \"apple\"\ncount: 3",
+			options:  []wantOption{{"Yes", "1"}, {"Yes, and don't ask again for shop — Add Item commands in /Users/dev/code/shop", "2"}, {"No", "3"}},
+			def:      0, yes: "1", no: "3",
+			summary: "Claude asks to use shop — Add Item.",
+		},
+		{
+			fixture:  "claude-2.1.354-edit.screen.txt",
+			alias:    "Claude",
+			question: "Do you want to make this edit to prices.txt?",
+			command:  "",
+			options:  []wantOption{{"Yes", "1"}, {"Yes, and switch to accept edits (auto-approve file edits and common file commands) for this session (shift+tab)", "2"}, {"No", "3"}},
+			def:      0, yes: "1", no: "3",
+			summary: "Claude is asking do you want to make this edit to prices.txt.",
+		},
+		{
+			fixture:  "claude-2.1.354-write.screen.txt",
+			alias:    "Claude",
+			question: "Do you want to create hello.txt?",
+			command:  "",
+			options:  []wantOption{{"Yes", "1"}, {"Yes, and switch to accept edits (auto-approve file edits and common file commands) for this session (shift+tab)", "2"}, {"No", "3"}},
+			def:      0, yes: "1", no: "3",
+			summary: "Claude is asking do you want to create hello.txt.",
+		},
+		{
+			fixture:  "claude-2.1.354-fetch.screen.txt",
+			alias:    "Claude",
+			question: "Do you want to allow Claude to fetch this content?",
+			command:  "",
+			options:  []wantOption{{"Yes", "1"}, {"Yes, and don't ask again for example.com", "2"}, {"No, and tell Claude what to do differently", "3"}},
+			def:      0, yes: "1", no: "3",
+			summary: "Claude is asking do you want to allow Claude to fetch this content.",
+		},
 	}
 	for _, c := range cases {
 		t.Run(c.fixture, func(t *testing.T) {
@@ -212,6 +292,9 @@ func TestParsePrompt(t *testing.T) {
 			}
 			if p.Command != c.command {
 				t.Errorf("command = %q, want %q", p.Command, c.command)
+			}
+			if p.Unread {
+				t.Error("unread, but the prompt says what it approves")
 			}
 			if p.Reason != c.reason {
 				t.Errorf("reason = %q, want %q", p.Reason, c.reason)
