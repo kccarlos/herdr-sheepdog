@@ -49,6 +49,10 @@ struct ConversationView: View {
     /// The list's own height on screen.
     @State private var visibleHeight: CGFloat = 1000
     @State private var lastSeenID: String?
+    /// The row that was the first one when an earlier page came in, until
+    /// the list is back at it.
+    @State private var rowToKeep: String?
+    @State private var scrolling = false
     /// The "N agent updates" rows the user opened, by their id.
     @State private var openGroups: Set<String> = []
     /// When "Catch me up" was tapped, until the voice starts answering.
@@ -107,7 +111,7 @@ struct ConversationView: View {
                 VStack(spacing: 0) {
                     if canLoadOlder {
                         OlderButton(loading: loadingOlder) {
-                            Task { await loadKeepingPosition(proxy) }
+                            Task { await loadKeepingPosition() }
                         }
                     }
                     // Not in the lazy stack: that one guesses the height of
@@ -197,7 +201,9 @@ struct ConversationView: View {
             .refreshable {
                 // Pulling down at the top is "show me what came before".
                 guard canLoadOlder else { return }
-                await loadKeepingPosition(proxy)
+                // In a task of its own: SwiftUI can cancel this one while the
+                // page is on its way, and then nothing loads.
+                await Task { await loadKeepingPosition() }.value
             }
             .overlay(alignment: .bottom) {
                 // Not when the list is a sliver (keyboard and question up):
@@ -242,6 +248,14 @@ struct ConversationView: View {
                 withAnimation(joins ? Theme.ease : nil) {
                     scrollPosition.scrollTo(edge: .bottom)
                 }
+            }
+            // Not right after the page is loaded: the list does not have the
+            // new rows yet. And not under a finger or while the pull springs
+            // back, which would take the list to the top again.
+            .onChange(of: rowToKeep) { _, _ in keepRow(in: layout, proxy) }
+            .onScrollPhaseChange { _, phase in
+                scrolling = phase != .idle
+                keepRow(in: layout, proxy)
             }
             .onChange(of: followToken) { _, _ in
                 atBottom = true
@@ -318,15 +332,23 @@ struct ConversationView: View {
 
     /// Loads the older page and puts the row that was at the top back at
     /// the top, so the conversation does not jump under the thumb.
-    private func loadKeepingPosition(_ proxy: ScrollViewProxy) async {
-        // A display row's id: the first update of a folded run is not on
-        // screen under its own id.
-        let anchor = layout.rows
-            .first { if case .row(.day) = $0 { return false } else { return true } }?.id
+    private func loadKeepingPosition() async {
+        let first = firstRow(in: layout)
         await loadOlder()
-        if let anchor {
-            proxy.scrollTo(anchor, anchor: .top)
-        }
+        rowToKeep = first
+    }
+
+    private func keepRow(in layout: ConversationLayout, _ proxy: ScrollViewProxy) {
+        guard !scrolling, let row = rowToKeep else { return }
+        rowToKeep = nil
+        // Still the first one: nothing came in above it.
+        if row != firstRow(in: layout) { proxy.scrollTo(row, anchor: .top) }
+    }
+
+    /// A display row's id: the first update of a folded run is not on
+    /// screen under its own id.
+    private func firstRow(in layout: ConversationLayout) -> String? {
+        layout.rows.first { if case .row(.day) = $0 { return false } else { return true } }?.id
     }
 
     private static let bottomAnchor = "conversation.bottom"

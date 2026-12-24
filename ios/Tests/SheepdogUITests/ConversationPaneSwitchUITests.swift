@@ -46,6 +46,66 @@ final class ConversationPaneSwitchUITests: UITestCase {
         }
     }
 
+    /// Catches three ways to lose the reader's place when an earlier page
+    /// loads: the list jumps to the page's oldest row, by the pull or by the
+    /// button, and a pull whose page takes half a second loads nothing.
+    // ui-only: a finger's pull and the list springing back from it.
+    // slow: a launch, two pages and the swipes up to them
+    func testAnEarlierPageKeepsTheReadersPlace() throws {
+        let iso = ISO8601DateFormatter()
+        let noon = Calendar.current.startOfDay(for: Date()).addingTimeInterval(-5 * 86400 + 12 * 3600)
+        func page(_ ids: Range<Int>) -> String {
+            let items = ids.map { id in
+                let at = noon.addingTimeInterval(Double(id / 20) * 43200 + Double(id % 20))
+                let text = "Row \(id). " + String(repeating: "Some more words. ", count: id % 5)
+                return #"{"id":\#(id),"ts":"\#(iso.string(from: at))","kind":"\#(id % 3 == 0 ? "shepherd" : "dog")","text":"\#(text)"}"#
+            }
+            let more = ids.lowerBound > 1 ? #","next_before":\#(ids.lowerBound)"# : ""
+            return #"{"items":[\#(items.joined(separator: ","))]\#(more)}"#
+        }
+        let stub = try StubDaemon(.computer(name: "Mac", agents: "[]", questions: "[]"))
+        stub.conversationHandler = { _ in page(81 ..< 121) }
+        stub.olderHandler = { before in
+            usleep(500_000)
+            return page(before - 40 ..< before)
+        }
+        let host = try stub.start()
+        defer { stub.stop() }
+        let app = XCUIApplication()
+        app.launchArguments = ["-sheepdogResetState", "-sheepdogComputers", "Mac=\(host)"]
+        app.launch()
+
+        let high = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
+        let low = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85))
+        let older = app.buttons["conversation.older"]
+        func text(_ row: Int) -> XCUIElement {
+            app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Row \(row).")).firstMatch
+        }
+        XCTAssertTrue(text(120).waitForExistence(timeout: 20), "the newest page")
+        for (first, pull) in [(81, true), (41, false)] {
+            for _ in 0 ..< 20 where !older.isTappable {
+                high.press(forDuration: 0.02, thenDragTo: low, withVelocity: 3000, thenHoldForDuration: 0)
+            }
+            XCTAssertTrue(older.waitUntilTappable(timeout: 5), "the top of the list")
+            let before = text(first).frame.minY
+            if pull {
+                high.press(forDuration: 0.05, thenDragTo: low, withVelocity: 600, thenHoldForDuration: 0.2)
+            } else {
+                older.tap()
+            }
+            // The button and the day heading above the row make room for the
+            // new rows, so it ends a little higher than it was.
+            let deadline = Date().addingTimeInterval(15)
+            var now: CGFloat?
+            repeat {
+                now = (try? text(first).snapshot())?.frame.minY
+                usleep(200_000)
+            } while !(now.map { (before - 120 ... before - 30).contains($0) } ?? false) && Date() < deadline
+            XCTAssertTrue(now.map { (before - 120 ... before - 30).contains($0) } ?? false,
+                          "row \(first) stays at the top after the \(pull ? "pull" : "tap"): was at \(before), now \(now.map { "\($0)" } ?? "not on screen")")
+        }
+    }
+
     /// The demo keeps the real screen under its cover, so each tab exists
     /// more than once. Pick the copy that is actually on screen.
     private func visibleButton(_ app: XCUIApplication, _ id: String) -> XCUIElement {
