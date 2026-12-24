@@ -5,8 +5,6 @@ import SwiftUI
 enum ChangesPhase {
     case loading
     case loaded(AgentChanges)
-    /// A daemon from before the route.
-    case olderDaemon
     /// The words, and the request's own failure when the computer did not
     /// answer at all, or the daemon's folder refusal.
     case failed(String, RequestFailure?, FileProblem? = nil)
@@ -38,12 +36,6 @@ struct ChangesListView: View {
             ProgressView("Reading changes…")
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .accessibilityIdentifier("changes.loading")
-        case .olderDaemon:
-            BrowserState(
-                symbol: "arrow.clockwise", title: "Update sheepdog", message: "Update sheepdog on your computer to see changes.",
-                identifier: "changes.older"
-            )
-            .scrolling()
         case let .failed(message, request, problem):
             Self.failedState(message: message, request: request, problem: problem, name: name) {
                 Task { await reload() }
@@ -228,19 +220,14 @@ enum DiffColors {
 /// One file's diff.
 struct DiffView: View {
     let file: ChangedFile
-    let load: () async throws -> FileDiff?
+    let load: () async throws -> FileDiff
     /// Every changed file, for "go to another file"; one file has no jump.
     var files: [ChangedFile] = []
     var jump: (ChangedFile) -> Void = { _ in }
 
-    private enum Failure {
-        case olderDaemon
-        case error(Error)
-    }
-
     @State private var lines: [DiffLine]?
     @State private var diff: FileDiff?
-    @State private var failure: Failure?
+    @State private var failure: Error?
     @State private var wrap = true
     @State private var jumping = false
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -302,18 +289,8 @@ struct DiffView: View {
 
     @ViewBuilder private var content: some View {
         if let failure {
-            switch failure {
-            case .olderDaemon:
-                BrowserState(
-                    symbol: "arrow.clockwise", title: "Update sheepdog",
-                    message: "Update sheepdog on your computer to read diffs.",
-                    identifier: "diff.older"
-                )
+            Self.failedState(failure, fileName: file.fileName) { Task { await refresh() } }
                 .scrolling()
-            case let .error(error):
-                Self.failedState(error, fileName: file.fileName) { Task { await refresh() } }
-                    .scrolling()
-            }
         } else if let lines {
             if lines.isEmpty {
                 let binary = file.isBinary || diff?.binary == true
@@ -358,16 +335,13 @@ struct DiffView: View {
 
     private func refresh() async {
         do {
-            guard let got = try await load() else {
-                failure = .olderDaemon
-                return
-            }
+            let got = try await load()
             diff = got
             lines = DiffParser.parse(got.diff)
             failure = nil
         } catch {
             if error is CancellationError { return }
-            failure = .error(error)
+            failure = error
         }
     }
 }

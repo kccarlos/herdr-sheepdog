@@ -61,7 +61,7 @@ public struct ConversationItem: Codable, Equatable, Identifiable, Sendable {
     /// Why, from a daemon that says: a notice's own reason (`shutdown`,
     /// `session_expired`, ...), or how an approval ended unanswered
     /// (`expired`, `replaced`, `prompt_gone`, `agent_exited`, `pane_closed`,
-    /// `closed`, ...). Absent from an older daemon.
+    /// `closed`, ...).
     public var reason: String?
     /// The daemon's version on a restart notice (`subkind: "start"`).
     public var version: String?

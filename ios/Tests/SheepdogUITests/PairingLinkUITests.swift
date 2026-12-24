@@ -32,15 +32,17 @@ final class PairingLinkUITests: UITestCase {
         continueAfterFailure = false
     }
 
-    /// The app asks before it pairs, with animations on and the session
-    /// re-rendering ten times a second: Settings slides away, then the
-    /// question shows (queued until Settings reported its dismissal, not after
-    /// a guessed delay), stays up, and declining brings Settings back.
+    /// The app asks before it pairs, with animations on: Settings slides
+    /// away, then the question shows (queued until Settings reported its
+    /// dismissal, not after a guessed delay), stays up while the session
+    /// re-renders ten times a second, and declining brings Settings back.
     func testPairingLinkOverSettingsIsQueuedNotDropped() throws {
         let app = XCUIApplication()
-        app.launchArguments = ["-sheepdogResetState", "-sheepdogRenderChurn"]
-        // The churn re-renders ten times a second for as long as the app
-        // runs (15-30 % of a core, measured), and XCTest leaves the app
+        app.launchArguments = ["-sheepdogResetState", "-sheepdogRenderChurnOnPairing", "-sheepdogCountRenders"]
+        // The churn starts with the question, not with the app: on a busy
+        // CI runner it took a whole core, and XCTest was told that the app
+        // runs only after its 60 s ("does not have a process ID").
+        // It goes on for as long as the app runs, and XCTest leaves the app
         // running until the next test launches its own: on a three-core CI
         // runner that load lands on the next test's fixture requests. A
         // teardown block ends it even when an assertion fails first, and it
@@ -67,6 +69,10 @@ final class PairingLinkUITests: UITestCase {
             usleep(200_000)
             XCTAssertTrue(confirm.exists, "the question is still up after \(i * 200 + 200) ms")
         }
+        // A sheet closed and opened again can be back between two looks.
+        let counts = RenderCounts(app)
+        XCTAssertGreaterThan(counts["churn"], 0, "the session re-renders under the question")
+        XCTAssertEqual(counts["pairing.appear"], 1, "the question came up once, not again on a re-render")
         app.buttons["pairing.secondary"].tap()
         XCTAssertTrue(app.buttons["settings.scan"].waitForExistence(timeout: 10), "declining returns to the first-run Settings")
     }

@@ -77,7 +77,7 @@ public struct BrainActivity: Equatable, Sendable {
             case dropped(ageMilliseconds: Int)
         }
 
-        /// `push_id`, or the text when an older daemon sent none.
+        /// `push_id`, or the text when the event carries none.
         public var key: String
         /// The event id of `voice.push_held`: where it sits in the timeline.
         public var id: Int64

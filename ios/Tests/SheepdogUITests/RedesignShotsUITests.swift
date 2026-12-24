@@ -301,12 +301,12 @@ final class RedesignShotsUITests: UITestCase {
 
         // 3. Project settings with a read-back confirmation ask.
         openFactorySettings(app)
-        XCTAssertTrue(app.staticTexts["For this project only. A change is read back to you and saved when you confirm."].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["For this project only. You confirm every change."].waitForExistence(timeout: 10))
         let plusMaxRun = scrollToVisible(app, app.buttons["factorySettings.increment.max_running"].firstMatch)
         tapWhenTappable(plusMaxRun, "+ max running")
         tapWhenTappable(scrollToVisible(app, app.buttons["Change max running"].firstMatch), "Change max running")
         XCTAssertTrue(app.staticTexts["This project: max running 4 (now 3). Save?"].waitForExistence(timeout: 10))
-        _ = scrollToVisible(app, app.buttons["factorySettings.allFold"].firstMatch)
+        _ = scrollToVisible(app, app.buttons["factorySettings.moreLink"].firstMatch)
         sleep(1)
         shot("factory-settings")
 

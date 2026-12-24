@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { webcrypto } from 'node:crypto';
-import { onThisComputer, parsePairing, isAppleMobile, deviceName, appLink, signedText, enroll, homeText, pastedLink, signIn, renewSession, classifyWsClose, MSG } from './pairing.js';
+import { onThisComputer, parsePairing, isAppleMobile, deviceName, appLink, signedText, enroll, homeText, pastedLink, signIn, renewSession, classifyWsClose, keyStore, MSG, RELOAD } from './pairing.js';
 
 const hash = '#pair=1&d=DAEMONID&e=c0de&k=PIN&n=Studio+Mac+%26+co&u=100.101.102.103%3A7777&u=192.168.1.20%3A7777';
 
@@ -160,4 +160,34 @@ test('a pasted link counts only when it is a pairing link', () => {
   assert.deepEqual(pastedLink(' https://a:7777/voice#pair=1&d=D&e=c \n', 'D'), { hash: '#pair=1&d=D&e=c' });
   for (const text of ['', 'c0de', 'https://a:7777/voice', 'https://a:7777/voice#agent/x']) assert.deepEqual(pastedLink(text, ''), { message: MSG.notLink });
   assert.deepEqual(pastedLink('https://a:7777/voice#pair=1&d=E&e=c', 'D'), { message: MSG.other });
+});
+
+test('a storage that never answers ends after a while, as a page to load again', { timeout: 10_000 }, async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const store = keyStore({ open: () => ({}) }), calls = [];
+  const fetch = async (path) => { calls.push(path); return { ok: path === '/api/hello', status: path === '/api/hello' ? 200 : 401, json: async () => ({ computer: { id: 'D1' } }) }; };
+  const got = renewSession('D1', { fetch, ...store });
+  await new Promise(setImmediate); // it asked for the key
+  t.mock.timers.tick(10_000);
+  assert.deepEqual(await got, { ok: false, daemonId: 'D1', gate: RELOAD });
+  const saved = store.save('D1', {});
+  t.mock.timers.tick(10_000);
+  await assert.rejects(saved, { message: MSG.store });
+  assert.deepEqual(calls, ['/api/hello', '/api/state']);
+});
+
+test('a storage that fails locks out only a browser the computer refuses, and hides no removal', async () => {
+  const deps = (status) => ({
+    now: Date.now, subtle: { sign: async () => new ArrayBuffer(64) },
+    load: async () => { throw new Error(MSG.store); }, forget: async () => { throw new Error(MSG.store); },
+    fetch: async (path) => {
+      if (path === '/api/state' && !status) throw new TypeError('offline');
+      if (path === '/api/state') return { ok: status === 200, status };
+      if (path === '/api/auth/session') return { ok: false, status: 401, json: async () => ({ reason: 'device_revoked' }) };
+      return { ok: true, status: 200, json: async () => ({ computer: { id: 'D1' }, nonce: 'n' }) };
+    },
+  });
+  for (const [status, gate] of [[200, null], [0, null], [401, RELOAD]]) assert.deepEqual(await renewSession('D1', deps(status)), { ok: false, daemonId: 'D1', gate });
+  const removed = await renewSession('D1', { ...deps(401), load: async () => ({ deviceId: 'dev-1' }) });
+  assert.equal(removed.gate?.text, MSG.revoked);
 });

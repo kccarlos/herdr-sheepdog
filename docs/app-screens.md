@@ -418,8 +418,7 @@ Under the voice provider, **Voice model** picks that provider's model from
 the list your computer gets from Google or OpenAI (Vertex AI has a fixed
 list); the default is gemini-live-1. Each provider keeps its own choice. A new
 model first says one test sentence on your computer: if it cannot run, the
-choice stays as it was and the reason shows in red under the list. With an
-older Sheepdog on the computer there is no model list: update it.
+choice stays as it was and the reason shows in red under the list.
 **Languages** sets the languages you speak, most preferred first; the voice and
 the orchestrator answer in the language you use. **herdr** switches the computer
 between herdr-tui (`tui`) and herdr-core (`core`) when the other one is running,
@@ -602,8 +601,7 @@ tomorrow morning** (08:00 on your phone's clock) or **Until I turn them back
 on**. Sheepdog then sends no alert and says nothing about that space, but
 nothing is hidden: its agents and their questions still show (a question in a
 muted space is marked and answered by tap), and the voice still answers when you
-ask. A muted space shows a crossed bell. A computer whose Sheepdog is too old
-for this does not show the controls.
+ask. A muted space shows a crossed bell.
 
 Apple delivers a notification only when it is sent with the push key of the
 team that publishes the app, so there are three ways to set this up

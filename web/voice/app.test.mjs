@@ -23,14 +23,15 @@ crypto.subtle.sign = (...a) => { const p = sign(...a); signs.add(p); return p; }
 const turns = () => new Promise((resolve) => { let n = 20; const next = () => (n-- ? setImmediate(next) : resolve()); next(); });
 let boots = 0;
 
-async function boot(t, origin, { saved = true, questions = 1, turn = [200, { reply: 'Two agents work.' }], ua = '', stored = {}, hash = '', kept = {}, port, resized, wide = false, touch = 0, refuses = false, standalone, copied, iconOK = true } = {}) {
-  const els = {}, calls = [], sent = [], answers = [], waits = [], asks = [], sockets = [], keys = [], net = { refuses }, asked = Array.from({ length: questions }, (_, i) => ({ id: 'fask-' + i, kind: 'answer_prompt', question: 'Release?', options: [{ index: 1, label: 'Allow release' }] }));
+async function boot(t, origin, { saved = true, questions = 1, turn = [200, { reply: 'Two agents work.' }], ua = '', stored = {}, hash = '', kept = {}, port, resized, wide = false, touch = 0, refuses = false, standalone, copied, iconOK = true, silent = false } = {}) {
+  const els = {}, calls = [], sent = [], answers = [], waits = [], asks = [], sockets = [], keys = [], net = { refuses, silent }, asked = Array.from({ length: questions }, (_, i) => ({ id: 'fask-' + i, kind: 'answer_prompt', question: 'Release?', options: [{ index: 1, label: 'Allow release' }] }));
   let session = false;
   (els['auth-gate'] = el()).classList.add('hidden');
   const reply = (status, body) => ({ ok: status < 300, status, json: async () => body });
   const icon = { href: '/static/apple-touch-icon.png' };
   const doc = { ...el(), hidden: false, getElementById: (id) => (els[id] ||= el()), createElement: el, body: el(), querySelector: (s) => (s.includes('apple-touch-icon') ? icon : el()) };
   const idb = { open() {
+    if (net.silent) return {};
     const later = (o) => (queueMicrotask(() => o.onsuccess?.()), o);
     return later({ result: { transaction() {
       const tx = { objectStore: () => ({ delete() {}, get: () => ({ result: saved ? { deviceId: 'dev-1', key: key.privateKey } : undefined }) }) };
@@ -79,7 +80,7 @@ async function boot(t, origin, { saved = true, questions = 1, turn = [200, { rep
   const at = new URL(origin + '/voice' + hash), move = (state, _, url) => { at.href = new URL(url, at).href; return [state, at.href]; };
   const pages = [[null, at.href]], past = { n: 0, get state() { return pages[this.n][0]; }, pushState(...a) { pages.splice(++this.n, pages.length, move(...a)); }, replaceState(...a) { pages[this.n] = move(...a); }, back() { this.go(-1); }, forward() { this.go(1); }, go(by) { this.n += by; at.href = pages[this.n][1]; win.on.popstate({}); } };
   const stand = { clearTimeout: (id) => { if (net.later?.[id - 1]) net.later[id - 1].cleared = true; else clearImmediate(id); }, document: doc, window: win, location: at, history: past, indexedDB: idb, sessionStorage: { getItem: (k) => kept[k], setItem: (k, v) => { kept[k] = v; }, removeItem: (k) => { delete kept[k]; } }, localStorage: { getItem: (k) => stored[k], setItem: (k, v) => { stored[k] = v; } }, fetch, EventSource: class { constructor(url) { this.url = url; this.on = {}; net.EventSource = this; } addEventListener(e, f) { this.on[e] = f; } close() {} }, FileReader, WebSocket, AudioWorkletNode: class { constructor() { Object.assign(this, node()); } },
-    navigator: { userAgent: ua, standalone, clipboard: { writeText: async (s) => { copied.push(s); } }, maxTouchPoints: touch, mediaDevices: { getUserMedia } }, setInterval: (f, ms) => { if (ms === 100) net.tick = f; return 0; }, setTimeout: (f, ms) => (ms > 1000 ? (net.later ||= []).push([ms, f]) : setImmediate(f)), // no test waits for a clock
+    navigator: { userAgent: ua, standalone, clipboard: { writeText: async (s) => { copied.push(s); } }, maxTouchPoints: touch, mediaDevices: { getUserMedia } }, setInterval: (f, ms) => { if (ms === 100) net.tick = f; return 0; }, setTimeout: (f, ms) => (ms > 1000 && !(net.silent && ms === 10_000) ? (net.later ||= []).push([ms, f]) : setImmediate(f)), // no test waits for a clock
     AbortSignal: { timeout(ms) { const c = new AbortController(); c.signal.ms = ms; waits.push(() => c.abort(new DOMException('late', 'TimeoutError'))); return c.signal; } } };
   win.AudioContext = AudioContext;
   win.matchMedia = () => ({ matches: wide });
@@ -1252,6 +1253,26 @@ test('with a real herdr the terminal is live: keys go into it, and it is let go 
   assert.equal(JSON.parse(s.last).type, 'term-close', 'a page nobody sees would keep it from others');
 });
 
+test('the terminal opens when its place has stopped moving: one size for the program, not two', async (t) => {
+  const page = await atLive(t, () => {}), s = page.sockets.at(-1), told = (type) => s.onmessage({ data: JSON.stringify({ type, ch: 1, reason: 'released' }) });
+  s.onopen();
+  told('term-ready');
+  page.click({ tab: 'latest' });
+  page.net.tick();
+  told('term-closed');
+  let moving = [{}];
+  page.els['app-main'].getAnimations = () => moving;
+  const before = page.sockets.length;
+  page.click({ tab: 'term' });
+  page.net.tick();
+  await page.settled();
+  assert.equal(page.sockets.length, before);
+  moving = [];
+  page.net.tick();
+  await page.settled();
+  assert.equal(page.sockets.length, before + 1);
+});
+
 test('without a live terminal the page shows the picture and its keys', async (t) => {
   const page = await atLive(t, () => { throw new Error('no canvas'); });
   await page.until(() => page.els['agent-live'].hidden);
@@ -2027,6 +2048,19 @@ test('the Home Screen app without a pairing says how to get one, and takes a pas
   assert.equal(location.hash, '');
   paste(' https://192.168.1.20:7777/voice#pair=1&d=D1&e=c0de\n');
   assert.equal(location.hash, '#pair=1&d=D1&e=c0de');
+});
+
+test('/voice says so when the browser does not open its storage, instead of Connecting for ever', { timeout: 10_000 }, async (t) => {
+  const page = await boot(t, 'https://192.168.1.20:7777', { questions: 0, silent: true, refuses: true });
+  assert.deepEqual([page.els['auth-title'].textContent, page.els['auth-reload'].hidden, page.els['auth-scan'].hidden], ['Reload this page', false, true]);
+});
+
+test('a session that ends while the storage does not open asks for a reload, not a scan', { timeout: 10_000 }, async (t) => {
+  const page = await boot(t, HERE, { questions: 0 });
+  Object.assign(page.net, { silent: true, refuses: true });
+  page.look();
+  await page.until(() => !page.els['auth-gate'].classList.contains('hidden'));
+  assert.deepEqual([page.els['auth-title'].textContent, page.els['auth-reload'].hidden, page.els['auth-scan'].hidden], ['Reload this page', false, true]);
 });
 
 test('Safari copies the link it was opened with, for the Home Screen app; that app pairs itself at once', async (t) => {

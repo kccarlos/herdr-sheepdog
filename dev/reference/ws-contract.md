@@ -103,11 +103,13 @@ binary version.
   not wait for `bot-ready` before it sends audio or its `mute`/`silence`
   state — it sends `client-ready` first and carries on.
 - **No `client-ready`.** A client whose first frame is anything other
-  than `client-ready` (a control message or audio), or that sends nothing
-  for **10 s**, predates the handshake. It is refused as protocol 0, as
-  under *Too old*, and nothing it sent reaches the voice.
+  than `client-ready` (a control message or audio) predates the
+  handshake. It is refused as protocol 0, as under *Too old*, and nothing
+  it sent reaches the voice. One that sends nothing for **10 s** may be a
+  current app that was suspended: it gets no `error`, only a close with
+  code **1013**, and should connect again.
 - **Too old.** A client below `min_protocol` (a `client-ready` with a
-  lower `protocol`, or no `client-ready` at all)
+  lower `protocol`, or another first frame)
   gets an `error` it can show as is, then `status` `closed` with reason
   `protocol_too_old`, then a close with WebSocket code **4001** and a
   short reason; it sees no `bot-ready`. It should not reconnect in a
@@ -115,7 +117,7 @@ binary version.
   replaces the client already attached.
 
   ```json
-  {"type":"error","message":"This app speaks /ws protocol 0; the daemon (version 0.4.2) needs protocol 1 or newer. Update the app."}
+  {"type":"error","message":"This app is too old for the Sheepdog on your computer (version 0.4.2). Update the app."}
   {"type":"status","voice":"closed","muted":false,"reason":"protocol_too_old"}
   ```
 
@@ -236,8 +238,7 @@ to each client that attaches while it lasts (after the first `status`).
 It lasts until the provider answers again (or, for the orchestrator, the
 provider is selected again in the model picker). Nothing tells the
 client that it ended; a client may hide it after a while. Show `message`
-and `fix`; an older client shows `message` alone, which is a complete
-sentence. The orchestrator's problems are also spoken once by the voice,
+and `fix`; `message` alone is a complete sentence. The orchestrator's problems are also spoken once by the voice,
 in the user's language (and are the answer to the user's words while the
 orchestrator has no provider left). The voice's own problems cannot be
 spoken by the voice: `/voice` reads them aloud once with the browser's
@@ -410,7 +411,7 @@ What the daemon does with them:
   run with no `drained` stops counting 5 s after the expected end of
   the audio sent (a lost message cannot pin the voice "speaking"), and
   a client that detaches or is replaced is forgotten at once.
-- **Without playback reports** (an older client, `voice-test`) the
+- **Without playback reports** (`voice-test`) the
   daemon falls back to a timing guess: a reply counts as playing until
   the audio sent so far would have finished at real time from when it
   started arriving (audio_ms delivered minus wall time), with no
@@ -968,8 +969,8 @@ request forgery). The app sends no `Origin`.
   origin as JSON; anything else gets `403` with "The setup page only
   opens on the computer sheepdog runs on…".
 - When `web.files` is false, `files` is omitted from both feature lists and the four file routes return 403 with reason `files_off`; Changes remains available.
-- `GET /api/hello` answers `{"name":"sheepdog","version":"…","voice_name":"…","auth":"device","ws":"/ws","audio":{"in_hz":16000,"out_hz":24000,"format":"pcm16le mono"},"voice_provider":"gemini"|"openai"|"off","voice_model":"…","protocol":1,"min_protocol":1,"features":["playback","speaking","silence","history","files","feedback"],"computer":{"id":"…","name":"Studio Mac"},"security":{"pin":"…","cert_expires":"…","tailscale_https":"…"?},"idempotency_keys":true,"shell":true|false}`. `features` lists the daemon's current optional contract features, matching `/ws` `bot-ready`; it lets clients expose available features before opening a voice session. Older daemons omit it.
-  so a client can confirm it found a sheepdog daemon, this contract's audio format, the voice model behind it and the
+- `GET /api/hello` answers `{"name":"sheepdog","version":"…","voice_name":"…","auth":"device","ws":"/ws","audio":{"in_hz":16000,"out_hz":24000,"format":"pcm16le mono"},"voice_provider":"gemini"|"openai"|"off","voice_model":"…","protocol":1,"min_protocol":1,"features":["playback","speaking","silence","history","files","feedback"],"computer":{"id":"…","name":"Studio Mac"},"security":{"pin":"…","cert_expires":"…","tailscale_https":"…"?},"idempotency_keys":true,"shell":true|false}`. `features` lists the daemon's current optional contract features, matching `/ws` `bot-ready`; it lets clients expose available features before opening a voice session. The answer lets a
+  client confirm it found a sheepdog daemon, this contract's audio format, the voice model behind it and the
   `/ws` protocol (*Protocol version and handshake*) before it ever opens
   `/ws`. `computer.id` is the daemon id (`<data_dir>/tls/daemon_id`, 16
   random bytes base64url, made once): the app keys a computer's
@@ -1189,7 +1190,7 @@ answer a question by tap. All three need a paired device under "Auth".
     event's), `context_lost` (the voice dropped its resumption handle;
     `reason` the handle drop's), `fresh` (reconnected with a fresh session,
     earlier context lost) or `resumed` (reconnected, the conversation
-    continues). A client that sees no `subkind` (an older daemon) or one it
+    continues). A client that sees one it
     does not know reads `text`.
 
   `id` is the first event's id, so items sort and page with the SSE
@@ -1221,7 +1222,7 @@ answer a question by tap. All three need a paired device under "Auth".
   AskUserQuestion), never part of `label`; `recommended` is true when the
   label ends in the agent's recommendation marker ("(Recommended)",
   "(推荐)"), and `title` is then the label without it. The three are
-  optional additions: an older client shows `label` alone. It is the
+  optional additions. It is the
   question the voice is on. `questions` lists **every** open question
   in the same shape, oldest first: one per blocked agent whose prompt
   was read, `pending_action`'s among them, so each blocked agent gets
@@ -1291,7 +1292,7 @@ run on that machine, not on the daemon's.
   "lines", "hash", "unchanged": true}` without `text`, so an idle window
   costs a few bytes. A client whose daemon lists the `screen` feature
   streams the window over `/ws` instead (*Agent window over /ws*); this
-  route stays for older daemons and for one-off reads, where polling
+  route is for one-off reads, where polling
   every 1–2 s is the intended use. A read herdr refuses is `502`. Reading a window does not
   make the agent the conversation's subject: looking is not talking.
 - **`POST /api/agents/{pane_id}/input`** — the user operating the window
@@ -2004,7 +2005,7 @@ way to answer (the user answers through the existing approval card,
   all the same and the client files it as a conversation row (a notice
   the user can tap), and the orchestrator is told so. A client starts not
   visible, and a replaced or disconnected client stops counting, so a
-  client that never reports (an older app or page) never gets a card:
+  client that never reports never gets a card:
   the tool then answers "not visible" and the orchestrator speaks.
   Logged as `web.client.visibility {client_id, visible, voice_screen}`
   on a change.

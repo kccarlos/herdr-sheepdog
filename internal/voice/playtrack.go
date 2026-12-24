@@ -12,7 +12,7 @@ import (
 // reply (Gemini generates ~4× real time, so its turnComplete arrives
 // seconds before the speech ends), to measure the push gap from the real
 // end of speech, and to tell the orchestrator which part of a cut-off reply was
-// heard. A client that never reports (an old page, voice-test) gets a
+// heard. A client that never reports (voice-test) gets a
 // timing guess instead: audio delivered minus wall time since it began.
 
 // Client playback states (wsproto "playback" message).

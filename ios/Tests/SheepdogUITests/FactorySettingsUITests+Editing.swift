@@ -106,7 +106,7 @@ extension FactorySettingsUITests {
         tapWhenTappable(scrollToVisible(app, app.descendants(matching: .any)["flock.factory.proj-1"].firstMatch), "notes head")
         openFactorySettings(app)
 
-        XCTAssertTrue(app.staticTexts["For this project only. A change is read back to you and saved when you confirm."].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["For this project only. You confirm every change."].waitForExistence(timeout: 10))
         let maxRunRow = scrollToVisible(app, app.descendants(matching: .any)["factorySettings.row.max_running"].firstMatch)
         XCTAssertTrue(maxRunRow.exists)
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'default 3 · allowed 1–20'")).firstMatch.exists)
@@ -174,12 +174,8 @@ extension FactorySettingsUITests {
         XCTAssertTrue(scrollToVisible(app, app.buttons["Set max running back to the default, 3"].firstMatch).exists)
         XCTAssertTrue(savedNotice.waitForNonExistence(timeout: 7), "rb.saved notice must clear after 5 s")
 
-        // 4. All settings fold chevron hidden from VoiceOver, free-text label, direct wide-range typing, and max clamping.
-        let allFold = scrollToVisible(app, app.buttons["factorySettings.allFold"].firstMatch)
-        XCTAssertEqual(allFold.label.lowercased(), "all settings (5)", "decorative chevron must not pollute All settings VoiceOver label")
-        XCTAssertEqual(allFold.value as? String, "collapsed")
-        tapWhenTappable(allFold, "All settings")
-        XCTAssertEqual(allFold.value as? String, "expanded")
+        // 4. More settings, the Engine fold's chevron hidden from VoiceOver, free-text label, direct wide-range typing, and max clamping.
+        tapWhenTappable(scrollToVisible(app, app.buttons["factorySettings.moreLink"].firstMatch), "More settings")
         let secondRevRow = scrollToVisible(app, app.descendants(matching: .any)["factorySettings.row.second_reviewer"].firstMatch)
         XCTAssertTrue(secondRevRow.staticTexts["not used while reviewer models are set"].exists)
 
@@ -195,6 +191,11 @@ extension FactorySettingsUITests {
         XCTAssertTrue(secondRevRow.exists, "a failed reload keeps the loaded rows")
         stub.settingsGetDelay = 0
 
+        let engineFold = scrollToVisible(app, app.buttons["factorySettings.engineFold"].firstMatch)
+        XCTAssertEqual(engineFold.label, "Engine (1)", "decorative chevron must not pollute the fold's VoiceOver label")
+        XCTAssertEqual(engineFold.value as? String, "collapsed")
+        tapWhenTappable(engineFold, "Engine fold")
+        XCTAssertEqual(engineFold.value as? String, "expanded")
         let workflowField = scrollToVisible(app, app.textFields["dispatch workflow"].firstMatch)
         XCTAssertTrue(workflowField.exists, "free-text TextField('not set') must carry .accessibilityLabel(row.label)")
 
@@ -256,7 +257,7 @@ extension FactorySettingsUITests {
         XCTAssertTrue(loadErr.waitForNonExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["No settings available."].waitForExistence(timeout: 5))
 
-        stub.factorySettings["proj-fin"] = #"{"protocol":1,"rows":[{"name":"max_running","label":"max running","value":"5","default":"3","min":1,"max":20,"top":true},{"name":"ci_stalled_minutes","label":"ci stalled minutes","value":"0","default":"90","min":10,"max":600,"problem":"ci stalled minutes 0: allowed 10–600","top":true}]}"#
+        stub.factorySettings["proj-fin"] = #"{"protocol":1,"rows":[{"name":"max_running","label":"max running","value":"5","default":"3","min":1,"max":20,"group":"main"},{"name":"ci_stalled_minutes","label":"ci stalled minutes","value":"0","default":"90","min":10,"max":600,"problem":"ci stalled minutes 0: allowed 10–600","group":"main"}]}"#
         stub.emitFactoryChanged(project: "proj-fin")
         let maxRunning = app.descendants(matching: .any)["factorySettings.row.max_running"].firstMatch
         XCTAssertTrue(maxRunning.waitForExistence(timeout: 10))

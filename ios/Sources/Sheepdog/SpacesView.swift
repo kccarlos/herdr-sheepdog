@@ -32,10 +32,9 @@ struct SpacesSheet: View {
     }
 
     /// The + menu: the folders to start a space in, then the folder picker.
-    static func newSpaceEntries(_ folders: [SpacesView.Folder], chooser: Bool) -> [MenuEntry<NewSpaceItem>] {
-        var entries: [MenuEntry<NewSpaceItem>] = folders.map { .button(.folder(path: $0.path), title: $0.name, image: nil) }
-        if chooser { entries.append(.button(.chooseFolder, title: "Choose another folder…", image: "folder", id: "spaces.chooseFolder")) }
-        return entries
+    static func newSpaceEntries(_ folders: [SpacesView.Folder]) -> [MenuEntry<NewSpaceItem>] {
+        folders.map { .button(.folder(path: $0.path), title: $0.name, image: nil) }
+            + [.button(.chooseFolder, title: "Choose another folder…", image: "folder", id: "spaces.chooseFolder")]
     }
 
     var body: some View {
@@ -48,11 +47,11 @@ struct SpacesSheet: View {
                         Button("Done") { dismiss() }
                             .accessibilityIdentifier("spaces.done")
                     }
-                    if case let .loaded(view) = load, !view.folders.isEmpty || model.foldersAvailable {
+                    if case let .loaded(view) = load {
                         ToolbarItem(placement: .topBarLeading) {
                             // A UIKit bar button: SwiftUI refreshes an open toolbar Menu on every
                             // update of the screen, which dims it (BarMenuButton).
-                            BarMenuButton(entries: Self.newSpaceEntries(view.folders, chooser: model.foldersAvailable),
+                            BarMenuButton(entries: Self.newSpaceEntries(view.folders),
                                           identifier: "spaces.new", image: "plus", label: "New space", title: "New space in") { item in
                                 switch item {
                                 case let .folder(path): Task { await newSpace(dir: path) }
@@ -144,14 +143,12 @@ struct SpacesSheet: View {
                         SpaceRow(space: space)
                     }
                     .swipeActions(edge: .leading) {
-                        if space.supportsMute {
-                            Button {
-                                if space.isMuted { Task { await setMute(space, nil) } } else { muting = space }
-                            } label: {
-                                Label(space.isMuted ? "Unmute" : "Mute", systemImage: space.isMuted ? "bell" : "bell.slash")
-                            }
-                            .tint(Theme.working)
+                        Button {
+                            if space.isMuted { Task { await setMute(space, nil) } } else { muting = space }
+                        } label: {
+                            Label(space.isMuted ? "Unmute" : "Mute", systemImage: space.isMuted ? "bell" : "bell.slash")
                         }
+                        .tint(Theme.working)
                     }
                     .swipeActions(edge: .trailing) {
                         Button {
@@ -174,18 +171,15 @@ struct SpacesSheet: View {
                     }
                     .accessibilityAction(named: "Close") { askClose(space) }
                     .accessibilityAction(named: space.isMuted ? "Unmute" : "Mute notifications") {
-                        guard space.supportsMute else { return }
                         if space.isMuted { Task { await setMute(space, nil) } } else { muting = space }
                     }
                     .contextMenu {
-                        if space.supportsMute {
-                            if space.isMuted {
-                                Button { Task { await setMute(space, nil) } } label: { Label("Unmute notifications", systemImage: "bell") }
-                                    .accessibilityIdentifier("spaces.row.unmute")
-                            } else {
-                                Button { muting = space } label: { Label("Mute notifications…", systemImage: "bell.slash") }
-                                    .accessibilityIdentifier("spaces.row.mute")
-                            }
+                        if space.isMuted {
+                            Button { Task { await setMute(space, nil) } } label: { Label("Unmute notifications", systemImage: "bell") }
+                                .accessibilityIdentifier("spaces.row.unmute")
+                        } else {
+                            Button { muting = space } label: { Label("Mute notifications…", systemImage: "bell.slash") }
+                                .accessibilityIdentifier("spaces.row.mute")
                         }
                     }
                     .accessibilityIdentifier("spaces.row.\(space.name)")
@@ -234,9 +228,7 @@ struct SpacesSheet: View {
         do {
             try await model.setSpaceMute(space, choice)
         } catch {
-            notice = (error as? DaemonError)?.meansFeatureAbsent == true
-                ? "Update sheepdog on your computer to mute a space."
-                : "Couldn't \(choice == nil ? "unmute" : "mute") \(space.name). " + model.requestFailure(error).message
+            notice = "Couldn't \(choice == nil ? "unmute" : "mute") \(space.name). " + model.requestFailure(error).message
             Haptics.answerFailed()
         }
         await fetch()
@@ -369,7 +361,7 @@ struct SpaceDetailView: View {
                     .accessibilityIdentifier("space.agent.\(agent.alias)")
                 }
             }
-            if space.supportsMute { notificationsSection }
+            notificationsSection
             if space.git {
                 Section("Worktrees") { worktreeRows }
             }
@@ -619,9 +611,7 @@ struct SpaceDetailView: View {
         do {
             try await model.setSpaceMute(space, choice)
         } catch {
-            notice = (error as? DaemonError)?.meansFeatureAbsent == true
-                ? "Update sheepdog on your computer to mute a space."
-                : "Couldn't \(choice == nil ? "unmute" : "mute") \(space.name). " + model.requestFailure(error).message
+            notice = "Couldn't \(choice == nil ? "unmute" : "mute") \(space.name). " + model.requestFailure(error).message
             Haptics.answerFailed()
         }
         await reload()

@@ -247,9 +247,13 @@ func ParsePrompt(screen string) (Prompt, bool) {
 	}
 	above := all[:len(all)-len(lines)+first]
 	if codex := slices.ContainsFunc(opts, func(o Option) bool { return strings.Contains(o.Label, "tell Codex") }); codex {
-		if cmd := codexCommand(above); cmd != "" {
-			p.Question, p.Command = codexQuestion+" command?", cmd
-		} else if !reCodexAsks.MatchString(p.Question) || strings.HasPrefix(p.Question, codexQuestion) {
+		ask, cmd := codexAsks(above)
+		if ask != "" {
+			p.Question = ask // whole, also when a narrow pane wraps it
+		}
+		if cmd != "" {
+			p.Command = cmd
+		} else if ask == "" || ask == codexQuestion || p.Command != "" {
 			// The top of the prompt is off the screen: the line read as its
 			// question or command is part of a longer command.
 			p.Command, p.Unread = "", true
@@ -1000,11 +1004,12 @@ const UnreadLine = `Can't read the command. Look at the terminal, then tap the c
 // reNamesNothing is an approval question that does not say what it is about.
 var reNamesNothing = regexp.MustCompile(`(?i)^(do you want to proceed|run this command)\?$`)
 
-// codexQuestion opens Codex's command approval; a narrow pane wraps the rest.
-const codexQuestion = "Would you like to run the following"
+// codexQuestion is Codex's command approval.
+const codexQuestion = "Would you like to run the following command?"
 
-// reCodexAsks is a whole question of Codex's, not a line of a command.
-var reCodexAsks = regexp.MustCompile(`^(Would you like|Do you want) to .*\?$`)
+// reCodexAsks is where a question of Codex's starts: it indents it by two, a
+// command's own lines stand deeper.
+var reCodexAsks = regexp.MustCompile(`^ {0,2}(Would you like|Do you want) to `)
 
 // claudeBashHeader is the header line of Claude Code's command approval.
 const claudeBashHeader = "bash command"
@@ -1021,12 +1026,12 @@ const claudeBashHeader = "bash command"
 //
 //	 Do you want to proceed?
 //
-// The command is the block between the last two dashed rules, the
+// The command is the block between the first and the last dashed rule, the
 // reason the description between the header and the first rule. Only a
 // "Bash command" header makes it a command: a file prompt draws the same
 // rules around the file's contents ("Create file" … "1 hello from
-// claude"). The header is looked for up to the solid rule that opens the
-// box: 2.1.354 draws an empty line above the first dashed rule. Both are ""
+// claude"). The header is the first line under the solid rule that opens the
+// box, never one in the command; 2.1.354 draws an empty line above the first dashed rule. Both are ""
 // when the layout is not there.
 func claudeCommand(lines []string) (command, reason string) {
 	dashed := func(line string) bool { return strings.Contains(line, "╌") && reRule.MatchString(line) }
@@ -1040,31 +1045,21 @@ func claudeCommand(lines []string) (command, reason string) {
 			break
 		}
 	}
-	r1 := -1
-	for i := r2 - 1; i >= 0; i-- {
-		if dashed(lines[i]) {
-			r1 = i
-			break
-		}
-		if strings.Contains(lines[i], "─") && reRule.MatchString(lines[i]) {
-			break
+	solid := func(line string) bool { return strings.Contains(line, "─") && reRule.MatchString(line) }
+	header := r2 // the first line of the box: one further down is the command's text
+	for i := r2 - 1; i >= 0 && !solid(lines[i]); i-- {
+		if strings.TrimSpace(lines[i]) != "" {
+			header = i
 		}
 	}
-	if r1 < 0 {
+	if header < 0 || !strings.EqualFold(strings.TrimSpace(lines[header]), claudeBashHeader) {
 		return "", ""
 	}
-	header := -1
-	for i := r1 - 1; i >= 0; i-- {
-		t := strings.TrimSpace(lines[i])
-		if t != "" && reRule.MatchString(t) {
-			break
-		}
-		if strings.EqualFold(t, claudeBashHeader) {
-			header = i
-			break
-		}
+	r1 := header + 1
+	for r1 < r2 && !dashed(lines[r1]) {
+		r1++
 	}
-	if header < 0 {
+	if r1 == r2 {
 		return "", ""
 	}
 	// Claude Code 2.1.30x adds a "Tip: …" paragraph under the header; it
@@ -1122,9 +1117,11 @@ func claudeCall(lines []string) (call, tool string) {
 		return "", ""
 	}
 	var out []string
-	name, isMCP := strings.CutSuffix(body[2], " Tool: (MCP)")
-	if isMCP {
-		tool = name
+	if name, isMCP := strings.CutSuffix(body[2], "(MCP)"); isMCP { // a long name is cut: "shop — Add A Ver… (MCP)"
+		body[2] = strings.TrimSuffix(strings.TrimSpace(name), " Tool:")
+		if tool = strings.TrimSuffix(body[2], "…"); reCall.MatchString(tool) {
+			tool = reCall.FindStringSubmatch(tool)[1]
+		}
 	}
 	for _, l := range body[2 : len(body)-1] { // without the question or the heading
 		if reRule.MatchString(l) {
@@ -1133,7 +1130,7 @@ func claudeCall(lines []string) (call, tool string) {
 		if m := reCall.FindStringSubmatch(l); m != nil && tool == "" {
 			tool = strings.TrimSpace(m[1])
 		}
-		out = append(out, strings.TrimSuffix(l, " Tool: (MCP)"))
+		out = append(out, l)
 	}
 	if tool == "" {
 		return "", ""
@@ -1166,22 +1163,30 @@ func agyCommand(lines []string) string {
 	return ""
 }
 
-// codexCommand reads the whole command of Codex's approval, from its "$" to
-// the options; "" when the question above it is off the screen.
-func codexCommand(lines []string) string {
+// codexAsks reads the question of Codex's approval, its wrapped lines
+// joined, and for a command the whole of it, from its "$" to the options.
+// question is "" when it is off the screen.
+func codexAsks(lines []string) (question, command string) {
 	for i := len(lines) - 1; i >= 0 && !reOption.MatchString(lines[i]); i-- {
-		// Codex indents its question by two; a command's own lines stand deeper.
-		if !strings.HasPrefix(strings.TrimPrefix(lines[i], "  "), codexQuestion) {
+		if !reCodexAsks.MatchString(lines[i]) {
+			continue
+		}
+		q, _, whole := strings.Cut(joinBlock(lines[i:min(i+4, len(lines))], " "), "?")
+		if q += "?"; !whole || question != "" && q != codexQuestion {
+			continue // the nearest question, but a command's above its reason
+		}
+		question = q
+		if q != codexQuestion {
 			continue
 		}
 		for j := i + 1; j < len(lines); j++ {
 			if m := reCommand.FindStringSubmatch(lines[j]); m != nil {
-				return strings.TrimSpace(m[1] + "\n" + joinBlock(lines[j+1:], "\n"))
+				return q, strings.TrimSpace(m[1] + "\n" + joinBlock(lines[j+1:], "\n"))
 			}
 		}
-		return ""
+		return q, ""
 	}
-	return ""
+	return question, ""
 }
 
 // tailLines returns the last n lines of text.

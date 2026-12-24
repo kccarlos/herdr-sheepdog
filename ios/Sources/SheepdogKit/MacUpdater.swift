@@ -78,14 +78,14 @@ public final class MacUpdater {
     }
     public var onChange: (@MainActor () -> Void)?
 
-    private let install: @MainActor () async throws -> UpdateInfo?
+    private let install: @MainActor () async throws -> UpdateInfo
     private let launcher: UpdateDetachedLaunching
     private let openURL: @MainActor (URL) -> Void
     private let bundleURL: URL, appVersion: String?, quit: @MainActor () -> Void
     private var daemonVersion: String?
 
     public init(
-        install: @escaping @MainActor () async throws -> UpdateInfo?,
+        install: @escaping @MainActor () async throws -> UpdateInfo,
         launcher: UpdateDetachedLaunching,
         openURL: @escaping @MainActor (URL) -> Void,
         bundleURL: URL = Bundle.main.bundleURL, appVersion: String? = nil, quit: @escaping @MainActor () -> Void = {}
@@ -96,21 +96,19 @@ public final class MacUpdater {
         self.bundleURL = bundleURL; self.appVersion = appVersion ?? Self.bundleVersion(at: bundleURL); self.quit = quit
     }
 
-    /// The row was chosen. A daemon that cannot be reached, or that is too
-    /// old to update itself, opens the release page instead.
+    /// The row was chosen. A daemon that cannot be reached, or that cannot
+    /// update itself (404), opens the release page instead.
     public func start(offer: MacUpdateOffer) async {
         guard state != .upgrading else { return }
         state = .upgrading
         do {
-            if try await install() == nil {
-                state = .idle
-                if let url = offer.releaseURL { openURL(url) }
-            }
+            _ = try await install()
         } catch {
-            if case .unreachable? = error as? DaemonError {
+            switch error as? DaemonError {
+            case .unreachable?, .rejected(404, _)?:
                 state = .idle
                 if let url = offer.releaseURL { openURL(url) }
-            } else {
+            default:
                 state = .failed((error as? DaemonError)?.message ?? error.localizedDescription)
             }
         }

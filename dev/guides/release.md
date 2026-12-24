@@ -63,6 +63,8 @@ in a PR if anything was merged after the prep. If the gate fails, the error
 says what differs: delete both tags (`git push --delete origin <tag> <tag>`), run
 the prep again in a PR, merge it and tag the new merge commit with both.
 
+Before the tags, run the `mac` job of `ios/scripts/grok-test.sh` on the commit you tag: it also builds the iOS app for release, which no other test does ([testing.md](testing.md)). App 0.2.27 never reached TestFlight because a line that only compiles in Debug had passed every test.
+
 Before a `v*` tag, connect once for real with every voice provider, on the commit you tag: `op run --env-file=<file with the op:// references of GEMINI_API_KEY and OPENAI_API_KEY> -- bin/sheepdog voice-test --check` must print `ok` for both.
 
 ## What the `v*` tag does
