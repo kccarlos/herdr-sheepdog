@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createGate, keptLink } from './gate.js';
-import { MSG, parsePairing } from './pairing.js';
+import { MSG, RELOAD, parsePairing } from './pairing.js';
 import { SAY } from './scan.js';
 
 const LINK = 'https://192.168.1.20:7777/voice#pair=1&d=D1&n=Studio&e=c0de';
@@ -16,7 +16,7 @@ const el = () => {
 };
 
 // page is /voice in a browser that is not paired; the camera sees text.
-function page(t, { origin = 'https://192.168.1.20:7777', secure = true, standalone, text = LINK, enroll = [410, {}], refuse, devices = [{ kind: 'videoinput' }], hash = '', tab = {} } = {}) {
+function page(t, { origin = 'https://192.168.1.20:7777', secure = true, standalone, text = LINK, enroll = [410, {}], refuse, devices = [{ kind: 'videoinput' }], hash = '', tab = {}, load } = {}) {
   const els = { 'auth-start': el() }, dialogs = [], tracks = [], sent = [];
   let looks = 0;
   t.after(() => dialogs.forEach((d) => d.kids['#scan-cancel']?.on.click())); // a test that fails must not leave a scan running
@@ -43,7 +43,7 @@ function page(t, { origin = 'https://192.168.1.20:7777', secure = true, standalo
     t.after(() => (was ? Object.defineProperty(globalThis, k, was) : delete globalThis[k]));
   }
   const kept = {}, $ = (id) => (els[id] ||= el());
-  const authDeps = () => ({ fetch, subtle: crypto.subtle, ua: 'iPhone', touch: 5, now: Date.now, load: async (id) => kept[id], save: async (id, rec) => { kept[id] = rec; }, forget: async () => {} });
+  const authDeps = () => ({ fetch, subtle: crypto.subtle, ua: 'iPhone', touch: 5, now: Date.now, load: load || (async (id) => kept[id]), save: async (id, rec) => { kept[id] = rec; }, forget: async () => {} });
   $('auth-choice').classList.add('hidden');
   const { show, choose } = createGate({ $, daemonId: () => 'D1', authDeps });
   if (hash) choose(parsePairing(hash), hash);
@@ -122,4 +122,15 @@ test('a kept link is forgotten 10 minutes after it was opened, also when the pag
   assert.equal(keptLink(), HASH);
   Date.now = () => now() + 11 * 60_000;
   assert.equal(keptLink(), '');
+});
+
+test('while the browser does not open its storage a code is not spent, and a button loads the page again', async (t) => {
+  let loads = 0;
+  const p = page(t, { load: async () => { throw new Error(MSG.store); } });
+  location.reload = () => { loads++; };
+  assert.equal(p.seen('auth-reload'), false);
+  await p.button.on.click();
+  assert.deepEqual([p.els['auth-title'].textContent, p.els['auth-text'].textContent, p.seen('auth-reload'), p.seen('auth-scan'), p.sent], [RELOAD.title, RELOAD.text, true, false, []]);
+  p.els['auth-reload'].on.click();
+  assert.equal(loads, 1);
 });

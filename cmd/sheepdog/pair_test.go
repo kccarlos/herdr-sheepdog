@@ -398,7 +398,7 @@ func TestPairAsksOnlyWhichAddress(t *testing.T) {
 		{name: "Wi-Fi", typed: "1\n", ways: both, asks: "new=1 via=lan", want: []string{question, app, "The browser opens 192.168.1.20:7777, only while the phone is on this Wi-Fi", warning, "Firefox:", "Safari:", "tailscale  100.101.102.103:7777", "Old phone is connected."}, not: "Laptop"},
 		{name: "Wi-Fi, on Enter", typed: "\n", ways: both, asks: "new=1 via=lan", want: []string{"Anywhere: " + needs, "The browser opens 192.168.1.20:7777"}, not: "at home and away"},
 		{name: "Tailscale", typed: "2\n", ways: both, asks: "new=1 via=tailscale", want: []string{app, "The browser opens 100.101.102.103:7777, at home and away: " + needs, warning}, not: "tailscale.com/download"},
-		{name: "Tailscale certificate", typed: "2\n", ways: both, trusted: true, asks: "new=1 via=tailscale", want: []string{app, "point the phone's camera"}, not: warning},
+		{name: "Tailscale certificate, on Enter", typed: "\n", ways: []string{"tailscale", "lan"}, trusted: true, asks: "new=1 via=tailscale", want: []string{app, "point the phone's camera"}, not: warning},
 		{name: "one address", ways: wifi, asks: "new=1", want: []string{app, "tailscale.com/download", "The browser opens 192.168.1.20:7777", "Old phone is connected."}, not: question},
 		{name: "an address of web.advertise", addrs: []pair.Address{{URL: "https://203.0.113.5:7777", Kind: pair.KindAdvertised}}, asks: "new=1", want: []string{app, "The browser opens 203.0.113.5:7777.\n"}, not: "on this Wi-Fi"},
 		{name: "input ends", typed: "", ways: both, asks: "new=1", want: []string{question, "input ended"}, not: "▀"},

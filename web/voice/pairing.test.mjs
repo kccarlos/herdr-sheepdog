@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { webcrypto } from 'node:crypto';
-import { onThisComputer, parsePairing, isAppleMobile, deviceName, appLink, signedText, enroll, homeText, pastedLink, signIn, renewSession, classifyWsClose, MSG } from './pairing.js';
+import { onThisComputer, parsePairing, isAppleMobile, deviceName, appLink, signedText, enroll, homeText, pastedLink, signIn, renewSession, classifyWsClose, keyStore, MSG, RELOAD } from './pairing.js';
 
 const hash = '#pair=1&d=DAEMONID&e=c0de&k=PIN&n=Studio+Mac+%26+co&u=100.101.102.103%3A7777&u=192.168.1.20%3A7777';
 
@@ -160,4 +160,18 @@ test('a pasted link counts only when it is a pairing link', () => {
   assert.deepEqual(pastedLink(' https://a:7777/voice#pair=1&d=D&e=c \n', 'D'), { hash: '#pair=1&d=D&e=c' });
   for (const text of ['', 'c0de', 'https://a:7777/voice', 'https://a:7777/voice#agent/x']) assert.deepEqual(pastedLink(text, ''), { message: MSG.notLink });
   assert.deepEqual(pastedLink('https://a:7777/voice#pair=1&d=E&e=c', 'D'), { message: MSG.other });
+});
+
+test('a storage that never answers ends after a while, as a page to load again', { timeout: 10_000 }, async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const store = keyStore({ open: () => ({}) }), calls = [];
+  const fetch = async (path) => { calls.push(path); return { ok: true, json: async () => ({ computer: { id: 'D1' } }) }; };
+  const got = renewSession('D1', { fetch, ...store });
+  await new Promise(setImmediate); // it asked for the key
+  t.mock.timers.tick(5000);
+  assert.deepEqual(await got, { ok: false, daemonId: 'D1', gate: RELOAD });
+  const saved = store.save('D1', {});
+  t.mock.timers.tick(5000);
+  await assert.rejects(saved, { message: MSG.store });
+  assert.deepEqual(calls, ['/api/hello']);
 });

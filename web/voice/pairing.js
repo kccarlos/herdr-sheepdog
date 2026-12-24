@@ -88,8 +88,12 @@ export const MSG = {
   other: 'That link is for another computer.',
   choose: 'How do you want to use Sheepdog on this device?',
   copied: 'Copied. Now open Sheepdog on the Home Screen, press Paste a link instead, and paste it there.',
+  store: 'The browser did not open the storage where this page keeps its pairing.',
   revoked: 'This browser was removed on your computer. Scan the pairing code again to reconnect.',
 };
+
+// RELOAD is the gate when that storage fails; its text brings the button to load the page again.
+export const RELOAD = { title: 'Reload this page', text: MSG.store };
 
 // enroll makes a key, enrolls it with the code and saves it. deps:
 // fetch, subtle (crypto.subtle), save(daemonId, record), ua, touch.
@@ -112,7 +116,9 @@ export async function enroll(p, deps) {
 // the page, which is signed in now.
 export async function pairHere(pairing, deps, gate, $) {
   // A second link must not make this browser a second device: its saved key still signs in.
-  if ((await signIn(pairing.daemonId, deps).catch(() => ({ ok: false }))).ok) {
+  const saved = await signIn(pairing.daemonId, deps).catch(() => ({ ok: false }));
+  if (saved.reason === 'no_store') return gate(RELOAD.title, RELOAD.text); // a new key could not be kept, and the code would be spent
+  if (saved.ok) {
     const again = onThisComputer(location.href) ? 'sheepdog pair --browser here' : 'sheepdog pair';
     $('auth-start').classList.remove('hidden');
     $('auth-start').addEventListener('click', () => location.reload());
@@ -131,7 +137,8 @@ export async function pairHere(pairing, deps, gate, $) {
 // signIn signs a challenge with the saved key for daemonId; the daemon
 // answers with the session cookie. Returns {ok, reason?}.
 export async function signIn(daemonId, deps) {
-  const rec = await deps.load(daemonId);
+  let rec;
+  try { rec = await deps.load(daemonId); } catch (_) { return { ok: false, reason: 'no_store' }; }
   if (!rec) return { ok: false, reason: 'no_key' };
   const ch = await (await deps.fetch('/api/auth/challenge', { cache: 'no-store' })).json();
   const now = Math.floor(deps.now() / 1000);
@@ -162,6 +169,7 @@ export async function renewSession(cachedDaemonId, deps) {
   if (s.reason === 'device_revoked' || s.reason === 'unknown_device') {
     return { ok: false, daemonId: id, gate: { title: 'Scan the pairing code again', text: MSG.revoked } };
   }
+  if (s.reason === 'no_store') return { ok: false, daemonId: id, gate: RELOAD };
   if (s.reason === 'no_key') {
     const check = await deps.fetch('/api/state', { cache: 'no-store' }).catch(() => null);
     if (check && check.status === 401) {
@@ -193,8 +201,14 @@ export function classifyWsClose({ code, reason, opened, handshakeState, userDisc
 }
 
 // keyStore is IndexedDB, keyed by daemon id (a CryptoKey is stored as
-// itself; it stays non-extractable).
+// itself; it stays non-extractable). A browser may leave it without any answer: then
+// each call fails after STORE_MS.
+const STORE_MS = 5000;
 export function keyStore(idb) {
+  const soon = (work) => {
+    let timer;
+    return Promise.race([work, new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(MSG.store)), STORE_MS); })]).finally(() => clearTimeout(timer));
+  };
   const open = () => new Promise((resolve, reject) => {
     const req = idb.open('sheepdog', 1);
     req.onupgradeneeded = () => req.result.createObjectStore('devices');
@@ -211,8 +225,8 @@ export function keyStore(idb) {
     });
   };
   return {
-    save: (id, rec) => run('readwrite', (s) => s.put(rec, id)),
-    load: (id) => run('readonly', (s) => s.get(id)),
-    forget: (id) => run('readwrite', (s) => s.delete(id)),
+    save: (id, rec) => soon(run('readwrite', (s) => s.put(rec, id))),
+    load: (id) => soon(run('readonly', (s) => s.get(id))),
+    forget: (id) => soon(run('readwrite', (s) => s.delete(id))),
   };
 }

@@ -297,9 +297,9 @@ function fakeDaemon({ projects = [mkProj()], tasks = [mkTask()], asks = [], rows
 
 const realSet = globalThis.setTimeout, realClr = globalThis.clearTimeout, realCrypto = globalThis.crypto;
 let bootSeq = 0, activeCleanup = null;
-async function bootPage(t, daemon, { width = 1200, settle = true, hash = '', origin = 'http://127.0.0.1:7777' } = {}) {
+async function bootPage(t, daemon, { width = 1200, settle = true, hash = '', origin = 'http://127.0.0.1:7777', idb = createIDB() } = {}) {
   if (activeCleanup) await activeCleanup();
-  const doc = createDoc(readFileSync(new URL('./index.html', import.meta.url), 'utf8')), idb = createIDB();
+  const doc = createDoc(readFileSync(new URL('./index.html', import.meta.url), 'utf8'));
   const keys = ['document', 'window', 'location', 'indexedDB', 'fetch', 'crypto', 'addEventListener', 'removeEventListener', 'scrollTo', 'innerWidth', 'matchMedia'];
   const prev = Object.fromEntries(keys.map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)]));
   const pending = new Set(), timers = new Map(), mqls = [], winLs = new Map();
@@ -880,6 +880,16 @@ test('undelivered goal shows one plain line on a running project, prefills New g
   // Non-running states never show the undelivered notice.
   await page.setHash('#proj-stop');
   assert.ok(!projectBar(page.doc).textContent.includes(undeliveredMsg), 'stopped project must not show undelivered goal notice');
+});
+
+test('a browser that does not open its storage gets a button to load the page again, not a scan', async (t) => {
+  const inner = fakeDaemon();
+  const daemon = { get inFlight() { return inner.inFlight; }, fetch: async (path, init) => (/^\/api\/hello/.test(path) ? inner.fetch(path, init) : { ok: false, status: 401, json: async () => ({ error: 'unauthorized' }) }) };
+  const page = await bootPage(t, daemon, { origin: 'https://192.168.1.20:7777', idb: { pending: 0, open: () => ({}) } }), $ = (id) => page.doc.getElementById(id);
+  assert.equal($('gate').hidden, true);
+  [...page.timers.values()].find((x) => x.ms === 5000).fn();
+  await page.flush();
+  assert.deepEqual([$('gate').hidden, $('gate-title').textContent, $('gate-reload').hidden, $('gate-scan').hidden], [false, 'Reload this page', false, true]);
 });
 
 test('on another computer the code can be scanned in the page: a used one says so, a good one opens the board', async (t) => {
