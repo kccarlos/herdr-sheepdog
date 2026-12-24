@@ -28,10 +28,6 @@ test("with auto update off the notice shows for an unchanged panel too", () => {
   assert.match(n.text, /panel\.auto_update/);
 });
 
-test("an older daemon that does not say auto_update counts as on", () => {
-  assert.equal(panelUpdateNotice({ installed: true, modified: false, update_available: true }), null);
-});
-
 // herdr-app's window changed under an edited Sheepdog layout: said once per
 // window, and Use it runs `sheepdog setup --layout`.
 test("layoutNotice: once per herdr-app window", () => {

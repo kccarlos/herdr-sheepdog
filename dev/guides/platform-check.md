@@ -13,7 +13,7 @@ Reader: anyone changing code. One rule: **for every change, check whether the ot
 | 5 | Mac menu-bar app | `ios/Sources/SheepdogMac` (shares `SheepdogKit` with the iPhone app) | the Mac scheme in `ios/` |
 | 6 | Docs | `docs/` (users), `dev/reference/`, `changes/` | `go test ./internal/docscheck` |
 
-Also check the **daemon API consumers**: when a change touches `/api/*` or the WebSocket messages ([ws-contract](../reference/ws-contract.md)), the iOS client (`DaemonClient.swift`, `DaemonModels.swift`, `WSMessage.swift`), the mod's `net/` client and the web pages all read them. Older apps stay connected to a newer daemon, so a new field must be optional.
+Also check the **daemon API consumers**: when a change touches `/api/*` or the WebSocket messages ([ws-contract](../reference/ws-contract.md)), the iOS client (`DaemonClient.swift`, `DaemonModels.swift`, `WSMessage.swift`), the mod's `net/` client and the web pages all read them. Change them in the same release: there is no code for older versions, and a change an installed app would misread needs a higher `/ws` protocol number, so that the app says "update".
 
 Notes:
 
