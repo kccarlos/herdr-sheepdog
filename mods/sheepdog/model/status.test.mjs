@@ -93,7 +93,7 @@ test("events: what changes the conversation, only the state, or nothing", () => 
   assert.equal(eventEffect("web.client.attach"), "state");
   assert.equal(eventEffect("voice.muted"), "state");
   assert.equal(eventEffect("agent.attention"), "state", "only /api/state carries the groups");
-  assert.equal(eventEffect("herdr.transition"), "state", "an older daemon says only this when an agent starts working");
+  assert.equal(eventEffect("herdr.transition"), "state", "an agent started or stopped working");
   assert.equal(eventEffect("herdr.read"), null, "the rest of the herdr kind changes nothing");
   assert.equal(eventEffect("space.muted"), "state");
   assert.equal(eventEffect("brain.account_problem"), "state");
