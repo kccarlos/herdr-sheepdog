@@ -63,8 +63,8 @@ final class PairingLinkUITests: UITestCase {
         XCTAssertTrue(addresses.first?.contains("203.0.113.9:7777") == true && addresses.first?.contains("May be on the internet") == true, "\(addresses)")
         XCTAssertEqual(addresses.last, "127.0.0.1:9")
         let warning = app.descendants(matching: .any)["pairing.internet"]
-        XCTAssertTrue(warning.exists, "said above the list too")
-        XCTAssertLessThan(warning.frame.maxY, app.descendants(matching: .any)["pairing.address"].firstMatch.frame.minY)
+        XCTAssertTrue(warning.exists, "said above the title too")
+        XCTAssertLessThan(warning.frame.maxY, app.staticTexts["pairing.title"].frame.minY, "a long name cannot push it down")
         for i in 0 ..< 10 {
             usleep(200_000)
             XCTAssertTrue(confirm.exists, "the question is still up after \(i * 200 + 200) ms")

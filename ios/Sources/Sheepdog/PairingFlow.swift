@@ -258,6 +258,14 @@ struct PairingFlowView: View {
                 }
                 .accessibilityHidden(true)
                 .padding(.top, 24)
+                // Above the title: a long name cannot push it off the screen.
+                if case let .confirm(code) = stage, code.addresses.contains(where: PairingCode.mayBeOnInternet) {
+                    Label("This link has an address that may be on the internet.", systemImage: "globe")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.blockedText)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("pairing.internet")
+                }
                 Text(copy.title)
                     .font(.title.weight(.bold))
                     .fontDesign(.rounded)
@@ -304,12 +312,6 @@ struct PairingFlowView: View {
     /// list cannot hide one below the fold.
     private func addressList(_ addresses: [String]) -> some View {
         VStack(spacing: 10) {
-            if addresses.contains(where: PairingCode.mayBeOnInternet) {
-                Label("This link has an address that may be on the internet.", systemImage: "globe")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Theme.blockedText)
-                    .accessibilityIdentifier("pairing.internet")
-            }
             Text(addresses.count == 1 ? "Address in this link" : "Addresses in this link")
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Theme.ink)
