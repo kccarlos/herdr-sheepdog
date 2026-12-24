@@ -81,13 +81,22 @@ final class ConversationPaneSwitchUITests: UITestCase {
         func text(_ row: Int) -> XCUIElement {
             app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Row \(row).")).firstMatch
         }
+        func top(_ row: Int) -> CGFloat? { (try? text(row).snapshot())?.frame.minY }
         XCTAssertTrue(text(120).waitForExistence(timeout: 20), "the newest page")
         for (first, pull) in [(81, true), (41, false)] {
             for _ in 0 ..< 20 where !older.isTappable {
                 high.press(forDuration: 0.02, thenDragTo: low, withVelocity: 3000, thenHoldForDuration: 0)
             }
             XCTAssertTrue(older.waitUntilTappable(timeout: 5), "the top of the list")
-            let before = text(first).frame.minY
+            // The swipe can still spring back.
+            XCTAssertTrue(text(first).waitForExistence(timeout: 5), "row \(first), the first one")
+            var before = try XCTUnwrap(top(first)), still = 0
+            while still < 2 {
+                usleep(200_000)
+                let next = try XCTUnwrap(top(first))
+                still = next == before ? still + 1 : 0
+                before = next
+            }
             if pull {
                 high.press(forDuration: 0.05, thenDragTo: low, withVelocity: 600, thenHoldForDuration: 0.2)
             } else {
@@ -98,7 +107,7 @@ final class ConversationPaneSwitchUITests: UITestCase {
             let deadline = Date().addingTimeInterval(15)
             var now: CGFloat?
             repeat {
-                now = (try? text(first).snapshot())?.frame.minY
+                now = top(first)
                 usleep(200_000)
             } while !(now.map { (before - 120 ... before - 30).contains($0) } ?? false) && Date() < deadline
             XCTAssertTrue(now.map { (before - 120 ... before - 30).contains($0) } ?? false,
