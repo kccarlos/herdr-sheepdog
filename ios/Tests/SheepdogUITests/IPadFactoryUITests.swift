@@ -242,6 +242,7 @@ final class IPadFactoryUITests: UITestCase {
     func testTheComposerDoesNotComeBackWhenAProjectsTerminalGoes() throws {
         func heads(_ pane: String) -> String { #"[{"id":"proj-1","name":"notes","goal":"A notes page","state":"running","counts":{"working":2},"folder":"~/code/notes"\#(pane)}]"# }
         let stub = try StubDaemon(.computer(name: "Work Mac", agents: "[]", questions: "[]", factory: heads(#","coordinator_pane":"coord-1""#)))
+        stub.brain = #"{"provider":"fake"}"#
         stub.enableEvents = true
         stub.factoryGraphs["proj-1"] = Self.sampleGraph
         stub.screens["coord-1"] = "notes coordinator ready\n"

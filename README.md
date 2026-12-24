@@ -48,7 +48,7 @@ https://github.com/user-attachments/assets/4d0834e2-9d1a-453b-a88b-ff4b75428a5a
 
 ## Start
 
-Paste this into Claude Code, Codex or another coding agent on your computer. It sets Sheepdog up and has you type your API keys yourself, so it never sees them:
+Paste this into Claude Code, Codex or another coding agent on your computer. It sets Sheepdog up. If you want a voice, you type the API key yourself, so it never sees it:
 
 ```text
 Set up Sheepdog on this computer for me: https://sheepdog.top/docs/agent-setup.md
@@ -60,17 +60,20 @@ Or install it yourself on a Mac with Apple silicon or on Linux, then follow the 
 curl -fsSL https://raw.githubusercontent.com/kccarlos/herdr-sheepdog/main/scripts/install.sh | sh
 ```
 
-You need [herdr](docs/install.md#first-herdr) and one API key; a free Gemini key is enough to try it, and for daily use we recommend a DeepSeek or Anthropic key. [Quick start](docs/quick-start.md) has both paths, step by step.
+You need [herdr](docs/install.md#first-herdr), and no AI key: setup starts with **No voice for now**. When an agent waits for you, you see it and answer with one tap or click. `sheepdog demo` shows this with scripted agents.
+
+Then add a voice for hands-free use, whenever you like: a free Gemini key starts the free trial, and for daily use we recommend a DeepSeek or Anthropic key. In `sheepdog setup`, choose one and paste the key. [Quick start](docs/quick-start.md) has both paths, step by step.
 
 ## What's new
 
 December 2026:
 
+- **Start without an AI key:** see which agent waits for you and answer with one tap or click. Add a voice later, whenever you like. [Quick start](docs/quick-start.md)
 - **Brainstorm with your personal AI assistant:** Claude.ai or Claude Duet, ChatGPT or OpenAI Dots, Grok or Grok Bot, Gemini, or Meta Muse. It can hand the idea over to Sheepdog, and your herdr agents build it once you press Start. [How to connect it](docs/assistants.md)
 - **The web app:** your agents, their questions, the conversation and Sheepdog factory mode in a browser, on your computer or your phone, on Linux too. [Browser](docs/browser.md)
 - **Show screen:** see and control your Mac's screen from your iPhone or iPad. [Show screen](docs/show-screen.md)
 - **Sheepdog factory mode on your Mac:** the herdr-app panel shows your factory projects, their board and task graph, and Sheepdog.app answers their questions. [Mac](docs/mac-details.md)
-- **Your coding agent can set Sheepdog up:** paste one line and type your keys yourself. [Quick start](docs/quick-start.md#with-your-coding-agent)
+- **Your coding agent can set Sheepdog up:** paste one line. If you want a voice, you type the key yourself. [Quick start](docs/quick-start.md#with-your-coding-agent)
 - **Ask Claude Code about your other agents:** which are working, which are done and what waits for you. It can only look. [Commands](docs/commands.md#ask-from-claude-code)
 
 Every change is in [CHANGELOG.md](CHANGELOG.md).

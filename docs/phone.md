@@ -28,8 +28,8 @@ Tap **Try the demo**: scripted agents, no computer, key or network.
    phone's camera at the code and open the page: it gets you the app from TestFlight
    and then opens it with the same code, or you go on
    [in the browser](browser.md#open-it).
-4. Allow the microphone and notifications and tap the orb. The setup page says
-   your phone is connected. Not yours? **Remove it**.
+4. Allow notifications. To talk, also allow the microphone and tap the orb. The
+   setup page says your phone is connected. Not yours? **Remove it**.
 
 There is no Android app: there the same code opens the browser.
 

@@ -165,7 +165,7 @@ quiet microphone, open `/voice?gate=off` to turn it off, or
 | You see | Fix |
 |---|---|
 | No microphone prompt, or the microphone is blocked | On a Mac: System Settings, Privacy & Security, Microphone, then turn on your browser. In the browser, allow the microphone for this address. |
-| "There is no voice key yet" | Run `sheepdog setup` and save a voice key. |
+| "There is no voice key yet" | Run `sheepdog setup` and save a voice key, or choose **No voice for now**. |
 | "The browser blocks the microphone" | Allow it under the icon beside the address, then press **Talk** again. |
 | "Another device is using this terminal" | Press **Use it here** to take it over. |
 | No notifications | **Settings** says what this browser needs. If the browser blocks them, allow them under the icon beside the address, or in Safari under **Safari**, **Settings**, **Websites**, **Notifications**. If it says **On**, allow the browser in your computer's own notification settings. |

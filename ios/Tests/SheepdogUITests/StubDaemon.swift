@@ -58,6 +58,9 @@ final class StubDaemon {
     private var answers: [String] = []
     /// Terminal screen snapshots by pane id (`GET /api/agents/<pane>/screen`).
     var screens: [String: String] = [:]
+    /// The `brain` member of `/api/state`: a text model that answers a typed line. Nil: nothing answers,
+    /// and the app shows no keyboard button. Set it before `start()`.
+    var brain: String?
     /// Dynamic overrides for `/api/state` fields (when set).
     var factoryState: String? {
         get { lock.withLock { _factoryState } }
@@ -299,7 +302,8 @@ final class StubDaemon {
                 let currentPending = pendingActionState ?? pendingAction
                 let factoryPart = currentFactory.map { #","factory":"# + $0 } ?? ""
                 let pendingPart = currentPending.map { #","pending_action":"# + $0 } ?? ""
-                return http(200, "application/json", #"{"agents":"# + (agentsState ?? agents) + #","questions":"# + currentQuestions + factoryPart + pendingPart + "," + voice + #","version":"v0.2.26"}"#)
+                let brainPart = brain.map { #","brain":"# + $0 } ?? ""
+                return http(200, "application/json", #"{"agents":"# + (agentsState ?? agents) + #","questions":"# + currentQuestions + factoryPart + pendingPart + brainPart + "," + voice + #","version":"v0.2.26"}"#)
             }
             if path.hasPrefix("/api/plans"), let (status, json) = plansHandler?(method, path, body) {
                 return http(status, "application/json", json)
