@@ -27,7 +27,7 @@ function normalise(items) {
 // pages) unless the server said it has nothing older. The page's range ends at
 // its last item or at `requestedAt` (when the request was sent, in event-id
 // microseconds), whichever is later: the server gives a turn the id of its first
-// fragment, so a copy made of the turn's later fragments has a newer id. Unlike the phone's, the
+// fragment, so a copy made of the turn's later fragments has a newer id. Like the phone's, the
 // "load older" cursor stays where earlier pages left it when older items are
 // kept, so a refresh never sends the panel back over pages it already holds.
 export function applyNewest(history, page, requestedAt = 0) {

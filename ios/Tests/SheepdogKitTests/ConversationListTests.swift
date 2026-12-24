@@ -13,6 +13,9 @@ final class ConversationListTests: XCTestCase {
     final class Screen {
         var rows: [TimelineRow] = []
         var strip = false
+        var older = false
+        /// An earlier page on its way.
+        var page: CheckedContinuation<Void, Never>?
     }
 
     private struct Host: View {
@@ -22,7 +25,9 @@ final class ConversationListTests: XCTestCase {
         var body: some View {
             VStack(spacing: 0) {
                 if screen.strip { Color.clear.frame(height: 50) }
-                ConversationView(rows: screen.rows, voiceName: "Sheepdog", ask: { _ in })
+                ConversationView(rows: screen.rows, voiceName: "Sheepdog", canLoadOlder: screen.older, loadOlder: {
+                    await withCheckedContinuation { screen.page = $0 }
+                }, ask: { _ in })
                     .frame(maxHeight: .infinity)
             }
             .transaction {
@@ -76,11 +81,34 @@ final class ConversationListTests: XCTestCase {
         _ = try await showsNewestRow(Array(rows.suffix(5)), then: rows, animated: true)
     }
 
+    /// Catches a reader who went on to the newest row while an earlier page
+    /// was on its way being taken back to where the load started.
+    func testAnEarlierPageLeavesAReaderWhoScrolledAway() async throws {
+        let rows = history(80), screen = Screen()
+        screen.older = true
+        _ = try await showsNewestRow([], then: Array(rows.suffix(40)), animated: true, on: screen) { list in
+            list.setContentOffset(CGPoint(x: 0, y: -list.adjustedContentInset.top), animated: false)
+            await pumpPastQueuedWork()
+            list.refreshControl?.sendActions(for: .valueChanged)
+            guard await pump("the load", until: { screen.page != nil }) else { return }
+            list.setContentOffset(CGPoint(x: 0, y: list.contentSize.height - list.bounds.height), animated: false)
+            guard await pump("the newest row again", until: { showsItsEnd(list) }) else { return }
+            let height = list.contentSize.height
+            screen.rows = rows
+            screen.page?.resume()
+            guard await pump("the earlier rows", until: { list.contentSize.height > height + 500 }) else { return }
+            for _ in 1 ... 5 { await pumpPastQueuedWork() }
+            XCTAssertTrue(showsItsEnd(list), "the reader was taken to \(list.contentOffset.y) of \(list.contentSize.height)")
+        }
+    }
+
     /// Hosts a 402x700 pt screen with the cached rows and gives it the
     /// history: in its first turn when animated, else once it is drawn.
-    private func showsNewestRow(_ cached: [TimelineRow], then rows: [TimelineRow], animated: Bool) async throws -> Bool {
+    private func showsNewestRow(
+        _ cached: [TimelineRow], then rows: [TimelineRow], animated: Bool,
+        on screen: Screen = Screen(), and next: (UIScrollView) async -> Void = { _ in }
+    ) async throws -> Bool {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
-        let screen = Screen()
         screen.rows = cached
         let window = UIWindow(windowScene: scene)
         window.frame = CGRect(x: 0, y: 0, width: 402, height: 700)
@@ -102,12 +130,14 @@ final class ConversationListTests: XCTestCase {
         // A scroll on its way past the end is in the right place for a
         // moment: the list has to be there and stand still.
         var place = CGPoint.zero, still = 0
-        return await pump("the newest of \(rows.count) rows at the bottom of the list (content \(list.contentSize.height), offset \(list.contentOffset.y))") {
+        let shown = await pump("the newest of \(rows.count) rows at the bottom of the list (content \(list.contentSize.height), offset \(list.contentOffset.y))") {
             let now = CGPoint(x: list.contentSize.height, y: list.contentOffset.y)
             still = showsItsEnd(list) && now == place ? still + 1 : 0
             place = now
             return still == 5
         }
+        if shown { await next(list) }
+        return shown
     }
 
     private func showsItsEnd(_ list: UIScrollView) -> Bool {
