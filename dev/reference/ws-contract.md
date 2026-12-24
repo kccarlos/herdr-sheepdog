@@ -880,9 +880,9 @@ encryption").
 `/voice` opened with a pairing fragment removes it from the address bar
 (`history.replaceState`), then:
 
-- on an iPhone or iPad offers **Open in the Sheepdog app**
-  (`sheepdog://pair#<the same fragment>`) and **Use in this browser**; the
-  code is used only by whichever enrolls;
+- on an iPhone or iPad offers **Use in this browser** and **Open in the
+  Sheepdog app** (`sheepdog://pair#<the same fragment>`), with the TestFlight
+  link; the code is used only by whichever enrolls;
 - elsewhere, or after "Use in this browser", makes a non-extractable
   WebCrypto P-256 key, enrolls it (`kind: "browser"`, a name such as
   "Android · Chrome"), keeps it in IndexedDB keyed by daemon id, and signs

@@ -14,6 +14,7 @@
 <meta name="apple-mobile-web-app-title" content="Sheepdog">
 <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
 <link rel="stylesheet" href="/voice/dialog.css">
+<link rel="stylesheet" href="/voice/scan.css">
 <link rel="stylesheet" href="/static/xterm/xterm.css">
 <link rel="stylesheet" href="/voice/app.css" id="css-app">
 <link rel="stylesheet" href="/voice/style.css" id="css-dev" media="not all">
@@ -33,11 +34,24 @@ if (new URLSearchParams(location.search).get('dev') === '1') {
 <section class="card hidden" id="auth-gate" aria-live="polite">
   <h2 id="auth-title">Pair this browser</h2>
   <p id="auth-text" class="muted small"></p>
-  <div class="row hidden" id="auth-choice">
-    <a id="auth-app" class="button primary" href="#">Open in the Sheepdog app</a>
-    <button id="auth-browser">Use in this browser</button>
-    <button id="auth-copy">Copy for the Home Screen app</button>
+  <div class="hidden" id="auth-choice">
+    <section aria-labelledby="auth-browser-title">
+      <h3 id="auth-browser-title">In the browser</h3>
+      <p class="muted small">Nothing to install.</p>
+      <button type="button" id="auth-browser">Use in this browser</button>
+    </section>
+    <section aria-labelledby="auth-app-title">
+      <h3 id="auth-app-title">In the app</h3>
+      <p class="muted small">For iOS and iPadOS 26 or later.</p>
+      <a id="auth-app" class="button" href="#">Open in the Sheepdog app</a>
+      <p class="small">Not installed yet? Get it, then come back here and open it.</p>
+      <a id="auth-get" class="button" href="https://testflight.apple.com/join/bjCaFYgK" target="_blank" rel="noopener noreferrer">Get it from TestFlight</a>
+    </section>
+    <p class="small">The code works once, for 10 minutes. Once the app has used it, scan a new one for this browser.</p>
+    <button type="button" id="auth-copy">Copy the link for the Home Screen app</button>
   </div>
+  <div id="auth-scan" hidden></div>
+  <button type="button" id="auth-other" hidden>Paste a link instead</button>
   <form id="auth-paste" hidden>
     <label for="auth-link">Paste a pairing link</label>
     <input id="auth-link" type="url" autocomplete="off" required>

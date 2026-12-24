@@ -7,7 +7,8 @@
 import { AEC_HINT, aecStatus, aecWarn, isMobile } from './aec.js';
 import { Handshake, clientReady, HANDSHAKE_TIMEOUT_MS } from './handshake.js';
 import { visibilityMessage, cardsEnabled, cardBodyHTML, cardLabel } from './cards.js';
-import { onThisComputer, parsePairing, isAppleMobile, appLink, homeText, pastedLink, pairHere, signIn, renewSession, classifyWsClose, keyStore, MSG } from './pairing.js';
+import { onThisComputer, parsePairing, isAppleMobile, pairHere, signIn, renewSession, classifyWsClose, keyStore, MSG } from './pairing.js';
+import { createGate, keptLink } from './gate.js';
 import { createWakeController, createPingTracker } from './wake.js';
 import { createApprovals, newIdempotencyKey, openQuestions, renderApprovalCardsHTML, pageTitle } from './approvals.js';
 import { createBuildReloader, takeReloadDraft } from './reload.js';
@@ -1154,22 +1155,7 @@ function authDeps() {
   };
 }
 
-// paste: a link can help here. An app on the iOS Home Screen has no other way:
-// it has its own storage, and the camera opens Safari.
-function showAuthGate(title, text, paste = false) {
-  $('auth-title').textContent = title;
-  $('auth-text').textContent = navigator.standalone ? homeText(text) : text;
-  $('auth-paste').hidden = !paste;
-  $('auth-paste').onsubmit = (e) => {
-    e.preventDefault();
-    const got = pastedLink($('auth-link').value, state.daemonId);
-    if (got.message) $('auth-text').textContent = got.message;
-    else location.hash = got.hash; // as if it was opened: init() listens
-  };
-  $('auth-gate').classList.remove('hidden');
-  $('app-main').classList.add('hidden');
-  return false;
-}
+const { show: showAuthGate, choose } = createGate({ $, daemonId: () => state.daemonId, authDeps });
 
 function lockOutToAuthGate(gate) {
   disconnect();
@@ -1220,28 +1206,19 @@ const lockedOut = () => $('app-main').classList.contains('hidden');
 // else runs (dev/design/0008-security.md "Browser or Android phone"). On
 // this computer (loopback) nothing is needed. A pairing link (the QR's
 // fragment) enrolls a WebCrypto key with its one-time code; on an iPhone
-// or iPad the page first offers the app. Otherwise a 401 signs a
+// or iPad the page first asks: this browser, or the app. Otherwise a 401 signs a
 // challenge with the saved key for a session cookie, and with no key
 // asks the user to scan the pairing code. Returns false while the gate is
 // up.
 async function authGate() {
   const deps = authDeps();
   const gate = showAuthGate;
-  const pairing = parsePairing(location.hash);
+  const asks = isAppleMobile(navigator.userAgent, navigator.maxTouchPoints) && !navigator.standalone;
+  const hash = location.hash.startsWith('#pair=') || !asks ? location.hash : keptLink();
+  const pairing = parsePairing(hash);
   if (pairing) {
-    const hash = location.hash;
     history.replaceState(null, '', location.pathname + location.search);
-    if (isAppleMobile(navigator.userAgent, navigator.maxTouchPoints) && !navigator.standalone) {
-      const link = location.href + hash;
-      $('auth-app').href = appLink(hash);
-      $('auth-copy').addEventListener('click', () => navigator.clipboard.writeText(link).then(() => gate('Copied', MSG.copied), (e) => gate('Could not copy', String(e.message || e))));
-      $('auth-choice').classList.remove('hidden');
-      $('auth-browser').addEventListener('click', async () => {
-        $('auth-choice').classList.add('hidden');
-        await pairHere(pairing, deps, gate, $);
-      });
-      return gate('Pair with ' + (pairing.name || 'this computer'), 'Open this code in the Sheepdog app, or use sheepdog in this browser.');
-    }
+    if (asks) return choose(pairing, hash);
     return pairHere(pairing, deps, gate, $);
   }
   let res;

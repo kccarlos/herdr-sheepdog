@@ -17,7 +17,7 @@
 #   web                   make test-web
 #   gateway               the gateway's type check and tests, on a clean npm install
 #   mac                   SheepdogKitMac and SheepdogMac, built and tested
-#   browser               /factory and /setup in headless Chrome (scripts/readme-media)
+#   browser               /factory, /setup and pairing with the camera in headless Chrome (scripts/readme-media)
 #
 # Once the job is over, wait prints its whole log and then
 #   ## end id=<id> exit=<status> lines=<n> sha256=<hash of the log above>
@@ -246,8 +246,9 @@ mac_job() { # as ios.yml's macos job
 
 browser_job() { # the README's pictures: each script starts a private daemon, checks its pages in Chrome and fails on a wrong one
   local page
-  need go python3 ffmpeg
-  for page in factory-shots setup; do
+  need go python3 ffmpeg node
+  export SHOTS=$RESULTS/shots
+  for page in factory-shots setup scan; do
     if perl -e 'alarm 600; exec @ARGV' bash scripts/readme-media/$page.sh > "$RESULTS/$page.txt" 2>&1; then
       passed=$((passed + 1))
     else
@@ -258,6 +259,10 @@ browser_job() { # the README's pictures: each script starts a private daemon, ch
     mark "$page"
   done
   git checkout -q -- assets # the pictures it wrote
+  # Those of scan.sh can be fetched from here with the cloud agents' API.
+  local files=${ARTIFACTS:-/opt/cursor/artifacts}
+  { mkdir -p "$files" || sudo -n sh -c "mkdir -p $files && chmod 777 $files"; } 2> /dev/null
+  cp "$SHOTS"/* "$files/" || echo "could not hand over the pictures"
   verdict 0
 }
 

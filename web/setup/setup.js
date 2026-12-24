@@ -101,7 +101,6 @@ function render() {
   $('which-doc').href = s.start.compare_url;
   $('gemini-get').href = s.links.get_key;
   $('vertex-doc').href = s.links.models_doc + '#vertex-ai';
-  $('get-app').href = s.links.testflight;
   $('remote-doc').href = s.links.remote_doc;
 
   const note = savedNote(s);
@@ -903,12 +902,13 @@ async function setPhone(enable) {
 
 // The one-time pairing code: GET /api/pair says when it expires, the QR
 // shows the same code; fresh asks for a new one.
-// A phone's browser stays at the address it opens, so the code is asked for
-// with the way picked (via); the code itself stays the same.
+// One code serves the app and the browser. A phone's browser stays at the address
+// it opens, so the code is asked for with the way picked (via); the code itself
+// stays the same, and the app tries every address.
 let codeExpires = '', codeDrawn = '', codeSeq = 0;
 let code = {}, picked = ''; // the last answer; the way picked by hand
 let listed = []; // the devices
-const pairVia = (ways) => ($('use-app').checked ? '' : wayOf(picked, ways || []));
+const pairVia = (ways) => wayOf(picked, ways || []);
 const cameIn = () => listed.find((d) => d.id === code.by) || null; // code.by: the device that used the code shown
 
 async function showCode(fresh) {
@@ -926,17 +926,15 @@ async function showCode(fresh) {
 }
 
 function renderPair() {
-  const app = $('use-app').checked, ways = code.via || [], way = pairVia(code.via), came = cameIn();
+  const ways = code.via || [], way = pairVia(code.via), came = cameIn();
   const show = (id, on) => $(id).classList.toggle('hidden', !on);
-  show('ways', !app && way);
+  show('ways', ways.length > 1);
   for (const w of ['lan', 'tailscale']) { show('way-' + w + '-box', ways.includes(w)); $('way-' + w).checked = way === w; }
   show('get-tailscale', ways.length && !ways.includes('tailscale'));
-  show('steps-browser', !app);
-  show('steps-app', app);
   show('step-warning', !code.trusted);
   const name = new URLSearchParams((code.link || '').split('#')[1]).get('n');
   setText($('step-done'), 'The phone says “Connected to ' + (name || 'this computer') + '”');
-  setText($('code-opens'), !app && code.opens ? 'Opens ' + code.opens.replace(/:\d+$/, '') : '');
+  setText($('code-opens'), code.opens ? 'The browser opens ' + code.opens.replace(/:\d+$/, '') : '');
   show('code-box', !came && code.link);
   setText($('phone-connected'), came ? '✓ ' + came.name + ' is connected' : '');
   show('not-yours', came);
@@ -1177,7 +1175,6 @@ function init() {
   $('shell-on').addEventListener('change', (e) => setShell(e.target.checked));
   $('tsnet-on').addEventListener('change', (e) => setTsnet(e.target.checked));
   $('new-code').addEventListener('click', () => showCode(true));
-  for (const id of ['use-browser', 'use-app']) $(id).addEventListener('change', () => showCode(false));
   for (const w of ['lan', 'tailscale']) $('way-' + w).addEventListener('change', () => { picked = w; showCode(false); });
   $('remove-new').addEventListener('click', async () => {
     await deviceCall('DELETE', '/api/devices/' + encodeURIComponent(cameIn().id), {});

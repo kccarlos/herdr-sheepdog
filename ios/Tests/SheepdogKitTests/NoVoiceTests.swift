@@ -24,6 +24,7 @@ final class NoVoiceTests: XCTestCase {
     /// An app on one computer whose `/api/state` says `voice`.
     private func makeModel(voice: String) throws -> SessionViewModel {
         NoVoiceStub.voice = voice
+        NoVoiceStub.brainInState = ""
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         let store = SettingsStore(defaults: defaults, computers: ComputerStore(defaults: defaults, secrets: MemorySecretStore()))
         store.address = "127.0.0.1:9"
@@ -131,11 +132,12 @@ final class NoVoiceTests: XCTestCase {
         let model = try makeModel(voice: #""mode":"off","status":"closed""#)
         defer { model.fleet.set([]) }
         model.agreeToAIServices()
-        let link = try XCTUnwrap(model.fleet.current)
-        link.send(.requestFailed(.incompatible(ProtocolHandshake.daemonTooOldMessage)))
-        XCTAssertEqual(link.snapshot.updateMessage, ProtocolHandshake.daemonTooOldMessage)
-
         NoVoiceStub.version = "v0.1.42"
+        let link = try XCTUnwrap(model.fleet.current)
+        link.setDemand(LinkDemand())
+        link.start()
+        await pump("the first check calls it too old") { link.snapshot.updateMessage == ProtocolHandshake.daemonTooOldMessage }
+
         model.connect()
         await pump("the session ends") { !model.voice.wantsConnection }
         XCTAssertEqual(model.notices.banner?.message, ProtocolHandshake.daemonTooOldMessage)
@@ -144,7 +146,7 @@ final class NoVoiceTests: XCTestCase {
         model.connect()
         await pump("the session goes on to the voice check") { !model.voice.wantsConnection }
         XCTAssertEqual(model.notices.banner?.message, "Voice is off on your computer.")
-        XCTAssertNil(link.snapshot.updateMessage, "the link does not wait on the old answer")
+        await pump("the link checks again") { link.reachability.isOnline }
     }
 
     /// Settings ▸ Models: an orchestrator that is off is a quiet line, not the
@@ -170,6 +172,24 @@ final class NoVoiceTests: XCTestCase {
         XCTAssertEqual(ModelsView.offText(canAdd: true), "Off on this computer. To add one, run `sheepdog setup`.")
     }
 
+    /// Catches a typed line asking for AI consent when no voice and no
+    /// orchestrator is there to answer it; with a text model it still asks.
+    func testATypedLineNeedsSomethingToAnswerIt() async throws {
+        let model = try makeModel(voice: #""mode":"off","status":"closed""#)
+        defer { model.fleet.set([]) }
+        await model.refreshState(quiet: true)
+        let sent = await model.sendTyped("hello")
+        XCTAssertFalse(sent)
+        XCTAssertFalse(model.canAsk)
+        XCTAssertFalse(model.presentation.isShowing(.consent))
+
+        NoVoiceStub.brainInState = #","brain":{"provider":"deepseek"}"#
+        await model.refreshState(quiet: true)
+        XCTAssertTrue(model.canAsk)
+        _ = await model.sendTyped("hello")
+        XCTAssertTrue(model.presentation.isShowing(.consent))
+    }
+
     func testAVoiceWithoutItsKeyIsStillAVoice() async throws {
         let model = try makeModel(voice: #""mode":"gemini","status":"closed","setup_needed":true"#)
         defer { model.fleet.set([]) }
@@ -184,6 +204,8 @@ private final class NoVoiceStub: URLProtocol {
     nonisolated(unsafe) static var voice = ""
     nonisolated(unsafe) static var version = "v0.2.26"
     nonisolated(unsafe) static var brain = (404, "{}")
+    /// The `brain` member of `/api/state`, or nothing.
+    nonisolated(unsafe) static var brainInState = ""
 
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
@@ -192,7 +214,7 @@ private final class NoVoiceStub: URLProtocol {
     override func startLoading() {
         let isState = request.url?.path == "/api/state"
         let other = request.url?.path == "/api/brain/models" ? Self.brain : (404, "{}")
-        let body = isState ? #"{"agents":[],"voice":{\#(Self.voice),"muted":false,"stalled":false,"client_connected":false},"version":"\#(Self.version)"}"# : other.1
+        let body = isState ? #"{"agents":[],"voice":{\#(Self.voice),"muted":false,"stalled":false,"client_connected":false},"version":"\#(Self.version)"\#(Self.brainInState)}"# : other.1
         let response = HTTPURLResponse(url: request.url!, statusCode: isState ? 200 : other.0, httpVersion: "HTTP/1.1", headerFields: nil)!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: Data(body.utf8))
