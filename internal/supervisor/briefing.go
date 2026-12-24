@@ -173,6 +173,9 @@ func describeAgent(a state.Agent, now time.Time) string {
 	switch a.State {
 	case herdr.StateBlocked:
 		if a.LastBlock != nil && a.LastBlock.Question != "" {
+			if a.LastBlock.Question == herdr.UnreadLine {
+				return alias + " needs your approval" // the trailer says why
+			}
 			return alias + " is asking " + a.LastBlock.Question
 		}
 		return alias + " is blocked at a prompt"
@@ -269,6 +272,9 @@ func pendingTrailer(agents []state.Agent, pending state.PendingAction, sentence 
 	}
 	if alias == "" {
 		return ""
+	}
+	if pending.Unread {
+		return pending.Question
 	}
 	r, n := utf8.DecodeRuneInString(alias)
 	name := string(unicode.ToUpper(r)) + alias[n:]

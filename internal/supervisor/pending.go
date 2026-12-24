@@ -33,6 +33,7 @@ func (s *Supervisor) newAnswerPrompt(paneID string, prompt herdr.Prompt, alias s
 		SpokenSummary: s.cfg.Redactor.String(prose.Spoken(prompt.SummaryIn(alias, s.ceoChineseLocked()), 0)),
 		Question:      s.cfg.Redactor.String(prompt.Phrase()),
 		Command:       s.cfg.Redactor.String(prompt.Command),
+		Unread:        prompt.Unread,
 		YesKeys:       append([]string(nil), prompt.YesKeys...),
 		NoKeys:        append([]string(nil), prompt.NoKeys...),
 		// No ExpiresAt: an answer_prompt lives while the pane is

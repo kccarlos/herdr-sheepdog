@@ -291,6 +291,12 @@ it (`--brain=off`) sends a bare "yes" / "no" / "option two" straight to
 the keys of the open prompt, within 60 s of the prompt being recorded
 and still behind the rail.
 
+An approval that says nothing readable about what it is for (its question
+names nothing and no command was found, `herdr.Prompt.Unread`) is announced
+as "Can't read the command. Look at the terminal, then tap the card or say
+"option one"."; the rail refuses every approving input that is neither a tap
+nor an option by its number, and its notification has no answer buttons.
+
 ## The voice — do / don't
 
 Does (since dual-brain and unified roles; `prompts/assistant.md`): owns
