@@ -63,7 +63,7 @@ func TestBrainInterruptChecksTheStop(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			m := braintest.NewModel(
 				braintest.Step{Calls: []*genai.FunctionCall{braintest.FC(brain.ToolInterrupt, map[string]any{"agent": "Claude"})}},
-				braintest.Step{Text: braintest.Reply("Done.", "")},
+				braintest.Step{Text: `{"spoken": "I stopped Claude.", "acted_on": ["Claude"]}`},
 			)
 			h := newBrainHarness(t, m)
 			h.addAgent("w1:p1", "Claude", "claude", herdr.StateWorking)
@@ -75,6 +75,9 @@ func TestBrainInterruptChecksTheStop(t *testing.T) {
 			}
 			if text := lastCall(t, m); !strings.Contains(text, tc.wantEcho) {
 				t.Errorf("the brain did not get %q:\n%s", tc.wantEcho, text)
+			}
+			if unbacked := h.log.count("brain.claim_unbacked") == 1; unbacked != (tc.stopsAt == 0) {
+				t.Errorf("claim_unbacked = %v", unbacked)
 			}
 			if tc.stopsAt == 0 {
 				if h.log.count("supervisor.interrupt_failed") != 1 {
@@ -111,8 +114,9 @@ func TestBrainInterruptUnreadableScreen(t *testing.T) {
 	h.addAgent("w1:p1", "Claude", "claude", herdr.StateWorking)
 	sent := ctrlCStopsAfter(h, "w1:p1", 0)
 	h.srv.Handle("pane.read", func(json.RawMessage) (any, error) { return nil, errors.New("boom") })
-	echo, err := brainHost{h.sup}.Interrupt(t.Context(), "w1:p1")
-	if err != nil || sent.Load() != 1 || !strings.Contains(echo, "could not read its screen to confirm") {
+	ctx, unconfirmed := brain.WithUnconfirmed(t.Context())
+	echo, err := brainHost{h.sup}.Interrupt(ctx, "w1:p1")
+	if err != nil || !unconfirmed.Load() || sent.Load() != 1 || !strings.Contains(echo, "could not read its screen to confirm") {
 		t.Errorf("echo = %q, %v; Ctrl-C sent %d times", echo, err, sent.Load())
 	}
 	h.transition("w1:p1", herdr.StateWorking, herdr.StateDone)

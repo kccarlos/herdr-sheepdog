@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kccarlos/herdr-sheepdog/internal/brain"
 	"github.com/kccarlos/herdr-sheepdog/internal/herdr"
 )
 
@@ -35,13 +36,18 @@ func TestPromptNoReplyChecksTheScreen(t *testing.T) {
 		t.Error("unconfirmed send left a pending action")
 	}
 
+	ctx, unconfirmed := brain.WithUnconfirmed(t.Context())
+	if _, err := (brainHost{h.sup}).Prompt(ctx, "w5:p1", "run the tests"); err != nil || !unconfirmed.Load() {
+		t.Errorf("not on screen: err %v, unconfirmed %v", err, unconfirmed.Load())
+	}
+
 	h.srv.SetScreen("w5:p1", "you said: run the\ntests\nworking...\n")
 	res = h.send("w5:p1", "run the tests")
 	if !strings.Contains(res.Spoken, "is on auth's screen, so it arrived") {
 		t.Errorf("on screen = %q", res.Spoken)
 	}
 	// Duplicates are allowed: nothing blocks the resend.
-	if got := h.promptRequests(); len(got) != 2 {
-		t.Errorf("agent.prompt requests = %v, want both sends made", got)
+	if got := h.promptRequests(); len(got) != 3 {
+		t.Errorf("agent.prompt requests = %v, want all sends made", got)
 	}
 }

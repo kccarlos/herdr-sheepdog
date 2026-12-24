@@ -328,11 +328,8 @@ Does:
 - Answers for the ear: `{spoken, ask?, detail, needs_user, options?,
   pending?, acted_on}` (`prompts/svp/RULES.md` "For the ear", "Explaining",
   "Answer contract").
-  - `acted_on` is the model's own list of the agents `spoken` says it
-    started, told, answered or stopped. On a user turn the daemon compares it with
-    what the tools did (`internal/brain/claim.go`): a claim nothing backs
-    is replaced by a code sentence that says who got it, who did not and
-    what the record holds for them (`brain.claim_corrected`).
+  - `acted_on`: the agents `spoken` says it acted on. Unless the tools
+    confirm it, the daemon adds a true sentence or replaces the reply (`internal/brain/claim.go`).
   - `spoken` is short by default: one or two short sentences, longer
     only when the user asked for detail; one idea per sentence, no
     dashes or semicolons, the outcome first (done, broken, needs you,

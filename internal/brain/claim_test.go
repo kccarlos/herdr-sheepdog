@@ -3,6 +3,8 @@ package brain_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"os"
 	"strings"
 	"testing"
 
@@ -35,8 +37,8 @@ func TestBackupClaimsWorkItDidNotDo(t *testing.T) {
 	if rep.Spoken != want || !rep.NeedsUser || rep.Acted {
 		t.Errorf("reply = %+v", rep)
 	}
-	if log.count("brain.failover") != 1 || log.count("brain.claim_corrected") != 1 {
-		t.Errorf("failover %d, claim_corrected %d", log.count("brain.failover"), log.count("brain.claim_corrected"))
+	if log.count("brain.failover") != 1 || log.count("brain.claim_unbacked") != 1 {
+		t.Errorf("failover %d, claim_unbacked %d", log.count("brain.failover"), log.count("brain.claim_unbacked"))
 	}
 	msgs := b.Transcript().Messages()
 	if last := msgs[len(msgs)-1].Content; !strings.Contains(last, want) || strings.Contains(last, "I've told") {
@@ -44,42 +46,62 @@ func TestBackupClaimsWorkItDidNotDo(t *testing.T) {
 	}
 }
 
+// unsureHost cannot confirm its sends.
+type unsureHost struct{ *braintest.Host }
+
+func (h unsureHost) Prompt(ctx context.Context, pane, text string) (string, error) {
+	Unconfirmed(ctx)
+	return h.Host.Prompt(ctx, pane, text)
+}
+
 // What the user hears about actions follows from what the turn did, whatever
-// the model. The host has auth, docs (which has had work before) and web.
+// the model. The host has auth, docs and web.
 func TestClaimsFollowWhatTheTurnDid(t *testing.T) {
+	const nothing, deny = " Nothing new is confirmed as sent just now.", "Nothing went to docs just now. Please say it again if it should."
+	send := func(a string) *genai.FunctionCall {
+		return braintest.FC(ToolPrompt, map[string]any{"agent": a, "text": "run the tests"})
+	}
 	for _, tc := range []struct {
-		name    string
-		sent    []string
-		spoken  string
-		claims  []string
-		chinese bool
-		want    string
+		name   string
+		calls  []*genai.FunctionCall
+		spoken string
+		claims []string
+		want   string
+		tweak  func(*harness, *Request)
 	}{
-		{"true claim", []string{"auth"}, "I told auth to run the tests.", []string{"auth"}, false, "I told auth to run the tests."},
-		{"everyone, and it was", []string{"auth", "docs", "web"}, "I told everyone.", []string{"auth", "docs", "web"}, false, "I told everyone."},
-		{"one agent, not named", []string{"auth"}, "It is on it.", []string{"auth"}, false, "It is on it."},
-		{"status", nil, "Auth is running the tests.", nil, false, "Auth is running the tests."},
-		{"earlier work", nil, "I told docs to write the readme.", []string{"docs"}, false, "Nothing went to docs just now. Please say it again if it should. The last task on record for docs is: write the readme."},
-		{"partly done", []string{"auth"}, "I told both.", []string{"auth", "web"}, false, "That went to auth. Nothing went to web just now. Please say it again if it should."},
-		{"partly done, listed honestly", []string{"auth", "web"}, "I told everyone.", []string{"auth", "web"}, false, "I told everyone. That went to auth, web."},
-		{"Chinese", []string{"auth"}, "都通知了。", []string{"auth", "web"}, true, "发给了auth。 刚才没有发给web。需要的话请再说一遍。"},
+		{"true claim", []*genai.FunctionCall{send("auth")}, "I told auth.", []string{"auth"}, "I told auth.", nil},
+		{"lists no work", nil, "Docs is idle.", nil, "Docs is idle.", nil},
+		{"nothing done", nil, "I told docs.", []string{"docs"}, deny, nil},
+		{"partly done", []*genai.FunctionCall{send("auth")}, "I told both.", []string{"auth", "web"}, "I told both. Just now only auth got something.", nil},
+		{"unknown name", []*genai.FunctionCall{send("auth")}, "I told both.", []string{"auth", "ghost"}, "I told both. Just now only auth got something.", nil},
+		{"in Chinese", []*genai.FunctionCall{send("auth")}, "都通知了。", []string{"auth", "web"}, "都通知了。 刚才只发给了auth。",
+			func(_ *harness, r *Request) {
+				r.Facts = func() EventFacts { return EventFacts{Language: LanguageChinese} }
+			}},
+		{"started an agent", []*genai.FunctionCall{braintest.FC(ToolPrompt, map[string]any{"new_agent_dir": "/w/docs", "text": "go"})},
+			"I started docs.", []string{"docs"}, "I started docs.", nil},
+		{"closed an agent", []*genai.FunctionCall{braintest.FC(ToolInterrupt, map[string]any{"agent": "docs", "close": true})},
+			"I closed docs.", []string{"docs"}, "I closed docs.", nil},
+		{"only a promise", []*genai.FunctionCall{braintest.FC(ToolPromise, map[string]any{"agent": "docs", "text": "say when done", "event": "done"})},
+			"I told docs.", []string{"docs"}, "I told docs." + nothing, nil},
+		{"the send failed", []*genai.FunctionCall{send("docs")}, "I could not reach docs, it shows a menu.", []string{"docs"},
+			"I could not reach docs, it shows a menu." + nothing, func(h *harness, _ *Request) { h.host.PromptErr = errors.New("menu") }},
+		{"unconfirmed", []*genai.FunctionCall{send("docs")}, "I told docs.", []string{"docs"}, "I told docs." + nothing,
+			func(h *harness, _ *Request) { h.brain.SetHost(unsureHost{h.host}) }},
+		{"an event reports earlier work", nil, "Docs did what I told it.", []string{"docs"}, "Docs did what I told it.",
+			func(_ *harness, r *Request) { r.Kind, r.Trigger = KindAnnounce, TriggerEvent }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			var calls []*genai.FunctionCall
-			for _, a := range tc.sent {
-				calls = append(calls, braintest.FC(ToolPrompt, map[string]any{"agent": a, "text": "run the tests"}))
-			}
 			m := braintest.NewModel()
-			if len(calls) > 0 {
-				m.Add(braintest.Step{Calls: calls})
+			if tc.calls != nil {
+				m.Add(braintest.Step{Calls: tc.calls})
 			}
 			m.Add(braintest.Step{Text: claimReply(tc.spoken, tc.claims...)})
 			h := newHarness(t, m, nil)
-			h.host.SetAgent(AgentInfo{PaneID: "w6:p1", Alias: "docs", Kind: "claude", State: "idle", LastTask: "write the readme"})
 			h.host.SetAgent(AgentInfo{PaneID: "w7:p1", Alias: "web", Kind: "claude", State: "idle"})
 			req := Request{Kind: KindUtterance, Question: "go"}
-			if tc.chinese {
-				req.Facts = func() EventFacts { return EventFacts{Language: LanguageChinese} }
+			if tc.tweak != nil {
+				tc.tweak(h, &req)
 			}
 			rep, err := h.brain.Turn(context.Background(), req)
 			if err != nil {
@@ -88,9 +110,77 @@ func TestClaimsFollowWhatTheTurnDid(t *testing.T) {
 			if rep.Spoken != tc.want {
 				t.Errorf("heard %q, want %q", rep.Spoken, tc.want)
 			}
-			if len(h.host.Prompts) != len(tc.sent) {
-				t.Errorf("prompts = %v", h.host.Prompts)
-			}
 		})
+	}
+}
+
+// An answer about work of an earlier turn stands word for word, with one true
+// sentence after it, which is as true when the reply is a false claim. After
+// a new conversation nothing speaks for the claim any more.
+func TestClaimAboutAnEarlierTurnStands(t *testing.T) {
+	const told = "I told auth to run the tests."
+	m := braintest.NewModel(
+		braintest.Step{Calls: []*genai.FunctionCall{braintest.FC(ToolPrompt, map[string]any{"agent": "auth", "text": "run the tests"})}},
+		braintest.Step{Text: claimReply(told, "auth")},
+		braintest.Step{Text: claimReply(told, "auth")},
+		braintest.Step{Text: claimReply(told, "auth")},
+	)
+	h := newHarness(t, m, nil)
+	hear := func(want string) {
+		t.Helper()
+		rep, err := h.ask("what did you tell auth?", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if rep.Spoken != want {
+			t.Errorf("heard %q, want %q", rep.Spoken, want)
+		}
+	}
+	hear(told)
+	hear(told + " Nothing new is confirmed as sent just now.")
+	if _, err := h.brain.Reset(context.Background(), "test"); err != nil {
+		t.Fatal(err)
+	}
+	hear("Nothing went to auth just now. Please say it again if it should.")
+}
+
+type claimEarlierHost struct {
+	*braintest.Host
+	settled []string
+}
+
+func (h *claimEarlierHost) Unanswered() []UnansweredInfo { return nil }
+func (h *claimEarlierHost) AnsweredEarlier(ids []string) { h.settled = append(h.settled, ids...) }
+
+// A replaced reply keeps its question and options and settles no earlier one:
+// the words that answered it were not said.
+func TestReplacedClaimKeepsTheOpenQuestions(t *testing.T) {
+	text, _ := json.Marshal(Reply{Spoken: "I told docs.", Ask: "Shall web go too?", Options: []string{"Yes", "No"}, AnswersEarlier: []string{"utt-7"}, SaysActedOn: []string{"docs"}})
+	h := newHarness(t, braintest.NewModel(braintest.Step{Text: string(text)}), nil)
+	host := &claimEarlierHost{Host: h.host}
+	h.brain.SetHost(host)
+	rep, err := h.ask("tell docs", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rep.Ask != "Shall web go too?" || len(rep.Options) != 2 || strings.Contains(rep.Spoken, "I told") {
+		t.Errorf("reply = %+v", rep)
+	}
+	if len(host.settled) != 0 {
+		t.Errorf("settled %v", host.settled)
+	}
+}
+
+// Without these two places in the prompt no model fills in acted_on, and the
+// check is off with every other test green.
+func TestPromptAsksForActedOn(t *testing.T) {
+	rules, err := os.ReadFile("../../prompts/svp/RULES.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`"acted_on": []}`, "`acted_on` lists every agent `spoken` says you"} {
+		if !strings.Contains(string(rules), want) {
+			t.Errorf("RULES.md lacks %q", want)
+		}
 	}
 }
