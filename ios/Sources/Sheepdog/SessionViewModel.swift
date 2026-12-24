@@ -2273,7 +2273,11 @@ final class SessionViewModel: ObservableObject {
     /// for a computer this phone knows by another key, the way to the app's
     /// scanner. Only a code scanned in the app replaces a computer's key.
     func linkStage(_ code: PairingCode) -> PairingStage {
-        .confirm(code)
+        let id = code.daemonID.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let known = settings.computers.computer(id),
+              !settings.computers.credentials(for: id).pins.contains(code.pin) else { return .confirm(code) }
+        return .failed(title: "\(known.displayName) is already paired",
+                       detail: "This link has a different security key for it, so nothing was changed. If you reinstalled sheepdog or reset pairing, tap Scan again and scan the code on your computer.")
     }
 
     /// Pairs with the computer a scanned code names (dev/reference/ws-contract.md

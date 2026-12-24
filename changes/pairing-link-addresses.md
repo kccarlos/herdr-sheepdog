@@ -1,0 +1,7 @@
+---
+kind: better
+weight: minor
+product: app
+docs: app-screens#pairing
+---
+The pairing question shows the computer's addresses. It marks the ones on the internet, and a link no longer replaces a computer you already paired: if its security key changed, scan the code in the app.

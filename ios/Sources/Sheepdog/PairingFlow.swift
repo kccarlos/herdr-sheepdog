@@ -271,6 +271,7 @@ struct PairingFlowView: View {
                     .foregroundStyle(Theme.muted)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
+                if case let .confirm(code) = stage { addressList(code.addresses) }
                 if case let .paired(name) = stage, let suggestion = ComputerNaming.suggestion(for: name) {
                     nameSuggestion(for: name, suggestion: suggestion)
                 }
@@ -297,6 +298,34 @@ struct PairingFlowView: View {
             }
         }
         .background(Theme.surface.ignoresSafeArea())
+    }
+
+    /// Every address in the link, those on the internet first, so a long
+    /// list cannot hide one below the fold.
+    private func addressList(_ addresses: [String]) -> some View {
+        VStack(spacing: 10) {
+            Text(addresses.count == 1 ? "Address in this link" : "Addresses in this link")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Theme.ink)
+                .accessibilityAddTraits(.isHeader)
+            ForEach(addresses.filter(PairingCode.isOnInternet) + addresses.filter { !PairingCode.isOnInternet($0) }, id: \.self) { address in
+                VStack(spacing: 2) {
+                    Text(verbatim: address)
+                        .font(.callout.monospaced())
+                        .foregroundStyle(Theme.ink)
+                    if PairingCode.isOnInternet(address) {
+                        Label("On the internet", systemImage: "globe")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(Theme.blockedText)
+                    }
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("pairing.address")
+            }
+        }
+        .multilineTextAlignment(.center)
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.top, 6)
     }
 
     private func actionButtons(_ copy: Copy) -> some View {
@@ -379,7 +408,9 @@ struct PairingFlowView: View {
         case .noCamera:
             dismiss()
         case let .confirm(code):
-            run(code)
+            // Asked again: the computer may have been paired since the link came.
+            stage = model.linkStage(code)
+            if case .confirm = stage { run(code) }
         case .paired:
             finishPaired()
             dismiss()

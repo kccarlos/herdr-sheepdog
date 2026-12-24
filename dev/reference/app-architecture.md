@@ -436,7 +436,9 @@ migration from the record before several computers: that user pairs again.
 
 Pairing tries every address at once over TLS pinned to the code's pin, makes the
 key, enrols **once** (codes are one-time), signs in, and only then saves. A link
-from outside the app asks first, and nothing is contacted before Pair.
+from outside the app asks first, showing every address in it, and nothing is
+contacted before Pair. For a known id with another pin it is refused
+(`SessionViewModel.linkStage`): only a code scanned in the app replaces a pin.
 
 Debug launches: `-sheepdogComputers "Work Mac=127.0.0.1:7801;…"` starts with
 fixture daemons as computers, `-sheepdogPairingScreen <stage>` shows a pairing

@@ -84,7 +84,22 @@ public struct PairingCode: Equatable, Sendable {
     /// on the internet. The host is read as `URL` reads it, because that is
     /// the one the app contacts.
     public static func isOnInternet(_ address: String) -> Bool {
-        false
+        guard var host = URL(string: "https://\(address)/")?.host()?.lowercased() else { return true }
+        host = host.trimmingCharacters(in: CharacterSet(charactersIn: "[]"))
+        if host.hasSuffix(".") { host.removeLast() }
+        if DaemonEndpoint.isLoopback(host) || host.hasSuffix(".local") || host.hasSuffix(".ts.net") { return false }
+        var v4 = in_addr()
+        if inet_pton(AF_INET, host, &v4) == 1 {
+            let ip = UInt32(bigEndian: v4.s_addr)
+            return !(ip >> 24 == 10 || ip >> 20 == 0xAC1 || ip >> 16 == 0xC0A8 // RFC 1918
+                || ip >> 16 == 0xA9FE // link-local
+                || ip >> 22 == 0x6440 >> 6) // 100.64/10: CGNAT, Tailscale
+        }
+        var v6 = in6_addr()
+        // A link-local address may carry its interface ("fe80::1%en0").
+        guard inet_pton(AF_INET6, String(host.prefix { $0 != "%" }), &v6) == 1 else { return true }
+        let (first, second) = withUnsafeBytes(of: &v6) { ($0[0], $0[1]) }
+        return !(first & 0xFE == 0xFC || (first == 0xFE && second & 0xC0 == 0x80)) // ULA, link-local
     }
 
     /// The result of `body`, or nil when it takes longer than `timeout`.
