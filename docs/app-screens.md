@@ -164,6 +164,9 @@ works on.
    gives the agent its own branch and folder, and is hidden when the folder is
    not a git repository), and an optional first prompt.
 
+A folder outside your project folders works too once it is open in herdr: when
+you type one that is not, the answer names the command that opens it.
+
 Start waits until the agent is ready, then opens its window. If it does not
 start, the sheet says why (not installed, not a git repository, the branch is
 checked out elsewhere, it took too long) and, when a pane was left open, offers

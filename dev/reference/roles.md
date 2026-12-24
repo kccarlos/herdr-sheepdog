@@ -221,7 +221,10 @@ about who asked stay in code (`internal/supervisor` `useractions.go`):
 - a new agent's kind is one herdr supports (its agent manifests) whose
   executable is on the daemon's PATH (`InstalledKinds`), and its
   directory resolves inside `supervisor.project_roots` or to an open
-  workspace's own directory; a fresh worktree's branch is a plain branch
+  workspace's own directory (a refused folder comes back with the command
+  that opens it in herdr, `userDirError`; a tap is not exempt, because a plan
+  an assistant proposed and any program on this computer start agents by the
+  same call); a fresh worktree's branch is a plain branch
   name; new agents count toward the runaway cap;
 - only tracked agents are renamed, stopped or closed;
 - a space (a herdr workspace, `spaces.go`) is closed only while none of
