@@ -31,7 +31,7 @@
 
 **Sheepdog is a Herdr plugin. Herdr runs your coding agents. Sheepdog tells you which one needs you and what finished. You set goals and answer by speaking or with a tap, from your iPhone, your Mac or a browser.**
 
-https://github.com/user-attachments/assets/516969c8-22af-4f59-a488-59c00b56ebde
+https://github.com/user-attachments/assets/7a42877c-050e-4bf9-b7df-a80baada50b7
 
 <p align="center"><sub>1:55, with sound. Not playing? <a href="https://sheepdog.top/static/media/swarm-1280.mp4">Watch it on the website</a>.</sub></p>
 
