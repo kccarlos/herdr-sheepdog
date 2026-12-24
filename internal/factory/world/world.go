@@ -483,7 +483,7 @@ func screenClassify(cli, text string) (string, string) {
 	for _, r := range [][4]string{
 		{"claude", flow.ScreenSignedOut, "not logged in · please run /login*|invalid api key · please run /login*|not logged in|please run /login", ""},
 		{"claude", flow.ScreenLimit, "you've hit your limit*|claude ai usage limit reached*", ""},
-		{"claude", flow.ScreenTrust, "quick safety check: is this a project*|is this a project you created or one you trust?*", "yes, i trust this folder|1. yes, i trust this folder"},
+		{"claude", flow.ScreenTrust, "quick safety check: is this a project*|is this a project you created or one you trust?*|trust this folder?*", "yes, i trust this folder|1. yes, i trust this folder"},
 		{"claude", flow.ScreenConfirm, "warning: claude code running in bypass permissions mode*|bypass permissions mode*", "1. no, exit|no, exit"},
 		{CodexCLI, flow.ScreenSignedOut, "sign in with chatgpt*|not logged in", ""},
 		{CodexCLI, flow.ScreenLimit, "you've hit your usage limit*|you've hit your limit*|you exceeded your current quota*", ""},
