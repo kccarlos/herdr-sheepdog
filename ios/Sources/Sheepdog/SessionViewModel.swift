@@ -893,7 +893,7 @@ final class SessionViewModel: ObservableObject {
 
     /// A `sheepdog://` link, or an App Intent speaking one.
     func open(url: URL) {
-        guard demo == nil else { return }
+        guard demo == nil, !demoActive else { return }
         if let code = PairingCode(url.absoluteString) {
             // Whatever is up (Settings) closes first, so the question is
             // on top.

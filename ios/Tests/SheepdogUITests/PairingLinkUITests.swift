@@ -81,9 +81,6 @@ final class PairingLinkUITests: UITestCase {
 
         // Not `app.open`: it launches the app again, and that opens the demo again.
         XCUIDevice.shared.system.open(deadLink)
-        let open = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Open"]
-        XCTAssertTrue(open.waitForExistence(timeout: 10), "iOS asks whether to open Sheepdog")
-        open.tap()
         XCTAssertTrue(app.staticTexts["Pair with Studio?"].waitForExistence(timeout: 10))
         XCTAssertFalse(app.descendants(matching: .any)["demo.header"].exists)
     }
