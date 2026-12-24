@@ -561,8 +561,6 @@ type Option struct {
 	// it exists for a free-text answer and never offers it as a choice
 	// (dev/eval/reports/2026-10-03-eval-campaign.md H2).
 	Meta bool
-	// Default marks the option the cursor is on: what enter would select.
-	Default bool
 
 	Number int
 }

@@ -77,7 +77,8 @@ func TestUnreadApprovalRefusesABareYes(t *testing.T) {
 		}
 	})
 	t.Run("orchestrator/enter", func(t *testing.T) {
-		for words, sent := range map[string]int{"yes": 0, "option one": 1, "option two": 0} {
+		// The cursor may have moved since the screen was read.
+		for _, words := range []string{"yes", "option one"} {
 			m := braintest.NewModel(
 				braintest.Step{Calls: []*genai.FunctionCall{braintest.FC(brain.ToolSendKeys, map[string]any{"agent": "auth", "keys": []any{"enter"}})}},
 				braintest.Step{Text: braintest.Reply("Done.", "")},
@@ -85,8 +86,8 @@ func TestUnreadApprovalRefusesABareYes(t *testing.T) {
 			h := newBrainHarness(t, m, func(c *Config) { c.bareAnswers = false })
 			blockUnread(t, h)
 			h.say(words)
-			if keys := h.sendKeysRequests(); len(keys) != sent || sent == 1 && keys[0][1] != "1" {
-				t.Errorf("%q with enter: send_keys = %v, want %d", words, keys, sent)
+			if keys := h.sendKeysRequests(); len(keys) != 0 {
+				t.Errorf("%q with enter: send_keys = %v, want none", words, keys)
 			}
 		}
 	})

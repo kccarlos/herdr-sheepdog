@@ -371,7 +371,7 @@ func (s *Supervisor) wordsAboutMenuLocked(prompt herdr.Prompt, row state.Agent) 
 	if in == nil || strings.TrimSpace(in.text) == "" {
 		return false
 	}
-	if n := optionNumber(normalizeAnswer(in.text)); n > 0 && n <= len(prompt.Options) {
+	if n := optionNumber(normalizeAnswer(in.text), row.Alias); n > 0 && n <= len(prompt.Options) {
 		return true
 	}
 	skip := map[string]bool{}
@@ -413,11 +413,8 @@ func menuWords(text string) []string {
 var (
 	reOptionNumber = regexp.MustCompile(`^(?:option|number|choice|the)?\s*(\d+)(?:st|nd|rd|th)?$`)
 	reOrdinal      = regexp.MustCompile(`first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|\d(?:st|nd|rd|th)\b|第`)
-	// reNamedOption is an option named inside a longer answer ("yes, option
-	// one", "option one for auth", "选项一"); reOrdinalZH a whole answer that
-	// is a place in the list ("第一个"), not one that goes on ("第一个问题…").
-	reNamedOption = regexp.MustCompile(`(?:\boption\s+|选项\s*)(\d+|[a-z]+|[一二三四五六七八九])`)
-	reOrdinalZH   = regexp.MustCompile(`^第([一二三四五六七八九]|\d+)[个项]?(?:选项)?$`)
+	// reOptionZH is a whole answer that names an option ("选项一", "第一个").
+	reOptionZH = regexp.MustCompile(`^(?:选项|第)\s*([一二三四五六七八九]|\d+)[个项]?$`)
 	// ordinals covers both the ordinal ("second") and cardinal ("two")
 	// word forms of an option pick, so "option two" and "the second one"
 	// both resolve (optionNumber).
@@ -458,7 +455,7 @@ func mapAnswer(p state.PendingAction, answer string) ([]string, string, error) {
 		}
 		return keys, "no", nil
 	}
-	if n := optionNumber(a); n > 0 {
+	if n := optionNumber(a, ""); n > 0 {
 		// "The third one" is a place in the list, not the digit 3.
 		if reOrdinal.MatchString(a) && slices.ContainsFunc(p.Options, func(o state.Option) bool { return o.Number > 0 }) {
 			return nil, "", fmt.Errorf("say the option's number on the screen, not %q", answer)
@@ -485,10 +482,22 @@ func normalizeAnswer(a string) string {
 	return strings.TrimSpace(a)
 }
 
-// optionNumber extracts an option index from "2", "option 2", "the
-// second one", or 0.
-func optionNumber(a string) int {
-	whole := a
+// optionNumber extracts an option index from an answer that is only that:
+// "2", "option 2", "the second one", "第二个", with a yes before "option",
+// "please" or "for <alias>" around it; else 0 ("not option one").
+func optionNumber(a, alias string) int {
+	for yes := range yesWords {
+		if rest, ok := strings.CutPrefix(a, yes); ok && yes != "" {
+			if rest = strings.TrimLeft(rest, ", "); strings.HasPrefix(rest, "option ") {
+				a = rest
+				break
+			}
+		}
+	}
+	a = strings.TrimRight(strings.TrimSuffix(a, " please"), ", ")
+	if alias != "" {
+		a = strings.TrimSuffix(a, " for "+strings.ToLower(alias))
+	}
 	if a != "option one" {
 		a = strings.TrimSuffix(a, " one")
 	}
@@ -501,25 +510,13 @@ func optionNumber(a string) int {
 			return n
 		}
 	}
-	named := reNamedOption.FindAllStringSubmatch(whole, -1)
-	if m := reOrdinalZH.FindStringSubmatch(strings.Trim(whole, "。！，")); m != nil {
-		named = append(named, m)
+	if m := reOptionZH.FindStringSubmatch(a); m != nil {
+		if n, err := strconv.Atoi(m[1]); err == nil {
+			return n
+		}
+		return ordinals[m[1]]
 	}
-	found := 0
-	for _, m := range named {
-		n, err := strconv.Atoi(m[1])
-		if err != nil {
-			n = ordinals[m[1]]
-		}
-		if n == 0 {
-			continue
-		}
-		if found != 0 && n != found {
-			return 0 // two options: which one is not said
-		}
-		found = n
-	}
-	return found
+	return 0
 }
 
 // matchLabel finds the option whose label best matches the answer:

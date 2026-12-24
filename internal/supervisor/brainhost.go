@@ -66,7 +66,7 @@ func (h brainHost) info(a state.Agent, pending state.PendingAction, has bool) br
 			// Meta goes along as a fact: the orchestrator must know the
 			// free-text entry is not an answer (the phone card and
 			// the yes/no mapping never offer it).
-			p.Options = append(p.Options, brain.Option{Label: o.Label, Keys: o.Keys, Meta: o.Meta, Default: o.Default, Number: o.Number})
+			p.Options = append(p.Options, brain.Option{Label: o.Label, Keys: o.Keys, Meta: o.Meta, Number: o.Number})
 		}
 		info.Pending = p
 	}
