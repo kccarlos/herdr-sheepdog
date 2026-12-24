@@ -36,6 +36,24 @@ final class DeviceKeyTests: XCTestCase {
         XCTAssertNil(PairingCode("https://1.2.3.4:7777/voice#pair=1&d=x&k=y&e=z"))
     }
 
+    /// The pairing question marks the addresses that are not on this
+    /// device, the local network or a tailnet.
+    func testWhichAddressesAreOnTheInternet() {
+        for near in ["10.0.0.2:7777", "172.16.0.1:7777", "172.31.255.254:7777", "192.168.1.20:7777", "169.254.3.4:7777",
+                     "100.64.0.1:7777", "100.127.255.254:7777", "127.0.0.1:9", "localhost:9", "[::1]:9",
+                     "[fd7a:115c:a1e0::1]:7777", "[fe80::1]:7777", "[fe80::1%25en0]:7777",
+                     "Studio.local:7777", "studio.local.:7777", "studio.tail1234.ts.net:7777"] {
+            XCTAssertFalse(PairingCode.isOnInternet(near), near)
+        }
+        for far in ["8.8.8.8:7777", "172.15.0.1:7777", "172.32.0.1:7777", "192.169.0.1:7777", "100.63.0.1:7777", "100.128.0.1:7777",
+                    "[2001:db8::1]:7777", "[fec0::1]:7777", "home.example.com:7777", "10.0.0.2.example.com:7777", "xts.net:7777",
+                    "studio.local.example.com",
+                    // The host the app contacts is example.com in each of these.
+                    "10.0.0.2:7777@example.com", "example.com?.local", "example.com#.local"] {
+            XCTAssertTrue(PairingCode.isOnInternet(far), far)
+        }
+    }
+
     /// The pin is SHA-256 over the P-256 SubjectPublicKeyInfo, as Go's
     /// x509 writes it: CryptoKit's DER export is the reference.
     func testPinMatchesTheDaemonsDefinition() throws {

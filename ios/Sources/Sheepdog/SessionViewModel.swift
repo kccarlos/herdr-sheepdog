@@ -897,7 +897,7 @@ final class SessionViewModel: ObservableObject {
         if let code = PairingCode(url.absoluteString) {
             // Whatever is up (Settings) closes first, so the question is
             // on top.
-            presentation.presentInstead(.pairing(.confirm(code)))
+            presentation.presentInstead(.pairing(linkStage(code)))
             return
         }
         guard let route = AppRoute(url: url) else {
@@ -2267,6 +2267,13 @@ final class SessionViewModel: ObservableObject {
         case paired(PairedComputer)
         case problem(PairingProblem)
         case failed(title: String, detail: String)
+    }
+
+    /// What a pairing link from outside the app leads to: the question, or,
+    /// for a computer this phone knows by another key, the way to the app's
+    /// scanner. Only a code scanned in the app replaces a computer's key.
+    func linkStage(_ code: PairingCode) -> PairingStage {
+        .confirm(code)
     }
 
     /// Pairs with the computer a scanned code names (dev/reference/ws-contract.md

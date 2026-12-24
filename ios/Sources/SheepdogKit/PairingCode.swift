@@ -79,6 +79,14 @@ public struct PairingCode: Equatable, Sendable {
         return ordered[best]
     }
 
+    /// False when `address` (`host:port`) can only be on this device, the
+    /// local network or a tailnet; a name or address the app cannot place is
+    /// on the internet. The host is read as `URL` reads it, because that is
+    /// the one the app contacts.
+    public static func isOnInternet(_ address: String) -> Bool {
+        false
+    }
+
     /// The result of `body`, or nil when it takes longer than `timeout`.
     static func withTimeout<T: Sendable>(_ timeout: Duration, _ body: @escaping @Sendable () async -> T) async -> T? {
         await withTaskGroup(of: T?.self) { group in

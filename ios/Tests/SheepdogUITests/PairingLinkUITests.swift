@@ -51,10 +51,15 @@ final class PairingLinkUITests: UITestCase {
         app.launch()
         XCTAssertTrue(app.buttons["settings.scan"].waitForExistence(timeout: 10), "first run opens Settings")
 
-        open(deadLink, in: app)
+        // Nothing is contacted: the test declines.
+        open(URL(string: deadLink.absoluteString + "&u=203.0.113.9%3A7777")!, in: app)
         let confirm = app.descendants(matching: .any)["pairing.confirm"]
         XCTAssertTrue(confirm.waitForExistence(timeout: 10), "the question shows after Settings closed")
         XCTAssertTrue(app.staticTexts["Pair with Studio?"].exists, "it names the computer")
+        let addresses = app.descendants(matching: .any).matching(identifier: "pairing.address").allElementsBoundByIndex.map(\.label)
+        XCTAssertEqual(addresses.count, 2, "\(addresses)")
+        XCTAssertTrue(addresses.first?.contains("203.0.113.9:7777") == true && addresses.first?.contains("On the internet") == true, "\(addresses)")
+        XCTAssertEqual(addresses.last, "127.0.0.1:9")
         for i in 0 ..< 10 {
             usleep(200_000)
             XCTAssertTrue(confirm.exists, "the question is still up after \(i * 200 + 200) ms")
