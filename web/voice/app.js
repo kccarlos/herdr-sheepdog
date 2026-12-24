@@ -7,7 +7,7 @@
 import { AEC_HINT, aecStatus, aecWarn, isMobile } from './aec.js';
 import { Handshake, clientReady } from './handshake.js';
 import { visibilityMessage, cardsEnabled, cardBodyHTML, cardLabel } from './cards.js';
-import { onThisComputer, parsePairing, isAppleMobile, pairHere, signIn, renewSession, classifyWsClose, keyStore, MSG } from './pairing.js';
+import { onThisComputer, parsePairing, isAppleMobile, pairHere, signIn, renewSession, classifyWsClose, keyStore, MSG, RELOAD } from './pairing.js';
 import { createGate, keptLink } from './gate.js';
 import { createWakeController, createPingTracker } from './wake.js';
 import { createApprovals, newIdempotencyKey, openQuestions, renderApprovalCardsHTML, pageTitle } from './approvals.js';
@@ -1159,7 +1159,7 @@ function lockOutToAuthGate(gate) {
     state.eventsSource.close();
     state.eventsSource = null;
   }
-  showAuthGate(gate.title, gate.text, true);
+  showAuthGate(gate.title, gate.text, gate !== RELOAD);
 }
 
 let signInPromise = null;
@@ -1229,6 +1229,7 @@ async function authGate() {
     state.daemonId = id;
     const s = await signIn(id, deps).catch(() => ({ ok: false }));
     if (s.ok) return true;
+    if (s.reason === 'no_store') return gate(RELOAD.title, RELOAD.text);
     if (s.reason === 'device_revoked' || s.reason === 'unknown_device') return gate('Scan the pairing code again', MSG.revoked, true);
   }
   return gate('Pair this browser', MSG.pair, true);

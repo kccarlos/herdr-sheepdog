@@ -46,8 +46,9 @@ test('the Tailscale certificate switch is off by default and says the name is lo
   assert.match(tsnetSwitch({ enabled: true, tailscale: true, tailscale_https: true, tailscale_error: 'no cert' }).note, /no certificate yet: no cert/);
 });
 
-test('the Wi-Fi is chosen first, and only a way this computer has', () => {
-  assert.equal(wayOf('', ['tailscale', 'lan']), 'lan');
+test('the daemon\'s first way is chosen, and only a way this computer has', () => {
+  assert.equal(wayOf('', ['tailscale', 'lan']), 'tailscale');
+  assert.equal(wayOf('', ['lan', 'tailscale']), 'lan');
   assert.equal(wayOf('tailscale', ['lan', 'tailscale']), 'tailscale');
   assert.equal(wayOf('', ['tailscale']), 'tailscale');
   assert.equal(wayOf('tailscale', ['lan']), 'lan');

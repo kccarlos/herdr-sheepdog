@@ -130,7 +130,7 @@ func runPairWith(ctx context.Context, args []string, in *prompter, stdout, stder
 	// A script, a pipe or the plugin's small window (--compact) is not asked.
 	person := len(p.Via) > 0 && p.Link != "" && *via == "" && !*compact && in.tty != nil && stdoutIsTerminal(stdout)
 	if person && len(p.Via) > 1 {
-		if *via, err = askAddress(in); err != nil {
+		if *via, err = askAddress(in, p.Via[0]); err != nil {
 			fprintf(stderr, "sheepdog pair: %v\n", err)
 			return 1
 		}
@@ -211,9 +211,10 @@ func pairThisComputer(ctx context.Context, base, dataDir string, stdout, stderr 
 
 // askAddress asks which address the code opens in a phone's browser, which stays
 // there. The app gets every address, so it does not matter to the app.
-func askAddress(in *prompter) (string, error) {
+// def is the one the daemon would use.
+func askAddress(in *prompter, def string) (string, error) {
 	return in.chooseDef("Where will the phone's browser use sheepdog (the app works with both)", []string{pair.KindLAN, pair.KindTailscale},
-		[]string{"On this Wi-Fi", "Anywhere: the phone needs the Tailscale app, switched on"}, pair.KindLAN)
+		[]string{"On this Wi-Fi", "Anywhere: the phone needs the Tailscale app, switched on"}, def)
 }
 
 var pairPoll = time.Second // how often waitForPhone looks

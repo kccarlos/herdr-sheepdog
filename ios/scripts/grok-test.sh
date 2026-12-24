@@ -16,7 +16,7 @@
 #   go/internal/web,cmd/sheepdog   only these packages
 #   web                   make test-web
 #   gateway               the gateway's type check and tests, on a clean npm install
-#   mac                   SheepdogKitMac and SheepdogMac, built and tested
+#   mac                   SheepdogKitMac and SheepdogMac, built and tested, and the iOS app built for release
 #   browser               /factory, /setup and pairing with the camera in headless Chrome (scripts/readme-media)
 #
 # Once the job is over, wait prints its whole log and then
@@ -237,6 +237,12 @@ mac_job() { # as ios.yml's macos job
     grep -E 'error:|exceeded execution time|Fatal error' "$RESULTS/$scheme.log" | sort -u | brief 40
     count "$RESULTS/$scheme.log" | grep -q '^passed ' || red "no test of $scheme passed"
   done
+  # Tests build Debug only; what ships is Release, where every "#if DEBUG" is gone.
+  perl -e 'alarm 1200; exec @ARGV' xcodebuild build -project Sheepdog.xcodeproj -scheme Sheepdog -configuration Release \
+    -destination 'generic/platform=iOS Simulator' -derivedDataPath "$CI/dd-release" -clonedSourcePackagesDirPath "$CI/spm" \
+    -disableAutomaticPackageResolution -skipPackagePluginValidation ARCHS=arm64 COMPILER_INDEX_STORE_ENABLE=NO CODE_SIGNING_ALLOWED=NO \
+    > "$RESULTS/release-build.log" 2>&1 || { red "the app does not build for release"; grep error: "$RESULTS/release-build.log" | sort -u | brief 40; }
+  mark "app built for release"
   cd ..
   count "$RESULTS/SheepdogKitMac.log" "$RESULTS/SheepdogMac.log" > "$RESULTS/outcomes.txt"
   counts

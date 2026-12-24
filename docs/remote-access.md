@@ -36,8 +36,9 @@ a voice conversation. Then scan the code, and choose on the phone:
   goes straight on.
 
 A browser opens one address. With Wi-Fi and Tailscale on this computer you are asked
-which: **on this Wi-Fi** (the default), or **anywhere, with Tailscale**, for which the
-phone needs the Tailscale app, switched on.
+which: **on this Wi-Fi**, or **anywhere, with Tailscale**, for which the phone needs
+the Tailscale app, switched on. Wi-Fi is the default, or Tailscale once it has
+[a real certificate](#a-real-certificate-for-browsers).
 
 The browser warns you, because the certificate is sheepdog's own: accept it
 ([steps for each browser](browser.md#open-it)). The setup page then names the
