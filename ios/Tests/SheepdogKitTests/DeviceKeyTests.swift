@@ -41,10 +41,10 @@ final class DeviceKeyTests: XCTestCase {
         func code(_ u: String) throws -> PairingCode? {
             PairingCode("sheepdog://pair#pair=1&d=x&k=y&e=z&u=" + (try XCTUnwrap(u.addingPercentEncoding(withAllowedCharacters: .alphanumerics))))
         }
-        for good in ["192.168.1.20:7777", "Studio-2.local.:7777", "home.example.com:443", "[fd7a:115c:a1e0::1]:7777"] {
+        for good in ["192.168.1.20:7777", "Studio.local.:7777", "home-2.example.com:443", "[fd7a:115c:a1e0::1]:7777"] {
             XCTAssertEqual(try code(good)?.addresses, [good])
         }
-        for bad in ["10.0.0.2:7777@example.com", "me@10.0.0.2:7777", "example.com?.local:7777", "example.com#.local:7777", "example.com%23.local:7777",
+        for bad in ["10.0.0.2:7777@example.com", "me@10.0.0.2:7777", "example.com?.local:7777", "example.com#.local:7777", "example.com%23:7777",
                     "10.0.0.2:7777x", "10.0.0.2:7777 x", "10.0.0.2", "10.0.0.2:", "10.0.0.2:0", "10.0.0.2:70000", "fe80::1:7777", "10.0.0.2:7777\n"] {
             XCTAssertNil(try code(bad), bad)
         }

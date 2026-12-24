@@ -72,6 +72,7 @@ final class PairingLinkUITests: UITestCase {
     }
 
     /// The demo covers the app: a link closes it and asks.
+    // ui-only: the system hands the link to an app covered by a full-screen cover, which has to close first.
     func testPairingLinkOverTheDemoAsks() throws {
         let app = XCUIApplication()
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogDemoSilent", "-sheepdogOpenDemo"]
@@ -86,6 +87,7 @@ final class PairingLinkUITests: UITestCase {
     /// The question can be up while its computer is paired another way: Pair
     /// looks again and does not replace the key. The debug launch shows the
     /// question for `fixture-1`, which has another key.
+    // ui-only: a tap on the view's Pair button; the check sits in the view.
     func testPairLooksAgainForAPairedComputer() throws {
         let app = XCUIApplication()
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogNoNetwork",
