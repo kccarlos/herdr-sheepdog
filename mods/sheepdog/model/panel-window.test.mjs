@@ -85,6 +85,7 @@ const all = (el) => [el, ...(el?.kids ?? []).flatMap(all)];
 // Buttons that do nothing, and a message box whose sends the daemon refuses.
 test("without a voice there is nothing to talk with, one line offers a voice, and typing needs an orchestrator", async () => {
   const { view } = open({});
+  view.size = { width: 340, height: 1050 }; // a docked panel of a 1080p screen: the card is inline
   const state = view.store.getState();
   const draw = (voice, brain) => {
     view.store.getState = () => ({ ...state, daemon: "up", app: { voice, brain, questions: [{ id: "q", kind: "answer_prompt", options: [{ index: 1, label: "Yes" }] }] } });
