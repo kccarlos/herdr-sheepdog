@@ -293,9 +293,9 @@ and still behind the rail.
 
 An approval that says nothing readable about what it is for (its question
 names nothing and no command was found, `herdr.Prompt.Unread`) is announced
-as "Can't read the command. Look at the terminal."; the rail refuses a bare
-yes for it, and its notification has no answer buttons. A tap on the card
-and an answer in the terminal still work.
+as "Can't read the command. Look at the terminal, then tap the card or say
+"option one"."; the rail refuses every approving input that is neither a tap
+nor an option by its number, and its notification has no answer buttons.
 
 ## The voice — do / don't
 

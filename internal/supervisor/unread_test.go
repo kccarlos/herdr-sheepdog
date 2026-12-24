@@ -17,7 +17,7 @@ import (
 // know) used to pass as an ordinary question: "auth is asking do you want to
 // proceed.", and a yes approved a command nobody had seen or heard.
 
-const unreadSaid = "auth needs your approval. Can't read the command. Look at the terminal."
+const unreadSaid = "auth needs your approval. " + herdr.UnreadLine
 
 // unreadScreen is a real approval under a header no parser knows.
 func unreadScreen(t *testing.T) string {
@@ -35,7 +35,7 @@ func TestUnreadApprovalCardSaysSo(t *testing.T) {
 	h := newHarness(t)
 	blockUnread(t, h)
 	card, err := h.sup.buildCard(context.Background(), brain.CardRequest{Kind: brain.ShowApproval, PaneID: "w5:p1"})
-	if err != nil || card.Question != "Can't read the command. Look at the terminal." {
+	if err != nil || card.Question != `Can't read the command. Look at the terminal, then tap the card or say "option one".` {
 		t.Errorf("card = %+v, %v", card, err)
 	}
 	// The phone's and the web page's question card show the summary.
@@ -76,21 +76,32 @@ func TestUnreadApprovalRefusesABareYes(t *testing.T) {
 			t.Errorf("send_keys after the tap = %v", keys)
 		}
 	})
-	t.Run("orchestrator", func(t *testing.T) {
-		m := braintest.NewModel(
-			braintest.Step{Calls: []*genai.FunctionCall{braintest.FC(brain.ToolSendKeys, map[string]any{"agent": "auth", "keys": []any{"1"}})}},
-			braintest.Step{Text: braintest.Reply("Look at the terminal first.", "")},
-		)
-		h := newBrainHarness(t, m, func(c *Config) { c.bareAnswers = false })
-		blockUnread(t, h)
-		h.say("yes")
-		if n := h.log.count("brain.rail_blocked"); n != 1 {
-			t.Errorf("rail_blocked = %d, want 1", n)
-		}
-		if keys := h.sendKeysRequests(); len(keys) != 0 {
-			t.Errorf("send_keys = %v, want none", keys)
-		}
-	})
+	// Whatever the words and the language, only an option by its number approves.
+	for words, sent := range map[string]int{"yes": 0, "好的": 0, "可以": 0, "go for it": 0, "option two": 0, "option one": 1, "the first one": 1} {
+		t.Run("orchestrator/"+words, func(t *testing.T) {
+			m := braintest.NewModel(
+				braintest.Step{Calls: []*genai.FunctionCall{braintest.FC(brain.ToolSendKeys, map[string]any{"agent": "auth", "keys": []any{"1"}})}},
+				braintest.Step{Text: braintest.Reply("Look at the terminal first.", "")},
+			)
+			h := newBrainHarness(t, m, func(c *Config) { c.bareAnswers = false })
+			blockUnread(t, h)
+			h.say(words)
+			if keys := h.sendKeysRequests(); len(keys) != sent {
+				t.Errorf("send_keys = %v, want %d", keys, sent)
+			}
+			if n := h.log.count("brain.rail_blocked"); n != 1-sent {
+				t.Errorf("rail_blocked = %d, want %d", n, 1-sent)
+			}
+		})
+	}
+}
+
+func TestUnreadApprovalStatusLine(t *testing.T) {
+	h := newHarness(t)
+	blockUnread(t, h)
+	if got, _ := h.sup.briefingText(); got != "One agent: "+unreadSaid {
+		t.Errorf("status = %q", got)
+	}
 }
 
 func TestUnreadApprovalHasNoLockScreenButtons(t *testing.T) {

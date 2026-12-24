@@ -280,6 +280,33 @@ func TestParsePrompt(t *testing.T) {
 			def:      0, yes: "1", no: "3",
 			summary: "Claude is asking do you want to allow Claude to fetch this content.",
 		},
+		{
+			fixture:  "claude-2.1.354-mcp-no-arguments.screen.txt",
+			alias:    "Claude",
+			question: "Do you want to proceed?",
+			command:  "shop — None",
+			options:  []wantOption{{"Yes", "1"}, {"Yes, and don't ask again for shop — None commands in /Users/dev/code/shop", "2"}, {"No", "3"}},
+			def:      0, yes: "1", no: "3",
+			summary: "Claude asks to use shop — None.",
+		},
+		{
+			fixture:  "claude-2.1.354-read.screen.txt",
+			alias:    "Claude",
+			question: "Do you want to proceed?",
+			command:  "Read(/etc/hosts)",
+			options:  []wantOption{{"Yes", "1"}, {"Yes, allow reading from /etc and /private/etc during this session", "2"}, {"No", "3"}},
+			def:      0, yes: "1", no: "3",
+			summary: "Claude asks to use Read.",
+		},
+		{
+			fixture:  "claude-2.1.354-web-search.screen.txt",
+			alias:    "Claude",
+			question: "Do you want to proceed?",
+			command:  "Claude wants to search the web for: golang release\nWeb Search(\"golang release\")",
+			options:  []wantOption{{"Yes", "1"}, {"Yes, and don't ask again for Web Search commands in /Users/dev/code/shop", "2"}, {"No", "3"}},
+			def:      0, yes: "1", no: "3",
+			summary: "Claude asks to use Web Search.",
+		},
 	}
 	for _, c := range cases {
 		t.Run(c.fixture, func(t *testing.T) {
@@ -909,5 +936,38 @@ func TestTakesTextNotUnderASentMessage(t *testing.T) {
 		if !herdr.TakesText("     Close the panel    esc\n" + screen(t, name+".screen.txt")) {
 			t.Errorf("%s with a table naming esc: takes no text", name)
 		}
+	}
+}
+
+// The command read must be the whole one, never a part that hides the rest;
+// when its top is off the screen the prompt is unread (review of #1284). The
+// screens are the real ones with their command lines changed.
+func TestParsePromptWholeCommandOrUnread(t *testing.T) {
+	swap := func(name, old, next string) string {
+		s := screen(t, name)
+		if !strings.Contains(s, old) {
+			t.Fatalf("%s has no %q", name, old)
+		}
+		return strings.Replace(s, old, next, 1)
+	}
+	const agy, codex = "agy-approval-prompt.screen.txt", "codex-git-prompt.screen.txt"
+	const codexCmd, ask = "  $ git diff --stat; git status --short\n", "Would you like to run the following command?"
+	tall := codexCmd + strings.Repeat("    echo more\n", 20)
+	noTop := swap(codex, ask, "x")
+	for _, c := range []struct{ name, screen, want string }{
+		{"agy's words inside the command", swap(agy, "   go test ./...\n", "   rm -rf old\n   Requesting permission for:\n   ls\n"), "rm -rf old\nRequesting permission for:\nls"},
+		{"claude, a $ line in the command", swap("claude-bash-prompt.screen.txt", " go test ./shop -v\n╌", " rm -rf old\n $ ls\n╌"), "rm -rf old\n$ ls"},
+		{"codex, several lines", swap(codex, codexCmd, "  $ rm -rf old\n    $ ls\n"), "rm -rf old\n$ ls"},
+		{"codex, tall", swap(codex, codexCmd, tall), "git diff --stat; git status --short" + strings.Repeat("\necho more", 20)},
+		{"codex, wrapped question", swap(codex, ask, "Would you like to run the following\n  command?"), "git diff --stat; git status --short"},
+		{"codex, top off the screen", strings.Replace(noTop, codexCmd, "    echo ready?\n    $ ls\n", 1), ""},
+		{"claude, box top off the screen", screen(t, "claude-2.1.354-read.screen.txt")[strings.Index(screen(t, "claude-2.1.354-read.screen.txt"), "Read file"):], ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			p, ok := herdr.ParsePrompt(c.screen)
+			if !ok || p.Command != c.want || p.Unread != (c.want == "") {
+				t.Errorf("command = %q, unread %v, want %q (ok %v)", p.Command, p.Unread, c.want, ok)
+			}
+		})
 	}
 }
