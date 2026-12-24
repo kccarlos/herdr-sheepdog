@@ -497,7 +497,7 @@ func (s *Supervisor) unreadYes(p state.PendingAction, in *shepherdInput, keys []
 	if !p.Unread || in.kind == InputTap || !approves(p, keys) {
 		return ""
 	}
-	if n := optionNumber(normalizeAnswer(in.text)); n > 0 {
+	if n := optionNumber(normalizeAnswer(in.text), s.aliasOf(p.PaneID)); n > 0 {
 		if i := p.At(n); i >= 0 && slices.Equal(p.Options[i].Keys, keys) {
 			return ""
 		}
