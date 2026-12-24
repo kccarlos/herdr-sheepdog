@@ -37,11 +37,13 @@ const OFF = { enabled: false };
 // just seen. Each button is { enabled }; `talk.action` is what Talk does:
 // "use-here" (nobody holds the voice), "unmute", or null (already listening).
 // `useHere` says whether the separate Use here button shows; `install` is the
-// command to show when the app is missing.
+// command to show when the app is missing. `gone`: the voice is off, so there
+// are no buttons at all; `addVoice`: the person chose none in setup, so one
+// line offers it (as web/voice/addvoice.js does).
 export function voiceControls({ phase, voice, view, installed = null, noVoice = false, platform = null }) {
   const off = { talk: { ...OFF, action: null }, mute: OFF, stop: OFF, ptt: OFF, useHere: false, useHereEnabled: false, hint: "", install: null, action: null };
   if (phase !== "ok") return off;
-  if (voice?.mode === "off") return { ...off, hint: "The voice is off." };
+  if (voice?.mode === "off") return { ...off, gone: true, addVoice: Boolean(voice.no_voice) };
   // Sheepdog.app and `open sheepdog://talk` are the Mac's: elsewhere there is
   // no app to be missing and nothing for Talk or Use here to start.
   const here = platform == null || platform === "macos";
@@ -68,6 +70,10 @@ export function voiceControls({ phase, voice, view, installed = null, noVoice = 
     install: elsewhere && missing ? INSTALL_COMMAND : null,
   };
 }
+
+// Nobody reads a typed line: no voice, and no orchestrator (`app` is
+// /api/state; the rule of web/voice/model.js). The composer is then not there.
+export const nobodyAnswers = (app) => app?.voice?.mode === "off" && !app.brain;
 
 // What an action sends: an `exec` of a program, or an http call `call` with
 // `args`. The actions are the buttons': use-here, unmute, mute, stop,

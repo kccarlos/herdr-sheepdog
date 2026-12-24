@@ -106,8 +106,9 @@ computer, and on to the AI services you set up there. Take it back in
 **Settings ▸ Privacy** ([privacy.md](privacy.md#ai-services)).
 
 If the computer has no voice set up, the app does not ask for the microphone:
-you answer questions by tapping. To add a voice, open the setup page or run
-`sheepdog setup` on the computer ([quick start](quick-start.md)).
+you answer questions by tapping. The keyboard button for typing to Sheepdog
+stays only if an orchestrator model is set up to answer. To add a voice, open
+the setup page or run `sheepdog setup` on the computer ([quick start](quick-start.md)).
 
 ## When something is wrong
 
