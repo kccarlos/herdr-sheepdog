@@ -44,7 +44,7 @@ final class FoldersTests: XCTestCase {
         XCTAssertTrue(blocked.path.isEmpty)
         XCTAssertEqual(blocked.needsAccess.map(\.reason), [.denied])
         XCTAssertFalse(FolderPicker.canUse(blocked, .shell), "nothing to use while macOS blocks the read")
-        XCTAssertFalse(FolderPicker.showsNewFolder(blocked, create: true))
+        XCTAssertFalse(FolderPicker.showsNewFolder(blocked))
 
         let made = try decode(NewFolder.self, #"{"display": "~/code/new-app", "path": "/Users/me/code/new-app"}"#)
         XCTAssertEqual(made.path, "/Users/me/code/new-app")
@@ -102,15 +102,13 @@ final class FoldersTests: XCTestCase {
         XCTAssertEqual(fresh.path, "/Users/me/code/blog-engine", "the daemon's path, not one built from the row")
     }
 
-    /// Catches: New folder here offered without the daemon's feature, or
-    /// where it cannot work.
+    /// Catches: New folder here offered where it cannot work.
     func testNewFolderOnlyAtOrInsideARoot() throws {
         let atRoot = try decode(FolderListing.self, rootJSON)
-        XCTAssertTrue(FolderPicker.showsNewFolder(atRoot, create: true))
-        XCTAssertFalse(FolderPicker.showsNewFolder(atRoot, create: false), "an older daemon")
+        XCTAssertTrue(FolderPicker.showsNewFolder(atRoot))
         var blocked = atRoot
         blocked.needsAccess = [SpacesView.NeedsAccess(path: "/Users/me/code", reason: .slow)]
-        XCTAssertFalse(FolderPicker.showsNewFolder(blocked, create: true))
+        XCTAssertFalse(FolderPicker.showsNewFolder(blocked))
     }
 
     /// Catches: a refusal shown as a raw error, a pasted path outside the

@@ -189,7 +189,9 @@ struct PhoneRootView: View {
                             currentID: model.currentComputerID,
                             showsHeader: model.showsComputerHeader,
                             remoteCard: { model.remoteCard(computer: $0, paneID: $1) },
-                            retry: { model.session($0)?.retry() },
+                            retry: { id in
+                                if let other = model.session(id) { other.retry() } else { model.retryLink() }
+                            },
                             collapsedComputers: model.agentsModel.collapsedComputers,
                             expandComputer: { model.agentsModel.expandComputer($0) }
                         )
@@ -268,7 +270,7 @@ struct ConversationPane: View {
             ask: model.isConfigured ? { text in Task { _ = await model.sendTyped(text) } } : nil,
             noVoice: model.showsNoVoice,
             canAddVoice: model.voiceNotChosen,
-            canAsk: !model.showsNoVoice || model.brain != nil,
+            canAsk: model.canAsk,
             showTechnical: showTechnical,
             replySender: model.isConfigured ? model.replySender : nil,
             computer: model.currentComputerID,
@@ -362,7 +364,7 @@ struct SessionCapsule: View {
             statusText: model.voice.showMuteHint ? model.muteCaption : model.statusLine,
             route: model.voice.audioRoute,
             canType: model.isConfigured,
-            showsType: showsType,
+            showsType: showsType && model.canAsk,
             computerUnreachable: model.linkModel.presentation.computerUnreachable,
             noVoice: model.showsNoVoice,
             canAddVoice: model.voiceNotChosen,
@@ -424,7 +426,6 @@ struct SessionMenus {
         var computers: [Computer]
         var wantsConnection: Bool
         var isConfigured: Bool
-        var resetSupported: Bool
         var voiceName: String
         var noVoice = false
         var canAddVoice = false
@@ -435,7 +436,7 @@ struct SessionMenus {
         /// conversation needs only the daemon; Stop and End only while
         /// the session runs, Start once it has ended.
         var controls: [Control] {
-            (resetSupported ? [.newConversation] : []) + (wantsConnection ? [.stop, .end] : noVoice ? (canAddVoice ? [.addVoice] : []) : [.start])
+            [.newConversation] + (wantsConnection ? [.stop, .end] : noVoice ? (canAddVoice ? [.addVoice] : []) : [.start])
         }
     }
 
@@ -450,7 +451,6 @@ struct SessionMenus {
             } : [],
             wantsConnection: model.voice.wantsConnection,
             isConfigured: model.isConfigured,
-            resetSupported: model.conversationResetSupported,
             voiceName: model.voiceName,
             noVoice: model.showsNoVoice,
             canAddVoice: model.voiceNotChosen

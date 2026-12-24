@@ -66,6 +66,16 @@ final class ConversationListTests: XCTestCase {
         }
     }
 
+    /// Catches a blank conversation when the history spans several days: with
+    /// each day's rows in their own list, the end it scrolled to had nothing
+    /// drawn, likely because the lazy stack guessed the height of the days
+    /// it had not drawn wrong. It takes the right number of rows a day: 6 days with
+    /// 10 to 25 rows on the newest were blank.
+    func testAHistoryOfSeveralDaysShowsItsNewestRow() async throws {
+        let rows = history(200, days: 6, newestDay: 16)
+        _ = try await showsNewestRow(Array(rows.suffix(5)), then: rows, animated: true)
+    }
+
     /// Hosts a 402x700 pt screen with the cached rows and gives it the
     /// history: in its first turn when animated, else once it is drawn.
     private func showsNewestRow(_ cached: [TimelineRow], then rows: [TimelineRow], animated: Bool) async throws -> Bool {
@@ -132,10 +142,19 @@ final class ConversationListTests: XCTestCase {
         return nil
     }
 
-    private func history(_ count: Int) -> [TimelineRow] {
-        let start = Date().addingTimeInterval(-600)
+    /// Rows in time order from a fixed noon, so no test depends on the time
+    /// it runs at: 10 s apart, or over `days` days with `newestDay` rows on
+    /// the last one, from 8:00.
+    private func history(_ count: Int, days: Int = 1, newestDay: Int = 0) -> [TimelineRow] {
+        let noon = Calendar.current.startOfDay(for: Date(timeIntervalSince1970: 1_790_000_000)).addingTimeInterval(12 * 3600)
+        let earlier = count - newestDay
+        let step = days == 1 ? 10 : (Double(days - 1) * 24 - 14) * 3600 / Double(earlier)
+        func time(_ i: Int) -> Date {
+            guard i > earlier else { return noon.addingTimeInterval(Double(i) * step) }
+            return noon.addingTimeInterval((Double(days - 1) * 24 - 4) * 3600 + Double(i))
+        }
         var items = (1 ..< count).map { i -> ConversationItem in
-            let id = Int64(i), at = start.addingTimeInterval(Double(i) * 10)
+            let id = Int64(i), at = time(i)
             switch i % 4 {
             case 1: return ConversationItem(id: id, ts: at, kind: .shepherd, text: "what is going on", via: "typed")
             case 2: return ConversationItem(id: id, ts: at, kind: .dog, text: "No agents are running right now. Start one in herdr and I will keep an eye on it for you.")
@@ -143,7 +162,7 @@ final class ConversationListTests: XCTestCase {
             default: return ConversationItem(id: id, ts: at, kind: .push, text: "qa has gone away; its pane closed.", agent: "qa")
             }
         }
-        items.append(ConversationItem(id: Int64(count), ts: start.addingTimeInterval(590), kind: .notice, text: "Sheepdog started."))
+        items.append(ConversationItem(id: Int64(count), ts: time(count), kind: .notice, text: "Sheepdog started."))
         return ConversationTimeline.rows(history: items, live: [])
     }
 }

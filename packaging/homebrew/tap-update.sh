@@ -57,7 +57,7 @@ add_row() {
   fi
 }
 # shellcheck disable=SC2016 # literal backticks (Markdown code)
-add_row 'kccarlos/tap/sheepdog`' '| [sheepdog](https://github.com/kccarlos/herdr-sheepdog) | Manage coding agents running in herdr by voice, away from the screen. | `brew install kccarlos/tap/sheepdog` |'
+add_row 'kccarlos/tap/sheepdog`' '| [sheepdog](https://github.com/kccarlos/herdr-sheepdog) | Manage your Herdr agent swarm by voice. | `brew install kccarlos/tap/sheepdog` |'
 if [[ -n "$cask" ]]; then
   # shellcheck disable=SC2016
   add_row 'kccarlos/tap/sheepdog-app' '| [Sheepdog.app](https://github.com/kccarlos/herdr-sheepdog) | The Mac menu-bar app for talking to sheepdog. | `brew install --cask kccarlos/tap/sheepdog-app` |'

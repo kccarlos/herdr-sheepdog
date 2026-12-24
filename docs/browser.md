@@ -21,8 +21,8 @@ Sheepdog app. It works on a Mac and an iPhone too.
 - **On a phone or another computer:**
   1. Turn on phone access and show a code: the Phone row of `sheepdog setup`, or
      `sheepdog pair`.
-  2. Choose **Phone's browser**, then **Same Wi-Fi** or **Anywhere, with
-     Tailscale**.
+  2. If you are asked, choose the address the browser opens: on this Wi-Fi, or
+     anywhere with Tailscale.
   3. Point the phone's camera at the code and open the link.
   4. The browser warns you, because the certificate is Sheepdog's own. In
      Chrome: Advanced, then Proceed. In Safari: Show Details, then visit this
@@ -36,17 +36,22 @@ Sheepdog app. It works on a Mac and an iPhone too.
   the page there ([install.md](install.md#on-a-server-over-ssh)).
 
 <p align="center">
-  <img src="../assets/docs/pairing-web-phone.webp" alt="The Pair this browser screen on a phone, with a field for the pairing link" width="240">
+  <img src="../assets/docs/pairing-web-phone.webp" alt="The Pair this browser screen on a phone, with the button Scan the code" width="240">
 </p>
 
-On an iPhone or iPad, the page offers **Open in the Sheepdog app** or **Use in
-this browser**.
+On an iPhone or iPad, the page asks where you want to use Sheepdog: **Use in this
+browser**, or **Open in the Sheepdog app**. Without the app, tap **Get it from
+TestFlight**, then come back to the page and open it.
 
 **On the iPhone's Home Screen:** add the page with Safari's **Share**, **Add to
-Home Screen**. iOS keeps that app apart from Safari, so it needs its own pairing
-once it says **Pair this browser**: show a new code, open it with the camera, tap
-**Copy for the Home Screen app**, then paste the link in the app and press
-**Pair**.
+Home Screen**. iOS keeps that app apart from Safari, so it needs its own pairing:
+show a new code and press **Scan the code** in the app.
+
+**Scan the code** is there whenever a browser on another device is not paired, or
+was removed. It opens the camera in the page and takes only this computer's code.
+The pictures stay in the page. If the camera does not work, press **Paste a link
+instead**: on an iPhone, open the code with the camera, tap **Copy the link for the
+Home Screen app**, then paste it in the app and press **Pair**.
 
 A browser asks for the microphone only on `http://localhost`,
 `http://127.0.0.1` or an https address. It asks per address, so
@@ -57,7 +62,10 @@ A browser asks for the microphone only on `http://localhost`,
 The first screen shows what matters now: questions for you on top, then the
 conversation, the agents at work, your [factory projects](factory.md) and what
 is done. On a wide window the conversation is beside it, and on a wider one an
-open agent or project is a third column, with the field under it.
+open agent or project is a third column, with the field under it. An agent's
+**Terminal**, **Changes** and **Files** get most of the width; in a window too
+narrow for that, the conversation makes room until you go back or press
+**Latest**.
 
 - **Answer a question:** press one of its buttons, or say it. Several questions
   wait one behind the other. A [factory](factory.md#when-it-needs-you) question
@@ -67,9 +75,11 @@ open agent or project is a third column, with the field under it.
 - **Open an agent:** tap it. **Latest** has its task, its last words and the
   files changed in its project. **Terminal** is live: tap it and type,
   paste or scroll, with the keys a phone lacks under it. **Ctrl** is for the next
-  letter. It keeps the size it has on the computer; **Fit** gives it the size of
-  your screen, there too, until you leave. What you write in the field goes to
-  that agent. The menu pins,
+  letter. It fills your window and follows it, as in the iPhone app: while you
+  look, the agent on the computer has that size too; a browser that falls asleep
+  gives it back within about two minutes. **Computer's size** keeps
+  the size it has there, in this browser, until you press it again. What you
+  write in the field goes to that agent. The menu pins,
   renames, stops or closes it, and opens its space.
 - **Start an agent:** press **+** at the top, then **New agent**. Pick a folder,
   the agent and, if you like, a new branch and what it should do. Its page opens
@@ -160,14 +170,16 @@ quiet microphone, open `/voice?gate=off` to turn it off, or
 | You see | Fix |
 |---|---|
 | No microphone prompt, or the microphone is blocked | On a Mac: System Settings, Privacy & Security, Microphone, then turn on your browser. In the browser, allow the microphone for this address. |
-| "There is no voice key yet" | Run `sheepdog setup` and save a voice key. |
+| "There is no voice key yet" | Run `sheepdog setup` and save a voice key, or choose **No voice for now**. |
 | "The browser blocks the microphone" | Allow it under the icon beside the address, then press **Talk** again. |
 | "Another device is using this terminal" | Press **Use it here** to take it over. |
 | No notifications | **Settings** says what this browser needs. If the browser blocks them, allow them under the icon beside the address, or in Safari under **Safari**, **Settings**, **Websites**, **Notifications**. If it says **On**, allow the browser in your computer's own notification settings. |
 | "Not sent" under your words | Press **Try again** beside them. The reason is there too. |
 | "… does not answer" | Wake the computer. From another network, turn on Tailscale. The page keeps trying. |
-| "Pair this browser" | Show the pairing code on your computer and scan it with this device. |
-| "Scan the pairing code again" | This browser was removed on your computer. Scan a new code. |
+| "Pair this browser" | Show the pairing code on your computer and press **Scan the code**. |
+| "Scan the pairing code again" | This browser was removed on your computer. Press **Scan the code** and scan a new one. |
+| "The browser blocks the camera" | Press **Scan the code** again and allow it. If the browser does not ask, allow the camera for this address in its settings, or paste a link. |
+| "This code is for …" | You scanned another computer's code. Show the code on the computer whose page this is. |
 | "This code was already used or has expired" | Show a new code on the computer and scan it. |
 | The browser warns about the certificate | Expected: the certificate is Sheepdog's own. Check you opened the address from the code. |
 

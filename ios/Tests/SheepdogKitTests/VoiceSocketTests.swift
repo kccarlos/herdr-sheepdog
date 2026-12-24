@@ -164,22 +164,15 @@ final class VoiceSocketTests: XCTestCase {
         XCTAssertFalse(events.controls.contains { $0.type == .botReady }, "the session never sees bot-ready")
     }
 
-    func testAnOlderDaemonsUnknownTypeErrorIsNotShown() async throws {
+    func testADaemonTooOldForTheHandshakeClosesWithoutRetrying() async throws {
         let (server, socket, events) = try await handshakeRig()
         defer { server.stop(); socket.disconnect() }
         server.send(#"{"type":"error","message":"wsproto: unknown type \"client-ready\""}"#)
-        try await waitUntil { socket.handshake.state == .legacy }
-        XCTAssertFalse(events.controls.contains { $0.type == .error }, "an old daemon's answer is not a problem")
-        XCTAssertEqual(socket.life, .open, "and the session carries on")
-    }
-
-    func testNoBotReadyMeansProtocolOneAfterTheTimeout() async throws {
-        let (server, socket, _) = try await handshakeRig()
-        defer { server.stop(); socket.disconnect() }
-        XCTAssertEqual(socket.handshake.state, .waiting)
-        socket.handshakeTimedOut()
-        XCTAssertEqual(socket.handshake.state, .legacy)
-        XCTAssertEqual(socket.life, .open)
+        try await waitUntil { events.closed != nil }
+        XCTAssertEqual(events.closed?.reason, ProtocolHandshake.closeReason)
+        XCTAssertEqual(events.closed?.retrying, false, "a mismatch does not fix itself")
+        XCTAssertEqual(socket.handshake.state, .daemonTooOld(protocol: 0))
+        XCTAssertFalse(events.controls.contains { $0.type == .error }, "the banner says it, not the raw error")
     }
 
     func testARefusedAppClosesWithoutRetrying() async throws {

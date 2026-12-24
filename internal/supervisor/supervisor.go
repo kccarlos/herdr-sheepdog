@@ -163,6 +163,9 @@ type Config struct {
 	// supervisor.project_roots): their immediate subdirectories are the
 	// candidates, and any directory inside one is allowed.
 	ProjectRoots []string
+	// OpenFolder is the command that, with a folder after it, opens that
+	// folder in the herdr in use (userDirError).
+	OpenFolder string
 	// ProtectedDirs are directories whose agents are closed only when
 	// the orchestrator says the user named that very agent (close.go): the
 	// daemon's own working directory, where the user's orchestrator

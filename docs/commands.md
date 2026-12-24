@@ -14,7 +14,7 @@
 | `sheepdog doctor --report` | A redacted diagnostic bundle for a bug report. `--out FILE` writes it (mode 0600); `--lines N` sets the log lines (default 200). |
 | `sheepdog keys set` | Type one API key, `<provider>` = `gemini`, `deepseek`, `anthropic`, `openai` or `openrouter`: hidden as you type, checked with the provider, saved in the env file (0600) only when it works, then a running daemon is restarted. Needs a terminal; `--stdin` reads it from a pipe for a script. `--skip-validate`, `--no-restart`. |
 | `sheepdog agent-guide` | Prints the guide an AI agent follows to set sheepdog up for you ([agent-setup.md](agent-setup.md)), the one that matches this version. |
-| `sheepdog pair` | The QR code your phone scans. In a terminal it asks what for: the Sheepdog app, or the phone's browser on the same Wi-Fi or anywhere with Tailscale. Then it says which phone connected. `--browser lan` or `--browser tailscale` skips the question. While phone access is off it asks what to pair: the browser on this computer (`--browser here`), which gets a link and needs no phone access, or a phone, and then whether to turn phone access on. `--compact` for a small window, `--plain` for no colour. |
+| `sheepdog pair` | The QR code your phone scans. Scan it in the Sheepdog app, or with the phone's camera, whose page offers the browser or the app. With Wi-Fi and Tailscale it asks in a terminal which address the browser opens. Then it says which phone connected. `--browser lan` or `--browser tailscale` skips the question. While phone access is off it asks what to pair: the browser on this computer (`--browser here`), which gets a link and needs no phone access, or a phone, and then whether to turn phone access on. `--compact` for a small window, `--plain` for no colour. |
 | `sheepdog demo` | Three scripted agents, no herdr and no key needed: open the page and answer the question on its card. With a voice key (the one `sheepdog setup` saved, or `GEMINI_API_KEY`) you can also talk to it. `--port N`, `--no-open`. |
 
 ## Run
@@ -93,7 +93,7 @@ at all it is the free trial, or no voice when no key is found either and no Shee
 
 | Flag | Meaning |
 |---|---|
-| `--card ID` | Starting point: `none` (no voice, no key), `free`, `recommended` (DeepSeek), `opus` (Claude, now Sonnet 5.6) or `custom`; `cost` is an older name for `recommended`. |
+| `--card ID` | Starting point: `none` (no voice, no key), `free`, `recommended` (DeepSeek), `opus` (Claude, now Sonnet 5.6) or `custom`. |
 | `--voice ID` | `gemini` (AI Studio), `vertex` or `openai` (GPT-Live). |
 | `--voice-model ID`, `--voice-name NAME` | The voice's Live model and voice; the configured ones by default. |
 | `--orchestrator ID` | `anthropic`, `gemini`, `deepseek`, `vertex`, `openrouter`, `openai`, `ollama`, `lmstudio` or `other` (`compat` is the same). |

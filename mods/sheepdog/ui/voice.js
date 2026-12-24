@@ -2,7 +2,8 @@
 // section 6.4): Talk, Mute, Stop and hold-to-talk, Use here when another
 // device holds the voice, and what to do when Sheepdog.app is missing. What
 // each button does and when it works is model/voice.js's; this only draws
-// it. A button that cannot work now is dimmed and does nothing.
+// it. A button that cannot work now is dimmed and does nothing; with the voice
+// off there are none, only the line that offers to add one.
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
@@ -28,10 +29,23 @@ const chip = (t, id, label, enabled) =>
     .when(!enabled, (el) => el.opacity(0.4))
     .child(label);
 
+const addVoiceLine = (t, on) =>
+  h_flex()
+    .w_full()
+    .px(12)
+    .py(8)
+    .gap(8)
+    .items_center()
+    .border_b(1)
+    .border_color(t.border)
+    .child(div().flex_1().min_w(0).text_size(11.5).text_color(t.muted).child("You can also talk to Sheepdog."))
+    .child(button(t, "voice-add", "Add a voice", (_e, cx) => on.addVoice(cx)));
+
 // `controls`: model/voice.js's voiceControls. `state`: the controller's
 // snapshot ({ ptt, notice }). `on`: { talk, mute, stop, pttDown, pttUp,
-// useHere, action }, each (cx) => void.
+// useHere, action, addVoice }, each (cx) => void.
 export function voiceBar(t, controls, state, on) {
+  if (controls.gone) return addVoiceLine(t, on);
   const press = (id, label, enabled, handler) => chip(t, id, label, enabled).on_mouse_down("left", stop).on_click(enabled ? (_e, cx) => handler(cx) : () => {});
   const hold = controls.ptt.enabled;
   return v_flex()

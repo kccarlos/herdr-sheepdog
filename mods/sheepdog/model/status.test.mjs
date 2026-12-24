@@ -93,7 +93,7 @@ test("events: what changes the conversation, only the state, or nothing", () => 
   assert.equal(eventEffect("web.client.attach"), "state");
   assert.equal(eventEffect("voice.muted"), "state");
   assert.equal(eventEffect("agent.attention"), "state", "only /api/state carries the groups");
-  assert.equal(eventEffect("herdr.transition"), "state", "an older daemon says only this when an agent starts working");
+  assert.equal(eventEffect("herdr.transition"), "state", "an agent started or stopped working");
   assert.equal(eventEffect("herdr.read"), null, "the rest of the herdr kind changes nothing");
   assert.equal(eventEffect("space.muted"), "state");
   assert.equal(eventEffect("brain.account_problem"), "state");
@@ -108,7 +108,7 @@ test("the stream asks only for the kinds those events come from", () => {
 });
 
 test("the status carries the agents per group and their line, while the badge stays the open questions", () => {
-  const agents = [{ state: "blocked", attention: { group: "needs_you" } }, { state: "working" }, { state: "working" }, { state: "done", attention: { group: "done" } }];
+  const agents = [{ state: "blocked", attention: { group: "needs_you" } }, { state: "working", attention: { group: "working" } }, { state: "working", attention: { group: "working" } }, { state: "done", attention: { group: "done" } }];
   const status = deriveStatus(snap({ app: { voice: voice(), questions: [], agents } }));
   assert.equal(status.agentLine, "1 needs you · 2 working · 1 done", "no question card, so no pill: the line says it");
   const asked = deriveStatus(snap({ app: { voice: voice(), questions: [{ id: "q" }], agents } }));

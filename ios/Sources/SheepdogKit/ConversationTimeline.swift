@@ -111,10 +111,14 @@ public enum ConversationTimeline {
         var out: [TimelineRow] = []
         out.reserveCapacity(merged.count + 4)
         var currentDay: Date?
+        var headings: [Date: Int] = [:]
         for row in merged {
             let day = calendar.startOfDay(for: row.date)
             if day != currentDay {
-                out.append(.day(day))
+                // A time that jumps back brings a day back: its heading is a
+                // second later, for an id of its own, or it is not drawn.
+                out.append(.day(day.addingTimeInterval(Double(headings[day, default: 0]))))
+                headings[day, default: 0] += 1
                 currentDay = day
             }
             out.append(row)

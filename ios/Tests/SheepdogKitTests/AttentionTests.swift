@@ -182,17 +182,12 @@ final class AttentionDecodeTests: XCTestCase {
         XCTAssertEqual(Flock([unread]).waitingCount, 0)
     }
 
-    func testSpacesDecodeWithAndWithoutMute() throws {
+    func testSpacesDecodeTheirMute() throws {
         let base = #"{"id":"w1","name":"auth","path":"/code/auth","git":true,"worktree":false,"agents":[],"shells":[],"commands":[]"#
-        let old = try JSONDecoder().decode(SpacesView.Space.self, from: Data((base + "}").utf8))
-        XCTAssertFalse(old.supportsMute)
-        XCTAssertFalse(old.isMuted)
         let muted = try DaemonClient.decoder.decode(SpacesView.Space.self, from: Data((base + #","muted":true,"until":"2026-11-03T11:00:00Z"}"#).utf8))
-        XCTAssertTrue(muted.supportsMute)
         XCTAssertTrue(muted.isMuted)
         XCTAssertNotNil(muted.until)
         let off = try DaemonClient.decoder.decode(SpacesView.Space.self, from: Data((base + #","muted":false}"#).utf8))
-        XCTAssertTrue(off.supportsMute)
         XCTAssertFalse(off.isMuted)
     }
 }
@@ -346,29 +341,6 @@ final class AttentionRequestTests: XCTestCase {
         let sent = try body(XCTUnwrap(StubProtocol.seen.last))
         XCTAssertEqual(sent["muted"] as? Bool, false)
         XCTAssertNil(sent["until"])
-    }
-
-    func testAnOldOrFeaturelessDaemonIsNotAFailureToShow() async {
-        for status in [404, 503] {
-            StubProtocol.handler = { _ in (status, Data(#"{"error":"nope"}"#.utf8)) }
-            do {
-                try await StubProtocol.client().setPinned(paneID: "p1", true)
-                XCTFail("expected a refusal")
-            } catch let error as DaemonError {
-                XCTAssertTrue(error.meansFeatureAbsent, "\(status)")
-            } catch {
-                XCTFail("\(error)")
-            }
-        }
-        StubProtocol.handler = { _ in (502, Data(#"{"error":"herdr refused"}"#.utf8)) }
-        do {
-            try await StubProtocol.client().setPinned(paneID: "p1", true)
-            XCTFail("expected a refusal")
-        } catch let error as DaemonError {
-            XCTAssertFalse(error.meansFeatureAbsent)
-        } catch {
-            XCTFail("\(error)")
-        }
     }
 }
 

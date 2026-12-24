@@ -58,6 +58,9 @@ final class StubDaemon {
     private var answers: [String] = []
     /// Terminal screen snapshots by pane id (`GET /api/agents/<pane>/screen`).
     var screens: [String: String] = [:]
+    /// The `brain` member of `/api/state`: a text model that answers a typed line. Nil: nothing answers,
+    /// and the app shows no keyboard button. Set it before `start()`.
+    var brain: String?
     /// Dynamic overrides for `/api/state` fields (when set).
     var factoryState: String? {
         get { lock.withLock { _factoryState } }
@@ -275,18 +278,18 @@ final class StubDaemon {
             return http(401, "application/json", #"{"error":"unauthorized"}"#)
         case .daemon(let update):
             if path.hasPrefix("/api/hello") {
-                return http(200, "application/json", #"{"name":"sheepdog","version":"v0.1.4","auth":"token","ws":"/ws","audio":{"in_hz":16000,"out_hz":24000,"format":"pcm16le mono"}}"#)
+                return http(200, "application/json", #"{"name":"sheepdog","version":"v0.2.26","auth":"token","ws":"/ws","audio":{"in_hz":16000,"out_hz":24000,"format":"pcm16le mono"}}"#)
             }
             if path.hasPrefix("/api/state") {
                 let voice = #""voice":{"mode":"gemini","status":"connected","muted":false,"stalled":false,"client_connected":false}"#
                 let tail = update.map { #","update":"# + $0 } ?? ""
-                return http(200, "application/json", #"{"agents":[],"# + voice + #","version":"v0.1.4""# + tail + "}")
+                return http(200, "application/json", #"{"agents":[],"# + voice + #","version":"v0.2.26""# + tail + "}")
             }
             return http(404, "application/json", #"{"error":"not found"}"#)
         case let .computer(name, agents, questions, history, idBase, factory, pendingAction):
             if path.hasPrefix("/api/hello") {
                 let feats = helloFeatures.map { #","features":["# + $0.map(Self.json).joined(separator: ",") + "]" } ?? ""
-                return http(200, "application/json", #"{"name":"sheepdog","version":"v0.1.4","auth":"token","ws":"/ws","audio":{"in_hz":16000,"out_hz":24000,"format":"pcm16le mono"},"computer":{"id":"stub","name":""# + name + #""}"# + feats + "}")
+                return http(200, "application/json", #"{"name":"sheepdog","version":"v0.2.26","auth":"token","ws":"/ws","audio":{"in_hz":16000,"out_hz":24000,"format":"pcm16le mono"},"computer":{"id":"stub","name":""# + name + #""}"# + feats + "}")
             }
             if method == "GET", path.hasPrefix("/api/spaces") {
                 if let err = spacesError { return http(err.0, "application/json", err.1) }
@@ -299,7 +302,8 @@ final class StubDaemon {
                 let currentPending = pendingActionState ?? pendingAction
                 let factoryPart = currentFactory.map { #","factory":"# + $0 } ?? ""
                 let pendingPart = currentPending.map { #","pending_action":"# + $0 } ?? ""
-                return http(200, "application/json", #"{"agents":"# + (agentsState ?? agents) + #","questions":"# + currentQuestions + factoryPart + pendingPart + "," + voice + #","version":"v0.1.4"}"#)
+                let brainPart = brain.map { #","brain":"# + $0 } ?? ""
+                return http(200, "application/json", #"{"agents":"# + (agentsState ?? agents) + #","questions":"# + currentQuestions + factoryPart + pendingPart + brainPart + "," + voice + #","version":"v0.2.26"}"#)
             }
             if path.hasPrefix("/api/plans"), let (status, json) = plansHandler?(method, path, body) {
                 return http(status, "application/json", json)

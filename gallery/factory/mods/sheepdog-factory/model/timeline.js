@@ -67,7 +67,7 @@ const displayVersion = (version) => (/^\d/.test(version) ? `v${version}` : versi
 
 // "Sheepdog restarted · 17:42", or "Sheepdog updated to v0.9.1 · 17:42" when
 // the daemon says a version and the one before it (the previous start in the
-// history) said another. An older daemon sends no version, so its restart is
+// history) said another. A start kept from an old version has none, so it is
 // just "restarted".
 export function dividerTitle(item, { afterContent, previousVersion, formatTime }) {
   let text = trimmed(item.text);

@@ -304,6 +304,18 @@ final class ConversationTimelineTests: XCTestCase {
         XCTAssertEqual(rows.map { if case .day = $0 { return "day" } else { return "row" } }, ["day", "row", "day", "row"])
     }
 
+    /// Catches a day that comes back (a clock that jumped) with the id of
+    /// its first heading: the list drew an empty gap in its place.
+    func testADayThatComesBackHasAHeadingOfItsOwn() {
+        let items = [1_790_060_000, 1_790_160_000, 1_790_060_100].enumerated().map { i, at in
+            ConversationItem(id: Int64(i + 1), ts: Date(timeIntervalSince1970: at), kind: .dog, text: "t")
+        }
+        let rows = ConversationTimeline.rows(history: items, live: [], calendar: calendar, timeFormatter: formatter)
+        let titles = rows.compactMap { if case let .day(d) = $0 { return ConversationTimeline.dayTitle(d, now: items[1].ts, calendar: calendar, locale: Locale(identifier: "en_US")) } else { return nil } }
+        XCTAssertEqual(titles, ["Monday, September 21", "Today", "Monday, September 21"])
+        XCTAssertEqual(Set(rows.map(\.id)).count, rows.count, "row ids are unique")
+    }
+
     func testDayTitles() {
         let now = Date(timeIntervalSince1970: 1_790_127_700)
         let today = calendar.startOfDay(for: now)
@@ -352,11 +364,5 @@ final class ConversationResetTests: XCTestCase {
         let before = reducer.bubbles
         reducer.apply(.reset)
         XCTAssertEqual(reducer.bubbles, before)
-    }
-
-    func testAvailabilityIsHiddenOnlyByANilResponse() {
-        XCTAssertFalse(ConversationResetAvailability(response: nil).showsAction)
-        let reset = ConversationReset(ok: true, resetID: "r1", at: Date())
-        XCTAssertTrue(ConversationResetAvailability(response: reset).showsAction)
     }
 }

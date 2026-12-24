@@ -25,7 +25,7 @@ public enum FlockPaneState: Equatable, Sendable {
     case untrusted
     /// The computer refused this device; a new scan helps.
     case tokenRefused
-    /// App and daemon protocols differ; updating one helps.
+    /// The app or the daemon is too old; updating it helps.
     case updateNeeded
 
     /// From the computer's link, the same truth as the chip.

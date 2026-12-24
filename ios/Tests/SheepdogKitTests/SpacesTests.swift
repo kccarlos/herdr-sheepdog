@@ -115,10 +115,6 @@ final class SpacesTests: XCTestCase {
         return try JSONDecoder().decode(SpacesView.self, from: JSONSerialization.data(withJSONObject: json))
     }
 
-    func testTheRootsAreTheFoldersParents() throws {
-        XCTAssertEqual(NewAgentOptions.roots(try folderView()), ["/Users/you/code", "/Volumes/work"])
-    }
-
     /// No worktree switch outside a git repository, or when herdr cannot
     /// make worktrees (lowered from AgentWindowDemoUITests.testNewAgentFailureStates).
     func testAWorktreeNeedsAGitFolderAndHerdr() throws {
@@ -131,23 +127,5 @@ final class SpacesTests: XCTestCase {
         var noWorktrees = options
         noWorktrees.worktree = false
         XCTAssertFalse(noWorktrees.worktreePossible(website), "herdr cannot make worktrees")
-    }
-
-    func testATypedFolder() throws {
-        let view = try folderView()
-        let typed = NewAgentOptions.typedFolder(" /Users/you/code/webapp/packages/api/ ", in: view)
-        XCTAssertEqual(typed?.name, "api")
-        XCTAssertEqual(typed?.path, "/Users/you/code/webapp/packages/api")
-        XCTAssertNil(typed?.space)
-        XCTAssertTrue(NewAgentOptions.isTyped(typed!, in: view), "no git claim either way")
-        XCTAssertEqual(NewAgentOptions.typedFolder("~/code/x", in: view)?.path, "~/code/x")
-        // A listed folder or space is that one.
-        XCTAssertEqual(NewAgentOptions.typedFolder("/Users/you/code/notes", in: view)?.git, false)
-        XCTAssertFalse(NewAgentOptions.isTyped(NewAgentOptions.typedFolder("/Users/you/code/notes", in: view)!, in: view))
-        XCTAssertEqual(NewAgentOptions.typedFolder("/Users/you/code/shop", in: view)?.space, "w1")
-        // Not a full path, or climbing out.
-        for bad in ["", "webapp", "code/webapp", "/Users/you/code/../../etc", "/", "~", "~/"] {
-            XCTAssertNil(NewAgentOptions.typedFolder(bad, in: view), bad)
-        }
     }
 }

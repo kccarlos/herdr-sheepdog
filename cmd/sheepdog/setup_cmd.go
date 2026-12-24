@@ -699,10 +699,6 @@ func (l *lifecycle) printRunningHerdr(ctx context.Context, url, chosenKind strin
 	if getJSON(ctx, url, "/api/state", &st) != nil || st.Herdr == "mock" {
 		return
 	}
-	if st.HerdrBackend == "" {
-		fprintln(w, "Daemon herdr: the running daemon is too old to report its herdr; run `sheepdog restart`.")
-		return
-	}
 	hc := l.cfg.Herdr
 	hc.Backend = st.HerdrBackend
 	fprintln(w, formatDaemonHerdr(statusHerdrFor(hc), chosenKind))

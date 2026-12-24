@@ -29,7 +29,7 @@ struct AIConsentView: View {
                     MascotCard(name: "MascotListening", width: 100)
                         .frame(maxHeight: 110)
                         .padding(.top, 8)
-                    Text(withdrawn ? "Sending to AI services is off" : "Your voice goes to AI services")
+                    Text(withdrawn ? "Sending to AI services is off" : model.showsNoVoice ? "What you type goes to AI services" : "Your voice goes to AI services")
                         .font(.title.weight(.bold))
                         .fontDesign(.rounded)
                         .foregroundStyle(Theme.ink)
@@ -47,7 +47,7 @@ struct AIConsentView: View {
                     }
                     VStack(alignment: .leading, spacing: 16) {
                         fact("arrow.up.right", "What is sent",
-                             "What you say and type, and what your agents' screens show. A photo you attach goes to your computer, and the coding agent you send it to passes it to its own AI service.")
+                             (model.showsNoVoice ? "What you type (and what you say, if you add a voice)" : "What you say and type") + ", and what your agents' screens show. A photo you attach goes to your computer, and the coding agent you send it to passes it to its own AI service.")
                         fact("desktopcomputer", "Where it goes",
                              "To your own computer, then to \(model.aiServicesSummary). They have their own terms.")
                         fact("lock.shield", "What we get",

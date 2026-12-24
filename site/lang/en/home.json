@@ -1,6 +1,7 @@
 {
- "tagline": "Manage your Herdr agents by voice.",
- "hero_lead": "Sheepdog is the voice layer on top of Herdr. Herdr runs your coding agents. Sheepdog tells you which one needs you, and you answer out loud. Or give it a goal, and it runs the whole project.",
+ "tagline": "Manage your Herdr agent swarm by voice.",
+ "tagline_2": "Brainstorm with your AI personal assistant. Your swarm builds it.",
+ "hero_lead": "Sheepdog is a Herdr plugin. Herdr runs your coding agents. Sheepdog tells you which one needs you. You set goals and answer by speaking.",
  "what_herdr": "What is Herdr?",
  "cta_film": "Watch, 1 minute",
  "film_title": "sheepdog, the 1-minute film",
@@ -45,7 +46,7 @@
  "pl_app": "The Sheepdog panel in herdr-app",
  "pl_web": "Sheepdog in a browser",
  "pl_phone": "The iPhone app",
- "ai_title": "Brainstorm with your AI personal assistant. Build with your Herdr agents.",
+ "ai_title": "From a chat to reviewed code.",
  "ai_builds": "builds",
  "ai_reviews": "reviews",
  "pm_alt": "1. Connect: you add Sheepdog to your AI personal assistant, like Claude Duet, and ask it how your Herdr agents are doing. It answers with what Sheepdog tells it: website waits for you, notes-app is working. 2. Brainstorm: you talk through an idea together, a dark theme for notes-app. Your AI personal assistant hands it to Sheepdog, and you press Start. 3. Build: only then does Sheepdog plan it, break it into tasks, and get your Herdr agents to build and review them, until all is done.",
@@ -102,6 +103,6 @@
  "trust_3": "No account, no tracking.",
  "trust_4": "Open source, MIT.",
  "star_line": "Like Sheepdog? A star helps others find it.",
- "doors_free": "Sheepdog is free. Bring your own AI services; a free Gemini key is enough to try it.",
+ "doors_free": "Sheepdog is free and starts without an AI key. For voice, bring your own AI services; a free Gemini key is enough to try it.",
  "questions": "All docs"
 }

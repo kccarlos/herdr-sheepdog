@@ -46,11 +46,27 @@ public struct PairingCode: Equatable, Sendable {
               let e = fields["e"]?.first, !e.isEmpty
         else { return nil }
         var addresses: [String] = []
-        for u in fields["u"] ?? [] where !u.isEmpty && !u.contains("/") && !addresses.contains(u) {
+        for u in fields["u"] ?? [] where Self.hostAndPort(u) != nil && !addresses.contains(u) {
             addresses.append(u)
         }
         guard !addresses.isEmpty else { return nil }
-        self.init(daemonID: d, name: fields["n"]?.first ?? "", pin: k, code: e, addresses: addresses)
+        self.init(daemonID: d, name: Self.oneLine(fields["n"]?.first ?? ""), pin: k, code: e, addresses: addresses)
+    }
+
+    /// A name to show: one line of at most 60 characters, without control
+    /// characters and direction marks.
+    private static func oneLine(_ raw: String) -> String {
+        let line = raw.components(separatedBy: .controlCharacters.union(.newlines)).joined(separator: " ")
+            .trimmingCharacters(in: .whitespaces)
+        return String(String.UnicodeScalarView(line.unicodeScalars.prefix(60)))
+    }
+
+    /// The parts of a plain `host:port` (IPv6 in brackets), nil for any other
+    /// text, so everything that reads an address reads the same host.
+    private static func hostAndPort(_ address: String) -> (host: String, port: UInt16)? {
+        guard let match = address.wholeMatch(of: #/([A-Za-z0-9._-]+|\[[0-9A-Fa-f:.]+\]):([0-9]+)/#),
+              let port = UInt16(match.2), port > 0 else { return nil }
+        return (match.1.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "[]")), port)
     }
 
     /// Form decoding, as the daemon writes it (Go's url.Values): "+" is a
@@ -77,6 +93,27 @@ public struct PairingCode: Equatable, Sendable {
         }
         guard let best = answered.min() else { return nil }
         return ordered[best]
+    }
+
+    /// False when `address` can only be on this device, the local network
+    /// or a tailnet; anything the app cannot place may be on the internet.
+    public static func mayBeOnInternet(_ address: String) -> Bool {
+        guard let (name, port) = hostAndPort(address) else { return true }
+        let host = name.hasSuffix(".") ? String(name.dropLast()) : name
+        if DaemonEndpoint.isLoopback(host) || host.hasSuffix(".local") { return false }
+        // Tailscale Funnel can make a tailnet name public, on these ports only.
+        if host.hasSuffix(".ts.net") { return [443, 8443, 10000].contains(port) }
+        var v4 = in_addr()
+        if inet_pton(AF_INET, host, &v4) == 1 {
+            let ip = UInt32(bigEndian: v4.s_addr)
+            return !(ip >> 24 == 10 || ip >> 20 == 0xAC1 || ip >> 16 == 0xC0A8 // RFC 1918
+                || ip >> 16 == 0xA9FE // link-local
+                || ip >> 22 == 0x6440 >> 6) // 100.64/10: CGNAT, Tailscale
+        }
+        var v6 = in6_addr()
+        guard inet_pton(AF_INET6, host, &v6) == 1 else { return true }
+        let (first, second) = withUnsafeBytes(of: &v6) { ($0[0], $0[1]) }
+        return !(first & 0xFE == 0xFC || (first == 0xFE && second & 0xC0 == 0x80)) // ULA, link-local
     }
 
     /// The result of `body`, or nil when it takes longer than `timeout`.
