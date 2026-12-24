@@ -475,7 +475,7 @@ func mapAnswer(p state.PendingAction, answer string) ([]string, string, error) {
 // normalizeAnswer lowercases and strips punctuation and filler.
 func normalizeAnswer(a string) string {
 	a = strings.ToLower(strings.TrimSpace(a))
-	a = strings.Trim(a, ".!?,;: ")
+	a = strings.Trim(a, ".!?,;: 。！，")
 	for _, prefix := range []string{"answer ", "say ", "tell it ", "tell them ", "tell him ", "tell her "} {
 		a = strings.TrimPrefix(a, prefix)
 	}
