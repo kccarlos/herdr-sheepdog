@@ -148,6 +148,7 @@ type SVPAgent struct {
 	Alias   string      `json:"alias"`
 	Kind    string      `json:"kind,omitempty"`
 	State   string      `json:"state,omitempty"`
+	Task    string      `json:"task,omitempty"`
 	Screen  string      `json:"screen,omitempty"` // fixture name under testdata/herdr, or inline text
 	Pending *SVPPending `json:"pending,omitempty"`
 	// Session is the agent's own session transcript (read_screen with

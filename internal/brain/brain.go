@@ -191,6 +191,7 @@ type Brain struct {
 	requests  *ctxcap.BrainLog
 	engine    ContextEngine
 	tools     []*genai.Tool // the full surface (user turns)
+	exact     []*genai.Tool // tools where not ownWords
 	readTools []*genai.Tool // the read-only surface (event turns)
 
 	lock  turnLock
@@ -201,6 +202,7 @@ type Brain struct {
 	inFlight sync.WaitGroup
 	// activeTurns counts the same turns for Busy.
 	activeTurns atomic.Int32
+	ownWords    atomic.Bool // OwnWords
 	closed      bool
 	ctx         context.Context // ends on Close (bounds after-turn work)
 	stop        context.CancelFunc
@@ -280,7 +282,7 @@ func New(cfg Config, model Model, log logging.Logger) (*Brain, error) {
 	// Every event a turn logs gets the turn's ids (trace.go).
 	trace := newTraceLog(log)
 	log = trace
-	b := &Brain{cfg: cfg, log: log, trace: trace, models: map[string]Model{cfg.Provider: model}, curProvider: cfg.Provider, curModel: cfg.Model, lastModel: map[string]string{cfg.Provider: cfg.Model}, curRunID: cfg.RunID, tools: toolDeclarations(false), readTools: toolDeclarations(true)}
+	b := &Brain{cfg: cfg, log: log, trace: trace, models: map[string]Model{cfg.Provider: model}, curProvider: cfg.Provider, curModel: cfg.Model, lastModel: map[string]string{cfg.Provider: cfg.Model}, curRunID: cfg.RunID, tools: toolDeclarations(false), exact: exactTools(), readTools: toolDeclarations(true)}
 	b.accounts = cfg.Accounts
 	if b.accounts == nil {
 		b.accounts = NewAccountAlerts()

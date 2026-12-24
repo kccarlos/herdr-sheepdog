@@ -352,7 +352,9 @@ is answered only by the person, never by you and never from a terminal:
   in a browser paired with a code from Sheepdog.app's **Pair browser…**;
 - on an iPhone or iPad: the question card in the app;
 - anywhere, by live voice: while a voice session is live, Sheepdog reads
-  open questions and the person says the option.
+  open questions and the person says the option (or, for an ordinary question
+  such as starting the plan and with an orchestrator other than Gemini, an OK
+  in their own words).
 
 On Linux with no phone, that means live voice: over SSH, the voice page
 through the tunnel of step 7. They can watch `/factory` through the same

@@ -187,9 +187,11 @@ func TestClaimAboutAnEarlierTurnStands(t *testing.T) {
 		braintest.Step{Calls: []*genai.FunctionCall{braintest.FC(ToolPrompt, map[string]any{"agent": "auth", "text": "run the tests"})}},
 		braintest.Step{Text: claimReply(told, "auth")},
 		braintest.Step{Text: claimReply(told, "auth")},
+		braintest.Step{Text: claimReply(told, "Auth Codex")}, // by its spoken name
 		braintest.Step{Text: claimReply(told, "auth")},
 	)
 	h := newHarness(t, m, nil)
+	h.host.SetAgent(AgentInfo{PaneID: "w5:p1", Alias: "auth", Spoken: "Auth Codex", Kind: "codex", State: "idle"})
 	hear := func(want string) {
 		t.Helper()
 		rep, err := h.ask("what did you tell auth?", "")
@@ -202,10 +204,11 @@ func TestClaimAboutAnEarlierTurnStands(t *testing.T) {
 	}
 	hear(told)
 	hear(told + " Nothing was sent just now.")
+	hear(told + " Nothing was sent just now.")
 	if _, err := h.brain.Reset(context.Background(), "test"); err != nil {
 		t.Fatal(err)
 	}
-	hear("Nothing went to auth just now. Please say it again if it should.")
+	hear("Nothing went to Auth Codex just now. Please say it again if it should.")
 }
 
 type claimEarlierHost struct {

@@ -85,6 +85,8 @@ type inflightUtterance struct {
 	coalesced bool
 	merged    int
 	typed     bool
+	// answered is the daemon's line for the factory question this turn answered.
+	answered string
 }
 
 // utteranceOutcome is what one utterance turn produced. ok is false
@@ -514,10 +516,19 @@ func (s *Supervisor) utteranceTurn(ctx context.Context, u *inflightUtterance) ut
 		s.mu.Unlock()
 	})
 	rep, err := s.brain.Turn(started, req)
+	s.mu.Lock()
+	line, unsaid := u.answered, u.dropped || ctx.Err() != nil || s.acceptedSeq != u.accepted
+	s.mu.Unlock()
+	if unsaid { // the reply is not spoken (deliverLate), but the answer stands
+		s.push("", line, voice.UrgencyIdle)
+	}
 	if err != nil {
 		return utteranceOutcome{err: err}
 	}
 	res := toolResultFrom(rep, prose.EarRunaway)
+	if !strings.Contains(BareWord(res.Spoken), BareWord(line)) {
+		res.Spoken = strings.TrimSpace(line + " " + res.Spoken)
+	}
 	if res.Spoken == "" {
 		return utteranceOutcome{acted: rep.Acted}
 	}

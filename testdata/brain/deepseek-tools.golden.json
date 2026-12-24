@@ -127,7 +127,7 @@
   },
   {
     "function": {
-      "description": "Answer an agent's approval prompt with the keys of one of its on-screen options (see the roster). Permitted only when the user authorised that answer in this turn.",
+      "description": "Answer an agent's approval prompt, or a factory's question, with the keys of the option the user chose, in whatever words (see the roster). Permitted only when the user authorised that answer in this turn. The daemon itself tells the user which option a factory's question got: do not say it in any words; answer what else they asked, or say just \"OK.\"",
       "name": "send_keys",
       "parameters": {
         "properties": {
