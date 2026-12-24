@@ -400,7 +400,8 @@ it when no other waiting agent or question has that word. Blocked and done
 panes are not affected.
 A factory's `gate` question is answered through `send_keys` too, on live
 voice only and with stricter limits (`VA10` in
-[factory/design.md](factory/design.md)); its other kinds never are.
+[factory/design.md](factory/design.md)); its other kinds, and whether to
+drop a task, never are.
 A `to_supervisor` call with no such input since the previous call and the last push is the voice
 model's own initiative and does nothing
 (`supervisor.voice_initiative_ignored`): that is the one relay guard

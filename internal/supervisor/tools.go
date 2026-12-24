@@ -606,6 +606,9 @@ func (s *Supervisor) answerKeys(ctx context.Context, p state.PendingAction, keys
 		}
 	}
 	s.dropQuestionLocked(p)
+	if e := s.told.told[keyOf(p)]; e != nil {
+		e.closedAfter = 0
+	}
 	if s.answeredPrompt == nil {
 		s.answeredPrompt = map[string]string{}
 	}

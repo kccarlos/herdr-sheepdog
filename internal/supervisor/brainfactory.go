@@ -153,10 +153,18 @@ func (s *Supervisor) spokenAskLocked(u *inflightUtterance) (p state.PendingActio
 		return p, "the factory has no open question"
 	}
 	if u == nil || len(u.ins) == 0 || u.ins[len(u.ins)-1] != s.lastInputLocked() || !s.store.Snapshot().Session.VoiceConnected ||
-		slices.ContainsFunc(u.ins, func(in *shepherdInput) bool {
-			return in.kind != InputVoice || strings.TrimSpace(in.saidBefore) != "" // typed, or maybe an echo
-		}) {
+		slices.ContainsFunc(u.ins, func(in *shepherdInput) bool { return in.kind != InputVoice }) {
 		return p, "only the user's newest words, said by live voice in this turn, can answer a factory question"
+	}
+	said := ""
+	for _, in := range u.ins {
+		if strings.TrimSpace(in.saidBefore) != "" {
+			return p, "the words came so soon after the voice spoke that they may be its echo; ask the user to say it again"
+		}
+		said = strings.TrimSpace(said + " " + strings.TrimSpace(in.text))
+	}
+	if !strings.HasSuffix(said, u.text) { // a fragment came in after the turn took the words
+		return p, fmt.Sprintf("the user went on speaking and said %q in all; reply to that and ask again", said)
 	}
 	s.syncToldLocked()
 	words, best, tie := wordSet(nameTokens(u.text)), -1, false
@@ -172,21 +180,33 @@ func (s *Supervisor) spokenAskLocked(u *inflightUtterance) (p state.PendingActio
 			p, best = q, n
 		}
 	}
-	// Another question open since they began may be the one they meant.
-	k, other := keyOf(p), len(asks) > 1
-	for k2, e := range s.told.told {
-		other = other || k2 != k && (e.closedAt.IsZero() || !e.closedAt.Before(u.start))
-	}
+	// Another told question may be the one they meant: one still open, or one
+	// that closed as they spoke or, not by their answer, since p was read out.
+	k, other, closed := keyOf(p), len(asks) > 1, ""
 	e := s.told.told[k]
+	for k2, e2 := range s.told.told {
+		switch {
+		case e2.closedAt.IsZero():
+			other = other || k2 != k
+		case !e2.closedAt.Before(u.start), e != nil && e2.closedAfter > 0 && e2.closedAfter >= e.lastBefore(u.ins[0].began):
+			closed, _, _ = strings.Cut(k2.sig, "\x00")
+		}
+	}
 	switch {
 	case other && (tie || best == 0):
 		return p, "more than one question is open, so the user must name the project or task they answer"
-	case p.Factory.Kind != flow.KindGate:
+	case closed != "" && best == 0:
+		return p, fmt.Sprintf("%q has closed and %q is still open; tell the user both, and that they must name the project or task they answer", closed, p.Question)
+	case p.Factory.Kind != flow.KindGate || p.Factory.AskedBy == flow.AskedByN24: // drop or go on: "go ahead" can mean either
 		var says []string
-		for _, o := range p.Options {
-			says = append(says, strconv.Quote(BareWord(o.Label)))
+		for i, o := range p.Options {
+			say := BareWord(o.Label)
+			if _, ok := matchFactoryOption(p, say); !ok {
+				say = fmt.Sprintf("option %d", i+1)
+			}
+			says = append(says, strconv.Quote(say))
 		}
-		return p, fmt.Sprintf("a %s question is answered only with the words of one of its options; ask the user to say %s", p.Factory.Kind, strings.Join(says, " or "))
+		return p, "this question is answered only with the words of one of its options; ask the user to say " + strings.Join(says, " or ")
 	case e == nil || !e.closedAt.IsZero() || e.mention || u.ins[0].began <= e.readSeq:
 		return p, "the question had not been read out to the user when they began to speak"
 	}
@@ -204,17 +224,14 @@ func (h brainHost) answerSpokenAsk(ctx context.Context, pane string, keys []stri
 	s.mu.Lock()
 	p, why := s.spokenAskLocked(u)
 	n := slices.IndexFunc(p.Options, func(o state.Option) bool { return slices.Equal(o.Keys, keys) && len(keys) > 0 })
-	if why == "" {
-		var in *shepherdInput
-		switch in, why = s.railInputLocked(p, keys); {
-		case why != "":
-		case p.PaneID != pane:
-			why = "the user's words are not about this project's question"
-		case n < 0:
-			why = "the keys are not one of the question's options"
-		case p.Options[n].Recommended && negativeInput(in.text):
-			why = "a no cannot take the option the question recommends"
-		}
+	switch {
+	case why != "":
+	case n < 0:
+		why = "the keys are not one of the question's options"
+	case p.PaneID != pane:
+		why = "the user's words are not about this project's question"
+	default:
+		_, why = s.railInputLocked(p, nil) // nil: no reading of the words as a no
 	}
 	if why != "" {
 		s.mu.Unlock()
@@ -233,7 +250,10 @@ func (h brainHost) answerSpokenAsk(ctx context.Context, pane string, keys []stri
 	if err != nil {
 		return "", err
 	}
-	return pickLang(zh, fmt.Sprintf("Answered %s: %s.", name, label), fmt.Sprintf("已回复 %s：%s。", name, label)), nil
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	u.answered = pickLang(zh, fmt.Sprintf("Answered %s: %s.", name, label), fmt.Sprintf("已回复 %s：%s。", name, label))
+	return u.answered, nil
 }
 
 // blockedWords says why no agent of p can start, and what to do.

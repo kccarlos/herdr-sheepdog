@@ -302,6 +302,9 @@ func (s *Supervisor) execFactoryAnswer(p state.PendingAction, option int, inputK
 		})
 		s.closedLocked()
 		if err == nil {
+			if e := s.told.told[keyOf(p)]; e != nil {
+				e.closedAfter = 0
+			}
 			pl := map[string]any{"id": p.ID, "kind": p.Kind, "answer": optLabel, "option": option, "via": inputKind, "device_id": proof.DeviceID, "proof_id": proof.ID}
 			if heard != "" {
 				pl["heard"] = heard
