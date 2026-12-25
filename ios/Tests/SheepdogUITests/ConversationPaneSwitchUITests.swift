@@ -77,6 +77,10 @@ final class ConversationPaneSwitchUITests: UITestCase {
 
         let high = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
         let low = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85))
+        // Too short to pull: a long swipe that met the top under the finger
+        // loaded the earlier page here, the app kept the place, and the next
+        // swipes went on to the top of that page.
+        let flick = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4))
         let older = app.buttons["conversation.older"]
         func text(_ row: Int) -> XCUIElement {
             app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Row \(row).")).firstMatch
@@ -85,7 +89,7 @@ final class ConversationPaneSwitchUITests: UITestCase {
         XCTAssertTrue(text(120).waitForExistence(timeout: 20), "the newest page")
         for (first, pull) in [(81, true), (41, false)] {
             for _ in 0 ..< 20 where !older.isTappable {
-                high.press(forDuration: 0.02, thenDragTo: low, withVelocity: 3000, thenHoldForDuration: 0)
+                high.press(forDuration: 0.02, thenDragTo: flick, withVelocity: 3000, thenHoldForDuration: 0)
             }
             XCTAssertTrue(older.waitUntilTappable(timeout: 5), "the top of the list")
             // The swipe can still spring back.
