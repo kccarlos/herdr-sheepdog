@@ -14,6 +14,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         Self.useRoundedNavigationTitles()
         #if DEBUG
         if DebugLaunch.noAnimations { UIView.setAnimationsEnabled(false) }
+        if let payload = DebugLaunch.tappedNotification {
+            Task { await PushCoordinator.shared.handle(action: UNNotificationDefaultActionIdentifier, payload: payload, notificationID: "debug") }
+        }
         #endif
         return true
     }
@@ -74,7 +77,7 @@ final class PushCoordinator: NSObject, UNUserNotificationCenterDelegate {
     /// for a notification action).
     @ObservationIgnored weak var model: SessionViewModel? {
         didSet {
-            applyPendingFocus()
+            applyPendingTap()
             model?.onQuestionsChanged = { [weak self] id, closed in self?.reconcileQuestions(computerID: id, closedID: closed) }
             if model !== oldValue { for c in model?.fleet.models ?? [] where c.lastState != nil { reconcileQuestions(computerID: c.id) } }
         }
@@ -113,7 +116,8 @@ final class PushCoordinator: NSObject, UNUserNotificationCenterDelegate {
         send: { [weak self] id, call in try await self?.tell(id, call) }
     )
     private var center: UNUserNotificationCenter { UNUserNotificationCenter.current() }
-    @ObservationIgnored private var pendingFocus: AgentFocus?
+    /// The last tap's destination, until the screen is there to show it.
+    @ObservationIgnored private var pendingTap: ((SessionViewModel) -> Void)?
     @ObservationIgnored private var targetEpochs: [String: Int] = [:]
     @ObservationIgnored private var statusEpoch = 0
 
@@ -661,18 +665,18 @@ final class PushCoordinator: NSObject, UNUserNotificationCenterDelegate {
 
     /// A tap on a notification: the app on that agent's Agents card.
     func focus(_ target: AgentFocus) {
-        pendingFocus = target.paneID.isEmpty ? nil : target
-        applyPendingFocus()
+        pendingTap = target.paneID.isEmpty ? nil : { $0.focusAgent(target) }
+        applyPendingTap()
     }
 
     func focus(paneID: String) {
         focus(AgentFocus(paneID: paneID))
     }
 
-    private func applyPendingFocus() {
-        guard let model, let target = pendingFocus else { return }
-        pendingFocus = nil
-        model.focusAgent(target)
+    private func applyPendingTap() {
+        guard let model, let tap = pendingTap else { return }
+        pendingTap = nil
+        tap(model)
     }
 
     func reconcileQuestions(computerID: String, closedID: String? = nil) {

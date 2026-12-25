@@ -23,6 +23,16 @@ final class PushTests: XCTestCase {
         XCTAssertEqual(PushEnvironment(infoValue: "$(SHEEPDOG_PUSH_ENVIRONMENT)"), .production)
     }
 
+    // MARK: - Payload
+
+    func testAPlanNotificationNamesItsPlanAndNoPane() throws {
+        let payload = try XCTUnwrap(PushPayload(userInfo: ["sheepdog": ["kind": "plan", "plan_id": "pln-1", "event_id": "plan:pln-1", "computer": "home-id"]]))
+        XCTAssertEqual(payload.planID, "pln-1")
+        XCTAssertEqual(payload.computer, "home-id")
+        XCTAssertEqual(payload.paneID, "")
+        XCTAssertNil(PushPayload(userInfo: ["sheepdog": ["kind": "done", "pane_id": "w1:p1", "plan_id": " "]])?.planID)
+    }
+
     // MARK: - Requests
 
     func testRegisterRequestMatchesTheDaemonContract() throws {

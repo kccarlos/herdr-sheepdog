@@ -5,6 +5,7 @@ import UIKit
 import XCTest
 @testable import Sheepdog
 @testable import SheepdogKit
+import UserNotifications
 
 /// Notification actions, multi-computer tap routing, foreground suppression,
 /// and per-computer push registration state (audit findings 6, 7, and 8).
@@ -314,6 +315,68 @@ final class NotificationRoutingTests: XCTestCase {
         multi.handle(route: .window("%1", computer: "computer-a"))
         XCTAssertEqual(multi.notices.banner?.message, "That computer is no longer paired.")
         XCTAssertTrue(multi.navigation.path.isEmpty, "removed computer window route must not open current computer's %1")
+    }
+
+    // MARK: - A plan's notification
+
+    private func pairTwo(_ model: SessionViewModel) {
+        for (id, address) in [("work-id", "192.0.2.10:7777"), ("home-id", "198.51.100.20:7777")] {
+            model.settings.computers.save(PairedComputer(daemonID: id, name: id, addresses: [address], pin: "pin", deviceID: id, pairedAt: Date()), address: address)
+        }
+        model.settings.computers.currentID = "work-id"
+        model.settings.hasBeenConfigured = true
+        model.computersChanged()
+    }
+
+    private func tapPlan(_ computer: String, _ coordinator: PushCoordinator) async {
+        await coordinator.handle(action: UNNotificationDefaultActionIdentifier,
+                                 payload: PushPayload(kind: "plan", paneID: "", computer: computer, planID: "pln-1"), notificationID: "n")
+    }
+
+    private func makeTapCoordinator(_ model: SessionViewModel) -> PushCoordinator {
+        let settings = model.settings, names = suite
+        return PushCoordinator(defaults: defaults, store: settings.computers, makeSettings: { settings },
+                               makeKeyStore: { _ in PushContentKeyStore() }, namesSuite: names, makeClient: { DaemonClient(endpoint: $0) })
+    }
+
+    func testAPlanTapBeforeTheScreenExistsOpensThatComputersPlanWithoutSwitching() async {
+        let model = makeModel()
+        defer { model.fleet.set([]) }
+        pairTwo(model)
+        let coordinator = makeTapCoordinator(model)
+        await tapPlan("home-id", coordinator)
+        coordinator.model = model
+        XCTAssertEqual(model.presentation.current, .plan("pln-1", computerID: "home-id"))
+        XCTAssertEqual(model.currentComputerID, "work-id")
+    }
+
+    func testAPlanTapTakesTheSpacesSheetsPlaceAndWaitsBehindConsent() async {
+        let model = makeModel()
+        defer { model.fleet.set([]) }
+        pairTwo(model)
+        let coordinator = makeTapCoordinator(model)
+        coordinator.model = model
+        model.presentation.present(.spaces)
+        await tapPlan("home-id", coordinator)
+        XCTAssertEqual(model.presentation.current, .plan("pln-1", computerID: "home-id"))
+
+        model.presentation.dismissAll()
+        model.presentation.present(.consent)
+        await tapPlan("home-id", coordinator)
+        XCTAssertEqual(model.presentation.current, .consent, "the question keeps its screen")
+        model.presentation.dismiss(.consent)
+        XCTAssertEqual(model.presentation.current, .plan("pln-1", computerID: "home-id"))
+    }
+
+    func testAPlanTapForARemovedComputerSaysSoAndOpensNothing() async {
+        let model = makeModel()
+        defer { model.fleet.set([]) }
+        pairTwo(model)
+        let coordinator = makeTapCoordinator(model)
+        coordinator.model = model
+        await tapPlan("gone-id", coordinator)
+        XCTAssertNil(model.presentation.current)
+        XCTAssertEqual(model.notices.banner?.message, AgentFocus.unpairedComputerMessage)
     }
 
     // MARK: - Finding 8: Foreground banner suppression, multi-computer registration & retry on .online

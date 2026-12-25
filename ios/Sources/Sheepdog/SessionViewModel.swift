@@ -358,6 +358,11 @@ final class SessionViewModel: ObservableObject {
         navigation.focusedAgent = target
     }
 
+    /// A tap on a plan's notification: that computer's plan, without switching computers. It
+    /// takes the place of a sheet that only shows things; one that holds typing or waits for an
+    /// answer stays, and the plan comes up when it closes.
+    func openPlan(_ id: String, computerID: String?) {}
+
     // MARK: - Collaborators
 
     let settings: SettingsStore

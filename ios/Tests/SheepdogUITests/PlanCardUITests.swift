@@ -8,9 +8,9 @@ private final class PlanDaemon {
     /// The first Start finds other words than the ones on screen.
     private var changes: Bool
 
-    init(changes: Bool = false) throws {
+    init(changes: Bool = false, name: String = "Work Mac") throws {
         self.changes = changes
-        stub = try StubDaemon(.computer(name: "Work Mac", agents: "[]", questions: "[]"))
+        stub = try StubDaemon(.computer(name: name, agents: "[]", questions: "[]"))
         stub.helloFeatures = ["agent-actions", "plans"]
         stub.spacesJSON = #"{"spaces":[],"folders":[],"kinds":[{"kind":"claude","name":"Claude"}],"worktrees":true,"needs_access":[]}"#
         stub.plansHandler = { [unowned self] method, path, body in lock.withLock { answer(method, path, body) } }
@@ -93,6 +93,26 @@ final class PlanCardUITests: UITestCase {
         point.tap()
         XCTAssertTrue(app.descendants(matching: .any)["factoryProject.board"].waitForExistence(timeout: 15), "Start opens the project")
         XCTAssertEqual(daemon.startBodies.map { $0.contains("f2") }, [false, true], "one start for each words shown")
+    }
+}
+
+final class PlanNotificationUITests: UITestCase {
+    override func setUpWithError() throws { continueAfterFailure = false }
+
+    // ui-only: a launch by a notification's tap, where the app is not there yet, shows a sheet
+    // for a computer that is not the current one, with its words read over that computer's link.
+    func testALaunchFromAPlanNotificationShowsTheSecondComputersPlan() throws {
+        let work = try StubDaemon(.computer(name: "Work Mac", agents: "[]", questions: "[]"))
+        let home = try PlanDaemon(name: "Home Mac")
+        defer { work.stop(); home.stub.stop() }
+        let app = XCUIApplication()
+        app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations",
+                               "-sheepdogComputers", "Work Mac=\(try work.start());Home Mac=\(try home.stub.start())",
+                               "-sheepdogTapNotification", #"{"kind":"plan","plan_id":"pln-1","computer":"fixture-2"}"#]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["Words f1."].waitForExistence(timeout: 15), "the tap did not open the plan")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Home Mac'")).firstMatch.exists, "whose computer is it")
+        XCTAssertEqual(work.requests("GET /api/plans"), 0, "the plan was asked of the current computer")
     }
 }
 
