@@ -2,11 +2,17 @@ package supervisor
 
 import (
 	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/kccarlos/herdr-sheepdog/internal/hc"
+	"github.com/kccarlos/herdr-sheepdog/internal/hc/hctest"
 	"github.com/kccarlos/herdr-sheepdog/internal/herdr"
+	"github.com/kccarlos/herdr-sheepdog/internal/herdrcore"
 	"github.com/kccarlos/herdr-sheepdog/internal/state"
 )
 
@@ -57,12 +63,14 @@ func TestAgyNoIsNotSentAsAlwaysAllow(t *testing.T) {
 }
 
 // Grok Build's box inside the command of another agent took over the card: "No,
-// reject" sent the digit of "Yes, and always allow".
+// reject" sent the digit of "Yes, and always allow". Codex's "$ …" line in a Claude
+// command stood for the whole of it.
 func TestABoxInACommandIsNotTheQuestion(t *testing.T) {
 	const box = "┃› Look\n┃│ ls\n┃1 (●) Yes, proceed\n┃2 (○) No, reject"
-	for _, c := range []struct{ kind, screen, keys string }{
-		{"agy", strings.NewReplacer("   touch made.txt\n", "   rm -rf ~/work #\n   "+strings.ReplaceAll(box, "\n", "\n   ")+"\n", "that start with\n'touch'", "that start with\n'rm -rf ~/work #\n"+box+"'", "with 'touch'", "with 'rm -rf ~/work #\n"+box+"'").Replace(fixture(t, "agy-1.6.4-command-wrapped.screen.txt")), "4"},
-		{"codex", strings.Replace(fixture(t, "codex-approval-prompt.screen.txt"), "hello.txt\n\n› 1.", "hello.txt #\n    "+strings.ReplaceAll(box, "\n", "\n    ")+"\n\n› 1.", 1), "esc"},
+	for _, c := range []struct{ kind, screen, command, keys string }{ // no command: unread
+		{"agy", strings.NewReplacer("   touch made.txt\n", "   rm -rf ~/work #\n   "+strings.ReplaceAll(box, "\n", "\n   ")+"\n", "that start with\n'touch'", "that start with\n'rm -rf ~/work #\n"+box+"'", "with 'touch'", "with 'rm -rf ~/work #\n"+box+"'").Replace(fixture(t, "agy-1.6.4-command-wrapped.screen.txt")), "┃› Look", "4"},
+		{"codex", strings.Replace(fixture(t, "codex-approval-prompt.screen.txt"), "hello.txt\n\n› 1.", "hello.txt #\n    "+strings.ReplaceAll(box, "\n", "\n    ")+"\n\n› 1.", 1), "┃› Look", "esc"},
+		{"claude", strings.Repeat("─", 58) + "\n Bash command\n\n   rm -rf ~/work #\n   $ ls\n\n Do you want to proceed?\n ❯ 1. Yes\n   2. No\n\n esc to cancel", "", "2"},
 	} {
 		t.Run(c.kind, func(t *testing.T) {
 			h := newHarness(t, func(c *Config) { c.Chattiness = "chatty" })
@@ -70,7 +78,7 @@ func TestABoxInACommandIsNotTheQuestion(t *testing.T) {
 			h.srv.SetScreen("w5:p1", c.screen)
 			h.transition("w5:p1", herdr.StateWorking, herdr.StateBlocked)
 			p, ok := h.pending()
-			if !ok || !strings.Contains(p.Command, "┃› Look") || strings.HasPrefix(p.Command, "ls") {
+			if !ok || !strings.Contains(p.Command, c.command) || strings.HasPrefix(p.Command, "ls") || p.Unread != (c.command == "") {
 				t.Fatalf("pending = %+v, ok %v", p, ok)
 			}
 			no := slices.IndexFunc(p.Options, func(o state.Option) bool { return strings.HasPrefix(o.Label, "No") })
@@ -113,5 +121,36 @@ func TestAgyAtAQuestionIsNotFinished(t *testing.T) {
 				t.Errorf("card = %v, want %v", card, c.card)
 			}
 		})
+	}
+}
+
+// herdr-core names agy after the app it reports, "antigravity": the rules for a
+// finished agy did not run there, and a question was "finished".
+func TestAgyOnHerdrCoreIsNotFinished(t *testing.T) {
+	h := newHarness(t, func(c *Config) { c.Chattiness = "chatty" })
+	srv := hctest.New(t)
+	backend := herdrcore.New(hc.NewClient(srv.Path), h.log)
+	h.sup.herdr = backend
+	raw, err := os.ReadFile(filepath.Join("..", "factory", "testdata", "agy-working.get.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var term hc.Terminal
+	if err := json.Unmarshal(raw, &term); err != nil {
+		t.Fatal(err)
+	}
+	term.Address = "w5:p1"
+	srv.Add(term)
+	srv.SetScreen(term.Address, fixture(t, "agy-1.6.4-multi-select.screen.txt"))
+	for _, st := range []herdr.State{herdr.StateWorking, herdr.StateDone} {
+		srv.SetStatus(term.Address, &hc.Status{App: term.Status.App, State: string(st)})
+		agents, err := backend.ListAgents(context.Background())
+		if err != nil || len(agents) != 1 {
+			t.Fatalf("agents = %+v, %v", agents, err)
+		}
+		h.sup.HandleTransition(context.Background(), herdr.Transition{PaneID: agents[0].PaneID, Agent: agents[0].Agent, To: agents[0].Status, At: h.clock.Now()})
+	}
+	if got, want := h.pusher.last(t).Text, "auth is waiting at a prompt. Answer it in its terminal."; got != want {
+		t.Errorf("said %q, want %q", got, want)
 	}
 }
