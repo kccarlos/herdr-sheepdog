@@ -104,9 +104,10 @@ var screenRules = func() []shapeRule {
 	out := slices.Clone(shapes)
 	for i, sh := range out {
 		if sh.re.MatchString("password=wobblyfence") {
-			// reLabel does this, but for a value below an empty row.
-			below := regexp.MustCompile(`[=:]\s*\n|\n\s*[=:]`)
-			out[i].mayMatch = func(s, lower string) bool { return sh.mayMatch(s, lower) && below.MatchString(s) }
+			// reLabel does nearly all of this. The rest is mostly a value below an
+			// empty row, or one with a box's line or an arrow against it.
+			rest := regexp.MustCompile(`[=:]\s*\n|\n\s*[=:]|[=:]\S*[│┃║↑↓←→]`)
+			out[i].mayMatch = func(s, lower string) bool { return sh.mayMatch(s, lower) && rest.MatchString(s) }
 		}
 	}
 	for _, sh := range screenShapes {

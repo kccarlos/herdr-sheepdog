@@ -54,7 +54,7 @@ var labelled = []string{
 	"ssh «bob@buildhost»", "ssh «bob@203.0.113.7:/srv/plank»", "clone «git@github.com:acme/payroll.git»", "at «203.0.113.77» now", "at «203.0.113.77:8443»", "at «2001:db8::7c9e:6679»", "[«fe80::1c2d:3e4f»]", "on «Box.tail1234.ts.net»", "on «mini.local»",
 	"curl --user «bob:wobblyfence» x", "curl --user=«bob:wobblyfence»", "curl -u «bob:wobblyfence»", "JWT=«wobblyfence»", "docker login -u me -p «wobblyfence» x", "sshpass -p «'wobbly fence'» ssh x", "sshpass -p«wobblyfence» x",
 	"set -gx API_TOKEN «wobblyfence»", "ENV API_TOKEN «wobbly fence»", "setx DB_PASS_PROD «\"wobblyfence\"»",
-	"your new password:\n\n  «wobblyfence»", "call «+41 44 555 01 77»", "call «(415) 555-0134»", "call «13800138000»",
+	"your new password:\n\n  «wobblyfence»", "password:┃«wobblyfence»", "password=«wobbly»│«fence»", "password:→«wobblyfence»", "call «+41 44 555 01 77»", "call «(415) 555-0134»", "call «13800138000»",
 }
 
 // Nobody can list the names people give their secrets: a word in the name and
