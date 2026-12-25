@@ -168,7 +168,8 @@ read):
   each plan, not again when the same plan is sent again while it waits. It says only who sent it and
   the folder's name ("claude.ai sent a plan for notes-app. Nothing runs until you press Start."),
   never the plan's title, text or "done when" lines. `NeedsYou: false`, so it is `active`, and a
-  muted space does not stop it;
+  muted space does not stop it. In the iPhone and iPad app a tap on it opens that plan
+  (`sheepdog.plan_id` on the computer `sheepdog.computer`);
 - a **factory ask** (`fask-<ask_id>`, from `internal/supervisor/factory.go`
   for every open gated factory ask, including gates and overrides): always
   sent as `kind: blocked` (`NeedsYou: true`, `aps.category: "AGENT"`,
