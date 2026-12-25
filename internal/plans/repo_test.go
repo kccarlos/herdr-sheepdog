@@ -20,7 +20,7 @@ const helloWorld = "octocat/hello-world"
 // github is a server of its own with helloWorld, and Repos that clone from it.
 type github struct {
 	*Repos
-	asked atomic.Int32
+	asked  atomic.Int32
 	before atomic.Value // func(http.ResponseWriter, *http.Request) bool
 }
 
