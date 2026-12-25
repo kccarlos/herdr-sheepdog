@@ -47,7 +47,7 @@ Rules:
 
 - Radii: 8 / 14 / 22 px, pill for chips and the mic button. Cards use 14.
 - The **sticker outline** (3px cream stroke outside a shape, on dark) is the signature detail. Use it on: the logo, the hero mascot, the listening orb when active, and nothing else.
-- Motion: one easing (`cubic-bezier(.2,.8,.2,1)`, 200ms). The orb breathes (scale 1→1.04, 2s) only while listening. No bouncing, no confetti, no spinners where a dot will do.
+- Motion: one easing (`cubic-bezier(.2,.8,.2,1)`, 200ms). The orb breathes (scale 1→1.04, 2s) only while listening. No bouncing, no confetti, no spinners where a dot will do. The one exception is [the live dog](#the-live-dog) on the project site: it and its flock run, hop and stretch.
 
 ## 5. The mascot
 
@@ -61,8 +61,18 @@ Use the mascot sparingly and consistently:
 | `assets/brand/icon/sheepdog-icon.svg` + `assets/brand/icon/AppIcon-1024-dark.png` | iOS app icon (dark background is the canonical one). Also the GitHub repo social preview's left half |
 | `assets/brand/illustrations/hero-banner-dark.jpeg` | README hero / repo social preview (1280×640 crop) / docs landing. |
 | `assets/brand/illustrations/mascot-states-sheet.jpg` | reference for the four moods: listening, alert, sleeping, celebrating. Use *one* state per empty/status screen (iOS Flock view empty state = sleeping; "all agents done" = celebrating; "sheepdog is listening" = listening; "agent blocked" = alert). Crop single poses from the sheet; do not redraw them |
+| [the live dog](#the-live-dog): `site/dog/` and `site/static/herd.js` | the first screen of the project site's front page, and nowhere else |
 
 **Colour wherever it can be.** The logo is shown in colour; black-and-white only where the place itself is single-colour (the macOS menu bar template icon, tinted iOS surfaces). A browser tab icon may be mono, but colour is preferred while it reads at 16 and 32 px, and ours does. Every mark wears the headset, except the menu bar face. Never: recolour the dog, flip the headset to the right side, put text over the face, use a different dog, add a gradient.
+
+### The live dog
+
+On the project site's front page the dog moves: it rounds up a small flock of agents, then follows the visitor's pointer or finger. That page is the only place for it. Product screens, the orb, the still logo and the poses on the sheet keep every rule above.
+
+- It is the same dog, in ink and cream, with the headset and the sticker outline. Each agent in its flock shows its state in the agent-state colours.
+- It is drawn by code, not by hand, and not from the sheet. Its shape, poses and gaits are Rust in [`site/dog/`](../../site/dog/README.md); the opening, the flock and the ground they stand on are in `site/static/herd.js`. Change them there; never retouch a frame.
+- Where the visitor asks for reduced motion it does not come in, and the first screen stays as it is in the HTML. The Pause button on that screen stops it.
+- It passes behind the buttons, never in front of them, and the layout never moves for it.
 
 ## 6. Voice (copy)
 
