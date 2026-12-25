@@ -102,6 +102,8 @@ func corePlanBackend(t *testing.T, folders []string) planBackend {
 // is the home folder (or a link to it) opens a new space instead of a tab in the
 // one already there, and the card says so; a project folder joins its space as
 // before; a home folder that nothing has open is still refused.
+//
+// slow: each of its 6 starts waits out the daemon's 200 ms shell settle, on two herdrs.
 func TestAPlanInTheHomeFolderGetsItsOwnSpace(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("symlinks and the fake claude on PATH need a Unix")
