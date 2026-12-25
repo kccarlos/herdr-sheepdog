@@ -136,10 +136,10 @@ cannot decrypt, the placeholder stays. The sealed JSON is kept under
 payload under 4 KiB): a longer sentence is cut with an ellipsis.
 
 In the clear, the relay gets `kind` (`approval`, `blocked`, `done`,
-`idle`, `device_paired`, `assistant_connected`), because the category and interruption level an extension cannot
+`idle`, `device_paired`, `assistant_connected`, `plan`), because the category and interruption level an extension cannot
 change follow from it (`approval` → `APPROVAL`, anything else → `AGENT`;
 `approval` and `blocked` are `time-sensitive`, others `active`), and
-`collapse_id` (the pending or event id, an opaque counter).
+`collapse_id` (the pending or event id: an opaque counter, or for a plan `plan:` and the plan's random id).
 
 `SheepdogNotificationService` (`ios/Sources/SheepdogNotificationService/`)
 decrypts the sealed payload before display; if decryption fails (for example
@@ -164,6 +164,11 @@ read):
   finishes"): `kind` is the promise's event (`done`, `idle`, …);
 - a **new connection of an assistant** on the web (`kind: assistant_connected`, no ids, from
   `internal/app/assistant.go`): once for each connection, in the daemon's own words;
+- a **new plan** that waits for Start or Decline (`kind: plan`, also from `assistant.go`): once for
+  each plan, not again when the same plan is sent again while it waits. It says only who sent it and
+  the folder's name ("claude.ai sent a plan for notes-app. Nothing runs until you press Start."),
+  never the plan's title, text or "done when" lines. `NeedsYou: false`, so it is `active`, and a
+  muted space does not stop it;
 - a **factory ask** (`fask-<ask_id>`, from `internal/supervisor/factory.go`
   for every open gated factory ask, including gates and overrides): always
   sent as `kind: blocked` (`NeedsYou: true`, `aps.category: "AGENT"`,
@@ -229,17 +234,18 @@ an event already notified is not sent again.
   otherwise `AGENT`. Factory asks (`fask-<ask_id>`) always use `AGENT` with
   no quick-reply options (O32 / AQ2).
 - `aps.interruption-level` is `time-sensitive` for needs-you events
-  (blocked, approval, factory ask) and `active` for a kept promise or
-  factory override result. On the direct path `device_paired` and
+  (blocked, approval, factory ask) and `active` for a kept promise, a
+  factory override result or a plan. On the direct path `device_paired` and
   `assistant_connected` are `time-sensitive` too (the relay sends them as
   `active`). Time-sensitive
   alerts need the app's
   `com.apple.developer.usernotifications.time-sensitive` entitlement;
   without it iOS delivers them as `active`.
+- `sheepdog.plan_id` is present only for `kind: plan` (its `event_id` is `plan:` and the same id).
 - `sheepdog.pending_id` is present for worker approvals and factory asks
   (`fask-<ask_id>`); `sheepdog.options` is present only for worker approvals
   (omitted on factory asks per O32 / AQ2); `sheepdog.event_id` when the
-  supervisor minted one (with the orchestrator on).
+  supervisor minted one (with the orchestrator on), and for a plan.
 - `sheepdog.computer` is this daemon's id (`tls/daemon_id`), so an app
   paired with several computers knows which one an alert is from, answers
   it there, and adds the computer's name to the title.

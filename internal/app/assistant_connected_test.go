@@ -24,7 +24,8 @@ import (
 
 // A new connection reaches the open apps as an event and a paired phone as a push. The words are
 // ours, and the relay gets none of them, nor the connection's id: only the kind. A plan it hands
-// over then waits for the person, under the name of the site that is on our own list.
+// over then waits for the person, under the name of the site that is on our own list, and reaches
+// the phone once: the site and the folder's name, never the plan's words.
 func TestANewAssistantReachesThePhone(t *testing.T) {
 	type sent struct {
 		Payload struct {
@@ -33,7 +34,9 @@ func TestANewAssistantReachesThePhone(t *testing.T) {
 			CollapseID        string `json:"collapse_id"`
 		}
 	}
-	pushes, planned := make(chan sent, 10), make(chan string, 1)
+	pushes, planned := make(chan sent, 10), make(chan []string, 1)
+	home := t.TempDir()
+	t.Setenv("HOME", home)
 	srv := httptest.NewUnstartedServer(nil)
 	srv.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { // the gateway and the relay
 		id, isLink := strings.CutPrefix(r.URL.Path, "/v1/link/")
@@ -66,8 +69,14 @@ func TestANewAssistantReachesThePhone(t *testing.T) {
 				}
 			}
 		}
-		place := regexp.MustCompile("place-[0-9a-f]+").FindString(ask("status", "{}"))
-		planned <- ask("propose_plan", `{"place":"`+place+`","title":"Dark mode","plan":"Do it","done_when":["done"]}`)
+		places := map[string]string{} // name to id
+		for _, m := range regexp.MustCompile(`(place-[0-9a-f]+)\\*",\\*"name\\*":\\*"([^"\\]+)`).FindAllStringSubmatch(ask("status", "{}"), -1) {
+			places[m[2]] = m[1]
+		}
+		propose := func(folder string) string {
+			return ask("propose_plan", `{"place":"`+places[folder]+`","title":"SECRET-TITLE","plan":"SECRET-TEXT","done_when":["SECRET-DONE"]}`)
+		}
+		planned <- []string{propose("notes-app"), propose("notes-app"), propose("home folder")} // the second is the first, sent again
 		_, _, _ = c.Read(r.Context())
 	})
 	srv.StartTLS()
@@ -81,6 +90,8 @@ func TestANewAssistantReachesThePhone(t *testing.T) {
 	hs := herdrtest.New(t)
 	hs.SetWorkspace(herdr.WorkspaceInfo{WorkspaceID: "w1"})
 	hs.SetPane(herdr.PaneInfo{PaneID: "w1:p1", WorkspaceID: "w1", Cwd: "/work/notes-app"})
+	hs.SetWorkspace(herdr.WorkspaceInfo{WorkspaceID: "w2"})
+	hs.SetPane(herdr.PaneInfo{PaneID: "w2:p1", WorkspaceID: "w2", Cwd: home})
 	cfg.Herdr.Socket = hs.Path
 	a, err := Build(cfg, Options{Voice: VoiceOff, Herdr: HerdrSocket, Brain: BrainOff, Drain: time.Second})
 	if err != nil || a.Listen() != nil {
@@ -124,9 +135,53 @@ func TestANewAssistantReachesThePhone(t *testing.T) {
 	select {
 	case got := <-planned:
 		var list struct{ Plans []plans.Plan }
-		getJSON(t, a.URL()+"/api/plans", &list)
-		if len(list.Plans) != 1 || list.Plans[0].Source != "claude.ai" || list.Plans[0].Connection != "CANARY" || list.Plans[0].State != plans.Waiting {
-			t.Errorf("the assistant got %s, the app sees %+v", got, list.Plans)
+		getJSON(t, a.URL()+"/api/plans", &list) // newest first: the home folder's, then notes-app's
+		if len(list.Plans) != 2 || list.Plans[1].Source != "claude.ai" || list.Plans[1].Connection != "CANARY" || list.Plans[1].State != plans.Waiting {
+			t.Fatalf("the assistant got %s, the app sees %+v", got, list.Plans)
+		}
+		a.push.Wait() // every Notify came before its answer, so all the sends are in the channel
+		if len(pushes) != 2 {
+			t.Fatalf("%d pushes for two plans, one of them sent twice", len(pushes))
+		}
+		want := map[string]string{ // plan id to what the phone shows
+			list.Plans[1].ID: "claude.ai sent a plan for notes-app. Nothing runs until you press Start.",
+			list.Plans[0].ID: "claude.ai sent a plan for your home folder. Nothing runs until you press Start.",
+		}
+		for range 2 {
+			s := <-pushes
+			text, err := push.Open(phone.ContentKey, s.Payload.Ciphertext, s.Payload.Nonce)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var p struct {
+				Aps struct {
+					Alert struct{ Title, Body string }
+					Level string `json:"interruption-level"`
+				}
+				Sheepdog struct {
+					Kind    string
+					PlanID  string `json:"plan_id"`
+					EventID string `json:"event_id"`
+				}
+			}
+			if err := json.Unmarshal(text, &p); err != nil {
+				t.Fatal(err)
+			}
+			id := p.Sheepdog.PlanID
+			body, ok := want[id]
+			delete(want, id)
+			if !ok || p.Aps.Alert.Body != body || p.Aps.Alert.Title != "Sheepdog" || p.Aps.Level != "active" || p.Sheepdog.Kind != "plan" || p.Sheepdog.EventID != "plan:"+id ||
+				strings.Contains(string(text), "SECRET") || strings.Contains(string(text), "CANARY") {
+				t.Errorf("the phone shows %s", text)
+			}
+			if s.Payload.Kind != push.KindPlan || s.Payload.CollapseID != "plan:"+id {
+				t.Errorf("the relay sees %q %q", s.Payload.Kind, s.Payload.CollapseID)
+			}
+		}
+		for _, ev := range a.elog.Tail(0) {
+			if strings.Contains(string(ev.Payload), "SECRET") {
+				t.Errorf("the plan's words are in the event %s %s", ev.Type, ev.Payload)
+			}
 		}
 	case <-time.After(10 * time.Second):
 		t.Fatal("no answer to a plan")
