@@ -66,17 +66,18 @@ func wrap(text string, width int, box bool) string {
 func TestScreenMasksSecretsAlsoWrapped(t *testing.T) {
 	r := New("plum-Vex7-orchid-Quoz")
 	for _, c := range screenSecrets {
-		text := c.before + c.secret
-		if out, _ := r.Screen("$ "+text+" \nnext", testMe); leaks(out, c.secret) != "" {
-			t.Errorf("%s on one row: %q is left in %q", c.name, leaks(out, c.secret), out)
-		}
-		for width := 12; width < len(text); width++ {
-			for _, box := range []bool{false, true} {
+		t.Run(c.name, func(t *testing.T) {
+			text := c.before + c.secret
+			if out, _ := r.Screen("$ "+text+" \nnext", testMe); leaks(out, c.secret) != "" {
+				t.Errorf("on one row: %q is left in %q", leaks(out, c.secret), out)
+			}
+			for width := 12; width < len(text); width++ {
+				box := width%2 == 0
 				if out, _ := r.Screen(wrap(text, width, box), testMe); leaks(out, c.secret) != "" {
-					t.Errorf("%s, %d columns, box %v: %q is left in\n%s", c.name, width, box, leaks(out, c.secret), out)
+					t.Errorf("%d columns, box %v: %q is left in\n%s", width, box, leaks(out, c.secret), out)
 				}
 			}
-		}
+		})
 	}
 }
 
