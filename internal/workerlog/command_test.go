@@ -55,6 +55,7 @@ func TestPendingCommand(t *testing.T) {
 		"only another tool":             {lines: []string{other("m1", "2", "make a")}},
 		"another tool, other words":     {lines: []string{asks("m1", "1", "make a"), other("m1", "2", "ls")}, want: "make a"},
 		"a long line after it":          {lines: []string{user, asks("m1", "1", "make a"), long("m1", quickTail)}, want: "make a"},
+		"a short line after a long one": {lines: []string{user, asks("m1", "1", "make a"), long("m1", quickTail), other("m1", "2", "ls")}, want: "make a"},
 		"a line that can't be read":     {lines: []string{asks("m1", "1", "make a"), "{"}, unsure: true},
 		"a sub-agent's, far up":         {lines: []string{asks("m1", "1", "make a")}, agent: []string{asks("a1", "7", "make b"), long("a1", quickTail)}},
 		"a sub-agent's, out of reach":   {lines: []string{asks("m1", "1", "make a")}, agent: []string{asks("a1", "7", "make b"), long("a1", TailWindow)}, unsure: true},

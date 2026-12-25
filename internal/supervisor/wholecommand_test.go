@@ -215,6 +215,48 @@ func TestWordsFromBeforeTheCommandArrived(t *testing.T) {
 	}
 }
 
+// Regression: an option named while the card showed a command answers the card
+// after Sheepdog withdrew that command.
+func TestWordsFromBeforeTheCommandWasWithdrawn(t *testing.T) {
+	for _, reconciled := range []bool{true, false} {
+		h := newHarness(t, withWorkerLog(t.TempDir()))
+		blockTall(t, h, tallCommand("steps.txt"))
+		h.clock.Advance(time.Second)
+		h.hear("option one")
+		h.clock.Advance(time.Second)
+		writeAsked(t, h, "w5:p1", "go test ./...") // not the command on the screen
+		if reconciled {
+			h.sup.reconcileReprompts(context.Background())
+		}
+		for range 2 {
+			if _, err := (brainHost{h.sup}).AnswerPrompt(context.Background(), "w5:p1", []string{"1"}); err == nil {
+				t.Errorf("reconciled=%v: answered", reconciled)
+			}
+		}
+		if keys := h.sendKeysRequests(); len(keys) != 0 {
+			t.Errorf("reconciled=%v: send_keys = %v, want none", reconciled, keys)
+		}
+		if p, ok := h.pending(); !ok || p.Command != "" {
+			t.Errorf("reconciled=%v: question = %+v, want the card without a command", reconciled, p)
+		}
+	}
+}
+
+// Regression: a question the voice moved past is revived from a screen read
+// without the transcript's command, so it is taken for another question.
+func TestRevivedTallQuestionKeepsItsCommand(t *testing.T) {
+	h := newHarness(t, withWorkerLog(t.TempDir()))
+	blockTall(t, h, tallCommand("steps.txt"))
+	s := h.sup.readScreen(context.Background(), "w5:p1")
+	h.sup.mu.Lock()
+	defer h.sup.mu.Unlock()
+	open, _ := h.pending()
+	p, revived, ok, why := h.sup.revivePrompt("w5:p1", "send_keys", s)
+	if !ok || revived || p.ID != open.ID || p.Command != tallCommand("steps.txt") {
+		t.Errorf("revived = %+v, new=%v ok=%v %q, want the open question with its command", p, revived, ok, why)
+	}
+}
+
 // Regression: a command that is not known to be the one on the screen is shown.
 func TestTallCommandStaysUnread(t *testing.T) {
 	for name, asked := range map[string]string{

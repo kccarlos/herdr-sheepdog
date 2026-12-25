@@ -363,6 +363,24 @@ func TestDaemonFailureNamesTheCause(t *testing.T) {
 	}
 }
 
+// A removal that fails ends the daemon's words before the next sentence.
+func TestDevicesRemoveFailureIsTwoSentences(t *testing.T) {
+	terminalOut(t, true)
+	files := fakeDaemon(t, theirs, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodDelete {
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = io.WriteString(w, `{"error":"no such device"}`)
+			return
+		}
+		_, _ = io.WriteString(w, `{"devices":[{"id":"c","name":"Tablet"}]}`)
+	})
+	var out strings.Builder
+	atTerminal(context.Background(), runDevicesWith, "y\n", &out, &out, append([]string{"--remove", "c"}, files...)...)
+	if !strings.Contains(out.String(), "no such device. sheepdog devices shows") {
+		t.Errorf("%q", out.String())
+	}
+}
+
 // Each way a sign-in can fail or end says so in plain words with the next step, and none of
 // them says connected. A link that is not the gateway's, or that holds an escape code, is not shown.
 func TestConnectSaysWhatHappened(t *testing.T) {
