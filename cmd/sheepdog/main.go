@@ -62,6 +62,10 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return runAgentGuide(args[1:], stdout, stderr)
 	case "pair":
 		return runPair(ctx, args[1:], os.Stdin, stdout, stderr)
+	case "connect":
+		return runConnect(ctx, args[1:], os.Stdin, stdout, stderr)
+	case "devices":
+		return runDevices(ctx, args[1:], os.Stdin, stdout, stderr)
 	case "demo":
 		return runDemo(ctx, args[1:], stdout, stderr)
 	case "start":
@@ -183,6 +187,7 @@ func printUsage(w io.Writer) {
 	fprintln(w, "  init        the same setup as terminal questions (also: sheepdog setup --terminal)")
 	fprintln(w, "  doctor      check the setup, with fixes; --report: a redacted bundle for a bug report")
 	fprintln(w, "  pair        show the QR code the iOS app scans")
+	fprintln(w, "  connect     connect an AI personal assistant, such as Claude, by a link: no browser needed here")
 	fprintln(w, "  keys        set <provider>: type an API key in this terminal, checked and saved (no echo)")
 	fprintln(w, "  agent-guide  the guide an AI agent follows to set sheepdog up for you")
 	fprintln(w, "  demo        try it without herdr-tui or herdr-core: scripted workers (no key needed)")
@@ -198,6 +203,7 @@ func printUsage(w io.Writer) {
 	fprintln(w, "  serve       run the daemon in this terminal (Ctrl-C stops it)")
 	fprintln(w, "")
 	fprintln(w, "Manage:")
+	fprintln(w, "  devices       list the paired phones and browsers; --remove takes one off")
 	fprintln(w, "  update        install the latest release the way this sheepdog was installed")
 	fprintln(w, "  uninstall     stop, remove the login service, ask before deleting config and data")
 	fprintln(w, "  service       install|uninstall|start|status|logs: run at login (launchd / systemd)")
