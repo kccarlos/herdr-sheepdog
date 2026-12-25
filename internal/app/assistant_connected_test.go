@@ -35,6 +35,7 @@ func TestANewAssistantReachesThePhone(t *testing.T) {
 		}
 	}
 	pushes, planned := make(chan sent, 10), make(chan []string, 1)
+	told := make(chan struct{}, 10) // the relay has a push
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	srv := httptest.NewUnstartedServer(nil)
@@ -44,6 +45,7 @@ func TestANewAssistantReachesThePhone(t *testing.T) {
 			var s sent
 			if b, _ := io.ReadAll(r.Body); json.Unmarshal(b, &s) == nil && r.URL.Path == "/v1/send" {
 				pushes <- s
+				told <- struct{}{}
 			}
 			return
 		}
@@ -69,6 +71,7 @@ func TestANewAssistantReachesThePhone(t *testing.T) {
 				}
 			}
 		}
+		<-told                        // each push goes on its own: a plan's must not pass the connection's
 		places := map[string]string{} // name to id
 		for _, m := range regexp.MustCompile(`(place-[0-9a-f]+)\\*",\\*"name\\*":\\*"([^"\\]+)`).FindAllStringSubmatch(ask("status", "{}"), -1) {
 			places[m[2]] = m[1]
