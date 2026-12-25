@@ -98,9 +98,9 @@ struct ConversationView: View {
         }
         let positions = showTechnical ? [:] : ConversationTimeline.ledgerPositions(display, excluding: pointerIDs)
         let gaps = Self.gaps(display, positions: positions, technical: showTechnical)
-        // A list at rest, in front, and tall enough to hold a row, with
-        // messages to show and none of them on screen.
-        let blank = noRowOnScreen && hasContent(display) && !scrolling && scenePhase == .active && visibleHeight > 160
+        // A list at rest and tall enough to hold a row, with messages to
+        // show and none of them on screen.
+        let blank = noRowOnScreen && hasContent(display) && !scrolling && visibleHeight > 160
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(spacing: 0) {
@@ -191,12 +191,15 @@ struct ConversationView: View {
                     busy: sendingTyped, computer: computer, sender: sender
                 )
             })
-            // Cancelled, and the wait started over, when a row shows up or
-            // the list goes away.
-            .task(id: blank) {
+            // Cancelled when a row shows up or the list goes away, and the
+            // wait starts over when the app comes back to the front.
+            .task(id: [blank, scenePhase == .active]) {
                 guard blank else { return }
                 try? await Task.sleep(for: blankAfter)
-                if !Task.isCancelled, onScreen.takeBlank() { onBlank() }
+                // Asked now, and of the app: a list hosted outside a SwiftUI
+                // scene, as in the tests, is never told it is active.
+                guard !Task.isCancelled, UIApplication.shared.applicationState == .active else { return }
+                if onScreen.takeBlank() { onBlank() }
             }
             .defaultScrollAnchor(.bottom)
             .scrollPosition($scrollPosition, anchor: .bottom)
