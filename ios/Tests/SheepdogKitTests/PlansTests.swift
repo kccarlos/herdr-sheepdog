@@ -2,6 +2,7 @@ import Foundation
 import XCTest
 @testable import SheepdogKit
 #if os(iOS)
+import ImageIO
 @testable import Sheepdog
 #endif
 
@@ -224,7 +225,8 @@ final class PlansTests: XCTestCase {
             XCTAssertEqual(card.fileRows[2], PlanFileRow(what: .failed(id, canRetry: again), title: "Another file: not added", detail: card.fileRows[2].detail, problem: why))
             XCTAssertEqual(card.nextUpload?.file.name, "two.txt", "one failure stopped the others")
             card.dropUpload(card.uploads[1].id)
-            XCTAssertEqual(card.missingNote(), "3 files are missing. You can start without them.")
+            XCTAssertEqual(card.missingNote(), "2 files are missing. You can start without them.", "only entries of the list are missing")
+            XCTAssertEqual(card.uploads[0].file.data.isEmpty, !again, "a refused file stays in memory, or one to send again is gone")
             XCTAssertNotNil(card.start)
             card.retryUpload(id)
             XCTAssertEqual(card.nextUpload?.id, id)
@@ -248,6 +250,68 @@ final class PlansTests: XCTestCase {
         card.pick([.init(data: Data(count: Attachments.maxBytes + 1), name: "big.zip", mimeType: "application/zip"), file("empty.txt", "")])
         XCTAssertEqual(card.uploads.map(\.failure), ["A file has at most 20 MB.", "The file is empty."])
         XCTAssertNil(card.nextUpload)
+    }
+
+    /// The answer and the read after it are both lost: Try again looks before it sends, or an extra file is there twice.
+    func testTryAgainDoesNotSendAFileThatIsThere() async throws {
+        defer { StubProtocol.seen = []; StubProtocol.handler = nil }
+        let client = StubProtocol.client()
+        var card = PlanCard(try withFiles())
+        card.runner = .factory
+        card.pick([file("one.txt", "one")])
+        let id = card.uploads[0].id
+        card.uploadFailed(id, DaemonError.timedOut(endpoint: "work"), computerName: "Work Mac", linkUsable: true)
+        card.retryUpload(id)
+        let there = json(print: "f2", extra: Self.list + #","added":[\#(added(1, "one.txt", Self.one))]"#), without = json(extra: Self.list)
+        for (now, sent) in [(there, ["GET"]), (without, ["GET", "POST"])] {
+            StubProtocol.seen = []
+            StubProtocol.handler = { request in (200, Data((request.httpMethod == "POST" ? there : now).utf8)) }
+            let plan = try await client.addPlanFile("pln-1", XCTUnwrap(card.nextUpload))
+            XCTAssertEqual(StubProtocol.seen.map { $0.httpMethod ?? "GET" }, sent)
+            XCTAssertEqual(plan.added?.count, 1)
+        }
+        StubProtocol.handler = { _ in (500, Data()) }
+        StubProtocol.seen = []
+        do {
+            _ = try await client.addPlanFile("pln-1", XCTUnwrap(card.nextUpload))
+            XCTFail("sent without knowing whether it is there")
+        } catch {
+            XCTAssertEqual(StubProtocol.seen.count, 1)
+        }
+        card.show(try DaemonClient.decoder.decode(AssistantPlan.self, from: Data(there.utf8)))
+        XCTAssertFalse(card.changed)
+        XCTAssertNotNil(card.start)
+    }
+
+    /// A photo from iCloud can take long: Start waits, and there is a row to cancel and to name when the card closes.
+    func testAFileThatIsStillReadIsOnTheCard() throws {
+        var card = PlanCard(try withFiles())
+        card.runner = .factory
+        let id = card.read("1 photo", entry: 1)
+        XCTAssertEqual(card.fileRows[0], PlanFileRow(what: .adding(id), title: "File 1: adding…", detail: "1 photo"))
+        XCTAssertNil(card.start)
+        XCTAssertEqual(card.startHint, "Adding files. Start turns on when that is done.")
+        XCTAssertEqual(card.unfinished, ["1 photo"])
+        card.dropUpload(id)
+        XCTAssertNotNil(card.start)
+        XCTAssertEqual(card.unfinished, [])
+        _ = card.read("1 photo", entry: 1)
+        card.pick([file("photo.jpg", "one")], entry: 1)
+        XCTAssertNil(card.reading)
+        XCTAssertEqual(card.unfinished, ["photo.jpg"])
+    }
+
+    func testAPlanHasRoomForTwentyFiles() throws {
+        var card = PlanCard(try withFiles([added(1, "one.txt", Self.one)]))
+        card.pick([file("two.txt", "two")])
+        XCTAssertEqual(card.room, 18)
+    }
+
+    /// Only an entry with a checksum takes a photo unchanged, and the card says so before one is picked.
+    func testOnlyAnExactEntryKeepsAPhotosTimeAndPlace() throws {
+        let card = PlanCard(try plan(extra: #","files":[{"name":"a.jpg","sha256":"\#(Self.one)"},{"name":"b.jpg"}]"#))
+        XCTAssertEqual([1, 2, nil].map(card.isExact), [true, false, false])
+        XCTAssertEqual(card.fileRows.map(\.note), ["If you pick a photo, it keeps its time and place, because the list names the exact file.", nil])
     }
 
     func testAWrongFileSaysWhatToDoAndAPlanThatIsOverTakesNone() throws {
@@ -276,15 +340,27 @@ final class PlansTests: XCTestCase {
     }
 
     #if os(iOS)
-    /// The list can name a checksum, so a photo in a format the daemon takes is not written anew.
-    @MainActor
-    func testAPhotoTheDaemonTakesIsSentAsItIs() throws {
+    /// The checksum can match only the unchanged photo; every other one goes without its time and place.
+    func testAPhotoLosesItsPlaceUnlessTheListHasItsChecksum() throws {
         let image = UIGraphicsImageRenderer(size: .init(width: 4, height: 4)).image { $0.fill(.init(x: 0, y: 0, width: 4, height: 4)) }
-        let png = try XCTUnwrap(image.pngData())
-        let photo = try XCTUnwrap(PlanFilesSection.photo(png))
-        XCTAssertEqual(photo.data, png)
-        XCTAssertEqual(photo.name, "photo.png")
-        XCTAssertNil(PlanFilesSection.photo(Data("no picture".utf8)))
+        let data = NSMutableData()
+        let writer = try XCTUnwrap(CGImageDestinationCreateWithData(data, "public.jpeg" as CFString, 1, nil))
+        let taken: [CFString: Any] = [kCGImagePropertyGPSDictionary: [kCGImagePropertyGPSLatitude: 1.5, kCGImagePropertyGPSLatitudeRef: "N"],
+                                      kCGImagePropertyExifDictionary: [kCGImagePropertyExifDateTimeOriginal: "2026:01:02 03:04:05"]]
+        CGImageDestinationAddImage(writer, try XCTUnwrap(image.cgImage), taken as CFDictionary)
+        XCTAssertTrue(CGImageDestinationFinalize(writer))
+        func place(_ data: Data) throws -> [Bool] {
+            let source = try XCTUnwrap(CGImageSourceCreateWithData(data as CFData, nil))
+            let all = try XCTUnwrap(CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any])
+            return [all[kCGImagePropertyGPSDictionary] != nil, (all[kCGImagePropertyExifDictionary] as? [CFString: Any])?[kCGImagePropertyExifDateTimeOriginal] != nil]
+        }
+        XCTAssertEqual(try place(data as Data), [true, true])
+        let exact = try XCTUnwrap(PlanFilesSection.photo(data as Data, exact: true))
+        XCTAssertEqual(exact.data, data as Data)
+        let other = try XCTUnwrap(PlanFilesSection.photo(data as Data, exact: false))
+        XCTAssertEqual(try place(other.data), [false, false])
+        XCTAssertEqual(other.name, "photo.jpg")
+        XCTAssertNil(PlanFilesSection.photo(Data("no picture".utf8), exact: false))
     }
     #endif
 

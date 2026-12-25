@@ -6,10 +6,12 @@ import { esc } from '../static/markdown.js';
 import { sizeOf } from './files.js';
 
 const MAX_BYTES = 20 * 1024 * 1024; // the daemon's limit for one file
+const MAX_FILES = 20; // for one plan
 const UPLOAD_MS = 15 * 60 * 1000; // the daemon waits as long
 
 const count = (n) => (n === 1 ? '1 file' : n + ' files');
 const there = (c, entry) => (c.plan.added || []).some((f) => f.for === entry);
+const room = (c) => Math.max(0, MAX_FILES - (c.plan.added || []).length - c.uploads.length);
 const waiting = (c, entry) => c.uploads.some((u) => u.entry === entry);
 /** Whether a file is on its way: Start waits for it. */
 export const adding = (c) => c.uploads.some((u) => !u.why);
@@ -21,15 +23,15 @@ export function listedFiles(p) {
 
 /** Next to Start: what it would start without. */
 export function missingNote(c) {
-  const n = (c.plan.files || []).filter((_, i) => !there(c, i + 1)).length + c.uploads.filter((u) => u.why && !u.entry).length;
+  const n = (c.plan.files || []).filter((_, i) => !there(c, i + 1)).length;
   return n ? `${count(n)} ${n === 1 ? 'is' : 'are'} missing. You can start without ${n === 1 ? 'it' : 'them'}.` : '';
 }
 
 /** What is there and what is not. */
 export function filesPart(c) {
   const p = c.plan, open = p.state === 'waiting' || p.state === 'starting', may = p.state === 'waiting' && c.paired;
-  const button = (act, n, text, label) => (may ? `<button class="pill2 quiet" data-file="${act}" data-n="${n}" aria-label="${esc(label)}"${c.busy ? ' disabled' : ''}>${text}</button>` : '');
-  const row = (entry, state, f, problem, buttons) => `<div class="pf"><p class="grow"><b>${entry ? 'File ' + entry : 'Another file'}: ${state}</b>${f ? `<br><span class="mu sm">${esc(f.name)}, ${sizeOf(f.bytes)}</span>` : ''}${problem ? `<br><span class="bad sm">${esc(problem)}</span>` : ''}</p>${buttons}</div>`;
+  const button = (act, n, text, label) => (may ? `<button class="pill2 quiet" data-file="${act}" data-n="${n}" aria-label="${esc(label)}"${c.busy || (act === 'add' && !room(c)) ? ' disabled' : ''}>${text}</button>` : '');
+  const row = (entry, state, f, problem, buttons, note) => `<div class="pf"><p class="grow"><b>${entry ? 'File ' + entry : 'Another file'}: ${state}</b>${f ? `<br><span class="mu sm">${esc(f.name)}, ${sizeOf(f.bytes)}</span>` : ''}${problem ? `<br><span class="bad sm">${esc(problem)}</span>` : ''}${note ? `<br><span class="mu sm">${note}</span>` : ''}</p>${buttons}</div>`;
   const added = (f) => row(f.for, 'added by ' + (f.by === 'person' ? 'you' : esc(p.source)), f, f.problem && f.problem + (may ? ' You can remove it and add the right one.' : ''), button('remove', f.n, 'Remove', 'Remove ' + f.name));
   const upload = (u) => (u.why ? row(u.entry, 'not added', u, u.why, (u.again ? button('again', u.id, 'Try again', 'Try again to add ' + u.name) : '') + button('drop', u.id, 'Remove', 'Remove ' + u.name))
     : row(u.entry, 'adding…', u, '', button('drop', u.id, 'Cancel', 'Cancel adding ' + u.name)));
@@ -37,9 +39,9 @@ export function filesPart(c) {
   const rows = (open || p.state === 'started' ? p.files || [] : []).map((_, i) => {
     const n = i + 1;
     return all.filter((f) => f.for === n).map(added).join('') + c.uploads.filter((u) => u.entry === n).map(upload).join('')
-      || row(n, 'missing', null, '', button('add', n, 'Add', 'Add file ' + n));
+      || row(n, 'missing', null, '', button('add', n, 'Add', 'Add file ' + n), may && p.files[i].sha256 ? 'If you pick a photo, it keeps its time and place, because the list names the exact file.' : '');
   }).join('') + all.filter((f) => !f.for).map(added).join('') + c.uploads.filter((u) => !u.entry || !open).map(upload).join('');
-  const more = button('add', 0, p.files?.length ? 'Add another file' : 'Add a file', p.files?.length ? 'Add another file' : 'Add a file');
+  const more = may && !room(c) ? `<p class="mu sm">A plan takes at most ${MAX_FILES} files.</p>` : button('add', 0, p.files?.length ? 'Add another file' : 'Add a file', p.files?.length ? 'Add another file' : 'Add a file');
   return rows || more ? '<h2 tabindex="-1">Files</h2>' + rows + (c.fileProblem ? `<p class="bad" role="alert">${esc(c.fileProblem)}</p>` : '') + more : '';
 }
 
@@ -73,6 +75,19 @@ function reason(e, host) {
   }
 }
 
+/** A JPEG drawn anew, as the iPhone app does with a photo: the time and place it was taken are not in it. */
+async function withoutPlace(file) {
+  try {
+    const picture = await createImageBitmap(file);
+    const canvas = new OffscreenCanvas(picture.width, picture.height);
+    canvas.getContext('2d').drawImage(picture, 0, 0);
+    picture.close();
+    return await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.85 });
+  } catch {
+    throw Object.assign(new Error('not a picture'), { name: 'NotReadableError' });
+  }
+}
+
 /** Adds and removes files. call: a request of the plan page. take: shows a plan the daemon sent.
  * read: reads the plan again. tell: says something to a screen reader. */
 export function createPlanFiles({ call, paint, take, read, tell, host }) {
@@ -82,9 +97,9 @@ export function createPlanFiles({ call, paint, take, read, tell, host }) {
   /** entry: the one a person pressed Add for, counted from 1; 0 finds the entry by the file's name. */
   function add(c, files, entry) {
     if (!c || c.busy) return;
-    c.fileProblem = '';
-    const known = c.uploads.length;
-    for (const file of files) {
+    const known = c.uploads.length, fit = files.slice(0, room(c));
+    c.fileProblem = fit.length < files.length ? `Only ${fit.length} of ${files.length} were taken. A plan takes at most ${MAX_FILES} files.` : '';
+    for (const file of fit) {
       const named = (c.plan.files || []).findIndex((f, i) => f.name.split('/').at(-1).toLowerCase() === file.name.toLowerCase() && !there(c, i + 1) && !waiting(c, i + 1)) + 1;
       c.uploads.push({ id: ++ids, name: file.name, bytes: file.size, file, entry: entry || named, why: file.size > MAX_BYTES ? 'A file has at most 20 MB.' : file.size ? '' : 'The file is empty.' });
     }
@@ -102,11 +117,18 @@ export function createPlanFiles({ call, paint, take, read, tell, host }) {
       u.stop = new AbortController();
       const timer = setTimeout(() => u.stop.abort(), UPLOAD_MS);
       try {
+        if (!u.sha && u.file.type === 'image/jpeg' && !c.plan.files?.[u.entry - 1]?.sha256) {
+          u.file = await withoutPlace(u.file);
+          u.bytes = u.file.size;
+        }
         u.sha ||= [...new Uint8Array(await crypto.subtle.digest('SHA-256', await u.file.arrayBuffer()))].map((b) => b.toString(16).padStart(2, '0')).join('');
         if (!c.uploads.includes(u)) continue; // cancelled meanwhile
+        // Sent before: it may have arrived although no answer came.
+        const now = u.tried && await call('plans/' + encodeURIComponent(c.id), null, { signal: u.stop.signal });
         const form = new FormData();
         form.append('file', u.file, u.name);
-        const p = await call(path(c, u.entry ? '?for=' + u.entry : ''), null, { form, signal: u.stop.signal });
+        const p = now?.added?.some((f) => f.sha256 === u.sha && (f.for || 0) === (u.entry || 0)) ? now
+          : await call(path(c, u.entry ? '?for=' + u.entry : ''), null, { form, signal: u.stop.signal });
         if (!c.uploads.includes(u)) { await read(c); continue; } // cancelled too late: it is there, and the card says so
         take(c, p);
         c.uploads = c.uploads.filter((x) => x !== u);
@@ -115,6 +137,8 @@ export function createPlanFiles({ call, paint, take, read, tell, host }) {
         if (!c.uploads.includes(u)) continue;
         u.why = reason(e, host());
         u.again = e.status !== 415 && (e.status !== 413 || !!e.code);
+        u.tried = true;
+        if (!u.again) u.file = null;
         if (e.code === 'proof_required') c.paired = false;
         await read(c); // it may have arrived although no answer came
         if (c.uploads.includes(u)) tell(c, `${u.name} was not added. ${u.why}`);

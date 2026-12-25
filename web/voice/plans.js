@@ -73,7 +73,7 @@ export function createPlans({ $, fetch, local, signIn, pair, state, changed, tel
   const host = () => state.host || 'your computer';
 
   async function call(path, body, { ms, key, method, form, signal } = {}) {
-    const r = await fetch('/api/' + path, form ? { method: 'POST', body: form, signal } : method ? { method } : body ? { method: 'POST', headers: { 'Content-Type': 'application/json', ...(key && { 'Idempotency-Key': key }) }, body: JSON.stringify(body) } : { cache: 'no-store' }, ms);
+    const r = await fetch('/api/' + path, form ? { method: 'POST', body: form, signal } : method ? { method } : body ? { method: 'POST', headers: { 'Content-Type': 'application/json', ...(key && { 'Idempotency-Key': key }) }, body: JSON.stringify(body) } : { cache: 'no-store', signal }, ms);
     const data = await r.json().catch(() => ({}));
     if (!r.ok) throw Object.assign(new Error(data.error || `Sheepdog refused (${r.status}).`), { status: r.status, code: data.code, results: data.results });
     return data;

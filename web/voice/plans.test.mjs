@@ -243,6 +243,60 @@ test('an upload whose answer was lost is not sent twice', async () => {
   assert.equal(p.canStart(), true);
 });
 
+test('Try again looks before it sends: the answer and the read after it were both lost', async () => {
+  const p = await withFiles();
+  const real = p.all['plans/p1/files'];
+  let there;
+  p.all['plans/p1/files'] = async (init) => { await real(init); there = p.all['plans/p1']; p.all['plans/p1'] = null; return null; };
+  await p.pick('factory');
+  await p.file('add', 0);
+  await p.choose(new File(['one'], 'one.txt'));
+  assert.match(p.body(), /Another file: not added/);
+  const again = () => p.file('again', /data-file="again" data-n="(\d+)"/.exec(p.body())[1]);
+  await again();
+  assert.match(p.body(), /Another file: not added/, 'sent without knowing whether it is there');
+  p.all['plans/p1'] = there;
+  await again();
+  assert.deepEqual(rowsOf(p), ['File 1: missing', 'File 2: missing', 'Another file: added by you']);
+  assert.equal(p.sent.filter((s) => s.file).length, 1);
+  assert.equal(p.canStart(), true);
+});
+
+test('a file another device removes during my upload needs a new look', async () => {
+  const p = await withFiles();
+  await p.other(1, 'theirs.txt', 'theirs');
+  await p.act('close');
+  await p.open();
+  await p.pick('factory');
+  p.all['plans/p1/files'] = async (init) => { const f = init.body.get('file'); return p.store([await added(2, f.name, await f.text())]); };
+  await p.file('add', 0);
+  await p.choose(new File(['mine'], 'mine.txt'));
+  assert.deepEqual(rowsOf(p).slice(2), ['Another file: added by you']);
+  assert.match(p.body(), /The plan or its files changed\./);
+  assert.equal(p.canStart(), false, 'Start would run without a file nobody saw go');
+});
+
+test('a JPEG goes without its time and place, unless the list has its checksum', async (t) => {
+  t.after(() => { delete globalThis.createImageBitmap; delete globalThis.OffscreenCanvas; });
+  globalThis.createImageBitmap = async () => ({ width: 1, height: 1, close() {} });
+  globalThis.OffscreenCanvas = class { getContext() { return { drawImage() {} }; } async convertToBlob() { return new Blob(['drawn anew'], { type: 'image/jpeg' }); } };
+  const p = await withFiles({ 'plans/p1': { ...LISTED, files: [{ name: 'a.jpg', sha256: await sha('as taken') }, { name: 'b.jpg' }] } });
+  assert.equal(p.body().match(/If you pick a photo, it keeps its time and place, because the list names the exact file\./g).length, 1);
+  for (const n of [1, 2, 0]) { await p.file('add', n); await p.choose(new File(['as taken'], 'photo.jpg', { type: 'image/jpeg' })); }
+  await p.file('add', 0);
+  await p.choose(new File(['a drawing'], 'c.png', { type: 'image/png' }));
+  assert.deepEqual(await Promise.all(p.sent.filter((s) => s.file).map((s) => s.file.text())), ['as taken', 'drawn anew', 'drawn anew', 'a drawing']);
+});
+
+test('a plan takes twenty files, and says how many of a choice it took', async () => {
+  const p = await withFiles();
+  await p.file('add', 0);
+  await p.choose(...Array.from({ length: 21 }, (_, i) => new File(['x' + i], i + '.txt')));
+  assert.match(p.body(), /Only 20 of 21 were taken\. A plan takes at most 20 files\./);
+  assert.equal(p.sent.filter((s) => s.file).length, 20);
+  assert.doesNotMatch(p.body(), /Add another file/);
+});
+
 test('a plan that ended during an upload says so and takes no more', async () => {
   const p = await withFiles({ 'plans/p1/files': async () => { p.all['plans/p1'] = { ...LISTED, state: 'declined' }; return { http: 409, code: 'already_closed', error: 'This plan is already declined.' }; } });
   await p.file('add', 0);
@@ -255,6 +309,7 @@ test('files over the limit and empty ones are not sent', async () => {
   const p = await withFiles();
   await p.file('add', 0);
   await p.choose({ name: 'big.zip', size: 20 * 1024 * 1024 + 1 }, new File([], 'empty.txt'));
+  assert.match(p.bar(), /2 files are missing/, 'only entries of the list are missing');
   assert.match(p.body(), /big\.zip.*A file has at most 20 MB\..*empty\.txt.*The file is empty\./s);
   assert.equal(p.sent.filter((s) => s.method === 'POST' && s.path.includes('/files')).length, 0);
 });

@@ -20,6 +20,7 @@ struct PlanFilesSection: View {
     @State private var showFiles = false
     /// The upload on its way: one at a time, so that one that fails leaves the others alone.
     @State private var sending: Task<Void, Never>?
+    @State private var reading: Task<Void, Never>?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -29,18 +30,28 @@ struct PlanFilesSection: View {
                 if let problem = card.fileProblem {
                     Text(verbatim: problem).font(.footnote.weight(.semibold)).foregroundStyle(Theme.danger)
                 }
-                if card.takesFiles { addMenu(card.addTitle, entry: nil, label: card.addTitle) }
+                if card.takesFiles, card.room > 0 {
+                    addMenu(card.addTitle, entry: nil, label: card.addTitle)
+                } else if card.takesFiles {
+                    Text("A plan takes at most \(PlanCard.maxFiles) files.").font(.footnote).foregroundStyle(Theme.muted)
+                }
             }
         }
-        .photosPicker(isPresented: $showPhotos, selection: $photos, maxSelectionCount: entry == nil ? 10 : 1, matching: .images,
+        .photosPicker(isPresented: $showPhotos, selection: $photos, maxSelectionCount: entry == nil ? max(1, card?.room ?? 1) : 1, matching: .images,
                       preferredItemEncoding: .current) // as it is, so that its SHA-256 can match the list's
         .onChange(of: photos) { _, items in
             guard !items.isEmpty else { return }
             photos = []
-            take { await Self.read(items) }
+            let exact = card?.isExact(entry) == true
+            take(items.count == 1 ? "1 photo" : "\(items.count) photos") { await Self.read(items, exact: exact) }
         }
         .fileImporter(isPresented: $showFiles, allowedContentTypes: [.data], allowsMultipleSelection: entry == nil) { result in
-            if case let .success(urls) = result { take { await Self.read(urls) } }
+            guard case let .success(picked) = result, let room = card?.room else { return }
+            let urls = Array(picked.prefix(room))
+            take(urls.map(\.lastPathComponent).joined(separator: ", ")) {
+                let (files, problem) = await Self.read(urls)
+                return (files, urls.count < picked.count ? "Only \(urls.count) of \(picked.count) were taken. A plan takes at most \(PlanCard.maxFiles) files." : problem)
+            }
         }
         .onDisappear(perform: close)
     }
@@ -54,6 +65,7 @@ struct PlanFilesSection: View {
                 Text(verbatim: row.title).font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
                 if let detail = row.detail { Text(verbatim: detail).font(.footnote).foregroundStyle(Theme.muted) }
                 if let problem = row.problem { Text(verbatim: problem).font(.footnote).foregroundStyle(Theme.danger) }
+                if let note = row.note { Text(verbatim: note).font(.footnote).foregroundStyle(Theme.muted) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)
@@ -98,26 +110,25 @@ struct PlanFilesSection: View {
             Button { self.entry = entry; showPhotos = true } label: { Label("Photo", systemImage: "photo") }
             Button { pickFile(entry) } label: { Label("File", systemImage: "doc") }.accessibilityIdentifier("plan.file.pick")
         } label: { Text($0) }
-            .menuStyle(.button).buttonStyle(PillButtonStyle(fullWidth: false)).disabled(busy != nil)
+            .menuStyle(.button).buttonStyle(PillButtonStyle(fullWidth: false)).disabled(busy != nil || card?.reading != nil || card?.room == 0)
             .accessibilityLabel(label).accessibilityIdentifier("plan.file.add.\(entry ?? 0)")
     }
 
     private func pickFile(_ entry: Int?) {
         self.entry = entry
         #if DEBUG
-        if let made = DebugLaunch.planFile { return take { ([made], nil) } }
+        if let made = DebugLaunch.planFile { return take(made.name) { ([made], nil) } }
         #endif
         showFiles = true
     }
 
-    /// Reads what was picked, then sends it. Nothing else can be pressed meanwhile.
-    private func take(_ read: @escaping @MainActor () async -> ([Attachments.LoadedFile], problem: String?)) {
-        guard busy == nil else { return }
+    /// Reads what was picked, which can take long from iCloud, then sends it.
+    private func take(_ name: String, _ read: @escaping @MainActor () async -> ([Attachments.LoadedFile], problem: String?)) {
         let entry = entry
-        busy = "Read"
-        Task {
+        guard busy == nil, card?.reading == nil, let id = card?.read(name, entry: entry) else { return }
+        reading = Task {
             let (files, problem) = await read()
-            busy = nil
+            guard !Task.isCancelled, card?.reading?.id == id else { return }
             card?.pick(files, entry: entry)
             card?.fileProblem = problem
             if let problem { announce(problem) }
@@ -137,22 +148,28 @@ struct PlanFilesSection: View {
         return (files, problem)
     }
 
-    private static func read(_ items: [PhotosPickerItem]) async -> ([Attachments.LoadedFile], problem: String?) {
+    private static func read(_ items: [PhotosPickerItem], exact: Bool) async -> ([Attachments.LoadedFile], problem: String?) {
         var files: [Attachments.LoadedFile] = [], problem: String?
         for item in items {
-            if let data = try? await item.loadTransferable(type: Data.self), let photo = photo(data) {
-                files.append(photo)
-            } else {
+            guard !Task.isCancelled else { break }
+            do {
+                guard let photo = try await item.loadTransferable(type: PickedPhoto.self) else { throw Attachments.LoadError.unreadable }
+                guard let file = await Task.detached(operation: { Self.photo(photo.data, exact: exact) }).value else { throw Attachments.LoadError.unreadable }
+                files.append(file)
+            } catch Attachments.LoadError.tooLarge {
+                problem = "A photo was not added. A file has at most 20 MB."
+            } catch {
                 problem = "A photo was not added. It could not be read."
             }
         }
         return (files, problem)
     }
 
-    /// The photo as it is when the daemon takes its format; HEIC and others as JPEG.
-    static func photo(_ data: Data) -> Attachments.LoadedFile? {
+    /// A new JPEG, like the Attach button's, so the time and place it was taken are not in it. `exact`: the
+    /// photo as it is, when the daemon takes its format, because the list has its checksum.
+    nonisolated static func photo(_ data: Data, exact: Bool) -> Attachments.LoadedFile? {
         let type = CGImageSourceCreateWithData(data as CFData, nil).flatMap(CGImageSourceGetType).flatMap { UTType($0 as String) }
-        if let type, [.png, .jpeg, .gif, .webP].contains(type), let ending = type.preferredFilenameExtension {
+        if exact, let type, [.png, .jpeg, .gif, .webP].contains(type), let ending = type.preferredFilenameExtension {
             return .init(data: data, name: "photo.\(ending)", mimeType: type.preferredMIMEType ?? "image/\(ending)")
         }
         return UIImage(data: data)?.jpegData(compressionQuality: 0.85).map { .init(data: $0, name: "photo.jpg", mimeType: "image/jpeg") }
@@ -186,7 +203,9 @@ struct PlanFilesSection: View {
     }
 
     private func drop(_ id: UUID) {
-        if card?.nextUpload?.id == id {
+        if card?.reading?.id == id {
+            reading?.cancel()
+        } else if card?.nextUpload?.id == id {
             sending?.cancel()
             sending = nil
         }
@@ -216,11 +235,23 @@ struct PlanFilesSection: View {
     /// The sheet was closed: what is still on its way is not added.
     private func close() {
         sending?.cancel()
-        guard let card, card.plan.isOpen else { return }
-        let cut = card.uploads.filter { $0.failure == nil }.map(\.file.name)
-        guard !cut.isEmpty else { return }
+        reading?.cancel()
+        guard let card, card.plan.isOpen, case let cut = card.unfinished, !cut.isEmpty else { return }
         model.notices.banner = .init(tone: .warning, message: "Not added to the plan “\(card.plan.title)”, because it was closed: \(cut.joined(separator: ", "))")
     }
 
     private func announce(_ text: String) { AccessibilityNotification.Announcement(text).post() }
+}
+
+/// A photo from the picker, whose size is looked at before it is read.
+private struct PickedPhoto: Transferable {
+    let data: Data
+
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(importedContentType: .image) { received in
+            let size = try received.file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+            guard size <= Attachments.maxBytes else { throw Attachments.LoadError.tooLarge }
+            return PickedPhoto(data: try Data(contentsOf: received.file))
+        }
+    }
 }

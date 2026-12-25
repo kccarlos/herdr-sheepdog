@@ -31,26 +31,41 @@ public struct AddedFile: Decodable, Equatable, Sendable {
 /// A file the person picked. It waits or is on its way until `failure` says why it is not there.
 public struct PlanUpload: Equatable, Identifiable, Sendable {
     public let id = UUID()
-    public let file: Attachments.LoadedFile
+    /// Without its bytes once it cannot be sent again.
+    public private(set) var file: Attachments.LoadedFile
+    public let bytes: Int64
     public let entry: Int?
     public internal(set) var failure: String?
     public internal(set) var canRetry = false
     let sha256: String
+    /// It was sent before, and may have arrived although no answer came.
+    var tried = false
 
     init(_ file: Attachments.LoadedFile, entry: Int?) {
         self.file = file
         self.entry = entry
+        bytes = Int64(file.data.count)
         if file.data.isEmpty {
             failure = "The file is empty."
         } else if file.data.count > Attachments.maxBytes {
             failure = Self.tooBig
         }
         sha256 = failure == nil ? SHA256.hash(data: file.data).map { String(format: "%02x", $0) }.joined() : ""
+        if failure != nil { drop() }
     }
+
+    mutating func drop() { file = .init(data: Data(), name: file.name, mimeType: file.mimeType) }
 
     static let tooBig = "A file has at most 20 MB."
     /// Without the bytes: the screen compares cards often.
     public static func == (a: Self, b: Self) -> Bool { a.id == b.id && a.failure == b.failure && a.canRetry == b.canRetry }
+}
+
+/// What was picked and is still read from the phone or iCloud.
+public struct PlanReading: Equatable, Sendable {
+    public let id = UUID()
+    public let name: String
+    public let entry: Int?
 }
 
 /// One line of the card's Files.
@@ -67,6 +82,8 @@ public struct PlanFileRow: Equatable, Identifiable, Sendable {
     /// Its name and size.
     public var detail: String?
     public var problem: String?
+    /// What to know before a photo is picked for it.
+    public var note: String?
     public var id: String { "\(what)" }
 }
 
@@ -74,16 +91,22 @@ func planFileSize(_ bytes: Int64) -> String { bytes.formatted(.byteCount(style: 
 
 extension PlanCard {
     /// Whether a file is on its way: Start waits for it.
-    public var isAdding: Bool { nextUpload != nil }
+    public var isAdding: Bool { reading != nil || nextUpload != nil }
     public var nextUpload: PlanUpload? { uploads.first { $0.failure == nil } }
     public var takesFiles: Bool { plan.state == .waiting }
+    /// What closing the card now leaves out.
+    public var unfinished: [String] { (reading.map { [$0.name] } ?? []) + uploads.filter { $0.failure == nil }.map(\.file.name) }
+    /// How many more files the plan takes.
+    public var room: Int { max(0, Self.maxFiles - (plan.added?.count ?? 0) - uploads.count) }
+    public static let maxFiles = 20
+    /// Whether the list has the checksum of this entry: only the unchanged file can match it.
+    public func isExact(_ entry: Int?) -> Bool { entry.map { plan.files?[$0 - 1].sha256?.nonEmpty != nil } ?? false }
     public var filesHeading: String? { (plan.files?.count).flatMap { $0 == 0 ? nil : "This plan needs \(Self.count($0))" } }
     public var addTitle: String { filesHeading == nil ? "Add a file" : "Add another file" }
 
     /// Next to Start: what it would start without. `short`: there is little room at the largest text.
     public func missingNote(short: Bool = false) -> String? {
-        let entries = (plan.files ?? []).indices.filter { !isThere($0 + 1) }.count
-        let missing = entries + uploads.filter { $0.failure != nil && $0.entry == nil }.count
+        let missing = (plan.files ?? []).indices.filter { !isThere($0 + 1) }.count
         guard missing > 0 else { return nil }
         let one = missing == 1
         return "\(Self.count(missing)) \(one ? "is" : "are") missing." + (short ? "" : " You can start without \(one ? "it" : "them").")
@@ -94,15 +117,29 @@ extension PlanCard {
         let added = kept ? plan.added ?? [] : []
         var rows: [PlanFileRow] = []
         for entry in (kept ? plan.files ?? [] : []).indices.map({ $0 + 1 }) {
-            let here = added.filter { $0.entry == entry }.map(row) + uploads.filter { $0.entry == entry }.map(row)
-            rows += here.isEmpty ? [PlanFileRow(what: .missing(entry: entry), title: "File \(entry): missing")] : here
+            let here = added.filter { $0.entry == entry }.map(row) + uploads.filter { $0.entry == entry }.map(row) + readingRows(entry)
+            rows += here.isEmpty ? [PlanFileRow(what: .missing(entry: entry), title: "File \(entry): missing", note: takesFiles && isExact(entry) ? Self.exactNote : nil)] : here
         }
-        return rows + added.filter { $0.entry == nil }.map(row) + uploads.filter { $0.entry == nil || !kept }.map(row)
+        return rows + added.filter { $0.entry == nil }.map(row) + uploads.filter { $0.entry == nil || !kept }.map(row) + readingRows(nil)
+    }
+    static let exactNote = "If you pick a photo, it keeps its time and place, because the list names the exact file."
+
+    private func readingRows(_ entry: Int?) -> [PlanFileRow] {
+        guard let reading, reading.entry == entry else { return [] }
+        return [PlanFileRow(what: .adding(reading.id), title: "\(Self.place(entry)): adding…", detail: reading.name)]
+    }
+
+    public mutating func read(_ name: String, entry: Int?) -> UUID {
+        fileProblem = nil
+        let new = PlanReading(name: name, entry: entry)
+        reading = new
+        return new.id
     }
 
     /// `entry`: the one the person pressed Add for; nil finds the entry by the file's name.
     public mutating func pick(_ files: [Attachments.LoadedFile], entry: Int? = nil) {
         fileProblem = nil
+        reading = nil
         for file in files {
             let named = (plan.files ?? []).indices.first { i in
                 plan.files?[i].name.split(separator: "/").last?.lowercased() == file.name.lowercased() && !isThere(i + 1) && !uploads.contains { $0.entry == i + 1 }
@@ -111,7 +148,10 @@ extension PlanCard {
         }
     }
 
-    public mutating func dropUpload(_ id: UUID) { uploads.removeAll { $0.id == id } }
+    public mutating func dropUpload(_ id: UUID) {
+        uploads.removeAll { $0.id == id }
+        if reading?.id == id { reading = nil }
+    }
 
     public mutating func retryUpload(_ id: UUID) {
         guard let i = uploads.firstIndex(where: { $0.id == id }) else { return }
@@ -129,6 +169,8 @@ extension PlanCard {
         } else {
             uploads[i].canRetry = true
         }
+        uploads[i].tried = true
+        if !uploads[i].canRetry { uploads[i].drop() }
     }
 
     public mutating func removeFailed(_ n: Int, _ error: Error, computerName: String, linkUsable: Bool) {
@@ -165,7 +207,7 @@ extension PlanCard {
     private func row(_ upload: PlanUpload) -> PlanFileRow {
         PlanFileRow(what: upload.failure == nil ? .adding(upload.id) : .failed(upload.id, canRetry: upload.canRetry),
                     title: "\(Self.place(upload.entry)): \(upload.failure == nil ? "adding…" : "not added")",
-                    detail: "\(upload.file.name), \(planFileSize(Int64(upload.file.data.count)))", problem: upload.failure)
+                    detail: "\(upload.file.name), \(planFileSize(upload.bytes))", problem: upload.failure)
     }
 
     private static func reason(_ error: Error, computerName: String, linkUsable: Bool) -> String {
@@ -187,7 +229,12 @@ extension PlanCard {
 
 extension DaemonClient {
     /// `POST /api/plans/{id}/files`: the daemon takes 15 minutes for one file; this gives up after two without progress.
+    /// One that was sent before is sent again only when the plan does not have it.
     public func addPlanFile(_ id: String, _ upload: PlanUpload) async throws -> AssistantPlan {
+        if upload.tried {
+            let now = try await plan(id)
+            if now.added?.contains(where: { $0.sha256 == upload.sha256 && $0.entry == upload.entry }) == true { return now }
+        }
         let boundary = "sheepdog-\(UUID().uuidString)"
         let body = Attachments.multipartBody(data: upload.file.data, fileName: upload.file.name, mimeType: upload.file.mimeType, boundary: boundary)
         let entry = upload.entry.map { [URLQueryItem(name: "for", value: "\($0)")] } ?? []

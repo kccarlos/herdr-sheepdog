@@ -104,6 +104,8 @@ public struct PlanCard: Equatable, Sendable {
     private var unanswered = false
     /// Files picked here that are not on the computer (PlanFiles.swift).
     public internal(set) var uploads: [PlanUpload] = []
+    /// What was picked and is not read yet.
+    public internal(set) var reading: PlanReading?
     /// Why a file was not removed.
     public var fileProblem: String?
 
