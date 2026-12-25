@@ -362,16 +362,18 @@ final class SessionViewModel: ObservableObject {
     }
 
     /// A tap on a plan's notification: that computer's plan, without switching computers. It
-    /// takes the place of a sheet that only shows things; one that holds typing or waits for an
-    /// answer stays, and the plan comes up when it closes.
+    /// takes the place of a card, Spaces, the connection, another plan, and Settings while nothing
+    /// is open in it. Behind any other sheet the plan waits until that one closes.
     func openPlan(_ id: String, computerID: String?) {
         guard AgentFocus(computerID: computerID, paneID: "").isTargetComputerPaired(in: settings.computers) else {
             show(Banner(tone: .warning, message: AgentFocus.unpairedComputerMessage, hint: nil, retryTitle: nil))
             return
         }
         let plan = Presentation.plan(id, computerID: computerID ?? currentComputerID)
+        // The last tap wins over one still waiting.
+        presentation.dropWaiting { if case .plan = $0 { true } else { false } }
         switch presentation.current {
-        case .settings, .card, .spaces, .connection, .plan: presentation.presentInstead(plan)
+        case .settings where !settingsInUse, .card, .spaces, .connection, .plan: presentation.presentInstead(plan)
         default: presentation.present(plan)
         }
     }
@@ -2439,6 +2441,10 @@ final class SessionViewModel: ObservableObject {
             if voice.core.connection.wantsConnection { disconnect() }
             endpointChanged()
             if store.count == 0 { showFirstRunIfNeeded() }
+        }
+        // A plan still waiting for its turn goes with its computer.
+        if presentation.dropWaiting({ if case .plan(_, id) = $0 { true } else { false } }) {
+            show(Banner(tone: .warning, message: AgentFocus.unpairedComputerMessage, hint: nil, retryTitle: nil))
         }
     }
 
