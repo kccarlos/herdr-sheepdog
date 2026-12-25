@@ -1,0 +1,15 @@
+────────────────────────────────────────────────────────────
+> Use your shell tool to run exactly this command: echo hello-alma . After it runs, reply with a short
+  heading line and then a numbered list of exactly 2 items describing what you did. Do not ask me anything.
+
+● Ran (echo hello-alma) (ctrl+o to expand)
+
+  Command Execution Summary
+
+  1. Ran echo hello-alma using the shell tool.
+  2. Confirmed the command exited with status 0 and printed hello-alma.
+
+────────────────────────────────────────────────────────────────────────────────
+> Auto mode: edits & safe commands auto-approved (shift+tab to cycle)
+────────────────────────────────────────────────────────────────────────────────
+? for shortcuts                                                                    auto · Gemini 4 Neon · high

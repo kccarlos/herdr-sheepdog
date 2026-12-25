@@ -1,0 +1,19 @@
+────────────────────────────────────────────────────────────
+> Use the ask_question tool once with two questions. First a multi-select: Which toppings? with
+  options Cheese, Olives, Basil. Second a single choice: Eat in or take away? Do nothing else.
+
+? Which toppings?
+? Eat in or take away?
+
+Question
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+Question 1/2: Which toppings?
+
+  1. [ ] Cheese
+> 2. [x] Olives
+  3. [ ] Basil
+  4. Write-in...
+
+  ↑/↓ Navigate · → Next · space Toggle · enter Submit · esc Skip
+esc to cancel                            auto · Gemini Hydrogen · low · ⚑ 1 needs you · alt+[ agents

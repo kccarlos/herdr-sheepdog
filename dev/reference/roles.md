@@ -495,7 +495,9 @@ up later is spoken at `chatty`. A finish that leaves a prompt on screen
 (Claude Code's post-turn "teach auto mode…?"; not agy, which reports done
 around its mid-task prompts) is announced with the question in one line
 ("auth finished, and it's asking …"), keeps the finish's promises and
-makes the question the pending answer. Nothing interrupts
+makes the question the pending answer. When agy is done with no question read
+and no input box on its screen, the line is "auth stopped at a screen I can't
+read. Look at its terminal.", and the model is not given the screen. Nothing interrupts
 the voice mid-sentence except the user: while the voice is
 speaking — until the user's client has finished playing the reply,
 not merely until the model finished generating it (dev/reference/ws-contract.md

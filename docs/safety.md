@@ -53,4 +53,6 @@ Those questions have no Approve button on the Lock Screen.
 
 herdr reports an agy agent waiting at its own approval prompt as done, not
 blocked. Sheepdog reads the screen to find the prompt, so it tells you only once
-the agent has stopped there.
+the agent has stopped there. A subagent's approval and a question with boxes to
+tick have to be answered in agy's terminal; Sheepdog says so and gives no buttons.
+When it cannot read what agy shows, it says that too, never "finished".

@@ -1,0 +1,63 @@
+package supervisor
+
+import (
+	"context"
+	"slices"
+	"testing"
+
+	"github.com/kccarlos/herdr-sheepdog/internal/herdr"
+)
+
+// agyStops puts an agy agent at the screen, which herdr reports as done.
+func agyStops(t *testing.T, screen string) *harness {
+	t.Helper()
+	h := newHarness(t, func(c *Config) { c.Chattiness = "chatty" })
+	h.addAgent("w5:p1", "w5", "agy", herdr.StateWorking)
+	h.srv.SetScreen("w5:p1", screen)
+	h.transition("w5:p1", herdr.StateWorking, herdr.StateDone)
+	return h
+}
+
+// Tapping "Switch model" on agy's quota dialog sent "down, down, enter",
+// which chooses "Not now".
+func TestAgyQuotaTapSendsTheRightKeys(t *testing.T) {
+	h := agyStops(t, fixture(t, "agy-screens/quota-limit.screen.txt"))
+	p, ok := h.pending()
+	if !ok || len(p.Options) != 3 || p.Options[1].Label != "Switch model" {
+		t.Fatalf("pending = %+v, ok %v", p, ok)
+	}
+	if _, err := h.sup.AnswerTap(context.Background(), p.ID, 2); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := h.sendKeysRequests(), [][2]string{{"w5:p1", "down enter"}}; !slices.Equal(got, want) {
+		t.Errorf("send_keys = %v, want %v", got, want)
+	}
+}
+
+// herdr says done while agy waits at a question. What the user hears must not
+// be "finished", and a question with no safe key gives no card.
+func TestAgyAtAQuestionIsNotFinished(t *testing.T) {
+	const terminal = "auth is waiting at a prompt. Answer it in its terminal."
+	for _, c := range []struct {
+		name, screen, said string
+		card               bool
+	}{
+		{"wrapped options", fixture(t, "agy-screens/question-wrapped.screen.txt"), "auth is asking question 1/1: Which database would you like to use.", true},
+		{"options below their numbers", fixture(t, "agy-1.6.4-question-cjk.screen.txt"), "auth is asking question 1/1: 先写哪种测试？.", true},
+		{"file outside the workspace", fixture(t, "agy-screens/file-permission.screen.txt"), "auth asks to create agyperm-out.txt, outside its workspace.", true},
+		{"subagent", fixture(t, "agy-screens/subagent-approval.screen.txt"), terminal, false},
+		{"multi-select", fixture(t, "agy-1.6.4-multi-select.screen.txt"), terminal, false},
+		{"a screen nobody knows", "Pick a colour\n\n  (o) red\n  ( ) blue\n\nspace to pick", "auth stopped at a screen I can't read. Look at its terminal.", false},
+		{"idle", fixture(t, "agy-1.6.4-idle.screen.txt"), "auth finished.", false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			h := agyStops(t, c.screen)
+			if got := h.pusher.last(t).Text; got != c.said {
+				t.Errorf("said %q, want %q", got, c.said)
+			}
+			if _, card := h.pending(); card != c.card {
+				t.Errorf("card = %v, want %v", card, c.card)
+			}
+		})
+	}
+}
