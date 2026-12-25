@@ -24,8 +24,11 @@ there.
 - The dog that rounds up the agents on the front page is `herd.js` and
   `dog.wasm`, which `app.js` fetches after the page is done, and never for
   people who ask for less motion or to save data. It stands in front of the
-  first screen and moves none of it, the clip's Pause holds it, and it stops
-  drawing once it sleeps. If it cannot run, nothing of it shows. The sheep
+  first screen and moves none of it, and it stops drawing once it sleeps. If
+  it cannot run, nothing of it shows. One Pause button (`.pz`, run by
+  `app.js`) holds the phone clip and the dog; it stays as long as the dog
+  does, also on narrow screens, which have no clip. `herd.test.mjs` tests
+  both files together, with `test_herd.py`. The sheep
   are agents: the face is a terminal in the colour of the agent's state (at
   work, waiting for you, done), and no product's icon. `site/dog/` is the
   source of `dog.wasm` and says how to build it; the site build does not

@@ -143,7 +143,7 @@ class PagesTest(unittest.TestCase):
     def test_without_the_script_nothing_moves_and_nothing_is_missing(self):
         home = self.read("")
         self.assertNotIn("autoplay", home)
-        self.assertRegex(home, r'<img [^>]*data-clip="[^"]+"><button class="pz"[^>]* hidden>')  # a still picture until the script plays the clip
+        self.assertRegex(home, r'<img [^>]*data-clip="[^"]+"><span class="pzw"><button class="pz"[^>]* hidden>')  # a still picture until the script plays the clip
         for start in ("t0", "g-1", "play", "pm-wait"):  # the states before the motion hide words; only the script sets them
             self.assertNotRegex(home, r'class="([^"]* )?%s[ "]' % start)
         self.assertRegex(home, r'<label class="pm-pz" hidden>')

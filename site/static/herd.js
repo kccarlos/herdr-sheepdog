@@ -170,8 +170,9 @@ O=vec4(ST*m,m);}`;
 
 /* ---------- the first screen ---------- */
 
-export async function start(hero) {
-  const $ = s => hero.querySelector(s), box = $(".h3g"), acts = $(".acts"), talk = $(".trip"), phone = $(".dev"), pause = $(".pz");
+/* gone is called when it ends by itself. What comes back has hold(on), for the page's Pause button. */
+export async function start(hero, gone = () => {}) {
+  const $ = s => hero.querySelector(s), box = $(".h3g"), acts = $(".acts"), talk = $(".trip"), phone = $(".dev");
   const bubbles = hero.querySelectorAll("[data-at]");
   const dog = await openDog(new URL(hero.dataset.dog, document.baseURI), now() | 1);
   const color = getComputedStyle(hero), CREAM = color.getPropertyValue("--c-cream"), INK = color.getPropertyValue("--c-ink"), DUST = color.getPropertyValue("--muted");
@@ -328,14 +329,15 @@ export async function start(hero) {
   /* ---------- the pointer ---------- */
   let point = null, seen = -1e9, press = null;
   const follow = e => {
+    if (held) return;
     const h = hero.getBoundingClientRect();
     point = [e.clientX - h.left, e.clientY - h.top]; seen = now();
     if (done && play) { play = look = null; tell(false); } // the visitor's turn
-    wake();
+    stir();
   };
   const call = e => {
     follow(e);
-    if (!done || e.target.closest("a,button")) return;
+    if (held || !done || e.target.closest("a,button")) return;
     const dx = X(point[0]) - dog.x, dy = Y(point[1]) - dog.y;
     played = true;
     if (Math.abs(dx) < .34 && dy > -.86 && dy < .08) dog.tap(); else dog.call();
@@ -439,24 +441,27 @@ export async function start(hero) {
     if (idle < 4) wake();
   };
   const wake = () => { if (!frame && visible && !held) { if (now() - last > 200) last = now(); frame = requestAnimationFrame(tick); } };
+  // Something happened. Even asleep it gets the frames to see it through: a scroll has to rest before they hop.
+  const stir = () => { idle = 0; wake(); };
 
-  const still = matchMedia("(prefers-reduced-motion:reduce)"), sight = new IntersectionObserver(es => { visible = es[es.length - 1].isIntersecting; wake(); });
+  const still = matchMedia("(prefers-reduced-motion:reduce)"), sight = new IntersectionObserver(es => { visible = es[es.length - 1].isIntersecting; stir(); });
   const sized = new ResizeObserver(() => {
     measure();
     if (began) flock.forEach(s => { s.x = clamp(s.x, .66, wide() - .66); });
-    if (done) dog.put(clamp(dog.x, .42, wide() - .42));
-    wake();
+    if (done || held && began) dog.put(clamp(dog.x, .42, wide() - .42));
+    if (held && (began || lurks)) { dog.step(.001); draw(0); } // a canvas with a new size is empty
+    stir();
   });
-  const paused = () => { held = $("video") ? $("video").paused : false; wake(); }; // the clip's Pause holds the dog as well
+  const hold = on => { held = on; press = null; stir(); };
   const calmed = () => { if (still.matches) stop(); };
   function stop() {
     cancelAnimationFrame(frame); visible = false; held = true;
-    sight.disconnect(); sized.disconnect(); removeEventListener("scroll", wake); still.removeEventListener("change", calmed); pause.removeEventListener("click", paused);
+    sight.disconnect(); sized.disconnect(); removeEventListener("scroll", stir); still.removeEventListener("change", calmed);
     for (const k in on) hero.removeEventListener(k, on[k]);
-    canvas.remove(); hint.remove(); hero.classList.remove("herd"); dog.close();
+    canvas.remove(); hint.remove(); hero.classList.remove("herd"); dog.close(); gone();
   }
   measure();
-  sight.observe(hero); sized.observe(hero); still.addEventListener("change", calmed); pause.addEventListener("click", paused);
-  addEventListener("scroll", wake, { passive: true });
-  return { dog, tick, stop, state: () => ({ began, done, played, low, lurks, floor, left, right, z, W, H, acts: at.acts, x: dog.x, y: dog.y, dog: dog.state(), flock: flock.map(s => +s.x.toFixed(2)), hint: hint.classList.contains("on"), q }) };
+  sight.observe(hero); sized.observe(hero); still.addEventListener("change", calmed);
+  addEventListener("scroll", stir, { passive: true });
+  return { dog, tick, stop, hold, state: () => ({ began, done, played, low, lurks, floor, left, right, z, W, H, acts: at.acts, x: dog.x, y: dog.y, dog: dog.state(), flock: flock.map(s => +s.x.toFixed(2)), hint: hint.classList.contains("on"), q }) };
 }
