@@ -231,6 +231,7 @@ func TestPlansFileErrors(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(dir, "plans.json", "in the way"), 0o700); err != nil {
 		t.Fatal(err)
 	}
+	s.Arrived = func(Plan) { t.Error("told of a plan that was not saved") }
 	if _, err := s.Propose(draft("a")); err == nil || len(s.List()) != 0 {
 		t.Fatalf("unsaved plan = %v, %d kept", err, len(s.List()))
 	}

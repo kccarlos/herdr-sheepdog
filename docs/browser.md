@@ -121,7 +121,7 @@ narrow for that, the conversation makes room until you go back or press
   **Notifications in this browser**, then **Allow**. While you look at another
   tab or app, the browser tells you what the
   [iPhone app](phone.md#notifications) would; press a notification to open its
-  agent. Keep the page open: a closed page gets none. Phones and tablets get
+  agent (a [handed-over plan](commands.md#hand-over-a-plan) opens the first screen). Keep the page open: a closed page gets none. Phones and tablets get
   none, because their browser stops the page when you leave it.
 - **Settings**, the sliders at the top: the voice, the orchestrator's model, how
   much Sheepdog tells you on its own, notifications, spaces that stay silent, the
