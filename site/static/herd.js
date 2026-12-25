@@ -8,6 +8,7 @@
 
 const FLOOR = .82; // where the ground lies in the dog's own field, in widths of the dog
 const WIDE = 1.18; // the dog's picture against the dog's width
+const TALL = .95, TUCK = .3; // how tall it stands, and how much of that may pass behind a button
 const now = () => performance.now();
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 
@@ -121,7 +122,7 @@ O=vec4(ST*m,m);}`;
     sense: (o, width) => rust.sense(o.on ? 1 : 0, o.x, dog.y, o.age, width, .9, 0, o.mood, 1, o.eye[0], o.eye[1], o.leash),
     tap: () => rust.event(0, 0), call: () => rust.event(1, 0), bow: () => rust.event(4, 0),
     jump: (x, y = FLOOR) => rust.jump(x, y),
-    put: (x, y = FLOOR) => rust.put(x, y),
+    put(x, y = FLOOR) { rust.put(x, y); dog.x = x; dog.y = y; },
     step(dt) {
       const p = rust.step(dt);
       pose = new Float32Array(rust.memory.buffer, p, rust.len());
@@ -189,28 +190,48 @@ export async function start(hero, gone = () => {}) {
     const a = el.getBoundingClientRect(), h = hero.getBoundingClientRect();
     return { l: a.left - h.left, r: a.right - h.left, t: a.top - h.top, b: a.bottom - h.top, w: a.width };
   };
-  const wide = () => (right - left) / z, X = x => (x - left) / z, Y = y => (y - floor) / z + FLOOR;
+  const written = el => { const words = document.createRange(); words.selectNodeContents(el); return place(words); }; // its lines, not its box
+  const wide = () => (right - left) / z, stage = () => X(at.stage), X = x => (x - left) / z, Y = y => (y - floor) / z + FLOOR;
   const fold = () => innerHeight - hero.getBoundingClientRect().top; // the window's lower edge
 
   /* The dog stands in front of the talk and the phone, on the lower edge of what is in sight, down to the
-     foot of the first screen, and never over the two buttons. */
+     foot of the first screen. Beside the talk it runs below the two buttons; its ears may pass behind them. */
   const goal = () => {
     const f = fold(), y = Math.min(H - 8, Math.max(f - 5, at.beside ? 0 : at.acts.b + z * .98));
     // A low window ends above that ground: until you scroll, only the dog's eyes show over the edge.
     low = !began && y > f + 2 && (at.phone.w > 0 ? f > at.phone.t + z * .8 : f > at.acts.b + 4);
     return low ? f - 2 : y;
   };
+  // The ground, and how far left it is free: no words and no button may stand where the dog would.
+  const ground = y => {
+    floor = y; left = at.l;
+    if (at.beside) for (const [list, spare] of [[at.words, 0], [at.buttons, z * TUCK]])
+      for (const el of list) if (el.b - spare > floor - z * TALL) left = Math.max(left, el.r + z * .05);
+  };
   const measure = () => {
-    W = hero.clientWidth; H = hero.clientHeight; z = clamp(Math.min(W * .3, innerHeight * .19), 84, 150);
-    const wrap = place(box), top = hero.getBoundingClientRect().top + scrollY;
-    at = { acts: place(acts), phone: place(phone), talk: place(talk) };
+    W = hero.clientWidth; H = hero.clientHeight; z = Math.min(W * .3, innerHeight * .19, 150);
+    const wrap = place(box), top = hero.getBoundingClientRect().top + scrollY, text = [...acts.parentElement.children].filter(el => el !== acts);
+    at = { acts: place(acts), buttons: [...acts.children].map(place), words: text.map(written), phone: place(phone), talk: place(talk) };
     at.beside = place(bubbles[0]).l > at.acts.r;
-    const tight = at.beside && at.acts.b > Math.min(H - 8, innerHeight - top - 5) - z * .95;
-    left = tight ? at.acts.r + z * .05 : Math.max(4, wrap.l - z * .5);
-    right = Math.min(W - 4, wrap.r + z * .5);
-    floor = goal();
+    // Where a little less of it is enough to pass below the buttons, the dog is that much smaller.
+    const room = Math.min(H - 8, innerHeight - top - 5) - at.acts.b, fits = room / (TALL - TUCK) - .1; // a hair less, so that rounding cannot decide it
+    if (at.beside && fits > 84) z = Math.min(z, fits);
+    z = Math.max(84, z);
+    at.l = 4; right = W - 4;
+    at.stage = Math.min(right, wrap.r + z * .5); // the opening plays beside the phone, however wide the screen
+    ground(goal());
     const r = Math.min(2, devicePixelRatio || 1);
     canvas.width = Math.round(W * r); canvas.height = Math.round(H * r);
+  };
+  // Runs f, which may move or scale the ground, and leaves everyone where they stood on the page. An agent
+  // whose place is no longer free slides from there to the nearest that is.
+  const stay = f => {
+    const was = { left, z, stage: stage(), x: dog.x };
+    f();
+    const to = x => (was.left + x * was.z - left) / z;
+    pen += stage() - was.stage;
+    for (const s of flock) { const x = to(s.x + s.off); s.x = clamp(x, .66, wide() - .66); s.off = x - s.x; if (s.roam) s.roam = clamp(to(s.roam), .7, wide() - .7); }
+    return to(was.x);
   };
 
   /* ---------- the flock ---------- */
@@ -218,7 +239,7 @@ export async function start(hero, gone = () => {}) {
   const R = .165; // an agent's radius
   const cheer = () => flock.forEach((s, i) => { s.cheer = .05 + i * .08; s.state = "done"; s.back = 3; });
   const graze = dt => { // they keep apart and make way for the dog
-    const n = wide();
+    const n = done ? wide() : stage();
     for (const s of flock) {
       const d = s.x - dog.x, near = Math.abs(d), scare = dog.hop < .12 && near < .78 && !s.stay ? 1 - near / .78 : 0;
       let want = scare ? (played || done ? Math.sign(d || 1) * .8 : 1) * (1.2 + 3.4 * scare) : 0;
@@ -236,6 +257,7 @@ export async function start(hero, gone = () => {}) {
       const x = s.x + s.v * dt;
       s.x = clamp(x, .66, n - .66); // the dog can always get behind them
       if (s.x !== x) s.v = 0;
+      s.off = Math.abs(s.off) < .01 ? 0 : s.off * Math.exp(-7 * dt);
       const runs = Math.abs(s.v) > .15;
       s.step += dt * (runs ? 7 + Math.abs(s.v) * 3 : 1.3);
       if (runs) s.face = Math.sign(s.v);
@@ -256,7 +278,7 @@ export async function start(hero, gone = () => {}) {
     done: [[[-.25, .01], [-.07, .18], [.27, -.17]]], // a tick
   };
   const drawAgent = s => {
-    const r = R * z, runs = Math.abs(s.v) > .15, x = left + s.x * z;
+    const r = R * z, runs = Math.abs(s.v) > .15, x = left + (s.x + s.off) * z;
     const y = floor - s.hop * z - (runs ? Math.abs(Math.sin(s.step)) * r * .22 : 0) - r * .34, fat = 1 + (runs ? .05 * Math.sin(s.step * 2) : .02 * Math.sin(s.step));
     shadow(x, floor, r * 1.05, r * .2);
     g.save(); g.translate(x, y); g.rotate(runs ? s.face * (.07 + .06 * Math.sin(s.step)) : 0); g.scale(fat, 2 - fat);
@@ -287,11 +309,11 @@ export async function start(hero, gone = () => {}) {
   const landed = () => dog.state() !== "hop", touched = () => dog.puff[1] > .5 || landed();
   function* roundUp() {
     if (lurks) { sinkTo = 1.06; sinkBy = 24; yield .22; }
-    const n = wide(), k = n > 4.2 ? 5 : n > 3.2 ? 4 : 3, o = Math.max(0, n - 4.8);
+    const n = stage(), k = n > 4.2 ? 5 : n > 3.2 ? 4 : 3, o = Math.max(0, n - 4.8);
     pen = n - .66 - (k - 1) * R * 2 - .08;
     flock = Array.from({ length: k }, (_, i) => ({
       i, x: i ? n - .7 - (n - o - 2.15) * (1 - (i - .5) / (k - 1)) + (i % 2 ? .07 : -.05) : o + 1.15,
-      v: 0, step: i * 1.7, hop: 0, up: 0, face: i % 2 ? 1 : -1, turn: 0, stay: false, roam: 0, cheer: 0, state: "working", back: 0,
+      v: 0, off: 0, step: i * 1.7, hop: 0, up: 0, face: i % 2 ? 1 : -1, turn: 0, stay: false, roam: 0, cheer: 0, state: "working", back: 0,
     }));
     // Two ears and two eyes over the edge; then up, over the nearest one, and in behind the rest.
     const [stray, ...rest] = flock, home = list => list.every(s => s.x > pen);
@@ -324,7 +346,8 @@ export async function start(hero, gone = () => {}) {
     }
   };
   const tell = on => { hint.classList.toggle("on", on); };
-  hint.textContent = matchMedia("(hover:hover)").matches ? hero.dataset.mouse : hero.dataset.touch;
+  const mouse = matchMedia("(hover:hover)").matches;
+  hint.textContent = mouse ? hero.dataset.mouse : hero.dataset.touch;
 
   /* ---------- the pointer ---------- */
   let point = null, seen = -1e9, press = null;
@@ -364,8 +387,8 @@ export async function start(hero, gone = () => {}) {
   let last = 0, rolled = 0, scrolled = scrollY, slow = 0, q = 1, idle = 0, held = false, visible = false, dust = [], frame = 0;
   // You scrolled: once the page rests, they all hop to the new ground.
   const move = y => {
-    const d = (y - floor) / z, x = dog.x;
-    floor = y; dog.put(x, FLOOR - d); dog.jump(clamp(x, .42, wide() - .42));
+    const d = (y - floor) / z, x = stay(() => ground(y));
+    dog.put(x, FLOOR - d); dog.jump(clamp(x, .42, wide() - .42));
     flock.forEach((s, i) => { s.hop = d; s.up = d > 0 ? 1.2 + i * .12 : Math.sqrt(18 * (-d + .12 + i * .02)); });
   };
   const mood = age => { // it acts out the talk while the clip runs: asks, listens for the yes, answers
@@ -378,19 +401,21 @@ export async function start(hero, gone = () => {}) {
     if (scrollY !== scrolled) { scrolled = scrollY; rolled = ms; }
     const rests = ms - rolled > 170;
     if (!began) {
-      if (rests) floor = goal();
+      if (rests) ground(goal());
       const inSight = rests && floor <= fold() + 6 && floor + hero.getBoundingClientRect().top > z;
       if (low && inSight) {
         if (!lurks) { lurks = true; sunk = 1.06; sinkBy = 7; dog.put(at.phone.w ? X(at.phone.l + at.phone.w / 2) : wide() * .6); }
         edge = floor + 5; sinkTo = .4;
-      } else if (inSight) { began = true; floor = goal(); play = roundUp(); }
+      } else if (inSight) { began = true; ground(goal()); play = roundUp(); }
       else if (lurks) sinkTo = 1.06;
       else return;
     } else if (done && rests && landed() && dog.state() !== "leap" && Math.abs(goal() - floor) > 8) move(goal());
     if (play) run(dt);
     sunk += (sinkTo - sunk) * Math.min(1, dt * sinkBy);
 
-    const n = wide(), age = (ms - seen) / 1e3, sense = { on: !!point, x: dog.x, eye: [0, 0], age, leash: played ? .3 : .7, mood: mood(age) };
+    const n = wide(), free = clamp(dog.x, .42, n - .42);
+    if (began && edge === null && landed() && dog.state() !== "leap" && Math.abs(free - dog.x) > .05) dog.jump(free); // the window shrank in its bow
+    const age = (ms - seen) / 1e3, sense = { on: !!point, x: dog.x, eye: [0, 0], age, leash: played ? .3 : .7, mood: mood(age) };
     if (point) { sense.eye = [X(point[0]), Y(point[1])]; sense.x = clamp(sense.eye[0], .42, n - .42); }
     if (play || !began) { // the script has the dog; it may still glance at you
       sense.leash = 99;
@@ -445,23 +470,26 @@ export async function start(hero, gone = () => {}) {
   const stir = () => { idle = 0; wake(); };
 
   const still = matchMedia("(prefers-reduced-motion:reduce)"), sight = new IntersectionObserver(es => { visible = es[es.length - 1].isIntersecting; stir(); });
-  const sized = new ResizeObserver(() => {
-    measure();
-    if (began) flock.forEach(s => { s.x = clamp(s.x, .66, wide() - .66); });
-    if (done || held && began) dog.put(clamp(dog.x, .42, wide() - .42));
-    if (held && (began || lurks)) { dog.step(.001); draw(0); } // a canvas with a new size is empty
+  const refit = () => {
+    const x = stay(measure), free = clamp(x, .42, wide() - .42);
+    if (began && !held && Math.abs(free - x) > .05) { dog.put(x); dog.jump(free); }
+    else if (Math.abs(free - dog.x) > .001) dog.put(free);
+    if (held && (began || lurks)) { for (const s of flock) s.off = 0; dog.step(.001); draw(0); } // a canvas with a new size is empty
     stir();
-  });
+  };
+  // Beside the talk its size and its room hang on the window's height, which the hero's box does not tell.
+  // Under a finger that height changes as the browser's bars come and go, and must not disturb it.
+  const sized = new ResizeObserver(refit), squeezed = () => { if (at.beside && mouse) refit(); };
   const hold = on => { held = on; press = null; stir(); };
   const calmed = () => { if (still.matches) stop(); };
   function stop() {
     cancelAnimationFrame(frame); visible = false; held = true;
-    sight.disconnect(); sized.disconnect(); removeEventListener("scroll", stir); still.removeEventListener("change", calmed);
+    sight.disconnect(); sized.disconnect(); removeEventListener("scroll", stir); removeEventListener("resize", squeezed); still.removeEventListener("change", calmed);
     for (const k in on) hero.removeEventListener(k, on[k]);
     canvas.remove(); hint.remove(); hero.classList.remove("herd"); dog.close(); gone();
   }
   measure();
   sight.observe(hero); sized.observe(hero); still.addEventListener("change", calmed);
-  addEventListener("scroll", stir, { passive: true });
-  return { dog, tick, stop, hold, state: () => ({ began, done, played, low, lurks, floor, left, right, z, W, H, acts: at.acts, x: dog.x, y: dog.y, dog: dog.state(), flock: flock.map(s => +s.x.toFixed(2)), hint: hint.classList.contains("on"), q }) };
+  addEventListener("scroll", stir, { passive: true }); addEventListener("resize", squeezed);
+  return { dog, tick, stop, hold, state: () => ({ began, done, played, low, lurks, floor, left, right, stage: at.stage, z, W, H, acts: at.acts, buttons: at.buttons, x: dog.x, y: dog.y, dog: dog.state(), flock: flock.map(s => +(s.x + s.off).toFixed(2)), hint: hint.classList.contains("on"), q }) };
 }
