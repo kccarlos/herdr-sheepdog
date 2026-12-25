@@ -2190,7 +2190,9 @@ that expires, or that is sent again while it waits, sends none.
   `person`, or `assistant` with its `connection`. `for` is the entry of `files` it was added
   for, counted from 1; an entry that no file is `for` is missing, and the plan can start without
   it. `problem` is a sentence to show: the file has another SHA-256, or without one another
-  size, than the entry says.
+  size, than the entry says. An assistant's own file (`by` is `assistant`) always has the listed size and
+  SHA-256, or it is not taken ([gateway/README.md](../../gateway/README.md#files)); `file_added` then has `by` and no `bytes`, and
+  `error` when it was refused.
 - `POST /api/plans/{id}/files?for=N` adds one file: `multipart/form-data` with a `file` field, as
   for [attachments](#attachments), and also ZIP. Leave `for` out for a file that is not on the list.
   At most 20 MB for one file, and 20 files with 50 MB for one plan. It answers `201` with the plan,
@@ -2214,10 +2216,12 @@ that expires, or that is sent again while it waits, sends none.
   A full disk is a warning named `disk`, and recommends an agent. When the folder
   is the home folder, `reason` first says so, and that the agent gets a space of
   its own.
-- `POST /api/plans/{id}/start` takes `{"fingerprint","as":"factory"|"agent","kind"?,"again"?}`
+- `POST /api/plans/{id}/start` takes `{"fingerprint","files"?,"as":"factory"|"agent","kind"?,"again"?}`
   and returns the plan with its `project` or `pane_id`. Only a paired device may:
   this computer itself gets `403 proof_required`. `plan_changed` means another text
   or other added files than the ones shown, `project_running` that the folder's project is not finished,
+  `files_not_shown` that `files`, how many `added` files the card showed (left out for none), is not how many there are,
+  so the person may not have seen them: the app must show them,
   `file_changed` that the added file named in `error` is gone from the computer or was changed there,
   `already_closed` that the plan is no longer waiting. `start_unclear` means the
   daemon stopped during an earlier start: ask the person to look, then send

@@ -116,6 +116,30 @@ func (l Listed) differs(f File) string {
 	return ""
 }
 
+// full: size and SHA-256 are given, so that nothing but this one file can be sent for the entry.
+func (l Listed) full() bool { return l.Bytes > 0 && l.SHA256 != "" }
+
+// Wanted are the entries, by number, that the plan's own assistant may still send.
+func (p Plan) Wanted() (out []int) {
+	for i, l := range p.Files {
+		if p.State == Waiting && l.full() && !slices.ContainsFunc(p.Added, func(a File) bool { return a.For == i+1 }) {
+			out = append(out, i+1)
+		}
+	}
+	return out
+}
+
+// MayAdd says, before anything of it is read, whether f could be added now, and which plan it is for.
+func (s *Store) MayAdd(id string, f File) (Plan, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	cur, i, err := s.roomLocked(id, f)
+	if err != nil {
+		return Plan{}, err
+	}
+	return cur[i], nil
+}
+
 // roomLocked finds a waiting plan that can take f.
 func (s *Store) roomLocked(id string, f File) ([]Plan, int, error) {
 	cur, i, err := s.waitingLocked(id)
@@ -123,6 +147,12 @@ func (s *Store) roomLocked(id string, f File) ([]Plan, int, error) {
 		return nil, 0, err
 	}
 	total := max(f.Bytes, 1)
+	if f.By == ByAssistant { // only for its own plan, and only what that lists in full
+		if f.Connection == "" || cur[i].Connection != f.Connection || f.For < 1 || f.For > len(cur[i].Files) || !cur[i].Files[f.For-1].full() {
+			return nil, 0, refuse("bad_file", "The plan does not list that file.")
+		}
+		total = cur[i].Files[f.For-1].Bytes
+	}
 	for _, a := range cur[i].Added {
 		total += a.Bytes
 	}
@@ -182,6 +212,11 @@ func (s *Store) AddFile(id string, f File, body io.Reader, allowed func() error)
 		return Plan{}, err
 	}
 	p := &cur[i]
+	if f.By == ByAssistant { // a person may put in another file than the list says, and the card shows it
+		if l := p.Files[f.For-1]; l.SHA256 != f.SHA256 || l.Bytes != f.Bytes {
+			return Plan{}, refuse("wrong_file", "This is not the file on the plan's list: its size or SHA-256 is different. Nothing was added.")
+		}
+	}
 	p.FileSeq++
 	f.N, f.Problem = p.FileSeq, ""
 	if f.For > 0 {
@@ -239,6 +274,9 @@ func (s *Store) receive(f *File, body io.Reader) (string, error) {
 
 // RefuseFileChanged is Start's refusal whose text names a file: it is for the card, not the log.
 const RefuseFileChanged = "file_changed"
+
+// RefuseFilesShown is Start's refusal of an app that did not say that it shows the plan's files.
+const RefuseFilesShown = "files_not_shown"
 
 // filesAsAdded refuses a plan with a file that is no longer what the card shows.
 func (s *Store) filesAsAdded(p Plan) error {

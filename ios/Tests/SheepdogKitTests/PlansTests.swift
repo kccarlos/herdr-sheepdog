@@ -307,6 +307,15 @@ final class PlansTests: XCTestCase {
         XCTAssertEqual(card.room, 18)
     }
 
+    /// Start says how many files the card showed; the computer refuses one from an app that shows none.
+    func testStartSaysHowManyFilesTheCardShowed() throws {
+        var card = PlanCard(try withFiles([added(1, "one.txt", Self.one), added(2, "two.txt", Self.two, by: "assistant")]))
+        card.runner = .factory
+        XCTAssertEqual(card.start?.files, 2)
+        let body = try JSONSerialization.jsonObject(with: JSONEncoder().encode(XCTUnwrap(card.start))) as? NSDictionary
+        XCTAssertEqual(body?["files"] as? Int, 2)
+    }
+
     /// Only an entry with a checksum takes a photo unchanged, and the card says so before one is picked.
     func testOnlyAnExactEntryKeepsAPhotosTimeAndPlace() throws {
         let card = PlanCard(try plan(extra: #","files":[{"name":"a.jpg","sha256":"\#(Self.one)"},{"name":"b.jpg"}]"#))

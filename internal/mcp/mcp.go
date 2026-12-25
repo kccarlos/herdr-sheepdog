@@ -57,6 +57,15 @@ type File struct {
 type Proposed struct {
 	ID    string `json:"id"`
 	State string `json:"state"`
+	// Only over the gateway, and only when it gave links: where to send files of the plan's list.
+	Uploads   []Upload `json:"uploads,omitempty"`
+	HowToSend string   `json:"how_to_send,omitempty"`
+}
+
+// Upload is a one-time link for one file of the list, by the assistant's name for it.
+type Upload struct {
+	File string `json:"file"`
+	Link string `json:"link"`
 }
 
 // Progress is what read_plan says. "What status may say" holds for it too.
@@ -134,7 +143,7 @@ var tools = []struct {
 	name: "propose_plan", title: "Propose a plan",
 	description: "Sends a plan to this computer, where it waits until the person reads it and starts or declines it in Sheepdog. It starts nothing. " +
 		"place is the id of an entry in the places that status lists. Keep the id it returns: status does not list your plans. " +
-		"It sends text only. If you can push to the repository, put files on a branch and name the commit in the plan. If you cannot, list the files the work needs in files: the list carries no content, and the person adds the files themselves in Sheepdog.",
+		"It sends text only. If you can push to the repository, put files on a branch and name the commit in the plan. If you cannot, list the files the work needs in files: the list carries no content, and the person adds the files themselves in Sheepdog. With bytes and sha256 given, the answer may have links to send files yourself.",
 	input: `{"type":"object","properties":{"place":{"type":"string"},"title":{"type":"string","maxLength":80},"plan":{"type":"string","maxLength":8000},` +
 		`"done_when":{"type":"array","items":{"type":"string","maxLength":200},"minItems":1,"maxItems":8},` +
 		`"files":{"type":"array","items":{"type":"object","properties":{"name":{"type":"string","maxLength":80},"bytes":{"type":"integer"},"sha256":{"type":"string","maxLength":64},"note":{"type":"string","maxLength":200}},` +

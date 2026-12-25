@@ -357,6 +357,9 @@ func (a *App) wire() error {
 		return err
 	}
 	a.web = srv
+	if a.assistants != nil {
+		a.assistants.Files = srv
+	}
 	return nil
 }
 

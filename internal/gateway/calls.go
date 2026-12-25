@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"runtime/debug"
 	"slices"
@@ -103,7 +104,13 @@ func (t limited) ProposePlan(ctx context.Context, by mcp.Caller, p mcp.Proposal)
 	if t.tooMany(by) {
 		return mcp.Proposed{}, mcp.ErrTooMany
 	}
-	return t.l.c.Tools.ProposePlan(ctx, by, p)
+	got, err := t.l.c.Tools.ProposePlan(ctx, by, p)
+	if err == nil {
+		if got.Uploads = t.l.fileLinks(ctx, by.Connection, got.ID); len(got.Uploads) > 0 {
+			got.HowToSend = fmt.Sprintf(howToSend, t.l.host)
+		}
+	}
+	return got, err
 }
 
 func (t limited) ReadPlan(ctx context.Context, by mcp.Caller, id string) (mcp.Progress, error) {

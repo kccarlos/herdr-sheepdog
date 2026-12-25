@@ -221,6 +221,7 @@ Added on 2026-12-25. A tool call carries text only, but some plans need a pictur
 - **Limits:** 20 MB for one file, 20 files and 50 MB for one plan; pictures, text, PDF and ZIP.
 - **Never opened:** no unpacking, no preview, no route that reads a file back. The name on disk is a number and the cleaned name (letters and digits of any script), with mode 0600, in `plan-files/<plan id>/` outside every repository.
 - **Start looks at the files:** one that is gone, or has another size or SHA-256 than the card shows, stops the start by name, and the plan stays. This finds a lost file; it is no wall against a program that runs as the owner.
+- **An assistant may send its own list's files** (2026-12-25), over one-time links in the answer of `propose_plan`, through the gateway, which stores nothing of them. Only for entries with size and SHA-256, so that a link can bring nothing but the file the person reads about on the card, and never in place of a file that is there. Start, Decline and Disconnect end its links at once. Start sends how many added files the card showed, and is refused if that is not how many there are: an app that does not show files cannot start a plan that has some. How it works, with the limits: [gateway/README.md](../../gateway/README.md#files).
 - **Gone with the plan:** at once when it is declined, at the latest an hour after it expires, and 7 days after a start. `attachments/` would not do: it is emptied after 7 days, and a plan waits up to 14.
 
 ## 7. Onboarding

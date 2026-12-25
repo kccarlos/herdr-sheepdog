@@ -171,7 +171,7 @@ test('files that were added leave the pick alone, and Start sends the print of t
   assert.doesNotMatch(p.body() + p.bar(), /changed|missing/);
   assert.equal(p.canStart(), true);
   await p.act('start');
-  assert.equal(p.did('start')[0].body.fingerprint, 'f-1,2,3');
+  assert.deepEqual([p.did('start')[0].body.fingerprint, p.did('start')[0].body.files], ['f-1,2,3', 3], 'the computer refuses Start from a page that shows no files');
 });
 
 test('a file of another device needs a new look, also when it comes with one of mine', async () => {

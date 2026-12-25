@@ -348,6 +348,7 @@ type Choice struct {
 	As          string `json:"as"`
 	Kind        string `json:"kind"` // the agent program, for AsAgent
 	Again       bool   `json:"again"`
+	Files       int    `json:"files"` // how many added files the card showed: an app that shows none sends none
 }
 
 // openLocked finds a plan the person can still decide on.
@@ -378,6 +379,8 @@ func (s *Store) Start(id string, c Choice, run func(Plan) (Result, error)) (Plan
 		return Plan{}, refuse("bad_choice", "Start the plan as a factory, or as an agent of one kind.")
 	case c.Fingerprint != cur[i].Fingerprint():
 		return Plan{}, refuse("plan_changed", "This is not the text on your screen. Open the plan again.")
+	case c.Files != len(cur[i].Added):
+		return Plan{}, refuse(RefuseFilesShown, "This app does not show the files that came with this plan. Update the app or reload the page, then open the plan again.")
 	case cur[i].State == Starting && !c.Again:
 		return Plan{}, refuse("start_unclear", "Sheepdog stopped while this plan was starting. Look whether it runs before you press Start again.")
 	}

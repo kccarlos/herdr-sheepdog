@@ -141,7 +141,7 @@ export function createPlans({ $, fetch, local, signIn, pair, state, changed, tel
   async function act(c, action) {
     if (c.busy || (action === 'start' && adding(c))) return;
     const [as, kind] = c.run.split(':');
-    const body = action === 'start' ? { fingerprint: c.plan.fingerprint, as, kind, again: c.again || undefined } : {};
+    const body = action === 'start' ? { fingerprint: c.plan.fingerprint, files: c.plan.added?.length || undefined, as, kind, again: c.again || undefined } : {};
     // Kept after no answer came: a second press must not start the plan twice.
     if (action === 'start' && c.sent !== JSON.stringify(body)) Object.assign(c, { sent: JSON.stringify(body), key: newIdempotencyKey() });
     Object.assign(c, { busy: action, changed: false, message: '', checks: [] });

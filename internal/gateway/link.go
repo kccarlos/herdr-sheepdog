@@ -67,15 +67,20 @@ type book struct {
 	Connections []Connection `json:"connections"`
 	Request     *Request     `json:"request,omitempty"`
 	Cut         []string     `json:"cut,omitempty"` // ended here, not yet confirmed there: may never come back
+	Sent        *sentFiles   `json:"sent,omitempty"`
 }
 
 // Link keeps the link while something needs it.
 type Link struct {
+	// Files takes what assistants send for their plans; nil: they cannot. Set it before Run.
+	Files Files
+
 	c          Config
 	host, path string
 	key        key
 	kick       chan struct{} // dial now
 	busy       chan struct{}
+	filing     chan struct{} // one file at a time
 
 	mu      sync.Mutex
 	book    book
@@ -89,6 +94,7 @@ type Link struct {
 	last    int
 	asks    map[string]*ask
 	told    map[string]bool // connections we ended on this link
+	links   map[string]fileLink
 	calls   map[string][]time.Time
 	scolded map[string]time.Time // when a refusal was last logged
 	unsaved bool
@@ -100,6 +106,7 @@ type msg = map[string]any
 type frame struct {
 	Type, ID, Nonce, Connection, Body string
 	Link, Error, Ended                string
+	Links                             []string
 	Headers                           map[string]string
 	Connections                       []listed
 	Request                           *struct{ Ended string }
@@ -120,8 +127,8 @@ func New(c Config) (*Link, error) {
 		c.Wall = time.Now
 	}
 	l := &Link{c: c, host: strings.TrimSuffix(host, ":443"), // as the gateway signs it
-		path: filepath.Join(c.DataDir, "assistants.json"), kick: make(chan struct{}, 1), busy: make(chan struct{}, maxAtOnce), up: make(chan struct{}),
-		asks: map[string]*ask{}, calls: map[string][]time.Time{}, scolded: map[string]time.Time{}}
+		path: filepath.Join(c.DataDir, "assistants.json"), kick: make(chan struct{}, 1), busy: make(chan struct{}, maxAtOnce), filing: make(chan struct{}, 1), up: make(chan struct{}),
+		asks: map[string]*ask{}, links: map[string]fileLink{}, calls: map[string][]time.Time{}, scolded: map[string]time.Time{}}
 	var err error
 	if l.key, err = loadKey(filepath.Join(c.DataDir, "tls", "gateway_key")); err != nil {
 		return nil, err
@@ -386,6 +393,17 @@ func (l *Link) handle(ctx context.Context, conn *websocket.Conn, f frame) error 
 			}()
 		default:
 			return write(ctx, conn, msg{"type": "answer", "id": f.ID, "status": 429, "body": "Too many questions at once."})
+		}
+	case "file":
+		select {
+		case l.filing <- struct{}{}:
+			go func() {
+				defer func() { <-l.filing }()
+				status, body := l.file(ctx, f)
+				_ = write(ctx, conn, msg{"type": "answer", "id": f.ID, "status": status, "body": body})
+			}()
+		default:
+			return write(ctx, conn, msg{"type": "answer", "id": f.ID, "status": 429, "body": "Another file is on its way to this computer."})
 		}
 	}
 	return nil

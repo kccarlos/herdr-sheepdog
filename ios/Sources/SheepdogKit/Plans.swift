@@ -86,7 +86,9 @@ public struct PlanStart: Codable, Equatable, Sendable {
     public let fingerprint, runAs: String
     public let kind: String?
     public let again: Bool?
-    enum CodingKeys: String, CodingKey { case fingerprint, runAs = "as", kind, again }
+    /// How many added files the card shows: the daemon starts no plan whose files an app does not show.
+    public var files: Int?
+    enum CodingKeys: String, CodingKey { case fingerprint, runAs = "as", kind, again, files }
 }
 
 /// The open plan card: the words on screen, what the person picked, and what the daemon said.
@@ -119,7 +121,7 @@ public struct PlanCard: Equatable, Sendable {
         guard plan.isOpen, !isAdding, plan.text?.nonEmpty != nil, let fingerprint = plan.fingerprint?.nonEmpty, let runner else { return nil }
         var kind: String?
         if case let .agent(name) = runner { kind = name }
-        return PlanStart(fingerprint: fingerprint, runAs: kind == nil ? "factory" : "agent", kind: kind, again: again ? true : nil)
+        return PlanStart(fingerprint: fingerprint, runAs: kind == nil ? "factory" : "agent", kind: kind, again: again ? true : nil, files: plan.added?.count)
     }
 
     public var startHint: String {

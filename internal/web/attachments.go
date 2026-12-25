@@ -18,6 +18,7 @@ import (
 
 	"golang.org/x/text/unicode/norm"
 
+	"github.com/kccarlos/herdr-sheepdog/internal/factory"
 	"github.com/kccarlos/herdr-sheepdog/internal/hc"
 )
 
@@ -166,16 +167,29 @@ func readUpload(w http.ResponseWriter, r *http.Request, zip bool) (uploaded, boo
 			break
 		}
 	}
-	head := make([]byte, 512)
-	n, err := io.ReadFull(part, head)
-	if err != nil && !errors.Is(err, io.ErrUnexpectedEOF) && !errors.Is(err, io.EOF) {
+	up, err := sniff(clientName, part, zip)
+	var ref *factory.Refusal
+	switch {
+	case errors.As(err, &ref) && ref.Code == "bad_type":
+		writeError(w, http.StatusUnsupportedMediaType, ref.Why)
+	case errors.As(err, &ref):
+		writeError(w, http.StatusBadRequest, ref.Why)
+	case err != nil:
 		writeError(w, attachmentReadStatus(err), "upload failed")
-		return uploaded{}, false
+	}
+	return up, err == nil
+}
+
+// sniff finds a file's type from its first bytes. zip also takes ZIP archives.
+func sniff(name string, file io.Reader, zip bool) (uploaded, error) {
+	head := make([]byte, 512)
+	n, err := io.ReadFull(file, head)
+	if err != nil && !errors.Is(err, io.ErrUnexpectedEOF) && !errors.Is(err, io.EOF) {
+		return uploaded{}, err
 	}
 	head = head[:n]
 	if n == 0 {
-		writeError(w, http.StatusBadRequest, "empty file")
-		return uploaded{}, false
+		return uploaded{}, &factory.Refusal{Code: "bad_file", Why: "empty file"}
 	}
 	typ, _, _ := mime.ParseMediaType(http.DetectContentType(head))
 	ext, ok := attachmentTypes[typ]
@@ -187,10 +201,9 @@ func readUpload(w http.ResponseWriter, r *http.Request, zip bool) (uploaded, boo
 		}
 	}
 	if !ok {
-		writeError(w, http.StatusUnsupportedMediaType, may)
-		return uploaded{}, false
+		return uploaded{}, &factory.Refusal{Code: "bad_type", Why: may}
 	}
-	return uploaded{clientName, typ, ext, io.MultiReader(bytes.NewReader(head), part)}, true
+	return uploaded{name, typ, ext, io.MultiReader(bytes.NewReader(head), file)}, nil
 }
 
 // attachmentReadStatus is 413 for a body over the cap, 408 for one that took too long, else 400.
