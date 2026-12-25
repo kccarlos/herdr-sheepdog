@@ -228,7 +228,9 @@ to the background.
   does not use the mouse (Claude Code's classic screen, a shell) is scrolled in
   the app: up to 1,000 lines from before the window opened, and what came since
   (5,000 lines in all). Turning the phone returns to the bottom and starts from
-  the last 1,000 lines again, and so does coming back to the app. **Long-press** selects
+  the last 1,000 lines again, and so does coming back to the app.
+  Page Up on a hardware keyboard and VoiceOver's three-finger scroll move
+  through the same lines. **Long-press** selects
   text to copy; ⋯ ▸ Copy screen copies what is on screen.
 - **The keys** under the terminal send esc, tab, the arrows and return straight
   to the agent. Control-C is at the top of **···** (More keys), under Interrupt,

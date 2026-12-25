@@ -102,7 +102,9 @@ address) and keeps its credit flowing, as hc's
   (dropped, as above), and arrow keys from the web page. They start
   empty at `term-opened` and get what came before from the first frame. After a
   resize a `control` client sends the same size again, and a full frame starts
-  on a cleared screen, so the history does not repeat.
+  on a cleared screen, so the history does not repeat. In the app, a drag that
+  began in the history stays there until the bottom, even when the program takes
+  the mouse meanwhile; closing the channel or showing the snapshot ends it.
 - **Close reasons.** The program exiting or being killed is `gone`; hc
   stopping, a lost shell or a broken connection is `herdr`.
 - **Phone shell.** The same shell target works. hc runs the user's login

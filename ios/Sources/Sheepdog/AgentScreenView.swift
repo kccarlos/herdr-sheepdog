@@ -857,6 +857,8 @@ final class AgentWindowController {
         snapshot = AgentScreenModel(paneID: paneID)
         surface.onSizeChange = { [weak self] cols, rows in self?.sizeChanged(cols: cols, rows: rows) }
         surface.onScroll = { [weak self] lines in self?.dragged(lines: lines) }
+        surface.onMove = { [weak self] in self?.readBack() }
+        surface.onPage = { [weak self] older in self?.paged(older: older) ?? false }
         surface.onTap = { [weak self] col, row in self?.tapped(col: col, row: row) }
         surface.onInput = { [weak self] bytes in self?.typed(bytes) }
         surface.onReply = { [weak self] bytes in self?.replied(bytes) }
@@ -1014,7 +1016,18 @@ final class AgentWindowController {
         if state.phase == .snapshot, !snapshot.text.isEmpty { drawSnapshot() }
     }
 
-    private func dragged(lines: Int) { run(mutate { $0.dragged(lines: lines, here: surface.scrollsItself) }) }
+    /// While earlier output shows, a drag moves it, whatever the program asked for meanwhile.
+    private var scrollsHere: Bool { surface.scrollsItself || surface.readsBack }
+
+    private func dragged(lines: Int) { run(mutate { $0.dragged(lines: lines, here: scrollsHere) }) }
+
+    /// VoiceOver scrolls the app's own history by a screen, less a line.
+    private func paged(older: Bool) -> Bool {
+        guard scrollsHere else { return false }
+        let before = surface.snapshotText(), lines = max(1, surface.rows - 1)
+        dragged(lines: older ? lines : -lines)
+        return surface.snapshotText() != before
+    }
 
     /// The surface knows whether earlier output is on screen.
     private func readBack() { _ = mutate { $0.reads(back: surface.readsBack); return [] } }
@@ -1084,6 +1097,8 @@ final class AgentWindowController {
             case .close:
                 if let channel { hub?.close(ch: channel) }
                 channel = nil
+                surface.scrollToBottom()
+                readBack()
             case .startSnapshot:
                 startSnapshot()
             case .stopSnapshot:
@@ -1140,6 +1155,10 @@ final class AgentWindowController {
     /// Streams the `screen` window over `/ws` when the daemon can, else
     /// polls `GET /api/agents/{pane}/screen`, and draws it in the surface.
     private func startSnapshot() {
+        // It is drawn on the screen below the history, which is over now.
+        surface.scrollToBottom()
+        if surface.keepsHistory { surface.feed(Array("\u{1b}[3J".utf8)) }
+        readBack()
         guard snapshotTask == nil, let model else { return }
         let paneID = self.paneID
         let computer = self.computer

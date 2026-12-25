@@ -130,7 +130,7 @@ public final class SwiftTermSurface: NSObject, TerminalSurface {
     private var dragRemainder: CGFloat = 0
     private var theme: TerminalTheme?
     private var contentChangePending = false
-    /// `scroll(lines:)` left the bottom.
+    /// Earlier output was on screen at the last `settle()`.
     private var away = false
 
     public var onSizeChange: ((_ cols: Int, _ rows: Int) -> Void)?
@@ -143,6 +143,10 @@ public final class SwiftTermSurface: NSObject, TerminalSurface {
     public var onFontSizeChange: ((CGFloat) -> Void)?
     public var onScroll: ((_ lines: Int) -> Void)?
     public var onTap: ((_ col: Int, _ row: Int) -> Void)?
+    /// The history moved, also by SwiftTerm itself (Page Up on a keyboard): look at `readsBack`.
+    public var onMove: (() -> Void)?
+    /// VoiceOver's three-finger scroll, one screen. False: there is nothing further that way.
+    public var onPage: ((_ older: Bool) -> Bool)?
     /// Called shortly after frames changed what is on screen (at most about
     /// three times a second), to refresh VoiceOver's copy of the text.
     public var onContentChange: (() -> Void)?
@@ -197,6 +201,7 @@ public final class SwiftTermSurface: NSObject, TerminalSurface {
         terminalView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         container.addSubview(terminalView)
         container.lines = { [weak self] in self?.accessibilityLines ?? [] }
+        container.page = { [weak self] older in self?.onPage?(older) ?? false }
         container.lineHeight = { [weak self] in self?.geometry.cellHeight ?? 14 }
         terminalView.allowMouseReporting = false
         terminalView.isScrollEnabled = false
@@ -239,18 +244,17 @@ public final class SwiftTermSurface: NSObject, TerminalSurface {
     }
 
     /// Earlier output is on screen, not the newest. New output leaves it there.
-    public var readsBack: Bool { away && terminalView.canScroll && terminalView.scrollPosition < 1 }
+    public var readsBack: Bool { terminalView.canScroll && terminalView.scrollPosition < 1 }
 
     /// Moves through the history: positive shows older lines.
     public func scroll(lines: Int) {
         if lines > 0 { terminalView.scrollUp(lines: lines) } else { terminalView.scrollDown(lines: -lines) }
-        away = true
         settle()
         scheduleContentChange()
     }
 
     public func scrollToBottom() {
-        guard away else { return }
+        guard away || readsBack else { return }
         away = false
         terminalView.scroll(toPosition: 1)
         scheduleContentChange()
@@ -265,7 +269,8 @@ public final class SwiftTermSurface: NSObject, TerminalSurface {
     /// At the bottom again by a drag, or because the program cleared the
     /// history: follow new output from here on.
     private func settle() {
-        if away, !readsBack { scrollToBottom() }
+        let back = readsBack
+        if away, !back { scrollToBottom() } else { away = back }
     }
 
     public func snapshotText() -> String {
@@ -437,6 +442,7 @@ public final class SwiftTermSurface: NSObject, TerminalSurface {
 final class TerminalContainerView: UIView, UIAccessibilityReadingContent {
     var lines: () -> [String] = { [] }
     var lineHeight: () -> CGFloat = { 14 }
+    var page: (_ older: Bool) -> Bool = { _ in false }
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -462,6 +468,17 @@ final class TerminalContainerView: UIView, UIAccessibilityReadingContent {
         let height = lineHeight()
         let rect = CGRect(x: 0, y: CGFloat(lineNumber) * height, width: bounds.width, height: height)
         return UIAccessibility.convertToScreenCoordinates(rect, in: self)
+    }
+
+    override func accessibilityScroll(_ direction: UIAccessibilityScrollDirection) -> Bool {
+        let moved: Bool
+        switch direction {
+        case .up, .previous: moved = page(true)
+        case .down, .next: moved = page(false)
+        default: moved = false
+        }
+        if moved { UIAccessibility.post(notification: .pageScrolled, argument: nil) }
+        return moved
     }
 
     func accessibilityPageContent() -> String? {
@@ -491,7 +508,10 @@ extension SwiftTermSurface: TerminalViewDelegate {
 
     public func setTerminalTitle(source: TerminalView, title: String) {}
     public func hostCurrentDirectoryUpdate(source: TerminalView, directory: String?) {}
-    public func scrolled(source: TerminalView, position: Double) {}
+    public func scrolled(source: TerminalView, position: Double) {
+        settle()
+        onMove?()
+    }
     public func requestOpenLink(source: TerminalView, link: String, params: [String: String]) {}
     public func bell(source: TerminalView) {}
     public func clipboardCopy(source: TerminalView, content: Data) {

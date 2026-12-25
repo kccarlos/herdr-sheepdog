@@ -100,6 +100,7 @@ final class TerminalHistoryTests: XCTestCase {
         for height in [300.0, 600, 400, 600] {
             rig.layout(height: height)
             rig.frame(Self.clear + Self.paint(120, rows: rig.window.surface.rows, history: false), full: true)
+            XCTAssertFalse(rig.window.state.showsLatest, "at \(height)")
             XCTAssertEqual(rig.everything(), all, "at \(height)")
         }
     }
@@ -131,6 +132,98 @@ final class TerminalHistoryTests: XCTestCase {
         rig.window.surface.onScroll?(1)
         XCTAssertEqual(rig.scrolls, [], "the mouse was the earlier program's")
         XCTAssertEqual(rig.everything().first, "line 500")
+    }
+
+    /// Back from the background, `/term` does not answer: the snapshot is drawn
+    /// where the window looks, and nothing scrolls away from it.
+    func testTheSnapshotIsNotHiddenBehindEarlierOutput() async throws {
+        let rig = try Rig(backend: "hc")
+        defer { rig.stop() }
+        rig.frame(Self.lines(1 ... 200), full: true)
+        await pumpPastQueuedWork()
+        rig.window.surface.onScroll?(100)
+        rig.window.enteredBackground()
+        XCTAssertTrue(rig.text.hasSuffix("line 200"), "the app closed the channel")
+        rig.window.becameActive()
+        rig.transport.onEvent?(.closed(nil))
+        XCTAssertEqual(rig.window.state.phase, .snapshot)
+        rig.pageUp()
+        XCTAssertTrue(rig.text.hasSuffix("line 200"))
+        XCTAssertFalse(rig.window.state.readsBack)
+    }
+
+    /// Page Up on a hardware keyboard: SwiftTerm scrolls by itself.
+    func testPageUpIsScrollingBackToo() async throws {
+        let rig = try Rig(backend: "hc")
+        defer { rig.stop() }
+        rig.frame(Self.lines(1 ... 200), full: true)
+        await pumpPastQueuedWork()
+        rig.pageUp()
+        XCTAssertTrue(rig.window.state.showsLatest)
+        let earlier = rig.text
+        XCTAssertFalse(earlier.hasSuffix("line 200"))
+        rig.frame("\r\nline 201")
+        XCTAssertEqual(rig.text, earlier)
+        rig.window.sendRaw([0x1b])
+        XCTAssertTrue(rig.text.hasSuffix("line 201"))
+        XCTAssertFalse(rig.window.state.showsLatest)
+    }
+
+    /// The program takes the mouse while earlier output shows: the drag still
+    /// moves what is on screen, and reaches the program from the bottom on.
+    func testADragLeavesTheHistoryBeforeItReachesTheProgram() async throws {
+        let rig = try Rig(backend: "hc")
+        defer { rig.stop() }
+        rig.frame(Self.lines(1 ... 200), full: true)
+        await pumpPastQueuedWork()
+        rig.window.surface.onScroll?(100)
+        rig.frame(Self.mouse)
+        rig.window.surface.onScroll?(-100)
+        XCTAssertTrue(rig.text.hasSuffix("line 200"))
+        XCTAssertEqual(rig.scrolls, [])
+        XCTAssertFalse(rig.window.state.showsLatest)
+        rig.window.surface.onScroll?(3)
+        XCTAssertEqual(rig.scrolls, [.scroll(ch: rig.ch, .up, lines: 3)])
+    }
+
+    /// The line under the finger is not on the program's screen.
+    func testATapWhileReadingBackIsNotAClick() async throws {
+        let rig = try Rig(backend: "hc")
+        defer { rig.stop() }
+        rig.frame(Self.lines(1 ... 200), full: true)
+        await pumpPastQueuedWork()
+        rig.window.surface.onScroll?(100)
+        rig.window.surface.onTap?(2, 3)
+        XCTAssertEqual(rig.sent(.mouse), [])
+        rig.window.latest()
+        rig.window.surface.onTap?(2, 3)
+        XCTAssertFalse(rig.sent(.mouse).isEmpty)
+    }
+
+    /// VoiceOver's three-finger scroll reaches the history and says where it
+    /// ends; herdr-tui's is on the computer, as before.
+    func testVoiceOverScrollsThroughTheHistory() async throws {
+        let rig = try Rig(backend: "hc")
+        defer { rig.stop() }
+        rig.frame(Self.lines(1 ... 100), full: true)
+        await pumpPastQueuedWork()
+        let view = rig.window.surface.view
+        XCTAssertFalse(view.accessibilityScroll(.down), "already at the bottom")
+        XCTAssertTrue(view.accessibilityScroll(.up))
+        XCTAssertTrue(rig.window.state.showsLatest)
+        var pages = 1
+        while pages < 20, view.accessibilityScroll(.up) { pages += 1 }
+        XCTAssertTrue(rig.text.hasPrefix("line 1\n"))
+        XCTAssertLessThan(pages, 20, "it ends at the oldest line")
+        while pages > 0, view.accessibilityScroll(.next) { pages -= 1 }
+        XCTAssertTrue(rig.text.hasSuffix("line 100"))
+        XCTAssertFalse(rig.window.state.showsLatest)
+
+        let tui = try Rig(backend: "herdr")
+        defer { tui.stop() }
+        tui.frame(Self.lines(1 ... 100), full: true)
+        XCTAssertFalse(tui.window.surface.view.accessibilityScroll(.up))
+        XCTAssertEqual(tui.scrolls, [])
     }
 
     /// The view's own coordinates begin at the oldest line; a tap means the screen.
@@ -235,9 +328,13 @@ private final class Rig {
     }
 
     var text: String { window.surface.snapshotText() }
-    var scrolls: [TermMessage] {
-        transport.texts.compactMap { try? TermMessage.decode(Data($0.utf8)) }.filter { $0.type == .scroll }
+    var scrolls: [TermMessage] { sent(.scroll) }
+    func sent(_ type: TermMessage.Kind) -> [TermMessage] {
+        transport.texts.compactMap { try? TermMessage.decode(Data($0.utf8)) }.filter { $0.type == type }
     }
+
+    /// What SwiftTerm does for the key.
+    func pageUp() { (window.surface.view.subviews.first as? GatedTerminalView)?.pageUp() }
 
     /// Every line, oldest first, read by scrolling through them.
     func everything() -> [String] {
