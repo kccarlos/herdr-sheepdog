@@ -278,8 +278,11 @@ func checkStartCLI(ctx context.Context, o DoctorOptions, cli string, ok func(Com
 	return resOK(name, cli+" is signed in")
 }
 
+// PushCheck names the start check of the owner's right to push.
+const PushCheck = "gh push access"
+
 func checkStartGH(ctx context.Context, o DoctorOptions, r *startRepo) onboard.Result {
-	const name, fix = "gh push access", "run: gh auth login (an account with push access to the repo)"
+	const name, fix = PushCheck, "run: gh auth login (an account with push access to the repo)"
 	if r.slug == "" {
 		return resSkip(name, "no GitHub remote to check access to")
 	}

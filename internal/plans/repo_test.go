@@ -20,6 +20,7 @@ const helloWorld = "octocat/hello-world"
 // github is a server of its own with helloWorld, and Repos that clone from it.
 type github struct {
 	*Repos
+	srv    *httptest.Server
 	asked  atomic.Int32
 	before atomic.Value // func(http.ResponseWriter, *http.Request) bool
 }
@@ -59,6 +60,7 @@ func newGithub(t *testing.T) *github {
 		}
 	}))
 	t.Cleanup(srv.Close)
+	g.srv = srv
 	cert := filepath.Join(t.TempDir(), "cert.pem")
 	write(t, cert, string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: srv.Certificate().Raw})), 0o600)
 
@@ -74,6 +76,7 @@ func newGithub(t *testing.T) *github {
 
 	g.Repos = NewRepos([]string{t.TempDir()})
 	g.from, g.env, g.limit = srv.URL+"/", []string{"GIT_SSL_CAINFO=" + cert}, time.Minute
+	g.free = func(string) uint64 { return diskFloor }
 	return g
 }
 
@@ -250,9 +253,11 @@ func TestFolderInOtherLetters(t *testing.T) {
 // Another address, a time limit, a stopped daemon or something put in the way: nothing is left,
 // what was there stays, and git's helpers end too.
 func TestCloneThatFails(t *testing.T) {
-	stop := func(t *testing.T, g *github, ctx context.Context, want string) {
+	// stop calls end once git's helper waits for an answer, however late git starts.
+	stop := func(t *testing.T, g *github, ctx context.Context, end func(), want string) {
 		ended := make(chan struct{}, 9)
 		g.on(func(_ http.ResponseWriter, r *http.Request) bool {
+			end()
 			<-r.Context().Done() // the helper that asks went away
 			ended <- struct{}{}
 			return true
@@ -290,14 +295,50 @@ func TestCloneThatFails(t *testing.T) {
 			return ""
 		},
 		"time limit": func(t *testing.T, g *github) string {
-			g.limit = time.Second
-			stop(t, g, t.Context(), "took longer")
+			g.on(func(_ http.ResponseWriter, r *http.Request) bool {
+				<-r.Context().Done()
+				return true
+			})
+			g.limit = 50 * time.Millisecond // git may not even have asked by then
+			if err := g.Get(t.Context(), g.plan(t, helloWorld)); code(err) != RefuseRepo || !strings.Contains(err.Error(), "took longer") {
+				t.Errorf("clone = %v", err)
+			}
 			return ""
 		},
 		"daemon stops": func(t *testing.T, g *github) string {
 			ctx, cancel := context.WithCancel(t.Context())
-			time.AfterFunc(time.Second, cancel)
-			stop(t, g, ctx, "could not be read")
+			stop(t, g, ctx, cancel, "could not be read")
+			return ""
+		},
+		"disk fills up": func(t *testing.T, g *github) string {
+			var full atomic.Bool
+			g.free = func(string) uint64 {
+				if full.Load() {
+					return diskFloor - 1
+				}
+				return diskFloor
+			}
+			stop(t, g, t.Context(), func() { full.Store(true) }, "GB is free")
+			return ""
+		},
+		"disk is full": func(t *testing.T, g *github) string {
+			g.free = func(string) uint64 { return diskFloor - 1 }
+			if err := g.Get(t.Context(), g.plan(t, helloWorld)); code(err) != RefuseRepo || !strings.Contains(err.Error(), "GB is free") || g.asked.Load() != 0 {
+				t.Errorf("clone = %v, %d requests", err, g.asked.Load())
+			}
+			return ""
+		},
+		"no connection": func(t *testing.T, g *github) string {
+			g.srv.Close()
+			if err := g.Get(t.Context(), g.plan(t, helloWorld)); code(err) != RefuseRepo || !strings.Contains(err.Error(), "cannot reach") {
+				t.Errorf("clone = %v", err)
+			}
+			return ""
+		},
+		"not there": func(t *testing.T, g *github) string {
+			if err := g.Get(t.Context(), g.plan(t, "octocat/gone")); code(err) != RefuseRepo || !strings.Contains(err.Error(), "could not be read") {
+				t.Errorf("clone = %v", err)
+			}
 			return ""
 		},
 		"a link in the way": func(t *testing.T, g *github) string {
@@ -336,6 +377,19 @@ func TestCloneThatFails(t *testing.T) {
 				t.Errorf("the project folder holds %q, want %q", g.left(t), want)
 			}
 		})
+	}
+}
+
+// Without a git that runs nobody can say whose clone a folder is, or fetch one. macOS has one that only fails.
+func TestCloneWithoutGit(t *testing.T) {
+	g := newGithub(t)
+	bin := t.TempDir()
+	write(t, filepath.Join(bin, "git"), "#!/bin/sh\nexit 1\n", 0o755)
+	for _, path := range []string{t.TempDir(), bin} {
+		t.Setenv("PATH", path)
+		if err := g.Get(t.Context(), g.plan(t, helloWorld)); code(err) != RefuseRepo || !strings.Contains(err.Error(), "git does not work") {
+			t.Errorf("clone = %v", err)
+		}
 	}
 }
 

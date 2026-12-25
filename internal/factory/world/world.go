@@ -224,16 +224,68 @@ func defaultClaudeConfig() string {
 	return ""
 }
 
-func preAcceptClaudeTrust(configPath, cwd string) error {
-	path := cmp.Or(strings.TrimSpace(configPath), defaultClaudeConfig())
-	if path == "" {
-		return nil
-	}
-	if testing.Testing() {
+// claudeConfig is Claude's own record, given or found; under go test only one in the temp dir.
+func claudeConfig(given string) (string, error) {
+	path := cmp.Or(strings.TrimSpace(given), defaultClaudeConfig())
+	if path != "" && testing.Testing() {
 		absCfg, err := filepath.Abs(path)
 		if rel, rerr := filepath.Rel(os.TempDir(), absCfg); err != nil || rerr != nil || strings.HasPrefix(rel, "..") {
-			return fmt.Errorf("world: %s is outside the temp dir under go test", path)
+			return "", fmt.Errorf("world: %s is outside the temp dir under go test", path)
 		}
+	}
+	return path, nil
+}
+
+// ClaudeTrusted lists folder and the folders above it that Claude's record calls trusted, nearest
+// first: Claude asks about none of what is below them. It only reads, and what it cannot read is not
+// trusted. folder need not be there yet.
+func ClaudeTrusted(configPath, folder string) []string {
+	path, err := claudeConfig(configPath)
+	if path == "" || err != nil {
+		return nil
+	}
+	var record struct {
+		Projects map[string]map[string]any `json:"projects"`
+	}
+	if data, err := os.ReadFile(path); err != nil || json.Unmarshal(data, &record) != nil {
+		return nil
+	}
+	at, err := filepath.EvalSymlinks(folder)
+	if err != nil {
+		above, err := filepath.EvalSymlinks(filepath.Dir(folder))
+		if err != nil {
+			return nil
+		}
+		at = filepath.Join(above, filepath.Base(folder))
+	}
+	var out []string
+	for ; ; at = filepath.Dir(at) {
+		for known, entry := range record.Projects {
+			if entry["hasTrustDialogAccepted"] == true && strings.EqualFold(known, at) && SameFolder(known, at) {
+				out = append(out, at)
+				break
+			}
+		}
+		if at == filepath.Dir(at) {
+			return out
+		}
+	}
+}
+
+// SameFolder also knows a folder by another path, such as one in other letters.
+func SameFolder(a, b string) bool {
+	if a == b {
+		return true
+	}
+	fa, errA := os.Stat(a)
+	fb, errB := os.Stat(b)
+	return errA == nil && errB == nil && os.SameFile(fa, fb)
+}
+
+func preAcceptClaudeTrust(configPath, cwd string) error {
+	path, err := claudeConfig(configPath)
+	if path == "" || err != nil {
+		return err
 	}
 	absCwd, err := absolutePath(cwd)
 	if err != nil {

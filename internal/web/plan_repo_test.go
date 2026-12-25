@@ -37,16 +37,25 @@ func (f *fakeRepos) Get(ctx context.Context, _ plans.Plan) error {
 // checkedFactory passes every check and starts plans, or answers err.
 type checkedFactory struct {
 	*factory.Engine
-	checks int
-	err    error
+	checks  int
+	results []onboard.Result
+	silent  bool
+	trust   error
+	err     error
 }
 
 func (f *checkedFactory) PlanBlocked(string) error { return nil }
 func (f *checkedFactory) CheckStart(string, map[string]string) ([]onboard.Result, error) {
 	f.checks++
-	return nil, nil
+	return f.results, nil
 }
-func (f *checkedFactory) StartPlan(string, string, string) (string, error) { return "p1", f.err }
+func (f *checkedFactory) ClaudeTrust(string) (bool, error) { return f.silent, f.trust }
+func (f *checkedFactory) StartPlan(_, _, _ string, repo bool) (string, error) {
+	if !repo {
+		return "", errors.New("started without the rule for repositories")
+	}
+	return "p1", errors.Join(f.trust, f.err)
+}
 
 // A plan that names a repository: no clone before a paired device presses Start in an app that
 // shows it, a failed clone starts nothing, and the name is in no event.
@@ -58,7 +67,10 @@ func TestPlanWithARepository(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	repos, agents, eng := &fakeRepos{}, &fakeAgents{}, &checkedFactory{Engine: factory.New(factory.Paths{DataDir: t.TempDir()}, nil)}
+	repos, agents, eng := &fakeRepos{}, &fakeAgents{}, &checkedFactory{
+		Engine: factory.New(factory.Paths{DataDir: t.TempDir()}, nil),
+		trust:  &factory.Refusal{Code: plans.RefuseRepo, Why: "Look first."}, // which stops no single agent: Claude asks
+	}
 	f.srv.deps.Plans, f.srv.deps.Repos, f.srv.deps.Supervisor, f.srv.deps.Factory = store, repos, agents, eng
 	_, ticket := f.enrollAndSignInApp("Test Phone", DeviceIOS)
 	propose := func(title string) plans.Plan {
@@ -104,8 +116,28 @@ func TestPlanWithARepository(t *testing.T) {
 	}
 
 	two, asFactory := propose("two"), plans.Choice{As: plans.AsFactory, Repo: repo}
-	repos.there = true
+	repos.there, eng.trust = true, nil
 	post(two, "check", ticket, plans.Choice{}, 200, "The checks pass")
+	// Nobody has looked at it yet: no check runs in it, and Start leaves the plan waiting with the reason.
+	eng.checks, eng.trust = 0, &factory.Refusal{Code: plans.RefuseRepo, Why: "Look at " + folder + " first."}
+	post(two, "check", ticket, plans.Choice{}, 200, "Look at "+folder)
+	post(two, "start", ticket, asFactory, 409, "Look at "+folder)
+	if q, _ := store.Get(two.ID); q.State != plans.Waiting || eng.checks != 0 {
+		t.Errorf("not trusted: the plan is %s, %d checks", q.State, eng.checks)
+	}
+	eng.trust = nil
+	eng.results = []onboard.Result{{Name: factory.PushCheck, Status: onboard.Warn, Detail: "gh timed out"}}
+	post(two, "check", ticket, plans.Choice{}, 200, "you may push to it: gh timed out")
+	eng.results = nil
+	const silent = "Claude will not ask"
+	if w := f.doLoopback(http.MethodPost, "/api/plans/"+two.ID+"/check", nil, ticket); strings.Contains(w.Body.String(), silent) {
+		t.Errorf("Claude asks, but the card = %s", w.Body)
+	}
+	eng.silent = true
+	post(two, "check", ticket, plans.Choice{}, 200, silent)
+	repos.there = false
+	post(two, "check", ticket, plans.Choice{}, 200, silent)
+	repos.there = true
 	eng.err = &factory.Refusal{Code: "project_running", Why: canary + " already has a project."}
 	post(two, "start", ticket, asFactory, 409, "already has a project")
 	eng.err = errors.New("reading " + folder)

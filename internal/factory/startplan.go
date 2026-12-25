@@ -3,10 +3,13 @@ package factory
 import (
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/factory/flow"
+	"github.com/kccarlos/herdr-sheepdog/internal/factory/world"
+	"github.com/kccarlos/herdr-sheepdog/internal/onboard"
 )
 
 // ReadJSON and WriteJSON are the store's file calls for internal/plans.
@@ -54,8 +57,17 @@ var errPlanStarted = errors.New("this plan already started")
 // Unlike StartSet it never replaces a goal: under e.mu it refuses unless the folder
 // has no project or a finished one. The same plan again, after a crash hid the
 // first answer, changes nothing, and is a start only while the project runs.
-func (e *Engine) StartPlan(plan, folder, goal string) (string, error) {
-	project := ""
+//
+// repo: an assistant named the repository, so the owner may never have seen it. The factory's
+// agents work without asking and it answers Claude's trust question for them, so here the owner
+// must have answered that question, and a push check that could not be made refuses.
+func (e *Engine) StartPlan(plan, folder, goal string, repo bool) (string, error) {
+	if repo {
+		if _, err := e.ClaudeTrust(folder); err != nil {
+			return "", err
+		}
+	}
+	project, warnings := "", []onboard.Result{}
 	err := e.startSet(folder, goal, plan, nil, func(id string, s flow.State) error {
 		project = id
 		if p := s.Project; p.Plan == plan {
@@ -64,12 +76,64 @@ func (e *Engine) StartPlan(plan, folder, goal string) (string, error) {
 			}
 			return &Refusal{Code: flow.RefuseClosed, Why: "This plan started before in " + ProjectName(p.ID, p.Folder) + " and does not run now. Look at the project in Sheepdog."}
 		}
-		return planRefusal(s.Project)
-	}, nil)
+		if err := planRefusal(s.Project); err != nil || !repo {
+			return err
+		}
+		return PushUnknown(warnings)
+	}, &warnings)
 	if err != nil && !errors.Is(err, errPlanStarted) {
 		return "", err
 	}
 	return project, nil
+}
+
+// RefuseRepo is the code when the repository that a plan names is not ready for a start.
+const RefuseRepo = "repo_not_ready"
+
+// PushUnknown refuses when gh could not say whether the owner may push.
+func PushUnknown(checks []onboard.Result) error {
+	for _, r := range checks {
+		if r.Name == PushCheck && r.Status == onboard.Warn {
+			return &Refusal{Code: RefuseRepo, Why: "The factory does not start in this repository before GitHub says that you may push to it: " + r.Detail + ".", Fix: r.Fix}
+		}
+	}
+	return nil
+}
+
+// ownerTrust is the nearest folder, folder itself or one above it, that Claude's record calls
+// trusted and that the owner answered for: the factory writes that record too, for each folder it
+// runs Claude in. A project whose state cannot be read, or is older than this rule, counts as its.
+func (e *Engine) ownerTrust(folder string) string {
+	entries, err := e.readProjectDirs()
+	if err != nil && !os.IsNotExist(err) {
+		return ""
+	}
+	for _, at := range world.ClaudeTrusted(e.Paths.ClaudeConfig, folder) {
+		mine := false
+		for _, ent := range entries {
+			s, err := LoadState(e.Paths.State(ent.Name()))
+			mine = mine || ent.IsDir() && (err != nil && !os.IsNotExist(err) || err == nil && !s.Project.OwnerTrust && world.SameFolder(s.Project.Folder, at))
+		}
+		if !mine {
+			return at
+		}
+	}
+	return ""
+}
+
+// ClaudeTrust says whether Claude would start in folder without its trust question although the
+// owner never answered it for what is there, and, as an error for the card, whether the owner still
+// has to look at folder before the factory works there. It only reads.
+func (e *Engine) ClaudeTrust(folder string) (silent bool, err error) {
+	at, listed := e.ownerTrust(folder), len(world.ClaudeTrusted(e.Paths.ClaudeConfig, folder)) > 0
+	switch _, gone := os.Stat(folder); {
+	case at != "":
+		real, _ := filepath.EvalSymlinks(folder)
+		return gone != nil || !world.SameFolder(at, real), nil
+	case listed:
+		return true, &Refusal{Code: RefuseRepo, Why: "The repository is in " + folder + ". Claude's record calls that folder trusted, but the factory wrote that, not you. Factory agents work there without asking, so look at it first, then start a project in it yourself on the Factory page. Or pick One agent."}
+	}
+	return false, &Refusal{Code: RefuseRepo, Why: "The repository is in " + folder + ". Factory agents work there without asking, so look at it first: open Claude in that folder, answer its trust question, then press Start again. Or pick One agent. Without Claude, look at it, then start a project in it yourself on the Factory page."}
 }
 
 func planRefusal(p flow.Project) error {

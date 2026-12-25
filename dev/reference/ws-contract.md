@@ -2221,7 +2221,9 @@ that expires, or that is sent again while it waits, sends none.
   `file_changed` that the added file named in `error` is gone from the computer or was changed there,
   `already_closed` that the plan is no longer waiting. `repo` is the plan's own, sent back by a client
   that shows it: without it `repo_not_shown`. The clone comes first and may take 5 minutes, so wait 7 for
-  the answer. `repo_not_ready` means that it failed or that something else is in its folder; `error` is a sentence to show. `start_unclear` means the
+  the answer. `repo_not_ready` means that it failed,
+  that something else is in its folder, or, for the factory, that the person has not trusted the folder in Claude yet
+  or that `gh` could not say whether they may push; `error` is a sentence to show, and the next start clones nothing again. `start_unclear` means the
   daemon stopped during an earlier start: ask the person to look, then send
   `"again": true`. A failed start leaves the plan as it was.
 - `POST /api/plans/{id}/decline` ends it. Only a paired device may, as for start.

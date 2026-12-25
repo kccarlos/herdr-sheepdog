@@ -27,7 +27,7 @@ func TestStartPlanNeverReplacesAProject(t *testing.T) {
 	root := h.state().Project.Folder
 	for _, state := range []string{"running", "stopped"} {
 		h.edit(func(s *flow.State) { s.Project.Started = state == "running" })
-		_, err := h.eng.StartPlan("pln-1", h.repo, "a plan")
+		_, err := h.eng.StartPlan("pln-1", h.repo, "a plan", false)
 		if early := h.eng.PlanBlocked(filepath.Join(root, "cmd", "app")); refusalCode(err) != "project_running" || refusalCode(early) != "project_running" || h.eng.PlanBlocked(root+"-2") != nil || h.state().Project.Goal != "Goal 1" {
 			t.Fatalf("%s: StartPlan = %v, PlanBlocked = %v, goal %q", state, err, early, h.state().Project.Goal)
 		}
@@ -46,7 +46,7 @@ func TestStartPlanNeverReplacesAProject(t *testing.T) {
 	gen := h.state().Project.GoalGen
 	again := ""
 	for range 2 { // the second is a press after a crash
-		id, err := h.eng.StartPlan("pln-1", h.repo, "a plan"+again)
+		id, err := h.eng.StartPlan("pln-1", h.repo, "a plan"+again, false)
 		again = ", in the frame of a later release"
 		if p := h.state().Project; err != nil || id != h.id || p.Goal != "a plan" || !p.Started || p.GoalGen != gen+1 {
 			t.Fatalf("StartPlan = %q %v, project %+v", id, err, p)
@@ -57,7 +57,7 @@ func TestStartPlanNeverReplacesAProject(t *testing.T) {
 	}
 	for _, finished := range []bool{false, true} {
 		h.edit(func(s *flow.State) { s.Project.Started, s.Project.Finished = finished, finished })
-		if id, err := h.eng.StartPlan("pln-1", h.repo, "a plan"); id != "" || refusalCode(err) != flow.RefuseClosed {
+		if id, err := h.eng.StartPlan("pln-1", h.repo, "a plan", false); id != "" || refusalCode(err) != flow.RefuseClosed {
 			t.Fatalf("the same plan, not running (finished %v) = %q, %v", finished, id, err)
 		}
 	}
@@ -87,7 +87,7 @@ func TestStartPlanNeedsItsChecks(t *testing.T) {
 		return []onboard.Result{{Name: "github", Status: onboard.Fail}}
 	}
 	var failed *StartChecksError
-	if _, err := eng.StartPlan("pln-1", initGitRepo(t), "a plan"); !errors.As(err, &failed) || len(eng.projectDirs()) != 0 {
+	if _, err := eng.StartPlan("pln-1", initGitRepo(t), "a plan", false); !errors.As(err, &failed) || len(eng.projectDirs()) != 0 {
 		t.Fatalf("StartPlan with a failed check = %v, %d projects", err, len(eng.projectDirs()))
 	}
 }
@@ -101,7 +101,7 @@ func TestStartsAtOnceMakeOneProject(t *testing.T) {
 		eng := newGitTestEngine(t, paths, nil)
 		start := func(goal string) error {
 			if plan {
-				_, err := eng.StartPlan("pln-"+goal, repo, goal)
+				_, err := eng.StartPlan("pln-"+goal, repo, goal, false)
 				return err
 			}
 			return eng.Start(repo, goal, 0)
@@ -143,11 +143,11 @@ func TestStartPlanRaceKeepsTheFirst(t *testing.T) {
 	eng.StartCheck = func(context.Context, DoctorOptions) []onboard.Result {
 		if !nested { // B's checks run; A starts and commits meanwhile
 			nested = true
-			_, errA = eng.StartPlan("pln-a", repo, "plan A")
+			_, errA = eng.StartPlan("pln-a", repo, "plan A", false)
 		}
 		return nil
 	}
-	_, errB := eng.StartPlan("pln-b", repo, "plan B")
+	_, errB := eng.StartPlan("pln-b", repo, "plan B", false)
 	st, err := LoadState(paths.State(eng.projectDirs()[0].Name()))
 	if errA != nil || refusalCode(errB) != "project_running" || err != nil || st.Project.Goal != "plan A" {
 		t.Fatalf("A = %v, B = %v, goal %q (%v); want A started and B refused", errA, errB, st.Project.Goal, err)
@@ -175,7 +175,7 @@ func TestPlanGoalForPeople(t *testing.T) {
 	}
 	plan("")
 	goal := PlanGoal("pln-1", title, "Add a search box.")
-	if _, err := h.eng.StartPlan("pln-1", h.repo, goal); err != nil {
+	if _, err := h.eng.StartPlan("pln-1", h.repo, goal, false); err != nil {
 		t.Fatal(err)
 	}
 	lines, err := h.eng.LogLines(h.id, 1, "", false)
@@ -208,7 +208,7 @@ func TestPlanProgress(t *testing.T) {
 	h.edit(func(s *flow.State) {
 		s.Project.Finished, s.Tasks = true, []flow.Task{{ID: "T-0", Title: "Older", Closed: &flow.Closed{Why: "secret"}}}
 	})
-	_, startErr := h.eng.StartPlan("pln-1", h.repo, "Goal 2")
+	_, startErr := h.eng.StartPlan("pln-1", h.repo, "Goal 2", false)
 	h.edit(func(s *flow.State) {
 		s.Project.RepoURL = "https://github.com/a/b"
 		s.Tasks = append(s.Tasks, []flow.Task{{ID: "T-1", Title: "One", Brief: "secret", Attempts: []flow.Attempt{{PR: 7}, {PR: 9}, {}}}, {ID: "T-2", Title: "Two", Closed: &flow.Closed{Why: "secret"}}}...)
@@ -233,7 +233,7 @@ func TestPlanLinkSurvivesADowngrade(t *testing.T) {
 	h := newProjectHarness(t, "Goal 1")
 	h.edit(func(s *flow.State) { s.Project.Finished = true })
 	goal := PlanGoal("pln-1", "Title", "body") + "\nFrom Sheepdog: files\n- /data/plan-files/pln-1/1-a.zip\n" // as plans.Plan.Goal ends when there are files
-	if _, err := h.eng.StartPlan("pln-1", h.repo, goal); err != nil || GoalLine(goal) != "Title" {
+	if _, err := h.eng.StartPlan("pln-1", h.repo, goal, false); err != nil || GoalLine(goal) != "Title" {
 		t.Fatal(err, GoalLine(goal))
 	}
 	for _, gen := range []uint64{0, 1} { // 0: a release without goal_gen
@@ -245,5 +245,115 @@ func TestPlanLinkSurvivesADowngrade(t *testing.T) {
 		if err != nil || state != "running" || len(tasks) != 0 {
 			t.Errorf("goal generation %d: %s, %+v, %v", gen, state, tasks, err)
 		}
+	}
+}
+
+// claudeTrusts writes a record of Claude's that trusts folders, as after the owner's own answers.
+func claudeTrusts(t *testing.T, p Paths, folders ...string) {
+	t.Helper()
+	projects := map[string]any{}
+	for _, f := range folders {
+		projects[f] = map[string]any{"hasTrustDialogAccepted": true}
+	}
+	b, err := json.Marshal(map[string]any{"projects": projects})
+	if err != nil || os.WriteFile(p.ClaudeConfig, b, 0o600) != nil {
+		t.Fatal(err)
+	}
+}
+
+// A repository that an assistant named: nothing of the factory runs or writes there before the owner
+// answered Claude's trust question for it, also after a restart; for other starts nothing changes.
+func TestPlanWithARepositoryNeedsTheOwnersTrust(t *testing.T) {
+	t.Parallel()
+	repo, paths := initGitRepo(t), testPaths(t)
+	repo, err := filepath.EvalSymlinks(repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checks := 0
+	engine := func() *Engine {
+		eng := newGitTestEngine(t, paths, nil)
+		eng.StartCheck = func(context.Context, DoctorOptions) []onboard.Result { checks++; return nil }
+		return eng
+	}
+	refused := func(why string) {
+		t.Helper()
+		for range 2 { // the second after a restart
+			eng := engine()
+			_, err := eng.StartPlan("pln-1", repo, "a plan", true)
+			if refusalCode(err) != RefuseRepo || !strings.Contains(err.Error(), "answer its trust question") || !strings.Contains(err.Error(), "pick One agent") || checks != 0 || len(eng.projectDirs()) != 0 {
+				t.Fatalf("%s: StartPlan = %v, %d checks, %d projects", why, err, checks, len(eng.projectDirs()))
+			}
+		}
+	}
+	refused("no record")
+	if _, err := os.Stat(paths.ClaudeConfig); !os.IsNotExist(err) {
+		t.Fatalf("the refusal wrote Claude's record: %v", err)
+	}
+	claudeTrusts(t, paths, repo+"-2", filepath.Join(repo, "sub"))
+	refused("a folder beside it and one in it")
+	if err := os.WriteFile(paths.ClaudeConfig, []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	refused("a broken record")
+	for name, trusted := range map[string]string{"itself": repo, "above": filepath.Dir(repo)} {
+		claudeTrusts(t, paths, trusted)
+		if silent, err := engine().ClaudeTrust(repo); err != nil || silent != (name == "above") {
+			t.Errorf("%s: silent %v, %v", name, silent, err)
+		}
+		if silent, _ := engine().ClaudeTrust(filepath.Join(repo, "new")); !silent {
+			t.Errorf("%s: a folder below it that is not there yet: Claude will not ask, but the card is not told", name)
+		}
+	}
+	eng := engine()
+	eng.StartCheck = func(context.Context, DoctorOptions) []onboard.Result {
+		return []onboard.Result{resWarn(PushCheck, "gh timed out", "run: gh")}
+	}
+	if _, err := eng.StartPlan("pln-1", repo, "a plan", true); refusalCode(err) != RefuseRepo || !strings.Contains(err.Error(), "gh timed out") || len(eng.projectDirs()) != 0 {
+		t.Fatalf("the push check could not run: %v, %d projects", err, len(eng.projectDirs()))
+	}
+	if _, err := engine().StartPlan("pln-1", repo, "a plan", true); err != nil {
+		t.Fatalf("trusted: %v", err)
+	}
+	// The next plan for the same repository, when that project is finished.
+	h := &projectHarness{t: t, paths: paths, id: engine().projectDirs()[0].Name()}
+	h.edit(func(s *flow.State) { s.Project.Finished = true })
+	claudeTrusts(t, paths, repo)
+	if _, err := engine().StartPlan("pln-2", repo, "another", true); err != nil {
+		t.Fatalf("trusted by the owner before the factory came: %v", err)
+	}
+}
+
+// The factory writes Claude's record itself for a project the owner started. That is not the owner's
+// answer: not for the folder, not for one below it, and not after a restart.
+func TestTheFactorysOwnTrustDoesNotCount(t *testing.T) {
+	h := newProjectHarness(t, "Goal 1")
+	h.pass() // starts the coordinator
+	root := h.state().Project.Folder
+	if b, err := os.ReadFile(h.paths.ClaudeConfig); err != nil || !strings.Contains(string(b), "hasTrustDialogAccepted") {
+		t.Fatalf("the factory wrote no trust (%v): this test proves nothing: %s", err, b)
+	}
+	h.edit(func(s *flow.State) { s.Project.Finished = true })
+	h.eng = newTestEngine(t, h.paths, h.client)
+	silent, below := h.eng.ClaudeTrust(filepath.Join(root, "below"))
+	if _, err := h.eng.StartPlan("pln-1", h.repo, "a plan", true); refusalCode(err) != RefuseRepo || !strings.Contains(err.Error(), "the factory wrote that") || !silent || below == nil {
+		t.Fatalf("StartPlan = %v; below it: silent %v, %v", err, silent, below)
+	}
+	if _, err := h.eng.StartPlan("pln-1", h.repo, "a plan", false); err != nil {
+		t.Fatalf("a plan for a folder of the owner's = %v", err)
+	}
+}
+
+// Codex gets its trust with each run, so with Codex alone the owner's answer to Claude counts too.
+func TestPlanWithARepositoryAndOnlyCodex(t *testing.T) {
+	h := newProjectHarness(t, "Goal 1")
+	h.edit(func(s *flow.State) {
+		s.Project.Finished, s.Settings.Models = true, map[string][]flow.Candidate{}
+		for _, role := range []string{flow.RoleCoordinator, flow.RoleWorker, flow.RoleReviewer} {
+			s.Settings.Models[role] = []flow.Candidate{{CLI: world.CodexCLI, Model: "gpt", Effort: "high"}}
+		}
+	})
+	if _, err := h.eng.StartPlan("pln-1", h.repo, "a plan", true); refusalCode(err) != RefuseRepo || !strings.Contains(err.Error(), "Without Claude, look at it") {
+		t.Fatalf("StartPlan = %v", err)
 	}
 }

@@ -220,9 +220,11 @@ Added on 2026-12-25. Instead of a place, a plan can name a GitHub repository: `r
 - **So only public repositories.** Without a sign-in GitHub does not say whether a repository is private or not there; the card says that it could not be read, and that the person can clone it into that folder.
 - **First beside, then in place:** git writes into `.sheepdog-clone-…` in the same project folder, and a rename puts it in place. It follows no link and replaces nothing that has content. A failed clone removes its folder and the plan waits again; what a crash leaves is deleted within about an hour after the next start.
 - **A folder that is there** is used as it is, with no pull, when its origin is that repository on github.com, in any spelling (HTTPS, SSH, other case). A link, a file, an empty folder or another repository stops the start.
-- **Then as any plan:** the factory's checks run after the clone, and an agent gets a space of its own. Claude asks its question about trusting a new folder, and only the person answers it.
+- **One agent** gets a space of its own. Claude asks whether to trust the folder, and only the person answers. It does not ask when its own record already trusts this folder or one above it, such as the project folder; then the card says so.
+- **The factory needs the person's trust first.** Its agents work without asking, and it answers Claude's trust question for them (for Codex with each run). So before anything of the factory runs in the folder, Sheepdog reads Claude's record: the folder or one above it must be trusted. If not, the clone stays, the plan waits again, and the card says to open Claude there and answer, or to pick one agent. The factory writes that record too, so a project keeps whether the person's trust was there before its first run (`owner_trust`); without that, the record does not count for its folder. This rule holds for a factory with Codex alone as well. Someone without Claude can look at the folder and start a project in it on the Factory page: that is the person's own choice of folder, and nothing changes for such projects.
+- **A push check that could not run** (`gh` timed out) refuses here; elsewhere it only warns.
 - **Disconnected meanwhile:** the plan goes on, since the person pressed Start; if the start then fails, it is declined and does not wait again.
-- **Not solved: size.** Nothing limits how much a clone downloads in its 5 minutes, so a very large repository can fill a disk before it is stopped and removed.
+- **Size:** no clone starts with less than 5 GB free on that disk, and one that runs is ended when less is left. Sheepdog looks once a second, so a very fast line can go a little below.
 
 ### Files
 

@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"math"
+	"net"
+	"net/url"
 	"os"
 	"os/exec"
 	"path"
@@ -14,6 +17,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/kccarlos/herdr-sheepdog/internal/factory"
 	"github.com/kccarlos/herdr-sheepdog/internal/factory/world"
 	"github.com/kccarlos/herdr-sheepdog/internal/fsaccess"
 	"github.com/kccarlos/herdr-sheepdog/internal/herdr"
@@ -27,11 +31,12 @@ const (
 	cloneLimit  = 5 * time.Minute
 	lookLimit   = 20 * time.Second // reading the origin of a folder that is there
 	clonePrefix = ".sheepdog-clone-"
+	diskFloor   = 5 << 30 // bytes a clone leaves free: the daemon and the agents need room to save
 )
 
 // The refusals of a repository. Their texts name it: they are for the card, not the log.
 const (
-	RefuseRepo      = "repo_not_ready"
+	RefuseRepo      = factory.RefuseRepo
 	RefuseRepoShown = "repo_not_shown"
 )
 
@@ -51,12 +56,13 @@ type Repos struct {
 	from  string // where owner/name is found
 	env   []string
 	limit time.Duration
+	free  func(dir string) uint64
 	one   sync.Mutex // held while a repository is looked at and cloned
 }
 
 // NewRepos takes supervisor.project_roots.
 func NewRepos(roots []string) *Repos {
-	r := &Repos{from: "https://github.com/", limit: cloneLimit}
+	r := &Repos{from: "https://github.com/", limit: cloneLimit, free: freeSpace}
 	if len(roots) > 0 {
 		r.root = roots[0]
 	}
@@ -97,11 +103,60 @@ func taken(p Plan) error {
 	return refuse(RefuseRepo, "%s is there already and is not a clone of github.com/%s. Move or rename it, then press Start again.", p.Folder, p.Repo)
 }
 
+// freeSpace is what a person's program can still write to dir's disk; one that cannot be read has room.
+func freeSpace(dir string) uint64 {
+	var s syscall.Statfs_t
+	if syscall.Statfs(dir, &s) != nil {
+		return math.MaxUint64
+	}
+	return uint64(s.Bavail) * uint64(s.Bsize) //nolint:gosec,unconvert // their types differ between macOS and Linux
+}
+
+var errDisk = errors.New("the disk is almost full")
+
+// watchDisk ends a clone through stop when too little space is left.
+func (r *Repos) watchDisk(ctx context.Context, dir string, stop context.CancelCauseFunc) {
+	tick := time.NewTicker(time.Second)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+			if r.free(dir) < diskFloor {
+				stop(errDisk)
+			}
+		}
+	}
+}
+
+// reached says whether the site answers at all: only then can it be the repository's fault.
+func (r *Repos) reached(ctx context.Context) bool {
+	at, err := url.Parse(r.from)
+	if err != nil || at.Host == "" {
+		return true
+	}
+	port := at.Port()
+	if port == "" {
+		port = "443"
+	}
+	c, err := (&net.Dialer{Timeout: 5 * time.Second}).DialContext(ctx, "tcp", net.JoinHostPort(at.Hostname(), port))
+	if err != nil {
+		return ctx.Err() != nil
+	}
+	_ = c.Close()
+	return true
+}
+
 // There says whether p's repository is in its folder. Anything else in that place is an error.
 func (r *Repos) There(ctx context.Context, p Plan) (bool, error) {
 	target, err := r.target(p)
 	if err != nil {
 		return false, err
+	}
+	// Run, not only looked for: macOS has a git that only says what to install.
+	if exec.CommandContext(ctx, "git", "--version").Run() != nil && ctx.Err() == nil {
+		return false, refuse(RefuseRepo, "git does not work on this computer. Install it (on a Mac: xcode-select --install), then press Start again.")
 	}
 	fi, err := os.Lstat(target)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -148,6 +203,10 @@ func (r *Repos) Get(ctx context.Context, p Plan) error {
 	if err != nil {
 		return err
 	}
+	full := refuse(RefuseRepo, "Less than %d GB is free on the disk of %s, so Sheepdog does not clone there. Free some space, then press Start again.", diskFloor>>30, r.root)
+	if r.free(filepath.Dir(target)) < diskFloor {
+		return full
+	}
 	// Beside the target, so on the same disk: the rename at the end is one step.
 	tmp, err := os.MkdirTemp(filepath.Dir(target), clonePrefix+"*")
 	if err != nil {
@@ -155,10 +214,16 @@ func (r *Repos) Get(ctx context.Context, p Plan) error {
 	}
 	defer func() { _ = os.RemoveAll(tmp) }()
 	into := filepath.Join(tmp, "repository")
-	if err := r.clone(ctx, p.Repo, tmp, into); errors.Is(err, context.DeadlineExceeded) {
+	switch err := r.clone(ctx, p.Repo, tmp, into); {
+	case err == nil:
+	case errors.Is(err, errDisk):
+		return full
+	case errors.Is(err, context.DeadlineExceeded):
 		return refuse(RefuseRepo, "Cloning github.com/%s took longer than %d minutes and was stopped. Clone it yourself into %s, then press Start again.", p.Repo, int(r.limit.Minutes()), p.Folder)
-	} else if err != nil {
-		return refuse(RefuseRepo, "github.com/%s could not be read or saved. Sheepdog reads it without signing in, so a private repository does not work; it may also be renamed or gone, or this computer is offline or full. If you can reach it, clone it yourself into %s, then press Start again.", p.Repo, p.Folder)
+	case !r.reached(ctx):
+		return refuse(RefuseRepo, "This computer cannot reach github.com. Check its connection, then press Start again. Sheepdog clones without a proxy; if you need one, clone github.com/%s yourself into %s.", p.Repo, p.Folder)
+	default:
+		return refuse(RefuseRepo, "github.com/%s could not be read or saved. Sheepdog reads it without signing in, so a private repository does not work; it may also be renamed or gone. If you can reach it, clone it yourself into %s, then press Start again.", p.Repo, p.Folder)
 	}
 	// It does not follow a link and replaces no file and no folder with something in it.
 	if err := os.Rename(into, target); err != nil {
@@ -172,6 +237,9 @@ func (r *Repos) Get(ctx context.Context, p Plan) error {
 func (r *Repos) clone(ctx context.Context, repo, tmp, into string) error {
 	ctx, cancel := context.WithTimeout(ctx, r.limit)
 	defer cancel()
+	ctx, stop := context.WithCancelCause(ctx)
+	defer stop(nil)
+	go r.watchDisk(ctx, tmp, stop)
 	cmd := exec.CommandContext(ctx, "git", "-c", "credential.helper=", "-c", "core.hooksPath=/dev/null",
 		"-c", "http.followRedirects=false", "-c", "http.lowSpeedLimit=1000", "-c", "http.lowSpeedTime=60",
 		"clone", "--quiet", "--no-recurse-submodules", "--", r.from+repo+".git", into)
@@ -183,7 +251,7 @@ func (r *Repos) clone(ctx context.Context, repo, tmp, into string) error {
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	err := cmd.Run()
 	if err != nil && ctx.Err() != nil {
-		return ctx.Err()
+		return context.Cause(ctx)
 	}
 	return err
 }

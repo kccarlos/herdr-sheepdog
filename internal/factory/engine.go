@@ -363,6 +363,9 @@ func (e *Engine) startSet(folder, goal, plan string, set map[string]string, admi
 	if err := s.Settings.Validate(); err != nil {
 		return &StoredSettingsError{err}
 	}
+	if s.Project.Folder == "" { // new: no run of the factory has been here yet
+		s.Project.OwnerTrust = e.ownerTrust(root) != ""
+	}
 	if goal == GoalLine(s.Project.Goal) {
 		goal = s.Project.Goal // Resume sends back the goal it was shown, which of a plan is the title
 	}

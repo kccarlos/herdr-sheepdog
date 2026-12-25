@@ -20,7 +20,8 @@ import (
 type planEngine interface {
 	CheckStart(folder string, set map[string]string) ([]onboard.Result, error)
 	PlanBlocked(folder string) error
-	StartPlan(plan, folder, goal string) (string, error)
+	StartPlan(plan, folder, goal string, repo bool) (string, error)
+	ClaudeTrust(folder string) (silent bool, err error)
 }
 
 // planRepos is the repository of a plan that names one (plans.Repos).
@@ -119,19 +120,32 @@ func (s *Server) checkPlan(w http.ResponseWriter, p plans.Plan) {
 		writeError(w, http.StatusServiceUnavailable, "factory is not available")
 		return
 	}
+	note, untrusted := "", error(nil)
+	if p.Repo != "" {
+		var silent bool
+		if silent, untrusted = eng.ClaudeTrust(p.Folder); silent {
+			note = " Claude will not ask whether to trust this repository: its folder, or one above it, is trusted already."
+		}
+	}
+	oneAgent := func(why string) {
+		writeJSON(w, http.StatusOK, plans.Advice{Recommend: plans.AsAgent, Reason: why + note})
+	}
 	var ref *factory.Refusal
 	if errors.As(eng.PlanBlocked(p.Folder), &ref) {
-		writeJSON(w, http.StatusOK, plans.Advice{Recommend: plans.AsAgent, Reason: ref.Why})
+		oneAgent(ref.Why)
 		return
 	}
 	if p.Repo != "" {
 		there, err := s.deps.Repos.There(context.Background(), p)
-		if errors.As(err, &ref) {
-			writeJSON(w, http.StatusOK, plans.Advice{Recommend: plans.AsAgent, Reason: ref.Why})
+		switch {
+		case errors.As(err, &ref):
+			oneAgent(ref.Why)
 			return
-		}
-		if !there {
-			writeJSON(w, http.StatusOK, plans.Advice{Recommend: plans.AsAgent, Reason: "The repository is not on this computer yet, so the factory's checks can run only after Start has cloned it."})
+		case !there:
+			oneAgent("The repository is not on this computer yet, so the factory's checks can run only after Start has cloned it.")
+			return
+		case errors.As(untrusted, &ref): // so no check runs in it either
+			oneAgent(ref.Why)
 			return
 		}
 	}
@@ -141,7 +155,10 @@ func (s *Server) checkPlan(w http.ResponseWriter, p plans.Plan) {
 		return
 	}
 	advice := p.Advise(res)
-	advice.Reason = homeNote(p.Folder) + advice.Reason
+	if p.Repo != "" && advice.Recommend == plans.AsFactory && errors.As(factory.PushUnknown(res), &ref) {
+		advice = plans.Advice{Recommend: plans.AsAgent, Reason: ref.Why, Fix: ref.Fix}
+	}
+	advice.Reason = homeNote(p.Folder) + advice.Reason + note
 	writeJSON(w, http.StatusOK, struct {
 		plans.Advice
 		Results []onboard.Check `json:"results"`
@@ -183,7 +200,7 @@ func (s *Server) runPlan(p plans.Plan, c plans.Choice) (plans.Result, error) {
 		if !ok {
 			return plans.Result{}, errors.New("factory is not available")
 		}
-		id, err := eng.StartPlan(p.ID, p.Folder, p.Goal())
+		id, err := eng.StartPlan(p.ID, p.Folder, p.Goal(), p.Repo != "")
 		return plans.Result{Project: id}, err
 	}
 	a, ok := s.deps.Supervisor.(AgentActions)
