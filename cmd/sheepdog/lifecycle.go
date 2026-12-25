@@ -637,11 +637,16 @@ func getJSON(ctx context.Context, base, path string, v any) error {
 	return json.NewDecoder(resp.Body).Decode(v)
 }
 
+// daemonError is the daemon's own sentence, with its code if it gave one.
+type daemonError struct{ code, text string }
+
+func (e *daemonError) Error() string { return e.text }
+
 // apiError is the daemon's own sentence, else the path and status.
 func apiError(path string, resp *http.Response) error {
-	var apiErr struct{ Error string }
-	if json.NewDecoder(resp.Body).Decode(&apiErr) == nil && apiErr.Error != "" {
-		return errors.New(apiErr.Error)
+	var said struct{ Code, Error string }
+	if json.NewDecoder(resp.Body).Decode(&said) == nil && said.Error != "" {
+		return &daemonError{said.Code, said.Error}
 	}
 	return fmt.Errorf("%s: %s", path, resp.Status)
 }
@@ -701,9 +706,13 @@ func postJSONInto(ctx context.Context, base, path string, in, out any, timeout t
 }
 
 func postOnce(ctx context.Context, base, path string, body []byte, out any, timeout time.Duration) error {
+	return sendOnce(ctx, http.MethodPost, base, path, body, out, timeout)
+}
+
+func sendOnce(ctx context.Context, method, base, path string, body []byte, out any, timeout time.Duration) error {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, base+path, bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, method, base+path, bytes.NewReader(body))
 	if err != nil {
 		return err
 	}

@@ -27,6 +27,11 @@ On the computer, run `sheepdog setup`. Next to **AI personal assistants**, press
 where you are signed in to your AI personal assistant. The link works once, for 15
 minutes.
 
+**No browser on that computer, as on a server over SSH?** Run `sheepdog connect claude`
+in its terminal (`sheepdog connect` lists the names). It shows the same link, also as a
+QR code, and says when your assistant is connected. No port to forward. Send the link to
+nobody: whoever opens it can connect their own assistant.
+
 You add Sheepdog there, connect it and allow it. The setup page says how far it is, and
 it is not finished until the page says that your assistant is connected. If you leave the
 page before that, press **Continue** in the same row to go on.
@@ -135,6 +140,7 @@ The plan waits in the [web app](browser.md#use-it) and in the iPhone or iPad app
 until you press **Start** or **Decline** ([limits](commands.md#hand-over-a-plan)).
 Your phone gets a [notification](phone.md#notifications) with the site and the folder's name, not the
 plan's words.
+A plan in your home folder, which is no project, gets a space of its own.
 
 | iPhone | iPad |
 |---|---|
@@ -162,7 +168,7 @@ in Sheepdog.
 ## Disconnect
 
 On the setup page, next to **AI personal assistants**, press **Show**, then
-**Disconnect**. It counts at once, even while the gateway is down, and plans
+**Disconnect**, or run `sheepdog connect --remove claude`. It counts at once, even while the gateway is down, and plans
 that still wait are declined. Then remove Sheepdog in Claude, ChatGPT, Grok or Gemini
 too. Removing it only there leaves it in Sheepdog's list.
 

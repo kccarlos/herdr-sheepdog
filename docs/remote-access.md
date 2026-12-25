@@ -57,6 +57,12 @@ minutes; revoke any listed device that is not yours.
   needed); elsewhere run `sheepdog pair --browser here` in a terminal and
   open the link it prints, or paste it (also 5 minutes, without phone access).
 
+## Remove a device
+
+`sheepdog devices` lists what is paired with this computer, and
+`sheepdog devices --remove DEVICE` takes one off, for example a lost phone. It
+disconnects at once. The setup page's Phone row does the same.
+
 ## Show screen away from home
 
 [Show screen](show-screen.md) connects straight to your Mac: TCP 5900, and for

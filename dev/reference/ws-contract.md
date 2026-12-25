@@ -2219,7 +2219,9 @@ that expires, or that is sent again while it waits, sends none.
   declined or expires, and 7 days after it started.
 - `POST /api/plans/{id}/check` runs the start checks. Call it only when the person
   opens the card: it returns `{"recommend":"factory"|"agent","reason","fix"?,"results"?}`.
-  A full disk is a warning named `disk`, and recommends an agent.
+  A full disk is a warning named `disk`, and recommends an agent. When the folder
+  is the home folder, `reason` first says so, and that the agent gets a space of
+  its own.
 - `POST /api/plans/{id}/start` takes `{"fingerprint","as":"factory"|"agent","kind"?,"again"?}`
   and returns the plan with its `project` or `pane_id`. Only a paired device may:
   this computer itself gets `403 proof_required`. `plan_changed` means another text
