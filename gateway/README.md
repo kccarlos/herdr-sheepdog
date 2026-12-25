@@ -89,7 +89,7 @@ An assistant that can run commands may send the files that its waiting plan list
    `sheepdog-file-1`, host, id and nonce, joined by newlines. A nonce works once, and only while its
    sender waits. The gateway pipes the one request into the other: a slow reader makes the sender wait, and
    nothing is stored or collected.
-5. The daemon counts and hashes what arrives, looks at the plan and the connection again, and moves the file into place, as `<n>-file.<ext>`: no word of an assistant stands in what Sheepdog tells the agent.
+5. The daemon counts and hashes what arrives, looks at the plan and the connection again, and moves the file into place, as `<n>-file-<entry>.<ext>`: no word of an assistant stands in what Sheepdog tells the agent.
 
 | Limit | Here | In the daemon |
 |---|---|---|

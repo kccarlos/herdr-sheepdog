@@ -2191,7 +2191,7 @@ that expires, or that is sent again while it waits, sends none.
   for, counted from 1; an entry that no file is `for` is missing, and the plan can start without
   it. `problem` is a sentence to show: the file has another SHA-256, or without one another
   size, than the entry says. An assistant's own file (`by` is `assistant`) always has the listed size and
-  SHA-256, or it is not taken; its `name` is neutral (`file.md`), and `for` says which entry it is ([gateway/README.md](../../gateway/README.md#files)); `file_added` then has `by` and no `bytes`, and
+  SHA-256, or it is not taken; its `name` is neutral (`file-2.md` for entry 2), and `for` says which entry it is ([gateway/README.md](../../gateway/README.md#files)); `file_added` then has `by` and no `bytes`, and
   `error` when it was refused.
 - `POST /api/plans/{id}/files?for=N` adds one file: `multipart/form-data` with a `file` field, as
   for [attachments](#attachments), and also ZIP. Leave `for` out for a file that is not on the list.

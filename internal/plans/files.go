@@ -70,12 +70,13 @@ func (f File) stored() string { return fmt.Sprintf("%d-%s", f.N, f.Name) }
 
 var plainExt = regexp.MustCompile(`^\.[A-Za-z0-9]{1,5}$`)
 
-// neutral is the name an assistant's file gets: its extension, and none of its words.
-func neutral(name string) string {
-	if ext := filepath.Ext(name); plainExt.MatchString(ext) {
-		return "file" + ext
+// neutral is the name an assistant's file gets: the number of its entry and its extension, and none of its words.
+func neutral(name string, entry int) string {
+	ext := filepath.Ext(name)
+	if !plainExt.MatchString(ext) {
+		ext = ".txt" // only a text file has an extension of its own choice
 	}
-	return "file.txt" // only a text file has an extension of its own choice
+	return fmt.Sprintf("file-%d%s", entry, ext)
 }
 
 // ErrNotSaved is a failure of this computer, not of the upload. Its text never has a path.
@@ -201,7 +202,7 @@ func (s *Store) AddFile(id string, f File, body io.Reader, allowed func() error)
 		return Plan{}, refuse("bad_file", "This file name cannot be used.")
 	}
 	if f.By == ByAssistant {
-		f.Name = neutral(f.Name)
+		f.Name = neutral(f.Name, f.For)
 	}
 	f.Bytes = 0
 	s.mu.Lock()
