@@ -95,7 +95,7 @@ final class DemoUITests: UITestCase {
         tapVisible(app.buttons, "main.pane.conversation")
         tapVisible(app.buttons, "demo.question.0")
         let answer = app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'claude-auth is done'")).firstMatch
-        XCTAssertTrue(answer.waitForExistence(timeout: 15))
+        XCTAssertTrue(answer.waitForExistence(timeout: 15), "the scripted answer; " + whatStands(app) { $0.isEmpty ? nil : String($0.prefix(60)) })
         shot("demo-conversation")
 
         app.buttons["demo.leave"].tap()

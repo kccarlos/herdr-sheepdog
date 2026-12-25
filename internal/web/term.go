@@ -300,6 +300,7 @@ type termChan struct {
 	closing    bool // the client closed it, or the connection ended
 	queued     int  // bytes of this channel's frames in c.out
 	stale      bool // diffs dropped; waiting for a full frame
+	gap        bool // the client's history has a hole where frames were dropped
 	takeover   bool
 	keep       bool       // the pane keeps the size it has on the computer
 	sizing     sync.Mutex // one followSize at a time
@@ -712,6 +713,10 @@ func (c *termConn) queueFrameLocked(tc *termChan, f herdr.TerminalFrame) {
 		}
 		tc.stale = false
 	}
+	if tc.gap && f.Full {
+		tc.gap = false
+		f.Bytes = append([]byte("\x1b[3J"), f.Bytes...) // rather less history than a hidden hole
+	}
 	data := termproto.EncodeFrame(termproto.Frame{Ch: uint16(tc.ch), Seq: f.Seq, Cols: uint16(f.Width), Rows: uint16(f.Height), Full: f.Full, Data: f.Bytes})
 	if tc.queued+len(data) > c.t.deps.QueueBytes {
 		// Overflow: drop this channel's queued diffs and ask for a full
@@ -724,7 +729,7 @@ func (c *termConn) queueFrameLocked(tc *termChan, f herdr.TerminalFrame) {
 			}
 		}
 		c.out = kept
-		tc.queued, tc.stale = 0, true
+		tc.queued, tc.stale, tc.gap = 0, true, true
 		tc.resyncs++
 		if tc.mode == termproto.ModeControl {
 			b, cols, rows := tc.bridge, tc.cols, tc.rows

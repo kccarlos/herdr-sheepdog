@@ -104,7 +104,9 @@ public final class TermHub: LinkChannelClient {
         scheduleLinger()
     }
 
-    public func resize(ch: Int, cols: Int, rows: Int) { socket.resize(ch: ch, cols: cols, rows: rows) }
+    public func resize(ch: Int, cols: Int, rows: Int, repaint: Bool = false) {
+        socket.resize(ch: ch, cols: cols, rows: rows, repaint: repaint)
+    }
 
     @discardableResult
     public func send(input: [UInt8], ch: Int) -> Bool { socket.send(input: input, ch: ch) }
