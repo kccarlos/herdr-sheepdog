@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import { playOnce } from '../static/plugged-in.js';
 import { createPlans, planPage, planRows } from './plans.js';
 
+/** The checksum is worked out on another thread, so a fixed number of turns is not enough. */
+const until = async (is) => { while (!is()) await new Promise(setImmediate); await settle(); };
 const settle = async () => { for (let i = 0; i < 20; i++) await new Promise(setImmediate); };
 const PLAN = { id: 'p1', source: 'claude<b>.ai', folder: '/w/webapp', folder_name: 'webapp', title: 'Fix <the> cart', text: 'One.\n\nTwo & three.', done_when: ['tests <i>pass'], state: 'waiting', created_at: '2026-12-22T10:31:00Z', fingerprint: 'f1' };
 
@@ -30,8 +32,10 @@ function page(answers = {}, { local = false, paired = true, app = {} } = {}) {
   return { $, all, sent, said, shown, focused, state, plans, net,
     open: async () => { await settle(); await press('rest', { plan: 'p1' }); },
     pick: (run) => press('plan-dialog', { run }), act: (act, after) => press('plan-dialog', { act }, after), invite: () => press('rest', { invite: '' }),
-    file: (file, n) => press('plan-dialog', { file, n: String(n) }),
-    choose: async (...files) => { $('plan-file').on.change({ target: { files, value: 'x' } }); await settle(); },
+    file: async (file, n) => { await press('plan-dialog', { file, n: String(n) }); await until(() => !$('plan-body').innerHTML.includes('adding…')); },
+    choose: async (...files) => { $('plan-file').on.change({ target: { files, value: 'x' } }); await until(() => !$('plan-body').innerHTML.includes('adding…')); },
+    /** A file whose upload does not end. */
+    chooseSlow: async (file) => { const before = sent.length; $('plan-file').on.change({ target: { files: [file], value: 'x' } }); await until(() => sent.length > before); },
     // Typed behind what the field holds, unless it is cleared first.
     type: async (text, { clear = false } = {}) => { const has = /name="code" value="([^"]*)"/.exec($('plan-bar').innerHTML)[1]; $('plan-dialog').on.submit({ preventDefault() {}, target: { elements: { code: { value: (clear ? '' : has) + text } } } }); await settle(); },
     body: () => $('plan-body').innerHTML, bar: () => $('plan-bar').innerHTML,
@@ -186,7 +190,7 @@ test('Start waits for files on their way, and a cancelled one is not added', asy
   t.after(() => p.$('plan-dialog').close()); // else a failure waits for the upload's limit
   await p.pick('factory');
   await p.file('add', 0);
-  await p.choose(new File(['slow'], 'slow.bin'));
+  await p.chooseSlow(new File(['slow'], 'slow.bin'));
   assert.equal(p.canStart(), false);
   assert.match(p.bar(), /Adding files\. Start turns on when that is done/);
   await p.act('start');
@@ -195,7 +199,7 @@ test('Start waits for files on their way, and a cancelled one is not added', asy
   assert.doesNotMatch(p.body(), /slow\.bin/);
   assert.equal(p.canStart(), true);
   await p.file('add', 0);
-  await p.choose(new File(['slow'], 'slow2.bin'));
+  await p.chooseSlow(new File(['slow'], 'slow2.bin'));
   p.$('plan-dialog').close();
   await settle();
   assert.deepEqual(p.shown, ['Not added to the plan “Fix <the> cart”, because it was closed: slow2.bin']);
