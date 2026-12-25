@@ -10,6 +10,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/kccarlos/herdr-sheepdog/internal/hc"
 	"github.com/kccarlos/herdr-sheepdog/internal/herdr"
 	"github.com/kccarlos/herdr-sheepdog/internal/prose"
 	"github.com/kccarlos/herdr-sheepdog/internal/state"
@@ -65,6 +66,10 @@ func (s *Supervisor) newAnswerPrompt(paneID string, prompt herdr.Prompt, alias s
 			seenAt = blockedSince
 		}
 		s.promptSeenAt[paneID] = seenAt
+	}
+	if prompt.Unread && prompt.Command != "" {
+		// Words from before this command was on the card are not about it.
+		s.promptSeenAt[paneID] = now
 	}
 	s.lastPrompt[paneID] = sig
 	return p
@@ -275,13 +280,10 @@ func (s *Supervisor) revivePrompt(paneID, source string, screen *paneScreen) (p 
 	if !found || row.State == herdr.StateWorking {
 		return state.PendingAction{}, false, false, ""
 	}
-	if screen == nil || screen.err != nil {
+	if screen == nil || screen.err != nil || !screen.asks {
 		return state.PendingAction{}, false, false, ""
 	}
-	prompt, parsed := herdr.ParsePrompt(screen.text)
-	if !parsed {
-		return state.PendingAction{}, false, false, ""
-	}
+	prompt := screen.prompt
 	for _, q := range s.store.Questions() {
 		if q.Kind == state.PendingAnswerPrompt && q.PaneID == paneID && pendingSignature(q) == s.promptSignature(prompt) {
 			if s.rekeyLocked(q, prompt) {
@@ -344,17 +346,37 @@ func (s *Supervisor) registerRevivedQuestionLocked(p state.PendingAction) {
 	s.log.Log(logSource, "pending.created", p.PaneID, s.pendingCreated(p))
 }
 
-// paneScreen is one read of a pane's screen.
+// paneScreen is the prompt on one read of a pane's screen, when it asks one.
 type paneScreen struct {
-	text string
-	err  error
+	prompt herdr.Prompt
+	asks   bool
+	err    error
 }
 
 // readScreen reads paneID's screen for revivePrompt. Call it without
 // s.mu: it reads herdr.
 func (s *Supervisor) readScreen(ctx context.Context, paneID string) *paneScreen {
 	read, err := s.herdr.Read(ctx, paneID, herdr.SourceRecentUnwrapped, s.cfg.ReadLines)
-	return &paneScreen{text: read.Text, err: err}
+	prompt, asks := s.parsePrompt(ctx, paneID, read.Text)
+	return &paneScreen{prompt: prompt, asks: asks, err: err}
+}
+
+// parsePrompt is herdr's ParsePrompt for the pane's kind of agent, with the
+// whole command, from the worker's own transcript, for a prompt that shows only
+// the end of it. Every reader of
+// an open question goes through here, so that they all compare the same
+// question (promptSignature). Call it without s.mu: it reads herdr and files.
+func (s *Supervisor) parsePrompt(ctx context.Context, paneID, screen string) (herdr.Prompt, bool) {
+	row, listed := s.store.Get(paneID)
+	prompt, ok := herdr.Screens(row.Kind).ParsePrompt(screen)
+	if !ok || !listed || !prompt.Cut() || hc.IsRemote(paneID) {
+		return prompt, ok
+	}
+	command, err := s.cfg.WorkerLog.PendingCommand(workerSessionWithRoots(row, s.paneRoots(ctx, row)), prompt.MayShow)
+	if err != nil || !prompt.EndsCommand(command) {
+		return prompt, ok
+	}
+	return prompt.Whole(command), ok
 }
 
 // menuStopWords are words too common to tie the user's words to a

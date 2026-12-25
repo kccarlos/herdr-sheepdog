@@ -350,7 +350,8 @@ func (s *Supervisor) finishTaskLocked(paneID string) {
 //
 // A screen that ends at a prompt is one of two things. agy reports done
 // around its own approval prompts mid-task, so for agy it is a block and
-// nothing finished. Any other agent's real approval prompts arrive as
+// nothing finished; so is an agy screen without its input box, which no
+// parser knows. Any other agent's real approval prompts arrive as
 // blocked (testdata/herdr: claude-permission-prompt and
 // codex-approval-prompt report agent_status "blocked", agy's prompts
 // "done"), so a prompt on its finish is one it showed after its turn —
@@ -378,14 +379,23 @@ func (s *Supervisor) onDone(ctx context.Context, row state.Agent, instructed boo
 		s.announce(ctx, announcement{row: row, kind: kind, event: brain.PromiseEventDone, alsoIdle: alsoIdle, owed: instructed, sentence: sentence, stopReason: stopReason, stopDetail: stopDetail})
 		return
 	}
-	if herdr.EndsInQuestion(read.Text) {
-		if prompt, ok := herdr.ParsePrompt(read.Text); ok && row.Kind != kindAgy && prompt.Command == "" && !prompt.Unread {
+	if screens := herdr.Screens(row.Kind); screens.EndsInQuestion(read.Text) || row.Kind == kindAgy && screens.BoxAsks(read.Text) {
+		if prompt, ok := s.parsePrompt(ctx, row.PaneID, read.Text); ok && row.Kind != kindAgy && prompt.Command == "" && !prompt.Unread {
 			s.announceFinishAsking(ctx, row, prompt, read.Text, alsoIdle, instructed, stopErr)
 			return
 		}
 		s.log.Log(logSource, "supervisor.done_question", row.PaneID, map[string]any{"alias": alias})
 		s.touch(row.PaneID)
 		s.announceBlock(ctx, row, read.Text)
+		return
+	}
+	if row.Kind == kindAgy && !herdr.ShowsInput(read.Text) {
+		// agy is at something, and says done around its questions. No screen
+		// goes along: a model must not guess what it asks.
+		s.log.Log(logSource, "supervisor.done_unread_screen", row.PaneID, map[string]any{"alias": alias})
+		s.touch(row.PaneID)
+		s.recordBlock(row.PaneID, "", true)
+		s.announce(ctx, announcement{row: row, kind: pushQuestion, event: brain.PromiseEventBlocked, sentence: alias + " stopped at a screen I can't read. Look at its terminal."})
 		return
 	}
 	s.announce(ctx, announcement{row: row, kind: kind, event: brain.PromiseEventDone, alsoIdle: alsoIdle, owed: instructed, sentence: sentence, screen: read.Text, stopReason: stopReason, stopDetail: stopDetail})
@@ -494,13 +504,13 @@ func (s *Supervisor) onBlocked(ctx context.Context, row state.Agent) {
 // block gets: the orchestrator's, or the parsed prompt's own sentence.
 func (s *Supervisor) announceBlock(ctx context.Context, row state.Agent, screen string) {
 	alias := aliasOr(state.Say(row))
-	prompt, ok := herdr.ParsePrompt(screen)
+	prompt, ok := s.parsePrompt(ctx, row.PaneID, screen)
 	if !ok {
 		// Blocked at something with no options to send: the user has to
 		// look. Nothing is pending, so nothing can be answered for them.
 		s.log.Log(logSource, "supervisor.blocked_no_question", row.PaneID, map[string]any{"alias": alias})
 		sentence, question := alias+" is waiting at a prompt.", ""
-		if herdr.BoxAsks(screen) {
+		if herdr.Screens(row.Kind).BoxAsks(screen) {
 			sentence, question = sentence+" Answer it in its terminal.", terminalQuestion
 		}
 		s.recordBlock(row.PaneID, question, question == "")

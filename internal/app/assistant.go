@@ -55,7 +55,11 @@ func (v *assistantView) ProposePlan(ctx context.Context, by mcp.Caller, p mcp.Pr
 	if !ok {
 		return mcp.Proposed{}, mcp.Refusal("There is no such place. Take the id of one that status lists.")
 	}
-	got, err := v.inbox.Propose(plans.Draft{Connection: by.Connection, Source: by.Site, Folder: folder, Title: p.Title, Text: p.Plan, DoneWhen: p.DoneWhen})
+	var files []plans.Listed
+	for _, f := range p.Files {
+		files = append(files, plans.Listed(f))
+	}
+	got, err := v.inbox.Propose(plans.Draft{Connection: by.Connection, Source: by.Site, Folder: folder, Title: p.Title, Text: p.Plan, DoneWhen: p.DoneWhen, Files: files})
 	if err != nil {
 		return mcp.Proposed{}, v.refusal(err, folder)
 	}
@@ -229,6 +233,25 @@ func (a *App) assistantConnected(computer, assistant, name string) {
 	a.push.Notify(push.Notification{
 		Kind: push.KindAssistantConnected, NeedsYou: true,
 		Text: name + " is now connected to " + cmp.Or(computer, "your computer") + ". If you did not just do this in " + name + ", disconnect it on the computer's setup page.",
+	})
+}
+
+// planArrived tells the open apps and the paired phones that a plan waits. Only where it came
+// from and the folder's name leave here, never the plan's words. It runs under the plan store's
+// lock, so it must not call into the store.
+func (a *App) planArrived(v *assistantView, p plans.Plan) {
+	a.log.Log("web", "web.plan", "", map[string]any{"action": "propose", "plan": p.ID}) // the open apps read the list again on it
+	from := p.Source
+	if p.Connection == mcp.Local.Connection {
+		from = "A program on this computer" // it opens the sentence; a site's name stays as written
+	}
+	folder := v.folderName(p.Folder)
+	if slices.Contains(v.homes, p.Folder) {
+		folder = "your " + folder
+	}
+	a.push.Notify(push.Notification{
+		EventID: "plan:" + p.ID, PlanID: p.ID, Kind: push.KindPlan,
+		Text: from + " sent a plan for " + folder + ". Nothing runs until you press Start.",
 	})
 }
 

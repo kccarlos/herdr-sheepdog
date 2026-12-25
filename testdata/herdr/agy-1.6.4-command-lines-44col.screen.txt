@@ -1,0 +1,49 @@
+─────────────────────────────────────────
+> Run the whole text of one.sh once more as
+  one single shell command with your shell
+  tool, exactly as written, all lines, not
+  through the file. Do nothing else.
+
+● Bash(cat > README....) (ctrl+o to expand)
+
+Command
+────────────────────────────────────────────
+
+Requesting permission for:
+   cat > README.md <<'EOF'
+   # Demo
+
+   Build it:
+   ⋯ (7 lines hidden)
+
+Run this command?
+> 1. Yes, run command
+  2. Yes, and always allow in this
+conversation for commands that start with
+'cat > README.md <<'EOF'
+# Demo
+
+Build it:
+
+$ make test
+
+1. First
+2. Second
+EOF
+m...'
+  3. Yes, and always allow for commands that
+start with 'cat > README.md <<'EOF'
+# Demo
+
+Build it:
+
+$ make test
+
+1. First
+2. Second
+EOF
+m...' (Persist to settings.json)
+  4. No, cancel
+
+  ↑/↓ Navigate · tab Amend · ctrl+g edit/exp
+esc to cancel   ⚑ 1 needs you · alt+[ agents

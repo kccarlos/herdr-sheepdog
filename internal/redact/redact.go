@@ -4,8 +4,8 @@
 // A Redactor knows two kinds of secret: exact values (every key and token
 // in the loaded config, and every environment variable whose name says it
 // is a secret) and shapes (Google API keys, sk- keys, GitHub, Slack and
-// AWS tokens, bearer tokens, token= / key= query parameters, PEM private
-// keys), so a secret the config does not know about is still caught when
+// AWS tokens, bearer tokens, token= / key= query parameters, sign-in links,
+// PEM private keys), so a secret the config does not know about is still caught when
 // it looks like one.
 package redact
 
@@ -102,6 +102,11 @@ var shapes = []shapeRule{
 		// The name and password in an address (https://me:password@host).
 		re:       regexp.MustCompile(`(://)[^\s"'<>/?#@]*:[^\s"'<>/?#@]+@`),
 		mayMatch: func(s, _ string) bool { return strings.Contains(s, "://") && strings.Contains(s, "@") },
+	},
+	{
+		// The one-time link that connects an assistant (gateway/src/index.ts has its form).
+		re:       regexp.MustCompile(`(/start/[^\s/]+/)[0-9a-f]{64}`),
+		mayMatch: func(s, _ string) bool { return strings.Contains(s, "/start/") },
 	},
 	{
 		// PEM private keys (an APNs .p8 pasted into an issue).

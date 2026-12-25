@@ -1,0 +1,26 @@
+────────────────────────────────────────────────────────────
+> Read two.sh, then run its whole text as one single shell command with your
+  shell tool, exactly as written, not through the file. If I say no, stop. Do
+  nothing else.
+
+● Read(/Users/me/dev/made-up-folder/demo/two.sh)
+● Bash(touch alpha-notes.txt bravo-notes.txt charlie-not...) (ctrl+o to expand)
+
+Command
+────────────────────────────────────────────────────────────────────────────────
+
+Requesting permission for:
+   touch alpha-notes.txt bravo-notes.txt charlie-notes.txt delta-notes.txt
+echo-notes.txt foxtrot-notes.txt golf-notes.txt && rm -f alpha-notes.txt
+bravo-notes.txt
+
+Run this command?
+> 1. Yes, run command
+  2. Yes, and always allow in this conversation for commands that start with
+'touch'
+  3. Yes, and always allow for commands that start with 'touch' (Persist to
+settings.json)
+  4. No, cancel
+
+  ↑/↓ Navigate · tab Amend · ctrl+g edit/expand command
+esc to cancel               Gemini Hydrogen · low · ⚑ 1 needs you · alt+[ agents

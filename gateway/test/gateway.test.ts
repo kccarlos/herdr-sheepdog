@@ -732,6 +732,20 @@ each("bad input: half an emoji in a name, a form that is none, a wrong method", 
   expect((await send(`/c/${id}/authorize`, { method: "DELETE" })).status).toBe(405);
 });
 
+it("gives the dog icon to anyone, also while paused, and wakes no computer", async () => {
+  // Claude and Grok look for a connector's picture at these two addresses, without a sign-in.
+  const paused = { ...env, PAUSED: "See the note.", COMPUTER: undefined } as unknown as Env; // to reach for a computer would fail
+  for (const path of ["/icon.png", "/favicon.ico"]) {
+    const r = await worker.fetch(new Request(HOST + path) as Parameters<typeof worker.fetch>[0], paused);
+    expect([r.status, r.headers.get("Content-Type"), r.headers.get("Cache-Control")]).toEqual([200, "image/png", "public, max-age=86400"]);
+    const png = new Uint8Array(await r.arrayBuffer());
+    expect([...png.slice(0, 8)]).toEqual([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    expect([new DataView(png.buffer).getUint32(16), new DataView(png.buffer).getUint32(20)]).toEqual([180, 180]);
+    expect(logs.at(-1)).toBe('{"route":"icon","status":200}');
+  }
+  for (const path of ["/icon.ico", "/favicon.png", "/icon.png/x", "/static/icon.png"]) expect((await send(path)).status).toBe(404);
+});
+
 it("off switch, host name, size and address limits", async () => {
   const health = "/v1/health";
   expect(JSON.parse((await send(health)).body)).toEqual({ ok: true, version: "0.1.0" });

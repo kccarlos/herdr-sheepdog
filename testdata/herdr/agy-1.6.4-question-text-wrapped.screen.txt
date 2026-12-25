@@ -1,0 +1,20 @@
+────────────────────────────────────────────────────────────
+> Use your ask_question tool once with one question, exactly this text: Is it
+  right that the demo notes in this folder, all seven of them and also their
+  copies, must not be deleted? Options: Yes, No. Do nothing else.
+
+? Is it right that the demo notes in this folder, all seven of them and also
+their copies, must not be deleted?
+
+Question
+────────────────────────────────────────────────────────────────────────────────
+
+Question 1/1: Is it right that the demo notes in this folder, all seven of them
+and also their copies, must not be deleted?
+
+> 1. Yes
+  2. No
+  3. Write-in...
+
+  ↑/↓ Navigate · enter Select · esc Skip
+esc to cancel                                              Gemini Hydrogen · low

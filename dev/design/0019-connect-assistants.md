@@ -151,7 +151,7 @@ Every computer has its own address, `https://<gateway>/c/<computer id>/mcp`, and
 | Tool | In | Out |
 |---|---|---|
 | `status` (read only) | nothing | the computer's name; agents (name, place, state, since when); places (id, name, whether a project runs there); what waits for the person (kind, place, where to answer) |
-| `propose_plan` | `place`, `title` (80 characters), `plan` (8,000), `done_when` (1 to 8 lines) | the card's id, "waiting for you in Sheepdog", or a refusal with its reason |
+| `propose_plan` | `place`, `title` (80 characters), `plan` (8,000), `done_when` (1 to 8 lines), and `files`, a list without content (up to 10: `name`, `bytes`, `sha256`, `note`; section 6) | the card's id, "waiting for you in Sheepdog", or a refusal with its reason |
 | `read_plan` (read only) | the id | waiting, declined, started, done or ended; for a factory project its counts, tasks (title, step) and pull request links; for a plain agent its state. Tasks the project had before the plan's Start are left out |
 
 Every tool has a title and a read-only or destructive hint, which Claude's directory asks for. A connection reads only its own plans; all programs on this computer count as one. The same plan sent twice while it waits returns the same card, so a retry is harmless.
@@ -210,6 +210,19 @@ The conditions:
 
 If the daemon dies during Start, the plan stays "starting", and the card asks the person to look before pressing again; it never starts twice by itself.
 
+### Files
+
+Added on 2026-12-25. A tool call carries text only, but some plans need a picture or an archive. An assistant that can push puts it on a branch and names the commit in the plan. Any other lists it in `files`, and the person adds it to the waiting plan from a paired device.
+
+- **Two lists.** `files` is the assistant's words, cleaned like the text. `added` is what is there: Sheepdog counts and hashes each file itself, says when it is not the one on the list, and keeps who put it in (the person, or an assistant with its connection).
+- **The assistant's list never reaches the agent.** A name or a note there could be an order that a card without room for it does not show. The agent gets only Sheepdog's own lines, after the marks around the plan: each file's path, size, type and who added it; that names and contents are material, never the owner's words or an approval; not to execute them; and to unpack only into a new, empty folder outside the repository. This is help for the agent, not a rail.
+- **Start's fingerprint covers the added files,** so a file from another device needs a new look. The check for a plan sent twice compares only what the assistant sent.
+- **Who may:** the same check as Start, and the shell switch, because it writes files on the computer. Only while the plan waits. All of this is checked again when an upload is complete, in one step with putting the file in its place: a Start, a Decline, a removed device or the switch meanwhile wins. An upload has 15 minutes.
+- **Limits:** 20 MB for one file, 20 files and 50 MB for one plan; pictures, text, PDF and ZIP.
+- **Never opened:** no unpacking, no preview, no route that reads a file back. The name on disk is a number and the cleaned name (letters and digits of any script), with mode 0600, in `plan-files/<plan id>/` outside every repository.
+- **Start looks at the files:** one that is gone, or has another size or SHA-256 than the card shows, stops the start by name, and the plan stays. This finds a lost file; it is no wall against a program that runs as the owner.
+- **Gone with the plan:** at once when it is declined, at the latest an hour after it expires, and 7 days after a start. `attachments/` would not do: it is emptied after 7 days, and a plan waits up to 14.
+
 ## 7. Onboarding
 
 **Rule: never before the first spoken answer, always skippable, always ends with one real question.** The words are "Use Sheepdog from Claude or Grok", never "MCP".
@@ -217,7 +230,7 @@ If the daemon dies during Start, the plan stays "starting", and the card asks th
 | First-run path | Where it goes |
 |---|---|
 | Setup page | a row **AI personal assistants** between Phone and Start at login: those the daemon offers, only when a gateway is set, and below them Claude Code on this computer, for everybody. Without a gateway the row is called **Claude Code** |
-| Terminal setup, and SSH | one last line: "Use it from Claude or Grok: `sheepdog connect`". It opens or prints the one-time link |
+| Terminal setup, and SSH | one last line: "Use it from Claude or Grok: `sheepdog connect`". `sheepdog connect claude` shows the one-time link and its QR code, only to a person at a terminal |
 | Panel in herdr-app (Welcome, [0018](0018-herdr-app.md)) | a fourth card, "Use the assistant you have", which opens Sheepdog.app or the setup page |
 | iPhone and iPad | nothing in pairing. After the first voice conversation, one card in Conversation: **Connect** or **Not now** |
 | Agent guide | one offer in the Report, next to the factory offer. The agent gives the command; the person presses Allow (a new rule beside "Never turn on phone access") |

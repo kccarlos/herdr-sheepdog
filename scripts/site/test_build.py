@@ -2,6 +2,7 @@
 import hashlib
 import os
 import re
+import struct
 import sys
 import tempfile
 import unittest
@@ -313,6 +314,18 @@ class BuildTest(unittest.TestCase):
         self.assertTrue(os.path.exists(os.path.join(out, "static", "site.css")))
         self.assertFalse(os.path.exists(os.path.join(out, "PREVIEW")))
         self.assertNotIn("noindex", html)
+
+    def test_the_root_holds_the_dog_as_an_icon(self):
+        # Claude asks Google for the icon of sheepdog.top, which reads /favicon.ico.
+        out, _ = self.build(False)
+        with open(os.path.join(out, "favicon.ico"), "rb") as f:
+            ico = f.read()
+        self.assertEqual(struct.unpack_from("<HHH", ico), (0, 1, 2))  # an icon file with two pictures
+        for i, side in enumerate((32, 48)):
+            width, height, _, _, _, _, size, offset = struct.unpack_from("<BBBBHHII", ico, 6 + 16 * i)
+            png = ico[offset:offset + size]
+            self.assertEqual((width, height, png[:8]), (side, side, b"\x89PNG\r\n\x1a\n"))
+            self.assertEqual(struct.unpack_from(">II", png, 16), (side, side))
 
     def test_preview_is_marked_not_deployable(self):
         out, html = self.build(True)

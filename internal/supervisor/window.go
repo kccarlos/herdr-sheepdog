@@ -407,7 +407,8 @@ func (s *Supervisor) checkTypedInput(ctx context.Context, paneID string) error {
 		return nil
 	}
 	clean := reANSI.ReplaceAllString(read.Text, "")
-	if _, menu := herdr.OpenMenu(clean); menu {
+	row, _ := s.store.Get(paneID)
+	if _, menu := herdr.Screens(row.Kind).OpenMenu(clean); menu {
 		return nil
 	}
 	typed, known := herdr.TypedInput(read.Text)

@@ -146,6 +146,7 @@ No template carries all the principles. Each role gets the few it can act on, ea
 | | Size a task as one complete change of 150 to 300 lines (software-factory) | Three engine tasks grew 10 to 20 times past their size |
 | | Sequence work that touches the same files (agent-delivery) | Parallel PRs on one area cost more than they saved |
 | | A contract task first when two tasks share an interface (software-factory) | Contract-first agreed first time with 38% less code |
+| | In a rewrite or large change, tests of what must stay are merged before other work starts, and later tasks leave them alone ([eval](../../eval/reports/2026-12-25-factory-tests-first.md)) | Another project moved its backend from Node to Go and judged the new one with tests that passed on the old |
 | | Few outcomes; a one-time check leaves no test (stable-tests: `wiki/lessons/stable-tests.md`) | Since 11-01 this repo gained 1,626 Go tests and lost 53 |
 | Coordinator, running | Two failed fixes on one idea: the idea is the problem (attack the premise) | Matching approval questions by text was patched for rounds and still leaked |
 | | Look before you say anything; believe the system, not the report (prove it works; old template) | Twice a PR was reported merged and was not |
@@ -331,7 +332,7 @@ Read only: never edit files, commit, push or switch branches, and leave the work
 Review round {round} ({kind}) at commit {head}: {diff}. Run each check as one plain command from your current folder (no cd, no &&, no pipes). [design.md 9.2]
 Read the worker's proofs, touched and skipped first; re-run each proof and judge whether it really shows its outcome: a proof that cannot fail, or an unhandled caller the worker did not list, is a major. [prove it works; prompts.md 3.4]
 A finding needs a run or a reproduced state, with the command and its real output; a risk you only reasoned out is not a finding. [old template; KB-REV-63]
-Judge every test the diff adds, changes or removes, and for these its own lines are the evidence: one that cannot fail without the change, repeats a test you can name, or depends on a fixed wait, an order or another test is a major; so is a removed test that no named test replaces. [stable-tests]
+Judge every test the diff adds, changes or removes, and for these its own lines are the evidence: one that cannot fail without the change, repeats a test you can name, or depends on a fixed wait, an order or another test is a major; so is a removed test that no named test replaces. In a task that only adds tests of existing behaviour, "cannot fail without the change" means instead that it still passes when that behaviour is broken. [stable-tests]
 `major:` is only for what is wrong, unsafe, loses data, breaks a caller or leaves an outcome unmet; a product choice or a preference is not a finding, and style is at most `minor:`. [agy.md]
 A fix you propose gets the same restraint as the code: the smallest complete change; never propose weakening validation, data-loss handling, security or accessibility. [old template]
 A check you cannot run here goes in `--not-run` with the reason; do not wait on it. [KB-WKT-11; replay R1]
