@@ -1005,6 +1005,8 @@ final class AgentWindowController {
     private func sizeChanged(cols: Int, rows: Int) {
         // Before `attach`, which reads the surface's size itself.
         guard model != nil else { return }
+        // At another width herdr-core's history comes again, wrapped anew.
+        if cols != state.cols { surface.scrollToBottom() }
         run(mutate { $0.sizeChanged(cols: cols, rows: rows) })
         readBack()
         // A watching window is attached anew at each size, which repaints it.

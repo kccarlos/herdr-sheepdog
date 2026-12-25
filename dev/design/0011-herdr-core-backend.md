@@ -185,8 +185,8 @@ reported; on its own it does not make a shell an agent.
   output and the app's terminal emulator draws it, so the daemon needs none
   of its own. hc has no scroll or mouse command: the daemon encodes the
   wheel and clicks itself, for programs that asked for the mouse; for a
-  program without it, the app and the web page scroll the lines they kept
-  since the window opened.
+  program without it, the app and the web page scroll the lines they kept,
+  which begin with up to 1,000 from before the window opened.
 
 Not in v1, each refused with the message the app already shows:
 
@@ -198,8 +198,7 @@ Not in v1, each refused with the message the app already shows:
   answer "spaces are not available here": the backend is not a
   `SpaceHost`);
 - renaming an agent;
-- in the live terminal, output from before the window opened, for a program
-  that does not use the mouse;
+- in a live terminal that only watches, output from before the window opened;
 - the worker's own transcript (no `agent_session` on hc);
 - local-folder features (Spaces, phone shell, files, Changes, attachments, local investigations) for terminals on machines added to herdr-core with `hc machine add` — those terminals are watched and controllable, but their folders live on the other machine.
 

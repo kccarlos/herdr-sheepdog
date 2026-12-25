@@ -4,4 +4,4 @@ weight: minor
 product: app
 docs: app-screens#agent-window
 ---
-Scroll back in an agent's window on herdr-core. Drag in Claude Code's classic screen or a shell to read what it printed since you opened the window, and tap **Latest** to return.
+Scroll back in an agent's window on herdr-core. Drag in Claude Code's classic screen or a shell to read what it printed, also before you opened the window, and tap **Latest** to return.

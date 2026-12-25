@@ -87,17 +87,37 @@ final class TerminalHistoryTests: XCTestCase {
         XCTAssertEqual(rig.scrolls, [])
     }
 
-    /// The keyboard comes and goes: each size is painted again, and every
-    /// line stays in the history once.
-    func testResizesAndRepaintsDoNotRepeatTheHistory() throws {
+    /// Lines from before the window opened come with herdr-core's first paint.
+    /// Then the keyboard comes and goes: each height is painted again, without
+    /// them, and every line stays in the history once.
+    func testEarlierOutputComesOnceAndResizesDoNotRepeatIt() throws {
         let rig = try Rig(backend: "hc")
         defer { rig.stop() }
-        rig.frame(Self.lines(1 ... 120), full: true)
+        let all = (1 ... 120).map { "line \($0)" } + [""] // the cursor's row
+        rig.frame(Self.paint(120, rows: rig.window.surface.rows, history: true), full: true)
+        XCTAssertEqual(rig.everything(), all)
+        XCTAssertFalse(rig.window.state.showsLatest)
         for height in [300.0, 600, 400, 600] {
             rig.layout(height: height)
-            rig.frame(Self.lines((121 - rig.window.surface.rows) ... 120), full: true)
+            rig.frame(Self.clear + Self.paint(120, rows: rig.window.surface.rows, history: false), full: true)
+            XCTAssertEqual(rig.everything(), all, "at \(height)")
         }
-        XCTAssertEqual(rig.everything(), (1 ... 120).map { "line \($0)" })
+    }
+
+    /// The phone was turned while earlier lines were on screen: the history is
+    /// replaced by the one herdr-core wrapped anew, and the newest line shows.
+    func testAnotherWidthReplacesTheHistory() throws {
+        let rig = try Rig(backend: "hc")
+        defer { rig.stop() }
+        rig.frame(Self.paint(120, rows: rig.window.surface.rows, history: true), full: true)
+        rig.window.surface.onScroll?(50)
+        XCTAssertTrue(rig.window.state.showsLatest)
+        rig.layout(width: 800, height: 300)
+        XCTAssertFalse(rig.window.state.showsLatest)
+        rig.frame(Self.clear + "\u{1b}[3J" + Self.paint(120, rows: rig.window.surface.rows, history: true), full: true)
+        XCTAssertFalse(rig.window.state.showsLatest)
+        XCTAssertTrue(rig.text.hasSuffix("line 120"))
+        XCTAssertEqual(rig.everything(), (1 ... 120).map { "line \($0)" } + [""])
     }
 
     /// A channel that opens again (the app was away) starts from what the
@@ -127,6 +147,21 @@ final class TerminalHistoryTests: XCTestCase {
         XCTAssertEqual(surface.cell(at: CGPoint(x: 1, y: bounds.maxY - 1)).row, surface.rows - 1)
         let cell = bounds.height / CGFloat(surface.rows)
         XCTAssertEqual(surface.cell(at: CGPoint(x: 1, y: bounds.maxY - 1 - 5 * cell)).row, surface.rows - 6)
+    }
+
+    /// What the daemon puts before a repaint.
+    private static let clear = "\u{1b}[0m\u{1b}[H\u{1b}[2J"
+
+    /// A first paint as recorded from hc 0.1.23 for a program that printed
+    /// `count` lines, less the line feed the daemon takes out.
+    private static func paint(_ count: Int, rows: Int, history: Bool) -> String {
+        let modes = ["[!p", "[?2026l", "[?9l", "[?1000l", "[?1001l", "[?1002l", "[?1003l", "[?1004l", "[?1005l", "[?1006l", "[?1015l", "[?1016l",
+                     "[?2004l", "[?1l", "[?66l", "[?2031l", "[?2048l", "[=0;1u", "[?1049l", "[?1047l", "[?47l", "[H", "[2J"]
+        let tabs = ["[3g"] + [9, 17, 25, 33, 41, 49, 57].flatMap { ["[\($0)G", "H"] } + ["[H"]
+        func codes(_ all: [String]) -> String { all.map { "\u{1b}" + $0 }.joined() }
+        let top = count + 2 - rows // the cursor's empty row is the last one
+        let earlier = history ? lines(1 ... top - 1) + "\u{1b}[0m\r\n" + String(repeating: "\n", count: rows - 1) + codes(["[H", "[2J"]) : ""
+        return "\u{18}" + codes(modes) + earlier + codes(tabs) + lines(top ... count) + codes(["[\(rows);1H", "[0m", "[?9001l"])
     }
 
     private static func lines(_ range: ClosedRange<Int>) -> String {
@@ -186,9 +221,9 @@ private final class Rig {
         transport.onEvent?(.text(#"{"type":"term-opened","ch":\#(ch),"pane_id":"p1","mode":"\#(mode)","cols":58,"rows":30,"kind":"agent"}"#))
     }
 
-    func layout(height: CGFloat) {
+    func layout(width: CGFloat = 390, height: CGFloat) {
         let view = window.surface.view
-        view.frame = CGRect(x: 0, y: 0, width: 390, height: height)
+        view.frame = CGRect(x: 0, y: 0, width: width, height: height)
         view.layoutIfNeeded()
         view.subviews.first?.layoutIfNeeded()
     }

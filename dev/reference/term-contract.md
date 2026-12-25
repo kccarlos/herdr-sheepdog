@@ -68,6 +68,16 @@ address) and keeps its credit flowing, as hc's
 - **Resync.** A resize to the current size (and an overflow of the send
   queue) attaches again: the new first paint is a `full` frame, preceded by
   `ESC[0m ESC[H ESC[2J` so it replaces what the screen shows.
+- **Earlier output.** The attach of a `control` channel asks hc for 1,000
+  lines of history (`AttachParams.History`), which hc puts before the screen in
+  the first paint, wrapped at the channel's width, also when the program is on
+  the alternate screen. A resync at an unchanged width does not ask again; the
+  first one at a new width does, with `ESC[3J` before it, because the client
+  cannot wrap the old lines anew. The limit in bytes is the channel's send queue
+  (256 KB): a larger paint is dropped and the resync brings the screen alone.
+  hc 0.1.23 leaves one blank row between history and screen; the daemon takes
+  out the line feed that makes it. An `observe` channel gets no history: hc
+  paints it at the terminal's own height, which would leave a gap.
 - **Modes.** hc has no single controller. `control` attaches as the active
   viewer (it sets the size, and `term-resize` sends a RESIZE); `observe`
   attaches read-only and never resizes the terminal (what size its stream
@@ -89,12 +99,10 @@ address) and keeps its credit flowing, as hc's
   of the stream and move through them while the program takes no mouse and is
   not on the alternate screen, also on an `observe` channel. A program that takes the mouse gets
   `term-scroll`; so does one on the alternate screen without it from the app
-  (dropped, as above), and arrow keys from the web page. They start empty at `term-opened`, so nothing from
-  before that can be reached. (`terminal.attach` has a `history` parameter,
-  `AttachParams.History`; the daemon does not send it, and what a real hc
-  answers was not tried.) After a resize a `control` client sends the same size
-  again, and a full frame starts on a cleared screen, so the history does not
-  repeat.
+  (dropped, as above), and arrow keys from the web page. They start
+  empty at `term-opened` and get what came before from the first frame. After a
+  resize a `control` client sends the same size again, and a full frame starts
+  on a cleared screen, so the history does not repeat.
 - **Close reasons.** The program exiting or being killed is `gone`; hc
   stopping, a lost shell or a broken connection is `herdr`.
 - **Phone shell.** The same shell target works. hc runs the user's login

@@ -226,8 +226,9 @@ to the background.
   scroll back through the output, and **Latest** returns to the bottom. A
   **tap** clicks, for programs that use the mouse. On herdr-core, a program that
   does not use the mouse (Claude Code's classic screen, a shell) is scrolled in
-  the app, up to 5,000 lines back and no further than when the window opened;
-  leaving the app or losing the connection opens it anew. **Long-press** selects
+  the app: up to 1,000 lines from before the window opened, and what came since
+  (5,000 lines in all). Turning the phone returns to the bottom and starts from
+  the last 1,000 lines again, and so does coming back to the app. **Long-press** selects
   text to copy; ⋯ ▸ Copy screen copies what is on screen.
 - **The keys** under the terminal send esc, tab, the arrows and return straight
   to the agent. Control-C is at the top of **···** (More keys), under Interrupt,
