@@ -39,7 +39,6 @@ private final class PlanDaemon {
         if path.contains("/files?for=1") {
             uploads += 1
             if uploads == 1 { return (408, #"{"error":"the upload took too long"}"#) }
-            print = "f-file"
         }
         if path.hasSuffix("/decline") { state = "declined" }
         if path.hasSuffix("/start") {
@@ -57,7 +56,7 @@ private final class PlanDaemon {
 
     private func plan(whole: Bool) -> String {
         let steps = (1 ... 30).map { "Step \($0): change one more screen, then look at it in the dark." }.joined(separator: #"\n\n"#)
-        let words = whole ? #","text":"Words \#(print).\n\n\#(steps)\n\nThe last words.","done_when":["it is dark","tests pass"],"fingerprint":"\#(print)"\#(files)"# : ""
+        let words = whole ? #","text":"Words \#(print).\n\n\#(steps)\n\nThe last words.","done_when":["it is dark","tests pass"],"fingerprint":"\#(print)\#(uploads > 1 ? "-file" : "")"\#(files)"# : ""
         return #"{"id":"pln-1","source":"claude.ai","folder":"/code/notes-app","folder_name":"notes-app","title":"Dark mode","state":"\#(state)","created_at":"2026-12-21T10:42:00Z","changed_at":"2026-12-21T10:42:00Z","project":"\#(state == "started" ? "notes-1" : "")"\#(words)}"#
     }
 
@@ -139,7 +138,7 @@ final class PlanCardUITests: UITestCase {
         XCTAssertTrue(start.isEnabled, "an own file took the pick away")
         tapWhenTappable(start, "Start")
         XCTAssertTrue(app.descendants(matching: .any)["factoryProject.board"].waitForExistence(timeout: 15))
-        XCTAssertEqual(daemon.startBodies.map { $0.contains("f-file") }, [true])
+        XCTAssertEqual(daemon.startBodies.map { $0.contains("f1-file") }, [true])
     }
 }
 
