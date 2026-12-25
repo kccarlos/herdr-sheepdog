@@ -4,6 +4,7 @@ import XCTest
 /// reaches it, and Latest returns. The rest is in `TerminalHistoryTests`;
 /// this is the one place where a real drag moves the terminal.
 final class TerminalHistoryUITests: UITestCase {
+    // ui-only: gesture. A unit test cannot put a finger on the terminal's pan recognizer.
     func testADragShowsEarlierOutputAndLatestReturns() throws {
         let pane = "p-history"
         let stub = try StubDaemon(.computer(
