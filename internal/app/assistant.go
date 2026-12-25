@@ -55,7 +55,11 @@ func (v *assistantView) ProposePlan(ctx context.Context, by mcp.Caller, p mcp.Pr
 	if !ok {
 		return mcp.Proposed{}, mcp.Refusal("There is no such place. Take the id of one that status lists.")
 	}
-	got, err := v.inbox.Propose(plans.Draft{Connection: by.Connection, Source: by.Site, Folder: folder, Title: p.Title, Text: p.Plan, DoneWhen: p.DoneWhen})
+	var files []plans.Listed
+	for _, f := range p.Files {
+		files = append(files, plans.Listed(f))
+	}
+	got, err := v.inbox.Propose(plans.Draft{Connection: by.Connection, Source: by.Site, Folder: folder, Title: p.Title, Text: p.Plan, DoneWhen: p.DoneWhen, Files: files})
 	if err != nil {
 		return mcp.Proposed{}, v.refusal(err, folder)
 	}

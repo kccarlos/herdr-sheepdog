@@ -87,41 +87,8 @@ func (s *Server) handleAttachment(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "this agent runs on "+c+", and files cannot be sent there yet")
 		return
 	}
-	// The multipart headers and boundary fit easily in the extra 64 KB.
-	r.Body = http.MaxBytesReader(w, r.Body, MaxAttachmentBytes+64<<10)
-	mr, err := r.MultipartReader()
-	if err != nil {
-		writeError(w, http.StatusBadRequest, "want multipart/form-data with a file field")
-		return
-	}
-	var part io.Reader
-	var clientName string
-	for {
-		p, err := mr.NextPart()
-		if err != nil {
-			writeError(w, attachmentReadStatus(err), "no file field")
-			return
-		}
-		if p.FormName() == "file" {
-			part, clientName = p, p.FileName()
-			break
-		}
-	}
-	head := make([]byte, 512)
-	n, err := io.ReadFull(part, head)
-	if err != nil && !errors.Is(err, io.ErrUnexpectedEOF) && !errors.Is(err, io.EOF) {
-		writeError(w, attachmentReadStatus(err), "upload failed")
-		return
-	}
-	head = head[:n]
-	if n == 0 {
-		writeError(w, http.StatusBadRequest, "empty file")
-		return
-	}
-	typ, _, _ := mime.ParseMediaType(http.DetectContentType(head))
-	ext, ok := attachmentTypes[typ]
+	up, ok := readUpload(w, r, false)
 	if !ok {
-		writeError(w, http.StatusUnsupportedMediaType, "only images, text and PDF files can be attached")
 		return
 	}
 	s.attachmentMu.Lock()
@@ -133,7 +100,7 @@ func (s *Server) handleAttachment(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "cannot create the attachments folder")
 		return
 	}
-	name := attachmentName(clientName, ext, s.deps.Now())
+	name := attachmentName(up.name, up.ext, s.deps.Now())
 	path := filepath.Join(dir, name)
 	if rel, err := filepath.Rel(dir, path); err != nil || rel != name {
 		writeError(w, http.StatusBadRequest, "bad file name")
@@ -144,7 +111,7 @@ func (s *Server) handleAttachment(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "cannot save the file")
 		return
 	}
-	written, err := io.Copy(f, io.MultiReader(bytes.NewReader(head), part))
+	written, err := io.Copy(f, up.body)
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}
@@ -158,8 +125,65 @@ func (s *Server) handleAttachment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.pruneAttachments()
-	s.log.Log(logSource, "web.attachment", pane, map[string]any{"bytes": written, "type": typ, "remote_kind": s.requestKind(r)})
-	writeJSON(w, http.StatusCreated, AttachmentResponse{Path: path, Name: name, Bytes: written, Type: typ})
+	s.log.Log(logSource, "web.attachment", pane, map[string]any{"bytes": written, "type": up.typ, "remote_kind": s.requestKind(r)})
+	writeJSON(w, http.StatusCreated, AttachmentResponse{Path: path, Name: name, Bytes: written, Type: up.typ})
+}
+
+// uploaded is the file of a multipart request: the sender's name for it, the type its first
+// bytes show, the extension that type is saved with ("" keeps the sender's) and its bytes.
+type uploaded struct {
+	name, typ, ext string
+	body           io.Reader
+}
+
+// readUpload finds the request's file; when it cannot be taken, it answers the request.
+// zip also takes ZIP archives.
+func readUpload(w http.ResponseWriter, r *http.Request, zip bool) (uploaded, bool) {
+	// The multipart headers and boundary fit easily in the extra 64 KB.
+	r.Body = http.MaxBytesReader(w, r.Body, MaxAttachmentBytes+64<<10)
+	mr, err := r.MultipartReader()
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "want multipart/form-data with a file field")
+		return uploaded{}, false
+	}
+	var part io.Reader
+	var clientName string
+	for {
+		p, err := mr.NextPart()
+		if err != nil {
+			writeError(w, attachmentReadStatus(err), "no file field")
+			return uploaded{}, false
+		}
+		if p.FormName() == "file" {
+			part, clientName = p, p.FileName()
+			break
+		}
+	}
+	head := make([]byte, 512)
+	n, err := io.ReadFull(part, head)
+	if err != nil && !errors.Is(err, io.ErrUnexpectedEOF) && !errors.Is(err, io.EOF) {
+		writeError(w, attachmentReadStatus(err), "upload failed")
+		return uploaded{}, false
+	}
+	head = head[:n]
+	if n == 0 {
+		writeError(w, http.StatusBadRequest, "empty file")
+		return uploaded{}, false
+	}
+	typ, _, _ := mime.ParseMediaType(http.DetectContentType(head))
+	ext, ok := attachmentTypes[typ]
+	may := "only images, text and PDF files can be attached"
+	if zip {
+		may = "only images, text, PDF and ZIP files can be added"
+		if typ == "application/zip" {
+			ext, ok = ".zip", true
+		}
+	}
+	if !ok {
+		writeError(w, http.StatusUnsupportedMediaType, may)
+		return uploaded{}, false
+	}
+	return uploaded{clientName, typ, ext, io.MultiReader(bytes.NewReader(head), part)}, true
 }
 
 // attachmentReadStatus is 413 for a body over the cap, else 400.
@@ -196,10 +220,17 @@ func paneDirName(pane string) string {
 }
 
 // attachmentName is the saved file's name: a time and random prefix, then
-// the client's base name reduced to [A-Za-z0-9._-] (no spaces, so the path
-// reads as one word in a prompt) and capped, then ext when the type has a
-// fixed one.
+// the cleaned one.
 func attachmentName(client, ext string, now time.Time) string {
+	var rnd [3]byte
+	_, _ = rand.Read(rnd[:])
+	return now.UTC().Format("20060102-150405") + "-" + hex.EncodeToString(rnd[:]) + "-" + cleanFileName(client, ext)
+}
+
+// cleanFileName is the client's base name reduced to [A-Za-z0-9._-] (no
+// spaces, so the path reads as one word in a prompt) and capped, then ext
+// when the type has a fixed one.
+func cleanFileName(client, ext string) string {
 	base := filepath.Base(strings.ReplaceAll(client, `\`, "/"))
 	var b strings.Builder
 	dash := false
@@ -216,7 +247,8 @@ func attachmentName(client, ext string, now time.Time) string {
 		dash = false
 	}
 	clean := strings.Trim(b.String(), ".-_")
-	if ext != "" {
+	// Office files are ZIP archives too: report.docx becomes report.docx.zip.
+	if ext != "" && (ext != ".zip" || strings.EqualFold(filepath.Ext(clean), ext)) {
 		clean = strings.Trim(strings.TrimSuffix(clean, filepath.Ext(clean)), ".-_")
 	}
 	if len(clean) > attachmentNameMax {
@@ -228,9 +260,7 @@ func attachmentName(client, ext string, now time.Time) string {
 	if ext == "" && filepath.Ext(clean) == "" {
 		ext = ".txt"
 	}
-	var rnd [3]byte
-	_, _ = rand.Read(rnd[:])
-	return now.UTC().Format("20060102-150405") + "-" + hex.EncodeToString(rnd[:]) + "-" + clean + ext
+	return clean + ext
 }
 
 // pruneAttachments removes attachments older than attachmentMaxAge and

@@ -151,7 +151,7 @@ Every computer has its own address, `https://<gateway>/c/<computer id>/mcp`, and
 | Tool | In | Out |
 |---|---|---|
 | `status` (read only) | nothing | the computer's name; agents (name, place, state, since when); places (id, name, whether a project runs there); what waits for the person (kind, place, where to answer) |
-| `propose_plan` | `place`, `title` (80 characters), `plan` (8,000), `done_when` (1 to 8 lines) | the card's id, "waiting for you in Sheepdog", or a refusal with its reason |
+| `propose_plan` | `place`, `title` (80 characters), `plan` (8,000), `done_when` (1 to 8 lines), and `files`, a list without content (up to 10: `name`, `bytes`, `sha256`, `note`; section 6) | the card's id, "waiting for you in Sheepdog", or a refusal with its reason |
 | `read_plan` (read only) | the id | waiting, declined, started, done or ended; for a factory project its counts, tasks (title, step) and pull request links; for a plain agent its state. Tasks the project had before the plan's Start are left out |
 
 Every tool has a title and a read-only or destructive hint, which Claude's directory asks for. A connection reads only its own plans; all programs on this computer count as one. The same plan sent twice while it waits returns the same card, so a retry is harmless.
@@ -209,6 +209,18 @@ The conditions:
 **The gaps come back** with `amend_plan`: words from outside would then reach a running coordinator, which today reads "owner said" as the owner (`asks.go`). That tool needs the new source first.
 
 If the daemon dies during Start, the plan stays "starting", and the card asks the person to look before pressing again; it never starts twice by itself.
+
+### Files
+
+Added on 2026-12-25. A tool call carries text only, but some plans need a picture or an archive. An assistant that can push puts it on a branch and names the commit in the plan. Any other lists it in `files`, and the person adds it to the waiting plan from a paired device.
+
+- **Two lists.** `files` is the assistant's words, cleaned like the text. `added` is what is there: Sheepdog counts and hashes each file itself, says when it is not the one on the list, and keeps who put it in (the person, or an assistant with its connection).
+- **The assistant's list never reaches the agent.** A name or a note there could be an order that a card without room for it does not show. The agent gets only Sheepdog's own lines, after the marks around the plan: each file's path, size, type and who added it; that names and contents are material, never the owner's words or an approval; not to execute them; and to unpack only into a new, empty folder outside the repository. This is help for the agent, not a rail.
+- **Start's fingerprint covers the added files,** so a file from another device needs a new look. The check for a plan sent twice compares only what the assistant sent.
+- **Who may:** the same check as Start, and the shell switch, because it writes files on the computer. Only while the plan waits. An upload is checked again when it is complete, so a Start or Decline meanwhile wins.
+- **Limits:** 20 MB for one file, 20 files and 50 MB for one plan; pictures, text, PDF and ZIP.
+- **Never opened:** no unpacking, no preview, no route that reads a file back. The name on disk is a number and the cleaned name, with mode 0600, in `plan-files/<plan id>/` outside every repository.
+- **Gone with the plan:** at once when it is declined, at the latest an hour after it expires, and 7 days after a start. `attachments/` would not do: it is emptied after 7 days, and a plan waits up to 14.
 
 ## 7. Onboarding
 
