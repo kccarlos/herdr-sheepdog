@@ -86,6 +86,8 @@ type NewAgentRequest struct {
 	// Worktree, with Dir, is the branch of a fresh git worktree a new
 	// space opens in instead of the project folder (never a join).
 	Worktree string
+	// NewSpace, with Dir, opens a new space even when one already works there.
+	NewSpace bool
 	// Text is the optional first prompt, sent once the agent is ready.
 	Text string
 	// Name is the optional name the user gave the agent (1 to 60
@@ -136,9 +138,9 @@ func (s *Supervisor) UserNewAgent(ctx context.Context, req NewAgentRequest) (New
 		return refuse("bad kind", &ReasonError{Reason: ReasonNotInstalled, Err: fmt.Errorf("%w: kind %q is not one herdr supports that is installed here (%s)", ErrUserAction, req.Kind, strings.Join(kinds, ", "))})
 	}
 	// A folder joins the space that works in it (startAgent matches it
-	// as the orchestrator's new_agent_dir does); a fresh worktree is
-	// always a new space.
-	st, err := s.startAgent(ctx, spawnStart{Kind: req.Kind, Space: req.Space, Dir: req.Dir, NewSpace: req.Worktree != "", Worktree: req.Worktree, Text: req.Text, Name: req.Name, Via: "user"})
+	// as the orchestrator's new_agent_dir does), unless NewSpace; a fresh
+	// worktree is always a new space.
+	st, err := s.startAgent(ctx, spawnStart{Kind: req.Kind, Space: req.Space, Dir: req.Dir, NewSpace: req.NewSpace || req.Worktree != "", Worktree: req.Worktree, Text: req.Text, Name: req.Name, Via: "user"})
 	if err != nil {
 		return NewAgentResult{}, err
 	}

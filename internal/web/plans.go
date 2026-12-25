@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/factory"
+	"github.com/kccarlos/herdr-sheepdog/internal/herdr"
 	"github.com/kccarlos/herdr-sheepdog/internal/onboard"
 	"github.com/kccarlos/herdr-sheepdog/internal/plans"
 	"github.com/kccarlos/herdr-sheepdog/internal/supervisor"
@@ -111,10 +112,20 @@ func (s *Server) checkPlan(w http.ResponseWriter, p plans.Plan) {
 		writePlanError(w, err)
 		return
 	}
+	advice := p.Advise(res)
+	advice.Reason = homeNote(p.Folder) + advice.Reason
 	writeJSON(w, http.StatusOK, struct {
 		plans.Advice
 		Results []onboard.Check `json:"results"`
-	}{p.Advise(res), checksOf(res)})
+	}{advice, checksOf(res)})
+}
+
+// homeNote starts the card's reason for a plan in the home folder.
+func homeNote(folder string) string {
+	if !herdr.IsHome(folder) {
+		return ""
+	}
+	return "This is your home folder, not a project. The agent gets a space of its own. "
 }
 
 // runPlan is the only way from a plan to an agent, called by Store.Start.
@@ -133,7 +144,7 @@ func (s *Server) runPlan(p plans.Plan, c plans.Choice) (plans.Result, error) {
 	}
 	ctx, cancel := s.toolCtx()
 	defer cancel()
-	res, err := a.UserNewAgent(ctx, supervisor.NewAgentRequest{Kind: c.Kind, Dir: p.Folder, Text: p.Goal()})
+	res, err := a.UserNewAgent(ctx, supervisor.NewAgentRequest{Kind: c.Kind, Dir: p.Folder, NewSpace: herdr.IsHome(p.Folder), Text: p.Goal()})
 	return plans.Result{PaneID: res.PaneID}, err
 }
 

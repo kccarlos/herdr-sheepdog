@@ -128,7 +128,7 @@ func TestSnapshotRemoteSpaceDoesNotProbeLocalGitOrHome(t *testing.T) {
 	if labels["s-remote-git"] == "local-secret-repo" {
 		t.Errorf("remote space label = %q: probed local .git repo via herdr.GitInfo", labels["s-remote-git"])
 	}
-	if labels["s-remote-home"] == "~" {
+	if labels["s-remote-home"] == herdr.HomeName {
 		t.Errorf("remote space label = %q: matched remote cwd against local os.UserHomeDir", labels["s-remote-home"])
 	}
 }
