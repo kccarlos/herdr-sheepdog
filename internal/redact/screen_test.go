@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 )
 
 var testMe = Me{Home: "/Users/alice", Names: []string{"alice", "Alice Quill", "Quill", "office-mac.local", "office-mac", "Alice's MacBook"}}
@@ -51,6 +52,8 @@ var labelled = []string{
 	"see «ya29." + "a0Jx7vQp2LmZ9wRt4K»", "see «GOCSPX" + "-Jx7vQp2LmZ9wRt4KcB8n»", "see «SG" + ".Jx7vQp2LmZ9wRt4K.cB8nYd3FhG5sAq6X»", "see «7391845620:AA" + "Jx7vQp2LmZ9wRt4KcB8n»", "see «dop" + "_v1_7c9e6679f1b2c3d4»",
 	"see «Jx7vQp2LmZ/wRt4KcB8n/Yd3FhG5sAq6X+uEoPz1»",
 	"ssh «bob@buildhost»", "ssh «bob@203.0.113.7:/srv/plank»", "clone «git@github.com:acme/payroll.git»", "at «203.0.113.77» now", "at «203.0.113.77:8443»", "at «2001:db8::7c9e:6679»", "[«fe80::1c2d:3e4f»]", "on «Box.tail1234.ts.net»", "on «mini.local»",
+	"curl --user «bob:wobblyfence» x", "curl --user=«bob:wobblyfence»", "curl -u «bob:wobblyfence»", "JWT=«wobblyfence»", "docker login -u me -p «wobblyfence» x", "sshpass -p «'wobbly fence'» ssh x", "sshpass -p«wobblyfence» x",
+	"set -gx API_TOKEN «wobblyfence»", "ENV API_TOKEN «wobbly fence»", "setx DB_PASS_PROD «\"wobblyfence\"»",
 	"call «+41 44 555 01 77»", "call «(415) 555-0134»", "call «13800138000»",
 }
 
@@ -94,6 +97,25 @@ func TestScreenMasksASecretBehindRowMarks(t *testing.T) {
 			if left := leaks(out, part); left != "" {
 				t.Errorf("%q is left of %q: %q", left, screen, out)
 			}
+		}
+	}
+}
+
+// A file full of labels must not hold the daemon: eight times the text takes
+// about eight times as long, not sixty-four.
+func TestScreenTimeGrowsWithTheText(t *testing.T) {
+	for _, word := range []string{"key", "密码", "key="} {
+		took := func(size int) time.Duration {
+			text, best := strings.Repeat(word, size/len(word)), time.Hour
+			for range 2 {
+				start := time.Now()
+				New().Screen(text, Me{})
+				best = min(best, time.Since(start))
+			}
+			return best
+		}
+		if small, large := took(1<<10), took(8<<10); large > 30*small {
+			t.Errorf("%q: 1 KB takes %v, 8 KB %v", word, small, large)
 		}
 	}
 }

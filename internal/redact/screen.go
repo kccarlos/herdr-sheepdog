@@ -47,15 +47,19 @@ func Here(names ...string) Me {
 }
 
 // label is a word that says that a secret follows, inside whatever name.
-const label = `(?:pass|pwd|secret|token|key|auth|cookie|credential|session|密码|密碼|口令|密钥|密鑰|令牌|凭证|凭据|憑證)`
+const label = `(?:pass|pwd|secret|token|key|auth|cookie|credential|session|jwt|密码|密碼|口令|密钥|密鑰|令牌|凭证|凭据|憑證)`
 
 // labelWords are the words of label, to look for them fast.
 var labelWords = strings.Split(strings.Trim(label, "(?:)"), "|")
 
+// maxName is how much to read around a label, in bytes. Without an end, a text
+// full of labels would be read from each of them to its end.
+const maxName = 200
+
 var (
-	// reLabel is a name with label in it up to its value: NAME_KEY=…,
-	// "dbPassword": "…", token => …, <add key="ApiKey" value="…, 密码：…
-	reLabel = regexp.MustCompile(`(?i)^` + label + `[\p{L}\p{N}_.\-*]*[\\"'` + "`" + `\])]*[ \t]*(?:,?[ \t]*["']?value["']?[ \t]*)?(?:->|[:=：＝][:=>]*)[ \t]*`)
+	// reLabel is what stands between a name with label in it and its value:
+	// NAME_KEY=…, "dbPassword": "…", token => …, <add key="ApiKey" value="…, 密码：…
+	reLabel = regexp.MustCompile(`(?i)^[\\"'` + "`" + `\])]*[ \t]*(?:,?[ \t]*["']?value["']?[ \t]*)?(?:->|[:=：＝][:=>]*)[ \t]*`)
 	// reTag is <password> up to its value.
 	reTag = regexp.MustCompile(`(?i)<[\p{L}\p{N}_.:\-]*` + label + `[^<>\n]*>[ \t]*`)
 )
@@ -72,12 +76,12 @@ var screenShapes = []struct {
 	{"://", regexp.MustCompile(`(?i)((?:^|[^0-9A-Za-z])[a-z][0-9a-z+.\-]*://[^\s/?#"'<>]*[/?#])[^\s"'<>│┃]+`)},
 	{"?", regexp.MustCompile(`(\?)[\p{L}\p{N}_.%\-\[\]]+=[^\s"'<>│┃]+`)},
 	{"://", regexp.MustCompile(`(://)[^\s"'<>]*@`)},
-	// Secrets that no label stands before: Basic …, curl -u and -b, netrc, mysql -p….
+	// Secrets that no label stands before: Basic …, curl -u and -b, netrc, docker login -p ….
 	{"basic", regexp.MustCompile(`(?i)(\bbasic\s+)[0-9A-Za-z+/]*[0-9+/=][0-9A-Za-z+/=]*`)},
-	{"-u", regexp.MustCompile(`((?:^|\s)-u[ =]?["']?)[^\s"':]+:[^\s"']+`)},
+	{"-u", regexp.MustCompile(`((?:^|\s)(?:-u|--(?:proxy-)?user)[ =]?["']?)[^\s"':]+:[^\s"']+`)},
 	{"-b", regexp.MustCompile(`((?:^|\s)-b[ =]?)(?:"[^"\n]*"?|'[^'\n]*'?|[^\s"'=]+=[^\s│┃]+)`)},
 	{"password", regexp.MustCompile(`(?i)(\blogin\s+\S+\s+password\s+)[^\s│┃]+`)},
-	{"mysql", regexp.MustCompile(`(?i)(\bmysql[a-z]*\s(?:[^\n]*?\s)?-p)[^\s│┃]+`)},
+	{"-p", regexp.MustCompile(`(?i)(\b(?:mysql[a-z]*|login|sshpass)\s+(?:[^\n]*?(?:^|\s))?-p[ =]?)(?:"[^"\n]*"?|'[^'\n]*'?|[^\s"'│┃]+)`)},
 	// The start of a key is enough: the rest can be cut off.
 	{"", regexp.MustCompile(`()\b(?:[spr]k[_\-][0-9A-Za-z_\-]{6,}|gh[pousr]_[0-9A-Za-z]{4,}|github_pat_[0-9A-Za-z_]{4,}|glpat-[0-9A-Za-z_\-]{4,}|npm_[0-9A-Za-z]{6,}|hf_[0-9A-Za-z]{6,}|xox[a-z]-[0-9A-Za-z\-]{4,}|AIza[0-9A-Za-z_\-]{4,}|A[KS]IA[0-9A-Z]{4,}|eyJ[0-9A-Za-z_\-]{6,}(?:\.[0-9A-Za-z_\-]*)*)`)},
 	// name@host: an e-mail address, a login, a repository. Not package@1.2.3.
@@ -143,11 +147,20 @@ func runs(s string, n int, set string) (out [][]int) {
 // flagStart is where the flag begins (--db-, -) that a label at the end of
 // before is part of, or -1.
 func flagStart(before string) int {
+	cut := max(0, len(before)-maxName)
+	before = before[cut:]
 	name := strings.TrimRightFunc(before, func(c rune) bool { return isWord(c) || c == '-' || c == '_' })
 	if part := before[len(name):]; !strings.HasPrefix(part, "-") && !strings.Contains(part, "--") {
 		return -1
 	}
-	return len(name)
+	return cut + len(name)
+}
+
+// isVariable tells whether before ends in a name in capitals with an _ and word.
+func isVariable(before, word string) bool {
+	rest := strings.TrimRight(before, "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_")
+	name := before[len(rest):]
+	return strings.Contains(name, "_") && strings.Contains(name, word)
 }
 
 // isRandom tells a run that may be a token: letters and digits. One with a /
@@ -183,18 +196,25 @@ func isPhone(s string) bool {
 	return n >= 9 && n <= 15
 }
 
-// valueEnd is where the value at from ends: at its closing quote, else at the
-// end of the row (of all the rows it goes over, in joinRows' text). Inside a
-// tag it is the next tag.
-func valueEnd(s string, from int, tag bool) int {
+// rowEnd is where the row at from ends, and where its text does (of all the
+// rows it goes over, in joinRows' text).
+func rowEnd(s string, from int) (row, text int) {
 	v := s[from:]
 	if i := strings.IndexAny(v, "\n│┃║"); i >= 0 {
 		v = v[:i]
 	}
+	row = from + len(v)
 	v = strings.TrimRight(v, " \t")
 	if t := strings.TrimSuffix(v, "|"); t != strings.TrimRight(t, " \t") {
 		v = strings.TrimRight(t, " \t") // a box's border
 	}
+	return row, from + len(v)
+}
+
+// valueEnd is where the value at from ends: at its closing quote, else at end,
+// that of the row. Inside a tag it is the next tag.
+func valueEnd(s string, from, end int, tag bool) int {
+	v := s[from:end]
 	if arrow := strings.TrimLeft(v, "↑↓←→"); arrow != v {
 		return from // "Keyboard: ↑/↓ Navigate": which keys to press
 	}
@@ -219,7 +239,7 @@ func valueEnd(s string, from int, tag bool) int {
 		}
 		if v[i] == v[slashes] && run <= slashes && (run == slashes || run%2 == 0) {
 			// What stands against the quote belongs to the value: 'it'\''s'.
-			if j := strings.IndexAny(v[i+1:], " \t,;)}]>"); j >= 0 {
+			if j := strings.IndexAny(v[i+1:min(len(v), i+1+maxName)], " \t,;)}]>"); j >= 0 {
 				return from + i + 1 + j
 			}
 			return from + len(v)
@@ -408,9 +428,23 @@ func (r *Redactor) find(s string, me Me, known []string, at []int) []span {
 		}
 		add(m[0], m[1], "~")
 	}
+	row, rowTo, text := 0, -1, 0 // the row looked at last, from row to rowTo
+	done, doneTo := 0, 0         // a value that goes to the end of its row: all in it is seen
 	value := func(label, from int, tag bool) {
-		if to := valueEnd(s, from, tag); from < to && wraps(label, to) {
+		if done <= from && from < doneTo {
+			return
+		}
+		if from < row || from > rowTo {
+			row = from
+			rowTo, text = rowEnd(s, from)
+		}
+		end := max(from, text)
+		to := valueEnd(s, from, end, tag)
+		if from < to && wraps(label, to) {
 			out = append(out, span{from, to, Mask})
+		}
+		if from < to && to == end {
+			done, doneTo = from, to
 		}
 	}
 	for _, word := range labelWords {
@@ -420,9 +454,14 @@ func (r *Redactor) find(s string, me Me, known []string, at []int) []span {
 				break
 			}
 			from += i
-			row, _, _ := strings.Cut(s[from:], "\n")
-			if m := reLabel.FindStringIndex(row); m != nil {
-				value(from, from+m[1], false)
+			name := len(s) - len(strings.TrimLeftFunc(s[from:], func(c rune) bool { return isWord(c) || strings.ContainsRune("_.-*", c) }))
+			between, _, _ := strings.Cut(s[name:min(len(s), name+maxName)], "\n")
+			if m := reLabel.FindStringIndex(between); m != nil {
+				value(from, name+m[1], false)
+			}
+			// API_TOKEN and a space: set -gx API_TOKEN ….
+			if v := len(between) - len(strings.TrimLeft(between, " \t")); v > 0 && isVariable(s[max(0, from-maxName):name], strings.ToUpper(word)) {
+				value(from, name+v, false)
 			}
 			if flag := flagStart(s[:from]); flag >= 0 {
 				i := from + len(word)
@@ -433,7 +472,7 @@ func (r *Redactor) find(s string, me Me, known []string, at []int) []span {
 					value(flag, to, false)
 				}
 			}
-			from += len(word)
+			from = name // one label in a name is enough
 		}
 	}
 	for _, m := range reTag.FindAllStringIndex(s, -1) {
