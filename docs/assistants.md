@@ -143,6 +143,12 @@ If the plan needs a picture or another file, you [add it there](commands.md#hand
 Your phone gets a [notification](phone.md#notifications) with the site and the folder's name, not the
 plan's words.
 A plan in your home folder, which is no project, gets a space of its own.
+A plan can also name a public GitHub repository that is not on this computer yet.
+The card says which one, and into which folder **Start** clones it. When Claude
+Code then asks whether you trust the new folder, only you answer. It does not ask
+when you already trust a folder above it; the card then says so. The factory's
+agents work without asking, so for such a repository **Factory** starts only after
+you trusted the folder in Claude Code yourself.
 
 | iPhone | iPad |
 |---|---|

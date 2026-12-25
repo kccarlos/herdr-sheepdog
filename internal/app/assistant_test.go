@@ -48,7 +48,7 @@ func (f viewFake) view() *assistantView {
 				return append(f.asks, flow.Ask{Project: "shop"}) // an answered one too
 			}
 			return f.asks
-		}, f.inbox, f.progress}
+		}, f.inbox, f.progress, plans.NewRepos([]string{"/people/CANARY-account/code"}).Folder}
 }
 
 func (f viewFake) status() (mcp.Status, string) {
@@ -161,6 +161,17 @@ func TestAssistantPlans(t *testing.T) {
 	for _, c := range [][3]string{{"/CANARY/notes-app", "x", "no such place"}, {st.Places[0].ID, "", "needs a title"}, {st.Places[1].ID, "x", "home folder already has a project. Finish it."}} {
 		if _, got := propose(c[0], c[1]); !strings.Contains(got, c[2]) || strings.Contains(got, "CANARY") {
 			t.Errorf("propose = %s, want %s", got, c[2])
+		}
+	}
+	for _, c := range [][3]string{{"", "", "not both"}, {st.Places[0].ID, "octocat/x", "not both"}, {"", "https://github.com/octocat/x", "no address, path or branch"}, {"", "octocat/hello", "<nil>"}} {
+		p, err := v.ProposePlan(ctx, mcp.Local, mcp.Proposal{Place: c[0], Repo: c[1], Title: "x", Plan: "Do it", DoneWhen: []string{"done"}})
+		if !strings.Contains(fmt.Sprint(err), c[2]) || strings.Contains(fmt.Sprint(err), "CANARY") {
+			t.Errorf("place %q, repo %q = %v, want %s", c[0], c[1], err, c[2])
+		}
+		if kept, _ := store.Get(p.ID); err == nil && (kept.Repo != c[1] || kept.Folder != home+"/code/hello") {
+			t.Errorf("kept %s in %s", kept.Repo, kept.Folder)
+		} else if err == nil {
+			_, _ = store.Decline(p.ID)
 		}
 	}
 	read := func(by mcp.Caller, id string) string {

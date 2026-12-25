@@ -646,13 +646,13 @@ func TestClaudeTrustSkipsWriteWhenTrusted(t *testing.T) {
 	if err := os.Symlink(real, link); err != nil {
 		t.Fatal(err)
 	}
-	if err := preAcceptClaudeTrust(link, cwd); err != nil {
+	if err := preAcceptClaudeTrust(link, cwd, nil); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := os.ReadFile(real); string(got) != body {
 		t.Fatalf("trusted config was rewritten:\n%s", got)
 	}
-	if err := preAcceptClaudeTrust(link, filepath.Join(dir, "other")); err != nil {
+	if err := preAcceptClaudeTrust(link, filepath.Join(dir, "other"), nil); err != nil {
 		t.Fatal(err)
 	}
 	if fi, err := os.Lstat(link); err != nil || fi.Mode()&os.ModeSymlink == 0 {
@@ -1565,5 +1565,84 @@ func TestSendRunOnlyAtAnInputLine(t *testing.T) {
 		if err != nil && FailureClass(err) != flow.ClassTransient {
 			t.Errorf("%s: class = %q, want transient, so it is tried again", c.name, FailureClass(err))
 		}
+	}
+}
+
+// Which folders Claude's record trusts: whole names only, through links, in the letters of the disk.
+func TestClaudeTrusted(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	code, record := filepath.Join(root, "code"), filepath.Join(t.TempDir(), ".claude.json")
+	app := filepath.Join(code, "app")
+	if err := os.MkdirAll(app, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(code, filepath.Join(root, "link")); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		trusted, folder string
+		value           any
+		want            []string
+	}{
+		{app, app, true, []string{app}},
+		{code, app, true, []string{code}},
+		{code, filepath.Join(code, "new"), true, []string{code}},
+		{code, filepath.Join(root, "link", "new"), true, []string{code}},
+		{app, app, false, nil},
+		{app, app, "true", nil},
+		{code + "/ap", app, true, nil},
+		{app, code, true, nil},
+		{app, filepath.Join(root, "gone", "app"), true, nil},
+	} {
+		b, err := json.Marshal(map[string]any{"projects": map[string]any{c.trusted: map[string]any{"hasTrustDialogAccepted": c.value}}})
+		if err != nil || os.WriteFile(record, b, 0o600) != nil {
+			t.Fatal(err)
+		}
+		if got := ClaudeTrusted(record, c.folder); !slices.Equal(got, c.want) {
+			t.Errorf("%s = %v trusted: %s gives %v, want %v", c.trusted, c.value, c.folder, got, c.want)
+		}
+	}
+	other := filepath.Join(code, "APP")
+	_, err = os.Stat(other)
+	b, _ := json.Marshal(map[string]any{"projects": map[string]any{app: map[string]any{"hasTrustDialogAccepted": true}}})
+	if werr := os.WriteFile(record, b, 0o600); werr != nil {
+		t.Fatal(werr)
+	}
+	if got := ClaudeTrusted(record, other); (len(got) == 1) != (err == nil) {
+		t.Errorf("other letters: %v, on a disk where that folder is there: %v", got, err == nil)
+	}
+	if got := ClaudeTrusted("/nonexistent-sheepdog-test-guard/.claude.json", app); got != nil {
+		t.Errorf("a test read a record outside the temp dir: %v", got)
+	}
+}
+
+// The factory hears of each folder before it goes into Claude's record, not of one that is there, and
+// can keep it out.
+func TestClaudeTrustIsToldFirst(t *testing.T) {
+	record := filepath.Join(t.TempDir(), ".claude.json")
+	cwd, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var told []string
+	answer := errors.New("cannot save")
+	trusting := func(folder string) error {
+		if b, _ := os.ReadFile(record); strings.Contains(string(b), folder) {
+			t.Errorf("%s was in the record before it was told: %s", folder, b)
+		}
+		told = append(told, folder)
+		return answer
+	}
+	for i, want := range []bool{false, true, true} {
+		if err := preAcceptClaudeTrust(record, cwd, trusting); err != nil {
+			t.Fatal(err)
+		}
+		if got := len(ClaudeTrusted(record, cwd)) == 1; got != want || len(told) != min(i+1, 2) || told[0] != cwd {
+			t.Errorf("%d: in the record %v, want %v; told %q", i, got, want, told)
+		}
+		answer = nil
 	}
 }
