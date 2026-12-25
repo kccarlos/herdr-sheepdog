@@ -155,7 +155,7 @@ func TestAssistantPlans(t *testing.T) {
 	v := f.view()
 	st, _ := v.Status(ctx, mcp.Local)
 	propose := func(place, title string) (string, string) {
-		p, err := v.ProposePlan(ctx, mcp.Local, mcp.Proposal{Place: place, Title: title, Plan: "Do it", DoneWhen: []string{"done"}})
+		p, err := v.ProposePlan(ctx, mcp.Local, mcp.Proposal{Place: place, Title: title, Plan: "Do it", DoneWhen: []string{"done"}, Files: []mcp.File{{Name: "a.zip", Bytes: 3, SHA256: strings.Repeat("0", 64), Note: "n"}}})
 		return p.ID, fmt.Sprint(p.State, err)
 	}
 	for _, c := range [][3]string{{"/CANARY/notes-app", "x", "no such place"}, {st.Places[0].ID, "", "needs a title"}, {st.Places[1].ID, "x", "home folder already has a project. Finish it."}} {
@@ -180,7 +180,7 @@ func TestAssistantPlans(t *testing.T) {
 	} {
 		id, got := propose(st.Places[0].ID, "Dark mode")
 		p, err := store.Get(id)
-		if err != nil || got != "waiting for you in Sheepdog<nil>" || p.Source != "a program on this computer" || p.Connection != "local" || p.Folder != "/CANARY/notes-app" || read(mcp.Local, id) != `{"state":"waiting"}<nil>` {
+		if err != nil || got != "waiting for you in Sheepdog<nil>" || p.Source != "a program on this computer" || p.Connection != "local" || p.Folder != "/CANARY/notes-app" || !slices.Equal(p.Files, []plans.Listed{{Name: "a.zip", Bytes: 3, SHA256: strings.Repeat("0", 64), Note: "n"}}) || read(mcp.Local, id) != `{"state":"waiting"}<nil>` {
 			t.Fatalf("proposed %s, kept %+v, %v", got, p, err)
 		}
 		if c.end == (plans.Result{}) {

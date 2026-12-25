@@ -95,7 +95,7 @@ A nested package is named in its parent's row.
 | `internal/brain` | The orchestrator: the turn loop, its tools, the `send_keys` rail, the context window and its compaction, failover, and the adapters for Gemini, Vertex, Anthropic and OpenAI-compatible providers. `internal/brain/braintest` holds the scripted model. |
 | `internal/supervisor` | The coordinator, the only part that acts on the user's agents (the factory drives its own), and the orchestrator's `Host`. One file per job: `utterance.go`, `transitions.go` (where a worker's block or finish enters), `announce.go`, `pending.go`, `displaced.go` (which question a yes may answer: the approval rail), `stop.go`, `spawn.go`, `investigate.go`, `reset.go`. |
 | `internal/cli` | Read-only `codex` and `claude` runs, for `run_cli` and investigations. |
-| `internal/workerlog` | Reads the new part of a worker's own transcript into a digest and a title. |
+| `internal/workerlog` | Reads the new part of a worker's own transcript into a digest and a title, and the shell command it waits with. |
 | `internal/prose` | Text helpers: what goes into a model, and what may be said aloud (`Spoken`). |
 | `internal/lang` | The language setting and the one line both models get about it. |
 | `prompts/` | The embedded prompts (`assistant.md`, `USER.md`, `svp/`) and the override `Loader`. |
@@ -111,7 +111,7 @@ A nested package is named in its parent's row.
 | `internal/attention` | Needs you, Working or Done; unread, pinned and muted; the list order the phone and the panel share. |
 | `internal/procprio` | Runs workers and sub-agents at low OS priority, so live audio keeps the fast cores. |
 | `internal/factory` | The factory engine and its views ([design](factory/design.md)): `internal/factory/flow` is the pure records and rule tables, `internal/factory/world` runs git, `gh`, `hc` and the agent CLIs. |
-| `internal/plans` | Assistants' plans that wait for the person's Start or Decline ([0019](../design/0019-connect-assistants.md)): limits, cleaning, expiry, `plans.json`. A waiting plan goes nowhere. |
+| `internal/plans` | Assistants' plans that wait for the person's Start or Decline ([0019](../design/0019-connect-assistants.md)): limits, cleaning, expiry, `plans.json`, and the files that come with a plan (`files.go`, `plan-files/`). A waiting plan goes nowhere. |
 
 **Serving clients**
 

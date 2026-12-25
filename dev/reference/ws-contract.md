@@ -1645,9 +1645,10 @@ The body is `multipart/form-data` with one `file` field, at most 20 MB.
 The daemon sniffs the type from the bytes (the client's header is
 ignored) and takes PNG, JPEG, GIF, WebP, PDF and plain text; anything else
 is `415`. It saves the file as `<data_dir>/attachments/<pane>/<time>-<random>-<name>`
-(mode 0600, folder 0700): the name is the client's base name reduced to
-`A–Z a–z 0–9 . _ -` (no spaces, so the path reads as one word in a prompt),
-at most 64 characters, with the sniffed type's extension. The answer is
+(mode 0600, folder 0700): the name is the client's base name with only letters
+and digits of any script and `. _ -` (no spaces, so the path reads as one word
+in a prompt), at most 64 characters and about 180 bytes before the extension,
+which is the sniffed type's; text keeps its own. The answer is
 `201`:
 
 ```jsonc
@@ -2163,12 +2164,13 @@ enrolment, `AnswerProof`, and O32 no-quick-reply pushes) and §12.1 (views).
 
 ## Plans
 
-Plans an assistant proposed (design 0019, section 6). All five routes are
+Plans an assistant proposed (design 0019, section 6). All seven routes are
 `accessDevice` and answer `503` when `plans.json` cannot be read. A refusal is
 `{"code", "error"}`: `404 not_found`, `400 bad_choice` for an unknown `as` or a
 `kind` that does not fit it, `409` for the others below. No event
 carries a plan's words. `web.plan` logs the id and the `action`: `propose` when a new
-plan arrives, `start` and `decline` with the device: read the list again on it. A plan
+plan arrives, `start` and `decline` with the device, `file_added` (with `bytes` and
+`type`) and `file_removed`: read the list and the open plan again on it. A plan
 that expires, or that is sent again while it waits, sends none.
 
 - `GET /api/plans` returns `{"protocol":1,"plans":[…]}`, newest first, each with
@@ -2177,8 +2179,33 @@ that expires, or that is sent again while it waits, sends none.
   `source` is the daemon's own word for who sent it, never the sender's: `claude.ai`
   for an assistant on the web, `a program on this computer` with the `connection`
   `local`. Every card shows it, as "Plan from claude.ai".
-  `GET /api/plans/{id}` adds `text`, `done_when` and `fingerprint`. Show the text
-  whole and raw, with Start below it.
+  `GET /api/plans/{id}` adds `text`, `done_when`, `files`, `added` and `fingerprint`.
+  Show the text whole and raw, with Start below it.
+- `files` is the assistant's list of files the plan needs, at most 10:
+  `[{"name","bytes"?,"sha256"?,"note"?}]`. These are the assistant's words, like the text.
+  They never reach the agent.
+- `added` is what is really there, in Sheepdog's words:
+  `[{"n","name","bytes","sha256","type","by","connection"?,"for"?,"problem"?}]`. `by` is
+  `person`, or `assistant` with its `connection`. `for` is the entry of `files` it was added
+  for, counted from 1; an entry that no file is `for` is missing, and the plan can start without
+  it. `problem` is a sentence to show: the file has another SHA-256, or without one another
+  size, than the entry says.
+- `POST /api/plans/{id}/files?for=N` adds one file: `multipart/form-data` with a `file` field, as
+  for [attachments](#attachments), and also ZIP. Leave `for` out for a file that is not on the list.
+  At most 20 MB for one file, and 20 files with 50 MB for one plan. It answers `201` with the plan,
+  whose `fingerprint` is new: show the change before Start. Only a paired device may, as for start,
+  only while [`web.shell`](../../docs/config.md) is on (else `403`), and only while the plan is `waiting`
+  (else `409 already_closed`). Also `409 file_there` (the entry has its file: remove that first),
+  `409 too_many_files`, `413 too_large`, `400 bad_file`, and `415` for another type.
+  An upload has 15 minutes (20 MB at 200 kbit/s), then `408`. When it is complete, the device, its
+  sign-in, the switch and the plan are checked again: one that was removed meanwhile gets `401`.
+  The daemon stores the file as it is, in `<data_dir>/plan-files/<plan id>/` (folder 0700,
+  file 0600, name cleaned as for attachments; a ZIP ends in `.zip` unless it is a `.docx`, `.xlsx`
+  or `.pptx`), and never unpacks, shows or runs it. No route reads it back.
+- `DELETE /api/plans/{id}/files/{n}` removes the file with that `n` and answers with the plan, under
+  the same conditions. An `n` is never used again in its plan.
+- After Start the agent gets the absolute paths, below the plan's words. The files are deleted when the plan is
+  declined or expires, and 7 days after it started.
 - `POST /api/plans/{id}/check` runs the start checks. Call it only when the person
   opens the card: it returns `{"recommend":"factory"|"agent","reason","fix"?,"results"?}`.
   A full disk is a warning named `disk`, and recommends an agent. When the folder
@@ -2187,7 +2214,8 @@ that expires, or that is sent again while it waits, sends none.
 - `POST /api/plans/{id}/start` takes `{"fingerprint","as":"factory"|"agent","kind"?,"again"?}`
   and returns the plan with its `project` or `pane_id`. Only a paired device may:
   this computer itself gets `403 proof_required`. `plan_changed` means another text
-  than the one shown, `project_running` that the folder's project is not finished,
+  or other added files than the ones shown, `project_running` that the folder's project is not finished,
+  `file_changed` that the added file named in `error` is gone from the computer or was changed there,
   `already_closed` that the plan is no longer waiting. `start_unclear` means the
   daemon stopped during an earlier start: ask the person to look, then send
   `"again": true`. A failed start leaves the plan as it was.

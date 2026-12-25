@@ -301,6 +301,16 @@ names nothing and no command was found, `herdr.Prompt.Unread`) is announced
 as "Can't read the command. Look at the terminal, then tap the card or say
 "option one"."; the rail refuses every approving input that is neither a tap
 nor an option by its number, and its notification has no answer buttons.
+A Claude Code command taller than the screen leaves only its last rows there.
+The supervisor then takes the whole command from the agent's transcript
+(`parsePrompt`, `workerlog.PendingCommand`) and shows it on the card, to be
+looked at: the approval stays unread for the rail and the notification, and the
+line says "The whole command is on the card. Read it there, then tap the card."
+It does so only when at least five rows and 60 characters are on the screen, and
+one waiting call alone, of any tool, the sub-agents' too, can be what they show,
+and that one is a shell command. When a transcript may hold a call that was not
+read, no command is shown. When the command arrives while the card is open, a new
+card takes its place without a word, and a tap on the old one sends nothing.
 
 ## The voice — do / don't
 

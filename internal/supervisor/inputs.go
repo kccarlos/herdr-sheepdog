@@ -502,6 +502,9 @@ func (s *Supervisor) unreadYes(p state.PendingAction, in *shepherdInput, keys []
 			return ""
 		}
 	}
+	if p.Command != "" {
+		return fmt.Sprintf("the command on %s's screen was completed from its session record, so words do not approve it: the user has to read it on the card, then tap the card", s.aliasOf(p.PaneID))
+	}
 	return fmt.Sprintf("the command on %s's screen could not be read, so only its option approves it: the user has to look at the terminal, then tap the card or say \"option one\"", s.aliasOf(p.PaneID))
 }
 

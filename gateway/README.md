@@ -26,7 +26,9 @@ ends: once within a day, then when the connection does.
 The gateway answers `initialize`, `tools/list` and `ping` itself, and sends on
 only calls of the tools in `src/tools.json`: a new tool needs a deploy here too.
 That list must say the same as the daemon's own list (`internal/mcp`):
-`TestToolsArePinned` there compares the two.
+`TestToolsArePinned` there compares the two. A new field of a tool goes out in the daemon's
+release first and is deployed here after it: a daemon refuses a call with a field it does not know,
+so with the gateway first, plans that use the field would be refused whole.
 
 `BLOCKED` stops computers, by id. An id of a connection, which it took before
 2026-12-22, does nothing now. The computer's address stops, but not the person. A new key

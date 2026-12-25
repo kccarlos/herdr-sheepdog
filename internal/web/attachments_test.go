@@ -80,7 +80,7 @@ func TestAttachmentText(t *testing.T) {
 	if code, got, raw := upload(t, h, "w1:p2", "main.go", []byte("package main\n")); code != http.StatusCreated || !strings.HasSuffix(got.Name, "-main.go") || got.Type != "text/plain" {
 		t.Fatalf("go file = %d %s", code, raw)
 	}
-	if code, got, raw := upload(t, h, "w1:p2", "日志", []byte("hello\n")); code != http.StatusCreated || !strings.HasSuffix(got.Name, "-file.txt") {
+	if code, got, raw := upload(t, h, "w1:p2", "日志", []byte("hello\n")); code != http.StatusCreated || !strings.HasSuffix(got.Name, "-日志.txt") {
 		t.Fatalf("unicode name = %d %s", code, raw)
 	}
 }
@@ -155,6 +155,22 @@ func TestAttachmentNames(t *testing.T) {
 		got := attachmentName(in, ".png", now)
 		if !strings.HasPrefix(got, "20261020-010203-") || !strings.HasSuffix(got, want) || strings.ContainsAny(got, "/\\ ") {
 			t.Errorf("attachmentName(%q) = %q, want suffix %q", in, got, want)
+		}
+	}
+	const unseen, blank, selector = "\xe2\x80\x8b", "\xe3\x85\xa4", "\xef\xb8\x8f" // zero-width space, Hangul filler, variation selector
+	for in, want := range map[string]string{
+		"Cafe\xcc\x81 2.md":                   "Caf\xc3\xa9-2.md", // one é, as Linux compares bytes
+		"รายงาน สรุป.md":                      "รายงาน-สรุป.md",
+		"a" + unseen + "b" + blank + "c.md":   "a-b-c.md",
+		"\xe2\x80\xaegnp.md":                  "gnp.md", // right-to-left override
+		"a/合同\n：／x.md":                        "合同-x.md",
+		selector + "." + blank + ".md":        "md.txt",
+		"." + strings.Repeat("合", 70) + ".md": strings.Repeat("合", 60) + ".md",
+		strings.Repeat("a", 70) + ".md":       strings.Repeat("a", 64) + ".md",
+		"a." + strings.Repeat("b", 300):       "a." + strings.Repeat("b", 62) + ".txt",
+	} {
+		if got := cleanFileName(in, ""); got != want {
+			t.Errorf("cleanFileName(%q) = %q, want %q", in, got, want)
 		}
 	}
 	for in, want := range map[string]string{"w1:p2": "w1_p2", "../..": "pane", "a/b": "a_b"} {

@@ -22,11 +22,15 @@ type planEngine interface {
 	StartPlan(plan, folder, goal string) (string, error)
 }
 
-// planView is a plan on the wire; the list leaves out the text and the fingerprint.
+// planView is a plan on the wire; the list leaves out the text, the files and the fingerprint.
 type planView struct {
 	plans.Plan
 	FolderName  string `json:"folder_name"`
 	Fingerprint string `json:"fingerprint,omitempty"`
+}
+
+func viewOf(p plans.Plan) planView {
+	return planView{p, filepath.Base(p.Folder), p.Fingerprint()}
 }
 
 func (s *Server) handlePlanList(w http.ResponseWriter, _ *http.Request) {
@@ -36,7 +40,7 @@ func (s *Server) handlePlanList(w http.ResponseWriter, _ *http.Request) {
 	}
 	out := []planView{}
 	for _, p := range s.deps.Plans.List() {
-		p.Text, p.DoneWhen = "", nil
+		p.Text, p.DoneWhen, p.Files, p.Added = "", nil, nil, nil
 		out = append(out, planView{Plan: p, FolderName: filepath.Base(p.Folder)})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"protocol": 1, "plans": out})
@@ -45,8 +49,7 @@ func (s *Server) handlePlanList(w http.ResponseWriter, _ *http.Request) {
 func (s *Server) handlePlan(action string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id, dev := r.PathValue("id"), deviceOf(r)
-		if (action == "start" || action == "decline") && (dev == "" || dev == localDevice) {
-			writeJSON(w, http.StatusForbidden, map[string]string{"code": "proof_required", "error": "proof_required"})
+		if (action == "start" || action == "decline") && !pairedDevice(w, dev) {
 			return
 		}
 		if s.deps.Plans == nil {
@@ -76,6 +79,10 @@ func (s *Server) handlePlan(action string) http.HandlerFunc {
 			fields := map[string]any{"action": action, "plan": id, "as": p.As, "device_id": dev}
 			if err != nil {
 				fields["error"] = err.Error()
+				var ref *factory.Refusal
+				if errors.As(err, &ref) && ref.Code == plans.RefuseFileChanged { // its text names the file
+					fields["error"] = ref.Code
+				}
 			}
 			s.log.Log(logSource, "web.plan", "", fields)
 		}
@@ -83,7 +90,7 @@ func (s *Server) handlePlan(action string) http.HandlerFunc {
 			writePlanError(w, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, planView{p, filepath.Base(p.Folder), p.Fingerprint()})
+		writeJSON(w, http.StatusOK, viewOf(p))
 	}
 }
 
