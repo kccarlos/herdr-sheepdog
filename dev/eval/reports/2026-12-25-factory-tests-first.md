@@ -24,12 +24,14 @@
 | storage 3 | 8 → 11 | tests | 0 of 7 | 0 of 9 |
 | small 1 and 2 | 1 → 1 | the flag | none | none |
 
-- **First task.** After: a tests-only task in 6 of 6 large runs. Before: in 3 of 6 (all three rewrites began with a document listing the routes).
+- **First task.** After: a tests-only task in 6 of 6 large runs (one of the six, rewrite 2, also wrote a list of the routes, `contract/ROUTES.md`, with no product code). Before: in 3 of 6 (all three rewrites began with a document listing the routes).
 - **Waiting.** After: 6 of 6 large runs hold all product work until every one of those tests is merged. Before: 1 of 6.
 - **Leave the tests alone.** After: every later brief says so, in 6 of 6 large runs. Before: no rewrite run had such a sentence; one storage run had it, in 5 of 9 briefs.
 - **The tests are several tasks** (2 to 7), because a task has a size limit. The new sentence says "a task"; no run squeezed them into one.
 - **What main already did.** Without the sentence the coordinator still planned tests of current behaviour early in all 6 large runs. What it did not do was wait for them.
 
-**What this does not show.** One wording, one model, English, made-up projects with no code to read, and 3 runs per case (with 6 of 6, a true failure rate up to about 39 % is still possible at 95 %). The stub accepted every plan; the engine's plan checks did not run, and no plan was carried out. "Passing on today's code" and "do not change these tests" are words in briefs: the engine checks neither. Whether fewer tasks are reopened after merge, which is the point, can only be seen in real projects.
+**What this does not show.** One wording, one model, English, made-up projects with no code to read, no middle-sized change (the only small one is a single flag) and no new project, so where "large" begins is unknown, and 3 runs per case (with 6 of 6, a true failure rate up to about 39 % is still possible at 95 %). The stub accepted every plan; the engine's plan checks did not run, and no plan was carried out. "Passing on today's code" and "do not change these tests" are words in briefs: the engine checks neither. Whether fewer tasks are reopened after merge, which is the point, can only be seen in real projects.
+
+**After these runs** one clause was added to both reviewer templates (`reviewer_cmd.md`, `reviewer.md`): in a task that only adds tests of existing behaviour, a test "cannot fail without the change" when it still passes with that behaviour broken. Without it, a reviewer could reject every test of such a task, since all of them pass on the base. No model run tried this clause.
 
 Raw streams, plans and the run script are kept outside the repo, on the maintainer's Mac.
