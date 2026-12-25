@@ -89,9 +89,7 @@ final class ConversationPaneSwitchUITests: UITestCase {
             }
             XCTAssertTrue(older.waitUntilTappable(timeout: 5), "the top of the list")
             // The swipe can still spring back.
-            XCTAssertTrue(text(first).waitForExistence(timeout: 5), "row \(first), the first one; older pages asked for: \(stub.requests("GET /api/conversation?before=")); " + whatStands(app) { label in
-                label.range(of: #"Row \d+\."#, options: .regularExpression).map { String(label[$0]) }
-            })
+            XCTAssertTrue(text(first).waitForExistence(timeout: 5), "row \(first), the first one")
             var before = try XCTUnwrap(top(first)), still = 0
             let settled = Date().addingTimeInterval(5)
             while still < 2, Date() < settled {
