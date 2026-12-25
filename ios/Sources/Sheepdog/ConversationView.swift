@@ -39,6 +39,14 @@ struct ConversationView: View {
     var computer = ""
     /// A typed line is on its way: the options wait for it.
     var sendingTyped = false
+    /// How long the list has to have messages and no row on screen before
+    /// that counts as a blank page, not a layout on its way.
+    var blankAfter: Duration = .seconds(3)
+    var onBlank: () -> Void = { BlankConversationLog.record(version: Bundle.appVersion) }
+
+    @State private var onScreen = RowsOnScreen()
+    @State private var noRowOnScreen = true
+    @Environment(\.scenePhase) private var scenePhase
 
     @State private var atBottom = true
     /// The Conversation's semantic scroll position. Unlike an imperative
@@ -90,6 +98,9 @@ struct ConversationView: View {
         }
         let positions = showTechnical ? [:] : ConversationTimeline.ledgerPositions(display, excluding: pointerIDs)
         let gaps = Self.gaps(display, positions: positions, technical: showTechnical)
+        // A list at rest, in front, and tall enough to hold a row, with
+        // messages to show and none of them on screen.
+        let blank = noRowOnScreen && hasContent(display) && !scrolling && scenePhase == .active && visibleHeight > 160
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(spacing: 0) {
@@ -128,6 +139,10 @@ struct ConversationView: View {
                                         .padding(.top, gaps[row.id] ?? 0)
                                 }
                             }
+                            // A hundredth: a row far taller than the screen
+                            // never shows much of itself.
+                            .onScrollVisibilityChange(threshold: 0.01) { rowVisible(row.id, $0) }
+                            .onDisappear { rowVisible(row.id, false) }
                         }
                         Color.clear
                             .frame(height: 1)
@@ -176,6 +191,13 @@ struct ConversationView: View {
                     busy: sendingTyped, computer: computer, sender: sender
                 )
             })
+            // Cancelled, and the wait started over, when a row shows up or
+            // the list goes away.
+            .task(id: blank) {
+                guard blank else { return }
+                try? await Task.sleep(for: blankAfter)
+                if !Task.isCancelled, onScreen.takeBlank() { onBlank() }
+            }
             .defaultScrollAnchor(.bottom)
             .scrollPosition($scrollPosition, anchor: .bottom)
             .onAppear {
@@ -278,6 +300,11 @@ struct ConversationView: View {
                 if catchingUp == since { catchingUp = nil }
             }
         }
+    }
+
+    private func rowVisible(_ id: String, _ visible: Bool) {
+        onScreen.set(id, visible: visible)
+        if noRowOnScreen != onScreen.isEmpty { noRowOnScreen = onScreen.isEmpty }
     }
 
     /// One row, drawn by its kind.
