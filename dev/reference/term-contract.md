@@ -68,13 +68,16 @@ address) and keeps its credit flowing, as hc's
 - **Resync.** A resize to the current size (and an overflow of the send
   queue) attaches again: the new first paint is a `full` frame, preceded by
   `ESC[0m ESC[H ESC[2J` so it replaces what the screen shows.
-- **Earlier output.** The attach of a `control` channel asks hc for 1,000
+- **Earlier output.** The attach of a `control` channel asks hc for 300
   lines of history (`AttachParams.History`), which hc puts before the screen in
   the first paint, wrapped at the channel's width, also when the program is on
   the alternate screen. A resync at an unchanged width does not ask again; the
   first one at a new width does, with `ESC[3J` before it, because the client
-  cannot wrap the old lines anew. The limit in bytes is the channel's send queue
-  (256 KB): a larger paint is dropped and the resync brings the screen alone.
+  cannot wrap the old lines anew. They fit the channel's send
+  queue (256 KB) even with a colour for each word at 200 columns. When the queue
+  overflows all the same, the frames already sent stay with the client, so the
+  full frame that follows begins with `ESC[3J`; so does a resync that cuts a
+  history short. The client then has the screen and no history, not a hidden gap.
   hc 0.1.23 leaves one blank row between history and screen; the daemon takes
   out the line feed that makes it. An `observe` channel gets no history: hc
   paints it at the terminal's own height, which would leave a gap.
@@ -104,7 +107,9 @@ address) and keeps its credit flowing, as hc's
   resize a `control` client sends the same size again, and a full frame starts
   on a cleared screen, so the history does not repeat. In the app, a drag that
   began in the history stays there until the bottom, even when the program takes
-  the mouse meanwhile; closing the channel or showing the snapshot ends it.
+  the mouse meanwhile; closing the channel or showing the snapshot ends it. The
+  web page returns to the bottom when a full frame clears the history, as at a new
+  width.
 - **Close reasons.** The program exiting or being killed is `gone`; hc
   stopping, a lost shell or a broken connection is `herdr`.
 - **Phone shell.** The same shell target works. hc runs the user's login

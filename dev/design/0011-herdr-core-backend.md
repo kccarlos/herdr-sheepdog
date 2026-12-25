@@ -186,7 +186,7 @@ reported; on its own it does not make a shell an agent.
   of its own. hc has no scroll or mouse command: the daemon encodes the
   wheel and clicks itself, for programs that asked for the mouse; for a
   program without it, the app and the web page scroll the lines they kept,
-  which begin with up to 1,000 from before the window opened.
+  which begin with up to 300 from before the window opened.
 
 Not in v1, each refused with the message the app already shows:
 

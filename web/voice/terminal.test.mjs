@@ -29,7 +29,7 @@ function clipboard(t, readText) {
 }
 
 /** createLive over a socket and a terminal that note what they are given. */
-async function page(t, { hc = true, kept = {}, touch = false, ...more } = {}) {
+async function page(t, { hc = true, kept = {}, touch = false, real = false, ...more } = {}) {
   const sockets = [], on = {}, timers = [];
   let changed;
   let term;
@@ -44,6 +44,10 @@ async function page(t, { hc = true, kept = {}, touch = false, ...more } = {}) {
     write(data) { this.wrote.push(typeof data === 'string' ? data : new TextDecoder().decode(data)); }
     scrollLines(n) { this.scrolled += n; }
     hasSelection() { return false; }
+  }
+  class RealTerminal extends Terminal {
+    constructor(options) { super(options); term = this; }
+    open() {}
   }
   class FakeSocket {
     readyState = 1; said = []; typed = [];
@@ -74,7 +78,7 @@ async function page(t, { hc = true, kept = {}, touch = false, ...more } = {}) {
   const was = Object.fromEntries(Object.keys(stand).map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)]));
   for (const [k, value] of Object.entries(stand)) Object.defineProperty(globalThis, k, { value, configurable: true, writable: true });
   t.after(() => { for (const k of Object.keys(was)) { if (was[k]) Object.defineProperty(globalThis, k, was[k]); else delete globalThis[k]; } });
-  const live = createLive({ box, core: () => hc, changed() {}, load: async () => ({ Terminal: FakeTerminal, Unicode11Addon: class { activate() {} } }), ...more });
+  const live = createLive({ box, core: () => hc, changed() {}, load: async () => (real ? { Terminal: RealTerminal, Unicode11Addon } : { Terminal: FakeTerminal, Unicode11Addon: class { activate() {} } }), ...more });
   live.show('p1');
   await turn();
   /** The box gets this size in a few steps, and comes to rest. */
@@ -462,6 +466,30 @@ test('the wheel moves over the screen, then through what was there before', asyn
   Object.defineProperty(tui.box, 'scrollTop', { get: () => 0, set() {} });
   tui.wheel(-32);
   assert.deepEqual([tui.sockets[0].said.at(-1).lines, tui.term().scrolled], [2, 0], 'herdr-tui has the lines, not xterm.js');
+});
+
+test('history that is sent anew is read from its end, not from its first line', async (t) => {
+  const { sockets: [s], term, timers } = await page(t, { real: true });
+  s.open();
+  const lines = (n) => Array.from({ length: n }, (_, i) => 'line ' + (i + 1)).join('\r\n');
+  /** xterm.js reads what it was given in a timer. */
+  const place = () => {
+    for (let i = 0; i < timers.length; i++) { const { f, ms } = timers[i]; if (f && ms !== 150) { timers[i].f = null; f(); } }
+    return [term().buffer.active.viewportY, term().buffer.active.baseY];
+  };
+  s.frame(1, lines(100), { full: true });
+  assert.deepEqual(place(), [76, 76]);
+  term().scrollLines(-50);
+  s.frame(2, '\x1b[0m\x1b[H\x1b[2Jthe screen', { full: true });
+  assert.deepEqual(place(), [26, 76], 'the screen alone: the reader stays');
+  s.frame(3, '', { cols: 100 }); // herdr-core's first answer to a new width
+  s.frame(4, '\x1b[0m\x1b[H\x1b[2J\x1b[3J' + lines(60), { full: true, cols: 100 });
+  s.frame(5, '\r\n' + lines(40), { cols: 100 });
+  assert.deepEqual(place(), [76, 76], 'a new width');
+  term().scrollLines(-50);
+  s.frame(9, '\x1b[3J\x1b[0m\x1b[H\x1b[2J' + lines(24), { full: true, cols: 100 });
+  s.frame(10, '\r\n' + lines(10), { cols: 100 });
+  assert.deepEqual(place(), [10, 10], 'after frames that were dropped');
 });
 
 test('herdr-tui is given pastes with their marks, which it takes off where nobody asked', async (t) => {

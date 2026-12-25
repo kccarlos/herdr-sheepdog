@@ -621,6 +621,7 @@ func TestTermKeepSizeUnknownIsRefused(t *testing.T) {
 
 // Overflow: a channel whose queue is full drops its queued diffs, asks
 // herdr for a full frame (same-size resize) and skips diffs until it comes.
+// That frame clears the client's history, which has a hole now; the next does not.
 func TestTermOverflowResyncs(t *testing.T) {
 	b := &fakeBridge{done: make(chan struct{})}
 	srv := &termServer{deps: TermDeps{QueueBytes: 250}}
@@ -656,8 +657,15 @@ func TestTermOverflowResyncs(t *testing.T) {
 	if tc.stale || len(c.out) != 2 {
 		t.Fatalf("after full frame: stale %v out %d", tc.stale, len(c.out))
 	}
-	if f, _ := termproto.DecodeFrame(c.out[1].data); f.Seq != 6 || !f.Full {
+	if f, _ := termproto.DecodeFrame(c.out[1].data); f.Seq != 6 || !f.Full || string(f.Data) != "\x1b[3Jall" {
 		t.Errorf("queued = %+v", f)
+	}
+	c.mu.Lock()
+	full.Seq = 7
+	c.queueFrameLocked(tc, full)
+	c.mu.Unlock()
+	if f, _ := termproto.DecodeFrame(c.out[2].data); string(f.Data) != "all" {
+		t.Errorf("a full frame with nothing dropped before it = %q", f.Data)
 	}
 }
 

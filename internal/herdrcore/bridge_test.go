@@ -175,7 +175,7 @@ func TestBridgeAsksForTheHistoryOnce(t *testing.T) {
 	fx := startBridge(t, herdr.BridgeControl, "paint")
 	receive(t, fx.frames)
 	const clear = "\x1b[0m\x1b[H\x1b[2J"
-	const lines = float64(1000)
+	const lines = float64(300)
 	for _, step := range []struct {
 		name       string
 		cols, rows int
@@ -210,6 +210,33 @@ func TestBridgeAsksForTheHistoryOnce(t *testing.T) {
 	if got := requestParams[map[string]any](t, fx.srv, "terminal.attach")[0]["history"]; got != nil {
 		t.Errorf("a watching window asked for history %v", got)
 	}
+}
+
+// A repaint that cuts a history short: what the client has of it goes, or its
+// oldest lines would stand right above the screen with nothing to show the gap.
+func TestBridgeClearsAHistoryThatWasCutShort(t *testing.T) {
+	const clear = "\x1b[0m\x1b[H\x1b[2J"
+	repaint := func(fx *bridgeFixture, want, when string) {
+		t.Helper()
+		if err := fx.bridge.Resize(58, 30); err != nil {
+			t.Fatal(err)
+		}
+		f := receive(t, fx.frames)
+		if got := strings.TrimRight(string(f.Bytes), "x"); !f.Full || got != want {
+			t.Errorf("%s: a repaint begins %q, want %q", when, got, want)
+		}
+	}
+	chunk := strings.Repeat("x", 16<<10) // a full frame: more of the paint follows
+	fx := startBridge(t, herdr.BridgeControl, chunk)
+	receive(t, fx.frames)
+	repaint(fx, clear+"\x1b[3J", "in the middle of the history")
+	repaint(fx, clear, "with no history left")
+
+	fx = startBridge(t, herdr.BridgeControl, chunk)
+	receive(t, fx.frames)
+	fx.srv.Emit("t1", []byte("the rest"))
+	receive(t, fx.frames)
+	repaint(fx, clear, "after all of the history")
 }
 
 // hc's line feeds after the history, wherever its 16 KiB frames cut them: one

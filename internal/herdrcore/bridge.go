@@ -36,9 +36,10 @@ const clearHistory = "\x1b[3J"
 
 // historyLines is how many earlier lines a control window gets when it
 // opens, and again after its width changed: hc has wrapped them anew, the
-// client cannot. A paint too large for the window's send queue is dropped,
-// and the resync that follows brings the screen alone.
-const historyLines = 1000
+// client cannot. With a colour of its own for each word they fit the window's
+// send queue (256 KB) even at 200 columns; were some dropped all the same, the
+// resync clears the client's history and brings the screen alone.
+const historyLines = 300
 
 // paintChunk is the size of the DATA frames hc cuts a large paint into.
 const paintChunk = 16 << 10
@@ -82,7 +83,8 @@ type Bridge struct {
 	gen        int // the current attach: an older stream's callbacks are ignored
 	cols, rows int
 	seq        uint32
-	wrapped    int // the width of the last attach
+	wrapped    int  // the width of the last attach
+	partial    bool // the client has only the first part of the history
 	released   bool
 	modes      termModes
 }
@@ -141,11 +143,13 @@ func (br *Bridge) attach(ctx context.Context, repaint bool) error {
 		history = historyLines
 	}
 	br.wrapped = cols
+	cut := br.partial
+	br.partial = cut || history > 0
 	br.mu.Unlock()
 	prefix := ""
 	if repaint {
 		prefix = repaintPrefix
-		if history > 0 {
+		if history > 0 || cut {
 			prefix += clearHistory
 		}
 	}
@@ -154,7 +158,8 @@ func (br *Bridge) attach(ctx context.Context, repaint bool) error {
 		Terminal: br.opts.Pane, Cols: uint16(cols), Rows: uint16(rows), Observe: br.opts.Mode == herdr.BridgeObserve, History: history,
 	}, hc.StreamHandlers{
 		OnData: func(p []byte) {
-			br.onData(gen, first, prefix, join.trim(p))
+			whole := len(p) < paintChunk || first && history == 0
+			br.onData(gen, first, whole, prefix, join.trim(p))
 			first, prefix = false, ""
 		},
 		OnEnd: func(end hc.StreamEnd) { br.onEnd(gen, end) },
@@ -193,13 +198,17 @@ func (s *seam) trim(p []byte) []byte {
 	return append(p[:i:i], p[i+1:]...)
 }
 
-// onData turns one DATA frame into one terminal frame. It runs on the hc
+// onData turns one DATA frame into one terminal frame. whole: the client has
+// all of the history now, or none of it. It runs on the hc
 // connection's reader goroutine and never blocks.
-func (br *Bridge) onData(gen int, first bool, prefix string, p []byte) {
+func (br *Bridge) onData(gen int, first, whole bool, prefix string, p []byte) {
 	br.mu.Lock()
 	if gen != br.gen || br.released {
 		br.mu.Unlock()
 		return
+	}
+	if whole {
+		br.partial = false
 	}
 	br.seq++
 	f := herdr.TerminalFrame{Seq: br.seq, Width: br.cols, Height: br.rows, Full: first}
