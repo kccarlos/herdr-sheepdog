@@ -63,6 +63,7 @@ shard-4  SheepdogUITests/FactoryAgentsUITests
 shard-4  SheepdogUITests/FactoryProjectBoardUITests
 shard-4  SheepdogUITests/FactoryNewProjectUITests
 shard-4  SheepdogUITests/PlanCardUITests
+shard-4  SheepdogUITests/PlanNotificationUITests
 shard-4  SheepdogUITests/RemoteAgentWindowUITests
 shard-4  SheepdogUITests/ConversationPaneSwitchUITests
 shard-4  SheepdogUITests/ConversationDayDividerUITests

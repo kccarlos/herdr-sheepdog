@@ -105,6 +105,10 @@ final class PresentationCoordinator {
 
     func dismissAll() { apply { $0.dismiss() } }
 
+    /// Takes out what waits for its turn and matches; true when something did.
+    @discardableResult
+    func dropWaiting(_ gone: (Presentation) -> Bool) -> Bool { queue.dropPending(gone) }
+
     /// Closes what is up, then runs `followup`.
     func dismiss(then followup: PresentationFollowup) { apply { $0.dismiss(then: followup) } }
 
