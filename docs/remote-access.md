@@ -91,7 +91,7 @@ transparency logs. The app does not need it.
 ## The phone shell
 
 **Shell from your phone** on the setup page is on by default. Off, the app has no
-shell or attachments; the read-only file browser stays.
+shell or attachments and adds no files to plans; the read-only file browser stays.
 
 ## Troubleshooting
 
