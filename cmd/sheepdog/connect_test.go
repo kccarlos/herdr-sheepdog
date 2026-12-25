@@ -159,7 +159,8 @@ func TestConnectFromTheTerminal(t *testing.T) {
 	waitFor(t, func() bool {
 		return shown.MatchString(out.String()) && strings.Contains(out.String(), "Waiting for Claude")
 	})
-	if s := out.String(); strings.Contains(s, "Claude is connected.") || !strings.Contains(s, "computer, Studio.") || !strings.Contains(s, "▀") {
+	if s := out.String(); strings.Contains(s, "Claude is connected.") || !strings.Contains(s, "computer, Studio.") || !strings.Contains(s, "▀") ||
+		!strings.Contains(s, "No form opens? Claude Free allows one custom connector") {
 		t.Errorf("before Allow:\n%s", s)
 	}
 	resp, err := http.Get(shown.FindString(out.String())) // the person's browser

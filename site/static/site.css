@@ -165,7 +165,7 @@ section.theatre{margin:8px;border-radius:var(--rl);box-shadow:inset 0 0 0 1px va
 .hero2{overflow:clip}
 .hero2::before{content:"";position:absolute;inset:-20% -10% auto 40%;height:120%;background:radial-gradient(closest-side,var(--glow),transparent 70%);pointer-events:none}
 /* The dog and its flock, only once herd.js runs. A finger that goes sideways leads the dog; up and down still scrolls. */
-.herd{touch-action:pan-y pinch-zoom}.herd-c,.herd-h{position:absolute;left:0;top:0;pointer-events:none}.herd-c{width:100%;height:100%;z-index:1}.herd .pz{z-index:2}
+.herd{touch-action:pan-y pinch-zoom}.herd-c,.herd-h{position:absolute;left:0;top:0;pointer-events:none}.herd-c{width:100%;height:100%;z-index:1}.herd .pz,.herd .acts{z-index:2}.herd .acts{position:relative}.herd .btn.g{background:var(--panel)}
 .herd-h{z-index:2;padding:7px 13px;border-radius:14px;background:var(--c-cream);color:var(--c-ink);font-size:14.5px;font-weight:600;line-height:1.3;white-space:nowrap;opacity:0;transition:opacity var(--d4)}.herd-h.on{opacity:1}
 .herd-h::after{content:"";position:absolute;left:var(--tip,50%);bottom:-5px;width:12px;height:12px;margin-left:-6px;background:inherit;transform:rotate(45deg);border-radius:2px}
 .display{font:600 clamp(40px,4.6vw,60px)/1 var(--display);letter-spacing:-.025em;text-wrap:balance}

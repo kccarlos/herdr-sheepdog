@@ -244,6 +244,7 @@ it("connects: Claude's box, a page that names computer and site, one named conne
     expect([seen.status, cookies(seen), seen.headers.get("Location")]).toEqual([200, [], null]);
     expect(seen.body).toContain("Did someone else send you this link? Close this page.");
     expect([seen.body.includes("Continue to Claude"), seen.headers.get("Cache-Control")]).toEqual([true, "no-store"]);
+    expect(seen.body).toContain("No form opens in Claude? Claude Free allows one custom connector.");
   }
   const r = await go(link);
   expect([r.headers.get("Cache-Control"), r.headers.get("Referrer-Policy")]).toEqual(["no-store", "no-referrer"]);
