@@ -229,6 +229,7 @@ export class Computer extends DurableObject<Env> {
   private async fileLinks(sizes: unknown, host: string) {
     if (this.env.PAUSED_FILES) return { error: "paused" };
     if (!Array.isArray(sizes) || sizes.length > 10 || !sizes.every((n) => Number.isInteger(n) && n > 0 && n <= MAX_FILE)) return { error: "refused" };
+    if (!(await this.connections()).length) return { error: "refused" }; // only an assistant sends files
     await this.cleanUpLater();
     if (!this.store.within("links", LINKS_PER_HOUR, 3600)) return { error: "too many" };
     const links: string[] = [];
@@ -370,13 +371,15 @@ export class Computer extends DurableObject<Env> {
       return text(400, "This is not the file on the plan's list: its size is different. For a new link, send the same plan again.");
     }
     const day = this.store.row("sent") ?? { v: 0, exp: seconds() + DAY };
-    if ((day.v as number) + size > FILES_A_DAY) return text(429, "This computer takes at most 200 MB of files a day. The person can add the file in Sheepdog.");
+    const sum = (day.v as number) + size;
+    if (sum > FILES_A_DAY) return text(429, "This computer takes at most 200 MB of files a day. The person can add the file in Sheepdog.");
     const { readable, writable } = new FixedLengthStream(size);
     const [stop, until] = [new AbortController(), Date.now() + FILE_MS];
     const file = {
       nonce: crypto.randomUUID(),
       taken: false,
       body: () => {
+        this.store.put("sent", sum, day.exp); // counted now, whatever arrives: an offer that is refused costs nothing
         req.body!.pipeTo(writable, { signal: stop.signal }).catch(() => {}); // the computer sees that it ends early
         return readable;
       },
@@ -384,7 +387,6 @@ export class Computer extends DurableObject<Env> {
     const sent = this.link.call({ type: "file", link: key.slice(5), nonce: file.nonce }, () => (file.taken ? until - Date.now() : 0));
     if (!sent) return text(503, "The computer is not reachable. It may be asleep. Once it is awake, the link still works until its 15 minutes are over.");
     this.store.drop(key);
-    this.store.put("sent", (day.v as number) + size, day.exp);
     this.file = file;
     try {
       const a = await sent;

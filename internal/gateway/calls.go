@@ -106,9 +106,7 @@ func (t limited) ProposePlan(ctx context.Context, by mcp.Caller, p mcp.Proposal)
 	}
 	got, err := t.l.c.Tools.ProposePlan(ctx, by, p)
 	if err == nil {
-		if got.Uploads = t.l.fileLinks(ctx, by.Connection, got.ID); len(got.Uploads) > 0 {
-			got.HowToSend = fmt.Sprintf(howToSend, t.l.host)
-		}
+		got.Uploads, got.HowToSend = t.l.fileLinks(ctx, by.Connection, got.ID)
 	}
 	return got, err
 }

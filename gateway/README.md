@@ -75,25 +75,27 @@ again works at once. For each computer: 10 `open` in 15 minutes; `error` is then
 An assistant that can run commands may send the files that its waiting plan lists with size and SHA-256.
 
 1. The plan arrives. The daemon asks for links (`files`) and puts them in the plan's answer:
-   `https://<host>/u/<id>/<64 hex digits>`. The gateway keeps the SHA-256 of the digits, the size and the end, 15 minutes later. Which
-   file and plan it is, only the daemon knows, in memory: a restart ends all links.
+   `https://<host>/u/<id>/<64 hex digits>`. The gateway stores the SHA-256 of the digits, the size and the end, 15 minutes later; the row of an unused
+   link goes with the next clean-up, up to about a day after. The plan, the files' names and the answer with the links
+   pass through it and are not stored, so it does not look up which plan a link is for. The daemon does, in memory: a restart
+   ends all links. A computer with no assistant connected gets no links (`refused`).
 2. The assistant runs `curl -T <file> <link>`. A length that is missing gets 411, over 20 MB 413, both unread;
    another one than the link's gets 400. The link is used up as soon as the computer is told, whatever
    comes of it. It stays good when the computer is away (503) or another file is on its way (429).
 3. The daemon looks whether the plan still waits, its connection still stands and the entry is still
    empty. If not it refuses, and nothing of the file was read. So Start, Decline and Disconnect end a
-   plan's links at once, though the gateway cannot know that.
+   plan's links at once, though the gateway does not follow that. A refusal does not count for the day.
 4. It gets `/v1/file/<id>/<nonce>` with `Sheepdog-Key` and `Sheepdog-Signature`, a signature over
    `sheepdog-file-1`, host, id and nonce, joined by newlines. A nonce works once, and only while its
    sender waits. The gateway pipes the one request into the other: a slow reader makes the sender wait, and
    nothing is stored or collected.
-5. The daemon counts and hashes what arrives, looks at the plan and the connection again, and moves the file into place.
+5. The daemon counts and hashes what arrives, looks at the plan and the connection again, and moves the file into place, as `<n>-file.<ext>`: no word of an assistant stands in what Sheepdog tells the agent.
 
 | Limit | Here | In the daemon |
 |---|---|---|
 | one file | 20 MB, exactly the size of its link | 20 MB, size and SHA-256 of the list |
 | one plan | | 50 MB, 20 files |
-| one computer | 200 MB in 24 hours, one file at a time, 60 `files` an hour, 20 tries a minute from one address | 200 MB in 24 hours, one at a time |
+| one computer | 200 MB in 24 hours, counted when the computer comes for a file, one file at a time, 60 `files` an hour, 20 tries a minute from one address | 200 MB in 24 hours, one at a time |
 | time | 10 seconds until the daemon comes, 2 minutes in all | 2 minutes |
 
 A stolen link can only be used up, or bring exactly the file that the plan lists. The object is awake,

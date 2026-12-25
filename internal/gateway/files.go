@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io"
 	"maps"
 	"net/http"
@@ -68,15 +69,17 @@ var (
 const howToSend = "You can send these files yourself, each unchanged, one after the other: curl -T <file> <link>. A link works once, for 15 minutes. " +
 	"If your sandbox cannot reach it, ask the person to allow the domain %s in your settings (Claude has them), or to add the files to the plan in Sheepdog. For new links, send the same plan again. Do not repeat the links to anyone."
 
-// fileLinks asks the gateway for a link for each file that a plan still needs. None is no error: the
-// person can always add the files, and a gateway from before this knows no links.
-func (l *Link) fileLinks(ctx context.Context, connection, plan string) []mcp.Upload {
+const noLinks = "This gateway gives no links to send the files of the list. Ask the person to add them to the plan in Sheepdog."
+
+// fileLinks asks the gateway for a link for each file that a plan still needs, and says what to do with them.
+// None is no error: the person can always add the files, and a gateway from before this knows no links.
+func (l *Link) fileLinks(ctx context.Context, connection, plan string) ([]mcp.Upload, string) {
 	if l.Files == nil {
-		return nil
+		return nil, ""
 	}
 	want := l.Files.WantedFiles(connection, plan)
 	if len(want) == 0 {
-		return nil
+		return nil, ""
 	}
 	sizes := make([]int64, len(want))
 	for i, w := range want {
@@ -86,13 +89,13 @@ func (l *Link) fileLinks(ctx context.Context, connection, plan string) []mcp.Upl
 	defer cancel()
 	f, err := l.ask(ctx, "", msg{"do": "files", "sizes": sizes})
 	if err != nil || len(f.Links) != len(want) {
-		return nil
+		return nil, noLinks
 	}
 	made, out := map[string]fileLink{}, []mcp.Upload{}
 	for i, link := range f.Links {
 		secret, ok := strings.CutPrefix(link, "https://"+l.host+"/u/"+l.key.id+"/")
 		if !ok || !aSecret.MatchString(secret) {
-			return nil // the assistant would send the file there
+			return nil, noLinks // the assistant would send the file there
 		}
 		sum := sha256.Sum256([]byte(secret))
 		made[hex.EncodeToString(sum[:])] = fileLink{connection, plan, want[i].Entry, l.now()}
@@ -102,7 +105,7 @@ func (l *Link) fileLinks(ctx context.Context, connection, plan string) []mcp.Upl
 	defer l.mu.Unlock()
 	maps.DeleteFunc(l.links, func(_ string, o fileLink) bool { return o.plan == plan || l.since(o.made) >= linkFor })
 	maps.Copy(l.links, made)
-	return out
+	return out, fmt.Sprintf(howToSend, l.host)
 }
 
 func (l *Link) connected(id string) bool {

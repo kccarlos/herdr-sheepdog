@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -55,7 +56,7 @@ const (
 // File is one file that is there. Sheepdog counted and hashed it itself.
 type File struct {
 	N          int    `json:"n"`    // names the file within its plan; never used again
-	Name       string `json:"name"` // cleaned by the caller: one plain path element
+	Name       string `json:"name"` // cleaned by the caller: one plain path element; neutral for an assistant's
 	Bytes      int64  `json:"bytes"`
 	SHA256     string `json:"sha256"`
 	Type       string `json:"type"` // from its first bytes
@@ -66,6 +67,16 @@ type File struct {
 }
 
 func (f File) stored() string { return fmt.Sprintf("%d-%s", f.N, f.Name) }
+
+var plainExt = regexp.MustCompile(`^\.[A-Za-z0-9]{1,5}$`)
+
+// neutral is the name an assistant's file gets: its extension, and none of its words.
+func neutral(name string) string {
+	if ext := filepath.Ext(name); plainExt.MatchString(ext) {
+		return "file" + ext
+	}
+	return "file.txt" // only a text file has an extension of its own choice
+}
 
 // ErrNotSaved is a failure of this computer, not of the upload. Its text never has a path.
 var ErrNotSaved = errors.New("the file could not be saved")
@@ -188,6 +199,9 @@ func (s *Store) AddFile(id string, f File, body io.Reader, allowed func() error)
 	}
 	if f.Name == "" || f.Name != filepath.Base(f.Name) || strings.HasPrefix(f.Name, ".") {
 		return Plan{}, refuse("bad_file", "This file name cannot be used.")
+	}
+	if f.By == ByAssistant {
+		f.Name = neutral(f.Name)
 	}
 	f.Bytes = 0
 	s.mu.Lock()
@@ -386,7 +400,7 @@ func (p Plan) listedNames() string {
 }
 
 // filesNote is what Sheepdog itself tells the agent about the files, after the marks
-// around the assistant's words, so it has none of them.
+// around the assistant's words, so it has none of them: that is why an assistant's own file has a neutral name.
 func (p Plan) filesNote() string {
 	if len(p.Added) == 0 {
 		return ""

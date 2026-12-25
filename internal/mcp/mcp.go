@@ -57,7 +57,7 @@ type File struct {
 type Proposed struct {
 	ID    string `json:"id"`
 	State string `json:"state"`
-	// Only over the gateway, and only when it gave links: where to send files of the plan's list.
+	// Only over the gateway: where to send files of the plan's list, or what to do without links.
 	Uploads   []Upload `json:"uploads,omitempty"`
 	HowToSend string   `json:"how_to_send,omitempty"`
 }

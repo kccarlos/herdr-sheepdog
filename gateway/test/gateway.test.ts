@@ -1247,13 +1247,11 @@ async function take(c: Computer, nonce: string, over: Record<string, string> = {
 }
 const read = async (r: Response) => new TextDecoder().decode(await r.arrayBuffer());
 const done = (d: Dialed, f: Frame, status = 200, body = "stored") => d.say({ type: "answer", id: f.id, status, body });
-const filed = async () => {
-  const c = await newComputer();
-  return { c, d: await connect(c) };
-};
+const filed = linked;
 
 it("passes a file on to the computer that comes for it with its key, and keeps nothing of it", async () => {
   const { c, d } = await filed();
+  const before = await keys();
   const [link] = await fileLinks(d, FILE.length);
   expect(link).toMatch(new RegExp(`^/u/${id}/[0-9a-f]{64}$`));
   const sending = put(link, FILE);
@@ -1267,7 +1265,7 @@ it("passes a file on to the computer that comes for it with its key, and keeps n
   expect(await sending).toMatchObject({ status: 200, body: "stored\n" });
   const stored = await kept();
   for (const s of ["private", link.split("/")[3], f.nonce, f.link]) expect(stored).not.toContain(s);
-  expect(await keys()).toEqual(["links", "sent"]);
+  expect((await keys()).filter((k) => !before.includes(k))).toEqual(["links", "sent"]);
   for (const l of logs) expect(l).toMatch(LINE);
   expect(logs.filter((l) => l.includes('"file"') || l.includes('"take"')).length).toBe(2);
 });
@@ -1416,17 +1414,19 @@ it("a computer that is away uses no link up; one that goes away during a file en
 it("takes 200 MB a day for one computer, also after the object was evicted, and 60 wishes for links an hour", async () => {
   const { c, d } = await filed();
   const size = 20 * 1024 * 1024;
-  const all = [...(await fileLinks(d, ...Array(10).fill(size))), ...(await fileLinks(d, FILE.length, FILE.length))];
+  const [refused, all, [over]] = [await fileLinks(d, ...Array(10).fill(size)), await fileLinks(d, ...Array(10).fill(size)), await fileLinks(d, FILE.length)];
   const nothing = () => new ReadableStream({}, { highWaterMark: 0 });
-  for (const link of all.slice(0, 10)) {
-    const sending = put(link, nothing(), size); // counted, though nothing of it is taken
-    done(d, await d.next(), 409, "no");
+  for (const link of [...refused, ...all]) {
+    const sending = put(link, nothing(), size);
+    const f = await d.next();
+    if (all.includes(link)) expect((await take(c, f.nonce)).status).toBe(200); // counted when the computer comes, whatever arrives
+    done(d, f, 409, "no"); // costs nothing
     expect((await sending).status).toBe(409);
   }
   await evictDurableObject(computer());
-  const full = await put(all[10], FILE);
+  const full = await put(over, FILE);
   expect([full.status, full.body]).toEqual([429, expect.stringContaining("200 MB")]);
-  for (let i = 2; i < 60; i++) await runInDurableObject(computer(), (o) => (o as unknown as { fileLinks(s: number[], h: string): Promise<unknown> }).fileLinks([1], "gateway.test"));
+  for (let i = 3; i < 60; i++) await runInDurableObject(computer(), (o) => (o as unknown as { fileLinks(s: number[], h: string): Promise<unknown> }).fileLinks([1], "gateway.test"));
   d.say({ do: "files", id: 3, sizes: [1] });
   expect(await d.next()).toEqual({ type: "reply", id: 3, error: "too many" });
   later(86_400 + 1);
@@ -1464,4 +1464,12 @@ it("PAUSED_FILES stops files and nothing else; BLOCKED and the address limit hol
   await read(await take(c, f.nonce));
   done(d, f);
   expect((await sending).status).toBe(200);
+});
+
+it("gives links only to a computer that has an assistant connected", async () => {
+  const c = await newComputer();
+  const d = await connect(c);
+  d.say({ do: "files", id: 1, sizes: [5] });
+  expect(await d.next()).toEqual({ type: "reply", id: 1, error: "refused" });
+  expect(await keys()).toEqual([]);
 });

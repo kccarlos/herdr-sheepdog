@@ -120,7 +120,7 @@ func TestLinksAreInThePlansAnswer(t *testing.T) {
 			}
 		}
 	})
-	// No links: the plan's answer is as it always was, and says nothing of curl.
+	// No links: the plan is there all the same, and the assistant hears what to do instead.
 	own := func(w *world, i int) string { return "https://" + host + "/u/" + w.l.key.id + "/" + secretOf(i) }
 	for name, reply := range map[string]func(w *world) msg{
 		"an older gateway": func(*world) msg { return msg{"error": "unknown"} },
@@ -140,7 +140,7 @@ func TestLinksAreInThePlansAnswer(t *testing.T) {
 				r["type"], r["id"] = "reply", f.ID
 				p.say(r)
 			}
-			if got := p.next(); got.Status != 200 || !strings.Contains(got.Body, canary) || strings.Contains(got.Body, "curl") || strings.Contains(got.Body, "/u/") {
+			if got := p.next(); got.Status != 200 || !strings.Contains(got.Body, canary) || !strings.Contains(got.Body, "Ask the person to add them to the plan in Sheepdog") || strings.Contains(got.Body, "curl") || strings.Contains(got.Body, "/u/") {
 				t.Errorf("%s: %+v", name, got)
 			}
 			if !w.l.State().Linked {
@@ -149,7 +149,7 @@ func TestLinksAreInThePlansAnswer(t *testing.T) {
 		})
 	}
 	in(t, connected(one), func(w *world) { // a plan that needs no files asks for none
-		if f := w.link(one).ask(one, propose); f.Type != "answer" || strings.Contains(f.Body, "curl") {
+		if f := w.link(one).ask(one, propose); f.Type != "answer" || strings.Contains(f.Body, "how_to_send") {
 			t.Errorf("%+v", f)
 		}
 	})

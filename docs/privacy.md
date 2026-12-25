@@ -139,7 +139,7 @@ Everything is in two directories you own; `data_dir` moves the second.
 | `~/.local/share/sheepdog/devices.json` | Your paired phones and browsers: their names, kinds, public keys and when each was last seen. No secret. | Until you delete it or revoke a device on the setup page. |
 | `~/.local/share/sheepdog/tls/` | This computer's id, its own TLS certificate and key, and when `web.tailscale_https = true` the cached Tailscale certificate and key (`tsnet.crt`, `tsnet.key`). | Until you delete it. |
 | `~/.local/share/sheepdog/plans.json` | Plans that Claude Code or an AI personal assistant handed over: title, text, "done when" lines, the list of files it needs, folder, who sent it, and what became of it (mode 0600). | 90 days after a plan ended or you started or declined it; one nobody starts ends after 14 days. |
-| `~/.local/share/sheepdog/plan-files/` | Files that a paired device added to such a plan, or that the AI personal assistant sent for its own plan (mode 0600). They stay on this computer; after you press **Start**, the agent gets their paths, and the names your assistant gave them, and passes what it reads to its own AI service. A photo can hold when and where it was taken; the "Photos and files" row under ["The iPhone app"](#the-iphone-app) says when that is kept. `plans.json` keeps their names, sizes and SHA-256. | Until the plan is declined or expires, or for 7 days after you started it. |
+| `~/.local/share/sheepdog/plan-files/` | Files that a paired device added to such a plan, or that the AI personal assistant sent for its own plan (mode 0600; stored under a neutral name such as `1-file.md`). They stay on this computer; after you press **Start**, the agent gets their paths, and the names your assistant gave them, and passes what it reads to its own AI service. A photo can hold when and where it was taken; the "Photos and files" row under ["The iPhone app"](#the-iphone-app) says when that is kept. `plans.json` keeps their names, sizes and SHA-256. | Until the plan is declined or expires, or for 7 days after you started it. |
 | `~/.local/share/sheepdog/assistants.json`, `tls/gateway_key` | The AI personal assistants you connected (a name, an id and since when) and the open sign-in, and the key that proves this computer to the gateway (both mode 0600). | Until you delete them. |
 | `~/.local/share/sheepdog/push_devices.json` | Your phones' notification tokens and each phone's notification encryption key. | Until a phone unregisters. |
 | `~/.local/share/sheepdog/push_activities.json`, `push_activity_starts.json` | For the Live Activity: each phone's token for the banner now on its Lock Screen, and the token that lets Sheepdog start one (mode 0600). | The first at most 8 hours, the second until the app withdraws it; both go when the phone's registration ends. |
@@ -216,11 +216,14 @@ so anyone can check. What it does store is small:
 |---|---|
 | This computer's name (on a Mac often your first name) and its id, which AI personal assistant you connected and when, and the sign-in records, with tokens only as hashes | You disconnect, or the connection is unused for 90 days |
 | An open sign-in, and counts for its limits | They expire: minutes to a day, then deleted within about a day |
+| For each file that may be sent: its size, a hash of its one-time link and when that ends. Not its name, and not the plan | At once when the link is used. An unused link works for 15 minutes; this is deleted within about a day after |
 
 **Deleted is not gone at once:** Cloudflare can restore these records for
-another 30 days. They never held a question, a plan, an answer or a file. While an
-AI personal assistant may send a file, the gateway keeps the file's size and a hash of its one-time
-link, for 15 minutes; it never learns the file's name or which plan it is for.
+another 30 days. They never held a question, a plan, an answer or a file.
+
+When an AI personal assistant may send files for its plan, the plan with the files' names, the answer
+with a one-time link for each, and then the files themselves pass through the gateway. It can read them
+in passing and stores none of them.
 
 If the gateway is down when you disconnect, your computer refuses it
 at once, and the gateway deletes the records when it answers again. Its log

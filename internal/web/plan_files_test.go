@@ -450,7 +450,7 @@ func TestAnAssistantsFile(t *testing.T) {
 				t.Errorf("= %v, opened: %v", err, opened)
 			}
 			disk := f.onDisk()
-			if c.want != "" && len(disk) != 0 || c.want == "" && (len(disk) != 1 || filepath.Base(disk[0]) != "1-CANARY-name.md") {
+			if c.want != "" && len(disk) != 0 || c.want == "" && (len(disk) != 1 || filepath.Base(disk[0]) != "1-file.md") {
 				t.Errorf("on disk: %v", disk)
 			}
 			if name == "arrives" {
