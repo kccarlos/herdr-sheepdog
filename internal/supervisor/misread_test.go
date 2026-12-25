@@ -57,14 +57,11 @@ func TestMisreadSaysWhatWasReadAndHidesSecrets(t *testing.T) {
 	}
 }
 
-// slow: it masks all recorded screens, about 100.
-//
 // On every recorded screen the masked report still shows how it was laid out,
 // and reads as the same question with the same options, cursor and keys.
 func TestMaskedScreensReadTheSame(t *testing.T) {
 	root := filepath.Join("..", "..", "testdata", "herdr")
 	layout := regexp.MustCompile(`^[\s│┃|]*(?:[❯›>●○]\s*)?(?:\d{1,2}[.)]\s)?|[\x{2500}-\x{259F}]`)
-	rePadding := regexp.MustCompile(`(?m)[ \t]+$`)
 	red := redact.New()
 	asks, read := 0, 0
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
@@ -81,7 +78,7 @@ func TestMaskedScreensReadTheSame(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		screen := rePadding.ReplaceAllString(reANSI.ReplaceAllString(string(b), ""), "")
+		screen := reANSI.ReplaceAllString(string(b), "")
 		if above := strings.Split(screen, "\n"); len(above) > 50 {
 			screen = strings.Join(above[len(above)-50:], "\n") // a recording holds rows from above the screen too
 		}
@@ -92,12 +89,18 @@ func TestMaskedScreensReadTheSame(t *testing.T) {
 			return nil
 		}
 		for i := range rows {
+			if rows[i] == now[i] {
+				continue
+			}
 			if a, b := layout.FindAllString(rows[i], -1), layout.FindAllString(now[i], -1); !slices.Equal(a, b) {
 				t.Errorf("%s:%d: %q is now %q", name, i+1, rows[i], now[i])
 			}
 		}
 		was, ok := herdr.Screens(kind).ParsePrompt(screen)
-		is, still := herdr.Screens(kind).ParsePrompt(masked)
+		is, still := was, ok
+		if masked != screen {
+			is, still = herdr.Screens(kind).ParsePrompt(masked)
+		}
 		if ok != still || was.Default != is.Default || len(was.Options) != len(is.Options) {
 			t.Errorf("%s: read as %v %+v, was %v %+v", name, still, is.Options, ok, was.Options)
 			return nil

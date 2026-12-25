@@ -58,9 +58,6 @@ var (
 	reLabel = regexp.MustCompile(`(?i)^` + label + `[\p{L}\p{N}_.\-*]*[\\"'` + "`" + `\])]*[ \t]*(?:,?[ \t]*["']?value["']?[ \t]*)?(?:->|[:=：＝][:=>]*)[ \t]*`)
 	// reTag is <password> up to its value.
 	reTag = regexp.MustCompile(`(?i)<[\p{L}\p{N}_.:\-]*` + label + `[^<>\n]*>[ \t]*`)
-	// reFlag is --token up to the word in it: a space, or the end of the row,
-	// comes before the value.
-	reFlag = regexp.MustCompile(`(?i)(?:(?:^|[^\p{L}\p{N}_\-])-|--)[\p{L}\p{N}_\-]*?` + label)
 )
 
 // screenShapes are what Screen masks beyond shapes and labels, in the same
@@ -111,11 +108,8 @@ var joinedRules = func() []shapeRule {
 var (
 	// reHome is a home folder, whoever's: another machine has another name.
 	reHome = regexp.MustCompile(`(?:/Users|/home|\\Users)[/\\][^/\\\s"'<>:]+`)
-	// reRun is a long run that looks random (isRandom): a token of any kind, a hash.
-	reRun = regexp.MustCompile(`[0-9A-Za-z_+/=.\-]{20,}`)
-	// reAddress may be an IP address (isAddress), reHost the name of a computer
-	// on a private network (isPrivateHost), rePhone a telephone number (isPhone).
-	reAddress  = regexp.MustCompile(`[0-9A-Fa-f:]*[.:][0-9A-Fa-f.:]*`)
+	// reHost may be the name of a computer on a private network (isPrivateHost),
+	// rePhone a telephone number (isPhone).
 	reHost     = regexp.MustCompile(`[\p{L}\p{N}_\-]+(?:\.[\p{L}\p{N}_\-]+)+`)
 	rePhone    = regexp.MustCompile(`\+?\(?\d{1,4}\)?(?:[ .\-]{0,2}\(?\d{2,4}\)?){2,5}`)
 	rePEMBegin = regexp.MustCompile(`-----BEGIN [0-9A-Z ]*PRIVATE KEY(?: BLOCK)?-----`)
@@ -130,11 +124,37 @@ var (
 	reNewRow = regexp.MustCompile(`^(?:\d{1,2}[.)]\s|[^!-=?-~\p{L}\p{N}])`)
 )
 
+const tokenSigns = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_+/=.-"
+
+// runs are the places in s of n or more signs of set in a row.
+func runs(s string, n int, set string) (out [][]int) {
+	for i := 0; i < len(s); i++ {
+		from := i
+		for i < len(s) && strings.IndexByte(set, s[i]) >= 0 {
+			i++
+		}
+		if i-from >= n {
+			out = append(out, []int{from, i})
+		}
+	}
+	return out
+}
+
+// flagStart is where the flag begins (--db-, -) that a label at the end of
+// before is part of, or -1.
+func flagStart(before string) int {
+	name := strings.TrimRightFunc(before, func(c rune) bool { return isWord(c) || c == '-' || c == '_' })
+	if part := before[len(name):]; !strings.HasPrefix(part, "-") && !strings.Contains(part, "--") {
+		return -1
+	}
+	return len(name)
+}
+
 // isRandom tells a run that may be a token: letters and digits. One with a /
 // and no capitals, or no small letters, is a path: only its parts count.
 func isRandom(s string) bool {
 	upper, lower := strings.ToLower(s) != s, strings.ToUpper(s) != s
-	if strings.Contains(s, "/") && !(upper && lower) {
+	if strings.Contains(s, "/") && (!upper || !lower) {
 		return slices.ContainsFunc(strings.Split(s, "/"), func(part string) bool { return len(part) >= 20 && isRandom(part) })
 	}
 	return strings.ContainsAny(s, "0123456789") && (upper || lower)
@@ -378,7 +398,11 @@ func (r *Redactor) find(s string, me Me, known []string, at []int) []span {
 			}
 		}
 	}
-	for _, m := range reHome.FindAllStringIndex(s, -1) {
+	homes := [][]int(nil)
+	if strings.Contains(lower, "users") || strings.Contains(lower, "home") {
+		homes = reHome.FindAllStringIndex(s, -1)
+	}
+	for _, m := range homes {
 		if n := m[0] + len(me.Home); at != nil && strings.HasPrefix(s[m[0]:m[1]], me.Home) && breaks(n) {
 			continue // the whole name ends the row: the next row is something else
 		}
@@ -400,42 +424,36 @@ func (r *Redactor) find(s string, me Me, known []string, at []int) []span {
 			if m := reLabel.FindStringIndex(row); m != nil {
 				value(from, from+m[1], false)
 			}
+			if flag := flagStart(s[:from]); flag >= 0 {
+				i := from + len(word)
+				for i < len(s) && !breaks(i) && (isWord(rune(s[i])) || s[i] == '-' || s[i] == '_') {
+					i++
+				}
+				if to := i + len(s[i:]) - len(strings.TrimLeft(s[i:], " \t")); to > i || breaks(i) {
+					value(flag, to, false)
+				}
+			}
 			from += len(word)
 		}
 	}
 	for _, m := range reTag.FindAllStringIndex(s, -1) {
 		value(m[0], m[1], true)
 	}
-	for _, m := range reFlag.FindAllStringIndex(s, -1) {
-		i := m[1]
-		for i < len(s) && !breaks(i) && (isWord(rune(s[i])) || s[i] == '-' || s[i] == '_') {
-			i++
-		}
-		if from := i + len(s[i:]) - len(strings.TrimLeft(s[i:], " \t")); from > i || breaks(i) {
-			value(m[0], from, false)
-		}
-	}
-	for _, kind := range []struct {
-		re    *regexp.Regexp
-		is    func(string) bool
-		alone bool // not inside a longer word
-		may   bool // worth a search
-	}{
-		{reRun, isRandom, false, true},
-		{reAddress, isAddress, true, true},
-		{reHost, isPrivateHost, false, strings.Contains(lower, ".ts.net") || strings.Contains(lower, ".local")},
-		{rePhone, isPhone, true, true},
-	} {
-		if !kind.may {
-			continue
-		}
-		for _, m := range kind.re.FindAllStringIndex(s, -1) {
+	// alone: only where no longer word goes on around it.
+	mask := func(found [][]int, is func(string) bool, alone bool) {
+		for _, m := range found {
 			before, _ := utf8.DecodeLastRuneInString(s[:m[0]])
 			after, _ := utf8.DecodeRuneInString(s[m[1]:])
-			if kind.is(s[m[0]:m[1]]) && (!kind.alone || (breaks(m[0]) || !isWord(before)) && (breaks(m[1]) || !isWord(after))) {
+			if is(s[m[0]:m[1]]) && (!alone || (breaks(m[0]) || !isWord(before)) && (breaks(m[1]) || !isWord(after))) {
 				add(m[0], m[1], Mask)
 			}
 		}
+	}
+	mask(runs(s, 20, tokenSigns), isRandom, false) // a token of any kind, a hash
+	mask(runs(s, 2, "0123456789abcdefABCDEF.:"), isAddress, true)
+	mask(rePhone.FindAllStringIndex(s, -1), isPhone, true)
+	if strings.Contains(lower, ".ts.net") || strings.Contains(lower, ".local") {
+		mask(reHost.FindAllStringIndex(s, -1), isPrivateHost, false)
 	}
 	// A private key whose other end is off the screen goes to that edge.
 	begins, ends := rePEMBegin.FindAllStringIndex(s, -1), rePEMEnd.FindAllStringIndex(s, -1)
