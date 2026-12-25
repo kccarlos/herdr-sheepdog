@@ -217,7 +217,7 @@ If the daemon dies during Start, the plan stays "starting", and the card asks th
 | First-run path | Where it goes |
 |---|---|
 | Setup page | a row **AI personal assistants** between Phone and Start at login: those the daemon offers, only when a gateway is set, and below them Claude Code on this computer, for everybody. Without a gateway the row is called **Claude Code** |
-| Terminal setup, and SSH | one last line: "Use it from Claude or Grok: `sheepdog connect`". It opens or prints the one-time link |
+| Terminal setup, and SSH | one last line: "Use it from Claude or Grok: `sheepdog connect`". `sheepdog connect claude` shows the one-time link and its QR code, only to a person at a terminal |
 | Panel in herdr-app (Welcome, [0018](0018-herdr-app.md)) | a fourth card, "Use the assistant you have", which opens Sheepdog.app or the setup page |
 | iPhone and iPad | nothing in pairing. After the first voice conversation, one card in Conversation: **Connect** or **Not now** |
 | Agent guide | one offer in the Report, next to the factory offer. The agent gives the command; the person presses Allow (a new rule beside "Never turn on phone access") |
