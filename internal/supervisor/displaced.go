@@ -1508,7 +1508,7 @@ func hasAskCue(agentText string, agentWords map[string]bool) bool {
 }
 
 func matchesPromptContent(agentText string, agentWords map[string]bool, q state.PendingAction, names map[string]bool, optMatched int) bool {
-	if strings.TrimSpace(q.Command) != "" {
+	if strings.TrimSpace(q.Command) != "" && !q.Unread { // of an unread one only the card is told
 		head := leadingCommandTokens(q.Command, names)
 		allCmd := spokenCommandTokens(q.Command, names)
 		matchedAll, matchedNonDriver := countMatchedCommandTokens(agentWords, allCmd)

@@ -13,7 +13,7 @@ own relay is in [`../docs/phone.md`](../docs/phone.md#notifications).
 
 - The phone's APNs device token (sealed inside a relay token the daemon
   stores; the relay keeps nothing between requests).
-- When a notification is sent, its size, and its kind (`approval`,
+- When a notification is sent, its size, its `collapse_id` and its kind (`approval`,
   `blocked`, …), which picks the notification's category and urgency.
 - The daemon's IP address.
 

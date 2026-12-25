@@ -166,11 +166,15 @@ type Prompt struct {
 	// MCP's "shop — Add Item"); Command is then the call with its arguments.
 	Tool string
 	// Unread marks an approval that nothing readable says what it is for:
-	// its question names nothing and no command was found.
+	// its question names nothing and no command was found on the screen. With a
+	// Command, that one was completed from the transcript (Whole).
 	Unread bool
 	Folder string
 	// File is the file agy asks to create, ending in "…" when the screen cuts it.
 	File string
+
+	cut     []string // the rows of a command whose top is off the screen (cutcommand.go)
+	cutCols int
 }
 
 // Answers are the options that answer the question: Options without the
@@ -250,7 +254,6 @@ func ParsePrompt(screen string) (Prompt, bool) {
 	opts = kept
 	p := Prompt{Options: opts, Default: def}
 	p.Question, p.Command, p.Reason = above(lines[agyTitle(lines[:first])+1 : first])
-	// shortcut: commands taller than the screen read lose their header and parse as empty, widen ReadLines or scroll blocked hc reads if needed
 	if cmd, reason := claudeCommand(all[:len(all)-len(lines)+first]); cmd != "" { // its own "$ …" line is not the whole
 		p.Command, p.Reason = cmd, reason
 	}
@@ -275,7 +278,9 @@ func ParsePrompt(screen string) (Prompt, bool) {
 		}
 	} else if p.Command == "" && reNamesNothing.MatchString(p.Question) && !slices.ContainsFunc(opts, func(o Option) bool { return o.Meta }) {
 		p.Command, p.Tool = claudeCall(above)
-		p.Unread = p.Command == ""
+		if p.Unread = p.Command == ""; p.Unread {
+			p.cut, p.cutCols = claudeCut(above)
+		}
 	}
 	for _, o := range opts {
 		if o.Meta {
@@ -663,6 +668,9 @@ func EndsInQuestion(screen string) bool {
 // Phrase is Question as it fits after "<alias> is asking …": no trailing
 // question mark, lower-cased first letter.
 func (p Prompt) Phrase() string {
+	if p.Unread && p.Command != "" {
+		return LookLine
+	}
 	if p.Unread {
 		return UnreadLine
 	}
@@ -688,6 +696,10 @@ func (p Prompt) Summary(alias string) string { return p.SummaryIn(alias, false) 
 func (p Prompt) SummaryIn(alias string, zh bool) string {
 	cmd := spokenCommand(p.Command)
 	switch {
+	case zh && p.Unread && p.Command != "":
+		return alias + " 需要你批准。完整命令在卡片上，请看完再点卡片。"
+	case p.Unread && p.Command != "":
+		return alias + " needs your approval. " + LookLine
 	case zh && p.Unread:
 		return alias + " 需要你批准。读不到命令，请先看终端，再点卡片或说“option one”。"
 	case p.Unread:
@@ -1050,6 +1062,9 @@ func above(lines []string) (question, command, reason string) {
 // UnreadLine is what the card and the voice say about an Unread prompt.
 const UnreadLine = `Can't read the command. Look at the terminal, then tap the card or say "option one".`
 
+// LookLine is what they say when the command was completed from the transcript.
+const LookLine = "The whole command is on the card. Read it there, then tap the card."
+
 // reNamesNothing is an approval question that does not say what it is about.
 var reNamesNothing = regexp.MustCompile(`(?i)^(do you want to proceed|run this command)\?$`)
 
@@ -1083,17 +1098,7 @@ const claudeBashHeader = "bash command"
 // box, never one in the command; 2.1.354 draws an empty line above the first dashed rule. Both are ""
 // when the layout is not there.
 func claudeCommand(lines []string) (command, reason string) {
-	dashed := func(line string) bool { return strings.Contains(line, "╌") && reRule.MatchString(line) }
-	r2 := -1
-	for i := len(lines) - 1; i >= max(len(lines)-promptQuestionLines, 0); i-- {
-		if dashed(lines[i]) {
-			r2 = i
-			break
-		}
-		if t := strings.TrimSpace(lines[i]); (t != "" && reRule.MatchString(t)) || reOption.MatchString(lines[i]) || reCursorRow.MatchString(lines[i]) {
-			break
-		}
-	}
+	r2 := closingRule(lines)
 	solid := func(line string) bool { return strings.Contains(line, "─") && reRule.MatchString(line) }
 	header := r2 // the first line of the box: one further down is the command's text
 	for i := r2 - 1; i >= 0 && !solid(lines[i]); i-- {
@@ -1126,6 +1131,22 @@ func claudeCommand(lines []string) (command, reason string) {
 		}
 	}
 	return joinBlock(lines[r1+1:r2], "\n"), joinBlock(desc, " ")
+}
+
+// dashed is a rule Claude Code draws around a command in its box.
+func dashed(line string) bool { return strings.Contains(line, "╌") && reRule.MatchString(line) }
+
+// closingRule is the index of the dashed rule under the command, or -1.
+func closingRule(lines []string) int {
+	for i := len(lines) - 1; i >= max(len(lines)-promptQuestionLines, 0); i-- {
+		if dashed(lines[i]) {
+			return i
+		}
+		if t := strings.TrimSpace(lines[i]); (t != "" && reRule.MatchString(t)) || reOption.MatchString(lines[i]) || reCursorRow.MatchString(lines[i]) {
+			break
+		}
+	}
+	return -1
 }
 
 // joinBlock joins the lines of a block that have text, without their gutter.
