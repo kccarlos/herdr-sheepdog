@@ -4,10 +4,10 @@ name: Gateway
 
 on:
   pull_request:
-    paths: ["gateway/**", "web/static/wordmark.svg", ".github/workflows/gateway.yml"]
+    paths: ["gateway/**", "web/static/wordmark.svg", "web/static/apple-touch-icon.png", ".github/workflows/gateway.yml"]
   push:
     branches: [main]
-    paths: ["gateway/**", "web/static/wordmark.svg", ".github/workflows/gateway.yml"]
+    paths: ["gateway/**", "web/static/wordmark.svg", "web/static/apple-touch-icon.png", ".github/workflows/gateway.yml"]
 
 permissions:
   contents: read
