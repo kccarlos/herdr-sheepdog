@@ -18,6 +18,8 @@ public struct AssistantPlan: Decodable, Equatable, Identifiable, Sendable {
     /// "local": a program on the computer itself, which the daemon cannot name.
     public let connection: String?
     public let folderName: String?
+    /// A GitHub repository, owner/name, that Start clones into `folder`.
+    public let repo: String?
     public let state: State
     public let createdAt: Date?
     /// Only a single plan's read has the words and their fingerprint; the list does not.
@@ -27,7 +29,7 @@ public struct AssistantPlan: Decodable, Equatable, Identifiable, Sendable {
     public let project, paneID: String?
 
     enum CodingKeys: String, CodingKey {
-        case id, source, folder, title, state, text, fingerprint, project, connection
+        case id, source, folder, repo, title, state, text, fingerprint, project, connection
         case folderName = "folder_name", createdAt = "created_at", doneWhen = "done_when", paneID = "pane_id"
     }
 
@@ -40,6 +42,10 @@ public struct AssistantPlan: Decodable, Equatable, Identifiable, Sendable {
     public func place(_ part: Int) -> String {
         let done = doneWhen?.count ?? 0
         return "part \(part) of \(1 + paragraphs.count + (done == 0 ? 0 : done + 1)) of the plan"
+    }
+    /// What Start does first, in Sheepdog's words: shown outside the frame of the assistant's.
+    public var cloneNote: String? {
+        repo.map { "Start clones the GitHub repository \($0) into \(folder). If that folder holds this repository already, it is used as it is. Cloning can take up to 5 minutes." }
     }
     public var rowNote: String { "\(folderName ?? folder) · " + (state == .starting ? "was starting" : "nothing runs yet") }
 
@@ -72,7 +78,11 @@ public struct PlanStart: Codable, Equatable, Sendable {
     public let fingerprint, runAs: String
     public let kind: String?
     public let again: Bool?
-    enum CodingKeys: String, CodingKey { case fingerprint, runAs = "as", kind, again }
+    /// The repository the card shows: the daemon clones no other.
+    public var repo: String?
+    enum CodingKeys: String, CodingKey { case fingerprint, runAs = "as", kind, again, repo }
+    /// A clone may take 5 minutes, and the start checks come after it.
+    public var timeout: TimeInterval { repo == nil ? 60 : 420 }
 }
 
 /// The open plan card: the words on screen, what the person picked, and what the daemon said.
@@ -97,7 +107,7 @@ public struct PlanCard: Equatable, Sendable {
         guard plan.isOpen, plan.text?.nonEmpty != nil, let fingerprint = plan.fingerprint?.nonEmpty, let runner else { return nil }
         var kind: String?
         if case let .agent(name) = runner { kind = name }
-        return PlanStart(fingerprint: fingerprint, runAs: kind == nil ? "factory" : "agent", kind: kind, again: again ? true : nil)
+        return PlanStart(fingerprint: fingerprint, runAs: kind == nil ? "factory" : "agent", kind: kind, again: again ? true : nil, repo: plan.repo)
     }
 
     public var startHint: String {

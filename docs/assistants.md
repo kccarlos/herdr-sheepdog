@@ -141,6 +141,9 @@ until you press **Start** or **Decline** ([limits](commands.md#hand-over-a-plan)
 Your phone gets a [notification](phone.md#notifications) with the site and the folder's name, not the
 plan's words.
 A plan in your home folder, which is no project, gets a space of its own.
+A plan can also name a public GitHub repository that is not on this computer yet.
+The card says which one, and into which folder **Start** clones it. When Claude
+Code then asks whether you trust the new folder, only you answer.
 
 | iPhone | iPad |
 |---|---|

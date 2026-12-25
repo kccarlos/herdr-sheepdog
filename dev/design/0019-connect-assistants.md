@@ -151,7 +151,7 @@ Every computer has its own address, `https://<gateway>/c/<computer id>/mcp`, and
 | Tool | In | Out |
 |---|---|---|
 | `status` (read only) | nothing | the computer's name; agents (name, place, state, since when); places (id, name, whether a project runs there); what waits for the person (kind, place, where to answer) |
-| `propose_plan` | `place`, `title` (80 characters), `plan` (8,000), `done_when` (1 to 8 lines), and `files`, a list without content (up to 10: `name`, `bytes`, `sha256`, `note`; section 6) | the card's id, "waiting for you in Sheepdog", or a refusal with its reason |
+| `propose_plan` | `place` or `repo` (a GitHub `owner/name`; section 6), `title` (80 characters), `plan` (8,000), `done_when` (1 to 8 lines), and `files`, a list without content (up to 10: `name`, `bytes`, `sha256`, `note`; section 6) | the card's id, "waiting for you in Sheepdog", or a refusal with its reason |
 | `read_plan` (read only) | the id | waiting, declined, started, done or ended; for a factory project its counts, tasks (title, step) and pull request links; for a plain agent its state. Tasks the project had before the plan's Start are left out |
 
 Every tool has a title and a read-only or destructive hint, which Claude's directory asks for. A connection reads only its own plans; all programs on this computer count as one. The same plan sent twice while it waits returns the same card, so a retry is harmless.
@@ -209,6 +209,20 @@ The conditions:
 **The gaps come back** with `amend_plan`: words from outside would then reach a running coordinator, which today reads "owner said" as the owner (`asks.go`). That tool needs the new source first.
 
 If the daemon dies during Start, the plan stays "starting", and the card asks the person to look before pressing again; it never starts twice by itself.
+
+### A repository that is not here yet
+
+Added on 2026-12-25. Instead of a place, a plan can name a GitHub repository: `repo`, only `owner/name`. A path, an address or a branch is refused, and so is a name that starts with `-` or `.`.
+
+- **Sheepdog picks the folder:** the first of `supervisor.project_roots` and the repository's name. Nothing is looked up when the plan arrives, so an assistant cannot find out with it which folders or repositories are there.
+- **The card says it outside the assistant's frame:** which repository Start clones, and into which folder. Both are in Start's fingerprint, and Start must name the repository back, so an app that is too old to show it cannot start the plan.
+- **Only Start clones,** after the check of the device. One clone at a time, 5 minutes at most, then git and its helpers are ended, as when the daemon stops. git gets an environment of its own: no settings, hooks, sign-in helper or question of the person's, only HTTPS, no redirect, no submodules.
+- **So only public repositories.** Without a sign-in GitHub does not say whether a repository is private or not there; the card says that it could not be read, and that the person can clone it into that folder.
+- **First beside, then in place:** git writes into `.sheepdog-clone-…` in the same project folder, and a rename puts it in place. It follows no link and replaces nothing that has content. A failed clone removes its folder and the plan waits again; what a crash leaves is deleted within about an hour after the next start.
+- **A folder that is there** is used as it is, with no pull, when its origin is that repository on github.com, in any spelling (HTTPS, SSH, other case). A link, a file, an empty folder or another repository stops the start.
+- **Then as any plan:** the factory's checks run after the clone, and an agent gets a space of its own. Claude asks its question about trusting a new folder, and only the person answers it.
+- **Disconnected meanwhile:** the plan goes on, since the person pressed Start; if the start then fails, it is declined and does not wait again.
+- **Not solved: size.** Nothing limits how much a clone downloads in its 5 minutes, so a very large repository can fill a disk before it is stopped and removed.
 
 ### Files
 

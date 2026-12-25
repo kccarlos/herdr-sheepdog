@@ -93,7 +93,7 @@ func TestPlansComeFromTheConnectionOnOurList(t *testing.T) {
 				t.Errorf("a connection that is not on our list got %+v", f)
 			}
 		}
-		if got, want := fmt.Sprint(w.plans), "[{connection-0001 claude.ai} {p t x [y] [{f 3  }]} {connection-0001 claude.ai}pln-1]"; got != want {
+		if got, want := fmt.Sprint(w.plans), "[{connection-0001 claude.ai} {p  t x [y] [{f 3  }]} {connection-0001 claude.ai}pln-1]"; got != want {
 			t.Errorf("the plans got %s, want %s", got, want)
 		}
 	})

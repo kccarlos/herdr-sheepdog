@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 	"time"
 
@@ -114,7 +115,7 @@ func (s *Server) handlePlanFile(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// planSweep is how often the files of plans that expired unseen are deleted.
+// planSweep is how often the files of plans that expired unseen are deleted, and what a crash left of a clone.
 const planSweep = time.Hour
 
 func (s *Server) watchPlanFiles(ctx context.Context) {
@@ -125,6 +126,10 @@ func (s *Server) watchPlanFiles(ctx context.Context) {
 	defer t.Stop()
 	for {
 		s.deps.Plans.Sweep()
+		// Only where a clone can have been: macOS may ask before the folder is read.
+		if slices.ContainsFunc(s.deps.Plans.List(), func(p plans.Plan) bool { return p.Repo != "" && !p.ChangedAt.Equal(p.CreatedAt) }) {
+			s.deps.Repos.Sweep()
+		}
 		select {
 		case <-ctx.Done():
 			return

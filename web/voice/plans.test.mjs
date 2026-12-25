@@ -63,6 +63,18 @@ test('Start turns on with a pick, and sends the words that were on the screen', 
   assert.equal(p.plans.rows(), '');
 });
 
+test('a repository that Start clones is shown outside the assistant’s words, and goes with Start', async () => {
+  const p = page();
+  p.all['plans/p1'] = { ...PLAN, repo: 'octocat/<i>hello', folder: '/w/<i>hello' };
+  await p.open();
+  const [, after] = p.body().split('</section>');
+  assert.match(after, /Start clones a GitHub repository.*github\.com\/octocat\/&lt;i&gt;hello.*into <code>\/w\/&lt;i&gt;hello/s);
+  await p.pick('factory');
+  await p.act('start');
+  assert.equal(p.did('start')[0].body.repo, 'octocat/<i>hello');
+  assert.doesNotMatch(planPage({ plan: PLAN, run: '', paired: true, kinds: [] }, 'studio'), /clones/);
+});
+
 test('Start counts at once after a pick', async (t) => {
   const p = page(), now = performance.now;
   await p.open();

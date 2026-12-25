@@ -288,6 +288,8 @@ type Deps struct {
 	Factory Factory
 	// Plans backs /api/plans; nil answers 503.
 	Plans *plans.Store
+	// Repos finds and clones the repository of a plan that names one; set with Plans.
+	Repos planRepos
 	// MCP answers POST /mcp for programs on this computer (internal/mcp); nil answers 503.
 	MCP http.Handler
 	// Assistants backs /api/assistants; nil (off) answers 503.

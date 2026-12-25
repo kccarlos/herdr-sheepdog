@@ -34,6 +34,19 @@ final class PlansTests: XCTestCase {
         }
     }
 
+    /// The daemon refuses a Start that does not name the repository on the card.
+    func testStartNamesTheRepositoryItClones() throws {
+        var card = PlanCard(try plan(extra: #","repo":"octocat/notes-app""#))
+        card.runner = .factory
+        XCTAssertEqual(card.start?.repo, "octocat/notes-app")
+        XCTAssertEqual(card.start?.timeout, 420, "a clone may take 5 minutes")
+        XCTAssertEqual(card.plan.cloneNote, "Start clones the GitHub repository octocat/notes-app into /code/notes-app. If that folder holds this repository already, it is used as it is. Cloning can take up to 5 minutes.")
+        card = PlanCard(try plan())
+        card.runner = .factory
+        XCTAssertNil(card.plan.cloneNote)
+        XCTAssertEqual(card.start?.timeout, 60)
+    }
+
     /// A local program has no name the daemon can vouch for, so its plan says so in a plain sentence.
     func testTheWordsHeadingOfALocalProgramIsASentence() throws {
         XCTAssertEqual(try plan().wordsHeading, "The plan, in claude.ai's words")
