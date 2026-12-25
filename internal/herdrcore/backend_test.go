@@ -3,6 +3,7 @@ package herdrcore_test
 import (
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -228,16 +229,25 @@ func TestSnapshotSpacesFromLabels(t *testing.T) {
 	}
 }
 
+// The home space is named neither after the account's folder nor after a
+// repository the home folder is in, also when HOME is a link.
 func TestSpaceNameAtHome(t *testing.T) {
-	home := t.TempDir()
-	t.Setenv("HOME", home)
+	root := t.TempDir()
+	home, link := filepath.Join(root, "zq-account"), filepath.Join(root, "link")
+	if out, err := exec.Command("git", "init", "-q", home).CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v: %s", err, out)
+	}
+	if err := os.Symlink(home, link); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", link)
 	b, srv := newBackend(t)
 	at := liveTerminal("t1", "zsh")
 	at.Cwd = home
 	at.Labels = map[string]string{"herdr.space": "s1", "herdr.tab": "a"}
 	srv.Add(at)
 	snap, err := b.Snapshot(testContext(t))
-	if err != nil || len(snap.Workspaces) != 1 || snap.Workspaces[0].Label != "~" {
+	if err != nil || len(snap.Workspaces) != 1 || snap.Workspaces[0].Label != herdr.HomeName {
 		t.Fatalf("workspaces = %+v, %v", snap.Workspaces, err)
 	}
 }

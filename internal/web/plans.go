@@ -3,10 +3,10 @@ package web
 import (
 	"errors"
 	"net/http"
-	"os"
 	"path/filepath"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/factory"
+	"github.com/kccarlos/herdr-sheepdog/internal/herdr"
 	"github.com/kccarlos/herdr-sheepdog/internal/onboard"
 	"github.com/kccarlos/herdr-sheepdog/internal/plans"
 	"github.com/kccarlos/herdr-sheepdog/internal/supervisor"
@@ -97,7 +97,7 @@ func (s *Server) checkPlan(w http.ResponseWriter, p plans.Plan) {
 	}
 	var ref *factory.Refusal
 	if errors.As(eng.PlanBlocked(p.Folder), &ref) {
-		writeJSON(w, http.StatusOK, plans.Advice{Recommend: plans.AsAgent, Reason: homeNote(p.Folder) + ref.Why})
+		writeJSON(w, http.StatusOK, plans.Advice{Recommend: plans.AsAgent, Reason: ref.Why})
 		return
 	}
 	res, err := eng.CheckStart(p.Folder, nil)
@@ -113,21 +113,9 @@ func (s *Server) checkPlan(w http.ResponseWriter, p plans.Plan) {
 	}{advice, checksOf(res)})
 }
 
-// atHome says whether folder is the home folder, by symlink too. It is no
-// project, so an agent there does not join the space that happens to be open in it.
-func atHome(folder string) bool {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return false
-	}
-	a, errA := os.Stat(folder)
-	b, errB := os.Stat(home)
-	return errA == nil && errB == nil && os.SameFile(a, b)
-}
-
 // homeNote starts the card's reason for a plan in the home folder.
 func homeNote(folder string) string {
-	if !atHome(folder) {
+	if !herdr.IsHome(folder) {
 		return ""
 	}
 	return "This is your home folder, not a project. The agent gets a space of its own. "
@@ -149,7 +137,7 @@ func (s *Server) runPlan(p plans.Plan, c plans.Choice) (plans.Result, error) {
 	}
 	ctx, cancel := s.toolCtx()
 	defer cancel()
-	res, err := a.UserNewAgent(ctx, supervisor.NewAgentRequest{Kind: c.Kind, Dir: p.Folder, NewSpace: atHome(p.Folder), Text: p.Goal()})
+	res, err := a.UserNewAgent(ctx, supervisor.NewAgentRequest{Kind: c.Kind, Dir: p.Folder, NewSpace: herdr.IsHome(p.Folder), Text: p.Goal()})
 	return plans.Result{PaneID: res.PaneID}, err
 }
 

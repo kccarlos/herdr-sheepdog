@@ -1,13 +1,16 @@
 package web
 
 import (
+	"context"
 	"encoding/json"
+	"fmt"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/eventlog"
 	"github.com/kccarlos/herdr-sheepdog/internal/factory"
@@ -23,10 +26,12 @@ import (
 )
 
 // planBackend is one herdr with a terminal open in each folder, and opened says
-// what a start added: whole new spaces, or panes (tabs) in an open one.
+// what a start added: whole new spaces, or panes (tabs) in an open one, and
+// label is what the herdr calls the new space.
 type planBackend struct {
 	herdr  supervisor.Herdr
 	opened func() (spaces, joined int)
+	label  func(*testing.T) (workspace, label string)
 }
 
 func tuiPlanBackend(t *testing.T, folders []string) planBackend {
@@ -64,6 +69,16 @@ func tuiPlanBackend(t *testing.T, folders []string) planBackend {
 	})
 	return planBackend{herdr.NewClient(srv.Path), func() (int, int) {
 		return len(srv.RequestsFor("workspace.create")), len(srv.RequestsFor("pane.split"))
+	}, func(t *testing.T) (string, string) {
+		var p struct {
+			Label string `json:"label"`
+		}
+		for _, r := range srv.RequestsFor("workspace.create") {
+			if err := json.Unmarshal(r.Params, &p); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return "w20", p.Label
 	}}
 }
 
@@ -82,7 +97,8 @@ func corePlanBackend(t *testing.T, folders []string) planBackend {
 		srv.Add(term)
 		srv.SetScreen(term.Address, "$ ")
 	}
-	return planBackend{herdrcore.New(hc.NewClient(srv.Path), nil), func() (spaces, joined int) {
+	backend := herdrcore.New(hc.NewClient(srv.Path), nil)
+	return planBackend{backend, func() (spaces, joined int) {
 		for _, r := range srv.Requests() {
 			var p hc.RunParams
 			if r.Method != "terminal.run" || json.Unmarshal(r.Params, &p) != nil {
@@ -95,92 +111,147 @@ func corePlanBackend(t *testing.T, folders []string) planBackend {
 			}
 		}
 		return spaces, joined
+	}, func(t *testing.T) (string, string) {
+		snap, err := backend.Snapshot(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, ws := range snap.Workspaces {
+			if !open[ws.WorkspaceID] {
+				return ws.WorkspaceID, ws.Label
+			}
+		}
+		return "", ""
 	}}
 }
 
-// TestAPlanInTheHomeFolderGetsItsOwnSpace: on both herdrs, a plan whose folder
-// is the home folder (or a link to it) opens a new space instead of a tab in the
-// one already there, and the card says so; a project folder joins its space as
-// before; a home folder that nothing has open is still refused.
-//
-// slow: each of its 6 starts waits out the daemon's 200 ms shell settle, on two herdrs.
-func TestAPlanInTheHomeFolderGetsItsOwnSpace(t *testing.T) {
+// On both herdrs, a plan whose folder is the home folder, reached through a link
+// on either side, opens a new space instead of a tab in the one already there,
+// the card says so, and neither the space, the agent's name nor the title of its
+// notifications carries the account's name; a project folder joins its space as
+// before; a home folder that nothing has open is still refused, and one with a
+// factory project is not called "not a project".
+func TestAPlanInTheHomeFolderGetsItsOwnSpaceOnHerdrTUI(t *testing.T) {
+	testAPlanInTheHomeFolder(t, tuiPlanBackend)
+}
+
+func TestAPlanInTheHomeFolderGetsItsOwnSpaceOnHerdrCore(t *testing.T) {
+	testAPlanInTheHomeFolder(t, corePlanBackend)
+}
+
+func testAPlanInTheHomeFolder(t *testing.T, mk func(*testing.T, []string) planBackend) {
 	if runtime.GOOS == "windows" {
 		t.Skip("symlinks and the fake claude on PATH need a Unix")
 	}
 	const note = "This is your home folder, not a project. The agent gets a space of its own."
-	for name, mk := range map[string]func(*testing.T, []string) planBackend{"herdr-tui": tuiPlanBackend, "herdr-core": corePlanBackend} {
-		for _, c := range []struct {
-			name           string
-			folder         string // home, link or project
-			notOpen        bool
-			spaces, joined int
-		}{
-			{name: "home", folder: "home", spaces: 1},
-			{name: "link to home", folder: "link", spaces: 1},
-			{name: "project", folder: "project", joined: 1},
-			{name: "home not open", folder: "home", notOpen: true},
-		} {
-			t.Run(name+"/"+c.name, func(t *testing.T) {
-				root, err := filepath.EvalSymlinks(t.TempDir())
-				if err != nil {
+	const account = "zqaccount"
+	for _, c := range []struct {
+		name            string
+		linked          string // "HOME" or "folder": the side that is a link to the home folder
+		project, closed bool   // the plan is for the project; nothing has the home folder open
+		spaces, joined  int
+	}{
+		{name: "HOME is a link", linked: "HOME", spaces: 1},
+		{name: "folder is a link to home", linked: "folder", spaces: 1},
+		{name: "project", project: true, joined: 1},
+		{name: "home not open", closed: true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			root, err := filepath.EvalSymlinks(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			home, link, project, bin := filepath.Join(root, account), filepath.Join(root, "link"), filepath.Join(root, "app"), filepath.Join(root, "bin")
+			for _, d := range []string{home, project, bin} {
+				if err := os.Mkdir(d, 0o755); err != nil {
 					t.Fatal(err)
 				}
-				dirs := map[string]string{"home": filepath.Join(root, "home"), "link": filepath.Join(root, "link"), "project": filepath.Join(root, "app")}
-				bin := filepath.Join(root, "bin")
-				for _, d := range []string{dirs["home"], dirs["project"], bin} {
-					if err := os.Mkdir(d, 0o755); err != nil {
-						t.Fatal(err)
-					}
-				}
-				if err := os.Symlink(dirs["home"], dirs["link"]); err != nil {
-					t.Fatal(err)
-				}
-				if err := os.WriteFile(filepath.Join(bin, "claude"), []byte("#!/bin/sh\n"), 0o755); err != nil {
-					t.Fatal(err)
-				}
-				t.Setenv("HOME", dirs["home"])
-				t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
-				open := []string{dirs["home"], dirs["project"]}
-				if c.notOpen {
-					open = open[1:]
-				}
-				backend := mk(t, open)
-				log, err := eventlog.Open("", eventlog.Options{})
-				if err != nil {
-					t.Fatal(err)
-				}
-				t.Cleanup(func() { _ = log.Close() })
-				st, err := state.Open("", state.Options{})
-				if err != nil {
-					t.Fatal(err)
-				}
-				sup, err := supervisor.New(st, backend.herdr, nil, inject.SkippedPusher{Log: log}, log, supervisor.Config{})
-				if err != nil {
-					t.Fatal(err)
-				}
-				h := newHarness(t, harnessOpts{wrap: func(*supervisor.Supervisor) Supervisor { return sup }})
-				folder := dirs[c.folder]
+			}
+			if err := os.Symlink(home, link); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(bin, "claude"), []byte("#!/bin/sh\n"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			envHome, folder := home, home
+			switch {
+			case c.linked == "HOME":
+				envHome = link
+			case c.linked == "folder":
+				folder = link
+			case c.project:
+				folder = project
+			}
+			t.Setenv("HOME", envHome)
+			t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+			open := []string{home, project}
+			if c.closed {
+				open = open[1:]
+			}
+			backend := mk(t, open)
+			log, err := eventlog.Open("", eventlog.Options{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = log.Close() })
+			st, err := state.Open("", state.Options{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			notes := &recPush{}
+			sup, err := supervisor.New(st, backend.herdr, nil, inject.SkippedPusher{Log: log}, log, supervisor.Config{Notifier: notes})
+			if err != nil {
+				t.Fatal(err)
+			}
+			h := newHarness(t, harnessOpts{wrap: func(*supervisor.Supervisor) Supervisor { return sup }})
 
-				res, err := h.srv.runPlan(plans.Plan{ID: "pln-1", Draft: plans.Draft{Folder: folder, Title: "t", Text: "x"}}, plans.Choice{As: plans.AsAgent, Kind: "claude"})
-				if c.notOpen {
-					if err == nil || !strings.Contains(err.Error(), "neither") {
-						t.Fatalf("start = %+v, %v, want the folder refused", res, err)
-					}
-				} else if err != nil {
-					t.Fatal(err)
+			res, err := h.srv.runPlan(plans.Plan{ID: "pln-1", Draft: plans.Draft{Folder: folder, Title: "t", Text: "x"}}, plans.Choice{As: plans.AsAgent, Kind: "claude"})
+			if c.closed {
+				if err == nil || !strings.Contains(err.Error(), "neither") {
+					t.Fatalf("start = %+v, %v, want the folder refused", res, err)
 				}
-				if spaces, joined := backend.opened(); spaces != c.spaces || joined != c.joined {
-					t.Errorf("opened %d new spaces and %d tabs, want %d and %d", spaces, joined, c.spaces, c.joined)
+			} else if err != nil {
+				t.Fatal(err)
+			}
+			if spaces, joined := backend.opened(); spaces != c.spaces || joined != c.joined {
+				t.Errorf("opened %d new spaces and %d tabs, want %d and %d", spaces, joined, c.spaces, c.joined)
+			}
+			if c.spaces > 0 {
+				workspace, label := backend.label(t)
+				if label != herdr.HomeName {
+					t.Errorf("the new space is called %q, want %q", label, herdr.HomeName)
 				}
+				sup.HandleTransition(context.Background(), herdr.Transition{PaneID: res.PaneID, To: herdr.StateBlocked, At: time.Now(), Agent: "claude", WorkspaceID: workspace, WorkspaceLabel: label})
+				row, _ := st.Get(res.PaneID)
+				notes.mu.Lock()
+				defer notes.mu.Unlock()
+				if len(notes.notified) == 0 {
+					t.Fatal("no notification of the blocked agent")
+				}
+				if title := notes.notified[0].Agent; row.Alias != "home-folder-claude" || title != row.Alias || strings.Contains(fmt.Sprint(notes.notified), account) {
+					t.Errorf("alias %q, notifications %+v: want home-folder-claude and no account name", row.Alias, notes.notified)
+				}
+			}
 
+			eng := factory.New(factory.Paths{DataDir: t.TempDir()}, nil)
+			h.srv.deps.Factory = &trapFactory{Engine: eng, t: t}
+			check := func(want bool) {
 				w := httptest.NewRecorder()
-				h.srv.deps.Factory = &trapFactory{Engine: factory.New(factory.Paths{DataDir: t.TempDir()}, nil), t: t}
 				h.srv.checkPlan(w, plans.Plan{Draft: plans.Draft{Folder: folder}})
-				if got := strings.Contains(w.Body.String(), note); got != (c.folder != "project") {
-					t.Errorf("check = %s, has the home note: %v", w.Body.String(), got)
+				if got := strings.Contains(w.Body.String(), note); got != want {
+					t.Errorf("check = %s, has the home note: %v, want %v", w.Body.String(), got, want)
 				}
-			})
-		}
+			}
+			check(!c.project)
+			h.srv.deps.Factory = &takenFactory{trapFactory{Engine: eng, t: t}}
+			check(false)
+		})
 	}
+}
+
+// takenFactory has a project in every folder.
+type takenFactory struct{ trapFactory }
+
+func (*takenFactory) PlanBlocked(string) error {
+	return &factory.Refusal{Code: "project_running", Why: "app already has a project."}
 }
