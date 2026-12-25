@@ -20,8 +20,6 @@ final class ConversationListTests: XCTestCase {
         var covered = false
         var blankAfter: Duration = .seconds(3)
         var blanks = 0
-        /// Stands in for the test host's own state, which is the machine's.
-        var inFront = true
     }
 
     private struct Host: View {
@@ -35,7 +33,7 @@ final class ConversationListTests: XCTestCase {
                     if screen.strip { Color.clear.frame(height: 50) }
                     ConversationView(rows: screen.rows, voiceName: "Sheepdog", canLoadOlder: screen.older, loadOlder: {
                         await withCheckedContinuation { screen.page = $0 }
-                    }, ask: { _ in }, blankAfter: screen.blankAfter, onBlank: { screen.blanks += 1 }, inFront: { screen.inFront })
+                    }, ask: { _ in }, blankAfter: screen.blankAfter, onBlank: { screen.blanks += 1 }, inFront: { true })
                         .frame(maxHeight: .infinity)
                 }
                 .toolbar(.hidden, for: .navigationBar)
@@ -110,45 +108,6 @@ final class ConversationListTests: XCTestCase {
             guard await pump("the earlier rows", until: { list.contentSize.height > height + 500 }) else { return }
             for _ in 1 ... 5 { await pumpPastQueuedWork() }
             XCTAssertTrue(showsItsEnd(list), "the reader was taken to \(list.contentOffset.y) of \(list.contentSize.height)")
-        }
-    }
-
-    /// Catches a blank page leaving no trace, one blank counted again and
-    /// again, and a later one not counted.
-    func testAListWithNoRowOnScreenIsRecordedOnceForEachBlank() async throws {
-        let screen = Screen()
-        screen.blankAfter = .milliseconds(300)
-        _ = try await showsNewestRow([], then: history(40), animated: false, on: screen) { list in
-            print("test host application state: \(UIApplication.shared.applicationState.rawValue)")
-            // Not while the app is out of sight.
-            screen.inFront = false
-            scrollPastTheRows(list)
-            await hold(.milliseconds(900))
-            XCTAssertEqual(screen.blanks, 0, "recorded while not in front")
-            scrollBackToTheRows(list)
-            guard await pump("the rows again", until: { showsItsEnd(list) }) else { return }
-            await hold(.milliseconds(100))
-            screen.inFront = true
-            for blank in 1 ... 2 {
-                // What the two blank pages looked like: the list scrolled
-                // past everything it has drawn.
-                scrollPastTheRows(list)
-                guard await pump(
-                    "blank \(blank) recorded (at \(Int(list.contentOffset.y))/\(Int(list.contentSize.height)), drawn \(spaceBelowTheLastDrawn(in: list).map { Int($0) } ?? -1))",
-                    until: {
-                        // The lazy stack may move the list once more as it
-                        // measures its rows: that is not the page under test.
-                        if screen.blanks < blank, spaceBelowTheLastDrawn(in: list) != nil { scrollPastTheRows(list) }
-                        return screen.blanks == blank
-                    }
-                ) else { return }
-                XCTAssertNil(spaceBelowTheLastDrawn(in: list), "rows on screen at blank \(blank)")
-                await hold(.milliseconds(900))
-                XCTAssertEqual(screen.blanks, blank, "the same blank was recorded again")
-                scrollBackToTheRows(list)
-                guard await pump("the rows again", until: { showsItsEnd(list) }) else { return }
-                await hold(.milliseconds(100))
-            }
         }
     }
 

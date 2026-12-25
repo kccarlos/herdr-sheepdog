@@ -101,9 +101,7 @@ struct ConversationView: View {
         }
         let positions = showTechnical ? [:] : ConversationTimeline.ledgerPositions(display, excluding: pointerIDs)
         let gaps = Self.gaps(display, positions: positions, technical: showTechnical)
-        // A list at rest and tall enough to hold a row, with messages to
-        // show and none of them on screen.
-        let blank = noRowOnScreen && hasContent(display) && !scrolling && visibleHeight > 160
+        let blank = RowsOnScreen.looksBlank(noRowOnScreen: noRowOnScreen, hasMessages: hasContent(display), scrolling: scrolling, listHeight: visibleHeight)
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(spacing: 0) {

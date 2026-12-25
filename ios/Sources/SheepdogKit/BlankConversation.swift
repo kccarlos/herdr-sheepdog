@@ -13,6 +13,12 @@ public final class RowsOnScreen {
 
     public var isEmpty: Bool { ids.isEmpty }
 
+    /// Whether the list looks blank: at rest, tall enough to hold a row, with
+    /// messages to show and none of them on screen.
+    public static func looksBlank(noRowOnScreen: Bool, hasMessages: Bool, scrolling: Bool, listHeight: CGFloat) -> Bool {
+        noRowOnScreen && hasMessages && !scrolling && listHeight > 160
+    }
+
     public func set(_ id: String, visible: Bool) {
         if visible {
             ids.insert(id)
