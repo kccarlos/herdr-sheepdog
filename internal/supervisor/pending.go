@@ -361,17 +361,15 @@ func (s *Supervisor) readScreen(ctx context.Context, paneID string) *paneScreen 
 	return &paneScreen{prompt: prompt, asks: asks, err: err}
 }
 
-// parsePrompt is herdr.ParsePrompt with the whole command, from the worker's
-// own transcript, for a prompt that shows only the end of it. Every reader of
+// parsePrompt is herdr's ParsePrompt for the pane's kind of agent, with the
+// whole command, from the worker's own transcript, for a prompt that shows only
+// the end of it. Every reader of
 // an open question goes through here, so that they all compare the same
 // question (promptSignature). Call it without s.mu: it reads herdr and files.
 func (s *Supervisor) parsePrompt(ctx context.Context, paneID, screen string) (herdr.Prompt, bool) {
-	prompt, ok := herdr.ParsePrompt(screen)
-	if !ok || !prompt.Cut() || hc.IsRemote(paneID) {
-		return prompt, ok
-	}
 	row, listed := s.store.Get(paneID)
-	if !listed {
+	prompt, ok := herdr.Screens(row.Kind).ParsePrompt(screen)
+	if !ok || !listed || !prompt.Cut() || hc.IsRemote(paneID) {
 		return prompt, ok
 	}
 	command, err := s.cfg.WorkerLog.PendingCommand(workerSessionWithRoots(row, s.paneRoots(ctx, row)), prompt.MayShow)

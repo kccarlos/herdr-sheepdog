@@ -221,13 +221,15 @@ func endsWith(lines []string, re *regexp.Regexp) bool {
 	return false
 }
 
-// agyAsks reports a question of agy's that has to be answered in its terminal:
-// one ParsePrompt gives no options for (boxes to tick, where a digit does not
-// submit in 1.6.4, or rows that could be read two ways), or a subagent's
-// approval, a ┃ panel that stands right on the input box.
-func agyAsks(screen string, lines []string) bool {
-	if agyKeysRow(lines) >= 0 || agyDialog(lines) {
-		_, read := ParsePrompt(screen)
+// agyLive reports whether a question of agy's is open, its keys row under it.
+func (k Screens) agyLive(lines []string) bool { return k.reads("agy") && agyKeysRow(lines) >= 0 }
+
+// agyAsks reports a question of agy's, without that row, that has to be answered
+// in its terminal: a dialog of its own that ParsePrompt gives no options for,
+// or a subagent's approval, a ┃ panel that stands right on the input box.
+func (k Screens) agyAsks(screen string, lines []string) bool {
+	if agyDialog(lines) {
+		_, read := k.ParsePrompt(screen)
 		return !read
 	}
 	for i := len(lines) - 3; i >= 0; i-- {
@@ -273,11 +275,11 @@ func inputBox(lines []string) int {
 // agyNewFile reads the file agy asks to create, the row under the "Create file"
 // heading, its rule and an empty line, and the reason, the last row over the
 // question. The file's own text stands between them behind line numbers. The
-// row ends in the count of added lines ("+1"); without it the pane cut the
-// path, which then ends in "…". Both are "" when the heading is off the screen
-// or there more than once.
+// row ends in the count of added lines ("+1"); without it, or in a row as wide
+// as the pane, the path is cut and then ends in "…". Both are "" when the
+// heading is off the screen or there more than once.
 func agyNewFile(all []string, first int) (file, reason string) {
-	at := -1
+	at, cols := -1, 0
 	for i, line := range all {
 		if strings.TrimRight(line, " ") != "Create file" {
 			continue
@@ -285,7 +287,7 @@ func agyNewFile(all []string, first int) (file, reason string) {
 		if at >= 0 || i+3 >= first || !isRuleLine(all[i+1]) {
 			return "", ""
 		}
-		at = i + 2
+		at, cols = i+2, displayWidth(strings.TrimRight(all[i+1], " "))
 	}
 	if at < 0 {
 		return "", ""
@@ -298,7 +300,7 @@ func agyNewFile(all []string, first int) (file, reason string) {
 		reason = m[1]
 	}
 	file = strings.TrimSpace(all[at])
-	if whole := reAgyAdded.ReplaceAllString(file, ""); whole != file {
+	if whole := reAgyAdded.ReplaceAllString(file, ""); whole != file && displayWidth(strings.TrimRight(all[at], " ")) < cols-1 { // a wide character can leave one cell
 		return whole, reason
 	}
 	return strings.TrimRight(file, " +") + "…", reason

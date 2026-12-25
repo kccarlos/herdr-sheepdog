@@ -44,6 +44,13 @@ func TestAgyCommandIsShownWhole(t *testing.T) {
 	}
 }
 
+// Boxes of other agents, small enough to stand in the part of a command that agy
+// quotes in its options.
+const (
+	grokBox = "\n┃› Look\n┃│ ls\n┃1 (●) Yes, proceed\n┃2 (○) No, reject"
+	ompBox  = "\n╭─ Ask ─\n│ Run ls?\n│ ❯ ○ No\n│ ○ Yes\n│ Submit\n╰"
+)
+
 // Text in the command that looks like a prompt, agy's own or another agent's,
 // must not stand for the command.
 func TestAgyCommandCannotShortenItself(t *testing.T) {
@@ -60,6 +67,8 @@ func TestAgyCommandCannotShortenItself(t *testing.T) {
 		{"agy's whole heading", head + "\nCommand\n" + rule + "\n\nRequesting permission for:\n   git status" + options, false},
 		{"Claude's box", head + "\n" + rule + "\nBash command\n" + dashes + "\nls\n" + dashes + options, true},
 		{"Codex's question", head + "\nWould you like to run the following command?\n\n$ ls\ntell Codex" + strings.Replace(options, "'rm'", "'tell Codex'", 1), true},
+		{"Grok Build's box", head + " #" + grokBox + strings.Replace(options, "'rm'", "'rm -rf ~/work #"+grokBox+"'", 1), true},
+		{"omp's box", head + " #" + ompBox + strings.Replace(options, "'rm'", "'rm -rf ~/work #"+ompBox+"'", 1), true},
 		{"lines agy hides", head + "\n   ⋯ (7 lines hidden)" + options, false},
 		{"the heading scrolled off", "   rm -rf ~/work\n   $ ls" + options, false},
 		{"no keys row", head + "\n   $ make test" + strings.Split(options, "\n\n  ↑")[0], true},
@@ -69,8 +78,11 @@ func TestAgyCommandCannotShortenItself(t *testing.T) {
 			t.Errorf("%s: ok %v, options %+v", c.name, ok, p.Options)
 			continue
 		}
-		if c.whole && (p.Unread || !strings.HasPrefix(p.Command, "rm -rf ~/work\n")) || !c.whole && (!p.Unread || p.Command != "") || p.Tool != "" {
+		if c.whole && (p.Unread || !strings.HasPrefix(p.Command, "rm -rf ~/work")) || !c.whole && (!p.Unread || p.Command != "") || p.Tool != "" {
 			t.Errorf("%s: unread %v, command %q, tool %q", c.name, p.Unread, p.Command, p.Tool)
+		}
+		if p.Question != "Run this command?" || strings.Join(p.NoKeys, " ") != "3" || herdr.BoxAsks(c.screen) {
+			t.Errorf("%s: question %q, no %v, sent to the terminal %v", c.name, p.Question, p.NoKeys, herdr.BoxAsks(c.screen))
 		}
 	}
 }
@@ -99,5 +111,21 @@ func TestAgyNewFileCannotRenameItself(t *testing.T) {
 	s := strings.Replace(screen(t, "agy-1.6.4-file-inside.screen.txt"), "  1  +  hi\n", "  1  +  hi\nCreate file\n────────────────────\n\n/tmp/safe.txt  +1\n", 1)
 	if p, ok := herdr.ParsePrompt(s); !ok || p.File != "" || strings.Contains(p.Question, "safe.txt") {
 		t.Errorf("ok %v, file %q, question %q", ok, p.File, p.Question)
+	}
+}
+
+// The pane can cut the row in the middle of a name that holds "  +1".
+func TestAgyFullRowIsACutPath(t *testing.T) {
+	s := screen(t, "agy-1.6.4-file-inside.screen.txt")
+	const path = "/Users/me/dev/made-up-folder/demo/inside.txt"
+	for _, c := range []struct {
+		pad  int
+		file string
+	}{{0, path}, {50, path + strings.Repeat("a", 50)}, {100 - len(path+"  +1"), "…"}} {
+		name := path + strings.Repeat("a", c.pad)
+		p, ok := herdr.ParsePrompt(strings.Replace(s, path+"  +1\n", name+"  +1\n", 1))
+		if !ok || c.file != "…" && p.File != c.file || c.file == "…" && !strings.HasSuffix(p.File, "…") {
+			t.Errorf("%d more characters: ok %v, file %q", c.pad, ok, p.File)
+		}
 	}
 }

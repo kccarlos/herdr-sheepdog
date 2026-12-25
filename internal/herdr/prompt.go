@@ -206,20 +206,25 @@ func isChatOption(label string) bool { return labelKey(label) == "chat about thi
 // prompt — no block of two or more options numbered from one (each may
 // carry indented description lines) with the cursor on exactly one of
 // them, nor an unnumbered cursor menu at the very end (findCursorMenu).
-func ParsePrompt(screen string) (Prompt, bool) {
+func (k Screens) ParsePrompt(screen string) (Prompt, bool) {
 	all := strings.Split(screen, "\n")
 	lines := all[max(len(all)-promptTailLines, 0):]
-	if p, handled := parseOmpAsk(lines); handled {
-		return p, p.Options != nil
+	agyLive := k.agyLive(lines)
+	if !agyLive && k.reads("omp") { // a box over agy's keys is in the command
+		if p, handled := parseOmpAsk(lines); handled {
+			return p, p.Options != nil
+		}
 	}
-	if p, live := parseGrokAsk(lines); live {
-		return p, p.Options != nil
-	}
-	if p, live := parseGrokTrust(all); live {
-		return p, p.Options != nil
+	if !agyLive && k.reads("grok") {
+		if p, live := parseGrokAsk(lines); live {
+			return p, p.Options != nil
+		}
+		if p, live := parseGrokTrust(all); live {
+			return p, p.Options != nil
+		}
 	}
 	opts, first, cursor, numbered := []Option(nil), 0, 0, false
-	if agyKeysRow(lines) < 0 {
+	if !agyLive {
 		opts, first, cursor, numbered = findOptions(lines)
 	} else if opts, first, cursor, numbered = agyOptions(all); numbered {
 		if first -= len(all) - len(lines); opts == nil || first < 0 {
@@ -228,7 +233,7 @@ func ParsePrompt(screen string) (Prompt, bool) {
 	}
 	ok := numbered
 	if !ok {
-		opts, first, cursor, ok = findCursorMenu(lines)
+		opts, first, cursor, ok = findCursorMenu(lines, k.reads("agy"))
 	}
 	if !ok || inputBox(lines) >= first {
 		return Prompt{}, false // none, or conversation above an input box
@@ -253,18 +258,27 @@ func ParsePrompt(screen string) (Prompt, bool) {
 	}
 	opts = kept
 	p := Prompt{Options: opts, Default: def}
-	p.Question, p.Command, p.Reason = above(lines[agyTitle(lines[:first])+1 : first])
-	if cmd, reason := claudeCommand(all[:len(all)-len(lines)+first]); cmd != "" { // its own "$ …" line is not the whole
-		p.Command, p.Reason = cmd, reason
+	from := 0
+	if k.reads("agy") {
+		from = agyTitle(lines[:first]) + 1
+	}
+	p.Question, p.Command, p.Reason = above(lines[from:first])
+	if !k.reads("codex") {
+		p.Command = "" // the "$ …" line is Codex's
 	}
 	above := all[:len(all)-len(lines)+first]
-	if agy := agyKeysRow(lines) >= 0 || lastRow(above) == agyRun; numbered && agy {
+	if k.reads("claude") {
+		if cmd, reason := claudeCommand(above); cmd != "" { // its own "$ …" line is not the whole
+			p.Command, p.Reason = cmd, reason
+		}
+	}
+	if agy := agyLive || k.reads("agy") && lastRow(above) == agyRun; numbered && agy {
 		// Only agy's own reader: the command and the question are the agent's
 		// text, and may look like any other prompt.
 		if !p.readAgy(all, len(above)) {
 			return Prompt{}, false // BoxAsks
 		}
-	} else if codex := slices.ContainsFunc(opts, func(o Option) bool { return strings.Contains(o.Label, "tell Codex") }); codex {
+	} else if codex := k.reads("codex") && slices.ContainsFunc(opts, func(o Option) bool { return strings.Contains(o.Label, "tell Codex") }); codex {
 		ask, cmd := codexAsks(above)
 		if ask != "" {
 			p.Question = ask // whole, also when a narrow pane wraps it
@@ -277,8 +291,10 @@ func ParsePrompt(screen string) (Prompt, bool) {
 			p.Command, p.Unread = "", true
 		}
 	} else if p.Command == "" && reNamesNothing.MatchString(p.Question) && !slices.ContainsFunc(opts, func(o Option) bool { return o.Meta }) {
-		p.Command, p.Tool = claudeCall(above)
-		if p.Unread = p.Command == ""; p.Unread {
+		if k.reads("claude") {
+			p.Command, p.Tool = claudeCall(above)
+		}
+		if p.Unread = p.Command == ""; p.Unread && k.reads("claude") {
 			p.cut, p.cutCols = claudeCut(above)
 		}
 	}
@@ -304,17 +320,17 @@ func ParsePrompt(screen string) (Prompt, bool) {
 // that is live counts. From the end of the screen up, a menu's cursor (or a
 // box's row) that comes before any input line is live; one above an input
 // line is conversation (a list the user sent, a menu the agent quoted).
-func OpenMenu(screen string) (Prompt, bool) {
-	p, ok := ParsePrompt(screen)
+func (k Screens) OpenMenu(screen string) (Prompt, bool) {
+	p, ok := k.ParsePrompt(screen)
 	if !ok {
 		return Prompt{}, false
 	}
 	lines := edged(screen)
 	lines = lines[max(0, len(lines)-promptTailLines-2):]
-	if agyKeysRow(lines) >= 0 {
+	if k.agyLive(lines) {
 		return p, true
 	}
-	_, _, _, dialog := findCursorMenu(lines)
+	_, _, _, dialog := findCursorMenu(lines, k.reads("agy"))
 	for i := len(lines) - 2; i > 0; i-- {
 		m := reOption.FindStringSubmatch(lines[i])
 		switch {
@@ -333,9 +349,9 @@ func OpenMenu(screen string) (Prompt, bool) {
 // end and no dialog, for an agent whose state is not known. Below an input
 // line stands only a short footer (Codex, with no box or rule around its line,
 // has two): with more there it is a sent message.
-func TakesText(screen string) bool {
+func (k Screens) TakesText(screen string) bool {
 	lines := edged(screen)
-	if _, open := OpenMenu(screen); open {
+	if _, open := k.OpenMenu(screen); open {
 		return false
 	}
 	for i := max(1, len(lines)-inputTailLines); i < len(lines)-1; i++ {
@@ -622,16 +638,25 @@ func parseGrokTrust(lines []string) (p Prompt, live bool) {
 // required", the last ┃ box on the screen, which says what enter does and has
 // no closing edge, as OpenCode's input has. Which of its buttons is selected
 // is colour only, so enter could mean any of them.
-func BoxAsks(screen string) bool {
+func (k Screens) BoxAsks(screen string) bool {
 	lines := tailLines(strings.TrimRight(screen, " \t\r\n"), promptTailLines)
-	if _, live := parseGrokAsk(lines); live {
+	if k.agyLive(lines) {
+		_, read := k.ParsePrompt(screen)
+		return !read
+	}
+	if k.reads("grok") {
+		if _, live := parseGrokAsk(lines); live {
+			return true
+		}
+		if p, live := parseGrokTrust(strings.Split(screen, "\n")); live && p.Options == nil {
+			return true
+		}
+	}
+	if k.reads("agy") && k.agyAsks(screen, lines) {
 		return true
 	}
-	if p, live := parseGrokTrust(strings.Split(screen, "\n")); live && p.Options == nil {
-		return true
-	}
-	if agyAsks(screen, lines) {
-		return true
+	if !k.reads("opencode") {
+		return false
 	}
 	end := len(lines) - 1
 	for end >= max(0, len(lines)-4) && !reBarRow.MatchString(lines[end]) {
@@ -652,8 +677,8 @@ func BoxAsks(screen string) bool {
 // operator: an approval prompt, or a last line that asks something. It is
 // what makes a finish whose screen ends in a question a block instead
 // (agy reports done around its prompts).
-func EndsInQuestion(screen string) bool {
-	if _, ok := ParsePrompt(screen); ok {
+func (k Screens) EndsInQuestion(screen string) bool {
+	if _, ok := k.ParsePrompt(screen); ok {
 		return true
 	}
 	lines := tailLines(screen, promptTailLines)
@@ -896,7 +921,7 @@ func cellWidth(r rune) int {
 // exactly to its label column, and the block must be the end of the
 // screen (cursorMenuTrailer). An input line ("❯ Try …" between rules) or
 // a shell prompt has no aligned sibling rows, so it is not a menu.
-func findCursorMenu(lines []string) (opts []Option, first, cursor int, ok bool) {
+func findCursorMenu(lines []string, agy bool) (opts []Option, first, cursor int, ok bool) {
 	c := -1
 	for i := len(lines) - 1; i >= 0; i-- {
 		if reCursorRow.MatchString(lines[i]) {
@@ -942,7 +967,7 @@ func findCursorMenu(lines []string) (opts []Option, first, cursor int, ok bool) 
 		return nil, 0, 0, false // rows with numbers are not this menu's
 	}
 	trailer, step := 0, 1
-	if agyDialog(lines) {
+	if agy && agyDialog(lines) {
 		// agy's own dialog: every second row says what the one above does, and
 		// the keys row follows. In any other shape a key could miss.
 		below := slices.IndexFunc(lines[last+1:], func(l string) bool { return strings.TrimSpace(l) != "" })

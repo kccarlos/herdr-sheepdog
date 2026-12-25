@@ -379,7 +379,7 @@ func (s *Supervisor) onDone(ctx context.Context, row state.Agent, instructed boo
 		s.announce(ctx, announcement{row: row, kind: kind, event: brain.PromiseEventDone, alsoIdle: alsoIdle, owed: instructed, sentence: sentence, stopReason: stopReason, stopDetail: stopDetail})
 		return
 	}
-	if herdr.EndsInQuestion(read.Text) || row.Kind == kindAgy && herdr.BoxAsks(read.Text) {
+	if screens := herdr.Screens(row.Kind); screens.EndsInQuestion(read.Text) || row.Kind == kindAgy && screens.BoxAsks(read.Text) {
 		if prompt, ok := s.parsePrompt(ctx, row.PaneID, read.Text); ok && row.Kind != kindAgy && prompt.Command == "" && !prompt.Unread {
 			s.announceFinishAsking(ctx, row, prompt, read.Text, alsoIdle, instructed, stopErr)
 			return
@@ -510,7 +510,7 @@ func (s *Supervisor) announceBlock(ctx context.Context, row state.Agent, screen 
 		// look. Nothing is pending, so nothing can be answered for them.
 		s.log.Log(logSource, "supervisor.blocked_no_question", row.PaneID, map[string]any{"alias": alias})
 		sentence, question := alias+" is waiting at a prompt.", ""
-		if herdr.BoxAsks(screen) {
+		if herdr.Screens(row.Kind).BoxAsks(screen) {
 			sentence, question = sentence+" Answer it in its terminal.", terminalQuestion
 		}
 		s.recordBlock(row.PaneID, question, question == "")
