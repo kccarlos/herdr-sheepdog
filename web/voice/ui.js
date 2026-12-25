@@ -39,7 +39,7 @@ export async function homeIcon() {
   file.readAsDataURL(png);
 }
 
-export function createUI({ state, approvals, openCard, say, loadOlder, retry, plans, read, act, note, showError, factory, settings, files, spaces }) {
+export function createUI({ state, approvals, openCard, misread, say, loadOlder, retry, plans, read, act, note, showError, factory, settings, files, spaces }) {
   const wide = window.matchMedia?.('(min-width: 720px)') || { matches: false };
   let picked = ''; // the question on the screen stays there until the user turns to another
   let shown = null; // that question, while its options can be pressed
@@ -216,7 +216,7 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry, pl
       const n = openQuestions(app).length;
       const head = !chat && n ? `<h2 class="you">${n > 1 ? `${n} questions` : '1 question'} for you</h2>` : '';
       const pager = here ? { here } : chat ? { at, of: all.length } : {};
-      return head + questionCard(card, { busy: approvals.busy(), ...pager }) + (chat ? '' : otherQuestions(list.slice(1)));
+      return head + questionCard(card, { busy: approvals.busy(), report: !app?.demo, ...pager }) + (chat ? '' : otherQuestions(list.slice(1)));
     });
     const drawn = card ? [card.pending.id, card.phase, place.id].join() : '';
     if (drawn !== seen) { seen = drawn; seenAt = performance.now(); }
@@ -362,6 +362,7 @@ export function createUI({ state, approvals, openCard, say, loadOlder, retry, pl
     else if (b.dataset.project) go('factory/' + encodeURIComponent(b.dataset.project), { focus: true });
     else if (b.dataset.factory) factory.press(b.dataset.factory, e.timeStamp);
     else if (b.dataset.space) spaces.press(b.dataset.space, e.timeStamp, b.dataset);
+    else if (b.dataset.misread) misread(b.dataset.misread);
     else if (b.dataset.q) step(Number(b.dataset.q));
     else if (b.dataset.pick && !tooSoon(e)) pick(b.dataset.pick);
     else if (b.dataset.retry) retry(Number(b.dataset.retry));

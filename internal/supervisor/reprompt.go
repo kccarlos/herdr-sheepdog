@@ -159,6 +159,10 @@ func (s *Supervisor) reconcileReprompts(ctx context.Context) {
 			s.checkQuestion(ctx, row, q)
 			continue
 		}
+		if row.State != herdr.StateBlocked && row.LastBlock != nil && row.LastBlock.Unread {
+			s.checkUnread(ctx, row)
+			continue
+		}
 		if row.State != herdr.StateBlocked || herdr.IsFactoryQuiet(row.Labels, herdr.StateBlocked) {
 			continue
 		}
@@ -182,6 +186,26 @@ func (s *Supervisor) reconcileReprompts(ctx context.Context) {
 		if !s.raiseReprompt(ctx, row, prompt, "reconcile", 0) {
 			s.releasePromptClaim(row.PaneID, sig, prev)
 		}
+	}
+}
+
+// checkUnread takes the notice of an unread screen back once a finished agent
+// is at its input box again. A failed read keeps it.
+func (s *Supervisor) checkUnread(ctx context.Context, row state.Agent) {
+	read, err := s.herdr.Read(ctx, row.PaneID, herdr.SourceRecentUnwrapped, s.cfg.ReadLines)
+	if err != nil {
+		s.log.Log(logSource, "supervisor.reconcile_error", row.PaneID, map[string]any{"error": err.Error()})
+		return
+	}
+	if stopsAtQuestion(row.Kind, read.Text) || stopsUnread(row.Kind, read.Text) {
+		return
+	}
+	if _, err := s.store.Update(row.PaneID, func(a *state.Agent) {
+		if a.State == row.State && a.LastBlock != nil {
+			a.LastBlock.Unread = false
+		}
+	}); err != nil {
+		s.log.Log(logSource, "supervisor.state_error", row.PaneID, map[string]any{"error": err.Error()})
 	}
 }
 
@@ -300,6 +324,7 @@ func (s *Supervisor) replaceQuestionLocked(row state.Agent, q state.PendingActio
 		}
 		a.LastBlock.Question = p.Question
 		a.LastBlock.Answered = false
+		a.LastBlock.Unread = false
 	}); err != nil {
 		s.log.Log(logSource, "supervisor.state_error", row.PaneID, map[string]any{"error": err.Error()})
 	}

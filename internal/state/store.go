@@ -225,6 +225,9 @@ func (s *Store) ApplyWithProjectName(t herdr.Transition, projectName string) (Ag
 			// the prompt it finished at.
 			if !looked {
 				delete(s.table.Questions, t.PaneID)
+				if a.LastBlock != nil {
+					a.LastBlock.Unread = false
+				}
 			}
 			if a.LastBlock != nil && !a.LastBlock.Answered && t.From == herdr.StateBlocked {
 				// Left the prompt by any route (answered, cancelled, exited).
