@@ -38,6 +38,8 @@ final class TerminalHistoryTests: XCTestCase {
         let rig = try Rig(backend: "hc")
         defer { rig.stop() }
         rig.frame(Self.lines(1 ... 200), full: true)
+        // SwiftTerm shows the bottom once more when it has heard of the reset at opening.
+        await pumpPastQueuedWork()
         rig.window.surface.onScroll?(100)
         let earlier = rig.text
         rig.frame("\r\n" + Self.lines(201 ... 260))
