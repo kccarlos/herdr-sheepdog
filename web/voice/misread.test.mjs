@@ -9,7 +9,7 @@ const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
 test('the page and the app say the same, and the link to GitHub carries nothing', () => {
   const swift = read('../../ios/Sources/Sheepdog/MisreadSheet.swift');
   const { byHand, ...both } = SAYS; // iOS can always copy
-  for (const say of Object.values(both)) assert.ok(swift.includes('"' + say + '"'), say);
+  assert.deepEqual(Object.fromEntries([...swift.matchAll(/static let (\w+) = "(.*)"/g)].map((m) => [m[1], m[2]])), both);
   const page = read('index.html').match(/<dialog id="misread-dialog"[^]*?<\/dialog>/)[0];
   for (const k of ['title', 'what', 'check', 'copy', 'again', 'issue']) assert.ok(page.includes('>' + SAYS[k] + '<'), SAYS[k]);
   const link = 'https://github.com/kccarlos/herdr-sheepdog/issues/new/choose';
