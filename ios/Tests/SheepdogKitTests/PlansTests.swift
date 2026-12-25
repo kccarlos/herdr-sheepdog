@@ -159,7 +159,7 @@ final class PlansTests: XCTestCase {
     func testOwnFilesKeepThePickAndStartSendsTheNewFingerprint() throws {
         var card = PlanCard(try withFiles())
         XCTAssertEqual(card.fileRows.map(\.title), ["File 1: missing", "File 2: missing"])
-        XCTAssertEqual(card.missingNote, "2 files are missing. You can start without them.")
+        XCTAssertEqual(card.missingNote(), "2 files are missing. You can start without them.")
         card.runner = .factory
         XCTAssertNotNil(card.start, "a missing file stops Start")
         card.pick([file("screenshot.png", "one")], entry: 1)
@@ -171,7 +171,7 @@ final class PlansTests: XCTestCase {
         card.show(try withFiles([first], print: "f2"))
         card.show(try withFiles([first, added(2, "data.ZIP", Self.two, entry: 2)], print: "f3"))
         XCTAssertEqual(card.fileRows.map(\.title), ["File 1: added by you", "File 2: added by you"])
-        XCTAssertNil(card.missingNote)
+        XCTAssertNil(card.missingNote())
         XCTAssertFalse(card.changed)
         XCTAssertEqual(card.start?.fingerprint, "f3")
         card.show(try withFiles([added(2, "data.ZIP", Self.two, entry: 2)], print: "f4"), removed: 1)
@@ -224,7 +224,7 @@ final class PlansTests: XCTestCase {
             XCTAssertEqual(card.fileRows[2], PlanFileRow(what: .failed(id, canRetry: again), title: "Another file: not added", detail: card.fileRows[2].detail, problem: why))
             XCTAssertEqual(card.nextUpload?.file.name, "two.txt", "one failure stopped the others")
             card.dropUpload(card.uploads[1].id)
-            XCTAssertEqual(card.missingNote, "3 files are missing. You can start without them.")
+            XCTAssertEqual(card.missingNote(), "3 files are missing. You can start without them.")
             XCTAssertNotNil(card.start)
             card.retryUpload(id)
             XCTAssertEqual(card.nextUpload?.id, id)

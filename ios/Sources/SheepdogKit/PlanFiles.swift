@@ -80,12 +80,13 @@ extension PlanCard {
     public var filesHeading: String? { (plan.files?.count).flatMap { $0 == 0 ? nil : "This plan needs \(Self.count($0))" } }
     public var addTitle: String { filesHeading == nil ? "Add a file" : "Add another file" }
 
-    /// Next to Start: what it would start without.
-    public var missingNote: String? {
+    /// Next to Start: what it would start without. `short`: there is little room at the largest text.
+    public func missingNote(short: Bool = false) -> String? {
         let entries = (plan.files ?? []).indices.filter { !isThere($0 + 1) }.count
         let missing = entries + uploads.filter { $0.failure != nil && $0.entry == nil }.count
         guard missing > 0 else { return nil }
-        return missing == 1 ? "1 file is missing. You can start without it." : "\(Self.count(missing)) are missing. You can start without them."
+        let one = missing == 1
+        return "\(Self.count(missing)) \(one ? "is" : "are") missing." + (short ? "" : " You can start without \(one ? "it" : "them").")
     }
 
     public var fileRows: [PlanFileRow] {

@@ -75,7 +75,8 @@ struct PlanFilesSection: View {
         case let .adding(id):
             button("Cancel", label: "Cancel adding \(name)") { drop(id) }
         case let .failed(id, canRetry):
-            HStack(spacing: 10) {
+            let pair = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
+            pair {
                 if canRetry {
                     button("Try again", label: "Try again to add \(name)") {
                         card?.retryUpload(id)

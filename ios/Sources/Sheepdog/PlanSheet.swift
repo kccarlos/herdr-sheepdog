@@ -162,12 +162,12 @@ struct PlanSheet: View {
                 // why Start is off, and the button's accessibility hint says the rest.
                 if !typeSize.isAccessibilitySize {
                     hint(card)
-                    if !card.isAdding, let note = card.missingNote { missing(note) }
+                    if !card.isAdding, let note = card.missingNote() { missing(note) }
                 } else if card.isAdding {
                     Text("Adding files…").font(.caption).foregroundStyle(Theme.muted)
                 } else if card.runner == nil {
                     Text("Pick how to run it first.").font(.caption).foregroundStyle(Theme.muted).accessibilityIdentifier("plan.pick")
-                } else if let note = card.missingNote {
+                } else if let note = card.missingNote(short: true) {
                     missing(note)
                 }
                 let row = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
