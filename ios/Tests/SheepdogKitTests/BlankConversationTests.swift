@@ -14,17 +14,13 @@ final class BlankConversationTests: XCTestCase {
         XCTAssertEqual(BlankConversationLog.record(version: "1.2.3 (4)", defaults: defaults), "blank conversation: count 2, app 1.2.3 (4)")
     }
 
-    /// Catches a record while there is nothing to show, while the list moves,
-    /// or when it is too small to hold a row.
+    /// Catches a record while there is nothing to show, or when the list is
+    /// too small to hold a row.
     @MainActor
-    func testOnlyAListAtRestWithMessagesIsLookedAt() {
-        func judged(messages: Bool = true, scrolling: Bool = false, height: CGFloat = 600) -> Bool {
-            RowsOnScreen.canLookBlank(hasMessages: messages, scrolling: scrolling, listHeight: height)
-        }
-        XCTAssertTrue(judged())
-        XCTAssertFalse(judged(messages: false), "nothing to show")
-        XCTAssertFalse(judged(scrolling: true), "moving")
-        XCTAssertFalse(judged(height: 100), "a sliver")
+    func testOnlyAListWithMessagesAndRoomForARowIsLookedAt() {
+        XCTAssertTrue(RowsOnScreen.canLookBlank(hasMessages: true, listHeight: 600))
+        XCTAssertFalse(RowsOnScreen.canLookBlank(hasMessages: false, listHeight: 600), "nothing to show")
+        XCTAssertFalse(RowsOnScreen.canLookBlank(hasMessages: true, listHeight: 100), "a sliver")
     }
 
     /// Catches either kind of blank page going unseen. The numbers were read

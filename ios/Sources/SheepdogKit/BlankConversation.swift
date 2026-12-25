@@ -18,10 +18,10 @@ public final class RowsOnScreen {
     /// How many rows SwiftUI says are on screen.
     public var count: Int { ids.count }
 
-    /// Whether a list is one to judge: at rest, tall enough to hold a row,
-    /// with messages to show.
-    public static func canLookBlank(hasMessages: Bool, scrolling: Bool, listHeight: CGFloat) -> Bool {
-        hasMessages && !scrolling && listHeight > 160
+    /// Whether a list is one to judge: tall enough to hold a row, with
+    /// messages to show. Not whether it scrolls: see `blankWatch`.
+    public static func canLookBlank(hasMessages: Bool, listHeight: CGFloat) -> Bool {
+        hasMessages && listHeight > 160
     }
 
     /// No row on screen, or the list stands past its end. The second is read

@@ -99,7 +99,7 @@ struct ConversationView: View {
         }
         let positions = showTechnical ? [:] : ConversationTimeline.ledgerPositions(display, excluding: pointerIDs)
         let gaps = Self.gaps(display, positions: positions, technical: showTechnical)
-        let canLookBlank = RowsOnScreen.canLookBlank(hasMessages: hasContent(display), scrolling: scrolling, listHeight: visibleHeight)
+        let canLookBlank = RowsOnScreen.canLookBlank(hasMessages: hasContent(display), listHeight: visibleHeight)
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(spacing: 0) {
@@ -189,7 +189,7 @@ struct ConversationView: View {
                 )
             })
             .blankWatch(
-                watch, canJudge: canLookBlank, changes: [display.first?.id ?? "", display.last?.id ?? "", String(display.count)],
+                watch, canJudge: canLookBlank, scrolling: scrolling, changes: [display.first?.id ?? "", display.last?.id ?? "", String(display.count)],
                 after: blankAfter, inFront: inFront, onBlank: onBlank
             )
             .defaultScrollAnchor(.bottom)

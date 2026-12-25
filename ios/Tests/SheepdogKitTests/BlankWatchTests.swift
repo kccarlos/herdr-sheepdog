@@ -15,6 +15,7 @@ final class BlankWatchTests: XCTestCase {
         var gap: CGFloat = 0
         var blanks = 0
         var blankAfter: Duration = .milliseconds(300)
+        var scrolling = false
     }
 
     private struct Host: View {
@@ -31,7 +32,7 @@ final class BlankWatchTests: XCTestCase {
                 }
                 .blankProbe(watch)
             }
-            .blankWatch(watch, canJudge: true, changes: [], after: screen.blankAfter, inFront: { true }, onBlank: { screen.blanks += 1 })
+            .blankWatch(watch, canJudge: true, scrolling: screen.scrolling, changes: [], after: screen.blankAfter, inFront: { true }, onBlank: { screen.blanks += 1 })
         }
     }
 
@@ -52,6 +53,17 @@ final class BlankWatchTests: XCTestCase {
                 guard await pump("the rows again", until: { !watch.rows.isEmpty }) else { return }
                 await hold(.milliseconds(900))
             }
+        }
+    }
+
+    /// Catches a watch that waits for a scroll to end: iOS 27.2 can report
+    /// one that never does.
+    func testABlankListIsRecordedWhileAScrollIsReportedUnderWay() async throws {
+        let screen = Screen()
+        screen.scrolling = true
+        try await host(screen) { _ in
+            screen.gap = 2000
+            await pump("the blank recorded", until: { screen.blanks == 1 })
         }
     }
 

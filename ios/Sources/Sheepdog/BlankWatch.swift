@@ -28,11 +28,12 @@ private struct BlankProbe: UIViewRepresentable {
     func updateUIView(_ view: UIView, context: Context) { watch.probe = view }
 }
 
-/// Waits for the list to hold still and then looks whether it is blank. The
-/// wait starts over with every change it is told of.
+/// Waits and then looks whether the list is blank. The wait starts over with
+/// every change it is told of.
 private struct BlankWatching: ViewModifier {
     let watch: BlankWatch
     let canJudge: Bool
+    let scrolling: Bool
     let changes: [String]
     let after: Duration
     let inFront: () -> Bool
@@ -41,7 +42,7 @@ private struct BlankWatching: ViewModifier {
     @Environment(\.scenePhase) private var scenePhase
 
     func body(content: Content) -> some View {
-        content.task(id: [String(canJudge), String(watch.rows.isEmpty), String(scenePhase == .active)] + changes) {
+        content.task(id: [String(canJudge), String(watch.rows.isEmpty), String(scenePhase == .active), String(scrolling)] + changes) {
             guard canJudge else { return }
             try? await Task.sleep(for: after)
             guard !Task.isCancelled, inFront() else { return }
@@ -68,7 +69,11 @@ extension View {
 
     /// On the watched scroll view. `onBlank` runs once for each blank page
     /// that lasts `after`.
-    func blankWatch(_ watch: BlankWatch, canJudge: Bool, changes: [String], after: Duration, inFront: @escaping () -> Bool, onBlank: @escaping () -> Void) -> some View {
-        modifier(BlankWatching(watch: watch, canJudge: canJudge, changes: changes, after: after, inFront: inFront, onBlank: onBlank))
+    ///
+    /// `scrolling` only starts the wait over, and never forbids the look: iOS
+    /// 27.2 reports an animated scroll with nothing to move as under way and
+    /// never as over.
+    func blankWatch(_ watch: BlankWatch, canJudge: Bool, scrolling: Bool, changes: [String], after: Duration, inFront: @escaping () -> Bool, onBlank: @escaping () -> Void) -> some View {
+        modifier(BlankWatching(watch: watch, canJudge: canJudge, scrolling: scrolling, changes: changes, after: after, inFront: inFront, onBlank: onBlank))
     }
 }
