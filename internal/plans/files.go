@@ -14,6 +14,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"golang.org/x/text/unicode/norm"
+
 	"github.com/kccarlos/herdr-sheepdog/internal/factory/flow"
 )
 
@@ -241,7 +243,11 @@ const RefuseFileChanged = "file_changed"
 func (s *Store) filesAsAdded(p Plan) error {
 	for _, f := range p.Added {
 		if !f.isAt(filepath.Join(s.files, p.ID, f.stored())) {
-			return refuse(RefuseFileChanged, "%s is gone from this computer, or was changed. Remove it from the plan and add it again, or decline the plan.", f.Name)
+			fix := "Remove it from the plan and add it again, or decline the plan."
+			if p.State != Waiting { // a start was cut off: files cannot change any more
+				fix = "Decline the plan and have it sent again."
+			}
+			return refuse(RefuseFileChanged, "%s is gone from this computer, or was changed. %s", f.Name, fix)
 		}
 	}
 	return nil
@@ -314,7 +320,8 @@ func (s *Store) sweepLocked(ps []Plan) {
 func (p Plan) sweepUnlisted(dir string) {
 	entries, _ := os.ReadDir(dir)
 	for _, e := range entries {
-		if !slices.ContainsFunc(p.Added, func(f File) bool { return f.stored() == e.Name() }) {
+		name := norm.NFC.String(e.Name()) // as stored: some disks report it decomposed
+		if !slices.ContainsFunc(p.Added, func(f File) bool { return f.stored() == name }) {
 			_ = os.Remove(filepath.Join(dir, e.Name()))
 		}
 	}

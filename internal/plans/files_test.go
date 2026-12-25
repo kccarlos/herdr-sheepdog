@@ -381,6 +381,39 @@ func TestUnlistedFilesGo(t *testing.T) {
 	}
 }
 
+// Some disks (HFS+) report a name decomposed: the file is still the listed one.
+func TestListedFileWithADecomposedNameStays(t *testing.T) {
+	dir := t.TempDir()
+	s := open(t, dir)
+	p, _ := s.Propose(draft("a"))
+	add(t, s, p.ID, byPerson("\xc3\xa9.txt", 0), "a")
+	folder := filepath.Join(dir, "plan-files", p.ID)
+	if err := errors.Join(os.Remove(filepath.Join(folder, "1-\xc3\xa9.txt")), os.WriteFile(filepath.Join(folder, "1-e\xcc\x81.txt"), []byte("a"), 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	s.Sweep()
+	if left, err := os.ReadDir(folder); err != nil || len(left) != 1 {
+		t.Errorf("left %v, %v", left, err)
+	}
+}
+
+// After a start that was cut off no file can be removed, so the refusal must not say so.
+func TestChangedFileAfterACutOffStart(t *testing.T) {
+	dir := t.TempDir()
+	s := open(t, dir)
+	p, _ := s.Propose(draft("a"))
+	p = add(t, s, p.ID, byPerson("a.txt", 0), "a")
+	c := Choice{Fingerprint: p.Fingerprint(), As: AsFactory, Again: true}
+	var crashed *Store
+	_, _ = s.Start(p.ID, c, func(Plan) (Result, error) { crashed = open(t, dir); return Result{}, nil })
+	if err := os.Remove(filepath.Join(dir, "plan-files", p.ID, "1-a.txt")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := crashed.Start(p.ID, c, nil); code(err) != RefuseFileChanged || !strings.Contains(err.Error(), "a.txt") || !strings.Contains(err.Error(), "ecline the plan") || strings.Contains(err.Error(), "Remove") {
+		t.Errorf("start again = %v", err)
+	}
+}
+
 // Files go with their plan: at once when it is declined or expires, 7 days after a start.
 // Everything else in the folder stays, and doctor's look deletes nothing.
 func TestFilesGoWithThePlan(t *testing.T) {
