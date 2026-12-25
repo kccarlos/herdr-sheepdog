@@ -587,8 +587,8 @@ There is no automatic expiry of unused devices.
 - When it is off, `/term`'s shell target answers `refused:shell_off`, and
   the app hides "Open shell here" and the shell window for that computer.
   Agent windows (`/term` on an agent pane) stay available.
-- Attachments follow the same switch, since they write files on the
-  computer.
+- Attachments and the files a person adds to a plan follow the same
+  switch, since they write files on the computer.
 
 ### 7.3 Loopback-only routes
 
@@ -872,7 +872,7 @@ router's address, which the daemon cannot know. Both ways are offered:
   `/api/utterance` works for a paired device; `/api/inject/utterance` is
   gone.
 - Shell switch: off refuses the shell target with `refused:shell_off` and
-  refuses attachments; agent panes still open.
+  refuses attachments and files for plans; agent panes still open.
 - Limits: the 33rd non-loopback connection refused while loopback still
   works; the fifth `/term` channel of one device refused; the ninth of the
   daemon refused; slow handshakes dropped after 10 seconds; voice

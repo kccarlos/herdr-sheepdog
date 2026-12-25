@@ -262,7 +262,7 @@ type Deps struct {
 	// (herdr mock mode) serves neither.
 	Term *TermDeps
 	// Shell is config web.shell: paired devices may open the phone shell
-	// and send attachments (on by default; the setup page switches it).
+	// and send attachments and files for plans (on by default; the setup page switches it).
 	Shell bool
 	// Files is config web.files: paired devices may browse files.
 	Files bool
@@ -318,6 +318,8 @@ type Server struct {
 	// without a restart (shell.go). kindHook, when set, classifies a
 	// request's peer in place of remoteKind (tests).
 	shellOn atomic.Bool
+	// planUpload is how long the upload of a plan's file may take.
+	planUpload time.Duration
 	// tsOn is web.tailscale_https, live; tsErr the last failure to get
 	// the certificate (tsnet.go).
 	tsOn     atomic.Bool
@@ -415,7 +417,7 @@ func New(deps Deps) (*Server, error) {
 		}
 		deps.TLS = id
 	}
-	s := &Server{deps: deps, log: deps.Logger, mux: http.NewServeMux(), closing: make(chan struct{}), audio: feedback.NewAudioLog(), limits: newRateLimiter()}
+	s := &Server{deps: deps, log: deps.Logger, mux: http.NewServeMux(), closing: make(chan struct{}), audio: feedback.NewAudioLog(), limits: newRateLimiter(), planUpload: planUploadTime}
 	s.hub = newHub(s)
 	s.idem = newIdemStore(deps.Now)
 	if ch, ok := s.cardHost(); ok {
@@ -643,6 +645,8 @@ func (s *Server) routeTable() ([]route, error) {
 		route{"POST /api/plans/{id}/check", accessDevice, s.handlePlan("check")},
 		route{"POST /api/plans/{id}/start", accessDevice, s.handlePlan("start")},
 		route{"POST /api/plans/{id}/decline", accessDevice, s.handlePlan("decline")},
+		route{"POST /api/plans/{id}/files", accessDevice, s.handlePlanFile},
+		route{"DELETE /api/plans/{id}/files/{n}", accessDevice, s.handlePlanFile},
 		route{"GET /api/assistants", accessDevice, s.handleAssistants("read")},
 		route{"POST /api/assistants/open", accessDevice, s.handleAssistants("open")},
 		route{"POST /api/assistants/not-now", accessDevice, s.handleAssistants("not-now")},
@@ -860,6 +864,7 @@ func (s *Server) Serve(ctx context.Context, drain time.Duration) error {
 	go s.watchActivities(ctx)
 	go s.watchTLS(ctx)
 	go s.watchTailscale(ctx)
+	go s.watchPlanFiles(ctx)
 	select {
 	case err := <-errc:
 		return err
