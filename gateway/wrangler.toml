@@ -17,7 +17,7 @@ rules = [
 # The only host name to answer on. Until it is set, everything is refused. It
 # is part of every address, so changing it later makes everyone connect again.
 PUBLIC_HOST = ""
-# Off switch: any text here stops everything, and people read the text.
+# Off switch: any text here stops everything but the health check and the icon, and people read the text.
 PAUSED = ""
 # Abuse stop: ids of computers, with spaces.
 BLOCKED = ""
