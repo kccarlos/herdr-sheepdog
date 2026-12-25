@@ -380,6 +380,9 @@ func (s *Supervisor) NewSpace(ctx context.Context, dir, name, branch string) (sp
 	if err != nil {
 		return refuse(reason, s.userDirError(reason, dir, err))
 	}
+	if herdr.IsHome(d.Path) {
+		d.Name = herdr.HomeName
+	}
 	label := name
 	if label == "" {
 		label = d.Name

@@ -116,7 +116,7 @@ func spaceName(first hc.Terminal) string {
 		if herdr.IsHome(local) {
 			return herdr.HomeName
 		}
-		if g, ok := herdr.GitInfo(local); ok {
+		if g, ok := herdr.GitInfo(local); ok && !herdr.IsHome(g.Root) {
 			return g.Repo
 		}
 	}

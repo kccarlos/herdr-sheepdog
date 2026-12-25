@@ -105,7 +105,7 @@ type Backend interface {               // what the daemon needs
 | agent kind (`claude`, `codex`) | `status.app` (`claude-code`, `codex`), else `argv[0]` | `claude-code` → `claude`; otherwise the app or program name. |
 | agent name | terminal `name` | as is; no rename on hc (the name is set at `terminal.run`). |
 | workspace | none in core; herdr-app's space, which it shows for terminals labelled `herdr.space=<id>` | `WorkspaceID` = the `herdr.space` label (empty for an unlabeled terminal, which herdr-app does not show either), on panes, agents and status events. The snapshot lists one workspace per space id seen on a live terminal, in order of first appearance, with its pane count and its most urgent agent's state (blocked, done, working, idle). |
-| workspace label | herdr-app's space name, in its document | not read. The label follows herdr-app's rule for a space nobody named: its first (oldest) terminal's repo (the git checkout's folder name, from `.git`), else its folder, `~` at home. A name the user gave in herdr-app is not seen. |
+| workspace label | herdr-app's space name, in its document | not read. The label follows herdr-app's rule for a space nobody named: its first (oldest) terminal's repo (the git checkout's folder name, from `.git`), else its folder; `home folder` at home, and a repository that is the home folder itself names no folder below it. A name the user gave in herdr-app is not seen. |
 | tab | herdr-app's tab, shown for `herdr.tab=<id>` | `TabID` = the `herdr.tab` label. |
 | `idle`, `working`, `done`, `blocked` | the same words | as is. |
 | — | `error` | `done`: the turn ended; the finish announcement reads the screen and says what went wrong. |

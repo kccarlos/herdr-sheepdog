@@ -67,8 +67,11 @@ func (s *Supervisor) newAnswerPrompt(paneID string, prompt herdr.Prompt, alias s
 		}
 		s.promptSeenAt[paneID] = seenAt
 	}
-	if prompt.Unread && prompt.Command != "" {
-		// Words from before this command was on the card are not about it.
+	withdrawn := slices.ContainsFunc(s.store.Questions(), func(q state.PendingAction) bool {
+		return q.PaneID == paneID && q.Unread && q.Command != ""
+	})
+	if prompt.Unread && (prompt.Command != "" || withdrawn) {
+		// Words from before the card's command came or went are not about it.
 		s.promptSeenAt[paneID] = now
 	}
 	s.lastPrompt[paneID] = sig
