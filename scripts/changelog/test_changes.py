@@ -57,6 +57,20 @@ class ParseTest(unittest.TestCase):
             changes.parse("x", "---\nkind new\n---\nText.")
 
 
+class CreditTest(unittest.TestCase):
+    def test_every_place_prints_the_reporters_name(self):
+        e = entry(product="both", credit="Zoë O'Quill", version="v0.1.37", app_version="0.2.1", date="2026-12-13")
+        self.assertEqual(changes.lint(e), [])
+        for text in (changes.changelog([e]), changes.release_notes([e], "v0.1.37"), changes.testflight([e], "ios-v0.2.1")):
+            self.assertIn("It does more. Thanks to Zoë O'Quill.", text)
+        self.assertEqual(entry(body="One sentence.", credit="Zoë").detail, "Thanks to Zoë.")
+        self.assertNotIn("Thanks", changes.changelog([entry()]))
+
+    def test_a_credit_is_a_plain_name(self):
+        for bad in ("", "@zoe", "[Zoe](https://example.com)", "<b>Zoe</b>", "zoe@example.com", "a_b", "Zoe.", "Z" * 70):
+            self.assertRegex("\n".join(changes.lint(entry(credit=bad))), "credit is", bad)
+
+
 class LintTest(unittest.TestCase):
     def test_a_good_entry_passes(self):
         self.assertEqual(changes.lint(entry(docs="factory#what-you-need"), {"factory"}), [])

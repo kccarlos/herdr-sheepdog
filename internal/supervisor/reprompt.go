@@ -300,6 +300,7 @@ func (s *Supervisor) replaceQuestionLocked(row state.Agent, q state.PendingActio
 		}
 		a.LastBlock.Question = p.Question
 		a.LastBlock.Answered = false
+		a.LastBlock.Unread = false
 	}); err != nil {
 		s.log.Log(logSource, "supervisor.state_error", row.PaneID, map[string]any{"error": err.Error()})
 	}

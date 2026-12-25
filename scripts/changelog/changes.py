@@ -35,7 +35,7 @@ SITE = "https://sheepdog.top/"
 KINDS = {"breaking": "Upgrade note", "new": "New", "better": "Better", "fixed": "Fixed"}
 WEIGHTS = ("major", "minor")
 PRODUCTS = ("computer", "app", "both")
-FIELDS = {"kind", "weight", "product", "docs", "version", "app_version", "date"}
+FIELDS = {"kind", "weight", "product", "docs", "credit", "version", "app_version", "date"}
 TAG = re.compile(r"v(\d+)\.(\d+)\.(\d+)")
 APP_TAG = re.compile(r"ios-v(\d+)\.(\d+)\.(\d+)")
 APP_VERSION = re.compile(r"(\d+)\.(\d+)\.(\d+)")
@@ -43,6 +43,8 @@ DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 DOCS = re.compile(r"([a-z0-9-]+)(?:#([a-z0-9-]+))?")
 # Plan ids (N12, O25, (14.3)), file paths and API routes mean nothing to a reader.
 JARGON = re.compile(r"\b[NOLJ]\d+\b|\(\d+\.\d+[a-z]?\)|\b\d+[a-z]\.\d+|\b(?:internal|cmd|ios/Sources)/|/api/")
+# A name in letters: no @ (GitHub would tell a stranger), no link, no Markdown.
+CREDIT = re.compile(r"[^\W\d_](?:[\w .'’-]{0,58}\w)?")
 MAX_BODY = 420
 
 
@@ -68,6 +70,8 @@ class Entry:
         self.docs = meta.get("docs")
         self.version, self.app_version, self.date = meta.get("version"), meta.get("app_version"), meta.get("date")
         self.headline, self.detail = split(body)
+        if meta.get("credit"):  # part of the text, so every place that prints the change has it
+            self.detail = (self.detail + " Thanks to %s." % meta["credit"]).strip()
 
     @property
     def tagged(self):
@@ -157,6 +161,8 @@ def lint(entry, pages=None):
             errors.append("%s: docs %r is not page or page#anchor" % (where, e.docs))
         elif pages is not None and m.group(1) not in pages:
             errors.append("%s: docs page %r is not a user doc (%s)" % (where, m.group(1), ", ".join(sorted(pages))))
+    if "credit" in e.meta and (not CREDIT.fullmatch(e.meta["credit"]) or "_" in e.meta["credit"]):
+        errors.append("%s: credit is the reporter's name in plain letters, as they want it shown: no @, link or full stop at the end" % where)
     if not e.body:
         errors.append("%s: no text; write one or two sentences for users" % where)
     if len(e.body) > MAX_BODY:

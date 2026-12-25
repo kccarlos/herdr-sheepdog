@@ -343,6 +343,15 @@ extension DaemonClient {
         return try decodeAgentReply(AgentScreen.self, data: data, response: response, what: "the agent's screen")
     }
 
+    /// `GET /api/agents/{pane_id}/misread` — the report of a screen that Sheepdog read wrong, its
+    /// secrets hidden, for the person to paste into an issue.
+    public func misread(paneID: String) async throws -> String {
+        struct Reply: Decodable { let text: String }
+        let request = try request(encodedPath: DaemonClient.agentPath(paneID: paneID, suffix: "misread"))
+        let (data, response) = try await perform(request)
+        return try decodeAgentReply(Reply.self, data: data, response: response, what: "the report").text
+    }
+
     /// `POST /api/agents/{pane_id}/input {"text", "submit": true}` — a prompt.
     public func agentInput(paneID: String, text: String) async throws -> AgentInputReply {
         let body = try JSONSerialization.data(withJSONObject: ["text": text, "submit": true] as [String: Any])

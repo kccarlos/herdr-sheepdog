@@ -336,6 +336,7 @@ func (s *Supervisor) registerRevivedQuestionLocked(p state.PendingAction) {
 		}
 		a.LastBlock.Question = p.Question
 		a.LastBlock.Answered = false
+		a.LastBlock.Unread = false
 	}); err != nil {
 		s.log.Log(logSource, "supervisor.state_error", p.PaneID, map[string]any{"error": err.Error()})
 	}

@@ -133,6 +133,9 @@ time { margin-left: auto; flex: none; font-size: .8125rem; color: var(--muted); 
 .q .t { font-weight: 600; font-size: 1.125rem; line-height: 1.35; overflow-wrap: anywhere; }
 .q pre { margin: 10px 0 0; padding: 10px 12px; background: var(--code); border-radius: 10px; font-size: .875rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 .q .bad { margin-top: 10px; font-size: .9375rem; }
+.misread { display: flex; align-items: center; min-height: 44px; margin: 4px 0 -12px; font-size: .875rem; text-align: left; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
+.unread { margin: 8px 16px; padding: 10px 14px 12px; border: 1px solid var(--blocked); border-radius: 14px; background: var(--card); }
+.misread-text { padding: 10px 12px; background: var(--code); border-radius: 10px; font-size: .8125rem; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; }
 .opts { display: flex; flex-direction: column; gap: 8px; margin-top: 13px; } /* no grid: after a turn of the phone Safari keeps its old heights */
 .o { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 9px 16px; border-radius: 15px; font-weight: 500; background: color-mix(in srgb, var(--fg) 10%, var(--card)); }
 .o small { display: block; font-size: .875rem; font-weight: 400; color: var(--muted); }

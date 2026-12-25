@@ -151,11 +151,8 @@ func buildReport(ctx context.Context, o reportOptions) string {
 		code(string(tailLines(stdio, 50)))
 	}
 
-	out := red.String(b.String())
-	if home, err := os.UserHomeDir(); err == nil && len(home) > 1 {
-		out = strings.ReplaceAll(out, home, "~")
-	}
-	return out
+	home, _ := os.UserHomeDir()
+	return red.Report(b.String(), home)
 }
 
 // envFileKeys lists the variable names an env file sets (never values);

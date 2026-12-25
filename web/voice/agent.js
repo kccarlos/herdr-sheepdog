@@ -7,7 +7,8 @@ import { esc, renderMarkdown } from '../static/markdown.js';
 import { newIdempotencyKey } from './approvals.js';
 import { changeRow } from './files.js';
 import { ago, nameOf } from './model.js';
-import { put } from './screens.js';
+import { SAYS } from './misread.js';
+import { misreadButton, put } from './screens.js';
 import { createLive, LIVE_KEYS } from './terminal.js';
 
 const $ = (id) => document.getElementById(id);
@@ -222,7 +223,7 @@ export function createAgent({ state, read, act, note, showError, files, go, leav
     const g = a && group(a);
     const why = gone && state.notStarted?.[id];
     // It opens on its terminal when it waits for something only that can answer.
-    if (a && !tab) tab = a.state === 'blocked' && !state.appState.questions?.some((q) => q.pane_id === id) ? 'term' : 'latest';
+    if (a && !tab) tab = (a.state === 'blocked' || a.last_block?.unread) && !state.appState.questions?.some((q) => q.pane_id === id) ? 'term' : 'latest';
     $('agent-title').textContent = a ? nameOf(a) : why ? 'Did not start' : gone ? 'Agent closed' : '';
     $('agent-state').textContent = a ? GROUPS[g] : '';
     $('agent-state').className = 'st ' + (g || '');
@@ -239,6 +240,9 @@ export function createAgent({ state, read, act, note, showError, files, go, leav
     $('agent-take').hidden = !inLive || live.status() !== 'busy';
     $('agent-trouble').className = 'sm ' + (live.status() === 'opening' ? 'mu' : 'bad');
     $('agent-trouble').hidden = !says || !inTerm;
+    const unread = a?.last_block?.unread && !part;
+    $('agent-unread').hidden = !unread;
+    put($('agent-unread'), () => (unread ? '<p>' + esc(SAYS.unread) + '</p>' + (state.appState.demo ? '' : misreadButton(id)) : ''));
     $('agent-latest').hidden = inTerm || Boolean(part);
     $('agent-files').hidden = !part;
     $('agent-keys').hidden = !inTerm;

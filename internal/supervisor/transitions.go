@@ -394,7 +394,7 @@ func (s *Supervisor) onDone(ctx context.Context, row state.Agent, instructed boo
 		// goes along: a model must not guess what it asks.
 		s.log.Log(logSource, "supervisor.done_unread_screen", row.PaneID, map[string]any{"alias": alias})
 		s.touch(row.PaneID)
-		s.recordBlock(row.PaneID, "", true)
+		s.recordUnread(row.PaneID, "")
 		s.announce(ctx, announcement{row: row, kind: pushQuestion, event: brain.PromiseEventBlocked, sentence: alias + " stopped at a screen I can't read. Look at its terminal."})
 		return
 	}
@@ -513,7 +513,7 @@ func (s *Supervisor) announceBlock(ctx context.Context, row state.Agent, screen 
 		if herdr.Screens(row.Kind).BoxAsks(screen) {
 			sentence, question = sentence+" Answer it in its terminal.", terminalQuestion
 		}
-		s.recordBlock(row.PaneID, question, question == "")
+		s.recordUnread(row.PaneID, question)
 		s.announce(ctx, announcement{row: row, kind: pushQuestion, event: brain.PromiseEventBlocked, sentence: sentence, screen: screen})
 		return
 	}
@@ -539,16 +539,24 @@ func (s *Supervisor) recentlyInterrupted(paneID string) bool {
 	return s.cfg.Now().Sub(at) <= interruptGrace
 }
 
-// recordBlock stores the question on the row's last_block; answered is
-// set for a block with nothing to answer, so the roster does not claim
-// the agent is waiting on the user.
+// recordBlock stores the question on the row's last_block.
 func (s *Supervisor) recordBlock(paneID, question string, answered bool) {
+	s.setBlock(paneID, state.Block{Question: question, Answered: answered})
+}
+
+// recordUnread is recordBlock for a screen that gave no question to answer.
+// Without even a line about it the block counts as answered, so the roster
+// does not claim the agent is asking.
+func (s *Supervisor) recordUnread(paneID, question string) {
+	s.setBlock(paneID, state.Block{Question: question, Answered: question == "", Unread: true})
+}
+
+func (s *Supervisor) setBlock(paneID string, b state.Block) {
 	_, err := s.store.Update(paneID, func(a *state.Agent) {
 		if a.LastBlock == nil {
 			a.LastBlock = &state.Block{SeenAt: s.cfg.Now()}
 		}
-		a.LastBlock.Question = question
-		a.LastBlock.Answered = answered
+		a.LastBlock.Question, a.LastBlock.Answered, a.LastBlock.Unread = b.Question, b.Answered, b.Unread
 	})
 	if err != nil {
 		s.log.Log(logSource, "supervisor.state_error", paneID, map[string]any{"error": err.Error()})
