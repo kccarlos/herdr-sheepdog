@@ -203,6 +203,12 @@ enum DebugLaunch {
         guard let i = arguments.firstIndex(of: "-sheepdogAddress"), i + 1 < arguments.count else { return nil }
         return arguments[i + 1]
     }
+    /// `-sheepdogPlanFile logo.png`: File on a plan's card gives a made-up file with this name, without
+    /// the system's picker, which a UI test cannot drive.
+    static var planFile: Attachments.LoadedFile? {
+        guard let i = arguments.firstIndex(of: "-sheepdogPlanFile"), i + 1 < arguments.count else { return nil }
+        return Attachments.LoadedFile(data: Data("made up".utf8), name: arguments[i + 1], mimeType: "image/png")
+    }
     /// `-sheepdogComputers "Work Mac=127.0.0.1:7801;Home Mac=127.0.0.1:7802"`:
     /// start with these loopback fixture daemons as paired computers (plain
     /// HTTP, no pin), ids `fixture-1`, `fixture-2`, …, the first one

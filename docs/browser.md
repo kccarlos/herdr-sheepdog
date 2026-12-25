@@ -99,7 +99,7 @@ narrow for that, the conversation makes room until you go back or press
   here. Files that may hold secrets, such as `.env`, are counted but not shown.
   <br><img src="../assets/docs/changes-web-phone.webp" alt="Reading the diff of one file on a phone" width="240">
 - **Start a plan** that [Claude Code or your AI personal assistant](commands.md#hand-over-a-plan)
-  handed over: open it under **A plan for you**, read it, pick how to run it and
+  handed over: open it under **A plan for you**, read it, add the files it needs, pick how to run it and
   press **Start**, or **Decline**. A browser on this computer must be paired for
   that: the page says where to get the code. To connect one, choose **Claude
   Code** or **AI personal assistants** in the menu of the conversation (only on

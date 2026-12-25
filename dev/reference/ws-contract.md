@@ -2183,7 +2183,8 @@ that expires, or that is sent again while it waits, sends none.
   Show the text whole and raw, with Start below it.
 - `files` is the assistant's list of files the plan needs, at most 10:
   `[{"name","bytes"?,"sha256"?,"note"?}]`. These are the assistant's words, like the text.
-  They never reach the agent.
+  After Start the agent gets the `name` of an entry that a file was added for, among the assistant's
+  words; a `note` never reaches it.
 - `added` is what is really there, in Sheepdog's words:
   `[{"n","name","bytes","sha256","type","by","connection"?,"for"?,"problem"?}]`. `by` is
   `person`, or `assistant` with its `connection`. `for` is the entry of `files` it was added
@@ -2193,7 +2194,9 @@ that expires, or that is sent again while it waits, sends none.
 - `POST /api/plans/{id}/files?for=N` adds one file: `multipart/form-data` with a `file` field, as
   for [attachments](#attachments), and also ZIP. Leave `for` out for a file that is not on the list.
   At most 20 MB for one file, and 20 files with 50 MB for one plan. It answers `201` with the plan,
-  whose `fingerprint` is new: show the change before Start. Only a paired device may, as for start,
+  whose `fingerprint` is new. A card that shows this answer may keep what the person picked when their own
+  file is all that changed; any other change needs a new look before Start. No answer does not mean that it
+  is not there: read the plan, and compare `sha256` and `for`, before you send it again. Only a paired device may, as for start,
   only while [`web.shell`](../../docs/config.md) is on (else `403`), and only while the plan is `waiting`
   (else `409 already_closed`). Also `409 file_there` (the entry has its file: remove that first),
   `409 too_many_files`, `413 too_large`, `400 bad_file`, and `415` for another type.

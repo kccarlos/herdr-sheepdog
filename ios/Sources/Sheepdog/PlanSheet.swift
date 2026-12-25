@@ -77,6 +77,7 @@ struct PlanSheet: View {
             .background(Theme.surface)
             .navigationTitle("Plan").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
+            .interactiveDismissDisabled(card?.isAdding == true)
         }
         .task { await open() }
         // Another device started or declined it, or it expired.
@@ -91,7 +92,7 @@ struct PlanSheet: View {
             scroll.scrollTo(edge: .top)
             announce(card?.status)
         }
-        .onChange(of: card?.plan.fingerprint) { old, _ in
+        .onChange(of: card?.changes) { old, _ in
             guard old != nil else { return }
             scroll.scrollTo(edge: .top)
             announce(PlanCard.changedText)
@@ -130,11 +131,25 @@ struct PlanSheet: View {
                         .accessibilityValue(plan.place(before + index + 1))
                 }
             }
+            if let heading = card.filesHeading {
+                let before = 2 + plan.paragraphs.count + (plan.doneWhen?.isEmpty == false ? 1 + (plan.doneWhen?.count ?? 0) : 0)
+                Text(heading).font(.headline).accessibilityValue(plan.place(before))
+                ForEach(Array((plan.files ?? []).enumerated()), id: \.offset) { index, file in
+                    Label {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(verbatim: file.line)
+                            if let note = file.note { Text(verbatim: note).font(.footnote).foregroundStyle(Theme.muted) }
+                        }
+                    } icon: { Text(verbatim: "\(index + 1).") }
+                        .accessibilityElement(children: .combine).accessibilityValue(plan.place(before + index + 1))
+                }
+            }
         }
         .padding(14).frame(maxWidth: .infinity, alignment: .leading)
         .clipShape(.rect(cornerRadius: Theme.Radius.card)) // stacked accents in its words draw over nothing outside
         .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card).strokeBorder(Theme.muted))
         .accessibilityElement(children: .contain).accessibilityLabel("The plan's own words")
+        PlanFilesSection(card: $card, busy: $busy, computer: computer, reload: load)
         if plan.isOpen { decision(card) }
     }
 
@@ -147,8 +162,13 @@ struct PlanSheet: View {
                 // why Start is off, and the button's accessibility hint says the rest.
                 if !typeSize.isAccessibilitySize {
                     hint(card)
+                    if !card.isAdding, let note = card.missingNote() { missing(note) }
+                } else if card.isAdding {
+                    Text("Adding files…").font(.caption).foregroundStyle(Theme.muted)
                 } else if card.runner == nil {
                     Text("Pick how to run it first.").font(.caption).foregroundStyle(Theme.muted).accessibilityIdentifier("plan.pick")
+                } else if let note = card.missingNote(short: true) {
+                    missing(note)
                 }
                 let row = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
                 row {
@@ -171,6 +191,10 @@ struct PlanSheet: View {
 
     private func hint(_ card: PlanCard) -> some View {
         Text(card.startHint).font(.caption).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
+    }
+
+    private func missing(_ note: String) -> some View {
+        Text(note).font(.caption).foregroundStyle(Theme.muted).multilineTextAlignment(.center).accessibilityIdentifier("plan.missing")
     }
 
     @ViewBuilder
@@ -244,12 +268,13 @@ struct PlanSheet: View {
         kinds = (try? await computer.request(as: DaemonClient.self) { try await $0.spaces() })?.kinds ?? []
     }
 
-    private func load() async {
+    /// `removed`: the number of a file that was taken out here.
+    private func load(removed: Int? = nil) async {
         let id = planID
         do {
             guard let computer else { throw ComputerFleet.Moved() }
             let fresh = try await computer.request(as: DaemonClient.self) { try await $0.plan(id) }
-            if card == nil { card = PlanCard(fresh) } else { card?.show(fresh) }
+            if card == nil { card = PlanCard(fresh) } else { card?.show(fresh, removed: removed) }
         } catch {
             loadError = RequestFailure(error, linkUsable: computer?.link.isUsable == true, name: host).message
         }
