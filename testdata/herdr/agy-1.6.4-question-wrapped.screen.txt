@@ -1,0 +1,27 @@
+────────────────────────────────────────────────────────────
+> Use your ask_question tool once to ask me which cache to use. Give 4 options, each one string
+  with the name and a description of at least 18 words: Redis, Memcached, a local file, none. Do
+  nothing else.
+
+▸ Thought for 4s, 228 tokens
+  Determining the cache storage requirement necessitates presenting four distinct configuration...
+
+? Which cache would you like to use?
+
+Question
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+Question 1/1: Which cache would you like to use?
+
+> 1. Redis: An in-memory data store supporting rich data structures, persistence, replication, and
+high availability for distributed caching and session management.
+  2. Memcached: A lightweight, high-performance distributed memory caching system designed for
+simple key-value lookups to speed up dynamic web applications.
+  3. A local file: Stores cached data directly on the local disk, offering simple setup and
+persistence without requiring any external service.
+  4. None: Disables caching completely so every request fetches fresh data directly from the primary
+source without any intermediate storage.
+  5. Write-in...
+
+  ↑/↓ Navigate · enter Select · esc Skip
+esc to cancel                            auto · Gemini Hydrogen · low · ⚑ 1 needs you · alt+[ agents

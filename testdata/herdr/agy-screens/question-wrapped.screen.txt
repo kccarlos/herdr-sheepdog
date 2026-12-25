@@ -1,0 +1,23 @@
+────────────────────────────────────────────────────────────
+> Use your ask_question tool once to ask me which database to use. Give 4 options, each with a
+  one-sentence description: PostgreSQL, SQLite, MySQL, DuckDB. Do nothing else.
+
+? Which database would you like to use?
+
+Question
+────────────────────────────────────────────────────────────────────────────────
+
+Question 1/1: Which database would you like to use?
+
+> 1. (Recommended) PostgreSQL - A powerful, open-source object-relational database system known for
+reliability, feature robustness, and ACID compliance.
+  2. SQLite - A lightweight, serverless, self-contained SQL database engine ideal for local storage,
+embedded apps, and small-to-medium workloads.
+  3. MySQL - A widely used open-source relational database management system optimized for high-read
+web applications and broad ecosystem support.
+  4. DuckDB - An in-process analytical SQL database management system designed for fast OLAP queries
+on structured data.
+  5. Write-in...
+
+  ↑/↓ Navigate · enter Select · esc Skip
+esc to cancel                                                         auto · Gemini 4 Hydrogen · low

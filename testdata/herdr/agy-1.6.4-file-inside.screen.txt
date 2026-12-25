@@ -1,0 +1,18 @@
+────────────────────────────────────────────────────────────
+> Create a file named inside.txt in this folder with your file edit tool, containing the word hi.
+  Do not run shell commands.
+
+● Create(/Users/me/dev/made-up-folder/demo/inside.txt) (ctrl+o to expand)
+
+Create file
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+/Users/me/dev/made-up-folder/demo/inside.txt  +1
+  1  +  hi
+
+Allow creation of this file?
+> 1. Yes, allow creation
+  2. No, deny creation
+
+  ↑/↓ Navigate · f full diff
+esc to cancel                                   Gemini Hydrogen · low · ⚑ 1 needs you · alt+[ agents

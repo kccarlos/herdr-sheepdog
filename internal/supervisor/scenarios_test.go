@@ -257,7 +257,9 @@ func TestScenario4InstructionSendsAndEchoes(t *testing.T) {
 // agy (Antigravity CLI 1.2.5) prompts, captured in WP7b: the edit prompt
 // disables Esc, so "no" must send "2"; the command prompt's "no" is "4".
 func TestAgyPromptsAnswerWithDigits(t *testing.T) {
-	h := twoAgents(t)
+	h := newHarness(t)
+	h.addAgent("w5:p1", "w5", "agy", herdr.StateWorking)
+	h.addAgent("w6:p1", "w6", "claude", herdr.StateIdle)
 	h.block("w5:p1", "agy-edit-prompt.screen.txt")
 	if p, ok := h.pending(); !ok || strings.Join(p.YesKeys, ",") != "1" || strings.Join(p.NoKeys, ",") != "2" {
 		t.Fatalf("edit prompt pending = %+v", p)
