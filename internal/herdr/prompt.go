@@ -38,9 +38,6 @@ var (
 	// reOption is one numbered option: an optional cursor marker, the
 	// number, the label, and the key hint the label may end with.
 	reOption = regexp.MustCompile(`^\s*([›❯>])?\s*(\d+)\.\s+(.+?)\s*$`)
-	// reBareOption is an option whose number stands alone: agy puts a label
-	// that does not fit beside it on the rows below.
-	reBareOption = regexp.MustCompile(`^\s*([›❯>])?\s*(\d+)\.\s*$`)
 	// reHint is the parenthesised key hint at the end of a label
 	// ("Yes, proceed (y)", "No, … (esc)").
 	reHint = regexp.MustCompile(`^(.*?)\s+\(([^()]+)\)$`)
@@ -217,16 +214,20 @@ func ParsePrompt(screen string) (Prompt, bool) {
 	if p, live := parseGrokTrust(all); live {
 		return p, p.Options != nil
 	}
-	opts, first, cursor, ok := findOptions(lines)
-	numbered := ok
-	if agyTicks(lines, opts) {
-		return Prompt{}, false // BoxAsks
+	opts, first, cursor, numbered := []Option(nil), 0, 0, false
+	if agyKeysRow(lines) < 0 {
+		opts, first, cursor, numbered = findOptions(lines)
+	} else if opts, first, cursor, numbered = agyOptions(all); numbered {
+		if first -= len(all) - len(lines); opts == nil || first < 0 {
+			return Prompt{}, false // BoxAsks
+		}
 	}
+	ok := numbered
 	if !ok {
 		opts, first, cursor, ok = findCursorMenu(lines)
 	}
-	if !ok {
-		return Prompt{}, false
+	if !ok || inputBox(lines) >= first {
+		return Prompt{}, false // none, or conversation above an input box
 	}
 	if numbered && enterFooter(lines) {
 		// The digit does not confirm here: move the cursor, then enter.
@@ -248,7 +249,7 @@ func ParsePrompt(screen string) (Prompt, bool) {
 	}
 	opts = kept
 	p := Prompt{Options: opts, Default: def}
-	p.Question, p.Command, p.Reason = above(lines[max(agyTitle(lines, first)+1, 0):first])
+	p.Question, p.Command, p.Reason = above(lines[agyTitle(lines[:first])+1 : first])
 	// shortcut: commands taller than the screen read lose their header and parse as empty, widen ReadLines or scroll blocked hc reads if needed
 	if cmd, reason := claudeCommand(all[:len(all)-len(lines)+first]); cmd != "" { // its own "$ …" line is not the whole
 		p.Command, p.Reason = cmd, reason
@@ -306,13 +307,16 @@ func OpenMenu(screen string) (Prompt, bool) {
 	}
 	lines := edged(screen)
 	lines = lines[max(0, len(lines)-promptTailLines-2):]
+	if agyKeysRow(lines) >= 0 {
+		return p, true
+	}
 	_, _, _, dialog := findCursorMenu(lines)
 	for i := len(lines) - 2; i > 0; i-- {
 		m := reOption.FindStringSubmatch(lines[i])
 		switch {
 		case isInput(lines, i):
 			return Prompt{}, false
-		case m != nil && m[1] != "", bareCursor(lines[i]), dialog && reCursorRow.MatchString(lines[i]), reOmpAskTop.MatchString(lines[i]), reGrokRow.MatchString(lines[i]):
+		case m != nil && m[1] != "", dialog && reCursorRow.MatchString(lines[i]), reOmpAskTop.MatchString(lines[i]), reGrokRow.MatchString(lines[i]):
 			return p, true
 		case reInputLine.MatchString(lines[i]):
 			return Prompt{}, false
@@ -622,7 +626,7 @@ func BoxAsks(screen string) bool {
 	if p, live := parseGrokTrust(strings.Split(screen, "\n")); live && p.Options == nil {
 		return true
 	}
-	if agyAsks(lines) {
+	if agyAsks(screen, lines) {
 		return true
 	}
 	end := len(lines) - 1
@@ -740,14 +744,14 @@ func hasHan(s string) bool {
 func findOptions(lines []string) (opts []Option, first, cursor int, ok bool) {
 	for i := len(lines) - 1; i >= 0; i-- {
 		m := reOption.FindStringSubmatch(lines[i])
-		if m == nil {
-			m = reBareOption.FindStringSubmatch(lines[i])
-		}
 		if m == nil || m[2] != "1" {
 			continue
 		}
-		block, at, cursors := parseOptions(lines[i:], screenCols(lines))
+		block, at, cursors, n := parseOptions(lines[i:], screenCols(lines))
 		if len(block) >= 2 && cursors == 1 {
+			if end := i + n; m[1] == ">" && end < len(lines) && !reRule.MatchString(lines[end]) && strings.TrimSpace(lines[end]) != "" {
+				return nil, 0, 0, false // a row nobody can place: options may follow it
+			}
 			return block, i, at, true
 		}
 	}
@@ -755,27 +759,31 @@ func findOptions(lines []string) (opts []Option, first, cursor int, ok bool) {
 }
 
 // parseOptions reads the numbered options starting at lines[0]
-// (numbered 1, 2, 3, …); cursor is the index of the marked option and
-// cursors how many carry a marker. A non-numbered line indented at least
+// (numbered 1, 2, 3, …, each number in the first one's column); cursor is the
+// index of the marked option, cursors how many carry a marker and n how many
+// lines were read. A non-numbered line indented at least
 // as deep as the current option's label is that option's continuation:
 // either the label wrapped (a narrow pane: the phone's live window resizes
 // it to 44–58 columns), joined to the label, or a description (Claude
 // Code's AskUserQuestion draws one under each label), kept in Description
 // with the lines after it. A line is a wrap only when its first word could
 // not have fitted on the line above in a pane cols wide (wrapped); its
-// letter case says nothing, since Chinese has none. agy wraps a label back to
-// the first column, and puts one that does not fit beside its number all
-// below it ("2." alone): edgeWrapped tells those rows. Any other line — a
+// letter case says nothing, since Chinese has none. Any other line — a
 // blank, a rule (AskUserQuestion's "Chat about this" sits below one),
 // prose — ends the block.
-func parseOptions(lines []string, cols int) (opts []Option, cursor, cursors int) {
+func parseOptions(lines []string, cols int) (opts []Option, cursor, cursors, n int) {
 	cursor = -1
-	labelCol := 0
+	numberCol, labelCol := 0, 0
 	label, desc, prev := "", "", ""
 	inDesc := false
-	for i, line := range lines {
+	for _, line := range lines {
 		m := reOption.FindStringSubmatchIndex(line)
+		if m != nil && len(opts) > 0 && utf8.RuneCountInString(line[:m[4]]) != numberCol {
+			m = nil // a wrapped label can go on with a number
+		}
 		if m != nil && line[m[4]:m[5]] == strconv.Itoa(len(opts)+1) {
+			n++
+			numberCol = utf8.RuneCountInString(line[:m[4]])
 			if m[2] >= 0 {
 				cursor, cursors = len(opts), cursors+1
 			}
@@ -784,23 +792,15 @@ func parseOptions(lines []string, cols int) (opts []Option, cursor, cursors int)
 			opts = append(opts, option(len(opts)+1, label))
 			continue
 		}
-		if b := reBareOption.FindStringSubmatch(line); b != nil && b[2] == strconv.Itoa(len(opts)+1) && i+1 < len(lines) && edgeWrapped(line, lines[i+1], cols) {
-			if b[1] != "" {
-				cursor, cursors = len(opts), cursors+1
-			}
-			labelCol = utf8.RuneCountInString(strings.TrimRight(line, " \t")) + 1
-			label, desc, prev, inDesc = "", "", line, false
-			opts = append(opts, option(len(opts)+1, ""))
-			continue
-		}
-		if len(opts) == 0 || strings.TrimSpace(line) == "" || reRule.MatchString(line) || reOption.MatchString(line) {
+		if len(opts) == 0 || strings.TrimSpace(line) == "" || reRule.MatchString(line) || m != nil {
 			break
 		}
-		if indent := utf8.RuneCountInString(line) - utf8.RuneCountInString(strings.TrimLeft(line, " \t")); indent < labelCol && !edgeWrapped(prev, line, cols) {
+		if indent := utf8.RuneCountInString(line) - utf8.RuneCountInString(strings.TrimLeft(line, " \t")); indent < labelCol {
 			break
 		}
+		n++
 		next := strings.TrimSpace(line)
-		if !inDesc && !wrapped(prev, next, cols) && !edgeWrapped(prev, line, cols) {
+		if !inDesc && !wrapped(prev, next, cols) {
 			inDesc = true
 		}
 		prev = line
@@ -812,7 +812,7 @@ func parseOptions(lines []string, cols int) (opts []Option, cursor, cursors int)
 		label = joinLines(strings.TrimSpace(label), next)
 		opts[len(opts)-1] = option(len(opts), label)
 	}
-	return opts, cursor, cursors
+	return opts, cursor, cursors, n
 }
 
 // wrapped reports whether next, the line under prev, can be prev wrapped
@@ -828,21 +828,6 @@ func wrapped(prev, next string, cols int) bool {
 		word = next[:i]
 	}
 	return displayWidth(strings.TrimRight(prev, " \t"))+1+displayWidth(word) > cols
-}
-
-// edgeWrapped reports whether line, at the first column, is prev wrapped back
-// to it by agy, which breaks at spaces only: line's first word, however long
-// (Chinese has no spaces), would not have fitted after prev.
-func edgeWrapped(prev, line string, cols int) bool {
-	word, _, _ := strings.Cut(strings.TrimRight(line, " \t"), " ")
-	return word != "" && !reRule.MatchString(line) && !reCursorRow.MatchString(line) &&
-		displayWidth(strings.TrimRight(prev, " \t"))+1+displayWidth(word) > cols
-}
-
-// bareCursor reports whether line is the cursor's row with only a number on it.
-func bareCursor(line string) bool {
-	m := reBareOption.FindStringSubmatch(line)
-	return m != nil && m[1] != ""
 }
 
 // joinLines joins a wrapped line to the text before it: with a space,
@@ -942,19 +927,21 @@ func findCursorMenu(lines []string) (opts []Option, first, cursor int, ok bool) 
 		last++
 	}
 	n := last - first + 1
-	if n < 2 || n > cursorMenuMax {
-		return nil, 0, 0, false
+	if n < 2 || n > cursorMenuMax || slices.ContainsFunc(lines[first:last+1], reOption.MatchString) {
+		return nil, 0, 0, false // rows with numbers are not this menu's
 	}
 	trailer, step := 0, 1
+	if agyDialog(lines) {
+		// agy's own dialog: every second row says what the one above does, and
+		// the keys row follows. In any other shape a key could miss.
+		below := slices.IndexFunc(lines[last+1:], func(l string) bool { return strings.TrimSpace(l) != "" })
+		if step = 2; n%2 != 0 || (c-first)%2 != 0 || agyTitle(lines) < 0 || below < 0 || !reAgyKeyboard.MatchString(lines[last+1+below]) {
+			return nil, 0, 0, false
+		}
+	}
 	for _, line := range lines[last+1:] {
 		if strings.TrimSpace(line) == "" {
 			continue
-		}
-		if trailer == 0 && reAgyKeyboard.MatchString(line) {
-			// agy's own dialog: every second row says what the one above does.
-			if step = 2; n%2 != 0 || (c-first)%2 != 0 || agyTitle(lines, first) < 0 {
-				return nil, 0, 0, false
-			}
 		}
 		if trailer++; trailer > cursorMenuTrailer {
 			return nil, 0, 0, false

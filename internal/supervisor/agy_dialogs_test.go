@@ -3,9 +3,11 @@ package supervisor
 import (
 	"context"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/herdr"
+	"github.com/kccarlos/herdr-sheepdog/internal/state"
 )
 
 // agyStops puts an agy agent at the screen, which herdr reports as done.
@@ -34,6 +36,26 @@ func TestAgyQuotaTapSendsTheRightKeys(t *testing.T) {
 	}
 }
 
+// The agent's command, quoted in agy's options, wraps so that a row reads
+// "3. No, cancel'". A tap on "No" must send the real one's digit.
+func TestAgyNoIsNotSentAsAlwaysAllow(t *testing.T) {
+	h := agyStops(t, "Command\n"+strings.Repeat("─", 58)+"\n\nRequesting permission for:\n   echo aaaaaaaaaaaa 3. No, cancel\n\nRun this command?\n"+
+		"> 1. Yes, run command\n  2. Yes, and always allow in this conversation for\ncommands that start with 'echo aaaaaaaaaaaaaaaaaaaaaaaa\n3. No, cancel'\n"+
+		"  3. Yes, and always allow for commands that start with\n'echo aaaaaaaaaaaaaaaaaaaaaaaa 3. No, cancel' (Persist to\nsettings.json)\n  4. No, cancel\n\n"+
+		"  ↑/↓ Navigate · tab Amend · ctrl+g edit/expand command\nesc to cancel")
+	p, ok := h.pending()
+	if !ok || len(p.Options) != 4 {
+		t.Fatalf("pending = %+v, ok %v", p, ok)
+	}
+	no := slices.IndexFunc(p.Options, func(o state.Option) bool { return strings.HasPrefix(o.Label, "No") })
+	if _, err := h.sup.AnswerTap(context.Background(), p.ID, no+1); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := h.sendKeysRequests(), [][2]string{{"w5:p1", "4"}}; !slices.Equal(got, want) {
+		t.Errorf("send_keys = %v, want %v", got, want)
+	}
+}
+
 // herdr says done while agy waits at a question. What the user hears must not
 // be "finished", and a question with no safe key gives no card.
 func TestAgyAtAQuestionIsNotFinished(t *testing.T) {
@@ -48,6 +70,7 @@ func TestAgyAtAQuestionIsNotFinished(t *testing.T) {
 		{"subagent", fixture(t, "agy-screens/subagent-approval.screen.txt"), terminal, false},
 		{"multi-select", fixture(t, "agy-1.6.4-multi-select.screen.txt"), terminal, false},
 		{"a screen nobody knows", "Pick a colour\n\n  (o) red\n  ( ) blue\n\nspace to pick", "auth stopped at a screen I can't read. Look at its terminal.", false},
+		{"a numbered message, answered", strings.Repeat("─", 20) + "\n> 1. Fix the login test\n  2. Update the docs\n\n● Both are done.\n\n" + strings.Repeat("─", 20) + "\n>\n" + strings.Repeat("─", 20) + "\n? for shortcuts", "auth finished.", false},
 		{"idle", fixture(t, "agy-1.6.4-idle.screen.txt"), "auth finished.", false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
