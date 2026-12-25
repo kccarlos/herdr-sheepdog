@@ -26,7 +26,8 @@ ends: once within a day, then when the connection does.
 The gateway answers `initialize`, `tools/list` and `ping` itself, and sends on
 only calls of the tools in `src/tools.json`: a new tool needs a deploy here too.
 That list must say the same as the daemon's own list (`internal/mcp`):
-`TestToolsArePinned` there compares the two.
+`TestToolsArePinned` there compares the two. From protocol 2025-11-25 on, `initialize` also
+names `https://<PUBLIC_HOST>/icon.png` as Sheepdog's icon; an older version's answer has none.
 
 `BLOCKED` stops computers, by id. An id of a connection, which it took before
 2026-12-22, does nothing now. The computer's address stops, but not the person. A new key
