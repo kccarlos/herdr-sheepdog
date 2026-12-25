@@ -164,6 +164,7 @@ public struct PushPayload: Equatable, Sendable {
         paneID = string("pane_id") ?? ""
         agent = string("agent")
         pendingID = string("pending_id")
+        planID = string("plan_id")
         eventID = string("event_id")
         computer = string("computer")
         let raw = sd["options"] as? [[String: Any]] ?? []

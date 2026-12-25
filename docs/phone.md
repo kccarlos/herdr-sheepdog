@@ -64,7 +64,9 @@ Every screen and button: [App screens](app-screens.md). On a wide iPad you get
 
 When an agent needs you, your computer notifies the phone, even with the app
 closed. **Approve** and **Decline** work from the notification, with your
-passcode. To silence a project, [mute its space](app-screens.md#notifications).
+passcode. A notification that an assistant sent a plan opens that plan, also on a
+computer you are not talking to; nothing runs until you press Start. To silence a
+project, [mute its space](app-screens.md#notifications).
 
 A [banner on the Lock Screen](app-screens.md#live-activity) also shows who is
 waiting while the app is closed. The first time, tap **Always Allow** on the

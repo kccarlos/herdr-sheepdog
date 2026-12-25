@@ -361,7 +361,17 @@ final class SessionViewModel: ObservableObject {
     /// A tap on a plan's notification: that computer's plan, without switching computers. It
     /// takes the place of a sheet that only shows things; one that holds typing or waits for an
     /// answer stays, and the plan comes up when it closes.
-    func openPlan(_ id: String, computerID: String?) {}
+    func openPlan(_ id: String, computerID: String?) {
+        guard AgentFocus(computerID: computerID, paneID: "").isTargetComputerPaired(in: settings.computers) else {
+            show(Banner(tone: .warning, message: AgentFocus.unpairedComputerMessage, hint: nil, retryTitle: nil))
+            return
+        }
+        let plan = Presentation.plan(id, computerID: computerID ?? currentComputerID)
+        switch presentation.current {
+        case .settings, .card, .spaces, .connection, .plan: presentation.presentInstead(plan)
+        default: presentation.present(plan)
+        }
+    }
 
     // MARK: - Collaborators
 

@@ -588,7 +588,12 @@ final class PushCoordinator: NSObject, UNUserNotificationCenterDelegate {
                 // user answer it on the card.
                 await notifyOpenInstead(payload, reason: "Open Sheepdog to answer this one.")
             } else if action != UNNotificationDismissActionIdentifier {
-                focus(AgentFocus(computerID: payload.computer, paneID: payload.paneID))
+                if let plan = payload.planID {
+                    pendingTap = { $0.openPlan(plan, computerID: payload.computer) }
+                    applyPendingTap()
+                } else {
+                    focus(AgentFocus(computerID: payload.computer, paneID: payload.paneID))
+                }
             }
             return
         }
