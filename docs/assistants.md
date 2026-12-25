@@ -133,6 +133,8 @@ Say to your AI personal assistant:
 
 The plan waits in the [web app](browser.md#use-it) and in the iPhone or iPad app
 until you press **Start** or **Decline** ([limits](commands.md#hand-over-a-plan)).
+Your phone gets a [notification](phone.md#notifications) with the site and the folder's name, not the
+plan's words.
 A plan in your home folder, which is no project, gets a space of its own.
 
 | iPhone | iPad |

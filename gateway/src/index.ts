@@ -2,6 +2,7 @@
 // requests in and answers what needs no computer, which costs least; each
 // computer's Durable Object does the rest.
 import { OAuthResourceServer } from "@cloudflare/workers-oauth-provider";
+import ICON from "../../web/static/apple-touch-icon.png";
 import { resource, signInServer, type Call, type Env } from "./computer";
 import { esc, page, REASON, REFUSED } from "./pages";
 
@@ -16,6 +17,7 @@ const ID = "[a-z0-9]{16,64}";
 const REASONS = new Set([...Object.keys(REFUSED), "invalid_request", "invalid_client", "invalid_grant", "invalid_target", "unauthorized_client", "unsupported_grant_type", "temporarily_unavailable"]);
 /** The name is what the log says. */
 const ROUTES: [name: string, methods: string, path: RegExp][] = [
+  ["icon", "GET HEAD", /^\/(?:icon\.png|favicon\.ico)$/], // for an assistant's list of connections: no sign-in
   ["start", "GET POST", new RegExp(`^/start/${ID}/[0-9a-f]{64}$`)],
   ["link", "GET", new RegExp(`^/v1/link/${ID}$`)],
   ["authorize", "GET POST", new RegExp(`^/c/${ID}/authorize$`)],
@@ -34,6 +36,7 @@ export default {
       if (!env.SIGNIN_LIMITER || !env.PUBLIC_HOST || url.protocol !== "https:") res = tell(name, 503, "Not set up yet", "This gateway is not set up, or was not asked over https.");
       else if (url.host !== env.PUBLIC_HOST) res = text(404, "Not found");
       else if (name === "health") res = Response.json({ ok: !env.PAUSED, version: VERSION });
+      else if (name === "icon" && methods!.split(" ").includes(req.method)) res = new Response(ICON, { headers: { "Content-Type": "image/png", "Cache-Control": "public, max-age=86400" } });
       else if (env.PAUSED) res = tell(name, 503, "Paused for now", "The shared gateway is paused. " + env.PAUSED);
       else if (!path) res = text(404, "Not found");
       else if (!methods!.split(" ").includes(req.method)) res = text(405, "Method not allowed");
