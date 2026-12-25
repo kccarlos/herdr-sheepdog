@@ -100,11 +100,11 @@ func TestScreenMasksACutPrivateKey(t *testing.T) {
 func TestScreenKeepsTheRest(t *testing.T) {
 	text := "╭──────────────────────────────╮\n│ Do you want to run this?     │\n╰──────────────────────────────╯\n" +
 		"  npm install p-retry@6.2.0\n\n❯ 1. Yes\n  2. Yes, and don't ask again for npm install\n  3. No, and tell Claude what to do (esc)\n\n" +
-		"  src/very/long/path/to/a/component/file_name.go:120\n- old := parse(token)\n+ new := parse(token)\n  esc to cancel · tab to amend"
+		"  src/very/long/path/to/a/component/file_name.go:120\n  fix/keep-the-names-of-long-branches\n- old := parse(token)\n+ new := parse(token)\n  esc to cancel · tab to amend"
 	if out, parts := New("unrelated-value").Screen(text, testMe); out != text || len(parts) != 0 {
 		t.Errorf("changed (%q):\n%s", parts, out)
 	}
-	if out, _ := New().Screen("https://example.com/a?b=c done", Me{}); out != "https://example.com/"+Mask+" done" {
+	if out, _ := New().Screen("https://example.com/a?b=c\n❯ 1. Yes\n  2. No", Me{}); out != "https://example.com/"+Mask+"\n❯ 1. Yes\n  2. No" {
 		t.Errorf("link = %q", out)
 	}
 	if out, _ := New().Screen("in /Users/alice/src/app.go", testMe); out != "in ~/src/app.go" {
