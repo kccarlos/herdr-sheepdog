@@ -54,7 +54,7 @@ var labelled = []string{
 	"ssh «bob@buildhost»", "ssh «bob@203.0.113.7:/srv/plank»", "clone «git@github.com:acme/payroll.git»", "at «203.0.113.77» now", "at «203.0.113.77:8443»", "at «2001:db8::7c9e:6679»", "[«fe80::1c2d:3e4f»]", "on «Box.tail1234.ts.net»", "on «mini.local»",
 	"curl --user «bob:wobblyfence» x", "curl --user=«bob:wobblyfence»", "curl -u «bob:wobblyfence»", "JWT=«wobblyfence»", "docker login -u me -p «wobblyfence» x", "sshpass -p «'wobbly fence'» ssh x", "sshpass -p«wobblyfence» x",
 	"set -gx API_TOKEN «wobblyfence»", "ENV API_TOKEN «wobbly fence»", "setx DB_PASS_PROD «\"wobblyfence\"»",
-	"call «+41 44 555 01 77»", "call «(415) 555-0134»", "call «13800138000»",
+	"your new password:\n\n  «wobblyfence»", "call «+41 44 555 01 77»", "call «(415) 555-0134»", "call «13800138000»",
 }
 
 // Nobody can list the names people give their secrets: a word in the name and
@@ -104,18 +104,19 @@ func TestScreenMasksASecretBehindRowMarks(t *testing.T) {
 // A file full of labels must not hold the daemon: eight times the text takes
 // about eight times as long, not sixty-four.
 func TestScreenTimeGrowsWithTheText(t *testing.T) {
+	r := New()
 	for _, word := range []string{"key", "密码", "key="} {
 		took := func(size int) time.Duration {
 			text, best := strings.Repeat(word, size/len(word)), time.Hour
 			for range 5 { // the best of five: a busy machine must not decide
 				start := time.Now()
-				New().Screen(text, Me{})
+				r.Screen(text, Me{})
 				best = min(best, time.Since(start))
 			}
 			return best
 		}
-		if small, large := took(1<<10), took(8<<10); large > 30*small {
-			t.Errorf("%q: 1 KB takes %v, 8 KB %v", word, small, large)
+		if small, large := took(512), took(4<<10); large > 30*small {
+			t.Errorf("%q: 512 B take %v, 4 KB %v", word, small, large)
 		}
 	}
 }

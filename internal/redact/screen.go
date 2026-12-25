@@ -83,7 +83,18 @@ var screenShapes = []struct {
 	{"password", regexp.MustCompile(`(?i)(\blogin\s+\S+\s+password\s+)[^\s│┃]+`)},
 	{"-p", regexp.MustCompile(`(?i)(\b(?:mysql[a-z]*|login|sshpass)\s+(?:[^\n]*?(?:^|\s))?-p[ =]?)(?:"[^"\n]*"?|'[^'\n]*'?|[^\s"'│┃]+)`)},
 	// The start of a key is enough: the rest can be cut off.
-	{"", regexp.MustCompile(`()\b(?:[spr]k[_\-][0-9A-Za-z_\-]{6,}|gh[pousr]_[0-9A-Za-z]{4,}|github_pat_[0-9A-Za-z_]{4,}|glpat-[0-9A-Za-z_\-]{4,}|npm_[0-9A-Za-z]{6,}|hf_[0-9A-Za-z]{6,}|xox[a-z]-[0-9A-Za-z\-]{4,}|AIza[0-9A-Za-z_\-]{4,}|A[KS]IA[0-9A-Z]{4,}|eyJ[0-9A-Za-z_\-]{6,}(?:\.[0-9A-Za-z_\-]*)*)`)},
+	{"k-", regexp.MustCompile(`()\b[spr]k-[0-9A-Za-z_\-]{6,}`)},
+	{"k_", regexp.MustCompile(`()\b[spr]k_[0-9A-Za-z_\-]{6,}`)},
+	{"gh", regexp.MustCompile(`()\bgh[pousr]_[0-9A-Za-z]{4,}`)},
+	{"github_pat_", regexp.MustCompile(`()\bgithub_pat_[0-9A-Za-z_]{4,}`)},
+	{"glpat-", regexp.MustCompile(`()\bglpat-[0-9A-Za-z_\-]{4,}`)},
+	{"npm_", regexp.MustCompile(`()\bnpm_[0-9A-Za-z]{6,}`)},
+	{"hf_", regexp.MustCompile(`()\bhf_[0-9A-Za-z]{6,}`)},
+	{"xox", regexp.MustCompile(`()\bxox[a-z]-[0-9A-Za-z\-]{4,}`)},
+	{"aiza", regexp.MustCompile(`()\bAIza[0-9A-Za-z_\-]{4,}`)},
+	{"kia", regexp.MustCompile(`()\bAKIA[0-9A-Z]{4,}`)},
+	{"sia", regexp.MustCompile(`()\bASIA[0-9A-Z]{4,}`)},
+	{"eyj", regexp.MustCompile(`()\beyJ[0-9A-Za-z_\-]{6,}(?:\.[0-9A-Za-z_\-]*)*`)},
 	// name@host: an e-mail address, a login, a repository. Not package@1.2.3.
 	{"@", regexp.MustCompile(`()[\p{L}\p{N}._%+\-]+@(?:\p{L}[\p{L}\p{N}.\-]*|\d+(?:\.\d+){3})(?::[^\s"'<>│┃]+)?`)},
 }
@@ -91,6 +102,13 @@ var screenShapes = []struct {
 // screenRules are shapes and screenShapes.
 var screenRules = func() []shapeRule {
 	out := slices.Clone(shapes)
+	for i, sh := range out {
+		if sh.re.MatchString("password=wobblyfence") {
+			// reLabel does this, but for a value below an empty row.
+			below := regexp.MustCompile(`[=:]\s*\n|\n\s*[=:]`)
+			out[i].mayMatch = func(s, lower string) bool { return sh.mayMatch(s, lower) && below.MatchString(s) }
+		}
+	}
 	for _, sh := range screenShapes {
 		out = append(out, shapeRule{sh.re, func(_, lower string) bool { return strings.Contains(lower, sh.word) }})
 	}
@@ -186,14 +204,15 @@ func isPrivateHost(s string) bool {
 	return strings.HasSuffix(s, ".ts.net") || strings.HasSuffix(s, ".local")
 }
 
-func isPhone(s string) bool {
-	n := 0
-	for _, c := range s {
-		if c >= '0' && c <= '9' {
+func isPhone(s string) bool { return digits(s) >= 9 && digits(s) <= 15 }
+
+func digits(s string) (n int) {
+	for i := range len(s) {
+		if s[i] >= '0' && s[i] <= '9' {
 			n++
 		}
 	}
-	return n >= 9 && n <= 15
+	return n
 }
 
 // rowEnd is where the row at from ends, and where its text does (of all the
@@ -345,12 +364,12 @@ func joinRows(text string) (string, []int) {
 
 // goesOn tells whether two rows have the same mark, or numbers that count up.
 func goesOn(above, mark string) bool {
-	digits := func(s string) (int, bool) {
+	number := func(s string) (int, bool) {
 		n, err := strconv.Atoi(strings.TrimRight(s, ":|│ \t"))
 		return n, err == nil
 	}
-	if a, ok := digits(above); ok {
-		n, ok := digits(mark)
+	if a, ok := number(above); ok {
+		n, ok := number(mark)
 		return ok && n == a+1
 	}
 	return mark != "" && strings.TrimSpace(above) == strings.TrimSpace(mark)
@@ -490,7 +509,13 @@ func (r *Redactor) find(s string, me Me, known []string, at []int) []span {
 	}
 	mask(runs(s, 20, tokenSigns), isRandom, false) // a token of any kind, a hash
 	mask(runs(s, 2, "0123456789abcdefABCDEF.:"), isAddress, true)
-	mask(rePhone.FindAllStringIndex(s, -1), isPhone, true)
+	for _, m := range runs(s, 9, "0123456789+() .-") {
+		if part := s[m[0]:m[1]]; digits(part) >= 9 {
+			for _, p := range rePhone.FindAllStringIndex(part, -1) {
+				mask([][]int{{m[0] + p[0], m[0] + p[1]}}, isPhone, true)
+			}
+		}
+	}
 	if strings.Contains(lower, ".ts.net") || strings.Contains(lower, ".local") {
 		mask(reHost.FindAllStringIndex(s, -1), isPrivateHost, false)
 	}
