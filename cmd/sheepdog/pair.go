@@ -188,7 +188,7 @@ func pairThisComputer(ctx context.Context, base, dataDir string, stdout, stderr 
 		return 1
 	}
 	// The code goes through the data folder: another one's daemon never sees it.
-	if !ownDaemon(base, dataDir) {
+	if info, ok := daemon.Running(dataDir); !ok || info.URL != "" && info.URL != base {
 		fprintf(stderr, "sheepdog pair: the sheepdog running at %s does not use the data folder %s, so a link would not work. It was %s. Run sheepdog pair as that user, with the same --config, and with SHEEPDOG_DATA_DIR set to its --data-dir if it has one.\n", base, dataDir, startedElsewhere)
 		return 1
 	}

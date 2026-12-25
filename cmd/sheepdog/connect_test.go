@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -127,7 +128,11 @@ func TestConnectFromTheTerminal(t *testing.T) {
 	}()
 	defer func() { cancel(); <-done }()
 	base := fmt.Sprintf("http://127.0.0.1:%d", port)
-	waitFor(t, func() bool { _, err := daemon.GetHello(ctx, base); return err == nil })
+	waitFor(t, func() bool {
+		info, _ := daemon.Running(dataDir) // it answers a moment before it writes its address
+		_, err := daemon.GetHello(ctx, base)
+		return err == nil && info.URL == base
+	})
 	files := []string{"--config", cfg, "--env-file", env}
 	claude := append([]string{"claude"}, files...)
 
@@ -215,11 +220,43 @@ func TestConnectFromTheTerminal(t *testing.T) {
 	}
 }
 
-// fakeAssistants is a daemon that opens link and then answers with states in turn, the last again.
-func fakeAssistants(t *testing.T, link, code string, states ...string) (files []string, dir string) {
+// How a fake daemon stands to the data folder of the person's config.
+const (
+	theirs   = "runs with it"
+	noDaemon = "nobody does"
+	starting = "one that has no address yet"
+	moved    = "one at another address"
+)
+
+// fakeDaemon answers as h on the port of the config that files name.
+func fakeDaemon(t *testing.T, owner string, h http.HandlerFunc) (files []string) {
 	t.Helper()
+	srv := httptest.NewServer(h)
+	t.Cleanup(srv.Close)
+	dir := t.TempDir()
+	cfg, env := filepath.Join(dir, "config.toml"), filepath.Join(dir, "x.env")
+	if err := errors.Join(os.WriteFile(cfg, fmt.Appendf(nil, "data_dir = %q\n[web]\nport = %s\n", dir, srv.URL[strings.LastIndex(srv.URL, ":")+1:]), 0o600), os.WriteFile(env, nil, 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	unsetWebEnv(t)
+	if owner != noDaemon {
+		lock, err := daemon.Acquire(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(lock.Release)
+		url := map[string]string{theirs: srv.URL, moved: "http://127.0.0.1:1"}[owner]
+		if err := lock.Write(daemon.Info{PID: os.Getpid(), URL: url}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return []string{"--config", cfg, "--env-file", env}
+}
+
+// fakeAssistants opens link and then answers with states in turn, the last again.
+func fakeAssistants(link, code string, states ...string) http.HandlerFunc {
 	var looks atomic.Int32
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	return func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case code != "" && (r.Method == http.MethodPost || code == "off"):
 			w.WriteHeader(http.StatusServiceUnavailable)
@@ -233,23 +270,97 @@ func fakeAssistants(t *testing.T, link, code string, states ...string) (files []
 			}
 			_, _ = fmt.Fprintf(w, `{"computer":"Studio","host":"gateway.example","offers":["claude","grok"]%s}`, more)
 		}
-	}))
-	t.Cleanup(srv.Close)
-	dir = t.TempDir()
-	cfg, env := filepath.Join(dir, "config.toml"), filepath.Join(dir, "x.env")
-	if err := errors.Join(os.WriteFile(cfg, fmt.Appendf(nil, "data_dir = %q\n[web]\nport = %s\n", dir, srv.URL[strings.LastIndex(srv.URL, ":")+1:]), 0o600), os.WriteFile(env, nil, 0o600)); err != nil {
-		t.Fatal(err)
 	}
-	unsetWebEnv(t)
-	lock, err := daemon.Acquire(dir)
-	if err != nil {
-		t.Fatal(err)
+}
+
+// Both commands ask nothing of a daemon that is not the person's own, or that may not be.
+func TestOnlyTheOwnDaemonIsAsked(t *testing.T) {
+	terminalOut(t, true)
+	for owner, want := range map[string]string{noDaemon: "no sheepdog runs with the data folder", starting: "still starting. Try again", moved: "your sheepdog runs at http://127.0.0.1:1"} {
+		for name, cmd := range map[string]terminalCommand{"connect claude": runConnectWith, "connect": runConnectWith, "devices": runDevicesWith, "devices --remove Tablet": runDevicesWith} {
+			t.Run(name+", "+owner, func(t *testing.T) {
+				asked := atomic.Int32{}
+				files := fakeDaemon(t, owner, func(w http.ResponseWriter, _ *http.Request) {
+					asked.Add(1)
+					_, _ = io.WriteString(w, `{"offers":["claude"],"devices":[{"id":"c","name":"Tablet"}]}`)
+				})
+				var out strings.Builder
+				code := atTerminal(context.Background(), cmd, "y\n", &out, &out, append(strings.Fields(name)[1:], files...)...)
+				if code != 1 || asked.Load() != 0 || !strings.Contains(out.String(), want) {
+					t.Errorf("exit %d, asked %d times, want %q:\n%s", code, asked.Load(), want, out.String())
+				}
+			})
+		}
 	}
-	t.Cleanup(func() { lock.Release() })
-	if err := lock.Write(daemon.Info{PID: os.Getpid(), URL: srv.URL}); err != nil {
-		t.Fatal(err)
+}
+
+// What a daemon says cannot move the cursor, wherever it stands: an error, an id, a problem.
+func TestDaemonTextIsPrintable(t *testing.T) {
+	terminalOut(t, true)
+	const esc = "\x1b[2JX"
+	for name, tc := range map[string]struct {
+		cmd    terminalCommand
+		status int
+		answer map[string]any
+	}{
+		"connect":               {runConnectWith, 500, map[string]any{"code": "x", "error": esc}},
+		"devices":               {runDevicesWith, 500, map[string]any{"error": esc}},
+		"connect, the list":     {runConnectWith, 200, map[string]any{"computer": esc, "problem": esc, "offers": []string{esc}}},
+		"connect claude":        {runConnectWith, 200, map[string]any{"offers": []string{esc}}},
+		"devices, the list":     {runDevicesWith, 200, map[string]any{"devices": []web.Device{{ID: esc, Name: esc, Kind: esc}}}},
+		"devices --remove [2JX": {runDevicesWith, 200, map[string]any{"devices": []web.Device{{ID: esc, Name: esc, Kind: esc}}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			files := fakeDaemon(t, theirs, func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(tc.status)
+				_ = json.NewEncoder(w).Encode(tc.answer)
+			})
+			args, _, _ := strings.Cut(name, ",")
+			var out strings.Builder
+			atTerminal(context.Background(), tc.cmd, "\n", &out, &out, append(strings.Fields(args)[1:], files...)...)
+			if s := out.String(); strings.Contains(s, "\x1b") || !strings.Contains(s, "[2JX") {
+				t.Errorf("%q", s)
+			}
+		})
 	}
-	return []string{"--config", cfg, "--env-file", env}, dir
+}
+
+// A person who presses Ctrl+C while a sign-in is opened is not told that sheepdog is down; nor
+// is one whose daemon is slow, or refuses.
+func TestDaemonFailureNamesTheCause(t *testing.T) {
+	terminalOut(t, true)
+	ctx, interrupt := context.WithCancel(context.Background())
+	files := fakeDaemon(t, theirs, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			_, _ = io.Copy(io.Discard, r.Body) // the server sees the client go only after the body
+			interrupt()
+			<-r.Context().Done()
+			return
+		}
+		_, _ = io.WriteString(w, `{"offers":["claude"]}`)
+	})
+	var out strings.Builder
+	if code := atTerminal(ctx, runConnectWith, "", &out, &out, append([]string{"claude"}, files...)...); code != 1 || !strings.Contains(out.String(), "stopped before") || strings.Contains(out.String(), "not answering") {
+		t.Errorf("Ctrl+C: exit %d: %s", code, out.String())
+	}
+	for want, err := range map[string]error{
+		"did not answer in time":  &url.Error{Op: "Get", URL: "x", Err: context.DeadlineExceeded},
+		"not answering on port 9": &url.Error{Op: "Get", URL: "x", Err: errors.New("refused")},
+		"Tailscale Funnel":        &daemonError{text: "loopback_only"},
+		"the disk is full":        &daemonError{text: "the disk is full"},
+	} {
+		if got := daemonFailure(context.Background(), err, 9); !strings.Contains(got, want) {
+			t.Errorf("%v: %q, want %q", err, got, want)
+		}
+	}
+	files = fakeDaemon(t, theirs, func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = io.WriteString(w, `{"error":"loopback_only"}`)
+	})
+	out.Reset()
+	if code := atTerminal(context.Background(), runDevicesWith, "", &out, &out, files...); code != 1 || !strings.Contains(out.String(), "tailscale funnel reset") || strings.Contains(out.String(), "not answering") {
+		t.Errorf("devices refused: exit %d: %s", code, out.String())
+	}
 }
 
 // Each way a sign-in can fail or end says so in plain words with the next step, and none of
@@ -269,7 +380,6 @@ func TestConnectSaysWhatHappened(t *testing.T) {
 	for _, tc := range []struct {
 		name, link, code string
 		states           []string
-		foreign          bool
 		want             string
 		shown            bool // the link
 	}{
@@ -281,21 +391,16 @@ func TestConnectSaysWhatHappened(t *testing.T) {
 		{name: "too many", code: "too_many", want: "Wait 15 minutes"},
 		{name: "another code", code: "new", want: "the daemon's words"},
 		{name: "another host's link", link: "https://evil.example/start/k/CANARYLINK", want: "no usable link"},
+		{name: "a link without encryption", link: strings.Replace(good, "https", "http", 1), want: "no usable link"},
 		{name: "an escape code in the link", link: good + "\x1b]0;x\a", want: "no usable link"},
 		{name: "text that turns around in the link", link: good + "\xe2\x80\xae", want: "no usable link"},
-		{name: "another user's daemon", link: good, foreign: true, want: "may not be yours"},
 		{name: "declined", link: good, states: []string{before, open, request(now, "declined")}, want: "Nothing was connected. For a new link: sheepdog connect claude", shown: true},
 		{name: "another sign-in opened", link: good, states: []string{before, open, request(now.Add(time.Second), "")}, want: "another one was opened", shown: true},
 		{name: "expired", link: good, states: []string{before, request(now.Add(-16*time.Minute), "")}, want: "The link has expired", shown: true},
 		{name: "allowed, not finished", link: good, states: []string{before, open, request(now, "used")}, want: "Claude did not finish", shown: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			files, dir := fakeAssistants(t, tc.link, tc.code, tc.states...)
-			if tc.foreign {
-				if err := os.Remove(daemon.PidFile(dir)); err != nil {
-					t.Fatal(err)
-				}
-			}
+			files := fakeDaemon(t, theirs, fakeAssistants(tc.link, tc.code, tc.states...))
 			var out strings.Builder
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()
@@ -316,7 +421,7 @@ func TestDevicesRemoveAsksFirst(t *testing.T) {
 		removed, want      string
 	}{
 		{name: "yes, by name", which: "tablet", typed: "y\n", removed: "/api/devices/c", want: "Tablet is removed"},
-		{name: "yes, by id", which: "a", typed: "y\n", removed: "/api/devices/a", want: "Phone is removed"},
+		{name: "yes, by id, though another has it for a name", which: "a", typed: "y\n", removed: "/api/devices/a", want: "Phone is removed"},
 		{name: "Enter", which: "c", typed: "\n", want: "Nothing was removed"},
 		{name: "input ends", which: "c", want: "Nothing was removed"},
 		{name: "two of that name", which: "Phone", typed: "y\n", want: "2 devices have this name"},
@@ -325,21 +430,14 @@ func TestDevicesRemoveAsksFirst(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			removed := ""
-			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			files := fakeDaemon(t, theirs, func(w http.ResponseWriter, r *http.Request) {
 				if r.Method == http.MethodDelete {
 					removed += r.URL.Path
 				}
-				_, _ = io.WriteString(w, `{"devices":[{"id":"a","name":"Phone"},{"id":"b","name":"Phone"},{"id":"c","name":"Tablet"}]}`)
-			}))
-			defer srv.Close()
-			dir := t.TempDir()
-			cfg, env := filepath.Join(dir, "config.toml"), filepath.Join(dir, "x.env")
-			if err := errors.Join(os.WriteFile(cfg, fmt.Appendf(nil, "[web]\nport = %s\n", srv.URL[strings.LastIndex(srv.URL, ":")+1:]), 0o600), os.WriteFile(env, nil, 0o600)); err != nil {
-				t.Fatal(err)
-			}
-			unsetWebEnv(t)
+				_, _ = io.WriteString(w, `{"devices":[{"id":"d","name":"a"},{"id":"a","name":"Phone"},{"id":"b","name":"Phone"},{"id":"c","name":"Tablet"}]}`)
+			})
 			var out strings.Builder
-			args, code := []string{"--remove", tc.which, "--config", cfg, "--env-file", env}, 0
+			args, code := append([]string{"--remove", tc.which}, files...), 0
 			if tc.noTTY {
 				code = runDevices(context.Background(), args, strings.NewReader(tc.typed), &out, &out)
 			} else {

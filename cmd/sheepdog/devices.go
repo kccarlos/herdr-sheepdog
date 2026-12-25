@@ -52,17 +52,17 @@ func runDevicesWith(ctx context.Context, args []string, in *prompter, stdout, st
 		fprintln(stderr, "sheepdog devices: --remove asks first, so run it in your own terminal. Nothing was removed.")
 		return 1
 	}
-	cfg, base, code := commandDaemon("devices", *configPath, *envFile, stderr)
+	base, port, code := ownDaemon("devices", *configPath, *envFile, stderr)
 	if code != 0 {
 		return code
 	}
 	var list struct{ Devices []web.Device }
 	if err := getJSON(ctx, base, "/api/devices", &list); err != nil {
-		fprintf(stderr, "sheepdog devices: the daemon is not answering on port %d (%v): start it with sheepdog start\n", cfg.Web.Port, err)
+		fprintf(stderr, "sheepdog devices: %s\n", daemonFailure(ctx, err, port))
 		return 1
 	}
 	if *remove != "" {
-		return removeDevice(ctx, base, *remove, list.Devices, in, stdout, stderr)
+		return removeDevice(ctx, base, port, *remove, list.Devices, in, stdout, stderr)
 	}
 	if len(list.Devices) == 0 {
 		fprintln(stdout, "No device is paired. To pair one: sheepdog pair")
@@ -73,7 +73,7 @@ func runDevicesWith(ctx context.Context, args []string, in *prompter, stdout, st
 		if !d.LastSeen.IsZero() {
 			seen = ago(time.Now(), d.LastSeen)
 		}
-		fprintf(stdout, "%s\n  %s, paired %s, last seen %s\n  id %s\n", deviceName(d), printable(d.Kind), d.Created.Local().Format("2 Jan 2006"), seen, d.ID)
+		fprintf(stdout, "%s\n  %s, paired %s, last seen %s\n  id %s\n", deviceName(d), printable(d.Kind), d.Created.Local().Format("2 Jan 2006"), seen, printable(d.ID))
 	}
 	fprintln(stdout, "")
 	fprintln(stdout, "To remove one: sheepdog devices --remove ID")
@@ -84,7 +84,7 @@ func runDevicesWith(ctx context.Context, args []string, in *prompter, stdout, st
 func deviceName(d web.Device) string { return cmp.Or(printable(d.Name), "(no name)") }
 
 // removeDevice asks, then removes the one device that has this id, or else this name.
-func removeDevice(ctx context.Context, base, which string, devices []web.Device, in *prompter, stdout, stderr io.Writer) int {
+func removeDevice(ctx context.Context, base string, port int, which string, devices []web.Device, in *prompter, stdout, stderr io.Writer) int {
 	var found []web.Device
 	for _, d := range devices {
 		if d.ID == which {
@@ -104,13 +104,13 @@ func removeDevice(ctx context.Context, base, which string, devices []web.Device,
 		return 1
 	}
 	d := found[0]
-	yes, err := in.yesNo(fmt.Sprintf("Remove %s (%s, id %s)? It disconnects now and must scan a new code to come back.", deviceName(d), printable(d.Kind), d.ID), false)
+	yes, err := in.yesNo(fmt.Sprintf("Remove %s (%s, id %s)? It disconnects now and must scan a new code to come back.", deviceName(d), printable(d.Kind), printable(d.ID)), false)
 	if err != nil || !yes {
 		fprintln(stderr, "Nothing was removed.")
 		return 1
 	}
 	if err := sendOnce(ctx, http.MethodDelete, base, "/api/devices/"+url.PathEscape(d.ID), nil, nil, 15*time.Second); err != nil {
-		fprintf(stderr, "sheepdog devices: %v. sheepdog devices shows whether it is still paired.\n", err)
+		fprintf(stderr, "sheepdog devices: %s sheepdog devices shows whether it is still paired.\n", daemonFailure(ctx, err, port))
 		return 1
 	}
 	fprintf(stdout, "%s is removed. An AI personal assistant that it connected stays: sheepdog connect lists them.\n", deviceName(d))

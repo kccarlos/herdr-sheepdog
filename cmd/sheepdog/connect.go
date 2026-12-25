@@ -77,20 +77,16 @@ func runConnectWith(ctx context.Context, args []string, in *prompter, stdout, st
 		fprintln(stderr, "sheepdog connect: only for a person at a terminal, since its link must not get into a pipe, a file or a log. Run it in your own terminal.")
 		return 1
 	}
-	cfg, base, code := commandDaemon("connect", *configPath, *envFile, stderr)
+	base, port, code := ownDaemon("connect", *configPath, *envFile, stderr)
 	if code != 0 {
 		return code
 	}
 	var s gateway.State
 	if err := getJSON(ctx, base, "/api/assistants", &s); err != nil {
-		return connectFailed(err, cfg.Web.Port, stderr)
-	}
-	if !ownDaemon(base, cfg.DataDir) { // else a person could connect their assistant to someone else's agents
-		fprintf(stderr, "sheepdog connect: the sheepdog running at %s does not use the data folder %s, so it may not be yours. It was %s. Run sheepdog connect as that user, with the same --config, and with SHEEPDOG_DATA_DIR set to its --data-dir if it has one.\n", base, cfg.DataDir, startedElsewhere)
-		return 1
+		return connectFailed(ctx, err, port, stderr)
 	}
 	if *remove != "" {
-		return disconnectAssistant(ctx, base, strings.ToLower(*remove), s, cfg.Web.Port, stdout, stderr)
+		return disconnectAssistant(ctx, base, strings.ToLower(*remove), s, port, stdout, stderr)
 	}
 	if assistant == "" {
 		printAssistants(stdout, s)
@@ -98,10 +94,10 @@ func runConnectWith(ctx context.Context, args []string, in *prompter, stdout, st
 	}
 	assistant = strings.ToLower(assistant)
 	if !slices.Contains(s.Offers, assistant) {
-		fprintf(stderr, "sheepdog connect: no assistant %q: want one of %s\n", assistant, strings.Join(s.Offers, ", "))
+		fprintf(stderr, "sheepdog connect: no assistant %q: want one of %s\n", assistant, printable(strings.Join(s.Offers, ", ")))
 		return 2
 	}
-	return connectAssistant(ctx, base, assistant, s, cfg.Web.Port, stdout, stderr)
+	return connectAssistant(ctx, base, assistant, s, port, stdout, stderr)
 }
 
 // connectAssistant opens a sign-in, shows its link and waits. The link goes to
@@ -111,7 +107,7 @@ func connectAssistant(ctx context.Context, base, assistant string, s gateway.Sta
 	body, _ := json.Marshal(map[string]string{"assistant": assistant}) // a string always marshals
 	var opened struct{ Link string }
 	if err := postOnce(ctx, base, "/api/assistants/open", body, &opened, 25*time.Second); err != nil { // the daemon gives up after 20
-		return connectFailed(err, port, stderr)
+		return connectFailed(ctx, err, port, stderr)
 	}
 	// The gateway wrote the link and is not trusted: no escape codes for the terminal.
 	u, err := url.Parse(opened.Link)
@@ -195,7 +191,7 @@ func disconnectAssistant(ctx context.Context, base, assistant string, s gateway.
 		return 1
 	}
 	if err := sendOnce(ctx, http.MethodDelete, base, "/api/assistants/"+url.PathEscape(s.Connections[i].ID), nil, nil, 25*time.Second); err != nil {
-		return connectFailed(err, port, stderr)
+		return connectFailed(ctx, err, port, stderr)
 	}
 	name := gateway.Name(assistant)
 	fprintf(stdout, "%s is disconnected, and its plans that still waited are declined. Now remove Sheepdog in %s too.\n", name, name)
@@ -211,19 +207,18 @@ func printAssistants(w io.Writer, s gateway.State) {
 				state = fmt.Sprintf("connected since %s     to disconnect: sheepdog connect --remove %s", c.Since.Local().Format("2 Jan 15:04"), id)
 			}
 		}
-		fprintf(w, "  %-10s %s\n", gateway.Name(id), state)
+		fprintf(w, "  %-10s %s\n", printable(gateway.Name(id)), printable(state))
 	}
 	if s.Problem != "" {
-		fprintln(w, s.Problem)
+		fprintln(w, printable(s.Problem))
 	}
 }
 
 // connectFailed says what to do about err, by the daemon's code for it.
-func connectFailed(err error, port int, stderr io.Writer) int {
+func connectFailed(ctx context.Context, err error, port int, stderr io.Writer) int {
+	msg := daemonFailure(ctx, err, port)
 	var said *daemonError
-	var unreachable *url.Error
-	msg := err.Error()
-	if errors.As(err, &said) {
+	if ctx.Err() == nil && errors.As(err, &said) {
 		switch said.code {
 		case "off":
 			msg = "AI personal assistants are off on this computer. To turn them on, take gateway_url = \"\" out of [assistants] in the config file, then run sheepdog restart."
@@ -238,35 +233,56 @@ func connectFailed(err error, port int, stderr io.Writer) int {
 		case "too_many":
 			msg = "10 sign-ins were opened in 15 minutes. Wait 15 minutes, then try again."
 		}
-	} else if errors.As(err, &unreachable) {
-		msg = fmt.Sprintf("the daemon is not answering on port %d: start it with sheepdog start, or look at sheepdog status", port)
 	}
 	fprintf(stderr, "sheepdog connect: %s\n", msg)
 	return 1
 }
 
-// commandDaemon is the config, and the address of its daemon, for a command
-// that asks the running one; code is not 0 when they cannot be read.
-func commandDaemon(cmd, configPath, envFile string, stderr io.Writer) (cfg config.Config, base string, code int) {
+// daemonFailure is err of a request to the daemon in words for a terminal.
+func daemonFailure(ctx context.Context, err error, port int) string {
+	var unreachable *url.Error
+	switch {
+	case ctx.Err() != nil:
+		return "stopped before sheepdog answered."
+	case errors.As(err, &unreachable) && unreachable.Timeout():
+		return "sheepdog did not answer in time. Try again; sheepdog logs may say why."
+	case errors.As(err, &unreachable):
+		return fmt.Sprintf("the daemon is not answering on port %d: start it with sheepdog start, or look at sheepdog status.", port)
+	case err.Error() == "unauthorized", err.Error() == "loopback_only":
+		return "sheepdog answers only paired devices while Tailscale Funnel is on. Run tailscale funnel reset, then try again."
+	}
+	return printable(err.Error())
+}
+
+// ownDaemon is the address and port of the daemon that runs with this config's data
+// folder; code is not 0 when there is none. Nothing is asked of any other daemon:
+// a person must not see, or connect an assistant to, someone else's.
+func ownDaemon(cmd, configPath, envFile string, stderr io.Writer) (base string, port, code int) {
 	if code, ok := loadServeEnvFile(envFile, stderr); !ok {
-		return cfg, "", code
+		return "", 0, code
 	}
 	cfg, err := config.Load(configPath)
 	if err != nil {
 		fprintf(stderr, "sheepdog %s: %v\n", cmd, err)
-		return cfg, "", 1
+		return "", 0, 1
 	}
-	return cfg, daemon.LocalURL(cfg.Web.Bind, cfg.Web.Port), 0
+	base = daemon.LocalURL(cfg.Web.Bind, cfg.Web.Port)
+	info, running := daemon.Running(cfg.DataDir)
+	switch {
+	case !running:
+		fprintf(stderr, "sheepdog %s: no sheepdog runs with the data folder %s. Start it with sheepdog start. If one runs, it was %s: run this as that user, with the same --config, and with SHEEPDOG_DATA_DIR set to its --data-dir if it has one.\n", cmd, cfg.DataDir, startedElsewhere)
+	case info.URL == "":
+		fprintf(stderr, "sheepdog %s: sheepdog is still starting. Try again in a moment.\n", cmd)
+	case info.URL != base:
+		fprintf(stderr, "sheepdog %s: your sheepdog runs at %s, but the config says %s. Run sheepdog restart, then try again.\n", cmd, printable(info.URL), base)
+	default:
+		return base, cfg.Web.Port, 0
+	}
+	return "", 0, 1
 }
 
-// ownDaemon reports whether the daemon at base is the one of this data folder.
-func ownDaemon(base, dataDir string) bool {
-	info, ok := daemon.Running(dataDir)
-	return ok && (info.URL == "" || info.URL == base)
-}
-
-// printable is s without what could move the cursor or hide text: another
-// device or the gateway chose it.
+// printable is s without what could move the cursor or hide text. All that a daemon
+// says goes through it: a device, the gateway or an assistant may have chosen it.
 func printable(s string) string {
 	return strings.Map(func(r rune) rune {
 		if unicode.IsPrint(r) {
