@@ -95,6 +95,9 @@ final class SessionViewModel: ObservableObject {
     /// Spaces, a card, the pairing flow, the primers, the demo
     /// (`PresentationCoordinator`).
     let presentation = PresentationCoordinator()
+    /// Settings has a page, a sheet, a cover or an alert up: a live Show screen, a pairing or
+    /// typed text a plan's tap must not take away. Told by `SettingsView`.
+    var settingsInUse = false
     /// The permission primer on screen, while it waits for its answer.
     private var primer: PermissionPrimer?
     private var primerAnswer: CheckedContinuation<Bool, Never>?

@@ -368,6 +368,64 @@ final class NotificationRoutingTests: XCTestCase {
         XCTAssertEqual(model.presentation.current, .plan("pln-1", computerID: "home-id"))
     }
 
+    func testAPlanTapWaitsBehindSettingsWithAPageOpen() async {
+        let model = makeModel()
+        defer { model.fleet.set([]) }
+        pairTwo(model)
+        let coordinator = makeTapCoordinator(model)
+        coordinator.model = model
+        model.navigation.settingsRoute = .models
+        let host = UIHostingController(rootView: SettingsView(meter: model.voice.meter).environmentObject(model))
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        defer {
+            window.isHidden = true
+            window.rootViewController = nil
+        }
+        await pump("Settings opens on the page and says it is in use") {
+            host.view.layoutIfNeeded()
+            return model.navigation.settingsRoute == nil
+        }
+        await pumpPastQueuedWork { host.view.layoutIfNeeded() }
+        model.presentation.present(.settings)
+        await tapPlan("home-id", coordinator)
+        XCTAssertEqual(model.presentation.current, .settings, "the page and what is typed on it stay")
+        model.presentation.dismiss(.settings)
+        XCTAssertEqual(model.presentation.current, .plan("pln-1", computerID: "home-id"))
+    }
+
+    func testTheLastOfTwoPlanTapsWinsWhileASheetCloses() async {
+        let model = makeModel()
+        defer { model.fleet.set([]) }
+        pairTwo(model)
+        model.presentation.present(.spaces)
+        model.presentation.appeared(.spaces)
+        model.presentation.dismiss(.spaces)
+        model.openPlan("pln-1", computerID: "home-id")
+        model.openPlan("pln-2", computerID: "home-id")
+        model.presentation.didDismiss()
+        XCTAssertEqual(model.presentation.current, .plan("pln-2", computerID: "home-id"))
+        model.presentation.dismiss(.plan("pln-2", computerID: "home-id"))
+        XCTAssertNil(model.presentation.current, "the earlier tap is gone")
+    }
+
+    func testAPlanWaitingForItsTurnIsDroppedWithItsComputer() async {
+        let model = makeModel()
+        defer { model.fleet.set([]) }
+        pairTwo(model)
+        // A closed port, so that the unpair request fails at once.
+        let gone = PairedComputer(daemonID: "gone-id", name: "Old Mac", addresses: ["127.0.0.1:1"], pin: "", deviceID: "d", pairedAt: Date())
+        model.settings.computers.save(gone, address: "127.0.0.1:1")
+        model.computersChanged()
+        model.presentation.present(.consent)
+        model.openPlan("pln-1", computerID: "gone-id")
+        await model.removeComputer("gone-id")
+        XCTAssertEqual(model.notices.banner?.message, AgentFocus.unpairedComputerMessage)
+        model.presentation.dismiss(.consent)
+        XCTAssertNil(model.presentation.current)
+    }
+
     func testAPlanTapForARemovedComputerSaysSoAndOpensNothing() async {
         let model = makeModel()
         defer { model.fleet.set([]) }
