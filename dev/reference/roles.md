@@ -299,6 +299,12 @@ names nothing and no command was found, `herdr.Prompt.Unread`) is announced
 as "Can't read the command. Look at the terminal, then tap the card or say
 "option one"."; the rail refuses every approving input that is neither a tap
 nor an option by its number, and its notification has no answer buttons.
+A Claude Code command taller than the screen leaves only its last rows there.
+The supervisor then takes the whole command from the agent's transcript
+(`parsePrompt`, `workerlog.PendingCommand`), and the approval is like any
+other. It does so only when exactly one shell call without a result ends in
+the rows on the screen, at least five of them and 60 characters, and no
+sub-agent waits with one that does too. Otherwise the approval stays unread.
 
 ## The voice — do / don't
 

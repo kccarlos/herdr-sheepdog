@@ -208,7 +208,7 @@ func (s *Supervisor) recheck(ctx context.Context, p state.PendingAction) (line, 
 		return "", "", false
 	}
 	read, err := s.herdr.Read(ctx, p.PaneID, herdr.SourceRecentUnwrapped, s.cfg.ReadLines)
-	now, asks := herdr.ParsePrompt(read.Text)
+	now, asks := s.parsePrompt(ctx, p.PaneID, read.Text)
 	if err == nil && asks && s.promptSignature(now) == pendingSignature(p) {
 		s.mu.Lock()
 		defer s.mu.Unlock()
