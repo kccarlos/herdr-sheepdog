@@ -677,6 +677,9 @@ func TestSetupTerminalEnterRunsSheepdog(t *testing.T) {
 			if first := strings.Contains(all, "Next:\n  First install herdr-app ("); first != (code == 0) {
 				t.Errorf("no herdr here, and the next step is to install it: %v\n%s", first, all)
 			}
+			if said := strings.Contains(all, "  sheepdog connect"); said != (code == 0) {
+				t.Errorf("the last lines name sheepdog connect: %v\n%s", said, all)
+			}
 		})
 	}
 }

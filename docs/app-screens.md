@@ -591,8 +591,8 @@ and sends no typed line until you agree again (turn the switch on, or tap
 
 ## Notifications
 
-A notification is time-sensitive and goes through Apple's push service. Tapping
-it opens that agent. A factory question has no Approve or Decline on the
+A notification goes through Apple's push service. One about an agent that waits
+for you is time-sensitive, and tapping it opens that agent. A factory question has no Approve or Decline on the
 notification: tap it to open the card and pick an option, or say the option.
 
 **Mute a space.** ⋯ ▸ **Spaces**, then swipe a space right (or long-press it, or

@@ -1,0 +1,19 @@
+────────────────────────────────────────────────────────────
+> Now use the question tool once with two questions: first a multi-select "Which fruits do you like?" (Apple, Banana,
+  Cherry), second a single choice "Tea or coffee?". Do nothing else.
+
+? Which fruits do you like?
+? Tea or coffee?
+
+Question
+────────────────────────────────────────────────────────────────────────────────
+
+Question 1/2: Which fruits do you like?
+
+> 1. [ ] Apple
+  2. [ ] Banana
+  3. [ ] Cherry
+  4. Write-in...
+
+  ↑/↓ Navigate · → Next · space Toggle · enter Submit · esc Skip
+esc to cancel                                                                                auto · Gemini 4 Neon · high

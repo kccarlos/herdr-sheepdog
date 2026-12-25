@@ -17,7 +17,7 @@ export function shellSwitch(phone) {
   return {
     show: !!p.enabled,
     checked: !!p.shell,
-    note: 'Also lets it send attachments.',
+    note: 'Also lets it send attachments and add files to plans.',
   };
 }
 

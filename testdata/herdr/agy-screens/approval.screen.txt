@@ -1,0 +1,31 @@
+────────────────────────────────────────────────────────────
+> Use your shell tool to run exactly this command: echo hello-alma . After it runs, reply with a short
+  heading line and then a numbered list of exactly 2 items describing what you did. Do not ask me anything.
+
+● Ran (echo hello-alma) (ctrl+o to expand)
+
+  Command Execution Summary
+
+  1. Ran echo hello-alma using the shell tool.
+  2. Confirmed the command exited with status 0 and printed hello-alma.
+
+────────────────────────────────────────────────────────────
+> Run this shell command: date +%s > stamp.txt . Then use your ask_question tool to ask me whether I prefer
+  red or blue, as a multiple choice.
+
+● Ran (date +%s > stamp.txt) (ctrl+o to expand)
+
+Command
+────────────────────────────────────────────────────────────────────────────────
+
+Requesting permission for:
+   date +%s > stamp.txt
+
+Run this command?
+> 1. Yes, run command
+  2. Yes, and always allow in this conversation for commands that start with 'date +%s > stamp.txt'
+  3. Yes, and always allow for commands that start with 'date +%s > stamp.txt' (Persist to settings.json)
+  4. No, cancel
+
+  ↑/↓ Navigate · tab Amend · ctrl+g edit/expand command
+esc to cancel                                                                             Gemini 4 Neon · high

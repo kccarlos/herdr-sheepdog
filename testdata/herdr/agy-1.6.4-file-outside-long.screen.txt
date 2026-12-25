@@ -1,0 +1,22 @@
+────────────────────────────────────────────────────────────
+> Use your file edit tool to create
+  ../agyrec-folder-with-a-long-name/another-folder-with-a-long-name/file-with-a
+  -long-name-too.txt
+  containing the single word hi. Do not run shell commands.
+
+● Create(/Users/me/dev/made-up-f...ith-a-long-name-too.txt) (ctrl+o to expand)
+
+Create file
+────────────────────────────────────────────────────────────────────────────────
+
+/Users/me/dev/made-up-folder/agyrec-folder-with-a-long-name/another-folder-with-
+  1  +  hi
+Reason: outside workspace
+
+Allow creation of this file?
+> 1. Yes, allow creation
+  2. Yes, and always allow non-workspace access
+  3. No, deny creation
+
+  ↑/↓ Navigate · f full diff
+esc to cancel               Gemini Hydrogen · low · ⚑ 1 needs you · alt+[ agents

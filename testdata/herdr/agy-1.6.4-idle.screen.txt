@@ -1,0 +1,11 @@
+────────────────────────────────────────────────────────────
+> Append the word yes to the file ../agyrec-out.txt with your file edit tool.
+  Do not run shell commands.
+
+● Create(/Users/me/dev/made-up-folder/agyrec-out.txt) (ctrl+o to expand)
+
+  ⎿  Interrupted · What should Antigravity CLI do instead?
+────────────────────────────────────────────────────────────────────────────────
+>
+────────────────────────────────────────────────────────────────────────────────
+? for shortcuts                                            Gemini Hydrogen · low

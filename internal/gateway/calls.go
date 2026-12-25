@@ -1,6 +1,7 @@
 package gateway
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"net/http"
@@ -30,6 +31,9 @@ var sites = map[string]struct{ host, name string }{
 	"chatgpt": {"chatgpt.com", "ChatGPT"},
 	"gemini":  {"gemini.google.com", "Gemini"},
 }
+
+// Name is the name a person reads, or the id of one we do not know.
+func Name(assistant string) string { return cmp.Or(sites[assistant].name, assistant) }
 
 // answer puts one question to the tools. Who asks is on our own list, or gets nothing.
 func (l *Link) answer(ctx context.Context, f frame) (status int, body string) {
