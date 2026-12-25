@@ -21,6 +21,14 @@ there.
   motion, the page shows how each one ends. The plugged-in picture is CSS only
   (`pm-` in `site.css`); its words are the `pm_` strings, and they name only AI
   personal assistants tested with a release.
+- The dog that rounds up the agents on the front page is `herd.js` and
+  `dog.wasm`, which `app.js` fetches after the page is done, and never for
+  people who ask for less motion or to save data. It stands in front of the
+  first screen and moves none of it, the clip's Pause holds it, and it stops
+  drawing once it sleeps. If it cannot run, nothing of it shows. The sheep
+  carry the icons of "Build with" from `WORKS`: an icon set to `""` leaves
+  its sheep plain. `site/dog/` is the source of `dog.wasm` and says how to
+  build it; the site build does not need Rust.
 - "Brainstorm with", "Build with" and "Bring a key for" come from `WORKS` in `build.py`,
   per name a flag and an icon. Set the flag to `True` after testing: its "soon"
   goes. Set the icon to `""` and the name stands alone, also in the plugged-in

@@ -66,4 +66,6 @@ bench-results/
 
 # website build output (scripts/site/build.py)
 /_site/
+# the dog on the front page (site/dog)
+/site/dog/target/
 __pycache__/

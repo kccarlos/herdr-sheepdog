@@ -147,6 +147,9 @@ class PagesTest(unittest.TestCase):
         for start in ("t0", "g-1", "play", "pm-wait"):  # the states before the motion hide words; only the script sets them
             self.assertNotRegex(home, r'class="([^"]* )?%s[ "]' % start)
         self.assertRegex(home, r'<label class="pm-pz" hidden>')
+        self.assertNotIn("herd-c", home)  # the dog and its flock come with herd.js
+        script = build.read(os.path.join(build.SITE, "static", "app.js"))
+        self.assertLess(script.index("prefers-reduced-motion:reduce)\").matches"), script.index("data-herd"))  # and not for less motion
         self.assertRegex(home, r'<a [^>]*href="[^"]+swarm-1280\.mp4" data-film>')  # a plain link without the script
         for html in self.start.values():
             self.assertRegex(html, r'<button [^>]*data-copy="c-install"[^>]* hidden>')  # the script shows what needs it
@@ -215,6 +218,8 @@ class DocsTest(unittest.TestCase):
             for name in ("site.css", "app.js"):
                 with open(os.path.join(out, "static", name), "rb") as f:
                     self.assertIn('static/%s?v=%s"' % (name, hashlib.sha256(f.read()).hexdigest()[:10]), page, path)
+        for name in ("herd.js", "dog.wasm"):  # an old dog.wasm under a new herd.js would draw nothing
+            self.assertIn('static/%s?v=%s"' % (name, build.file_hash(name)), build.read(os.path.join(out, "index.html")))
 
     def test_a_docs_page_in_no_group_fails_the_build(self):
         readme = "# D\n## Start\n| [a](a.md) | [faq](faq.md) |\n"
@@ -342,6 +347,7 @@ class CheckTest(unittest.TestCase):
         cases = [  # name, pages, css, status, expected error
             ("missing page", {"index.html": GOOD.replace("b/#x", "c/")}, None, 200, "no page"),
             ("missing clip", {"index.html": GOOD.replace(' alt=""', ' alt="" data-clip="c.mp4"')}, None, 200, "no page c.mp4"),
+            ("missing dog", {"index.html": GOOD.replace(' alt=""', ' alt="" data-dog="dog.wasm?v=1"')}, None, 200, "no page dog.wasm"),
             ("missing anchor", {"index.html": GOOD.replace("#x", "#y")}, None, 200, "no #y"),
             ("image without alt", {"index.html": GOOD.replace(' alt=""', "")}, None, 200, "alt"),
             ("no lang", {"index.html": GOOD.replace(' lang="en"', "")}, None, 200, "lang"),

@@ -109,6 +109,14 @@
     pz.addEventListener("click", function () { if (v.paused) v.play(); else v.pause(); });
   }
 
+  /* The dog peeks in, rounds up the agents, and lets you lead it (herd.js). Fetched when the page is done; if it
+     cannot run here, or data is to be saved, the first screen stays as it is. */
+  var hero = $("[data-herd]");
+  if (hero && window.WebAssembly && !(navigator.connection && navigator.connection.saveData)) {
+    var come = function () { import(new URL(hero.getAttribute("data-herd"), d.baseURI)).then(function (m) { return m.start(hero); }).catch(function () {}); };
+    if (d.readyState === "complete") come(); else addEventListener("load", come);
+  }
+
   /* Once each, when it comes into view: the agent that waits rises, the dots run, the tasks turn green. */
   var list = $("[data-bd]"), graph = $("[data-gr]");
   if (list) list.classList.add("t0");
