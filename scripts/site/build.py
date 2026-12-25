@@ -591,6 +591,7 @@ def build(out, tag, preview, fetch=None, docs_ref=None):
     if os.path.isdir(out):
         shutil.rmtree(out)
     shutil.copytree(os.path.join(SITE, "static"), os.path.join(out, "static"))
+    shutil.copy(os.path.join(SITE, "favicon.ico"), out)  # icon services ask for /favicon.ico
     paths = [""]
     for lang in LANGS:
         write(os.path.join(out, "index.html"), page(lang, "home", "", context, preview))

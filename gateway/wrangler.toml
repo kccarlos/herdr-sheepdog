@@ -6,14 +6,18 @@ compatibility_date = "2026-09-01"
 compatibility_flags = ["global_fetch_strictly_public"]
 workers_dev = true
 preview_urls = false
-# The pages draw the name from web/static/wordmark.svg, taken in as text.
-rules = [{ type = "Text", globs = ["**/*.svg"], fallthrough = true }]
+# The pages draw the name from web/static/wordmark.svg, taken in as text, and
+# /icon.png is web/static/apple-touch-icon.png, taken in as bytes.
+rules = [
+  { type = "Text", globs = ["**/*.svg"], fallthrough = true },
+  { type = "Data", globs = ["**/*.png"], fallthrough = true },
+]
 
 [vars]
 # The only host name to answer on. Until it is set, everything is refused. It
 # is part of every address, so changing it later makes everyone connect again.
 PUBLIC_HOST = ""
-# Off switch: any text here stops everything, and people read the text.
+# Off switch: any text here stops everything but the health check and the icon, and people read the text.
 PAUSED = ""
 # Abuse stop: ids of computers, with spaces.
 BLOCKED = ""

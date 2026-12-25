@@ -57,8 +57,8 @@ passes through your account at Cloudflare instead of ours.
   [send another user agent](https://developers.cloudflare.com/support/troubleshooting/http-status-codes/cloudflare-1xxx-errors/error-1010/).
   On a domain of your own in Cloudflare, you can turn it off for the gateway's host
   only, with a configuration rule. We have not tried that yet.
-- **Pause** it: write a sentence in `PAUSED` in `wrangler.toml` and deploy. All
-  requests are refused, and people read your sentence. Empty it and deploy to go on.
+- **Pause** it: write a sentence in `PAUSED` in `wrangler.toml` and deploy. Every
+  request but the health check and the icon is refused, and people read your sentence. Empty it and deploy to go on.
 - **Remove** it: first [disconnect](assistants.md#disconnect) each AI personal
   assistant. Then take the `gateway_url` line out of the config, which goes back to
   the shared gateway, or set `gateway_url = ""` to turn AI personal assistants off.

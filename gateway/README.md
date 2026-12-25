@@ -18,7 +18,8 @@ set, everything is refused.
 
 The Worker answers alone what needs neither the computer nor a valid token: a call
 without a token of the right form, the two OAuth documents, notices, GET and DELETE.
-That wakes no Durable Object. Every request with an id goes to the object, which
+That wakes no Durable Object. Nor does the dog icon at `/icon.png` and `/favicon.ico`, which anyone
+may read, also while the gateway is paused. Every request with an id goes to the object, which
 checks the token first, so that an ended one gets 401 and the assistant renews. An idle computer's object wakes only when a row
 ends: once within a day, then when the connection does.
 

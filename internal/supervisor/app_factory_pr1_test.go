@@ -143,10 +143,12 @@ func TestBlockedCoordinatorNameInPushTagReviveReconcileAndSpokenNames(t *testing
 		t.Errorf("SpokenNames() = %q, want entry naming notes", spoken)
 	}
 
+	h.srv.SetScreen(coordPane, fixture(t, "codex-approval-prompt.screen.txt"))
+	screen := h.sup.readScreen(context.Background(), coordPane)
 	h.sup.mu.Lock()
 	_ = h.sup.store.ClearPending()
 	_ = h.sup.store.DropQuestion(coordPane)
-	p, revived, ok, why := h.sup.revivePrompt(coordPane, "test", &paneScreen{text: fixture(t, "codex-approval-prompt.screen.txt")})
+	p, revived, ok, why := h.sup.revivePrompt(coordPane, "test", screen)
 	h.sup.mu.Unlock()
 	if !revived || !ok {
 		t.Fatalf("revivePrompt = (revived=%v ok=%v why=%q), want revived", revived, ok, why)

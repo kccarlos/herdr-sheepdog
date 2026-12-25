@@ -8,7 +8,7 @@ there.
 ## What a build reads
 
 - `site/templates/` (the page layouts; `notfound.html` becomes `/404.html`,
-  which GitHub Pages shows for any unknown address), `site/static/` (CSS,
+  which GitHub Pages shows for any unknown address), `site/favicon.ico` (copied to the root), `site/static/` (CSS,
   fonts, images) and `site/lang/<lang>/*.json` (every string; `en` is served at the root).
 - The pages: the front page (`home.html`), one page per machine at
   `/start/<machine>/` (all from `start.html`; `MACHINES` in `build.py`

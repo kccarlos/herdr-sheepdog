@@ -11,6 +11,7 @@ const (
 	KindDevicePaired = "device_paired" // a new device paired with this computer
 	// KindAssistantConnected: an assistant on the web may ask this computer now.
 	KindAssistantConnected = "assistant_connected"
+	KindPlan               = "plan" // a plan came in and waits for Start or Decline
 )
 
 // The aps.category values (the app registers matching
@@ -33,6 +34,8 @@ type Notification struct {
 	// minted); PendingID the answer_prompt action the event created.
 	EventID, PendingID string
 	PaneID             string
+	// PlanID is the waiting plan of a KindPlan notification.
+	PlanID string
 	// Agent is the agent's alias ("" for none: the title is "Sheepdog").
 	Agent string
 	// Kind is KindApproval, KindBlocked, KindDone, ….
@@ -107,6 +110,9 @@ func (n Notification) Payload() map[string]any {
 	}
 	if n.EventID != "" {
 		sd["event_id"] = n.EventID
+	}
+	if n.PlanID != "" {
+		sd["plan_id"] = n.PlanID
 	}
 	if len(n.Options) > 0 {
 		sd["options"] = n.Options

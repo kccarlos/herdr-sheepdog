@@ -236,6 +236,25 @@ func (a *App) assistantConnected(computer, assistant, name string) {
 	})
 }
 
+// planArrived tells the open apps and the paired phones that a plan waits. Only where it came
+// from and the folder's name leave here, never the plan's words. It runs under the plan store's
+// lock, so it must not call into the store.
+func (a *App) planArrived(v *assistantView, p plans.Plan) {
+	a.log.Log("web", "web.plan", "", map[string]any{"action": "propose", "plan": p.ID}) // the open apps read the list again on it
+	from := p.Source
+	if p.Connection == mcp.Local.Connection {
+		from = "A program on this computer" // it opens the sentence; a site's name stays as written
+	}
+	folder := v.folderName(p.Folder)
+	if slices.Contains(v.homes, p.Folder) {
+		folder = "your " + folder
+	}
+	a.push.Notify(push.Notification{
+		EventID: "plan:" + p.ID, PlanID: p.ID, Kind: push.KindPlan,
+		Text: from + " sent a plan for " + folder + ". Nothing runs until you press Start.",
+	})
+}
+
 // homeFolders is the home folder as named and with symlinks resolved: herdr may report either.
 func homeFolders() []string {
 	home, _ := os.UserHomeDir()
