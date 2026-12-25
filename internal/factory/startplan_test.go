@@ -393,6 +393,21 @@ func TestAMovedProjectsOldFolderIsNotTrusted(t *testing.T) {
 	}
 }
 
+// The engine of a new release lists the folders of the projects there are when it starts.
+func TestTheLoopMakesTheFirstTrustList(t *testing.T) {
+	h := newProjectHarness(t, "Goal 1")
+	list := filepath.Join(h.paths.DataDir, "factory", "trust-written.json")
+	if err := os.Remove(list); err != nil {
+		t.Fatal(err)
+	}
+	ctx, stop := context.WithCancel(t.Context())
+	stop() // no pass, only the start
+	h.eng.Run(ctx)
+	if b, err := os.ReadFile(list); err != nil || !strings.Contains(string(b), h.state().Project.Folder) {
+		t.Errorf("the list = %s, %v", b, err)
+	}
+}
+
 // The other way: the person trusted a project's folder, and the project moves to one they did not.
 func TestAMovedProjectTakesNoTrustAlong(t *testing.T) {
 	h := newProjectHarness(t, "Goal 1")

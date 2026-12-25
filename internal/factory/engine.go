@@ -550,7 +550,9 @@ func (e *Engine) Stop(project string) error {
 
 // Run drives the periodic pass loop until ctx is cancelled.
 func (e *Engine) Run(ctx context.Context) {
-	_, _ = e.trustWritten() // makes the first list
+	if len(e.projectDirs()) > 0 { // an idle factory writes nothing
+		_, _ = e.trustWritten() // the first list, of the projects there are
+	}
 	t := time.NewTicker(cmp.Or(e.PassInterval, flow.PassInterval))
 	defer t.Stop()
 	for {
