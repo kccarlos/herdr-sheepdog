@@ -107,7 +107,7 @@ func TestScreenTimeGrowsWithTheText(t *testing.T) {
 	for _, word := range []string{"key", "密码", "key="} {
 		took := func(size int) time.Duration {
 			text, best := strings.Repeat(word, size/len(word)), time.Hour
-			for range 2 {
+			for range 5 { // the best of five: a busy machine must not decide
 				start := time.Now()
 				New().Screen(text, Me{})
 				best = min(best, time.Since(start))
