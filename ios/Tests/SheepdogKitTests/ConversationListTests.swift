@@ -121,7 +121,15 @@ final class ConversationListTests: XCTestCase {
                 // What the two blank pages looked like: the list scrolled
                 // past everything it has drawn.
                 scrollPastTheRows(list)
-                guard await pump("blank \(blank) recorded (at \(Int(list.contentOffset.y))/\(Int(list.contentSize.height)))", until: { screen.blanks == blank }) else { return }
+                guard await pump(
+                    "blank \(blank) recorded (at \(Int(list.contentOffset.y))/\(Int(list.contentSize.height)), drawn \(spaceBelowTheLastDrawn(in: list).map { Int($0) } ?? -1))",
+                    until: {
+                        // The lazy stack may move the list once more as it
+                        // measures its rows: that is not the page under test.
+                        if screen.blanks < blank, spaceBelowTheLastDrawn(in: list) != nil { scrollPastTheRows(list) }
+                        return screen.blanks == blank
+                    }
+                ) else { return }
                 XCTAssertNil(spaceBelowTheLastDrawn(in: list), "rows on screen at blank \(blank)")
                 await hold(.milliseconds(900))
                 XCTAssertEqual(screen.blanks, blank, "the same blank was recorded again")
