@@ -121,13 +121,11 @@ final class ConversationListTests: XCTestCase {
                 // What the two blank pages looked like: the list scrolled
                 // past everything it has drawn.
                 scrollPastTheRows(list)
-                guard await pump(
-                    "blank \(blank) recorded (offset \(list.contentOffset.y) of \(list.contentSize.height), lowest drawn \(String(describing: spaceBelowTheLastDrawn(in: list))), app state \(UIApplication.shared.applicationState.rawValue))",
-                    until: { screen.blanks == blank }
-                ) else { return }
+                guard await pump("blank \(blank) recorded (at \(Int(list.contentOffset.y))/\(Int(list.contentSize.height)))", until: { screen.blanks == blank }) else { return }
+                XCTAssertNil(spaceBelowTheLastDrawn(in: list), "rows on screen at blank \(blank)")
                 await hold(.milliseconds(900))
                 XCTAssertEqual(screen.blanks, blank, "the same blank was recorded again")
-                list.setContentOffset(CGPoint(x: 0, y: list.contentSize.height - list.bounds.height), animated: false)
+                scrollBackToTheRows(list)
                 guard await pump("the rows again", until: { showsItsEnd(list) }) else { return }
                 await hold(.milliseconds(100))
             }
@@ -176,15 +174,23 @@ final class ConversationListTests: XCTestCase {
             scrollPastTheRows(list)
             guard await pump("nothing drawn", until: { spaceBelowTheLastDrawn(in: list) == nil }) else { return }
             await hold(.milliseconds(100))
-            list.setContentOffset(CGPoint(x: 0, y: list.contentSize.height - list.bounds.height), animated: false)
+            scrollBackToTheRows(list)
             guard await pump("the rows again", until: { showsItsEnd(list) }) else { return }
             await hold(.milliseconds(2500))
             XCTAssertEqual(screen.blanks, 0)
         }
     }
 
+    /// Puts the list past everything it has drawn, with room below so that
+    /// a later layout does not take it back to its end.
     private func scrollPastTheRows(_ list: UIScrollView) {
-        list.setContentOffset(CGPoint(x: 0, y: list.contentSize.height + 2 * list.bounds.height), animated: false)
+        list.contentInset.bottom = 3 * list.bounds.height
+        list.setContentOffset(CGPoint(x: 0, y: list.contentSize.height + list.bounds.height), animated: false)
+    }
+
+    private func scrollBackToTheRows(_ list: UIScrollView) {
+        list.contentInset.bottom = 0
+        list.setContentOffset(CGPoint(x: 0, y: list.contentSize.height - list.bounds.height), animated: false)
     }
 
     /// Runs the screen for this long: only for showing that something that
