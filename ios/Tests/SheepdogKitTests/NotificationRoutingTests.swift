@@ -414,10 +414,9 @@ final class NotificationRoutingTests: XCTestCase {
         let model = makeModel()
         defer { model.fleet.set([]) }
         pairTwo(model)
-        // A closed port, so that the unpair request fails at once.
-        let gone = PairedComputer(daemonID: "gone-id", name: "Old Mac", addresses: ["127.0.0.1:1"], pin: "", deviceID: "d", pairedAt: Date())
-        model.settings.computers.save(gone, address: "127.0.0.1:1")
-        model.computersChanged()
+        // No address and no runtime: the unpair request has nowhere to go, so nothing waits for it.
+        let gone = PairedComputer(daemonID: "gone-id", name: "Old Mac", addresses: [], pin: "pin", deviceID: "d", pairedAt: Date())
+        model.settings.computers.save(gone, address: "")
         model.presentation.present(.consent)
         model.openPlan("pln-1", computerID: "gone-id")
         await model.removeComputer("gone-id")
