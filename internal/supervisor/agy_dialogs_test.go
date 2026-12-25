@@ -66,6 +66,9 @@ func TestAgyAtAQuestionIsNotFinished(t *testing.T) {
 	}{
 		{"wrapped options", fixture(t, "agy-screens/question-wrapped.screen.txt"), "auth is asking question 1/1: Which database would you like to use.", true},
 		{"options below their numbers", fixture(t, "agy-1.6.4-question-cjk.screen.txt"), "auth is asking question 1/1: 先写哪种测试？.", true},
+		{"a command with a $ line", fixture(t, "agy-1.6.4-command-heredoc.screen.txt"), "auth asks to run cat.", true},
+		{"a command agy shows in part", strings.Replace(fixture(t, "agy-1.6.4-command-wrapped.screen.txt"), "   touch made.txt\n", "   touch made.txt\n   ⋯ (7 lines hidden)\n", 1), "auth needs your approval. " + herdr.UnreadLine, true},
+		{"a wrapped question", fixture(t, "agy-1.6.4-question-text-wrapped.screen.txt"), "auth is asking question 1/1: Is it right that the demo notes in this folder, all seven of them and also their copies, must not be deleted.", true},
 		{"file outside the workspace", fixture(t, "agy-screens/file-permission.screen.txt"), "auth asks to create agyperm-out.txt, outside its workspace.", true},
 		{"subagent", fixture(t, "agy-screens/subagent-approval.screen.txt"), terminal, false},
 		{"multi-select", fixture(t, "agy-1.6.4-multi-select.screen.txt"), terminal, false},

@@ -55,7 +55,8 @@ herdr reports an agy agent waiting at its own approval prompt as done, not
 blocked. Sheepdog reads the screen to find the prompt, so it tells you only once
 the agent has stopped there. A subagent's approval, a question with boxes to tick
 and a prompt whose options Sheepdog cannot tell apart have to be answered in agy's
-terminal; Sheepdog says so and gives no buttons. When agy stops at a screen
-Sheepdog does not know, it asks you to look at the terminal. The exception is a
-screen agy draws under its input box: if Sheepdog does not know that one, it can
-still say the agent finished.
+terminal; Sheepdog says so and gives no buttons. Of a command with many lines agy
+shows only the first ones: a card then says that it can't read the command. When
+agy stops at a screen Sheepdog does not know, it asks you to look at the terminal.
+The exception is a screen agy draws under its input box: if Sheepdog does not know
+that one, it can still say the agent finished.

@@ -8,29 +8,86 @@ import (
 	"strings"
 )
 
-// agyCommand reads the command agy draws, indented, between "Requesting
-// permission for:" and "Run this command?". The first such line below the
-// box's rule is agy's own; a later one is the command's text.
-func agyCommand(lines []string) string {
-	start, end := -1, len(lines)-1
-	for end >= 0 && strings.TrimSpace(lines[end]) == "" {
-		end--
-	}
-	if end < 0 || strings.TrimSpace(lines[end]) != "Run this command?" {
-		return ""
-	}
-	for i := end - 1; i >= 0; i-- {
-		if strings.HasPrefix(lines[i], "───") {
-			if start < 0 {
-				return ""
-			}
-			return joinBlock(lines[start+1:end], "\n")
-		}
-		if strings.TrimRight(lines[i], " ") == "Requesting permission for:" {
-			start = i
+// agyRun and agyCreate are the questions under agy's command and new file.
+const (
+	agyRun    = "Run this command?"
+	agyCreate = "Allow creation of this file?"
+)
+
+// lastRow is the last row of lines with text, trimmed.
+func lastRow(lines []string) string {
+	for i := len(lines) - 1; i >= 0; i-- {
+		if row := strings.TrimSpace(lines[i]); row != "" {
+			return row
 		}
 	}
 	return ""
+}
+
+// agyRow is the row that opens the text of a dialog, "Command", a rule, an
+// empty line and "Requesting permission for:", or -1. The agent chooses what
+// stands below it and in the options, so -1 too when the row is on the screen
+// more than once.
+func agyRow(all []string, heading string, re *regexp.Regexp) int {
+	at := -1
+	for i, line := range all {
+		if !re.MatchString(line) {
+			continue
+		}
+		if at >= 0 || i < 3 || strings.TrimSpace(all[i-1]) != "" || !isRuleLine(all[i-2]) || strings.TrimRight(all[i-3], " ") != heading {
+			return -1
+		}
+		at = i
+	}
+	return at
+}
+
+// readAgy reads what agy asks, above its options at row first of the screen.
+// A command that is not whole is Unread. ok is false for a question that
+// cannot be read whole: half of one can say the opposite.
+func (p *Prompt) readAgy(all []string, first int) (ok bool) {
+	p.Question, p.Command, p.Reason = lastRow(all[:first]), "", ""
+	switch at := agyRow(all, "Question", reAgyQuestion); {
+	case p.Question == agyRun:
+		p.Command = agyCommand(all, first)
+		p.Unread = p.Command == ""
+	case p.Question == agyCreate:
+		if p.File, p.Reason = agyNewFile(all, first); p.File != "" {
+			p.Question = "Allow creation of " + p.File + "?"
+			if p.Reason != "" {
+				p.Question = "Allow creation of " + p.File + " (" + p.Reason + ")?"
+			}
+		}
+	case at >= 0 && at < first:
+		p.Question = ""
+		for _, line := range all[at:first] {
+			if row := strings.TrimSpace(line); row != "" {
+				p.Question = joinLines(p.Question, row)
+			}
+		}
+	case slices.ContainsFunc(all, reAgyQuestion.MatchString), slices.Contains(all[:first], "Question"):
+		return false
+	}
+	return true
+}
+
+// agyCommand is the command agy asks to run, in the rows it is drawn in: its
+// lines three columns in, a wrapped one back at the first. "" when it is not
+// whole on the screen; agy itself hides the end of one of many lines.
+func agyCommand(all []string, first int) string {
+	at := agyRow(all, "Command", reAgyRequest)
+	if at < 0 || at >= first {
+		return ""
+	}
+	var rows []string
+	for _, line := range all[at+1 : first] {
+		if reAgyHidden.MatchString(line) {
+			return ""
+		}
+		rows = append(rows, strings.TrimRight(strings.TrimPrefix(line, "   "), " "))
+	}
+	command, _ := strings.CutSuffix(strings.TrimSpace(strings.Join(rows, "\n")), agyRun)
+	return strings.TrimSpace(command)
 }
 
 // agy's dialogs, as captured from 1.5.25 to 1.6.4 (testdata/herdr/agy-*).
@@ -47,6 +104,11 @@ var (
 	// column; reAgyNumber a number after any marker, wherever it stands.
 	reAgyOption = regexp.MustCompile(`^([> ]) (\d+)\.(?:\s+(\S.*?))?\s*$`)
 	reAgyNumber = regexp.MustCompile(`^\s*>?\s*\d+\.(?:\s|$)`)
+	// reAgyRequest and reAgyQuestion open the command and the question,
+	// reAgyHidden stands for the lines of a command that agy leaves out.
+	reAgyRequest  = regexp.MustCompile(`^Requesting permission for:\s*$`)
+	reAgyQuestion = regexp.MustCompile(`^Question \d+/\d+:`)
+	reAgyHidden   = regexp.MustCompile(`^\s*⋯`)
 )
 
 // agyBelowKeys is how many rows may stand below a question's keys row, which a
@@ -208,37 +270,38 @@ func inputBox(lines []string) int {
 	return -1
 }
 
-// agyNewFile reads the file named over "Allow creation of this file?": the
-// first row under the "Create file" heading and its rule. The file's own text
-// stands below it behind line numbers. The row ends in the count of added lines
-// ("+1"); without it the pane cut the path, which then ends in "…". "" when
-// this is another question or the heading is off the screen.
-func agyNewFile(lines []string) string {
-	end := len(lines) - 1
-	for end >= 0 && strings.TrimSpace(lines[end]) == "" {
-		end--
-	}
-	if end < 0 || strings.TrimSpace(lines[end]) != "Allow creation of this file?" {
-		return ""
-	}
-	for i := end - 1; i > 0; i-- {
-		if !isRuleLine(lines[i]) {
+// agyNewFile reads the file agy asks to create, the row under the "Create file"
+// heading, its rule and an empty line, and the reason, the last row over the
+// question. The file's own text stands between them behind line numbers. The
+// row ends in the count of added lines ("+1"); without it the pane cut the
+// path, which then ends in "…". Both are "" when the heading is off the screen
+// or there more than once.
+func agyNewFile(all []string, first int) (file, reason string) {
+	at := -1
+	for i, line := range all {
+		if strings.TrimRight(line, " ") != "Create file" {
 			continue
 		}
-		if strings.TrimSpace(lines[i-1]) != "Create file" {
-			return ""
+		if at >= 0 || i+3 >= first || !isRuleLine(all[i+1]) {
+			return "", ""
 		}
-		for _, line := range lines[i+1 : end] {
-			if file := strings.TrimSpace(line); file != "" {
-				if whole := reAgyAdded.ReplaceAllString(file, ""); whole != file {
-					return whole
-				}
-				return strings.TrimRight(file, " +") + "…"
-			}
-		}
-		return ""
+		at = i + 2
 	}
-	return ""
+	if at < 0 {
+		return "", ""
+	}
+	for at < first && strings.TrimSpace(all[at]) == "" {
+		at++
+	}
+	body := strings.TrimSuffix(strings.TrimSpace(strings.Join(all[at:first], "\n")), agyCreate)
+	if m := reReason.FindStringSubmatch(lastRow(strings.Split(body, "\n"))); m != nil {
+		reason = m[1]
+	}
+	file = strings.TrimSpace(all[at])
+	if whole := reAgyAdded.ReplaceAllString(file, ""); whole != file {
+		return whole, reason
+	}
+	return strings.TrimRight(file, " +") + "…", reason
 }
 
 // fileSummary is SummaryIn for a file agy asks to create: its name, or none

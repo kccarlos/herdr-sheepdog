@@ -1,0 +1,36 @@
+─────────────────────────────────────────
+> Read three.sh, then run its whole text as
+  one single shell command with your shell
+  tool, exactly as written, all lines, not
+  through the file. If I say no, stop. Do
+  nothing else.
+
+● Read(/Users/me/dev...er/demo/three.sh)
+● Bash(cat > NOTES.m...) (ctrl+o to expand)
+
+Command
+────────────────────────────────────────────
+
+Requesting permission for:
+   cat > NOTES.md <<'EOF'
+   $ make test
+   EOF
+   rm -f old.txt
+
+Run this command?
+> 1. Yes, run command
+  2. Yes, and always allow in this
+conversation for commands that start with
+'cat > NOTES.md <<'EOF'
+$ make test
+EOF
+rm -f old.txt'
+  3. Yes, and always allow for commands that
+start with 'cat > NOTES.md <<'EOF'
+$ make test
+EOF
+rm -f old.txt' (Persist to settings.json)
+  4. No, cancel
+
+  ↑/↓ Navigate · tab Amend · ctrl+g edit/exp
+esc to cancel   ⚑ 1 needs you · alt+[ agents

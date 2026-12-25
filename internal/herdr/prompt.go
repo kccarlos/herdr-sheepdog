@@ -255,7 +255,13 @@ func ParsePrompt(screen string) (Prompt, bool) {
 		p.Command, p.Reason = cmd, reason
 	}
 	above := all[:len(all)-len(lines)+first]
-	if codex := slices.ContainsFunc(opts, func(o Option) bool { return strings.Contains(o.Label, "tell Codex") }); codex {
+	if agy := agyKeysRow(lines) >= 0 || lastRow(above) == agyRun; numbered && agy {
+		// Only agy's own reader: the command and the question are the agent's
+		// text, and may look like any other prompt.
+		if !p.readAgy(all, len(above)) {
+			return Prompt{}, false // BoxAsks
+		}
+	} else if codex := slices.ContainsFunc(opts, func(o Option) bool { return strings.Contains(o.Label, "tell Codex") }); codex {
 		ask, cmd := codexAsks(above)
 		if ask != "" {
 			p.Question = ask // whole, also when a narrow pane wraps it
@@ -268,15 +274,8 @@ func ParsePrompt(screen string) (Prompt, bool) {
 			p.Command, p.Unread = "", true
 		}
 	} else if p.Command == "" && reNamesNothing.MatchString(p.Question) && !slices.ContainsFunc(opts, func(o Option) bool { return o.Meta }) {
-		if p.Command = agyCommand(above); p.Command == "" {
-			p.Command, p.Tool = claudeCall(above)
-		}
+		p.Command, p.Tool = claudeCall(above)
 		p.Unread = p.Command == ""
-	} else if p.File = agyNewFile(above); p.File != "" {
-		p.Question = "Allow creation of " + p.File + "?"
-		if p.Reason != "" {
-			p.Question = "Allow creation of " + p.File + " (" + p.Reason + ")?"
-		}
 	}
 	for _, o := range opts {
 		if o.Meta {
