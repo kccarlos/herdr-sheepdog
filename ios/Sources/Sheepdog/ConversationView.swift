@@ -194,11 +194,16 @@ struct ConversationView: View {
                     busy: sendingTyped, computer: computer, sender: sender
                 )
             })
+            .onChange(of: "none \(noRowOnScreen) ids \(onScreen.count) content \(hasContent(display)) scrolling \(scrolling) height \(Int(visibleHeight)) blank \(blank) phase \(scenePhase)", initial: true) { _, s in
+                print("BLANKDIAG rows \(rows.count) " + s)
+            }
             // Cancelled when a row shows up or the list goes away, and the
             // wait starts over when the app comes back to the front.
             .task(id: [blank, scenePhase == .active]) {
                 guard blank else { return }
+                print("BLANKDIAG wait starts")
                 try? await Task.sleep(for: blankAfter)
+                print("BLANKDIAG wait ends cancelled \(Task.isCancelled) front \(inFront())")
                 if !Task.isCancelled, inFront(), onScreen.takeBlank() { onBlank() }
             }
             .defaultScrollAnchor(.bottom)
