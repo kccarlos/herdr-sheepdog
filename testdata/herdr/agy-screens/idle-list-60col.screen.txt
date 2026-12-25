@@ -1,0 +1,27 @@
+> 确认一下测试验收过程不会吧magpie/agent干掉，导致自杀
+
+────────────────────────────────────────────────────────────
+────────────────────────────────────────────────────────────
+──────── Conversation compacted ────────────────────────────
+────────────────────────────────────────────────────────────
+────────────────────────────────────────────────────────────
+
+○ Thought for 45.2s (Target identifier: dotai-slim, the running agent in t21)
+● Ran (hc send dotai-slim "...") (ctrl+o to expand)
+
+  已执行加固：
+
+  1. 已更新 ~/.gemini/antigravity-cli/brain/f3c60175-b017-4b00-81a5-
+     cf1db98f1246/dotai_slim_plan.md：
+     ○ 在 Wave 3 加入验收门禁，setup.py --quick 留待人工 review 合并后执
+       行；
+     ○ 明确禁止在 Wave 4 削弱或删除 tests/conftest.py 的三层隔离护栏。
+  2. 已通过 hc send dotai-slim 将上述规则实时注入运行中的 dotai-slim
+     (t21)，通过 hc read dotai-slim 确认此时它还在 Wave 1A 删死脚本阶段
+     （尚未跑到验收门禁），steering 消息已排队送达；本机 Magpie
+     :3425/v1/models 探活 HTTP 200 正常。
+
+────────────────────────────────────────────────────────────
+> Auto mode: edits & safe commands auto-approved (shift+tab to cycle)
+────────────────────────────────────────────────────────────
+? for shortcuts                       auto · Gemini 4 Neon · high

@@ -439,13 +439,13 @@ const (
 // menuOf reads the pane and parses a menu at its end (ErrMenuOnScreen).
 func (s *Supervisor) menuOf(ctx context.Context, row state.Agent) (herdr.Prompt, error) {
 	read, err := s.herdr.Read(ctx, row.PaneID, herdr.SourceRecentUnwrapped, s.cfg.ReadLines)
-	if prompt, open := herdr.OpenMenu(read.Text); err == nil && open {
+	if prompt, open := herdr.Screens(row.Kind).OpenMenu(read.Text); err == nil && open {
 		return prompt, ErrMenuOnScreen
 	}
-	if err == nil && herdr.BoxAsks(read.Text) {
+	if err == nil && herdr.Screens(row.Kind).BoxAsks(read.Text) {
 		return herdr.Prompt{}, herdr.ErrAgentBlocked // whatever state is known: herdr's own refusal needs a reported one
 	}
-	if known := row.State != "" && row.State != herdr.StateUnknown; known || err == nil && herdr.TakesText(read.Text) {
+	if known := row.State != "" && row.State != herdr.StateUnknown; known || err == nil && herdr.Screens(row.Kind).TakesText(read.Text) {
 		return herdr.Prompt{}, nil
 	}
 	return herdr.Prompt{}, ErrNoInputLine
@@ -485,10 +485,10 @@ func (s *Supervisor) reportBlocked(ctx context.Context, row state.Agent) voice.T
 	if err != nil {
 		return voice.ToolResult{Spoken: alias + " is waiting at a prompt first, but I could not read it.", Scheduling: voice.UrgencyInterrupt}
 	}
-	prompt, ok := herdr.ParsePrompt(read.Text)
+	prompt, ok := s.parsePrompt(ctx, row.PaneID, read.Text)
 	if !ok {
 		how := "; answer that before a new instruction."
-		if herdr.BoxAsks(read.Text) {
+		if herdr.Screens(row.Kind).BoxAsks(read.Text) {
 			how = "; answer it in its terminal."
 		}
 		return voice.ToolResult{Spoken: alias + " is waiting at a prompt first" + how, Scheduling: voice.UrgencyInterrupt}

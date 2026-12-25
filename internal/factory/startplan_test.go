@@ -232,8 +232,9 @@ func TestPlanLinkSurvivesADowngrade(t *testing.T) {
 	t.Parallel()
 	h := newProjectHarness(t, "Goal 1")
 	h.edit(func(s *flow.State) { s.Project.Finished = true })
-	if _, err := h.eng.StartPlan("pln-1", h.repo, PlanGoal("pln-1", "Title", "body")); err != nil {
-		t.Fatal(err)
+	goal := PlanGoal("pln-1", "Title", "body") + "\nFrom Sheepdog: files\n- /data/plan-files/pln-1/1-a.zip\n" // as plans.Plan.Goal ends when there are files
+	if _, err := h.eng.StartPlan("pln-1", h.repo, goal); err != nil || GoalLine(goal) != "Title" {
+		t.Fatal(err, GoalLine(goal))
 	}
 	for _, gen := range []uint64{0, 1} { // 0: a release without goal_gen
 		h.edit(func(s *flow.State) {

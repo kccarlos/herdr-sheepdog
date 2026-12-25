@@ -18,14 +18,17 @@ set, everything is refused.
 
 The Worker answers alone what needs neither the computer nor a valid token: a call
 without a token of the right form, the two OAuth documents, notices, GET and DELETE.
-That wakes no Durable Object. Every request with an id goes to the object, which
+That wakes no Durable Object. Nor does the dog icon at `/icon.png` and `/favicon.ico`, which anyone
+may read, also while the gateway is paused. Every request with an id goes to the object, which
 checks the token first, so that an ended one gets 401 and the assistant renews. An idle computer's object wakes only when a row
 ends: once within a day, then when the connection does.
 
 The gateway answers `initialize`, `tools/list` and `ping` itself, and sends on
 only calls of the tools in `src/tools.json`: a new tool needs a deploy here too.
 That list must say the same as the daemon's own list (`internal/mcp`):
-`TestToolsArePinned` there compares the two.
+`TestToolsArePinned` there compares the two. A new field of a tool goes out in the daemon's
+release first and is deployed here after it: a daemon refuses a call with a field it does not know,
+so with the gateway first, plans that use the field would be refused whole.
 
 `BLOCKED` stops computers, by id. An id of a connection, which it took before
 2026-12-22, does nothing now. The computer's address stops, but not the person. A new key

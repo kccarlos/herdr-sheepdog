@@ -315,6 +315,9 @@ func setupTerminal(ctx context.Context, configPath, envFile string, asked bool, 
 	}
 	fprintf(stdout, "  %-21s  pair a phone (QR code), or this computer's browser while phone access is off\n", "sheepdog pair"+l.flags())
 	fprintf(stdout, "  %-21s  the Sheepdog page, on this computer\n", "sheepdog open"+l.flags())
+	if l.cfg.Assistants.GatewayURL != "" {
+		fprintf(stdout, "  %-21s  use it from Claude or another AI personal assistant\n", "sheepdog connect"+l.flags())
+	}
 	if !hasDisplay() {
 		fprintln(stdout, "")
 		fprintf(stdout, "No browser here? From your own computer: ssh -N -L %[1]d:127.0.0.1:%[1]d <this host>, then open http://127.0.0.1:%[1]d/voice there.\n", l.cfg.Web.Port)

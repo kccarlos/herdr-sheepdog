@@ -60,6 +60,7 @@ func TestShapesAreRedactedWithoutConfig(t *testing.T) {
 	ghPat := "github" + "_pat_" + "11ABCDEF0_" + strings.Repeat("z9Q", 12)
 	slackBot := "xox" + "b-" + "123456789012-" + "FAKEFAKEFAKEFAKE"
 	slackUser := "xox" + "p-" + "987654321098-" + "FAKEFAKEFAKEFAKE"
+	signIn := strings.Repeat("0a1b2c3d", 8)
 	awsKey := "AK" + "IA" + "FAKEFAKEFAKEFAKE"
 	for _, in := range []string{
 		"key AIzaSyA1234567890abcdefghijklmnopqrstu in a URL",
@@ -76,13 +77,14 @@ func TestShapesAreRedactedWithoutConfig(t *testing.T) {
 		"fine-grained " + ghPat + " in log",
 		"slack bot " + slackBot + " and user " + slackUser,
 		"aws id " + awsKey + " in output",
+		"open https://gateway.example/start/abcdefgh12345678/" + signIn + " in a browser",
 		"relay https://me:hunter2pass" + "@relay.example is up",
 	} {
 		out := r.String(in)
 		for _, leak := range []string{
 			"AIzaSyA123", "abcdefghijklmnop", "sk-or-v1", "ZZZsecretZZZ", "AIzaSecond",
 			"plainlongtokenvalue", "MIGTAgEAMBMG", "sk-FakeK", "qzxv",
-			ghpTok, ghoTok, ghPat, slackBot, slackUser, awsKey, "hunter2pass",
+			ghpTok, ghoTok, ghPat, slackBot, slackUser, awsKey, "hunter2pass", signIn,
 		} {
 			if strings.Contains(out, leak) {
 				t.Errorf("%q -> %q leaks %q", in, out, leak)
@@ -95,6 +97,7 @@ func TestShapesAreRedactedWithoutConfig(t *testing.T) {
 		"pane_id w5:p1 turn_id t-12",
 		"monkey: banana-split",
 		"https://unpkg.com/pkg@1.0 ssh://git@github.com/a/b",
+		"https://example.com/start/guide/first-steps",
 		"call_00_xoxuwTT1s9a12esbdi0Z9019",
 		"prefixes ghp_ github_pat_ xoxb- xoxp- AKIA alone",
 	} {
