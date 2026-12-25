@@ -12,7 +12,6 @@ public final class RowsOnScreen {
     public init() {}
 
     public var isEmpty: Bool { ids.isEmpty }
-    public var count: Int { ids.count }
 
     public func set(_ id: String, visible: Bool) {
         if visible {
