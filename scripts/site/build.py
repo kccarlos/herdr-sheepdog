@@ -207,7 +207,7 @@ def page(lang, name, path, context, preview, extra=None, variant=None):
     # GitHub Pages answers any unknown address, at any depth, with /404.html: its links start at the root.
     root = "/" if name == "notfound" else "./" + "../" * path.count("/")
     values = dict(context, lang=lang, root=root, canonical=BASE_URL + path, head_extra="",
-                  css_v=file_hash("site.css"), js_v=file_hash("app.js"))
+                  css_v=file_hash("site.css"), js_v=file_hash("app.js"), herd_v=file_hash("herd.js"), dog_v=file_hash("dog.wasm"))
     texts = for_variant(strings(lang), variant or name)
     values["on"] = texts.pop("on", "")  # "on this Mac", for the strings that say where
     values.update(resolve(texts, values))
@@ -639,7 +639,7 @@ class Parse(html.parser.HTMLParser):
             self.errors.append("<img src=%s> has no alt" % a.get("src"))
         if HEX.search(a.get("style") or ""):
             self.errors.append("raw hex %s in a style; use a token" % HEX.search(a["style"]).group())
-        self.links += [a[key] for key in ("href", "src", "srcset", "data-src", "data-clip") if a.get(key)]
+        self.links += [a[key] for key in ("href", "src", "srcset", "data-src", "data-clip", "data-herd", "data-dog") if a.get(key)]
 
     def handle_endtag(self, tag):
         self.in_title = False

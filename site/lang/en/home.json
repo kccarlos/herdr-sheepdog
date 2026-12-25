@@ -28,6 +28,8 @@
  "trip_alt": "The iPhone app’s demo with scripted agents: codex-payments asks to run npm install p-retry, you say yes, go ahead, and it installs.",
  "clip_pause": "Pause",
  "clip_play": "Play",
+ "herd_mouse": "Your turn: lead me with your mouse",
+ "herd_touch": "Your turn: drag me or tap",
  "quick_title": "Set it up on:",
  "quick_none": "No Herdr yet?",
  "why_title": "Stop checking terminals. Just ask.",

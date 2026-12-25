@@ -83,16 +83,30 @@
     }, { threshold: [.1, .2, .3, .4, .5, .6] }).observe(el);
   }
 
-  /* The phone clip, twice, with a Pause button; the bubbles light up in step. Not loaded on narrow screens, where the phone is hidden. */
+  /* One Pause button for what moves by itself on the first screen: the phone clip, and the dog for as long as it is there. */
+  var pz = $(".pz"), clip = null, dog = null, held = false;
+  function button() {
+    var on = dog ? !held : !!clip && !clip.paused;
+    pz.setAttribute("aria-label", pz.getAttribute(on ? "data-pause" : "data-play"));
+    $("use", pz).setAttribute("href", on ? "#i-pause" : "#i-play");
+    pz.hidden = !dog && (!clip || clip.ended) && d.activeElement !== pz;  // never hide it under the keyboard focus
+  }
+  if (pz) {
+    pz.addEventListener("blur", function () { setTimeout(button); });
+    pz.addEventListener("click", function () {
+      held = dog ? !held : !!clip && !clip.paused;
+      if (held) { if (clip) clip.pause(); }
+      else if (clip && (!dog || !clip.ended)) clip.play().catch(function () {});
+      if (dog) dog.hold(held);
+      button();
+    });
+  }
+
+  /* The phone clip, twice; the bubbles light up in step. Not loaded on narrow screens, where the phone is hidden. */
   var trip = $("[data-trip]"), still = $("[data-clip]");
   if (trip && matchMedia("(min-width:641px)").matches) {
-    var v = d.createElement("video"), bubbles = $$("[data-at]", trip), pz = $(".pz", trip), at = 0;
+    var v = d.createElement("video"), bubbles = $$("[data-at]", trip), at = 0;
     var light = function () { bubbles.forEach(function (b) { b.classList.toggle("on", v.ended || v.currentTime >= +b.getAttribute("data-at")); }); };
-    var show = function (on) {
-      trip.classList.toggle("play", on);
-      pz.setAttribute("aria-label", pz.getAttribute(on ? "data-pause" : "data-play"));
-      $("use", pz).setAttribute("href", on ? "#i-pause" : "#i-play");
-    };
     v.muted = v.playsInline = true;
     v.setAttribute("aria-hidden", "true");
     v.poster = still.currentSrc;
@@ -100,13 +114,22 @@
     still.after(v);
     v.loop = true;  // until the second run has begun
     v.addEventListener("timeupdate", function () { if (v.currentTime < at) v.loop = false; at = v.currentTime; light(); });
-    var over = function () { pz.hidden = v.ended && d.activeElement !== pz; };  // never hide it under the keyboard focus
-    v.addEventListener("ended", over);
-    pz.addEventListener("blur", function () { setTimeout(over); });
-    v.addEventListener("play", function () { light(); show(true); pz.hidden = false; });
-    v.addEventListener("pause", function () { show(false); });  // also when the browser pauses it
+    v.addEventListener("ended", button);
+    v.addEventListener("play", function () { clip = v; light(); trip.classList.add("play"); button(); });
+    v.addEventListener("pause", function () { trip.classList.remove("play"); button(); });  // also when the browser pauses it
     v.play().catch(function () {});
-    pz.addEventListener("click", function () { if (v.paused) v.play(); else v.pause(); });
+  }
+
+  /* The dog peeks in, rounds up the agents, and lets you lead it (herd.js). Fetched when the page is done; if it
+     cannot run here, or data is to be saved, the first screen stays as it is. */
+  var hero = $("[data-herd]");
+  if (hero && window.WebAssembly && !(navigator.connection && navigator.connection.saveData)) {
+    var gone = function () { dog = null; button(); };
+    var come = function () {
+      import(new URL(hero.getAttribute("data-herd"), d.baseURI)).then(function (m) { return m.start(hero, gone); })
+        .then(function (it) { dog = it; dog.hold(held); button(); }).catch(function () {});
+    };
+    if (d.readyState === "complete") come(); else addEventListener("load", come);
   }
 
   /* Once each, when it comes into view: the agent that waits rises, the dots run, the tasks turn green. */
