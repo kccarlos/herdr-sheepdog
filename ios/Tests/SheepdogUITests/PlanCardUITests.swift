@@ -23,12 +23,24 @@ private final class PlanDaemon {
     }
     private var _broken = false
 
+    /// The plan needs one file, whose first upload is cut off.
+    var listsAFile: Bool {
+        get { lock.withLock { needsFile } }
+        set { lock.withLock { needsFile = newValue } }
+    }
+    private var needsFile = false, uploads = 0
+
     var startBodies: [String] { lock.withLock { starts } }
 
     private func answer(_ method: String, _ path: String, _ body: String) -> (Int, String) {
         if path == "/api/plans" { return (200, #"{"protocol":1,"plans":[\#(plan(whole: false))]}"#) }
         if _broken { return (500, #"{"error":"broken"}"#) }
         if path.hasSuffix("/check") { return (200, #"{"recommend":"factory","reason":"The checks pass and there are 2 results to reach."}"#) }
+        if path.contains("/files?for=1") {
+            uploads += 1
+            if uploads == 1 { return (408, #"{"error":"the upload took too long"}"#) }
+            print = "f-file"
+        }
         if path.hasSuffix("/decline") { state = "declined" }
         if path.hasSuffix("/start") {
             starts.append(body)
@@ -45,8 +57,15 @@ private final class PlanDaemon {
 
     private func plan(whole: Bool) -> String {
         let steps = (1 ... 30).map { "Step \($0): change one more screen, then look at it in the dark." }.joined(separator: #"\n\n"#)
-        let words = whole ? #","text":"Words \#(print).\n\n\#(steps)\n\nThe last words.","done_when":["it is dark","tests pass"],"fingerprint":"\#(print)""# : ""
+        let words = whole ? #","text":"Words \#(print).\n\n\#(steps)\n\nThe last words.","done_when":["it is dark","tests pass"],"fingerprint":"\#(print)"\#(files)"# : ""
         return #"{"id":"pln-1","source":"claude.ai","folder":"/code/notes-app","folder_name":"notes-app","title":"Dark mode","state":"\#(state)","created_at":"2026-12-21T10:42:00Z","changed_at":"2026-12-21T10:42:00Z","project":"\#(state == "started" ? "notes-1" : "")"\#(words)}"#
+    }
+
+    /// The added file is what `-sheepdogPlanFile` gives.
+    private var files: String {
+        guard needsFile else { return "" }
+        let added = #","added":[{"n":1,"name":"logo.png","bytes":7,"sha256":"48168fa99cb7e014e77dbf4af79fc5b2a50caac8e820883ea7326f88bc713ac9","type":"image/png","by":"person","for":1}]"#
+        return #","files":[{"name":"logo.png","bytes":1200000,"note":"The logo for the start page."}]"# + (uploads > 1 ? added : "")
     }
 
     func launch(_ extra: [String] = []) throws -> XCUIApplication {
@@ -93,6 +112,34 @@ final class PlanCardUITests: UITestCase {
         point.tap()
         XCTAssertTrue(app.descendants(matching: .any)["factoryProject.board"].waitForExistence(timeout: 15), "Start opens the project")
         XCTAssertEqual(daemon.startBodies.map { $0.contains("f2") }, [false, true], "one start for each words shown")
+    }
+
+    // ui-only: the menu and the buttons of a file's row at a real size, and that Start stays on after an own file.
+    func testAFileIsAddedAfterACutUploadAndStartStaysOn() throws {
+        let daemon = try PlanDaemon()
+        daemon.listsAFile = true
+        defer { daemon.stub.stop() }
+        let app = try daemon.launch(["-sheepdogPlanFile", "logo.png"])
+        showAgentsPane(app)
+        tapWhenTappable(app.buttons["plan.row.pln-1"].firstMatch, "the plan's row", timeout: 15)
+        pickFactory(app)
+        let start = app.buttons["plan.start"].firstMatch
+        XCTAssertTrue(start.isEnabled, "a missing file stops Start")
+        XCTAssertTrue(app.staticTexts["plan.missing"].exists)
+        let add = app.buttons["plan.file.add.1"].firstMatch
+        for _ in 0 ..< 20 where !add.isHittable { app.swipeDown(velocity: .slow) }
+        let again = app.buttons["Try again to add logo.png, 7 bytes"].firstMatch
+        tapWhenTappable(add, "Add")
+        tapWhenTappable(app.buttons["plan.file.pick"].firstMatch, "File")
+        tapWhenTappable(again, "Try again")
+        XCTAssertTrue(app.buttons["Remove logo.png, 7 bytes"].firstMatch.waitForExistence(timeout: 10))
+        XCTAssertFalse(again.exists)
+        XCTAssertFalse(app.staticTexts["plan.missing"].exists)
+        XCTAssertFalse(app.staticTexts["plan.changed"].exists)
+        XCTAssertTrue(start.isEnabled, "an own file took the pick away")
+        tapWhenTappable(start, "Start")
+        XCTAssertTrue(app.descendants(matching: .any)["factoryProject.board"].waitForExistence(timeout: 15))
+        XCTAssertEqual(daemon.startBodies.map { $0.contains("f-file") }, [true])
     }
 }
 

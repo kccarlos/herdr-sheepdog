@@ -1182,7 +1182,7 @@ function reSignIn() {
 }
 
 // fetchSoon gives up on a computer that does not answer.
-const fetchSoon = (url, init = {}, ms = ANSWER_MS) => fetch(url, { ...init, signal: AbortSignal.timeout?.(ms) });
+const fetchSoon = (url, init = {}, ms = ANSWER_MS) => fetch(url, { ...init, signal: init.signal || AbortSignal.timeout?.(ms) });
 
 async function authedFetch(url, init, ms) {
   const res = await fetchSoon(url, init, ms);

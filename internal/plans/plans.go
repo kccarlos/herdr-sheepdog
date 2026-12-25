@@ -116,7 +116,7 @@ func hashOf(parts ...any) string {
 // Goal is what runs after Start. The id is made after the plan's text, so the text
 // cannot close the marks around it early.
 func (p Plan) Goal() string {
-	return factory.PlanGoal(p.ID, p.Title, p.Text+"\n\nDone when:\n- "+strings.Join(p.DoneWhen, "\n- ")) + p.filesNote()
+	return factory.PlanGoal(p.ID, p.Title, p.Text+"\n\nDone when:\n- "+strings.Join(p.DoneWhen, "\n- ")+p.listedNames()) + p.filesNote()
 }
 
 var longGap = regexp.MustCompile(fmt.Sprintf(`[\t\p{Zs}]{%d,}`, maxGap))

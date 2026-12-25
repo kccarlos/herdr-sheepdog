@@ -7,9 +7,10 @@ import { such } from '../static/assistants.js';
 import { PLUGGED_IN, playOnce } from '../static/plugged-in.js';
 import { PAIR_HINT } from '../factory/asks.js';
 import { newIdempotencyKey, openQuestions } from './approvals.js';
+import { adding, createPlanFiles, filesPart, listedFiles, missingNote, onlyOwnFiles } from './planfiles.js';
 import { avatar, h2, icon, put } from './screens.js';
 
-const CHANGED = 'The plan changed. Read it again before you press Start.';
+const CHANGED = 'The plan or its files changed. Read it again before you press Start.';
 const isOpen = (p) => p.state === 'waiting' || p.state === 'starting';
 const STATUS = {
   waiting: () => 'Nothing runs yet. It starts only when you press Start.',
@@ -34,7 +35,8 @@ export function planPage(c, host) {
   const status = c.unanswered ? 'It is not known yet whether this plan started.' : STATUS[p.state]?.(p) || p.state;
   return (c.changed && isOpen(p) ? `<p class="bad" role="alert">${CHANGED}</p>` : '')
     + `<p class="mu sm"><b>Plan from ${esc(p.source)}</b><br>${esc(host)}, ${esc(when)}<br><code>${esc(p.folder)}</code></p><p>${esc(status)}</p>`
-    + `<section class="words" aria-label="The plan’s own words"><p class="mu sm">Written by ${esc(p.source)}</p><h3>${esc(p.title)}</h3><p class="text">${esc(p.text)}</p>${p.done_when?.length ? `<h4>Done when</h4><ul>${p.done_when.map((d) => `<li>${esc(d)}</li>`).join('')}</ul>` : ''}</section>`
+    + `<section class="words" aria-label="The plan’s own words"><p class="mu sm">Written by ${esc(p.source)}</p><h3>${esc(p.title)}</h3><p class="text">${esc(p.text)}</p>${p.done_when?.length ? `<h4>Done when</h4><ul>${p.done_when.map((d) => `<li>${esc(d)}</li>`).join('')}</ul>` : ''}${listedFiles(p)}</section>`
+    + filesPart(c)
     + (isOpen(p) && c.paired !== false ? choices(c, host) : '');
 }
 
@@ -56,8 +58,8 @@ export function planBar(c) {
   const button = (act, text, quiet, off) => `<button class="pill2${quiet ? ' quiet' : ''}" data-act="${act}"${off || c.busy ? ' disabled' : ''}>${text}</button>`;
   if (!isOpen(p)) return button('close', 'Done', p.project) + (p.project ? `<a class="pill2" href="/factory#${esc(encodeURIComponent(p.project))}" target="_blank" rel="noopener">Open</a>` : '');
   if (!c.paired) return `<form><p class="sm"><b>Pair this browser to start it.</b> ${PAIR_HINT}</p><input name="code" value="${esc(c.code || '')}" aria-label="Pairing code or link" placeholder="XXXX-XXXX" autocomplete="one-time-code">${button('pair', 'Pair')}${c.message ? `<p class="bad sm" role="alert">${esc(c.message)}</p>` : ''}</form>`;
-  return `<p class="mu sm" tabindex="-1">${c.run ? 'This uses your model quota.' : 'Pick how to run it, then Start turns on.'}</p>`
-    + button('start', c.busy === 'start' ? 'Starting…' : 'Start', false, !c.run) + button('decline', 'Decline', true);
+  return `<p class="mu sm" tabindex="-1">${adding(c) ? 'Adding files. Start turns on when that is done.' : (c.run ? 'This uses your model quota.' : 'Pick how to run it, then Start turns on.') + (missingNote(c) && ' ' + missingNote(c))}</p>`
+    + button('start', c.busy === 'start' ? 'Starting…' : 'Start', false, !c.run || adding(c)) + button('decline', 'Decline', true);
 }
 
 /** $: element by id. local: the page is on the computer itself, where the setup page answers.
@@ -67,10 +69,11 @@ export function createPlans({ $, fetch, local, signIn, pair, state, changed, tel
   let list = null, web = null, inviteEnded = false; // web: GET /api/assistants
   let card = null; // the plan on the screen, what was picked and what the daemon said
   let barAt = 0; // when its buttons last changed
+  let picking = 0; // the entry of the plan's list a file is picked for, 0 for none
   const host = () => state.host || 'your computer';
 
-  async function call(path, body, { ms, key } = {}) {
-    const r = await fetch('/api/' + path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json', ...(key && { 'Idempotency-Key': key }) }, body: JSON.stringify(body) } : { cache: 'no-store' }, ms);
+  async function call(path, body, { ms, key, method, form, signal } = {}) {
+    const r = await fetch('/api/' + path, form ? { method: 'POST', body: form, signal } : method ? { method } : body ? { method: 'POST', headers: { 'Content-Type': 'application/json', ...(key && { 'Idempotency-Key': key }) }, body: JSON.stringify(body) } : { cache: 'no-store' }, ms);
     const data = await r.json().catch(() => ({}));
     if (!r.ok) throw Object.assign(new Error(data.error || `Sheepdog refused (${r.status}).`), { status: r.status, code: data.code, results: data.results });
     return data;
@@ -83,18 +86,25 @@ export function createPlans({ $, fetch, local, signIn, pair, state, changed, tel
   }
 
   /** Reads the plan. Other words need a new look and a new pick. */
-  async function read(c) {
+  async function read(c, removed) {
     try {
-      const p = await call('plans/' + encodeURIComponent(c.id));
-      if (c.plan && c.plan.fingerprint !== p.fingerprint) Object.assign(c, { changed: true, run: '', again: false, message: '', checks: [] });
-      else if (!isOpen(p)) Object.assign(c, { message: '', checks: [] });
-      else if (c.unanswered) c.message = p.state === 'waiting' ? 'Not started. Press Start again.' : '';
-      show(c, p);
+      take(c, await call('plans/' + encodeURIComponent(c.id)), removed);
     } catch (e) {
       c.error = e.status ? e.message : `${host()} does not answer.`;
       paint(c);
     }
   }
+
+  /** removed: the number of the file this page took out. */
+  function take(c, p, removed) {
+    const own = c.plan && onlyOwnFiles(c, p, removed);
+    if (c.plan && c.plan.fingerprint !== p.fingerprint && !own) Object.assign(c, { changed: true, run: '', again: false, message: '', checks: [] });
+    else if (!isOpen(p) || own) Object.assign(c, { message: '', checks: [] });
+    else if (c.unanswered) c.message = p.state === 'waiting' ? 'Not started. Press Start again.' : '';
+    show(c, p);
+  }
+
+  const files = createPlanFiles({ call, paint, take, read, host, tell: (c, text) => { if (c === card) $('plan-news').textContent = text; } });
 
   function show(c, p) {
     if (c === card && c.plan && c.plan.state !== p.state) $('plan-news').textContent = STATUS[p.state]?.(p) || p.state;
@@ -120,7 +130,7 @@ export function createPlans({ $, fetch, local, signIn, pair, state, changed, tel
   }
 
   async function open(id) {
-    const c = card = { id, run: '' };
+    const c = card = { id, run: '', uploads: [] };
     $('plan-folder').textContent = $('plan-news').textContent = '';
     paint(c);
     if (!$('plan-dialog').open) $('plan-dialog').showModal();
@@ -129,7 +139,7 @@ export function createPlans({ $, fetch, local, signIn, pair, state, changed, tel
   }
 
   async function act(c, action) {
-    if (c.busy) return;
+    if (c.busy || (action === 'start' && adding(c))) return;
     const [as, kind] = c.run.split(':');
     const body = action === 'start' ? { fingerprint: c.plan.fingerprint, as, kind, again: c.again || undefined } : {};
     // Kept after no answer came: a second press must not start the plan twice.
@@ -200,8 +210,13 @@ export function createPlans({ $, fetch, local, signIn, pair, state, changed, tel
   });
   $('plan-dialog').addEventListener('click', (e) => {
     if (tooSoon(e, barAt) && e.target.closest('#plan-bar')) return e.preventDefault(); // Decline comes where Pair was
-    const { act: action, run } = e.target.closest('[data-act], [data-run]')?.dataset || {};
-    if (run) {
+    const { act: action, run, file, n } = e.target.closest('[data-act], [data-run], [data-file]')?.dataset || {};
+    if (file === 'add') {
+      picking = Number(n);
+      $('plan-file').multiple = !picking;
+      $('plan-file').click();
+    } else if (file) files.pressed(card, file, Number(n));
+    else if (run) {
       const at = barAt;
       card.run = run;
       paint(card);
@@ -215,7 +230,17 @@ export function createPlans({ $, fetch, local, signIn, pair, state, changed, tel
     e.preventDefault();
     pairHere(card, e.target.elements.code.value);
   });
-  $('plan-dialog').addEventListener('close', () => { card = null; closed(); });
+  $('plan-file').addEventListener('change', (e) => {
+    const picked = [...e.target.files];
+    e.target.value = ''; // the same file can be picked again
+    files.add(card, picked, picking);
+  });
+  $('plan-dialog').addEventListener('close', () => {
+    const cut = card ? files.close(card) : [];
+    if (cut.length && card.plan.state === 'waiting') showError(`Not added to the plan “${card.plan.title}”, because it was closed: ${cut.join(', ')}`);
+    card = null;
+    closed();
+  });
 
   function readWeb() {
     fetch('/api/assistants', { cache: 'no-store' }).then((r) => r.json()).then((a) => {
