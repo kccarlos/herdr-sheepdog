@@ -181,8 +181,9 @@ test('a file of another device needs a new look, also when it comes with one of 
   assert.equal(p.canStart(), false, 'Start would run a file nobody looked at');
 });
 
-test('Start waits for files on their way, and a cancelled one is not added', async () => {
+test('Start waits for files on their way, and a cancelled one is not added', async (t) => {
   const p = await withFiles({ 'plans/p1/files': (init) => new Promise((_, no) => { init.signal.addEventListener('abort', () => no(init.signal.reason)); }) });
+  t.after(() => p.$('plan-dialog').close()); // else a failure waits for the upload's limit
   await p.pick('factory');
   await p.file('add', 0);
   await p.choose(new File(['slow'], 'slow.bin'));

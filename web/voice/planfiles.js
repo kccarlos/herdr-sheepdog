@@ -61,7 +61,7 @@ export function onlyOwnFiles(c, p, removed) {
 
 function reason(e, host) {
   if (e.code === 'proof_required' || e.status === 401) return 'This browser is not paired any more. Pair it, then try again.';
-  if (e.code) return e.message;
+  if (e.status && e.code) return e.message; // a browser's own error has a code too
   switch (e.status) {
     case undefined: return e.name === 'NotReadableError' || e.name === 'NotFoundError' ? 'This file could not be read.' : `${host} did not answer. Try again.`;
     case 400: return 'The file did not arrive whole. Try again.';
