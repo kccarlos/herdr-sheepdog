@@ -128,6 +128,9 @@ func connectAssistant(ctx context.Context, base, assistant string, s gateway.Sta
 	fprintf(stdout, "Open this link in the browser where you are signed in to %s, on any computer or phone.\n", name)
 	fprintf(stdout, "It works once, for 15 minutes. Send it to nobody: whoever opens it can connect their own %s.\n", name)
 	fprintf(stdout, "Add Sheepdog there, check that the page names %s, then press Allow. Each step: %s\n\n", computer, assistantSteps)
+	if assistant == "claude" {
+		fprintln(stdout, "No form opens? Claude Free allows one custom connector: in Claude, open Plugins and remove the old one.\nThen get a new link: press Ctrl+C and run sheepdog connect claude again.\n")
+	}
 	return waitForAssistant(ctx, base, assistant, s.Connections, stdout)
 }
 
