@@ -1,0 +1,26 @@
+  Antigravity CLI 1.6.4
+  Gemini Hydrogen (Low)
+  /Users/me/dev/made-up-folder/demo
+
+────────────────────────────────────────────────────────────────────────────────
+>
+────────────────────────────────────────────────────────────────────────────────
+Switch Model
+
+  Search:
+          ────────────────────
+
+  Gemini Helium
+> Gemini Hydrogen   (current)
+  Gemini Carbon
+  Gemini Neon
+  Claude Opus 5.5
+  Claude Sonnet 5.5
+
+  Effort  ◂      ◉──────────○──────────○──────────○      ▸
+                low      medium      high       xhigh
+            Faster responses, lighter reasoning — great for simpler tasks
+
+Keyboard: ↑/↓ Navigate  ←/→ Effort  enter Select  esc Go Back
+
+                                                           Gemini Hydrogen · low

@@ -42,6 +42,15 @@ type Proposal struct {
 	Title    string   `json:"title"`
 	Plan     string   `json:"plan"`
 	DoneWhen []string `json:"done_when"`
+	Files    []File   `json:"files"`
+}
+
+// File is one entry of a proposal's list of files: words about a file, not the file.
+type File struct {
+	Name   string `json:"name"`
+	Bytes  int64  `json:"bytes"`
+	SHA256 string `json:"sha256"`
+	Note   string `json:"note"`
 }
 
 // Proposed is the card a plan became.
@@ -124,12 +133,15 @@ var tools = []struct {
 }, {
 	name: "propose_plan", title: "Propose a plan",
 	description: "Sends a plan to this computer, where it waits until the person reads it and starts or declines it in Sheepdog. It starts nothing. " +
-		"place is the id of an entry in the places that status lists. Keep the id it returns: status does not list your plans.",
+		"place is the id of an entry in the places that status lists. Keep the id it returns: status does not list your plans. " +
+		"It sends text only. If you can push to the repository, put files on a branch and name the commit in the plan. If you cannot, list the files the work needs in files: the list carries no content, and the person adds the files themselves in Sheepdog.",
 	input: `{"type":"object","properties":{"place":{"type":"string"},"title":{"type":"string","maxLength":80},"plan":{"type":"string","maxLength":8000},` +
-		`"done_when":{"type":"array","items":{"type":"string","maxLength":200},"minItems":1,"maxItems":8}},"required":["place","title","plan","done_when"],"additionalProperties":false}`,
+		`"done_when":{"type":"array","items":{"type":"string","maxLength":200},"minItems":1,"maxItems":8},` +
+		`"files":{"type":"array","items":{"type":"object","properties":{"name":{"type":"string","maxLength":80},"bytes":{"type":"integer"},"sha256":{"type":"string","maxLength":64},"note":{"type":"string","maxLength":200}},` +
+		`"required":["name"],"additionalProperties":false},"maxItems":10}},"required":["place","title","plan","done_when"],"additionalProperties":false}`,
 	call: func(ctx context.Context, s Sheepdog, by Caller, args json.RawMessage) (any, error) {
 		var p Proposal
-		if err := decode(args, &p, "place, title, plan and a list done_when"); err != nil {
+		if err := decode(args, &p, "place, title, plan, a list done_when and, if files are needed, a list files with name, bytes, sha256 and note"); err != nil {
 			return nil, err
 		}
 		return s.ProposePlan(ctx, by, p)

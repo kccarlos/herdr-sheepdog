@@ -67,9 +67,10 @@ type Draft struct {
 	Title      string   `json:"title"`
 	Text       string   `json:"text,omitempty"`
 	DoneWhen   []string `json:"done_when,omitempty"`
+	Files      []Listed `json:"files,omitempty"`
 }
 
-// Plan is one kept plan. Its text is cleaned once, on arrival, and never changes.
+// Plan is one kept plan. Its words are cleaned once, on arrival, and never change.
 type Plan struct {
 	ID string `json:"id"`
 	Draft
@@ -77,7 +78,11 @@ type Plan struct {
 	CreatedAt time.Time `json:"created_at"`
 	ChangedAt time.Time `json:"changed_at"`
 	As        string    `json:"as,omitempty"`
+	Added     []File    `json:"added,omitempty"`
+	FileSeq   int       `json:"file_seq,omitempty"` // the last File.N given
 	Result
+
+	filesDir string // the store's, set by Start for Goal
 }
 
 // Result is what a start made: a factory project or an agent's pane.
@@ -94,9 +99,16 @@ type Inbox interface {
 
 var _ Inbox = (*Store)(nil)
 
-// Fingerprint names the exact words and folder on the card.
-func (p Plan) Fingerprint() string {
-	b, _ := json.Marshal([]any{p.Folder, p.Title, p.Text, p.DoneWhen})
+// Fingerprint names all that is on the card: the words, the folder and the files that
+// were added. Start takes only the one that was shown.
+func (p Plan) Fingerprint() string { return hashOf(p.words(), p.Added) }
+
+// words names only what the assistant sent: the same plan sent again is the same card,
+// whatever was added to it since.
+func (p Plan) words() string { return hashOf(p.Folder, p.Title, p.Text, p.DoneWhen, p.Files) }
+
+func hashOf(parts ...any) string {
+	b, _ := json.Marshal(parts)
 	sum := sha256.Sum256(b)
 	return hex.EncodeToString(sum[:])
 }
@@ -104,7 +116,7 @@ func (p Plan) Fingerprint() string {
 // Goal is what runs after Start. The id is made after the plan's text, so the text
 // cannot close the marks around it early.
 func (p Plan) Goal() string {
-	return factory.PlanGoal(p.ID, p.Title, p.Text+"\n\nDone when:\n- "+strings.Join(p.DoneWhen, "\n- "))
+	return factory.PlanGoal(p.ID, p.Title, p.Text+"\n\nDone when:\n- "+strings.Join(p.DoneWhen, "\n- ")) + p.filesNote()
 }
 
 var longGap = regexp.MustCompile(fmt.Sprintf(`[\t\p{Zs}]{%d,}`, maxGap))
@@ -142,7 +154,11 @@ func refuse(code, format string, a ...any) error {
 
 // accept cleans d and checks its size. A refusal never repeats the plan's words.
 func accept(d Draft) (Draft, error) {
-	if len(d.Title)+len(d.Text)+len(strings.Join(d.DoneWhen, "")) > maxBytes {
+	size := len(d.Title) + len(d.Text) + len(strings.Join(d.DoneWhen, ""))
+	for _, f := range d.Files {
+		size += len(f.Name) + len(f.SHA256) + len(f.Note)
+	}
+	if size > maxBytes {
 		return d, refuse("too_long", "The plan is over 64 KB.")
 	}
 	d.Source, d.Title, d.Text = oneLine(d.Source), oneLine(d.Title), clean(d.Text)
@@ -156,6 +172,10 @@ func accept(d Draft) (Draft, error) {
 		}
 	}
 	d.DoneWhen = done
+	var err error
+	if d.Files, err = acceptFiles(d.Files); err != nil {
+		return d, err
+	}
 	switch {
 	case d.Connection == "" || d.Source == "" || !filepath.IsAbs(d.Folder):
 		return d, refuse("bad_plan", "The plan needs a connection, a source and a folder.")
@@ -174,6 +194,7 @@ type Store struct {
 	Arrived func(Plan)
 
 	path    string
+	files   string // <dataDir>/plan-files, absolute
 	blocked func(folder string) error
 
 	mu    sync.Mutex
@@ -189,6 +210,10 @@ func Open(dataDir string, blocked func(folder string) error) (*Store, error) {
 		return s, nil
 	}
 	s.path = filepath.Join(dataDir, "plans.json")
+	var err error
+	if s.files, err = filepath.Abs(filepath.Join(dataDir, "plan-files")); err != nil {
+		return nil, err
+	}
 	if fi, err := os.Stat(s.path); err == nil && fi.Size() > maxFile {
 		return nil, fmt.Errorf("%s is over %d MB", s.path, maxFile>>20)
 	}
@@ -219,6 +244,7 @@ func (s *Store) saveLocked(next []Plan) error {
 		}
 	}
 	s.plans = next
+	s.sweepLocked(next)
 	return nil
 }
 
@@ -238,6 +264,9 @@ func (s *Store) currentLocked() []Plan {
 	return out
 }
 
+// idPrefix begins every plan's id, and so the name of its folder of files.
+const idPrefix = "pln-"
+
 // Propose keeps d as a waiting plan. The same plan sent again while it waits is
 // the same card.
 func (s *Store) Propose(d Draft) (Plan, error) {
@@ -248,11 +277,11 @@ func (s *Store) Propose(d Draft) (Plan, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := time.Now()
-	p := Plan{ID: "pln-" + strings.ToLower(rand.Text()[:16]), Draft: d, State: Waiting, CreatedAt: now, ChangedAt: now}
+	p := Plan{ID: idPrefix + strings.ToLower(rand.Text()[:16]), Draft: d, State: Waiting, CreatedAt: now, ChangedAt: now}
 	cur, open, recent := s.currentLocked(), 0, 0
 	for _, q := range cur {
 		if q.State == Waiting || q.State == Starting {
-			if q.Connection == p.Connection && q.Fingerprint() == p.Fingerprint() {
+			if q.Connection == p.Connection && q.words() == p.words() {
 				return q, nil
 			}
 			open++
@@ -281,6 +310,7 @@ func (s *Store) List() []Plan {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	out := s.currentLocked()
+	s.sweepLocked(out)
 	slices.Reverse(out)
 	return out
 }
@@ -351,12 +381,16 @@ func (s *Store) Start(id string, c Choice, run func(Plan) (Result, error)) (Plan
 	case cur[i].State == Starting && !c.Again:
 		return Plan{}, refuse("start_unclear", "Sheepdog stopped while this plan was starting. Look whether it runs before you press Start again.")
 	}
+	if err := s.filesAsAdded(cur[i]); err != nil {
+		return Plan{}, err
+	}
 	before := cur[i]
 	cur[i].State, cur[i].As, cur[i].ChangedAt = Starting, c.As, time.Now()
 	if err := s.saveLocked(cur); err != nil {
 		return Plan{}, err
 	}
 	p := cur[i]
+	p.filesDir = s.files
 	var res Result
 	func() {
 		s.busy[id] = true

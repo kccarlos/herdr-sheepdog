@@ -18,6 +18,7 @@ var knownKinds = []string{"claude", "codex", "agy", "gemini", "opencode", "pi", 
 const (
 	stateLive  = "live"
 	claudeApp  = "claude-code"
+	agyApp     = "antigravity"
 	spawnLabel = "sheepdog"
 	spawnValue = "spawn"
 	shellValue = "shell"
@@ -48,8 +49,11 @@ func kindOf(t hc.Terminal) string {
 
 // appKind maps a status app name to a kind.
 func appKind(app string) string {
-	if app == claudeApp {
+	switch app {
+	case claudeApp:
 		return "claude"
+	case agyApp:
+		return "agy"
 	}
 	return app
 }

@@ -176,6 +176,9 @@ type idemRecorder struct {
 
 func (r *idemRecorder) Header() http.Header { return r.w.Header() }
 
+// Unwrap lets a handler set the connection's deadlines.
+func (r *idemRecorder) Unwrap() http.ResponseWriter { return r.w }
+
 func (r *idemRecorder) WriteHeader(code int) {
 	if r.status == 0 {
 		r.status = code

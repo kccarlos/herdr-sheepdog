@@ -201,6 +201,9 @@ func (s *Supervisor) startAgent(ctx context.Context, req spawnStart) (started, e
 		if req.NewSpace {
 			dir.Pane = ""
 		}
+		if dir.Pane == "" && herdr.IsHome(dir.Path) {
+			dir.Name = herdr.HomeName
+		}
 	}
 	if req.Worktree != "" {
 		if why, err := worktreeRefusal(ctx, dir, req.Worktree); err != nil {

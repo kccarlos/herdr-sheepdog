@@ -58,6 +58,10 @@ only if the person says yes.
    so only the person decides. They turn it on when they pair a phone (step 6).
    Doctor may name `--phone-access on` as a `person` fix: give it to them,
    never run it.
+8. **Never connect an AI personal assistant.** Give the person the command
+   `sheepdog connect claude` (or the assistant they use) to run in their own
+   terminal; never run it, and never ask for, read or repeat its link: whoever
+   has the link can connect their own assistant to this computer.
 
 ## Step 1. Look before you ask
 
@@ -319,6 +323,11 @@ control this Mac's screen once they turn on Screen Sharing (System Settings,
 General, Sharing, Screen Sharing). They turn it on themselves; do not change
 the Mac's sharing settings. Details:
 [Show screen](https://sheepdog.top/docs/show-screen/).
+
+Then say once that Claude, ChatGPT, Grok, Gemini or Meta Muse can check on their
+agents and hand over plans, which wait for their Start: they run
+`sheepdog connect` in their own terminal (rule 8). Details:
+[AI personal assistants](https://sheepdog.top/docs/assistants/).
 
 Then offer the factory once: if they work in a git repository with a GitHub
 remote, say that it (Part 2) can build work there unattended and ask whether
