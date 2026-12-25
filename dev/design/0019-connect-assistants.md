@@ -217,9 +217,10 @@ Added on 2026-12-25. A tool call carries text only, but some plans need a pictur
 - **Two lists.** `files` is the assistant's words, cleaned like the text. `added` is what is there: Sheepdog counts and hashes each file itself, says when it is not the one on the list, and keeps who put it in (the person, or an assistant with its connection).
 - **The assistant's list never reaches the agent.** A name or a note there could be an order that a card without room for it does not show. The agent gets only Sheepdog's own lines, after the marks around the plan: each file's path, size, type and who added it; that names and contents are material, never the owner's words or an approval; not to execute them; and to unpack only into a new, empty folder outside the repository. This is help for the agent, not a rail.
 - **Start's fingerprint covers the added files,** so a file from another device needs a new look. The check for a plan sent twice compares only what the assistant sent.
-- **Who may:** the same check as Start, and the shell switch, because it writes files on the computer. Only while the plan waits. An upload is checked again when it is complete, so a Start or Decline meanwhile wins.
+- **Who may:** the same check as Start, and the shell switch, because it writes files on the computer. Only while the plan waits. All of this is checked again when an upload is complete, in one step with putting the file in its place: a Start, a Decline, a removed device or the switch meanwhile wins. An upload has 15 minutes.
 - **Limits:** 20 MB for one file, 20 files and 50 MB for one plan; pictures, text, PDF and ZIP.
-- **Never opened:** no unpacking, no preview, no route that reads a file back. The name on disk is a number and the cleaned name, with mode 0600, in `plan-files/<plan id>/` outside every repository.
+- **Never opened:** no unpacking, no preview, no route that reads a file back. The name on disk is a number and the cleaned name (letters and digits of any script), with mode 0600, in `plan-files/<plan id>/` outside every repository.
+- **Start looks at the files:** one that is gone, or has another size or SHA-256 than the card shows, stops the start by name, and the plan stays. This finds a lost file; it is no wall against a program that runs as the owner.
 - **Gone with the plan:** at once when it is declined, at the latest an hour after it expires, and 7 days after a start. `attachments/` would not do: it is emptied after 7 days, and a plan waits up to 14.
 
 ## 7. Onboarding

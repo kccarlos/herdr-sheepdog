@@ -23,6 +23,8 @@ func sumOf(s string) string {
 	return hex.EncodeToString(b[:])
 }
 
+func yes() error { return nil } // the caller's own check
+
 func byPerson(name string, entry int) File {
 	return File{Name: name, Type: "text/plain", By: ByPerson, For: entry}
 }
@@ -42,7 +44,7 @@ func kept(dir string) string {
 
 func add(t *testing.T, s *Store, id string, f File, body string) Plan {
 	t.Helper()
-	p, err := s.AddFile(id, f, strings.NewReader(body))
+	p, err := s.AddFile(id, f, strings.NewReader(body), yes)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,11 +99,11 @@ func TestAddedFiles(t *testing.T) {
 	add(t, s, p.ID, byPerson("two.txt", 2), "two")
 	add(t, s, p.ID, File{Name: "three.txt", Type: "text/plain", By: ByAssistant, Connection: "c1", For: 3}, "other")
 	add(t, s, p.ID, byPerson("four.txt", 0), "four")
-	if _, err := s.AddFile(p.ID, byPerson("again.txt", 1), strings.NewReader("one")); code(err) != "file_there" {
+	if _, err := s.AddFile(p.ID, byPerson("again.txt", 1), strings.NewReader("one"), yes); code(err) != "file_there" {
 		t.Errorf("a second file for the same entry = %v", err)
 	}
 	for _, n := range []int{-1, 4} {
-		if _, err := s.AddFile(p.ID, byPerson("x.txt", n), strings.NewReader("x")); code(err) != "bad_file" {
+		if _, err := s.AddFile(p.ID, byPerson("x.txt", n), strings.NewReader("x"), yes); code(err) != "bad_file" {
 			t.Errorf("entry %d = %v", n, err)
 		}
 	}
@@ -191,7 +193,7 @@ func TestFileLimits(t *testing.T) {
 	p, _ := s.Propose(draft("a"))
 	put := func(n int64, want string) {
 		t.Helper()
-		if _, err := s.AddFile(p.ID, byPerson("a.bin", 0), io.LimitReader(zeros{}, n)); code(err) != want {
+		if _, err := s.AddFile(p.ID, byPerson("a.bin", 0), io.LimitReader(zeros{}, n), yes); code(err) != want {
 			t.Fatalf("%d bytes = %v, want %s", n, err, want)
 		}
 	}
@@ -212,7 +214,7 @@ func TestFileLimits(t *testing.T) {
 	}
 	put(1, "too_many_files")
 	for _, name := range []string{"", ".", "..", "../x", "a/b", ".hidden"} {
-		if _, err := s.AddFile(p.ID, byPerson(name, 0), strings.NewReader("x")); code(err) != "bad_file" {
+		if _, err := s.AddFile(p.ID, byPerson(name, 0), strings.NewReader("x"), yes); code(err) != "bad_file" {
 			t.Errorf("the name %q = %v", name, err)
 		}
 	}
@@ -242,7 +244,7 @@ func TestUploadLosesToTheCard(t *testing.T) {
 	}{
 		"start": {"already_closed", func(t *testing.T, s *Store, p Plan) {
 			if _, err := s.Start(p.ID, Choice{Fingerprint: p.Fingerprint(), As: AsFactory}, func(p Plan) (Result, error) {
-				if _, err := s.AddFile(p.ID, byPerson("b.txt", 0), strings.NewReader("b")); code(err) != "already_closed" {
+				if _, err := s.AddFile(p.ID, byPerson("b.txt", 0), strings.NewReader("b"), yes); code(err) != "already_closed" {
 					t.Errorf("a file during the start = %v", err)
 				}
 				if _, err := s.RemoveFile(p.ID, 1); code(err) != "already_closed" {
@@ -266,7 +268,7 @@ func TestUploadLosesToTheCard(t *testing.T) {
 			d := draft("a")
 			d.Files = []Listed{{Name: "a"}}
 			p, _ := s.Propose(d)
-			if _, err := s.AddFile(p.ID, byPerson("late.txt", 1), &hook{do: func() { c.do(t, s, p) }}); code(err) != c.want {
+			if _, err := s.AddFile(p.ID, byPerson("late.txt", 1), &hook{do: func() { c.do(t, s, p) }}, yes); code(err) != c.want {
 				t.Errorf("the late file = %v, want %s", err, c.want)
 			}
 			if left := kept(dir); strings.Contains(left, "late") || strings.Contains(left, uploadPrefix) {
@@ -280,8 +282,102 @@ func TestUploadLosesToTheCard(t *testing.T) {
 	p, _ := s.Propose(draft("a"))
 	var crashed *Store
 	_, _ = s.Start(p.ID, Choice{Fingerprint: p.Fingerprint(), As: AsFactory}, func(Plan) (Result, error) { crashed = open(t, dir); return Result{}, nil })
-	if _, err := crashed.AddFile(p.ID, byPerson("a.txt", 0), strings.NewReader("a")); code(err) != "already_closed" {
+	if _, err := crashed.AddFile(p.ID, byPerson("a.txt", 0), strings.NewReader("a"), yes); code(err) != "already_closed" {
 		t.Errorf("a file after a start that was cut off = %v", err)
+	}
+}
+
+// The caller's own check is made again when the file is complete, with nothing in between
+// it and the file's place.
+func TestUploadIsAllowedAtItsEnd(t *testing.T) {
+	dir := t.TempDir()
+	s := open(t, dir)
+	p, _ := s.Propose(draft("a"))
+	here, no := false, errors.New("not any more")
+	_, err := s.AddFile(p.ID, byPerson("a.txt", 0), &hook{do: func() { here = true }}, func() error {
+		if !here || s.mu.TryLock() {
+			t.Error("asked before the file was here, or without the lock")
+		}
+		return no
+	})
+	if got, _ := s.Get(p.ID); !errors.Is(err, no) || len(got.Added) != 0 || kept(dir) != "" {
+		t.Errorf("%v, added %+v, on disk %q", err, got.Added, kept(dir))
+	}
+}
+
+// Start refuses, and names, a file that is not what the card shows; the plan still waits, and
+// starts when the file is there again.
+func TestStartNeedsTheFiles(t *testing.T) {
+	for name, spoil := range map[string]func(path string) error{
+		"gone":         os.Remove,
+		"another size": func(path string) error { return os.WriteFile(path, []byte("longer"), 0o600) },
+		"same size":    func(path string) error { return os.WriteFile(path, []byte("two"), 0o600) },
+		"a link": func(path string) error { // as long as the file
+			return errors.Join(os.Rename(path, filepath.Join(filepath.Dir(path), "abc")), os.Symlink("abc", path))
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			s := open(t, dir)
+			p, _ := s.Propose(draft("a"))
+			add(t, s, p.ID, byPerson("good.txt", 0), "good")
+			p = add(t, s, p.ID, byPerson("spoilt.txt", 0), "one")
+			path := filepath.Join(dir, "plan-files", p.ID, "2-spoilt.txt")
+			if err := spoil(path); err != nil {
+				t.Fatal(err)
+			}
+			ran := 0
+			start := func() error {
+				_, err := s.Start(p.ID, Choice{Fingerprint: p.Fingerprint(), As: AsFactory}, func(Plan) (Result, error) { ran++; return Result{}, nil })
+				return err
+			}
+			err := start()
+			if got, _ := s.Get(p.ID); code(err) != RefuseFileChanged || !strings.Contains(err.Error(), "spoilt.txt") || strings.Contains(err.Error(), "good.txt") || ran != 0 || got.State != Waiting {
+				t.Fatalf("start = %v, ran %d times, the plan is %s", err, ran, got.State)
+			}
+			if err := errors.Join(os.RemoveAll(path), os.WriteFile(path, []byte("one"), 0o600)); err != nil {
+				t.Fatal(err)
+			}
+			if err := start(); err != nil || ran != 1 {
+				t.Errorf("start with the file back = %v, ran %d times", err, ran)
+			}
+		})
+	}
+}
+
+// A crash can leave a file that plans.json does not list. It goes while the plan waits; after
+// the start the folder may hold an agent's work, and a link to another folder is never followed.
+func TestUnlistedFilesGo(t *testing.T) {
+	dir := t.TempDir()
+	s := open(t, dir)
+	waits, _ := s.Propose(draft("waits"))
+	runs, _ := s.Propose(draft("runs"))
+	linked, _ := s.Propose(draft("linked"))
+	add(t, s, waits.ID, byPerson("a.txt", 0), "a")
+	runs = add(t, s, runs.ID, byPerson("a.txt", 0), "a")
+	if _, err := s.Start(runs.ID, Choice{Fingerprint: runs.Fingerprint(), As: AsFactory}, func(Plan) (Result, error) { return Result{}, nil }); err != nil {
+		t.Fatal(err)
+	}
+	root, mine := filepath.Join(dir, "plan-files"), t.TempDir()
+	if err := os.Symlink(mine, filepath.Join(root, linked.ID)); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{filepath.Join(root, waits.ID, "2-lost.txt"), filepath.Join(root, runs.ID, "2-work.txt"), filepath.Join(mine, "2-mine.txt")} {
+		if err := os.WriteFile(path, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s = open(t, dir)
+	if !strings.Contains(kept(dir), "2-lost.txt") {
+		t.Error("Open, which doctor calls too, removed a file")
+	}
+	s.Sweep()
+	left := kept(dir)
+	if strings.Contains(left, "2-lost.txt") || !strings.Contains(left, waits.ID+"/1-a.txt") || !strings.Contains(left, runs.ID+"/2-work.txt") {
+		t.Errorf("left %s", left)
+	}
+	if _, err := os.Stat(filepath.Join(mine, "2-mine.txt")); err != nil {
+		t.Error(err)
 	}
 }
 
@@ -371,7 +467,7 @@ func TestFileNotSaved(t *testing.T) {
 	if err := errors.Join(os.Remove(filepath.Join(dir, "plans.json")), os.MkdirAll(filepath.Join(dir, "plans.json", "in the way"), 0o700)); err != nil {
 		t.Fatal(err)
 	}
-	_, err := s.AddFile(p.ID, byPerson("CANARY.txt", 0), strings.NewReader("x"))
+	_, err := s.AddFile(p.ID, byPerson("CANARY.txt", 0), strings.NewReader("x"), yes)
 	got, _ := s.Get(p.ID)
 	if !errors.Is(err, ErrNotSaved) || strings.Contains(err.Error(), dir) || strings.Contains(err.Error(), "CANARY") || len(got.Added) != 0 || strings.Contains(kept(dir), "CANARY") {
 		t.Errorf("%v, %+v, on disk %s", err, got.Added, kept(dir))
@@ -379,7 +475,7 @@ func TestFileNotSaved(t *testing.T) {
 	if err := errors.Join(os.RemoveAll(filepath.Join(dir, "plan-files")), os.WriteFile(filepath.Join(dir, "plan-files"), nil, 0o600)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.AddFile(p.ID, byPerson("CANARY.txt", 0), strings.NewReader("x")); !errors.Is(err, ErrNotSaved) || strings.Contains(err.Error(), dir) {
+	if _, err := s.AddFile(p.ID, byPerson("CANARY.txt", 0), strings.NewReader("x"), yes); !errors.Is(err, ErrNotSaved) || strings.Contains(err.Error(), dir) {
 		t.Errorf("no folder = %v", err)
 	}
 }

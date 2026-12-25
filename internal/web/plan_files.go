@@ -14,6 +14,27 @@ import (
 // The files a person adds to a waiting plan (dev/reference/ws-contract.md "Plans").
 // They are stored and named, never unpacked, shown or run, and no route reads them out.
 
+// planUploadTime is enough for 20 MB at 200 kbit/s. After it a lost phone holds nothing open.
+const planUploadTime = 15 * time.Minute
+
+var errPlanFilesOff = errors.New("files for plans are off on this computer, like the shell (the setup page switches it)")
+
+// signedOut is a device that was removed, or whose sign-in ended, while its file arrived.
+type signedOut struct{ reason string }
+
+func (signedOut) Error() string { return "unauthorized" }
+
+// mayStillAdd is asked when the whole file is here: the route's own checks were made before it.
+func (s *Server) mayStillAdd(r *http.Request) error {
+	if dev, reason := s.authenticate(r); dev == "" || dev != deviceOf(r) {
+		return signedOut{reason}
+	}
+	if !s.shellOn.Load() {
+		return errPlanFilesOff
+	}
+	return nil
+}
+
 // pairedDevice lets only a paired device go on: not this computer, where agents run.
 func pairedDevice(w http.ResponseWriter, dev string) bool {
 	if dev == "" || dev == localDevice {
@@ -34,7 +55,7 @@ func (s *Server) handlePlanFile(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, "plans are not available")
 		return
 	case !s.shellOn.Load(): // like attachments: it writes files on the computer
-		writeError(w, http.StatusForbidden, "files for plans are off on this computer, like the shell (the setup page switches it)")
+		writeError(w, http.StatusForbidden, errPlanFilesOff.Error())
 		return
 	}
 	fields := map[string]any{"action": "file_removed", "plan": id, "device_id": dev}
@@ -52,21 +73,25 @@ func (s *Server) handlePlanFile(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
+		// The server clears it before the connection's next request. A test's recorder has none.
+		_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(s.planUpload))
 		up, ok := readUpload(w, r, true)
 		if !ok {
 			return
 		}
 		fields["action"], fields["type"] = "file_added", up.typ
 		status = http.StatusCreated
-		p, err = s.deps.Plans.AddFile(id, plans.File{Name: cleanFileName(up.name, up.ext), Type: up.typ, By: plans.ByPerson, For: which}, up.body)
+		p, err = s.deps.Plans.AddFile(id, plans.File{Name: cleanFileName(up.name, up.ext), Type: up.typ, By: plans.ByPerson, For: which}, up.body,
+			func() error { return s.mayStillAdd(r) })
 		if err == nil {
 			fields["bytes"] = p.Added[len(p.Added)-1].Bytes
 		}
 	}
 	var ref *factory.Refusal
+	var out signedOut
 	switch {
 	case err == nil:
-	case errors.As(err, &ref), errors.Is(err, plans.ErrNotSaved): // neither has a name or a path
+	case errors.As(err, &ref), errors.As(err, &out), errors.Is(err, errPlanFilesOff), errors.Is(err, plans.ErrNotSaved): // none has a name or a path
 		fields["error"] = err.Error()
 	default:
 		fields["error"] = "upload failed"
@@ -77,6 +102,10 @@ func (s *Server) handlePlanFile(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, status, viewOf(p))
 	case ref != nil:
 		writeFactoryRefusal(w, err)
+	case errors.As(err, &out):
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized", "reason": out.reason})
+	case errors.Is(err, errPlanFilesOff):
+		writeError(w, http.StatusForbidden, err.Error())
 	case errors.Is(err, plans.ErrNotSaved):
 		writeError(w, http.StatusInternalServerError, err.Error())
 	default:

@@ -147,8 +147,9 @@ func (s *Store) waitingLocked(id string) ([]Plan, int, error) {
 
 // AddFile puts body into a waiting plan. The caller has checked who asks and sets Name,
 // Type, By, Connection and For; the rest is found here. The upload is read without the
-// lock, so everything is checked again after it: a start or decline meanwhile wins.
-func (s *Store) AddFile(id string, f File, body io.Reader) (Plan, error) {
+// lock, so everything is checked again after it: a start or decline meanwhile wins. allowed
+// is the caller's own check, made again at that point; it must not use the store.
+func (s *Store) AddFile(id string, f File, body io.Reader, allowed func() error) (Plan, error) {
 	if s.files == "" {
 		return Plan{}, notSaved(errors.New("there is no data directory"))
 	}
@@ -170,6 +171,9 @@ func (s *Store) AddFile(id string, f File, body io.Reader) (Plan, error) {
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if err := allowed(); err != nil {
+		return Plan{}, err
+	}
 	cur, i, err := s.roomLocked(id, f)
 	if err != nil {
 		return Plan{}, err
@@ -230,6 +234,33 @@ func (s *Store) receive(f *File, body io.Reader) (string, error) {
 	return tmp.Name(), nil
 }
 
+// RefuseFileChanged is Start's refusal whose text names a file: it is for the card, not the log.
+const RefuseFileChanged = "file_changed"
+
+// filesAsAdded refuses a plan with a file that is no longer what the card shows.
+func (s *Store) filesAsAdded(p Plan) error {
+	for _, f := range p.Added {
+		if !f.isAt(filepath.Join(s.files, p.ID, f.stored())) {
+			return refuse(RefuseFileChanged, "%s is gone from this computer, or was changed. Remove it from the plan and add it again, or decline the plan.", f.Name)
+		}
+	}
+	return nil
+}
+
+func (f File) isAt(path string) bool {
+	if fi, err := os.Lstat(path); err != nil || !fi.Mode().IsRegular() || fi.Size() != f.Bytes {
+		return false
+	}
+	r, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	defer func() { _ = r.Close() }()
+	sum := sha256.New()
+	_, err = io.Copy(sum, r)
+	return err == nil && hex.EncodeToString(sum.Sum(nil)) == f.SHA256
+}
+
 // RemoveFile takes file n out of a waiting plan again.
 func (s *Store) RemoveFile(id string, n int) (Plan, error) {
 	s.mu.Lock()
@@ -247,11 +278,11 @@ func (s *Store) RemoveFile(id string, n int) (Plan, error) {
 	if err := s.saveLocked(cur); err != nil {
 		return Plan{}, notSaved(err)
 	}
-	_ = os.Remove(filepath.Join(s.files, id, gone.stored())) // if it stays, it goes with the plan's folder
+	_ = os.Remove(filepath.Join(s.files, id, gone.stored())) // if it stays, the next sweep takes it
 	return cur[i], nil
 }
 
-// Sweep deletes the files of plans that are over. Reading and changing plans does it
+// Sweep deletes the files of plans that are over, and any that no plan lists. Reading and changing plans does it
 // too; the daemon also calls it now and then, for a plan that expires unseen.
 func (s *Store) Sweep() { s.List() }
 
@@ -269,9 +300,22 @@ func (s *Store) sweepLocked(ps []Plan) {
 			}
 		case strings.HasPrefix(e.Name(), idPrefix):
 			i, err := find(ps, e.Name())
-			if err != nil || !ps[i].keepsFiles() {
+			switch {
+			case err != nil || !ps[i].keepsFiles():
 				_ = os.RemoveAll(path)
+			case ps[i].State == Waiting && e.IsDir(): // later the folder may hold an agent's work
+				ps[i].sweepUnlisted(path)
 			}
+		}
+	}
+}
+
+// sweepUnlisted removes what a crash left in p's folder: a file saved before the list was.
+func (p Plan) sweepUnlisted(dir string) {
+	entries, _ := os.ReadDir(dir)
+	for _, e := range entries {
+		if !slices.ContainsFunc(p.Added, func(f File) bool { return f.stored() == e.Name() }) {
+			_ = os.Remove(filepath.Join(dir, e.Name()))
 		}
 	}
 }

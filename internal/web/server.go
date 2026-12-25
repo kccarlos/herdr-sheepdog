@@ -318,6 +318,8 @@ type Server struct {
 	// without a restart (shell.go). kindHook, when set, classifies a
 	// request's peer in place of remoteKind (tests).
 	shellOn atomic.Bool
+	// planUpload is how long the upload of a plan's file may take.
+	planUpload time.Duration
 	// tsOn is web.tailscale_https, live; tsErr the last failure to get
 	// the certificate (tsnet.go).
 	tsOn     atomic.Bool
@@ -415,7 +417,7 @@ func New(deps Deps) (*Server, error) {
 		}
 		deps.TLS = id
 	}
-	s := &Server{deps: deps, log: deps.Logger, mux: http.NewServeMux(), closing: make(chan struct{}), audio: feedback.NewAudioLog(), limits: newRateLimiter()}
+	s := &Server{deps: deps, log: deps.Logger, mux: http.NewServeMux(), closing: make(chan struct{}), audio: feedback.NewAudioLog(), limits: newRateLimiter(), planUpload: planUploadTime}
 	s.hub = newHub(s)
 	s.idem = newIdemStore(deps.Now)
 	if ch, ok := s.cardHost(); ok {

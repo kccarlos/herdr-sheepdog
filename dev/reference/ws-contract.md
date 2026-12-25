@@ -1645,9 +1645,10 @@ The body is `multipart/form-data` with one `file` field, at most 20 MB.
 The daemon sniffs the type from the bytes (the client's header is
 ignored) and takes PNG, JPEG, GIF, WebP, PDF and plain text; anything else
 is `415`. It saves the file as `<data_dir>/attachments/<pane>/<time>-<random>-<name>`
-(mode 0600, folder 0700): the name is the client's base name reduced to
-`A–Z a–z 0–9 . _ -` (no spaces, so the path reads as one word in a prompt),
-at most 64 characters, with the sniffed type's extension. The answer is
+(mode 0600, folder 0700): the name is the client's base name with only letters
+and digits of any script and `. _ -` (no spaces, so the path reads as one word
+in a prompt), at most 64 characters and about 180 bytes before the extension,
+which is the sniffed type's; text keeps its own. The answer is
 `201`:
 
 ```jsonc
@@ -2196,8 +2197,11 @@ that expires, or that is sent again while it waits, sends none.
   only while [`web.shell`](../../docs/config.md) is on (else `403`), and only while the plan is `waiting`
   (else `409 already_closed`). Also `409 file_there` (the entry has its file: remove that first),
   `409 too_many_files`, `413 too_large`, `400 bad_file`, and `415` for another type.
+  An upload has 15 minutes (20 MB at 200 kbit/s), then `408`. When it is complete, the device, its
+  sign-in, the switch and the plan are checked again: one that was removed meanwhile gets `401`.
   The daemon stores the file as it is, in `<data_dir>/plan-files/<plan id>/` (folder 0700,
-  file 0600, name cleaned), and never unpacks, shows or runs it. No route reads it back.
+  file 0600, name cleaned as for attachments; a ZIP ends in `.zip` unless it is a `.docx`, `.xlsx`
+  or `.pptx`), and never unpacks, shows or runs it. No route reads it back.
 - `DELETE /api/plans/{id}/files/{n}` removes the file with that `n` and answers with the plan, under
   the same conditions. An `n` is never used again in its plan.
 - After Start the agent gets the absolute paths, below the plan's words. The files are deleted when the plan is
@@ -2209,6 +2213,7 @@ that expires, or that is sent again while it waits, sends none.
   and returns the plan with its `project` or `pane_id`. Only a paired device may:
   this computer itself gets `403 proof_required`. `plan_changed` means another text
   or other added files than the ones shown, `project_running` that the folder's project is not finished,
+  `file_changed` that the added file named in `error` is gone from the computer or was changed there,
   `already_closed` that the plan is no longer waiting. `start_unclear` means the
   daemon stopped during an earlier start: ask the person to look, then send
   `"again": true`. A failed start leaves the plan as it was.

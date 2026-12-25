@@ -10,9 +10,13 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
+	"unicode"
+
+	"golang.org/x/text/unicode/norm"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/hc"
 )
@@ -30,8 +34,11 @@ const (
 	attachmentMaxAge        = 7 * 24 * time.Hour
 	attachmentMaxFiles      = 500
 	attachmentMaxTotalBytes = 1 << 30
-	// attachmentNameMax caps the kept part of the client's file name.
-	attachmentNameMax = 64
+	// These cap the kept part of the client's file name, in characters and in bytes: with
+	// the number or time before it and the extension, it stays under a file system's 255.
+	attachmentNameMax   = 64
+	attachmentNameBytes = 180
+	attachmentExtBytes  = 16
 )
 
 // AttachmentResponse is the body of POST /api/agents/{pane_id}/attachments.
@@ -186,18 +193,24 @@ func readUpload(w http.ResponseWriter, r *http.Request, zip bool) (uploaded, boo
 	return uploaded{clientName, typ, ext, io.MultiReader(bytes.NewReader(head), part)}, true
 }
 
-// attachmentReadStatus is 413 for a body over the cap, else 400.
+// attachmentReadStatus is 413 for a body over the cap, 408 for one that took too long, else 400.
 func attachmentReadStatus(err error) int {
 	var tooBig *http.MaxBytesError
-	if errors.As(err, &tooBig) {
+	switch {
+	case errors.As(err, &tooBig):
 		return http.StatusRequestEntityTooLarge
+	case errors.Is(err, os.ErrDeadlineExceeded):
+		return http.StatusRequestTimeout
 	}
 	return http.StatusBadRequest
 }
 
 func attachmentReadMessage(status int) string {
-	if status == http.StatusRequestEntityTooLarge {
+	switch status {
+	case http.StatusRequestEntityTooLarge:
 		return "too big (max 20 MB)"
+	case http.StatusRequestTimeout:
+		return "the upload took too long"
 	}
 	return "upload failed"
 }
@@ -227,15 +240,16 @@ func attachmentName(client, ext string, now time.Time) string {
 	return now.UTC().Format("20060102-150405") + "-" + hex.EncodeToString(rnd[:]) + "-" + cleanFileName(client, ext)
 }
 
-// cleanFileName is the client's base name reduced to [A-Za-z0-9._-] (no
-// spaces, so the path reads as one word in a prompt) and capped, then ext
-// when the type has a fixed one.
+// cleanFileName is the client's base name with only letters and digits of any script and
+// "._-" (no spaces, so the path reads as one word in a prompt; nothing invisible), never
+// hidden and capped. ext is the type's fixed extension, "" to keep the client's.
 func cleanFileName(client, ext string) string {
-	base := filepath.Base(strings.ReplaceAll(client, `\`, "/"))
+	base := norm.NFC.String(filepath.Base(strings.ReplaceAll(client, `\`, "/")))
 	var b strings.Builder
 	dash := false
 	for _, r := range base {
-		ok := r < 128 && (r == '.' || r == '_' || r >= '0' && r <= '9' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z')
+		ok := r == '.' || r == '_' || unicode.In(r, unicode.L, unicode.M, unicode.Nd) && // marks: many scripts need them
+			!unicode.In(r, unicode.Other_Default_Ignorable_Code_Point, unicode.Variation_Selector) // blank letters
 		if !ok {
 			if !dash {
 				b.WriteByte('-')
@@ -246,22 +260,37 @@ func cleanFileName(client, ext string) string {
 		b.WriteRune(r)
 		dash = false
 	}
-	clean := strings.Trim(b.String(), ".-_")
-	// Office files are ZIP archives too: report.docx becomes report.docx.zip.
-	if ext != "" && (ext != ".zip" || strings.EqualFold(filepath.Ext(clean), ext)) {
-		clean = strings.Trim(strings.TrimSuffix(clean, filepath.Ext(clean)), ".-_")
+	stem := strings.Trim(b.String(), ".-_")
+	own := filepath.Ext(stem)
+	switch short := own != "" && len(own) <= attachmentExtBytes; {
+	case ext == "" && short:
+		ext = own
+	case ext == "":
+		own, ext = "", ".txt"
+	case ext != ".zip" || strings.EqualFold(own, ext):
+	case slices.Contains(officeExts, strings.ToLower(own)):
+		ext = own
+	default: // app.jar becomes app.jar.zip
+		own = ""
 	}
-	if len(clean) > attachmentNameMax {
-		clean = strings.Trim(clean[:attachmentNameMax], ".-_")
+	stem = strings.TrimSuffix(stem, own)
+	n := 0
+	for i := range stem {
+		if n == attachmentNameMax || i >= attachmentNameBytes {
+			stem = stem[:i]
+			break
+		}
+		n++
 	}
-	if clean == "" {
-		clean = "file"
+	if stem = strings.Trim(stem, ".-_"); stem == "" {
+		stem = "file"
 	}
-	if ext == "" && filepath.Ext(clean) == "" {
-		ext = ".txt"
-	}
-	return clean + ext
+	return stem + ext
 }
+
+// officeExts are the ZIP formats that keep their extension: an agent knows them by it, and
+// they cannot hold macros (those are .docm, .xlsm and .pptm).
+var officeExts = []string{".docx", ".xlsx", ".pptx"}
 
 // pruneAttachments removes attachments older than attachmentMaxAge and
 // the pane folders left empty. It runs at start-up and on every upload.

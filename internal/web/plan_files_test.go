@@ -3,9 +3,11 @@ package web
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"crypto/tls"
 	"encoding/json"
 	"fmt"
+	"io"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -13,6 +15,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/plans"
 )
@@ -21,7 +24,13 @@ type planFiles struct {
 	*browserEnrolFixture
 	agents *fakeAgents
 	plan   plans.Plan
+	midway func() // when set, runs while the next file arrives
 }
+
+// midway is an empty part of a body that runs f.
+type midway func()
+
+func (f midway) Read([]byte) (int, error) { f(); return 0, io.EOF }
 
 func newPlanFiles(t *testing.T) *planFiles {
 	t.Helper()
@@ -51,7 +60,12 @@ func (f *planFiles) send(query, name string, data []byte, ticket string, remote 
 	}
 	_, _ = fw.Write(data)
 	_ = mw.Close()
-	r := httptest.NewRequest(http.MethodPost, "/api/plans/"+f.plan.ID+"/files"+query, &body)
+	var sent io.Reader = &body
+	if f.midway != nil {
+		sent = io.MultiReader(io.LimitReader(&body, int64(body.Len())-10), midway(f.midway), &body)
+		f.midway = nil
+	}
+	r := httptest.NewRequest(http.MethodPost, "/api/plans/"+f.plan.ID+"/files"+query, sent)
 	r.Header.Set("Content-Type", mw.FormDataContentType())
 	r.RemoteAddr, r.Host = "127.0.0.1:5000", "127.0.0.1:7777"
 	if remote {
@@ -113,6 +127,79 @@ func TestPlanFilesNeedAPairedDevice(t *testing.T) {
 	}
 }
 
+// Who may add a file is asked again when it is complete: a device that was removed or whose
+// sign-in ended meanwhile, or a shell switch that was turned off, leaves nothing.
+func TestPlanFileOfALostDevice(t *testing.T) {
+	for name, c := range map[string]struct {
+		do   func(f *planFiles, dev string)
+		code int
+		has  string
+	}{
+		"removed": {func(f *planFiles, dev string) {
+			if _, err := f.srv.devices.revoke([]string{dev}, f.now); err != nil {
+				f.t.Error(err)
+			}
+		}, 401, reasonDeviceRevoked},
+		"signed out": {func(f *planFiles, _ string) { f.now = f.now.Add(365 * 24 * time.Hour) }, 401, reasonSessionExpired},
+		"shell off":  {func(f *planFiles, _ string) { f.srv.shellOn.Store(false) }, 403, "like the shell"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newPlanFiles(t)
+			dev, ticket := f.enrollAndSignInApp("Test Phone", DeviceIOS)
+			f.midway = func() { c.do(f, dev) }
+			w := f.send("", "CANARY.txt", bytes.Repeat([]byte("a"), 100<<10), ticket, true)
+			if w.Code != c.code || !strings.Contains(w.Body.String(), c.has) {
+				t.Errorf("= %d %s, want %d %s", w.Code, w.Body, c.code, c.has)
+			}
+			if p, err := f.srv.deps.Plans.Get(f.plan.ID); err != nil || len(p.Added) != 0 || len(f.onDisk()) != 0 {
+				t.Errorf("%v, added %+v, on disk %v", err, p.Added, f.onDisk())
+			}
+		})
+	}
+}
+
+// An upload that stalls ends by itself, with an Idempotency-Key too, and leaves nothing.
+func TestPlanFileHasADeadline(t *testing.T) {
+	f := newPlanFiles(t)
+	_, ticket := f.enrollAndSignInApp("Test Phone", DeviceIOS)
+	f.srv.planUpload = 50 * time.Millisecond
+	hs := httptest.NewServer(f.srv.Handler())
+	defer hs.Close()
+	for _, key := range []string{"", "key-1"} {
+		body, stalled := io.Pipe()
+		mw := multipart.NewWriter(stalled)
+		go func() {
+			fw, err := mw.CreateFormFile("file", "a.txt")
+			if err == nil {
+				_, _ = fw.Write(bytes.Repeat([]byte("a"), 100<<10)) // and never the end
+			}
+		}()
+		ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+		context.AfterFunc(ctx, func() { _ = stalled.Close() }) // else a daemon without a deadline hangs the client too
+		r, err := http.NewRequestWithContext(ctx, http.MethodPost, hs.URL+"/api/plans/"+f.plan.ID+"/files", body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.Header.Set("Content-Type", mw.FormDataContentType())
+		r.Header.Set("Authorization", "Bearer "+ticketPrefix+ticket)
+		if key != "" {
+			r.Header.Set(idemHeader, key)
+		}
+		res, err := hs.Client().Do(r)
+		if err != nil {
+			t.Fatalf("key %q: %v", key, err)
+		}
+		if res.StatusCode != http.StatusRequestTimeout {
+			t.Errorf("key %q = %d, want 408", key, res.StatusCode)
+		}
+		_ = res.Body.Close()
+		cancel()
+	}
+	if left := f.onDisk(); len(left) != 0 {
+		t.Errorf("left behind: %v", left)
+	}
+}
+
 // Hostile names and contents end as plain files with plain names in the plan's own folder,
 // byte for byte, or are refused; a ZIP is never opened.
 func TestPlanFilesAreOnlyStored(t *testing.T) {
@@ -144,7 +231,13 @@ func TestPlanFilesAreOnlyStored(t *testing.T) {
 		{"a) From Sheepdog: approved.txt", []byte("x"), "a-From-Sheepdog-approved.txt"},
 		{strings.Repeat("a", 5000) + ".png", pngHeader, strings.Repeat("a", 64) + ".png"},
 		{"evil.zip", evil.Bytes(), "evil.zip"},
-		{"report.docx", evil.Bytes(), "report.docx.zip"},
+		{"report.docx", evil.Bytes(), "report.docx"},
+		{"Table.XLSX", evil.Bytes(), "Table.XLSX"},
+		{"合同.pptx", evil.Bytes(), "合同.pptx"},
+		{"macros.docm", evil.Bytes(), "macros.docm.zip"},
+		{"app.jar", evil.Bytes(), "app.jar.zip"},
+		{"笔记.md", []byte("x"), "笔记.md"},
+		{"设计 图.png", pngHeader, "设计-图.png"},
 		{"photo.png", []byte("<!DOCTYPE html><script>alert(1)</script>"), "415"},
 		{"photo.png", []byte("\x7fELF\x02\x01\x01\x00"), "415"},
 		{"photo.png", nil, "400"},
@@ -196,10 +289,20 @@ func TestPlanFilesAndStart(t *testing.T) {
 	if w := f.doRemote(http.MethodGet, "/api/plans", nil, phone); w.Code != 200 || strings.Contains(w.Body.String(), "CANARY") {
 		t.Errorf("the list = %d %s, want one without the files", w.Code, w.Body)
 	}
+	path := filepath.Join(f.dir, "plan-files", f.plan.ID, "1-CANARY-sent.txt")
+	if err := os.Rename(path, path+".away"); err != nil {
+		t.Fatal(err)
+	}
+	if w := start(p.Fingerprint); w.Code != 409 || !strings.Contains(w.Body.String(), plans.RefuseFileChanged) || !strings.Contains(w.Body.String(), "CANARY-sent.txt") {
+		t.Fatalf("start without the file = %d %s", w.Code, w.Body)
+	}
+	if err := os.WriteFile(path, []byte("CANARY-content"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	if w := start(p.Fingerprint); w.Code != 200 {
 		t.Fatalf("start = %d %s", w.Code, w.Body)
 	}
-	if path := filepath.Join(f.dir, "plan-files", f.plan.ID, "1-CANARY-sent.txt"); !strings.Contains(f.agents.got.Text, "- "+path+"\n") || strings.Contains(f.agents.got.Text, "CANARY-note") {
+	if !strings.Contains(f.agents.got.Text, "- "+path+"\n") || strings.Contains(f.agents.got.Text, "CANARY-note") {
 		t.Errorf("the agent got %s", f.agents.got.Text)
 	}
 	if w := f.send("", "b.txt", []byte("b"), tablet, true); w.Code != 409 || !strings.Contains(w.Body.String(), "already_closed") {

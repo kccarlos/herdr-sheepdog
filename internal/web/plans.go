@@ -78,6 +78,10 @@ func (s *Server) handlePlan(action string) http.HandlerFunc {
 			fields := map[string]any{"action": action, "plan": id, "as": p.As, "device_id": dev}
 			if err != nil {
 				fields["error"] = err.Error()
+				var ref *factory.Refusal
+				if errors.As(err, &ref) && ref.Code == plans.RefuseFileChanged { // its text names the file
+					fields["error"] = ref.Code
+				}
 			}
 			s.log.Log(logSource, "web.plan", "", fields)
 		}

@@ -378,6 +378,9 @@ func (s *Store) Start(id string, c Choice, run func(Plan) (Result, error)) (Plan
 	case cur[i].State == Starting && !c.Again:
 		return Plan{}, refuse("start_unclear", "Sheepdog stopped while this plan was starting. Look whether it runs before you press Start again.")
 	}
+	if err := s.filesAsAdded(cur[i]); err != nil {
+		return Plan{}, err
+	}
 	before := cur[i]
 	cur[i].State, cur[i].As, cur[i].ChangedAt = Starting, c.As, time.Now()
 	if err := s.saveLocked(cur); err != nil {
