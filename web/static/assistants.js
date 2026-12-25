@@ -17,7 +17,7 @@ const KNOWN = {
   claude: {
     name: 'Claude', full: 'Claude.ai or Claude Duet', last: 'Connect',
     plan: 'Claude Free allows one custom connector. On Team or Enterprise, an Owner must add it.',
-    steps: ['Press <b>Continue to Claude</b>.', 'Claude warns about a filled-in form and an unverified connector. Both are normal if the address begins with <b class="a-address"></b>. Only then press <b>Continue</b>, <b>Confirm and add</b> and <b class="a-last"></b>.', LOOK],
+    steps: ['Press <b>Continue to Claude</b>.<p class="small muted">No form opens? Claude Free allows one custom connector. In Claude, open <b>Plugins</b> and remove the old one. Then get a new link here: <b>Choose another</b>, Claude, <b>Continue</b>.</p>', 'Claude warns about a filled-in form and an unverified connector. Both are normal if the address begins with <b class="a-address"></b>. Only then press <b>Continue</b>, <b>Confirm and add</b> and <b class="a-last"></b>.', LOOK],
   },
   chatgpt: {
     name: 'ChatGPT', full: 'ChatGPT or OpenAI Dots', app: true, last: 'Continue to Sheepdog',

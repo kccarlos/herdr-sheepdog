@@ -65,7 +65,9 @@ export const REASON = "Sheepdog-Reason";
 export const refuse = (why: Refusal, status = 403) => page(status, TITLE[why], `<p class="c">${REFUSED[why]}</p>`, new Headers({ [REASON]: why }));
 
 export function startPage(assistant: string, computer: string, goesOn: boolean): Response {
-  const body = `<p class="c">Do this in the browser where you use ${esc(assistant)}.${goesOn ? "" : " If you use the app, take your default browser."}</p><p class="need">Go on only if you opened this from Sheepdog just now. Did someone else send you this link? Close this page.</p><form method="post"><button>Continue${goesOn ? " to " + esc(assistant) : ""}</button></form>`;
+  // Claude shows no form to someone at this limit, and says nothing. The link is used up by then.
+  const limit = assistant === "Claude" ? '<p class="c">No form opens in Claude? Claude Free allows one custom connector. Remove the old one under Plugins, then get a new link from Sheepdog.</p>' : "";
+  const body = `<p class="c">Do this in the browser where you use ${esc(assistant)}.${goesOn ? "" : " If you use the app, take your default browser."}</p>${limit}<p class="need">Go on only if you opened this from Sheepdog just now. Did someone else send you this link? Close this page.</p><form method="post"><button>Continue${goesOn ? " to " + esc(assistant) : ""}</button></form>`;
   return page(200, `Connect ${esc(assistant)} to ${esc(computer)}`, body, undefined, way(assistant, computer));
 }
 
