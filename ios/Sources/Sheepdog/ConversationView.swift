@@ -43,6 +43,9 @@ struct ConversationView: View {
     /// that counts as a blank page, not a layout on its way.
     var blankAfter: Duration = .seconds(3)
     var onBlank: () -> Void = { BlankConversationLog.record(version: Bundle.appVersion) }
+    /// Asked when the wait ends, and of the app: a list hosted outside a
+    /// SwiftUI scene is never told by `scenePhase` that it is active.
+    var inFront: () -> Bool = { UIApplication.shared.applicationState == .active }
 
     @State private var onScreen = RowsOnScreen()
     @State private var noRowOnScreen = true
@@ -196,10 +199,7 @@ struct ConversationView: View {
             .task(id: [blank, scenePhase == .active]) {
                 guard blank else { return }
                 try? await Task.sleep(for: blankAfter)
-                // Asked now, and of the app: a list hosted outside a SwiftUI
-                // scene, as in the tests, is never told it is active.
-                guard !Task.isCancelled, UIApplication.shared.applicationState == .active else { return }
-                if onScreen.takeBlank() { onBlank() }
+                if !Task.isCancelled, inFront(), onScreen.takeBlank() { onBlank() }
             }
             .defaultScrollAnchor(.bottom)
             .scrollPosition($scrollPosition, anchor: .bottom)
