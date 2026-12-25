@@ -45,11 +45,10 @@ struct MisreadButton: View {
                     .foregroundStyle(Theme.muted)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
-                    .frame(minHeight: 44)
-                    .contentShape(.rect)
+                    .frame(minHeight: 24)
+                    .contentShape(.rect.inset(by: -10)) // 44 pt for a finger, 24 on the card
             }
             .buttonStyle(.plain)
-            .padding(.vertical, -10) // the room around a finger, not on the card
             .accessibilityHint("Shows the screen as Sheepdog read it, to copy into an issue")
             .accessibilityIdentifier(identifier)
         }
@@ -62,6 +61,7 @@ struct MisreadSheet: View {
     let computerID: String
     @EnvironmentObject private var model: SessionViewModel
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var text: String?
     @State private var loadError: String?
     @State private var copied = false
@@ -85,7 +85,7 @@ struct MisreadSheet: View {
                 }
             }
             .background(Theme.surface)
-            .navigationTitle(MisreadWords.title).navigationBarTitleDisplayMode(.inline)
+            .navigationTitle(dynamicTypeSize.isAccessibilitySize ? "" : MisreadWords.title).navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.accessibilityIdentifier("misread.close") } }
         }
         .task { await load() }
@@ -93,6 +93,9 @@ struct MisreadSheet: View {
 
     @ViewBuilder
     private func content(_ text: String) -> some View {
+        if dynamicTypeSize.isAccessibilitySize { // the bar would cut it
+            Text(MisreadWords.title).font(.title2.weight(.bold)).fontDesign(.rounded).accessibilityAddTraits(.isHeader)
+        }
         Text(MisreadWords.what).font(.body)
         Text(MisreadWords.check).font(.body.weight(.semibold)).accessibilityIdentifier("misread.check")
         ViewThatFits(in: .horizontal) {
