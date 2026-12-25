@@ -111,7 +111,7 @@ func (s *Supervisor) pollReprompt(paneID string) {
 			}
 			continue
 		}
-		prompt, ok := herdr.ParsePrompt(read.Text)
+		prompt, ok := s.parsePrompt(s.life, paneID, read.Text)
 		if !ok {
 			continue
 		}
@@ -170,7 +170,7 @@ func (s *Supervisor) reconcileReprompts(ctx context.Context) {
 			s.log.Log(logSource, "supervisor.reconcile_error", row.PaneID, map[string]any{"error": err.Error()})
 			continue
 		}
-		prompt, ok := herdr.ParsePrompt(read.Text)
+		prompt, ok := s.parsePrompt(ctx, row.PaneID, read.Text)
 		if !ok {
 			continue
 		}
@@ -207,7 +207,7 @@ func (s *Supervisor) checkOpenPrompt(ctx context.Context, row state.Agent, p sta
 		s.log.Log(logSource, "supervisor.reconcile_error", row.PaneID, map[string]any{"error": err.Error()})
 		return
 	}
-	prompt, ok := herdr.ParsePrompt(read.Text)
+	prompt, ok := s.parsePrompt(ctx, row.PaneID, read.Text)
 	if !ok {
 		gone()
 		return
@@ -216,6 +216,12 @@ func (s *Supervisor) checkOpenPrompt(ctx context.Context, row state.Agent, p sta
 	if sig == pendingSignature(p) {
 		s.mu.Lock()
 		s.rekeyLocked(p, prompt)
+		s.mu.Unlock()
+		return
+	}
+	if s.completionOnly(p, prompt) {
+		s.mu.Lock()
+		s.replaceUnreadLocked(row, p, prompt)
 		s.mu.Unlock()
 		return
 	}
@@ -246,7 +252,7 @@ func (s *Supervisor) checkQuestion(ctx context.Context, row state.Agent, q state
 		s.log.Log(logSource, "supervisor.reconcile_error", row.PaneID, map[string]any{"error": err.Error()})
 		return
 	}
-	prompt, ok := herdr.ParsePrompt(read.Text)
+	prompt, ok := s.parsePrompt(ctx, row.PaneID, read.Text)
 	muted := ok && row.State == herdr.StateBlocked && s.promptSignature(prompt) != pendingSignature(q) && s.paneMuted(ctx, row.PaneID)
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -257,39 +263,73 @@ func (s *Supervisor) checkQuestion(ctx context.Context, row state.Agent, q state
 	case ok && s.promptSignature(prompt) == pendingSignature(q):
 		s.rekeyLocked(q, prompt)
 		return
+	case ok && s.completionOnly(q, prompt):
+		s.replaceUnreadLocked(row, q, prompt)
 	case !ok || row.State != herdr.StateBlocked:
 		s.dropQuestionLocked(q)
 		s.log.Log(logSource, "pending.cancelled", q.PaneID, map[string]any{"id": q.ID, "kind": q.Kind, "reason": "prompt_gone"})
 	default:
-		p := s.newAnswerPrompt(row.PaneID, prompt, aliasOr(state.Say(row)), row.StateSince)
-		held := q.Held || s.heldQuestion(q.ID) || muted
-		s.attMu.Lock()
-		delete(s.held, q.ID)
-		s.attMu.Unlock()
-		if held {
-			p.Held = true
-			s.holdQuestion(p.ID)
-		}
-		s.installedLocked(p) // displaced.go
-		if err := s.store.SetQuestion(p); err != nil {
+		s.replaceQuestionLocked(row, q, prompt, muted, false)
+	}
+}
+
+// replaceQuestionLocked puts prompt, now on q's pane, in the place of q without
+// saying it. slot says q is the one the voice is on. Caller holds s.mu.
+func (s *Supervisor) replaceQuestionLocked(row state.Agent, q state.PendingAction, prompt herdr.Prompt, muted, slot bool) {
+	p := s.newAnswerPrompt(row.PaneID, prompt, aliasOr(state.Say(row)), row.StateSince)
+	held := q.Held || s.heldQuestion(q.ID) || muted
+	s.attMu.Lock()
+	delete(s.held, q.ID)
+	s.attMu.Unlock()
+	if held {
+		p.Held = true
+		s.holdQuestion(p.ID)
+	}
+	s.installedLocked(p) // displaced.go
+	if slot {
+		if err := s.store.SetPending(p); err != nil {
 			s.log.Log(logSource, "supervisor.state_error", p.PaneID, map[string]any{"error": err.Error()})
 		}
-		if _, err := s.store.Update(row.PaneID, func(a *state.Agent) {
-			if a.LastBlock == nil {
-				a.LastBlock = &state.Block{SeenAt: s.cfg.Now()}
-			}
-			a.LastBlock.Question = p.Question
-			a.LastBlock.Answered = false
-		}); err != nil {
-			s.log.Log(logSource, "supervisor.state_error", row.PaneID, map[string]any{"error": err.Error()})
+	}
+	if err := s.store.SetQuestion(p); err != nil {
+		s.log.Log(logSource, "supervisor.state_error", p.PaneID, map[string]any{"error": err.Error()})
+	}
+	if _, err := s.store.Update(row.PaneID, func(a *state.Agent) {
+		if a.LastBlock == nil {
+			a.LastBlock = &state.Block{SeenAt: s.cfg.Now()}
 		}
-		s.invalidateBriefingLocked()
-		s.log.Log(logSource, "pending.cancelled", q.PaneID, map[string]any{"id": q.ID, "kind": q.Kind, "reason": "superseded"})
-		created := s.pendingCreated(p)
-		if held {
-			created["held"] = true
-		}
-		s.log.Log(logSource, "pending.created", p.PaneID, created)
+		a.LastBlock.Question = p.Question
+		a.LastBlock.Answered = false
+	}); err != nil {
+		s.log.Log(logSource, "supervisor.state_error", row.PaneID, map[string]any{"error": err.Error()})
+	}
+	s.invalidateBriefingLocked()
+	s.log.Log(logSource, "pending.cancelled", q.PaneID, map[string]any{"id": q.ID, "kind": q.Kind, "reason": "superseded"})
+	created := s.pendingCreated(p)
+	if held {
+		created["held"] = true
+	}
+	s.log.Log(logSource, "pending.created", p.PaneID, created)
+}
+
+// sameUnread reports whether q and now are unread prompts with the same
+// options: the screen may be the same one, with another command, or none,
+// found in the transcript.
+func (s *Supervisor) sameUnread(q state.PendingAction, now herdr.Prompt) bool {
+	return q.Unread && now.Unread && slices.EqualFunc(q.Options, now.Options, func(a state.Option, b herdr.Option) bool { return a.Label == s.cfg.Redactor.String(b.Label) })
+}
+
+// completionOnly is sameUnread when only the transcript's command came or went:
+// the same question, so nobody is told again.
+func (s *Supervisor) completionOnly(q state.PendingAction, now herdr.Prompt) bool {
+	return s.sameUnread(q, now) && (q.Command == "") != (now.Command == "")
+}
+
+// replaceUnreadLocked puts now in the place of the open question q, as a card of
+// its own: an answer to the old one never reaches the pane. Caller holds s.mu.
+func (s *Supervisor) replaceUnreadLocked(row state.Agent, q state.PendingAction, now herdr.Prompt) {
+	if cur, slot, has := s.questionByID(q.ID); has && pendingSignature(cur) == pendingSignature(q) {
+		s.replaceQuestionLocked(row, cur, now, false, slot)
 	}
 }
 
@@ -309,12 +349,18 @@ func (s *Supervisor) stillAsking(ctx context.Context, p state.PendingAction) (as
 		s.log.Log(logSource, "supervisor.reconcile_error", p.PaneID, map[string]any{"error": err.Error(), "for": "tap"})
 		return false, false
 	}
-	prompt, parsed := herdr.ParsePrompt(read.Text)
-	if !parsed || s.promptSignature(prompt) != pendingSignature(p) {
+	prompt, parsed := s.parsePrompt(ctx, p.PaneID, read.Text)
+	if !parsed {
 		return false, true
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.promptSignature(prompt) != pendingSignature(p) {
+		if s.sameUnread(p, prompt) {
+			s.replaceUnreadLocked(row, p, prompt) // the new card is there at once
+		}
+		return false, true
+	}
 	s.rekeyLocked(p, prompt)
 	return true, true
 }
