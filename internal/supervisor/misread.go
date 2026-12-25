@@ -62,7 +62,7 @@ func (s *Supervisor) Misread(ctx context.Context, paneID string, about MisreadAb
 		line("Read as", fmt.Sprintf("a question with %d options", len(prompt.Options)))
 	case screens.BoxAsks(read.Text):
 		line("Read as", "a question that only the agent's terminal can answer")
-	case row.State == herdr.StateBlocked || row.LastBlock != nil && row.LastBlock.Unread:
+	case row.State == herdr.StateBlocked || row.State != herdr.StateWorking && stopsUnread(row.Kind, read.Text):
 		line("Read as", "a screen that Sheepdog cannot read")
 	default:
 		line("Read as", "no question")

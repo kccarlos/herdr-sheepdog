@@ -67,7 +67,7 @@ class CreditTest(unittest.TestCase):
         self.assertNotIn("Thanks", changes.changelog([entry()]))
 
     def test_a_credit_is_a_plain_name(self):
-        for bad in ("", "@zoe", "[Zoe](https://example.com)", "<b>Zoe</b>", "zoe@example.com", "a_b", "Zoe.", "Z" * 70):
+        for bad in ("", "@zoe", "[Zoe](https://example.com)", "<b>Zoe</b>", "zoe@example.com", "a_b", "Zoe.", "www.example.com", "Zoe www.example.com", "example.com/zoe", "Zoe: hi", "Z" * 70):
             self.assertRegex("\n".join(changes.lint(entry(credit=bad))), "credit is", bad)
 
 

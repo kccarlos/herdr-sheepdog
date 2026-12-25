@@ -1,11 +1,13 @@
 package redact
 
 import (
+	"net/netip"
 	"os"
 	"os/user"
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -44,36 +46,64 @@ func Here(names ...string) Me {
 	return me
 }
 
-// screenShapes are what Screen masks beyond shapes, in the same form: group 1
-// stays. A screen is shown to strangers and can cut a secret short, so they are
-// broader than what a log needs.
-var screenShapes = []*regexp.Regexp{
+// label is a word that says that a secret follows, inside whatever name.
+const label = `(?:pass|pwd|secret|token|key|auth|cookie|credential|session|密码|密碼|口令|密钥|密鑰|令牌|凭证|凭据|憑證)`
+
+// labelWords are the words of label, to look for them fast.
+var labelWords = strings.Split(strings.Trim(label, "(?:)"), "|")
+
+var (
+	// reLabel is a name with label in it up to its value: NAME_KEY=…,
+	// "dbPassword": "…", token => …, <add key="ApiKey" value="…, 密码：…
+	reLabel = regexp.MustCompile(`(?i)^` + label + `[\p{L}\p{N}_.\-*]*[\\"'` + "`" + `\])]*[ \t]*(?:,?[ \t]*["']?value["']?[ \t]*)?(?:->|[:=：＝][:=>]*)[ \t]*`)
+	// reTag is <password> up to its value.
+	reTag = regexp.MustCompile(`(?i)<[\p{L}\p{N}_.:\-]*` + label + `[^<>\n]*>[ \t]*`)
+	// reFlag is --token up to the word in it: a space, or the end of the row,
+	// comes before the value.
+	reFlag = regexp.MustCompile(`(?i)(?:(?:^|[^\p{L}\p{N}_\-])-|--)[\p{L}\p{N}_\-]*?` + label)
+)
+
+// screenShapes are what Screen masks beyond shapes and labels, in the same
+// form as shapes: group 1 stays. A screen is shown to strangers and can cut a
+// secret short, so they are broader than what a log needs.
+// The word is one that s must have, in small letters, to be worth a search.
+var screenShapes = []struct {
+	word string
+	re   *regexp.Regexp
+}{
 	// A link keeps its scheme and host: a secret can stand anywhere after them.
-	regexp.MustCompile(`(?i)((?:^|[^0-9A-Za-z])[a-z][0-9a-z+.\-]*://[^\s/?#"'<>]*[/?#])[^\s"'<>│┃]+`),
-	regexp.MustCompile(`(://)[^\s"'<>]*@`),
-	// NAME_KEY=…, "token": "…", apiSecret: …
-	regexp.MustCompile(`(?i)((?:^|[^0-9A-Za-z])(?:[0-9a-z_\-]*[_\-]|api|access|auth|client|private|secret|refresh|bearer)?(?:key|token|secret|password|passwd|passphrase|credentials?)(?:s|_\d+)?["']?\s*[=:]\s*)(?:"[^"\n]+"?|'[^'\n]+'?|[^\s"'&,;}]{4,})`),
-	// --token …, --api-key=…
-	regexp.MustCompile(`(?i)(--?[0-9a-z\-]*(?:key|token|secret|password|passwd|passphrase)[ =]+)(?:"[^"\n]+"?|'[^'\n]+'?|[^\s"']{4,})`),
-	regexp.MustCompile(`(?i)(authorization["']?\s*[=:]\s*["']?)[^\s"']+(?:\s+[^\s"']+)?`),
-	regexp.MustCompile(`((?:^|\s)(?:-u|--user)[ =]?["']?)[^\s"':]+:[^\s"']+`),
+	{"://", regexp.MustCompile(`(?i)((?:^|[^0-9A-Za-z])[a-z][0-9a-z+.\-]*://[^\s/?#"'<>]*[/?#])[^\s"'<>│┃]+`)},
+	{"?", regexp.MustCompile(`(\?)[\p{L}\p{N}_.%\-\[\]]+=[^\s"'<>│┃]+`)},
+	{"://", regexp.MustCompile(`(://)[^\s"'<>]*@`)},
+	// Secrets that no label stands before: Basic …, curl -u and -b, netrc, mysql -p….
+	{"basic", regexp.MustCompile(`(?i)(\bbasic\s+)[0-9A-Za-z+/]*[0-9+/=][0-9A-Za-z+/=]*`)},
+	{"-u", regexp.MustCompile(`((?:^|\s)-u[ =]?["']?)[^\s"':]+:[^\s"']+`)},
+	{"-b", regexp.MustCompile(`((?:^|\s)-b[ =]?)(?:"[^"\n]*"?|'[^'\n]*'?|[^\s"'=]+=[^\s│┃]+)`)},
+	{"password", regexp.MustCompile(`(?i)(\blogin\s+\S+\s+password\s+)[^\s│┃]+`)},
+	{"mysql", regexp.MustCompile(`(?i)(\bmysql[a-z]*\s(?:[^\n]*?\s)?-p)[^\s│┃]+`)},
 	// The start of a key is enough: the rest can be cut off.
-	regexp.MustCompile(`()\b(?:[spr]k[_\-][0-9A-Za-z_\-]{6,}|gh[pousr]_[0-9A-Za-z]{4,}|github_pat_[0-9A-Za-z_]{4,}|glpat-[0-9A-Za-z_\-]{4,}|npm_[0-9A-Za-z]{6,}|hf_[0-9A-Za-z]{6,}|xox[a-z]-[0-9A-Za-z\-]{4,}|AIza[0-9A-Za-z_\-]{4,}|A[KS]IA[0-9A-Z]{4,}|eyJ[0-9A-Za-z_\-]{6,}(?:\.[0-9A-Za-z_\-]*)*)`),
-	// E-mail addresses.
-	regexp.MustCompile(`()[\p{L}\p{N}._%+\-]+@[\p{L}\p{N}\-]+(?:\.[\p{L}\p{N}\-]+)*\.\p{L}{2,}`),
+	{"", regexp.MustCompile(`()\b(?:[spr]k[_\-][0-9A-Za-z_\-]{6,}|gh[pousr]_[0-9A-Za-z]{4,}|github_pat_[0-9A-Za-z_]{4,}|glpat-[0-9A-Za-z_\-]{4,}|npm_[0-9A-Za-z]{6,}|hf_[0-9A-Za-z]{6,}|xox[a-z]-[0-9A-Za-z\-]{4,}|AIza[0-9A-Za-z_\-]{4,}|A[KS]IA[0-9A-Z]{4,}|eyJ[0-9A-Za-z_\-]{6,}(?:\.[0-9A-Za-z_\-]*)*)`)},
+	// name@host: an e-mail address, a login, a repository. Not package@1.2.3.
+	{"@", regexp.MustCompile(`()[\p{L}\p{N}._%+\-]+@(?:\p{L}[\p{L}\p{N}.\-]*|\d+(?:\.\d+){3})(?::[^\s"'<>│┃]+)?`)},
 }
 
-// joinedRules are shapes and screenShapes for rows put together, where the end
+// screenRules are shapes and screenShapes.
+var screenRules = func() []shapeRule {
+	out := slices.Clone(shapes)
+	for _, sh := range screenShapes {
+		out = append(out, shapeRule{sh.re, func(_, lower string) bool { return strings.Contains(lower, sh.word) }})
+	}
+	return out
+}()
+
+// joinedRules are screenRules for rows put together, where the end
 // of one row stands against the start of the next: no word boundary there, and
 // maybe no space, as a terminal does not say that a row ended in one.
-var joinedRules = func() []*regexp.Regexp {
-	loose := strings.NewReplacer(`\b`, "", `(?:^|[^0-9A-Za-z])`, "", `(?:^|\s)`, "", `\s+`, `\s*`, `[ =]+`, `[ =]*`)
-	var out []*regexp.Regexp
-	for _, sh := range shapes {
-		out = append(out, regexp.MustCompile(loose.Replace(sh.re.String())))
-	}
-	for _, re := range screenShapes {
-		out = append(out, regexp.MustCompile(loose.Replace(re.String())))
+var joinedRules = func() []shapeRule {
+	loose := strings.NewReplacer(`\b`, "", `(?:^|[^0-9A-Za-z])`, "", `(?:^|\s)`, "", `\s+`, `\s*`)
+	out := slices.Clone(screenRules)
+	for i := range out {
+		out[i].re = regexp.MustCompile(loose.Replace(out[i].re.String()))
 	}
 	return out
 }()
@@ -81,23 +111,102 @@ var joinedRules = func() []*regexp.Regexp {
 var (
 	// reHome is a home folder, whoever's: another machine has another name.
 	reHome = regexp.MustCompile(`(?:/Users|/home|\\Users)[/\\][^/\\\s"'<>:]+`)
-	// reRun is a long run that may be a token of a kind with no rule (isToken).
-	reRun      = regexp.MustCompile(`[0-9A-Za-z_+\-]{24,}`)
+	// reRun is a long run that looks random (isRandom): a token of any kind, a hash.
+	reRun = regexp.MustCompile(`[0-9A-Za-z_+/=.\-]{20,}`)
+	// reAddress may be an IP address (isAddress), reHost the name of a computer
+	// on a private network (isPrivateHost), rePhone a telephone number (isPhone).
+	reAddress  = regexp.MustCompile(`[0-9A-Fa-f:]*[.:][0-9A-Fa-f.:]*`)
+	reHost     = regexp.MustCompile(`[\p{L}\p{N}_\-]+(?:\.[\p{L}\p{N}_\-]+)+`)
+	rePhone    = regexp.MustCompile(`\+?\(?\d{1,4}\)?(?:[ .\-]{0,2}\(?\d{2,4}\)?){2,5}`)
 	rePEMBegin = regexp.MustCompile(`-----BEGIN [0-9A-Z ]*PRIVATE KEY(?: BLOCK)?-----`)
 	rePEMEnd   = regexp.MustCompile(`-----END [0-9A-Z ]*PRIVATE KEY(?: BLOCK)?-----`)
 	// reRowStart is what a row has before its text: a box's border, a diff's sign.
 	reRowStart = regexp.MustCompile(`^[\s│┃║|▌▎]*(?:[+\-]\s+)?`)
+	// reRowMark is a mark that can stand before every row: a quote's, a
+	// comment's, the row's number.
+	reRowMark = regexp.MustCompile(`^(?:[>#*;]+|//+|\d+[:|│]?)\s+`)
 	// reNewRow is a row that does not go on with the one above: an option, or
-	// anything that no secret has in it.
-	reNewRow = regexp.MustCompile(`^(?:\d{1,2}[.)]\s|[^\p{L}\p{N}_\-+/=.~%?&#@:*"'])`)
+	// one that starts with a sign nobody types, or with a > (a cursor).
+	reNewRow = regexp.MustCompile(`^(?:\d{1,2}[.)]\s|[^!-=?-~\p{L}\p{N}])`)
 )
 
-// isToken tells a random run from a name: capitals, small letters and digits,
-// or 32 letters and digits in one piece.
-func isToken(s string) bool {
-	digit := strings.ContainsAny(s, "0123456789")
+// isRandom tells a run that may be a token: letters and digits. One with a /
+// and no capitals, or no small letters, is a path: only its parts count.
+func isRandom(s string) bool {
 	upper, lower := strings.ToLower(s) != s, strings.ToUpper(s) != s
-	return digit && (upper && lower || (upper || lower) && len(s) >= 32 && !strings.ContainsAny(s, "_+-"))
+	if strings.Contains(s, "/") && !(upper && lower) {
+		return slices.ContainsFunc(strings.Split(s, "/"), func(part string) bool { return len(part) >= 20 && isRandom(part) })
+	}
+	return strings.ContainsAny(s, "0123456789") && (upper || lower)
+}
+
+func isAddress(s string) bool {
+	if host, port, ok := strings.Cut(s, ":"); ok && strings.Contains(host, ".") && !strings.Contains(port, ":") {
+		s = host
+	}
+	_, err := netip.ParseAddr(strings.TrimRight(s, "."))
+	return err == nil && strings.ContainsAny(s, "0123456789abcdefABCDEF")
+}
+
+func isPrivateHost(s string) bool {
+	s = strings.ToLower(s)
+	return strings.HasSuffix(s, ".ts.net") || strings.HasSuffix(s, ".local")
+}
+
+func isPhone(s string) bool {
+	n := 0
+	for _, c := range s {
+		if c >= '0' && c <= '9' {
+			n++
+		}
+	}
+	return n >= 9 && n <= 15
+}
+
+// valueEnd is where the value at from ends: at its closing quote, else at the
+// end of the row (of all the rows it goes over, in joinRows' text). Inside a
+// tag it is the next tag.
+func valueEnd(s string, from int, tag bool) int {
+	v := s[from:]
+	if i := strings.IndexAny(v, "\n│┃║"); i >= 0 {
+		v = v[:i]
+	}
+	v = strings.TrimRight(v, " \t")
+	if t := strings.TrimSuffix(v, "|"); t != strings.TrimRight(t, " \t") {
+		v = strings.TrimRight(t, " \t") // a box's border
+	}
+	if arrow := strings.TrimLeft(v, "↑↓←→"); arrow != v {
+		return from // "Keyboard: ↑/↓ Navigate": which keys to press
+	}
+	if tag {
+		if i := strings.IndexByte(v, '<'); i >= 0 {
+			v = v[:i]
+		}
+		return from + len(v)
+	}
+	slashes := 0 // \"…\" in JSON inside JSON
+	for slashes < len(v) && v[slashes] == '\\' {
+		slashes++
+	}
+	if slashes == len(v) || strings.IndexByte("\"'`", v[slashes]) < 0 {
+		return from + len(v)
+	}
+	run := 0
+	for i := slashes + 1; i < len(v); i++ {
+		if v[i] == '\\' {
+			run++
+			continue
+		}
+		if v[i] == v[slashes] && run <= slashes && (run == slashes || run%2 == 0) {
+			// What stands against the quote belongs to the value: 'it'\''s'.
+			if j := strings.IndexAny(v[i+1:], " \t,;)}]>"); j >= 0 {
+				return from + i + 1 + j
+			}
+			return from + len(v)
+		}
+		run = 0
+	}
+	return from + len(v)
 }
 
 type span struct {
@@ -171,9 +280,15 @@ func joinRows(text string) (string, []int) {
 	var at []int
 	from := 0
 	open := false // the row above has text
+	mark := ""    // what stood before it
 	for _, row := range strings.SplitAfter(text, "\n") {
 		a := len(reRowStart.FindString(row))
-		b := max(a, len(strings.TrimRight(row, " \t\n│┃║|")))
+		above := mark
+		mark = reRowMark.FindString(row[a:])
+		if open && goesOn(above, mark) {
+			a += len(mark)
+		}
+		b := max(a, len(strings.TrimRight(row, " \t\n│┃║|\\…")))
 		if open && (a == b || reNewRow.MatchString(row[a:])) {
 			out.WriteByte('\n')
 			at = append(at, from-1)
@@ -186,6 +301,19 @@ func joinRows(text string) (string, []int) {
 		from += len(row)
 	}
 	return out.String(), at
+}
+
+// goesOn tells whether two rows have the same mark, or numbers that count up.
+func goesOn(above, mark string) bool {
+	digits := func(s string) (int, bool) {
+		n, err := strconv.Atoi(strings.TrimRight(s, ":|│ \t"))
+		return n, err == nil
+	}
+	if a, ok := digits(above); ok {
+		n, ok := digits(mark)
+		return ok && n == a+1
+	}
+	return mark != "" && strings.TrimSpace(above) == strings.TrimSpace(mark)
 }
 
 // find returns what to replace in s. With at, s is joinRows' and only what
@@ -235,16 +363,15 @@ func (r *Redactor) find(s string, me Me, known []string, at []int) []span {
 	if len(me.Home) > 1 {
 		all(me.Home, true, "~")
 	}
-	rules := joinedRules
+	rules, lower, ascii := joinedRules, strings.ToLower(s), foldASCII(s)
 	if at == nil {
-		rules = nil
-		for _, sh := range shapes {
-			rules = append(rules, sh.re)
-		}
-		rules = append(rules, screenShapes...)
+		rules = screenRules
 	}
-	for _, re := range rules {
-		for _, m := range re.FindAllStringSubmatchIndex(s, -1) {
+	for _, rule := range rules {
+		if !rule.mayMatch(s, lower) {
+			continue
+		}
+		for _, m := range rule.re.FindAllStringSubmatchIndex(s, -1) {
 			// The label may stand on the row above its secret.
 			if m[3] < m[1] && wraps(m[0], m[1]) {
 				out = append(out, span{m[3], m[1], Mask})
@@ -257,9 +384,57 @@ func (r *Redactor) find(s string, me Me, known []string, at []int) []span {
 		}
 		add(m[0], m[1], "~")
 	}
-	for _, m := range reRun.FindAllStringIndex(s, -1) {
-		if isToken(s[m[0]:m[1]]) {
-			add(m[0], m[1], Mask)
+	value := func(label, from int, tag bool) {
+		if to := valueEnd(s, from, tag); from < to && wraps(label, to) {
+			out = append(out, span{from, to, Mask})
+		}
+	}
+	for _, word := range labelWords {
+		for from := 0; ; {
+			i := strings.Index(ascii[from:], word)
+			if i < 0 {
+				break
+			}
+			from += i
+			row, _, _ := strings.Cut(s[from:], "\n")
+			if m := reLabel.FindStringIndex(row); m != nil {
+				value(from, from+m[1], false)
+			}
+			from += len(word)
+		}
+	}
+	for _, m := range reTag.FindAllStringIndex(s, -1) {
+		value(m[0], m[1], true)
+	}
+	for _, m := range reFlag.FindAllStringIndex(s, -1) {
+		i := m[1]
+		for i < len(s) && !breaks(i) && (isWord(rune(s[i])) || s[i] == '-' || s[i] == '_') {
+			i++
+		}
+		if from := i + len(s[i:]) - len(strings.TrimLeft(s[i:], " \t")); from > i || breaks(i) {
+			value(m[0], from, false)
+		}
+	}
+	for _, kind := range []struct {
+		re    *regexp.Regexp
+		is    func(string) bool
+		alone bool // not inside a longer word
+		may   bool // worth a search
+	}{
+		{reRun, isRandom, false, true},
+		{reAddress, isAddress, true, true},
+		{reHost, isPrivateHost, false, strings.Contains(lower, ".ts.net") || strings.Contains(lower, ".local")},
+		{rePhone, isPhone, true, true},
+	} {
+		if !kind.may {
+			continue
+		}
+		for _, m := range kind.re.FindAllStringIndex(s, -1) {
+			before, _ := utf8.DecodeLastRuneInString(s[:m[0]])
+			after, _ := utf8.DecodeRuneInString(s[m[1]:])
+			if kind.is(s[m[0]:m[1]]) && (!kind.alone || (breaks(m[0]) || !isWord(before)) && (breaks(m[1]) || !isWord(after))) {
+				add(m[0], m[1], Mask)
+			}
 		}
 	}
 	// A private key whose other end is off the screen goes to that edge.

@@ -137,7 +137,7 @@ A nested package is named in its parent's row.
 |---|---|
 | `internal/logging` | The `Logger` interface every component logs through. |
 | `internal/eventlog` | The append-only JSONL log: day files, ring, SSE fan-out, resume by id. |
-| `internal/redact` | Removes secrets from logs, events and doctor reports, and from a screen a person wants to report (`Screen`: also names, addresses and secrets that wrap over two rows). |
+| `internal/redact` | Removes secrets from logs, events and doctor reports, and from a screen a person wants to report (`Screen`: much wider rules, for what looks like a secret or an address, also over two rows). |
 | `internal/observe` | Watches the log off the main path: `turn.latency` and the watchdog. |
 | `internal/ctxcap` | What each model was given, for `/debug`. |
 | `internal/scorecard`, `internal/earmetrics`, `internal/northstar` | Read-only metrics over recorded logs ([scorecard.md](scorecard.md)). |

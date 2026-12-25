@@ -43,7 +43,8 @@ DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 DOCS = re.compile(r"([a-z0-9-]+)(?:#([a-z0-9-]+))?")
 # Plan ids (N12, O25, (14.3)), file paths and API routes mean nothing to a reader.
 JARGON = re.compile(r"\b[NOLJ]\d+\b|\(\d+\.\d+[a-z]?\)|\b\d+[a-z]\.\d+|\b(?:internal|cmd|ios/Sources)/|/api/")
-# A name in letters: no @ (GitHub would tell a stranger), no link, no Markdown.
+# A name in letters: no @ (GitHub would tell a stranger), no Markdown, no address
+# (GitHub makes a link of www.example.com): lint refuses a dot between letters.
 CREDIT = re.compile(r"[^\W\d_](?:[\w .'’-]{0,58}\w)?")
 MAX_BODY = 420
 
@@ -161,8 +162,8 @@ def lint(entry, pages=None):
             errors.append("%s: docs %r is not page or page#anchor" % (where, e.docs))
         elif pages is not None and m.group(1) not in pages:
             errors.append("%s: docs page %r is not a user doc (%s)" % (where, m.group(1), ", ".join(sorted(pages))))
-    if "credit" in e.meta and (not CREDIT.fullmatch(e.meta["credit"]) or "_" in e.meta["credit"]):
-        errors.append("%s: credit is the reporter's name in plain letters, as they want it shown: no @, link or full stop at the end" % where)
+    if "credit" in e.meta and (not CREDIT.fullmatch(e.meta["credit"]) or re.search(r"_|\w\.\w", e.meta["credit"])):
+        errors.append("%s: credit is the reporter's name in plain letters, as they want it shown: no @, link, slash, colon, dot between letters or full stop at the end" % where)
     if not e.body:
         errors.append("%s: no text; write one or two sentences for users" % where)
     if len(e.body) > MAX_BODY:

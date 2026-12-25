@@ -36,11 +36,74 @@ var screenSecrets = []struct{ name, before, secret string }{
 	{"computer", "on ", "office-mac.local"},
 }
 
+// labelled are more ways a secret stands on a screen, with it between « and ».
+// Each stands alone on its row; the values are made up.
+var labelled = []string{
+	"Cookie: «session=wobblyfence; theme=plank»", "Set-Cookie: «connect.sid=s%3Awobblyfence»", "curl -b '«sid=wobblyfence»' x", "curl -b «sid=wobblyfence»",
+	"DB_PASS=«wobblyfence»", "SMTP_PASS=«wobblyfence»", "MYSQL_PWD=«wobblyfence»", "PGPASSWORD=«wobblyfence» psql", "Server=db;Uid=me;Pwd=«wobblyfence;Port=1»",
+	"SECRET_KEY_BASE=«wobblyfence»", "API_KEY_PROD=«wobblyfence»", "dbPassword: «\"wobbly, fence\"»,", "stripeSecretKey: «'wobblyfence'»", "\"pass\": «\"wobblyfence\"» }",
+	"login --pass «wobblyfence»", "login --db-token-file «wobblyfence»", "{\\\"password\\\": \\\"«wobblyfence»\\\"}", "token => «'wobblyfence'»", "Password -> «wobblyfence»", "config[\"token\"] = «wobblyfence»",
+	"<password>«wobblyfence»</password>", "<add key=\"DbPassword\" value=\"«wobblyfence»\"/>", "{\"name\": \"DB_TOKEN\", \"value\": \"«wobblyfence»\"}",
+	"Proxy: Basic «d29iOmZlbmNl»", "\"auth\": \"«d29iYmx5OmZlbmNl»\"", "X-Auth: «wobblyfence»", "machine example.com login me password «wobblyfence»", "mysql -h db -p«wobblyfence» shop",
+	"token：«wobblyfence»", "密码：«wobblyfence»", "数据库口令 = «wobblyfence»", "example.com/reset?tok=«wobblyfence»&x=«fenceplank»", "**Password:** «wobblyfence»",
+	"PASSWORD=«wobbly&fence;plank}quiver'jib»", "DB_PASSWORD=«ab7&wobblyfence»", "DB_PASSWORD=«Xk9,wobblyfence»", "password=«ab1»", "Authorization: Digest «username=\"bob\", response=\"wobblyfence\"»",
+	"TOKEN=«'wobbly'\\''fence'»", "password: \"«wobbly\\\"fence»\"", "passphrase: «wobbly fence plank quiver»",
+	"see «ya29." + "a0Jx7vQp2LmZ9wRt4K»", "see «GOCSPX" + "-Jx7vQp2LmZ9wRt4KcB8n»", "see «SG" + ".Jx7vQp2LmZ9wRt4K.cB8nYd3FhG5sAq6X»", "see «7391845620:AA" + "Jx7vQp2LmZ9wRt4KcB8n»", "see «dop" + "_v1_7c9e6679f1b2c3d4»",
+	"see «Jx7vQp2LmZ/wRt4KcB8n/Yd3FhG5sAq6X+uEoPz1»",
+	"ssh «bob@buildhost»", "ssh «bob@203.0.113.7:/srv/plank»", "clone «git@github.com:acme/payroll.git»", "at «203.0.113.77» now", "at «203.0.113.77:8443»", "at «2001:db8::7c9e:6679»", "[«fe80::1c2d:3e4f»]", "on «Box.tail1234.ts.net»", "on «mini.local»",
+	"call «+41 44 555 01 77»", "call «(415) 555-0134»", "call «13800138000»",
+}
+
+// Nobody can list the names people give their secrets: a word in the name and
+// what stands after it are enough, also where the screen cuts the value.
+func TestScreenMasksLabelledSecrets(t *testing.T) {
+	for _, c := range labelled {
+		text := strings.NewReplacer("«", "", "»", "").Replace(c)
+		var secrets []string
+		for _, part := range strings.Split(c, "«")[1:] {
+			secret, _, _ := strings.Cut(part, "»")
+			secrets = append(secrets, secret)
+		}
+		before, _, _ := strings.Cut(c, "«")
+		middle := len(before) + len(secrets[0])/2
+		for _, screen := range []string{text + "\n\n", text[:middle] + "\n" + text[middle:] + "\n\n"} {
+			out, _ := New().Screen(screen, Me{})
+			for _, secret := range secrets {
+				if left := leaks(out, strings.ReplaceAll(secret, " ", "")); left != "" {
+					t.Errorf("%q is left of %q: %q", left, screen, out)
+				}
+			}
+			if label := strings.Fields(before)[0]; strings.Contains(label, "=") && !strings.Contains(label, "?") && !strings.Contains(out, strings.TrimRight(label, "\"'")) {
+				t.Errorf("the label of %q is gone: %q", screen, out)
+			}
+		}
+	}
+}
+
+// A quote's or a comment's mark, a row's number and a \ at its end stand
+// between the parts of a secret.
+func TestScreenMasksASecretBehindRowMarks(t *testing.T) {
+	one, two, three := "sk-"+"Jx7vQp2LmZ", "wobblyfence", "plankquiver"
+	for _, screen := range []string{
+		"> " + one + "\n> " + two + "\n> " + three, "12 " + one + "\n13 " + two + "\n14 " + three, " 9: " + one + "\n10: " + two + "\n11: " + three,
+		"# " + one + "\n# " + two + "\n# " + three, "// " + one + "\n// " + two + "\n// " + three, one + "\\\n  " + two + "\\\n  " + three, one + "…\n" + two + "…\n" + three,
+		"│ > " + one + " │\n│ > " + two + " │\n│ > " + three + " │",
+	} {
+		out, _ := New().Screen(screen, Me{})
+		for _, part := range []string{one, two, three} {
+			if left := leaks(out, part); left != "" {
+				t.Errorf("%q is left of %q: %q", left, screen, out)
+			}
+		}
+	}
+}
+
 // leaks names a piece of secret, 5 letters long, that is still in out.
 func leaks(out, secret string) string {
 	flat := strings.Join(strings.Fields(strings.NewReplacer("│", "", "~", "").Replace(out)), "")
-	for i := 0; i+5 <= len(secret); i++ {
-		piece := secret[i : i+5]
+	n := min(5, len(secret))
+	for i := 0; i+n <= len(secret); i++ {
+		piece := secret[i : i+n]
 		if piece != "/User" && piece != "Users" && piece != "sers/" && piece != "/home" && piece != "home/" && strings.Contains(flat, piece) {
 			return piece
 		}
@@ -100,7 +163,8 @@ func TestScreenMasksACutPrivateKey(t *testing.T) {
 func TestScreenKeepsTheRest(t *testing.T) {
 	text := "╭──────────────────────────────╮\n│ Do you want to run this?     │\n╰──────────────────────────────╯\n" +
 		"  npm install p-retry@6.2.0\n\n❯ 1. Yes\n  2. Yes, and don't ask again for npm install\n  3. No, and tell Claude what to do (esc)\n\n" +
-		"  src/very/long/path/to/a/component/file_name.go:120\n  fix/keep-the-names-of-long-branches\n- old := parse(token)\n+ new := parse(token)\n  esc to cancel · tab to amend"
+		"  src/very/long/path/to/a/component/file_name.go:120\n  fix/keep-the-names-of-long-branches\n- old := parse(token)\n+ new := parse(token)\n  Press any key to go on\n  Tab key  next · key 2  back\n  Keyboard: ↑/↓ Navigate  enter Select\n" +
+		"  at 12:30:45 on 2026-12-25, std::cout, settings.local.json, 1.2.3\n  esc to cancel · tab to amend"
 	if out, parts := New("unrelated-value").Screen(text, testMe); out != text || len(parts) != 0 {
 		t.Errorf("changed (%q):\n%s", parts, out)
 	}

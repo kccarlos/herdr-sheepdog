@@ -33,7 +33,7 @@ See and control your Mac from your iPhone or iPad. Show screen opens your Mac's 
 | `weight` | `major`, `minor` | Major is a headline; minor is listed after the major ones |
 | `product` | `computer`, `app`, `both` | Where it ships: the `sheepdog` release (daemon, web page, herdr-app panel, Sheepdog.app), the iPhone and iPad app, or both, which needs both updated |
 | `docs` | a page, or `page#anchor` | Optional. The user doc that explains it, by its name in docs/ (`show-screen`, `factory#what-you-need`) |
-| `credit` | a name | Optional. Who reported it, as they want to be named (ask them): the text then ends with "Thanks to …" everywhere. Plain letters: no `@`, no link |
+| `credit` | a name | Optional. Who reported it, as they want to be named (ask them): the text then ends with "Thanks to …" everywhere. Plain letters: no `@`, link, slash, colon or dot between letters |
 
 The text is one or two sentences for a person, not a developer. **The first sentence is the
 headline**, so it stands on its own: "Linux on ARM." or "You now hear when an agent stopped on

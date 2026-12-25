@@ -128,10 +128,10 @@ Agent screen text can appear in logs, so look before you post.
 When Sheepdog shows a question wrong, or says that it can't read an agent's
 screen, click or tap **Sheepdog read this wrong** next to it (browser, iPhone
 and iPad). A page shows the agent's screen as Sheepdog read it, what it made of
-it, and the versions. Keys and tokens, everything after the site name in a link,
-e-mail addresses, home folders and the names of your account and computer are
-hidden. Code and file paths are not, so read it, then **Copy** it into an issue.
-Sheepdog sends it nowhere.
+it, and the versions. Sheepdog hides what looks like keys, passwords and
+addresses, but can miss some. Names, code, paths and passwords without a label
+can still be in it, so read every line before you **Copy** it into an issue: an
+issue is public. Sheepdog sends it nowhere.
 
 In the iPhone app, tap the flag button (**Mark this moment**) at the top right
 right after something goes wrong, and pick what happened. Your computer records

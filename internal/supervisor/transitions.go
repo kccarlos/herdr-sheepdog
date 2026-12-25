@@ -379,7 +379,7 @@ func (s *Supervisor) onDone(ctx context.Context, row state.Agent, instructed boo
 		s.announce(ctx, announcement{row: row, kind: kind, event: brain.PromiseEventDone, alsoIdle: alsoIdle, owed: instructed, sentence: sentence, stopReason: stopReason, stopDetail: stopDetail})
 		return
 	}
-	if screens := herdr.Screens(row.Kind); screens.EndsInQuestion(read.Text) || row.Kind == kindAgy && screens.BoxAsks(read.Text) {
+	if stopsAtQuestion(row.Kind, read.Text) {
 		if prompt, ok := s.parsePrompt(ctx, row.PaneID, read.Text); ok && row.Kind != kindAgy && prompt.Command == "" && !prompt.Unread {
 			s.announceFinishAsking(ctx, row, prompt, read.Text, alsoIdle, instructed, stopErr)
 			return
@@ -389,9 +389,8 @@ func (s *Supervisor) onDone(ctx context.Context, row state.Agent, instructed boo
 		s.announceBlock(ctx, row, read.Text)
 		return
 	}
-	if row.Kind == kindAgy && !herdr.ShowsInput(read.Text) {
-		// agy is at something, and says done around its questions. No screen
-		// goes along: a model must not guess what it asks.
+	if stopsUnread(row.Kind, read.Text) {
+		// No screen goes along: a model must not guess what it asks.
 		s.log.Log(logSource, "supervisor.done_unread_screen", row.PaneID, map[string]any{"alias": alias})
 		s.touch(row.PaneID)
 		s.recordUnread(row.PaneID, "")
@@ -399,6 +398,18 @@ func (s *Supervisor) onDone(ctx context.Context, row state.Agent, instructed boo
 		return
 	}
 	s.announce(ctx, announcement{row: row, kind: kind, event: brain.PromiseEventDone, alsoIdle: alsoIdle, owed: instructed, sentence: sentence, screen: read.Text, stopReason: stopReason, stopDetail: stopDetail})
+}
+
+// stopsAtQuestion tells whether a finished agent's screen asks something.
+func stopsAtQuestion(kind, screen string) bool {
+	screens := herdr.Screens(kind)
+	return screens.EndsInQuestion(screen) || kind == kindAgy && screens.BoxAsks(screen)
+}
+
+// stopsUnread tells whether it is at something that no parser knows: agy says
+// done around its questions, too, and has its input box when it is done.
+func stopsUnread(kind, screen string) bool {
+	return kind == kindAgy && !herdr.ShowsInput(screen)
 }
 
 // kindAgy is herdr's agent kind label for the Antigravity CLI, which

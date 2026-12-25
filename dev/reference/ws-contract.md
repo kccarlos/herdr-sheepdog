@@ -1302,8 +1302,9 @@ run on that machine, not on the daemon's.
   versions, the agent's kind and state, the terminal's size, what the prompt
   reader makes of the screen now (question, command, options and their keys)
   and the screen itself (the same read, as many lines as the prompt reader
-  gets). `redact.Screen` masks secrets, names and addresses, also when they
-  wrap over two rows. Who may read `/screen` may read this; a phone shell's
+  gets). `redact.Screen` masks what looks like a secret or an address, also
+  when it wraps over two rows; it hides too much rather than too little and
+  can still miss some, as the page says. Who may read `/screen` may read this; a phone shell's
   pane also needs `web.shell` (`403`). `Cache-Control: no-store`, and nothing
   of it is logged or kept.
 - **`POST /api/agents/{pane_id}/input`** — the user operating the window
