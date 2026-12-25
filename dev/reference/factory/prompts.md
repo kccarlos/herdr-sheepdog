@@ -146,6 +146,7 @@ No template carries all the principles. Each role gets the few it can act on, ea
 | | Size a task as one complete change of 150 to 300 lines (software-factory) | Three engine tasks grew 10 to 20 times past their size |
 | | Sequence work that touches the same files (agent-delivery) | Parallel PRs on one area cost more than they saved |
 | | A contract task first when two tasks share an interface (software-factory) | Contract-first agreed first time with 38% less code |
+| | In a rewrite or large change, tests of what must stay are merged before other work starts, and later tasks leave them alone ([eval](../../eval/reports/2026-12-25-factory-tests-first.md)) | Another project moved its backend from Node to Go and judged the new one with tests that passed on the old |
 | | Few outcomes; a one-time check leaves no test (stable-tests: `wiki/lessons/stable-tests.md`) | Since 11-01 this repo gained 1,626 Go tests and lost 53 |
 | Coordinator, running | Two failed fixes on one idea: the idea is the problem (attack the premise) | Matching approval questions by text was patched for rounds and still leaked |
 | | Look before you say anything; believe the system, not the report (prove it works; old template) | Twice a PR was reported merged and was not |
