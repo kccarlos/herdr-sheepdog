@@ -383,10 +383,14 @@ func TestCloneThatFails(t *testing.T) {
 // Without a git that runs nobody can say whose clone a folder is, or fetch one. macOS has one that only fails.
 func TestCloneWithoutGit(t *testing.T) {
 	g := newGithub(t)
-	bin := t.TempDir()
-	write(t, filepath.Join(bin, "git"), "#!/bin/sh\nexit 1\n", 0o755)
-	for _, path := range []string{t.TempDir(), bin} {
+	fails, hangs := t.TempDir(), t.TempDir()
+	write(t, filepath.Join(fails, "git"), "#!/bin/sh\nexit 1\n", 0o755)
+	write(t, filepath.Join(hangs, "git"), "#!/bin/sh\nexec /bin/sleep 600\n", 0o755)
+	for _, path := range []string{t.TempDir(), fails, hangs} {
 		t.Setenv("PATH", path)
+		if path == hangs {
+			g.look = 50 * time.Millisecond
+		}
 		if err := g.Get(t.Context(), g.plan(t, helloWorld)); code(err) != RefuseRepo || !strings.Contains(err.Error(), "git does not work") {
 			t.Errorf("clone = %v", err)
 		}

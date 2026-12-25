@@ -133,8 +133,14 @@ func TestPlanWithARepository(t *testing.T) {
 	if w := f.doLoopback(http.MethodPost, "/api/plans/"+two.ID+"/check", nil, ticket); strings.Contains(w.Body.String(), silent) {
 		t.Errorf("Claude asks, but the card = %s", w.Body)
 	}
+	const atOnce = "agents start to work there at once"
 	eng.silent = true
-	post(two, "check", ticket, plans.Choice{}, 200, silent)
+	post(two, "check", ticket, plans.Choice{}, 200, atOnce)
+	eng.trust = &factory.Refusal{Code: plans.RefuseRepo, Why: "Look first."}
+	if w := f.doLoopback(http.MethodPost, "/api/plans/"+two.ID+"/check", nil, ticket); !strings.Contains(w.Body.String(), silent) || strings.Contains(w.Body.String(), atOnce) {
+		t.Errorf("the factory does not start there, but the card = %s", w.Body)
+	}
+	eng.trust = nil
 	repos.there = false
 	post(two, "check", ticket, plans.Choice{}, 200, silent)
 	repos.there = true

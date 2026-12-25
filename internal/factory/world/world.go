@@ -92,7 +92,8 @@ func FailureClass(err error) string {
 type RunSpec struct {
 	Name, Cwd, Prompt, ClaudeConfig string
 	Argv                            []string
-	Labels, Env                     map[string]string // Env holds secrets: never argv
+	Labels, Env                     map[string]string         // Env holds secrets: never argv
+	Trusting                        func(folder string) error // called before folder is written into Claude's record; an error keeps it out
 }
 
 // ClaudeArgv returns the launch argv for Claude Code coordinator and worker
@@ -189,7 +190,7 @@ func StartTerminal(ctx context.Context, client *hc.Client, spec RunSpec, beforeL
 	}
 	cli := ArgvCLI(spec.Argv)
 	if cli == "claude" {
-		if err := preAcceptClaudeTrust(spec.ClaudeConfig, spec.Cwd); err != nil {
+		if err := preAcceptClaudeTrust(spec.ClaudeConfig, spec.Cwd, spec.Trusting); err != nil {
 			return hc.Terminal{}, false, Fail(flow.ClassSettled, err)
 		}
 	}
@@ -282,7 +283,7 @@ func SameFolder(a, b string) bool {
 	return errA == nil && errB == nil && os.SameFile(fa, fb)
 }
 
-func preAcceptClaudeTrust(configPath, cwd string) error {
+func preAcceptClaudeTrust(configPath, cwd string, trusting func(string) error) error {
 	path, err := claudeConfig(configPath)
 	if path == "" || err != nil {
 		return err
@@ -311,6 +312,9 @@ func preAcceptClaudeTrust(configPath, cwd string) error {
 	}
 	if entry["hasTrustDialogAccepted"] == true && root["hasCompletedOnboarding"] == true {
 		return nil // already trusted: do not race live sessions that rewrite this file
+	}
+	if entry["hasTrustDialogAccepted"] != true && trusting != nil && trusting(absCwd) != nil {
+		return nil // Claude asks the person itself
 	}
 	entry["hasTrustDialogAccepted"] = true
 	projects[absCwd] = entry

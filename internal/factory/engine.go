@@ -88,6 +88,7 @@ type Engine struct {
 	writeLog          func(string, LogLine) error                       // log append hook; nil uses AppendLog
 	volumeTimeout     time.Duration                                     // protected-folder probe timeout; 0 uses defaultVolumeTimeout
 	probeMu           sync.Mutex                                        // guards cliProbes so reads need not wait for a pass
+	trustMu           sync.Mutex                                        // guards the file of trustWritten
 	cliProbes         map[string]cachedCLIProbe                         // shared across launches and projects; guarded by probeMu
 	pools             map[string]cachedPool                             // shared per-provider quota readings under mu
 	passPools         map[string]poolReading                            // current pass's immutable pool readings under mu
@@ -363,9 +364,7 @@ func (e *Engine) startSet(folder, goal, plan string, set map[string]string, admi
 	if err := s.Settings.Validate(); err != nil {
 		return &StoredSettingsError{err}
 	}
-	if s.Project.Folder == "" { // new: no run of the factory has been here yet
-		s.Project.OwnerTrust = e.ownerTrust(root) != ""
-	}
+	_, _ = e.trustWritten() // a first list takes the project's old folder, which goes away below
 	if goal == GoalLine(s.Project.Goal) {
 		goal = s.Project.Goal // Resume sends back the goal it was shown, which of a plan is the title
 	}
@@ -551,6 +550,7 @@ func (e *Engine) Stop(project string) error {
 
 // Run drives the periodic pass loop until ctx is cancelled.
 func (e *Engine) Run(ctx context.Context) {
+	_, _ = e.trustWritten() // makes the first list
 	t := time.NewTicker(cmp.Or(e.PassInterval, flow.PassInterval))
 	defer t.Stop()
 	for {
@@ -1713,6 +1713,7 @@ func (e *Engine) launchRunLocked(ctx context.Context, id string, s *flow.State, 
 	var abort bool
 	var err error
 	if term.State != "live" {
+		spec.Trusting = e.noteTrust
 		term, abort, err = world.StartTerminal(ctx, e.HC, spec, func() error {
 			tok := rand.Text()
 			*hash, *recp, env["SHEEPDOG_RUN_TOKEN"], minted = tokenHash(tok), &rec, tok, true

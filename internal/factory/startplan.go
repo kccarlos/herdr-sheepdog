@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/factory/flow"
@@ -100,21 +101,68 @@ func PushUnknown(checks []onboard.Result) error {
 	return nil
 }
 
+// trustWritten is the list of the folders that the factory itself wrote into Claude's record, with
+// add. It is kept by folder: a project can move, and its old folder stays in that record. The first
+// list has the folders of the projects there are. A list that cannot be read stays as it is.
+func (e *Engine) trustWritten(add ...string) ([]string, error) {
+	e.trustMu.Lock()
+	defer e.trustMu.Unlock()
+	path, list := filepath.Join(e.Paths.DataDir, "factory", "trust-written.json"), []string{}
+	err := readJSON(path, &list)
+	first := os.IsNotExist(err)
+	if err != nil && !first {
+		return nil, err
+	}
+	if first {
+		entries, err := e.readProjectDirs()
+		if err != nil && !os.IsNotExist(err) {
+			return nil, err
+		}
+		for _, ent := range entries {
+			var s struct{ Project struct{ Folder string } }
+			if err := readJSON(e.Paths.State(ent.Name()), &s); ent.IsDir() && err != nil && !os.IsNotExist(err) {
+				return nil, err
+			}
+			add = append(add, s.Project.Folder)
+		}
+	}
+	known := len(list)
+	for _, folder := range add {
+		real, _ := filepath.EvalSymlinks(folder)
+		for _, f := range []string{folder, real} {
+			if f != "" && !slices.Contains(list, f) {
+				list = append(list, f)
+			}
+		}
+	}
+	if first || len(list) > known {
+		err = writeJSON(path, list)
+	}
+	return list, err
+}
+
+// noteTrust puts folder on the list before it goes into Claude's record. Worktrees are in Sheepdog's
+// own data folder, where no plan's repository goes.
+func (e *Engine) noteTrust(folder string) error {
+	if strings.HasPrefix(folder, filepath.Join(e.Paths.DataDir, "factory")+string(filepath.Separator)) {
+		return nil
+	}
+	_, err := e.trustWritten(folder)
+	if err != nil {
+		e.logError("factory.trust_list_error", "", err)
+	}
+	return err
+}
+
 // ownerTrust is the nearest folder, folder itself or one above it, that Claude's record calls
-// trusted and that the owner answered for: the factory writes that record too, for each folder it
-// runs Claude in. A project whose state cannot be read, or is older than this rule, counts as its.
+// trusted and the factory did not write there.
 func (e *Engine) ownerTrust(folder string) string {
-	entries, err := e.readProjectDirs()
-	if err != nil && !os.IsNotExist(err) {
+	written, err := e.trustWritten()
+	if err != nil {
 		return ""
 	}
 	for _, at := range world.ClaudeTrusted(e.Paths.ClaudeConfig, folder) {
-		mine := false
-		for _, ent := range entries {
-			s, err := LoadState(e.Paths.State(ent.Name()))
-			mine = mine || ent.IsDir() && (err != nil && !os.IsNotExist(err) || err == nil && !s.Project.OwnerTrust && world.SameFolder(s.Project.Folder, at))
-		}
-		if !mine {
+		if !slices.ContainsFunc(written, func(f string) bool { return strings.EqualFold(f, at) }) {
 			return at
 		}
 	}
@@ -123,7 +171,7 @@ func (e *Engine) ownerTrust(folder string) string {
 
 // ClaudeTrust says whether Claude would start in folder without its trust question although the
 // owner never answered it for what is there, and, as an error for the card, whether the owner still
-// has to look at folder before the factory works there. It only reads.
+// has to look at folder before the factory works there. It never writes Claude's record.
 func (e *Engine) ClaudeTrust(folder string) (silent bool, err error) {
 	at, listed := e.ownerTrust(folder), len(world.ClaudeTrusted(e.Paths.ClaudeConfig, folder)) > 0
 	switch _, gone := os.Stat(folder); {
@@ -131,7 +179,7 @@ func (e *Engine) ClaudeTrust(folder string) (silent bool, err error) {
 		real, _ := filepath.EvalSymlinks(folder)
 		return gone != nil || !world.SameFolder(at, real), nil
 	case listed:
-		return true, &Refusal{Code: RefuseRepo, Why: "The repository is in " + folder + ". Claude's record calls that folder trusted, but the factory wrote that, not you. Factory agents work there without asking, so look at it first, then start a project in it yourself on the Factory page. Or pick One agent."}
+		return true, &Refusal{Code: RefuseRepo, Why: "The repository is in " + folder + ". Claude's record calls it trusted, but that can be the factory's own entry and not your answer. Factory agents work there without asking, so look at it first, then start a project in it yourself on the Factory page. Or pick One agent."}
 	}
 	return false, &Refusal{Code: RefuseRepo, Why: "The repository is in " + folder + ". Factory agents work there without asking, so look at it first: open Claude in that folder, answer its trust question, then press Start again. Or pick One agent. Without Claude, look at it, then start a project in it yourself on the Factory page."}
 }

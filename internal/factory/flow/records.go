@@ -177,9 +177,8 @@ type Project struct {
 	Folder             string            `json:"folder,omitempty"`
 	RepoURL            string            `json:"repo_url,omitempty"`
 	Goal               string            `json:"goal,omitempty"`
-	Plan               string            `json:"plan,omitempty"`        // id of the assistant's plan that gave the goal
-	PlanTasks          int               `json:"plan_tasks,omitempty"`  // task count when Goal was set
-	OwnerTrust         bool              `json:"owner_trust,omitempty"` // Claude's record trusted Folder before the factory first ran there and wrote it itself
+	Plan               string            `json:"plan,omitempty"`       // id of the assistant's plan that gave the goal
+	PlanTasks          int               `json:"plan_tasks,omitempty"` // task count when Goal was set
 	Started            bool              `json:"started,omitempty"`
 	Finished           bool              `json:"finished,omitempty"`         // J4: project finished with no live coordinator
 	RunID              string            `json:"run_id,omitempty"`           // coordinator terminal identity

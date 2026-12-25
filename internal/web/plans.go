@@ -125,6 +125,9 @@ func (s *Server) checkPlan(w http.ResponseWriter, p plans.Plan) {
 		var silent bool
 		if silent, untrusted = eng.ClaudeTrust(p.Folder); silent {
 			note = " Claude will not ask whether to trust this repository: its folder, or one above it, is trusted already."
+			if untrusted == nil {
+				note += " With Factory, agents start to work there at once, without another question."
+			}
 		}
 	}
 	oneAgent := func(why string) {

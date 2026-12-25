@@ -29,7 +29,7 @@ import (
 
 const (
 	cloneLimit  = 5 * time.Minute
-	lookLimit   = 20 * time.Second // reading the origin of a folder that is there
+	lookLimit   = 20 * time.Second // trying git and reading the origin of a folder that is there
 	clonePrefix = ".sheepdog-clone-"
 	diskFloor   = 5 << 30 // bytes a clone leaves free: the daemon and the agents need room to save
 )
@@ -56,13 +56,14 @@ type Repos struct {
 	from  string // where owner/name is found
 	env   []string
 	limit time.Duration
+	look  time.Duration
 	free  func(dir string) uint64
 	one   sync.Mutex // held while a repository is looked at and cloned
 }
 
 // NewRepos takes supervisor.project_roots.
 func NewRepos(roots []string) *Repos {
-	r := &Repos{from: "https://github.com/", limit: cloneLimit, free: freeSpace}
+	r := &Repos{from: "https://github.com/", limit: cloneLimit, look: lookLimit, free: freeSpace}
 	if len(roots) > 0 {
 		r.root = roots[0]
 	}
@@ -154,8 +155,10 @@ func (r *Repos) There(ctx context.Context, p Plan) (bool, error) {
 	if err != nil {
 		return false, err
 	}
+	look, cancel := context.WithTimeout(ctx, r.look)
+	defer cancel()
 	// Run, not only looked for: macOS has a git that only says what to install.
-	if exec.CommandContext(ctx, "git", "--version").Run() != nil && ctx.Err() == nil {
+	if exec.CommandContext(look, "git", "--version").Run() != nil && ctx.Err() == nil {
 		return false, refuse(RefuseRepo, "git does not work on this computer. Install it (on a Mac: xcode-select --install), then press Start again.")
 	}
 	fi, err := os.Lstat(target)
@@ -165,10 +168,8 @@ func (r *Repos) There(ctx context.Context, p Plan) (bool, error) {
 	if err != nil || !fi.IsDir() { // a link too, wherever it leads
 		return false, taken(p)
 	}
-	ctx, cancel := context.WithTimeout(ctx, lookLimit)
-	defer cancel()
 	read := func(name string, args ...string) (string, error) {
-		cmd := exec.CommandContext(ctx, name, args...)
+		cmd := exec.CommandContext(look, name, args...)
 		cmd.Dir, cmd.WaitDelay = target, time.Second
 		out, err := cmd.Output()
 		return strings.TrimSpace(string(out)), err

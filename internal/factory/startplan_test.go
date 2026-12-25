@@ -336,7 +336,7 @@ func TestTheFactorysOwnTrustDoesNotCount(t *testing.T) {
 	h.edit(func(s *flow.State) { s.Project.Finished = true })
 	h.eng = newTestEngine(t, h.paths, h.client)
 	silent, below := h.eng.ClaudeTrust(filepath.Join(root, "below"))
-	if _, err := h.eng.StartPlan("pln-1", h.repo, "a plan", true); refusalCode(err) != RefuseRepo || !strings.Contains(err.Error(), "the factory wrote that") || !silent || below == nil {
+	if _, err := h.eng.StartPlan("pln-1", h.repo, "a plan", true); refusalCode(err) != RefuseRepo || !strings.Contains(err.Error(), "the factory's own entry") || !silent || below == nil {
 		t.Fatalf("StartPlan = %v; below it: silent %v, %v", err, silent, below)
 	}
 	if _, err := h.eng.StartPlan("pln-1", h.repo, "a plan", false); err != nil {
@@ -355,5 +355,95 @@ func TestPlanWithARepositoryAndOnlyCodex(t *testing.T) {
 	})
 	if _, err := h.eng.StartPlan("pln-1", h.repo, "a plan", true); refusalCode(err) != RefuseRepo || !strings.Contains(err.Error(), "Without Claude, look at it") {
 		t.Fatalf("StartPlan = %v", err)
+	}
+}
+
+// A project can move, but the entry the factory wrote for its old folder stays in Claude's record. What
+// lands there later was seen by nobody. old: that entry is from a release that kept no list.
+func TestAMovedProjectsOldFolderIsNotTrusted(t *testing.T) {
+	for _, old := range []bool{false, true} {
+		h := newProjectHarness(t, "Goal 1")
+		h.pass()
+		root := h.state().Project.Folder
+		h.edit(func(s *flow.State) { s.Project.Finished = true })
+		if old {
+			if err := os.Remove(filepath.Join(h.paths.DataDir, "factory", "trust-written.json")); err != nil {
+				t.Fatal(err)
+			}
+		}
+		h.eng = newTestEngine(t, h.paths, h.client)
+		if err := os.Rename(root, root+"-old"); err != nil {
+			t.Fatal(err)
+		}
+		if err := h.eng.Start(root+"-old", "Goal 2", 0); err != nil || h.state().Project.Folder != root+"-old" {
+			t.Fatalf("the project did not move: %v, %s", err, h.state().Project.Folder)
+		}
+		if err := os.Rename(initGitRepo(t), root); err != nil {
+			t.Fatal(err)
+		}
+		for range 2 {
+			if len(world.ClaudeTrusted(h.paths.ClaudeConfig, root)) == 0 {
+				t.Fatal("Claude's record does not have the old folder: this test proves nothing")
+			}
+			if _, err := h.eng.StartPlan("pln-1", root, "a plan", true); refusalCode(err) != RefuseRepo {
+				t.Fatalf("old %v: a new repository in the old folder = %v", old, err)
+			}
+			h.eng = newTestEngine(t, h.paths, h.client) // after a restart
+		}
+	}
+}
+
+// The other way: the person trusted a project's folder, and the project moves to one they did not.
+func TestAMovedProjectTakesNoTrustAlong(t *testing.T) {
+	h := newProjectHarness(t, "Goal 1")
+	root := h.state().Project.Folder
+	claudeTrusts(t, h.paths, root)
+	h.pass()
+	h.edit(func(s *flow.State) { s.Project.Finished, s.Project.Run, s.Project.RunID = true, nil, "" })
+	moved := root + "-moved"
+	h.eng = newTestEngine(t, h.paths, hc.NewClient(hctest.New(t).Path)) // without the first coordinator's terminal
+	if err := os.Rename(root, moved); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.eng.Start(moved, "Goal 2", 0); err != nil {
+		t.Fatal(err)
+	}
+	h.pass()
+	if len(world.ClaudeTrusted(h.paths.ClaudeConfig, moved)) == 0 {
+		t.Fatal("the factory did not write the new folder into Claude's record: this test proves nothing")
+	}
+	h.edit(func(s *flow.State) { s.Project.Finished = true })
+	h.eng = newTestEngine(t, h.paths, h.client)
+	if _, err := h.eng.StartPlan("pln-1", moved, "a plan", true); refusalCode(err) != RefuseRepo {
+		t.Errorf("the folder it moved to = %v", err)
+	}
+	if err := os.Rename(initGitRepo(t), root); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.eng.StartPlan("pln-1", root, "a plan", true); err != nil {
+		t.Errorf("the folder the person trusted before the factory wrote anything = %v", err)
+	}
+}
+
+// Without its list the factory cannot tell its own entries from the person's: none counts, and it
+// neither replaces the list nor writes an entry that is not on it.
+func TestAnUnreadableTrustList(t *testing.T) {
+	h := newProjectHarness(t, "Goal 1")
+	root, list := h.state().Project.Folder, filepath.Join(h.paths.DataDir, "factory", "trust-written.json")
+	if err := os.WriteFile(list, []byte("[\"/a"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	h.pass()
+	if len(h.runs) == 0 || len(world.ClaudeTrusted(h.paths.ClaudeConfig, root)) != 0 {
+		t.Errorf("%d runs, Claude's record trusts %v", len(h.runs), world.ClaudeTrusted(h.paths.ClaudeConfig, root))
+	}
+	claudeTrusts(t, h.paths, root)
+	h.edit(func(s *flow.State) { s.Project.Finished = true })
+	h.eng = newTestEngine(t, h.paths, h.client)
+	if _, err := h.eng.StartPlan("pln-1", h.repo, "a plan", true); refusalCode(err) != RefuseRepo {
+		t.Errorf("StartPlan = %v", err)
+	}
+	if b, err := os.ReadFile(list); err != nil || string(b) != "[\"/a" {
+		t.Errorf("the list is now %q, %v", b, err)
 	}
 }
