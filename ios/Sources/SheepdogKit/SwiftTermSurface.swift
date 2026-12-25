@@ -39,9 +39,9 @@ public enum TerminalRenderer {
     }
 }
 
-/// herdr's frames are already composed by ghostty-vt, so the emulator here
-/// keeps no scrollback (herdr scrolls on the computer, `term-scroll`) and
-/// answers nothing back (there is no program on this side to answer).
+/// herdr-tui's frames are already composed by ghostty-vt, so the emulator
+/// here keeps no scrollback (herdr-tui scrolls on the computer,
+/// `term-scroll`). On herdr-core it keeps some: `SwiftTermSurface.keepsHistory`.
 private func streamOptions(cols: Int, rows: Int) -> TerminalOptions {
     TerminalOptions(cols: cols, rows: rows, scrollback: 0)
 }
@@ -96,11 +96,11 @@ final class SwiftTermGrid: TerminalGrid, TerminalDelegate {
 
 /// SwiftTerm's UIKit `TerminalView` behind `TerminalSurface`.
 ///
-/// herdr owns everything interactive about the pane (scrollback, mouse
-/// modes), so SwiftTerm's own handling is switched off and replaced:
+/// The window decides where a drag and a tap go, so SwiftTerm's own handling
+/// is switched off and replaced:
 ///
 /// - one-finger vertical drag → `onScroll` (whole lines; SwiftTerm's scroll
-///   view is disabled, it keeps no scrollback anyway);
+///   view is disabled, and `scroll(lines:)` moves it on herdr-core);
 /// - tap → `onTap` with the cell (`term-mouse`); SwiftTerm's single, double
 ///   and triple taps are disabled, so a tap never pops the keyboard or a
 ///   menu;
@@ -130,9 +130,16 @@ public final class SwiftTermSurface: NSObject, TerminalSurface {
     private var dragRemainder: CGFloat = 0
     private var theme: TerminalTheme?
     private var contentChangePending = false
+    /// `scroll(lines:)` left the bottom.
+    private var away = false
 
     public var onSizeChange: ((_ cols: Int, _ rows: Int) -> Void)?
     public var onInput: (([UInt8]) -> Void)?
+    /// The terminal's own answer to a program's question (`CSI c`): no one typed it.
+    public var onReply: (([UInt8]) -> Void)? {
+        get { terminalView.onReply }
+        set { terminalView.onReply = newValue }
+    }
     public var onFontSizeChange: ((CGFloat) -> Void)?
     public var onScroll: ((_ lines: Int) -> Void)?
     public var onTap: ((_ col: Int, _ row: Int) -> Void)?
@@ -205,7 +212,60 @@ public final class SwiftTermSurface: NSObject, TerminalSurface {
 
     public func feed(_ bytes: [UInt8]) {
         terminalView.feed(byteArray: bytes[...])
+        settle()
         scheduleContentChange()
+    }
+
+    // MARK: Earlier output
+
+    /// How many lines the terminal keeps on herdr-core, as the web page does.
+    public static let historyLines = 5000
+
+    /// Keep what scrolls off the top. For herdr-core, which sends the
+    /// program's own output and has no command to scroll back; herdr-tui
+    /// sends composed screens and scrolls on the computer.
+    public var keepsHistory = false {
+        didSet {
+            guard keepsHistory != oldValue else { return }
+            terminalView.changeScrollback(keepsHistory ? Self.historyLines : 0)
+            settle()
+        }
+    }
+
+    /// A drag moves this terminal's own history: the program takes no mouse
+    /// and does not fill the screen by itself.
+    public var scrollsItself: Bool {
+        keepsHistory && !terminalView.programTakesMouse && !terminalView.showsAlternateScreen
+    }
+
+    /// Earlier output is on screen, not the newest. New output leaves it there.
+    public var readsBack: Bool { away && terminalView.canScroll && terminalView.scrollPosition < 1 }
+
+    /// Moves through the history: positive shows older lines.
+    public func scroll(lines: Int) {
+        if lines > 0 { terminalView.scrollUp(lines: lines) } else { terminalView.scrollDown(lines: -lines) }
+        away = true
+        settle()
+        scheduleContentChange()
+    }
+
+    public func scrollToBottom() {
+        guard away else { return }
+        away = false
+        terminalView.scroll(toPosition: 1)
+        scheduleContentChange()
+    }
+
+    /// Empties the screen and the history, and forgets the program's modes.
+    public func reset() {
+        scrollToBottom()
+        terminalView.feed(text: "\u{1b}c")
+    }
+
+    /// At the bottom again by a drag, or because the program cleared the
+    /// history: follow new output from here on.
+    private func settle() {
+        if away, !readsBack { scrollToBottom() }
     }
 
     public func snapshotText() -> String {
@@ -298,8 +358,18 @@ public final class SwiftTermSurface: NSObject, TerminalSurface {
             UIMenuController.shared.hideMenu()
             return
         }
-        let cell = geometry.cell(at: recognizer.location(in: terminalView), cols: cols, rows: rows)
+        let cell = self.cell(at: recognizer.location(in: terminalView))
         onTap?(cell.col, cell.row)
+    }
+
+    /// The screen's cell at a point of the terminal view, whose own
+    /// coordinates begin at the oldest line it keeps.
+    func cell(at point: CGPoint) -> (col: Int, row: Int) {
+        let g = geometry, box = terminalView.bounds
+        // With history above, the last row sits on the bottom edge, and the
+        // part of a row that is left over is at the top.
+        let slice = terminalView.contentSize.height > box.height ? max(0, box.height - CGFloat(rows) * g.cellHeight) : 0
+        return g.cell(at: CGPoint(x: point.x - box.minX, y: point.y - box.minY - slice), cols: cols, rows: rows)
     }
 
     @objc private func panned(_ recognizer: UIPanGestureRecognizer) {
@@ -356,6 +426,7 @@ public final class SwiftTermSurface: NSObject, TerminalSurface {
     fileprivate func reportSize(cols: Int, rows: Int) {
         guard cols > 0, rows > 0, (cols, rows) != lastSize else { return }
         lastSize = (cols, rows)
+        settle()
         onSizeChange?(cols, rows)
     }
 }
@@ -435,6 +506,28 @@ extension SwiftTermSurface: TerminalViewDelegate {
 /// instead, which hides the menu item.
 final class GatedTerminalView: TerminalView {
     var pasteEnabled = false
+    var onReply: (([UInt8]) -> Void)?
+
+    // What the program asked for. SwiftTerm shows it only to these callbacks,
+    // which run inside `feed`, and the surface feeds on the main thread.
+    nonisolated(unsafe) private(set) var programTakesMouse = false
+    nonisolated(unsafe) private(set) var showsAlternateScreen = false
+
+    nonisolated override func mouseModeChanged(source: Terminal) {
+        programTakesMouse = source.mouseMode != .off
+        super.mouseModeChanged(source: source)
+    }
+
+    nonisolated override func bufferActivated(source: Terminal) {
+        showsAlternateScreen = source.isCurrentBufferAlternate
+        super.bufferActivated(source: source)
+    }
+
+    /// The terminal answers a program. What the user types does not come here.
+    nonisolated override func send(source: Terminal, data: ArraySlice<UInt8>) {
+        let bytes = Array(data)
+        DispatchQueue.main.async { [weak self] in self?.onReply?(bytes) }
+    }
 
     override func target(forAction action: Selector, withSender sender: Any?) -> Any? {
         if action == #selector(paste(_:)), !pasteEnabled { return nil }

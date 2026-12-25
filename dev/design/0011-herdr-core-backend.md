@@ -184,8 +184,9 @@ reported; on its own it does not make a shell an agent.
   as snapshots when the core cannot attach. hc sends the program's raw
   output and the app's terminal emulator draws it, so the daemon needs none
   of its own. hc has no scroll or mouse command: the daemon encodes the
-  wheel and clicks itself, for programs that asked for the mouse, and a
-  program without it has no scrollback to scroll.
+  wheel and clicks itself, for programs that asked for the mouse; for a
+  program without it, the app and the web page scroll the lines they kept
+  since the window opened.
 
 Not in v1, each refused with the message the app already shows:
 
@@ -197,8 +198,8 @@ Not in v1, each refused with the message the app already shows:
   answer "spaces are not available here": the backend is not a
   `SpaceHost`);
 - renaming an agent;
-- scrollback in the live terminal for a program that does not use the
-  mouse;
+- in the live terminal, output from before the window opened, for a program
+  that does not use the mouse;
 - the worker's own transcript (no `agent_session` on hc);
 - local-folder features (Spaces, phone shell, files, Changes, attachments, local investigations) for terminals on machines added to herdr-core with `hc machine add` — those terminals are watched and controllable, but their folders live on the other machine.
 

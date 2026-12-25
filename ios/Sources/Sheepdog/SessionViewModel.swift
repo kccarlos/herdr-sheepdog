@@ -1689,6 +1689,13 @@ final class SessionViewModel: ObservableObject {
         return TermAvailability.from(handshake: .idle, remembered: model?.hello?.features ?? model?.features)
     }
 
+    /// Whether that computer's agents run in herdr-core, not herdr-tui. Nil:
+    /// its state is not here (yet).
+    func herdrIsCore(for computer: String? = nil) -> Bool? {
+        let model = computer.map { fleet.model($0) } ?? fleet.current
+        return model?.lastState.map { $0.herdrBackend == HerdrBackendSwitch.Kind.core.rawValue }
+    }
+
     func termUnavailableReason(for computer: String? = nil) -> String? {
         guard let id = computer else { return termUnavailableReason }
         return session(id)?.hello?.termUnavailable

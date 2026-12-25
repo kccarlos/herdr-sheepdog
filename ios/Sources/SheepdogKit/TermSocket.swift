@@ -318,8 +318,10 @@ public final class TermSocket {
     }
 
     /// The window's grid changed. Sent after 150 ms without another change;
-    /// the same size again asks for a repaint.
-    public func resize(ch: Int, cols: Int, rows: Int) {
+    /// the same size again asks for a repaint. `repaint` asks for that too:
+    /// herdr-core sends only what the program prints next, and wraps the
+    /// lines on screen in its own way.
+    public func resize(ch: Int, cols: Int, rows: Int, repaint: Bool = false) {
         guard channels[ch] != nil else { return }
         channels[ch]?.cols = cols
         channels[ch]?.rows = rows
@@ -330,6 +332,7 @@ public final class TermSocket {
             guard let self, !Task.isCancelled, generation == self.generation else { return }
             self.resizeTimers[ch] = nil
             self.sendResize(ch)
+            if repaint { self.sendResize(ch) }
         }
     }
 

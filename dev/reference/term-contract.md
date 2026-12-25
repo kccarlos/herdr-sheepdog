@@ -85,6 +85,16 @@ address) and keeps its credit flowing, as hc's
   program asked for the mouse (a drag, for motion). A program that did not
   ask for the mouse has no scrollback the daemon can move: its `term-scroll`
   is dropped.
+- **Scrolling back is the client's.** The app and the web page keep 5,000 lines
+  of the stream and move through them while the program takes no mouse and is
+  not on the alternate screen, also on an `observe` channel. A program that takes the mouse gets
+  `term-scroll`; so does one on the alternate screen without it from the app
+  (dropped, as above), and arrow keys from the web page. They start empty at `term-opened`, so nothing from
+  before that can be reached. (`terminal.attach` has a `history` parameter,
+  `AttachParams.History`; the daemon does not send it, and what a real hc
+  answers was not tried.) After a resize a `control` client sends the same size
+  again, and a full frame starts on a cleared screen, so the history does not
+  repeat.
 - **Close reasons.** The program exiting or being killed is `gone`; hc
   stopping, a lost shell or a broken connection is `herdr`.
 - **Phone shell.** The same shell target works. hc runs the user's login
