@@ -16,6 +16,10 @@ final class ConversationListTests: XCTestCase {
         var older = false
         /// An earlier page on its way.
         var page: CheckedContinuation<Void, Never>?
+        /// Another screen over the conversation.
+        var covered = false
+        var blankAfter: Duration = .seconds(3)
+        var blanks = 0
     }
 
     private struct Host: View {
@@ -23,12 +27,17 @@ final class ConversationListTests: XCTestCase {
         let animated: Bool
 
         var body: some View {
-            VStack(spacing: 0) {
-                if screen.strip { Color.clear.frame(height: 50) }
-                ConversationView(rows: screen.rows, voiceName: "Sheepdog", canLoadOlder: screen.older, loadOlder: {
-                    await withCheckedContinuation { screen.page = $0 }
-                }, ask: { _ in })
-                    .frame(maxHeight: .infinity)
+            @Bindable var screen = screen
+            NavigationStack {
+                VStack(spacing: 0) {
+                    if screen.strip { Color.clear.frame(height: 50) }
+                    ConversationView(rows: screen.rows, voiceName: "Sheepdog", canLoadOlder: screen.older, loadOlder: {
+                        await withCheckedContinuation { screen.page = $0 }
+                    }, ask: { _ in }, blankAfter: screen.blankAfter, onBlank: { screen.blanks += 1 }, inFront: { true })
+                        .frame(maxHeight: .infinity)
+                }
+                .toolbar(.hidden, for: .navigationBar)
+                .navigationDestination(isPresented: $screen.covered) { Text("Another screen") }
             }
             .transaction {
                 guard !animated else { return }
@@ -100,6 +109,46 @@ final class ConversationListTests: XCTestCase {
             for _ in 1 ... 5 { await pumpPastQueuedWork() }
             XCTAssertTrue(showsItsEnd(list), "the reader was taken to \(list.contentOffset.y) of \(list.contentSize.height)")
         }
+    }
+
+    /// Catches a false alarm: a record while the history is on its way,
+    /// while the reader moves through it, when the rows are swapped under
+    /// the list, or around another screen covering it.
+    func testAListThatLoadsMovesOrIsCoveredIsNotRecorded() async throws {
+        let screen = Screen()
+        screen.blankAfter = .milliseconds(300)
+        // Longer than the wait, as each state below is held.
+        let wait = Duration.milliseconds(900)
+        screen.older = true
+        _ = try await showsNewestRow([], then: history(40), animated: true, on: screen) { list in
+            await hold(wait)
+            XCTAssertEqual(screen.blanks, 0, "at the newest row")
+            list.setContentOffset(CGPoint(x: 0, y: -list.adjustedContentInset.top), animated: false)
+            await hold(wait)
+            XCTAssertEqual(screen.blanks, 0, "at the first row")
+            screen.rows = history(12, days: 3, newestDay: 4)
+            await hold(wait)
+            XCTAssertEqual(screen.blanks, 0, "after other rows came in")
+            screen.covered = true
+            await hold(wait)
+            XCTAssertEqual(screen.blanks, 0, "under another screen")
+            screen.covered = false
+            await hold(wait)
+            XCTAssertEqual(screen.blanks, 0, "back from another screen")
+            screen.rows = []
+            await hold(wait)
+            XCTAssertEqual(screen.blanks, 0, "with no messages yet")
+            screen.rows = history(200)
+            await hold(wait)
+            XCTAssertEqual(screen.blanks, 0, "after the history of a launch")
+        }
+    }
+
+    /// Runs the screen for this long: only for showing that something that
+    /// waits its own time did not happen.
+    private func hold(_ time: Duration) async {
+        let end = ContinuousClock.now + time
+        await pump("\(time) to pass", timeout: 30) { ContinuousClock.now >= end }
     }
 
     /// Hosts a 402x700 pt screen with the cached rows and gives it the
