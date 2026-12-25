@@ -12,6 +12,23 @@ import (
 	"time"
 )
 
+// Regression: a killed daemon's address is read as the address of the next one
+// while that one starts.
+func TestAcquireForgetsAKilledDaemonsAddress(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(PidFile(dir), []byte(`{"pid":1,"url":"http://127.0.0.1:1"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	l, err := Acquire(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Release()
+	if info, running := Running(dir); !running || info.URL != "" {
+		t.Errorf("Running = %+v, %v, want a daemon with no address yet", info, running)
+	}
+}
+
 func TestAcquireIsSingleInstance(t *testing.T) {
 	dir := t.TempDir()
 	l, err := Acquire(dir)

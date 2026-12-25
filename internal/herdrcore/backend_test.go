@@ -230,7 +230,8 @@ func TestSnapshotSpacesFromLabels(t *testing.T) {
 }
 
 // The home space is named neither after the account's folder nor after a
-// repository the home folder is in, also when HOME is a link.
+// repository the home folder is in, also when HOME is a link; nor is a folder
+// below it.
 func TestSpaceNameAtHome(t *testing.T) {
 	root := t.TempDir()
 	home, link := filepath.Join(root, "zq-account"), filepath.Join(root, "link")
@@ -246,8 +247,15 @@ func TestSpaceNameAtHome(t *testing.T) {
 	at.Cwd = home
 	at.Labels = map[string]string{"herdr.space": "s1", "herdr.tab": "a"}
 	srv.Add(at)
+	below := liveTerminal("t2", "zsh")
+	below.Cwd = filepath.Join(home, "notes")
+	below.Labels = map[string]string{"herdr.space": "s2", "herdr.tab": "a"}
+	if err := os.Mkdir(below.Cwd, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	srv.Add(below)
 	snap, err := b.Snapshot(testContext(t))
-	if err != nil || len(snap.Workspaces) != 1 || snap.Workspaces[0].Label != herdr.HomeName {
+	if err != nil || len(snap.Workspaces) != 2 || snap.Workspaces[0].Label != herdr.HomeName || snap.Workspaces[1].Label != "notes" {
 		t.Fatalf("workspaces = %+v, %v", snap.Workspaces, err)
 	}
 }
