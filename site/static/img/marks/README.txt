@@ -28,9 +28,6 @@ openrouter-mono        OpenRouter    same shape as https://openrouter.ai/favicon
 pi-mono                Earendil      same shape as https://pi.dev/favicon.svg
 opencode-mono          Anomaly       the outer shape of https://opencode.ai/favicon.svg
 
-On the front page the marks of "Build with" also ride on the sheep that the dog rounds up (static/herd.js). They are drawn upright, whole
-and in their own colours, black files on cream; only their place moves. No owner was asked about this use.
-
 Rules:
 Anthropic   only in material it approved before
 Meta        asks for approval for every use of its logos

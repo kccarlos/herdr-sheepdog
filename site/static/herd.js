@@ -174,13 +174,8 @@ export async function start(hero) {
   const $ = s => hero.querySelector(s), box = $(".h3g"), acts = $(".acts"), talk = $(".trip"), phone = $(".dev"), pause = $(".pz");
   const bubbles = hero.querySelectorAll("[data-at]");
   const dog = await openDog(new URL(hero.dataset.dog, document.baseURI), now() | 1);
-  // The agents' own marks, from "Build with" on the same page: a name without an icon there has none here.
-  const marks = [...document.querySelectorAll('[aria-labelledby="wk_build"] li')].map(li => {
-    const img = li.querySelector("img"), mark = new Image();
-    if (img) mark.src = img.src;
-    return mark;
-  });
   const color = getComputedStyle(hero), CREAM = color.getPropertyValue("--c-cream"), INK = color.getPropertyValue("--c-ink"), DUST = color.getPropertyValue("--muted");
+  const LIGHT = { working: color.getPropertyValue("--working"), blocked: color.getPropertyValue("--blocked"), done: color.getPropertyValue("--done") };
 
   const canvas = document.createElement("canvas"), g = canvas.getContext("2d"), hint = document.createElement("div");
   canvas.className = "herd-c"; hint.className = "herd-h";
@@ -220,7 +215,7 @@ export async function start(hero) {
   /* ---------- the flock ---------- */
   let flock = [], pen = 0, split = false;
   const R = .165; // an agent's radius
-  const cheer = () => flock.forEach((s, i) => { s.cheer = .05 + i * .08; });
+  const cheer = () => flock.forEach((s, i) => { s.cheer = .05 + i * .08; s.state = "done"; s.back = 3; });
   const graze = dt => { // they keep apart and make way for the dog
     const n = wide();
     for (const s of flock) {
@@ -244,6 +239,7 @@ export async function start(hero) {
       s.step += dt * (runs ? 7 + Math.abs(s.v) * 3 : 1.3);
       if (runs) s.face = Math.sign(s.v);
       if (s.cheer > 0 && (s.cheer -= dt) <= 0) s.up = 1.7;
+      if (s.back > 0 && (s.back -= dt) <= 0 && s.state === "done") s.state = "working";
       s.hop += s.up * dt; s.up -= 9 * dt;
       if (s.hop < 0 && s.up < 0) s.hop = s.up = 0;
     }
@@ -252,6 +248,11 @@ export async function start(hero) {
     const xs = flock.map(s => s.x), spread = Math.max(...xs) - Math.min(...xs), close = flock.length * .33;
     if (spread > close + .45) split = true;
     if (split && spread < close + .05 && landed() && Math.abs(dog.x - xs.reduce((a, b) => a + b) / xs.length) > close * .4) { split = false; cheer(); dog.bow(); }
+  };
+  const FACE = {
+    working: [[[-.28, -.17], [-.08, 0], [-.28, .17]], [[.06, .17], [.3, .17]]], // >_
+    blocked: [[[-.17, -.14], [-.1, -.25], [.06, -.27], [.17, -.16], [.13, -.03], [0, .05]], [[0, .24], [0, .25]]], // ?
+    done: [[[-.25, .01], [-.07, .18], [.27, -.17]]], // a tick
   };
   const drawAgent = s => {
     const r = R * z, runs = Math.abs(s.v) > .15, x = left + s.x * z;
@@ -265,13 +266,15 @@ export async function start(hero) {
       const a = i / 9 * 6.283, cx = Math.cos(a) * r * .74, cy = Math.sin(a) * r * .62 - r * .82;
       g.moveTo(cx + r * .32, cy); g.arc(cx, cy, r * .32, 0, 7);
     }
-    g.ellipse(0, -r * .82, r * .8, r * .7, 0, 0, 7); g.fill(); g.restore();
-    // The mark itself stays upright and as its owner drew it (static/img/marks/README.txt).
-    const m = marks[s.i];
-    if (m && m.complete && m.naturalWidth) {
-      const k = r * 1.02 / Math.max(m.naturalWidth, m.naturalHeight), w = m.naturalWidth * k, h = m.naturalHeight * k;
-      g.drawImage(m, x - w / 2, y - r * .82 - h / 2, w, h);
-    }
+    g.ellipse(0, -r * .82, r * .8, r * .7, 0, 0, 7); g.fill();
+    // The face is a small terminal, lit in the colour of the agent's state: at work, waiting for you, done.
+    s.turn += (s.face * .2 - s.turn) * .2;
+    g.translate(s.turn * r, -r * .8); g.fillStyle = INK; g.beginPath();
+    for (const o of [-1, 1]) g.ellipse(o * r * .6, -r * .3, r * .2, r * .11, o * .5, 0, 7);
+    g.fill(); g.beginPath(); g.roundRect(-r * .54, -r * .43, r * 1.08, r * .86, r * .3); g.fill();
+    g.strokeStyle = LIGHT[s.state]; g.lineWidth = Math.max(1.6, r * .13); g.lineCap = g.lineJoin = "round"; g.beginPath();
+    for (const line of FACE[s.state]) line.forEach(([a, b], i) => g[i ? "lineTo" : "moveTo"](a * r, b * r));
+    g.stroke(); g.restore();
   };
   const shadow = (x, y, a, b) => { g.fillStyle = "rgba(0,0,0,.34)"; g.beginPath(); g.ellipse(x, y, a, b, 0, 0, 7); g.fill(); };
 
@@ -287,13 +290,13 @@ export async function start(hero) {
     pen = n - .66 - (k - 1) * R * 2 - .08;
     flock = Array.from({ length: k }, (_, i) => ({
       i, x: i ? n - .7 - (n - o - 2.15) * (1 - (i - .5) / (k - 1)) + (i % 2 ? .07 : -.05) : o + 1.15,
-      v: 0, step: i * 1.7, hop: 0, up: 0, face: i % 2 ? 1 : -1, stay: false, roam: 0, cheer: 0,
+      v: 0, step: i * 1.7, hop: 0, up: 0, face: i % 2 ? 1 : -1, turn: 0, stay: false, roam: 0, cheer: 0, state: "working", back: 0,
     }));
     // Two ears and two eyes over the edge; then up, over the nearest one, and in behind the rest.
     const [stray, ...rest] = flock, home = list => list.every(s => s.x > pen);
     edge = floor; sunk = sinkTo = 1.06; dog.put(o + .5); yield .4;
     sinkTo = .42; sinkBy = 10; look = [n, .4]; yield .7;
-    stray.stay = true; dog.jump(Math.min(stray.x + .85, n - .5)); yield .1;
+    stray.stay = true; stray.state = "blocked"; dog.jump(Math.min(stray.x + .85, n - .5)); yield .1;
     sinkTo = 0; sinkBy = 24; look = null; yield .07;
     edge = null; yield touched;
     stray.up = 1.6; yield .2;
@@ -307,7 +310,7 @@ export async function start(hero) {
     // Nobody has played yet: one of them slips away, the dog looks at it, then at you.
     yield 2.2;
     const away = flock.reduce((a, b) => a.x < b.x ? a : b), far = Math.min(1.5, n * .35);
-    away.roam = clamp(away.x + (away.x > n / 2 ? -far : far), .7, n - .7); look = [away.roam, .8]; tell(true); yield 1.3;
+    away.state = "blocked"; away.roam = clamp(away.x + (away.x > n / 2 ? -far : far), .7, n - .7); look = [away.roam, .8]; tell(true); yield 1.3;
     look = null; yield 5;
     tell(false);
   }

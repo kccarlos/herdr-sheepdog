@@ -26,9 +26,10 @@ there.
   people who ask for less motion or to save data. It stands in front of the
   first screen and moves none of it, the clip's Pause holds it, and it stops
   drawing once it sleeps. If it cannot run, nothing of it shows. The sheep
-  carry the icons of "Build with" from `WORKS`: an icon set to `""` leaves
-  its sheep plain. `site/dog/` is the source of `dog.wasm` and says how to
-  build it; the site build does not need Rust.
+  are agents: the face is a terminal in the colour of the agent's state (at
+  work, waiting for you, done), and no product's icon. `site/dog/` is the
+  source of `dog.wasm` and says how to build it; the site build does not
+  need Rust.
 - "Brainstorm with", "Build with" and "Bring a key for" come from `WORKS` in `build.py`,
   per name a flag and an icon. Set the flag to `True` after testing: its "soon"
   goes. Set the icon to `""` and the name stands alone, also in the plugged-in
