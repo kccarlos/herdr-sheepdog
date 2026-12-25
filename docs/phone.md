@@ -63,9 +63,9 @@ Every screen and button: [App screens](app-screens.md). On a wide iPad you get
 ## Notifications
 
 When an agent needs you, your computer notifies the phone, even with the app
-closed. **Approve** and **Decline** work from the notification, with your
-passcode. A notification that an assistant sent a plan opens that plan, also on a
-computer you are not talking to; nothing runs until you press Start. To silence a
+closed. It also tells you when a [plan is handed over](commands.md#hand-over-a-plan);
+tap that notification and the plan opens, also on a computer you are not talking to.
+**Approve** and **Decline** work from the notification, with your passcode. To silence a
 project, [mute its space](app-screens.md#notifications).
 
 A [banner on the Lock Screen](app-screens.md#live-activity) also shows who is

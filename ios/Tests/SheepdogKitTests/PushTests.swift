@@ -26,7 +26,7 @@ final class PushTests: XCTestCase {
     // MARK: - Payload
 
     func testAPlanNotificationNamesItsPlanAndNoPane() throws {
-        let payload = try XCTUnwrap(PushPayload(userInfo: ["sheepdog": ["kind": "plan", "plan_id": "pln-1", "event_id": "plan:pln-1", "computer": "home-id"]]))
+        let payload = try XCTUnwrap(PushPayload(userInfo: ["sheepdog": ["kind": "plan", "pane_id": "", "agent": "", "plan_id": "pln-1", "event_id": "plan:pln-1", "computer": "home-id"]]))
         XCTAssertEqual(payload.planID, "pln-1")
         XCTAssertEqual(payload.computer, "home-id")
         XCTAssertEqual(payload.paneID, "")

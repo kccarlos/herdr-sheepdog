@@ -1,6 +1,7 @@
 // Package plans keeps the plans an assistant proposed until the person starts or
-// declines them (dev/design/0019-connect-assistants.md, section 6). A waiting plan
-// goes nowhere: this package has no logger, no orchestrator, no voice and no push.
+// declines them (dev/design/0019-connect-assistants.md, section 6). A waiting plan's
+// words go nowhere: this package has no logger, no orchestrator, no voice and no push.
+// It only tells Store.Arrived that a plan came in.
 package plans
 
 import (
@@ -168,7 +169,9 @@ func accept(d Draft) (Draft, error) {
 
 // Store is the plans of this computer, in one file with mode 0600.
 type Store struct {
-	Arrived func(id string) // when set, told of each new plan; set it before the store is used
+	// Arrived, when set, is told of each new plan; set it before the store is used. It runs
+	// under the store's lock: calling back into the store deadlocks, and it must not block.
+	Arrived func(Plan)
 
 	path    string
 	blocked func(folder string) error
@@ -268,7 +271,7 @@ func (s *Store) Propose(d Draft) (Plan, error) {
 		return Plan{}, err
 	}
 	if err = s.saveLocked(append(cur, p)); err == nil && s.Arrived != nil {
-		s.Arrived(p.ID)
+		s.Arrived(p)
 	}
 	return p, err
 }
