@@ -67,6 +67,10 @@ func (s *Supervisor) newAnswerPrompt(paneID string, prompt herdr.Prompt, alias s
 		}
 		s.promptSeenAt[paneID] = seenAt
 	}
+	if prompt.Unread && prompt.Command != "" {
+		// Words from before this command was on the card are not about it.
+		s.promptSeenAt[paneID] = now
+	}
 	s.lastPrompt[paneID] = sig
 	return p
 }
@@ -370,8 +374,8 @@ func (s *Supervisor) parsePrompt(ctx context.Context, paneID, screen string) (he
 	if !listed {
 		return prompt, ok
 	}
-	command, err := s.cfg.WorkerLog.PendingCommand(workerSessionWithRoots(row, s.paneRoots(ctx, row)), prompt.EndsCommand)
-	if err != nil || command == "" {
+	command, err := s.cfg.WorkerLog.PendingCommand(workerSessionWithRoots(row, s.paneRoots(ctx, row)), prompt.MayShow)
+	if err != nil || !prompt.EndsCommand(command) {
 		return prompt, ok
 	}
 	return prompt.Whole(command), ok

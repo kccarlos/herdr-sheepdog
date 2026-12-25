@@ -81,6 +81,13 @@ func TestEndsCommand(t *testing.T) {
 		"less than the screen":    {whole[strings.Index(whole, "echo step-22"):], false},
 		"a hidden escape":         {string(rune(0x1b)) + "[2K" + whole, false},
 		"a hidden direction mark": {string(rune(0x202e)) + whole, false},
+		"a hidden selector":       {string(rune(0xfe0f)) + whole, false},
+		"a hidden joiner":         {string(rune(0x034f)) + whole, false},
+		"a blank letter":          {string(rune(0x3164)) + whole, false},
+		"a wide space":            {string(rune(0x3000)) + whole, false},
+		"three empty lines":       {"set -e\n\n\n\n" + whole, true},
+		"four empty lines":        {"set -e\n\n \n\n\n" + whole, false},
+		"a long run of spaces":    {"set -e;" + strings.Repeat(" ", 81) + "true\n" + whole, false},
 		"too long":                {strings.Repeat("x", cutMaxRunes) + "\n" + whole, false},
 		"empty":                   {"", false},
 	} {
@@ -90,6 +97,30 @@ func TestEndsCommand(t *testing.T) {
 	}
 	if (Prompt{}).EndsCommand(whole) {
 		t.Error("a prompt that is not cut ends a command")
+	}
+}
+
+// Regression: a call that may be the one on the screen does not count, because
+// it is written in another way than a terminal draws it.
+func TestMayShow(t *testing.T) {
+	p, _ := ParsePrompt(cutScreen(t, 20))
+	whole := steps(0, "")
+	for name, tc := range map[string]struct {
+		text string
+		want bool
+	}{
+		"the same":           {whole, true},
+		"another top":        {steps(10, "other.txt"), true},
+		"tabs":               {strings.ReplaceAll(whole, " ", "\t"), true},
+		"a hidden character": {strings.ReplaceAll(whole, "step-30", "step-"+string(rune(0xfe0f))+"30"), true},
+		"colours":            {string(rune(0x1b)) + "[2m" + whole + string(rune(0x1b)) + "[0m", true},
+		"longer than a card": {strings.Repeat("x", cutMaxRunes) + "\n" + whole, true},
+		"goes on below":      {whole + "\nls", false},
+		"something else":     {"go test ./...", false},
+	} {
+		if got := p.MayShow(tc.text); got != tc.want {
+			t.Errorf("%s: MayShow = %v, want %v", name, got, tc.want)
+		}
 	}
 }
 

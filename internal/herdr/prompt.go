@@ -166,7 +166,8 @@ type Prompt struct {
 	// MCP's "shop — Add Item"); Command is then the call with its arguments.
 	Tool string
 	// Unread marks an approval that nothing readable says what it is for:
-	// its question names nothing and no command was found.
+	// its question names nothing and no command was found on the screen. With a
+	// Command, that one was completed from the transcript (Whole).
 	Unread bool
 	Folder string
 
@@ -647,6 +648,9 @@ func EndsInQuestion(screen string) bool {
 // Phrase is Question as it fits after "<alias> is asking …": no trailing
 // question mark, lower-cased first letter.
 func (p Prompt) Phrase() string {
+	if p.Unread && p.Command != "" {
+		return LookLine
+	}
 	if p.Unread {
 		return UnreadLine
 	}
@@ -672,6 +676,10 @@ func (p Prompt) Summary(alias string) string { return p.SummaryIn(alias, false) 
 func (p Prompt) SummaryIn(alias string, zh bool) string {
 	cmd := spokenCommand(p.Command)
 	switch {
+	case zh && p.Unread && p.Command != "":
+		return alias + " 需要你批准。完整命令在卡片上，请看完再点卡片。"
+	case p.Unread && p.Command != "":
+		return alias + " needs your approval. " + LookLine
 	case zh && p.Unread:
 		return alias + " 需要你批准。读不到命令，请先看终端，再点卡片或说“option one”。"
 	case p.Unread:
@@ -1004,6 +1012,9 @@ func above(lines []string) (question, command, reason string) {
 
 // UnreadLine is what the card and the voice say about an Unread prompt.
 const UnreadLine = `Can't read the command. Look at the terminal, then tap the card or say "option one".`
+
+// LookLine is what they say when the command was completed from the transcript.
+const LookLine = "The whole command is on the card. Read it there, then tap the card."
 
 // reNamesNothing is an approval question that does not say what it is about.
 var reNamesNothing = regexp.MustCompile(`(?i)^(do you want to proceed|run this command)\?$`)

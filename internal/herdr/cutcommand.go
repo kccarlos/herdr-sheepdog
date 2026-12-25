@@ -11,8 +11,9 @@ import (
 // A Claude Code command taller than the screen pushes the top of its approval
 // box off it: only the command's last rows are left, so the prompt is Unread.
 // The worker's transcript holds the whole command (workerlog.PendingCommand);
-// it is shown only when it ends in exactly the rows on the screen. In doubt the
-// prompt stays Unread: a wrong command on the card is worse than none.
+// it is shown only when it ends in exactly the rows on the screen, and only to be
+// looked at: the prompt stays Unread, so a person has to tap the card. In doubt
+// nothing is shown: a wrong command on the card is worse than none.
 
 const (
 	// cutMinRows and cutMinText (characters without the spaces) are the least
@@ -24,6 +25,10 @@ const (
 	// cutWrapSlack is how far from the edge Claude Code may wrap a row.
 	cutWrapSlack = 4
 )
+
+// reLongGap is a gap that moves the rest of a command out of a reader's sight:
+// more than three empty lines, or more than 80 spaces.
+var reLongGap = regexp.MustCompile(`(\n[ \t]*){5}|[ \t]{81}`)
 
 // reGutterRow is a row of a command of several rows: the gutter, one space,
 // the text. A wrapped row keeps the space it wrapped at.
@@ -55,10 +60,29 @@ func claudeCut(lines []string) (rows []string, cols int) {
 // Cut reports whether the screen shows only the end of the command.
 func (p Prompt) Cut() bool { return len(p.cut) > 0 }
 
-// Whole is p, a Cut prompt, with its whole command.
+// Whole is p, a Cut prompt, with its whole command. It stays Unread: the
+// command comes from the transcript, not from the screen.
 func (p Prompt) Whole(command string) Prompt {
-	p.Command, p.Unread = command, false
+	p.Command = command
 	return p
+}
+
+// MayShow reports whether text, some words of a waiting tool call, could be
+// what a Cut prompt shows the end of. It leaves out all that a terminal may
+// draw in another way, so it says yes too often rather than too seldom.
+func (p Prompt) MayShow(text string) bool {
+	if !p.Cut() || strings.ContainsRune(text, '\x1b') {
+		return p.Cut()
+	}
+	bare := func(s string) string {
+		return strings.Map(func(r rune) rune {
+			if unicode.IsSpace(r) || unseen(r) {
+				return -1
+			}
+			return r
+		}, s)
+	}
+	return strings.HasSuffix(bare(text), bare(strings.Join(p.cut, "")))
 }
 
 // EndsCommand reports whether command ends in the rows a Cut prompt shows:
@@ -66,7 +90,7 @@ func (p Prompt) Whole(command string) Prompt {
 // that goes on only where the box's edge made it wrap.
 func (p Prompt) EndsCommand(command string) bool {
 	rest := strings.TrimRight(command, " \n")
-	if !p.Cut() || utf8.RuneCountInString(rest) > cutMaxRunes || strings.ContainsFunc(rest, unseen) {
+	if !p.Cut() || utf8.RuneCountInString(rest) > cutMaxRunes || strings.ContainsFunc(rest, unseen) || reLongGap.MatchString(rest) {
 		return false
 	}
 	for i, row := range slices.Backward(p.cut) {
@@ -109,5 +133,12 @@ func (p Prompt) wraps(above, next string) bool {
 	return word != "" && displayWidth(" │ "+above)+spaces+displayWidth(word) > p.cutCols-cutWrapSlack
 }
 
-// unseen is a character a reader of the command would not see.
-func unseen(r rune) bool { return r != '\n' && r != '\t' && !unicode.IsGraphic(r) }
+// unseen is a character a reader of the command would not see, or would take
+// for a plain space.
+func unseen(r rune) bool {
+	switch r {
+	case ' ', '\n', '\t':
+		return false
+	}
+	return !unicode.IsGraphic(r) || unicode.In(r, unicode.Zs, unicode.Variation_Selector, unicode.Other_Default_Ignorable_Code_Point)
+}

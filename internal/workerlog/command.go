@@ -2,69 +2,76 @@ package workerlog
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 )
 
-// agentTail is how much of the end of a sub-agent's transcript is read: a call
-// that waits is among its last lines.
-const agentTail = 64 << 10
+// quickTail is the end of a transcript that is read first: the last message
+// is seldom longer, and a session can have hundreds of sub-agents.
+const quickTail = 64 << 10
+
+// errUnsure: the last message of a transcript was not read whole.
+var errUnsure = errors.New("the last message is not whole")
 
 // PendingCommand returns the shell command sess's worker has asked to run and
-// has no result for yet, the one that matches accepts. It is "" when there is
-// none, when two different ones match, and when one of a sub-agent's matches:
-// then nothing says which of them the screen asks about. Only Claude Code's
-// transcript is read. No pane's cursor moves.
-func (r *Reader) PendingCommand(sess Session, matches func(command string) bool) (string, error) {
+// has no result for yet, when it is the only waiting call that the screen may
+// be about: may is asked for every text of every waiting call, whatever its
+// tool, the sub-agents' too. It is "" when none or several may be, and when the
+// one is no Bash call. An error means that some call may have been missed. Only
+// Claude Code's transcript is read. No pane's cursor moves.
+func (r *Reader) PendingCommand(sess Session, may func(text string) bool) (string, error) {
 	res, err := r.Resolve(sess)
 	if err != nil || res.Format != FormatClaude {
 		return "", err
 	}
-	commands, err := waitingCommands(res.Path, TailWindow, true)
+	calls, err := waitingCalls(res.Path, true)
 	if err != nil {
 		return "", err
 	}
-	found := ""
-	for _, c := range commands {
-		if !matches(c) || c == found {
+	var found *call
+	for _, c := range calls {
+		if !c.any(may) || found != nil && c.name == found.name && c.command == found.command {
 			continue
 		}
-		if found != "" {
+		if found != nil {
 			return "", nil
 		}
-		found = c
+		found = &c
 	}
-	if found == "" {
+	if found == nil || found.name != "Bash" {
 		return "", nil
 	}
+	alike := false
 	dir := filepath.Join(strings.TrimSuffix(res.Path, ".jsonl"), "subagents")
-	agents, err := os.ReadDir(dir)
-	if err != nil && !os.IsNotExist(err) {
-		return "", missing(ReasonUnreadable, err)
-	}
-	for _, e := range agents {
-		if filepath.Ext(e.Name()) != ".jsonl" {
-			continue
-		}
-		commands, err := waitingCommands(filepath.Join(dir, e.Name()), agentTail, false)
+	err = filepath.WalkDir(dir, func(path string, e fs.DirEntry, err error) error {
 		if err != nil {
-			return "", err
-		}
-		for _, c := range commands {
-			if matches(c) {
-				return "", nil
+			if path == dir && errors.Is(err, fs.ErrNotExist) {
+				return nil
 			}
+			return missing(ReasonUnreadable, err)
 		}
+		if e.IsDir() || filepath.Ext(path) != ".jsonl" {
+			return nil
+		}
+		calls, err := waitingCalls(path, false)
+		for _, c := range calls {
+			alike = alike || c.any(may)
+		}
+		return err
+	})
+	if err != nil || alike {
+		return "", err
 	}
-	return found, nil
+	return found.command, nil
 }
 
-// waitingCommands are the Bash calls without a result in the last message of
-// the Claude Code transcript at path, from its last window bytes; own leaves
-// out lines a sub-agent wrote.
-func waitingCommands(path string, window int64, own bool) ([]string, error) {
+// waitingCalls are the calls without a result in the last message of the Claude
+// Code transcript at path. own is false for a sub-agent's.
+func waitingCalls(path string, own bool) ([]call, error) {
 	fh, err := os.Open(path)
 	if err != nil {
 		return nil, missing(ReasonUnreadable, err)
@@ -74,30 +81,52 @@ func waitingCommands(path string, window int64, own bool) ([]string, error) {
 	if err != nil {
 		return nil, missing(ReasonUnreadable, err)
 	}
-	start := max(st.Size()-window, 0)
-	w := waiting{own: own}
-	if _, err := scan(io.NewSectionReader(fh, start, st.Size()-start), start > 0, w.line); err != nil {
-		return nil, missing(ReasonUnreadable, err)
+	for _, window := range []int64{quickTail, TailWindow} {
+		start := max(st.Size()-window, 0)
+		w := waiting{own: own, whole: start == 0}
+		n, err := scan(io.NewSectionReader(fh, start, st.Size()-start), start > 0, w.line)
+		if err != nil {
+			return nil, missing(ReasonUnreadable, err)
+		}
+		if n != st.Size()-start {
+			break // a line is being written
+		}
+		if w.whole {
+			return w.calls, nil
+		}
 	}
-	var out []string
-	for _, c := range w.calls {
-		out = append(out, c.command)
-	}
-	return out, nil
+	return nil, missing(ReasonUnreadable, errUnsure)
 }
 
-type call struct{ id, command string }
+// call is a tool call; texts are all strings of its input.
+type call struct {
+	id, name, command string
+	texts             []string
+}
+
+func (c call) any(may func(string) bool) bool {
+	for _, t := range c.texts {
+		if may(t) {
+			return true
+		}
+	}
+	return false
+}
 
 // waiting follows the calls of the last assistant message. Every call of a
 // message has its result before the next message, so one left from an earlier
 // message (Claude Code was killed) waits for nobody.
 type waiting struct {
 	own     bool
+	whole   bool // nothing of the last message was missed
 	message string
 	calls   []call
 }
 
 func (w *waiting) line(b []byte) {
+	if len(b) == 0 {
+		return
+	}
 	var l struct {
 		Type        string `json:"type"`
 		IsMeta      bool   `json:"isMeta"`
@@ -107,7 +136,15 @@ func (w *waiting) line(b []byte) {
 			Content json.RawMessage `json:"content"`
 		} `json:"message"`
 	}
-	if json.Unmarshal(b, &l) != nil || l.Type != "assistant" && l.Type != "user" || w.own && l.IsSidechain {
+	if json.Unmarshal(b, &l) != nil {
+		w.whole = false
+		return
+	}
+	if l.Type != "assistant" && l.Type != "user" {
+		return
+	}
+	if w.own && l.IsSidechain {
+		w.whole = false // a sub-agent's call may wait here too
 		return
 	}
 	var blocks []struct {
@@ -117,19 +154,17 @@ func (w *waiting) line(b []byte) {
 		Input     json.RawMessage `json:"input"`
 		ToolUseID string          `json:"tool_use_id"`
 	}
-	_ = json.Unmarshal(l.Message.Content, &blocks) // a plain string has no calls
+	bad := len(l.Message.Content) > 0 && l.Message.Content[0] == '[' && json.Unmarshal(l.Message.Content, &blocks) != nil
 	if l.Type == "assistant" && l.Message.ID != w.message {
+		w.whole = w.whole || w.message != ""
 		w.message, w.calls = l.Message.ID, nil
 	}
 	results := false
 	for _, bl := range blocks {
 		switch bl.Type {
 		case "tool_use":
-			var in struct {
-				Command string `json:"command"`
-			}
-			if l.Type == "assistant" && bl.Name == "Bash" && json.Unmarshal(bl.Input, &in) == nil {
-				w.calls = append(w.calls, call{bl.ID, in.Command})
+			if l.Type == "assistant" {
+				w.calls = append(w.calls, newCall(bl.ID, bl.Name, bl.Input))
 			}
 		case "tool_result":
 			results = true
@@ -141,7 +176,36 @@ func (w *waiting) line(b []byte) {
 			}
 		}
 	}
-	if l.Type == "user" && !results && !l.IsMeta {
-		w.calls = nil // the user spoke: that turn is over
+	if l.Type == "user" && !results && !l.IsMeta && !bad {
+		w.whole, w.calls = true, nil // the user spoke: that turn is over
 	}
+	if bad {
+		w.whole = false
+	}
+}
+
+func newCall(id, name string, input json.RawMessage) call {
+	c := call{id: id, name: name}
+	var in any
+	_ = json.Unmarshal(input, &in) // part of a line that was read
+	if m, ok := in.(map[string]any); ok {
+		c.command, _ = m["command"].(string)
+	}
+	var walk func(v any)
+	walk = func(v any) {
+		switch v := v.(type) {
+		case string:
+			c.texts = append(c.texts, v)
+		case []any:
+			for _, e := range v {
+				walk(e)
+			}
+		case map[string]any:
+			for _, e := range v {
+				walk(e)
+			}
+		}
+	}
+	walk(in)
+	return c
 }

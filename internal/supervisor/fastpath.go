@@ -230,6 +230,10 @@ func (s *Supervisor) recheck(ctx context.Context, p state.PendingAction) (line, 
 	if in := s.lastInputLocked(); in != nil {
 		in.used = true
 	}
+	if asks && s.completionOnly(p, now) {
+		s.replaceUnreadLocked(row, p, now)
+		return pickLang(zh, "The card for "+alias+" changed, so I pressed nothing.", alias+"的卡片变了，所以我什么也没按。"), s.cfg.Redactor.String(prose.Spoken(now.SummaryIn(alias, zh), 0)), false
+	}
 	if cur, slot, has := s.questionByID(p.ID); has && !muted {
 		s.promptGoneLocked(cur, slot)
 	}
