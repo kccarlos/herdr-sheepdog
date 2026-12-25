@@ -1,36 +1,50 @@
 import Foundation
+import Observation
 import os
 
 /// Which of the conversation's rows are on screen, so that a page with
 /// messages and nothing drawn (seen twice, never reproduced on demand) leaves
-/// a trace. Not observed: a row coming or going must not redraw the list.
+/// a trace. Only `isEmpty` is observed: a row coming or going must not redraw
+/// the list.
 @MainActor
+@Observable
 public final class RowsOnScreen {
-    private var ids: Set<String> = []
-    private var recorded = false
+    public private(set) var isEmpty = true
+    @ObservationIgnored private var ids: Set<String> = []
+    @ObservationIgnored private var recorded = false
 
     public init() {}
 
-    public var isEmpty: Bool { ids.isEmpty }
+    /// How many rows SwiftUI says are on screen.
+    public var count: Int { ids.count }
 
-    /// Whether the list looks blank: at rest, tall enough to hold a row, with
-    /// messages to show and none of them on screen.
-    public static func looksBlank(noRowOnScreen: Bool, hasMessages: Bool, scrolling: Bool, listHeight: CGFloat) -> Bool {
-        noRowOnScreen && hasMessages && !scrolling && listHeight > 160
+    /// Whether a list is one to judge: at rest, tall enough to hold a row,
+    /// with messages to show.
+    public static func canLookBlank(hasMessages: Bool, scrolling: Bool, listHeight: CGFloat) -> Bool {
+        hasMessages && !scrolling && listHeight > 160
+    }
+
+    /// No row on screen, or the list stands past its end. The second is read
+    /// from the UIKit scroll view: SwiftUI then still reports rows on screen.
+    public static func looksBlank(rowsOnScreen: Int, offset: CGFloat?, contentHeight: CGFloat?) -> Bool {
+        if rowsOnScreen == 0 { return true }
+        guard let offset, let contentHeight else { return false }
+        return offset >= contentHeight
     }
 
     public func set(_ id: String, visible: Bool) {
-        if visible {
-            ids.insert(id)
-            recorded = false
-        } else {
-            ids.remove(id)
-        }
+        if visible { ids.insert(id) } else { ids.remove(id) }
+        if isEmpty != ids.isEmpty { isEmpty = ids.isEmpty }
     }
 
-    /// True once for each time the page goes blank.
-    public func takeBlank() -> Bool {
-        guard isEmpty, !recorded else { return false }
+    /// True once for each time the page goes blank: not again until it has
+    /// been found not blank.
+    public func takeBlank(_ blank: Bool) -> Bool {
+        guard blank else {
+            recorded = false
+            return false
+        }
+        guard !recorded else { return false }
         recorded = true
         return true
     }

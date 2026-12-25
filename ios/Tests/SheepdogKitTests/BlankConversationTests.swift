@@ -15,29 +15,39 @@ final class BlankConversationTests: XCTestCase {
     }
 
     /// Catches a record while there is nothing to show, while the list moves,
-    /// or when it is too small to hold a row, and no record for a blank page.
+    /// or when it is too small to hold a row.
     @MainActor
-    func testOnlyAListAtRestWithMessagesAndNoRowLooksBlank() {
-        func blank(noRow: Bool = true, messages: Bool = true, scrolling: Bool = false, height: CGFloat = 600) -> Bool {
-            RowsOnScreen.looksBlank(noRowOnScreen: noRow, hasMessages: messages, scrolling: scrolling, listHeight: height)
+    func testOnlyAListAtRestWithMessagesIsLookedAt() {
+        func judged(messages: Bool = true, scrolling: Bool = false, height: CGFloat = 600) -> Bool {
+            RowsOnScreen.canLookBlank(hasMessages: messages, scrolling: scrolling, listHeight: height)
         }
-        XCTAssertTrue(blank())
-        XCTAssertFalse(blank(noRow: false), "a row is on screen")
-        XCTAssertFalse(blank(messages: false), "nothing to show")
-        XCTAssertFalse(blank(scrolling: true), "moving")
-        XCTAssertFalse(blank(height: 100), "a sliver")
+        XCTAssertTrue(judged())
+        XCTAssertFalse(judged(messages: false), "nothing to show")
+        XCTAssertFalse(judged(scrolling: true), "moving")
+        XCTAssertFalse(judged(height: 100), "a sliver")
     }
 
-    /// Catches one blank page recorded again and again, and a later one not
-    /// recorded.
+    /// Catches either kind of blank page going unseen. The numbers were read
+    /// from a list with the fault of #1100: the second stood past its end,
+    /// white, while SwiftUI reported nine rows on screen.
+    @MainActor
+    func testAListWithNoRowOrPastItsEndLooksBlank() {
+        XCTAssertTrue(RowsOnScreen.looksBlank(rowsOnScreen: 9, offset: 878, contentHeight: 792), "past its end")
+        XCTAssertTrue(RowsOnScreen.looksBlank(rowsOnScreen: 0, offset: 909, contentHeight: 1497), "no row")
+        XCTAssertFalse(RowsOnScreen.looksBlank(rowsOnScreen: 10, offset: 1761, contentHeight: 2349))
+        XCTAssertFalse(RowsOnScreen.looksBlank(rowsOnScreen: 10, offset: nil, contentHeight: nil), "no scroll view to read")
+    }
+
+    /// Catches one blank page recorded again and again, also while its rows
+    /// are reported on screen, and a later one not recorded.
     @MainActor
     func testEachBlankIsTakenOnce() {
         let rows = RowsOnScreen()
-        XCTAssertTrue(rows.takeBlank())
-        XCTAssertFalse(rows.takeBlank(), "the same blank")
+        XCTAssertTrue(rows.takeBlank(true))
+        XCTAssertFalse(rows.takeBlank(true), "the same blank")
         rows.set("a", visible: true)
-        XCTAssertFalse(rows.takeBlank(), "a row is on screen")
-        rows.set("a", visible: false)
-        XCTAssertTrue(rows.takeBlank(), "a later blank")
+        XCTAssertFalse(rows.takeBlank(true), "a row reported, the page still blank")
+        XCTAssertFalse(rows.takeBlank(false), "not blank")
+        XCTAssertTrue(rows.takeBlank(true), "a later blank")
     }
 }

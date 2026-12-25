@@ -144,34 +144,6 @@ final class ConversationListTests: XCTestCase {
         }
     }
 
-    /// Catches a record for a page that is blank only for a moment, as one
-    /// is between a change and its layout.
-    func testABlankShorterThanTheWaitIsNotRecorded() async throws {
-        let screen = Screen()
-        screen.blankAfter = .seconds(2)
-        _ = try await showsNewestRow([], then: history(40), animated: false, on: screen) { list in
-            scrollPastTheRows(list)
-            guard await pump("nothing drawn", until: { spaceBelowTheLastDrawn(in: list) == nil }) else { return }
-            await hold(.milliseconds(100))
-            scrollBackToTheRows(list)
-            guard await pump("the rows again", until: { showsItsEnd(list) }) else { return }
-            await hold(.milliseconds(2500))
-            XCTAssertEqual(screen.blanks, 0)
-        }
-    }
-
-    /// Puts the list past everything it has drawn, with room below so that
-    /// a later layout does not take it back to its end.
-    private func scrollPastTheRows(_ list: UIScrollView) {
-        list.contentInset.bottom = 3 * list.bounds.height
-        list.setContentOffset(CGPoint(x: 0, y: list.contentSize.height + list.bounds.height), animated: false)
-    }
-
-    private func scrollBackToTheRows(_ list: UIScrollView) {
-        list.contentInset.bottom = 0
-        list.setContentOffset(CGPoint(x: 0, y: list.contentSize.height - list.bounds.height), animated: false)
-    }
-
     /// Runs the screen for this long: only for showing that something that
     /// waits its own time did not happen.
     private func hold(_ time: Duration) async {

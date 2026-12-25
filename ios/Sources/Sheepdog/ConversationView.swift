@@ -39,17 +39,15 @@ struct ConversationView: View {
     var computer = ""
     /// A typed line is on its way: the options wait for it.
     var sendingTyped = false
-    /// How long the list has to have messages and no row on screen before
-    /// that counts as a blank page, not a layout on its way.
+    /// How long the list has to stand with messages before it is looked at
+    /// for a blank page, so that a layout on its way is not one.
     var blankAfter: Duration = .seconds(3)
     var onBlank: () -> Void = { BlankConversationLog.record(version: Bundle.appVersion) }
     /// Asked when the wait ends, and of the app: a list hosted outside a
     /// SwiftUI scene is never told by `scenePhase` that it is active.
     var inFront: () -> Bool = { UIApplication.shared.applicationState == .active }
 
-    @State private var onScreen = RowsOnScreen()
-    @State private var noRowOnScreen = true
-    @Environment(\.scenePhase) private var scenePhase
+    @State private var watch = BlankWatch()
 
     @State private var atBottom = true
     /// The Conversation's semantic scroll position. Unlike an imperative
@@ -101,7 +99,7 @@ struct ConversationView: View {
         }
         let positions = showTechnical ? [:] : ConversationTimeline.ledgerPositions(display, excluding: pointerIDs)
         let gaps = Self.gaps(display, positions: positions, technical: showTechnical)
-        let blank = RowsOnScreen.looksBlank(noRowOnScreen: noRowOnScreen, hasMessages: hasContent(display), scrolling: scrolling, listHeight: visibleHeight)
+        let canLookBlank = RowsOnScreen.canLookBlank(hasMessages: hasContent(display), scrolling: scrolling, listHeight: visibleHeight)
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(spacing: 0) {
@@ -140,10 +138,7 @@ struct ConversationView: View {
                                         .padding(.top, gaps[row.id] ?? 0)
                                 }
                             }
-                            // A hundredth: a row far taller than the screen
-                            // never shows much of itself.
-                            .onScrollVisibilityChange(threshold: 0.01) { rowVisible(row.id, $0) }
-                            .onDisappear { rowVisible(row.id, false) }
+                            .watchedRow(row.id, by: watch)
                         }
                         Color.clear
                             .frame(height: 1)
@@ -183,6 +178,7 @@ struct ConversationView: View {
                 // list does not start with a day heading.
                 .padding(.top, startsWithDay(display) ? 0 : 12)
                 .padding(.bottom, 12)
+                .blankProbe(watch)
             }
             // Which reply's options are live, from the whole timeline (a
             // reply folded into Details is not a drawn row).
@@ -192,13 +188,10 @@ struct ConversationView: View {
                     busy: sendingTyped, computer: computer, sender: sender
                 )
             })
-            // Cancelled when a row shows up or the list goes away, and the
-            // wait starts over when the app comes back to the front.
-            .task(id: [blank, scenePhase == .active]) {
-                guard blank else { return }
-                try? await Task.sleep(for: blankAfter)
-                if !Task.isCancelled, inFront(), onScreen.takeBlank() { onBlank() }
-            }
+            .blankWatch(
+                watch, canJudge: canLookBlank, changes: [display.first?.id ?? "", display.last?.id ?? "", String(display.count)],
+                after: blankAfter, inFront: inFront, onBlank: onBlank
+            )
             .defaultScrollAnchor(.bottom)
             .scrollPosition($scrollPosition, anchor: .bottom)
             .onAppear {
@@ -301,11 +294,6 @@ struct ConversationView: View {
                 if catchingUp == since { catchingUp = nil }
             }
         }
-    }
-
-    private func rowVisible(_ id: String, _ visible: Bool) {
-        onScreen.set(id, visible: visible)
-        if noRowOnScreen != onScreen.isEmpty { noRowOnScreen = onScreen.isEmpty }
     }
 
     /// One row, drawn by its kind.
