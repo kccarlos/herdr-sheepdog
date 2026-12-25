@@ -3,7 +3,6 @@ package herdrcore
 import (
 	"crypto/rand"
 	"encoding/hex"
-	"os"
 	"path/filepath"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/hc"
@@ -104,7 +103,8 @@ func (s *spaceSet) workspaces() []herdr.WorkspaceInfo {
 }
 
 // spaceName names a space as herdr-app names one nobody named: after where
-// its first terminal is now, its repo, else its folder (~ at home). A name
+// its first terminal is now, its repo, else its folder; at home it is
+// herdr.HomeName. A name
 // given in herdr-app is not seen: that is in its document.
 func spaceName(first hc.Terminal) string {
 	dir := cwdOf(first)
@@ -112,11 +112,12 @@ func spaceName(first hc.Terminal) string {
 		return ""
 	}
 	if local := hc.LocalCwd(first.Address, dir); local != "" {
+		// Before the repo: a home folder under git is named after the account too.
+		if herdr.IsHome(local) {
+			return herdr.HomeName
+		}
 		if g, ok := herdr.GitInfo(local); ok {
 			return g.Repo
-		}
-		if home, err := os.UserHomeDir(); err == nil && filepath.Clean(local) == filepath.Clean(home) {
-			return "~"
 		}
 	}
 	return filepath.Base(dir)

@@ -27,6 +27,22 @@ func RealDir(path string) string {
 	return real
 }
 
+// HomeName is what the home folder is called where a space takes its folder's
+// name: the folder's own name is the account's, and it reaches agents' names and
+// the titles of phone notifications.
+const HomeName = "home folder"
+
+// IsHome reports whether path is the home folder, through links on either side.
+func IsHome(path string) bool {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return false
+	}
+	a, errA := os.Stat(path)
+	b, errB := os.Stat(home)
+	return errA == nil && errB == nil && os.SameFile(a, b)
+}
+
 // PaneDir is the first pane in one existing folder.
 type PaneDir struct {
 	Path string
