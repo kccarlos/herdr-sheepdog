@@ -64,9 +64,9 @@ func TestReadSessionLeavesTheJournalFresh(t *testing.T) {
 func TestReadSessionMissingReasons(t *testing.T) {
 	h := newHarness(t, withWorkerLog(t.TempDir()))
 	h.addAgent("w5:p1", "auth", "claude", herdr.StateIdle)
-	h.addAgent("w6:p1", "docs", "agy", herdr.StateIdle)
+	h.addAgent("w6:p1", "docs", "cursor", herdr.StateIdle)
 	if _, err := h.store.Update("w6:p1", func(a *state.Agent) {
-		a.SessionSource, a.SessionKind, a.SessionValue = "herdr:antigravity_cli", herdr.SessionKindID, "70f9969a"
+		a.SessionSource, a.SessionKind, a.SessionValue = "herdr:cursor", herdr.SessionKindID, "70f9969a"
 	}); err != nil {
 		t.Fatal(err)
 	}

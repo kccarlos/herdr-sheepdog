@@ -385,6 +385,9 @@ func (s *Supervisor) workerFork(ctx context.Context, row state.Agent) (backend, 
 	refuse := func(why string) error {
 		return fmt.Errorf("cannot ask %s itself: %s; investigate without source asks a read-only agent in its repository instead", alias, why)
 	}
+	if workerlog.SupportsKind(row.Kind) && workerBackend(workerlog.Session{Agent: row.Kind}) == "" {
+		return "", "", "", refuse(workerlog.ReasonUnsupported + " (only a Claude Code or Codex session can be forked)")
+	}
 	sess := workerSessionWithRoots(row, s.paneRoots(ctx, row))
 	res, err := s.cfg.WorkerLog.Resolve(sess)
 	s.syncDiscoveredSession(row.PaneID)

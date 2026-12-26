@@ -83,6 +83,7 @@ shard-5  SheepdogUITests/FilesDemoUITests
 shard-5  SheepdogUITests/AgentAttentionLargestTextUITests
 shard-5  SheepdogUITests/LargeTextPlanCardUITests
 shard-5  SheepdogUITests/MisreadUITests
+shard-5  SheepdogUITests/AgentCardAndDraftUITests
 shard-6  SheepdogUITests/IPadFactoryUITests
 shard-6  SheepdogUITests/IPadPlanCardUITests
 shard-6  SheepdogUITests/IPadPortraitKeyboardUITests

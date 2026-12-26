@@ -72,7 +72,7 @@ narrow for that, the conversation makes room until you go back or press
   needs a paired browser, also on this computer. An agent under **Needs you**
   waits for something only its terminal can answer: tap it and use the keys.
   <br><img src="../assets/docs/approval-web-phone.webp" alt="A question card on a phone: an agent asks to run npm install, with three answers" width="240">
-- **Open an agent:** tap it. **Latest** has its task, its last words and the
+- **Open an agent:** tap it. **Latest** has its task, its last message in full and the
   files changed in its project. **Terminal** is live: tap it and type,
   paste or scroll, with the keys a phone lacks under it. **Ctrl** is for the next
   letter. It fills your window and follows it, as in the iPhone app: while you

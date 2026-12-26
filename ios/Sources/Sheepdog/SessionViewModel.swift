@@ -79,6 +79,8 @@ final class SessionViewModel: ObservableObject {
     @Published var screenSharingSeen = 0
     /// The Mac passwords behind Face ID; removing a computer deletes its own.
     var screenCredentials: ScreenCredentialStore = ScreenEntryShared.store
+    /// What was typed in the agents' windows and not sent.
+    let agentDrafts = AgentDrafts()
     /// The agents as the screen groups them: running (blocked, working,
     /// idle and done) and the rest.
     var flock: Flock { agentsModel.flock }
@@ -190,7 +192,7 @@ final class SessionViewModel: ObservableObject {
     static func screenRouteStart(presented: Presentation?) -> ScreenRouteStart {
         switch presented {
         case nil: .openFresh
-        case .newAgent, .newShell, .spaces, .connection, .card, .newFactoryProject, .plan, .misread: .replaceSheet
+        case .newAgent, .newShell, .spaces, .connection, .card, .newFactoryProject, .plan, .misread, .wholeMessage: .replaceSheet
         case .settings, .pairing, .consent, .primer, .demo: .ignore
         }
     }
@@ -211,6 +213,12 @@ final class SessionViewModel: ObservableObject {
         SceneCoordinator.shared.request(from: sceneID)
         navigation.spacePane = pane
         presentation.present(.spaces)
+    }
+
+    /// An agent card's "Read the whole message", in the window it was tapped in.
+    func showWholeMessage(of agent: Agent, computer: String?, from sceneID: UUID?) {
+        SceneCoordinator.shared.request(from: sceneID)
+        presentation.present(.wholeMessage(agent.paneID, alias: agent.alias, computerID: computer ?? currentComputerID))
     }
 
     /// Health's "Change in Settings ›": Settings, pushed to Models.
@@ -2442,6 +2450,7 @@ final class SessionViewModel: ObservableObject {
             navigation.focusedAgent = nil
         }
         agentsModel.forgetComputer(id)
+        agentDrafts.forget(computer: id)
         if store.count == 0 { settings.hasBeenConfigured = false }
         computersChanged()
         if wasCurrent {

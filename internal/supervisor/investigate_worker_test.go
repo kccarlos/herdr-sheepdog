@@ -177,7 +177,7 @@ func TestWorkerInvestigationCodexByPath(t *testing.T) {
 
 // Asking the worker itself is refused, with a reason the model reads and
 // a pointer to the default source, when there is no session sheepdog can
-// fork: none reported, a kind that keeps none (agy), a file that is not
+// fork: none reported, a kind whose CLI has no fork (agy, grok), a file that is not
 // there, an id that is not one, or no CLI for that backend. Nothing runs
 // and no job is recorded.
 func TestWorkerInvestigationRefusals(t *testing.T) {
@@ -192,6 +192,9 @@ func TestWorkerInvestigationRefusals(t *testing.T) {
 		}, nil, workerlog.ReasonNotReported},
 		{"agy", func(t *testing.T, h *harness, _ string) {
 			setWorkerSession(t, h, "agy", "herdr:antigravity_cli", herdr.SessionKindID, "70f9969a-0000-4000-8000-000000000000")
+		}, nil, workerlog.ReasonUnsupported},
+		{"grok", func(t *testing.T, h *harness, _ string) {
+			setWorkerSession(t, h, "grok", "herdr:grok", herdr.SessionKindID, "70f9969a-0000-4000-8000-000000000000")
 		}, nil, workerlog.ReasonUnsupported},
 		{"file missing", func(t *testing.T, h *harness, _ string) {
 			setWorkerSession(t, h, "codex", "herdr:codex", herdr.SessionKindID, workerCodexSession)

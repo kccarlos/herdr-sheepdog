@@ -47,6 +47,27 @@ public struct AgentScreen: Codable, Equatable, Sendable {
     }
 }
 
+/// The reply to `GET /api/agents/{pane_id}/message`: the agent's whole last message, in Markdown,
+/// its secrets hidden.
+public struct AgentMessage: Decodable, Equatable, Sendable {
+    public var text: String
+    /// The message is longer than `text`.
+    public var cut: Bool
+
+    enum CodingKeys: String, CodingKey { case text, cut }
+
+    public init(text: String, cut: Bool = false) {
+        self.text = text
+        self.cut = cut
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        text = try c.decode(String.self, forKey: .text)
+        cut = try c.decodeIfPresent(Bool.self, forKey: .cut) ?? false
+    }
+}
+
 /// The reply to `POST /api/agents/{pane_id}/input`.
 public struct AgentInputReply: Codable, Equatable, Sendable {
     /// `prompt`, `keys`, or `answer` (the keys answered the open question
@@ -350,6 +371,14 @@ extension DaemonClient {
         let request = try request(encodedPath: DaemonClient.agentPath(paneID: paneID, suffix: "misread"))
         let (data, response) = try await perform(request)
         return try decodeAgentReply(Reply.self, data: data, response: response, what: "the report").text
+    }
+
+    /// `GET /api/agents/{pane_id}/message` — the agent's whole last message. When there is none to
+    /// give, `.rejected` carries the daemon's sentence saying why.
+    public func agentMessage(paneID: String) async throws -> AgentMessage {
+        let request = try request(encodedPath: DaemonClient.agentPath(paneID: paneID, suffix: "message"))
+        let (data, response) = try await perform(request)
+        return try decodeAgentReply(AgentMessage.self, data: data, response: response, what: "the message")
     }
 
     /// `POST /api/agents/{pane_id}/input {"text", "submit": true}` — a prompt.

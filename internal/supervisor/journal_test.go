@@ -32,6 +32,8 @@ func withWorkerLog(dir string) func(*Config) {
 			ClaudeProjects: filepath.Join(dir, "projects"),
 			CodexSessions:  filepath.Join(dir, "sessions"),
 			TreePIDs:       func(roots workerlog.ProcessRoots) []int { return roots.Direct() },
+			AgyRoots:       []string{filepath.Join(dir, "agy")},
+			GrokHome:       filepath.Join(dir, "grok"),
 			OpenFiles:      func([]int) []string { return nil },
 		})
 	}

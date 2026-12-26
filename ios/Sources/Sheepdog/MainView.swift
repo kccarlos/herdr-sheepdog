@@ -678,6 +678,8 @@ struct SessionChrome: ViewModifier {
             PlanSheet(planID: id, computerID: computerID).presentationSizing(.page)
         case let .misread(pane, computerID):
             MisreadSheet(paneID: pane, computerID: computerID).presentationSizing(.page)
+        case let .wholeMessage(pane, alias, computerID):
+            WholeMessageSheet(paneID: pane, alias: alias, computerID: computerID).presentationSizing(.page)
         case .spaces:
             SpacesSheet().presentationSizing(.form)
         case .connection:

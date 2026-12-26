@@ -30,15 +30,16 @@ export function whereOf(a) {
   return [kind && kind[0].toUpperCase() + kind.slice(1), place && 'in ' + place].filter(Boolean).join(' ');
 }
 
-/** The Latest page: the task, the last words, the last question, the files. at: its address. */
-export function latestHTML(a, changes, at = '') {
+/** The Latest page: the task, the last words, the last question, the files. at: its
+ * address; whole: the last words as its own record has them, else the short copy. */
+export function latestHTML(a, changes, at = '', whole = null) {
   const last = (a.journal || []).at(-1);
-  const words = text(last?.last_assistant) || text(a.last_result?.spoken);
+  const words = text(whole?.text) || text(last?.last_assistant) || text(a.last_result?.spoken);
   const part = (title, html) => (html ? '<h2>' + title + '</h2>' + html : '');
   const p = (s) => text(s) && '<p>' + esc(text(s)) + '</p>';
   const files = changes?.files || [];
   return part('Its task', p(a.current_task || a.last_task))
-    + part('Its last words' + (last && text(last.last_assistant) ? ', ' + ago(last.at) : ''), words && '<div class="card-body words">' + renderMarkdown(words) + '</div>')
+    + part('Its last words' + (last && text(last.last_assistant) ? ', ' + ago(last.at) : ''), words && '<div class="card-body words">' + renderMarkdown(words) + '</div>' + (whole?.cut ? '<p class="mu sm">It is longer. Its terminal has all of it.</p>' : ''))
     + (text(last?.error) ? '<p class="bad">' + esc(last.error) + '</p>' : '')
     + part('It asked', a.last_block?.answer && p(a.last_block.question) + '<p class="mu">You answered: ' + esc(a.last_block.answer) + '</p>')
     + part('Changed in its project, not committed', files.length ? '<ul class="files">' + files.slice(0, FILES).map((f) => changeRow(f, at)).join('') + '</ul>' + (files.length > FILES ? '<p class="mu sm">and ' + (files.length - FILES) + ' more</p>' : '') : '')
@@ -103,6 +104,7 @@ export function createAgent({ state, read, act, note, showError, files, go, leav
   let tab = ''; // Latest or the terminal; not decided before the agent is known
   const term = () => tab === 'term' && !files.part(); // over both: what files.js shows
   let changes = null, changesOf = ''; // the turn they were read for
+  let whole = null, wholeOf = ''; // its last words, and the journal entry they were read for
   let screen = null, trouble = ''; // the last one read
   let readAt = 0, reading = ''; // whose terminal is being read
   let goodAt = 0; // when the picture on the screen was asked for
@@ -182,8 +184,8 @@ export function createAgent({ state, read, act, note, showError, files, go, leav
     if (pane === id) return;
     if (empty(queues[id])) showError('You left before everything was sent. The last keys or words were not.');
     id = pane;
-    changes = screen = null;
-    changesOf = trouble = seen = '';
+    changes = whole = screen = null;
+    changesOf = wholeOf = trouble = seen = '';
     [readAt, goodAt, end, tab] = [0, 0, true, ''];
   }
 
@@ -194,6 +196,20 @@ export function createAgent({ state, read, act, note, showError, files, go, leav
     const of = id;
     const got = await read(path('changes')).catch(() => null);
     if (of === id) { changes = got; repaint(); }
+  }
+
+  /** Its last words whole. While it works they may be newer than the journal's,
+   * so they are read when a turn has ended. */
+  async function readWhole(a) {
+    const last = (a.journal || []).at(-1);
+    if (!text(last?.last_assistant) || a.state === 'working') return;
+    const entry = [id, last.at].join();
+    if (entry === wholeOf) return;
+    wholeOf = entry;
+    whole = null;
+    const of = id;
+    const got = await read(path('message')).catch(() => null);
+    if (of === id && entry === wholeOf) { whole = got; repaint(); }
   }
 
   async function readScreen() {
@@ -257,7 +273,7 @@ export function createAgent({ state, read, act, note, showError, files, go, leav
       $('act-space').hidden = !a.workspace || Boolean(a.computer) || Boolean(state.appState?.demo);
       $('act-space').dataset.go = 'spaces/' + encodeURIComponent(a.workspace);
     }
-    put($('agent-latest'), () => (why ? '<div class="hero mu"><p>' + esc(why) + '</p><p>Look in its terminal on ' + esc(state.host || 'your computer') + ', if it is still open.</p></div>' : gone ? '<p class="hero mu">This agent has ended or was closed.</p>' : a ? latestHTML(a, changes, here()) : ''));
+    put($('agent-latest'), () => (why ? '<div class="hero mu"><p>' + esc(why) + '</p><p>Look in its terminal on ' + esc(state.host || 'your computer') + ', if it is still open.</p></div>' : gone ? '<p class="hero mu">This agent has ended or was closed.</p>' : a ? latestHTML(a, changes, here(), [id, (a.journal || []).at(-1)?.at].join() === wholeOf ? whole : null) : ''));
     if (part) files.paint(a);
     if (inTerm && !inLive) {
       put($('agent-term'), () => screen ? terminalHTML(screen.text) : trouble ? '' : 'Reading the terminal');
@@ -265,7 +281,7 @@ export function createAgent({ state, read, act, note, showError, files, go, leav
     }
     if (a && shows()) {
       markSeen(a);
-      if (on === 'latest') readChanges(a);
+      if (on === 'latest') { readChanges(a); readWhole(a); }
     }
   }
 

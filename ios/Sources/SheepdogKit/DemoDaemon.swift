@@ -281,6 +281,9 @@ public final class DemoDaemon: @unchecked Sendable {
                 if parts.last == "screen", let screen = world.screen(paneID: pane) {
                     return encoded(screen)
                 }
+                if parts.last == "message", let text = world.agents.first(where: { $0.paneID == pane })?.lastWorkerMessage?.lastAssistant {
+                    return json(["text": text])
+                }
                 if parts.last == "input", method == "POST" {
                     if recording, object["text"] != nil, let alias = world.agents.first(where: { $0.paneID == pane })?.alias {
                         return json(["ok": true, "kind": "prompt", "spoken": "Sent to \(alias)."])

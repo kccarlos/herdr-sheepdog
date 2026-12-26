@@ -1307,6 +1307,21 @@ run on that machine, not on the daemon's.
   can still miss some, as the page says. Who may read `/screen` may read this; a phone shell's
   pane also needs `web.shell` (`403`). `Cache-Control: no-store`, and nothing
   of it is logged or kept.
+- **`GET /api/agents/{pane_id}/message`** — what the agent wrote last,
+  whole: `{"text": "…", "cut": true}`, Markdown, read from the agent's own
+  session record at that moment (Claude Code, Codex, agy, Grok Build). Its
+  paths stay; what looks like a secret is masked. `cut` is absent unless the
+  text is not all of it: it is over 256 Ki characters, or the agent's own
+  record holds only a part. While the agent works this can be a sentence
+  between two steps. No model gets this text: the orchestrator reads the
+  journal's copy in `/api/state`, scrubbed and at most 600 characters.
+  When there is nothing to show, `404 {"error", "reason"}`: `error` is a
+  sentence to show as it is, `reason` one of `no_agent`, `remote` (the
+  agent is on another computer), `not_reported`, `unsupported_kind`,
+  `not_found`, `unreadable`, `empty`; a client then keeps the journal's
+  copy and offers the terminal. Who may read `/screen` may read this; a
+  phone shell's pane also needs `web.shell` (`403`). `Cache-Control:
+  no-store`, and nothing of it is logged or kept.
 - **`POST /api/agents/{pane_id}/input`** — the user operating the window
   himself. Exactly one of:
   - `{"text": "…", "submit": true}` — a prompt, sent as one submission

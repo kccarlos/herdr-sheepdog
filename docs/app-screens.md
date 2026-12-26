@@ -142,7 +142,9 @@ works on.
   files it touched, the last question it was asked and your answer, and its
   space, with one row of buttons: **Pin to top · Mark as unread · Files** (**Mark
   as unread** only on a finished agent you have seen). A
-  waiting card has the same in its long-press menu. These work on every
+  waiting card has the same in its long-press menu. **Read the whole message**
+  opens what the agent last wrote in full, with its file paths, for Claude Code,
+  Codex, agy and Grok Build on this computer. These work on every
   computer's agents, and the voice stays where it is.
 - On herdr-core, seen state and pins are shared with herdr. On herdr-tui they
   are kept on that computer only, and the card says so.
@@ -243,7 +245,8 @@ to the background.
   (saved text: a tap puts it in the field, or types it in typing mode; swipe to
   delete).
 - **The prompt field** sends a prompt, the same as saying it (up to 64 KB, so a
-  pasted log arrives whole). With the field empty while the agent works, its
+  pasted log arrives whole). What you typed and did not send is still there when
+  you come back to that agent, until you quit the app. With the field empty while the agent works, its
   button is **Stop**, which ends the current turn. When the agent asks for
   approval, the approval card is there too.
 - **Attach** (the paper clip beside the prompt field) sends a photo, a camera

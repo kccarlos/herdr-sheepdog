@@ -60,6 +60,8 @@ final class StubDaemon {
     var screens: [String: String] = [:]
     /// The report by pane id (`GET /api/agents/<pane>/misread`).
     var misreads: [String: String] = [:]
+    /// The whole last message by pane id (`GET /api/agents/<pane>/message`).
+    var messages: [String: String] = [:]
     /// The `brain` member of `/api/state`: a text model that answers a typed line. Nil: nothing answers,
     /// and the app shows no keyboard button. Set it before `start()`.
     var brain: String?
@@ -351,6 +353,9 @@ final class StubDaemon {
                     return http(200, "application/json", #"{"pane_id":"# + Self.json(pane) + #","alias":"agent","state":"working","text":"# + Self.json(text) + #","hash":"h1"}"#)
                 }
                 if path.hasSuffix("/misread"), let text = lock.withLock({ misreads[pane] }) {
+                    return http(200, "application/json", #"{"text":"# + Self.json(text) + "}")
+                }
+                if path.hasSuffix("/message"), let text = lock.withLock({ messages[pane] }) {
                     return http(200, "application/json", #"{"text":"# + Self.json(text) + "}")
                 }
                 if method == "POST", let route = ["pin", "seen"].first(where: { path.hasSuffix("/\($0)") }) {

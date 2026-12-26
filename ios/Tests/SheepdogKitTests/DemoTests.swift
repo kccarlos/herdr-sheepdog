@@ -163,6 +163,16 @@ final class DemoDaemonTests: XCTestCase {
         XCTAssertEqual(state.update?.notice?.command, "brew upgrade sheepdog")
     }
 
+    /// The demo's cards offer "Read the whole message" too: without the route it opens on an error.
+    func testAFinishedAgentsWholeMessageOpens() async throws {
+        daemon.seedAttention()
+        let agents = try await client.state().agents
+        let auth = try XCTUnwrap(agents.first { $0.paneID == DemoWorld.authPane })
+        let message = try await client.agentMessage(paneID: DemoWorld.authPane)
+        XCTAssertFalse(message.text.isEmpty)
+        XCTAssertEqual(message.text, auth.lastWorkerMessage?.lastAssistant)
+    }
+
     func testTypedTurnAnswersAndPutsACardOnTheScreen() async throws {
         let cards = expectation(description: "the demo sent its card")
         daemon.onCards = { sent in

@@ -455,12 +455,12 @@ func TestUnsupportedKindWithPIDDoesNotProbeOS(t *testing.T) {
 			return nil
 		},
 	})
-	sess := Session{Pane: "w1:p1", Roots: ProcessRoots{PID: 500}, Agent: "agy"}
+	sess := Session{Pane: "w1:p1", Roots: ProcessRoots{PID: 500}, Agent: "cursor"}
 	if _, err := r.Locate(sess); Reason(err) != ReasonUnsupported {
-		t.Fatalf("Locate(agy with pid) = %v, want %s", err, ReasonUnsupported)
+		t.Fatalf("Locate(cursor with pid) = %v, want %s", err, ReasonUnsupported)
 	}
 	if _, err := r.Title(sess); Reason(err) != ReasonUnsupported {
-		t.Fatalf("Title(agy with pid) = %v, want %s", err, ReasonUnsupported)
+		t.Fatalf("Title(cursor with pid) = %v, want %s", err, ReasonUnsupported)
 	}
 }
 

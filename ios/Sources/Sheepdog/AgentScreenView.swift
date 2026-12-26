@@ -124,8 +124,10 @@ private struct AgentWindowView: View {
 
     var body: some View {
         let inputs = inputs
+        // From the agent shown now: the pane can get another agent while the window is open.
+        let draft = coordinator?.draft ?? model.agentDrafts.draft(computer: computer ?? model.currentComputerID, agent: inputs.live)
         AgentWindowContent(agent: agent, computer: computer, pane: pane, onSwitch: onSwitch, model: model,
-                           inputs: inputs, coordinatorPage: coordinator)
+                           inputs: inputs, coordinatorPage: coordinator, draft: draft)
             .equatable()
             // Opening the window is looking at the agent: what it finished
             // is seen, and so is each turn that ends while it stays open.
@@ -175,10 +177,12 @@ private struct AgentWindowContent: View, Equatable {
     let model: SessionViewModel
     let inputs: AgentWindowInputs
     let coordinatorPage: FactoryCoordinatorPage?
+    /// The words not sent yet. The session keeps an agent's, a project's page its own, so they outlive this view.
+    let draft: PromptDraft
 
     static func == (a: Self, b: Self) -> Bool {
         a.agent.paneID == b.agent.paneID && a.computer == b.computer && a.model === b.model && a.inputs == b.inputs
-            && a.boardIsBeside == b.boardIsBeside
+            && a.boardIsBeside == b.boardIsBeside && a.draft === b.draft
     }
 
     /// Nothing to go back to when the terminal ends.
@@ -192,9 +196,6 @@ private struct AgentWindowContent: View, Equatable {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.openAgentWindow) private var openWindow
     @Environment(\.sceneID) private var sceneID
-    @State private var ownDraft = FactoryCoordinatorPage.Draft()
-    /// A project's words are its page's, so a reply that comes after this view is gone still clears them.
-    private var draft: FactoryCoordinatorPage.Draft { coordinatorPage?.draft ?? ownDraft }
     private var prompt: String {
         get { draft.text }
         nonmutating set { draft.text = newValue }
@@ -208,7 +209,7 @@ private struct AgentWindowContent: View, Equatable {
     @FocusState private var promptFocused: Bool
 
     init(agent: Agent, computer: String? = nil, pane: PaneChrome?, onSwitch: @escaping (String) -> Void, model: SessionViewModel,
-         inputs: AgentWindowInputs, coordinatorPage: FactoryCoordinatorPage?) {
+         inputs: AgentWindowInputs, coordinatorPage: FactoryCoordinatorPage?, draft: PromptDraft) {
         self.agent = agent
         self.computer = computer
         self.pane = pane
@@ -216,6 +217,7 @@ private struct AgentWindowContent: View, Equatable {
         self.model = model
         self.inputs = inputs
         self.coordinatorPage = coordinatorPage
+        self.draft = draft
         let paneID = agent.paneID
         _box = State(initialValue: LazyWindow { AgentWindowController(paneID: paneID, computer: computer) })
     }
@@ -578,13 +580,15 @@ private struct AgentWindowContent: View, Equatable {
     private func sendPrompt() {
         guard canSendPrompt else { return }
         let text = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Held here, so a reply that comes after this view is gone still clears the words it sent.
+        let draft = draft
         let coordinator = coordinator
         let computerName = computer.flatMap { model.session($0)?.name } ?? model.currentComputerName
         Task {
             let sent = await window.sendPrompt(text, formatError: coordinator.map { coordinator in
                 { FactoryCoordinatorWindow.inputErrorMessage($0, projectName: coordinator.projectName, computerName: computerName) }
             })
-            if sent, coordinator == nil || prompt.trimmedOrNil == text { prompt = "" }
+            if sent { draft.clear(sent: text) }
         }
     }
 

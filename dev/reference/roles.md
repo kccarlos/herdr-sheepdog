@@ -552,8 +552,9 @@ stopped, or finished project without waking the coordinator. See
 
 **Worker history.** A screen is the worker's working notes; what it
 wrote for a human is in its own session transcript, which herdr names
-(`agent_session`: Codex's session id, Claude Code's session id or
-transcript path). On every finish or block the supervisor reads only
+(`agent_session`: a session id, or Claude Code's transcript path) and the
+running program confirms. Sheepdog reads those of Claude Code, Codex, agy and
+Grok Build; the shapes are in `internal/workerlog/testdata/README.md`. On every finish or block the supervisor reads only
 what was appended since its last read (`internal/workerlog`) and adds
 one entry to the agent's work journal in the state file (the last 20):
 when, the event, the worker's last message (≤ 600 characters, D9
@@ -572,8 +573,12 @@ command (one line starting with `/`, such as `/permissions` or `/compact`)
 is sent exactly as given, with no trailer and without trailing sentence
 punctuation (`/permissions.` becomes `/permissions`), so the worker's TUI
 recognises it; multi-line text that starts with `/` is prose and keeps the
-trailer. agy
-keeps no transcript the daemon can read (`worker.session_missing`).
+trailer. A record that cannot be read, or an agent of another kind, is
+logged once (`worker.session_missing`). agy's and Grok's titles are not read,
+and Grok's record holds no errors, so a Grok agent that stops on one is not
+told apart from one that finished. Only Claude Code's and Codex's sessions can
+be forked (`investigate` with source worker). The user's own screens can read
+the last message whole (`GET /api/agents/{pane_id}/message`); no model does.
 
 ## New conversation
 
