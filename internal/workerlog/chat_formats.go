@@ -545,7 +545,8 @@ func (p *chatParser) foldAgy() {
 			if text == "" {
 				text = str(doc, "error")
 			}
-			p.finish(p.waiting[0], agyResultHead.ReplaceAllString(text, ""), str(doc, "status") == "ERROR", nil)
+			status := str(doc, "status")
+			p.finish(p.waiting[0], agyResultHead.ReplaceAllString(text, ""), status == "ERROR" || status == "CANCELED", nil)
 			p.waiting = p.waiting[1:]
 		case "ERROR_MESSAGE":
 			p.say(ChatNotice, str(doc, "error"), nil)

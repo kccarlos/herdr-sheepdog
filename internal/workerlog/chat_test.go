@@ -228,13 +228,14 @@ func agyChatLine(i int, kind, rest string) string {
 func TestChatOfAgy(t *testing.T) {
 	w := newChat(t, FormatAgy,
 		agyChatLine(0, "USER_INPUT", `,"content":"<USER_REQUEST>\nFix the total.\n</USER_REQUEST>\n<ADDITIONAL_METADATA>x</ADDITIONAL_METADATA>"`),
-		agyChatLine(1, "PLANNER_RESPONSE", `,"thinking":"Rounding.","content":"Looking.","tool_calls":[{"name":"run_command","args":{"CommandLine":"\"go test\""}},{"name":"view_file","args":{"AbsolutePath":"/w/a.go"}},{"name":"grep_search","args":{"Query":"total"}}]`),
+		agyChatLine(1, "PLANNER_RESPONSE", `,"thinking":"Rounding.","content":"Looking.","tool_calls":[{"name":"run_command","args":{"CommandLine":"\"go test\""}},{"name":"view_file","args":{"AbsolutePath":"/w/a.go"}},{"name":"run_command","args":{"CommandLine":"\"make\""}},{"name":"grep_search","args":{"Query":"total"}}]`),
 		agyChatLine(2, "GENERIC", `,"content":"Created At: x\nCompleted At: y\n\nPASS"`),
 		`{"step_index":3,"type":"GENERIC","status":"ERROR","error":"no such file"}`,
+		`{"step_index":4,"type":"GENERIC","status":"CANCELED","content":"Created At: x\nCompleted At: y\n\nhalf"}`,
 	)
 	p := w.get(ChatQuery{})
 	w.want(p, "user: Fix the total.", "thinking: Rounding.", "assistant: Looking.",
-		"run done: go test > PASS", "read failed: /w/a.go > no such file", "search running: total")
+		"run done: go test > PASS", "read failed: /w/a.go > no such file", "run failed: make > half", "search running: total")
 	// The user went back to the question and asked another.
 	from := p.Items[3].Line
 	w.write(agyChatLine(0, "USER_INPUT", `,"content":"<USER_REQUEST>\nFix the tax.\n</USER_REQUEST>"`))
