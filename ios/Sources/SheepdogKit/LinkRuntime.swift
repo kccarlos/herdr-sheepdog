@@ -387,6 +387,9 @@ extension LinkError {
             self = LinkError(problem)
         case is DecodingError:
             self = .decode
+        case is AgentChatProblem:
+            // The computer answered; there is just no chat to give.
+            self = .httpOther(404)
         default:
             self = .transport
         }

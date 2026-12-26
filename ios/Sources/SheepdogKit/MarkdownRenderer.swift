@@ -241,8 +241,122 @@ public enum MarkdownRenderer {
             interpretedSyntax: .inlineOnlyPreservingWhitespace,
             failurePolicy: .returnPartiallyParsedIfPossible
         )
-        let parsed = (try? AttributedString(markdown: text, options: options)) ?? AttributedString(text)
+        let marked = markingWideDelimiters(text)
+        var parsed = (try? AttributedString(markdown: marked, options: options)) ?? AttributedString(marked)
+        if marked != text { parsed = stylingMarks(parsed) }
         return keepingPaths ? gluingPaths(parsed) : parsed
+    }
+
+    // MARK: - Emphasis beside Chinese punctuation
+
+    // CommonMark does not let "**" close after punctuation when a letter
+    // follows ("**通过。**中间"), nor open before punctuation when a letter
+    // precedes; "*", "***" and "~~" likewise. Chinese has no space there, so
+    // the marks showed as written. Such a pair is swapped for two private
+    // characters before parsing, and what lies between them is styled after.
+    // Every other pair is Foundation's.
+
+    /// One kind per delimiter: its opening and closing stand-ins, and the style they mean.
+    private static let delimiters: [(text: String, open: Character, close: Character, intent: InlinePresentationIntent)] = [
+        ("*", "\u{10FF00}", "\u{10FF01}", .emphasized),
+        ("**", "\u{10FF02}", "\u{10FF03}", .stronglyEmphasized),
+        ("***", "\u{10FF04}", "\u{10FF05}", [.emphasized, .stronglyEmphasized]),
+        ("~~", "\u{10FF06}", "\u{10FF07}", .strikethrough),
+    ]
+
+    static func markingWideDelimiters(_ text: String) -> String {
+        guard text.contains("*") || text.contains("~~") else { return text }
+        let chars = Array(text)
+        func character(_ i: Int) -> Character? { chars.indices.contains(i) ? chars[i] : nil }
+        func length(of mark: Character, at start: Int) -> Int {
+            var end = start
+            while character(end) == mark { end += 1 }
+            return end - start
+        }
+        func isSpace(_ c: Character?) -> Bool { c?.isWhitespace ?? true }
+        func isMark(_ c: Character?) -> Bool { c.map { $0.isPunctuation || $0.isSymbol } ?? false }
+        func isWideMark(_ c: Character?) -> Bool { isMark(c) && !(c?.isASCII ?? true) }
+        func isWide(_ c: Character?) -> Bool {
+            guard let value = c?.unicodeScalars.first?.value else { return false }
+            return (0x2E80...0x9FFF).contains(value) || (0xAC00...0xD7AF).contains(value) || (0xF900...0xFAFF).contains(value)
+                || (0xFF00...0xFFEF).contains(value) || (0x20000...0x3FFFF).contains(value)
+        }
+
+        /// Where a run starts, by the stand-in that takes its place.
+        var swaps: [Int: (mark: Character, length: Int)] = [:]
+        /// The unclosed opener of each kind.
+        var open: [Int: Int] = [:]
+        var index = 0
+        while index < chars.count {
+            switch chars[index] {
+            case "\\":
+                index += 2
+            case "`":
+                // A code span ends at the next run of as many backticks; with none, these are plain text.
+                let ticks = length(of: "`", at: index)
+                var end = index + ticks
+                while end < chars.count, length(of: "`", at: end) != ticks { end += max(1, length(of: "`", at: end)) }
+                index = end < chars.count ? end + ticks : index + ticks
+            case "]" where character(index + 1) == "(":
+                // A link's target is an address, not words.
+                index = chars[index...].firstIndex(of: ")") ?? index + 1
+            case "*", "~":
+                let count = length(of: chars[index], at: index)
+                let run = index
+                index += count
+                guard let kind = delimiters.firstIndex(where: { $0.text == String(repeating: chars[run], count: count) }) else { continue }
+                let before = character(run - 1), after = character(run + count)
+                if let start = open[kind], !isSpace(before) {
+                    let ahead = character(start - 1), first = character(start + count)
+                    let opens = !isMark(first) || isSpace(ahead) || isMark(ahead)
+                    let closes = !isMark(before) || isSpace(after) || isMark(after)
+                    // Only beside Chinese: "看*.go 和*.md" are two file names, not a pair.
+                    let mayOpen = opens || isWideMark(first) || (isWide(ahead) && "([\"'#$".contains(first ?? " "))
+                    let mayClose = closes || isWideMark(before) || (isWide(after) && ".,:;!?)]%\"'".contains(before ?? " "))
+                    if !(opens && closes), mayOpen, mayClose {
+                        swaps[start] = (delimiters[kind].open, count)
+                        swaps[run] = (delimiters[kind].close, count)
+                    }
+                    open[kind] = nil
+                } else if !isSpace(after) {
+                    open[kind] = run
+                }
+            default:
+                index += 1
+            }
+        }
+        guard !swaps.isEmpty else { return text }
+        var out = ""
+        index = 0
+        while index < chars.count {
+            if let swap = swaps[index] {
+                out.append(swap.mark)
+                index += swap.length
+            } else {
+                out.append(chars[index])
+                index += 1
+            }
+        }
+        return out
+    }
+
+    private static func stylingMarks(_ parsed: AttributedString) -> AttributedString {
+        var out = parsed
+        for delimiter in delimiters {
+            while let open = out.characters.firstIndex(of: delimiter.open),
+                  let close = out.characters[open...].firstIndex(of: delimiter.close) {
+                let inside = out.characters.index(after: open)..<close
+                for run in out[inside].runs {
+                    var intent = run.inlinePresentationIntent ?? []
+                    intent.formUnion(delimiter.intent)
+                    out[run.range].inlinePresentationIntent = intent
+                }
+                // Found again: an index does not outlive the change above.
+                if let last = out.characters.firstIndex(of: delimiter.close) { out.characters.remove(at: last) }
+                if let first = out.characters.firstIndex(of: delimiter.open) { out.characters.remove(at: first) }
+            }
+        }
+        return out
     }
 
     /// An invisible mark that forbids a line break on either side (U+2060,

@@ -13,7 +13,9 @@ const el = () => {
   let html = '';
   return { on, dataset: {}, style: {}, value: '', textContent: '', get innerHTML() { return html; }, set innerHTML(v) { html = v; changed(); }, hidden: true, children: [],
     classList: { add: (c) => classes.add(c), remove: (c) => { classes.delete(c); changed(); }, toggle: (c, f) => (f ? classes.add(c) : classes.delete(c)), contains: (c) => classes.has(c) },
-    addEventListener: (e, f) => { const before = on[e]; on[e] = before ? (x) => { before(x); f(x); } : f; }, setAttribute() {}, removeAttribute() {}, append() {}, appendChild() {}, remove() {}, focus() {}, showModal() { this.open = true; }, close() { this.open = false; on.close?.({}); }, querySelector: () => null, querySelectorAll: () => [] };
+    addEventListener: (e, f) => { const before = on[e]; on[e] = before ? (x) => { before(x); f(x); } : f; }, setAttribute() {}, removeAttribute() {}, append() {}, appendChild() {},
+    contains: () => false, kids: [], insertBefore(e, next) { e.remove(); e.in = this; this.kids.splice(next ? this.kids.indexOf(next) : this.kids.length, 0, e); }, remove() { const { in: p } = this; if (p) p.kids.splice(p.kids.indexOf(this), 1); this.in = null; },
+    get firstElementChild() { return this.kids[0]; }, get nextElementSibling() { return this.in?.kids[this.in.kids.indexOf(this) + 1]; }, focus() {}, showModal() { this.open = true; }, close() { this.open = false; on.close?.({}); }, querySelector: () => null, querySelectorAll: () => [] };
 };
 const key = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
 // A signature takes as long as it takes. A page waits for its own before it goes: what
@@ -1842,6 +1844,40 @@ test("a changed file opens where the agent's own folder is, and the keyboard goe
   await page.go({ go: AT + '/changes/docs/a.md' });
   assert.equal(focused, 1);
   assert.match(page.shows(), /data-go="agent\/m%3Apay\/file\/a\.md"/);
+});
+
+test("an agent's Chat tab reads its conversation only while it shows, and has the words just sent until they fail", async (t) => {
+  const page = await inFolder(t, { questions: 1 }), hidden = (...ids) => ids.map((id) => page.els[id].hidden);
+  page.asked[0].pane_id = 'm:pay';
+  page.net.at[PAY + '/chat'] = { rev: 'r1', items: [{ id: '7.0', line: 7, kind: 'assistant', text: 'It is **fixed**.' }] };
+  const reads = () => (page.net.asked || []).filter((u) => u.includes('/chat')), rows = () => page.els['agent-chat-rows'].kids.map((k) => k.innerHTML);
+  page.net.tick();
+  await page.settled();
+  assert.deepEqual([hidden('agent-latest', 'agent-chat', 'tab-chat'), reads()], [[false, true, false], []]);
+  await page.go({ tab: 'chat' });
+  page.net.tick();
+  await page.settled();
+  assert.deepEqual([hidden('agent-latest', 'agent-term', 'agent-chat'), reads()], [[true, true, false], [PAY + '/chat']]);
+  assert.match(rows().join(), /It is <strong>fixed/);
+  page.look();
+  await page.settled();
+  assert.match(card(page), /Release/); // its question can be answered here too
+  let refuse;
+  page.net.act = () => new Promise((resolve) => { refuse = () => resolve({ ok: false, status: 409, json: async () => ({ error: 'payments waits at a prompt.' }) }); });
+  page.type('add retries');
+  assert.match(rows()[1], /add retries.*Sending/);
+  assert.match(rows()[2], /Working/);
+  await page.settled();
+  refuse();
+  await page.settled();
+  assert.deepEqual([/add retries/.test(rows().join()), page.els['text-input'].value], [false, 'add retries']);
+  await page.go({ tab: 'changes' });
+  assert.deepEqual(hidden('agent-chat', 'agent-files'), [true, false]);
+  await page.go({ tab: 'chat' });
+  page.state.features = ['files']; // a computer that does not have it
+  page.look();
+  await page.settled();
+  assert.deepEqual(hidden('agent-latest', 'agent-chat', 'tab-chat'), [false, true, true]);
 });
 
 test('an agent that is gone says so and gets nothing more', async (t) => {

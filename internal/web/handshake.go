@@ -50,7 +50,7 @@ func (s *Server) features() []string {
 		f = append(f, wsproto.FeatureModels)
 	}
 	if s.deps.Supervisor != nil {
-		f = append(f, wsproto.FeatureScreen, wsproto.FeatureScreenANSI)
+		f = append(f, wsproto.FeatureScreen, wsproto.FeatureScreenANSI, wsproto.FeatureChat)
 		if _, ok := s.deps.Supervisor.(AgentActions); ok {
 			f = append(f, wsproto.FeatureAgentActions)
 		}

@@ -188,6 +188,8 @@ public struct Agent: Codable, Equatable, Identifiable, Sendable {
     public var name: String?
     public var state: State
     public var stateSince: Date?
+    /// When this agent appeared in its pane. A later agent in the same pane has its own.
+    public var firstSeen: Date?
     public var currentTask: String?
     public var lastTask: String?
     public var lastBlock: Block?
@@ -223,6 +225,7 @@ public struct Agent: Codable, Equatable, Identifiable, Sendable {
         case paneID = "pane_id"
         case workspaceLabel = "workspace_label"
         case stateSince = "state_since"
+        case firstSeen = "first_seen"
         case currentTask = "current_task"
         case lastTask = "last_task"
         case lastBlock = "last_block"
@@ -247,7 +250,8 @@ public struct Agent: Codable, Equatable, Identifiable, Sendable {
         cwd: String? = nil,
         title: String? = nil,
         attention: AgentAttention? = nil,
-        labels: [String: String]? = nil
+        labels: [String: String]? = nil,
+        firstSeen: Date? = nil
     ) {
         self.paneID = paneID
         self.alias = alias
@@ -267,6 +271,7 @@ public struct Agent: Codable, Equatable, Identifiable, Sendable {
         self.title = title
         self.attention = attention
         self.labels = labels
+        self.firstSeen = firstSeen
     }
 
     /// The one-line subtitle on a chip: the pending question wins, then an

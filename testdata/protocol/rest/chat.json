@@ -1,0 +1,77 @@
+{
+  "rev": "file.929",
+  "items": [
+    {
+      "id": "0.0",
+      "line": 0,
+      "kind": "user",
+      "at": "2026-10-21T09:00:00Z",
+      "text": "Fix the total.",
+      "images": [
+        {
+          "ref": "file.0.0",
+          "name": "picture.png"
+        }
+      ]
+    },
+    {
+      "id": "206.0",
+      "line": 206,
+      "kind": "thinking",
+      "at": "2026-10-21T09:00:00Z",
+      "text": "Rounding, maybe."
+    },
+    {
+      "id": "206.1",
+      "line": 206,
+      "kind": "assistant",
+      "at": "2026-10-21T09:00:00Z",
+      "text": "**Looking** at it."
+    },
+    {
+      "id": "206.2",
+      "line": 206,
+      "kind": "tool",
+      "at": "2026-10-21T09:00:00Z",
+      "tool": {
+        "name": "Edit",
+        "what": "edit",
+        "title": "/w/shop/total.go",
+        "input": "-x\n+y",
+        "output": "ok",
+        "state": "done"
+      }
+    },
+    {
+      "id": "206.3",
+      "line": 206,
+      "kind": "tool",
+      "at": "2026-10-21T09:00:00Z",
+      "tool": {
+        "name": "Bash",
+        "what": "run",
+        "title": "go test",
+        "output": "FAIL",
+        "state": "failed"
+      }
+    },
+    {
+      "id": "206.4",
+      "line": 206,
+      "kind": "tool",
+      "at": "2026-10-21T09:00:00Z",
+      "tool": {
+        "name": "Bash",
+        "what": "run",
+        "title": "sleep 9",
+        "state": "running"
+      }
+    },
+    {
+      "id": "814.0",
+      "line": 814,
+      "kind": "notice",
+      "text": "Usage limit reached"
+    }
+  ]
+}

@@ -15,6 +15,11 @@ test('nothing an agent wrote becomes markup, in its words, its files or its term
 test("an agent's page has what it said last, and says so when there is nothing", () => {
   assert.match(latestHTML({ last_task: 'Fix it', last_result: { spoken: 'Fixed.' }, journal: [{ last_assistant: 'It is **fixed**.' }] }), /Fix it.*It is <strong>fixed/);
   assert.match(latestHTML({ last_result: { spoken: 'Fixed.' } }), /Its last words.*Fixed\./);
+  const long = { journal: [{ last_assistant: 'It is … fixed.' }] };
+  assert.match(latestHTML(long, null, '', { text: 'It is, **after all**, fixed.' }), /It is, <strong>after all<\/strong>, fixed/);
+  assert.doesNotMatch(latestHTML(long, null, '', { text: 'All.' }), /It is longer/);
+  assert.match(latestHTML(long, null, '', { text: 'All.', cut: true }), /It is longer\. Its terminal has all of it\./);
+  assert.ok(!latestHTML({}, null, '', { text: '<img src=x>' }).includes('<img'));
   assert.match(latestHTML({}), /not said anything yet/);
   assert.equal(whereOf({ kind: 'codex', cwd: '/home/u/shop/' }), 'Codex in shop');
 });

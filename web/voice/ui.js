@@ -39,7 +39,7 @@ export async function homeIcon() {
   file.readAsDataURL(png);
 }
 
-export function createUI({ state, approvals, openCard, misread, say, loadOlder, retry, plans, read, act, note, showError, factory, settings, files, spaces }) {
+export function createUI({ state, approvals, openCard, misread, say, loadOlder, retry, plans, read, act, note, showError, factory, settings, files, chat, spaces }) {
   const wide = window.matchMedia?.('(min-width: 720px)') || { matches: false };
   let picked = ''; // the question on the screen stays there until the user turns to another
   let shown = null; // that question, while its options can be pressed
@@ -58,7 +58,7 @@ export function createUI({ state, approvals, openCard, misread, say, loadOlder, 
   const places = {}; // how far down the lists were read: Safari forgets it when it hides them
   let page = 'now';
   const drafts = {}; // and the others', so that none reach the wrong one
-  const agent = createAgent({ state, read, act, note, showError, files, go, repaint: () => paint(), leave: () => go('now', { focus: true }), arrived });
+  const agent = createAgent({ state, read, act, note, showError, files, chat, go, repaint: () => paint(), leave: () => go('now', { focus: true }), arrived });
 
   const addVoice = createAddVoice();
   let instead = ''; // the page that takes the place of the one the browser goes back to
@@ -319,7 +319,7 @@ export function createUI({ state, approvals, openCard, misread, say, loadOlder, 
     lifting = setTimeout(() => { down = false; if (late) { late = false; paint(); } }, ms);
   }
   $('app-main').addEventListener('pointerdown', (e) => {
-    down = Boolean(e.target.closest('#approvals, #rest, #msgs, #factory-body, #settings-body, #spaces-body, #agent-latest, #agent-files'));
+    down = Boolean(e.target.closest('#approvals, #rest, #msgs, #factory-body, #settings-body, #spaces-body, #agent-latest, #agent-chat, #agent-files'));
     lift(down ? HELD_MS : LIFT_MS);
   });
   window.addEventListener('click', () => { down = false; }, true);

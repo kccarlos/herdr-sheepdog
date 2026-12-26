@@ -31,6 +31,7 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/update"
 	"github.com/kccarlos/herdr-sheepdog/internal/voice"
 	"github.com/kccarlos/herdr-sheepdog/internal/voice/wsproto"
+	"github.com/kccarlos/herdr-sheepdog/internal/workerlog"
 	"github.com/kccarlos/herdr-sheepdog/prompts"
 	static "github.com/kccarlos/herdr-sheepdog/web"
 )
@@ -66,6 +67,11 @@ type Supervisor interface {
 	ScreenANSI(ctx context.Context, paneID string) (supervisor.Screen, error)
 	// Misread is the text for an issue about a screen read wrong.
 	Misread(ctx context.Context, paneID string, about supervisor.MisreadAbout) (string, error)
+	// LastMessage is what the agent wrote last, whole (message.go).
+	LastMessage(ctx context.Context, paneID string) (supervisor.LastMessage, error)
+	// Chat and ChatPicture are the agent's conversation (chat.go, feature chat).
+	Chat(ctx context.Context, paneID string, q workerlog.ChatQuery) (workerlog.ChatPage, error)
+	ChatPicture(ctx context.Context, paneID, ref string) (workerlog.Picture, error)
 	WindowPrompt(ctx context.Context, paneID, text string) (supervisor.WindowResult, error)
 	WindowKeys(ctx context.Context, paneID string, keys []string) (supervisor.WindowResult, error)
 }
@@ -579,6 +585,9 @@ func (s *Server) routeTable() ([]route, error) {
 		route{"POST /api/voice/ptt", accessDevice, s.handleVoicePTT},
 		route{"GET /api/agents", accessDevice, s.handleAgents},
 		route{"GET /api/agents/{pane_id}/screen", accessDevice, s.handleAgentScreen},
+		route{"GET /api/agents/{pane_id}/message", accessDevice, s.handleAgentMessage},
+		route{"GET /api/agents/{pane_id}/chat", accessDevice, s.handleAgentChat},
+		route{"GET /api/agents/{pane_id}/chat/image", accessDevice, s.handleChatImage},
 		route{"GET /api/agents/{pane_id}/misread", accessDevice, s.handleAgentMisread},
 		route{"POST /api/agents/{pane_id}/input", accessDevice, s.handleAgentInput},
 		route{"GET /api/spaces", accessDevice, s.handleSpaces},

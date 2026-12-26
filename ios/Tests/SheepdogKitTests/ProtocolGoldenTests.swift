@@ -27,7 +27,7 @@ final class ProtocolGoldenTests: XCTestCase {
                       "screen-unsubscribe", "silence", "speaking", "text", "visibility"],
         "term/server": ["term-closed", "term-error", "term-free", "term-opened", "term-ready"],
         "term/client": ["term-close", "term-hello", "term-mouse", "term-open", "term-open-shell", "term-resize", "term-scroll"],
-        "rest": ["hello", "state"],
+        "rest": ["chat", "hello", "state"],
         "rest/files": ["image", "list", "text"],
     ]
 
@@ -111,6 +111,18 @@ final class ProtocolGoldenTests: XCTestCase {
         XCTAssertEqual(hello.audio.inHz, 16000)
         XCTAssertNotNil(hello.computer, "the computer's id and name")
         XCTAssertTrue(hello.features?.contains(FileBrowser.feature) == true, "Files capability is available before voice connects")
+    }
+
+    func testChatDecodes() throws {
+        let data = try XCTUnwrap(goldens("rest").first { $0.name == "chat" }).data
+        let page = try DaemonClient.decoder.decode(AgentChatPage.self, from: data)
+        XCTAssertFalse(page.rev.isEmpty)
+        XCTAssertEqual(page.items.map(\.kind), [.user, .thinking, .assistant, .tool, .tool, .tool, .notice])
+        XCTAssertEqual(page.items.first?.images.map(\.name), ["picture.png"])
+        XCTAssertNotNil(page.items.first?.at, "an item's time must decode as a date")
+        XCTAssertEqual(page.items.compactMap(\.tool).map(\.what), [.edit, .run, .run])
+        XCTAssertEqual(page.items.compactMap(\.tool).map(\.state), [.done, .failed, .running])
+        XCTAssertEqual(page.items[3].tool?.input, "-x\n+y")
     }
 
     func testFilesDecode() throws {

@@ -24,6 +24,8 @@ import (
 // {"id":…,"thread_name":…} lines to session_index.jsonl next to its
 // sessions directory, the last line for an id being the current name
 // (verified against ~/.codex on 2026-10-03).
+//
+// agy's and Grok's titles are not read.
 
 // maxIndexBytes is how much of the end of Codex's session index a title
 // read scans (the index holds one short line per rename).
@@ -58,6 +60,8 @@ func (r *Reader) Title(sess Session) (string, error) {
 		return r.codexTitle(sess)
 	case FormatClaude:
 		return r.claudeTitle(sess)
+	case FormatAgy, FormatGrok:
+		return "", nil
 	}
 	return "", missing(ReasonNotReported, nil)
 }
