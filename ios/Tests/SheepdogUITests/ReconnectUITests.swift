@@ -8,7 +8,10 @@ import XCTest
 /// app launches with `-sheepdogFakeVoice`, so both sides agree a voice is on) and
 /// `scripts/fixture-daemon-restarter.sh` running on the Mac: the test asks
 /// for a restart by creating `/tmp/sd-bugs/control/restart`, and the script
-/// kills the daemon and starts it again 3 s later. Skipped without either.
+/// kills the daemon, writes `stopped` once it no longer listens, and starts it
+/// again 3 s later. The app's time limits count from that file, not from the
+/// request: a slow Mac can take a minute to stop the daemon. Skipped without
+/// either.
 /// ios.yml runs it with the restarter in its own step.
 final class ReconnectUITests: UITestCase {
     private let daemon = "http://\(Fixture.voiceHost)"
@@ -67,17 +70,40 @@ final class ReconnectUITests: UITestCase {
         }
         XCTAssertTrue(waitFor(status, label: "Listening — just talk", timeout: 15), "connected first; got \(status.label)")
 
-        // Kill the daemon; it comes back 3 s later.
+        // Kill the daemon; it comes back 3 s later. Markers of an earlier run go
+        // first: the restarter clears them only once it sees the request.
+        let stopped = control.appendingPathComponent("stopped").path
+        try? FileManager.default.removeItem(atPath: stopped)
         try? FileManager.default.removeItem(at: control.appendingPathComponent("restarted"))
         FileManager.default.createFile(atPath: control.appendingPathComponent("restart").path, contents: Data())
+
+        // Watch from the request on, so a short "Reconnecting…" is not missed,
+        // but time the app from the stop itself: until then the daemon is up and
+        // "Listening" is right. No banner at any point in here.
+        let banner = app.descendants(matching: .any)["banner"]
+        let neverStopped = Date().addingTimeInterval(90)
+        var stoppedAt: Date?
+        var reconnecting = false
+        while true {
+            guard noBannerShown(banner) else { return }
+            if status.exists, status.label == "Reconnecting…" { reconnecting = true }
+            if stoppedAt == nil {
+                stoppedAt = (try? FileManager.default.attributesOfItem(atPath: stopped))?[.modificationDate] as? Date
+            }
+            if let stoppedAt {
+                if reconnecting || Date() >= stoppedAt.addingTimeInterval(10) { break }
+            } else if Date() >= neverStopped {
+                break
+            }
+            usleep(250_000) // sleep-ok: poll interval; the loop ends on the state, 10 s after the stop or the 90 s deadline
+        }
+        let stop = try XCTUnwrap(stoppedAt, "the fixture daemon was never stopped (the restarter wrote no 'stopped' file), so this run says nothing about reconnecting; see restarter.log")
+        XCTAssertTrue(reconnecting, "the drop shows as Reconnecting…; got \(status.label)")
         // The app stays quiet about a drop for 30 s (ComputerLink.quietPeriod).
         // A restart that takes longer, on a slow Mac, may show a banner.
-        let quietEnds = Date().addingTimeInterval(30)
-
-        let banner = app.descendants(matching: .any)["banner"]
-        XCTAssertTrue(waitFor(status, label: "Reconnecting…", timeout: 10, noBanner: banner), "the drop shows as Reconnecting…; got \(status.label)")
+        let quietEnds = stop.addingTimeInterval(30)
         shot(app, "28-reconnecting-quietly")
-        // The app's 30 s start when the daemon answers again: the restarter
+        // The app's 30 s start over when the daemon answers again: the restarter
         // writes this file only after its own check. A slow Mac can take long
         // to start the daemon, and that says nothing about the app.
         let restarted = control.appendingPathComponent("restarted").path
@@ -105,14 +131,18 @@ final class ReconnectUITests: UITestCase {
     private func waitFor(_ element: XCUIElement, label: String, timeout: TimeInterval, noBanner banner: XCUIElement? = nil, file: StaticString = #filePath, line: UInt = #line) -> Bool {
         let deadline = Date().addingTimeInterval(timeout)
         repeat {
-            if let banner, banner.exists {
-                let labels = banner.descendants(matching: .any).allElementsBoundByIndex.map { "\($0.elementType.rawValue):\($0.label)" }
-                XCTFail("a banner appeared: \(labels.joined(separator: " | "))", file: file, line: line)
-                return false
-            }
+            if let banner, !noBannerShown(banner, file: file, line: line) { return false }
             if element.exists, element.label == label { return true }
             usleep(250_000)
         } while Date() < deadline
+        return false
+    }
+
+    /// Fails, naming what it says, if the banner is up.
+    private func noBannerShown(_ banner: XCUIElement, file: StaticString = #filePath, line: UInt = #line) -> Bool {
+        guard banner.exists else { return true }
+        let labels = banner.descendants(matching: .any).allElementsBoundByIndex.map { "\($0.elementType.rawValue):\($0.label)" }
+        XCTFail("a banner appeared: \(labels.joined(separator: " | "))", file: file, line: line)
         return false
     }
 
