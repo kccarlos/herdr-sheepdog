@@ -515,7 +515,6 @@ private struct AgentWindowContent: View, Equatable {
                     .frame(height: showsChat ? terminalHeight.value : nil)
                     .opacity(showsChat ? 0 : 1)
                     .allowsHitTesting(!showsChat)
-                    .accessibilityHidden(showsChat)
             }
             .overlay {
                 if showsChat {
@@ -539,7 +538,7 @@ private struct AgentWindowContent: View, Equatable {
 
     private var terminal: some View {
         ZStack(alignment: .bottomTrailing) {
-            TerminalHost(surface: window.surface)
+            TerminalHost(surface: window.surface, covered: showsChat)
                 .padding(.horizontal, 6)
                 .padding(.top, 4)
                 .opacity(state.showsSkeleton ? 0 : 1)
@@ -820,6 +819,9 @@ struct TerminalSkeleton: View {
 /// through SwiftUI.
 struct TerminalHost: UIViewRepresentable {
     let surface: SwiftTermSurface
+    /// Hidden from VoiceOver. Not by `.accessibilityHidden`: even with false it stretched the terminal's
+    /// accessibility frame under the iPad's sidebar.
+    var covered = false
 
     func makeUIView(context: Context) -> UIView {
         let view = surface.view
@@ -827,7 +829,7 @@ struct TerminalHost: UIViewRepresentable {
         return view
     }
 
-    func updateUIView(_ view: UIView, context: Context) {}
+    func updateUIView(_ view: UIView, context: Context) { view.accessibilityElementsHidden = covered }
 
     static func dismantleUIView(_ view: UIView, coordinator: ()) {
         view.removeFromSuperview()
