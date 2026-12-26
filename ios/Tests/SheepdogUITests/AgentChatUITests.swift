@@ -65,6 +65,11 @@ final class AgentChatUITests: UITestCase {
         XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '/tmp/total.png'")).firstMatch.exists, "the picture stands for its path")
         XCTAssertFalse(app.buttons["agentScreen.key.esc"].exists, "the terminal's keys go with it")
 
+        // Pulled at its top, the chat stays: the zoom the window opened with would close it.
+        let list = app.collectionViews["agentChat.list"]
+        for _ in 1 ... 3 { list.swipeDown() }
+        XCTAssertTrue(list.isHittable, "the chat after a pull")
+
         tapWhenTappable(app.buttons["agentChat.picture"], "the picture", timeout: 15)
         let close = app.buttons["agentChat.viewer.close"]
         XCTAssertTrue(anything["viewer.image.zoom"].firstMatch.waitForExistence(timeout: 10), "the picture, full screen")
@@ -89,7 +94,6 @@ final class AgentChatUITests: UITestCase {
         tapWhenTappable(terminal, "Terminal")
         XCTAssertTrue(app.buttons["agentScreen.key.esc"].waitForExistence(timeout: 10), "the terminal's keys are back")
         waitForText(anything, "agentScreen.terminal", "value CONTAINS %@", "API_TERMINAL_111", timeout: 15)
-        let list = app.collectionViews["agentChat.list"]
         XCTAssertFalse(list.exists)
         tapMenuItem(app, menu: "agentScreen.menu", item: "agentScreen.menu.viewChat", until: list)
 

@@ -37,6 +37,35 @@ private final class AgentChatCollectionView: UICollectionView {
     }
 }
 
+/// Keeps a pull on the chat from closing the window. The phone's window zooms open, and that
+/// transition closes it again when a list at its top is pulled down: where a reader pulls for
+/// earlier messages. It only goes first: the list scrolls as before, and a drag sideways still goes back.
+private final class AgentChatPullGuard: UIPanGestureRecognizer, UIGestureRecognizerDelegate {
+    static func make() -> AgentChatPullGuard {
+        let pull = AgentChatPullGuard(target: nil, action: nil)
+        pull.cancelsTouchesInView = false
+        pull.delaysTouchesEnded = false
+        pull.delegate = pull
+        return pull
+    }
+
+    private func isInList(_ other: UIGestureRecognizer) -> Bool {
+        guard let list = view, let place = other.view else { return false }
+        return place.isDescendant(of: list)
+    }
+
+    func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        let speed = velocity(in: view)
+        return abs(speed.y) > abs(speed.x)
+    }
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { isInList(other) }
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
+        other is UIPanGestureRecognizer && !(other is UIScreenEdgePanGestureRecognizer) && !isInList(other)
+    }
+}
+
 /// Holds the list at its end while the reader is there, and the reader's place everywhere else.
 @MainActor
 final class AgentChatListController: UIViewController, UICollectionViewDelegate {
@@ -102,6 +131,7 @@ final class AgentChatListController: UIViewController, UICollectionViewDelegate 
         list.contentInsetAdjustmentBehavior = .never
         list.accessibilityIdentifier = "agentChat.list"
         list.delegate = self
+        list.addGestureRecognizer(AgentChatPullGuard.make())
         list.beforeNewWidth = { [weak self] in
             guard let self, !self.follows else { return }
             self.placeBeforeNewWidth = self.place()
