@@ -128,10 +128,9 @@ var ErrPictureGone = errors.New("workerlog: no such picture")
 
 // chatFile is an open transcript.
 type chatFile struct {
-	*os.File
+	*logFile
 	res   Resolved
 	cwd   string
-	size  int64
 	epoch string
 }
 
@@ -140,23 +139,18 @@ func (r *Reader) openChat(sess Session) (*chatFile, error) {
 	if err != nil {
 		return nil, err
 	}
-	fh, err := os.Open(res.Path)
+	fh, err := r.openLog(res.Path)
 	if err != nil {
-		return nil, missing(ReasonUnreadable, err)
+		return nil, err
 	}
-	st, err := fh.Stat()
-	if err != nil {
-		_ = fh.Close()
-		return nil, missing(ReasonUnreadable, err)
-	}
-	f := &chatFile{File: fh, res: res, cwd: sess.Cwd, size: st.Size()}
+	f := &chatFile{logFile: fh, res: res, cwd: sess.Cwd}
 	// Grok writes its file anew when it compacts: another inode then.
 	h := fnv.New32a()
 	var ino uint64
-	if sys, ok := st.Sys().(*syscall.Stat_t); ok {
+	if sys, ok := fh.info.Sys().(*syscall.Stat_t); ok {
 		ino = uint64(sys.Ino) //nolint:unconvert // the type differs by system
 	}
-	_, _ = fmt.Fprintf(h, "%s|%d", res.Path, ino)
+	_, _ = fmt.Fprintf(h, "%s|%d|%d", res.Path, ino, fh.began)
 	f.epoch = strconv.FormatUint(uint64(h.Sum32()), 36)
 	return f, nil
 }

@@ -1,6 +1,7 @@
 package workerlog
 
 import (
+	"cmp"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -18,11 +19,18 @@ import (
 // xai-grok-active-sessions, xai-grok-sampling-types conversation.rs). The
 // lines carry no time and no errors, so a stop on an API error is not seen
 // here. Grok writes the file anew when it compacts the conversation or the
-// user goes back; Read then starts over from the tail window.
+// user goes back; Read then starts over from the tail window. Newer versions
+// keep a database instead (grokstore.go).
 
 func (r *Reader) locateGrokID(id string) string {
 	if m, _ := filepath.Glob(filepath.Join(r.opts.GrokHome, "sessions", "*", id, "chat_history.jsonl")); len(m) > 0 {
 		return m[0]
+	}
+	// host-daemon is where the desktop app keeps its own.
+	for _, host := range []string{"agent-host", "agent-host-daemon"} {
+		if p := filepath.Join(r.opts.GrokHome, host, "sessions", id, grokStoreName); fileExists(p) {
+			return p
+		}
 	}
 	return ""
 }
@@ -87,14 +95,17 @@ func (a *accumulator) grok(b []byte) {
 		a.assistant(text, false)
 		for _, c := range l.ToolCalls {
 			a.tool(c.Name)
-			if c.Name != "write" && c.Name != "search_replace" {
+			switch strings.ToLower(c.Name) {
+			case "write", "search_replace", "strreplace":
+			default:
 				continue
 			}
 			var args struct {
 				FilePath string `json:"file_path"`
+				Path     string `json:"path"`
 			}
 			if json.Unmarshal([]byte(c.Arguments), &args) == nil {
-				a.file(args.FilePath)
+				a.file(cmp.Or(args.FilePath, args.Path))
 			}
 		}
 	}

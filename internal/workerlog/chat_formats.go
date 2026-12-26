@@ -565,7 +565,7 @@ func (p *chatParser) agyWhole(s agyChatStep) (doc object, cut bool) {
 	if o := p.whole[key(s.doc)]; o != nil {
 		return o, false
 	}
-	if st, err := p.f.Stat(); err == nil && time.Since(st.ModTime()) < agyLate {
+	if time.Since(p.f.info.ModTime()) < agyLate {
 		p.late = true
 	}
 	return s.doc, true
@@ -619,8 +619,8 @@ func (p *chatParser) grok(b []byte) {
 	case "tool_result":
 		text, pics := parts(o["content"])
 		_, more := parts(o["images"])
-		// Grok does not record whether a tool failed.
-		p.result(str(o, "tool_call_id"), text, false, append(pics, more...))
+		// Only its database says whether a tool failed (grokstore.go).
+		p.result(str(o, "tool_call_id"), text, yes(o, "failed"), append(pics, more...))
 	case "reasoning":
 		var out []string
 		for _, s := range objects(o["summary"]) {
@@ -638,13 +638,13 @@ var grokOwn = regexp.MustCompile(`^<(?:user_info|project_layout|git_status|fork-
 // toolKinds says what the programs' tools do, by their names in lower case.
 var toolKinds = map[string]string{
 	"bash": "run", "shell": "run", "shell_command": "run", "exec_command": "run", "exec": "run", "run_command": "run", "run_terminal_command": "run",
-	"read": "read", "read_file": "read", "view_file": "read", "view_image": "read", "list_dir": "read", "ls": "read", "notebookread": "read",
+	"read": "read", "read_file": "read", "readlints": "read", "view_file": "read", "view_image": "read", "list_dir": "read", "ls": "read", "notebookread": "read",
 	"edit": "edit", "multiedit": "edit", "write": "edit", "notebookedit": "edit", "apply_patch": "edit", "search_replace": "edit",
-	"write_file": "edit", "write_to_file": "edit", "edit_file": "edit", "replace_file_content": "edit", "multi_replace_file_content": "edit",
-	"grep": "search", "glob": "search", "grep_search": "search", "find_by_name": "search", "codebase_search": "search", "toolsearch": "search", "tool_search": "search",
+	"strreplace": "edit", "delete": "edit", "editnotebook": "edit", "write_file": "edit", "write_to_file": "edit", "edit_file": "edit", "replace_file_content": "edit", "multi_replace_file_content": "edit",
+	"grep": "search", "glob": "search", "grep_search": "search", "find_by_name": "search", "codebase_search": "search", "semanticsearch": "search", "toolsearch": "search", "tool_search": "search",
 	"webfetch": "web", "websearch": "web", "web_fetch": "web", "web_search": "web", "search_web": "web", "read_url_content": "web",
 	"agent": "agent", "task": "agent", "spawn_subagent": "agent", "spawn_agent": "agent",
-	"askuserquestion": "ask", "ask_user_question": "ask", "ask_question": "ask", "request_user_input": "ask", "exitplanmode": "ask",
+	"askuserquestion": "ask", "ask_user_question": "ask", "ask_question": "ask", "askquestion": "ask", "request_user_input": "ask", "exitplanmode": "ask",
 }
 
 // toolTitles are the arguments that say in one line what a call is about, the
@@ -653,7 +653,7 @@ var toolTitles = map[string][]string{
 	"run":    {"command", "cmd", "CommandLine"},
 	"read":   {"file_path", "path", "target_file", "AbsolutePath", "Path", "TargetFile", "target_directory", "DirectoryPath"},
 	"edit":   {"file_path", "notebook_path", "path", "TargetFile", "Path", "target_file"},
-	"search": {"pattern", "query", "Query", "Pattern"},
+	"search": {"pattern", "glob_pattern", "query", "Query", "Pattern"},
 	"web":    {"query", "url", "Url", "Query"},
 	"agent":  {"description", "prompt"},
 	"other":  {"description", "title", "name", "query", "toolAction"},
@@ -776,7 +776,7 @@ func editDiff(args object, input any, cwd string) (title, diff string) {
 	}
 	pair := func(o object) {
 		lines("-", first(o, "old_string", "TargetContent", "old_str"))
-		lines("+", first(o, "new_string", "ReplacementContent", "new_str", "content", "CodeContent", "new_source"))
+		lines("+", first(o, "new_string", "ReplacementContent", "new_str", "content", "contents", "CodeContent", "new_source"))
 	}
 	if patch, ok := input.(string); ok || str(args, "input") != "" {
 		if !ok {

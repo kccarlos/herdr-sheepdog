@@ -1405,7 +1405,7 @@ is listed.
 - `tool.what` is `run`, `read`, `edit`, `search`, `web`, `agent`, `ask` or
   `other`; `title` one line, maybe empty; `input` (a whole command, a diff with
   `-` and `+` lines) and `output` plain text of at most 4,000 characters each;
-  `state` `running`, `done` or `failed`. Grok's record does not say that a tool
+  `state` `running`, `done` or `failed`. Grok before 2.0 does not record that a tool
   failed.
 - `images` are pictures the record holds, and picture files whose path the
   words name (absolute, `~/`, `file://`, or relative to the agent's folder in a

@@ -290,11 +290,13 @@ type Reader struct {
 	cursors map[string]*cursor
 	pids    map[string]pidEntry
 	gens    map[string]uint64
+	stores  map[string]grokStore // by path (grokstore.go)
 }
 
 type cursor struct {
 	session       string // session id (or path) the offset belongs to
 	path          string
+	began         int64 // logFile.began
 	offset        int64
 	lastAssistant string
 }
@@ -334,7 +336,7 @@ func New(opts Options) *Reader {
 			opts.GrokHome = filepath.Join(home, ".grok")
 		}
 	}
-	return &Reader{opts: opts, cursors: map[string]*cursor{}, pids: map[string]pidEntry{}, gens: map[string]uint64{}}
+	return &Reader{opts: opts, cursors: map[string]*cursor{}, pids: map[string]pidEntry{}, gens: map[string]uint64{}, stores: map[string]grokStore{}}
 }
 
 // Locate returns the transcript file of sess.
@@ -405,16 +407,12 @@ func (r *Reader) Read(pane string, sess Session) (Digest, error) {
 		return Digest{}, err
 	}
 	path := res.Path
-	fh, err := os.Open(path)
+	fh, err := r.openLog(path)
 	if err != nil {
-		return Digest{}, missing(ReasonUnreadable, err)
+		return Digest{}, err
 	}
 	defer func() { _ = fh.Close() }()
-	st, err := fh.Stat()
-	if err != nil {
-		return Digest{}, missing(ReasonUnreadable, err)
-	}
-	size := st.Size()
+	size := fh.size
 	sessionKey := res.ID
 	if sessionKey == "" {
 		sessionKey = path
@@ -422,8 +420,8 @@ func (r *Reader) Read(pane string, sess Session) (Digest, error) {
 
 	r.mu.Lock()
 	cur := r.cursors[pane]
-	if cur == nil || cur.session != sessionKey || !sameCursorFile(cur.path, path, st) || cur.offset > size {
-		cur = &cursor{session: sessionKey, path: path}
+	if cur == nil || cur.session != sessionKey || !sameCursorFile(cur.path, path, fh.info) || cur.began != fh.began || cur.offset > size {
+		cur = &cursor{session: sessionKey, path: path, began: fh.began}
 		r.cursors[pane] = cur
 	} else {
 		cur.path = path
@@ -501,16 +499,12 @@ func (r *Reader) tail(sess Session, window int64, max int) (Digest, bool, error)
 		return Digest{}, false, err
 	}
 	path := res.Path
-	fh, err := os.Open(path)
+	fh, err := r.openLog(path)
 	if err != nil {
-		return Digest{}, false, missing(ReasonUnreadable, err)
+		return Digest{}, false, err
 	}
 	defer func() { _ = fh.Close() }()
-	st, err := fh.Stat()
-	if err != nil {
-		return Digest{}, false, missing(ReasonUnreadable, err)
-	}
-	size := st.Size()
+	size := fh.size
 	d := Digest{Format: res.Format, Path: path}
 	var start int64
 	if size > window {
