@@ -39,6 +39,7 @@ shard-2  SheepdogUITests/PrivacyLinksUITests            # 35
 shard-2  SheepdogUITests/RenderChurnUITests
 shard-2  SheepdogUITests/AgentAttentionUITests
 shard-2  SheepdogUITests/RemoteCardActionsUITests
+shard-2  SheepdogUITests/TerminalHistoryUITests
 shard-2  SheepdogUITests/HitTestUITests                # 1
 
 # about 501

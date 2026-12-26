@@ -371,10 +371,12 @@ flags, box drawing and combining marks. SwiftTerm 1.99.0 agrees on all of them.
   sent, not skipped.
 - **Open once, at the right size.** The channel opens on the first grid after
   layout, so the pane is resized once. The font changes when a pinch ends.
-- **herdr owns scrollback and the mouse,** so SwiftTerm's taps, scrolling and
-  mouse reports are off. herdr never reports its scroll position, so the window
-  counts its own scrolls, and "Latest" scrolls back by that count
-  ([Wheel notches](term-contract.md#wheel-notches)).
+- **The window decides where a drag goes,** so SwiftTerm's taps, scrolling and
+  mouse reports are off. herdr-tui owns the scrollback and never reports its
+  position, so the window counts its own scrolls, and "Latest" scrolls back by
+  that count ([Wheel notches](term-contract.md#wheel-notches)). On herdr-core
+  the surface keeps the output and scrolls itself, unless the program takes the
+  mouse (`SwiftTermSurface.scrollsItself`).
 - **The background closes every channel,** so the computer gets its own layout
   back.
 - **An old daemon and an old herdr look the same here,** so the snapshot notice

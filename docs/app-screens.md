@@ -224,10 +224,14 @@ to the background.
 
 - **Pinch** to change the text size (⋯ ▸ Reset text size undoes it). **Drag** to
   scroll back through the output, and **Latest** returns to the bottom. A
-  **tap** clicks, for programs that use the mouse. On herdr-core, dragging
-  scrolls only programs that use the mouse (Codex, Claude Code's full-screen
-  mode), because herdr-core keeps no scrollback for the others. **Long-press**
-  selects text to copy; ⋯ ▸ Copy screen copies all of it.
+  **tap** clicks, for programs that use the mouse. On herdr-core, a program that
+  does not use the mouse (Claude Code's classic screen, a shell) is scrolled in
+  the app: up to 300 lines from before the window opened, and what came since
+  (5,000 lines in all). Turning the phone returns to the bottom and starts from
+  the last 300 lines again, and so does coming back to the app.
+  Page Up on a hardware keyboard and VoiceOver's three-finger scroll move
+  through the same lines. **Long-press** selects
+  text to copy; ⋯ ▸ Copy screen copies what is on screen.
 - **The keys** under the terminal send esc, tab, the arrows and return straight
   to the agent. Control-C is at the top of **···** (More keys), under Interrupt,
   and goes at once; esc already stops Claude and Codex. In a shell window
