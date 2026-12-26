@@ -25,6 +25,8 @@ struct FloatingQuestions: View {
     var remote: (String) -> RemoteQuestion? = { _ in nil }
     /// Talk to a computer (by id).
     var talkTo: (String) -> Void = { _ in }
+    /// The computer of the cards that `remote` does not name; nil for the current one.
+    var computer: String?
     let answer: (String, Int) -> Void
 
     /// Gap between stacked cards.
@@ -36,6 +38,9 @@ struct FloatingQuestions: View {
     @State private var contentHeight: CGFloat = 0
     /// The full question sheet, opened from the bar.
     @State private var showSheet = false
+    /// Opens the report asked for in the sheet, once the sheet has closed: one is up at a time.
+    @State private var afterSheet: (() -> Void)?
+    @Environment(\.reportMisread) private var reportMisread
     /// One pulse of the border when a pointer in the conversation is tapped.
     @State private var pulsing = false
     /// Questions already announced to VoiceOver: a change of presentation
@@ -82,7 +87,14 @@ struct FloatingQuestions: View {
         // On the container, not the bar: a change of presentation never
         // pulls the sheet out from under the user (and none happens while
         // it is open: `held`).
-        .sheet(isPresented: $showSheet) { sheet }
+        .sheet(isPresented: $showSheet, onDismiss: { afterSheet?(); afterSheet = nil }) {
+            sheet.environment(\.reportMisread, reportMisread.map { report in
+                { pane, computer in
+                    afterSheet = { report(pane, computer) }
+                    showSheet = false
+                }
+            })
+        }
         .onChange(of: input, initial: true) { _, input in
             let next = QuestionPresentation.decide(input, current: presentation)
             if next != presentation { presentation = next }
@@ -231,6 +243,7 @@ struct FloatingQuestions: View {
             remote: remote(card.pending.id),
             talkTo: remote(card.pending.id).map { r in { talkTo(r.computerID) } },
             questionLines: questionLines,
+            computer: computer,
             answer: { answer(card.pending.id, $0) }
         )
     }

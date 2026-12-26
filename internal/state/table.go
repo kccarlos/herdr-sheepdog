@@ -143,6 +143,9 @@ type Block struct {
 	// at the computer, cancelled, exited).
 	Answer string `json:"answer,omitempty"`
 	Via    string `json:"via,omitempty"`
+	// Unread: the agent waits at a screen Sheepdog could not read, so no
+	// question can be answered from the app.
+	Unread bool `json:"unread,omitempty"`
 }
 
 // Result is what the agent last finished, as the user heard it.

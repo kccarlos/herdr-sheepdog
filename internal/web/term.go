@@ -42,8 +42,9 @@ type TermDeps struct {
 	// Bin is the herdr binary (config herdr.bin, resolved per open);
 	// Socket is herdr's API socket (config herdr.socket).
 	Bin, Socket string
-	// Version returns the running herdr's version (Ping). The feature is
-	// listed, and /term served, only for herdr >= herdr.TerminalMinVersion.
+	// Version returns the running herdr's version (Ping). Without Check the
+	// feature is listed, and /term served, only for herdr >=
+	// herdr.TerminalMinVersion.
 	Version func(ctx context.Context) (string, error)
 	// Check, when set, replaces the Version check: it returns nil when the
 	// backend can run a live terminal now (herdr-core: its core has

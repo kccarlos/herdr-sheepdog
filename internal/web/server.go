@@ -64,6 +64,8 @@ type Supervisor interface {
 	// ScreenANSI backs the coloured snapshot (?ansi=1, screen-subscribe):
 	// the visible screen with SGR colours, feature screen-ansi.
 	ScreenANSI(ctx context.Context, paneID string) (supervisor.Screen, error)
+	// Misread is the text for an issue about a screen read wrong.
+	Misread(ctx context.Context, paneID string, about supervisor.MisreadAbout) (string, error)
 	WindowPrompt(ctx context.Context, paneID, text string) (supervisor.WindowResult, error)
 	WindowKeys(ctx context.Context, paneID string, keys []string) (supervisor.WindowResult, error)
 }
@@ -575,6 +577,7 @@ func (s *Server) routeTable() ([]route, error) {
 		route{"POST /api/voice/ptt", accessDevice, s.handleVoicePTT},
 		route{"GET /api/agents", accessDevice, s.handleAgents},
 		route{"GET /api/agents/{pane_id}/screen", accessDevice, s.handleAgentScreen},
+		route{"GET /api/agents/{pane_id}/misread", accessDevice, s.handleAgentMisread},
 		route{"POST /api/agents/{pane_id}/input", accessDevice, s.handleAgentInput},
 		route{"GET /api/spaces", accessDevice, s.handleSpaces},
 		route{"GET /api/folders", accessDevice, s.handleFolders},

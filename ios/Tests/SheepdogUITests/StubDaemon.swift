@@ -58,6 +58,8 @@ final class StubDaemon {
     private var answers: [String] = []
     /// Terminal screen snapshots by pane id (`GET /api/agents/<pane>/screen`).
     var screens: [String: String] = [:]
+    /// The report by pane id (`GET /api/agents/<pane>/misread`).
+    var misreads: [String: String] = [:]
     /// The `brain` member of `/api/state`: a text model that answers a typed line. Nil: nothing answers,
     /// and the app shows no keyboard button. Set it before `start()`.
     var brain: String?
@@ -347,6 +349,9 @@ final class StubDaemon {
                 let pane = String(raw).removingPercentEncoding ?? String(raw)
                 if path.contains("/screen"), let text = lock.withLock({ screens[pane] }) {
                     return http(200, "application/json", #"{"pane_id":"# + Self.json(pane) + #","alias":"agent","state":"working","text":"# + Self.json(text) + #","hash":"h1"}"#)
+                }
+                if path.hasSuffix("/misread"), let text = lock.withLock({ misreads[pane] }) {
+                    return http(200, "application/json", #"{"text":"# + Self.json(text) + "}")
                 }
                 if method == "POST", let route = ["pin", "seen"].first(where: { path.hasSuffix("/\($0)") }) {
                     attentionHandler?(pane, route)

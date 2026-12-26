@@ -29,6 +29,8 @@ struct ApprovalCardView: View {
     /// for all of it (the sheet, the Agents page).
     var questionLines: Int?
     var coordinatorHint: String?
+    /// The computer the asking agent runs on; nil for the current one.
+    var computer: String?
     let answer: (Int) -> Void
 
     @State private var commandExpanded = false
@@ -98,6 +100,9 @@ struct ApprovalCardView: View {
             }
             if let remote, !card.isSettled {
                 remoteFooter(remote)
+            }
+            if factory == nil, !card.isSettled {
+                MisreadButton(paneID: pending.paneID, computer: remote?.computerID ?? computer, identifier: "\(idPrefix).misread")
             }
         }
         .padding(.horizontal, embedded ? 12 : 14)

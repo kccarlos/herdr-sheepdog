@@ -379,7 +379,7 @@ func (s *Supervisor) onDone(ctx context.Context, row state.Agent, instructed boo
 		s.announce(ctx, announcement{row: row, kind: kind, event: brain.PromiseEventDone, alsoIdle: alsoIdle, owed: instructed, sentence: sentence, stopReason: stopReason, stopDetail: stopDetail})
 		return
 	}
-	if screens := herdr.Screens(row.Kind); screens.EndsInQuestion(read.Text) || row.Kind == kindAgy && screens.BoxAsks(read.Text) {
+	if stopsAtQuestion(row.Kind, read.Text) {
 		if prompt, ok := s.parsePrompt(ctx, row.PaneID, read.Text); ok && row.Kind != kindAgy && prompt.Command == "" && !prompt.Unread {
 			s.announceFinishAsking(ctx, row, prompt, read.Text, alsoIdle, instructed, stopErr)
 			return
@@ -389,16 +389,27 @@ func (s *Supervisor) onDone(ctx context.Context, row state.Agent, instructed boo
 		s.announceBlock(ctx, row, read.Text)
 		return
 	}
-	if row.Kind == kindAgy && !herdr.ShowsInput(read.Text) {
-		// agy is at something, and says done around its questions. No screen
-		// goes along: a model must not guess what it asks.
+	if stopsUnread(row.Kind, read.Text) {
+		// No screen goes along: a model must not guess what it asks.
 		s.log.Log(logSource, "supervisor.done_unread_screen", row.PaneID, map[string]any{"alias": alias})
 		s.touch(row.PaneID)
-		s.recordBlock(row.PaneID, "", true)
+		s.recordUnread(row.PaneID, "")
 		s.announce(ctx, announcement{row: row, kind: pushQuestion, event: brain.PromiseEventBlocked, sentence: alias + " stopped at a screen I can't read. Look at its terminal."})
 		return
 	}
 	s.announce(ctx, announcement{row: row, kind: kind, event: brain.PromiseEventDone, alsoIdle: alsoIdle, owed: instructed, sentence: sentence, screen: read.Text, stopReason: stopReason, stopDetail: stopDetail})
+}
+
+// stopsAtQuestion tells whether a finished agent's screen asks something.
+func stopsAtQuestion(kind, screen string) bool {
+	screens := herdr.Screens(kind)
+	return screens.EndsInQuestion(screen) || kind == kindAgy && screens.BoxAsks(screen)
+}
+
+// stopsUnread tells whether it is at something that no parser knows: agy says
+// done around its questions, too, and has its input box when it is done.
+func stopsUnread(kind, screen string) bool {
+	return kind == kindAgy && !herdr.ShowsInput(screen)
 }
 
 // kindAgy is herdr's agent kind label for the Antigravity CLI, which
@@ -513,7 +524,7 @@ func (s *Supervisor) announceBlock(ctx context.Context, row state.Agent, screen 
 		if herdr.Screens(row.Kind).BoxAsks(screen) {
 			sentence, question = sentence+" Answer it in its terminal.", terminalQuestion
 		}
-		s.recordBlock(row.PaneID, question, question == "")
+		s.recordUnread(row.PaneID, question)
 		s.announce(ctx, announcement{row: row, kind: pushQuestion, event: brain.PromiseEventBlocked, sentence: sentence, screen: screen})
 		return
 	}
@@ -539,16 +550,24 @@ func (s *Supervisor) recentlyInterrupted(paneID string) bool {
 	return s.cfg.Now().Sub(at) <= interruptGrace
 }
 
-// recordBlock stores the question on the row's last_block; answered is
-// set for a block with nothing to answer, so the roster does not claim
-// the agent is waiting on the user.
+// recordBlock stores the question on the row's last_block.
 func (s *Supervisor) recordBlock(paneID, question string, answered bool) {
+	s.setBlock(paneID, state.Block{Question: question, Answered: answered})
+}
+
+// recordUnread is recordBlock for a screen that gave no question to answer.
+// Without even a line about it the block counts as answered, so the roster
+// does not claim the agent is asking.
+func (s *Supervisor) recordUnread(paneID, question string) {
+	s.setBlock(paneID, state.Block{Question: question, Answered: question == "", Unread: true})
+}
+
+func (s *Supervisor) setBlock(paneID string, b state.Block) {
 	_, err := s.store.Update(paneID, func(a *state.Agent) {
 		if a.LastBlock == nil {
 			a.LastBlock = &state.Block{SeenAt: s.cfg.Now()}
 		}
-		a.LastBlock.Question = question
-		a.LastBlock.Answered = answered
+		a.LastBlock.Question, a.LastBlock.Answered, a.LastBlock.Unread = b.Question, b.Answered, b.Unread
 	})
 	if err != nil {
 		s.log.Log(logSource, "supervisor.state_error", paneID, map[string]any{"error": err.Error()})

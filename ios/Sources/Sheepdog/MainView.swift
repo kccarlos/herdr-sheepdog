@@ -676,6 +676,8 @@ struct SessionChrome: ViewModifier {
             FactoryNewProjectSheet().presentationSizing(.form)
         case let .plan(id, computerID):
             PlanSheet(planID: id, computerID: computerID).presentationSizing(.page)
+        case let .misread(pane, computerID):
+            MisreadSheet(paneID: pane, computerID: computerID).presentationSizing(.page)
         case .spaces:
             SpacesSheet().presentationSizing(.form)
         case .connection:
@@ -760,6 +762,10 @@ struct SessionChrome: ViewModifier {
             }
             .onChange(of: model.navigation.pane) { _, _ in model.warmUpTerm() }
             .environment(\.openCard) { card in model.openCard(card) }
+            .environment(\.reportMisread, model.isDemo ? nil : { pane, computer in
+                scenes.request(from: sceneID)
+                presentation.present(.misread(pane, computerID: computer ?? model.currentComputerID))
+            })
             // Only the window that shows the session's sheets shows it.
             .overlay { if presents { CardLabelOverlay(model: model.cardLabel) { model.openCard($0) } } }
             #if DEBUG
