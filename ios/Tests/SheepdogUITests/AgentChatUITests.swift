@@ -39,7 +39,7 @@ final class AgentChatUITests: UITestCase {
             item(1, "user", #""text":"Add up the orders""#),
             item(2, "assistant", #""text":"Here is the **total**:\n\n/tmp/total.png","images":[{"ref":"2.0","name":"total.png"}]"#),
             item(3, "tool", #""tool":{"name":"Bash","what":"run","title":"go test ./...","input":"go test ./...","output":"ok shop 0.4s","state":"done"}"#),
-            item(4, "assistant", #""text":"All green.""#),
+            item(4, "assistant", #""text":"All green.\n\n**等苹果：**0.2.30 已发""#),
         ]
         stub.chats = [pane: (rev: "a.1", items: "[" + items.joined(separator: ",") + "]")]
         stub.chatPictures = ["2.0": picture]
@@ -52,21 +52,20 @@ final class AgentChatUITests: UITestCase {
         let anything = app.descendants(matching: .any)
         waitForText(anything, "agentScreen.terminal", "value CONTAINS %@", "API_TERMINAL_111", timeout: 15)
 
-        // The terminal is the default; the chat is a tap away.
-        let chat = app.buttons["agentChat.switch.chat"], terminal = app.buttons["agentChat.switch.terminal"]
-        XCTAssertTrue(chat.waitForExistence(timeout: 10), "Terminal | Chat")
-        XCTAssertTrue(terminal.isSelected)
-        tapWhenTappable(chat, "Chat")
+        // The terminal is the default; the chat is in the ⋯ menu.
+        let list = app.collectionViews["agentChat.list"]
+        XCTAssertFalse(list.exists, "the terminal first")
+        tapMenuItem(app, menu: "agentScreen.menu", item: "agentScreen.menu.viewChat", until: list)
         let words = app.staticTexts.matching(identifier: "agentChat.user")
         XCTAssertTrue(words.firstMatch.waitForExistence(timeout: 15), "what the user said")
         XCTAssertEqual(words.firstMatch.label, "You: Add up the orders")
         XCTAssertTrue(app.staticTexts["Here is the total:"].exists, "what the agent said")
         XCTAssertTrue(app.staticTexts["All green."].exists)
+        XCTAssertTrue(app.staticTexts["等苹果：0.2.30 已发"].exists, "bold beside Chinese punctuation, without its stars")
         XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '/tmp/total.png'")).firstMatch.exists, "the picture stands for its path")
         XCTAssertFalse(app.buttons["agentScreen.key.esc"].exists, "the terminal's keys go with it")
 
         // Pulled at its top, the chat stays: the zoom the window opened with would close it.
-        let list = app.collectionViews["agentChat.list"]
         for _ in 1 ... 3 { list.swipeDown() }
         XCTAssertTrue(list.isHittable, "the chat after a pull")
 
@@ -91,8 +90,7 @@ final class AgentChatUITests: UITestCase {
         XCTAssertTrue(sent.waitForNonExistence(timeout: 15), "they arrived")
         XCTAssertTrue(words.matching(NSPredicate(format: "label == 'You: Now the refunds'")).firstMatch.exists)
 
-        tapWhenTappable(terminal, "Terminal")
-        XCTAssertTrue(app.buttons["agentScreen.key.esc"].waitForExistence(timeout: 10), "the terminal's keys are back")
+        tapMenuItem(app, menu: "agentScreen.menu", item: "agentScreen.menu.viewTerminal", until: app.buttons["agentScreen.key.esc"])
         waitForText(anything, "agentScreen.terminal", "value CONTAINS %@", "API_TERMINAL_111", timeout: 15)
         XCTAssertFalse(list.exists)
         tapMenuItem(app, menu: "agentScreen.menu", item: "agentScreen.menu.viewChat", until: list)
@@ -103,7 +101,6 @@ final class AgentChatUITests: UITestCase {
         app.launch()
         showAgentsPane(app)
         openAgentWindow(app, alias: "api", until: list)
-        XCTAssertTrue(app.buttons["agentChat.switch.chat"].isSelected)
     }
 
     // ui-only: the same answer as a chat row and as the line under the composer.
@@ -132,6 +129,8 @@ final class AgentChatUITests: UITestCase {
         openAgentWindow(app, alias: "api")
         waitForText(app.descendants(matching: .any), "agentScreen.terminal", "value CONTAINS %@", "API_TERMINAL_111", timeout: 15)
         XCTAssertTrue(app.buttons["agentScreen.key.esc"].exists)
-        XCTAssertFalse(app.buttons["agentChat.switch.chat"].exists)
+        tapWhenTappable(app.buttons["agentScreen.menu"], "⋯")
+        XCTAssertTrue(app.buttons["agentScreen.menu.copy"].waitForExistence(timeout: 10), "the terminal's menu")
+        XCTAssertFalse(app.buttons["agentScreen.menu.viewChat"].exists, "no chat to offer")
     }
 }

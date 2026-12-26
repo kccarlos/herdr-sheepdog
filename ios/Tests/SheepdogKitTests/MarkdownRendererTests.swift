@@ -17,6 +17,25 @@ final class MarkdownRendererTests: XCTestCase {
         XCTAssertEqual(s[docs].link, URL(string: "https://example.com"))
     }
 
+    func testBoldBesideChinesePunctuationShowsBoldWithoutStars() {
+        func bold(_ text: String) -> [String] {
+            let parsed = MarkdownRenderer.inline(text)
+            return parsed.runs.filter { $0.inlinePresentationIntent?.contains(.stronglyEmphasized) == true }
+                .map { String(parsed[$0.range].characters) }
+        }
+        func shown(_ text: String) -> String { String(MarkdownRenderer.inline(text).characters) }
+
+        XCTAssertEqual(shown("**#1340 已合并，Mac 上的检查全部通过。**中间重跑了"), "#1340 已合并，Mac 上的检查全部通过。中间重跑了")
+        XCTAssertEqual(bold("**#1340 已合并，Mac 上的检查全部通过。**中间重跑了"), ["#1340 已合并，Mac 上的检查全部通过。"])
+        XCTAssertEqual(shown("**等苹果：**0.2.30 和 **等你顺手处理：**在 Claude"), "等苹果：0.2.30 和 等你顺手处理：在 Claude")
+        XCTAssertEqual(bold("**等苹果：**0.2.30 和 **等你顺手处理：**在 Claude"), ["等苹果：", "等你顺手处理："])
+        XCTAssertEqual(bold("他说**“可以”**了"), ["“可以”"])
+        // Pairs CommonMark reads already, code and English are left as they were.
+        XCTAssertEqual(bold("**通过**了，**done.** ok"), ["通过", "done."])
+        XCTAssertEqual(shown("`**不动。**中` 和 2 ** 3"), "**不动。**中 和 2 ** 3")
+        XCTAssertEqual(shown("a **b.**c"), "a **b.**c")
+    }
+
     func testHeadingIsBoldBodyTextNotATitle() {
         XCTAssertEqual(MarkdownRenderer.blocks("## Summary\nAll done."), [.heading("Summary"), .paragraph("All done.")])
         let s = MarkdownRenderer.render("# Big *news* #\n\nbody")

@@ -270,9 +270,9 @@ again**.
 
 ### View as chat
 
-**Terminal | Chat** at the top of the window, or **⋯ ▸ View as chat**, shows the
-agent's conversation instead of its terminal, for Claude Code, Codex, agy and
-Grok Build. The app remembers which one you chose; the terminal is the default.
+**⋯ ▸ View as chat** shows the agent's conversation instead of its terminal, for
+Claude Code, Codex, agy and Grok Build; **⋯ ▸ View terminal** goes back. The app
+remembers which one you chose; the terminal is the default.
 
 - What you and the agent wrote is in full, with code, tables and lists. The steps
   in between, such as commands and edits, fold into one line; tap it to see each,

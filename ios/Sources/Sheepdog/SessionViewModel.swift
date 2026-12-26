@@ -1585,7 +1585,7 @@ final class SessionViewModel: ObservableObject {
         return (other.hello?.features ?? other.features ?? []).contains(FileBrowser.feature)
     }
 
-    /// Whether the daemon has the agents' chats: the window's Terminal | Chat switch shows only then.
+    /// Whether the daemon has the agents' chats: the window's ⋯ menu offers it only then.
     var chatAvailable: Bool {
         if demo != nil { return true }
         return DaemonFeatureSupport.has(AgentChat.feature, handshake: linkModel.handshake,

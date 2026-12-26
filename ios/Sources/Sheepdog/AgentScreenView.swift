@@ -106,7 +106,7 @@ struct AgentWindowInputs: Equatable {
     var coordinator: FactoryCoordinatorWindow?
     /// ⋯ ▸ Show screen: the Mac the agent runs on, nil for no item.
     var showScreen: String?
-    /// The Terminal | Chat switch.
+    /// ⋯ ▸ View as chat / View terminal.
     var chatOffered = false
 }
 
@@ -291,12 +291,6 @@ private struct AgentWindowContent: View, Equatable {
 
     private var content: some View {
         VStack(spacing: 0) {
-            if inputs.chatOffered {
-                SegmentedChoice(options: AgentWindowMode.allCases, selected: showsChat ? AgentWindowMode.chat : AgentWindowMode.terminal,
-                                title: { $0.title }, identifier: "agentChat.switch", accessibilityName: "View", height: 36, onSelect: show)
-                    .padding(.top, pane == nil ? 0 : 6)
-                    .padding(.bottom, 4)
-            }
             if let notice = state.notice, !(state.phase == .ended && !window.hasScreen) {
                 let endedCoordinator = state.phase == .ended ? coordinator : nil
                 NoticeBar(

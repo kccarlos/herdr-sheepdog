@@ -241,8 +241,105 @@ public enum MarkdownRenderer {
             interpretedSyntax: .inlineOnlyPreservingWhitespace,
             failurePolicy: .returnPartiallyParsedIfPossible
         )
-        let parsed = (try? AttributedString(markdown: text, options: options)) ?? AttributedString(text)
+        let marked = markingWideBold(text)
+        var parsed = (try? AttributedString(markdown: marked, options: options)) ?? AttributedString(marked)
+        if marked != text { parsed = boldingMarks(parsed) }
         return keepingPaths ? gluingPaths(parsed) : parsed
+    }
+
+    // MARK: - Bold beside Chinese punctuation
+
+    // CommonMark does not let "**" close after punctuation when a letter
+    // follows ("**通过。**中间"), nor open before punctuation when a letter
+    // precedes. Chinese has no space there, so the stars showed as written.
+    // Such a pair is swapped for two private marks before parsing, and what
+    // lies between them is made bold after. Every other pair is Foundation's.
+    private static let boldOpen: Character = "\u{E000}"
+    private static let boldClose: Character = "\u{E001}"
+
+    static func markingWideBold(_ text: String) -> String {
+        guard text.contains("**") else { return text }
+        var chars = Array(text)
+        /// Where each run of exactly two stars starts, outside code spans.
+        var runs: [Int] = []
+        var index = 0
+        func length(of mark: Character, at start: Int) -> Int {
+            var end = start
+            while end < chars.count, chars[end] == mark { end += 1 }
+            return end - start
+        }
+        while index < chars.count {
+            switch chars[index] {
+            case "\\":
+                index += 2
+            case "`":
+                // A code span ends at the next run of as many backticks; with none, these are plain text.
+                let ticks = length(of: "`", at: index)
+                var end = index + ticks
+                while end < chars.count, length(of: "`", at: end) != ticks { end += max(1, length(of: "`", at: end)) }
+                index = end < chars.count ? end + ticks : index + ticks
+            case "*":
+                let stars = length(of: "*", at: index)
+                if stars == 2 { runs.append(index) }
+                index += stars
+            default:
+                index += 1
+            }
+        }
+
+        func character(_ i: Int) -> Character? { chars.indices.contains(i) ? chars[i] : nil }
+        func isSpace(_ c: Character?) -> Bool { c?.isWhitespace ?? true }
+        func isMark(_ c: Character?) -> Bool { c.map { $0.isPunctuation || $0.isSymbol } ?? false }
+        func isWide(_ c: Character?) -> Bool {
+            guard let value = c?.unicodeScalars.first?.value else { return false }
+            return (0x2E80...0x9FFF).contains(value) || (0xAC00...0xD7AF).contains(value) || (0xF900...0xFAFF).contains(value)
+                || (0xFE30...0xFE4F).contains(value) || (0xFF00...0xFFEF).contains(value) || (0x20000...0x3FFFF).contains(value)
+        }
+
+        var open: Int?
+        for run in runs {
+            let before = character(run - 1), after = character(run + 2)
+            if let start = open, !isSpace(before) {
+                let first = character(start + 2), ahead = character(start - 1)
+                let opens = !isMark(first) || isSpace(ahead) || isMark(ahead)
+                let closes = !isMark(before) || isSpace(after) || isMark(after)
+                if !(opens && closes), [ahead, first, before, after].contains(where: isWide) {
+                    chars[start] = boldOpen
+                    chars[start + 1] = boldOpen
+                    chars[run] = boldClose
+                    chars[run + 1] = boldClose
+                }
+                open = nil
+            } else if !isSpace(after) {
+                open = run
+            }
+        }
+        // Each pair of stars became two equal marks; keep one.
+        var out = ""
+        var previous: Character?
+        for c in chars {
+            if (c == boldOpen || c == boldClose), previous == c { previous = nil; continue }
+            out.append(c)
+            previous = c
+        }
+        return out
+    }
+
+    private static func boldingMarks(_ parsed: AttributedString) -> AttributedString {
+        var out = parsed
+        while let open = out.characters.firstIndex(of: boldOpen),
+              let close = out.characters[open...].firstIndex(of: boldClose) {
+            let inside = out.characters.index(after: open)..<close
+            for run in out[inside].runs {
+                var intent = run.inlinePresentationIntent ?? []
+                intent.insert(.stronglyEmphasized)
+                out[run.range].inlinePresentationIntent = intent
+            }
+            // Found again: an index does not outlive the change above.
+            if let last = out.characters.firstIndex(of: boldClose) { out.characters.remove(at: last) }
+            if let first = out.characters.firstIndex(of: boldOpen) { out.characters.remove(at: first) }
+        }
+        return out
     }
 
     /// An invisible mark that forbids a line break on either side (U+2060,

@@ -5,11 +5,8 @@ import Foundation
 // goes through the routes the terminal's composer uses.
 
 /// What an agent's window shows. The terminal is the default.
-public enum AgentWindowMode: String, CaseIterable, Hashable, Identifiable, Sendable {
+public enum AgentWindowMode: String, Hashable, Sendable {
     case terminal, chat
-
-    public var id: String { rawValue }
-    public var title: String { self == .terminal ? "Terminal" : "Chat" }
 }
 
 public enum AgentChat {
