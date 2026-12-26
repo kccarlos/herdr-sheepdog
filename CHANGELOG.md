@@ -8,7 +8,7 @@ shows the same list at https://sheepdog.top/changelog/.
 
 ## December 2026
 
-Sheepdog 0.1.33 to 0.2.30 · app 0.2.14 to 0.2.30
+Sheepdog 0.1.33 to 0.2.31 · app 0.2.14 to 0.2.30
 
 - **Upgrade note: Update Sheepdog.app to 0.2.26 or newer to use the herdr-app panel's **Answer…** button.** With an older app the panel asks you to update it; you can still answer in the app's own window. *(Sheepdog 0.2.29, 2026-12-24)*
 - **Upgrade note: `sheepdog setup --card cost` is gone: use `--card recommended`.** They already chose the same thing. *(Sheepdog 0.2.29, 2026-12-24)*
@@ -116,6 +116,9 @@ Sheepdog 0.1.33 to 0.2.30 · app 0.2.14 to 0.2.30
 - **Better: Pick or create a folder when you start a space, agent or shell from the phone.** Browse your project folders, or make a new one, instead of typing a path. *(Sheepdog 0.1.38 + app 0.2.19, 2026-12-16)* [Docs](https://sheepdog.top/docs/phone/)
 - **Better: The factory is easier to start and to read.** The coordinator greets you and waits for your start, you choose models at the first start, every setting is explained in plain words and the defaults are roomier. An idle worker now gets a nudge, and `sheepdog factory --skill` prints a skill for your own agent. *(Sheepdog 0.1.33, 2026-12-11)* [Docs](https://sheepdog.top/docs/factory/)
 - **Better: A clearer factory on iPhone and iPad.** The task graph folds and opens full screen, a project opens on its coordinator's terminal, the iPad shows the terminal and the board side by side, and settings and the New project sheet are shorter. *(app 0.2.14, 2026-12-11)* [Docs](https://sheepdog.top/docs/phone/)
+- **Fixed: `sheepdog status` now says what is off while Sheepdog is stopped.** It used to name an orchestrator model even with no key for it, and the log now also says when an AI personal assistant is connected or disconnected. *(Sheepdog 0.2.31, 2026-12-26)*
+- **Fixed: On a Linux login without a systemd user session, setup and status no longer suggest a start at login that would fail.** With voice off, setup no longer sends you to the voice page. *(Sheepdog 0.2.31, 2026-12-26)*
+- **Fixed: A question that ends in a Chinese question mark no longer has a stray full stop behind it.** *(Sheepdog 0.2.31, 2026-12-26)*
 - **Fixed: Your account name no longer shows up as a space's name for your home folder or a folder inside it.** A spoken "option one" also no longer counts when the command on the card was taken back after you said it. *(Sheepdog 0.2.30, 2026-12-25)*
 - **Fixed: Connecting Claude now says what to do when no form opens.** Claude Free allows one custom connector: remove the old one in Claude, then get a new link from Sheepdog. *(Sheepdog 0.2.30, 2026-12-25)* [Docs](https://sheepdog.top/docs/assistants/#claudeai-and-claude-duet)
 - **Fixed: A file you attach for an agent keeps its name in every script.** Before, only Latin letters without accents stayed, so a file named 日志.txt reached the agent as "txt.txt". *(Sheepdog 0.2.30, 2026-12-25)*
