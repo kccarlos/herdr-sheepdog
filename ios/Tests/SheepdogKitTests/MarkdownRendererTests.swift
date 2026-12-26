@@ -34,6 +34,12 @@ final class MarkdownRendererTests: XCTestCase {
         XCTAssertEqual(bold("**通过**了，**done.** ok"), ["通过", "done."])
         XCTAssertEqual(shown("`**不动。**中` 和 2 ** 3"), "**不动。**中 和 2 ** 3")
         XCTAssertEqual(shown("a **b.**c"), "a **b.**c")
+        XCTAssertEqual(shown("**等苹果：**0.2.30 和 0.2.31 的外部测试审核。"), "等苹果：0.2.30 和 0.2.31 的外部测试审核。")
+        XCTAssertEqual(shown("看**“这里”**，**完成(3/3)**后"), "看“这里”，完成(3/3)后")
+        XCTAssertEqual(shown("*注意：*别动，***重要。***再说，~~旧的。~~新的"), "注意：别动，重要。再说，旧的。新的")
+        for text in ["rm -rf build/* now", "2 * 3 = 6", "看*.go 和*.md", "删**/*.ts 和**/*.js"] {
+            XCTAssertEqual(MarkdownRenderer.markingWideDelimiters(text), text)
+        }
     }
 
     func testHeadingIsBoldBodyTextNotATitle() {
