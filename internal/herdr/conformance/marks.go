@@ -100,7 +100,7 @@ func agentState(t *testing.T, ctx context.Context, d Driver, paneID string) herd
 // classified is the attention the list shows for the pane.
 func classified(t *testing.T, ctx context.Context, d Driver, paneID string, m herdr.Marks) attention.Attention {
 	t.Helper()
-	return attention.Classify(agentState(t, ctx, d, paneID), m)
+	return attention.Classify(agentState(t, ctx, d, paneID), false, m)
 }
 
 // startedAgent is a claude that sheepdog started in a new folder, idle.

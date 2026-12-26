@@ -7,7 +7,7 @@ import { esc, renderMarkdown } from '../static/markdown.js';
 import { newIdempotencyKey } from './approvals.js';
 import { changeRow } from './files.js';
 import { ago, nameOf } from './model.js';
-import { SAYS } from './misread.js';
+import { unreadSays } from './misread.js';
 import { misreadButton, put } from './screens.js';
 import { createLive, LIVE_KEYS } from './terminal.js';
 
@@ -242,7 +242,7 @@ export function createAgent({ state, read, act, note, showError, files, go, leav
     $('agent-trouble').hidden = !says || !inTerm;
     const unread = a?.last_block?.unread && !part;
     $('agent-unread').hidden = !unread;
-    put($('agent-unread'), () => (unread ? '<p>' + esc(SAYS.unread) + '</p>' + (state.appState.demo ? '' : misreadButton(id)) : ''));
+    put($('agent-unread'), () => (unread ? '<p>' + esc(unreadSays(a.last_block)) + '</p>' + (state.appState.demo ? '' : misreadButton(id)) : ''));
     $('agent-latest').hidden = inTerm || Boolean(part);
     $('agent-files').hidden = !part;
     $('agent-keys').hidden = !inTerm;

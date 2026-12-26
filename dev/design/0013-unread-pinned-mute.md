@@ -133,12 +133,14 @@ TUI does not show them.
 
 ### 2.2 Attention (computed, per agent)
 
-`attention.Classify(state herdr.State, m herdr.Marks) Attention`, pure:
+`attention.Classify(state herdr.State, waits bool, m herdr.Marks) Attention`, pure
+(`waits`: an agy agent with `last_block.unread`):
 
 | Condition (first match) | `group` | `unread` |
 |---|---|---|
 | state `blocked`, or `m.Error` | `needs_you` | false |
 | state `working` | `working` | false |
+| state `idle` or `done`, and `waits` | `needs_you` | false |
 | state `idle` or `done`, `m.Seen != nil` | `done` | `m.Turn > *m.Seen` |
 | state `idle` or `done`, `m.Seen == nil` | `done` | `m.Word == done` |
 | anything else (`unknown`) | `not_running` | false |

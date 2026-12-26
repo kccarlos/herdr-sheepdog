@@ -358,7 +358,7 @@ private struct AgentWindowContent: View, Equatable {
     private var computerLine: String? { inputs.computerLine }
 
     private var header: some View {
-        AgentWindowHeader(name: name, state: live.state, computerLine: computerLine)
+        AgentWindowHeader(name: name, state: live.shownState, computerLine: computerLine)
             .equatable()
     }
 
@@ -412,7 +412,7 @@ private struct AgentWindowContent: View, Equatable {
             .frame(maxWidth: .infinity, alignment: .leading)
             VStack(spacing: 0) {
                 HStack(spacing: 6) {
-                    Circle().fill(Theme.color(for: live.state)).frame(width: 8, height: 8)
+                    Circle().fill(Theme.color(for: live.shownState)).frame(width: 8, height: 8)
                     Text(name)
                         .font(.headline)
                         .foregroundStyle(Theme.ink)
@@ -428,7 +428,7 @@ private struct AgentWindowContent: View, Equatable {
             }
             .layoutPriority(1)
             .accessibilityElement(children: .combine)
-            .accessibilityLabel("\(name), \(Theme.word(for: live.state))")
+            .accessibilityLabel("\(name), \(Theme.word(for: live.shownState))")
             .accessibilityIdentifier("agentScreen.header")
             HStack(spacing: 2) {
                 if let onClose = pane.onClose {

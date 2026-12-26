@@ -112,6 +112,23 @@ final class AttentionDecodeTests: XCTestCase {
      "voice":{"mode":"off","status":"off","muted":false,"stalled":false,"client_connected":false}}
     """#
 
+    func testAnAgentAtAPromptInItsTerminalReadsAsBlocked() throws {
+        func agent(_ state: String, _ group: String?, _ block: String) throws -> Agent {
+            let attention = group.map { #","attention":{"group":"\#($0)"}"# } ?? ""
+            return try DaemonClient.decoder.decode(Agent.self, from: Data(#"{"pane_id":"p","alias":"a","state":"\#(state)","last_block":{\#(block)}\#(attention)}"#.utf8))
+        }
+        let unread = #""question":"which one?","answered":false,"unread":true"#
+        for state in ["done", "idle"] {
+            let waits = try agent(state, "needs_you", unread)
+            XCTAssertEqual(waits.shownState, .blocked, state)
+            XCTAssertEqual(waits.chipSubtitle(pending: nil), "Needs you · which one?")
+        }
+        XCTAssertEqual(try agent("working", "working", unread).shownState, .working, "it went on")
+        XCTAssertEqual(try agent("done", "done", unread).shownState, .done, "another kind of agent that has finished")
+        XCTAssertEqual(try agent("done", "needs_you", #""question":"which one?""#).shownState, .done, "herdr's error status")
+        XCTAssertEqual(try agent("done", nil, #""question":"which one?""#).shownState, .done, "an older daemon")
+    }
+
     func testADaemonWithTheFeatureDecodes() throws {
         let state = try DaemonClient.decoder.decode(DaemonState.self, from: Data(newDaemon.utf8))
         let attention = try XCTUnwrap(state.agents.first?.attention)

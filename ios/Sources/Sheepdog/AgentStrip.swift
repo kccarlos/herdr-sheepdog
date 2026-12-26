@@ -33,7 +33,7 @@ struct AgentStrip: View {
                                 agent: agent,
                                 subtitle: agent.chipSubtitle(pending: pending),
                                 computer: AgentStripLabel.computer(
-                                    state: agent.state,
+                                    state: agent.shownState,
                                     agentComputer: computerOf(agent),
                                     pairedComputers: computers
                                 )
@@ -72,15 +72,15 @@ struct AgentChip: View {
     /// Another computer's name (several computers only).
     var computer: String?
 
-    private var isBlocked: Bool { agent.state == .blocked }
+    private var isBlocked: Bool { agent.shownState == .blocked }
 
     var body: some View {
         HStack(spacing: 6) {
             Circle()
-                .fill(Theme.color(for: agent.state))
+                .fill(Theme.color(for: agent.shownState))
                 .frame(width: 7, height: 7)
-                .doneFlash(agent.state)
-                .animation(Theme.ease, value: agent.state)
+                .doneFlash(agent.shownState)
+                .animation(Theme.ease, value: agent.shownState)
                 .accessibilityHidden(true)
             Text(agent.alias)
                 .font(.subheadline.weight(agent.isUnread ? .bold : .regular))
@@ -102,7 +102,7 @@ struct AgentChip: View {
         .padding(.vertical, 6)
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel([agent.alias, computer, Theme.word(for: agent.state)].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityLabel([agent.alias, computer, Theme.word(for: agent.shownState)].compactMap { $0 }.joined(separator: ", "))
         .accessibilityValue([AgentAttentionWords.value(agent).trimmedOrNil, subtitle].compactMap { $0 }.joined(separator: ". "))
         .accessibilityHint("Opens this agent's window")
         .accessibilityAddTraits(.isButton)

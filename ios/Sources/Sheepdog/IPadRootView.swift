@@ -377,7 +377,7 @@ struct IPadSidebar: View {
 
     private func agentRow(_ agent: Agent, remote: Bool = false) -> some View {
         let selected = !remote && ui.detail.panes.contains(agent.paneID)
-        let blocked = agent.state == .blocked
+        let blocked = agent.shownState == .blocked
         return Button {
             withAnimation(Theme.ease) {
                 if remote {
@@ -391,7 +391,7 @@ struct IPadSidebar: View {
             }
         } label: {
             HStack(spacing: 10) {
-                Circle().fill(Theme.color(for: agent.state)).frame(width: 8, height: 8)
+                Circle().fill(Theme.color(for: agent.shownState)).frame(width: 8, height: 8)
                     .padding(.horizontal, 7)
                 Text(agent.alias)
                     .font(.body.weight(selected ? .semibold : .regular))
@@ -407,7 +407,7 @@ struct IPadSidebar: View {
                         .foregroundStyle(Theme.blockedText)
                 } else {
                     TimelineView(.periodic(from: .now, by: 30)) { context in
-                        Text(agent.timeInState(at: DemoClock.shifted(context.date)) ?? Theme.word(for: agent.state))
+                        Text(agent.timeInState(at: DemoClock.shifted(context.date)) ?? Theme.word(for: agent.shownState))
                             .font(.caption)
                             .foregroundStyle(Theme.muted)
                             .contentTransition(.numericText())
@@ -423,7 +423,7 @@ struct IPadSidebar: View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(agent.alias), \(blocked ? "waiting on you" : Theme.word(for: agent.state))")
+        .accessibilityLabel("\(agent.alias), \(blocked ? "waiting on you" : Theme.word(for: agent.shownState))")
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
         .accessibilityIdentifier(remote ? "computerLabel.sidebarAgent.\(agent.alias)" : "sidebar.agent.\(agent.alias)")
     }

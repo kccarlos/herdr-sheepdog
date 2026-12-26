@@ -17,6 +17,9 @@ export const SAYS = {
   issue: 'Open a new issue',
 };
 
+/** What an agent at an unread screen needs: its last_block says whether that asks something. */
+export const unreadSays = (block) => (block.question ? `Answer in its terminal: ${block.question}` : SAYS.unread);
+
 /** read: the answer of a GET as an object, or null. */
 export function createMisread({ $, read }) {
   let pane = '';
