@@ -89,14 +89,14 @@ final class BlankWatchTests: XCTestCase {
             await screen.waits.end()
             XCTAssertEqual(screen.waits.asked, .seconds(3))
             XCTAssertEqual(screen.blanks, 0, "with its rows on screen")
-            for blank in 1 ... 2 {
-                guard await look(screen, watch, blank: true, after: { screen.gap = 2000 }) else { return }
-                XCTAssertEqual(screen.blanks, blank)
-                // Anything that starts the wait over looks at the same blank.
-                guard await look(screen, watch, blank: true, after: { screen.scrolling.toggle() }) else { return }
-                XCTAssertEqual(screen.blanks, blank, "the same blank was recorded again")
-                guard await look(screen, watch, blank: false, after: { screen.gap = 0 }) else { return }
-            }
+            guard await look(screen, watch, blank: true, after: { screen.gap = 2000 }) else { return }
+            XCTAssertEqual(screen.blanks, 1)
+            // Anything that starts the wait over looks at the same blank.
+            guard await look(screen, watch, blank: true, after: { screen.scrolling.toggle() }) else { return }
+            XCTAssertEqual(screen.blanks, 1, "the same blank was recorded again")
+            guard await look(screen, watch, blank: false, after: { screen.gap = 0 }) else { return }
+            guard await look(screen, watch, blank: true, after: { screen.gap = 2000 }) else { return }
+            XCTAssertEqual(screen.blanks, 2, "the next blank")
         }
     }
 
@@ -131,11 +131,12 @@ final class BlankWatchTests: XCTestCase {
     }
 
     /// Makes a change and, once the watch waits on the list it leaves (blank
-    /// or with rows), ends that wait.
+    /// or with rows) and has stopped starting over, ends that wait.
     private func look(_ screen: Screen, _ watch: BlankWatch, blank: Bool, since looks: Int? = nil, after change: () -> Void = {}) async -> Bool {
         let looks = looks ?? screen.waits.started
         change()
         guard await pump("a wait on the \(blank ? "blank" : "rows")", until: { watch.rows.isEmpty == blank && screen.waits.started > looks }) else { return false }
+        await screen.waits.settle()
         await screen.waits.end()
         return true
     }

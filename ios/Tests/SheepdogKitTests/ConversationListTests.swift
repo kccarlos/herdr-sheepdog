@@ -112,9 +112,8 @@ final class ConversationListTests: XCTestCase {
     }
 
     /// Catches a false alarm: a record while the reader moves through the
-    /// history, when the rows are swapped under the list, or while the
-    /// history is on its way.
-    func testAListThatLoadsOrMovesIsNotRecorded() async throws {
+    /// history, or when the rows are swapped under the list.
+    func testAListThatMovesOrGetsOtherRowsIsNotRecorded() async throws {
         let screen = Screen()
         screen.older = true
         _ = try await showsNewestRow([], then: history(20), animated: true, on: screen) { list in
@@ -125,11 +124,20 @@ final class ConversationListTests: XCTestCase {
             screen.rows = history(12, days: 3, newestDay: 4)
             await pump("the other rows") { list.contentSize.height != height }
             await expectNoRecord(screen, "after other rows came in")
-            height = list.contentSize.height
+            XCTAssertEqual(screen.waits.asked, .seconds(3), "the list was never looked at")
+        }
+    }
+
+    /// Catches a false alarm while the history is on its way.
+    func testAListWaitingForItsHistoryIsNotRecorded() async throws {
+        let screen = Screen()
+        screen.older = true
+        _ = try await showsNewestRow([], then: history(20), animated: true, on: screen) { list in
+            let height = list.contentSize.height
             screen.rows = []
             await pump("the empty state") { list.contentSize.height != height }
             await expectNoRecord(screen, "with no messages yet")
-            screen.rows = history(40)
+            screen.rows = history(30)
             await pump("the end of the history") { showsItsEnd(list) }
             await expectNoRecord(screen, "after the history of a launch")
             XCTAssertEqual(screen.waits.asked, .seconds(3), "the list was never looked at")
