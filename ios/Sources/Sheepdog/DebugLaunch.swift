@@ -55,6 +55,13 @@ enum DebugLaunch {
     /// `-sheepdogAskConsent`: ask for the AI-services consent even when a
     /// UI test starts configured (the tests otherwise skip it).
     static var askConsent: Bool { arguments.contains("-sheepdogAskConsent") }
+    /// `-sheepdogTapNotification '{"plan_id":"pln-1"}'`: the app was started by a tap on a
+    /// notification with this `sheepdog` member, which no UI test can send itself.
+    static var tappedNotification: PushPayload? {
+        guard let i = arguments.firstIndex(of: "-sheepdogTapNotification"), i + 1 < arguments.count,
+              let sheepdog = try? JSONSerialization.jsonObject(with: Data(arguments[i + 1].utf8)) else { return nil }
+        return PushPayload(userInfo: ["sheepdog": sheepdog])
+    }
     /// `-sheepdogOpenDemo`: open the offline demo at launch, for the
     /// redesign screenshots (`RedesignShotsUITests`).
     static var openDemo: Bool { arguments.contains("-sheepdogOpenDemo") }
@@ -202,6 +209,12 @@ enum DebugLaunch {
     static var address: String? {
         guard let i = arguments.firstIndex(of: "-sheepdogAddress"), i + 1 < arguments.count else { return nil }
         return arguments[i + 1]
+    }
+    /// `-sheepdogPlanFile logo.png`: File on a plan's card gives a made-up file with this name, without
+    /// the system's picker, which a UI test cannot drive.
+    static var planFile: Attachments.LoadedFile? {
+        guard let i = arguments.firstIndex(of: "-sheepdogPlanFile"), i + 1 < arguments.count else { return nil }
+        return Attachments.LoadedFile(data: Data("made up".utf8), name: arguments[i + 1], mimeType: "image/png")
     }
     /// `-sheepdogComputers "Work Mac=127.0.0.1:7801;Home Mac=127.0.0.1:7802"`:
     /// start with these loopback fixture daemons as paired computers (plain

@@ -282,7 +282,7 @@ private struct AgentWindowContent: View, Equatable {
             terminal
             if let approval {
                 let ownerID = computer ?? model.currentComputerID
-                FloatingQuestions(cards: [approval], voiceQuestionID: inputs.voiceQuestionID, area: questionArea) { id, index in model.answer(question: id, option: index, on: ownerID) }
+                FloatingQuestions(cards: [approval], voiceQuestionID: inputs.voiceQuestionID, area: questionArea, computer: computer) { id, index in model.answer(question: id, option: index, on: ownerID) }
                     .padding(.horizontal, 12)
                     .padding(.top, 8)
                     .id(approval.pending.id)
@@ -857,8 +857,11 @@ final class AgentWindowController {
         snapshot = AgentScreenModel(paneID: paneID)
         surface.onSizeChange = { [weak self] cols, rows in self?.sizeChanged(cols: cols, rows: rows) }
         surface.onScroll = { [weak self] lines in self?.dragged(lines: lines) }
+        surface.onMove = { [weak self] in self?.readBack() }
+        surface.onPage = { [weak self] older in self?.paged(older: older) ?? false }
         surface.onTap = { [weak self] col, row in self?.tapped(col: col, row: row) }
         surface.onInput = { [weak self] bytes in self?.typed(bytes) }
+        surface.onReply = { [weak self] bytes in self?.replied(bytes) }
         surface.onFontSizeChange = { [weak self] size in self?.fontChanged(size) }
         surface.onContentChange = { [weak self] in self?.contentChanged() }
     }
@@ -966,6 +969,12 @@ final class AgentWindowController {
         hub.send(input: bytes, ch: channel)
     }
 
+    /// The terminal answered the program. Nobody typed: the view stays where it is.
+    private func replied(_ bytes: [UInt8]) {
+        guard state.takesRawInput, let channel else { return }
+        hub?.send(input: bytes, ch: channel)
+    }
+
     private func beginSend() {
         sending = true
         inputError = nil
@@ -998,16 +1007,35 @@ final class AgentWindowController {
     private func sizeChanged(cols: Int, rows: Int) {
         // Before `attach`, which reads the surface's size itself.
         guard model != nil else { return }
+        // At another width herdr-core's history comes again, wrapped anew.
+        if cols != state.cols { surface.scrollToBottom() }
         run(mutate { $0.sizeChanged(cols: cols, rows: rows) })
-        if let channel { hub?.resize(ch: channel, cols: cols, rows: rows) }
+        readBack()
+        // A watching window is attached anew at each size, which repaints it.
+        if let channel { hub?.resize(ch: channel, cols: cols, rows: rows, repaint: surface.keepsHistory && state.mode == .control) }
         if state.phase == .snapshot, !snapshot.text.isEmpty { drawSnapshot() }
     }
 
-    private func dragged(lines: Int) { run(mutate { $0.dragged(lines: lines) }) }
+    /// While earlier output shows, a drag moves it, whatever the program asked for meanwhile.
+    private var scrollsHere: Bool { surface.scrollsItself || surface.readsBack }
+
+    private func dragged(lines: Int) { run(mutate { $0.dragged(lines: lines, here: scrollsHere) }) }
+
+    /// VoiceOver scrolls the app's own history by a screen, less a line.
+    private func paged(older: Bool) -> Bool {
+        guard scrollsHere else { return false }
+        let before = surface.snapshotText(), lines = max(1, surface.rows - 1)
+        dragged(lines: older ? lines : -lines)
+        return surface.snapshotText() != before
+    }
+
+    /// The surface knows whether earlier output is on screen.
+    private func readBack() { _ = mutate { $0.reads(back: surface.readsBack); return [] } }
 
     private func tapped(col: Int, row: Int) {
         onActivity?()
-        guard state.takesRawInput, let channel else { return }
+        // A line from the history is not on the program's screen.
+        guard state.takesRawInput, !state.readsBack, let channel else { return }
         hub?.click(ch: channel, col: col, row: row)
     }
 
@@ -1069,12 +1097,19 @@ final class AgentWindowController {
             case .close:
                 if let channel { hub?.close(ch: channel) }
                 channel = nil
+                surface.scrollToBottom()
+                readBack()
             case .startSnapshot:
                 startSnapshot()
             case .stopSnapshot:
                 stopSnapshot()
             case let .scroll(dir, lines):
                 if let channel { hub?.scroll(ch: channel, dir, lines: lines) }
+            case let .scrollHere(lines):
+                surface.scroll(lines: lines)
+                readBack()
+            case .bottomHere:
+                surface.scrollToBottom()
             }
         }
     }
@@ -1085,12 +1120,22 @@ final class AgentWindowController {
             if socketState == .reconnecting { run(mutate { $0.connectionLost() }) }
         case let .opened(_, opened):
             if isShell { shellPane = opened.paneID }
+            // herdr-core sends the program's own output: what an earlier
+            // channel left (its modes, its lines) is not part of it.
+            keepHistory()
+            if surface.keepsHistory { surface.reset() }
             _ = mutate { $0.opened(mode: opened.mode); return [] }
         case let .frame(frame):
+            keepHistory()
+            // herdr-core's first paint counts on an empty screen; the daemon
+            // clears it for a control channel, not for one that watches.
+            if frame.full, surface.keepsHistory { surface.feed(Array("\u{1b}[0m\u{1b}[H\u{1b}[2J".utf8)) }
             surface.feed(frame.bytes)
             run(mutate { $0.frame() })
+            readBack()
         case let .closed(_, reason, canTakeOver):
             channel = nil
+            surface.scrollToBottom()
             run(mutate { $0.closed(reason, canTakeOver: canTakeOver) })
         case .free:
             run(mutate { $0.controlFreed() })
@@ -1099,11 +1144,21 @@ final class AgentWindowController {
         }
     }
 
+    /// herdr-core has no command to scroll back, so the app keeps the output
+    /// itself. The computer's state may arrive after the channel opened.
+    private func keepHistory() {
+        if let core = model?.herdrIsCore(for: computer) { surface.keepsHistory = core }
+    }
+
     // MARK: Snapshot path
 
     /// Streams the `screen` window over `/ws` when the daemon can, else
     /// polls `GET /api/agents/{pane}/screen`, and draws it in the surface.
     private func startSnapshot() {
+        // It is drawn on the screen below the history, which is over now.
+        surface.scrollToBottom()
+        if surface.keepsHistory { surface.feed(Array("\u{1b}[3J".utf8)) }
+        readBack()
         guard snapshotTask == nil, let model else { return }
         let paneID = self.paneID
         let computer = self.computer

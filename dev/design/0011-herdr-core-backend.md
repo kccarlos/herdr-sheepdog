@@ -105,7 +105,7 @@ type Backend interface {               // what the daemon needs
 | agent kind (`claude`, `codex`) | `status.app` (`claude-code`, `codex`), else `argv[0]` | `claude-code` → `claude`; otherwise the app or program name. |
 | agent name | terminal `name` | as is; no rename on hc (the name is set at `terminal.run`). |
 | workspace | none in core; herdr-app's space, which it shows for terminals labelled `herdr.space=<id>` | `WorkspaceID` = the `herdr.space` label (empty for an unlabeled terminal, which herdr-app does not show either), on panes, agents and status events. The snapshot lists one workspace per space id seen on a live terminal, in order of first appearance, with its pane count and its most urgent agent's state (blocked, done, working, idle). |
-| workspace label | herdr-app's space name, in its document | not read. The label follows herdr-app's rule for a space nobody named: its first (oldest) terminal's repo (the git checkout's folder name, from `.git`), else its folder, `~` at home. A name the user gave in herdr-app is not seen. |
+| workspace label | herdr-app's space name, in its document | not read. The label follows herdr-app's rule for a space nobody named: its first (oldest) terminal's repo (the git checkout's folder name, from `.git`), else its folder; `home folder` at home, and a repository that is the home folder itself names no folder below it. A name the user gave in herdr-app is not seen. |
 | tab | herdr-app's tab, shown for `herdr.tab=<id>` | `TabID` = the `herdr.tab` label. |
 | `idle`, `working`, `done`, `blocked` | the same words | as is. |
 | — | `error` | `done`: the turn ended; the finish announcement reads the screen and says what went wrong. |
@@ -184,8 +184,9 @@ reported; on its own it does not make a shell an agent.
   as snapshots when the core cannot attach. hc sends the program's raw
   output and the app's terminal emulator draws it, so the daemon needs none
   of its own. hc has no scroll or mouse command: the daemon encodes the
-  wheel and clicks itself, for programs that asked for the mouse, and a
-  program without it has no scrollback to scroll.
+  wheel and clicks itself, for programs that asked for the mouse; for a
+  program without it, the app and the web page scroll the lines they kept,
+  which begin with up to 300 from before the window opened.
 
 Not in v1, each refused with the message the app already shows:
 
@@ -197,8 +198,7 @@ Not in v1, each refused with the message the app already shows:
   answer "spaces are not available here": the backend is not a
   `SpaceHost`);
 - renaming an agent;
-- scrollback in the live terminal for a program that does not use the
-  mouse;
+- in a live terminal that only watches, output from before the window opened;
 - the worker's own transcript (no `agent_session` on hc);
 - local-folder features (Spaces, phone shell, files, Changes, attachments, local investigations) for terminals on machines added to herdr-core with `hc machine add` — those terminals are watched and controllable, but their folders live on the other machine.
 

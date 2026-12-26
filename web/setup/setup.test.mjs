@@ -566,6 +566,8 @@ test('Assistants: consent, link, connected, and Disconnect; a refresh changes no
   const next = 'Not finished yet. In Claude, press Connect, then Allow on the page that opens.';
   assert.deepEqual([steps(), els['assistants-open'].href, els['assistants-msg'].textContent, focused], ['link', link, next, 'assistants-open']);
   assert.equal(els.title.textContent, 'Connect Claude');
+  // Claude Free at its limit shows no form and no reason, and the pressed link is used up.
+  assert.match(els['claude-web'].html, /<li class="for-claude">Press <b>Continue to Claude<\/b>\.<p[^>]*>No form opens\? Claude Free allows one custom connector\.[^<]*<b>Plugins<\/b>[^]*?new link[^]*?<b>Choose another<\/b>/);
   assert.deepEqual([stages(), hidden('claude-code')], [['✓ Link ready', 'Not allowed yet'], true]);
   await press('back'); // leaving does not cancel it
   await refresh();

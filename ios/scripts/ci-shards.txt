@@ -39,6 +39,7 @@ shard-2  SheepdogUITests/PrivacyLinksUITests            # 35
 shard-2  SheepdogUITests/RenderChurnUITests
 shard-2  SheepdogUITests/AgentAttentionUITests
 shard-2  SheepdogUITests/RemoteCardActionsUITests
+shard-2  SheepdogUITests/TerminalHistoryUITests
 shard-2  SheepdogUITests/HitTestUITests                # 1
 
 # about 501
@@ -63,6 +64,7 @@ shard-4  SheepdogUITests/FactoryAgentsUITests
 shard-4  SheepdogUITests/FactoryProjectBoardUITests
 shard-4  SheepdogUITests/FactoryNewProjectUITests
 shard-4  SheepdogUITests/PlanCardUITests
+shard-4  SheepdogUITests/PlanNotificationUITests
 shard-4  SheepdogUITests/RemoteAgentWindowUITests
 shard-4  SheepdogUITests/ConversationPaneSwitchUITests
 shard-4  SheepdogUITests/ConversationDayDividerUITests
@@ -80,6 +82,7 @@ shard-4  SheepdogUITests/SpaceLinkUITests
 shard-5  SheepdogUITests/FilesDemoUITests
 shard-5  SheepdogUITests/AgentAttentionLargestTextUITests
 shard-5  SheepdogUITests/LargeTextPlanCardUITests
+shard-5  SheepdogUITests/MisreadUITests
 shard-6  SheepdogUITests/IPadFactoryUITests
 shard-6  SheepdogUITests/IPadPlanCardUITests
 shard-6  SheepdogUITests/IPadPortraitKeyboardUITests

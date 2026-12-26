@@ -115,9 +115,14 @@ func hashOf(parts ...any) string {
 }
 
 // Goal is what runs after Start. The id is made after the plan's text, so the text
-// cannot close the marks around it early.
+// cannot close the marks around it early. The repository's name is the assistant's
+// word too, so it stands inside them.
 func (p Plan) Goal() string {
-	return factory.PlanGoal(p.ID, p.Title, p.Text+"\n\nDone when:\n- "+strings.Join(p.DoneWhen, "\n- ")) + p.filesNote()
+	repo := ""
+	if p.Repo != "" {
+		repo = "\n\nGitHub repository: " + p.Repo
+	}
+	return factory.PlanGoal(p.ID, p.Title, p.Text+"\n\nDone when:\n- "+strings.Join(p.DoneWhen, "\n- ")+repo+p.listedNames()) + p.filesNote()
 }
 
 var longGap = regexp.MustCompile(fmt.Sprintf(`[\t\p{Zs}]{%d,}`, maxGap))

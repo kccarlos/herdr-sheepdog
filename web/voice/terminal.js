@@ -274,6 +274,8 @@ export function createLive({ box, core, changed, leave, covered = () => 0, load 
     if (!whole) return;
     const cols = v.getUint16(7), rows = v.getUint16(9);
     if (cols !== term.cols || rows !== term.rows) { term.resize(cols, rows); letters(); }
+    // The history goes, and may come anew (another width): the reader's place in it is gone, and xterm.js would stay at its first line.
+    if (full && new TextDecoder().decode(new Uint8Array(data, 12).subarray(0, 16)).includes('\x1b[3J')) term.scrollToBottom();
     term.write(new Uint8Array(data, 12), toCursor);
   }
 

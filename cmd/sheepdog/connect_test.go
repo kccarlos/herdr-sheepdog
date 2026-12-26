@@ -159,7 +159,8 @@ func TestConnectFromTheTerminal(t *testing.T) {
 	waitFor(t, func() bool {
 		return shown.MatchString(out.String()) && strings.Contains(out.String(), "Waiting for Claude")
 	})
-	if s := out.String(); strings.Contains(s, "Claude is connected.") || !strings.Contains(s, "computer, Studio.") || !strings.Contains(s, "▀") {
+	if s := out.String(); strings.Contains(s, "Claude is connected.") || !strings.Contains(s, "computer, Studio.") || !strings.Contains(s, "▀") ||
+		!strings.Contains(s, "No form opens? Claude Free allows one custom connector") {
 		t.Errorf("before Allow:\n%s", s)
 	}
 	resp, err := http.Get(shown.FindString(out.String())) // the person's browser
@@ -360,6 +361,24 @@ func TestDaemonFailureNamesTheCause(t *testing.T) {
 	out.Reset()
 	if code := atTerminal(context.Background(), runDevicesWith, "", &out, &out, files...); code != 1 || !strings.Contains(out.String(), "tailscale funnel reset") || strings.Contains(out.String(), "not answering") {
 		t.Errorf("devices refused: exit %d: %s", code, out.String())
+	}
+}
+
+// A removal that fails ends the daemon's words before the next sentence.
+func TestDevicesRemoveFailureIsTwoSentences(t *testing.T) {
+	terminalOut(t, true)
+	files := fakeDaemon(t, theirs, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodDelete {
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = io.WriteString(w, `{"error":"no such device"}`)
+			return
+		}
+		_, _ = io.WriteString(w, `{"devices":[{"id":"c","name":"Tablet"}]}`)
+	})
+	var out strings.Builder
+	atTerminal(context.Background(), runDevicesWith, "y\n", &out, &out, append([]string{"--remove", "c"}, files...)...)
+	if !strings.Contains(out.String(), "no such device. sheepdog devices shows") {
+		t.Errorf("%q", out.String())
 	}
 }
 

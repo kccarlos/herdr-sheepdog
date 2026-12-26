@@ -1251,7 +1251,9 @@ answer a question by tap. All three need a paired device under "Auth".
   answered, answer?, via?}`: when sheepdog sent the answer, `answer` is
   the option's label and `via` is `voice` or `tap`; both are absent when
   the agent left the question some other way (answered at the computer,
-  cancelled). Each agent also carries `title`, its own session title
+  cancelled). `unread: true` means that the agent waits at a screen that gave
+  Sheepdog no question to show; it goes away when the agent goes on. Each
+  agent also carries `title`, its own session title
   (Claude Code's, Codex's thread name) when it has one.
 - **Another computer.** An agent on a computer added to herdr carries
   `computer`, its name; the spoken name ends in it too. `unreachable: true`
@@ -1266,8 +1268,8 @@ answer a question by tap. All three need a paired device under "Auth".
 
 ## Agent window: screen and input
 
-Not part of `/ws`: two device-authenticated JSON routes let the app show an
-agent's terminal window and operate it. Both serve ordinary tracked agents
+Not part of `/ws`: three device-authenticated JSON routes let the app show an
+agent's terminal window, report it and operate it. All serve ordinary tracked agents
 and the factory's current coordinator, even without a row in
 `GET /api/agents`. Worker and reviewer pane IDs are refused with
 `404 {"error":"no such agent"}`. A pane id with `:` or `%` is path-escaped
@@ -1295,6 +1297,16 @@ run on that machine, not on the daemon's.
   route is for one-off reads, where polling
   every 1–2 s is the intended use. A read herdr refuses is `502`. Reading a window does not
   make the agent the conversation's subject: looking is not talking.
+- **`GET /api/agents/{pane_id}/misread`** — `{"text": "…"}`, Markdown for a
+  person to paste into an issue when Sheepdog read this screen wrong: the
+  versions, the agent's kind and state, the terminal's size, what the prompt
+  reader makes of the screen now (question, command, options and their keys)
+  and the screen itself (the same read, as many lines as the prompt reader
+  gets). `redact.Screen` masks what looks like a secret or an address, also
+  when it wraps over two rows; it hides too much rather than too little and
+  can still miss some, as the page says. Who may read `/screen` may read this; a phone shell's
+  pane also needs `web.shell` (`403`). `Cache-Control: no-store`, and nothing
+  of it is logged or kept.
 - **`POST /api/agents/{pane_id}/input`** — the user operating the window
   himself. Exactly one of:
   - `{"text": "…", "submit": true}` — a prompt, sent as one submission
@@ -2186,7 +2198,8 @@ that expires, or that is sent again while it waits, sends none.
   Show the text whole and raw, with Start below it.
 - `files` is the assistant's list of files the plan needs, at most 10:
   `[{"name","bytes"?,"sha256"?,"note"?}]`. These are the assistant's words, like the text.
-  They never reach the agent.
+  After Start the agent gets the `name` of an entry that a file was added for, among the assistant's
+  words, as it gets `repo`; a `note` never reaches it.
 - `added` is what is really there, in Sheepdog's words:
   `[{"n","name","bytes","sha256","type","by","connection"?,"for"?,"problem"?}]`. `by` is
   `person`, or `assistant` with its `connection`. `for` is the entry of `files` it was added
@@ -2196,7 +2209,9 @@ that expires, or that is sent again while it waits, sends none.
 - `POST /api/plans/{id}/files?for=N` adds one file: `multipart/form-data` with a `file` field, as
   for [attachments](#attachments), and also ZIP. Leave `for` out for a file that is not on the list.
   At most 20 MB for one file, and 20 files with 50 MB for one plan. It answers `201` with the plan,
-  whose `fingerprint` is new: show the change before Start. Only a paired device may, as for start,
+  whose `fingerprint` is new. A card that shows this answer may keep what the person picked when their own
+  file is all that changed; any other change needs a new look before Start. No answer does not mean that it
+  is not there: read the plan, and compare `sha256` and `for`, before you send it again. Only a paired device may, as for start,
   only while [`web.shell`](../../docs/config.md) is on (else `403`), and only while the plan is `waiting`
   (else `409 already_closed`). Also `409 file_there` (the entry has its file: remove that first),
   `409 too_many_files`, `413 too_large`, `400 bad_file`, and `415` for another type.

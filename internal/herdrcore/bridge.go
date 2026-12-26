@@ -1,6 +1,7 @@
 package herdrcore
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -29,6 +30,19 @@ const attachTimeout = 5 * time.Second
 // repaintPrefix goes before a resync's first paint, which lands on a
 // screen that already shows the old one: reset the colours and clear it.
 const repaintPrefix = "\x1b[0m\x1b[H\x1b[2J"
+
+// clearHistory empties the client's own history before hc's comes again.
+const clearHistory = "\x1b[3J"
+
+// historyLines is how many earlier lines a control window gets when it
+// opens, and again after its width changed: hc has wrapped them anew, the
+// client cannot. With a colour of its own for each word they fit the window's
+// send queue (256 KB) even at 200 columns; were some dropped all the same, the
+// resync clears the client's history and brings the screen alone.
+const historyLines = 300
+
+// paintChunk is the size of the DATA frames hc cuts a large paint into.
+const paintChunk = 16 << 10
 
 // TermReady returns nil when the core can run a live terminal: it
 // answers hello and lists terminal.attach.
@@ -69,6 +83,8 @@ type Bridge struct {
 	gen        int // the current attach: an older stream's callbacks are ignored
 	cols, rows int
 	seq        uint32
+	wrapped    int  // the width of the last attach
+	partial    bool // the client has only the first part of the history
 	released   bool
 	modes      termModes
 }
@@ -120,14 +136,31 @@ func (br *Bridge) attach(ctx context.Context, repaint bool) error {
 	br.gen++
 	gen := br.gen
 	cols, rows := br.cols, br.rows
+	history := 0
+	// A watching stream is painted at the terminal's own height, which would
+	// leave a gap of blank rows after the history.
+	if br.opts.Mode == herdr.BridgeControl && cols != br.wrapped {
+		history = historyLines
+	}
+	br.wrapped = cols
+	cut := br.partial
+	br.partial = cut || history > 0
 	br.mu.Unlock()
-	first := true
+	prefix := ""
+	if repaint {
+		prefix = repaintPrefix
+		if history > 0 || cut {
+			prefix += clearHistory
+		}
+	}
+	first, join := true, seam{open: history > 0}
 	s, _, err := br.framed.Attach(ctx, hc.AttachParams{
-		Terminal: br.opts.Pane, Cols: uint16(cols), Rows: uint16(rows), Observe: br.opts.Mode == herdr.BridgeObserve,
+		Terminal: br.opts.Pane, Cols: uint16(cols), Rows: uint16(rows), Observe: br.opts.Mode == herdr.BridgeObserve, History: history,
 	}, hc.StreamHandlers{
 		OnData: func(p []byte) {
-			br.onData(gen, first, repaint, p)
-			first = false
+			whole := len(p) < paintChunk || first && history == 0
+			br.onData(gen, first, whole, prefix, join.trim(p))
+			first, prefix = false, ""
 		},
 		OnEnd: func(end hc.StreamEnd) { br.onEnd(gen, end) },
 	})
@@ -140,23 +173,48 @@ func (br *Bridge) attach(ctx context.Context, repaint bool) error {
 	return nil
 }
 
-// onData turns one DATA frame into one terminal frame. It runs on the hc
+// seam finds where the history ends in a first paint. hc 0.1.23 pushes it off
+// the screen with one line feed more than that takes, the only place in a
+// paint with two in a row. The blank row this leaves would be one line too
+// many in the client's history: each growing screen would then repeat a line.
+type seam struct {
+	open bool // still looking; a short frame ends the paint
+	lf   bool // the frame before ended in a line feed
+}
+
+// trim returns p without the surplus line feed.
+func (s *seam) trim(p []byte) []byte {
+	if !s.open || len(p) == 0 {
+		return p
+	}
+	i := bytes.Index(p, []byte("\n\n"))
+	if s.lf && p[0] == '\n' {
+		i = 0
+	}
+	s.open, s.lf = i < 0 && len(p) == paintChunk, p[len(p)-1] == '\n'
+	if i < 0 {
+		return p
+	}
+	return append(p[:i:i], p[i+1:]...)
+}
+
+// onData turns one DATA frame into one terminal frame. whole: the client has
+// all of the history now, or none of it. It runs on the hc
 // connection's reader goroutine and never blocks.
-func (br *Bridge) onData(gen int, first, repaint bool, p []byte) {
+func (br *Bridge) onData(gen int, first, whole bool, prefix string, p []byte) {
 	br.mu.Lock()
 	if gen != br.gen || br.released {
 		br.mu.Unlock()
 		return
 	}
+	if whole {
+		br.partial = false
+	}
 	br.seq++
 	f := herdr.TerminalFrame{Seq: br.seq, Width: br.cols, Height: br.rows, Full: first}
 	br.modes.feed(p)
 	br.mu.Unlock()
-	if first && repaint {
-		f.Bytes = append([]byte(repaintPrefix), p...)
-	} else {
-		f.Bytes = append([]byte(nil), p...) // p is only valid during the call
-	}
+	f.Bytes = append([]byte(prefix), p...) // a copy: p is only valid during the call
 	if br.opts.OnFrame != nil {
 		br.opts.OnFrame(f)
 	}

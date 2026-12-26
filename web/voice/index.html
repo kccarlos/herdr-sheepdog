@@ -142,6 +142,7 @@ if (new URLSearchParams(location.search).get('dev') === '1') {
       </details>
     </header>
     <div id="agent-tabs" class="tabs" role="group" aria-label="Show"><button id="tab-latest" data-tab="latest">Latest</button><button id="tab-term" data-tab="term">Terminal</button><button id="tab-changes" data-tab="changes">Changes</button><button id="tab-files" data-tab="files">Files</button></div>
+    <div id="agent-unread" class="unread" hidden></div>
     <div id="agent-latest" class="scroll"></div>
     <div id="agent-files" class="scroll" hidden><input id="files-search" type="search" aria-label="Search file names" placeholder="Search file names" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"><div id="files-body"></div></div>
     <p id="agent-trouble" class="bad sm" role="status" hidden></p>
@@ -279,6 +280,22 @@ if (new URLSearchParams(location.search).get('dev') === '1') {
   <p id="plan-news" class="sr" role="status"></p>
   <div id="plan-body" class="scroll"></div>
   <div id="plan-bar"></div>
+  <input id="plan-file" type="file" hidden>
+</dialog>
+
+<dialog id="misread-dialog" class="card-dialog" aria-labelledby="misread-title">
+  <form method="dialog" class="card-head">
+    <div><h2 id="misread-title" tabindex="-1" autofocus>Report a misread screen</h2></div>
+    <button value="close">Done</button>
+  </form>
+  <div class="card-body">
+    <p>This is the screen as Sheepdog read it, and what it made of it. Sheepdog hides what looks like keys, passwords and addresses, but can miss some.</p>
+    <p><b>Read every line before you paste it: an issue is public. Names, code, paths and passwords without a label can still be in it. Sheepdog sends it nowhere.</b></p>
+    <p id="misread-news" role="status" class="mu"></p>
+    <button id="misread-again" class="pill2 quiet" hidden>Try again</button>
+    <div id="misread-acts" class="acts" hidden><button id="misread-copy" class="pill2" aria-live="polite">Copy</button><a class="pill2 quiet" href="https://github.com/kccarlos/herdr-sheepdog/issues/new/choose" target="_blank" rel="noopener noreferrer">Open a new issue</a></div>
+    <pre id="misread-text" class="misread-text" tabindex="0" aria-label="The report" hidden></pre>
+  </div>
 </dialog>
 
 <dialog id="mark-dialog" class="card-dialog" aria-labelledby="mark-title">

@@ -72,6 +72,20 @@ final class DemoWorldTests: XCTestCase {
         XCTAssertEqual(world.ask("What's going on?"), "claude-auth is done, codex-payments is done, claude-migration failed, codex-docs is still writing.")
     }
 
+    /// Asked once codex-payments finished, the status names the agent whose
+    /// question was just approved: the conversation still lists it.
+    func testTheStatusAfterPaymentsFinishedIsInTheConversation() throws {
+        var world = DemoWorld(now: t0)
+        world.advance(to: t0.addingTimeInterval(20))
+        try world.answer(pendingID: XCTUnwrap(world.pending?.id), option: 1)
+        world.advance(to: t0.addingTimeInterval(40))
+        let status = world.ask("What's going on?")
+        XCTAssertTrue(status.contains("codex-payments is done"), status)
+        let rows = ConversationTimeline.layout(ConversationTimeline.rows(history: world.history.items, live: []), showTechnical: false).rows
+        guard case let .row(.item(last))? = rows.last else { return XCTFail("a message") }
+        XCTAssertEqual(last.text, status)
+    }
+
     func testDeclineLeavesPaymentsIdle() throws {
         var world = DemoWorld(now: t0)
         world.advance(to: t0.addingTimeInterval(20))

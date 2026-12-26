@@ -168,6 +168,103 @@ func TestBridgeResyncAttachesAgain(t *testing.T) {
 	}
 }
 
+// The history comes when the window opens and when its width changed: only
+// then has the client no lines, or lines wrapped for another width. Any other
+// resync would repeat them, or, after an overflow, overflow again.
+func TestBridgeAsksForTheHistoryOnce(t *testing.T) {
+	fx := startBridge(t, herdr.BridgeControl, "paint")
+	receive(t, fx.frames)
+	const clear = "\x1b[0m\x1b[H\x1b[2J"
+	const lines = float64(300)
+	for _, step := range []struct {
+		name       string
+		cols, rows int
+		resizes    int // a new size only resizes; the same one again repaints
+		prefix     string
+		history    any
+	}{
+		{"the same size", 58, 30, 1, clear, nil},
+		{"another height", 58, 50, 2, clear, nil},
+		{"another width", 100, 20, 2, clear + "\x1b[3J", lines},
+		{"that width again", 100, 20, 1, clear, nil},
+	} {
+		for range step.resizes {
+			if err := fx.bridge.Resize(step.cols, step.rows); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if f := receive(t, fx.frames); !f.Full || string(f.Bytes) != step.prefix+"paint" {
+			t.Errorf("%s: frame = %+v", step.name, f)
+		}
+		attaches := requestParams[map[string]any](t, fx.srv, "terminal.attach")
+		if got := attaches[len(attaches)-1]["history"]; got != step.history {
+			t.Errorf("%s: asked for history %v, want %v", step.name, got, step.history)
+		}
+	}
+	if got := requestParams[map[string]any](t, fx.srv, "terminal.attach")[0]["history"]; got != lines {
+		t.Errorf("the first attach asked for history %v", got)
+	}
+
+	fx = startBridge(t, herdr.BridgeObserve, "p")
+	receive(t, fx.frames)
+	if got := requestParams[map[string]any](t, fx.srv, "terminal.attach")[0]["history"]; got != nil {
+		t.Errorf("a watching window asked for history %v", got)
+	}
+}
+
+// A repaint that cuts a history short: what the client has of it goes, or its
+// oldest lines would stand right above the screen with nothing to show the gap.
+func TestBridgeClearsAHistoryThatWasCutShort(t *testing.T) {
+	const clear = "\x1b[0m\x1b[H\x1b[2J"
+	repaint := func(fx *bridgeFixture, want, when string) {
+		t.Helper()
+		if err := fx.bridge.Resize(58, 30); err != nil {
+			t.Fatal(err)
+		}
+		f := receive(t, fx.frames)
+		if got := strings.TrimRight(string(f.Bytes), "x"); !f.Full || got != want {
+			t.Errorf("%s: a repaint begins %q, want %q", when, got, want)
+		}
+	}
+	chunk := strings.Repeat("x", 16<<10) // a full frame: more of the paint follows
+	fx := startBridge(t, herdr.BridgeControl, chunk)
+	receive(t, fx.frames)
+	repaint(fx, clear+"\x1b[3J", "in the middle of the history")
+	repaint(fx, clear, "with no history left")
+
+	fx = startBridge(t, herdr.BridgeControl, chunk)
+	receive(t, fx.frames)
+	fx.srv.Emit("t1", []byte("the rest"))
+	receive(t, fx.frames)
+	repaint(fx, clear, "after all of the history")
+}
+
+// hc's line feeds after the history, wherever its 16 KiB frames cut them: one
+// goes, and nothing the program prints later does.
+func TestBridgeJoinsTheHistoryToTheScreen(t *testing.T) {
+	const paint = "one\r\ntwo\x1b[0m\r\n\n\n\n\x1b[H\x1b[2Jthree\r\nfour"
+	at := strings.Index(paint, "\n\n")
+	for cut := at; cut <= at+5; cut++ {
+		fill := strings.Repeat("x", 16<<10-cut)
+		fx := startBridge(t, herdr.BridgeControl, fill+paint[:cut])
+		fx.srv.Emit("t1", []byte(paint[cut:]))
+		got := string(receive(t, fx.frames).Bytes) + string(receive(t, fx.frames).Bytes)
+		if want := fill + strings.Replace(paint, "\n\n\n\n", "\n\n\n", 1); got != want {
+			t.Errorf("cut at %d: %q", cut, got[len(fill):])
+		}
+		fx.srv.Emit("t1", []byte("a\n\nb"))
+		if live := string(receive(t, fx.frames).Bytes); live != "a\n\nb" {
+			t.Errorf("cut at %d: the program's own output became %q", cut, live)
+		}
+	}
+	fx := startBridge(t, herdr.BridgeControl, "a screen alone")
+	receive(t, fx.frames)
+	fx.srv.Emit("t1", []byte("a\n\nb"))
+	if live := string(receive(t, fx.frames).Bytes); live != "a\n\nb" {
+		t.Errorf("without a history: %q", live)
+	}
+}
+
 func TestBridgeReleaseDetaches(t *testing.T) {
 	fx := startBridge(t, herdr.BridgeControl, "p")
 	receive(t, fx.frames)

@@ -4,10 +4,13 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"crypto/tls"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
+	mrand "math/rand/v2"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -266,6 +269,62 @@ func TestPlanFilesAreOnlyStored(t *testing.T) {
 	}
 	if all := f.onDisk(); len(all) != n {
 		t.Errorf("%d files on disk, want %d: a ZIP was opened, or a refused file stayed", len(all), n)
+	}
+}
+
+// A 5 MB ZIP goes over a real connection and is the same file at the path the agent gets.
+func TestAPlanFileArrivesWhole(t *testing.T) {
+	f := newPlanFiles(t)
+	_, ticket := f.enrollAndSignInApp("Test Phone", DeviceIOS)
+	var data bytes.Buffer
+	zw := zip.NewWriter(&data)
+	w, err := zw.CreateHeader(&zip.FileHeader{Name: "made-up.bin", Method: zip.Store})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.CopyN(w, mrand.NewChaCha8([32]byte{1}), 5<<20); err != nil {
+		t.Fatal(err)
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	sent := sha256.Sum256(data.Bytes())
+	var body bytes.Buffer
+	mw := multipart.NewWriter(&body)
+	if fw, err := mw.CreateFormFile("file", "design.zip"); err != nil {
+		t.Fatal(err)
+	} else if _, err = fw.Write(data.Bytes()); err != nil {
+		t.Fatal(err)
+	}
+	_ = mw.Close()
+	hs := httptest.NewServer(f.srv.Handler())
+	defer hs.Close()
+	r, err := http.NewRequestWithContext(t.Context(), http.MethodPost, hs.URL+"/api/plans/"+f.plan.ID+"/files", &body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Header.Set("Content-Type", mw.FormDataContentType())
+	r.Header.Set("Authorization", "Bearer "+ticketPrefix+ticket)
+	res, err := hs.Client().Do(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = res.Body.Close() }()
+	var p planView
+	if err := json.NewDecoder(res.Body).Decode(&p); err != nil || res.StatusCode != http.StatusCreated || len(p.Added) != 1 || p.Added[0].SHA256 != hex.EncodeToString(sent[:]) {
+		t.Fatalf("%v, %d, %+v, want SHA-256 %x", err, res.StatusCode, p.Added, sent)
+	}
+	if w := f.doRemote(http.MethodPost, "/api/plans/"+f.plan.ID+"/start", plans.Choice{Fingerprint: p.Fingerprint, As: plans.AsAgent, Kind: "claude"}, ticket); w.Code != http.StatusOK {
+		t.Fatalf("start = %d %s", w.Code, w.Body)
+	}
+	_, rest, _ := strings.Cut(f.agents.got.Text, "\n- "+f.dir)
+	path, _, _ := strings.Cut(rest, "\n")
+	got, err := os.ReadFile(f.dir + path)
+	if err != nil {
+		t.Fatalf("%v, the agent got %s", err, f.agents.got.Text)
+	}
+	if sum := sha256.Sum256(got); sum != sent || len(got) != data.Len() {
+		t.Errorf("the agent reads %d bytes with SHA-256 %x, sent were %d with %x", len(got), sum, data.Len(), sent)
 	}
 }
 

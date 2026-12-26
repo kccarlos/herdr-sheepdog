@@ -94,6 +94,11 @@ func Acquire(dataDir string) (*Lock, error) {
 		}
 		return nil, err
 	}
+	// A killed daemon's address is not this one's: none until Write.
+	if err := f.Truncate(0); err != nil {
+		_ = f.Close()
+		return nil, err
+	}
 	return &Lock{f: f, path: path}, nil
 }
 

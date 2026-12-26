@@ -110,7 +110,8 @@ func removeDevice(ctx context.Context, base string, port int, which string, devi
 		return 1
 	}
 	if err := sendOnce(ctx, http.MethodDelete, base, "/api/devices/"+url.PathEscape(d.ID), nil, nil, 15*time.Second); err != nil {
-		fprintf(stderr, "sheepdog devices: %s sheepdog devices shows whether it is still paired.\n", daemonFailure(ctx, err, port))
+		why := strings.TrimSuffix(daemonFailure(ctx, err, port), ".")
+		fprintf(stderr, "sheepdog devices: %s. sheepdog devices shows whether it is still paired.\n", why)
 		return 1
 	}
 	fprintf(stdout, "%s is removed. An AI personal assistant that it connected stays: sheepdog connect lists them.\n", deviceName(d))

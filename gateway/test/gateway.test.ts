@@ -244,6 +244,7 @@ it("connects: Claude's box, a page that names computer and site, one named conne
     expect([seen.status, cookies(seen), seen.headers.get("Location")]).toEqual([200, [], null]);
     expect(seen.body).toContain("Did someone else send you this link? Close this page.");
     expect([seen.body.includes("Continue to Claude"), seen.headers.get("Cache-Control")]).toEqual([true, "no-store"]);
+    expect(seen.body).toContain("No form opens in Claude? Claude Free allows one custom connector.");
   }
   const r = await go(link);
   expect([r.headers.get("Cache-Control"), r.headers.get("Referrer-Policy")]).toEqual(["no-store", "no-referrer"]);
@@ -952,12 +953,25 @@ each("says itself what Sheepdog is and can do, and sends on only calls of the to
   const said = async (method: string, params?: Frame) => (await call(t.access_token, id, rpc(method, params))).body;
   const hello = async (protocolVersion?: string) => JSON.parse(await said("initialize", { protocolVersion })).result;
   expect((await hello("2025-06-18")).protocolVersion).toBe("2025-06-18"); // an assistant may hang up on a version it does not know
-  expect(await hello("1999-01-01")).toEqual({ protocolVersion: "2025-11-25", capabilities: { tools: {} }, serverInfo: { name: "sheepdog", version: "gateway" } });
+  expect((await hello("1999-01-01")).protocolVersion).toBe("2025-11-25");
   expect(JSON.parse(await said("tools/list")).result.tools.map((x: Frame) => x.name)).toEqual(["status", "propose_plan", "read_plan"]);
   expect(JSON.parse(await said("ping")).result).toEqual({});
   for (const name of ["another", "toString", ["status"], ""]) expect(JSON.parse(await said("tools/call", { name })).error.code).toBe(-32602);
   for (const method of ["server/discover", "prompts/list"]) expect(JSON.parse(await said(method)).error.code).toBe(-32601);
   expect(await said("tools/call", { name: "read_plan" })).toBe("from the computer");
+});
+
+each("names its icon from protocol 2025-11-25 on, at the configured host, and tells an older one nothing new", async () => {
+  const { t } = await linked();
+  const hello = async (protocolVersion: string) => (await call(t.access_token, id, rpc("initialize", { protocolVersion }))).body;
+  // Word for word: an assistant of an older version gets the answer it got before there was an icon.
+  const answer = (version: string, more = "") => `{"jsonrpc":"2.0","id":7,"result":{"protocolVersion":"${version}","capabilities":{"tools":{}},"serverInfo":{"name":"sheepdog","version":"gateway"${more}}}}`;
+  const icon = (host: string) => `,"icons":[{"src":"https://${host}/icon.png","mimeType":"image/png","sizes":["180x180"]}]`;
+  for (const version of ["2025-06-18", "2025-03-26", "2024-11-05"]) expect(await hello(version)).toBe(answer(version));
+  for (const asked of ["2025-11-25", "1999-01-01"]) expect(await hello(asked)).toBe(answer("2025-11-25", icon("gateway.test")));
+  // Never the host a request names: the object is set up with another one than it is asked at.
+  await runInDurableObject(computer(), (o) => void Object.assign(o, { env: { ...env, PUBLIC_HOST: "configured.test" } }));
+  expect(await hello("2025-11-25")).toBe(answer("2025-11-25", icon("configured.test")));
 });
 
 each("waits 10 seconds once for a computer that does not answer, then not again before its next ping or frame", async () => {

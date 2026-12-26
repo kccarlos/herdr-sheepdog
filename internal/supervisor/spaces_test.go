@@ -288,6 +288,19 @@ func TestNewSpace(t *testing.T) {
 	}
 }
 
+// Regression: a new space in the home folder, given no name, is named after the
+// account.
+func TestNewSpaceAtHomeIsNotNamedAfterTheAccount(t *testing.T) {
+	w := newSpawnWorld(t)
+	t.Setenv("HOME", w.bench)
+	if _, _, err := w.sup.NewSpace(context.Background(), "bench", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	if c := w.params("workspace.create"); len(c) != 1 || c[0]["label"] != herdr.HomeName {
+		t.Errorf("workspace.create = %v, want the label %q", c, herdr.HomeName)
+	}
+}
+
 func reasonOf(err error) string {
 	var re *ReasonError
 	if errors.As(err, &re) {

@@ -41,7 +41,8 @@ The names below are what we saw on December 22 and 23, 2026.
 ### Claude.ai and Claude Duet
 
 You add it once, on Claude's website, and Claude Duet can use it too. Claude Free
-allows one custom connector. On Team or Enterprise, an Owner must add it.
+allows one custom connector. On Team or Enterprise, an Owner must add it. If you have one already, no form opens: in Claude,
+open **Plugins**, remove it, then get a new link from Sheepdog (on the setup page: **Choose another**, Claude, **Continue**).
 
 1. On the sign-in page, press **Continue to Claude**.
 2. Claude warns about a filled-in form and an unverified connector. Both are
@@ -138,6 +139,7 @@ Say to your AI personal assistant:
 
 The plan waits in the [web app](browser.md#use-it) and in the iPhone or iPad app
 until you press **Start** or **Decline** ([limits](commands.md#hand-over-a-plan)).
+If the plan needs a picture or another file, you [add it there](commands.md#hand-over-a-plan).
 Your phone gets a [notification](phone.md#notifications) with the site and the folder's name, not the
 plan's words.
 A plan in your home folder, which is no project, gets a space of its own.

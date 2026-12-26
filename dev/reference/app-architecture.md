@@ -30,7 +30,7 @@ mostly carry the name of the type. How to run them is in
 | agent list, unread, mute | `Flock`, `Attention.swift`, `FlockView` | `FlockTests`, `AttentionTests.swift` | [ws-contract.md](ws-contract.md#attention) |
 | agent window, terminal | `AgentWindowState`, `TermSocket`, `SwiftTermSurface` | `AgentWindowTests`, `TerminalWidthTests` | [term-contract.md](term-contract.md), [0006](../design/0006-phone-terminal.md) |
 | factory pages | `Factory.swift`, `FactoryProjectView` | `FactoryTests.swift`, `FactoryAgentsUITests` | [0016](../design/0016-factory-ui.md), [0017](../design/0017-task-graph.md) |
-| assistants' plans, only when `/api/hello` lists `plans` | `Plans.swift`, `PlanSheet` | `PlansTests`, `PlanCardUITests` | [0019](../design/0019-connect-assistants.md) |
+| assistants' plans, only when `/api/hello` lists `plans` | `Plans.swift`, `PlanFiles.swift`, `PlanSheet`, `PlanFilesSection` | `PlansTests`, `PlanCardUITests` | [0019](../design/0019-connect-assistants.md) |
 | main screen, voice capsule, menus | `MainView`, `VoiceBar.swift`, `WindowMenus.swift`, `StableMenu` | `VoiceBarModelTests`, `StableMenuTests`, `RenderChurnUITests` | [Re-renders](#re-renders) |
 | Settings | `SettingsView`, `SettingsScreens.swift`, `SettingsStore` | `SettingsStoreTests`, `FactorySettingsTests` | [Settings](#settings) |
 | iPad layout and windows | `IPadRootView`, `SceneCoordinator` | `IPadUITests` | [0007](../design/0007-app-redesign.md) |
@@ -371,10 +371,12 @@ flags, box drawing and combining marks. SwiftTerm 1.99.0 agrees on all of them.
   sent, not skipped.
 - **Open once, at the right size.** The channel opens on the first grid after
   layout, so the pane is resized once. The font changes when a pinch ends.
-- **herdr owns scrollback and the mouse,** so SwiftTerm's taps, scrolling and
-  mouse reports are off. herdr never reports its scroll position, so the window
-  counts its own scrolls, and "Latest" scrolls back by that count
-  ([Wheel notches](term-contract.md#wheel-notches)).
+- **The window decides where a drag goes,** so SwiftTerm's taps, scrolling and
+  mouse reports are off. herdr-tui owns the scrollback and never reports its
+  position, so the window counts its own scrolls, and "Latest" scrolls back by
+  that count ([Wheel notches](term-contract.md#wheel-notches)). On herdr-core
+  the surface keeps the output and scrolls itself, unless the program takes the
+  mouse (`SwiftTermSurface.scrollsItself`).
 - **The background closes every channel,** so the computer gets its own layout
   back.
 - **An old daemon and an old herdr look the same here,** so the snapshot notice

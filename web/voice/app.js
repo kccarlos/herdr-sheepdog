@@ -20,6 +20,7 @@ import { createSettings } from './settings.js';
 import { createFiles } from './files.js';
 import { createSpaces } from './spaces.js';
 import { createNotify } from './notify.js';
+import { createMisread } from './misread.js';
 import { createPlans } from './plans.js';
 import { createAskFlow } from '../factory/asks.js';
 import { applyUpdateBanner } from '/static/update-banner.js';
@@ -1151,7 +1152,7 @@ const { show: showAuthGate, choose } = createGate({ $, daemonId: () => state.dae
 function lockOutToAuthGate(gate) {
   disconnect();
   // Nothing of the agents stays in sight.
-  for (const id of ['card-dialog', 'mark-dialog', 'plan-dialog', 'factory-ask', 'space-ask', 'shortcuts-dialog']) $(id).close?.();
+  for (const id of ['card-dialog', 'mark-dialog', 'misread-dialog', 'plan-dialog', 'factory-ask', 'space-ask', 'shortcuts-dialog']) $(id).close?.();
   document.title = pageTitle(0, DEV ? undefined : 'Sheepdog');
   clearTimeout(state.eventsRetryTimer);
   state.eventsRetryTimer = 0;
@@ -1182,7 +1183,7 @@ function reSignIn() {
 }
 
 // fetchSoon gives up on a computer that does not answer.
-const fetchSoon = (url, init = {}, ms = ANSWER_MS) => fetch(url, { ...init, signal: AbortSignal.timeout?.(ms) });
+const fetchSoon = (url, init = {}, ms = ANSWER_MS) => fetch(url, { ...init, signal: init.signal || AbortSignal.timeout?.(ms) });
 
 async function authedFetch(url, init, ms) {
   const res = await fetchSoon(url, init, ms);
@@ -1260,7 +1261,7 @@ const approvals = createApprovals({
   },
 });
 
-const asked = () => ['card-dialog', 'mark-dialog', 'agent-ask', 'plan-dialog', 'factory-ask', 'space-ask'].some((id) => $(id)?.open);
+const asked = () => ['card-dialog', 'mark-dialog', 'misread-dialog', 'agent-ask', 'plan-dialog', 'factory-ask', 'space-ask'].some((id) => $(id)?.open);
 const buildReloader = createBuildReloader({
   getIdleState: () => ({
     userDisconnected: state.userDisconnected,
@@ -1437,7 +1438,8 @@ function startApp() {
   const settings = createSettings({ state, authedFetch, tell, refresh: () => refreshAppState(), held: () => ui?.held(), notify });
   const spaces = createSpaces({ state, read, act, go: (to) => ui.go(to, { focus: true }), note, fail: showError, tell, refresh: () => refreshAppState(), changed });
   const files = createFiles({ state, authedFetch, tell, changed });
-  ui = createUI({ state, approvals, openCard, say, loadOlder, retry: retryTyped, plans: () => plans, read, act, note, showError, factory, settings, files, spaces });
+  const misread = createMisread({ $, read });
+  ui = createUI({ state, approvals, openCard, misread: (pane) => { letGo(); misread.open(pane); }, say, loadOlder, retry: retryTyped, plans: () => plans, read, act, note, showError, factory, settings, files, spaces });
   plans = createPlans({
     $, fetch: authedFetch, local: onThisComputer(location.href), state, changed, tell: ui.tell, tooSoon: ui.tooSoon, showError, closed: () => buildReloader.check(),
     signIn: renewed, pair: (code) => createAskFlow(authDeps()).pairWithCode(code),

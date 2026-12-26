@@ -28,6 +28,13 @@ final class AgentScreenClientTests: XCTestCase {
         XCTAssertEqual(StubProtocol.seen.first?.url?.query, "lines=50&ansi=1&hash=abc")
     }
 
+    func testTheReportOfAMisreadScreen() async throws {
+        StubProtocol.handler = { _ in (200, Data(#"{"text":"- Sheepdog: 1.2.3\n"}"#.utf8)) }
+        let text = try await StubProtocol.client().misread(paneID: "a/b")
+        XCTAssertEqual(text, "- Sheepdog: 1.2.3\n")
+        XCTAssertEqual(StubProtocol.seen.first?.url?.absoluteString, "http://127.0.0.1:7799/api/agents/a%2Fb/misread")
+    }
+
     func testPaneIDsArePathEscaped() throws {
         let client = StubProtocol.client()
         let colon = try client.request(encodedPath: DaemonClient.agentPath(paneID: "fake:1", suffix: "screen"))

@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -174,5 +176,55 @@ func TestCloneEndsWithTheDaemon(t *testing.T) {
 	d.Repo = "a/x"
 	if _, err := f.srv.runPlan(plans.Plan{Draft: d}, plans.Choice{As: plans.AsAgent, Kind: "claude"}); !errors.Is(err, repos.err) {
 		t.Fatal(err)
+	}
+}
+
+// A plan with a repository and a file: Start needs the card that showed both, looks for the
+// file before it clones, and the agent is told of both.
+func TestPlanWithARepositoryAndAFile(t *testing.T) {
+	f, repos := newPlanFiles(t), &fakeRepos{}
+	f.srv.deps.Repos = repos
+	_, phone := f.enrollAndSignInApp("Test Phone", DeviceIOS)
+	d := planDraft("/code/hello", "two")
+	d.Repo, d.Files = "octocat/hello", []plans.Listed{{Name: "logo.png"}}
+	var err error
+	if f.plan, err = f.srv.deps.Plans.Propose(d); err != nil {
+		t.Fatal(err)
+	}
+	var p planView
+	if w := f.send("?for=1", "sent.txt", []byte("one"), phone, true); w.Code != 201 || json.Unmarshal(w.Body.Bytes(), &p) != nil || p.Repo != d.Repo || len(p.Files) != 1 || len(p.Added) != 1 {
+		t.Fatalf("the card = %d %s", w.Code, w.Body)
+	}
+	start := func(print, repo, want string) {
+		t.Helper()
+		w := f.doRemote(http.MethodPost, "/api/plans/"+f.plan.ID+"/start", plans.Choice{Fingerprint: print, As: plans.AsAgent, Kind: "claude", Repo: repo}, phone)
+		if w.Code != 409 || !strings.Contains(w.Body.String(), want) || repos.gets != 0 || f.agents.got.Text != "" {
+			t.Fatalf("start = %d %s, %d clones, want %s", w.Code, w.Body, repos.gets, want)
+		}
+	}
+	other := d
+	other.Repo = "octocat/other"
+	q, err := f.srv.deps.Plans.Propose(other)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q.Added = p.Added
+	start(f.plan.Fingerprint(), d.Repo, "plan_changed") // the card before the file
+	start(q.Fingerprint(), d.Repo, "plan_changed")      // the same card with another repository
+	start(p.Fingerprint, "", plans.RefuseRepoShown)     // an app that knows files and no repository
+	path := filepath.Join(f.dir, "plan-files", f.plan.ID, "1-sent.txt")
+	if err := os.Rename(path, path+".away"); err != nil {
+		t.Fatal(err)
+	}
+	start(p.Fingerprint, d.Repo, plans.RefuseFileChanged)
+	if err := os.WriteFile(path, []byte("one"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if w := f.doRemote(http.MethodPost, "/api/plans/"+f.plan.ID+"/start", plans.Choice{Fingerprint: p.Fingerprint, As: plans.AsAgent, Kind: "claude", Repo: d.Repo}, phone); w.Code != 200 || repos.gets != 1 {
+		t.Fatalf("start = %d %s, %d clones", w.Code, w.Body, repos.gets)
+	}
+	words, sheepdogs, _ := strings.Cut(f.agents.got.Text, "From Sheepdog:")
+	if !strings.Contains(words, "> GitHub repository: octocat/hello\n") || !strings.Contains(words, "> - File 1: logo.png\n") || !strings.Contains(sheepdogs, "- "+path+"\n") || strings.Contains(sheepdogs, "octocat") || f.agents.got.Dir != d.Folder {
+		t.Errorf("the agent in %s got %s", f.agents.got.Dir, f.agents.got.Text)
 	}
 }

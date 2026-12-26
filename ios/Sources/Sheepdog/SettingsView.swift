@@ -201,6 +201,10 @@ struct SettingsView: View {
                 model.voice.refreshMicrophoneMode()
             }
         }
+        // Anything a plan's notification must not take away (`SessionViewModel.openPlan`).
+        .onChange(of: !path.isEmpty || screenOpen != nil || addingComputer != nil || pendingHerdr != nil, initial: true) { _, busy in
+            model.settingsInUse = busy
+        }
         .environment(\.settingsPath, $path)
         .environment(\.settingsScreenStarted) { routed = false }
         // Only open Settings takes a Mac account: one offered after it closed

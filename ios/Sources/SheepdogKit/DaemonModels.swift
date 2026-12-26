@@ -108,18 +108,21 @@ public struct Agent: Codable, Equatable, Identifiable, Sendable {
         /// absent when the agent left the question some other way.
         public var answer: String?
         public var via: String?
+        /// The agent waits at a screen Sheepdog could not read.
+        public var unread: Bool?
 
         enum CodingKeys: String, CodingKey {
-            case question, answered, answer, via
+            case question, answered, answer, via, unread
             case seenAt = "seen_at"
         }
 
-        public init(question: String? = nil, seenAt: Date? = nil, answered: Bool? = nil, answer: String? = nil, via: String? = nil) {
+        public init(question: String? = nil, seenAt: Date? = nil, answered: Bool? = nil, answer: String? = nil, via: String? = nil, unread: Bool? = nil) {
             self.question = question
             self.seenAt = seenAt
             self.answered = answered
             self.answer = answer
             self.via = via
+            self.unread = unread
         }
     }
 

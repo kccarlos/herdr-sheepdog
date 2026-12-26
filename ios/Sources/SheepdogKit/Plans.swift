@@ -22,14 +22,19 @@ public struct AssistantPlan: Decodable, Equatable, Identifiable, Sendable {
     public let repo: String?
     public let state: State
     public let createdAt: Date?
-    /// Only a single plan's read has the words and their fingerprint; the list does not.
-    public let text, fingerprint: String?
+    /// Only a single plan's read has the words, the files and their fingerprint; the list does not.
+    public let text: String?
+    public private(set) var fingerprint: String?
     public let doneWhen: [String]?
+    /// The assistant's list: its words, like the text.
+    public let files: [ListedFile]?
+    /// What is really there, in Sheepdog's words.
+    public private(set) var added: [AddedFile]?
     /// What Start made: a factory project or an agent's pane.
     public let project, paneID: String?
 
     enum CodingKeys: String, CodingKey {
-        case id, source, folder, repo, title, state, text, fingerprint, project, connection
+        case id, source, folder, repo, title, state, text, fingerprint, project, connection, files, added
         case folderName = "folder_name", createdAt = "created_at", doneWhen = "done_when", paneID = "pane_id"
     }
 
@@ -40,8 +45,17 @@ public struct AssistantPlan: Decodable, Equatable, Identifiable, Sendable {
     public var wordsHeading: String { connection == "local" ? "Written by \(source)" : "The plan, in \(source)'s words" }
     /// Where a piece of the plan is among all of them: title, paragraphs, "Done when" and its lines.
     public func place(_ part: Int) -> String {
-        let done = doneWhen?.count ?? 0
-        return "part \(part) of \(1 + paragraphs.count + (done == 0 ? 0 : done + 1)) of the plan"
+        let done = doneWhen?.count ?? 0, listed = files?.count ?? 0
+        return "part \(part) of \(1 + paragraphs.count + (done == 0 ? 0 : done + 1) + (listed == 0 ? 0 : listed + 1)) of the plan"
+    }
+    /// Whether all but the files that were added is the same.
+    func isSame(as other: AssistantPlan) -> Bool {
+        func bare(_ plan: AssistantPlan) -> AssistantPlan {
+            var plan = plan
+            (plan.added, plan.fingerprint) = (nil, nil)
+            return plan
+        }
+        return bare(self) == bare(other)
     }
     /// What Start does first, in Sheepdog's words: shown outside the frame of the assistant's.
     public var cloneNote: String? {
@@ -87,15 +101,23 @@ public struct PlanStart: Codable, Equatable, Sendable {
 
 /// The open plan card: the words on screen, what the person picked, and what the daemon said.
 public struct PlanCard: Equatable, Sendable {
-    public static let changedText = "The plan changed. Read it again before you press Start."
+    public static let changedText = "The plan or its files changed. Read it again before you press Start."
 
     public private(set) var plan: AssistantPlan
     public var runner: PlanRunner?
     public private(set) var changed = false
+    /// How often a read brought something new that needs another look.
+    public private(set) var changes = 0
     public private(set) var message: String?
     public private(set) var checks: [FactoryStartCheck] = []
     private var again = false
     private var unanswered = false
+    /// Files picked here that are not on the computer (PlanFiles.swift).
+    public internal(set) var uploads: [PlanUpload] = []
+    /// What was picked and is not read yet.
+    public internal(set) var reading: PlanReading?
+    /// Why a file was not removed.
+    public var fileProblem: String?
 
     public init(_ plan: AssistantPlan) { self.plan = plan }
 
@@ -104,25 +126,28 @@ public struct PlanCard: Equatable, Sendable {
 
     /// What Start sends: the fingerprint of the words on screen. Nil keeps Start off.
     public var start: PlanStart? {
-        guard plan.isOpen, plan.text?.nonEmpty != nil, let fingerprint = plan.fingerprint?.nonEmpty, let runner else { return nil }
+        guard plan.isOpen, !isAdding, plan.text?.nonEmpty != nil, let fingerprint = plan.fingerprint?.nonEmpty, let runner else { return nil }
         var kind: String?
         if case let .agent(name) = runner { kind = name }
         return PlanStart(fingerprint: fingerprint, runAs: kind == nil ? "factory" : "agent", kind: kind, again: again ? true : nil, repo: plan.repo)
     }
 
     public var startHint: String {
-        runner == nil ? "Pick how to run it, below the plan. Then Start turns on."
+        isAdding ? "Adding files. Start turns on when that is done."
+            : runner == nil ? "Pick how to run it, below the plan. Then Start turns on."
             : "Starting runs agents on your model accounts. They use your quota."
     }
 
     public mutating func pressed() { changed = false; message = nil; checks = [] }
-    /// Puts a fresh read on screen. Other words need a new look and a new pick.
-    public mutating func show(_ fresh: AssistantPlan) {
+    /// Puts a fresh read on screen. Other words or files need a new look and a new pick, but not the
+    /// person's own: what was picked here, or `removed`, the number of the file taken out here.
+    public mutating func show(_ fresh: AssistantPlan, removed: Int? = nil) {
+        let own = onlyOwnFiles(fresh, removed: removed)
         defer { plan = fresh; unanswered = false }
-        if fresh.fingerprint != plan.fingerprint {
-            changed = true
+        if fresh.fingerprint != plan.fingerprint, !own {
+            changed = true; changes += 1
             runner = nil; again = false; message = nil; checks = []
-        } else if !fresh.isOpen {
+        } else if !fresh.isOpen || own {
             message = nil; checks = []
         } else if unanswered {
             message = fresh.state == .waiting ? "Not started. Press Start again." : nil
@@ -174,5 +199,5 @@ extension DaemonClient {
         return try await factoryReply(AssistantPlan.self, request: req, what: "the declined plan", structuredRefusal: true)
     }
 
-    private func planPath(_ id: String) -> String { "/api/plans/\(factoryPathSegment(id))" }
+    func planPath(_ id: String) -> String { "/api/plans/\(factoryPathSegment(id))" }
 }

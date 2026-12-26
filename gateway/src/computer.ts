@@ -309,7 +309,7 @@ export class Computer extends DurableObject<Env> {
     if (requests >= 120 || (tool && calls >= 30)) return say(m, "Too many questions in a short time. Wait a minute and ask again.");
     this.store.put("minute:" + who.connection, [requests + 1, calls + (tool ? 1 : 0)], minute.exp);
     // Ours, so that every assistant gets the same words, whatever answers at the other end.
-    if (m.method === "initialize") return result(m, { protocolVersion: VERSIONS.find((v) => v === m.params?.protocolVersion) ?? VERSIONS[0], capabilities: { tools: {} }, serverInfo: { name: "sheepdog", version: "gateway" } });
+    if (m.method === "initialize") return result(m, this.hello(m.params?.protocolVersion));
     if (m.method === "tools/list") return result(m, { tools: TOOLS });
     if (m.method === "ping") return result(m, {});
     if (!tool) return fail(m, m.method === "tools/call" ? -32602 : -32601, "Sheepdog does not have this.");
@@ -324,6 +324,14 @@ export class Computer extends DurableObject<Env> {
 
     if (sent) return say(m, "Your computer did not answer." + (plan ? " The plan may have arrived: look in Sheepdog before you send it again." : ""));
     return say(m, `${who.computer} is not reachable. It may be asleep. Wake it and ask again. If it is awake, open Sheepdog or run \`sheepdog start\`.`);
+  }
+
+  /** What initialize answers. The icon's address is the configured host's, never one the request names. */
+  private hello(asked: unknown) {
+    const protocolVersion = VERSIONS.find((v) => v === asked) ?? VERSIONS[0];
+    // serverInfo has icons from 2025-11-25 on; an older version's answer stays as it was.
+    const icons = protocolVersion >= "2025-11-25" ? [{ src: `https://${this.env.PUBLIC_HOST}/icon.png`, mimeType: "image/png", sizes: ["180x180"] }] : undefined;
+    return { protocolVersion, capabilities: { tools: {} }, serverInfo: { name: "sheepdog", version: "gateway", icons } };
   }
 
   /** The grant a code or token names, if it exists, for the client that asks. The library checks the secret in it. */

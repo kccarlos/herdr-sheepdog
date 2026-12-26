@@ -17,6 +17,8 @@ enum Presentation: Identifiable, Equatable {
     case newFactoryProject
     /// A plan an assistant proposed.
     case plan(String, computerID: String)
+    /// The report of a pane's screen that Sheepdog read wrong.
+    case misread(String, computerID: String)
     case spaces
     /// The capsule menu's connection row.
     case connection
@@ -37,6 +39,7 @@ enum Presentation: Identifiable, Equatable {
         case .newShell: "newShell"
         case .newFactoryProject: "newFactoryProject"
         case let .plan(id, computerID): "plan.\(computerID).\(id)"
+        case let .misread(pane, computerID): "misread.\(computerID).\(pane)"
         case .spaces: "spaces"
         case .connection: "connection"
         case let .primer(primer): "primer.\(primer.rawValue)"
@@ -104,6 +107,10 @@ final class PresentationCoordinator {
     func dismiss(_ item: Presentation) { apply { $0.dismiss(item.id) } }
 
     func dismissAll() { apply { $0.dismiss() } }
+
+    /// Takes out what waits for its turn and matches; true when something did.
+    @discardableResult
+    func dropWaiting(_ gone: (Presentation) -> Bool) -> Bool { queue.dropPending(gone) }
 
     /// Closes what is up, then runs `followup`.
     func dismiss(then followup: PresentationFollowup) { apply { $0.dismiss(then: followup) } }

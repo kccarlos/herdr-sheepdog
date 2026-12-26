@@ -16,7 +16,7 @@ let pages = 0;
 const anything = () => new Proxy(() => {}, { get: (_, k) => k === "getExtension" ? () => null : k === Symbol.toPrimitive ? () => 1 : anything(), apply: () => anything(), set: () => true });
 
 /** The front page at one window size, with the script running. */
-async function page({ width, height = 700 }) {
+async function page({ width, height = 700, buttons = 360, margin = 16, touch = width <= 640 }) {
   const narrow = width <= 640, dom = { scroll: 0, ms: 1000, frames: [], sight: [], size: [], drawn: 0 };
   class El {
     constructor(name, box = [0, 0, 0, 0]) {
@@ -48,12 +48,17 @@ async function page({ width, height = 700 }) {
     finish() { this.paused = this.ended = true; this.fire("pause"); this.fire("ended"); }
   }
   const W = width - 16, H = 740, box = (l, t, w, h) => [8 + l, 97 + t, w, h];
-  const hero = new El("hero", box(0, 0, W, H)), pz = new El("button"), still = new El("img"), trip = new El("trip", box(16, 26, W - 32, H - 52));
+  const hero = new El("hero", box(0, 0, W, H)), pz = new El("button"), still = new El("img"), trip = new El("trip", box(margin, 26, W - 2 * margin, H - 52));
   const bubble = new El("bubble", narrow ? box(16, 430, W - 32, 90) : box(W * .45, 200, W * .2, 90));
   pz.hidden = true; Object.assign(pz.attrs, { "data-pause": "Pause", "data-play": "Play" }); pz.kids.use = [new El("use")];
   still.attrs["data-clip"] = "clip.mp4"; still.currentSrc = ""; bubble.attrs["data-at"] = "1.2";
   trip.kids["[data-at]"] = [bubble];
-  hero.kids = { ".h3g": [trip], ".acts": [new El("acts", box(16, 360, 300, 44))], ".trip": [new El("talk", bubble.box)], ".dev": [new El("dev", narrow ? undefined : box(W * .7, 60, 262, 560))], "[data-at]": [bubble] };
+  // The first column: a paragraph and the two buttons. Both boxes are as wide as the column; what is in them is not.
+  const column = narrow ? W - 32 : W * .45 - 44, words = new El("lead", box(16, buttons - 130, column, 116)), acts = new El("acts", box(16, buttons, column, 44));
+  words.lines = box(16, buttons - 130, 350, 116);
+  acts.children = [box(16, buttons, 124, 44), box(150, buttons, 176, 44)].map(at => new El("button", at));
+  acts.parentElement = { children: [words, acts] };
+  hero.kids = { ".h3g": [trip], ".acts": [acts], ".trip": [new El("talk", bubble.box)], ".dev": [new El("dev", narrow ? undefined : box(W * .7, 60, 262, 560))], "[data-at]": [bubble] };
   // herd.js imports as a module whatever the Node version, and anew for each page.
   const herd = join(home, "herd" + pages++ + ".mjs");
   writeFileSync(herd, read("herd.js"));
@@ -63,13 +68,14 @@ async function page({ width, height = 700 }) {
   const root = new El("window"), watcher = list => class { constructor(f) { this.f = f; } observe(el) { list.push([el, this.f]); } disconnect() { this.f = () => {}; } };
   const document = Object.assign(new El("document"), {
     title: "", baseURI: "http://site/", readyState: "complete", activeElement: null, createElement: k => k === "video" ? new Video(k) : new El(k),
+    createRange: () => { const range = new El("range"); range.selectNodeContents = el => { range.box = el.lines; }; return range; },
     kids: { ".pz": [pz], "[data-trip]": [trip], "[data-clip]": [still], "[data-herd]": [hero] },
   });
   dom.media = {};
   const world = {
     navigator: {},
     document, location: { href: "http://site/" }, innerHeight: height, devicePixelRatio: 1,
-    matchMedia: q => dom.media[q] ??= Object.assign(new El(q), { matches: q === "(min-width:641px)" ? !narrow : q === "(hover:hover)" && !narrow }),
+    matchMedia: q => dom.media[q] ??= Object.assign(new El(q), { matches: q === "(min-width:641px)" ? !narrow : q === "(hover:hover)" && !touch }),
     IntersectionObserver: watcher(dom.sight), ResizeObserver: watcher(dom.size),
     getComputedStyle: () => ({ getPropertyValue: () => "#fff" }),
     requestAnimationFrame: f => dom.frames.push(f), cancelAnimationFrame: () => { dom.frames.length = 0; },
@@ -106,7 +112,24 @@ async function page({ width, height = 700 }) {
       return ran;
     },
     scrollTo(y) { dom.scroll = y; root.fire("scroll"); },
-    resize(w) { hero.box[2] = w; for (const [el, f] of dom.size) if (el === hero) f(); },
+    /** The mouse goes somewhere in the first screen and stays about there. Gives back the dog's place on each frame, in pixels from the left. */
+    lead(x, seconds) {
+      const seen = [];
+      this.pass(seconds, () => {
+        const at = started.state();
+        hero.fire("pointermove", { pointerType: "mouse", isPrimary: true, clientX: 8 + x + seen.length % 2, clientY: hero.getBoundingClientRect().top + at.floor - 20 });
+        seen.push(at.left + at.x * at.z);
+        return false;
+      });
+      return seen;
+    },
+    /** As in a browser: only a new width gives the first screen another box; the window tells of both. */
+    resize(w, h = globalThis.innerHeight) {
+      const other = hero.box[2] !== w;
+      hero.box[2] = w; globalThis.innerHeight = h;
+      root.fire("resize");
+      if (other) for (const [el, f] of dom.size) if (el === hero) f();
+    },
   }));
 }
 const label = p => p.pz.hidden ? "hidden" : p.pz.getAttribute("aria-label");
@@ -243,4 +266,121 @@ test("asleep behind the edge of a low window, it still opens when you scroll", a
   p.scrollTo(300);
   p.pass(20, () => p.herd.state().done);
   assert.ok(p.herd.state().done);
+});
+
+// The window in which the dog stopped at the end of the column, though the buttons are only half as wide.
+const DESK = { width: 1248, height: 748, buttons: 480 };
+
+test("beside the talk, the dog runs below the buttons to the left end", async () => {
+  const p = await opened(DESK), way = p.lead(20, 4), { floor, z, left, buttons } = p.herd.state();
+  assert.ok(way.at(-1) < 90, "it stopped at " + way.at(-1));
+  assert.ok(left < 16);
+  for (const b of buttons) assert.ok(floor - z * .95 > b.b - z * .31, "more than its ears are behind a button");
+});
+
+test("where there is no room below the buttons, it stops beside the words, and a scroll makes room", async () => {
+  const p = await opened({ ...DESK, height: 590 }), { floor, z, buttons } = p.herd.state();
+  assert.ok(floor - z * .95 < buttons[0].b - z * .3);
+  const way = p.lead(20, 4), stop = way.at(-1);
+  assert.ok(Math.min(...way) - z * .42 > 366, "it stands on the words");
+  assert.ok(stop < 500, "it stopped at " + stop);
+  p.scrollTo(140);
+  p.pass(.25);
+  const at = p.herd.state();
+  assert.ok(at.floor > floor + 100);
+  assert.ok(Math.abs(at.left + at.x * at.z - stop) < 5, "it was moved aside by the scroll");
+  p.pass(1);
+  assert.ok(p.lead(20, 4).at(-1) < 90);
+});
+
+test("the dog and its flock stay where they are on the page when the window gets lower", async () => {
+  const p = await opened(DESK), place = s => [s.x, ...s.flock].map(x => s.left + x * s.z);
+  p.pass(9);
+  const before = place(p.herd.state());
+  for (const height of [590, 748, 590]) { // out of sight no frame runs in between
+    p.resize(1232, height);
+    place(p.herd.state()).forEach((x, i) => assert.ok(Math.abs(x - before[i]) < 8, "one moved by " + (x - before[i])));
+  }
+});
+
+test("the dog reaches the left end at every window height that has room for it", async () => {
+  for (const buttons of [480, 480.37]) {
+    const p = await opened({ ...DESK, buttons });
+    let free = 0;
+    for (let height = 560; height < 800; height++) {
+      p.resize(1232, height);
+      const { floor, left, z, buttons: [b] } = p.herd.state(), room = (floor - b.b) / .65;
+      assert.equal(floor, Math.min(732, height - 102), "it did not see the new height");
+      if (room > 84.2) { free++; assert.ok(left < 16, height + " px: it stops at " + left); } else assert.ok(left > 366 && z >= 84);
+    }
+    assert.ok(free > 100);
+  }
+});
+
+test("the flock is never moved in one jump when a scroll takes its place away", async () => {
+  const p = await opened({ ...DESK, height: 590 }), place = () => { const s = p.herd.state(); return s.flock.map(x => s.left + x * s.z); };
+  p.scrollTo(140);
+  p.pass(1);
+  p.lead(1210, 5);
+  for (let x = 1100; x > 20; x -= 60) p.lead(x, .5);
+  assert.ok(Math.min(...place()) < 300, "the flock was not driven left");
+  p.scrollTo(0);
+  let before = place();
+  p.pass(2, () => { const now = place(); now.forEach((x, i) => assert.ok(Math.abs(x - before[i]) < 60, "one jumped by " + (x - before[i]))); before = now; return false; });
+  assert.ok(Math.min(...before) > 366, "it stands on the words");
+});
+
+test("on a wide screen the opening plays beside the phone, and then the whole width is free", async () => {
+  const p = await opened({ ...DESK, width: 1936, height: 900, margin: 280 }), place = () => { const s = p.herd.state(); return s.flock.map(x => s.left + x * s.z); };
+  const { stage, z } = p.herd.state();
+  assert.ok(stage < 1720);
+  assert.ok(Math.max(...place()) <= stage - z * .6);
+  assert.ok(p.lead(20, 5).at(-1) < 90);
+  assert.ok(p.lead(1900, 6).at(-1) > 1830);
+  p.lead(20, 6);
+  for (let x = 1100; x < 1750; x += 50) p.lead(x, .4);
+  assert.ok(Math.max(...place()) > stage, "an agent cannot leave the stage");
+});
+
+for (const size of [{ width: 390 }, { ...DESK, height: 660, touch: true }]) test("under a finger, a browser bar that comes or goes does not disturb the dog, " + size.width + " px", async () => {
+  const p = await opened(size);
+  p.pass(9);
+  const before = p.herd.state(), drawn = p.drawn;
+  p.resize(size.width - 16, globalThis.innerHeight + 56);
+  assert.deepEqual(p.herd.state(), before);
+  assert.equal(p.drawn, drawn);
+});
+
+test("a window that gets lower makes the dog hop out from under the buttons, not vanish there", async () => {
+  const p = await opened(DESK), place = () => { const s = p.herd.state(); return s.left + s.x * s.z; };
+  p.lead(20, 4);
+  let before = place();
+  p.resize(1232, 590);
+  p.pass(2, () => { const now = place(); assert.ok(Math.abs(now - before) < 60, "it jumped by " + (now - before)); before = now; return false; });
+  assert.ok(before > 366);
+});
+
+test("a window that shrinks in the opening still ends it beside the phone, with everyone in sight", async () => {
+  for (const at of [1, 2, 3, 4, 4.3, 4.5, 4.6]) {
+    const p = await (await page({ ...DESK, width: 3440, height: 900, margin: 1000 })).ready();
+    p.pass(at);
+    p.resize(1700);
+    p.pass(20, () => p.herd.state().done);
+    p.pass(4);
+    const { left, right, stage, x, z, done, flock } = p.herd.state();
+    assert.ok(done);
+    for (const o of [x, ...flock]) assert.ok(left + o * z > left && left + o * z < right, at + " s: out of sight");
+    assert.ok(Math.max(...flock) * z + left < stage + z * .2);
+  }
+});
+
+test("paused, nobody is left behind the buttons when the window gets lower", async () => {
+  const p = await opened(DESK), place = () => { const s = p.herd.state(); return s.flock.map(x => s.left + x * s.z); };
+  p.lead(1210, 5);
+  for (let x = 1100; x > 20; x -= 60) p.lead(x, .5);
+  assert.ok(Math.min(...place()) < 300, "the flock was not driven left");
+  p.pz.click();
+  p.pass(.1);
+  p.resize(1232, 590);
+  assert.ok(Math.min(...place()) > 366);
 });

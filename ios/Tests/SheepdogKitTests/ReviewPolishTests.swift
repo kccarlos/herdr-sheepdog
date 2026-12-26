@@ -47,6 +47,17 @@ final class ReviewPolishTests: XCTestCase {
         XCTAssertEqual(QuestionFocus.pointerRowIDs(rows: rows, pending: notAPrompt), [])
     }
 
+    /// The question came between the user's words and the voice's answer.
+    func testAnAnswerThatTheQuestionOvertookIsNoPointer() {
+        let rows: [TimelineRow] = [
+            item(1, .shepherd, "what's going on?"),
+            item(3, .approval, "Would you like to run git push?", agent: "auth", pendingID: "ap-1"),
+            item(4, .push, "auth wants to push to main. Yes or no?", agent: "auth"),
+            item(5, .dog, "billing is done, auth is working."),
+        ]
+        XCTAssertEqual(QuestionFocus.pointerRowIDs(rows: rows, pending: pending), ["item.3", "item.4"])
+    }
+
     func testBeforeHistorySyncsLiveBubblesAfterTheUserFold() {
         let rows: [TimelineRow] = [
             .live(.init(id: 1, speaker: .shepherd, text: "anything new?", isFinal: true, at: at(1))),
