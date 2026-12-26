@@ -178,10 +178,18 @@ extension ConversationTimeline {
 
     // MARK: - Settled questions
 
+    /// The last words before the question at `index` are the user's, within
+    /// the window: what the voice says next answers them.
+    static func userSpokeLast(before index: Int, in rows: [TimelineRow]) -> Bool {
+        guard let last = rows[..<index].last(where: { isUserSpeech($0) || isVoiceSpeech($0) }) else { return false }
+        return isUserSpeech(last) && rows[index].date.timeIntervalSince(last.date) <= questionWindow
+    }
+
     /// A settled question is one line; the push that announced it, and the
     /// voice's restatement, fold into it (as `QuestionFocus` does while it
-    /// is open). The restatement folds only when the user did not reply to
-    /// it: a voice line you answered is dialogue.
+    /// is open). The restatement folds only when it is not part of a
+    /// conversation: a voice line you answered, or the first one after your
+    /// own words, is dialogue, also when the question came between the two.
     private static func foldSettledQuestions(_ rows: [TimelineRow], into context: inout TimelineContext) {
         for (index, row) in rows.enumerated() {
             guard case let .item(question) = row, question.kind == .approval, question.approvalOutcome != nil else { continue }
@@ -194,7 +202,7 @@ extension ConversationTimeline {
             var start = index
             while start > 0, index - start < 2, question.ts.timeIntervalSince(rows[start - 1].date) <= questionWindow { start -= 1 }
 
-            var sawVoice = false
+            var talked = userSpokeLast(before: index, in: rows)
             for at in start ..< rows.count where at != index {
                 let other = rows[at]
                 if at > index, other.date > end { break }
@@ -202,9 +210,11 @@ extension ConversationTimeline {
                 guard !context.absorbed.contains(other.id) else { continue }
                 if announces(other, summary: summary, agent: agent) {
                     folded.append(other)
-                } else if at > index, !sawVoice, isVoiceSpeech(other) {
+                } else if at > index, isUserSpeech(other) {
+                    talked = true
+                } else if at > index, !talked, isVoiceSpeech(other) {
                     // Only the first thing the voice said afterwards.
-                    sawVoice = true
+                    talked = true
                     let text = speech(other).trimmed.lowercased()
                     let mentions = text == summary || (!agent.isEmpty && text.contains(agent))
                     let replied = rows[(at + 1)...].prefix { $0.date <= end }.contains(where: isUserSpeech)

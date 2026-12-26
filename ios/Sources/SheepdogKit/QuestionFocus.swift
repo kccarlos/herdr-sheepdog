@@ -44,7 +44,9 @@ public enum QuestionFocus {
         }
         guard start < rows.count else { return ids }
 
-        var foldedDog = false
+        // Words of the user just before the question: the voice's next line
+        // answers those.
+        var foldedDog = approvalIndex.map { ConversationTimeline.userSpokeLast(before: $0, in: rows) } ?? false
         for index in start ..< rows.count {
             let row = rows[index]
             switch row {
