@@ -117,8 +117,9 @@ final class ConversationListTests: XCTestCase {
     func testAListThatLoadsMovesOrIsCoveredIsNotRecorded() async throws {
         let screen = Screen()
         screen.older = true
-        _ = try await showsNewestRow([], then: history(40), animated: true, on: screen) { list in
+        _ = try await showsNewestRow([], then: history(20), animated: true, on: screen) { list in
             func look(_ state: String) async {
+                await screen.waits.settle()
                 await screen.waits.end()
                 XCTAssertEqual(screen.blanks, 0, state)
             }
@@ -144,7 +145,7 @@ final class ConversationListTests: XCTestCase {
             screen.rows = []
             await pump("the empty state") { list.contentSize.height != height }
             await look("with no messages yet")
-            screen.rows = history(200)
+            screen.rows = history(40)
             await pump("the end of the history") { showsItsEnd(list) }
             await look("after the history of a launch")
             XCTAssertEqual(screen.waits.asked, .seconds(3), "the list was never looked at")

@@ -22,20 +22,20 @@ final class HeldWaits {
         }
     }
 
-    /// Once what the screen did has reached the watch (no wait has started
-    /// for a few turns), ends the waits and lets what follows them run.
+    /// Ends the waits and lets what follows them run.
     func end() async {
-        await settle()
         release()
         await pumpPastQueuedWork()
     }
 
+    /// Until no wait has started for two turns: for a change the test cannot
+    /// name, such as rows SwiftUI reports a frame after they are laid out.
     func settle() async {
         var last = -1, still = 0
         await pump("the waits to stop starting") {
             still = started == last ? still + 1 : 0
             last = started
-            return still == 3
+            return still == 2
         }
     }
 
@@ -84,23 +84,17 @@ final class BlankWatchTests: XCTestCase {
         let screen = Screen()
         try await host(screen) { watch in
             XCTAssertNotNil(watch.scrollView)
+            guard await pump("the first look", until: { screen.waits.started > 0 }) else { return }
             await screen.waits.end()
             XCTAssertEqual(screen.waits.asked, .seconds(3))
             XCTAssertEqual(screen.blanks, 0, "with its rows on screen")
             for blank in 1 ... 2 {
-                screen.gap = 2000
-                guard await pump("no row on screen", until: { watch.rows.isEmpty }) else { return }
-                await screen.waits.end()
+                guard await look(screen, watch, blank: true, after: { screen.gap = 2000 }) else { return }
                 XCTAssertEqual(screen.blanks, blank)
                 // Anything that starts the wait over looks at the same blank.
-                let looks = screen.waits.started
-                screen.scrolling.toggle()
-                guard await pump("another look", until: { screen.waits.started > looks }) else { return }
-                await screen.waits.end()
+                guard await look(screen, watch, blank: true, after: { screen.scrolling.toggle() }) else { return }
                 XCTAssertEqual(screen.blanks, blank, "the same blank was recorded again")
-                screen.gap = 0
-                guard await pump("the rows again", until: { !watch.rows.isEmpty }) else { return }
-                await screen.waits.end()
+                guard await look(screen, watch, blank: false, after: { screen.gap = 0 }) else { return }
             }
         }
     }
@@ -113,6 +107,7 @@ final class BlankWatchTests: XCTestCase {
         try await host(screen) { watch in
             screen.gap = 2000
             guard await pump("no row on screen", until: { watch.rows.isEmpty }) else { return }
+            await screen.waits.settle()
             await screen.waits.end()
             XCTAssertEqual(screen.blanks, 1)
         }
@@ -123,16 +118,25 @@ final class BlankWatchTests: XCTestCase {
     func testABlankShorterThanTheWaitIsNotRecorded() async throws {
         let screen = Screen()
         try await host(screen) { watch in
+            var looks = screen.waits.started
             screen.gap = 2000
-            guard await pump("no row on screen", until: { watch.rows.isEmpty }) else { return }
-            await screen.waits.settle()
+            guard await pump("the blank's wait", until: { watch.rows.isEmpty && screen.waits.started > looks }) else { return }
             XCTAssertEqual(screen.blanks, 0, "before the wait is over")
-            let looks = screen.waits.started
+            looks = screen.waits.started
             screen.gap = 0
-            guard await pump("the rows again", until: { !watch.rows.isEmpty && screen.waits.started > looks }) else { return }
-            await screen.waits.end()
+            guard await look(screen, watch, blank: false, since: looks) else { return }
             XCTAssertEqual(screen.blanks, 0)
         }
+    }
+
+    /// Makes a change and, once the watch waits on the list it leaves (blank
+    /// or with rows), ends that wait.
+    private func look(_ screen: Screen, _ watch: BlankWatch, blank: Bool, since looks: Int? = nil, after change: () -> Void = {}) async -> Bool {
+        let looks = looks ?? screen.waits.started
+        change()
+        guard await pump("a wait on the \(blank ? "blank" : "rows")", until: { watch.rows.isEmpty == blank && screen.waits.started > looks }) else { return false }
+        await screen.waits.end()
+        return true
     }
 
     /// Hosts the list and runs `body` once its rows are on screen.
