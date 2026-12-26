@@ -80,6 +80,14 @@ func TestGrokStore(t *testing.T) {
 		t.Errorf("while Grok writes: %q", short(got))
 	}
 
+	// Its description is half written: the same.
+	if err := os.WriteFile(meta, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := w.get(ChatQuery{Rev: news.Rev, From: &from}); !got.Unchanged {
+		t.Errorf("while Grok writes what it is about: %q", short(got))
+	}
+
 	set("compacted")
 	anew := w.get(ChatQuery{Rev: news.Rev, From: &from})
 	w.want(anew, "notice: Conversation compacted", "user: And the tax?", "assistant: Also?", "user: yes", "assistant: Now?", "user: yes")
@@ -88,6 +96,25 @@ func TestGrokStore(t *testing.T) {
 	}
 	if d, err := r.Read("w1:p1", w.sess); err != nil || !reflect.DeepEqual(d.Instructions, []string{"And the tax?", "yes"}) || d.Bytes < 2000 {
 		t.Errorf("Read after that = %+v, %v", d, err)
+	}
+}
+
+// Two devices that open the chat at once hold the same one.
+func TestGrokStoreReadAtOnce(t *testing.T) {
+	r, set := grokHome2(t)
+	set("more")
+	revs := make(chan string, 8)
+	for range cap(revs) {
+		go func() {
+			p, _ := r.Chat(grokSession(), ChatQuery{})
+			revs <- p.Rev
+		}()
+	}
+	first := <-revs
+	for range cap(revs) - 1 {
+		if rev := <-revs; rev != first || rev == "" {
+			t.Errorf("%q and %q", first, rev)
+		}
 	}
 }
 

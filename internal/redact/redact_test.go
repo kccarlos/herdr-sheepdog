@@ -72,6 +72,7 @@ func TestShapesAreRedactedWithoutConfig(t *testing.T) {
 		"Incorrect API key provided: sk-FakeK****************0000. You can",
 		"Authentication Fails, Your api key: ****qzxv is invalid",
 		"-----BEGIN PRIVATE KEY-----\nMIGTAgEAMBMGByqGSM49\n-----END PRIVATE KEY-----",
+		"-----BEGIN PRIVATE KEY-----\nMIGTAgEAMBMGByqGSM49\nand no end",
 		"pushed with " + ghpTok + " to origin",
 		"oauth " + ghoTok + " ok",
 		"fine-grained " + ghPat + " in log",

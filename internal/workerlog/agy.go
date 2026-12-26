@@ -112,6 +112,7 @@ func (a *accumulator) agy(b []byte) {
 // tool's result), the system's own messages and the thinking are not the
 // worker speaking.
 func (a *accumulator) foldAgy() {
+	var short *agyStep // the last message, when agy cut it short
 	for _, s := range a.agySteps {
 		switch s.Type {
 		case "USER_INPUT":
@@ -119,10 +120,9 @@ func (a *accumulator) foldAgy() {
 		case "PLANNER_RESPONSE":
 			a.stopErr = nil
 			a.assistant(s.Content, false)
-			if strings.TrimSpace(s.Content) != "" && s.cut() {
-				a.cut = true
-				if whole, ok := agyWhole(a.path, s); ok {
-					a.assistant(whole, false)
+			if strings.TrimSpace(s.Content) != "" {
+				if short = nil; s.cut() {
+					short, a.cut = &s, true
 				}
 			}
 			for _, c := range s.ToolCalls {
@@ -138,6 +138,15 @@ func (a *accumulator) foldAgy() {
 		}
 	}
 	a.agySteps = nil
+	if short == nil {
+		return
+	}
+	if whole, ok := agyWhole(a.path, *short); ok && a.lastAssistant != "" {
+		a.assistant(whole, false)
+	} else if ok { // the user has written since
+		a.prevAssistant = clipRunes(strings.TrimSpace(whole), a.max)
+		a.prevCut = len(a.prevAssistant) < len(strings.TrimSpace(whole))
+	}
 }
 
 // cut reports whether the step's text is not whole in this file.

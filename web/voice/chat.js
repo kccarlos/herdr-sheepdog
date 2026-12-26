@@ -42,7 +42,7 @@ export function fold(chat, got, { from, before } = {}) {
   // The rev stays: what is new since then was not in this answer.
   if (before !== undefined) return { ...chat, items: [...items.filter((it) => it.line < before), ...chat.items], more };
   if (got.unchanged) return { ...chat, rev: got.rev };
-  return { ...chat, rev: got.rev, items: [...chat.items.filter((it) => it.line < from), ...items] };
+  return { ...chat, rev: got.rev, items: [...chat.items.filter((it) => it.line < (got.from ?? from)), ...items] };
 }
 
 /** The sent words that the record does not have yet. The same words said twice need two messages. */

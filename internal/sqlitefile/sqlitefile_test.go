@@ -136,6 +136,16 @@ func TestTableOfABrokenFile(t *testing.T) {
 			t.Errorf("%s reads as a database", name)
 		}
 	}
+	// A row whose head has no length, or is shorter than its own length.
+	for _, head := range []byte{0, 0x80} {
+		path := copyDB(t, "plain.sqlite", func(db, _ []byte) ([]byte, []byte) {
+			db[bytes.Index(db, []byte("\x1d\x00no value"))-1] = head // the length of the head, its two types, the key
+			return db, nil
+		})
+		if _, err := readAll(path); err == nil {
+			t.Errorf("a head of length %#x reads", head)
+		}
+	}
 	for at := 0; at < 40000; at += 97 {
 		path := copyDB(t, "plain.sqlite", func(db, _ []byte) ([]byte, []byte) { db[at] ^= 0xff; return db, nil })
 		_, _ = readAll(path)

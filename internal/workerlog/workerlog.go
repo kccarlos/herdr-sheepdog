@@ -290,6 +290,8 @@ type Reader struct {
 	cursors map[string]*cursor
 	pids    map[string]pidEntry
 	gens    map[string]uint64
+	chats   map[string]chatFound // (chat.go)
+	storeMu sync.Mutex           // of stores, held while one is read
 	stores  map[string]grokStore // by path (grokstore.go)
 }
 
@@ -336,7 +338,7 @@ func New(opts Options) *Reader {
 			opts.GrokHome = filepath.Join(home, ".grok")
 		}
 	}
-	return &Reader{opts: opts, cursors: map[string]*cursor{}, pids: map[string]pidEntry{}, gens: map[string]uint64{}, stores: map[string]grokStore{}}
+	return &Reader{opts: opts, cursors: map[string]*cursor{}, pids: map[string]pidEntry{}, gens: map[string]uint64{}, chats: map[string]chatFound{}, stores: map[string]grokStore{}}
 }
 
 // Locate returns the transcript file of sess.

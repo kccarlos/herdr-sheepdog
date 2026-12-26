@@ -14,18 +14,10 @@ func (s *Supervisor) Chat(ctx context.Context, paneID string, q workerlog.ChatQu
 	if err != nil {
 		return workerlog.ChatPage{}, err
 	}
+	q.Mask = s.cfg.Redactor.String
 	page, err := s.cfg.WorkerLog.Chat(sess, q)
-	s.syncDiscoveredSession(paneID)
 	if err != nil {
 		return workerlog.ChatPage{}, noMessage(workerlog.Reason(err))
-	}
-	mask := s.cfg.Redactor.String
-	for i := range page.Items {
-		it := &page.Items[i]
-		it.Text = mask(it.Text)
-		if it.Tool != nil {
-			it.Tool.Title, it.Tool.Input, it.Tool.Output = mask(it.Tool.Title), mask(it.Tool.Input), mask(it.Tool.Output)
-		}
 	}
 	return page, nil
 }

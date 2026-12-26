@@ -63,4 +63,17 @@ func TestChatIsForThePersonOnly(t *testing.T) {
 	if _, err := h.sup.ChatPicture(context.Background(), "w5:p1", "x"); !errors.Is(err, workerlog.ErrPictureGone) {
 		t.Errorf("a ref of nothing: %v", err)
 	}
+
+	// Who may not look at a pane's screen may not read its chat.
+	if _, err := h.store.Update("w5:p1", func(a *state.Agent) {
+		a.Labels = map[string]string{"sheepdog.project": "proj-notes", "sheepdog.role": "worker"}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.sup.Screen(context.Background(), "w5:p1", 5); err == nil {
+		t.Fatal("a factory worker's screen shows")
+	}
+	if _, err := h.sup.Chat(context.Background(), "w5:p1", workerlog.ChatQuery{}); err == nil {
+		t.Error("a factory worker's chat shows")
+	}
 }

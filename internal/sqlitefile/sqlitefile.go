@@ -51,7 +51,7 @@ func once(path, table string, use func([]Row) error) error {
 		return err
 	}
 	d := &db{f: f, log: map[uint32][]byte{}}
-	salt, err := d.open(path + "-wal")
+	salt, err := d.open(before.Size(), path+"-wal")
 	if err == nil {
 		var rows []Row
 		if rows, err = d.rows(table); err == nil {
@@ -71,6 +71,7 @@ type db struct {
 	f      *os.File
 	page   int               // bytes in a page
 	usable int               // and those that hold data
+	left   int               // pages that a walk may still read: a tree has none twice
 	log    map[uint32][]byte // the newest committed copy of the pages in the write-ahead log
 }
 
@@ -84,14 +85,15 @@ func logSalt(path string) (salt [8]byte) {
 	return salt
 }
 
-func (d *db) open(logPath string) (salt [8]byte, err error) {
+func (d *db) open(size int64, logPath string) (salt [8]byte, err error) {
+	if st, err := os.Stat(logPath); err == nil && (st.Size() > maxLog || !st.Mode().IsRegular()) {
+		return salt, errCorrupt
+	}
 	b, err := os.ReadFile(logPath)
 	switch {
 	case errors.Is(err, os.ErrNotExist):
 	case err != nil:
 		return salt, err
-	case len(b) > maxLog:
-		return salt, errCorrupt
 	case len(b) >= 32:
 		copy(salt[:], b[16:24])
 		d.readLog(b)
@@ -108,6 +110,7 @@ func (d *db) open(logPath string) (salt [8]byte, err error) {
 		d.page = 65536
 	}
 	d.usable = d.page - int(head[20])
+	d.left = int(size/int64(max(d.page, 1))) + len(d.log) + 1
 	if string(head[:16]) != "SQLite format 3\x00" || d.page < 512 || d.page&(d.page-1) != 0 || d.usable < 480 || binary.BigEndian.Uint32(head[56:]) != 1 {
 		return salt, errCorrupt // also when its text is not UTF-8
 	}
@@ -208,7 +211,7 @@ func (d *db) rows(table string) (rows []Row, err error) {
 
 // walk goes through the tree of a table from page n down.
 func (d *db) walk(n uint32, depth int, fn func(Row) error) error {
-	if depth > maxDepth {
+	if d.left--; depth > maxDepth || d.left < 0 {
 		return errCorrupt
 	}
 	p, err := d.read(n)
@@ -302,7 +305,7 @@ func (r Row) bytes(end int) ([]byte, error) {
 // column finds the i-th column: its type and where it is.
 func (r Row) column(i int) (kind uint64, start, end int, err error) {
 	head, n := varint(r.data)
-	if n == 0 || head > uint64(r.size) {
+	if n == 0 || head < uint64(n) || head > uint64(r.size) {
 		return 0, 0, 0, errCorrupt
 	}
 	b, err := r.bytes(int(head))

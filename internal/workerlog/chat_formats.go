@@ -251,7 +251,7 @@ func (p *chatParser) codexPainted(o object) {
 		return
 	}
 	if pics := p.file(path); pics != nil && !p.closed {
-		p.add(ChatItem{Kind: ChatStep, Images: pics, Tool: &ChatTool{Name: "image_generation", What: "other", Title: oneLine(str(o, "revised_prompt")), State: ToolDone}})
+		p.add(ChatItem{Kind: ChatStep, Images: pics, Tool: &ChatTool{Name: "image_generation", What: "other", Title: oneLine(p.f.mask(str(o, "revised_prompt"))), State: ToolDone}})
 	}
 }
 
@@ -266,18 +266,14 @@ func (p *chatParser) codexItem(it object) {
 		return strings.Join(out, "\n")
 	}
 	id, status := str(it, "id"), str(it, "status")
-	p.finished = p.finished || str(it, "type") != "Plan" // the older history has plans too
-	// step is the item's own call, or the one that ran until now.
+	if !p.f.finished && str(it, "type") != "Plan" {
+		return // the calls are there
+	}
+	// step takes the place of the call that ran until now.
 	step := func(name string, input any, output string, failed bool, pics []ChatPicture) {
-		item := p.calls[id]
-		if item == nil {
-			item = p.call(id, name, input)
-		} else {
-			delete(p.brief, item)
-			item.Tool = describeTool(name, input, p.f.cwd)
-		}
-		if item != nil {
-			finish(item, output, failed || status == "failed" || status == "declined", pics)
+		p.result(id, "", false, nil)
+		if item := p.call("", name, input); item != nil {
+			p.finish(item, output, failed || status == "failed" || status == "declined", pics)
 		}
 	}
 	switch str(it, "type") {
@@ -337,7 +333,9 @@ func (p *chatParser) codexItem(it object) {
 
 var (
 	codexExit = regexp.MustCompile(`(?i)(?:exited with code|exit code:?|"exit_code":)\s*(-?\d+)`)
-	codexCode = regexp.MustCompile(`"?\bcmd"?\s*:\s*("(?:[^"\\]|\\.)*")`)
+	// codexStillRuns is the output of a command that goes on in the background.
+	codexStillRuns = regexp.MustCompile(`(?i)^(?:.*\n){0,8}.*(?:process running with session id|script running with cell id)`)
+	codexCode      = regexp.MustCompile(`"?\bcmd"?\s*:\s*("(?:[^"\\]|\\.)*")`)
 )
 
 // codexCall reads the model's own calls and their outputs.
@@ -386,6 +384,9 @@ func (p *chatParser) codexCall(pl object) {
 		if o := sub(pl, "output"); o != nil {
 			out = str(o, "content")
 		}
+		if p.f.finished && codexStillRuns.MatchString(out) {
+			return // its item comes when it ends
+		}
 		var old struct {
 			Output   string `json:"output"`
 			Metadata struct {
@@ -406,6 +407,28 @@ func (p *chatParser) codexCall(pl object) {
 		}
 		p.result(id, out, failed, pics)
 	}
+}
+
+// codexFinished reads the start of a record for which of the two histories it
+// is: session_meta says so, or else the first item does. In the older one some
+// items are recorded too, beside the calls.
+func codexFinished(rd io.Reader) (finished bool) {
+	_, _ = scanLines(rd, false, func(_ int64, b []byte) bool {
+		o := decode(b)
+		pl := sub(o, "payload")
+		switch str(o, "type") + " " + str(pl, "type") {
+		case "session_meta ":
+			finished = str(pl, "history_mode") == "paginated"
+			return !finished && str(pl, "history_mode") == ""
+		case "event_msg user_message", "event_msg agent_message":
+			return false
+		case "event_msg item_completed":
+			finished = slices.Contains([]string{"UserMessage", "AgentMessage", "Reasoning", "CommandExecution"}, str(sub(pl, "item"), "type"))
+			return !finished
+		}
+		return true
+	})
+	return finished
 }
 
 // codexOutput is a tool's output: a string, or parts with text and pictures.
@@ -522,7 +545,7 @@ func (p *chatParser) foldAgy() {
 			if text == "" {
 				text = str(doc, "error")
 			}
-			finish(p.waiting[0], agyResultHead.ReplaceAllString(text, ""), str(doc, "status") == "ERROR", nil)
+			p.finish(p.waiting[0], agyResultHead.ReplaceAllString(text, ""), str(doc, "status") == "ERROR", nil)
 			p.waiting = p.waiting[1:]
 		case "ERROR_MESSAGE":
 			p.say(ChatNotice, str(doc, "error"), nil)
@@ -549,7 +572,8 @@ func (p *chatParser) agyWhole(s agyChatStep) (doc object, cut bool) {
 	}
 	if p.whole == nil {
 		p.whole = map[string]map[string]any{}
-		if fh, err := os.Open(filepath.Join(filepath.Dir(p.f.res.Path), "transcript_full.jsonl")); err == nil {
+		full := filepath.Join(filepath.Dir(p.f.res.Path), "transcript_full.jsonl")
+		if fh, err := openRegular(full); err == nil {
 			defer func() { _ = fh.Close() }()
 			if st, err := fh.Stat(); err == nil {
 				start := max(0, st.Size()-chatReach)
@@ -659,9 +683,10 @@ var toolTitles = map[string][]string{
 	"other":  {"description", "title", "name", "query", "toolAction"},
 }
 
-// describeTool is the running call of a tool: its kind, a title and, for a
+// describe is the running call of a tool: its kind, a title and, for a
 // command or an edit, what it was given in full.
-func describeTool(name string, input any, cwd string) *ChatTool {
+func (f *chatFile) describe(name string, input any) *ChatTool {
+	cwd := f.cwd
 	t := &ChatTool{Name: name, What: toolKinds[strings.ToLower(name)], State: ToolRunning}
 	if t.What == "" {
 		t.What = "other"
@@ -711,8 +736,8 @@ func describeTool(name string, input any, cwd string) *ChatTool {
 			}
 		}
 	}
-	t.Title = oneLine(t.Title)
-	t.Input = middle(strings.TrimSpace(plain(t.Input)), chatDetail)
+	t.Title = oneLine(f.mask(t.Title))
+	t.Input = middle(f.mask(strings.TrimSpace(plain(t.Input))), chatDetail)
 	if t.Input == t.Title {
 		t.Input = ""
 	}
@@ -847,4 +872,12 @@ func questions(args object) (title, text string) {
 		}
 	}
 	return title, b.String()
+}
+
+// openRegular opens a file, and nothing that a read would wait on.
+func openRegular(path string) (*os.File, error) {
+	if !fileExists(path) {
+		return nil, os.ErrNotExist
+	}
+	return os.Open(path)
 }

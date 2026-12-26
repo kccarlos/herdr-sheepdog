@@ -146,8 +146,10 @@ public struct AgentChatPage: Codable, Equatable, Sendable {
     public var unchanged: Bool
     /// The conversation is another one now: drop every item held.
     public var reset: Bool
+    /// The line the news starts at, when the one asked for was too far back.
+    public var from: Int64?
 
-    enum CodingKeys: String, CodingKey { case rev, items, more, unchanged, reset }
+    enum CodingKeys: String, CodingKey { case rev, items, more, unchanged, reset, from }
 
     /// An item this app cannot read is left out; it does not cost the page.
     private struct Readable: Decodable {
@@ -155,12 +157,13 @@ public struct AgentChatPage: Codable, Equatable, Sendable {
         init(from decoder: Decoder) throws { item = try? AgentChatItem(from: decoder) }
     }
 
-    public init(rev: String, items: [AgentChatItem] = [], more: Bool = false, unchanged: Bool = false, reset: Bool = false) {
+    public init(rev: String, items: [AgentChatItem] = [], more: Bool = false, unchanged: Bool = false, reset: Bool = false, from: Int64? = nil) {
         self.rev = rev
         self.items = items
         self.more = more
         self.unchanged = unchanged
         self.reset = reset
+        self.from = from
     }
 
     public init(from decoder: Decoder) throws {
@@ -171,6 +174,7 @@ public struct AgentChatPage: Codable, Equatable, Sendable {
         more = try c.decodeIfPresent(Bool.self, forKey: .more) ?? false
         unchanged = try c.decodeIfPresent(Bool.self, forKey: .unchanged) ?? false
         reset = try c.decodeIfPresent(Bool.self, forKey: .reset) ?? false
+        from = try c.decodeIfPresent(Int64.self, forKey: .from)
     }
 }
 
@@ -271,7 +275,7 @@ public struct AgentChatLog: Equatable, Sendable {
             hasOlder = page.more && !items.isEmpty
         } else if case let .news(_, from) = ask {
             rev = page.rev
-            if !page.unchanged { items = Self.unique(items.filter { $0.line < from } + page.items) }
+            if !page.unchanged { items = Self.unique(items.filter { $0.line < page.from ?? from } + page.items) }
         } else if case let .older(_, before) = ask {
             // Not its `rev`: news that came with it would then never be asked for.
             guard before == items.first?.line else { return }

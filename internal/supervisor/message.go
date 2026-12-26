@@ -49,7 +49,7 @@ func noMessage(reason string) error {
 
 // recordOf is the session whose record the user's screens read.
 func (s *Supervisor) recordOf(ctx context.Context, paneID string) (workerlog.Session, error) {
-	row, ok := s.store.Get(paneID)
+	row, _, ok := s.windowAgent(paneID, true) // as Screen
 	if !ok {
 		return workerlog.Session{}, noMessage(reasonNoAgent)
 	}

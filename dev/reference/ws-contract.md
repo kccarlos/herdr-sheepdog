@@ -1394,8 +1394,11 @@ is listed.
 - `rev` is opaque: send back the last one. `unchanged` comes with no items.
   `reset` means that the client must drop every item it holds and take these,
   the newest page: the record is another one now (a new session, or Grok
-  compacted), or the user went back to before `from`. `more`: there are older
-  items.
+  compacted), the user went back to before `from` (Codex, agy; Claude Code
+  keeps in its record what was gone back over), or the client is hundreds of
+  items behind. `more`: there are older items. `from`, in an answer to
+  `from=L`: these items take the place of the client's from this line on, not
+  from `L`, because `L` is more than 16 MiB back.
 - Items are oldest first. `id` is unique and stays; `line` grows downwards,
   and several items can share one. `kind` is `user`, `assistant` (its `text`
   is Markdown), `thinking`, `tool` or `notice` (interrupted, compacted, an
@@ -1414,9 +1417,11 @@ is listed.
 
 For news a client sends as `from` the line of the oldest of its last 150 items
 that is a tool still `running`, else of its last item; it then replaces its
-items from that line on. It asks every 1.5 s while the agent works or a sent
+items from that line on, or from the answer's `from`. It asks every 1.5 s while the agent works or a sent
 message is not there yet, else every 4 s, and not at all while the chat is
-hidden. An unchanged record costs the daemon a look at the file.
+hidden. An unchanged record costs the daemon a look at the file, and every five
+seconds one at the agent's processes, so that another session opened in the same
+window is noticed.
 
 Errors are those of `/message`, without `empty`: a record that holds nothing yet
 is `200` with no items. A `from` or `before` that is no number is `400`.

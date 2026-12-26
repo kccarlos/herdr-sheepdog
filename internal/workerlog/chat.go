@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -30,6 +31,12 @@ const (
 	// chatReach the most when that holds too few items.
 	chatWindow = 1 << 20
 	chatReach  = 64 << 20
+	// chatNews is how much a client that asks for news is behind at most: the
+	// bytes that are read again and the items it gets.
+	chatNews      = 16 << 20
+	chatNewsItems = 400
+	// chatFind is how long a session once found is not looked for again.
+	chatFind = 5 * time.Second
 	// chatLook is how far past an older page the results of its tools are
 	// looked for.
 	chatLook = 2 << 20
@@ -40,8 +47,10 @@ const (
 	chatThought = 8000
 	chatDetail  = 4000
 	chatTitle   = 200
-	// chatPictures is how many pictures one item has.
+	// chatPictures is how many pictures one item has, and pathsLooked how many
+	// of the paths it names are looked for.
 	chatPictures = 12
+	pathsLooked  = 100
 	// pictureMax is the largest file or data taken for a picture.
 	pictureMax = 16 << 20
 	// agyLate is how long the whole copy of a step that agy cut short may
@@ -57,6 +66,8 @@ type ChatQuery struct {
 	From *int64
 	// Before asks for the page before this line.
 	Before *int64
+	// Mask hides the secrets of a text; nil hides nothing.
+	Mask func(string) string
 }
 
 // ChatPage is the answer.
@@ -64,8 +75,11 @@ type ChatPage struct {
 	Rev   string     `json:"rev"`
 	Items []ChatItem `json:"items"`
 	// More: there are items before the first.
-	More      bool `json:"more,omitempty"`
-	Unchanged bool `json:"unchanged,omitempty"`
+	More bool `json:"more,omitempty"`
+	// From, when there, is the line from which on Items take the place of the
+	// client's, instead of the one it asked for: that was too far back.
+	From      *int64 `json:"from,omitempty"`
+	Unchanged bool   `json:"unchanged,omitempty"`
 	// Reset: what the client holds is of another conversation, or the user
 	// went back in this one. Items is the newest page.
 	Reset bool `json:"reset,omitempty"`
@@ -132,10 +146,47 @@ type chatFile struct {
 	res   Resolved
 	cwd   string
 	epoch string
+	mask  func(string) string
+	// finished is Codex's newer history, which records what each call did as
+	// an item of its own.
+	finished bool
 }
 
-func (r *Reader) openChat(sess Session) (*chatFile, error) {
+// chatFound is where a session was found.
+type chatFound struct {
+	res Resolved
+	at  time.Time
+}
+
+// findChat is Resolve for a client that asks every second or two: it looks at
+// the processes at most every chatFind, and then anew, so that another session
+// the user opens in the same program is noticed.
+func (r *Reader) findChat(sess Session) (Resolved, error) {
+	key := strings.Join([]string{sess.Pane, sess.Agent, sess.Value, sess.Cwd}, "\x00")
+	now := time.Now()
+	r.mu.Lock()
+	was, ok := r.chats[key]
+	for k, f := range r.chats {
+		if now.Sub(f.at) > chatFind {
+			delete(r.chats, k)
+		}
+	}
+	r.mu.Unlock()
+	if ok && now.Sub(was.at) <= chatFind && fileExists(was.res.Path) {
+		return was.res, nil
+	}
+	sess.Pane = "" // past the cache of the pane's processes
 	res, err := r.Resolve(sess)
+	if err == nil {
+		r.mu.Lock()
+		r.chats[key] = chatFound{res, now}
+		r.mu.Unlock()
+	}
+	return res, err
+}
+
+func (r *Reader) openChat(sess Session, mask func(string) string) (*chatFile, error) {
+	res, err := r.findChat(sess)
 	if err != nil {
 		return nil, err
 	}
@@ -143,7 +194,13 @@ func (r *Reader) openChat(sess Session) (*chatFile, error) {
 	if err != nil {
 		return nil, err
 	}
-	f := &chatFile{logFile: fh, res: res, cwd: sess.Cwd}
+	f := &chatFile{logFile: fh, res: res, cwd: sess.Cwd, mask: mask}
+	if mask == nil {
+		f.mask = func(s string) string { return s }
+	}
+	if res.Format == FormatCodex {
+		f.finished = codexFinished(io.NewSectionReader(fh, 0, min(f.size, chatWindow)))
+	}
 	// Grok writes its file anew when it compacts: another inode then.
 	h := fnv.New32a()
 	var ino uint64
@@ -157,7 +214,7 @@ func (r *Reader) openChat(sess Session) (*chatFile, error) {
 
 // Chat reads a page of sess's chat. No pane's cursor moves.
 func (r *Reader) Chat(sess Session, q ChatQuery) (ChatPage, error) {
-	f, err := r.openChat(sess)
+	f, err := r.openChat(sess, q.Mask)
 	if err != nil {
 		return ChatPage{}, err
 	}
@@ -208,8 +265,15 @@ func (f *chatFile) rev(end int64, p *chatParser) string {
 // the client what changed since known: the user went back to before from, or
 // it is too much.
 func (f *chatFile) news(from, known int64) (ChatPage, bool, error) {
-	if f.size-from > 16*chatWindow {
-		return ChatPage{}, false, nil
+	var later *int64
+	if f.size-from > chatNews {
+		// A step that still runs, with a lot after it. What came before the
+		// last part of what the client knows stays as it has it.
+		at := f.lineAfter(max(from, known-chatNews/2))
+		if at > known || f.size-at > chatNews {
+			return ChatPage{}, false, nil
+		}
+		from, later = at, &at
 	}
 	if from > 0 {
 		var b [1]byte
@@ -225,7 +289,23 @@ func (f *chatFile) news(from, known int64) (ChatPage, bool, error) {
 	if p.cutAt >= known {
 		return ChatPage{}, false, nil
 	}
-	return ChatPage{Rev: f.rev(end, p), Items: p.done()}, true, nil
+	items := p.done()
+	return ChatPage{Rev: f.rev(end, p), Items: items, From: later}, len(items) <= chatNewsItems, nil
+}
+
+// lineAfter is the first line that starts at or after a byte.
+func (f *chatFile) lineAfter(at int64) int64 {
+	if at == 0 {
+		return 0
+	}
+	br := bufio.NewReader(io.NewSectionReader(f, at-1, f.size-at+1))
+	for at--; ; {
+		part, err := br.ReadSlice('\n')
+		at += int64(len(part))
+		if err == nil || !errors.Is(err, bufio.ErrBufferFull) {
+			return at
+		}
+	}
 }
 
 // page is the newest page that ends before line end. known is what the
@@ -325,7 +405,7 @@ func (r *Reader) Picture(sess Session, ref string) (Picture, error) {
 	}
 	line, err1 := strconv.ParseInt(parts[1], 10, 64)
 	n, err2 := strconv.Atoi(parts[2])
-	f, err := r.openChat(sess)
+	f, err := r.openChat(sess, nil)
 	if err != nil {
 		return Picture{}, err
 	}
@@ -357,6 +437,9 @@ type chatParser struct {
 	kept []Picture
 	// closed: only the results of tools already read are of interest.
 	closed bool
+	// Of what came after those: the program spoke, the user wrote, and the
+	// program spoke after that.
+	spoke, wrote, over bool
 
 	line     int64
 	n        int // items of this line
@@ -365,11 +448,8 @@ type chatParser struct {
 
 	items []*ChatItem
 	calls map[string]*ChatItem
-	// brief are the calls of Codex's model. Its newer history (finished) also
-	// records what each did as an item of its own, so there they show only
-	// while they run.
-	brief    map[*ChatItem]bool
-	finished bool
+	// brief are the calls that show only while they run (chatFile.finished).
+	brief map[*ChatItem]bool
 
 	// cutAt is the last line that took back items from before the first line
 	// read, or -1.
@@ -411,15 +491,20 @@ func (p *chatParser) add(it ChatItem) *ChatItem {
 	it.Line, it.ID, it.At = p.line, strconv.FormatInt(p.line, 10)+"."+strconv.Itoa(p.n), p.at
 	p.n++
 	item := &it
-	if !p.closed {
+	switch {
+	case !p.closed:
 		p.items = append(p.items, item)
+	case it.Kind == ChatUser:
+		p.wrote = true
+	case it.Kind != ChatNotice:
+		p.spoke, p.over = true, p.over || p.wrote
 	}
 	return item
 }
 
 // say adds words, if there are any, with the pictures they name.
 func (p *chatParser) say(kind, text string, pics []ChatPicture) *ChatItem {
-	text = strings.TrimSpace(text)
+	text = p.f.mask(strings.TrimSpace(text))
 	limit := MaxMessage
 	switch kind {
 	case ChatThinking, ChatNotice:
@@ -442,7 +527,7 @@ func (p *chatParser) call(id, name string, input any) *ChatItem {
 	if p.closed {
 		return nil
 	}
-	item := p.add(ChatItem{Kind: ChatStep, Tool: describeTool(name, input, p.f.cwd)})
+	item := p.add(ChatItem{Kind: ChatStep, Tool: p.f.describe(name, input)})
 	if id != "" {
 		p.calls[id] = item
 	}
@@ -452,16 +537,16 @@ func (p *chatParser) call(id, name string, input any) *ChatItem {
 // result ends the call under id.
 func (p *chatParser) result(id, output string, failed bool, pics []ChatPicture) {
 	if item := p.calls[id]; item != nil {
-		finish(item, output, failed, pics)
+		p.finish(item, output, failed, pics)
 	}
 }
 
-func finish(item *ChatItem, output string, failed bool, pics []ChatPicture) {
+func (p *chatParser) finish(item *ChatItem, output string, failed bool, pics []ChatPicture) {
 	item.Tool.State = ToolDone
 	if failed {
 		item.Tool.State = ToolFailed
 	}
-	item.Tool.Output = middle(strings.TrimSpace(plain(output)), chatDetail)
+	item.Tool.Output = middle(p.f.mask(strings.TrimSpace(plain(output))), chatDetail)
 	item.Images = append(item.Images, pics...)
 	item.Images = item.Images[:min(len(item.Images), chatPictures)]
 }
@@ -480,21 +565,28 @@ func (p *chatParser) anyRunning() bool {
 // the user went back.
 func (p *chatParser) drop(i int) { p.items = p.items[:i] }
 
-// done is what was read. A call with no result that the conversation has gone
-// on from is over: its program ended before it wrote one.
+// done is what was read. A call with no result is over when the program went
+// on after the user had written since: it ended before it wrote one. (What the
+// user writes while a call runs can stand before its result.)
 func (p *chatParser) done() []ChatItem {
 	p.foldAgy()
 	out := make([]ChatItem, 0, len(p.items))
-	over := false
+	spoke, over := p.spoke, p.over
 	for i := len(p.items) - 1; i >= 0; i-- {
 		it := p.items[i]
-		over = over || it.Kind == ChatUser
+		switch it.Kind {
+		case ChatUser:
+			over = over || spoke
+		case ChatNotice:
+		default:
+			spoke = true
+		}
 		if over && it.Tool != nil && it.Tool.State == ToolRunning {
 			it.Tool.State = ToolDone
 		}
 	}
 	for _, it := range p.items {
-		if p.finished && p.brief[it] && it.Tool.State != ToolRunning {
+		if p.f.finished && p.brief[it] && it.Tool.State != ToolRunning {
 			continue
 		}
 		out = append(out, *it)
@@ -561,8 +653,9 @@ func (p *chatParser) file(path string) []ChatPicture {
 const pictureExt = `\.(?i:png|jpe?g|gif|webp)`
 
 var (
-	// A path in a Markdown picture or link, or in backticks, may have spaces.
-	quotedPicture = regexp.MustCompile("\\]\\(<?([^()<>\n]+" + pictureExt + ")>?(?:\\s+\"[^\"\n]*\")?\\)|`([^`\n]+" + pictureExt + ")`")
+	// A path in a Markdown picture or link, in backticks or in quotes may have
+	// spaces.
+	quotedPicture = regexp.MustCompile("\\]\\(<?((?:[^()<>\n]|\\([^()\n]*\\))+" + pictureExt + ")>?(?:\\s+\"[^\"\n]*\")?\\)|`([^`\n]+" + pictureExt + ")`|\"((?:~|file://)?/[^\"\n]+" + pictureExt + ")\"")
 	// A bare one is absolute, may follow any mark but not a word or another
 	// path ("//" is an address), and ends at a mark, also a Chinese one.
 	barePicture = regexp.MustCompile(`(?:^|[^A-Za-z0-9_./~\\-])((?:~|file://)?/[^/\s` + "`" + `()\[\]"'<>|，。；：、！？（）「」『』【】《》][^\s` + "`" + `()\[\]"'<>|，。；：、！？（）「」『』【】《》]*)`)
@@ -580,61 +673,60 @@ func (p *chatParser) named(text string) []ChatPicture {
 		path string
 	}
 	var all []found
-	rest := []byte(text)
-	for _, m := range quotedPicture.FindAllStringSubmatchIndex(text, -1) {
-		i := 2
-		if m[2] < 0 {
-			i = 4
-		}
-		path := text[m[i]:m[i+1]]
-		if i == 2 && strings.Contains(path, "%") {
+	add := func(at int, path string, coded bool) {
+		if coded || strings.HasPrefix(path, "file://") {
 			path = unescapePath(path)
 		}
 		if !strings.Contains(path, "://") || strings.HasPrefix(path, "file://") {
-			all = append(all, found{m[0], path})
-		}
-		for j := m[0]; j < m[1]; j++ {
-			rest[j] = ' '
+			all = append(all, found{at, path})
 		}
 	}
-	for _, m := range barePicture.FindAllSubmatchIndex(rest, -1) {
-		word := string(rest[m[2]:m[3]])
-		// The last extension that ends a name: "a.png." is a.png, "a.png.bak" none.
-		ends := pictureEnd.FindAllStringIndex(word, -1)
-		if len(ends) == 0 {
-			continue
+	rest := []byte(text)
+	for _, m := range quotedPicture.FindAllStringSubmatchIndex(text, -1) {
+		switch {
+		case m[2] >= 0:
+			add(m[0], text[m[2]:m[3]], true)
+			for j := m[0]; j < m[1]; j++ {
+				rest[j] = ' '
+			}
+		case m[4] >= 0: // or a command that names it: looked at below too
+			add(m[0], text[m[4]:m[5]], false)
+		default:
+			add(m[0], text[m[6]:m[7]], false)
 		}
-		end := ends[len(ends)-1][1]
-		if tail := strings.TrimLeft(word[end:], "."); word[end:] != "" && (tail == word[end:] || tail != "") && isWordByte(firstByte(word[end:], tail)) {
-			continue
-		}
-		all = append(all, found{m[2], word[:end]})
 	}
-	var out []ChatPicture
-	seen := map[string]bool{}
-	for len(all) > 0 {
-		first := 0
-		for i := range all {
-			if all[i].at < all[first].at {
-				first = i
+	for at := 0; at < len(rest); {
+		m := barePicture.FindSubmatchIndex(rest[at:])
+		if m == nil {
+			break
+		}
+		start, next := at+m[2], at+m[3]
+		for _, e := range pictureEnd.FindAllIndex(rest[start:next], -1) {
+			if end := start + e[1]; endsName(rest[end:next]) {
+				add(start, string(rest[start:end]), false)
+				next = end
+				break
 			}
 		}
-		path := all[first].path
-		all = append(all[:first], all[first+1:]...)
-		if !seen[path] {
-			seen[path] = true
-			out = append(out, p.file(path)...)
+		at = next
+	}
+	slices.SortStableFunc(all, func(a, b found) int { return a.at - b.at })
+	var out []ChatPicture
+	seen := map[string]bool{}
+	for _, f := range all {
+		if !seen[f.path] && len(seen) < pathsLooked {
+			seen[f.path] = true
+			out = append(out, p.file(f.path)...)
 		}
 	}
 	return out
 }
 
-// firstByte is what follows a name: the byte after its dots, or the first.
-func firstByte(rest, afterDots string) byte {
-	if afterDots != "" {
-		return afterDots[0]
-	}
-	return rest[0]
+// endsName reports whether a name can end before rest: "a.png." does,
+// "a.png.bak", "a.png_old" and "a.png/b" do not.
+func endsName(rest []byte) bool {
+	rest = bytes.TrimLeft(rest, ".")
+	return len(rest) == 0 || !isWordByte(rest[0]) && rest[0] != '/'
 }
 
 func isWordByte(c byte) bool {

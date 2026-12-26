@@ -32,6 +32,8 @@ test('news replaces what may have changed: from the oldest step that still ran, 
   const chat = fold({}, { rev: 'a', items, more: true });
   const next = fold(chat, { rev: 'b', items: [tool(2), tool(3), item(4, 'assistant'), item(5, 'user')] }, { from: 2 });
   assert.deepEqual([next.rev, lines(next), next.items[1].tool.state, next.more], ['b', [1, 2, 3, 4, 5], 'done', true]);
+  // Too far back to say it all again: the daemon says from where on it did.
+  assert.deepEqual(lines(fold(chat, { rev: 'b', from: 4, items: [item(4, 'assistant'), item(5, 'user')] }, { from: 2 })), [1, 2, 3, 4, 5]);
   assert.deepEqual(fold(chat, { rev: 'c', unchanged: true }, { from: 4 }), { ...chat, rev: 'c' });
 });
 

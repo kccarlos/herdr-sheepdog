@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 const (
@@ -110,6 +111,32 @@ func TestAgyLongMessage(t *testing.T) {
 	m, err = New(Options{AgyRoots: []string{root}}).LastMessage(agySession())
 	if err != nil || !m.Cut || !strings.HasPrefix(m.Text, "# Report") {
 		t.Errorf("alone: %+v, %v", m, err)
+	}
+}
+
+// Of many messages that agy cut short, only the last is looked for in the other
+// file, also when the user has written since.
+func TestAgyLongMessages(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "transcript.jsonl")
+	var short, whole []string
+	for i := range 300 {
+		short = append(short, fmt.Sprintf(`{"step_index":%d,"type":"PLANNER_RESPONSE","content":"start %d","truncated_fields":["content"]}`, i, i))
+		whole = append(whole, fmt.Sprintf(`{"step_index":%d,"type":"PLANNER_RESPONSE","content":"start %d %s"}`, i, i, strings.Repeat("x", 9000)))
+	}
+	writeJSONFile(t, path, strings.Join(short, "\n")+"\n")
+	writeJSONFile(t, filepath.Join(dir, "transcript_full.jsonl"), strings.Join(whole, "\n")+"\n")
+	sess := Session{Agent: "agy", Kind: "path", Value: path}
+	for _, after := range []string{"", `{"step_index":300,"type":"USER_INPUT","content":"And?"}` + "\n"} {
+		appendLines(t, path, after)
+		start := time.Now()
+		m, err := New(Options{}).LastMessage(sess)
+		if err != nil || m.Cut || len(m.Text) != 9010 {
+			t.Errorf("LastMessage = %.20q, %d, cut %v, %v", m.Text, len(m.Text), m.Cut, err)
+		}
+		if took := time.Since(start); took > 2*time.Second {
+			t.Errorf("it took %s", took)
+		}
 	}
 }
 

@@ -284,12 +284,14 @@ func TestChatOfGrok(t *testing.T) {
 		`{"type":"tool_result","tool_call_id":"b","content":"ok"}`,
 		`{"type":"user","synthetic_reason":"system_reminder","content":[{"type":"text","text":"Be brief."}]}`,
 		`{"type":"user","synthetic_reason":"interjection","content":[{"type":"text","text":"Also the tax."}]}`,
+		`{"type":"assistant","content":"Will do."}`,
 	)
 	w.want(w.get(ChatQuery{}),
 		"user: Fix the total. [picture.png]", "thinking: Rounding.", "assistant: Looking.",
-		"run done: go test", // the user went on, so it runs no more
+		"run done: go test", // Grok went on after the user had, so it runs no more
 		"edit done: a.go < -x\n+z > ok",
-		"user: Also the tax.")
+		"user: Also the tax.",
+		"assistant: Will do.")
 }
 
 // A page is the newest items; older ones come a page at a time, each with the
@@ -420,7 +422,8 @@ func TestChatNews(t *testing.T) {
 func TestChatPicturesByPath(t *testing.T) {
 	w := newChat(t, FormatClaude)
 	home := filepath.Dir(filepath.Dir(w.path))
-	for _, name := range []string{"a.png", "b shot.JPG", "c.webp", "d.gif", "e.png", "repo/out/f.png", "repo/图 g.png", "h.png.txt", "i.png"} {
+	for _, name := range []string{"a.png", "b shot.JPG", "c.webp", "d.gif", "e.png", "repo/out/f.png", "repo/图 g.png", "h.png.txt", "i.png",
+		"j.png", "k.png", "l m.png", "n o.png", "shot (1).png"} {
 		full := filepath.Join(home, name)
 		if err := os.MkdirAll(filepath.Dir(full), 0o700); err != nil {
 			t.Fatal(err)
@@ -433,8 +436,11 @@ func TestChatPicturesByPath(t *testing.T) {
 		"![e](file://H/e.png \"e\") and [f](out/f.png), `图%20g.png`, ![g](%E5%9B%BE%20g.png)\n"+
 		"Not: H/gone.png, H/h.png.txt, https://example.com/a.png, ![x](https://example.com/H/a.png), out/f.png, a/H/a.png\n"+
 		"Again H/a.png and then H/i.png", "H", home)
-	w.write(answer(text))
+	w.write(answer(text), answer(strings.ReplaceAll("`cp x.png H/j.png`, H/a.png,H/k.png file://H/l%20m.png \"H/n o.png\" ![](H/shot (1).png)", "H", home)))
 	p := w.get(ChatQuery{})
+	if got := short(p)[1]; !strings.HasSuffix(got, " [j.png] [a.png] [k.png] [l m.png] [n o.png] [shot (1).png]") {
+		t.Errorf("in other forms: %q", got)
+	}
 	var names []string
 	for _, pic := range p.Items[0].Images {
 		names = append(names, pic.Name)
@@ -487,5 +493,189 @@ func TestChatHasLimits(t *testing.T) {
 	w.sess.Agent = "cursor"
 	if _, err := w.r.Chat(w.sess, ChatQuery{}); Reason(err) == "" {
 		t.Errorf("a program with no record that can be read: %v", err)
+	}
+}
+
+func codexEnded(item string) string {
+	return `{"type":"event_msg","payload":{"type":"item_completed","item":` + item + `}}`
+}
+
+func codexCallLine(id, command string) string {
+	return `{"type":"response_item","payload":{"type":"function_call","call_id":"` + id + `","name":"exec_command","arguments":"{\"cmd\":\"` + command + `\"}"}}`
+}
+
+func codexRan(id, command, output string) string {
+	return codexEnded(`{"type":"CommandExecution","id":"` + id + `","command":"` + command + `","aggregated_output":"` + output + `","exit_code":0,"status":"completed"}`)
+}
+
+// The older history records some items beside the calls; the calls stay.
+func TestChatOfCodexKeepsItsSteps(t *testing.T) {
+	w := newChat(t, FormatCodex,
+		`{"type":"session_meta","payload":{"id":"s","history_mode":"legacy"}}`,
+		`{"type":"event_msg","payload":{"type":"user_message","message":"Go."}}`,
+		codexCallLine("a", "make"),
+		`{"type":"response_item","payload":{"type":"function_call_output","call_id":"a","output":"ok"}}`,
+		codexEnded(`{"type":"ImageView","id":"v","path":"/x.png"}`),
+	)
+	w.want(w.get(ChatQuery{}), "user: Go.", "run done: make > ok")
+}
+
+// Calls at the same time end in any order, and the client asks in between; it
+// has each once. One that goes on in the background runs until its item comes.
+func TestChatOfCodexCallsAtOnce(t *testing.T) {
+	w := newChat(t, FormatCodex, `{"type":"session_meta","payload":{"id":"s","history_mode":"paginated"}}`,
+		codexEnded(`{"type":"UserMessage","id":"u","content":[{"type":"text","text":"Go."}]}`),
+		codexCallLine("a", "make a"), codexCallLine("b", "make b"))
+	var held []ChatItem
+	rev := ""
+	poll := func() ChatPage {
+		t.Helper()
+		q := ChatQuery{Rev: rev}
+		if len(held) > 0 {
+			q.From = &held[len(held)-1].Line
+			for i := len(held) - 1; i >= 0; i-- {
+				if held[i].Tool != nil && held[i].Tool.State == ToolRunning {
+					q.From = &held[i].Line
+				}
+			}
+		}
+		p := w.get(q)
+		rev = p.Rev
+		if q.From != nil && !p.Unchanged && !p.Reset {
+			for len(held) > 0 && held[len(held)-1].Line >= *q.From {
+				held = held[:len(held)-1]
+			}
+			p.Items = append(held, p.Items...)
+		} else if p.Unchanged {
+			p.Items = held
+		}
+		held = p.Items
+		return p
+	}
+	w.want(poll(), "user: Go.", "run running: make a", "run running: make b")
+	w.write(codexRan("a", "make a", "A"))
+	w.want(poll(), "user: Go.", "run running: make b", "run done: make a > A")
+	w.write(codexRan("b", "make b", "B"))
+	w.want(poll(), "user: Go.", "run done: make a > A", "run done: make b > B")
+	w.write(codexEnded(`{"type":"AgentMessage","id":"m","content":[{"type":"Text","text":"Built."}]}`))
+	w.want(poll(), "user: Go.", "run done: make a > A", "run done: make b > B", "assistant: Built.")
+
+	w.write(codexCallLine("c", "serve"),
+		`{"type":"response_item","payload":{"type":"function_call_output","call_id":"c","output":"Wall time: 1 s\nProcess running with session ID 7\nOutput:\nup"}}`)
+	w.want(poll(), "user: Go.", "run done: make a > A", "run done: make b > B", "assistant: Built.", "run running: serve")
+	w.write(codexRan("c", "serve", "down"))
+	w.want(poll(), "user: Go.", "run done: make a > A", "run done: make b > B", "assistant: Built.", "run done: serve > down")
+}
+
+// Secrets are hidden before a text is cut, so none can lose the part that tells
+// it is one.
+func TestChatHidesSecretsBeforeItCuts(t *testing.T) {
+	secret := "correct-horse-battery"
+	at := func(cut int) string { return strings.Repeat("x", cut-10) + secret + strings.Repeat("y", chatDetail) }
+	half := chatDetail/2 - 20
+	calls, _ := json.Marshal(map[string]any{"type": "assistant", "message": map[string]any{"content": []any{
+		map[string]any{"type": "thinking", "thinking": at(chatThought)},
+		map[string]any{"type": "tool_use", "id": "a", "name": "Bash", "input": map[string]any{"command": at(half)}},
+		map[string]any{"type": "tool_use", "id": "b", "name": "Grep", "input": map[string]any{"pattern": at(chatTitle)}},
+	}}})
+	result, _ := json.Marshal(map[string]any{"type": "user", "message": map[string]any{"content": []any{
+		map[string]any{"type": "tool_result", "tool_use_id": "a", "content": at(half)},
+	}}})
+	w := newChat(t, FormatClaude, string(calls), string(result))
+	b, _ := json.Marshal(w.get(ChatQuery{Mask: func(s string) string { return strings.ReplaceAll(s, secret, "*") }}))
+	if strings.Contains(string(b), "correct") || strings.Contains(string(b), "battery") {
+		t.Errorf("part of the secret is there: %s", b)
+	}
+}
+
+// A step that still runs far above does not make the client lose its place.
+func TestChatNewsOfALongWait(t *testing.T) {
+	w := newChat(t, FormatClaude, user("Go."),
+		`{"type":"assistant","message":{"content":[{"type":"tool_use","id":"a","name":"Task","input":{"description":"Look"}}]}}`)
+	from := w.get(ChatQuery{}).Items[1].Line
+	noise := `{"type":"progress","text":"` + strings.Repeat("x", 1<<20) + `"}`
+	for i := range chatNews>>20 + 2 {
+		w.write(answer(fmt.Sprintf("message %d", i)), noise)
+	}
+	p := w.get(ChatQuery{})
+	last := p.Items[len(p.Items)-1].Line
+	w.write(answer("the last"))
+	got := w.get(ChatQuery{Rev: p.Rev, From: &from})
+	if got.Reset || got.From == nil || *got.From <= from || *got.From > last {
+		t.Fatalf("reset %v, from %v; want a line between %d and %d", got.Reset, got.From, from, last)
+	}
+	if n := len(got.Items); n < 2 || got.Items[n-1].Text != "the last" || got.Items[0].Line < *got.From {
+		t.Errorf("%d items from line %d", n, got.Items[0].Line)
+	}
+	// A client that is far behind starts over.
+	for range chatNewsItems + 1 {
+		w.write(answer("more"))
+	}
+	if got = w.get(ChatQuery{Rev: got.Rev, From: &last}); !got.Reset || len(got.Items) > chatItems {
+		t.Errorf("%d items, reset %v", len(got.Items), got.Reset)
+	}
+}
+
+// What the user writes while a tool runs can stand before the tool's result.
+func TestChatOfWordsWhileAToolRuns(t *testing.T) {
+	call := `{"type":"assistant","message":{"content":[{"type":"tool_use","id":"a","name":"Bash","input":{"command":"make"}}]}}`
+	w := newChat(t, FormatClaude, user("Go."), call, `{"type":"attachment","attachment":{"type":"queued_command","prompt":"Faster."}}`)
+	p := w.get(ChatQuery{})
+	w.want(p, "user: Go.", "run running: make", "user: Faster.")
+	w.write(`{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"a","is_error":true,"content":"no"}]}}`)
+	from := p.Items[1].Line
+	w.want(w.get(ChatQuery{Rev: p.Rev, From: &from}), "run failed: make > no", "user: Faster.")
+
+	// Stopped: no result ever comes. The older page knows it from what follows.
+	w = newChat(t, FormatClaude, user("Go."), call, user("Again."))
+	for range chatItems {
+		w.write(answer("more"))
+	}
+	p = w.get(ChatQuery{})
+	before := p.Items[0].Line
+	w.want(w.get(ChatQuery{Rev: p.Rev, Before: &before}), "user: Go.", "run done: make", "user: Again.")
+	w = newChat(t, FormatClaude, user("Go."), call)
+	w.write(user("Again."))
+	for range chatItems - 1 {
+		w.write(answer("more"))
+	}
+	p = w.get(ChatQuery{})
+	before = p.Items[0].Line
+	w.want(w.get(ChatQuery{Rev: p.Rev, Before: &before}), "user: Go.", "run done: make")
+}
+
+// Another session in the same program is noticed, without a look at the
+// processes at each question.
+func TestChatFindsTheSessionAnew(t *testing.T) {
+	r := fixtureReader()
+	looks := 0
+	open := filepath.Join(t.TempDir(), "rollout-2026-12-26T09-00-00-"+agyID+".jsonl")
+	writeJSONFile(t, open, `{"type":"event_msg","payload":{"type":"user_message","message":"one"}}`+"\n")
+	r.opts.TreePIDs = func(ProcessRoots) []int { return []int{7} }
+	r.opts.OpenFiles = func([]int) []string { looks++; return []string{open} }
+	sess := Session{Pane: "w1:p1", Agent: "codex", Roots: ProcessRoots{PID: 7}}
+	text := func() string {
+		t.Helper()
+		p, err := r.Chat(sess, ChatQuery{})
+		if err != nil || len(p.Items) != 1 {
+			t.Fatalf("%+v, %v", p, err)
+		}
+		return p.Items[0].Text
+	}
+	for range 3 {
+		if got := text(); got != "one" || looks != 1 {
+			t.Errorf("%q after %d looks", got, looks)
+		}
+	}
+	open = strings.Replace(open, agyID, grokID, 1)
+	writeJSONFile(t, open, `{"type":"event_msg","payload":{"type":"user_message","message":"two"}}`+"\n")
+	r.mu.Lock()
+	for k, f := range r.chats {
+		f.at = f.at.Add(-2 * chatFind)
+		r.chats[k] = f
+	}
+	r.mu.Unlock()
+	if got := text(); got != "two" {
+		t.Errorf("still %q", got)
 	}
 }

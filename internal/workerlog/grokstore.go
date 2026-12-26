@@ -66,6 +66,8 @@ type grokStore struct {
 	lines []byte
 	began int64
 	used  time.Time
+	// said has the lines of each message by its hash.
+	said map[string][]byte
 }
 
 // grokStoreKept is for how long the lines of a session nobody reads stay.
@@ -76,34 +78,33 @@ func (r *Reader) openGrokStore(path string) (*logFile, error) {
 	if err != nil {
 		return nil, missing(ReasonUnreadable, err)
 	}
+	r.storeMu.Lock()
+	defer r.storeMu.Unlock()
 	root, stamp := grokRoot(path)
-	r.mu.Lock()
-	was := r.stores[path]
-	r.mu.Unlock()
 	now := time.Now()
-	s := grokStore{stamp: stamp, lines: was.lines, began: was.began, used: now}
-	if was.stamp != stamp || was.stamp == "" {
-		lines, err := grokStoreLines(path, root)
+	was := r.stores[path]
+	s := was
+	s.stamp, s.used = stamp, now
+	if was.stamp != stamp {
+		lines, said, err := grokStoreLines(path, root, was.said)
 		switch {
 		case err != nil && was.stamp == "":
 			return nil, missing(ReasonUnreadable, err)
-		case err != nil: // Grok is at work on it: what was there will do until it is done.
+		case err != nil || len(lines) == 0 && len(was.lines) > 0: // Grok is at work on it: what was there will do until it is done.
 			s.stamp = was.stamp
 		default:
-			s.lines = lines
+			s.lines, s.said = lines, said
 			if was.stamp == "" || !bytes.HasPrefix(lines, was.lines) {
 				s.began = now.UnixNano()
 			}
 		}
 	}
-	r.mu.Lock()
 	for p, o := range r.stores {
 		if now.Sub(o.used) > grokStoreKept {
 			delete(r.stores, p)
 		}
 	}
 	r.stores[path] = s
-	r.mu.Unlock()
 	return &logFile{ReaderAt: bytes.NewReader(s.lines), Closer: io.NopCloser(nil), size: int64(len(s.lines)), info: st, began: s.began}, nil
 }
 
@@ -126,10 +127,11 @@ func grokRoot(path string) (root, stamp string) {
 
 var blobKey = regexp.MustCompile(`^agentKv:blob:([0-9a-fA-F]{64})$`)
 
-func grokStoreLines(path, root string) ([]byte, error) {
-	var out []byte
-	err := sqlitefile.Table(path, "cursorDiskKV", func(rows []sqlitefile.Row) error {
-		out = nil
+// grokStoreLines turns the messages into lines; was has those of the messages
+// turned before.
+func grokStoreLines(path, root string, was map[string][]byte) (out []byte, said map[string][]byte, err error) {
+	err = sqlitefile.Table(path, "cursorDiskKV", func(rows []sqlitefile.Row) error {
+		out, said = nil, map[string][]byte{}
 		blobs := map[string]sqlitefile.Row{}
 		for _, row := range rows {
 			key, err := row.Column(0)
@@ -157,18 +159,24 @@ func grokStoreLines(path, root string) ([]byte, error) {
 			if !ok || messages != 0 && h.field != messages {
 				continue
 			}
-			b, err := row.Column(1)
-			if err != nil {
-				return err
+			lines, ok := was[h.id]
+			if !ok {
+				b, err := row.Column(1)
+				if err != nil {
+					return err
+				}
+				m := decode(b)
+				if str(m, "role") == "" {
+					continue
+				}
+				lines = grokStoreMessage(m)
 			}
-			if m := decode(b); str(m, "role") != "" {
-				messages = h.field
-				out = append(out, grokStoreMessage(m)...)
-			}
+			messages, said[h.id] = h.field, lines
+			out = append(out, lines...)
 		}
 		return nil
 	})
-	return out, err
+	return out, said, err
 }
 
 type blobRef struct {
