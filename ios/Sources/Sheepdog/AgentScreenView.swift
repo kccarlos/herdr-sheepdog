@@ -623,7 +623,8 @@ private struct AgentWindowContent: View, Equatable {
                     .foregroundStyle(Color(.systemRed))
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("agentScreen.inputError")
-            } else if let reply = window.lastReply {
+            } else if let reply = window.lastReply, !(showsChat && model.isDemo) {
+                // The demo's chat has its answer in a row of its own.
                 Text(reply)
                     .font(.caption)
                     .foregroundStyle(.secondary)

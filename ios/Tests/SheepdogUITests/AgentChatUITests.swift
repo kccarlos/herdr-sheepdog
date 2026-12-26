@@ -106,6 +106,21 @@ final class AgentChatUITests: UITestCase {
         XCTAssertTrue(app.buttons["agentChat.switch.chat"].isSelected)
     }
 
+    // ui-only: the same answer as a chat row and as the line under the composer.
+    func testTheDemoSaysOnceThatNothingWasSent() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogOpenDemo", "-sheepdogAgentChat", "-sheepdogDemoSilent"]
+        app.launch()
+        showAgentsPane(app)
+        openAgentWindow(app, alias: "claude-auth", until: app.collectionViews["agentChat.list"])
+        typeWhenFocused(app.textFields["agentScreen.field"], "Now add a test")
+        tapWhenTappable(app.buttons["agentScreen.send"], "Send")
+        let notice = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'nothing was sent'"))
+        XCTAssertTrue(notice.firstMatch.waitForExistence(timeout: 15), "the demo's answer")
+        XCTAssertFalse(app.staticTexts["agentScreen.reply"].waitForExistence(timeout: 5), "not again under the composer")
+        XCTAssertEqual(notice.count, 1)
+    }
+
     // ui-only: the real window against a daemon without the feature, with the chat remembered from another one.
     func testADaemonWithoutTheChatKeepsTheTerminalAlone() throws {
         let stub = try daemon(features: ["term"])
