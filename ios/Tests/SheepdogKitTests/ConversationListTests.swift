@@ -18,7 +18,7 @@ final class ConversationListTests: XCTestCase {
         var page: CheckedContinuation<Void, Never>?
         /// Another screen over the conversation.
         var covered = false
-        var blankAfter: Duration = .seconds(3)
+        let waits = HeldWaits()
         var blanks = 0
     }
 
@@ -33,7 +33,7 @@ final class ConversationListTests: XCTestCase {
                     if screen.strip { Color.clear.frame(height: 50) }
                     ConversationView(rows: screen.rows, voiceName: "Sheepdog", canLoadOlder: screen.older, loadOlder: {
                         await withCheckedContinuation { screen.page = $0 }
-                    }, ask: { _ in }, blankAfter: screen.blankAfter, onBlank: { screen.blanks += 1 }, inFront: { true })
+                    }, ask: { _ in }, blankSleep: { await screen.waits.wait($0) }, onBlank: { screen.blanks += 1 }, inFront: { true })
                         .frame(maxHeight: .infinity)
                 }
                 .toolbar(.hidden, for: .navigationBar)
@@ -111,44 +111,63 @@ final class ConversationListTests: XCTestCase {
         }
     }
 
-    /// Catches a false alarm: a record while the history is on its way,
-    /// while the reader moves through it, when the rows are swapped under
-    /// the list, or around another screen covering it.
-    func testAListThatLoadsMovesOrIsCoveredIsNotRecorded() async throws {
+    /// Catches a false alarm: a record while the reader moves through the
+    /// history, or when the rows are swapped under the list.
+    func testAListThatMovesOrGetsOtherRowsIsNotRecorded() async throws {
         let screen = Screen()
-        screen.blankAfter = .milliseconds(300)
-        // Longer than the wait, as each state below is held.
-        let wait = Duration.milliseconds(900)
         screen.older = true
-        _ = try await showsNewestRow([], then: history(40), animated: true, on: screen) { list in
-            await hold(wait)
-            XCTAssertEqual(screen.blanks, 0, "at the newest row")
+        _ = try await showsNewestRow([], then: history(20), animated: true, on: screen) { list in
+            await expectNoRecord(screen, "at the newest row")
             list.setContentOffset(CGPoint(x: 0, y: -list.adjustedContentInset.top), animated: false)
-            await hold(wait)
-            XCTAssertEqual(screen.blanks, 0, "at the first row")
+            await expectNoRecord(screen, "at the first row")
+            var height = list.contentSize.height
             screen.rows = history(12, days: 3, newestDay: 4)
-            await hold(wait)
-            XCTAssertEqual(screen.blanks, 0, "after other rows came in")
-            screen.covered = true
-            await hold(wait)
-            XCTAssertEqual(screen.blanks, 0, "under another screen")
-            screen.covered = false
-            await hold(wait)
-            XCTAssertEqual(screen.blanks, 0, "back from another screen")
-            screen.rows = []
-            await hold(wait)
-            XCTAssertEqual(screen.blanks, 0, "with no messages yet")
-            screen.rows = history(200)
-            await hold(wait)
-            XCTAssertEqual(screen.blanks, 0, "after the history of a launch")
+            await pump("the other rows") { list.contentSize.height != height }
+            await expectNoRecord(screen, "after other rows came in")
+            XCTAssertEqual(screen.waits.asked, .seconds(3), "the list was never looked at")
         }
     }
 
-    /// Runs the screen for this long: only for showing that something that
-    /// waits its own time did not happen.
-    private func hold(_ time: Duration) async {
-        let end = ContinuousClock.now + time
-        await pump("\(time) to pass", timeout: 30) { ContinuousClock.now >= end }
+    /// Catches a false alarm while the history is on its way.
+    func testAListWaitingForItsHistoryIsNotRecorded() async throws {
+        let screen = Screen()
+        screen.older = true
+        _ = try await showsNewestRow([], then: history(20), animated: true, on: screen) { list in
+            let height = list.contentSize.height
+            screen.rows = []
+            await pump("the empty state") { list.contentSize.height != height }
+            await expectNoRecord(screen, "with no messages yet")
+            screen.rows = history(30)
+            await pump("the end of the history") { showsItsEnd(list) }
+            await expectNoRecord(screen, "after the history of a launch")
+            XCTAssertEqual(screen.waits.asked, .seconds(3), "the list was never looked at")
+        }
+    }
+
+    /// Catches a false alarm around another screen covering the list.
+    func testACoveredListIsNotRecorded() async throws {
+        let screen = Screen()
+        _ = try await showsNewestRow([], then: history(20), animated: true, on: screen) { list in
+            // The push and the pop take their time otherwise.
+            func cover(_ covered: Bool) async {
+                UIView.setAnimationsEnabled(false)
+                defer { UIView.setAnimationsEnabled(true) }
+                screen.covered = covered
+                await pump("the list \(covered ? "covered" : "back")") { (list.window == nil) == covered }
+            }
+            await cover(true)
+            await expectNoRecord(screen, "under another screen")
+            await cover(false)
+            await expectNoRecord(screen, "back from another screen")
+            XCTAssertEqual(screen.waits.asked, .seconds(3), "the list was never looked at")
+        }
+    }
+
+    /// Ends the watch's wait once what the screen did has reached it.
+    private func expectNoRecord(_ screen: Screen, _ state: String, file: StaticString = #filePath, line: UInt = #line) async {
+        await screen.waits.settle()
+        await screen.waits.end()
+        XCTAssertEqual(screen.blanks, 0, state, file: file, line: line)
     }
 
     /// Hosts a 402x700 pt screen with the cached rows and gives it the
@@ -166,6 +185,7 @@ final class ConversationListTests: XCTestCase {
         defer {
             window.isHidden = true
             window.rootViewController = nil
+            screen.waits.release()
         }
         window.layoutIfNeeded()
         let list = try XCTUnwrap(findSubview(ofType: UIScrollView.self, in: window))
