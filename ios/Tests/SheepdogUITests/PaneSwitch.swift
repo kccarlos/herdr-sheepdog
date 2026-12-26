@@ -198,8 +198,12 @@ extension XCTestCase {
     func typeWhenFocused(_ field: XCUIElement, _ text: String, tapAt: CGVector? = nil, file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertTrue(field.waitForExistence(timeout: 10), "\(field) never appeared", file: file, line: line)
         let focused = NSPredicate(format: "hasKeyboardFocus == true")
-        let deadline = Date().addingTimeInterval(10)
-        while !focused.evaluate(with: field), Date() < deadline {
+        // Ten looks of a second, not a deadline: `tap()` returns only once the app is idle, and an app
+        // that froze for 30 s in the tap (December 2026) used up a deadline there. UIKit takes the focus
+        // away from an app that comes back from such a freeze, so it needs another look and tap.
+        var looks = 0
+        while !focused.evaluate(with: field), looks < 10 {
+            looks += 1
             let wait = XCTNSPredicateExpectation(predicate: focused, object: field)
             if XCTWaiter().wait(for: [wait], timeout: 1) == .completed { break }
             if field.isTappable {
