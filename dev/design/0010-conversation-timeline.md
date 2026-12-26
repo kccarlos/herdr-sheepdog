@@ -555,8 +555,10 @@ Adopted from the review:
 - The settled question is one tap target, not a line with an inline
   "Said aloud" link; "closed" until the daemon sends the cancel reason.
 - Fold the voice's restatement of a settled question only when you did
-  not reply to it and it does not follow your own words (then it answers
-  you), so rule A (dialogue never folded) holds.
+  not reply to it and it is not the voice's first line after your own words
+  (then it answers you, also when the question came between the two), so
+  rule A (dialogue never folded) holds. One gap is left: a filler line
+  first ("Let me check"), then the question, then the answer.
 - The reconnect window is 5 minutes, not 2: the log shows it costs no
   rows.
 - A persistent route glyph in the voice bar instead of a 3-second line,
