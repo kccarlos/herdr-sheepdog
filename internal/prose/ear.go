@@ -299,6 +299,15 @@ func splitSentences(s string) []string {
 // comma, colon or semicolon (either width) is dropped first.
 func Terminate(s string) string { return terminate(s) }
 
+// FullStop ends s with a full stop, unless it ends a sentence already in any
+// script ("？"). For a line made around someone else's words.
+func FullStop(s string) string {
+	if last, _ := utf8.DecodeLastRuneInString(s); unicode.Is(unicode.Sentence_Terminal, last) {
+		return s
+	}
+	return s + "."
+}
+
 // terminate makes sure s ends with terminal punctuation.
 func terminate(s string) string {
 	s = strings.TrimSpace(s)

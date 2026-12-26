@@ -75,6 +75,9 @@ func TestReplacedLineLanguage(t *testing.T) {
 	if got := replacedLine("auth", "docs is asking do you want to create claude.txt.", false); got != "Dropping the earlier question from auth; now docs is asking do you want to create claude.txt." {
 		t.Errorf("en = %q", got)
 	}
+	if got := replacedLine("auth", "docs is asking 先写哪种测试？", false); got != "Dropping the earlier question from auth; now docs is asking 先写哪种测试？" {
+		t.Errorf("a Chinese question = %q", got)
+	}
 }
 
 // Run C, vertex, j2-approve-zh r1: the orchestrator's send_keys confirmation was
