@@ -1866,9 +1866,21 @@ test('words kept over a reload stay with the agent they were begun for', async (
   assert.equal(page.els['text-input'].value, '');
 });
 
-test('an agent that waits for something only its terminal can answer opens there', async (t) => {
-  const page = await agentPage(t, { state: 'blocked' });
-  assert.deepEqual([page.els['agent-term'].hidden, page.els['agent-latest'].hidden], [false, true]);
+for (const waits of [{ state: 'blocked' }, { state: 'done', last_block: { unread: true } }]) {
+  test('an agent that waits for something only its terminal can answer opens there: ' + waits.state, async (t) => {
+    const page = await agentPage(t, waits);
+    assert.deepEqual([page.els['agent-term'].hidden, page.els['agent-latest'].hidden], [false, true]);
+  });
+}
+
+test('an agent at an unread screen says what to do there, with a question and without', async (t) => {
+  const page = await agentPage(t, { state: 'done', attention: { group: 'needs_you' }, last_block: { unread: true, question: 'a question Sheepdog cannot answer' } });
+  assert.equal(page.els['agent-state'].textContent, 'Needs you');
+  assert.match(page.els['agent-unread'].innerHTML, /Answer in its terminal: a question Sheepdog cannot answer/);
+  page.net.agents[0].last_block = { unread: true, question: '', answered: true };
+  page.look();
+  await page.settled();
+  assert.match(page.els['agent-unread'].innerHTML, /read this screen\. Look at its terminal/);
 });
 
 test('a page that is loaded on an agent waits for the list before it picks Latest or Terminal', async (t) => {

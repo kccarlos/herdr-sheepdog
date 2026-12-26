@@ -200,13 +200,19 @@ func (s *Supervisor) checkUnread(ctx context.Context, row state.Agent) {
 	if stopsAtQuestion(row.Kind, read.Text) || stopsUnread(row.Kind, read.Text) {
 		return
 	}
-	if _, err := s.store.Update(row.PaneID, func(a *state.Agent) {
-		if a.State == row.State && a.LastBlock != nil {
+	if s.cfg.Marker != nil {
+		s.seedAttention(ctx, row) // after a restart: the group it leaves
+	}
+	now, err := s.store.Update(row.PaneID, func(a *state.Agent) {
+		if a.StateSince.Equal(row.StateSince) && a.LastBlock != nil {
 			a.LastBlock.Unread = false
 		}
-	}); err != nil {
+	})
+	if err != nil {
 		s.log.Log(logSource, "supervisor.state_error", row.PaneID, map[string]any{"error": err.Error()})
+		return
 	}
+	s.attentionAfterTransition(ctx, now)
 }
 
 // checkOpenPrompt is the open answer_prompt's lifetime check, on every

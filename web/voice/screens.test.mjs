@@ -38,6 +38,10 @@ test('an agent that waits without a card says where to answer, not only what it 
   const agent = (more) => nowList({ app: { agents: [{ pane_id: 'p', alias: 'billing', attention: { group: 'needs_you' }, ...more }] } });
   assert.match(agent({ state: 'blocked', last_block: { question: 'Run it?' } }), /Needs you.*data-agent="p".*Answer in its terminal: Run it\?/);
   assert.doesNotMatch(agent({ state: 'blocked', last_block: { question: 'Run it?', answered: true } }), /Run it/);
+  // herdr calls agy done at its prompts.
+  const agy = (last_block) => agent({ state: 'done', last_task: 'Fix it', last_block: { unread: true, ...last_block } });
+  assert.match(agy({ question: 'a question Sheepdog cannot answer', answered: false }), /Needs you.*Answer in its terminal: a question Sheepdog cannot answer/);
+  assert.match(agy({ question: '', answered: true }), /Needs you.*Sheepdog can.*t read this screen\. Look at its terminal\./);
   assert.doesNotMatch(agent({ state: 'idle', last_task: 'Fix it' }), /Answer in its terminal/); // its terminal shows an error
 });
 

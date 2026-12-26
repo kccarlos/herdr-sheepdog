@@ -64,7 +64,7 @@ func loadFixture(t *testing.T) fixtureFile {
 func TestClassifyFixture(t *testing.T) {
 	for _, tc := range loadFixture(t).Classify {
 		t.Run(tc.Name, func(t *testing.T) {
-			got := Classify(tc.State, tc.Marks.marks())
+			got := Classify(tc.State, false, tc.Marks.marks())
 			want := Attention{Group: tc.Group, Unread: tc.Unread, Pinned: tc.Pinned}
 			if got != want {
 				t.Fatalf("Classify(%s, %+v) = %+v, want %+v", tc.State, tc.Marks, got, want)
@@ -78,7 +78,7 @@ func TestOrderFixture(t *testing.T) {
 		t.Run(tc.Name, func(t *testing.T) {
 			items := make([]Item, len(tc.Agents))
 			for i, a := range tc.Agents {
-				items[i] = Item{Name: a.Name, Attention: Classify(a.State, a.Marks.marks())}
+				items[i] = Item{Name: a.Name, Attention: Classify(a.State, false, a.Marks.marks())}
 			}
 			Sort(items)
 			got := make([]string, len(items))
@@ -97,23 +97,28 @@ func TestClassify(t *testing.T) {
 	tests := []struct {
 		name  string
 		state herdr.State
+		waits bool
 		marks herdr.Marks
 		want  Attention
 	}{
-		{"blocked beats everything", herdr.StateBlocked, herdr.Marks{Turn: 3, Seen: seen(0), Pinned: true}, Attention{GroupNeedsYou, false, true}},
-		{"error beats working", herdr.StateWorking, herdr.Marks{Error: true}, Attention{GroupNeedsYou, false, false}},
-		{"working", herdr.StateWorking, herdr.Marks{Turn: 2, Seen: seen(0)}, Attention{GroupWorking, false, false}},
-		{"idle unseen turn", herdr.StateIdle, herdr.Marks{Turn: 2, Seen: seen(1)}, Attention{GroupDone, true, false}},
-		{"idle seen turn", herdr.StateIdle, herdr.Marks{Turn: 2, Seen: seen(2)}, Attention{GroupDone, false, false}},
-		{"turn 0 seen 0", herdr.StateIdle, herdr.Marks{Seen: seen(0), Word: herdr.StateDone}, Attention{GroupDone, false, false}},
-		{"no record, done word", herdr.StateIdle, herdr.Marks{Word: herdr.StateDone}, Attention{GroupDone, true, false}},
-		{"no record, idle word", herdr.StateDone, herdr.Marks{Turn: 9, Word: herdr.StateIdle}, Attention{GroupDone, false, false}},
-		{"unknown", herdr.StateUnknown, herdr.Marks{Pinned: true}, Attention{GroupNotRunning, false, true}},
-		{"empty state", "", herdr.Marks{}, Attention{GroupNotRunning, false, false}},
+		{"blocked beats everything", herdr.StateBlocked, false, herdr.Marks{Turn: 3, Seen: seen(0), Pinned: true}, Attention{GroupNeedsYou, false, true}},
+		{"error beats working", herdr.StateWorking, false, herdr.Marks{Error: true}, Attention{GroupNeedsYou, false, false}},
+		{"working", herdr.StateWorking, false, herdr.Marks{Turn: 2, Seen: seen(0)}, Attention{GroupWorking, false, false}},
+		{"idle unseen turn", herdr.StateIdle, false, herdr.Marks{Turn: 2, Seen: seen(1)}, Attention{GroupDone, true, false}},
+		{"idle seen turn", herdr.StateIdle, false, herdr.Marks{Turn: 2, Seen: seen(2)}, Attention{GroupDone, false, false}},
+		{"turn 0 seen 0", herdr.StateIdle, false, herdr.Marks{Seen: seen(0), Word: herdr.StateDone}, Attention{GroupDone, false, false}},
+		{"no record, done word", herdr.StateIdle, false, herdr.Marks{Word: herdr.StateDone}, Attention{GroupDone, true, false}},
+		{"no record, idle word", herdr.StateDone, false, herdr.Marks{Turn: 9, Word: herdr.StateIdle}, Attention{GroupDone, false, false}},
+		{"done at a prompt in its terminal", herdr.StateDone, true, herdr.Marks{Turn: 2, Seen: seen(1), Pinned: true}, Attention{GroupNeedsYou, false, true}},
+		{"idle at a prompt in its terminal", herdr.StateIdle, true, herdr.Marks{}, Attention{GroupNeedsYou, false, false}},
+		{"working again", herdr.StateWorking, true, herdr.Marks{}, Attention{GroupWorking, false, false}},
+		{"exited at a prompt", herdr.StateUnknown, true, herdr.Marks{}, Attention{GroupNotRunning, false, false}},
+		{"unknown", herdr.StateUnknown, false, herdr.Marks{Pinned: true}, Attention{GroupNotRunning, false, true}},
+		{"empty state", "", false, herdr.Marks{}, Attention{GroupNotRunning, false, false}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := Classify(tc.state, tc.marks); got != tc.want {
+			if got := Classify(tc.state, tc.waits, tc.marks); got != tc.want {
 				t.Fatalf("Classify = %+v, want %+v", got, tc.want)
 			}
 		})
