@@ -22,10 +22,11 @@ final class HeldWaits {
         }
     }
 
-    /// Ends the waits and lets what follows them run.
+    /// Ends the waits and lets what follows them run: it is queued on the
+    /// main queue before this marker.
     func end() async {
         release()
-        await pumpPastQueuedWork()
+        await withCheckedContinuation { done in DispatchQueue.main.async { done.resume() } }
     }
 
     /// Until no wait has started for two turns: for a change the test cannot

@@ -111,45 +111,55 @@ final class ConversationListTests: XCTestCase {
         }
     }
 
-    /// Catches a false alarm: a record while the history is on its way,
-    /// while the reader moves through it, when the rows are swapped under
-    /// the list, or around another screen covering it.
-    func testAListThatLoadsMovesOrIsCoveredIsNotRecorded() async throws {
+    /// Catches a false alarm: a record while the reader moves through the
+    /// history, when the rows are swapped under the list, or while the
+    /// history is on its way.
+    func testAListThatLoadsOrMovesIsNotRecorded() async throws {
         let screen = Screen()
         screen.older = true
         _ = try await showsNewestRow([], then: history(20), animated: true, on: screen) { list in
-            func look(_ state: String) async {
-                await screen.waits.settle()
-                await screen.waits.end()
-                XCTAssertEqual(screen.blanks, 0, state)
-            }
-            // The push and the pop take their time otherwise.
-            func cover(_ covered: Bool) async {
-                var now = Transaction()
-                now.disablesAnimations = true
-                withTransaction(now) { screen.covered = covered }
-                await pump("the list \(covered ? "covered" : "back")") { (list.window == nil) == covered }
-            }
-            await look("at the newest row")
+            await expectNoRecord(screen, "at the newest row")
             list.setContentOffset(CGPoint(x: 0, y: -list.adjustedContentInset.top), animated: false)
-            await look("at the first row")
+            await expectNoRecord(screen, "at the first row")
             var height = list.contentSize.height
             screen.rows = history(12, days: 3, newestDay: 4)
             await pump("the other rows") { list.contentSize.height != height }
-            await look("after other rows came in")
-            await cover(true)
-            await look("under another screen")
-            await cover(false)
-            await look("back from another screen")
+            await expectNoRecord(screen, "after other rows came in")
             height = list.contentSize.height
             screen.rows = []
             await pump("the empty state") { list.contentSize.height != height }
-            await look("with no messages yet")
+            await expectNoRecord(screen, "with no messages yet")
             screen.rows = history(40)
             await pump("the end of the history") { showsItsEnd(list) }
-            await look("after the history of a launch")
+            await expectNoRecord(screen, "after the history of a launch")
             XCTAssertEqual(screen.waits.asked, .seconds(3), "the list was never looked at")
         }
+    }
+
+    /// Catches a false alarm around another screen covering the list.
+    func testACoveredListIsNotRecorded() async throws {
+        let screen = Screen()
+        _ = try await showsNewestRow([], then: history(20), animated: true, on: screen) { list in
+            // The push and the pop take their time otherwise.
+            func cover(_ covered: Bool) async {
+                UIView.setAnimationsEnabled(false)
+                defer { UIView.setAnimationsEnabled(true) }
+                screen.covered = covered
+                await pump("the list \(covered ? "covered" : "back")") { (list.window == nil) == covered }
+            }
+            await cover(true)
+            await expectNoRecord(screen, "under another screen")
+            await cover(false)
+            await expectNoRecord(screen, "back from another screen")
+            XCTAssertEqual(screen.waits.asked, .seconds(3), "the list was never looked at")
+        }
+    }
+
+    /// Ends the watch's wait once what the screen did has reached it.
+    private func expectNoRecord(_ screen: Screen, _ state: String, file: StaticString = #filePath, line: UInt = #line) async {
+        await screen.waits.settle()
+        await screen.waits.end()
+        XCTAssertEqual(screen.blanks, 0, state, file: file, line: line)
     }
 
     /// Hosts a 402x700 pt screen with the cached rows and gives it the
