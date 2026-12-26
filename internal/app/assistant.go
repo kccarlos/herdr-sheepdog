@@ -41,6 +41,7 @@ type assistantView struct {
 	asks      func(open bool) []flow.Ask
 	inbox     plans.Inbox // nil when plans.json cannot be read
 	progress  func(project, plan string) (string, []factory.PlanTask, error)
+	repoAt    func(repo string) (folder string, err error)
 }
 
 var errNoPlans = errors.New("plans are not available")
@@ -50,16 +51,26 @@ func (v *assistantView) ProposePlan(ctx context.Context, by mcp.Caller, p mcp.Pr
 	if v.inbox == nil {
 		return mcp.Proposed{}, errNoPlans
 	}
-	_, folders := v.look(ctx)
-	folder, ok := folders[p.Place]
-	if !ok {
-		return mcp.Proposed{}, mcp.Refusal("There is no such place. Take the id of one that status lists.")
+	folder := ""
+	switch {
+	case (p.Place == "") == (p.Repo == ""):
+		return mcp.Proposed{}, mcp.Refusal("Give either place, the id of one that status lists, or repo, not both.")
+	case p.Repo != "":
+		var err error
+		if folder, err = v.repoAt(p.Repo); err != nil {
+			return mcp.Proposed{}, v.refusal(err, "")
+		}
+	default:
+		_, folders := v.look(ctx)
+		if folder = folders[p.Place]; folder == "" {
+			return mcp.Proposed{}, mcp.Refusal("There is no such place. Take the id of one that status lists.")
+		}
 	}
 	var files []plans.Listed
 	for _, f := range p.Files {
 		files = append(files, plans.Listed(f))
 	}
-	got, err := v.inbox.Propose(plans.Draft{Connection: by.Connection, Source: by.Site, Folder: folder, Title: p.Title, Text: p.Plan, DoneWhen: p.DoneWhen, Files: files})
+	got, err := v.inbox.Propose(plans.Draft{Connection: by.Connection, Source: by.Site, Folder: folder, Repo: p.Repo, Title: p.Title, Text: p.Plan, DoneWhen: p.DoneWhen, Files: files})
 	if err != nil {
 		return mcp.Proposed{}, v.refusal(err, folder)
 	}
@@ -246,7 +257,10 @@ func (a *App) planArrived(v *assistantView, p plans.Plan) {
 		from = "A program on this computer" // it opens the sentence; a site's name stays as written
 	}
 	folder := v.folderName(p.Folder)
-	if slices.Contains(v.homes, p.Folder) {
+	switch {
+	case p.Repo != "": // its name, which is the folder's too, is the assistant's word
+		folder = "a GitHub repository"
+	case slices.Contains(v.homes, p.Folder):
 		folder = "your " + folder
 	}
 	a.push.Notify(push.Notification{

@@ -92,7 +92,8 @@ func FailureClass(err error) string {
 type RunSpec struct {
 	Name, Cwd, Prompt, ClaudeConfig string
 	Argv                            []string
-	Labels, Env                     map[string]string // Env holds secrets: never argv
+	Labels, Env                     map[string]string         // Env holds secrets: never argv
+	Trusting                        func(folder string) error // called before folder is written into Claude's record; an error keeps it out
 }
 
 // ClaudeArgv returns the launch argv for Claude Code coordinator and worker
@@ -189,7 +190,7 @@ func StartTerminal(ctx context.Context, client *hc.Client, spec RunSpec, beforeL
 	}
 	cli := ArgvCLI(spec.Argv)
 	if cli == "claude" {
-		if err := preAcceptClaudeTrust(spec.ClaudeConfig, spec.Cwd); err != nil {
+		if err := preAcceptClaudeTrust(spec.ClaudeConfig, spec.Cwd, spec.Trusting); err != nil {
 			return hc.Terminal{}, false, Fail(flow.ClassSettled, err)
 		}
 	}
@@ -224,16 +225,68 @@ func defaultClaudeConfig() string {
 	return ""
 }
 
-func preAcceptClaudeTrust(configPath, cwd string) error {
-	path := cmp.Or(strings.TrimSpace(configPath), defaultClaudeConfig())
-	if path == "" {
-		return nil
-	}
-	if testing.Testing() {
+// claudeConfig is Claude's own record, given or found; under go test only one in the temp dir.
+func claudeConfig(given string) (string, error) {
+	path := cmp.Or(strings.TrimSpace(given), defaultClaudeConfig())
+	if path != "" && testing.Testing() {
 		absCfg, err := filepath.Abs(path)
 		if rel, rerr := filepath.Rel(os.TempDir(), absCfg); err != nil || rerr != nil || strings.HasPrefix(rel, "..") {
-			return fmt.Errorf("world: %s is outside the temp dir under go test", path)
+			return "", fmt.Errorf("world: %s is outside the temp dir under go test", path)
 		}
+	}
+	return path, nil
+}
+
+// ClaudeTrusted lists folder and the folders above it that Claude's record calls trusted, nearest
+// first: Claude asks about none of what is below them. It only reads, and what it cannot read is not
+// trusted. folder need not be there yet.
+func ClaudeTrusted(configPath, folder string) []string {
+	path, err := claudeConfig(configPath)
+	if path == "" || err != nil {
+		return nil
+	}
+	var record struct {
+		Projects map[string]map[string]any `json:"projects"`
+	}
+	if data, err := os.ReadFile(path); err != nil || json.Unmarshal(data, &record) != nil {
+		return nil
+	}
+	at, err := filepath.EvalSymlinks(folder)
+	if err != nil {
+		above, err := filepath.EvalSymlinks(filepath.Dir(folder))
+		if err != nil {
+			return nil
+		}
+		at = filepath.Join(above, filepath.Base(folder))
+	}
+	var out []string
+	for ; ; at = filepath.Dir(at) {
+		for known, entry := range record.Projects {
+			if entry["hasTrustDialogAccepted"] == true && strings.EqualFold(known, at) && SameFolder(known, at) {
+				out = append(out, at)
+				break
+			}
+		}
+		if at == filepath.Dir(at) {
+			return out
+		}
+	}
+}
+
+// SameFolder also knows a folder by another path, such as one in other letters.
+func SameFolder(a, b string) bool {
+	if a == b {
+		return true
+	}
+	fa, errA := os.Stat(a)
+	fb, errB := os.Stat(b)
+	return errA == nil && errB == nil && os.SameFile(fa, fb)
+}
+
+func preAcceptClaudeTrust(configPath, cwd string, trusting func(string) error) error {
+	path, err := claudeConfig(configPath)
+	if path == "" || err != nil {
+		return err
 	}
 	absCwd, err := absolutePath(cwd)
 	if err != nil {
@@ -259,6 +312,9 @@ func preAcceptClaudeTrust(configPath, cwd string) error {
 	}
 	if entry["hasTrustDialogAccepted"] == true && root["hasCompletedOnboarding"] == true {
 		return nil // already trusted: do not race live sessions that rewrite this file
+	}
+	if entry["hasTrustDialogAccepted"] != true && trusting != nil && trusting(absCwd) != nil {
+		return nil // Claude asks the person itself
 	}
 	entry["hasTrustDialogAccepted"] = true
 	projects[absCwd] = entry

@@ -2191,12 +2191,15 @@ that expires, or that is sent again while it waits, sends none.
   `source` is the daemon's own word for who sent it, never the sender's: `claude.ai`
   for an assistant on the web, `a program on this computer` with the `connection`
   `local`. Every card shows it, as "Plan from claude.ai".
+  `repo` (`owner/name`, only when the plan names a GitHub repository): Start clones it into
+  `folder`, or uses that folder when it holds the repository. Show both, outside the
+  assistant's words.
   `GET /api/plans/{id}` adds `text`, `done_when`, `files`, `added` and `fingerprint`.
   Show the text whole and raw, with Start below it.
 - `files` is the assistant's list of files the plan needs, at most 10:
   `[{"name","bytes"?,"sha256"?,"note"?}]`. These are the assistant's words, like the text.
   After Start the agent gets the `name` of an entry that a file was added for, among the assistant's
-  words; a `note` never reaches it.
+  words, as it gets `repo`; a `note` never reaches it.
 - `added` is what is really there, in Sheepdog's words:
   `[{"n","name","bytes","sha256","type","by","connection"?,"for"?,"problem"?}]`. `by` is
   `person`, or `assistant` with its `connection`. `for` is the entry of `files` it was added
@@ -2225,13 +2228,17 @@ that expires, or that is sent again while it waits, sends none.
   opens the card: it returns `{"recommend":"factory"|"agent","reason","fix"?,"results"?}`.
   A full disk is a warning named `disk`, and recommends an agent. When the folder
   is the home folder, `reason` first says so, and that the agent gets a space of
-  its own.
-- `POST /api/plans/{id}/start` takes `{"fingerprint","as":"factory"|"agent","kind"?,"again"?}`
+  its own. For a `repo` that is not there yet the start checks cannot run: it recommends an agent and says so.
+- `POST /api/plans/{id}/start` takes `{"fingerprint","as":"factory"|"agent","kind"?,"again"?,"repo"?}`
   and returns the plan with its `project` or `pane_id`. Only a paired device may:
   this computer itself gets `403 proof_required`. `plan_changed` means another text
   or other added files than the ones shown, `project_running` that the folder's project is not finished,
   `file_changed` that the added file named in `error` is gone from the computer or was changed there,
-  `already_closed` that the plan is no longer waiting. `start_unclear` means the
+  `already_closed` that the plan is no longer waiting. `repo` is the plan's own, sent back by a client
+  that shows it: without it `repo_not_shown`. The clone comes first and may take 5 minutes, so wait 7 for
+  the answer. `repo_not_ready` means that it failed,
+  that something else is in its folder, or, for the factory, that the person has not trusted the folder in Claude yet
+  or that `gh` could not say whether they may push; `error` is a sentence to show, and the next start clones nothing again. `start_unclear` means the
   daemon stopped during an earlier start: ask the person to look, then send
   `"again": true`. A failed start leaves the plan as it was.
 - `POST /api/plans/{id}/decline` ends it. Only a paired device may, as for start.

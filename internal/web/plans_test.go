@@ -35,7 +35,7 @@ func (f *trapFactory) StartSet(string, string, map[string]string) error { return
 func (f *trapFactory) StartSetWarnings(string, string, map[string]string) ([]onboard.Result, error) {
 	return nil, f.trap("StartSetWarnings")
 }
-func (f *trapFactory) StartPlan(string, string, string) (string, error) {
+func (f *trapFactory) StartPlan(string, string, string, bool) (string, error) {
 	return "", f.trap("StartPlan")
 }
 func (f *trapFactory) SayByID(context.Context, string, string, string) (factory.ProjectHead, error) {

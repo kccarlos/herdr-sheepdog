@@ -72,7 +72,7 @@ func TestToolsArePinned(t *testing.T) {
 	// What an assistant told its person wrong without these words.
 	for tool, words := range map[string][]string{
 		"status":       {"shows them the question", "not listed here", "read_plan", "Sheepdog's factory", "do not report it"},
-		"propose_plan": {"status does not list your plans", "sends text only", "name the commit", "the person adds the files"},
+		"propose_plan": {"status does not list your plans", "only owner/name", "only after the person presses Start", "sends text only", "name the commit", "the person adds the files"},
 		"read_plan":    {"waiting means the person has not started it"},
 	} {
 		for _, w := range words {
@@ -116,6 +116,8 @@ func TestPlanCalls(t *testing.T) {
 	}{
 		{"propose_plan", `{"place":"p","title":"CANARY-title","plan":"x","done_when":["y"]}`, nil, "CANARY-title"},
 		{"propose_plan", `{"place":"p","title":"CANARY-title","plan":"x","done_when":["y"],"files":[{"name":"a.zip","bytes":3,"sha256":"00","note":"n"},{"name":"b"}]}`, nil, "CANARY-title"},
+		{"propose_plan", `{"repo":"a/b","title":"CANARY-title","plan":"x","done_when":["y"]}`, nil, "CANARY-title"},
+		{"propose_plan", `{"repo":"a/b","branch":"CANARY","title":"x","plan":"x","done_when":["y"]}`, nil, "and nothing else"},
 		{"propose_plan", `{"place":"p","title":"CANARY-title","plan":"x","done_when":["y"],"start":true}`, nil, "and nothing else"},
 		{"propose_plan", `{"place":"p","title":"CANARY-title","plan":"x","done_when":["y"],"files":[{"name":"a","content":"AAAA"}]}`, nil, "and nothing else"},
 		{"propose_plan", `{"done_when":"CANARY"}`, nil, "and nothing else"},

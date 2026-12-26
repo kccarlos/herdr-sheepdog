@@ -199,6 +199,9 @@ struct PlanSheet: View {
 
     @ViewBuilder
     private func decision(_ card: PlanCard) -> some View {
+        if let note = card.plan.cloneNote {
+            Text(verbatim: note).font(.subheadline.weight(.semibold)).accessibilityIdentifier("plan.clone")
+        }
         // Nothing can be picked, so Start is off, until the checks and the agents are here.
         if checking || kinds == nil {
             ProgressView("Checking \(host)…")
@@ -283,7 +286,7 @@ struct PlanSheet: View {
     private func start() {
         guard let start = card?.start else { return }
         if attempt?.start != start { attempt = (start, UUID().uuidString) }
-        act("Start", .init(timeout: 60, keyed: true), key: attempt?.key) { [planID] in try await $0.startPlan(planID, start) }
+        act("Start", .init(timeout: start.timeout, keyed: true), key: attempt?.key) { [planID] in try await $0.startPlan(planID, start) }
     }
 
     private func act(_ action: String, _ kind: ActionRunner.Kind, key: String? = nil,
