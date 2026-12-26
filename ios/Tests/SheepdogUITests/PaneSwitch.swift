@@ -305,6 +305,22 @@ extension XCTestCase {
         return element
     }
 
+    /// For the message of an assertion that fails anyway: the scroll views
+    /// and the last 30 of the labels that `line` makes
+    /// a line of, with their frames, all read in one moment.
+    func whatStands(_ app: XCUIApplication, line: (String) -> String?) -> String {
+        guard let root = try? app.snapshot() else { return "no tree" }
+        var lists: [String] = [], lines: [String] = []
+        func visit(_ e: XCUIElementSnapshot) {
+            let at = String(format: "(%.0f,%.0f %.0fx%.0f)", e.frame.minX, e.frame.minY, e.frame.width, e.frame.height)
+            if e.elementType == .scrollView { lists.append(e.identifier + at) }
+            if let text = line(e.label), lines.last != text + at { lines.append(text + at) }
+            e.children.forEach(visit)
+        }
+        visit(root)
+        return "lists \(lists.joined(separator: " ")); \(lines.count) lines: \(lines.suffix(30).joined(separator: " | "))"
+    }
+
     /// Swipes down until the top of the list shows, for a test that scrolled
     /// past what it needs next.
     func scrollToTop(_ app: XCUIApplication, maxSwipes: Int = 6) {

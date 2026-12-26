@@ -120,9 +120,9 @@ public protocol TerminalSurface: AnyObject {
     /// Called when a pinch settles on a new font size.
     var onFontSizeChange: ((CGFloat) -> Void)? { get set }
     /// A one-finger vertical drag, in whole lines: positive when the finger
-    /// moves down (toward older output), negative when it moves up. herdr
-    /// owns the scrollback (`term-scroll`), so the surface never scrolls
-    /// itself.
+    /// moves down (toward older output), negative when it moves up. The
+    /// surface never scrolls by itself: the window sends the drag to the
+    /// computer (`term-scroll`) or moves the surface's own history.
     var onScroll: ((_ lines: Int) -> Void)? { get set }
     /// A tap on a cell, 0-based (`term-mouse` down and up).
     var onTap: ((_ col: Int, _ row: Int) -> Void)? { get set }

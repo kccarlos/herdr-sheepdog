@@ -141,6 +141,47 @@ final class ConversationContextTests: XCTestCase {
         XCTAssertNil(layout.attached["item.2"])
     }
 
+    /// The answer to what you typed after the question was settled names its
+    /// agent too, but it restates nothing.
+    func testAnAnswerToYourOwnWordsIsNotARestatement() {
+        let rows: [TimelineRow] = [
+            item(1, .approval, summary, at: 10, agent: "Codex", resolution: .confirmed, answer: "Yes", via: "tap"),
+            item(2, .shepherd, "what's going on?", at: 20, via: "typed"),
+            item(3, .dog, "Claude is done, Codex is done.", at: 20, via: "typed"),
+        ]
+        let layout = ConversationTimeline.layout(rows, showTechnical: false)
+        XCTAssertEqual(layout.rows.map(\.id), ["item.1", "item.2", "item.3"])
+        XCTAssertNil(layout.attached["item.1"])
+    }
+
+    /// The question came between your words and the voice's answer to them.
+    func testAnAnswerThatAQuestionOvertookIsNotARestatement() {
+        let first: [TimelineRow] = [
+            item(1, .shepherd, "what's going on?", at: 8),
+            item(2, .approval, summary, at: 10, agent: "Codex", resolution: .confirmed, answer: "Yes", via: "tap"),
+            item(3, .dog, "Claude is done, Codex is working.", at: 12),
+        ]
+        XCTAssertEqual(ConversationTimeline.layout(first, showTechnical: false).rows.map(\.id), ["item.1", "item.2", "item.3"])
+        let second: [TimelineRow] = [
+            item(1, .approval, summary, at: 10, agent: "Codex", resolution: .confirmed, answer: "Yes", via: "voice"),
+            item(2, .shepherd, "yes, and what else is running?", at: 20),
+            item(3, .approval, "Codex asks to run the tests.", at: 22, agent: "Codex", resolution: .confirmed, answer: "Yes", via: "tap"),
+            item(4, .dog, "Approved. Codex goes on, Claude is done.", at: 23),
+        ]
+        XCTAssertEqual(ConversationTimeline.layout(second, showTechnical: false).rows.map(\.id), ["item.1", "item.2", "item.3", "item.4"])
+    }
+
+    /// Words from before the question that were answered, or are older than
+    /// the window, do not make its restatement an answer.
+    func testARestatementFoldsAfterOlderWords() {
+        let question = item(3, .approval, summary, at: 200, agent: "Codex", resolution: .cancelled)
+        let restated = item(4, .dog, "Codex is asking to allow Finder.", at: 204)
+        let answered = [item(1, .shepherd, "what's going on?", at: 190), item(2, .dog, "Claude is done.", at: 192), question, restated]
+        XCTAssertEqual(ConversationTimeline.layout(answered, showTechnical: false).attached["item.3"]?.map(\.id), ["item.4"])
+        let old = [item(1, .shepherd, "thanks", at: 79), question, restated]
+        XCTAssertEqual(ConversationTimeline.layout(old, showTechnical: false).attached["item.3"]?.map(\.id), ["item.4"])
+    }
+
     func testNewsAboutTheSameAgentIsNotFoldedIntoTheQuestion() {
         let rows: [TimelineRow] = [
             item(1, .approval, summary, at: 10, agent: "Codex", resolution: .expired),

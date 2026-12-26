@@ -69,6 +69,18 @@ test('Start turns on with a pick, and sends the words that were on the screen', 
   assert.equal(p.plans.rows(), '');
 });
 
+test('a repository that Start clones is shown outside the assistant’s words, and goes with Start', async () => {
+  const p = page();
+  p.all['plans/p1'] = { ...PLAN, repo: 'octocat/<i>hello', folder: '/w/<i>hello' };
+  await p.open();
+  const [, after] = p.body().split('</section>');
+  assert.match(after, /Start clones a GitHub repository.*github\.com\/octocat\/&lt;i&gt;hello.*into <code>\/w\/&lt;i&gt;hello/s);
+  await p.pick('factory');
+  await p.act('start');
+  assert.equal(p.did('start')[0].body.repo, 'octocat/<i>hello');
+  assert.doesNotMatch(planPage({ plan: PLAN, run: '', paired: true, kinds: [], uploads: [] }, 'studio'), /clones/);
+});
+
 test('Start counts at once after a pick', async (t) => {
   const p = page(), now = performance.now;
   await p.open();
@@ -172,6 +184,24 @@ test('files that were added leave the pick alone, and Start sends the print of t
   assert.equal(p.canStart(), true);
   await p.act('start');
   assert.deepEqual([p.did('start')[0].body.fingerprint, p.did('start')[0].body.files], ['f-1,2,3', 3], 'the computer refuses Start from a page that shows no files');
+});
+
+test('a plan with a repository and files shows both, and Start names the repository with the print of the files', async () => {
+  const p = await withFiles({ 'plans/p1/files?for=1': async (init) => { const f = init.body.get('file'); return p.store([await added(1, f.name, await f.text(), { for: 1 })]); } });
+  const store = p.store;
+  p.store = (next) => (p.all['plans/p1'] = { ...store(next), repo: 'octocat/hello' });
+  p.store([]);
+  await p.open();
+  await p.pick('factory');
+  await p.file('add', 1);
+  await p.choose(new File(['one'], 'one.png'));
+  const [inside, outside] = p.body().split('</section>');
+  assert.match(inside, /This plan needs 2 files/);
+  assert.doesNotMatch(inside, /octocat/);
+  assert.match(outside, /File 1: added by you.*github\.com\/octocat\/hello/s);
+  assert.equal(p.canStart(), true, 'an own file took the pick away');
+  await p.act('start');
+  assert.deepEqual(p.did('start')[0].body, { fingerprint: 'f-1', repo: 'octocat/hello', files: 1, as: 'factory' });
 });
 
 test('a file of another device needs a new look, also when it comes with one of mine', async () => {

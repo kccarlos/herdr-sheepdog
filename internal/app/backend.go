@@ -60,7 +60,11 @@ func (a *App) newBackend(cfg config.Config) (b herdr.Backend, term *web.TermDeps
 // backend's existing space for the folder, or a new one.
 func hcTerm(core *herdrcore.Backend, roots []string) *web.TermDeps {
 	return &web.TermDeps{
-		Check:        core.TermReady,
+		Check: core.TermReady,
+		Version: func(ctx context.Context) (string, error) {
+			p, err := core.Ping(ctx)
+			return p.Version, err
+		},
 		Off:          hcTermOff,
 		Size:         core.PaneSize,
 		Shells:       shellHost(core),

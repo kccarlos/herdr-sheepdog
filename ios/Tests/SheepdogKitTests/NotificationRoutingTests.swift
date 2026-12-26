@@ -5,6 +5,7 @@ import UIKit
 import XCTest
 @testable import Sheepdog
 @testable import SheepdogKit
+import UserNotifications
 
 /// Notification actions, multi-computer tap routing, foreground suppression,
 /// and per-computer push registration state (audit findings 6, 7, and 8).
@@ -314,6 +315,125 @@ final class NotificationRoutingTests: XCTestCase {
         multi.handle(route: .window("%1", computer: "computer-a"))
         XCTAssertEqual(multi.notices.banner?.message, "That computer is no longer paired.")
         XCTAssertTrue(multi.navigation.path.isEmpty, "removed computer window route must not open current computer's %1")
+    }
+
+    // MARK: - A plan's notification
+
+    private func pairTwo(_ model: SessionViewModel) {
+        for (id, address) in [("work-id", "192.0.2.10:7777"), ("home-id", "198.51.100.20:7777")] {
+            model.settings.computers.save(PairedComputer(daemonID: id, name: id, addresses: [address], pin: "pin", deviceID: id, pairedAt: Date()), address: address)
+        }
+        model.settings.computers.currentID = "work-id"
+        model.settings.hasBeenConfigured = true
+        model.computersChanged()
+    }
+
+    private func tapPlan(_ computer: String, _ coordinator: PushCoordinator) async {
+        await coordinator.handle(action: UNNotificationDefaultActionIdentifier,
+                                 payload: PushPayload(kind: "plan", paneID: "", computer: computer, planID: "pln-1"), notificationID: "n")
+    }
+
+    private func makeTapCoordinator(_ model: SessionViewModel) -> PushCoordinator {
+        let settings = model.settings, names = suite
+        return PushCoordinator(defaults: defaults, store: settings.computers, makeSettings: { settings },
+                               makeKeyStore: { _ in PushContentKeyStore() }, namesSuite: names, makeClient: { DaemonClient(endpoint: $0) })
+    }
+
+    func testAPlanTapBeforeTheScreenExistsOpensThatComputersPlanWithoutSwitching() async {
+        let model = makeModel()
+        defer { model.fleet.set([]) }
+        pairTwo(model)
+        let coordinator = makeTapCoordinator(model)
+        await tapPlan("home-id", coordinator)
+        coordinator.model = model
+        XCTAssertEqual(model.presentation.current, .plan("pln-1", computerID: "home-id"))
+        XCTAssertEqual(model.currentComputerID, "work-id")
+    }
+
+    func testAPlanTapTakesTheSpacesSheetsPlaceAndWaitsBehindConsent() async {
+        let model = makeModel()
+        defer { model.fleet.set([]) }
+        pairTwo(model)
+        let coordinator = makeTapCoordinator(model)
+        coordinator.model = model
+        model.presentation.present(.spaces)
+        await tapPlan("home-id", coordinator)
+        XCTAssertEqual(model.presentation.current, .plan("pln-1", computerID: "home-id"))
+
+        model.presentation.dismissAll()
+        model.presentation.present(.consent)
+        await tapPlan("home-id", coordinator)
+        XCTAssertEqual(model.presentation.current, .consent, "the question keeps its screen")
+        model.presentation.dismiss(.consent)
+        XCTAssertEqual(model.presentation.current, .plan("pln-1", computerID: "home-id"))
+    }
+
+    func testAPlanTapWaitsBehindSettingsWithAPageOpen() async {
+        let model = makeModel()
+        defer { model.fleet.set([]) }
+        pairTwo(model)
+        let coordinator = makeTapCoordinator(model)
+        coordinator.model = model
+        model.navigation.settingsRoute = .models
+        let host = UIHostingController(rootView: SettingsView(meter: model.voice.meter).environmentObject(model))
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        defer {
+            window.isHidden = true
+            window.rootViewController = nil
+        }
+        await pump("Settings opens on the page and says it is in use") {
+            host.view.layoutIfNeeded()
+            return model.navigation.settingsRoute == nil
+        }
+        await pumpPastQueuedWork { host.view.layoutIfNeeded() }
+        model.presentation.present(.settings)
+        await tapPlan("home-id", coordinator)
+        XCTAssertEqual(model.presentation.current, .settings, "the page and what is typed on it stay")
+        model.presentation.dismiss(.settings)
+        XCTAssertEqual(model.presentation.current, .plan("pln-1", computerID: "home-id"))
+    }
+
+    func testTheLastOfTwoPlanTapsWinsWhileASheetCloses() async {
+        let model = makeModel()
+        defer { model.fleet.set([]) }
+        pairTwo(model)
+        model.presentation.present(.spaces)
+        model.presentation.appeared(.spaces)
+        model.presentation.dismiss(.spaces)
+        model.openPlan("pln-1", computerID: "home-id")
+        model.openPlan("pln-2", computerID: "home-id")
+        model.presentation.didDismiss()
+        XCTAssertEqual(model.presentation.current, .plan("pln-2", computerID: "home-id"))
+        model.presentation.dismiss(.plan("pln-2", computerID: "home-id"))
+        XCTAssertNil(model.presentation.current, "the earlier tap is gone")
+    }
+
+    func testAPlanWaitingForItsTurnIsDroppedWithItsComputer() async {
+        let model = makeModel()
+        defer { model.fleet.set([]) }
+        pairTwo(model)
+        // No address and no runtime: the unpair request has nowhere to go, so nothing waits for it.
+        let gone = PairedComputer(daemonID: "gone-id", name: "Old Mac", addresses: [], pin: "pin", deviceID: "d", pairedAt: Date())
+        model.settings.computers.save(gone, address: "")
+        model.presentation.present(.consent)
+        model.openPlan("pln-1", computerID: "gone-id")
+        await model.removeComputer("gone-id")
+        XCTAssertEqual(model.notices.banner?.message, AgentFocus.unpairedComputerMessage)
+        model.presentation.dismiss(.consent)
+        XCTAssertNil(model.presentation.current)
+    }
+
+    func testAPlanTapForARemovedComputerSaysSoAndOpensNothing() async {
+        let model = makeModel()
+        defer { model.fleet.set([]) }
+        pairTwo(model)
+        let coordinator = makeTapCoordinator(model)
+        coordinator.model = model
+        await tapPlan("gone-id", coordinator)
+        XCTAssertNil(model.presentation.current)
+        XCTAssertEqual(model.notices.banner?.message, AgentFocus.unpairedComputerMessage)
     }
 
     // MARK: - Finding 8: Foreground banner suppression, multi-computer registration & retry on .online

@@ -55,6 +55,13 @@ enum DebugLaunch {
     /// `-sheepdogAskConsent`: ask for the AI-services consent even when a
     /// UI test starts configured (the tests otherwise skip it).
     static var askConsent: Bool { arguments.contains("-sheepdogAskConsent") }
+    /// `-sheepdogTapNotification '{"plan_id":"pln-1"}'`: the app was started by a tap on a
+    /// notification with this `sheepdog` member, which no UI test can send itself.
+    static var tappedNotification: PushPayload? {
+        guard let i = arguments.firstIndex(of: "-sheepdogTapNotification"), i + 1 < arguments.count,
+              let sheepdog = try? JSONSerialization.jsonObject(with: Data(arguments[i + 1].utf8)) else { return nil }
+        return PushPayload(userInfo: ["sheepdog": sheepdog])
+    }
     /// `-sheepdogOpenDemo`: open the offline demo at launch, for the
     /// redesign screenshots (`RedesignShotsUITests`).
     static var openDemo: Bool { arguments.contains("-sheepdogOpenDemo") }

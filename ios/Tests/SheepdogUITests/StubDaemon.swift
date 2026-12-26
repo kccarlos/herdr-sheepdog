@@ -58,6 +58,8 @@ final class StubDaemon {
     private var answers: [String] = []
     /// Terminal screen snapshots by pane id (`GET /api/agents/<pane>/screen`).
     var screens: [String: String] = [:]
+    /// The report by pane id (`GET /api/agents/<pane>/misread`).
+    var misreads: [String: String] = [:]
     /// The `brain` member of `/api/state`: a text model that answers a typed line. Nil: nothing answers,
     /// and the app shows no keyboard button. Set it before `start()`.
     var brain: String?
@@ -134,6 +136,10 @@ final class StubDaemon {
     var enableEvents = false
     /// Enable live `/term` WebSocket streaming from `screens` so agent/coordinator windows go live instead of falling back to snapshots.
     var enableTerm = false
+    /// `/api/state`'s `herdr_backend`. With "hc", `/term` sends a pane's whole
+    /// screen text as the program printed it, more lines than fit; a repaint
+    /// is the last screenful. Set it before `start()`.
+    var herdrBackend: String?
     private var eventClients: [NWConnection] = []
     private var termClients: [NWConnection] = []
     private var nextEventID: UInt64 = 1_795_550_000_000_001
@@ -305,7 +311,8 @@ final class StubDaemon {
                 let factoryPart = currentFactory.map { #","factory":"# + $0 } ?? ""
                 let pendingPart = currentPending.map { #","pending_action":"# + $0 } ?? ""
                 let brainPart = brain.map { #","brain":"# + $0 } ?? ""
-                return http(200, "application/json", #"{"agents":"# + (agentsState ?? agents) + #","questions":"# + currentQuestions + factoryPart + pendingPart + brainPart + "," + voice + #","version":"v0.2.26"}"#)
+                let herdrPart = herdrBackend.map { #","herdr_backend":"# + Self.json($0) } ?? ""
+                return http(200, "application/json", #"{"agents":"# + (agentsState ?? agents) + #","questions":"# + currentQuestions + factoryPart + pendingPart + brainPart + herdrPart + "," + voice + #","version":"v0.2.26"}"#)
             }
             if path.hasPrefix("/api/plans"), let (status, json) = plansHandler?(method, path, body) {
                 return http(status, "application/json", json)
@@ -342,6 +349,9 @@ final class StubDaemon {
                 let pane = String(raw).removingPercentEncoding ?? String(raw)
                 if path.contains("/screen"), let text = lock.withLock({ screens[pane] }) {
                     return http(200, "application/json", #"{"pane_id":"# + Self.json(pane) + #","alias":"agent","state":"working","text":"# + Self.json(text) + #","hash":"h1"}"#)
+                }
+                if path.hasSuffix("/misread"), let text = lock.withLock({ misreads[pane] }) {
+                    return http(200, "application/json", #"{"text":"# + Self.json(text) + "}")
                 }
                 if method == "POST", let route = ["pin", "seen"].first(where: { path.hasSuffix("/\($0)") }) {
                     attentionHandler?(pane, route)
@@ -533,7 +543,7 @@ final class StubDaemon {
             }
             state.channels[ch] = (pane: pane, cols: cols, rows: rows, seq: 0)
             sendWSText(connection, #"{"type":"term-opened","ch":\#(ch),"pane_id":\#(Self.json(pane)),"mode":"control","cols":\#(cols),"rows":\#(rows),"kind":"agent"}"#)
-            sendTermFullFrame(connection, ch: ch, state: state)
+            sendTermFullFrame(connection, ch: ch, state: state, opening: true)
         case "term-resize":
             guard let ch = obj["ch"] as? Int, var channel = state.channels[ch] else { return }
             if let cols = obj["cols"] as? Int { channel.cols = cols }
@@ -547,17 +557,19 @@ final class StubDaemon {
         }
     }
 
-    private func sendTermFullFrame(_ connection: NWConnection, ch: Int, state: TermConnectionState) {
+    private func sendTermFullFrame(_ connection: NWConnection, ch: Int, state: TermConnectionState, opening: Bool = false) {
         guard var channel = state.channels[ch],
               let text = lock.withLock({ screens[channel.pane] }) else { return }
         channel.seq &+= 1
         state.channels[ch] = channel
         var lines = text.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
         while lines.last?.isEmpty == true { lines.removeLast() }
-        if channel.rows > 0, lines.count > channel.rows { lines = Array(lines.suffix(channel.rows)) }
+        let printed = herdrBackend == "hc"
+        if channel.rows > 0, lines.count > channel.rows, !(printed && opening) { lines = Array(lines.suffix(channel.rows)) }
         var ansi = Data("\u{1b}[?2026h\u{1b}[?25l\u{1b}[0m\u{1b}[2J".utf8)
+        if printed { ansi = Data("\u{1b}[0m\u{1b}[H\u{1b}[2J".utf8) }
         for (index, line) in lines.enumerated() {
-            ansi.append(contentsOf: "\u{1b}[\(index + 1);1H".utf8)
+            ansi.append(contentsOf: (printed ? (index == 0 ? "" : "\r\n") : "\u{1b}[\(index + 1);1H").utf8)
             ansi.append(contentsOf: line.utf8)
         }
         ansi.append(contentsOf: "\u{1b}[0m\u{1b}[?2026l".utf8)

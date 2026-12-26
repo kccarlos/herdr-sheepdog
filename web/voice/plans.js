@@ -40,7 +40,14 @@ export function planPage(c, host) {
     + (isOpen(p) && c.paired !== false ? choices(c, host) : '');
 }
 
+/** What Start does first for a plan that names a repository, in Sheepdog's words. */
+const cloneNote = (p) => (p.repo ? `<p><b>Start clones a GitHub repository.</b><br><code>github.com/${esc(p.repo)}</code><br>into <code>${esc(p.folder)}</code><br><span class="mu sm">If that folder holds this repository already, it is used as it is. Cloning can take up to 5 minutes.</span></p>` : '');
+
 function choices(c, host) {
+  return cloneNote(c.plan) + runners(c, host);
+}
+
+function runners(c, host) {
   if (!c.kinds) return `<p class="mu" role="status">Checking ${esc(host)}…</p>`;
   const a = c.advice;
   const option = (run, title, note) => `<button class="o${c.run === run ? ' go' : ''}" data-run="${esc(run)}" aria-pressed="${c.run === run}"${c.busy ? ' disabled' : ''}><span class="grow">${esc(title)}<small>${note}</small></span>${c.run === run ? icon('check') : ''}</button>`;
@@ -141,13 +148,13 @@ export function createPlans({ $, fetch, local, signIn, pair, state, changed, tel
   async function act(c, action) {
     if (c.busy || (action === 'start' && adding(c))) return;
     const [as, kind] = c.run.split(':');
-    const body = action === 'start' ? { fingerprint: c.plan.fingerprint, files: c.plan.added?.length || undefined, as, kind, again: c.again || undefined } : {};
+    const body = action === 'start' ? { fingerprint: c.plan.fingerprint, repo: c.plan.repo, files: c.plan.added?.length || undefined, as, kind, again: c.again || undefined } : {};
     // Kept after no answer came: a second press must not start the plan twice.
     if (action === 'start' && c.sent !== JSON.stringify(body)) Object.assign(c, { sent: JSON.stringify(body), key: newIdempotencyKey() });
     Object.assign(c, { busy: action, changed: false, message: '', checks: [] });
     paint(c);
     try {
-      const p = await call(`plans/${encodeURIComponent(c.id)}/${action}`, body, { ms: action === 'start' ? 60000 : 15000, key: action === 'start' ? c.key : '' });
+      const p = await call(`plans/${encodeURIComponent(c.id)}/${action}`, body, { ms: action !== 'start' ? 15000 : c.plan.repo ? 420000 : 60000, key: action === 'start' ? c.key : '' });
       c.busy = '';
       show(c, p);
       if (action === 'decline' && c === card) $('plan-dialog').close();

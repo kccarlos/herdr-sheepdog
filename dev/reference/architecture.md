@@ -111,7 +111,7 @@ A nested package is named in its parent's row.
 | `internal/attention` | Needs you, Working or Done; unread, pinned and muted; the list order the phone and the panel share. |
 | `internal/procprio` | Runs workers and sub-agents at low OS priority, so live audio keeps the fast cores. |
 | `internal/factory` | The factory engine and its views ([design](factory/design.md)): `internal/factory/flow` is the pure records and rule tables, `internal/factory/world` runs git, `gh`, `hc` and the agent CLIs. |
-| `internal/plans` | Assistants' plans that wait for the person's Start or Decline ([0019](../design/0019-connect-assistants.md)): limits, cleaning, expiry, `plans.json`, and the files that come with a plan (`files.go`, `plan-files/`). A waiting plan goes nowhere. |
+| `internal/plans` | Assistants' plans that wait for the person's Start or Decline ([0019](../design/0019-connect-assistants.md)): limits, cleaning, expiry, `plans.json`, and the files that come with a plan (`files.go`, `plan-files/`), and the clone of a repository that a plan names (`repo.go`). A waiting plan goes nowhere. |
 
 **Serving clients**
 
@@ -137,7 +137,7 @@ A nested package is named in its parent's row.
 |---|---|
 | `internal/logging` | The `Logger` interface every component logs through. |
 | `internal/eventlog` | The append-only JSONL log: day files, ring, SSE fan-out, resume by id. |
-| `internal/redact` | Removes secrets from logs, events and doctor reports. |
+| `internal/redact` | Removes secrets from logs, events and doctor reports, and from a screen a person wants to report (`Screen`: much wider rules, for what looks like a secret or an address, also over two rows). |
 | `internal/observe` | Watches the log off the main path: `turn.latency` and the watchdog. |
 | `internal/ctxcap` | What each model was given, for `/debug`. |
 | `internal/scorecard`, `internal/earmetrics`, `internal/northstar` | Read-only metrics over recorded logs ([scorecard.md](scorecard.md)). |

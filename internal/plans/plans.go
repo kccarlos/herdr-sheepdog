@@ -64,6 +64,7 @@ type Draft struct {
 	Connection string   `json:"connection"`
 	Source     string   `json:"source"`
 	Folder     string   `json:"folder"`
+	Repo       string   `json:"repo,omitempty"` // owner/name on GitHub; Folder is then where Start puts it (repo.go)
 	Title      string   `json:"title"`
 	Text       string   `json:"text,omitempty"`
 	DoneWhen   []string `json:"done_when,omitempty"`
@@ -99,13 +100,13 @@ type Inbox interface {
 
 var _ Inbox = (*Store)(nil)
 
-// Fingerprint names all that is on the card: the words, the folder and the files that
-// were added. Start takes only the one that was shown.
+// Fingerprint names all that is on the card: the words, the folder, the repository and the
+// files that were added. Start takes only the one that was shown.
 func (p Plan) Fingerprint() string { return hashOf(p.words(), p.Added) }
 
 // words names only what the assistant sent: the same plan sent again is the same card,
 // whatever was added to it since.
-func (p Plan) words() string { return hashOf(p.Folder, p.Title, p.Text, p.DoneWhen, p.Files) }
+func (p Plan) words() string { return hashOf(p.Folder, p.Repo, p.Title, p.Text, p.DoneWhen, p.Files) }
 
 func hashOf(parts ...any) string {
 	b, _ := json.Marshal(parts)
@@ -114,9 +115,14 @@ func hashOf(parts ...any) string {
 }
 
 // Goal is what runs after Start. The id is made after the plan's text, so the text
-// cannot close the marks around it early.
+// cannot close the marks around it early. The repository's name is the assistant's
+// word too, so it stands inside them.
 func (p Plan) Goal() string {
-	return factory.PlanGoal(p.ID, p.Title, p.Text+"\n\nDone when:\n- "+strings.Join(p.DoneWhen, "\n- ")+p.listedNames()) + p.filesNote()
+	repo := ""
+	if p.Repo != "" {
+		repo = "\n\nGitHub repository: " + p.Repo
+	}
+	return factory.PlanGoal(p.ID, p.Title, p.Text+"\n\nDone when:\n- "+strings.Join(p.DoneWhen, "\n- ")+repo+p.listedNames()) + p.filesNote()
 }
 
 var longGap = regexp.MustCompile(fmt.Sprintf(`[\t\p{Zs}]{%d,}`, maxGap))
@@ -176,6 +182,11 @@ func accept(d Draft) (Draft, error) {
 	if d.Files, err = acceptFiles(d.Files); err != nil {
 		return d, err
 	}
+	if d.Repo != "" {
+		if err := checkRepo(d.Repo); err != nil {
+			return d, err
+		}
+	}
 	switch {
 	case d.Connection == "" || d.Source == "" || !filepath.IsAbs(d.Folder):
 		return d, refuse("bad_plan", "The plan needs a connection, a source and a folder.")
@@ -200,12 +211,13 @@ type Store struct {
 	mu    sync.Mutex
 	plans []Plan
 	busy  map[string]bool // a start running in this process
+	left  map[string]bool // of those, the ones whose connection ended meanwhile
 }
 
 // Open reads <dataDir>/plans.json ("" keeps plans in memory). blocked says why a
 // folder cannot take a plan now, from stored state only.
 func Open(dataDir string, blocked func(folder string) error) (*Store, error) {
-	s := &Store{blocked: blocked, busy: map[string]bool{}}
+	s := &Store{blocked: blocked, busy: map[string]bool{}, left: map[string]bool{}}
 	if dataDir == "" {
 		return s, nil
 	}
@@ -348,6 +360,7 @@ type Choice struct {
 	As          string `json:"as"`
 	Kind        string `json:"kind"` // the agent program, for AsAgent
 	Again       bool   `json:"again"`
+	Repo        string `json:"repo"`  // the repository the card showed: an app that knows none sends none
 	Files       int    `json:"files"` // how many added files the card showed: an app that shows none sends none
 }
 
@@ -379,6 +392,8 @@ func (s *Store) Start(id string, c Choice, run func(Plan) (Result, error)) (Plan
 		return Plan{}, refuse("bad_choice", "Start the plan as a factory, or as an agent of one kind.")
 	case c.Fingerprint != cur[i].Fingerprint():
 		return Plan{}, refuse("plan_changed", "This is not the text on your screen. Open the plan again.")
+	case c.Repo != cur[i].Repo:
+		return Plan{}, refuse(RefuseRepoShown, "This app does not show that Start clones a repository. Update the app or reload the page, then open the plan again.")
 	case c.Files != len(cur[i].Added):
 		return Plan{}, refuse(RefuseFilesShown, "This app does not show the files that came with this plan. Update the app or reload the page, then open the plan again.")
 	case cur[i].State == Starting && !c.Again:
@@ -395,18 +410,24 @@ func (s *Store) Start(id string, c Choice, run func(Plan) (Result, error)) (Plan
 	p := cur[i]
 	p.filesDir = s.files
 	var res Result
+	gone := false
 	func() {
 		s.busy[id] = true
 		s.mu.Unlock()
 		defer func() {
 			s.mu.Lock()
 			delete(s.busy, id)
+			gone = s.left[id]
+			delete(s.left, id)
 		}()
 		res, err = run(p)
 	}()
 	p.State, p.Result, p.ChangedAt = Started, res, time.Now()
 	if err != nil {
 		p.State, p.As, p.Result = before.State, before.As, Result{}
+		if gone && p.State == Waiting { // as DeclineFrom does with one that waits
+			p.State = Declined
+		}
 	}
 	cur = slices.Clone(s.plans)
 	if i, ferr := find(cur, id); ferr == nil {
@@ -431,7 +452,7 @@ func (s *Store) Decline(id string) (Plan, error) {
 }
 
 // DeclineFrom ends what still waits from a connection that is over, and says which. One the
-// person pressed Start for stays.
+// person pressed Start for stays, unless that start fails.
 func (s *Store) DeclineFrom(connection string) (ids []string, _ error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -440,6 +461,9 @@ func (s *Store) DeclineFrom(connection string) (ids []string, _ error) {
 		if p.Connection == connection && p.State == Waiting {
 			cur[i].State, cur[i].ChangedAt = Declined, time.Now()
 			ids = append(ids, p.ID)
+		}
+		if p.Connection == connection && s.busy[p.ID] {
+			s.left[p.ID] = true
 		}
 	}
 	if len(ids) == 0 {

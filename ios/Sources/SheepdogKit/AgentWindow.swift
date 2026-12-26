@@ -108,6 +108,9 @@ public struct AgentWindowState: Equatable, Sendable {
         case startSnapshot
         case stopSnapshot
         case scroll(TermMessage.ScrollDirection, lines: Int)
+        /// Move the app's own history (positive: older), or leave it.
+        case scrollHere(lines: Int)
+        case bottomHere
     }
 
     public let paneID: String
@@ -121,12 +124,14 @@ public struct AgentWindowState: Equatable, Sendable {
     public private(set) var mode: TermMessage.Mode = .control
     /// A frame arrived on the current channel.
     public private(set) var hasFrame = false
-    /// Lines scrolled up from the bottom, as far as the app knows: herdr
+    /// Lines scrolled up on the computer, as far as the app knows: herdr-tui
     /// owns the scrollback and never says, so this counts the app's own
     /// scrolls and resets on Latest and on input. The daemon turns each line
     /// into one wheel notch, so the same count of lines scrolled back down
     /// undoes it, for the scrollback and for a full-screen app alike.
     public private(set) var scrolledUp = 0
+    /// The app shows earlier output from its own history (herdr-core).
+    public private(set) var readsBack = false
     /// The grid the surface reports.
     public private(set) var cols = 0
     public private(set) var rows = 0
@@ -157,7 +162,7 @@ public struct AgentWindowState: Equatable, Sendable {
         }
     }
     /// The "↓ Latest" pill.
-    public var showsLatest: Bool { scrolledUp > 0 && (phase == .live || phase == .observing) }
+    public var showsLatest: Bool { (scrolledUp > 0 || readsBack) && (phase == .live || phase == .observing) }
     /// The "Connecting…" skeleton over the terminal.
     public var showsSkeleton: Bool { phase == .connecting && !hasFrame }
     /// Drags and taps go to herdr.
@@ -197,6 +202,7 @@ public struct AgentWindowState: Equatable, Sendable {
 
     public mutating func opened(mode: TermMessage.Mode) {
         self.mode = mode
+        readsBack = false
         if mode == .observe { phase = .observing }
     }
 
@@ -224,6 +230,7 @@ public struct AgentWindowState: Equatable, Sendable {
         channelOpen = false
         hasFrame = false
         scrolledUp = 0
+        readsBack = false
         switch reason {
         case .released:
             return []
@@ -356,9 +363,12 @@ public struct AgentWindowState: Equatable, Sendable {
     }
 
     /// A drag of `lines` whole lines: positive is the finger moving down,
-    /// which shows older output (`dir: up`).
-    public mutating func dragged(lines: Int) -> [Command] {
+    /// which shows older output (`dir: up`). `here`: the app has that output
+    /// (`SwiftTermSurface.scrollsItself`), also in a window that only
+    /// watches; else the computer scrolls.
+    public mutating func dragged(lines: Int, here: Bool = false) -> [Command] {
         guard acceptsPointer, lines != 0 else { return [] }
+        if here { return [.scrollHere(lines: lines)] }
         if lines > 0 {
             scrolledUp += lines
             return [.scroll(.up, lines: lines)]
@@ -368,12 +378,20 @@ public struct AgentWindowState: Equatable, Sendable {
         return [.scroll(.down, lines: down)]
     }
 
+    /// Whether the app's own history is on screen: after it moved, and after
+    /// a frame, which may have cleared it.
+    public mutating func reads(back: Bool) { readsBack = back }
+
     /// "↓ Latest": back to the bottom.
     public mutating func latest() -> [Command] {
-        guard scrolledUp > 0 else { return [] }
-        let lines = scrolledUp
+        var commands: [Command] = []
+        if readsBack {
+            readsBack = false
+            commands.append(.bottomHere)
+        }
+        if scrolledUp > 0, acceptsPointer { commands.append(.scroll(.down, lines: scrolledUp)) }
         scrolledUp = 0
-        return acceptsPointer ? [.scroll(.down, lines: lines)] : []
+        return commands
     }
 
     /// Before raw input: the input lands at the bottom, so go there.

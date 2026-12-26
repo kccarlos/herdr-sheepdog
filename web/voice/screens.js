@@ -4,6 +4,7 @@
 import { esc, renderMarkdown } from '../static/markdown.js';
 import { askerOf, askOf, labelOf, openQuestions } from './approvals.js';
 import { ago, nameOf, nobodyAnswers, nowGroups, progress } from './model.js';
+import { SAYS } from './misread.js';
 
 const PATHS = {
   ask: '<path d="M9 9.2a3 3 0 115 2.2c-1.200 1-2 1.500-2 3M12 18.200v.1"/>',
@@ -24,7 +25,7 @@ export const avatar = (look, name) => `<span class="av ${look}">${name === 'dog'
 export const h2 = (text, cls = '') => `<h2 class="${cls}">${text}</h2>`;
 
 /** The one question card. `at` and `of` give it a pager. */
-export function questionCard(card, { busy = false, at = 0, of = 1, now, here = false } = {}) {
+export function questionCard(card, { busy = false, at = 0, of = 1, now, here = false, report = false } = {}) {
   const q = card.pending;
   const who = esc(askerOf(q));
   if (card.phase === 'answered') {
@@ -42,8 +43,10 @@ export function questionCard(card, { busy = false, at = 0, of = 1, now, here = f
   }).join('');
   return `<section class="q" tabindex="-1" aria-label="Question from ${who}"><div class="h"><span class="grow">${q.pane_id && !q.factory && !here ? `<button data-agent="${esc(q.pane_id)}"><b>${who}</b></button>` : `<b>${who}</b>`} asks</span>${pager}</div><p class="t">${esc(askOf(q))}</p>`
     + (q.command ? `<pre>${esc(String(q.command).trim())}</pre>` : '')
-    + `<div class="opts">${options}</div>${card.message ? `<p class="mu">${esc(card.message)}</p>` : ''}${card.error ? `<p class="bad approval-error" role="alert">${esc(card.error)}</p>` : ''}</section>`;
+    + `<div class="opts">${options}</div>${card.message ? `<p class="mu">${esc(card.message)}</p>` : ''}${card.error ? `<p class="bad approval-error" role="alert">${esc(card.error)}</p>` : ''}${report && q.pane_id && !q.factory ? misreadButton(q.pane_id) : ''}</section>`;
 }
+
+export const misreadButton = (pane) => `<button class="misread" data-misread="${esc(pane)}">${esc(SAYS.button)}</button>`;
 
 /** `sheepdog demo` without a voice key: what to tap, then what comes next. */
 export function demoNote(app) {
@@ -62,7 +65,8 @@ const LOOK = { needs_you: ['b', 'ask'], working: ['w', 'work'], done: ['d', 'che
 
 function agentRow(a, group, now, on) {
   // Here only when no card asks for it: Sheepdog cannot send this answer.
-  const asks = group === 'needs_you' && a.state === 'blocked' && `Answer in its terminal${a.last_block?.question && !a.last_block.answered ? `: ${a.last_block.question}` : ''}`;
+  const asks = a.last_block?.unread && !a.last_block.question ? SAYS.unread
+    : group === 'needs_you' && a.state === 'blocked' && `Answer in its terminal${a.last_block?.question && !a.last_block.answered ? `: ${a.last_block.question}` : ''}`;
   const what = [a.unreachable && `Can't reach ${a.computer} right now`, asks, a.current_task, a.last_task, a.last_result?.spoken].map((s) => String(s || '').trim()).find(Boolean);
   const unread = group === 'done' && a.attention?.unread;
   return `<button class="row${unread ? ' new' : ''}" data-agent="${esc(a.pane_id)}"${a.pane_id === on ? ' aria-current="page"' : ''}>${avatar(...LOOK[group])}<span class="grow"><span class="l1"><b class="cut">${esc(nameOf(a))}</b>${unread ? '<span class="sr">New.</span>' : ''}<time>${ago(a.state_since, now)}</time></span><span class="mu cut">${esc(what || a.workspace_label || '')}</span></span></button>`;

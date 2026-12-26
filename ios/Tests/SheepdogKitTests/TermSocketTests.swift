@@ -117,6 +117,19 @@ final class TermSocketTests: XCTestCase {
         XCTAssertEqual(rig.resyncs, [])
     }
 
+    /// herdr-core answers a new size with only what the program prints next;
+    /// the same size again is what makes it paint the screen.
+    func testAResizeCanAskForARepaint() async throws {
+        let (rig, ch) = try openRig()
+        func resizes() -> [TermMessage] { ((try? rig.last!.messages()) ?? []).filter { $0.type == .resize } }
+        rig.socket.resize(ch: ch, cols: 58, rows: 20)
+        await pump("the resize") { !resizes().isEmpty }
+        XCTAssertEqual(resizes(), [.resize(ch: ch, cols: 58, rows: 20)], "herdr-tui paints by itself")
+        rig.socket.resize(ch: ch, cols: 58, rows: 30, repaint: true)
+        await pump("the second resize") { resizes().count > 1 }
+        XCTAssertEqual(resizes().dropFirst(), [.resize(ch: ch, cols: 58, rows: 30), .resize(ch: ch, cols: 58, rows: 30)])
+    }
+
     func testAGapAsksForARepaintAndDropsDiffsUntilAFullFrame() throws {
         let (rig, ch) = try openRig()
         rig.frame(ch, seq: 1, full: true)

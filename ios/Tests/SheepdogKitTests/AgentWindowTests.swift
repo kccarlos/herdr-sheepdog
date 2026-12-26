@@ -222,6 +222,29 @@ final class AgentWindowTests: XCTestCase {
         XCTAssertEqual(s.willSendInput(), [])
     }
 
+    /// Earlier output the app has is shown by the app: nothing goes to the
+    /// computer, and Latest and typing return to the newest.
+    func testTheAppsOwnHistoryMovesInTheApp() {
+        var s = live()
+        XCTAssertEqual(s.dragged(lines: 3, here: true), [.scrollHere(lines: 3)])
+        XCTAssertFalse(s.showsLatest, "not before the terminal moved")
+        s.reads(back: true)
+        XCTAssertTrue(s.showsLatest)
+        XCTAssertEqual(s.latest(), [.bottomHere])
+        XCTAssertFalse(s.showsLatest)
+        s.reads(back: true)
+        XCTAssertEqual(s.willSendInput(), [.bottomHere])
+        XCTAssertEqual(s.willSendInput(), [])
+        // A program that took the mouse in between has scrolled too.
+        s.reads(back: true)
+        _ = s.dragged(lines: 2)
+        XCTAssertEqual(s.latest(), [.bottomHere, .scroll(.down, lines: 2)])
+        // A closed channel leaves nothing to return from.
+        s.reads(back: true)
+        _ = s.closed(.gone)
+        XCTAssertEqual(s.latest(), [])
+    }
+
     func testNoScrollingWithoutAChannel() {
         var s = S(paneID: "p")
         _ = s.start(.no)

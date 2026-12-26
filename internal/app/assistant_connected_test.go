@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -79,7 +80,8 @@ func TestANewAssistantReachesThePhone(t *testing.T) {
 		propose := func(folder string) string {
 			return ask("propose_plan", `{"place":"`+places[folder]+`","title":"SECRET-TITLE","plan":"SECRET-TEXT","done_when":["SECRET-DONE"]}`)
 		}
-		planned <- []string{propose("notes-app"), propose("notes-app"), propose("home folder")} // the second is the first, sent again
+		planned <- []string{propose("notes-app"), propose("notes-app"), propose("home folder"), // the second is the first, sent again
+			ask("propose_plan", `{"repo":"SECRET-OWNER/SECRET-REPO","title":"SECRET-TITLE","plan":"SECRET-TEXT","done_when":["SECRET-DONE"]}`)}
 		_, _, _ = c.Read(r.Context())
 	})
 	srv.StartTLS()
@@ -89,6 +91,7 @@ func TestANewAssistantReachesThePhone(t *testing.T) {
 	defer func() { http.DefaultTransport = real }()
 	cfg := testConfig(t)
 	cfg.Computer.Name = "Studio"
+	cfg.Supervisor.ProjectRoots = []string{filepath.Join(home, "code"), filepath.Join(home, "work")}
 	cfg.Assistants.GatewayURL, cfg.Push.Mode, cfg.Push.Relay.URL = srv.URL, push.ModeRelay, srv.URL
 	hs := herdrtest.New(t)
 	hs.SetWorkspace(herdr.WorkspaceInfo{WorkspaceID: "w1"})
@@ -138,19 +141,21 @@ func TestANewAssistantReachesThePhone(t *testing.T) {
 	select {
 	case got := <-planned:
 		var list struct{ Plans []plans.Plan }
-		getJSON(t, a.URL()+"/api/plans", &list) // newest first: the home folder's, then notes-app's
-		if len(list.Plans) != 2 || list.Plans[1].Source != "claude.ai" || list.Plans[1].Connection != "CANARY" || list.Plans[1].State != plans.Waiting {
+		getJSON(t, a.URL()+"/api/plans", &list) // newest first: the repository's, the home folder's, then notes-app's
+		if len(list.Plans) != 3 || list.Plans[2].Source != "claude.ai" || list.Plans[2].Connection != "CANARY" || list.Plans[2].State != plans.Waiting ||
+			list.Plans[0].Repo != "SECRET-OWNER/SECRET-REPO" || list.Plans[0].Folder != filepath.Join(home, "code", "SECRET-REPO") {
 			t.Fatalf("the assistant got %s, the app sees %+v", got, list.Plans)
 		}
 		a.push.Wait() // every Notify came before its answer, so all the sends are in the channel
-		if len(pushes) != 2 {
-			t.Fatalf("%d pushes for two plans, one of them sent twice", len(pushes))
+		if len(pushes) != 3 {
+			t.Fatalf("%d pushes for three plans, one of them sent twice", len(pushes))
 		}
 		want := map[string]string{ // plan id to what the phone shows
-			list.Plans[1].ID: "claude.ai sent a plan for notes-app. Nothing runs until you press Start.",
-			list.Plans[0].ID: "claude.ai sent a plan for your home folder. Nothing runs until you press Start.",
+			list.Plans[2].ID: "claude.ai sent a plan for notes-app. Nothing runs until you press Start.",
+			list.Plans[0].ID: "claude.ai sent a plan for a GitHub repository. Nothing runs until you press Start.",
+			list.Plans[1].ID: "claude.ai sent a plan for your home folder. Nothing runs until you press Start.",
 		}
-		for range 2 {
+		for range 3 {
 			s := <-pushes
 			text, err := push.Open(phone.ContentKey, s.Payload.Ciphertext, s.Payload.Nonce)
 			if err != nil {

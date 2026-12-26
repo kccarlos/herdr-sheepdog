@@ -125,6 +125,14 @@ directory shows as `~`. Read it, then attach it to a
 [GitHub issue](https://github.com/kccarlos/herdr-sheepdog/issues/new/choose).
 Agent screen text can appear in logs, so look before you post.
 
+When Sheepdog shows a question wrong, or says that it can't read an agent's
+screen, click or tap **Sheepdog read this wrong** next to it (browser, iPhone
+and iPad). A page shows the agent's screen as Sheepdog read it, what it made of
+it, and the versions. Sheepdog hides what looks like keys, passwords and
+addresses, but can miss some. Names, code, paths and passwords without a label
+can still be in it, so read every line before you **Copy** it into an issue: an
+issue is public. Sheepdog sends it nowhere.
+
 In the iPhone app, tap the flag button (**Mark this moment**) at the top right
 right after something goes wrong, and pick what happened. Your computer records
 the mark and a snapshot of the last 30 seconds in its event log. Say in your

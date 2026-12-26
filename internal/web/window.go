@@ -3,10 +3,13 @@ package web
 import (
 	"errors"
 	"net/http"
+	"runtime"
 	"strconv"
 	"strings"
 
+	"github.com/kccarlos/herdr-sheepdog/internal/config"
 	"github.com/kccarlos/herdr-sheepdog/internal/herdr"
+	"github.com/kccarlos/herdr-sheepdog/internal/redact"
 	"github.com/kccarlos/herdr-sheepdog/internal/supervisor"
 )
 
@@ -53,6 +56,46 @@ func (s *Server) handleAgentScreen(w http.ResponseWriter, r *http.Request) {
 		resp.Text, resp.Unchanged = "", true
 	}
 	writeJSON(w, http.StatusOK, resp)
+}
+
+// handleAgentMisread answers the text a person pastes into an issue when
+// Sheepdog read this screen wrong (dev/reference/ws-contract.md "Agent window:
+// screen and input"). It goes to whoever may see the window and nowhere else:
+// nothing of it is logged or kept.
+func (s *Server) handleAgentMisread(w http.ResponseWriter, r *http.Request) {
+	if s.deps.Supervisor == nil {
+		writeError(w, http.StatusServiceUnavailable, "no supervisor")
+		return
+	}
+	pane := r.PathValue("pane_id")
+	if s.term.isShell(pane) && !s.term.shellAllowed() {
+		writeError(w, http.StatusForbidden, "the shell is off on this computer")
+		return
+	}
+	about := supervisor.MisreadAbout{
+		Sheepdog: s.deps.Version + " (" + runtime.GOOS + "/" + runtime.GOARCH + ")",
+		Me:       redact.Here(s.deps.Computer.Name),
+	}
+	if t := s.deps.Term; t != nil {
+		about.Herdr = map[string]string{config.HerdrBackendHC: "herdr-core", config.HerdrBackendHerdr: "herdr-tui"}[s.deps.HerdrBackend]
+		if t.Version != nil {
+			if v, err := t.Version(r.Context()); err == nil {
+				about.Herdr = strings.TrimSpace(about.Herdr + " " + v)
+			}
+		}
+		if t.Size != nil {
+			if cols, rows, err := t.Size(r.Context(), pane); err == nil {
+				about.Cols, about.Rows = cols, rows
+			}
+		}
+	}
+	text, err := s.deps.Supervisor.Misread(r.Context(), pane, about)
+	if err != nil {
+		writeError(w, windowStatus(err), err.Error())
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, map[string]string{"text": text})
 }
 
 // agentInputRequest is the body of POST /api/agents/{pane_id}/input:

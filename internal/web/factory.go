@@ -373,7 +373,7 @@ func (s *Server) handleFactoryOwner(kind string) http.HandlerFunc {
 func refusalStatus(code string) int {
 	return cmp.Or(map[string]int{"not_found": http.StatusNotFound, flow.RefuseClosed: http.StatusConflict, "proof_required": http.StatusForbidden, "proof_rejected": http.StatusForbidden,
 		"project_running": http.StatusConflict, "plan_changed": http.StatusConflict, "start_unclear": http.StatusConflict,
-		"file_there": http.StatusConflict, "too_many_files": http.StatusConflict, plans.RefuseFileChanged: http.StatusConflict, plans.RefuseFilesShown: http.StatusConflict, "too_large": http.StatusRequestEntityTooLarge}[code], http.StatusBadRequest)
+		"file_there": http.StatusConflict, "too_many_files": http.StatusConflict, plans.RefuseFileChanged: http.StatusConflict, plans.RefuseFilesShown: http.StatusConflict, plans.RefuseRepo: http.StatusConflict, plans.RefuseRepoShown: http.StatusConflict, "too_large": http.StatusRequestEntityTooLarge}[code], http.StatusBadRequest)
 }
 
 func writeFactoryRefusal(w http.ResponseWriter, err error) {

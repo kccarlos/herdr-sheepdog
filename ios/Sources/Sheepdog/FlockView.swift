@@ -505,9 +505,11 @@ struct AgentCard: View {
                     embedded: true,
                     primary: primary,
                     idPrefix: voiceQuestion ? "approval" : "question.\(agent.alias)",
+                    computer: computer,
                     answer: { answer(question.pending.id, $0) }
                 )
             }
+            if !waiting, agent.lastBlock?.unread == true { unreadNotice }
             if showsDetails {
                 details
                     .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .top)))
@@ -596,6 +598,19 @@ struct AgentCard: View {
             .fixedSize(horizontal: false, vertical: true)
             .padding(.leading, 15)
             .accessibilityIdentifier("flock.agent.\(agent.alias).held")
+    }
+
+    /// The agent waits at a screen that gave Sheepdog no question to show.
+    private var unreadNotice: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(MisreadWords.unread)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Theme.blockedText)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("flock.agent.\(agent.alias).unreadScreen")
+            MisreadButton(paneID: agent.paneID, computer: computer, identifier: "flock.agent.\(agent.alias).misread")
+        }
+        .padding(.leading, 15)
     }
 
     private var borderColor: Color {
@@ -1133,7 +1148,7 @@ struct FactoryProjectCard: View {
         Text(item.stuckHeading).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.blockedText)
         if let dialog {
             ApprovalCardView(card: dialog, embedded: true, idPrefix: "question.\(item.id)",
-                             coordinatorHint: item.stuckNoHint) { answer(dialog.pending.id, $0) }
+                             coordinatorHint: item.stuckNoHint, computer: computer?.id) { answer(dialog.pending.id, $0) }
                 .padding([.horizontal, .bottom], -12)  // the card's own padding is there already
         }
     }
