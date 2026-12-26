@@ -282,7 +282,9 @@ Grok Build. The app remembers which one you chose; the terminal is the default.
   full screen.
 - The prompt field, attachments, approvals and **Stop** work as in the terminal.
   When the agent waits for something that only its terminal can answer, a line
-  above the field opens it.
+  above the field opens it. What you send a busy agent shows as sent until the
+  agent takes it up.
+- After a rewind in Claude Code, the messages you went back over stay in the chat.
 - The chat needs an up-to-date Sheepdog on your computer; without it the switch
   is not there. An agent on another computer that you reach through herdr has
   only its terminal, and so has any other kind of agent: the chat then says why.
