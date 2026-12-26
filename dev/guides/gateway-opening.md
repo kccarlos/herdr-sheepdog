@@ -131,6 +131,15 @@ itself, without protection. It would hold no token, so nothing could be deployed
 
 **Never deploy from a computer.** It skips the approval, and it can open a paused gateway again.
 
+**Before the first deploy that lets assistants send files** (`/u/` in [gateway/README.md](../../gateway/README.md#files)),
+the owner looks at step 3 again in the dashboard, because a file keeps a Durable Object awake for up to 2 minutes:
+
+- the **Durable Objects** spending limit is **On**, 25 dollars, with **Block usage**;
+- the budget alert at 10 dollars is listed, and both go to an address the owner reads;
+- **Billable Usage** shows what a normal week of duration is, to compare in the week after.
+
+Not looked at: do not deploy, or deploy with a sentence in `PAUSED_FILES`.
+
 1. Agent: `gh workflow run gateway-deploy.yml -f host=gateway.sheepdog.top`.
 2. Owner: GitHub, **Actions**, **Gateway deploy**, the run, **Review deployments**, tick
    `gateway`, **Approve and deploy**.

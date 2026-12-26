@@ -9,7 +9,7 @@ or in the daemon. The project's optional **push relay** forwards phone
 notifications to Apple (see "Phone notifications"). It cannot read them.
 Nothing else is sent to the project or its author, unless you connect an
 AI personal assistant, such as Claude Duet: what it asks and gets passes
-through a gateway that reads it in passing and stores no questions, answers or plans.
+through a gateway that reads it in passing and stores no questions, answers, plans or files.
 Its code is [open source](../gateway/README.md); it is not end-to-end encrypted.
 This page is the privacy policy of the Sheepdog iPhone and iPad app and of the
 sheepdog daemon. Questions: kccarlos.opensource@gmail.com.
@@ -35,7 +35,7 @@ or a name; the setup page does that only for a gateway of your own.
 | The daemon's briefings to the voice (short summaries of agent events, with the name of another computer when the agent runs there) | The voice provider | So the voice can tell you the news |
 | A phone notification: which agent needs you and what it asks; or who sent a plan and for which folder's name, never the plan's words | Encrypted, through sheepdog's push relay to Apple's push service (APNs); or straight to APNs with your own key (`push.mode = "apns"`) | The lock-screen notification |
 | This computer's name (on a Mac often your first name); each agent's name (its folder and kind, or your name for it from `[aliases]`), its state and since when; the folder names of every open space and every factory project, also those without an agent, whether a factory project runs there, and an id made from the folder's path (it does not show the path, but someone who guesses the path can check the guess); and what kind of thing waits for you (an agent's question or approval, a factory decision or a factory approval), in which folder, and where to answer it. Only if you [add Sheepdog to Claude Code](commands.md#ask-from-claude-code) or a program like it, and only when it asks. Any user of this computer can ask | That program, and its AI provider under your own account | So it can tell you what your agents are doing |
-| The same as in the row above, for an AI personal assistant that you connected. Only after you connect it yourself, through the gateway in [`assistants.gateway_url`](config.md#assistants) | The gateway at that address, which reads what passes through it in passing and stores no questions, answers or plans, and then the company of the AI personal assistant under your own account | So it can tell you what your agents are doing |
+| The same as in the row above, for an AI personal assistant that you connected. Only after you connect it yourself, through the gateway in [`assistants.gateway_url`](config.md#assistants) | The gateway at that address, which reads what passes through it in passing and stores no questions, answers, plans or files, and then the company of the AI personal assistant under your own account | So it can tell you what your agents are doing |
 | How a plan is going that such a program [handed over](commands.md#hand-over-a-plan): whether it waits, was declined, started, is done or ended; for a factory project the number of tasks at each step, each task's title and step, and its pull request link; for a single agent its state. Only when it asks. An AI personal assistant that you connected gets the same for its own plans | The same program, and its AI provider; for an AI personal assistant the gateway, which also reads the plan itself in passing on its way to you, and the company of the AI personal assistant | So it can tell you how far the plan is |
 | The words of a plan you started: its title, text and "done when" lines | The coding agent or factory you chose, and its AI provider under your own account | So it can do the work. Before you press **Start**, Sheepdog does not pass the waiting plan on. The screen of the agent that wrote it can still show the plan, and agent screens go to your orchestrator provider (above) |
 | The name of a GitHub repository, when you press **Start** on a plan that names one which is not on this computer | GitHub (`github.com`), through `git` over HTTPS without signing in | To clone it into your project folder |
@@ -140,7 +140,7 @@ Everything is in two directories you own; `data_dir` moves the second.
 | `~/.local/share/sheepdog/devices.json` | Your paired phones and browsers: their names, kinds, public keys and when each was last seen. No secret. | Until you delete it or revoke a device on the setup page. |
 | `~/.local/share/sheepdog/tls/` | This computer's id, its own TLS certificate and key, and when `web.tailscale_https = true` the cached Tailscale certificate and key (`tsnet.crt`, `tsnet.key`). | Until you delete it. |
 | `~/.local/share/sheepdog/plans.json` | Plans that Claude Code or an AI personal assistant handed over: title, text, "done when" lines, the list of files it needs, folder, who sent it, and what became of it (mode 0600). | 90 days after a plan ended or you started or declined it; one nobody starts ends after 14 days. |
-| `~/.local/share/sheepdog/plan-files/` | Files that a paired device added to such a plan (mode 0600). They stay on this computer; after you press **Start**, the agent gets their paths, and the names your assistant gave them, and passes what it reads to its own AI service. A photo can hold when and where it was taken; the "Photos and files" row under ["The iPhone app"](#the-iphone-app) says when that is kept. `plans.json` keeps their names, sizes and SHA-256. | Until the plan is declined or expires, or for 7 days after you started it. |
+| `~/.local/share/sheepdog/plan-files/` | Files that a paired device added to such a plan, or that the AI personal assistant sent for its own plan (mode 0600; stored under a neutral name such as `1-file-1.md`). They stay on this computer; after you press **Start**, the agent gets their paths, and the names your assistant gave them, and passes what it reads to its own AI service. A photo can hold when and where it was taken; the "Photos and files" row under ["The iPhone app"](#the-iphone-app) says when that is kept. `plans.json` keeps their names, sizes and SHA-256. | Until the plan is declined or expires, or for 7 days after you started it. |
 | `~/.local/share/sheepdog/assistants.json`, `tls/gateway_key` | The AI personal assistants you connected (a name, an id and since when) and the open sign-in, and the key that proves this computer to the gateway (both mode 0600). | Until you delete them. |
 | `~/.local/share/sheepdog/push_devices.json` | Your phones' notification tokens and each phone's notification encryption key. | Until a phone unregisters. |
 | `~/.local/share/sheepdog/push_activities.json`, `push_activity_starts.json` | For the Live Activity: each phone's token for the banner now on its Lock Screen, and the token that lets Sheepdog start one (mode 0600). | The first at most 8 hours, the second until the app withdraws it; both go when the phone's registration ends. |
@@ -207,8 +207,8 @@ personal assistant or have one connected. To turn this off altogether, set
 
 **Unlike the push relay, this is not end-to-end encrypted: whoever runs the
 gateway, and Cloudflare, can read what passes through it for the moment it
-passes.** That is what the AI personal assistant asks, the plans it sends and what
-your computer answers, with a plan's task titles and pull request links
+passes.** That is what the AI personal assistant asks, the plans it sends, the files it
+sends for its own plan, and what your computer answers, with a plan's task titles and pull request links
 ([the rows about AI personal assistants](#what-goes-to-which-provider)). The gateway
 passes them on and stores or logs none of them. Its
 [code is open source](https://github.com/kccarlos/herdr-sheepdog/tree/main/gateway),
@@ -218,9 +218,14 @@ so anyone can check. What it does store is small:
 |---|---|
 | This computer's name (on a Mac often your first name) and its id, which AI personal assistant you connected and when, and the sign-in records, with tokens only as hashes | You disconnect, or the connection is unused for 90 days |
 | An open sign-in, and counts for its limits | They expire: minutes to a day, then deleted within about a day |
+| For each file that may be sent: its size, a hash of its one-time link and when that ends. Not its name, and not the plan | At once when the link is used. An unused link works for 15 minutes; this is deleted within about a day after |
 
 **Deleted is not gone at once:** Cloudflare can restore these records for
-another 30 days. They never held a question, a plan or an answer.
+another 30 days. They never held a question, a plan, an answer or a file.
+
+When an AI personal assistant may send files for its plan, the plan with the files' names, the answer
+with a one-time link for each, and then the files themselves pass through the gateway. It can read them
+in passing and stores none of them.
 
 If the gateway is down when you disconnect, your computer refuses it
 at once, and the gateway deletes the records when it answers again. Its log

@@ -4,7 +4,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { AuthorizationError, CimdFetchError, OAuthAuthorizationServer, OAuthResourceServer } from "@cloudflare/workers-oauth-provider";
 import { Link, MAX_ANSWER } from "./link";
-import { addressPage, allowPage, refuse, REFUSED, SIGN_IN, startPage, type Refusal, type Step } from "./pages";
+import { addressPage, allowPage, refuse, REFUSED, SIGN_IN, startPage, text, type Refusal, type Step } from "./pages";
 import { Store } from "./store";
 import TOOLS from "./tools.json";
 
@@ -13,6 +13,7 @@ export interface Env {
   SIGNIN_LIMITER?: RateLimit;
   PUBLIC_HOST?: string;
   PAUSED?: string;
+  PAUSED_FILES?: string;
   BLOCKED?: string;
 }
 
@@ -136,6 +137,13 @@ const UNUSED_SECONDS = 90 * DAY;
 const TOKENS_PER_HOUR = 60;
 /** For one computer: one for each press of Continue. */
 const OPENS_PER_REQUEST = 10;
+/** The computer checks these again. One plan's 50 MB only the computer can count. */
+const MAX_FILE = 20 * 1024 * 1024;
+const FILES_A_DAY = 200 * 1024 * 1024;
+/** From the first byte we are offered to the computer's answer. An object at work is billed by the second. */
+const FILE_MS = 2 * 60_000;
+/** For one computer: a request for up to ten links comes with each plan, and a connection may send 10 plans an hour. */
+const LINKS_PER_HOUR = 60;
 
 const seconds = () => Date.now() / 1000;
 const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
@@ -191,6 +199,7 @@ export class Computer extends DurableObject<Env> {
       const path = await this.open(String(m.assistant) as Assistant, String(m.computer ?? ""));
       return { link: `https://${host}${path}` };
     }
+    if (m.do === "files") return this.fileLinks(m.sizes, host);
     if (m.do === "disconnect") return { done: await this.disconnect(String(m.connection)) };
     if (m.do === "connections") return { connections: await this.connections() };
     return { error: "unknown" };
@@ -214,6 +223,22 @@ export class Computer extends DurableObject<Env> {
     this.store.put("open", o, seconds() + OPEN_SECONDS);
     await this.cleanUpLater();
     return `/start/${this.ctx.id.name}/${key}`;
+  }
+
+  /** A one-time link for each size. Only the computer knows which files they are, and for which plan. */
+  private async fileLinks(sizes: unknown, host: string) {
+    if (this.env.PAUSED_FILES) return { error: "paused" };
+    if (!Array.isArray(sizes) || sizes.length > 10 || !sizes.every((n) => Number.isInteger(n) && n > 0 && n <= MAX_FILE)) return { error: "refused" };
+    if (!(await this.connections()).length) return { error: "refused" }; // only an assistant sends files
+    await this.cleanUpLater();
+    if (!this.store.within("links", LINKS_PER_HOUR, 3600)) return { error: "too many" };
+    const links: string[] = [];
+    for (const size of sizes) {
+      const key = secret();
+      this.store.put("file:" + (await sha(key)), size, seconds() + OPEN_SECONDS);
+      links.push(`https://${host}/u/${this.ctx.id.name}/${key}`);
+    }
+    return { links };
   }
 
   async connections(): Promise<Connection[]> {
@@ -261,6 +286,8 @@ export class Computer extends DurableObject<Env> {
     const id = this.ctx.id.name!;
     if (url.pathname.startsWith("/start/")) return this.start(req, url);
     if (url.pathname.startsWith("/v1/link/")) return this.link.accept(url.host);
+    if (url.pathname.startsWith("/u/")) return this.upload(req, url);
+    if (url.pathname.startsWith("/v1/file/")) return this.take(req, url);
     const auth = this.auth(url.origin);
     const env = this.library();
     if (url.pathname === `/c/${id}/authorize`) {
@@ -324,6 +351,61 @@ export class Computer extends DurableObject<Env> {
 
     if (sent) return say(m, "Your computer did not answer." + (plan ? " The plan may have arrived: look in Sheepdog before you send it again." : ""));
     return say(m, `${who.computer} is not reachable. It may be asleep. Wake it and ask again. If it is awake, open Sheepdog or run \`sheepdog start\`.`);
+  }
+
+  /** The one file on its way. It is only ever in the pipe: the computer reads as fast as the sender sends, or the sender waits. */
+  private file: { nonce: string; taken: boolean; body: () => ReadableStream } | null = null;
+
+  /**
+   * An assistant sends a file to its one-time link. The computer is told, and comes for it with its key (take), or refuses;
+   * its answer is ours. Whatever happens after the link is used up, it stays used up.
+   */
+  private async upload(req: Request, url: URL): Promise<Response> {
+    const key = "file:" + (await sha(url.pathname.split("/")[3]));
+    // Nothing waits from here until the link is gone, so of two at once one finds it.
+    const size = this.store.row(key)?.v as number | undefined;
+    if (!size) return text(410, "This link was used, or its 15 minutes are over. For a new one, send the same plan again.");
+    if (this.file) return text(429, "Another file is on its way to this computer. Send this one after it: the link still works.");
+    if (Number(req.headers.get("Content-Length")) !== size) {
+      this.store.drop(key);
+      return text(400, "This is not the file on the plan's list: its size is different. For a new link, send the same plan again.");
+    }
+    const day = this.store.row("sent") ?? { v: 0, exp: seconds() + DAY };
+    const sum = (day.v as number) + size;
+    if (sum > FILES_A_DAY) return text(429, "This computer takes at most 200 MB of files a day. The person can add the file in Sheepdog.");
+    const { readable, writable } = new FixedLengthStream(size);
+    const [stop, until] = [new AbortController(), Date.now() + FILE_MS];
+    const file = {
+      nonce: crypto.randomUUID(),
+      taken: false,
+      body: () => {
+        this.store.put("sent", sum, day.exp); // counted now, whatever arrives: an offer that is refused costs nothing
+        req.body!.pipeTo(writable, { signal: stop.signal }).catch(() => {}); // the computer sees that it ends early
+        return readable;
+      },
+    };
+    const sent = this.link.call({ type: "file", link: key.slice(5), nonce: file.nonce }, () => (file.taken ? until - Date.now() : 0));
+    if (!sent) return text(503, "The computer is not reachable. It may be asleep. Once it is awake, the link still works until its 15 minutes are over.");
+    this.store.drop(key);
+    this.file = file;
+    try {
+      const a = await sent;
+      return a ? text(a.status, a.body.slice(0, 1000)) : text(504, "The file did not arrive within 2 minutes, or the computer did not answer. For a new link, send the same plan again.");
+    } finally {
+      this.file = null;
+      stop.abort();
+    }
+  }
+
+  /** The computer comes for the file it was told of: once, with its own key. */
+  private async take(req: Request, url: URL): Promise<Response> {
+    const nonce = url.pathname.split("/")[4];
+    const file = this.file;
+    if (file?.nonce !== nonce) return text(404, "Not found");
+    const mine = await this.link.signed(["sheepdog-file-1", url.host, this.ctx.id.name!, nonce], req.headers.get("Sheepdog-Key"), req.headers.get("Sheepdog-Signature"));
+    if (!mine || this.file !== file || file.taken) return text(404, "Not found");
+    file.taken = true;
+    return new Response(file.body(), { headers: { "Content-Type": "application/octet-stream", "Cache-Control": "no-store, no-transform" } });
   }
 
   /** What initialize answers. The icon's address is the configured host's, never one the request names. */

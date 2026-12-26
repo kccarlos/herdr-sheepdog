@@ -26,10 +26,10 @@ const way = (assistant: string, computer: string) => `<div class="way" aria-hidd
 
 /** The short form of what web/static/assistants.js says before a sign-in is opened: change both together. */
 const GIVES = `<dl><div><dt>Gets</dt><dd>The names of this computer, your folders, agents and factory projects, their state and since when, what kind of thing waits for you, and whether a factory project runs in a folder. For a plan it sent, also how far it is: after you start it, the agent's state, or each task's title, step and pull request link.</dd></div>
-<div><dt>Can</dt><dd>Send you a plan. It waits in Sheepdog until you press Start or Decline.</dd></div>
+<div><dt>Can</dt><dd>Send you a plan, and the files the plan lists. It waits in Sheepdog until you press Start or Decline.</dd></div>
 <div><dt>Never</dt><dd>Your screens, commands or questions.</dd></div>
 <div><dt>Cannot</dt><dd>Start, approve or answer anything.</dd></div>
-<div><dt>On the way</dt><dd>It passes through this gateway, which reads it in passing and stores no questions, answers or plans. Its code is open source.</dd></div></dl>`;
+<div><dt>On the way</dt><dd>It passes through this gateway, which reads it in passing and stores no questions, answers, plans or files. Its code is open source.</dd></div></dl>`;
 
 // The row of the setup page.
 const START = "start in Sheepdog, under AI personal assistants.";
@@ -59,6 +59,9 @@ const TITLE: Record<Refusal, string> = {
   invalid: "Press Connect once more",
   unreadable: "We could not check who asks",
 };
+
+/** For programs. */
+export const text = (status: number, s: string) => new Response(s + "\n", { status });
 
 /** Carries the reason to the Worker's log line, which takes it off. */
 export const REASON = "Sheepdog-Reason";

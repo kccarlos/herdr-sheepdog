@@ -19,6 +19,8 @@ rules = [
 PUBLIC_HOST = ""
 # Off switch: any text here stops everything but the health check and the icon, and people read the text.
 PAUSED = ""
+# Off switch for files only: with any text here nobody can send one, and plans work as before.
+PAUSED_FILES = ""
 # Abuse stop: ids of computers, with spaces.
 BLOCKED = ""
 
@@ -52,6 +54,7 @@ routes = [{ pattern = "gateway.sheepdog.top", custom_domain = true }]
 [env.shared.vars]
 PUBLIC_HOST = "gateway.sheepdog.top"
 PAUSED = ""
+PAUSED_FILES = ""
 BLOCKED = ""
 
 [[env.shared.durable_objects.bindings]]

@@ -59,6 +59,7 @@ type world struct {
 	told   []string // the new connections the person hears of
 	plans  []string // what reached the plans, and from whom
 	dials  []time.Time
+	files  // files_test.go
 }
 
 // peer is the gateway's side of one link.
@@ -73,6 +74,7 @@ type peer struct {
 type sent struct {
 	Type, ID, Key, Sig, Do, Assistant, Computer, Connection, Body string
 	Status                                                        int
+	Sizes                                                         []int64
 }
 
 // next bounds a failure only: pings would let the test wait for ever.
@@ -156,6 +158,10 @@ func in(t *testing.T, b book, f func(*world)) {
 func (w *world) start() {
 	pipes, links := make(listener), make(chan *peer, 1000)
 	srv := &http.Server{Handler: http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/v1/file/") {
+			w.give(rw, r)
+			return
+		}
 		w.dials = append(w.dials, time.Now())
 		if s := int(w.refuse.Load()); s != 0 {
 			rw.WriteHeader(s)
@@ -184,6 +190,7 @@ func (w *world) start() {
 	if err != nil {
 		w.t.Fatal(err)
 	}
+	l.Files = w
 	ctx, cancel := context.WithCancel(context.Background())
 	over := make(chan struct{})
 	go func() { l.Run(ctx); close(over) }()

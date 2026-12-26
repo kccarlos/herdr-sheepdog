@@ -40,7 +40,7 @@ final class ConsentUITests: UITestCase {
         XCTAssertTrue(app.staticTexts["Your voice goes to AI services"].exists)
         XCTAssertTrue(app.descendants(matching: .any)["consent.learnMore"].exists, "Learn more")
         // The text is exactly true: the push relay, the gateway and photos are named.
-        for phrase in ["push relay", "forwards notifications it cannot read", "Never your screens, commands or questions", "task titles and pull request links", "the Sheepdog project's shared one", "reads it in passing and stores no questions, answers or plans", "its code is open source", "keeps your computer's name", "passes it to its own AI service"] {
+        for phrase in ["push relay", "forwards notifications it cannot read", "Never your screens, commands or questions", "task titles and pull request links", "the Sheepdog project's shared one", "reads it in passing and stores no questions, answers, plans or files", "its code is open source", "keeps your computer's name", "passes it to its own AI service"] {
             let match = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", phrase))
             XCTAssertTrue(match.firstMatch.exists, "the consent says: \(phrase)")
         }

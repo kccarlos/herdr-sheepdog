@@ -195,9 +195,10 @@ func TestPlanWithARepositoryAndAFile(t *testing.T) {
 	if w := f.send("?for=1", "sent.txt", []byte("one"), phone, true); w.Code != 201 || json.Unmarshal(w.Body.Bytes(), &p) != nil || p.Repo != d.Repo || len(p.Files) != 1 || len(p.Added) != 1 {
 		t.Fatalf("the card = %d %s", w.Code, w.Body)
 	}
+	shows := 1
 	start := func(print, repo, want string) {
 		t.Helper()
-		w := f.doRemote(http.MethodPost, "/api/plans/"+f.plan.ID+"/start", plans.Choice{Fingerprint: print, As: plans.AsAgent, Kind: "claude", Repo: repo}, phone)
+		w := f.doRemote(http.MethodPost, "/api/plans/"+f.plan.ID+"/start", plans.Choice{Fingerprint: print, As: plans.AsAgent, Kind: "claude", Repo: repo, Files: shows}, phone)
 		if w.Code != 409 || !strings.Contains(w.Body.String(), want) || repos.gets != 0 || f.agents.got.Text != "" {
 			t.Fatalf("start = %d %s, %d clones, want %s", w.Code, w.Body, repos.gets, want)
 		}
@@ -212,6 +213,9 @@ func TestPlanWithARepositoryAndAFile(t *testing.T) {
 	start(f.plan.Fingerprint(), d.Repo, "plan_changed") // the card before the file
 	start(q.Fingerprint(), d.Repo, "plan_changed")      // the same card with another repository
 	start(p.Fingerprint, "", plans.RefuseRepoShown)     // an app that knows files and no repository
+	shows = 0
+	start(p.Fingerprint, d.Repo, plans.RefuseFilesShown) // an app that knows the repository and no files
+	shows = 1
 	path := filepath.Join(f.dir, "plan-files", f.plan.ID, "1-sent.txt")
 	if err := os.Rename(path, path+".away"); err != nil {
 		t.Fatal(err)
@@ -220,7 +224,7 @@ func TestPlanWithARepositoryAndAFile(t *testing.T) {
 	if err := os.WriteFile(path, []byte("one"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if w := f.doRemote(http.MethodPost, "/api/plans/"+f.plan.ID+"/start", plans.Choice{Fingerprint: p.Fingerprint, As: plans.AsAgent, Kind: "claude", Repo: d.Repo}, phone); w.Code != 200 || repos.gets != 1 {
+	if w := f.doRemote(http.MethodPost, "/api/plans/"+f.plan.ID+"/start", plans.Choice{Fingerprint: p.Fingerprint, As: plans.AsAgent, Kind: "claude", Repo: d.Repo, Files: 1}, phone); w.Code != 200 || repos.gets != 1 {
 		t.Fatalf("start = %d %s, %d clones", w.Code, w.Body, repos.gets)
 	}
 	words, sheepdogs, _ := strings.Cut(f.agents.got.Text, "From Sheepdog:")

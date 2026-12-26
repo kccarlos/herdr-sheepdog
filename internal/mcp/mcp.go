@@ -58,6 +58,15 @@ type File struct {
 type Proposed struct {
 	ID    string `json:"id"`
 	State string `json:"state"`
+	// Only over the gateway: where to send files of the plan's list, or what to do without links.
+	Uploads   []Upload `json:"uploads,omitempty"`
+	HowToSend string   `json:"how_to_send,omitempty"`
+}
+
+// Upload is a one-time link for one file of the list, by the assistant's name for it.
+type Upload struct {
+	File string `json:"file"`
+	Link string `json:"link"`
 }
 
 // Progress is what read_plan says. "What status may say" holds for it too.
@@ -136,7 +145,7 @@ var tools = []struct {
 	description: "Sends a plan to this computer, where it waits until the person reads it and starts or declines it in Sheepdog. It starts nothing. " +
 		"Give either place or repo. place is the id of an entry in the places that status lists. repo is for a public GitHub repository that is not among them: only owner/name, no address, path or branch. " +
 		"Sheepdog picks the folder and clones it only after the person presses Start. Keep the id it returns: status does not list your plans. " +
-		"It sends text only. If you can push to the repository, put files on a branch and name the commit in the plan. If you cannot, list the files the work needs in files: the list carries no content, and the person adds the files themselves in Sheepdog.",
+		"It sends text only. If you can push to the repository, put files on a branch and name the commit in the plan. If you cannot, list the files the work needs in files: the list carries no content, and the person adds the files themselves in Sheepdog. With bytes and sha256 given, the answer may have links to send files yourself.",
 	input: `{"type":"object","properties":{"place":{"type":"string"},"repo":{"type":"string","maxLength":140},"title":{"type":"string","maxLength":80},"plan":{"type":"string","maxLength":8000},` +
 		`"done_when":{"type":"array","items":{"type":"string","maxLength":200},"minItems":1,"maxItems":8},` +
 		`"files":{"type":"array","items":{"type":"object","properties":{"name":{"type":"string","maxLength":80},"bytes":{"type":"integer"},"sha256":{"type":"string","maxLength":64},"note":{"type":"string","maxLength":200}},` +

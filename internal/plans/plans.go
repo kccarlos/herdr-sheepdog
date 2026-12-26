@@ -360,7 +360,8 @@ type Choice struct {
 	As          string `json:"as"`
 	Kind        string `json:"kind"` // the agent program, for AsAgent
 	Again       bool   `json:"again"`
-	Repo        string `json:"repo"` // the repository the card showed: an app that knows none sends none
+	Repo        string `json:"repo"`  // the repository the card showed: an app that knows none sends none
+	Files       int    `json:"files"` // how many added files the card showed: an app that shows none sends none
 }
 
 // openLocked finds a plan the person can still decide on.
@@ -393,6 +394,8 @@ func (s *Store) Start(id string, c Choice, run func(Plan) (Result, error)) (Plan
 		return Plan{}, refuse("plan_changed", "This is not the text on your screen. Open the plan again.")
 	case c.Repo != cur[i].Repo:
 		return Plan{}, refuse(RefuseRepoShown, "This app does not show that Start clones a repository. Update the app or reload the page, then open the plan again.")
+	case c.Files != len(cur[i].Added):
+		return Plan{}, refuse(RefuseFilesShown, "This app does not show the files that came with this plan. Update the app or reload the page, then open the plan again.")
 	case cur[i].State == Starting && !c.Again:
 		return Plan{}, refuse("start_unclear", "Sheepdog stopped while this plan was starting. Look whether it runs before you press Start again.")
 	}

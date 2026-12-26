@@ -94,13 +94,17 @@ export class Link {
 
   /** The key's fingerprint is the computer's id, and the signature names this gateway, so that another one cannot pass it on. */
   private async proves(m: Frame, seat: Seat): Promise<boolean> {
+    return m.type === "hello" && (await this.signed(["sheepdog-link-1", seat.host, this.ctx.id.name!, seat.nonce!], m.key, m.sig));
+  }
+
+  /** Whether this computer's own key signed the lines. */
+  async signed(lines: string[], publicKey: unknown, sig: unknown): Promise<boolean> {
     try {
       const id = this.ctx.id.name!;
-      const raw = b64(m.key);
-      if (m.type !== "hello" || hex(await crypto.subtle.digest("SHA-256", raw)).slice(0, 32) !== id) return false;
+      const raw = b64(publicKey);
+      if (hex(await crypto.subtle.digest("SHA-256", raw)).slice(0, 32) !== id) return false;
       const key = await crypto.subtle.importKey("raw", raw, { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
-      const text = new TextEncoder().encode(["sheepdog-link-1", seat.host, id, seat.nonce].join("\n"));
-      return await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, key, b64(m.sig), text);
+      return await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, key, b64(sig), new TextEncoder().encode(lines.join("\n")));
     } catch {
       return false;
     }
@@ -121,8 +125,11 @@ export class Link {
     this.daemon()?.send(JSON.stringify(m));
   }
 
-  /** Forwards one call. Null: nothing was sent, the computer is away. A promise of null: it was sent, and no answer came. */
-  call(m: Frame): Promise<Answer | null> | null {
+  /**
+   * Forwards one call. Null: nothing was sent, the computer is away. A promise of null: it was sent, and no answer came.
+   * more says, when the time is up, how much longer the answer may take.
+   */
+  call(m: Frame, more = () => 0): Promise<Answer | null> | null {
     const ws = this.daemon();
     if (!ws) return null;
     const seat = ws.deserializeAttachment() as Seat;
@@ -135,12 +142,15 @@ export class Link {
         resolve(a);
       };
       const sentAt = Date.now();
-      const timer = setTimeout(() => {
+      const over = () => {
+        const left = more();
+        if (left > 0) return void (timer = setTimeout(over, left));
         // Heard of since: then only this call is slow, and the computer is there.
         const ping = this.ctx.getWebSocketAutoResponseTimestamp(ws)?.getTime() ?? 0;
         if (!call.heard && ping < sentAt) ws.serializeAttachment({ ...(ws.deserializeAttachment() as Seat), quiet: Date.now() } satisfies Seat);
         done(null);
-      }, ANSWER_MS);
+      };
+      let timer = setTimeout(over, ANSWER_MS);
       const call = { ws, heard: false, done };
       this.calls.set(id, call);
       ws.send(JSON.stringify({ type: "call", id, ...m }));

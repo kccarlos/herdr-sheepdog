@@ -103,7 +103,11 @@ func (t limited) ProposePlan(ctx context.Context, by mcp.Caller, p mcp.Proposal)
 	if t.tooMany(by) {
 		return mcp.Proposed{}, mcp.ErrTooMany
 	}
-	return t.l.c.Tools.ProposePlan(ctx, by, p)
+	got, err := t.l.c.Tools.ProposePlan(ctx, by, p)
+	if err == nil {
+		got.Uploads, got.HowToSend = t.l.fileLinks(ctx, by.Connection, got.ID)
+	}
+	return got, err
 }
 
 func (t limited) ReadPlan(ctx context.Context, by mcp.Caller, id string) (mcp.Progress, error) {

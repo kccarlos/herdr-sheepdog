@@ -94,7 +94,9 @@ public struct PlanStart: Codable, Equatable, Sendable {
     public let again: Bool?
     /// The repository the card shows: the daemon clones no other.
     public var repo: String?
-    enum CodingKeys: String, CodingKey { case fingerprint, runAs = "as", kind, again, repo }
+    /// How many added files the card shows: the daemon starts no plan whose files an app does not show.
+    public var files: Int?
+    enum CodingKeys: String, CodingKey { case fingerprint, runAs = "as", kind, again, repo, files }
     /// A clone may take 5 minutes, and the start checks come after it.
     public var timeout: TimeInterval { repo == nil ? 60 : 420 }
 }
@@ -129,7 +131,7 @@ public struct PlanCard: Equatable, Sendable {
         guard plan.isOpen, !isAdding, plan.text?.nonEmpty != nil, let fingerprint = plan.fingerprint?.nonEmpty, let runner else { return nil }
         var kind: String?
         if case let .agent(name) = runner { kind = name }
-        return PlanStart(fingerprint: fingerprint, runAs: kind == nil ? "factory" : "agent", kind: kind, again: again ? true : nil, repo: plan.repo)
+        return PlanStart(fingerprint: fingerprint, runAs: kind == nil ? "factory" : "agent", kind: kind, again: again ? true : nil, repo: plan.repo, files: plan.added?.count)
     }
 
     public var startHint: String {

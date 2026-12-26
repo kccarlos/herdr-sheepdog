@@ -1,14 +1,17 @@
 package web
 
 import (
+	"cmp"
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"slices"
 	"strconv"
 	"time"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/factory"
+	"github.com/kccarlos/herdr-sheepdog/internal/gateway"
 	"github.com/kccarlos/herdr-sheepdog/internal/plans"
 )
 
@@ -113,6 +116,68 @@ func (s *Server) handlePlanFile(w http.ResponseWriter, r *http.Request) {
 		code := attachmentReadStatus(err)
 		writeError(w, code, attachmentReadMessage(code))
 	}
+}
+
+// The Server is where the files go that an assistant sends for its own plan.
+var _ gateway.Files = (*Server)(nil)
+
+// WantedFiles are the files of a plan that its assistant may send now.
+func (s *Server) WantedFiles(connection, id string) (out []gateway.Wanted) {
+	if s.deps.Plans == nil || !s.shellOn.Load() {
+		return nil
+	}
+	p, err := s.deps.Plans.Read(connection, id)
+	if err != nil {
+		return nil
+	}
+	for _, n := range p.Wanted() {
+		out = append(out, gateway.Wanted{Entry: n, Name: p.Files[n-1].Name, Bytes: p.Files[n-1].Bytes})
+	}
+	return out
+}
+
+// AddPlanFile puts entry n of a plan's list in, as sent by the plan's own assistant, with the checks of a
+// person's file. The log gets neither its name nor its link.
+func (s *Server) AddPlanFile(connection, id string, n int, open func(int64) (io.ReadCloser, error), allowed func() error) error {
+	may := func() error {
+		if s.deps.Plans == nil || !s.shellOn.Load() {
+			return &factory.Refusal{Code: "off", Why: errPlanFilesOff.Error()}
+		}
+		return nil
+	}
+	f := plans.File{By: plans.ByAssistant, Connection: connection, For: n}
+	err := func() error {
+		if err := may(); err != nil {
+			return err
+		}
+		p, err := s.deps.Plans.MayAdd(id, f)
+		if err != nil {
+			return err
+		}
+		l := p.Files[n-1]
+		body, err := open(l.Bytes)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = body.Close() }()
+		up, err := sniff(l.Name, body, true)
+		if err != nil {
+			return err
+		}
+		f.Name, f.Type = cleanFileName(up.name, up.ext), up.typ
+		_, err = s.deps.Plans.AddFile(id, f, up.body, func() error { return cmp.Or(may(), allowed()) })
+		return err
+	}()
+	fields := map[string]any{"action": "file_added", "plan": id, "by": plans.ByAssistant, "type": f.Type}
+	var ref *factory.Refusal
+	switch {
+	case errors.As(err, &ref), errors.Is(err, plans.ErrNotSaved): // neither has a name or a path
+		fields["error"] = err.Error()
+	case err != nil: // it can hold the gateway's address
+		fields["error"] = "upload failed"
+	}
+	s.log.Log(logSource, "web.plan", "", fields)
+	return err
 }
 
 // planSweep is how often the files of plans that expired unseen are deleted, and what a crash left of a clone.

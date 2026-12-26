@@ -183,7 +183,7 @@ test('files that were added leave the pick alone, and Start sends the print of t
   assert.doesNotMatch(p.body() + p.bar(), /changed|missing/);
   assert.equal(p.canStart(), true);
   await p.act('start');
-  assert.equal(p.did('start')[0].body.fingerprint, 'f-1,2,3');
+  assert.deepEqual([p.did('start')[0].body.fingerprint, p.did('start')[0].body.files], ['f-1,2,3', 3], 'the computer refuses Start from a page that shows no files');
 });
 
 test('a plan with a repository and files shows both, and Start names the repository with the print of the files', async () => {
@@ -201,7 +201,7 @@ test('a plan with a repository and files shows both, and Start names the reposit
   assert.match(outside, /File 1: added by you.*github\.com\/octocat\/hello/s);
   assert.equal(p.canStart(), true, 'an own file took the pick away');
   await p.act('start');
-  assert.deepEqual(p.did('start')[0].body, { fingerprint: 'f-1', repo: 'octocat/hello', as: 'factory' });
+  assert.deepEqual(p.did('start')[0].body, { fingerprint: 'f-1', repo: 'octocat/hello', files: 1, as: 'factory' });
 });
 
 test('a file of another device needs a new look, also when it comes with one of mine', async () => {

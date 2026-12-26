@@ -32,6 +32,7 @@ domain. The gateway is then gone from the internet.
 |---|---|
 | one computer | its id in `BLOCKED`, same page as `PAUSED`, **Deploy**; the same in `wrangler.toml` |
 | one address sends too much | the domain, **Security**, **Security rules**, a custom rule: **IP Source Address** equals it, **Block**. **Never one in `160.79.104.0/21` or `153.61.208.0/20`:** all people who use Claude reach us from these, so it could shut Claude out for everybody. Block the computer instead |
+| files of assistants: cost, or a file that should not have come | a sentence in `PAUSED_FILES`, same page as `PAUSED`, **Deploy**; the same in `wrangler.toml`. Plans go on, and people can add files in Sheepdog |
 | a leaked deploy token | Cloudflare, **Account API tokens**, delete it. Then look at the Worker's **Deployments** for one we did not make |
 | a bad deploy | the Worker, **Deployments**, the three dots at the last good one, **Rollback**. It brings back that version's `PAUSED` and `BLOCKED`, mostly empty: **set them again, then check `/v1/health`** |
 | one person wants out | on their setup page: **Disconnect**. It works with the gateway down too |
