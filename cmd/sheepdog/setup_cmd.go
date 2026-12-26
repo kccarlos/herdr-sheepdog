@@ -318,9 +318,14 @@ func setupTerminal(ctx context.Context, configPath, envFile string, asked bool, 
 	if l.cfg.Assistants.GatewayURL != "" {
 		fprintf(stdout, "  %-21s  use it from Claude or another AI personal assistant\n", "sheepdog connect"+l.flags())
 	}
-	if !hasDisplay() {
+	switch {
+	case hasDisplay():
+	case l.cfg.Voice.Enabled:
 		fprintln(stdout, "")
 		fprintf(stdout, "No browser here? From your own computer: ssh -N -L %[1]d:127.0.0.1:%[1]d <this host>, then open http://127.0.0.1:%[1]d/voice there.\n", l.cfg.Web.Port)
+	case l.cfg.Assistants.GatewayURL != "":
+		fprintln(stdout, "")
+		fprintf(stdout, "No browser here? An AI assistant connects from this terminal: sheepdog connect claude%s\n", l.flags())
 	}
 	return 0
 }
@@ -371,7 +376,7 @@ func (l *lifecycle) afterReboot(ctx context.Context, in *prompter, installFailed
 		line := "Sheepdog does not start by itself after this computer restarts. Run then: sheepdog start" + l.flags()
 		if l.otherService() {
 			line = "The login service runs another config. This " + line
-		} else if !installFailed {
+		} else if !installFailed && l.mgr.Available(ctx) {
 			line += " (or set up start at login: sheepdog stop" + l.flags() + " && sheepdog service install" + l.flags() + ")"
 		}
 		fprintln(l.out, line)
@@ -554,7 +559,7 @@ func setupEnvironment(ctx context.Context, cfg config.Config, envPath string, o 
 				return false, fmt.Errorf("update SHEEPDOG_HERDR_BACKEND for the restart: %w", err)
 			}
 		}
-		fprintf(o.Out, "Set SHEEPDOG_HERDR_BACKEND=%s in %s.\n", pin, envPath)
+		fprintf(o.Out, "Saved SHEEPDOG_HERDR_BACKEND=%s in %s.\n", pin, envPath)
 		effective = pin
 	}
 	wroteBackend := pin != ""

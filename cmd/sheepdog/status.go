@@ -20,6 +20,7 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/onboard"
 	"github.com/kccarlos/herdr-sheepdog/internal/panelsync"
 	"github.com/kccarlos/herdr-sheepdog/internal/redact"
+	"github.com/kccarlos/herdr-sheepdog/internal/service"
 	"github.com/kccarlos/herdr-sheepdog/internal/update"
 )
 
@@ -194,7 +195,7 @@ func (l *lifecycle) status(ctx context.Context) statusReport {
 	if running {
 		r.URL, r.Version = info.URL, info.Version
 		// `service install` refuses over a background daemon.
-		if info.Background && strings.HasPrefix(r.Service, "not installed") {
+		if info.Background && strings.HasPrefix(r.Service, "not installed") && r.Service != service.NotAvailable {
 			r.Service = "not installed (run: sheepdog stop" + l.flags() + " && sheepdog service install" + l.flags() + ")"
 		}
 		if pidKnown {

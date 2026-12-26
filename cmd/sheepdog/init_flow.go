@@ -253,6 +253,10 @@ func offerService(ctx context.Context, o initOptions, in *prompter, stdout, stde
 		fprintln(stdout, "sheepdog init: the login service is already installed ("+st+")")
 		return false
 	}
+	if !m.Available(ctx) {
+		fprintln(stdout, "sheepdog init: start at login is not available in this login (no systemd user session).")
+		return false
+	}
 	if info, ok := daemon.Running(cfgDataDir(o.configPath)); ok && info.Background {
 		fprintln(stdout, "sheepdog init: Sheepdog is running in the background. To start it at login: "+later)
 		return false

@@ -151,21 +151,25 @@ sheepdog setup --terminal
 
 It asks for a starting point: Enter keeps **No voice for now**, which needs no
 key. The other choices ask for their [models](models.md) and keys (typed without
-echo and checked). Then it offers phone access and the login service. For scripts:
+echo and checked). Then it offers phone access and, where this login can have
+one, the login service. For scripts:
 [`sheepdog init --non-interactive`](commands.md#flags-of-sheepdog-init).
 
-The voice and setup pages open only on the server itself, so forward the port
-(your `web.port`):
+The voice and setup pages open only on the server itself, so to use them from your
+computer forward the port (your `web.port`):
 
 ```sh
 ssh -N -L 7777:127.0.0.1:7777 you@the-server    # on your computer
 ```
 
 Then open `http://127.0.0.1:7777/voice` there ([browser.md](browser.md)). Setup
-prints this line. To change things on `/factory` too, run
+prints this line when voice is on. Without voice, an AI assistant connects from
+the terminal: `sheepdog connect claude`. To change things on `/factory` too, run
 `sheepdog pair --browser here` on the server and open its link in that browser. The demo uses 7778 or the next free port.
 
-With the default answers, Sheepdog runs at the end, as a login service.
+With the default answers, Sheepdog runs at the end, as a login service. Without a
+systemd user session (a container, an `su` shell) setup does not offer one and
+starts Sheepdog in the background.
 On Linux such a service stops when you log out, and after a restart it waits
 until you log in, unless lingering is on. Setup asks before it turns that on
 (`loginctl enable-linger $USER`); undo it with `loginctl disable-linger $USER`.

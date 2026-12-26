@@ -734,7 +734,7 @@ func TestSetupEnvironmentBackendChoice(t *testing.T) {
 			input:         "n\n",
 			wantChosen:    config.HerdrBackendHerdr,
 			wantText:      []string{"herdr backend: using herdr-tui (pinned)."},
-			forbidText:    []string{"Which herdr", "choice [", "Set SHEEPDOG_HERDR_BACKEND="},
+			forbidText:    []string{"Which herdr", "choice [", "Saved SHEEPDOG_HERDR_BACKEND="},
 		},
 		{
 			name:           "auto with both running asks, default herdr-core with herdr-app, and pins the answer",
@@ -757,7 +757,7 @@ func TestSetupEnvironmentBackendChoice(t *testing.T) {
 				"1) herdr-core (hc) — herdr-app",
 				"2) herdr-tui (current)",
 				"choice [1]:",
-				"Set SHEEPDOG_HERDR_BACKEND=hc in ",
+				"Saved SHEEPDOG_HERDR_BACKEND=hc in ",
 				"herdr backend: using herdr-core (pinned).",
 			},
 		},
@@ -773,7 +773,7 @@ func TestSetupEnvironmentBackendChoice(t *testing.T) {
 			wantChosen:     config.HerdrBackendHerdr,
 			wantChanged:    true,
 			wantEnvBackend: config.HerdrBackendHerdr,
-			wantText:       []string{"1) herdr-core (hc)\n", "choice [2]:", "Set SHEEPDOG_HERDR_BACKEND=herdr in ", "herdr backend: using herdr-tui (pinned)."},
+			wantText:       []string{"1) herdr-core (hc)\n", "choice [2]:", "Saved SHEEPDOG_HERDR_BACKEND=herdr in ", "herdr backend: using herdr-tui (pinned)."},
 		},
 		{
 			name:           "auto with only herdr-tui running pins it without asking, even with herdr-core and herdr-app installed",
@@ -787,7 +787,7 @@ func TestSetupEnvironmentBackendChoice(t *testing.T) {
 			wantChosen:     config.HerdrBackendHerdr,
 			wantChanged:    true,
 			wantEnvBackend: config.HerdrBackendHerdr,
-			wantText:       []string{"Only herdr-tui is running, so Sheepdog uses it.", "Set SHEEPDOG_HERDR_BACKEND=herdr in ", "herdr backend: using herdr-tui (pinned)."},
+			wantText:       []string{"Only herdr-tui is running, so Sheepdog uses it.", "Saved SHEEPDOG_HERDR_BACKEND=herdr in ", "herdr backend: using herdr-tui (pinned)."},
 			forbidText:     []string{"Which herdr", "choice ["},
 		},
 		{
@@ -812,7 +812,7 @@ func TestSetupEnvironmentBackendChoice(t *testing.T) {
 			preEnv:        "KEEP_ME=1\n",
 			wantChosen:    config.HerdrBackendHerdr,
 			wantText:      []string{"Both are installed and neither is running: Sheepdog uses whichever starts first.", "herdr backend: neither is running; Sheepdog uses whichever starts first."},
-			forbidText:    []string{"Which herdr", "choice [", "Set SHEEPDOG_HERDR_BACKEND="},
+			forbidText:    []string{"Which herdr", "choice [", "Saved SHEEPDOG_HERDR_BACKEND="},
 		},
 		{
 			name:           "auto with only herdr-tui installed pins it",
@@ -836,7 +836,7 @@ func TestSetupEnvironmentBackendChoice(t *testing.T) {
 			wantChosen:    config.HerdrBackendHerdr,
 			wantChanged:   false,
 			wantText:      []string{"herdr backend: using herdr-tui (pinned)."},
-			forbidText:    []string{"choice [", "Which herdr", "Set SHEEPDOG_HERDR_BACKEND=", "herdr.backend="},
+			forbidText:    []string{"choice [", "Which herdr", "Saved SHEEPDOG_HERDR_BACKEND=", "herdr.backend="},
 		},
 		{
 			name:          "auto with both running non-interactive names resolved backend and keeps advice",
