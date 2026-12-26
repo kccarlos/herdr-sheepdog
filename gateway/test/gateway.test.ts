@@ -333,7 +333,7 @@ for (const { w, client, callback } of ALL)
     [who, CLIENT, CALLBACK] = [w, client, callback];
     const no = await visit(await press());
     expect(no.html).toContain(`<strong>${new URL(callback).host}</strong>`);
-    expect(no.html).toContain("reads it in passing and stores no questions, answers or plans. Its code is open source.");
+    expect(no.html).toContain("reads it in passing and stores no questions, answers, plans or files. Its code is open source.");
     expect(no.html).toContain("Go on only if you added this connector yourself, with the address from Sheepdog.");
     expect(no.html).toContain(`<h1>Connect ${NAMES[w]} to `);
     expect((await answer(no, "no")).headers.get("Location")).toContain(callback + "?error=access_denied");
@@ -658,6 +658,7 @@ byDocument("logs one of our own words for a failed sign-in, never one from outsi
 byDocument("stores no secret and logs only route, status and reason", async () => {
   const t = await signIn();
   await call(t.access_token);
+  await put(`/u/${id}/${"0".repeat(64)}`, "private words");
   await renew("wrong:" + t.refresh_token);
   await visit([], { client_id: "x" });
   serve(() => new Response("private words", { status: 403 }));
@@ -784,8 +785,9 @@ async function newComputer() {
   const pair = (await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"])) as CryptoKeyPair;
   const raw = (await crypto.subtle.exportKey("raw", pair.publicKey)) as ArrayBuffer;
   id = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", raw)), (x) => x.toString(16).padStart(2, "0")).join("").slice(0, 32);
-  const sign = async (nonce: string, host = "gateway.test") =>
-    b64((await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, pair.privateKey, bytes(["sheepdog-link-1", host, id, nonce].join("\n")))) as ArrayBuffer);
+  const own = id;
+  const sign = async (nonce: string, host = "gateway.test", what = "sheepdog-link-1") =>
+    b64((await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, pair.privateKey, bytes([what, host, own, nonce].join("\n")))) as ArrayBuffer);
   return { key: b64(raw), sign };
 }
 /** Dials in as the daemon will. next() gives the frames in order, and the close code as {closed}. */
@@ -1221,4 +1223,253 @@ each("Not this one ends the request, and a daemon that dials again learns how th
   expect(await d.next()).toEqual({ type: "request", ended: "declined" });
   expect((await connect(c)).welcome.request).toEqual({ ended: "declined" });
   expect((await visit([])).html).toContain(REFUSED.declined);
+});
+
+// Files
+
+const FILE = "private file \0 content";
+type Dialed = Awaited<ReturnType<typeof connect>>;
+/** What curl -T sends, or with length null what a pipe sends. */
+function put(path: string, body: BodyInit, length: number | string | null = typeof body === "string" ? body.length : null, over: Partial<Env> = {}) {
+  return send(path, { method: "PUT", body, headers: length === null ? {} : { "Content-Length": String(length) } }, over);
+}
+/** One link for each size, as the daemon asks for them. */
+async function fileLinks(d: Dialed, ...sizes: unknown[]): Promise<string[]> {
+  d.say({ do: "files", id: "l", sizes });
+  const { links } = await d.next();
+  secrets.push(...links.map((l: string) => l.split("/")[5]));
+  return links.map((l: string) => l.replace(HOST, ""));
+}
+/** The daemon comes for the file it was offered. */
+async function take(c: Computer, nonce: string, over: Record<string, string> = {}, which = id) {
+  const headers = { "CF-Connecting-IP": crypto.randomUUID(), "Sheepdog-Key": c.key, "Sheepdog-Signature": await c.sign(nonce, "gateway.test", "sheepdog-file-1"), ...over };
+  return worker.fetch(new Request(`${HOST}/v1/file/${which}/${nonce}`, { headers }) as Parameters<typeof worker.fetch>[0], env as Env);
+}
+const read = async (r: Response) => new TextDecoder().decode(await r.arrayBuffer());
+const done = (d: Dialed, f: Frame, status = 200, body = "stored") => d.say({ type: "answer", id: f.id, status, body });
+const filed = linked;
+
+it("passes a file on to the computer that comes for it with its key, and keeps nothing of it", async () => {
+  const { c, d } = await filed();
+  const before = await keys();
+  const [link] = await fileLinks(d, FILE.length);
+  expect(link).toMatch(new RegExp(`^/u/${id}/[0-9a-f]{64}$`));
+  const sending = put(link, FILE);
+  const f = await d.next();
+  expect(f).toEqual({ type: "file", id: f.id, link: expect.stringMatching(/^[0-9a-f]{64}$/), nonce: expect.any(String) });
+  expect(link).not.toContain(f.link); // its hash: a computer's log or a stolen frame gives no link away
+  const r = await take(c, f.nonce);
+  expect([r.status, r.headers.get("Cache-Control")]).toEqual([200, "no-store, no-transform"]);
+  expect(await read(r)).toBe(FILE);
+  done(d, f);
+  expect(await sending).toMatchObject({ status: 200, body: "stored\n" });
+  const stored = await kept();
+  for (const s of ["private", link.split("/")[3], f.nonce, f.link]) expect(stored).not.toContain(s);
+  expect((await keys()).filter((k) => !before.includes(k))).toEqual(["links", "sent"]);
+  for (const l of logs) expect(l).toMatch(LINE);
+  expect(logs.filter((l) => l.includes('"file"') || l.includes('"take"')).length).toBe(2);
+});
+
+it("a link works once, for 15 minutes, at its own computer, and cannot be guessed", async () => {
+  const { d } = await filed();
+  const [link, late] = await fileLinks(d, FILE.length, FILE.length);
+  const guess = `/u/${id}/${"0".repeat(64)}`;
+  expect((await put(guess, FILE)).status).toBe(410);
+  const mine = id;
+  const other = await filed();
+  expect((await put(link.replace(mine, id), FILE)).status).toBe(410); // the other computer's object does not know it
+  id = mine;
+  const first = put(link, FILE);
+  const f = await d.next();
+  done(d, f, 409, "The plan has started.");
+  expect(await first).toMatchObject({ status: 409, body: "The plan has started.\n" }); // refused unread
+  expect((await put(link, FILE)).status).toBe(410);
+  later(15 * 60 + 1);
+  expect((await put(late, FILE)).status).toBe(410);
+  other.d.close();
+});
+
+it("of two sends at once one goes, on one link or on two, and the other link still works", async () => {
+  const { c, d } = await filed();
+  const [link, next] = await fileLinks(d, FILE.length, FILE.length);
+  const [a, b] = [put(link, FILE), put(link, FILE)];
+  const f = await d.next();
+  const third = await put(next, FILE);
+  expect([third.status, third.body]).toEqual([429, expect.stringContaining("the link still works")]);
+  await read(await take(c, f.nonce));
+  done(d, f);
+  const both = (await Promise.all([a, b])).map((r) => r.status);
+  expect(both.filter((s) => s === 200).length).toBe(1);
+  expect(both.filter((s) => s === 410 || s === 429).length).toBe(1);
+  const again = put(next, FILE);
+  done(d, await d.next());
+  expect((await again).status).toBe(200);
+});
+
+it("refuses a wrong or missing length before it reads or tells anyone, and a wrong one uses the link up", async () => {
+  const { d } = await filed();
+  const [link] = await fileLinks(d, FILE.length);
+  let reads = 0;
+  const unread = () => new ReadableStream({ pull: () => void reads++ }, { highWaterMark: 0 });
+  const stream = (length: string | null) => put(link, unread(), length);
+  expect((await stream(null)).status).toBe(411); // chunked
+  expect((await stream("many")).status).toBe(411);
+  expect((await stream("-1")).status).toBe(411);
+  expect((await stream(String(20 * 1024 * 1024 + 1))).status).toBe(413);
+  expect(reads).toBe(0);
+  expect(await keys()).toContainEqual(expect.stringMatching(/^file:/));
+  expect((await stream(String(FILE.length + 1))).status).toBe(400);
+  expect((await put(link, FILE)).status).toBe(410);
+  for (const sizes of [undefined, "5", [0], [-1], [1.5], ["5"], [20 * 1024 * 1024 + 1], Array(11).fill(5)]) {
+    d.say({ do: "files", id: 9, sizes });
+    expect(await d.next(), String(sizes)).toEqual({ type: "reply", id: 9, error: "refused" }); // and nobody was told of the sends above
+  }
+});
+
+it("gives the file to nobody else, and to the computer once", async () => {
+  const { c, d } = await filed();
+  const [link] = await fileLinks(d, FILE.length);
+  const mine = id;
+  const thief = await newComputer();
+  id = mine;
+  const sending = put(link, FILE);
+  const f = await d.next();
+  const wrong: [string, Promise<Response>][] = [
+    ["another key", take(thief, f.nonce)],
+    ["no key", take(c, f.nonce, { "Sheepdog-Key": "", "Sheepdog-Signature": "" })],
+    ["the proof for the link", take(c, f.nonce, { "Sheepdog-Signature": await c.sign(f.nonce) })],
+    ["for another gateway", take(c, f.nonce, { "Sheepdog-Signature": await c.sign(f.nonce, "evil.test", "sheepdog-file-1") })],
+    ["another offer", take(c, crypto.randomUUID())],
+  ];
+  for (const [why, r] of wrong) expect((await r).status, why).toBe(404);
+  const proof = { "Sheepdog-Signature": await c.sign(f.nonce, "gateway.test", "sheepdog-file-1") };
+  const two = await Promise.all([take(c, f.nonce, proof), take(c, f.nonce, proof)]);
+  expect(two.map((r) => r.status).sort()).toEqual([200, 404]);
+  for (const r of two) await read(r);
+  expect((await take(c, f.nonce, proof)).status).toBe(404);
+  done(d, f);
+  expect((await sending).status).toBe(200);
+  expect((await take(c, f.nonce, proof)).status).toBe(404); // over
+});
+
+it("ends a file that is slow after 2 minutes, one nobody comes for after 10 seconds, and then sleeps", async () => {
+  const { c, d } = await filed();
+  const [slow, unwanted] = await fileLinks(d, FILE.length, FILE.length);
+  vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+  const pass = (ms: number) => runInDurableObject(computer(), () => vi.advanceTimersByTime(ms));
+  const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
+  const sending = put(slow, readable, FILE.length);
+  const f = await d.next();
+  const r = await take(c, f.nonce);
+  const w = writable.getWriter();
+  w.write(bytes(FILE.slice(0, 5))).catch(() => {});
+  const got = read(r).then(() => "whole", () => "broken");
+  await pass(10_000);
+  let over = false;
+  void sending.then(() => (over = true));
+  await pass(109_000);
+  expect(over).toBe(false);
+  await pass(1_000);
+  expect((await sending).status).toBe(504);
+  expect(await got).toBe("broken");
+  expect(vi.getTimerCount()).toBe(0); // nothing keeps the object awake
+  d.say({ do: "connections", id: 1 }); // heard of again
+  await d.next();
+  const other = put(unwanted, FILE);
+  await d.next();
+  await pass(10_000);
+  expect((await other).status).toBe(504);
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it("a file that breaks off reaches the computer broken, its link is used up, and the next one goes", async () => {
+  const { c, d } = await filed();
+  const [link, next] = await fileLinks(d, FILE.length, FILE.length);
+  let n = 0;
+  const half = new ReadableStream({ pull: (k) => (n++ ? k.error(new Error("gone")) : k.enqueue(bytes(FILE.slice(0, 5)))) }, { highWaterMark: 0 });
+  const sending = put(link, half, FILE.length);
+  const f = await d.next();
+  const r = await take(c, f.nonce);
+  await expect(read(r)).rejects.toThrow();
+  done(d, f, 422, "not whole");
+  expect((await sending).status).toBe(422);
+  expect((await put(link, FILE)).status).toBe(410);
+  const again = put(next, FILE);
+  done(d, await d.next());
+  expect((await again).status).toBe(200);
+});
+
+it("a computer that is away uses no link up; one that goes away during a file ends it at once", async () => {
+  const { c, d } = await filed();
+  const [link] = await fileLinks(d, FILE.length);
+  d.close();
+  await vi.waitFor(async () => expect((await put(link, FILE)).status).toBe(503));
+  const back = await connect(c);
+  const sending = put(link, FILE);
+  await back.next();
+  back.close();
+  expect((await sending).status).toBe(504);
+});
+
+it("takes 200 MB a day for one computer, also after the object was evicted, and 60 wishes for links an hour", async () => {
+  const { c, d } = await filed();
+  const size = 20 * 1024 * 1024;
+  const [refused, all, [over]] = [await fileLinks(d, ...Array(10).fill(size)), await fileLinks(d, ...Array(10).fill(size)), await fileLinks(d, FILE.length)];
+  const nothing = () => new ReadableStream({}, { highWaterMark: 0 });
+  for (const link of [...refused, ...all]) {
+    const sending = put(link, nothing(), size);
+    const f = await d.next();
+    if (all.includes(link)) expect((await take(c, f.nonce)).status).toBe(200); // counted when the computer comes, whatever arrives
+    done(d, f, 409, "no"); // costs nothing
+    expect((await sending).status).toBe(409);
+  }
+  await evictDurableObject(computer());
+  const full = await put(over, FILE);
+  expect([full.status, full.body]).toEqual([429, expect.stringContaining("200 MB")]);
+  for (let i = 3; i < 60; i++) await runInDurableObject(computer(), (o) => (o as unknown as { fileLinks(s: number[], h: string): Promise<unknown> }).fileLinks([1], "gateway.test"));
+  d.say({ do: "files", id: 3, sizes: [1] });
+  expect(await d.next()).toEqual({ type: "reply", id: 3, error: "too many" });
+  later(86_400 + 1);
+  const next = await connect(c); // the old link was silent for a day
+  const [link] = await fileLinks(next, FILE.length);
+  const sending = put(link, FILE);
+  done(next, await next.next());
+  expect((await sending).status).toBe(200);
+});
+
+it("PAUSED_FILES stops files and nothing else; BLOCKED and the address limit hold for them too", async () => {
+  const { c, t, d } = await linked();
+  const [link] = await fileLinks(d, FILE.length);
+  const PAUSED_FILES = "See the note.";
+  expect(await put(link, FILE, FILE.length, { PAUSED_FILES })).toMatchObject({ status: 503, body: expect.stringContaining("The person can add them to the plan in Sheepdog. See the note.") });
+  const r = await send(`/v1/file/${id}/${crypto.randomUUID()}`, {}, { PAUSED_FILES });
+  expect(r.status).toBe(503);
+  await runInDurableObject(computer(), async (o) => {
+    const x = o as unknown as { env: Env; fileLinks(s: number[], h: string): Promise<unknown> };
+    const was = x.env;
+    x.env = { ...was, PAUSED_FILES };
+    expect(await x.fileLinks([5], "gateway.test")).toEqual({ error: "paused" });
+    x.env = was;
+  });
+  d.serve(() => "fine");
+  expect((await call(t.access_token, id, rpc("tools/call", { name: "propose_plan" }))).body).toBe("fine");
+  expect((await put(link, FILE, FILE.length, { BLOCKED: id })).status).toBe(403);
+  const asked: string[] = [];
+  const SIGNIN_LIMITER = { limit: async ({ key }: { key: string }) => ({ success: asked.push(key) < 1 }) };
+  expect((await put(link, FILE, FILE.length, { SIGNIN_LIMITER })).status).toBe(429);
+  expect(asked[0]).toMatch(new RegExp(`^file ${id} `));
+  expect((await send(link)).status).toBe(405); // a preview uses nothing up
+  const sending = put(link, FILE);
+  const f = await d.next();
+  await read(await take(c, f.nonce));
+  done(d, f);
+  expect((await sending).status).toBe(200);
+});
+
+it("gives links only to a computer that has an assistant connected", async () => {
+  const c = await newComputer();
+  const d = await connect(c);
+  d.say({ do: "files", id: 1, sizes: [5] });
+  expect(await d.next()).toEqual({ type: "reply", id: 1, error: "refused" });
+  expect(await keys()).toEqual([]);
 });

@@ -140,6 +140,12 @@ Say to your AI personal assistant:
 The plan waits in the [web app](browser.md#use-it) and in the iPhone or iPad app
 until you press **Start** or **Decline** ([limits](commands.md#hand-over-a-plan)).
 If the plan needs a picture or another file, you [add it there](commands.md#hand-over-a-plan).
+Your AI personal assistant can also send the files that its plan lists, if it can run commands and
+reach the gateway: Sheepdog gives it a one-time link for each. Only a file with exactly the listed
+size and checksum is taken, and the plan's page shows it as added by the assistant. If it says
+that it cannot reach the link, add the files yourself, or allow the domain `gateway.sheepdog.top` (or
+your own gateway's) in the assistant's settings: Claude has a list of allowed domains there. We have
+not tried this with a real account yet.
 Your phone gets a [notification](phone.md#notifications) with the site and the folder's name, not the
 plan's words.
 A plan in your home folder, which is no project, gets a space of its own.
@@ -164,13 +170,14 @@ you trusted the folder in Claude Code yourself.
 - **It never gets** your screens, commands or questions.
 
 What it asks and gets passes through Sheepdog's gateway. The gateway reads it in
-passing and stores no question, answer or plan. Its
+passing and stores no question, answer, plan or file. Its
 [code](https://github.com/kccarlos/herdr-sheepdog/tree/main/gateway) is open source.
 [Privacy](privacy.md#ai-personal-assistants) says what the gateway keeps.
 
 ## What it can never do
 
-It cannot start a plan, approve, answer an agent or type anything. Only you can,
+It cannot start a plan, approve, answer an agent or type anything. A file it sends for its plan
+is stored and not opened, and never replaces one of yours. Only you can,
 in Sheepdog.
 
 ## Disconnect

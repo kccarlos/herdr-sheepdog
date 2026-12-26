@@ -206,7 +206,7 @@ final class PlansTests: XCTestCase {
         card.show(try both([mine], print: "f2"))
         XCTAssertEqual(card.fileRows.map(\.title), ["File 1: added by you", "File 2: missing"])
         XCTAssertEqual(card.plan.cloneNote?.contains("octocat/notes-app into /code/notes-app"), true)
-        XCTAssertEqual(card.start, PlanStart(fingerprint: "f2", runAs: "factory", kind: nil, again: nil, repo: "octocat/notes-app"))
+        XCTAssertEqual(card.start, PlanStart(fingerprint: "f2", runAs: "factory", kind: nil, again: nil, repo: "octocat/notes-app", files: 1))
         other.show(try both([mine], print: "f3", repo: "octocat/other"))
         XCTAssertTrue(other.changed, "another repository came with an own file")
         XCTAssertNil(other.start)
@@ -337,6 +337,15 @@ final class PlansTests: XCTestCase {
         var card = PlanCard(try withFiles([added(1, "one.txt", Self.one)]))
         card.pick([file("two.txt", "two")])
         XCTAssertEqual(card.room, 18)
+    }
+
+    /// Start says how many files the card showed; the computer refuses one from an app that shows none.
+    func testStartSaysHowManyFilesTheCardShowed() throws {
+        var card = PlanCard(try withFiles([added(1, "one.txt", Self.one), added(2, "two.txt", Self.two, by: "assistant")]))
+        card.runner = .factory
+        XCTAssertEqual(card.start?.files, 2)
+        let body = try JSONSerialization.jsonObject(with: JSONEncoder().encode(XCTUnwrap(card.start))) as? NSDictionary
+        XCTAssertEqual(body?["files"] as? Int, 2)
     }
 
     /// Only an entry with a checksum takes a photo unchanged, and the card says so before one is picked.

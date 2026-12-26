@@ -153,7 +153,7 @@ func (l *Link) ask(ctx context.Context, opens string, m msg) (frame, error) {
 			return frame{}, ErrRefused
 		}
 	case <-ctx.Done():
-		if ctx.Err() == context.DeadlineExceeded {
+		if opens != "" && ctx.Err() == context.DeadlineExceeded {
 			_ = conn.CloseNow() // dead, as after sleep: the next one gets a new link
 		}
 	}

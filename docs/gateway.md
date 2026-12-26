@@ -4,7 +4,7 @@
 computer. Sheepdog uses the project's shared one, and you need nothing on this page
 for that. You can also run it in your own Cloudflare account.**
 
-A gateway reads what passes and stores no question, answer or plan. With your own, it
+A gateway reads what passes and stores no question, answer, plan or file. With your own, it
 passes through your account at Cloudflare instead of ours.
 [What it stores](privacy.md#ai-personal-assistants) is the same.
 
@@ -57,6 +57,8 @@ passes through your account at Cloudflare instead of ours.
   [send another user agent](https://developers.cloudflare.com/support/troubleshooting/http-status-codes/cloudflare-1xxx-errors/error-1010/).
   On a domain of your own in Cloudflare, you can turn it off for the gateway's host
   only, with a configuration rule. We have not tried that yet.
+- **Stop files only:** write a sentence in `PAUSED_FILES` in `wrangler.toml` and deploy. AI personal
+  assistants can then send plans but no files; you can still add files in Sheepdog.
 - **Pause** it: write a sentence in `PAUSED` in `wrangler.toml` and deploy. Every
   request but the health check and the icon is refused, and people read your sentence. Empty it and deploy to go on.
 - **Remove** it: first [disconnect](assistants.md#disconnect) each AI personal

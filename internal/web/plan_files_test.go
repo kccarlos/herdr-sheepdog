@@ -8,6 +8,7 @@ import (
 	"crypto/tls"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	mrand "math/rand/v2"
@@ -18,6 +19,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/iotest"
 	"time"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/plans"
@@ -314,7 +316,7 @@ func TestAPlanFileArrivesWhole(t *testing.T) {
 	if err := json.NewDecoder(res.Body).Decode(&p); err != nil || res.StatusCode != http.StatusCreated || len(p.Added) != 1 || p.Added[0].SHA256 != hex.EncodeToString(sent[:]) {
 		t.Fatalf("%v, %d, %+v, want SHA-256 %x", err, res.StatusCode, p.Added, sent)
 	}
-	if w := f.doRemote(http.MethodPost, "/api/plans/"+f.plan.ID+"/start", plans.Choice{Fingerprint: p.Fingerprint, As: plans.AsAgent, Kind: "claude"}, ticket); w.Code != http.StatusOK {
+	if w := f.doRemote(http.MethodPost, "/api/plans/"+f.plan.ID+"/start", plans.Choice{Fingerprint: p.Fingerprint, As: plans.AsAgent, Kind: "claude", Files: 1}, ticket); w.Code != http.StatusOK {
 		t.Fatalf("start = %d %s", w.Code, w.Body)
 	}
 	_, rest, _ := strings.Cut(f.agents.got.Text, "\n- "+f.dir)
@@ -334,8 +336,9 @@ func TestPlanFilesAndStart(t *testing.T) {
 	f := newPlanFiles(t)
 	_, phone := f.enrollAndSignInApp("Test Phone", DeviceIOS)
 	_, tablet := f.enrollAndSignInApp("Test Tablet", DeviceIOS)
+	shows := 1
 	start := func(print string) *httptest.ResponseRecorder {
-		return f.doRemote(http.MethodPost, "/api/plans/"+f.plan.ID+"/start", plans.Choice{Fingerprint: print, As: plans.AsAgent, Kind: "claude"}, phone)
+		return f.doRemote(http.MethodPost, "/api/plans/"+f.plan.ID+"/start", plans.Choice{Fingerprint: print, As: plans.AsAgent, Kind: "claude", Files: shows}, phone)
 	}
 	w := f.send("?for=1", "CANARY-sent.txt", []byte("CANARY-content"), tablet, true)
 	var p planView
@@ -345,6 +348,11 @@ func TestPlanFilesAndStart(t *testing.T) {
 	if w := start(f.plan.Fingerprint()); w.Code != 409 || !strings.Contains(w.Body.String(), "plan_changed") || f.agents.got.Text != "" {
 		t.Fatalf("start of the card from before = %d %s", w.Code, w.Body)
 	}
+	shows = 0
+	if w := start(p.Fingerprint); w.Code != 409 || !strings.Contains(w.Body.String(), plans.RefuseFilesShown) || f.agents.got.Text != "" {
+		t.Fatalf("start from an app that shows no files = %d %s", w.Code, w.Body)
+	}
+	shows = 1
 	if w := f.doRemote(http.MethodGet, "/api/plans", nil, phone); w.Code != 200 || strings.Contains(w.Body.String(), "CANARY") {
 		t.Errorf("the list = %d %s, want one without the files", w.Code, w.Body)
 	}
@@ -373,5 +381,90 @@ func TestPlanFilesAndStart(t *testing.T) {
 	b, err := json.Marshal(f.log.Tail(0))
 	if err != nil || !strings.Contains(string(b), `"action":"file_added","bytes":14`) || strings.Contains(string(b), "CANARY") {
 		t.Errorf("%v, events %s", err, b)
+	}
+}
+
+// An assistant's file has the checks of a person's: the shell switch, before and after, and the type. It is not even
+// opened when something speaks against it, and the log has no name, no address and no content.
+func TestAnAssistantsFile(t *testing.T) {
+	const text = "CANARY-content"
+	sum := sha256.Sum256([]byte(text))
+	program := "\x7fELF\x02\x01\x01" + strings.Repeat("\x00", 40)
+	programSum := sha256.Sum256([]byte(program))
+	for name, c := range map[string]struct {
+		body, want string
+		opened     bool
+		do         func(f *planFiles, late bool)
+	}{
+		"arrives":             {text, "", true, func(*planFiles, bool) {}},
+		"shell off":           {text, "like the shell", false, func(f *planFiles, late bool) { f.srv.shellOn.Store(late) }},
+		"shell off meanwhile": {text, "like the shell", true, func(f *planFiles, late bool) { f.srv.shellOn.Store(!late) }},
+		"declined":            {text, "declined", false, func(f *planFiles, late bool) { _, _ = f.srv.deps.Plans.Decline(f.plan.ID) }},
+		"declined meanwhile": {text, "declined", true, func(f *planFiles, late bool) {
+			if late {
+				_, _ = f.srv.deps.Plans.Decline(f.plan.ID)
+			}
+		}},
+		"cut meanwhile": {text, "CANARY-cut", true, func(*planFiles, bool) {}},
+		"a program":     {program, "only images", true, func(*planFiles, bool) {}},
+		"broken off":    {text, "CANARY-address", true, func(*planFiles, bool) {}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newPlanFiles(t)
+			d := planDraft("/code/notes-app", "two")
+			d.Files = []plans.Listed{{Name: "CANARY name.md", Bytes: int64(len(text)), SHA256: hex.EncodeToString(sum[:])}, {Name: "no size", SHA256: hex.EncodeToString(sum[:])}}
+			if name == "broken off" { // after the first bytes, by which the type is known
+				d.Files[0].Bytes = 5000
+			}
+			if name == "a program" {
+				d.Files[0] = plans.Listed{Name: "run.txt", Bytes: int64(len(program)), SHA256: hex.EncodeToString(programSum[:])}
+			}
+			var err error
+			if f.plan, err = f.srv.deps.Plans.Propose(d); err != nil {
+				t.Fatal(err)
+			}
+			if got := f.srv.WantedFiles(d.Connection, f.plan.ID); len(got) != 1 || got[0].Entry != 1 || got[0].Bytes != d.Files[0].Bytes {
+				t.Errorf("wanted %+v", got)
+			}
+			if got := f.srv.WantedFiles("another", f.plan.ID); got != nil {
+				t.Errorf("another connection may send %+v", got)
+			}
+			c.do(f, false)
+			opened := false
+			err = f.srv.AddPlanFile(d.Connection, f.plan.ID, 1, func(size int64) (io.ReadCloser, error) {
+				opened = true
+				if size != d.Files[0].Bytes {
+					t.Errorf("asked for %d bytes", size)
+				}
+				if name == "broken off" {
+					return io.NopCloser(io.MultiReader(strings.NewReader(strings.Repeat("a", 4000)), iotest.ErrReader(errors.New("CANARY-address")))), nil
+				}
+				return io.NopCloser(io.MultiReader(strings.NewReader(c.body), midway(func() { c.do(f, true) }))), nil
+			}, func() error {
+				if name == "cut meanwhile" {
+					return errors.New("CANARY-cut")
+				}
+				return nil
+			})
+			if (err == nil) != (c.want == "") || err != nil && !strings.Contains(err.Error(), c.want) || opened != c.opened {
+				t.Errorf("= %v, opened: %v", err, opened)
+			}
+			disk := f.onDisk()
+			if c.want != "" && len(disk) != 0 || c.want == "" && (len(disk) != 1 || filepath.Base(disk[0]) != "1-file-1.md") {
+				t.Errorf("on disk: %v", disk)
+			}
+			if name == "arrives" {
+				p, _ := f.srv.deps.Plans.Get(f.plan.ID)
+				if a := p.Added[0]; a.By != plans.ByAssistant || a.Connection != d.Connection || a.For != 1 || a.Type != "text/plain" {
+					t.Errorf("added %+v", a)
+				}
+				if got := f.srv.WantedFiles(d.Connection, f.plan.ID); got != nil {
+					t.Errorf("may be sent again: %+v", got)
+				}
+			}
+			if b, err := json.Marshal(f.log.Tail(0)); err != nil || !strings.Contains(string(b), "file_added") || strings.Contains(string(b), "CANARY") {
+				t.Errorf("%v, events %s", err, b)
+			}
+		})
 	}
 }
