@@ -49,7 +49,7 @@ struct ConversationView: View {
     /// SwiftUI scene is never told by `scenePhase` that it is active.
     var inFront: () -> Bool = { UIApplication.shared.applicationState == .active }
 
-    @State private var watch = BlankWatch()
+    @State var watch = BlankWatch()
 
     @State private var atBottom = true
     /// The Conversation's semantic scroll position. Unlike an imperative

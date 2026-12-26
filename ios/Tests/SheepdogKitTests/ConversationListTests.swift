@@ -9,7 +9,7 @@ import XCTest
 /// lays it out: the agent strip above it takes some of its height.
 @MainActor
 final class ConversationListTests: XCTestCase {
-    @Observable
+    @MainActor @Observable
     final class Screen {
         var rows: [TimelineRow] = []
         var strip = false
@@ -19,6 +19,7 @@ final class ConversationListTests: XCTestCase {
         /// Another screen over the conversation.
         var covered = false
         let waits = HeldWaits()
+        let watch = BlankWatch()
         var blanks = 0
     }
 
@@ -33,7 +34,7 @@ final class ConversationListTests: XCTestCase {
                     if screen.strip { Color.clear.frame(height: 50) }
                     ConversationView(rows: screen.rows, voiceName: "Sheepdog", canLoadOlder: screen.older, loadOlder: {
                         await withCheckedContinuation { screen.page = $0 }
-                    }, ask: { _ in }, blankSleep: { await screen.waits.wait($0) }, onBlank: { screen.blanks += 1 }, inFront: { true })
+                    }, ask: { _ in }, blankSleep: { await screen.waits.wait($0) }, onBlank: { screen.blanks += 1 }, inFront: { true }, watch: screen.watch)
                         .frame(maxHeight: .infinity)
                 }
                 .toolbar(.hidden, for: .navigationBar)
@@ -117,12 +118,16 @@ final class ConversationListTests: XCTestCase {
         let screen = Screen()
         screen.older = true
         _ = try await showsNewestRow([], then: history(20), animated: true, on: screen) { list in
+            guard await pump("the first wait", until: { screen.waits.started > 0 && !screen.watch.rows.isEmpty }) else { return }
             await expectNoRecord(screen, "at the newest row")
             list.setContentOffset(CGPoint(x: 0, y: -list.adjustedContentInset.top), animated: false)
+            await pumpPastQueuedWork()
             await expectNoRecord(screen, "at the first row")
-            var height = list.contentSize.height
+            let height = list.contentSize.height, looks = screen.waits.started
             screen.rows = history(12, days: 3, newestDay: 4)
-            await pump("the other rows") { list.contentSize.height != height }
+            guard await pump("the other rows", until: {
+                list.contentSize.height != height && !screen.watch.rows.isEmpty && screen.waits.started > looks
+            }) else { return }
             await expectNoRecord(screen, "after other rows came in")
             XCTAssertEqual(screen.waits.asked, .seconds(3), "the list was never looked at")
         }
@@ -135,10 +140,14 @@ final class ConversationListTests: XCTestCase {
         _ = try await showsNewestRow([], then: history(20), animated: true, on: screen) { list in
             let height = list.contentSize.height
             screen.rows = []
-            await pump("the empty state") { list.contentSize.height != height }
+            guard await pump("the empty state", until: { list.contentSize.height != height }) else { return }
+            await pumpPastQueuedWork()
             await expectNoRecord(screen, "with no messages yet")
+            let looks = screen.waits.started
             screen.rows = history(30)
-            await pump("the end of the history") { showsItsEnd(list) }
+            guard await pump("the end of the history", until: {
+                showsItsEnd(list) && !screen.watch.rows.isEmpty && screen.waits.started > looks
+            }) else { return }
             await expectNoRecord(screen, "after the history of a launch")
             XCTAssertEqual(screen.waits.asked, .seconds(3), "the list was never looked at")
         }
@@ -149,12 +158,16 @@ final class ConversationListTests: XCTestCase {
         let screen = Screen()
         _ = try await showsNewestRow([], then: history(20), animated: true, on: screen) { list in
             // The push and the pop take their time otherwise.
-            func cover(_ covered: Bool) async {
+            @MainActor func cover(_ covered: Bool) async {
                 UIView.setAnimationsEnabled(false)
                 defer { UIView.setAnimationsEnabled(true) }
                 screen.covered = covered
-                await pump("the list \(covered ? "covered" : "back")") { (list.window == nil) == covered }
+                await pump("the list \(covered ? "covered" : "back")") {
+                    if covered { return list.window == nil }
+                    return list.window != nil && !screen.watch.rows.isEmpty
+                }
             }
+            guard await pump("the first wait", until: { screen.waits.started > 0 && !screen.watch.rows.isEmpty }) else { return }
             await cover(true)
             await expectNoRecord(screen, "under another screen")
             await cover(false)
@@ -163,9 +176,8 @@ final class ConversationListTests: XCTestCase {
         }
     }
 
-    /// Ends the watch's wait once what the screen did has reached it.
+    /// Ends the waits held, once the test has seen what they are to look at.
     private func expectNoRecord(_ screen: Screen, _ state: String, file: StaticString = #filePath, line: UInt = #line) async {
-        await screen.waits.settle()
         await screen.waits.end()
         XCTAssertEqual(screen.blanks, 0, state, file: file, line: line)
     }
@@ -174,9 +186,11 @@ final class ConversationListTests: XCTestCase {
     /// history: in its first turn when animated, else once it is drawn.
     private func showsNewestRow(
         _ cached: [TimelineRow], then rows: [TimelineRow], animated: Bool,
-        on screen: Screen = Screen(), and next: (UIScrollView) async -> Void = { _ in }
+        on given: Screen? = nil, and next: (UIScrollView) async -> Void = { _ in }
     ) async throws -> Bool {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let screen: Screen
+        if let given { screen = given } else { screen = Screen() }
         screen.rows = cached
         let window = UIWindow(windowScene: scene)
         window.frame = CGRect(x: 0, y: 0, width: 402, height: 700)

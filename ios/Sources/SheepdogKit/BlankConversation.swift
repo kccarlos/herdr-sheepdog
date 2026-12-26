@@ -11,7 +11,8 @@ import os
 public final class RowsOnScreen {
     public private(set) var isEmpty = true
     @ObservationIgnored private var ids: Set<String> = []
-    @ObservationIgnored private var recorded = false
+    /// A blank is recorded and the rows have not been seen since.
+    @ObservationIgnored public private(set) var recorded = false
 
     public init() {}
 
