@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-# Restarts the main fixture daemon whenever ReconnectUITests asks (by
-# creating $CONTROL/restart): `fixture-daemons.sh restart` with a 3 s gap,
-# then $CONTROL/restarted once the daemon answers again. The simulator
+# Restarts the main and voice fixture daemons whenever ReconnectUITests asks
+# (by creating $CONTROL/restart): `fixture-daemons.sh restart` with a 3 s gap.
+# It writes $CONTROL/stopped once the voice daemon (the one the test's app
+# talks to) no longer listens, which on a slow Mac can be long after the
+# request, and $CONTROL/restarted once the daemons answer again. The simulator
 # shares the Mac's file system, which is the only channel a UI test has to
 # the host. Takes the same environment as fixture-daemons.sh (port, data
 # directory), plus SHEEPDOG_CONTROL_DIR (default /tmp/sd-bugs/control); pass
@@ -16,9 +18,9 @@ mkdir -p "$CONTROL"
 
 while true; do
   if [ -e "$CONTROL/restart" ]; then
-    rm -f "$CONTROL/restart" "$CONTROL/restarted"
-    echo "restarting the fixture daemon with a 3 s gap"
-    SHEEPDOG_RESTART_GAP=3 "$here/fixture-daemons.sh" restart && touch "$CONTROL/restarted"
+    rm -f "$CONTROL/restart" "$CONTROL/stopped" "$CONTROL/restarted"
+    echo "restarting the fixture daemons with a 3 s gap"
+    SHEEPDOG_STOPPED_MARKER="$CONTROL/stopped" SHEEPDOG_RESTART_GAP=3 "$here/fixture-daemons.sh" restart && touch "$CONTROL/restarted"
   fi
   sleep 0.2
 done

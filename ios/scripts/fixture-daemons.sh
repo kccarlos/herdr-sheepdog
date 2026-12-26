@@ -9,7 +9,9 @@
 #
 # `restart` waits SHEEPDOG_RESTART_GAP seconds (default 0) between the stop
 # and the start; scripts/fixture-daemon-restarter.sh restarts through it, so
-# a restart by either gives the same daemon. The main daemon listens on
+# a restart by either gives the same daemon. If SHEEPDOG_STOPPED_MARKER names
+# a file, `restart` creates it once the voice daemon no longer listens, before
+# the gap. The main daemon listens on
 # SHEEPDOG_FIXTURE_PORT (default 7799). The pair daemon
 # (SHEEPDOG_FIXTURE_PAIR_PORT, default 7798) listens on every address and
 # lists 127.0.0.1 in its pairing code (web.advertise), so a test can pair by
@@ -143,6 +145,7 @@ case "${1:-}" in
   restart)
     stop_main
     stop_voice
+    [ -z "${SHEEPDOG_STOPPED_MARKER:-}" ] || touch "$SHEEPDOG_STOPPED_MARKER"
     sleep "${SHEEPDOG_RESTART_GAP:-0}"
     start_main
     start_voice

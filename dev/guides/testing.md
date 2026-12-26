@@ -99,7 +99,7 @@ xcodebuild -scheme SheepdogUITests -destination 'platform=iOS Simulator,name=iPh
   daemon shortly before it runs.
 - `ReconnectUITests` skips unless `scripts/fixture-daemon-restarter.sh` is
   running (with the same environment as `fixture-daemons.sh`; it restarts
-  the main daemon through it).
+  the main and voice daemons through it).
 - `ReviewScreenshotsUITests` writes review screenshots of the app. Run it with
   `TEST_RUNNER_SHEEPDOG_SHOTS=light|dark|xxxl` against a fixture daemon on
   7797.
