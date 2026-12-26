@@ -12,6 +12,8 @@ final class HeldWaits {
     private(set) var asked: Duration?
     private var held: [CheckedContinuation<Void, Never>] = []
 
+    nonisolated init() {}
+
     func wait(_ time: Duration) async {
         asked = time
         await withCheckedContinuation {
