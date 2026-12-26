@@ -95,6 +95,9 @@ final class SessionViewModel: ObservableObject {
     /// Spaces, a card, the pairing flow, the primers, the demo
     /// (`PresentationCoordinator`).
     let presentation = PresentationCoordinator()
+    /// Settings has a page, a sheet, a cover or an alert up: a live Show screen, a pairing or
+    /// typed text a plan's tap must not take away. Told by `SettingsView`.
+    var settingsInUse = false
     /// The permission primer on screen, while it waits for its answer.
     private var primer: PermissionPrimer?
     private var primerAnswer: CheckedContinuation<Bool, Never>?
@@ -356,6 +359,23 @@ final class SessionViewModel: ObservableObject {
         navigation.path = NavigationPath()
         navigation.pane = .flock
         navigation.focusedAgent = target
+    }
+
+    /// A tap on a plan's notification: that computer's plan, without switching computers. It
+    /// takes the place of a card, Spaces, the connection, another plan, and Settings while nothing
+    /// is open in it. Behind any other sheet the plan waits until that one closes.
+    func openPlan(_ id: String, computerID: String?) {
+        guard AgentFocus(computerID: computerID, paneID: "").isTargetComputerPaired(in: settings.computers) else {
+            show(Banner(tone: .warning, message: AgentFocus.unpairedComputerMessage, hint: nil, retryTitle: nil))
+            return
+        }
+        let plan = Presentation.plan(id, computerID: computerID ?? currentComputerID)
+        // The last tap wins over one still waiting.
+        presentation.dropWaiting { if case .plan = $0 { true } else { false } }
+        switch presentation.current {
+        case .settings where !settingsInUse, .card, .spaces, .connection, .plan: presentation.presentInstead(plan)
+        default: presentation.present(plan)
+        }
     }
 
     // MARK: - Collaborators
@@ -2421,6 +2441,10 @@ final class SessionViewModel: ObservableObject {
             if voice.core.connection.wantsConnection { disconnect() }
             endpointChanged()
             if store.count == 0 { showFirstRunIfNeeded() }
+        }
+        // A plan still waiting for its turn goes with its computer.
+        if presentation.dropWaiting({ if case .plan(_, id) = $0 { true } else { false } }) {
+            show(Banner(tone: .warning, message: AgentFocus.unpairedComputerMessage, hint: nil, retryTitle: nil))
         }
     }
 

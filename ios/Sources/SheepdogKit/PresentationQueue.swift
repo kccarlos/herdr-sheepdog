@@ -78,6 +78,14 @@ public struct PresentationQueue<Item: Identifiable & Equatable, Followup> where 
         shown = nil
     }
 
+    /// Takes out the queued items that match; true when there were any.
+    @discardableResult
+    public mutating func dropPending(_ gone: (Item) -> Bool) -> Bool {
+        let count = pending.count
+        pending.removeAll(where: gone)
+        return pending.count < count
+    }
+
     /// The presentation put `id` on screen.
     public mutating func appeared(_ id: Item.ID) {
         if current?.id == id { shown = id }
