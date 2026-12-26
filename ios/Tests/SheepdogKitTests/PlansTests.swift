@@ -2,6 +2,7 @@ import Foundation
 import XCTest
 @testable import SheepdogKit
 #if os(iOS)
+import ImageIO
 @testable import Sheepdog
 #endif
 
@@ -137,6 +138,231 @@ final class PlansTests: XCTestCase {
         XCTAssertEqual(failed(FactoryStartChecksError(message: "x", results: checks)).checks.map(\.name), ["start codex"])
         XCTAssertEqual(try plan(state: "expired").status, "This plan expired. Nothing was started. Ask claude.ai to send it again.")
     }
+
+    // MARK: - Files
+
+    /// The SHA-256 of "one", "two".
+    private static let one = "7692c3ad3540bb803c020b3aee66cd8887123234ea0c6e7143c0add73ff431ed"
+    private static let two = "3fc4ccfe745870e2c0d99f71f30ff0656c8dedd41cc1d7d3d376b0dbe685e2f3"
+    private static let list = #","files":[{"name":"logo.png","bytes":1200000,"note":"See [here](http://x)"},{"name":"art/Data.zip"}]"#
+
+    private func added(_ n: Int, _ name: String, _ sha: String, entry: Int? = nil, by: String = "person", more: String = "") -> String {
+        #"{"n":\#(n),"name":"\#(name)","bytes":3,"sha256":"\#(sha)","type":"text/plain","by":"\#(by)"\#(entry.map { #","for":\#($0)"# } ?? "")\#(more)}"#
+    }
+
+    private func withFiles(_ files: [String] = [], print: String = "f1", state: String = "waiting", text: String = PlansTests.text) throws -> AssistantPlan {
+        try plan(state: state, print: print, text: text, extra: Self.list + (files.isEmpty ? "" : #","added":[\#(files.joined(separator: ","))]"#))
+    }
+
+    private func file(_ name: String, _ text: String) -> Attachments.LoadedFile { .init(data: Data(text.utf8), name: name, mimeType: "text/plain") }
+
+    /// Its own additions leave the pick alone; Start sends the print of the card as it is now.
+    func testOwnFilesKeepThePickAndStartSendsTheNewFingerprint() throws {
+        var card = PlanCard(try withFiles())
+        XCTAssertEqual(card.fileRows.map(\.title), ["File 1: missing", "File 2: missing"])
+        XCTAssertEqual(card.missingNote(), "2 files are missing. You can start without them.")
+        card.runner = .factory
+        XCTAssertNotNil(card.start, "a missing file stops Start")
+        card.pick([file("screenshot.png", "one")], entry: 1)
+        card.pick([file("data.ZIP", "two")])
+        XCTAssertEqual(card.uploads.map(\.entry), [1, 2], "a file is not matched to the entry with its name")
+        XCTAssertNil(card.start, "Start did not wait for the files")
+        XCTAssertEqual(card.fileRows.map(\.title), ["File 1: adding…", "File 2: adding…"])
+        let first = added(1, "screenshot.png", Self.one, entry: 1)
+        card.show(try withFiles([first], print: "f2"))
+        card.show(try withFiles([first, added(2, "data.ZIP", Self.two, entry: 2)], print: "f3"))
+        XCTAssertEqual(card.fileRows.map(\.title), ["File 1: added by you", "File 2: added by you"])
+        XCTAssertNil(card.missingNote())
+        XCTAssertFalse(card.changed)
+        XCTAssertEqual(card.start?.fingerprint, "f3")
+        card.show(try withFiles([added(2, "data.ZIP", Self.two, entry: 2)], print: "f4"), removed: 1)
+        XCTAssertFalse(card.changed, "the person took it out")
+        XCTAssertEqual(card.start?.fingerprint, "f4")
+    }
+
+    /// Anything the person did not do here needs a new look, also when it comes with an own file.
+    func testFilesAndWordsOfOthersNeedANewPick() throws {
+        let mine = added(8, "mine.txt", Self.one), theirs = added(7, "theirs.txt", Self.two, by: "assistant")
+        let fresh = try [
+            withFiles([theirs, mine], print: "f2"),
+            withFiles([mine], print: "f2", text: "Delete everything."),
+            withFiles([added(8, "mine.txt", Self.one, entry: 2)], print: "f2"),
+        ]
+        for plan in fresh {
+            var card = PlanCard(try withFiles())
+            card.runner = .factory
+            card.pick([file("mine.txt", "one"), file("later.txt", "later")])
+            card.show(plan)
+            XCTAssertTrue(card.changed)
+            XCTAssertEqual(card.changes, 1)
+            XCTAssertNil(card.runner)
+            XCTAssertTrue(card.uploads.contains { $0.file.name == "later.txt" }, "a file that was picked is lost")
+        }
+        var card = PlanCard(try withFiles([theirs]))
+        card.runner = .factory
+        card.show(try withFiles(print: "f3"))
+        XCTAssertTrue(card.changed, "another device took a file out")
+        XCTAssertEqual(PlanCard(try withFiles([theirs])).fileRows.last?.title, "Another file: added by claude.ai")
+    }
+
+    func testAFailedFileSaysWhyAndLeavesTheOthersAlone() throws {
+        let cases: [(Error, String, Bool)] = [
+            (DaemonError.rejected(status: 400, message: "x"), "The file did not arrive whole. Try again.", true),
+            (DaemonError.rejected(status: 403, message: "x"), "Files are off on Work Mac, like the shell. Turn on Shell from your phone on its setup page, then try again.", true),
+            (DaemonError.rejected(status: 408, message: "x"), "The upload took too long. Try again with a faster connection.", true),
+            (DaemonError.rejected(status: 413, message: "x"), "A file has at most 20 MB.", false),
+            (DaemonError.rejected(status: 415, message: "x"), "Only pictures, text, PDF and ZIP files can be added.", false),
+            (DaemonError.timedOut(endpoint: "work"), "Work Mac did not answer. Try again.", true),
+            (FactoryRefusal(status: 413, code: "too_large", message: "The files of a plan have at most 50 MB together."), "The files of a plan have at most 50 MB together.", true),
+        ]
+        for (error, why, again) in cases {
+            var card = PlanCard(try withFiles())
+            card.runner = .factory
+            card.pick([file("one.txt", "one")])
+            card.pick([file("two.txt", "two")])
+            let id = card.uploads[0].id
+            card.uploadFailed(id, error, computerName: "Work Mac", linkUsable: true)
+            XCTAssertEqual(card.fileRows[2], PlanFileRow(what: .failed(id, canRetry: again), title: "Another file: not added", detail: card.fileRows[2].detail, problem: why))
+            XCTAssertEqual(card.nextUpload?.file.name, "two.txt", "one failure stopped the others")
+            card.dropUpload(card.uploads[1].id)
+            XCTAssertEqual(card.missingNote(), "2 files are missing. You can start without them.", "only entries of the list are missing")
+            XCTAssertEqual(card.uploads[0].file.data.isEmpty, !again, "a refused file stays in memory, or one to send again is gone")
+            XCTAssertNotNil(card.start)
+            card.retryUpload(id)
+            XCTAssertEqual(card.nextUpload?.id, id)
+        }
+    }
+
+    /// No answer came, but the next read has the file: it is not sent a second time.
+    func testAnUploadThatArrivedWithoutAnAnswerIsDone() throws {
+        var card = PlanCard(try withFiles())
+        card.runner = .factory
+        card.pick([file("one.txt", "one")])
+        card.uploadFailed(card.uploads[0].id, DaemonError.timedOut(endpoint: "work"), computerName: "Work Mac", linkUsable: true)
+        card.show(try withFiles([added(1, "one.txt", Self.one)], print: "f2"))
+        XCTAssertEqual(card.uploads, [])
+        XCTAssertFalse(card.changed)
+        XCTAssertEqual(card.start?.fingerprint, "f2")
+    }
+
+    func testFilesOverTheLimitAndEmptyOnesAreNotSent() throws {
+        var card = PlanCard(try withFiles())
+        card.pick([.init(data: Data(count: Attachments.maxBytes + 1), name: "big.zip", mimeType: "application/zip"), file("empty.txt", "")])
+        XCTAssertEqual(card.uploads.map(\.failure), ["A file has at most 20 MB.", "The file is empty."])
+        XCTAssertNil(card.nextUpload)
+    }
+
+    /// The answer and the read after it are both lost: Try again looks before it sends, or an extra file is there twice.
+    func testTryAgainDoesNotSendAFileThatIsThere() async throws {
+        defer { StubProtocol.seen = []; StubProtocol.handler = nil }
+        let client = StubProtocol.client()
+        var card = PlanCard(try withFiles())
+        card.runner = .factory
+        card.pick([file("one.txt", "one")])
+        let id = card.uploads[0].id
+        card.uploadFailed(id, DaemonError.timedOut(endpoint: "work"), computerName: "Work Mac", linkUsable: true)
+        card.retryUpload(id)
+        let there = json(print: "f2", extra: Self.list + #","added":[\#(added(1, "one.txt", Self.one))]"#), without = json(extra: Self.list)
+        for (now, sent) in [(there, ["GET"]), (without, ["GET", "POST"])] {
+            StubProtocol.seen = []
+            StubProtocol.handler = { request in (200, Data((request.httpMethod == "POST" ? there : now).utf8)) }
+            let plan = try await client.addPlanFile("pln-1", XCTUnwrap(card.nextUpload))
+            XCTAssertEqual(StubProtocol.seen.map { $0.httpMethod ?? "GET" }, sent)
+            XCTAssertEqual(plan.added?.count, 1)
+        }
+        StubProtocol.handler = { _ in (500, Data()) }
+        StubProtocol.seen = []
+        do {
+            _ = try await client.addPlanFile("pln-1", XCTUnwrap(card.nextUpload))
+            XCTFail("sent without knowing whether it is there")
+        } catch {
+            XCTAssertEqual(StubProtocol.seen.count, 1)
+        }
+        card.show(try DaemonClient.decoder.decode(AssistantPlan.self, from: Data(there.utf8)))
+        XCTAssertFalse(card.changed)
+        XCTAssertNotNil(card.start)
+    }
+
+    /// A photo from iCloud can take long: Start waits, and there is a row to cancel and to name when the card closes.
+    func testAFileThatIsStillReadIsOnTheCard() throws {
+        var card = PlanCard(try withFiles())
+        card.runner = .factory
+        let id = card.read("1 photo", entry: 1)
+        XCTAssertEqual(card.fileRows[0], PlanFileRow(what: .adding(id), title: "File 1: adding…", detail: "1 photo"))
+        XCTAssertNil(card.start)
+        XCTAssertEqual(card.startHint, "Adding files. Start turns on when that is done.")
+        XCTAssertEqual(card.unfinished, ["1 photo"])
+        card.dropUpload(id)
+        XCTAssertNotNil(card.start)
+        XCTAssertEqual(card.unfinished, [])
+        _ = card.read("1 photo", entry: 1)
+        card.pick([file("photo.jpg", "one")], entry: 1)
+        XCTAssertNil(card.reading)
+        XCTAssertEqual(card.unfinished, ["photo.jpg"])
+    }
+
+    func testAPlanHasRoomForTwentyFiles() throws {
+        var card = PlanCard(try withFiles([added(1, "one.txt", Self.one)]))
+        card.pick([file("two.txt", "two")])
+        XCTAssertEqual(card.room, 18)
+    }
+
+    /// Only an entry with a checksum takes a photo unchanged, and the card says so before one is picked.
+    func testOnlyAnExactEntryKeepsAPhotosTimeAndPlace() throws {
+        let card = PlanCard(try plan(extra: #","files":[{"name":"a.jpg","sha256":"\#(Self.one)"},{"name":"b.jpg"}]"#))
+        XCTAssertEqual([1, 2, nil].map(card.isExact), [true, false, false])
+        XCTAssertEqual(card.fileRows.map(\.note), ["If you pick a photo, it keeps its time and place, because the list names the exact file.", nil])
+    }
+
+    func testAWrongFileSaysWhatToDoAndAPlanThatIsOverTakesNone() throws {
+        let wrong = added(1, "logo.png", Self.one, entry: 1, more: #","problem":"Its size is different.""#)
+        XCTAssertEqual(PlanCard(try withFiles([wrong])).fileRows[0].problem, "Its size is different. You can remove it and add the right one.")
+        XCTAssertEqual(PlanCard(try withFiles([wrong], state: "started")).fileRows[0].problem, "Its size is different.")
+        let over = PlanCard(try withFiles([wrong], state: "declined"))
+        XCTAssertFalse(over.takesFiles)
+        XCTAssertEqual(over.fileRows, [], "its files are deleted")
+        XCTAssertEqual(PlanCard(try plan()).addTitle, "Add a file")
+    }
+
+    func testTheRoutesOfFiles() async throws {
+        defer { StubProtocol.seen = []; StubProtocol.handler = nil }
+        let client = StubProtocol.client()
+        let answer = json(extra: #","added":[\#(added(4, "one.txt", Self.one, entry: 2))]"#)
+        StubProtocol.handler = { _ in (200, Data(answer.utf8)) }
+        let plan = try await client.addPlanFile("pln-1", PlanUpload(file("one.txt", "one"), entry: 2))
+        XCTAssertEqual(plan.added?.first?.entry, 2)
+        let sent = try XCTUnwrap(StubProtocol.seen.last)
+        XCTAssertEqual("\(sent.httpMethod ?? "") \(sent.url?.path ?? "")?\(sent.url?.query ?? "")", "POST /api/plans/pln-1/files?for=2")
+        let body = String(decoding: try XCTUnwrap(sent.httpBody), as: UTF8.self)
+        XCTAssertTrue(body.contains(#"name="file"; filename="one.txt""#), body)
+        _ = try await client.removePlanFile("pln-1", 4)
+        XCTAssertEqual(StubProtocol.seen.last.map { "\($0.httpMethod ?? "") \($0.url?.path ?? "")" }, "DELETE /api/plans/pln-1/files/4")
+    }
+
+    #if os(iOS)
+    /// The checksum can match only the unchanged photo; every other one goes without its time and place.
+    func testAPhotoLosesItsPlaceUnlessTheListHasItsChecksum() throws {
+        let image = UIGraphicsImageRenderer(size: .init(width: 4, height: 4)).image { $0.fill(.init(x: 0, y: 0, width: 4, height: 4)) }
+        let data = NSMutableData()
+        let writer = try XCTUnwrap(CGImageDestinationCreateWithData(data, "public.jpeg" as CFString, 1, nil))
+        let taken: [CFString: Any] = [kCGImagePropertyGPSDictionary: [kCGImagePropertyGPSLatitude: 1.5, kCGImagePropertyGPSLatitudeRef: "N"],
+                                      kCGImagePropertyExifDictionary: [kCGImagePropertyExifDateTimeOriginal: "2026:01:02 03:04:05"]]
+        CGImageDestinationAddImage(writer, try XCTUnwrap(image.cgImage), taken as CFDictionary)
+        XCTAssertTrue(CGImageDestinationFinalize(writer))
+        func place(_ data: Data) throws -> [Bool] {
+            let source = try XCTUnwrap(CGImageSourceCreateWithData(data as CFData, nil))
+            let all = try XCTUnwrap(CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any])
+            return [all[kCGImagePropertyGPSDictionary] != nil, (all[kCGImagePropertyExifDictionary] as? [CFString: Any])?[kCGImagePropertyExifDateTimeOriginal] != nil]
+        }
+        XCTAssertEqual(try place(data as Data), [true, true])
+        let exact = try XCTUnwrap(PlanFilesSection.photo(data as Data, exact: true))
+        XCTAssertEqual(exact.data, data as Data)
+        let other = try XCTUnwrap(PlanFilesSection.photo(data as Data, exact: false))
+        XCTAssertEqual(try place(other.data), [false, false])
+        XCTAssertEqual(other.name, "photo.jpg")
+        XCTAssertNil(PlanFilesSection.photo(Data("no picture".utf8), exact: false))
+    }
+    #endif
 
     func testTheWholeTextIsShown() throws {
         let shown = try plan()

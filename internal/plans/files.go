@@ -37,7 +37,8 @@ const (
 )
 
 // Listed is a file the assistant says the plan needs: its words for the card, no content.
-// They never reach an agent. Only the name is required.
+// An agent gets only the name, and only of an entry that a file was added for. Only the
+// name is required.
 type Listed struct {
 	Name   string `json:"name"`
 	Bytes  int64  `json:"bytes,omitempty"`
@@ -331,8 +332,23 @@ func (p Plan) keepsFiles() bool {
 	return p.State == Waiting || p.State == Starting || p.State == Started && time.Since(p.ChangedAt) < keepAdded
 }
 
+// listedNames says, among the assistant's words, what it calls the files that were added for
+// its list; filesNote refers to them by number. The notes stay on the card.
+func (p Plan) listedNames() string {
+	var b strings.Builder
+	for i, l := range p.Files {
+		if slices.ContainsFunc(p.Added, func(f File) bool { return f.For == i+1 }) {
+			fmt.Fprintf(&b, "\n- File %d: %s", i+1, l.Name)
+		}
+	}
+	if b.Len() == 0 {
+		return ""
+	}
+	return "\n\nFiles it asked for:" + b.String()
+}
+
 // filesNote is what Sheepdog itself tells the agent about the files, after the marks
-// around the assistant's words. The assistant's list is not in it: a card may not show it.
+// around the assistant's words, so it has none of them.
 func (p Plan) filesNote() string {
 	if len(p.Added) == 0 {
 		return ""
@@ -343,6 +359,9 @@ func (p Plan) filesNote() string {
 		by := "the owner"
 		if f.By != ByPerson {
 			by = p.Source
+		}
+		if f.For > 0 {
+			by += fmt.Sprintf(" as File %d of the plan", f.For)
 		}
 		fmt.Fprintf(&b, "- %s\n  (%d bytes, %s, added by %s)", filepath.Join(p.filesDir, p.ID, f.stored()), f.Bytes, f.Type, by)
 		if f.Problem != "" {
