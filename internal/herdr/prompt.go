@@ -10,6 +10,8 @@ import (
 	"unicode/utf8"
 
 	"golang.org/x/text/width"
+
+	"github.com/kccarlos/herdr-sheepdog/internal/prose"
 )
 
 // Approval prompts are parsed here, in code (dev/reference/roles.md "Hot paths
@@ -756,7 +758,7 @@ func (p Prompt) SummaryIn(alias string, zh bool) string {
 	case p.Command != "":
 		return alias + " asks to run a command."
 	case p.Phrase() != "":
-		return alias + " is asking " + p.Phrase() + "."
+		return prose.FullStop(alias + " is asking " + p.Phrase())
 	default:
 		return alias + " is asking for a decision."
 	}

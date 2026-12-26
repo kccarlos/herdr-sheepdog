@@ -90,6 +90,20 @@ func TestComposeBriefingShapes(t *testing.T) {
 	}
 }
 
+// Regression: a full stop stood behind a question's own "？".
+func TestBriefingEndsAtAChineseQuestionMark(t *testing.T) {
+	const q = "先写哪种测试？"
+	asking := agent("w2:p1", "docs", herdr.StateBlocked)
+	pending := state.PendingAction{Kind: state.PendingAnswerPrompt, PaneID: "w2:p1", Question: q}
+	if got, _ := composeBriefing([]state.Agent{asking}, pending, t0); got != "One agent: docs is blocked at a prompt. Docs is waiting for your answer on "+q {
+		t.Errorf("trailer: %q", got)
+	}
+	asking.LastBlock = &state.Block{Question: q}
+	if got, _ := composeBriefing([]state.Agent{asking}, state.PendingAction{}, t0); got != "One agent: docs is asking "+q {
+		t.Errorf("clause: %q", got)
+	}
+}
+
 // TestBriefingReflectsResultsAndAges: through the supervisor, a finish
 // puts what was announced about it in the briefing and the result drops
 // out of the sentence once it is older than 30 minutes, even without a

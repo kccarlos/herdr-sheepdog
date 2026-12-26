@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/herdr"
+	"github.com/kccarlos/herdr-sheepdog/internal/prose"
 	"github.com/kccarlos/herdr-sheepdog/internal/state"
 )
 
@@ -153,7 +154,7 @@ func composeBriefing(agents []state.Agent, pending state.PendingAction, now time
 	if rest := agents[len(listed):]; len(rest) > 0 {
 		text += "; " + describeRest(rest)
 	}
-	text += "."
+	text = prose.FullStop(text)
 	if trailer := pendingTrailer(agents, pending, text); trailer != "" {
 		text += " " + trailer
 	}
@@ -281,7 +282,7 @@ func pendingTrailer(agents []state.Agent, pending state.PendingAction, sentence 
 	if pending.Question == "" || strings.Contains(sentence, pending.Question) {
 		return name + " is waiting for your answer."
 	}
-	return name + " is waiting for your answer on " + pending.Question + "."
+	return prose.FullStop(name + " is waiting for your answer on " + pending.Question)
 }
 
 // shortTask trims an instruction to something sayable inside a sentence.

@@ -608,5 +608,5 @@ func replacedLine(oldAlias, summary string, zh bool) string {
 	if zh {
 		return "先放下 " + oldAlias + " 之前的问题。现在 " + prose.Terminate(summary)
 	}
-	return fmt.Sprintf("Dropping the earlier question from %s; now %s.", oldAlias, lowerFirst(strings.TrimRight(summary, ".。")))
+	return prose.FullStop(fmt.Sprintf("Dropping the earlier question from %s; now %s", oldAlias, lowerFirst(strings.TrimRight(summary, ".。"))))
 }
