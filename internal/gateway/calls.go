@@ -35,6 +35,12 @@ var sites = map[string]struct{ host, name string }{
 // Name is the name a person reads, or the id of one we do not know.
 func Name(assistant string) string { return cmp.Or(sites[assistant].name, assistant) }
 
+// logConnection says who came or went, by our own name for it and nothing else. The daemon.
+// prefix shows the line at the default log level.
+func (l *Link) logConnection(event, assistant string) {
+	l.c.Log.Log("mcp", event, "", msg{"assistant": sites[assistant].name})
+}
+
 // answer puts one question to the tools. Who asks is on our own list, or gets nothing.
 func (l *Link) answer(ctx context.Context, f frame) (status int, body string) {
 	defer func() {
@@ -162,6 +168,9 @@ func (l *Link) compare(ctx context.Context, conn *websocket.Conn, theirs []liste
 	for _, c := range l.book.Connections {
 		if !in(ours, c.ID) {
 			cut = append(cut, c.ID)
+			if !slices.ContainsFunc(ours, func(o Connection) bool { return o.Assistant == c.Assistant }) { // not replaced by a newer one
+				l.logConnection("daemon.assistant_disconnected", c.Assistant)
+			}
 		}
 	}
 	cut = slices.DeleteFunc(cut, func(id string) bool { // our own ids only, in our order
@@ -203,6 +212,7 @@ func (l *Link) Disconnect(ctx context.Context, id string) error {
 		l.mu.Unlock()
 		return ErrUnknown
 	}
+	l.logConnection("daemon.assistant_disconnected", l.book.Connections[i].Assistant)
 	l.book.Connections, l.book.Cut = slices.Delete(l.book.Connections, i, i+1), append(l.book.Cut, id)
 	err, conn := l.saveLocked(), l.conn
 	if conn != nil {

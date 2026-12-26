@@ -286,6 +286,11 @@ func TestNoLinkWithoutAConnection(t *testing.T) {
 	in(t, book{}, func(w *world) { w.quiet(24 * time.Hour) })
 	in(t, book{Host: "other.test", Connections: connected(one).Connections}, func(w *world) {
 		w.quiet(24 * time.Hour)
+		w.mu.Lock()
+		if n := strings.Count(w.logs, "daemon.assistant_disconnected  map[assistant:Claude]"); n != 1 {
+			t.Errorf("another gateway: %d lines in\n%s", n, w.logs)
+		}
+		w.mu.Unlock()
 		if l, err := New(Config{URL: "https://other.test", DataDir: w.dir}); err != nil || len(l.book.Connections) > 0 {
 			t.Errorf("the first address again: %v, and the old connections are back", err)
 		}

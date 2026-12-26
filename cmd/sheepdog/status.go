@@ -101,7 +101,8 @@ type statusVoice struct {
 	// Source is "daemon" (what the running daemon reports) or "config".
 	Source string `json:"source"`
 	// Problem says why the running daemon's voice is not connected
-	// (setup mode, a failed connect being retried).
+	// (setup mode, a failed connect being retried), or, from config, why
+	// it would not connect.
 	Problem string `json:"problem,omitempty"`
 }
 
@@ -110,6 +111,8 @@ type statusOrchestrator struct {
 	Provider string `json:"provider,omitempty"`
 	Model    string `json:"model,omitempty"`
 	Source   string `json:"source"`
+	// Problem says why, from config, there would be no orchestrator.
+	Problem string `json:"problem,omitempty"`
 }
 
 type statusHerdr struct {
@@ -183,6 +186,14 @@ func (l *lifecycle) status(ctx context.Context) statusReport {
 	}
 	if !cfg.Voice.Enabled {
 		r.Voice.Provider = app.VoiceOff
+	}
+	// What a daemon would do with this config and these keys, by doctor's
+	// rules. A running one answers for itself below.
+	if c := onboard.CheckVoice(cfg); c.Status == onboard.Fail {
+		r.Voice.Problem = c.Detail
+	}
+	if c := onboard.CheckOrchestrator(cfg); c.Status != onboard.OK {
+		r.Orchestrator = statusOrchestrator{Source: "config", Problem: strings.TrimPrefix(c.Detail, "off: ")}
 	}
 	if l.mgr.Run != nil {
 		if st, err := l.mgr.Status(ctx); err == nil {
@@ -326,7 +337,11 @@ func printStatus(w io.Writer, r statusReport, now time.Time) {
 		voice += ", from config"
 	}
 	row("voice", voice)
-	if r.Voice.Problem != "" {
+	switch {
+	case r.Voice.Problem == "":
+	case r.Voice.Source == "config":
+		row("", "will not connect: "+r.Voice.Problem)
+	default:
 		row("", "NOT connected: "+r.Voice.Problem)
 	}
 	orch := "off"
@@ -337,6 +352,9 @@ func printStatus(w io.Writer, r statusReport, now time.Time) {
 		orch += ", from config"
 	}
 	row("orchestrator", orch)
+	if r.Orchestrator.Problem != "" {
+		row("", r.Orchestrator.Problem)
+	}
 	row("herdr", r.Herdr.line())
 	if r.Phones != nil {
 		conn := "no voice client connected"

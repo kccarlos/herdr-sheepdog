@@ -45,7 +45,7 @@ func (l *Link) joinsLocked(assistant string) bool {
 		return false
 	}
 	l.book.Request = nil
-	l.c.Log.Log("mcp", "mcp.connected", "", msg{"assistant": assistant})
+	l.logConnection("daemon.assistant_connected", assistant)
 	return true
 }
 
