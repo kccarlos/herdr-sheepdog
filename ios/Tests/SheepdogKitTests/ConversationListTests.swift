@@ -186,9 +186,11 @@ final class ConversationListTests: XCTestCase {
     /// history: in its first turn when animated, else once it is drawn.
     private func showsNewestRow(
         _ cached: [TimelineRow], then rows: [TimelineRow], animated: Bool,
-        on screen: Screen = Screen(), and next: (UIScrollView) async -> Void = { _ in }
+        on given: Screen? = nil, and next: (UIScrollView) async -> Void = { _ in }
     ) async throws -> Bool {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let screen: Screen
+        if let given { screen = given } else { screen = Screen() }
         screen.rows = cached
         let window = UIWindow(windowScene: scene)
         window.frame = CGRect(x: 0, y: 0, width: 402, height: 700)
