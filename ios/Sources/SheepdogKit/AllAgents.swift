@@ -17,7 +17,7 @@ public enum AgentFilter: String, CaseIterable, Identifiable, Sendable {
     public func matches(_ agent: Agent) -> Bool {
         switch self {
         case .all: return true
-        case .waiting: return agent.state == .blocked
+        case .waiting: return agent.shownState == .blocked
         case .working: return agent.state == .working
         }
     }

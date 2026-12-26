@@ -479,7 +479,7 @@ struct AgentCard: View {
         return line.isEmpty ? nil : line
     }
     private var showsDetails: Bool { !waiting && expanded }
-    private var tint: Color { Theme.color(for: agent.state) }
+    private var tint: Color { Theme.color(for: agent.shownState) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -621,7 +621,7 @@ struct AgentCard: View {
     private var summaryLabel: String {
         var parts = [agent.alias]
         if let kind = agent.kind?.trimmedOrNil { parts.append(kind) }
-        parts.append(waiting ? "waiting on you" : Theme.word(for: agent.state))
+        parts.append(waiting ? "waiting on you" : Theme.word(for: agent.shownState))
         if let line = agent.cardLine { parts.append(line) }
         return parts.joined(separator: ", ")
     }
@@ -674,8 +674,8 @@ struct AgentCard: View {
 
     private var dot: some View {
         Circle().fill(tint).frame(width: 8, height: 8)
-            .doneFlash(agent.state)
-            .animation(Theme.ease, value: agent.state)
+            .doneFlash(agent.shownState)
+            .animation(Theme.ease, value: agent.shownState)
             .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1 }
     }
 
@@ -717,10 +717,10 @@ struct AgentCard: View {
         // Re-evaluated twice a minute, so "4 min" keeps up on its own.
         TimelineView(.periodic(from: .now, by: 30)) { context in
             let since = agent.timeInState(at: DemoClock.shifted(context.date))
-            let word = Theme.word(for: agent.state)
+            let word = Theme.word(for: agent.shownState)
             Text(since.map { "\(word) · \($0)" } ?? word)
                 .font(.footnote.weight(waiting ? .semibold : .medium))
-                .foregroundStyle(Theme.textColor(for: agent.state))
+                .foregroundStyle(Theme.textColor(for: agent.shownState))
                 .contentTransition(.numericText())
                 .animation(Theme.ease, value: since)
                 // Wraps at the accessibility sizes, where "Blocked · just

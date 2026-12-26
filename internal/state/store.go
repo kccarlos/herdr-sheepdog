@@ -167,6 +167,9 @@ func (s *Store) ApplyWithProjectName(t herdr.Transition, projectName string) (Ag
 		if a.Kind != "" {
 			a.SessionSource, a.SessionKind, a.SessionValue, a.ReportedSession = "", "", "", ""
 			a.FirstSeen = s.now()
+			if a.LastBlock != nil {
+				a.LastBlock.Unread = false // another agent's screen
+			}
 		}
 		a.Kind, identity = t.Agent, true
 	}

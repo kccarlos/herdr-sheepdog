@@ -94,7 +94,9 @@ func marksOf(all map[string]herdr.Marks, row state.Agent) herdr.Marks {
 
 // attentionOf builds one agent's attention from its marks.
 func attentionOf(row state.Agent, m herdr.Marks, muted bool) AgentAttention {
-	a := attention.Classify(row.State, m)
+	// A finish of another kind that ends in a question is unread too, and done.
+	waits := row.Kind == kindAgy && row.LastBlock != nil && row.LastBlock.Unread
+	a := attention.Classify(row.State, waits, m)
 	out := AgentAttention{Group: a.Group, Unread: a.Unread, Pinned: a.Pinned, Turn: m.Turn, Muted: muted, Shared: m.Shared}
 	if m.Seen != nil {
 		seen := *m.Seen

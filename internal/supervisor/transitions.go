@@ -393,7 +393,7 @@ func (s *Supervisor) onDone(ctx context.Context, row state.Agent, instructed boo
 		// No screen goes along: a model must not guess what it asks.
 		s.log.Log(logSource, "supervisor.done_unread_screen", row.PaneID, map[string]any{"alias": alias})
 		s.touch(row.PaneID)
-		s.recordUnread(row.PaneID, "")
+		s.recordUnread(ctx, row.PaneID, "")
 		s.announce(ctx, announcement{row: row, kind: pushQuestion, event: brain.PromiseEventBlocked, sentence: alias + " stopped at a screen I can't read. Look at its terminal."})
 		return
 	}
@@ -524,7 +524,7 @@ func (s *Supervisor) announceBlock(ctx context.Context, row state.Agent, screen 
 		if herdr.Screens(row.Kind).BoxAsks(screen) {
 			sentence, question = sentence+" Answer it in its terminal.", terminalQuestion
 		}
-		s.recordUnread(row.PaneID, question)
+		s.recordUnread(ctx, row.PaneID, question)
 		s.announce(ctx, announcement{row: row, kind: pushQuestion, event: brain.PromiseEventBlocked, sentence: sentence, screen: screen})
 		return
 	}
@@ -557,9 +557,12 @@ func (s *Supervisor) recordBlock(paneID, question string, answered bool) {
 
 // recordUnread is recordBlock for a screen that gave no question to answer.
 // Without even a line about it the block counts as answered, so the roster
-// does not claim the agent is asking.
-func (s *Supervisor) recordUnread(paneID, question string) {
+// does not claim the agent is asking. It can move the agent to another group.
+func (s *Supervisor) recordUnread(ctx context.Context, paneID, question string) {
 	s.setBlock(paneID, state.Block{Question: question, Answered: question == "", Unread: true})
+	if row, ok := s.store.Get(paneID); ok {
+		s.attentionAfterTransition(ctx, row)
+	}
 }
 
 func (s *Supervisor) setBlock(paneID string, b state.Block) {

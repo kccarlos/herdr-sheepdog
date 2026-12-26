@@ -152,6 +152,11 @@ public struct SpaceMute: Codable, Equatable, Sendable {
 extension Agent {
     /// The group the list puts the agent in: the daemon's, else by state.
     public var group: AgentGroup { attention?.group ?? AgentGroup(state: state) }
+    /// The state to show: blocked too while the daemon lists a done or idle
+    /// agent under Needs you for a screen Sheepdog could not read.
+    public var shownState: State {
+        lastBlock?.unread == true && group == .needsYou && (state == .done || state == .idle) ? .blocked : state
+    }
     public var isUnread: Bool { attention?.unread ?? false }
     public var isPinned: Bool { attention?.pinned ?? false }
     public var isMuted: Bool { attention?.muted ?? false }
