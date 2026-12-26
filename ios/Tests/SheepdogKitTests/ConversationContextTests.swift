@@ -141,6 +141,19 @@ final class ConversationContextTests: XCTestCase {
         XCTAssertNil(layout.attached["item.2"])
     }
 
+    /// The answer to what you typed after the question was settled names its
+    /// agent too, but it restates nothing.
+    func testAnAnswerToYourOwnWordsIsNotARestatement() {
+        let rows: [TimelineRow] = [
+            item(1, .approval, summary, at: 10, agent: "Codex", resolution: .confirmed, answer: "Yes", via: "tap"),
+            item(2, .shepherd, "what's going on?", at: 20, via: "typed"),
+            item(3, .dog, "Claude is done, Codex is done.", at: 20, via: "typed"),
+        ]
+        let layout = ConversationTimeline.layout(rows, showTechnical: false)
+        XCTAssertEqual(layout.rows.map(\.id), ["item.1", "item.2", "item.3"])
+        XCTAssertNil(layout.attached["item.1"])
+    }
+
     func testNewsAboutTheSameAgentIsNotFoldedIntoTheQuestion() {
         let rows: [TimelineRow] = [
             item(1, .approval, summary, at: 10, agent: "Codex", resolution: .expired),
