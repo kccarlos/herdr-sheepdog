@@ -13,6 +13,10 @@ final class AgentChatPictures {
     private let copies = NSCache<NSString, Copy>()
     private var sizes: [String: CGSize] = [:]
     var load: (@MainActor (String) async throws -> Data)?
+    /// How many are read and decoded now. A picture can be 16 MB, and a page can name dozens.
+    private var busy = 0
+    private var waiting: [CheckedContinuation<Void, Never>] = []
+    static let atOnce = 3
 
     init() { copies.totalCostLimit = 64 << 20 }
 
@@ -37,12 +41,24 @@ final class AgentChatPictures {
 
     /// The picture and its size in bytes; nothing of it is kept.
     func fetch(_ ref: String, maxPixel: Int) async throws -> (FileImage, Int) {
+        await turn()
+        defer { next() }
+        try Task.checkCancellation()
         guard let load else { throw CancellationError() }
         let data = try await load(ref)
         let decoded = await FileImage.decode(data, maxPixel: maxPixel)
         try Task.checkCancellation()
         guard let image = decoded else { throw AgentChatProblem.refused(reason: "not_image", sentence: "") }
         return (image, data.count)
+    }
+
+    private func turn() async {
+        if busy < Self.atOnce { busy += 1 } else { await withCheckedContinuation { waiting.append($0) } }
+    }
+
+    /// Hands the place on, so `busy` stays, or gives it back.
+    private func next() {
+        if waiting.isEmpty { busy -= 1 } else { waiting.removeFirst().resume() }
     }
 }
 

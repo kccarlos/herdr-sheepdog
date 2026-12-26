@@ -246,6 +246,7 @@ public struct AgentChatLog: Equatable, Sendable {
     /// The user items that already stood for sent words.
     private var claimed: Set<String> = []
     private var sentCount = 0
+    private var isWorking = false
 
     public init() {}
 
@@ -306,6 +307,7 @@ public struct AgentChatLog: Equatable, Sendable {
     /// The words go out: shown at once. Returns their id for `delivered` or `failed`.
     public mutating func send(_ text: String, working: Bool, now: Date = Date()) -> Int {
         sentCount += 1
+        isWorking = working
         sent.append(Sent(id: sentCount, text: text.trimmed, at: now, after: items.last?.line ?? .min, worked: working))
         return sentCount
     }
@@ -320,6 +322,7 @@ public struct AgentChatLog: Equatable, Sendable {
     /// The agent started or stopped working. When a turn ends and the words still did not come, they
     /// were a command: they go after the next answers.
     public mutating func agentWorks(_ working: Bool) {
+        isWorking = working
         for i in sent.indices {
             if working {
                 sent[i].worked = true
@@ -348,7 +351,8 @@ public struct AgentChatLog: Equatable, Sendable {
                 if Self.flat(item.text ?? "") == wanted { claimed.insert(item.id) }
                 continue
             }
-            if words.delivered, now.timeIntervalSince(words.at) > Self.patience { continue }
+            // While the agent works they can wait in its queue, and after its turn `grace` counts.
+            if words.delivered, !isWorking, words.grace == nil, now.timeIntervalSince(words.at) > Self.patience { continue }
             if let grace = words.grace {
                 if grace <= 1 { continue }
                 words.grace = grace - 1
@@ -360,10 +364,22 @@ public struct AgentChatLog: Equatable, Sendable {
 
     private static func item(_ item: AgentChatItem, says wanted: String) -> Bool {
         let said = flat(item.text ?? "")
-        if said == wanted || said.contains(wanted) { return true }
+        if said == wanted || said.contains(wanted) || isMasked(said, wanted) { return true }
         guard item.cut else { return false }
         let start = said.hasSuffix("…") ? String(said.dropLast()) : said
         return !start.isEmpty && wanted.hasPrefix(start)
+    }
+
+    /// The record's words are these, with a secret in them masked.
+    private static func isMasked(_ said: String, _ wanted: String) -> Bool {
+        let parts = said.components(separatedBy: "[REDACTED]")
+        guard parts.count > 1, wanted.hasPrefix(parts[0]), wanted.hasSuffix(parts[parts.count - 1]) else { return false }
+        var rest = wanted[...]
+        for part in parts where !part.isEmpty {
+            guard let found = rest.range(of: part) else { return false }
+            rest = rest[found.upperBound...]
+        }
+        return true
     }
 
     /// Words with every run of white space as one space.

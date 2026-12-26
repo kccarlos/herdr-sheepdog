@@ -224,6 +224,27 @@ final class AgentChatLogTests: XCTestCase {
         XCTAssertEqual(log.sent.count, 0, "its turn is over")
     }
 
+    /// Catches words that wait in a busy agent's queue going after a minute: they would be sent again.
+    func testWordsInTheQueueOfABusyAgentStay() {
+        var log = held([item(1)])
+        func answer(after seconds: TimeInterval) { log.apply(AgentChatPage(rev: "r", unchanged: true), to: log.nextAsk, now: t0 + seconds) }
+        log.delivered(log.send("then the docs", working: true, now: t0))
+        answer(after: 600)
+        XCTAssertEqual(log.sent.count, 1)
+        log.agentWorks(false)
+        answer(after: 601)
+        XCTAssertEqual(log.sent.count, 1, "the record may be a moment behind")
+        answer(after: 602)
+        XCTAssertEqual(log.sent, [])
+    }
+
+    func testASecretMaskedInTheRecordIsStillTheSameMessage() {
+        var log = held([item(1)])
+        for text in ["use sk-ant-abc123 for it", "use the other one for it now"] { log.delivered(log.send(text, working: true, now: t0)) }
+        log.apply(AgentChatPage(rev: "r2", items: [item(1), item(2, .user, "use [REDACTED] for it")]), to: log.nextAsk, now: t0)
+        XCTAssertEqual(log.sent.map(\.text), ["use the other one for it now"])
+    }
+
     func testWordsThatDidNotArriveAreTakenBack() {
         var log = held([item(1)])
         let id = log.send("hello", working: false, now: t0)
@@ -265,6 +286,21 @@ final class AgentChatRowsTests: XCTestCase {
         XCTAssertEqual(count, 2)
         XCTAssertEqual(failed, 1)
         XCTAssertFalse(isOpen)
+    }
+
+    /// Catches a fold that shuts under the reader when an older page puts steps before its first one.
+    func testAnOpenFoldStaysOpenAsItGrows() {
+        let items = [said(1, .user, "go"), tool(2), tool(3), tool(4), said(5, .assistant, "done")]
+        let part = Array(items.dropFirst(2)), open = ["steps.3", "item.3", "item.4", "prose.5.0"]
+        let opened = AgentChatRow.toggled("steps.3", in: part, open: [])
+        XCTAssertEqual(ids(part, open: opened), open)
+        let whole = ["item.1", "steps.2", "item.2", "item.3", "item.4", "prose.5.0"]
+        XCTAssertEqual(ids(items, open: opened), whole)
+        let shut = AgentChatRow.toggled("steps.2", in: items, open: opened)
+        XCTAssertEqual(ids(items, open: shut), ["item.1", "steps.2", "prose.5.0"])
+        // The other way round: its first step is let go.
+        XCTAssertEqual(ids(part, open: AgentChatRow.toggled("steps.2", in: items, open: [])), open)
+        XCTAssertEqual(AgentChatRow.toggled("item.3", in: items, open: ["item.3"]), [], "one step opens and shuts alone")
     }
 
     private func log(_ items: [AgentChatItem]) -> AgentChatLog {

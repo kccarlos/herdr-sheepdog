@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { chatOffered, chatRows, createChat, fold, fromLine, itemHTML, stillSent, withoutPictures } from './chat.js';
+import { chatOffered, chatRows, createChat, fold, fromLine, itemHTML, stillSent, trimmed, withoutPictures } from './chat.js';
 
 const item = (line, kind, more = {}) => ({ id: line + '.0', line, kind, text: kind + ' ' + line, ...more });
 const tool = (line, state = 'done', more = {}) => ({ id: line + '.0', line, kind: 'tool', tool: { name: 'Bash', what: 'run', title: 'go ' + line, state, ...more } });
@@ -86,7 +86,17 @@ test('sent words wait until the record has them, each message for its own', () =
   assert.deepEqual(ids(stillSent(one, [item(5, 'user', { text: 'go on' })], 1)), [2]); // that one is taken
   assert.deepEqual(stillSent(one, [item(5, 'user', { text: 'go on' }), item(6, 'user', { text: 'go on' })], 1), []);
   assert.deepEqual(stillSent([{ id: 3, text: 'a long story', at: 0, after: 0 }], [item(1, 'user', { text: 'a long…', cut: true })], 1), []);
-  assert.deepEqual([stillSent(sent, [], 59_999).length, stillSent(sent, [], 60_000).length], [2, 0]);
+  assert.deepEqual([stillSent(sent, [], 59_999).length, stillSent(sent, [], 60_000).length, stillSent(sent, [], 60_000, 1).length], [2, 0, 2]);
+  const secret = [{ id: 4, text: 'use sk-ant-abc for it', at: 0, after: 0 }, { id: 5, text: 'use it for that', at: 0, after: 0 }];
+  assert.deepEqual(ids(stillSent(secret, [item(1, 'user', { text: 'use [REDACTED] for it' })], 1)), [5]); // the record does not say secrets
+});
+
+test('a long conversation lets its oldest items go, in whole lines', () => {
+  const two = (n) => Array.from({ length: n }, (_, i) => [item(i, 'user'), { ...item(i, 'assistant'), id: i + '.1' }]).flat();
+  const chat = { rev: 'a', items: two(300), more: false };
+  assert.equal(trimmed(chat), chat);
+  const less = trimmed({ ...chat, items: [...two(300), item(300, 'user')] });
+  assert.deepEqual([less.items[0].id, less.items.length, less.more], ['100.0', 401, true]);
 });
 
 test('a step shows its whole command, an edit its lines, and long words of the user fold', () => {
@@ -233,6 +243,13 @@ test('it stays at its end only while the reader is there; earlier messages move 
   p.answer = () => [200, { rev: 'r', unchanged: true }];
   await p.wait(4000);
   assert.equal(p.asks().at(-1), '?rev=r&from=60'); // not later: that answer did not have what was new
+  const many = some(60, 700), rows = p.box.kids.length;
+  p.answer = () => of(...many);
+  await p.wait(4000);
+  assert.equal(p.box.kids.length, rows + 699); // nothing goes while the reader is further up
+  p.chat.press({ dataset: { chat: 'end' } });
+  await p.wait(4000);
+  assert.equal(p.box.kids.length, 401); // with "Show earlier"
   p.scroll(100);
   p.answer = () => [200, { rev: 'n', reset: true, items: some(1, 9) }]; // another conversation
   await p.wait(4000);
@@ -265,6 +282,77 @@ test('sent words are there at once, and go when the record has them or they did 
   p.answer = () => [200, { rev: 'r', unchanged: true }];
   await p.wait(0);
   assert.equal(p.box.kids.length, 2);
+});
+
+test('words sent to a busy agent stay until it takes them up; a command goes a minute after its turn', async (t) => {
+  const p = page(t, () => of(item(1, 'user')));
+  p.agent.state = 'working';
+  p.paint();
+  await p.wait(0);
+  p.answer = () => [200, { rev: 'r', unchanged: true }];
+  p.chat.send('then the docs')(true);
+  await p.wait(600_000);
+  await p.wait(0);
+  assert.match(p.box.text, /then the docs/);
+  p.agent.state = 'idle';
+  p.paint();
+  await p.wait(59_000);
+  assert.match(p.box.text, /then the docs/);
+  await p.wait(1000);
+  assert.doesNotMatch(p.box.text, /then the docs/);
+});
+
+test('a new agent has its record with its first words: they are asked for at once, whatever failed before', async (t) => {
+  const p = page(t, () => [404, { error: 'No record yet.', reason: 'not_found' }]);
+  for (const ms of [0, 4000, 8000, 16_000, 30_000]) await p.wait(ms);
+  assert.equal(p.asked.length, 5);
+  const went = p.chat.send('hello');
+  await p.wait(100);
+  assert.equal(p.asked.length, 5); // not before they are there
+  p.answer = () => of(item(1, 'user', { text: 'hello' }));
+  went(true);
+  await p.wait(100);
+  assert.equal(p.asked.length, 6);
+  assert.doesNotMatch(p.box.text, /No record yet|Sent/);
+  p.answer = () => [200, { rev: 'r', unchanged: true }];
+  p.agent.state = 'working'; // words from another screen
+  p.paint();
+  await p.wait(100);
+  assert.equal(p.asked.length, 7);
+});
+
+test('what the reader opens stays in sight, and a page too short to scroll is at its end', async (t) => {
+  const steps = (from, n) => Array.from({ length: n }, (_, i) => tool(from + i));
+  const p = page(t, () => [200, { rev: 'r', items: steps(50, 9), more: true }]);
+  const latest = p.els['agent-chat-end'];
+  await p.wait(0);
+  p.chat.press({ dataset: { chat: 'older' } });
+  p.answer = () => [502, undefined];
+  await p.wait(0);
+  p.answer = () => [200, { rev: 'r', items: steps(40, 9), more: false }];
+  await p.wait(4000);
+  assert.deepEqual(p.asks().slice(1), ['?rev=r&before=50', '?rev=r&before=50']); // still wanted after the miss
+  assert.equal(latest.hidden, true);
+  p.answer = () => of(tool(58), ...Array.from({ length: 9 }, (_, i) => item(60 + i, 'assistant')));
+  await p.wait(4000);
+  assert.equal(p.box.scrollTop, p.box.scrollHeight);
+  p.box.scrollTop = p.box.scrollHeight - 500; // as a browser has it
+  Object.defineProperty(p.box, 'scrollHeight', { get: () => 3000, configurable: true });
+  p.box.on.toggle();
+  assert.equal(latest.hidden, false);
+  const { scrollTop } = p.box;
+  p.agent.state = 'working';
+  p.paint();
+  assert.equal(p.box.scrollTop, scrollTop);
+  // A picture above comes in: only a browser that does not make up for it is helped.
+  const above = { target: { getBoundingClientRect: () => ({ bottom: 200 }) } };
+  p.box.getBoundingClientRect = () => ({ top: 0 });
+  Object.defineProperty(p.box, 'scrollHeight', { get: () => 3200, configurable: true });
+  p.box.on.load(above);
+  assert.equal(p.box.scrollTop, scrollTop + 200);
+  Object.defineProperty(p.box, 'scrollHeight', { get: () => 3400, configurable: true });
+  p.box.on.load({ target: { getBoundingClientRect: () => ({ bottom: 700 }) } }); // in sight: it grows down
+  assert.equal(p.box.scrollTop, scrollTop + 200);
 });
 
 test('an agent without a record says why and points to its terminal; another agent starts anew', async (t) => {
@@ -304,6 +392,22 @@ test('a picture that does not come is asked for once more, then says why; it ope
   await fails();
   assert.match(p.box.text, /total\.png is no longer there\./);
   assert.doesNotMatch(p.box.kids[0].innerHTML, /<img/); // neither is asked for again
+});
+
+test('a picture the computer did not answer for is asked for again when it answers, not for ever', async (t) => {
+  const p = page(t, () => of(item(1, 'assistant', { images: [{ ref: '1.0', name: 'total.png' }] })));
+  await p.wait(0);
+  const img = { tagName: 'IMG', alt: 'total.png', src: '/there', closest: () => ({ dataset: { ref: '1.0' } }) };
+  for (let i = 0; i < 4; i++) {
+    p.answer = () => { throw new Error('no network'); };
+    img.src = '/there';
+    p.box.on.error({ target: img });
+    await new Promise(setImmediate);
+    p.answer = () => [200, { rev: 'r', unchanged: true }];
+    await p.wait(4000);
+    assert.equal(img.src, i < 3 ? '/api/agents/m%3Apay/chat/image?ref=1.0' : '/there');
+  }
+  assert.match(p.box.text, /total\.png could not be shown\./);
 });
 
 test("the page that the daemon really sends reads as a chat", async () => {

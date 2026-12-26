@@ -11,7 +11,9 @@ import { icon, put } from './screens.js';
 const $ = (id) => document.getElementById(id);
 const READ_MS = 15000;
 const FAST_MS = 1500, SLOW_MS = 4000, LONGEST_MS = 30000; // between two reads; the last after errors
-const SENT_MS = 60000; // so long sent words wait for the record to have them
+const SENT_MS = 60000; // so long sent words wait for the record to have them, while the agent rests
+const MOST = 600, KEPT = 400; // of a day-long conversation only the newest stay, while its end shows
+const TRIES = 3; // for a picture the computer did not answer for
 const RUNNING = 150; // a running step further up is not waited for
 const PAUSE_MS = 30 * 60000; // after so long a silence the time is shown
 const LONG = 1000, LINES = 14, PEEK = 400, PEEK_LINES = 6; // of the user's words
@@ -45,8 +47,24 @@ export function fold(chat, got, { from, before } = {}) {
   return { ...chat, rev: got.rev, items: [...chat.items.filter((it) => it.line < (got.from ?? from)), ...items] };
 }
 
-/** The sent words that the record does not have yet. The same words said twice need two messages. */
-export function stillSent(sent, items, now = Date.now()) {
+/** The conversation without its oldest items when there are many. A line stays whole: before names lines. */
+export function trimmed(chat) {
+  if (chat.items.length <= MOST) return chat;
+  const { line } = chat.items.at(-KEPT);
+  return { ...chat, items: chat.items.filter((it) => it.line >= line), more: true };
+}
+
+/** Whether the record's words are these, with a secret in them masked. */
+function masked(has, words) {
+  const parts = has.split('[REDACTED]');
+  if (parts.length < 2 || !words.startsWith(parts[0]) || !words.endsWith(parts.at(-1))) return false;
+  let at = 0;
+  return parts.every((part) => { const i = words.indexOf(part, at); at = i + part.length; return i >= 0; });
+}
+
+/** The sent words that the record does not have yet. The same words said twice need two messages.
+ * rested: since when the agent does not work; while it does, words can wait in its queue. */
+export function stillSent(sent, items, now = Date.now(), rested = 0) {
   const taken = new Map(); // by words: the line that had them
   return sent.map((s) => {
     const words = flat(s.text), after = Math.max(s.after, taken.get(words) ?? -1);
@@ -54,10 +72,10 @@ export function stillSent(sent, items, now = Date.now()) {
       if (it.kind !== 'user' || it.line <= after) return false;
       const has = flat(it.text);
       const start = it.cut && has.replace(/…$/, '').trim();
-      return has.includes(words) || Boolean(start && words.startsWith(start));
+      return has.includes(words) || Boolean(start && words.startsWith(start)) || masked(has, words);
     });
     if (it) taken.set(words, it.line);
-    return !it && now - s.at < SENT_MS && (after > s.after ? { ...s, after } : s);
+    return !it && now - Math.max(s.at, rested) < SENT_MS && (after > s.after ? { ...s, after } : s);
   }).filter(Boolean);
 }
 
@@ -157,13 +175,16 @@ export function createChat({ state, authedFetch, tell, changed }) {
   let chat = NONE, sent = [], no = 0;
   let known = false; // it was read once
   let trouble = '', fails = 0;
-  let on = false, working = false; // in sight; the agent works
+  let on = false, working = false, rested = 0; // in sight; the agent works, or since when it does not
+  let soon = false; // it is read now, not when the time is up
   let reading = null, readAt = 0; // the read under way; when the last one ended
   let older = false; // earlier messages are wanted
   let lost = new Map(), again = new Set(); // by ref: why a picture is not shown; those asked for twice
+  let late = new Map(), tries = new Map(); // by ref: pictures the computer did not answer for; how often
   let rows = [], from = []; // what is drawn, and what from
   let drawn = new Map(); // by key: { el, of } and for steps in a row { head, inside }
   let end = true, top = 0, tall = 0; // it shows its end, and stays there; else how far down
+  let high = 0; // all of it, when it was last looked at
 
   const base = () => '/api/agents/' + encodeURIComponent(pane) + '/chat';
   const src = () => base() + '/image?ref=';
@@ -173,7 +194,8 @@ export function createChat({ state, authedFetch, tell, changed }) {
     pane = to;
     chat = NONE;
     [sent, rows, from, lost, again, drawn] = [[], [], [], new Map(), new Set(), new Map()];
-    [known, trouble, fails, reading, readAt, older, end, top] = [false, '', 0, null, 0, false, true, 0];
+    [late, tries] = [new Map(), new Map()];
+    [known, trouble, fails, reading, readAt, older, end, top, rested] = [false, '', 0, null, 0, false, true, 0, 0];
     box.innerHTML = '';
   }
 
@@ -181,6 +203,7 @@ export function createChat({ state, authedFetch, tell, changed }) {
     const mine = reading = {}, { items } = chat;
     const asked = !items.length ? {} : older && chat.more ? { before: items[0].line } : { from: fromLine(items) };
     if (asked.before !== undefined) older = false;
+    soon = false;
     let got = null, why = (state.host || 'Your computer') + ' did not answer. Trying again.';
     try {
       const r = await authedFetch(base() + (items.length ? '?' + new URLSearchParams({ rev: chat.rev, ...asked }) : ''), { cache: 'no-store' }, READ_MS);
@@ -194,10 +217,11 @@ export function createChat({ state, authedFetch, tell, changed }) {
     if (!got) {
       fails++;
       trouble = why;
+      if (asked.before !== undefined) older = true; // still wanted
       return changed();
     }
     const first = !known || fails; // or what went wrong still shows
-    if (fails) { lost.clear(); again.clear(); } // they may not have come for the same reason
+    if (fails) { lost.clear(); again.clear(); tries.clear(); } // they may not have come for the same reason
     [fails, trouble] = [0, ''];
     const had = new Set(items.map((it) => it.id));
     chat = fold(chat, got, asked);
@@ -205,11 +229,21 @@ export function createChat({ state, authedFetch, tell, changed }) {
       sent = sent.map((s) => ({ ...s, after: -1 }));
       end = true;
     }
-    sent = stillSent(sent, chat.items);
+    if (end) chat = trimmed(chat);
+    sent = stillSent(sent, chat.items, readAt, working ? readAt : rested);
     if (known && asked.before === undefined && !got.reset) say(chat.items.filter((it) => it.kind === 'assistant' && !had.has(it.id)));
     if (asked.before !== undefined && !got.reset) tell('Earlier messages shown.');
     known = true;
     if (first || !got.unchanged) changed();
+    const wait = late;
+    late = new Map();
+    for (const [ref, img] of wait) img.src = src() + encodeURIComponent(ref);
+  }
+
+  /** Something happened that the record will have, or have a record for at last. */
+  function wake() {
+    soon = true;
+    fails = Math.min(fails, 1);
   }
 
   const say = (fresh) => { const words = flat(fresh.at(-1)?.text); if (words) tell(name + ': ' + words.slice(0, SAID)); };
@@ -218,8 +252,8 @@ export function createChat({ state, authedFetch, tell, changed }) {
   function tick(seen) {
     if (!seen || !pane) return;
     const now = Date.now();
-    if (sent.some((s) => now - s.at >= SENT_MS)) { sent = stillSent(sent, chat.items, now); changed(); }
-    const rest = fails ? Math.min(SLOW_MS * 2 ** (fails - 1), LONGEST_MS) : older && chat.more ? 0 : working || sent.length ? FAST_MS : SLOW_MS;
+    if (!working && sent.some((s) => now - Math.max(s.at, rested) >= SENT_MS)) { sent = stillSent(sent, chat.items, now, rested); changed(); }
+    const rest = soon ? 0 : fails ? Math.min(SLOW_MS * 2 ** (fails - 1), LONGEST_MS) : older && chat.more ? 0 : working || sent.length ? FAST_MS : SLOW_MS;
     if (!reading && now - readAt >= rest) read();
   }
 
@@ -229,7 +263,10 @@ export function createChat({ state, authedFetch, tell, changed }) {
     on = Boolean(a);
     if (!on) return;
     name = nameOf(a);
-    working = a.state === 'working';
+    const works = a.state === 'working';
+    if (works && !working) wake();
+    if (working && !works) rested = Date.now();
+    working = works;
     const now = [chat, sent, trouble, working, lost.size, known];
     if (now.some((x, i) => x !== from[i]) || !from.length) {
       const below = box.scrollHeight - box.scrollTop, first = from[0]?.items[0]?.id;
@@ -242,10 +279,12 @@ export function createChat({ state, authedFetch, tell, changed }) {
       drawn = live;
       if (had && !box.contains(document.activeElement)) (held.isConnected ? held : box).focus({ preventScroll: true });
       if (above) box.scrollTop = box.scrollHeight - below; // what is being read stays where it is
+      if (box.scrollHeight <= box.clientHeight) end = true; // all of it shows
     }
     if (end) toEnd();
     else if (back) box.scrollTop = top; // Safari forgets it when it hides it
     $('agent-chat-end').hidden = end;
+    high = box.scrollHeight;
   }
 
   /** Makes the children of parent these rows. What did not change is not touched
@@ -295,6 +334,11 @@ export function createChat({ state, authedFetch, tell, changed }) {
       img.src = src() + encodeURIComponent(ref);
       return;
     }
+    if (!r && (tries.get(ref) || 0) < TRIES) { // no answer at all: again when it answers
+      tries.set(ref, (tries.get(ref) || 0) + 1);
+      late.set(ref, img);
+      return;
+    }
     const body = r && !r.ok ? await r.json().catch(() => ({})) : {};
     if (of !== pane) return;
     lost.set(ref, body.reason === 'gone' ? alt + ' is no longer there.' : body.error ? alt + ': ' + body.error : alt + ' could not be shown.');
@@ -319,17 +363,29 @@ export function createChat({ state, authedFetch, tell, changed }) {
     sent = [...sent, s];
     end = true;
     changed();
-    return (went) => { sent = sent.flatMap((x) => (x.id !== s.id ? x : went ? { ...x, went } : [])); changed(); };
+    return (went) => { if (went) wake(); sent = sent.flatMap((x) => (x.id !== s.id ? x : went ? { ...x, went } : [])); changed(); };
   }
 
   box.addEventListener('error', (e) => { if (e.target.tagName === 'IMG') gone(e.target); }, true);
-  box.addEventListener('load', () => { if (end) toEnd(); }, true);
+  /** Whether the end shows now. */
+  function look() {
+    const was = end;
+    end = box.scrollHeight - box.scrollTop - box.clientHeight < NEAR;
+    if (end !== was) $('agent-chat-end').hidden = end;
+    high = box.scrollHeight;
+  }
+  box.addEventListener('load', (e) => {
+    const more = box.scrollHeight - high;
+    high = box.scrollHeight;
+    if (end) return toEnd();
+    // A picture above what is being read came in: Safari does not make up for it, others do.
+    if (more > 0 && !window.CSS?.supports('overflow-anchor', 'auto') && e.target.getBoundingClientRect().bottom - more <= box.getBoundingClientRect().top) box.scrollTop += more;
+  }, true);
+  box.addEventListener('toggle', () => { if (on) look(); }, true); // what was opened stays in sight
   box.addEventListener('scroll', () => {
     if (!on || box.clientHeight !== tall) return; // a card or the keyboard made it shorter: not the reader
     top = box.scrollTop;
-    const was = end;
-    end = box.scrollHeight - top - box.clientHeight < NEAR;
-    if (end !== was) $('agent-chat-end').hidden = end;
+    look();
     if (!end && top < TOP) older = true;
   });
   if (window.ResizeObserver) new ResizeObserver(() => { tall = box.clientHeight; if (on && end) toEnd(); }).observe(box);

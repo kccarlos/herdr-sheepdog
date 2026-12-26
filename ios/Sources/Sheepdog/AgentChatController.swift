@@ -194,7 +194,7 @@ final class AgentChatController {
 
     func toggle(_ row: String) {
         list?.hold(row)
-        if open.remove(row) == nil { open.insert(row) }
+        open = AgentChatRow.toggled(row, in: log.items, open: open)
         redraw()
     }
 

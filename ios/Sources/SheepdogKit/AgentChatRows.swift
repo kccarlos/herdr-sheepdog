@@ -238,8 +238,8 @@ public enum AgentChatRow: Equatable, Identifiable, Sendable {
     private static func steps(_ run: ArraySlice<AgentChatItem>, _ open: Set<String>) -> [AgentChatRow] {
         let finished = run.compactMap(\.tool).filter { $0.state != .running }
         guard finished.count > 1, let first = run.first else { return run.flatMap { step($0, open) } }
-        let id = "steps.\(first.id)"
-        let isOpen = open.contains(id)
+        let id = foldID(first)
+        let isOpen = run.contains { open.contains(foldID($0)) }
         var rows: [AgentChatRow] = [.steps(id: id, count: finished.count, failed: finished.filter { $0.state == .failed }.count, isOpen: isOpen)]
         for item in run {
             if isOpen || item.tool?.state == .running {
@@ -249,6 +249,23 @@ public enum AgentChatRow: Equatable, Identifiable, Sendable {
             }
         }
         return rows
+    }
+
+    private static func foldID(_ item: AgentChatItem) -> String { "steps.\(item.id)" }
+
+    /// `open` after a tap on `row`. A fold is open by any of its steps: an older page can put steps
+    /// before its first one, and trimming takes some away, so its own id does not last.
+    public static func toggled(_ row: String, in items: [AgentChatItem], open: Set<String>) -> Set<String> {
+        var open = open
+        guard let index = items.firstIndex(where: { $0.isStep && foldID($0) == row }) else {
+            if open.remove(row) == nil { open.insert(row) }
+            return open
+        }
+        let start = items[..<index].lastIndex { !$0.isStep }.map { $0 + 1 } ?? 0
+        let end = items[index...].firstIndex { !$0.isStep } ?? items.count
+        let fold = Set(items[start ..< end].map(foldID))
+        if open.isDisjoint(with: fold) { open.formUnion(fold) } else { open.subtract(fold) }
+        return open
     }
 
     private static func step(_ item: AgentChatItem, _ open: Set<String>) -> [AgentChatRow] {
