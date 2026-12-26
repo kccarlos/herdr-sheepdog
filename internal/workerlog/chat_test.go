@@ -590,6 +590,7 @@ func TestChatHidesSecretsBeforeItCuts(t *testing.T) {
 }
 
 // A step that still runs far above does not make the client lose its place.
+// slow: writes and reads more than chatNews (16 MiB) of records, the limit it checks.
 func TestChatNewsOfALongWait(t *testing.T) {
 	w := newChat(t, FormatClaude, user("Go."),
 		`{"type":"assistant","message":{"content":[{"type":"tool_use","id":"a","name":"Task","input":{"description":"Look"}}]}}`)

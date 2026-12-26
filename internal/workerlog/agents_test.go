@@ -63,6 +63,7 @@ func TestReadAgyAndGrok(t *testing.T) {
 
 // The user's own screens get the last message whole from all four, where a
 // Digest is capped.
+// slow: reads past TailWindow (2 MiB) in four formats and a message over MaxMessage, the limits it checks.
 func TestLastMessageIsWhole(t *testing.T) {
 	long := "Outcome first.\n\n" + strings.Repeat("一行 of the findings\n", 2000) + "Last line."
 	q, _ := json.Marshal(long)
