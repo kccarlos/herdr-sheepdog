@@ -36,6 +36,7 @@ private struct BlankWatching: ViewModifier {
     let scrolling: Bool
     let changes: [String]
     let after: Duration
+    let sleep: @MainActor (Duration) async -> Void
     let inFront: () -> Bool
     let onBlank: () -> Void
 
@@ -44,7 +45,7 @@ private struct BlankWatching: ViewModifier {
     func body(content: Content) -> some View {
         content.task(id: [String(canJudge), String(watch.rows.isEmpty), String(scenePhase == .active), String(scrolling)] + changes) {
             guard canJudge else { return }
-            try? await Task.sleep(for: after)
+            await sleep(after)
             guard !Task.isCancelled, inFront() else { return }
             let list = watch.scrollView
             let blank = RowsOnScreen.looksBlank(rowsOnScreen: watch.rows.count, offset: list?.contentOffset.y, contentHeight: list?.contentSize.height)
@@ -73,7 +74,7 @@ extension View {
     /// `scrolling` only starts the wait over, and never forbids the look: iOS
     /// 27.2 reports an animated scroll with nothing to move as under way and
     /// never as over.
-    func blankWatch(_ watch: BlankWatch, canJudge: Bool, scrolling: Bool, changes: [String], after: Duration, inFront: @escaping () -> Bool, onBlank: @escaping () -> Void) -> some View {
-        modifier(BlankWatching(watch: watch, canJudge: canJudge, scrolling: scrolling, changes: changes, after: after, inFront: inFront, onBlank: onBlank))
+    func blankWatch(_ watch: BlankWatch, canJudge: Bool, scrolling: Bool, changes: [String], after: Duration, sleep: @escaping @MainActor (Duration) async -> Void, inFront: @escaping () -> Bool, onBlank: @escaping () -> Void) -> some View {
+        modifier(BlankWatching(watch: watch, canJudge: canJudge, scrolling: scrolling, changes: changes, after: after, sleep: sleep, inFront: inFront, onBlank: onBlank))
     }
 }

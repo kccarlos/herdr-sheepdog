@@ -5,6 +5,46 @@ import XCTest
 @testable import Sheepdog
 @testable import SheepdogKit
 
+/// The watch's wait, held until the test ends it, so that no test waits.
+@MainActor
+final class HeldWaits {
+    private(set) var started = 0
+    private(set) var asked: Duration?
+    private var held: [CheckedContinuation<Void, Never>] = []
+
+    func wait(_ time: Duration) async {
+        asked = time
+        await withCheckedContinuation {
+            held.append($0)
+            started += 1
+        }
+    }
+
+    /// Once what the screen did has reached the watch (no wait has started
+    /// for a few turns), ends the waits and lets what follows them run.
+    func end() async {
+        await settle()
+        release()
+        await pumpPastQueuedWork()
+    }
+
+    func settle() async {
+        var last = -1, still = 0
+        await pump("the waits to stop starting") {
+            still = started == last ? still + 1 : 0
+            last = started
+            return still == 3
+        }
+    }
+
+    /// Also at the end of a test, so that no wait is left hanging.
+    func release() {
+        let ended = held
+        held = []
+        ended.forEach { $0.resume() }
+    }
+}
+
 /// The watch the conversation puts on its list, on a small list that is made
 /// blank by a gap above its rows. Unlike a scroll from outside, the gap stays:
 /// SwiftUI does not take it back.
@@ -14,8 +54,8 @@ final class BlankWatchTests: XCTestCase {
     final class Screen {
         var gap: CGFloat = 0
         var blanks = 0
-        var blankAfter: Duration = .milliseconds(300)
         var scrolling = false
+        let waits = HeldWaits()
     }
 
     private struct Host: View {
@@ -32,26 +72,33 @@ final class BlankWatchTests: XCTestCase {
                 }
                 .blankProbe(watch)
             }
-            .blankWatch(watch, canJudge: true, scrolling: screen.scrolling, changes: [], after: screen.blankAfter, inFront: { true }, onBlank: { screen.blanks += 1 })
+            .blankWatch(watch, canJudge: true, scrolling: screen.scrolling, changes: [], after: .seconds(3), sleep: { await screen.waits.wait($0) }, inFront: { true }, onBlank: { screen.blanks += 1 })
         }
     }
 
-    /// Catches a watch that stopped recording, or lost the scroll view it
-    /// reads.
+    /// Catches a watch that stopped recording, records one blank twice, or
+    /// lost the scroll view it reads.
     func testABlankListIsRecordedOnceForEachBlank() async throws {
         let screen = Screen()
         try await host(screen) { watch in
             XCTAssertNotNil(watch.scrollView)
-            await hold(.milliseconds(900))
+            await screen.waits.end()
+            XCTAssertEqual(screen.waits.asked, .seconds(3))
             XCTAssertEqual(screen.blanks, 0, "with its rows on screen")
             for blank in 1 ... 2 {
                 screen.gap = 2000
-                guard await pump("blank \(blank) recorded", until: { screen.blanks == blank }) else { return }
-                await hold(.milliseconds(900))
+                guard await pump("no row on screen", until: { watch.rows.isEmpty }) else { return }
+                await screen.waits.end()
+                XCTAssertEqual(screen.blanks, blank)
+                // Anything that starts the wait over looks at the same blank.
+                let looks = screen.waits.started
+                screen.scrolling.toggle()
+                guard await pump("another look", until: { screen.waits.started > looks }) else { return }
+                await screen.waits.end()
                 XCTAssertEqual(screen.blanks, blank, "the same blank was recorded again")
                 screen.gap = 0
                 guard await pump("the rows again", until: { !watch.rows.isEmpty }) else { return }
-                await hold(.milliseconds(900))
+                await screen.waits.end()
             }
         }
     }
@@ -61,9 +108,11 @@ final class BlankWatchTests: XCTestCase {
     func testABlankListIsRecordedWhileAScrollIsReportedUnderWay() async throws {
         let screen = Screen()
         screen.scrolling = true
-        try await host(screen) { _ in
+        try await host(screen) { watch in
             screen.gap = 2000
-            await pump("the blank recorded", until: { screen.blanks == 1 })
+            guard await pump("no row on screen", until: { watch.rows.isEmpty }) else { return }
+            await screen.waits.end()
+            XCTAssertEqual(screen.blanks, 1)
         }
     }
 
@@ -71,15 +120,15 @@ final class BlankWatchTests: XCTestCase {
     /// is between a change and its layout.
     func testABlankShorterThanTheWaitIsNotRecorded() async throws {
         let screen = Screen()
-        screen.blankAfter = .seconds(2)
         try await host(screen) { watch in
             screen.gap = 2000
             guard await pump("no row on screen", until: { watch.rows.isEmpty }) else { return }
-            await hold(.milliseconds(500))
-            XCTAssertTrue(watch.rows.isEmpty, "the blank did not last")
+            await screen.waits.settle()
+            XCTAssertEqual(screen.blanks, 0, "before the wait is over")
+            let looks = screen.waits.started
             screen.gap = 0
-            guard await pump("the rows again", until: { !watch.rows.isEmpty }) else { return }
-            await hold(.milliseconds(2500))
+            guard await pump("the rows again", until: { !watch.rows.isEmpty && screen.waits.started > looks }) else { return }
+            await screen.waits.end()
             XCTAssertEqual(screen.blanks, 0)
         }
     }
@@ -95,16 +144,10 @@ final class BlankWatchTests: XCTestCase {
         defer {
             window.isHidden = true
             window.rootViewController = nil
+            screen.waits.release()
         }
         guard await pump("the rows", until: { !watch.rows.isEmpty }) else { return }
         await body(watch)
-    }
-
-    /// Runs the screen for this long: for showing that something that waits
-    /// its own time did not happen.
-    private func hold(_ time: Duration) async {
-        let end = ContinuousClock.now + time
-        await pump("\(time) to pass", timeout: 30) { ContinuousClock.now >= end }
     }
 }
 #endif

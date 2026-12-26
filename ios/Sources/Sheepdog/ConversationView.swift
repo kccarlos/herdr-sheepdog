@@ -42,6 +42,8 @@ struct ConversationView: View {
     /// How long the list has to stand with messages before it is looked at
     /// for a blank page, so that a layout on its way is not one.
     var blankAfter: Duration = .seconds(3)
+    /// How that wait is spent; a test ends it itself.
+    var blankSleep: @MainActor (Duration) async -> Void = { try? await Task.sleep(for: $0) }
     var onBlank: () -> Void = { BlankConversationLog.record(version: Bundle.appVersion) }
     /// Asked when the wait ends, and of the app: a list hosted outside a
     /// SwiftUI scene is never told by `scenePhase` that it is active.
@@ -190,7 +192,7 @@ struct ConversationView: View {
             })
             .blankWatch(
                 watch, canJudge: canLookBlank, scrolling: scrolling, changes: [display.first?.id ?? "", display.last?.id ?? "", String(display.count)],
-                after: blankAfter, inFront: inFront, onBlank: onBlank
+                after: blankAfter, sleep: blankSleep, inFront: inFront, onBlank: onBlank
             )
             .defaultScrollAnchor(.bottom)
             .scrollPosition($scrollPosition, anchor: .bottom)
