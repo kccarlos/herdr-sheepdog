@@ -9,7 +9,7 @@ import XCTest
 /// lays it out: the agent strip above it takes some of its height.
 @MainActor
 final class ConversationListTests: XCTestCase {
-    @Observable
+    @MainActor @Observable
     final class Screen {
         var rows: [TimelineRow] = []
         var strip = false
@@ -158,12 +158,13 @@ final class ConversationListTests: XCTestCase {
         let screen = Screen()
         _ = try await showsNewestRow([], then: history(20), animated: true, on: screen) { list in
             // The push and the pop take their time otherwise.
-            func cover(_ covered: Bool) async {
+            @MainActor func cover(_ covered: Bool) async {
                 UIView.setAnimationsEnabled(false)
                 defer { UIView.setAnimationsEnabled(true) }
                 screen.covered = covered
                 await pump("the list \(covered ? "covered" : "back")") {
-                    (list.window == nil) == covered && (covered || !screen.watch.rows.isEmpty)
+                    if covered { return list.window == nil }
+                    return list.window != nil && !screen.watch.rows.isEmpty
                 }
             }
             guard await pump("the first wait", until: { screen.waits.started > 0 && !screen.watch.rows.isEmpty }) else { return }
