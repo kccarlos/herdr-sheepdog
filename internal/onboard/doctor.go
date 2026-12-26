@@ -113,7 +113,7 @@ func Doctor(ctx context.Context, cfg config.Config, o DoctorOptions) []Result {
 		}
 		out = append(out, CheckCompat(ctx, o.Endpoints, Compat{Name: c.Name, BaseURL: c.BaseURL, APIKey: c.APIKey, KeyEnv: c.APIKeyEnv, NoKey: c.KeyOptional(), Model: ModelInUse(cfg, c)}, o.Probe)...)
 	}
-	out = append(out, checkOrchestrator(cfg))
+	out = append(out, CheckOrchestrator(cfg))
 	out = append(out, CheckOpenAIVoiceKey(ctx, o.Endpoints, cfg.Voice.OpenAI.APIKey))
 	out = append(out, CheckVoice(cfg))
 	out = append(out, CheckPort(ctx, o.PortClient, cfg.Web.Bind, cfg.Web.Port))
@@ -154,7 +154,7 @@ func Doctor(ctx context.Context, cfg config.Config, o DoctorOptions) []Result {
 // set: the voice, the orchestrator and the Gemini key they need. No API is
 // called; doctor reports a rejected key.
 func KeyFailures(cfg config.Config) []Result {
-	rs := []Result{checkOrchestrator(cfg), CheckVoice(cfg)}
+	rs := []Result{CheckOrchestrator(cfg), CheckVoice(cfg)}
 	if geminiKeyNeeded(cfg) && cfg.Gemini.APIKey == "" {
 		rs = append([]Result{CheckGeminiKey(context.Background(), Endpoints{}, "")}, rs...) // no call without a key
 	}
@@ -321,11 +321,11 @@ func checkGeminiKeys(ctx context.Context, ep Endpoints, cfg config.Config) []Res
 }
 
 // OrchestratorReady reports whether the daemon runs the orchestrator with cfg.
-func OrchestratorReady(cfg config.Config) bool { return checkOrchestrator(cfg).Status == OK }
+func OrchestratorReady(cfg config.Config) bool { return CheckOrchestrator(cfg).Status == OK }
 
-// checkOrchestrator reports whether brain.provider has what it needs (the
+// CheckOrchestrator reports whether brain.provider has what it needs (the
 // daemon turns the orchestrator off silently otherwise).
-func checkOrchestrator(cfg config.Config) Result {
+func CheckOrchestrator(cfg config.Config) Result {
 	const name = "orchestrator"
 	if !cfg.Brain.Enabled {
 		return Result{Name: name, Status: Warn, Detail: "brain.enabled = false: the daemon answers with its own sentences only", Fix: "set brain.enabled = true"}

@@ -204,7 +204,7 @@ func TestDoctorAnthropic(t *testing.T) {
 			t.Error("the key leaked into the output")
 		}
 	}
-	if r := checkOrchestrator(cfg); r.Status != OK {
+	if r := CheckOrchestrator(cfg); r.Status != OK {
 		t.Errorf("orchestrator with key: %+v", r)
 	}
 	cfg.Brain.Provider = brain.ProviderGemini
@@ -213,7 +213,7 @@ func TestDoctorAnthropic(t *testing.T) {
 	}
 	cfg.Brain.Provider = brain.ProviderAnthropic
 	cfg.Anthropic.APIKey = ""
-	if r := checkOrchestrator(cfg); r.Status != Fail || !strings.Contains(r.Detail, "ANTHROPIC_API_KEY") {
+	if r := CheckOrchestrator(cfg); r.Status != Fail || !strings.Contains(r.Detail, "ANTHROPIC_API_KEY") {
 		t.Errorf("orchestrator without key: %+v", r)
 	}
 	// A key in the config is checked by Doctor itself (no herdr, no

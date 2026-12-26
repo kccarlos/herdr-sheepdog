@@ -105,6 +105,42 @@ func TestStatusWhenStopped(t *testing.T) {
 	}
 }
 
+// Stopped, status says what a daemon would do with this config and these keys.
+func TestStatusWhenStoppedSaysWhatIsOff(t *testing.T) {
+	for _, tc := range []struct {
+		name, config, key string
+		orchestrator      bool
+		want              []string
+	}{
+		{name: "no voice chosen", config: "[voice]\nenabled = false\n",
+			want: []string{"orchestrator  off, from config\n", "no GEMINI_API_KEY (you chose no voice for now)"}},
+		{name: "voice without its key",
+			want: []string{"orchestrator  off, from config\n", "has no GEMINI_API_KEY", "will not connect: voice.provider gemini has no credentials"}},
+		{name: "with a key", key: "test-key", orchestrator: true, want: []string{"orchestrator  gemini / "}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			noKeys(t)
+			unsetWebEnv(t)
+			t.Setenv("GEMINI_API_KEY", tc.key)
+			cfg, _, _ := lifeSetup(t, tc.config)
+			_, out, _ := runCLI("status", "--config", cfg)
+			for _, w := range tc.want {
+				if !strings.Contains(out, w) {
+					t.Errorf("no %q in:\n%s", w, out)
+				}
+			}
+			if tc.orchestrator && strings.Contains(out, "will not connect") {
+				t.Errorf("a voice with its key:\n%s", out)
+			}
+			_, out, _ = runCLI("status", "--json", "--config", cfg)
+			var r statusReport
+			if err := json.Unmarshal([]byte(out), &r); err != nil || r.Orchestrator.Enabled != tc.orchestrator {
+				t.Errorf("json %v: %s", err, out)
+			}
+		})
+	}
+}
+
 func TestLogsBeforeFirstRun(t *testing.T) {
 	cfg, data, _ := lifeSetup(t, "")
 	code, out, errs := runCLI("logs", "--config", cfg)

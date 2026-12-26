@@ -176,6 +176,11 @@ func TestANewConnectionIsToldOnce(t *testing.T) {
 		w.open(p)
 		p.say(msg{"type": "connections", "connections": list(one, "connection-0003")}) // connected again: a new one
 		told("claude Claude "+one, "claude Claude connection-0003")
+		w.mu.Lock()
+		if strings.Contains(w.logs, "assistant_disconnected") { // replaced, so it did not leave
+			t.Errorf("%s", w.logs)
+		}
+		w.mu.Unlock()
 		if err := w.l.Disconnect(context.Background(), "connection-0003"); err != nil {
 			t.Error(err)
 		}
@@ -370,15 +375,19 @@ func TestOpenRefused(t *testing.T) {
 	})
 }
 
-// The sign-in link and the connection stay out of the log, the link out of State.
+// The sign-in link and the connection stay out of the log, the link out of State. The log says
+// who came and went, once each, by our own name.
 func TestASignInIsNotLogged(t *testing.T) {
 	in(t, book{}, func(w *world) {
 		w.open(nil)
 		w.peer.say(msg{"type": "connections", "connections": list(one)})
 		w.has(one)
+		w.peer.say(msg{"type": "connections", "connections": list()}) // removed in the assistant
+		w.has("")
 		w.mu.Lock()
 		defer w.mu.Unlock()
-		if all := w.logs + fmt.Sprintf("%+v", w.l.State()); strings.Contains(all, canary) || strings.Contains(all, w.l.key.id) || strings.Contains(w.logs, one) || !strings.Contains(w.logs, "mcp.connected") {
+		if all := w.logs + fmt.Sprintf("%+v", w.l.State()); strings.Contains(all, canary) || strings.Contains(all, w.l.key.id) || strings.Contains(w.logs, one) ||
+			strings.Count(w.logs, "daemon.assistant_connected  map[assistant:Claude]\n") != 1 || strings.Count(w.logs, "daemon.assistant_disconnected  map[assistant:Claude]\n") != 1 {
 			t.Errorf("%s", all)
 		}
 	})

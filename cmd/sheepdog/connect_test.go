@@ -205,6 +205,16 @@ func TestConnectFromTheTerminal(t *testing.T) {
 	if s := served.String() + errb.String(); strings.Contains(s, "CANARYLINK") {
 		t.Errorf("the link was logged:\n%s", s)
 	}
+	// The runtime log at its default level says who came and went, and nothing else about it.
+	runtime, err := os.ReadFile(daemon.LogFile(dataDir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, event := range []string{"daemon.assistant_connected", "daemon.assistant_disconnected"} {
+		if line := "INFO " + event + ` {"assistant":"Claude"}` + "\n"; strings.Count(string(runtime), line) != 1 {
+			t.Errorf("want once %q:\n%s", line, runtime)
+		}
+	}
 	logged := false
 	if err := filepath.WalkDir(filepath.Dir(cfg), func(path string, d fs.DirEntry, err error) error {
 		if err != nil || !d.Type().IsRegular() {

@@ -135,6 +135,9 @@ func New(c Config) (*Link, error) {
 	}
 	found, err := readJSON(l.path, &l.book)
 	if err == nil && l.book.Host != l.host {
+		for _, was := range l.book.Connections {
+			l.logConnection("daemon.assistant_disconnected", was.Assistant)
+		}
 		if l.book = (book{Host: l.host}); found { // saved: the old address again must not bring them back
 			err = factory.WriteJSON(l.path, l.book)
 		}
