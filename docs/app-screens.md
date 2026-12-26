@@ -268,6 +268,27 @@ screen that refreshes every few seconds, and it says so. "herdr is not running"
 means Sheepdog cannot reach herdr: start it on your computer, then tap **Try
 again**.
 
+### View as chat
+
+**Terminal | Chat** at the top of the window, or **⋯ ▸ View as chat**, shows the
+agent's conversation instead of its terminal, for Claude Code, Codex, agy and
+Grok Build. The app remembers which one you chose; the terminal is the default.
+
+- What you and the agent wrote is in full, with code, tables and lists. The steps
+  in between, such as commands and edits, fold into one line; tap it to see each,
+  and tap a step for its command, diff or output. Scroll up for older messages.
+- **Pictures** show under the message: those in the conversation, and picture
+  files on your computer that the agent names by their path. Tap one to see it
+  full screen.
+- The prompt field, attachments, approvals and **Stop** work as in the terminal.
+  When the agent waits for something that only its terminal can answer, a line
+  above the field opens it.
+- The chat needs an up-to-date Sheepdog on your computer; without it the switch
+  is not there. An agent on another computer that you reach through herdr has
+  only its terminal, and so has any other kind of agent: the chat then says why.
+- What looks like a secret is masked in the text, not in pictures. The chat goes
+  from your computer to your paired devices and to no AI service.
+
 ### Changes
 
 **⋯ ▸ Changes** lists the files the agent changed in its folder, with lines

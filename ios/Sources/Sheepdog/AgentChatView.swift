@@ -1,0 +1,134 @@
+import SheepdogKit
+import SwiftUI
+
+/// An agent's conversation as a chat, over its terminal (`AgentScreenView`), which stays connected
+/// underneath. It reads; the window's composer, Stop and approval card act.
+struct AgentChatView: View {
+    let chat: AgentChatController
+    let source: AgentChatController.Source
+    let agent: String
+    let isWorking: Bool
+    /// What only the terminal can answer, in a line.
+    let needsTerminal: String?
+    let openTerminal: () -> Void
+
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var viewed: AgentChatItem.Picture?
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if let stale = chat.stale { line(stale, id: "agentChat.stale", button: false) }
+            ZStack(alignment: .bottomTrailing) {
+                if chat.isEmpty {
+                    nothing
+                } else {
+                    AgentChatList(rows: chat.rows, chat: chat, agent: agent) { viewed = $0 }
+                    if !chat.isAtEnd { latest }
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            if let needsTerminal { line(needsTerminal, id: "agentChat.needsTerminal", button: true) }
+        }
+        .background(Theme.surface)
+        .task(id: scenePhase == .active) {
+            guard scenePhase == .active else { return }
+            await chat.run(source)
+        }
+        .onChange(of: isWorking, initial: true) { chat.agentWorks(isWorking) }
+        .fullScreenCover(item: $viewed) { AgentChatPictureViewer(picture: $0, pictures: chat.pictures) }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("agentChat")
+    }
+
+    // MARK: - No rows
+
+    @ViewBuilder private var nothing: some View {
+        switch chat.phase {
+        case .loading:
+            ProgressView("Getting the chat…")
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .accessibilityIdentifier("agentChat.loading")
+        case .shown:
+            state("Nothing said yet.", symbol: "bubble.left.and.bubble.right", "Ask \(agent) something below, or look at its terminal.")
+        case let .refused(sentence):
+            state("No chat to show", symbol: "bubble.left.and.exclamationmark.bubble.right", sentence)
+        case .tooOld:
+            state("No chat to show", symbol: "arrow.down.circle", AgentChatProblem.tooOldSentence)
+        case let .failed(message):
+            state("The chat could not be read.", symbol: "exclamationmark.triangle", message, retry: true)
+        }
+    }
+
+    private func state(_ title: String, symbol: String, _ message: String, retry: Bool = false) -> some View {
+        ScrollView {
+            ContentUnavailableView {
+                Label(title, systemImage: symbol)
+            } description: {
+                Text(message).accessibilityIdentifier("agentChat.message")
+            } actions: {
+                if retry { Button("Try again") { chat.retry() }.accessibilityIdentifier("agentChat.retry") }
+                Button("Open the terminal", action: openTerminal).accessibilityIdentifier("agentChat.openTerminal")
+            }
+            .padding(.vertical, 24)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .defaultScrollAnchor(.center)
+    }
+
+    // MARK: - Over and under the rows
+
+    /// The terminal's own Latest, with a dot when something came meanwhile.
+    private var latest: some View {
+        Button { chat.list?.scrollToEnd() } label: {
+            HStack(spacing: 6) {
+                if chat.hasNews { Circle().fill(Color.accentColor).frame(width: 8, height: 8) }
+                Label("Latest", systemImage: "arrow.down")
+            }
+            .font(.footnote.weight(.semibold))
+            .padding(.horizontal, 12)
+            .padding(.vertical, 7)
+            .background(.regularMaterial, in: Capsule())
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .padding(12)
+        .accessibilityLabel(chat.hasNews ? "Latest, new messages" : "Latest")
+        .accessibilityIdentifier("agentChat.latest")
+    }
+
+    private func line(_ text: String, id: String, button: Bool) -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                lineText(text, id: id).fixedSize()
+                Spacer(minLength: 4)
+                if button { lineButton }
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                lineText(text, id: id).fixedSize(horizontal: false, vertical: true)
+                if button { lineButton }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.fill)
+    }
+
+    private func lineText(_ text: String, id: String) -> some View {
+        Text(text).font(.footnote).foregroundStyle(Theme.ink).accessibilityIdentifier(id)
+    }
+
+    private var lineButton: some View {
+        Button(action: openTerminal) {
+            Text("Open the terminal")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(Theme.primaryText)
+                .fixedSize()
+                .frame(minHeight: 32)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("agentChat.needsTerminal.open")
+    }
+}

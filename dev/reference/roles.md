@@ -578,7 +578,8 @@ logged once (`worker.session_missing`). agy's and Grok's titles are not read,
 and Grok's record holds no errors, so a Grok agent that stops on one is not
 told apart from one that finished. Only Claude Code's and Codex's sessions can
 be forked (`investigate` with source worker). The user's own screens can read
-the last message whole (`GET /api/agents/{pane_id}/message`); no model does.
+the last message whole (`GET /api/agents/{pane_id}/message`) and the
+conversation (`…/chat`); no model does.
 
 ## New conversation
 

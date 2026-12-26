@@ -1,0 +1,118 @@
+import UIKit
+import XCTest
+
+/// "View as chat" in an agent's window, against a stub daemon.
+final class AgentChatUITests: UITestCase {
+    override func setUpWithError() throws { continueAfterFailure = false }
+
+    private let pane = "w1:p1"
+
+    private func daemon(features: [String]) throws -> StubDaemon {
+        let agents = #"[{"pane_id":"w1:p1","alias":"api","kind":"claude","state":"done","first_seen":"2026-12-26T09:00:00Z"}]"#
+        let stub = try StubDaemon(.computer(name: "Work Mac", agents: agents, questions: "[]"))
+        stub.helloFeatures = features
+        stub.enableTerm = true
+        stub.screens = [pane: "API_TERMINAL_111\n"]
+        return stub
+    }
+
+    private func item(_ line: Int, _ kind: String, _ rest: String) -> String {
+        #"{"id":"\#(line)","line":\#(line),"kind":"\#(kind)",\#(rest)}"#
+    }
+
+    /// 300 × 200 pixels, in one colour.
+    private var picture: Data {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: CGSize(width: 300, height: 200), format: format).pngData { context in
+            UIColor.systemTeal.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 300, height: 200))
+        }
+    }
+
+    // slow: shares a launch
+    // ui-only: the switch, a list of UIKit cells with SwiftUI in them, a full-screen cover, the keyboard under the list and a second launch.
+    func testTheChatIsReadAnsweredAndRememberedAndTheTerminalStays() throws {
+        let stub = try daemon(features: ["term", "chat"])
+        defer { stub.stop() }
+        let items = [
+            item(1, "user", #""text":"Add up the orders""#),
+            item(2, "assistant", #""text":"Here is the **total**:\n\n/tmp/total.png","images":[{"ref":"2.0","name":"total.png"}]"#),
+            item(3, "tool", #""tool":{"name":"Bash","what":"run","title":"go test ./...","input":"go test ./...","output":"ok shop 0.4s","state":"done"}"#),
+            item(4, "assistant", #""text":"All green.""#),
+        ]
+        stub.chats = [pane: (rev: "a.1", items: "[" + items.joined(separator: ",") + "]")]
+        stub.chatPictures = ["2.0": picture]
+        let computers = ["-sheepdogNoAnimations", "-sheepdogComputers", "Work Mac=\(try stub.start())"]
+        let app = XCUIApplication()
+        app.launchArguments = ["-sheepdogResetState"] + computers
+        app.launch()
+        showAgentsPane(app)
+        openAgentWindow(app, alias: "api")
+        let anything = app.descendants(matching: .any)
+        waitForText(anything, "agentScreen.terminal", "value CONTAINS %@", "API_TERMINAL_111", timeout: 15)
+
+        // The terminal is the default; the chat is a tap away.
+        let chat = app.buttons["agentChat.switch.chat"], terminal = app.buttons["agentChat.switch.terminal"]
+        XCTAssertTrue(chat.waitForExistence(timeout: 10), "Terminal | Chat")
+        XCTAssertTrue(terminal.isSelected)
+        tapWhenTappable(chat, "Chat")
+        let words = app.staticTexts.matching(identifier: "agentChat.user")
+        XCTAssertTrue(words.firstMatch.waitForExistence(timeout: 15), "what the user said")
+        XCTAssertEqual(words.firstMatch.label, "You: Add up the orders")
+        XCTAssertTrue(app.staticTexts["Here is the total:"].exists, "what the agent said")
+        XCTAssertTrue(app.staticTexts["All green."].exists)
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '/tmp/total.png'")).firstMatch.exists, "the picture stands for its path")
+        XCTAssertFalse(app.buttons["agentScreen.key.esc"].exists, "the terminal's keys go with it")
+
+        tapWhenTappable(app.buttons["agentChat.picture"], "the picture", timeout: 15)
+        let close = app.buttons["agentChat.viewer.close"]
+        XCTAssertTrue(anything["viewer.image.zoom"].firstMatch.waitForExistence(timeout: 10), "the picture, full screen")
+        tapWhenTappable(close, "Done")
+        XCTAssertTrue(close.waitForNonExistence(timeout: 10))
+
+        let step = app.buttons["agentChat.tool.3"]
+        XCTAssertEqual(step.label, "Command go test ./..., done")
+        tapWhenTappable(step, "the step")
+        XCTAssertTrue(app.staticTexts["ok shop 0.4s"].waitForExistence(timeout: 10), "what the command printed")
+
+        // Sent words show at once, dimmed, until the agent's record has them.
+        typeWhenFocused(app.textFields["agentScreen.field"], "Now the refunds")
+        tapWhenTappable(app.buttons["agentScreen.send"], "Send")
+        let sent = app.staticTexts["agentChat.sent"]
+        XCTAssertTrue(sent.waitForExistence(timeout: 10), "the words on their way")
+        XCTAssertEqual(stub.agentInputBodies().count, 1)
+        stub.chats = [pane: (rev: "a.2", items: "[" + (items + [item(5, "user", #""text":"Now the refunds""#)]).joined(separator: ",") + "]")]
+        XCTAssertTrue(sent.waitForNonExistence(timeout: 15), "they arrived")
+        XCTAssertTrue(words.matching(NSPredicate(format: "label == 'You: Now the refunds'")).firstMatch.exists)
+
+        tapWhenTappable(terminal, "Terminal")
+        XCTAssertTrue(app.buttons["agentScreen.key.esc"].waitForExistence(timeout: 10), "the terminal's keys are back")
+        waitForText(anything, "agentScreen.terminal", "value CONTAINS %@", "API_TERMINAL_111", timeout: 15)
+        let list = app.collectionViews["agentChat.list"]
+        XCTAssertFalse(list.exists)
+        tapMenuItem(app, menu: "agentScreen.menu", item: "agentScreen.menu.viewChat", until: list)
+
+        // The next launch opens on the chat again.
+        app.terminate()
+        app.launchArguments = computers
+        app.launch()
+        showAgentsPane(app)
+        openAgentWindow(app, alias: "api", until: list)
+        XCTAssertTrue(app.buttons["agentChat.switch.chat"].isSelected)
+    }
+
+    // ui-only: the real window against a daemon without the feature, with the chat remembered from another one.
+    func testADaemonWithoutTheChatKeepsTheTerminalAlone() throws {
+        let stub = try daemon(features: ["term"])
+        defer { stub.stop() }
+        let app = XCUIApplication()
+        app.launchArguments = ["-sheepdogResetState", "-sheepdogAgentChat", "-sheepdogNoAnimations", "-sheepdogComputers", "Work Mac=\(try stub.start())"]
+        app.launch()
+        showAgentsPane(app)
+        openAgentWindow(app, alias: "api")
+        waitForText(app.descendants(matching: .any), "agentScreen.terminal", "value CONTAINS %@", "API_TERMINAL_111", timeout: 15)
+        XCTAssertTrue(app.buttons["agentScreen.key.esc"].exists)
+        XCTAssertFalse(app.buttons["agentChat.switch.chat"].exists)
+    }
+}

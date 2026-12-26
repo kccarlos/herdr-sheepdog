@@ -1,0 +1,214 @@
+import SheepdogKit
+import SwiftUI
+
+/// One agent window's chat: asks the daemon for news while the chat is on screen and turns what it
+/// holds (`AgentChatLog`) into rows. One question at a time; a failed one keeps the rows.
+@MainActor
+@Observable
+final class AgentChatController {
+    /// The daemon's side, on the agent's own computer (`SessionViewModel.agentChatSource`).
+    struct Source {
+        var page: @MainActor (AgentChatLog.Ask) async throws -> AgentChatPage
+        var picture: @MainActor (String) async throws -> Data
+        /// A failed request in words.
+        var describe: @MainActor (Error) -> String
+    }
+
+    enum Phase: Equatable {
+        case loading, shown
+        /// The daemon has no chat for this agent and says why.
+        case refused(String)
+        case tooOld
+        case failed(String)
+    }
+
+    private(set) var phase = Phase.loading
+    private(set) var rows: [AgentChatRow] = []
+    /// Nothing was said, and nothing is on its way.
+    private(set) var isEmpty = true
+    /// The rows are not the newest any more: why, in a line.
+    private(set) var stale: String?
+    /// The reader is at the end, where the list follows what comes.
+    private(set) var isAtEnd = true
+    /// Something came while the reader was further up.
+    private(set) var hasNews = false
+
+    @ObservationIgnored let pictures = AgentChatPictures()
+    @ObservationIgnored weak var list: AgentChatListController?
+
+    @ObservationIgnored private var log = AgentChatLog()
+    @ObservationIgnored private var words: [String: AgentChatWords] = [:]
+    /// The rows the reader opened, kept here: a list's cells come and go.
+    @ObservationIgnored private var open: Set<String> = []
+    @ObservationIgnored private var isWorking = false
+    @ObservationIgnored private var wantsOlder = false
+    /// Older pages asked for only to fill the screen.
+    @ObservationIgnored private var filled = 0
+    @ObservationIgnored private var misses = 0
+    @ObservationIgnored private var nap: Task<Void, Never>?
+    @ObservationIgnored private var skipsNap = false
+    @ObservationIgnored private let sleep: @MainActor (Duration) async -> Void
+
+    init(sleep: @escaping @MainActor (Duration) async -> Void = { try? await Task.sleep(for: $0) }) {
+        self.sleep = sleep
+    }
+
+    // MARK: - Asking
+
+    /// Asks until the task is cancelled: the chat is hidden, or the app leaves the screen.
+    func run(_ source: Source) async {
+        pictures.load = source.picture
+        misses = 0
+        while !Task.isCancelled {
+            let ask = wantsOlder ? log.olderAsk ?? log.nextAsk : log.nextAsk
+            wantsOlder = false
+            do {
+                let page = try await source.page(ask)
+                let made = await Self.words(for: page.items, known: words)
+                guard !Task.isCancelled else { return }
+                take(page, to: ask, made)
+            } catch {
+                guard !Task.isCancelled else { return }
+                if case .older = ask { wantsOlder = true }
+                miss(error, source)
+            }
+            if phase == .tooOld { return }
+            await rest(pause)
+        }
+    }
+
+    private var pause: Duration {
+        guard misses > 0 else { return .seconds(log.pause(working: isWorking)) }
+        // 2, 4, 8 … 30 s.
+        return .seconds(min(30, 2 << min(misses - 1, 4)))
+    }
+
+    private func rest(_ time: Duration) async {
+        if skipsNap {
+            skipsNap = false
+            return
+        }
+        let sleep = sleep
+        let nap = Task { await sleep(time) }
+        self.nap = nap
+        await withTaskCancellationHandler { await nap.value } onCancel: { nap.cancel() }
+        if self.nap == nap { self.nap = nil }
+    }
+
+    /// Asks now, or right after the answer that is on its way.
+    private func wake() {
+        if let nap { nap.cancel() } else { skipsNap = true }
+    }
+
+    func retry() {
+        if phase != .loading { phase = .loading }
+        misses = 0
+        wake()
+    }
+
+    private func take(_ page: AgentChatPage, to ask: AgentChatLog.Ask, _ made: [AgentChatWords]) {
+        misses = 0
+        log.apply(page, to: ask)
+        if page.reset {
+            open = []
+            filled = 0
+            pictures.forget()
+        }
+        for item in made { words[item.item.id] = item }
+        if isAtEnd { log.trim() }
+        if words.count > log.items.count {
+            let held = Set(log.items.map(\.id))
+            words = words.filter { held.contains($0.key) }
+        }
+        if phase != .shown { phase = .shown }
+        if stale != nil { stale = nil }
+        redraw()
+    }
+
+    private func miss(_ error: Error, _ source: Source) {
+        misses += 1
+        var next = phase
+        var line: String?
+        switch error as? AgentChatProblem {
+        case .tooOld?:
+            next = .tooOld
+        case let .refused(_, sentence)?:
+            let words = sentence.isEmpty ? "There is no chat for this agent." : sentence
+            line = words
+            next = .refused(words)
+        case nil:
+            // One lost answer is nothing to tell.
+            guard misses > 1 else { return }
+            line = "The chat can't be updated right now. Trying again."
+            next = .failed(source.describe(error))
+        }
+        if log.isLoaded {
+            if stale != line { stale = line }
+        } else if phase != next {
+            phase = next
+        }
+    }
+
+    /// Markdown is read off the main actor, before the rows that need it are drawn.
+    private static func words(for items: [AgentChatItem], known: [String: AgentChatWords]) async -> [AgentChatWords] {
+        let new = items.filter { !($0.kind == .tool || $0.kind == .thinking) && known[$0.id]?.item != $0 }
+        guard !new.isEmpty else { return [] }
+        return await Task.detached(priority: .userInitiated) { new.map { AgentChatWords($0) } }.value
+    }
+
+    private func redraw() {
+        let next = AgentChatRow.rows(log, words: words, open: open, working: isWorking)
+        if next != rows {
+            if !isAtEnd, !hasNews, let last = next.last(where: \.isContent)?.id, last != rows.last(where: \.isContent)?.id { hasNews = true }
+            rows = next
+        }
+        let empty = log.items.isEmpty && log.sent.isEmpty
+        if empty != isEmpty { isEmpty = empty }
+    }
+
+    // MARK: - What the window tells it
+
+    func agentWorks(_ working: Bool) {
+        guard working != isWorking else { return }
+        isWorking = working
+        log.agentWorks(working)
+        redraw()
+        wake()
+    }
+
+    /// The words go out now; `sent` says how it went.
+    func willSend(_ text: String) -> Int {
+        let id = log.send(text, working: isWorking)
+        redraw()
+        list?.scrollToEnd()
+        return id
+    }
+
+    func sent(_ id: Int, arrived: Bool) {
+        if arrived { log.delivered(id) } else { log.failed(id) }
+        redraw()
+        wake()
+    }
+
+    // MARK: - What the list tells it
+
+    func toggle(_ row: String) {
+        list?.hold(row)
+        if open.remove(row) == nil { open.insert(row) }
+        redraw()
+    }
+
+    /// The first rows are near. Without the reader's hand the list is only too short to scroll, and a
+    /// few pages are enough: a page of folded steps is one line.
+    func nearsTop(byReader: Bool) {
+        guard !wantsOlder, log.olderAsk != nil else { return }
+        if byReader { filled = 0 } else if filled >= 3 { return } else { filled += 1 }
+        wantsOlder = true
+        wake()
+    }
+
+    func endReached(_ atEnd: Bool) {
+        if isAtEnd != atEnd { isAtEnd = atEnd }
+        if atEnd, hasNews { hasNews = false }
+    }
+}

@@ -1,0 +1,315 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { chatOffered, chatRows, createChat, fold, fromLine, itemHTML, stillSent, withoutPictures } from './chat.js';
+
+const item = (line, kind, more = {}) => ({ id: line + '.0', line, kind, text: kind + ' ' + line, ...more });
+const tool = (line, state = 'done', more = {}) => ({ id: line + '.0', line, kind: 'tool', tool: { name: 'Bash', what: 'run', title: 'go ' + line, state, ...more } });
+const lines = (chat) => chat.items.map((it) => it.line);
+
+test('nothing an agent wrote becomes markup, whatever field it is in', () => {
+  const evil = '<img src=x onerror=alert(1)>"\'';
+  const pics = [{ ref: evil, name: evil }, { ref: 'lost' + evil, name: evil }];
+  const lost = new Map([['lost' + evil, evil]]);
+  const items = ['user', 'assistant', 'thinking', 'notice', evil].flatMap((kind, i) => [
+    { id: evil + i, line: i, at: evil, kind, text: evil, images: pics, cut: true }, { id: evil + i + 'l', line: i, kind, text: (evil + '\n').repeat(40) }]);
+  for (const what of ['run', 'edit', evil]) for (const state of ['running', 'done', 'failed', evil]) items.push({ id: evil + what + state, line: 9, kind: 'tool', images: pics, tool: { name: evil, what, title: evil, input: '-' + evil + '\n+' + evil, output: evil, state } });
+  const html = [];
+  const all = (rows) => rows.forEach((r) => { html.push(r.rows ? r.head : r.html()); if (r.rows) all(r.rows); });
+  all(chatRows({ items, sent: [{ id: 1, text: evil }], working: true, trouble: evil }, { lost, src: '/x?ref=' }));
+  const out = html.join('');
+  assert.ok(out.match(/&lt;img src=x/g).length > 100);
+  assert.doesNotMatch(out, /<img src=x|<[a-z]+ [^>]*onerror=alert\(1\)>/);
+  for (const [tag] of out.matchAll(/<[a-z][^>]*>/g)) assert.match(tag, /^<[a-z]+\d?( [\w-]+(="[^"<>]*")?)*\/?>$/i); // no value ends its attribute
+});
+
+test('news replaces what may have changed: from the oldest step that still ran, else from the last item', () => {
+  const items = [item(1, 'user'), tool(2, 'running'), tool(3), item(4, 'assistant')];
+  assert.equal(fromLine(items), 2);
+  assert.equal(fromLine(items.filter((it) => it.line !== 2)), 4);
+  assert.equal(fromLine([tool(0, 'running'), ...Array.from({ length: 150 }, (_, i) => item(i + 1, 'assistant'))]), 150); // too far up to wait for
+  assert.equal(fromLine([]), undefined);
+  const chat = fold({}, { rev: 'a', items, more: true });
+  const next = fold(chat, { rev: 'b', items: [tool(2), tool(3), item(4, 'assistant'), item(5, 'user')] }, { from: 2 });
+  assert.deepEqual([next.rev, lines(next), next.items[1].tool.state, next.more], ['b', [1, 2, 3, 4, 5], 'done', true]);
+  assert.deepEqual(fold(chat, { rev: 'c', unchanged: true }, { from: 4 }), { ...chat, rev: 'c' });
+});
+
+test('an older page comes in front and does not hide what is new since; another conversation takes the place of all', () => {
+  const chat = { rev: 'a', items: [item(5, 'user')], more: true };
+  const up = fold(chat, { rev: 'z', items: [item(3, 'user'), item(4, 'assistant')] }, { before: 5 });
+  assert.deepEqual([up.rev, lines(up), up.more], ['a', [3, 4, 5], false]);
+  for (const asked of [{ from: 5 }, { before: 5 }]) assert.deepEqual(fold(chat, { rev: 'n', reset: true, more: true, items: [item(1, 'user')] }, asked), { rev: 'n', items: [item(1, 'user')], more: true });
+});
+
+test('steps in a row fold and the one that runs stays in sight; words in between keep them apart', () => {
+  const rows = (items, more) => chatRows({ items, ...more });
+  const shape = (list) => list.map((r) => (r.rows ? [r.key, r.rows.map((x) => x.key)] : r.key));
+  const items = [item(1, 'user'), tool(2), item(3, 'thinking'), tool(4, 'failed'), tool(5, 'running'), item(6, 'assistant'), tool(7), item(8, 'thinking', { text: '' })];
+  const list = rows(items);
+  assert.deepEqual(shape(list), ['i1.0', ['r2.0', ['i2.0', 'i3.0', 'i4.0']], 'i5.0', 'i6.0', 'i7.0']);
+  assert.match(list[1].head, /<b>2 steps<\/b>.*go 4.*1 failed/);
+  assert.match(list[2].html(), /Running/);
+  // A step that comes in above joins the fold, which stays the same one.
+  assert.deepEqual(shape(chatRows({ items: [tool(0), ...items.slice(1)] }, { was: list }))[0], ['r2.0', ['i0.0', 'i2.0', 'i3.0', 'i4.0']]);
+});
+
+test('the time is shown once for a while, and again after a silence or on another day', () => {
+  const at = (h, m, day = 5) => new Date(2026, 0, day, h, m).toISOString();
+  const items = [item(1, 'user', { at: at(9, 0) }), item(2, 'assistant', { at: at(9, 20) }), item(3, 'user', { at: at(9, 40) }), item(4, 'user', { at: at(23, 50) }), item(5, 'user', { at: at(0, 10, 6) }), item(6, 'user')];
+  const rows = chatRows({ items }, { now: new Date(2026, 0, 6, 12).getTime() });
+  assert.deepEqual(rows.filter((r) => /^t/.test(r.key)).map((r) => [r.key, r.of.match(/>(\w+),/)[1]]), [['t1.0', 'Yesterday'], ['t4.0', 'Yesterday'], ['t5.0', 'Today']]);
+});
+
+test('a line that is only the path of a picture shown is left out, and nothing else', () => {
+  const left = (words, names = ['total.png', 'my pic.png']) => withoutPictures(words, names);
+  assert.equal(left('Here:\n/tmp/out/total.png\n`out/total.png`\n![the total](/tmp/total.png "T")\n![x](</tmp/my pic.png>)\n![x](my%20pic.png)\ndone'), 'Here:\ndone');
+  for (const kept of ['see /tmp/total.png', '/tmp/other.png', '`rm total.png`', 'https://example.com/total.png', '![a](x.png) and ![b](total.png)', '```\n/tmp/total.png\n```', '/tmp/total.png.bak']) assert.equal(left(kept), kept);
+  assert.equal(left('/tmp/total.png', []), '/tmp/total.png');
+  const it = { kind: 'assistant', text: 'Done.\n\n/tmp/total.png', images: [{ ref: '1.0', name: 'total.png' }] };
+  const html = itemHTML(it, { src: '/i?ref=' });
+  assert.match(html, /<p>Done\.<\/p><\/div><button [^>]*data-ref="1\.0"[^>]*><img loading="lazy" alt="total\.png" src="\/i\?ref=1\.0">/);
+  assert.doesNotMatch(html, /\/tmp/);
+  const without = itemHTML(it, { lost: new Map([['1.0', 'total.png is no longer there.']]) });
+  assert.doesNotMatch(without, /<img/);
+  assert.match(without, /\/tmp\/total\.png.*total\.png is no longer there\./s); // then the path says where it was
+});
+
+test('sent words wait until the record has them, each message for its own', () => {
+  const sent = [{ id: 1, text: 'go  on', at: 0, after: 4 }, { id: 2, text: 'go on', at: 0, after: 4 }];
+  const ids = (list) => list.map((s) => s.id);
+  assert.deepEqual(ids(stillSent(sent, [item(3, 'user', { text: 'go on' }), item(5, 'assistant', { text: 'go on' })], 1)), [1, 2]); // an older one, and not the user's
+  const one = stillSent(sent, [item(5, 'user', { text: 'Go: go\non.' })], 1);
+  assert.deepEqual(ids(one), [2]);
+  assert.deepEqual(ids(stillSent(one, [item(5, 'user', { text: 'go on' })], 1)), [2]); // that one is taken
+  assert.deepEqual(stillSent(one, [item(5, 'user', { text: 'go on' }), item(6, 'user', { text: 'go on' })], 1), []);
+  assert.deepEqual(stillSent([{ id: 3, text: 'a long story', at: 0, after: 0 }], [item(1, 'user', { text: 'a long…', cut: true })], 1), []);
+  assert.deepEqual([stillSent(sent, [], 59_999).length, stillSent(sent, [], 60_000).length], [2, 0]);
+});
+
+test('a step shows its whole command, an edit its lines, and long words of the user fold', () => {
+  const long = 'go test ./... ' + '-run X '.repeat(20);
+  assert.match(itemHTML(tool(1, 'done', { title: long })), /<pre>go test/);
+  assert.match(itemHTML(tool(1)), /^<p class="step">/); // nothing to open
+  assert.match(itemHTML(tool(1, 'failed', { what: 'edit', input: 'a\n-old\n+new', output: 'no' })), /Failed.*<span class="minus">.*-old<\/span><span class="plus">.*\+new<\/span><\/pre><pre>.*no<\/pre>/);
+  assert.match(itemHTML(item(1, 'user', { text: 'x\n'.repeat(30) })), /Show more/);
+  assert.doesNotMatch(itemHTML(item(1, 'user')), /Show more/);
+  assert.match(itemHTML(item(1, 'assistant', { cut: true })), /It is longer/);
+});
+
+test('the tab is hidden only from a computer that is known not to have it', () => {
+  assert.deepEqual([undefined, [], ['files'], ['files', 'chat']].map(chatOffered), [true, false, false, true]);
+});
+
+// ---- the page, with stand-in elements that keep their children
+
+class El {
+  constructor(tag) { Object.assign(this, { tagName: tag.toUpperCase(), kids: [], dataset: {}, on: {}, open: false, html: '', sets: 0, moves: 0, scrollTop: 0, clientHeight: 500, hidden: false }); }
+  get innerHTML() { return this.html; }
+  set innerHTML(v) { this.html = v; this.sets++; for (const k of this.kids) k.parentElement = null; this.kids = []; }
+  get firstElementChild() { return this.kids[0] || null; }
+  get nextElementSibling() { return this.parentElement?.kids[this.parentElement.kids.indexOf(this) + 1] || null; }
+  get isConnected() { return this.root || Boolean(this.parentElement?.isConnected); }
+  get scrollHeight() { return this.kids.length * 100; }
+  append(...els) { for (const e of els) this.insertBefore(e, null); }
+  remove() { const { parentElement: p } = this; if (this.contains(document.activeElement)) document.activeElement = null; if (p) p.kids.splice(p.kids.indexOf(this), 1); this.parentElement = null; }
+  insertBefore(e, next) { e.remove(); e.moves++; e.parentElement = this; this.kids.splice(next ? this.kids.indexOf(next) : this.kids.length, 0, e); }
+  addEventListener(type, f) { this.on[type] = f; }
+  querySelector(s) { return s === 'details[open]' && this.opened ? {} : null; }
+  querySelectorAll() { return []; }
+  contains(e) { return e === this || this.kids.some((k) => k.contains(e)); }
+  removeAttribute() {} focus() { document.activeElement = this; } showModal() { this.shown = true; }
+  get text() { return this.html.replace(/<[^>]*>/g, ' ') + this.kids.map((k) => k.text).join(' '); }
+}
+
+const AGENT = { pane_id: 'm:pay', alias: 'payments', state: 'idle' };
+/** A chat in sight. answer: what the computer says to the next request; its status and body, or an error. */
+function page(t, answer) {
+  const els = {}, was = ['document', 'window', 'ResizeObserver'].map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)]);
+  t.after(() => was.forEach(([k, d]) => (d ? Object.defineProperty(globalThis, k, d) : delete globalThis[k])));
+  globalThis.document = { getElementById: (id) => (els[id] ||= Object.assign(new El('div'), { root: true })), createElement: (tag) => new El(tag), activeElement: null };
+  globalThis.ResizeObserver = class { constructor(f) { p.resized = f; } observe() {} };
+  globalThis.window = { ResizeObserver };
+  const p = { els, now: 1e12, asked: [], said: [], answer, agent: { ...AGENT } };
+  t.mock.method(Date, 'now', () => p.now);
+  const paint = () => chat.paint(p.away ? null : p.agent);
+  const authedFetch = async (url) => {
+    p.asked.push(url);
+    const got = await p.answer(url);
+    return { ok: got[0] < 300, status: got[0], json: async () => { if (got[1] === undefined) throw new Error('not JSON'); return got[1]; } };
+  };
+  const chat = createChat({ state: { host: 'Studio' }, authedFetch, tell: (words) => p.said.push(words), changed: () => paint() });
+  p.chat = chat;
+  p.box = els['agent-chat-rows'];
+  p.wait = async (ms) => { p.now += ms; chat.tick(!p.away); await new Promise(setImmediate); };
+  p.scroll = (top) => { p.box.scrollTop = top; p.box.on.scroll(); };
+  p.paint = paint;
+  p.asks = () => p.asked.map((u) => u.replace('/api/agents/m%3Apay/chat', ''));
+  chat.open('m:pay');
+  paint();
+  p.resized();
+  return p;
+}
+const of = (...items) => [200, { rev: 'r', items }];
+
+test('it is read by the clock: faster while the agent works, slower after errors, never twice at once, not when out of sight', async (t) => {
+  const p = page(t, () => of(item(1, 'user'), item(2, 'assistant')));
+  await p.wait(0);
+  assert.deepEqual(p.asks(), ['']);
+  p.answer = () => [200, { rev: 'r', unchanged: true }];
+  await p.wait(3999);
+  assert.equal(p.asked.length, 1);
+  await p.wait(1);
+  assert.equal(p.asks()[1], '?rev=r&from=2');
+  p.agent.state = 'working';
+  p.paint();
+  assert.match(p.box.text, /Working…/);
+  await p.wait(1500);
+  assert.equal(p.asked.length, 3);
+  let come;
+  p.answer = () => new Promise((resolve) => { come = resolve; });
+  await p.wait(1500);
+  await p.wait(9000);
+  assert.equal(p.asked.length, 4); // the last one has not come back
+  come([502, undefined]);
+  await p.wait(0);
+  assert.match(p.box.text, /user 1.*could not be read \(502\)/s); // what was there stays
+  p.answer = () => { throw new Error('gone'); };
+  await p.wait(3999);
+  assert.equal(p.asked.length, 4);
+  await p.wait(1);
+  await p.wait(7999);
+  assert.equal(p.asked.length, 5);
+  p.away = true;
+  await p.wait(60_000);
+  assert.equal(p.asked.length, 5);
+  p.away = false;
+  assert.match(p.box.text, /Studio did not answer/);
+  p.answer = () => [200, { rev: 'r', unchanged: true }];
+  await p.wait(0);
+  assert.doesNotMatch(p.box.text, /did not answer/);
+  const { length } = p.asked;
+  await p.wait(1500);
+  assert.equal(p.asked.length, length + 1); // as fast as before
+});
+
+test('news changes only what is new: what is open or selected above is not drawn again or moved', async (t) => {
+  const p = page(t, () => of(item(1, 'assistant'), tool(2), tool(3, 'running')));
+  await p.wait(0);
+  const [first, two, three] = p.box.kids;
+  two.opened = true; // the reader opened this step, and the keyboard is on it
+  two.focus();
+  const was = [first, two].map((el) => [el.sets, el.moves]);
+  p.answer = () => of(tool(3), item(4, 'assistant', { text: 'All **done**' }));
+  await p.wait(4000);
+  const [, run, four] = p.box.kids;
+  assert.deepEqual([p.box.kids[0], run.kids[1].kids[0], run.kids[1].kids[1], p.box.kids.length], [first, two, three, 3]); // both steps are in the fold now
+  assert.deepEqual([run.open, document.activeElement], [true, two]); // and so is it
+  assert.deepEqual([[first.sets, first.moves], two.sets], [was[0], was[1][0]]);
+  assert.match(four.innerHTML, /<strong>done/);
+  assert.deepEqual(p.said, ['payments: All **done**']); // once, and nothing when the page was opened
+  await p.wait(4000);
+  assert.deepEqual([p.said.length, four.sets], [1, 1]);
+});
+
+test('it stays at its end only while the reader is there; earlier messages move nothing that is being read', async (t) => {
+  const some = (from, n) => Array.from({ length: n }, (_, i) => item(from + i, 'assistant'));
+  const p = page(t, () => [200, { rev: 'r', items: some(50, 10), more: true }]);
+  const latest = p.els['agent-chat-end'];
+  await p.wait(0);
+  assert.deepEqual([p.box.scrollTop, latest.hidden], [p.box.scrollHeight, true]);
+  p.scroll(300);
+  assert.equal(latest.hidden, false);
+  p.answer = () => of(item(59, 'assistant'), item(60, 'assistant'));
+  await p.wait(4000);
+  assert.equal(p.box.scrollTop, 300);
+  p.scroll(150); // near the top
+  p.answer = () => [200, { rev: 'later', items: some(40, 10) }];
+  await p.wait(100);
+  assert.equal(p.asks().at(-1), '?rev=r&before=50');
+  assert.equal(p.box.scrollTop, 150 + 1000 - 100); // ten came in above, and "Show earlier" went
+  p.answer = () => [200, { rev: 'r', unchanged: true }];
+  await p.wait(4000);
+  assert.equal(p.asks().at(-1), '?rev=r&from=60'); // not later: that answer did not have what was new
+  p.scroll(100);
+  p.answer = () => [200, { rev: 'n', reset: true, items: some(1, 9) }]; // another conversation
+  await p.wait(4000);
+  assert.equal(p.box.scrollTop, p.box.scrollHeight);
+  p.scroll(100);
+  p.box.clientHeight = 200; // the keyboard comes up, and the browser scrolls
+  p.scroll(p.box.scrollHeight - 200);
+  assert.equal(latest.hidden, false);
+  p.chat.press({ dataset: { chat: 'end' } });
+  assert.deepEqual([p.box.scrollTop, latest.hidden], [p.box.scrollHeight, true]);
+});
+
+test('sent words are there at once, and go when the record has them or they did not go out', async (t) => {
+  const p = page(t, () => of(item(1, 'user', { text: 'fix it' })));
+  await p.wait(0);
+  const says = () => p.box.kids.map((k) => k.text.replace(/\s+/g, ' ').trim());
+  const went = p.chat.send('fix it');
+  assert.deepEqual(says(), ['You: fix it', 'You: fix it Sending']);
+  went(true);
+  assert.match(says()[1], /Sent$/);
+  p.answer = () => of(item(1, 'user', { text: 'fix it' }), item(2, 'user', { text: 'fix it' }));
+  await p.wait(1500); // soon, though the agent does not work yet
+  assert.deepEqual(says(), ['You: fix it', 'You: fix it']);
+  p.chat.send('and that')(false);
+  assert.equal(p.box.kids.length, 2);
+  p.chat.send('and that')(true);
+  p.away = true;
+  await p.wait(61_000);
+  p.away = false;
+  p.answer = () => [200, { rev: 'r', unchanged: true }];
+  await p.wait(0);
+  assert.equal(p.box.kids.length, 2);
+});
+
+test('an agent without a record says why and points to its terminal; another agent starts anew', async (t) => {
+  const p = page(t, () => [404, { error: 'Sheepdog cannot read what this agent says.', reason: 'unsupported_kind' }]);
+  assert.match(p.box.text, /Reading the conversation/);
+  await p.wait(0);
+  assert.match(p.box.innerHTML + p.box.kids[0].innerHTML, /cannot read what this agent says\..*data-tab="term"/);
+  let late;
+  p.answer = () => new Promise((resolve) => { late = resolve; });
+  await p.wait(4000);
+  p.chat.open('m:docs');
+  p.answer = () => of();
+  await p.wait(0);
+  late(of(item(1, 'user', { text: 'for payments' })));
+  await p.wait(0);
+  assert.match(p.box.text, /Nothing was said in this conversation yet/);
+  assert.equal(p.asked.at(-1), '/api/agents/m%3Adocs/chat');
+});
+
+test('a picture that does not come is asked for once more, then says why; it opens large', async (t) => {
+  const p = page(t, () => of(item(1, 'assistant', { images: [{ ref: '1.0', name: 'total.png' }, { ref: '1.1', name: 'odd.png' }] })));
+  await p.wait(0);
+  const img = { tagName: 'IMG', alt: 'total.png', src: '/there', closest: () => ({ dataset: { ref: '1.0' } }) };
+  const fails = async (more) => { p.box.on.error({ target: { ...img, ...more } }); await new Promise(setImmediate); };
+  p.chat.press({ dataset: { chat: 'picture' }, querySelector: () => img });
+  assert.deepEqual([p.els['chat-picture'].shown, p.els['chat-picture-img'].src, p.els['chat-picture-title'].textContent], [true, '/there', 'total.png']);
+  p.answer = () => [200, {}];
+  let src;
+  const odd = { alt: 'odd.png', closest: () => ({ dataset: { ref: '1.1' } }), set src(v) { src = v; }, get src() { return src; } };
+  p.box.on.error({ target: Object.defineProperties({ tagName: 'IMG' }, Object.getOwnPropertyDescriptors(odd)) });
+  await new Promise(setImmediate);
+  assert.equal(src, '/api/agents/m%3Apay/chat/image?ref=1.1');
+  assert.doesNotMatch(p.box.text, /could not/);
+  await fails(odd); // the computer has it, the browser cannot show it
+  assert.match(p.box.text, /odd\.png could not be shown\./);
+  p.answer = () => [404, { error: 'The file is gone.', reason: 'gone' }];
+  await fails();
+  assert.match(p.box.text, /total\.png is no longer there\./);
+  assert.doesNotMatch(p.box.kids[0].innerHTML, /<img/); // neither is asked for again
+});
+
+test("the page that the daemon really sends reads as a chat", async () => {
+  const page = JSON.parse(await readFile(new URL('../../testdata/protocol/rest/chat.json', import.meta.url), 'utf8'));
+  const chat = fold({}, page);
+  assert.equal(fromLine(chat.items), page.items[1].line); // the line of the step that still runs
+  const html = [];
+  const all = (rows) => rows.forEach((r) => { html.push(r.rows ? r.head : r.html()); if (r.rows) all(r.rows); });
+  all(chatRows({ items: chat.items }, { src: '/p?ref=' }));
+  for (const part of [/Fix the total\./, /src="\/p\?ref=file\.0\.0"/, /<strong>Looking<\/strong>/, /\/w\/shop\/total\.go/, /go test/, /FAIL/, /Running/, /Usage limit reached/]) assert.match(html.join('\n'), part);
+});

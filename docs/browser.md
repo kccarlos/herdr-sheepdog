@@ -81,6 +81,10 @@ narrow for that, the conversation makes room until you go back or press
   the size it has there, in this browser, until you press it again. What you
   write in the field goes to that agent. The menu pins,
   renames, stops or closes it, and opens its space.
+- **Read it as a chat:** **Chat** has what you and the agent wrote, with the steps
+  in between folded and the pictures it made or names by their path. It works for
+  Claude Code, Codex, agy and Grok Build; what you write in the field goes to the
+  agent as before.
 - **Start an agent:** press **+** at the top, then **New agent**. Pick a folder,
   the agent and, if you like, a new branch and what it should do. Its page opens
   when it runs.

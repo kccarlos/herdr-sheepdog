@@ -1,3 +1,4 @@
+import SheepdogKit
 import SwiftUI
 import UIKit
 
@@ -15,6 +16,7 @@ struct AgentWindowMenu: View, Equatable {
         case shell(cwd: String)
         case action(AgentWindowAction)
         case switchTo(String)
+        case view(AgentWindowMode)
         case extra
     }
 
@@ -50,6 +52,8 @@ struct AgentWindowMenu: View, Equatable {
     var working: Bool
     /// Show screen: the Mac the agent runs on (`ScreenEntry.showScreenTarget`).
     var showScreen = false
+    /// The window shows the agent's chat, not its terminal; nil when the agent has no chat.
+    var showsChat: Bool?
     var others: [Other]
     /// The pane's extra item (fixed for a pane's life).
     var extra: Extra?
@@ -59,7 +63,7 @@ struct AgentWindowMenu: View, Equatable {
         a.style == b.style && a.observing == b.observing && a.shellCwd == b.shellCwd
             && a.canResetTextSize == b.canResetTextSize && a.actionsAvailable == b.actionsAvailable
             && a.filesAvailable == b.filesAvailable && a.changesAvailable == b.changesAvailable
-            && a.working == b.working && a.showScreen == b.showScreen && a.others == b.others && a.extra == b.extra
+            && a.working == b.working && a.showScreen == b.showScreen && a.showsChat == b.showsChat && a.others == b.others && a.extra == b.extra
     }
 
     var body: some View {
@@ -81,15 +85,24 @@ struct AgentWindowMenu: View, Equatable {
         var entries: [MenuEntry<Item>] = []
         if let extra { entries.append(.button(.extra, title: extra.title, image: extra.image, id: extra.id)) }
         if observing { entries.append(.button(.takeOver, title: "Take over", image: "hand.raised", id: "agentScreen.menu.takeover")) }
-        entries.append(.button(.copy, title: "Copy screen", image: "doc.on.doc", id: "agentScreen.menu.copy"))
+        if showsChat == true {
+            entries.append(.button(.view(.terminal), title: "View terminal", image: "terminal", id: "agentScreen.menu.viewTerminal"))
+        } else if showsChat == false {
+            entries.append(.button(.view(.chat), title: "View as chat", image: "bubble.left.and.bubble.right", id: "agentScreen.menu.viewChat"))
+        }
+        // What acts on the terminal is not offered while the chat covers it.
+        let overTerminal = showsChat != true
+        if overTerminal { entries.append(.button(.copy, title: "Copy screen", image: "doc.on.doc", id: "agentScreen.menu.copy")) }
         if filesAvailable { entries.append(.button(.files, title: "Files", image: "folder", id: "agentScreen.menu.files")) }
         if changesAvailable { entries.append(.button(.changes, title: "Changes", image: "plusminus", id: "agentScreen.menu.changes")) }
         if let shellCwd {
             entries.append(.button(.shell(cwd: shellCwd), title: "Open shell here", image: "apple.terminal", id: "agentScreen.menu.shell"))
         }
         if showScreen { entries.append(.button(.showScreen, title: "Show screen", image: "display", id: "agentScreen.menu.showScreen")) }
-        entries.append(.button(.resetTextSize, title: "Reset text size", image: "textformat.size", id: "agentScreen.menu.textSize",
-                               enabled: canResetTextSize))
+        if overTerminal {
+            entries.append(.button(.resetTextSize, title: "Reset text size", image: "textformat.size", id: "agentScreen.menu.textSize",
+                                   enabled: canResetTextSize))
+        }
         if actionsAvailable {
             entries += [
                 .button(.action(.rename), title: "Rename", image: "pencil", id: "agentScreen.menu.rename"),

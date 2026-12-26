@@ -1,0 +1,289 @@
+import SheepdogKit
+import SwiftUI
+import UIKit
+
+/// The chat's rows on a UICollectionView, with SwiftUI in the cells. Not a `LazyVStack` as the
+/// conversation has: that one guesses the height of the rows it has not drawn, has come up blank
+/// (`BlankWatch`), and moves what the reader sees when rows come in above. Here every row that
+/// crosses the bounds is built in the same layout pass, and the offset is ours to put right.
+struct AgentChatList: UIViewControllerRepresentable {
+    let rows: [AgentChatRow]
+    let chat: AgentChatController
+    let agent: String
+    let show: (AgentChatItem.Picture) -> Void
+
+    func makeUIViewController(context: Context) -> AgentChatListController {
+        let list = AgentChatListController(chat: chat)
+        list.take(self)
+        // A new list opens at the end, wherever the one before it was left.
+        Task { chat.endReached(true) }
+        return list
+    }
+
+    func updateUIViewController(_ list: AgentChatListController, context: Context) { list.take(self) }
+}
+
+/// Says when its rows get another width, and when a layout pass is over.
+private final class AgentChatCollectionView: UICollectionView {
+    var beforeNewWidth: (() -> Void)?
+    var afterLayout: (() -> Void)?
+    private var width: CGFloat = 0
+
+    override func layoutSubviews() {
+        if width > 0, abs(bounds.width - width) > 0.5 { beforeNewWidth?() }
+        width = bounds.width
+        super.layoutSubviews()
+        afterLayout?()
+    }
+}
+
+/// Holds the list at its end while the reader is there, and the reader's place everywhere else.
+@MainActor
+final class AgentChatListController: UIViewController, UICollectionViewDelegate {
+    private let chat: AgentChatController
+    private var agent = ""
+    private var showPicture: (AgentChatItem.Picture) -> Void = { _ in }
+
+    private lazy var list = AgentChatCollectionView(frame: .zero, collectionViewLayout: AgentChatListController.layout())
+    private var source: UICollectionViewDiffableDataSource<Int, String>!
+    private var ids: [String] = []
+    private var rows: [String: AgentChatRow] = [:]
+
+    /// The list stays at its end as the chat grows. Only the reader changes it.
+    private(set) var follows = true
+    private var saidAtEnd = true
+    /// The offset is being moved here, not by the reader.
+    private var isAdjusting = false
+    /// The row that was tapped open or shut: it stays under the finger.
+    private var heldRow: String?
+    private var placeBeforeNewWidth: Place?
+    /// The sizes the last layout pass left: with others, UIKit moves the offset itself.
+    private var settled = (content: CGFloat(0), bounds: CGFloat(0))
+    private var lastOffset: CGFloat = 0
+
+    private static let readable: CGFloat = 680
+    /// Nearer the end than this counts as the end for the Latest button.
+    private static let endSlack: CGFloat = 40
+    /// A drag that ends nearer than this follows again.
+    private static let followSlack: CGFloat = 8
+    /// Nearer the first row than this, the page before it is asked for.
+    private static let topReach: CGFloat = 700
+
+    init(chat: AgentChatController) {
+        self.chat = chat
+        super.init(nibName: nil, bundle: nil)
+        chat.list = self
+    }
+
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+    private static func layout() -> UICollectionViewLayout {
+        UICollectionViewCompositionalLayout { _, environment in
+            let size = NSCollectionLayoutSize(widthDimension: .fractionalWidth(1), heightDimension: .estimated(160))
+            let group = NSCollectionLayoutGroup.vertical(layoutSize: size, subitems: [NSCollectionLayoutItem(layoutSize: size)])
+            let section = NSCollectionLayoutSection(group: group)
+            // The iPad reads in a column, not edge to edge.
+            let side = max(16, (environment.container.effectiveContentSize.width - AgentChatListController.readable) / 2)
+            section.contentInsets = NSDirectionalEdgeInsets(top: 4, leading: side, bottom: 12, trailing: side)
+            return section
+        }
+    }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = .clear
+        list.frame = view.bounds
+        list.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        list.backgroundColor = .clear
+        list.alwaysBounceVertical = true
+        list.allowsSelection = false
+        list.keyboardDismissMode = .onDrag
+        // SwiftUI lays the chat out clear of the bars.
+        list.contentInsetAdjustmentBehavior = .never
+        list.accessibilityIdentifier = "agentChat.list"
+        list.delegate = self
+        list.beforeNewWidth = { [weak self] in
+            guard let self, !self.follows else { return }
+            self.placeBeforeNewWidth = self.place()
+        }
+        list.afterLayout = { [weak self] in self?.laidOut() }
+        view.addSubview(list)
+
+        let cells = UICollectionView.CellRegistration<UICollectionViewCell, String> { [weak self] cell, _, id in
+            guard let self, let row = self.rows[id] else { return }
+            cell.backgroundConfiguration = .clear()
+            cell.contentConfiguration = UIHostingConfiguration {
+                // A cell is used again for another row: its state must not be.
+                AgentChatRowView(row: row, agent: self.agent, chat: self.chat, show: self.showPicture).id(id)
+            }
+            .margins(.all, 0)
+            // Else no row is lower than 44 points, a time or a notice included.
+            .minSize(width: 0, height: 0)
+        }
+        source = UICollectionViewDiffableDataSource<Int, String>(collectionView: list) { list, indexPath, id in
+            list.dequeueConfiguredReusableCell(using: cells, for: indexPath, item: id)
+        }
+        draw(changed: [])
+    }
+
+    // MARK: - Rows
+
+    func take(_ next: AgentChatList) {
+        showPicture = next.show
+        let renamed = agent != next.agent
+        agent = next.agent
+        // An id met twice is drawn once: a snapshot traps on the second.
+        var seen = Set<String>()
+        let unique = next.rows.filter { seen.insert($0.id).inserted }
+        let changed = unique.filter { row in rows[row.id].map { renamed || $0 != row } ?? false }.map(\.id)
+        let held = heldRow
+        heldRow = nil
+        guard !changed.isEmpty || unique.map(\.id) != ids else { return }
+        rows = Dictionary(unique.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        ids = unique.map(\.id)
+        guard isViewLoaded else { return }
+        if held != nil { follows = false }
+        let place: Place? = follows ? nil : self.place(at: held)
+        let isLaidOut = list.bounds.height > 0
+        adjusting {
+            draw(changed: changed)
+            if isLaidOut { list.layoutIfNeeded() }
+        }
+        guard isLaidOut else { return }
+        if follows { goToEnd() } else if let place { restore(place) }
+        if held != nil, distanceToEnd <= 1 { follows = true }
+        report()
+    }
+
+    private func draw(changed: [String]) {
+        var snapshot = NSDiffableDataSourceSnapshot<Int, String>()
+        snapshot.appendSections([0])
+        snapshot.appendItems(ids, toSection: 0)
+        snapshot.reconfigureItems(changed)
+        source.apply(snapshot, animatingDifferences: false)
+    }
+
+    // MARK: - Where the reader is
+
+    private var isMoving: Bool { list.isTracking || list.isDragging || list.isDecelerating }
+    private var endOffset: CGFloat { max(0, list.contentSize.height - list.bounds.height) }
+    private var distanceToEnd: CGFloat { endOffset - list.contentOffset.y }
+
+    /// The rows on screen, top first, and how far below the top edge each was.
+    private struct Place { var rows: [(id: String, y: CGFloat)] }
+
+    private func place(at row: String? = nil) -> Place {
+        let top = list.contentOffset.y
+        let onScreen = list.visibleCells
+            .compactMap { cell -> (id: String, y: CGFloat)? in
+                guard let path = list.indexPath(for: cell), let id = source.itemIdentifier(for: path) else { return nil }
+                return (id: id, y: cell.frame.minY - top)
+            }
+            .sorted { $0.y < $1.y }
+        guard let row, let held = onScreen.first(where: { $0.id == row }) else { return Place(rows: onScreen) }
+        return Place(rows: [held] + onScreen)
+    }
+
+    /// Puts the first of the place's rows that is still there back where it was, again as the rows
+    /// around it take their real heights.
+    private func restore(_ place: Place) {
+        adjusting {
+            for _ in 0 ..< 4 {
+                guard let row = place.rows.first(where: { $0.id != AgentChatRow.older.id && rows[$0.id] != nil }),
+                      let path = source.indexPath(for: row.id), let frame = list.layoutAttributesForItem(at: path)?.frame else { return }
+                let target = min(max(0, frame.minY - row.y), endOffset)
+                guard abs(target - list.contentOffset.y) > 0.5 else { return }
+                // The property, not setContentOffset: a finger or a fling keeps its hold.
+                list.contentOffset.y = target
+                list.layoutIfNeeded()
+            }
+        }
+    }
+
+    /// To the end, and still there once the rows that came into view have their real heights.
+    private func goToEnd() {
+        adjusting {
+            for _ in 0 ..< 8 {
+                list.setContentOffset(CGPoint(x: 0, y: endOffset), animated: false)
+                list.layoutIfNeeded()
+                if abs(distanceToEnd) <= 0.5 { return }
+            }
+        }
+    }
+
+    private func adjusting(_ move: () -> Void) {
+        let outer = isAdjusting
+        isAdjusting = true
+        move()
+        isAdjusting = outer
+        lastOffset = list.contentOffset.y
+        settled = (list.contentSize.height, list.bounds.height)
+    }
+
+    /// After every layout pass: the keyboard, a picture that got its size, another width.
+    private func laidOut() {
+        guard !isAdjusting, !ids.isEmpty, list.bounds.height > 0 else { return }
+        if follows {
+            if !isMoving, abs(distanceToEnd) > 0.5 { goToEnd() }
+        } else if let place = placeBeforeNewWidth {
+            restore(place)
+        }
+        placeBeforeNewWidth = nil
+        settled = (list.contentSize.height, list.bounds.height)
+        report()
+    }
+
+    private func report() {
+        let atEnd = distanceToEnd <= Self.endSlack
+        if atEnd != saidAtEnd {
+            saidAtEnd = atEnd
+            // Not inside a layout pass, which can be SwiftUI's own update.
+            Task { [chat] in chat.endReached(atEnd) }
+        }
+        if list.contentOffset.y < Self.topReach { chat.nearsTop(byReader: !follows) }
+    }
+
+    // MARK: - What the chat asks for
+
+    func scrollToEnd() {
+        follows = true
+        guard isViewLoaded, !ids.isEmpty, list.bounds.height > 0 else { return }
+        goToEnd()
+        report()
+    }
+
+    /// The row was tapped and is about to change its height.
+    func hold(_ row: String) { heldRow = row }
+
+    // MARK: - Scrolling
+
+    func scrollViewWillBeginDragging(_ scrollView: UIScrollView) { follows = false }
+
+    func scrollViewShouldScrollToTop(_ scrollView: UIScrollView) -> Bool {
+        follows = false
+        return true
+    }
+
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        guard !isAdjusting else { return }
+        let offset = scrollView.contentOffset.y
+        let sameSize = settled.content == scrollView.contentSize.height && settled.bounds == scrollView.bounds.height
+        // Up without a drag: VoiceOver, a trackpad, the keyboard.
+        if follows, sameSize, offset < lastOffset - 1, distanceToEnd > Self.endSlack { follows = false }
+        lastOffset = offset
+        if sameSize { report() }
+    }
+
+    func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
+        if !decelerate { cameToRest() }
+    }
+
+    func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) { cameToRest() }
+    func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) { cameToRest() }
+
+    /// At rest at the end, the list follows again, however it got there.
+    private func cameToRest() {
+        if distanceToEnd <= Self.followSlack { follows = true }
+        list.setNeedsLayout()
+    }
+}

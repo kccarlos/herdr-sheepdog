@@ -44,7 +44,7 @@ public struct DemoWorld: Sendable {
     public private(set) var cards: [ScreenCard] = []
     private var cardCount = 0
 
-    private let start: Date
+    let start: Date
     private var now: Date
     private var lastSeq: UInt64 = 0
     private var steps: [(at: TimeInterval, step: Step)]

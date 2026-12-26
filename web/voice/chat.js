@@ -1,0 +1,339 @@
+// The Chat tab of an agent in the /voice app: its conversation, read from the
+// agent's own session record (GET /api/agents/{pane_id}/chat). Read only: words
+// go out through the field, as on the other tabs. What an agent wrote becomes
+// HTML only through esc and renderMarkdown.
+
+import { esc, renderMarkdown } from '../static/markdown.js';
+import { diffHTML } from './files.js';
+import { clock, dayOf, nameOf } from './model.js';
+import { icon, put } from './screens.js';
+
+const $ = (id) => document.getElementById(id);
+const READ_MS = 15000;
+const FAST_MS = 1500, SLOW_MS = 4000, LONGEST_MS = 30000; // between two reads; the last after errors
+const SENT_MS = 60000; // so long sent words wait for the record to have them
+const RUNNING = 150; // a running step further up is not waited for
+const PAUSE_MS = 30 * 60000; // after so long a silence the time is shown
+const LONG = 1000, LINES = 14, PEEK = 400, PEEK_LINES = 6; // of the user's words
+const CUT = 40; // a longer title may not fit its row
+const NEAR = 60, TOP = 200; // px: still at the end; earlier messages are read
+const SAID = 300; // so much of a new message a screen reader is told
+
+const WHAT = { run: 'Run', read: 'Read', edit: 'Edit', search: 'Search', web: 'Web', agent: 'Agent', ask: 'Question' };
+const LONGER = '<p class="mu sm">It is longer. Its terminal has all of it.</p>';
+const TERMINAL = '<button class="pill2 quiet" data-tab="term">Open its terminal</button>';
+
+const flat = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
+const text = (s) => String(s ?? '').replace(/\r\n?/g, '\n').trim();
+const running = (it) => it.kind === 'tool' && it.tool?.state === 'running';
+
+/** Whether the tab is there. Not known yet: it is, and says itself what is wrong. */
+export const chatOffered = (features) => !Array.isArray(features) || features.includes('chat');
+
+/** The line to ask news from: a step that still ran may have ended since. */
+export function fromLine(items) {
+  return (items.slice(-RUNNING).find(running) || items.at(-1))?.line;
+}
+
+/** The conversation after an answer. asked: what was asked for, { from } or { before }. */
+export function fold(chat, got, { from, before } = {}) {
+  const items = got.items || [], more = Boolean(got.more);
+  if (got.reset || (from === undefined && before === undefined)) return { rev: got.rev, items, more };
+  // The rev stays: what is new since then was not in this answer.
+  if (before !== undefined) return { ...chat, items: [...items.filter((it) => it.line < before), ...chat.items], more };
+  if (got.unchanged) return { ...chat, rev: got.rev };
+  return { ...chat, rev: got.rev, items: [...chat.items.filter((it) => it.line < from), ...items] };
+}
+
+/** The sent words that the record does not have yet. The same words said twice need two messages. */
+export function stillSent(sent, items, now = Date.now()) {
+  const taken = new Map(); // by words: the line that had them
+  return sent.map((s) => {
+    const words = flat(s.text), after = Math.max(s.after, taken.get(words) ?? -1);
+    const it = items.find((it) => {
+      if (it.kind !== 'user' || it.line <= after) return false;
+      const has = flat(it.text);
+      const start = it.cut && has.replace(/…$/, '').trim();
+      return has.includes(words) || Boolean(start && words.startsWith(start));
+    });
+    if (it) taken.set(words, it.line);
+    return !it && now - s.at < SENT_MS && (after > s.after ? { ...s, after } : s);
+  }).filter(Boolean);
+}
+
+/** The words without the lines that are only the path of a picture shown under them. */
+export function withoutPictures(words, names) {
+  if (!names.length) return words;
+  let code = false;
+  return words.split('\n').filter((line) => {
+    const l = line.trim();
+    if (l.startsWith('```')) code = !code;
+    if (code || l.length > LONG) return true;
+    let path = /^!\[[^\]]*\]\((.+)\)$/.exec(l)?.[1];
+    path = path ? path.replace(/\s"[^"]*"$/, '').replace(/^<|>$/g, '') : /^(`?)([^\s`]+)\1$/.exec(l)?.[2];
+    if (!path || path.includes('](') || /^(?!file:)\w+:\/\//i.test(path)) return true;
+    const name = path.split(/[\\/]/).at(-1);
+    return !names.some((n) => n === name || encodeURIComponent(n) === name || encodeURI(n) === name);
+  }).join('\n').trim();
+}
+
+/** One item as HTML. src: the address of its pictures up to the ref; lost: by ref, why one is not shown. */
+export function itemHTML(it, { src = '', lost = new Map() } = {}) {
+  const images = it.images || [];
+  const pictures = images.map(({ ref, name }) => (lost.has(ref) ? '<p class="mu sm">' + esc(lost.get(ref)) + '</p>'
+    : '<button class="picture" data-chat="picture" data-ref="' + esc(ref) + '" aria-label="Open ' + esc(name || 'the picture') + '"><img loading="lazy" alt="' + esc(name || 'Picture') + '" src="' + esc(src + encodeURIComponent(ref)) + '"></button>')).join('');
+  const words = withoutPictures(text(it.text), images.filter((i) => !lost.has(i.ref) && i.name).map((i) => i.name));
+  if (it.kind === 'user') return (words && userHTML(words, it.cut)) + pictures;
+  if (it.kind === 'assistant') return (words && '<div class="card-body words">' + renderMarkdown(words) + '</div>') + (it.cut ? LONGER : '') + pictures;
+  if (it.kind === 'thinking') return step('Thinking', '', '', '<p class="plain mu">' + esc(words) + '</p>' + (it.cut ? LONGER : ''));
+  if (it.kind === 'tool') return toolHTML(it.tool || {}) + pictures;
+  return '<p class="day">' + esc(words) + '</p>' + pictures;
+}
+
+function userHTML(words, cut) {
+  const lines = words.split('\n');
+  const say = (inside) => '<div class="me"><span class="sr">You: </span>' + inside + (cut ? LONGER : '') + '</div>';
+  if (words.length <= LONG && lines.length <= LINES) return say('<p class="plain">' + esc(words) + '</p>');
+  const start = lines.slice(0, PEEK_LINES).join('\n').slice(0, PEEK).replace(/[\ud800-\udbff]$/, '');
+  return say('<details class="long" data-d="o"><summary data-f="o"><span class="peek plain">' + esc(start) + '…</span><span class="more peek">Show more</span><span class="more less">Show less</span></summary><p class="plain">' + esc(words) + '</p></details>');
+}
+
+/** A row that opens, or a plain one when there is nothing inside. */
+function step(what, title, state, inside) {
+  const head = '<span class="grow cut"><b>' + esc(what) + '</b>' + (title && ' <span class="mono">' + esc(title) + '</span>') + '</span>' + state;
+  return inside ? '<details class="step" data-d="o"><summary data-f="o">' + head + icon('chev') + '</summary>' + inside + '</details>' : '<p class="step">' + head + '</p>';
+}
+
+function toolHTML(tool) {
+  const input = text(tool.input), output = text(tool.output), title = flat(tool.title), whole = input || title;
+  const state = tool.state === 'running' ? '<span class="sm now">Running</span>' : tool.state === 'failed' ? '<span class="sm bad">Failed</span>' : '';
+  return step(WHAT[tool.what] || tool.name || 'Tool', title, state,
+    (input && tool.what === 'edit' ? '<pre class="diff">' + diffHTML(input, true) + '</pre>' : whole !== title || title.length > CUT ? '<pre>' + esc(whole) + '</pre>' : '')
+    + (output && '<pre><span class="sr">Output: </span>' + esc(output) + '</pre>'));
+}
+
+/** What is on the page, from top to bottom: rows of { key, cls, of, html }, or
+ * { key, head, rows } for steps in a row that fold. of: what the HTML is made
+ * from, null when that alone does not say it. was: the rows before. */
+export function chatRows({ items, more, sent = [], working, trouble }, { was = [], now = Date.now(), ...how } = {}) {
+  const rows = [], runs = new Map();
+  for (const r of was) for (const inside of r.rows || []) runs.set(inside.key, r.key);
+  const fixed = (key, cls, html) => rows.push({ key, cls, of: html, html: () => html });
+  const row = (it) => ({ key: 'i' + it.id, cls: it.kind, of: it.images?.some((i) => how.lost?.has(i.ref)) ? null : it, html: () => itemHTML(it, how) });
+  const shows = items.filter((it) => (it.kind === 'tool' ? it.tool : text(it.text) || it.images?.length)); // a thought can be kept secret
+  if (more) fixed('more', 'mid', '<button class="pill2 quiet" data-chat="older">Show earlier</button>');
+  let last = 0; // when the item before was
+  for (let i = 0; i < shows.length; i++) {
+    const it = shows[i], at = Date.parse(it.at);
+    if (at > 0) {
+      if (!last || at - last > PAUSE_MS || dayOf(at, now) !== dayOf(last, now)) fixed('t' + it.id, 'mid', '<p class="day">' + esc(dayOf(at, now) + ', ' + clock(at)) + '</p>');
+      last = at;
+    }
+    if (it.kind !== 'tool' && it.kind !== 'thinking') { rows.push(row(it)); continue; }
+    const run = [it];
+    while (/^(tool|thinking)$/.test(shows[i + 1]?.kind)) run.push(shows[++i]);
+    last = Date.parse(run.findLast((x) => x.at)?.at) || last;
+    const over = run.filter((x) => !running(x)), steps = over.filter((x) => x.kind === 'tool');
+    if (steps.length > 1) {
+      const inside = over.map(row), failed = steps.filter((x) => x.tool.state === 'failed').length;
+      const known = inside.map((r) => runs.get(r.key)).find(Boolean); // earlier steps can come in above
+      rows.push({ key: known || 'r' + over[0].id, cls: 'run', rows: inside,
+        head: '<span class="grow cut"><b>' + steps.length + ' steps</b> <span class="mono">' + esc(flat(steps.at(-1).tool.title)) + '</span></span>' + (failed ? '<span class="sm bad">' + failed + ' failed</span>' : '') + icon('chev') });
+    } else rows.push(...over.map(row));
+    rows.push(...run.filter(running).map(row));
+  }
+  for (const s of sent) fixed('s' + s.id, 'user sent', userHTML(text(s.text)) + '<p class="mu sm">' + (s.went ? 'Sent' : 'Sending') + '</p>');
+  if (trouble) fixed('trouble', shows.length || sent.length ? 'mid' : 'hero mu', '<p class="sm mu">' + esc(trouble) + '</p>' + (shows.length ? '' : TERMINAL));
+  else if (!shows.length && !sent.length && !working) fixed('none', 'hero mu', '<p>Nothing was said in this conversation yet.</p>' + TERMINAL);
+  if (working) fixed('work', '', '<p class="ev">' + icon('work', 'spin') + 'Working…</p>');
+  return rows;
+}
+
+const NONE = { rev: '', items: [], more: false };
+
+export function createChat({ state, authedFetch, tell, changed }) {
+  const box = $('agent-chat-rows');
+  let pane = '', name = '';
+  let chat = NONE, sent = [], no = 0;
+  let known = false; // it was read once
+  let trouble = '', fails = 0;
+  let on = false, working = false; // in sight; the agent works
+  let reading = null, readAt = 0; // the read under way; when the last one ended
+  let older = false; // earlier messages are wanted
+  let lost = new Map(), again = new Set(); // by ref: why a picture is not shown; those asked for twice
+  let rows = [], from = []; // what is drawn, and what from
+  let drawn = new Map(); // by key: { el, of } and for steps in a row { head, inside }
+  let end = true, top = 0, tall = 0; // it shows its end, and stays there; else how far down
+
+  const base = () => '/api/agents/' + encodeURIComponent(pane) + '/chat';
+  const src = () => base() + '/image?ref=';
+
+  function open(to) {
+    if (to === pane) return;
+    pane = to;
+    chat = NONE;
+    [sent, rows, from, lost, again, drawn] = [[], [], [], new Map(), new Set(), new Map()];
+    [known, trouble, fails, reading, readAt, older, end, top] = [false, '', 0, null, 0, false, true, 0];
+    box.innerHTML = '';
+  }
+
+  async function read() {
+    const mine = reading = {}, { items } = chat;
+    const asked = !items.length ? {} : older && chat.more ? { before: items[0].line } : { from: fromLine(items) };
+    if (asked.before !== undefined) older = false;
+    let got = null, why = (state.host || 'Your computer') + ' did not answer. Trying again.';
+    try {
+      const r = await authedFetch(base() + (items.length ? '?' + new URLSearchParams({ rev: chat.rev, ...asked }) : ''), { cache: 'no-store' }, READ_MS);
+      const body = await r.json().catch(() => null);
+      if (r.ok && body) got = body;
+      else why = body?.error || 'The conversation could not be read (' + r.status + '). Trying again.';
+    } catch (_) { /* why says it */ }
+    if (mine !== reading) return;
+    reading = null;
+    readAt = Date.now();
+    if (!got) {
+      fails++;
+      trouble = why;
+      return changed();
+    }
+    const first = !known || fails; // or what went wrong still shows
+    if (fails) { lost.clear(); again.clear(); } // they may not have come for the same reason
+    [fails, trouble] = [0, ''];
+    const had = new Set(items.map((it) => it.id));
+    chat = fold(chat, got, asked);
+    if (got.reset) { // the lines are others now
+      sent = sent.map((s) => ({ ...s, after: -1 }));
+      end = true;
+    }
+    sent = stillSent(sent, chat.items);
+    if (known && asked.before === undefined && !got.reset) say(chat.items.filter((it) => it.kind === 'assistant' && !had.has(it.id)));
+    if (asked.before !== undefined && !got.reset) tell('Earlier messages shown.');
+    known = true;
+    if (first || !got.unchanged) changed();
+  }
+
+  const say = (fresh) => { const words = flat(fresh.at(-1)?.text); if (words) tell(name + ': ' + words.slice(0, SAID)); };
+
+  /** Reads it again when it is time; seen: the tab is in front of the user. */
+  function tick(seen) {
+    if (!seen || !pane) return;
+    const now = Date.now();
+    if (sent.some((s) => now - s.at >= SENT_MS)) { sent = stillSent(sent, chat.items, now); changed(); }
+    const rest = fails ? Math.min(SLOW_MS * 2 ** (fails - 1), LONGEST_MS) : older && chat.more ? 0 : working || sent.length ? FAST_MS : SLOW_MS;
+    if (!reading && now - readAt >= rest) read();
+  }
+
+  /** a: the agent while its chat is the tab that shows, else nothing. */
+  function paint(a) {
+    const back = !on;
+    on = Boolean(a);
+    if (!on) return;
+    name = nameOf(a);
+    working = a.state === 'working';
+    const now = [chat, sent, trouble, working, lost.size, known];
+    if (now.some((x, i) => x !== from[i]) || !from.length) {
+      const below = box.scrollHeight - box.scrollTop, first = from[0]?.items[0]?.id;
+      const above = !end && first !== undefined && chat.items.findIndex((it) => it.id === first) > 0;
+      from = now;
+      rows = known || trouble || sent.length ? chatRows({ ...chat, sent, working, trouble }, { was: rows, src: src(), lost })
+        : [{ key: 'wait', cls: 'hero mu', of: '', html: () => '<p>Reading the conversation</p>' }];
+      const live = new Map(), held = document.activeElement, had = box.contains(held);
+      sync(box, rows, live);
+      drawn = live;
+      if (had && !box.contains(document.activeElement)) (held.isConnected ? held : box).focus({ preventScroll: true });
+      if (above) box.scrollTop = box.scrollHeight - below; // what is being read stays where it is
+    }
+    if (end) toEnd();
+    else if (back) box.scrollTop = top; // Safari forgets it when it hides it
+    $('agent-chat-end').hidden = end;
+  }
+
+  /** Makes the children of parent these rows. What did not change is not touched
+   * or moved: a selection, an open step and a loaded picture stay. */
+  function sync(parent, list, live) {
+    const keep = new Set(list.map((r) => drawn.get(r.key)?.el));
+    let next = parent.firstElementChild;
+    for (const r of list) {
+      while (next && !keep.has(next)) { const gone = next; next = next.nextElementSibling; gone.remove(); }
+      const it = drawn.get(r.key) || make(r);
+      live.set(r.key, it);
+      if (it.el !== next) {
+        if (parent !== box && it.el.querySelector('details[open]')) parent.parentElement.open = true; // it was open outside
+        parent.insertBefore(it.el, next);
+      }
+      if (r.rows) {
+        put(it.head, () => r.head);
+        sync(it.inside, r.rows, live);
+      } else if (r.of === null || it.of !== r.of) {
+        it.of = r.of;
+        put(it.el, r.html);
+      }
+      next = it.el.nextElementSibling;
+    }
+    while (next) { const gone = next; next = next.nextElementSibling; gone.remove(); }
+  }
+
+  function make(r) {
+    const el = document.createElement(r.rows ? 'details' : 'div');
+    el.className = 'it ' + r.cls;
+    if (!r.rows) return { el };
+    const head = document.createElement('summary'), inside = document.createElement('div');
+    el.append(head, inside);
+    return { el, head, inside };
+  }
+
+  const toEnd = () => { box.scrollTop = box.scrollHeight; };
+
+  /** A picture did not come: why, as the computer says it. */
+  async function gone(img) {
+    const { ref } = img.closest('button').dataset, of = pane, { alt } = img;
+    const r = await authedFetch(img.src, { cache: 'no-store' }, READ_MS).catch(() => null);
+    if (of !== pane) return;
+    if (r?.ok && !again.has(ref)) { // the sign-in had run out, for one
+      again.add(ref);
+      r.body?.cancel();
+      img.src = src() + encodeURIComponent(ref);
+      return;
+    }
+    const body = r && !r.ok ? await r.json().catch(() => ({})) : {};
+    if (of !== pane) return;
+    lost.set(ref, body.reason === 'gone' ? alt + ' is no longer there.' : body.error ? alt + ': ' + body.error : alt + ' could not be shown.');
+    changed();
+  }
+
+  function press(b) {
+    if (b.dataset.chat === 'end') { end = true; box.focus({ preventScroll: true }); changed(); }
+    else if (b.dataset.chat === 'older') { older = true; end = false; }
+    else {
+      const img = b.querySelector('img');
+      $('chat-picture-title').textContent = img.alt;
+      $('chat-picture-img').alt = img.alt;
+      $('chat-picture-img').src = img.src;
+      $('chat-picture').showModal();
+    }
+  }
+
+  /** Shows words at once that go to the agent. The call it returns says whether they went. */
+  function send(words) {
+    const s = { id: ++no, text: words, at: Date.now(), after: chat.items.at(-1)?.line ?? -1 };
+    sent = [...sent, s];
+    end = true;
+    changed();
+    return (went) => { sent = sent.flatMap((x) => (x.id !== s.id ? x : went ? { ...x, went } : [])); changed(); };
+  }
+
+  box.addEventListener('error', (e) => { if (e.target.tagName === 'IMG') gone(e.target); }, true);
+  box.addEventListener('load', () => { if (end) toEnd(); }, true);
+  box.addEventListener('scroll', () => {
+    if (!on || box.clientHeight !== tall) return; // a card or the keyboard made it shorter: not the reader
+    top = box.scrollTop;
+    const was = end;
+    end = box.scrollHeight - top - box.clientHeight < NEAR;
+    if (end !== was) $('agent-chat-end').hidden = end;
+    if (!end && top < TOP) older = true;
+  });
+  if (window.ResizeObserver) new ResizeObserver(() => { tall = box.clientHeight; if (on && end) toEnd(); }).observe(box);
+  $('chat-picture').addEventListener('close', () => $('chat-picture-img').removeAttribute('src'));
+
+  return { open, paint, tick, press, send };
+}

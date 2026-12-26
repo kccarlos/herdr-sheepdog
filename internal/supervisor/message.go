@@ -47,17 +47,26 @@ func noMessage(reason string) error {
 	return &ReasonError{Reason: reason, Err: errors.New(why)}
 }
 
+// recordOf is the session whose record the user's screens read.
+func (s *Supervisor) recordOf(ctx context.Context, paneID string) (workerlog.Session, error) {
+	row, ok := s.store.Get(paneID)
+	if !ok {
+		return workerlog.Session{}, noMessage(reasonNoAgent)
+	}
+	if hc.IsRemote(paneID) {
+		return workerlog.Session{}, noMessage(reasonRemote)
+	}
+	return workerSessionWithRoots(row, s.paneRoots(ctx, row)), nil
+}
+
 // LastMessage reads the end of the agent's own record now; its secrets are
 // masked.
 func (s *Supervisor) LastMessage(ctx context.Context, paneID string) (LastMessage, error) {
-	row, ok := s.store.Get(paneID)
-	if !ok {
-		return LastMessage{}, noMessage(reasonNoAgent)
+	sess, err := s.recordOf(ctx, paneID)
+	if err != nil {
+		return LastMessage{}, err
 	}
-	if hc.IsRemote(paneID) {
-		return LastMessage{}, noMessage(reasonRemote)
-	}
-	m, err := s.cfg.WorkerLog.LastMessage(workerSessionWithRoots(row, s.paneRoots(ctx, row)))
+	m, err := s.cfg.WorkerLog.LastMessage(sess)
 	s.syncDiscoveredSession(paneID)
 	if err != nil {
 		return LastMessage{}, noMessage(workerlog.Reason(err))

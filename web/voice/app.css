@@ -22,7 +22,7 @@ svg.i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-widt
 .mu, .muted { color: var(--muted); }
 .sm, .small { font-size: .875rem; }
 .grow { flex: 1; min-width: 0; }
-.cut, .term, .q .t, .q pre, .files span, #agent-latest p { unicode-bidi: plaintext; } /* right-to-left words turn nothing around them */
+.cut, .term, .q .t, .q pre, .files span, #agent-latest p, #agent-chat :is(p, pre, .plain, .cut) { unicode-bidi: plaintext; } /* right-to-left words turn nothing around them */
 .cut { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .warn { color: var(--blocked-text); }
 .bad { color: var(--danger); }
@@ -56,7 +56,7 @@ svg.i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-widt
 .st:not(:empty)::before { background: currentColor; }
 .st.needs_you { color: var(--blocked-text); } .st.working { color: var(--working); } .st.done { color: var(--done); }
 .tabs { display: flex; flex: none; padding: 0 8px; overflow-x: auto; border-bottom: 1px solid var(--line); }
-.tabs button { flex: none; min-height: 46px; padding: 0 clamp(8px, 3cqw, 14px); font-size: min(1rem, 8vw); font-weight: 500; color: var(--muted); border-bottom: 2.5px solid transparent; }
+.tabs button { flex: none; min-height: 46px; padding: 0 clamp(6px, 2.4cqw, 14px); font-size: min(1rem, 8vw); font-weight: 500; color: var(--muted); border-bottom: 2.5px solid transparent; }
 .tabs button:focus-visible { outline-offset: -5px; box-shadow: inset 0 0 0 2px var(--fg); } /* the row cuts what is outside */
 .tabs [aria-pressed=true] { color: var(--fg); border-color: var(--fg); }
 .card-body.words { padding: 0; font-size: 1.0625rem; line-height: 1.5; }
@@ -81,6 +81,37 @@ svg.i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-widt
 .lines code > span::before { content: counter(line); position: absolute; left: 0; width: calc(5ch + 4px); text-align: right; color: var(--muted); }
 .shot { display: block; max-width: 100%; margin: 12px auto 0; border-radius: 8px; }
 .add { color: var(--done); } .del { color: var(--danger); }
+/* The chat of an agent. The rows are its children, so that one can change alone. */
+#agent-chat { position: relative; flex: 1; display: flex; flex-direction: column; min-height: 0; }
+#agent-chat-rows { display: flex; flex-direction: column; gap: 12px; padding: 14px max(16px, (100% - 46rem) / 2) 20px; }
+#agent-chat-rows:focus-visible { outline-offset: -3px; }
+#agent-chat-rows > * { flex: none; }
+#agent-chat-rows > :first-child { margin-top: auto; } /* a short one stands at the field */
+#agent-chat-end { position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%); }
+.it { min-width: 0; max-width: 100%; }
+.it.user { align-self: flex-end; max-width: 84%; text-align: right; }
+.it .me { max-width: none; text-align: left; }
+.it.sent .me { opacity: .7; }
+.it.mid { align-self: center; }
+.it.hero { margin-block: auto; }
+.it .day { text-align: center; }
+.plain { display: block; white-space: pre-wrap; }
+.long[open] .peek, .long:not([open]) .less { display: none; }
+.step, .run > summary { display: flex; align-items: center; gap: 8px; min-height: 40px; font-size: .9375rem; color: var(--muted); }
+details.step { display: block; }
+.step > summary { display: flex; align-items: center; gap: 8px; min-height: 40px; }
+:is(.step, .run) b { font-weight: 500; color: var(--fg); }
+:is(.step, .run) svg.i { width: 18px; height: 18px; }
+.step .now { color: var(--working); }
+.mono { font: .875em var(--font-mono); }
+.run > div { margin-left: 6px; padding-left: 12px; border-left: 2px solid var(--line); }
+.step pre { max-height: 22rem; margin: 0 0 8px; padding: 8px 12px; overflow: auto; border: 0; border-radius: 10px; background: var(--code); color: var(--fg); font: .8125rem/1.45 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 4; }
+.step .diff { padding-inline: 0; }
+.picture { display: block; max-width: 100%; margin-top: 8px; }
+.user .picture { margin-left: auto; }
+.picture img { display: block; max-width: 100%; max-height: 260px; min-height: 44px; min-width: 44px; border: 1px solid var(--line); border-radius: 12px; }
+#chat-picture { width: fit-content; max-width: calc(100vw - 32px); }
+#chat-picture-img { display: block; max-width: 100%; max-height: calc(100dvh - 130px); margin: 0 auto; }
 /* Programs draw for a dark terminal, so it is dark in both looks. */
 .term { --t0: var(--slate); --t1: color-mix(in srgb, var(--danger) 60%, var(--cream)); --t2: color-mix(in srgb, var(--done) 55%, var(--cream)); --t3: var(--orange); --t4: color-mix(in srgb, var(--working) 55%, var(--cream)); --t5: color-mix(in srgb, var(--thinking) 50%, var(--cream)); --t6: color-mix(in srgb, var(--working) 35%, var(--cream)); --t7: var(--cream);
   flex: 1; min-height: 0; margin: 0; padding: 12px 14px; overflow: auto; overscroll-behavior: contain; background: var(--ink); color: var(--cream); font: .8125rem/1.45 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -343,16 +374,16 @@ form.ask { display: grid; gap: 12px; padding: 16px; }
   .app:is([data-v=agent], [data-v=factory]) :is(.agent, .factory, .dock) { grid-column: 3; border-left: 1px solid var(--line); }
   /* A terminal, files and changes need the width: the conversation is the narrow one (--talk). */
   .app[data-v=agent] { grid-template-columns: var(--list) minmax(0, 1fr) calc(var(--side) + (100cqw - var(--list) - var(--talk) - var(--side)) * var(--wide)); }
-  .app[data-v=agent]:has(#agent-latest[hidden]) { --wide: 1; }
+  .app[data-v=agent]:has(#agent-latest[hidden] ~ #agent-chat[hidden]) { --wide: 1; }
   /* Calm when a tab is pressed; an agent opened from the list has its place at once. */
   .app[data-v=agent]:has(.agent:hover, .agent:focus-within) { transition: --wide .2s ease; }
   .app[data-v=agent]:has(.agent:hover, .agent:focus-within) .chat { transition: visibility .2s; }
 }
 @media (min-width: 1310px) { .app { --talk: clamp(340px, 20vw, 380px); } }
-/* Beside the conversation a terminal would have less than 80 columns: it gives way, until Back or Latest. */
+/* Beside the conversation a terminal would have less than 80 columns: it gives way, until Back, Latest or Chat. */
 @media (min-width: 1100px) and (max-width: 1309.98px) {
-  .app[data-v=agent]:has(#agent-latest[hidden]) .chat { visibility: hidden; overflow: hidden; }
-  .app[data-v=agent]:has(#agent-latest[hidden]) :is(.agent, .dock) { border-left: 0; }
+  .app[data-v=agent]:has(#agent-latest[hidden] ~ #agent-chat[hidden]) .chat { visibility: hidden; overflow: hidden; }
+  .app[data-v=agent]:has(#agent-latest[hidden] ~ #agent-chat[hidden]) :is(.agent, .dock) { border-left: 0; }
 }
 .hints { display: none; }
 @media (min-width: 720px) and (min-height: 600px) and (hover: hover) and (pointer: fine) {

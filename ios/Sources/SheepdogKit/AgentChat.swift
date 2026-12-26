@@ -1,0 +1,412 @@
+import Foundation
+
+// An agent's conversation as a chat ("View as chat"), read from its own session record by the daemon:
+// `GET /api/agents/{pane_id}/chat` (dev/reference/ws-contract.md). Read only: what the person sends
+// goes through the routes the terminal's composer uses.
+
+/// What an agent's window shows. The terminal is the default.
+public enum AgentWindowMode: String, CaseIterable, Hashable, Identifiable, Sendable {
+    case terminal, chat
+
+    public var id: String { rawValue }
+    public var title: String { self == .terminal ? "Terminal" : "Chat" }
+}
+
+public enum AgentChat {
+    /// The daemon feature behind it.
+    public static let feature = "chat"
+}
+
+/// One entry of the conversation. A `kind`, `what` or `state` this app does not know reads as a
+/// notice, another tool, done.
+public struct AgentChatItem: Codable, Equatable, Identifiable, Sendable {
+    public enum Kind: String, Codable, Sendable {
+        case user, assistant, thinking, tool, notice
+
+        public init(from decoder: Decoder) throws {
+            self = Kind(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .notice
+        }
+    }
+
+    public struct Picture: Codable, Equatable, Hashable, Identifiable, Sendable {
+        public var ref: String
+        public var name: String
+        public var id: String { ref }
+
+        enum CodingKeys: String, CodingKey { case ref, name }
+
+        public init(ref: String, name: String) {
+            self.ref = ref
+            self.name = name
+        }
+
+        public init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            ref = try c.decode(String.self, forKey: .ref)
+            name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
+        }
+    }
+
+    public struct Tool: Codable, Equatable, Sendable {
+        public enum What: String, Codable, Sendable {
+            case run, read, edit, search, web, agent, ask, other
+
+            public init(from decoder: Decoder) throws {
+                self = What(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .other
+            }
+        }
+
+        public enum State: String, Codable, Sendable {
+            case running, done, failed
+
+            public init(from decoder: Decoder) throws {
+                self = State(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .done
+            }
+        }
+
+        /// The agent's own name for it.
+        public var name: String
+        public var what: What
+        /// One line: the command, the file, the query.
+        public var title: String
+        public var input: String?
+        public var output: String?
+        public var state: State
+
+        enum CodingKeys: String, CodingKey { case name, what, title, input, output, state }
+
+        public init(name: String, what: What, title: String, input: String? = nil, output: String? = nil, state: State = .done) {
+            self.name = name
+            self.what = what
+            self.title = title
+            self.input = input
+            self.output = output
+            self.state = state
+        }
+
+        public init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
+            what = try c.decodeIfPresent(What.self, forKey: .what) ?? .other
+            title = try c.decodeIfPresent(String.self, forKey: .title) ?? ""
+            input = try c.decodeIfPresent(String.self, forKey: .input)
+            output = try c.decodeIfPresent(String.self, forKey: .output)
+            state = try c.decodeIfPresent(State.self, forKey: .state) ?? .done
+        }
+    }
+
+    public var id: String
+    /// Its place in the record; several items can share one.
+    public var line: Int64
+    public var kind: Kind
+    public var at: Date?
+    /// Markdown from the assistant, plain text from anyone else.
+    public var text: String?
+    /// `text` is not all of it.
+    public var cut: Bool
+    public var images: [Picture]
+    public var tool: Tool?
+
+    enum CodingKeys: String, CodingKey { case id, line, kind, at, text, cut, images, tool }
+
+    public init(id: String, line: Int64, kind: Kind, at: Date? = nil, text: String? = nil, cut: Bool = false, images: [Picture] = [], tool: Tool? = nil) {
+        self.id = id
+        self.line = line
+        self.kind = kind
+        self.at = at
+        self.text = text
+        self.cut = cut
+        self.images = images
+        self.tool = tool
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        line = try c.decode(Int64.self, forKey: .line)
+        kind = try c.decode(Kind.self, forKey: .kind)
+        // A time that cannot be read costs the time, not the message.
+        let time = try? c.decodeIfPresent(String.self, forKey: .at)
+        at = time.flatMap { RFC3339Date.date(from: $0) }
+        text = try c.decodeIfPresent(String.self, forKey: .text)
+        cut = try c.decodeIfPresent(Bool.self, forKey: .cut) ?? false
+        images = try c.decodeIfPresent([Picture].self, forKey: .images) ?? []
+        tool = try c.decodeIfPresent(Tool.self, forKey: .tool)
+    }
+}
+
+/// The reply to `GET /api/agents/{pane_id}/chat`.
+public struct AgentChatPage: Codable, Equatable, Sendable {
+    /// Opaque: sent back with the next question.
+    public var rev: String
+    /// Oldest first.
+    public var items: [AgentChatItem]
+    /// There are items before the first one (the newest page, a reset, an older page).
+    public var more: Bool
+    public var unchanged: Bool
+    /// The conversation is another one now: drop every item held.
+    public var reset: Bool
+
+    enum CodingKeys: String, CodingKey { case rev, items, more, unchanged, reset }
+
+    /// An item this app cannot read is left out; it does not cost the page.
+    private struct Readable: Decodable {
+        let item: AgentChatItem?
+        init(from decoder: Decoder) throws { item = try? AgentChatItem(from: decoder) }
+    }
+
+    public init(rev: String, items: [AgentChatItem] = [], more: Bool = false, unchanged: Bool = false, reset: Bool = false) {
+        self.rev = rev
+        self.items = items
+        self.more = more
+        self.unchanged = unchanged
+        self.reset = reset
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        rev = try c.decodeIfPresent(String.self, forKey: .rev) ?? ""
+        let read = try c.decodeIfPresent([Readable].self, forKey: .items) ?? []
+        items = read.compactMap { $0.item }
+        more = try c.decodeIfPresent(Bool.self, forKey: .more) ?? false
+        unchanged = try c.decodeIfPresent(Bool.self, forKey: .unchanged) ?? false
+        reset = try c.decodeIfPresent(Bool.self, forKey: .reset) ?? false
+    }
+}
+
+/// The daemon answered, and there is no chat (or no picture) to give.
+public enum AgentChatProblem: Error, Equatable, Sendable {
+    /// Its Sheepdog has no such route.
+    case tooOld
+    /// The daemon's reason, and its sentence for the person.
+    case refused(reason: String, sentence: String)
+
+    public static let tooOldSentence = "This computer's Sheepdog is too old for the chat. Update it to use View as chat."
+
+    /// The line in a picture's place.
+    public static func pictureWords(_ error: Error, name: String) -> String {
+        let name = name.isEmpty ? "The picture" : name
+        guard case let .refused(reason, sentence)? = error as? AgentChatProblem else { return "\(name) could not be loaded." }
+        switch reason {
+        case "gone": return "\(name) is no longer there."
+        case "too_large": return "\(name) is too big to show here."
+        case "not_image": return "\(name) is not a picture this app can show."
+        default: return sentence.isEmpty ? "\(name) could not be shown." : sentence
+        }
+    }
+}
+
+// MARK: - The conversation held
+
+/// The items the app holds, and the words sent that are not among them yet: a value, so the update
+/// rule is tested without a daemon.
+public struct AgentChatLog: Equatable, Sendable {
+    public enum Ask: Equatable, Sendable {
+        /// The newest page.
+        case newest
+        /// Every item from this line on, unless nothing changed since `rev`.
+        case news(rev: String, from: Int64)
+        /// The page before this line.
+        case older(rev: String, before: Int64)
+    }
+
+    /// Words sent from here, shown until the record has them.
+    public struct Sent: Equatable, Identifiable, Sendable {
+        public let id: Int
+        public let text: String
+        let at: Date
+        /// The record's last line when they were sent: only an item after it can be these words.
+        var after: Int64
+        /// The daemon took them.
+        var delivered = false
+        /// The agent has worked since.
+        var worked: Bool
+        /// Its turn is over, and so many more answers may still bring them.
+        var grace: Int?
+    }
+
+    /// How far back a running tool is still followed.
+    static let watched = 150
+    /// A command such as /compact never comes back as a message.
+    static let patience: TimeInterval = 60
+    /// Beyond `most`, only the newest `kept` stay (`trim`).
+    static let most = 600, kept = 400
+
+    public private(set) var items: [AgentChatItem] = []
+    /// There is more before the first item.
+    public private(set) var hasOlder = false
+    /// A page has arrived; it can be empty.
+    public private(set) var isLoaded = false
+    public private(set) var sent: [Sent] = []
+    private var rev = ""
+    /// The user items that already stood for sent words.
+    private var claimed: Set<String> = []
+    private var sentCount = 0
+
+    public init() {}
+
+    // MARK: Asking
+
+    public var nextAsk: Ask {
+        guard !rev.isEmpty, let last = items.last else { return .newest }
+        let running = items.suffix(Self.watched).first { $0.kind == .tool && $0.tool?.state == .running }
+        return .news(rev: rev, from: (running ?? last).line)
+    }
+
+    public var olderAsk: Ask? {
+        guard hasOlder, let first = items.first else { return nil }
+        return .older(rev: rev, before: first.line)
+    }
+
+    /// Seconds until the next question.
+    public func pause(working: Bool) -> TimeInterval { working || !sent.isEmpty ? 1.5 : 4 }
+
+    // MARK: Folding answers in
+
+    public mutating func apply(_ page: AgentChatPage, to ask: Ask, now: Date = Date()) {
+        isLoaded = true
+        if page.reset || ask == .newest {
+            rev = page.rev
+            items = Self.unique(page.items)
+            hasOlder = page.more && !items.isEmpty
+        } else if case let .news(_, from) = ask {
+            rev = page.rev
+            if !page.unchanged { items = Self.unique(items.filter { $0.line < from } + page.items) }
+        } else if case let .older(_, before) = ask {
+            // Not its `rev`: news that came with it would then never be asked for.
+            guard before == items.first?.line else { return }
+            items = Self.unique(page.items.filter { $0.line < before } + items)
+            hasOlder = page.more && !page.items.isEmpty
+            return
+        }
+        settleSent(reset: page.reset, now: now)
+    }
+
+    /// Lets the oldest items go, in whole lines. Only for a reader at the end.
+    public mutating func trim() {
+        guard items.count > Self.most else { return }
+        let first = items[items.count - Self.kept].line
+        let rest = items.filter { $0.line >= first }
+        guard rest.count < items.count else { return }
+        items = rest
+        hasOlder = true
+    }
+
+    private static func unique(_ items: [AgentChatItem]) -> [AgentChatItem] {
+        var seen = Set<String>()
+        return items.filter { seen.insert($0.id).inserted }
+    }
+
+    // MARK: Words sent
+
+    /// The words go out: shown at once. Returns their id for `delivered` or `failed`.
+    public mutating func send(_ text: String, working: Bool, now: Date = Date()) -> Int {
+        sentCount += 1
+        sent.append(Sent(id: sentCount, text: text.trimmed, at: now, after: items.last?.line ?? .min, worked: working))
+        return sentCount
+    }
+
+    public mutating func delivered(_ id: Int) {
+        guard let i = sent.firstIndex(where: { $0.id == id }) else { return }
+        sent[i].delivered = true
+    }
+
+    public mutating func failed(_ id: Int) { sent.removeAll { $0.id == id } }
+
+    /// The agent started or stopped working. When a turn ends and the words still did not come, they
+    /// were a command: they go after the next answers.
+    public mutating func agentWorks(_ working: Bool) {
+        for i in sent.indices {
+            if working {
+                sent[i].worked = true
+            } else if sent[i].worked, sent[i].delivered, sent[i].grace == nil {
+                sent[i].grace = 2
+            }
+        }
+    }
+
+    private mutating func settleSent(reset: Bool, now: Date) {
+        guard !sent.isEmpty else {
+            claimed = []
+            return
+        }
+        if reset {
+            // Another record: its lines count anew, and /clear is what made it.
+            sent.removeAll { $0.text.hasPrefix("/") }
+            for i in sent.indices { sent[i].after = .min }
+            claimed = []
+        }
+        var waiting: [Sent] = []
+        for var words in sent {
+            let wanted = Self.flat(words.text)
+            if let item = items.first(where: { $0.kind == .user && $0.line > words.after && !claimed.contains($0.id) && Self.item($0, says: wanted) }) {
+                // The same words sent twice are two messages; several queued ones can be one.
+                if Self.flat(item.text ?? "") == wanted { claimed.insert(item.id) }
+                continue
+            }
+            if words.delivered, now.timeIntervalSince(words.at) > Self.patience { continue }
+            if let grace = words.grace {
+                if grace <= 1 { continue }
+                words.grace = grace - 1
+            }
+            waiting.append(words)
+        }
+        sent = waiting
+    }
+
+    private static func item(_ item: AgentChatItem, says wanted: String) -> Bool {
+        let said = flat(item.text ?? "")
+        if said == wanted || said.contains(wanted) { return true }
+        guard item.cut else { return false }
+        let start = said.hasSuffix("…") ? String(said.dropLast()) : said
+        return !start.isEmpty && wanted.hasPrefix(start)
+    }
+
+    /// Words with every run of white space as one space.
+    static func flat(_ text: String) -> String {
+        text.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+    }
+}
+
+// MARK: - The client
+
+extension DaemonClient {
+    /// `GET /api/agents/{pane_id}/chat`. Without a chat to give it throws an `AgentChatProblem`.
+    public func agentChat(paneID: String, _ ask: AgentChatLog.Ask = .newest) async throws -> AgentChatPage {
+        let query: [(String, String)] = switch ask {
+        case .newest: []
+        case let .news(rev, from): [("rev", rev), ("from", String(from))]
+        case let .older(rev, before): [("rev", rev), ("before", String(before))]
+        }
+        let request = try filesRequest(encodedPath: DaemonClient.agentPath(paneID: paneID, suffix: "chat"), query: query)
+        let (data, response) = try await perform(request)
+        if let refusal = chatRefusal(data: data, response: response) { throw refusal }
+        do {
+            return try DaemonClient.decoder.decode(AgentChatPage.self, from: data)
+        } catch {
+            throw DaemonError.malformed("the chat did not decode")
+        }
+    }
+
+    /// `GET /api/agents/{pane_id}/chat/image?ref=`: a picture's bytes. Never decoded here.
+    public func agentChatImage(paneID: String, ref: String) async throws -> Data {
+        var request = try filesRequest(encodedPath: DaemonClient.agentPath(paneID: paneID, suffix: "chat/image"), query: [("ref", ref)])
+        // Up to 16 MiB over a slow link: the timeout is for silence, not the total.
+        request.timeoutInterval = 60
+        let (data, response) = try await perform(request)
+        if let refusal = chatRefusal(data: data, response: response) { throw refusal }
+        return data
+    }
+
+    /// The error for a non-2xx answer. A 404 without a reason is a daemon without the route.
+    private func chatRefusal(data: Data, response: URLResponse) -> Error? {
+        guard let http = response as? HTTPURLResponse else { return DaemonError.malformed("no HTTP response") }
+        if (200 ..< 300).contains(http.statusCode) { return nil }
+        if http.statusCode == 401 { return DaemonError.unauthorized(endpoint: endpoint.display) }
+        let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+        let sentence = object?["error"] as? String ?? ""
+        if let reason = object?["reason"] as? String { return AgentChatProblem.refused(reason: reason, sentence: sentence) }
+        if http.statusCode == 404 { return AgentChatProblem.tooOld }
+        return DaemonError.rejected(status: http.statusCode, message: sentence)
+    }
+}

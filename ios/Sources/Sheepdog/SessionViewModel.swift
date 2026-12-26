@@ -1585,6 +1585,36 @@ final class SessionViewModel: ObservableObject {
         return (other.hello?.features ?? other.features ?? []).contains(FileBrowser.feature)
     }
 
+    /// Whether the daemon has the agents' chats: the window's Terminal | Chat switch shows only then.
+    var chatAvailable: Bool {
+        if demo != nil { return true }
+        return DaemonFeatureSupport.has(AgentChat.feature, handshake: linkModel.handshake,
+                                        helloFeatures: linkModel.hello?.features,
+                                        remembered: fleet.current?.features)
+    }
+
+    /// The same for an agent's own computer, once it has said what it has.
+    func chatOffered(on computer: String) async -> Bool {
+        guard computer != currentComputerID else { return chatAvailable }
+        guard let other = session(computer) else { return false }
+        await learnHello(other)
+        return (other.hello?.features ?? other.features ?? []).contains(AgentChat.feature)
+    }
+
+    /// What an agent's chat reads, on the agent's computer (`computer`, nil for the current one).
+    func agentChatSource(paneID: String, computer id: String?) -> AgentChatController.Source {
+        let computer = id.map { fleet.model($0) } ?? fleet.current
+        func daemon<T>(_ body: @escaping @Sendable (DaemonClient) async throws -> T) async throws -> T {
+            guard settings.endpoint != nil, let computer else { throw DaemonError.malformed("no daemon address set") }
+            return try await computer.request(as: DaemonClient.self, body)
+        }
+        return AgentChatController.Source(
+            page: { ask in try await daemon { try await $0.agentChat(paneID: paneID, ask) } },
+            picture: { ref in try await daemon { try await $0.agentChatImage(paneID: paneID, ref: ref) } },
+            describe: { self.requestFailure($0, for: id).message }
+        )
+    }
+
     /// Another computer's plans, once its `/api/hello` says that it offers them.
     func learnPlans(on computer: String) async {
         guard let other = session(computer), other.link.isUsable else { return }
@@ -2089,6 +2119,7 @@ final class SessionViewModel: ObservableObject {
         demo.recording = DebugLaunch.demoRecording
         demo.longQuestion = DebugLaunch.demoLongQuestion
         if DebugLaunch.demoAttention { demo.seedAttention() }
+        if DebugLaunch.agentChat { store.agentWindowMode = .chat }
         #else
         let demo = DemoDaemon()
         #endif

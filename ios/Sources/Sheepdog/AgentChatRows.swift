@@ -1,0 +1,316 @@
+import SheepdogKit
+import SwiftUI
+
+/// One row of an agent's chat, in a cell of `AgentChatList`.
+struct AgentChatRowView: View {
+    let row: AgentChatRow
+    let agent: String
+    /// For what a tap does and the pictures; its rows are not read here.
+    let chat: AgentChatController
+    let show: (AgentChatItem.Picture) -> Void
+
+    var body: some View {
+        content.frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder private var content: some View {
+        switch row {
+        case .older:
+            ProgressView().controlSize(.small)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .accessibilityLabel("Getting earlier messages")
+                .accessibilityIdentifier("agentChat.older")
+        case let .time(_, at):
+            Text(Self.time(at))
+                .font(.caption)
+                .foregroundStyle(Theme.muted)
+                .frame(maxWidth: .infinity)
+                .padding(.top, 18)
+        case let .user(item, text, isOpen):
+            UserWords(text: text, whole: item.text ?? text, label: "You: \(text)", id: "agentChat.user", isOpen: isOpen, isCut: item.cut,
+                      toggle: { chat.toggle(row.id) })
+                .padding(.top, 18)
+        case let .sent(words):
+            UserWords(text: words.text, whole: words.text, label: "You: \(words.text), sending", id: "agentChat.sent", isOpen: nil, isCut: false, toggle: {})
+                .lineLimit(12)
+                .opacity(0.6)
+                .padding(.top, 18)
+        case let .prose(_, item, blocks, isFirst, isLast):
+            prose(item, blocks, isLast: isLast)
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel(isFirst ? "\(agent):" : "\(agent), continued:")
+                .accessibilityIdentifier("agentChat.assistant")
+                .padding(.top, isFirst ? 16 : 14)
+        case let .thought(item, isOpen):
+            thought(item, isOpen: isOpen)
+        case let .tool(item, tool, isOpen):
+            step(item, tool, isOpen: isOpen)
+        case let .steps(_, count, failed, isOpen):
+            steps(count, failed: failed, isOpen: isOpen)
+        case let .pictures(item):
+            AgentChatPictureStrip(images: item.images, pictures: chat.pictures, trailing: item.kind == .user, show: show)
+                .padding(.top, 8)
+        case let .notice(item):
+            notice(item)
+        case .working:
+            AgentChatWorking()
+        }
+    }
+
+    private func prose(_ item: AgentChatItem, _ blocks: [MarkdownRenderer.Block], isLast: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            MarkdownBlocksView(blocks: blocks)
+                .foregroundStyle(Theme.ink)
+                .textSelection(.enabled)
+            if isLast, item.cut { AgentChatCutNote() }
+        }
+        .contentShape(Rectangle())
+        .contextMenu { AgentChatCopyButton(text: item.text ?? "") }
+        // An agent wrote the links: only web pages open, not paths or the app's own links.
+        .environment(\.openURL, OpenURLAction { url in
+            ["http", "https"].contains(url.scheme?.lowercased() ?? "") ? .systemAction : .discarded
+        })
+    }
+
+    private func thought(_ item: AgentChatItem, isOpen: Bool) -> some View {
+        AgentChatFold(symbol: "brain", title: "Thought", isOpen: isOpen, label: "Thought", id: "agentChat.thought") {
+            chat.toggle(row.id)
+        } inside: {
+            Text(item.text ?? "")
+                .font(.footnote)
+                .foregroundStyle(Theme.muted)
+                .fixedSize(horizontal: false, vertical: true)
+                .textSelection(.enabled)
+        }
+    }
+
+    private func step(_ item: AgentChatItem, _ tool: AgentChatItem.Tool, isOpen: Bool) -> some View {
+        AgentChatFold(symbol: tool.symbol, title: tool.line, isCode: true, state: tool.state, isOpen: isOpen, label: tool.spoken,
+                      id: "agentChat.tool.\(item.id)") {
+            chat.toggle(row.id)
+        } inside: {
+            AgentChatToolDetails(tool: tool)
+        }
+    }
+
+    private func steps(_ count: Int, failed: Int, isOpen: Bool) -> some View {
+        let red: String? = failed > 0 ? "\(failed) failed" : nil
+        let label = red.map { "\(count) steps, \($0)" } ?? "\(count) steps"
+        return AgentChatFold(symbol: "list.bullet", title: "\(count) steps", detail: red, isOpen: isOpen, label: label, id: "agentChat.steps") {
+            chat.toggle(row.id)
+        } inside: {
+            EmptyView()
+        }
+    }
+
+    private func notice(_ item: AgentChatItem) -> some View {
+        Text(item.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "")
+            .font(.caption)
+            .foregroundStyle(Theme.muted)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity)
+            .padding(.top, 14)
+            .accessibilityIdentifier("agentChat.notice")
+    }
+
+    /// "9:41 AM", and the day before it when it is not today.
+    static func time(_ at: Date) -> String {
+        let time = ConversationTimeline.defaultTimeFormatter.string(from: at)
+        return Calendar.current.isDateInToday(at) ? time : "\(ConversationTimeline.dayTitle(at)), \(time)"
+    }
+}
+
+private struct AgentChatCopyButton: View {
+    let text: String
+
+    var body: some View {
+        Button("Copy message", systemImage: "doc.on.doc") { UIPasteboard.general.string = text }
+    }
+}
+
+private struct AgentChatCutNote: View {
+    var body: some View {
+        Text("The message is longer than shown here. The rest is in its terminal.")
+            .font(.footnote)
+            .foregroundStyle(Theme.muted)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// The person's words, plain, in the conversation's own bubble.
+private struct UserWords: View {
+    let text: String
+    let whole: String
+    let label: String
+    let id: String
+    /// Nil when all of them are shown anyway.
+    let isOpen: Bool?
+    let isCut: Bool
+    let toggle: () -> Void
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.horizontalSizeClass) private var sizeClass
+
+    private var fraction: CGFloat {
+        if dynamicTypeSize.isAccessibilitySize { return 1 }
+        return sizeClass == .regular ? 0.7 : 0.8
+    }
+
+    var body: some View {
+        BubbleWidth(fraction: fraction, trailing: true) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(text)
+                    .font(.body)
+                    .foregroundStyle(Theme.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .textSelection(.enabled)
+                    .accessibilityLabel(label)
+                    .accessibilityIdentifier(id)
+                if let isOpen {
+                    Button(action: toggle) {
+                        Text(isOpen ? "Show less" : "Show more")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(Theme.primaryText)
+                            .frame(minHeight: 32)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("agentChat.user.more")
+                }
+                if isCut, isOpen != false { AgentChatCutNote() }
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 9)
+            .background(bubbleShape(you: true).fill(Theme.bubble))
+            .contextMenu { AgentChatCopyButton(text: whole) }
+        }
+    }
+}
+
+/// A quiet line that opens: a step, a thought, a run of steps.
+private struct AgentChatFold<Inside: View>: View {
+    let symbol: String
+    let title: String
+    var isCode = false
+    var state = AgentChatItem.Tool.State.done
+    /// In red after the title.
+    var detail: String?
+    let isOpen: Bool
+    let label: String
+    let id: String
+    let toggle: () -> Void
+    @ViewBuilder var inside: () -> Inside
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Button(action: toggle) {
+                HStack(spacing: 8) {
+                    mark
+                        .font(.footnote)
+                        .foregroundStyle(Theme.muted)
+                        .frame(minWidth: 20)
+                    Text(title)
+                        .font(isCode ? Font.footnote.monospaced() : Font.footnote)
+                        .foregroundStyle(Theme.muted)
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 1)
+                        .truncationMode(.middle)
+                        .multilineTextAlignment(.leading)
+                    if state == .failed {
+                        Image(systemName: "xmark.circle.fill").font(.footnote).foregroundStyle(DiffColors.removed)
+                    }
+                    if let detail { Text(detail).font(.footnote).foregroundStyle(DiffColors.removed).fixedSize() }
+                    Image(systemName: isOpen ? "chevron.down" : "chevron.right")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(Theme.chevron)
+                    Spacer(minLength: 0)
+                }
+                .frame(minHeight: 36)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(label)
+            .accessibilityValue(isOpen ? "Open" : "Closed")
+            .accessibilityIdentifier(id)
+            if isOpen { inside().padding(.leading, dynamicTypeSize.isAccessibilitySize ? 0 : 28).padding(.bottom, 6) }
+        }
+        .padding(.top, 4)
+    }
+
+    @ViewBuilder private var mark: some View {
+        if state == .running, !reduceMotion {
+            ProgressView().controlSize(.mini)
+        } else {
+            Image(systemName: state == .running ? "ellipsis" : symbol)
+        }
+    }
+}
+
+/// What went into a step and what came out. An edit's lines wear the diff's colours.
+private struct AgentChatToolDetails: View {
+    let tool: AgentChatItem.Tool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let input = tool.input, !input.isEmpty { block(tool.what == .edit ? Self.diff(input) : AttributedString(input), "Input") }
+            if let output = tool.output, !output.isEmpty { block(AttributedString(output), "Output") }
+            if (tool.input ?? "").isEmpty, (tool.output ?? "").isEmpty {
+                Text(tool.state == .running ? "Nothing to show yet." : "Nothing more to show.").font(.footnote).foregroundStyle(Theme.muted)
+            }
+        }
+    }
+
+    private func block(_ text: AttributedString, _ name: String) -> some View {
+        ScrollView(.horizontal) {
+            Text(text)
+                .font(.caption.monospaced())
+                .foregroundStyle(Theme.ink)
+                .fixedSize()
+                .textSelection(.enabled)
+                .padding(10)
+        }
+        .scrollIndicators(.hidden)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.fill, in: RoundedRectangle(cornerRadius: Theme.Radius.small, style: .continuous))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(name)
+        .accessibilityIdentifier("agentChat.tool.\(name.lowercased())")
+    }
+
+    private static func diff(_ text: String) -> AttributedString {
+        var out = AttributedString()
+        for (n, line) in text.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
+            var part = AttributedString((n == 0 ? "" : "\n") + String(line))
+            if line.hasPrefix("+") {
+                part.foregroundColor = DiffColors.added
+            } else if line.hasPrefix("-") {
+                part.foregroundColor = DiffColors.removed
+            }
+            out += part
+        }
+        return out
+    }
+}
+
+/// The agent is at it: a quiet row that stays the last one.
+private struct AgentChatWorking: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Group {
+                if reduceMotion { Image(systemName: "ellipsis") } else { ProgressView().controlSize(.mini) }
+            }
+            .frame(minWidth: 20)
+            Text("Working…")
+        }
+        .font(.footnote)
+        .foregroundStyle(Theme.muted)
+        .frame(minHeight: 36)
+        .padding(.top, 4)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Working")
+        .accessibilityIdentifier("agentChat.working")
+    }
+}

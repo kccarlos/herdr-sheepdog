@@ -106,6 +106,8 @@ struct AgentWindowInputs: Equatable {
     var coordinator: FactoryCoordinatorWindow?
     /// ⋯ ▸ Show screen: the Mac the agent runs on, nil for no item.
     var showScreen: String?
+    /// The Terminal | Chat switch.
+    var chatOffered = false
 }
 
 /// The session's side of an agent window: it observes the session and
@@ -121,6 +123,8 @@ private struct AgentWindowView: View {
 
     @EnvironmentObject private var model: SessionViewModel
     @Environment(\.sceneID) private var sceneID
+    /// Whether another computer's daemon has the chats, once it is known.
+    @State private var chatElsewhere = false
 
     var body: some View {
         let inputs = inputs
@@ -132,6 +136,9 @@ private struct AgentWindowView: View {
             // Opening the window is looking at the agent: what it finished
             // is seen, and so is each turn that ends while it stays open.
             .modifier(SeenWhileVisible(paneID: agent.paneID, visible: coordinator == nil && computer == nil && inputs.live.hasAttention, attention: inputs.live.attention))
+            .task(id: computer) {
+                if coordinator == nil, let computer { chatElsewhere = await model.chatOffered(on: computer) }
+            }
     }
 
     private var inputs: AgentWindowInputs {
@@ -159,7 +166,8 @@ private struct AgentWindowView: View {
             pane: pane?.key,
             coordinator: coordinator?.window,
             showScreen: ScreenEntry.showScreenTarget(agentComputer: computer, currentID: model.currentComputerID, computers: model.settings.computers.computers,
-                                                     paneID: agent.paneID, isDemo: model.isDemo, inMainWindow: sceneID != nil)
+                                                     paneID: agent.paneID, isDemo: model.isDemo, inMainWindow: sceneID != nil),
+            chatOffered: coordinator == nil && (computer == nil ? model.chatAvailable : chatElsewhere)
         )
     }
 }
@@ -204,6 +212,9 @@ private struct AgentWindowContent: View, Equatable {
     @State private var action: AgentWindowAction?
     @State private var confirmTakeover = false
     @State private var browser: BrowserTab?
+    /// Terminal or chat, from the last choice made in any window.
+    @State private var mode: AgentWindowMode
+    @State private var terminalHeight = TerminalHeight()
     /// The window's height above the keyboard (`FloatingQuestions.area`).
     @State private var questionArea: CGFloat = 0
     @FocusState private var promptFocused: Bool
@@ -220,6 +231,7 @@ private struct AgentWindowContent: View, Equatable {
         self.draft = draft
         let paneID = agent.paneID
         _box = State(initialValue: LazyWindow { AgentWindowController(paneID: paneID, computer: computer) })
+        _mode = State(initialValue: model.settings.agentWindowMode)
     }
 
     /// The agent as the app lists it now.
@@ -268,8 +280,23 @@ private struct AgentWindowContent: View, Equatable {
         if let pane { pane.onGone() } else if let coordinatorPage { coordinatorPage.onBoard?() } else { dismiss() }
     }
 
+    /// The chat covers the terminal. Never where it is not offered, whatever was chosen elsewhere.
+    private var showsChat: Bool { mode == .chat && inputs.chatOffered }
+
+    private func show(_ next: AgentWindowMode) {
+        pane?.onInteract?()
+        mode = next
+        model.settings.agentWindowMode = next
+    }
+
     private var content: some View {
         VStack(spacing: 0) {
+            if inputs.chatOffered {
+                SegmentedChoice(options: AgentWindowMode.allCases, selected: showsChat ? AgentWindowMode.chat : AgentWindowMode.terminal,
+                                title: { $0.title }, identifier: "agentChat.switch", accessibilityName: "View", height: 36, onSelect: show)
+                    .padding(.top, pane == nil ? 0 : 6)
+                    .padding(.bottom, 4)
+            }
             if let notice = state.notice, !(state.phase == .ended && !window.hasScreen) {
                 let endedCoordinator = state.phase == .ended ? coordinator : nil
                 NoticeBar(
@@ -281,7 +308,7 @@ private struct AgentWindowContent: View, Equatable {
                 )
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
-            terminal
+            terminalOrChat
             if let approval {
                 let ownerID = computer ?? model.currentComputerID
                 FloatingQuestions(cards: [approval], voiceQuestionID: inputs.voiceQuestionID, area: questionArea, computer: computer) { id, index in model.answer(question: id, option: index, on: ownerID) }
@@ -343,6 +370,10 @@ private struct AgentWindowContent: View, Equatable {
         .onChange(of: window.state.takesRawInput) { _, live in
             if !live { window.setTyping(false) }
         }
+        // The keyboard must not type into a terminal nobody sees.
+        .onChange(of: showsChat) { _, chat in
+            if chat { window.setTyping(false) }
+        }
         .confirmationDialog(
             "Take control of \(name) from the other device? It can only watch until it takes control back.",
             isPresented: $confirmTakeover,
@@ -378,6 +409,7 @@ private struct AgentWindowContent: View, Equatable {
             changesAvailable: computer == nil,
             working: live.state == .working,
             showScreen: inputs.showScreen != nil,
+            showsChat: inputs.chatOffered ? showsChat : nil,
             others: inputs.others,
             extra: pane?.extraMenu,
             perform: perform
@@ -397,6 +429,7 @@ private struct AgentWindowContent: View, Equatable {
         case .resetTextSize: window.resetFontSize()
         case let .action(action): self.action = action
         case let .switchTo(id): onSwitch(id)
+        case let .view(mode): show(mode)
         case .showScreen: if let id = inputs.showScreen { model.showScreen(computerID: id, from: sceneID) }
         case .extra: pane?.extraMenu?.perform()
         }
@@ -473,6 +506,37 @@ private struct AgentWindowContent: View, Equatable {
 
     // MARK: - Terminal
 
+    /// The terminal, and the chat over it. The terminal stays connected at the size it had: another
+    /// height, from the key bar or the keyboard, would resize the pane on the computer.
+    private var terminalOrChat: some View {
+        Color.clear
+            .overlay(alignment: .top) {
+                terminal
+                    .frame(height: showsChat ? terminalHeight.value : nil)
+                    .opacity(showsChat ? 0 : 1)
+                    .allowsHitTesting(!showsChat)
+                    .accessibilityHidden(showsChat)
+            }
+            .overlay {
+                if showsChat {
+                    AgentChatView(
+                        chat: window.chat, source: model.agentChatSource(paneID: agent.paneID, computer: computer), agent: name,
+                        isWorking: live.state == .working, needsTerminal: needsTerminal, openTerminal: { show(.terminal) }
+                    )
+                }
+            }
+            .clipped()
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                if height > 0, !showsChat || terminalHeight.value == nil { terminalHeight.value = height }
+            }
+    }
+
+    /// The agent waits for something the chat cannot answer.
+    private var needsTerminal: String? {
+        guard live.shownState == .blocked, approval == nil, live.lastBlock?.answered != true else { return nil }
+        return live.lastBlock?.unread == true ? "\(name) waits at a screen Sheepdog can't read." : "\(name) is waiting for you in its terminal."
+    }
+
     private var terminal: some View {
         ZStack(alignment: .bottomTrailing) {
             TerminalHost(surface: window.surface)
@@ -521,8 +585,10 @@ private struct AgentWindowContent: View, Equatable {
 
     private var controls: some View {
         VStack(alignment: .leading, spacing: 8) {
-            KeyBar(window: window, onMore: { showsMoreKeys = true })
-                .dynamicTypeSize(...(coordinator == nil ? DynamicTypeSize.accessibility5 : .xxxLarge))
+            if !showsChat {
+                KeyBar(window: window, onMore: { showsMoreKeys = true })
+                    .dynamicTypeSize(...(coordinator == nil ? DynamicTypeSize.accessibility5 : .xxxLarge))
+            }
             if window.typing {
                 Label("Typing goes straight to \(name).", systemImage: "keyboard")
                     .font(.caption)
@@ -584,11 +650,15 @@ private struct AgentWindowContent: View, Equatable {
         let draft = draft
         let coordinator = coordinator
         let computerName = computer.flatMap { model.session($0)?.name } ?? model.currentComputerName
+        // The chat shows them at once, and takes them back if they did not arrive.
+        let chat = showsChat ? window.chat : nil
+        let shown = chat?.willSend(text)
         Task {
             let sent = await window.sendPrompt(text, formatError: coordinator.map { coordinator in
                 { FactoryCoordinatorWindow.inputErrorMessage($0, projectName: coordinator.projectName, computerName: computerName) }
             })
             if sent { draft.clear(sent: text) }
+            if let chat, let shown { chat.sent(shown, arrived: sent) }
         }
     }
 
@@ -772,6 +842,13 @@ extension Color {
 
 // MARK: - The window's controller
 
+/// The terminal's height while it is the one shown. Read only while the chat covers it, so a change
+/// draws nothing anew in between.
+@Observable
+private final class TerminalHeight {
+    var value: CGFloat?
+}
+
 /// Builds an `AgentWindowController` on first use and keeps it in the
 /// view's `@State`. `@StateObject` took an autoclosure and ran it once;
 /// a `@State` initial value is built on every `init` of the view, and a
@@ -808,6 +885,8 @@ final class AgentWindowController {
     /// The shell's pane, once the daemon opened it (for Close shell).
     private(set) var shellPane: String?
     let surface: SwiftTermSurface
+    /// The agent's chat, made when it is first shown.
+    @ObservationIgnored private(set) lazy var chat = AgentChatController()
     private(set) var state: AgentWindowState {
         didSet { surface.pasteEnabled = state.takesRawInput }
     }

@@ -173,6 +173,31 @@ final class DemoDaemonTests: XCTestCase {
         XCTAssertEqual(message.text, auth.lastWorkerMessage?.lastAssistant)
     }
 
+    /// The demo's windows offer the chat: without its routes it opens on an error, with no picture.
+    func testAnAgentsChatHasStepsAPictureAndTheWordsSent() async throws {
+        let features = try await client.hello().features
+        XCTAssertEqual(features, [AgentChat.feature])
+        var log = AgentChatLog()
+        let opening = try await client.agentChat(paneID: DemoWorld.authPane)
+        log.apply(opening, to: .newest)
+        XCTAssertEqual(Set(log.items.map(\.kind)), [.user, .thinking, .assistant, .tool])
+        let picture = try XCTUnwrap(log.items.flatMap(\.images).first)
+        let bytes = try await client.agentChatImage(paneID: DemoWorld.authPane, ref: picture.ref)
+        let image = await FileImage.decode(bytes, maxPixel: FileImage.inlineMaxPixel)
+        XCTAssertNotNil(image)
+
+        let id = log.send("and the docs", working: true)
+        _ = try await client.agentInput(paneID: DemoWorld.authPane, text: "and the docs")
+        log.delivered(id)
+        let ask = log.nextAsk
+        let news = try await client.agentChat(paneID: DemoWorld.authPane, ask)
+        log.apply(news, to: ask)
+        XCTAssertEqual(log.sent, [])
+        XCTAssertEqual(log.items.last?.kind, .notice, "the demo says that nothing was sent")
+        let quiet = try await client.agentChat(paneID: DemoWorld.authPane, log.nextAsk)
+        XCTAssertTrue(quiet.unchanged)
+    }
+
     func testTypedTurnAnswersAndPutsACardOnTheScreen() async throws {
         let cards = expectation(description: "the demo sent its card")
         daemon.onCards = { sent in

@@ -62,6 +62,15 @@ final class StubDaemon {
     var misreads: [String: String] = [:]
     /// The whole last message by pane id (`GET /api/agents/<pane>/message`).
     var messages: [String: String] = [:]
+    /// The chat by pane id (`GET /api/agents/<pane>/chat`): its `rev` and its items (a JSON array). A client
+    /// that holds another `rev` gets all of them as a new conversation.
+    var chats: [String: (rev: String, items: String)] {
+        get { lock.withLock { _chats } }
+        set { lock.withLock { _chats = newValue } }
+    }
+    private var _chats: [String: (rev: String, items: String)] = [:]
+    /// The chats' pictures by their ref; set them before the app asks.
+    var chatPictures: [String: Data] = [:]
     /// The `brain` member of `/api/state`: a text model that answers a typed line. Nil: nothing answers,
     /// and the app shows no keyboard button. Set it before `start()`.
     var brain: String?
@@ -349,6 +358,17 @@ final class StubDaemon {
             if path.hasPrefix("/api/agents/") {
                 let raw = path.dropFirst("/api/agents/".count).prefix { $0 != "/" && $0 != "?" }
                 let pane = String(raw).removingPercentEncoding ?? String(raw)
+                if let chat = chats[pane], let url = URLComponents(string: path), url.path.contains("/chat") {
+                    func query(_ name: String) -> String? { url.queryItems?.first { $0.name == name }?.value }
+                    if url.path.hasSuffix("/image") {
+                        if let bytes = query("ref").flatMap({ chatPictures[$0] }) { return http(200, "image/png", bytes: bytes) }
+                        return http(404, "application/json", #"{"error":"That picture is no longer there.","reason":"gone"}"#)
+                    }
+                    let rev = Self.json(chat.rev)
+                    if query("rev") == chat.rev { return http(200, "application/json", #"{"unchanged":true,"rev":"# + rev + "}") }
+                    let reset = query("rev") == nil ? "" : #""reset":true,"#
+                    return http(200, "application/json", "{" + reset + #""rev":"# + rev + #","items":"# + chat.items + "}")
+                }
                 if path.contains("/screen"), let text = lock.withLock({ screens[pane] }) {
                     return http(200, "application/json", #"{"pane_id":"# + Self.json(pane) + #","alias":"agent","state":"working","text":"# + Self.json(text) + #","hash":"h1"}"#)
                 }
@@ -462,9 +482,10 @@ final class StubDaemon {
         return http(404, "application/json", #"{"error":"not found"}"#)
     }
 
-    private func http(_ status: Int, _ type: String, _ body: String) -> Data {
+    private func http(_ status: Int, _ type: String, _ body: String) -> Data { http(status, type, bytes: Data(body.utf8)) }
+
+    private func http(_ status: Int, _ type: String, bytes: Data) -> Data {
         let reason = [200: "OK", 400: "Bad Request", 401: "Unauthorized", 403: "Forbidden", 404: "Not Found", 409: "Conflict", 502: "Bad Gateway", 503: "Service Unavailable"][status] ?? "Error"
-        let bytes = Data(body.utf8)
         let head = "HTTP/1.1 \(status) \(reason)\r\nContent-Type: \(type)\r\nContent-Length: \(bytes.count)\r\nConnection: close\r\n\r\n"
         return Data(head.utf8) + bytes
     }
