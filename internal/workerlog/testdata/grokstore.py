@@ -15,8 +15,9 @@ def call(i, name, **args):
     return {"type": "tool-call", "toolCallId": i, "toolName": name, "args": args}
 
 
-def result(i, name, value, **more):
-    return {"role": "tool", "content": [{"type": "tool-result", "toolCallId": i, "toolName": name, "result": value, **more}]}
+def result(i, name, value, failed=False):
+    # Grok 2 says on the message, not on the part, that a tool failed.
+    return {"role": "tool", "content": [{"type": "tool-result", "toolCallId": i, "toolName": name, "result": value}], "providerOptions": {"cursor": {"highLevelToolCallResult": {"isError": failed}}}}
 
 
 first = [
@@ -25,7 +26,7 @@ first = [
     {"role": "user", "content": "<open_files>\ntotal.go\n</open_files>"},
     {"role": "user", "content": [text("<timestamp>now</timestamp>\n<user_query>\nFix the total.\n</user_query>"), {"type": "image", "image": PNG, "mimeType": "image/png"}]},
     {"role": "assistant", "id": "1", "content": [{"type": "reasoning", "text": "Rounding, maybe."}, text("Looking."), call("a", "Shell", command="go test ./..."), call("b", "StrReplace", path="/work/calc/total.go", old_string="x", new_string="y")]},
-    result("a", "Shell", "Exit code: 1\nFAIL", isError=True),
+    result("a", "Shell", "Exit code: 1\nFAIL", failed=True),
 ]
 more = first + [
     result("b", "StrReplace", {"ok": True}),

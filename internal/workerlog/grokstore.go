@@ -288,11 +288,13 @@ func grokStoreMessage(m object) []byte {
 			}
 		}
 	case "tool":
+		// Grok 2 says on the message, not on the part, that a tool failed.
+		marked := yes(sub(sub(sub(m, "providerOptions"), "cursor"), "highLevelToolCallResult"), "isError")
 		for _, c := range parts {
 			if str(c, "type") != "tool-result" {
 				continue
 			}
-			result, failed := c["result"], yes(c, "isError")
+			result, failed := c["result"], marked || yes(c, "isError")
 			if o := sub(c, "output"); result == nil && o != nil {
 				result, failed = o["value"], failed || strings.HasPrefix(str(o, "type"), "error")
 			}
