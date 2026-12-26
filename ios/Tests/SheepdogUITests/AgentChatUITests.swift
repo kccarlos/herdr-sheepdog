@@ -121,6 +121,21 @@ final class AgentChatUITests: UITestCase {
         XCTAssertEqual(notice.count, 1)
     }
 
+    // ui-only: the window's zoom transition closes it on a drag down that the list does not keep. A chat
+    // long enough to scroll: one that is not passes without the guard too.
+    func testDraggingPastTheStartOfALongChatLeavesTheWindowOpen() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogOpenDemo", "-sheepdogAgentChat", "-sheepdogDemoSilent"]
+        app.launch()
+        showAgentsPane(app)
+        let list = app.collectionViews["agentChat.list"]
+        openAgentWindow(app, alias: "claude-auth", until: list)
+        for turn in 1 ... 6 {
+            list.swipeDown()
+            XCTAssertFalse(list.waitForNonExistence(timeout: 2), "drag \(turn) down closed the window")
+        }
+    }
+
     // ui-only: the real window against a daemon without the feature, with the chat remembered from another one.
     func testADaemonWithoutTheChatKeepsTheTerminalAlone() throws {
         let stub = try daemon(features: ["term"])
