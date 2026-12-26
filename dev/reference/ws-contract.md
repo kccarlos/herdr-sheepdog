@@ -1538,7 +1538,8 @@ of them, and a client then groups by `state` alone.
                  "until": "2026-11-03T11:00:00Z"}]
 ```
 
-- `group` is `needs_you` (blocked, or herdr-core's status word `error`),
+- `group` is `needs_you` (blocked, herdr-core's status word `error`, or
+  an agy agent that is done or idle with `last_block.unread`),
   `working`, `done` (idle or done) or `not_running`. `unread` is true only
   for a `done` agent that finished a turn nobody looked at: `turn` (the
   backend's count of finished turns) is above `seen`; with no `seen` record

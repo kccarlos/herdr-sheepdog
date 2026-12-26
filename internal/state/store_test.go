@@ -535,6 +535,28 @@ func TestReleasedAgentLeavesItsPaneRow(t *testing.T) {
 	}
 }
 
+// agy waited in its terminal, and while the daemon was down another agent took
+// its place with the same state: that prompt is not the new agent's.
+func TestAnotherAgentDoesNotWaitAtTheOldPrompt(t *testing.T) {
+	s, err := Open("", Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	x := tr("w1:p1", herdr.StateWorking, herdr.StateDone, t0)
+	x.Agent = "agy"
+	mustApply(t, s, x)
+	if _, err := s.Update("w1:p1", func(a *Agent) { a.LastBlock = &Block{Unread: true} }); err != nil {
+		t.Fatal(err)
+	}
+	if same, _ := mustApply(t, s, x); !same.LastBlock.Unread {
+		t.Error("the same agent, seen again, no longer waits")
+	}
+	x.Agent = "claude"
+	if next, _ := mustApply(t, s, x); next.LastBlock.Unread {
+		t.Error("claude waits at agy's prompt")
+	}
+}
+
 // Looking at a finished pane (done -> idle) keeps its open question; the
 // agent working again closes it.
 func TestQuestionSurvivesDoneToIdleAndClosesOnWorking(t *testing.T) {

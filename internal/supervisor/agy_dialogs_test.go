@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/kccarlos/herdr-sheepdog/internal/attention"
 	"github.com/kccarlos/herdr-sheepdog/internal/hc"
 	"github.com/kccarlos/herdr-sheepdog/internal/hc/hctest"
 	"github.com/kccarlos/herdr-sheepdog/internal/herdr"
@@ -19,7 +20,7 @@ import (
 // agyStops puts an agy agent at the screen, which herdr reports as done.
 func agyStops(t *testing.T, screen string) *harness {
 	t.Helper()
-	h := newHarness(t, func(c *Config) { c.Chattiness = "chatty" })
+	h := newHarness(t, func(c *Config) { c.Chattiness, c.Marker = "chatty", newFakeMarker() })
 	h.addAgent("w5:p1", "w5", "agy", herdr.StateWorking)
 	h.srv.SetScreen("w5:p1", screen)
 	h.transition("w5:p1", herdr.StateWorking, herdr.StateDone)
@@ -121,6 +122,66 @@ func TestAgyAtAQuestionIsNotFinished(t *testing.T) {
 				t.Errorf("card = %v, want %v", card, c.card)
 			}
 		})
+	}
+}
+
+// An agy agent at a prompt without a card stood under "Done", because herdr
+// says done. It needs the user until it goes on or the prompt is gone, and an
+// old prompt must not keep a finished agent there.
+func TestAgyAtItsTerminalNeedsYou(t *testing.T) {
+	idle := fixture(t, "agy-1.6.4-idle.screen.txt")
+	group := func(t *testing.T, h *harness, when string, want attention.Group) {
+		t.Helper()
+		st := h.sup.AttentionState(context.Background(), h.store.List())
+		if got := st.Agents["w5:p1"].Group; got != want || (st.Counts.NeedsYou == 1) != (want == attention.GroupNeedsYou) {
+			t.Errorf("%s: group %q, counts %+v, want %q", when, got, st.Counts, want)
+		}
+		// The clients read the list again on this event only.
+		if ev := h.log.ofType("agent.attention"); len(ev) == 0 || payload(ev[len(ev)-1])["group"] != want {
+			t.Errorf("%s: the last agent.attention is not %q: %+v", when, want, ev)
+		}
+	}
+	for name, screen := range map[string]string{
+		"subagent":              fixture(t, "agy-screens/subagent-approval.screen.txt"),
+		"multi-select":          fixture(t, "agy-1.6.4-multi-select.screen.txt"),
+		"a screen nobody knows": "Pick a colour\n\n  (o) red\n  ( ) blue\n\nspace to pick",
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := agyStops(t, screen)
+			group(t, h, "at the prompt", attention.GroupNeedsYou)
+			h.sup.reconcileReprompts(context.Background())
+			h.transition("w5:p1", herdr.StateDone, herdr.StateIdle) // looked at, not answered
+			group(t, h, "still at the prompt", attention.GroupNeedsYou)
+			said := len(h.pusher.all())
+			h.srv.SetScreen("w5:p1", idle)
+			h.sup.reconcileReprompts(context.Background())
+			group(t, h, "dismissed in the terminal", attention.GroupDone)
+			if got := len(h.pusher.all()); got != said {
+				t.Errorf("%d more announcements", got-said)
+			}
+
+			h = agyStops(t, screen)
+			h.transition("w5:p1", herdr.StateDone, herdr.StateWorking)
+			group(t, h, "goes on", attention.GroupWorking)
+			h.srv.SetScreen("w5:p1", idle)
+			h.transition("w5:p1", herdr.StateWorking, herdr.StateDone)
+			group(t, h, "finished", attention.GroupDone)
+		})
+	}
+}
+
+// Only agy says done while it waits. Another agent whose last words are a
+// question has finished: it stays under "Done".
+func TestAnotherAgentsLastQuestionIsDone(t *testing.T) {
+	h := newHarness(t, func(c *Config) { c.Marker = newFakeMarker() })
+	h.addAgent("w5:p1", "w5", "claude", herdr.StateWorking)
+	h.srv.SetScreen("w5:p1", "● Both are done. Shall I also update the docs?")
+	h.transition("w5:p1", herdr.StateWorking, herdr.StateDone)
+	if h.log.count("supervisor.blocked_no_question") != 1 {
+		t.Fatal("the screen was not read as a question without a card")
+	}
+	if got := h.sup.AttentionState(context.Background(), h.store.List()).Agents["w5:p1"].Group; got != attention.GroupDone {
+		t.Errorf("group = %q, want %q", got, attention.GroupDone)
 	}
 }
 

@@ -40,7 +40,7 @@ public struct Flock: Equatable, Sendable {
 
     /// Agents waiting on the user: what the Agents pane tab's badge counts.
     /// Blocked only: unread done agents show as a dot, not in the badge.
-    public var waitingCount: Int { running.filter { $0.state == .blocked }.count }
+    public var waitingCount: Int { running.filter { $0.shownState == .blocked }.count }
 
     public var isEmpty: Bool { running.isEmpty && notRunning.isEmpty }
 
@@ -68,7 +68,7 @@ extension Agent {
     /// (review B2). Anyone else: `subtitle(pendingQuestion:)`.
     public func chipSubtitle(pending: PendingAction?) -> String? {
         let mine = pending.flatMap { $0.paneID == paneID ? $0 : nil }
-        guard state == .blocked else { return subtitle(pendingQuestion: mine?.question ?? mine?.spokenSummary) }
+        guard shownState == .blocked else { return subtitle(pendingQuestion: mine?.question ?? mine?.spokenSummary) }
         if let mine, mine.isAnswerPrompt {
             let detail = [mine.command, mine.question, mine.summary].compactMap { $0?.trimmed }.first { !$0.isEmpty }
             return "Needs approval" + (detail.map { " · \($0)" } ?? "")

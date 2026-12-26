@@ -11,6 +11,19 @@ final class AllAgentsTests: XCTestCase {
         XCTAssertEqual([blocked, working, idle].filter(AgentFilter.all.matches).count, 3)
     }
 
+    /// The badge, the page's summary and the Waiting filter agree with the
+    /// list, where an agent at a prompt in its terminal is under Needs you.
+    func testAnAgentAtAPromptInItsTerminalIsCountedAsWaiting() {
+        var agent = Agent(paneID: "a", alias: "a", state: .done, lastBlock: .init(question: "which one?"), attention: AgentAttention(group: .needsYou))
+        agent.lastBlock?.unread = true
+        let list = FactoryAgentsList(agents: [agent], heads: [], questions: [])
+        XCTAssertEqual(list.agents.sections.map(\.group), [.needsYou])
+        XCTAssertEqual(list.waitingCount, 1)
+        XCTAssertEqual(list.shown(.waiting).map(\.alias), ["a"])
+        agent.lastBlock?.unread = nil
+        XCTAssertEqual(FactoryAgentsList(agents: [agent], heads: [], questions: []).waitingCount, 0)
+    }
+
     func testTwoColumnsKeepTheReadingOrder() {
         let (left, right) = AgentFilter.columns([1, 2, 3, 4, 5])
         XCTAssertEqual(left, [1, 3, 5])

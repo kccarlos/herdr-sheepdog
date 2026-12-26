@@ -4,7 +4,7 @@
 import { esc, renderMarkdown } from '../static/markdown.js';
 import { askerOf, askOf, labelOf, openQuestions } from './approvals.js';
 import { ago, nameOf, nobodyAnswers, nowGroups, progress } from './model.js';
-import { SAYS } from './misread.js';
+import { SAYS, unreadSays } from './misread.js';
 
 const PATHS = {
   ask: '<path d="M9 9.2a3 3 0 115 2.2c-1.200 1-2 1.500-2 3M12 18.200v.1"/>',
@@ -65,7 +65,7 @@ const LOOK = { needs_you: ['b', 'ask'], working: ['w', 'work'], done: ['d', 'che
 
 function agentRow(a, group, now, on) {
   // Here only when no card asks for it: Sheepdog cannot send this answer.
-  const asks = a.last_block?.unread && !a.last_block.question ? SAYS.unread
+  const asks = a.last_block?.unread && (group === 'needs_you' || !a.last_block.question) ? unreadSays(a.last_block)
     : group === 'needs_you' && a.state === 'blocked' && `Answer in its terminal${a.last_block?.question && !a.last_block.answered ? `: ${a.last_block.question}` : ''}`;
   const what = [a.unreachable && `Can't reach ${a.computer} right now`, asks, a.current_task, a.last_task, a.last_result?.spoken].map((s) => String(s || '').trim()).find(Boolean);
   const unread = group === 'done' && a.attention?.unread;

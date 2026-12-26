@@ -44,15 +44,20 @@ type Attention struct {
 // pure: the phone, the panel and the voice must agree on its answers, and a
 // shared fixture keeps their implementations in step.
 //
+// waits: the agent stands at a prompt only its terminal can answer although
+// its state is idle or done (agy). Any other state decides by itself.
+//
 // Only an idle or done agent can be unread. A blocked or working one is
 // never unread, whatever the marks say, and is unread again once it is idle.
-func Classify(state herdr.State, m herdr.Marks) Attention {
+func Classify(state herdr.State, waits bool, m herdr.Marks) Attention {
 	a := Attention{Pinned: m.Pinned}
 	switch {
 	case state == herdr.StateBlocked || m.Error:
 		a.Group = GroupNeedsYou
 	case state == herdr.StateWorking:
 		a.Group = GroupWorking
+	case waits && (state == herdr.StateIdle || state == herdr.StateDone):
+		a.Group = GroupNeedsYou
 	case state == herdr.StateIdle || state == herdr.StateDone:
 		a.Group = GroupDone
 		a.Unread = m.Unread()
