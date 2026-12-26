@@ -145,9 +145,11 @@ func TestInitOffersService(t *testing.T) {
 	if code != 0 || !strings.Contains(out, "Start at login (optional)") || !strings.Contains(out, "skipped") {
 		t.Fatalf("decline: code %d: %s", code, out)
 	}
-	if len(*calls) != 0 {
+	// On Linux the offer first only asks whether there is a user session.
+	if slices.ContainsFunc(*calls, func(c string) bool { return c != "systemctl --user show-environment" }) {
 		t.Errorf("declined, but ran %q", *calls)
 	}
+	*calls = nil
 	code, out = runInitTest(t, "\n"+initGeminiKey+"\n\n\n\ny\n", args()...)
 	if code != 0 || len(*calls) == 0 || !strings.Contains(out, "wrote ") {
 		t.Fatalf("accept: code %d calls %q: %s", code, *calls, out)
@@ -404,6 +406,23 @@ func TestStopReadsThePidAgain(t *testing.T) {
 	}
 }
 
+// Over a background daemon on a computer without a systemd user session,
+// status does not advise an install that would fail.
+func TestStatusWithoutUserSession(t *testing.T) {
+	origOS := runtimeGOOS
+	runtimeGOOS = "linux"
+	t.Cleanup(func() { runtimeGOOS = origOS })
+	cfg, dataDir, _, _ := unitOverADaemon(t, false, false)
+	heldBy(t, dataDir, daemon.Info{Background: true, URL: "http://127.0.0.1:1"})
+	serviceRunner = func(_ context.Context, name string, _ ...string) (string, error) {
+		return "Failed to connect to bus: No medium found", errors.New("exit status 1")
+	}
+	_, out, _ := runCLI("status", "--config", cfg)
+	if !strings.Contains(out, "not installed (start at login is not available in this login)") || strings.Contains(out, "service install") {
+		t.Errorf("status:\n%s", out)
+	}
+}
+
 // status and init name the command that works over a background daemon.
 func TestAdviceOverABackgroundDaemon(t *testing.T) {
 	cfg, dataDir, unit, _ := unitOverADaemon(t, false, false)
@@ -586,6 +605,7 @@ func TestSetupTerminalEnterRunsSheepdog(t *testing.T) {
 		display, lingers  bool
 		noBus, denied     bool // systemctl --user has no session; loginctl refuses
 		taken             bool // another Sheepdog has the port
+		noVoice           bool // Enter keeps no voice
 		code              int
 		enables, detached bool
 		want, forbid      string
@@ -599,6 +619,7 @@ func TestSetupTerminalEnterRunsSheepdog(t *testing.T) {
 		{name: "a desktop", display: true, want: "starts when you log in. To change that: loginctl enable-linger dev"},
 		{name: "a Mac", mac: true, display: true, unit: "ours", want: "After this computer restarts, Sheepdog starts when you log in.\n", forbid: "loginctl"},
 		{name: "no user session", noBus: true, detached: true, want: "does not start by itself after this computer restarts. Run then: sheepdog start --config ", forbid: install},
+		{name: "no user session, no voice", noBus: true, noVoice: true, detached: true, want: "No browser here? An AI assistant connects from this terminal: sheepdog connect claude --config ", forbid: install},
 		{name: "another config's service", unit: "another", detached: true, want: "The login service runs another config. This Sheepdog does not start by itself", forbid: install},
 		{name: "another Sheepdog on the port", taken: true, code: 1, want: "belongs to another Sheepdog", forbid: "Starting point"},
 		{name: "our service from an su shell", unit: "ours", noBus: true, code: 1, want: "Log in as this user directly", forbid: "restarts"},
@@ -663,7 +684,11 @@ func TestSetupTerminalEnterRunsSheepdog(t *testing.T) {
 				return "", nil
 			}
 			var out, errb strings.Builder
-			in := strings.NewReader("2\n" + initGeminiKey + strings.Repeat("\n", 12))
+			answers := "2\n" + initGeminiKey + strings.Repeat("\n", 12)
+			if tc.noVoice {
+				answers = strings.Repeat("\n", 12)
+			}
+			in := strings.NewReader(answers)
 			code := runSetup(context.Background(), []string{"--terminal", "--config", cfg}, in, &out, &errb)
 			_, running := daemon.Running(dataDir)
 			all := out.String() + errb.String()
@@ -673,6 +698,17 @@ func TestSetupTerminalEnterRunsSheepdog(t *testing.T) {
 			}
 			if said := strings.Contains(all, cfg+" is NOT in use: the login service reads "); said != (tc.unit == "other file") {
 				t.Errorf("said that our config is not in use: %v\n%s", said, all)
+			}
+			// Only the voice page needs the port forwarded.
+			if said := strings.Contains(all, "/voice there."); said != (code == 0 && !tc.display && !tc.noVoice) {
+				t.Errorf("sent to the voice page: %v\n%s", said, all)
+			}
+			if said := strings.Contains(all, "sheepdog connect claude"); said != (code == 0 && tc.noVoice) {
+				t.Errorf("named sheepdog connect claude: %v\n%s", said, all)
+			}
+			// Where an install cannot work it is not offered.
+			if tc.noBus && tc.detached && (strings.Contains(all, "Install it now?") || !strings.Contains(all, "start at login is not available in this login")) {
+				t.Errorf("offered start at login without a user session:\n%s", all)
 			}
 			if first := strings.Contains(all, "Next:\n  First install herdr-app ("); first != (code == 0) {
 				t.Errorf("no herdr here, and the next step is to install it: %v\n%s", first, all)

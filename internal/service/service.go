@@ -371,6 +371,22 @@ func (m Manager) Uninstall(ctx context.Context) error {
 	return nil
 }
 
+// NotAvailable is Status where no service is installed and none can be: this
+// login has no systemd user session.
+const NotAvailable = "not installed (start at login is not available in this login)"
+
+// Available reports whether start at login can work from this login. It only
+// reads: without a systemd user session even show-environment fails.
+func (m Manager) Available(ctx context.Context) bool {
+	if m.Spec.OS != "linux" || m.Run == nil {
+		return true
+	}
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	out, err := m.Run(ctx, "systemctl", "--user", "show-environment")
+	return err == nil || !errors.Is(systemdUserErr("show-environment", out, err), ErrNoUserSession)
+}
+
 // Status is the service's state in one line: not installed, or what
 // launchd / systemd say about it.
 func (m Manager) Status(ctx context.Context) (string, error) {
@@ -379,6 +395,9 @@ func (m Manager) Status(ctx context.Context) (string, error) {
 	}
 	path := m.Spec.UnitPath()
 	if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
+		if !m.Available(ctx) {
+			return NotAvailable, nil
+		}
 		return "not installed (run: sheepdog service install)", nil
 	}
 	if m.Spec.OS == "darwin" {
