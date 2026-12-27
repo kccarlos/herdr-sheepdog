@@ -64,9 +64,9 @@ answer your agents, read their chats and changes, and type in their terminals.
 
 1. To use it away from home too, first put [Tailscale](remote-access.md) on the
    computer and the phone.
-2. On the computer, run `sheepdog pair` and choose a phone. If it asks to turn on
-   phone access, answer `y`. If it asks for the address, choose **on this Wi-Fi**,
-   or **anywhere, with Tailscale**.
+2. On the computer, run `sheepdog pair`. If it asks what to pair, choose a phone.
+   If it asks to turn on phone access, answer `y`. If it asks for the address,
+   choose **On this Wi-Fi**, or **Anywhere** to use Tailscale.
 3. Scan the code with the phone's camera and open the link. Chrome warns you about
    the certificate, which is Sheepdog's own: tap **Advanced**, then **Proceed**.
 4. Press **Start**. To talk, press **Talk** and allow the microphone.
