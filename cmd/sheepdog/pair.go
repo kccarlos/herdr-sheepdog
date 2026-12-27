@@ -63,7 +63,7 @@ type pairResponse struct {
 }
 
 // phoneQuestion is asked by pair and by setup in the terminal.
-const phoneQuestion = "Let the iOS app reach sheepdog on your network (Wi-Fi, Tailscale), encrypted and for paired devices only?"
+const phoneQuestion = "Let your phone (the iOS app, or the browser on Android and iPhone) reach sheepdog on your network (Wi-Fi, Tailscale), encrypted and for paired devices only?"
 
 // runPair implements `sheepdog pair`: the daemon mints the one-time code
 // (only it can check it later), so this asks the running daemon on

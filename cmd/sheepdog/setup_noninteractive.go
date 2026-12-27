@@ -247,7 +247,7 @@ func setupNonInteractive(ctx context.Context, o setupNonInteractiveOptions, stdo
 	fprintln(stdout, "")
 	fprintln(stdout, "Next: sheepdog doctor --json (each failure names its fix), sheepdog open (the voice page)")
 	if o.phone == "on" || (o.phone == "" && !l.cfg.Web.IsLoopback()) {
-		fprintln(stdout, "The person pairs the iOS app with: sheepdog pair")
+		fprintln(stdout, "The person pairs their phone (iPhone or Android) with: sheepdog pair")
 	}
 	if failed {
 		fprintln(stderr, "sheepdog setup: start at login was not changed (see above)")
