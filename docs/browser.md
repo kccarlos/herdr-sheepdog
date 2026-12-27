@@ -104,7 +104,8 @@ narrow for that, the conversation makes room until you go back or press
   write in the field goes to that agent. The menu pins,
   renames, stops or closes it, and opens its space.
 - **Read it as a chat:** **Chat** has what you and the agent wrote, with the steps
-  in between folded and the pictures it made or names by their path. It works for
+  in between folded and the pictures it made or names by their path, under the
+  folded steps; open one large and swipe, or use the arrows, to see the next. It works for
   Claude Code, Codex, agy and Grok Build; what you write in the field goes to the
   agent as before.
 - **Start an agent:** press **+** at the top, then **New agent**. Pick a folder,

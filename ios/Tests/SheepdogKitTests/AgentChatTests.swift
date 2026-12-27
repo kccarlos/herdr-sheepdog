@@ -348,6 +348,23 @@ final class AgentChatRowsTests: XCTestCase {
         XCTAssertEqual(AgentChatItem.Tool(name: "deploy", what: .other, title: "", state: .running).spoken, "deploy, running")
     }
 
+    // Catches: a swipe that goes the wrong way, wraps at an end, or counts a picture twice.
+    func testTheAlbumGoesThroughThePicturesInTheChatsOrder() {
+        func pictured(_ line: Int64, _ refs: [String]) -> AgentChatItem {
+            AgentChatItem(id: "\(line)", line: line, kind: .assistant, text: "", images: refs.map { .init(ref: $0, name: "\($0).png") })
+        }
+        let album = AgentChatAlbum([pictured(1, ["a", "b"]), pictured(2, []), pictured(3, ["c", "a"])])
+        XCTAssertEqual(album.pictures.map(\.ref), ["a", "b", "c"])
+        XCTAssertEqual(album.picture(-1, from: "b")?.ref, "a", "older")
+        XCTAssertEqual(album.picture(1, from: "b")?.ref, "c", "newer")
+        XCTAssertNil(album.picture(-1, from: "a"))
+        XCTAssertNil(album.picture(1, from: "c"))
+        XCTAssertNil(album.picture(1, from: "gone"))
+        XCTAssertEqual(album.position(of: "b"), "2 of 3")
+        XCTAssertNil(album.position(of: "gone"))
+        XCTAssertNil(AgentChatAlbum([pictured(1, ["a"])]).position(of: "a"), "one alone has no place to say")
+    }
+
     func testAPictureKeepsItsShape() {
         XCTAssertEqual(AgentChatPictureSize.size(width: 1_000, height: 520), CGSize(width: 500, height: 260))
         XCTAssertEqual(AgentChatPictureSize.size(width: 40, height: 20), CGSize(width: 40, height: 20), "never enlarged")

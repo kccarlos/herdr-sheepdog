@@ -30,19 +30,19 @@ final class AgentChatUITests: UITestCase {
         }
     }
 
-    // ui-only: the switch, a list of UIKit cells with SwiftUI in them, a full-screen cover, the keyboard under the list and a second launch.
+    // ui-only: the switch, a list of UIKit cells with SwiftUI in them, a full-screen cover with pages to swipe, the keyboard under the list and a second launch.
     // slow: shares a launch
     func testTheChatIsReadAnsweredAndRememberedAndTheTerminalStays() throws {
         let stub = try daemon(features: ["term", "chat"])
         defer { stub.stop() }
         let items = [
             item(1, "user", #""text":"Add up the orders""#),
-            item(2, "assistant", #""text":"Here is the **total**:\n\n/tmp/total.png","images":[{"ref":"2.0","name":"total.png"}]"#),
+            item(2, "assistant", #""text":"Here is the **total**:\n\n/tmp/total.png","images":[{"ref":"2.0","name":"total.png"},{"ref":"2.1","name":"chart.png"}]"#),
             item(3, "tool", #""tool":{"name":"Bash","what":"run","title":"go test ./...","input":"go test ./...","output":"ok shop 0.4s","state":"done"}"#),
             item(4, "assistant", #""text":"All green.\n\n**等苹果：**0.2.30 已发""#),
         ]
         stub.chats = [pane: (rev: "a.1", items: "[" + items.joined(separator: ",") + "]")]
-        stub.chatPictures = ["2.0": picture]
+        stub.chatPictures = ["2.0": picture, "2.1": picture]
         let computers = ["-sheepdogNoAnimations", "-sheepdogComputers", "Work Mac=\(try stub.start())"]
         let app = XCUIApplication()
         app.launchArguments = ["-sheepdogResetState", "-sheepdogAgentDefault"] + computers
@@ -65,9 +65,22 @@ final class AgentChatUITests: UITestCase {
         for _ in 1 ... 3 { list.swipeDown() }
         XCTAssertTrue(list.isHittable, "the chat after a pull")
 
-        tapWhenTappable(app.buttons["agentChat.picture"], "the picture", timeout: 15)
+        tapWhenTappable(app.buttons.matching(identifier: "agentChat.picture").firstMatch, "the first picture", timeout: 15)
         let close = app.buttons["agentChat.viewer.close"]
         XCTAssertTrue(anything["viewer.image.zoom"].firstMatch.waitForExistence(timeout: 10), "the picture, full screen")
+        // Sideways goes through the chat's pictures and stops at its ends; a zoomed one moves instead.
+        let first = app.navigationBars["total.png"], second = app.navigationBars["chart.png"]
+        waitForText(anything, "viewer.image.picture", "value BEGINSWITH %@", "1 of 2", timeout: 10)
+        app.swipeLeft()
+        XCTAssertTrue(second.waitForExistence(timeout: 10), "the next one")
+        waitForText(anything, "viewer.image.picture", "value BEGINSWITH %@", "2 of 2", timeout: 10)
+        app.swipeLeft()
+        XCTAssertFalse(first.waitForExistence(timeout: 2), "the end")
+        app.swipeRight()
+        XCTAssertTrue(first.waitForExistence(timeout: 10), "the one before")
+        app.doubleTap()
+        app.swipeLeft()
+        XCTAssertFalse(second.waitForExistence(timeout: 2), "zoomed: the finger moves the picture")
         tapWhenTappable(close, "Done")
         XCTAssertTrue(close.waitForNonExistence(timeout: 10))
 

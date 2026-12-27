@@ -275,8 +275,10 @@ if (new URLSearchParams(location.search).get('dev') === '1') {
 
 <dialog id="chat-picture" class="card-dialog" aria-labelledby="chat-picture-title">
   <form method="dialog" class="card-head">
-    <div><h2 id="chat-picture-title"></h2></div>
-    <button value="close" aria-label="Close the picture">Done</button>
+    <div><h2 id="chat-picture-title" aria-live="polite"></h2></div>
+    <button type="button" id="chat-picture-prev" class="turn" aria-label="Previous picture" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <button type="button" id="chat-picture-next" class="turn" aria-label="Next picture" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+    <button value="close" aria-label="Close the picture" autofocus>Done</button>
   </form>
   <img id="chat-picture-img" alt="">
 </dialog>

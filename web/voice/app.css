@@ -110,8 +110,15 @@ details.step { display: block; }
 .picture { display: block; max-width: 100%; margin-top: 8px; }
 .user .picture { margin-left: auto; }
 .picture img { display: block; max-width: 100%; max-height: 260px; min-height: 44px; min-width: 44px; border: 1px solid var(--line); border-radius: 12px; }
-#chat-picture { width: fit-content; max-width: calc(100vw - 32px); }
+.it.pics > .picture:first-child { margin-top: 0; }
+#chat-picture { width: fit-content; max-width: calc(100vw - 32px); overscroll-behavior: contain; }
+#chat-picture[data-many] { width: min(64rem, calc(100vw - 32px)); height: calc(100dvh - 48px); }
+#chat-picture[data-many][open] { display: flex; flex-direction: column; }
 #chat-picture-img { display: block; max-width: 100%; max-height: calc(100dvh - 130px); margin: 0 auto; }
+#chat-picture[data-many] #chat-picture-img { margin: auto; min-height: 0; object-fit: contain; }
+#chat-picture h2 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* a long name does not push the buttons about */
+#chat-picture .turn { width: 46px; padding: 0; justify-content: center; }
+#chat-picture .turn[aria-disabled=true] { background: var(--soft); color: var(--muted); }
 /* Programs draw for a dark terminal, so it is dark in both looks. */
 .term { --t0: var(--slate); --t1: color-mix(in srgb, var(--danger) 60%, var(--cream)); --t2: color-mix(in srgb, var(--done) 55%, var(--cream)); --t3: var(--orange); --t4: color-mix(in srgb, var(--working) 55%, var(--cream)); --t5: color-mix(in srgb, var(--thinking) 50%, var(--cream)); --t6: color-mix(in srgb, var(--working) 35%, var(--cream)); --t7: var(--cream);
   flex: 1; min-height: 0; margin: 0; padding: 12px 14px; overflow: auto; overscroll-behavior: contain; background: var(--ink); color: var(--cream); font: .8125rem/1.45 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }

@@ -20,6 +20,7 @@ const PAUSE_MS = 30 * 60000; // after so long a silence the time is shown
 const LONG = 1000, LINES = 14, PEEK = 400, PEEK_LINES = 6; // of the user's words
 const CUT = 40; // a longer title may not fit its row
 const NEAR = 60, TOP = 200; // px: still at the end; earlier messages are read
+const SWIPE = 50; // px: so far sideways, and the next picture is wanted
 const SAID = 300; // so much of a new message a screen reader is told
 
 const WHAT = { run: 'Run', read: 'Read', edit: 'Edit', search: 'Search', web: 'Web', agent: 'Agent', ask: 'Question' };
@@ -96,11 +97,14 @@ export function withoutPictures(words, names) {
   }).join('\n').trim();
 }
 
-/** One item as HTML. src: the address of its pictures up to the ref; lost: by ref, why one is not shown. */
-export function itemHTML(it, { src = '', lost = new Map() } = {}) {
+const picturesHTML = (images, { src = '', lost = new Map() }) => images.map(({ ref, name }) => (lost.has(ref) ? '<p class="mu sm">' + esc(lost.get(ref)) + '</p>'
+  : '<button class="picture" data-chat="picture" data-ref="' + esc(ref) + '" aria-label="Open ' + esc(name || 'the picture') + '"><img loading="lazy" alt="' + esc(name || 'Picture') + '" src="' + esc(src + encodeURIComponent(ref)) + '"></button>')).join('');
+
+/** One item as HTML. src: the address of its pictures up to the ref; lost: by ref, why one is not shown;
+ * bare: its pictures are drawn elsewhere. */
+export function itemHTML(it, { src = '', lost = new Map(), bare = false } = {}) {
   const images = it.images || [];
-  const pictures = images.map(({ ref, name }) => (lost.has(ref) ? '<p class="mu sm">' + esc(lost.get(ref)) + '</p>'
-    : '<button class="picture" data-chat="picture" data-ref="' + esc(ref) + '" aria-label="Open ' + esc(name || 'the picture') + '"><img loading="lazy" alt="' + esc(name || 'Picture') + '" src="' + esc(src + encodeURIComponent(ref)) + '"></button>')).join('');
+  const pictures = bare ? '' : picturesHTML(images, { src, lost });
   const words = withoutPictures(text(it.text), images.filter((i) => !lost.has(i.ref) && i.name).map((i) => i.name));
   if (it.kind === 'user') return (words && userHTML(words, it.cut)) + pictures;
   if (it.kind === 'assistant') return (words && '<div class="card-body words">' + renderMarkdown(words) + '</div>') + (it.cut ? LONGER : '') + pictures;
@@ -138,7 +142,11 @@ export function chatRows({ items, more, sent = [], working, trouble }, { was = [
   const rows = [], runs = new Map();
   for (const r of was) for (const inside of r.rows || []) runs.set(inside.key, r.key);
   const fixed = (key, cls, html) => rows.push({ key, cls, of: html, html: () => html });
-  const row = (it) => ({ key: 'i' + it.id, cls: it.kind, of: it.images?.some((i) => how.lost?.has(i.ref)) ? null : it, html: () => itemHTML(it, how) });
+  const of = (it) => (it.images?.some((i) => how.lost?.has(i.ref)) ? null : it);
+  const row = (it, bare) => ({ key: 'i' + it.id, cls: it.kind, of: of(it), html: () => itemHTML(it, { ...how, bare }) });
+  // A step's pictures are a row of their own: it stays in sight, and as it is, when the step folds.
+  const under = (it) => (it.images?.length ? [{ key: 'p' + it.id, cls: 'pics', of: of(it), html: () => picturesHTML(it.images, how) }] : []);
+  const both = (it) => [row(it, true), ...under(it)];
   const shows = items.filter((it) => (it.kind === 'tool' ? it.tool : text(it.text) || it.images?.length)); // a thought can be kept secret
   if (more) fixed('more', 'mid', '<button class="pill2 quiet" data-chat="older">Show earlier</button>');
   let last = 0; // when the item before was
@@ -154,12 +162,12 @@ export function chatRows({ items, more, sent = [], working, trouble }, { was = [
     last = Date.parse(run.findLast((x) => x.at)?.at) || last;
     const over = run.filter((x) => !running(x)), steps = over.filter((x) => x.kind === 'tool');
     if (steps.length > 1) {
-      const inside = over.map(row), failed = steps.filter((x) => x.tool.state === 'failed').length;
+      const inside = over.map((x) => row(x, true)), failed = steps.filter((x) => x.tool.state === 'failed').length;
       const known = inside.map((r) => runs.get(r.key)).find(Boolean); // earlier steps can come in above
       rows.push({ key: known || 'r' + over[0].id, cls: 'run', rows: inside,
         head: '<span class="grow cut"><b>' + steps.length + ' steps</b> <span class="mono">' + esc(flat(steps.at(-1).tool.title)) + '</span></span>' + (failed ? '<span class="sm bad">' + failed + ' failed</span>' : '') + icon('chev') });
-    } else rows.push(...over.map(row));
-    rows.push(...run.filter(running).map(row));
+      rows.push(...run.flatMap((x) => (running(x) ? both(x) : under(x))));
+    } else rows.push(...[...over, ...run.filter(running)].flatMap(both));
   }
   for (const s of sent) fixed('s' + s.id, 'user sent', userHTML(text(s.text)) + '<p class="mu sm">' + (s.went ? 'Sent' : 'Sending') + '</p>');
   if (trouble) fixed('trouble', shows.length || sent.length ? 'mid' : 'hero mu', '<p class="sm mu">' + esc(trouble) + '</p>' + (shows.length ? '' : TERMINAL));
@@ -185,6 +193,8 @@ export function createChat({ state, authedFetch, tell, changed }) {
   let rows = [], from = []; // what is drawn, and what from
   let drawn = new Map(); // by key: { el, of } and for steps in a row { head, inside }
   let end = true, top = 0, tall = 0; // it shows its end, and stays there; else how far down
+  let viewing = null, way = -1; // the ref of the picture open large; which way it was turned to
+  let finger = null; // where a swipe over that one began
   let high = 0; // all of it, when it was last looked at
 
   const base = () => '/api/agents/' + encodeURIComponent(pane) + '/chat';
@@ -195,7 +205,8 @@ export function createChat({ state, authedFetch, tell, changed }) {
     pane = to;
     chat = NONE;
     [sent, rows, from, lost, again, drawn] = [[], [], [], new Map(), new Set(), new Map()];
-    [late, tries] = [new Map(), new Map()];
+    [late, tries, viewing] = [new Map(), new Map(), null];
+    arrows();
     [known, trouble, fails, refused, reading, readAt, older, end, top, rested] = [false, '', 0, false, null, 0, false, true, 0, 0];
     box.innerHTML = '';
   }
@@ -233,6 +244,7 @@ export function createChat({ state, authedFetch, tell, changed }) {
     if (got.reset) { // the lines are others now
       sent = sent.map((s) => ({ ...s, after: -1 }));
       end = true;
+      viewing = null; // and so are the pictures' refs
     }
     if (end) chat = trimmed(chat);
     sent = stillSent(sent, chat.items, readAt, working ? readAt : rested);
@@ -242,7 +254,7 @@ export function createChat({ state, authedFetch, tell, changed }) {
     if (first || !got.unchanged) changed();
     const wait = late;
     late = new Map();
-    for (const [ref, img] of wait) img.src = src() + encodeURIComponent(ref);
+    for (const [img, ref] of wait) if (wanted(img, ref)) img.src = src() + encodeURIComponent(ref);
   }
 
   /** Something happened that the record will have, or have a record for at last. */
@@ -282,6 +294,7 @@ export function createChat({ state, authedFetch, tell, changed }) {
       const live = new Map(), held = document.activeElement, had = box.contains(held);
       sync(box, rows, live);
       drawn = live;
+      arrows();
       if (had && !box.contains(document.activeElement)) (held.isConnected ? held : box).focus({ preventScroll: true });
       if (above) box.scrollTop = box.scrollHeight - below; // what is being read stays where it is
       if (box.scrollHeight <= box.clientHeight) end = true; // all of it shows
@@ -328,11 +341,14 @@ export function createChat({ state, authedFetch, tell, changed }) {
 
   const toEnd = () => { box.scrollTop = box.scrollHeight; };
 
-  /** A picture did not come: why, as the computer says it. */
-  async function gone(img) {
-    const { ref } = img.closest('button').dataset, of = pane, { alt } = img;
+  /** Whether img is still there for this picture: the large one goes on to others. */
+  const wanted = (img, ref) => img !== $('chat-picture-img') || ref === viewing;
+
+  /** A picture did not come: why, as the computer says it. img: its copy in the chat, or the large one. */
+  async function gone(img, ref, name) {
+    const of = pane;
     const r = await authedFetch(img.src, { cache: 'no-store' }, READ_MS).catch(() => null);
-    if (of !== pane) return;
+    if (of !== pane || !wanted(img, ref)) return;
     if (r?.ok && !again.has(ref)) { // the sign-in had run out, for one
       again.add(ref);
       r.body?.cancel();
@@ -341,13 +357,52 @@ export function createChat({ state, authedFetch, tell, changed }) {
     }
     if (!r && (tries.get(ref) || 0) < TRIES) { // no answer at all: again when it answers
       tries.set(ref, (tries.get(ref) || 0) + 1);
-      late.set(ref, img);
+      late.set(img, ref);
       return;
     }
     const body = r && !r.ok ? await r.json().catch(() => ({})) : {};
     if (of !== pane) return;
-    lost.set(ref, body.reason === 'gone' ? alt + ' is no longer there.' : body.error ? alt + ': ' + body.error : alt + ' could not be shown.');
+    const why = body.reason === 'gone' ? name + ' is no longer there.' : body.error ? name + ': ' + body.error : name + ' could not be shown.';
+    lost.set(ref, why);
+    if (ref === viewing) { // the large one is passed over
+      const to = beside(way) || beside(-way);
+      if (to) show(to);
+      else $('chat-picture-title').textContent = why;
+    }
     changed();
+  }
+
+  /** The picture before (-1) or after (1) the large one, of those the chat has and that are not lost. */
+  function beside(by) {
+    const all = chat.items.flatMap((it) => it.images || []);
+    let i = all.findIndex((p) => p.ref === viewing);
+    if (i < 0) return undefined;
+    do i += by; while (all[i] && lost.has(all[i].ref));
+    return all[i];
+  }
+
+  function arrows() {
+    const [before, after] = [beside(-1), beside(1)];
+    for (const [id, to] of [['chat-picture-prev', before], ['chat-picture-next', after]]) {
+      $(id).hidden = !before && !after;
+      $(id).setAttribute('aria-disabled', String(!to)); // not disabled: the keyboard stays on it
+    }
+    if (before || after) $('chat-picture').dataset.many = ''; // one size, so the buttons stay put
+  }
+
+  /** The picture large. at: the address it already has in the chat. */
+  function show({ ref, name }, at = src() + encodeURIComponent(ref)) {
+    viewing = ref;
+    $('chat-picture-title').textContent = $('chat-picture-img').alt = name || 'Picture';
+    $('chat-picture-img').src = at;
+    arrows();
+  }
+
+  function turn(by) {
+    const to = beside(by);
+    if (!to) return;
+    way = by;
+    show(to);
   }
 
   function press(b) {
@@ -355,9 +410,8 @@ export function createChat({ state, authedFetch, tell, changed }) {
     else if (b.dataset.chat === 'older') { older = true; end = false; }
     else {
       const img = b.querySelector('img');
-      $('chat-picture-title').textContent = img.alt;
-      $('chat-picture-img').alt = img.alt;
-      $('chat-picture-img').src = img.src;
+      delete $('chat-picture').dataset.many;
+      show({ ref: b.dataset.ref, name: img.alt }, img.src);
       $('chat-picture').showModal();
     }
   }
@@ -371,7 +425,7 @@ export function createChat({ state, authedFetch, tell, changed }) {
     return (went) => { if (went) wake(); sent = sent.flatMap((x) => (x.id !== s.id ? x : went ? { ...x, went } : [])); changed(); };
   }
 
-  box.addEventListener('error', (e) => { if (e.target.tagName === 'IMG') gone(e.target); }, true);
+  box.addEventListener('error', (e) => { if (e.target.tagName === 'IMG') gone(e.target, e.target.closest('button').dataset.ref, e.target.alt); }, true);
   /** Whether the end shows now. */
   function look() {
     const was = end;
@@ -394,7 +448,26 @@ export function createChat({ state, authedFetch, tell, changed }) {
     if (!end && top < TOP) older = true;
   });
   if (window.ResizeObserver) new ResizeObserver(() => { tall = box.clientHeight; if (on && end) toEnd(); }).observe(box);
-  $('chat-picture').addEventListener('close', () => $('chat-picture-img').removeAttribute('src'));
+  const large = $('chat-picture'), shown = $('chat-picture-img');
+  large.addEventListener('close', () => { viewing = null; shown.removeAttribute('src'); });
+  shown.addEventListener('error', () => { if (viewing !== null) gone(shown, viewing, shown.alt); });
+  $('chat-picture-prev').addEventListener('click', () => turn(-1));
+  $('chat-picture-next').addEventListener('click', () => turn(1));
+  large.addEventListener('keydown', (e) => {
+    const by = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+    if (!by || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    e.preventDefault();
+    turn(by);
+  });
+  // A swipe, as in a phone's photos. A second finger pinches, and zoomed in one finger moves the picture.
+  large.addEventListener('touchstart', (e) => { finger = e.touches.length === 1 && !(window.visualViewport?.scale > 1.01) ? e.touches[0] : null; }, { passive: true });
+  large.addEventListener('touchcancel', () => { finger = null; });
+  large.addEventListener('touchend', (e) => {
+    if (!finger) return;
+    const x = e.changedTouches[0].clientX - finger.clientX, y = e.changedTouches[0].clientY - finger.clientY;
+    finger = null;
+    if (Math.abs(x) > SWIPE && Math.abs(x) > 1.5 * Math.abs(y)) turn(x > 0 ? -1 : 1);
+  });
 
   /** Whether it was never read and will hardly be: refused, or no answer twice. */
   const none = () => !known && (refused || fails >= LOST);
