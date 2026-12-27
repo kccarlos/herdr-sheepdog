@@ -1,6 +1,7 @@
 package workerlog
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -146,7 +147,7 @@ func TestChatOfClaude(t *testing.T) {
 		}
 		seen[it.ID] = true
 	}
-	pic, err := w.r.Picture(w.sess, p.Items[4].Images[0].Ref)
+	pic, err := w.r.Picture(t.Context(), w.sess, p.Items[4].Images[0].Ref, nil)
 	if err != nil || string(pic.Data) != string(pngBytes) {
 		t.Errorf("Picture = %q, %v", pic.Data, err)
 	}
@@ -526,7 +527,7 @@ func TestChatPicturesByPath(t *testing.T) {
 	// A ref is of the same picture when one before it is gone, or is there now.
 	_ = os.Remove(filepath.Join(home, "a.png"))
 	_ = os.WriteFile(filepath.Join(home, "gone.png"), pngBytes, 0o600)
-	pic, err := w.r.Picture(w.sess, last.Ref)
+	pic, err := w.r.Picture(t.Context(), w.sess, last.Ref, nil)
 	if err != nil || pic.Path != filepath.Join(home, "i.png") || pic.Data != nil {
 		t.Errorf("Picture = %+v, %v", pic, err)
 	}
@@ -534,9 +535,45 @@ func TestChatPicturesByPath(t *testing.T) {
 		t.Errorf("the ref changed from %q to %q", last.Ref, got[len(got)-1].Ref)
 	}
 	for _, ref := range []string{"", "x", "x.0.0", last.Ref + "9", strings.Replace(last.Ref, ".", ".9", 1), "/etc/passwd"} {
-		if _, err := w.r.Picture(w.sess, ref); !errors.Is(err, ErrPictureGone) {
+		if _, err := w.r.Picture(t.Context(), w.sess, ref, nil); !errors.Is(err, ErrPictureGone) {
 			t.Errorf("Picture(%q) = %v", ref, err)
 		}
+	}
+}
+
+// Only so many pictures are read at once; the next one waits, and not for a
+// client that has left.
+func TestChatPicturesWait(t *testing.T) {
+	w := newChat(t, FormatClaude, `{"type":"user","message":{"content":[{"type":"text","text":"Look."},{"type":"image","source":{"type":"base64","media_type":"image/png","data":"`+png64+`"}}]}}`)
+	ref := w.get(ChatQuery{}).Items[0].Images[0].Ref
+	reading, goOn, done := make(chan bool), make(chan bool), make(chan error)
+	for range picturesAtOnce {
+		go func() {
+			// The text is masked in the middle of the read.
+			_, err := w.r.Picture(context.Background(), w.sess, ref, func(s string) string {
+				reading <- true
+				<-goOn
+				return s
+			})
+			done <- err
+		}()
+	}
+	for range picturesAtOnce {
+		<-reading
+	}
+	gone, leave := context.WithCancel(context.Background())
+	leave()
+	if pic, err := w.r.Picture(gone, w.sess, ref, nil); !errors.Is(err, context.Canceled) {
+		t.Errorf("one more was read at the same time: %+v, %v", pic, err)
+	}
+	close(goOn)
+	for range picturesAtOnce {
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
+	}
+	if _, err := w.r.Picture(context.Background(), w.sess, ref, nil); err != nil {
+		t.Errorf("after the others: %v", err)
 	}
 }
 

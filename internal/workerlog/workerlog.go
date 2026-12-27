@@ -296,6 +296,7 @@ type Reader struct {
 	chats    map[string]chatFound // (chat.go)
 	storeMu  sync.Mutex           // of stores, held while one is read
 	stores   map[string]grokStore // by path (grokstore.go)
+	pictures chan struct{}        // one for each being read (Picture)
 	agyMu    sync.Mutex           // of agyFiles, held while one is read
 	agyFiles map[string]*agyFile  // by path (chat_formats.go)
 }
@@ -343,7 +344,7 @@ func New(opts Options) *Reader {
 			opts.GrokHome = filepath.Join(home, ".grok")
 		}
 	}
-	return &Reader{opts: opts, cursors: map[string]*cursor{}, pids: map[string]pidEntry{}, gens: map[string]uint64{}, chats: map[string]chatFound{}, stores: map[string]grokStore{}, agyFiles: map[string]*agyFile{}}
+	return &Reader{opts: opts, cursors: map[string]*cursor{}, pids: map[string]pidEntry{}, gens: map[string]uint64{}, chats: map[string]chatFound{}, stores: map[string]grokStore{}, pictures: make(chan struct{}, picturesAtOnce), agyFiles: map[string]*agyFile{}}
 }
 
 // Locate returns the transcript file of sess.

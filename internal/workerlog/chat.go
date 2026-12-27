@@ -3,6 +3,7 @@ package workerlog
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -53,6 +54,9 @@ const (
 	pathsLooked  = 100
 	// pictureMax is the largest file or data taken for a picture.
 	pictureMax = 16 << 20
+	// picturesAtOnce is how many pictures are read at once: each reads its
+	// whole line anew, and an app asks for all of a message's together.
+	picturesAtOnce = 2
 	// agyLate is how long the whole copy of a step that agy cut short may
 	// come after the step.
 	agyLate = 30 * time.Second
@@ -398,15 +402,23 @@ func scanLines(rd io.Reader, align bool, fn func(at int64, line []byte) bool) (i
 	}
 }
 
-// Picture reads the picture that ref names (ChatPicture.Ref).
-func (r *Reader) Picture(sess Session, ref string) (Picture, error) {
+// Picture reads the picture that ref names (ChatPicture.Ref). mask is that of
+// the ChatQuery the ref came from: a ref counts the paths of the masked text.
+// It waits while picturesAtOnce others are read, until ctx ends.
+func (r *Reader) Picture(ctx context.Context, sess Session, ref string, mask func(string) string) (Picture, error) {
 	parts := strings.Split(ref, ".")
 	if len(parts) != 3 {
 		return Picture{}, ErrPictureGone
 	}
 	line, err1 := strconv.ParseInt(parts[1], 10, 64)
 	n, err2 := strconv.Atoi(parts[2])
-	f, err := r.openChat(sess, nil)
+	select {
+	case r.pictures <- struct{}{}:
+		defer func() { <-r.pictures }()
+	case <-ctx.Done():
+		return Picture{}, ctx.Err()
+	}
+	f, err := r.openChat(sess, mask)
 	if err != nil {
 		return Picture{}, err
 	}

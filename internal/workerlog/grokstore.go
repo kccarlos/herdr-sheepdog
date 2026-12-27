@@ -2,8 +2,10 @@ package workerlog
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -29,7 +31,7 @@ import (
 //
 // Here such a session is turned into the lines of a chat_history.jsonl, which
 // the rest of the package reads as if they were the file. The lines are held
-// only while something reads the session.
+// only while something reads the session (grokStoreKept).
 
 const grokStoreName = "session.sqlite"
 
@@ -60,14 +62,24 @@ func (r *Reader) openLog(path string) (*logFile, error) {
 	return &logFile{ReaderAt: fh, Closer: fh, size: st.Size(), info: st}, nil
 }
 
-// grokStore is what was read from a session's database last.
+// grokStore is what was read from a session's database last. Once nobody
+// reads it, only began, size and sum stay: they tell whether what is read later
+// goes on from it.
 type grokStore struct {
-	stamp string
+	stamp string // "" when the lines are not held
 	lines []byte
 	began int64
-	used  time.Time
+	size  int
+	sum   [sha256.Size]byte
 	// said has the lines of each message by its hash.
 	said map[string][]byte
+	// idle lets go of the lines.
+	idle *time.Timer
+}
+
+// goesOn tells whether lines start with those that were read last.
+func (s grokStore) goesOn(lines []byte) bool {
+	return s.began != 0 && len(lines) >= s.size && sha256.Sum256(lines[:s.size]) == s.sum
 }
 
 // grokStoreKept is for how long the lines of a session nobody reads stay.
@@ -81,31 +93,38 @@ func (r *Reader) openGrokStore(path string) (*logFile, error) {
 	r.storeMu.Lock()
 	defer r.storeMu.Unlock()
 	root, stamp := grokRoot(path)
-	now := time.Now()
 	was := r.stores[path]
 	s := was
-	s.stamp, s.used = stamp, now
 	if was.stamp != stamp {
 		lines, said, err := grokStoreLines(path, root, was.said)
+		if err == nil && len(lines) == 0 && was.size > 0 {
+			err = errors.New("the messages are gone")
+		}
 		switch {
 		case err != nil && was.stamp == "":
 			return nil, missing(ReasonUnreadable, err)
-		case err != nil || len(lines) == 0 && len(was.lines) > 0: // Grok is at work on it: what was there will do until it is done.
-			s.stamp = was.stamp
+		case err != nil: // Grok is at work on it: what was there will do until it is done.
 		default:
-			s.lines, s.said = lines, said
-			if was.stamp == "" || !bytes.HasPrefix(lines, was.lines) {
-				s.began = now.UnixNano()
+			if !was.goesOn(lines) {
+				s.began = time.Now().UnixNano()
 			}
+			s.stamp, s.lines, s.said, s.size, s.sum = stamp, lines, said, len(lines), sha256.Sum256(lines)
 		}
 	}
-	for p, o := range r.stores {
-		if now.Sub(o.used) > grokStoreKept {
-			delete(r.stores, p)
-		}
+	if s.idle == nil {
+		s.idle = time.AfterFunc(grokStoreKept, func() { r.letGoGrokStore(path) })
+	} else {
+		s.idle.Reset(grokStoreKept)
 	}
 	r.stores[path] = s
 	return &logFile{ReaderAt: bytes.NewReader(s.lines), Closer: io.NopCloser(nil), size: int64(len(s.lines)), info: st, began: s.began}, nil
+}
+
+func (r *Reader) letGoGrokStore(path string) {
+	r.storeMu.Lock()
+	defer r.storeMu.Unlock()
+	s := r.stores[path]
+	r.stores[path] = grokStore{began: s.began, size: s.size, sum: s.sum}
 }
 
 // grokRoot is the root blob's hash, and what changes when the session does.
