@@ -278,6 +278,9 @@ does. Either way the user sees it on the computer too.
   device on every network. It applies to the shell target, to a shell's
   `pane_id` (nobody attaches to a shell while the switch is off) and to
   closing one. Off: `refused:shell_off`; `term-ready.shell` is false.
+  The daemon learns which panes are shells from the watcher's snapshots,
+  so also after a restart. Until the first one is read, with the switch
+  off, every `pane_id` is refused, here and on the window routes.
 - **Leaving** the window (`term-close`) only detaches; the shell keeps
   running. **Closing** it ends the pane:
 

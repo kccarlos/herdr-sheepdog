@@ -75,6 +75,9 @@ type WatcherConfig struct {
 	// KnownLabels optionally carries each seeded pane's last persisted terminal
 	// labels so restart-time close transitions preserve them.
 	KnownLabels map[string]map[string]string
+	// OnSnapshot, when set, is given every snapshot Run reads, before the
+	// transitions it leads to.
+	OnSnapshot func(Snapshot)
 }
 
 func (c WatcherConfig) withDefaults() WatcherConfig {
@@ -293,6 +296,9 @@ func (w *Watcher) refreshSnapshot(ctx context.Context) error {
 	snap, err := w.client.Snapshot(ctx)
 	if err != nil {
 		return err
+	}
+	if w.cfg.OnSnapshot != nil {
+		w.cfg.OnSnapshot(snap)
 	}
 	at := time.Now()
 	for _, ws := range snap.Workspaces {

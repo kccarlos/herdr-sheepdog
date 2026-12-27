@@ -477,12 +477,12 @@ func (c *termConn) open(m termproto.Message) {
 		return
 	}
 	kind := "agent"
+	// A shell opened over Tailscale stays behind the gate by pane id.
+	if c.t.s.shellShut(pane) {
+		c.refuse(m.Ch, pane, termproto.RefusedShellOff)
+		return
+	}
 	if c.t.isShell(pane) {
-		// A shell opened over Tailscale stays behind the gate by pane id.
-		if !c.t.shellAllowed() {
-			c.refuse(m.Ch, pane, termproto.RefusedShellOff)
-			return
-		}
 		kind = "shell"
 	} else if !c.t.s.termPaneAvailable(pane) {
 		c.refuse(m.Ch, pane, termproto.RefusedNotTracked)

@@ -18,8 +18,8 @@ func (s *Server) chatRefused(w http.ResponseWriter, pane string) bool {
 	switch {
 	case s.deps.Supervisor == nil:
 		writeError(w, http.StatusServiceUnavailable, "no supervisor")
-	case s.term.isShell(pane) && !s.term.shellAllowed():
-		writeError(w, http.StatusForbidden, "the shell is off on this computer")
+	case s.shellShut(pane):
+		writeError(w, http.StatusForbidden, shellOffWords)
 	default:
 		return false
 	}

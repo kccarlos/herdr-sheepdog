@@ -121,7 +121,7 @@ func newShellHarness(t *testing.T, shellOn bool) (*harness, *fakeShells, string)
 	ft := &fakeTerm{version: "0.9.5"}
 	d := ft.deps()
 	d.Shells, d.ProjectRoots = fs, []string{root}
-	h := newHarness(t, harnessOpts{term: d})
+	h := newHarness(t, harnessOpts{term: d, screenInterval: 30 * time.Millisecond})
 	h.srv.shellOn.Store(shellOn)
 	h.srv.deps.ProjectRoots = d.ProjectRoots
 	return h, fs, root
