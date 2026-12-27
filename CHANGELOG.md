@@ -8,7 +8,7 @@ shows the same list at https://sheepdog.top/changelog/.
 
 ## December 2026
 
-Sheepdog 0.1.33 to 0.2.32 · app 0.2.14 to 0.2.32
+Sheepdog 0.1.33 to 0.2.33 · app 0.2.14 to 0.2.33
 
 - **Upgrade note: Update Sheepdog.app to 0.2.26 or newer to use the herdr-app panel's **Answer…** button.** With an older app the panel asks you to update it; you can still answer in the app's own window. *(Sheepdog 0.2.29, 2026-12-24)*
 - **Upgrade note: `sheepdog setup --card cost` is gone: use `--card recommended`.** They already chose the same thing. *(Sheepdog 0.2.29, 2026-12-24)*
@@ -28,6 +28,7 @@ Sheepdog 0.1.33 to 0.2.32 · app 0.2.14 to 0.2.32
 - **New: See and control your Mac from your iPhone or iPad.** Show screen opens your Mac's own Screen Sharing in high quality, with touch or trackpad control, the Mac's sound and copy and paste between the two; Fill screen came in app 0.2.20. *(app 0.2.16, 2026-12-14)* [Docs](https://sheepdog.top/docs/show-screen/)
 - **New: Your coding agent can set Sheepdog up for you.** Paste one line into Claude Code, Codex or another agent: it installs Sheepdog, asks you a few questions and fixes what `sheepdog doctor` finds, while you type your API keys yourself. *(Sheepdog 0.1.36, 2026-12-13)* [Docs](https://sheepdog.top/docs/agent-setup/)
 - **New: Run the factory from your Mac.** The Sheepdog panel in herdr-app shows factory projects, the board, the task graph and each task, and Sheepdog.app answers a factory question. Since 0.1.38 the board is also its own herdr.dev mod, in a tab as wide as the window. *(Sheepdog 0.1.34, 2026-12-12)* [Docs](https://sheepdog.top/docs/mac/)
+- **Better: An agent now opens on its chat.** When it has none, or waits for something only its terminal can answer, it opens on the terminal, and you can switch at any time. The app remembers the view you choose in the menu. *(Sheepdog 0.2.33 + app 0.2.33, 2026-12-27)* [Docs](https://sheepdog.top/docs/app-screens/#view-as-chat)
 - **Better: An agent's terminal in the web app fills your window and follows its size, as on iPhone and iPad.** In a wide window the terminal, the changes and the files get the most room, and the conversation is the narrow column. Press **Computer's size** to keep the size it has on the computer; this browser remembers it. *(Sheepdog 0.2.29, 2026-12-24)* [Docs](https://sheepdog.top/docs/browser/)
 - **Better: Try Sheepdog without an API key.** `sheepdog demo` opens a page where a scripted agent asks you something, and one tap answers it. *(Sheepdog 0.2.27, 2026-12-23)* [Docs](https://sheepdog.top/docs/quick-start/#no-agents-yet-use-the-demo)
 - **Better: Agents on your other computers say where they run.** When you added a computer to Herdr, its agents are called "Claude on studio", and if the connection drops Sheepdog says so once and keeps their questions, instead of saying they went away. *(Sheepdog 0.1.42, 2026-12-22)* [Docs](https://sheepdog.top/docs/how-it-works/#questions)
@@ -119,6 +120,10 @@ Sheepdog 0.1.33 to 0.2.32 · app 0.2.14 to 0.2.32
 - **Better: Pick or create a folder when you start a space, agent or shell from the phone.** Browse your project folders, or make a new one, instead of typing a path. *(Sheepdog 0.1.38 + app 0.2.19, 2026-12-16)* [Docs](https://sheepdog.top/docs/phone/)
 - **Better: The factory is easier to start and to read.** The coordinator greets you and waits for your start, you choose models at the first start, every setting is explained in plain words and the defaults are roomier. An idle worker now gets a nudge, and `sheepdog factory --skill` prints a skill for your own agent. *(Sheepdog 0.1.33, 2026-12-11)* [Docs](https://sheepdog.top/docs/factory/)
 - **Better: A clearer factory on iPhone and iPad.** The task graph folds and opens full screen, a project opens on its coordinator's terminal, the iPad shows the terminal and the board side by side, and settings and the New project sheet are shorter. *(app 0.2.14, 2026-12-11)* [Docs](https://sheepdog.top/docs/phone/)
+- **Fixed: Sheepdog no longer takes the words of a Codex sub-agent, or of a `codex exec` that the agent runs, for the agent's own.** Its name, its last message and what you hear could come from the wrong conversation. *(Sheepdog 0.2.33, 2026-12-27)*
+- **Fixed: Sheepdog no longer shows an old Claude Code conversation for an agent that was started through a wrapper.** That could happen when the wrapper got the process number of a Claude Code that had ended. *(Sheepdog 0.2.33, 2026-12-27)*
+- **Fixed: Bold and italic words next to Chinese text no longer show their stars.** An agent's `**通过。**中间` now reads as bold, also around code. *(app 0.2.33, 2026-12-27)*
+- **Fixed: Quotes and dividing lines in an agent's message now look like that.** In the chat a quote is set in behind a thin bar with its paragraphs kept apart, and `---` is a thin line instead of three dashes. *(Sheepdog 0.2.33 + app 0.2.33, 2026-12-27)*
 - **Fixed: `sheepdog status` now says what is off while Sheepdog is stopped.** It used to name an orchestrator model even with no key for it, and the log now also says when an AI personal assistant is connected or disconnected. *(Sheepdog 0.2.31, 2026-12-26)*
 - **Fixed: On a Linux login without a systemd user session, setup and status no longer suggest a start at login that would fail.** With voice off, setup no longer sends you to the voice page. *(Sheepdog 0.2.31, 2026-12-26)*
 - **Fixed: A question that ends in a Chinese question mark no longer has a stray full stop behind it.** *(Sheepdog 0.2.31, 2026-12-26)*
