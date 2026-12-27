@@ -23,6 +23,7 @@ package workerlog
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"errors"
 	"io"
 	"os"
@@ -43,6 +44,9 @@ const (
 	ReasonNotFound = "not_found"
 	// ReasonUnreadable: the file exists but could not be opened or read.
 	ReasonUnreadable = "unreadable"
+	// ReasonCarrier: the terminal only carries sessions that have ids of
+	// their own (Reader.Sessions).
+	ReasonCarrier = "carries_sessions"
 )
 
 // MissingError is why a session's transcript could not be read.
@@ -288,6 +292,7 @@ type Options struct {
 // safe for concurrent use.
 type Reader struct {
 	opts Options
+	rows func(context.Context) []procRow // procTable; tests count and make up
 
 	mu       sync.Mutex
 	cursors  map[string]*cursor
@@ -344,7 +349,7 @@ func New(opts Options) *Reader {
 			opts.GrokHome = filepath.Join(home, ".grok")
 		}
 	}
-	return &Reader{opts: opts, cursors: map[string]*cursor{}, pids: map[string]pidEntry{}, gens: map[string]uint64{}, chats: map[string]chatFound{}, stores: map[string]grokStore{}, pictures: make(chan struct{}, picturesAtOnce), agyFiles: map[string]*agyFile{}}
+	return &Reader{opts: opts, rows: procTable, cursors: map[string]*cursor{}, pids: map[string]pidEntry{}, gens: map[string]uint64{}, chats: map[string]chatFound{}, stores: map[string]grokStore{}, pictures: make(chan struct{}, picturesAtOnce), agyFiles: map[string]*agyFile{}}
 }
 
 // Locate returns the transcript file of sess.

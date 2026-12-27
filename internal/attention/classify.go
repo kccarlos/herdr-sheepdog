@@ -12,8 +12,11 @@ type Group string
 
 // The groups, in the order the list shows them.
 const (
-	GroupNeedsYou   Group = "needs_you"
-	GroupWorking    Group = "working"
+	GroupNeedsYou Group = "needs_you"
+	GroupWorking  Group = "working"
+	// GroupRunning is a session that runs, and what it does is not known.
+	// Classify never says it.
+	GroupRunning    Group = "running"
 	GroupDone       Group = "done"
 	GroupNotRunning Group = "not_running"
 )
@@ -25,10 +28,12 @@ func (g Group) rank() int {
 		return 0
 	case GroupWorking:
 		return 1
-	case GroupDone:
+	case GroupRunning:
 		return 2
+	case GroupDone:
+		return 3
 	}
-	return 3
+	return 4
 }
 
 // Attention is what the list needs to know about one agent beyond its

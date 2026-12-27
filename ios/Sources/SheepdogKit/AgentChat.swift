@@ -11,22 +11,26 @@ public enum AgentWindowMode: String, Hashable, Sendable {
 
 /// The view of one open window. It starts on the remembered one, or on the terminal when the agent
 /// waits there for something the chat cannot answer. Without a chat to show it moves to the terminal
-/// by itself, but never away from what was chosen in this window.
+/// by itself, but never away from what was chosen in this window. A view-only session has nothing but
+/// its chat.
 public struct AgentWindowChoice: Equatable, Sendable {
     public private(set) var mode: AgentWindowMode
     private var isChosen = false
+    private let viewOnly: Bool
 
-    public init(remembered: AgentWindowMode, needsTerminal: Bool) {
-        mode = needsTerminal ? .terminal : remembered
+    public init(remembered: AgentWindowMode, needsTerminal: Bool, viewOnly: Bool = false) {
+        mode = viewOnly ? .chat : needsTerminal ? .terminal : remembered
+        self.viewOnly = viewOnly
     }
 
     public mutating func choose(_ next: AgentWindowMode) {
+        guard !viewOnly else { return }
         mode = next
         isChosen = true
     }
 
     public mutating func noChat() {
-        if !isChosen { mode = .terminal }
+        if !isChosen, !viewOnly { mode = .terminal }
     }
 }
 

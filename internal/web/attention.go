@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/kccarlos/herdr-sheepdog/internal/attention"
 	"github.com/kccarlos/herdr-sheepdog/internal/herdr"
 	"github.com/kccarlos/herdr-sheepdog/internal/state"
 	"github.com/kccarlos/herdr-sheepdog/internal/supervisor"
@@ -38,6 +39,12 @@ type Attention interface {
 type AgentView struct {
 	state.Agent
 	Attention *supervisor.AgentAttention `json:"attention,omitempty"`
+	// ViewOnly marks a session that another agent's terminal carries, and
+	// Terminal is that agent's pane id (sessions.go).
+	ViewOnly bool   `json:"view_only,omitempty"`
+	Terminal string `json:"terminal,omitempty"`
+	// Sessions is how many sessions this agent's terminal carries.
+	Sessions int `json:"sessions,omitempty"`
 }
 
 // attentionHost is the supervisor's attention half, when it has one.
@@ -49,13 +56,26 @@ func (s *Server) attentionHost() (Attention, bool) {
 	return a, true
 }
 
-// agentViews adds each agent's attention and the top-level attention_counts
-// and space_mutes to /api/state. Without the feature the agents go out as
-// they were and the other two are nil.
+// agentViews adds the sessions, each agent's attention and the top-level
+// attention_counts and space_mutes to /api/state. Without the feature the
+// agents go out without attention and the other two are nil.
 func (s *Server) agentViews(ctx context.Context, agents []state.Agent) ([]AgentView, *supervisor.AttentionCounts, []supervisor.SpaceMuteInfo) {
-	views := make([]AgentView, len(agents))
-	for i, a := range agents {
-		views[i].Agent = a
+	carried := map[string]int{}
+	views := make([]AgentView, 0, len(agents))
+	var sessions []supervisor.AgentSession
+	if h, ok := s.deps.Supervisor.(sessionHost); ok {
+		sessions = h.Sessions()
+	}
+	for _, c := range sessions {
+		carried[c.Terminal]++
+	}
+	for _, a := range agents {
+		views = append(views, AgentView{Agent: a, Sessions: carried[a.PaneID]})
+	}
+	terminals := len(agents)
+	for _, c := range sessions {
+		agents = append(agents, c.Agent)
+		views = append(views, AgentView{Agent: c.Agent, ViewOnly: true, Terminal: c.Terminal})
 	}
 	host, ok := s.attentionHost()
 	if !ok {
@@ -67,6 +87,18 @@ func (s *Server) agentViews(ctx context.Context, agents []state.Agent) ([]AgentV
 		st := host.AttentionState(ctx, agents)
 		for i, a := range agents {
 			if att, ok := st.Agents[a.PaneID]; ok {
+				if j := i - terminals; j >= 0 {
+					att.Group = sessions[j].Group()
+					att.Seen = new(uint64) // so that no client has a turn to mark as seen
+				} else if views[i].Sessions > 0 {
+					// Its sessions are listed for it, unless it needs the user.
+					switch {
+					case att.Group == attention.GroupWorking:
+						st.Counts.Working--
+					case att.Group == attention.GroupDone && att.Unread:
+						st.Counts.DoneUnread--
+					}
+				}
 				views[i].Attention = &att
 			}
 		}

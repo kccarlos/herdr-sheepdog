@@ -153,6 +153,21 @@ works on.
   buttons, so you can answer any of them, not only the one the voice is on.
 - **The round button** opens the agent's window ([Agent window](#agent-window)).
 
+### Several Claude Code sessions in one terminal
+
+`claude remote-control` runs its sessions below one terminal. Each session has its
+own card, in the app and in the [browser](browser.md), with its name, whether it works,
+its chat and what it changed.
+
+- **Its name** is the one Claude Code gave it, else the first line of what you first
+  wrote in it, else its folder with a few characters of its id.
+- **You can look, not type.** Write to a session where you started it. Sheepdog does
+  not announce it either: no notification comes when it finishes or asks something,
+  and the voice does not know it.
+- **The terminal** has no card of its own then. In a session, **⋯ ▸ Open the terminal
+  it runs in** shows it.
+- **Running** holds the sessions that Claude Code does not say more about.
+
 ### New agent
 
 **+ ▸ New agent** takes two steps.

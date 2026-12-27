@@ -222,6 +222,7 @@ struct AllAgentsView: View {
                 (.needsYou, asks.map(CardItem.ask) + needsHeads.map(CardItem.head)
                     + agents.filter { $0.group == .needsYou }.map(CardItem.agent)),
                 (.working, workHeads.map(CardItem.head) + agents.filter { $0.group == .working }.map(CardItem.agent)),
+                (.running, agents.filter { $0.group == .running }.map(CardItem.agent)),
                 (.done, doneHeads.map(CardItem.head) + agents.filter { $0.group == .done }.map(CardItem.agent)),
             ]
             ForEach(groups, id: \.0) { group, items in

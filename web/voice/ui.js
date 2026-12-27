@@ -265,6 +265,7 @@ export function createUI({ state, approvals, openCard, misread, say, loadOlder, 
     if (state.appState?.demo) for (const id of ['settings-link', 'assistants-link', 'add-menu', 'factory-link']) $(id).hidden = true; // the demo has neither Setup nor herdr
     $('app-main').classList.toggle('voiceless', noVoice); // no T and M among the keys
     $('app-main').classList.toggle('nobody', (!aim || Boolean(state.appState?.demo)) && nobodyAnswers(state.appState)); // a real agent still takes words
+    $('app-main').classList.toggle('view-only', view === 'agent' && Boolean(to?.view_only));
     $('btn-connect').disabled = $('btn-text').disabled = state.offline;
     if (aim && !to) $('btn-text').disabled = true; // it is gone
     $('send-off').hidden = !state.offline;

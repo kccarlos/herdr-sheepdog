@@ -32,7 +32,7 @@ var (
 func (s *Server) filesRoot(r *http.Request) (root *files.Root, pane, space string, err error) {
 	var dir string
 	if pane = r.PathValue("pane_id"); pane != "" {
-		row, ok := s.deps.Store.Get(pane)
+		row, ok := s.agentRow(r.Context(), pane)
 		if !ok {
 			return nil, "", "", errNoAgent
 		}

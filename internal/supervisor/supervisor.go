@@ -328,6 +328,8 @@ type Supervisor struct {
 	// stop procedure can abort it instead of waiting out its timeout.
 	sends map[string]*inflightSend
 
+	sessions sessionList // (sessions.go)
+
 	store   *state.Store
 	herdr   Herdr
 	querier Querier

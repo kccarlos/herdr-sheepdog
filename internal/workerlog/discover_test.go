@@ -654,6 +654,10 @@ func TestProcessTableAndLsofParsers(t *testing.T) {
 	if len(got) < 4 || got[0] != 400 || got[1] != 401 || got[2] != 402 {
 		t.Fatalf("walkProcessTree = %v, want [400 401 402 ...] first", got)
 	}
+	// With the start, as ps tells it.
+	if rows := parsePsTable([]byte("  400   100   400 Mon Aug 17 05:43:19 2026    \n")); len(rows) != 1 || rows[0].start != "Mon Aug 17 05:43:19 2026" {
+		t.Fatalf("parsePsTable = %+v", rows)
+	}
 	// Linux /proc/<pid>/stat with spaces and parens inside comm name.
 	if row, ok := parseProcStat(402, []byte("402 (claude (node)) S 401 400 100 0 -1\n")); !ok || row.ppid != 401 || row.pgid != 400 {
 		t.Fatalf("parseProcStat = %+v, %v", row, ok)

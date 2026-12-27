@@ -24,7 +24,7 @@ const SWIPE = 50; // px: so far sideways, and the next picture is wanted
 const SAID = 300; // so much of a new message a screen reader is told
 
 const WHAT = { run: 'Run', read: 'Read', edit: 'Edit', search: 'Search', web: 'Web', agent: 'Agent', ask: 'Question' };
-const LONGER = '<p class="mu sm">It is longer. Its terminal has all of it.</p>';
+const LONGER = '<p class="mu sm">It is longer. <span class="in-term">Its terminal has all of it.</span></p>';
 const TERMINAL = '<button class="pill2 quiet" data-tab="term">Open its terminal</button>';
 
 const flat = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();

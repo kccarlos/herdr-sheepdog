@@ -195,6 +195,7 @@ var sessionMissingWhy = map[string]string{
 	workerlog.ReasonUnsupported: "this kind of agent keeps no session record sheepdog can read",
 	workerlog.ReasonNotFound:    "its session record file was not found",
 	workerlog.ReasonUnreadable:  "its session record could not be read",
+	workerlog.ReasonCarrier:     "it only carries Claude Code sessions that you cannot reach; the user sees each on a card of its own",
 }
 
 // RunCLI implements brain.Host.

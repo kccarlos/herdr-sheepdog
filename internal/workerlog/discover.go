@@ -22,6 +22,8 @@ type ProcessRoots struct {
 	PID      int
 	Pgrp     int
 	ShellPID int
+	// RemoteControl: Pgrp is `claude remote-control` (Reader.Sessions).
+	RemoteControl bool
 }
 
 // HasPID reports whether any process root is known.
@@ -146,18 +148,29 @@ func (r *Reader) discoverByPID(sess Session, f Format) (Resolved, bool, error) {
 			}
 			return Resolved{Format: FormatClaude, ID: sid, Source: "pid:claude", Path: p, FromPID: true}, true, nil
 		}
+		if sess.Roots.RemoteControl {
+			ctx, cancel := context.WithTimeout(context.Background(), probeTimeout)
+			carried, err := r.Sessions(ctx, []ProcessRoots{sess.Roots})
+			cancel()
+			if err != nil {
+				return Resolved{}, true, missing(ReasonUnreadable, err)
+			}
+			if len(carried[0]) > 0 {
+				return Resolved{}, true, missing(ReasonCarrier, nil)
+			}
+		}
 		if sess.Pane != "" && hasCached && cached.roots == sess.Roots && cached.format == FormatClaude && cached.agentPID > 0 {
-			if sid, docCwd, ok := r.readClaudePIDFile(cached.agentPID); ok {
+			if s, ok := r.readClaudePIDFile(cached.agentPID); ok {
 				p := cached.path
-				if sid != cached.sessionID || p == "" || !fileExists(p) {
-					p = r.locateClaudeID(sid, sess.Cwd, docCwd)
+				if s.ID != cached.sessionID || p == "" || !fileExists(p) {
+					p = r.locateClaudeID(s.ID, sess.Cwd, s.Cwd)
 				}
-				return finish(cached.agentPID, sid, p)
+				return finish(cached.agentPID, s.ID, p)
 			}
 		}
 		for _, pid := range getPIDs() {
-			if sid, docCwd, ok := r.readClaudePIDFile(pid); ok {
-				return finish(pid, sid, r.locateClaudeID(sid, sess.Cwd, docCwd))
+			if s, ok := r.readClaudePIDFile(pid); ok {
+				return finish(pid, s.ID, r.locateClaudeID(s.ID, sess.Cwd, s.Cwd))
 			}
 		}
 	}
@@ -236,32 +249,6 @@ func (r *Reader) storePIDCache(pane string, gen uint64, entry pidEntry) {
 	r.mu.Unlock()
 }
 
-func (r *Reader) readClaudePIDFile(pid int) (sessionID, cwd string, ok bool) {
-	if pid <= 0 || r.opts.ClaudeSessions == "" {
-		return "", "", false
-	}
-	data, err := os.ReadFile(filepath.Join(r.opts.ClaudeSessions, strconv.Itoa(pid)+".json"))
-	if err != nil {
-		return "", "", false
-	}
-	var doc struct {
-		SessionID string `json:"sessionId"`
-		Cwd       string `json:"cwd"`
-		ProcStart any    `json:"procStart"`
-	}
-	if json.Unmarshal(data, &doc) != nil {
-		return "", "", false
-	}
-	if began, _ := doc.ProcStart.(string); began != "" && otherProcess(began, r.procStart(pid)) {
-		return "", "", false // left by an earlier process with this pid
-	}
-	sid := strings.TrimSpace(doc.SessionID)
-	if sid == "" || strings.ContainsAny(sid, `/\*?[`) {
-		return "", "", false
-	}
-	return sid, strings.TrimSpace(doc.Cwd), true
-}
-
 // otherProcess reports whether recorded, the procStart of Claude Code's file for
 // a pid, is not when the process that has the pid now started (real, from
 // procStart). What cannot be compared tells nothing.
@@ -306,11 +293,7 @@ func (r *Reader) procStart(pid int) string {
 // system, or "".
 func defaultProcStart(pid int) string {
 	if data, err := os.ReadFile(filepath.Join("/proc", strconv.Itoa(pid), "stat")); err == nil {
-		// The name, in parentheses, may hold spaces; the state after it is field 3.
-		if f := strings.Fields(string(data[bytes.LastIndexByte(data, ')')+1:])); len(f) > 19 {
-			return f[19]
-		}
-		return ""
+		return statStart(data)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), probeTimeout)
 	defer cancel()
@@ -321,6 +304,15 @@ func defaultProcStart(pid int) string {
 		return ""
 	}
 	return strings.TrimSpace(string(out))
+}
+
+// statStart is when the process of a /proc/<pid>/stat started.
+func statStart(data []byte) string {
+	// The name, in parentheses, may hold spaces; the state after it is field 3.
+	if f := strings.Fields(string(data[bytes.LastIndexByte(data, ')')+1:])); len(f) > 19 {
+		return f[19]
+	}
+	return ""
 }
 
 func (r *Reader) locateClaudeID(id, cwd, fallbackCwd string) string {
@@ -494,7 +486,7 @@ func (r *Reader) treePIDs(roots ProcessRoots) []int {
 	if r.opts.TreePIDs != nil {
 		return r.opts.TreePIDs(roots)
 	}
-	return defaultTreePIDs(roots)
+	return defaultTreePIDs(roots, r.rows)
 }
 
 func (r *Reader) openFiles(pids []int) []string {
@@ -508,23 +500,34 @@ type procRow struct {
 	pid  int
 	ppid int
 	pgid int
+	// start is as procStart, "" when the table does not say.
+	start string
 }
 
-func defaultTreePIDs(roots ProcessRoots) []int {
+// procTable reads the processes of this computer once.
+func procTable(ctx context.Context) []procRow {
+	if rows := readLinuxProcTable(); len(rows) > 0 {
+		return rows
+	}
+	cmd := exec.CommandContext(ctx, "ps", "-ax", "-o", "pid=,ppid=,pgid=,lstart=")
+	cmd.Env = append(os.Environ(), "LC_ALL=C", "TZ=UTC") // as defaultProcStart
+	out, err := cmd.Output()
+	if err != nil {
+		return nil
+	}
+	return parsePsTable(out)
+}
+
+func defaultTreePIDs(roots ProcessRoots, table func(context.Context) []procRow) []int {
 	direct := roots.Direct()
 	if len(direct) == 0 {
 		return nil
 	}
-	if rows := readLinuxProcTable(); len(rows) > 0 {
-		return walkProcessTree(roots, rows)
-	}
 	ctx, cancel := context.WithTimeout(context.Background(), probeTimeout)
-	out, err := exec.CommandContext(ctx, "ps", "-ax", "-o", "pid=,ppid=,pgid=").Output()
+	rows := table(ctx)
 	cancel()
-	if err == nil {
-		if rows := parsePsTable(out); len(rows) > 0 {
-			return walkProcessTree(roots, rows)
-		}
+	if len(rows) > 0 {
+		return walkProcessTree(roots, rows)
 	}
 	pgrp := roots.Pgrp
 	if pgrp <= 0 {
@@ -582,7 +585,7 @@ func parseProcStat(pid int, data []byte) (procRow, bool) {
 	if err1 != nil || err2 != nil {
 		return procRow{}, false
 	}
-	return procRow{pid: pid, ppid: ppid, pgid: pgid}, true
+	return procRow{pid: pid, ppid: ppid, pgid: pgid, start: statStart(data)}, true
 }
 
 func parsePsTable(out []byte) []procRow {
@@ -598,7 +601,7 @@ func parsePsTable(out []byte) []procRow {
 		if err1 != nil || err2 != nil || err3 != nil || pid <= 0 {
 			continue
 		}
-		rows = append(rows, procRow{pid: pid, ppid: ppid, pgid: pgid})
+		rows = append(rows, procRow{pid: pid, ppid: ppid, pgid: pgid, start: strings.Join(f[3:], " ")})
 	}
 	return rows
 }

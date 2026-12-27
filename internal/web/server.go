@@ -222,6 +222,9 @@ type Deps struct {
 
 	// Heartbeat is the SSE keepalive period (default 15 s).
 	Heartbeat time.Duration
+	// SessionsTick is how often a client of /events has the sessions that
+	// share a terminal looked at (default 5 s; sessions.go).
+	SessionsTick time.Duration
 	// OutQueue is the per-client outbound frame limit (default 256).
 	OutQueue int
 	// StatsInterval is how often a web.client.stats event reports the
@@ -375,6 +378,9 @@ func New(deps Deps) (*Server, error) {
 	if deps.Log == nil || deps.Store == nil {
 		return nil, errors.New("web: Log and Store are required")
 	}
+	if deps.SessionsTick <= 0 {
+		deps.SessionsTick = 5 * time.Second
+	}
 	if deps.Heartbeat <= 0 {
 		deps.Heartbeat = 15 * time.Second
 	}
@@ -480,7 +486,7 @@ func (s *Server) routes() error {
 		return err
 	}
 	for _, rt := range table {
-		h := rt.h
+		h := s.guardSessions(rt)
 		if rt.access == accessDevice && strings.HasPrefix(rt.pattern, "POST ") {
 			// Any POST a paired device makes takes an Idempotency-Key
 			// (idempotency.go).

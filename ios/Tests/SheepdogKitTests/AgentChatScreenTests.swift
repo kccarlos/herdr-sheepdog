@@ -160,6 +160,26 @@ final class AgentChatControllerTests: XCTestCase {
         XCTAssertEqual(AgentWindowChoice(remembered: .terminal, needsTerminal: false).mode, .terminal)
     }
 
+    /// Without a terminal of its own there is nothing to fall back to, whatever is remembered.
+    func testAViewOnlySessionStaysOnItsChat() {
+        var window = AgentWindowChoice(remembered: .terminal, needsTerminal: false, viewOnly: true)
+        XCTAssertEqual(window.mode, .chat)
+        window.noChat()
+        window.choose(.terminal)
+        XCTAssertEqual(window.mode, .chat)
+    }
+
+    /// Its menu has what looks at it, and the way to its terminal.
+    func testTheMenuOfAViewOnlySession() {
+        let menu = AgentWindowMenu(style: .toolbar, observing: false, canResetTextSize: true, actionsAvailable: true, filesAvailable: true,
+                                   working: true, showsChat: true, viewOnly: true, terminal: "t1", others: []) { _ in }
+        let items = menu.entries.compactMap { entry -> AgentWindowMenu.Item? in
+            if case let .button(item, _, _, _, _, _, _, _) = entry { return item }
+            return nil
+        }
+        XCTAssertEqual(items, [.carrier("t1"), .files, .changes])
+    }
+
     func testOnlyAComputerThatAnswersIsWithoutAChat() {
         typealias Phase = AgentChatController.Phase
         for phase in [Phase.refused("No chat."), .tooOld] {

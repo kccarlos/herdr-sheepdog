@@ -172,6 +172,8 @@ public struct Agent: Codable, Equatable, Identifiable, Sendable {
     /// The daemon's herdr states.
     public enum State: String, Codable, Equatable, Sendable {
         case idle, working, blocked, done, unknown, exited
+        /// Only shown (`shownState`): the daemon does not send it.
+        case running
 
         /// Lenient decode: an unrecognised state reads as `.unknown` rather
         /// than failing the whole `/api/state` response.
@@ -209,6 +211,16 @@ public struct Agent: Codable, Equatable, Identifiable, Sendable {
     /// Group, unread, pinned and muted (`attention`).
     public var attention: AgentAttention?
     public var labels: [String: String]?
+    /// A session that another agent's terminal carries: the daemon shows it and takes nothing for it.
+    public var viewOnly: Bool?
+    /// The pane id of the agent whose terminal carries this session.
+    public var terminal: String?
+    /// How many sessions this agent's terminal carries. Each is an agent of its own beside it.
+    public var sessions: Int?
+
+    public var isViewOnly: Bool { viewOnly == true }
+    /// Its sessions stand for it in the lists, unless it needs the user itself.
+    public var isListedBySessions: Bool { (sessions ?? 0) > 0 && group != .needsYou }
 
     public var isFactoryAgent: Bool { !(labels?["sheepdog.project"]?.trimmed.isEmpty ?? true) }
 
@@ -221,7 +233,8 @@ public struct Agent: Codable, Equatable, Identifiable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case alias, kind, name, state, journal, synthetic, spoken, cwd, title, attention, labels
+        case alias, kind, name, state, journal, synthetic, spoken, cwd, title, attention, labels, terminal, sessions
+        case viewOnly = "view_only"
         case paneID = "pane_id"
         case workspaceLabel = "workspace_label"
         case stateSince = "state_since"
@@ -251,7 +264,10 @@ public struct Agent: Codable, Equatable, Identifiable, Sendable {
         title: String? = nil,
         attention: AgentAttention? = nil,
         labels: [String: String]? = nil,
-        firstSeen: Date? = nil
+        firstSeen: Date? = nil,
+        viewOnly: Bool? = nil,
+        terminal: String? = nil,
+        sessions: Int? = nil
     ) {
         self.paneID = paneID
         self.alias = alias
@@ -272,6 +288,9 @@ public struct Agent: Codable, Equatable, Identifiable, Sendable {
         self.attention = attention
         self.labels = labels
         self.firstSeen = firstSeen
+        self.viewOnly = viewOnly
+        self.terminal = terminal
+        self.sessions = sessions
     }
 
     /// The one-line subtitle on a chip: the pending question wins, then an
