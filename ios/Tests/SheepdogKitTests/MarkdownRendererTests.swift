@@ -134,4 +134,52 @@ final class MarkdownRendererTests: XCTestCase {
     func testTaskListItems() {
         XCTAssertEqual(MarkdownRenderer.plain("- [ ] write\n- [x] test"), "☐ write\n☑ test")
     }
+
+    /// Catches a quote shown with its ">", its paragraphs run together, or a list, code or quote in it lost.
+    func testAQuoteKeepsItsParagraphsAndWhatStandsInIt() {
+        let text = "He said:\n> one **bold**\n> more\n>\n> two\n> - item\n> ```\n>   x > y\n> ```\n>> inner\nafter"
+        XCTAssertEqual(MarkdownRenderer.blocks(text), [
+            .paragraph("He said:"),
+            .quote([
+                .paragraph("one **bold**\nmore"),
+                .paragraph("two"),
+                .list([.init(marker: "•", depth: 0, text: "item")]),
+                .code("  x > y"),
+                .quote([.paragraph("inner")]),
+            ]),
+            .paragraph("after"),
+        ])
+        XCTAssertEqual(MarkdownRenderer.blocks("a > b\n```\n> x\n```"), [.paragraph("a > b"), .code("> x")])
+    }
+
+    /// Catches a bubble or a VoiceOver label with the ">" or the dashes in it, and a lost inline style.
+    func testAQuoteAndARuleInOneText() {
+        let s = MarkdownRenderer.render("a\n\n---\n\n> one **bold**\n> more\n>\n> two")
+        XCTAssertEqual(String(s.characters), "a\n\n    one bold\n    more\n\n    two")
+        XCTAssertEqual(intents(s, of: "bold"), .stronglyEmphasized)
+    }
+
+    /// Catches a crash: each quote in a quote is a call, and a line can hold thousands of ">".
+    func testThousandsOfQuotesInEachOtherDoNotUseUpTheStack() {
+        XCTAssertTrue(MarkdownRenderer.plain(String(repeating: ">", count: 50_000) + "end").hasSuffix(">end"))
+    }
+
+    /// Catches a rule shown as its marks, or `* * *` read as a list item.
+    func testARuleAloneOnItsLine() {
+        for rule in ["---", "***", "___", "- - -", "* * *", "  -----  "] {
+            XCTAssertEqual(MarkdownRenderer.blocks("a\n\n\(rule)\n\nb"), [.paragraph("a"), .rule, .paragraph("b")], rule)
+        }
+        XCTAssertEqual(MarkdownRenderer.blocks("a\n***\nb"), [.paragraph("a"), .rule, .paragraph("b")])
+        XCTAssertEqual(MarkdownRenderer.blocks("- a\n---"), [.list([.init(marker: "•", depth: 0, text: "a")]), .rule])
+    }
+
+    /// Catches a table's separator, YAML front matter in code or a heading's underline drawn as a rule.
+    func testWhatOnlyLooksLikeARuleIsNone() {
+        XCTAssertEqual(MarkdownRenderer.blocks("a|b\n---|---\n1|2"), [.table(.init(header: ["a", "b"], rows: [["1", "2"]]))])
+        XCTAssertEqual(MarkdownRenderer.blocks("| a |\n---\n| 1 |"), [.table(.init(header: ["a"], rows: [["1"]]))])
+        XCTAssertEqual(MarkdownRenderer.blocks("```yaml\n---\nname: x\n---\n```"), [.code("---\nname: x\n---")])
+        for text in ["Title\n---", "--", "**bold**", "--- a", "|---|---|"] {
+            XCTAssertEqual(MarkdownRenderer.blocks(text), [.paragraph(text)])
+        }
+    }
 }

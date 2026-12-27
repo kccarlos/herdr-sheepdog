@@ -21,10 +21,18 @@ const isRule = (line) => /^(\|\s*)?:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?$/.test(li
 // One rule for both places that ask. Four spaces make it text: a comment in a shell command.
 const HEADING = /^ {0,3}(#{1,4})\s+([^]*)$/;
 
+// `---`, `***` or `___` alone on a line. Dashes right under words are a heading's underline, not this.
+const BREAK = /^ {0,3}([-*_])[ \t]*(?:\1[ \t]*){2,}$/;
+// A quote this deep keeps the ">" of a deeper one as text: a line of thousands must not use up the stack.
+const DEEPEST = 5;
+
 /** A small, safe markdown renderer (everything is escaped first):
- * headings, paragraphs, bullet and numbered lists, tables, code fences
- * and quotes. Returns HTML. */
-export function renderMarkdown(md) {
+ * headings, paragraphs, bullet and numbered lists, tables, code fences,
+ * rules and quotes. Returns HTML. */
+export function renderMarkdown(md) { return blocks(md, 0); }
+
+/** quoted: how many quotes the text stands in. */
+function blocks(md, quoted) {
   const lines = String(md || '').replace(/\r\n?/g, '\n').split('\n');
   const out = [];
   let i = 0;
@@ -55,10 +63,15 @@ export function renderMarkdown(md) {
       i++;
       continue;
     }
+    if (BREAK.test(line)) {
+      out.push('<hr aria-hidden="true">');
+      i++;
+      continue;
+    }
     if (/^\s*([-*+]|\d+[.)])\s+/.test(line)) {
       const ordered = /^\s*\d/.test(line);
       const items = [];
-      while (i < lines.length && /^\s*([-*+]|\d+[.)])\s+/.test(lines[i])) {
+      while (i < lines.length && /^\s*([-*+]|\d+[.)])\s+/.test(lines[i]) && !BREAK.test(lines[i])) {
         items.push(lines[i].replace(/^\s*([-*+]|\d+[.)])\s+/, ''));
         i++;
       }
@@ -66,10 +79,10 @@ export function renderMarkdown(md) {
       out.push(`<${tag}>` + items.map((t) => `<li>${inline(t)}</li>`).join('') + `</${tag}>`);
       continue;
     }
-    if (/^\s*>/.test(line)) {
+    if (quoted < DEEPEST && /^\s*>/.test(line)) {
       const q = [];
       while (i < lines.length && /^\s*>/.test(lines[i])) q.push(lines[i++].replace(/^\s*>\s?/, ''));
-      out.push(`<blockquote>${inline(q.join(' '))}</blockquote>`);
+      out.push(`<blockquote>${blocks(q.join('\n'), quoted + 1)}</blockquote>`);
       continue;
     }
     if (line.trim() === '') {
@@ -77,7 +90,7 @@ export function renderMarkdown(md) {
       continue;
     }
     const para = [lines[i++]]; // always one line, or this would never end
-    while (i < lines.length && lines[i].trim() !== '' && !HEADING.test(lines[i]) && !/^\s*(```|[-*+]\s|\d+[.)]\s|>)/.test(lines[i]) &&
+    while (i < lines.length && lines[i].trim() !== '' && !HEADING.test(lines[i]) && (/^\s*-+\s*$/.test(lines[i]) || !BREAK.test(lines[i])) && !/^\s*(```|[-*+]\s|\d+[.)]\s|>)/.test(lines[i]) &&
       !(lines[i].includes('|') && i + 1 < lines.length && isRule(lines[i + 1]))) para.push(lines[i++]);
     out.push(`<p>${inline(para.join(' '))}</p>`);
   }

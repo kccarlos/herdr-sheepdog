@@ -4,8 +4,8 @@ import Foundation
 /// without letting it take over the layout: inline styles (bold, italic,
 /// `code`, links) through Foundation's `AttributedString(markdown:)`, and a
 /// small block pass on top — paragraphs, bullet and numbered lists, fenced
-/// code as a monospaced block, GitHub-style tables. Headings are bold body
-/// text, never large.
+/// code as a monospaced block, GitHub-style tables, quotes, rules. Headings
+/// are bold body text, never large.
 ///
 /// Everything comes out as one `AttributedString`, so a SwiftUI `Text`
 /// shows it with its own `lineLimit`, selection and VoiceOver reading.
@@ -34,7 +34,7 @@ public enum MarkdownRenderer {
         }
     }
 
-    public enum Block: Equatable, Sendable {
+    public indirect enum Block: Equatable, Sendable {
         case paragraph(String)
         case heading(String)
         case list([ListItem])
@@ -43,13 +43,24 @@ public enum MarkdownRenderer {
         /// A paragraph that is only `![alt](source)`. A view with no way to
         /// draw it shows the alt text, as the one-`Text` rendering does.
         case image(alt: String, source: String)
+        /// Lines that begin with ">", without it: any blocks, a quote too.
+        case quote([Block])
+        /// `---`, `***` or `___` alone on a line.
+        case rule
     }
 
     // MARK: - Blocks
 
     /// Splits the text into blocks. Lines are kept as written inside a
     /// paragraph (a worker's line breaks are usually meant).
-    public static func blocks(_ text: String) -> [Block] {
+    public static func blocks(_ text: String) -> [Block] { blocks(text, quoted: 0) }
+
+    /// A quote this deep keeps the ">" of a deeper one as text: a line of
+    /// thousands of them must not use up the stack.
+    static let deepestQuote = 5
+
+    /// `quoted` is how many quotes the text stands in.
+    private static func blocks(_ text: String, quoted: Int) -> [Block] {
         var blocks: [Block] = []
         var paragraph: [String] = []
         var list: [ListItem] = []
@@ -96,6 +107,26 @@ public enum MarkdownRenderer {
                 flushParagraph(); flushList()
                 continue
             }
+            if quoted < deepestQuote, trimmed.hasPrefix(">") {
+                flushParagraph(); flushList()
+                var inside = [unquoted(trimmed)]
+                while index < lines.count {
+                    // Only the start is cut: the end of a code line stays as written.
+                    let next = lines[index].drop { $0 == " " || $0 == "\t" }
+                    guard next.hasPrefix(">") else { break }
+                    inside.append(unquoted(next))
+                    index += 1
+                }
+                blocks.append(.quote(self.blocks(inside.joined(separator: "\n"), quoted: quoted + 1)))
+                continue
+            }
+            // Dashes right under words are a heading's underline, not a rule.
+            let underlines = trimmed.allSatisfy { $0 == "-" } && (!paragraph.isEmpty || (!list.isEmpty && line.hasPrefix("  ")))
+            if !underlines, isRule(line) {
+                flushParagraph(); flushList()
+                blocks.append(.rule)
+                continue
+            }
             // A header row followed by a delimiter row starts a table.
             if trimmed.contains("|"), index < lines.count,
                let alignments = delimiterRow(lines[index]) {
@@ -137,6 +168,21 @@ public enum MarkdownRenderer {
         if let open = code { blocks.append(.code(open.joined(separator: "\n"))) }
         flushParagraph(); flushList()
         return blocks
+    }
+
+    /// A quote's line without its ">" and the space after it.
+    private static func unquoted(_ line: some StringProtocol) -> String {
+        let rest = line.dropFirst()
+        return String(rest.first == " " ? rest.dropFirst() : rest)
+    }
+
+    /// Three or more of one of `-`, `*` and `_`, with nothing but spaces
+    /// between; four spaces in front make it text.
+    static func isRule(_ line: String) -> Bool {
+        guard !line.hasPrefix("    "), !line.hasPrefix("\t") else { return false }
+        let marks = line.filter { $0 != " " && $0 != "\t" }
+        guard marks.count >= 3, let mark = marks.first, "-*_".contains(mark) else { return false }
+        return marks.allSatisfy { $0 == mark }
     }
 
     /// `![alt](source)` and nothing else → (alt, source). A title after the
@@ -409,10 +455,13 @@ public enum MarkdownRenderer {
     /// The whole text as one attributed string: blocks separated by a blank
     /// line, list items on their own lines with their marker, headings in
     /// bold, fenced code monospaced (the `code` presentation intent, which
-    /// SwiftUI's `Text` draws in the monospaced font).
-    public static func render(_ text: String) -> AttributedString {
+    /// SwiftUI's `Text` draws in the monospaced font), quotes indented. One
+    /// `Text` has no line to draw: a rule is the blank line around it.
+    public static func render(_ text: String) -> AttributedString { render(blocks(text)) }
+
+    private static func render(_ blocks: [Block]) -> AttributedString {
         var out = AttributedString()
-        for (i, block) in blocks(text).enumerated() {
+        for (i, block) in blocks.filter({ $0 != .rule }).enumerated() {
             if i > 0 { out += AttributedString("\n\n") }
             switch block {
             case let .paragraph(p):
@@ -436,6 +485,15 @@ public enum MarkdownRenderer {
                 out += mono
             case let .image(alt, source):
                 out += inline("![\(alt)](\(source))")
+            case let .quote(inside):
+                let quote = render(inside)
+                for (j, line) in quote.characters.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
+                    if j > 0 { out += AttributedString("\n") }
+                    if !line.isEmpty { out += AttributedString("    ") }
+                    out += AttributedString(quote[line.startIndex ..< line.endIndex])
+                }
+            case .rule:
+                break
             case let .table(table):
                 // One Text has no grid: the header in bold, then a line
                 // per row. The card sheet draws the real table.

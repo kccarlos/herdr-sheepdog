@@ -70,3 +70,21 @@ test('a rule under a table header may have pipes at its ends or not', () => {
   for (const rule of ['|---|---|', '--|--', ' | :-- | --: | ', '| -- | -- ']) assert.match(renderMarkdown('a|b\n' + rule + '\nc|d'), /<th>a<\/th><th>b<\/th>.*<td>c<\/td><td>d<\/td>/);
   assert.doesNotMatch(renderMarkdown('a|b\n|--|x'), /<table>/);
 });
+
+test('a quote keeps its paragraphs, its inline marks and what stands in it', () => {
+  assert.equal(renderMarkdown('He said:\n> one **bold**\n>\n> two `x`\n> - item\n>> inner\n\nafter'),
+    '<p>He said:</p>\n<blockquote><p>one <strong>bold</strong></p>\n<p>two <code>x</code></p>\n<ul><li>item</li></ul>\n<blockquote><p>inner</p></blockquote></blockquote>\n<p>after</p>');
+  assert.equal(renderMarkdown('> <img src=x>'), '<blockquote><p>&lt;img src=x&gt;</p></blockquote>');
+});
+
+test('thousands of quotes in each other do not use up the stack', () => {
+  assert.match(renderMarkdown('>'.repeat(50000) + 'end'), /&gt;end<\/p>(<\/blockquote>){5}$/);
+});
+
+test('a rule is drawn, and what only looks like one is not', () => {
+  const hr = '<hr aria-hidden="true">';
+  for (const rule of ['---', '***', '___', '- - -', '* * *', '  -----  ']) assert.equal(renderMarkdown('a\n\n' + rule + '\n\nb'), '<p>a</p>\n' + hr + '\n<p>b</p>', rule);
+  assert.equal(renderMarkdown('a\n***\nb'), '<p>a</p>\n' + hr + '\n<p>b</p>');
+  assert.equal(renderMarkdown('- a\n* * *\n- b'), '<ul><li>a</li></ul>\n' + hr + '\n<ul><li>b</li></ul>');
+  for (const not of ['a|b\n---|---\n1|2', '| a |\n|---|\n| 1 |', '```yaml\n---\nname: x\n---\n```', 'Title\n---', '--', '**bold**', '--- a']) assert.doesNotMatch(renderMarkdown(not), /<hr/, not);
+});
