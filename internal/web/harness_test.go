@@ -549,7 +549,7 @@ func newHarness(t *testing.T, o harnessOpts) *harness {
 		}
 		providers = []ProviderInfo{{ID: "gemini", Label: "Gemini", Available: true}, {ID: "deepseek", Label: "DeepSeek", Available: true}, {ID: "openai", Label: "OpenAI", Available: false, Reason: "no OPENAI_API_KEY"}}
 	}
-	scfg := supervisor.Config{Brain: b, Mutes: o.mutes, Factory: o.factory, Notifier: o.notifier, WorkerLog: o.workerLog}
+	scfg := supervisor.Config{Brain: b, Mutes: o.mutes, Factory: o.factory, Notifier: o.notifier, WorkerLog: o.workerLog, SessionsFresh: 20 * time.Millisecond}
 	if o.marks {
 		local, err := attention.NewLocal("", testFleet{h}, attention.Options{})
 		if err != nil {

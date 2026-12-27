@@ -22,8 +22,8 @@ import (
 // speaks of agents, notifies or acts on them can meet one.
 
 const (
-	// sessionsFresh is how long a look counts, and sessionsTimeout the most
-	// that one takes, herdr and the processes together.
+	// sessionsFresh is how long a look counts (Config.SessionsFresh), and
+	// sessionsTimeout the most that one takes, herdr and the processes together.
 	sessionsFresh   = 2 * time.Second
 	sessionsTimeout = time.Second
 
@@ -65,7 +65,7 @@ func (s *Supervisor) Sessions() []AgentSession {
 	l := &s.sessions
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if l.looking == nil && time.Since(l.at) > sessionsFresh && s.track() {
+	if l.looking == nil && time.Since(l.at) > s.cfg.SessionsFresh && s.track() {
 		go func() {
 			defer s.replies.Done()
 			s.LookForSessions(context.Background())
@@ -106,7 +106,7 @@ func (s *Supervisor) LookForSessions(ctx context.Context) {
 		}
 		return
 	}
-	if time.Since(l.at) <= sessionsFresh {
+	if time.Since(l.at) <= s.cfg.SessionsFresh {
 		l.mu.Unlock()
 		return
 	}
