@@ -67,7 +67,7 @@ func TestGrokStore(t *testing.T) {
 	if d, err := r.Read("w1:p1", w.sess); err != nil || len(d.Instructions) != 0 || d.LastAssistant != "The total now rounds half up." {
 		t.Errorf("Read of what is new = %+v, %v", d, err)
 	}
-	if m, err := r.LastMessage(w.sess); err != nil || m.Text != "The total now rounds half up." {
+	if m, err := r.LastMessage(w.sess, nil); err != nil || m.Text != "The total now rounds half up." {
 		t.Errorf("LastMessage = %+v, %v", m, err)
 	}
 

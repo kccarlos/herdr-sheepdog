@@ -81,7 +81,7 @@ func TestLastMessageIsWhole(t *testing.T) {
 		noise := strings.Repeat(`{"type":"noise","text":"`+strings.Repeat("x", 1000)+`"}`+"\n", TailWindow/1000+10)
 		writeJSONFile(t, path, lines[0]+"\n"+fmt.Sprintf(lines[1], q)+"\n"+noise)
 		sess := Session{Agent: string(f), Kind: "path", Value: path}
-		m, err := r.LastMessage(sess)
+		m, err := r.LastMessage(sess, nil)
 		if err != nil || m.Text != long || m.Cut {
 			t.Errorf("%s: LastMessage = %d runes, cut %v, %v; want all %d", f, len([]rune(m.Text)), m.Cut, err, len([]rune(long)))
 		}
@@ -91,7 +91,7 @@ func TestLastMessageIsWhole(t *testing.T) {
 	}
 	path := filepath.Join(dir, "huge.jsonl")
 	writeJSONFile(t, path, fmt.Sprintf(files[FormatGrok][1], `"`+strings.Repeat("y", MaxMessage+5)+`"`)+"\n")
-	if m, err := r.LastMessage(Session{Agent: "grok", Kind: "path", Value: path}); err != nil || len(m.Text) != MaxMessage || !m.Cut {
+	if m, err := r.LastMessage(Session{Agent: "grok", Kind: "path", Value: path}, nil); err != nil || len(m.Text) != MaxMessage || !m.Cut {
 		t.Errorf("huge: %d, cut %v, %v", len(m.Text), m.Cut, err)
 	}
 }
@@ -99,7 +99,7 @@ func TestLastMessageIsWhole(t *testing.T) {
 // agy cuts a long message short in its transcript: the whole one comes from
 // the file beside it, and without that file the message says that it is cut.
 func TestAgyLongMessage(t *testing.T) {
-	m, err := fixtureReader().LastMessage(agySession())
+	m, err := fixtureReader().LastMessage(agySession(), nil)
 	if err != nil || m.Cut || !strings.Contains(m.Text, "- row 39: rounds half up") || strings.Contains(m.Text, "<truncated") {
 		t.Errorf("LastMessage = %+v, %v", m, err)
 	}
@@ -109,7 +109,7 @@ func TestAgyLongMessage(t *testing.T) {
 	}
 	root := t.TempDir()
 	writeJSONFile(t, agyLog(root, agyID), string(data))
-	m, err = New(Options{AgyRoots: []string{root}}).LastMessage(agySession())
+	m, err = New(Options{AgyRoots: []string{root}}).LastMessage(agySession(), nil)
 	if err != nil || !m.Cut || !strings.HasPrefix(m.Text, "# Report") {
 		t.Errorf("alone: %+v, %v", m, err)
 	}
@@ -131,7 +131,7 @@ func TestAgyLongMessages(t *testing.T) {
 	for _, after := range []string{"", `{"step_index":300,"type":"USER_INPUT","content":"And?"}` + "\n"} {
 		appendLines(t, path, after)
 		start := time.Now()
-		m, err := New(Options{}).LastMessage(sess)
+		m, err := New(Options{}).LastMessage(sess, nil)
 		if err != nil || m.Cut || len(m.Text) != 9010 {
 			t.Errorf("LastMessage = %.20q, %d, cut %v, %v", m.Text, len(m.Text), m.Cut, err)
 		}

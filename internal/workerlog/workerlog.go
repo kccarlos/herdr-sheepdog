@@ -279,6 +279,9 @@ type Options struct {
 	// OpenFiles returns the regular file paths open in pids. Nil uses the
 	// host OS (/proc/<pid>/fd on Linux, lsof elsewhere).
 	OpenFiles func(pids []int) []string
+	// ProcStart returns when a process started, in the form of Claude Code's
+	// procStart, "" when unknown. Nil uses the host OS.
+	ProcStart func(pid int) string
 }
 
 // Reader reads transcripts incrementally, one cursor per pane. It is
@@ -286,13 +289,15 @@ type Options struct {
 type Reader struct {
 	opts Options
 
-	mu      sync.Mutex
-	cursors map[string]*cursor
-	pids    map[string]pidEntry
-	gens    map[string]uint64
-	chats   map[string]chatFound // (chat.go)
-	storeMu sync.Mutex           // of stores, held while one is read
-	stores  map[string]grokStore // by path (grokstore.go)
+	mu       sync.Mutex
+	cursors  map[string]*cursor
+	pids     map[string]pidEntry
+	gens     map[string]uint64
+	chats    map[string]chatFound // (chat.go)
+	storeMu  sync.Mutex           // of stores, held while one is read
+	stores   map[string]grokStore // by path (grokstore.go)
+	agyMu    sync.Mutex           // of agyFiles, held while one is read
+	agyFiles map[string]*agyFile  // by path (chat_formats.go)
 }
 
 type cursor struct {
@@ -338,7 +343,7 @@ func New(opts Options) *Reader {
 			opts.GrokHome = filepath.Join(home, ".grok")
 		}
 	}
-	return &Reader{opts: opts, cursors: map[string]*cursor{}, pids: map[string]pidEntry{}, gens: map[string]uint64{}, chats: map[string]chatFound{}, stores: map[string]grokStore{}}
+	return &Reader{opts: opts, cursors: map[string]*cursor{}, pids: map[string]pidEntry{}, gens: map[string]uint64{}, chats: map[string]chatFound{}, stores: map[string]grokStore{}, agyFiles: map[string]*agyFile{}}
 }
 
 // Locate returns the transcript file of sess.
@@ -484,13 +489,21 @@ type Message struct {
 // LastMessage returns the worker's last message whole, for the user's own
 // screens: never for a model, which gets a Digest. Text is "" when the
 // end of the transcript holds none. No pane's cursor moves.
-func (r *Reader) LastMessage(sess Session) (Message, error) {
-	d, cut, err := r.tail(sess, TailWindow, MaxMessage)
+//
+// mask hides its secrets, nil none. It gets the text before that is cut: half
+// a secret no longer looks like one.
+func (r *Reader) LastMessage(sess Session, mask func(string) string) (Message, error) {
+	d, cut, err := r.tail(sess, TailWindow, MaxLine) // a line has no more
 	if err == nil && d.LastAssistant == "" && d.Skipped > 0 {
 		// A long turn of tools can fill the window.
-		d, cut, err = r.tail(sess, MaxBacklog, MaxMessage)
+		d, cut, err = r.tail(sess, MaxBacklog, MaxLine)
 	}
-	return Message{Text: d.LastAssistant, Cut: cut}, err
+	text := d.LastAssistant
+	if mask != nil {
+		text = mask(text)
+	}
+	short := clipRunes(text, MaxMessage)
+	return Message{Text: short, Cut: cut || len(short) < len(text)}, err
 }
 
 // tail summarises the last window bytes of sess's transcript, each message

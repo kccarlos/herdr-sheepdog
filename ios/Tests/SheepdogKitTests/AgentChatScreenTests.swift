@@ -94,6 +94,34 @@ final class AgentChatControllerTests: XCTestCase {
         }
     }
 
+    /// Catches words sent where there is no chat taking the place of the view that says so, before or
+    /// after the refusal; and their never being shown once there is a chat.
+    func testWordsSentWhereThereIsNoChatLeaveTheReasonOnScreen() async {
+        let refusal = AgentChatProblem.refused(reason: "not_reported", sentence: "It has not said which session it is.")
+        let refused = Daemon([.failure(refusal), .failure(refusal), .success(AgentChatPage(rev: "r1"))])
+        await drive(refused) { chat, waits in
+            let id = chat.willSend("run the tests")
+            XCTAssertFalse(chat.isEmpty, "nobody has refused yet")
+            await pump("the refusal") { waits.started == 1 }
+            XCTAssertTrue(chat.isEmpty)
+            chat.sent(id, arrived: true)
+            waits.release()
+            await pump("the second refusal") { waits.started == 2 }
+            _ = chat.willSend("and the linter")
+            XCTAssertTrue(chat.isEmpty)
+            XCTAssertEqual(chat.phase, .refused("It has not said which session it is."))
+            waits.release()
+            await pump("a chat after all") { chat.phase == .shown }
+            XCTAssertFalse(chat.isEmpty, "the words are on their way")
+        }
+        let old = Daemon([.failure(AgentChatProblem.tooOld)])
+        await drive(old) { chat, _ in
+            await pump("the refusal") { chat.phase == .tooOld }
+            _ = chat.willSend("run the tests")
+            XCTAssertTrue(chat.isEmpty)
+        }
+    }
+
     func testTheWindowMenuOffersTheOtherView() {
         func titles(_ showsChat: Bool?) -> [String] {
             AgentWindowMenu(style: .toolbar, observing: false, canResetTextSize: true, actionsAvailable: false, filesAvailable: false,

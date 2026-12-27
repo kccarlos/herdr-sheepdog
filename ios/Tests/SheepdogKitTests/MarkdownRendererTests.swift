@@ -42,6 +42,30 @@ final class MarkdownRendererTests: XCTestCase {
         }
     }
 
+    /// Catches the stars left around a code span whose backtick stands between them and a Chinese letter.
+    func testBoldCodeBesideChineseShowsNoStars() {
+        for (text, shown, code) in [("**`foo`**是新的", "foo是新的", "foo"), ("运行**`make test`**。", "运行make test。", "make test"),
+                                    ("用**`a`**和**`b`**吧", "用a和b吧", "b"), ("看*`foo`*的", "看foo的", "foo")] {
+            let parsed = MarkdownRenderer.inline(text)
+            XCTAssertEqual(String(parsed.characters), shown)
+            let style: InlinePresentationIntent = text.contains("**") ? .stronglyEmphasized : .emphasized
+            XCTAssertEqual(intents(parsed, of: code), [.code, style], text)
+        }
+    }
+
+    /// Catches a footnote's or a file name's single star being taken for italics: these show as written.
+    func testSingleStarsThatAreNotItalicsBesideChineseStay() {
+        for text in ["价格*，数量*均不含税", "价格*（含税），数量*均不含税", "用 *.go、*md", "用 *_test.go，*md 不要", "只看 *.go。*md 不看"] {
+            XCTAssertEqual(MarkdownRenderer.markingWideDelimiters(text), text)
+            let parsed = MarkdownRenderer.inline(text)
+            XCTAssertEqual(String(parsed.characters), text)
+            XCTAssertTrue(parsed.runs.allSatisfy { $0.inlinePresentationIntent == nil }, text)
+        }
+        for (text, shown) in [("*注意：*see below", "注意：see below"), ("*首先，*我们看", "首先，我们看"), ("他说*“可以”*了", "他说“可以”了")] {
+            XCTAssertEqual(String(MarkdownRenderer.inline(text).characters), shown)
+        }
+    }
+
     func testHeadingIsBoldBodyTextNotATitle() {
         XCTAssertEqual(MarkdownRenderer.blocks("## Summary\nAll done."), [.heading("Summary"), .paragraph("All done.")])
         let s = MarkdownRenderer.render("# Big *news* #\n\nbody")

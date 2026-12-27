@@ -66,7 +66,7 @@ func (s *Supervisor) LastMessage(ctx context.Context, paneID string) (LastMessag
 	if err != nil {
 		return LastMessage{}, err
 	}
-	m, err := s.cfg.WorkerLog.LastMessage(sess)
+	m, err := s.cfg.WorkerLog.LastMessage(sess, s.cfg.Redactor.String)
 	s.syncDiscoveredSession(paneID)
 	if err != nil {
 		return LastMessage{}, noMessage(workerlog.Reason(err))
@@ -74,5 +74,5 @@ func (s *Supervisor) LastMessage(ctx context.Context, paneID string) (LastMessag
 	if m.Text == "" {
 		return LastMessage{}, noMessage(reasonEmpty)
 	}
-	return LastMessage{Text: s.cfg.Redactor.String(m.Text), Cut: m.Cut}, nil
+	return LastMessage{Text: m.Text, Cut: m.Cut}, nil
 }

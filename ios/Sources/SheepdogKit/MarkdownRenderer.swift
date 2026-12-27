@@ -311,8 +311,14 @@ public enum MarkdownRenderer {
                     let opens = !isMark(first) || isSpace(ahead) || isMark(ahead)
                     let closes = !isMark(before) || isSpace(after) || isMark(after)
                     // Only beside Chinese: "看*.go 和*.md" are two file names, not a pair.
-                    let mayOpen = opens || isWideMark(first) || (isWide(ahead) && "([\"'#$".contains(first ?? " "))
-                    let mayClose = closes || isWideMark(before) || (isWide(after) && ".,:;!?)]%\"'".contains(before ?? " "))
+                    var mayOpen = opens || isWideMark(first) || (isWide(ahead) && "([\"'#$`".contains(first ?? " "))
+                    var mayClose = closes || isWideMark(before) || (isWide(after) && ".,:;!?)]%\"'`".contains(before ?? " "))
+                    if kind == 0 {
+                        // One star is also a footnote's ("价格*，数量*均不含税", "价格*（含税），数量*均") or a
+                        // file name's ("用 *.go、*md").
+                        if !opens, "，。、；：！？）」』】》〉”’".contains(first ?? " ") || !isMark(before) { mayOpen = false }
+                        if !closes, before == "、" || !isWide(after) && ("，；".contains(before ?? " ") || "./".contains(first ?? " ")) { mayClose = false }
+                    }
                     if !(opens && closes), mayOpen, mayClose {
                         swaps[start] = (delimiters[kind].open, count)
                         swaps[run] = (delimiters[kind].close, count)

@@ -20,8 +20,8 @@ import (
 
 // The chat (dev/reference/ws-contract.md "Agent window: the chat"): the end
 // of a session's transcript as the items a person reads, for the user's own
-// screens and no model. Nothing is kept between two calls: an item's id and
-// line are its byte offset in the file, and the client says how far it has
+// screens and no model. No word of it is kept between two calls: an item's id
+// and line are its byte offset in the file, and the client says how far it has
 // read (Rev) and from where it wants to hear again (From).
 
 const (
@@ -143,6 +143,7 @@ var ErrPictureGone = errors.New("workerlog: no such picture")
 // chatFile is an open transcript.
 type chatFile struct {
 	*logFile
+	r     *Reader
 	res   Resolved
 	cwd   string
 	epoch string
@@ -194,7 +195,7 @@ func (r *Reader) openChat(sess Session, mask func(string) string) (*chatFile, er
 	if err != nil {
 		return nil, err
 	}
-	f := &chatFile{logFile: fh, res: res, cwd: sess.Cwd, mask: mask}
+	f := &chatFile{logFile: fh, r: r, res: res, cwd: sess.Cwd, mask: mask}
 	if mask == nil {
 		f.mask = func(s string) string { return s }
 	}
@@ -269,7 +270,7 @@ func (f *chatFile) news(from, known int64) (ChatPage, bool, error) {
 	if f.size-from > chatNews {
 		// A step that still runs, with a lot after it. What came before the
 		// last part of what the client knows stays as it has it.
-		at := f.lineAfter(max(from, known-chatNews/2))
+		at := lineAfter(f, max(from, known-chatNews/2), f.size)
 		if at > known || f.size-at > chatNews {
 			return ChatPage{}, false, nil
 		}
@@ -293,12 +294,12 @@ func (f *chatFile) news(from, known int64) (ChatPage, bool, error) {
 	return ChatPage{Rev: f.rev(end, p), Items: items, From: later}, len(items) <= chatNewsItems, nil
 }
 
-// lineAfter is the first line that starts at or after a byte.
-func (f *chatFile) lineAfter(at int64) int64 {
+// lineAfter is the first line that starts at or after a byte of a file.
+func lineAfter(f io.ReaderAt, at, size int64) int64 {
 	if at == 0 {
 		return 0
 	}
-	br := bufio.NewReader(io.NewSectionReader(f, at-1, f.size-at+1))
+	br := bufio.NewReader(io.NewSectionReader(f, at-1, size-at+1))
 	for at--; ; {
 		part, err := br.ReadSlice('\n')
 		at += int64(len(part))
@@ -462,7 +463,6 @@ type chatParser struct {
 	waiting []*ChatItem
 	floor   int
 	hasStep bool
-	whole   map[string]map[string]any
 }
 
 func (f *chatFile) parser() *chatParser {

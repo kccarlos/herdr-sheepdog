@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 )
@@ -486,18 +485,106 @@ func (p *chatParser) agy(b []byte) {
 
 // agyFloor finds the first step that a line from end on took back.
 func (f *chatFile) agyFloor(p *chatParser, end int64) error {
-	_, err := scanLines(io.NewSectionReader(f, end, f.size-end), false, func(_ int64, b []byte) bool {
-		var s struct {
-			Index *int `json:"step_index"`
+	err := f.r.agySteps(f.res.Path, end, func(_ *os.File, steps map[agyKey]int64) {
+		for k, at := range steps {
+			if at >= end {
+				p.floor = min(p.floor, k.index)
+			}
 		}
-		if json.Unmarshal(b, &s) == nil && s.Index != nil {
-			p.floor = min(p.floor, *s.Index)
-		}
-		return true
 	})
 	if err != nil {
 		return missing(ReasonUnreadable, err)
 	}
+	return nil
+}
+
+// agyKey tells a step from every other: one that the user went back over is
+// written again under its old index, at another time.
+type agyKey struct {
+	index    int
+	kind, at string
+}
+
+func agyKeyOf(line []byte) (agyKey, bool) {
+	var s struct {
+		Index     *int   `json:"step_index"`
+		Type      string `json:"type"`
+		CreatedAt string `json:"created_at"`
+	}
+	if json.Unmarshal(line, &s) != nil || s.Index == nil {
+		return agyKey{}, false
+	}
+	return agyKey{*s.Index, s.Type, s.CreatedAt}, true
+}
+
+// agyFile is where the steps stand in one of agy's files, from byte from up to
+// byte read: so that a chat asked for every second or two reads only what is
+// new of a file that has many megabytes.
+type agyFile struct {
+	info       os.FileInfo
+	from, read int64
+	// steps has the last line of each.
+	steps map[agyKey]int64
+	used  time.Time
+}
+
+// agySteps calls use with the file at path and where its steps from a byte on
+// stand; steps before it may be among them.
+func (r *Reader) agySteps(path string, from int64, use func(fh *os.File, steps map[agyKey]int64)) error {
+	r.agyMu.Lock()
+	defer r.agyMu.Unlock()
+	fh, err := openRegular(path)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = fh.Close() }()
+	info, err := fh.Stat()
+	if err != nil {
+		return err
+	}
+	now, size := time.Now(), info.Size()
+	for p, f := range r.agyFiles {
+		if now.Sub(f.used) > grokStoreKept {
+			delete(r.agyFiles, p)
+		}
+	}
+	from = lineAfter(fh, min(from, size), size)
+	f := r.agyFiles[path]
+	if f == nil || !os.SameFile(f.info, info) || size < f.read {
+		if from == size {
+			use(fh, nil)
+			return nil
+		}
+		f = &agyFile{from: from, read: from, steps: map[agyKey]int64{}}
+	}
+	f.info, f.used = info, now
+	if from < f.from {
+		_, err = scanLines(io.NewSectionReader(fh, from, f.from-from), false, func(at int64, b []byte) bool {
+			if k, ok := agyKeyOf(b); ok {
+				if _, later := f.steps[k]; !later {
+					f.steps[k] = from + at
+				}
+			}
+			return true
+		})
+		if err != nil {
+			return err
+		}
+		f.from = from
+	}
+	start := f.read
+	n, err := scanLines(io.NewSectionReader(fh, start, size-start), false, func(at int64, b []byte) bool {
+		if k, ok := agyKeyOf(b); ok {
+			f.steps[k] = start + at
+		}
+		return true
+	})
+	if err != nil {
+		return err
+	}
+	f.read += n
+	r.agyFiles[path] = f
+	use(fh, f.steps)
 	return nil
 }
 
@@ -567,28 +654,29 @@ func (p *chatParser) agyWhole(s agyChatStep) (doc object, cut bool) {
 	if !short {
 		return s.doc, false
 	}
-	key := func(o object) string {
-		i, _ := o["step_index"].(float64)
-		return strconv.Itoa(int(i)) + "|" + str(o, "type") + "|" + str(o, "created_at")
+	key := agyKey{s.index, str(s.doc, "type"), str(s.doc, "created_at")}
+	path := filepath.Join(filepath.Dir(p.f.res.Path), "transcript_full.jsonl")
+	from := int64(0)
+	if st, err := os.Stat(path); err == nil {
+		from = max(0, st.Size()-chatReach)
 	}
-	if p.whole == nil {
-		p.whole = map[string]map[string]any{}
-		full := filepath.Join(filepath.Dir(p.f.res.Path), "transcript_full.jsonl")
-		if fh, err := openRegular(full); err == nil {
-			defer func() { _ = fh.Close() }()
-			if st, err := fh.Stat(); err == nil {
-				start := max(0, st.Size()-chatReach)
-				_, _ = scanLines(io.NewSectionReader(fh, start, st.Size()-start), start > 0, func(_ int64, b []byte) bool {
-					if o := decode(b); o["step_index"] != nil {
-						p.whole[key(o)] = o
-					}
-					return true
-				})
-			}
+	_ = p.f.r.agySteps(path, from, func(fh *os.File, steps map[agyKey]int64) {
+		at, ok := steps[key]
+		if !ok {
+			return
 		}
-	}
-	if o := p.whole[key(s.doc)]; o != nil {
-		return o, false
+		_, _ = scanLines(io.NewSectionReader(fh, at, chatLine), false, func(_ int64, b []byte) bool {
+			if k, ok := agyKeyOf(b); ok && k == key {
+				doc = decode(b)
+			}
+			return false
+		})
+		if doc == nil { // not the file that was read
+			delete(p.f.r.agyFiles, path)
+		}
+	})
+	if doc != nil {
+		return doc, false
 	}
 	if time.Since(p.f.info.ModTime()) < agyLate {
 		p.late = true

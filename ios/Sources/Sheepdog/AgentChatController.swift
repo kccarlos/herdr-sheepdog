@@ -24,7 +24,7 @@ final class AgentChatController {
 
     private(set) var phase = Phase.loading
     private(set) var rows: [AgentChatRow] = []
-    /// Nothing was said, and nothing is on its way.
+    /// Nothing was said, and nothing is on its way; or there is no chat, and why is all there is to show.
     private(set) var isEmpty = true
     /// The rows are not the newest any more: why, in a line.
     private(set) var stale: String?
@@ -146,6 +146,7 @@ final class AgentChatController {
             if stale != line { stale = line }
         } else if phase != next {
             phase = next
+            weighEmpty()
         }
     }
 
@@ -162,7 +163,16 @@ final class AgentChatController {
             if !isAtEnd, !hasNews, let last = next.last(where: \.isContent)?.id, last != rows.last(where: \.isContent)?.id { hasNews = true }
             rows = next
         }
-        let empty = log.items.isEmpty && log.sent.isEmpty
+        weighEmpty()
+    }
+
+    private func weighEmpty() {
+        // Words sent to an agent without a chat would stand there as on their way for good.
+        let noChat = switch phase {
+        case .refused, .tooOld: !log.isLoaded
+        case .loading, .shown, .failed: false
+        }
+        let empty = log.items.isEmpty && (log.sent.isEmpty || noChat)
         if empty != isEmpty { isEmpty = empty }
     }
 

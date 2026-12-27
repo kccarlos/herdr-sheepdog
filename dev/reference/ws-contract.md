@@ -1432,7 +1432,7 @@ from the chat, never by a path. The bytes must be a picture's, whatever the name
 says. A file under a name that *Files* hides stays hidden, except in the folders
 where the agents' own programs keep pictures (`.claude`, `.codex`, `Library`), and so does
 Sheepdog's data folder but for the files the user sent. Errors are `{"error",
-"reason"}`, `error` a sentence to show: `404 gone`, `403 files_off` (`web.files`
+"reason"}`, `error` a sentence to show: those of `/chat`, `404 gone`, `403 files_off` (`web.files`
 is false; pictures inside the record still show) or `sensitive`, `413
 too_large`, `415 not_image`.
 

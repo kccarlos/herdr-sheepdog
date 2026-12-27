@@ -98,6 +98,19 @@ func TestAgentChat(t *testing.T) {
 	}
 }
 
+// Without a session the picture's route says why as the chat's does.
+func TestAgentChatPictureOfAnUnknownSession(t *testing.T) {
+	h, page, get := chatWith(t, harnessOpts{}, "", "Fixed.")
+	if _, err := h.store.Update("fake:1", func(a *state.Agent) { a.SessionSource, a.SessionKind, a.SessionValue = "", "", "" }); err != nil {
+		t.Fatal(err)
+	}
+	_, want := get("")
+	res, body := get(imageAt(page, 0, 0))
+	if res.StatusCode != http.StatusNotFound || body != want || !strings.Contains(body, `"reason":"not_reported"`) {
+		t.Errorf("picture = %d %s; the chat says %s", res.StatusCode, body, want)
+	}
+}
+
 // A picture that the agent names by path opens; what the client asks for by
 // path, or what the path became since, does not.
 func TestAgentChatPicturesByPath(t *testing.T) {
