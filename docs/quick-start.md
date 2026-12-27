@@ -91,7 +91,8 @@ without a voice) opens the voice page in your browser, and five rows hold the re
 - **Models.** What you use and what it costs. **Change** opens the choices again:
   this is where you add a voice later.
 - **Phone.** Optional. **Turn on**, then scan the code with the iPhone app
-  ([phone.md](phone.md#pair)).
+  ([phone.md](phone.md#pair)) or an Android phone's camera
+  ([browser.md](browser.md#on-android)).
 - **AI personal assistants.** Optional. **Show** says how to add Sheepdog to
   Claude.ai or Claude Duet, ChatGPT or OpenAI Dots, Grok or Grok Bot, Gemini, or
   Meta Muse.
@@ -173,6 +174,7 @@ next free one), and is safe next to a running Sheepdog. Ctrl-C ends it.
 
 - [Learn who does what](how-it-works.md): you, Sheepdog, a lead agent, the factory.
 - [Pair your iPhone](phone.md) and get notifications when an agent needs you.
+- [Open it on an Android phone](browser.md#on-android), in the browser.
 - [Use it away from home](remote-access.md) with Tailscale.
 - [Choose other models](models.md).
 - [Hand bigger work to the factory](factory.md).

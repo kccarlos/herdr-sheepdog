@@ -63,7 +63,7 @@
  "cmd_pair": "~/.local/bin/sheepdog pair",
  "s2_app": "Get the iPhone app",
  "s2_scan": "**iPhone app** (iOS 26): scan the code in the app.",
- "s2_browser": "**Phone’s browser:** choose **Anywhere, with Tailscale**, scan the code with the camera, and accept the warning about Sheepdog’s own certificate.",
+ "s2_browser": "**Phone’s browser** (Android, or an iPhone without the app): choose **Anywhere, with Tailscale**, scan the code with the camera, and accept the warning about Sheepdog’s own certificate.",
  "s2_ask_alt": "Sheepdog in a browser with no voice: an agent asks to run npm install, with a button for each of its three answers.",
  "s2_panel_alt": "The Sheepdog panel in herdr-app with an agent’s question waiting at the top.",
  "s2_demo": "No agent yet? `~/.local/bin/sheepdog demo` shows three scripted agents, and one soon asks you something.",

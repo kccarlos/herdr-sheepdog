@@ -39,6 +39,35 @@ var (
 	headingRe    = regexp.MustCompile(`(?m)^#{1,6}\s+(.+?)\s*#*\s*$`)
 )
 
+// siteDocRe is the website's address of a user doc: /docs/<name>/, or /docs/ for docs/README.md.
+var siteDocRe = regexp.MustCompile(`^https://sheepdog\.top/docs/(?:([a-z0-9-]+)/)?(#.*)?$`)
+
+// siteDoc turns such an address into the file it is made from; anything else stays.
+func siteDoc(link string) string {
+	m := siteDocRe.FindStringSubmatch(link)
+	if m == nil {
+		return link
+	}
+	if m[1] == "" {
+		return "docs/README.md" + m[2]
+	}
+	return "docs/" + m[1] + ".md" + m[2]
+}
+
+func TestSiteDoc(t *testing.T) {
+	for link, want := range map[string]string{
+		"https://sheepdog.top/docs/":                     "docs/README.md",
+		"https://sheepdog.top/docs/install/#first-herdr": "docs/install.md#first-herdr",
+		"https://sheepdog.top/docs/agent-setup.md":       "https://sheepdog.top/docs/agent-setup.md",
+		"https://sheepdog.top/changelog/":                "https://sheepdog.top/changelog/",
+		"docs/install.md":                                "docs/install.md",
+	} {
+		if got := siteDoc(link); got != want {
+			t.Errorf("siteDoc(%q) = %q, want %q", link, got, want)
+		}
+	}
+}
+
 // skipDirs are not scanned: vendored code, VCS data, and recorded run
 // output whose links belong to the run, not to the docs (bench-results/,
 // gitignored, is where `sheepdog bench run` writes by default).
@@ -78,7 +107,8 @@ func anchors(md string) map[string]bool {
 
 // TestMarkdownLinks fails for every relative link in a tracked Markdown file
 // whose target file or directory does not exist, and, for the README and the
-// user docs, whose #fragment names no heading. External URLs are skipped.
+// user docs, whose #fragment names no heading. External URLs are skipped, but
+// the README's links to the website's docs are checked against docs/.
 // slow: walks and parses every tracked Markdown file in the repo (thousands after the docs move), by design.
 func TestMarkdownLinks(t *testing.T) {
 	root := repoRoot(t)
@@ -120,6 +150,9 @@ func TestMarkdownLinks(t *testing.T) {
 			targets = append(targets, m[1])
 		}
 		for _, tgt := range targets {
+			if rel == "README.md" {
+				tgt = siteDoc(tgt)
+			}
 			if strings.Contains(tgt, "://") || strings.HasPrefix(tgt, "mailto:") || strings.HasPrefix(tgt, "tel:") || strings.HasPrefix(tgt, "data:") {
 				continue
 			}

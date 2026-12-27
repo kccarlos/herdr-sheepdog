@@ -23,7 +23,7 @@
 | [phone.md](phone.md) | Install the iPhone and iPad app, pair it, get notifications and answer your agents |
 | [show-screen.md](show-screen.md) | See and control your Mac's screen from your iPhone or iPad |
 | [mac.md](mac.md) | Use the Sheepdog panel in herdr-app and talk through Sheepdog.app |
-| [browser.md](browser.md) | Talk from a browser, on Linux, Android or any computer |
+| [browser.md](browser.md) | Use Sheepdog in a browser: on an Android phone, on Linux or on any computer |
 | [factory.md](factory.md) | Give a repository a goal and let the factory build it |
 | [assistants.md](assistants.md) | Add Sheepdog to your AI personal assistant, such as Claude Duet, to check on your herdr agents and hand over ideas to build |
 | [remote-access.md](remote-access.md) | Use it away from home with Tailscale, and stay safe |

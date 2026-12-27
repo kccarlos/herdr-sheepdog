@@ -6,6 +6,9 @@ Needs: an iPhone or iPad with iOS or iPadOS 26 or later, and a computer running
 Sheepdog ([install it](quick-start.md)). Your models, keys and agents stay on
 that computer; the app is its microphone, speaker and screen.
 
+**On Android?** There is no Android app yet. Use Sheepdog
+[in your phone's browser](browser.md#on-android).
+
 ## Install
 
 [Join the TestFlight beta](https://testflight.apple.com/join/bjCaFYgK): install
@@ -30,8 +33,6 @@ Tap **Try the demo**: scripted agents, no computer, key or network.
    [in the browser](browser.md#open-it).
 4. Allow notifications. To talk, also allow the microphone and tap the orb. The
    setup page says your phone is connected. Not yours? **Remove it**.
-
-There is no Android app: there the same code opens the browser.
 
 <p align="center">
   <img src="../assets/docs/pairing-iphone.webp" alt="The app asking whether to pair with a computer named Work Mac" width="240"><br><sub>The app asks before it pairs from a link.</sub>

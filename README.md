@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="#start">start</a> · <a href="https://sheepdog.top/">overview</a> · <a href="docs/quick-start.md">quick start</a> · <a href="https://sheepdog.top/docs/">docs</a> · <a href="docs/phone.md">iPhone app</a>
+  <a href="#start">start</a> · <a href="https://sheepdog.top/">overview</a> · <a href="https://sheepdog.top/docs/quick-start/">quick start</a> · <a href="https://sheepdog.top/docs/">docs</a> · <a href="https://sheepdog.top/docs/phone/">iPhone app</a> · <a href="docs/browser.md#on-android">Android</a>
 </p>
 
 <p align="center">
@@ -41,14 +41,16 @@ https://github.com/user-attachments/assets/7a42877c-050e-4bf9-b7df-a80baada50b7
   <img src="assets/readme/app/approval.png" alt="An approval card: an agent asks to run a command and you answer with a tap or a word" width="190">
   <img src="assets/readme/app/files.png" alt="The Files browser: the agent's folder, with its changed files marked" width="190">
 </p>
-<p align="center"><sub>The iPhone app in its offline demo. <a href="docs/app-screens.md#screenshots">More screenshots</a></sub></p>
+<p align="center"><sub>The iPhone app in its offline demo. <a href="https://sheepdog.top/docs/app-screens/#screenshots">More screenshots</a></sub></p>
+
+**On Android?** Use Sheepdog in your phone's browser: talk to it, answer your agents, read their chats and type in their terminals. There is no Android app yet. [How to open it](docs/browser.md#on-android)
 
 ## What you can do
 
-- **Brainstorm, then hand it over.** Talk an idea through with your [personal AI assistant](docs/assistants.md). It hands the plan to Sheepdog, you press Start, and your herdr agents build it. Works with Claude.ai or Claude Duet, ChatGPT or OpenAI Dots, Grok or Grok Bot, Gemini, and Meta Muse.
+- **Brainstorm, then hand it over.** Talk an idea through with your [personal AI assistant](https://sheepdog.top/docs/assistants/). It hands the plan to Sheepdog, you press Start, and your herdr agents build it. Works with Claude.ai or Claude Duet, ChatGPT or OpenAI Dots, Grok or Grok Bot, Gemini, and Meta Muse.
 - **Stay in the loop without watching.** Sheepdog says who is waiting, who is done and what changed.
 - **Answer from anywhere.** Approve a command or answer a question by voice or with a tap.
-- **Run a whole project in Sheepdog factory mode.** One agent plans the tasks, others build and review them, and you decide what only you can. [Sheepdog factory mode](docs/factory.md)
+- **Run a whole project in Sheepdog factory mode.** One agent plans the tasks, others build and review them, and you decide what only you can. [Sheepdog factory mode](https://sheepdog.top/docs/factory/)
 
 ## Start
 
@@ -64,29 +66,29 @@ Or install it yourself on a Mac with Apple silicon or on Linux, then follow the 
 curl -fsSL https://raw.githubusercontent.com/kccarlos/herdr-sheepdog/main/scripts/install.sh | sh
 ```
 
-You need [herdr](docs/install.md#first-herdr), and no AI key: setup starts with **No voice for now**. When an agent waits for you, you see it and answer with one tap or click. `sheepdog demo` shows this with scripted agents.
+You need [herdr](https://sheepdog.top/docs/install/#first-herdr), and no AI key: setup starts with **No voice for now**. When an agent waits for you, you see it and answer with one tap or click. `sheepdog demo` shows this with scripted agents.
 
-Then add a voice for hands-free use, whenever you like: a free Gemini key starts the free trial, and for daily use we recommend a DeepSeek or Anthropic key. In `sheepdog setup`, choose one and paste the key. [Quick start](docs/quick-start.md) has both paths, step by step.
+Then add a voice for hands-free use, whenever you like: a free Gemini key starts the free trial, and for daily use we recommend a DeepSeek or Anthropic key. In `sheepdog setup`, choose one and paste the key. [Quick start](https://sheepdog.top/docs/quick-start/) has both paths, step by step.
 
 ## What's new
 
 December 2026:
 
-- **Start without an AI key:** see which agent waits for you and answer with one tap or click. Add a voice later, whenever you like. [Quick start](docs/quick-start.md)
-- **Brainstorm with your personal AI assistant:** Claude.ai or Claude Duet, ChatGPT or OpenAI Dots, Grok or Grok Bot, Gemini, or Meta Muse. It can hand the idea over to Sheepdog, and your herdr agents build it once you press Start. [How to connect it](docs/assistants.md)
-- **The web app:** your agents, their questions, the conversation and Sheepdog factory mode in a browser, on your computer or your phone, on Linux too. [Browser](docs/browser.md)
-- **Show screen:** see and control your Mac's screen from your iPhone or iPad. [Show screen](docs/show-screen.md)
-- **Sheepdog factory mode on your Mac:** the herdr-app panel shows your factory projects, their board and task graph, and Sheepdog.app answers their questions. [Mac](docs/mac-details.md)
-- **Your coding agent can set Sheepdog up:** paste one line. If you want a voice, you type the key yourself. [Quick start](docs/quick-start.md#with-your-coding-agent)
-- **Ask Claude Code about your other agents:** which are working, which are done and what waits for you. It can only look. [Commands](docs/commands.md#ask-from-claude-code)
+- **Start without an AI key:** see which agent waits for you and answer with one tap or click. Add a voice later, whenever you like. [Quick start](https://sheepdog.top/docs/quick-start/)
+- **Brainstorm with your personal AI assistant:** Claude.ai or Claude Duet, ChatGPT or OpenAI Dots, Grok or Grok Bot, Gemini, or Meta Muse. It can hand the idea over to Sheepdog, and your herdr agents build it once you press Start. [How to connect it](https://sheepdog.top/docs/assistants/)
+- **The web app:** your agents, their questions, the conversation and Sheepdog factory mode in a browser, on your computer or your phone, on Linux too. [Browser](https://sheepdog.top/docs/browser/)
+- **Show screen:** see and control your Mac's screen from your iPhone or iPad. [Show screen](https://sheepdog.top/docs/show-screen/)
+- **Sheepdog factory mode on your Mac:** the herdr-app panel shows your factory projects, their board and task graph, and Sheepdog.app answers their questions. [Mac](https://sheepdog.top/docs/mac-details/)
+- **Your coding agent can set Sheepdog up:** paste one line. If you want a voice, you type the key yourself. [Quick start](https://sheepdog.top/docs/quick-start/#with-your-coding-agent)
+- **Ask Claude Code about your other agents:** which are working, which are done and what waits for you. It can only look. [Commands](https://sheepdog.top/docs/commands/#ask-from-claude-code)
 
-Every change is in [CHANGELOG.md](CHANGELOG.md).
+Every change is in the [changelog](https://sheepdog.top/changelog/).
 
 ## Learn more
 
-[Overview](https://sheepdog.top/) · [Quick start](docs/quick-start.md) · [All docs](docs/README.md), also on [the website](https://sheepdog.top/docs/) · [Changelog](CHANGELOG.md) · [iPhone app on TestFlight](https://testflight.apple.com/join/bjCaFYgK)
+[Overview](https://sheepdog.top/) · [Quick start](https://sheepdog.top/docs/quick-start/) · [All docs](https://sheepdog.top/docs/) · [Changelog](https://sheepdog.top/changelog/) · [iPhone app on TestFlight](https://testflight.apple.com/join/bjCaFYgK)
 
-Something wrong? Run `sheepdog doctor`; every problem prints its fix. Then see [troubleshooting](docs/troubleshooting.md), or [open an issue](https://github.com/kccarlos/herdr-sheepdog/issues/new/choose) with `sheepdog doctor --report`.
+Something wrong? Run `sheepdog doctor`; every problem prints its fix. Then see [troubleshooting](https://sheepdog.top/docs/troubleshooting/), or [open an issue](https://github.com/kccarlos/herdr-sheepdog/issues/new/choose) with `sheepdog doctor --report`.
 
 ## Contributing
 
