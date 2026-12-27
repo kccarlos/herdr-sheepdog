@@ -96,6 +96,7 @@ jobs:
         run: |
           if command -v python3 > /dev/null; then
             python3 -I -m unittest discover -s scripts -p 'testreport_test.py'
+            python3 -I -m unittest discover -s scripts/red-main -p 'red_main_test.py'
             python3 scripts/testreport.py lint . || echo "::warning title=Test report::scripts/testreport.py lint failed"
           else
             echo "::notice::no python3 on this runner, so no report"

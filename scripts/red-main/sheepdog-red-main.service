@@ -1,0 +1,11 @@
+# Installed by install.sh, which takes --dry-run away only when called with --live.
+[Unit]
+Description=sheepdog: when main's CI is red, rerun it or have it repaired
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I %h/.local/lib/sheepdog-red-main/red_main.py --scheduled --dry-run
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+UnsetEnvironment=ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN ANTHROPIC_BASE_URL
+# 6 h of waiting for GitHub, one agent of 45 minutes, and some room.
+TimeoutStartSec=7h 30min

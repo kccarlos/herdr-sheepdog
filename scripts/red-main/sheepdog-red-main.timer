@@ -1,0 +1,13 @@
+[Unit]
+Description=sheepdog: look at main's CI every second day at 02:00 in Los Angeles
+
+[Timer]
+# Every day; red_main.py --scheduled does nothing on odd day numbers. (*-*-01/2
+# would run on the 31st and again on the 1st.)
+OnCalendar=*-*-* 02:00:00 America/Los_Angeles
+# On the Sunday in March when summer time starts there is no 02:00, and
+# systemd would leave that day out.
+OnCalendar=Sun *-03-08..14 03:00:00 America/Los_Angeles
+
+[Install]
+WantedBy=timers.target

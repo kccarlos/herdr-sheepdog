@@ -105,6 +105,7 @@ Superseded by NNNN.
 | [0021](design/0021-waiting-banner.md) | the banner that appears when an agent waits | Implemented, except the Watch and CarPlay view |
 | [0022](design/0022-ios-factory-pages.md) | the factory pages in the app, drawn again | Implemented |
 | [0023](design/0023-pairing-page.md) | pairing does not go through a page on sheepdog.top | Decided against |
+| [0024](design/0024-red-main.md) | when main is red, an agent repairs it | Proposed; built, not switched on |
 
 The [design canvas](design/canvas/README.md) is a read-only export of the
 boards the app and panel designs are drawn on, with the
