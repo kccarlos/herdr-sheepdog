@@ -30,8 +30,8 @@ final class AgentChatUITests: UITestCase {
         }
     }
 
-    // slow: shares a launch
     // ui-only: the switch, a list of UIKit cells with SwiftUI in them, a full-screen cover, the keyboard under the list and a second launch.
+    // slow: shares a launch
     func testTheChatIsReadAnsweredAndRememberedAndTheTerminalStays() throws {
         let stub = try daemon(features: ["term", "chat"])
         defer { stub.stop() }
