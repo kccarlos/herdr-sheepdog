@@ -141,12 +141,14 @@ If unsure, use **No voice for now**: they can switch later.
 - in a browser: on this computer, or over SSH in the browser of their own computer
 - on an iPhone or iPad (the TestFlight app; the person turns phone access on
   when they pair, step 6)
+- on an Android phone, in its browser (there is no app; the person turns phone
+  access on when they pair, step 6)
 - on this Mac in herdr-app (path M only: Sheepdog.app, or the panel)
 
 On a Linux desktop, herdr-app's panel cannot start the voice yet: talking
 is a phone or the voice page in a browser.
 
-**E. Only if they chose the iPhone:** will you use it away from home? Yes
+**E. Only if they chose a phone:** will you use it away from home? Yes
 means Tailscale on the computer and the phone (step 6).
 
 Do not ask about the factory, prompts, voices or any other setting here.
@@ -273,8 +275,9 @@ Work through the failures:
 Read the `warn` checks too. Run doctor again until no `fail` matters for
 their choices and `sheepdog status --json` shows `"running": true`.
 
-If they chose the iPhone, when they are ready:
-1. They install the app from TestFlight: <https://testflight.apple.com/join/bjCaFYgK>.
+If they chose a phone, when they are ready:
+1. iPhone or iPad: they install the app from TestFlight: <https://testflight.apple.com/join/bjCaFYgK>.
+   Android: nothing to install.
 2. The person, not you, turns on phone access and shows the code. On path M
    they press **Show a code** in herdr-app's Sheepdog panel, which first asks
    them to turn phone access on (it opens sheepdog to the network and restarts
@@ -282,7 +285,9 @@ If they chose the iPhone, when they are ready:
    own terminal, `sheepdog pair`: while phone access is off they choose a phone
    (2; Enter is this computer's browser), then it asks whether to turn phone
    access on, restarts sheepdog on a yes and shows the code. Give them this command;
-   never run it or answer its question. They scan the code in the app (the phone's camera works too: its page has the app's link). The code
+   never run it or answer its question. They scan the code in the app (the phone's camera works too: its page has the app's link). On Android they scan it
+   with the camera, open the link and accept the browser's warning about Sheepdog's own
+   certificate. The code
    works once, for 10 minutes; never print or copy it yourself.
 3. Away from home: Tailscale on the computer and the phone, signed in to the
    same account, then pair again.
@@ -299,6 +304,7 @@ If they chose the iPhone, when they are ready:
   `http://127.0.0.1:7777/voice` there. (Use the daemon's port if it is not 7777:
   `sheepdog status --json` shows its URL.)
 - **iPhone:** tap the orb.
+- **Android:** in the page they paired, press **Talk** and allow the microphone.
 - **No agents yet:** `sheepdog demo` starts three scripted agents and opens
   a page, with or without a key; Ctrl-C ends it.
 

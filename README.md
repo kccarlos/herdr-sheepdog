@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="#start">start</a> · <a href="https://sheepdog.top/">overview</a> · <a href="docs/quick-start.md">quick start</a> · <a href="https://sheepdog.top/docs/">docs</a> · <a href="docs/phone.md">iPhone app</a>
+  <a href="#start">start</a> · <a href="https://sheepdog.top/">overview</a> · <a href="docs/quick-start.md">quick start</a> · <a href="https://sheepdog.top/docs/">docs</a> · <a href="docs/phone.md">iPhone app</a> · <a href="docs/browser.md#on-android">Android</a>
 </p>
 
 <p align="center">
@@ -42,6 +42,8 @@ https://github.com/user-attachments/assets/7a42877c-050e-4bf9-b7df-a80baada50b7
   <img src="assets/readme/app/files.png" alt="The Files browser: the agent's folder, with its changed files marked" width="190">
 </p>
 <p align="center"><sub>The iPhone app in its offline demo. <a href="docs/app-screens.md#screenshots">More screenshots</a></sub></p>
+
+**On Android?** Use Sheepdog in your phone's browser: talk to it, answer your agents, read their chats and type in their terminals. There is no Android app yet. [How to open it](docs/browser.md#on-android)
 
 ## What you can do
 

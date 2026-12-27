@@ -2,7 +2,7 @@
  "title": "sheepdog: Manage your Herdr agent swarm by voice.",
  "title.support": "Support · sheepdog",
  "title.notfound": "Page not found · sheepdog",
- "description": "sheepdog listens to the coding agents in your Herdr (Claude Code, Codex, Antigravity CLI), tells you who needs you first and takes your answer by voice: on your iPhone, at your Mac or in a browser. Free and open source, for Mac and Linux.",
+ "description": "sheepdog listens to the coding agents in your Herdr (Claude Code, Codex, Antigravity CLI), tells you who needs you first and takes your answer by voice: on your iPhone, at your Mac or in a browser, on Android too. Free and open source, for Mac and Linux.",
  "description.support": "Pick what you see and get the fix, or pick your machine and start again.",
  "description.notfound": "There is no page at this address.",
  "nf_title": "There is no such page",

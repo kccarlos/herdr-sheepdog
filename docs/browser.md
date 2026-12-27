@@ -6,8 +6,8 @@ Needs: Sheepdog running, and to talk, a voice key saved
 ([quick-start.md](quick-start.md)), a browser with a microphone, and, from
 another device, phone access turned on and the browser paired.
 
-The web app at `/voice` is the way in on Linux and Android, where there is no
-Sheepdog app. It works on a Mac and an iPhone too.
+The web app at `/voice` is the way in on [Android](#on-android) and Linux, where
+there is no Sheepdog app. It works on a Mac and an iPhone too.
 
 <p align="center">
   <img src="../assets/docs/conversation-web.webp" alt="The Sheepdog web app: the agent list, a conversation, and the auth agent waiting with its question" width="760">
@@ -56,6 +56,26 @@ Home Screen app**, then paste it in the app and press **Pair**.
 A browser asks for the microphone only on `http://localhost`,
 `http://127.0.0.1` or an https address. It asks per address, so
 `127.0.0.1:7777` and `localhost:7777` are two separate permissions.
+
+### On Android
+
+There is no Android app yet. In your phone's browser you can talk to Sheepdog,
+answer your agents, read their chats and changes, and type in their terminals.
+
+1. To use it away from home too, first put [Tailscale](remote-access.md) on the
+   computer and the phone.
+2. On the computer, run `sheepdog pair` and choose a phone. If it asks to turn on
+   phone access, answer `y`. If it asks for the address, choose **on this Wi-Fi**,
+   or **anywhere, with Tailscale**.
+3. Scan the code with the phone's camera and open the link. Chrome warns you about
+   the certificate, which is Sheepdog's own: tap **Advanced**, then **Proceed**.
+4. Press **Start**. To talk, press **Talk** and allow the microphone.
+
+To find it again, use **Add to Home screen** in Chrome's menu.
+
+Two things work in the iPhone app but not in a phone's browser: a notification when
+an agent needs you, and a call that goes on while the phone is locked. So open the
+page to see who waits, and press **Go on** after you unlock the phone.
 
 ## Use it
 
