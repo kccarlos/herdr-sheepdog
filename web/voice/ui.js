@@ -143,7 +143,8 @@ export function createUI({ state, approvals, openCard, misread, say, loadOlder, 
 
   /** A button that was pressed and went away hands the keyboard to the next. */
   function keepFocus(had) {
-    if (!had?.closest?.('[hidden]')) return;
+    const now = document.activeElement;
+    if (!had?.closest?.('[hidden]') || (now && now !== had && now !== document.body)) return; // or it has it already
     ['btn-mute', 'call-act', 'btn-stop', 'btn-connect', 'btn-text'].map($).find((b) => !b.closest('[hidden]'))?.focus({ preventScroll: true });
   }
 

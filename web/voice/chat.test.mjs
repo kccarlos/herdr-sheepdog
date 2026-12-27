@@ -372,6 +372,20 @@ test('an agent without a record says why and points to its terminal; another age
   assert.equal(p.asked.at(-1), '/api/agents/m%3Adocs/chat');
 });
 
+// Catches: a sign-in that ran out, or an error on the way, was taken for an agent without a chat.
+test('there is no chat when the computer refuses the first read, or twice does not answer it', async (t) => {
+  const p = page(t, () => [404, { error: 'No.' }]);
+  const after = async (...answers) => {
+    p.chat.open('');
+    p.chat.open('m:pay');
+    for (const answer of answers) { p.answer = () => answer; await p.wait(30_000); }
+    return p.chat.none();
+  };
+  const no = [404, { error: 'No.' }], empty = of();
+  assert.deepEqual([await after(), await after(no), await after([401, {}]), await after([502]), await after([502], [502])], [false, true, false, false, true]);
+  assert.deepEqual([await after(empty), await after(empty, no), await after([502], empty, [502], [502])], [false, false, false]);
+});
+
 test('a picture that does not come is asked for once more, then says why; it opens large', async (t) => {
   const p = page(t, () => of(item(1, 'assistant', { images: [{ ref: '1.0', name: 'total.png' }, { ref: '1.1', name: 'odd.png' }] })));
   await p.wait(0);

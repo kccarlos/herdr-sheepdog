@@ -13,6 +13,7 @@ const READ_MS = 15000;
 const FAST_MS = 1500, SLOW_MS = 4000, LONGEST_MS = 30000; // between two reads; the last after errors
 const SENT_MS = 60000; // so long sent words wait for the record to have them, while the agent rests
 const MOST = 600, KEPT = 400; // of a day-long conversation only the newest stay, while its end shows
+const LOST = 2; // so many first reads without an answer, and there is no chat to show
 const TRIES = 3; // for a picture the computer did not answer for
 const RUNNING = 150; // a running step further up is not waited for
 const PAUSE_MS = 30 * 60000; // after so long a silence the time is shown
@@ -174,7 +175,7 @@ export function createChat({ state, authedFetch, tell, changed }) {
   let pane = '', name = '';
   let chat = NONE, sent = [], no = 0;
   let known = false; // it was read once
-  let trouble = '', fails = 0;
+  let trouble = '', fails = 0, refused = false; // refused: the computer said why it has none
   let on = false, working = false, rested = 0; // in sight; the agent works, or since when it does not
   let soon = false; // it is read now, not when the time is up
   let reading = null, readAt = 0; // the read under way; when the last one ended
@@ -195,7 +196,7 @@ export function createChat({ state, authedFetch, tell, changed }) {
     chat = NONE;
     [sent, rows, from, lost, again, drawn] = [[], [], [], new Map(), new Set(), new Map()];
     [late, tries] = [new Map(), new Map()];
-    [known, trouble, fails, reading, readAt, older, end, top, rested] = [false, '', 0, null, 0, false, true, 0, 0];
+    [known, trouble, fails, refused, reading, readAt, older, end, top, rested] = [false, '', 0, false, null, 0, false, true, 0, 0];
     box.innerHTML = '';
   }
 
@@ -204,18 +205,22 @@ export function createChat({ state, authedFetch, tell, changed }) {
     const asked = !items.length ? {} : older && chat.more ? { before: items[0].line } : { from: fromLine(items) };
     if (asked.before !== undefined) older = false;
     soon = false;
-    let got = null, why = (state.host || 'Your computer') + ' did not answer. Trying again.';
+    let got = null, refusal = false, why = (state.host || 'Your computer') + ' did not answer. Trying again.';
     try {
       const r = await authedFetch(base() + (items.length ? '?' + new URLSearchParams({ rev: chat.rev, ...asked }) : ''), { cache: 'no-store' }, READ_MS);
       const body = await r.json().catch(() => null);
       if (r.ok && body) got = body;
-      else why = body?.error || 'The conversation could not be read (' + r.status + '). Trying again.';
+      else {
+        why = body?.error || 'The conversation could not be read (' + r.status + '). Trying again.';
+        refusal = r.status >= 400 && r.status < 500 && r.status !== 401; // 401: the sign-in ran out
+      }
     } catch (_) { /* why says it */ }
     if (mine !== reading) return;
     reading = null;
     readAt = Date.now();
     if (!got) {
       fails++;
+      refused = refusal;
       trouble = why;
       if (asked.before !== undefined) older = true; // still wanted
       return changed();
@@ -391,5 +396,8 @@ export function createChat({ state, authedFetch, tell, changed }) {
   if (window.ResizeObserver) new ResizeObserver(() => { tall = box.clientHeight; if (on && end) toEnd(); }).observe(box);
   $('chat-picture').addEventListener('close', () => $('chat-picture-img').removeAttribute('src'));
 
-  return { open, paint, tick, press, send };
+  /** Whether it was never read and will hardly be: refused, or no answer twice. */
+  const none = () => !known && (refused || fails >= LOST);
+
+  return { open, paint, tick, press, send, none };
 }
