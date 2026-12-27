@@ -461,6 +461,8 @@ struct ImageViewer: View {
     let image: FileImage
     let name: String
     let bytes: Int
+    /// Set when it is one of several pictures.
+    var paging: ImagePaging? = nil
 
     @State private var picture: UIImage
     @State private var zoom: CGFloat = 1
@@ -468,7 +470,8 @@ struct ImageViewer: View {
     @State private var command: ZoomChoice?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-    init(image: FileImage, name: String, bytes: Int) {
+    init(image: FileImage, name: String, bytes: Int, paging: ImagePaging? = nil) {
+        self.paging = paging
         self.image = image
         self.name = name
         self.bytes = bytes
@@ -481,7 +484,7 @@ struct ImageViewer: View {
         VStack(spacing: 0) {
             ZStack {
                 Theme.fill
-                ZoomableImage(image: picture, name: name, zoom: $zoom, fitting: $fitting, command: $command)
+                ZoomableImage(image: picture, name: name, zoom: $zoom, fitting: $fitting, command: $command, paging: paging)
             }
             bar
         }

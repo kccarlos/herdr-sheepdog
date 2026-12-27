@@ -293,6 +293,29 @@ extension AgentChatItem {
     }
 }
 
+/// The pictures a chat holds, in its order, for going from one to the next while one is full screen.
+public struct AgentChatAlbum: Equatable, Sendable {
+    public let pictures: [AgentChatItem.Picture]
+
+    public init(_ items: [AgentChatItem] = []) {
+        var seen: Set<String> = []
+        pictures = items.flatMap(\.images).filter { seen.insert($0.ref).inserted }
+    }
+
+    /// The picture `step` places after the one with `ref` (-1: the one before, which is older).
+    /// Nil at an end, and for a ref the chat does not hold.
+    public func picture(_ step: Int, from ref: String) -> AgentChatItem.Picture? {
+        guard let index = pictures.firstIndex(where: { $0.ref == ref }), pictures.indices.contains(index + step) else { return nil }
+        return pictures[index + step]
+    }
+
+    /// "2 of 5". Nil for a picture that is alone or not in the chat.
+    public func position(of ref: String) -> String? {
+        guard pictures.count > 1, let index = pictures.firstIndex(where: { $0.ref == ref }) else { return nil }
+        return "\(index + 1) of \(pictures.count)"
+    }
+}
+
 /// The size a picture is drawn at: its own, no taller than `maxHeight`, no wider than `maxWidth`.
 public enum AgentChatPictureSize {
     public static let maxHeight: CGFloat = 260

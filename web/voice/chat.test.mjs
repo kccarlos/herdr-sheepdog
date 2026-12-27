@@ -130,7 +130,7 @@ class El {
   querySelector(s) { return s === 'details[open]' && this.opened ? {} : null; }
   querySelectorAll() { return []; }
   contains(e) { return e === this || this.kids.some((k) => k.contains(e)); }
-  removeAttribute() {} focus() { document.activeElement = this; } showModal() { this.shown = true; }
+  removeAttribute(k) { delete this[k]; } setAttribute(k, v) { this[k] = v; } focus() { document.activeElement = this; } showModal() { this.shown = true; }
   get text() { return this.html.replace(/<[^>]*>/g, ' ') + this.kids.map((k) => k.text).join(' '); }
 }
 
@@ -422,6 +422,109 @@ test('a picture the computer did not answer for is asked for again when it answe
     assert.equal(img.src, i < 3 ? '/api/agents/m%3Apay/chat/image?ref=1.0' : '/there');
   }
   assert.match(p.box.text, /total\.png could not be shown\./);
+});
+
+// Catches: a tool's pictures went out of sight with the folded steps, or showed twice in an open one.
+test("the pictures of folded steps stand under the fold, in order, and not again inside it", () => {
+  const pic = (line, state) => ({ ...tool(line, state), images: [{ ref: line + '.0', name: line + '.png' }] });
+  const refs = (html) => [...html.matchAll(/data-ref="([^"]+)"/g)].map((m) => m[1]);
+  const list = chatRows({ items: [pic(1), tool(2), pic(3, 'running'), pic(4)] });
+  assert.deepEqual(list.map((r) => r.key), ['r1.0', 'p1.0', 'i3.0', 'p3.0', 'p4.0']);
+  assert.deepEqual(list[0].rows.flatMap((r) => refs(r.html())), []);
+  assert.deepEqual(list.slice(1).flatMap((r) => refs(r.html())), ['1.0', '3.0', '4.0']);
+  assert.deepEqual(chatRows({ items: [pic(1)] }).map((r) => r.key), ['i1.0', 'p1.0']); // one step: the same two rows
+});
+
+// Catches: a picture drawn anew, and so loaded anew, when its step joined a fold; or the open fold shut.
+test('a step and a picture that join an open fold leave the pictures there as they are', async (t) => {
+  const pic = (line, state) => ({ ...tool(line, state), images: [{ ref: line + '.0', name: line + '.png' }] });
+  const p = page(t, () => of(pic(1), tool(2, 'running')));
+  await p.wait(0);
+  const [one, first] = p.box.kids;
+  p.answer = () => of(tool(2)); // from the line that ran
+  await p.wait(4000);
+  const [run] = p.box.kids;
+  run.open = true;
+  assert.deepEqual([p.box.kids[1], run.kids[1].kids[0]], [first, one]);
+  const was = [first.sets, first.moves];
+  p.answer = () => of(tool(2), pic(3));
+  await p.wait(4000);
+  assert.deepEqual([p.box.kids[0], run.open, p.box.kids.length], [run, true, 3]);
+  assert.deepEqual([p.box.kids[1], first.sets, first.moves], [first, ...was]);
+  assert.match(p.box.kids[2].innerHTML, /data-ref="3\.0"/);
+});
+
+// A chat with pictures 1.0, 2.0 and 3.0, the middle one open large.
+async function large(t, items) {
+  const pics = (line, ...refs) => item(line, 'assistant', { images: refs.map((ref) => ({ ref, name: ref + '.png' })) });
+  const p = page(t, () => of(...(items || [pics(1, '1.0'), pics(2, '2.0'), pics(3, '3.0')])));
+  p.pics = pics;
+  await p.wait(0);
+  p.chat.press({ dataset: { chat: 'picture', ref: '2.0' }, querySelector: () => ({ alt: '2.0.png', src: '/two' }) });
+  const [dialog, img, prev, next] = ['', '-img', '-prev', '-next'].map((id) => p.els['chat-picture' + id] || (p.els['chat-picture' + id] = new El('div')));
+  Object.assign(p, { dialog, img, prev, next });
+  p.shown = () => decodeURIComponent(img.src.split('ref=')[1] || img.src);
+  p.key = (key, more) => dialog.on.keydown({ key, preventDefault() {}, ...more });
+  p.swipe = (dx, dy = 0, fingers = 1) => {
+    const at = (x, y) => ({ clientX: x, clientY: y });
+    dialog.on.touchstart({ touches: Array.from({ length: fingers }, () => at(100, 100)) });
+    dialog.on.touchend({ changedTouches: [at(100 + dx, 100 + dy)] });
+  };
+  p.ends = () => [prev['aria-disabled'], next['aria-disabled']];
+  return p;
+}
+
+test('a picture open large goes to the one before and after: keys, buttons and a swipe', async (t) => {
+  const p = await large(t);
+  assert.deepEqual([p.prev.hidden, p.next.hidden, ...p.ends()], [false, false, 'false', 'false']);
+  p.key('ArrowRight');
+  assert.deepEqual([p.shown(), p.els['chat-picture-title'].textContent, ...p.ends()], ['3.0', '3.0.png', 'false', 'true']);
+  p.key('ArrowRight'); // the end
+  assert.equal(p.shown(), '3.0');
+  p.key('ArrowLeft', { altKey: true }); // the browser's Back
+  assert.equal(p.shown(), '3.0');
+  p.prev.on.click();
+  assert.equal(p.shown(), '2.0');
+  p.swipe(80); // the finger to the right: older
+  assert.deepEqual([p.shown(), ...p.ends()], ['1.0', 'true', 'false']);
+  p.swipe(80);
+  p.swipe(-20); // too short
+  p.swipe(-80, 90); // a scroll
+  p.swipe(-80, 0, 2); // a pinch
+  globalThis.window.visualViewport = { scale: 2 }; // zoomed: the finger moves the picture
+  p.swipe(-80);
+  assert.equal(p.shown(), '1.0');
+  globalThis.window.visualViewport = { scale: 1 };
+  p.swipe(-80);
+  assert.equal(p.shown(), '2.0');
+  p.next.on.click();
+  assert.equal(p.shown(), '3.0');
+});
+
+test('pictures that come meanwhile leave the one looked at, and lost ones are passed over', async (t) => {
+  const p = await large(t);
+  p.key('ArrowRight');
+  p.answer = () => of(p.pics(3, '3.0'), p.pics(4, '4.0', '4.1'));
+  await p.wait(4000);
+  assert.deepEqual([p.shown(), ...p.ends()], ['3.0', 'false', 'false']);
+  // 4.0 is gone, and that comes out only when it is looked at.
+  p.key('ArrowRight');
+  assert.equal(p.shown(), '4.0');
+  p.answer = () => [404, { error: 'The file is gone.', reason: 'gone' }];
+  p.img.on.error({ target: p.img });
+  await new Promise(setImmediate);
+  await new Promise(setImmediate);
+  assert.equal(p.shown(), '4.1'); // on the same way
+  p.key('ArrowLeft');
+  assert.equal(p.shown(), '3.0');
+  p.dialog.on.close();
+  p.key('ArrowLeft');
+  assert.equal(p.img.src, undefined);
+});
+
+test('one picture alone has no arrows', async (t) => {
+  const p = await large(t, [item(1, 'assistant', { images: [{ ref: '2.0', name: '2.0.png' }] })]);
+  assert.deepEqual([p.prev.hidden, p.next.hidden], [true, true]);
 });
 
 test("the page that the daemon really sends reads as a chat", async () => {

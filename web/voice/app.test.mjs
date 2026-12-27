@@ -1,6 +1,7 @@
 // app.js in a page of stand-in elements: the wiring the pure modules cannot see.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { registerHooks } from 'node:module';
 import { setTimeout as wait } from 'node:timers/promises';
 import { Terminal } from '../static/xterm/xterm.mjs';
@@ -1881,6 +1882,27 @@ test("an agent's Chat tab reads its conversation only while it shows, and has th
   page.look();
   await page.settled();
   assert.deepEqual(hidden('agent-latest', 'agent-chat', 'tab-chat'), [false, true, true]);
+});
+
+// Catches: the large picture's dialog not in the page, or not wired to the chat it was opened from.
+test('a picture of the chat opens large and goes on to the next one, and Done forgets it', async (t) => {
+  const page = await inFolder(t), html = await readFile(new URL('./index.html', import.meta.url), 'utf8');
+  for (const id of ['chat-picture-prev', 'chat-picture-next']) assert.match(html, new RegExp('<button type="button" id="' + id + '" [^>]*aria-label="[^"]+"'));
+  page.net.at[PAY + '/chat'] = { rev: 'r1', items: [{ id: '7.0', line: 7, kind: 'assistant', text: 'Two', images: [{ ref: '7.0', name: 'a.png' }, { ref: '7.1', name: 'b.png' }] }] };
+  await page.go({ tab: 'chat' });
+  page.net.tick();
+  await page.settled();
+  const button = { dataset: { chat: 'picture', ref: '7.0' }, closest: () => null, querySelector: () => ({ alt: 'a.png', src: '/a' }) };
+  page.els['app-main'].on.click({ target: { closest: (s) => (s === 'button' ? button : null) } });
+  const dialog = page.els['chat-picture'], img = page.els['chat-picture-img'];
+  assert.deepEqual([dialog.open, img.src], [true, '/a']);
+  dialog.on.keydown({ key: 'ArrowRight', preventDefault() {} });
+  assert.deepEqual([img.src, page.els['chat-picture-title'].textContent], [PAY + '/chat/image?ref=7.1', 'b.png']);
+  page.els['chat-picture-prev'].on.click({});
+  assert.equal(img.src, PAY + '/chat/image?ref=7.0');
+  dialog.close();
+  dialog.on.keydown({ key: 'ArrowRight', preventDefault() {} });
+  assert.equal(img.src, PAY + '/chat/image?ref=7.0');
 });
 
 // Which of the three shows.

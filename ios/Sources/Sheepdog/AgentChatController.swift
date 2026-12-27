@@ -34,6 +34,8 @@ final class AgentChatController {
 
     private(set) var phase = Phase.loading
     private(set) var rows: [AgentChatRow] = []
+    /// The pictures to go through while one is full screen.
+    private(set) var album = AgentChatAlbum()
     /// Nothing was said, and nothing is on its way; or there is no chat, and why is all there is to show.
     private(set) var isEmpty = true
     /// The rows are not the newest any more: why, in a line.
@@ -173,6 +175,8 @@ final class AgentChatController {
             if !isAtEnd, !hasNews, let last = next.last(where: \.isContent)?.id, last != rows.last(where: \.isContent)?.id { hasNews = true }
             rows = next
         }
+        let pictures = AgentChatAlbum(log.items)
+        if pictures != album { album = pictures }
         weighEmpty()
     }
 

@@ -42,7 +42,7 @@ struct AgentChatView: View {
         .onChange(of: chat.phase) { if chat.phase.isWithoutChat(terminalShows: terminalShows) { noChat() } }
         // The computer answers again: the chat gets its chance before the terminal takes its place.
         .onChange(of: terminalShows) { if terminalShows, case .failed = chat.phase { chat.retry() } }
-        .fullScreenCover(item: $viewed) { AgentChatPictureViewer(picture: $0, pictures: chat.pictures) }
+        .fullScreenCover(item: $viewed) { AgentChatPictureViewer(picture: $0, chat: chat) }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("agentChat")
     }

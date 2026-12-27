@@ -283,7 +283,7 @@ read, or when the agent waits for something that only its terminal can answer.
   and tap a step for its command, diff or output. Scroll up for older messages.
 - **Pictures** show under the message: those in the conversation, and picture
   files on your computer that the agent names by their path. Tap one to see it
-  full screen.
+  full screen, and swipe sideways for the one before or after it.
 - The prompt field, attachments, approvals and **Stop** work as in the terminal.
   When the agent waits for something that only its terminal can answer, a line
   above the field opens it. What you send a busy agent shows as sent until the

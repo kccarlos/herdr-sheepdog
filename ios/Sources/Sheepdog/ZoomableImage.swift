@@ -9,6 +9,15 @@ enum ZoomChoice: String, CaseIterable, Identifiable {
     var spoken: String { self == .fit ? "Fit to screen" : "Actual size" }
 }
 
+/// A picture that is one of several.
+struct ImagePaging {
+    /// "2 of 5", for VoiceOver. Nil when it is alone.
+    var position: String?
+    /// Goes to the one before (-1) or after (1).
+    var turn: (Int) -> Void
+    var zoomed: (Bool) -> Void
+}
+
 /// A picture in a scroll view that pinches and double-taps: Fit (the whole
 /// picture, never enlarged past its own size) up to 4×. It tells SwiftUI the
 /// zoom it has and whether it is at Fit, and takes `command` from the Fit |
@@ -19,6 +28,7 @@ struct ZoomableImage: UIViewRepresentable {
     @Binding var zoom: CGFloat
     @Binding var fitting: Bool
     @Binding var command: ZoomChoice?
+    var paging: ImagePaging? = nil
 
     func makeUIView(context: Context) -> ZoomScrollView {
         let view = ZoomScrollView(image: image)
@@ -34,10 +44,13 @@ struct ZoomableImage: UIViewRepresentable {
         doubleTap.numberOfTapsRequired = 2
         view.addGestureRecognizer(doubleTap)
         view.accessibilityLabel = "\(name), image, \(Int(image.size.width)) by \(Int(image.size.height))"
+        view.accessibilityIdentifier = "viewer.image.picture"
+        view.paging = paging
         return view
     }
 
     func updateUIView(_ view: ZoomScrollView, context: Context) {
+        view.paging = paging
         guard let command else { return }
         view.apply(command)
         DispatchQueue.main.async { self.command = nil }
@@ -58,6 +71,9 @@ final class ZoomScrollView: UIScrollView {
     private var fitScale: CGFloat = 0
     /// Until the user zooms, the picture follows the window (a rotation).
     private var followsFit = true
+    private var zoomWords = "Fit to screen" { didSet { describe() } }
+    var paging: ImagePaging? { didSet { describe() } }
+    private var isZoomed: Bool { zoomScale > minimumZoomScale * 1.01 }
 
     init(image: UIImage) {
         imageView = UIImageView(image: image)
@@ -71,7 +87,7 @@ final class ZoomScrollView: UIScrollView {
         contentSize = image.size
         isAccessibilityElement = true
         accessibilityTraits = [.image, .adjustable]
-        accessibilityValue = "Fit to screen"
+        accessibilityValue = zoomWords
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
@@ -88,6 +104,40 @@ final class ZoomScrollView: UIScrollView {
         }
         centre()
         onZoom?(zoomScale, followsFit)
+        reportZoom()
+    }
+
+    private func describe() {
+        accessibilityValue = [paging?.position, zoomWords].compactMap { $0 }.joined(separator: ", ")
+        accessibilityCustomActions = paging?.position == nil ? nil : [turnAction("Previous picture", -1), turnAction("Next picture", 1)]
+    }
+
+    private func turnAction(_ name: String, _ step: Int) -> UIAccessibilityCustomAction {
+        UIAccessibilityCustomAction(name: name) { [weak self] _ in
+            self?.paging?.turn(step)
+            return true
+        }
+    }
+
+    private func reportZoom() {
+        guard let paging else { return }
+        let zoomed = isZoomed
+        DispatchQueue.main.async { paging.zoomed(zoomed) }
+    }
+
+    /// At fit there is nothing to move: a finger sideways is for the pages around it.
+    override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        if paging != nil, gestureRecognizer === panGestureRecognizer, !isZoomed { return false }
+        return super.gestureRecognizerShouldBegin(gestureRecognizer)
+    }
+
+    // VoiceOver's three-finger swipe.
+    override func accessibilityScroll(_ direction: UIAccessibilityScrollDirection) -> Bool {
+        guard let paging, paging.position != nil, !isZoomed, direction == .left || direction == .right else {
+            return super.accessibilityScroll(direction)
+        }
+        paging.turn(direction == .left ? 1 : -1)
+        return true
     }
 
     /// Keeps a picture smaller than the window in the middle.
@@ -101,7 +151,8 @@ final class ZoomScrollView: UIScrollView {
         followsFit = zoomScale <= fitScale * 1.01
         centre()
         onZoom?(zoomScale, followsFit)
-        accessibilityValue = followsFit ? "Fit to screen" : "\(Int((zoomScale * 100).rounded())) percent"
+        reportZoom()
+        zoomWords = followsFit ? "Fit to screen" : "\(Int((zoomScale * 100).rounded())) percent"
     }
 
     func apply(_ choice: ZoomChoice) {
@@ -109,11 +160,11 @@ final class ZoomScrollView: UIScrollView {
         case .fit:
             followsFit = true
             setZoomScale(fitScale, animated: true)
-            if zoomScale == fitScale { onZoom?(zoomScale, true); accessibilityValue = "Fit to screen" }
+            if zoomScale == fitScale { onZoom?(zoomScale, true); zoomWords = "Fit to screen" }
         case .actual:
             followsFit = false
             setZoomScale(min(max(1, minimumZoomScale), maximumZoomScale), animated: true)
-            if zoomScale == min(max(1, minimumZoomScale), maximumZoomScale) { onZoom?(zoomScale, false); accessibilityValue = "\(Int((zoomScale * 100).rounded())) percent" }
+            if zoomScale == min(max(1, minimumZoomScale), maximumZoomScale) { onZoom?(zoomScale, false); zoomWords = "\(Int((zoomScale * 100).rounded())) percent" }
         }
     }
 
