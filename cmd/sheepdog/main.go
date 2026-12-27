@@ -186,7 +186,7 @@ func printUsage(w io.Writer) {
 	fprintln(w, "  setup       set up in your browser: key, checks, start at login, phone, talk (start here)")
 	fprintln(w, "  init        the same setup as terminal questions (also: sheepdog setup --terminal)")
 	fprintln(w, "  doctor      check the setup, with fixes; --report: a redacted bundle for a bug report")
-	fprintln(w, "  pair        show the QR code the iOS app scans")
+	fprintln(w, "  pair        show the QR code your phone scans (iPhone or Android)")
 	fprintln(w, "  connect     connect an AI personal assistant, such as Claude, by a link: no browser needed here")
 	fprintln(w, "  keys        set <provider>: type an API key in this terminal, checked and saved (no echo)")
 	fprintln(w, "  agent-guide  the guide an AI agent follows to set sheepdog up for you")
