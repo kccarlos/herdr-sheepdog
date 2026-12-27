@@ -1,11 +1,13 @@
 // Package workerlog reads a worker's own session transcript — the JSONL
-// file Claude Code or Codex writes as it works — so the orchestrator can hear
-// what the worker wrote for a human instead of relaying its screen
-// (dev/archive/iteration-2.md WP4, dev/reference/roles.md "Worker history").
+// file Claude Code, Codex, agy or Grok Build writes as it works — so the
+// orchestrator can hear what the worker wrote for a human instead of relaying
+// its screen (dev/archive/iteration-2.md WP4, dev/reference/roles.md "Worker
+// history").
 //
 // The session comes from the pane's foreground process tree when live
 // (~/.claude/sessions/<pid>.json for Claude Code, open rollout-*.jsonl
-// descriptors for Codex), falling back to herdr's agent_session
+// descriptors for Codex, the open presence lock for agy,
+// ~/.grok/active_sessions.json for Grok), falling back to herdr's agent_session
 // (internal/herdr AgentSession, kept on the state row). Files can be many
 // megabytes, so a Reader remembers a byte offset per pane and every Read
 // scans only the lines appended since the previous one; a first read, or
@@ -35,7 +37,7 @@ const (
 	// ReasonNotReported: herdr has not reported a session for the pane.
 	ReasonNotReported = "not_reported"
 	// ReasonUnsupported: the agent kind keeps no transcript this package
-	// can read (agy).
+	// can read.
 	ReasonUnsupported = "unsupported_kind"
 	// ReasonNotFound: no transcript file matches the session.
 	ReasonNotFound = "not_found"
@@ -82,7 +84,7 @@ type Session struct {
 	// Roots is the pane's foreground process tree; when set, live process
 	// discovery runs before falling back to Value.
 	Roots ProcessRoots
-	// Agent is the pane's kind label (claude, codex, agy).
+	// Agent is the pane's kind label (claude, codex, agy, grok).
 	Agent string
 	// Source is the reporting integration ("herdr:claude").
 	Source string
@@ -101,6 +103,8 @@ type Format string
 const (
 	FormatClaude Format = "claude"
 	FormatCodex  Format = "codex"
+	FormatAgy    Format = "agy"
+	FormatGrok   Format = "grok"
 )
 
 func formatOf(v string) Format {
@@ -110,6 +114,10 @@ func formatOf(v string) Format {
 		return FormatClaude
 	case strings.Contains(v, "codex"):
 		return FormatCodex
+	case v == "agy", strings.Contains(v, ":agy"), strings.Contains(v, "antigravity"):
+		return FormatAgy
+	case strings.Contains(v, "grok"):
+		return FormatGrok
 	}
 	return ""
 }
@@ -152,8 +160,11 @@ const (
 	MaxFiles = 10
 	// MaxInstructions is how many instructions a Digest keeps (the last).
 	MaxInstructions = 5
-	// maxText caps each message kept in memory before the caller clips it.
+	// maxText caps, in runes, each message of a Digest before the caller
+	// clips it.
 	maxText = 8 << 10
+	// MaxMessage caps, in runes, the message of LastMessage.
+	MaxMessage = 256 << 10
 )
 
 // Digest is what one Read found in the lines appended since the
@@ -257,6 +268,11 @@ type Options struct {
 	// CodexIndex is Codex's session index, where it keeps each thread's
 	// name (default session_index.jsonl next to CodexSessions).
 	CodexIndex string
+	// AgyRoots are agy's data folders (default $ANTIGRAVITY_APP_DATA_DIR or
+	// ~/.gemini/antigravity-cli).
+	AgyRoots []string
+	// GrokHome is Grok Build's folder (default $GROK_HOME or ~/.grok).
+	GrokHome string
 	// TreePIDs returns the live PIDs in roots' process tree, foreground
 	// first. Nil uses the host OS.
 	TreePIDs func(roots ProcessRoots) []int
@@ -274,11 +290,15 @@ type Reader struct {
 	cursors map[string]*cursor
 	pids    map[string]pidEntry
 	gens    map[string]uint64
+	chats   map[string]chatFound // (chat.go)
+	storeMu sync.Mutex           // of stores, held while one is read
+	stores  map[string]grokStore // by path (grokstore.go)
 }
 
 type cursor struct {
 	session       string // session id (or path) the offset belongs to
 	path          string
+	began         int64 // logFile.began
 	offset        int64
 	lastAssistant string
 }
@@ -306,7 +326,19 @@ func New(opts Options) *Reader {
 	if opts.CodexIndex == "" {
 		opts.CodexIndex = filepath.Join(filepath.Dir(opts.CodexSessions), "session_index.jsonl")
 	}
-	return &Reader{opts: opts, cursors: map[string]*cursor{}, pids: map[string]pidEntry{}, gens: map[string]uint64{}}
+	if len(opts.AgyRoots) == 0 {
+		dir := os.Getenv("ANTIGRAVITY_APP_DATA_DIR")
+		if dir == "" {
+			dir = filepath.Join(home, ".gemini", "antigravity-cli")
+		}
+		opts.AgyRoots = []string{dir}
+	}
+	if opts.GrokHome == "" {
+		if opts.GrokHome = os.Getenv("GROK_HOME"); opts.GrokHome == "" {
+			opts.GrokHome = filepath.Join(home, ".grok")
+		}
+	}
+	return &Reader{opts: opts, cursors: map[string]*cursor{}, pids: map[string]pidEntry{}, gens: map[string]uint64{}, chats: map[string]chatFound{}, stores: map[string]grokStore{}}
 }
 
 // Locate returns the transcript file of sess.
@@ -319,7 +351,8 @@ func New(opts Options) *Reader {
 // with "/" and "." replaced by "-" (verified against ~/.claude/projects
 // on 2026-09-24), falling back to any project directory holding
 // <id>.jsonl (ids are UUIDs) when the cwd is unknown or was renamed;
-// Codex uses <sessions>/YYYY/MM/DD/rollout-<timestamp>-<id>.jsonl.
+// Codex uses <sessions>/YYYY/MM/DD/rollout-<timestamp>-<id>.jsonl; agy and
+// Grok are in agy.go and grok.go.
 func (r *Reader) Locate(sess Session) (string, error) {
 	res, err := r.Resolve(sess)
 	if err != nil {
@@ -376,16 +409,12 @@ func (r *Reader) Read(pane string, sess Session) (Digest, error) {
 		return Digest{}, err
 	}
 	path := res.Path
-	fh, err := os.Open(path)
+	fh, err := r.openLog(path)
 	if err != nil {
-		return Digest{}, missing(ReasonUnreadable, err)
+		return Digest{}, err
 	}
 	defer func() { _ = fh.Close() }()
-	st, err := fh.Stat()
-	if err != nil {
-		return Digest{}, missing(ReasonUnreadable, err)
-	}
-	size := st.Size()
+	size := fh.size
 	sessionKey := res.ID
 	if sessionKey == "" {
 		sessionKey = path
@@ -393,8 +422,8 @@ func (r *Reader) Read(pane string, sess Session) (Digest, error) {
 
 	r.mu.Lock()
 	cur := r.cursors[pane]
-	if cur == nil || cur.session != sessionKey || !sameCursorFile(cur.path, path, st) || cur.offset > size {
-		cur = &cursor{session: sessionKey, path: path}
+	if cur == nil || cur.session != sessionKey || !sameCursorFile(cur.path, path, fh.info) || cur.began != fh.began || cur.offset > size {
+		cur = &cursor{session: sessionKey, path: path, began: fh.began}
 		r.cursors[pane] = cur
 	} else {
 		cur.path = path
@@ -410,7 +439,7 @@ func (r *Reader) Read(pane string, sess Session) (Digest, error) {
 		d.Skipped = skipTo - start
 		start, align = skipTo, true
 	}
-	acc := &accumulator{format: d.Format}
+	acc := newAccumulator(d.Format, path, maxText)
 	consumed, err := scan(io.NewSectionReader(fh, start, size-start), align, acc.line)
 	if err != nil {
 		return Digest{}, missing(ReasonUnreadable, err)
@@ -440,38 +469,61 @@ func (r *Reader) Read(pane string, sess Session) (Digest, error) {
 // a message for a human; Instructions, Tools and Files are those of the
 // window, so the work since the last instruction in it.
 func (r *Reader) Tail(sess Session) (Digest, error) {
+	d, _, err := r.tail(sess, TailWindow, maxText)
+	return d, err
+}
+
+// Message is the last message a worker wrote for a human.
+type Message struct {
+	Text string
+	// Cut is set when Text is not all of it: it is over MaxMessage, or the
+	// worker's own record holds only a part.
+	Cut bool
+}
+
+// LastMessage returns the worker's last message whole, for the user's own
+// screens: never for a model, which gets a Digest. Text is "" when the
+// end of the transcript holds none. No pane's cursor moves.
+func (r *Reader) LastMessage(sess Session) (Message, error) {
+	d, cut, err := r.tail(sess, TailWindow, MaxMessage)
+	if err == nil && d.LastAssistant == "" && d.Skipped > 0 {
+		// A long turn of tools can fill the window.
+		d, cut, err = r.tail(sess, MaxBacklog, MaxMessage)
+	}
+	return Message{Text: d.LastAssistant, Cut: cut}, err
+}
+
+// tail summarises the last window bytes of sess's transcript, each message
+// capped at max runes; cut says that LastAssistant is not whole.
+func (r *Reader) tail(sess Session, window int64, max int) (Digest, bool, error) {
 	res, err := r.Resolve(sess)
 	if err != nil {
-		return Digest{}, err
+		return Digest{}, false, err
 	}
 	path := res.Path
-	fh, err := os.Open(path)
+	fh, err := r.openLog(path)
 	if err != nil {
-		return Digest{}, missing(ReasonUnreadable, err)
+		return Digest{}, false, err
 	}
 	defer func() { _ = fh.Close() }()
-	st, err := fh.Stat()
-	if err != nil {
-		return Digest{}, missing(ReasonUnreadable, err)
-	}
-	size := st.Size()
+	size := fh.size
 	d := Digest{Format: res.Format, Path: path}
 	var start int64
-	if size > TailWindow {
-		start = size - TailWindow
+	if size > window {
+		start = size - window
 		d.Skipped = start
 	}
-	acc := &accumulator{format: d.Format}
+	acc := newAccumulator(d.Format, path, max)
 	consumed, err := scan(io.NewSectionReader(fh, start, size-start), start > 0, acc.line)
 	if err != nil {
-		return Digest{}, missing(ReasonUnreadable, err)
+		return Digest{}, false, missing(ReasonUnreadable, err)
 	}
 	d.Bytes = consumed
 	acc.fill(&d)
 	if !d.Fresh && d.Error == nil {
 		d.Fresh = d.LastAssistant != ""
 	}
-	return d, nil
+	return d, acc.cut, nil
 }
 
 // scan calls fn for every complete line of rd and returns how many bytes

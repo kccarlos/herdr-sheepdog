@@ -29,6 +29,7 @@ mostly carry the name of the type. How to run them is in
 | questions and approvals | `ApprovalFlow` | `ApprovalFlowTests` | [ws-contract.md](ws-contract.md) |
 | agent list, unread, mute | `Flock`, `Attention.swift`, `FlockView` | `FlockTests`, `AttentionTests.swift` | [ws-contract.md](ws-contract.md#attention) |
 | agent window, terminal | `AgentWindowState`, `TermSocket`, `SwiftTermSurface` | `AgentWindowTests`, `TerminalWidthTests` | [term-contract.md](term-contract.md), [0006](../design/0006-phone-terminal.md) |
+| agent window, View as chat (only when the daemon lists `chat`) | `AgentChat.swift`, `AgentChatRows.swift`, `AgentChatController`, `AgentChatList` | `AgentChatTests`, `AgentChatScreenTests.swift`, `AgentChatUITests` | [ws-contract.md](ws-contract.md#agent-window-the-chat) |
 | factory pages | `Factory.swift`, `FactoryProjectView` | `FactoryTests.swift`, `FactoryAgentsUITests` | [0016](../design/0016-factory-ui.md), [0017](../design/0017-task-graph.md) |
 | assistants' plans, only when `/api/hello` lists `plans` | `Plans.swift`, `PlanFiles.swift`, `PlanSheet`, `PlanFilesSection` | `PlansTests`, `PlanCardUITests` | [0019](../design/0019-connect-assistants.md) |
 | main screen, voice capsule, menus | `MainView`, `VoiceBar.swift`, `WindowMenus.swift`, `StableMenu` | `VoiceBarModelTests`, `StableMenuTests`, `RenderChurnUITests` | [Re-renders](#re-renders) |

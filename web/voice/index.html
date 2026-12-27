@@ -141,9 +141,10 @@ if (new URLSearchParams(location.search).get('dev') === '1') {
         </div>
       </details>
     </header>
-    <div id="agent-tabs" class="tabs" role="group" aria-label="Show"><button id="tab-latest" data-tab="latest">Latest</button><button id="tab-term" data-tab="term">Terminal</button><button id="tab-changes" data-tab="changes">Changes</button><button id="tab-files" data-tab="files">Files</button></div>
+    <div id="agent-tabs" class="tabs" role="group" aria-label="Show"><button id="tab-latest" data-tab="latest">Latest</button><button id="tab-chat" data-tab="chat">Chat</button><button id="tab-term" data-tab="term">Terminal</button><button id="tab-changes" data-tab="changes">Changes</button><button id="tab-files" data-tab="files">Files</button></div>
     <div id="agent-unread" class="unread" hidden></div>
     <div id="agent-latest" class="scroll"></div>
+    <div id="agent-chat" hidden><div id="agent-chat-rows" class="scroll" role="log" aria-live="off" aria-label="Conversation with the agent" tabindex="0"></div><button id="agent-chat-end" class="pill2 quiet" data-chat="end" aria-label="Latest messages" hidden>Latest</button></div>
     <div id="agent-files" class="scroll" hidden><input id="files-search" type="search" aria-label="Search file names" placeholder="Search file names" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"><div id="files-body"></div></div>
     <p id="agent-trouble" class="bad sm" role="status" hidden></p>
     <button id="agent-take" class="pill2" data-take="1" hidden>Use it here</button>
@@ -270,6 +271,14 @@ if (new URLSearchParams(location.search).get('dev') === '1') {
     <button value="close" aria-label="Close the card">Done</button>
   </form>
   <div id="card-body" class="card-body"></div>
+</dialog>
+
+<dialog id="chat-picture" class="card-dialog" aria-labelledby="chat-picture-title">
+  <form method="dialog" class="card-head">
+    <div><h2 id="chat-picture-title"></h2></div>
+    <button value="close" aria-label="Close the picture">Done</button>
+  </form>
+  <img id="chat-picture-img" alt="">
 </dialog>
 
 <dialog id="plan-dialog" class="plan" aria-labelledby="plan-title">

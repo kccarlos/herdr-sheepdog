@@ -107,6 +107,8 @@ enum DebugLaunch {
     /// `-sheepdogDark`: dark mode for screenshots on a real device, whose setting stays as it is.
     static var dark: Bool { arguments.contains("-sheepdogDark") }
 
+    /// `-sheepdogAgentChat`: agent windows open on the chat, for screenshots.
+    static var agentChat: Bool { arguments.contains("-sheepdogAgentChat") }
     /// `-sheepdogNoNetwork`: the phone has no network (a fixed path instead
     /// of `NWPathMonitor`), for the "No network" screens and their test.
     static var noNetwork: Bool { arguments.contains("-sheepdogNoNetwork") }

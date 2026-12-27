@@ -16,6 +16,7 @@ export function ago(ts, now = Date.now()) {
 }
 const sameDay = (a, b) => new Date(a).toDateString() === new Date(b).toDateString();
 export const clock = (t) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+export const dayOf = (t, now) => (sameDay(t, now) ? 'Today' : sameDay(t, now - 24 * 60 * MIN) ? 'Yesterday' : new Date(t).toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' }));
 
 /** The agents of Now by group, in the daemon's order (attention.Compare). An
  * agent whose question is on a card, or that works for a listed factory
@@ -208,8 +209,7 @@ export function conversationRows(items, lines = [], now = Date.now(), open = [],
     if (!row || announced || open.includes(it.pending_id)) continue;
     const t = Date.parse(it.ts);
     if (!day || !sameDay(day, t)) {
-      const name = sameDay(t, now) ? 'Today' : sameDay(t, now - 24 * 60 * MIN) ? 'Yesterday' : new Date(t).toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' });
-      rows.push({ k: 'day', text: `${name}, ${clock(t)}` });
+      rows.push({ k: 'day', text: `${dayOf(t, now)}, ${clock(t)}` });
       day = t;
     }
     rows.push({ ...row, id: it.id, time: clock(Date.parse(it.answered_at) || t), detail: details.get(it.id) });

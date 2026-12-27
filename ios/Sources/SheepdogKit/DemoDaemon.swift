@@ -50,6 +50,8 @@ public final class DemoDaemon: @unchecked Sendable {
     private let clock: () -> Date
     private var timer: DispatchSourceTimer?
     private let queue = DispatchQueue(label: "sheepdog.demo")
+    /// What was sent to each agent: its chat shows it.
+    private var said: [String: [String]] = [:]
     private var streams: [ObjectIdentifier: (since: UInt64, send: (Data) -> Void)] = [:]
 
     public init(clock: @escaping () -> Date = Date.init) {
@@ -164,6 +166,7 @@ public final class DemoDaemon: @unchecked Sendable {
             return json([
                 "name": "sheepdog", "version": "demo", "voice_name": "Sheepdog", "auth": "none", "ws": "/ws",
                 "audio": ["in_hz": 16000, "out_hz": 24000, "format": "pcm16le mono"],
+                "features": [AgentChat.feature],
             ])
         case ("GET", "/api/state"):
             var state = world.state(mutes: spaces.mutes)
@@ -281,7 +284,18 @@ public final class DemoDaemon: @unchecked Sendable {
                 if parts.last == "screen", let screen = world.screen(paneID: pane) {
                     return encoded(screen)
                 }
+                if parts.last == "message", let text = world.agents.first(where: { $0.paneID == pane })?.lastWorkerMessage?.lastAssistant {
+                    return json(["text": text])
+                }
+                if parts.count >= 2, parts[1] == "chat", method == "GET", let agent = world.agents.first(where: { $0.paneID == pane }) {
+                    let query = url.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false)?.queryItems } ?? []
+                    if parts.last == "image" {
+                        return DemoChat.picture(query.first { $0.name == "ref" }?.value)
+                    }
+                    return encoded(DemoChat.page(of: agent, said: said[pane] ?? [], start: world.start, query: query))
+                }
                 if parts.last == "input", method == "POST" {
+                    if let text = object["text"] as? String { said[pane, default: []].append(text) }
                     if recording, object["text"] != nil, let alias = world.agents.first(where: { $0.paneID == pane })?.alias {
                         return json(["ok": true, "kind": "prompt", "spoken": "Sent to \(alias)."])
                     }

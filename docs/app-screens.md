@@ -142,7 +142,9 @@ works on.
   files it touched, the last question it was asked and your answer, and its
   space, with one row of buttons: **Pin to top · Mark as unread · Files** (**Mark
   as unread** only on a finished agent you have seen). A
-  waiting card has the same in its long-press menu. These work on every
+  waiting card has the same in its long-press menu. **Read the whole message**
+  opens what the agent last wrote in full, with its file paths, for Claude Code,
+  Codex, agy and Grok Build on this computer. These work on every
   computer's agents, and the voice stays where it is.
 - On herdr-core, seen state and pins are shared with herdr. On herdr-tui they
   are kept on that computer only, and the card says so.
@@ -243,7 +245,8 @@ to the background.
   (saved text: a tap puts it in the field, or types it in typing mode; swipe to
   delete).
 - **The prompt field** sends a prompt, the same as saying it (up to 64 KB, so a
-  pasted log arrives whole). With the field empty while the agent works, its
+  pasted log arrives whole). What you typed and did not send is still there when
+  you come back to that agent, until you quit the app. With the field empty while the agent works, its
   button is **Stop**, which ends the current turn. When the agent asks for
   approval, the approval card is there too.
 - **Attach** (the paper clip beside the prompt field) sends a photo, a camera
@@ -264,6 +267,29 @@ up-to-date Sheepdog on your computer. Otherwise the window is a snapshot of the
 screen that refreshes every few seconds, and it says so. "herdr is not running"
 means Sheepdog cannot reach herdr: start it on your computer, then tap **Try
 again**.
+
+### View as chat
+
+**⋯ ▸ View as chat** shows the agent's conversation instead of its terminal, for
+Claude Code, Codex, agy and Grok Build; **⋯ ▸ View terminal** goes back. The app
+remembers which one you chose; the terminal is the default.
+
+- What you and the agent wrote is in full, with code, tables and lists. The steps
+  in between, such as commands and edits, fold into one line; tap it to see each,
+  and tap a step for its command, diff or output. Scroll up for older messages.
+- **Pictures** show under the message: those in the conversation, and picture
+  files on your computer that the agent names by their path. Tap one to see it
+  full screen.
+- The prompt field, attachments, approvals and **Stop** work as in the terminal.
+  When the agent waits for something that only its terminal can answer, a line
+  above the field opens it. What you send a busy agent shows as sent until the
+  agent takes it up.
+- After a rewind in Claude Code, the messages you went back over stay in the chat.
+- The chat needs an up-to-date Sheepdog on your computer; without it the switch
+  is not there. An agent on another computer that you reach through herdr has
+  only its terminal, and so has any other kind of agent: the chat then says why.
+- What looks like a secret is masked in the text, not in pictures. The chat goes
+  from your computer to your paired devices and to no AI service.
 
 ### Changes
 

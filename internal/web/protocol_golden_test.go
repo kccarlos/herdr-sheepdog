@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kccarlos/herdr-sheepdog/internal/herdr"
+	"github.com/kccarlos/herdr-sheepdog/internal/state"
 	"github.com/kccarlos/herdr-sheepdog/internal/termproto"
 	"github.com/kccarlos/herdr-sheepdog/internal/voice/wsproto"
 )
@@ -134,6 +136,19 @@ func TestProtocolGoldens(t *testing.T) {
 		}
 	}
 	trackIn(t, h, "fake:3", shop)
+	record := filepath.Join(t.TempDir(), "record.jsonl")
+	writeT(t, record, `{"type":"user","timestamp":"2026-10-21T09:00:00Z","message":{"content":[{"type":"text","text":"Fix the total."},{"type":"image","source":{"type":"base64","media_type":"image/png","data":"iVBORw0KGgo="}}]}}
+{"type":"assistant","timestamp":"2026-10-21T09:00:01Z","message":{"content":[{"type":"thinking","thinking":"Rounding, maybe."},{"type":"text","text":"**Looking** at it."},{"type":"tool_use","id":"a","name":"Edit","input":{"file_path":"/w/shop/total.go","old_string":"x","new_string":"y"}},{"type":"tool_use","id":"b","name":"Bash","input":{"command":"go test"}},{"type":"tool_use","id":"c","name":"Bash","input":{"command":"sleep 9"}}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"a","content":"ok"},{"type":"tool_result","tool_use_id":"b","is_error":true,"content":"FAIL"}]}}
+{"type":"assistant","isApiErrorMessage":true,"message":{"content":[{"type":"text","text":"Usage limit reached"}]}}
+`)
+	if _, err := h.store.Update("fake:3", func(a *state.Agent) {
+		a.Kind, a.SessionSource, a.SessionKind, a.SessionValue = "claude", "herdr:claude", herdr.SessionKindPath, record
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// The first part of a rev and of a ref says which file it is of.
+	files["rest/chat.json"] = regexp.MustCompile(`"(rev|ref)":"[0-9a-z]+\.`).ReplaceAll(normalizeGolden(t, getRaw(t, h, "/api/agents/fake:3/chat")), []byte(`"$1":"file.`))
 	files["rest/files/list.json"] = normalizeGolden(t, getRaw(t, h, "/api/agents/fake:3/files?path=docs"))
 	files["rest/files/text.json"] = normalizeGolden(t, getRaw(t, h, "/api/agents/fake:3/files/docs/report.md"))
 	files["rest/files/image.json"] = normalizeGolden(t, getRaw(t, h, "/api/agents/fake:3/files/docs/plots/speed.png"))

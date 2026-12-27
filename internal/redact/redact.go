@@ -109,8 +109,9 @@ var shapes = []shapeRule{
 		mayMatch: func(s, _ string) bool { return strings.Contains(s, "/start/") },
 	},
 	{
-		// PEM private keys (an APNs .p8 pasted into an issue).
-		re:       regexp.MustCompile(`(?s)(-----BEGIN [A-Z ]*PRIVATE KEY-----).*?-----END [A-Z ]*PRIVATE KEY-----`),
+		// PEM private keys (an APNs .p8 pasted into an issue), also one cut
+		// off before its end.
+		re:       regexp.MustCompile(`(?s)(-----BEGIN [A-Z ]*PRIVATE KEY-----).*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)`),
 		mayMatch: func(s, _ string) bool { return strings.Contains(s, "-----BEGIN ") },
 	},
 }

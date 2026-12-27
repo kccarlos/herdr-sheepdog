@@ -14,7 +14,8 @@ const (
 )
 
 func fixtureReader() *Reader {
-	return New(Options{ClaudeProjects: filepath.Join("testdata", "claude", "projects"), CodexSessions: filepath.Join("testdata", "codex", "sessions")})
+	return New(Options{ClaudeProjects: filepath.Join("testdata", "claude", "projects"), CodexSessions: filepath.Join("testdata", "codex", "sessions"),
+		AgyRoots: []string{filepath.Join("testdata", "agy")}, GrokHome: filepath.Join("testdata", "grok")})
 }
 
 func TestLocateClaudeBySlugAndByGlob(t *testing.T) {
@@ -47,7 +48,9 @@ func TestLocateReasons(t *testing.T) {
 		want string
 	}{
 		{"none reported", Session{Agent: "claude"}, ReasonNotReported},
-		{"agy", Session{Agent: "agy", Source: "herdr:antigravity_cli", Kind: "id", Value: "70f9969a"}, ReasonUnsupported},
+		{"cursor", Session{Agent: "cursor", Source: "herdr:cursor", Kind: "id", Value: "70f9969a"}, ReasonUnsupported},
+		{"no such agy conversation", Session{Agent: "agy", Source: "herdr:antigravity_cli", Kind: "id", Value: "70f9969a"}, ReasonNotFound},
+		{"no such grok session", Session{Agent: "grok", Source: "herdr:grok", Kind: "id", Value: "70f9969a"}, ReasonNotFound},
 		{"no such claude session", Session{Agent: "claude", Kind: "id", Value: "00000000-0000-0000-0000-000000000000"}, ReasonNotFound},
 		{"no such codex session", Session{Agent: "codex", Kind: "id", Value: "01a0ffff"}, ReasonNotFound},
 		{"missing path", Session{Agent: "claude", Kind: "path", Value: filepath.Join(t.TempDir(), "gone.jsonl")}, ReasonNotFound},
@@ -226,7 +229,7 @@ func TestReadSkipsOverlongLines(t *testing.T) {
 }
 
 func TestCaps(t *testing.T) {
-	a := &accumulator{format: FormatClaude}
+	a := newAccumulator(FormatClaude, "", maxText)
 	for i := 0; i < 15; i++ {
 		a.file("/x/file" + strings.Repeat("a", i) + ".go")
 	}
@@ -323,7 +326,7 @@ func TestTailOfABigFileAndMissingSessions(t *testing.T) {
 	r := fixtureReader()
 	for sess, want := range map[Session]string{
 		{Agent: "claude"}: ReasonNotReported,
-		{Agent: "agy", Source: "herdr:antigravity_cli", Kind: "id", Value: "70f9969a"}:   ReasonUnsupported,
+		{Agent: "cursor", Source: "herdr:cursor", Kind: "id", Value: "70f9969a"}:         ReasonUnsupported,
 		{Agent: "claude", Kind: "path", Value: filepath.Join(t.TempDir(), "gone.jsonl")}: ReasonNotFound,
 	} {
 		if _, err := r.Tail(sess); Reason(err) != want {
@@ -352,8 +355,8 @@ func TestTitleFromSessionFiles(t *testing.T) {
 			t.Errorf("%s: Title = %q, %v; want %q", c.name, got, err, c.want)
 		}
 	}
-	if _, err := r.Title(Session{Agent: "agy", Kind: "id", Value: "x"}); Reason(err) != ReasonUnsupported {
-		t.Errorf("agy: %v", err)
+	if _, err := r.Title(Session{Agent: "cursor", Kind: "id", Value: "x"}); Reason(err) != ReasonUnsupported {
+		t.Errorf("cursor: %v", err)
 	}
 	if _, err := r.Title(Session{Agent: "claude"}); Reason(err) != ReasonNotReported {
 		t.Errorf("none reported: %v", err)

@@ -9,6 +9,7 @@ public final class SettingsStore {
         static let hasBeenConfigured = "daemon.configured"
         static let talkMode = "voice.talkMode"
         static let waitingBanner = "push.waitingBanner"
+        static let agentWindowMode = "agentWindow.mode"
     }
 
     public let defaults: UserDefaults
@@ -61,6 +62,12 @@ public final class SettingsStore {
     public var talkMode: TalkMode {
         get { defaults.string(forKey: Key.talkMode).flatMap(TalkMode.init(rawValue:)) ?? .openMic }
         set { defaults.set(newValue.rawValue, forKey: Key.talkMode) }
+    }
+
+    /// What an agent's window opens on: the last choice made in any of them, the terminal at first.
+    public var agentWindowMode: AgentWindowMode {
+        get { defaults.string(forKey: Key.agentWindowMode).flatMap(AgentWindowMode.init(rawValue:)) ?? .terminal }
+        set { defaults.set(newValue.rawValue, forKey: Key.agentWindowMode) }
     }
 
     /// False until the user has paired (or a test set an address); the

@@ -35,6 +35,26 @@ final class AgentScreenClientTests: XCTestCase {
         XCTAssertEqual(StubProtocol.seen.first?.url?.absoluteString, "http://127.0.0.1:7799/api/agents/a%2Fb/misread")
     }
 
+    func testTheWholeLastMessage() async throws {
+        StubProtocol.handler = { _ in (200, Data(##"{"text":"# Done\n\n- one"}"##.utf8)) }
+        let whole = try await StubProtocol.client().agentMessage(paneID: "a/b")
+        XCTAssertEqual(whole, AgentMessage(text: "# Done\n\n- one", cut: false))
+        XCTAssertEqual(StubProtocol.seen.first?.url?.absoluteString, "http://127.0.0.1:7799/api/agents/a%2Fb/message")
+        StubProtocol.handler = { _ in (200, Data(#"{"text":"long","cut":true}"#.utf8)) }
+        let cut = try await StubProtocol.client().agentMessage(paneID: "w1:p2")
+        XCTAssertEqual(cut, AgentMessage(text: "long", cut: true))
+    }
+
+    func testAMissingLastMessageCarriesTheDaemonsSentence() async {
+        StubProtocol.handler = { _ in (404, Data(#"{"error":"This agent has not written anything yet.","reason":"empty"}"#.utf8)) }
+        do {
+            _ = try await StubProtocol.client().agentMessage(paneID: "w1:p2")
+            XCTFail("expected rejected")
+        } catch {
+            XCTAssertEqual(error as? DaemonError, .rejected(status: 404, message: "This agent has not written anything yet."))
+        }
+    }
+
     func testPaneIDsArePathEscaped() throws {
         let client = StubProtocol.client()
         let colon = try client.request(encodedPath: DaemonClient.agentPath(paneID: "fake:1", suffix: "screen"))

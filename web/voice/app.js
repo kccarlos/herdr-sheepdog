@@ -17,6 +17,7 @@ import { coalesce, joinLive, joinPage, keepEvents, micProblem, readActivity, ste
 import { createUI, homeIcon, noVoice } from './ui.js';
 import { createFactory } from './factory.js';
 import { createSettings } from './settings.js';
+import { createChat } from './chat.js';
 import { createFiles } from './files.js';
 import { createSpaces } from './spaces.js';
 import { createNotify } from './notify.js';
@@ -1152,7 +1153,7 @@ const { show: showAuthGate, choose } = createGate({ $, daemonId: () => state.dae
 function lockOutToAuthGate(gate) {
   disconnect();
   // Nothing of the agents stays in sight.
-  for (const id of ['card-dialog', 'mark-dialog', 'misread-dialog', 'plan-dialog', 'factory-ask', 'space-ask', 'shortcuts-dialog']) $(id).close?.();
+  for (const id of ['card-dialog', 'mark-dialog', 'misread-dialog', 'plan-dialog', 'factory-ask', 'space-ask', 'chat-picture', 'shortcuts-dialog']) $(id).close?.();
   document.title = pageTitle(0, DEV ? undefined : 'Sheepdog');
   clearTimeout(state.eventsRetryTimer);
   state.eventsRetryTimer = 0;
@@ -1261,7 +1262,7 @@ const approvals = createApprovals({
   },
 });
 
-const asked = () => ['card-dialog', 'mark-dialog', 'misread-dialog', 'agent-ask', 'plan-dialog', 'factory-ask', 'space-ask'].some((id) => $(id)?.open);
+const asked = () => ['card-dialog', 'mark-dialog', 'misread-dialog', 'agent-ask', 'plan-dialog', 'factory-ask', 'space-ask', 'chat-picture'].some((id) => $(id)?.open);
 const buildReloader = createBuildReloader({
   getIdleState: () => ({
     userDisconnected: state.userDisconnected,
@@ -1432,14 +1433,15 @@ function startApp() {
   // Another button comes where Go on was: a second tap must not end the call.
   $('call').addEventListener('click', (e) => { if (e.timeStamp - state.calledAt < DOUBLE_TAP_MS) e.stopPropagation(); }, true);
   $('btn-try').addEventListener('click', () => { refreshAppState(); openEventsStream(); });
-  fetch('/api/hello').then((r) => r.json()).then((h) => { state.host = h.computer?.name || ''; render(); }).catch(() => {});
+  fetch('/api/hello').then((r) => r.json()).then((h) => { state.host = h.computer?.name || ''; state.features = h.features; render(); }).catch(() => {});
   const tell = (text) => ui.tell(text), changed = () => render();
   const factory = createFactory({ state, read, authedFetch, authDeps, tell, fail: showError, changed });
   const settings = createSettings({ state, authedFetch, tell, refresh: () => refreshAppState(), held: () => ui?.held(), notify });
   const spaces = createSpaces({ state, read, act, go: (to) => ui.go(to, { focus: true }), note, fail: showError, tell, refresh: () => refreshAppState(), changed });
   const files = createFiles({ state, authedFetch, tell, changed });
+  const chat = createChat({ state, authedFetch, tell, changed });
   const misread = createMisread({ $, read });
-  ui = createUI({ state, approvals, openCard, misread: (pane) => { letGo(); misread.open(pane); }, say, loadOlder, retry: retryTyped, plans: () => plans, read, act, note, showError, factory, settings, files, spaces });
+  ui = createUI({ state, approvals, openCard, misread: (pane) => { letGo(); misread.open(pane); }, say, loadOlder, retry: retryTyped, plans: () => plans, read, act, note, showError, factory, settings, files, chat, spaces });
   plans = createPlans({
     $, fetch: authedFetch, local: onThisComputer(location.href), state, changed, tell: ui.tell, tooSoon: ui.tooSoon, showError, closed: () => buildReloader.check(),
     signIn: renewed, pair: (code) => createAskFlow(authDeps()).pairWithCode(code),

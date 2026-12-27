@@ -241,6 +241,8 @@ func newHarness(t *testing.T, opts ...func(*Config)) *harness {
 			ClaudeProjects: filepath.Join(h.dir, "claude", "projects"),
 			CodexSessions:  filepath.Join(h.dir, "codex", "sessions"),
 			TreePIDs:       func(roots workerlog.ProcessRoots) []int { return roots.Direct() },
+			AgyRoots:       []string{filepath.Join(h.dir, "agy")},
+			GrokHome:       filepath.Join(h.dir, "grok"),
 			OpenFiles:      func([]int) []string { return nil },
 		})
 	}

@@ -34,6 +34,7 @@ struct SheepdogApp: App {
             // A test that tried Hold to talk must not leave it on for the
             // next one (ReconnectUITests waits for "Listening").
             store.talkMode = .openMic
+            store.agentWindowMode = .terminal
             store.defaults.removeObject(forKey: TechnicalEvents.key)
             store.defaults.removeObject(forKey: FactoryTaskGraphView.filterKey)
             AIConsent(defaults: store.defaults).forget()
@@ -41,6 +42,7 @@ struct SheepdogApp: App {
             // The one-time hints are cleared by the view model (all of
             // them, as `-sheepdogResetHints` does).
         }
+        if DebugLaunch.agentChat { store.agentWindowMode = .chat }
         if let address = DebugLaunch.address {
             store.address = address
             store.hasBeenConfigured = true

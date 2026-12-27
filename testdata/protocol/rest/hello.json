@@ -20,6 +20,7 @@
     "models",
     "screen",
     "screen-ansi",
+    "chat",
     "agent-actions",
     "cards",
     "folders",

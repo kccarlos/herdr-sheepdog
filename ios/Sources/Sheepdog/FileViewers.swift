@@ -457,7 +457,7 @@ private enum SyntaxColors {
 /// An image, fitted, with pinch and double-tap to zoom, and a Fit | 100%
 /// switch under it. What is held is the decoded picture (cut down to what
 /// the phone can draw); the file's own bytes are already gone.
-private struct ImageViewer: View {
+struct ImageViewer: View {
     let image: FileImage
     let name: String
     let bytes: Int

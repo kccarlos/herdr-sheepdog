@@ -161,10 +161,41 @@ func (r *Reader) discoverByPID(sess Session, f Format) (Resolved, bool, error) {
 		}
 	}
 
+	if f == FormatGrok {
+		id := r.grokSessionOf(getPIDs())
+		if id == "" {
+			return Resolved{}, false, nil
+		}
+		p := r.locateGrokID(id)
+		r.storePIDCache(sess.Pane, gen, pidEntry{roots: sess.Roots, format: FormatGrok, sessionID: id, path: p, reportedID: sess.Value})
+		if p == "" {
+			return Resolved{}, true, missing(ReasonNotFound, nil)
+		}
+		return Resolved{Format: FormatGrok, ID: id, Source: "pid:grok", Path: p, FromPID: true}, true, nil
+	}
+
+	if f == FormatAgy {
+		if sess.Pane != "" && hasCached && cached.roots == sess.Roots && cached.format == FormatAgy && !reportedElse(sess, cached) && fileExists(cached.path) {
+			return Resolved{Format: FormatAgy, ID: cached.sessionID, Source: "pid:agy", Path: cached.path, FromPID: true}, true, nil
+		}
+		list := getPIDs()
+		if len(list) == 0 {
+			return Resolved{}, false, nil
+		}
+		id, p := agyFromOpenFiles(r.openFiles(list))
+		if id == "" {
+			return Resolved{}, false, nil
+		}
+		r.storePIDCache(sess.Pane, gen, pidEntry{roots: sess.Roots, format: FormatAgy, sessionID: id, path: p, reportedID: sess.Value})
+		if p == "" {
+			return Resolved{}, true, missing(ReasonNotFound, nil)
+		}
+		return Resolved{Format: FormatAgy, ID: id, Source: "pid:agy", Path: p, FromPID: true}, true, nil
+	}
+
 	if f == FormatCodex || f == "" {
 		if sess.Pane != "" && hasCached && cached.roots == sess.Roots && cached.format == FormatCodex && cached.path != "" {
-			reportedChanged := sess.Value != "" && sess.Value != cached.reportedID && sess.Value != cached.sessionID && sess.Value != cached.path
-			if !reportedChanged && fileExists(cached.path) {
+			if !reportedElse(sess, cached) && fileExists(cached.path) {
 				return Resolved{Format: FormatCodex, ID: cached.sessionID, Source: "pid:codex", Path: cached.path, FromPID: true}, true, nil
 			}
 		}
@@ -185,6 +216,12 @@ func (r *Reader) discoverByPID(sess Session, f Format) (Resolved, bool, error) {
 	}
 
 	return Resolved{}, false, nil
+}
+
+// reportedElse reports whether herdr names another session than when the
+// probe was cached.
+func reportedElse(sess Session, e pidEntry) bool {
+	return sess.Value != "" && sess.Value != e.reportedID && sess.Value != e.sessionID && sess.Value != e.path
 }
 
 func (r *Reader) storePIDCache(pane string, gen uint64, entry pidEntry) {
@@ -267,6 +304,10 @@ func (r *Reader) resolveByValue(sess Session, f Format) (Resolved, error) {
 		p = r.locateClaudeID(sess.Value, sess.Cwd, "")
 	case FormatCodex:
 		p = r.locateCodexID(sess.Value)
+	case FormatAgy:
+		p = r.locateAgyID(sess.Value)
+	case FormatGrok:
+		p = r.locateGrokID(sess.Value)
 	}
 	if p == "" {
 		return Resolved{}, missing(ReasonNotFound, nil)
@@ -295,8 +336,13 @@ func newestRolloutFile(paths []string) string {
 }
 
 func idFromTranscriptPath(f Format, p string) string {
-	if f == FormatCodex {
+	switch f {
+	case FormatCodex:
 		return codexIDFromPath(p)
+	case FormatAgy:
+		return agyIDFromPath(p)
+	case FormatGrok:
+		return grokIDFromPath(p)
 	}
 	cand := strings.TrimSuffix(filepath.Base(p), ".jsonl")
 	if isUUIDLike(cand) {

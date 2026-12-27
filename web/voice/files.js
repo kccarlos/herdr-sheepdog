@@ -52,10 +52,11 @@ function changesList(got, at) {
 }
 
 /** A unified diff as HTML: what git says about the file is left out, and lines
- * of one kind stay together, so a screen reader hears "Added" once. */
-export function diffHTML(diff) {
+ * of one kind stay together, so a screen reader hears "Added" once. bare: git
+ * said nothing about it, it is only lines. */
+export function diffHTML(diff, bare = false) {
   const lines = String(diff || '').replace(/\n$/, '').split('\n');
-  const from = lines.findIndex((l) => l.startsWith('@@'));
+  const from = bare ? 0 : lines.findIndex((l) => l.startsWith('@@'));
   const blocks = [];
   for (const line of from < 0 ? [] : lines.slice(from)) {
     const part = /^@@ .*?\+(\d+)\S* @@ ?(.*)$/.exec(line);

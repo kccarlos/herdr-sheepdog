@@ -876,43 +876,51 @@ struct AgentCard: View {
     @ViewBuilder
     private var journal: some View {
         if let entry = agent.lastWorkerMessage, let message = entry.lastAssistant?.trimmedOrNil {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(journalTitle(entry))
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(Theme.muted)
-                MarkdownText(message)
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.ink)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .textSelection(.enabled)
-                let files = entry.filesTouched ?? []
-                let tools = toolsLine(entry)
-                if !files.isEmpty || tools != nil {
-                    OptionFlow(spacing: 5) {
-                        ForEach(files, id: \.self) { file in
-                            Text((file as NSString).lastPathComponent)
-                                .font(.caption.monospaced())
-                                .foregroundStyle(Theme.muted)
-                                .padding(.horizontal, 7)
-                                .padding(.vertical, 2)
-                                .background(RoundedRectangle(cornerRadius: 6).fill(Theme.card))
-                                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.line, lineWidth: 1))
-                        }
-                        if let tools {
-                            Text(tools)
-                                .font(.caption)
-                                .foregroundStyle(Theme.muted)
-                                .padding(.vertical, 2)
+            VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(journalTitle(entry))
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Theme.muted)
+                    MarkdownText(message)
+                        .font(.subheadline)
+                        .foregroundStyle(Theme.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .textSelection(.enabled)
+                    let files = entry.filesTouched ?? []
+                    let tools = toolsLine(entry)
+                    if !files.isEmpty || tools != nil {
+                        OptionFlow(spacing: 5) {
+                            ForEach(files, id: \.self) { file in
+                                Text((file as NSString).lastPathComponent)
+                                    .font(.caption.monospaced())
+                                    .foregroundStyle(Theme.muted)
+                                    .padding(.horizontal, 7)
+                                    .padding(.vertical, 2)
+                                    .background(RoundedRectangle(cornerRadius: 6).fill(Theme.card))
+                                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.line, lineWidth: 1))
+                            }
+                            if let tools {
+                                Text(tools)
+                                    .font(.caption)
+                                    .foregroundStyle(Theme.muted)
+                                    .padding(.vertical, 2)
+                            }
                         }
                     }
                 }
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("flock.agent.\(agent.alias).message")
+                // Outside the combined message, so VoiceOver reaches it.
+                Button("Read the whole message") { model.showWholeMessage(of: agent, computer: computer, from: sceneID) }
+                    .font(.footnote.weight(.medium))
+                    .buttonStyle(RowLinkStyle())
+                    .foregroundStyle(Theme.primaryText)
+                    .accessibilityIdentifier("flock.agent.\(agent.alias).message.whole")
             }
             .padding(.horizontal, 12)
-            .padding(.vertical, 10)
+            .padding(.top, 10) // the button's 44 pt are the room below
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.fill))
-            .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("flock.agent.\(agent.alias).message")
         } else if agent.awaitsFirstMessage {
             Text("Nothing from \(agent.alias) yet. Its first message shows here when it stops.")
                 .font(.footnote)

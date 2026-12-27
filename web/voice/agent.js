@@ -1,10 +1,11 @@
 // One agent in the /voice app: its last words, its terminal (terminal.js; where
 // there is no live one, a picture that is read again every two seconds), keys,
-// and what its menu does. What it changed
-// and its files are files.js; the question card, the field and the call ui.js's.
+// and what its menu does. Its conversation is chat.js, what it changed and its
+// files are files.js; the question card, the field and the call ui.js's.
 
 import { esc, renderMarkdown } from '../static/markdown.js';
 import { newIdempotencyKey } from './approvals.js';
+import { chatOffered } from './chat.js';
 import { changeRow } from './files.js';
 import { ago, nameOf } from './model.js';
 import { unreadSays } from './misread.js';
@@ -30,15 +31,16 @@ export function whereOf(a) {
   return [kind && kind[0].toUpperCase() + kind.slice(1), place && 'in ' + place].filter(Boolean).join(' ');
 }
 
-/** The Latest page: the task, the last words, the last question, the files. at: its address. */
-export function latestHTML(a, changes, at = '') {
+/** The Latest page: the task, the last words, the last question, the files. at: its
+ * address; whole: the last words as its own record has them, else the short copy. */
+export function latestHTML(a, changes, at = '', whole = null) {
   const last = (a.journal || []).at(-1);
-  const words = text(last?.last_assistant) || text(a.last_result?.spoken);
+  const words = text(whole?.text) || text(last?.last_assistant) || text(a.last_result?.spoken);
   const part = (title, html) => (html ? '<h2>' + title + '</h2>' + html : '');
   const p = (s) => text(s) && '<p>' + esc(text(s)) + '</p>';
   const files = changes?.files || [];
   return part('Its task', p(a.current_task || a.last_task))
-    + part('Its last words' + (last && text(last.last_assistant) ? ', ' + ago(last.at) : ''), words && '<div class="card-body words">' + renderMarkdown(words) + '</div>')
+    + part('Its last words' + (last && text(last.last_assistant) ? ', ' + ago(last.at) : ''), words && '<div class="card-body words">' + renderMarkdown(words) + '</div>' + (whole?.cut ? '<p class="mu sm">It is longer. Its terminal has all of it.</p>' : ''))
     + (text(last?.error) ? '<p class="bad">' + esc(last.error) + '</p>' : '')
     + part('It asked', a.last_block?.answer && p(a.last_block.question) + '<p class="mu">You answered: ' + esc(a.last_block.answer) + '</p>')
     + part('Changed in its project, not committed', files.length ? '<ul class="files">' + files.slice(0, FILES).map((f) => changeRow(f, at)).join('') + '</ul>' + (files.length > FILES ? '<p class="mu sm">and ' + (files.length - FILES) + ' more</p>' : '') : '')
@@ -98,11 +100,13 @@ const ASKS = {
   close: { title: (n) => 'Close ' + n + '?', text: () => "Its session ends and its terminal closes on your computer. This can't be undone.", yes: (n) => 'Close ' + n },
 };
 
-export function createAgent({ state, read, act, note, showError, files, go, leave, arrived, repaint }) {
+export function createAgent({ state, read, act, note, showError, files, chat, go, leave, arrived, repaint }) {
   let id = '';
-  let tab = ''; // Latest or the terminal; not decided before the agent is known
+  let tab = ''; // Latest, the chat or the terminal; not decided before the agent is known
   const term = () => tab === 'term' && !files.part(); // over both: what files.js shows
+  const inChat = () => tab === 'chat' && !files.part();
   let changes = null, changesOf = ''; // the turn they were read for
+  let whole = null, wholeOf = ''; // its last words, and the journal entry they were read for
   let screen = null, trouble = ''; // the last one read
   let readAt = 0, reading = ''; // whose terminal is being read
   let goodAt = 0; // when the picture on the screen was asked for
@@ -164,8 +168,10 @@ export function createAgent({ state, read, act, note, showError, files, go, leav
     const line = told[of];
     if (line.busy) return;
     line.busy = true;
+    const went = inChat() && chat.send(text);
     const r = await send({ text }, line.key);
     line.busy = false;
+    if (went) went(!r.error);
     if (r.dropped) return;
     if (r.error) {
       if (!r.lost) line.key = newIdempotencyKey();
@@ -182,8 +188,9 @@ export function createAgent({ state, read, act, note, showError, files, go, leav
     if (pane === id) return;
     if (empty(queues[id])) showError('You left before everything was sent. The last keys or words were not.');
     id = pane;
-    changes = screen = null;
-    changesOf = trouble = seen = '';
+    chat.open(pane);
+    changes = whole = screen = null;
+    changesOf = wholeOf = trouble = seen = '';
     [readAt, goodAt, end, tab] = [0, 0, true, ''];
   }
 
@@ -194,6 +201,20 @@ export function createAgent({ state, read, act, note, showError, files, go, leav
     const of = id;
     const got = await read(path('changes')).catch(() => null);
     if (of === id) { changes = got; repaint(); }
+  }
+
+  /** Its last words whole. While it works they may be newer than the journal's,
+   * so they are read when a turn has ended. */
+  async function readWhole(a) {
+    const last = (a.journal || []).at(-1);
+    if (!text(last?.last_assistant) || a.state === 'working') return;
+    const entry = [id, last.at].join();
+    if (entry === wholeOf) return;
+    wholeOf = entry;
+    whole = null;
+    const of = id;
+    const got = await read(path('message')).catch(() => null);
+    if (of === id && entry === wholeOf) { whole = got; repaint(); }
   }
 
   async function readScreen() {
@@ -224,6 +245,8 @@ export function createAgent({ state, read, act, note, showError, files, go, leav
     const why = gone && state.notStarted?.[id];
     // It opens on its terminal when it waits for something only that can answer.
     if (a && !tab) tab = (a.state === 'blocked' || a.last_block?.unread) && !state.appState.questions?.some((q) => q.pane_id === id) ? 'term' : 'latest';
+    if (tab === 'chat' && !chatOffered(state.features)) tab = 'latest';
+    $('tab-chat').hidden = !chatOffered(state.features);
     $('agent-title').textContent = a ? nameOf(a) : why ? 'Did not start' : gone ? 'Agent closed' : '';
     $('agent-state').textContent = a ? GROUPS[g] : '';
     $('agent-state').className = 'st ' + (g || '');
@@ -233,7 +256,7 @@ export function createAgent({ state, read, act, note, showError, files, go, leav
     $('agent-where').textContent = a ? [computer, whereOf(a)].filter(Boolean).join(' · ') + (a.state_since ? ', ' + ago(a.state_since) : '') : '';
     $('agent-menu').hidden = $('agent-tabs').hidden = !a;
     const on = part ? (part === 'changes' ? part : 'files') : tab;
-    for (const t of ['latest', 'term', 'changes', 'files']) $('tab-' + t).setAttribute('aria-pressed', String(on === t));
+    for (const t of ['latest', 'chat', 'term', 'changes', 'files']) $('tab-' + t).setAttribute('aria-pressed', String(on === t));
     const inTerm = Boolean(a) && term(), inLive = inTerm && isLive();
     const says = inLive ? LIVE_SAYS[live.status()] || '' : trouble;
     $('agent-trouble').textContent = says;
@@ -243,7 +266,9 @@ export function createAgent({ state, read, act, note, showError, files, go, leav
     const unread = a?.last_block?.unread && !part;
     $('agent-unread').hidden = !unread;
     put($('agent-unread'), () => (unread ? '<p>' + esc(unreadSays(a.last_block)) + '</p>' + (state.appState.demo ? '' : misreadButton(id)) : ''));
-    $('agent-latest').hidden = inTerm || Boolean(part);
+    const talk = Boolean(a) && inChat();
+    $('agent-latest').hidden = inTerm || talk || Boolean(part);
+    $('agent-chat').hidden = !talk;
     $('agent-files').hidden = !part;
     $('agent-keys').hidden = !inTerm;
     $('agent-term').hidden = !inTerm || inLive;
@@ -257,15 +282,16 @@ export function createAgent({ state, read, act, note, showError, files, go, leav
       $('act-space').hidden = !a.workspace || Boolean(a.computer) || Boolean(state.appState?.demo);
       $('act-space').dataset.go = 'spaces/' + encodeURIComponent(a.workspace);
     }
-    put($('agent-latest'), () => (why ? '<div class="hero mu"><p>' + esc(why) + '</p><p>Look in its terminal on ' + esc(state.host || 'your computer') + ', if it is still open.</p></div>' : gone ? '<p class="hero mu">This agent has ended or was closed.</p>' : a ? latestHTML(a, changes, here()) : ''));
+    put($('agent-latest'), () => (why ? '<div class="hero mu"><p>' + esc(why) + '</p><p>Look in its terminal on ' + esc(state.host || 'your computer') + ', if it is still open.</p></div>' : gone ? '<p class="hero mu">This agent has ended or was closed.</p>' : a ? latestHTML(a, changes, here(), [id, (a.journal || []).at(-1)?.at].join() === wholeOf ? whole : null) : ''));
     if (part) files.paint(a);
+    chat.paint(talk ? a : null);
     if (inTerm && !inLive) {
       put($('agent-term'), () => screen ? terminalHTML(screen.text) : trouble ? '' : 'Reading the terminal');
       if (end) $('agent-term').scrollTop = $('agent-term').scrollHeight;
     }
     if (a && shows()) {
       markSeen(a);
-      if (on === 'latest') readChanges(a);
+      if (on === 'latest') { readChanges(a); readWhole(a); }
     }
   }
 
@@ -274,6 +300,7 @@ export function createAgent({ state, read, act, note, showError, files, go, leav
 
   function tick() {
     live.show(shows() && term() && agent() && state.appState.herdr === 'socket' && still() ? id : '');
+    chat.tick(shows() && Boolean(agent()) && inChat());
     if (!isLive() && reading !== id && shows() && term() && agent() && Date.now() - readAt > READ_MS) readScreen();
     $('agent-keys').disabled = !fresh();
     const next = queues[id]?.[0];
@@ -329,6 +356,7 @@ export function createAgent({ state, read, act, note, showError, files, go, leav
     if (key) press(key);
     else if (b.dataset.take) live.take();
     else if (b.dataset.files) files.press(b.dataset.files);
+    else if (b.dataset.chat) chat.press(b);
     else if (to === 'changes' || to === 'files') go(here() + '/' + to);
     else if (to) { tab = to; end = true; if (files.part()) go(here()); else paint(); }
     else if (what === 'pin' || what === 'unread') pinOrUnread(what);

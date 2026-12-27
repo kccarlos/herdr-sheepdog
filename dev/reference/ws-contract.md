@@ -85,6 +85,7 @@ binary version.
   | `feedback` | `POST /api/feedback` and the client's `drain` messages (*Feedback and drains*) | always |
   | `cards` | the client's `visibility` reports and the daemon's `card` messages (*Cards*) | when the daemon has a supervisor (always, in practice) |
   | `screen-ansi` | coloured window frames: every `screen` frame, and `?ansi=1` on the screen route (*Agent window over /ws*) | with `screen` |
+  | `chat` | an agent's conversation as a chat (*Agent window: the chat*) | with `screen` |
   | `agent-actions` | the user's own New agent, Rename, Stop and Close routes (*Agent actions*) | with `screen` |
   | `attention` | each agent of `/api/state` has an `attention`, plus `attention_counts`; `POST /api/agents/{pane_id}/seen` and `/pin`; the `agent.attention` event (*Attention*) | when the daemon keeps seen and pinned marks (always, in practice) |
   | `space-mute` | `POST /api/spaces/{id}/mute`, `space_mutes` in `/api/state`, `muted` on a space, the `space.muted` event (*Attention*) | when the daemon keeps space mutes (always, in practice) |
@@ -1307,6 +1308,23 @@ run on that machine, not on the daemon's.
   can still miss some, as the page says. Who may read `/screen` may read this; a phone shell's
   pane also needs `web.shell` (`403`). `Cache-Control: no-store`, and nothing
   of it is logged or kept.
+- **`GET /api/agents/{pane_id}/message`** — what the agent wrote last,
+  whole: `{"text": "…", "cut": true}`, Markdown, read from the agent's own
+  session record at that moment (Claude Code, Codex, agy, Grok Build). Its
+  paths stay; what looks like a secret is masked. `cut` is absent unless the
+  text is not all of it: it is over 256 Ki characters, or the agent's own
+  record holds only a part. While the agent works this can be a sentence
+  between two steps. No model gets this text: the orchestrator reads the
+  journal's copy in `/api/state`, scrubbed and at most 600 characters.
+  When there is nothing to show, `404 {"error", "reason"}`: `error` is a
+  sentence to show as it is, `reason` one of `no_agent`, `remote` (the
+  agent is on another computer), `not_reported`, `unsupported_kind`,
+  `not_found`, `unreadable`, `empty`; a client then keeps the journal's
+  copy and offers the terminal. Who may read `/screen` may read this; a
+  phone shell's pane also needs `web.shell` (`403`). `Cache-Control:
+  no-store`, and nothing of it is logged or kept.
+- **`GET /api/agents/{pane_id}/chat`** and **`/chat/image?ref=`** — the
+  conversation itself (feature `chat`): *Agent window: the chat*.
 - **`POST /api/agents/{pane_id}/input`** — the user operating the window
   himself. Exactly one of:
   - `{"text": "…", "submit": true}` — a prompt, sent as one submission
@@ -1343,6 +1361,84 @@ run on that machine, not on the daemon's.
   coordinator refuses text with `409` and still takes keys for its terminal
   dialog. The screen and input routes also handle a tracked blocked
   coordinator while the engine catches up.
+
+## Agent window: the chat
+
+Feature `chat`: an agent's own session record (Claude Code, Codex, agy, Grok
+Build) as the conversation a person reads ("View as chat"). Read only: words,
+keys, answers and files go through the routes the terminal's window uses. The
+terminal stays the default, and a client offers the chat only when the feature
+is listed.
+
+**`GET /api/agents/{pane_id}/chat`**
+
+| Query | Answer |
+|---|---|
+| none | the newest page, about 40 items |
+| `rev=R&from=L` | what is new: `unchanged`, or every item from line `L` on |
+| `rev=R&before=L` | the page before line `L` |
+
+```
+{
+  "rev": "a1b2c3.18233",
+  "more": true,
+  "items": [
+    {"id": "17020.0", "line": 17020, "kind": "user", "at": "2026-12-26T09:00:00Z", "text": "Fix the total.",
+     "images": [{"ref": "a1b2c3.17020.0", "name": "total.png"}]},
+    {"id": "18233.0", "line": 18233, "kind": "tool",
+     "tool": {"name": "Bash", "what": "run", "title": "go test ./...", "output": "ok", "state": "done"}}
+  ]
+}
+```
+
+- `rev` is opaque: send back the last one. `unchanged` comes with no items.
+  `reset` means that the client must drop every item it holds and take these,
+  the newest page: the record is another one now (a new session, or Grok
+  compacted), the user went back to before `from` (Codex, agy; Claude Code
+  keeps in its record what was gone back over), or the client is hundreds of
+  items behind. `more`: there are older items. `from`, in an answer to
+  `from=L`: these items take the place of the client's from this line on, not
+  from `L`, because `L` is more than 16 MiB back.
+- Items are oldest first. `id` is unique and stays; `line` grows downwards,
+  and several items can share one. `kind` is `user`, `assistant` (its `text`
+  is Markdown), `thinking`, `tool` or `notice` (interrupted, compacted, an
+  error, what a command printed). `at` is absent where the record has no time
+  (Grok). `cut` says that `text` is not all of it: at most 256 Ki characters,
+  8,000 for a thought.
+- `tool.what` is `run`, `read`, `edit`, `search`, `web`, `agent`, `ask` or
+  `other`; `title` one line, maybe empty; `input` (a whole command, a diff with
+  `-` and `+` lines) and `output` plain text of at most 4,000 characters each;
+  `state` `running`, `done` or `failed`. Grok before 2.0 does not record that a tool
+  failed.
+- `images` are pictures the record holds, and picture files whose path the
+  words name (absolute, `~/`, `file://`, or relative to the agent's folder in a
+  Markdown picture or link, or in backticks), if they are there now. `text`
+  keeps the path.
+
+For news a client sends as `from` the line of the oldest of its last 150 items
+that is a tool still `running`, else of its last item; it then replaces its
+items from that line on, or from the answer's `from`. It asks every 1.5 s while the agent works or a sent
+message is not there yet, else every 4 s, and not at all while the chat is
+hidden. An unchanged record costs the daemon a look at the file, and every five
+seconds one at the agent's processes, so that another session opened in the same
+window is noticed.
+
+Errors are those of `/message`, without `empty`: a record that holds nothing yet
+is `200` with no items. A `from` or `before` that is no number is `400`.
+
+**`GET /api/agents/{pane_id}/chat/image?ref=`** answers the bytes of a PNG,
+JPEG, GIF or WebP of at most 16 MiB. A client names a picture only by a `ref`
+from the chat, never by a path. The bytes must be a picture's, whatever the name
+says. A file under a name that *Files* hides stays hidden, except in the folders
+where the agents' own programs keep pictures (`.claude`, `.codex`, `Library`), and so does
+Sheepdog's data folder but for the files the user sent. Errors are `{"error",
+"reason"}`, `error` a sentence to show: `404 gone`, `403 files_off` (`web.files`
+is false; pictures inside the record still show) or `sensitive`, `413
+too_large`, `415 not_image`.
+
+What looks like a secret is masked in all text; a picture is as it is. Who may read `/screen` may read this, on a paired
+device; a phone shell's pane also needs `web.shell` (`403`). `Cache-Control:
+no-store`, and nothing of it is logged, kept or given to a model.
 
 ## Agent actions
 

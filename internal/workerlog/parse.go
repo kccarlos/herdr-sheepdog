@@ -10,6 +10,9 @@ import (
 // accumulator folds transcript lines into a Digest.
 type accumulator struct {
 	format Format
+	// path is the transcript, and max the cap of each message in runes.
+	path string
+	max  int
 
 	// lastAssistant is the last message for a human in the current turn;
 	// prevAssistant preserves an earlier turn's message in the same scan
@@ -27,6 +30,16 @@ type accumulator struct {
 	instructions []string
 	tools        map[string]int
 	files        []string
+
+	// cut and prevCut say that lastAssistant and prevAssistant are not whole.
+	cut, prevCut bool
+
+	// agySteps are agy's lines, folded by fill (agy.go).
+	agySteps []agyStep
+}
+
+func newAccumulator(f Format, path string, max int) *accumulator {
+	return &accumulator{format: f, path: path, max: max}
 }
 
 func (a *accumulator) line(b []byte) {
@@ -38,15 +51,20 @@ func (a *accumulator) line(b []byte) {
 		a.claude(b)
 	case FormatCodex:
 		a.codex(b)
+	case FormatAgy:
+		a.agy(b)
+	case FormatGrok:
+		a.grok(b)
 	}
 }
 
 // fill copies the accumulated summary into d.
 func (a *accumulator) fill(d *Digest) {
+	a.foldAgy()
 	d.Fresh = a.lastAssistant != ""
 	d.LastAssistant = a.lastAssistant
 	if d.LastAssistant == "" && a.stopErr == nil {
-		d.LastAssistant = a.prevAssistant
+		d.LastAssistant, a.cut = a.prevAssistant, a.prevCut
 	}
 	d.Instructions = a.instructions
 	if len(a.tools) > 0 {
@@ -71,9 +89,9 @@ func (a *accumulator) instruction(text string) {
 		return
 	}
 	if a.lastAssistant != "" {
-		a.prevAssistant = a.lastAssistant
+		a.prevAssistant, a.prevCut = a.lastAssistant, a.cut
 	}
-	a.lastAssistant = ""
+	a.lastAssistant, a.cut = "", false
 	a.hasTurnText = false
 	a.stopErr = nil
 	a.streamErr = false
@@ -94,7 +112,8 @@ func (a *accumulator) assistant(text string, final bool) {
 	if text == "" || (a.final && !final) {
 		return
 	}
-	a.lastAssistant, a.final = clipRunes(text, maxText), final
+	a.lastAssistant, a.final = clipRunes(text, a.max), final
+	a.cut = len(a.lastAssistant) < len(text)
 }
 
 func (a *accumulator) tool(name string) {

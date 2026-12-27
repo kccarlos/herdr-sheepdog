@@ -786,7 +786,7 @@ For a coordinator it does not exist today. Before it can:
 | **No coordinator session id is recorded, for any CLI.** | A Claude coordinator is launched with an empty session, so no `--session-id` is passed and the run record's session stays empty. Codex and agy sessions are discovered after launch for workers only. Recording one is engine work on the launch path and on how a run is adopted after a restart. |
 | **Nothing survives a stop or a rotation.** | `Stop` clears the whole coordinator run record; a rotation replaces it. The project needs its own "last coordinator session" value that neither clears. |
 | **A Codex coordinator's session is in a private home.** | Every Codex run of the engine gets its own `CODEX_HOME`. The daemon's fork runs with the daemon's environment and would not find the session; the runner cannot set that home today. A Claude fork must likewise read the Claude config directory the engine launched with. |
-| **agy** | keeps no transcript the daemon can read: never forkable. |
+| **agy** | its CLI cannot fork a session: never forkable. |
 
 **Why a fork would be read-only, stated correctly.** What protects is the
 fork's **tools**, not a missing run token. The Claude fork is given
