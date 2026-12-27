@@ -59,6 +59,17 @@ run() { # run <output name> <arguments...>
 # they stay in the simulator's log.
 plutil -replace SheepdogUITests.UITargetAppEnvironmentVariables.OS_ACTIVITY_DT_MODE -string NO "$XCTESTRUN" ||
   { echo "::error::cannot set OS_ACTIVITY_DT_MODE in $XCTESTRUN"; exit 1; }
+# A new simulator draws its wallpaper gallery at its boot and again later, on CI about 20 minutes
+# after it: PosterBoard starts every poster extension at the same time, and a runner Mac stands
+# still for minutes.
+# Without PosterBoard the home screen is black; SpringBoard, widgets and app launches do not need it.
+# Status 3 of bootout: it was not running. The limit is for a simulator that does not answer.
+posterboard() { perl -e 'alarm 60; exec @ARGV' xcrun simctl spawn "$udid" launchctl "$1" user/foreground/com.apple.PosterBoard; }
+if posterboard disable; then posterboard bootout; else false; fi
+case $? in
+  0 | 3) ;;
+  *) echo "::warning title=Simulator wallpapers::cannot turn PosterBoard off; its wallpapers may slow the tests down" ;;
+esac
 unfinished() { # the last word of every way out below
   ended=$?
   # -retry-tests-on-failure calls the run succeeded when the retry of a failed
