@@ -2119,7 +2119,7 @@ final class SessionViewModel: ObservableObject {
         demo.recording = DebugLaunch.demoRecording
         demo.longQuestion = DebugLaunch.demoLongQuestion
         if DebugLaunch.demoAttention { demo.seedAttention() }
-        if DebugLaunch.agentChat { store.agentWindowMode = .chat }
+        DebugLaunch.setAgentWindowMode(in: store)
         #else
         let demo = DemoDaemon()
         #endif

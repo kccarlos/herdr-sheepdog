@@ -25,6 +25,12 @@ mkdir "$2" && echo "$n" > "$2/run"
 cat "$FAKE/$n.log"
 exit "$(cat "$FAKE/$n.status")"
 EOF
+# Answers launchctl in the simulator: $FAKE/launchctl-<disable|bootout> has its exit status, 0 without one.
+cat > "$work/bin/xcrun" <<'EOF'
+#!/bin/sh
+echo "$*, $(($(wc -l < "$FAKE/calls"))) runs before" >> "$FAKE/xcrun"
+exit "$(cat "$FAKE/launchctl-$5" 2>/dev/null || echo 0)"
+EOF
 chmod +x "$work/bin/"*
 
 # try <n> <status> <log file>: what xcodebuild's call n does.
@@ -168,6 +174,22 @@ new early-repeat; early > "$FAKE/early"; try 1 0 "$FAKE/early"
 REPEAT=4 check "ended early, REPEAT" 1 1
 expect "every UI test class derives from UITestCase" [ -z "$(grep -rnE 'class +[A-Za-z0-9_]+ *: *XCTestCase' "$here/../Tests/SheepdogUITests" | grep -v 'class UITestCase:')" ]
 expect "no UI test expects a failure" [ -z "$(grep -rnE 'XCTExpect(Failure|edFailure)|withKnownIssue' "$here/../Tests/SheepdogUITests")" ]
+
+# Catches tests that start with the simulator's wallpapers still on, and a simulator that
+# cannot turn them off (another iOS version) failing the step or going unnoticed.
+off="simctl spawn UDID launchctl disable user/foreground/com.apple.PosterBoard, 0 runs before
+simctl spawn UDID launchctl bootout user/foreground/com.apple.PosterBoard, 0 runs before"
+for bootout in 0 3; do
+  new "wallpapers-$bootout"; echo "$bootout" > "$FAKE/launchctl-bootout"; try 1 0 "$FAKE/passed"
+  check "wallpapers off, bootout $bootout" 0 1
+  expect "wallpapers off before the tests, bootout $bootout" [ "$(cat "$FAKE/xcrun")" = "$off" ]
+  expect "no warning, bootout $bootout" [ -z "$(grep '^::' "$FAKE/out")" ]
+done
+for verb in disable bootout; do
+  new "wallpapers-no-$verb"; echo 142 > "$FAKE/launchctl-$verb"; try 1 0 "$FAKE/passed"
+  check "wallpapers stay on, $verb fails" 0 1
+  expect "$verb fails: a warning" [ "$(grep -c '^::warning title=Simulator wallpapers::' "$FAKE/out")" = 1 ]
+done
 
 # Catches a changed test's timeout in its 4 more runs run again.
 new repeat; try 1 65 "$logs/killed.log"

@@ -14,6 +14,7 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/herdr"
 	"github.com/kccarlos/herdr-sheepdog/internal/redact"
 	"github.com/kccarlos/herdr-sheepdog/internal/state"
+	"github.com/kccarlos/herdr-sheepdog/internal/workerlog"
 )
 
 // The person's own screen gets the last message of each of the four agents
@@ -65,6 +66,28 @@ func TestLastMessageIsWholeForThePersonOnly(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// A key that stands across the end of a message too long to show is masked, not
+// cut in half and shown.
+func TestLastMessageMasksBeforeItCuts(t *testing.T) {
+	secret := "hunter2-not-a-real-secret"
+	h := newBrainHarness(t, braintest.NewModel(), withWorkerLog(t.TempDir()), func(c *Config) { c.Redactor = redact.New(secret) })
+	h.addAgent("w5:p1", "auth", "grok", herdr.StateWorking)
+	path := filepath.Join(t.TempDir(), "record.jsonl")
+	text := strings.Repeat("一", workerlog.MaxMessage-10) + secret + " and more"
+	if err := os.WriteFile(path, []byte(`{"type":"assistant","content":`+jsonString(text)+"}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.store.Update("w5:p1", func(a *state.Agent) {
+		a.SessionSource, a.SessionKind, a.SessionValue = "herdr:grok", herdr.SessionKindPath, path
+	}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := h.sup.LastMessage(context.Background(), "w5:p1")
+	if err != nil || !got.Cut || strings.Contains(got.Text, "hunter2") || utf8.RuneCountInString(got.Text) != workerlog.MaxMessage {
+		t.Errorf("%d runes, cut %v, %v, ends in %q", utf8.RuneCountInString(got.Text), got.Cut, err, got.Text[max(0, len(got.Text)-20):])
 	}
 }
 

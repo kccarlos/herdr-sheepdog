@@ -107,8 +107,16 @@ enum DebugLaunch {
     /// `-sheepdogDark`: dark mode for screenshots on a real device, whose setting stays as it is.
     static var dark: Bool { arguments.contains("-sheepdogDark") }
 
-    /// `-sheepdogAgentChat`: agent windows open on the chat, for screenshots.
-    static var agentChat: Bool { arguments.contains("-sheepdogAgentChat") }
+    /// What agent windows open on, the app's own store and the demo's: with `-sheepdogAgentChat` the
+    /// chat; with `-sheepdogAgentDefault` what a new install does; else, after `-sheepdogResetState`, the
+    /// terminal, which most UI tests of the window are about.
+    static func setAgentWindowMode(in store: SettingsStore) {
+        if arguments.contains("-sheepdogAgentChat") {
+            store.agentWindowMode = .chat
+        } else if resetState, !arguments.contains("-sheepdogAgentDefault") {
+            store.agentWindowMode = .terminal
+        }
+    }
     /// `-sheepdogNoNetwork`: the phone has no network (a fixed path instead
     /// of `NWPathMonitor`), for the "No network" screens and their test.
     static var noNetwork: Bool { arguments.contains("-sheepdogNoNetwork") }

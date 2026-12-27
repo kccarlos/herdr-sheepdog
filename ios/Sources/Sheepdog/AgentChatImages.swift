@@ -72,12 +72,14 @@ struct AgentChatPictureStrip: View {
     var body: some View {
         if images.count == 1, let image = images.first {
             AgentChatPicture(image: image, pictures: pictures, fixed: false, show: show)
+                .id(image.ref)
                 .frame(maxWidth: .infinity, alignment: trailing ? .trailing : .leading)
         } else {
             ScrollView(.horizontal) {
                 HStack(alignment: .top, spacing: 8) {
                     ForEach(Array(images.enumerated()), id: \.offset) { _, image in
                         AgentChatPicture(image: image, pictures: pictures, fixed: true, show: show)
+                            .id(image.ref)
                     }
                 }
             }
@@ -88,6 +90,7 @@ struct AgentChatPictureStrip: View {
 }
 
 /// One picture: a quiet box until it is here, a line with its name when it cannot be shown.
+/// Its `id` is the ref: after a reset an item with the same id can name another picture.
 private struct AgentChatPicture: View {
     let image: AgentChatItem.Picture
     let pictures: AgentChatPictures

@@ -20,8 +20,6 @@ struct SegmentedChoice<Value: Hashable & Identifiable>: View {
     /// Segments share the width (the Files | Changes switch) or take what
     /// they need.
     var fills = false
-    /// A segment's height: less only where the switch takes room from a terminal.
-    var height: CGFloat = 44
     let onSelect: (Value) -> Void
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -44,7 +42,7 @@ struct SegmentedChoice<Value: Hashable & Identifiable>: View {
                         .font(.subheadline.weight(isSelected ? .semibold : .medium))
                         .foregroundStyle(Theme.ink)
                         .padding(.horizontal, 12)
-                        .frame(maxWidth: fills ? .infinity : nil, minHeight: height)
+                        .frame(maxWidth: fills ? .infinity : nil, minHeight: 44)
                         .background {
                             if isSelected {
                                 RoundedRectangle(cornerRadius: 9, style: .continuous)

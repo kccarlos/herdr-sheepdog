@@ -2,6 +2,7 @@ package supervisor
 
 import (
 	"context"
+	"errors"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/workerlog"
 )
@@ -28,5 +29,9 @@ func (s *Supervisor) ChatPicture(ctx context.Context, paneID, ref string) (worke
 	if err != nil {
 		return workerlog.Picture{}, err
 	}
-	return s.cfg.WorkerLog.Picture(sess, ref)
+	pic, err := s.cfg.WorkerLog.Picture(ctx, sess, ref, s.cfg.Redactor.String)
+	if err != nil && !errors.Is(err, workerlog.ErrPictureGone) {
+		return workerlog.Picture{}, noMessage(workerlog.Reason(err))
+	}
+	return pic, err
 }

@@ -4,9 +4,30 @@ import Foundation
 // `GET /api/agents/{pane_id}/chat` (dev/reference/ws-contract.md). Read only: what the person sends
 // goes through the routes the terminal's composer uses.
 
-/// What an agent's window shows. The terminal is the default.
+/// What an agent's window shows. The chat is the default, where there is one.
 public enum AgentWindowMode: String, Hashable, Sendable {
     case terminal, chat
+}
+
+/// The view of one open window. It starts on the remembered one, or on the terminal when the agent
+/// waits there for something the chat cannot answer. Without a chat to show it moves to the terminal
+/// by itself, but never away from what was chosen in this window.
+public struct AgentWindowChoice: Equatable, Sendable {
+    public private(set) var mode: AgentWindowMode
+    private var isChosen = false
+
+    public init(remembered: AgentWindowMode, needsTerminal: Bool) {
+        mode = needsTerminal ? .terminal : remembered
+    }
+
+    public mutating func choose(_ next: AgentWindowMode) {
+        mode = next
+        isChosen = true
+    }
+
+    public mutating func noChat() {
+        if !isChosen { mode = .terminal }
+    }
 }
 
 public enum AgentChat {

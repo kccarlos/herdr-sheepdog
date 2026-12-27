@@ -151,6 +151,61 @@ func TestDiscoverClaudeAcrossClearSamePID(t *testing.T) {
 	}
 }
 
+// A wrapper has the pid of a Claude Code that is gone, whose file is still
+// there: the session is that of the Claude Code under the wrapper.
+func TestDiscoverIgnoresAFileLeftByAnotherProcess(t *testing.T) {
+	const old, live = "11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"
+	const mac = "Mon Aug 17 05:43:19 2026"
+	for _, c := range []struct{ name, recorded, real, want string }{
+		{"another process, Linux", `"141"`, "90210", live},
+		{"the same, Linux", `"141"`, "141", old},
+		{"another process, macOS", `"Fri Oct  2 17:11:53 2026"`, mac, live},
+		{"the same, macOS", `"` + mac + `"`, mac, old},
+		{"a second off, one space for two", `"Sat Oct 3 05:43:20 2026"`, "Sat Oct  3 05:43:19 2026", old},
+		{"no procStart", `null`, "141", old},
+		{"not known in this form", `"soon"`, mac, old},
+		{"a number for a time", `"141"`, mac, old},
+		{"a time for a number", `"` + mac + `"`, "141", old},
+		{"the process cannot be read", `"141"`, "", old},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			dir := t.TempDir()
+			r := New(Options{
+				ClaudeProjects: filepath.Join(dir, "projects"),
+				TreePIDs:       func(ProcessRoots) []int { return []int{500, 501} },
+				ProcStart: func(pid int) string {
+					if pid == 500 {
+						return c.real
+					}
+					return "777"
+				},
+			})
+			for _, id := range []string{old, live} {
+				writeJSONFile(t, filepath.Join(dir, "projects", "-w", id+".jsonl"), "{}\n")
+			}
+			writeJSONFile(t, filepath.Join(dir, "sessions", "500.json"), fmt.Sprintf(`{"sessionId":%q,"cwd":"/w","procStart":%s}`, old, c.recorded))
+			writeJSONFile(t, filepath.Join(dir, "sessions", "501.json"), fmt.Sprintf(`{"sessionId":%q,"cwd":"/w","procStart":"777"}`, live))
+			res, err := r.Resolve(Session{Agent: "claude", Roots: ProcessRoots{PID: 500}})
+			if err != nil || res.ID != c.want {
+				t.Errorf("session %q, %v; want %q", res.ID, err, c.want)
+			}
+		})
+	}
+}
+
+// What this system says of a process that runs can be compared at all.
+func TestProcStartOfThisProcess(t *testing.T) {
+	got := defaultProcStart(os.Getpid())
+	if _, err := strconv.ParseUint(got, 10, 64); err != nil {
+		if at, ok := parseLstart(got, time.UTC); !ok || time.Since(at) < -time.Minute || time.Since(at) > time.Hour {
+			t.Errorf("this process started at %q", got)
+		}
+	}
+	if otherProcess(got, defaultProcStart(os.Getpid())) {
+		t.Errorf("%q is another process", got)
+	}
+}
+
 func TestDiscoverCodexOpenFDAndCaching(t *testing.T) {
 	dir := t.TempDir()
 	codexRoot := filepath.Join(dir, "codex", "sessions")

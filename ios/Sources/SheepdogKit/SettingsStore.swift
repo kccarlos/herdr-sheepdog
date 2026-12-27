@@ -9,7 +9,9 @@ public final class SettingsStore {
         static let hasBeenConfigured = "daemon.configured"
         static let talkMode = "voice.talkMode"
         static let waitingBanner = "push.waitingBanner"
-        static let agentWindowMode = "agentWindow.mode"
+        /// Not "agentWindow.mode", of the time when the terminal was the default: who only looked at the
+        /// chat and went back had "terminal" there.
+        static let agentWindowMode = "agentWindow.view"
     }
 
     public let defaults: UserDefaults
@@ -64,11 +66,13 @@ public final class SettingsStore {
         set { defaults.set(newValue.rawValue, forKey: Key.talkMode) }
     }
 
-    /// What an agent's window opens on: the last choice made in any of them, the terminal at first.
+    /// What an agent's window opens on: the last choice made in the ⋯ menu of any of them, the chat at first.
     public var agentWindowMode: AgentWindowMode {
-        get { defaults.string(forKey: Key.agentWindowMode).flatMap(AgentWindowMode.init(rawValue:)) ?? .terminal }
+        get { defaults.string(forKey: Key.agentWindowMode).flatMap(AgentWindowMode.init(rawValue:)) ?? .chat }
         set { defaults.set(newValue.rawValue, forKey: Key.agentWindowMode) }
     }
+
+    public func forgetAgentWindowMode() { defaults.removeObject(forKey: Key.agentWindowMode) }
 
     /// False until the user has paired (or a test set an address); the
     /// first launch opens Settings on the strength of it.

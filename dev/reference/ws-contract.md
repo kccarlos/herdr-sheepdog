@@ -1366,9 +1366,9 @@ run on that machine, not on the daemon's.
 
 Feature `chat`: an agent's own session record (Claude Code, Codex, agy, Grok
 Build) as the conversation a person reads ("View as chat"). Read only: words,
-keys, answers and files go through the routes the terminal's window uses. The
-terminal stays the default, and a client offers the chat only when the feature
-is listed.
+keys, answers and files go through the routes the terminal's window uses. A
+client offers the chat only when the feature is listed. It is then the default,
+and the terminal takes its place where this route has none to give.
 
 **`GET /api/agents/{pane_id}/chat`**
 
@@ -1432,7 +1432,7 @@ from the chat, never by a path. The bytes must be a picture's, whatever the name
 says. A file under a name that *Files* hides stays hidden, except in the folders
 where the agents' own programs keep pictures (`.claude`, `.codex`, `Library`), and so does
 Sheepdog's data folder but for the files the user sent. Errors are `{"error",
-"reason"}`, `error` a sentence to show: `404 gone`, `403 files_off` (`web.files`
+"reason"}`, `error` a sentence to show: those of `/chat`, `404 gone`, `403 files_off` (`web.files`
 is false; pictures inside the record still show) or `sensitive`, `413
 too_large`, `415 not_image`.
 

@@ -103,6 +103,7 @@ const ASKS = {
 export function createAgent({ state, read, act, note, showError, files, chat, go, leave, arrived, repaint }) {
   let id = '';
   let tab = ''; // Latest, the chat or the terminal; not decided before the agent is known
+  let picked = false; // the user pressed a tab: the page moves none by itself
   const term = () => tab === 'term' && !files.part(); // over both: what files.js shows
   const inChat = () => tab === 'chat' && !files.part();
   let changes = null, changesOf = ''; // the turn they were read for
@@ -191,7 +192,7 @@ export function createAgent({ state, read, act, note, showError, files, chat, go
     chat.open(pane);
     changes = whole = screen = null;
     changesOf = wholeOf = trouble = seen = '';
-    [readAt, goodAt, end, tab] = [0, 0, true, ''];
+    [readAt, goodAt, end, tab, picked] = [0, 0, true, '', false];
   }
 
   async function readChanges(a) {
@@ -243,9 +244,14 @@ export function createAgent({ state, read, act, note, showError, files, chat, go
     const gone = Boolean(state.appState) && !a;
     const g = a && group(a);
     const why = gone && state.notStarted?.[id];
-    // It opens on its terminal when it waits for something only that can answer.
-    if (a && !tab) tab = (a.state === 'blocked' || a.last_block?.unread) && !state.appState.questions?.some((q) => q.pane_id === id) ? 'term' : 'latest';
+    // It opens on its chat, or on its terminal when it waits for something only that can answer.
+    if (a && !tab) tab = (a.state === 'blocked' || a.last_block?.unread) && !state.appState.questions?.some((q) => q.pane_id === id) ? 'term' : 'chat';
     if (tab === 'chat' && !chatOffered(state.features)) tab = 'latest';
+    // It has no chat to show: its terminal, once words on their way have gone, which go there only in sight.
+    if (a && tab === 'chat' && !picked && chat.none() && !queues[id]?.busy) {
+      if ($('agent-chat').contains(document.activeElement)) $('tab-term').focus();
+      tab = 'term';
+    }
     $('tab-chat').hidden = !chatOffered(state.features);
     $('agent-title').textContent = a ? nameOf(a) : why ? 'Did not start' : gone ? 'Agent closed' : '';
     $('agent-state').textContent = a ? GROUPS[g] : '';
@@ -353,6 +359,7 @@ export function createAgent({ state, read, act, note, showError, files, chat, go
 
   function pressed(b) {
     const { key, tab: to, act: what } = b.dataset;
+    if (to) picked = true;
     if (key) press(key);
     else if (b.dataset.take) live.take();
     else if (b.dataset.files) files.press(b.dataset.files);

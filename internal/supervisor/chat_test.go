@@ -23,8 +23,14 @@ func TestChatIsForThePersonOnly(t *testing.T) {
 	m := braintest.NewModel()
 	h := newBrainHarness(t, m, withWorkerLog(t.TempDir()), func(c *Config) { c.Redactor = redact.New(secret) })
 	h.addAgent("w5:p1", "auth", "claude", herdr.StateWorking)
+	pics := t.TempDir()
+	for _, name := range []string{"a.png", "b.png"} {
+		if err := os.WriteFile(filepath.Join(pics, name), []byte("a picture"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
 	path := filepath.Join(t.TempDir(), "record.jsonl")
-	if err := os.WriteFile(path, []byte(`{"type":"user","message":{"content":"Use `+secret+`."}}
+	if err := os.WriteFile(path, []byte(`{"type":"user","message":{"content":"Use `+secret+`, password=`+pics+`/a.png `+pics+`/b.png"}}
 {"type":"assistant","message":{"content":[{"type":"text","text":"MARMALADE `+secret+`"},{"type":"tool_use","id":"a","name":"Bash","input":{"command":"curl `+secret+`\nls"}},{"type":"tool_use","id":"b","name":"Agent","input":{"description":"d","prompt":"`+secret+`"}}]}}
 {"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"a","content":"got `+secret+`"}]}}
 `), 0o600); err != nil {
@@ -62,6 +68,18 @@ func TestChatIsForThePersonOnly(t *testing.T) {
 	}
 	if _, err := h.sup.ChatPicture(context.Background(), "w5:p1", "x"); !errors.Is(err, workerlog.ErrPictureGone) {
 		t.Errorf("a ref of nothing: %v", err)
+	}
+
+	// A path that is masked as a secret does not move the pictures after it.
+	var shown []workerlog.ChatPicture
+	for _, it := range page.Items {
+		shown = append(shown, it.Images...)
+	}
+	if len(shown) != 1 || shown[0].Name != "b.png" {
+		t.Fatalf("pictures %+v", shown)
+	}
+	if pic, err := h.sup.ChatPicture(context.Background(), "w5:p1", shown[0].Ref); err != nil || pic.Path != filepath.Join(pics, "b.png") {
+		t.Errorf("b.png opens %q, %v", pic.Path, err)
 	}
 
 	// Who may not look at a pane's screen may not read its chat.

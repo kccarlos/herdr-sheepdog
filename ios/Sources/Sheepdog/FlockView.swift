@@ -470,6 +470,9 @@ struct AgentCard: View {
     @State private var filesElsewhere = false
     /// The agent's own computer has the file browser.
     private var showsFiles: Bool { computer == nil ? model.filesAvailable : filesElsewhere }
+    /// Its `chat` feature, which came with the route for the whole message; as `filesElsewhere`.
+    @State private var chatElsewhere = false
+    private var offersWholeMessage: Bool { computer == nil ? model.chatAvailable : chatElsewhere }
 
     /// Under the Files sheet's title: the computer once a second one is
     /// paired (as the agent window says it), then the space.
@@ -536,8 +539,9 @@ struct AgentCard: View {
         .modifier(SeenWhileVisible(paneID: agent.paneID, computer: computer, visible: expanded && agent.hasAttention, attention: agent.attention))
         .task(id: computer) {
             // Another computer's hello is asked once for all its cards.
-            guard computer != nil else { return }
+            guard let computer else { return }
             filesElsewhere = await model.filesAvailable(on: computer)
+            chatElsewhere = await model.chatOffered(on: computer)
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("flock.agent.\(agent.alias)")
@@ -911,14 +915,17 @@ struct AgentCard: View {
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("flock.agent.\(agent.alias).message")
                 // Outside the combined message, so VoiceOver reaches it.
-                Button("Read the whole message") { model.showWholeMessage(of: agent, computer: computer, from: sceneID) }
-                    .font(.footnote.weight(.medium))
-                    .buttonStyle(RowLinkStyle())
-                    .foregroundStyle(Theme.primaryText)
-                    .accessibilityIdentifier("flock.agent.\(agent.alias).message.whole")
+                if offersWholeMessage {
+                    Button("Read the whole message") { model.showWholeMessage(of: agent, computer: computer, from: sceneID) }
+                        .font(.footnote.weight(.medium))
+                        .buttonStyle(RowLinkStyle())
+                        .foregroundStyle(Theme.primaryText)
+                        .accessibilityIdentifier("flock.agent.\(agent.alias).message.whole")
+                }
             }
             .padding(.horizontal, 12)
-            .padding(.top, 10) // the button's 44 pt are the room below
+            .padding(.top, 10)
+            .padding(.bottom, offersWholeMessage ? 0 : 10) // the button's 44 pt are the room below
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.fill))
         } else if agent.awaitsFirstMessage {

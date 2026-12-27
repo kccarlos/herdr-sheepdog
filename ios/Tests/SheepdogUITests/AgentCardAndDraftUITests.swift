@@ -9,6 +9,7 @@ final class AgentCardAndDraftUITests: UITestCase {
         let agents = #"[{"pane_id":"w1:p1","alias":"api","kind":"claude","state":"done","first_seen":"2026-10-21T09:00:00Z","journal":[{"at":"2026-10-23T09:00:00Z","event":"done","last_assistant":"The first line … the end"}]}]"#
         let stub = try StubDaemon(.computer(name: "Work Mac", agents: agents, questions: "[]"))
         defer { stub.stop() }
+        stub.helloFeatures = ["chat"]
         stub.messages = ["w1:p1": "The first line\n\nThe middle the card leaves out\n\nThe end"]
         stub.screens = ["w1:p1": "API_TERMINAL_111\n"]
         let app = XCUIApplication()

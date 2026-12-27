@@ -94,6 +94,36 @@ final class AgentChatControllerTests: XCTestCase {
         }
     }
 
+    /// Catches words sent where there is no chat taking the place of the view that says so, before or
+    /// after the refusal; and their never being shown once there is a chat.
+    func testWordsSentWhereThereIsNoChatLeaveTheReasonOnScreen() async {
+        let refusal = AgentChatProblem.refused(reason: "not_reported", sentence: "It has not said which session it is.")
+        let refused = Daemon([.failure(refusal), .failure(refusal), .success(AgentChatPage(rev: "r1"))])
+        await drive(refused) { chat, waits in
+            let id = chat.willSend("run the tests")
+            XCTAssertFalse(chat.isEmpty, "nobody has refused yet")
+            await pump("the refusal") { waits.started == 1 }
+            XCTAssertTrue(chat.isEmpty)
+            chat.sent(id, arrived: true)
+            waits.release()
+            await pump("the second refusal") { waits.started == 2 }
+            _ = chat.willSend("and the linter")
+            XCTAssertTrue(chat.isEmpty)
+            XCTAssertEqual(chat.phase, .refused("It has not said which session it is."))
+            waits.release()
+            // Its wait too: one that begins after `drive` ends them would never end.
+            await pump("a chat after all") { waits.started == 3 }
+            XCTAssertEqual(chat.phase, .shown)
+            XCTAssertFalse(chat.isEmpty, "the words are on their way")
+        }
+        let old = Daemon([.failure(AgentChatProblem.tooOld)])
+        await drive(old) { chat, _ in
+            await pump("the refusal") { chat.phase == .tooOld }
+            _ = chat.willSend("run the tests")
+            XCTAssertTrue(chat.isEmpty)
+        }
+    }
+
     func testTheWindowMenuOffersTheOtherView() {
         func titles(_ showsChat: Bool?) -> [String] {
             AgentWindowMenu(style: .toolbar, observing: false, canResetTextSize: true, actionsAvailable: false, filesAvailable: false,
@@ -113,9 +143,33 @@ final class AgentChatControllerTests: XCTestCase {
         defaults.removePersistentDomain(forName: suite)
         defer { defaults.removePersistentDomain(forName: suite) }
         let computers = ComputerStore(defaults: defaults, secrets: InMemorySecretStore())
-        XCTAssertEqual(SettingsStore(defaults: defaults, computers: computers).agentWindowMode, .terminal)
-        SettingsStore(defaults: defaults, computers: computers).agentWindowMode = .chat
         XCTAssertEqual(SettingsStore(defaults: defaults, computers: computers).agentWindowMode, .chat)
+        SettingsStore(defaults: defaults, computers: computers).agentWindowMode = .terminal
+        XCTAssertEqual(SettingsStore(defaults: defaults, computers: computers).agentWindowMode, .terminal)
+    }
+
+    func testAWindowOpensOnTheChatAndFallsBackToTheTerminal() {
+        var window = AgentWindowChoice(remembered: .chat, needsTerminal: false)
+        XCTAssertEqual(window.mode, .chat)
+        window.noChat()
+        XCTAssertEqual(window.mode, .terminal, "no chat: the terminal, by itself")
+        window.choose(.chat)
+        window.noChat()
+        XCTAssertEqual(window.mode, .chat, "chosen here: it says why there is none")
+        XCTAssertEqual(AgentWindowChoice(remembered: .chat, needsTerminal: true).mode, .terminal, "it waits there")
+        XCTAssertEqual(AgentWindowChoice(remembered: .terminal, needsTerminal: false).mode, .terminal)
+    }
+
+    func testOnlyAComputerThatAnswersIsWithoutAChat() {
+        typealias Phase = AgentChatController.Phase
+        for phase in [Phase.refused("No chat."), .tooOld] {
+            XCTAssertTrue(phase.isWithoutChat(terminalShows: false))
+        }
+        XCTAssertTrue(Phase.failed("No answer.").isWithoutChat(terminalShows: true))
+        XCTAssertFalse(Phase.failed("No answer.").isWithoutChat(terminalShows: false), "out of reach: neither is there")
+        for phase in [Phase.loading, .shown] {
+            XCTAssertFalse(phase.isWithoutChat(terminalShows: true))
+        }
     }
 }
 

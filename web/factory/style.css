@@ -129,6 +129,7 @@ details.goal-full summary { min-height: 44px; display: flex; align-items: center
 .md-body pre.code { margin: 8px 0; padding: 8px 10px; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-sm); overflow-x: auto; font-family: var(--font-mono); font-size: 12px; }
 .md-body pre.code code { white-space: pre; }
 .md-body blockquote { margin: 8px 0; padding-left: 10px; border-left: 3px solid var(--line); color: inherit; }
+.md-body hr { margin: 12px 0; border: 0; border-top: 1px solid var(--line); }
 .md-body .table-wrap { overflow-x: auto; margin: 8px 0; }
 .md-body table { border-collapse: collapse; min-width: 100%; font-size: 12px; }
 .md-body th, .md-body td { padding: 4px 8px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; color: inherit; }

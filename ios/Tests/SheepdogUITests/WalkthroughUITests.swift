@@ -237,6 +237,9 @@ final class WalkthroughUITests: UITestCase {
         XCTAssertEqual(post(path, body), 200, "POST \(path)")
     }
 
+    /// Waits a minute: while the simulator draws its wallpapers a CI Mac can
+    /// stand still for over 20 s, and a request given up on still arrives
+    /// later, after `tearDownWithError`, and leaves its pane to the next try.
     @discardableResult
     private func post(_ path: String, _ body: [String: String]) -> Int {
         var request = URLRequest(url: URL(string: daemon + path)!)
@@ -249,7 +252,7 @@ final class WalkthroughUITests: UITestCase {
             status = (response as? HTTPURLResponse)?.statusCode ?? 0
             done.fulfill()
         }.resume()
-        wait(for: [done], timeout: 20)
+        wait(for: [done], timeout: 60)
         return status
     }
 

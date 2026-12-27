@@ -1376,12 +1376,14 @@ test('a late answer about one agent is not shown for the next', async (t) => {
   page.net.files = [{ path: 'secret.txt', added: 1, deleted: 0 }];
   page.click({ go: 'now' });
   page.open();
+  page.click({ tab: 'latest' });
   page.click({ tab: 'term' });
   await page.wait(2500);
   const late = page.net.slow.splice(0);
   assert.equal(late.length, 2);
   page.net.files = page.net.slow = null;
   page.open('m:docs');
+  page.click({ tab: 'latest' });
   page.net.screen = { text: 'Docs here', hash: 'h2' };
   await page.settled();
   for (const answer of late) answer();
@@ -1647,7 +1649,7 @@ test("an agent's changes: a file opens, and back leads up one step at a time", a
   await page.go({ go: AT + '/changes' });
   assert.deepEqual(history.state.trail, ['now', AT]); // it went back, not on
   history.back();
-  assert.deepEqual([location.hash, page.els['agent-latest'].hidden, page.els['agent-files'].hidden], ['#' + AT, false, true]);
+  assert.deepEqual([location.hash, page.els['agent-chat'].hidden, page.els['agent-files'].hidden], ['#' + AT, false, true]);
   await page.go({ go: 'now' });
   assert.deepEqual([location.hash, history.state], ['', null]);
 });
@@ -1710,9 +1712,9 @@ test('words reach the agent from Changes also when it was opened from the termin
   await page.go({ tab: 'term' });
   await page.go({ tab: 'changes' });
   assert.equal(page.els['agent-keys'].hidden, true);
-  const reads = page.net.reads.length;
+  const reads = page.calls.length;
   page.net.tick();
-  assert.equal(page.net.reads.length, reads); // nobody looks at the terminal
+  assert.equal(page.calls.length, reads); // nobody looks at the terminal
   page.click({ key: 'enter' });
   page.type('go on');
   await page.settled();
@@ -1731,7 +1733,7 @@ test('a late list of one folder is not shown for the next, nor for the next agen
   assert.match(page.shows(), /Reading/);
   await page.go({ agent: 'm:docs' });
   await page.go({ tab: 'files' });
-  page.net.slow.splice(0, 2).forEach((answer) => answer());
+  page.net.slow.shift()();
   await page.settled();
   assert.match(page.shows(), /Reading/);
 });
@@ -1851,6 +1853,7 @@ test("an agent's Chat tab reads its conversation only while it shows, and has th
   page.asked[0].pane_id = 'm:pay';
   page.net.at[PAY + '/chat'] = { rev: 'r1', items: [{ id: '7.0', line: 7, kind: 'assistant', text: 'It is **fixed**.' }] };
   const reads = () => (page.net.asked || []).filter((u) => u.includes('/chat')), rows = () => page.els['agent-chat-rows'].kids.map((k) => k.innerHTML);
+  await page.go({ tab: 'latest' });
   page.net.tick();
   await page.settled();
   assert.deepEqual([hidden('agent-latest', 'agent-chat', 'tab-chat'), reads()], [[false, true, false], []]);
@@ -1880,6 +1883,106 @@ test("an agent's Chat tab reads its conversation only while it shows, and has th
   assert.deepEqual(hidden('agent-latest', 'agent-chat', 'tab-chat'), [false, true, true]);
 });
 
+// Which of the three shows.
+const tabOf = (page) => ['latest', 'chat', 'term'].filter((x) => !page.els['agent-' + x].hidden).join();
+const NO_CHAT = { ok: false, status: 404, json: async () => ({ error: 'Sheepdog cannot read what this agent says.', reason: 'unsupported_kind' }) };
+// An agent that was just opened, and a clock. answer: what the computer says about its chat.
+async function opened(t, answer, agent) {
+  const clock = { now: 1e12 };
+  t.mock.method(Date, 'now', () => clock.now);
+  const page = await agentPage(t, agent), usual = fetch;
+  page.answer = answer;
+  page.reads = 0;
+  page.net.screen = { text: 'Which one?', hash: 'h1' };
+  globalThis.fetch = async (url, init) => (url === PAY + '/chat' ? (page.reads++, page.answer()) : usual(url, init));
+  page.wait = async (ms) => { clock.now += ms; page.net.tick(); await page.settled(); };
+  return page;
+}
+const chatHas = (...items) => ({ ok: true, status: 200, json: async () => ({ rev: 'r', items }) });
+const lostAnswer = () => { throw new Error('lost'); };
+
+// Catches: an agent opened on Latest although it has a chat, or an empty chat was taken for none.
+test('an agent opens on its chat, also an empty one; from a computer without chats on Latest', async (t) => {
+  const page = await opened(t, () => chatHas());
+  assert.equal(tabOf(page), 'chat');
+  await page.wait(0);
+  await page.wait(4000);
+  assert.deepEqual([page.reads, tabOf(page)], [2, 'chat']);
+  page.click({ go: 'now' });
+  page.state.features = ['files'];
+  page.open();
+  assert.equal(tabOf(page), 'latest');
+});
+
+// Catches: an agent without a chat opened on an error; and the page went back to the chat under the reader.
+test('an agent without a chat goes to its terminal by itself, once; opened again it decides anew', async (t) => {
+  const page = await opened(t, () => NO_CHAT);
+  await page.wait(0);
+  assert.equal(tabOf(page), 'term');
+  await page.wait(0);
+  assert.match(page.els['agent-term'].innerHTML, /Which one/);
+  page.answer = () => chatHas();
+  await page.wait(60_000);
+  page.look();
+  await page.settled();
+  assert.deepEqual([page.reads, tabOf(page)], [1, 'term']);
+  page.click({ go: 'now' });
+  page.open();
+  await page.wait(0);
+  assert.equal(tabOf(page), 'chat');
+});
+
+// Catches: one lost answer flipped the page, or a dead chat stayed for ever; and a chat that was read was left.
+test('one lost answer does not end the chat, two do, unless it was read before', async (t) => {
+  const page = await opened(t, lostAnswer);
+  await page.wait(0);
+  assert.equal(tabOf(page), 'chat');
+  await page.wait(4000);
+  assert.deepEqual([page.reads, tabOf(page)], [2, 'term']);
+  page.click({ go: 'now' });
+  page.answer = () => chatHas();
+  page.open();
+  await page.wait(0);
+  for (const answer of [lostAnswer, lostAnswer, () => NO_CHAT]) { page.answer = answer; await page.wait(30_000); }
+  assert.deepEqual([page.reads, tabOf(page)], [6, 'chat']);
+});
+
+// Catches: the page took the user away from the tab they had pressed.
+test('after the user pressed a tab the page moves none, and Chat says why there is none', async (t) => {
+  for (const [tab, shows] of [['chat', 'chat'], ['latest', 'latest'], ['changes', '']]) {
+    let refuse;
+    const page = await opened(t, () => new Promise((resolve) => { refuse = () => resolve(NO_CHAT); }));
+    await page.wait(0);
+    page.click({ tab });
+    refuse();
+    await page.settled();
+    assert.equal(tabOf(page), shows, tab);
+    if (tab === 'chat') assert.match(page.els['agent-chat-rows'].kids.map((k) => k.innerHTML).join(), /cannot read what this agent says.*data-tab="term"/);
+    t.mock.restoreAll();
+  }
+});
+
+// Catches: words sent from the chat were refused because the page itself had gone to a terminal not yet in sight.
+test('the move to the terminal loses no words, neither sent nor begun, and keeps the keyboard in the page', async (t) => {
+  let refuse;
+  const page = await opened(t, () => new Promise((resolve) => { refuse = () => resolve(NO_CHAT); }));
+  const free = [], input = page.els['text-input'], sent = () => page.net.acts.filter((a) => /input/.test(a[0])).map((a) => a[1].text);
+  page.net.act = () => new Promise((resolve) => { free.push(() => resolve({ ok: true, status: 200, json: async () => ({}) })); });
+  await page.wait(0);
+  page.type('first');
+  page.type('second');
+  input.value = 'begun';
+  refuse();
+  await page.settled();
+  assert.equal(tabOf(page), 'chat');
+  const { doc } = page, button = { closest: (s) => s === '[hidden]' && page.els['agent-chat'].hidden };
+  page.els['agent-chat'].contains = (e) => e === button;
+  for (const id of ['tab-term', 'btn-mute', 'call-act', 'btn-stop', 'btn-connect', 'btn-text']) Object.assign(doc.getElementById(id), { closest: () => null, focus() { doc.activeElement = this; } });
+  doc.activeElement = button; // the keyboard is on it
+  for (let i = 0; i < 2; i++) { free.pop()(); await page.settled(); }
+  assert.deepEqual([sent(), input.value, tabOf(page), doc.activeElement === page.els['tab-term']], [['first', 'second'], 'begun', 'term', true]);
+});
+
 test('an agent that is gone says so and gets nothing more', async (t) => {
   const page = await agentPage(t);
   page.net.agents = [];
@@ -1905,7 +2008,7 @@ test('words kept over a reload stay with the agent they were begun for', async (
 for (const waits of [{ state: 'blocked' }, { state: 'done', last_block: { unread: true } }]) {
   test('an agent that waits for something only its terminal can answer opens there: ' + waits.state, async (t) => {
     const page = await agentPage(t, waits);
-    assert.deepEqual([page.els['agent-term'].hidden, page.els['agent-latest'].hidden], [false, true]);
+    assert.equal(tabOf(page), 'term');
   });
 }
 
@@ -1919,7 +2022,7 @@ test('an agent at an unread screen says what to do there, with a question and wi
   assert.match(page.els['agent-unread'].innerHTML, /read this screen\. Look at its terminal/);
 });
 
-test('a page that is loaded on an agent waits for the list before it picks Latest or Terminal', async (t) => {
+test('a page that is loaded on an agent waits for the list before it picks Chat or Terminal', async (t) => {
   const page = await boot(t, HERE, { questions: 0, hash: '#agent/m%3Apay' });
   page.net.agents = [{ pane_id: 'm:pay', alias: 'payments', state: 'blocked' }];
   page.look();

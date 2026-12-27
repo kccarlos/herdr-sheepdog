@@ -1,6 +1,7 @@
 package workerlog
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -146,7 +147,7 @@ func TestChatOfClaude(t *testing.T) {
 		}
 		seen[it.ID] = true
 	}
-	pic, err := w.r.Picture(w.sess, p.Items[4].Images[0].Ref)
+	pic, err := w.r.Picture(t.Context(), w.sess, p.Items[4].Images[0].Ref, nil)
 	if err != nil || string(pic.Data) != string(pngBytes) {
 		t.Errorf("Picture = %q, %v", pic.Data, err)
 	}
@@ -297,6 +298,79 @@ func TestChatOfGrok(t *testing.T) {
 
 // A page is the newest items; older ones come a page at a time, each with the
 // results that its tools got later, and none twice or left out.
+// A long session costs a poll and an older page no more than a short one: only
+// what is new of agy's files is read. (Counted in allocations, of which each line
+// read makes some.)
+func TestChatOfALongAgySession(t *testing.T) {
+	step := func(i int, more string) string {
+		return fmt.Sprintf(`{"step_index":%d,"type":"PLANNER_RESPONSE","created_at":"t%d"%s}`, i, i, more)
+	}
+	costs := func(steps int) (poll, older float64) {
+		var short, whole []string
+		add := func(i int) {
+			short = append(short, step(i, `,"content":"start","truncated_fields":["content"]`))
+			whole = append(whole, step(i, fmt.Sprintf(`,"content":"start and end %d"`, i)))
+		}
+		for i := range steps {
+			add(i)
+		}
+		w := newChat(t, FormatAgy, short...)
+		full := filepath.Join(filepath.Dir(w.path), "transcript_full.jsonl")
+		writeJSONFile(t, full, strings.Join(whole, "\n")+"\n")
+		p := w.get(ChatQuery{})
+		poll = testing.AllocsPerRun(10, func() {
+			short, whole = nil, nil
+			add(steps)
+			w.write(short...)
+			appendLines(t, full, whole[0]+"\n")
+			from := p.Items[len(p.Items)-1].Line
+			p = w.get(ChatQuery{Rev: p.Rev, From: &from})
+			w.want(p, fmt.Sprintf("assistant: start and end %d", steps-1), fmt.Sprintf("assistant: start and end %d", steps))
+			steps++
+		})
+		before := int64(len(step(0, `,"content":"start","truncated_fields":["content"]`)) + 1)
+		older = testing.AllocsPerRun(10, func() {
+			w.want(w.get(ChatQuery{Rev: p.Rev, Before: &before}), "assistant: start and end 0")
+		})
+		return poll, older
+	}
+	shortPoll, shortOlder := costs(50)
+	longPoll, longOlder := costs(3000)
+	if longPoll > 2*shortPoll || longOlder > 2*shortOlder {
+		t.Errorf("a poll makes %.0f allocations and an older page %.0f; in a short session %.0f and %.0f", longPoll, longOlder, shortPoll, shortOlder)
+	}
+}
+
+// What was read of agy's files before still holds when the user goes back, when
+// a page further up is asked for, and when a file is written anew.
+func TestChatOfAgyFilesThatChange(t *testing.T) {
+	line := func(i int, text string) string {
+		return agyChatLine(i, "USER_INPUT", fmt.Sprintf(`,"content":%q`, text))
+	}
+	w := newChat(t, FormatAgy, line(0, "old 0"), line(1, "old 1"), line(2, "old 2"), line(1, "new 1"), line(2, "new 2"), line(3, "new 3"))
+	p := w.get(ChatQuery{})
+	older := func(i int) ChatPage { return w.get(ChatQuery{Rev: p.Rev, Before: &p.Items[i].Line}) }
+	w.want(older(3), "user: old 0", "user: new 1", "user: new 2")
+	w.want(older(1), "user: old 0")
+	w.write(line(1, "newer 1"))
+	w.want(older(3), "user: old 0")
+
+	full := filepath.Join(filepath.Dir(w.path), "transcript_full.jsonl")
+	w.write(agyChatLine(2, "USER_INPUT", `,"content":"start","truncated_fields":["content"]`))
+	newest := func(last string) {
+		t.Helper()
+		w.want(w.get(ChatQuery{}), "user: old 0", "user: newer 1", "user: "+last)
+	}
+	whole := line(2, "start and end") + "\n"
+	writeJSONFile(t, full, whole[:20])
+	newest("start")
+	appendLines(t, full, whole[20:])
+	newest("start and end")
+	writeJSONFile(t, full, line(1, "x")+"\n"+line(2, "start and another end")+"\n")
+	newest("start") // at the next look it is there
+	newest("start and another end")
+}
+
 func TestChatPages(t *testing.T) {
 	w := newChat(t, FormatClaude)
 	const all = 130
@@ -453,7 +527,7 @@ func TestChatPicturesByPath(t *testing.T) {
 	// A ref is of the same picture when one before it is gone, or is there now.
 	_ = os.Remove(filepath.Join(home, "a.png"))
 	_ = os.WriteFile(filepath.Join(home, "gone.png"), pngBytes, 0o600)
-	pic, err := w.r.Picture(w.sess, last.Ref)
+	pic, err := w.r.Picture(t.Context(), w.sess, last.Ref, nil)
 	if err != nil || pic.Path != filepath.Join(home, "i.png") || pic.Data != nil {
 		t.Errorf("Picture = %+v, %v", pic, err)
 	}
@@ -461,9 +535,45 @@ func TestChatPicturesByPath(t *testing.T) {
 		t.Errorf("the ref changed from %q to %q", last.Ref, got[len(got)-1].Ref)
 	}
 	for _, ref := range []string{"", "x", "x.0.0", last.Ref + "9", strings.Replace(last.Ref, ".", ".9", 1), "/etc/passwd"} {
-		if _, err := w.r.Picture(w.sess, ref); !errors.Is(err, ErrPictureGone) {
+		if _, err := w.r.Picture(t.Context(), w.sess, ref, nil); !errors.Is(err, ErrPictureGone) {
 			t.Errorf("Picture(%q) = %v", ref, err)
 		}
+	}
+}
+
+// Only so many pictures are read at once; the next one waits, and not for a
+// client that has left.
+func TestChatPicturesWait(t *testing.T) {
+	w := newChat(t, FormatClaude, `{"type":"user","message":{"content":[{"type":"text","text":"Look."},{"type":"image","source":{"type":"base64","media_type":"image/png","data":"`+png64+`"}}]}}`)
+	ref := w.get(ChatQuery{}).Items[0].Images[0].Ref
+	reading, goOn, done := make(chan bool), make(chan bool), make(chan error)
+	for range picturesAtOnce {
+		go func() {
+			// The text is masked in the middle of the read.
+			_, err := w.r.Picture(context.Background(), w.sess, ref, func(s string) string {
+				reading <- true
+				<-goOn
+				return s
+			})
+			done <- err
+		}()
+	}
+	for range picturesAtOnce {
+		<-reading
+	}
+	gone, leave := context.WithCancel(context.Background())
+	leave()
+	if pic, err := w.r.Picture(gone, w.sess, ref, nil); !errors.Is(err, context.Canceled) {
+		t.Errorf("one more was read at the same time: %+v, %v", pic, err)
+	}
+	close(goOn)
+	for range picturesAtOnce {
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
+	}
+	if _, err := w.r.Picture(context.Background(), w.sess, ref, nil); err != nil {
+		t.Errorf("after the others: %v", err)
 	}
 }
 
@@ -680,4 +790,58 @@ func TestChatFindsTheSessionAnew(t *testing.T) {
 	if got := text(); got != "two" {
 		t.Errorf("still %q", got)
 	}
+}
+
+// A sub-agent's rollout, or that of a codex exec the agent runs, is open in the
+// same process tree and written later: the chat stays with the agent's own, and
+// still moves on to a new session.
+func TestChatOfCodexStaysWithTheAgent(t *testing.T) {
+	dir := t.TempDir()
+	var open []string
+	begin := time.Now().Add(-time.Hour)
+	rollout := func(n int, meta string) string {
+		t.Helper()
+		path := filepath.Join(dir, fmt.Sprintf("rollout-2026-12-26T09-00-%02d-01a0c000-0000-7000-8000-%012d.jsonl", n, n))
+		line := fmt.Sprintf(`{"type":"event_msg","payload":{"type":"user_message","message":"session %d"}}`, n)
+		if meta != "" {
+			line = fmt.Sprintf(`{"type":"session_meta","payload":{%s}}`, meta) + "\n" + line
+		}
+		writeJSONFile(t, path, line+"\n")
+		at := begin.Add(time.Duration(n) * time.Minute)
+		if err := os.Chtimes(path, at, at); err != nil {
+			t.Fatal(err)
+		}
+		open = append(open, path)
+		return path
+	}
+	want := func(why, path string) {
+		t.Helper()
+		// A new Reader looks at the processes, as one does every chatFind.
+		r := New(Options{CodexSessions: dir, TreePIDs: func(ProcessRoots) []int { return []int{7} }, OpenFiles: func([]int) []string { return open }})
+		sess := Session{Pane: "w1:p1", Agent: "codex", Roots: ProcessRoots{PID: 7}}
+		if got, err := r.findChat(sess); got.Path != path || (err != nil) != (path == "") {
+			t.Errorf("%s: %q, %v; want %q", why, got.Path, err, path)
+		}
+	}
+	rollout(9, `"id":"x","source":{"subagent":{"thread_spawn":{"parent_thread_id":"p","depth":1}}}`)
+	want("only a sub-agent's", "")
+	open = nil
+	exec := rollout(1, `"id":"x","source":"exec"`)
+	want("codex exec in the pane itself", exec)
+	own := rollout(2, `"id":"x","source":"cli"`)
+	want("the agent's own", own)
+	for i, meta := range []string{
+		`"id":"x","source":{"subagent":"review"}`,
+		`"id":"x","source":"cli","parent_thread_id":"p"`,
+		`"id":"x","source":"cli","thread_source":"subagent"`,
+		`"id":"x","source":"exec"`,
+		`"id":"x","source":"mcp"`,
+	} {
+		rollout(3+i, meta)
+		want(meta, own)
+	}
+	own = rollout(10, `"id":"x","source":"cli","forked_from_id":"p"`)
+	want("a new session", own)
+	own = rollout(11, "")
+	want("a record that does not say", own)
 }

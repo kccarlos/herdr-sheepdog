@@ -98,7 +98,8 @@ public struct AgentChatWords: Equatable, Sendable {
         case let .paragraph(text), let .heading(text), let .code(text): text.utf8.count
         case let .list(items): items.reduce(0) { $0 + $1.text.utf8.count }
         case let .table(table): table.rows.joined().reduce(0) { $0 + $1.utf8.count }
-        case .image: 0
+        case let .quote(blocks): blocks.reduce(0) { $0 + characterCount(of: $1) }
+        case .image, .rule: 0
         }
     }
 

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -246,15 +247,80 @@ func (r *Reader) readClaudePIDFile(pid int) (sessionID, cwd string, ok bool) {
 	var doc struct {
 		SessionID string `json:"sessionId"`
 		Cwd       string `json:"cwd"`
+		ProcStart any    `json:"procStart"`
 	}
 	if json.Unmarshal(data, &doc) != nil {
 		return "", "", false
+	}
+	if began, _ := doc.ProcStart.(string); began != "" && otherProcess(began, r.procStart(pid)) {
+		return "", "", false // left by an earlier process with this pid
 	}
 	sid := strings.TrimSpace(doc.SessionID)
 	if sid == "" || strings.ContainsAny(sid, `/\*?[`) {
 		return "", "", false
 	}
 	return sid, strings.TrimSpace(doc.Cwd), true
+}
+
+// otherProcess reports whether recorded, the procStart of Claude Code's file for
+// a pid, is not when the process that has the pid now started (real, from
+// procStart). What cannot be compared tells nothing.
+//
+// Claude Code does not document it. On Linux it is field 22 of
+// /proc/<pid>/stat, the clock ticks from boot to the start ("141", seen with
+// 2.1.358); on macOS ps's lstart in UTC ("Mon Aug 17 05:43:19 2026", as others
+// saw it: github.com/mjjo16/marmonitor/pull/71). Should a version write local
+// time, that is taken too.
+func otherProcess(recorded, real string) bool {
+	a, errA := strconv.ParseUint(recorded, 10, 64)
+	b, errB := strconv.ParseUint(real, 10, 64)
+	if errA == nil && errB == nil {
+		return a != b
+	}
+	began, ok := parseLstart(real, time.UTC)
+	if !ok {
+		return false
+	}
+	for _, zone := range []*time.Location{time.UTC, time.Local} {
+		at, ok := parseLstart(recorded, zone)
+		if !ok || at.Sub(began).Abs() <= 2*time.Second {
+			return false
+		}
+	}
+	return true
+}
+
+func parseLstart(s string, zone *time.Location) (time.Time, bool) {
+	t, err := time.ParseInLocation("Mon Jan 2 15:04:05 2006", strings.Join(strings.Fields(s), " "), zone)
+	return t, err == nil
+}
+
+func (r *Reader) procStart(pid int) string {
+	if r.opts.ProcStart != nil {
+		return r.opts.ProcStart(pid)
+	}
+	return defaultProcStart(pid)
+}
+
+// defaultProcStart is when a process started, as Claude Code writes it on this
+// system, or "".
+func defaultProcStart(pid int) string {
+	if data, err := os.ReadFile(filepath.Join("/proc", strconv.Itoa(pid), "stat")); err == nil {
+		// The name, in parentheses, may hold spaces; the state after it is field 3.
+		if f := strings.Fields(string(data[bytes.LastIndexByte(data, ')')+1:])); len(f) > 19 {
+			return f[19]
+		}
+		return ""
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), probeTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "ps", "-o", "lstart=", "-p", strconv.Itoa(pid))
+	cmd.Env = append(os.Environ(), "LC_ALL=C", "TZ=UTC")
+	out, err := cmd.Output()
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(out))
 }
 
 func (r *Reader) locateClaudeID(id, cwd, fallbackCwd string) string {
@@ -315,9 +381,14 @@ func (r *Reader) resolveByValue(sess Session, f Format) (Resolved, error) {
 	return Resolved{Format: f, ID: sess.Value, Source: sess.Source, Path: p}, nil
 }
 
+// newestRolloutFile is the rollout among paths, the open files of a pane, that
+// the pane shows: the one written last, never a sub-agent's, and one of a
+// Codex that was not started by a person (codex exec, an MCP server: a command
+// of the agent's may run it) only when there is no other.
 func newestRolloutFile(paths []string) string {
 	var bestPath string
 	var bestMod time.Time
+	bestOwn := false
 	for _, p := range paths {
 		base := filepath.Base(p)
 		if !strings.HasPrefix(base, "rollout-") || !strings.HasSuffix(base, ".jsonl") {
@@ -327,12 +398,47 @@ func newestRolloutFile(paths []string) string {
 		if err != nil || !st.Mode().IsRegular() {
 			continue
 		}
+		subAgent, own := rolloutOrigin(p)
+		if subAgent || bestOwn && !own {
+			continue
+		}
 		mt := st.ModTime()
-		if bestPath == "" || mt.After(bestMod) || (mt.Equal(bestMod) && p > bestPath) {
-			bestPath, bestMod = p, mt
+		if bestPath == "" || own && !bestOwn || mt.After(bestMod) || (mt.Equal(bestMod) && p > bestPath) {
+			bestPath, bestMod, bestOwn = p, mt, own
 		}
 	}
 	return bestPath
+}
+
+// rolloutOrigin reads who started a rollout's session from its first line. A
+// line that is not written yet is nobody's own; a record that does not say
+// (an older Codex's) is.
+func rolloutOrigin(path string) (subAgent, own bool) {
+	f, err := os.Open(path)
+	if err != nil {
+		return false, false
+	}
+	defer func() { _ = f.Close() }()
+	var line struct {
+		Type    string `json:"type"`
+		Payload struct {
+			// Source is a word, or an object for a sub-agent.
+			Source       any    `json:"source"`
+			ThreadSource any    `json:"thread_source"`
+			Parent       string `json:"parent_thread_id"`
+		} `json:"payload"`
+	}
+	if json.NewDecoder(io.LimitReader(f, MaxLine)).Decode(&line) != nil {
+		return false, false
+	}
+	if line.Type != "session_meta" {
+		return false, true
+	}
+	src, _ := line.Payload.Source.(map[string]any)
+	if src["subagent"] != nil || line.Payload.Source == "subagent" || line.Payload.ThreadSource == "subagent" || line.Payload.Parent != "" {
+		return true, false
+	}
+	return false, line.Payload.Source != "exec" && line.Payload.Source != "mcp"
 }
 
 func idFromTranscriptPath(f Format, p string) string {

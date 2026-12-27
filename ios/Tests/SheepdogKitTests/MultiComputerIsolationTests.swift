@@ -1,5 +1,6 @@
 #if os(iOS)
 import Foundation
+import SwiftUI
 import XCTest
 @testable import Sheepdog
 @testable import SheepdogKit
@@ -529,6 +530,22 @@ final class MultiComputerIsolationTests: XCTestCase {
             "192.0.2.10:/api/agents/%1/seen",
             "198.51.100.20:/api/agents/%1/seen",
         ])
+    }
+
+    /// Catches: "Read the whole message" on the card of a computer whose Sheepdog has no such route,
+    /// where it ended in "The daemon refused (404)".
+    func testACardOffersTheWholeMessageOnlyWhereTheDaemonHasIt() throws {
+        let (model, work, home) = try twoComputersWithAttention()
+        defer { work.stop(); home.stop() }
+        let agent = Agent(paneID: "%1", alias: "a-work", kind: "claude", state: .done,
+                          journal: [.init(event: "done", lastAssistant: "Done.")])
+        func height(_ features: [String]) -> CGFloat {
+            work.features = features
+            let card = AgentCard(agent: agent, question: nil, expanded: .constant(true), answer: { _, _ in })
+                .frame(width: 360).environmentObject(model)
+            return UIHostingController(rootView: card).sizeThatFits(in: CGSize(width: 360, height: 2_000)).height
+        }
+        XCTAssertGreaterThan(height([AgentChat.feature]), height([]) + 20, "the button's line is there only with the feature")
     }
 
     /// Catches: Files on another computer's card following the voice

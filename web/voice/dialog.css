@@ -9,6 +9,8 @@
 .card-body h3, .card-body h4, .card-body h5, .card-body h6 { font-size: 1rem; margin: .8rem 0 .3rem; }
 .card-body ul, .card-body ol { padding-left: 1.3rem; margin: .4rem 0; }
 .card-body blockquote { margin: .4rem 0; padding-left: .7rem; border-left: 3px solid var(--line); color: var(--muted); }
+.card-body blockquote > * + * { margin-top: .4rem; }
+.card-body hr { margin: .8rem 0; border: 0; border-top: 1px solid var(--line); }
 .card-body pre.code { background: var(--code); border-radius: 4px; padding: .5rem .6rem; overflow-x: auto; font-size: .85em; line-height: 1.35; }
 .card-body pre.code code { background: none; padding: 0; white-space: pre; }
 .card-body .table-wrap { overflow-x: auto; margin: .5rem 0; }

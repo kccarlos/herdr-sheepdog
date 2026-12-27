@@ -288,7 +288,7 @@ struct CardSheet: View {
 // MARK: - Blocks
 
 /// Markdown as separate views, for a card: paragraphs, headings, lists,
-/// code that scrolls sideways, and real tables. (`MarkdownText` is the
+/// code that scrolls sideways, real tables, quotes and rules. (`MarkdownText` is the
 /// one-`Text` version for rows and bubbles.)
 struct MarkdownBlocksView: View {
     private let blocks: [MarkdownRenderer.Block]
@@ -374,6 +374,15 @@ struct MarkdownBlocksView: View {
                 Text(MarkdownRenderer.inline("![\(alt)](\(source))"))
                     .fixedSize(horizontal: false, vertical: true)
             }
+        case let .quote(blocks):
+            MarkdownBlocksView(blocks: blocks, keepsPathsWhole: keepsPathsWhole, image: image)
+                .foregroundStyle(Theme.mutedOnFill) // code in it stands on `fill`
+                .padding(.leading, 14)
+                .overlay(alignment: .leading) {
+                    Rectangle().fill(Theme.line).frame(width: 3).accessibilityHidden(true)
+                }
+        case .rule:
+            Divider().overlay(Theme.line).accessibilityHidden(true)
         }
     }
 }

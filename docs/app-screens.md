@@ -144,8 +144,9 @@ works on.
   as unread** only on a finished agent you have seen). A
   waiting card has the same in its long-press menu. **Read the whole message**
   opens what the agent last wrote in full, with its file paths, for Claude Code,
-  Codex, agy and Grok Build on this computer. These work on every
-  computer's agents, and the voice stays where it is.
+  Codex, agy and Grok Build on this computer; it shows when that computer's
+  Sheepdog is up to date. These work on every computer's agents, and the voice
+  stays where it is.
 - On herdr-core, seen state and pins are shared with herdr. On herdr-tui they
   are kept on that computer only, and the card says so.
 - **Every waiting agent** shows its question and the agent's own answers as
@@ -270,9 +271,12 @@ again**.
 
 ### View as chat
 
-**⋯ ▸ View as chat** shows the agent's conversation instead of its terminal, for
-Claude Code, Codex, agy and Grok Build; **⋯ ▸ View terminal** goes back. The app
-remembers which one you chose; the terminal is the default.
+An agent opens on its conversation, as a chat, for Claude Code, Codex, agy and Grok
+Build. **⋯ ▸ View terminal** shows its terminal, and **⋯ ▸ View as chat** goes back.
+The app opens the next agent on the one you last chose in this menu.
+
+It opens on the terminal by itself when the agent has no chat, when the chat cannot be
+read, or when the agent waits for something that only its terminal can answer.
 
 - What you and the agent wrote is in full, with code, tables and lists. The steps
   in between, such as commands and edits, fold into one line; tap it to see each,
@@ -285,9 +289,9 @@ remembers which one you chose; the terminal is the default.
   above the field opens it. What you send a busy agent shows as sent until the
   agent takes it up.
 - After a rewind in Claude Code, the messages you went back over stay in the chat.
-- The chat needs an up-to-date Sheepdog on your computer; without it the switch
-  is not there. An agent on another computer that you reach through herdr has
-  only its terminal, and so has any other kind of agent: the chat then says why.
+- The chat needs an up-to-date Sheepdog on your computer; without it
+  **View as chat** is not in the menu. An agent on another computer that you reach through herdr has
+  only its terminal, and so has any other kind of agent: **View as chat** then says why.
 - What looks like a secret is masked in the text, not in pictures. The chat goes
   from your computer to your paired devices and to no AI service.
 
