@@ -111,7 +111,9 @@ final class AgentChatControllerTests: XCTestCase {
             XCTAssertTrue(chat.isEmpty)
             XCTAssertEqual(chat.phase, .refused("It has not said which session it is."))
             waits.release()
-            await pump("a chat after all") { chat.phase == .shown }
+            // Its wait too: one that begins after `drive` ends them would never end.
+            await pump("a chat after all") { waits.started == 3 }
+            XCTAssertEqual(chat.phase, .shown)
             XCTAssertFalse(chat.isEmpty, "the words are on their way")
         }
         let old = Daemon([.failure(AgentChatProblem.tooOld)])
