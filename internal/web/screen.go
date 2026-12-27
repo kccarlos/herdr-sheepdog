@@ -154,6 +154,12 @@ func (c *client) screenLoop(ctx context.Context, sub *screenSub) {
 			continue
 		case <-timer.C:
 		}
+		// Asked before every read: the switch may go off while subscribed.
+		if c.h.s.shellShut(sub.pane) {
+			c.enqueue(controlFrame(wsproto.ScreenError(sub.pane, shellOffWords, true)))
+			c.endScreen(sub, "shell_off")
+			return
+		}
 		rctx, cancel := context.WithTimeout(ctx, screenReadTimeout)
 		scr, err := deps.Supervisor.ScreenANSI(rctx, sub.pane)
 		cancel()

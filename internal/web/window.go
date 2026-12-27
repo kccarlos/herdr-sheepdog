@@ -22,11 +22,35 @@ type ScreenResponse struct {
 	Unchanged bool   `json:"unchanged"`
 }
 
+// shellOffWords refuses the window of an agent in a phone shell while the
+// shell's switch is off.
+const shellOffWords = "the shell is off on this computer"
+
+// shellShut reports whether pane is behind the switched-off gate: nobody
+// reads or types to it, nor attaches to it over /term. That is a phone
+// shell, and with the switch off any pane until herdr's pane list has been
+// read, since it may be one.
+func (s *Server) shellShut(pane string) bool {
+	t := s.term
+	if t == nil || t.deps.Shells == nil {
+		return false
+	}
+	if !s.shellOn.Load() && !t.shells.Read() {
+		return true
+	}
+	return t.isShell(pane) && !t.shellAllowed()
+}
+
 // handleAgentScreen answers a tracked agent's current window
 // (dev/reference/ws-contract.md "Agent window: screen and input").
 func (s *Server) handleAgentScreen(w http.ResponseWriter, r *http.Request) {
 	if s.deps.Supervisor == nil {
 		writeError(w, http.StatusServiceUnavailable, "no supervisor")
+		return
+	}
+	pane := r.PathValue("pane_id")
+	if s.shellShut(pane) {
+		writeError(w, http.StatusForbidden, shellOffWords)
 		return
 	}
 	lines := 0
@@ -43,9 +67,9 @@ func (s *Server) handleAgentScreen(w http.ResponseWriter, r *http.Request) {
 		err error
 	)
 	if r.URL.Query().Get("ansi") == "1" {
-		scr, err = s.deps.Supervisor.ScreenANSI(r.Context(), r.PathValue("pane_id"))
+		scr, err = s.deps.Supervisor.ScreenANSI(r.Context(), pane)
 	} else {
-		scr, err = s.deps.Supervisor.Screen(r.Context(), r.PathValue("pane_id"), lines)
+		scr, err = s.deps.Supervisor.Screen(r.Context(), pane, lines)
 	}
 	if err != nil {
 		writeError(w, windowStatus(err), err.Error())
@@ -68,8 +92,8 @@ func (s *Server) handleAgentMisread(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	pane := r.PathValue("pane_id")
-	if s.term.isShell(pane) && !s.term.shellAllowed() {
-		writeError(w, http.StatusForbidden, "the shell is off on this computer")
+	if s.shellShut(pane) {
+		writeError(w, http.StatusForbidden, shellOffWords)
 		return
 	}
 	about := supervisor.MisreadAbout{
@@ -120,6 +144,10 @@ func (s *Server) handleAgentInput(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	pane := r.PathValue("pane_id")
+	if s.shellShut(pane) {
+		writeError(w, http.StatusForbidden, shellOffWords)
+		return
+	}
 	ctx, cancel := s.toolCtx()
 	defer cancel()
 	var (

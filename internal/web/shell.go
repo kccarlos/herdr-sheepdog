@@ -44,8 +44,12 @@ var _ ShellHost = (*herdr.Client)(nil)
 // pane and folder; Open reaps closed panes, adopts shells left by
 // a daemon restart, and opens one only when the folder has none.
 type ShellBook struct {
-	mu    sync.Mutex
+	mu sync.Mutex
+	// panes is each shell's folder, "" for one Open has not looked up yet.
 	panes map[string]string
+	// read is set once herdr's pane list has been seen: until then the book
+	// cannot tell a shell from any other pane.
+	read bool
 }
 
 // NewShellBook returns an empty phone-shell registry.
@@ -143,6 +147,7 @@ func (b *ShellBook) Open(ctx context.Context, h ShellHost, dir string) (herdr.Pa
 	if err != nil {
 		return herdr.PaneInfo{}, false, err
 	}
+	b.seeLocked(h, snap)
 	ws := h.ShellWorkspace(snap, dir)
 	alive := map[string]herdr.PaneInfo{}
 	for _, p := range snap.Panes {
@@ -157,7 +162,7 @@ func (b *ShellBook) Open(ctx context.Context, h ShellHost, dir string) (herdr.Pa
 		}
 	}
 	for id, p := range alive {
-		if _, ok := b.panes[id]; !ok {
+		if b.panes[id] == "" {
 			if cwd := hc.LocalCwd(id, p.Cwd); cwd != "" {
 				b.panes[id] = realDir(cwd)
 			}
@@ -177,6 +182,43 @@ func (b *ShellBook) Open(ctx context.Context, h ShellHost, dir string) (herdr.Pa
 	}
 	b.panes[p.PaneID] = dir
 	return p, false, nil
+}
+
+// See takes in a pane list the daemon read anyway, so the shells are known
+// after a restart whether or not anybody opens one.
+func (b *ShellBook) See(h ShellHost, snap herdr.Snapshot) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.seeLocked(h, snap)
+}
+
+// seeLocked adds the shells in snap and drops a pane id that is now another
+// pane's. An entry snap does not have stays: snap may be older than a shell
+// Open has just made, and Open reaps the closed ones.
+func (b *ShellBook) seeLocked(h ShellHost, snap herdr.Snapshot) {
+	ws := h.ShellWorkspace(snap, "")
+	for _, p := range snap.Panes {
+		if !h.IsShellPane(p, ws) {
+			delete(b.panes, p.PaneID)
+		} else if _, ok := b.panes[p.PaneID]; !ok {
+			b.panes[p.PaneID] = ""
+		}
+	}
+	b.read = true
+}
+
+// Read reports whether the book has seen herdr's pane list.
+func (b *ShellBook) Read() bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.read
+}
+
+// SeeSnapshot gives the phone-shell book a pane list the watcher read.
+func (s *Server) SeeSnapshot(snap herdr.Snapshot) {
+	if t := s.term; t != nil && t.deps.Shells != nil {
+		t.shells.See(t.deps.Shells, snap)
+	}
 }
 
 // Has reports whether pane is a live phone shell known to the registry.

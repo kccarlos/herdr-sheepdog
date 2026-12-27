@@ -14,8 +14,8 @@ func (s *Server) handleAgentMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	pane := r.PathValue("pane_id")
-	if s.term.isShell(pane) && !s.term.shellAllowed() {
-		writeError(w, http.StatusForbidden, "the shell is off on this computer")
+	if s.shellShut(pane) {
+		writeError(w, http.StatusForbidden, shellOffWords)
 		return
 	}
 	m, err := s.deps.Supervisor.LastMessage(r.Context(), pane)

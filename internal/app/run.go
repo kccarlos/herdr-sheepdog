@@ -216,6 +216,8 @@ func (a *App) runWatcher(ctx context.Context) {
 			SnapshotInterval: time.Duration(a.cfg.SnapshotIntervalS) * time.Second,
 			Known:            known,
 			KnownLabels:      knownLabels,
+			// The phone shells are learned from the watcher's snapshots.
+			OnSnapshot: a.web.SeeSnapshot,
 		}, a.log)
 		a.wref.set(w)
 		errc := make(chan error, 1)

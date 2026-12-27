@@ -1278,6 +1278,12 @@ as usual. A terminal on a machine added with `hc machine add` has a pane id
 with `~` between the machine and the terminal (`devbox~t4`); its processes
 run on that machine, not on the daemon's.
 
+For an agent that runs in a phone shell, all of these need
+[`web.shell`](../../docs/config.md) on as well: off, they
+answer `403 {"error":"the shell is off on this computer"}`. From a daemon start
+until herdr's panes have been read once, with the switch off, they answer that
+for every pane ([term-contract.md](term-contract.md), *The gate*).
+
 - **`GET /api/agents/{pane_id}/screen?lines=N&hash=H`** — the agent's
   current screen: the same herdr read the orchestrator's `read_screen` uses
   (`pane.read`, source `recent-unwrapped`, ANSI stripped; no model is
@@ -1305,9 +1311,8 @@ run on that machine, not on the daemon's.
   and the screen itself (the same read, as many lines as the prompt reader
   gets). `redact.Screen` masks what looks like a secret or an address, also
   when it wraps over two rows; it hides too much rather than too little and
-  can still miss some, as the page says. Who may read `/screen` may read this; a phone shell's
-  pane also needs `web.shell` (`403`). `Cache-Control: no-store`, and nothing
-  of it is logged or kept.
+  can still miss some, as the page says. Who may read `/screen` may read this.
+  `Cache-Control: no-store`, and nothing of it is logged or kept.
 - **`GET /api/agents/{pane_id}/message`** — what the agent wrote last,
   whole: `{"text": "…", "cut": true}`, Markdown, read from the agent's own
   session record at that moment (Claude Code, Codex, agy, Grok Build). Its
@@ -1320,9 +1325,8 @@ run on that machine, not on the daemon's.
   sentence to show as it is, `reason` one of `no_agent`, `remote` (the
   agent is on another computer), `not_reported`, `unsupported_kind`,
   `not_found`, `unreadable`, `empty`; a client then keeps the journal's
-  copy and offers the terminal. Who may read `/screen` may read this; a
-  phone shell's pane also needs `web.shell` (`403`). `Cache-Control:
-  no-store`, and nothing of it is logged or kept.
+  copy and offers the terminal. Who may read `/screen` may read this.
+  `Cache-Control: no-store`, and nothing of it is logged or kept.
 - **`GET /api/agents/{pane_id}/chat`** and **`/chat/image?ref=`** — the
   conversation itself (feature `chat`): *Agent window: the chat*.
 - **`POST /api/agents/{pane_id}/input`** — the user operating the window
@@ -2065,7 +2069,9 @@ frame at once and then whenever the window changes.
 
 - **`screen-error {pane_id, message, ended?}`**: `ended: true` when the
   subscription is over. The screen route would refuse the pane
-  (`no such agent`), or the daemon has no supervisor. Otherwise a read
+  (`no such agent`, or a phone shell's pane while `web.shell` is off, also
+  when the switch goes off during the subscription), or the daemon has no
+  supervisor. Otherwise a read
   failed (herdr down): it is sent once per run of failures, reads go on,
   and the next good read sends a full `screen` frame even if nothing
   changed, so the client can clear its error.
@@ -2091,7 +2097,7 @@ frame at once and then whenever the window changes.
   `/ws` connection polls until it is back, then subscribes again.
 - Logged as `web.screen.subscribe {client_id}` and
   `web.screen.end {client_id, reason, frames, reads, failures}` with the
-  pane id; `reason` is `unsubscribe`, `resubscribe`, `gone`, `closed`
+  pane id; `reason` is `unsubscribe`, `resubscribe`, `gone`, `shell_off`, `closed`
   (replaced, refused or shut down) or `disconnect`. Each read logs
   `herdr.read` as the route's does.
 
