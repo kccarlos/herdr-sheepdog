@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="#start">start</a> · <a href="https://sheepdog.top/">overview</a> · <a href="https://sheepdog.top/docs/quick-start/">quick start</a> · <a href="https://sheepdog.top/docs/">docs</a> · <a href="https://sheepdog.top/docs/phone/">iPhone app</a> · <a href="docs/browser.md#on-android">Android</a>
+  <a href="#start">start</a> · <a href="https://sheepdog.top/">overview</a> · <a href="https://sheepdog.top/docs/quick-start/">quick start</a> · <a href="https://sheepdog.top/docs/">docs</a> · <a href="https://sheepdog.top/docs/phone/">iPhone app</a> · <a href="https://sheepdog.top/docs/browser/#on-android">Android</a>
 </p>
 
 <p align="center">
@@ -43,7 +43,7 @@ https://github.com/user-attachments/assets/7a42877c-050e-4bf9-b7df-a80baada50b7
 </p>
 <p align="center"><sub>The iPhone app in its offline demo. <a href="https://sheepdog.top/docs/app-screens/#screenshots">More screenshots</a></sub></p>
 
-**On Android?** Use Sheepdog in your phone's browser: talk to it, answer your agents, read their chats and type in their terminals. There is no Android app yet. [How to open it](docs/browser.md#on-android)
+**On Android?** Use Sheepdog in your phone's browser: talk to it, answer your agents, read their chats and type in their terminals. There is no Android app yet. [How to open it](https://sheepdog.top/docs/browser/#on-android)
 
 ## What you can do
 
