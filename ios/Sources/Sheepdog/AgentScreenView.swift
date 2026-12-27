@@ -212,8 +212,8 @@ private struct AgentWindowContent: View, Equatable {
     @State private var action: AgentWindowAction?
     @State private var confirmTakeover = false
     @State private var browser: BrowserTab?
-    /// Terminal or chat, from the last choice made in any window.
-    @State private var mode: AgentWindowMode
+    /// Terminal or chat.
+    @State private var choice: AgentWindowChoice
     @State private var terminalHeight = TerminalHeight()
     /// The window's height above the keyboard (`FloatingQuestions.area`).
     @State private var questionArea: CGFloat = 0
@@ -231,7 +231,7 @@ private struct AgentWindowContent: View, Equatable {
         self.draft = draft
         let paneID = agent.paneID
         _box = State(initialValue: LazyWindow { AgentWindowController(paneID: paneID, computer: computer) })
-        _mode = State(initialValue: model.settings.agentWindowMode)
+        _choice = State(initialValue: AgentWindowChoice(remembered: model.settings.agentWindowMode, needsTerminal: Self.needsTerminal(inputs)))
     }
 
     /// The agent as the app lists it now.
@@ -281,12 +281,14 @@ private struct AgentWindowContent: View, Equatable {
     }
 
     /// The chat covers the terminal. Never where it is not offered, whatever was chosen elsewhere.
-    private var showsChat: Bool { mode == .chat && inputs.chatOffered }
+    private var showsChat: Bool { choice.mode == .chat && inputs.chatOffered }
 
-    private func show(_ next: AgentWindowMode) {
+    /// remembered: for the windows opened from now on too. The chat's own way to the terminal is for one
+    /// answer there, not for good.
+    private func show(_ next: AgentWindowMode, remembered: Bool) {
         pane?.onInteract?()
-        mode = next
-        model.settings.agentWindowMode = next
+        choice.choose(next)
+        if remembered { model.settings.agentWindowMode = next }
     }
 
     private var content: some View {
@@ -423,7 +425,7 @@ private struct AgentWindowContent: View, Equatable {
         case .resetTextSize: window.resetFontSize()
         case let .action(action): self.action = action
         case let .switchTo(id): onSwitch(id)
-        case let .view(mode): show(mode)
+        case let .view(mode): show(mode, remembered: true)
         case .showScreen: if let id = inputs.showScreen { model.showScreen(computerID: id, from: sceneID) }
         case .extra: pane?.extraMenu?.perform()
         }
@@ -514,7 +516,8 @@ private struct AgentWindowContent: View, Equatable {
                 if showsChat {
                     AgentChatView(
                         chat: window.chat, source: model.agentChatSource(paneID: agent.paneID, computer: computer), agent: name,
-                        isWorking: live.state == .working, needsTerminal: needsTerminal, openTerminal: { show(.terminal) }
+                        isWorking: live.state == .working, needsTerminal: needsTerminal, terminalShows: window.hasScreen,
+                        openTerminal: { show(.terminal, remembered: false) }, noChat: { choice.noChat() }
                     )
                 }
             }
@@ -526,8 +529,12 @@ private struct AgentWindowContent: View, Equatable {
 
     /// The agent waits for something the chat cannot answer.
     private var needsTerminal: String? {
-        guard live.shownState == .blocked, approval == nil, live.lastBlock?.answered != true else { return nil }
+        guard Self.needsTerminal(inputs) else { return nil }
         return live.lastBlock?.unread == true ? "\(name) waits at a screen Sheepdog can't read." : "\(name) is waiting for you in its terminal."
+    }
+
+    private static func needsTerminal(_ inputs: AgentWindowInputs) -> Bool {
+        inputs.live.shownState == .blocked && inputs.approval == nil && inputs.live.lastBlock?.answered != true
     }
 
     private var terminal: some View {

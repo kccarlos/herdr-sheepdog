@@ -141,9 +141,33 @@ final class AgentChatControllerTests: XCTestCase {
         defaults.removePersistentDomain(forName: suite)
         defer { defaults.removePersistentDomain(forName: suite) }
         let computers = ComputerStore(defaults: defaults, secrets: InMemorySecretStore())
-        XCTAssertEqual(SettingsStore(defaults: defaults, computers: computers).agentWindowMode, .terminal)
-        SettingsStore(defaults: defaults, computers: computers).agentWindowMode = .chat
         XCTAssertEqual(SettingsStore(defaults: defaults, computers: computers).agentWindowMode, .chat)
+        SettingsStore(defaults: defaults, computers: computers).agentWindowMode = .terminal
+        XCTAssertEqual(SettingsStore(defaults: defaults, computers: computers).agentWindowMode, .terminal)
+    }
+
+    func testAWindowOpensOnTheChatAndFallsBackToTheTerminal() {
+        var window = AgentWindowChoice(remembered: .chat, needsTerminal: false)
+        XCTAssertEqual(window.mode, .chat)
+        window.noChat()
+        XCTAssertEqual(window.mode, .terminal, "no chat: the terminal, by itself")
+        window.choose(.chat)
+        window.noChat()
+        XCTAssertEqual(window.mode, .chat, "chosen here: it says why there is none")
+        XCTAssertEqual(AgentWindowChoice(remembered: .chat, needsTerminal: true).mode, .terminal, "it waits there")
+        XCTAssertEqual(AgentWindowChoice(remembered: .terminal, needsTerminal: false).mode, .terminal)
+    }
+
+    func testOnlyAComputerThatAnswersIsWithoutAChat() {
+        typealias Phase = AgentChatController.Phase
+        for phase in [Phase.refused("No chat."), .tooOld] {
+            XCTAssertTrue(phase.isWithoutChat(terminalShows: false))
+        }
+        XCTAssertTrue(Phase.failed("No answer.").isWithoutChat(terminalShows: true))
+        XCTAssertFalse(Phase.failed("No answer.").isWithoutChat(terminalShows: false), "out of reach: neither is there")
+        for phase in [Phase.loading, .shown] {
+            XCTAssertFalse(phase.isWithoutChat(terminalShows: true))
+        }
     }
 }
 

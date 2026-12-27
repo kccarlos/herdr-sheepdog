@@ -10,7 +10,11 @@ struct AgentChatView: View {
     let isWorking: Bool
     /// What only the terminal can answer, in a line.
     let needsTerminal: String?
+    /// The terminal has something to show.
+    let terminalShows: Bool
     let openTerminal: () -> Void
+    /// There is no chat to show, and the terminal could be shown instead.
+    let noChat: () -> Void
 
     @Environment(\.scenePhase) private var scenePhase
     @State private var viewed: AgentChatItem.Picture?
@@ -35,6 +39,9 @@ struct AgentChatView: View {
             await chat.run(source)
         }
         .onChange(of: isWorking, initial: true) { chat.agentWorks(isWorking) }
+        .onChange(of: chat.phase) { if chat.phase.isWithoutChat(terminalShows: terminalShows) { noChat() } }
+        // The computer answers again: the chat gets its chance before the terminal takes its place.
+        .onChange(of: terminalShows) { if terminalShows, case .failed = chat.phase { chat.retry() } }
         .fullScreenCover(item: $viewed) { AgentChatPictureViewer(picture: $0, pictures: chat.pictures) }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("agentChat")

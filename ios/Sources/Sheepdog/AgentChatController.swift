@@ -20,6 +20,16 @@ final class AgentChatController {
         case refused(String)
         case tooOld
         case failed(String)
+
+        /// Nothing to show here. A chat that could not be read counts only while the terminal shows: with
+        /// the computer out of reach there is neither.
+        func isWithoutChat(terminalShows: Bool) -> Bool {
+            switch self {
+            case .loading, .shown: false
+            case .refused, .tooOld: true
+            case .failed: terminalShows
+            }
+        }
     }
 
     private(set) var phase = Phase.loading

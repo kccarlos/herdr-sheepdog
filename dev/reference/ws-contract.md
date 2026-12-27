@@ -1366,9 +1366,9 @@ run on that machine, not on the daemon's.
 
 Feature `chat`: an agent's own session record (Claude Code, Codex, agy, Grok
 Build) as the conversation a person reads ("View as chat"). Read only: words,
-keys, answers and files go through the routes the terminal's window uses. The
-terminal stays the default, and a client offers the chat only when the feature
-is listed.
+keys, answers and files go through the routes the terminal's window uses. A
+client offers the chat only when the feature is listed. It is then the default,
+and the terminal takes its place where this route has none to give.
 
 **`GET /api/agents/{pane_id}/chat`**
 
