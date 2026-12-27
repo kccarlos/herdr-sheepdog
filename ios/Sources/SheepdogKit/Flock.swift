@@ -6,7 +6,7 @@ extension Agent.State {
     /// longer reports on, or that closed — not running.
     public var isRunning: Bool {
         switch self {
-        case .idle, .working, .blocked, .done: return true
+        case .idle, .working, .blocked, .done, .running: return true
         case .unknown, .exited: return false
         }
     }
@@ -29,10 +29,10 @@ public struct Flock: Equatable, Sendable {
     /// Every agent, running ones first, in display order.
     public var all: [Agent] { running + notRunning }
 
-    /// The running agents under their headers: Needs you, Working, Done.
+    /// The running agents under their headers: Needs you, Working, Running, Done.
     /// An empty section is left out.
     public var sections: [FlockSection] {
-        [AgentGroup.needsYou, .working, .done].compactMap { group in
+        [AgentGroup.needsYou, .working, .running, .done].compactMap { group in
             let members = running.filter { $0.group == group }
             return members.isEmpty ? nil : FlockSection(group: group, agents: members)
         }

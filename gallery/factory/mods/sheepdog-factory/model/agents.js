@@ -41,6 +41,8 @@ export function attentionCounts(state) {
   const counts = { needsYou: 0, working: 0, done: 0, notRunning: 0 };
   for (const agent of Array.isArray(state?.agents) ? state.agents : []) {
     const given = agent?.attention?.group;
+    // A terminal that only carries sessions: they are in the list themselves.
+    if (agent?.sessions && given !== "needs_you") continue;
     const group = Object.hasOwn(KEY_OF_GROUP, given) ? given : (GROUP_OF_STATE[text(agent?.state)] ?? "not_running");
     counts[KEY_OF_GROUP[group]] += 1;
   }

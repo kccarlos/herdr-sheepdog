@@ -77,6 +77,9 @@ type Config struct {
 	// cancellable (default 120 s). An answer_prompt has no clock: it
 	// lives while its pane is blocked at the same prompt (pending.go).
 	PendingTTL time.Duration
+	// SessionsFresh is how long a look at the sessions in a terminal counts
+	// (default 2 s).
+	SessionsFresh time.Duration
 	// BrainOffReason is why there is no orchestrator, as the app found it
 	// ("--brain=off", "brain.enabled=false", "no ANTHROPIC_API_KEY", …);
 	// the no-orchestrator answer tells the voice (noBrainDetail). Empty when
@@ -233,6 +236,9 @@ func (c Config) withDefaults() Config {
 	if c.PendingTTL == 0 {
 		c.PendingTTL = 120 * time.Second
 	}
+	if c.SessionsFresh == 0 {
+		c.SessionsFresh = sessionsFresh
+	}
 	if c.ExpiryTick == 0 {
 		c.ExpiryTick = time.Second
 	}
@@ -327,6 +333,8 @@ type Supervisor struct {
 	// sends is each pane's in-flight Prompt (guarded by s.mu), so the
 	// stop procedure can abort it instead of waiting out its timeout.
 	sends map[string]*inflightSend
+
+	sessions sessionList // (sessions.go)
 
 	store   *state.Store
 	herdr   Herdr

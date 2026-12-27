@@ -202,9 +202,9 @@ private struct FlockScrollContent: View {
     private func rows(_ list: FactoryAgentsList, id: String, computer: ComputerSnapshot? = nil) -> some View {
         let settled = computer == nil ? list.settledAsk(from: inputs.approvals?.current) : nil
         let asks = list.factoryAsks + (settled.map { [$0] } ?? [])
-        ForEach([AgentGroup.needsYou, .working, .done], id: \.self) { group in
+        ForEach([AgentGroup.needsYou, .working, .running, .done], id: \.self) { group in
             let agents = list.agents.sections.first { $0.group == group }?.agents ?? []
-            let heads = group == .needsYou ? list.needsYouHeads : group == .working ? list.workingHeads : list.finishedHeads
+            let heads = group == .needsYou ? list.needsYouHeads : group == .working ? list.workingHeads : group == .done ? list.finishedHeads : []
             let count = agents.count + heads.count + (group == .needsYou ? asks.count : 0)
             if group == .done && list.hasStoppedSection {
                 AgentSectionHeader(group: .working, count: list.stoppedHeads.count, title: "Stopped")
@@ -529,7 +529,7 @@ struct AgentCard: View {
         // The window zooms out of the whole card.
         .zoomSource(agent.paneID)
         .contextMenu {
-            if agent.hasAttention { attentionActions }
+            if agent.hasAttention, !agent.isViewOnly { attentionActions }
             if showsFiles { filesButton }
             if let space = linkedSpace {
                 Button { openSpace() } label: { Label("Open space \(space)", systemImage: "square.stack") }
@@ -582,7 +582,7 @@ struct AgentCard: View {
     /// The space a link opens: voice computer only in v1 (other computers
     /// keep the plain label), and only with the agent actions (`/api/spaces`).
     private var linkedSpace: String? {
-        computer == nil && model.agentActionsAvailable ? agent.workspaceLabel?.trimmedOrNil : nil
+        computer == nil && model.agentActionsAvailable && !agent.isViewOnly ? agent.workspaceLabel?.trimmedOrNil : nil
     }
 
     private func openSpace() { model.showSpace(holding: agent.paneID, from: sceneID) }
@@ -754,7 +754,7 @@ struct AgentCard: View {
         .padding(.top, -6)
         .padding(.trailing, -4)
         .accessibilityLabel("Open \(agent.alias)'s window")
-        .accessibilityHint("Shows the live terminal; you can type or press keys in it")
+        .accessibilityHint(agent.isViewOnly ? "Shows its conversation" : "Shows the live terminal; you can type or press keys in it")
         .accessibilityIdentifier("flock.agent.\(agent.alias).window")
     }
 
@@ -782,7 +782,7 @@ struct AgentCard: View {
 
     private func actionButtons(fixed: Bool) -> some View {
         Group {
-            if agent.hasAttention {
+            if agent.hasAttention, !agent.isViewOnly {
                 Button {
                     model.setPinned(agent, !agent.isPinned, computer: computer)
                 } label: {

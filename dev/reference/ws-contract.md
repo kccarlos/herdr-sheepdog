@@ -1444,6 +1444,37 @@ What looks like a secret is masked in all text; a picture is as it is. Who may r
 device; a phone shell's pane also needs `web.shell` (`403`). `Cache-Control:
 no-store`, and nothing of it is logged, kept or given to a model.
 
+## Sessions in one terminal
+
+`claude remote-control` runs several Claude Code sessions below one terminal.
+Each is an entry of its own in `agents` of `GET /api/state`, after the agents,
+to look at only ([0025](../design/0025-sessions-in-one-terminal.md) has the
+rule that finds them). No feature names this: without the fields there is no
+such session.
+
+| Field | On | Meaning |
+|---|---|---|
+| `view_only` | a session | `true`: offer nothing that writes to it, and no terminal |
+| `terminal` | a session | the `pane_id` of the agent whose terminal carries it |
+| `sessions` | that agent | how many it carries. A client leaves this agent out of its lists, unless its group is `needs_you`, and opens it from a session. Its chat and last message answer `404`, reason `carries_sessions` |
+
+A session's `pane_id` is `<pane id>.<session id>`: take it as it is, path-escaped
+as usual. `state` is `working`, `idle` or `unknown`. Its `attention` never
+has an unread turn or a pin; with `unknown` its `group` is `running`, which no agent
+has: it runs, and more is not known. `attention_counts` counts the sessions, and
+the agent that carries them only while it needs the user. `chat`, `chat/image`, `message`, `changes`, `files` and the
+routes below the last two serve it like an agent. Every other
+`/api/agents/{pane_id}/…` route answers `403 {"error": "…", "reason":
+"view_only"}`, and `/term` and `screen-subscribe` refuse it as a pane that is not
+tracked. In a phone shell its `chat`, `chat/image` and `message` answer `403`
+while the shell is off, as an agent's do; `changes` and `files` stay. After it has ended, or after `/clear`, which gives it
+another id and so another entry, all of them answer as for an unknown agent.
+
+`GET /api/agents`, the voice, notifications and the factory do not know these
+sessions. While a client listens to `/events` the daemon looks at them every 5
+seconds, `GET /api/state` answers with the last look, and the daemon logs `agent.attention` with `via: "session"` for each that
+began, ended (`group: "not_running"`) or changed its state or name.
+
 ## Agent actions
 
 Feature `agent-actions`. Device-authenticated JSON routes for what the
@@ -1730,7 +1761,7 @@ or a finish and are not muted.
 
 | Type | Fields | Who reacts |
 |---|---|---|
-| `agent.attention` | `group, unread, pinned, turn, seen?, via` (`phone`, `panel`, `herdr`, `tui_focus`) | clients re-read `/api/state` (debounced, as for `herdr.transition`) |
+| `agent.attention` | `group, unread, pinned, turn, seen?, via` (`phone`, `panel`, `herdr`, `tui_focus`, `session`) | clients re-read `/api/state` (debounced, as for `herdr.transition`) |
 | `space.muted` | `path, name, muted, until?, via` (`phone`, `panel`, `expired`) | phone, panel, Sheepdog.app |
 
 `agent.attention` is logged when a mark changes and the new attention differs

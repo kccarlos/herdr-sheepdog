@@ -103,7 +103,7 @@ enum Theme {
         case .working: return working
         case .idle: return idle
         case .done: return done
-        case .unknown, .exited: return unknown
+        case .unknown, .exited, .running: return unknown
         }
     }
 
@@ -113,6 +113,7 @@ enum Theme {
         case .working: return "Working"
         case .idle: return "Idle"
         case .done: return "Done"
+        case .running: return "Running"
         case .unknown: return "Unknown"
         case .exited: return "Exited"
         }

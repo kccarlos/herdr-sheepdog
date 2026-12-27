@@ -23,6 +23,14 @@ test('Now lists each agent once: a question card or a factory project stands for
   assert.deepEqual(names(g.done), ['unread', 'read']);
 });
 
+test('sessions in one terminal are listed in place of the terminal, unless that needs the user', () => {
+  const app = (group) => ({ agents: [{ ...agent('terminal', group), sessions: 2 }, agent('one', 'working'), agent('two', 'done')] });
+  assert.deepEqual(stepOrder(app('not_running')), ['p-one', 'p-two']);
+  const g = nowGroups({ agents: [agent('three', 'running')] });
+  assert.deepEqual([names(g.running), names(g.not_running)], [['three'], []]);
+  assert.deepEqual(stepOrder(app('needs_you')), ['p-terminal', 'p-one', 'p-two']);
+});
+
 test('the call strip never says it listens when nobody is heard', () => {
   const live = { on: true, open: true, wasOpen: true, voice: 'connected' };
   const s = (more) => callView({ ...live, ...more })?.s;

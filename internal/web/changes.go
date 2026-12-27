@@ -137,7 +137,7 @@ func (c *capWriter) Write(p []byte) (int, error) {
 // changesRepo finds the agent's repository: its runner rooted at the top
 // level, or a ChangesResponse saying why there is none.
 func (s *Server) changesRepo(ctx context.Context, pane string) (gitRunner, *ChangesResponse, error) {
-	row, ok := s.deps.Store.Get(pane)
+	row, ok := s.agentRow(ctx, pane)
 	if !ok {
 		return gitRunner{}, nil, errNoAgent
 	}

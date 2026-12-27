@@ -15,6 +15,8 @@ struct AgentChatView: View {
     let openTerminal: () -> Void
     /// There is no chat to show, and the terminal could be shown instead.
     let noChat: () -> Void
+    /// A session without a terminal of its own, that takes no words here.
+    var viewOnly = false
 
     @Environment(\.scenePhase) private var scenePhase
     @State private var viewed: AgentChatItem.Picture?
@@ -56,7 +58,7 @@ struct AgentChatView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .accessibilityIdentifier("agentChat.loading")
         case .shown:
-            state("Nothing said yet.", symbol: "bubble.left.and.bubble.right", "Ask \(agent) something below, or look at its terminal.")
+            state("Nothing said yet.", symbol: "bubble.left.and.bubble.right", viewOnly ? "What is said in this session shows here." : "Ask \(agent) something below, or look at its terminal.")
         case let .refused(sentence):
             state("No chat to show", symbol: "bubble.left.and.exclamationmark.bubble.right", sentence)
         case .tooOld:
@@ -74,7 +76,7 @@ struct AgentChatView: View {
                 Text(message).accessibilityIdentifier("agentChat.message")
             } actions: {
                 if retry { Button("Try again") { chat.retry() }.accessibilityIdentifier("agentChat.retry") }
-                Button("Open the terminal", action: openTerminal).accessibilityIdentifier("agentChat.openTerminal")
+                if !viewOnly { Button("Open the terminal", action: openTerminal).accessibilityIdentifier("agentChat.openTerminal") }
             }
             .padding(.vertical, 24)
         }

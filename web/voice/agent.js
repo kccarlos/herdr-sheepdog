@@ -16,7 +16,7 @@ const $ = (id) => document.getElementById(id);
 const READ_MS = 2000, FILES = 20; // how often the terminal is read; so many files are listed
 const FRESH_MS = 5000; // so old a picture may be when a key goes out, and so long a key waits for its turn
 const PAUSE_MS = 1000; // the keys stay off this long after an error, to be seen
-const GROUPS = { needs_you: 'Needs you', working: 'Working', done: 'Done', not_running: 'Not running' };
+const GROUPS = { needs_you: 'Needs you', working: 'Working', running: 'Running', done: 'Done', not_running: 'Not running' };
 // What the daemon lets through (WindowKeys), with what each is called.
 const KEYS = [...LIVE_KEYS.filter(([k]) => /^(esc|tab|up|down|enter)$/.test(k)), ...'123456789'.split('').map((n) => [n, n]), LIVE_KEYS.find(([k]) => k === 'ctrl+c')];
 
@@ -40,11 +40,11 @@ export function latestHTML(a, changes, at = '', whole = null) {
   const p = (s) => text(s) && '<p>' + esc(text(s)) + '</p>';
   const files = changes?.files || [];
   return part('Its task', p(a.current_task || a.last_task))
-    + part('Its last words' + (last && text(last.last_assistant) ? ', ' + ago(last.at) : ''), words && '<div class="card-body words">' + renderMarkdown(words) + '</div>' + (whole?.cut ? '<p class="mu sm">It is longer. Its terminal has all of it.</p>' : ''))
+    + part('Its last words' + (last && text(last.last_assistant) ? ', ' + ago(last.at) : ''), words && '<div class="card-body words">' + renderMarkdown(words) + '</div>' + (whole?.cut ? '<p class="mu sm">It is longer. <span class="in-term">Its terminal has all of it.</span></p>' : ''))
     + (text(last?.error) ? '<p class="bad">' + esc(last.error) + '</p>' : '')
     + part('It asked', a.last_block?.answer && p(a.last_block.question) + '<p class="mu">You answered: ' + esc(a.last_block.answer) + '</p>')
     + part('Changed in its project, not committed', files.length ? '<ul class="files">' + files.slice(0, FILES).map((f) => changeRow(f, at)).join('') + '</ul>' + (files.length > FILES ? '<p class="mu sm">and ' + (files.length - FILES) + ' more</p>' : '') : '')
-    || '<p class="hero mu">It has not said anything yet. Its terminal shows what it does.</p>';
+    || '<p class="hero mu">It has not said anything yet. <span class="in-term">Its terminal shows what it does.</span></p>';
 }
 
 const CODES = /\x1b\[([0-9;:]*)m|\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[@-Z\\-_])|[\x00-\x08\x0b-\x1f]/g;
@@ -204,12 +204,14 @@ export function createAgent({ state, read, act, note, showError, files, chat, go
     if (of === id) { changes = got; repaint(); }
   }
 
+  /** What tells one of its last words from the next: a session has no journal. */
+  const wordsOf = (a) => [id, a.view_only ? a.state_since : (a.journal || []).at(-1)?.at].join();
+
   /** Its last words whole. While it works they may be newer than the journal's,
    * so they are read when a turn has ended. */
   async function readWhole(a) {
-    const last = (a.journal || []).at(-1);
-    if (!text(last?.last_assistant) || a.state === 'working') return;
-    const entry = [id, last.at].join();
+    if (!(a.view_only || text((a.journal || []).at(-1)?.last_assistant)) || a.state === 'working') return;
+    const entry = wordsOf(a);
     if (entry === wholeOf) return;
     wholeOf = entry;
     whole = null;
@@ -248,7 +250,7 @@ export function createAgent({ state, read, act, note, showError, files, chat, go
     if (a && !tab) tab = (a.state === 'blocked' || a.last_block?.unread) && !state.appState.questions?.some((q) => q.pane_id === id) ? 'term' : 'chat';
     if (tab === 'chat' && !chatOffered(state.features)) tab = 'latest';
     // It has no chat to show: its terminal, once words on their way have gone, which go there only in sight.
-    if (a && tab === 'chat' && !picked && chat.none() && !queues[id]?.busy) {
+    if (a && !a.view_only && tab === 'chat' && !picked && chat.none() && !queues[id]?.busy) {
       if ($('agent-chat').contains(document.activeElement)) $('tab-term').focus();
       tab = 'term';
     }
@@ -286,9 +288,11 @@ export function createAgent({ state, read, act, note, showError, files, chat, go
       $('act-unread').hidden = g !== 'done' || !a.attention?.turn || a.attention.unread;
       $('act-interrupt').hidden = g !== 'working';
       $('act-space').hidden = !a.workspace || Boolean(a.computer) || Boolean(state.appState?.demo);
+      $('act-terminal').hidden = !a.terminal;
+      $('act-terminal').dataset.go = 'agent/' + encodeURIComponent(a.terminal || '');
       $('act-space').dataset.go = 'spaces/' + encodeURIComponent(a.workspace);
     }
-    put($('agent-latest'), () => (why ? '<div class="hero mu"><p>' + esc(why) + '</p><p>Look in its terminal on ' + esc(state.host || 'your computer') + ', if it is still open.</p></div>' : gone ? '<p class="hero mu">This agent has ended or was closed.</p>' : a ? latestHTML(a, changes, here(), [id, (a.journal || []).at(-1)?.at].join() === wholeOf ? whole : null) : ''));
+    put($('agent-latest'), () => (why ? '<div class="hero mu"><p>' + esc(why) + '</p><p>Look in its terminal on ' + esc(state.host || 'your computer') + ', if it is still open.</p></div>' : gone ? '<p class="hero mu">This agent has ended or was closed.</p>' : a ? latestHTML(a, changes, here(), wordsOf(a) === wholeOf ? whole : null) : ''));
     if (part) files.paint(a);
     chat.paint(talk ? a : null);
     if (inTerm && !inLive) {

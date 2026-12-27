@@ -3,6 +3,8 @@ package supervisor
 import (
 	"context"
 	"errors"
+	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -164,7 +166,23 @@ func rootsFromProcessInfo(info herdr.ProcessInfo) workerlog.ProcessRoots {
 		PID:      fg,
 		Pgrp:     int(info.ForegroundProcessGroup),
 		ShellPID: int(info.ShellPID),
+
+		RemoteControl: isRemoteControl(info),
 	}
+}
+
+// remoteControlNames are the subcommand and the other names that Claude Code
+// 2.1.358 takes for it; its help names only the first.
+var remoteControlNames = []string{"remote-control", "rc", "remote", "sync", "bridge"}
+
+// isRemoteControl reports whether the foreground process is `claude
+// remote-control`, by its arguments. Another way to write it, with an option
+// first for one, is an ordinary terminal: that takes nothing away.
+func isRemoteControl(info herdr.ProcessInfo) bool {
+	return slices.ContainsFunc(info.ForegroundProcesses, func(p herdr.ProcessItem) bool {
+		return p.PID > 0 && p.PID == info.ForegroundProcessGroup && len(p.Argv) > 1 &&
+			filepath.Base(p.Argv[0]) == "claude" && slices.Contains(remoteControlNames, p.Argv[1])
+	})
 }
 
 func (s *Supervisor) paneRoots(ctx context.Context, row state.Agent) workerlog.ProcessRoots {

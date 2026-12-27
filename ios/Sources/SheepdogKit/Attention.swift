@@ -10,6 +10,8 @@ import Foundation
 public enum AgentGroup: String, Codable, CaseIterable, Equatable, Sendable {
     case needsYou = "needs_you"
     case working
+    /// A session that runs, and what it does is not known.
+    case running
     case done
     case notRunning = "not_running"
 
@@ -25,6 +27,7 @@ public enum AgentGroup: String, Codable, CaseIterable, Equatable, Sendable {
         switch self {
         case .needsYou: return "Needs you"
         case .working: return "Working"
+        case .running: return "Running"
         case .done: return "Done"
         case .notRunning: return "Not running"
         }
@@ -36,6 +39,7 @@ public enum AgentGroup: String, Codable, CaseIterable, Equatable, Sendable {
         switch state {
         case .blocked: self = .needsYou
         case .working: self = .working
+        case .running: self = .running
         case .idle, .done: self = .done
         case .unknown, .exited: self = .notRunning
         }
@@ -154,8 +158,10 @@ extension Agent {
     public var group: AgentGroup { attention?.group ?? AgentGroup(state: state) }
     /// The state to show: blocked too while the daemon lists a done or idle
     /// agent under Needs you for a screen Sheepdog could not read.
+    /// A session that runs without a known state is running, not unknown.
     public var shownState: State {
-        lastBlock?.unread == true && group == .needsYou && (state == .done || state == .idle) ? .blocked : state
+        if group == .running { return .running }
+        return lastBlock?.unread == true && group == .needsYou && (state == .done || state == .idle) ? .blocked : state
     }
     public var isUnread: Bool { attention?.unread ?? false }
     public var isPinned: Bool { attention?.pinned ?? false }

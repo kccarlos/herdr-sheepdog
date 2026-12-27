@@ -95,7 +95,7 @@ public struct FactoryAgentsList: Equatable, Sendable {
     public init(agents: [Agent], heads: [FactoryProjectHead], questions: [PendingAction]) {
         let coordinators = Set(heads.compactMap(\.coordinatorPane).filter { !$0.isEmpty })
         let blocked = Set(agents.filter { $0.state == .blocked }.map(\.paneID))
-        self.agents = Flock(agents.filter { !$0.isFactoryAgent && !coordinators.contains($0.paneID) })
+        self.agents = Flock(agents.filter { !$0.isFactoryAgent && !$0.isListedBySessions && !coordinators.contains($0.paneID) })
         factoryAsks = questions.filter { $0.factory != nil }
         let asksByProject = Dictionary(grouping: factoryAsks) { $0.factory?.project }
         let names = Dictionary(grouping: heads, by: \.name)

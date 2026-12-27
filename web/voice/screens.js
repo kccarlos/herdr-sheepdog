@@ -61,7 +61,7 @@ export function demoNote(app) {
 /** The questions behind the first one, small; a tap brings one up. */
 export const otherQuestions = (cards) => cards.map(({ pending: q }) => `<button class="q min" data-pick="${esc(q.id)}"${q.pane_id && !q.factory ? ` data-pane="${esc(q.pane_id)}"` : ''}>${avatar('b', q.factory ? 'fac' : 'ask')}<span class="grow"><b>${esc(askerOf(q))} asks</b><span class="cut">${esc(askOf(q))}</span></span>${icon('chev')}</button>`).join('');
 
-const LOOK = { needs_you: ['b', 'ask'], working: ['w', 'work'], done: ['d', 'check'], not_running: ['', 'off'] };
+const LOOK = { needs_you: ['b', 'ask'], working: ['w', 'work'], running: ['', 'doc'], done: ['d', 'check'], not_running: ['', 'off'] };
 
 function agentRow(a, group, now, on) {
   // Here only when no card asks for it: Sheepdog cannot send this answer.
@@ -106,7 +106,7 @@ export function nowList({ app, asked, last, others = '', now, on, host = 'your c
     + section('Working', 'working')
     + (app.demo ? '' : h2('Factory') + projects.map(projectRow).join('')
     + `<button class="row" data-go="factory">${avatar('', 'fac')}<span class="grow"><b class="cut">${app.factory?.length ? 'All projects' : 'Start a project'}</b>${app.factory?.length ? '' : '<span class="mu cut">You give a goal, agents build it</span>'}</span></button>`)
-    + section('Done', 'done') + section('Not running', 'not_running')
+    + section('Running', 'running') + section('Done', 'done') + section('Not running', 'not_running')
     + (empty && !down ? noAgents(app, host, local) : '');
 }
 

@@ -37,6 +37,7 @@ var messageWhy = map[string]string{
 	workerlog.ReasonUnsupported: "Sheepdog cannot read this kind of agent's record. Read it in its terminal.",
 	workerlog.ReasonNotFound:    "This agent's record was not found on the computer. Read it in its terminal.",
 	workerlog.ReasonUnreadable:  "This agent's record could not be read. Read it in its terminal.",
+	workerlog.ReasonCarrier:     "The sessions in this terminal each have a card of their own.",
 }
 
 func noMessage(reason string) error {
@@ -47,11 +48,16 @@ func noMessage(reason string) error {
 	return &ReasonError{Reason: reason, Err: errors.New(why)}
 }
 
-// recordOf is the session whose record the user's screens read.
+// recordOf is the session whose record the user's screens read: an agent's, or
+// one of Sessions.
 func (s *Supervisor) recordOf(ctx context.Context, paneID string) (workerlog.Session, error) {
 	row, _, ok := s.windowAgent(paneID, true) // as Screen
 	if !ok {
-		return workerlog.Session{}, noMessage(reasonNoAgent)
+		c, ok := s.Session(ctx, paneID)
+		if !ok {
+			return workerlog.Session{}, noMessage(reasonNoAgent)
+		}
+		return workerSessionWithRoots(c.Agent, workerlog.ProcessRoots{}), nil
 	}
 	if hc.IsRemote(paneID) {
 		return workerlog.Session{}, noMessage(reasonRemote)

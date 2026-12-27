@@ -25,6 +25,7 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/state"
 	"github.com/kccarlos/herdr-sheepdog/internal/supervisor"
 	"github.com/kccarlos/herdr-sheepdog/internal/voice"
+	"github.com/kccarlos/herdr-sheepdog/internal/workerlog"
 	"github.com/kccarlos/herdr-sheepdog/prompts"
 )
 
@@ -480,7 +481,11 @@ type harnessOpts struct {
 	marks bool
 	mutes *attention.Mutes
 	wrap  func(*supervisor.Supervisor) Supervisor
-	now   func() time.Time
+	// inner answers for the panes that are not injected; workerLog reads the
+	// agents' records.
+	inner     supervisor.Herdr
+	workerLog *workerlog.Reader
+	now       func() time.Time
 	// trackPlayback wires PlaybackTracker and Recap into fakeSession so
 	// end-to-end /ws tests exercise real flush acknowledgement slots,
 	// underruns, cuts, and stop pushes.
@@ -508,7 +513,7 @@ func newHarness(t *testing.T, o harnessOpts) *harness {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := inject.NewHerdr(nil, log)
+	h := inject.NewHerdr(o.inner, log)
 	var vctx *ctxcap.VoiceLog
 	var routerCtx *ctxcap.VoiceSession
 	if o.voiceCtx {
@@ -544,7 +549,7 @@ func newHarness(t *testing.T, o harnessOpts) *harness {
 		}
 		providers = []ProviderInfo{{ID: "gemini", Label: "Gemini", Available: true}, {ID: "deepseek", Label: "DeepSeek", Available: true}, {ID: "openai", Label: "OpenAI", Available: false, Reason: "no OPENAI_API_KEY"}}
 	}
-	scfg := supervisor.Config{Brain: b, Mutes: o.mutes, Factory: o.factory, Notifier: o.notifier}
+	scfg := supervisor.Config{Brain: b, Mutes: o.mutes, Factory: o.factory, Notifier: o.notifier, WorkerLog: o.workerLog, SessionsFresh: 20 * time.Millisecond}
 	if o.marks {
 		local, err := attention.NewLocal("", testFleet{h}, attention.Options{})
 		if err != nil {
@@ -563,7 +568,7 @@ func newHarness(t *testing.T, o harnessOpts) *harness {
 	}
 	sup.SetVoiceConnected(true)
 	injector := inject.NewInjector(store, h, sup, log, nil)
-	deps := Deps{Log: log, Store: store, Supervisor: serverSup, Injector: injector, Router: &inject.Router{}, Version: "test", Computer: identity.Computer{ID: "AAAAAAAAAAAAAAAAAAAAAA", Name: "Test Mac"}, Heartbeat: 200 * time.Millisecond, OutQueue: 8, DevTestdataDir: o.devTestdata, DevBrainDir: o.devBrain, StatsInterval: o.statsInterval,
+	deps := Deps{Log: log, Store: store, Supervisor: serverSup, Injector: injector, Router: &inject.Router{}, Version: "test", Computer: identity.Computer{ID: "AAAAAAAAAAAAAAAAAAAAAA", Name: "Test Mac"}, Heartbeat: 200 * time.Millisecond, SessionsTick: 100 * time.Millisecond, OutQueue: 8, DevTestdataDir: o.devTestdata, DevBrainDir: o.devBrain, StatsInterval: o.statsInterval,
 		SystemPrompt: func() string { return "You are the voice. Aliases: auth." }, Aliases: []string{"auth"}, ReloadPrompts: o.reloadPrompts, Brain: b, BrainOffReason: "--brain=off", BrainOffKey: o.brainOffKey, BrainProviders: providers, Shell: !o.shellOff, Files: !o.filesOff, VoiceContext: vctx, RouterContext: routerCtx, Push: o.push,
 		HandshakeTimeout: o.handshakeTimeout, MinProtocol: o.minProtocol, ScreenInterval: o.screenInterval, ScreenMinGap: o.screenMinGap,
 		Setup: o.setup, Restart: o.restart, Term: o.term, DataDir: o.dataDir, DemoOpened: o.demoOpened, Now: o.now, VoiceModels: o.voiceModels}

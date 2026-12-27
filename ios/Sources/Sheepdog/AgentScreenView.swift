@@ -231,7 +231,7 @@ private struct AgentWindowContent: View, Equatable {
         self.draft = draft
         let paneID = agent.paneID
         _box = State(initialValue: LazyWindow { AgentWindowController(paneID: paneID, computer: computer) })
-        _choice = State(initialValue: AgentWindowChoice(remembered: model.settings.agentWindowMode, needsTerminal: Self.needsTerminal(inputs)))
+        _choice = State(initialValue: AgentWindowChoice(remembered: model.settings.agentWindowMode, needsTerminal: Self.needsTerminal(inputs), viewOnly: inputs.live.isViewOnly))
     }
 
     /// The agent as the app lists it now.
@@ -281,7 +281,7 @@ private struct AgentWindowContent: View, Equatable {
     }
 
     /// The chat covers the terminal. Never where it is not offered, whatever was chosen elsewhere.
-    private var showsChat: Bool { choice.mode == .chat && inputs.chatOffered }
+    private var showsChat: Bool { choice.mode == .chat && (inputs.chatOffered || live.isViewOnly) }
 
     /// remembered: for the windows opened from now on too. The chat's own way to the terminal is for one
     /// answer there, not for good.
@@ -312,7 +312,7 @@ private struct AgentWindowContent: View, Equatable {
                     .padding(.top, 8)
                     .id(approval.pending.id)
             }
-            controls
+            if live.isViewOnly { viewOnlyNote } else { controls }
         }
         // The whole window, which the card's own size cannot change.
         .onGeometryChange(for: CGFloat.self) { $0.size.height.rounded() } action: { questionArea = $0 }
@@ -326,7 +326,8 @@ private struct AgentWindowContent: View, Equatable {
                     Task { await model?.fleet.model(ownerID)?.refresh() }
                 }
             }
-            window.attach(model: model)
+            // A view-only session has no terminal to connect to.
+            if !live.isViewOnly { window.attach(model: model) }
             window.onActivity = pane?.onInteract
             if computer == nil { model.lastAgentPane = agent.paneID }
         }
@@ -406,6 +407,8 @@ private struct AgentWindowContent: View, Equatable {
             working: live.state == .working,
             showScreen: inputs.showScreen != nil,
             showsChat: inputs.chatOffered ? showsChat : nil,
+            viewOnly: live.isViewOnly,
+            terminal: live.terminal,
             others: inputs.others,
             extra: pane?.extraMenu,
             perform: perform
@@ -425,6 +428,9 @@ private struct AgentWindowContent: View, Equatable {
         case .resetTextSize: window.resetFontSize()
         case let .action(action): self.action = action
         case let .switchTo(id): onSwitch(id)
+        case let .carrier(id):
+            // This window switches among the current computer's agents only.
+            if let computer { openWindow(.remoteAgent(id, computer: computer)) } else { onSwitch(id) }
         case let .view(mode): show(mode, remembered: true)
         case .showScreen: if let id = inputs.showScreen { model.showScreen(computerID: id, from: sceneID) }
         case .extra: pane?.extraMenu?.perform()
@@ -517,7 +523,7 @@ private struct AgentWindowContent: View, Equatable {
                     AgentChatView(
                         chat: window.chat, source: model.agentChatSource(paneID: agent.paneID, computer: computer), agent: name,
                         isWorking: live.state == .working, needsTerminal: needsTerminal, terminalShows: window.hasScreen,
-                        openTerminal: { show(.terminal, remembered: false) }, noChat: { choice.noChat() }
+                        openTerminal: { show(.terminal, remembered: false) }, noChat: { choice.noChat() }, viewOnly: live.isViewOnly
                     )
                 }
             }
@@ -582,6 +588,20 @@ private struct AgentWindowContent: View, Equatable {
     }
 
     // MARK: - Controls
+
+    /// In place of the keys and the composer, which the daemon would refuse.
+    private var viewOnlyNote: some View {
+        Text("You can only look at this session here. Write to it where you started it.")
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .overlay(alignment: .top) { Divider() }
+            .accessibilityIdentifier("agentScreen.viewOnly")
+    }
 
     private var controls: some View {
         VStack(alignment: .leading, spacing: 8) {

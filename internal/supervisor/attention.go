@@ -74,6 +74,7 @@ const (
 	ViaHerdr   = "herdr"
 	ViaTUI     = "tui_focus"
 	ViaExpired = "expired"
+	ViaSession = "session" // no mark changed: a session of sessions.go did
 )
 
 // HasAttention reports whether the daemon keeps seen and pinned marks.

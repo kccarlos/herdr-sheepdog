@@ -68,3 +68,9 @@ test("the status line leaves needs you out when the pill already shows the same 
   assert.equal(attentionLine(counts, 2), "1 needs you · 2 working · 1 done", "a different pill count: both say their own");
   assert.equal(attentionLine({ ...none, needsYou: 1 }, 1), "");
 });
+
+test("a terminal that only carries sessions is counted by them, unless it needs you", () => {
+  const agents = (group) => [{ sessions: 1, attention: { group } }, { view_only: true, attention: { group: "working" } }];
+  assert.equal(attentionLine(attentionCounts({ agents: agents("done") })), "1 working");
+  assert.equal(attentionLine(attentionCounts({ agents: agents("needs_you") })), "1 needs you · 1 working");
+});
