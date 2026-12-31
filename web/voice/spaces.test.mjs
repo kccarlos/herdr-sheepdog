@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { closeText, lineOf, listPage, spacePage } from './spaces.js';
+import { closeText, lineOf, listPage, spacePage, usageLine } from './spaces.js';
+import { clock } from './model.js';
 
 const space = (more) => ({ id: 'w1', name: 'shop', path: '/r/shop', git: true, branch: 'main', agents: [], shells: [], commands: [], ...more });
 const agent = (name, state = 'idle') => ({ pane_id: 'p:' + name, name, state });
@@ -27,4 +28,16 @@ test('the other worktrees: one that is open leads there, the rest can be opened,
   assert.doesNotMatch(html, /Remove this worktree/);
   assert.match(spacePage(space({ worktree: true }), trees), /Remove this worktree/);
   assert.doesNotMatch(spacePage(space({ git: false }), null), /Worktrees/);
+});
+
+// Catches: used shown as left, a window that has started again, one of a length we have no word for, and a day where the time is meant.
+test('what is left of a subscription: the time within a day, else the day', () => {
+  const now = Date.parse('2026-12-30T12:00:00Z'), at = (hours) => new Date(now + hours * 3_600_000);
+  const w = (minutes, left, hours, model) => ({ minutes, left, resets_at: at(hours).toISOString(), ...(model && { model }) });
+  const day = at(100).toLocaleDateString([], { weekday: 'short' });
+  const got = { windows: [w(300, 62, 2), w(10080, 81, 100), w(10080, 40, 100, 'Fable')] };
+  assert.equal(usageLine(got, '', now), `5 hours: 62% left, resets ${clock(at(2))} · Week: 81% left, resets ${day}`);
+  assert.match(usageLine(got, 'claude-fable-5-2', now), / · Week, Fable: 40% left, resets/);
+  assert.equal(usageLine({ windows: [w(300, 62, 0), w(60, 5, 2)] }, '', now), '');
+  for (const none of [undefined, null, {}, { windows: [] }]) assert.equal(usageLine(none, '', now), '');
 });

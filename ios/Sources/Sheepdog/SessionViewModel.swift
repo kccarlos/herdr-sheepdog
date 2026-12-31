@@ -1794,6 +1794,14 @@ final class SessionViewModel: ObservableObject {
         return fleet.current?.endedAgents ?? []
     }
 
+    /// Whether the daemon says what is left of a subscription. The demo has none.
+    var planUsageAvailable: Bool {
+        if demo != nil { return false }
+        return DaemonFeatureSupport.has(AgentAction.usageFeature, handshake: linkModel.handshake,
+                                        helloFeatures: linkModel.hello?.features,
+                                        remembered: fleet.current?.features)
+    }
+
     /// Runs `body` against the daemon (the agent actions). Throws when no
     /// daemon is configured.
     func daemon<T>(_ body: @escaping @Sendable (DaemonClient) async throws -> T) async throws -> T {

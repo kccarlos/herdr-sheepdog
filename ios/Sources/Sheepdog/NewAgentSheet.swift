@@ -10,6 +10,7 @@ import SwiftUI
 ///    (off; hidden when the folder is not a git repository; a hint when
 ///    agents already work in that space); Model (a daemon with
 ///    `agent-model`: Default, the kind's short choices, or a typed name);
+///    under Claude Code what is left of its subscription (`plan-usage`);
 ///    an optional first prompt.
 /// 3. **Start:** "Starting Claude in webapp…" until the agent is ready
 ///    (`POST /api/agents` answers then), and its window opens. A failure
@@ -226,6 +227,8 @@ private struct NewAgentKindStep: View {
     @AppStorage("newAgent.lastKind") private var lastKind = "claude"
     @State private var kind = ""
     @State private var modelChoice = AgentModelChoice()
+    /// What is left of the Claude Code subscription; nil until it is known.
+    @State private var usage: PlanUsage?
     @State private var inWorktree = false
     @State private var branch = ""
     @State private var prompt = ""
@@ -278,7 +281,12 @@ private struct NewAgentKindStep: View {
                 }
                 .padding(.vertical, 4)
             } footer: {
-                Text("Installed on this computer.")
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Installed on this computer.")
+                    if kind == "claude", let line = usage?.line(model: pickedModel ?? "", now: Date()) {
+                        Text(line).accessibilityIdentifier("newAgent.usage")
+                    }
+                }
             }
             if worktreePossible {
                 Section {
@@ -334,6 +342,11 @@ private struct NewAgentKindStep: View {
             if kind.isEmpty {
                 kind = spaces.kinds.contains { $0.kind == lastKind } ? lastKind : spaces.kinds.first?.kind ?? ""
             }
+        }
+        // Nothing waits for it, and a failure only means no line.
+        .task(id: kind) {
+            guard kind == "claude", usage == nil, model.planUsageAvailable else { return }
+            usage = try? await model.daemon { try await $0.planUsage(kind: "claude") }
         }
         .onChange(of: kind) { _, kind in
             let last = UserDefaults.standard.string(forKey: AgentAction.lastModelKey(kind)) ?? ""

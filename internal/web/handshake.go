@@ -53,6 +53,9 @@ func (s *Server) features() []string {
 		f = append(f, wsproto.FeatureScreen, wsproto.FeatureScreenANSI, wsproto.FeatureChat, wsproto.FeatureSearch, wsproto.FeatureSlashCommands)
 		if _, ok := s.deps.Supervisor.(AgentActions); ok {
 			f = append(f, wsproto.FeatureAgentActions, wsproto.FeatureAgentModel, wsproto.FeatureAgentReopen)
+			if s.deps.PlanUsage != nil {
+				f = append(f, wsproto.FeaturePlanUsage)
+			}
 		}
 		if a, ok := s.deps.Supervisor.(Attention); ok {
 			if a.HasAttention() {

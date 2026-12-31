@@ -49,6 +49,7 @@ async function boot(t, origin, { saved = true, questions = 1, turn = [200, { rep
     if (url === '/static/apple-touch-icon.png') return { ok: iconOK, blob: async () => 'the icon' };
     if (url === '/api/turn') return keys.push(init.headers['Idempotency-Key']), sent.push(JSON.parse(init.body).text), reply(...await (net.turn || turn));
     if (net.space && /^\/api\/(agents$|agents\/reopen$|spaces)/.test(url)) return init.method && (net.sent ||= []).push([init.method, url.slice(5), init.body && JSON.parse(init.body), init.headers['Idempotency-Key'], init.signal.ms]), net.space(url.slice(5), init.method, reply);
+    if (url.startsWith('/api/usage/') && net.usage) return (net.usages ||= []).push([init.method, url, init.headers['Idempotency-Key']]), net.usage(reply);
     if (net.at && url in net.at) return (net.asked ||= []).push(url), net.at[url] ? reply(200, net.at[url]) : reply(404, { reason: 'not_found' });
     if (url.endsWith('/code-state')) return (net.looks ||= []).push(decodeURIComponent(url.slice(12))), reply(202, { ok: true });
     if (url.startsWith('/api/agents/') && init.method === 'POST') { (net.acts ||= []).push([decodeURIComponent(url.slice(12)), JSON.parse(init.body), init.headers['Idempotency-Key']]); return net.act ? net.act() : reply(200, { ok: true, spoken: 'Done.' }); }
@@ -1481,6 +1482,44 @@ test('a new agent starts with the model picked or typed, and the last one of its
   assert.deepEqual([els['space-model'].value, els['space-model-name'].value], ['/', 'my-model']);
   model('');
   assert.equal(await start(), undefined);
+});
+
+// Catches: the line for another agent, for a model that is not picked, asked of an older computer or twice, one that Start waits for, and an error shown.
+test('a new agent shows what is left of the Claude subscription once it is known, and only with Claude Code', async (t) => {
+  const page = await inSpaces(t, { kinds: [{ kind: 'claude', name: 'Claude Code', models: ['opus', 'fable'] }, { kind: 'codex', name: 'Codex' }] });
+  const { els, net } = page;
+  const set = (id, value) => { els[id].value = value; els[id].on.change({}); };
+  const shown = () => (els['space-usage'].hidden ? '' : els['space-usage'].textContent);
+  const open = async () => { els['space-kind'].value = 'claude'; await page.press({ space: 'agent' }); page.pick('s:w1'); set('space-kind', 'claude'); await page.settled(); };
+  const week = new Date(Date.now() + 3 * 86_400_000).toISOString();
+  let answer;
+  net.usage = (reply) => new Promise((resolve) => { answer = (status, body) => resolve(reply(status, body)); });
+  page.state.features = ['agent-model'];
+  await open();
+  assert.equal(net.usages, undefined);
+  els['space-ask'].close();
+  page.state.features = ['agent-model', 'plan-usage'];
+  await open();
+  assert.equal(shown(), '');
+  answer(200, { windows: [{ minutes: 10080, left: 81, resets_at: week }, { minutes: 10080, model: 'Fable', left: 7, resets_at: week }] });
+  await page.settled();
+  assert.match(shown(), /^Week: 81% left, resets \S+$/);
+  set('space-model', 'fable');
+  assert.match(shown(), / · Week, Fable: 7% left/);
+  set('space-kind', 'codex');
+  assert.equal(shown(), '');
+  set('space-kind', 'claude');
+  assert.match(shown(), /81%/);
+  assert.deepEqual(net.usages, [['POST', '/api/usage/claude', undefined]]);
+  els['space-ask'].close();
+  await open();
+  assert.equal(shown(), ''); // the last dialog's numbers are not kept
+  await page.submit(); // starts without the answer
+  assert.equal(net.sent.length, 1);
+  await open();
+  answer(500, {});
+  await page.settled();
+  assert.deepEqual([shown(), page.out()], ['', '']);
 });
 
 test('an agent that did not start keeps the words and says why; after no answer the same request is not done twice', async (t) => {

@@ -101,6 +101,9 @@ const (
 	// FeatureAgentReopen: ended_agents in /api/state and POST
 	// /api/agents/reopen.
 	FeatureAgentReopen = "agent-reopen"
+	// FeaturePlanUsage: what is left of the user's own subscription, POST
+	// /api/usage/{kind}.
+	FeaturePlanUsage = "plan-usage"
 	// FeatureAttention: /api/state gives each agent an "attention" (group,
 	// unread, pinned, …) beside attention_counts; POST
 	// /api/agents/{pane_id}/seen and /pin; the agent.attention event.
