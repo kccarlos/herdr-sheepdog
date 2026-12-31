@@ -88,6 +88,9 @@ const (
 	// FeatureSearch: words looked for in the agents' chats, POST
 	// /api/agents/search.
 	FeatureSearch = "search"
+	// FeatureSlashCommands: what to offer while "/" is typed to an agent, GET
+	// /api/agents/{pane_id}/commands.
+	FeatureSlashCommands = "slash-commands"
 	// FeatureAgentActions: the user's own agent and space actions — GET
 	// /api/spaces and the /api/spaces/{id}/… routes, POST /api/agents (new agent) and POST
 	// /api/agents/{pane_id}/rename|interrupt|close.

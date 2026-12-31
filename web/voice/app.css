@@ -133,6 +133,12 @@ details.step { display: block; }
 #agent-take { align-self: start; margin: 0 16px 9px; }
 .rule { display: inline-block; max-width: calc(100% - 3ch); overflow: hidden; white-space: nowrap; vertical-align: bottom; }
 .keys:disabled button { opacity: .4; }
+/* The commands for a "/" lie over the page: a live terminal keeps its size, the keys and the field stay free. */
+.slash-at { position: relative; flex: none; }
+.slash { position: absolute; z-index: 2; inset: auto 12px 6px; max-width: 46rem; max-height: min(13rem, 100cqh - 11rem); margin: 0 auto; overflow-y: auto; overscroll-behavior: contain; border: 1px solid var(--edge); border-radius: 18px; background: var(--card); }
+.slash button { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; width: 100%; min-height: 46px; padding: 10px 16px; text-align: left; overflow-wrap: anywhere; }
+.slash button + button { border-top: 1px solid var(--line); }
+.slash button:focus-visible { outline-offset: -4px; box-shadow: none; }
 .keys { display: flex; flex: none; min-width: 0; margin: 0; border: 0; gap: 7px; padding: 9px 12px; overflow-x: auto; background: var(--ink); }
 .keys button { flex: 1 0 auto; min-width: 46px; min-height: 44px; padding: 0 11px; border-radius: 12px; background: color-mix(in srgb, var(--cream) 13%, var(--ink)); color: var(--cream); font-weight: 500; text-align: center; }
 
@@ -412,7 +418,7 @@ form.ask { display: grid; gap: 12px; padding: 16px; }
 /* On its side little more than a line is left: it is for the words being typed. */
 @container (max-height: 240px) {
   .app:has(#text-input:focus) { grid-template: minmax(0, 1fr) minmax(0, auto) / minmax(0, 1fr); }
-  .app:has(#text-input:focus) :is(.top, .tabs, .keys, #agent-trouble, #ask-chat, #call) { display: none; }
+  .app:has(#text-input:focus) :is(.top, .tabs, .keys, .slash, #agent-trouble, #ask-chat, #call) { display: none; }
   .app:has(#text-input:focus) :is(.chat, .agent, .factory, .settings, .spaces, .dock) { grid-column: 1; }
   .app:has(#text-input:focus) .dock { justify-content: flex-end; gap: 0; padding-block: 0; border: 0; overflow: hidden; }
   .app:has(#text-input:focus) .say { flex: 0 1 auto; min-height: 0; flex-wrap: nowrap; }

@@ -8,6 +8,7 @@ import { askerOf, openQuestions, summaryOf } from './approvals.js';
 import { callView, clock, conversationRows, nameOf, nextSteps, nobodyAnswers, WAITS_SAYS, waitsElsewhere } from './model.js';
 import { onThisComputer } from './pairing.js';
 import { conversationList, demoNote, nowList, otherQuestions, put, questionCard, searchList } from './screens.js';
+import { createSlash } from './slash.js';
 
 const $ = (id) => document.getElementById(id);
 const SETTLE_MS = 700; // a tap or key this soon was meant for what was there before
@@ -60,6 +61,7 @@ export function createUI({ state, approvals, openCard, misread, say, loadOlder, 
   const drafts = {}; // and the others', so that none reach the wrong one
   const agent = createAgent({ state, read, act, note, showError, files, chat, go, repaint: () => paint(), leave: () => go('now', { focus: true }), arrived });
 
+  const slash = createSlash({ state, read, agent: () => agent.agent(), tell, filled: () => { state.lastTypedAt = Date.now(); paintLink(); } });
   const addVoice = createAddVoice();
   let instead = ''; // the page that takes the place of the one the browser goes back to
   /** trail: the pages back leads to, the first one first. */
@@ -275,6 +277,7 @@ export function createUI({ state, approvals, openCard, misread, say, loadOlder, 
     $('send-off').textContent = `You can send again when ${host} answers.`;
     $('btn-text').hidden = !$('btn-connect').hidden;
     $('btn-text').classList.toggle('idle', !typed);
+    slash.paint();
   }
 
   function strip() {
@@ -375,6 +378,7 @@ export function createUI({ state, approvals, openCard, misread, say, loadOlder, 
     else if (b.dataset.pick && !tooSoon(e)) pick(b.dataset.pick);
     else if (b.dataset.retry) retry(Number(b.dataset.retry));
     else if (b.dataset.say) say(b.dataset.say);
+    else if (b.dataset.slash) slash.pick(b.dataset.slash);
     else if ('older' in b.dataset) earlier(b);
     else if (view === 'agent' && agent.pressed(b)) return; // the buttons of Settings are its own
     else if (b.dataset.card) openCard(state.items.find((it) => it.id === Number(b.dataset.card)).card);

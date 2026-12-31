@@ -87,6 +87,7 @@ binary version.
   | `screen-ansi` | coloured window frames: every `screen` frame, and `?ansi=1` on the screen route (*Agent window over /ws*) | with `screen` |
   | `chat` | an agent's conversation as a chat (*Agent window: the chat*) | with `screen` |
   | `search` | words looked for in the agents' chats (*Search in the chats*) | with `screen` |
+  | `slash-commands` | the commands to offer while "/" is typed to an agent (*Slash commands*) | with `screen` |
   | `agent-actions` | the user's own New agent, Rename, Stop and Close routes (*Agent actions*) | with `screen` |
   | `agent-model` | `"model"` on `POST /api/agents`, `"models"` on a kind of `GET /api/spaces` (*Agent actions*) | with `agent-actions` |
   | `attention` | each agent of `/api/state` has an `attention`, plus `attention_counts`; `POST /api/agents/{pane_id}/seen` and `/pin`; the `agent.attention` event (*Attention*) | when the daemon keeps seen and pinned marks (always, in practice) |
@@ -1477,6 +1478,44 @@ of a proxy's log; it changes nothing.
   `409`, reason `superseded`. A client that hangs up ends its own.
 - `Cache-Control: no-store`. Neither the words nor what is found is logged, kept
   or given to a model.
+
+## Slash commands
+
+Feature `slash-commands`: what a client offers while the words in an agent's
+field begin with `/`. It is a help to type and no rule: any other command is
+sent as before, with `POST /api/agents/{pane_id}/input`. Without the feature a
+client shows nothing.
+
+**`GET /api/agents/{pane_id}/commands`**
+
+```
+{
+  "commands": [
+    {"name": "/model", "about": "Switch the model, for new sessions too", "args": ["opus", "sonnet"]},
+    {"name": "/web:deploy", "about": "Ship the shop to staging"}
+  ]
+}
+```
+
+- `args` are words to offer after the name and a space: for `/model` the
+  `models` of the kind in `GET /api/spaces`. A client filters by what is typed,
+  puts the choice in the field and sends nothing by itself.
+- First a short fixed list for Claude Code and Codex, from their documentation
+  (`builtinCommands`). A command that ends or wipes the conversation is not in it.
+  Another kind of agent has an empty list.
+- Then, for Claude Code, the user's own: `skills/<name>/SKILL.md` and
+  `commands/**.md` in Claude Code's folder (`~/.claude`) and in `.claude` of the
+  agent's folder, not of the folders above it. One of the user's takes the place of
+  a fixed one with its name. Only the name and the `description` go out, secrets
+  masked, 120 characters at most; a skill with `user-invocable: false` is left out.
+- Bounds and rails: 500 folder entries looked at, 100 commands, 4 KiB read of each file; no
+  symbolic link inside those folders is followed; names that *Files* hides are left out, and
+  so is the project of an agent whose folder *Files* refuses. A folder macOS has not
+  allowed yet is skipped. With `web.files` false, or for an agent on another
+  computer reached through herdr, only the fixed list.
+- Who may read `/chat` may read this, but a view-only session answers `403
+  view_only`: it takes no words. An unknown agent is `404 no_agent`.
+  `Cache-Control: no-store`, and nothing of it is logged, kept or given to a model.
 
 ## Sessions in one terminal
 

@@ -288,6 +288,14 @@ to the background.
   you come back to that agent, until you quit the app. With the field empty while the agent works, its
   button is **Stop**, which ends the current turn. When the agent asks for
   approval, the approval card is there too.
+- **Commands:** type **/** as the first character and the agent's commands show
+  above the field, fewer as you type. A tap puts one in the field; you send it
+  yourself. After **/model** come a few model names. The list has some useful
+  commands of Claude Code and Codex, and your own Claude Code commands and skills
+  from your home folder and the agent's folder (not those that are links). Any
+  other command works too: type it in full. In Claude Code, `/model` with a name also
+  sets the model of new sessions. A command that opens a menu, such as `/usage`, shows
+  it in the terminal. The list needs an up-to-date Sheepdog on the computer.
 - **Attach** (the paper clip beside the prompt field) sends a photo, a camera
   shot, a file or a copied image to your computer, up to 20 MB (images, text and
   PDF). Its path on the computer goes into the prompt, and the agent reads it
