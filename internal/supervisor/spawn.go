@@ -851,6 +851,15 @@ func (s *Supervisor) followStart(st started, kind, text string, waitLaunch bool)
 			if !seen {
 				seen = true
 				s.log.Log(logSource, "supervisor.spawn_ready", paneID, map[string]any{"kind": kind, "state": string(row.State), "agent": aliasOr(row.Alias), "waited_s": int(time.Since(start).Seconds())})
+				if st.Name != "" {
+					// herdr-core takes no name, and herdr may still refuse it:
+					// the table has it anyway, as after a rename.
+					if err := s.store.SetName(paneID, st.Name); err != nil {
+						s.log.Log(logSource, "supervisor.rename_error", paneID, map[string]any{"name": st.Name, "error": err.Error()})
+					} else {
+						s.syncNames()
+					}
+				}
 			}
 			if named && row.State != herdr.StateBlocked && renames < 5 {
 				// herdr refuses while the launch is pending; the next
