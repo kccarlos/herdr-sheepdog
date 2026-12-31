@@ -15,6 +15,27 @@ final class AgentCardModelTests: XCTestCase {
         XCTAssertEqual(agent.cardLine, "Fix the flake", "blank is absent")
     }
 
+    func testTheCodeStateIsTheDaemonsLineAndComesFirstInTheHeader() throws {
+        let decoder = JSONDecoder()
+        let agent = try decoder.decode(Agent.self, from: Data(#"{"pane_id":"p","alias":"auth","state":"done","code_state":"3 files not committed"}"#.utf8))
+        XCTAssertEqual(agent.codeState, "3 files not committed")
+        XCTAssertEqual(agent.headerLine(place: "Work Mac · webapp"), "3 files not committed · Work Mac · webapp")
+        XCTAssertEqual(agent.headerLine(place: nil), "3 files not committed")
+        let unsure = try decoder.decode(Agent.self, from: Data(#"{"pane_id":"p","alias":"auth","state":"done"}"#.utf8))
+        XCTAssertNil(unsure.codeState, "a daemon that is not sure sends nothing")
+        XCTAssertEqual(unsure.headerLine(place: "webapp"), "webapp")
+        XCTAssertNil(unsure.headerLine(place: nil), "no empty line under the name")
+    }
+
+    func testTheDemoSaysWhereTheCodeStandsOnlyOnceAnAgentStopped() {
+        var world = DemoWorld(now: Date(timeIntervalSince1970: 0))
+        world.seedAttention()
+        for agent in world.state.agents {
+            let stopped = agent.state == .done || agent.state == .idle
+            XCTAssertEqual(agent.codeState, stopped ? "5 files not committed" : nil, agent.alias)
+        }
+    }
+
     func testTheFirstMessageHintShowsOnlyBeforeTheAgentHasSaidAnything() {
         var agent = Agent(paneID: "p", alias: "docs", state: .idle)
         XCTAssertTrue(agent.awaitsFirstMessage)

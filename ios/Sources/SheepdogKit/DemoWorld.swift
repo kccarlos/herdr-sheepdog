@@ -180,6 +180,8 @@ public struct DemoWorld: Sendable {
         copy.attention = AgentAttention.classify(
             state: agent.state, turn: mark.turn, seen: mark.seen, word: agent.state.rawValue, pinned: mark.pinned,
             muted: agent.workspaceLabel.map(mutedWorkspaces.contains) ?? false)
+        // As its Changes page has it (`DemoDaemon.demoChanges`).
+        copy.codeState = agent.state == .done || agent.state == .idle ? "\(DemoDaemon.demoChanges.files.count) files not committed" : nil
         return copy
     }
 

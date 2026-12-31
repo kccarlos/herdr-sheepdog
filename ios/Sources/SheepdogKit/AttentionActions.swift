@@ -93,6 +93,12 @@ extension DaemonClient {
         try await postAttention(DaemonClient.agentPath(paneID: paneID, suffix: "pin"), ["pinned": pinned])
     }
 
+    /// `POST /api/agents/{pane}/code-state`: somebody opened the agent, so the
+    /// daemon looks at its folder again. `agent.code_state` follows a new line.
+    public func lookAtCode(paneID: String) async throws {
+        _ = try await postAttention(DaemonClient.agentPath(paneID: paneID, suffix: "code-state"), [:])
+    }
+
     /// `POST /api/spaces/{id}/mute`. `until` (the instant it ends) goes with
     /// `muted: true` only; nil there means until the user unmutes.
     public func setSpaceMute(spaceID: String, muted: Bool, until: Date? = nil) async throws {
@@ -251,11 +257,11 @@ public struct SeenTracker: Equatable, Sendable {
 
 /// How the live events concern attention.
 public enum AttentionEvents {
-    /// `agent.attention`, `space.muted`, `factory.changed` and `web.plan` mean the state
+    /// `agent.attention`, `agent.code_state`, `space.muted`, `factory.changed` and `web.plan` mean the state
     /// moved: clients re-read `/api/state` (debounced, as for
     /// `herdr.transition`).
     public static func refreshesState(_ type: String) -> Bool {
-        type == "agent.attention" || type == "space.muted" || type == "factory.changed" || type == "web.plan"
+        type == "agent.attention" || type == "agent.code_state" || type == "space.muted" || type == "factory.changed" || type == "web.plan"
     }
 
     /// A question or finish in a muted space does not buzz the phone

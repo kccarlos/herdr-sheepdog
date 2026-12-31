@@ -274,6 +274,7 @@ public final class DemoDaemon: @unchecked Sendable {
                 DispatchQueue.global().async { [weak self] in self?.publish() }
                 return json(["ok": true])
             }
+            if path.hasPrefix("/api/agents/"), path.hasSuffix("/code-state"), method == "POST" { return json(["ok": true]) }
             if path.hasPrefix("/api/agents/"), method == "POST",
                let last = path.split(separator: "/").last, ["rename", "interrupt", "close"].contains(String(last)) {
                 return json(["ok": true, "spoken": "This is the demo: its agents are scripted, so nothing changed."])

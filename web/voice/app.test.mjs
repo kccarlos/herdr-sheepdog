@@ -50,6 +50,7 @@ async function boot(t, origin, { saved = true, questions = 1, turn = [200, { rep
     if (url === '/api/turn') return keys.push(init.headers['Idempotency-Key']), sent.push(JSON.parse(init.body).text), reply(...await (net.turn || turn));
     if (net.space && /^\/api\/(agents$|spaces)/.test(url)) return init.method && (net.sent ||= []).push([init.method, url.slice(5), init.body && JSON.parse(init.body), init.headers['Idempotency-Key'], init.signal.ms]), net.space(url.slice(5), init.method, reply);
     if (net.at && url in net.at) return (net.asked ||= []).push(url), net.at[url] ? reply(200, net.at[url]) : reply(404, { reason: 'not_found' });
+    if (url.endsWith('/code-state')) return (net.looks ||= []).push(decodeURIComponent(url.slice(12))), reply(202, { ok: true });
     if (url.startsWith('/api/agents/') && init.method === 'POST') { (net.acts ||= []).push([decodeURIComponent(url.slice(12)), JSON.parse(init.body), init.headers['Idempotency-Key']]); return net.act ? net.act() : reply(200, { ok: true, spoken: 'Done.' }); }
     if (url.startsWith('/api/agents/') && net.slow) { const late = url.includes('/screen') ? net.screen : { files: net.files }; (net.reads ||= []).push(decodeURIComponent(url.slice(12))); return new Promise((resolve) => { net.slow.push(() => resolve(reply(200, late))); }); }
     if (url.startsWith('/api/agents/')) return (net.reads ||= []).push(decodeURIComponent(url.slice(12))), url.includes('/screen') ? reply(net.screen ? 200 : 502, net.screen) : reply(200, { files: net.files || [] });
@@ -1038,6 +1039,22 @@ async function agentPage(t, agent = {}, more = {}) {
   await page.settled();
   return page;
 }
+
+test("an agent's page says where its code stands, and asks for one look each time it is opened", async (t) => {
+  const page = await agentPage(t, { state: 'done', attention: { group: 'done' }, code_state: '3 files not committed' });
+  const line = () => [page.els['agent-code'].hidden, page.els['agent-code'].textContent];
+  assert.deepEqual(line(), [false, '3 files not committed']);
+  delete page.net.agents[0].code_state;
+  page.look(); // the page paints again
+  await page.settled();
+  assert.deepEqual(line(), [true, '']);
+  assert.deepEqual(page.net.looks, ['m:pay/code-state']);
+  page.open('m:docs');
+  await page.settled();
+  page.open();
+  await page.settled();
+  assert.deepEqual(page.net.looks, ['m:pay', 'm:docs', 'm:pay'].map((pane) => pane + '/code-state'));
+});
 
 test("an agent's page shows its own question and no other, and the number keys answer that one", async (t) => {
   const page = await agentPage(t, {}, { questions: 2 });

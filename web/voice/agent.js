@@ -120,6 +120,7 @@ export function createAgent({ state, read, act, note, showError, files, chat, go
   const queues = {}; // by agent: keys and words go out one after the other
   const told = {}; // by agent: the last words, until it has them
   let seen = '', asks = []; // the turn last marked as seen; what the dialog asks
+  let looked = false; // the daemon was asked where its code stands, once each time it is opened
 
   const agent = () => state.appState?.agents?.find((a) => a.pane_id === id);
   const path = (what) => '/api/agents/' + encodeURIComponent(id) + '/' + what;
@@ -192,7 +193,7 @@ export function createAgent({ state, read, act, note, showError, files, chat, go
     chat.open(pane);
     changes = whole = screen = null;
     changesOf = wholeOf = trouble = seen = '';
-    [readAt, goodAt, end, tab, picked] = [0, 0, true, '', false];
+    [readAt, goodAt, end, tab, picked, looked] = [0, 0, true, '', false, false];
   }
 
   async function readChanges(a) {
@@ -262,6 +263,8 @@ export function createAgent({ state, read, act, note, showError, files, chat, go
     // Files and Changes say whose computer they read, once a second one is known.
     const computer = part && state.appState.agents.some((x) => x.computer) ? a.computer || state.host : '';
     $('agent-where').textContent = a ? [computer, whereOf(a)].filter(Boolean).join(' · ') + (a.state_since ? ', ' + ago(a.state_since) : '') : '';
+    $('agent-code').textContent = a?.code_state || '';
+    $('agent-code').hidden = !a?.code_state;
     $('agent-menu').hidden = $('agent-tabs').hidden = !a;
     const on = part ? (part === 'changes' ? part : 'files') : tab;
     for (const t of ['latest', 'chat', 'term', 'changes', 'files']) $('tab-' + t).setAttribute('aria-pressed', String(on === t));
@@ -301,6 +304,7 @@ export function createAgent({ state, read, act, note, showError, files, chat, go
     }
     if (a && shows()) {
       markSeen(a);
+      if (!looked && !a.view_only) { looked = true; act(path('code-state'), {}); } // the answer comes with the next state
       if (on === 'latest') { readChanges(a); readWhole(a); }
     }
   }

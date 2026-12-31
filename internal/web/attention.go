@@ -45,6 +45,9 @@ type AgentView struct {
 	Terminal string `json:"terminal,omitempty"`
 	// Sessions is how many sessions this agent's terminal carries.
 	Sessions int `json:"sessions,omitempty"`
+	// CodeState is one line on where the code of a stopped agent stands
+	// (code_state.go), absent when nothing is certain.
+	CodeState string `json:"code_state,omitempty"`
 }
 
 // attentionHost is the supervisor's attention half, when it has one.
@@ -70,7 +73,7 @@ func (s *Server) agentViews(ctx context.Context, agents []state.Agent) ([]AgentV
 		carried[c.Terminal]++
 	}
 	for _, a := range agents {
-		views = append(views, AgentView{Agent: a, Sessions: carried[a.PaneID]})
+		views = append(views, AgentView{Agent: a, Sessions: carried[a.PaneID], CodeState: s.code.line(a, agents)})
 	}
 	terminals := len(agents)
 	for _, c := range sessions {

@@ -489,6 +489,7 @@ struct AgentCard: View {
             HStack(alignment: .top, spacing: 10) {
                 Button {
                     guard !waiting else { return }
+                    if !expanded { model.lookAtCode(agent, computer: computer) }
                     withAnimation(Theme.ease(reduceMotion: reduceMotion)) { expanded.toggle() }
                 } label: {
                     summary
@@ -627,6 +628,7 @@ struct AgentCard: View {
         if let kind = agent.kind?.trimmedOrNil { parts.append(kind) }
         parts.append(waiting ? "waiting on you" : Theme.word(for: agent.shownState))
         if let line = agent.cardLine { parts.append(line) }
+        if let code = agent.codeState?.trimmedOrNil { parts.append(code) }
         return parts.joined(separator: ", ")
     }
 
@@ -670,6 +672,15 @@ struct AgentCard: View {
                     }
                 }
                 .padding(.leading, 15)
+            }
+            // Said by the card's VoiceOver label.
+            if let code = agent.codeState?.trimmedOrNil {
+                Text(code)
+                    .font(.footnote)
+                    .foregroundStyle(Theme.muted)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.leading, 15)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

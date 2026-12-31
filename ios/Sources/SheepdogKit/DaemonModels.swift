@@ -217,6 +217,8 @@ public struct Agent: Codable, Equatable, Identifiable, Sendable {
     public var terminal: String?
     /// How many sessions this agent's terminal carries. Each is an agent of its own beside it.
     public var sessions: Int?
+    /// Where the code of a stopped agent stands ("3 files not committed"), in the daemon's words. Nil when it is not sure.
+    public var codeState: String?
 
     public var isViewOnly: Bool { viewOnly == true }
     /// Its sessions stand for it in the lists, unless it needs the user itself.
@@ -235,6 +237,7 @@ public struct Agent: Codable, Equatable, Identifiable, Sendable {
     enum CodingKeys: String, CodingKey {
         case alias, kind, name, state, journal, synthetic, spoken, cwd, title, attention, labels, terminal, sessions
         case viewOnly = "view_only"
+        case codeState = "code_state"
         case paneID = "pane_id"
         case workspaceLabel = "workspace_label"
         case stateSince = "state_since"
@@ -267,7 +270,8 @@ public struct Agent: Codable, Equatable, Identifiable, Sendable {
         firstSeen: Date? = nil,
         viewOnly: Bool? = nil,
         terminal: String? = nil,
-        sessions: Int? = nil
+        sessions: Int? = nil,
+        codeState: String? = nil
     ) {
         self.paneID = paneID
         self.alias = alias
@@ -291,6 +295,7 @@ public struct Agent: Codable, Equatable, Identifiable, Sendable {
         self.viewOnly = viewOnly
         self.terminal = terminal
         self.sessions = sessions
+        self.codeState = codeState
     }
 
     /// The one-line subtitle on a chip: the pending question wins, then an
@@ -311,6 +316,12 @@ public struct Agent: Codable, Equatable, Identifiable, Sendable {
             if let t = text?.trimmed, !t.isEmpty { return t }
         }
         return nil
+    }
+
+    /// The line under an open agent's name: where its code stands, then `place`. The code comes first, since the end is what a narrow header cuts.
+    public func headerLine(place: String?) -> String? {
+        let parts = [codeState, place].compactMap { $0?.trimmed }.filter { !$0.isEmpty }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
     /// "Run the benchmark against staging? — Yes": the last question and

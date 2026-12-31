@@ -68,6 +68,16 @@ extension SessionViewModel {
         }
     }
 
+    /// Somebody opened this agent: its computer looks at its code again. Quiet:
+    /// without an answer the card keeps the line it has.
+    func lookAtCode(_ agent: Agent, computer: String? = nil) {
+        guard !agent.isViewOnly else { return }
+        let pane = agent.paneID, on = other(computer)
+        Task {
+            _ = try? await action({ ActionRunner.Key.agent($0, pane, "code") }, .quiet, computer: on) { try await $0.lookAtCode(paneID: pane) }
+        }
+    }
+
     /// Mute or unmute a space. The time is worked out here, on this phone's
     /// clock and in its time zone, and sent as an instant.
     func setSpaceMute(_ space: SpacesView.Space, _ choice: MuteChoice?) async throws {
