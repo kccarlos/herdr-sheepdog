@@ -86,6 +86,7 @@ binary version.
   | `cards` | the client's `visibility` reports and the daemon's `card` messages (*Cards*) | when the daemon has a supervisor (always, in practice) |
   | `screen-ansi` | coloured window frames: every `screen` frame, and `?ansi=1` on the screen route (*Agent window over /ws*) | with `screen` |
   | `chat` | an agent's conversation as a chat (*Agent window: the chat*) | with `screen` |
+  | `search` | words looked for in the agents' chats (*Search in the chats*) | with `screen` |
   | `agent-actions` | the user's own New agent, Rename, Stop and Close routes (*Agent actions*) | with `screen` |
   | `agent-model` | `"model"` on `POST /api/agents`, `"models"` on a kind of `GET /api/spaces` (*Agent actions*) | with `agent-actions` |
   | `attention` | each agent of `/api/state` has an `attention`, plus `attention_counts`; `POST /api/agents/{pane_id}/seen` and `/pin`; the `agent.attention` event (*Attention*) | when the daemon keeps seen and pinned marks (always, in practice) |
@@ -1444,6 +1445,38 @@ too_large`, `415 not_image`.
 What looks like a secret is masked in all text; a picture is as it is. Who may read `/screen` may read this, on a paired
 device; a phone shell's pane also needs `web.shell` (`403`). `Cache-Control:
 no-store`, and nothing of it is logged, kept or given to a model.
+
+## Search in the chats
+
+Feature `search`: which agents' chats have some words. Without the feature a
+client offers only what it can do itself, the search by name.
+
+**`POST /api/agents/search`** with `{"q": "refund bug"}`, 2 to 200 characters
+(else `400`). It is a POST only to keep the words out of the address and so out
+of a proxy's log; it changes nothing.
+
+```
+{
+  "hits": [{"pane_id": "w1:p2", "text": "…at login, then the refund bug came back"}],
+  "partial": true
+}
+```
+
+- A chat has the words when they stand together in one message of the user or the
+  agent (`user` and `assistant` items), whatever the case; any white space counts
+  as one space. `text` is a line of the newest such message: 20 characters before
+  the words, 100 after, with `…` where it was cut.
+- It searches the agents and sessions of `/api/state` that a client may read the
+  chat of now, by the rules and with the masking of `/chat`: one that `/chat`
+  refuses is never a hit, and a masked secret is not found. A client leaves out
+  hits of agents that its list does not show.
+- Bounds: the last 8 MiB of each record, one after the other, 4 seconds in all.
+  `partial` says that a record without a hit was longer than that, or that the
+  time ran out.
+- A device has one search at a time. A newer one ends the older, which answers
+  `409`, reason `superseded`. A client that hangs up ends its own.
+- `Cache-Control: no-store`. Neither the words nor what is found is logged, kept
+  or given to a model.
 
 ## Sessions in one terminal
 

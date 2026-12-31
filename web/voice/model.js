@@ -43,6 +43,17 @@ export function nowGroups(app, questions = []) {
   return groups;
 }
 
+/** Words as the search compares them, like the daemon's workerlog.SearchWords. */
+export const searchWords = (s) => String(s ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
+
+/** The agents of the list, as [agent, group], whose name, title, space or
+ * folder has the words. One whose question is on a card is among them. */
+export function findAgents(app, words) {
+  const listed = Object.entries(nowGroups(app)).flatMap(([group, list]) => list.map((a) => [a, group]));
+  const folder = (a) => String(a.cwd || '').split('/').filter(Boolean).at(-1);
+  return listed.filter(([a]) => [a.spoken, a.alias, a.title, a.workspace_label, folder(a)].some((s) => searchWords(s).includes(words)));
+}
+
 /** The panes the arrows step through: who asks, in the state's order, then the
  * list's groups. Opening an agent changes nothing here: the question rows put
  * the open agent's first, and a finished agent moves once it is read. */

@@ -166,7 +166,7 @@ public final class DemoDaemon: @unchecked Sendable {
             return json([
                 "name": "sheepdog", "version": "demo", "voice_name": "Sheepdog", "auth": "none", "ws": "/ws",
                 "audio": ["in_hz": 16000, "out_hz": 24000, "format": "pcm16le mono"],
-                "features": [AgentChat.feature],
+                "features": [AgentChat.feature, AgentSearch.feature],
             ])
         case ("GET", "/api/state"):
             var state = world.state(mutes: spaces.mutes)
@@ -211,6 +211,11 @@ public final class DemoDaemon: @unchecked Sendable {
             return json(["via": "typed", "tool": "demo", "spoken": reply])
         case ("GET", "/api/spaces"):
             return json(spaces.view(agents: world.agents))
+        case ("POST", "/api/agents/search"):
+            let search = AgentSearch(object["q"] as? String ?? "")
+            return json(["hits": world.agents.compactMap { agent in
+                DemoChat.line(of: agent, said: said[agent.paneID] ?? [], start: world.start, with: search).map { ["pane_id": agent.paneID, "text": $0] }
+            }])
         case ("POST", "/api/agents"):
             // The failure states, on demand: a worktree in the folder that
             // is not a repository, the branch "main", or a first prompt

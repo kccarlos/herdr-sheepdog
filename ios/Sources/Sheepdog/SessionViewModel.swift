@@ -1601,6 +1601,48 @@ final class SessionViewModel: ObservableObject {
         return (other.hello?.features ?? other.features ?? []).contains(AgentChat.feature)
     }
 
+    /// The computers in reach whose daemon can search its chats, the current one first.
+    private func chatSearchers() async -> [ComputerModel] {
+        var able: [ComputerModel] = []
+        if let current = fleet.current,
+           demo != nil || DaemonFeatureSupport.has(AgentSearch.feature, handshake: linkModel.handshake,
+                                                   helloFeatures: linkModel.hello?.features,
+                                                   remembered: current.features) {
+            able.append(current)
+        }
+        for snapshot in otherSnapshots {
+            guard let other = session(snapshot.id), other.link.isUsable else { continue }
+            await learnHello(other)
+            if (other.hello?.features ?? other.features ?? []).contains(AgentSearch.feature) { able.append(other) }
+        }
+        return able
+    }
+
+    func chatSearchOffered() async -> Bool { await !chatSearchers().isEmpty }
+
+    /// The words in the chats of every computer that can look for them, all asked at once.
+    func searchChats(_ words: String) async -> ChatSearch {
+        let current = currentComputerID
+        let asked = await chatSearchers().map { computer in
+            Task { @MainActor () -> ChatSearch in
+                guard var found = try? await computer.request(as: DaemonClient.self, { try await $0.searchChats(words) }) else {
+                    return ChatSearch(failed: true)
+                }
+                if computer.id != current {
+                    for i in found.hits.indices { found.hits[i].computer = computer.id }
+                }
+                return found
+            }
+        }
+        return await withTaskCancellationHandler {
+            var all: [ChatSearch] = []
+            for task in asked { all.append(await task.value) }
+            return ChatSearch(joining: all)
+        } onCancel: {
+            asked.forEach { $0.cancel() }
+        }
+    }
+
     /// What an agent's chat reads, on the agent's computer (`computer`, nil for the current one).
     func agentChatSource(paneID: String, computer id: String?) -> AgentChatController.Source {
         let computer = id.map { fleet.model($0) } ?? fleet.current

@@ -309,7 +309,10 @@ them: its event log records only that a window or shell opened and closed
 (which pane, which folder, how long, how many bytes), never what was typed or
 shown. The **Chat** of an agent and its last message are read from the agent's own
 session record when you look, masked for secrets, and sent only to your paired
-device; so are the pictures it holds or names by their path, unmasked. Nothing of it is kept or logged. The read-only **Changes** and **Files** views let a paired phone browse
+device; so are the pictures it holds or names by their path, unmasked. Nothing of it is kept or logged. What you type in **Search agents** is looked for on
+your device and in the same records on your paired computers, never by an AI
+service; a line of each chat that has the words comes back, masked, and neither
+is kept or logged. The read-only **Changes** and **Files** views let a paired phone browse
 an agent's or space's working directory and git diffs; secret filenames
 (`.env`, `.ssh`, `.aws`, `.gnupg`, `.netrc`, private keys and certificates) are
 hidden in code (`403 hidden for safety`), and the event log records only the

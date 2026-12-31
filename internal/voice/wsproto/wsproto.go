@@ -85,6 +85,9 @@ const (
 	FeatureScreenANSI = "screen-ansi"
 	// FeatureChat: an agent's conversation, GET /api/agents/{pane_id}/chat.
 	FeatureChat = "chat"
+	// FeatureSearch: words looked for in the agents' chats, POST
+	// /api/agents/search.
+	FeatureSearch = "search"
 	// FeatureAgentActions: the user's own agent and space actions — GET
 	// /api/spaces and the /api/spaces/{id}/… routes, POST /api/agents (new agent) and POST
 	// /api/agents/{pane_id}/rename|interrupt|close.

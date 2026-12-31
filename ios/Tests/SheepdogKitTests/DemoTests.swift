@@ -163,6 +163,15 @@ final class DemoDaemonTests: XCTestCase {
         XCTAssertEqual(state.update?.notice?.command, "brew upgrade sheepdog")
     }
 
+    /// The demo has the search in the chats, as it has the chats: a hit is what the chat says.
+    func testTheChatsCanBeSearched() async throws {
+        let hits = try await client.searchChats("SESSION cookie").hits
+        XCTAssertEqual(hits.map(\.paneID), [DemoWorld.authPane])
+        XCTAssertTrue(try XCTUnwrap(hits.first).text.contains("session cookie is set"))
+        let none = try await client.searchChats("zebra")
+        XCTAssertEqual(none, ChatSearch())
+    }
+
     /// The demo's cards offer "Read the whole message" too: without the route it opens on an error.
     func testAFinishedAgentsWholeMessageOpens() async throws {
         daemon.seedAttention()
@@ -176,7 +185,7 @@ final class DemoDaemonTests: XCTestCase {
     /// The demo's windows offer the chat: without its routes it opens on an error, with no picture.
     func testAnAgentsChatHasStepsAPictureAndTheWordsSent() async throws {
         let features = try await client.hello().features
-        XCTAssertEqual(features, [AgentChat.feature])
+        XCTAssertEqual(features, [AgentChat.feature, AgentSearch.feature])
         var log = AgentChatLog()
         let opening = try await client.agentChat(paneID: DemoWorld.authPane)
         log.apply(opening, to: .newest)

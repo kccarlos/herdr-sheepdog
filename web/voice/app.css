@@ -64,8 +64,8 @@ svg.i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-widt
 .files li { border-bottom: 1px solid var(--line); }
 .files li > * { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 46px; padding: 10px 0; }
 .files svg.i { width: 20px; height: 20px; color: var(--muted); }
-#files-search { width: 100%; min-height: 46px; margin-top: 10px; padding: 0 16px; border: 1px solid var(--edge); border-radius: 23px; background: var(--card); -webkit-appearance: none; appearance: none; }
-#files-search:focus { border-color: var(--fg); box-shadow: 0 0 0 1px var(--fg); }
+#files-search, #find { width: 100%; min-height: 46px; margin-top: 10px; padding: 0 16px; border: 1px solid var(--edge); border-radius: 23px; background: var(--card); -webkit-appearance: none; appearance: none; }
+#files-search:focus, #find:focus { border-color: var(--fg); box-shadow: 0 0 0 1px var(--fg); }
 .name { margin: 14px 0 6px; color: inherit; outline: 0; box-shadow: none; }
 .crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 0 4px; margin: 6px 0 -12px -8px; color: var(--muted); }
 .crumbs button { min-width: 44px; min-height: 44px; padding: 0 8px; font-size: .9375rem; font-weight: 500; color: var(--blocked-text); }

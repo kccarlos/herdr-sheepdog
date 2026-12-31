@@ -75,6 +75,7 @@ struct FlockView: View {
     /// Closed computer sections, owned by `AgentsModel`.
     var collapsedComputers: Set<String> = []
     var expandComputer: (String) -> Void = { _ in }
+    @Environment(SceneUI.self) private var ui: SceneUI?
 
     private var inputs: FlockInputs {
         FlockInputs(
@@ -95,15 +96,22 @@ struct FlockView: View {
     }
 
     var body: some View {
-        ScrollViewReader { proxy in
-            FlockScrollContent(
-                proxy: proxy,
-                expanded: $expanded,
-                focusedAgent: $focusedAgent
-            )
+        VStack(spacing: 0) {
+            if let search = ui?.search, !flock.isEmpty || computers.count > 1 || !search.search.isEmpty {
+                AgentSearchField(search: search)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 10)
+            }
+            ScrollViewReader { proxy in
+                FlockScrollContent(
+                    proxy: proxy,
+                    expanded: $expanded,
+                    focusedAgent: $focusedAgent
+                )
+            }
+            .accessibilityIdentifier("flock.list")
         }
         .environment(\.flockInputs, inputs)
-        .accessibilityIdentifier("flock.list")
         #if DEBUG
         .onAppear { model?.demoScreenAppeared("agents") }
         #endif
@@ -117,7 +125,9 @@ private struct FlockScrollContent: View {
     @State private var showNotRunning = false
     @State private var openDone: Set<String> = []
     @Environment(\.flockInputs) private var inputs
+    @Environment(SceneUI.self) private var ui: SceneUI?
 
+    private var search: AgentSearch { ui?.search.search ?? AgentSearch("") }
     private var flock: Flock { inputs.factory.agents }
     private var computers: [ComputerSnapshot] { inputs.computers }
     private var voiceQuestionID: String? { inputs.voiceQuestionID }
@@ -134,7 +144,9 @@ private struct FlockScrollContent: View {
     var body: some View {
         ScrollView {
             LazyVStack(spacing: 8) {
-                if sectioned {
+                if !search.isEmpty {
+                    found
+                } else if sectioned {
                     // The store's order: Talk to never moves a section.
                     ForEach(computers) { computer in
                         if computer.isCurrent {
@@ -152,9 +164,32 @@ private struct FlockScrollContent: View {
             .padding(.top, 10)
             .padding(.bottom, 12)
         }
+        .scrollDismissesKeyboard(.interactively)
         .onAppear { scrollToFocus(proxy) }
         .onChange(of: focusedAgent) { _, _ in scrollToFocus(proxy) }
         .onChange(of: renderedFocusToken) { _, _ in scrollToFocus(proxy) }
+    }
+
+    /// While the user looks for something: the agents it finds, then the chats. Computer sections open for
+    /// it, and those with nothing are left out.
+    @ViewBuilder
+    private var found: some View {
+        let current = inputs.factory.matching(search)
+        let currentID = computers.first(where: \.isCurrent)?.id ?? inputs.currentID
+        let others: [ComputerSnapshot] = sectioned ? computers.filter { !$0.isCurrent && $0.reachability.isOnline && !$0.factoryList.matching(search).isEmpty } : []
+        if !current.isEmpty {
+            if sectioned { ComputerHeaderRow(id: currentID) }
+            rows(current, id: currentID)
+            ForEach(current.agents.notRunning) { card($0, primary: false) }
+        }
+        ForEach(others) { computer in
+            ComputerHeaderRow(id: computer.id)
+            rows(computer.factoryList.matching(search), id: computer.id, computer: computer)
+        }
+        if current.isEmpty, others.isEmpty { NoAgentFound() }
+        if let model = ui?.search {
+            ChatHitsSection(search: model) { $0.agent(current: inputs.factory, others: computers) }
+        }
     }
 
     /// The current computer: its header, then its running agents and the
@@ -322,6 +357,7 @@ private struct FlockScrollContent: View {
                 return comp.agents
             }
         ) else { return }
+        ui?.search.clear()  // it may hide the agent
         let scrollID: String
         if isOther, let cid = target.computerID {
             let key = "\(cid)|\(target.paneID)"

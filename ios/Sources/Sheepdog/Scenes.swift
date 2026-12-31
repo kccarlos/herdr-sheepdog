@@ -95,6 +95,8 @@ final class SceneUI {
     var confirmNewConversation = false
     /// The capsule turned into the composer.
     var typing = false
+    /// The search over the list of agents. It stays while the user looks at what it found.
+    let search = AgentSearchModel()
 
     // iPad (IPadRootView)
     var detail: IPadDetail = .conversation {

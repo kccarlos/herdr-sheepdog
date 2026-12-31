@@ -19,6 +19,7 @@ import { createFactory } from './factory.js';
 import { createSettings } from './settings.js';
 import { createChat } from './chat.js';
 import { createFiles } from './files.js';
+import { createSearch } from './search.js';
 import { createSpaces } from './spaces.js';
 import { createNotify } from './notify.js';
 import { createMisread } from './misread.js';
@@ -1440,8 +1441,9 @@ function startApp() {
   const spaces = createSpaces({ state, read, act, go: (to) => ui.go(to, { focus: true }), note, fail: showError, tell, refresh: () => refreshAppState(), changed });
   const files = createFiles({ state, authedFetch, tell, changed });
   const chat = createChat({ state, authedFetch, tell, changed });
+  const search = createSearch({ state, authedFetch, changed });
   const misread = createMisread({ $, read });
-  ui = createUI({ state, approvals, openCard, misread: (pane) => { letGo(); misread.open(pane); }, say, loadOlder, retry: retryTyped, plans: () => plans, read, act, note, showError, factory, settings, files, chat, spaces });
+  ui = createUI({ state, approvals, openCard, misread: (pane) => { letGo(); misread.open(pane); }, say, loadOlder, retry: retryTyped, plans: () => plans, read, act, note, showError, factory, settings, files, chat, spaces, search });
   plans = createPlans({
     $, fetch: authedFetch, local: onThisComputer(location.href), state, changed, tell: ui.tell, tooSoon: ui.tooSoon, showError, closed: () => buildReloader.check(),
     signIn: renewed, pair: (code) => createAskFlow(authDeps()).pairWithCode(code),
@@ -1657,7 +1659,7 @@ async function init() {
       canTalk: state.userDisconnected && !($('app-main')?.dataset.v === 'agent' && !$('agent-keys').hidden),
       // Only from the list beside the page, or from a heading: elsewhere arrows scroll.
       canStep: Boolean(window.matchMedia?.('(min-width: 720px)').matches)
-        && Boolean(e.target?.closest?.('#rest, #now-title, #chat-title, #agent-title, #factory-title')),
+        && !$('find')?.value && Boolean(e.target?.closest?.('#rest, #now-title, #chat-title, #agent-title, #factory-title')),
       cards: ui ? (ui.tooSoon(e) ? [] : ui.cards()) : approvals.cards(state.appState),
     });
     if (!action) return;

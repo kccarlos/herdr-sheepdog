@@ -24,6 +24,17 @@ enum DemoChat {
         return AgentChatPage(rev: rev, items: all.filter { $0.line >= from })
     }
 
+    /// The daemon's search: a line of the newest message that has the words.
+    static func line(of agent: Agent, said: [String], start: Date, with search: AgentSearch) -> String? {
+        for item in items(of: agent, said: said, start: start).reversed() where item.kind == .user || item.kind == .assistant {
+            let text = AgentSearch.oneSpace(item.text ?? "")
+            guard let found = text.range(of: search.words, options: .caseInsensitive) else { continue }
+            let from = text.index(found.lowerBound, offsetBy: -20, limitedBy: text.startIndex) ?? text.startIndex
+            return (from > text.startIndex ? "…" : "") + String(text[from...].prefix(120))
+        }
+        return nil
+    }
+
     private static func items(of agent: Agent, said: [String], start: Date) -> [AgentChatItem] {
         var items = agent.paneID == DemoWorld.authPane ? login(agent, start: start) : short(agent, start: start)
         for (n, text) in said.enumerated() {
