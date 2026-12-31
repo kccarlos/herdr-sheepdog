@@ -52,7 +52,7 @@ func (s *Server) features() []string {
 	if s.deps.Supervisor != nil {
 		f = append(f, wsproto.FeatureScreen, wsproto.FeatureScreenANSI, wsproto.FeatureChat)
 		if _, ok := s.deps.Supervisor.(AgentActions); ok {
-			f = append(f, wsproto.FeatureAgentActions)
+			f = append(f, wsproto.FeatureAgentActions, wsproto.FeatureAgentModel)
 		}
 		if a, ok := s.deps.Supervisor.(Attention); ok {
 			if a.HasAttention() {

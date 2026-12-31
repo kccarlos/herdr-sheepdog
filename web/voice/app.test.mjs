@@ -1432,6 +1432,40 @@ test('a new agent: the folder, the branch and the words go along, and its page o
   assert.deepEqual([location.hash, page.els['space-ask'].open, page.els['space-words'].value], ['#agent/m%3Anew', false, '']);
 });
 
+test('a new agent starts with the model picked or typed, and the last one of its kind is offered again', async (t) => {
+  const page = await inSpaces(t, { kinds: [{ kind: 'claude', name: 'Claude Code', models: ['opus', 'haiku'] }, { kind: 'grok', name: 'Grok Build' }] });
+  const { els } = page;
+  const open = async (kind) => {
+    await page.press({ space: 'agent' });
+    page.pick('s:w1');
+    els['space-kind'].value = kind;
+    els['space-kind'].on.change({});
+  };
+  const model = (value, name) => { els['space-model'].value = value; els['space-model'].on.change({}); if (name) els['space-model-name'].value = name; };
+  const start = async () => { await page.submit(); return page.net.sent.at(-1)[2].model; };
+  await open('claude');
+  assert.equal(els['space-model-row'].hidden, true); // a computer that does not say agent-model
+  els['space-ask'].close();
+  page.state.features = ['agent-model'];
+  await open('claude');
+  assert.deepEqual([els['space-model-row'].hidden, els['space-model'].value, els['space-model-name'].hidden], [false, '', true]);
+  assert.match(els['space-model'].innerHTML, />Default<.*>opus<.*>haiku<.*>Another name</);
+  model('haiku');
+  assert.equal(await start(), 'haiku');
+  await open('claude');
+  assert.equal(els['space-model'].value, 'haiku');
+  els['space-ask'].close();
+  await open('grok');
+  assert.doesNotMatch(els['space-model'].innerHTML, />opus</);
+  model('/', ' my-model ');
+  assert.equal(els['space-model-name'].hidden, false);
+  assert.equal(await start(), 'my-model');
+  await open('grok');
+  assert.deepEqual([els['space-model'].value, els['space-model-name'].value], ['/', 'my-model']);
+  model('');
+  assert.equal(await start(), undefined);
+});
+
 test('an agent that did not start keeps the words and says why; after no answer the same request is not done twice', async (t) => {
   const page = await inSpaces(t);
   await page.press({ space: 'agent' });

@@ -51,6 +51,8 @@ public struct SpacesView: Codable, Equatable, Sendable {
     public struct Kind: Codable, Equatable, Sendable {
         public var kind: String
         public var name: String
+        /// The short model choices; nil when the daemon lists none.
+        public var models: [String]?
     }
 
     /// A saved wrap-up command of a space.
@@ -257,6 +259,21 @@ public enum AgentAction {
     /// The `bot-ready` feature.
     public static let feature = "agent-actions"
 
+    /// The feature of a daemon that takes a model for a new agent.
+    public static let modelFeature = "agent-model"
+
+    /// Where the last model started with a kind is remembered on this device.
+    public static func lastModelKey(_ kind: String) -> String { "newAgent.model.\(kind)" }
+
+    /// A model name the daemon accepts, or "" for the CLI's default (it
+    /// checks again).
+    public static func validModel(_ s: String) -> Bool {
+        let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._:/-")
+        guard let first = s.unicodeScalars.first else { return true }
+        return first.isASCII && CharacterSet.alphanumerics.contains(first) && s.count <= 64
+            && s.unicodeScalars.allSatisfy(allowed.contains)
+    }
+
     /// A branch name the daemon accepts for a fresh worktree (it checks
     /// again).
     public static func validBranch(_ s: String) -> Bool {
@@ -272,6 +289,28 @@ public enum AgentAction {
         let words = text.lowercased().split { !$0.isLetter && !$0.isNumber }.filter { $0.allSatisfy(\.isASCII) }.prefix(4)
         let b = words.joined(separator: "-")
         return validBranch(b) ? b : ""
+    }
+}
+
+/// The New agent sheet's Model row: the CLI's default (""), a listed name,
+/// or a name the person types.
+public struct AgentModelChoice: Equatable, Sendable {
+    /// The picker's tag for typing a name; no model name is only a slash.
+    public static let typing = "/"
+
+    public var selection: String
+    public var typed: String
+
+    /// Starts at the model last started with this kind.
+    public init(last: String = "", listed: [String] = []) {
+        let other = !last.isEmpty && !listed.contains(last)
+        selection = other ? Self.typing : last
+        typed = other ? last : ""
+    }
+
+    /// The name to send; "" for the default.
+    public var model: String {
+        selection == Self.typing ? typed.trimmingCharacters(in: .whitespacesAndNewlines) : selection
     }
 }
 
@@ -291,7 +330,18 @@ extension DaemonClient {
     /// `POST /api/agents`: in the project's open space, or in a new space
     /// in its folder (a fresh worktree always opens a new space). It
     /// answers once the agent is ready.
-    public func newAgent(kind: String, project: NewAgentOptions.Project, worktree: String? = nil, text: String? = nil) async throws -> AgentActionReply {
+    public func newAgent(kind: String, project: NewAgentOptions.Project, worktree: String? = nil, text: String? = nil,
+                         model: String? = nil) async throws -> AgentActionReply {
+        let body = Self.newAgentBody(kind: kind, project: project, worktree: worktree, text: text, model: model)
+        let data = try JSONSerialization.data(withJSONObject: body)
+        let request = try request(encodedPath: "/api/agents", method: "POST", body: data)
+        let (reply, response) = try await perform(request)
+        if let failure = Self.startError(data: reply, response: response) { throw failure }
+        return try decodeAction(AgentActionReply.self, data: reply, response: response)
+    }
+
+    static func newAgentBody(kind: String, project: NewAgentOptions.Project, worktree: String?, text: String?,
+                             model: String?) -> [String: Any] {
         var body: [String: Any] = ["kind": kind]
         if let worktree, !worktree.isEmpty {
             body["dir"] = project.path
@@ -302,11 +352,8 @@ extension DaemonClient {
             body["dir"] = project.path
         }
         if let text, !text.isEmpty { body["text"] = text }
-        let data = try JSONSerialization.data(withJSONObject: body)
-        let request = try request(encodedPath: "/api/agents", method: "POST", body: data)
-        let (reply, response) = try await perform(request)
-        if let failure = Self.startError(data: reply, response: response) { throw failure }
-        return try decodeAction(AgentActionReply.self, data: reply, response: response)
+        if let model, !model.isEmpty { body["model"] = model }
+        return body
     }
 
     /// A failed start with a `reason` code; nil for anything else.

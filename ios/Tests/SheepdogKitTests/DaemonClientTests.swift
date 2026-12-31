@@ -187,6 +187,39 @@ final class DaemonModelTests: XCTestCase {
         XCTAssertEqual(options.kindName("agy"), "Antigravity")
     }
 
+    /// Catches: the kind's model choices not decoding, or the picked model not
+    /// sent (and "Default" or an older daemon sending one).
+    func testANewAgentSendsThePickedModel() throws {
+        let json = #"{"spaces":[],"folders":[],"worktrees":true,"kinds":[{"kind":"claude","name":"Claude","models":["opus","haiku"]},{"kind":"grok","name":"Grok Build"}]}"#
+        let view = try DaemonClient.decoder.decode(SpacesView.self, from: Data(json.utf8))
+        XCTAssertEqual(view.kinds.map(\.models), [["opus", "haiku"], nil])
+        let project = NewAgentOptions.Project(name: "app", path: "/code/app")
+        func sent(_ model: String?) -> String? {
+            DaemonClient.newAgentBody(kind: "claude", project: project, worktree: nil, text: nil, model: model)["model"] as? String
+        }
+        XCTAssertEqual(sent("haiku"), "haiku")
+        XCTAssertNil(sent(""), "Default")
+        XCTAssertNil(sent(nil), "a daemon without agent-model")
+    }
+
+    /// Catches: the last model of a kind not restored, a typed one included.
+    func testTheModelRowStartsAtTheLastChoice() {
+        let listed = ["opus", "haiku"]
+        XCTAssertEqual(AgentModelChoice(last: "", listed: listed).selection, "")
+        XCTAssertEqual(AgentModelChoice(last: "haiku", listed: listed).selection, "haiku")
+        var typed = AgentModelChoice(last: "my-model", listed: listed)
+        XCTAssertEqual(typed.selection, AgentModelChoice.typing)
+        XCTAssertEqual(typed.model, "my-model")
+        typed.typed = " other "
+        XCTAssertEqual(typed.model, "other")
+        XCTAssertTrue(AgentAction.validModel(""))
+        XCTAssertTrue(AgentAction.validModel("claude-opus-5-5:1.0"))
+        XCTAssertTrue(AgentAction.validModel("anthropic/claude-opus-5-6"), "as OpenCode and pi name them")
+        XCTAssertFalse(AgentAction.validModel(AgentModelChoice.typing))
+        XCTAssertFalse(AgentAction.validModel("-x"))
+        XCTAssertFalse(AgentAction.validModel("haiku; rm"))
+    }
+
     func testDecodesConversationStartedAtWhenTheDaemonReportsIt() throws {
         let json = #"{"agents":[],"voice":{"mode":"off","status":"closed","muted":false,"stalled":false,"client_connected":false},"conversation_started_at":"2026-09-23T01:40:29.425157Z"}"#
         let state = try DaemonClient.decoder.decode(DaemonState.self, from: Data(json.utf8))

@@ -9,6 +9,8 @@ import { avatar, h2, put } from './screens.js';
 const $ = (id) => document.getElementById(id);
 const SETTLE_MS = 700; // a second tap this soon is not a yes
 const WAIT_MS = 100_000; // the computer gives an agent 60 s to start, and all of it 90 s
+const TYPED = '/'; // the Model option for a name of your own; no model name is only a slash
+const remembered = (kind) => 'newAgent.model.' + kind;
 
 const last = (path) => String(path || '').split('/').filter(Boolean).at(-1) || '';
 const button = (what, text, more = '', cls = 'quiet') => '<button class="pill2 ' + cls + '" data-space="' + what + '"' + more + '>' + esc(text) + '</button>';
@@ -62,7 +64,7 @@ export function spacePage(s, trees, spaces = [], core = false) {
 
 // What the dialog asks: its fields, and where they go. done: what is said after it.
 const ASKS = {
-  agent: { title: () => 'New agent', rows: ['where', 'kind', 'branch', 'words'], yes: 'Start', doing: 'Starting', to: (f) => ['/api/agents', { kind: f.kind, [f.space && !f.branch ? 'space' : 'dir']: f.branch ? f.path || f.dir : f.space || f.dir, ...(f.branch && { worktree: { branch: f.branch } }), ...(f.words && { text: f.words }) }] },
+  agent: { title: () => 'New agent', rows: ['where', 'kind', 'model', 'branch', 'words'], yes: 'Start', doing: 'Starting', to: (f) => ['/api/agents', { kind: f.kind, ...(f.model && { model: f.model }), [f.space && !f.branch ? 'space' : 'dir']: f.branch ? f.path || f.dir : f.space || f.dir, ...(f.branch && { worktree: { branch: f.branch } }), ...(f.words && { text: f.words }) }] },
   space: { title: () => 'New space', text: () => 'It opens the folder, without an agent yet.', rows: ['where'], yes: 'Open', doing: 'Opening', to: (f) => ['/api/spaces', { dir: f.dir }] },
   rename: { title: (s) => 'Rename ' + s.name, rows: ['name'], yes: 'Rename', to: (f, at) => [at + '/rename', { name: f.name }] },
   close: { title: (s) => 'Close ' + s.name + '?', text: closeText, yes: 'Close it', to: (f, at) => [at + '/close', {}], leaves: true },
@@ -77,6 +79,7 @@ export function createSpaces({ state, read, act, go, note, fail, tell, refresh, 
   let id = null; // null: another screen; '': every space
   let got = null, trouble = '', trees = null, readFor = null, no = 0; // only the newest reading counts
   let ask = null, busy = false; // what the open dialog is about; a button of the page is at work
+  let modelFor = ''; // the kind and names the Model row is filled for: what is picked stays while they do
   let sent = '', key = ''; // kept while no answer came: the same request again is not done twice
   const host = () => state.host || 'Your computer';
   const space = (of = id) => got?.spaces.find((s) => s.id === of);
@@ -117,9 +120,24 @@ export function createSpaces({ state, read, act, go, note, fail, tell, refresh, 
   }
 
   const out = (text) => { $('space-out').innerHTML = text && '<p class="bad">' + esc(text) + '</p>'; };
+  const hasModels = () => Boolean(state.features?.includes('agent-model')); // an older computer takes no model
+  const model = () => (!hasModels() ? '' : $('space-model').value === TYPED ? $('space-model-name').value.trim() : $('space-model').value);
+  const option = (value, text) => '<option value="' + esc(value) + '">' + esc(text) + '</option>';
+  /** The choices of the picked kind, at what was last started with it. */
+  function models() {
+    const kind = $('space-kind').value, names = got?.kinds.find((k) => k.kind === kind)?.models || [];
+    if (modelFor === kind + ' ' + names) return;
+    modelFor = kind + ' ' + names;
+    const last = localStorage.getItem(remembered(kind)) || '';
+    $('space-model').innerHTML = option('', 'Default') + names.map((m) => option(m, m)).join('') + option(TYPED, 'Another name');
+    $('space-model').value = !last || names.includes(last) ? last : TYPED;
+    $('space-model-name').value = $('space-model').value === TYPED ? last : '';
+    typedModel();
+  }
+  const typedModel = () => { $('space-model-name').hidden = $('space-model').value !== TYPED; };
   const fields = () => {
     const where = $('space-where').value, typed = where === '/';
-    return { space: where.startsWith('s:') ? where.slice(2) : '', path: where.startsWith('s:') ? space(where.slice(2))?.path : '', dir: typed ? $('space-path').value.trim() : where.startsWith('d:') ? where.slice(2) : '', kind: $('space-kind').value, branch: $('space-branch-row').hidden ? '' : $('space-branch').value.trim(), name: $('space-name').value.trim(), line: $('space-line').value.trim(), words: $('space-words').value.trim() };
+    return { space: where.startsWith('s:') ? where.slice(2) : '', path: where.startsWith('s:') ? space(where.slice(2))?.path : '', dir: typed ? $('space-path').value.trim() : where.startsWith('d:') ? where.slice(2) : '', kind: $('space-kind').value, model: model(), branch: $('space-branch-row').hidden ? '' : $('space-branch').value.trim(), name: $('space-name').value.trim(), line: $('space-line').value.trim(), words: $('space-words').value.trim() };
   };
   /** The fields that go with the folder that is picked: its path, and a branch only of a git one. */
   function picked() {
@@ -129,7 +147,6 @@ export function createSpaces({ state, read, act, go, note, fail, tell, refresh, 
     $('space-branch-row').hidden = ask?.what !== 'agent' || !got?.worktrees || core() || !git || Boolean(space(f.space)?.worktree); // herdr makes worktrees only from the main one
   }
   function fill() {
-    const option = (value, text) => '<option value="' + esc(value) + '">' + esc(text) + '</option>';
     const group = (name, rows) => (rows.length ? '<optgroup label="' + name + '">' + rows.join('') + '</optgroup>' : '');
     const was = [$('space-where').value, $('space-kind').value];
     $('space-where').innerHTML = option('', got ? 'Pick a folder' : 'Reading') + (ask.what === 'agent' ? group('Spaces', (got?.spaces || []).map((s) => option('s:' + s.id, s.name + (s.branch ? ', on ' + s.branch : '')))) : '')
@@ -137,6 +154,7 @@ export function createSpaces({ state, read, act, go, note, fail, tell, refresh, 
     $('space-kind').innerHTML = (got?.kinds || []).map((k) => option(k.kind, k.name)).join('');
     $('space-where').value = ask.space && ask.what === 'agent' ? 's:' + ask.space.id : was[0];
     if (got?.kinds.some((k) => k.kind === was[1])) $('space-kind').value = was[1];
+    models();
     picked();
   }
 
@@ -152,11 +170,12 @@ export function createSpaces({ state, read, act, go, note, fail, tell, refresh, 
     $('space-ask-title').textContent = q.title(s, command);
     $('space-ask-text').textContent = q.text?.(s) || '';
     $('space-yes').textContent = q.yes;
-    for (const r of ['where', 'kind', 'branch', 'name', 'line', 'words']) $('space-' + r + '-row').hidden = !q.rows?.includes(r);
+    for (const r of ['where', 'kind', 'model', 'branch', 'name', 'line', 'words']) $('space-' + r + '-row').hidden = !q.rows?.includes(r) || (r === 'model' && !hasModels());
     $('space-name').value = what === 'rename' ? s.name : '';
     $('space-name').maxLength = what === 'save' ? 40 : 60; // as the computer takes them
     $('space-line').value = '';
     out('');
+    modelFor = '';
     if (q.rows?.includes('where')) fill();
     $('space-ask').showModal();
     $(what === 'agent' && s ? 'space-words' : q.rows ? 'space-' + q.rows[0] : 'space-no').focus(); // Enter alone closes nothing
@@ -193,6 +212,7 @@ export function createSpaces({ state, read, act, go, note, fail, tell, refresh, 
     const now = JSON.stringify([path, body]);
     if (sent !== now) [sent, key] = [now, newIdempotencyKey()];
     a.busy = true;
+    if (a.what === 'agent' && hasModels()) localStorage.setItem(remembered(f.kind), f.model);
     out('');
     $('space-yes').textContent = q.doing || 'Sending';
     const r = await act(path, body, key, method, WAIT_MS);
@@ -226,5 +246,7 @@ export function createSpaces({ state, read, act, go, note, fail, tell, refresh, 
   $('space-ask').addEventListener('submit', submit);
   $('space-ask').addEventListener('close', () => { if (!$('space-ask').open) ask = null; }); // it comes late: the next may be open already
   $('space-where').addEventListener('change', picked);
+  $('space-kind').addEventListener('change', models);
+  $('space-model').addEventListener('change', typedModel);
   return { open, paint, press };
 }

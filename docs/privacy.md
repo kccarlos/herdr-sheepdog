@@ -299,6 +299,10 @@ their questions on the Lock Screen, also while the phone is locked and the app
 is closed: anyone who sees the screen can read them. Turn that switch off to
 keep them away.
 
+**New agent's model.** The model you pick or type on **New agent** goes to your
+daemon, which starts the agent with it and notes it in its event log. The app
+and the web page remember the last one for each kind of agent, on that device only.
+
 The live agent window and the phone shell send your keystrokes to the daemon
 and show the pane's screen. The daemon passes them through without storing
 them: its event log records only that a window or shell opened and closed

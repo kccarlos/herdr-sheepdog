@@ -99,8 +99,18 @@ var (
 const spawnScreenLines = 15
 
 // spawnModel is the model names the command line accepts: letters,
-// digits and . _ : - only, so nothing reaches the agent's argv but a word.
-var spawnModel = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$`)
+// digits and . _ : / - only, so nothing reaches the agent's argv but a word.
+var spawnModel = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/-]{0,63}$`)
+
+// modelChoices are the short model choices New agent offers per kind, beside
+// the CLI's default and typing a name (GET /api/spaces "models"). Claude's are
+// Claude Code's own aliases (code.claude.com/docs/en/model-config). Codex has
+// no aliases: these are the names the factory and the bench start it with. A
+// kind without a list whose names we can rely on has none.
+var modelChoices = map[string][]string{
+	brain.SpawnClaude: {"opus", "sonnet", "haiku", "fable"},
+	brain.SpawnCodex:  {"gpt-6.2-sol", "gpt-6-luna"},
+}
 
 // lookPath finds an executable on the daemon's PATH (the PATH of the
 // shell that installed the service). A var so tests can fake it.
@@ -118,7 +128,8 @@ type spawnDir struct {
 // spawnStart is one new agent for startAgent.
 type spawnStart struct {
 	Kind string
-	// Model is the model flag, by voice only ("" for the CLI's default).
+	// Model is the model flag ("" for the CLI's default); it matched
+	// spawnModel.
 	Model string
 	// Dir is a project's name or full path. The agent's pane is split
 	// from a workspace already there, unless NewSpace.

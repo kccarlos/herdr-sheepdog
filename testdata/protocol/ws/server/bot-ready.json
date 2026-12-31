@@ -17,6 +17,7 @@
     "screen",
     "screen-ansi",
     "agent-actions",
+    "agent-model",
     "cards",
     "term",
     "plans",

@@ -93,6 +93,8 @@ type NewAgentRequest struct {
 	// Name is the optional name the user gave the agent (1 to 60
 	// characters, as for a rename).
 	Name string
+	// Model is the model to start with ("" for the CLI's default).
+	Model string
 }
 
 // NewAgentResult is the started agent's pane and the line to show.
@@ -122,6 +124,9 @@ func (s *Supervisor) UserNewAgent(ctx context.Context, req NewAgentRequest) (New
 	if len(req.Text) > WindowMaxText {
 		return refuse("text too long", fmt.Errorf("%w: the first prompt is at most %d bytes", ErrUserAction, WindowMaxText))
 	}
+	if req.Model != "" && !spawnModel.MatchString(req.Model) {
+		return refuse("bad model", fmt.Errorf("%w: %q is not a model name (letters, digits and . _ : / -)", ErrUserAction, req.Model))
+	}
 	switch {
 	case (req.Space == "") == (strings.TrimSpace(req.Dir) == ""):
 		return refuse("no place", fmt.Errorf("%w: give a space or a new space's folder", ErrUserAction))
@@ -140,7 +145,7 @@ func (s *Supervisor) UserNewAgent(ctx context.Context, req NewAgentRequest) (New
 	// A folder joins the space that works in it (startAgent matches it
 	// as the orchestrator's new_agent_dir does), unless NewSpace; a fresh
 	// worktree is always a new space.
-	st, err := s.startAgent(ctx, spawnStart{Kind: req.Kind, Space: req.Space, Dir: req.Dir, NewSpace: req.NewSpace || req.Worktree != "", Worktree: req.Worktree, Text: req.Text, Name: req.Name, Via: "user"})
+	st, err := s.startAgent(ctx, spawnStart{Kind: req.Kind, Model: req.Model, Space: req.Space, Dir: req.Dir, NewSpace: req.NewSpace || req.Worktree != "", Worktree: req.Worktree, Text: req.Text, Name: req.Name, Via: "user"})
 	if err != nil {
 		return NewAgentResult{}, err
 	}
