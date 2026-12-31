@@ -18,6 +18,7 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/brain/braintest"
 	"github.com/kccarlos/herdr-sheepdog/internal/factory"
 	"github.com/kccarlos/herdr-sheepdog/internal/herdr"
+	"github.com/kccarlos/herdr-sheepdog/internal/state"
 )
 
 // A tap on New agent needs no words of the user's and spends none; the
@@ -222,6 +223,18 @@ func TestUserNewAgentTakesTheUsersName(t *testing.T) {
 	if _, err := w.sup.UserNewAgent(context.Background(), long); !errors.Is(err, ErrUserAction) {
 		t.Errorf("a 61-character name: %v", err)
 	}
+}
+
+// Catches: herdr-core refuses every name, and the user's was lost with it.
+func TestANewAgentKeepsItsNameWhenHerdrRefusesIt(t *testing.T) {
+	w := newSpawnWorld(t)
+	w.srv.Handle("agent.rename", func(json.RawMessage) (any, error) { return nil, errors.New("no names here") })
+	res, err := w.sup.UserNewAgent(context.Background(), NewAgentRequest{Kind: "claude", Dir: "bench", Name: "Login fix"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.detect(res.PaneID, "", herdr.StateIdle)
+	waitFor(t, func() bool { row, _ := w.store.Get(res.PaneID); return state.Say(row) == "Login fix" }, "the name on the row")
 }
 
 // Any installed kind herdr supports starts by tap, agy included; the
