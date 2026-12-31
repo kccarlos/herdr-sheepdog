@@ -221,6 +221,9 @@ public struct AgentStartError: Error, Equatable, Sendable {
         case branchExists = "branch_exists"
         case timeout
         case startFailed = "start_failed"
+        /// Open again only (`EndedAgent`).
+        case running
+        case folderGone = "folder_gone"
     }
 
     public var reason: Reason
@@ -241,6 +244,8 @@ public struct AgentStartError: Error, Equatable, Sendable {
         case .branchExists: return "That branch is checked out elsewhere"
         case .timeout: return "\(kind) didn't start in time"
         case .startFailed: return "\(kind) didn't start"
+        case .running: return "\(kind) is open already"
+        case .folderGone: return "\(place) is gone"
         }
     }
 
@@ -250,6 +255,7 @@ public struct AgentStartError: Error, Equatable, Sendable {
         case .notInstalled: return "Install it on your computer, then try again, or pick another agent."
         case .notGit: return "Start it in the folder itself, without a worktree."
         case .branchExists: return "Pick another branch name."
+        case .running, .folderGone: return ""
         case .timeout, .startFailed: return paneID == nil ? "Try again in a moment." : "Its pane is still open: look at it to see why."
         }
     }
@@ -332,9 +338,18 @@ extension DaemonClient {
     /// answers once the agent is ready.
     public func newAgent(kind: String, project: NewAgentOptions.Project, worktree: String? = nil, text: String? = nil,
                          model: String? = nil) async throws -> AgentActionReply {
-        let body = Self.newAgentBody(kind: kind, project: project, worktree: worktree, text: text, model: model)
+        try await startAgent(path: "/api/agents", body: Self.newAgentBody(kind: kind, project: project, worktree: worktree, text: text, model: model))
+    }
+
+    /// `POST /api/agents/reopen`: an agent that ended starts again with its
+    /// conversation (`EndedAgent`). It answers as `newAgent` does.
+    public func reopenAgent(id: String) async throws -> AgentActionReply {
+        try await startAgent(path: "/api/agents/reopen", body: ["id": id])
+    }
+
+    private func startAgent(path: String, body: [String: Any]) async throws -> AgentActionReply {
         let data = try JSONSerialization.data(withJSONObject: body)
-        let request = try request(encodedPath: "/api/agents", method: "POST", body: data)
+        let request = try request(encodedPath: path, method: "POST", body: data)
         let (reply, response) = try await perform(request)
         if let failure = Self.startError(data: reply, response: response) { throw failure }
         return try decodeAction(AgentActionReply.self, data: reply, response: response)

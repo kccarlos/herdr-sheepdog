@@ -63,7 +63,7 @@ func TestProtocolGoldens(t *testing.T) {
 	put("ws/server/pong.json", wsproto.Pong())
 	put("ws/server/bot-ready.json", wsproto.BotReady(wsproto.ProtocolVersion, wsproto.MinProtocolVersion, "v0.2.0", []string{
 		wsproto.FeaturePlayback, wsproto.FeatureSpeaking, wsproto.FeatureSilence, wsproto.FeatureProvider, wsproto.FeatureHistory, wsproto.FeatureFiles,
-		wsproto.FeaturePush, wsproto.FeatureModels, wsproto.FeatureScreen, wsproto.FeatureScreenANSI, wsproto.FeatureAgentActions, wsproto.FeatureAgentModel,
+		wsproto.FeaturePush, wsproto.FeatureModels, wsproto.FeatureScreen, wsproto.FeatureScreenANSI, wsproto.FeatureAgentActions, wsproto.FeatureAgentModel, wsproto.FeatureAgentReopen,
 		wsproto.FeatureCards, wsproto.FeatureTerm, wsproto.FeaturePlans, wsproto.FeatureFeedback,
 	}))
 	put("ws/server/screen.json", wsproto.ScreenFrame(wsproto.Screen{

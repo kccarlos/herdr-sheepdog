@@ -228,6 +228,8 @@ about who asked stay in code (`internal/supervisor` `useractions.go`):
   an assistant proposed and any program on this computer start agents by the
   same call); a fresh worktree's branch is a plain branch
   name; new agents count toward the runaway cap;
+- an agent that ended is opened again (`ended.go`) only by a tap, through the
+  same start, and only from the daemon's own list, never by an id from outside;
 - only tracked agents are renamed, stopped or closed;
 - a space (a herdr workspace, `spaces.go`) is closed only while none of
   its agents is working or blocked, and never the one sheepdog runs in;

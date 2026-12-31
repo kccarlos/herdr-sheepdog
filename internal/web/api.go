@@ -66,6 +66,8 @@ type StateResponse struct {
 	// attention and space-mute features (attention.go).
 	AttentionCounts *supervisor.AttentionCounts `json:"attention_counts,omitempty"`
 	SpaceMutes      []supervisor.SpaceMuteInfo  `json:"space_mutes,omitempty"`
+	// EndedAgents can be opened again (feature agent-reopen).
+	EndedAgents []supervisor.EndedAgent `json:"ended_agents,omitempty"`
 	// MCPURL is where Claude Code on this computer asks.
 	MCPURL    string `json:"mcp_url,omitempty"`
 	MCPInvite bool   `json:"mcp_invite,omitempty"` // the web app may still invite to connect one
@@ -194,6 +196,10 @@ func (s *Server) handleState(w http.ResponseWriter, r *http.Request) {
 			pending = &qs[i]
 		}
 	}
+	var ended []supervisor.EndedAgent
+	if a, ok := s.deps.Supervisor.(AgentActions); ok {
+		ended = a.EndedAgents(s.term.shellAllowed())
+	}
 	mcp := ""
 	if s.deps.MCP != nil {
 		mcp = mcpURL(s.Addr())
@@ -204,6 +210,7 @@ func (s *Server) handleState(w http.ResponseWriter, r *http.Request) {
 		Agents:                views,
 		AttentionCounts:       counts,
 		SpaceMutes:            mutes,
+		EndedAgents:           ended,
 		PendingAction:         pending,
 		Questions:             qs,
 		Factory:               heads,

@@ -108,7 +108,15 @@ export function nowList({ app, asked, last, others = '', now, on, host = 'your c
     + (app.demo ? '' : h2('Factory') + projects.map(projectRow).join('')
     + `<button class="row" data-go="factory">${avatar('', 'fac')}<span class="grow"><b class="cut">${app.factory?.length ? 'All projects' : 'Start a project'}</b>${app.factory?.length ? '' : '<span class="mu cut">You give a goal, agents build it</span>'}</span></button>`)
     + section('Running', 'running') + section('Done', 'done') + section('Not running', 'not_running')
-    + (empty && !down ? noAgents(app, host, local) : '');
+    + (empty && !down ? noAgents(app, host, local) : '')
+    + endedList(app.ended_agents, now);
+}
+
+/** The agents that ended, folded: a button on each opens it again. */
+function endedList(ended, now) {
+  if (!ended?.length) return '';
+  const row = (e) => `<div class="row">${avatar('', 'off')}<span class="grow"><span class="l1"><b class="cut">${esc(e.name)}</b><time>${esc(ago(e.ended_at, now))}</time></span><span class="mu cut">${esc(e.cwd.split('/').filter(Boolean).at(-1) || e.cwd)}</span></span><button class="pill2 quiet" data-space="reopen" data-id="${esc(e.id)}" aria-label="${esc('Open ' + e.name + ' again')}">Open again</button></div>`;
+  return `<details class="fold" data-d="ended"><summary class="ev" data-f="ended"><b class="grow">Ended (${ended.length})</b>${icon('chev')}</summary>${ended.map(row).join('')}</details>`;
 }
 
 /** The list while something is looked for: the agents by name, then those whose

@@ -215,7 +215,10 @@ summary { cursor: pointer; list-style: none; }
 summary::-webkit-details-marker { display: none; }
 .fold > summary { min-height: 44px; }
 .fold > div { margin-left: 28px; padding: 6px 0; }
+.fold > .row { margin-left: 0; padding: 9px 0; }
 .fold b { font-weight: 600; color: var(--fg); }
+.fold .row b { font-weight: 500; }
+#rest .fold > summary { align-items: center; }
 .fold:not([open]) > summary { align-items: flex-start; }
 .peek { display: block; }
 .fold[open] .peek { display: none; }

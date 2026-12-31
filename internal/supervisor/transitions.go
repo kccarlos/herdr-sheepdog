@@ -114,7 +114,10 @@ func (s *Supervisor) HandleTransition(ctx context.Context, t herdr.Transition) {
 	}
 	defer s.syncNames()
 	s.invalidateBriefing()
-	if !t.Closed && !t.Released {
+	if t.Closed || t.Released {
+		s.rememberEnded(prev, t)
+	} else {
+		s.markPhoneShell(row)
 		s.attentionAfterTransition(ctx, row)
 	}
 	if pureRename {

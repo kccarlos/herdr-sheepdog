@@ -25,6 +25,7 @@
     "slash-commands",
     "agent-actions",
     "agent-model",
+    "agent-reopen",
     "cards",
     "folders",
     "folders.create",

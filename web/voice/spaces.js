@@ -158,10 +158,11 @@ export function createSpaces({ state, read, act, go, note, fail, tell, refresh, 
     picked();
   }
 
-  async function press(what, timeStamp, { path, cid } = {}) {
+  async function press(what, timeStamp, { path, cid, id: ended } = {}) {
     const s = space() || null, command = s?.commands.find((c) => c.id === cid);
     if (what === 'again') { [trouble, readFor] = ['', null]; return changed(); }
     if (what === 'start' && command) return direct(at(s) + '/commands/' + encodeURIComponent(cid) + '/run', {}, () => note(command.name + ' runs in a new tab.'));
+    if (what === 'reopen') return reopen(ended);
     if (what === 'open' && s) return direct(at(s) + '/worktrees/open', { path }, () => note('Opened.'));
     const q = ASKS[what];
     if (!q || (!/^(agent|space)$/.test(what) && !s)) return;
@@ -198,6 +199,23 @@ export function createSpaces({ state, read, act, go, note, fail, tell, refresh, 
     if (r.error) return fail(r.lost ? lost() : plain(r.error));
     done(r);
     load();
+  }
+
+  /** Opens an agent that ended again; only a tap on its row does. */
+  async function reopen(id) {
+    if (busy) return;
+    busy = true;
+    const now = '/api/agents/reopen ' + id;
+    if (sent !== now) [sent, key] = [now, newIdempotencyKey()];
+    note('Opening it again. This can take a minute.');
+    const r = await act('/api/agents/reopen', { id }, key, undefined, WAIT_MS);
+    busy = false;
+    if (!r.lost) sent = '';
+    if (r.pane_id && r.error) state.notStarted = { ...state.notStarted, [r.pane_id]: plain(r.error) };
+    if (r.error) fail(r.lost ? lost() : plain(r.error));
+    else if (r.spoken) { note(r.spoken); tell(r.spoken); }
+    await refresh();
+    if (r.pane_id) go('agent/' + encodeURIComponent(r.pane_id));
   }
 
   async function submit(e) {

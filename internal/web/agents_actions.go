@@ -34,7 +34,9 @@ func actionStatus(err error) int {
 		return http.StatusConflict
 	case errors.Is(err, supervisor.ErrUserAction):
 		return http.StatusBadRequest
-	case errors.Is(err, supervisor.ErrNoSuchSpace), errors.Is(err, supervisor.ErrNoSuchCommand):
+	case errors.As(err, &re) && re.Reason == supervisor.ReasonRunning:
+		return http.StatusConflict
+	case errors.Is(err, supervisor.ErrNoSuchSpace), errors.Is(err, supervisor.ErrNoSuchCommand), errors.Is(err, supervisor.ErrNoSuchEnded):
 		return http.StatusNotFound
 	case errors.Is(err, supervisor.ErrSpaceBusy), errors.Is(err, supervisor.ErrDirtyWorktree):
 		return http.StatusConflict
@@ -97,6 +99,11 @@ func (s *Server) handleNewAgent(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	res, err := a.UserNewAgent(ctx, in)
 	fields := map[string]any{"action": "new", "kind": req.Kind, "space": in.Space, "dir": filepath.Base(in.Dir), "worktree": in.Worktree != "", "text_len": len(in.Text)}
+	s.answerStart(w, fields, res, err)
+}
+
+// answerStart logs a start and answers it.
+func (s *Server) answerStart(w http.ResponseWriter, fields map[string]any, res supervisor.NewAgentResult, err error) {
 	if err != nil {
 		fields["error"] = err.Error()
 		var se *supervisor.StartError
@@ -113,6 +120,26 @@ func (s *Server) handleNewAgent(w http.ResponseWriter, r *http.Request) {
 	}
 	s.log.Log(logSource, "web.agent_action", res.PaneID, fields)
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "pane_id": res.PaneID, "spoken": res.Spoken, "blocked": res.Blocked})
+}
+
+// handleReopen is POST /api/agents/reopen {"id"}: an ended agent starts again
+// with its conversation. It answers as handleNewAgent.
+func (s *Server) handleReopen(w http.ResponseWriter, r *http.Request) {
+	a, ok := s.agentActions(w)
+	if !ok {
+		return
+	}
+	var req struct {
+		ID string `json:"id"`
+	}
+	if err := readJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, "bad body: "+err.Error())
+		return
+	}
+	ctx, cancel := s.toolCtx()
+	defer cancel()
+	res, err := a.UserReopen(ctx, req.ID, s.term.shellAllowed())
+	s.answerStart(w, map[string]any{"action": "reopen"}, res, err)
 }
 
 // handleAgentRename is POST /api/agents/{pane_id}/rename {"name"}.

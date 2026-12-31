@@ -167,6 +167,23 @@ works on.
   computers that answer. **In chats** needs an up-to-date Sheepdog on the
   computer; without it only the names are searched.
 
+### Open an agent again
+
+**Ended**, below the cards, holds the agents that ended or whose window was closed,
+also after a restart of the computer. **Open again** starts the same program in the
+same folder and goes on with the same conversation.
+
+- It works for Claude Code and Codex, on the computer that the voice is on, and for
+  agents that Sheepdog saw itself: the last 20, for 14 days. One in which nothing was
+  said yet is not listed.
+- The agent starts with the program's usual settings: a model or other option you
+  started it with is not repeated, unless the program remembers it itself.
+- If it cannot be opened, the card says why: the folder is gone, the program is not
+  installed, or the agent is open already. The folder rule of [New agent](#new-agent)
+  holds here too. Sheepdog does not notice a Codex that you opened again yourself
+  outside herdr; close that one first.
+- **Ended** shows only when the computer runs a Sheepdog that supports it.
+
 ### Several Claude Code sessions in one terminal
 
 `claude remote-control` runs its sessions below one terminal. Each session has its

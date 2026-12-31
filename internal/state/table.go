@@ -99,6 +99,9 @@ type Agent struct {
 	Journal []JournalEntry `json:"journal,omitempty"`
 	// Labels carries terminal labels (such as sheepdog.project and sheepdog.role).
 	Labels map[string]string `json:"labels,omitempty"`
+	// PhoneShell: its pane is a phone shell, whose switch covers what was
+	// said in it also after it ended.
+	PhoneShell bool `json:"phone_shell,omitempty"`
 }
 
 // JournalEntry is one line of an agent's work journal: what the worker

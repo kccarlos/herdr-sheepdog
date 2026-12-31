@@ -10,6 +10,7 @@ test('nothing an agent wrote becomes HTML', () => {
   const app = {
     agents: [{ pane_id: 'p', alias: evil, current_task: evil, attention: { group: 'working' } }],
     factory: [{ id: evil, name: evil, state: 'running', alert: { cause: evil } }],
+    ended_agents: [{ id: evil, name: evil, cwd: '/r/' + evil }],
   };
   const all = questionCard({ pending: question, phase: 'open', error: evil })
     + questionCard({ pending: question, phase: 'answered', outcome: evil, spoken: evil })
@@ -18,6 +19,12 @@ test('nothing an agent wrote becomes HTML', () => {
     + searchList({ app, words: 'img', chats: { hits: [{ pane_id: 'p', text: evil }] } })
     + conversationList(['day', 'me', 'dog', 'ev', 'card', 'fold'].map((k) => ({ k, id: 1, failed: evil, icon: 'check', text: evil, time: evil, detail: evil, peek: [evil], rows: [{ k: 'ev', icon: 'check', text: evil, time: evil }] })), { steps: [{ text: evil, label: evil }] });
   assert.ok(!all.includes('<img'));
+});
+
+test('an agent that ended can be opened again, also when none runs', () => {
+  const html = nowList({ app: { agents: [], ended_agents: [{ id: 'a-1', name: 'Login fix', cwd: '/r/shop' }] } });
+  assert.match(html, /No agents yet.*Ended \(1\).*Login fix.*shop.*data-space="reopen" data-id="a-1" aria-label="Open Login fix again"/s);
+  assert.doesNotMatch(nowList({ app: { agents: [] } }), /Ended/); // none, or an older computer
 });
 
 test('while an answer goes out no other can be tapped', () => {

@@ -28,6 +28,8 @@ public final class ComputerModel {
     public private(set) var canTalkTo = true
     public private(set) var agents: [Agent] = []
     public private(set) var factoryHeads: [FactoryProjectHead] = []
+    /// The agents that can be opened again.
+    public private(set) var endedAgents: [EndedAgent] = []
     public private(set) var factoryChanges: [String: Int] = [:]
     public private(set) var questions: [PendingAction] = []
     /// The plans assistants proposed (`/api/plans`), newest first, without their text.
@@ -403,6 +405,7 @@ public final class ComputerModel {
         runtime.send(.credentialsChanged(.newPairing(certExpires: certExpires)))
         set(\.agents, [])
         set(\.factoryHeads, [])
+        set(\.endedAgents, [])
         set(\.questions, [])
         set(\.pendingAction, nil)
         set(\.plans, [])
@@ -557,6 +560,7 @@ public final class ComputerModel {
         lastState = state
         set(\.agents, state.agents)
         set(\.factoryHeads, state.factory ?? [])
+        set(\.endedAgents, state.endedAgents ?? [])
         set(\.questions, state.questions ?? state.pendingAction.map { [$0] } ?? [])
         set(\.pendingAction, state.pendingAction)
         set(\.herdr, HerdrBackendSwitch(state: state))

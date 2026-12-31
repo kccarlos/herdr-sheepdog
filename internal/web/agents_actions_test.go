@@ -1,11 +1,17 @@
 package web
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/kccarlos/herdr-sheepdog/internal/supervisor"
+	"github.com/kccarlos/herdr-sheepdog/internal/voice/wsproto"
 )
 
 // agentActions returns the payloads of the web.agent_action events.
@@ -87,5 +93,71 @@ func TestNewAgentPassesTheModel(t *testing.T) {
 	h.srv.deps.Supervisor = agents
 	if code, body := h.postJSON("/api/agents", map[string]any{"kind": "claude", "dir": "bench", "model": " opus "}, nil); code != http.StatusOK || agents.got.Model != "opus" {
 		t.Errorf("new agent = %d %s, model %q", code, body, agents.got.Model)
+	}
+}
+
+func (f *fakeAgents) EndedAgents(shells bool) []supervisor.EndedAgent {
+	if !shells {
+		return nil
+	}
+	return []supervisor.EndedAgent{{ID: "a-1", Kind: "claude", Name: "Login fix"}}
+}
+
+func (f *fakeAgents) UserReopen(_ context.Context, id string, shells bool) (supervisor.NewAgentResult, error) {
+	f.reopened = append(f.reopened, fmt.Sprintf("%s %v", id, shells))
+	if f.refuse != nil {
+		return supervisor.NewAgentResult{}, f.refuse
+	}
+	return supervisor.NewAgentResult{PaneID: "w1:p1", Spoken: "Claude is ready."}, nil
+}
+
+// Catches: the route open without a device, a repeat that opens a second
+// agent, the shell's switch left out, and a refusal without its reason.
+func TestReopen(t *testing.T) {
+	h := newHarness(t, harnessOpts{term: &TermDeps{Shells: carrierShells{}, Check: func(context.Context) error { return nil }}})
+	agents := &fakeAgents{Supervisor: h.sup}
+	h.srv.deps.Supervisor = agents
+	if !slices.Contains(h.srv.features(), wsproto.FeatureAgentReopen) {
+		t.Error("the app is not told")
+	}
+	ticket := h.pairDevice().ticket
+	h.asRemote()
+	reopen := func(ticket, key string) (int, map[string]any) {
+		t.Helper()
+		req := h.authedRequest("POST", "/api/agents/reopen", ticket, nil, map[string]string{"id": "a-1"})
+		req.Header.Set(idemHeader, key)
+		var body map[string]any
+		code, _ := h.do(req, &body)
+		return code, body
+	}
+	if code, _ := reopen("", "k0"); code != http.StatusUnauthorized || len(agents.reopened) != 0 {
+		t.Errorf("without a device = %d, %v", code, agents.reopened)
+	}
+	h.srv.shellOn.Store(true)
+	for range 2 {
+		if code, body := reopen(ticket, "k1"); code != http.StatusOK || body["pane_id"] != "w1:p1" {
+			t.Errorf("reopen = %d %v", code, body)
+		}
+	}
+	h.srv.shellOn.Store(false)
+	agents.refuse = &supervisor.ReasonError{Reason: supervisor.ReasonRunning, Err: errors.New("Login fix is open already")}
+	if code, body := reopen(ticket, "k2"); code != http.StatusConflict || body["reason"] != "running" {
+		t.Errorf("open already = %d %v", code, body)
+	}
+	agents.refuse = supervisor.ErrNoSuchEnded
+	if code, _ := reopen(ticket, "k3"); code != http.StatusNotFound {
+		t.Errorf("not in the list = %d", code)
+	}
+	if want := []string{"a-1 true", "a-1 false", "a-1 false"}; !slices.Equal(agents.reopened, want) {
+		t.Errorf("asked the supervisor %q, want %q", agents.reopened, want)
+	}
+	for on, want := range map[bool]int{true: 1, false: 0} {
+		h.srv.shellOn.Store(on)
+		var st struct {
+			Ended []supervisor.EndedAgent `json:"ended_agents"`
+		}
+		if code, _ := h.do(h.authedRequest("GET", "/api/state", ticket, nil, nil), &st); code != http.StatusOK || len(st.Ended) != want {
+			t.Errorf("shell %v: state = %d %v", on, code, st.Ended)
+		}
 	}
 }
