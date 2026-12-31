@@ -109,8 +109,8 @@ narrow for that, the conversation makes room until you go back or press
   Claude Code, Codex, agy and Grok Build; what you write in the field goes to the
   agent as before.
 - **Start an agent:** press **+** at the top, then **New agent**. Pick a folder,
-  the agent and, if you like, a new branch and what it should do. Its page opens
-  when it runs.
+  the agent and, if you like, a model, a new branch and what it should do. Its
+  page opens when it runs.
 - **Spaces**, also under **+**: every folder that is open in herdr, with its
   agents. In a space you can start an agent, run or save a command, open another
   worktree of the repository, and rename or close the space. Commands need

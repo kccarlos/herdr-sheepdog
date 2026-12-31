@@ -87,6 +87,7 @@ binary version.
   | `screen-ansi` | coloured window frames: every `screen` frame, and `?ansi=1` on the screen route (*Agent window over /ws*) | with `screen` |
   | `chat` | an agent's conversation as a chat (*Agent window: the chat*) | with `screen` |
   | `agent-actions` | the user's own New agent, Rename, Stop and Close routes (*Agent actions*) | with `screen` |
+  | `agent-model` | `"model"` on `POST /api/agents`, `"models"` on a kind of `GET /api/spaces` (*Agent actions*) | with `agent-actions` |
   | `attention` | each agent of `/api/state` has an `attention`, plus `attention_counts`; `POST /api/agents/{pane_id}/seen` and `/pin`; the `agent.attention` event (*Attention*) | when the daemon keeps seen and pinned marks (always, in practice) |
   | `space-mute` | `POST /api/spaces/{id}/mute`, `space_mutes` in `/api/state`, `muted` on a space, the `space.muted` event (*Attention*) | when the daemon keeps space mutes (always, in practice) |
   | `term` | the terminal socket `GET /term` for live agent windows ([`term-contract.md`](term-contract.md)) | when herdr is 0.9.2 or newer, or herdr-core has `terminal.attach` (not with `--herdr=mock`) |
@@ -1496,13 +1497,16 @@ phone").
 
 | Route | Body | Answer |
 |---|---|---|
-| `POST /api/agents` | `{"kind", "space"}` or `{"kind", "dir", "worktree"?: {"branch"}}`, plus `"text"?`, `"name"?` | `{"ok": true, "pane_id", "spoken", "blocked"}` once the agent is ready |
+| `POST /api/agents` | `{"kind", "space"}` or `{"kind", "dir", "worktree"?: {"branch"}}`, plus `"text"?`, `"name"?`, `"model"?` | `{"ok": true, "pane_id", "spoken", "blocked"}` once the agent is ready |
 | `POST /api/agents/{pane_id}/rename` | `{"name"}` | `{"ok": true, "spoken"}` |
 | `POST /api/agents/{pane_id}/interrupt` | | `{"ok": true, "spoken"}` |
 | `POST /api/agents/{pane_id}/close` | | `{"ok": true, "spoken"}` |
 
 - **New agent.** `kind` is one of the `kinds` of `GET /api/spaces`
-  ([Spaces](#spaces)). With `space` (a space's `id`) the agent joins that
+  ([Spaces](#spaces)). `model` (feature `agent-model`) is the model the
+  agent starts with, the CLI's model flag: a letter or digit, then up to 63
+  letters, digits and `. _ : / -`, as by voice (`400` otherwise); without it
+  the CLI picks its default. With `space` (a space's `id`) the agent joins that
   space: its pane is split from the space's first pane, in the space's
   folder. With `dir` a folder's name or full path is resolved as for the
   orchestrator (inside a project root, or an open space's own folder, a
@@ -1569,7 +1573,7 @@ System Settings, Privacy & Security, Files and Folders" instead of
 
 | Route | Body | Answer |
 |---|---|---|
-| `GET /api/spaces` | | `{"spaces": [Space], "folders": [{"name", "path", "git"}], "kinds": [{"kind", "name"}], "worktrees": true, "needs_access": [{"path", "reason"}]}` |
+| `GET /api/spaces` | | `{"spaces": [Space], "folders": [{"name", "path", "git"}], "kinds": [{"kind", "name", "models"?}], "worktrees": true, "needs_access": [{"path", "reason"}]}` |
 | `POST /api/spaces` | `{"dir", "name"?, "worktree"?: {"branch"}}` | `{"ok": true, "space", "pane_id"}` |
 | `POST /api/spaces/{id}/rename` | `{"name"}` | `{"ok": true, "spoken"}` |
 | `POST /api/spaces/{id}/close` | | `{"ok": true, "spoken"}` |

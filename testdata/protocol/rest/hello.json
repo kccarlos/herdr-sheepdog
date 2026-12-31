@@ -22,6 +22,7 @@
     "screen-ansi",
     "chat",
     "agent-actions",
+    "agent-model",
     "cards",
     "folders",
     "folders.create",

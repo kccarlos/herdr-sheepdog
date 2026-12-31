@@ -89,6 +89,9 @@ const (
 	// /api/spaces and the /api/spaces/{id}/… routes, POST /api/agents (new agent) and POST
 	// /api/agents/{pane_id}/rename|interrupt|close.
 	FeatureAgentActions = "agent-actions"
+	// FeatureAgentModel: POST /api/agents takes "model", and a kind of
+	// GET /api/spaces may list "models".
+	FeatureAgentModel = "agent-model"
 	// FeatureAttention: /api/state gives each agent an "attention" (group,
 	// unread, pinned, …) beside attention_counts; POST
 	// /api/agents/{pane_id}/seen and /pin; the agent.attention event.

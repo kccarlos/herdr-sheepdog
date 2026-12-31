@@ -1715,6 +1715,14 @@ final class SessionViewModel: ObservableObject {
                                         remembered: fleet.current?.features)
     }
 
+    /// Whether the daemon takes a model for a new agent. The demo does not.
+    var agentModelAvailable: Bool {
+        if demo != nil { return false }
+        return DaemonFeatureSupport.has(AgentAction.modelFeature, handshake: linkModel.handshake,
+                                        helloFeatures: linkModel.hello?.features,
+                                        remembered: fleet.current?.features)
+    }
+
     /// Runs `body` against the daemon (the agent actions). Throws when no
     /// daemon is configured.
     func daemon<T>(_ body: @escaping @Sendable (DaemonClient) async throws -> T) async throws -> T {

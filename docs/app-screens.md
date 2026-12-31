@@ -183,7 +183,13 @@ its chat and what it changed.
 2. **Which agent:** the coding agents installed on your computer (Claude Code,
    Codex, agy and the others herdr knows), **New worktree** (off by default; it
    gives the agent its own branch and folder, and is hidden when the folder is
-   not a git repository), and an optional first prompt.
+   not a git repository), **Model**, and an optional first prompt.
+
+**Model** starts at **Default**, the program's own choice. Claude Code and Codex
+also offer a few names, and **Another name** lets you type one for any agent. A
+name the program does not know makes the program say so in its window. Your last
+choice for each agent is kept on this device. The row shows only when the
+computer runs a Sheepdog that supports it.
 
 A folder outside your project folders works too once it is open in herdr: when
 you type one that is not, the answer names the command that opens it.

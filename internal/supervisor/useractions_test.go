@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -451,4 +452,32 @@ type spawnScreens struct {
 
 func (s *spawnScreens) Read(_ context.Context, paneID string, source herdr.ReadSource, _ int) (herdr.ReadResult, error) {
 	return herdr.ReadResult{PaneID: paneID, Source: source, Text: s.read()}, nil
+}
+
+// Catches: a tapped model not reaching the agent's command line, or a name
+// that is not one reaching it.
+func TestUserNewAgentStartsWithTheModel(t *testing.T) {
+	w := newSpawnWorld(t)
+	if _, err := w.sup.UserNewAgent(context.Background(), NewAgentRequest{Kind: "claude", Dir: "app", Model: "haiku; rm -rf ~"}); !errors.Is(err, ErrUserAction) || len(w.startParams()) != 0 {
+		t.Fatalf("bad model: err = %v, agent.start = %v", err, w.startParams())
+	}
+	if _, err := w.sup.UserNewAgent(context.Background(), NewAgentRequest{Kind: "claude", Dir: "app", Model: "anthropic/haiku"}); err != nil {
+		t.Fatal(err)
+	}
+	starts := w.startParams()
+	if len(starts) != 1 {
+		t.Fatalf("agent.start = %v", starts)
+	}
+	if args, _ := starts[0]["args"].([]any); !slices.Equal(args, []any{"--model", "anthropic/haiku"}) {
+		t.Errorf("agent.start args = %v", args)
+	}
+	view, err := w.sup.Spaces(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range view.Kinds {
+		if (k.Kind == "claude") != slices.Contains(k.Models, "opus") {
+			t.Errorf("kind %s models = %v", k.Kind, k.Models)
+		}
+	}
 }

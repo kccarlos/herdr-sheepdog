@@ -79,3 +79,13 @@ func TestAgentActions(t *testing.T) {
 		t.Errorf("features %v lack agent-actions", h.srv.features())
 	}
 }
+
+// Catches: POST /api/agents dropping "model" on the way to the supervisor.
+func TestNewAgentPassesTheModel(t *testing.T) {
+	h := newHarness(t, harnessOpts{})
+	agents := &fakeAgents{}
+	h.srv.deps.Supervisor = agents
+	if code, body := h.postJSON("/api/agents", map[string]any{"kind": "claude", "dir": "bench", "model": " opus "}, nil); code != http.StatusOK || agents.got.Model != "opus" {
+		t.Errorf("new agent = %d %s, model %q", code, body, agents.got.Model)
+	}
+}

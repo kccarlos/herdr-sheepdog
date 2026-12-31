@@ -8,7 +8,9 @@ import SwiftUI
 ///    project folders with no space yet).
 /// 2. **Which agent:** the kinds installed on the computer; New worktree
 ///    (off; hidden when the folder is not a git repository; a hint when
-///    agents already work in that space); an optional first prompt.
+///    agents already work in that space); Model (a daemon with
+///    `agent-model`: Default, the kind's short choices, or a typed name);
+///    an optional first prompt.
 /// 3. **Start:** "Starting Claude in webapp…" until the agent is ready
 ///    (`POST /api/agents` answers then), and its window opens. A failure
 ///    stays on the sheet with the reason, the fix and Open the pane.
@@ -223,6 +225,7 @@ private struct NewAgentKindStep: View {
     @EnvironmentObject private var model: SessionViewModel
     @AppStorage("newAgent.lastKind") private var lastKind = "claude"
     @State private var kind = ""
+    @State private var modelChoice = AgentModelChoice()
     @State private var inWorktree = false
     @State private var branch = ""
     @State private var prompt = ""
@@ -243,9 +246,13 @@ private struct NewAgentKindStep: View {
     private var kindName: String { options.kindName(kind) }
     private var space: SpacesView.Space? { spaces.spaces.first { $0.id == project.space } }
     private var worktreePossible: Bool { options.worktreePossible(project) }
+    private var listedModels: [String] { spaces.kinds.first { $0.kind == kind }?.models ?? [] }
+    /// The model to send; nil on a daemon that takes none.
+    private var pickedModel: String? { model.agentModelAvailable ? modelChoice.model : nil }
 
     private var canStart: Bool {
         guard !kind.isEmpty, phase == .editing || isFailure else { return false }
+        guard AgentAction.validModel(pickedModel ?? "") else { return false }
         return !inWorktree || AgentAction.validBranch(branch)
     }
 
@@ -308,6 +315,9 @@ private struct NewAgentKindStep: View {
                         .accessibilityIdentifier("newAgent.notGit")
                 }
             }
+            if model.agentModelAvailable {
+                modelSection
+            }
             Section {
                 TextField("Optional. Sent once the agent is ready.", text: $prompt, axis: .vertical)
                     .lineLimit(3 ... 8)
@@ -325,11 +335,37 @@ private struct NewAgentKindStep: View {
                 kind = spaces.kinds.contains { $0.kind == lastKind } ? lastKind : spaces.kinds.first?.kind ?? ""
             }
         }
+        .onChange(of: kind) { _, kind in
+            let last = UserDefaults.standard.string(forKey: AgentAction.lastModelKey(kind)) ?? ""
+            modelChoice = AgentModelChoice(last: last, listed: listedModels)
+        }
         .onChange(of: prompt) { _, text in
             if inWorktree, branch.isEmpty { branch = AgentAction.suggestedBranch(from: text) }
         }
         .onChange(of: inWorktree) { _, on in
             if on, branch.isEmpty { branch = AgentAction.suggestedBranch(from: prompt) }
+        }
+    }
+
+    private var modelSection: some View {
+        Section {
+            Picker("Model", selection: $modelChoice.selection) {
+                Text("Default").tag("")
+                ForEach(listedModels, id: \.self) { Text($0).tag($0) }
+                Text("Another name").tag(AgentModelChoice.typing)
+            }
+            .accessibilityIdentifier("newAgent.model")
+            if modelChoice.selection == AgentModelChoice.typing {
+                TextField("Model name", text: $modelChoice.typed)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .font(.body.monospaced())
+                    .accessibilityIdentifier("newAgent.modelName")
+            }
+        } footer: {
+            if !AgentAction.validModel(modelChoice.model) {
+                Text("Use letters, digits and . _ : / - only.").foregroundStyle(Theme.danger)
+            }
         }
     }
 
@@ -454,9 +490,11 @@ private struct NewAgentKindStep: View {
         lastKind = kind
         let text = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
         let worktree = inWorktree ? branch : nil
+        let picked = pickedModel
+        if let picked { UserDefaults.standard.set(picked, forKey: AgentAction.lastModelKey(kind)) }
         // The same choices again after no reply keep the key; any change
         // is a new start.
-        let choices = [kind, project.path, worktree ?? "", text].joined(separator: "\u{1F}")
+        let choices = [kind, project.path, worktree ?? "", text, picked ?? ""].joined(separator: "\u{1F}")
         if attempt?.choices != choices { attempt = (choices, UUID().uuidString) }
         let attemptKey = attempt?.key
         Task {
@@ -465,7 +503,7 @@ private struct NewAgentKindStep: View {
                 // timeout keeps the key, so the daemon does not start a
                 // second one if the first did start.
                 let reply = try await model.action({ ActionRunner.Key.newAgent($0, sheetID) }, .newAgent, idempotencyKey: attemptKey) {
-                    try await $0.newAgent(kind: kind, project: project, worktree: worktree, text: text)
+                    try await $0.newAgent(kind: kind, project: project, worktree: worktree, text: text, model: picked)
                 }
                 attempt = nil
                 phase = .started(reply.spoken ?? "Started.")

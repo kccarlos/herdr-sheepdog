@@ -349,7 +349,7 @@ form.ask { display: grid; gap: 12px; padding: 16px; }
 :is(#factory-out, #space-out):empty { margin-top: -12px; } /* no gap for nothing */
 .ask label { display: block; margin-bottom: 4px; font-weight: 500; font-size: .875rem; }
 .ask :is(input, select, textarea), .set select { width: 100%; min-height: 46px; padding: 9px 14px; border: 1px solid var(--edge); border-radius: 14px; background: var(--bg); color: inherit; font: inherit; }
-.ask :is(#factory-path, #space-path) { margin-top: 8px; }
+.ask :is(#factory-path, #space-path, #space-model-name) { margin-top: 8px; }
 .ask pre { margin: 6px 0; padding: 10px 12px; background: var(--code); border-radius: 10px; font-size: .875rem; white-space: pre-wrap; }
 
 .path { margin-top: 10px; unicode-bidi: plaintext; }
