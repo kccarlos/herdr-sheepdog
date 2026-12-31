@@ -238,14 +238,15 @@ func TestEventsTellOfSessions(t *testing.T) {
 	}
 }
 
-// Only what a list shows is counted, and a session that runs is not among the
+// Only what a list shows is counted, a session that waits is counted as needing
+// the user, and a session that runs is not among the
 // dead when what it does is not known.
 func TestCountsAndGroupsWithSessions(t *testing.T) {
 	h, _, ticket, file := carrying(t)
 	for status, want := range map[string]struct {
 		group   attention.Group
 		working int
-	}{"busy": {attention.GroupWorking, 1}, "idle": {attention.GroupDone, 0}, "waiting": {attention.GroupRunning, 0}} {
+	}{"busy": {attention.GroupWorking, 1}, "idle": {attention.GroupDone, 0}, "waiting": {attention.GroupNeedsYou, 0}, "?": {attention.GroupRunning, 0}} {
 		if err := os.WriteFile(file, []byte(fmt.Sprintf(`{"sessionId":"s1","entrypoint":"sdk-cli","status":%q}`, status)), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -265,7 +266,10 @@ func TestCountsAndGroupsWithSessions(t *testing.T) {
 			h.do(h.authedRequest("GET", "/api/state", ticket, nil, nil), &st)
 			counts := supervisor.AttentionCounts{Working: want.working}
 			if terminal == herdr.StateBlocked {
-				counts.NeedsYou = 1 // listed itself
+				counts.NeedsYou++ // listed itself
+			}
+			if want.group == attention.GroupNeedsYou {
+				counts.NeedsYou++
 			}
 			if len(st.Agents) != 2 || st.Agents[1].Attention.Group != want.group || st.Counts != counts {
 				t.Errorf("%s in a terminal that is %s: %+v, want %+v; %+v", status, terminal, st.Counts, counts, st.Agents)

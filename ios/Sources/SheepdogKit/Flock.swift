@@ -68,6 +68,7 @@ extension Agent {
     /// (review B2). Anyone else: `subtitle(pendingQuestion:)`.
     public func chipSubtitle(pending: PendingAction?) -> String? {
         let mine = pending.flatMap { $0.paneID == paneID ? $0 : nil }
+        if waitsElsewhere { return Agent.waitsElsewhereSays }
         guard shownState == .blocked else { return subtitle(pendingQuestion: mine?.question ?? mine?.spokenSummary) }
         if let mine, mine.isAnswerPrompt {
             let detail = [mine.command, mine.question, mine.summary].compactMap { $0?.trimmed }.first { !$0.isEmpty }

@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kccarlos/herdr-sheepdog/internal/attention"
 	"github.com/kccarlos/herdr-sheepdog/internal/herdr"
 	"github.com/kccarlos/herdr-sheepdog/internal/workerlog"
 )
@@ -96,6 +97,49 @@ func TestSessionStates(t *testing.T) {
 		if list := look(); len(list) != 1 || list[0].State != want {
 			t.Errorf("%s: %+v, want %s", more, list, want)
 		}
+	}
+}
+
+// "waiting" is a session that asks the user something where it was started. It
+// keeps the state of no known word, and clients are told when it starts to wait.
+func TestSessionThatWaitsNeedsTheUser(t *testing.T) {
+	h, _, file, look := remoteControl(t)
+	var told []any
+	for _, status := range []string{"something-new", "waiting"} {
+		file(201, carriedA, fmt.Sprintf(`,"status":%q`, status))
+		look()
+		evs := h.log.ofType("agent.attention")
+		told = append(told, evs[len(evs)-1].Payload.(map[string]any)["group"])
+	}
+	if list := h.sup.Sessions(); len(list) != 1 || list[0].State != herdr.StateUnknown || list[0].Group() != attention.GroupNeedsYou {
+		t.Errorf("%+v", list)
+	}
+	if want := []any{attention.GroupRunning, attention.GroupNeedsYou}; !reflect.DeepEqual(told, want) {
+		t.Errorf("told %v, want %v", told, want)
+	}
+}
+
+// With nobody listening the last look can be days old: whoever asks then gets a
+// new one, and otherwise nobody waits.
+func TestStaleSessionsAreLookedAtBeforeTheyAreListed(t *testing.T) {
+	h, _, file, look := remoteControl(t)
+	file(201, carriedA, `,"status":"busy"`)
+	look()
+	file(201, carriedA, `,"status":"idle"`)
+	for _, c := range []struct {
+		age  time.Duration
+		want herdr.State
+	}{{sessionsStale / 2, herdr.StateWorking}, {sessionsStale + time.Second, herdr.StateIdle}} {
+		h.sup.sessions.mu.Lock()
+		h.sup.sessions.at = time.Now().Add(-c.age)
+		h.sup.sessions.mu.Unlock()
+		if list := h.sup.Sessions(); len(list) != 1 || list[0].State != c.want {
+			t.Errorf("a look %v old: %+v, want %s", c.age, list, c.want)
+		}
+		h.sup.LookForSessions(context.Background()) // wait for the look it may have begun
+		h.sup.sessions.mu.Lock()
+		h.sup.sessions.list[0].State = herdr.StateWorking
+		h.sup.sessions.mu.Unlock()
 	}
 }
 
@@ -227,7 +271,7 @@ func TestSessionsDoNotWaitForALook(t *testing.T) {
 	slow := slowHerdr{Herdr: h.sup.herdr, asked: make(chan struct{}, 9), let: make(chan struct{})}
 	h.sup.herdr = slow
 	file(202, carriedB, "")
-	h.sup.sessions.at = time.Now().Add(-time.Hour)
+	h.sup.sessions.at = time.Now().Add(-sessionsStale / 2) // old, not stale
 	first := h.sup.Sessions()
 	<-slow.asked // the look it began is under way
 	if again := h.sup.Sessions(); len(first) != 1 || len(again) != 1 {

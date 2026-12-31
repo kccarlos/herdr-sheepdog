@@ -3,7 +3,7 @@
 
 import { esc, renderMarkdown } from '../static/markdown.js';
 import { askerOf, askOf, labelOf, openQuestions } from './approvals.js';
-import { ago, nameOf, nobodyAnswers, nowGroups, progress } from './model.js';
+import { ago, nameOf, nobodyAnswers, nowGroups, progress, WAITS_SAYS, waitsElsewhere } from './model.js';
 import { SAYS, unreadSays } from './misread.js';
 
 const PATHS = {
@@ -67,7 +67,7 @@ function agentRow(a, group, now, on) {
   // Here only when no card asks for it: Sheepdog cannot send this answer.
   const asks = a.last_block?.unread && (group === 'needs_you' || !a.last_block.question) ? unreadSays(a.last_block)
     : group === 'needs_you' && a.state === 'blocked' && `Answer in its terminal${a.last_block?.question && !a.last_block.answered ? `: ${a.last_block.question}` : ''}`;
-  const what = [a.unreachable && `Can't reach ${a.computer} right now`, asks, a.current_task, a.last_task, a.last_result?.spoken].map((s) => String(s || '').trim()).find(Boolean);
+  const what = [a.unreachable && `Can't reach ${a.computer} right now`, waitsElsewhere(a) && WAITS_SAYS, asks, a.current_task, a.last_task, a.last_result?.spoken].map((s) => String(s || '').trim()).find(Boolean);
   const unread = group === 'done' && a.attention?.unread;
   return `<button class="row${unread ? ' new' : ''}" data-agent="${esc(a.pane_id)}"${a.pane_id === on ? ' aria-current="page"' : ''}>${avatar(...LOOK[group])}<span class="grow"><span class="l1"><b class="cut">${esc(nameOf(a))}</b>${unread ? '<span class="sr">New.</span>' : ''}<time>${ago(a.state_since, now)}</time></span><span class="mu cut">${esc(what || a.workspace_label || '')}</span></span></button>`;
 }

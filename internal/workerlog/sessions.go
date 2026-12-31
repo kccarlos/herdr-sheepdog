@@ -30,7 +30,8 @@ type LiveSession struct {
 	Cwd string
 	// Name is "" when Claude Code only made one up.
 	Name string
-	// Status is Claude Code's word: "busy" or "idle" as far as is known.
+	// Status is Claude Code's word: "busy", "idle" or "waiting" (for the
+	// user's answer) as far as is known.
 	Status string
 	// Started and Since (of Status) are zero when not known.
 	Started, Since time.Time

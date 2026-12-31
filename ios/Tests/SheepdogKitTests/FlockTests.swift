@@ -49,6 +49,16 @@ final class FlockTests: XCTestCase {
         XCTAssertEqual(try list("needs_you").agents.all.map(\.paneID), ["t1", "t1.aaaa", "t1.bbbb"])
     }
 
+    /// It is counted as waiting, and says where to answer: no question, no terminal.
+    func testASessionThatWaitsIsAnsweredWhereItWasStarted() throws {
+        let agent = try DaemonClient.decoder.decode(Agent.self, from: Data(
+            #"{"pane_id":"t1.aaaa","alias":"a","state":"unknown","view_only":true,"attention":{"group":"needs_you"}}"#.utf8))
+        XCTAssertEqual(agent.shownState, .blocked)
+        XCTAssertEqual(Flock([agent]).waitingCount, 1)
+        XCTAssertEqual(agent.cardLine, "Waits for you. Answer it where you started it.")
+        XCTAssertEqual(agent.chipSubtitle(pending: nil), "Waits for you. Answer it where you started it.")
+    }
+
     /// It runs, whatever it does: not among the agents that are gone.
     func testASessionWithoutAKnownStateRuns() throws {
         let agent = try DaemonClient.decoder.decode(Agent.self, from: Data(

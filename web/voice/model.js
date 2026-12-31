@@ -4,6 +4,10 @@
 const trimmed = (s) => String(s ?? '').trim();
 const MIN = 60_000;
 
+/** A session that waits for an answer only the place it was started in takes. */
+export const waitsElsewhere = (a) => Boolean(a?.view_only) && a.attention?.group === 'needs_you';
+export const WAITS_SAYS = 'Waits for you. Answer it where you started it.';
+
 export const nameOf = (a) => trimmed(a.spoken) || trimmed(a.alias) || 'An agent';
 
 /** "now", "6 min", "10:02" or "21 Sep": when something happened, in little room. */

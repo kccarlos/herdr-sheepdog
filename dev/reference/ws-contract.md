@@ -1460,8 +1460,10 @@ such session.
 
 A session's `pane_id` is `<pane id>.<session id>`: take it as it is, path-escaped
 as usual. `state` is `working`, `idle` or `unknown`. Its `attention` never
-has an unread turn or a pin; with `unknown` its `group` is `running`, which no agent
-has: it runs, and more is not known. `attention_counts` counts the sessions, and
+has an unread turn or a pin. With `unknown` its `group` is `running`, which no agent
+has (it runs, and more is not known), or `needs_you`: it asks the user something
+where it was started. There is no question for it and no way to answer; a
+client says where to answer. `attention_counts` counts the sessions, and
 the agent that carries them only while it needs the user. `chat`, `chat/image`, `message`, `changes`, `files` and the
 routes below the last two serve it like an agent. Every other
 `/api/agents/{pane_id}/…` route answers `403 {"error": "…", "reason":
@@ -1472,7 +1474,8 @@ another id and so another entry, all of them answer as for an unknown agent.
 
 `GET /api/agents`, the voice, notifications and the factory do not know these
 sessions. While a client listens to `/events` the daemon looks at them every 5
-seconds, `GET /api/state` answers with the last look, and the daemon logs `agent.attention` with `via: "session"` for each that
+seconds, `GET /api/state` answers with the last look (one more than 30 seconds
+old is not used: it waits for a new one, at most a second), and the daemon logs `agent.attention` with `via: "session"` for each that
 began, ended (`group: "not_running"`) or changed its state or name.
 
 ## Agent actions

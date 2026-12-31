@@ -88,7 +88,10 @@ func (s *Server) agentViews(ctx context.Context, agents []state.Agent) ([]AgentV
 		for i, a := range agents {
 			if att, ok := st.Agents[a.PaneID]; ok {
 				if j := i - terminals; j >= 0 {
-					att.Group = sessions[j].Group()
+					// Counted above by its state, which does not say that it waits.
+					if att.Group = sessions[j].Group(); att.Group == attention.GroupNeedsYou {
+						st.Counts.NeedsYou++
+					}
 					att.Seen = new(uint64) // so that no client has a turn to mark as seen
 				} else if views[i].Sessions > 0 {
 					// Its sessions are listed for it, unless it needs the user.

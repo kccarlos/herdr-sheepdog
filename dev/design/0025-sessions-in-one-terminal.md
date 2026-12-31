@@ -23,6 +23,7 @@ Claude Code writes `~/.claude/sessions/<pid>.json` for every session. One rule r
 |---|---|
 | Id | `<pane id>.<session id>`. Looked up whole, never taken apart |
 | State | `busy` is working, `idle` is idle, anything else unknown, listed under **Running**: it is alive, and no more is known. No transcript or screen is read for it |
+| Waiting | `waiting` is listed under **Needs you** and counted there, with "Waits for you. Answer it where you started it." Its state stays unknown, so that no client takes it for a prompt it can answer: there is no question, button, notification or voice. The app shows it as Blocked. The word was seen on 2026-12-31 with 2.1.358 while an **ordinary terminal session** showed a permission question; not yet under remote-control |
 | Name | the file's `name`, unless `nameSource` is `derived`; else the first line of what the user first said, secrets masked, at most 40 characters; else the folder and the first four characters of the session id. Two equal names get those characters too |
 | First words | what the chat shows first of the user, by the chat's own reading: no rule of their own, but that a line beginning with `/` or `!` is a command. Only the first 256 KiB of the record are read, until there are words, then never again for that session |
 | Works | chat and its pictures, last message, changes, files, all from the session's own id and folder |
@@ -35,8 +36,8 @@ Claude Code writes `~/.claude/sessions/<pid>.json` for every session. One rule r
 
 ## 3. When it is read
 
-Every 5 seconds while a client listens to `/events`, and after a `GET /api/state`, which answers with the look before and never waits. One look at a time, at most one in 2 seconds, at most 1 second long, with one reading of the processes for all terminals. When no session file says `sdk-cli`, nothing else is asked, so most people pay for one look into a folder. A change is told as `agent.attention`, which every client already answers by reading the state again. A herdr that does not answer leaves the cards as they were.
+Every 5 seconds while a client listens to `/events`, and after a `GET /api/state`, which answers with the look before and does not wait. Only when that look is more than 30 seconds old, as after a time with nobody listening, or there is none, is the next one waited for. One look at a time, at most one in 2 seconds, at most 1 second long, with one reading of the processes for all terminals. When no session file says `sdk-cli`, nothing else is asked, so most people pay for one look into a folder. A change is told as `agent.attention`, which every client already answers by reading the state again. A herdr that does not answer leaves the cards as they were.
 
 ## 4. Older apps
 
-App 0.2.32 ignores the new fields and escapes the id as any other. It shows the cards, with a composer that the daemon refuses in a sentence, and the terminal's card beside them under Not running. A session with no known state is there too: that app does not know the group.
+App 0.2.32 ignores the new fields and escapes the id as any other. It shows the cards, with a composer that the daemon refuses in a sentence, and the terminal's card beside them under Not running. A session with no known state is there too: that app does not know the group. An app from before the waiting state lists such a session under Needs you, with the state Unknown.
