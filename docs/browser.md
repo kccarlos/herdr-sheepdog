@@ -103,6 +103,10 @@ narrow for that, the conversation makes room until you go back or press
   the size it has there, in this browser, until you press it again. What you
   write in the field goes to that agent. The menu pins,
   renames, stops or closes it, and opens its space.
+- **Find an agent:** type in **Search agents**, above the list. It finds agents by
+  name, title, space or folder at once, and from two characters on **In chats**
+  lists those whose chat has the words, with a line of it; tap one to open the
+  chat. [The app's page](app-screens.md#agents) says what is searched.
 - **Read it as a chat:** **Chat** has what you and the agent wrote, with the steps
   in between folded and the pictures it made or names by their path, under the
   folded steps; open one large and swipe, or use the arrows, to see the next. It works for

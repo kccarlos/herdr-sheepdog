@@ -158,6 +158,14 @@ works on.
 - **Every waiting agent** shows its question and the agent's own answers as
   buttons, so you can answer any of them, not only the one the voice is on.
 - **The round button** opens the agent's window ([Agent window](#agent-window)).
+- **Search agents**, above the cards, finds an agent by its name, title, space or
+  folder as you type. From two characters on, **In chats** below lists the agents
+  whose chat has the words just as you typed them, big or small letters alike, with a line
+  of the newest message that has them; tap one to open its chat. It looks in what
+  you and the agent wrote, not in the steps in between, and in a very long chat
+  only in the newer part (the last 8 MB of its record). It covers all your
+  computers that answer. **In chats** needs an up-to-date Sheepdog on the
+  computer; without it only the names are searched.
 
 ### Several Claude Code sessions in one terminal
 
@@ -724,7 +732,8 @@ Everything else here is for a wider window.
   - The Conversation, in a centred column.
   - **All agents:** every factory project and agent as a card in two columns
     (with **Stopped** and a folded **Done** for finished projects), the filters
-    All, Waiting and Working, and **Expand all**. Expanded cards also list up to
+    All, Waiting and Working, **Search agents** as on the iPhone (within the
+    filter you chose), and **Expand all**. Expanded cards also list up to
     three earlier messages.
 - **Portrait:** the sidebar hides. Tap the sidebar button to slide it over.
 

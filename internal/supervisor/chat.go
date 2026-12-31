@@ -35,3 +35,35 @@ func (s *Supervisor) ChatPicture(ctx context.Context, paneID, ref string) (worke
 	}
 	return pic, err
 }
+
+// ChatHit is an agent whose chat has the words, with a line around them.
+type ChatHit struct {
+	PaneID string `json:"pane_id"`
+	Text   string `json:"text"`
+}
+
+// SearchChats looks for words (workerlog.SearchWords) in the chats of panes,
+// one after the other, until ctx ends. An agent without a chat to show is no
+// hit. partial: ctx ended first, or a long record was not read to its start.
+// The words and what is found go to nobody but the caller, and into no log.
+func (s *Supervisor) SearchChats(ctx context.Context, panes []string, words string) (hits []ChatHit, partial bool) {
+	hits = []ChatHit{}
+	for _, pane := range panes {
+		if ctx.Err() != nil {
+			return hits, true
+		}
+		sess, err := s.recordOf(ctx, pane)
+		if err != nil {
+			continue
+		}
+		line, whole, err := s.cfg.WorkerLog.Search(ctx, sess, words, s.cfg.Redactor.String)
+		switch {
+		case err != nil:
+		case line != "":
+			hits = append(hits, ChatHit{PaneID: pane, Text: line})
+		case !whole:
+			partial = true
+		}
+	}
+	return hits, partial || ctx.Err() != nil
+}

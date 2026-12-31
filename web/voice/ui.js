@@ -7,7 +7,7 @@ import { createAgent } from './agent.js';
 import { askerOf, openQuestions, summaryOf } from './approvals.js';
 import { callView, clock, conversationRows, nameOf, nextSteps, nobodyAnswers, WAITS_SAYS, waitsElsewhere } from './model.js';
 import { onThisComputer } from './pairing.js';
-import { conversationList, demoNote, nowList, otherQuestions, put, questionCard } from './screens.js';
+import { conversationList, demoNote, nowList, otherQuestions, put, questionCard, searchList } from './screens.js';
 
 const $ = (id) => document.getElementById(id);
 const SETTLE_MS = 700; // a tap or key this soon was meant for what was there before
@@ -39,7 +39,7 @@ export async function homeIcon() {
   file.readAsDataURL(png);
 }
 
-export function createUI({ state, approvals, openCard, misread, say, loadOlder, retry, plans, read, act, note, showError, factory, settings, files, chat, spaces }) {
+export function createUI({ state, approvals, openCard, misread, say, loadOlder, retry, plans, read, act, note, showError, factory, settings, files, chat, spaces, search }) {
   const wide = window.matchMedia?.('(min-width: 720px)') || { matches: false };
   let picked = ''; // the question on the screen stays there until the user turns to another
   let shown = null; // that question, while its options can be pressed
@@ -228,6 +228,7 @@ export function createUI({ state, approvals, openCard, misread, say, loadOlder, 
     put($('msgs'), () => conversationList(read = rows(), { thinking: waiting() && !speaking() && !state.offline && !read.some((r) => r.late), older: Boolean(state.older), steps: state.offline || nobodyAnswers(app) ? [] : nextSteps(state.items, liveLines(), state.activity), nobody: nobodyAnswers(app) }));
     toEnd();
     const fresh = put($('rest'), () => {
+      if (search.words()) return searchList({ app: app || {}, words: search.words(), chats: search.chats(), on: agent.id() });
       read = read.length ? read : rows();
       return state.offline && !app ? '' : nowList({ app, host: state.host || undefined, local: !$('settings-link').hidden, asked: all.map((c) => c.pending), last: read.filter((r) => r.k !== 'day').at(-1), others: (wide.matches ? otherQuestions(list.filter((c) => c.phase === 'open')) : '') + (plans()?.rows() || ''), on: agent.id() }) + (addVoice.line(app, all, { local: !$('settings-link').hidden, host: state.host || 'your computer' }) || plans()?.invite() || ''); // one offer at a time
     });
@@ -235,6 +236,7 @@ export function createUI({ state, approvals, openCard, misread, say, loadOlder, 
     settings.paint();
     spaces.paint();
     if (view === 'agent') agent.paint();
+    search.paint();
     if (fresh) plans()?.drawn();
     paintLink();
     keepFocus(had);
@@ -361,7 +363,10 @@ export function createUI({ state, approvals, openCard, misread, say, loadOlder, 
     if (b.id === 'agent-back') go((history.state?.trail || []).findLast((x) => !x.startsWith('agent/')) || 'now', { focus: true });
     else if (up && b.id === up + '-back') go(up, { focus: true }); // from one project or space to all of them
     else if (b.dataset.go) go(b.dataset.go, { focus: true });
-    else if (b.dataset.agent) go('agent/' + encodeURIComponent(b.dataset.agent), { focus: true });
+    else if (b.dataset.agent) {
+      go('agent/' + encodeURIComponent(b.dataset.agent), { focus: true });
+      if (b.dataset.tab) agent.pressed(b); // found in its chat
+    }
     else if (b.dataset.project) go('factory/' + encodeURIComponent(b.dataset.project), { focus: true });
     else if (b.dataset.factory) factory.press(b.dataset.factory, e.timeStamp);
     else if (b.dataset.space) spaces.press(b.dataset.space, e.timeStamp, b.dataset);

@@ -29,21 +29,24 @@ struct AllAgentsView: View {
     @State private var filter: AgentFilter = .all
     @State private var openDone: Set<String> = []
 
-    private var factoryList: FactoryAgentsList { model.agentsModel.factoryList }
-    private var paneState: FlockPaneState { model.flockPaneState(hasAgents: !factoryList.isEmpty) }
+    private var search: AgentSearch { ui.search.search }
+    private var everyAgent: FactoryAgentsList { model.agentsModel.factoryList }
+    /// The current computer's list, as the search leaves it.
+    private var factoryList: FactoryAgentsList { everyAgent.matching(search) }
+    private var paneState: FlockPaneState { model.flockPaneState(hasAgents: !everyAgent.isEmpty) }
     private var shown: [Agent] { factoryList.shown(filter) }
 
-    private var settledFactoryAsk: PendingAction? { factoryList.settledAsk(from: model.approval) }
+    private var settledFactoryAsk: PendingAction? { search.isEmpty ? everyAgent.settledAsk(from: model.approval) : nil }
 
     private var currentHasMatches: Bool { factoryList.hasMatches(filter, settled: settledFactoryAsk) }
 
-    private var showsPlans: Bool { filter != .working && model.fleet.current?.openPlans.isEmpty == false }
+    private var showsPlans: Bool { search.isEmpty && filter != .working && model.fleet.current?.openPlans.isEmpty == false }
 
     private var expandAll: ExpandAll { ExpandAll(shown: shown) { model.questionCard(for: $0) != nil } }
 
     private var allExpanded: Bool { expandAll.allExpanded(model.agentsModel.expandedAgents) }
 
-    private var subtitle: String { ComputerSnapshot.allAgentsSummary(current: factoryList, others: model.otherSnapshots) }
+    private var subtitle: String { ComputerSnapshot.allAgentsSummary(current: everyAgent, others: model.otherSnapshots) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -52,12 +55,17 @@ struct AllAgentsView: View {
                 SessionBanners()
                     .padding(.top, 8)
             }
+            if paneState == .content || !model.otherSnapshots.isEmpty {
+                AgentSearchField(search: ui.search)
+                    .padding(.horizontal, 24)
+                    .padding(.top, 10)
+            }
             if paneState != .content, model.otherSnapshots.isEmpty {
                 if model.showsComputerHeader {
                     ComputerHeaderRow(id: model.currentComputerID).padding(.horizontal, 24).padding(.top, 14)
                 }
                 FlockUnavailableView(state: paneState, addsComputer: false)
-            } else if !currentHasMatches, !showsPlans, model.otherSnapshots.isEmpty {
+            } else if search.isEmpty, !currentHasMatches, !showsPlans, model.otherSnapshots.isEmpty {
                 ContentUnavailableView {
                     Label(filter.emptyText, systemImage: filter == .waiting ? "hand.raised" : "square.grid.2x2")
                 } actions: {
@@ -171,7 +179,9 @@ struct AllAgentsView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     let sections = model.sectionSnapshots
-                    if sections.isEmpty {
+                    if !search.isEmpty {
+                        found(sections)
+                    } else if sections.isEmpty {
                         ComputerHeaderRow(id: model.currentComputerID)
                         if filter != .working { PlanRows(computerID: model.currentComputerID) }
                         sectioned(factoryList, computer: nil)
@@ -197,10 +207,30 @@ struct AllAgentsView: View {
                 .padding(.horizontal, 24)
                 .padding(.vertical, 14)
             }
+            .scrollDismissesKeyboard(.interactively)
             .accessibilityIdentifier("allAgents.grid")
             .onAppear { scrollToFocus(proxy) }
             .onChange(of: model.navigation.focusedAgent) { _, _ in scrollToFocus(proxy) }
             .onChange(of: renderedFocusToken) { _, _ in scrollToFocus(proxy) }
+        }
+    }
+
+    /// While the user looks for something: the agents it finds that the filter shows, then the chats.
+    /// Computer sections open for it, and those with nothing are left out.
+    @ViewBuilder
+    private func found(_ sections: [ComputerSnapshot]) -> some View {
+        let others = sections.filter { !$0.isCurrent && $0.reachability.isOnline && !$0.factoryList.matching(search).shown(filter).isEmpty }
+        if !shown.isEmpty {
+            if !sections.isEmpty { ComputerHeaderRow(id: model.currentComputerID) }
+            sectioned(factoryList, computer: nil)
+        }
+        ForEach(others) { computer in
+            ComputerHeaderRow(id: computer.id)
+            sectioned(computer.factoryList.matching(search), computer: computer)
+        }
+        if shown.isEmpty, others.isEmpty { NoAgentFound() }
+        ChatHitsSection(search: ui.search) { hit in
+            hit.agent(current: everyAgent, others: sections).flatMap { $0.group != .notRunning && filter.matches($0) ? $0 : nil }
         }
     }
 
@@ -316,7 +346,7 @@ struct AllAgentsView: View {
             let agents = model.sectionSnapshots.first(where: { $0.id == cid })?.factoryList.agents.running ?? []
             matchingAgent = agents.first(where: { $0.paneID == target.paneID })
         } else {
-            matchingAgent = factoryList.agents.running.first(where: { $0.paneID == target.paneID })
+            matchingAgent = everyAgent.agents.running.first(where: { $0.paneID == target.paneID })
         }
         if matchingAgent == nil || !filter.matches(matchingAgent!) {
             filter = .all
@@ -324,7 +354,7 @@ struct AllAgentsView: View {
     }
 
     private var renderedFocusToken: [String] {
-        var ids = factoryList.agents.running.map(\.paneID)
+        var ids = everyAgent.agents.running.map(\.paneID)
         for computer in model.sectionSnapshots where !computer.isCurrent {
             if case .offline = computer.reachability { continue }
             ids.append(contentsOf: computer.factoryList.agents.running.map { "\(computer.id)|\($0.paneID)" })
@@ -345,13 +375,14 @@ struct AllAgentsView: View {
         guard target.isTargetPresent(
             currentComputerID: model.currentComputerID,
             sectioned: model.showsComputerLabels,
-            currentAgents: factoryList.agents.running,
+            currentAgents: everyAgent.agents.running,
             otherComputerAgents: { cid in
                 guard let comp = model.sectionSnapshots.first(where: { $0.id == cid }) else { return nil }
                 if case .offline = comp.reachability { return nil }
                 return comp.factoryList.agents.running
             }
         ) else { return }
+        ui.search.clear()  // it may hide the agent
         let scrollID: String
         if isOther, let cid = target.computerID {
             let key = "\(cid)|\(target.paneID)"

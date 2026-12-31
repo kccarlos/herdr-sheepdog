@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { clock, nowGroups, callView, joinLive, conversationRows, micProblem, coalesce, progress, keepEvents, joinPage, nextSteps, readActivity, stepOrder } from './model.js';
+import { clock, findAgents, nowGroups, searchWords, callView, joinLive, conversationRows, micProblem, coalesce, progress, keepEvents, joinPage, nextSteps, readActivity, stepOrder } from './model.js';
 
 const agent = (alias, group, more = {}) => ({ pane_id: 'p-' + alias, alias, attention: { group, ...more.attention }, ...(more.labels ? { labels: more.labels } : {}) });
 const names = (list) => list.map((a) => a.alias);
@@ -219,4 +219,21 @@ test('the order of the arrows: who asks, then the groups, the same whether a fin
   assert.deepEqual(stepOrder(app(true), asked), ['q', 'w', 'a', 'b']);
   assert.deepEqual(stepOrder(app(false), asked), ['q', 'w', 'a', 'b']);
   assert.deepEqual(stepOrder(null), []);
+});
+
+// Catches: a field left out, the letters' case or a Chinese name not found, an
+// agent hidden because its question is on a card, a factory worker let in.
+test('the search finds the listed agents by name, title, space and folder', () => {
+  const app = {
+    agents: [
+      { pane_id: 'a', alias: 'auth', title: 'Fix the  Login', workspace_label: 'Shop', cwd: '/Users/me/work/web-client/', attention: { group: 'needs_you' } },
+      { pane_id: 'b', alias: 'b2', spoken: '退款 流程', cwd: '/Users/me/work', attention: { group: 'done' } },
+      { pane_id: 'w', alias: 'auth-worker', labels: { 'sheepdog.project': 'p1' }, attention: { group: 'working' } },
+    ],
+    factory: [{ id: 'p1' }],
+  };
+  const find = (typed) => findAgents(app, searchWords(typed)).map(([a, group]) => a.pane_id + ' ' + group);
+  for (const typed of ['AUTH', ' fix the login ', 'shop', 'web-cl']) assert.deepEqual(find(typed), ['a needs_you'], typed);
+  assert.deepEqual(find('退款'), ['b done']);
+  assert.deepEqual(find('users'), [], 'only the folder itself, not what it is in');
 });

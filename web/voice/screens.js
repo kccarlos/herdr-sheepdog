@@ -3,7 +3,7 @@
 
 import { esc, renderMarkdown } from '../static/markdown.js';
 import { askerOf, askOf, labelOf, openQuestions } from './approvals.js';
-import { ago, nameOf, nobodyAnswers, nowGroups, progress, WAITS_SAYS, waitsElsewhere } from './model.js';
+import { ago, findAgents, nameOf, nobodyAnswers, nowGroups, progress, WAITS_SAYS, waitsElsewhere } from './model.js';
 import { SAYS, unreadSays } from './misread.js';
 
 const PATHS = {
@@ -109,6 +109,24 @@ export function nowList({ app, asked, last, others = '', now, on, host = 'your c
     + `<button class="row" data-go="factory">${avatar('', 'fac')}<span class="grow"><b class="cut">${app.factory?.length ? 'All projects' : 'Start a project'}</b>${app.factory?.length ? '' : '<span class="mu cut">You give a goal, agents build it</span>'}</span></button>`)
     + section('Running', 'running') + section('Done', 'done') + section('Not running', 'not_running')
     + (empty && !down ? noAgents(app, host, local) : '');
+}
+
+/** The list while something is looked for: the agents by name, then those whose
+ * chat has the words. chats: null on a computer that cannot look there. */
+export function searchList({ app, words, chats, now, on }) {
+  const named = findAgents(app, words);
+  const listed = new Map(findAgents(app, '').map(([a, group]) => [a.pane_id, [a, group]]));
+  const note = (text) => `<p class="mu sm" role="status">${text}</p>`;
+  const hits = (chats?.hits || []).filter((h) => listed.has(h.pane_id));
+  const hit = ({ pane_id, text }) => {
+    const [a, group] = listed.get(pane_id);
+    return `<button class="row" data-agent="${esc(pane_id)}" data-tab="chat"${pane_id === on ? ' aria-current="page"' : ''}>${avatar(...LOOK[group])}<span class="grow"><b class="cut">${esc(nameOf(a))}</b><span class="mu cut">${esc(text)}</span></span></button>`;
+  };
+  return h2('Agents') + (named.map(([a, group]) => agentRow(a, group, now, on)).join('') || note('No agent has this in its name, title, space or folder.'))
+    + (!chats ? '' : h2('In chats') + hits.map(hit).join('')
+      + (chats.failed ? note('The chats could not be searched. Press Enter in the search field to try again.')
+        : chats.busy ? note('Searching')
+          : (hits.length ? '' : note('No chat has these words.')) + (chats.partial ? note('Not everything was searched: a chat is very long, or it took too long.') : '')));
 }
 
 /** The conversation's rows as HTML. */

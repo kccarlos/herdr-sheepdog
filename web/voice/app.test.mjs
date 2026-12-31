@@ -2433,3 +2433,64 @@ test('the demo without a key says what to do and offers no call', async (t) => {
   assert.equal(page.els['app-main'].classList.contains('nobody'), true, 'nor does a scripted agent take words');
   assert.match(page.els.msgs.innerHTML, /What your agents did shows here/);
 });
+
+async function searching(t, features) {
+  const page = await agentPage(t), usual = fetch;
+  page.click({ go: 'now' });
+  page.state.features = features;
+  page.asked = [];
+  page.answers = [];
+  globalThis.fetch = (url, init) => (url !== '/api/agents/search' ? usual(url, init) : new Promise((resolve) => {
+    page.asked.push(JSON.parse(init.body).q);
+    page.answers.push((...hits) => resolve({ ok: true, status: 200, json: async () => ({ hits }) }));
+  }));
+  page.find = async (text, more = {}) => { page.els.find.value = text; page.els.find.on.input(more); await page.settled(); };
+  page.list = () => page.els.rest.innerHTML;
+  return page;
+}
+
+// Catches: words sent while a Chinese word is still being typed or after one
+// letter; the answer to older words shown for newer ones; a tap that does not
+// open the chat; the list that does not come back.
+test('the search shows the agents at once and then the chats that have the words', async (t) => {
+  const page = await searching(t, ['chat', 'search']);
+  assert.match(page.list(), /Conversation/);
+  await page.find('p');
+  assert.match(page.list(), /data-agent="m:pay"/);
+  assert.doesNotMatch(page.list(), /m:docs|In chats|Conversation/);
+  await page.find('tuikuan', { isComposing: true });
+  assert.deepEqual(page.asked, []);
+  await page.find('refund');
+  assert.match(page.list(), /No agent has this.*In chats.*Searching/);
+  await page.find('refund bug');
+  assert.deepEqual(page.asked, ['refund', 'refund bug']);
+  page.answers[0]({ pane_id: 'm:pay', text: 'an old refund' });
+  await page.settled();
+  assert.doesNotMatch(page.list(), /an old refund/);
+  assert.equal(page.asked.length, 2, 'and it starts no search of its own');
+  page.answers[1]({ pane_id: 'm:docs', text: 'the refund bug' });
+  await page.settled();
+  assert.match(page.list(), /In chats.*data-agent="m:docs" data-tab="chat".*the refund bug/);
+  page.click({ agent: 'm:docs', tab: 'chat' });
+  assert.equal(page.els['agent-chat'].hidden, false);
+  page.click({ go: 'now' });
+  await page.find('');
+  assert.match(page.list(), /Conversation/);
+});
+
+// Catches: a route that an older Sheepdog does not have was asked for; and words
+// typed while the computer was away that are never searched.
+test('without the feature only the names are searched, and a lost computer is asked when it is back', async (t) => {
+  const page = await searching(t, ['chat']);
+  await page.find('docs');
+  assert.match(page.list(), /m:docs/);
+  assert.doesNotMatch(page.list(), /In chats/);
+  assert.deepEqual(page.asked, []);
+  page.state.offline = true;
+  page.state.features = ['search'];
+  await page.find('docs x');
+  assert.deepEqual(page.asked, []);
+  page.look(); // the state is read again
+  await page.settled();
+  assert.deepEqual(page.asked, ['docs x']);
+});

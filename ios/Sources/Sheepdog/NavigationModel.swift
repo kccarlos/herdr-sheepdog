@@ -32,4 +32,7 @@ final class NavigationModel {
     /// Live Activity row): the presenting window's layout opens it (a push
     /// on iPhone, the detail on iPad), then clears it.
     var windowRequest: WindowRequest?
+    /// The window being opened starts on the chat, whatever the last one showed: the words were found
+    /// there. Consumed by that window.
+    @ObservationIgnored var opensChat: AgentWindowRoute?
 }

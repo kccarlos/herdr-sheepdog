@@ -321,6 +321,10 @@ private struct AgentWindowContent: View, Equatable {
         .animation(Theme.ease, value: state.notice)
         .onAppear {
             window.surface.apply(theme: theme)
+            if model.navigation.opensChat == AgentWindowRoute(paneID: agent.paneID, computer: computer) {
+                model.navigation.opensChat = nil
+                choice.choose(.chat)
+            }
             if coordinator != nil {
                 let ownerID = computer ?? model.currentComputerID
                 window.onEnded = { [weak model] in

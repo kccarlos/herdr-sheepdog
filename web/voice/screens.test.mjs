@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { conversationList, demoNote, nowList, otherQuestions, put, questionCard } from './screens.js';
+import { conversationList, demoNote, nowList, otherQuestions, put, questionCard, searchList } from './screens.js';
 
 const evil = '<img src=x onerror=alert(1)>';
 const question = { id: evil, agent: evil, summary: evil, command: evil, options: [{ index: 1, label: evil, description: evil, recommended: true }, { index: 2, label: 'No' }] };
@@ -15,6 +15,7 @@ test('nothing an agent wrote becomes HTML', () => {
     + questionCard({ pending: question, phase: 'answered', outcome: evil, spoken: evil })
     + questionCard({ pending: question, phase: 'gone', message: evil })
     + nowList({ app, last: { text: evil, time: evil } })
+    + searchList({ app, words: 'img', chats: { hits: [{ pane_id: 'p', text: evil }] } })
     + conversationList(['day', 'me', 'dog', 'ev', 'card', 'fold'].map((k) => ({ k, id: 1, failed: evil, icon: 'check', text: evil, time: evil, detail: evil, peek: [evil], rows: [{ k: 'ev', icon: 'check', text: evil, time: evil }] })), { steps: [{ text: evil, label: evil }] });
   assert.ok(!all.includes('<img'));
 });
@@ -156,4 +157,18 @@ test('the demo without a key says what to tap, then what comes next', () => {
   assert.match(demoNote({ demo: true, agents: [{ ...agent, last_block: { answered: true } }] }), /tests has your answer.*sheepdog setup/);
   assert.match(nowList({ app: {} }) + conversationList([]), /Ask what is going on<.*Ask what is going on, or say/);
   assert.ok(!demoNote({ demo: true, agents: [], questions: [{ ...q, agent: evil, options: [{ index: 1, label: evil }] }] }).includes('<img'));
+});
+
+// Catches: an empty or failed search that says nothing, or "No chat has these
+// words" where the chats were not read.
+test('the search says what it could not find or not search', () => {
+  const app = { agents: [{ pane_id: 'p', alias: 'billing', attention: { group: 'working' } }] };
+  const says = (chats, words = 'zebra') => searchList({ app, words, chats }).replace(/<[^>]+>/g, ' ').replace(/ +/g, ' ').trim();
+  const none = 'Agents No agent has this in its name, title, space or folder.';
+  assert.equal(says(null), none);
+  assert.equal(says({ busy: true }), none + ' In chats Searching');
+  assert.equal(says({ hits: [] }), none + ' In chats No chat has these words.');
+  assert.match(says({ hits: [], partial: true }), /No chat has these words\. Not everything was searched/);
+  assert.match(says({ failed: true }), /could not be searched.*Enter/);
+  assert.equal(says({ hits: [{ pane_id: 'p', text: 'a zebra' }, { pane_id: 'gone', text: 'zebra too' }] }), none + ' In chats billing a zebra');
 });

@@ -72,6 +72,8 @@ type Supervisor interface {
 	// Chat and ChatPicture are the agent's conversation (chat.go, feature chat).
 	Chat(ctx context.Context, paneID string, q workerlog.ChatQuery) (workerlog.ChatPage, error)
 	ChatPicture(ctx context.Context, paneID, ref string) (workerlog.Picture, error)
+	// SearchChats backs POST /api/agents/search (feature search).
+	SearchChats(ctx context.Context, panes []string, words string) (hits []supervisor.ChatHit, partial bool)
 	WindowPrompt(ctx context.Context, paneID, text string) (supervisor.WindowResult, error)
 	WindowKeys(ctx context.Context, paneID string, keys []string) (supervisor.WindowResult, error)
 }
@@ -333,6 +335,9 @@ type Server struct {
 	shellOn atomic.Bool
 	// planUpload is how long the upload of a plan's file may take.
 	planUpload time.Duration
+	// searches and searchTime are of the search in the chats (search.go).
+	searches   chatSearches
+	searchTime time.Duration
 	// tsOn is web.tailscale_https, live; tsErr the last failure to get
 	// the certificate (tsnet.go).
 	tsOn     atomic.Bool
@@ -435,7 +440,7 @@ func New(deps Deps) (*Server, error) {
 		}
 		deps.TLS = id
 	}
-	s := &Server{deps: deps, log: deps.Logger, mux: http.NewServeMux(), closing: make(chan struct{}), audio: feedback.NewAudioLog(), limits: newRateLimiter(), planUpload: planUploadTime, code: newCodeStates()}
+	s := &Server{deps: deps, log: deps.Logger, mux: http.NewServeMux(), closing: make(chan struct{}), audio: feedback.NewAudioLog(), limits: newRateLimiter(), planUpload: planUploadTime, code: newCodeStates(), searchTime: searchTime}
 	s.hub = newHub(s)
 	s.idem = newIdemStore(deps.Now)
 	if ch, ok := s.cardHost(); ok {
@@ -614,6 +619,7 @@ func (s *Server) routeTable() ([]route, error) {
 		route{"POST /api/spaces/{id}/commands/{cid}/run", accessDevice, s.handleRunCommand},
 		route{"POST /api/spaces/{id}/run", accessDevice, s.handleRunLine},
 		route{"POST /api/agents", accessDevice, s.handleNewAgent},
+		route{"POST /api/agents/search", accessDevice, s.handleChatSearch},
 		route{"POST /api/agents/{pane_id}/seen", accessDevice, s.handleAgentSeen},
 		route{"POST /api/agents/{pane_id}/pin", accessDevice, s.handleAgentPin},
 		route{"POST /api/spaces/{id}/mute", accessDevice, s.handleSpaceMute},
