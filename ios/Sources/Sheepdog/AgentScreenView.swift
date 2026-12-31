@@ -139,6 +139,7 @@ private struct AgentWindowView: View {
             .task(id: computer) {
                 if coordinator == nil, let computer { chatElsewhere = await model.chatOffered(on: computer) }
             }
+            .task(id: agent.paneID) { model.lookAtCode(agent, computer: computer) }
     }
 
     private var inputs: AgentWindowInputs {
@@ -388,7 +389,7 @@ private struct AgentWindowContent: View, Equatable {
     private var computerLine: String? { inputs.computerLine }
 
     private var header: some View {
-        AgentWindowHeader(name: name, state: live.shownState, computerLine: computerLine)
+        AgentWindowHeader(name: name, state: live.shownState, line: live.headerLine(place: computerLine))
             .equatable()
     }
 
@@ -456,8 +457,8 @@ private struct AgentWindowContent: View, Equatable {
                         .lineLimit(1)
                         .truncationMode(.middle)
                 }
-                if let place = computerLine ?? live.workspaceLabel?.trimmedOrNil {
-                    Text(place)
+                if let line = live.headerLine(place: computerLine ?? live.workspaceLabel) {
+                    Text(line)
                         .font(.caption)
                         .foregroundStyle(Theme.muted)
                         .lineLimit(1)
@@ -465,7 +466,7 @@ private struct AgentWindowContent: View, Equatable {
             }
             .layoutPriority(1)
             .accessibilityElement(children: .combine)
-            .accessibilityLabel("\(name), \(Theme.word(for: live.shownState))")
+            .accessibilityLabel([name, Theme.word(for: live.shownState), live.codeState].compactMap { $0 }.joined(separator: ", "))
             .accessibilityIdentifier("agentScreen.header")
             HStack(spacing: 2) {
                 if let onClose = pane.onClose {
@@ -696,13 +697,13 @@ private struct AgentWindowContent: View, Equatable {
 
 // MARK: - Pieces
 
-/// The iPhone window's title: the name, the state chip and, with several
-/// computers, the computer line. From values only, so it stays still
+/// The iPhone window's title: the name, the state chip and, under them, where
+/// the code stands and, with several computers, the computer line. From values only, so it stays still
 /// while the session or the terminal changes anything else.
 private struct AgentWindowHeader: View, Equatable {
     let name: String
     let state: Agent.State
-    let computerLine: String?
+    let line: String?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -713,8 +714,8 @@ private struct AgentWindowHeader: View, Equatable {
                     .truncationMode(.middle)
                 StateChip(state: state)
             }
-            if let computerLine {
-                Text(computerLine)
+            if let line {
+                Text(line)
                     .font(.caption)
                     .foregroundStyle(Theme.muted)
                     .lineLimit(1)

@@ -87,6 +87,9 @@ var errNoGit = errors.New("git not found")
 type gitRunner struct {
 	bin string
 	dir string
+	// conf and env are more settings ("key=value") for a caller with
+	// stricter rules (code_state.go).
+	conf, env []string
 }
 
 // run runs git with args in dir and returns at most max bytes of stdout
@@ -100,9 +103,10 @@ func (g gitRunner) run(ctx context.Context, max int, ok1 bool, args ...string) (
 		"-c", "core.fsmonitor=false",
 		"-c", "core.quotePath=false",
 		"--no-pager", "--no-optional-locks",
-	}, args...)
+	}, g.with(args)...)
 	cmd := exec.CommandContext(ctx, g.bin, full...)
 	cmd.Env = append(os.Environ(), "GIT_OPTIONAL_LOCKS=0", "GIT_TERMINAL_PROMPT=0", "GIT_PAGER=cat", "LC_ALL=C")
+	cmd.Env = append(cmd.Env, g.env...)
 	buf := &capWriter{max: max}
 	cmd.Stdout = buf
 	err = cmd.Run()
@@ -114,6 +118,15 @@ func (g gitRunner) run(ctx context.Context, max int, ok1 bool, args ...string) (
 		err = nil
 	}
 	return buf.buf.Bytes(), buf.over, err
+}
+
+// with puts the runner's own settings before args.
+func (g gitRunner) with(args []string) []string {
+	var out []string
+	for _, c := range g.conf {
+		out = append(out, "-c", c)
+	}
+	return append(out, args...)
 }
 
 // capWriter keeps the first max bytes and drops the rest.
@@ -141,7 +154,11 @@ func (s *Server) changesRepo(ctx context.Context, pane string) (gitRunner, *Chan
 	if !ok {
 		return gitRunner{}, nil, errNoAgent
 	}
-	cwd := hc.LocalCwd(pane, row.Cwd)
+	return s.repoAt(ctx, hc.LocalCwd(pane, row.Cwd))
+}
+
+// repoAt is changesRepo for a folder of this computer ("": not known).
+func (s *Server) repoAt(ctx context.Context, cwd string) (gitRunner, *ChangesResponse, error) {
 	if cwd == "" {
 		return gitRunner{}, &ChangesResponse{Reason: "no_cwd", Files: []ChangedFile{}}, nil
 	}

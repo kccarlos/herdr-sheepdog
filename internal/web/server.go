@@ -350,6 +350,8 @@ type Server struct {
 	live          liveConns
 	// activityWatch backs the Live Activity pushes (activity.go).
 	activityWatch activityWatch
+	// code is where the code of the stopped agents stands (code_state.go).
+	code *codeStates
 	// limits rate-limits sign-in and pairing per source address; conns
 	// caps open non-loopback connections (limits.go).
 	limits *rateLimiter
@@ -433,7 +435,7 @@ func New(deps Deps) (*Server, error) {
 		}
 		deps.TLS = id
 	}
-	s := &Server{deps: deps, log: deps.Logger, mux: http.NewServeMux(), closing: make(chan struct{}), audio: feedback.NewAudioLog(), limits: newRateLimiter(), planUpload: planUploadTime}
+	s := &Server{deps: deps, log: deps.Logger, mux: http.NewServeMux(), closing: make(chan struct{}), audio: feedback.NewAudioLog(), limits: newRateLimiter(), planUpload: planUploadTime, code: newCodeStates()}
 	s.hub = newHub(s)
 	s.idem = newIdemStore(deps.Now)
 	if ch, ok := s.cardHost(); ok {
@@ -620,6 +622,7 @@ func (s *Server) routeTable() ([]route, error) {
 		route{"POST /api/agents/{pane_id}/close", accessDevice, s.handleAgentClose},
 		route{"POST /api/agents/{pane_id}/attachments", accessDevice, s.handleAttachment},
 		route{"GET /api/agents/{pane_id}/changes", accessDevice, s.handleChanges},
+		route{"POST /api/agents/{pane_id}/code-state", accessDevice, s.handleCodeState},
 		route{"GET /api/agents/{pane_id}/changes/{path...}", accessDevice, s.handleChangeDiff},
 		route{"GET /api/agents/{pane_id}/files", accessDevice, s.handleFilesList},
 		route{"GET /api/agents/{pane_id}/files/{path...}", accessDevice, s.handleFileRead},
@@ -882,6 +885,7 @@ func (s *Server) Serve(ctx context.Context, drain time.Duration) error {
 	errc := make(chan error, 1)
 	go func() { errc <- srv.Serve(sl) }()
 	go s.watchActivities(ctx)
+	go s.watchCode(ctx, s.deps.Log.Tap(codeTapBuffer))
 	go s.watchTLS(ctx)
 	go s.watchTailscale(ctx)
 	go s.watchPlanFiles(ctx)

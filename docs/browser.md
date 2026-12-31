@@ -119,6 +119,8 @@ narrow for that, the conversation makes room until you go back or press
   A new branch, and opening another worktree, work only from the main space.
   With herdr-core you can start agents and open spaces; the rest of this, and a
   new branch for an agent, needs herdr-tui.
+- **See where the code of a stopped agent stands**, in its row and on its page: files not
+  committed, commits not on main yet, or all on main. [When it says nothing](app-screens.md#agents).
 - **See what an agent changed:** **Changes** lists the files that are not
   committed in the whole repository its folder is in, also those another agent
   changed. Press one to see its lines. **Files** has everything in that folder,

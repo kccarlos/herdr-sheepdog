@@ -313,7 +313,10 @@ device; so are the pictures it holds or names by their path, unmasked. Nothing o
 an agent's or space's working directory and git diffs; secret filenames
 (`.env`, `.ssh`, `.aws`, `.gnupg`, `.netrc`, private keys and certificates) are
 hidden in code (`403 hidden for safety`), and the event log records only the
-path, size and line count read (`files.read`), never file contents.
+path, size and line count read (`files.read`), never file contents. The line on where a stopped
+agent's code stands ("3 files not committed") is worked out by git on your computer, without
+the network, when the agent stops and when you open it. It is a count and the name of
+the main branch, goes only to your paired devices, and is not stored or logged.
 
 **Show screen (Mac).** With **Show screen**, the
 app shows your Mac's screen through the Mac's built-in Screen Sharing and sends

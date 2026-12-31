@@ -322,6 +322,14 @@ final class AttentionRequestTests: XCTestCase {
         XCTAssertNil(sent["turn"])
     }
 
+    func testOpeningAnAgentAsksForALookAtItsCode() async throws {
+        StubProtocol.handler = { _ in (202, Data(#"{"ok":true}"#.utf8)) }
+        try await StubProtocol.client().lookAtCode(paneID: "w5:p1")
+        let request = try XCTUnwrap(StubProtocol.seen.last)
+        XCTAssertEqual(request.httpMethod, "POST")
+        XCTAssertEqual(request.url?.path, "/api/agents/w5:p1/code-state")
+    }
+
     func testPinAndUnpin() async throws {
         StubProtocol.handler = { _ in (200, Data(#"{"ok":true}"#.utf8)) }
         let client = StubProtocol.client()
@@ -511,6 +519,7 @@ final class AttentionEventTests: XCTestCase {
     func testAttentionAndMuteEventsRefreshTheState() {
         XCTAssertTrue(AttentionEvents.refreshesState("agent.attention"))
         XCTAssertTrue(AttentionEvents.refreshesState("space.muted"))
+        XCTAssertTrue(AttentionEvents.refreshesState("agent.code_state"))
         XCTAssertFalse(AttentionEvents.refreshesState("agent.other"))
         XCTAssertFalse(AttentionEvents.refreshesState("herdr.transition"))
     }

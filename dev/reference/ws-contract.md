@@ -1867,6 +1867,42 @@ Both are logged as metadata only: `web.changes {repo, files, hidden, truncated,
 dur_ms}` and `web.changes.diff {bytes, truncated, status}`, never a path or
 a line of the diff.
 
+## Code state
+
+One line on where the code of a stopped agent stands: `code_state` on an agent
+of `GET /api/state`, in the daemon's words, for its card and its page.
+
+| Line | Means |
+|---|---|
+| `3 files not committed` | what `changes` counts, hidden files included |
+| `2 commits not on main yet` | commits whose work the default branch lacks, here and on `origin` as last fetched |
+| `1 commit not on origin/main yet` | on the local default branch, not on `origin`'s as last fetched |
+| `all on main` | nothing is left: `origin`'s default branch, or the local one without a remote, has every commit, the same changes, or the same content of every file the branch changed (a squash) |
+
+The name is the repository's own default branch: `origin/HEAD`, else `main` or
+`master` when only one of them exists. **No line rather than a false one.** The
+field is absent when the agent is not `done` or `idle`, while any agent works in
+that repository, for a session (`view_only`) or another computer's agent, in a
+folder the changes view refuses, and when git leaves a doubt: no known default
+branch, no common history, a git call that fails or runs out of time. Commits are
+also not counted when the branch's upstream is gone (it was probably merged),
+with a remote named `upstream`, or in a shallow clone; "all on" is not said with
+submodules, whose own changes are not looked for. A squash after which `main`
+changed the same files again still counts as commits not on `main`.
+
+git looks once when an agent stops (`working` or `blocked` to `done` or `idle`)
+and once for **`POST /api/agents/{pane_id}/code-state`**, which a client sends
+when somebody opens the agent. It answers `202 {"ok": true}` at once, `404` for
+an untracked pane. Nothing polls and nothing is looked at when the daemon starts:
+one folder at a time, 10 s at most, and agents in one folder share a look. When
+a line changed, `agent.code_state {dur_ms}` is logged, without a path or the
+line, and clients read `/api/state` again. The lines are kept in memory only;
+no model and no voice gets them.
+
+The look follows the rules of *Changes*, and also runs no hook and no filter
+program (`filter.*`) and never fetches: with a changed file that has a filter
+(Git LFS) there is no line, since only the filter knows if it changed.
+
 ## Files
 
 Feature `files`. A read-only browser of the agent's folder (`cwd` in

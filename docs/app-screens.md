@@ -138,6 +138,12 @@ works on.
 - **Seen and unread:** opening an agent's window, or expanding its card, marks
   it seen. **Mark as unread** marks it unread again. The badge on the tab counts
   the agents that need you, never the unread ones.
+- **Where the code stands:** the card and the window of an agent that stopped say it in one
+  line: "3 files not committed", "2 commits not on main yet" or "all on main".
+  Sheepdog looks when the agent stops and when you open it, only on your computer:
+  it compares with what git there fetched last, so a merge on GitHub shows after the
+  next fetch. When it cannot be sure it says nothing, for example outside a git
+  repository or for an agent on another computer reached through herdr.
 - **An expanded card** shows the last result, what the agent last wrote, the
   files it touched, the last question it was asked and your answer, and its
   space, with one row of buttons: **Pin to top · Mark as unread · Files** (**Mark
