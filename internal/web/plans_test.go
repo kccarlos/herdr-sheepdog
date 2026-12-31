@@ -113,6 +113,9 @@ type fakeAgents struct {
 	Supervisor
 	AgentActions
 	got supervisor.NewAgentRequest
+	// reopened are UserReopen's calls, refuse its answer.
+	reopened []string
+	refuse   error
 }
 
 func (f *fakeAgents) UserNewAgent(_ context.Context, req supervisor.NewAgentRequest) (supervisor.NewAgentResult, error) {

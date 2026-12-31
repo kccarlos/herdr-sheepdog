@@ -28,6 +28,7 @@ mostly carry the name of the type. How to run them is in
 | conversation | `ConversationHistory`, `ConversationTimeline` | `ConversationHistoryTests` | [0010](../design/0010-conversation-timeline.md) |
 | questions and approvals | `ApprovalFlow` | `ApprovalFlowTests` | [ws-contract.md](ws-contract.md) |
 | agent list, unread, mute | `Flock`, `Attention.swift`, `FlockView` | `FlockTests`, `AttentionTests.swift` | [ws-contract.md](ws-contract.md#attention) |
+| agents that ended, Open again (only when the daemon lists `agent-reopen`) | `EndedAgent.swift`, `EndedAgentsSection.swift` | `EndedAgentTests` | [ws-contract.md](ws-contract.md#open-again) |
 | search over the agent lists (in the chats only when the daemon lists `search`) | `AgentSearch.swift`, `AgentSearchView.swift` | `AgentSearchTests` | [ws-contract.md](ws-contract.md#search-in-the-chats) |
 | agent window, terminal | `AgentWindowState`, `TermSocket`, `SwiftTermSurface` | `AgentWindowTests`, `TerminalWidthTests` | [term-contract.md](term-contract.md), [0006](../design/0006-phone-terminal.md) |
 | agent window, View as chat (only when the daemon lists `chat`) | `AgentChat.swift`, `AgentChatRows.swift`, `AgentChatController`, `AgentChatList` | `AgentChatTests`, `AgentChatScreenTests.swift`, `AgentChatUITests` | [ws-contract.md](ws-contract.md#agent-window-the-chat) |

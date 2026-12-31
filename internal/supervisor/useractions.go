@@ -95,6 +95,8 @@ type NewAgentRequest struct {
 	Name string
 	// Model is the model to start with ("" for the CLI's default).
 	Model string
+	// session is the conversation to open again (UserReopen only).
+	session string
 }
 
 // NewAgentResult is the started agent's pane and the line to show.
@@ -145,7 +147,7 @@ func (s *Supervisor) UserNewAgent(ctx context.Context, req NewAgentRequest) (New
 	// A folder joins the space that works in it (startAgent matches it
 	// as the orchestrator's new_agent_dir does), unless NewSpace; a fresh
 	// worktree is always a new space.
-	st, err := s.startAgent(ctx, spawnStart{Kind: req.Kind, Model: req.Model, Space: req.Space, Dir: req.Dir, NewSpace: req.NewSpace || req.Worktree != "", Worktree: req.Worktree, Text: req.Text, Name: req.Name, Via: "user"})
+	st, err := s.startAgent(ctx, spawnStart{Kind: req.Kind, Model: req.Model, Space: req.Space, Dir: req.Dir, NewSpace: req.NewSpace || req.Worktree != "", Worktree: req.Worktree, Text: req.Text, Name: req.Name, Session: req.session, Via: "user"})
 	if err != nil {
 		return NewAgentResult{}, err
 	}
@@ -165,7 +167,11 @@ func (s *Supervisor) UserNewAgent(ctx context.Context, req NewAgentRequest) (New
 		}()
 	}
 	kw := state.KindWord(req.Kind)
-	s.tellBrain(fmt.Sprintf("the user started a new %s in %s from the phone", kw, st.Where))
+	did := "started a new " + kw
+	if req.session != "" {
+		did = "opened an earlier " + kw + " again, with its conversation,"
+	}
+	s.tellBrain(fmt.Sprintf("the user %s in %s from the phone", did, st.Where))
 	res := NewAgentResult{PaneID: st.PaneID, Blocked: out.Blocked, Spoken: kw + " is ready in " + st.Where + "."}
 	if out.Blocked {
 		res.Spoken = kw + " started in " + st.Where + " and asks a question first."

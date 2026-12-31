@@ -1785,6 +1785,15 @@ final class SessionViewModel: ObservableObject {
                                         remembered: fleet.current?.features)
     }
 
+    /// The current computer's agents that ended and can be opened again; none
+    /// from a daemon without the feature.
+    var endedAgents: [EndedAgent] {
+        guard DaemonFeatureSupport.has(EndedAgent.feature, handshake: linkModel.handshake,
+                                       helloFeatures: linkModel.hello?.features,
+                                       remembered: fleet.current?.features) else { return [] }
+        return fleet.current?.endedAgents ?? []
+    }
+
     /// Runs `body` against the daemon (the agent actions). Throws when no
     /// daemon is configured.
     func daemon<T>(_ body: @escaping @Sendable (DaemonClient) async throws -> T) async throws -> T {

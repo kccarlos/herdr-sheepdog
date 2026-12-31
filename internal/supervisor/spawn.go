@@ -148,6 +148,9 @@ type spawnStart struct {
 	// of the placeholder ("" clears it: the agent keeps its computed
 	// spoken name).
 	Name string
+	// Session is the program's own session to open again (ended.go), "" for
+	// a new one.
+	Session string
 	// Via is who asked: "orchestrator" or "user" (a tap).
 	Via string
 	// Authorise, when set, runs under s.mu just before the rate cap is
@@ -166,6 +169,8 @@ type started struct {
 	Where string
 	// Name is spawnStart.Name: the herdr name the placeholder becomes.
 	Name string
+	// Session is spawnStart.Session.
+	Session string
 }
 
 // startAgent is the one start path: it resolves the directory, takes a
@@ -182,6 +187,12 @@ func (s *Supervisor) startAgent(ctx context.Context, req spawnStart) (started, e
 	sp, ok := s.herdr.(Spawner)
 	if !ok {
 		return refuse("no herdr spawner", errors.New("starting a new agent is not available here"))
+	}
+	args := spawnArgs(req.Kind, req.Model)
+	if req.Session != "" {
+		if args = resumeArgs(req.Kind, req.Session); args == nil {
+			return refuse("bad session", fmt.Errorf("%w: this conversation cannot be opened again", ErrUserAction))
+		}
 	}
 	var wt WorktreeCreator
 	if req.Worktree != "" {
@@ -266,7 +277,7 @@ func (s *Supervisor) startAgent(ctx context.Context, req spawnStart) (started, e
 		return started{}, fmt.Errorf("could not open a pane in %s: %w", dir.Name, err)
 	}
 	s.waitShell(ctx, sp, pane.PaneID)
-	if err := sp.StartAgent(ctx, pane.PaneID, launchName(), req.Kind, spawnArgs(req.Kind, req.Model), spawnStartWait); err != nil {
+	if err := sp.StartAgent(ctx, pane.PaneID, launchName(), req.Kind, args, spawnStartWait); err != nil {
 		s.log.Log(logSource, "supervisor.spawn_error", pane.PaneID, map[string]any{"dir": dir.Path, "kind": req.Kind, "stage": "start", "via": req.Via, "error": err.Error()})
 		return started{}, &StartError{PaneID: pane.PaneID, Reason: ReasonStartFailed, Err: fmt.Errorf("could not start %s in %s: %w", state.KindWord(req.Kind), where, err)}
 	}
@@ -274,8 +285,11 @@ func (s *Supervisor) startAgent(ctx context.Context, req spawnStart) (started, e
 	if req.Model != "" {
 		fields["model"] = req.Model
 	}
+	if req.Session != "" {
+		fields["resumed"] = true
+	}
 	s.log.Log(logSource, "supervisor.spawn", pane.PaneID, fields)
-	return started{PaneID: pane.PaneID, Dir: dir, Where: where, Name: req.Name}, nil
+	return started{PaneID: pane.PaneID, Dir: dir, Where: where, Name: req.Name, Session: req.Session}, nil
 }
 
 // spaceDir is the start place in workspace id: its first pane (split
@@ -342,6 +356,9 @@ const (
 	ReasonBusy          = "busy"
 	ReasonDirty         = "dirty"
 	ReasonOpenWorktrees = "open_worktrees"
+	// Why an ended agent is not opened again (ended.go).
+	ReasonRunning    = "running"
+	ReasonFolderGone = "folder_gone"
 )
 
 // ReasonError is a refused start, close or removal with its code.
@@ -828,6 +845,7 @@ func (s *Supervisor) followStart(st started, kind, text string, waitLaunch bool)
 	renames := 0
 	for {
 		row, ok := s.store.Get(paneID)
+		s.noteResumed(row, kind, st.Session)
 		switch {
 		case ok && (row.State != herdr.StateUnknown && row.State != "" || s.atInputLine(ctx, paneID, kind)):
 			if !seen {

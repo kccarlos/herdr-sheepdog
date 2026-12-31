@@ -118,6 +118,9 @@ narrow for that, the conversation makes room until you go back or press
 - **Start an agent:** press **+** at the top, then **New agent**. Pick a folder,
   the agent and, if you like, a model, a new branch and what it should do. Its
   page opens when it runs.
+- **Open an agent again:** **Ended**, at the end of the list, holds the agents that
+  ended or whose window was closed. **Open again** goes on with the same conversation.
+  [Which ones it holds](app-screens.md#open-an-agent-again).
 - **Spaces**, also under **+**: every folder that is open in herdr, with its
   agents. In a space you can start an agent, run or save a command, open another
   worktree of the repository, and rename or close the space. Commands need

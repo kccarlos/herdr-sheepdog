@@ -336,6 +336,14 @@ type Supervisor struct {
 
 	sessions sessionList // (sessions.go)
 
+	// ended is the list of ended agents once endedRead, reopening the ones a
+	// tap is opening (ended.go); both under endedMu.
+	endedMu    sync.Mutex
+	ended      []EndedAgent
+	endedRead  bool
+	reopening  map[string]bool
+	phoneShell func(paneID string) bool
+
 	store   *state.Store
 	herdr   Herdr
 	querier Querier

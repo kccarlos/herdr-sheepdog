@@ -90,6 +90,7 @@ binary version.
   | `slash-commands` | the commands to offer while "/" is typed to an agent (*Slash commands*) | with `screen` |
   | `agent-actions` | the user's own New agent, Rename, Stop and Close routes (*Agent actions*) | with `screen` |
   | `agent-model` | `"model"` on `POST /api/agents`, `"models"` on a kind of `GET /api/spaces` (*Agent actions*) | with `agent-actions` |
+  | `agent-reopen` | `ended_agents` in `/api/state` and `POST /api/agents/reopen` (*Open again*) | with `agent-actions` |
   | `attention` | each agent of `/api/state` has an `attention`, plus `attention_counts`; `POST /api/agents/{pane_id}/seen` and `/pin`; the `agent.attention` event (*Attention*) | when the daemon keeps seen and pinned marks (always, in practice) |
   | `space-mute` | `POST /api/spaces/{id}/mute`, `space_mutes` in `/api/state`, `muted` on a space, the `space.muted` event (*Attention*) | when the daemon keeps space mutes (always, in practice) |
   | `term` | the terminal socket `GET /term` for live agent windows ([`term-contract.md`](term-contract.md)) | when herdr is 0.9.2 or newer, or herdr-core has `terminal.attach` (not with `--herdr=mock`) |
@@ -1614,6 +1615,36 @@ phone").
   still runs; it drops the agent's open question.
 - **Close** ends the agent's pane (`pane.close`). The app confirms it with
   the agent's name first. The pane sheepdog itself runs in is refused.
+
+### Open again
+
+Feature `agent-reopen`. `GET /api/state` lists the agents that ended, or whose
+window was closed, and that can be opened again with their conversation, newest
+first (the key is absent when there are none):
+
+```
+"ended_agents": [{"id": "0199aaaa-1111-4222-8333-000000000001", "kind": "claude",
+  "name": "Login fix", "given": "login fix", "cwd": "/Users/u/code/shop", "ended_at": "2026-12-31T10:00:00Z"}]
+```
+
+`id` is the program's own session id, `given` the name the user gave the agent,
+if any. The daemon lists an agent it saw end itself, of kind `claude` or
+`codex`, whose session id (a UUID, nothing else) and folder it knows and whose
+program kept a record: at most the last 20, for at most 14 days, in
+`<data_dir>/ended_agents.json` (mode 0600). Agents of the factory, on another
+computer and those whose session runs again are left out, and so is one that ran
+in a phone shell while the shell is off (`phone_shell: true` while it is on).
+`agent.ended {kind}` is logged when one is added.
+
+`POST /api/agents/reopen {"id"}` starts the program in that folder with its own
+option, `claude --resume <id>` ([its docs](https://code.claude.com/docs/en/sessions))
+or `codex resume <id>` ([its source](https://github.com/openai/codex/blob/main/codex-rs/cli/src/main.rs),
+`ResumeCommand`). It is New agent with that folder as `dir`: the same answer,
+folder rule, cap and `reason`s, plus `folder_gone` (`400`) and `running` (`409`:
+an agent in herdr has the session, a Claude Code outside herdr has it, or another
+tap is opening it; a Codex outside herdr is not seen). An `id` that is not listed
+is a `404`. The agent leaves the list once it runs; after a failed start it stays.
+No voice tool, orchestrator tool or assistant can open one or gets the list.
 
 ## Spaces
 

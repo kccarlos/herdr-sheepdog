@@ -48,7 +48,7 @@ async function boot(t, origin, { saved = true, questions = 1, turn = [200, { rep
     if (net.refuses && /^\/api\/(state|auth)/.test(url)) return url === '/api/auth/challenge' ? reply(200, { daemon_id: 'D1', nonce: 'n' }) : reply(401, { reason: 'device_revoked' });
     if (url === '/static/apple-touch-icon.png') return { ok: iconOK, blob: async () => 'the icon' };
     if (url === '/api/turn') return keys.push(init.headers['Idempotency-Key']), sent.push(JSON.parse(init.body).text), reply(...await (net.turn || turn));
-    if (net.space && /^\/api\/(agents$|spaces)/.test(url)) return init.method && (net.sent ||= []).push([init.method, url.slice(5), init.body && JSON.parse(init.body), init.headers['Idempotency-Key'], init.signal.ms]), net.space(url.slice(5), init.method, reply);
+    if (net.space && /^\/api\/(agents$|agents\/reopen$|spaces)/.test(url)) return init.method && (net.sent ||= []).push([init.method, url.slice(5), init.body && JSON.parse(init.body), init.headers['Idempotency-Key'], init.signal.ms]), net.space(url.slice(5), init.method, reply);
     if (net.at && url in net.at) return (net.asked ||= []).push(url), net.at[url] ? reply(200, net.at[url]) : reply(404, { reason: 'not_found' });
     if (url.endsWith('/code-state')) return (net.looks ||= []).push(decodeURIComponent(url.slice(12))), reply(202, { ok: true });
     if (url.startsWith('/api/agents/') && init.method === 'POST') { (net.acts ||= []).push([decodeURIComponent(url.slice(12)), JSON.parse(init.body), init.headers['Idempotency-Key']]); return net.act ? net.act() : reply(200, { ok: true, spoken: 'Done.' }); }
@@ -1506,6 +1506,26 @@ test('an agent that did not start keeps the words and says why; after no answer 
   page.net.answer = [502, { error: 'claude did not start', pane_id: 'm:shell' }];
   await page.submit();
   assert.deepEqual([location.hash, page.els['space-words'].value], ['#agent/m%3Ashell', 'Go']); // its terminal says why
+});
+
+// Catches: a tap that opens two, one tried again after no answer that opens a second, and a refusal nobody reads.
+test('open again: one tap opens one agent, and a refusal says why', async (t) => {
+  const page = await inSpaces(t);
+  const tap = () => page.press({ space: 'reopen', id: 'a-1' });
+  page.net.answer = [400, { error: 'bad request: the folder of Login fix is gone: /r/shop', reason: 'folder_gone' }];
+  await tap();
+  assert.match(page.els.error.textContent, /^The folder of Login fix is gone/);
+  const { space } = page.net;
+  page.net.space = async (url, method, reply) => { if (method) throw new Error('lost'); return space(url, method, reply); };
+  await tap();
+  page.net.space = space;
+  page.net.answer = [200, { ok: true, pane_id: 'm:new', spoken: 'Claude is ready in shop.' }];
+  page.net.agents = [{ pane_id: 'm:new', state: 'idle' }];
+  await Promise.all([tap(), tap()]);
+  assert.deepEqual(page.sentTo().map((s) => s.slice(0, 3)), Array(3).fill(['POST', 'agents/reopen', { id: 'a-1' }]));
+  const keys = page.net.sent.map((s) => s[3]);
+  assert.deepEqual([keys[0] === keys[1], keys[1] === keys[2]], [false, true]);
+  assert.equal(location.hash, '#agent/m%3Anew');
 });
 
 // Catches: an agent that never started was shown as closed, and the reason went away after some seconds.

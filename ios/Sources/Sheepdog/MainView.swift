@@ -128,7 +128,7 @@ struct PhoneRootView: View {
     @State private var questionArea: CGFloat = 0
 
     private var paneState: FlockPaneState {
-        model.flockPaneState(hasAgents: !model.agentsModel.factoryList.isEmpty)
+        model.flockPaneState(hasAgents: !model.agentsModel.factoryList.isEmpty || !model.endedAgents.isEmpty)
     }
 
     private var menus: SessionMenus { SessionMenus(model: model, ui: ui, scenes: scenes, sceneID: sceneID) }

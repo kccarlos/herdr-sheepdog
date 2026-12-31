@@ -101,6 +101,9 @@ type AgentActions interface {
 	UserRename(ctx context.Context, paneID, name string) (string, error)
 	UserInterrupt(ctx context.Context, paneID string) (string, error)
 	UserClose(ctx context.Context, paneID string) (string, error)
+	// EndedAgents and UserReopen are Open again (feature agent-reopen).
+	EndedAgents(shells bool) []supervisor.EndedAgent
+	UserReopen(ctx context.Context, id string, shells bool) (supervisor.NewAgentResult, error)
 }
 
 // EventInjector is the Watcher's optional second input channel (POST
@@ -449,6 +452,9 @@ func New(deps Deps) (*Server, error) {
 		ch.SetCardSink(cardSink{s.hub})
 	}
 	s.term = newTermServer(s, deps.Term)
+	if h, ok := deps.Supervisor.(interface{ SetPhoneShells(func(string) bool) }); ok {
+		h.SetPhoneShells(s.term.isShell)
+	}
 	s.shellOn.Store(deps.Shell)
 	s.tsOn.Store(deps.TailscaleHTTPS)
 	devs, err := loadDeviceStore(deps.DataDir)
@@ -622,6 +628,7 @@ func (s *Server) routeTable() ([]route, error) {
 		route{"POST /api/spaces/{id}/commands/{cid}/run", accessDevice, s.handleRunCommand},
 		route{"POST /api/spaces/{id}/run", accessDevice, s.handleRunLine},
 		route{"POST /api/agents", accessDevice, s.handleNewAgent},
+		route{"POST /api/agents/reopen", accessDevice, s.handleReopen},
 		route{"POST /api/agents/search", accessDevice, s.handleChatSearch},
 		route{"POST /api/agents/{pane_id}/seen", accessDevice, s.handleAgentSeen},
 		route{"POST /api/agents/{pane_id}/pin", accessDevice, s.handleAgentPin},

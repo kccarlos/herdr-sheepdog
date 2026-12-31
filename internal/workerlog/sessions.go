@@ -117,6 +117,23 @@ func (r *Reader) MayCarrySessions() bool {
 	return false
 }
 
+// ClaudeRuns reports whether a Claude Code that runs on this computer, in
+// herdr or not, says that it has session id open.
+func (r *Reader) ClaudeRuns(id string) bool {
+	files, _ := filepath.Glob(filepath.Join(r.opts.ClaudeSessions, "*.json"))
+	for _, f := range files {
+		data, err := os.ReadFile(f)
+		pid, notPID := strconv.Atoi(strings.TrimSuffix(filepath.Base(f), ".json"))
+		if err != nil || notPID != nil || !strings.Contains(string(data), id) {
+			continue
+		}
+		if s, found := r.claudeFile(pid, r.procStart); found && s.ID == id && r.procStart(pid) != "" {
+			return true // one that has ended has no start
+		}
+	}
+	return false
+}
+
 // readClaudePIDFile is claudeFile for one process, when its session is known.
 func (r *Reader) readClaudePIDFile(pid int) (LiveSession, bool) {
 	s, found := r.claudeFile(pid, r.procStart)

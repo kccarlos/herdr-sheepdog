@@ -98,6 +98,9 @@ const (
 	// FeatureAgentModel: POST /api/agents takes "model", and a kind of
 	// GET /api/spaces may list "models".
 	FeatureAgentModel = "agent-model"
+	// FeatureAgentReopen: ended_agents in /api/state and POST
+	// /api/agents/reopen.
+	FeatureAgentReopen = "agent-reopen"
 	// FeatureAttention: /api/state gives each agent an "attention" (group,
 	// unread, pinned, …) beside attention_counts; POST
 	// /api/agents/{pane_id}/seen and /pin; the agent.attention event.

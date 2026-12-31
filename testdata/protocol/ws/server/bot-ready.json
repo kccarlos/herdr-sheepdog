@@ -18,6 +18,7 @@
     "screen-ansi",
     "agent-actions",
     "agent-model",
+    "agent-reopen",
     "cards",
     "term",
     "plans",

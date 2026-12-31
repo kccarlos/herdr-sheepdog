@@ -33,7 +33,7 @@ struct AllAgentsView: View {
     private var everyAgent: FactoryAgentsList { model.agentsModel.factoryList }
     /// The current computer's list, as the search leaves it.
     private var factoryList: FactoryAgentsList { everyAgent.matching(search) }
-    private var paneState: FlockPaneState { model.flockPaneState(hasAgents: !everyAgent.isEmpty) }
+    private var paneState: FlockPaneState { model.flockPaneState(hasAgents: !everyAgent.isEmpty || !model.endedAgents.isEmpty) }
     private var shown: [Agent] { factoryList.shown(filter) }
 
     private var settledFactoryAsk: PendingAction? { search.isEmpty ? everyAgent.settledAsk(from: model.approval) : nil }
@@ -41,6 +41,8 @@ struct AllAgentsView: View {
     private var currentHasMatches: Bool { factoryList.hasMatches(filter, settled: settledFactoryAsk) }
 
     private var showsPlans: Bool { search.isEmpty && filter != .working && model.fleet.current?.openPlans.isEmpty == false }
+
+    private var showsEnded: Bool { search.isEmpty && filter == .all && !model.endedAgents.isEmpty }
 
     private var expandAll: ExpandAll { ExpandAll(shown: shown) { model.questionCard(for: $0) != nil } }
 
@@ -65,7 +67,7 @@ struct AllAgentsView: View {
                     ComputerHeaderRow(id: model.currentComputerID).padding(.horizontal, 24).padding(.top, 14)
                 }
                 FlockUnavailableView(state: paneState, addsComputer: false)
-            } else if search.isEmpty, !currentHasMatches, !showsPlans, model.otherSnapshots.isEmpty {
+            } else if search.isEmpty, !currentHasMatches, !showsPlans, !showsEnded, model.otherSnapshots.isEmpty {
                 ContentUnavailableView {
                     Label(filter.emptyText, systemImage: filter == .waiting ? "hand.raised" : "square.grid.2x2")
                 } actions: {
@@ -185,6 +187,7 @@ struct AllAgentsView: View {
                         ComputerHeaderRow(id: model.currentComputerID)
                         if filter != .working { PlanRows(computerID: model.currentComputerID) }
                         sectioned(factoryList, computer: nil)
+                        if showsEnded { EndedAgentsSection() }
                     } else {
                         ForEach(sections) { computer in
                             let offline: Bool = { if case .offline = computer.reachability { return true }; return false }()
@@ -195,6 +198,7 @@ struct AllAgentsView: View {
                                 if filter != .working, !offline { PlanRows(computerID: computer.id) }
                                 if computer.isCurrent {
                                     sectioned(factoryList, computer: nil)
+                                    if showsEnded { EndedAgentsSection() }
                                 } else if offline {
                                     OfflineComputerRow(name: computer.name, lastSeen: computer.lastSeen(), update: computer.updateMessage) { model.session(computer.id)?.retry() }
                                 } else {

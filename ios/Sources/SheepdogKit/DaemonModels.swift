@@ -755,6 +755,8 @@ public struct DaemonState: Codable, Equatable, Sendable {
     public var attentionCounts: AttentionCounts?
     /// The muted spaces (feature `space-mute`).
     public var spaceMutes: [SpaceMute]?
+    /// The agents that can be opened again (feature `agent-reopen`).
+    public var endedAgents: [EndedAgent]?
     /// One head per factory project; nil from a daemon with no projects
     /// (or without the factory), `[]` when the key is an empty list.
     public var factory: [FactoryProjectHead]?
@@ -766,13 +768,15 @@ public struct DaemonState: Codable, Equatable, Sendable {
         case herdrBackendOverride = "herdr_backend_override"
         case attentionCounts = "attention_counts"
         case spaceMutes = "space_mutes"
+        case endedAgents = "ended_agents"
         case pendingAction = "pending_action"
         case voiceProvider = "voice_provider"
         case voiceModel = "voice_model"
         case conversationStartedAt = "conversation_started_at"
     }
 
-    public init(agents: [Agent], pendingAction: PendingAction? = nil, questions: [PendingAction]? = nil, voice: VoiceInfo, herdr: String? = nil, herdrBackend: String? = nil, herdrBackends: [String]? = nil, herdrBackendOverride: String? = nil, version: String? = nil, brain: BrainInfo? = nil, voiceProvider: String? = nil, voiceModel: String? = nil, conversationStartedAt: Date? = nil, update: UpdateInfo? = nil, attentionCounts: AttentionCounts? = nil, spaceMutes: [SpaceMute]? = nil, factory: [FactoryProjectHead]? = nil) {
+    public init(agents: [Agent], pendingAction: PendingAction? = nil, questions: [PendingAction]? = nil, voice: VoiceInfo, herdr: String? = nil, herdrBackend: String? = nil, herdrBackends: [String]? = nil, herdrBackendOverride: String? = nil, version: String? = nil, brain: BrainInfo? = nil, voiceProvider: String? = nil, voiceModel: String? = nil, conversationStartedAt: Date? = nil, update: UpdateInfo? = nil, attentionCounts: AttentionCounts? = nil, spaceMutes: [SpaceMute]? = nil, endedAgents: [EndedAgent]? = nil, factory: [FactoryProjectHead]? = nil) {
+        self.endedAgents = endedAgents
         self.factory = factory
         self.update = update
         self.attentionCounts = attentionCounts
@@ -810,6 +814,7 @@ public struct DaemonState: Codable, Equatable, Sendable {
         update = try c.decodeIfPresent(UpdateInfo.self, forKey: .update)
         attentionCounts = try c.decodeIfPresent(AttentionCounts.self, forKey: .attentionCounts)
         spaceMutes = try c.decodeIfPresent([SpaceMute].self, forKey: .spaceMutes)
+        endedAgents = try? c.decodeIfPresent([EndedAgent].self, forKey: .endedAgents)
         if var heads = try? c.nestedUnkeyedContainer(forKey: .factory) {
             factory = []
             while !heads.isAtEnd {

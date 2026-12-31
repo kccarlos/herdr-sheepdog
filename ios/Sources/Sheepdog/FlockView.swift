@@ -225,6 +225,7 @@ private struct FlockScrollContent: View {
                     }
                 }
             }
+            EndedAgentsSection()
         }
     }
 
