@@ -4,6 +4,7 @@
 
 import { esc } from '../static/markdown.js';
 import { newIdempotencyKey } from './approvals.js';
+import { clock } from './model.js';
 import { avatar, h2, put } from './screens.js';
 
 const $ = (id) => document.getElementById(id);
@@ -34,6 +35,15 @@ export function closeText(s, removed = false) {
 /** The computer's own words, without the name of the error before them. */
 const plain = (error) => { const t = error.replace(/^(bad request|not permitted|an agent is busy there): /, ''); return t[0].toUpperCase() + t.slice(1); };
 const busyIn = (s) => s.agents.filter((a) => /^(working|blocked)$/.test(a.state)).map((a) => a.name);
+
+const WINDOWS = { 300: '5 hours', 10080: 'Week' }; // by their minutes
+/** "5 hours: 62% left, resets 3:45 PM · Week: 81% left, resets Mon": what the computer says is left of a subscription. A limit of one model shows only when that model is picked. */
+export function usageLine(got, model, now) {
+  return (got?.windows || []).filter((w) => WINDOWS[w.minutes] && Date.parse(w.resets_at) > now && (!w.model || model.toLowerCase().includes(w.model.toLowerCase()))).map((w) => {
+    const at = Date.parse(w.resets_at);
+    return WINDOWS[w.minutes] + (w.model ? ', ' + w.model : '') + ': ' + w.left + '% left, resets ' + (at - now < 86_400_000 ? clock(at) : new Date(at).toLocaleDateString([], { weekday: 'short' }));
+  }).join(' · ');
+}
 
 const noAccess = (list = []) => {
   const denied = list.filter((b) => b.reason !== 'slow').map((b) => b.path);
@@ -75,7 +85,7 @@ const ASKS = {
 };
 const NEEDS = { where: 'Pick a folder first.', kind: 'No agent to start was found on your computer. Install Claude Code, Codex or another one first.', name: 'Give it a name first.', line: 'Write the command first.' };
 
-export function createSpaces({ state, read, act, go, note, fail, tell, refresh, changed }) {
+export function createSpaces({ state, read, act, authedFetch, go, note, fail, tell, refresh, changed }) {
   let id = null; // null: another screen; '': every space
   let got = null, trouble = '', trees = null, readFor = null, no = 0; // only the newest reading counts
   let ask = null, busy = false; // what the open dialog is about; a button of the page is at work
@@ -135,6 +145,17 @@ export function createSpaces({ state, read, act, go, note, fail, tell, refresh, 
     typedModel();
   }
   const typedModel = () => { $('space-model-name').hidden = $('space-model').value !== TYPED; };
+  /** What is left of Claude Code's subscription, asked once per dialog; nothing waits for it, and without it there is no line. */
+  function usage() {
+    const mine = ask, claude = mine?.what === 'agent' && $('space-kind').value === 'claude';
+    const text = claude ? usageLine(mine.usage, model(), Date.now()) : '';
+    $('space-usage').textContent = text;
+    $('space-usage').hidden = !text;
+    if (!claude || mine.asked || !state.features?.includes('plan-usage')) return;
+    mine.asked = true;
+    // Without an Idempotency-Key: the computer would keep the answer for it.
+    authedFetch('/api/usage/claude', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }, 20_000).then((r) => (r.ok ? r.json() : null)).then((got) => { mine.usage = got; if (mine === ask) usage(); }).catch(() => {});
+  }
   const fields = () => {
     const where = $('space-where').value, typed = where === '/';
     return { space: where.startsWith('s:') ? where.slice(2) : '', path: where.startsWith('s:') ? space(where.slice(2))?.path : '', dir: typed ? $('space-path').value.trim() : where.startsWith('d:') ? where.slice(2) : '', kind: $('space-kind').value, model: model(), branch: $('space-branch-row').hidden ? '' : $('space-branch').value.trim(), name: $('space-name').value.trim(), line: $('space-line').value.trim(), words: $('space-words').value.trim() };
@@ -155,6 +176,7 @@ export function createSpaces({ state, read, act, go, note, fail, tell, refresh, 
     $('space-where').value = ask.space && ask.what === 'agent' ? 's:' + ask.space.id : was[0];
     if (got?.kinds.some((k) => k.kind === was[1])) $('space-kind').value = was[1];
     models();
+    usage();
     picked();
   }
 
@@ -264,7 +286,8 @@ export function createSpaces({ state, read, act, go, note, fail, tell, refresh, 
   $('space-ask').addEventListener('submit', submit);
   $('space-ask').addEventListener('close', () => { if (!$('space-ask').open) ask = null; }); // it comes late: the next may be open already
   $('space-where').addEventListener('change', picked);
-  $('space-kind').addEventListener('change', models);
-  $('space-model').addEventListener('change', typedModel);
+  $('space-kind').addEventListener('change', () => { models(); usage(); });
+  $('space-model').addEventListener('change', () => { typedModel(); usage(); });
+  $('space-model-name').addEventListener('input', usage);
   return { open, paint, press };
 }

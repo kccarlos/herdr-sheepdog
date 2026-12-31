@@ -1438,7 +1438,7 @@ function startApp() {
   const tell = (text) => ui.tell(text), changed = () => render();
   const factory = createFactory({ state, read, authedFetch, authDeps, tell, fail: showError, changed });
   const settings = createSettings({ state, authedFetch, tell, refresh: () => refreshAppState(), held: () => ui?.held(), notify });
-  const spaces = createSpaces({ state, read, act, go: (to) => ui.go(to, { focus: true }), note, fail: showError, tell, refresh: () => refreshAppState(), changed });
+  const spaces = createSpaces({ state, read, act, authedFetch, go: (to) => ui.go(to, { focus: true }), note, fail: showError, tell, refresh: () => refreshAppState(), changed });
   const files = createFiles({ state, authedFetch, tell, changed });
   const chat = createChat({ state, authedFetch, tell, changed });
   const search = createSearch({ state, authedFetch, changed });

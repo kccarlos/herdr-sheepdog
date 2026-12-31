@@ -222,6 +222,12 @@ name the program does not know makes the program say so in its window. Your last
 choice for each agent is kept on this device. The row shows only when the
 computer runs a Sheepdog that supports it.
 
+With Claude Code picked, a line below the agents says what is left of your Claude
+subscription and when it starts again: "5 hours: 62% left, resets 3:45 PM · Week:
+81% left, resets Mon". It comes a few seconds after the rest and can be some minutes
+old. A limit for one model shows when you pick that model. There is no line when
+Claude Code cannot say: it is signed in with an API key, or it is an older version.
+
 A folder outside your project folders works too once it is open in herdr: when
 you type one that is not, the answer names the command that opens it.
 

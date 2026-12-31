@@ -91,6 +91,7 @@ binary version.
   | `agent-actions` | the user's own New agent, Rename, Stop and Close routes (*Agent actions*) | with `screen` |
   | `agent-model` | `"model"` on `POST /api/agents`, `"models"` on a kind of `GET /api/spaces` (*Agent actions*) | with `agent-actions` |
   | `agent-reopen` | `ended_agents` in `/api/state` and `POST /api/agents/reopen` (*Open again*) | with `agent-actions` |
+  | `plan-usage` | `POST /api/usage/{kind}` (*Subscription left*) | with `agent-actions`, unless the daemon runs with `--cli=off` |
   | `attention` | each agent of `/api/state` has an `attention`, plus `attention_counts`; `POST /api/agents/{pane_id}/seen` and `/pin`; the `agent.attention` event (*Attention*) | when the daemon keeps seen and pinned marks (always, in practice) |
   | `space-mute` | `POST /api/spaces/{id}/mute`, `space_mutes` in `/api/state`, `muted` on a space, the `space.muted` event (*Attention*) | when the daemon keeps space mutes (always, in practice) |
   | `term` | the terminal socket `GET /term` for live agent windows ([`term-contract.md`](term-contract.md)) | when herdr is 0.9.2 or newer, or herdr-core has `terminal.attach` (not with `--herdr=mock`) |
@@ -1645,6 +1646,27 @@ an agent in herdr has the session, a Claude Code outside herdr has it, or anothe
 tap is opening it; a Codex outside herdr is not seen). An `id` that is not listed
 is a `404`. The agent leaves the list once it runs; after a failed start it stays.
 No voice tool, orchestrator tool or assistant can open one or gets the list.
+
+### Subscription left
+
+Feature `plan-usage`, for the line on New agent. `POST /api/usage/{kind}`
+(device-authenticated, no body; a POST because it starts a program) answers `{"windows": [{"minutes": 300, "left": 62,
+"resets_at": "2026-12-31T14:10:00Z"}, {"minutes": 10080, "model": "Fable", …}]}`:
+what is left, in percent, of each limit of the user's own subscription with that
+kind, and when it starts again. `minutes` is the limit's length (300 is 5 hours,
+10080 a week); a client leaves out a length it has no word for. `model` is there
+when the limit is for one model only. A client writes the words, in its own time
+zone, and never makes anything wait for the answer.
+
+Only `claude` has windows today. `windows` is `[]`, never an error, for another
+kind and when it is not known: no Claude Code, no sign-in with a plan, an older
+Claude Code, a failed run. A window whose `resets_at` has passed is left out.
+
+The daemon runs `claude -p /usage` (`internal/cli/usage.go`) and reads only the
+structured [`usage_report`](https://code.claude.com/docs/en/agent-sdk/typescript#sdkusagereport)
+of its answer, which Anthropic calls experimental. It does so only when asked, one
+run at a time, for at most 15 seconds, and uses the answer, also "not known", for 5
+minutes. `cli.usage` in the log says how the run ended, without the numbers.
 
 ## Spaces
 

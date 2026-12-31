@@ -268,6 +268,9 @@ public enum AgentAction {
     /// The feature of a daemon that takes a model for a new agent.
     public static let modelFeature = "agent-model"
 
+    /// The feature of a daemon that says what is left of a subscription.
+    public static let usageFeature = "plan-usage"
+
     /// Where the last model started with a kind is remembered on this device.
     public static func lastModelKey(_ kind: String) -> String { "newAgent.model.\(kind)" }
 

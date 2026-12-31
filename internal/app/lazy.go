@@ -120,6 +120,17 @@ func (l *lazyQuerier) Investigate(ctx context.Context, q supervisor.Investigatio
 	return supervisor.InvestigationResult{Backend: string(res.Backend), Answer: res.Raw, SessionID: res.SessionID}, nil
 }
 
+// Usage is what is left of the user's subscription (web.Deps.PlanUsage).
+func (l *lazyQuerier) Usage(ctx context.Context, backend cli.Backend) []cli.UsageWindow {
+	l.mu.Lock()
+	runner := l.runner
+	l.mu.Unlock()
+	if runner == nil {
+		return nil
+	}
+	return runner.Usage(ctx, backend)
+}
+
 // HasBackend reports whether backend was detected, so asking a worker's
 // own session is refused at once on a machine without that worker's
 // CLI. Before detection ran it says yes and the run itself reports

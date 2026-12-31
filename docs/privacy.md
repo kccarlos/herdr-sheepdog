@@ -304,6 +304,15 @@ keep them away.
 daemon, which starts the agent with it and notes it in its event log. The app
 and the web page remember the last one for each kind of agent, on that device only.
 
+**What is left of your Claude subscription.** When **New agent** is open with Claude
+Code picked, your daemon starts the Claude Code on your computer for a few seconds,
+and Claude Code itself asks Anthropic, with its own sign-in, how much of your
+subscription is left. Sheepdog never reads that sign-in and asks Anthropic nothing
+itself. No model runs, and it uses none of your subscription. The numbers go to your
+phone or web page only: the daemon keeps them in memory for 5 minutes and does not
+write them to its log or give them to the voice or the orchestrator. It never asks
+while no **New agent** is open.
+
 The live agent window and the phone shell send your keystrokes to the daemon
 and show the pane's screen. The daemon passes them through without storing
 them: its event log records only that a window or shell opened and closed

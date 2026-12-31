@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/brain"
+	"github.com/kccarlos/herdr-sheepdog/internal/cli"
 	"github.com/kccarlos/herdr-sheepdog/internal/ctxcap"
 	"github.com/kccarlos/herdr-sheepdog/internal/eventlog"
 	"github.com/kccarlos/herdr-sheepdog/internal/feedback"
@@ -147,6 +148,9 @@ type Deps struct {
 	// Watcher receives POST /api/herdr/event status events; nil means
 	// --herdr=mock.
 	Watcher EventInjector
+	// PlanUsage asks a coding agent's own program what is left of the user's
+	// subscription (usage.go); nil: no client is told of it.
+	PlanUsage func(context.Context, cli.Backend) []cli.UsageWindow
 	// Brain backs GET /api/brain/{transcript,context,system_prompt,models}
 	// and PUT /api/brain/model (the runtime provider/model switch,
 	// persisted in Store's session.brain_provider / brain_model); nil
@@ -343,6 +347,7 @@ type Server struct {
 	// searches and searchTime are of the search in the chats (search.go).
 	searches   chatSearches
 	searchTime time.Duration
+	usage      planUsage // usage.go
 	// tsOn is web.tailscale_https, live; tsErr the last failure to get
 	// the certificate (tsnet.go).
 	tsOn     atomic.Bool
@@ -630,6 +635,7 @@ func (s *Server) routeTable() ([]route, error) {
 		route{"POST /api/agents", accessDevice, s.handleNewAgent},
 		route{"POST /api/agents/reopen", accessDevice, s.handleReopen},
 		route{"POST /api/agents/search", accessDevice, s.handleChatSearch},
+		route{"POST /api/usage/{kind}", accessDevice, s.handleUsage},
 		route{"POST /api/agents/{pane_id}/seen", accessDevice, s.handleAgentSeen},
 		route{"POST /api/agents/{pane_id}/pin", accessDevice, s.handleAgentPin},
 		route{"POST /api/spaces/{id}/mute", accessDevice, s.handleSpaceMute},

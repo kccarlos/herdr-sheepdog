@@ -287,6 +287,9 @@ func (a *App) wire() error {
 		DataDir:        cfg.DataDir,
 		ProjectRoots:   cfg.Supervisor.ProjectRoots,
 	}
+	if a.queryLazy != nil {
+		deps.PlanUsage = a.queryLazy.Usage
+	}
 	if opts.HeardEcho && opts.Voice == VoiceOff {
 		deps.HeardEcho = sup.OnVoiceEvent
 	}
