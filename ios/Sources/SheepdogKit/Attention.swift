@@ -158,11 +158,17 @@ extension Agent {
     public var group: AgentGroup { attention?.group ?? AgentGroup(state: state) }
     /// The state to show: blocked too while the daemon lists a done or idle
     /// agent under Needs you for a screen Sheepdog could not read.
-    /// A session that runs without a known state is running, not unknown.
+    /// A session that runs without a known state is running, not unknown,
+    /// and one that waits for an answer where it was started is blocked.
     public var shownState: State {
         if group == .running { return .running }
+        if waitsElsewhere { return .blocked }
         return lastBlock?.unread == true && group == .needsYou && (state == .done || state == .idle) ? .blocked : state
     }
+    /// A view-only session that asks the user something where it was
+    /// started: Sheepdog has no question to show and takes no answer.
+    public var waitsElsewhere: Bool { isViewOnly && group == .needsYou }
+    public static let waitsElsewhereSays = "Waits for you. Answer it where you started it."
     public var isUnread: Bool { attention?.unread ?? false }
     public var isPinned: Bool { attention?.pinned ?? false }
     public var isMuted: Bool { attention?.muted ?? false }

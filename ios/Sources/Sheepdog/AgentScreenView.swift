@@ -540,7 +540,7 @@ private struct AgentWindowContent: View, Equatable {
     }
 
     private static func needsTerminal(_ inputs: AgentWindowInputs) -> Bool {
-        inputs.live.shownState == .blocked && inputs.approval == nil && inputs.live.lastBlock?.answered != true
+        !inputs.live.isViewOnly && inputs.live.shownState == .blocked && inputs.approval == nil && inputs.live.lastBlock?.answered != true
     }
 
     private var terminal: some View {
@@ -591,7 +591,7 @@ private struct AgentWindowContent: View, Equatable {
 
     /// In place of the keys and the composer, which the daemon would refuse.
     private var viewOnlyNote: some View {
-        Text("You can only look at this session here. Write to it where you started it.")
+        Text(live.waitsElsewhere ? Agent.waitsElsewhereSays : "You can only look at this session here. Write to it where you started it.")
             .font(.footnote)
             .foregroundStyle(.secondary)
             .multilineTextAlignment(.center)

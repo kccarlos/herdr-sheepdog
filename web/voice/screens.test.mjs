@@ -45,6 +45,12 @@ test('an agent that waits without a card says where to answer, not only what it 
   assert.doesNotMatch(agent({ state: 'idle', last_task: 'Fix it' }), /Answer in its terminal/); // its terminal shows an error
 });
 
+test('a session that waits says to answer it where it was started', () => {
+  const session = (group) => nowList({ app: { agents: [{ pane_id: 't1.a', alias: 'login', state: 'unknown', view_only: true, last_task: 'Fix it', attention: { group } }] } });
+  assert.match(session('needs_you'), /Needs you.*data-agent="t1\.a".*Waits for you\. Answer it where you started it\./);
+  assert.doesNotMatch(session('running'), /Waits for you/);
+});
+
 test('an agent on a computer that cannot be reached says so, not what it did last', () => {
   const agent = (more) => nowList({ app: { agents: [{ pane_id: 'studio~t1', spoken: 'Claude on studio', computer: 'studio', current_task: 'Fix it', attention: { group: 'working' }, ...more }] } });
   assert.match(agent({ unreachable: true }), /reach studio right now/);

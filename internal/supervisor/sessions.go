@@ -26,6 +26,9 @@ const (
 	// sessionsTimeout the most that one takes, herdr and the processes together.
 	sessionsFresh   = 2 * time.Second
 	sessionsTimeout = time.Second
+	// sessionsStale is the age at which the last look is too old to hand out:
+	// nobody was listening, so it can be days old.
+	sessionsStale = 30 * time.Second
 
 	sessionNameRunes = 40
 )
@@ -37,6 +40,8 @@ type AgentSession struct {
 	// Terminal is the pane id of the terminal that carries it.
 	Terminal string
 	pid      int
+	// waits: it asks the user something where it was started.
+	waits bool
 	// words are the user's first ones; final: they are not read again.
 	words string
 	final bool
@@ -45,6 +50,9 @@ type AgentSession struct {
 // Group is where a list has the session. That it runs is known also when what
 // it does is not.
 func (c AgentSession) Group() attention.Group {
+	if c.waits {
+		return attention.GroupNeedsYou
+	}
 	if c.State == herdr.StateUnknown {
 		return attention.GroupRunning
 	}
@@ -60,8 +68,10 @@ type sessionList struct {
 }
 
 // Sessions lists the sessions of every terminal that only carries them, as of
-// the last look. It never waits: when that is old, the next one begins.
+// the last look. When that is getting old the next one begins and nobody
+// waits; when it is stale, or there is none, the look is waited for.
 func (s *Supervisor) Sessions() []AgentSession {
+	s.freshen(context.Background())
 	l := &s.sessions
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -74,16 +84,21 @@ func (s *Supervisor) Sessions() []AgentSession {
 	return slices.Clone(l.list)
 }
 
-// Session is the one with this id, if it still runs. Only before the first
-// look does it wait for one.
+// Session is the one with this id, if it still runs.
 func (s *Supervisor) Session(ctx context.Context, id string) (AgentSession, bool) {
+	s.freshen(ctx)
+	return findSession(s.Sessions(), id)
+}
+
+// freshen looks now when the last look is stale. A look takes at most
+// sessionsTimeout.
+func (s *Supervisor) freshen(ctx context.Context) {
 	s.sessions.mu.Lock()
-	first := s.sessions.at.IsZero()
+	stale := time.Since(s.sessions.at) > sessionsStale
 	s.sessions.mu.Unlock()
-	if first {
+	if stale {
 		s.LookForSessions(ctx)
 	}
-	return findSession(s.Sessions(), id)
 }
 
 func findSession(list []AgentSession, id string) (AgentSession, bool) {
@@ -212,7 +227,8 @@ func clipName(s string) string {
 
 func shortID(id string) string { return id[:min(4, len(id))] }
 
-// sessionStates are the two words of Claude Code that Sheepdog takes over.
+// sessionStates are the words of Claude Code for what a session does. Its
+// third, "waiting", is not one of them (AgentSession.waits).
 var sessionStates = map[string]herdr.State{"busy": herdr.StateWorking, "idle": herdr.StateIdle}
 
 func (s *Supervisor) sessionRow(row state.Agent, live workerlog.LiveSession) AgentSession {
@@ -224,7 +240,7 @@ func (s *Supervisor) sessionRow(row state.Agent, live workerlog.LiveSession) Age
 	if since.IsZero() {
 		since = live.Started
 	}
-	return AgentSession{Terminal: row.PaneID, pid: live.PID, Agent: state.Agent{
+	return AgentSession{Terminal: row.PaneID, pid: live.PID, waits: live.Status == "waiting", Agent: state.Agent{
 		PaneID: row.PaneID + "." + live.ID, Kind: string(workerlog.FormatClaude),
 		Workspace: row.Workspace, WorkspaceLabel: row.WorkspaceLabel,
 		Title: state.CleanTitle(s.cfg.Redactor.String(live.Name)), Cwd: live.Cwd,
@@ -240,7 +256,7 @@ func (s *Supervisor) noteSessions(was, now []AgentSession) {
 		s.log.Log(logSource, "agent.attention", id, map[string]any{"group": g, "unread": false, "pinned": false, "turn": 0, "via": ViaSession})
 	}
 	for _, c := range now {
-		if old, ok := findSession(was, c.PaneID); !ok || old.State != c.State || old.Spoken != c.Spoken {
+		if old, ok := findSession(was, c.PaneID); !ok || old.Group() != c.Group() || old.Spoken != c.Spoken {
 			note(c.PaneID, c.Group())
 		}
 	}

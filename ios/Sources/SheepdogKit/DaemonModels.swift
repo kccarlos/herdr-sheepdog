@@ -306,6 +306,7 @@ public struct Agent: Codable, Equatable, Identifiable, Sendable {
     /// An Agents card's second line: what it works on now, else its last
     /// task, else its own title (an agent started by hand has only that).
     public var cardLine: String? {
+        if waitsElsewhere { return Agent.waitsElsewhereSays }
         for text in [currentTask, lastTask, title] {
             if let t = text?.trimmed, !t.isEmpty { return t }
         }

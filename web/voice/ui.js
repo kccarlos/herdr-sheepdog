@@ -5,7 +5,7 @@
 import { createAddVoice } from './addvoice.js';
 import { createAgent } from './agent.js';
 import { askerOf, openQuestions, summaryOf } from './approvals.js';
-import { callView, clock, conversationRows, nameOf, nextSteps, nobodyAnswers } from './model.js';
+import { callView, clock, conversationRows, nameOf, nextSteps, nobodyAnswers, WAITS_SAYS, waitsElsewhere } from './model.js';
 import { onThisComputer } from './pairing.js';
 import { conversationList, demoNote, nowList, otherQuestions, put, questionCard } from './screens.js';
 
@@ -266,6 +266,7 @@ export function createUI({ state, approvals, openCard, misread, say, loadOlder, 
     $('app-main').classList.toggle('voiceless', noVoice); // no T and M among the keys
     $('app-main').classList.toggle('nobody', (!aim || Boolean(state.appState?.demo)) && nobodyAnswers(state.appState)); // a real agent still takes words
     $('app-main').classList.toggle('view-only', view === 'agent' && Boolean(to?.view_only));
+    $('look-note').textContent = waitsElsewhere(to) ? WAITS_SAYS : 'You can only look at this session here. Write to it where you started it.';
     $('btn-connect').disabled = $('btn-text').disabled = state.offline;
     if (aim && !to) $('btn-text').disabled = true; // it is gone
     $('send-off').hidden = !state.offline;

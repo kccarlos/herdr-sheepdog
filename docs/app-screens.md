@@ -164,6 +164,9 @@ its chat and what it changed.
 - **You can look, not type.** Write to a session where you started it. Sheepdog does
   not announce it either: no notification comes when it finishes or asks something,
   and the voice does not know it.
+- **Needs you** holds a session that waits for your answer, such as to a permission
+  question, and counts it. Its card says: "Waits for you. Answer it where you started
+  it."
 - **The terminal** has no card of its own then. In a session, **⋯ ▸ Open the terminal
   it runs in** shows it.
 - **Running** holds the sessions that Claude Code does not say more about.
