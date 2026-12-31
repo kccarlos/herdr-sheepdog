@@ -74,6 +74,8 @@ type Supervisor interface {
 	ChatPicture(ctx context.Context, paneID, ref string) (workerlog.Picture, error)
 	// SearchChats backs POST /api/agents/search (feature search).
 	SearchChats(ctx context.Context, panes []string, words string) (hits []supervisor.ChatHit, partial bool)
+	// AgentCommands are the slash commands to offer (feature slash-commands).
+	AgentCommands(ctx context.Context, paneID string, own bool) ([]supervisor.AgentCommand, error)
 	WindowPrompt(ctx context.Context, paneID, text string) (supervisor.WindowResult, error)
 	WindowKeys(ctx context.Context, paneID string, keys []string) (supervisor.WindowResult, error)
 }
@@ -601,6 +603,7 @@ func (s *Server) routeTable() ([]route, error) {
 		route{"GET /api/agents/{pane_id}/message", accessDevice, s.handleAgentMessage},
 		route{"GET /api/agents/{pane_id}/chat", accessDevice, s.handleAgentChat},
 		route{"GET /api/agents/{pane_id}/chat/image", accessDevice, s.handleChatImage},
+		route{"GET /api/agents/{pane_id}/commands", accessDevice, s.handleAgentCommands},
 		route{"GET /api/agents/{pane_id}/misread", accessDevice, s.handleAgentMisread},
 		route{"POST /api/agents/{pane_id}/input", accessDevice, s.handleAgentInput},
 		route{"GET /api/spaces", accessDevice, s.handleSpaces},

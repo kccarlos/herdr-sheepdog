@@ -312,7 +312,9 @@ session record when you look, masked for secrets, and sent only to your paired
 device; so are the pictures it holds or names by their path, unmasked. Nothing of it is kept or logged. What you type in **Search agents** is looked for on
 your device and in the same records on your paired computers, never by an AI
 service; a line of each chat that has the words comes back, masked, and neither
-is kept or logged. The read-only **Changes** and **Files** views let a paired phone browse
+is kept or logged. When you type **/** to a Claude Code agent, your computer reads the names and
+descriptions of your own commands and skills in `~/.claude` and in the `.claude` folder of the agent's
+project, and sends them only to your paired device; nothing of it is kept or logged. The read-only **Changes** and **Files** views let a paired phone browse
 an agent's or space's working directory and git diffs; secret filenames
 (`.env`, `.ssh`, `.aws`, `.gnupg`, `.netrc`, private keys and certificates) are
 hidden in code (`403 hidden for safety`), and the event log records only the

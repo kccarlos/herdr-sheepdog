@@ -314,6 +314,9 @@ type cursor struct {
 	lastAssistant string
 }
 
+// ClaudeHome is Claude Code's own folder, ~/.claude unless it was moved.
+func (r *Reader) ClaudeHome() string { return filepath.Dir(r.opts.ClaudeProjects) }
+
 // New returns a Reader over opts' roots.
 func New(opts Options) *Reader {
 	home, _ := os.UserHomeDir()

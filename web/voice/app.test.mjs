@@ -2494,3 +2494,60 @@ test('without the feature only the names are searched, and a lost computer is as
   await page.settled();
   assert.deepEqual(page.asked, ['docs x']);
 });
+
+async function slashing(t, features = ['slash-commands'], agent = {}) {
+  const page = await agentPage(t, agent);
+  page.state.features = features;
+  page.net.at = { '/api/agents/m%3Apay/commands': { commands: [{ name: '/model', about: 'Switch <it>', args: ['opus'] }, { name: '/compact' }] } };
+  page.write = async (text) => { page.els['text-input'].value = text; page.els['text-input'].on.input({}); await page.settled(); };
+  page.rows = () => (page.els.slash.hidden ? null : [...page.els.slash.innerHTML.matchAll(/data-slash="([^"]*)"/g)].map((m) => m[1]));
+  return page;
+}
+
+// Catches: a tap that sends; the list that does not open, follow or close; and
+// one that is asked for again with every letter.
+test('a "/" to an agent lists its commands, and a tap only fills the field', async (t) => {
+  const page = await slashing(t);
+  await page.write('fix /');
+  assert.equal(page.rows(), null);
+  await page.write('/');
+  assert.deepEqual(page.rows(), ['/model ', '/compact ']);
+  assert.match(page.els.slash.innerHTML, /Switch &lt;it&gt;/);
+  await page.write('/m');
+  assert.deepEqual(page.rows(), ['/model ']);
+  page.click({ slash: '/model ' });
+  assert.equal(page.els['text-input'].value, '/model ');
+  assert.deepEqual(page.rows(), ['/model opus']);
+  page.click({ slash: '/model opus' });
+  assert.equal(page.rows(), null);
+  assert.equal(page.net.asked.length, 1);
+  assert.ok(!(page.net.acts || []).some(([to]) => to.endsWith('/input')));
+  page.els['btn-text'].on.click();
+  await page.settled();
+  assert.deepEqual(page.net.acts.at(-1).slice(0, 2), ['m:pay/input', { text: '/model opus' }]);
+});
+
+// Catches: a list that a tap could reach while a Chinese word is being typed,
+// or that does not come back after it.
+test('the list waits while a word is being composed', async (t) => {
+  const page = await slashing(t), field = page.els['text-input'];
+  await page.write('/');
+  field.on.compositionstart({});
+  await page.write('/m');
+  assert.equal(page.rows(), null);
+  field.on.compositionend({});
+  assert.deepEqual(page.rows(), ['/model ']);
+});
+
+// Catches: a route asked of an older Sheepdog or for a session that takes no
+// words, and an agent's commands offered to Sheepdog itself.
+test('without the feature, for a session and for Sheepdog there is no list', async (t) => {
+  for (const [features, agent, go] of [[['chat'], {}], [undefined, {}], [['slash-commands'], { view_only: true }], [['slash-commands'], {}, 'now']]) {
+    const page = await slashing(t, features, agent);
+    if (features === undefined) page.state.features = undefined;
+    if (go) page.click({ go });
+    await page.write('/');
+    assert.equal(page.rows(), null);
+    assert.equal(page.net.asked, undefined);
+  }
+});

@@ -306,6 +306,11 @@ private struct AgentWindowContent: View, Equatable {
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
             terminalOrChat
+                .overlay {
+                    if coordinator == nil, !live.isViewOnly, !window.typing {
+                        SlashCommandList(draft: draft, typing: promptFocused) { await model.agentCommands(paneID: agent.paneID, computer: computer) }
+                    }
+                }
             if let approval {
                 let ownerID = computer ?? model.currentComputerID
                 FloatingQuestions(cards: [approval], voiceQuestionID: inputs.voiceQuestionID, area: questionArea, computer: computer) { id, index in model.answer(question: id, option: index, on: ownerID) }

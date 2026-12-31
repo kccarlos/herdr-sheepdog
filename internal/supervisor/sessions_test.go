@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -138,6 +139,8 @@ func TestStaleSessionsAreLookedAtBeforeTheyAreListed(t *testing.T) {
 		}
 		h.sup.LookForSessions(context.Background()) // wait for the look it may have begun
 		h.sup.sessions.mu.Lock()
+		// A copy: a look that is still under way reads the old one.
+		h.sup.sessions.list = slices.Clone(h.sup.sessions.list)
 		h.sup.sessions.list[0].State = herdr.StateWorking
 		h.sup.sessions.mu.Unlock()
 	}

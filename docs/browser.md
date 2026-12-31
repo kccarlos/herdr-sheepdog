@@ -103,6 +103,9 @@ narrow for that, the conversation makes room until you go back or press
   the size it has there, in this browser, until you press it again. What you
   write in the field goes to that agent. The menu pins,
   renames, stops or closes it, and opens its space.
+- **Commands:** type **/** as the first character in an agent's field to see its
+  commands, and tap one to put it in the field.
+  [The app's page](app-screens.md#agent-window) says what is listed.
 - **Find an agent:** type in **Search agents**, above the list. It finds agents by
   name, title, space or folder at once, and from two characters on **In chats**
   lists those whose chat has the words, with a line of it; tap one to open the

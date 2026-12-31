@@ -1643,6 +1643,26 @@ final class SessionViewModel: ObservableObject {
         }
     }
 
+    /// The commands to offer while "/" is typed to an agent (`computer`, nil for the current one). None from a
+    /// daemon without the list, or when it does not answer: they can be typed as before.
+    func agentCommands(paneID: String, computer id: String?) async -> [AgentCommand] {
+        guard demo == nil, settings.endpoint != nil else { return [] }
+        let asked: ComputerModel
+        if let id, id != currentComputerID {
+            guard let other = session(id) else { return [] }
+            await learnHello(other)
+            guard (other.hello?.features ?? other.features ?? []).contains(AgentCommand.feature) else { return [] }
+            asked = other
+        } else {
+            guard let current = fleet.current,
+                  DaemonFeatureSupport.has(AgentCommand.feature, handshake: linkModel.handshake,
+                                           helloFeatures: linkModel.hello?.features,
+                                           remembered: current.features) else { return [] }
+            asked = current
+        }
+        return (try? await asked.request(as: DaemonClient.self) { try await $0.agentCommands(paneID: paneID) }) ?? []
+    }
+
     /// What an agent's chat reads, on the agent's computer (`computer`, nil for the current one).
     func agentChatSource(paneID: String, computer id: String?) -> AgentChatController.Source {
         let computer = id.map { fleet.model($0) } ?? fleet.current

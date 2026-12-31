@@ -26,7 +26,7 @@ final class AgentSearchTests: XCTestCase {
         StubProtocol.handler = { _ in (200, Data(#"{"hits":[{"pane_id":"w1:p2","text":"…the refund bug"}],"partial":true}"#.utf8)) }
         let found = try await StubProtocol.client().searchChats("refund & bug")
         XCTAssertEqual(found, ChatSearch(hits: [.init(paneID: "w1:p2", text: "…the refund bug")], partial: true))
-        let request = try XCTUnwrap(StubProtocol.seen.first)
+        let request = try XCTUnwrap(StubProtocol.seen.first { $0.url?.path == "/api/agents/search" }, "another test's late request may be there too")
         XCTAssertEqual(request.httpMethod, "POST")
         XCTAssertEqual(request.url?.absoluteString, "http://127.0.0.1:7799/api/agents/search")
         XCTAssertEqual(try JSONDecoder().decode([String: String].self, from: XCTUnwrap(request.httpBody)), ["q": "refund & bug"])
