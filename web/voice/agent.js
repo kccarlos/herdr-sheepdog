@@ -199,10 +199,14 @@ export function createAgent({ state, read, act, note, showError, files, chat, go
     if (of === id) put($('act-picks'), () => picksHTML(got?.commands || []));
   }
 
-  /** part and where: what files.js shows of it, if anything. */
+  /** part and where: what files.js shows of it, if anything; 'term' is its terminal. */
   function open(pane, part, where) {
-    files.open(pane, part, where);
-    if (pane === id) return;
+    const term = part === 'term';
+    files.open(pane, term ? undefined : part, where);
+    if (pane !== id) start(pane);
+    if (term) [tab, picked] = ['term', true];
+  }
+  function start(pane) {
     if (empty(queues[id])) showError('You left before everything was sent. The last keys or words were not.');
     id = pane;
     put($('act-picks'), () => '');

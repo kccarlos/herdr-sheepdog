@@ -203,6 +203,27 @@ export function createApprovals({
   return { answer, toggle, chosen, cards, prune, settle, busy, write, written, send };
 }
 
+/** What a button of a question card does: a tick, the button that goes on, the
+ * words, or one answer. */
+export function pressCard(approvals, app, { pendingId, optionIndex, tick, go, sendWords }) {
+  const q = approvals.cards(app).find((c) => c.pending?.id === pendingId)?.pending;
+  if (!q) return;
+  if (tick) return approvals.toggle(q, Number(tick));
+  if (sendWords) return void approvals.send(q);
+  if (go) return void approvals.answer(q, approvals.chosen(q));
+  const opt = (q.options || []).find((o) => o.index === Number(optionIndex));
+  if (opt) approvals.answer(q, opt);
+}
+
+/** Puts back what was written on the card when it was drawn anew. was: the field
+ * that had the keyboard before, if it was one of the card's. */
+export function keepWords(box, approvals, was) {
+  const field = box.querySelector('[data-words]');
+  if (!field || field === was) return;
+  field.value = approvals.written(field.dataset.words);
+  if (was?.dataset.words === field.dataset.words) { field.focus({ preventScroll: true }); field.setSelectionRange(was.selectionStart, was.selectionEnd); }
+}
+
 /** The options of a question that takes several answers, and the button that goes on. */
 export function ticksHTML({ pending: q, phase, ticks }, busy) {
   const off = phase !== 'open' || busy;

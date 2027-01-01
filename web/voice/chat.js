@@ -144,23 +144,26 @@ function toolHTML(tool) {
 
 /** What is on the page, from top to bottom: rows of { key, cls, of, html }, or
  * { key, head, rows } for steps in a row that fold. of: what the HTML is made
- * from, null when that alone does not say it. was: the rows before. */
-export function chatRows({ items, more, sent = [], working, trouble }, { was = [], now = Date.now(), ...how } = {}) {
+ * from, null when that alone does not say it. was: the rows before. An item
+ * with its own html (and cls) is drawn as that. calm: the time shows only when
+ * the day is another one. */
+export function chatRows({ items, more, sent = [], working, trouble }, { was = [], now = Date.now(), calm = false, ...how } = {}) {
   const rows = [], runs = new Map();
   for (const r of was) for (const inside of r.rows || []) runs.set(inside.key, r.key);
   const fixed = (key, cls, html) => rows.push({ key, cls, of: html, html: () => html });
   const of = (it) => (it.images?.some((i) => how.lost?.has(i.ref)) ? null : it);
-  const row = (it, bare) => ({ key: 'i' + it.id, cls: it.kind, of: of(it), html: () => itemHTML(it, { ...how, bare }) });
+  const row = (it, bare) => (it.html ? { key: 'i' + it.id, cls: it.cls, of: it.html, html: () => it.html } : { key: 'i' + it.id, cls: it.kind, of: of(it), html: () => itemHTML(it, { ...how, bare }) });
+  const timed = (at, last) => (calm ? dayOf(at, now) !== dayOf(last || now, now) : !last || at - last > PAUSE_MS || dayOf(at, now) !== dayOf(last, now));
   // A step's pictures are a row of their own: it stays in sight, and as it is, when the step folds.
   const under = (it) => (it.images?.length ? [{ key: 'p' + it.id, cls: 'pics', of: of(it), html: () => picturesHTML(it.images, how) }] : []);
   const both = (it) => [row(it, true), ...under(it)];
-  const shows = items.filter((it) => (it.kind === 'tool' ? it.tool : text(it.text) || it.images?.length)); // a thought can be kept secret
+  const shows = items.filter((it) => it.html || (it.kind === 'tool' ? it.tool : text(it.text) || it.images?.length)); // a thought can be kept secret
   if (more) fixed('more', 'mid', '<button class="pill2 quiet" data-chat="older">Show earlier</button>');
   let last = 0; // when the item before was
   for (let i = 0; i < shows.length; i++) {
     const it = shows[i], at = Date.parse(it.at);
     if (at > 0) {
-      if (!last || at - last > PAUSE_MS || dayOf(at, now) !== dayOf(last, now)) fixed('t' + it.id, 'mid', '<p class="day">' + esc(dayOf(at, now) + ', ' + clock(at)) + '</p>');
+      if (timed(at, last)) fixed('t' + it.id, 'mid', '<p class="day">' + esc(dayOf(at, now) + ', ' + clock(at)) + '</p>');
       last = at;
     }
     if (it.kind !== 'tool' && it.kind !== 'thinking') { rows.push(row(it)); continue; }
@@ -184,8 +187,12 @@ export function chatRows({ items, more, sent = [], working, trouble }, { was = [
 }
 
 const NONE = { rev: '', items: [], more: false };
+const agentAt = (pane) => '/api/agents/' + encodeURIComponent(pane);
 
-export function createChat({ state, authedFetch, tell, changed }) {
+/** base: the address of a conversation by its id; folder: the agent in whose folder
+ * the files are that it names; draw: makes the rows, also of what is beside the
+ * conversation (around, compared as it is; false while there is nothing yet). */
+export function createChat({ state, authedFetch, tell, changed, base: baseOf = (id) => agentAt(id) + '/chat', folder = (id) => id, fileAt = (pane) => 'agent/' + encodeURIComponent(pane), draw = chatRows, around = () => false }) {
   const box = $('agent-chat-rows');
   let pane = '', name = '';
   let chat = NONE, sent = [], no = 0;
@@ -203,12 +210,12 @@ export function createChat({ state, authedFetch, tell, changed }) {
   let viewing = null, way = -1; // the ref of the picture open large; which way it was turned to
   let finger = null; // where a swipe over that one began
   let high = 0; // all of it, when it was last looked at
+  let born = ''; // the class of a row that comes in at the end, in sight
 
   let found = new Map(); // by the words that name a file: its path from the agent's folder
   let looked = new WeakSet(); // the code in the replies that was asked about
 
-  const agentPath = () => '/api/agents/' + encodeURIComponent(pane);
-  const base = () => agentPath() + '/chat';
+  const base = () => baseOf(pane);
   const src = () => base() + '/image?ref=';
 
   function open(to) {
@@ -296,12 +303,13 @@ export function createChat({ state, authedFetch, tell, changed }) {
     if (works && !working) wake();
     if (working && !works) rested = Date.now();
     working = works;
-    const now = [chat, sent, trouble, working, lost.size, known];
+    const more = around(), now = [chat, sent, trouble, working, lost.size, known, more];
     if (now.some((x, i) => x !== from[i]) || !from.length) {
       const below = box.scrollHeight - box.scrollTop, first = from[0]?.items[0]?.id;
       const above = !end && first !== undefined && chat.items.findIndex((it) => it.id === first) > 0;
+      born = end && from[5] ? ' born' : ''; // not when it is read for the first time
       from = now;
-      rows = known || trouble || sent.length ? chatRows({ ...chat, sent, working, trouble }, { was: rows, src: src(), lost })
+      rows = known || trouble || sent.length || more ? draw({ ...chat, sent, working, trouble, known }, { was: rows, src: src(), lost })
         : [{ key: 'wait', cls: 'hero mu', of: '', html: () => '<p>Reading the conversation</p>' }];
       const live = new Map(), held = document.activeElement, had = box.contains(held);
       sync(box, rows, live);
@@ -330,7 +338,7 @@ export function createChat({ state, authedFetch, tell, changed }) {
       if (found.has(path)) {
         const open = document.createElement('button');
         open.className = 'file-link';
-        open.dataset.go = 'agent/' + encodeURIComponent(pane) + '/file/' + found.get(path).split('/').map(encodeURIComponent).join('/');
+        open.dataset.go = fileAt(folder(pane)) + '/file/' + found.get(path).split('/').map(encodeURIComponent).join('/');
         code.replaceWith(open);
         open.append(code);
       } else if (path && !looked.has(code)) {
@@ -342,7 +350,7 @@ export function createChat({ state, authedFetch, tell, changed }) {
     const all = [...ask];
     let news = false;
     for (let i = 0; i < all.length; i += 50) { // as many as one request looks at
-      const r = await authedFetch(agentPath() + '/files?' + new URLSearchParams(all.slice(i, i + 50).map((p) => ['check', p])), { cache: 'no-store' }, READ_MS).catch(() => null);
+      const r = await authedFetch(agentAt(folder(pane)) + '/files?' + new URLSearchParams(all.slice(i, i + 50).map((p) => ['check', p])), { cache: 'no-store' }, READ_MS).catch(() => null);
       const got = r?.ok ? await r.json().catch(() => null) : null;
       if (of !== pane) return;
       for (const [words, path] of Object.entries(got?.found || {})) {
@@ -380,7 +388,7 @@ export function createChat({ state, authedFetch, tell, changed }) {
 
   function make(r) {
     const el = document.createElement(r.rows ? 'details' : 'div');
-    el.className = 'it ' + r.cls;
+    el.className = 'it ' + r.cls + born;
     if (!r.rows) return { el };
     const head = document.createElement('summary'), inside = document.createElement('div');
     el.append(head, inside);

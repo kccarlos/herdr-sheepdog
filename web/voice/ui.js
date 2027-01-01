@@ -4,7 +4,7 @@
 
 import { createAddVoice } from './addvoice.js';
 import { createAgent } from './agent.js';
-import { askerOf, openQuestions, summaryOf } from './approvals.js';
+import { askerOf, keepWords, openQuestions, summaryOf } from './approvals.js';
 import { createHeld } from './held.js';
 import { callView, clock, conversationRows, nameOf, nextSteps, nobodyAnswers, WAITS_SAYS, waitsElsewhere } from './model.js';
 import { onThisComputer } from './pairing.js';
@@ -28,6 +28,21 @@ export function noVoice(state, told = false) { // told: the daemon said so just 
   if (v?.mode === 'off') return `The voice is off on ${on}. Typing works.`;
   if (!told && !(v ? v.setup_needed : state.voiceReason === 'setup_needed')) return '';
   return `There is no voice key yet. ${setup()}. Typing works.`;
+}
+
+/** Safari does not shrink the page for the on-screen keyboard, but moves what
+ * is seen, also while typing: the page follows. Zooming in changes nothing. */
+export function followKeyboard() {
+  const port = window.visualViewport;
+  for (const type of ['resize', 'scroll']) {
+    port?.addEventListener(type, () => {
+      const { style } = document.documentElement;
+      // Turned upright again, the Home Screen app stays scrolled by the height of the status bar.
+      if (window.scrollY && port.height === window.innerHeight) window.scrollTo(0, 0);
+      style.setProperty('--h', port.height * port.scale + 'px');
+      style.setProperty('--y', (port.scale === 1 ? port.offsetTop : 0) + 'px');
+    });
+  }
 }
 
 // iOS fetches the Home Screen icon by itself and refuses our own certificate,
@@ -224,11 +239,7 @@ export function createUI({ state, approvals, openCard, misread, say, loadOlder, 
       const pager = here ? { here } : chat ? { at, of: all.length } : {};
       return head + questionCard(card, { busy: approvals.busy(), report: !app?.demo, ...pager }) + (chat ? '' : otherQuestions(list.slice(1)));
     });
-    const field = $('approvals').querySelector('[data-words]');
-    if (field && field !== was) { // drawn anew
-      field.value = approvals.written(field.dataset.words);
-      if (was?.dataset.words === field.dataset.words) { field.focus({ preventScroll: true }); field.setSelectionRange(was.selectionStart, was.selectionEnd); }
-    }
+    keepWords($('approvals'), approvals, was);
     const drawn = card ? [card.pending.id, card.phase, place.id].join() : '';
     if (drawn !== seen) { seen = drawn; seenAt = performance.now(); }
     if (inCard && !$('approvals').contains(document.activeElement)) $(view + '-title').focus({ preventScroll: true });
@@ -348,18 +359,7 @@ export function createUI({ state, approvals, openCard, misread, say, loadOlder, 
   });
   window.addEventListener('hashchange', () => show());
   wide.addEventListener?.('change', () => show());
-  // Safari does not shrink the page for the on-screen keyboard, but moves what
-  // is seen, also while typing: the page follows. Zooming in changes nothing.
-  const port = window.visualViewport;
-  for (const type of ['resize', 'scroll']) {
-    port?.addEventListener(type, () => {
-      const { style } = document.documentElement;
-      // Turned upright again, the Home Screen app stays scrolled by the height of the status bar.
-      if (window.scrollY && port.height === window.innerHeight) window.scrollTo(0, 0);
-      style.setProperty('--h', port.height * port.scale + 'px');
-      style.setProperty('--y', (port.scale === 1 ? port.offsetTop : 0) + 'px');
-    });
-  }
+  followKeyboard();
   // A question card or the keyboard makes it shorter: that is not the reader scrolling up.
   let tall = 0;
   $('chat').addEventListener('scroll', () => { const c = $('chat'); if (c.clientHeight === tall) atEnd = c.scrollHeight - c.scrollTop - c.clientHeight < 60; });

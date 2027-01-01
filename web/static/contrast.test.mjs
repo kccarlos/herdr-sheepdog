@@ -36,6 +36,7 @@ const pairs = [
   ['--card', '--working'], ['--card', '--done'], ['--card', '--idle'], ['--card', '--unknown'], ['--card', '--thinking'],
   ['--fg', { mix: ['--blocked', 0.1, '--card'] }], ['--blocked-text', { mix: ['--blocked', 0.1, '--card'] }],
   ['--done', { mix: ['--done', 0.12, '--card'] }],
+  ['--muted-deep', '--chosen'], ['--muted-deep', '--side'], ['--muted-deep', '--bubble'], ['--primary-text', '--chosen'], ['--fg', '--answer'], ['--on-primary', '--act'],
 ];
 for (const [mode, vars] of [['light', light], ['dark', dark]]) {
   const col = (t) => {
