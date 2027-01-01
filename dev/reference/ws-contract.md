@@ -105,7 +105,7 @@ binary version.
   | `folders.create` | New folder here, `POST /api/folders` (*Folders*) | with `folders` |
   | `plans` | the plans assistants proposed, `/api/plans` (*Plans*) | when `plans.json` can be read (always, in practice) |
   | `projects` | one conversation with a lead and its threads, `/api/projects` (*Projects*) | when the records of projects can be read (always, in practice) |
-  | `voice-call` | a call put through to an agent's own voice: the `call` message, `call` on an agent of `/api/state`, `POST /api/agents/{pane_id}/call`, `POST /api/call/end`, `voice_calls` in the settings (*Voice calls*) | not yet: no daemon serves it |
+  | `voice-call` | a call put through to an agent's own voice: the `call` message, `call` on an agent of `/api/state`, `POST /api/agents/{pane_id}/call`, `POST /api/call/end`, `voice_calls` in the settings (*Voice calls*) | with a voice and real agents (not with `--voice=off` or `--herdr=mock`) |
 
   A new optional part of the contract is a new feature, not a new
   protocol: a client uses it only when `bot-ready` lists it, and a
@@ -2832,8 +2832,7 @@ device: this computer itself gets `403 proof_required`.
 
 ## Voice calls
 
-Feature `voice-call`. **Frozen, not served yet:** no daemon lists the feature or has these
-routes. The person's call is put through to an agent that has a voice of its own (design
+Feature `voice-call`. The person's call is put through to an agent that has a voice of its own (design
 [0027](../design/0027-voice-transfer.md)); the front desk, the voice of the rest of this page,
 is on hold meanwhile. The structs and constants in `internal/voicecall/types.go` are the
 source of truth for every shape, limit, reason and sentence below, and
@@ -2844,7 +2843,9 @@ source of truth for every shape, limit, reason and sentence below, and
 | `POST /api/agents/{pane_id}/call` | | `202` with the call, in state `ringing`. Same access as `/ws`, and only for the client that holds the voice |
 | `POST /api/call/end` | `{"id"}` | `{"ok":true}`, also for a call that is over. Any paired device |
 
-- **A refusal** is `409 {"reason","error"}`: show `error`. The reasons are `agree_first` (show the
+- **Who.** To start a call and to agree, a paired device: this computer itself gets `403` with the
+  reason `proof_required`, for an agent on it could do it too. A pane that is not there is `404`.
+- **A refusal** is `409 {"reason","error"}`: show `error`, also for a reason you do not know. The reasons are `agree_first` (show the
   agreement), `no_line` and `other_computer` (the agent cannot), `in_call`, `question_open`, `no_voice`
   (this client does not hold the voice: connect it, then ask again), `not_supported`, `typing` (unsent
   words stand in the agent's terminal) and `not_ready` (its screen cannot be read now).
@@ -2879,10 +2880,14 @@ source of truth for every shape, limit, reason and sentence below, and
   are. From `on` until `desk` the playback buffer has a profile of its own: start 250 ms, cap 800 ms.
 - **`/api/state`** has `call` on each agent of a kind with a voice: `{"can":true,"voice":"own"}`, or
   `{"can":false,"why":"…"}`: the button is dimmed and a tap shows `why`. No `call`: show nothing.
-  `"voice":"sheepdog"` is kept for later.
+  `"voice":"sheepdog"` is kept for later. Before the person agreed every such agent of this computer has
+  `"can":true`: the tap leads to `agree_first`. After that the agents that were started before say why they cannot.
 - **`/api/settings`** has `voice_calls`: `{"on":false}`, or `{"on":true,"at","device"}` with the time and the
   device that agreed. `PUT` takes `{"voice_calls":true}` after the person agreed on the screen, or `false`,
-  which ends a call.
+  which ends a call and is open to this computer too.
+- **Meanwhile** the front desk says nothing. A question of the called agent is in `questions` as always, without a
+  push: show its card quietly. Other agents' questions are in `questions` and come as pushes: show them, make no sound.
+  A typed line still gets its answer as a `transcript`, never as sound. `PUT /api/voice/provider` is `409`.
 - **`voice.call`** in the event log is metadata only: never sound, words, or a `text`.
 
 ## Demo

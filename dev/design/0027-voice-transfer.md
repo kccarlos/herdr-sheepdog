@@ -1,6 +1,6 @@
 # 0027. Voice transfer: put the call through to an agent
 
-Design record · Proposed 2027-01-01 · Code claims checked against `f3e0ed2a`; agy facts tried with 1.6.7 on Linux, free plan, no phone; nothing here is built yet
+Design record · Proposed 2027-01-01 · Code claims checked against `f3e0ed2a`; agy facts tried with 1.6.7 on Linux, free plan, no phone; the daemon's side (C0 to C3) is built, the clients are not
 
 The **front desk** is today's voice ([0004](0004-dual-brain.md)). A person can have their call **put through** to one agent, as at a call centre. Then they talk to that agent's own program, and come back with a button. The first program is Antigravity (`agy`), which has a voice mode.
 

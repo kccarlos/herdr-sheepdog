@@ -2,6 +2,7 @@ package web
 
 import (
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/coder/websocket"
@@ -85,6 +86,9 @@ func (s *Server) features() []string {
 	if s.deps.Projects != nil {
 		f = append(f, wsproto.FeatureProjects)
 	}
+	if s.deps.Calls != nil {
+		f = append(f, wsproto.FeatureVoiceCall)
+	}
 	return append(f, wsproto.FeatureFeedback)
 }
 
@@ -151,6 +155,7 @@ func (c *client) onClientReady(m wsproto.Message) {
 		c.hs.timer.Stop()
 	}
 	_, _ = c.noteMonoLocked(c.h.s.deps.Now(), m.MonoMs)
+	c.knowsCalls = slices.Contains(m.Features, wsproto.FeatureVoiceCall)
 	c.mu.Unlock()
 	var info any
 	if m.Client != nil {
@@ -166,6 +171,7 @@ func (c *client) onClientReady(m wsproto.Message) {
 	// The daemon speaks its own protocol; a newer client steps down to
 	// it (or closes, if it cannot).
 	c.enqueue(controlFrame(wsproto.BotReady(wsproto.ProtocolVersion, c.h.s.deps.MinProtocol, c.h.s.deps.Version, c.h.s.features())))
+	c.h.callClientReady(c)
 }
 
 // attachIfPending attaches a client that connected while another was

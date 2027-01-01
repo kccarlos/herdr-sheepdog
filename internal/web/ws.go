@@ -92,6 +92,9 @@ type hub struct {
 	turnOut   string
 	turnHeard int
 	handedOff bool
+	// attachMu orders what the session is told of the client (tellAttached).
+	attachMu sync.Mutex
+	call     hubCall // call.go
 }
 
 func newHub(s *Server) *hub {
@@ -160,6 +163,7 @@ func (h *hub) handle(w http.ResponseWriter, r *http.Request) {
 	}
 	conn.SetReadLimit(wsReadLimit)
 	c := newClient(h, conn, r.RemoteAddr, h.s.deps.OutQueue)
+	c.device = deviceOf(r)
 	initialReason := make(chan string, 1)
 	untrack, tracked := h.s.track(r, func(reason string) {
 		select {
@@ -237,10 +241,9 @@ func (h *hub) handle(w http.ResponseWriter, r *http.Request) {
 		h.clientInfo = nil
 	}
 	h.mu.Unlock()
-	if ca, ok := h.s.deps.Voice.(clientAttacher); ok && last {
-		ca.ClientAttached(false)
-	}
 	if last {
+		h.tellAttached()
+		h.callClientGone()
 		h.handoff(rest, "detach")
 	}
 }
@@ -275,9 +278,7 @@ func (h *hub) attach(c *client) bool {
 		old.closeAfterFlush(websocket.StatusNormalClosure, "replaced")
 		h.handoff(rest, "replaced")
 	}
-	if ca, ok := h.s.deps.Voice.(clientAttacher); ok {
-		ca.ClientAttached(true)
-	}
+	h.tellAttached()
 	return old != nil
 }
 
@@ -314,6 +315,9 @@ func (h *hub) sendAudio(chunk []byte) {
 }
 
 func (h *hub) sendAudioChunk(chunk voice.AudioChunk) {
+	if h.onHold() {
+		return
+	}
 	if n := len(chunk.FlushedEpochs); n > 0 {
 		h.mu.Lock()
 		latest := h.flushedEpoch
@@ -376,7 +380,11 @@ func (h *hub) onVoiceEvent(ev voice.Event) {
 	case voice.EventInterrupted:
 		h.mu.Lock()
 		h.endTurnLocked() // cut on purpose: what was not heard is not owed
+		hold := h.call.hold
 		h.mu.Unlock()
+		if hold {
+			return // what plays is the agent's
+		}
 		h.flush(e.Epoch)
 	case voice.EventTurnComplete:
 		h.s.audio.EndRun()
@@ -568,6 +576,12 @@ func (h *hub) setSilence(c *client, m wsproto.Message) {
 		}
 	}
 	h.s.log.Log(logSource, "web.client.silence", "", payload)
+	if h.inCall() {
+		if gateIsDetector {
+			h.callSpeaking(!on)
+		}
+		return
+	}
 	if on {
 		if v, ok := h.s.deps.Voice.(audioEnder); ok {
 			v.AudioStreamEnd()
@@ -590,6 +604,9 @@ func (h *hub) setSpeaking(c *client, on bool) {
 		return
 	}
 	h.s.log.Log(logSource, "web.client.speaking", "", map[string]any{"client_id": c.id, "on": on})
+	if h.callSpeaking(on) {
+		return
+	}
 	if v, ok := h.s.deps.Voice.(speechReporter); ok {
 		v.ClientSpeaking(on)
 	}
@@ -600,6 +617,7 @@ func (h *hub) setSpeaking(c *client, on bool) {
 func (h *hub) setPlayback(c *client, state string, playedMs int) {
 	c.mu.Lock()
 	c.playbackReports++
+	c.playing = state == voice.PlaybackStarted
 	c.mu.Unlock()
 	h.mu.Lock()
 	active := h.client == c
@@ -609,7 +627,7 @@ func (h *hub) setPlayback(c *client, state string, playedMs int) {
 		h.turnHeard = len(h.turnOut)
 	}
 	h.mu.Unlock()
-	if !active {
+	if !active || h.onHold() {
 		return
 	}
 	if v, ok := h.s.deps.Voice.(playbackReporter); ok {
@@ -733,6 +751,12 @@ type client struct {
 	// aec is the client's microphone echo cancellation from its ping
 	// ("true", "false", "unknown"; empty: never reported).
 	aec string
+	// playing: its player has sound, by its playback reports.
+	playing bool
+	// device is the paired device it is ("local" for this computer), and
+	// knowsCalls what its client-ready said.
+	device     string
+	knowsCalls bool
 	// hs is the protocol handshake (handshake.go).
 	hs handshake
 	// screen is the client's one agent-window subscription (screen.go).
@@ -1057,6 +1081,9 @@ func (c *client) onAudio(data []byte) {
 		c.mu.Lock()
 		c.mutedDrops++
 		c.mu.Unlock()
+		return
+	}
+	if h.callMic(c, data) {
 		return
 	}
 	if err := h.s.deps.Voice.SendAudio(data); err != nil {

@@ -2,6 +2,7 @@ package app
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -41,6 +42,7 @@ type projectWorld struct {
 	app    *App
 	stop   func()
 	ticket string
+	voice  string // VoiceOff unless it is set
 
 	mu    sync.Mutex
 	panes int
@@ -141,7 +143,7 @@ func newProjectWorld(t *testing.T) *projectWorld {
 // start runs a daemon over the world, a new one each time.
 func (w *projectWorld) start() {
 	w.Helper()
-	a, err := Build(w.cfg, Options{Voice: VoiceOff, Herdr: HerdrSocket, CLI: CLIOff, Brain: BrainOff, Drain: 5 * time.Second, WatcherRetry: 50 * time.Millisecond})
+	a, err := Build(w.cfg, Options{Voice: cmp.Or(w.voice, VoiceOff), Dev: w.voice == VoiceFake, Herdr: HerdrSocket, CLI: CLIOff, Brain: BrainOff, Drain: 5 * time.Second, WatcherRetry: 50 * time.Millisecond})
 	if err != nil {
 		w.Fatal(err)
 	}

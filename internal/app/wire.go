@@ -32,6 +32,7 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/supervisor"
 	"github.com/kccarlos/herdr-sheepdog/internal/voice"
 	"github.com/kccarlos/herdr-sheepdog/internal/voice/gemini"
+	"github.com/kccarlos/herdr-sheepdog/internal/voicecall"
 	"github.com/kccarlos/herdr-sheepdog/internal/web"
 	"github.com/kccarlos/herdr-sheepdog/prompts"
 )
@@ -322,6 +323,12 @@ func (a *App) wire() error {
 	}
 	if a.wref != nil {
 		deps.Watcher = a.wref
+	}
+	if a.voice != nil && a.backend != nil {
+		// A call needs a voice client, and agents that are real.
+		a.calls = voicecall.New(voicecall.Options{Dir: cfg.DataDir, Log: a.log})
+		sup.SetCalls(a.calls)
+		deps.Calls = a.calls
 	}
 	if a.backend != nil {
 		a.awake = awake.New(sup.KeepAwake, func(ctx context.Context) bool { return worksHere(ctx, a.backend) }, a.log)

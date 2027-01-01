@@ -93,10 +93,10 @@ type Calls interface {
 type Phone interface {
 	// Hold lets the front desk finish its sentence, until the client's "drained"
 	// or the end of ctx, and then puts it on hold: ClientAttached(false), and
-	// what the session says is dropped. It has done so when it returns, also
-	// when ctx ended early.
+	// what the session says is dropped. It has done so when it returns, unless
+	// ctx was cancelled: then nothing is changed.
 	Hold(ctx context.Context)
-	// Release follows every Hold, once: the front desk is back.
+	// Release follows every Hold, once: the front desk is back, if it was away.
 	// ClientAttached(true) only when a client is there.
 	Release()
 	// Play sends the agent's sound, s16le mono at 24 kHz, and never blocks. pcm

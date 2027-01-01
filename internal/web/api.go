@@ -23,6 +23,7 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/update"
 	"github.com/kccarlos/herdr-sheepdog/internal/voice"
 	"github.com/kccarlos/herdr-sheepdog/internal/voice/wsproto"
+	"github.com/kccarlos/herdr-sheepdog/internal/voicecall"
 	"github.com/kccarlos/herdr-sheepdog/prompts"
 )
 
@@ -101,6 +102,8 @@ type SettingsResponse struct {
 	KeepingAwake bool `json:"keeping_awake,omitempty"`
 	// KeepAwakeProblem says why this computer cannot do it.
 	KeepAwakeProblem string `json:"keep_awake_problem,omitempty"`
+	// VoiceCalls is the agreement to voice calls (feature voice-call).
+	VoiceCalls *voicecall.Agreement `json:"voice_calls,omitempty"`
 }
 
 func (s *Server) settings() *SettingsResponse {
@@ -116,6 +119,10 @@ func (s *Server) settings() *SettingsResponse {
 	if s.deps.Awake != nil {
 		out.KeepAwake = cur.KeepAwake
 		out.KeepingAwake, out.KeepAwakeProblem = s.deps.Awake()
+	}
+	if s.deps.Calls != nil {
+		agreed := s.deps.Calls.Agreement()
+		out.VoiceCalls = &agreed
 	}
 	return out
 }
@@ -138,9 +145,15 @@ func (s *Server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, "no supervisor")
 		return
 	}
-	var req supervisor.Settings
+	var req struct {
+		supervisor.Settings
+		VoiceCalls *bool `json:"voice_calls"`
+	}
 	if err := readJSON(r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, "bad body: "+err.Error())
+		return
+	}
+	if req.VoiceCalls != nil && !s.mayAgree(w, r, *req.VoiceCalls) {
 		return
 	}
 	if req.KeepAwake != nil && *req.KeepAwake {
@@ -153,8 +166,11 @@ func (s *Server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if err := s.deps.Supervisor.SetSettings(req); err != nil {
+	if err := s.deps.Supervisor.SetSettings(req.Settings); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if req.VoiceCalls != nil && !s.agree(w, r, *req.VoiceCalls) {
 		return
 	}
 	writeJSON(w, http.StatusOK, s.settings())

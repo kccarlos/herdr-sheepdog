@@ -33,6 +33,7 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/update"
 	"github.com/kccarlos/herdr-sheepdog/internal/voice"
 	"github.com/kccarlos/herdr-sheepdog/internal/voice/wsproto"
+	"github.com/kccarlos/herdr-sheepdog/internal/voicecall"
 	"github.com/kccarlos/herdr-sheepdog/internal/workerlog"
 	"github.com/kccarlos/herdr-sheepdog/prompts"
 	static "github.com/kccarlos/herdr-sheepdog/web"
@@ -148,6 +149,9 @@ type Deps struct {
 	// in Store's session.voice_provider); nil (--voice=off) answers the
 	// GET with provider "off" and the PUT with 503.
 	VoiceSwitch VoiceSwitcher
+	// Calls puts a voice call through to an agent (call.go); nil without the
+	// feature voice-call. It needs Voice.
+	Calls voicecall.Calls
 	// VoiceModels, when set, fetches a voice provider's live model list
 	// for GET /api/voice/providers (voicemodels.go); nil: built-in lists
 	// only.
@@ -464,6 +468,9 @@ func New(deps Deps) (*Server, error) {
 	}
 	s := &Server{deps: deps, log: deps.Logger, mux: http.NewServeMux(), closing: make(chan struct{}), audio: feedback.NewAudioLog(), limits: newRateLimiter(), planUpload: planUploadTime, code: newCodeStates(deps.Now), searchTime: searchTime}
 	s.hub = newHub(s)
+	if deps.Calls != nil {
+		deps.Calls.SetPhone(callPhone{s.hub})
+	}
 	s.idem = newIdemStore(deps.Now)
 	if ch, ok := s.cardHost(); ok {
 		ch.SetCardSink(cardSink{s.hub})
@@ -635,6 +642,8 @@ func (s *Server) routeTable() ([]route, error) {
 		route{"POST /api/agents/{pane_id}/held", accessDevice, s.handleHold},
 		route{"POST /api/agents/{pane_id}/held/take", accessDevice, s.handleHeldTake},
 		route{"POST /api/agents/{pane_id}/held/send", accessDevice, s.handleHeldSend},
+		route{"POST /api/agents/{pane_id}/call", accessDevice, s.handleCall},
+		route{"POST /api/call/end", accessDevice, s.handleCallEnd},
 		route{"GET /api/spaces", accessDevice, s.handleSpaces},
 		route{"GET /api/folders", accessDevice, s.handleFolders},
 		route{"POST /api/folders", accessDevice, s.handleFolderCreate},
@@ -955,6 +964,9 @@ func (s *Server) Serve(ctx context.Context, drain time.Duration) error {
 	case <-ctx.Done():
 	}
 	close(s.closing)
+	if s.deps.Calls != nil {
+		s.deps.Calls.Close() // first, so that the client is told why the call ends
+	}
 	s.hub.shutdown("shutdown")
 	shutCtx, cancel := context.WithTimeout(context.Background(), drain)
 	defer cancel()
