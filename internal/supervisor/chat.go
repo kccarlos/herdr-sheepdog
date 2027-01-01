@@ -15,6 +15,10 @@ func (s *Supervisor) Chat(ctx context.Context, paneID string, q workerlog.ChatQu
 	if err != nil {
 		return workerlog.ChatPage{}, err
 	}
+	return s.chatOf(sess, q)
+}
+
+func (s *Supervisor) chatOf(sess workerlog.Session, q workerlog.ChatQuery) (workerlog.ChatPage, error) {
 	q.Mask = s.cfg.Redactor.String
 	page, err := s.cfg.WorkerLog.Chat(sess, q)
 	if err != nil {
@@ -29,6 +33,10 @@ func (s *Supervisor) ChatPicture(ctx context.Context, paneID, ref string) (worke
 	if err != nil {
 		return workerlog.Picture{}, err
 	}
+	return s.pictureOf(ctx, sess, ref)
+}
+
+func (s *Supervisor) pictureOf(ctx context.Context, sess workerlog.Session, ref string) (workerlog.Picture, error) {
 	pic, err := s.cfg.WorkerLog.Picture(ctx, sess, ref, s.cfg.Redactor.String)
 	if err != nil && !errors.Is(err, workerlog.ErrPictureGone) {
 		return workerlog.Picture{}, noMessage(workerlog.Reason(err))

@@ -232,6 +232,14 @@ func nothingTyped(err error) bool {
 
 func resting(a state.Agent) bool { return a.State == herdr.StateDone || a.State == herdr.StateIdle }
 
+// rested: the agent is at rest for the pause against flicker, and no
+// instruction went to it within that pause.
+func (s *Supervisor) rested(a state.Agent) bool {
+	now := s.cfg.Now()
+	quiet := func(at time.Time) bool { return now.Sub(at) >= s.cfg.Debounce }
+	return resting(a) && quiet(a.StateSince) && (a.CurrentTask == "" || a.LastInteraction == nil || quiet(*a.LastInteraction))
+}
+
 // heldAtRest: the agent came to rest, and what it wrote was read. Its held
 // message may go, unless the turn was cut short.
 func (s *Supervisor) heldAtRest(paneID string, stopErr *workerlog.TurnError) {
@@ -266,7 +274,6 @@ func (s *Supervisor) sendDueHeld() {
 		shut := s.typingShut != nil && s.typingShut(paneID)
 		held, to, err := s.claimHeld(paneID, func(a state.Agent, h *state.HeldMessage) error {
 			now := s.cfg.Now()
-			quiet := func(at time.Time) bool { return now.Sub(at) >= s.cfg.Debounce }
 			if h == nil || h.Manual || h.Sending {
 				return errHeldGone
 			}
@@ -274,8 +281,7 @@ func (s *Supervisor) sendDueHeld() {
 				h.Manual, h.Why = true, fmt.Sprintf("Not sent by itself: it has waited over %d hours.", int(heldMaxAge.Hours()))
 				return errHeldNotYet
 			}
-			if !h.Ready || asks || shut || waitsUnread(a) || a.Unreachable || now.Before(h.Next) || !resting(a) || !quiet(a.StateSince) ||
-				a.CurrentTask != "" && a.LastInteraction != nil && !quiet(*a.LastInteraction) {
+			if !h.Ready || asks || shut || waitsUnread(a) || a.Unreachable || now.Before(h.Next) || !s.rested(a) {
 				return errHeldNotYet
 			}
 			if is := plainSession(a.SessionKind, a.SessionValue); h.Session != "" && is != "" && is != h.Session {
