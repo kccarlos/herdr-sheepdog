@@ -23,6 +23,7 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/daemon"
 	"github.com/kccarlos/herdr-sheepdog/internal/onboard"
 	"github.com/kccarlos/herdr-sheepdog/internal/service"
+	"github.com/kccarlos/herdr-sheepdog/internal/style"
 	"github.com/kccarlos/herdr-sheepdog/internal/web"
 )
 
@@ -119,7 +120,7 @@ func runInit(ctx context.Context, args []string, stdin io.Reader, stdout, stderr
 // not a file is a test's scripted answers.
 func noTerminal(stdin io.Reader, cmd, configPath, envPath string, stderr io.Writer) bool {
 	f, ok := stdin.(*os.File)
-	if !ok || isTerminal(f) {
+	if !ok || style.IsTerminal(f) {
 		return false
 	}
 	instead := "sheepdog setup --non-interactive"

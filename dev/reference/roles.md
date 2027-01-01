@@ -171,7 +171,8 @@ Rails (authorisation and runaways, not judgement):
 `agent.start` types into the new shell, so the pane gets
 `DISABLE_AUTO_UPDATE=true` (herdr's `pane.split` and `workspace.create`
 take an environment) and oh-my-zsh cannot ask to update and eat the
-first keystrokes (it ate the "c" of "claude" on 2026-10-04).
+first keystrokes (it ate the "c" of "claude" on 2026-10-04). It also gets
+`SHEEPDOG_PLAIN=1`, so the agent reads the `sheepdog` command's plain text.
 
 A rail refusal is a `brain.rail_blocked` and `supervisor.spawn_refused
 {reason}`; a start logs `supervisor.spawn {dir, kind, model, pane, via}`,

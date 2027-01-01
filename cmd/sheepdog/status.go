@@ -3,12 +3,14 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -21,6 +23,7 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/panelsync"
 	"github.com/kccarlos/herdr-sheepdog/internal/redact"
 	"github.com/kccarlos/herdr-sheepdog/internal/service"
+	"github.com/kccarlos/herdr-sheepdog/internal/style"
 	"github.com/kccarlos/herdr-sheepdog/internal/update"
 )
 
@@ -107,6 +110,7 @@ type statusVoice struct {
 	// (setup mode, a failed connect being retried), or, from config, why
 	// it would not connect.
 	Problem string `json:"problem,omitempty"`
+	fix     string // of a Problem from config
 }
 
 type statusOrchestrator struct {
@@ -116,6 +120,8 @@ type statusOrchestrator struct {
 	Source   string `json:"source"`
 	// Problem says why, from config, there would be no orchestrator.
 	Problem string `json:"problem,omitempty"`
+	fix     string
+	command string
 }
 
 type statusHerdr struct {
@@ -124,6 +130,8 @@ type statusHerdr struct {
 	Program string `json:"program"`
 	Socket  string `json:"socket"`
 	Detail  string `json:"detail,omitempty"`
+	fix     string
+	command string
 }
 
 type statusPhones struct {
@@ -175,6 +183,8 @@ func runStatus(ctx context.Context, args []string, stdout, stderr io.Writer) int
 		enc := json.NewEncoder(stdout)
 		enc.SetIndent("", "  ")
 		_ = enc.Encode(r)
+	} else if o := style.For(stdout); o.Styled {
+		showStatus(o, r, l.flags(), time.Now())
 	} else {
 		printStatus(stdout, r, time.Now())
 	}
@@ -200,10 +210,10 @@ func (l *lifecycle) status(ctx context.Context) statusReport {
 	// What a daemon would do with this config and these keys, by doctor's
 	// rules. A running one answers for itself below.
 	if c := onboard.CheckVoice(cfg); c.Status == onboard.Fail {
-		r.Voice.Problem = c.Detail
+		r.Voice.Problem, r.Voice.fix = c.Detail, c.Fix
 	}
 	if c := onboard.CheckOrchestrator(cfg); c.Status != onboard.OK {
-		r.Orchestrator = statusOrchestrator{Source: "config", Problem: strings.TrimPrefix(c.Detail, "off: ")}
+		r.Orchestrator = statusOrchestrator{Source: "config", Problem: strings.TrimPrefix(c.Detail, "off: "), fix: c.Fix, command: c.Command}
 	}
 	if l.mgr.Run != nil {
 		if st, err := l.mgr.Status(ctx); err == nil {
@@ -302,7 +312,7 @@ func statusHerdrFor(hc config.Herdr) statusHerdr {
 	if c.Status == onboard.OK {
 		return statusHerdr{Reachable: true, Program: program, Socket: socket}
 	}
-	return statusHerdr{Program: program, Socket: socket, Detail: c.Detail}
+	return statusHerdr{Program: program, Socket: socket, Detail: c.Detail, fix: c.Fix, command: c.Command}
 }
 
 func (h statusHerdr) line() string {
@@ -417,6 +427,191 @@ func printStatus(w io.Writer, r statusReport, now time.Time) {
 	row("log", r.LogFile)
 	if !r.Running && fileSize(daemon.StdioFile(r.DataDir)) > 0 {
 		row("crash output", daemon.StdioFile(r.DataDir))
+	}
+}
+
+// showStatus is printStatus for a person at a terminal: the same facts, what
+// is wrong first and each problem with its way out. flags are the --config
+// and --env-file its commands need.
+func showStatus(o style.Out, r statusReport, flags string, now time.Time) {
+	var bad, warn, fine []style.Row
+	var facts [][2]string
+	fact := func(k, v string) { facts = append(facts, [2]string{k, v}) }
+	title := "sheepdog is running"
+	if !r.Running {
+		title = "sheepdog is not running"
+	}
+
+	voice := r.Voice.Provider
+	if r.Voice.Model != "" {
+		voice += " (" + r.Voice.Model + ")"
+	}
+	switch {
+	case r.Voice.Source == "config":
+		voice += ", from config"
+		if r.Voice.Problem != "" {
+			bad = append(bad, style.Row{Sign: style.Bad, Name: "voice", Text: voice + ". Will not connect: " + r.Voice.Problem, Fix: r.Voice.fix})
+		} else {
+			fact("voice", voice)
+		}
+	case r.Voice.Problem != "":
+		// The daemon's sentence holds the fix when it knows one; doctor checks
+		// the key live and names the command.
+		title += ", but the voice is not connected"
+		bad = append(bad, style.Row{Sign: style.Bad, Name: "voice", Text: voice + ". NOT connected: " + r.Voice.Problem, Command: "sheepdog doctor" + flags})
+	case r.Voice.Provider == app.VoiceOff:
+		fine = append(fine, style.Row{Sign: style.Skip, Name: "voice", Text: voice})
+	default:
+		fine = append(fine, style.Row{Name: "voice", Text: voice})
+	}
+
+	orch := "off"
+	if r.Orchestrator.Enabled {
+		orch = r.Orchestrator.Provider + " / " + r.Orchestrator.Model
+	}
+	if r.Orchestrator.Source == "config" {
+		orch += ", from config"
+	}
+	switch {
+	case r.Orchestrator.Problem != "":
+		warn = append(warn, style.Row{Sign: style.Warn, Name: "orchestrator", Text: orch + ": " + r.Orchestrator.Problem, Fix: r.Orchestrator.fix, Command: r.Orchestrator.command})
+	case r.Orchestrator.Source == "config":
+		fact("orchestrator", orch)
+	case !r.Orchestrator.Enabled:
+		fine = append(fine, style.Row{Sign: style.Skip, Name: "orchestrator", Text: orch})
+	default:
+		fine = append(fine, style.Row{Name: "orchestrator", Text: orch})
+	}
+
+	switch {
+	case !r.Herdr.Reachable:
+		if r.Running && len(bad) == 0 {
+			title += ", but it does not reach your agents"
+		}
+		bad = append(bad, style.Row{Sign: style.Bad, Name: "herdr", Text: r.Herdr.line(), Fix: r.Herdr.fix, Command: r.Herdr.command})
+	default:
+		fine = append(fine, style.Row{Name: "herdr", Text: r.Herdr.line()})
+	}
+
+	if r.Running && r.Version != "" && r.Version != r.CLIVersion {
+		warn = append(warn, style.Row{Sign: style.Warn, Name: "version", Text: r.Version + " is running, this sheepdog is " + r.CLIVersion, Command: "sheepdog restart" + flags})
+	}
+	if p := r.Phones; p != nil {
+		conn := "no voice client connected"
+		if p.VoiceClientConnected {
+			conn = "a voice client is connected"
+		}
+		row := style.Row{Name: "phones", Text: fmt.Sprintf("%d registered for notifications; %s", p.PushDevices, conn)}
+		if p.PushDevices == 0 {
+			row.Sign = style.Skip
+		}
+		fine = append(fine, row)
+	}
+	if k := r.KeepAwake; k != nil {
+		switch {
+		case k.Problem != "":
+			warn = append(warn, style.Row{Sign: style.Warn, Name: "keep awake", Text: "NOT possible on this computer: " + k.Problem, Fix: "if you do not need it, turn it off in Settings on the web page"})
+		case k.Now:
+			fine = append(fine, style.Row{Name: "keep awake", Text: "on, and this computer stays awake now"})
+		default:
+			fine = append(fine, style.Row{Name: "keep awake", Text: "on, no agent works now"})
+		}
+	}
+	if k := r.Keys; k != nil {
+		switch {
+		case k.Problem != "":
+			bad = append(bad, style.Row{Sign: style.Bad, Name: "keys", Text: "NOT FOUND: " + k.Problem,
+				Fix: "restore the file, or copy your keys to " + config.DefaultEnvPath() + " (chmod 600), or set them again:", Command: "sheepdog setup"})
+		case k.Advice != "":
+			warn = append(warn, style.Row{Sign: style.Warn, Name: "keys", Text: "from " + k.EnvFile + ", not the default env file", Fix: "copy it to " + config.DefaultEnvPath() + " (chmod 600)"})
+		}
+	}
+	if p := r.Panel; p != nil {
+		v := cmp.Or(p.Version, "not installed by sheepdog setup")
+		switch {
+		case !p.UpdateAvailable:
+			fine = append(fine, style.Row{Name: "panel", Text: "herdr-app panel is up to date (" + v + ")"})
+		case p.Modified:
+			warn = append(warn, style.Row{Sign: style.Warn, Name: "panel", Text: "herdr-app panel (" + v + ") is modified or not from sheepdog setup; a newer one is available", Command: "sheepdog setup"})
+		case p.AutoUpdate:
+			fine = append(fine, style.Row{Sign: style.Skip, Name: "panel", Text: "herdr-app panel (" + v + ") is older; it updates when the daemon (re)starts"})
+		default:
+			warn = append(warn, style.Row{Sign: style.Warn, Name: "panel", Text: "herdr-app panel (" + v + ") is older and panel.auto_update is off", Command: "sheepdog setup"})
+		}
+	}
+	u := r.Update
+	if u != nil && u.RestartPending {
+		text, fix := "installed, but not running yet", ""
+		if u.RestartTo != "" {
+			text = u.RestartTo + " is " + text
+		}
+		if u.AutoRestart {
+			fix = "it restarts itself when idle, or finish it now:"
+		}
+		warn = append(warn, style.Row{Sign: style.Warn, Name: "update", Text: text, Fix: fix, Command: "sheepdog update"})
+	}
+
+	// The facts under the signs, in the order people look for them.
+	if r.Running {
+		version := r.Version
+		if u != nil && !u.RestartPending && !u.Available && u.Latest != "" && r.Version == r.CLIVersion {
+			version += ", up to date"
+		}
+		pid := fmt.Sprint(r.PID)
+		switch {
+		case r.PID == 0:
+			pid = "unknown (no pid file here: " + startedElsewhere + ")"
+		case r.StartedAt != nil:
+			pid = fmt.Sprintf("%d (started %s, %s)", r.PID, ago(now, *r.StartedAt), r.StartedBy)
+		}
+		head := [][2]string{{"page", r.URL + "/voice"}, {"version", version}, {"pid", pid}}
+		if r.Version != "" && r.Version != r.CLIVersion { // a row above says it
+			head = slices.Delete(head, 1, 2)
+		}
+		facts = append(head, facts...)
+	} else {
+		facts = append([][2]string{{"page", r.URL + "/voice (when running)"}}, facts...)
+	}
+	fact("login service", r.Service)
+	if r.Keys != nil && r.Keys.Problem == "" && r.Keys.Advice == "" {
+		fact("keys", "from "+r.Keys.EnvFile)
+	}
+	newer := u != nil && u.Available && !u.RestartPending
+	if newer {
+		fact("update", fmt.Sprintf("%s is available (you have %s)", u.Latest, u.Current))
+		if last := r.Running && len(bad)+len(warn) == 0; !last { // else it is the closing line
+			fact("to update", u.How)
+		}
+	}
+	if e := r.LastError; e != nil {
+		msg := e.What
+		if e.Message != "" {
+			msg += ": " + e.Message
+		}
+		fact("last error", ago(now, e.Time)+": "+msg)
+	}
+	fact("log", r.LogFile)
+	if !r.Running && fileSize(daemon.StdioFile(r.DataDir)) > 0 {
+		fact("crash output", daemon.StdioFile(r.DataDir))
+	}
+
+	o.Column = 19 // after "orchestrator"
+	if !o.UTF8 {
+		o.Column++ // its signs take two cells
+	}
+	o.Title(title)
+	if !r.Running {
+		o.Next("sheepdog start" + flags)
+		o.Gap()
+	}
+	rows := append(bad, warn...)
+	problems := len(rows) > 0
+	o.Rows(append(rows, fine...))
+	o.Gap()
+	o.Pairs(facts)
+	if newer && !problems && r.Running {
+		o.Gap()
+		o.Next(u.How)
 	}
 }
 
