@@ -8,6 +8,17 @@ import UIKit.UIGestureRecognizerSubclass
 final class RowTouch {
     var drag = DragTouch()
     var moved: Bool { drag.moved }
+
+    /// The finger has left. `rested` once the next touch may press again.
+    func left(rested: @escaping () -> Void = {}) {
+        guard drag.leaves() else { return }
+        let mark = drag.mark
+        Task {
+            // A button's own action can come after the finger has left.
+            try? await Task.sleep(for: .milliseconds(300))
+            if drag.rest(mark) { rested() }
+        }
+    }
 }
 
 /// A button that answers, or that stands where an answer was or will be. A touch that moved more
@@ -23,25 +34,14 @@ struct SteadyButton<Label: View>: View {
 
     var body: some View {
         Button(action: { if !touch.moved { action() } }, label: label)
-            .gesture(TouchWay(moved: { touch.drag.drags(from: $0) }, left: left))
-    }
-
-    private func left() {
-        guard touch.drag.leaves() else { return }
-        let mark = touch.drag.mark
-        Task {
-            // The button's own action can come after the finger has left.
-            try? await Task.sleep(for: .milliseconds(300))
-            _ = touch.drag.rest(mark)
-        }
+            .gesture(TouchWay(moved: { touch.drag.drags() }, left: { touch.left() }))
     }
 }
 
 /// Tells when a touch goes farther than `RowSwipe.slop` from where it began, and when it is over.
 /// It recognizes nothing, so the button and the list around it work as without it.
-private struct TouchWay: UIGestureRecognizerRepresentable {
-    /// With where the touch began.
-    let moved: (CGPoint) -> Void
+struct TouchWay: UIGestureRecognizerRepresentable {
+    let moved: () -> Void
     /// The finger has left, or a list took the touch.
     let left: () -> Void
 
@@ -53,7 +53,7 @@ private struct TouchWay: UIGestureRecognizerRepresentable {
     }
 
     final class Watcher: UIGestureRecognizer {
-        var moved: ((CGPoint) -> Void)?
+        var moved: (() -> Void)?
         var left: (() -> Void)?
         private var finger: UITouch?
         private var start = CGPoint.zero
@@ -91,7 +91,7 @@ private struct TouchWay: UIGestureRecognizerRepresentable {
         private func look(_ touches: Set<UITouch>) {
             guard let finger, touches.contains(finger) else { return }
             let now = finger.location(in: nil)
-            if hypot(now.x - start.x, now.y - start.y) > RowSwipe.slop { moved?(start) }
+            if hypot(now.x - start.x, now.y - start.y) > RowSwipe.slop { moved?() }
         }
 
         private func over(_ touches: Set<UITouch>) {

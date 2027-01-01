@@ -29,12 +29,18 @@ public struct RowSwipe: Equatable, Sendable {
 
     public init() {}
 
+    /// Twice as much sideways as down: everything else is the list's.
+    public static func isSideways(x: Double, y: Double) -> Bool { abs(x) >= 2 * abs(y) }
+
+    /// Whether the row takes a touch that went this way: to the left, or back when it stands open.
+    public func takes(x: Double, y: Double) -> Bool { Self.isSideways(x: x, y: y) && (x < 0 || (isOpen && x > 0)) }
+
     /// The finger is this far from where it began.
     public mutating func drag(x: Double, y: Double) {
         if (x * x + y * y).squareRoot() > Self.slop { moved = true }
         guard moved else { return }
         // Decided once: a list that scrolls does not swipe a row as well.
-        if way == nil { way = abs(x) >= 2 * abs(y) ? .sideways : .other }
+        if way == nil { way = Self.isSideways(x: x, y: y) ? .sideways : .other }
         guard way == .sideways else { return }
         offset = min(0, x - (isOpen ? Self.button + Self.gap : 0))
     }
@@ -62,41 +68,27 @@ public struct RowSwipe: Equatable, Sendable {
     }
 }
 
-/// One touch that drags over a button, as SwiftUI tells of it: `.onChanged`, and then two
-/// ends, `.onEnded` and the reset of a `@GestureState`, in either order, of which a fast
-/// flick or a list that takes the touch gives only one.
+/// One touch on a button or a row: whether it has moved, until it is over for everybody.
 public struct DragTouch: Equatable, Sendable {
     /// What the button under it asks before it does anything.
     public private(set) var moved = false
-    private var start: CGPoint?
-    private var over: CGPoint?
+    private var isDown = false
     private var count = 0
 
     public init() {}
 
-    /// `.onChanged`, with where the touch began.
-    public mutating func drags(from point: CGPoint) {
-        start = point
-        over = nil
+    /// The finger is farther than `RowSwipe.slop` from where it began.
+    public mutating func drags() {
+        isDown = true
         moved = true
         count += 1
     }
 
-    /// The gesture's state was reset, or `ends` said so. True once for each touch: its end counts now.
+    /// The finger has left, or the touch was taken away. False for one that had not moved.
     public mutating func leaves() -> Bool {
-        guard let start else { return false }
-        over = start
-        self.start = nil
+        guard isDown else { return false }
+        isDown = false
         count += 1
-        return true
-    }
-
-    /// `.onEnded`. False when the same touch has ended already: it must not count twice.
-    public mutating func ends(from point: CGPoint) -> Bool {
-        moved = true
-        count += 1
-        if start == nil, over == point { return false }
-        start = point
         return true
     }
 
@@ -105,7 +97,7 @@ public struct DragTouch: Equatable, Sendable {
 
     /// The button is free again, unless something came after `mark`. True when it is.
     public mutating func rest(_ mark: Int) -> Bool {
-        guard mark == count, start == nil else { return false }
+        guard mark == count, !isDown else { return false }
         moved = false
         return true
     }

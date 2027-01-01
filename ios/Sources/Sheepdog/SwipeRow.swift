@@ -1,5 +1,6 @@
 import SheepdogKit
 import SwiftUI
+import UIKit
 
 /// What a card does with its row beside the swipe: the items of its long press, and
 /// VoiceOver's action.
@@ -88,8 +89,6 @@ struct SwipeRow<Card: View>: View {
     @State private var swipe = RowSwipe()
     @State private var width: CGFloat = 0
     @State private var choosesTime = false
-    /// Nil again when the finger leaves, and when the list takes the touch.
-    @GestureState private var finger: CGSize? = nil
 
     private var key: String { RowMoves.key(agent.paneID, computer) }
     private var move: RowMove? { model.rowMove(agent, computer: computer) }
@@ -117,10 +116,8 @@ struct SwipeRow<Card: View>: View {
                 }
             }
             .anchorPreference(key: OpenRowKey.self, value: .bounds) { swipe.isOpen ? $0 : nil }
-            .simultaneousGesture(drag, isEnabled: move != nil)
-            .onChange(of: finger) { was, now in
-                if was != nil, now == nil { lifted() } // also when the list took the touch
-            }
+            .gesture(TouchWay(moved: { touch.drag.drags() }, left: { touch.left { swipe.rest() } }))
+            .gesture(RowPan(isOn: move != nil, takes: { swipe.takes(x: $0.x, y: $0.y) }, dragged: dragged, lifted: lifted))
             .onChange(of: model.rowMoves.open) { _, open in
                 if open != key, swipe.isOpen { withAnimation(animation) { swipe.close() } }
             }
@@ -133,42 +130,16 @@ struct SwipeRow<Card: View>: View {
             .onDisappear { if model.rowMoves.open == key { model.rowMoves.open = nil } }
     }
 
-    private var drag: some Gesture {
-        DragGesture(minimumDistance: RowSwipe.slop, coordinateSpace: .global)
-            .updating($finger) { value, finger, _ in finger = value.translation }
-            .onChanged { dragged($0) }
-            .onEnded { value in
-                // A fast flick can be over before `finger` was ever drawn, or `finger` was first
-                // and the touch has counted.
-                guard touch.drag.ends(from: value.startLocation) else { return rests() }
-                dragged(value)
-                lifted()
-            }
-    }
-
-    private func dragged(_ value: DragGesture.Value) {
-        touch.drag.drags(from: value.startLocation)
+    private func dragged(_ x: CGFloat) {
         let before = swipe.isThrough(width: width)
-        swipe.drag(x: value.translation.width, y: value.translation.height)
+        swipe.drag(x: x, y: 0) // its way is decided: `RowPan` began
         if swipe.isThrough(width: width) != before { Haptics.tap() }
     }
 
-    /// Once for each touch, whichever of its two ends comes first.
     private func lifted() {
-        guard touch.drag.leaves() else { return }
         let end = withAnimation(animation) { swipe.end(width: width) }
         model.rowMoves.open = end == .open ? key : nil
         if end == .through, let move { begin(move) }
-        rests()
-    }
-
-    private func rests() {
-        let mark = touch.drag.mark
-        Task {
-            // A button's own action can come after the finger has left.
-            try? await Task.sleep(for: .milliseconds(300))
-            if touch.drag.rest(mark) { swipe.rest() }
-        }
     }
 
     private func reset() {
@@ -229,6 +200,59 @@ struct SwipeRow<Card: View>: View {
         }
         .accessibilityLabel("\(move.title), \(agent.displayName)")
         .accessibilityIdentifier("flock.agent.\(agent.alias).swipe")
+    }
+}
+
+/// The finger that swipes a row. Not a `DragGesture`: anywhere in a `ScrollView` that one
+/// keeps the whole list from scrolling. This one takes a touch only when `takes` says so, and
+/// the list waits for that; then the list stands still, and otherwise all of it is the list's.
+private struct RowPan: UIGestureRecognizerRepresentable {
+    let isOn: Bool
+    /// Asked once for each touch, with its way so far.
+    let takes: (CGPoint) -> Bool
+    let dragged: (CGFloat) -> Void
+    /// The finger has left, or the touch was taken away.
+    let lifted: () -> Void
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        var takes: (CGPoint) -> Bool = { _ in false }
+
+        func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
+            guard let pan = recognizer as? UIPanGestureRecognizer else { return false }
+            return takes(pan.translation(in: nil))
+        }
+
+        func gestureRecognizer(_: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
+            (other.view as? UIScrollView)?.panGestureRecognizer === other
+        }
+    }
+
+    func makeCoordinator(converter _: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
+
+    func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
+        let pan = UIPanGestureRecognizer()
+        pan.maximumNumberOfTouches = 1
+        pan.delegate = context.coordinator
+        update(pan, context)
+        return pan
+    }
+
+    func updateUIGestureRecognizer(_ pan: UIPanGestureRecognizer, context: Context) { update(pan, context) }
+
+    private func update(_ pan: UIPanGestureRecognizer, _ context: Context) {
+        context.coordinator.takes = takes
+        if pan.isEnabled != isOn { pan.isEnabled = isOn }
+    }
+
+    func handleUIGestureRecognizerAction(_ pan: UIPanGestureRecognizer, context _: Context) {
+        switch pan.state {
+        case .began, .changed: dragged(pan.translation(in: nil).x)
+        case .ended:
+            dragged(pan.translation(in: nil).x)
+            lifted()
+        case .cancelled: lifted()
+        default: break
+        }
     }
 }
 

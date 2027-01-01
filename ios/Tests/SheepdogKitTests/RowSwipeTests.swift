@@ -54,42 +54,37 @@ final class RowSwipeTests: XCTestCase {
         XCTAssertNotEqual(swipe.end(width: 0), .through)
     }
 
-    private let here = CGPoint(x: 300, y: 200)
-
-    /// Catches: a flick that counts twice, and so puts a row away at once, when the
-    /// gesture's state is reset before `.onEnded`.
-    func testATouchEndsOnceInEitherOrder() {
-        var touch = DragTouch()
-        touch.drags(from: here)
-        XCTAssertTrue(touch.leaves())
-        XCTAssertFalse(touch.ends(from: here), "it has ended already")
-        XCTAssertFalse(touch.leaves())
-
-        touch.drags(from: here)
-        XCTAssertTrue(touch.ends(from: here))
-        XCTAssertTrue(touch.leaves())
-        XCTAssertFalse(touch.leaves(), "the state's reset comes after it")
+    /// Catches: a row that takes the touch from the list around it, which then does not scroll.
+    func testWhichTouchesTheRowTakes() {
+        let closed = RowSwipe()
+        XCTAssertTrue(closed.takes(x: -12, y: 6))
+        for other in [(0.0, -12.0), (0, 12), (-12, 7), (-12, -7), (12, 0), (0, 0)] {
+            XCTAssertFalse(closed.takes(x: other.0, y: other.1), "\(other) is the list's")
+        }
+        var open = drag([(-60, 0)])
+        _ = open.end(width: width)
+        XCTAssertTrue(open.takes(x: 12, y: 0), "pushed back")
+        XCTAssertTrue(open.takes(x: -12, y: 0))
+        XCTAssertFalse(open.takes(x: 12, y: 7))
     }
 
-    /// Catches: answers that look live and stay dead after a flick of which SwiftUI gave only
-    /// one end, and a button freed by an older touch.
+    /// Catches: answers that look live and stay dead after a flick, and a button freed while
+    /// a finger is down or by an older touch.
     func testAButtonIsFreeAfterEveryTouchAndNotBefore() {
-        var flick = DragTouch()
-        XCTAssertTrue(flick.ends(from: here), "no change came before")
-        XCTAssertTrue(flick.leaves())
-        XCTAssertTrue(flick.moved, "the button's action can come after the finger has left")
-        XCTAssertTrue(flick.rest(flick.mark))
-        XCTAssertFalse(flick.moved)
-
         var touch = DragTouch()
-        touch.drags(from: here)
+        XCTAssertFalse(touch.leaves(), "a tap: it did not move")
+        touch.drags()
         XCTAssertTrue(touch.leaves())
+        XCTAssertFalse(touch.leaves(), "once for each touch")
+        XCTAssertTrue(touch.moved, "the button's action can come after the finger has left")
         let first = touch.mark
-        XCTAssertFalse(touch.ends(from: here))
-        XCTAssertFalse(touch.rest(first), "its late end starts the wait again")
-        touch.drags(from: here)
+        touch.drags()
+        XCTAssertFalse(touch.rest(first), "a newer touch")
         XCTAssertFalse(touch.rest(touch.mark), "a finger is down")
         XCTAssertTrue(touch.moved)
+        XCTAssertTrue(touch.leaves())
+        XCTAssertTrue(touch.rest(touch.mark))
+        XCTAssertFalse(touch.moved)
     }
 
     /// Catches: the second tap of a double tap on the card that slid under the finger, and

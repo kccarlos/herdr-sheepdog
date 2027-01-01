@@ -141,8 +141,8 @@ final class RowSwipeUITests: UITestCase {
         XCTAssertEqual(stub.answerBodies().count, 1)
     }
 
-    /// Catches: a list that stands still when the finger begins on a card, because the swipe
-    /// of the row keeps the touch, and one that scrolls while a row is swiped.
+    /// Catches: a list that does not scroll, because the rows' swipe keeps every touch on it
+    /// (a `DragGesture` did, wherever the finger began), and one that scrolls while a row is swiped.
     // ui-only: who gets a real touch, the row or the list around it.
     // slow: one launch and eleven drags.
     func testADragUpOnACardScrollsTheList() throws {
@@ -157,17 +157,20 @@ final class RowSwipeUITests: UITestCase {
         let later = app.buttons["flock.agent.shop.swipe"].firstMatch
         let away = app.buttons["flock.agent.migrate.swipe"].firstMatch
         let last = app.buttons["flock.agent.more\(isPad ? 59 : 19).toggle"].firstMatch
+        XCTAssertTrue(app.buttons["flock.agent.more0.toggle"].firstMatch.exists, "its rows are there")
         XCTAssertTrue(!last.exists || last.frame.minY > app.frame.maxY, "the list is longer than the screen")
         let top = header.frame.minY
+        // Left of the cards. On iPad the grid's frame goes under the sidebar.
+        let margin = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: card.frame.minX - 10, dy: list.frame.minY + 40))
 
         /// How far the list went up. Then it goes back, by its margin, where no card is.
         func moves(_ from: XCUICoordinate, _ way: CGVector = CGVector(dx: 0, dy: -200), flick: Bool = false) -> CGFloat {
             from.press(forDuration: flick ? 0 : 0.05, thenDragTo: from.withOffset(way), withVelocity: flick ? .fast : .slow, thenHoldForDuration: flick ? 0 : 0.1)
             let moved = top - (header.exists ? header.frame.minY : -.infinity)
-            let margin = list.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 6, dy: 40))
-            for _ in 0 ..< 4 where !header.exists || abs(header.frame.minY - top) > 1 {
-                margin.press(forDuration: 0.05, thenDragTo: margin.withOffset(CGVector(dx: 0, dy: 300)), withVelocity: .slow, thenHoldForDuration: 0.1)
+            for _ in 0 ..< 12 where !header.exists || abs(header.frame.minY - top) > 1 {
+                margin.press(forDuration: 0.05, thenDragTo: margin.withOffset(CGVector(dx: 0, dy: list.frame.height * 0.7)), withVelocity: .default, thenHoldForDuration: 0.1)
             }
+            XCTAssertEqual(header.frame.minY, top, accuracy: 1, "the list is back at its top")
             return moved
         }
         let middle = CGVector(dx: 0.5, dy: 0.5)
@@ -186,7 +189,8 @@ final class RowSwipeUITests: UITestCase {
 
         let all = moved.map { "\($0.0) \(Int($0.1.isFinite ? $0.1 : 9999))" }.joined(separator: ", ")
         XCTAssertTrue(moved.allSatisfy { $0.1 >= 100 }, "the list goes up with the finger from: \(all)")
-        XCTAssertTrue(opened && closed, "a slanted swipe opens the row, a tap closes it")
+        XCTAssertTrue(opened, "a slanted swipe opens the row")
+        XCTAssertTrue(closed, "a tap closes it")
         XCTAssertEqual(sideways, 0, accuracy: 1, "and the list stands still meanwhile")
         XCTAssertFalse(later.exists || away.exists, "no row is open")
         XCTAssertEqual(stub.answerBodies(), [], "and nothing was answered")
