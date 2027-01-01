@@ -18,17 +18,18 @@ final class RowSwipeUITests: UITestCase {
 
     private static let question = #"{"id":"q1","pane_id":"p1","kind":"answer_prompt","agent":"shop","question":"Run npm test?","summary":"shop asks to run npm test.","created_at":"2026-10-23T09:00:00Z","own_words":"decline","options":[{"index":1,"label":"Yes"},{"index":2,"label":"No"}]}"#
 
-    private static func agents(later: Bool = false, away: Bool = false) -> String {
+    private static func agents(later: Bool = false, away: Bool = false, more: Int = 0) -> String {
         let until = ISO8601DateFormatter().string(from: Date().addingTimeInterval(3600))
         let off = later ? #","later":{"pending_id":"q1","until":"\#(until)"}"# : ""
         let gone = away ? #","put_away":true"# : ""
         return #"[{"pane_id":"p1","alias":"shop","kind":"claude","state":"blocked","attention":{"group":"needs_you","unread":false,"pinned":false,"turn":1,"seen":1\#(off)}},"#
-            + #"{"pane_id":"p2","alias":"migrate","kind":"codex","state":"done","attention":{"group":"done","unread":\#(away ? "false" : "true"),"pinned":false,"turn":2,"seen":\#(away ? 2 : 1)\#(gone)}}]"#
+            + #"{"pane_id":"p2","alias":"migrate","kind":"codex","state":"done","attention":{"group":"done","unread":\#(away ? "false" : "true"),"pinned":false,"turn":2,"seen":\#(away ? 2 : 1)\#(gone)}}"#
+            + (0 ..< more).map { #",{"pane_id":"m\#($0)","alias":"more\#($0)","kind":"codex","state":"done","attention":{"group":"done","unread":false,"pinned":false,"turn":1,"seen":1}}"# }.joined() + "]"
     }
 
     /// The Agents page of a computer that serves `agent-later` as the daemon does.
-    private func launch(_ more: [String] = []) throws -> XCUIApplication {
-        stub = try StubDaemon(.computer(name: "Work Mac", agents: Self.agents(), questions: "[\(Self.question)]"))
+    private func launch(_ arguments: [String] = [], more: Int = 0) throws -> XCUIApplication {
+        stub = try StubDaemon(.computer(name: "Work Mac", agents: Self.agents(more: more), questions: "[\(Self.question)]"))
         stub.helloFeatures = ["agent-later"]
         stub.routeHandler = { [unowned stub = stub!] method, path, body in
             guard method == "POST" else { return nil }
@@ -40,7 +41,7 @@ final class RowSwipeUITests: UITestCase {
             return nil
         }
         let app = XCUIApplication()
-        app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogComputers", "Work Mac=\(try stub.start())"] + more
+        app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogComputers", "Work Mac=\(try stub.start())"] + arguments
         app.launch()
         if UIDevice.current.userInterfaceIdiom == .pad {
             tapWhenTappable(app.descendants(matching: .any)["sidebar.allAgents"].firstMatch, "All agents")
@@ -138,6 +139,58 @@ final class RowSwipeUITests: UITestCase {
         let one = XCTNSPredicateExpectation(predicate: NSPredicate { [stub] _, _ in !stub!.answerBodies().isEmpty }, object: nil)
         XCTAssertEqual(XCTWaiter().wait(for: [one], timeout: 10), .completed, "a tap sends them")
         XCTAssertEqual(stub.answerBodies().count, 1)
+    }
+
+    /// Catches: a list that stands still when the finger begins on a card, because the swipe
+    /// of the row keeps the touch, and one that scrolls while a row is swiped.
+    // ui-only: who gets a real touch, the row or the list around it.
+    // slow: one launch and eleven drags.
+    func testADragUpOnACardScrollsTheList() throws {
+        let isPad = UIDevice.current.userInterfaceIdiom == .pad
+        let app = try launch(more: isPad ? 60 : 20)
+        let yes = yes(app)
+        XCTAssertTrue(yes.waitUntilTappable(timeout: 20))
+        let list = app.scrollViews[isPad ? "allAgents.grid" : "flock.list"].firstMatch
+        let header = app.descendants(matching: .any)["flock.section.done"].firstMatch
+        let card = app.descendants(matching: .any)["flock.agent.shop"].firstMatch
+        let row = app.buttons["flock.agent.migrate.toggle"].firstMatch
+        let later = app.buttons["flock.agent.shop.swipe"].firstMatch
+        let away = app.buttons["flock.agent.migrate.swipe"].firstMatch
+        let last = app.buttons["flock.agent.more\(isPad ? 59 : 19).toggle"].firstMatch
+        XCTAssertTrue(!last.exists || last.frame.minY > app.frame.maxY, "the list is longer than the screen")
+        let top = header.frame.minY
+
+        /// How far the list went up. Then it goes back, by its margin, where no card is.
+        func moves(_ from: XCUICoordinate, _ way: CGVector = CGVector(dx: 0, dy: -200), flick: Bool = false) -> CGFloat {
+            from.press(forDuration: flick ? 0 : 0.05, thenDragTo: from.withOffset(way), withVelocity: flick ? .fast : .slow, thenHoldForDuration: flick ? 0 : 0.1)
+            let moved = top - (header.exists ? header.frame.minY : -.infinity)
+            let margin = list.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 6, dy: 40))
+            for _ in 0 ..< 4 where !header.exists || abs(header.frame.minY - top) > 1 {
+                margin.press(forDuration: 0.05, thenDragTo: margin.withOffset(CGVector(dx: 0, dy: 300)), withVelocity: .slow, thenHoldForDuration: 0.1)
+            }
+            return moved
+        }
+        let middle = CGVector(dx: 0.5, dy: 0.5)
+        var moved: [(String, CGFloat)] = []
+        moved.append(("the section's title", moves(header.coordinate(withNormalizedOffset: middle))))
+        moved.append(("the card's head", moves(card.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0)).withOffset(CGVector(dx: 0, dy: 24)))))
+        moved.append(("Yes", moves(yes.coordinate(withNormalizedOffset: middle))))
+        moved.append(("a row", moves(row.coordinate(withNormalizedOffset: middle))))
+        moved.append(("a row, by a flick", moves(row.coordinate(withNormalizedOffset: middle), flick: true)))
+
+        let sideways = moves(yes.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5)), CGVector(dx: -60, dy: -20))
+        let opened = later.waitForExistence(timeout: 5)
+        yes.coordinate(withNormalizedOffset: middle).tap()
+        let closed = later.waitForNonExistence(timeout: 5)
+        moved.append(("Yes, after the row was closed", moves(yes.coordinate(withNormalizedOffset: middle))))
+
+        let all = moved.map { "\($0.0) \(Int($0.1.isFinite ? $0.1 : 9999))" }.joined(separator: ", ")
+        XCTAssertTrue(moved.allSatisfy { $0.1 >= 100 }, "the list goes up with the finger from: \(all)")
+        XCTAssertTrue(opened && closed, "a slanted swipe opens the row, a tap closes it")
+        XCTAssertEqual(sideways, 0, accuracy: 1, "and the list stands still meanwhile")
+        XCTAssertFalse(later.exists || away.exists, "no row is open")
+        XCTAssertEqual(stub.answerBodies(), [], "and nothing was answered")
+        XCTAssertEqual(stub.requests("POST /api/agents/p1/later") + stub.requests("POST /api/agents/p2/put-away"), 0, "put off or put away")
     }
 
     /// Catches: a long swipe that does not put the row away, a row that stays, and an
