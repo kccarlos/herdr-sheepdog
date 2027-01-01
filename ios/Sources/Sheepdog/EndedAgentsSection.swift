@@ -87,6 +87,7 @@ private struct EndedAgentRow: View {
     var opened: () -> Void = {}
     @EnvironmentObject private var model: SessionViewModel
     @Environment(\.openAgentWindow) private var openWindow
+    @Environment(\.dynamicTypeSize) private var textSize
     @State private var opening = false
     @State private var failure: String?
     /// The pane a failed start left open.
@@ -96,15 +97,14 @@ private struct EndedAgentRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            ViewThatFits(in: .horizontal) {
+            // The same place in every row, however long the name is.
+            if textSize.isAccessibilitySize {
+                words
+                button
+            } else {
                 HStack(spacing: 8) {
-                    words.fixedSize()
-                    Spacer(minLength: 8)
-                    button
-                }
-                VStack(alignment: .leading, spacing: 8) {
-                    words
-                    button
+                    words.frame(maxWidth: .infinity, alignment: .leading)
+                    button.fixedSize()
                 }
             }
             if let failure {

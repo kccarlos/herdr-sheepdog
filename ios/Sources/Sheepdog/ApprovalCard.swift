@@ -334,19 +334,11 @@ struct ApprovalCardView: View {
             answer(ticked.sorted())
         } label: {
             HStack(spacing: 10) {
-                Text(title)
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(Theme.ink)
-                    .fixedSize(horizontal: false, vertical: true)
-                if sending { ProgressView().controlSize(.small).tint(Theme.ink) }
+                Text(title).fixedSize(horizontal: false, vertical: true)
+                if sending { ProgressView().controlSize(.small).tint(Theme.onAccent) }
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
-            .frame(maxWidth: .infinity, minHeight: 44)
-            .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
         }
-        .buttonStyle(OptionRowStyle(sending: sending, emphasized: true))
-        .opacity(sending || !ticked.isEmpty ? 1 : 0.5)
+        .buttonStyle(PillButtonStyle(prominent: true)) // filled, so it does not look like one more option
         .disabled(sending || ticked.isEmpty)
         .accessibilityHint(sending ? "Sending" : ticked.isEmpty ? "Tick at least one option first" : "Sends what you ticked")
         .accessibilityIdentifier("\(idPrefix).go")

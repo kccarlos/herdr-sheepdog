@@ -346,9 +346,10 @@ public struct Agent: Codable, Equatable, Identifiable, Sendable {
     }
 
     /// A card's line on its code: where it stands, then its pull request.
-    public var codeLine: String? {
-        let parts = [codeState, pullRequest?.line].compactMap { $0?.trimmed }.filter { !$0.isEmpty }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    public var codeLine: String? { codeParts.isEmpty ? nil : codeParts.joined(separator: " · ") }
+
+    public var codeParts: [String] {
+        [codeState, pullRequest?.line].compactMap { $0?.trimmed }.filter { !$0.isEmpty }
     }
 
     /// The line under an open agent's name: where its code stands, then `place`. The code comes first, since the end is what a narrow header cuts.

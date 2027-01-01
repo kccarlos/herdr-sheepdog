@@ -8,13 +8,16 @@ struct HeldMessageCard: View {
     let held: HeldMessage
     let busy: Bool
     let act: (Action) -> Void
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
+        // Nothing here gives way to the terminal above: with the keyboard up it would be cut or overlap.
         VStack(alignment: .leading, spacing: 6) {
             Text(held.text)
                 .font(.subheadline)
                 .foregroundStyle(Theme.ink)
-                .lineLimit(6)
+                .lineLimit(textSize.isAccessibilitySize ? 2 : 6)
+                .fixedSize(horizontal: false, vertical: true)
                 .accessibilityLabel("Held message: \(held.text)")
                 .accessibilityIdentifier("agentScreen.held.text")
             Text(held.line)
@@ -26,6 +29,7 @@ struct HeldMessageCard: View {
                 HStack(spacing: 8) { buttons }
                 VStack(alignment: .leading, spacing: 8) { buttons }
             }
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge) // in one row, so that the card fits above the keyboard
             .disabled(busy)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
