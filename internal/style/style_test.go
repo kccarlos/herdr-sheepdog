@@ -107,7 +107,8 @@ var codes = regexp.MustCompile("\x1b\\[[0-9;]*m")
 // cells a letter, and a Latin one; nothing is cut, and no line is too wide.
 func TestRowsLineUp(t *testing.T) {
 	rows := []Row{{Name: "家庭相册整理", Text: "@ two of the threads work and one has come back with a result to look at"}, {Name: "links", Text: "@ checked"}}
-	for _, width := range []int{80, 44} {
+	// 80: the sign, six letters of two cells, two spaces. 44: below the name.
+	for width, want := range map[int]int{80: 5 + 12 + 2, 44: 5} {
 		var b bytes.Buffer
 		On(&b, width, true, true).Rows(rows)
 		out := codes.ReplaceAllString(b.String(), "")
@@ -120,8 +121,8 @@ func TestRowsLineUp(t *testing.T) {
 				at = append(at, Cells(before))
 			}
 		}
-		if len(at) != 2 || at[0] != at[1] {
-			t.Errorf("%d: the texts start at %v:\n%s", width, at, out)
+		if len(at) != 2 || at[0] != want || at[1] != want {
+			t.Errorf("%d: the texts start at %v, want %d:\n%s", width, at, want, out)
 		}
 		for _, r := range rows {
 			if flat := strings.Join(strings.Fields(out), " "); !strings.Contains(flat, r.Name) || !strings.Contains(flat, r.Text) {
@@ -170,5 +171,19 @@ func TestDogOnlyWhereItCanBeDrawn(t *testing.T) {
 		if got := strings.Join(said, " "); len(lines) != 8 || got != "sheepdog v1.2.3 "+words+" → sheepdog setup" {
 			t.Errorf("%d: %d lines, beside the dog %q", width, len(lines), got)
 		}
+	}
+}
+
+// What a restart prints inside an update keeps its columns, also where a
+// line is too long for the window.
+func TestInsetKeepsTheColumns(t *testing.T) {
+	var b bytes.Buffer
+	w := On(&b, 60, false, true).Inset()
+	if _, err := w.Write([]byte("stopped (pid 1)\n  setup       no voice key yet, so the voice is off: run sheepdog setup\n")); err != nil {
+		t.Fatal(err)
+	}
+	want := "    stopped (pid 1)\n      setup       no voice key yet, so the voice is off: run\n                  sheepdog setup\n"
+	if b.String() != want {
+		t.Errorf("got\n%s\nwant\n%s", b.String(), want)
 	}
 }

@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kccarlos/herdr-sheepdog/internal/style"
 	"github.com/kccarlos/herdr-sheepdog/internal/update"
 )
 
@@ -201,4 +202,45 @@ func TestInstallNowInstallsThenRestarts(t *testing.T) {
 	if err := installNow(context.Background(), tr, trigger, note, io.Discard)(); err == nil || !strings.Contains(err.Error(), "git pull") {
 		t.Errorf("source checkout: %v", err)
 	}
+}
+
+// A person's update says from what to what, lets the installer talk, and ends
+// with the version that runs or the command that starts it.
+func TestShowUpdate(t *testing.T) {
+	tag := "v0.3.0"
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = fmt.Fprintf(w, `[{"tag_name":%q,"html_url":"https://example/%s"}]`, tag, tag)
+	}))
+	defer api.Close()
+	oldAPI, oldVersion, oldDir := releaseAPI, version, updateDataDir
+	t.Cleanup(func() { releaseAPI, version, updateDataDir = oldAPI, oldVersion, oldDir })
+	releaseAPI, version = api.URL, "v0.1.0"
+	updateDataDir = func() string { return "" }
+	log := fakeUpdateTools(t, "v0.3.0")
+	t.Setenv("SHEEPDOG_WEB_PORT", fmt.Sprint(freePort(t)))
+	brew := installMethod{Kind: "homebrew", Path: "/opt/homebrew/Cellar/sheepdog/0.1.0/bin/sheepdog"}
+	source := installMethod{Kind: "source", Path: "/src/sheepdog/bin/sheepdog"}
+	draw := func(m installMethod) string {
+		return shown(func(o style.Out) {
+			if code := showUpdate(context.Background(), o, m, io.Discard, io.Discard); code != 0 {
+				t.Errorf("exit %d", code)
+			}
+		})
+	}
+	check := func(name, out string, want ...string) {
+		for _, w := range want {
+			if !strings.Contains(out, w) {
+				t.Errorf("%s: no %q in:\n%s", name, w, out)
+			}
+		}
+	}
+	check("a new release", draw(brew), "v0.1.0 → v0.3.0", "homebrew ("+brew.Path+")", "https://example/v0.3.0", "✓ Installed v0.3.0", "sheepdog v0.3.0 is installed; the daemon is not running. → sheepdog start")
+	if ran, _ := os.ReadFile(log); !strings.Contains(string(ran), "brew upgrade") {
+		t.Errorf("nothing was installed: %s", ran)
+	}
+	check("a checkout", draw(source), "sheepdog v0.3.0 is available", "you have v0.1.0", "→ git -C /src/sheepdog pull && make -C /src/sheepdog build", "→ herdr plugin update kccarlos.sheepdog")
+	tag = "v0.1.0"
+	check("the latest", draw(brew), "sheepdog v0.1.0 is up to date", "latest release v0.1.0")
+	version = "dev"
+	check("a development build", draw(source), "This is a development build", "cannot be compared with the latest release, v0.1.0", "→ git -C")
 }

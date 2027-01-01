@@ -14,6 +14,7 @@ import (
 
 	"github.com/kccarlos/herdr-sheepdog/internal/config"
 	"github.com/kccarlos/herdr-sheepdog/internal/daemon"
+	"github.com/kccarlos/herdr-sheepdog/internal/style"
 	"github.com/kccarlos/herdr-sheepdog/internal/update"
 )
 
@@ -142,6 +143,9 @@ func runUpdate(ctx context.Context, args []string, stdout, stderr io.Writer) int
 	}
 	exe, _ := osExecutable()
 	m := detectInstall(exe)
+	if o := style.For(stdout); o.Styled {
+		return showUpdate(ctx, o, m, stdout, stderr)
+	}
 	fprintf(stdout, "sheepdog %s, installed as a %s (%s)\n", version, m.Kind, m.Path)
 	r, err := latestRelease(ctx)
 	switch {
@@ -154,10 +158,7 @@ func runUpdate(ctx context.Context, args []string, stdout, stderr io.Writer) int
 		fprintln(stderr, "Check your internet connection and try again.")
 		return 1
 	}
-	if dir := updateDataDir(); dir != "" {
-		// Remember the answer for the notices (status, the pages).
-		_ = update.WriteCache(dir, update.Cache{CheckedAt: time.Now().UTC(), Tag: r.TagName, URL: r.HTMLURL})
-	}
+	rememberRelease(r)
 	latest, okL := update.Semver(r.TagName)
 	cur, okC := update.Semver(version)
 	switch {
@@ -186,10 +187,111 @@ func runUpdate(ctx context.Context, args []string, stdout, stderr io.Writer) int
 	return 0
 }
 
-// finishUpdate restarts a running daemon that is not on version want
+// rememberRelease keeps the answer for the notices (status, the pages).
+func rememberRelease(r release) {
+	if dir := updateDataDir(); dir != "" {
+		_ = update.WriteCache(dir, update.Cache{CheckedAt: time.Now().UTC(), Tag: r.TagName, URL: r.HTMLURL})
+	}
+}
+
+// showUpdate is the rest of runUpdate for a person at a terminal: the same
+// steps and facts. Errors are plain and alone on stderr, as everywhere.
+func showUpdate(ctx context.Context, o style.Out, m installMethod, stdout, stderr io.Writer) int {
+	installed := func(more ...[2]string) {
+		o.Pairs(append([][2]string{{"installed as", m.Kind + " (" + m.Path + ")"}}, more...))
+	}
+	r, err := latestRelease(ctx)
+	switch {
+	case errors.Is(err, errNoRelease):
+		o.Title("Nothing to update to")
+		o.Say("No published release found for " + releaseRepo + ": the repository is private or has no release yet. Check again later.")
+		o.Gap()
+		installed([2]string{"version", version})
+		return 0
+	case err != nil:
+		fprintf(stderr, "Could not check for a new release: %v\n", err)
+		fprintln(stderr, "Check your internet connection and try again.")
+		return 1
+	}
+	rememberRelease(r)
+	latest, okL := update.Semver(r.TagName)
+	cur, okC := update.Semver(version)
+	switch {
+	case !okC:
+		o.Title("This is a development build")
+		o.Say("It is " + version + ", which cannot be compared with the latest release, " + r.TagName + ".")
+		o.Gap()
+		installed()
+	case okL && !update.Newer(latest, cur):
+		o.Title("sheepdog " + version + " is up to date")
+		installed([2]string{"latest release", r.TagName})
+		if m.Kind == "source" {
+			return 0
+		}
+		o.Gap()
+		return finishUpdateWith(ctx, version, showUpdated(o), stderr)
+	case m.Kind != "source":
+		o.Title(o.To(version, r.TagName))
+		installed([2]string{"what is new", r.HTMLURL})
+		o.Gap()
+		// The installer's own words: they say why it takes long, or fails.
+		if err := update.Install(ctx, m.Kind, m.Path, r.TagName, stdout); err != nil {
+			fprintf(stderr, "Could not update: %v\n", err)
+			return 1
+		}
+		o.Gap()
+		o.Line(style.OK, "Installed "+r.TagName)
+		return finishUpdateWith(ctx, r.TagName, showUpdated(o), stderr)
+	default:
+		o.Title("sheepdog " + r.TagName + " is available")
+		installed([2]string{"you have", version}, [2]string{"what is new", r.HTMLURL})
+	}
+	for _, s := range upgradeSteps(m) {
+		command, when, _ := strings.Cut(s, "   (")
+		o.Gap()
+		if when = strings.TrimSuffix(when, ")"); when != "" {
+			o.Say("To upgrade, " + when + ":")
+		} else {
+			o.Say("To upgrade:")
+		}
+		o.Next(command)
+	}
+	return 0
+}
+
+// showUpdated says the end of an update to a person.
+func showUpdated(o style.Out) updateEnd {
+	return updateEnd{
+		restarting: o.Inset(),
+		running:    func(v string) { o.Line(style.OK, "sheepdog "+v+" is running.") },
+		notRunning: func(v string) {
+			o.Line(style.Skip, "sheepdog "+v+" is installed; the daemon is not running.")
+			o.Gap()
+			o.Next("sheepdog start")
+		},
+	}
+}
+
+// updateEnd is how finishUpdate says what it did.
+type updateEnd struct {
+	restarting          io.Writer // what sheepdog restart prints
+	running, notRunning func(version string)
+}
+
+func finishUpdate(ctx context.Context, want string, stdout, stderr io.Writer) int {
+	return finishUpdateWith(ctx, want, updateEnd{
+		restarting: stdout,
+		running:    func(v string) { fprintf(stdout, "sheepdog %s is running.\n", v) },
+		notRunning: func(v string) {
+			fprintf(stdout, "sheepdog %s is installed; the daemon is not running (sheepdog start).\n", v)
+		},
+	}, stderr)
+}
+
+// finishUpdateWith restarts a running daemon that is not on version want
 // right away, then says which version runs, as the daemon (or, when none
 // runs, the installed program) reports it.
-func finishUpdate(ctx context.Context, want string, stdout, stderr io.Writer) int {
+func finishUpdateWith(ctx context.Context, want string, say updateEnd, stderr io.Writer) int {
 	l, code, ok := loadLifecycle(ctx, "restart", "", "", io.Discard, stderr)
 	if !ok {
 		return code
@@ -198,11 +300,11 @@ func finishUpdate(ctx context.Context, want string, stdout, stderr io.Writer) in
 	if !running {
 		exe, _ := osExecutable()
 		installed, _ := update.ProbeVersion(ctx, update.LaunchPath(os.Args[0], exe, exec.LookPath))
-		fprintf(stdout, "sheepdog %s is installed; the daemon is not running (sheepdog start).\n", update.VersionOf(installed))
+		say.notRunning(update.VersionOf(installed))
 		return 0
 	}
 	if h, err := daemon.GetHello(ctx, info.URL); err != nil || h.Version != want {
-		if code := runRestart(ctx, nil, stdout, stderr); code != 0 {
+		if code := runRestart(ctx, nil, say.restarting, stderr); code != 0 {
 			return code
 		}
 		info, _, _ = l.running(ctx)
@@ -216,6 +318,6 @@ func finishUpdate(ctx context.Context, want string, stdout, stderr io.Writer) in
 		fprintf(stderr, "sheepdog %s is still running, not %s; see sheepdog doctor.\n", h.Version, want)
 		return 1
 	}
-	fprintf(stdout, "sheepdog %s is running.\n", h.Version)
+	say.running(h.Version)
 	return 0
 }

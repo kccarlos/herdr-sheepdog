@@ -24,6 +24,7 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/onboard"
 	"github.com/kccarlos/herdr-sheepdog/internal/panelsync"
 	"github.com/kccarlos/herdr-sheepdog/internal/service"
+	"github.com/kccarlos/herdr-sheepdog/internal/style"
 )
 
 func printSetupUsage(w io.Writer) {
@@ -189,6 +190,9 @@ func runSetup(ctx context.Context, args []string, stdin io.Reader, stdout, stder
 // finishSetup ends a setup with a display: in the herdr-app panel when it is
 // shown (no browser), else on the setup page.
 func finishSetup(shown, url string, noOpen bool, stdout, stderr io.Writer) int {
+	if o := style.For(stdout); o.Styled {
+		return showSetupEnd(o, shown, url, noOpen, stderr)
+	}
 	if shown == "panel" {
 		// Start at login is still only on the page.
 		fprintln(stdout, "\nDone. The rest is in the panel.")
@@ -208,6 +212,37 @@ func finishSetup(shown, url string, noOpen bool, stdout, stderr io.Writer) int {
 		return 1
 	}
 	fprintln(stdout, "Your browser should show the page now; if not, open the address above. You can close this terminal.")
+	return 0
+}
+
+// showSetupEnd is finishSetup for a person at a terminal. It says "should":
+// starting a browser does not tell whether a page came up.
+func showSetupEnd(o style.Out, shown, url string, noOpen bool, stderr io.Writer) int {
+	o.Gap()
+	if shown == "panel" {
+		o.Title("Done. The rest is in the panel.")
+		o.Say("Phone access and start at login are on the setup page:")
+		o.Say(url)
+		return 0
+	}
+	o.Title("Set up sheepdog in your browser")
+	var err error
+	if !noOpen {
+		err = openBrowser(url)
+	}
+	if noOpen || err != nil {
+		o.Say("Open this page:")
+		o.Say(url)
+	} else {
+		o.Say("Your browser should show this page now; if not, open it yourself:")
+		o.Say(url)
+		o.Gap()
+		o.Say("You can close this terminal.")
+	}
+	if err != nil {
+		fprintf(stderr, "\nCould not open a browser (%v): open the URL above yourself, or run: sheepdog setup --terminal\n", err)
+		return 1
+	}
 	return 0
 }
 

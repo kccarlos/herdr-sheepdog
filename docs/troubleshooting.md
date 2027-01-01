@@ -110,7 +110,7 @@ microphone and notifications on the Mac.
 
 | You see | Meaning |
 |---|---|
-| `No published release found for kccarlos/herdr-sheepdog: the repository is private or has no release yet.` then `Nothing to update to; check again later.` | `sheepdog update`, exit 0: there is nothing newer. |
+| `No published release found for kccarlos/herdr-sheepdog: the repository is private or has no release yet.` and `Nothing to update to` | `sheepdog update`, exit 0: there is nothing newer. |
 | `Could not check for a new release: …` then `Check your internet connection and try again.` | `sheepdog update`, exit 1: offline or rate-limited. |
 | `Delete the event log (…) and the orchestrator's transcripts (…)? [y/N]` | `sheepdog data clear` asks first; `n` deletes nothing. Stop the daemon before running it. |
 | `To remove the program: rm …` and `herdr plugin uninstall kccarlos.sheepdog` | The last lines of `sheepdog uninstall`: it never touches herdr-tui's plugin registry, so run that command yourself. |
