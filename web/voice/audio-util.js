@@ -280,6 +280,9 @@ export class RingBuffer {
 export const PLAYBACK_POLICY = Object.freeze({
   gemini: Object.freeze({ startMs: 150, capMs: 500 }),
   openai: Object.freeze({ startMs: 400, capMs: 2000 }),
+  // A voice call to an agent (internal/voicecall PlaybackStart, PlaybackCap): its
+  // program sends 180 ms of sound each 180 ms, so a small delay would be heard.
+  call: Object.freeze({ startMs: 250, capMs: 800 }),
 });
 
 /** Time-stretch rate policy constants (shared with iOS). */
