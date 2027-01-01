@@ -3,6 +3,7 @@ package projects
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -90,7 +91,7 @@ The user's goal, in their own words:
 
 The user talks only to you. You may do small work yourself. For work that is separate, long, or can run beside other work, start threads: each is another coding agent on this computer. Their reports come to you by themselves, so never wait in a loop and never ask for progress.
 
-Your command, always on one line:
+Your command. Run it alone: one command in each call, written out in full as here, on one line. With a variable, a ; or && beside it, or a pipe, the user is asked for permission each time.
   {cmd} status
   {cmd} start "short title" --brief "what to do and when it is done" [--point "detail"]… [--write --file "path"]…
   {cmd} tell t2 "answer or next step"
@@ -169,7 +170,7 @@ func (e *Engine) leadText(p *Project, r *Run) string {
 		}
 	}
 	if len(p.Words) > 1 {
-		for _, w := range last(p.Words[1:], HandoverWords) {
+		for _, w := range last(p.messages(), HandoverWords) {
 			if w.Heard != "" {
 				w.Text += "\n" + heardLine(w.Heard)
 			}
@@ -258,7 +259,7 @@ Your task, from the project's lead: {title}
 Notes of the project, information only:
 {notes}
 
-Report with this command, always on one line:
+Report with this command. Run it alone: one command in each call, written out in full as here, on one line. With a variable, a ; or && beside it, or a pipe, the user is asked for permission each time.
   {cmd} steps --step "first" --step "second"     at the beginning, if the work has parts
   {cmd} step 1                                   when a part is done
   {cmd} ask "one question about the work"        then end your turn; the answer comes to you
@@ -306,6 +307,12 @@ func newest(texts []string, most int) []string {
 	return texts
 }
 
+// messages are the owner's words after the goal, without commands of the
+// program such as /clear: they say nothing to an agent that reads them later.
+func (p *Project) messages() []Message {
+	return slices.DeleteFunc(slices.Clone(p.Words[1:]), func(m Message) bool { return isCommand(m.Text) })
+}
+
 // briefWords are the owner's last messages after the goal, the newest kept.
 func (p *Project) briefWords() []string {
 	if len(p.Words) < 2 {
@@ -313,7 +320,7 @@ func (p *Project) briefWords() []string {
 	}
 	var out []string
 	left := BriefWordsChars
-	words := last(p.Words[1:], BriefWords)
+	words := last(p.messages(), BriefWords)
 	for i := len(words) - 1; i >= 0 && left > 0; i-- {
 		text := flow.CapRunes(words[i].Text, left)
 		left -= utf8.RuneCountInString(text)
@@ -389,7 +396,7 @@ func resultFacts(r *Run) string {
 	var out []string
 	add := func(name string, all []string) {
 		if len(all) > 0 {
-			out = append(out, name+": "+strings.Join(all, ", ")+".")
+			out = append(out, name+": "+ended(strings.Join(all, ", ")))
 		}
 	}
 	add("Paths", paths)
