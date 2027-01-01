@@ -417,6 +417,10 @@ targets:
     platform: iOS
     sources:
       - path: Tests/SheepdogUITests
+      # As in SheepdogKitTests: the stub daemon answers with the samples.
+      - path: ../internal/projects/testdata
+        type: folder
+        buildPhase: resources
     dependencies:
       - target: Sheepdog
     settings:
