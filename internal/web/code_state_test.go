@@ -260,10 +260,10 @@ func TestCodeStateRefusedFolders(t *testing.T) {
 	if st := h.srv.codeAt(context.Background(), t.TempDir()); st.line != "" {
 		t.Errorf("no repository = %q", st.line)
 	}
-	c := newCodeStates()
+	c := newCodeStates(time.Now)
 	c.seen[dir] = codeState{root: dir, line: "all on main"}
 	far := state.Agent{PaneID: "studio/w1:p1", Cwd: dir, State: herdr.StateIdle}
-	if got := c.line(far, nil); got != "" {
+	if got := c.of(far, nil).line; got != "" {
 		t.Errorf("another computer = %q", got)
 	}
 }
@@ -294,7 +294,7 @@ func TestCodeLooksAreFew(t *testing.T) {
 
 // A look that a stop overtook may be older than the agent's work.
 func TestCodeLookOvertaken(t *testing.T) {
-	c := newCodeStates()
+	c := newCodeStates(time.Now)
 	for stop, kept := range map[string]bool{"/r": false, "/r/sub": false, "/other": true} {
 		c.ask("/r", true)
 		c.next()

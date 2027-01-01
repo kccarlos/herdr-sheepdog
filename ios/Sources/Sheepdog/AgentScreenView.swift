@@ -398,7 +398,7 @@ private struct AgentWindowContent: View, Equatable {
     private var computerLine: String? { inputs.computerLine }
 
     private var header: some View {
-        AgentWindowHeader(name: name, state: live.shownState, line: live.headerLine(place: computerLine))
+        AgentWindowHeader(name: name, state: live.shownState, line: live.headerLine(place: computerLine), pullRequest: live.pullRequest)
             .equatable()
     }
 
@@ -466,16 +466,11 @@ private struct AgentWindowContent: View, Equatable {
                         .lineLimit(1)
                         .truncationMode(.middle)
                 }
-                if let line = live.headerLine(place: computerLine ?? live.workspaceLabel) {
-                    Text(line)
-                        .font(.caption)
-                        .foregroundStyle(Theme.muted)
-                        .lineLimit(1)
-                }
+                AgentCodeLine(line: live.headerLine(place: computerLine ?? live.workspaceLabel), pullRequest: live.pullRequest)
             }
             .layoutPriority(1)
             .accessibilityElement(children: .combine)
-            .accessibilityLabel([name, Theme.word(for: live.shownState), live.codeState].compactMap { $0 }.joined(separator: ", "))
+            .accessibilityLabel([name, Theme.word(for: live.shownState), live.codeLine].compactMap { $0 }.joined(separator: ", "))
             .accessibilityIdentifier("agentScreen.header")
             HStack(spacing: 2) {
                 if let onClose = pane.onClose {
@@ -713,6 +708,7 @@ private struct AgentWindowHeader: View, Equatable {
     let name: String
     let state: Agent.State
     let line: String?
+    let pullRequest: Agent.PullRequest?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -723,17 +719,42 @@ private struct AgentWindowHeader: View, Equatable {
                     .truncationMode(.middle)
                 StateChip(state: state)
             }
-            if let line {
-                Text(line)
-                    .font(.caption)
-                    .foregroundStyle(Theme.muted)
-                    .lineLimit(1)
-                    .accessibilityIdentifier("computerLabel.window")
-            }
+            AgentCodeLine(line: line, pullRequest: pullRequest)
         }
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("agentScreen.header")
+    }
+}
+
+/// The line under an open agent's name, and its pull request, which opens in
+/// the browser. Where both do not fit, the line is cut.
+private struct AgentCodeLine: View {
+    let line: String?
+    let pullRequest: Agent.PullRequest?
+
+    var body: some View {
+        HStack(spacing: 6) {
+            if let line {
+                Text(line)
+                    .foregroundStyle(Theme.muted)
+                    .accessibilityIdentifier("computerLabel.window")
+            }
+            if let pullRequest, let link = pullRequest.link {
+                Link(destination: link) {
+                    Text(pullRequest.line)
+                        .foregroundStyle(Theme.primaryText)
+                        // A finger needs more than the height of the words.
+                        .padding(.vertical, 12)
+                        .contentShape(Rectangle())
+                }
+                .padding(.vertical, -12)
+                .layoutPriority(1)
+                .accessibilityIdentifier("agentScreen.pullRequest")
+            }
+        }
+        .font(.caption)
+        .lineLimit(1)
     }
 }
 

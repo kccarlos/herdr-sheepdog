@@ -455,7 +455,7 @@ func New(deps Deps) (*Server, error) {
 		}
 		deps.TLS = id
 	}
-	s := &Server{deps: deps, log: deps.Logger, mux: http.NewServeMux(), closing: make(chan struct{}), audio: feedback.NewAudioLog(), limits: newRateLimiter(), planUpload: planUploadTime, code: newCodeStates(), searchTime: searchTime}
+	s := &Server{deps: deps, log: deps.Logger, mux: http.NewServeMux(), closing: make(chan struct{}), audio: feedback.NewAudioLog(), limits: newRateLimiter(), planUpload: planUploadTime, code: newCodeStates(deps.Now), searchTime: searchTime}
 	s.hub = newHub(s)
 	s.idem = newIdemStore(deps.Now)
 	if ch, ok := s.cardHost(); ok {

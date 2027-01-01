@@ -219,6 +219,25 @@ public struct Agent: Codable, Equatable, Identifiable, Sendable {
     public var sessions: Int?
     /// Where the code of a stopped agent stands ("3 files not committed"), in the daemon's words. Nil when it is not sure.
     public var codeState: String?
+    /// The pull request of the branch it is on. Nil when there is none, or the daemon does not know.
+    public var pullRequest: PullRequest?
+
+    public struct PullRequest: Codable, Equatable, Sendable {
+        /// Its state in the daemon's words ("PR #12: checks running").
+        public var line: String
+        public var url: String
+
+        public init(line: String, url: String) {
+            self.line = line
+            self.url = url
+        }
+
+        /// Its page, when that is an https address.
+        public var link: URL? {
+            guard let link = URL(string: url), link.scheme?.lowercased() == "https", link.host != nil else { return nil }
+            return link
+        }
+    }
 
     public var isViewOnly: Bool { viewOnly == true }
     /// Its sessions stand for it in the lists, unless it needs the user itself.
@@ -238,6 +257,7 @@ public struct Agent: Codable, Equatable, Identifiable, Sendable {
         case alias, kind, name, state, journal, synthetic, spoken, cwd, title, attention, labels, terminal, sessions
         case viewOnly = "view_only"
         case codeState = "code_state"
+        case pullRequest = "pull_request"
         case paneID = "pane_id"
         case workspaceLabel = "workspace_label"
         case stateSince = "state_since"
@@ -271,7 +291,8 @@ public struct Agent: Codable, Equatable, Identifiable, Sendable {
         viewOnly: Bool? = nil,
         terminal: String? = nil,
         sessions: Int? = nil,
-        codeState: String? = nil
+        codeState: String? = nil,
+        pullRequest: PullRequest? = nil
     ) {
         self.paneID = paneID
         self.alias = alias
@@ -296,6 +317,7 @@ public struct Agent: Codable, Equatable, Identifiable, Sendable {
         self.terminal = terminal
         self.sessions = sessions
         self.codeState = codeState
+        self.pullRequest = pullRequest
     }
 
     /// The one-line subtitle on a chip: the pending question wins, then an
@@ -316,6 +338,12 @@ public struct Agent: Codable, Equatable, Identifiable, Sendable {
             if let t = text?.trimmed, !t.isEmpty { return t }
         }
         return nil
+    }
+
+    /// A card's line on its code: where it stands, then its pull request.
+    public var codeLine: String? {
+        let parts = [codeState, pullRequest?.line].compactMap { $0?.trimmed }.filter { !$0.isEmpty }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
     /// The line under an open agent's name: where its code stands, then `place`. The code comes first, since the end is what a narrow header cuts.

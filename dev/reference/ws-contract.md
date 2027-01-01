@@ -2049,6 +2049,30 @@ The look follows the rules of *Changes*, and also runs no hook and no filter
 program (`filter.*`) and never fetches: with a changed file that has a filter
 (Git LFS) there is no line, since only the filter knows if it changed.
 
+**The pull request.** `pull_request` on the same agent is the one of the branch
+that is checked out, for its card and, as a link, its page:
+`{"line": "PR #12: checks running", "url": "https://github.com/acme/demo/pull/12"}`.
+
+| After `PR #12: ` | Means |
+|---|---|
+| `checks running`, `2 checks failed`, `1 check cancelled`, `checks passed` | the newest run of each check, a failure first; one that ran out of time has failed |
+| `open` | no check ran or may be read, or the pull request's last commit is not the one checked out here |
+| `draft` | whatever its checks say |
+| `merged` | with the commit that is checked out; if the branch went on, there is no field |
+
+Each look also asks GitHub, after git's line is out, with one call of the user's
+own `gh` in that folder (`gh pr view --repo … --json … -- <branch>`; once more without the
+checks when its token may not read them): no shell, no input, 5 s and 1 MiB at most,
+and at most once in 30 s per folder and branch. An answer shows for 10 minutes. After a
+turn that ends within those 30 s it is gone until one more look when they are over. Sheepdog
+reads no token. Only for a branch that is not the known default one, with an `origin`
+whose addresses are all on `github.com` as written (not through an ssh alias). The field
+is absent in every case where `code_state` must be (an agent that works, another
+computer's), with no `gh`, not signed in, offline, for a closed pull request or one from a
+fork, and when anything in the answer does not fit. Of the answer only the number and
+an address `https://github.com/…/pull/<number>` go on, never the title, and nothing
+about it is logged. Clients open `url` only when it is `https`.
+
 ## Files
 
 Feature `files`. A read-only browser of the agent's folder (`cwd` in
