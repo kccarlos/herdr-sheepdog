@@ -175,6 +175,8 @@ narrow for that, the conversation makes room until you go back or press
 - **Hold to talk**, in the menu of the conversation: the microphone is open only
   while you hold the circle, or its button with Space. With a screen reader or
   voice control, press it once to talk and again to send.
+- **Projects:** give a goal to one agent, which splits the work, on a
+  [page of its own](#projects). One that needs you stands under **Needs you**.
 - **Factory projects:** press a project to see what it works on, answer its
   question, tell its coordinator something, give it a new goal, stop or resume
   it. **All projects** has the finished ones and **New project**. Its graph, log
@@ -206,6 +208,38 @@ you are back. One device talks at a time: when another one takes the call, press
 
 When Sheepdog is updated, the page reloads itself once no call is on, and keeps
 anything you were typing.
+
+### Projects
+
+At `/projects` you give a goal to one agent, the **lead**. It splits the work, starts up
+to three other agents, its **threads**, reads what they bring back and tells you what
+matters. All of them run on your own Claude Code or Codex subscription. It is a
+conversation with one agent; the [factory](factory.md) plans, reviews and merges
+without one.
+
+- **Open it** from the **Projects** part of the list, or from the menu of the
+  conversation. The address names the project, so you can keep several open in tabs.
+- **Start one:** write what should be done, choose the folder and press **Start**. You
+  can close the page: the work goes on. **Change agent or name** has the rest.
+- **The line** under the name says the most important thing: who needs you, what stopped,
+  how much works, or **Ready**. Press it in a narrow window to see every thread with its
+  step; a wide window has them beside the conversation.
+- **Answer:** a question stands above the field. Its answers can be pressed half a second
+  after it came, so that no tap meant for something else answers it. **Say something
+  else** takes your own words. A permission that an agent asks for is the same card as
+  everywhere in Sheepdog.
+- **Results:** a thread's result is a card. **Not checked yet** changes to **Checked by the
+  lead** when the lead has looked at it. Press it for what was left out, the files it
+  named and whether they are there. **Results and notes** in the menu has them all, and the
+  facts that every thread gets.
+- **Write to the lead** at any time. While it works, your message waits until it is done;
+  **Change** or **Take back** until then.
+- **Stop all**, in the menu, asks nothing and says what has really stopped. Nothing starts
+  again until you press **Continue**, also after a restart of the computer.
+- **Archive** puts a project away; **Undo** or **Archived** brings it back.
+
+A browser on the computer itself can look at once. To start, write or answer it must be
+paired once: the page says where you get the code.
 
 ### Keyboard shortcuts
 
