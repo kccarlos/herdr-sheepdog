@@ -38,6 +38,7 @@ struct MainView: View {
                 PhoneRootView()
             }
         }
+            .modifier(CallLayer())
             .modifier(SessionChrome(ui: ui, voiceScreen: voiceScreen, agentsScreen: agentsScreen))
             .onChange(of: model.navigation.focusedAgent, initial: true) { _, target in
                 guard target != nil, split, scenes.isPresenter(sceneID) else { return }
@@ -254,6 +255,8 @@ struct PhoneRootView: View {
                 .modifier(WindowZoom(paneID: route.paneID, namespace: motion, reduceMotion: reduceMotion))
             }
         }
+        .modifier(CallPushedRow(pushed: !model.navigation.path.isEmpty))
+        .modifier(CallPlaceSetter(place: .phone))
     }
 
     // MARK: - Bottom: the question, the coach mark, the capsule
@@ -731,6 +734,8 @@ struct SessionChrome: ViewModifier {
             PermissionPrimerView(primer: primer) { model.answerPrimer($0) }
         case .consent:
             AIConsentView(model: model)
+        case let .call(sheet):
+            CallSheetView(sheet: sheet).presentationSizing(.form)
         case .demo:
             // The offline demo: a second view model on a scripted daemon
             // inside the app, over the real one.

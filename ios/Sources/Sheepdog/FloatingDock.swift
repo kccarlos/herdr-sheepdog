@@ -29,9 +29,34 @@ struct FloatingDock: View {
 
     private var motion: Namespace.ID { motionNamespace ?? fallbackNamespace }
 
+    /// A voice call is on: Sheepdog is on hold, and this is the call's place.
+    private var inCall: Bool { model.calls.core.isActive && scenes.isOwner(sceneID) }
+
     var body: some View {
         VStack(spacing: 8) {
+            // Also in a call: it has 5 seconds.
             if !docked { ProjectUndoBar() }
+            ZStack(alignment: .bottom) {
+                if inCall {
+                    // The sidebar's foot stays empty: the row is on the page.
+                    if !docked, model.calls.showsRow, !model.calls.hasAgentPage {
+                        SessionCallRow(showsOthers: showsQuestions).transition(.opacity)
+                    }
+                } else {
+                    VStack(spacing: 8) {
+                        if scenes.isOwner(sceneID), !model.calls.hasAgentPage { SessionCallEnd() }
+                        dock
+                    }
+                    .transition(.opacity)
+                }
+            }
+        }
+        .animation(Theme.ease(reduceMotion: reduceMotion), value: inCall)
+        .onChange(of: inCall) { if inCall { ui.typing = false } }
+    }
+
+    private var dock: some View {
+        VStack(spacing: 8) {
             // Every open question floats above the capsule.
             let cards = showsQuestions ? model.floatingQuestions : []
             if !cards.isEmpty {

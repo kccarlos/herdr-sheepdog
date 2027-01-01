@@ -331,6 +331,8 @@ struct VoiceSettingsView: View {
                 }
             }
 
+            VoiceCallsSection()
+
             Section {
                 Toggle("Keep listening with the screen locked", isOn: $keepListening)
                     .accessibilityIdentifier("settings.keepListening")

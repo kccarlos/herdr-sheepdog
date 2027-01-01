@@ -522,8 +522,8 @@ final class AudioEngine {
 
     /// The voice provider changed (from `/ws` `status.provider`): switch
     /// the jitter-buffer target range. A no-op when it is already right.
-    func setProvider(_ provider: String?) {
-        let profile = PlaybackProfile.forProvider(provider)
+    func setProvider(_ provider: String?, inCall: Bool = false) {
+        let profile = inCall ? .call : PlaybackProfile.forProvider(provider)
         guard profile != queue.profile else { return }
         queue.setProfile(profile)
         SheepdogLog.audio.info("playback profile for \(provider ?? "default", privacy: .public): target \(profile.floorMilliseconds, privacy: .public)–\(profile.ceilingMilliseconds, privacy: .public) ms")

@@ -70,6 +70,8 @@ final class SessionViewModel: ObservableObject {
     var approval: ApprovalFlow.Card? { fleet.current?.approval }
     /// The agents, the open questions and the view state with them.
     let agentsModel = AgentsModel()
+    /// The voice call to an agent (`SessionViewModel` hands it the voice's events).
+    let calls = VoiceCallModel()
     /// The Settings sheet reads this directly so the nested AgentsModel's
     /// term-ready update invalidates the sheet after it has opened.
     @Published private(set) var shellOffered: Bool?
@@ -196,7 +198,7 @@ final class SessionViewModel: ObservableObject {
     static func screenRouteStart(presented: Presentation?) -> ScreenRouteStart {
         switch presented {
         case nil: .openFresh
-        case .newAgent, .newShell, .spaces, .connection, .card, .newFactoryProject, .newProject, .archivedProjects, .plan, .misread, .wholeMessage: .replaceSheet
+        case .newAgent, .newShell, .spaces, .connection, .card, .newFactoryProject, .newProject, .archivedProjects, .plan, .misread, .wholeMessage, .call: .replaceSheet
         case .settings, .pairing, .consent, .primer, .demo: .ignore
         }
     }
@@ -505,6 +507,7 @@ final class SessionViewModel: ObservableObject {
         }
         #endif
         settingsModel.session = self
+        calls.session = self
         agentsModel.fleet = fleet
         voice.resolveProvider = { [weak self] in self?.resolvedVoiceProvider }
         linkModel.onHelloChange = { [weak self] in self?.voice.providerSourcesChanged() }
@@ -922,7 +925,7 @@ final class SessionViewModel: ObservableObject {
                 computer: showsComputerLabels ? currentComputerName : nil,
                 others: otherSnapshots,
                 suspendedInBackground: voice.core.suspension.backgroundSuspended
-            )
+            )?.during(calls.activity)
             : nil
         away.sync(activityState, voiceName: voiceName)
         // Only a state just read may end the banner: what this app knew
@@ -976,7 +979,7 @@ final class SessionViewModel: ObservableObject {
             case .disconnect:
                 disconnect()
             case .endCall:
-                break // no calls yet
+                calls.back()
             case let .openAgent(id):
                 // What a tap on an agent's notification does.
                 PushCoordinator.shared.focus(paneID: id)
@@ -1201,7 +1204,7 @@ final class SessionViewModel: ObservableObject {
                 // per question, and only when it is news (not a replay). A
                 // question in a muted space makes no sound or tap.
                 if pending.isAnswerPrompt, isFresh(event), !AttentionEvents.isMuted(event), firstCue {
-                    Haptics.needsYou()
+                    calls.cue(pending)
                 }
             }
             refreshSoon()
@@ -2729,7 +2732,7 @@ extension SessionViewModel: VoiceEngineHost {
             reducer.apply(.flush)
             conversationChanged()
         case let .showBanner(banner):
-            show(Banner(banner))
+            if !calls.explains(banner) { show(Banner(banner)) }
         case .clearBanner:
             notices.banner = nil
         case let .notice(text):
@@ -2750,6 +2753,7 @@ extension SessionViewModel: VoiceEngineHost {
         // it is on, and Settings says "Talking here".
         updateDemands()
         presentLink()
+        calls.voiceChanged()
     }
 
     func voiceEngine(_ engine: VoiceEngine, handshakeChanged handshake: ProtocolHandshake.State) {
@@ -2761,6 +2765,7 @@ extension SessionViewModel: VoiceEngineHost {
     }
 
     func voiceEngineDidPublish(_ engine: VoiceEngine) {
+        calls.voicePublished()
         syncAway()
         // iOS gave the audio back, or the voice returned: the banner that
         // said otherwise is no longer true.
@@ -2768,6 +2773,7 @@ extension SessionViewModel: VoiceEngineHost {
     }
 
     func voiceEngine(_ engine: VoiceEngine, socket event: VoiceSocket.Event) {
+        calls.socket(event)
         switch event {
         case .opened:
             // `/api/hello` can name a newly upgraded daemon, and `/ws` may
@@ -2813,6 +2819,8 @@ extension SessionViewModel: VoiceEngineHost {
             }
         case .card:
             if let card = message.card { receiveCard(card) }
+        case .call:
+            if let call = message.call { calls.receive(call) }
         default:
             break
         }

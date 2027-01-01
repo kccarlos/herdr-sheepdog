@@ -112,6 +112,8 @@ struct AgentWindowInputs: Equatable {
     var picks: [AgentCommand] = []
     /// "Send when done" beside Send, while the agent works.
     var holdOffered = false
+    /// "Talk to it" in the empty field; nil for none.
+    var call: VoiceCallOffer?
 }
 
 /// The session's side of an agent window: it observes the session and
@@ -143,6 +145,7 @@ private struct AgentWindowView: View {
             .equatable()
             // Opening the window is looking at the agent: what it finished
             // is seen, and so is each turn that ends while it stays open.
+            .modifier(CallPageReport(pane: agent.paneID, computer: computer, asks: inputs.approval.map { !$0.isSettled } ?? false, first: (pane?.index ?? 0) == 0))
             .modifier(SeenWhileVisible(paneID: agent.paneID, visible: coordinator == nil && computer == nil && inputs.live.hasAttention, attention: inputs.live.attention))
             .task(id: computer) {
                 if coordinator == nil, let computer {
@@ -186,7 +189,9 @@ private struct AgentWindowView: View {
                                                      paneID: agent.paneID, isDemo: model.isDemo, inMainWindow: sceneID != nil),
             chatOffered: coordinator == nil && (computer == nil ? model.chatAvailable : chatElsewhere),
             picks: picks,
-            holdOffered: coordinator == nil && (computer == nil ? model.holdAvailable : holdElsewhere)
+            holdOffered: coordinator == nil && (computer == nil ? model.holdAvailable : holdElsewhere),
+            // Not yet for a project's lead.
+            call: coordinator == nil ? model.calls.offer(live, computer: computer) : nil
         )
     }
 }
@@ -339,7 +344,12 @@ private struct AgentWindowContent: View, Equatable {
                     .padding(.top, 8)
                     .id(approval.pending.id)
             }
-            if live.isViewOnly { viewOnlyNote } else { controls }
+            if live.isViewOnly {
+                callBar.padding(.horizontal, 12).padding(.vertical, 8)
+                viewOnlyNote
+            } else {
+                controls
+            }
         }
         // The whole window, which the card's own size cannot change.
         .onGeometryChange(for: CGFloat.self) { $0.size.height.rounded() } action: { questionArea = $0 }
@@ -657,6 +667,11 @@ private struct AgentWindowContent: View, Equatable {
             .accessibilityIdentifier("agentScreen.viewOnly")
     }
 
+    /// A voice call as a row, and on iPad how the last one ended.
+    private var callBar: some View {
+        CallPageBar(pane: computer == nil ? agent.paneID : nil, first: (pane?.index ?? 0) == 0)
+    }
+
     private var controls: some View {
         VStack(alignment: .leading, spacing: 8) {
             if !showsChat {
@@ -666,6 +681,7 @@ private struct AgentWindowContent: View, Equatable {
             if coordinator == nil, let held = live.heldMessage {
                 HeldMessageCard(held: held, busy: window.sending) { act(on: held, $0) }
             }
+            callBar
             if window.typing {
                 Label("Typing goes straight to \(name).", systemImage: "keyboard")
                     .font(.caption)
@@ -686,6 +702,9 @@ private struct AgentWindowContent: View, Equatable {
                     onStop: { window.stop(actions: inputs.actionsAvailable) },
                     fieldAccessibilityLabel: coordinator?.promptAccessibilityLabel,
                     waitsForFile: attaching,
+                    talk: inputs.call.map { offer in
+                        TalkToIt(can: offer.can, name: name) { model.calls.talk(to: live, computer: computer, from: sceneID) }
+                    },
                     leading: {
                         if coordinator == nil {
                             // Held now: the files of one pick all go to the agent's computer.

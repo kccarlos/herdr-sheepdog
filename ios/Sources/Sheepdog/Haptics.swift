@@ -196,10 +196,11 @@ final class NeedsYouCue {
         chime.play()
     }
 
-    /// Two short notes (E6 then A6) with soft edges, as a 16-bit mono WAV.
-    nonisolated static func chime(sampleRate: Double = 44_100) -> Data {
+    /// Short notes (hertz and seconds; E6 then A6 for a question) with soft
+    /// edges, as a 16-bit mono WAV.
+    nonisolated static func chime(_ notes: [(Double, Double)] = [(1318.5, 0.11), (1760.0, 0.17)], sampleRate: Double = 44_100) -> Data {
         var samples: [Int16] = []
-        for (frequency, seconds) in [(1318.5, 0.11), (1760.0, 0.17)] {
+        for (frequency, seconds) in notes {
             let count = Int(sampleRate * seconds)
             for i in 0 ..< count {
                 let t = Double(i) / sampleRate

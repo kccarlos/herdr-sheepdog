@@ -573,6 +573,7 @@ struct AgentCard: View {
                 .accessibilityHint(waiting ? "" : (expanded ? "Hides the details" : "Shows the details"))
                 .accessibilityAddTraits(waiting ? [] : .isButton)
                 .accessibilityIdentifier("flock.agent.\(agent.alias).toggle")
+                if !showsDetails { CardTalkButton(agent: agent, computer: computer, style: .row).padding(.trailing, -10) }
                 windowButton
             }
             if let question {
@@ -808,6 +809,10 @@ struct AgentCard: View {
     }
 
     private var stateText: some View {
+        CardCallState(agent: agent, computer: computer) { agentState }
+    }
+
+    private var agentState: some View {
         // Re-evaluated twice a minute, so "4 min" keeps up on its own.
         TimelineView(.periodic(from: .now, by: 30)) { context in
             let since = agent.timeInState(at: DemoClock.shifted(context.date))
@@ -908,6 +913,7 @@ struct AgentCard: View {
 
     private var details: some View {
         VStack(alignment: .leading, spacing: 10) {
+            CardTalkButton(agent: agent, computer: computer, style: .details)
             if agent.state == .working, let task = agent.currentTask?.trimmedOrNil {
                 labelled("Working on", task)
             }

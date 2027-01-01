@@ -33,6 +33,8 @@ enum Presentation: Identifiable, Equatable {
     /// Before the voice and typed lines go to AI services, once; and the
     /// way back after they were turned off.
     case consent
+    /// Before a voice call: the agreement, or why it cannot be.
+    case call(VoiceCallSheet)
 
     var id: String {
         switch self {
@@ -52,6 +54,7 @@ enum Presentation: Identifiable, Equatable {
         case let .primer(primer): "primer.\(primer.rawValue)"
         case .demo: "demo"
         case .consent: "consent"
+        case let .call(sheet): "call.\(sheet.id)"
         }
     }
 
