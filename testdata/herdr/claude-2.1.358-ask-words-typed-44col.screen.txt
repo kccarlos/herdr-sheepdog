@@ -1,0 +1,29 @@
+────────────────────────────────────────────
+  Ask · Button color
+
+  Which color should the button be?
+    1. Red
+       Bold, high-energy color that draws
+       attention, often used for warnings
+       or primary calls to action.
+    2. Green
+       Positive, calm color associated
+       with success and confirmation.
+    3. Blue
+       Neutral, trustworthy color that is
+       commonly used for primary actions
+       and links.
+  ❯ 4. Orange because it matches the rest
+       of the page and my friends like
+       it
+
+  enter to submit · ctrl+g to edit in Vim
+  · esc to cancel
+
+
+
+
+
+
+
+
