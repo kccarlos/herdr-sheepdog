@@ -72,8 +72,9 @@ final class EditCardUITests: UITestCase {
     func testATouchThatMovedPressesNothing() throws {
         let app = open(Self.screen(Self.lines("limit")))
         func drag(_ button: XCUIElement) {
-            for (dx, dy) in [(-60.0, 0.0), (20, 0), (0, 14)] {
-                let start = button.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
+            // Up, not down: the card stands in a sheet, which a drag down closes, unanswered.
+            for (dx, dy) in [(-60.0, 0.0), (20, 0), (0, -14)] {
+                let start = button.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
                 start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: dx, dy: dy)), withVelocity: .slow, thenHoldForDuration: 0.1)
             }
         }
