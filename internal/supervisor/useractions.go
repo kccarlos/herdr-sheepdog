@@ -220,6 +220,20 @@ func (s *Supervisor) UserInterrupt(ctx context.Context, paneID string) (string, 
 // confirm with the agent's name, which is what the protected-agent rail
 // asks the orchestrator for; the daemon's own pane stays refused.
 func (s *Supervisor) UserClose(ctx context.Context, paneID string) (string, error) {
+	name, err := s.closePane(ctx, paneID, "user")
+	if err != nil {
+		if errors.Is(err, herdr.ErrPaneNotFound) {
+			return "", fmt.Errorf("%s's pane is already gone", name)
+		}
+		return "", err
+	}
+	s.tellBrain(fmt.Sprintf("the user closed %s from the phone", name))
+	return "Closed " + name + ".", nil
+}
+
+// closePane closes a tracked agent's pane for via and returns the agent's
+// name. A pane that herdr no longer has is herdr.ErrPaneNotFound.
+func (s *Supervisor) closePane(ctx context.Context, paneID, via string) (string, error) {
 	if err := s.refuseFactoryPane(ctx, paneID); err != nil {
 		return "", err
 	}
@@ -227,27 +241,23 @@ func (s *Supervisor) UserClose(ctx context.Context, paneID string) (string, erro
 	if !ok {
 		return "", ErrNoSuchAgent
 	}
-	name := state.Say(row)
+	name := aliasOr(state.Say(row))
 	if s.cfg.OwnPane != "" && paneID == s.cfg.OwnPane {
-		s.log.Log(logSource, "supervisor.close_refused", paneID, map[string]any{"agent": aliasOr(row.Alias), "reason": "own pane", "via": "user"})
-		return "", fmt.Errorf("%w: %s runs in the pane sheepdog itself runs in; close it on your computer", brain.ErrNotPermitted, aliasOr(name))
+		s.log.Log(logSource, "supervisor.close_refused", paneID, map[string]any{"agent": aliasOr(row.Alias), "reason": "own pane", "via": via})
+		return name, fmt.Errorf("%w: %s runs in the pane sheepdog itself runs in; close it on your computer", brain.ErrNotPermitted, name)
 	}
 	c, ok := s.herdr.(Closer)
 	if !ok {
-		return "", errors.New("closing an agent is not available here")
+		return name, errors.New("closing an agent is not available here")
 	}
 	s.noteUserStop(paneID)
 	if err := c.ClosePane(ctx, paneID); err != nil {
-		s.log.Log(logSource, "supervisor.close_error", paneID, map[string]any{"agent": aliasOr(row.Alias), "via": "user", "error": err.Error()})
-		if errors.Is(err, herdr.ErrPaneNotFound) {
-			return "", fmt.Errorf("%s's pane is already gone", aliasOr(name))
-		}
-		return "", fmt.Errorf("could not close %s: %w", aliasOr(name), err)
+		s.log.Log(logSource, "supervisor.close_error", paneID, map[string]any{"agent": aliasOr(row.Alias), "via": via, "error": err.Error()})
+		return name, fmt.Errorf("could not close %s: %w", name, err)
 	}
 	s.mu.Lock()
 	s.dropPendingFor(paneID, "closed")
 	s.mu.Unlock()
-	s.log.Log(logSource, "supervisor.close", paneID, map[string]any{"agent": aliasOr(row.Alias), "spoken": name, "kind": row.Kind, "cwd": row.Cwd, "state": string(row.State), "via": "user"})
-	s.tellBrain(fmt.Sprintf("the user closed %s from the phone", aliasOr(name)))
-	return "Closed " + aliasOr(name) + ".", nil
+	s.log.Log(logSource, "supervisor.close", paneID, map[string]any{"agent": aliasOr(row.Alias), "spoken": state.Say(row), "kind": row.Kind, "cwd": row.Cwd, "state": string(row.State), "via": via})
+	return name, nil
 }

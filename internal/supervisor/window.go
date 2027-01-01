@@ -245,39 +245,8 @@ func (s *Supervisor) windowPrompt(ctx context.Context, paneID, text string, may 
 		}
 		return WindowResult{Kind: "prompt", Spoken: "Sent to " + name + "."}, nil
 	}
-	// The row records the prompt before the RPC (see sendInstruction): a
-	// quick turn's transitions can land before Prompt returns.
 	note := clipNote(s.cfg.Redactor.String(text))
-	s.mu.Lock()
-	now := s.cfg.Now()
-	prev, _ := s.store.Get(paneID)
-	if _, err := s.store.Update(paneID, func(a *state.Agent) { a.CurrentTask, a.LastInteraction = note, &now }); err != nil {
-		s.log.Log(logSource, "supervisor.state_error", paneID, map[string]any{"error": err.Error()})
-	}
-	s.invalidateBriefingLocked()
-	sctx, flight := s.beginSendLocked(ctx, paneID)
-	s.mu.Unlock()
-
-	slash := isSlashCommand(text)
-	if slash {
-		s.cfg.WorkerLog.Invalidate(paneID)
-	}
-	err := s.prompt(sctx, row, text)
-	if slash {
-		s.cfg.WorkerLog.Invalidate(paneID)
-	}
-
-	s.mu.Lock()
-	s.endSendLocked(paneID, flight)
-	if err != nil {
-		_, _ = s.store.Update(paneID, func(a *state.Agent) {
-			if a.CurrentTask == note && a.LastInteraction != nil && a.LastInteraction.Equal(now) {
-				a.CurrentTask, a.LastInteraction = prev.CurrentTask, prev.LastInteraction
-			}
-		})
-		s.invalidateBriefingLocked()
-	}
-	s.mu.Unlock()
+	err := s.typePrompt(ctx, row, text, note)
 	ps.Unlock()
 	if err != nil {
 		if errors.Is(err, herdr.ErrAgentBlocked) {
@@ -289,6 +258,44 @@ func (s *Supervisor) windowPrompt(ctx context.Context, paneID, text string, may 
 		s.brain.Daemon(fmt.Sprintf("the user typed a prompt in %s's window: %q", name, note))
 	}
 	return WindowResult{Kind: "prompt", Spoken: "Sent to " + name + "."}, nil
+}
+
+// typePrompt sends the user's text to row's agent, with note as its current
+// task. The caller holds the pane's send lock and has made the checks.
+func (s *Supervisor) typePrompt(ctx context.Context, row state.Agent, text, note string) error {
+	// The row records the prompt before the RPC (see sendInstruction): a
+	// quick turn's transitions can land before Prompt returns.
+	s.mu.Lock()
+	now := s.cfg.Now()
+	prev, _ := s.store.Get(row.PaneID)
+	if _, err := s.store.Update(row.PaneID, func(a *state.Agent) { a.CurrentTask, a.LastInteraction = note, &now }); err != nil {
+		s.log.Log(logSource, "supervisor.state_error", row.PaneID, map[string]any{"error": err.Error()})
+	}
+	s.invalidateBriefingLocked()
+	sctx, flight := s.beginSendLocked(ctx, row.PaneID)
+	s.mu.Unlock()
+
+	slash := isSlashCommand(text)
+	if slash {
+		s.cfg.WorkerLog.Invalidate(row.PaneID)
+	}
+	err := s.prompt(sctx, row, text)
+	if slash {
+		s.cfg.WorkerLog.Invalidate(row.PaneID)
+	}
+
+	s.mu.Lock()
+	s.endSendLocked(row.PaneID, flight)
+	if err != nil {
+		_, _ = s.store.Update(row.PaneID, func(a *state.Agent) {
+			if a.CurrentTask == note && a.LastInteraction != nil && a.LastInteraction.Equal(now) {
+				a.CurrentTask, a.LastInteraction = prev.CurrentTask, prev.LastInteraction
+			}
+		})
+		s.invalidateBriefingLocked()
+	}
+	s.mu.Unlock()
+	return err
 }
 
 // WindowKeys sends allow-listed keys to the tracked agent in paneID.
