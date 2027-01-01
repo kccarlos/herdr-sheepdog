@@ -37,6 +37,13 @@ struct VoiceCallsSection: View {
                 }
                 .disabled(busy)
                 .accessibilityIdentifier("settings.voiceCalls")
+                .sheet(isPresented: $asking) {
+                    CallAgreementView(
+                        callee: nil, computer: model.currentComputerName, busy: model.calls.agreeing, error: model.calls.agreeError,
+                        agree: { Task { if await model.calls.agree(nil) { asking = false } } },
+                        close: { asking = false }
+                    )
+                }
                 if let error {
                     Label(error, systemImage: "exclamationmark.triangle.fill")
                         .font(.footnote)
@@ -45,13 +52,6 @@ struct VoiceCallsSection: View {
                 }
             } footer: {
                 Text("You talk to an agent’s own voice, such as Antigravity’s. Your microphone then goes to its maker. Switching it off ends a call that is on.")
-            }
-            .sheet(isPresented: $asking) {
-                CallAgreementView(
-                    callee: nil, computer: model.currentComputerName, busy: model.calls.agreeing, error: model.calls.agreeError,
-                    agree: { Task { if await model.calls.agree(nil) { asking = false } } },
-                    close: { asking = false }
-                )
             }
         }
     }
