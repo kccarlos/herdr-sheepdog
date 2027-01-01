@@ -111,6 +111,12 @@ var knowsCalls = []string{wsproto.FeatureVoiceCall}
 // dialCaller is a client of the device with this ticket ("": this computer).
 func dialCaller(t *testing.T, h *harness, ticket string, features []string) *wsClient {
 	t.Helper()
+	c, _ := dialReady(t, h, ticket, features)
+	return c
+}
+
+func dialReady(t *testing.T, h *harness, ticket string, features []string) (*wsClient, wsproto.Message) {
+	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	t.Cleanup(cancel)
 	opts := &websocket.DialOptions{}
@@ -131,8 +137,35 @@ func dialCaller(t *testing.T, h *harness, ticket string, features []string) *wsC
 	ready := wsproto.ClientReady(wsproto.ProtocolVersion, info)
 	ready.Features = features
 	c.send(ready)
-	c.expect(wsproto.TypeBotReady)
-	return c
+	return c, c.expect(wsproto.TypeBotReady)
+}
+
+// Guards against a page that is never heard: one that was told of calls sends no
+// sound before the first call message, and a browser that is not paired got none.
+func TestCallsAreNamedOnlyToAClientThatGetsThem(t *testing.T) {
+	h, _, phone := callHarness(t)
+	for _, c := range []struct {
+		who, ticket string
+		features    []string
+		want        bool
+	}{
+		{"this computer, not paired", "", knowsCalls, false},
+		{"paired", phone, knowsCalls, true},
+		{"paired, and knows no calls", phone, nil, false},
+	} {
+		ws, ready := dialReady(t, h, c.ticket, c.features)
+		ws.send(wsproto.Ping())
+		sent := false
+		for m := ws.nextControl(); m.Type != wsproto.TypePong; m = ws.nextControl() {
+			sent = sent || m.Type == wsproto.TypeCall
+		}
+		if named := slices.Contains(ready.Features, wsproto.FeatureVoiceCall); named != c.want || sent != c.want {
+			t.Errorf("%s: named %v, call sent %v, want %v", c.who, named, sent, c.want)
+		}
+		if !slices.Contains(ready.Features, wsproto.FeatureFeedback) {
+			t.Errorf("%s: features %q", c.who, ready.Features)
+		}
+	}
 }
 
 func callEventually(t *testing.T, what string, ok func() bool) {

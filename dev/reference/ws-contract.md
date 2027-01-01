@@ -2853,6 +2853,8 @@ source of truth for every shape, limit, reason and sentence below, and
   words stand in the agent's terminal) and `not_ready` (its screen cannot be read now).
 - **The client says that it knows calls** with `"features":["voice-call"]` in its `client-ready`. To one
   that does not, and to one that is not a paired device, no `call` is sent, and a call that is on ends when it takes the voice.
+  `bot-ready` lists `voice-call` only to a client that gets `call`: with it, wait for the first `call` before you send
+  sound; without it, send at once. `/api/hello` lists what the daemon has, whoever asks.
 - **Sentences** (`error`, `why`, `text`) are shown unchanged. A client chooses only its button by the `reason`.
 - **`call {call}`** (daemon → client) comes on every change, and once after `bot-ready` when a
   client attaches:

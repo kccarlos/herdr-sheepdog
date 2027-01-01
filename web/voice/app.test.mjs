@@ -2821,10 +2821,13 @@ test('no sound goes out on a connection before the daemon said who listens', asy
 });
 
 // Catches: a page without the feature on the daemon's side that is never heard.
-test('a daemon without voice calls hears the page at once', async (t) => {
-  const page = await onCall(t);
-  page.ready();
-  assert.equal(page.frames(), 5);
+// Catches also: a browser that is not paired and is never heard, for the daemon sends it no call.
+test('where no calls are named the page is heard at once, paired or not', async (t) => {
+  for (const saved of [true, false]) {
+    const page = await onCall(t, { saved });
+    page.ready('projects', 'feedback');
+    assert.equal(page.frames(), 5);
+  }
 });
 
 // Catches: the yes to one agent that another one hears; and a mute that the pause took away.

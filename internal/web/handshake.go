@@ -173,7 +173,13 @@ func (c *client) onClientReady(m wsproto.Message) {
 	c.h.setClientInfo(c, m.Client)
 	// The daemon speaks its own protocol; a newer client steps down to
 	// it (or closes, if it cannot).
-	c.enqueue(controlFrame(wsproto.BotReady(wsproto.ProtocolVersion, c.h.s.deps.MinProtocol, c.h.s.deps.Version, c.h.s.features())))
+	features := c.h.s.features()
+	if !c.knows() {
+		// It gets no call message, and one that is promised it waits for it: until
+		// then it does not know who hears it, and sends no sound.
+		features = slices.DeleteFunc(slices.Clone(features), func(f string) bool { return f == wsproto.FeatureVoiceCall })
+	}
+	c.enqueue(controlFrame(wsproto.BotReady(wsproto.ProtocolVersion, c.h.s.deps.MinProtocol, c.h.s.deps.Version, features)))
 	c.h.callClientReady(c)
 }
 
