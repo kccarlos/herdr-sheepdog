@@ -1,6 +1,6 @@
 # 0026. Projects: one conversation with a lead and its threads
 
-Design record · Proposed 2027-01-01 · Code claims checked against `98fbdeca`; only the contract (W0) is built
+Design record · Proposed 2027-01-01 · Code claims checked against `98fbdeca`; the contract, the engine, its host, the routes and the command are built (W0 to W3)
 
 A **project** is one page with one conversation. The other side is the **lead**: the user's own Claude Code or Codex session in herdr. The lead splits work into **threads**, which are ordinary agents in herdr. Their status, questions and results come back into the one conversation. The user decides only what needs them.
 

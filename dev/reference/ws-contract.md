@@ -102,7 +102,7 @@ binary version.
   | `folders` | the folder picker, `GET /api/folders` (*Folders*) | always |
   | `folders.create` | New folder here, `POST /api/folders` (*Folders*) | with `folders` |
   | `plans` | the plans assistants proposed, `/api/plans` (*Plans*) | when `plans.json` can be read (always, in practice) |
-  | `projects` | one conversation with a lead and its threads, `/api/projects` (*Projects*) | not yet: no daemon serves it |
+  | `projects` | one conversation with a lead and its threads, `/api/projects` (*Projects*) | when the records of projects can be read (always, in practice) |
 
   A new optional part of the contract is a new feature, not a new
   protocol: a client uses it only when `bot-ready` lists it, and a
@@ -740,7 +740,7 @@ other caller with `403 {"error":"loopback_only"}` (`web.loopback_only
   `GET /api/context/*`, `/testdata/*`;
 - factory CLI control: `GET /api/factory/status`,
   `POST /api/factory/{start,stop,setting,report}`;
-- projects: `POST /api/projects/report` (*Projects*, not served yet);
+- projects: `POST /api/projects/report` (*Projects*);
 - the setup page (`/setup`, `/api/setup/*`), the device list's changes and
   `POST /mcp` (the local way in for assistants), which also want a change
   from their own origin as JSON (*Auth*).
@@ -2760,8 +2760,8 @@ that expires, or that is sent again while it waits, sends none.
 
 ## Projects
 
-Feature `projects`. **Frozen, not served yet:** no daemon lists the feature or has
-these routes. A project is one conversation with a lead, the user's own agent, and its
+Feature `projects`, listed while the daemon can read its records of projects; without it
+these routes answer 503. A project is one conversation with a lead, the user's own agent, and its
 threads (design [0026](../design/0026-projects.md)); a factory project is something else
 (*Factory*). The structs and constants in `internal/projects/types.go` are the source of
 truth for every shape, limit and code below, and `internal/projects/testdata/` has a
