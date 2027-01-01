@@ -218,9 +218,10 @@ func TestCallKeepsTheFrontDeskQuiet(t *testing.T) {
 	// agy heard the answer, and goes on.
 	w.srv.SetScreen(agyPane, fixture(t, agyIdle))
 	w.transition(agyPane, herdr.StateBlocked, herdr.StateWorking)
+	question, _ := w.pending()
 	w.calls.End(c.ID)
 	w.over()
-	if got := w.spoken()[said:]; !slices.Equal(got, []string{"One agent is waiting for you."}) {
+	if got := w.spoken()[said:]; !slices.Equal(got, []string{question.SpokenSummary}) {
 		t.Errorf("said after the button: %q", got)
 	}
 	silent := w.silent()
@@ -268,6 +269,111 @@ func TestWordsBeforeACallAnswerNothing(t *testing.T) {
 	}
 	if p, ok := w.pending(); !ok || p.PaneID != "w5:p1" {
 		t.Errorf("the question is gone: %+v %v", p, ok)
+	}
+}
+
+// Guards against a yes to a question nobody heard: one that came during a call,
+// of the called agent or of another. Words answer it only after it was told; a tap
+// is on its card, and always does.
+func TestQuestionOfACallIsToldBeforeWordsAnswerIt(t *testing.T) {
+	keys := func(w *callWorld) int { return len(w.sendKeysRequests()) - 1 } // without the one that calls
+	tell := func(w *callWorld) {                                            // the front desk says its last line
+		all := w.pusher.all()
+		id, _ := w.pusher.tagsOf(len(all) - 1)[tagPendingID].(string)
+		w.sup.OnVoiceEvent(voice.EventPush{Text: all[len(all)-1].Text, Urgency: voice.UrgencyIdle, PendingID: id})
+	}
+	for name, pane := range map[string]string{"another agent": "w5:p1", "the called agent": agyPane} {
+		call := func(t *testing.T) *callWorld {
+			w := newCallWorld(t, newHarness)
+			w.addAgent("w5:p1", "auth", "claude", herdr.StateWorking)
+			c := w.on()
+			if pane == agyPane {
+				w.block(pane, agyAsks)
+			} else {
+				w.block(pane, "claude-permission-prompt.screen.txt")
+			}
+			w.calls.End(c.ID)
+			w.over()
+			return w
+		}
+		t.Run(name, func(t *testing.T) {
+			w := call(t)
+			res := w.say("yes")
+			if keys(w) != 0 || !strings.Contains(res.Spoken, "while you were on a call") {
+				t.Errorf("not told: %d keys, %q", keys(w), res.Spoken)
+			}
+			w.say("yes") // that answer has told it
+			if keys(w) != 1 {
+				t.Errorf("told by the answer: %d keys", keys(w))
+			}
+		})
+		t.Run(name+", said after the call", func(t *testing.T) {
+			w := call(t)
+			if p, _ := w.pending(); !strings.Contains(w.spoken()[len(w.spoken())-1], strings.TrimRight(p.SpokenSummary, ".?")) {
+				t.Errorf("said %q", w.spoken())
+			}
+			tell(w)
+			w.say("yes")
+			if keys(w) != 1 {
+				t.Errorf("%d keys", keys(w))
+			}
+		})
+		t.Run(name+", a tap", func(t *testing.T) {
+			w := call(t)
+			p, _ := w.pending()
+			if _, err := w.sup.AnswerTap(t.Context(), p.ID, 1); err != nil || keys(w) != 1 {
+				t.Errorf("%v, %d keys", err, keys(w))
+			}
+		})
+	}
+	t.Run("asked before the call, and not said yet", func(t *testing.T) {
+		w := newCallWorld(t, newHarness)
+		w.addAgent("w5:p1", "auth", "claude", herdr.StateWorking)
+		w.block("w5:p1", "claude-permission-prompt.screen.txt")
+		w.calls.End(w.on().ID)
+		w.over()
+		w.say("yes")
+		if keys(w) != 0 {
+			t.Errorf("%d keys", keys(w))
+		}
+	})
+	t.Run("several", func(t *testing.T) {
+		w := newCallWorld(t, newHarness)
+		w.addAgent("w5:p1", "auth", "claude", herdr.StateWorking)
+		c := w.on()
+		w.block("w5:p1", "claude-permission-prompt.screen.txt")
+		w.block(agyPane, agyAsks)
+		w.calls.End(c.ID)
+		w.over()
+		if got := w.spoken(); got[len(got)-1] != "Two agents are waiting for you." {
+			t.Errorf("said %q", got)
+		}
+		tell(w)
+		w.say("yes")
+		if keys(w) != 0 {
+			t.Errorf("%d keys for a question that only was counted", keys(w))
+		}
+	})
+}
+
+// Guards against a question of the factory that came during a call and is never
+// said: it was taken for said, and the phone alone had it.
+func TestFactoryQuestionIsReadOutAfterTheCall(t *testing.T) {
+	w := newCallWorld(t, newHarness)
+	c := w.on()
+	w.sup.cfg.Factory = newFakeFactory()
+	w.sup.factoryMu.Lock()
+	w.sup.factoryAsks = []state.PendingAction{{ID: factoryAskPrefix + "a1", PaneID: factoryPanePrefix + "p1", Kind: state.PendingAnswerPrompt, Question: "Tag it?",
+		Options: []state.Option{{Label: "Tag"}, {Label: "Wait"}}, CreatedAt: w.clock.Now(), Factory: &state.FactoryAsk{Project: "p1", ProjectName: "notes"}}}
+	w.sup.factoryMu.Unlock()
+	w.sup.SetVoiceConnected(true)
+	if got := w.spoken(); len(got) != 0 {
+		t.Errorf("said in the call: %q", got)
+	}
+	w.calls.End(c.ID)
+	w.over()
+	if got := w.spoken(); !slices.Equal(got, []string{"notes: Tag it? Options: 1, Tag; 2, Wait."}) {
+		t.Errorf("said after it: %q", got)
 	}
 }
 
@@ -472,6 +578,11 @@ func TestCallOffer(t *testing.T) {
 	w.clock.Advance(2 * offerKeep)
 	if got := offer(); got != no {
 		t.Errorf("without one: %+v", got)
+	}
+	w.agy(w.calls.Addr()) // the look failed, and the next one does not
+	w.clock.Advance(offerRetry)
+	if got := offer(); got != yes {
+		t.Errorf("a while after a no: %+v", got)
 	}
 	if err := w.calls.Agree("d1", false); err != nil {
 		t.Fatal(err)

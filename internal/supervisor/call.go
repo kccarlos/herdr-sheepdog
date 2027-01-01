@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/kccarlos/herdr-sheepdog/internal/hc"
 	"github.com/kccarlos/herdr-sheepdog/internal/herdr"
+	"github.com/kccarlos/herdr-sheepdog/internal/prose"
 	"github.com/kccarlos/herdr-sheepdog/internal/state"
 	"github.com/kccarlos/herdr-sheepdog/internal/voice"
 	"github.com/kccarlos/herdr-sheepdog/internal/voicecall"
@@ -31,6 +33,11 @@ type callSide struct {
 	onHold bool
 	line   string // agy's last line before the key was pressed
 	offers map[string]callOffer
+
+	// unsaid are the questions that came while the front desk was on hold, or
+	// were not said yet when it went there. Words answer none of them until it is
+	// told (displacedLocked). It is under Supervisor.mu.
+	unsaid map[promptKey]bool
 }
 
 // callOffer is whether the agent in a pane has a line to Sheepdog. That is fixed
@@ -43,7 +50,8 @@ type callOffer struct {
 
 const (
 	offerKeep  = time.Minute
-	offerWait  = time.Second // for one look at a process, in GET /api/state
+	offerRetry = 5 * time.Second // after a no, which may have been a slow look
+	offerWait  = time.Second     // for one look at a process, in GET /api/state
 	callKey    = "f6"
 	lineRead   = 40 // rows of the screen for agy's last line
 	linePauses = 4  // looks, for agy writes after its sockets close
@@ -132,7 +140,11 @@ func (s *Supervisor) lineSeen(ctx context.Context, row state.Agent) bool {
 	c.mu.Lock()
 	o, ok := c.offers[row.PaneID]
 	c.mu.Unlock()
-	if ok && o.addr == addr && o.firstSeen.Equal(row.FirstSeen) && now.Sub(o.at) < offerKeep {
+	keep := offerRetry
+	if o.line {
+		keep = offerKeep
+	}
+	if ok && o.addr == addr && o.firstSeen.Equal(row.FirstSeen) && now.Sub(o.at) < keep {
 		return o.line
 	}
 	ctx, cancel := context.WithTimeout(ctx, offerWait)
@@ -382,7 +394,46 @@ func (h callHost) Held(c voicecall.Call) {
 	}
 	s.relayedSeq, s.pushSeq = s.inputSeq, s.inputSeq
 	s.resetConfirm = nil
+	s.syncToldLocked()
+	open := s.openKeysLocked()
+	maps.DeleteFunc(s.call.unsaid, func(k promptKey, _ bool) bool { _, still := open[k]; return !still })
+	for _, q := range open {
+		if !s.toldOpenLocked(q) {
+			s.noteUnsaidLocked(q)
+		}
+	}
 	s.disarmRelayLocked()
+}
+
+// noteUnsaidLocked remembers a question that the user was not told. Caller holds
+// s.mu.
+func (s *Supervisor) noteUnsaidLocked(q state.PendingAction) {
+	if s.call.unsaid == nil {
+		s.call.unsaid = map[promptKey]bool{}
+	}
+	s.call.unsaid[keyOf(q)] = true
+}
+
+// unsaidLocked: p is a question of a call's time, and the words of in began
+// before it was told. A tap is on its card, which says it. Caller holds s.mu.
+func (s *Supervisor) unsaidLocked(p state.PendingAction, in *shepherdInput) bool {
+	k := keyOf(p)
+	if !s.call.unsaid[k] || p.Kind != state.PendingAnswerPrompt || in == nil || in.kind == InputTap {
+		return false
+	}
+	if e := s.told.told[k]; e != nil && e.closedAt.IsZero() && !e.mention && in.began > e.readSeq {
+		return false
+	}
+	st, ok := s.told.stated[k]
+	return !ok || st.mention || in.began <= st.seq
+}
+
+// unsaidLine tells a question of a call's time after words that could not be
+// about it.
+func unsaidLine(summary string, zh bool) string {
+	summary = prose.Terminate(summary)
+	return pickLang(zh, "I did not send that: this question came while you were on a call. "+summary+" What is your answer?",
+		"刚才的回答我没有发出去：这个问题是你在通话时来的。"+summary+" 你要怎么回答？")
 }
 
 // pushDrainer is a Pusher whose queue can be taken back (voice.Switcher).
@@ -399,6 +450,11 @@ func (h callHost) Ended(e voicecall.Ended) {
 	s.call.mu.Lock()
 	s.call.onHold = false
 	s.call.mu.Unlock()
+	s.mu.Lock()
+	for _, q := range queued {
+		s.clearFactoryQueuedLocked(q.Text) // said below, by announceFactoryAsks
+	}
+	s.mu.Unlock()
 	for _, q := range queued {
 		if q.Urgency == voice.UrgencySilent {
 			_ = s.pushTo(q.Text, q.Urgency, q.Tags)
@@ -416,8 +472,12 @@ func (h callHost) Ended(e voicecall.Ended) {
 	if !voicecall.Chosen(e.Call.Reason) {
 		say = voicecall.EndText(e.Call.Reason, e.Call.Spoken, "") // the screen has agy's own words
 	}
-	if say = strings.TrimSpace(say + " " + s.waitingWords()); say != "" {
-		s.push("", say, voice.UrgencyIdle)
+	about, waiting, tags := s.waitingWords()
+	if say = strings.TrimSpace(say + " " + waiting); say != "" {
+		s.pushTagged(about, say, voice.UrgencyIdle, fromDaemon(tags))
+	}
+	if e.Call.Reason != voicecall.ReasonRestarted {
+		s.announceFactoryAsks()
 	}
 }
 
@@ -435,22 +495,26 @@ func (s *Supervisor) agentNowWords(pane string) string {
 }
 
 // waitingWords is the one sentence about the questions that are open after a
-// call, "" when there is none.
-func (s *Supervisor) waitingWords() string {
-	panes := map[string]bool{}
+// call, "" when there is none. A single one is said itself, with the tags that
+// make it told; of several only the number is, and no words answer one of them
+// before it is told.
+func (s *Supervisor) waitingWords() (pane, line string, tags map[string]any) {
+	var open []state.PendingAction
 	for _, q := range s.store.Questions() {
-		if !s.paneMutedCached(q.PaneID) {
-			panes[q.PaneID] = true
+		if !q.Held && !s.heldQuestion(q.ID) && !s.paneMutedCached(q.PaneID) {
+			open = append(open, q)
 		}
 	}
-	words := []string{"", "One agent is", "Two agents are", "Three agents are", "Four agents are", "Five agents are"}
-	switch n := len(panes); {
+	words := []string{"Two", "Three", "Four", "Five"}
+	switch n := len(open); {
 	case n == 0:
-		return ""
-	case n < len(words):
-		return words[n] + " waiting for you."
+		return "", "", nil
+	case n == 1:
+		return open[0].PaneID, prose.Terminate(open[0].SpokenSummary), map[string]any{tagPendingID: open[0].ID, "needs_user": true}
+	case n-2 < len(words):
+		return "", words[n-2] + " agents are waiting for you.", nil
 	}
-	return "Several agents are waiting for you."
+	return "", "Several agents are waiting for you.", nil
 }
 
 // notSaid stands before a line that the front desk knows and did not say.
@@ -459,6 +523,9 @@ const notSaid = "While the user was on a call this was not said to them: "
 // pushOnHold is a line that would be spoken while a call is on. The front desk
 // gets it as silent context, but nothing about the agent of the call.
 func (s *Supervisor) pushOnHold(called, pane, text string) bool {
+	if strings.HasPrefix(pane, factoryPanePrefix) {
+		return false // the factory's question is read out after the call
+	}
 	if pane != "" && pane == called {
 		s.log.Log(logSource, "supervisor.push_quiet", pane, map[string]any{"reason": "call"})
 		return true
