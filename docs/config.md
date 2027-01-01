@@ -21,7 +21,7 @@ Useful commands:
 - `sheepdog init` (or `sheepdog setup --terminal`) is the setup in the
   terminal, with the same choices as the setup page. It checks each key with
   a free call before it saves anything, and never prints a key.
-- `sheepdog doctor` checks the result and prints one line per check with
+- `sheepdog doctor` checks the result and shows each problem with
   its fix. It exits 1 on any failure.
 
 A config error names the file, the line and the key, and what is wrong:

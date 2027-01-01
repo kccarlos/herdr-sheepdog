@@ -43,12 +43,12 @@ func TestShowStatusProblemsFirst(t *testing.T) {
 		{"version", func(r *statusReport) { r.Version = "v0.1.0" }, []string{"v0.1.0 is running, this sheepdog is v0.2.0", "→ sheepdog restart --config /c"}},
 		{"herdr", func(r *statusReport) {
 			r.Herdr = statusHerdr{Program: "herdr-core", Detail: "no socket", fix: "start the core", command: "hc server start"}
-		}, []string{"herdr-core NOT reachable: no socket", "start the core → hc server start"}},
-		{"keys gone", func(r *statusReport) { r.Keys = &statusKeys{EnvFile: "/p/.env", Problem: "that file is gone"} }, []string{"NOT FOUND: that file is gone", "restore the file", "→ sheepdog setup"}},
+		}, []string{"herdr-core NOT reachable: no socket", "Start the core → hc server start"}},
+		{"keys gone", func(r *statusReport) { r.Keys = &statusKeys{EnvFile: "/p/.env", Problem: "that file is gone"} }, []string{"NOT FOUND: that file is gone", "Restore the file", "→ sheepdog setup"}},
 		{"keys elsewhere", func(r *statusReport) { r.Keys = &statusKeys{EnvFile: "/p/.env", Advice: "x"} }, []string{"from /p/.env, not the default env file", "→ copy it to", "chmod 600"}},
 		{"update waiting", func(r *statusReport) {
 			r.Update = &update.Status{RestartPending: true, RestartTo: "v0.3.0", AutoRestart: true}
-		}, []string{"v0.3.0 is installed, but not running yet", "it restarts itself when idle", "→ sheepdog update"}},
+		}, []string{"v0.3.0 is installed, but not running yet", "It restarts itself when idle", "→ sheepdog update"}},
 		{"panel", func(r *statusReport) {
 			r.Panel = &panelsync.State{Installed: true, UpdateAvailable: true, Version: "v0.1.0"}
 		}, []string{"herdr-app panel (v0.1.0) is older and panel.auto_update is off", "→ sheepdog setup"}},

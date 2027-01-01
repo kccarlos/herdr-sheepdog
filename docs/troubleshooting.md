@@ -2,9 +2,12 @@
 
 **Find the fix for what went wrong, by what you see, and gather what a bug report needs.**
 
-Start with `sheepdog doctor`: one line per check, with the fix. Then
+Start with `sheepdog doctor`: what is wrong comes first, each with its fix. Then
 `sheepdog status` and `sheepdog logs`. For a bug report, run
 `sheepdog doctor --report` (see the end of this page).
+
+A failed check has ✗ before it in a terminal and a warning has `!`; in a pipe
+and in a report they begin with `FAIL` and `WARN`, and a good one with `ok`.
 
 Paths below use `~`; sheepdog prints absolute ones. The port is 7777 unless
 you changed `web.port`.
@@ -36,14 +39,14 @@ you changed `web.port`.
 | `setup  no voice key yet, so the voice is off: run \`sheepdog setup\`` (from `sheepdog start`) and the voice page says "There is no voice key yet" | Save a key in `sheepdog setup`, or choose **No voice for now**. |
 | `sheepdog status` shows `NOT connected: The voice cannot connect: …. Retrying in 5s.` | The daemon stays up and retries (5 s, doubling to 5 min). Read the reason in the line; fix the key or network. |
 | `orchestrator` is `off` in `sheepdog status` | `brain.enabled = false`, or no key for the chosen orchestrator. The daemon answers with its own short sentences only. |
-| `WARN … model … answered without calling the probe tool`, or a FAIL that says to check the model supports tool calling | That model cannot call tools reliably. Pick one that can ([models.md](models.md)). |
+| `! … model … answered without calling the probe tool`, or a ✗ that says to check the model supports tool calling | That model cannot call tools reliably. Pick one that can ([models.md](models.md)). |
 
 ## herdr
 
 | You see | Fix |
 |---|---|
-| `FAIL  herdr-tui … no herdr-tui on PATH and no socket at ~/.config/herdr/herdr.sock — fix: install herdr-tui from https://github.com/herdrdev/herdr/releases and start it with herdr, then run sheepdog doctor again` | Run `herdr` to start [herdr-tui](https://github.com/herdrdev/herdr). Meanwhile `sheepdog demo` works. |
-| `FAIL  herdr-core … herdr-core's socket … does not answer` | `herdr.backend` is `hc` but herdr-core is not running: start it (`hc server start`), or point `herdr.hc_socket` at its socket. |
+| `✗ herdr-tui … no herdr-tui on PATH and no socket at ~/.config/herdr/herdr.sock`, with the fix `install herdr-tui from https://github.com/herdrdev/herdr/releases and start it with herdr, then run sheepdog doctor again` | Run `herdr` to start [herdr-tui](https://github.com/herdrdev/herdr). Meanwhile `sheepdog demo` works. |
+| `✗ herdr-core … herdr-core's socket … does not answer` | `herdr.backend` is `hc` but herdr-core is not running: start it (`hc server start`), or point `herdr.hc_socket` at its socket. |
 | Agents never show up | `sheepdog status` shows whether the herdr backend is reachable (`herdr` line). Start it, then run `sheepdog doctor`. |
 
 ## Running it
@@ -54,7 +57,7 @@ you changed `web.port`.
 | `No log yet: … does not exist, so sheepdog has not run here yet.` | `sheepdog start`, then `sheepdog logs -f`. |
 | `sheepdog did not start: it exited (exit status 1)` followed by `It printed:` | The lines after it say why (for example an invalid key). The log: `~/.local/share/sheepdog/logs/sheepdog.log`. |
 | `sheepdog stop` says `sheepdog is not running` | Fine, nothing to stop. |
-| `WARN env file … is readable by other users (0644) — fix: chmod 600 ~/.config/sheepdog/.env` | Run the `chmod`. |
+| `! env file … is readable by other users (0644)`, with the fix `chmod 600 ~/.config/sheepdog/.env` | Run the `chmod`. |
 | The daemon keeps coming back after `kill` | The login service restarts it. Use `sheepdog stop`; it unloads the service. |
 | `sheepdog doctor` says `project folders` needs access, or the phone lists no project folders | macOS has not let sheepdog into a folder such as Documents. Allow sheepdog in System Settings, Privacy & Security, Files and Folders (or Full Disk Access), then retry. Until you answer macOS's prompt the daemon skips that folder instead of waiting. |
 

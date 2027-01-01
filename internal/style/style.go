@@ -9,6 +9,7 @@ import (
 	"os"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"golang.org/x/sys/unix"
 	"golang.org/x/text/width"
@@ -249,6 +250,8 @@ func (o Out) fix(r Row, at int) {
 	switch {
 	case command != "":
 		if fix != "" && fix != command {
+			first, n := utf8.DecodeRuneInString(fix)
+			fix = string(unicode.ToUpper(first)) + fix[n:] // a sentence of its own
 			o.put(in + o.block(fix, at, at, "") + "\n")
 		}
 		o.put(in + o.arrow() + " " + o.paint(bold, command) + "\n")
