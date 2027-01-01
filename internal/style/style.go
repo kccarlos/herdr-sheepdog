@@ -193,6 +193,34 @@ func (o Out) Next(command string) {
 	o.put("  " + o.arrow() + " " + o.paint(bold, clean(command)) + "\n")
 }
 
+// Inset is a writer for whole lines another command prints, moved in to
+// stand under this one's text. It is no terminal, so they stay plain.
+func (o Out) Inset() io.Writer { return inset{o} }
+
+type inset struct{ o Out }
+
+func (i inset) Write(b []byte) (int, error) {
+	for _, line := range strings.SplitAfter(string(b), "\n") {
+		text := strings.TrimSpace(line)
+		if text == "" {
+			i.o.put(line)
+			continue
+		}
+		at := 4 + len(line) - len(strings.TrimLeft(line, " "))
+		if text = clean(text); at+Cells(text) > i.o.Width {
+			label := "" // and its spaces: the text wraps beside it
+			if j := strings.Index(text, "  "); j >= 0 && i.o.Width >= narrow {
+				rest := strings.TrimLeft(text[j:], " ")
+				label, text = text[:len(text)-len(rest)], rest
+			}
+			to := at + Cells(label)
+			text = label + i.o.block(text, to, to, "")
+		}
+		i.o.put(strings.Repeat(" ", at) + text + "\n")
+	}
+	return len(b), nil
+}
+
 // Row is one thing with a sign, and for a problem its way out.
 type Row struct {
 	Sign Sign

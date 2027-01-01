@@ -161,6 +161,21 @@ func runPairWith(ctx context.Context, args []string, in *prompter, stdout, stder
 		fprintf(stderr, "sheepdog pair: %v\n", err)
 		return 1
 	}
+	if o := style.For(stdout); o.Styled && !*plain && !*compact {
+		waits := person && p.Expires != nil
+		showPair(o, stdout, code, p, waits)
+		if waits {
+			awaitPhone(ctx, base, p.CodeID, *p.Expires, pairResult{
+				paired: func(name string) { o.Gap(); o.Line(style.OK, name+" is connected.") },
+				expired: func() {
+					o.Gap()
+					o.Line(style.Warn, "The code has expired.")
+					o.Next("sheepdog pair" + pathFlags(*configPath, *envFile))
+				},
+			})
+		}
+		return 0
+	}
 	if stdoutIsTerminal(stdout) && !*compact { // never into a pipe or a log
 		fprintf(stdout, "No camera? Paste this link in the browser to pair:\n%s\n\n", p.Link)
 	}
@@ -220,19 +235,33 @@ func askAddress(in *prompter, def string) (string, error) {
 
 var pairPoll = time.Second // how often waitForPhone looks
 
-// waitForPhone says which device used the code (its code_id), until the code
-// expires or Ctrl+C.
+// waitForPhone says which device used the code, until the code expires or
+// Ctrl+C.
 func waitForPhone(ctx context.Context, base, code string, until time.Time, w io.Writer) {
 	fprintln(w, "Waiting for the phone… (Ctrl+C to stop)")
+	awaitPhone(ctx, base, code, until, pairResult{
+		paired:  func(name string) { fprintf(w, "%s is connected.\n", printable(name)) },
+		expired: func() { fprintln(w, "The code has expired. Run sheepdog pair for a new one.") },
+	})
+}
+
+// pairResult says how the wait for a phone ended.
+type pairResult struct {
+	paired  func(name string)
+	expired func()
+}
+
+// awaitPhone looks for the device that used the code (its code_id).
+func awaitPhone(ctx context.Context, base, code string, until time.Time, say pairResult) {
 	for ctx.Err() == nil {
 		var r struct{ Paired web.PairedBy }
 		_ = getJSON(ctx, base, "/api/devices", &r) // not answering: the next look may
 		if r.Paired.Code == code {
-			fprintf(w, "%s is connected.\n", r.Paired.Name)
+			say.paired(r.Paired.Name)
 			return
 		}
 		if time.Now().After(until) {
-			fprintln(w, "The code has expired. Run sheepdog pair for a new one.")
+			say.expired()
 			return
 		}
 		select {
@@ -256,13 +285,7 @@ func printPair(w io.Writer, code, expires string, p pairResponse, tty bool) {
 		fprintln(w, "Does not scan? Try --invert (for a light background).")
 		fprintln(w, "")
 	}
-	where := "" // an address of web.advertise: only its owner knows
-	if p.Trusted || p.Opens == pair.Front(p.Addresses, pair.KindTailscale) {
-		where = ", at home and away: the phone needs the Tailscale app, switched on"
-	} else if slices.ContainsFunc(p.Addresses, func(a pair.Address) bool { return a.Kind == pair.KindLAN && pair.HostPort(a.URL) == p.Opens }) {
-		where = ", only while the phone is on this Wi-Fi"
-	}
-	fprintf(w, "The browser opens %s%s.\n", p.Opens, where)
+	fprintf(w, "The browser opens %s%s.\n", p.Opens, pairWhere(p))
 	fprintln(w, "The app keeps the first of these that answers:")
 	for _, a := range p.Addresses {
 		fprintf(w, "  %-10s %s\n", a.Kind, pair.HostPort(a.URL))
@@ -271,6 +294,82 @@ func printPair(w io.Writer, code, expires string, p pairResponse, tty bool) {
 		fprintln(w, "Away from home too? Put Tailscale on this computer and the phone, then pair again: https://tailscale.com/download")
 	}
 	fprintf(w, "The code works once, until %s. Every device already paired is told when a new one pairs.\n", expires)
+}
+
+// pairWhere says where the address the browser opens works, as the end of a
+// sentence.
+func pairWhere(p pairResponse) string {
+	if p.Trusted || p.Opens == pair.Front(p.Addresses, pair.KindTailscale) {
+		return ", at home and away: the phone needs the Tailscale app, switched on"
+	} else if slices.ContainsFunc(p.Addresses, func(a pair.Address) bool { return a.Kind == pair.KindLAN && pair.HostPort(a.URL) == p.Opens }) {
+		return ", only while the phone is on this Wi-Fi"
+	}
+	return "" // an address of web.advertise: only its owner knows
+}
+
+// showPair is printPair for a person at a terminal. What to read stands
+// before the code, for the end of the output is what stays on the screen; at
+// most two lines follow it. A window too narrow for the code gets the link
+// alone: a code that wraps does not scan. NO_COLOR does not reach the code's
+// own colours: without them it does not scan either.
+func showPair(o style.Out, w io.Writer, code string, p pairResponse, waits bool) {
+	cells := strings.Count(strings.SplitN(code, "\n", 2)[0], "▀")
+	fits := o.Width >= cells
+	if fits {
+		o.Title("Scan this with your phone")
+		o.Say("Have the Sheepdog app? Scan the code there. If not, point the phone's camera at it: the page it opens works in the browser, and on an iPhone or iPad also gets you the app.")
+	} else {
+		o.Title("Open this link on your phone")
+	}
+	if !p.Trusted {
+		if fits {
+			o.Gap()
+		}
+		o.Say("The browser (not the app) warns you first. That is expected: the certificate is sheepdog's own.")
+		o.Gap()
+		o.Pairs([][2]string{
+			{"Safari", "Show Details, then visit this website, then Visit Website"},
+			{"Chrome", "Advanced, then Proceed"},
+			{"Firefox", "Advanced, then Accept the Risk and Continue"},
+		})
+	}
+	o.Gap()
+	o.Say("The browser opens " + p.Opens + pairWhere(p) + ".")
+	o.Say("The app keeps the first of these that answers:")
+	var addrs [][2]string
+	for _, a := range p.Addresses {
+		addrs = append(addrs, [2]string{a.Kind, pair.HostPort(a.URL)})
+	}
+	o.Pairs(addrs)
+	o.Gap()
+	if pair.Front(p.Addresses, pair.KindTailscale) == "" {
+		o.Say("Away from home too? Put Tailscale on this computer and the phone, then pair again: https://tailscale.com/download")
+	}
+	o.Say("Every device already paired is told when a new one pairs.")
+	o.Gap()
+	if fits {
+		o.Say("No camera? Paste this link in the browser to pair:")
+	}
+	o.Say(p.Link)
+	o.Gap()
+	once := "The code works once."
+	if p.Expires != nil {
+		once = "The code works once, until " + p.Expires.Local().Format("15:04") + "."
+	}
+	if !fits {
+		o.Line(style.Warn, fmt.Sprintf("This window is too narrow for the QR code. Make it at least %d columns wide, then run sheepdog pair again.", cells))
+		o.Say(once)
+	} else {
+		in := strings.Repeat(" ", min(2, o.Width-cells))
+		for _, line := range strings.Split(strings.TrimSuffix(code, "\n"), "\n") {
+			_, _ = io.WriteString(w, in+line+"\n")
+		}
+		o.Gap()
+		o.Say(once)
+	}
+	if waits {
+		o.Say("Waiting for the phone… Ctrl+C stops waiting.")
+	}
 }
 
 // phoneOffCommand turns phone access off again, for the files pair was given.
