@@ -117,7 +117,9 @@ type Host interface {
 	// EnvMic of one process, gives Calls.Addr for the agent's own process. Its
 	// shell has the variable too and proves nothing.
 	// The error is a *Refusal, or another one for a pane that is not there. The
-	// agreement, the running call and the client are checked before it.
+	// running call and the client are checked before it. Spoken is filled also
+	// with a *Refusal: before the agreement no agent has a line, and the sheet
+	// needs the name.
 	Check(ctx context.Context, pane string) (Agent, error)
 	// PIDs is the process tree of the pane now. Empty: nobody is let in.
 	PIDs(pane string) []int
@@ -199,7 +201,7 @@ var (
 // The times of a call.
 const (
 	HoldTimeout = 4 * time.Second  // for the front desk's sentence
-	RingTimeout = 5 * time.Second  // from the key press to both connections
+	RingTimeout = 5 * time.Second  // from the open door to both connections
 	WaitTimeout = 30 * time.Second // without a client
 	IdleTimeout = 10 * time.Minute // nobody speaks
 )
