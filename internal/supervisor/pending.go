@@ -156,7 +156,7 @@ func (s *Supervisor) setPendingMuted(p state.PendingAction, muted bool) string {
 // pendingCreated is the payload of pending.created.
 func (s *Supervisor) pendingCreated(p state.PendingAction) map[string]any {
 	created := map[string]any{
-		"id": p.ID, "kind": p.Kind, "summary": p.SpokenSummary, "question": p.Question,
+		"id": p.ID, "kind": p.Kind, "summary": herdr.ShownSummary(p.SpokenSummary, p.Command), "question": p.Question,
 		"options": PendingOptions(p), "yes_keys": p.YesKeys, "no_keys": p.NoKeys, "agent": s.aliasOf(p.PaneID),
 	}
 	if !p.ExpiresAt.IsZero() {

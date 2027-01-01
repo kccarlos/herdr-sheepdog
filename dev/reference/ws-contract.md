@@ -1240,6 +1240,8 @@ answer a question by tap. All three need a paired device under "Auth".
   `pending.created` event) carries `agent`, `summary`, `question`,
   `command` and `options: [{index, label, keys, default, description?,
   recommended?, title?}]`. `label` is the option as the screen shows it;
+  `summary` names a command by its first words and then ends in "…" (the whole one is
+  `command`); `spoken_summary`, for the voice, does not show the cut.
   `description` is the text the prompt draws under it (Claude Code's
   AskUserQuestion), never part of `label`; `recommended` is true when the
   label ends in the agent's recommendation marker ("(Recommended)",

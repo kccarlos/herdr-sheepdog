@@ -1317,6 +1317,18 @@ func spokenCommand(cmd string) string {
 	return strings.Join(out, " ")
 }
 
+// ShownSummary is a Summary as a screen has it. The voice names a command by its
+// first words (spokenCommand); read, "Run echo note01." looks like all of it, so
+// where the command goes on the sentence ends in "…".
+func ShownSummary(summary, command string) string {
+	said := spokenCommand(command)
+	rest := strings.TrimRight(summary, ".。")
+	if said == "" || said == strings.Join(strings.Fields(command), " ") || rest == summary || !strings.HasSuffix(rest, " "+said) {
+		return summary
+	}
+	return rest + "…"
+}
+
 // plainWord is a command word that reads as a word: letters, digits,
 // "-" and "_", not opening with "-" (a flag).
 func plainWord(w string) bool {

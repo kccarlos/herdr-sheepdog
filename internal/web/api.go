@@ -468,7 +468,7 @@ func (s *Server) pendingView(p *state.PendingAction) *PendingView {
 	if p == nil {
 		return nil
 	}
-	v := &PendingView{PendingAction: *p, Summary: p.SpokenSummary, Options: supervisor.PendingOptions(*p)}
+	v := &PendingView{PendingAction: *p, Summary: herdr.ShownSummary(p.SpokenSummary, p.Command), Options: supervisor.PendingOptions(*p)}
 	if row, ok := s.deps.Store.Get(p.PaneID); ok {
 		v.Agent = row.Alias
 	} else if p.Factory != nil {
