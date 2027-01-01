@@ -24,7 +24,7 @@ export const dayOf = (t, now) => (sameDay(t, now) ? 'Today' : sameDay(t, now - 2
 
 /** The agents of Now by group, in the daemon's order (attention.Compare). An
  * agent whose question is on a card, or that works for a listed factory
- * project, has no row of its own, unless it needs the user some other way. Nor
+ * project or for a project with a lead, has no row of its own, unless it needs the user some other way. Nor
  * has one whose terminal only carries sessions: they are listed themselves. */
 export function nowGroups(app, questions = []) {
   const asked = new Set(questions.map((q) => q.pane_id));
@@ -33,7 +33,7 @@ export function nowGroups(app, questions = []) {
   for (const a of app.agents || []) {
     const group = groups[a.attention?.group] ? a.attention.group : 'done';
     if (asked.has(a.pane_id)) continue;
-    if (group !== 'needs_you' && (a.sessions || projects.has(a.labels?.['sheepdog.project']))) continue;
+    if (group !== 'needs_you' && (a.sessions || a.project || projects.has(a.labels?.['sheepdog.project']))) continue;
     groups[group].push(a);
   }
   const key = (a) => [a.attention?.pinned ? 0 : 1, a.attention?.group === 'done' && a.attention.unread ? 0 : 1, nameOf(a).toLowerCase()];

@@ -79,6 +79,22 @@ export function projectRow(p) {
   return `<button class="row" data-project="${esc(p.id)}">${avatar('', 'fac')}<span class="grow"><span class="l1"><b class="cut">${esc(p.name || p.id)}</b><time>${p.blocked ? "Can't start, " : { stopped: 'Stopped, ', finished: 'Finished, ' }[p.state] || ''}${done} of ${total} done</time></span>${note}</span></button>`;
 }
 
+const WORK = { needs_you: ['b', 'ask'], working: ['w', 'work'], ready: ['d', 'check'] };
+/** A project with a lead, which has a page of its own. That page keeps one tab, and a call here goes on. */
+function leadRow(p) {
+  const needs = p.line_kind === 'needs_you';
+  return `<a class="row" href="/projects#${esc(encodeURIComponent(p.id))}" target="projects" data-lead="${esc(p.id)}">${avatar(...(WORK[p.line_kind] || ['', 'off']))}<span class="grow"><b class="cut">${esc(p.name)}</b><span class="cut ${needs ? 'warn' : 'mu'}">${esc(p.line)}</span></span></a>`;
+}
+/** What the lead of a project wants to know, for which no card is here. */
+const asksYou = (p) => p.line_kind === 'needs_you' && Boolean(p.open_decision);
+
+/** The projects with a lead, when this computer has them. */
+function leadList(app) {
+  if (!app.projects || (app.demo && !app.projects.length)) return '';
+  return h2('Projects') + app.projects.filter((p) => !asksYou(p)).map(leadRow).join('')
+    + `<a class="row" href="/projects${app.projects.length ? '' : '#new'}" target="projects" data-lead="">${avatar('', 'doc')}<span class="grow"><b class="cut">${app.projects.length ? 'All projects' : 'New project'}</b>${app.projects.length ? '' : '<span class="mu cut">One agent splits the work and brings the results back</span>'}</span></a>`;
+}
+
 const HERDR_DOC = 'https://github.com/kccarlos/herdr-sheepdog/blob/main/docs/install.md#first-herdr';
 
 /** Now without agents: what is missing first, with one next step. local: the
@@ -96,15 +112,15 @@ function noAgents(app, host, local) {
 export function nowList({ app, asked, last, others = '', now, on, host = 'your computer', local = false, earlier = null }) {
   if (!app) return '<div class="row"><span class="av"></span><div class="grow"><div class="sk"></div><div class="sk long"></div></div></div>'.repeat(5);
   const groups = nowGroups(app, asked);
-  const section = (title, group) => (groups[group].length ? h2(title) + groups[group].map((a) => agentRow(a, group, now, on)).join('') : '');
+  const section = (title, group, first = '') => (first || groups[group].length ? h2(title) + first + groups[group].map((a) => agentRow(a, group, now, on)).join('') : '');
   const projects = (app.factory || []).filter((p) => p.state !== 'finished');
   const down = app.herdr_backends?.length && app.herdr_backend && !app.herdr_backends.includes(app.herdr_backend);
   const names = app.herdr_backend === 'hc' ? ['herdr-core', 'herdr-tui'] : ['herdr-tui', 'herdr-core'];
   const empty = !(app.agents || []).length && !(app.factory || []).length;
   return (down ? `<p class="bad sm">${names[0]} is not running on ${esc(host)}. Agents in ${names[1]} do not show here: Sheepdog is set up for ${names[0]}.</p>` : '') + others
-    + section('Needs you', 'needs_you')
+    + section('Needs you', 'needs_you', (app.projects || []).filter(asksYou).map(leadRow).join(''))
     + `<button class="row first" data-go="chat">${avatar('s', 'dog')}<span class="grow"><span class="l1"><b>Conversation</b><time>${last ? esc(last.time || 'now') : ''}</time></span><span class="mu cut">${esc(last ? last.text : nobodyAnswers(app) ? 'What your agents did' : 'Ask what is going on')}</span></span></button>`
-    + section('Working', 'working')
+    + leadList(app) + section('Working', 'working')
     + (app.demo ? '' : h2('Factory') + projects.map(projectRow).join('')
     + `<button class="row" data-go="factory">${avatar('', 'fac')}<span class="grow"><b class="cut">${app.factory?.length ? 'All projects' : 'Start a project'}</b>${app.factory?.length ? '' : '<span class="mu cut">You give a goal, agents build it</span>'}</span></button>`)
     + section('Running', 'running') + section('Done', 'done') + section('Not running', 'not_running')

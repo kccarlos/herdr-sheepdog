@@ -2761,3 +2761,11 @@ test('holding is offered only for words to a working agent, by a Sheepdog that c
     assert.ok(!page.offered(), JSON.stringify([features, agent]));
   }
 });
+
+test('an address can open the terminal of an agent, as the projects page does', async (t) => {
+  const page = await boot(t, HERE, { questions: 0, hash: '#agent/m%3Apay/term' });
+  page.net.agents = [{ pane_id: 'm:pay', alias: 'payments', state: 'working' }];
+  page.look();
+  await page.settled();
+  assert.deepEqual([page.els['agent-title'].textContent, page.els['agent-keys'].hidden, page.els['agent-files'].hidden], ['payments', false, true]);
+});
