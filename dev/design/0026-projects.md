@@ -235,7 +235,7 @@ View is Head plus:
  "leads":[{"run":"l1","number":1,"started":"…","ended":null}]}
 ```
 
-`runs` are the threads only, closed ones too, the first started first. `waiting.why` says what the reports wait for: `""` (the lead comes to rest), `hold`, `lead_gone`, `hour` (6 wakes), or `owner` (30 wakes: Continue starts the count again). `question_ids` are ids of `questions` in `/api/state`: the client draws the card it already has. There is one record of a question. `stop` is there only after **Stop all**, until **Continue**; `roles` has the role of each run in its lists, and while `done` is below `of` the turns are still being ended. The event `included` has the number of reports in `count`.
+`runs` are the threads only, closed ones too, the first started first. `waiting.why` says what the reports wait for: `""` (the lead comes to rest), `hold`, `lead_gone`, `hour` (20 wakes), or `owner` (30 wakes: Continue starts the count again). `question_ids` are ids of `questions` in `/api/state`: the client draws the card it already has. There is one record of a question. `stop` is there only after **Stop all**, until **Continue**; `roles` has the role of each run in its lists, and while `done` is below `of` the turns are still being ended. The event `included` has the number of reports in `count`.
 
 Event kinds: `started`, `returned`, `checked`, `asked`, `told`, `blocked`, `failed`, `silent`, `stopped`, `closed`, `decision`, `decided`, `included`, `note`, `lead`, `hold`. A client shows an unknown kind by its `say`.
 
@@ -405,7 +405,7 @@ This is also where Claude Code's inbox socket can come later: another way for `D
 | an answer to a decision | goes as the owner's words, at once |
 | `started`, `step`, `note`, a permission question of a thread, a thread the owner stopped | no; they are in `status` |
 
-A wake goes only when all of this holds: no hold; the lead passes section 7.2; the oldest item has waited 20 seconds, so that results close together are one turn; the project had fewer than 6 wakes in the last hour; and fewer than 30 since the owner's last message. At the last limit `line` says "Waits for you" and Continue starts the count again. An item for the same thread and kind replaces the older one that has not gone. A wake carries at most 10 items and 12,000 characters; the rest goes with the next one. Nothing that waits is dropped.
+A wake goes only when all of this holds: no hold; the lead passes section 7.2; the oldest item has waited 20 seconds, so that results close together are one turn; the project had fewer than 20 wakes in the last hour; and fewer than 30 since the owner's last message. At the last limit `line` says "Waits for you" and Continue starts the count again. An item for the same thread and kind replaces the older one that has not gone. A wake carries at most 10 items and 12,000 characters; the rest goes with the next one. Nothing that waits is dropped.
 
 A turn that began with a wake has no more rights than another: `start` has the same limits always.
 
@@ -790,7 +790,7 @@ The owner asked for all three steps. They are one contract here, and the merges 
 | 2 | **Trust question for each worktree: settled.** Tried 2027-01-01 with Claude Code 2.1.358: in a worktree beside a repository whose folder is trusted it does not ask again. Codex is not tried | Nothing to build. Where a question does come up it stays the owner's |
 | 3 | **Loopback can answer a permission question** (8.4) | Leave it: a local program can press the key through herdr anyway. If the owner wants it shut, `/api/pending/answer` takes the rule of the owner routes, and the herdr-app panel must pair first |
 | 4 | **The allow rule**: whether `--allowedTools` beside a user's own settings only adds | W2 tries it. If not, the first command asks once and the owner may choose "don't ask again" |
-| 5 | **The numbers**: 12 threads a day, 6 wakes an hour, 30 without the owner, 10 % quota, 8 on the computer | Start with them. They are constants in `types.go` |
+| 5 | **The numbers**: 12 threads a day, 20 wakes an hour (6 was used up in 12 minutes by the first real project), 30 without the owner, 10 % quota, 8 on the computer | Start with them. They are constants in `types.go` |
 | 6 | **Session id after `/clear`**, and whether a reopened session keeps its id in both programs | W2 checks with Claude Code. A wrong guess only sends the handover text once too often |
 | 7 | **The voice bench costs API money**, so W7 is checked with tests that use no model | The owner tries it by voice once; the prompt change stays small |
 

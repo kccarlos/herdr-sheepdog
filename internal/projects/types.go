@@ -359,7 +359,7 @@ const (
 	StartsPerDay   = 12
 	TellsPerHour   = 20
 	MinQuotaLeft   = 10 // percent
-	WakesPerHour   = 6
+	WakesPerHour   = 20
 	WakesAlone     = 30 // since the owner's last message or Continue
 	WakeItems      = 10
 	WakeChars      = 12000
