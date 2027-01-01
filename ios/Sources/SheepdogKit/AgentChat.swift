@@ -426,12 +426,22 @@ public struct AgentChatLog: Equatable, Sendable {
 extension DaemonClient {
     /// `GET /api/agents/{pane_id}/chat`. Without a chat to give it throws an `AgentChatProblem`.
     public func agentChat(paneID: String, _ ask: AgentChatLog.Ask = .newest) async throws -> AgentChatPage {
+        try await chatPage(encodedPath: DaemonClient.agentPath(paneID: paneID, suffix: "chat"), ask)
+    }
+
+    /// `GET /api/agents/{pane_id}/chat/image?ref=`: a picture's bytes. Never decoded here.
+    public func agentChatImage(paneID: String, ref: String) async throws -> Data {
+        try await chatPicture(encodedPath: DaemonClient.agentPath(paneID: paneID, suffix: "chat/image"), ref: ref)
+    }
+
+    /// A page of a chat, an agent's or a project's.
+    func chatPage(encodedPath: String, _ ask: AgentChatLog.Ask) async throws -> AgentChatPage {
         let query: [(String, String)] = switch ask {
         case .newest: []
         case let .news(rev, from): [("rev", rev), ("from", String(from))]
         case let .older(rev, before): [("rev", rev), ("before", String(before))]
         }
-        let request = try filesRequest(encodedPath: DaemonClient.agentPath(paneID: paneID, suffix: "chat"), query: query)
+        let request = try filesRequest(encodedPath: encodedPath, query: query)
         let (data, response) = try await perform(request)
         if let refusal = chatRefusal(data: data, response: response) { throw refusal }
         do {
@@ -441,9 +451,8 @@ extension DaemonClient {
         }
     }
 
-    /// `GET /api/agents/{pane_id}/chat/image?ref=`: a picture's bytes. Never decoded here.
-    public func agentChatImage(paneID: String, ref: String) async throws -> Data {
-        var request = try filesRequest(encodedPath: DaemonClient.agentPath(paneID: paneID, suffix: "chat/image"), query: [("ref", ref)])
+    func chatPicture(encodedPath: String, ref: String) async throws -> Data {
+        var request = try filesRequest(encodedPath: encodedPath, query: [("ref", ref)])
         // Up to 16 MiB over a slow link: the timeout is for silence, not the total.
         request.timeoutInterval = 60
         let (data, response) = try await perform(request)
@@ -459,6 +468,8 @@ extension DaemonClient {
         let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
         let sentence = object?["error"] as? String ?? ""
         if let reason = object?["reason"] as? String { return AgentChatProblem.refused(reason: reason, sentence: sentence) }
+        // A project's own refusal: the project is gone, or its record could not be read.
+        if let refusal = ProjectRefusal(data: data, status: http.statusCode) { return AgentChatProblem.refused(reason: refusal.code, sentence: refusal.sentence) }
         if http.statusCode == 404 { return AgentChatProblem.tooOld }
         return DaemonError.rejected(status: http.statusCode, message: sentence)
     }

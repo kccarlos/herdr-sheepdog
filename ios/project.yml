@@ -433,6 +433,11 @@ targets:
       # Cases shared with the herdr-app panel's node tests
       # (dev/design/0012-desktop-client.md, section 6.1).
       - path: Tests/Fixtures
+      # The daemon's own samples of a project, which its Go tests write
+      # (dev/reference/ws-contract.md, Projects): "testdata" in the bundle.
+      - path: ../internal/projects/testdata
+        type: folder
+        buildPhase: resources
     # Hosted in the app so the keychain test runs with the app's entitlements
     # (a hostless XCTest bundle has no keychain access group and every
     # SecItemAdd fails with errSecMissingEntitlement).
@@ -474,6 +479,11 @@ targets:
           - PurposeStringsTests.swift
       # The classification cases the panel's node tests share (section 6.1).
       - path: Tests/Fixtures
+      # The daemon's own samples of a project, which its Go tests write
+      # (dev/reference/ws-contract.md, Projects): "testdata" in the bundle.
+      - path: ../internal/projects/testdata
+        type: folder
+        buildPhase: resources
     dependencies:
       - target: SheepdogKitMac
     settings:

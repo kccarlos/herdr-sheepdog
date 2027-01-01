@@ -166,6 +166,8 @@ public enum AgentChatRow: Equatable, Identifiable, Sendable {
     /// Sent, and not in the record yet.
     case sent(AgentChatLog.Sent)
     case working
+    /// What happened in a project, between the messages of its lead.
+    case project(ProjectRow)
 
     public var id: String {
         switch self {
@@ -175,6 +177,7 @@ public enum AgentChatRow: Equatable, Identifiable, Sendable {
         case let .pictures(item): "pictures.\(item.id)"
         case let .sent(words): "sent.\(words.id)"
         case .working: "working"
+        case let .project(row): "project.\(row.id)"
         }
     }
 
@@ -182,6 +185,7 @@ public enum AgentChatRow: Equatable, Identifiable, Sendable {
     public var isContent: Bool {
         switch self {
         case .older, .time, .working: false
+        case let .project(row): row.isContent
         default: true
         }
     }
@@ -220,7 +224,7 @@ public enum AgentChatRow: Equatable, Identifiable, Sendable {
         return rows
     }
 
-    private static func message(_ item: AgentChatItem, _ words: AgentChatWords, _ open: Set<String>) -> [AgentChatRow] {
+    static func message(_ item: AgentChatItem, _ words: AgentChatWords, _ open: Set<String>) -> [AgentChatRow] {
         var rows: [AgentChatRow] = []
         switch item.kind {
         case .user:
@@ -240,7 +244,7 @@ public enum AgentChatRow: Equatable, Identifiable, Sendable {
     }
 
     /// Two finished tools or more fold into one line; a running one, and every picture, stays in view.
-    private static func steps(_ run: ArraySlice<AgentChatItem>, _ open: Set<String>) -> [AgentChatRow] {
+    static func steps(_ run: ArraySlice<AgentChatItem>, _ open: Set<String>) -> [AgentChatRow] {
         let finished = run.compactMap(\.tool).filter { $0.state != .running }
         guard finished.count > 1, let first = run.first else { return run.flatMap { step($0, open) } }
         let id = foldID(first)
@@ -256,7 +260,7 @@ public enum AgentChatRow: Equatable, Identifiable, Sendable {
         return rows
     }
 
-    private static func foldID(_ item: AgentChatItem) -> String { "steps.\(item.id)" }
+    static func foldID(_ item: AgentChatItem) -> String { "steps.\(item.id)" }
 
     /// `open` after a tap on `row`. A fold is open by any of its steps: an older page can put steps
     /// before its first one, and trimming takes some away, so its own id does not last.

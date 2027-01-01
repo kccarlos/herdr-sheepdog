@@ -71,7 +71,8 @@ public final class OwnWordsDrafts {
     public init() {}
 }
 
-/// The unsent words of each agent's window, the comments on its diff, and New agent's first prompt.
+/// The unsent words of each agent's window, the comments on its diff, New agent's first prompt, and the
+/// words for each project's lead.
 /// Every window on an agent shares one draft. With a file, they outlive the app. The words can be
 /// private: the file has complete protection (no one can read it while the device is locked), is
 /// left out of backups, and an entry goes when it is sent or emptied, when its computer is
@@ -82,7 +83,7 @@ public final class AgentDrafts {
 
     private struct Place: Hashable {
         let computer: String
-        /// Empty for New agent's first prompt.
+        /// Empty for New agent's first prompt, "project:…" for a project.
         let paneID: String
     }
 
@@ -132,6 +133,14 @@ public final class AgentDrafts {
     public func newAgent(computer: String) -> PromptDraft {
         draft(at: Place(computer: computer, paneID: ""), firstSeen: nil)
     }
+
+    /// The unsent words to a project's lead. They are the project's: a fresh lead keeps them.
+    public func project(computer: String, id: String) -> PromptDraft {
+        draft(at: Place(computer: computer, paneID: "project:\(id)"), firstSeen: nil)
+    }
+
+    /// New project's goal.
+    public func newProject(computer: String) -> PromptDraft { project(computer: computer, id: "") }
 
     /// The computer was removed from the app.
     public func forget(computer: String) {
