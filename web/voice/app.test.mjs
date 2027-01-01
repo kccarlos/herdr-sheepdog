@@ -2916,6 +2916,9 @@ test('a call that could not be ended is not called over: it is ended again, and 
   assert.equal(page.frames(), 0);
   await page.settled();
   assert.deepEqual(posts, ['c1', 'c1']);
+  page.sockets.at(-1).onopen();
+  page.net.tick();
+  assert.equal(page.els['call-title'].textContent, 'Ending the call', 'not that Sheepdog listens');
   says = again(); // it failed twice: the call has its button again
   assert.deepEqual([page.els.vc.hidden, page.sockets.length], [false, 3]);
   works = true;
