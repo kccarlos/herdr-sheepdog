@@ -104,6 +104,9 @@ const (
 	// FeatureAgentReopen: ended_agents in /api/state and POST
 	// /api/agents/reopen.
 	FeatureAgentReopen = "agent-reopen"
+	// FeatureAgentEarlier: the conversations from before, GET
+	// /api/agents/earlier; POST /api/agents/reopen opens them too.
+	FeatureAgentEarlier = "agent-earlier"
 	// FeaturePlanUsage: what is left of the user's own subscription, POST
 	// /api/usage/{kind}.
 	FeaturePlanUsage = "plan-usage"

@@ -92,6 +92,7 @@ binary version.
   | `agent-actions` | the user's own New agent, Rename, Stop and Close routes (*Agent actions*) | with `screen` |
   | `agent-model` | `"model"` on `POST /api/agents`, `"models"` on a kind of `GET /api/spaces` (*Agent actions*) | with `agent-actions` |
   | `agent-reopen` | `ended_agents` in `/api/state` and `POST /api/agents/reopen` (*Open again*) | with `agent-actions` |
+  | `agent-earlier` | `GET /api/agents/earlier`, and `POST /api/agents/reopen` takes its ids (*Earlier conversations*) | with `agent-actions`, not with `--herdr=mock` |
   | `plan-usage` | `POST /api/usage/{kind}` (*Subscription left*) | with `agent-actions`, unless the daemon runs with `--cli=off` |
   | `attention` | each agent of `/api/state` has an `attention`, plus `attention_counts`; `POST /api/agents/{pane_id}/seen` and `/pin`; the `agent.attention` event (*Attention*) | when the daemon keeps seen and pinned marks (always, in practice) |
   | `space-mute` | `POST /api/spaces/{id}/mute`, `space_mutes` in `/api/state`, `muted` on a space, the `space.muted` event (*Attention*) | when the daemon keeps space mutes (always, in practice) |
@@ -1725,6 +1726,37 @@ an agent in herdr has the session, a Claude Code outside herdr has it, or anothe
 tap is opening it; a Codex outside herdr is not seen). An `id` that is not listed
 is a `404`. The agent leaves the list once it runs; after a failed start it stays.
 No voice tool, orchestrator tool or assistant can open one or gets the list.
+
+### Earlier conversations
+
+Feature `agent-earlier`. `GET /api/agents/earlier` (device-authenticated,
+`Cache-Control: no-store`) lists the Claude Code and Codex conversations on this
+computer that *Open again* does not have, the one written last first, at most 30:
+
+```
+{"earlier_agents": [{"id": "0199aaaa-1111-4222-8333-000000000002", "kind": "codex",
+  "name": "Mend the login", "cwd": "/Users/u/code/shop", "ended_at": "2026-12-20T10:00:00Z"}]}
+```
+
+The fields are those of `ended_agents`: `name` is the record's own title or else the
+first line the user wrote (one line, masked, at most 120 characters), `ended_at` when
+the record was written last. The daemon reads the records at each request, with limits
+on files and bytes (`internal/workerlog/earlier.go`), and keeps and logs nothing of them.
+
+`POST /api/agents/reopen` with such an `id` is *Open again*: the daemon finds the
+record anew, and takes the folder and the program from there. Errors call it "this
+conversation", because they are logged. Left out of the list:
+
+- what may be open, for which `reopen` answers `409` `running`: a session that an
+  agent in herdr has (also the factory's), all of a program's in the folder of an agent
+  there whose session cannot be told, one that a Claude Code outside herdr has open, and
+  a record written in the last 5 minutes. An idle Codex outside herdr is not seen;
+- a folder that is gone or where New agent would not start one, and the factory's worktrees;
+- a file whose name has no UUID, one that a symbolic link leads to, and a Claude Code
+  record that is not below its folder's own name;
+- sub-agents, headless runs (Claude Code's `entrypoint` `sdk-…`, Codex's `source`
+  `exec` or `mcp`), and a record in which the user said nothing;
+- what `ended_agents` has, also one hidden because the phone shell is off.
 
 ### Subscription left
 

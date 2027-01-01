@@ -1809,6 +1809,14 @@ final class SessionViewModel: ObservableObject {
         return fleet.current?.endedAgents ?? []
     }
 
+    /// Whether the daemon lists the conversations from before. The demo has none.
+    var earlierAgentsAvailable: Bool {
+        if demo != nil { return false }
+        return DaemonFeatureSupport.has(EndedAgent.earlierFeature, handshake: linkModel.handshake,
+                                        helloFeatures: linkModel.hello?.features,
+                                        remembered: fleet.current?.features)
+    }
+
     /// Whether the daemon says what is left of a subscription. The demo has none.
     var planUsageAvailable: Bool {
         if demo != nil { return false }

@@ -25,6 +25,7 @@ svg.i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-widt
 .cut, .term, .q .t, .q pre, .files span, #agent-latest p, #agent-chat :is(p, pre, .plain, .cut) { unicode-bidi: plaintext; } /* right-to-left words turn nothing around them */
 #agent-pr { display: inline-block; } /* goes to the next line whole */
 .cut { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.two { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; unicode-bidi: plaintext; }
 .warn { color: var(--blocked-text); }
 .bad { color: var(--danger); }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

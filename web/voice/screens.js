@@ -93,7 +93,7 @@ function noAgents(app, host, local) {
 }
 
 /** Now, below the questions: the conversation, then the agents by group. */
-export function nowList({ app, asked, last, others = '', now, on, host = 'your computer', local = false }) {
+export function nowList({ app, asked, last, others = '', now, on, host = 'your computer', local = false, earlier = null }) {
   if (!app) return '<div class="row"><span class="av"></span><div class="grow"><div class="sk"></div><div class="sk long"></div></div></div>'.repeat(5);
   const groups = nowGroups(app, asked);
   const section = (title, group) => (groups[group].length ? h2(title) + groups[group].map((a) => agentRow(a, group, now, on)).join('') : '');
@@ -109,14 +109,27 @@ export function nowList({ app, asked, last, others = '', now, on, host = 'your c
     + `<button class="row" data-go="factory">${avatar('', 'fac')}<span class="grow"><b class="cut">${app.factory?.length ? 'All projects' : 'Start a project'}</b>${app.factory?.length ? '' : '<span class="mu cut">You give a goal, agents build it</span>'}</span></button>`)
     + section('Running', 'running') + section('Done', 'done') + section('Not running', 'not_running')
     + (empty && !down ? noAgents(app, host, local) : '')
-    + endedList(app.ended_agents, now);
+    + endedList(app.ended_agents, now) + earlierList(earlier, now);
 }
 
 /** The agents that ended, folded: a button on each opens it again. */
 function endedList(ended, now) {
   if (!ended?.length) return '';
-  const row = (e) => `<div class="row">${avatar('', 'off')}<span class="grow"><span class="l1"><b class="cut">${esc(e.name)}</b><time>${esc(ago(e.ended_at, now))}</time></span><span class="mu cut">${esc(e.cwd.split('/').filter(Boolean).at(-1) || e.cwd)}</span></span><button class="pill2 quiet" data-space="reopen" data-id="${esc(e.id)}" aria-label="${esc('Open ' + e.name + ' again')}">Open again</button></div>`;
-  return `<details class="fold" data-d="ended"><summary class="ev" data-f="ended"><b class="grow">Ended (${ended.length})</b>${icon('chev')}</summary>${ended.map(row).join('')}</details>`;
+  return `<details class="fold" data-d="ended"><summary class="ev" data-f="ended"><b class="grow">Ended (${ended.length})</b>${icon('chev')}</summary>${ended.map((e) => endedRow(e, `<span class="l1"><b class="cut">${esc(e.name)}</b><time>${esc(ago(e.ended_at, now))}</time></span><span class="mu cut">${esc(folderOf(e))}</span>`)).join('')}</details>`;
+}
+
+const folderOf = (e) => e.cwd.split('/').filter(Boolean).at(-1) || e.cwd;
+const endedRow = (e, words) => `<div class="row">${avatar('', 'off')}<span class="grow">${words}</span><button class="pill2 quiet" data-space="reopen" data-id="${esc(e.id)}" aria-label="${esc('Open ' + e.name + ' again')}">Open again</button></div>`;
+
+/** The conversations from before, folded; they are read when it opens. got:
+ * {list}, {failed}, {} while they are read, or null on a computer without them. */
+function earlierList(got, now) {
+  if (!got) return '';
+  const note = (text) => `<p class="mu sm">${text}</p>`;
+  const rows = got.failed ? note('The earlier conversations could not be read.') + '<button class="pill2 quiet" data-space="earlier">Try again</button>'
+    : !got.list ? note('Reading')
+      : got.list.map((e) => endedRow(e, `<b class="two">${esc(e.name)}</b><span class="mu">${e.kind === 'codex' ? 'Codex' : 'Claude Code'}, ${esc(folderOf(e))}, <time>${esc(ago(e.ended_at, now))}</time></span>`)).join('') || note('None found. Claude Code and Codex conversations in your project folders show here, once nothing was written in them for 5 minutes.');
+  return `<details class="fold" data-d="earlier"><summary class="ev" data-f="earlier" data-space="earlier"><b class="grow">Earlier conversations</b>${icon('chev')}</summary>${rows}</details>`;
 }
 
 /** The list while something is looked for: the agents by name, then those whose

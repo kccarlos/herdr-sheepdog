@@ -12,10 +12,11 @@ test('nothing an agent wrote becomes HTML', () => {
     factory: [{ id: evil, name: evil, state: 'running', alert: { cause: evil } }],
     ended_agents: [{ id: evil, name: evil, cwd: '/r/' + evil }],
   };
+  const earlier = { list: [{ id: evil, kind: evil, name: evil, cwd: '/r/' + evil }] };
   const all = questionCard({ pending: question, phase: 'open', error: evil })
     + questionCard({ pending: question, phase: 'answered', outcome: evil, spoken: evil })
     + questionCard({ pending: question, phase: 'gone', message: evil })
-    + nowList({ app, last: { text: evil, time: evil } })
+    + nowList({ app, earlier, last: { text: evil, time: evil } })
     + searchList({ app, words: 'img', chats: { hits: [{ pane_id: 'p', text: evil }] } })
     + conversationList(['day', 'me', 'dog', 'ev', 'card', 'fold'].map((k) => ({ k, id: 1, failed: evil, icon: 'check', text: evil, time: evil, detail: evil, peek: [evil], rows: [{ k: 'ev', icon: 'check', text: evil, time: evil }] })), { steps: [{ text: evil, label: evil }] });
   assert.ok(!all.includes('<img'));

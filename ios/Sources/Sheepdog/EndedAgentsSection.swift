@@ -2,7 +2,8 @@ import SheepdogKit
 import SwiftUI
 
 /// "Ended (N)", folded, below the current computer's agents: those that ended or whose window was closed, each
-/// with Open again. Nothing shows when there are none, or on a daemon that cannot open them.
+/// with Open again. Then "Earlier conversations", folded. Neither shows on a daemon that cannot open them, and
+/// "Ended" not when there are none.
 struct EndedAgentsSection: View {
     @EnvironmentObject private var model: SessionViewModel
     @State private var shown = false
@@ -16,11 +17,74 @@ struct EndedAgentsSection: View {
                 ForEach(ended) { EndedAgentRow(agent: $0) }
             }
         }
+        if model.earlierAgentsAvailable {
+            EarlierAgentsSection().id(model.currentComputerID)
+        }
+    }
+}
+
+/// The Claude Code and Codex conversations from before, also those that Sheepdog did not see. The computer looks
+/// for them each time the fold opens.
+private struct EarlierAgentsSection: View {
+    @EnvironmentObject private var model: SessionViewModel
+    @State private var shown = false
+    /// Nil until they were read.
+    @State private var found: [EndedAgent]?
+    @State private var failure: String?
+    @State private var attempt = 0
+
+    var body: some View {
+        SectionFoldRow(title: "Earlier conversations", expanded: shown, identifier: "flock.earlier") { shown.toggle() }
+            .accessibilityHint("Claude Code and Codex conversations from before, which you can go on with")
+            .task(id: shown ? attempt : -1) { await read() }
+        if shown {
+            if let failure {
+                note(failure)
+                Button("Try again") {
+                    self.failure = nil
+                    attempt += 1
+                }
+                .buttonStyle(PillButtonStyle(fullWidth: false))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityIdentifier("flock.earlier.retry")
+            } else if let listed = found {
+                if listed.isEmpty {
+                    note("None found. Claude Code and Codex conversations in your project folders show here, once nothing was written in them for 5 minutes.")
+                }
+                ForEach(listed) { agent in
+                    EndedAgentRow(agent: agent, earlier: true, opened: { found?.removeAll { $0.id == agent.id } })
+                }
+            } else {
+                note("Reading…")
+            }
+        }
+    }
+
+    private func read() async {
+        guard shown else { return }
+        do {
+            found = try await model.daemon { try await $0.earlierAgents() }
+            failure = nil
+        } catch {
+            if !Task.isCancelled { failure = model.requestFailure(error).message }
+        }
+    }
+
+    private func note(_ words: String) -> some View {
+        Text(words)
+            .font(.subheadline)
+            .foregroundStyle(Theme.muted)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .accessibilityIdentifier("flock.earlier.note")
     }
 }
 
 private struct EndedAgentRow: View {
     let agent: EndedAgent
+    /// It is a conversation from before.
+    var earlier = false
+    var opened: () -> Void = {}
     @EnvironmentObject private var model: SessionViewModel
     @Environment(\.openAgentWindow) private var openWindow
     @State private var opening = false
@@ -69,7 +133,7 @@ private struct EndedAgentRow: View {
             Text(agent.name)
                 .font(.body)
                 .foregroundStyle(Theme.ink)
-            Text(agent.line(now: Date()))
+            Text(earlier ? agent.earlierLine(now: Date()) : agent.line(now: Date()))
                 .font(.subheadline)
                 .foregroundStyle(Theme.muted)
         }
@@ -107,9 +171,10 @@ private struct EndedAgentRow: View {
                 attemptKey = nil
                 Haptics.answered()
                 if let started = reply.paneID, !started.isEmpty { openWindow(.newAgent(started)) }
+                opened()
             } catch let error as AgentStartError {
                 attemptKey = nil
-                failure = agent.words(for: error)
+                failure = agent.words(for: error, earlier: earlier)
                 pane = error.paneID
                 Haptics.answerFailed()
             } catch {

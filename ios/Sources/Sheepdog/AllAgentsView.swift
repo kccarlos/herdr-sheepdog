@@ -42,7 +42,7 @@ struct AllAgentsView: View {
 
     private var showsPlans: Bool { search.isEmpty && filter != .working && model.fleet.current?.openPlans.isEmpty == false }
 
-    private var showsEnded: Bool { search.isEmpty && filter == .all && !model.endedAgents.isEmpty }
+    private var showsEnded: Bool { search.isEmpty && filter == .all && (!model.endedAgents.isEmpty || model.earlierAgentsAvailable) }
 
     private var expandAll: ExpandAll { ExpandAll(shown: shown) { model.questionCard(for: $0) != nil } }
 

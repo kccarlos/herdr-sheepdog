@@ -352,6 +352,20 @@ extension DaemonClient {
         try await startAgent(path: "/api/agents/reopen", body: ["id": id])
     }
 
+    /// `GET /api/agents/earlier`: the conversations from before, the newest first; `reopenAgent` opens one.
+    public func earlierAgents() async throws -> [EndedAgent] {
+        struct Reply: Decodable {
+            var agents: [EndedAgent]
+
+            enum CodingKeys: String, CodingKey {
+                case agents = "earlier_agents"
+            }
+        }
+        let request = try request(encodedPath: "/api/agents/earlier")
+        let (data, response) = try await perform(request)
+        return try decodeAction(Reply.self, data: data, response: response).agents
+    }
+
     private func startAgent(path: String, body: [String: Any]) async throws -> AgentActionReply {
         let data = try JSONSerialization.data(withJSONObject: body)
         let request = try request(encodedPath: path, method: "POST", body: data)

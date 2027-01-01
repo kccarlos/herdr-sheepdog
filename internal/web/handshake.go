@@ -53,6 +53,9 @@ func (s *Server) features() []string {
 		f = append(f, wsproto.FeatureScreen, wsproto.FeatureScreenANSI, wsproto.FeatureChat, wsproto.FeatureSearch, wsproto.FeatureSlashCommands)
 		if _, ok := s.deps.Supervisor.(AgentActions); ok {
 			f = append(f, wsproto.FeatureAgentActions, wsproto.FeatureAgentModel, wsproto.FeatureAgentReopen)
+			if s.deps.HerdrMode != "mock" { // a demo shows nothing of the person's own
+				f = append(f, wsproto.FeatureAgentEarlier)
+			}
 			if s.deps.PlanUsage != nil {
 				f = append(f, wsproto.FeaturePlanUsage)
 			}

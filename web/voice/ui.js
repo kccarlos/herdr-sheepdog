@@ -234,7 +234,7 @@ export function createUI({ state, approvals, openCard, misread, say, loadOlder, 
     const fresh = put($('rest'), () => {
       if (search.words()) return searchList({ app: app || {}, words: search.words(), chats: search.chats(), on: agent.id() });
       read = read.length ? read : rows();
-      return state.offline && !app ? '' : nowList({ app, host: state.host || undefined, local: !$('settings-link').hidden, asked: all.map((c) => c.pending), last: read.filter((r) => r.k !== 'day').at(-1), others: (wide.matches ? otherQuestions(list.filter((c) => c.phase === 'open')) : '') + (plans()?.rows() || ''), on: agent.id() }) + (addVoice.line(app, all, { local: !$('settings-link').hidden, host: state.host || 'your computer' }) || plans()?.invite() || ''); // one offer at a time
+      return state.offline && !app ? '' : nowList({ app, earlier: spaces.earlier(), host: state.host || undefined, local: !$('settings-link').hidden, asked: all.map((c) => c.pending), last: read.filter((r) => r.k !== 'day').at(-1), others: (wide.matches ? otherQuestions(list.filter((c) => c.phase === 'open')) : '') + (plans()?.rows() || ''), on: agent.id() }) + (addVoice.line(app, all, { local: !$('settings-link').hidden, host: state.host || 'your computer' }) || plans()?.invite() || ''); // one offer at a time
     });
     factory.paint();
     settings.paint();
@@ -361,7 +361,7 @@ export function createUI({ state, approvals, openCard, misread, say, loadOlder, 
   $('text-input').addEventListener('input', paintLink);
   $('btn-connect').addEventListener('click', () => { if (view !== 'agent' && view !== 'factory') go('chat'); });
   $('app-main').addEventListener('click', (e) => {
-    const b = e.target.closest('button');
+    const b = e.target.closest('button') || e.target.closest('summary[data-space]');
     for (const id of ['menu', 'agent-menu', 'add-menu']) if (b || !e.target.closest('#' + id)) $(id).removeAttribute('open');
     if (!b) return;
     const up = history.state?.up;

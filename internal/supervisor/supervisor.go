@@ -350,13 +350,16 @@ type Supervisor struct {
 	sessions sessionList // (sessions.go)
 
 	// ended is the list of ended agents once endedRead, reopening the ones a
-	// tap is opening (ended.go); both under endedMu.
+	// tap is opening (ended.go), openedEarlier when a tap opened an earlier
+	// conversation (earlier.go); all under endedMu.
 	endedMu    sync.Mutex
 	ended      []EndedAgent
 	endedRead  bool
 	reopening  map[string]bool
 	phoneShell func(paneID string) bool
 	typingShut func(paneID string) bool // heldmessage.go
+
+	openedEarlier map[string]time.Time
 
 	store   *state.Store
 	herdr   Herdr

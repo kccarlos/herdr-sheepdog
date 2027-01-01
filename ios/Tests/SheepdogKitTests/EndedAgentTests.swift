@@ -20,6 +20,19 @@ final class EndedAgentTests: XCTestCase {
         XCTAssertNil(try state(#","ended_agents":[{"id":7}]"#).endedAgents)
     }
 
+    /// Catches another route or key, which would leave the list empty or failed, and a row that does not say the program.
+    func testEarlierConversationsAreRead() async throws {
+        StubProtocol.handler = { request in
+            request.url?.path == "/api/agents/earlier"
+                ? (200, Data(#"{"earlier_agents":[{"id":"e-1","kind":"codex","name":"Mend the moon","cwd":"/r/shop","ended_at":"2026-12-30T10:00:00.5+01:00"}]}"#.utf8))
+                : (404, Data())
+        }
+        let listed = try await StubProtocol.client().earlierAgents()
+        let one = try XCTUnwrap(listed.first)
+        XCTAssertEqual(one.name, "Mend the moon")
+        XCTAssertEqual(one.earlierLine(now: one.endedAt.addingTimeInterval(120)), "Codex · shop · 2 min ago")
+    }
+
     /// Catches another route or body, and a refusal shown in the daemon's own words or as New agent's.
     func testOpenAgainAsksForTheOneAndSaysWhyNot() async throws {
         StubProtocol.handler = { _ in (200, Data(#"{"ok":true,"pane_id":"w1:p2","spoken":"Claude is ready in shop.","blocked":false}"#.utf8)) }
