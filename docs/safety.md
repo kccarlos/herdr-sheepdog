@@ -5,6 +5,9 @@
 - **Approvals need your words.** A worker's approval prompt is answered only on
   your own recorded words (or a tap) in that turn, with a key from the prompt's
   own options. Code enforces this, not a prompt.
+- **In a voice call the agent's own program hears you.** An approval counts there when
+  you tap it, or say it to that program; Sheepdog does not check what you say. Another
+  agent's question takes only a tap, and the call's microphone is shut while it is open.
 - **Words typed on a card never approve a permission.** **Decline and send** presses
   No and nothing else; the words go later, as a message, and never into a question.
   An answer you type goes only into the question on the card: Sheepdog reads the

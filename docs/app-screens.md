@@ -727,6 +727,8 @@ Sheepdog is up to date or has `update.check` off.
 While a voice session runs, the Lock Screen shows what the voice is doing, up to
 three agents waiting for an answer with their questions, and how many agents are
 working and done. The Dynamic Island works the same way.
+During a [voice call](phone.md#talk-to-an-agent-directly) both show the agent
+instead, with **Mute** and **Back**.
 
 - Tap an agent to open its window. **Mute** and **End** work without opening the
   app (ending the voice session leaves your agents working).

@@ -31,6 +31,7 @@ or a name; the setup page does that only for a gateway of your own.
 | Data | Goes to | Why |
 |---|---|---|
 | Your microphone audio | The **voice provider** you chose (Google Gemini Live or OpenAI GPT-Live), through the daemon with your own API key | So the voice can hear you |
+| Your microphone audio in a [voice call](#voice-calls) to an agent | The maker of that agent's program (Google, for Antigravity), through the program on your computer and your own account with it. Not the voice provider | So you can talk to the agent itself |
 | What you said (text), agent screens, session records, command output | The **orchestrator provider** you chose (Google Gemini, DeepSeek, Anthropic, or your OpenAI-compatible endpoint) | So it can answer and act |
 | The daemon's briefings to the voice (short summaries of agent events, with the name of another computer when the agent runs there) | The voice provider | So the voice can tell you the news |
 | A phone notification: which agent needs you and what it asks, which one failed and why, or which one finished and with what result; or who sent a plan and for which folder's name, never the plan's words; or what a project needs, or that it is ready | Encrypted, through sheepdog's push relay to Apple's push service (APNs); or straight to APNs with your own key (`push.mode = "apns"`) | The lock-screen notification |
@@ -93,6 +94,19 @@ developer of sheepdog is not a party and cannot see the data. Choose providers
 whose terms you accept; a local model keeps the text on your machine. Each
 provider is expected to give the data the protection its own policy
 promises: read it, especially for free-tier keys.
+
+## Voice calls
+
+In a voice call the app sends your microphone to your computer as always, and your
+computer gives it to the agent's own program instead of the voice service. For
+Antigravity that means Google, under your own Antigravity account and its terms. The
+app asks you once before the first call, and nobody is called before you tap **Agree**.
+Your daemon keeps that you agreed, when, and the id of the device.
+
+Sheepdog does not record the call. Antigravity keeps it in its own chat on your
+computer. An approval that you say in a call goes to Antigravity, which may then run
+the command; Sheepdog does not check it. Switch calls off in Settings, Voice, **Voice
+calls**: a call that is on ends.
 
 ## Withdraw your consent
 
@@ -279,7 +293,7 @@ relies on that pin.
 
 | Permission | Why | When asked |
 |---|---|---|
-| Microphone | Your voice goes to your daemon, which passes it to the voice service you chose ("AI services"). | When a voice session starts |
+| Microphone | Your voice goes to your daemon, which passes it to the voice service you chose ("AI services"), or in a call to the agent's own program ("Voice calls"). | When a voice session starts |
 | Speech recognition | Demo only: your spoken questions are recognised on the phone, on-device; nothing is sent anywhere. | When the demo starts, on devices that support it |
 | Camera | To scan the pairing QR code, and to take a photo you attach for an agent. A photo goes to the sheepdog daemon on your own computer, and the coding agent you send it to passes it to its own AI service. Nothing is recorded in the background. | When you tap Scan pairing code or the camera in the attach menu |
 | Photos and files | You pick photos or a file to attach, or to add to a plan, through the system picker; the app sees only what you pick, and has no access to your library. It goes to your computer (for an agent on another paired computer, to that one), and the coding agent you send it to passes it to its own AI service. A picked photo is made into a new JPEG first, without the time and place it was taken. One exception: when a plan's list names the exact file by its checksum, a JPEG, PNG, GIF or WebP photo goes unchanged, with its time and place; the plan's page says so next to **Add**. What you pick with **File** goes unchanged. The web page cannot tell a photo from a file, so on a plan it makes every JPEG new, with the same exception, and sends every other file, other pictures too, unchanged. | When you tap attach, or **Add** on a plan |
