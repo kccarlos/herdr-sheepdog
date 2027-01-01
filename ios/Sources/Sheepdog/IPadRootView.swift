@@ -9,6 +9,7 @@ enum IPadDetail: Hashable {
     /// Two agents side by side (stacked in portrait).
     case pair(String, String)
     case factoryProject(computerID: String, projectID: String)
+    case project(ProjectRoute)
 
     /// Whether the floating voice capsule is over this detail. An agent's
     /// terminal has its own composer and key bar at the foot, and the
@@ -17,7 +18,7 @@ enum IPadDetail: Hashable {
     var showsCapsule: Bool {
         switch self {
         case .conversation, .allAgents, .factoryProject: return true
-        case .agent, .pair: return false
+        case .agent, .pair, .project: return false
         }
     }
 
@@ -26,7 +27,7 @@ enum IPadDetail: Hashable {
         switch self {
         case let .agent(id): return [id]
         case let .pair(a, b): return [a, b]
-        case .conversation, .allAgents, .factoryProject: return []
+        case .conversation, .allAgents, .factoryProject, .project: return []
         }
     }
 }
@@ -249,8 +250,17 @@ struct IPadSidebar: View {
         .accessibilityIdentifier(id)
     }
 
+    private var selectedProject: ProjectRoute? {
+        if case let .project(route) = ui.detail { return route }
+        return nil
+    }
+
     @ViewBuilder
     private var agentRows: some View {
+        let projects = model.projectsList
+        if projects.isOffered {
+            ProjectsSidebarSection(projects: projects, selected: selectedProject) { select(.project($0)) }
+        }
         let sections = self.sections
         ForEach(sections.computers) { computer in
             let remote = computer.id != model.currentComputerID
@@ -529,6 +539,13 @@ struct IPadDetailView: View {
                 IPadConversationDetail(leading: leading)
             case .allAgents:
                 AllAgentsView(leading: leading)
+            case let .project(route):
+                ProjectPageView(route: route, detail: ProjectPageView.Detail(leading: leading, sidebarHasVoice: !sidebarHidden, leave: {
+                    guard ui.detail == .project(route) else { return }
+                    ui.detailPath = NavigationPath()
+                    ui.detail = .allAgents
+                }))
+                .id(route)
             case .agent, .pair:
                 AgentPanes(panes: ui.detail.panes, leading: leading)
             case let .factoryProject(computerID, projectID):

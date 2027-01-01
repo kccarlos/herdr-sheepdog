@@ -5,8 +5,11 @@ import SwiftUI
 /// section 5): one compact line until it is used, then up to six. The
 /// trailing button is Send while there is a draft, and Stop while the
 /// draft is blank and the agent is working. `leading` is the slot for the
-/// attach button (phase 4).
+/// attach button (phase 4). On a project's page it is a field of its own (`Look.page`): the attach
+/// button stands before it, and the round button in it starts the voice while it is empty.
 struct TerminalComposer<Leading: View>: View {
+    enum Look { case window, page }
+
     @Binding var text: String
     let placeholder: String
     let enabled: Bool
@@ -17,6 +20,8 @@ struct TerminalComposer<Leading: View>: View {
     let onSend: () -> Void
     let onStop: () -> Void
     var fieldAccessibilityLabel: String? = nil
+    var look = Look.window
+    var onVoice: (() -> Void)? = nil
     @ViewBuilder var leading: () -> Leading
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -30,40 +35,95 @@ struct TerminalComposer<Leading: View>: View {
     }
 
     var body: some View {
-        HStack(alignment: .bottom, spacing: 8) {
-            HStack(alignment: .bottom, spacing: 6) {
-                leading()
-                ZStack(alignment: .topLeading) {
-                    TextField(placeholder, text: $text, prompt: prompt, axis: .vertical)
-                        .lineLimit(focused.wrappedValue ? 1 ... 6 : 1 ... 1)
-                        .textInputAutocapitalization(.sentences)
-                        .focused(focused)
-                        .disabled(!enabled && !sending)
-                        .accessibilityLabel(fieldAccessibilityLabel ?? placeholder)
-                        .accessibilityIdentifier("agentScreen.field")
-                    if wrapsPrompt && text.isEmpty {
-                        Text(placeholder)
-                            .foregroundStyle(Theme.muted)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .contentShape(Rectangle())
-                            .onTapGesture { if enabled { focused.wrappedValue = true } }
-                            .allowsHitTesting(!focused.wrappedValue)
-                            .accessibilityHidden(true)
-                    }
-                }
+        layout
+            .animation(Theme.ease, value: focused.wrappedValue)
+            #if DEBUG
+            .onChange(of: text.isEmpty) { _, empty in
+                if !empty, DebugLaunch.demoCardOn == "draft" { NotificationCenter.default.post(name: .demoCardTrigger, object: "draft") }
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            button
+            #endif
+    }
+
+    @ViewBuilder private var layout: some View {
+        switch look {
+        case .window:
+            HStack(alignment: .bottom, spacing: 8) {
+                HStack(alignment: .bottom, spacing: 6) {
+                    leading()
+                    field
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                button
+            }
+        case .page:
+            let shape = RoundedRectangle(cornerRadius: 23, style: .continuous)
+            HStack(alignment: .bottom, spacing: 4) {
+                leading()
+                HStack(alignment: .bottom, spacing: 0) {
+                    field
+                        .padding(.leading, 16)
+                        .padding(.vertical, 11)
+                    pageButton
+                }
+                .frame(minHeight: 46)
+                .background(shape.fill(Theme.pillFill))
+                .overlay(shape.strokeBorder(Theme.line))
+            }
         }
-        .animation(Theme.ease, value: focused.wrappedValue)
-        #if DEBUG
-        .onChange(of: text.isEmpty) { _, empty in
-            if !empty, DebugLaunch.demoCardOn == "draft" { NotificationCenter.default.post(name: .demoCardTrigger, object: "draft") }
+    }
+
+    private var field: some View {
+        ZStack(alignment: .topLeading) {
+            TextField(placeholder, text: $text, prompt: prompt, axis: .vertical)
+                .lineLimit(focused.wrappedValue ? 1 ... 6 : 1 ... 1)
+                .textInputAutocapitalization(.sentences)
+                .focused(focused)
+                .disabled(!enabled && !sending)
+                .accessibilityLabel(fieldAccessibilityLabel ?? placeholder)
+                .accessibilityIdentifier(look == .page ? "project.composer" : "agentScreen.field")
+            if wrapsPrompt && text.isEmpty {
+                Text(placeholder)
+                    .foregroundStyle(Theme.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                    .onTapGesture { if enabled { focused.wrappedValue = true } }
+                    .allowsHitTesting(!focused.wrappedValue)
+                    .accessibilityHidden(true)
+            }
         }
-        #endif
+    }
+
+    /// The drawn circle is 32, its touch area 44.
+    @ViewBuilder private var pageButton: some View {
+        if draft.isEmpty, let onVoice {
+            Button(action: onVoice) {
+                Image(systemName: "waveform")
+                    .font(.system(size: 18, weight: .medium))
+                    .foregroundStyle(Theme.ink)
+                    .frame(width: 46, height: 46)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Talk about this project")
+            .accessibilityIdentifier("project.talk")
+        } else {
+            Button(action: onSend) {
+                Image(systemName: "arrow.up")
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(Theme.surface)
+                    .frame(width: 32, height: 32)
+                    .background(Circle().fill(Theme.ink.opacity(canSend ? 1 : 0.3)))
+                    .frame(width: 46, height: 46)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(!canSend)
+            .accessibilityLabel("Send")
+            .accessibilityIdentifier("project.send")
+        }
     }
 
     @ViewBuilder private var button: some View {

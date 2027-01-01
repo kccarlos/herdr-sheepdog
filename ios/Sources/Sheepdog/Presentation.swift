@@ -15,6 +15,8 @@ enum Presentation: Identifiable, Equatable {
     /// + ▸ New shell: where it opens.
     case newShell
     case newFactoryProject
+    case newProject
+    case archivedProjects
     /// A plan an assistant proposed.
     case plan(String, computerID: String)
     /// The report of a pane's screen that Sheepdog read wrong.
@@ -40,6 +42,8 @@ enum Presentation: Identifiable, Equatable {
         case .newAgent: "newAgent"
         case .newShell: "newShell"
         case .newFactoryProject: "newFactoryProject"
+        case .newProject: "newProject"
+        case .archivedProjects: "archivedProjects"
         case let .plan(id, computerID): "plan.\(computerID).\(id)"
         case let .misread(pane, computerID): "misread.\(computerID).\(pane)"
         case let .wholeMessage(pane, _, computerID): "wholeMessage.\(computerID).\(pane)"

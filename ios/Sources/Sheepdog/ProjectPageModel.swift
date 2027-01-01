@@ -1,0 +1,308 @@
+import SheepdogKit
+import SwiftUI
+
+/// The projects' pages that were opened, kept while the app runs: a page shows its text at once when it
+/// is opened again, and a list card and the page know the same of an answer on its way.
+@MainActor
+@Observable
+final class ProjectPages {
+    /// Just archived: "Undo" stands for 5 seconds.
+    struct Archived: Equatable {
+        let route: ProjectRoute
+        let name: String
+    }
+
+    private(set) var archived: Archived?
+    /// On the screen now. Nobody is told by a notification what stands before them.
+    @ObservationIgnored private(set) var shown: Set<ProjectRoute> = []
+    @ObservationIgnored private var pages: [ProjectRoute: ProjectPageModel] = [:]
+    @ObservationIgnored private var undoEnds: Task<Void, Never>?
+
+    func page(_ route: ProjectRoute, _ session: SessionViewModel) -> ProjectPageModel {
+        if let page = pages[route] { return page }
+        let page = ProjectPageModel(route, session)
+        pages[route] = page
+        return page
+    }
+
+    func shows(_ route: ProjectRoute, _ on: Bool) {
+        if on { shown.insert(route) } else { shown.remove(route) }
+    }
+
+    func didArchive(_ route: ProjectRoute, name: String) {
+        archived = Archived(route: route, name: name)
+        undoEnds?.cancel()
+        undoEnds = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(5))
+            if !Task.isCancelled { self?.archived = nil }
+        }
+        AccessibilityNotification.Announcement("Archived. Undo is at the bottom.").post()
+    }
+
+    func endUndo() {
+        undoEnds?.cancel()
+        archived = nil
+    }
+}
+
+/// One project's page: its conversation, the words on their way, and the question that stands over the
+/// field. What the computer says of the project is in its `ProjectStore`.
+@MainActor
+@Observable
+final class ProjectPageModel {
+    let route: ProjectRoute
+    @ObservationIgnored private weak var session: SessionViewModel?
+    @ObservationIgnored let chat = AgentChatController()
+
+    private(set) var answering: ProjectAnswering?
+    private(set) var answerError: (n: Int64, text: String)?
+    /// The decision the field answers now: "Say something else".
+    var writesTo: ProjectDecision?
+    /// The words of that answer. Not the message's: both can be begun.
+    let answerDraft = PromptDraft()
+    /// The question that was asked for with "1 of 2"; else the oldest.
+    private var front: String?
+    private var unsent: [ProjectUnsent] = []
+    /// An act of the notices or the menu that is on its way, and why the last one failed.
+    private(set) var isActing = false
+    private(set) var actError: String?
+    private(set) var isStopping = false
+    /// The green tick stays for this visit.
+    private(set) var isFresh = false
+    /// Why words that wait could not be changed or taken back.
+    private(set) var heldError: String?
+
+    init(_ route: ProjectRoute, _ session: SessionViewModel) {
+        self.route = route
+        self.session = session
+        chat.isProject = true
+    }
+
+    // MARK: - What the page shows
+
+    var computer: ComputerModel? { session?.fleet.model(route.computerID) }
+    var store: ProjectStore? { computer?.projects }
+    var detail: ProjectDetail? { store?.details[route.id] }
+    /// Also from the list, before the page is read.
+    var head: ProjectHead? { detail?.head ?? store?.head(route.id) }
+    var isGone: Bool { store?.gone.contains(route.id) == true }
+    var problem: String? { store?.problems[route.id] }
+
+    /// The lead's agent in the list, while it runs.
+    var lead: Agent? { head.flatMap { agent($0.lead.paneID) } }
+
+    private func agent(_ pane: String) -> Agent? {
+        pane.isEmpty ? nil : computer?.agents.first { $0.paneID == pane }
+    }
+
+    var queue: [ProjectAsk] {
+        guard let detail else { return [] }
+        return ProjectAsk.queue(detail, questions: computer?.questions ?? [])
+    }
+
+    /// The question over the field, and its place in the queue.
+    func asked(_ queue: [ProjectAsk]) -> (ask: ProjectAsk, place: String?)? {
+        guard let index = queue.firstIndex(where: { $0.id == front }) ?? queue.indices.first else { return nil }
+        return (queue[index], queue.count > 1 ? "\(index + 1) of \(queue.count)" : nil)
+    }
+
+    func showNext(_ queue: [ProjectAsk]) {
+        guard let index = queue.firstIndex(where: { $0.id == asked(queue)?.ask.id }) else { return }
+        front = queue[(index + 1) % queue.count].id
+    }
+
+    var field: ProjectField {
+        guard let head else { return .open }
+        let pane = head.lead.paneID
+        let leadAsks = computer?.questions.contains { !pane.isEmpty && $0.paneID == pane && head.questionIDs.contains($0.id) } == true
+        return ProjectField(head, leadAsks: leadAsks)
+    }
+
+    /// The pane of a run, the lead's too.
+    func pane(of run: String) -> String? {
+        if run == head?.lead.run { return head?.lead.paneID.trimmedOrNil }
+        return detail?.thread(run)?.paneID.trimmedOrNil
+    }
+
+    /// "Stopping… 2 of 3 stopped", from the tap until the turns have ended.
+    var stoppingLine: String? {
+        if let stop = detail?.stop, stop.isRunning, stop.of > 0 { return "Stopping… \(stop.done) of \(stop.of) stopped" }
+        return isStopping ? "Stopping…" : nil
+    }
+
+    // MARK: - The conversation
+
+    /// What the chat draws beside the messages, and what the page watches.
+    struct Story: Equatable {
+        var held: HeldMessage?
+        var unsent: [ProjectUnsent]
+    }
+
+    var story: Story { Story(held: lead?.heldMessage, unsent: unsent) }
+
+    /// What stands between the messages changed. The page tells the chat, which draws both.
+    /// - Parameter inText: the largest text, where the line and the question scroll with the conversation.
+    func tellChat(inText: Bool) {
+        guard let detail else { return }
+        chat.story = ProjectStory(detail: detail, held: lead?.heldMessage, unsent: unsent, hasAllInText: inText)
+        chat.agentWorks(detail.head.lead.state == .working)
+    }
+
+    /// The page came on the screen. One that is ready, and was not opened since, opens at the answer: the
+    /// lead's last message.
+    func opened() {
+        guard let head, ProjectsSeen.shared.isNew(head, on: route.computerID) else { return }
+        chat.opensAtLastMessage = true
+        seen()
+    }
+
+    /// It is ready, or became so while the page is open.
+    func seen() {
+        guard let head, ProjectsSeen.shared.isNew(head, on: route.computerID) else { return }
+        isFresh = true
+        ProjectsSeen.shared.opened(head, on: route.computerID)
+    }
+
+    func closed() {
+        keepUnsent()
+        chat.closed()
+        front = nil
+        isFresh = false
+        actError = nil
+        heldError = nil
+    }
+
+    /// Words that did not arrive go back to where they are kept: the page goes away.
+    func keepUnsent() {
+        guard !unsent.isEmpty, let draft else { return }
+        for words in unsent.reversed() { draft.putBack(words.text) }
+        unsent = []
+    }
+
+    // MARK: - Words
+
+    /// Kept on this device until they are sent, as an agent's are.
+    var draft: PromptDraft? { session?.agentDrafts.project(computer: route.computerID, id: route.id) }
+
+    /// The words leave the field at once and stand in the conversation before the computer has them.
+    func send(_ text: String) {
+        let words = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !words.isEmpty, let store, let draft else { return }
+        draft.sending(words)
+        draft.clear(sent: words)
+        let shown = chat.willSend(words)
+        Haptics.tap()
+        Task {
+            do {
+                let said = try await store.say(route.id, words)
+                draft.finished(words, arrived: true)
+                // Held words have a row of their own, with the ways to change them.
+                chat.sent(shown, arrived: !said.isHeld)
+            } catch {
+                draft.finished(words, arrived: false)
+                chat.sent(shown, arrived: false)
+                unsent.append(ProjectUnsent(id: shown, text: words, why: store.words(error)))
+                Haptics.answerFailed()
+                AccessibilityNotification.Announcement("Not sent. \(store.words(error))").post()
+            }
+        }
+    }
+
+    func tryAgain(_ words: ProjectUnsent) {
+        unsent.removeAll { $0.id == words.id }
+        send(words.text)
+    }
+
+    enum HeldStep { case change, takeBack }
+
+    /// The words that wait until the lead is done.
+    func held(_ step: HeldStep) {
+        guard let session, let agent = lead, let held = agent.heldMessage else { return }
+        let computer = session.other(than: route.computerID)
+        heldError = nil
+        Task {
+            do {
+                let words = try await session.takeHeldMessage(paneID: agent.paneID, id: held.id, computer: computer)
+                if step == .change { draft?.putBack(words) }
+                Haptics.tap()
+            } catch {
+                heldError = session.requestFailure(error, for: route.computerID).message
+                Haptics.answerFailed()
+            }
+        }
+    }
+
+    // MARK: - Answers
+
+    func choose(_ decision: ProjectDecision, option: Int) {
+        answer(decision, .choose(decision.n, option: option), option: option)
+    }
+
+    func dismiss(_ decision: ProjectDecision) { answer(decision, .dismiss(decision.n), option: nil) }
+
+    func answerInOwnWords() {
+        guard let decision = writesTo, let words = answerDraft.text.trimmedOrNil else { return }
+        answer(decision, .answer(decision.n, words: words), option: nil) { [weak self] in
+            self?.answerDraft.text = ""
+            self?.writesTo = nil
+        }
+    }
+
+    /// The card leaves only when the computer has taken the answer.
+    private func answer(_ decision: ProjectDecision, _ act: ProjectAct, option: Int?, done: @escaping () -> Void = {}) {
+        guard answering == nil, let store else { return }
+        answering = ProjectAnswering(n: decision.n, option: option)
+        answerError = nil
+        Haptics.tap()
+        let slow = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1))
+            if !Task.isCancelled { self?.answering?.isSlow = true }
+        }
+        Task {
+            do {
+                try await store.act(route.id, act)
+                done()
+                Haptics.answered()
+            } catch {
+                answerError = (decision.n, store.words(error))
+                Haptics.answerFailed()
+                AccessibilityNotification.Announcement("Not taken. \(store.words(error))").post()
+            }
+            slow.cancel()
+            answering = nil
+        }
+    }
+
+    // MARK: - Acts
+
+    /// True when the computer did it. Else `actError` says why, where the tap was.
+    @discardableResult
+    func act(_ act: ProjectAct) async -> Bool {
+        guard let store else { return false }
+        isActing = true
+        actError = nil
+        defer { isActing = false }
+        do {
+            try await store.act(route.id, act)
+            Haptics.tap()
+            return true
+        } catch {
+            actError = store.words(error)
+            Haptics.answerFailed()
+            AccessibilityNotification.Announcement(store.words(error)).post()
+            return false
+        }
+    }
+
+    func stopAll() {
+        guard !isStopping else { return }
+        isStopping = true
+        Haptics.stop()
+        Task {
+            await act(.stopAll)
+            isStopping = false
+        }
+    }
+
+    func forgetError() { if actError != nil { actError = nil } }
+}

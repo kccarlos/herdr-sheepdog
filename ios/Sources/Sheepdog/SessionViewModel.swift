@@ -84,6 +84,7 @@ final class SessionViewModel: ObservableObject {
     /// What is written on question cards and not sent.
     let ownWords = OwnWordsDrafts()
     let viewedFiles = ViewedFiles()
+    let projectPages = ProjectPages()
     /// The agents as the screen groups them: running (blocked, working,
     /// idle and done) and the rest.
     var flock: Flock { agentsModel.flock }
@@ -195,7 +196,7 @@ final class SessionViewModel: ObservableObject {
     static func screenRouteStart(presented: Presentation?) -> ScreenRouteStart {
         switch presented {
         case nil: .openFresh
-        case .newAgent, .newShell, .spaces, .connection, .card, .newFactoryProject, .plan, .misread, .wholeMessage: .replaceSheet
+        case .newAgent, .newShell, .spaces, .connection, .card, .newFactoryProject, .newProject, .archivedProjects, .plan, .misread, .wholeMessage: .replaceSheet
         case .settings, .pairing, .consent, .primer, .demo: .ignore
         }
     }

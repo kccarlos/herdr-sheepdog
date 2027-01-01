@@ -45,6 +45,9 @@ enum Theme {
     static let bubble = Color("Bubble")
     /// Hairlines and card borders.
     static let line = Color("Line")
+    /// The outline of an answer on a card, and what is in it.
+    static let outline = Color("Outline")
+    static let pillFill = Color("PillFill")
     /// Secondary words.
     static let muted = Color("Muted")
     /// The segmented control's track.

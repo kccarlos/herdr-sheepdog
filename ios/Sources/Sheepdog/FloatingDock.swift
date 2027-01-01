@@ -31,6 +31,7 @@ struct FloatingDock: View {
 
     var body: some View {
         VStack(spacing: 8) {
+            if !docked { ProjectUndoBar() }
             // Every open question floats above the capsule.
             let cards = showsQuestions ? model.floatingQuestions : []
             if !cards.isEmpty {

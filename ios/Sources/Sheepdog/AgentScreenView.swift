@@ -348,6 +348,9 @@ private struct AgentWindowContent: View, Equatable {
             if model.navigation.opensChat == AgentWindowRoute(paneID: agent.paneID, computer: computer) {
                 model.navigation.opensChat = nil
                 choice.choose(.chat)
+            } else if model.navigation.opensTerminal == AgentWindowRoute(paneID: agent.paneID, computer: computer) {
+                model.navigation.opensTerminal = nil
+                choice.choose(.terminal)
             }
             if coordinator != nil {
                 let ownerID = computer ?? model.currentComputerID

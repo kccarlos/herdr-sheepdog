@@ -271,7 +271,7 @@ extension SessionViewModel {
     var blockedElsewhere: [(agent: Agent, computer: String)] {
         guard showsComputerLabels else { return [] }
         return others.flatMap { session in
-            session.agents.filter { $0.state == .blocked }.map { ($0, session.name) }
+            session.agents.filter { $0.state == .blocked && $0.project == nil }.map { ($0, session.name) }
         }
     }
 

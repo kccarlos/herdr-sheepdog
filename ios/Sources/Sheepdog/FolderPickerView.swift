@@ -2,7 +2,7 @@ import SheepdogKit
 import SwiftUI
 
 /// "Choose a folder" (dev/reference/ws-contract.md "Folders"): New space, New
-/// agent and New shell browse the computer's project roots one level at a
+/// agent, New project and New shell browse the computer's project roots one level at a
 /// time, paste or type a path, and make a new folder. Pushed inside the
 /// sheet that asks; the daemon decides what can be used, and every path
 /// sent back is one it gave or the user typed.
@@ -10,6 +10,8 @@ struct FolderPickerView: View {
     let purpose: FolderPicker.Purpose
     /// Folders that already have a space, tagged "space".
     var spacePaths: Set<String> = []
+    /// The computer to browse; nil for the current one.
+    var computerID: String?
     let choose: (FolderListing) -> Void
 
     @EnvironmentObject private var model: SessionViewModel
@@ -24,7 +26,13 @@ struct FolderPickerView: View {
     @FocusState private var nameFocused: Bool
     @ScaledMetric(relativeTo: .body) private var iconWidth: CGFloat = 26
 
-    private var computer: String { model.currentComputerName }
+    private var computer: String { model.computerName(computerID) }
+
+    private func daemon<T>(_ body: @escaping @Sendable (DaemonClient) async throws -> T) async throws -> T {
+        guard let computerID else { return try await model.daemon(body) }
+        guard let other = model.fleet.model(computerID) else { throw ComputerFleet.Moved() }
+        return try await other.request(as: DaemonClient.self, body)
+    }
 
     var body: some View {
         List {
@@ -257,13 +265,13 @@ struct FolderPickerView: View {
         defer { creating = false }
         do {
             let parent = listing.path
-            let made = try await model.daemon { try await $0.newFolder(parent: parent, name: name) }
+            let made = try await daemon { try await $0.newFolder(parent: parent, name: name) }
             await load(.open(made.path))
             if UIAccessibility.isVoiceOverRunning { AccessibilityNotification.Announcement("Created and opened \(name)").post() }
         } catch let failure as FolderFailure {
             createError = FolderPicker.createError(failure, name: name, parent: listing.display, computer: computer)
         } catch {
-            createError = model.requestFailure(error).message
+            createError = model.requestFailure(error, for: computerID).message
         }
     }
 
@@ -293,13 +301,13 @@ struct FolderPickerView: View {
         let answer: FolderNavigator.Answer
         do {
             switch request {
-            case .roots: answer = .roots(try await model.daemon { try await $0.folderRoots() })
-            case let .open(path), let .paste(path): answer = .folder(try await model.daemon { try await $0.folder(path: path) })
+            case .roots: answer = .roots(try await daemon { try await $0.folderRoots() })
+            case let .open(path), let .paste(path): answer = .folder(try await daemon { try await $0.folder(path: path) })
             }
         } catch let failure as FolderFailure {
             answer = .refused(failure)
         } catch {
-            let failure = model.requestFailure(error)
+            let failure = model.requestFailure(error, for: computerID)
             answer = .failed(title: failure.title, message: failure.message)
         }
         nav.finish(ticket, answer)
