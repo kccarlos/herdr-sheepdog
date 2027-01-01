@@ -1,0 +1,11 @@
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask  Colour ✔   Toppings ✔   Size   Submit
+
+  Which size?
+  ❯ 1. Small
+       Choose small
+    2. Large
+       Choose large
+    3. Type something else
+
+  ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel

@@ -177,6 +177,10 @@ final class FakeComputerClient: ComputerRequests, @unchecked Sendable {
         try await network.call(address, generation: generation, kind: .answer(id)) as! String
     }
 
+    func answerPending(id: String, options: [Int]) async throws -> String {
+        try await answerPending(id: id, option: 0)
+    }
+
     func events(since: UInt64, onOpen: (@Sendable () -> Void)?) -> AsyncThrowingStream<SSEParser.Output, Error> {
         network.openStream(address, onOpen: onOpen)
     }

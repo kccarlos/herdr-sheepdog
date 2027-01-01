@@ -229,3 +229,30 @@ func TestVoiceApprovalRail(t *testing.T) {
 		t.Fatalf("expected brain.rail_blocked with trigger=tap in %v", h.types())
 	}
 }
+
+// A question with several answers is listed apart, and no event offers its
+// options: an app that does not know it would send one option and be stuck.
+func TestTickQuestionIsListedApart(t *testing.T) {
+	h := newHarness(t, harnessOpts{})
+	screen := screenFixture(t, "claude-2.1.358-ask-toppings-ticked.screen.txt")
+	h.postJSON("/api/inject/blocked", map[string]any{"pane_id": "fake:1", "alias": "auth", "kind": "claude", "screen": screen}, nil)
+	var st StateResponse
+	h.getJSON("/api/state", &st)
+	if st.PendingAction != nil || len(st.Questions) != 0 || len(st.TickQuestions) != 1 {
+		t.Fatalf("state = %+v %+v %+v", st.PendingAction, st.Questions, st.TickQuestions)
+	}
+	q := st.TickQuestions[0]
+	if q.Button != "Next" || len(q.Options) != 3 || !q.Options[1].Ticked || q.Options[2].Ticked || q.Options[2].Label != "Olives" {
+		t.Errorf("question = %+v", q)
+	}
+	for _, ev := range h.log.Tail(0) {
+		if ev.Type == "pending.created" && !strings.Contains(string(ev.Payload), `"options":[]`) {
+			t.Errorf("pending.created = %s", ev.Payload)
+		}
+	}
+	for _, body := range []map[string]any{{"id": q.ID, "option": 1}, {"id": q.ID, "options": []int{4}}, {"id": q.ID}} {
+		if code, text := h.postJSON("/api/pending/answer", body, nil); code != http.StatusBadRequest {
+			t.Errorf("%v = %d %s", body, code, text)
+		}
+	}
+}

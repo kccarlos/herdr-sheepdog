@@ -397,7 +397,9 @@ a worker's gate (the rail); grows its window without bound
 Answering a worker's approval prompt *is* bypassing its gate.
 `send_keys` executes only when a user utterance in the current turn
 authorises that answer, the worker is at a prompt the daemon has
-recorded, and every key is from that prompt's option set. "A user
+recorded, and every key is from that prompt's option set (for a question
+that takes several answers, the digit of each option to be ticked; the
+daemon works out the keys from the screen, `internal/supervisor/ticks.go`). "A user
 utterance" means one the daemon itself recorded — the voice's input
 transcription, typed text, or a tap on the question — that arrived after
 the prompt appeared (when it was first seen, per pane) and within

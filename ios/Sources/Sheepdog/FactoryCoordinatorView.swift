@@ -112,7 +112,7 @@ struct FactoryAskCards: View {
     var body: some View {
         ForEach(asks, id: \.id) { ask in
             ApprovalCardView(card: .init(pending: ask, phase: computer.phase(ask.id)), idPrefix: "question.\(ask.id)") {
-                computer.answer(question: ask.id, option: $0)
+                computer.answer(question: ask.id, options: $0)
             }
         }
     }

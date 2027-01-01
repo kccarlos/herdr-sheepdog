@@ -158,9 +158,19 @@ public struct ApprovalFlow: Equatable, Sendable {
     /// when the tap must be ignored (a double tap, a settled question, an
     /// option it does not have).
     public mutating func tap(_ question: PendingAction, index: Int) -> PendingOption? {
-        guard phase(question.id).isOpen,
-              let option = question.options?.first(where: { $0.index == index })
-        else { return nil }
+        tap(question, options: [index])
+    }
+
+    /// The same with every option chosen: one, or any number when the
+    /// question takes several (`button`); the returned option then only names them.
+    public mutating func tap(_ question: PendingAction, options indexes: [Int]) -> PendingOption? {
+        let chosen = (question.options ?? []).filter { indexes.contains($0.index) }
+        guard phase(question.id).isOpen, var option = chosen.first, chosen.count == indexes.count else { return nil }
+        if question.button != nil {
+            option = PendingOption(index: 0, label: chosen.map(\.displayLabel).joined(separator: ", "))
+        } else if chosen.count > 1 {
+            return nil
+        }
         phases[question.id] = .sending(option)
         return option
     }

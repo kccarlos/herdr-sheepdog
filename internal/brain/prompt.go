@@ -281,9 +281,15 @@ func renderRoster(agents []AgentInfo, now time.Time) string {
 					if o.Meta {
 						opt += " (a free-text entry, not an answer: never offer it)"
 					}
+					if o.Ticked {
+						opt += " (ticked)"
+					}
 					opts = append(opts, opt)
 				}
 				fmt.Fprintf(&b, "; options: %s", strings.Join(opts, ", "))
+				if p.Several {
+					b.WriteString("; several may be chosen: the keys of one send_keys call are the whole answer, and the daemon then goes on to the next question. An option whose key you leave out ends unticked, also one that is ticked now: \"only\" or a plain list leaves the others out, \"as well\" keeps the ticked ones in")
+				}
 			}
 			if len(p.YesKeys) > 0 || len(p.NoKeys) > 0 {
 				fmt.Fprintf(&b, "; yes -> %v, no -> %v", p.YesKeys, p.NoKeys)

@@ -343,7 +343,7 @@ struct FactorySettingsView: View {
                 idPrefix: "setting.\(ask.id)",
                 coordinatorHint: hint
             ) {
-                answer(ask: ask, pending: pending, row: row, optionIndex: $0)
+                answer(ask: ask, pending: pending, row: row, options: $0)
             }
             .padding(.top, 8).background(Theme.accentSoft, in: .rect(cornerRadius: 10))
         } else if let fb = feedback[row.name] {
@@ -445,8 +445,8 @@ struct FactorySettingsView: View {
         }
     }
 
-    private func answer(ask: FactoryAsk, pending: PendingAction, row: FactorySettingRow, optionIndex: Int) {
-        guard let computer, let task = computer.answer(pending, option: optionIndex) else { return }
+    private func answer(ask: FactoryAsk, pending: PendingAction, row: FactorySettingRow, options: [Int]) {
+        guard let computer, let optionIndex = options.first, let task = computer.answer(pending, options: options) else { return }
         Task {
             await task.value
             let phase = computer.phase(pending.id)

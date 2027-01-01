@@ -385,15 +385,19 @@ public struct PendingOption: Codable, Equatable, Hashable, Sendable {
     /// The label without the recommendation marker (`title`, sent only
     /// with `recommended`).
     public var title: String?
+    /// Its box has a tick in the terminal (`ticked`, only with the
+    /// question's `button`).
+    public var isTicked: Bool
 
     enum CodingKeys: String, CodingKey {
         case index, label, keys, title
         case isDefault = "default"
         case detail = "description"
         case isRecommended = "recommended"
+        case isTicked = "ticked"
     }
 
-    public init(index: Int, label: String, keys: [String] = [], isDefault: Bool = false, detail: String? = nil, isRecommended: Bool = false, title: String? = nil) {
+    public init(index: Int, label: String, keys: [String] = [], isDefault: Bool = false, detail: String? = nil, isRecommended: Bool = false, title: String? = nil, isTicked: Bool = false) {
         self.index = index
         self.label = label
         self.keys = keys
@@ -401,6 +405,7 @@ public struct PendingOption: Codable, Equatable, Hashable, Sendable {
         self.detail = detail
         self.isRecommended = isRecommended
         self.title = title
+        self.isTicked = isTicked
     }
 
     public init(from decoder: Decoder) throws {
@@ -412,6 +417,7 @@ public struct PendingOption: Codable, Equatable, Hashable, Sendable {
         detail = try c.decodeIfPresent(String.self, forKey: .detail)
         isRecommended = try c.decodeIfPresent(Bool.self, forKey: .isRecommended) ?? false
         title = try c.decodeIfPresent(String.self, forKey: .title)
+        isTicked = try c.decodeIfPresent(Bool.self, forKey: .isTicked) ?? false
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -422,6 +428,7 @@ public struct PendingOption: Codable, Equatable, Hashable, Sendable {
         try c.encode(isDefault, forKey: .isDefault)
         try c.encodeIfPresent(detail, forKey: .detail)
         if isRecommended { try c.encode(true, forKey: .isRecommended) }
+        if isTicked { try c.encode(true, forKey: .isTicked) }
         try c.encodeIfPresent(title, forKey: .title)
     }
 
@@ -448,7 +455,12 @@ public struct PendingOption: Codable, Equatable, Hashable, Sendable {
     /// What VoiceOver reads on the button: "Approve: Yes, proceed", then
     /// ", recommended" and the description when the option has them.
     public var accessibilityLabel: String {
-        var text = "\(isNegative ? "Decline" : "Approve"): \(displayLabel)"
+        "\(isNegative ? "Decline" : "Approve"): \(tickAccessibilityLabel)"
+    }
+
+    /// The same on a row that is only ticked: nothing is approved yet.
+    public var tickAccessibilityLabel: String {
+        var text = displayLabel
         if isRecommended { text += ", recommended" }
         if let d = displayDetail { text += ". \(d)" }
         return text
@@ -487,9 +499,12 @@ public struct PendingAction: Codable, Equatable, Sendable {
     public var createdAt: Date?
     /// Set on a factory ask card (`fask-…`): its project, task and kind.
     public var factory: FactoryAskMeta?
+    /// Set on a question that takes several answers: the terminal's word for
+    /// going on ("Next", "Submit"). Its options are ticked, then sent together.
+    public var button: String?
 
     enum CodingKeys: String, CodingKey {
-        case id, kind, question, options, agent, summary, command, factory
+        case id, kind, question, options, agent, summary, command, factory, button
         case createdAt = "created_at"
         case paneID = "pane_id"
         case spokenSummary = "spoken_summary"
@@ -506,7 +521,8 @@ public struct PendingAction: Codable, Equatable, Sendable {
         summary: String? = nil,
         command: String? = nil,
         createdAt: Date? = nil,
-        factory: FactoryAskMeta? = nil
+        factory: FactoryAskMeta? = nil,
+        button: String? = nil
     ) {
         self.id = id
         self.paneID = paneID
@@ -519,6 +535,7 @@ public struct PendingAction: Codable, Equatable, Sendable {
         self.command = command
         self.createdAt = createdAt
         self.factory = factory
+        self.button = button
     }
 
     public init(from decoder: Decoder) throws {
@@ -535,6 +552,7 @@ public struct PendingAction: Codable, Equatable, Sendable {
         summary = try c.decodeIfPresent(String.self, forKey: .summary)
         createdAt = (try? c.decodeIfPresent(Date.self, forKey: .createdAt)) ?? nil
         command = try c.decodeIfPresent(String.self, forKey: .command)
+        button = try c.decodeIfPresent(String.self, forKey: .button)
     }
 
     /// A worker's approval prompt the user can answer by tap.
@@ -775,6 +793,10 @@ public struct DaemonState: Codable, Equatable, Sendable {
         case conversationStartedAt = "conversation_started_at"
     }
 
+    private enum TickKeys: String, CodingKey {
+        case tickQuestions = "tick_questions"
+    }
+
     public init(agents: [Agent], pendingAction: PendingAction? = nil, questions: [PendingAction]? = nil, voice: VoiceInfo, herdr: String? = nil, herdrBackend: String? = nil, herdrBackends: [String]? = nil, herdrBackendOverride: String? = nil, version: String? = nil, brain: BrainInfo? = nil, voiceProvider: String? = nil, voiceModel: String? = nil, conversationStartedAt: Date? = nil, update: UpdateInfo? = nil, attentionCounts: AttentionCounts? = nil, spaceMutes: [SpaceMute]? = nil, endedAgents: [EndedAgent]? = nil, factory: [FactoryProjectHead]? = nil) {
         self.endedAgents = endedAgents
         self.factory = factory
@@ -801,6 +823,12 @@ public struct DaemonState: Codable, Equatable, Sendable {
         agents = try c.decode([Agent].self, forKey: .agents)
         pendingAction = try c.decodeIfPresent(PendingAction.self, forKey: .pendingAction)
         questions = try c.decodeIfPresent([PendingAction].self, forKey: .questions)
+        // The daemon lists the questions that take several answers apart: an
+        // app that does not know them must not offer one choice.
+        let apart = try decoder.container(keyedBy: TickKeys.self)
+        if let ticks = try? apart.decodeIfPresent([PendingAction].self, forKey: .tickQuestions) {
+            questions = (questions ?? []) + ticks
+        }
         voice = try c.decode(VoiceInfo.self, forKey: .voice)
         herdr = try c.decodeIfPresent(String.self, forKey: .herdr)
         herdrBackend = try c.decodeIfPresent(String.self, forKey: .herdrBackend)

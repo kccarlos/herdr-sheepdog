@@ -11,6 +11,10 @@ export const GONE = 'That question was already answered or has gone.';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+/** /api/state with the questions that take several answers among the others. The
+ * daemon lists them apart: a page that does not know them must not show one choice. */
+export const withTicks = (app) => (app.tick_questions?.length ? { ...app, questions: [...(app.questions || []), ...app.tick_questions] } : app);
+
 const answerable = (q) => q && q.kind === 'answer_prompt' && Array.isArray(q.options) && q.options.length > 0;
 
 /** Open answerable questions from /api/state, oldest first. */
@@ -69,7 +73,7 @@ export function approvalDigitOption(cards, key, { inField, metaKey, ctrlKey, alt
   if (typeof key !== 'string' || key.length !== 1 || key < '1' || key > '9') return null;
   const idx = Number(key);
   const firstOpen = (cards || []).find((c) => c && c.phase === 'open');
-  if (!firstOpen || !firstOpen.pending || !Array.isArray(firstOpen.pending.options)) return null;
+  if (!firstOpen || !firstOpen.pending || !Array.isArray(firstOpen.pending.options) || firstOpen.pending.button) return null;
   const option = firstOpen.pending.options.find((o) => o.index === idx);
   return option ? { question: firstOpen.pending, option } : null;
 }
@@ -84,6 +88,23 @@ export function createApprovals({
   onChange = () => {},
 }) {
   let phases = {};
+  let ticks = {}; // what the user ticked here, by question; until then the screen's own
+
+  const ticksOf = (q) => ticks[q.id] || q.options.filter((o) => o.ticked).map((o) => o.index);
+
+  /** Ticks or unticks an option; nothing is sent before the button (chosen). */
+  function toggle(q, index) {
+    if (phaseOf(q.id).phase !== 'open' || busy()) return;
+    const now = ticksOf(q);
+    ticks = { ...ticks, [q.id]: now.includes(index) ? now.filter((i) => i !== index) : [...now, index].sort((a, b) => a - b) };
+    notify();
+  }
+
+  /** All ticked options as one answer; its index is the list. */
+  function chosen(q) {
+    const index = ticksOf(q);
+    return index.length ? { index, label: q.options.filter((o) => index.includes(o.index)).map(labelOf).join(', ') } : null;
+  }
 
   const notify = () => onChange();
   const phaseOf = (id) => phases[id] || { phase: 'open', error: null };
@@ -137,7 +158,7 @@ export function createApprovals({
     const lingering = Object.entries(phases)
       .filter(([id, p]) => !ids.has(id) && (p.phase === 'answered' || p.phase === 'gone' || p.phase === 'sending'))
       .map(([, p]) => p.pending);
-    return [...lingering, ...open].map((pending) => ({ pending, ...phaseOf(pending.id) }));
+    return [...lingering, ...open].map((pending) => ({ pending, ...(pending.button && { ticks: ticksOf(pending) }), ...phaseOf(pending.id) }));
   }
 
   /** A question that was on the screen and is not open any more: it stays a
@@ -148,6 +169,7 @@ export function createApprovals({
 
   function prune(app) {
     const ids = new Set(openQuestions(app).map((q) => q.id));
+    ticks = Object.fromEntries(Object.entries(ticks).filter(([id]) => ids.has(id) || phaseOf(id).phase === 'sending'));
     const t = now();
     const kept = Object.entries(phases).filter(([id, p]) => {
       if (p.phase === 'sending') return true;
@@ -159,7 +181,19 @@ export function createApprovals({
     notify();
   }
 
-  return { answer, cards, prune, settle, busy };
+  return { answer, toggle, chosen, cards, prune, settle, busy };
+}
+
+/** The options of a question that takes several answers, and the button that goes on. */
+export function ticksHTML({ pending: q, phase, ticks }, busy) {
+  const off = phase !== 'open' || busy;
+  const rows = q.options.map((o) => {
+    const on = ticks.includes(o.index);
+    const more = [o.recommended && 'Recommended', o.description].filter(Boolean).join('. ');
+    return `<button type="button" class="o approval-opt" role="checkbox" aria-checked="${on}" data-pending-id="${esc(q.id)}" data-tick="${Number(o.index)}"${off ? ' disabled' : ''}>`
+      + `<span class="box" aria-hidden="true">${on ? '✓' : ''}</span><span class="grow">${esc(labelOf(o))}${more ? `<small>${esc(more)}</small>` : ''}</span></button>`;
+  }).join('');
+  return rows + `<button type="button" class="o approval-opt rec" data-pending-id="${esc(q.id)}" data-go="1"${off || !ticks.length ? ' disabled' : ''}><span class="grow">${esc(q.button)}</span>${phase === 'sending' ? '<span class="sm">Sending</span>' : ''}</button>`;
 }
 
 /** Renders the stack of open / lingering question cards as escaped HTML. */
@@ -188,7 +222,7 @@ export function renderApprovalCardsHTML(cards, busy) {
       body += `<p class="muted small">${esc(card.message)}</p>`;
     } else {
       const enabled = card.phase === 'open' && !busy;
-      const buttons = (q.options || []).map((opt) => {
+      const buttons = q.button ? ticksHTML(card, busy) : (q.options || []).map((opt) => {
         const sending = card.phase === 'sending' && card.option && card.option.index === opt.index;
         const lbl = esc(labelOf(opt));
         const keyHint = isPrimary && opt.index >= 1 && opt.index <= 9 ? `<kbd aria-hidden="true">${opt.index}</kbd> ` : '';

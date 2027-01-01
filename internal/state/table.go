@@ -298,6 +298,9 @@ type PendingAction struct {
 	Unread bool `json:"unread,omitempty"`
 	// Options are the choices on screen for an answer_prompt action.
 	Options []Option `json:"options,omitempty"`
+	// Button is set on a question with several answers: the word on the screen
+	// that goes on ("Next", "Submit"), after the options' boxes (Option.Ticked).
+	Button string `json:"button,omitempty"`
 	// YesKeys / NoKeys are the keystrokes for a plain yes / no.
 	YesKeys  []string `json:"yes_keys,omitempty"`
 	NoKeys   []string `json:"no_keys,omitempty"`
@@ -345,6 +348,8 @@ type Option struct {
 	// marker, and the label without it (herdr.Option).
 	Recommended bool   `json:"recommended,omitempty"`
 	Title       string `json:"title,omitempty"`
+	// Ticked: its box has a tick on the screen (PendingAction.Button).
+	Ticked bool `json:"ticked,omitempty"`
 }
 
 // Note is one thing the user asked to be remembered (the orchestrator's note

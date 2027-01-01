@@ -8,7 +8,9 @@ import SwiftUI
 /// the agent's card on the Agents page (`embedded`).
 ///
 /// No option is filled: all look the same until one is tapped, so none
-/// reads as already chosen. The screen's first question (`primary`) has
+/// reads as already chosen. A question that takes several answers
+/// (`PendingAction.button`) has a box on each row and sends nothing before
+/// its button. The screen's first question (`primary`) has
 /// the amber border; the others a plain one.
 struct ApprovalCardView: View {
     let card: ApprovalFlow.Card
@@ -31,8 +33,12 @@ struct ApprovalCardView: View {
     var coordinatorHint: String?
     /// The computer the asking agent runs on; nil for the current one.
     var computer: String?
-    let answer: (Int) -> Void
+    /// The index of the option tapped, or of every option ticked.
+    let answer: ([Int]) -> Void
 
+    /// What the user ticked here, by question: the next question of a form can
+    /// take this card's place. Until then the terminal's own ticks show.
+    @State private var ticks: [String: Set<Int>] = [:]
     @State private var commandExpanded = false
     @State private var questionExpanded = false
     /// The question's height cut to `questionLines`, and in full: "More"
@@ -304,12 +310,46 @@ struct ApprovalCardView: View {
                     sending: sending?.index == option.index,
                     enabled: sending == nil,
                     identifier: "\(idPrefix).option.\(option.index)",
-                    factory: factory
+                    factory: factory,
+                    ticked: pending.button == nil ? nil : ticked.contains(option.index)
                 ) {
-                    answer(option.index)
+                    if pending.button == nil {
+                        answer([option.index])
+                    } else {
+                        ticks[pending.id] = ticked.symmetricDifference([option.index])
+                    }
                 }
             }
+            if let button = pending.button { goButton(button, sending: sending != nil) }
         }
+    }
+
+    private var ticked: Set<Int> {
+        ticks[pending.id] ?? Set((pending.options ?? []).filter(\.isTicked).map(\.index))
+    }
+
+    /// "Next" or "Submit", the terminal's word: sends every tick together.
+    private func goButton(_ title: String, sending: Bool) -> some View {
+        Button {
+            answer(ticked.sorted())
+        } label: {
+            HStack(spacing: 10) {
+                Text(title)
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(Theme.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                if sending { ProgressView().controlSize(.small).tint(Theme.ink) }
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+        }
+        .buttonStyle(OptionRowStyle(sending: sending, emphasized: true))
+        .opacity(sending || !ticked.isEmpty ? 1 : 0.5)
+        .disabled(sending || ticked.isEmpty)
+        .accessibilityHint(sending ? "Sending" : ticked.isEmpty ? "Tick at least one option first" : "Sends what you ticked")
+        .accessibilityIdentifier("\(idPrefix).go")
     }
 }
 
@@ -323,11 +363,17 @@ private struct OptionRow: View {
     let enabled: Bool
     let identifier: String
     let factory: FactoryAskCardPresentation?
+    /// Whether its box has a tick; nil on a question with one answer.
+    let ticked: Bool?
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
+                if let ticked {
+                    Image(systemName: ticked ? "checkmark.square.fill" : "square")
+                        .foregroundStyle(ticked ? Theme.blockedText : Theme.muted)
+                }
                 VStack(alignment: .leading, spacing: 3) {
                     title
                     if let detail = option.displayDetail {
@@ -349,7 +395,8 @@ private struct OptionRow: View {
         .buttonStyle(OptionRowStyle(sending: sending, emphasized: factory != nil && option.isRecommended))
         .opacity(enabled || sending ? 1 : 0.5)
         .disabled(!enabled)
-        .accessibilityLabel(factory?.optionAccessibilityLabel(option) ?? option.accessibilityLabel)
+        .accessibilityLabel(factory?.optionAccessibilityLabel(option) ?? (ticked == nil ? option.accessibilityLabel : option.tickAccessibilityLabel))
+        .accessibilityValue(ticked.map { $0 ? "Ticked" : "Not ticked" } ?? "")
         .accessibilityHint(sending ? "Sending" : "")
         .accessibilityIdentifier(identifier)
     }
@@ -376,7 +423,7 @@ private struct OptionRow: View {
     private var label: some View {
         Text(option.displayLabel)
             .font(.body.weight(.semibold))
-            .foregroundStyle(factory == nil && option.isNegative ? Theme.danger : Theme.ink)
+            .foregroundStyle(factory == nil && ticked == nil && option.isNegative ? Theme.danger : Theme.ink)
             .fixedSize(horizontal: false, vertical: true)
     }
 }
