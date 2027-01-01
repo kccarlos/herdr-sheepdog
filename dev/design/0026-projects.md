@@ -92,7 +92,7 @@ var ErrUnsure = errors.New("projects: the text may have been sent")
 func (e *Engine) Heads() []Head
 func (e *Engine) View(id string) (View, error)
 func (e *Engine) Create(ctx context.Context, dev string, in Create) (Head, error)
-func (e *Engine) Say(ctx context.Context, dev, id, text string) (Said, error)
+func (e *Engine) Say(ctx context.Context, dev, id string, w Words) (Said, error)
 func (e *Engine) Act(ctx context.Context, dev, id string, a Act) (View, error) // every other owner act
 func (e *Engine) Chat(ctx context.Context, id string, q workerlog.ChatQuery) (workerlog.ChatPage, error)
 func (e *Engine) Report(ctx context.Context, c Command) (Reply, error) // agents' command
@@ -101,7 +101,7 @@ func (e *Engine) RoleOf(pane string) (Tag, bool)    // for /api/state and quiet 
 func (e *Engine) Run(ctx context.Context)           // the loop: a poke, or every 5 s
 ```
 
-`Act` is `{Verb, Target, Text string; N int; On bool}`; the routes of section 5 fill it. Errors for a person are `*factory.Refusal` with `Code`, `Why` and `Fix`.
+`Words` is `{Text, Heard string}`. `Heard` is what speech recognition heard when the owner spoke and the orchestrator wrote `Text`; it is empty for typed words. `Create` has the same `Heard`, and neither route of section 5 accepts it from a client. `Act` is `{Verb, Target, Text string; N int; On bool}`; the routes of section 5 fill it. Errors for a person are `*factory.Refusal` with `Code`, `Why` and `Fix`.
 
 ## 4. The record
 
@@ -113,7 +113,7 @@ func (e *Engine) Run(ctx context.Context)           // the loop: a poke, or ever
   "goal": "Move the garden site to the new theme and check every page.",
   "created": "2027-01-02T09:00:00Z", "archived": false,
   "hold": "", "hold_since": null, "at_once": 3,
-  "words": [{"n": 1, "at": "2027-01-02T09:00:00Z", "text": "Move the garden site …"}],
+  "words": [{"n": 1, "at": "2027-01-02T09:00:00Z", "text": "Move the garden site …", "heard": ""}],
   "state_note": {"at": "2027-01-02T10:05:00Z", "text": "Theme is in. Three pages left."},
   "runs": [
     {"id": "l1", "role": "lead", "kind": "claude", "model": "", "effort": "", "key": "p3k9.l1.h7w2m4qk9x3c",
@@ -412,7 +412,7 @@ A turn that began with a wake has no more rights than another: `start` has the s
 - **The lead is working:** `Host.Hold` keeps it as the lead's held message, which the app and web page already show, change and take back. Reports stay in the queue: the owner's message goes first and alone.
 - **The lead waits at a question:** refused with `lead_asks`; the page shows the question.
 
-A slash command goes alone, without items. Words typed in the terminal or said to the voice reach the lead as today; they are not in `words` and lift no hold.
+A slash command goes alone, without items. Words typed in the terminal reach the lead as today; they are not in `words` and lift no hold. Words said to the voice go through `say` (section 7.7).
 
 Answering a decision is `say` with the text `About "Keep the blog?": Keep`.
 
@@ -442,6 +442,42 @@ Answering a decision is `say` with the text `About "Keep the blog?": Keep`.
 | a hold by quota or an unsure message | push once |
 
 `push.KindProject = "project"` has the lead's pane id in the payload, so an old app opens the lead. New clients read `project` beside it. `RoleOf` tells the supervisor which finishes are quiet. Questions are never quiet.
+
+### 7.7 The voice
+
+The voice and the orchestrator stay one agent for the whole computer. They are the front desk; the lead is in charge of one project.
+
+| Who | Does | Does not |
+|---|---|---|
+| Voice | hears, speaks, chooses the moment | decide or act |
+| Orchestrator | finds out which project is meant, answers from the record, passes words on, answers permission questions on the user's own words | plan, split work, direct threads, judge results |
+| Lead | plans, starts threads, answers them, checks, tells the user what matters | speak by itself, approve |
+| Thread | one piece of work | talk to the user, except by its permission question |
+
+The orchestrator is not the lead: its turns are short, it has no files, and each costs API money. The lead works on the user's own subscription.
+
+**One row for a project.** The roster has "the Garden site project" (`project:p3k9`) in place of its lead and threads, as a factory has one row today (`rosterInfo`). Its task text is made by code: goal, `line`, state note, the open decision, and each open thread with its step, within 300 characters. A thread or lead has its own row only while it waits at a permission question. Names of projects and open threads go into the speech vocabulary with the agents' names.
+
+| The user says | What happens |
+|---|---|
+| "How is the garden site going?" | the orchestrator answers from the row, or reads the record with `read_screen`. The lead is not woken |
+| "Tell it the old site stays up" | `prompt` to the project: `Engine.Say` with the orchestrator's complete sentence and the words heard. Kept in `words`, lifts a hold, goes first, as on the page |
+| "Why did it choose that theme?" | the record first; otherwise it goes to the lead like other words, and the answer is announced when the lead's turn ends |
+| "Keep the blog" | `send_keys` on the project, by the rule for a factory's question (`spokenAskLocked`): the newest words, said by live voice, and only one question they can mean. Other words go through `say` |
+| "Yes, let it push" | as today: the permission question, on the user's own recorded words |
+| "Tell the link thread to skip the archive" | goes to the lead, which has the whole plan. There is one boss per thread |
+| "Make a project of this: …" | `prompt` with `new_agent_dir` and the new parameter `as_project`; `Engine.Create` with the words heard. The orchestrator says back the folder and the goal in one sentence. It starts one only when the user asks for it |
+| "Stop the garden site" | `interrupt` on the project is **Stop all**; the answer names what did not stop |
+
+`close` on a project is refused: archiving is a tap. `Continue` by voice is any instruction to the project, except after **Stop all**, where the user has to say that it should go on.
+
+**What the lead gets** from spoken words: the sentence, then `(heard: "…")`, then `(Said aloud. Begin your answer with one or two sentences that can be listened to.)`. The announcement is made from that beginning. Recognition makes mistakes, so the lead sees both forms and asks when they differ in meaning.
+
+**What is spoken** is the table of 7.6 and nothing more: a permission question, a decision, "3 threads returned" with the state note, the answer to what the user said, a hold. Ten finished threads are one announcement. A "tell me when it is done" (`promise`) on a project is kept when no thread is open and the lead rests. The same thing is never both spoken and pushed when today's rules would do only one.
+
+**While the page is open** the project is the subject of "it", like an agent whose page is open.
+
+No new tool and no new model call: one optional parameter, and fewer announcements than the same agents cause without a project.
 
 ## 8. Who may do what
 
@@ -712,6 +748,9 @@ Each guards one thing that would hurt. They use fakes of `Host`; no herdr, no mo
 | chat over two leads: older pages in order, none lost or twice | a hole in the conversation |
 | a thread's finish is quiet, its question is not (supervisor) | a missed permission question |
 | rows and chat merged by time, equal in Swift and JavaScript from one fixture | two different conversations |
+| spoken words reach the lead with the words heard, lift a hold and stand in `words`; `read_screen` on a project wakes nobody | a project that forgets what was said |
+| a spoken answer to a decision: old words, typed words, two open questions are refused | an answer the user did not give |
+| a project is one row; a thread with a permission question is a second one and its finish is silent | a voice that talks about every thread |
 | UI: make a project in the demo, answer a decision, Stop all | the page as a whole |
 
 ### 13.2 Packages
@@ -726,9 +765,10 @@ Each package owns its files; another one that needs a change there asks its owne
 | **W3** | HTTP and command | `internal/web/projects.go`, its lines in `server.go`, `api.go`, `attention.go` (the agent's tag); `cmd/sheepdog/project.go`; `internal/app/wire.go` | W0; wiring after W1 and W2 |
 | **W4** | iPhone and iPad | `SheepdogKit/Projects.swift`, `ProjectRows.swift`, `DemoProjects.swift`; `Sheepdog/ProjectView.swift`, `ProjectThreadSheet.swift`, `ProjectNotesView.swift`, `NewProjectSheet.swift`; its places in `FlockView`, `IPadRootView`, `NavigationModel`, `AgentScreenView`, `PushNotifications`, `DemoDaemon` | W0 |
 | **W5** | Web page | `web/projects/` (`index.html`, `app.js`, `view.js`, `rows.js`, `style.css`), `web/embed.go`, in `web/voice/app.js` a link and `#agent=<pane>`. Uses `chat.js`, `approvals.js`, `held.js` and `pairing.js` from `web/voice` as they are | W0 |
+| **W7** | Voice (7.7) | `internal/supervisor/brainprojects.go`, its places in `brainfactory.go`, `internal/brain/tools.go` (`as_project`), `prompts/svp/RULES.md`, the vocabulary | W0; after W2 |
 | **W6** | Together | `docs/projects.md`, `docs/privacy.md`, `changes/projects.md`, glossary, `architecture.md`, `app-architecture.md`, `dev/README.md`; the trial below | all |
 
-Order: **W0**, then **W1 to W5 side by side**, then the wiring in W3, then **W6**. W4 and W5 work from the fixtures until then. W2 touches the code that types into terminals and gets its own review. `docscheck` wants a new package in `architecture.md`, so W0 adds that one line. The feature is listed only once `Deps.Projects` is wired, so parts can be merged before the whole works.
+Order: **W0**, then **W1 to W5 side by side**, then the wiring in W3, then **W7** and **W6**. W4 and W5 work from the fixtures until then. W2 touches the code that types into terminals and gets its own review. `docscheck` wants a new package in `architecture.md`, so W0 adds that one line. The feature is listed only once `Deps.Projects` is wired, so parts can be merged before the whole works.
 
 The owner asked for all three steps. They are one contract here, and the merges keep this order of use: (1) page, lead, `say`; (2) `start`, reports, wakes, Stop all; (3) notes, decisions, fresh lead.
 
@@ -744,7 +784,8 @@ The owner asked for all three steps. They are one contract here, and the merges 
 | 4 | **The allow rule**: whether `--allowedTools` beside a user's own settings only adds | W2 tries it. If not, the first command asks once and the owner may choose "don't ask again" |
 | 5 | **The numbers**: 12 threads a day, 6 wakes an hour, 30 without the owner, 10 % quota, 8 on the computer | Start with them. They are constants in `types.go` |
 | 6 | **Session id after `/clear`**, and whether a reopened session keeps its id in both programs | W2 checks with Claude Code. A wrong guess only sends the handover text once too often |
+| 7 | **The voice bench costs API money**, so W7 is checked with tests that use no model | The owner tries it by voice once; the prompt change stays small |
 
 ## 15. Left out
 
-Schedules, heartbeat, going on by itself after a quota stop or restart, roles and teams, talk between threads, dependencies between threads, a project over several folders or computers, an existing session made into a lead, other programs than Claude Code and Codex, notes shared between projects, notes found by a model, a library of files, fetching links to check them, removing worktrees and branches, deleting a project, owner acts in the shell, project tools for the voice, and the inbox socket. Each can be added without changing the record or the routes above.
+Schedules, heartbeat, going on by itself after a quota stop or restart, roles and teams, talk between threads, dependencies between threads, a project over several folders or computers, an existing session made into a lead, other programs than Claude Code and Codex, notes shared between projects, notes found by a model, a library of files, fetching links to check them, removing worktrees and branches, deleting a project, owner acts in the shell, new tools for the voice, and the inbox socket. Each can be added without changing the record or the routes above.
