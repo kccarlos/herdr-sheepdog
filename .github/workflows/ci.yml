@@ -173,7 +173,7 @@ jobs:
           go-version-file: go.mod
           cache: true
       - if: needs.changes.outputs.code == 'true'
-        uses: golangci/golangci-lint-action@v9
+        uses: golangci/golangci-lint-action@v10
         with:
           version: v2.13
       # Runs when the lint step failed too, so one run reports both.
