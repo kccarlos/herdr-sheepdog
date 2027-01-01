@@ -5,11 +5,32 @@ import Observation
 @MainActor
 @Observable
 public final class PromptDraft {
-    public var text = ""
+    public var text = "" {
+        didSet { if text != oldValue { changed?(false) } }
+    }
     /// Written on the lines of its changes.
     public let comments = DiffComments()
+    /// `AgentDrafts` writes the words down; true: at once.
+    @ObservationIgnored var changed: ((_ now: Bool) -> Void)?
+    @ObservationIgnored private var onTheWay: [String] = []
 
     public init() {}
+
+    /// What the file may keep: never words that are on their way.
+    var kept: String { onTheWay.contains(text.trimmed) ? "" : text }
+
+    /// `words` are being sent. Until `finished`, they stay in the field and out of the file: if the
+    /// app ends meanwhile, a message that arrived does not come back.
+    public func sending(_ words: String) {
+        onTheWay.append(words.trimmed)
+        changed?(true)
+    }
+
+    public func finished(_ words: String, arrived: Bool) {
+        if let index = onTheWay.firstIndex(of: words.trimmed) { onTheWay.remove(at: index) }
+        if arrived { clear(sent: words) }
+        changed?(true)
+    }
 
     /// `words` reached the agent: the field is empty again, unless it holds other words by now.
     public func clear(sent words: String) {
@@ -50,32 +71,191 @@ public final class OwnWordsDrafts {
     public init() {}
 }
 
-/// The unsent words of each agent's window, kept while the app runs: closing the window, or showing
-/// another agent in it, keeps them. Every window on an agent shares one draft. Only in memory:
-/// the words can be private.
+/// The unsent words of each agent's window, the comments on its diff, and New agent's first prompt.
+/// Every window on an agent shares one draft. With a file, they outlive the app. The words can be
+/// private: the file has complete protection (no one can read it while the device is locked), is
+/// left out of backups, and an entry goes when it is sent or emptied, when its computer is
+/// unpaired, and 14 days after its last change.
 @MainActor
 public final class AgentDrafts {
+    static let maxAge: TimeInterval = 14 * 24 * 60 * 60
+
     private struct Place: Hashable {
         let computer: String
+        /// Empty for New agent's first prompt.
         let paneID: String
     }
 
-    private var drafts: [Place: (firstSeen: Date?, draft: PromptDraft)] = [:]
+    private struct Entry: Codable {
+        var computer: String
+        var paneID: String
+        var firstSeen: Date?
+        var text: String
+        var comments: [DiffComment]
+        var general: String
+        var changed: Date
 
-    public init() {}
+        var isEmpty: Bool { text.trimmed.isEmpty && comments.isEmpty && general.trimmed.isEmpty }
+    }
+
+    private var drafts: [Place: (firstSeen: Date?, draft: PromptDraft)] = [:]
+    /// What the file holds, or is about to.
+    private var entries: [Place: Entry] = [:]
+    private let file: URL?
+    private let now: () -> Date
+    /// The file was read, or there is none. Before that, nothing is written over it.
+    private var loaded = false
+    private var unwritten = false
+    private var forgotten: Set<String> = []
+    private var pending: Task<Void, Never>?
+
+    /// Application Support/drafts.json.
+    public static var standardFile: URL? {
+        let folder = try? FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+        return folder?.appendingPathComponent("drafts.json")
+    }
+
+    /// Without a file, the drafts last as long as this object.
+    public init(file: URL? = nil, now: @escaping () -> Date = Date.init) {
+        self.file = file
+        self.now = now
+        load()
+    }
 
     /// The agent's draft, on the computer with this daemon id. Pane ids are used again: a later agent
     /// in the pane (`Agent.firstSeen`) starts with an empty one, and the earlier agent's is forgotten.
     public func draft(computer: String, agent: Agent) -> PromptDraft {
-        let place = Place(computer: computer, paneID: agent.paneID)
-        if let kept = drafts[place], kept.firstSeen == agent.firstSeen { return kept.draft }
-        let draft = PromptDraft()
-        drafts[place] = (firstSeen: agent.firstSeen, draft: draft)
-        return draft
+        draft(at: Place(computer: computer, paneID: agent.paneID), firstSeen: agent.firstSeen)
+    }
+
+    /// New agent's first prompt for this computer.
+    public func newAgent(computer: String) -> PromptDraft {
+        draft(at: Place(computer: computer, paneID: ""), firstSeen: nil)
     }
 
     /// The computer was removed from the app.
     public func forget(computer: String) {
+        load()
+        forgotten.insert(computer)
         drafts = drafts.filter { $0.key.computer != computer }
+        entries = entries.filter { $0.key.computer != computer }
+        unwritten = true
+        write()
+    }
+
+    /// Writes what is not written yet, now: the app goes to the background.
+    public func flush() {
+        load()
+        if unwritten { write() }
+    }
+
+    private func draft(at place: Place, firstSeen: Date?) -> PromptDraft {
+        load()
+        if let kept = drafts[place], kept.firstSeen == firstSeen { return kept.draft }
+        // A list that does not know the agent yet has no `firstSeen`: it takes nothing away.
+        if let firstSeen, let entry = entries[place], entry.firstSeen != firstSeen {
+            entries[place] = nil
+            unwritten = true
+            write()
+        }
+        let draft = PromptDraft()
+        drafts[place] = (firstSeen: firstSeen, draft: draft)
+        restore(draft, at: place, firstSeen: firstSeen)
+        draft.changed = { [weak self, weak draft] now in
+            if let draft { self?.note(draft, at: place, now: now) }
+        }
+        draft.comments.changed = { [weak draft] now in draft?.changed?(now) }
+        return draft
+    }
+
+    private func restore(_ draft: PromptDraft, at place: Place, firstSeen: Date?) {
+        guard let entry = entries[place], entry.firstSeen == firstSeen else { return }
+        draft.comments.restore(entry.comments, general: entry.general)
+        draft.text = entry.text
+    }
+
+    private func note(_ draft: PromptDraft, at place: Place, now writeNow: Bool) {
+        // A reply can come for an agent that has left the pane.
+        guard let live = drafts[place], live.draft === draft else { return }
+        let comments = draft.comments.kept
+        let entry = Entry(computer: place.computer, paneID: place.paneID, firstSeen: live.firstSeen,
+                          text: draft.kept, comments: comments.list, general: comments.general, changed: now())
+        if entry.isEmpty {
+            // Nothing of this agent's to delete: a draft without `firstSeen` leaves the entry be.
+            guard let old = entries[place], old.firstSeen == live.firstSeen else { return }
+            entries[place] = nil
+            unwritten = true
+            write()
+            return
+        }
+        if let old = entries[place], old.firstSeen == entry.firstSeen, old.text == entry.text,
+           old.comments == entry.comments, old.general == entry.general {
+            if writeNow, unwritten { write() }
+            return
+        }
+        entries[place] = entry
+        unwritten = true
+        if writeNow {
+            write()
+        } else {
+            pending?.cancel()
+            pending = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(1))
+                if !Task.isCancelled { self?.write() }
+            }
+        }
+    }
+
+    /// A file that cannot be read may only be locked: it is tried again later and not written over.
+    /// A damaged one is read as empty.
+    private func load() {
+        guard !loaded, let file else { return }
+        var data = Data()
+        do {
+            data = try Data(contentsOf: file)
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
+        } catch {
+            return
+        }
+        loaded = true
+        for entry in (try? JSONDecoder().decode([Entry].self, from: data)) ?? [] {
+            let place = Place(computer: entry.computer, paneID: entry.paneID)
+            if forgotten.contains(entry.computer) || expired(entry) {
+                unwritten = true
+            } else if entries[place] == nil {
+                entries[place] = entry
+            }
+        }
+        // Opened while the file was locked.
+        for (place, live) in drafts where live.draft.text.isEmpty && live.draft.comments.list.isEmpty {
+            restore(live.draft, at: place, firstSeen: live.firstSeen)
+        }
+        if unwritten { write() }
+    }
+
+    private func expired(_ entry: Entry) -> Bool {
+        now().timeIntervalSince(entry.changed) >= Self.maxAge
+    }
+
+    private func write() {
+        pending?.cancel()
+        pending = nil
+        guard loaded, var url = file else { return }
+        entries = entries.filter { !expired($0.value) }
+        do {
+            if entries.isEmpty {
+                if FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) }
+            } else {
+                try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try JSONEncoder().encode(Array(entries.values)).write(to: url, options: [.atomic, .completeFileProtection])
+                // An atomic write makes a new file: say it again each time.
+                var values = URLResourceValues()
+                values.isExcludedFromBackup = true
+                try? url.setResourceValues(values)
+            }
+            unwritten = false
+        } catch {
+            // Tried again at the next change, and when the app goes to the background.
+        }
     }
 }

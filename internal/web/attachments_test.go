@@ -23,7 +23,11 @@ func upload(t *testing.T, h *harness, pane, name string, data []byte) (int, Atta
 	}
 	_, _ = fw.Write(data)
 	_ = mw.Close()
-	req, _ := http.NewRequest(http.MethodPost, h.http.URL+windowPath(pane, "attachments"), &body)
+	path := "/api/attachments"
+	if pane != "" {
+		path = windowPath(pane, "attachments")
+	}
+	req, _ := http.NewRequest(http.MethodPost, h.http.URL+path, &body)
 	req.Header.Set("Content-Type", mw.FormDataContentType())
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
@@ -71,6 +75,17 @@ func TestAttachmentStored(t *testing.T) {
 		}
 	}
 	t.Fatal("no web.attachment event")
+}
+
+// New agent's first prompt has no agent yet: the route without a pane takes
+// the file. Catches the handler asking the store for a pane there.
+func TestAttachmentBeforeTheAgent(t *testing.T) {
+	data := t.TempDir()
+	h := newHarness(t, harnessOpts{dataDir: data})
+	code, got, raw := upload(t, h, "", "a.png", pngHeader)
+	if code != http.StatusCreated || filepath.Dir(got.Path) != filepath.Join(data, "attachments", "new") {
+		t.Fatalf("upload = %d %s", code, raw)
+	}
 }
 
 // Text keeps its own extension; a name with nothing usable becomes file.txt.

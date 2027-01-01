@@ -26,7 +26,8 @@ import (
 // photo or a file for a tracked agent, the daemon keeps it under
 // <data_dir>/attachments/<pane>/ and answers its path on the computer, and
 // the app puts that path into the prompt. Claude Code and Codex read image
-// and file paths given in a prompt.
+// and file paths given in a prompt. New agent's first prompt has no agent
+// yet: its uploads go to <data_dir>/attachments/new/.
 
 const (
 	// MaxAttachmentBytes is the largest file the daemon accepts.
@@ -73,7 +74,7 @@ func (s *Server) attachmentsRoot() string {
 }
 
 // handleAttachment stores one uploaded file (multipart field "file") for a
-// tracked agent. It logs the size and type, never the file's name.
+// tracked agent, or, on the route without a pane, for a new one. It logs the size and type, never the file's name.
 func (s *Server) handleAttachment(w http.ResponseWriter, r *http.Request) {
 	if !s.shellOn.Load() {
 		// Attachments write files on the computer: the shell switch
@@ -86,8 +87,8 @@ func (s *Server) handleAttachment(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, "attachments need a data directory")
 		return
 	}
-	pane := r.PathValue("pane_id")
-	if _, ok := s.deps.Store.Get(pane); !ok {
+	pane := r.PathValue("pane_id") // "" for an agent that is not started yet
+	if _, ok := s.deps.Store.Get(pane); !ok && pane != "" {
 		writeError(w, http.StatusNotFound, "not a tracked agent")
 		return
 	}
@@ -103,7 +104,11 @@ func (s *Server) handleAttachment(w http.ResponseWriter, r *http.Request) {
 	defer s.attachmentMu.Unlock()
 	// Prune first: it removes empty pane folders, this one included.
 	s.pruneAttachments()
-	dir := filepath.Join(root, paneDirName(pane))
+	folder := "new"
+	if pane != "" {
+		folder = paneDirName(pane)
+	}
+	dir := filepath.Join(root, folder)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		writeError(w, http.StatusInternalServerError, "cannot create the attachments folder")
 		return

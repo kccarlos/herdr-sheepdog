@@ -52,7 +52,7 @@ func (s *Server) features() []string {
 	if s.deps.Supervisor != nil {
 		f = append(f, wsproto.FeatureScreen, wsproto.FeatureScreenANSI, wsproto.FeatureChat, wsproto.FeatureSearch, wsproto.FeatureSlashCommands)
 		if _, ok := s.deps.Supervisor.(AgentActions); ok {
-			f = append(f, wsproto.FeatureAgentActions, wsproto.FeatureAgentModel, wsproto.FeatureAgentReopen)
+			f = append(f, wsproto.FeatureAgentActions, wsproto.FeatureAgentModel, wsproto.FeatureAgentReopen, wsproto.FeatureNewAgentAttachments)
 			if s.deps.HerdrMode != "mock" { // a demo shows nothing of the person's own
 				f = append(f, wsproto.FeatureAgentEarlier)
 			}

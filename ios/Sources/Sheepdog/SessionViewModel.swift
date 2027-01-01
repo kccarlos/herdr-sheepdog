@@ -79,8 +79,8 @@ final class SessionViewModel: ObservableObject {
     @Published var screenSharingSeen = 0
     /// The Mac passwords behind Face ID; removing a computer deletes its own.
     var screenCredentials: ScreenCredentialStore = ScreenEntryShared.store
-    /// What was typed in the agents' windows and not sent.
-    let agentDrafts = AgentDrafts()
+    /// What was typed in the agents' windows and New agent, and not sent.
+    let agentDrafts: AgentDrafts
     /// What is written on question cards and not sent.
     let ownWords = OwnWordsDrafts()
     /// The agents as the screen groups them: running (blocked, working,
@@ -474,10 +474,13 @@ final class SessionViewModel: ObservableObject {
         return false
     }
 
-    init(settings: SettingsStore = SettingsStore(), cache: ConversationCache = .standard(), demo: DemoDaemon? = nil) {
+    /// Without `draftsFile`, unsent words last as long as this model: only the app's own has a file.
+    init(settings: SettingsStore = SettingsStore(), cache: ConversationCache = .standard(), demo: DemoDaemon? = nil,
+         draftsFile: URL? = nil) {
         self.settings = settings
         self.cache = cache
         self.demo = demo
+        agentDrafts = AgentDrafts(file: draftsFile)
         consent = AIConsentModel(store: AIConsent(defaults: settings.defaults), bypass: Self.skipsConsent(demo: demo != nil))
         let pathSource = Self.makePathSource(demo: demo != nil)
         self.pathSource = pathSource
@@ -640,6 +643,7 @@ final class SessionViewModel: ObservableObject {
 
     /// The app is going to the background: write the cache now, not later.
     func willResignActive() {
+        agentDrafts.flush()
         saveCache(now: true)
     }
 
@@ -1735,10 +1739,10 @@ final class SessionViewModel: ObservableObject {
         )
     }
 
-    /// `POST /api/agents/{pane}/attachments`.
-    func uploadAttachment(paneID: String, data: Data, fileName: String, mimeType: String) async throws -> AttachmentReply {
+    /// A photo or a file for an agent of the computer with this id; no pane for New agent's.
+    func uploadAttachment(computer: String, paneID: String?, data: Data, fileName: String, mimeType: String) async throws -> AttachmentReply {
         guard settings.endpoint != nil else { throw DaemonError.malformed("no daemon address set") }
-        return try await current { try await $0.uploadAttachment(paneID: paneID, data: data, fileName: fileName, mimeType: mimeType) }
+        return try await fleet.uploadAttachment(computer: computer, paneID: paneID, data: data, fileName: fileName, mimeType: mimeType)
     }
 
     // MARK: - Live agent window (/term)
@@ -1791,6 +1795,14 @@ final class SessionViewModel: ObservableObject {
     var agentActionsAvailable: Bool {
         if demo != nil { return true }
         return DaemonFeatureSupport.has(AgentAction.feature, handshake: linkModel.handshake,
+                                        helloFeatures: linkModel.hello?.features,
+                                        remembered: fleet.current?.features)
+    }
+
+    /// Whether the daemon takes a file for an agent not started yet. The demo does not.
+    var newAgentAttachAvailable: Bool {
+        if demo != nil { return false }
+        return DaemonFeatureSupport.has(AgentAction.attachFeature, handshake: linkModel.handshake,
                                         helloFeatures: linkModel.hello?.features,
                                         remembered: fleet.current?.features)
     }

@@ -5,20 +5,28 @@ import UIKit
 import UniformTypeIdentifiers
 
 /// The composer's 📎 (dev/design/0006-phone-terminal.md §5 "Attachments"):
-/// one menu with Photo, Camera, File and Paste image. The file uploads to
+/// one menu with Photo, Camera, File and Paste image. Each file uploads to
 /// the daemon, which keeps it on the computer, and `onAttached` gets its
-/// path there for the prompt.
+/// path there for the prompt. Up to 10 photos go one after another, in the
+/// order they were picked; one that fails leaves the others alone.
 struct AttachButton: View {
     let upload: (Data, String, String) async throws -> AttachmentReply
     let onAttached: (AttachmentReply) -> Void
+    var onBusy: (Bool) -> Void = { _ in }
+    var identifier = "agentScreen.attach"
+
+    static let maxPhotos = 10
 
     @State private var showPhotos = false
-    @State private var photoItem: PhotosPickerItem?
+    @State private var photoItems: [PhotosPickerItem] = []
     @State private var showFiles = false
     @State private var showCamera = false
     @State private var uploading = false
+    /// "2 of 5", when more than one is on its way.
+    @State private var progress: String?
     @State private var failure: String?
-    @State private var retry: (Data, String, String)?
+    @State private var details: String?
+    @State private var retry: [Outgoing] = []
 
     /// What the menu offers besides Photo and File.
     private struct Sources: Equatable {
@@ -26,12 +34,28 @@ struct AttachButton: View {
         var pasteImage: Bool
     }
 
+    /// One file to send, read only when its turn comes.
+    private struct Outgoing {
+        var label = "File"
+        let load: @MainActor () async throws -> Attachments.LoadedFile
+    }
+
+    private struct Unreadable: Error {
+        let message: String
+    }
+
     var body: some View {
         Group {
             if uploading {
-                ProgressView()
-                    .frame(width: 32, height: 32)
-                    .accessibilityLabel("Uploading")
+                HStack(spacing: 4) {
+                    ProgressView()
+                    if let progress {
+                        Text(progress).font(.caption).foregroundStyle(.secondary).fixedSize()
+                    }
+                }
+                .frame(minWidth: 32, minHeight: 32)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(progress.map { "Uploading \($0)" } ?? "Uploading")
             } else {
                 // From values only (`StableMenu`): an open menu stays still
                 // while the window re-renders.
@@ -55,90 +79,108 @@ struct AttachButton: View {
                         .contentShape(Rectangle())
                 }
                 .accessibilityLabel("Attach")
-                .accessibilityHint("Attach a photo or a file. It stays on your computer and its path goes into the prompt.")
+                .accessibilityHint("Attach photos or a file. They stay on your computer and their paths go into the prompt.")
             }
         }
-        .accessibilityIdentifier("agentScreen.attach")
-        .photosPicker(isPresented: $showPhotos, selection: $photoItem, matching: .images)
-        .onChange(of: photoItem) { _, item in
-            guard let item else { return }
-            photoItem = nil
-            Task { await sendPhoto(item) }
+        .accessibilityIdentifier(identifier)
+        .photosPicker(isPresented: $showPhotos, selection: $photoItems, maxSelectionCount: Self.maxPhotos,
+                      selectionBehavior: .ordered, matching: .images)
+        .onChange(of: photoItems) { _, items in
+            guard !items.isEmpty else { return }
+            photoItems = []
+            send(items.enumerated().map { index, item in
+                Outgoing(label: "Photo \(index + 1)") { try await Self.photo(item) }
+            })
         }
         .fileImporter(isPresented: $showFiles, allowedContentTypes: [.image, .pdf, .text, .sourceCode, .json, .data]) { result in
-            if case let .success(url) = result { sendFile(url) }
+            if case let .success(url) = result {
+                send([Outgoing { try await Attachments.loadFile(at: url).get() }])
+            }
         }
         .fullScreenCover(isPresented: $showCamera) {
             CameraPicker { image in
                 showCamera = false
                 if let image, let data = image.jpegData(compressionQuality: 0.85) {
-                    start(data, "photo.jpg", "image/jpeg")
+                    send(data, "photo.jpg", "image/jpeg")
                 }
             }
             .ignoresSafeArea()
         }
         .alert(failure ?? "", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
-            if let retry, failure != Attachments.tooBigMessage {
-                Button("Retry") { start(retry.0, retry.1, retry.2) }
+            if !retry.isEmpty {
+                Button("Retry") { send(retry) }
             }
             Button("OK", role: .cancel) {}
+        } message: {
+            if let details { Text(details) }
         }
     }
 
-    private func sendPhoto(_ item: PhotosPickerItem) async {
-        guard let data = try? await item.loadTransferable(type: Data.self) else {
-            failure = "Could not read that photo."
-            return
-        }
+    private static func photo(_ item: PhotosPickerItem) async throws -> Attachments.LoadedFile {
         // HEIC and other formats go as JPEG, which every agent reads.
-        if let image = UIImage(data: data), let jpeg = image.jpegData(compressionQuality: 0.85) {
-            start(jpeg, "photo.jpg", "image/jpeg")
-        } else {
-            failure = "Could not read that photo."
+        guard let data = try? await item.loadTransferable(type: Data.self),
+              let jpeg = UIImage(data: data)?.jpegData(compressionQuality: 0.85) else {
+            throw Unreadable(message: "Could not read that photo.")
         }
-    }
-
-    private func sendFile(_ url: URL) {
-        uploading = true
-        Task {
-            let loaded = await Attachments.loadFile(at: url)
-            uploading = false
-            switch loaded {
-            case let .success(file):
-                start(file.data, file.name, file.mimeType)
-            case let .failure(problem):
-                failure = problem.message
-            }
-        }
+        return Attachments.LoadedFile(data: jpeg, name: "photo.jpg", mimeType: "image/jpeg")
     }
 
     private func pasteImage() {
         guard let image = UIPasteboard.general.image, let data = image.pngData() else {
             failure = "There is no image to paste."
+            details = nil
+            retry = []
             return
         }
-        start(data, "pasted.png", "image/png")
+        send(data, "pasted.png", "image/png")
     }
 
-    private func start(_ data: Data, _ name: String, _ type: String) {
-        guard data.count <= Attachments.maxBytes else {
-            failure = Attachments.tooBigMessage
-            return
-        }
-        retry = (data, name, type)
+    private func send(_ data: Data, _ name: String, _ type: String) {
+        send([Outgoing { Attachments.LoadedFile(data: data, name: name, mimeType: type) }])
+    }
+
+    private func send(_ files: [Outgoing]) {
+        retry = []
         uploading = true
+        onBusy(true)
         Task {
-            defer { uploading = false }
-            do {
-                let reply = try await upload(data, name, type)
-                retry = nil
-                Haptics.tap()
-                onAttached(reply)
-            } catch {
-                let text = changesErrorText(error)
-                failure = text == Attachments.tooBigMessage ? text : "Upload failed: \(text)"
+            var failed: [(label: String, why: String)] = []
+            var again: [Outgoing] = []
+            for (index, file) in files.enumerated() {
+                progress = files.count > 1 ? "\(index + 1) of \(files.count)" : nil
+                do {
+                    let loaded = try await file.load()
+                    guard loaded.data.count <= Attachments.maxBytes else { throw Attachments.LoadError.tooLarge }
+                    let reply = try await upload(loaded.data, loaded.name, loaded.mimeType)
+                    Haptics.tap()
+                    onAttached(reply)
+                } catch {
+                    let why = Self.words(error)
+                    failed.append((file.label, why))
+                    if why != Attachments.tooBigMessage { again.append(file) }
+                }
             }
+            uploading = false
+            progress = nil
+            onBusy(false)
+            guard let first = failed.first else { return }
+            retry = again
+            if files.count == 1 {
+                failure = first.why
+                details = nil
+            } else {
+                failure = "\(failed.count) of \(files.count) were not added"
+                details = failed.map { "\($0.label): \($0.why)" }.joined(separator: "\n")
+            }
+            AccessibilityNotification.Announcement(failure ?? "").post()
         }
+    }
+
+    private static func words(_ error: Error) -> String {
+        if let error = error as? Unreadable { return error.message }
+        if let error = error as? Attachments.LoadError { return error.message }
+        let text = changesErrorText(error)
+        return text == Attachments.tooBigMessage ? text : "Upload failed: \(text)"
     }
 }
 

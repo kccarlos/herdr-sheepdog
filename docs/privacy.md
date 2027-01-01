@@ -282,10 +282,18 @@ relies on that pin.
 | Microphone | Your voice goes to your daemon, which passes it to the voice service you chose ("AI services"). | When a voice session starts |
 | Speech recognition | Demo only: your spoken questions are recognised on the phone, on-device; nothing is sent anywhere. | When the demo starts, on devices that support it |
 | Camera | To scan the pairing QR code, and to take a photo you attach for an agent. A photo goes to the sheepdog daemon on your own computer, and the coding agent you send it to passes it to its own AI service. Nothing is recorded in the background. | When you tap Scan pairing code or the camera in the attach menu |
-| Photos and files | You pick a photo or file to attach, or to add to a plan, through the system picker; the app sees only what you pick, and has no access to your library. It goes to your computer, and the coding agent you send it to passes it to its own AI service. A picked photo is made into a new JPEG first, without the time and place it was taken. One exception: when a plan's list names the exact file by its checksum, a JPEG, PNG, GIF or WebP photo goes unchanged, with its time and place; the plan's page says so next to **Add**. What you pick with **File** goes unchanged. The web page cannot tell a photo from a file, so on a plan it makes every JPEG new, with the same exception, and sends every other file, other pictures too, unchanged. | When you tap attach, or **Add** on a plan |
+| Photos and files | You pick photos or a file to attach, or to add to a plan, through the system picker; the app sees only what you pick, and has no access to your library. It goes to your computer (for an agent on another paired computer, to that one), and the coding agent you send it to passes it to its own AI service. A picked photo is made into a new JPEG first, without the time and place it was taken. One exception: when a plan's list names the exact file by its checksum, a JPEG, PNG, GIF or WebP photo goes unchanged, with its time and place; the plan's page says so next to **Add**. What you pick with **File** goes unchanged. The web page cannot tell a photo from a file, so on a plan it makes every JPEG new, with the same exception, and sends every other file, other pictures too, unchanged. | When you tap attach, or **Add** on a plan |
 | Local network | To reach the daemon on your Wi-Fi or Tailscale, and to show your Mac's screen. | On the first connection |
 | Face ID | To open the Mac password you saved for Show screen. | When you start Show screen with a saved password |
 | Notifications | Alerts that an agent needs you, failed or finished, sent by your daemon. The app gives your daemon its **push token** and receives the key that encrypts the alerts' content; the daemon keeps both in `push_devices.json`. | Once, after the app connects to a daemon that can send notifications (never in the demo, never for a daemon that cannot send them) |
+
+**Words not sent yet.** What you type to an agent, your comments on its changes
+and New agent's first prompt are kept on the phone, so that they are still there
+when iOS has ended the app. They are in one small file that iOS keeps unreadable
+while the phone is locked with a passcode, and they are left out of backups.
+Words are deleted when you send or empty them, when you remove their computer,
+and 14 days after you last changed them (at the app's next start or save). The
+demo keeps nothing.
 
 **Live Activity.** While a voice session runs, the lock screen and Dynamic
 Island show whether the voice is listening and how many agents are waiting,

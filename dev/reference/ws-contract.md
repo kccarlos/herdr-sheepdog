@@ -91,6 +91,7 @@ binary version.
   | `held-message` | a message that waits until an agent is done: `held_message` on an agent of `/api/state`, `POST /api/agents/{pane_id}/held`, `/held/take` and `/held/send` (*Held message*) | with `screen` |
   | `agent-actions` | the user's own New agent, Rename, Stop and Close routes (*Agent actions*) | with `screen` |
   | `agent-model` | `"model"` on `POST /api/agents`, `"models"` on a kind of `GET /api/spaces` (*Agent actions*) | with `agent-actions` |
+  | `new-agent-attachments` | `POST /api/attachments` (*Attachments*) | with `agent-actions` |
   | `agent-reopen` | `ended_agents` in `/api/state` and `POST /api/agents/reopen` (*Open again*) | with `agent-actions` |
   | `agent-earlier` | `GET /api/agents/earlier`, and `POST /api/agents/reopen` takes its ids (*Earlier conversations*) | with `agent-actions`, not with `--herdr=mock` |
   | `plan-usage` | `POST /api/usage/{kind}` (*Subscription left*) | with `agent-actions`, unless the daemon runs with `--cli=off` |
@@ -2071,6 +2072,10 @@ which is the sniffed type's; text keeps its own. The answer is
 {"path": "/Users/me/.local/share/sheepdog/attachments/w1_p2/20261020-101500-3fa2c1-screenshot.png",
  "name": "20261020-101500-3fa2c1-screenshot.png", "bytes": 48213, "type": "image/png"}
 ```
+
+**`POST /api/attachments`** (feature `new-agent-attachments`) is the same for
+the first prompt of a new agent, which has no pane yet: same body, answer,
+limits and shell switch, saved under `<data_dir>/attachments/new/`.
 
 The app puts `path` into the prompt; Claude Code and Codex read an image
 or file path given in a prompt. Files older than 7 days are removed when

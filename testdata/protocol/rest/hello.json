@@ -26,6 +26,7 @@
     "agent-actions",
     "agent-model",
     "agent-reopen",
+    "new-agent-attachments",
     "held-message",
     "cards",
     "folders",

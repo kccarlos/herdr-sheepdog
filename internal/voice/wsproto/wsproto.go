@@ -101,6 +101,9 @@ const (
 	// FeatureAgentModel: POST /api/agents takes "model", and a kind of
 	// GET /api/spaces may list "models".
 	FeatureAgentModel = "agent-model"
+	// FeatureNewAgentAttachments: POST /api/attachments takes a file before
+	// its agent exists, for New agent's first prompt.
+	FeatureNewAgentAttachments = "new-agent-attachments"
 	// FeatureAgentReopen: ended_agents in /api/state and POST
 	// /api/agents/reopen.
 	FeatureAgentReopen = "agent-reopen"

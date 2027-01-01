@@ -269,6 +269,8 @@ public enum AgentAction {
 
     /// The feature of a daemon that takes a model for a new agent.
     public static let modelFeature = "agent-model"
+    /// New agent's first prompt takes photos and files (`POST /api/attachments`).
+    public static let attachFeature = "new-agent-attachments"
 
     /// The feature of a daemon that says what is left of a subscription.
     public static let usageFeature = "plan-usage"
