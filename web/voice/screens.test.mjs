@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { between, fitCommand, pressWhole } from './command.js';
 import { conversationList, demoNote, nowList, otherQuestions, put, questionCard, searchList } from './screens.js';
 
 const evil = '<img src=x onerror=alert(1)>';
@@ -229,4 +230,48 @@ test('a call with the lead of a project has its row, and the project keeps its o
   const html = nowList({ app, asked: [], call: 'lead' });
   assert.match(html, /On a call<\/h2><button class="row on-call" data-agent="lead"/);
   assert.match(html, /data-lead="p1"[^]*Garden site/);
+});
+
+// Catches: a command whose harmful end stands below the fold, or that is cut without a word.
+test('a long command shows its beginning and its end, and says how much is between', (t) => {
+  const HEIGHT = 20, command = 'echo one\n'.repeat(30) + 'rm -f notes.txt', id = 'q-long';
+  assert.match(questionCard({ phase: 'open', pending: { id, agent: 'blog', command, options: [{ index: 1, label: 'Yes' }] } }), /rm -f notes\.txt<\/pre><button type="button" class="whole" data-whole="q-long" hidden>/);
+  const was = globalThis.getComputedStyle;
+  globalThis.getComputedStyle = () => ({ lineHeight: HEIGHT + 'px', getPropertyValue: () => '' });
+  t.after(() => { globalThis.getComputedStyle = was; });
+  const card = (lines) => {
+    const classes = new Set(), all = { scrollHeight: lines * HEIGHT, textContent: command }, button = { dataset: { whole: id }, hidden: true, textContent: '' }, end = { textContent: '' };
+    const box = { offsetWidth: 300, children: [all, button, end], classList: { toggle: (c, on) => (on ? classes.add(c) : classes.delete(c)) } };
+    return { button, end, cut: () => classes.has('cut'), querySelector: () => box };
+  };
+  const long = card(31);
+  fitCommand(long);
+  assert.deepEqual([long.cut(), long.button.hidden, long.button.textContent, long.end.textContent], [true, false, 'Show all, 25 more lines', command]);
+  pressWhole(long, id);
+  assert.deepEqual([long.cut(), long.button.textContent, long.end.textContent], [false, 'Show less', '']);
+  const again = card(31); // the card was drawn anew
+  fitCommand(again);
+  assert.equal(again.cut(), false);
+  pressWhole(again, id);
+  const short = card(8);
+  fitCommand(short);
+  assert.deepEqual([short.cut(), short.button.hidden, between(8), between(9)], [false, true, 0, 3]);
+});
+
+test('a question under the name of who asks it does not say the name again, and a cut stays one', () => {
+  const words = (q) => /<p class="t">([^<]*)/.exec(questionCard({ phase: 'open', pending: { id: 'q', agent: 'shop tests', options: [{ index: 1, label: 'Yes' }], ...q } }))[1];
+  assert.equal(words({ question: 'do you want to create claude.txt', summary: 'shop tests is asking do you want to create claude.txt.' }), 'Do you want to create claude.txt?');
+  assert.equal(words({ question: 'run it', summary: 'shop tests asks to run echo a b…' }), 'Run echo a b…');
+  assert.equal(words({ summary: 'shop tests is asking for a decision.' }), 'shop tests is asking for a decision.');
+});
+
+test('only the answer that says no is marked as the one that stays in sight', () => {
+  const html = questionCard({ phase: 'open', pending: { id: 'q', agent: 'a', options: ['Yes', 'Yes, and allow note01', 'No, cancel', 'Nothing to do'].map((label, i) => ({ index: i + 1, label })) } });
+  assert.deepEqual([...html.matchAll(/class="o approval-opt no"[^>]*data-option-index="(\d)"/g)].map((m) => m[1]), ['3']);
+});
+
+test('in a call, a card whose asker does not hear you says write, not say', () => {
+  const card = { phase: 'open', pending: { id: 'q', agent: 'a', own_words: 'decline', options: [{ index: 1, label: 'Yes' }] } };
+  assert.match(questionCard(card, { say: 'Tap to answer.' }), /Write what to do instead/);
+  assert.match(questionCard(card), /Say what to do instead/);
 });

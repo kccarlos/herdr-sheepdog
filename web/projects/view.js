@@ -100,7 +100,7 @@ export function decisionCard(id, d, { answer, at: i = 0, of = 1, now = Date.now(
   const busy = answer && !answer.error;
   return `<section class="ask"${key} tabindex="-1" aria-label="Needs you"><div class="h">${sign('needs_you')}<b class="grow">The lead asks you</b>${pager(i, of) || `<time>${ago(d.at, now)}</time>`}</div><p class="t">${esc(d.text)}</p>`
     + (d.reason ? `<p class="why">${esc(d.reason)}</p>` : '') + hearsHTML(hears) + options(id, d, answer) + trouble(answer)
-    + `<div class="foot">${act('own', 'Say something else', 'act', busy ? ' disabled' : '')}${act('dismiss', 'Dismiss', 'act mu', ` data-n="${Number(d.n)}"${busy ? ' disabled' : ''}`)}</div></section>`;
+    + `<div class="foot">${act('own', hears ? 'Write something else' : 'Say something else', 'act', busy ? ' disabled' : '')}${act('dismiss', 'Dismiss', 'act mu', ` data-n="${Number(d.n)}"${busy ? ' disabled' : ''}`)}</div></section>`;
 }
 
 // ---------------------------------------------------------------- the grey notice

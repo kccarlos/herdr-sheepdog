@@ -255,8 +255,9 @@ export function createCallUI({ state, act, authedFetch, connect, elsewhere, audi
         return go(to, { focus: true });
       }
       case 'news': {
-        const n = newsOf(others().filter((c) => !listed || big || c.pending.project));
+        const n = newsOf(others().filter(said));
         if (!n) return;
+        if (wide.matches) return projectTab(n.id); // there only a project has the line
         fromRow = !big;
         big = true;
         opened = n.id;
@@ -310,6 +311,15 @@ export function createCallUI({ state, act, authedFetch, connect, elsewhere, audi
     repaint();
   }
 
+  /** Whether the line about the others says it. The list beside the call, or in front, has the
+   * agents' questions as cards; a project's decision is only a word there. */
+  const said = (c) => Boolean(c.pending.project) || !(size() === 'panel' || (listed && size() === 'row'));
+  /** The page of a project, in the tab that the links to it use. */
+  function projectTab(id) {
+    const q = others().find((c) => c.pending.id === id)?.pending;
+    if (q) window.open('/projects#' + encodeURIComponent(q.project), 'projects');
+  }
+
   let all = [];
   const others = () => cardInCall({ cards: [...all, ...decisions.cards(state.appState)], pane: call.call.pane, size: 'row' }).others;
 
@@ -348,6 +358,13 @@ export function createCallUI({ state, act, authedFetch, connect, elsewhere, audi
     front();
     tabs.tell();
     const live = call.live(), { end } = call;
+    const screen = [$('agent-live'), $('agent-term')].find((el) => el.offsetHeight);
+    $('app-main').classList.toggle('short-page', live && size() === 'panel' && Boolean(screen) && screen.offsetHeight < 120);
+    for (const el of [$('vc-ask'), $('ask-chat')]) {
+      const no = live && el.querySelector('.o.no'); // while it is held at the lower edge, that edge is clean
+      const held = no && el.getBoundingClientRect().bottom - no.getBoundingClientRect().bottom < 10;
+      el.classList.toggle('goes-on', live && !held && el.scrollHeight - el.scrollTop - el.clientHeight > 4);
+    }
     $('vc').hidden = !live;
     $('vc-end').hidden = live || !end;
     if (end && !live) {
@@ -384,14 +401,15 @@ export function createCallUI({ state, act, authedFetch, connect, elsewhere, audi
     put($('vc-state-icon'), () => (asks && other ? svg('ask') : STATE_ICON[v.s] ? svg(STATE_ICON[v.s]) : ''));
     set('vc-state', ringing ? '' : v.word);
     set('vc-row', ringing ? 'Putting you through' : v.amber || v.s === 'recon' ? v.row : `${v.row} · ${v.time}`);
-    set('vc-hint', v.hint);
+    const foot = ringing ? 'You will hear a short sound when it is on.' : 'Sheepdog is on hold and hears nothing.';
+    set('vc-hint', v.hint || (at === 'panel' ? foot : '')); // there one line has both, so nothing moves
     set('vc-say', asks && !other ? v.say : '');
     set('vc-said', ringing ? `Putting you through to ${spoken}, ${program}.` : `You are talking to ${spoken}, ${program}. ${v.word}`);
     $('vc-show').hidden = at !== 'row';
     $('vc-show').setAttribute('aria-label', `On a call with ${spoken}, ${program}. Show the call`);
     set('vc-back-n', ringing ? 'Cancel' : at === 'row' ? 'Back' : 'Back to Sheepdog');
     $('vc-back').setAttribute('aria-label', ringing ? 'Cancel' : 'Back to Sheepdog');
-    set('vc-foot', ringing ? 'You will hear a short sound when it is on.' : 'Sheepdog is on hold and hears nothing.');
+    set('vc-foot', foot);
     const paused = v.s === 'paused';
     $('vc-mute').hidden = ringing || paused;
     $('vc-paused').hidden = !paused || at !== 'row';
@@ -401,7 +419,7 @@ export function createCallUI({ state, act, authedFetch, connect, elsewhere, audi
     set('vc-mute-n', state.muted ? 'Unmute' : 'Mute');
     $('vc-chat').hidden = ringing || at !== 'large' || other;
     $('vc-small').hidden = s !== 'on' || at !== 'large' || other;
-    const news = ringing || other || wide.matches ? null : newsOf(others().filter((c) => !listed || at !== 'row' || c.pending.project));
+    const news = ringing || other ? null : newsOf(others().filter(said));
     $('vc-news').hidden = !news;
     if (news) { set('vc-news-name', news.name); set('vc-news-rest', news.rest); }
     box.style.setProperty?.('--loud', speaking ? Math.min(1, (state.loud || 0) * 5).toFixed(2) : v.s === 'listening' ? Math.min(1, state.level.rms * 8).toFixed(2) : 0);

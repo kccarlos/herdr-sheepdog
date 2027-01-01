@@ -47,10 +47,13 @@ export const labelOf = (option) => String((option && option.title && String(opti
 
 export const askerOf = (q) => (q && q.agent && String(q.agent).trim()) || 'An agent';
 
-/** What it asks, under a line that already says who: "Run npm test." */
+/** What it asks, under a line that already says who: "Run npm test.", "Do you want to go on?" */
 export function askOf(q) {
-  const text = summaryOf(q), lead = `${askerOf(q)} asks to `;
-  return text.startsWith(lead) ? text[lead.length].toUpperCase() + text.slice(lead.length + 1) : text;
+  const text = summaryOf(q), who = askerOf(q);
+  const from = (lead) => text[lead.length].toUpperCase() + text.slice(lead.length + 1);
+  if (text.startsWith(who + ' asks to ')) return from(who + ' asks to ');
+  const asks = who + ' is asking ';
+  return q.question && text.startsWith(asks + q.question) ? from(asks).replace(/\.$/, '?') : text;
 }
 
 /** Generates an ASCII Idempotency-Key for POST /api/pending/answer. */
@@ -237,11 +240,12 @@ export function ticksHTML({ pending: q, phase, ticks }, busy) {
 }
 
 /** The field for the user's own words, under the options. What is in it is not part
- * of the page's text: drawing it again would take the cursor out of it. */
-export function ownWordsHTML({ pending: q, phase }, busy) {
+ * of the page's text: drawing it again would take the cursor out of it. unheard: in a
+ * voice call, where what is said does not reach the one who asks. */
+export function ownWordsHTML({ pending: q, phase }, busy, unheard = false) {
   if (q.own_words !== 'answer' && q.own_words !== 'decline') return '';
   const no = q.own_words === 'decline', off = phase !== 'open' || busy ? ' disabled' : '';
-  return `<label class="own">${no ? 'Say what to do instead' : 'Your own answer'}<textarea rows="1" data-words="${esc(q.id)}"${off}></textarea></label>`
+  return `<label class="own">${no ? `${unheard ? 'Write' : 'Say'} what to do instead` : 'Your own answer'}<textarea rows="1" data-words="${esc(q.id)}"${off}></textarea></label>`
     + `<button type="button" class="o approval-opt" data-pending-id="${esc(q.id)}" data-send-words="1"${off}><span class="grow">${no ? 'Decline and send<small>Answers No. Then your words go as its next message.</small>' : 'Send'}</span></button>`;
 }
 

@@ -94,7 +94,7 @@ export function callView({ on, open, wasOpen, voice, muted, hold, held, speaking
   if (hold && !thinking) return { s: 'hold', title: 'Hold to talk', cap: 'Hold the circle and talk to Sheepdog' };
   if (muted && !hold) return { s: 'muted', title: 'Muted', cap: 'You are not heard' };
   if (thinking) return { s: 'thinking', title: 'Thinking', cap: 'Asking your agents' };
-  return { s: 'listening', title: 'Listening', cap: words || 'Talk to Sheepdog' };
+  return { s: 'listening', title: 'Sheepdog', cap: words || 'Listening', said: 'Sheepdog is listening' };
 }
 
 /** What to do about a microphone the browser did not give, or null. */

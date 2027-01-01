@@ -9,6 +9,7 @@ import { esc } from '../static/markdown.js';
 import { createApprovals, keepWords, newIdempotencyKey, openQuestions, pageTitle, pressCard, summaryOf, withTicks } from '../voice/approvals.js';
 import { createChat, itemHTML, stillSent } from '../voice/chat.js';
 import { coalesce } from '../voice/model.js';
+import { fitCommand, pressWhole } from '../voice/command.js';
 import { createNotify } from '../voice/notify.js';
 import { MSG, RELOAD, RESCAN, onThisComputer } from '../voice/pairing.js';
 import { offerScan } from '../voice/scan.js';
@@ -538,6 +539,7 @@ const ready = () => Boolean(view()) && Boolean($('words').value.trim() || (!own 
 
 /** A question longer than its place scrolls there, and has no room for a shadow. */
 function fit() {
+  fitCommand($('cards'));
   const box = $('asks');
   box.classList.remove('long');
   box.classList.toggle('long', box.scrollHeight > box.clientHeight + 1);
@@ -830,7 +832,8 @@ document.addEventListener('click', (e) => {
     const [id, n] = d.decide.split('/');
     if (paired === false) { location.hash = enc(id); return; } // where it can be paired
     decide(id, Number(n), { option: Number(d.option) }, Number(d.option));
-  } else if (d.pendingId) { if (paired) pressCard(approvals, questionsOf(), d); }
+  } else if (d.whole) { pressWhole($('cards'), d.whole); fit(); }
+  else if (d.pendingId) { if (paired) pressCard(approvals, questionsOf(), d); }
   else if (d.q) {
     const open = queue().filter((q) => !q.done), i = open.findIndex((q) => q.key === picked);
     picked = open[(i + Number(d.q) + open.length) % open.length]?.key || '';

@@ -9,6 +9,7 @@ import { createHeld } from './held.js';
 import { callView, clock, conversationRows, nameOf, nextSteps, nobodyAnswers, WAITS_SAYS, waitsElsewhere } from './model.js';
 import { onThisComputer } from './pairing.js';
 import { conversationList, demoNote, nowList, otherQuestions, put, questionCard, searchList } from './screens.js';
+import { fitCommand, pressWhole } from './command.js';
 import { createSlash } from './slash.js';
 
 const $ = (id) => document.getElementById(id);
@@ -246,6 +247,7 @@ export function createUI({ calls, state, approvals, openCard, misread, say, load
       return head + questionCard(card, { busy: approvals.busy(), report: !app?.demo, ...pager }) + (chat || place.id === 'vc-ask' ? '' : otherQuestions(list.slice(1)));
     });
     keepWords($('approvals'), approvals, was);
+    fitCommand($('approvals'));
     const drawn = card ? [card.pending.id, card.phase, place.id].join() : '';
     if (drawn !== seen) {
       seen = drawn;
@@ -343,7 +345,7 @@ export function createUI({ calls, state, approvals, openCard, misread, say, load
     $('call').hidden = !v;
     if (!v) return;
     $('call').dataset.s = v.s;
-    for (const [id, text] of [['call-title', v.title], ['call-cap', v.cap], ['call-act', v.act || '']]) {
+    for (const [id, text] of [['call-title', v.title], ['call-cap', v.cap], ['call-act', v.act || ''], ['call-said', v.said || v.title]]) {
       if ($(id).textContent !== text) $(id).textContent = text;
     }
     $('call-act').hidden = !v.act;
@@ -384,6 +386,7 @@ export function createUI({ calls, state, approvals, openCard, misread, say, load
   });
   window.addEventListener('hashchange', () => show());
   wide.addEventListener?.('change', () => show());
+  window.addEventListener('resize', () => fitCommand($('approvals')));
   followKeyboard();
   // A question card or the keyboard makes it shorter: that is not the reader scrolling up.
   let tall = 0;
@@ -409,6 +412,7 @@ export function createUI({ calls, state, approvals, openCard, misread, say, load
     else if (b.dataset.space) spaces.press(b.dataset.space, e.timeStamp, b.dataset);
     else if (b.dataset.misread) misread(b.dataset.misread);
     else if (b.dataset.talk) calls.talk(b.dataset.talk);
+    else if (b.dataset.whole) pressWhole($('approvals'), b.dataset.whole);
     else if (b.dataset.q) step(Number(b.dataset.q));
     else if (b.dataset.pick && !tooSoon(e)) pick(b.dataset.pick);
     else if (b.dataset.retry) retry(Number(b.dataset.retry));

@@ -153,8 +153,10 @@ export function createCall({ now = Date.now } = {}) {
       if (s === 'speaking' && !interrupt && !hinted) hinted = '…';
       if (hinted === '…' && !speaking) hinted = call.id;
       const hint = lostAt ? 'The call ends after 30 seconds.' : quiet && !speaking ? 'Ends in 1 minute if nobody speaks.' : hinted === '…' && s === 'speaking' ? 'It listens when it has finished speaking.' : '';
-      const say = !asks || other ? '' : { speaking: `Tap, or say it when ${it} has finished`, listening: 'Say it, or tap' }[s] || `Tap. ${deaf}`;
-      return { s, rings: speaking && !lostAt, word: asks && other ? `${It} asks you too` : word, row: asks && !lostAt ? (s === 'muted' || s === 'paused' ? 'Tap to answer' : 'Say it, or tap') : row, time: clockOf(now() - since), hint, say, it, amber: asks };
+      // Out of the box an agent does not listen while it speaks.
+      const hears = s === 'listening' || (s === 'speaking' && interrupt);
+      const say = !asks || other ? '' : hears ? 'Say it, or tap' : s === 'speaking' ? `Tap, or say it when ${it} has finished` : `Tap. ${deaf}`;
+      return { s, rings: speaking && !lostAt, word: asks && other ? `${It} asks you too` : word, row: asks && !lostAt ? (hears ? 'Say it, or tap' : 'Tap to answer') : row, time: clockOf(now() - since), hint, say, it, amber: asks };
     },
   };
 }

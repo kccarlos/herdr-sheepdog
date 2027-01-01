@@ -4,6 +4,7 @@
 import { esc, renderMarkdown } from '../static/markdown.js';
 import { askerOf, askOf, labelOf, openQuestions, ownWordsHTML, summaryOf, ticksHTML } from './approvals.js';
 import { letterOf } from './call.js';
+import { commandHTML } from './command.js';
 import { ago, findAgents, nameOf, nobodyAnswers, nowGroups, progress, WAITS_SAYS, waitsElsewhere } from './model.js';
 import { SAYS, unreadSays } from './misread.js';
 
@@ -44,16 +45,17 @@ export function questionCard(card, { busy = false, at = 0, of = 1, now, here = f
     const sent = card.phase !== 'open'; // gone too: the card keeps its size, so nothing moves under a finger
     const mine = card.phase === 'sending' && card.option.index === o.index;
     const more = [o.recommended && 'Recommended', o.description].filter(Boolean).join('. ');
-    return `<button class="o approval-opt${mine ? ' go' : sent ? ' dim' : o.recommended ? ' rec' : ''}" data-pending-id="${esc(q.id)}" data-option-index="${Number(o.index)}"${sent || busy ? ' disabled' : ''}>`
+    const no = /^no\b/i.test(labelOf(o)) ? ' no' : ''; // in a call it stays in sight (call.css)
+    return `<button class="o approval-opt${no}${mine ? ' go' : sent ? ' dim' : o.recommended ? ' rec' : ''}" data-pending-id="${esc(q.id)}" data-option-index="${Number(o.index)}"${sent || busy ? ' disabled' : ''}>`
       + `<span class="grow">${esc(labelOf(o))}${more ? `<small>${esc(more)}</small>` : ''}</span>${mine ? '<span class="sm">Sending</span>' : `<kbd>${Number(o.index)}</kbd>`}</button>`;
   }).join('');
   return `<section class="q" tabindex="-1" aria-label="Question from ${who}"><div class="h">${mark}<span class="grow">${q.pane_id && !q.factory && !here && !over ? `<button data-agent="${esc(q.pane_id)}"><b>${who}</b></button>` : `<b>${who}</b>`}${mark ? '' : ' asks'}</span>${pager}</div><p class="t">${esc(mark ? summaryOf(q) : askOf(q))}</p>${q.project && q.reason ? `<p class="why">${esc(q.reason)}</p>` : ''}${say ? `<p class="hears">${esc(say)}</p>` : ''}`
-    + (q.command ? `<pre>${esc(String(q.command).trim())}</pre>` : '')
-    + `<div class="opts">${options}${ownWordsHTML(card, busy)}</div>${card.message ? `<p class="mu">${esc(card.message)}</p>` : ''}${card.error ? `<p class="bad approval-error" role="alert">${esc(card.error)}</p>` : ''}${report && q.pane_id && !q.factory ? misreadButton(q.pane_id) : ''}${q.project ? decisionActs(card, busy) : ''}</section>`;
+    + (q.command ? commandHTML(q.id, q.command) : '')
+    + `<div class="opts">${options}${ownWordsHTML(card, busy, Boolean(say))}</div>${card.message ? `<p class="mu">${esc(card.message)}</p>` : ''}${card.error ? `<p class="bad approval-error" role="alert">${esc(card.error)}</p>` : ''}${report && q.pane_id && !q.factory ? misreadButton(q.pane_id) : ''}${q.project ? decisionActs(card, busy) : ''}</section>`;
 }
 
-/** Under a project's decision: its page, which takes your own words, and the way not to answer. */
-const decisionActs = ({ pending: q, phase }, busy) => `<div class="also"><a href="/projects#${esc(encodeURIComponent(q.project))}" target="projects">Say something else</a><button data-dismiss="${esc(q.id)}"${phase !== 'open' || busy ? ' disabled' : ''}>Dismiss</button></div>`;
+/** Under a project's decision in a call, where nobody hears you: its page, which takes your own words, and the way not to answer. */
+const decisionActs = ({ pending: q, phase }, busy) => `<div class="also"><a href="/projects#${esc(encodeURIComponent(q.project))}" target="projects">Write something else</a><button data-dismiss="${esc(q.id)}"${phase !== 'open' || busy ? ' disabled' : ''}>Dismiss</button></div>`;
 
 export const misreadButton = (pane) => `<button class="misread" data-misread="${esc(pane)}">${esc(SAYS.button)}</button>`;
 
@@ -68,7 +70,7 @@ export function demoNote(app) {
 }
 
 /** The questions behind the first one, small; a tap brings one up. */
-export const otherQuestions = (cards) => cards.map(({ pending: q }) => `<button class="q min" data-pick="${esc(q.id)}"${q.pane_id && !q.factory ? ` data-pane="${esc(q.pane_id)}"` : ''}>${avatar('b', q.factory ? 'fac' : 'ask')}<span class="grow"><b>${esc(askerOf(q))} asks</b><span class="cut">${esc(askOf(q))}</span></span>${icon('chev')}</button>`).join('');
+export const otherQuestions = (cards) => cards.map(({ pending: q }) => `<button class="q min" data-pick="${esc(q.id)}"${q.pane_id && !q.factory ? ` data-pane="${esc(q.pane_id)}"` : ''}>${avatar('b', q.factory ? 'fac' : 'ask')}<span class="grow"><b>${esc(askerOf(q))} asks</b><span class="two">${esc(askOf(q))}</span></span>${icon('chev')}</button>`).join('');
 
 const LOOK = { needs_you: ['b', 'ask'], working: ['w', 'work'], running: ['', 'doc'], done: ['d', 'check'], not_running: ['', 'off'] };
 

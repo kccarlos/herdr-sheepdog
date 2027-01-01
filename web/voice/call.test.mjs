@@ -153,7 +153,11 @@ test('the words of the call, by who speaks and who asks', () => {
   assert.deepEqual(says({ muted: true, speaking: true })[0], 'Muted. blog can’t hear you');
   assert.ok(call.view({ muted: true, speaking: true }).rings);
   assert.deepEqual(says({ asks: true }), ['Listening to you', 'Say it, or tap', 'Say it, or tap']);
-  assert.deepEqual(says({ asks: true, speaking: true }).slice(0, 2), ['Speaking', 'Tap, or say it when blog has finished']);
+  // Catches: "say it" to an agent that does not listen yet.
+  assert.deepEqual(says({ asks: true, speaking: true }), ['Speaking', 'Tap, or say it when blog has finished', 'Tap to answer']);
+  const open = page().call;
+  open.message(messages['on, can interrupt']);
+  assert.equal(open.view({ asks: true, speaking: true }).row, 'Say it, or tap');
   assert.deepEqual(says({ asks: true, muted: true }), ['Muted. blog can’t hear you', 'Tap. blog can’t hear you', 'Tap to answer']);
   assert.deepEqual(says({ asks: true, other: true }).slice(0, 2), ['blog asks you too', '']);
   later(9 * 60_000);
