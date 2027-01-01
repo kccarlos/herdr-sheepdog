@@ -228,13 +228,15 @@ extension DaemonClient {
         return try decodeAgentReply(FileDiff.self, data: data, response: response, what: "the diff")
     }
 
-    /// `POST /api/agents/{pane}/attachments`.
-    public func uploadAttachment(paneID: String, data: Data, fileName: String, mimeType: String) async throws -> AttachmentReply {
+    /// `POST /api/agents/{pane}/attachments`, or `POST /api/attachments` for an agent that is not
+    /// started yet (feature `new-agent-attachments`).
+    public func uploadAttachment(paneID: String?, data: Data, fileName: String, mimeType: String) async throws -> AttachmentReply {
         guard data.count <= Attachments.maxBytes else {
             throw DaemonError.rejected(status: 413, message: Attachments.tooBigMessage)
         }
         let boundary = "sheepdog-\(UUID().uuidString)"
-        var request = try request(encodedPath: DaemonClient.agentPath(paneID: paneID, suffix: "attachments"), method: "POST")
+        let path = paneID.map { DaemonClient.agentPath(paneID: $0, suffix: "attachments") } ?? "/api/attachments"
+        var request = try request(encodedPath: path, method: "POST")
         request.httpBody = Attachments.multipartBody(data: data, fileName: fileName, mimeType: mimeType, boundary: boundary)
         request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
         request.timeoutInterval = 120
@@ -243,6 +245,17 @@ extension DaemonClient {
             throw DaemonError.rejected(status: 413, message: Attachments.tooBigMessage)
         }
         return try decodeAgentReply(AttachmentReply.self, data: body, response: response, what: "the upload reply")
+    }
+}
+
+extension ComputerFleet {
+    /// The file goes to the computer named, as the words to its agent do: never to the current one
+    /// because that computer is gone.
+    public func uploadAttachment(computer: String, paneID: String?, data: Data, fileName: String, mimeType: String) async throws -> AttachmentReply {
+        guard let target = model(computer) else { throw DaemonError.malformed("that computer is not paired any more") }
+        return try await target.request(as: DaemonClient.self) {
+            try await $0.uploadAttachment(paneID: paneID, data: data, fileName: fileName, mimeType: mimeType)
+        }
     }
 }
 

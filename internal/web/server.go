@@ -659,6 +659,7 @@ func (s *Server) routeTable() ([]route, error) {
 		route{"POST /api/agents/{pane_id}/interrupt", accessDevice, s.handleAgentInterrupt},
 		route{"POST /api/agents/{pane_id}/close", accessDevice, s.handleAgentClose},
 		route{"POST /api/agents/{pane_id}/attachments", accessDevice, s.handleAttachment},
+		route{"POST /api/attachments", accessDevice, s.handleAttachment},
 		route{"GET /api/agents/{pane_id}/changes", accessDevice, s.handleChanges},
 		route{"POST /api/agents/{pane_id}/code-state", accessDevice, s.handleCodeState},
 		route{"GET /api/agents/{pane_id}/changes/{path...}", accessDevice, s.handleChangeDiff},

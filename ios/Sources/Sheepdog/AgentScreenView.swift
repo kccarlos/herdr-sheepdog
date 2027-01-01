@@ -681,9 +681,11 @@ private struct AgentWindowContent: View, Equatable {
                     onStop: { window.stop(actions: inputs.actionsAvailable) },
                     fieldAccessibilityLabel: coordinator?.promptAccessibilityLabel,
                     leading: {
-                        if coordinator == nil && computer == nil {
+                        if coordinator == nil {
+                            // Held now: the files of one pick all go to the agent's computer.
+                            let owner = computer ?? model.currentComputerID
                             AttachButton(upload: { data, fileName, type in
-                                try await model.uploadAttachment(paneID: agent.paneID, data: data, fileName: fileName, mimeType: type)
+                                try await model.uploadAttachment(computer: owner, paneID: agent.paneID, data: data, fileName: fileName, mimeType: type)
                             }, onAttached: { reply in
                                 prompt = Attachments.inserting(reply.path, into: prompt)
                             })
@@ -733,11 +735,12 @@ private struct AgentWindowContent: View, Equatable {
         // The chat shows them at once, and takes them back if they did not arrive.
         let chat = showsChat ? window.chat : nil
         let shown = chat?.willSend(text)
+        draft.sending(text)
         Task {
             let sent = await window.sendPrompt(text, formatError: coordinator.map { coordinator in
                 { FactoryCoordinatorWindow.inputErrorMessage($0, projectName: coordinator.projectName, computerName: computerName) }
             })
-            if sent { draft.clear(sent: text) }
+            draft.finished(text, arrived: sent)
             if let chat, let shown { chat.sent(shown, arrived: sent) }
         }
     }
@@ -746,9 +749,10 @@ private struct AgentWindowContent: View, Equatable {
     private func hold() {
         let text = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
         let draft = draft
+        draft.sending(text)
         Task {
             let held = await window.held { try await $0.holdMessage(paneID: agent.paneID, text: text, computer: computer) }
-            if held != nil { draft.clear(sent: text) }
+            draft.finished(text, arrived: held != nil)
         }
     }
 

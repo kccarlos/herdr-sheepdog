@@ -3,7 +3,7 @@ import Observation
 
 /// A comment on one line of an agent's diff, not sent yet. It keeps the line as it was when the
 /// comment was written: the diff can be another one by now.
-public struct DiffComment: Equatable, Identifiable, Sendable {
+public struct DiffComment: Codable, Equatable, Identifiable, Sendable {
     public let id: UUID
     public var path: String
     /// The new side's line, or the old side's of a deleted line.
@@ -74,20 +74,38 @@ public enum DiffCommentsText {
 }
 
 /// The comments written for one agent and not sent yet. They live with the agent's unsent words
-/// (`PromptDraft`): in memory, while the app runs.
+/// (`PromptDraft`), and are kept as they are (`AgentDrafts`).
 @MainActor
 @Observable
 public final class DiffComments {
-    public private(set) var list: [DiffComment] = []
+    public private(set) var list: [DiffComment] = [] {
+        didSet { if list != oldValue { changed?(false) } }
+    }
     /// What is said about all the changes.
-    public var general = ""
+    public var general = "" {
+        didSet { if general != oldValue { changed?(false) } }
+    }
     public private(set) var sending = false
     /// Why the last send did not go, in words.
     public private(set) var failure: String?
     /// What the daemon said to the last send that went.
     public private(set) var said: String?
+    @ObservationIgnored var changed: ((_ now: Bool) -> Void)?
+    @ObservationIgnored private var onTheWay: (list: [DiffComment], general: String)?
 
     public init() {}
+
+    /// What the file may keep: never what is on its way.
+    var kept: (list: [DiffComment], general: String) {
+        guard let onTheWay else { return (list, general) }
+        return (list.filter { !onTheWay.list.contains($0) }, general == onTheWay.general ? "" : general)
+    }
+
+    /// From the file.
+    func restore(_ comments: [DiffComment], general words: String) {
+        list = comments
+        general = words
+    }
 
     /// "2 comments"
     public var title: String { list.count == 1 ? "1 comment" : "\(list.count) comments" }
@@ -122,6 +140,8 @@ public final class DiffComments {
         let sent = list, words = general
         sending = true
         failure = nil
+        onTheWay = (sent, words)
+        changed?(true)
         do {
             said = try await deliver(DiffCommentsText.message(sent, general: words)) ?? "Sent."
             list.removeAll { sent.contains($0) }
@@ -129,6 +149,8 @@ public final class DiffComments {
         } catch {
             failure = "Not sent. " + ((error as? DaemonError)?.message ?? error.localizedDescription)
         }
+        onTheWay = nil
+        changed?(true)
         sending = false
     }
 }

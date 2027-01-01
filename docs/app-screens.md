@@ -256,6 +256,10 @@ its chat and what it changed.
    Codex, agy and the others herdr knows), **New worktree** (off by default; it
    gives the agent its own branch and folder, and is hidden when the folder is
    not a git repository), **Model**, **Effort**, and an optional first prompt.
+   The paper clip beside the prompt adds photos or a file, as in an agent's
+   window ([Attach](#agent-window)). It needs an up-to-date Sheepdog on the
+   computer. A first prompt you have not sent stays, one for each computer, also
+   after you quit the app.
 
 **Model** starts at **Default**, the program's own choice. Claude Code and Codex
 also offer a few names, and **Another name** lets you type one for any agent. A
@@ -383,11 +387,16 @@ to the background.
   does not know it. A pick also becomes the setting for new sessions (the effort
   level **max** is for this session only). **auto** goes back to the model's own
   level. Claude Code may ask you to confirm a change; answer in its terminal.
-- **Attach** (the paper clip beside the prompt field) sends a photo, a camera
-  shot, a file or a copied image to your computer, up to 20 MB (images, text and
-  PDF). Its path on the computer goes into the prompt, and the agent reads it
-  from there. The file stays on your computer and is deleted after 7 days
+- **Attach** (the paper clip beside the prompt field) sends up to 10 photos, a
+  camera shot, a file or a copied image to the agent's computer, up to 20 MB each
+  (images, text and PDF). The paths on that computer go into the prompt, and the
+  agent reads the files from there. Photos go one by one, in the order you picked
+  them. If one fails, the app says which and why; the others stay, and you can
+  try again. The files stay on that computer and are deleted after 7 days
   ([privacy.md](privacy.md)).
+- **Words you have not sent** stay in the field, also after you quit the app or
+  iOS ends it. They are deleted when you send or empty them, when you remove the
+  computer, and after 14 days.
 - **⋯ ▸ Rename**, **Stop current turn** and **Close agent** (it asks, naming the
   agent; the session ends and its pane closes on your computer).
 - **⋯ ▸ Switch agent** opens another agent's window in place, listed by name.
@@ -473,7 +482,8 @@ anything. "No repository" means the agent's folder is not a git repository.
   then **Send**. The agent gets one message with each file, line number, the line
   and your comment, as if you had typed it. If the agent waits at a question, the
   message is not sent and your comments stay.
-- Comments stay when you close the screen, and until you quit the app. They keep the line
+- Comments stay when you close the screen and when you quit the app, until you send or
+  delete them (or for 14 days after your last change). They keep the line
   they were written on, also when the agent has changed it since. Each agent has its own.
 - There are no comments in a space's **Changes**, which is not about one agent, or for a
   session you can only look at.

@@ -30,6 +30,8 @@ struct NewAgentSheet: View {
     /// One column for the row icons, growing with the text.
     @ScaledMetric(relativeTo: .body) private var iconWidth: CGFloat = 26
     @State private var path = NavigationPath()
+    /// The computer whose spaces are listed: the first prompt and its files are for it.
+    @State private var computer = ""
 
     /// "Choose another folder…": the folder picker, or a typed path on a
     /// daemon without it.
@@ -47,7 +49,7 @@ struct NewAgentSheet: View {
                 }
                 .navigationDestination(for: NewAgentOptions.Project.self) { project in
                     if case let .loaded(view) = load {
-                        NewAgentKindStep(project: project, spaces: view) { paneID in
+                        NewAgentKindStep(project: project, spaces: view, computer: computer) { paneID in
                             // The sheet closes, then the agent's window
                             // opens (a push under a closing sheet is lost).
                             if let paneID {
@@ -207,6 +209,7 @@ struct NewAgentSheet: View {
 
     private func fetch() async {
         load = .loading
+        computer = model.currentComputerID
         do {
             let view = try await model.daemon { try await $0.spaces() }
             load = .loaded(view)
@@ -221,6 +224,7 @@ struct NewAgentSheet: View {
 private struct NewAgentKindStep: View {
     let project: NewAgentOptions.Project
     let spaces: SpacesView
+    let computer: String
     /// Started: the new pane to open (nil in the demo or without one).
     let started: (String?) -> Void
 
@@ -234,7 +238,8 @@ private struct NewAgentKindStep: View {
     @State private var usage: [String: PlanUsage] = [:]
     @State private var inWorktree = false
     @State private var branch = ""
-    @State private var prompt = ""
+    /// Files of the first prompt are on their way.
+    @State private var attaching = false
     @State private var phase: Phase = .editing
     /// The sheet's dedup key, and the idempotency key of this start: kept
     /// across Start again only after no reply came (a timeout).
@@ -248,6 +253,9 @@ private struct NewAgentKindStep: View {
         case failed(AgentStartError?, String)
     }
 
+    /// The first prompt, kept until it is sent (`AgentDrafts`).
+    private var draft: PromptDraft { model.agentDrafts.newAgent(computer: computer) }
+    private var prompt: String { draft.text }
     private var options: NewAgentOptions { NewAgentOptions(spaces: spaces) }
     private var kindName: String { options.kindName(kind) }
     private var space: SpacesView.Space? { spaces.spaces.first { $0.id == project.space } }
@@ -259,7 +267,7 @@ private struct NewAgentKindStep: View {
     private var pickedModel: String? { model.agentModelAvailable ? modelChoice.model : nil }
 
     private var canStart: Bool {
-        guard !kind.isEmpty, phase == .editing || isFailure else { return false }
+        guard !kind.isEmpty, !attaching, phase == .editing || isFailure else { return false }
         guard AgentAction.validModel(pickedModel ?? "") else { return false }
         return !inWorktree || AgentAction.validBranch(branch)
     }
@@ -343,9 +351,14 @@ private struct NewAgentKindStep: View {
                 }
             }
             Section {
-                TextField("Optional. Sent once the agent is ready.", text: $prompt, axis: .vertical)
-                    .lineLimit(3 ... 8)
-                    .accessibilityIdentifier("newAgent.prompt")
+                HStack(alignment: .bottom, spacing: 8) {
+                    if model.newAgentAttachAvailable {
+                        attachButton
+                    }
+                    TextField("Optional. Sent once the agent is ready.", text: Bindable(draft).text, axis: .vertical)
+                        .lineLimit(3 ... 8)
+                        .accessibilityIdentifier("newAgent.prompt")
+                }
             } header: {
                 Text("First prompt")
             }
@@ -377,6 +390,20 @@ private struct NewAgentKindStep: View {
         .onChange(of: inWorktree) { _, on in
             if on, branch.isEmpty { branch = AgentAction.suggestedBranch(from: prompt) }
         }
+    }
+
+    private var attachButton: some View {
+        let draft = draft
+        return AttachButton(
+            upload: { data, fileName, type in
+                try await model.uploadAttachment(computer: computer, paneID: nil, data: data, fileName: fileName, mimeType: type)
+            },
+            onAttached: { reply in draft.text = Attachments.inserting(reply.path, into: draft.text) },
+            onBusy: { attaching = $0 },
+            identifier: "newAgent.attach"
+        )
+        .buttonStyle(.borderless) // in a form's row, only the clip takes its tap
+        .disabled(phase == .starting)
     }
 
     private var modelSection: some View {
@@ -530,26 +557,32 @@ private struct NewAgentKindStep: View {
         let choices = [kind, project.path, worktree ?? "", text, picked ?? "", pickedEffort].joined(separator: "\u{1F}")
         if attempt?.choices != choices { attempt = (choices, UUID().uuidString) }
         let attemptKey = attempt?.key
+        let draft = draft
+        draft.sending(text)
         Task {
             do {
                 // One sheet starts one agent at a time; Start again after a
                 // timeout keeps the key, so the daemon does not start a
                 // second one if the first did start.
-                let reply = try await model.action({ ActionRunner.Key.newAgent($0, sheetID) }, .newAgent, idempotencyKey: attemptKey) {
+                let reply = try await model.action({ ActionRunner.Key.newAgent($0, sheetID) }, .newAgent, idempotencyKey: attemptKey,
+                                                   computer: computer) {
                     try await $0.newAgent(kind: kind, project: project, worktree: worktree, text: text, model: picked, effort: pickedEffort)
                 }
                 attempt = nil
+                draft.finished(text, arrived: true)
                 phase = .started(reply.spoken ?? "Started.")
                 Haptics.answered()
                 try? await Task.sleep(for: .milliseconds(reply.paneID?.isEmpty == false ? 300 : 1400))
                 started(reply.paneID?.isEmpty == false ? reply.paneID : nil)
             } catch let error as AgentStartError {
+                draft.finished(text, arrived: false)
                 attempt = nil
                 phase = .failed(error, error.message)
                 Haptics.answerFailed()
             } catch {
                 // A reply (even a refusal) is final: a new start gets a new
                 // key. No reply keeps it.
+                draft.finished(text, arrived: false)
                 if !ActionRunner.isTransport(error) { attempt = nil }
                 phase = .failed(nil, model.requestFailure(error).message)
                 Haptics.answerFailed()

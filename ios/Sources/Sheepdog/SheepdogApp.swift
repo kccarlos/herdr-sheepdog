@@ -4,7 +4,7 @@ import SwiftUI
 @main
 struct SheepdogApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
-    @StateObject private var model = SessionViewModel(settings: SheepdogApp.settings())
+    @StateObject private var model = SessionViewModel(settings: SheepdogApp.settings(), draftsFile: SheepdogApp.draftsFile())
     /// The splash carries the launch screen's picture over to the first
     /// frame, then fades. Touches pass through it.
     @State private var showsSplash = true
@@ -19,6 +19,14 @@ struct SheepdogApp: App {
         _ = DebugLaunch.launchedAt
         #endif
         ActionRunner.background = AppActionBackground()
+    }
+
+    /// A UI test's clean slate keeps no unsent words for the next one.
+    private static func draftsFile() -> URL? {
+        #if DEBUG
+        if DebugLaunch.resetState { return nil }
+        #endif
+        return AgentDrafts.standardFile
     }
 
     /// The UI walkthrough that drives this app against a `--voice=off`
