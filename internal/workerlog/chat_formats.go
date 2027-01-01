@@ -143,8 +143,15 @@ var (
 	reminder   = regexp.MustCompile(`(?s)<system-reminder>.*?</system-reminder>`)
 )
 
+// pasteTag is a line that Claude Code (2.1.358) puts around pasted text in its
+// record. Herdr pastes each text of more than one line.
+var pasteTag = regexp.MustCompile(`(?m)^</?pasted_content id="[0-9A-Za-z]+">$\n?`)
+
+// withoutPaste is the text as the user sent it.
+func withoutPaste(text string) string { return strings.TrimSpace(pasteTag.ReplaceAllString(text, "")) }
+
 func (p *chatParser) claudeUser(text string, pics []ChatPicture) {
-	text = strings.TrimSpace(reminder.ReplaceAllString(text, ""))
+	text = withoutPaste(reminder.ReplaceAllString(text, ""))
 	switch m := claudeCommand.FindStringSubmatch(text); {
 	case m != nil:
 		args := ""
