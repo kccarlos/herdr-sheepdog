@@ -82,6 +82,9 @@ func (s *Server) features() []string {
 	if s.deps.Plans != nil {
 		f = append(f, wsproto.FeaturePlans)
 	}
+	if s.deps.Projects != nil {
+		f = append(f, wsproto.FeatureProjects)
+	}
 	return append(f, wsproto.FeatureFeedback)
 }
 
