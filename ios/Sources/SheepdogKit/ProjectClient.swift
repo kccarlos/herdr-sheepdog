@@ -25,6 +25,9 @@ public struct ProjectRefusal: LocalizedError, Equatable, Sendable {
     /// The project, the thread or the item went away meanwhile.
     public var isGone: Bool { ["unknown_project", "unknown_thread", "unknown_item"].contains(code) }
 
+    /// Another folder is the way out: it stands at the folder.
+    public var isAboutFolder: Bool { ["folder", "folder_taken", "factory_running"].contains(code) }
+
     init?(data: Data, status: Int) {
         struct Body: Decodable { let code: String?, error: String?, fix: String? }
         guard let body = try? JSONDecoder().decode(Body.self, from: data), let code = body.code, !code.isEmpty else { return nil }

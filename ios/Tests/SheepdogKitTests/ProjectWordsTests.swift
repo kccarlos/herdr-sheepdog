@@ -1,0 +1,100 @@
+import XCTest
+@testable import SheepdogKit
+
+/// The line, the queue, the field and the notice of a project.
+final class ProjectWordsTests: XCTestCase {
+    private let now = Date(timeIntervalSince1970: 1_800_000_000)
+    private var utc: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        return calendar
+    }
+
+    private func detail(_ head: ProjectHead, stop: ProjectStop? = nil, waiting: ProjectDetail.Waiting = .init(), threads: [ProjectThread] = []) -> ProjectDetail {
+        ProjectDetail(head: head, threads: threads, waiting: waiting, stop: stop)
+    }
+
+    func testTheLineSaysTheImportantPartFirst() throws {
+        XCTAssertEqual(try ProjectSamples.head().lineParts.strong, "2 things need you")
+        XCTAssertEqual(try ProjectSamples.head().lineParts.rest, " · 1 working")
+        XCTAssertEqual(ProjectHead(id: "p", name: "P", line: "2 working · 1 returned").lineParts.strong, "", "nothing stands out while all goes well")
+    }
+
+    func testAReadyProjectThatWasOpenedSaysSinceWhen() {
+        let head = ProjectHead(id: "p", name: "P", line: "Ready · 4 results", lineKind: .ready, readyAt: now.addingTimeInterval(-86_400))
+        XCTAssertEqual(head.listLine(isNew: true, now: now, calendar: utc), "Ready · 4 results")
+        XCTAssertEqual(head.listLine(isNew: false, now: now, calendar: utc), "Ready · yesterday")
+        XCTAssertEqual(ProjectSign(head, isNew: true), .checked)
+        XCTAssertEqual(ProjectSign(head, isNew: false), .idle)
+    }
+
+    /// Catches a newer question that pushes the older one away, and a question of an agent that is not in the project.
+    func testOneQueueTheOldestFirst() throws {
+        func question(_ id: String, _ text: String) -> PendingAction { PendingAction(id: id, paneID: "w6:p1", kind: "answer_prompt", createdAt: RFC3339Date.date(from: text)) }
+        let view = try ProjectSamples.detail()
+        let asks = ProjectAsk.queue(view, questions: [question("act-12", "2027-01-02T10:12:00Z"), question("other", "2027-01-02T08:00:00Z")])
+        XCTAssertEqual(asks.map(\.id), ["decision.1", "question.act-12"])
+        guard case let .permission(_, run, title) = asks[1] else { return XCTFail("a permission") }
+        XCTAssertEqual(run, "t3")
+        XCTAssertEqual(title, "New header")
+    }
+
+    func testAnAnsweredDecisionAsksNoMore() {
+        var view = detail(ProjectHead(id: "p", name: "P"))
+        view.decisions = [ProjectDecision(n: 1, text: "Keep?", answer: "Keep")]
+        XCTAssertEqual(ProjectAsk.queue(view, questions: []), [])
+    }
+
+    func testTheFieldNeverOffersWhatItCannotDo() {
+        func field(_ hold: ProjectHold = .none, _ lead: ProjectHead.Lead.State = .idle, asks: Bool = false, archived: Bool = false) -> ProjectField {
+            ProjectField(ProjectHead(id: "p", name: "P", archived: archived, lead: .init(state: lead), hold: hold), leadAsks: asks)
+        }
+        XCTAssertEqual(field(), .open)
+        XCTAssertEqual(field(.restart), .open, "a message continues it")
+        XCTAssertEqual(field(.quota), .open)
+        XCTAssertEqual(field(.stopped), .closed("Continue first, then write"))
+        XCTAssertEqual(field(.none, .gone), .closed("Open the lead first, then write"))
+        XCTAssertEqual(field(asks: true), .closed("Answer the question first"))
+        XCTAssertEqual(field(archived: true), .closed("Take it out of the archive first, then write"))
+    }
+
+    func testWhatStopAllReallyStopped() throws {
+        let notice = try XCTUnwrap(ProjectNotice(ProjectSamples.detail("view-stopped"), notifies: true))
+        XCTAssertEqual(notice.title, "Stopped the lead and 2 threads.")
+        XCTAssertEqual(notice.text, "New header is still working.")
+        XCTAssertEqual(notice.actions, [.terminal("t3"), .goOn])
+        let running = detail(ProjectHead(id: "p", name: "P", hold: .stopped), stop: ProjectStop(done: 1, of: 3))
+        XCTAssertNil(ProjectNotice(running, notifies: true), "it says what stopped only when it is over")
+    }
+
+    /// Catches a Continue that the daemon would only answer with the same quota again, and a promise of a notification that never comes.
+    func testOutOfQuota() throws {
+        let until = now.addingTimeInterval(3600)
+        let held = detail(ProjectHead(id: "p", name: "P", hold: .quota, holdUntil: until))
+        let notice = try XCTUnwrap(ProjectNotice(held, notifies: true, now: now))
+        XCTAssertEqual(notice.actions, [])
+        XCTAssertTrue(notice.text.contains("notification"))
+        XCTAssertFalse(try XCTUnwrap(ProjectNotice(held, notifies: false, now: now)).text.contains("notification"))
+        XCTAssertEqual(ProjectNotice(held, notifies: true, now: until)?.actions, [.goOn])
+    }
+
+    func testTheOtherNotices() {
+        let gone = detail(ProjectHead(id: "p", name: "P", lead: .init(state: .gone)), waiting: .init(reports: 1), threads: [ProjectThread(id: "t1", title: "T")])
+        XCTAssertEqual(ProjectNotice(gone, notifies: true)?.text, "1 result waits. The threads keep working.")
+        XCTAssertEqual(ProjectNotice(gone, notifies: true)?.actions, [.reopen, .fresh])
+        XCTAssertEqual(ProjectNotice(detail(ProjectHead(id: "p", name: "P"), waiting: .init(reports: 2, why: "owner")), notifies: true)?.actions, [.goOn])
+        XCTAssertNil(ProjectNotice(detail(ProjectHead(id: "p", name: "P"), waiting: .init(reports: 1, why: "hour")), notifies: true))
+    }
+
+    func testTheWordsOfAThread() throws {
+        let view = try ProjectSamples.detail()
+        let line = { (id: String) in view.thread(id)?.line() }
+        XCTAssertEqual(line("t1"), "Checked by the lead")
+        XCTAssertEqual(line("t3"), "Needs you")
+        XCTAssertEqual(line("t4"), "Measure them · 1 of 2")
+        XCTAssertEqual(line("t5"), "Asked the lead")
+        XCTAssertEqual(view.thread("t1")?.resultFoot, "Checked by the lead: opened both pages.")
+        XCTAssertEqual(view.thread("t2")?.resultFoot, "Not checked yet · left out: The blog")
+        XCTAssertEqual(view.listed.map(\.id).prefix(1), ["t3"], "what runs comes first")
+    }
+}
