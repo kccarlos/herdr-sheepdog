@@ -1,0 +1,264 @@
+package projects
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"time"
+	"unicode/utf8"
+)
+
+// draft is one text for a run, made under the mutex.
+type draft struct {
+	text  string
+	items []int64
+	wake  bool
+	brief bool // it has the first text
+	// back undoes what the draft did to the run when nothing was typed.
+	back func(r *Run)
+	// done goes into the record with a text that went, or may have.
+	done func(p *Project, r *Run)
+}
+
+// errNothing: there is nothing to send, or it may not go now.
+var errNothing = errors.New("projects: nothing to send")
+
+// send types one text to a run whose gate the caller holds. build decides
+// under the mutex whether it may go at all, so that a stop that was written
+// before wins. The delivery stands in the record as sending before a letter is
+// typed: whatever happens then, it is never typed twice.
+func (e *Engine) send(ctx context.Context, id, run string, owner bool, build func(en *entry, p *Project, r *Run, n int64) (draft, error)) error {
+	var d draft
+	var to Run
+	var n int64
+	began := e.clock()
+	err := e.change(id, must|quiet, func(en *entry, p *Project) error {
+		r := p.run(run)
+		if r == nil || r.Phase == PhaseClosed || r.Pane == "" || p.Archived {
+			return errNothing
+		}
+		n = p.Last.Delivery + 1
+		var err error
+		if d, err = build(en, p, r, n); err != nil {
+			return err
+		}
+		p.Last.Delivery = n
+		p.Deliveries = append(p.Deliveries, Delivery{N: n, To: run, At: e.now(), Wake: d.wake, State: DeliverySending, Items: list(d.items)})
+		for i := range p.Queue {
+			if slices.Contains(d.items, p.Queue[i].N) {
+				p.Queue[i].Sent = n
+			}
+		}
+		to = *r
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+
+	err = e.host.Deliver(ctx, to, d.text, owner)
+	state, code := DeliverySent, ""
+	var wait ErrWait
+	switch {
+	case err == nil:
+	case errors.Is(err, ErrUnsure):
+		state, code = DeliveryUnsure, "unsure"
+	case errors.As(err, &wait):
+		state, code = "", wait.Code
+	case errors.Is(err, ErrGone):
+		state, code = "", "gone"
+	case errors.Is(err, ErrSession):
+		state, code = "", "session"
+	default:
+		state, code = "", "error"
+	}
+
+	how := 0
+	if state == "" {
+		how = quiet
+	}
+	var ended []Run
+	var tell []Notice
+	_ = e.change(id, how, func(en *entry, p *Project) error {
+		now := e.now()
+		p.settle(n, state, now)
+		r := p.run(run)
+		if r == nil {
+			return nil
+		}
+		if state == "" {
+			if d.back != nil {
+				d.back(r)
+			}
+			return nil
+		}
+		en.live(run).sent = began
+		if r.Role == RoleLead {
+			en.wake = d.wake && state == DeliverySent
+		}
+		if d.brief {
+			ended = p.briefed(r, now)
+		}
+		if d.done != nil {
+			d.done(p, r)
+		}
+		if d.wake && state == DeliveryUnsure && p.Hold == "" {
+			tell = append(tell, p.notice(sayUnsure, p.hold(HoldUnsure, sayUnsure, now), true))
+		}
+		return nil
+	})
+	e.log.Log(logSource, LogDelivery, to.Pane, map[string]any{
+		"project": id, "run": run, "n": n, "items": len(d.items), "state": state, "error": code})
+	e.notify(tell...)
+	for _, r := range ended {
+		e.removeMail(id, r.ID)
+		if r.Pane != "" {
+			e.spawn(func(ctx context.Context) { _ = e.host.Close(ctx, r.Pane) })
+		}
+	}
+	return err
+}
+
+// sendAll sends what waits, when its agent rests.
+func (e *Engine) sendAll(ctx context.Context, id string, at map[string]seen) {
+	p, err := e.get(id)
+	if err != nil {
+		return
+	}
+	lead := p.lead().ID
+	for _, r := range p.Runs {
+		s := at[r.ID]
+		if r.Role == RoleLead && r.ID != lead || !s.rests() || s.Held {
+			continue
+		}
+		build := e.leadDraft
+		if r.Role == RoleThread {
+			if r.Phase != PhaseStarting && !p.waits(r.ID) {
+				continue
+			}
+			build = e.threadDraft
+		} else if r.Phase != PhaseStarting && len(p.reports()) == 0 {
+			continue
+		}
+		release, ok := e.tryTake(id, r.ID)
+		if !ok {
+			continue
+		}
+		_ = e.send(ctx, id, r.ID, false, build)
+		release()
+	}
+}
+
+// leadDraft is the first text of a lead, or a wake by the rules of 7.3.
+func (e *Engine) leadDraft(en *entry, p *Project, r *Run, n int64) (draft, error) {
+	if en.live(r.ID).owners > 0 || p.lead().ID != r.ID {
+		return draft{}, errNothing
+	}
+	head := p.headLine(r, n)
+	if r.Phase == PhaseStarting {
+		// Only a lead the owner started after Stop all begins while it holds.
+		if p.Hold == HoldStopped && p.HoldSince != nil && !r.Started.After(*p.HoldSince) {
+			return draft{}, errNothing
+		}
+		return draft{text: head + e.leadText(p, r), brief: true}, nil
+	}
+	now := e.now()
+	if p.Hold != "" || len(since(p.Wakes, now, time.Hour)) >= WakesPerHour || p.WakesAlone >= WakesAlone {
+		return draft{}, errNothing
+	}
+	text, items, oldest := p.batch()
+	if len(items) == 0 || now.Sub(oldest) < WakeDelay {
+		return draft{}, errNothing
+	}
+	d := draft{wake: true, items: items, text: head}
+	if r.needsBrief() {
+		d.brief = true
+		d.text += e.leadText(p, r) + "\n\n"
+	}
+	d.text += text + "\n" + "If nothing here matters to the user, say so in one short line. Command: " + e.cmd(r) + " status"
+	return d, nil
+}
+
+// batch are the reports that go together, the oldest first.
+func (p *Project) batch() (text string, items []int64, oldest time.Time) {
+	var parts []string
+	room := WakeChars
+	for _, it := range p.reports() {
+		if it.Sent != 0 {
+			continue
+		}
+		part := quote(it.Text)
+		if utf8.RuneCountInString(part) > WakeChars { // status has the whole
+			part = string([]rune(part)[:WakeChars-100]) + "…\n> (Cut. Run status for the rest.)"
+		}
+		size := utf8.RuneCountInString(part) + 1
+		if len(items) == WakeItems || len(items) > 0 && size > room {
+			break
+		}
+		if len(items) == 0 || it.At.Before(oldest) {
+			oldest = it.At
+		}
+		room -= size
+		parts, items = append(parts, part), append(items, it.N)
+	}
+	if len(items) == 0 {
+		return "", nil, time.Time{}
+	}
+	return reportsText(parts), items, oldest
+}
+
+// threadDraft is a thread's task, words of the lead or the reminder.
+func (e *Engine) threadDraft(_ *entry, p *Project, r *Run, n int64) (draft, error) {
+	if !threadsMayGo(p.Hold) {
+		return draft{}, errNothing
+	}
+	var items []int64
+	var tells []string
+	remind := false
+	for _, it := range p.Queue {
+		if it.To != r.ID || it.Sent != 0 {
+			continue
+		}
+		items = append(items, it.N)
+		if it.Kind == ItemTell {
+			tells = append(tells, it.Text)
+		} else {
+			remind = true
+		}
+	}
+	if r.Phase != PhaseStarting && len(items) == 0 {
+		return draft{}, errNothing
+	}
+	d := draft{items: items, text: p.headLine(r, n)}
+	if r.Phase == PhaseStarting || r.needsBrief() {
+		d.brief = true
+		d.text += e.threadText(p, r)
+	}
+	switch {
+	case len(tells) > 0:
+		if d.brief {
+			d.text += "\n\n"
+		}
+		d.text += e.tellText(r, tells)
+	case remind && !d.brief:
+		d.text += e.remindText(r)
+	}
+	was := *r
+	// It works from now on: its own report may come before Deliver returns.
+	r.Phase, r.Why, r.Nudged = PhaseWorking, "", remind && len(tells) == 0
+	d.back = func(r *Run) {
+		if r.Phase == PhaseWorking {
+			r.Phase, r.Why, r.Nudged = was.Phase, was.Why, was.Nudged
+		}
+	}
+	if len(tells) > 0 {
+		d.done = func(p *Project, r *Run) {
+			say := "The lead wrote to " + r.Title + "."
+			if was.Phase == PhaseAsked {
+				say = "The lead answered " + r.Title + "."
+			}
+			p.event(EventTold, r.ID, say, e.now())
+		}
+	}
+	return d, nil
+}
