@@ -52,12 +52,12 @@ func TestSamplesAreTheTypes(t *testing.T) {
 		"messages.json": &messages, "routes.json": &[]routeCase{}, "refusals.json": &refusals,
 		"offers.json": &offers, "settings.json": &[]settingsCase{},
 	}
-	files, err := filepath.Glob("testdata/*")
+	files, err := filepath.Glob("testdata/voicecall/*")
 	if err != nil || len(files) != len(samples) {
 		t.Fatalf("testdata has %v, want one file for each of the %d samples (%v)", files, len(samples), err)
 	}
 	for name, to := range samples {
-		b, err := os.ReadFile(filepath.Join("testdata", name))
+		b, err := os.ReadFile(filepath.Join("testdata", "voicecall", name))
 		if err != nil {
 			t.Fatal(err)
 		}

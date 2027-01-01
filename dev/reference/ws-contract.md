@@ -2836,7 +2836,7 @@ Feature `voice-call`. The person's call is put through to an agent that has a vo
 [0027](../design/0027-voice-transfer.md)); the front desk, the voice of the rest of this page,
 is on hold meanwhile. The structs and constants in `internal/voicecall/types.go` are the
 source of truth for every shape, limit, reason and sentence below, and
-`internal/voicecall/testdata/` has a sample of each, which the clients' tests read too.
+`internal/voicecall/testdata/voicecall/` has a sample of each, which the clients' tests read too.
 
 | Route | Body | Answer |
 |---|---|---|

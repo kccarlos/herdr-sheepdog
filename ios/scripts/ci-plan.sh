@@ -34,7 +34,7 @@ tier() {
     case "$path" in
       ''|*.md|ios/docs/*) continue ;;
       ios/Tests/SheepdogKitTests/*|ios/Tests/SheepdogMacTests/*|ios/ci_scripts/*|scripts/testreport.py|scripts/testgate.py|\
-      cmd/*|internal/web/*|internal/voice/wsproto/*|internal/termproto/*|testdata/protocol/*|testdata/pair/*|internal/projects/testdata/*|go.mod|go.sum)
+      cmd/*|internal/web/*|internal/voice/wsproto/*|internal/termproto/*|testdata/protocol/*|testdata/pair/*|internal/projects/testdata/*|internal/voicecall/testdata/*|go.mod|go.sum)
         [[ "$result" == full ]] || result=smoke ;;
       # git quotes a path with a quote or control character: not readable here.
       ios/*|.github/workflows/ios.yml|\"*) result=full ;;
