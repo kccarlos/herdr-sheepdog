@@ -60,6 +60,11 @@ func TestShowPair(t *testing.T) {
 	if out := draw(p, cells-1); strings.Contains(out, "▀") || !strings.Contains(out, link) || !strings.Contains(plain(out), "at least "+strconv.Itoa(cells)+" columns wide") {
 		t.Errorf("a window too narrow for the code:\n%s", out)
 	}
+	one := p
+	one.Addresses = twoAddrs[1:]
+	if out := plain(draw(one, 80)); strings.Contains(out, "first of these") || !strings.Contains(out, "The browser opens 192.168.1.20:7777") {
+		t.Errorf("one address:\n%s", out)
+	}
 	p.Trusted = true
 	if out := draw(p, 80); strings.Contains(out, "warns you") || strings.Contains(out, "Safari") {
 		t.Errorf("a warning for a trusted certificate:\n%s", out)

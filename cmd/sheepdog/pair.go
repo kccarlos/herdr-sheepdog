@@ -335,12 +335,14 @@ func showPair(o style.Out, w io.Writer, code string, p pairResponse, waits bool)
 	}
 	o.Gap()
 	o.Say("The browser opens " + p.Opens + pairWhere(p) + ".")
-	o.Say("The app keeps the first of these that answers:")
-	var addrs [][2]string
-	for _, a := range p.Addresses {
-		addrs = append(addrs, [2]string{a.Kind, pair.HostPort(a.URL)})
+	if len(p.Addresses) != 1 || pair.HostPort(p.Addresses[0].URL) != p.Opens { // else the line above said it
+		o.Say("The app keeps the first of these that answers:")
+		var addrs [][2]string
+		for _, a := range p.Addresses {
+			addrs = append(addrs, [2]string{a.Kind, pair.HostPort(a.URL)})
+		}
+		o.Pairs(addrs)
 	}
-	o.Pairs(addrs)
 	o.Gap()
 	if pair.Front(p.Addresses, pair.KindTailscale) == "" {
 		o.Say("Away from home too? Put Tailscale on this computer and the phone, then pair again: https://tailscale.com/download")

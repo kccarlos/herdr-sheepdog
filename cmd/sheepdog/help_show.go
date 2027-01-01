@@ -68,33 +68,21 @@ func showHelp(o style.Out, done bool) {
 	}
 }
 
-// showWelcome answers `sheepdog` alone: the dog, and the names of all
-// commands, so that the dog is still on the screen when they are printed.
+// showWelcome answers `sheepdog` alone: the dog and two next steps, few
+// enough lines for a small window. The help has the commands.
 func showWelcome(o style.Out, done bool) {
 	next := "sheepdog setup"
 	if done {
-		next = "sheepdog help"
+		next = "sheepdog status"
 	}
-	if !o.Dog("sheepdog "+version, tagline, next) {
-		o.Title(tagline)
-		o.Next(next)
+	if o.Dog("sheepdog "+version, tagline, next, "sheepdog help") {
+		return
 	}
+	o.Title("sheepdog " + version)
+	o.Say(tagline)
 	o.Gap()
-	var names [][2]string
-	for i, group := range usageGroups() {
-		var row []string
-		for _, c := range group {
-			row = append(row, c[0])
-		}
-		names = append(names, [2]string{helpGroups[i].title, strings.Join(row, ", ")})
-	}
-	o.Pairs(names)
-	o.Gap()
-	if !done {
-		o.Say("sheepdog help says what each one does.")
-	}
-	o.Say("sheepdog pair --help explains one command.")
-	o.Say("sheepdog dev --help is for developers.")
+	o.Next(next)
+	o.Next("sheepdog help")
 }
 
 // setupDone looks only whether setup has left a file: help never contacts
@@ -117,7 +105,7 @@ func setUp(configPath, envFile string) bool {
 // greet shows the dog at the start of a person's first setup.
 func greet(stdout io.Writer) {
 	o := style.For(stdout)
-	if o.Dog("sheepdog "+version, tagline, "") {
+	if o.Dog("sheepdog "+version, tagline) {
 		o.Gap()
 	}
 }
