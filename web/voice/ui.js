@@ -390,5 +390,5 @@ export function createUI({ state, approvals, openCard, misread, say, loadOlder, 
     if ($('text-input').value.trim() === words) $('text-input').value = '';
     paintLink();
   }
-  return { paint, tick, go, cards, tooSoon, tell, held, agent, drafts: () => Object.entries(drafts).some(([to, words]) => to !== aim && words.trim()) };
+  return { paint, tick, go, cards, tooSoon, tell, held, agent, drafts: () => Object.entries(drafts).some(([to, words]) => to !== aim && words.trim()) || files.unsent() };
 }

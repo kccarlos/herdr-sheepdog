@@ -591,7 +591,8 @@ struct AgentCard: View {
                     filesAvailable: showsFiles
                 ),
                 services: model.browserServices(scope: .agent(paneID: agent.paneID), changesPane: agent.paneID, computer: computer),
-                start: tab
+                start: tab,
+                comments: model.browserComments(for: agent, computer: computer)
             )
             .presentationSizing(.page)
         }

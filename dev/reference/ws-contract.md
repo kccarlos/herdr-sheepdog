@@ -2028,6 +2028,11 @@ Both are logged as metadata only: `web.changes {repo, files, hidden, truncated,
 dur_ms}` and `web.changes.diff {bytes, truncated, status}`, never a path or
 a line of the diff.
 
+Comments on a diff's lines have no route: the app and the web page keep them in
+memory and send them as one prompt with `POST /api/agents/{pane_id}/input`. Both
+write the same text (`DiffCommentsText`, `commentsText`); the cases are in
+`ios/Tests/Fixtures/diff-comments.json`.
+
 ## Code state
 
 One line on where the code of a stopped agent stands: `code_state` on an agent

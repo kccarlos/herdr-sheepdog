@@ -6,6 +6,8 @@ import Observation
 @Observable
 public final class PromptDraft {
     public var text = ""
+    /// Written on the lines of its changes.
+    public let comments = DiffComments()
 
     public init() {}
 

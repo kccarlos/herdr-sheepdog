@@ -279,6 +279,8 @@ public struct DiffLine: Equatable, Identifiable, Sendable {
     public var kind: Kind
     public var oldNumber: Int?
     public var newNumber: Int?
+    /// Of a removed line: the new side's line it stood before.
+    public var before: Int?
     public var segments: [Segment]
 
     public var text: String { segments.map(\.text).joined() }
@@ -322,7 +324,7 @@ public enum DiffParser {
                 newNo += 1
             case "-":
                 if !added.isEmpty { flushPairs() }
-                lines.append(DiffLine(id: lines.count, kind: .removed, oldNumber: oldNo, segments: [.init(String(line.dropFirst()))]))
+                lines.append(DiffLine(id: lines.count, kind: .removed, oldNumber: oldNo, before: newNo, segments: [.init(String(line.dropFirst()))]))
                 removed.append(lines.count - 1)
                 oldNo += 1
             case " ":

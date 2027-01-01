@@ -138,9 +138,14 @@ narrow for that, the conversation makes room until you go back or press
 - **See what an agent changed:** **Changes** lists the files that are not
   committed in the whole repository its folder is in, also those another agent
   changed. Press one to see its lines. **Files** has everything in that folder,
-  with a search by name; it shows text, Markdown and pictures. You can only read
-  here. Files that may hold secrets, such as `.env`, are counted but not shown.
+  with a search by name; it shows text, Markdown and pictures. You cannot edit
+  files here. Files that may hold secrets, such as `.env`, are counted but not shown.
   <br><img src="../assets/docs/changes-web-phone.webp" alt="Reading the diff of one file on a phone" width="240">
+- **Comment on what it changed:** press a line in **Changes** and write; with the
+  keyboard, press Tab to reach the lines, then the arrows and Enter. The button under
+  the lines says how many comments there are and sends them to the agent
+  as one message. They stay until they are sent or the page is closed or reloaded.
+  [The app's page](app-screens.md#changes) says more.
 - **Start a plan** that [Claude Code or your AI personal assistant](commands.md#hand-over-a-plan)
   handed over: open it under **A plan for you**, read it, add the files it needs, pick how to run it and
   press **Start**, or **Decline**. A browser on this computer must be paired for

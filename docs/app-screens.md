@@ -388,6 +388,18 @@ read, or when the agent waits for something that only its terminal can answer.
 added and removed; tap one for its diff. It only shows changes and never edits
 anything. "No repository" means the agent's folder is not a git repository.
 
+- **Comment on a line.** Tap a line of a diff, write, and tap **Save**. Do the same
+  for other lines and files; a line with a comment has a small bubble.
+- **Send them together.** The button at the bottom says how many comments there are. Tap
+  it to read them, tap one to change or delete it, add a line about everything,
+  then **Send**. The agent gets one message with each file, line number, the line
+  and your comment, as if you had typed it. If the agent waits at a question, the
+  message is not sent and your comments stay.
+- Comments stay when you close the screen, and until you quit the app. They keep the line
+  they were written on, also when the agent has changed it since. Each agent has its own.
+- There are no comments in a space's **Changes**, which is not about one agent, or for a
+  session you can only look at.
+
 ### Files
 
 In the app, with a second computer paired, the header of Files and Changes names the computer.

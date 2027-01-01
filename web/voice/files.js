@@ -1,9 +1,11 @@
 // What an agent changed, and the files in its folder: two pages beside its last
-// words and its terminal. Read only. The address says what is open
-// (#agent/<pane>/changes/<path>, /files/<folder>, /file/<path>), so back and a
-// reload work; ui.js reads it, agent.js shows and hides the pages.
+// words and its terminal. Read only; the comments on a diff's lines are
+// comments.js's. The address says what is open (#agent/<pane>/changes/<path>,
+// /files/<folder>, /file/<path>), so back and a reload work; ui.js reads it,
+// agent.js shows and hides the pages.
 
 import { esc, renderMarkdown } from '../static/markdown.js';
+import { commentOn, createComments, diffLines } from './comments.js';
 import { icon, put } from './screens.js';
 
 const $ = (id) => document.getElementById(id);
@@ -53,24 +55,32 @@ function changesList(got, at) {
 
 /** A unified diff as HTML: what git says about the file is left out, and lines
  * of one kind stay together, so a screen reader hears "Added" once. bare: git
- * said nothing about it, it is only lines. */
-export function diffHTML(diff, bare = false) {
+ * said nothing about it, it is only lines. comments: those on this file; each
+ * line then takes one, with a press or with its button. */
+export function diffHTML(diff, bare = false, comments = null) {
   const lines = String(diff || '').replace(/\n$/, '').split('\n');
   const from = bare ? 0 : lines.findIndex((l) => l.startsWith('@@'));
-  const blocks = [];
+  const blocks = [], at = comments && diffLines(diff);
+  let no = 0;
+  const drawn = (line) => {
+    if (!at?.[no] || !/^[ +-]/.test(line)) return esc(line) + (at ? '\n' : '');
+    const i = no++, { number, deleted } = at[i], had = commentOn(comments, at[i]);
+    return '<span class="ln" data-line="' + i + '">' + esc(line) + '<button data-comment="' + i + '" tabindex="' + (i ? -1 : 0) + '"' + (had ? ' class="on"' : '') + ' aria-label="' + (had ? 'Change the comment on ' : 'Comment on ') + (deleted ? 'deleted line ' : 'line ') + number + '"></button></span>';
+  };
   for (const line of from < 0 ? [] : lines.slice(from)) {
     const part = /^@@ .*?\+(\d+)\S* @@ ?(.*)$/.exec(line);
     const kind = part ? 'part' : { '+': 'plus', '-': 'minus' }[line[0]] || '';
     if (kind === 'part' || blocks.at(-1)?.kind !== kind) blocks.push({ kind, lines: [] });
-    blocks.at(-1).lines.push(part ? 'Line ' + part[1] + (part[2] && ', ' + part[2]) : line);
+    blocks.at(-1).lines.push(part ? esc('Line ' + part[1] + (part[2] && ', ' + part[2])) : drawn(line));
   }
   const heard = { plus: 'Added:', minus: 'Removed:' };
-  return blocks.map((b) => '<span class="' + b.kind + '">' + (heard[b.kind] ? '<span class="sr">' + heard[b.kind] + ' </span>' : '') + esc(b.lines.join('\n')) + '</span>').join('');
+  return blocks.map((b) => '<span class="' + b.kind + '">' + (heard[b.kind] ? '<span class="sr">' + heard[b.kind] + ' </span>' : '') + b.lines.join(at ? '' : '\n') + '</span>').join('');
 }
 
-function change(got, inFiles) {
-  const lines = diffHTML(got.diff);
-  return say([STATUS[got.status], got.old_path && 'before: ' + got.old_path, !got.binary && (got.added || got.deleted) && got.added + ' added, ' + got.deleted + ' removed'].filter(Boolean).join(', '))
+function change(got, inFiles, comments) {
+  const lines = diffHTML(got.diff, false, comments);
+  const about = [STATUS[got.status], got.old_path && 'before: ' + got.old_path, !got.binary && (got.added || got.deleted) && got.added + ' added, ' + got.deleted + ' removed'].filter(Boolean).join(', ');
+  return say([about, comments && lines && 'Press a line to comment on it.'].filter(Boolean).join('. '))
     + (lines ? '<pre class="diff">' + lines + '</pre>' : empty(got.binary ? 'This file is not text, or too large, so there are no lines to show.' : got.added || got.deleted ? 'Its lines could not be read.' : STATUS[got.status] === 'New file' ? 'This file is empty.' : 'No line of it changed.'))
     + (got.truncated ? say('The rest is too long to show here.') : '')
     + (inFiles && got.status !== 'deleted' ? '<p class="acts"><button class="pill2 quiet" data-go="' + esc(inFiles) + '">Open the file</button></p>' : '');
@@ -104,7 +114,7 @@ function fileView(got, src, raw) {
 }
 
 /** The page: where it is, and what was read; got: undefined until then. */
-export function filesPage({ part, path = '', at, src = '', root = 'Files', cwd = '', got, asked = '', raw = false }) {
+export function filesPage({ part, path = '', at, src = '', root = 'Files', cwd = '', got, asked = '', raw = false, comments = null }) {
   const up = (to, name) => '<button data-go="' + esc(to) + '">' + esc(name) + '</button>';
   const folders = path.split('/').filter(Boolean).slice(0, -1);
   const above = part === 'changes' ? (path ? [up(at + '/changes', 'All changes')] : [])
@@ -117,12 +127,14 @@ export function filesPage({ part, path = '', at, src = '', root = 'Files', cwd =
   if (part === 'changes' && path) {
     // Paths are from the top of the repository; the agent may work in a folder of it.
     const top = got.root && got.root + '/' + path;
-    return head + change(got, top && cwd && top.startsWith(cwd + '/') ? at + '/file/' + steps(top.slice(cwd.length + 1)) : '');
+    return head + change(got, top && cwd && top.startsWith(cwd + '/') ? at + '/file/' + steps(top.slice(cwd.length + 1)) : '', comments?.filter((c) => c.path === path));
   }
   return head + (part === 'changes' ? changesList(got, at) : got.entries ? filesList(got, at, asked) : fileView(got, src, raw)) + button('again', 'Read again');
 }
 
-export function createFiles({ state, authedFetch, tell, changed }) {
+/** send: gives the agent on the screen a message; whether it has it. */
+export function createFiles({ state, authedFetch, tell, changed, send }) {
+  const comments = createComments({ send, changed });
   let pane = '', part = '', path = '';
   let folder = '', asked = ''; // the folder that is searched, and for what
   let raw = false, typing;
@@ -135,7 +147,7 @@ export function createFiles({ state, authedFetch, tell, changed }) {
   const url = () => (part === 'files' ? list() + (asked ? '&q=' + encodeURIComponent(asked) : '') : base() + (part === 'file' ? '/files/' : '/changes') + (part === 'changes' && path ? '/' : '') + steps(path));
 
   function open(of, to = '', where = '') {
-    if (of !== pane) kept = {};
+    if (of !== pane) { kept = {}; comments.close(); }
     if (of !== pane || (to === 'files' && where !== folder)) {
       folder = where;
       $('files-search').value = asked = '';
@@ -177,10 +189,11 @@ export function createFiles({ state, authedFetch, tell, changed }) {
     if (state.offline) readFor = '';
     else if (now !== readFor && !document.hidden) { readFor = now; load(); }
     $('files-search').hidden = part !== 'files';
+    comments.paint(agent);
     const got = kept[url()] || (state.offline ? { failed: (state.host || 'Your computer') + ' does not answer.' } : undefined);
     const cwd = String(agent.cwd || '').replace(/\/+$/, '');
-    const from = [url(), got?.failed && state.offline ? got.failed : got, raw, cwd];
-    if (from.some((x, i) => x !== drawn[i])) drawn = [...from, filesPage({ part, path, at: 'agent/' + encodeURIComponent(pane), src: url(), root: nameOf(cwd) || undefined, cwd, got, asked: part === 'files' ? asked : '', raw })];
+    const from = [url(), got?.failed && state.offline ? got.failed : got, raw, cwd, comments.list()];
+    if (from.some((x, i) => x !== drawn[i])) drawn = [...from, filesPage({ part, path, at: 'agent/' + encodeURIComponent(pane), src: url(), root: nameOf(cwd) || undefined, cwd, got, asked: part === 'files' ? asked : '', raw, comments: comments.list() })];
     const box = $('agent-files'), top = box.scrollTop; // Safari starts again at the top
     if (put($('files-body'), () => drawn.at(-1)) && top) box.scrollTop = top;
   }
@@ -200,6 +213,19 @@ export function createFiles({ state, authedFetch, tell, changed }) {
     kept[url()] = { failed: 'This picture cannot be shown.' };
     changed();
   }, true);
+  $('files-body').addEventListener('click', (e) => {
+    const on = e.target.closest('[data-line]');
+    // Words that were just marked, to copy them, are no press.
+    if (on && (e.target.closest('button') || getSelection().isCollapsed)) comments.edit({ path, ...diffLines(kept[url()]?.diff)[on.dataset.line] });
+  });
+  $('files-body').addEventListener('keydown', (e) => { // one stop for Tab, the arrows go from line to line
+    const by = { ArrowUp: -1, ArrowDown: 1 }[e.key], on = e.target.closest('[data-comment]');
+    const next = by && on && $('files-body').querySelector('[data-comment="' + (Number(on.dataset.comment) + by) + '"]');
+    if (!next) return;
+    e.preventDefault();
+    [on.tabIndex, next.tabIndex] = [-1, 0];
+    next.focus();
+  });
 
-  return { open, paint, press, part: () => part };
+  return { open, paint, press, part: () => part, unsent: comments.any };
 }

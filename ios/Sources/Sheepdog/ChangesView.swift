@@ -29,6 +29,8 @@ struct ChangesListView: View {
     let reload: () async -> Void
     /// Where the folder's files are, when they can be browsed.
     let showFiles: (() -> Void)?
+    /// A diff's lines take comments for the agent.
+    var takesComments = false
 
     var body: some View {
         switch phase {
@@ -125,6 +127,12 @@ struct ChangesListView: View {
                     .font(.footnote)
                     .foregroundStyle(Theme.muted)
                     .padding(.horizontal, 4)
+                if takesComments {
+                    Text("To comment for the agent, open a file and tap a line.")
+                        .font(.footnote)
+                        .foregroundStyle(Theme.muted)
+                        .padding(.horizontal, 4)
+                }
             }
             .padding(.horizontal, 16)
             .padding(.top, 10)
@@ -224,12 +232,15 @@ struct DiffView: View {
     /// Every changed file, for "go to another file"; one file has no jump.
     var files: [ChangedFile] = []
     var jump: (ChangedFile) -> Void = { _ in }
+    /// The agent's; nil when it takes none.
+    var comments: DiffComments?
 
     @State private var lines: [DiffLine]?
     @State private var diff: FileDiff?
     @State private var failure: Error?
     @State private var wrap = true
     @State private var jumping = false
+    @State private var commenting: DiffComment?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private var canJump: Bool { files.count > 1 }
@@ -284,7 +295,29 @@ struct DiffView: View {
         .sheet(isPresented: $jumping) {
             DiffJumpSheet(files: files, current: file.path, pick: jump)
         }
+        .sheet(item: $commenting) { comment in
+            if let comments { DiffCommentEditor(comments: comments, comment: comment) }
+        }
         .task { await refresh() }
+    }
+
+    /// A line of the file takes a comment with a tap; a section's header does not.
+    @ViewBuilder private func row(_ line: DiffLine) -> some View {
+        if let comments, let new = DiffComment(path: file.path, line: line) {
+            let had = comments.on(new)
+            Button { commenting = had ?? new } label: {
+                DiffRow(line: line, wrap: wrap, commented: had != nil)
+            }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(DiffRow.spoken(line))
+            .accessibilityValue(had == nil ? "" : "Has your comment")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction(named: (had == nil ? "Comment on " : "Change the comment on ") + new.lineName) { commenting = had ?? new }
+            .accessibilityIdentifier("diff.line.\(line.id)")
+        } else {
+            DiffRow(line: line, wrap: wrap)
+        }
     }
 
     @ViewBuilder private var content: some View {
@@ -305,7 +338,7 @@ struct DiffView: View {
                     // The file's folder and status are in the bar above, so
                     // the lines start at once.
                     LazyVStack(alignment: .leading, spacing: 0) {
-                        ForEach(lines) { DiffRow(line: $0, wrap: wrap) }
+                        ForEach(lines) { row($0) }
                         if diff?.truncated == true {
                             Text("The rest of this diff is too long to show here.")
                                 .font(.footnote)
@@ -349,6 +382,7 @@ struct DiffView: View {
 private struct DiffRow: View {
     let line: DiffLine
     let wrap: Bool
+    var commented = false
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 0) {
@@ -359,14 +393,20 @@ private struct DiffRow: View {
             styled
                 .fixedSize(horizontal: !wrap, vertical: true)
                 .frame(maxWidth: wrap ? .infinity : nil, alignment: .leading)
+            if commented {
+                Image(systemName: "text.bubble.fill")
+                    .foregroundStyle(Theme.primaryText)
+                    .padding(.leading, 6)
+            }
         }
         .font(.system(.footnote, design: .monospaced))
         .padding(.vertical, line.kind == .hunk ? 6 : 1)
         .padding(.trailing, 12)
         .background(fill)
+        .contentShape(Rectangle())
         .padding(.top, line.kind == .hunk && line.id > 0 ? 10 : 0)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(accessibilityText)
+        .accessibilityLabel(Self.spoken(line))
     }
 
     private var styled: Text {
@@ -405,7 +445,7 @@ private struct DiffRow: View {
         }
     }
 
-    private var accessibilityText: String {
+    static func spoken(_ line: DiffLine) -> String {
         switch line.kind {
         case .added: "Added: \(line.text)"
         case .removed: "Removed: \(line.text)"

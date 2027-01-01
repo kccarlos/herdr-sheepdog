@@ -1351,7 +1351,7 @@ test('an update does not reload the page under an open question or form', async 
   location.reload = () => { reloads++; };
   const look = async (version) => { page.net.app = { version }; page.look(); page.net.EventSource.on.open(); await page.settled(); page.net.tick(); };
   await look('v1');
-  for (const id of ['agent-ask', 'space-ask']) {
+  for (const id of ['agent-ask', 'space-ask', 'comment-ask']) {
     page.els[id].open = true;
     await look('v2');
     assert.equal(reloads, 0, id);
@@ -1761,6 +1761,63 @@ async function inFolder(t, more = {}, agent = {}) {
   return page;
 }
 const AT = 'agent/m%3Apay';
+
+// What a person does with the dialogs of comments.js; line: which one of the diff.
+async function comment(page, line, words, how = 'save') {
+  page.els['files-body'].on.click({ target: { closest: (s) => ({ '[data-line]': { dataset: { line } }, button: {} })[s] } });
+  page.els['comment-words'].value = words;
+  page.els['comment-ask'].returnValue = how;
+  page.els['comment-ask'].close();
+  await page.settled();
+}
+async function sendComments(page) {
+  page.els['comments-open'].on.click({});
+  page.els['comments-dialog'].returnValue = 'send';
+  page.els['comments-dialog'].close();
+  await page.settled();
+}
+
+test('comments on a diff go to the agent as one message; they stay when it does not go, when the page is left, and when their line is gone', async (t) => {
+  const page = await inFolder(t);
+  const bar = () => (page.els['comments-open'].hidden ? '' : page.els['comments-open'].textContent);
+  page.net.at[PAY + '/changes/docs/a.md'].diff = '@@ -4,2 +4,2 @@\n-old\n+new\n same';
+  await page.go({ tab: 'changes' });
+  await page.go({ go: AT + '/changes/docs/a.md' });
+  await comment(page, 1, 'Why new?');
+  await comment(page, 0, 'Keep it.');
+  await comment(page, 2, 'Not meant.');
+  await comment(page, 2, '', 'delete');
+  assert.match(page.shows(), /aria-label="Change the comment on deleted line 4"/);
+  assert.match(page.shows(), /aria-label="Comment on line 5"/);
+  page.net.at[PAY + '/changes/docs/a.md'] = { ...page.net.at[PAY + '/changes/docs/a.md'], diff: '@@ -4,2 +4,2 @@\n same' };
+  await page.go({ files: 'again' });
+  await page.go({ go: 'now' });
+  await page.go({ go: AT + '/changes' });
+  assert.equal(bar(), '2 comments');
+
+  page.net.act = async () => ({ ok: false, status: 409, json: async () => ({ error: 'pay waits at a prompt' }) });
+  await sendComments(page);
+  assert.match(page.els.error.textContent, /Not sent\. pay waits/);
+  assert.equal(bar(), '2 comments');
+
+  page.net.act = null;
+  page.els['comments-general'].value = 'Be brief.';
+  page.els['comments-general'].on.input({});
+  const before = page.net.acts.length;
+  await sendComments(page);
+  const sent = page.net.acts.slice(before).filter(([to]) => to.endsWith('/input'));
+  assert.equal(sent.length, 1);
+  assert.match(sent[0][1].text, /docs\/a\.md, old line 4 \(deleted\): old\nKeep it\.\n\ndocs\/a\.md, line 4: new\nWhy new\?\n\nIn general:\nBe brief\.$/);
+  assert.equal(bar(), '');
+});
+
+test('a session that can only be looked at offers no comments', async (t) => {
+  const page = await inFolder(t, {}, { view_only: true });
+  await page.go({ tab: 'changes' });
+  await page.go({ go: AT + '/changes/docs/a.md' });
+  assert.match(page.shows(), /\+first/);
+  assert.doesNotMatch(page.shows(), /data-line|[Cc]omment/);
+});
 
 test("an agent's changes: a file opens, and back leads up one step at a time", async (t) => {
   const page = await inFolder(t);
