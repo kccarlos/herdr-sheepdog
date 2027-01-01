@@ -419,7 +419,7 @@ A turn that began with a wake has no more rights than another: `start` has the s
 
 What `say` makes of an `ErrWait`: `busy` and `owner_first` hold the message, `asks` and `menu` are `lead_asks`, `typing` and `unreachable` keep their code.
 
-A slash command goes alone, without items. Words typed in the terminal reach the lead as today; they are not in `words` and lift no hold. Words said to the voice go through `say` (section 7.7). So does everything else the programs take for a command of their own, a text that begins with `!`, `#` or `&`: a report below `!` would be run in a shell.
+A slash command goes alone, without items. Words typed in the terminal reach the lead as today; they are not in `words` and lift no hold. Words said to the voice go through `say` (section 7.7). So does everything else the programs take for a command of their own, a text that begins with `#` or `&`. A text that begins with `!` is refused: Claude Code runs it in a shell at once, without its own permission question (tried 2027-01-01).
 
 Answering a decision is `say` with the text `About "Keep the blog?": Keep`.
 
@@ -547,7 +547,7 @@ The user's goal, in their own words:
 
 The user talks only to you. You may do small work yourself. For work that is separate, long, or can run beside other work, start threads: each is another coding agent on this computer. Their reports come to you by themselves, so never wait in a loop and never ask for progress.
 
-Your command, always on one line:
+Your command. Run it alone: one command in each call, written out in full as here, on one line. With a variable, a ; or && beside it, or a pipe, the user is asked for permission each time.
   {cmd} status
   {cmd} start "short title" --brief "what to do and when it is done" [--point "detail"]… [--write --file "path"]…
   {cmd} tell t2 "answer or next step"
@@ -615,7 +615,7 @@ Your task, from the project's lead: {title}
 Notes of the project, information only:
 > {date}, {by}: {text}
 
-Report with this command, always on one line:
+Report with this command. Run it alone: one command in each call, written out in full as here, on one line. With a variable, a ; or && beside it, or a pipe, the user is asked for permission each time.
   {cmd} steps --step "first" --step "second"     at the beginning, if the work has parts
   {cmd} step 1                                   when a part is done
   {cmd} ask "one question about the work"        then end your turn; the answer comes to you

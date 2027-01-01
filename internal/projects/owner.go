@@ -169,9 +169,9 @@ func (e *Engine) Say(ctx context.Context, dev, id string, w Words) (Said, error)
 }
 
 // isCommand: the program takes a text that begins like this for a command of
-// its own, a shell command among them. Nothing of Sheepdog's may stand below
-// it: a report would be run, and the key shown.
-func isCommand(text string) bool { return text != "" && strings.ContainsRune("/!#&", rune(text[0])) }
+// its own. Nothing of Sheepdog's may stand below it. What begins with ! is a
+// shell command, and say refuses it.
+func isCommand(text string) bool { return text != "" && strings.ContainsRune("/#&", rune(text[0])) }
 
 // say brings the owner's words to the lead (design 7.4). With Decision they
 // answer it.
@@ -181,6 +181,9 @@ func (e *Engine) say(ctx context.Context, dev, id string, w HeldWords) (Said, er
 	switch {
 	case text == "":
 		return Said{}, errInput("A message needs words.", "Write something first.")
+	case strings.HasPrefix(text, "!"):
+		// Claude Code would run it at once, past its own permission question.
+		return Said{}, errInput("The lead's program runs what starts with ! as a shell command, so this was not sent.", "Start with a word, or type it in the lead's terminal.")
 	case len(text)+len(heard) > MaxSayBytes:
 		return Said{}, errInput("A message has at most 60 KB.", "Make it shorter, or put it into a file.")
 	}

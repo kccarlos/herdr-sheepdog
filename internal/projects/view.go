@@ -284,7 +284,7 @@ func (e *Engine) leadState(id string, r *Run, s seen) string {
 		return LeadWaiting
 	case r.Phase == PhaseStarting:
 		return LeadStarting
-	case !s.rests():
+	case !s.rests(), !s.Since.After(sent) && e.clock().Sub(sent) < settleWait: // or it just got a text
 		return LeadWorking
 	case s.Stop != nil && s.Stop.Kind == workerlog.StopQuota && s.Since.After(lifted) && s.Since.After(sent):
 		return LeadOutOfQuota

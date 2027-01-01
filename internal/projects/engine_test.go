@@ -161,7 +161,7 @@ func TestStopWaitsForATextOnItsWay(t *testing.T) {
 func TestWakeThatMayNotGoKeepsItsItems(t *testing.T) {
 	r := newRig(t)
 	id := r.thread("Links")
-	r.ok(id, VerbResult, "", found)
+	r.ok(id, VerbResult, "", found, "not-done", "The blog.")
 	r.tick(WakeDelay - time.Second)
 	if got := r.sent("l1"); len(got) > 0 {
 		t.Fatalf("woken before %s: %q", WakeDelay, got)
@@ -195,7 +195,7 @@ func TestWakeThatMayNotGoKeepsItsItems(t *testing.T) {
 	if len(got) != 1 || len(r.project().Queue) != 0 {
 		t.Fatalf("sent %q, queue %+v", got, r.project().Queue)
 	}
-	has(t, got[0], "] 1 report. ", `> t1 "Links" returned: `+found, r.project().run("l1").Key+" status")
+	has(t, got[0], "] 1 report. ", `> t1 "Links" returned: `+found, "Not done: The blog. Question: none.", r.project().run("l1").Key+" status")
 }
 
 // Guards against work done twice: a text that may have arrived never goes
@@ -525,12 +525,17 @@ func TestFreshLead(t *testing.T) {
 	if got := r.sent("l2"); len(got) != 1 || !strings.Contains(got[0], found) {
 		t.Fatalf("the report that waited: %q", got)
 	}
-	r.rest("l2") // the owner cleared its conversation
+	r.rest("l2")
+	if _, err := r.e.Say(t.Context(), "phone", r.id, Words{Text: "/clear"}); err != nil {
+		t.Fatal(err)
+	}
+	r.sent("l2")
+	r.rest("l2")
 	r.set(r.pane("l2"), func(a *AgentNow) { a.Session = "another" })
 	if _, err := r.e.Say(t.Context(), "phone", r.id, Words{Text: "And now?"}); err != nil {
 		t.Fatal(err)
 	}
-	if got := r.sent("l2"); len(got) != 1 || !strings.Contains(got[0], "You take over") {
+	if got := r.sent("l2"); len(got) != 1 || !strings.Contains(got[0], "You take over") || strings.Contains(got[0], "> /clear") {
 		t.Fatalf("after /clear: %q", got)
 	}
 }
@@ -611,8 +616,8 @@ func TestSay(t *testing.T) {
 		t.Fatalf("words that were refused are kept: %+v, queue %+v", p.Words, p.Queue)
 	}
 	r.onDeliver = nil
-	// A command of the program, with a report and the key below it, would run them.
-	for _, text := range []string{"/compact", "!git status", "# remember this", "& fix it"} {
+	// A command of the program takes what stands below it with it.
+	for _, text := range []string{"/compact", "# remember this", "& fix it"} {
 		if _, err := r.e.Say(t.Context(), DevVoice, r.id, Words{Text: text, Heard: "x"}); err != nil {
 			t.Fatal(err)
 		}
@@ -620,6 +625,16 @@ func TestSay(t *testing.T) {
 			t.Fatalf("it goes alone: %q", got)
 		}
 		r.rest("l1")
+	}
+	// And one that begins with ! is run in a shell at once, past any permission question.
+	for _, state := range []herdr.State{herdr.StateIdle, herdr.StateWorking} {
+		r.set(r.pane("l1"), func(a *AgentNow) { a.State = state })
+		if _, err := r.e.Say(t.Context(), "phone", r.id, Words{Text: " !git status"}); codeOf(err) != CodeBadInput {
+			t.Errorf("%s: say = %v", state, err)
+		}
+	}
+	if got := r.sent("l1"); len(got) != 0 || slices.Contains(r.holds, "!git status") {
+		t.Errorf("sent %q, held %q", got, r.holds)
 	}
 }
 
@@ -932,7 +947,10 @@ func TestLineOfAProject(t *testing.T) {
 		t.Errorf("left out %d, results %d, steps %+v", v.LeftOut, v.Results, v.Steps)
 	}
 	r.tick(time.Second)
+	rested := *r.agents[r.pane("l1")]
 	if _, err := r.e.Say(t.Context(), "phone", r.id, Words{Text: "Leave them."}); err != nil || r.view().LeftOut != 0 {
 		t.Errorf("after the owner wrote: %v, left out %d", err, r.view().LeftOut)
 	}
+	r.set(r.pane("l1"), func(a *AgentNow) { *a = rested }) // herdr tells of the new turn a little later
+	line("The lead is working", LineWorking)
 }
