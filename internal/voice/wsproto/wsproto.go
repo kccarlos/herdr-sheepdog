@@ -133,6 +133,10 @@ const (
 	// FeaturePlans: the plans assistants proposed, GET /api/plans and the
 	// /api/plans/{id} routes ("Plans"); absent when plans.json cannot be read.
 	FeaturePlans = "plans"
+	// FeatureProjects: one conversation with a lead and its threads, the
+	// /api/projects routes, and "projects" in /api/state ("Projects"). No
+	// answer lists it before the daemon serves them.
+	FeatureProjects = "projects"
 )
 
 // Message types. Client→server: client-ready, mute, silence, speaking,

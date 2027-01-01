@@ -102,6 +102,7 @@ binary version.
   | `folders` | the folder picker, `GET /api/folders` (*Folders*) | always |
   | `folders.create` | New folder here, `POST /api/folders` (*Folders*) | with `folders` |
   | `plans` | the plans assistants proposed, `/api/plans` (*Plans*) | when `plans.json` can be read (always, in practice) |
+  | `projects` | one conversation with a lead and its threads, `/api/projects` (*Projects*) | not yet: no daemon serves it |
 
   A new optional part of the contract is a new feature, not a new
   protocol: a client uses it only when `bot-ready` lists it, and a
@@ -739,6 +740,7 @@ other caller with `403 {"error":"loopback_only"}` (`web.loopback_only
   `GET /api/context/*`, `/testdata/*`;
 - factory CLI control: `GET /api/factory/status`,
   `POST /api/factory/{start,stop,setting,report}`;
+- projects: `POST /api/projects/report` (*Projects*, not served yet);
 - the setup page (`/setup`, `/api/setup/*`), the device list's changes and
   `POST /mcp` (the local way in for assistants), which also want a change
   from their own origin as JSON (*Auth*).
@@ -2755,6 +2757,61 @@ that expires, or that is sent again while it waits, sends none.
   daemon stopped during an earlier start: ask the person to look, then send
   `"again": true`. A failed start leaves the plan as it was.
 - `POST /api/plans/{id}/decline` ends it. Only a paired device may, as for start.
+
+## Projects
+
+Feature `projects`. **Frozen, not served yet:** no daemon lists the feature or has
+these routes. A project is one conversation with a lead, the user's own agent, and its
+threads (design [0026](../design/0026-projects.md)); a factory project is something else
+(*Factory*). The structs and constants in `internal/projects/types.go` are the source of
+truth for every shape, limit and code below, and `internal/projects/testdata/` has a
+sample of each, which the clients' tests read too.
+
+Each `{id}` route is below `/api/projects`. Reading is `accessDevice`. An act needs a paired
+device: this computer itself gets `403 proof_required`.
+
+| Route | Body | Answer |
+|---|---|---|
+| `GET /api/projects` | | `{"projects":[Head],"archived":[Head]}`, each the newest first |
+| `POST /api/projects` | `{"folder","goal","name"?,"kind"?,"model"?,"effort"?}` | `201` Head |
+| `GET /{id}` | | View |
+| `GET /{id}/chat?rev=&from=&before=` | | one chat over all leads, as *Agent window: the chat* |
+| `GET /{id}/chat/image?ref=` | | a picture of it |
+| `POST /{id}/say` | `{"text"}` | `{"kind":"sent"\|"held","included":2}`: `held` is the lead's *Held message*, `included` the reports that went with it |
+| `POST /{id}/stop` | `{}` | View with `stop`: Stop all |
+| `POST /{id}/continue` | `{}` | View |
+| `POST /{id}/lead` | `{"how":"reopen"\|"fresh"}` | View |
+| `POST /{id}/settings` | `{"name"?,"at_once"?}` | View |
+| `POST /{id}/archive` | `{"on":true}` | View |
+| `POST /{id}/decisions/{n}` | `{"option":0}`, `{"text"}` or `{"dismiss":true}` | View; options count from 0 |
+| `POST /{id}/notes` | `{"text","pinned"?}` | View |
+| `POST /{id}/notes/{n}` | `{"pinned":true}` | View |
+| `DELETE /{id}/notes/{n}` | | View, also when the note is gone |
+| `POST /{id}/threads/{t}/stop` and `/close` | `{}` | View. A thread whose turn was not seen to end keeps its status |
+| `POST /api/projects/report` | Command | Reply. This computer only: `sheepdog project` of an agent, which its `key` names |
+
+- **A refusal** is `{"code","error","fix"?}`: show `error`, then `fix`. `projects.Status` has each
+  code's status. A refused command is `200` with `{"ok":false,"code","why","fix"?}`.
+- **Head** has `line`, the status line to show as it is, and `hold` (`""`, `stopped`, `restart`,
+  `quota`, `unsure`). Offer Continue while `hold` is set or `waiting.why` of the View is `owner`, and Open again and Fresh
+  lead while `lead.state` is `gone`. `"unreadable":true`, else left out: the record could not be read, and
+  the View is `500 record`.
+- **View** is Head and the rest of the page. `question_ids`, and `question_id` of a thread, are ids of
+  `questions` in `/api/state`: draw that card. `status` of a thread is `starting`, `working`, `waiting`, `asked`,
+  `blocked`, `returned`, `silent`, `stopped`, `failed` or `closed`. `result` is the thread's word, `checked` the
+  lead's, and `facts` in `result` what code found; a path that is not in `facts`, or `git` null, was not
+  looked at. `by` is `owner` or a run's id.
+- **The chat.** `line` is the lead's number times 2^40 plus the line in its record, and `id`, `ref` and `rev` begin
+  with `<number>~`. A client needs to know neither. `more` is also true while an earlier lead exists.
+- **Rows.** `events` stand between the chat's items by time. The chat keeps its order; an item without `at`, or with
+  an earlier one than the item before, has that one's time. An event comes after every item of its own
+  second, and events of one second go by `n`. While `more` is true, leave out the events before the chat's first
+  time. An unknown `kind` shows its `say`. `rows.json` has the cases.
+- **`/api/state`** has `projects`, the Heads that are not archived, and `project` on each agent of one:
+  `{"id","role":"lead"|"thread","thread"?}`.
+- **`project.changed {project}`** in the event log: read the View again, at most once a second. It has no words,
+  nor have `project.command` and `project.delivery`.
+- **A push** of the kind `project` has the project's id in `sheepdog.project` and the lead's pane in `pane_id`.
 
 ## Demo
 

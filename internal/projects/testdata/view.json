@@ -1,0 +1,391 @@
+{
+  "id": "p3k9",
+  "name": "Garden site",
+  "folder": "/Users/me/garden",
+  "archived": false,
+  "lead": {
+    "run": "l2",
+    "pane_id": "w3:p6",
+    "kind": "claude",
+    "state": "working",
+    "number": 2
+  },
+  "hold": "",
+  "line": "2 need you",
+  "needs_you": 2,
+  "threads": {
+    "working": 1,
+    "waiting": 2,
+    "returned": 2
+  },
+  "last_at": "2027-01-02T10:44:00Z",
+  "goal": "Move the garden site to the new theme and check every page.",
+  "at_once": 3,
+  "limits": {
+    "at_once_max": 5,
+    "per_day": 12,
+    "today": 5
+  },
+  "state_note": {
+    "at": "2027-01-02T10:39:00Z",
+    "text": "Theme is in. Three pages left."
+  },
+  "runs": [
+    {
+      "id": "t1",
+      "title": "Build the new theme",
+      "kind": "claude",
+      "pane_id": "w5:p1",
+      "status": "returned",
+      "write": true,
+      "branch": "sheepdog/p3k9/t1",
+      "brief": "Move the two page templates to the new theme.",
+      "points": [],
+      "files": [
+        "theme",
+        "layouts/page.html"
+      ],
+      "steps": [
+        {
+          "text": "Templates",
+          "done": true
+        },
+        {
+          "text": "Colours",
+          "done": true
+        }
+      ],
+      "done": 2,
+      "of": 2,
+      "now": "",
+      "question_id": "",
+      "why": "",
+      "started": "2027-01-02T09:05:00Z",
+      "ended": null,
+      "result": {
+        "at": "2027-01-02T09:50:00Z",
+        "text": "Both page templates use the new theme.",
+        "points": [
+          "The dark colours are new too"
+        ],
+        "paths": [
+          "layouts/page.html"
+        ],
+        "links": [
+          "https://example.com/theme"
+        ],
+        "not_done": [
+          "Print styles"
+        ],
+        "question": "",
+        "facts": {
+          "paths": [
+            {
+              "path": "layouts/page.html",
+              "found": true
+            }
+          ],
+          "git": {
+            "commits": 2,
+            "uncommitted": false,
+            "outside": [
+              "config.toml"
+            ]
+          }
+        }
+      },
+      "checked": {
+        "at": "2027-01-02T09:55:00Z",
+        "by": "l1",
+        "text": "Opened both pages."
+      }
+    },
+    {
+      "id": "t2",
+      "title": "Check the links",
+      "kind": "claude",
+      "pane_id": "w3:p4",
+      "status": "returned",
+      "write": false,
+      "branch": "",
+      "brief": "Check every link on the built pages.",
+      "points": [
+        "Report dead links only"
+      ],
+      "files": [],
+      "steps": [
+        {
+          "text": "Build",
+          "done": true
+        },
+        {
+          "text": "Crawl",
+          "done": true
+        }
+      ],
+      "done": 2,
+      "of": 2,
+      "now": "",
+      "question_id": "",
+      "why": "",
+      "started": "2027-01-02T10:00:00Z",
+      "ended": null,
+      "result": {
+        "at": "2027-01-02T10:20:00Z",
+        "text": "Two dead links.",
+        "points": [
+          "about.html: old shop",
+          "contact.html: old map"
+        ],
+        "paths": [
+          "reports/links.md",
+          "reports/links.csv"
+        ],
+        "links": [],
+        "not_done": [
+          "The blog"
+        ],
+        "question": "Shall I remove them?",
+        "facts": {
+          "paths": [
+            {
+              "path": "reports/links.md",
+              "found": true
+            },
+            {
+              "path": "reports/links.csv",
+              "found": false
+            }
+          ],
+          "git": null
+        }
+      },
+      "checked": null
+    },
+    {
+      "id": "t3",
+      "title": "New header",
+      "kind": "claude",
+      "pane_id": "w6:p1",
+      "status": "waiting",
+      "write": true,
+      "branch": "sheepdog/p3k9/t3",
+      "brief": "Put the logo and the menu into one header.",
+      "points": [],
+      "files": [
+        "layouts/header.html"
+      ],
+      "steps": [],
+      "done": 0,
+      "of": 0,
+      "now": "",
+      "question_id": "act-12",
+      "why": "",
+      "started": "2027-01-02T10:02:00Z",
+      "ended": null,
+      "result": null,
+      "checked": null
+    },
+    {
+      "id": "t4",
+      "title": "Check the pictures",
+      "kind": "claude",
+      "pane_id": "w3:p7",
+      "status": "working",
+      "write": false,
+      "branch": "",
+      "brief": "Find pictures larger than one megabyte.",
+      "points": [],
+      "files": [],
+      "steps": [
+        {
+          "text": "List them",
+          "done": true
+        },
+        {
+          "text": "Measure them",
+          "done": false
+        }
+      ],
+      "done": 1,
+      "of": 2,
+      "now": "Measure them",
+      "question_id": "",
+      "why": "",
+      "started": "2027-01-02T10:41:00Z",
+      "ended": null,
+      "result": null,
+      "checked": null
+    },
+    {
+      "id": "t5",
+      "title": "Try the contact form",
+      "kind": "claude",
+      "pane_id": "w3:p8",
+      "status": "asked",
+      "write": false,
+      "branch": "",
+      "brief": "Send the contact form once and say what happens.",
+      "points": [],
+      "files": [],
+      "steps": [],
+      "done": 0,
+      "of": 0,
+      "now": "",
+      "question_id": "",
+      "why": "May I send one test message?",
+      "started": "2027-01-02T10:41:30Z",
+      "ended": null,
+      "result": null,
+      "checked": null
+    }
+  ],
+  "question_ids": [
+    "act-12"
+  ],
+  "decisions": [
+    {
+      "n": 1,
+      "at": "2027-01-02T10:07:00Z",
+      "text": "Keep the blog?",
+      "options": [
+        "Keep",
+        "Drop"
+      ]
+    }
+  ],
+  "notes": [
+    {
+      "n": 1,
+      "at": "2027-01-02T10:01:00Z",
+      "by": "l1",
+      "text": "Pages are built with make site.",
+      "pinned": false
+    },
+    {
+      "n": 2,
+      "at": "2027-01-02T10:42:00Z",
+      "by": "owner",
+      "text": "The old site stays up.",
+      "pinned": true
+    }
+  ],
+  "events": [
+    {
+      "n": 1,
+      "at": "2027-01-02T09:00:00Z",
+      "kind": "lead",
+      "run": "l1",
+      "say": "The lead started."
+    },
+    {
+      "n": 2,
+      "at": "2027-01-02T09:05:00Z",
+      "kind": "started",
+      "run": "t1",
+      "say": "Build the new theme started."
+    },
+    {
+      "n": 3,
+      "at": "2027-01-02T09:50:00Z",
+      "kind": "returned",
+      "run": "t1",
+      "say": "Build the new theme returned."
+    },
+    {
+      "n": 4,
+      "at": "2027-01-02T09:55:00Z",
+      "kind": "checked",
+      "run": "t1",
+      "say": "Checked by the lead: opened both pages."
+    },
+    {
+      "n": 5,
+      "at": "2027-01-02T10:00:00Z",
+      "kind": "started",
+      "run": "t2",
+      "say": "Check the links started."
+    },
+    {
+      "n": 6,
+      "at": "2027-01-02T10:02:00Z",
+      "kind": "started",
+      "run": "t3",
+      "say": "New header started."
+    },
+    {
+      "n": 7,
+      "at": "2027-01-02T10:07:00Z",
+      "kind": "decision",
+      "run": "",
+      "say": "Keep the blog?"
+    },
+    {
+      "n": 8,
+      "at": "2027-01-02T10:20:00Z",
+      "kind": "returned",
+      "run": "t2",
+      "say": "Check the links returned."
+    },
+    {
+      "n": 9,
+      "at": "2027-01-02T10:21:00Z",
+      "kind": "included",
+      "run": "l1",
+      "say": "1 report included."
+    },
+    {
+      "n": 10,
+      "at": "2027-01-02T10:40:00Z",
+      "kind": "lead",
+      "run": "l2",
+      "say": "New lead from here."
+    },
+    {
+      "n": 11,
+      "at": "2027-01-02T10:41:00Z",
+      "kind": "started",
+      "run": "t4",
+      "say": "Check the pictures started."
+    },
+    {
+      "n": 12,
+      "at": "2027-01-02T10:41:30Z",
+      "kind": "started",
+      "run": "t5",
+      "say": "Try the contact form started."
+    },
+    {
+      "n": 13,
+      "at": "2027-01-02T10:42:00Z",
+      "kind": "note",
+      "run": "",
+      "say": "You added a note."
+    },
+    {
+      "n": 14,
+      "at": "2027-01-02T10:44:00Z",
+      "kind": "asked",
+      "run": "t5",
+      "say": "Try the contact form asked the lead: May I send one test message?"
+    }
+  ],
+  "waiting": {
+    "reports": 1,
+    "why": ""
+  },
+  "leads": [
+    {
+      "run": "l1",
+      "number": 1,
+      "started": "2027-01-02T09:00:00Z",
+      "ended": "2027-01-02T10:40:00Z"
+    },
+    {
+      "run": "l2",
+      "number": 2,
+      "started": "2027-01-02T10:40:00Z",
+      "ended": null
+    }
+  ]
+}
