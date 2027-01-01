@@ -69,6 +69,8 @@ func TestVoiceContextCapture(t *testing.T) {
 	c1.serve(outputTranscriptMsg("Checking."))
 	c1.serve(turnCompleteMsg())
 	c1.waitSent(t, "tool response", func(m sent) bool { return m.kind == "tool" })
+	// Once this is logged, the session knows that its answer went.
+	waitPayloads(t, h, "voice.tool_result", 1)
 	c1.serve(turnCompleteMsg()) // the model spoke the result
 	if err := h.s.PushTagged("auth finished.", voice.UrgencyIdle, map[string]any{ctxcap.TagPushID: "p1", ctxcap.TagEventID: "e1"}); err != nil {
 		t.Fatal(err)
