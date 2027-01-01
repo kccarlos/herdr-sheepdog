@@ -223,6 +223,8 @@ public struct Agent: Codable, Equatable, Identifiable, Sendable {
     public var pullRequest: PullRequest?
     /// Waits on the computer until the agent is done. Nil when nothing does, or the daemon is older.
     public var heldMessage: HeldMessage?
+    /// The project it is the lead or a thread of (feature `projects`). Nil for an agent on its own.
+    public var project: ProjectTag?
 
     public struct PullRequest: Codable, Equatable, Sendable {
         /// Its state in the daemon's words ("PR #12: checks running").
@@ -256,7 +258,7 @@ public struct Agent: Codable, Equatable, Identifiable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case alias, kind, name, state, journal, synthetic, spoken, cwd, title, attention, labels, terminal, sessions
+        case alias, kind, name, state, journal, synthetic, spoken, cwd, title, attention, labels, terminal, sessions, project
         case viewOnly = "view_only"
         case codeState = "code_state"
         case pullRequest = "pull_request"
@@ -296,7 +298,8 @@ public struct Agent: Codable, Equatable, Identifiable, Sendable {
         sessions: Int? = nil,
         codeState: String? = nil,
         pullRequest: PullRequest? = nil,
-        heldMessage: HeldMessage? = nil
+        heldMessage: HeldMessage? = nil,
+        project: ProjectTag? = nil
     ) {
         self.paneID = paneID
         self.alias = alias
@@ -323,6 +326,7 @@ public struct Agent: Codable, Equatable, Identifiable, Sendable {
         self.codeState = codeState
         self.pullRequest = pullRequest
         self.heldMessage = heldMessage
+        self.project = project
     }
 
     /// The one-line subtitle on a chip: the pending question wins, then an
@@ -824,9 +828,11 @@ public struct DaemonState: Codable, Equatable, Sendable {
     /// One head per factory project; nil from a daemon with no projects
     /// (or without the factory), `[]` when the key is an empty list.
     public var factory: [FactoryProjectHead]?
+    /// The projects that are not archived; nil from a daemon without the feature `projects`.
+    public var projects: [ProjectHead]?
 
     enum CodingKeys: String, CodingKey {
-        case agents, voice, herdr, version, brain, update, questions, factory
+        case agents, voice, herdr, version, brain, update, questions, factory, projects
         case herdrBackend = "herdr_backend"
         case herdrBackends = "herdr_backends"
         case herdrBackendOverride = "herdr_backend_override"
@@ -843,7 +849,8 @@ public struct DaemonState: Codable, Equatable, Sendable {
         case tickQuestions = "tick_questions"
     }
 
-    public init(agents: [Agent], pendingAction: PendingAction? = nil, questions: [PendingAction]? = nil, voice: VoiceInfo, herdr: String? = nil, herdrBackend: String? = nil, herdrBackends: [String]? = nil, herdrBackendOverride: String? = nil, version: String? = nil, brain: BrainInfo? = nil, voiceProvider: String? = nil, voiceModel: String? = nil, conversationStartedAt: Date? = nil, update: UpdateInfo? = nil, attentionCounts: AttentionCounts? = nil, spaceMutes: [SpaceMute]? = nil, endedAgents: [EndedAgent]? = nil, factory: [FactoryProjectHead]? = nil) {
+    public init(agents: [Agent], pendingAction: PendingAction? = nil, questions: [PendingAction]? = nil, voice: VoiceInfo, herdr: String? = nil, herdrBackend: String? = nil, herdrBackends: [String]? = nil, herdrBackendOverride: String? = nil, version: String? = nil, brain: BrainInfo? = nil, voiceProvider: String? = nil, voiceModel: String? = nil, conversationStartedAt: Date? = nil, update: UpdateInfo? = nil, attentionCounts: AttentionCounts? = nil, spaceMutes: [SpaceMute]? = nil, endedAgents: [EndedAgent]? = nil, factory: [FactoryProjectHead]? = nil, projects: [ProjectHead]? = nil) {
+        self.projects = projects
         self.endedAgents = endedAgents
         self.factory = factory
         self.update = update
@@ -897,6 +904,7 @@ public struct DaemonState: Codable, Equatable, Sendable {
                 if let head = try? FactoryProjectHead(from: entry) { factory?.append(head) }
             }
         }
+        projects = c.read(.projects, as: [ReadableEntry<ProjectHead>].self)?.compactMap(\.value)
     }
 
     /// The open question of a pane: from `questions`, else the pending

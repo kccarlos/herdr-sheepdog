@@ -390,6 +390,8 @@ extension LinkError {
         case is AgentChatProblem:
             // The computer answered; there is just no chat to give.
             self = .httpOther(404)
+        case let refusal as ProjectRefusal:
+            self = .httpOther(refusal.status)
         default:
             self = .transport
         }

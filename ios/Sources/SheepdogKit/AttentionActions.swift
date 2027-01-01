@@ -257,11 +257,11 @@ public struct SeenTracker: Equatable, Sendable {
 
 /// How the live events concern attention.
 public enum AttentionEvents {
-    /// `agent.attention`, `agent.code_state`, `agent.ended`, `agent.held`, `space.muted`, `factory.changed` and `web.plan` mean the state
+    /// `agent.attention`, `agent.code_state`, `agent.ended`, `agent.held`, `space.muted`, `factory.changed`, `project.changed` and `web.plan` mean the state
     /// moved: clients re-read `/api/state` (debounced, as for
     /// `herdr.transition`).
     public static func refreshesState(_ type: String) -> Bool {
-        type == "agent.attention" || type == "agent.code_state" || type == "agent.ended" || type == "agent.held" || type == "space.muted" || type == "factory.changed" || type == "web.plan"
+        type == "agent.attention" || type == "agent.code_state" || type == "agent.ended" || type == "agent.held" || type == "space.muted" || type == "factory.changed" || type == "project.changed" || type == "web.plan"
     }
 
     /// A question or finish in a muted space does not buzz the phone

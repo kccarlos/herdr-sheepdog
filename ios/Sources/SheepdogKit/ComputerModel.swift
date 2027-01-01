@@ -119,6 +119,8 @@ public final class ComputerModel {
     /// (`ActionRunner`): dedup keys, the epoch at tap time, a timeout, a
     /// safe retry, the background task.
     @ObservationIgnored public private(set) var actions: ActionRunner!
+    /// Its projects (feature `projects`).
+    @ObservationIgnored public private(set) var projects: ProjectStore!
     @ObservationIgnored private var refreshing = false
     @ObservationIgnored private var refreshAgain = false
     @ObservationIgnored private var refreshWaiters: [CheckedContinuation<Void, Never>] = []
@@ -181,6 +183,7 @@ public final class ComputerModel {
             }
         }
         runtime.onRenewTicket = { [weak self] in self?.onRenewTicket?() }
+        projects = ProjectStore(model: self, scheduler: scheduler)
         actions = ActionRunner(model: self)
         actions.onActiveChange = { [weak self] _ in
             // An action in flight keeps the link up until it finishes.
@@ -405,6 +408,7 @@ public final class ComputerModel {
         runtime.send(.credentialsChanged(.newPairing(certExpires: certExpires)))
         set(\.agents, [])
         set(\.factoryHeads, [])
+        projects.reset()
         set(\.endedAgents, [])
         set(\.questions, [])
         set(\.pendingAction, nil)
@@ -493,6 +497,7 @@ public final class ComputerModel {
             if case let .event(event) = output, event.type == "factory.changed", let project = event.string("project") {
                 factoryChanges[project, default: 0] += 1
             }
+            if case let .event(event) = output, event.type == "project.changed", let project = event.string("project") { projects.changed(project) }
             if let onStreamOutput {
                 onStreamOutput(output)
             } else if case .event = output {
@@ -560,6 +565,7 @@ public final class ComputerModel {
         lastState = state
         set(\.agents, state.agents)
         set(\.factoryHeads, state.factory ?? [])
+        projects.apply(state.projects)
         set(\.endedAgents, state.endedAgents ?? [])
         set(\.questions, state.questions ?? state.pendingAction.map { [$0] } ?? [])
         set(\.pendingAction, state.pendingAction)

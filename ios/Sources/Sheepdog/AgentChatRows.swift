@@ -54,6 +54,8 @@ struct AgentChatRowView: View {
             notice(item)
         case .working:
             AgentChatWorking()
+        case let .project(row):
+            Text(row.words).font(.footnote).foregroundStyle(Theme.muted)
         }
     }
 
