@@ -83,7 +83,7 @@ export function createHttp({ fetch, base }) {
     // The orchestrator catalog. A discovery error is in the 200 answer.
     brainModels: (provider) => requestJson("/api/brain/models", { query: { provider } }),
     setBrainModel: (provider, model) => requestJson("/api/brain/model", { method: "PUT", body: { provider, model } }),
-    // Chattiness and languages.
+    // Chattiness, languages and keep_awake.
     settings: () => requestJson("/api/settings"),
     setSettings: (patch) => requestJson("/api/settings", { method: "PUT", body: patch }),
     // The agents the factory can launch, for Welcome's Set up with an agent.

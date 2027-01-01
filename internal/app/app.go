@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/attention"
+	"github.com/kccarlos/herdr-sheepdog/internal/awake"
 	"github.com/kccarlos/herdr-sheepdog/internal/brain"
 	"github.com/kccarlos/herdr-sheepdog/internal/brain/braintest"
 	"github.com/kccarlos/herdr-sheepdog/internal/config"
@@ -210,6 +211,7 @@ type App struct {
 	web            *web.Server
 	assistants     *gateway.Link // nil when off
 	factory        *factory.Engine
+	awake          *awake.Keeper // nil in mock mode
 	prompts        *prompts.Loader
 
 	queryLazy *lazyQuerier // nil when --cli=off; filled in by Run after daemon.start

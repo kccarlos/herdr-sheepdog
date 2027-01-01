@@ -24,6 +24,7 @@ export const SECTIONS = [
   { id: "brain", title: "Orchestrator", part: "brain", open: false },
   { id: "languages", title: "Languages", part: "settings", open: false },
   { id: "replies", title: "Replies", part: "settings", open: false },
+  { id: "awake", title: "Keep awake", part: "settings", open: false },
   { id: "checks", title: "Keys and checks", part: "checks", open: false },
   { id: "use", title: "Voice use", part: "use", open: false },
   { id: "updates", title: "Updates", part: "state", open: null },
@@ -73,6 +74,8 @@ export function sectionSummary(form, id) {
     }
     case "replies":
       return form.settings ? String(form.settings.chattiness || "") : "";
+    case "awake":
+      return typeof form.settings?.keep_awake !== "boolean" ? "" : form.settings.keep_awake ? "On" : "Off";
     case "devices":
       return form.devices.length === 0 ? "None paired" : `${form.devices.length} paired`;
     case "checks": {

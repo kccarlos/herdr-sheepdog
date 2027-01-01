@@ -166,7 +166,8 @@ narrow for that, the conversation makes room until you go back or press
   agent (a [handed-over plan](commands.md#hand-over-a-plan) opens the first screen). Keep the page open: a closed page gets none. Phones and tablets get
   none, because their browser stops the page when you leave it.
 - **Settings**, the sliders at the top: the voice, the orchestrator's model, how
-  much Sheepdog tells you on its own, notifications, spaces that stay silent, the
+  much Sheepdog tells you on its own, whether the computer
+  [stays awake while agents work](config.md#keep-the-computer-awake), notifications, spaces that stay silent, the
   update, and unpairing this browser. Keys and other devices are in Setup, which opens only
   on the computer itself.
 - **Catch up:** updates you missed are one line that opens, and **Catch me up**

@@ -296,6 +296,27 @@ the daemon on different paths, and Gemini's transcription can trail the
 call). An utterance with no
 tool call and no speech from the voice for 4 s is relayed by the daemon.
 
+### Keep the computer awake
+
+**Keep the computer awake while agents work** is off by default and has no line in
+the config file. Turn it on in Settings on the [web page](browser.md), under **Keep
+awake** in the Mac panel's settings, or in the iPhone app under Settings ▸
+Diagnostics ▸ Health.
+
+- While an agent on this computer works, the computer does not fall asleep on its
+  own. About 2 minutes after the last one stops, it sleeps as usual again. An agent
+  that waits for your answer does not count as working.
+- The screen may still turn off, and **a laptop still sleeps when you close the lid**.
+- It uses more battery.
+- Sheepdog runs the system's own helper (`caffeinate` on a Mac, `systemd-inhibit` on
+  Linux) and changes no system setting. The helper ends with Sheepdog, also after a
+  crash.
+- On Linux, **Suspend** in the menu may also be refused or ask first while it is on
+  and an agent works. Where the helper is missing or the session may not use it, as
+  on many servers, the setting says that this computer cannot do it.
+
+`sheepdog status` says whether the computer is kept awake now.
+
 ## `[brain]`
 
 The orchestrator: the model that reads your agents' screens, answers

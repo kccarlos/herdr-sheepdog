@@ -385,6 +385,9 @@ type Session struct {
 	// internal/lang's catalog, most preferred first), set at runtime by
 	// PUT /api/settings; empty means none set. The voice and the orchestrator are told it.
 	Languages []string `json:"languages,omitempty"`
+	// KeepAwake keeps the computer awake while agents work
+	// (internal/awake); set by PUT /api/settings, off unless chosen.
+	KeepAwake bool `json:"keep_awake,omitempty"`
 	// BrainProvider and BrainModel are the orchestrator's provider
 	// and model chosen at runtime (the /debug picker, PUT
 	// /api/brain/model); empty means "use the configured brain.provider

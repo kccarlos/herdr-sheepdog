@@ -208,6 +208,9 @@ type Deps struct {
 	InstallUpdate func() error
 	// Panel, when set, backs /api/state's panel field.
 	Panel func() panelsync.State
+	// Awake, when set, offers the setting keep_awake: whether the computer
+	// is held awake now, and why it cannot be ("" when it can).
+	Awake func() (holding bool, problem string)
 	// ReloadPrompts, when set, backs POST /api/prompts/reload: it
 	// rescans the prompt override directory and returns the resulting
 	// file list for the response and the prompts.reloaded log line.

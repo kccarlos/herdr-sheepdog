@@ -33,7 +33,8 @@ The Sheepdog block in herdr-app's sidebar contains:
 - **Voice controls:** **Talk**, **Mute**, **Stop** and **Hold to talk**. The
   buttons control whichever device holds the voice, including your phone.
 - **Settings** for models (the voice provider in use also lists its voice
-  models; a new one first says one test sentence), languages, reply style, **Devices** (rename,
+  models; a new one first says one test sentence), languages, reply style,
+  [**Keep awake**](config.md#keep-the-computer-awake), **Devices** (rename,
   remove, **Let phones connect**), **Voice use** (GPT-Live minutes and about
   what they cost), **Keys and checks** (what `sheepdog doctor` says to fix; **Add or change a key** and **Run the
   checks in a tab** open the terminal, so no key is typed in the panel) and

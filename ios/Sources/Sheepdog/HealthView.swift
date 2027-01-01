@@ -4,7 +4,7 @@ import SwiftUI
 /// Health: what the Mac's `/debug` page used to be needed for. Pushed from
 /// the connection chip's popover and from Settings > Diagnostics.
 /// The daemon (version, uptime, address), the voice and the orchestrator with
-/// their pickers, chattiness, the audio path (echo cancellation, playback)
+/// their pickers, chattiness, keep awake, the audio path (echo cancellation, playback)
 /// and the recent problems in plain words, each with its raw JSON behind a
 /// tap.
 struct HealthView: View {
@@ -21,6 +21,7 @@ struct HealthView: View {
             daemonSection
             modelsSection
             chattinessSection
+            keepAwakeSection
             audioSection
             problemsSection
             technicalEventsSection
@@ -154,6 +155,30 @@ struct HealthView: View {
                 Text("Pushes")
             } footer: {
                 Text("Quiet: only what needs you. Normal: also finishes of agents you dealt with recently. Chatty: everything the orchestrator wants to say.")
+            }
+        }
+    }
+
+    // MARK: - Keep awake
+
+    @ViewBuilder
+    private var keepAwakeSection: some View {
+        if let settings = model.settingsModel.daemonSettings, let keepAwake = settings.keepAwake {
+            Section {
+                Toggle("Keep the computer awake while agents work", isOn: Binding(
+                    get: { keepAwake },
+                    set: { model.settingsModel.setKeepAwake($0) }
+                ))
+                .disabled(settings.keepAwakeProblem != nil && !keepAwake)
+                .accessibilityIdentifier("health.keepAwake")
+            } header: {
+                Text("Sleep")
+            } footer: {
+                if let problem = settings.keepAwakeProblem {
+                    Text("This computer cannot do it: \(problem)")
+                } else {
+                    Text("It does not fall asleep on its own until about 2 minutes after the last agent stops. The screen may turn off. A laptop still sleeps when you close the lid. It uses more battery.")
+                }
             }
         }
     }

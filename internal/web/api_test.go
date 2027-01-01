@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -583,6 +584,46 @@ func TestSettingsLanguages(t *testing.T) {
 	if code := h.getJSON("/api/state", &st); code != http.StatusOK || st.Settings == nil || strings.Join(st.Settings.Languages, ",") != "zh-Hant,en" || strings.Join(st.Session.Languages, ",") != "zh-Hant,en" {
 		t.Fatalf("state = %d %+v", code, st.Settings)
 	}
+}
+
+// A computer that cannot be kept awake says why and refuses to turn the
+// setting on; one that can is off until it is turned on, and the choice
+// leaves the other settings alone.
+func TestSettingsKeepAwake(t *testing.T) {
+	const missing = "systemd-inhibit is not there"
+	var problem atomic.Value
+	problem.Store(missing)
+	h := newHarness(t, harnessOpts{awake: func() (bool, string) { return false, problem.Load().(string) }})
+	put := func(body string) int {
+		t.Helper()
+		req, err := http.NewRequest(http.MethodPut, h.http.URL+"/api/settings", strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = resp.Body.Close()
+		return resp.StatusCode
+	}
+	check := func(on bool, problem string) {
+		t.Helper()
+		var got SettingsResponse
+		h.getJSON("/api/settings", &got)
+		if got.KeepAwake == nil || *got.KeepAwake != on || got.KeepAwakeProblem != problem || got.Chattiness != "chatty" {
+			t.Fatalf("settings = %+v, want keep_awake %v, problem %q", got, on, problem)
+		}
+	}
+	if code := put(`{"keep_awake":true}`); code != http.StatusBadRequest {
+		t.Fatalf("PUT on a computer that cannot = %d", code)
+	}
+	check(false, missing)
+	problem.Store("")
+	if code := put(`{"keep_awake":true}`); code != http.StatusOK {
+		t.Fatalf("PUT = %d", code)
+	}
+	check(true, "")
 }
 
 // GET /api/voice/system_prompt lists the agents' current spoken names

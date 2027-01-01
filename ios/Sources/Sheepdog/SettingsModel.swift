@@ -320,6 +320,31 @@ final class SettingsModel {
         }
     }
 
+    /// Keep the computer awake while agents work. The switch moves at once
+    /// and goes back when the daemon refuses.
+    func setKeepAwake(_ on: Bool) {
+        guard var optimistic = daemonSettings, on != optimistic.keepAwake else { return }
+        optimistic.keepAwake = on
+        daemonSettings = optimistic
+        let gen = generation
+        Task { [weak self] in
+            guard let self, let session = self.session else { return }
+            do {
+                let updated = try await session.current { try await $0.setKeepAwake(on) }
+                guard self.generation == gen else { return }
+                self.daemonSettings = updated
+                self.settingsError = nil
+                Haptics.tap()
+            } catch where Self.isSuperseded(error) || self.generation != gen {
+                return
+            } catch {
+                await self.loadDaemonSettings()
+                guard self.generation == gen else { return }
+                self.settingsError = (error as? DaemonError)?.message ?? error.localizedDescription
+            }
+        }
+    }
+
     /// The Health pane's fan-out: catalog, chattiness and providers at once.
     func loadAll() async {
         async let models: Void = loadBrainModels()

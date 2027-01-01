@@ -56,7 +56,7 @@ Of the two tests in section 4, the one with a stranger's token address was done 
 
 | What happened | What the person reads, and the fix |
 |---|---|
-| Computer asleep or offline | In the assistant: "Studio Mac is not reachable. It may be asleep. Wake it and ask again." Our help page says how to keep a Mac awake; sheepdog never changes that setting |
+| Computer asleep or offline | In the assistant: "Studio Mac is not reachable. It may be asleep. Wake it and ask again." Our help page says how to keep the computer awake: a sheepdog setting, off by default, that holds off idle sleep only while agents work. Sheepdog changes no system setting |
 | Computer took the question but did not answer | "Your computer did not answer." After a plan also: "The plan may have arrived: look in Sheepdog before you send it again." |
 | Daemon not running | The gateway cannot tell this from sleep, so the same line ends with "If it is awake, open Sheepdog or run `sheepdog start`." |
 | Sign-in expired or disconnected | The assistant shows its own **Connect** button. Our page: "To connect, start in Sheepdog, under AI personal assistants." |
