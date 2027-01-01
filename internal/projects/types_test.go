@@ -40,6 +40,17 @@ type rowsCase struct {
 	} `json:"rows"`
 }
 
+// sentenceCase is a case of sentences.json: what stands under the line of a
+// project, in the command and on the web page.
+type sentenceCase struct {
+	Name         string        `json:"name"`
+	LineKind     string        `json:"line_kind"`
+	Asks         *Asks         `json:"asks,omitempty"`
+	OpenDecision *OpenDecision `json:"open_decision,omitempty"`
+	Say          string        `json:"say,omitempty"`
+	Sentence     string        `json:"sentence"`
+}
+
 // Guards against a field that is renamed, added or left out in the types or in
 // the samples alone: the Swift and JavaScript clients are tested with these
 // samples only, so they would go on reading what the daemon no longer sends.
@@ -47,7 +58,7 @@ func TestSamplesAreTheTypes(t *testing.T) {
 	var codes refusals
 	samples := map[string]any{
 		"head.json": &Head{}, "head-quota.json": &Head{}, "head-ready.json": &Head{}, "view.json": &View{}, "view-stopped.json": &View{},
-		"refusals.json": &codes, "chat.json": &[]chatCase{}, "rows.json": &[]rowsCase{},
+		"refusals.json": &codes, "chat.json": &[]chatCase{}, "rows.json": &[]rowsCase{}, "sentences.json": &[]sentenceCase{},
 	}
 	files, err := filepath.Glob("testdata/*")
 	if err != nil || len(files) != len(samples) {

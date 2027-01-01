@@ -104,6 +104,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return runFactory(ctx, args[1:], stdout, stderr)
 	case "project":
 		return runProject(ctx, args[1:], stdout, stderr)
+	case "projects":
+		return runProjects(ctx, args[1:], stdout, stderr)
 	case "dev":
 		return runDev(ctx, args[1:], stdout, stderr)
 	case "version", "--version":
@@ -216,6 +218,7 @@ func printUsage(w io.Writer) {
 	fprintln(w, "  stop        stop it")
 	fprintln(w, "  restart     stop, then start")
 	fprintln(w, "  status      running or not: pid, version, URL, models, herdr backend, phones, last error")
+	fprintln(w, "  projects    which project needs you, and where each stands (or: projects <name>, projects open <name>)")
 	fprintln(w, "  logs        print the runtime log (-f to follow, -n N lines)")
 	fprintln(w, "  open        open the voice page in your browser (or: open setup | factory | debug)")
 	fprintln(w, "  serve       run the daemon in this terminal (Ctrl-C stops it)")
