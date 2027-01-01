@@ -90,6 +90,24 @@ func (c *caller) waits(state string) (last voicecall.Call) {
 	return last
 }
 
+// agentSays is what the agent's program prints.
+type agentSays struct {
+	mu   sync.Mutex
+	text strings.Builder
+}
+
+func (a *agentSays) Write(p []byte) (int, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.text.Write(p)
+}
+
+func (a *agentSays) times(words string) int {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return strings.Count(a.text.String(), words)
+}
+
 // Guards against parts that work alone and not together: the agreement, the
 // variable of a new agent, the routes, the key, the process check, the sound both
 // ways, and every way back, over the phone's own connection. Only herdr, the
@@ -110,6 +128,7 @@ func TestCallFromTheAgreementToARestart(t *testing.T) {
 	var mu sync.Mutex
 	env := map[string]string{}
 	agents := map[string]io.Writer{}
+	var said agentSays
 	w.srv.Handle("workspace.create", func(p json.RawMessage) (any, error) {
 		var in struct{ Env map[string]string }
 		_ = json.Unmarshal(p, &in)
@@ -134,6 +153,7 @@ func TestCallFromTheAgreementToARestart(t *testing.T) {
 		cmd := exec.Command(bin)
 		mu.Lock()
 		cmd.Env = append(os.Environ(), voicecall.EnvMic+"="+env[voicecall.EnvMic])
+		cmd.Stdout = &said
 		keys, err := cmd.StdinPipe()
 		if err == nil {
 			err = cmd.Start()
@@ -179,8 +199,13 @@ func TestCallFromTheAgreementToARestart(t *testing.T) {
 		t.Fatalf("offer %+v", st.Agents[0].Call)
 	}
 
+	calls := 0
 	ring := func() voicecall.Call {
 		t.Helper()
+		// To an agent that has not seen yet that the last call is over, the key means
+		// mute: nobody would answer.
+		waitFor(t, 10*time.Second, func() bool { return said.times("Stopped voice chat") == calls }, "the agent out of the last call")
+		calls++
 		var call voicecall.Call
 		w.must(http.StatusAccepted, http.MethodPost, "/api/agents/w20:p1/call", nil, &call)
 		phone.waits(voicecall.StateOn)
