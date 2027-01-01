@@ -113,7 +113,7 @@ type Phone interface {
 // for one call at a time; PIDs may be called from two goroutines at once.
 type Host interface {
 	// Check says whether a call to this pane can start: the kind, the place, its
-	// line, no open question. The line: MicAddr(pid) (string, error), which reads
+	// line, no open question, menu or unsent words on its screen. The line: MicAddr(pid) (string, error), which reads
 	// EnvMic of one process, gives Calls.Addr for the agent's own process. Its
 	// shell has the variable too and proves nothing.
 	// The error is a *Refusal, or another one for a pane that is not there. The
@@ -123,8 +123,8 @@ type Host interface {
 	Check(ctx context.Context, pane string) (Agent, error)
 	// PIDs is the process tree of the pane now. Empty: nobody is let in.
 	PIDs(pane string) []int
-	// Ring checks the line and the open question again and presses F6, nothing
-	// else. An error means that the key was not pressed.
+	// Ring makes the checks again, for the very agent that Check saw, and presses
+	// F6, nothing else. An error means that the key was not pressed.
 	Ring(ctx context.Context, pane string) error
 	// LastLine is why the agent's program ended or did not take the call: its
 	// own last line ("⎿ …") without the mark, cleaned, at most MaxLastLine
@@ -344,6 +344,8 @@ const (
 	RefuseQuestionOpen  = "question_open"
 	RefuseNoVoice       = "no_voice" // the caller does not hold the voice
 	RefuseNotSupported  = "not_supported"
+	RefuseTyping        = "typing"    // unsent words on the agent's screen
+	RefuseNotReady      = "not_ready" // its screen cannot be read, or has no input box
 )
 
 // RefusalText is the sentence of each. An Offer that cannot has the same.
@@ -355,6 +357,8 @@ var RefusalText = map[string]string{
 	RefuseQuestionOpen:  "This agent is waiting for an answer. Answer it first, then talk to it.",
 	RefuseNoVoice:       "Connect the voice on this device first.",
 	RefuseNotSupported:  "This agent has no voice of its own.",
+	RefuseTyping:        "Words that were not sent stand in this agent's terminal. Send or delete them first, then talk to it.",
+	RefuseNotReady:      "Sheepdog can't tell whether this agent is ready. Look at its terminal, then try again.",
 }
 
 // Refuse makes the Refusal of a reason.

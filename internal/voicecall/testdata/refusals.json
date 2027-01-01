@@ -47,5 +47,19 @@
       "reason": "not_supported",
       "error": "This agent has no voice of its own."
     }
+  },
+  {
+    "status": 409,
+    "body": {
+      "reason": "typing",
+      "error": "Words that were not sent stand in this agent's terminal. Send or delete them first, then talk to it."
+    }
+  },
+  {
+    "status": 409,
+    "body": {
+      "reason": "not_ready",
+      "error": "Sheepdog can't tell whether this agent is ready. Look at its terminal, then try again."
+    }
   }
 ]

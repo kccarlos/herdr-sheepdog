@@ -807,6 +807,15 @@ func (sw *Switcher) PushTagged(text string, u Urgency, tags map[string]any) erro
 	return s.Push(text, u)
 }
 
+// DrainPushes empties the push queue of the current session and returns what was
+// in it: after a call the front desk says none of it (internal/voicecall).
+func (sw *Switcher) DrainPushes() []QueuedPush {
+	if d, ok := sw.cur().(interface{ DrainPushes() []QueuedPush }); ok {
+		return d.DrainPushes()
+	}
+	return nil
+}
+
 // Reset drops the current session's conversational memory and starts it
 // over fresh, on the same provider ("New conversation",
 // dev/reference/roles.md): for Gemini, the resumption handle is dropped and the

@@ -340,6 +340,7 @@ type Supervisor struct {
 	finishes finishNews // finishes.go
 
 	projects projectSide // projects.go
+	call     callSide    // call.go
 
 	// sendMu guards paneSends. Each pane's mutex serializes write RPCs
 	// (Prompt, SendKeys, Interrupt) on that pane without holding s.mu
@@ -781,6 +782,9 @@ func (s *Supervisor) OnVoiceEvent(ev voice.Event) {
 	case voice.EventResumed:
 		s.pushBriefing()
 	case voice.EventTranscript:
+		if _, on := s.onHold(); on && e.Dir == voice.DirIn {
+			return // words from before the call, and those count as used
+		}
 		if e.Cut != nil {
 			// Not new speech: the client cut the last spoken run short,
 			// and the orchestrator should remember only what was heard.
@@ -870,6 +874,9 @@ func (s *Supervisor) push(paneID, text string, u voice.Urgency) {
 func (s *Supervisor) pushTagged(paneID, text string, u voice.Urgency, tags map[string]any) bool {
 	if text == "" {
 		return false
+	}
+	if called, on := s.onHold(); on && u != voice.UrgencySilent {
+		return s.pushOnHold(called, paneID, text)
 	}
 	if paneID != "" && u != voice.UrgencySilent {
 		s.setSubject(paneID)

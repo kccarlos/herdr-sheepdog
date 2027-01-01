@@ -1,6 +1,9 @@
 package herdr
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestTypedInputUnclearWithoutPromptStyling(t *testing.T) {
 	for _, screen := range []string{
@@ -55,6 +58,28 @@ func TestUnsentInput(t *testing.T) {
 	} {
 		if typed, line := UnsentInput(screen); [2]bool{typed, line} != want {
 			t.Errorf("%q: typed=%v line=%v", screen, typed, line)
+		}
+	}
+}
+
+// Guards against the key of a voice call that lands on a half-written line of
+// agy, and a hint of agy's own that keeps everybody from calling it.
+func TestUnsentInputOfAgy(t *testing.T) {
+	rule := strings.Repeat("─", 40)
+	box := func(rows string) string { return "● Done\n" + rule + "\n" + rows + "\n" + rule + "\n? for shortcuts" }
+	for name, c := range map[string]struct {
+		screen      string
+		typed, line bool
+	}{
+		"empty":                     {box(">"), false, true},
+		"words":                     {box("> fix the"), true, true},
+		"words below an empty line": {box(">\n  fix the"), true, true},
+		"a dim suggestion":          {box("> \x1b[2mTry something\x1b[0m"), false, true},
+		"its hint":                  {box("> Auto mode: edits & safe commands auto-approved (shift+tab to cycle)"), false, true},
+		"a quote, and no box":       {"> fix the\n? for shortcuts", false, false},
+	} {
+		if typed, line := Screens("agy").UnsentInput(c.screen); typed != c.typed || line != c.line {
+			t.Errorf("%s: typed %v, line %v", name, typed, line)
 		}
 	}
 }

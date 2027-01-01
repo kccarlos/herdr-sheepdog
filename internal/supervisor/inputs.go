@@ -13,6 +13,7 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/herdr"
 	"github.com/kccarlos/herdr-sheepdog/internal/state"
 	"github.com/kccarlos/herdr-sheepdog/internal/voice"
+	"github.com/kccarlos/herdr-sheepdog/internal/voicecall"
 )
 
 // The one rail reads the user's real input (dev/reference/roles.md "The one
@@ -735,6 +736,7 @@ func (s *Supervisor) answerTap(ctx context.Context, id string, options []int, se
 	if !sent {
 		return res, ErrNotSent
 	}
+	s.logAnswered(p.PaneID, p.ID, voicecall.AnsweredTap)
 	told := strings.TrimRight(label, ".")
 	if words != "" {
 		told = "an answer of their own" // the voice needs no more

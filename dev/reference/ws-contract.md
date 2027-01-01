@@ -2846,7 +2846,8 @@ source of truth for every shape, limit, reason and sentence below, and
 
 - **A refusal** is `409 {"reason","error"}`: show `error`. The reasons are `agree_first` (show the
   agreement), `no_line` and `other_computer` (the agent cannot), `in_call`, `question_open`, `no_voice`
-  (this client does not hold the voice: connect it, then ask again) and `not_supported`.
+  (this client does not hold the voice: connect it, then ask again), `not_supported`, `typing` (unsent
+  words stand in the agent's terminal) and `not_ready` (its screen cannot be read now).
 - **The client says that it knows calls** with `"features":["voice-call"]` in its `client-ready`. To one
   that does not, no `call` is sent, and a call that is on ends when it takes the voice.
 - **`call {call}`** (daemon → client) comes on every change, and once after `bot-ready` when a

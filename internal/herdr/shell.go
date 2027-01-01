@@ -29,6 +29,7 @@ func (c *Client) IsShellPane(p PaneInfo, workspaceID string) bool {
 // OpenShell opens a phone shell in workspaceID, or in a new workspace when
 // workspaceID is empty.
 func (c *Client) OpenShell(ctx context.Context, workspaceID, cwd string) (PaneInfo, error) {
+	ctx = ForPerson(ctx)
 	if workspaceID == "" {
 		return c.CreateWorkspace(ctx, cwd, PhoneShellWorkspace)
 	}

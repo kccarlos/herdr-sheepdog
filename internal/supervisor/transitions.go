@@ -12,6 +12,7 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/projects"
 	"github.com/kccarlos/herdr-sheepdog/internal/state"
 	"github.com/kccarlos/herdr-sheepdog/internal/voice"
+	"github.com/kccarlos/herdr-sheepdog/internal/voicecall"
 	"github.com/kccarlos/herdr-sheepdog/internal/workerlog"
 )
 
@@ -106,6 +107,13 @@ func (s *Supervisor) HandleTransition(ctx context.Context, t herdr.Transition) {
 	}
 	s.syncToldLocked() // displaced.go
 	s.mu.Unlock()
+	if previousQuestion != "" {
+		defer func() {
+			if _, _, open := s.questionByID(previousQuestion); !open {
+				s.logAnswered(t.PaneID, previousQuestion, voicecall.AnsweredInCall)
+			}
+		}()
+	}
 	if !pureRename && (gone || t.To == herdr.StateWorking) {
 		s.noteTurnEnd(t.PaneID, nil)
 	}
