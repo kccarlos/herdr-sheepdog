@@ -1,0 +1,13 @@
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask  Colour   Toppings   Size   Submit
+
+  Which colour?
+  ❯ 1. Red
+       Choose red
+    2. Green
+       Choose green
+    3. Blue
+       Choose blue
+    4. Type something else
+
+  ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel

@@ -10,6 +10,28 @@ final class ApprovalFlowTests: XCTestCase {
         return p
     }
 
+    /// The daemon lists a question with several answers apart; it used to be
+    /// a single choice whose tap only ticked a box in the terminal.
+    func testSeveralAnswersAreSentTogether() throws {
+        let json = #"{"agents":[],"questions":[],"voice":{"mode":"off","status":"off","muted":false,"stalled":false,"client_connected":false},"tick_questions":[{"id":"ap-9","pane_id":"w1:p1","kind":"answer_prompt","summary":"auth is asking which toppings.","button":"Next","options":[{"index":1,"label":"Cheese","keys":["1"]},{"index":2,"label":"Ham","keys":["2"],"ticked":true},{"index":3,"label":"Olives","keys":["3"]}]}]}"#
+        let state = try DaemonClient.decoder.decode(DaemonState.self, from: Data(json.utf8))
+        let question = try XCTUnwrap(state.question(for: "w1:p1"))
+        XCTAssertTrue(question.isAnswerPrompt)
+        XCTAssertEqual(question.button, "Next")
+        XCTAssertEqual(question.options?.map(\.isTicked), [false, true, false])
+
+        var flow = ApprovalFlow()
+        XCTAssertNil(flow.tap(question, options: []), "nothing ticked")
+        XCTAssertNil(flow.tap(question, options: [1, 4]), "an option it does not have")
+        XCTAssertEqual(flow.tap(question, options: [1, 2])?.label, "Cheese, Ham")
+        XCTAssertNil(flow.tap(question, options: [3]), "already on its way")
+
+        var single = question
+        single.button = nil
+        single.id = "ap-10"
+        XCTAssertNil(flow.tap(single, options: [1, 2]), "one answer only")
+    }
+
     func testShownThenTappedThenAnswered() throws {
         var flow = ApprovalFlow()
         let question = try pending()

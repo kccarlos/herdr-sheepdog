@@ -1,0 +1,14 @@
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask  Colour ✔   Toppings   Size   Submit
+
+  Which toppings?
+  ❯ 1. [ ] Cheese
+           Add cheese
+    2. [ ] Ham
+           Add ham
+    3. [ ] Olives
+           Add olives
+    4. [ ] Type something else
+       Next
+
+  ↑/↓ to navigate · ←/→ to switch · space to toggle · esc to cancel

@@ -1,0 +1,11 @@
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask  Colour ✔   Toppings ✔   Size ✔   Submit
+
+  Colour:    Red
+  Toppings:  Cheese, Ham
+  Size:      Small
+
+  ❯ 1. Submit answers
+    2. Cancel
+
+  ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel

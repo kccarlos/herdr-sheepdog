@@ -307,12 +307,12 @@ struct AllAgentsView: View {
                     let card = model.factoryAskCard(ask, computer: computer)
                     ApprovalCardView(card: card, primary: computer == nil && ask.id == firstAskID,
                                      idPrefix: "factoryAsk.\(ask.id)") {
-                        model.answer(question: card.pending.id, option: $0, on: ownerID)
+                        model.answer(question: card.pending.id, options: $0, on: ownerID)
                     }
                 case let .head(headItem):
                     let dialog = headItem.coordinatorDialog.map { model.factoryAskCard($0, computer: computer) }
                     FactoryProjectCard(item: headItem, computer: computer, dialog: dialog,
-                                       answer: { model.answer(question: $0, option: $1, on: ownerID) },
+                                       answer: { model.answer(question: $0, options: $1, on: ownerID) },
                                        onOpen: {
                                            ui.detail = .factoryProject(computerID: ownerID, projectID: headItem.id)
                                            ui.detailPath = NavigationPath()
@@ -332,7 +332,7 @@ struct AllAgentsView: View {
                                 else { model.agentsModel.expandedAgents.remove(key) }
                             }
                         ),
-                        answer: { model.answer(question: $0, option: $1, on: ownerID) }
+                        answer: { model.answer(question: $0, options: $1, on: ownerID) }
                     )
                     .id(key)
                 }

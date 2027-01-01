@@ -61,12 +61,12 @@ func (h brainHost) info(a state.Agent, pending state.PendingAction, has bool) br
 		info.LastInteraction = *a.LastInteraction
 	}
 	if pending, ok := h.dialogFor(a.PaneID, pending, has); ok && !pending.Held && !h.s.heldQuestion(pending.ID) {
-		p := &brain.PendingPrompt{ID: pending.ID, Question: pending.Question, AskedAt: pending.CreatedAt, YesKeys: pending.YesKeys, NoKeys: pending.NoKeys}
+		p := &brain.PendingPrompt{ID: pending.ID, Question: pending.Question, AskedAt: pending.CreatedAt, YesKeys: pending.YesKeys, NoKeys: pending.NoKeys, Several: pending.Button != ""}
 		for _, o := range pending.Options {
 			// Meta goes along as a fact: the orchestrator must know the
 			// free-text entry is not an answer (the phone card and
 			// the yes/no mapping never offer it).
-			p.Options = append(p.Options, brain.Option{Label: o.Label, Keys: o.Keys, Meta: o.Meta, Number: o.Number})
+			p.Options = append(p.Options, brain.Option{Label: o.Label, Keys: o.Keys, Meta: o.Meta, Number: o.Number, Ticked: o.Ticked})
 		}
 		info.Pending = p
 	}
@@ -448,6 +448,9 @@ func allowedKeys(p state.PendingAction) map[string]bool {
 // belong to a different option, and sending both could answer this
 // prompt and then confirm whatever the pane asks next.
 func selectedBy(p state.PendingAction, keys []string) bool {
+	if p.Button != "" {
+		return picks(p, keys)
+	}
 	same := func(a []string) bool {
 		if len(a) != len(keys) {
 			return false
@@ -473,6 +476,9 @@ func selectedBy(p state.PendingAction, keys []string) bool {
 // keysLabel names the answer the keys select ("yes", "no", the option's
 // label, or the keys themselves).
 func keysLabel(p state.PendingAction, keys []string) string {
+	if p.Button != "" {
+		return strings.Join(picked(p, keys), ", ")
+	}
 	joined := strings.Join(keys, " ")
 	switch {
 	case len(p.YesKeys) > 0 && strings.Join(p.YesKeys, " ") == joined:

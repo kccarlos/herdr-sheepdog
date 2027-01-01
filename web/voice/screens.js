@@ -2,7 +2,7 @@
 // node --test covers it (screens.test.mjs); ui.js puts it on the page.
 
 import { esc, renderMarkdown } from '../static/markdown.js';
-import { askerOf, askOf, labelOf, openQuestions } from './approvals.js';
+import { askerOf, askOf, labelOf, openQuestions, ticksHTML } from './approvals.js';
 import { ago, findAgents, nameOf, nobodyAnswers, nowGroups, progress, WAITS_SAYS, waitsElsewhere } from './model.js';
 import { SAYS, unreadSays } from './misread.js';
 
@@ -34,7 +34,7 @@ export function questionCard(card, { busy = false, at = 0, of = 1, now, here = f
   const pager = of > 1
     ? `<span class="pg"><button class="ib" data-q="-1" aria-label="Previous question">${icon('left')}</button>${at + 1} of ${of}<button class="ib" data-q="1" aria-label="Next question">${icon('right')}</button></span>`
     : `<time>${ago(q.created_at, now)}</time>`;
-  const options = q.options.map((o) => {
+  const options = q.button ? ticksHTML(card, busy) : q.options.map((o) => {
     const sent = card.phase !== 'open'; // gone too: the card keeps its size, so nothing moves under a finger
     const mine = card.phase === 'sending' && card.option.index === o.index;
     const more = [o.recommended && 'Recommended', o.description].filter(Boolean).join('. ');

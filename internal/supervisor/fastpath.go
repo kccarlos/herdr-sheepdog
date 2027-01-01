@@ -272,7 +272,7 @@ func cursorMovedLine(alias string, zh bool) string {
 func bareAnswer(p state.PendingAction, text string) (keys []string, label string, ok bool) {
 	word := BareWord(text)
 	switch {
-	case word == "":
+	case word == "" || p.Button != "": // several answers are for the orchestrator to read
 		return nil, "", false
 	case bareYesWords[word], bareNoWords[word]:
 	case bareOptionWords[word] > 0:

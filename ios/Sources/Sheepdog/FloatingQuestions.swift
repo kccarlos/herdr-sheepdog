@@ -27,7 +27,7 @@ struct FloatingQuestions: View {
     var talkTo: (String) -> Void = { _ in }
     /// The computer of the cards that `remote` does not name; nil for the current one.
     var computer: String?
-    let answer: (String, Int) -> Void
+    let answer: (String, [Int]) -> Void
 
     /// Gap between stacked cards.
     private static let spacing: CGFloat = 8

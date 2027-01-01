@@ -230,6 +230,9 @@ type Config struct {
 	// interruptCheckDefault). Not a knob: only tests change it
 	// (brainhost.go, Interrupt).
 	interruptCheck time.Duration
+	// tickWait is how long a key of an answer with several ticks may take to
+	// show on the screen (ticks.go); only tests change it.
+	tickWait time.Duration
 }
 
 func (c Config) withDefaults() Config {
@@ -283,6 +286,9 @@ func (c Config) withDefaults() Config {
 	}
 	if c.namesDebounce == 0 {
 		c.namesDebounce = namesDebounceDefault
+	}
+	if c.tickWait == 0 {
+		c.tickWait = tickWaitDefault
 	}
 	if c.interruptCheck == 0 {
 		c.interruptCheck = interruptCheckDefault

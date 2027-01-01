@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 )
@@ -551,6 +552,9 @@ type PendingPrompt struct {
 	Options []Option
 	YesKeys []string
 	NoKeys  []string
+	// Several: any number of the options may be chosen, by the keys of each
+	// that is to be ticked, in one call.
+	Several bool
 }
 
 // Option is one selectable choice of a PendingPrompt.
@@ -564,6 +568,8 @@ type Option struct {
 	Meta bool
 
 	Number int
+	// Ticked: it is chosen now (PendingPrompt.Several).
+	Ticked bool
 }
 
 // AllowedKeys returns every key the prompt's option set permits.
@@ -584,6 +590,14 @@ func (p PendingPrompt) AllowedKeys() []string {
 // then confirm whatever the pane asks next (dev/reference/roles.md "the one
 // rail").
 func (p PendingPrompt) SelectedBy(keys []string) bool {
+	if p.Several {
+		for _, k := range keys {
+			if !slices.ContainsFunc(p.Options, func(o Option) bool { return !o.Meta && slices.Equal(o.Keys, []string{k}) }) {
+				return false
+			}
+		}
+		return len(keys) > 0
+	}
 	same := func(a []string) bool {
 		if len(a) != len(keys) {
 			return false

@@ -1162,7 +1162,7 @@ private struct ReviewFlockHarness: View {
         FlockView(
             flock: model.flock,
             question: { model.questionCard(for: $0) },
-            answer: { model.answer(question: $0, option: $1, on: model.currentComputerID) },
+            answer: { model.answer(question: $0, options: $1, on: model.currentComputerID) },
             expanded: Bindable(model.agentsModel).expandedAgents,
             focusedAgent: Bindable(model.navigation).focusedAgent,
             computers: box.computers,

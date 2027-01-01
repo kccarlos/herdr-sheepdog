@@ -22,7 +22,7 @@ struct NotificationNotice: Equatable {
         if event.type == "pending.created" || event.type == "herdr.transition", AttentionEvents.isMuted(event) { return nil }
         switch event.type {
         case "pending.created":
-            guard let pending = PendingAction(event: event), pending.isAnswerPrompt else { return nil }
+            guard let pending = PendingAction(event: event), pending.isAnswerPrompt || pending.button != nil else { return nil }
             eventID = event.seq
             paneID = pending.paneID.nilIfEmpty
             title = pending.agent?.nilIfEmpty ?? "Sheepdog"

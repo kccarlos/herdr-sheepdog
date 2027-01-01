@@ -1253,6 +1253,20 @@ answer a question by tap. All three need a paired device under "Auth".
   replaced, or expired and gone from the screen) is `409
   {"error":"that question is no longer open"}`; an option the question
   does not have is `400`.
+- **Several answers.** An open question that takes several (Claude Code's
+  AskUserQuestion) is in neither list above, so that a client that does not
+  know it shows the agent as one to answer in its terminal. It is in
+  `tick_questions`, in the same shape, with `button` (the screen's word for
+  going on, "Next" or "Submit") and `ticked: true` on the options whose box has
+  a tick now; `default` is where the cursor is and means nothing else. Its
+  `pending.created` event has `options: []` and `button`. Answer it with
+  `POST /api/pending/answer {"id": …, "options": [1, 2]}`: all the options that
+  are to be ticked, at least one. The daemon reads the screen, presses the digit
+  of each box that differs, moves to the last row and presses enter there,
+  looking at the screen after every key. When a key does not do what it should,
+  it stops with `502`: `error` says to answer in the terminal, and the question
+  stays open with what is ticked by then. `option` for such a question, or
+  `options` for another, is `400`.
 - **The chosen answer.** An agent's `last_block` is `{question, seen_at,
   answered, answer?, via?}`: when sheepdog sent the answer, `answer` is
   the option's label and `via` is `voice` or `tap`; both are absent when

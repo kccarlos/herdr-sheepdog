@@ -518,6 +518,9 @@ func (s *Supervisor) unreadYes(p state.PendingAction, in *shepherdInput, keys []
 // declines reports whether keys select p's no answer or an option whose
 // label declines (no / don't / deny / decline / reject / cancel / skip).
 func declines(p state.PendingAction, keys []string) bool {
+	if p.Button != "" {
+		return false // "No onions" is one of the answers
+	}
 	label := strings.ToLower(strings.TrimSpace(keysLabel(p, keys)))
 	if label == "no" {
 		return true
@@ -574,6 +577,9 @@ func negativeInput(text string) bool {
 // approves (its label opens with yes / allow / approve / always /
 // proceed / accept / run / continue).
 func approves(p state.PendingAction, keys []string) bool {
+	if p.Button != "" && len(keys) > 1 {
+		return slices.ContainsFunc(keys, func(k string) bool { return approves(p, []string{k}) })
+	}
 	label := strings.ToLower(strings.TrimSpace(keysLabel(p, keys)))
 	if label == "yes" {
 		return true
@@ -616,6 +622,16 @@ func (s *Supervisor) AnswerTapDevice(ctx context.Context, id string, option int,
 	if strings.HasPrefix(id, factoryAskPrefix) {
 		return s.answerFactoryTap(id, option, deviceID)
 	}
+	return s.answerTap(ctx, id, []int{option}, false)
+}
+
+// AnswerTicks is AnswerTap for a question with several answers: options are all
+// that are to be ticked (ticks.go).
+func (s *Supervisor) AnswerTicks(ctx context.Context, id string, options []int) (voice.ToolResult, error) {
+	return s.answerTap(ctx, id, options, true)
+}
+
+func (s *Supervisor) answerTap(ctx context.Context, id string, options []int, several bool) (voice.ToolResult, error) {
 	s.mu.Lock()
 	p, _, has := s.questionByID(id)
 	s.mu.Unlock()
@@ -662,29 +678,44 @@ func (s *Supervisor) AnswerTapDevice(ctx context.Context, id string, option int,
 		return voice.ToolResult{}, ErrPendingGone
 	}
 
-	at := p.At(option)
-	if at < 0 || p.Options[at].Meta {
+	if several != (p.Button != "") {
 		s.mu.Unlock()
-		return voice.ToolResult{}, fmt.Errorf("%w: %d (the question has %d)", ErrNoSuchOption, option, len(p.Options))
+		return voice.ToolResult{}, fmt.Errorf("%w: a question with several answers takes options, any other takes option", ErrNoSuchOption)
 	}
-	o := p.Options[at]
+	var keys []string
+	label := ""
+	extra := map[string]any{"options": options}
+	for _, option := range options {
+		at := p.At(option)
+		if at < 0 || p.Options[at].Meta {
+			s.mu.Unlock()
+			return voice.ToolResult{}, fmt.Errorf("%w: %d (the question has %d)", ErrNoSuchOption, option, len(p.Options))
+		}
+		keys, label = append(keys, p.Options[at].Keys...), p.Options[at].Label
+	}
+	if !several {
+		extra = map[string]any{"option": options[0]}
+	} else if label = keysLabel(p, keys); !picks(p, keys) {
+		s.mu.Unlock()
+		return voice.ToolResult{}, fmt.Errorf("%w: choose at least one option, each once", ErrNoSuchOption)
+	}
 	s.closeVoiceLocked()
 	zh := s.ceoChineseLocked()
-	s.addInputLocked(&shepherdInput{kind: InputTap, text: o.Label})
+	s.addInputLocked(&shepherdInput{kind: InputTap, text: label})
 	// The tap is answered here and now: it is not fresh input for a
 	// later to_supervisor call (the voice relaying the silent line below
 	// back, say).
 	s.relayedSeq = s.inputSeq
 	s.acceptedSeq++
-	in, reason := s.railInputLocked(p, o.Keys)
+	in, reason := s.railInputLocked(p, keys)
 	if reason != "" {
-		s.railBlockedLocked(p, o.Keys, "tap", reason)
+		s.railBlockedLocked(p, keys, "tap", reason)
 		s.mu.Unlock()
 		return voice.ToolResult{}, errors.New(reason)
 	}
 	in.used = true
 	alias := s.sayOf(p.PaneID)
-	res, sent := s.answerKeys(ctx, p, o.Keys, o.Label, func(l string) string { return toldLine(alias, l, zh) }, "tap", map[string]any{"option": option})
+	res, sent := s.answerKeys(ctx, p, keys, label, func(l string) string { return toldLine(alias, l, zh) }, "tap", extra)
 	if !sent {
 		in.used = false
 	}
@@ -692,9 +723,9 @@ func (s *Supervisor) AnswerTapDevice(ctx context.Context, id string, option int,
 	if !sent {
 		return res, ErrNotSent
 	}
-	s.push(p.PaneID, fmt.Sprintf("The user tapped %s on %s's question.", strings.TrimRight(o.Label, "."), alias), voice.UrgencySilent)
+	s.push(p.PaneID, fmt.Sprintf("The user tapped %s on %s's question.", strings.TrimRight(label, "."), alias), voice.UrgencySilent)
 	if s.brain != nil {
-		s.brain.Daemon(fmt.Sprintf("the user tapped %q on %s's question; %s", o.Label, alias, lowerFirst(res.Spoken)))
+		s.brain.Daemon(fmt.Sprintf("the user tapped %q on %s's question; %s", label, alias, lowerFirst(res.Spoken)))
 	}
 	return res, nil
 }
@@ -713,6 +744,8 @@ type PendingOption struct {
 	Description string   `json:"description,omitempty"`
 	Recommended bool     `json:"recommended,omitempty"`
 	Title       string   `json:"title,omitempty"`
+	// Ticked: its box has a tick, on a question with several answers.
+	Ticked bool `json:"ticked,omitempty"`
 }
 
 // PendingOptions lists p's options for /api/state and pending.created.
@@ -723,7 +756,7 @@ func PendingOptions(p state.PendingAction) []PendingOption {
 			continue
 		}
 		out = append(out, PendingOption{Index: p.Num(i), Label: o.Label, Keys: append([]string{}, o.Keys...), Default: o.Default,
-			Description: o.Description, Recommended: o.Recommended, Title: o.Title})
+			Description: o.Description, Recommended: o.Recommended, Title: o.Title, Ticked: o.Ticked})
 	}
 	return out
 }

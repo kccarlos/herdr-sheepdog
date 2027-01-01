@@ -328,6 +328,7 @@ final class DaemonClientInvalidateTests: XCTestCase {
         }
 
         func answerPending(id: String, option: Int) async throws -> String { "" }
+        func answerPending(id: String, options: [Int]) async throws -> String { "" }
         func events(since: UInt64, onOpen: (@Sendable () -> Void)?) -> AsyncThrowingStream<SSEParser.Output, Error> { client.events(since: since, onOpen: onOpen) }
         func invalidate() { client.invalidate() }
     }

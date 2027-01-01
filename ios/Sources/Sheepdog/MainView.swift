@@ -180,7 +180,7 @@ struct PhoneRootView: View {
                             factory: model.agentsModel.factoryList,
                             model: model,
                             question: { model.questionCard(for: $0) },
-                            answer: { model.answer(question: $0, option: $1, on: ownerID) },
+                            answer: { model.answer(question: $0, options: $1, on: ownerID) },
                             expanded: Bindable(model.agentsModel).expandedAgents,
                             focusedAgent: Bindable(model.navigation).focusedAgent,
                             onNewAgent: model.agentActionsAvailable ? { model.presentation.present(.newAgent) } : nil,

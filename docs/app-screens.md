@@ -157,6 +157,9 @@ works on.
   are kept on that computer only, and the card says so.
 - **Every waiting agent** shows its question and the agent's own answers as
   buttons, so you can answer any of them, not only the one the voice is on.
+  When Claude Code takes several answers, each has a box: tick what you want, then
+  tap the last button, **Next** or **Submit**. To type an answer of your own there,
+  use the agent's terminal.
 - **The round button** opens the agent's window ([Agent window](#agent-window)).
 - **Search agents**, above the cards, finds an agent by its name, title, space or
   folder as you type. From two characters on, **In chats** below lists the agents

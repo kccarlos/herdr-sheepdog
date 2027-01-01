@@ -376,7 +376,17 @@ public final class DaemonClient: @unchecked Sendable {
     /// the daemon's `spoken` line ("Told auth Yes, proceed."). A question
     /// that is no longer open throws `.pendingGone`.
     public func answerPending(id: String, option: Int) async throws -> String {
-        let body = try JSONSerialization.data(withJSONObject: ["id": id, "option": option] as [String: Any])
+        try await answerPending(["id": id, "option": option])
+    }
+
+    /// The same for a question that takes several answers: `options` are all
+    /// that are to be ticked.
+    public func answerPending(id: String, options: [Int]) async throws -> String {
+        try await answerPending(["id": id, "options": options])
+    }
+
+    private func answerPending(_ answer: [String: Any]) async throws -> String {
+        let body = try JSONSerialization.data(withJSONObject: answer)
         let request = try request(path: "/api/pending/answer", method: "POST", body: body)
         let (data, response) = try await perform(request)
         guard let http = response as? HTTPURLResponse else { throw DaemonError.malformed("no HTTP response") }

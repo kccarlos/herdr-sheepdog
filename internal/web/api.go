@@ -32,11 +32,16 @@ type StateResponse struct {
 	// Questions are every open question, oldest first: one per blocked
 	// agent whose prompt was read, the voice's pending_action among
 	// them. Each has its options for POST /api/pending/answer.
-	Questions []PendingView         `json:"questions"`
-	Factory   []factory.ProjectHead `json:"factory,omitempty"`
-	Session   state.Session         `json:"session"`
-	Voice     VoiceInfo             `json:"voice"`
-	Settings  *SettingsResponse     `json:"settings,omitempty"`
+	Questions []PendingView `json:"questions"`
+	// TickQuestions are the open questions with several answers, which
+	// Questions and PendingAction leave out: an app that does not know them
+	// would show a single choice. Their options say what is ticked, and
+	// button is the word that goes on.
+	TickQuestions []PendingView         `json:"tick_questions,omitempty"`
+	Factory       []factory.ProjectHead `json:"factory,omitempty"`
+	Session       state.Session         `json:"session"`
+	Voice         VoiceInfo             `json:"voice"`
+	Settings      *SettingsResponse     `json:"settings,omitempty"`
 	// Brain is the orchestrator's provider and current model; omitted
 	// when the orchestrator is off.
 	Brain   *BrainInfo `json:"brain,omitempty"`
@@ -187,6 +192,16 @@ func (s *Server) handleState(w http.ResponseWriter, r *http.Request) {
 		herdrBackends = s.deps.HerdrBackends(r.Context())
 	}
 	qs, pending := s.questionViews(), s.pendingView(snap.PendingAction)
+	ticks := []PendingView{}
+	qs = slices.DeleteFunc(qs, func(q PendingView) bool {
+		if q.Button != "" {
+			ticks = append(ticks, q)
+		}
+		return q.Button != ""
+	})
+	if pending != nil && pending.Button != "" {
+		pending = nil
+	}
 	var heads []factory.ProjectHead
 	if f, ok := s.deps.Factory.(interface{ ProjectHeads() []factory.ProjectHead }); ok {
 		heads = f.ProjectHeads()
@@ -213,6 +228,7 @@ func (s *Server) handleState(w http.ResponseWriter, r *http.Request) {
 		EndedAgents:           ended,
 		PendingAction:         pending,
 		Questions:             qs,
+		TickQuestions:         ticks,
 		Factory:               heads,
 		Session:               snap.Session,
 		Voice:                 s.voiceInfo(hs),
@@ -436,6 +452,9 @@ func (s *Server) questionViews() []PendingView {
 type pendingAnswerRequest struct {
 	ID     string `json:"id"`
 	Option int    `json:"option"`
+	// Options are all that are to be ticked, on a question with several
+	// answers (StateResponse.TickQuestions).
+	Options []int `json:"options"`
 }
 
 // handlePendingAnswer answers the open question with the option the
@@ -453,13 +472,19 @@ func (s *Server) handlePendingAnswer(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "bad body: "+err.Error())
 		return
 	}
-	if strings.TrimSpace(req.ID) == "" || req.Option < 1 {
+	if strings.TrimSpace(req.ID) == "" || req.Option < 1 && len(req.Options) == 0 {
 		writeError(w, http.StatusBadRequest, "id and a 1-based option are required")
 		return
 	}
 	ctx, cancel := s.toolCtx()
 	defer cancel()
-	res, err := s.deps.Supervisor.AnswerTapDevice(ctx, req.ID, req.Option, deviceOf(r))
+	var res voice.ToolResult
+	var err error
+	if len(req.Options) > 0 {
+		res, err = s.deps.Supervisor.AnswerTicks(ctx, req.ID, req.Options)
+	} else {
+		res, err = s.deps.Supervisor.AnswerTapDevice(ctx, req.ID, req.Option, deviceOf(r))
+	}
 	switch {
 	case errors.Is(err, supervisor.ErrPendingGone):
 		writeError(w, http.StatusConflict, supervisor.ErrPendingGone.Error())
