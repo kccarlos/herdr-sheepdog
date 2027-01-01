@@ -103,6 +103,7 @@
 #vc:is([data-l=panel], [data-l=large]:is([data-ask=own], [data-ask=over])) #vc-name { display: block; font-size: 1.5rem; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #vc:is([data-l=panel], [data-l=large]:is([data-ask=own], [data-ask=over])) .state { justify-content: flex-start; font-size: .9375rem; line-height: 1.35; }
 #vc-sub { font-variant-numeric: tabular-nums; }
+#vc:is([data-l=panel], [data-l=large]:is([data-ask=own], [data-ask=over])) .says:has(.long) :is(.names, #vc-sub) { grid-column: 1 / -1; } /* the time stays in sight */
 
 /* Beside the page, where the voice bar stands. */
 #vc[data-l=panel] #vc-box { display: flex; flex-wrap: wrap; gap: 10px; min-height: 0; padding: 16px; border: 1px solid var(--call-line); border-radius: 22px; animation: vc-row var(--ease); }
