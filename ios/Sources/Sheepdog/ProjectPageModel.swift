@@ -107,6 +107,16 @@ final class ProjectPageModel {
         return (queue[index], queue.count > 1 ? "\(index + 1) of \(queue.count)" : nil)
     }
 
+    /// Who asks over the field, for a voice call: the microphone pauses for another than the called agent.
+    var asker: VoiceCallPage.Asker? {
+        if writesTo != nil { return .project }
+        switch asked(queue)?.ask {
+        case let .permission(question, _, _)?: return .agent(question.paneID)
+        case .decision?: return .project
+        case nil: return nil
+        }
+    }
+
     func showNext(_ queue: [ProjectAsk]) {
         guard let index = queue.firstIndex(where: { $0.id == asked(queue)?.ask.id }) else { return }
         front = queue[(index + 1) % queue.count].id

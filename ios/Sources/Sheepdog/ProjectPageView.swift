@@ -83,6 +83,7 @@ struct ProjectPageView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Theme.surface)
         .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
+        .modifier(CallPageReport(pane: page.head?.lead.paneID ?? "", computer: model.other(than: route.computerID), asker: page.asker, hosts: !page.isGone))
         .modifier(ProjectPageLife(page: page, route: route, inText: inText, isInFront: scenePhase == .active))
         .onChange(of: inText, initial: true) { page.chat.projectActions = rowActions }
         .onChange(of: model.voice.wantsConnection) { if !model.voice.wantsConnection { voiceBar = false } }
@@ -156,6 +157,7 @@ struct ProjectPageView: View {
             .clipped()
             VStack(spacing: 8) {
                 if !inText { waiting.padding(.horizontal, 10) }
+                CallPageBar(besides: shownAsks).padding(.horizontal, 12)
                 foot
             }
             .frame(maxWidth: 708)
@@ -163,6 +165,17 @@ struct ProjectPageView: View {
             .padding(.top, 8)
         }
         .frame(maxWidth: .infinity)
+    }
+
+    /// What of a call's list stands on this page: one at a time, the rest behind "1 of 2".
+    private var shownAsks: Set<String> {
+        let other = model.other(than: route.computerID)
+        return Set(page.queue.map { ask in
+            switch ask {
+            case let .permission(question, _, _): other.map { RemoteQuestion.id(computer: $0, question: question.id) } ?? question.id
+            case let .decision(decision): VoiceCallAsk.decisionID(computerID: route.computerID, projectID: route.id, decision.n)
+            }
+        })
     }
 
     @ViewBuilder private var text: some View {
@@ -211,6 +224,7 @@ struct ProjectPageView: View {
             line: { AnyView(line.padding(.horizontal, -16).environmentObject(model)) },
             ask: {
                 AnyView(waiting
+                    .modifier(CallCardSays())
                     .environmentObject(model)
                     .environment(\.reportMisread, reportMisread)
                     .environment(\.ownWords, ownWords))
@@ -409,7 +423,8 @@ struct ProjectPageView: View {
 
     /// The voice bar takes the field's place while it is used; its keyboard button brings the field back.
     private var showsVoiceBar: Bool {
-        voiceBar && model.voice.wantsConnection && detail?.sidebarHasVoice != true
+        // In a call Sheepdog is on hold: the call's row stands over the field instead.
+        voiceBar && model.voice.wantsConnection && detail?.sidebarHasVoice != true && !model.calls.core.isActive
     }
 
     @ViewBuilder private var foot: some View {
@@ -442,7 +457,7 @@ struct ProjectPageView: View {
         TerminalComposer(
             text: Bindable(draft).text, placeholder: placeholder, enabled: !sending, sending: sending, canStop: false,
             focused: $focused, onSend: send, onStop: {}, look: .page,
-            onVoice: attaches ? { voiceBar = ProjectVoice.start(on: route, model) } : nil, waitsForFile: attaches && attaching,
+            onVoice: attaches && !model.calls.core.isActive ? { voiceBar = ProjectVoice.start(on: route, model) } : nil, waitsForFile: attaches && attaching,
             leading: {
                 if attaches { attachButton(draft) } else { Color.clear.frame(width: 8, height: 1) }
             }

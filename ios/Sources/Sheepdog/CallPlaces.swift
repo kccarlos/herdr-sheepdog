@@ -1,21 +1,12 @@
 import SheepdogKit
 import SwiftUI
 
-/// What an agent's question says while a voice call is on.
-struct VoiceCallCardContext: Equatable {
-    /// The agent in the call.
-    var paneID: String
-    var name: String
-    /// The app paused the microphone for a question.
-    var paused: Bool
-}
-
 private struct CallCardKey: EnvironmentKey {
     static let defaultValue: VoiceCallCardContext? = nil
 }
 
 extension EnvironmentValues {
-    /// A voice call is on, and with whom (`ApprovalCardView`).
+    /// A voice call is on, and with whom (`ApprovalCardView`, `ProjectDecisionCard`).
     var callCard: VoiceCallCardContext? {
         get { self[CallCardKey.self] }
         set { self[CallCardKey.self] = newValue }
@@ -36,6 +27,8 @@ struct SessionCallView: View {
         guard let callee = calls.core.callee else { return nil }
         let others = calls.others()
         let core = calls.core
+        let opened = calls.openedAsk
+        let page = projectPage(opened)
         return CallScene(
             name: callee.name,
             program: callee.program.name,
@@ -48,10 +41,21 @@ struct SessionCallView: View {
             sheepdogSpeaks: !core.isOn && model.voice.isHeard,
             endsSoon: { core.endsSoon(now: $0) },
             own: calls.ownQuestion,
-            opened: calls.openedCard,
-            openedIndex: others.firstIndex { $0.pending.id == core.opened } ?? 0,
-            others: others
+            opened: opened,
+            openedIndex: others.firstIndex { $0.id == core.opened } ?? 0,
+            others: others,
+            answering: page?.answering,
+            answerError: page?.answerError.flatMap { error in
+                if case let .decision(_, _, decision)? = opened, decision.n == error.n { return error.text }
+                return nil
+            }
         )
+    }
+
+    /// Of an opened decision: its answer goes the way it goes from the page.
+    private func projectPage(_ ask: VoiceCallAsk?) -> ProjectPageModel? {
+        guard case let .decision(computerID, head, _)? = ask else { return nil }
+        return model.projectPages.page(ProjectRoute(computerID: computerID, id: head.id), model)
     }
 
     private var actions: CallActions {
@@ -66,7 +70,15 @@ struct SessionCallView: View {
             next: { calls.openNext() },
             close: { calls.closeOpened() },
             answer: { model.answer(question: $0, options: $1, on: ownerID) },
-            remote: { model.remoteQuestion($0) }
+            remote: { model.remoteQuestion($0) },
+            choose: { ask, decision, option in projectPage(ask)?.choose(decision, option: option) },
+            dismiss: { ask, decision in projectPage(ask)?.dismiss(decision) },
+            openProject: { calls.openProject($0) },
+            writeOwn: { ask, decision in
+                guard let page = projectPage(ask) else { return }
+                page.write(to: decision)
+                calls.openProject(page.route)
+            }
         )
     }
 
@@ -113,6 +125,9 @@ struct CallLayer: ViewModifier {
             .onChange(of: calls.openedIsOver) { _, over in
                 if over { calls.closeOpened() }
             }
+            .onChange(of: calls.decisions.map(\.id)) { old, new in
+                if scenes.isOwner(sceneID) { calls.decisionsChanged(from: old, to: new) }
+            }
             .onChange(of: calls.core.stage) { old, new in
                 // iPad without room for a column: large while it rings, then a
                 // row. A call that comes from another device opens large.
@@ -124,12 +139,19 @@ struct CallLayer: ViewModifier {
     }
 }
 
+/// `callCard` for views that a list draws in cells of its own, kept up to date there.
+struct CallCardSays: ViewModifier {
+    @EnvironmentObject private var model: SessionViewModel
+
+    func body(content: Content) -> some View { content.environment(\.callCard, model.calls.cardContext) }
+}
+
 // MARK: - The row
 
 /// The row, filled from the session, with the line about the others above it
-/// (`besides`: the agent whose own page this is).
+/// (`besides`: what the page shows itself, `VoiceCallAsk.id`).
 struct SessionCallRow: View {
-    var besides: String?
+    var besides: Set<String> = []
     /// Off where each question stands on its agent's card.
     var showsOthers = true
     @EnvironmentObject private var model: SessionViewModel
@@ -140,7 +162,7 @@ struct SessionCallRow: View {
             let others = showsOthers ? calls.others(besides: besides) : []
             VStack(spacing: 8) {
                 if let first = others.first {
-                    CallOthersLine(name: VoiceCallModel.name(first), count: others.count) { calls.openOthers(besides: besides) }
+                    CallOthersLine(name: first.name, count: others.count) { calls.openOthers(besides: besides) }
                         .onCallGround()
                 }
                 CallRow(
@@ -175,13 +197,13 @@ struct SessionCallEnd: View {
     }
 }
 
-/// On an agent's page, directly above the message field: the row in a call,
-/// and after one on iPad, where the page stays, how it ended.
+/// On an agent's page or a project's, directly above the message field: the row
+/// in a call, and after one on iPad, where the page stays, how it ended.
 struct CallPageBar: View {
-    /// The page's agent; nil for another computer's.
-    let pane: String?
+    /// The questions the page shows itself (`VoiceCallAsk.id`).
+    var besides: Set<String> = []
     /// The first of two pages side by side, not the second.
-    let first: Bool
+    var first = true
     @EnvironmentObject private var model: SessionViewModel
     @Environment(\.sceneID) private var sceneID
     private let scenes = SceneCoordinator.shared
@@ -189,7 +211,7 @@ struct CallPageBar: View {
     var body: some View {
         if first, sceneID != nil, scenes.isOwner(sceneID) {
             if model.calls.showsRow {
-                SessionCallRow(besides: pane)
+                SessionCallRow(besides: besides)
             } else if !model.calls.core.isActive {
                 SessionCallEnd()
             }
@@ -197,39 +219,29 @@ struct CallPageBar: View {
     }
 }
 
-/// Tells the call that an agent's page is on screen, and whether it has an open
-/// question: the microphone pauses for another agent's.
+/// Tells the call that an agent's page or a project's is on screen, and who asks
+/// there: the microphone pauses for another than the called agent.
 struct CallPageReport: ViewModifier {
+    /// The agent; of a project, its lead.
     let pane: String
     let computer: String?
-    let asks: Bool
-    /// As `CallPageBar.first`.
-    let first: Bool
+    let asker: VoiceCallPage.Asker?
+    /// It has a `CallPageBar`, and is the first of two pages.
+    let hosts: Bool
     @EnvironmentObject private var model: SessionViewModel
     @Environment(\.sceneID) private var sceneID
     private let scenes = SceneCoordinator.shared
     @State private var token = UUID()
 
-    private struct Value: Equatable {
-        var pane: String
-        var computer: String?
-        var asks: Bool
-        var hosts: Bool
-    }
-
-    private var value: Value {
-        Value(pane: pane, computer: computer, asks: asks, hosts: first && sceneID != nil && scenes.isOwner(sceneID))
-    }
-
-    private func report(_ value: Value) {
-        model.calls.pageShows(token, pane: value.pane, computer: value.computer, asks: value.asks, hosts: value.hosts)
+    private var page: VoiceCallPage {
+        VoiceCallPage(paneID: pane, computer: computer, asker: asker, hosts: hosts && sceneID != nil && scenes.isOwner(sceneID))
     }
 
     func body(content: Content) -> some View {
         content
-            .onChange(of: value, initial: true) { _, value in report(value) }
+            .onChange(of: page, initial: true) { _, page in model.calls.pageShows(token, page) }
             // Back from a page pushed over this one.
-            .onAppear { report(value) }
+            .onAppear { model.calls.pageShows(token, page) }
             .onDisappear { model.calls.pageGone(token) }
     }
 }

@@ -145,7 +145,7 @@ private struct AgentWindowView: View {
             .equatable()
             // Opening the window is looking at the agent: what it finished
             // is seen, and so is each turn that ends while it stays open.
-            .modifier(CallPageReport(pane: agent.paneID, computer: computer, asks: inputs.approval.map { !$0.isSettled } ?? false, first: (pane?.index ?? 0) == 0))
+            .modifier(CallPageReport(pane: agent.paneID, computer: computer, asker: inputs.approval?.isSettled == false ? .agent(agent.paneID) : nil, hosts: (pane?.index ?? 0) == 0))
             .modifier(SeenWhileVisible(paneID: agent.paneID, visible: coordinator == nil && computer == nil && inputs.live.hasAttention, attention: inputs.live.attention))
             .task(id: computer) {
                 if coordinator == nil, let computer {
@@ -669,7 +669,7 @@ private struct AgentWindowContent: View, Equatable {
 
     /// A voice call as a row, and on iPad how the last one ended.
     private var callBar: some View {
-        CallPageBar(pane: computer == nil ? agent.paneID : nil, first: (pane?.index ?? 0) == 0)
+        CallPageBar(besides: Set(inputs.approval.map { [$0.pending.id] } ?? []), first: (pane?.index ?? 0) == 0)
     }
 
     private var controls: some View {

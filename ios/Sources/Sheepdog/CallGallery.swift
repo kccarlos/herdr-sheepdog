@@ -9,7 +9,7 @@ import SwiftUI
 struct CallGallery: View {
     enum Shown: String {
         case ringing, sentence, listening, quiet, speaking, hint, muted, reconnecting
-        case asks, asksMuted, others, other, otherBoth
+        case asks, asksMuted, others, other, otherBoth, decision
         case agree, started, cannot, elsewhere, question, device
         case rows, ends, wayIn, column, columnAsks
     }
@@ -91,11 +91,15 @@ struct CallGallery: View {
             out.own = own
             out.look = VoiceCallLook(.muted)
             out.muted = true
-        case .others, .column: out.others = [shop, payments]
+        case .others, .column: out.others = [.question(shop), .question(payments)]
+        case .decision:
+            out.look = VoiceCallLook(.paused)
+            out.others = [garden, .question(shop)]
+            out.opened = garden
         case .other, .otherBoth:
             out.look = VoiceCallLook(.paused)
-            out.others = [shop, payments]
-            out.opened = shop
+            out.others = [.question(shop), .question(payments)]
+            out.opened = .question(shop)
             if state == .otherBoth { out.own = own }
         default: break
         }
@@ -118,6 +122,12 @@ struct CallGallery: View {
 
     private var shop: ApprovalFlow.Card {
         Self.card("q2", pane: "w1:p1", agent: "Shop tests", question: "Shop tests asks to run npm test in shop", command: "npm test")
+    }
+
+    private var garden: VoiceCallAsk {
+        .decision(computerID: "mac", head: ProjectHead(id: "p1", name: "Garden site"),
+                  ProjectDecision(n: 1, text: "Keep the old blog, or drop it?", options: ["Keep it", "Drop it", "Keep it, but take it out of the menu"],
+                                  reason: "Nothing links to it but the menu."))
     }
 
     private var payments: ApprovalFlow.Card {

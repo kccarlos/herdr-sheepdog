@@ -82,7 +82,7 @@ that it speaks, grey that it can't hear you.
   and **Back**. A wide iPad on its side shows it in a column beside the page.
 - **The agent asks for an approval:** tap an answer, or say it to the agent. What
   you say there goes to its own program, and Sheepdog does not check it.
-- **Another agent asks:** a yellow line says who. While you have its question open, the
+- **Another agent or a project asks:** a yellow line says who. While you have its question open, the
   agent in the call can't hear you, so a "yes" said aloud reaches nobody. Tap the answer.
 - **With the screen locked:** the Lock Screen and the Dynamic Island show the call, with
   **Mute** and **Back**.

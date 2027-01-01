@@ -12,7 +12,12 @@ final class VoiceCallUITests: UITestCase {
         private var _ends: [String] = []
         private var _muted: Bool?
 
-        init(agreed: Bool) { _agreed = agreed }
+        private let pane: String
+
+        init(agreed: Bool, pane: String = "w3:p6") {
+            _agreed = agreed
+            self.pane = pane
+        }
 
         var agreed: Bool { lock.withLock { _agreed } }
         var calls: Int { lock.withLock { _calls } }
@@ -20,8 +25,8 @@ final class VoiceCallUITests: UITestCase {
         /// The app's last `mute` on `/ws`.
         var muted: Bool? { lock.withLock { _muted } }
 
-        static func call(_ state: String) -> String {
-            #"{"id":"c1","pane_id":"w3:p6","spoken":"blog","state":"\#(state)","since":"2026-10-23T09:02:00Z","can_interrupt":false}"#
+        func call(_ state: String) -> String {
+            #"{"id":"c1","pane_id":"\#(pane)","spoken":"blog","state":"\#(state)","since":"2026-10-23T09:02:00Z","can_interrupt":false}"#
         }
 
         /// What a daemon sends on `/ws`.
@@ -53,7 +58,7 @@ final class VoiceCallUITests: UITestCase {
             }
             if method == "POST", path.hasPrefix("/api/agents/"), path.hasSuffix("/call") {
                 lock.withLock { _calls += 1 }
-                return (202, Self.call("ringing"))
+                return (202, call("ringing"))
             }
             return nil
         }
@@ -109,7 +114,7 @@ final class VoiceCallUITests: UITestCase {
         XCTAssertTrue(app.buttons["call.cancel"].waitForExistence(timeout: 20), "Putting you through")
         wait("the call was asked for after Agree") { desk.calls == 1 }
         XCTAssertTrue(desk.agreed)
-        stub.pushVoice(#"{"type":"call","call":\#(Desk.call("on"))}"#)
+        stub.pushVoice(#"{"type":"call","call":\#(desk.call("on"))}"#)
         waitForText(app.descendants(matching: .any), "call.who", "value == %@", "Listening to you", timeout: 10)
 
         tapWhenTappable(app.buttons["call.back"].firstMatch, "Back to Sheepdog")
@@ -131,7 +136,7 @@ final class VoiceCallUITests: UITestCase {
 
         tapWhenTappable(app.buttons["flock.agent.blog.talk"].firstMatch, "the wave button", timeout: 15)
         wait("the call was asked for", timeout: 20) { desk.calls == 1 }
-        stub.pushVoice(#"{"type":"call","call":\#(Desk.call("on"))}"#)
+        stub.pushVoice(#"{"type":"call","call":\#(desk.call("on"))}"#)
         waitForText(app.descendants(matching: .any), "call.who", "value == %@", "Listening to you", timeout: 10)
         wait("the microphone is open") { desk.muted == false }
 
@@ -146,6 +151,38 @@ final class VoiceCallUITests: UITestCase {
         stub.questionsState = "[]"
         XCTAssertTrue(app.descendants(matching: .any)["call.question.card"].waitForNonExistence(timeout: 20), "the card closes")
         waitForText(app.descendants(matching: .any), "call.who", "value == %@", "Listening to you", timeout: 10)
+        wait("the microphone is open again") { desk.muted == false }
+    }
+
+    /// Catches a project's decision that a call does not show or that leaves the microphone open: its lead is
+    /// not in the call, so a "keep it" said aloud would go to the wrong agent and change nothing.
+    // ui-only: the decision's card over the call, answered there.
+    func testAProjectsDecisionPausesTheMicrophone() throws {
+        let desk = Desk(agreed: true, pane: "w9:p1")
+        let daemon = try ProjectDaemon(.decision)
+        let stub = daemon.stub
+        defer { stub.stop() }
+        stub.agentsState = "[\(Self.blog.replacingOccurrences(of: "w3:p6", with: "w9:p1"))]"
+        stub.voiceHandler = { desk.voice($0) }
+        stub.routeHandler = { desk.route($0, $1, $2) }
+        let app = try daemon.launch(["-sheepdogFakeVoice"])
+        showAgentsPane(app)
+
+        let wave = app.buttons["flock.agent.blog.talk"].firstMatch
+        tapWhenTappable(scrollToVisible(app, wave), "the wave button", timeout: 15)
+        wait("the call was asked for", timeout: 20) { desk.calls == 1 }
+        stub.pushVoice(#"{"type":"call","call":\#(desk.call("on"))}"#)
+        waitForText(app.descendants(matching: .any), "call.who", "value == %@", "Listening to you", timeout: 10)
+        wait("the microphone is open") { desk.muted == false }
+
+        tapWhenTappable(app.buttons["call.others"].firstMatch, "the project needs you")
+        waitForText(app.staticTexts, "project.decision.callLine", "label == %@", "Tap to answer. blog can’t hear you now.", timeout: 10)
+        wait("the microphone is shut") { desk.muted == true }
+
+        let first = app.buttons.matching(identifier: "project.decision.1.option.0").matching(NSPredicate(format: "isEnabled == true")).firstMatch
+        tapWhenTappable(first, "the first answer")
+        wait("the answer went to the project") { daemon.posted("/decisions/1").count == 1 }
+        XCTAssertTrue(app.descendants(matching: .any)["project.decision.1"].waitForNonExistence(timeout: 20), "the card closes")
         wait("the microphone is open again") { desk.muted == false }
     }
 }

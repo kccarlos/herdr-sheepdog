@@ -19,11 +19,15 @@ struct CallScene {
     var endsSoon: (Date) -> Bool = { _ in false }
     /// The called agent's own question.
     var own: ApprovalFlow.Card?
-    /// Another agent's question, opened over the call.
-    var opened: ApprovalFlow.Card?
+    /// Another agent's question, or a project's decision, opened over the call.
+    var opened: VoiceCallAsk?
     /// Which one of the others it is, from 0.
     var openedIndex = 0
-    var others: [ApprovalFlow.Card] = []
+    var others: [VoiceCallAsk] = []
+    /// Of an opened decision: the answer on its way, and why the last one was
+    /// not taken.
+    var answering: ProjectAnswering?
+    var answerError: String?
 
     var rings: Bool { stage != .on }
 }
@@ -40,6 +44,11 @@ struct CallActions {
     var close: () -> Void = {}
     var answer: (String, [Int]) -> Void = { _, _ in }
     var remote: (String) -> RemoteQuestion? = { _ in nil }
+    var choose: (VoiceCallAsk, ProjectDecision, Int) -> Void = { _, _, _ in }
+    var dismiss: (VoiceCallAsk, ProjectDecision) -> Void = { _, _ in }
+    var openProject: (ProjectRoute) -> Void = { _ in }
+    /// Say something else: the field for it is on the project's page.
+    var writeOwn: (VoiceCallAsk, ProjectDecision) -> Void = { _, _ in }
 }
 
 /// The large call (drawings CallRinging, CallListening, CallAsks, CallOther,
@@ -88,7 +97,7 @@ struct CallLargeView: View {
         // Not where a question scrolls: the arrow is there as well.
         .simultaneousGesture(swipeDown, including: canShrink && !hasCard && !largest ? .all : .subviews)
         .animation(Theme.ease(reduceMotion: reduceMotion), value: scene.stage)
-        .animation(Theme.ease(reduceMotion: reduceMotion), value: scene.opened?.pending.id)
+        .animation(Theme.ease(reduceMotion: reduceMotion), value: scene.opened?.id)
         .animation(Theme.ease(reduceMotion: reduceMotion), value: scene.own?.pending.id)
         .animation(Theme.ease(reduceMotion: reduceMotion), value: scene.others.count)
         .accessibilityElement(children: .contain)
@@ -149,7 +158,7 @@ struct CallLargeView: View {
 
     @ViewBuilder private var othersLine: some View {
         if scene.opened == nil, let first = scene.others.first {
-            CallOthersLine(name: VoiceCallModel.name(first), count: scene.others.count, open: actions.openOthers)
+            CallOthersLine(name: first.name, count: scene.others.count, open: actions.openOthers)
                 .padding(.horizontal, 12)
                 .transition(.opacity)
                 .accessibilitySortPriority(2)
@@ -315,6 +324,24 @@ struct CallLargeView: View {
         .accessibilitySortPriority(2)
     }
 
+    /// What is opened: an agent's question, or a project's decision.
+    @ViewBuilder private func ask(_ ask: VoiceCallAsk) -> some View {
+        switch ask {
+        case let .question(question):
+            card(question, accessory: AnyView(openedButtons))
+        case let .decision(computerID, head, decision):
+            let project = ProjectRoute(computerID: computerID, id: head.id)
+            ProjectDecisionCard(
+                decision: decision, name: head.name, answering: scene.answering, error: scene.answerError, accessory: AnyView(openedButtons),
+                open: { actions.openProject(project) }, writeOwn: { actions.writeOwn(ask, decision) }, dismiss: { actions.dismiss(ask, decision) }, choose: { actions.choose(ask, decision, $0) }
+            )
+            .padding(.horizontal, 12)
+            .modifier(StandsStill(id: ask.id))
+            .id(ask.id)
+            .accessibilitySortPriority(2)
+        }
+    }
+
     private var openedContent: some View {
         VStack(spacing: 10) {
             openedCard.padding(.top, 8)
@@ -325,7 +352,7 @@ struct CallLargeView: View {
 
     @ViewBuilder private var openedCard: some View {
         if let opened = scene.opened {
-            card(opened, accessory: AnyView(openedButtons))
+            ask(opened)
                 .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
         }
     }
@@ -437,7 +464,7 @@ struct CallLargeView: View {
         VStack(alignment: .leading, spacing: 14) {
             if canShrink, scene.opened == nil { smallButton.padding(.leading, -12) }
             if let opened = scene.opened {
-                card(opened, accessory: AnyView(openedButtons)).padding(.horizontal, -12)
+                ask(opened).padding(.horizontal, -12)
                 largestWho(short: false)
             } else if let own = scene.own {
                 largestWho(short: true)

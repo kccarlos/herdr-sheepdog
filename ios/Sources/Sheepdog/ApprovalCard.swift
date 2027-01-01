@@ -168,8 +168,7 @@ struct ApprovalCardView: View {
     /// In a call, on the question of another agent than the called one: what
     /// is said aloud does not answer it.
     private var callLine: String? {
-        guard let call, remote != nil || computer != nil || pending.paneID != call.paneID else { return nil }
-        return VoiceCallWords.otherQuestion(name: call.name, paused: call.paused)
+        call?.line(for: .agent(pending.paneID), elsewhere: remote != nil || computer != nil)
     }
 
     /// The question from its first word: cut to `questionLines` with a fade

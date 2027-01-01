@@ -44,7 +44,7 @@ mostly carry the name of the type. How to run them is in
 | iPad layout and windows | `IPadRootView`, `SceneCoordinator` | `IPadUITests` | [0007](../design/0007-app-redesign.md) |
 | Mac screen | `ScreenSessionMachine`, `ScreenSessionModel` | `Tests/SheepdogKitTests/Screen` | [Remote screen](#remote-screen) |
 | notifications, Live Activity | `PushCoordinator`, `LiveActivityContent` | `PushTests`, `LiveActivityContentTests` | [push.md](push.md) |
-| voice call to an agent (only with a daemon that lists `voice-call`) | `VoiceCallCore` (what shows, when the microphone is shut), `VoiceCallWords`, `VoiceCallModel`, `CallScreen.swift`, `CallPlaces.swift` | `VoiceCallCoreTests`, `VoiceCallTests`, `VoiceCallUITests` | [Voice calls](#voice-calls), [0027](../design/0027-voice-transfer.md) |
+| voice call to an agent (only with a daemon that lists `voice-call`) | `VoiceCallCore` (what shows, when the microphone is shut), `VoiceCallWords`, `VoiceCallAsk`, `VoiceCallModel`, `CallScreen.swift`, `CallPlaces.swift` | `VoiceCallCoreTests`, `VoiceCallAskTests`, `VoiceCallTests`, `VoiceCallUITests` | [Voice calls](#voice-calls), [0027](../design/0027-voice-transfer.md) |
 | offline demo | `DemoWorld`, `DemoDaemon` | `DemoTests` | [The offline demo](#the-offline-demo) |
 | Mac menu-bar app | `Sources/SheepdogMac` | `Tests/SheepdogMacTests` | [0012](../design/0012-desktop-client.md) |
 
@@ -324,8 +324,12 @@ nothing is rebuilt. The app never changes the current computer on its own.
 - **One place at a time** (`VoiceCallPlace`): large over everything, a row, or iPad's
   column. An agent's page shows the row above its message field and reports itself
   (`CallPageReport`); elsewhere it stands where the capsule does.
-- **For another screen:** `VoiceCallModel.start` takes a terminal and a name. A
-  project's lead has no button yet.
+- **What else waits** is one list (`VoiceCallAsk`): agents' questions and projects'
+  decisions. A decision is never the called agent's own, also when its lead is in the
+  call: the daemon takes the answer on its own route only, so it needs a tap.
+- **A project's page** shows the row above its field and no voice bar: Sheepdog is on hold.
+  The lead and the threads have **Talk to it** in their own windows, the page has none yet
+  (`VoiceCallModel.start` is the way in for it).
 - `-sheepdogCallGallery <state>` draws one state from fixed values (`CallGallery`), and
   `-sheepdogLiveActivityGallery call` or `call-paused` the banner.
 

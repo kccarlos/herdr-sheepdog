@@ -51,7 +51,7 @@ final class VoiceCallModel {
     /// not an error.
     @ObservationIgnored private var justAgreed = false
     /// The agents' pages on screen.
-    private var pages: [UUID: Page] = [:]
+    private var pages: [UUID: VoiceCallPage] = [:]
     @ObservationIgnored private var inFront = InFront()
     /// Who spoke at the last event.
     @ObservationIgnored private var heard = Heard()
@@ -62,13 +62,6 @@ final class VoiceCallModel {
     @ObservationIgnored private var unsaid: String?
     @ObservationIgnored private let now: () -> Date
     @ObservationIgnored private let sounds: VoiceCallSounds
-
-    private struct Page: Equatable {
-        var pane: String
-        var computer: String?
-        var asks: Bool
-        var hosts: Bool
-    }
 
     private struct InFront: Equatable {
         var asks = false
@@ -115,26 +108,26 @@ final class VoiceCallModel {
         return session?.questionCard(for: pane)
     }
 
-    /// The other agents that wait, each with its question; without the one of a
-    /// page that shows it already.
-    func others(besides pane: String? = nil) -> [ApprovalFlow.Card] {
+    /// What else waits, a project's decision too; without what the page in
+    /// front shows already (`VoiceCallAsk.id`).
+    func others(besides: Set<String> = []) -> [VoiceCallAsk] {
         guard core.isActive, let session else { return [] }
-        return session.floatingQuestions.filter { card in
-            guard !card.isSettled else { return false }
-            let remote = RemoteQuestion.parse(card.pending.id) != nil
-            return remote || (card.pending.paneID != core.callee?.paneID && card.pending.paneID != pane)
-        }
+        return VoiceCallAsk.others(questions: session.floatingQuestions, decisions: decisions, called: core.callee?.paneID, besides: besides)
+    }
+
+    /// The open decisions of all projects that can be reached.
+    var decisions: [VoiceCallAsk] {
+        session?.fleet.models.flatMap { computer -> [VoiceCallAsk] in
+            if case .offline = computer.reachability { return [] }
+            return VoiceCallAsk.decisions(of: computer.projects.heads, on: computer.id)
+        } ?? []
     }
 
     /// The other agent's question that is opened over the call.
-    var openedCard: ApprovalFlow.Card? { core.opened.flatMap { id in others().first { $0.pending.id == id } } }
+    var openedAsk: VoiceCallAsk? { core.opened.flatMap { id in others().first { $0.id == id } } }
 
     /// It was answered or is gone: the card closes, and never shows another.
-    var openedIsOver: Bool { core.opened != nil && openedCard == nil }
-
-    static func name(_ card: ApprovalFlow.Card) -> String {
-        FactoryAskCardPresentation(card.pending)?.name ?? card.pending.agent?.trimmedOrNil ?? "An agent"
-    }
+    var openedIsOver: Bool { core.opened != nil && openedAsk == nil }
 
     /// What the cards of other agents say while a call is on.
     var cardContext: VoiceCallCardContext? {
@@ -283,20 +276,30 @@ final class VoiceCallModel {
     func setLarge(_ large: Bool) { send(.large(large)) }
 
     /// The amber line: the oldest question, over the call.
-    func openOthers(besides pane: String? = nil) {
-        guard let first = others(besides: pane).first else { return }
+    func openOthers(besides: Set<String> = []) {
+        guard let first = others(besides: besides).first else { return }
         send(.large(true))
-        send(.opened(first.pending.id))
+        send(.opened(first.id))
     }
 
     /// "1 of 2 ›": only a tap shows another question.
     func openNext() {
-        let all = others().map(\.pending.id)
+        let all = others().map(\.id)
         guard let id = core.opened, let at = all.firstIndex(of: id), all.count > 1 else { return }
         send(.opened(all[(at + 1) % all.count]))
     }
 
     func closeOpened() { send(.opened(nil)) }
+
+    /// The project of a decision, where it can be answered in own words. The
+    /// call goes on as a row.
+    func openProject(_ route: ProjectRoute) {
+        send(.opened(nil))
+        send(.large(false))
+        // Under the call it may be in front already.
+        guard let session, !session.projectPages.shown.contains(route) else { return }
+        session.openProject(route)
+    }
 
     /// The called agent's page, on its chat; the call goes on as a row.
     func openChat() {
@@ -338,10 +341,8 @@ final class VoiceCallModel {
 
     // MARK: - The pages in front
 
-    /// An agent's page is on screen, with or without an open question.
-    /// `hosts`: it shows the call's row above its message field.
-    func pageShows(_ token: UUID, pane: String, computer: String?, asks: Bool, hosts: Bool) {
-        let page = Page(pane: pane, computer: computer, asks: asks, hosts: hosts)
+    /// An agent's page, or a project's, is on screen.
+    func pageShows(_ token: UUID, _ page: VoiceCallPage) {
         guard pages[token] != page else { return }
         pages[token] = page
         pagesChanged()
@@ -355,12 +356,12 @@ final class VoiceCallModel {
     /// A page on screen has the row, so nothing else shows it.
     var hasAgentPage: Bool { pages.values.contains(where: \.hosts) }
 
-    private func isInFront(_ pane: String) -> Bool { pages.values.contains { $0.pane == pane && $0.computer == nil } }
+    private func isInFront(_ pane: String) -> Bool { pages.values.contains { $0.isOf(pane) } }
 
     /// Another agent's page with an open question is in front: the microphone
     /// pauses (`VoiceCallCore.isPaused`).
     private func pagesChanged() {
-        let next = InFront(asks: pages.values.contains { $0.asks && !($0.computer == nil && $0.pane == core.callee?.paneID) },
+        let next = InFront(asks: pages.values.contains { $0.asksAnother(than: core.callee?.paneID) },
                            coveredByLarge: place != .column)
         guard next != inFront else { return }
         inFront = next
@@ -374,8 +375,18 @@ final class VoiceCallModel {
     func cue(_ question: PendingAction) {
         guard core.isActive else { return Haptics.needsYou() }
         guard question.paneID != core.callee?.paneID else { return }
+        cue(VoiceCallAsk.question(ApprovalFlow.Card(pending: question)))
+    }
+
+    /// A decision came: it has no event of its own in the voice's stream.
+    func decisionsChanged(from old: [String], to new: [String]) {
+        guard core.isActive, let id = new.first(where: { !old.contains($0) }), let ask = decisions.first(where: { $0.id == id }) else { return }
+        cue(ask)
+    }
+
+    private func cue(_ ask: VoiceCallAsk) {
         Haptics.push()
-        unsaid = "\(Self.name(ApprovalFlow.Card(pending: question))) needs you."
+        unsaid = "\(ask.name) needs you."
         sayWhenQuiet()
     }
 
