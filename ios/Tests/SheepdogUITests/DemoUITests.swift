@@ -80,8 +80,9 @@ final class DemoUITests: UITestCase {
         // codex-payments asks after ~16 s; approve it on the card.
         let approve = app.buttons["approval.option.1"]
         XCTAssertTrue(approve.waitForExistence(timeout: 40))
+        XCTAssertTrue(approve.waitUntilTappable(timeout: 10), "its answers never took a touch")
         shot("demo-approval")
-        approve.tap()
+        tapWhenTappable(approve, "Yes")
         // The card shows "answered" only briefly before the demo agent moves
         // on and its question closes: either one proves the answer landed.
         let answered = app.descendants(matching: .any)["approval.answered"]

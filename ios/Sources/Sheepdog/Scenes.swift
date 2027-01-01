@@ -204,6 +204,9 @@ enum WindowRequest: Hashable {
     case shell(cwd: String?)
     case factoryProject(FactoryProjectHead, computerID: String)
     case project(ProjectRoute)
+    /// The next agent that needs the user, in the place of the one just answered: Back does not go
+    /// through the agents before.
+    case next(AgentWindowRoute)
 }
 
 /// Opens a window the way this layout does: a push on iPhone, the detail

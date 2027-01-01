@@ -79,6 +79,9 @@ func (s *Supervisor) noBrain() voice.ToolResult {
 	s.markMentioned(panes)
 	s.noteNamesSaid(text)
 	roster := text
+	if off := s.putOffTrailer(); off != "" {
+		text += " " + off
+	}
 	if _, repeat := s.briefingRepeat(text); repeat {
 		text = "No change since I last checked: " + text
 	}

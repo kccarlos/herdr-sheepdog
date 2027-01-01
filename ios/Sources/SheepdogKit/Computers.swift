@@ -119,7 +119,7 @@ public struct ComputerSnapshot: Equatable, Sendable, Identifiable {
     }
 
     public var running: [Agent] { agents.filter { $0.state.isRunning } }
-    public var waitingCount: Int { running.filter { $0.state == .blocked }.count }
+    public var waitingCount: Int { running.filter { $0.state == .blocked && !$0.isPutOff }.count }
     public var factoryList: FactoryAgentsList {
         FactoryAgentsList(agents: agents, heads: factoryHeads, questions: questions)
     }
@@ -220,17 +220,8 @@ public struct RemoteQuestion: Equatable, Sendable {
 }
 
 extension QuestionOrder {
-    /// The other computers' questions after the current one's, oldest
-    /// first across all of them (a question without a time goes last, in
-    /// the order it came).
+    /// The other computers' questions, oldest first across all of them.
     public static func others(_ questions: [RemoteQuestion]) -> [RemoteQuestion] {
-        questions.enumerated().sorted { a, b in
-            switch (a.element.pending.createdAt, b.element.pending.createdAt) {
-            case let (x?, y?) where x != y: return x < y
-            case (_?, nil): return true
-            case (nil, _?): return false
-            default: return a.offset < b.offset
-            }
-        }.map(\.element)
+        oldestFirst(questions) { $0.pending.createdAt }
     }
 }

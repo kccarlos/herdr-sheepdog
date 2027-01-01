@@ -27,6 +27,8 @@ struct OwnWordsField: View {
     /// In a voice call, on a question that words said aloud do not answer.
     var writes = false
     let enabled: Bool
+    /// The card takes no answer just now (it is new, or moves): nothing is sent, but who writes goes on writing.
+    let waits: Bool
     let sending: Bool
     /// Identifier prefix of the card.
     let idPrefix: String
@@ -59,7 +61,8 @@ struct OwnWordsField: View {
                 .font(.body)
                 .foregroundStyle(Theme.ink)
                 .focused($focused)
-                .disabled(!enabled)
+                // A field that is switched off loses the keyboard, and each scroll that begins on the card would do it.
+                .disabled(!enabled || (waits && !focused))
                 .padding(.horizontal, 14)
                 .padding(.vertical, 10)
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
@@ -67,7 +70,7 @@ struct OwnWordsField: View {
                 .accessibilityLabel(title)
                 .accessibilityIdentifier("\(idPrefix).ownWords")
             if !isEmpty {
-                Button {
+                SteadyButton {
                     focused = false
                     sender.send(question)
                 } label: {
@@ -77,12 +80,51 @@ struct OwnWordsField: View {
                     }
                 }
                 .buttonStyle(PillButtonStyle())
-                .disabled(!enabled)
+                .disabled(!enabled || waits)
                 .accessibilityHint(sending ? "Sending" : way == .decline ? "Answers No. Then your words go as its next message" : "Answers with your words")
                 .accessibilityIdentifier("\(idPrefix).sendOwnWords")
+                .background { if focused { InView(words: text.wrappedValue) } }
             }
         }
         .onChange(of: focused) { _, now in sender.drafts.typing = now }
         .onDisappear { if focused { sender.drafts.typing = false } }
+    }
+}
+
+/// Keeps what it lies under in view in the list around it. A list looks only after the field
+/// with the keyboard: what stands below it can lie behind the dock.
+private struct InView: UIViewRepresentable {
+    /// A longer text moves the button down.
+    let words: String
+
+    func makeUIView(context _: Context) -> Mark { Mark() }
+
+    /// Only for new words: who scrolls away meanwhile is not pulled back.
+    func updateUIView(_ mark: Mark, context _: Context) {
+        if mark.words != words { mark.show() }
+        mark.words = words
+    }
+
+    final class Mark: UIView {
+        var words: String?
+
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            isUserInteractionEnabled = false
+            NotificationCenter.default.addObserver(self, selector: #selector(show), name: UIResponder.keyboardDidShowNotification, object: nil)
+        }
+
+        @available(*, unavailable)
+        required init?(coder _: NSCoder) { fatalError("not from a file") }
+
+        @objc func show() {
+            // Once it stands at its new place.
+            Task {
+                var around = superview
+                while around != nil, !(around is UIScrollView) { around = around?.superview }
+                guard window != nil, let list = around as? UIScrollView else { return }
+                list.scrollRectToVisible(convert(bounds.insetBy(dx: 0, dy: -8), to: list), animated: true)
+            }
+        }
     }
 }

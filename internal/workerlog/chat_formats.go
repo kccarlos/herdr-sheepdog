@@ -1,6 +1,7 @@
 package workerlog
 
 import (
+	"cmp"
 	"encoding/json"
 	"io"
 	"math"
@@ -9,6 +10,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -992,10 +994,16 @@ func questions(args object) (title, text string) {
 	return title, b.String()
 }
 
-// openRegular opens a file, and nothing that a read would wait on.
+// openRegular opens a file, and nothing that a read would wait on. An agent can
+// put a pipe where its record is expected, and opening that waits for a writer.
 func openRegular(path string) (*os.File, error) {
-	if !fileExists(path) {
-		return nil, os.ErrNotExist
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, err
 	}
-	return os.Open(path)
+	if st, err := f.Stat(); err != nil || !st.Mode().IsRegular() {
+		_ = f.Close()
+		return nil, cmp.Or(err, os.ErrNotExist)
+	}
+	return f, nil
 }

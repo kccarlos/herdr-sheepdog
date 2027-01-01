@@ -48,8 +48,13 @@ func (s *Supervisor) notify(a announcement, kept []state.Promise, text string) {
 	case a.pending != "":
 		n.Kind = push.KindApproval
 		n.PendingID = a.pending
-		if p, _, ok := s.questionByID(a.pending); ok && !p.Unread && p.Button == "" { // no buttons for what nobody can read, or for several answers
-			n.Options = s.pushOptions(p)
+		if p, _, ok := s.questionByID(a.pending); ok {
+			if !p.Unread && !p.Edit.Unseen() && p.Button == "" { // no buttons for what nobody can read, or for several answers
+				n.Options = s.pushOptions(p)
+			}
+			if p.Edit != nil {
+				n.Text, n.Replaces = p.SpokenSummary, s.editNote(p) // what is asked, in the daemon's own words
+			}
 		}
 	case a.event == brain.PromiseEventBlocked:
 		n.Kind = push.KindBlocked

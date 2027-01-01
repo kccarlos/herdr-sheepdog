@@ -59,6 +59,10 @@ type Root struct {
 //   - a folder with a sensitive segment anywhere on its cleaned or
 //     symlink-resolved path (ErrSensitive).
 func CheckRoot(dir string, privateDirs ...string) error {
+	return checkRoot(dir, SensitivePath, privateDirs)
+}
+
+func checkRoot(dir string, sensitive func(string) bool, privateDirs []string) error {
 	root := resolvePath(dir)
 	if home, err := os.UserHomeDir(); err == nil && pathContains(root, resolvePath(home)) {
 		return ErrHomeRoot
@@ -69,7 +73,7 @@ func CheckRoot(dir string, privateDirs ...string) error {
 			return ErrPrivateRoot
 		}
 	}
-	if SensitivePath(filepath.ToSlash(filepath.Clean(dir))) || SensitivePath(filepath.ToSlash(root)) {
+	if sensitive(filepath.ToSlash(filepath.Clean(dir))) || sensitive(filepath.ToSlash(root)) {
 		return ErrSensitive
 	}
 	return nil

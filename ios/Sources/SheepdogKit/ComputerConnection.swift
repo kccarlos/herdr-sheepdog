@@ -7,6 +7,8 @@ public protocol ComputerRequests: AnyObject, Sendable {
     func answerPending(id: String, option: Int) async throws -> String
     func answerPending(id: String, options: [Int]) async throws -> String
     func answerPending(id: String, text: String) async throws -> String
+    func answerPending(id: String, option: Int, seen: EditSeen) async throws -> String
+    func answerPending(id: String, text: String, seen: EditSeen) async throws -> String
     func events(since: UInt64, onOpen: (@Sendable () -> Void)?) -> AsyncThrowingStream<SSEParser.Output, Error>
     /// Closes the client's sessions; it is never used again.
     func invalidate()
@@ -223,4 +225,10 @@ public actor ComputerConnection {
 
     /// Whether a stream is open or opening, for the tests.
     public var eventsOpen: Bool { eventsTask != nil }
+}
+
+extension ComputerRequests {
+    /// A client that does not know changes: the question's id decides.
+    public func answerPending(id: String, option: Int, seen: EditSeen) async throws -> String { try await answerPending(id: id, option: option) }
+    public func answerPending(id: String, text: String, seen: EditSeen) async throws -> String { try await answerPending(id: id, text: text) }
 }

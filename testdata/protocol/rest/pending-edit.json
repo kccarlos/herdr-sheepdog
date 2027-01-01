@@ -1,0 +1,102 @@
+{
+  "full": {
+    "hash": "b3f1",
+    "files": [
+      {
+        "path": "src/webhook.ts",
+        "status": "modified",
+        "state": "shown",
+        "masked": false,
+        "added": 1,
+        "deleted": 1,
+        "diff": "@@ -12,2 +12,2 @@\n export\n-const a = 1\n+const a = 2\n",
+        "truncated": true
+      },
+      {
+        "path": ".env",
+        "status": "modified",
+        "state": "sensitive",
+        "masked": false,
+        "added": 1,
+        "deleted": 0
+      }
+    ]
+  },
+  "question": {
+    "id": "ap-golden-1",
+    "pane_id": "fake:1",
+    "kind": "answer_prompt",
+    "spoken_summary": "",
+    "payload_text": "",
+    "created_at": "2026-10-22T06:00:00Z",
+    "expires_at": "2026-10-22T06:00:00Z",
+    "question": "Do you want to make this edit to webhook.ts?",
+    "agent": "payments",
+    "options": [
+      {
+        "index": 1,
+        "label": "Yes",
+        "keys": null,
+        "default": false
+      },
+      {
+        "index": 2,
+        "label": "No",
+        "keys": null,
+        "default": false
+      }
+    ],
+    "edit": {
+      "state": "partly",
+      "hash": "b3f0",
+      "added": 2,
+      "deleted": 1,
+      "files": [
+        {
+          "path": "src/webhook.ts",
+          "status": "modified",
+          "state": "shown",
+          "masked": true,
+          "added": 1,
+          "deleted": 1
+        },
+        {
+          "path": ".env",
+          "status": "modified",
+          "state": "sensitive",
+          "masked": false,
+          "added": 1,
+          "deleted": 0
+        }
+      ],
+      "whole": false,
+      "source": "transcript"
+    }
+  },
+  "reading": {
+    "state": "reading",
+    "added": 0,
+    "deleted": 0,
+    "whole": false
+  },
+  "shown": {
+    "state": "shown",
+    "hash": "b3f1",
+    "added": 1,
+    "deleted": 1,
+    "files": [
+      {
+        "path": "src/webhook.ts",
+        "status": "modified",
+        "state": "shown",
+        "masked": false,
+        "added": 1,
+        "deleted": 1
+      }
+    ],
+    "head": "@@ -12,2 +12,2 @@\n export\n-const a = 1\n+const a = 2\n",
+    "head_lines": 2,
+    "whole": true,
+    "source": "transcript"
+  }
+}

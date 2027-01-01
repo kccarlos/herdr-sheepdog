@@ -48,7 +48,7 @@ public struct MenuBarState: Equatable, Sendable {
             self.init(kind: .daemonDown)
             return
         }
-        let badge = state.questions?.count ?? (state.pendingAction == nil ? 0 : 1)
+        let badge = state.questions.map { $0.filter { !state.agents.putsOff($0) }.count } ?? (state.pendingAction == nil ? 0 : 1)
         let voice = state.voice
         if voice.isOff {
             self.init(kind: .off, needsYou: badge)

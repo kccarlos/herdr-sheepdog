@@ -29,13 +29,16 @@ public enum QuestionPresentation: Equatable, Sendable {
         /// The user is in the middle of it: the sheet is open, or an
         /// answer is in flight or just landed. Nothing changes under them.
         public var held: Bool
+        /// One of them shows a change to a file.
+        public var showsEdit: Bool
 
-        public init(cardHeights: [Double], spacing: Double = 8, area: Double, largestText: Bool = false, held: Bool = false) {
+        public init(cardHeights: [Double], spacing: Double = 8, area: Double, largestText: Bool = false, held: Bool = false, showsEdit: Bool = false) {
             self.cardHeights = cardHeights
             self.spacing = spacing
             self.area = area
             self.largestText = largestText
             self.held = held
+            self.showsEdit = showsEdit
         }
 
         /// The stacked cards' natural height.
@@ -54,6 +57,10 @@ public enum QuestionPresentation: Equatable, Sendable {
     /// goes to the sheet.
     public static let budgetShare = 0.55
 
+    /// The share for a change to a file: its lines and every answer are in view at
+    /// once. What is talked about stands in the lines.
+    public static let editShare = 0.8
+
     /// Hysteresis: back from compact to inline only once the cards fit in
     /// this share of the budget, so a size near the line (the keyboard,
     /// a rotation, a timer's text) does not flip the screen back and forth.
@@ -64,7 +71,7 @@ public enum QuestionPresentation: Equatable, Sendable {
     public static let questionLines = 3
 
     /// The most height the inline cards may take in `area`.
-    public static func budget(area: Double) -> Double { area * budgetShare }
+    public static func budget(area: Double, showsEdit: Bool = false) -> Double { area * (showsEdit ? editShare : budgetShare) }
 
     /// The presentation for `input`, given the one on screen (nil before
     /// the first decision).
@@ -81,7 +88,7 @@ public enum QuestionPresentation: Equatable, Sendable {
         if input.largestText { return .compact }
         if input.held, let current { return current }
         if input.area <= 0 || input.cardHeights.contains(where: { $0 <= 0 }) { return current ?? .inline }
-        var limit = budget(area: input.area)
+        var limit = budget(area: input.area, showsEdit: input.showsEdit)
         if current == .compact { limit *= returnShare }
         return input.natural <= limit ? .inline : .compact
     }

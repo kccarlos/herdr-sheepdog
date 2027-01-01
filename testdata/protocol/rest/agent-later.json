@@ -1,0 +1,60 @@
+{
+  "ask": {
+    "pending_id": "ap-golden-1",
+    "until": "2026-10-22T06:00:00Z"
+  },
+  "back": {
+    "group": "needs_you",
+    "unread": false,
+    "pinned": false,
+    "turn": 12,
+    "seen": 6,
+    "muted": false,
+    "shared": false,
+    "back_from_later": true
+  },
+  "counts": {
+    "needs_you": 1,
+    "working": 0,
+    "done_unread": 0,
+    "later": 2,
+    "put_away": 5
+  },
+  "later": {
+    "ok": true,
+    "attention": {
+      "group": "needs_you",
+      "unread": false,
+      "pinned": false,
+      "turn": 12,
+      "seen": 6,
+      "muted": false,
+      "shared": false,
+      "later": {
+        "pending_id": "ap-golden-1",
+        "until": "2026-10-22T06:00:00Z"
+      }
+    },
+    "undo": {
+      "pending_id": "ap-golden-1",
+      "off": true
+    }
+  },
+  "put_away": {
+    "ok": true,
+    "attention": {
+      "group": "done",
+      "unread": false,
+      "pinned": false,
+      "turn": 12,
+      "seen": 12,
+      "muted": false,
+      "shared": false,
+      "put_away": true
+    },
+    "undo": {
+      "on": false,
+      "turn": 12
+    }
+  }
+}

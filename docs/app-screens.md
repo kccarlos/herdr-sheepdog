@@ -125,7 +125,37 @@ long press on a row copies its raw JSON.
 ## Approvals
 
 A card shows who is asking, the command and one button per option. Tap an
-answer or say it.
+answer or say it. A card that has just come, or whose content changed, takes no
+touch for half a second.
+
+**A change to a file** stands in the card, between the question and the answers, when
+Claude Code asks to make it: the file, how many lines come and go, and the first lines.
+**See all** opens the whole change with the same answers under it; ✕ closes it and
+answers nothing. The web page shows the same.
+
+- **You approve what you saw.** When the agent asks for another change meanwhile, your
+  answer sends nothing. The card says so and shows the new change.
+- **A file that may hold passwords**, such as `.env`, shows its name and its counts, never
+  its lines. In other files, what looks like a key is hidden.
+- **"Sheepdog can't see this change here"** stands there for other agents, such as Codex and
+  Antigravity, for a file outside the agent's folder, and when two waiting changes look
+  alike. Tap **Look in the terminal** to read it there. You answer it as any other
+  question: on the card, by voice or with the buttons of the notification.
+- **Where something is hidden on purpose**, only a tap on the card approves: in a file that
+  may hold passwords, one that is not text, and a change with what looks like a key or with
+  characters that cannot be seen. Saying yes does not count then, and the notification has
+  no answer buttons.
+
+The question that has waited longest comes first, over all your computers.
+
+**The next one.** When your answer has arrived, the card closes and one line says what
+you chose and who needs you next, for example "Next: Shop tests" and "2 waiting". Tap it
+to go to that agent and its question. Nothing opens by itself. The line is on the agent's
+page, also when you answered under the whole change, and in the conversation, and stays until you tap it, write something or leave the
+page; if nobody else waits, it goes after 4 seconds. If the next question is answered on
+another device meanwhile, the line names the one after it. It takes no touch for half a
+second, so a quick second tap does nothing. Back then leads to where you opened the first
+agent, not through the agents before. In a voice call there is no such line.
 
 ## Agents
 
@@ -144,6 +174,13 @@ works on.
   it compares with what git there fetched last, so a merge on GitHub shows after the
   next fetch. When it cannot be sure it says nothing, for example outside a git
   repository or for an agent on another computer reached through herdr.
+- **How far it is:** a working Claude Code agent that keeps a list of steps for itself says
+  which one it is at: "3 of 7 · Write the tests". The words are the agent's own. In its chat the
+  same line stands under the title; tap it for all steps. An agent that stopped before the end says
+  "Stopped at step 5 of 7" there. Your next message makes the list old, so the line goes until the
+  agent takes the list up again. There is no line when the agent keeps no list, for other kinds of
+  agent, and for a long session that was already running when Sheepdog started, until the agent
+  looks at its whole list again. The steps of its sub-agents do not count.
 - **Its pull request on GitHub** is named beside that: "PR #12: checks running", "2 checks
   failed", "checks passed", "draft" or "merged". In the agent's window, tap it to open it in
   the browser. Sheepdog asks through GitHub's own program `gh`, so install it and sign in with
@@ -185,6 +222,33 @@ works on.
   only in the newer part (the last 8 MB of its record). It covers all your
   computers that answer. **In chats** needs an up-to-date Sheepdog on the
   computer; without it only the names are searched.
+
+### Later and Put away
+
+Swipe a card to the left to move it out of the way. Nothing is answered, and no
+agent is stopped or closed.
+
+- **Put away** is for a card under **Done**. The agent is marked as seen. It comes
+  back by itself when it works again, needs you or finishes another turn, and with
+  **Mark as unread**. A long swipe puts it away at once.
+- **Later** is for an agent that waits with a question. Pick **In 1 hour**, **This
+  evening** (until 17:00) or **Tomorrow morning**. Until then the question is in no
+  count, no reminder and not on the Lock Screen, and the voice does not bring it
+  up. At its time it is back under **Needs you** with one notification, marked
+  **Back from Later**. It is back earlier when the agent goes on or asks something
+  else, such as another change to the same file.
+- **Undo** stands at the bottom for 5 seconds, and until your next step with
+  VoiceOver.
+- The foot of the list has **Later (2)** and **Put away (5)**. Each opens its agents
+  with **Bring back**. Tap one to open the agent; you can answer there at any time.
+  The search finds them too.
+- Other ways: a long press on the card, VoiceOver's actions, ⋯ in the agent's window
+  and ⋯ on a question in the conversation.
+
+A touch that moved does not answer a question, also when it ends on a button, here
+and under the whole change. A row
+that waits at a screen Sheepdog cannot read has no Later, and projects have neither.
+Each computer keeps its own list; both need an up-to-date Sheepdog on the computer.
 
 ### Open an agent again
 
@@ -843,7 +907,7 @@ of adding it twice.
 - The Agents page has one section per computer, in the order you paired them.
   Tap a computer's name to fold or unfold its agents. A waveform after the name
   marks the computer the voice talks to.
-- A question from another computer floats under the current one's, labelled
+- A question from another computer floats among the others, the oldest first, labelled
   with that computer's name. Tapping an answer sends it to that computer.
 - Notifications from another computer carry its name.
 - Settings ▸ **Computers** lists them. A computer's page renames it on this
@@ -950,7 +1014,7 @@ Everything else here is for a wider window.
   [projects](#projects), active factory projects, then your agents under their spaces. On the computer the
   voice is on, tap a space's name to open its page in Spaces. A waiting agent
   shows a hand and "waiting"; the others show how long they have been in their
-  state. Tapping a factory project opens it directly, even on another computer,
+  state, and "3 of 7" before it when they work on a list of steps. Tapping a factory project opens it directly, even on another computer,
   without moving the voice.
 - **Detail:** what you picked in the sidebar.
   - An agent's window: its terminal, its question above the keys, the keys and

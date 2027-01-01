@@ -192,11 +192,11 @@ details.quiet { display: block; }
 #cards .q .h .sign { width: 16px; height: 16px; }
 #cards .q .h button b::after { content: " ›" / ""; color: var(--muted); }
 #cards .q .t { font-size: 1.0625rem; line-height: 1.375rem; }
-#cards .q .opts { gap: 6px; margin-top: 10px; }
-#cards .q .o { min-height: 44px; padding: 6px 16px; border: 1px solid var(--outline); border-radius: 22px; background: var(--answer); font-size: .9375rem; text-align: center; }
-#cards .q .o.rec { border-color: var(--act); background: var(--act); font-weight: 600; }
-#cards .q .o.go { background: var(--fg); color: var(--bg); box-shadow: none; }
-#cards .q kbd { display: none; } /* a tap answers here, no key */
+:is(#cards .q, .edit-full) .opts { gap: 6px; margin-top: 10px; }
+:is(#cards .q, .edit-full) .o { min-height: 44px; padding: 6px 16px; border: 1px solid var(--outline); border-radius: 22px; background: var(--answer); font-size: .9375rem; text-align: center; }
+:is(#cards .q, .edit-full) .o.rec { border-color: var(--act); background: var(--act); font-weight: 600; }
+:is(#cards .q, .edit-full) .o.go { background: var(--fg); color: var(--bg); box-shadow: none; }
+:is(#cards .q, .edit-full) kbd { display: none; } /* a tap answers here, no key */
 #cards .q.ok { border-color: var(--done); }
 /* A card that has just come rises, and takes no tap until it has stood still. */
 .came > * { animation: rise16 var(--move); }
@@ -347,6 +347,12 @@ details.quiet { display: block; }
 @keyframes up { from { transform: translateY(40px); opacity: 0; } }
 @keyframes unfold { from { clip-path: inset(0 0 100%); } to { clip-path: inset(0 0 -40px); } }
 
+/* The whole change a question is about (/voice's edit.js), over the page beside the list. */
+.edit-full:not([hidden]) { position: absolute; grid-area: auto; inset: 0; z-index: 5; }
+.edit-full .top { display: flex; align-items: center; gap: 4px; min-height: 52px; padding: 4px 16px 4px 4px; }
+.edit-full .scroll { flex: 1; min-height: 0; overflow-y: auto; }
+.diff > .part { display: block; margin: 0; }
+
 /* ---------- a little wider than a phone */
 @media (max-width: 599.98px) {
   .site { gap: 8px; padding: 0 12px 0 16px; }
@@ -371,7 +377,7 @@ details.quiet { display: block; }
   #call-page { padding-inline: 16px; }
   #tray { padding-inline: 20px; }
   .opts { flex-direction: row; flex-wrap: wrap; }
-  #cards .q .opts { flex-direction: column; flex-wrap: nowrap; }
+  :is(#cards .q, .edit-full) .opts { flex-direction: column; flex-wrap: nowrap; }
   .note > .pill { align-self: flex-start; min-width: 11rem; }
   .note > .act { align-self: flex-start; }
   .note { padding: 16px; }
@@ -424,12 +430,13 @@ details.quiet { display: block; }
   #aside .nt[open] small { display: block; }
   #aside .nt > summary { gap: 10px; padding: 4px 0; }
   .pj:has(#sheet[open]) #aside { display: none; }
+  .pj:not(.alone) > .edit-full:not([hidden]) { left: 280px; }
   .pj #sheet { position: static; width: auto; height: auto; margin: 0; border-radius: 0; background: var(--bg); box-shadow: none; animation: come var(--move); }
   #sheet-foot { padding-bottom: 16px; }
   #sheet-foot .pill { font-size: .875rem; }
   #sheet-foot .pill svg { display: none; }
 }
-@media (min-width: 1500px) { .pj { grid-template-columns: 300px minmax(0, 1fr) 360px; } }
+@media (min-width: 1500px) { .pj { grid-template-columns: 300px minmax(0, 1fr) 360px; } .pj:not(.alone) > .edit-full:not([hidden]) { left: 300px; } }
 @media (hover: hover) {
   .pill:not(.pri, :disabled):hover, #heads > .rows > .prow:not([aria-current]):hover, .site nav a:hover, .result:hover, .menu > div > div > :hover { background: color-mix(in srgb, var(--fg) 5%, var(--card)); }
   .opt:not(:disabled, .go):hover { background: color-mix(in srgb, var(--fg) 7%, var(--answer)); }

@@ -10,9 +10,11 @@ import { createApprovals, keepWords, newIdempotencyKey, openQuestions, pageTitle
 import { createChat, itemHTML, stillSent } from '../voice/chat.js';
 import { coalesce } from '../voice/model.js';
 import { fitCommand, pressWhole } from '../voice/command.js';
+import { createEditFull, fitEdit } from '../voice/edit.js';
 import { createNotify } from '../voice/notify.js';
 import { MSG, RELOAD, RESCAN, onThisComputer } from '../voice/pairing.js';
 import { offerScan } from '../voice/scan.js';
+import { onlySteadyTouches } from '../voice/steady.js';
 import { put, questionCard } from '../voice/screens.js';
 import { followKeyboard } from '../voice/ui.js';
 import { createCallBar } from './callbar.js';
@@ -229,9 +231,9 @@ const named = (a) => { const v = view(), run = v?.runs.find((r) => r.pane_id ===
 const questionsOf = () => ({ ...state.appState, pending_action: null, agents: (state.appState?.agents || []).map(named), questions: (state.appState?.questions || []).filter((q) => view()?.question_ids.includes(q.id)) });
 
 const approvals = createApprovals({
-  postAnswer: async (id, option, key) => {
+  postAnswer: async (id, option, key, seen) => {
     if (!paired) return { status: 403, body: { error: 'Pair this browser first.' } };
-    const r = await authedFetch('/api/pending/answer', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key }, body: JSON.stringify({ id, [typeof option === 'string' ? 'text' : Array.isArray(option) ? 'options' : 'option']: option }) }, ACT_MS);
+    const r = await authedFetch('/api/pending/answer', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key }, body: JSON.stringify({ id, [typeof option === 'string' ? 'text' : Array.isArray(option) ? 'options' : 'option']: option, ...seen }) }, ACT_MS);
     return { status: r.status, body: await r.json().catch(() => ({})) };
   },
   signIn: async () => (await flow.reauth()).ok,
@@ -245,6 +247,13 @@ const approvals = createApprovals({
     if (id === route.id) $('words').value = all;
   },
 });
+
+let front = null; // the card on the screen
+/** The whole change a question is about, over the page beside the list. */
+const full = createEditFull({ $, read: async (url) => { const r = await read(url); return r.ok ? r.json() : null; }, busy: () => approvals.busy() || paired === false, tell,
+  closed: () => ($('cards').querySelector('[data-edit]:not([hidden])') || $('title')).focus({ preventScroll: true }) });
+/** What a card shows: another question, or another change under it, and its answers settle again. */
+const marked = (q) => (q.card?.pending.edit ? [q.key, ...['state', 'hash', 'head'].map((k) => q.card.pending.edit[k])].join() : q.key);
 
 /** Everything that waits for you here, the oldest first. */
 function queue() {
@@ -432,7 +441,7 @@ function paint() {
   $('none').hidden = !none;
   put($('none'), () => none);
   if (!$('page').hidden) paintPage();
-  else { put($('aside'), () => ''); beside = false; chat.paint(null); }
+  else { put($('aside'), () => ''); beside = false; chat.paint(null); full.close(false); }
   paintSheet();
   paintPair(page);
   const place = $($('page').hidden ? 'call-else' : 'call-page');
@@ -516,7 +525,11 @@ function paintDock(v) {
   put(box, () => (!now ? '' : now.decision ? html.decisionCard(v.id, now.decision, { ...place, answer: answers.get(v.id + '/' + now.decision.n), own: own === now.decision.n, locked, hears })
     : questionCard(now.card, { ...place, mark: sign('needs_you'), busy: approvals.busy() || locked, say: hears })));
   keepWords(box, approvals, was);
-  settling(box, now && !now.done ? now.key : '');
+  front = now?.card || null;
+  if (front) approvals.saw(front);
+  settling(box, now && !now.done ? marked(now) : '');
+  full.paint(front);
+  settling($('edit-full-answers'), full.on() ? marked(now) : '');
   if (had && !box.contains(document.activeElement) && document.activeElement !== $('words')) (box.querySelector('[tabindex="-1"]') || $('title')).focus({ preventScroll: true });
   const news = now && !now.done && !own ? now.key : '';
   if (news && news !== told) tell(now.decision ? `The lead asks you: ${now.decision.text}` : summaryOf(now.card.pending));
@@ -540,6 +553,7 @@ const ready = () => Boolean(view()) && Boolean($('words').value.trim() || (!own 
 /** A question longer than its place scrolls there, and has no room for a shadow. */
 function fit() {
   fitCommand($('cards'));
+  fitEdit($('cards'));
   const box = $('asks');
   box.classList.remove('long');
   box.classList.toggle('long', box.scrollHeight > box.clientHeight + 1);
@@ -819,11 +833,12 @@ function grow() {
   t.style.height = t.scrollHeight + 'px';
 }
 
+onlySteadyTouches(document);
 document.addEventListener('click', (e) => {
   const b = e.target.closest('button, a'), inMenu = e.target.closest('#menu'), inDrop = e.target.closest('#drop, #line-open');
   closeMenus(inMenu && !e.target.closest('#menu-body') ? 'menu' : inDrop ? 'drop' : '');
   if (!b || b.disabled) return;
-  const card = b.closest('#cards, #heads');
+  const card = b.closest('#cards, #heads, #edit-full-answers');
   if (card && b.matches('[data-decide], [data-pending-id], [data-act="dismiss"]') && tooSoon(card, e)) return e.preventDefault();
   const d = b.dataset;
   if (bar.live() && b.getAttribute?.('href') === '/voice' && bar.there()) return e.preventDefault(); // the page that has the call, and no second one
@@ -838,7 +853,13 @@ document.addEventListener('click', (e) => {
     const open = queue().filter((q) => !q.done), i = open.findIndex((q) => q.key === picked);
     picked = open[(i + Number(d.q) + open.length) % open.length]?.key || '';
     paint();
-  } else if (d.agent) { // who asks: its thread, or the lead's own page
+  } else if (b.id === 'edit-full-close') full.close();
+  else if (d.edit) {
+    if (front?.pending.id !== d.edit) return;
+    full.open(front.pending, Number(d.file) || 0);
+    paint();
+  } else if (d.agent && d.tab) location.href = voiceHref(d.agent, d.tab); // the change is in its terminal
+  else if (d.agent) { // who asks: its thread, or the lead's own page
     const run = view()?.runs.find((r) => r.pane_id === d.agent);
     opener = '';
     location.href = run ? projectHref(route.id) + '/' + enc(run.id) : '/voice#agent/' + enc(d.agent);
@@ -856,7 +877,8 @@ for (const id of ['to-list', 'new-cancel', 'archived-link']) {
 }
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape' || e.defaultPrevented || $('chat-picture').open) return;
-  if ($('menu').open) { closeMenus(); $('menu').querySelector('summary').focus(); }
+  if (full.on()) full.close();
+  else if ($('menu').open) { closeMenus(); $('menu').querySelector('summary').focus(); }
   else if (!$('drop').hidden) { drop(false); $('line-open').focus(); }
   else if (route.part && !$('sheet').matches(':modal')) leave();
   else if (own) DOES.options();

@@ -37,4 +37,7 @@ final class NavigationModel {
     @ObservationIgnored var opensChat: AgentWindowRoute?
     /// The same for the terminal: what was tapped said "Terminal".
     @ObservationIgnored var opensTerminal: AgentWindowRoute?
+    /// The window the line after an answer opens: its keys come where that line was, so at first it
+    /// takes no touch. Consumed by that window.
+    @ObservationIgnored var opensNext: AgentWindowRoute?
 }

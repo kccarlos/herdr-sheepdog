@@ -97,7 +97,7 @@ A nested package is named in its parent's row.
 | `internal/brain` | The orchestrator: the turn loop, its tools, the `send_keys` rail, the context window and its compaction, failover, and the adapters for Gemini, Vertex, Anthropic and OpenAI-compatible providers. `internal/brain/braintest` holds the scripted model. |
 | `internal/supervisor` | The coordinator, the only part that acts on the user's agents (the factory drives its own), and the orchestrator's `Host`. One file per job: `utterance.go`, `transitions.go` (where a worker's block or finish enters), `announce.go`, `pending.go`, `displaced.go` (which question a yes may answer: the approval rail), `stop.go`, `heldmessage.go` (what waits until an agent is done), `ownwords.go` (an answer in the user's own words), `spawn.go`, `investigate.go`, `reset.go`. |
 | `internal/cli` | Read-only `codex` and `claude` runs, for `run_cli` and investigations, and what is left of the Claude subscription (`usage.go`) and, from Codex's own records, of the Codex plan (`codexusage.go`). |
-| `internal/workerlog` | Reads the new part of a worker's own transcript into a digest and a title, and the shell command it waits with. For the user's own screens: its last message whole, and the conversation page by page (`chat.go`, `chat_formats.go`), and the search in it (`search.go`), and the list of earlier conversations (`earlier.go`). |
+| `internal/workerlog` | Reads the new part of a worker's own transcript into a digest and a title, the shell command or the edits it waits with, and the steps it lists for itself (`plan.go`). For the user's own screens: its last message whole, and the conversation page by page (`chat.go`, `chat_formats.go`), and the search in it (`search.go`), and the list of earlier conversations (`earlier.go`). |
 | `internal/sqlitefile` | Reads the rows of a table from another program's SQLite file, for `internal/workerlog` (Grok Build 2 keeps its sessions in one). Read only, no SQL. |
 | `internal/prose` | Text helpers: what goes into a model, and what may be said aloud (`Spoken`). |
 | `internal/lang` | The language setting and the one line both models get about it. |
@@ -111,7 +111,7 @@ A nested package is named in its parent's row.
 | `internal/herdrcore` | The herdr-core backend over `internal/hc` ([0011](../design/0011-herdr-core-backend.md)). |
 | `internal/hc` | The herdr-core JSON-RPC client; `internal/hc/hctest` is a fake core. |
 | `internal/state` | The persisted table: a row per pane, `Questions` (one open question per pane), the single pending action, session bookkeeping. |
-| `internal/attention` | Needs you, Working or Done; unread, pinned and muted; the list order the phone and the panel share. |
+| `internal/attention` | Needs you, Working or Done; unread, pinned and muted; what was put off or put away (`later.go`); the list order the phone and the panel share. |
 | `internal/awake` | The setting "Keep the computer awake while agents work": one child process that holds off idle sleep and ends with the daemon. |
 | `internal/procprio` | Runs workers and sub-agents at low OS priority, so live audio keeps the fast cores. |
 | `internal/factory` | The factory engine and its views ([design](factory/design.md)): `internal/factory/flow` is the pure records and rule tables, `internal/factory/world` runs git, `gh`, `hc` and the agent CLIs. |
@@ -127,6 +127,7 @@ A nested package is named in its parent's row.
 | `internal/gateway` | The computer's end of the link to the gateway for assistants on the web ([0019](../design/0019-connect-assistants.md)): its key, the proof, its own list of connections, without which it does not dial, the redial, also after sleep, the daemon's own limits, opening a sign-in, and Disconnect. A question reaches the `internal/mcp` tools and nothing else; a file that an assistant sends for its own plan goes to `internal/web/plan_files.go` (`files.go`). With no line in the config it is the shared gateway, and `assistants.gateway_url = ""` turns it off; `internal/web/assistants.go` has its routes. The frames are in [gateway/README.md](../../gateway/README.md). |
 | `internal/termproto` | The `/term` wire format. |
 | `internal/push` | The phone registry and the two senders, the relay and direct APNs. |
+| `internal/edit` | The change that a question of an agent is about: which waiting call the screen shows, its name (a keyed hash), and how it looks, with what looks like a key hidden ([the edit](ws-contract.md#the-edit)). |
 | `internal/files` | The read-only file browser and its rails ([0014](../design/0014-file-browser.md)). |
 | `internal/fsaccess` | Tests folder access without blocking on a macOS permission prompt. |
 | `internal/feedback` | The user's feedback marks: the 30 s snapshot and its diagnosis. |

@@ -55,6 +55,7 @@ func (a *App) wire() error {
 	a.herdr = inject.NewHerdr(inner, a.log)
 	a.wireMarks(cfg, opts.Stderr)
 	a.wireMutes(cfg)
+	a.wireRows(cfg)
 
 	// The supervisor is built before the voice session (its Handler is the
 	// session's tool handler); the pusher is filled in below. The querier
@@ -172,6 +173,7 @@ func (a *App) wire() error {
 		Notifier:              notifier,
 		Marker:                a.marker,
 		Mutes:                 a.mutes,
+		Rows:                  a.rows,
 		Factory:               a.factory,
 	})
 	if err != nil {

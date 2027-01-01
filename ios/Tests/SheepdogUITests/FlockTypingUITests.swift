@@ -82,7 +82,7 @@ final class FlockTypingUITests: UITestCase {
     private func tapWhenReady(_ element: XCUIElement, _ what: String, timeout: TimeInterval = 10, file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertTrue(element.waitForExistence(timeout: timeout), "\(what) never appeared", file: file, line: line)
         let deadline = Date().addingTimeInterval(timeout)
-        while !element.isTappable, Date() < deadline { usleep(150_000) }
+        while !(element.isTappable && element.isEnabled), Date() < deadline { usleep(150_000) }
         element.tap()
     }
 

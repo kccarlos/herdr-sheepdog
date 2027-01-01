@@ -56,7 +56,7 @@ final class QuestionsUITests: UITestCase {
         }
         XCTAssertEqual(app.buttons["question.\(alias).option.2"].label, "Decline: No, and tell Codex what to do differently", "options verbatim")
 
-        app.buttons["question.\(alias).option.1"].tap()
+        tapWhenTappable(app.buttons["question.\(alias).option.1"], "Yes on the other question")
         // Answered, gone, or its agent moved on: the buttons go away.
         let gone = NSPredicate(format: "exists == false")
         expectation(for: gone, evaluatedWith: app.buttons["question.\(alias).option.1"])
@@ -150,7 +150,7 @@ final class QuestionsUITests: UITestCase {
         XCTAssertEqual(app.buttons["approval.option.2"].label, "Approve: Move everything into SQLite. One database file with transactions; needs a migration step and a new backup command before the switch, and every test that reads the files directly has to move to the store's own API first.")
         XCTAssertFalse(app.buttons["approval.option.4"].exists, "Type something. is not an answer")
 
-        first.tap()
+        tapWhenTappable(first, "the first option")
         let gone = NSPredicate(format: "exists == false")
         expectation(for: gone, evaluatedWith: app.buttons["approval.option.1"])
         waitForExpectations(timeout: 15)

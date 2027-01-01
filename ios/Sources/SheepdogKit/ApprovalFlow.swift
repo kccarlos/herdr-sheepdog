@@ -109,9 +109,12 @@ public struct ApprovalFlow: Equatable, Sendable {
             self.pinned = nil
             return .dismissed
         }
-        if pinned?.id == pending.id {
-            // Same question: refresh its words, keep where the tap is.
-            pinned = pending
+        if let pinned, pinned.id == pending.id {
+            // Same question: refresh its words, keep where the tap is. An event
+            // that comes late does not know the change.
+            var pending = pending
+            if pending.edit?.state == .reading, let known = pinned.edit { pending.edit = known }
+            self.pinned = pending
             return .none
         }
         if let pinned, case .sending = phase(pinned.id) {
@@ -168,7 +171,7 @@ public struct ApprovalFlow: Equatable, Sendable {
     /// question takes several (`button`); the returned option then only names them.
     public mutating func tap(_ question: PendingAction, options indexes: [Int]) -> PendingOption? {
         let chosen = (question.options ?? []).filter { indexes.contains($0.index) }
-        guard phase(question.id).isOpen, var option = chosen.first, chosen.count == indexes.count else { return nil }
+        guard question.edit?.state != .reading, phase(question.id).isOpen, var option = chosen.first, chosen.count == indexes.count else { return nil }
         if question.button != nil {
             option = PendingOption(index: 0, label: chosen.map(\.displayLabel).joined(separator: ", "))
         } else if chosen.count > 1 {
@@ -180,7 +183,7 @@ public struct ApprovalFlow: Equatable, Sendable {
 
     /// The user's own words as the answer. Nil when they must not be sent.
     public mutating func write(_ question: PendingAction, words: String) -> PendingOption? {
-        guard phase(question.id).isOpen, question.ownWords != nil, !words.isEmpty else { return nil }
+        guard question.edit?.state != .reading, phase(question.id).isOpen, question.ownWords != nil, !words.isEmpty else { return nil }
         let option = PendingOption(index: ApprovalFlow.ownWordsIndex, label: words)
         phases[question.id] = .sending(option)
         return option
@@ -213,6 +216,19 @@ public struct ApprovalFlow: Equatable, Sendable {
         let wrote = option.index == ApprovalFlow.ownWordsIndex
         phases[pendingID] = .gone(message: wrote ? ApprovalFlow.goneWithWordsMessage : ApprovalFlow.goneMessage)
         return pinned?.id == pendingID ? .settled : .none
+    }
+
+    /// An answer to `answered` was not sent because of its change, or its question
+    /// was gone. Whoever asks for another change now, the same question or the next
+    /// one of its agent, says so on its card. `open` are the questions of the state
+    /// that was read after it.
+    public mutating func notSent(_ answered: PendingAction, open: [PendingAction], changed: Bool) {
+        guard answered.edit != nil,
+              let now = open.first(where: { $0.paneID == answered.paneID && $0.edit != nil }),
+              changed || now.id != answered.id, phase(now.id).isOpen
+        else { return }
+        let same = now.id == answered.id && now.edit?.hash != nil && now.edit?.hash == answered.edit?.hash
+        phases[now.id] = .open(error: same ? EditWords.unreadNow : EditWords.changed)
     }
 
     /// Any other failure: back to open, with the reason under the buttons.

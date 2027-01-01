@@ -88,7 +88,9 @@ narrow for that, the conversation makes room until you go back or press
 **Latest** or **Chat**.
 
 - **Answer a question:** press one of its buttons, or say it. Several questions
-  wait one behind the other. A [factory](factory.md#when-it-needs-you) question
+  wait one behind the other, the oldest first. After an answer on an agent's page or in the
+  conversation, one line names [the next agent that needs you](app-screens.md#approvals);
+  press it, or N. A [factory](factory.md#when-it-needs-you) question
   needs a paired browser, also on this computer. An agent under **Needs you**
   waits for something only its terminal can answer: tap it and use the keys.
   When Claude Code takes several answers, tick them on the card and press **Next**
@@ -243,6 +245,16 @@ without one.
 A browser on the computer itself can look at once. To start, write or answer it must be
 paired once: the page says where you get the code.
 
+### Later and Put away
+
+The round button at the end of a row moves it out of the way; on a touch screen it is
+**⋯**. **Put away** is for an agent that is done, **Later** for one that asks you
+something: pick when it comes back. Nothing is answered and no agent is closed.
+**Undo** stands at the bottom for 5 seconds. **Later (2)** and **Put away (5)** under the
+list open the agents that are not in it, each with **Bring back**. The same is in the
+**⋯** of an agent's page and of a question.
+[In the app](app-screens.md#later-and-put-away) says when an agent comes back by itself.
+
 ### Talk to an agent itself
 
 With Antigravity (agy) you can talk to the agent's own program instead of Sheepdog. The browser must be
@@ -284,10 +296,13 @@ which moves to the keys under it.
 | T | Start a call (not on an agent's Terminal tab) |
 | Up or Down arrow | Previous or next agent in the list, one that asks included (wide window; with the keyboard in the list or on a heading) |
 | 1 to 9 | Pick an option of the open question |
+| N | After an answer: go to the next agent that needs you |
 | M | Mute or unmute the microphone |
 | Space or Esc | Stop the voice and cancel the current turn |
 | Esc, in a call with an agent | Make the large call small; the call goes on |
 | Enter | Send what you typed (in the text box) |
+| L, P | Later, or Put away, for the row with the keyboard |
+| U or ⌘Z | Undo that, for 5 seconds |
 | ? | Show or hide the shortcuts |
 
 ### A quiet microphone

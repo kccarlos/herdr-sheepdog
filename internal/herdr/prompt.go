@@ -11,6 +11,7 @@ import (
 
 	"golang.org/x/text/width"
 
+	"github.com/kccarlos/herdr-sheepdog/internal/edit"
 	"github.com/kccarlos/herdr-sheepdog/internal/prose"
 )
 
@@ -183,6 +184,11 @@ type Prompt struct {
 	Folder string
 	// File is the file agy asks to create, ending in "…" when the screen cuts it.
 	File string
+	// Edit is what the screen shows of the change to a file that it asks for
+	// (prompt_edit.go), nil for any other question. Change is what is known of
+	// that change; whoever holds the agent's record sets it.
+	Edit   *edit.Ask
+	Change *edit.Change
 
 	cut     []string // the rows of a command whose top is off the screen (cutcommand.go)
 	cutCols int
@@ -338,6 +344,7 @@ func (k Screens) ParsePrompt(screen string) (Prompt, bool) {
 	if len(p.YesKeys) == 0 && p.Default >= 0 && !opts[p.Default].Meta {
 		p.YesKeys = opts[p.Default].Keys
 	}
+	p.Edit = k.editAsk(p, above)
 	return p, true
 }
 

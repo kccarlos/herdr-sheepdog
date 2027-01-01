@@ -1,6 +1,7 @@
 package supervisor
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"strconv"
@@ -197,6 +198,9 @@ type Config struct {
 	// nothing; with nothing muted every decision is what it was before
 	// mutes existed.
 	Mutes *attention.Mutes
+	// Rows is what the user put off or put away (later.go); nil leaves both
+	// unavailable.
+	Rows *attention.Rows
 	// Factory is the optional factory engine bridged into supervisor asks and
 	// owner voice start/stop commands (design.md 12.3).
 	Factory Factory
@@ -229,6 +233,8 @@ type Config struct {
 	// daemon with an orchestrator leaves every reading of the user's words
 	// to the orchestrator; a brain-less one keeps the fast path.
 	bareAnswers bool
+	// editReadFor is how long a change is read (default 1 s; tests shorten it).
+	editReadFor time.Duration
 	// interruptCheck is how long the orchestrator's interrupt waits for the
 	// pane to leave working after each Ctrl-C (default
 	// interruptCheckDefault). Not a knob: only tests change it
@@ -502,6 +508,13 @@ type Supervisor struct {
 	// signature) was first recorded, so a revived pending action keeps
 	// the time the prompt really appeared (inputs.go).
 	promptSeenAt map[string]time.Time
+	// editSecret keys the names of changes (editSecretIn); editReads are
+	// the questions whose change is being read, editReadFor for how long, and
+	// editNotes the notification that stands for each pane's edits (edits.go).
+	editSecret  []byte
+	editReads   map[string]chan struct{}
+	editReadFor time.Duration
+	editNotes   map[string]editNote
 	// spawns are when the last new agents were started (spawn.go's
 	// rate cap).
 	spawns []time.Time
@@ -552,13 +565,16 @@ func New(store *state.Store, h Herdr, querier Querier, pusher Pusher, log loggin
 	cfg.chattiness = level
 	s := &Supervisor{store: store, herdr: h, querier: querier, pusher: pusher, log: log, cfg: cfg, brain: cfg.Brain, startedAt: cfg.Now(), conversationStartedAt: cfg.Now(),
 		leftPrompt: map[string]time.Time{}, interrupted: map[string]time.Time{}, userStops: map[string]time.Time{}, mentioned: map[string]time.Time{}, lastPrompt: map[string]string{}, promptSeenAt: map[string]time.Time{}, inputWake: make(chan struct{}), investigating: map[string]*liveInvestigation{}}
+	s.editSecret, s.editReadFor = editSecretIn(cfg.DataDir), cmp.Or(cfg.editReadFor, editReadFor)
 	s.life, s.endLife = context.WithCancel(context.Background())
 	for _, q := range store.Questions() {
 		if q.Held {
 			s.holdQuestion(q.ID)
 		}
 	}
+	s.restoreRows()
 	s.restoreTold()
+	s.restoreEditNotes()
 	s.restoreHeld()
 	// A querier that can keep a sub-agent session backs the investigate
 	// tool as well (investigate.go); one that cannot still answers
@@ -627,6 +643,7 @@ func (s *Supervisor) Run(ctx context.Context) {
 			s.ExpirePromises()
 			s.remindBuriedPrompt()
 			s.sendDueHeld()
+			s.rowsTick(ctx)
 			s.sendDueFinishes()
 		case <-reconcile.C:
 			s.reconcileReprompts(ctx)

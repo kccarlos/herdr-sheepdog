@@ -64,6 +64,9 @@ public final class ComputerModel {
     public var attachedChannels: Set<LinkChannel> { Set(clients.keys) }
     /// A tap's feedback, for haptics.
     @ObservationIgnored public var onAnswerFeedback: ((AnswerFeedback) -> Void)?
+    /// An answer from a card was taken (never one that was refused, came too
+    /// late or did not arrive): the question's id and what was chosen.
+    @ObservationIgnored public var onAnswerTaken: ((String, PendingOption) -> Void)?
     /// A verified computer wants a fresh ticket.
     @ObservationIgnored public var onRenewTicket: (() -> Void)?
     /// The computer the voice's card names in an error ("Couldn't reach
@@ -699,12 +702,18 @@ public final class ComputerModel {
         onAnswerFeedback?(.tapped)
         return Task { [weak self] in
             guard let self else { return }
+            var refused: DaemonError?
             do {
-                _ = try await self.send(id, option: option, ticks: ticks, words: words, feedback: true)
+                _ = try await self.send(id, option: option, ticks: ticks, words: words, seen: question.edit.map(EditSeen.init), feedback: true)
             } catch is Stale {
                 return
-            } catch {}
+            } catch {
+                refused = error as? DaemonError
+            }
             await self.refresh()
+            if refused == .editChanged || refused == .pendingGone {
+                self.updateFlow { $0.notSent(question, open: self.questions, changed: refused == .editChanged) }
+            }
         }
     }
 
@@ -726,18 +735,23 @@ public final class ComputerModel {
 
     /// Sends one answer under its question's key (joining one in flight)
     /// and settles the question's phase with the outcome.
-    private func send(_ id: String, option: PendingOption, ticks: [Int]? = nil, words: String? = nil, feedback: Bool) async throws -> String {
+    private func send(_ id: String, option: PendingOption, ticks: [Int]? = nil, words: String? = nil, seen: EditSeen? = nil, feedback: Bool) async throws -> String {
         let key = ActionRunner.Key.answer(self.id, id)
         let pinned = flow.pinned?.id == id
         do {
             let spoken: String = try await actions.run(key, .answer, as: ComputerRequests.self) { client in
+                if let seen, let words { return try await client.answerPending(id: id, text: words, seen: seen) }
+                if let seen, ticks == nil { return try await client.answerPending(id: id, option: option.index, seen: seen) }
                 if let words { return try await client.answerPending(id: id, text: words) }
                 if let ticks { return try await client.answerPending(id: id, options: ticks) }
                 return try await client.answerPending(id: id, option: option.index)
             }
             updateFlow { $0.succeeded(pendingID: id, spoken: spoken) }
             onQuestionsChanged?(id)
-            if feedback { onAnswerFeedback?(.answered) }
+            if feedback {
+                onAnswerFeedback?(.answered)
+                onAnswerTaken?(id, option)
+            }
             return spoken
         } catch let error as Stale {
             throw error

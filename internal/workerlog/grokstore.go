@@ -50,7 +50,7 @@ func (r *Reader) openLog(path string) (*logFile, error) {
 	if filepath.Base(path) == grokStoreName {
 		return r.openGrokStore(path)
 	}
-	fh, err := os.Open(path)
+	fh, err := openRegular(path)
 	if err != nil {
 		return nil, missing(ReasonUnreadable, err)
 	}

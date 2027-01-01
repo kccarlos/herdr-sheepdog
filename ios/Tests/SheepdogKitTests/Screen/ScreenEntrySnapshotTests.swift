@@ -149,7 +149,7 @@ final class ScreenEntrySnapshotTests: XCTestCase {
     /// another window or taken from the pairing flow, consent or a primer.
     func testAScreenRouteIsSetOnlyWhenSettingsOpensFresh() {
         XCTAssertEqual(SessionViewModel.screenRouteStart(presented: nil), .openFresh)
-        for sheet: Presentation in [.newAgent, .spaces, .connection, .newFactoryProject,
+        for sheet: Presentation in [.newAgent, .spaces, .connection, .newFactoryProject, .movedAgents(.later),
                                      .card(ScreenCard(cardID: "c", kind: .card, title: "T", markdown: "- one"))] {
             XCTAssertEqual(SessionViewModel.screenRouteStart(presented: sheet), .replaceSheet, sheet.id)
         }

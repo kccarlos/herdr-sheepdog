@@ -209,10 +209,14 @@ func (s *Supervisor) recheck(ctx context.Context, p state.PendingAction) (line, 
 	}
 	read, err := s.herdr.Read(ctx, p.PaneID, herdr.SourceRecentUnwrapped, s.cfg.ReadLines)
 	now, asks := s.parsePrompt(ctx, p.PaneID, read.Text)
-	if err == nil && asks && s.promptSignature(now) == pendingSignature(p) {
+	if err == nil && asks && s.sameQuestion(p, now) {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		if !s.rekeyLocked(p, now) {
+			if cur, _, open := s.questionByID(p.ID); open && !editHolds(cur, now.Change) {
+				alias := s.sayOf(p.PaneID)
+				return pickLang(s.ceoChineseLocked(), "I could not read the change "+alias+" asks for, so nothing was sent.", "我读不到"+alias+"要做的修改，所以什么也没发。"), "", false
+			}
 			return "", "", false
 		}
 		return cursorMovedLine(s.sayOf(p.PaneID), s.ceoChineseLocked()), "", false
@@ -245,20 +249,11 @@ func (s *Supervisor) recheck(ctx context.Context, p state.PendingAction) (line, 
 		return line, "", false
 	}
 	next = s.cfg.Redactor.String(prose.Spoken(now.SummaryIn(alias, zh), 0))
-	sig := s.promptSignature(now)
-	prev := s.lastPrompt[p.PaneID]
-	if row.State != herdr.StateBlocked || s.shut || prev == sig {
-		return line, next, false
+	if now.Edit != nil {
+		q := state.PendingAction{PaneID: p.PaneID, EditFile: now.Edit.File, Edit: now.Change}
+		next = s.editSummary(q, alias, zh)
 	}
-	s.lastPrompt[p.PaneID] = sig
-	s.replies.Add(1)
-	go func() { // announcing may run the orchestrator, which may be the caller
-		defer s.replies.Done()
-		if !s.raiseReprompt(s.life, row, now, "recheck", 0) {
-			s.releasePromptClaim(p.PaneID, sig, prev)
-		}
-	}()
-	return line, next, true
+	return line, next, s.raiseAnotherLocked(row, now)
 }
 
 // cursorMovedLine asks for an answer again: the question is the same, but the

@@ -27,7 +27,7 @@ final class ProtocolGoldenTests: XCTestCase {
                       "screen-unsubscribe", "silence", "speaking", "text", "visibility"],
         "term/server": ["term-closed", "term-error", "term-free", "term-opened", "term-ready"],
         "term/client": ["term-close", "term-hello", "term-mouse", "term-open", "term-open-shell", "term-resize", "term-scroll"],
-        "rest": ["chat", "hello", "state"],
+        "rest": ["agent-later", "agent-plan", "chat", "hello", "pending-edit", "state"],
         "rest/files": ["image", "list", "text"],
     ]
 
@@ -141,6 +141,67 @@ final class ProtocolGoldenTests: XCTestCase {
         XCTAssertNil(image.text)
     }
 
+    /// The edit of a question (feature `pending-edit`).
+    func testPendingEditDecodes() throws {
+        struct Golden: Decodable {
+            var question: PendingAction
+            var shown, reading: PendingEdit
+            var full: PendingEditFull
+        }
+        let data = try XCTUnwrap(goldens("rest").first { $0.name == "pending-edit" }).data
+        let golden = try DaemonClient.decoder.decode(Golden.self, from: data)
+        let edit = try XCTUnwrap(golden.question.edit)
+        XCTAssertEqual(edit.state, .partly)
+        XCTAssertEqual(edit.files.map(\.state), [.shown, .sensitive])
+        XCTAssertEqual(edit.files.map(\.masked), [true, false])
+        XCTAssertEqual([edit.added, edit.deleted], [2, 1])
+        XCTAssertEqual(golden.shown.headLines, 2)
+        XCTAssertTrue(golden.shown.whole)
+        XCTAssertEqual(DiffParser.parse(golden.shown.head ?? "").count, 4)
+        XCTAssertNil(golden.reading.hash)
+        XCTAssertEqual(golden.full.files.first?.truncated, true)
+        XCTAssertNil(golden.full.files.last?.diff, "a secret file has no lines")
+    }
+
+    /// Later and Put away (feature `agent-later`).
+    func testAgentLaterDecodes() throws {
+        struct Golden: Decodable {
+            var later: RowMoved<LaterRequest>
+            var putAway: RowMoved<PutAwayRequest>
+            var back: AgentAttention
+            var ask: LaterRequest
+            var counts: AttentionCounts
+
+            enum CodingKeys: String, CodingKey {
+                case later, back, ask, counts
+                case putAway = "put_away"
+            }
+        }
+        let data = try XCTUnwrap(goldens("rest").first { $0.name == "agent-later" }).data
+        let golden = try DaemonClient.decoder.decode(Golden.self, from: data)
+        XCTAssertEqual(golden.later.attention.later?.pendingID, "ap-golden-1")
+        XCTAssertEqual(golden.later.attention.later?.until, golden.ask.until, "always an end")
+        XCTAssertEqual(golden.later.undo, LaterRequest(pendingID: "ap-golden-1", off: true))
+        XCTAssertTrue(golden.putAway.attention.putAway)
+        XCTAssertEqual(golden.putAway.undo, PutAwayRequest(on: false, turn: 12))
+        XCTAssertTrue(golden.back.backFromLater)
+        XCTAssertFalse(golden.back.putAway)
+        XCTAssertEqual(golden.counts, AttentionCounts(needsYou: 1, later: 2, putAway: 5))
+    }
+
+    /// An agent's plan (feature `agent-plan`).
+    func testAgentPlanDecodes() throws {
+        struct Golden: Decodable {
+            var agent: Agent
+            var plan: AgentPlanFull
+        }
+        let data = try XCTUnwrap(goldens("rest").first { $0.name == "agent-plan" }).data
+        let golden = try DaemonClient.decoder.decode(Golden.self, from: data)
+        XCTAssertEqual(golden.agent.plan, AgentPlan(step: 3, total: 7, text: "Write the tests"))
+        XCTAssertEqual(golden.plan.state, .stopped)
+        XCTAssertEqual(golden.plan.steps.map(\.state), [.done, .now, .open])
+    }
+
     func testStateDecodes() throws {
         let data = try XCTUnwrap(goldens("rest").first { $0.name == "state" }).data
         let state = try DaemonClient.decoder.decode(DaemonState.self, from: data)
@@ -148,6 +209,9 @@ final class ProtocolGoldenTests: XCTestCase {
         XCTAssertNotNil(state.pendingAction)
         XCTAssertEqual(state.questions?.count, 1)
         XCTAssertEqual(state.questions?.first?.options?.count, 3)
+        // A daemon without `pending-edit` and `agent-plan` sends neither.
+        XCTAssertNil(state.questions?.first?.edit)
+        XCTAssertNil(state.agents.first?.plan)
         XCTAssertNotNil(state.brain)
         XCTAssertNotNil(state.conversationStartedAt)
     }

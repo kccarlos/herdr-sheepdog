@@ -234,7 +234,7 @@ func (s *Supervisor) remindBuriedPrompt() {
 	h.lines[text] = true
 	age := now.Sub(h.sentAt)
 	s.mu.Unlock()
-	if s.paneMuted(context.Background(), p.PaneID) {
+	if s.putOff(p.PaneID, p.ID) || s.paneMuted(context.Background(), p.PaneID) {
 		// A muted space's prompt is not nagged about; its card stays.
 		s.log.Log(logSource, "supervisor.push_quiet", p.PaneID, map[string]any{"text": text, "reason": "space_muted"})
 		return

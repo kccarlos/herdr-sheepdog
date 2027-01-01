@@ -42,7 +42,7 @@ struct ProjectNeedsYouCard: View {
                 .modifier(ProjectCardFrame(needsYou: true))
             }
         }
-        .modifier(StandsStill(id: ask?.id ?? ""))
+        .modifier(StandsStill(mark: SettleMark(id: ask?.id ?? "")))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("flock.project.\(head.id)")
     }

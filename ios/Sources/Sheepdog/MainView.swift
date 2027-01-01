@@ -106,6 +106,11 @@ struct MainView: View {
             case let .project(route):
                 ui.detailPath = NavigationPath()
                 ui.detail = .project(route)
+            case let .next(route):
+                guard let computer = route.computer else { return open(.agent(route.paneID)) }
+                // Another computer's page lies over the detail: no agent stays under it.
+                if !ui.detailPath.isEmpty { ui.detailPath.removeLast() } else if case .agent = ui.detail { ui.detail = .allAgents }
+                open(.remoteAgent(route.paneID, computer: computer))
             }
             return
         }
@@ -119,6 +124,10 @@ struct MainView: View {
         case let .factoryProject(head, computerID):
             model.navigation.path.append(FactoryProjectRoute(head: head, computerID: computerID))
         case let .project(route):
+            model.navigation.path.append(route)
+        case let .next(route):
+            // Empty in the conversation; on an agent's page, that page is the last.
+            if !model.navigation.path.isEmpty { model.navigation.path.removeLast() }
             model.navigation.path.append(route)
         }
     }
@@ -245,7 +254,8 @@ struct PhoneRootView: View {
             .navigationDestination(for: AgentWindowRoute.self) { route in
                 Group {
                     if let agent = model.agent(for: route) {
-                        AgentScreenView(agent: agent, computer: route.computer)
+                        // Another route in the same place (`.next`) is another window, with no state of this one.
+                        AgentScreenView(agent: agent, computer: route.computer).id(route)
                     } else {
                         AgentGoneView()
                     }
@@ -713,6 +723,8 @@ struct SessionChrome: ViewModifier {
             NewProjectSheet().presentationSizing(.form)
         case .archivedProjects:
             ArchivedProjectsSheet().presentationSizing(.form)
+        case let .movedAgents(page):
+            MovedAgentsSheet(page: page).presentationSizing(.form)
         case let .plan(id, computerID):
             PlanSheet(planID: id, computerID: computerID).presentationSizing(.page)
         case let .misread(pane, computerID):
@@ -809,6 +821,10 @@ struct SessionChrome: ViewModifier {
                 scenes.request(from: sceneID)
                 presentation.present(.misread(pane, computerID: computer ?? model.currentComputerID))
             })
+            .environment(\.editActions, model.isDemo ? nil : EditActions(load: { try await model.pendingEdit(question: $0) }, terminal: { pane, computer in
+                scenes.request(from: sceneID)
+                model.openTerminal(paneID: pane, computer: computer)
+            }))
             .environment(\.ownWords, model.isDemo ? nil : OwnWordsSender(drafts: model.ownWords) { model.sendOwnWords(question: $0) })
             // Only the window that shows the session's sheets shows it.
             .overlay { if presents { CardLabelOverlay(model: model.cardLabel) { model.openCard($0) } } }

@@ -243,7 +243,7 @@ func (s *Server) waitingPanes() (panes map[string]bool, loud bool) {
 	host, _ := s.attentionHost()
 	panes = map[string]bool{}
 	for _, a := range s.deps.Store.List() {
-		if a.State == herdr.StateBlocked {
+		if a.State == herdr.StateBlocked && !s.putOff(a.PaneID) {
 			panes[a.PaneID] = host == nil || !host.PaneMuted(a.PaneID)
 			loud = loud || panes[a.PaneID]
 		}
@@ -271,6 +271,9 @@ func (s *Server) activityState() push.ActivityState {
 	for _, a := range agents {
 		switch a.State {
 		case herdr.StateBlocked:
+			if s.putOff(a.PaneID) {
+				continue
+			}
 			st.Waiting++
 			blocked = append(blocked, a)
 		case herdr.StateWorking:

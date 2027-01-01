@@ -143,6 +143,17 @@ const (
 	// /api/settings ("Voice calls"). A client that knows calls lists it in
 	// its client-ready. No daemon lists it before it serves them.
 	FeatureVoiceCall = "voice-call"
+	// FeaturePendingEdit: the change a question is about: edit on a question of
+	// /api/state, GET /api/pending/{id}/edit, and edit_hash and edit_seen on
+	// POST /api/pending/answer ("The edit").
+	FeaturePendingEdit = "pending-edit"
+	// FeatureAgentLater: POST /api/agents/{pane_id}/put-away and /later, and
+	// put_away, later and back_from_later in an agent's attention ("Later and
+	// Put away").
+	FeatureAgentLater = "agent-later"
+	// FeatureAgentPlan: plan on an agent of /api/state and GET
+	// /api/agents/{pane_id}/plan ("An agent's plan").
+	FeatureAgentPlan = "agent-plan"
 )
 
 // Message types. Client→server: client-ready, mute, silence, speaking,

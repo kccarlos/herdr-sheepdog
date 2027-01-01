@@ -470,6 +470,7 @@ func (s *Supervisor) announceFinishAsking(ctx context.Context, row state.Agent, 
 	p := s.newAnswerPrompt(row.PaneID, prompt, alias, row.StateSince)
 	s.setPendingMuted(p, muted)
 	s.mu.Unlock()
+	p = s.editRead(ctx, p)
 	verb := "finished"
 	var stopReason, stopDetail string
 	if stopErr != nil {
@@ -480,6 +481,9 @@ func (s *Supervisor) announceFinishAsking(ctx context.Context, row state.Agent, 
 	sentence := alias + " " + verb + ", and it's asking " + phrase + "."
 	if phrase == "" {
 		sentence = alias + " " + verb + ", and it's waiting at a prompt."
+	}
+	if p.Edit != nil {
+		sentence = alias + " " + verb + ". " + p.SpokenSummary
 	}
 	s.announce(ctx, announcement{row: row, kind: pushQuestion, event: brain.PromiseEventDone, alsoIdle: alsoIdle, alsoBlocked: true, owed: instructed,
 		sentence: sentence, asking: phrase, screen: screen, pending: p.ID, stopReason: stopReason, stopDetail: stopDetail, failed: stopErr != nil && stopErr.Kind != workerlog.StopAborted})
@@ -570,6 +574,14 @@ func (s *Supervisor) announceBlock(ctx context.Context, row state.Agent, screen 
 	p := s.newAnswerPrompt(row.PaneID, prompt, alias, row.StateSince)
 	sentence := s.setPendingMuted(p, muted)
 	s.mu.Unlock()
+	if said := p.SpokenSummary; p.Edit != nil {
+		// The line names the change, so it waits until that was read.
+		if p = s.editRead(ctx, p); strings.EqualFold(sentence, said) {
+			sentence = p.SpokenSummary
+		} else {
+			sentence = strings.TrimSuffix(sentence, lowerFirst(said)) + lowerFirst(p.SpokenSummary) // setPendingMuted names the one it drops first
+		}
+	}
 	s.announce(ctx, announcement{row: row, kind: pushQuestion, event: brain.PromiseEventBlocked, sentence: sentence, screen: screen, pending: p.ID})
 }
 
