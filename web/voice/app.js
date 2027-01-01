@@ -17,12 +17,14 @@ import { coalesce, joinLive, joinPage, keepEvents, micProblem, readActivity, ste
 import { createUI, homeIcon, noVoice } from './ui.js';
 import { createCallUI } from './callui.js';
 import { FEATURE } from './call.js';
+import { chime, loudness, meter } from './callsound.js';
 import { createFactory } from './factory.js';
 import { createSettings } from './settings.js';
 import { createChat } from './chat.js';
 import { createFiles } from './files.js';
 import { createSearch } from './search.js';
 import { createSpaces } from './spaces.js';
+import { renderTranscript, wireTestSource } from './testsource.js';
 import { createNotify } from './notify.js';
 import { createMisread } from './misread.js';
 import { createPlans } from './plans.js';
@@ -177,11 +179,7 @@ async function makeAudio() {
   });
   playback.port.onmessage = (e) => onPlaybackMessage(e.data);
   playback.connect(ctx.destination);
-  if (ctx.createAnalyser) {
-    state.meter = ctx.createAnalyser(); // for the ring of a call
-    state.meter.fftSize = 1024;
-    playback.connect(state.meter);
-  }
+  meter(ctx, playback);
   state.playbackNode = playback;
   state.playbackPolicySent = false;
   setPlaybackPolicy();
@@ -248,31 +246,6 @@ function onCaptureMessage(m) {
   state.uplinkSeq++;
   state.framesSent++;
   state.bytesOut += m.data.byteLength;
-}
-
-// meterPlayback reads how loud the page sounds now, for what it shows.
-function meterPlayback() {
-  if (!state.meter || !calls?.call.on()) return;
-  const wave = state.wave ||= new Float32Array(state.meter.fftSize);
-  state.meter.getFloatTimeDomainData(wave);
-  state.loud = Math.sqrt(wave.reduce((sum, x) => sum + x * x, 0) / wave.length);
-}
-
-// chime is the short sound of a call: two notes up when it is through, two down
-// when the front desk is back.
-function chime(kind) {
-  const ctx = state.ctx;
-  if (!ctx?.createOscillator || ctx.state !== 'running' || state.userDisconnected) return;
-  (kind === 'on' ? [587, 880] : [880, 587]).forEach((hz, i) => {
-    const tone = ctx.createOscillator(), gain = ctx.createGain(), at = ctx.currentTime + 0.02 + i * 0.11;
-    tone.frequency.value = hz;
-    gain.gain.setValueAtTime(0, at);
-    gain.gain.linearRampToValueAtTime(0.12, at + 0.015);
-    gain.gain.exponentialRampToValueAtTime(0.0005, at + 0.2);
-    tone.connect(gain).connect(ctx.destination);
-    tone.start(at);
-    tone.stop(at + 0.22);
-  });
 }
 
 // setPlaybackPolicy tells the playback worklet which provider's jitter
@@ -1137,50 +1110,7 @@ function render() {
   $('st-ping').textContent = state.pongMs == null ? '–' : `${state.pongMs.toFixed(0)} ms rtt`;
   $('st-protocol').textContent = state.handshake ? state.handshake.describe() : '–';
 
-  renderTranscript();
-}
-
-function renderTranscript() {
-  const box = $('transcript');
-  const key = JSON.stringify(state.transcript);
-  if (box.dataset.key === key) return;
-  box.dataset.key = key;
-  box.textContent = '';
-  if (state.transcript.length === 0) {
-    const p = document.createElement('p');
-    p.className = 'muted';
-    p.textContent = 'Nothing yet.';
-    box.appendChild(p);
-    return;
-  }
-  for (const t of state.transcript) {
-    if (t.card) {
-      const line = document.createElement('div');
-      line.className = 'line card-row';
-      const dir = document.createElement('span');
-      dir.className = 'dir';
-      dir.textContent = 'card';
-      const open = document.createElement('button');
-      open.className = 'card-open';
-      open.textContent = t.text;
-      open.setAttribute('aria-label', `Open card: ${t.text}`);
-      open.addEventListener('click', () => openCard(t.card));
-      line.append(dir, open);
-      box.appendChild(line);
-      continue;
-    }
-    const line = document.createElement('div');
-    line.className = `line ${t.dir}${t.final ? '' : ' partial'}`;
-    const dir = document.createElement('span');
-    dir.className = 'dir';
-    dir.textContent = t.dir === 'in' ? 'you' : 'voice';
-    const text = document.createElement('span');
-    text.className = 'text';
-    text.textContent = t.text + (t.final ? '' : ' …');
-    line.append(dir, text);
-    box.appendChild(line);
-  }
-  box.scrollTop = box.scrollHeight;
+  renderTranscript({ $, state, openCard });
 }
 
 // ---------------------------------------------------------------- cards
@@ -1512,7 +1442,7 @@ function startApp() {
   const chat = createChat({ state, authedFetch, tell, changed });
   const search = createSearch({ state, authedFetch, changed });
   const misread = createMisread({ $, read });
-  calls = createCallUI({ state, act, authedFetch, connect, audio: () => ensureAudio().catch(() => {}), sound: chime, flush: () => localFlush('stop'), toggleMute, tell, showError, note, go: (...a) => ui.go(...a), refresh: () => refreshAppState(), noVoice: () => noVoice(state), repaint: render,
+  calls = createCallUI({ state, act, authedFetch, connect, audio: () => ensureAudio().catch(() => {}), sound: (kind) => { if (!state.userDisconnected) chime(state.ctx, kind); }, flush: () => localFlush('stop'), toggleMute, tell, showError, note, go: (...a) => ui.go(...a), refresh: () => refreshAppState(), noVoice: () => noVoice(state), repaint: render,
     mute: () => { applyMute(); setPlaybackPolicy(); },
     hold: (on) => { if (state.hold) setMuted(!on); }, // in a call there is no circle to hold
     elsewhere: async () => state.userDisconnected && Boolean((await read('/api/state').catch(() => null))?.voice?.client_connected),
@@ -1610,45 +1540,6 @@ function wireMark() {
   });
 }
 
-// wireTestSource is the test page's file in place of the microphone.
-function wireTestSource() {
-  $('source').addEventListener('change', async (e) => {
-    state.source = e.target.value;
-    if (!state.userDisconnected) {
-      try { await startSource(); } catch (err) { showError(`audio: ${err.message || err}`); }
-    }
-    render();
-  });
-  $('file-input').addEventListener('change', async (e) => {
-    const f = e.target.files && e.target.files[0];
-    if (!f) return;
-    try {
-      await loadFileBytes(await f.arrayBuffer(), f.name);
-      if (!state.userDisconnected) playFile();
-    } catch (err) {
-      showError(`decode ${f.name}: ${err.message || err}`);
-    }
-  });
-  $('file-bundled').addEventListener('click', async () => {
-    try {
-      if (await loadBundledFixture(false) && !state.userDisconnected) playFile();
-    } catch (err) {
-      showError(`fetch ${BUNDLED_FIXTURE}: ${err.message || err}`);
-    }
-  });
-  $('file-play').addEventListener('click', async () => {
-    try {
-      await ensureAudio();
-      playFile();
-    } catch (err) {
-      showError(`audio: ${err.message || err}`);
-    }
-  });
-  $('file-loop').addEventListener('change', (e) => {
-    if (state.fileSource) state.fileSource.loop = e.target.checked;
-  });
-}
-
 async function init() {
   $('debug-link').hidden = !onThisComputer(location.href);
   if (navigator.maxTouchPoints > 1) homeIcon();
@@ -1663,7 +1554,7 @@ async function init() {
     loadBundledFixture(true).catch(() => {});
   }
 
-  if (DEV) wireTestSource();
+  if (DEV) wireTestSource({ $, state, startSource, render, showError, loadFileBytes, loadBundledFixture, playFile, ensureAudio, fixture: BUNDLED_FIXTURE });
   else startApp();
   const restoredDraft = takeReloadDraft(typeof sessionStorage !== 'undefined' ? sessionStorage : null);
   if (restoredDraft) $('text-input').value = restoredDraft; // after startApp: it is for the page that is open
@@ -1789,7 +1680,7 @@ async function init() {
   openEventsStream();
 
   setInterval(() => {
-    meterPlayback();
+    if (calls?.call.on()) state.loud = loudness();
     if (ui) ui.tick();
     else render();
     approvals.prune(state.appState);
