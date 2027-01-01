@@ -32,6 +32,8 @@ const $ = (id) => document.getElementById(id);
 // ?dev=1 is the test page the scripts use, with the same call, answers and
 // sign-in behind it; without it the page is the app (ui.js).
 const DEV = new URLSearchParams(location.search).get('dev') === '1';
+// A tab that was opened for the projects and came here: the next project would open in it and end the call.
+if (window.name === 'projects') window.name = '';
 let ui = null, plans = null;
 if (DEV) {
   const page = $('dev-page').content;
