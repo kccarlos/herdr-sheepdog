@@ -397,7 +397,7 @@ struct ApprovalCardView: View {
             }
             if let button = pending.button { goButton(button, sending: sending != nil) }
             if let way = pending.ownWords, let ownWords {
-                OwnWordsField(question: pending.id, way: way, sender: ownWords, writes: callLine != nil, enabled: sending == nil && !arriving,
+                OwnWordsField(question: pending.id, way: way, sender: ownWords, writes: callLine != nil, enabled: sending == nil, waits: arriving,
                               sending: sending?.index == ApprovalFlow.ownWordsIndex, idPrefix: idPrefix)
             }
         }
