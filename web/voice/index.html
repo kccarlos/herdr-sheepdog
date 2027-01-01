@@ -147,7 +147,7 @@ if (new URLSearchParams(location.search).get('dev') === '1') {
     <div id="agent-unread" class="unread" hidden></div>
     <div id="agent-latest" class="scroll"></div>
     <div id="agent-chat" hidden><p id="agent-chat-context" class="mu sm" hidden></p><div id="agent-chat-rows" class="scroll" role="log" aria-live="off" aria-label="Conversation with the agent" tabindex="0"></div><button id="agent-chat-end" class="pill2 quiet" data-chat="end" aria-label="Latest messages" hidden>Latest</button></div>
-    <div id="agent-files" class="scroll" hidden><input id="files-search" type="search" aria-label="Search file names" placeholder="Search file names" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"><div id="files-body"></div></div>
+    <div id="agent-files" class="scroll" hidden><input id="files-search" type="search" aria-label="Search file names" placeholder="Search file names" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"><div id="files-body"></div><button id="comments-open" class="pill2" hidden></button></div>
     <p id="agent-trouble" class="bad sm" role="status" hidden></p>
     <button id="agent-take" class="pill2" data-take="1" hidden>Use it here</button>
     <pre id="agent-term" class="term" role="region" tabindex="0" aria-label="Terminal" hidden></pre>
@@ -363,6 +363,24 @@ if (new URLSearchParams(location.search).get('dev') === '1') {
     <input id="agent-name" aria-label="Name" autocomplete="off" maxlength="60">
     <button id="agent-ask-yes" value="yes" class="pill2"></button>
     <button id="agent-ask-no" value="" class="pill2 quiet">Cancel</button>
+  </form>
+</dialog>
+
+<dialog id="comments-dialog" class="card-dialog" aria-labelledby="comments-title">
+  <form method="dialog" class="card-body ask">
+    <h2 id="comments-title" tabindex="-1" autofocus></h2>
+    <ul id="comments-list" class="files"></ul>
+    <div><label for="comments-general">In general (optional)</label><textarea id="comments-general" rows="2"></textarea></div>
+    <div class="acts"><button id="comments-send" value="send" class="pill2"></button><button value="" class="pill2 quiet">Close</button></div>
+  </form>
+</dialog>
+
+<dialog id="comment-ask" class="card-dialog" aria-labelledby="comment-title">
+  <form method="dialog" class="card-body ask">
+    <h2 id="comment-title"></h2>
+    <div><p id="comment-path" class="mu sm"></p><pre id="comment-line"></pre></div>
+    <textarea id="comment-words" aria-label="Comment" rows="3" required></textarea>
+    <div class="acts"><button value="save" class="pill2">Save</button><button id="comment-delete" value="delete" class="pill2 quiet" formnovalidate>Delete</button><button value="" class="pill2 quiet" formnovalidate>Cancel</button></div>
   </form>
 </dialog>
 

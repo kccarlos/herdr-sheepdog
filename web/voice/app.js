@@ -1263,7 +1263,7 @@ const approvals = createApprovals({
   },
 });
 
-const asked = () => ['card-dialog', 'mark-dialog', 'misread-dialog', 'agent-ask', 'plan-dialog', 'factory-ask', 'space-ask', 'chat-picture'].some((id) => $(id)?.open);
+const asked = () => ['card-dialog', 'mark-dialog', 'misread-dialog', 'agent-ask', 'plan-dialog', 'factory-ask', 'space-ask', 'chat-picture', 'comment-ask', 'comments-dialog'].some((id) => $(id)?.open);
 const buildReloader = createBuildReloader({
   getIdleState: () => ({
     userDisconnected: state.userDisconnected,
@@ -1439,7 +1439,7 @@ function startApp() {
   const factory = createFactory({ state, read, authedFetch, authDeps, tell, fail: showError, changed });
   const settings = createSettings({ state, authedFetch, tell, refresh: () => refreshAppState(), held: () => ui?.held(), notify });
   const spaces = createSpaces({ state, read, act, authedFetch, go: (to) => ui.go(to, { focus: true }), note, fail: showError, tell, refresh: () => refreshAppState(), changed });
-  const files = createFiles({ state, authedFetch, tell, changed });
+  const files = createFiles({ state, authedFetch, tell, changed, send: (text) => ui.agent.tell(text) });
   const chat = createChat({ state, authedFetch, tell, changed });
   const search = createSearch({ state, authedFetch, changed });
   const misread = createMisread({ $, read });

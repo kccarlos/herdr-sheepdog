@@ -350,7 +350,8 @@ private struct AgentWindowContent: View, Equatable {
                     filesAvailable: inputs.filesAvailable
                 ),
                 services: model.browserServices(scope: .agent(paneID: agent.paneID), changesPane: agent.paneID),
-                start: tab
+                start: tab,
+                comments: model.browserComments(for: live)
             )
             .presentationSizing(.page)
         }
