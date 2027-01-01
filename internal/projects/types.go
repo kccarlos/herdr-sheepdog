@@ -407,6 +407,9 @@ type Project struct {
 	Wakes  []time.Time `json:"wakes"`
 	// WakesAlone counts the wakes since the owner's last message or Continue.
 	WakesAlone int `json:"wakes_alone"`
+	// Told is the last event behind "3 threads returned", so that a restart
+	// neither repeats nor loses it.
+	Told int64 `json:"told,omitempty"`
 }
 
 // Last are the last numbers given.
