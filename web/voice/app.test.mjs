@@ -1057,6 +1057,19 @@ test("an agent's page says where its code stands, and asks for one look each tim
   assert.deepEqual(page.net.looks, ['m:pay', 'm:docs', 'm:pay'].map((pane) => pane + '/code-state'));
 });
 
+test("an agent's page links its pull request, and only to an https address", async (t) => {
+  const pull_request = { line: 'PR #12: checks running', url: 'https://github.com/acme/demo/pull/12' };
+  const page = await agentPage(t, { state: 'done', attention: { group: 'done' }, pull_request });
+  const link = () => [page.els['agent-pr'].hidden, page.els['agent-pr'].textContent, page.els['agent-pr'].href];
+  assert.deepEqual(link(), [false, pull_request.line, pull_request.url]);
+  for (const other of [{ ...pull_request, url: 'javascript:alert(1)' }, undefined]) {
+    page.net.agents[0].pull_request = other;
+    page.look();
+    await page.settled();
+    assert.deepEqual(link(), [true, '', '']);
+  }
+});
+
 test("an agent's page shows its own question and no other, and the number keys answer that one", async (t) => {
   const page = await agentPage(t, {}, { questions: 2 });
   const [first, second] = page.asked;

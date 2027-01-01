@@ -40,6 +40,7 @@ or a name; the setup page does that only for a gateway of your own.
 | The words of a plan you started: its title, text and "done when" lines | The coding agent or factory you chose, and its AI provider under your own account | So it can do the work. Before you press **Start**, Sheepdog does not pass the waiting plan on. The screen of the agent that wrote it can still show the plan, and agent screens go to your orchestrator provider (above) |
 | The name of a GitHub repository, when you press **Start** on a plan that names one which is not on this computer | GitHub (`github.com`), through `git` over HTTPS without signing in | To clone it into your project folder |
 | Factory task briefs, repository code, and diffs (when you run the [factory](factory.md)) | Your installed coding CLIs (`claude`, `codex`, `agy`) and their AI providers, under your own accounts | To plan, implement, and review tasks |
+| The name of a GitHub repository and of the branch an agent is on, when the agent stops and when you open it, if `gh` is signed in on that computer | GitHub (`github.com`), through your own `gh` under your own account | To show how its pull request is doing |
 | Factory branches, pull requests, CI queries, and squash merges (when you run the [factory](factory.md)) | GitHub (`github.com`), through `git` and `gh` under your own account | To open, test, and merge pull requests |
 
 Each provider handles that data under its own terms; read them. A local Ollama
@@ -332,6 +333,10 @@ path, size and line count read (`files.read`), never file contents. The line on 
 agent's code stands ("3 files not committed") is worked out by git on your computer, without
 the network, when the agent stops and when you open it. It is a count and the name of
 the main branch, goes only to your paired devices, and is not stored or logged.
+Beside it can be the state of the branch's pull request. For that, Sheepdog asks GitHub through your
+own `gh`, under your account, when the agent stops and when you open it: it sends the names of the
+repository and the branch, only for a branch that is not the main one and an `origin` on github.com, and only
+reads. Sheepdog does not read, store or log `gh`'s sign-in. Without `gh`, or signed out of it, nothing is asked.
 
 **Show screen (Mac).** With **Show screen**, the
 app shows your Mac's screen through the Mac's built-in Screen Sharing and sends

@@ -144,6 +144,13 @@ works on.
   it compares with what git there fetched last, so a merge on GitHub shows after the
   next fetch. When it cannot be sure it says nothing, for example outside a git
   repository or for an agent on another computer reached through herdr.
+- **Its pull request on GitHub** is named beside that: "PR #12: checks running", "2 checks
+  failed", "checks passed", "draft" or "merged". In the agent's window, tap it to open it in
+  the browser. Sheepdog asks through GitHub's own program `gh`, so install it and sign in with
+  `gh auth login` on the computer where the agent runs. It asks when the agent stops and when you
+  open it, so open the agent again for news. It can only look, and when it does not know, it
+  says nothing: also when the repository's `origin` is not on github.com, or the pull request comes
+  from a fork.
 - **An expanded card** shows the last result, what the agent last wrote, the
   files it touched, the last question it was asked and your answer, and its
   space, with one row of buttons: **Pin to top · Mark as unread · Files** (**Mark

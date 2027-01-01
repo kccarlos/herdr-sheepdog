@@ -265,6 +265,10 @@ export function createAgent({ state, read, act, note, showError, files, chat, go
     $('agent-where').textContent = a ? [computer, whereOf(a)].filter(Boolean).join(' · ') + (a.state_since ? ', ' + ago(a.state_since) : '') : '';
     $('agent-code').textContent = a?.code_state || '';
     $('agent-code').hidden = !a?.code_state;
+    const pr = /^https:\/\//.test(a?.pull_request?.url) && a.pull_request;
+    $('agent-pr').textContent = pr ? pr.line : '';
+    $('agent-pr').href = pr ? pr.url : '';
+    $('agent-pr').hidden = !pr;
     $('agent-menu').hidden = $('agent-tabs').hidden = !a;
     const on = part ? (part === 'changes' ? part : 'files') : tab;
     for (const t of ['latest', 'chat', 'term', 'changes', 'files']) $('tab-' + t).setAttribute('aria-pressed', String(on === t));

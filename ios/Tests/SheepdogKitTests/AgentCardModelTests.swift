@@ -27,6 +27,18 @@ final class AgentCardModelTests: XCTestCase {
         XCTAssertNil(unsure.headerLine(place: nil), "no empty line under the name")
     }
 
+    func testThePullRequestIsOnTheCardAndOpensOnlyAnHTTPSAddress() throws {
+        let agent = try JSONDecoder().decode(Agent.self, from: Data(#"{"pane_id":"p","alias":"auth","state":"done","code_state":"all on main","pull_request":{"line":"PR #12: checks running","url":"https://github.com/acme/demo/pull/12"}}"#.utf8))
+        XCTAssertEqual(agent.codeLine, "all on main · PR #12: checks running")
+        XCTAssertEqual(agent.pullRequest?.link?.absoluteString, "https://github.com/acme/demo/pull/12")
+        for url in ["javascript:alert(1)", "http://github.com/acme/demo/pull/12", "sheepdog://pair", ""] {
+            XCTAssertNil(Agent.PullRequest(line: "PR #12: merged", url: url).link, url)
+        }
+        let none = try JSONDecoder().decode(Agent.self, from: Data(#"{"pane_id":"p","alias":"auth","state":"done"}"#.utf8))
+        XCTAssertNil(none.pullRequest, "an older daemon sends none")
+        XCTAssertNil(none.codeLine, "no empty line on the card")
+    }
+
     func testTheDemoSaysWhereTheCodeStandsOnlyOnceAnAgentStopped() {
         var world = DemoWorld(now: Date(timeIntervalSince1970: 0))
         world.seedAttention()

@@ -665,7 +665,7 @@ struct AgentCard: View {
         if let kind = agent.kind?.trimmedOrNil { parts.append(kind) }
         parts.append(waiting ? "waiting on you" : Theme.word(for: agent.shownState))
         if let line = agent.cardLine { parts.append(line) }
-        if let code = agent.codeState?.trimmedOrNil { parts.append(code) }
+        if let code = agent.codeLine { parts.append(code) }
         return parts.joined(separator: ", ")
     }
 
@@ -711,7 +711,7 @@ struct AgentCard: View {
                 .padding(.leading, 15)
             }
             // Said by the card's VoiceOver label.
-            if let code = agent.codeState?.trimmedOrNil {
+            if let code = agent.codeLine {
                 Text(code)
                     .font(.footnote)
                     .foregroundStyle(Theme.muted)
