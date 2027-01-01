@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net"
 	"os"
 	"path/filepath"
@@ -31,6 +32,8 @@ type desk struct {
 	pids     func() []int
 	line     string
 	holdTime time.Duration
+
+	checkTime time.Duration
 }
 
 func (d *desk) note(s string) {
@@ -78,7 +81,14 @@ func (d *desk) Show(c Call) {
 	d.shown = append(d.shown, c)
 	d.mu.Unlock()
 }
-func (d *desk) Check(context.Context, string) (Agent, error) {
+func (d *desk) Check(ctx context.Context, _ string) (Agent, error) {
+	if d.checkTime > 0 {
+		select {
+		case <-ctx.Done():
+			return Agent{}, ctx.Err()
+		case <-time.After(d.checkTime):
+		}
+	}
 	return Agent{Spoken: "blog", Version: "1.6.7"}, d.check
 }
 func (d *desk) PIDs(string) []int {
@@ -440,12 +450,47 @@ func TestSettingAndPort(t *testing.T) {
 	if err := x.Agree("d1", false); err != nil || x.Addr() != "" || x.Agreement() != (Agreement{}) {
 		t.Errorf("switched off: %v %q %+v", err, x.Addr(), x.Agreement())
 	}
+	// Agents still have the address: nobody else may get it, also after a restart.
+	guarded := func(when string) {
+		t.Helper()
+		if ln, err := net.Listen("tcp4", addr); err == nil {
+			_ = ln.Close()
+			t.Errorf("%s: another program can take the port", when)
+		}
+		c, err := net.Dial("tcp4", addr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = c.Close() }()
+		_, _ = io.WriteString(c, speakerHello+"\n")
+		if b, _ := io.ReadAll(c); string(b) != answerErr+closedDoor+"\n" {
+			t.Errorf("%s: answer %q", when, b)
+		}
+	}
+	guarded("switched off")
+	x.Close()
+	x = New(Options{Dir: dir})
+	guarded("switched off, after a restart")
+	if x.Addr() != "" {
+		t.Errorf("agents get %q", x.Addr())
+	}
+	if err := x.Agree("d1", true); err != nil || x.Addr() != addr {
+		t.Errorf("switched on again: %v %q", err, x.Addr())
+	}
+	x.Close()
+
 	other, err := net.Listen("tcp4", addr)
 	if err != nil {
-		t.Fatalf("the port is still open: %v", err)
+		t.Fatalf("the port is still open after the end: %v", err)
+	}
+	if x = New(Options{Dir: dir}); x.Addr() == addr {
+		t.Errorf("address of another program: %q", x.Addr())
+	}
+	if err := x.Agree("d1", false); err != nil {
+		t.Fatal(err)
 	}
 	if err := x.Agree("d1", true); err != nil || x.Addr() == addr || !open(x) {
-		t.Errorf("the port is taken: %v %q", err, x.Addr())
+		t.Errorf("the port was taken: %v %q", err, x.Addr())
 	}
 	// The same at a start, and the new one is kept.
 	was := x.Addr()
@@ -497,3 +542,65 @@ func (m *memory) all() string {
 }
 
 var _ logging.Logger = (*memory)(nil)
+
+// Guards against the rest of a sentence to the agent that reaches the front desk
+// as an order of the person's, and a front desk that never comes back for it.
+func TestSentenceOverTheEnd(t *testing.T) {
+	for name, c := range map[string]struct {
+		talks bool
+		stops time.Duration // after the end; 0: never
+		end   string
+		want  time.Duration // until the front desk hears
+	}{
+		"nobody speaks":      {false, 0, ReasonHungUp, 0},
+		"a sentence":         {true, 2 * time.Second, ReasonHungUp, 2 * time.Second},
+		"another protocol":   {true, time.Second, ReasonChanged, time.Second},
+		"no end of it":       {true, 0, ReasonHungUp, TailTimeout},
+		"the person ends it": {true, 0, "", 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				x, d, f := testExchange(t)
+				call := on(t, x, d)
+				x.Speaking(c.talks)
+				start := time.Now()
+				if c.end == "" {
+					x.End(call.ID)
+				} else {
+					f.line.done <- End{c.end}
+				}
+				if c.stops > 0 {
+					time.AfterFunc(c.stops, func() { x.Speaking(false) })
+				}
+				synctest.Wait()
+				if d.last().State != StateDesk {
+					t.Error("the phone is not told at once")
+				}
+				for x.Mic([]byte{1, 0}) {
+					time.Sleep(time.Millisecond)
+				}
+				if got := time.Since(start); got < c.want || got > c.want+50*time.Millisecond {
+					t.Errorf("the front desk hears after %v, want %v", got, c.want)
+				}
+			})
+		})
+	}
+}
+
+// Guards against a daemon that cannot stop, and a phone that waits, while herdr
+// does not answer the checks of a call.
+func TestChecksEndWithTheCall(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		x, d, _ := testExchange(t)
+		d.checkTime = time.Hour
+		done := make(chan error, 1)
+		go func() { _, err := x.Start(t.Context(), "w1:p1", "d1", ViaAgent); done <- err }()
+		synctest.Wait()
+		start := time.Now()
+		x.Close()
+		var r *Refusal
+		if err := <-done; !errors.As(err, &r) || r.Reason != RefuseNoVoice || time.Since(start) != 0 {
+			t.Errorf("%v after %v", err, time.Since(start))
+		}
+	})
+}

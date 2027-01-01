@@ -12,8 +12,9 @@ import (
 
 const logSource = "voicecall"
 
-// maxKnocks is how many connections are looked at at once; more are closed
-// unread. Every program of this computer can connect.
+// maxKnocks is how many connections are looked at at once. Every program of this
+// computer can connect. Those that are refused and those that are checked are
+// counted apart, so that silent strangers do not keep the agent out.
 const maxKnocks = 8
 
 // Bridge listens at the one address (design 4.1) and plays `agy mic-serve`. The
@@ -26,7 +27,8 @@ type Bridge struct {
 	ctx    context.Context
 	cancel context.CancelFunc
 	wg     sync.WaitGroup
-	knocks chan struct{}
+	doors  chan struct{} // held while a connection is refused; none free: closed unread
+	checks chan struct{} // held while a connection is checked; none free: the next one waits
 
 	mu      sync.Mutex
 	open    *opening
@@ -38,13 +40,15 @@ type opening struct {
 	pids     func() []int
 	line     *line
 	mic, spk bool          // taken; guarded by Bridge.mu
+	unsure   bool          // a connection could not be checked; guarded too
 	both     chan struct{} // closed when both are
+	over     chan struct{} // closed when the door is
 	fail     chan error    // holds the first
 }
 
 func newBridge(ln net.Listener, log logging.Logger) *Bridge {
 	ctx, cancel := context.WithCancel(context.Background())
-	b := &Bridge{ln: ln, log: log, owns: ownsSocket, ctx: ctx, cancel: cancel, knocks: make(chan struct{}, maxKnocks)}
+	b := &Bridge{ln: ln, log: log, owns: ownsSocket, ctx: ctx, cancel: cancel, doors: make(chan struct{}, maxKnocks), checks: make(chan struct{}, maxKnocks)}
 	return b
 }
 
@@ -66,15 +70,17 @@ func (b *Bridge) serve() {
 				}
 				continue
 			}
-			select {
-			case b.knocks <- struct{}{}:
-				b.wg.Go(func() {
-					defer func() { <-b.knocks }()
-					b.knock(newPeer(c))
-				})
-			default:
-				_ = c.Close()
+			p := newPeer(c)
+			if o := b.opening(); o != nil {
+				select {
+				case b.checks <- struct{}{}:
+					b.wg.Go(func() { b.knock(p, o) })
+					continue
+				case <-o.over:
+				case <-b.ctx.Done():
+				}
 			}
+			b.refuse(p, "closed")
 		}
 	})
 }
@@ -91,7 +97,7 @@ func (b *Bridge) Close() {
 func (b *Bridge) Dial(ctx context.Context, pids func() []int, ring func(context.Context) error) (Line, error) {
 	short, cancel := context.WithTimeout(ctx, RingTimeout)
 	defer cancel()
-	o := &opening{pids: pids, both: make(chan struct{}), fail: make(chan error, 1)}
+	o := &opening{pids: pids, both: make(chan struct{}), over: make(chan struct{}), fail: make(chan error, 1)}
 	b.mu.Lock()
 	if b.open != nil {
 		b.mu.Unlock()
@@ -121,7 +127,11 @@ func (b *Bridge) Dial(ctx context.Context, pids func() []int, ring func(context.
 	}
 	b.mu.Lock()
 	b.open = nil
+	if errors.Is(err, ErrNoAnswer) && o.unsure {
+		err = ErrUnchecked // perhaps it was the agent
+	}
 	b.mu.Unlock()
+	close(o.over)
 	if err == nil {
 		err = ctx.Err()
 	}
@@ -135,21 +145,23 @@ func (b *Bridge) Dial(ctx context.Context, pids func() []int, ring func(context.
 	return o.line, nil
 }
 
-// knock lets one connection in, or not.
-func (b *Bridge) knock(p *peer) {
+func (b *Bridge) opening() *opening {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.open
+}
+
+// knock lets one connection in while the door is open, or not.
+func (b *Bridge) knock(p *peer, o *opening) {
+	defer func() { <-b.checks }()
 	stop := context.AfterFunc(b.ctx, func() { _ = p.Close() })
 	defer stop()
-	b.mu.Lock()
-	o := b.open
-	b.mu.Unlock()
-	if o == nil {
-		b.refuse(p, "closed")
-		return
-	}
 	// Who it is comes before what it says, and before any byte to it.
 	ok, err := b.isAgent(p, o)
 	if err != nil {
-		o.giveUp(ErrUnchecked)
+		b.mu.Lock()
+		o.unsure = true
+		b.mu.Unlock()
 		b.refuse(p, "unchecked")
 		return
 	}
@@ -213,11 +225,15 @@ func (o *opening) giveUp(err error) {
 	}
 }
 
+var loopback = net.IPv4(127, 0, 0, 1)
+
 // isAgent checks that the process at the other end is one of the agent's.
 func (b *Bridge) isAgent(p *peer, o *opening) (bool, error) {
 	from, ok1 := p.RemoteAddr().(*net.TCPAddr)
 	to, ok2 := p.LocalAddr().(*net.TCPAddr)
-	if !ok1 || !ok2 || !from.IP.IsLoopback() {
+	// The owner is looked up by the two ports at this one address. Another
+	// loopback address with the agent's port is another program.
+	if !ok1 || !ok2 || !from.IP.Equal(loopback) || !to.IP.Equal(loopback) {
 		return false, nil
 	}
 	ctx, cancel := context.WithTimeout(b.ctx, checkTimeout)
@@ -227,12 +243,24 @@ func (b *Bridge) isAgent(p *peer, o *opening) (bool, error) {
 
 // refuse closes a connection that may not come in. The speaker connection is
 // told why, in agy's own form; the other one could only be told by sound.
+// It returns at once.
 func (b *Bridge) refuse(p *peer, why string) {
-	if mic, err := p.hello(); !mic && (err == nil || errors.Is(err, ErrChanged)) {
-		_ = p.answer(closedDoor)
-	}
-	_ = p.Close()
 	b.logRefusal(why)
+	select {
+	case b.doors <- struct{}{}:
+	default:
+		_ = p.Close()
+		return
+	}
+	b.wg.Go(func() {
+		defer func() { <-b.doors }()
+		stop := context.AfterFunc(b.ctx, func() { _ = p.Close() })
+		defer stop()
+		if mic, err := p.hello(); !mic && (err == nil || errors.Is(err, ErrChanged)) {
+			_ = p.answer(closedDoor)
+		}
+		_ = p.Close()
+	})
 }
 
 // logRefusal logs at most one refusal a minute: any program can knock for ever.

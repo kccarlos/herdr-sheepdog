@@ -10,7 +10,7 @@
     "status": 409,
     "body": {
       "reason": "no_line",
-      "error": "This agent was started without a line to Sheepdog. Start a new one to talk to it."
+      "error": "It was started before calls were on, or outside Sheepdog. Start a new agent to talk."
     }
   },
   {

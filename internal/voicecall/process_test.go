@@ -4,12 +4,14 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
+	"errors"
 	"io"
 	"io/fs"
 	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -279,6 +281,58 @@ func TestProcess(t *testing.T) {
 				t.Errorf("%s, %s: %v %v", name, c.what, got, err)
 			}
 		}
+	}
+}
+
+// Guards against another user of this computer who takes the port of the agent's
+// live connection at another loopback address, and passes for the agent.
+func TestAnotherLoopbackAddress(t *testing.T) {
+	ln, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := newBridge(ln, &memory{})
+	defer b.Close()
+	p := openTerminal(t, ln.Addr().String())
+	_, err = b.Dial(t.Context(), p.pids, func(ctx context.Context) error {
+		p.press(t, f6)
+		agent, err := ln.Accept() // the agent's first connection stays open
+		if err != nil {
+			return err
+		}
+		defer func() { _ = agent.Close() }()
+		o := b.opening()
+		if ok, err := b.isAgent(newPeer(agent), o); !ok || err != nil {
+			t.Errorf("the agent: %v %v", ok, err)
+		}
+		from := net.Dialer{LocalAddr: &net.TCPAddr{IP: net.IPv4(127, 0, 0, 2), Port: agent.RemoteAddr().(*net.TCPAddr).Port}}
+		go func() {
+			if c, err := from.Dial("tcp4", ln.Addr().String()); err != nil {
+				t.Logf("this system has no 127.0.0.2: %v", err) // a Mac: nobody can come from there
+				_, _ = net.Dial("tcp4", ln.Addr().String())
+			} else {
+				t.Cleanup(func() { _ = c.Close() })
+			}
+		}()
+		for { // the agent's second connection may come first
+			other, err := ln.Accept()
+			if err != nil {
+				return err
+			}
+			if other.RemoteAddr().(*net.TCPAddr).IP.Equal(loopback) {
+				if runtime.GOOS != "linux" {
+					return errors.New("done")
+				}
+				continue
+			}
+			if ok, _ := b.isAgent(newPeer(other), o); ok {
+				t.Error("another program passes for the agent")
+			}
+			return errors.New("done")
+		}
+	})
+	if err == nil {
+		t.Error("a call began")
 	}
 }
 

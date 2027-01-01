@@ -46,7 +46,8 @@ type Calls interface {
 	SetPhone(Phone)
 
 	// Agreement is the setting. Agree changes it and keeps it on disk: on opens
-	// the port; off ends the call (ReasonSwitchedOff) and closes the port.
+	// the port; off ends the call (ReasonSwitchedOff). The port stays closed to
+	// everybody but ours while agents may still have it in their environment.
 	// device is who did it. After an error nothing has changed.
 	Agreement() Agreement
 	Agree(device string, on bool) error
@@ -80,7 +81,7 @@ type Calls interface {
 	// playback "started" and "drained": the agent then hears silence.
 	Mic(pcm16k []byte) bool
 	// Speaking is the client's speech detector (or its silence gate read the
-	// same way), for IdleTimeout.
+	// same way), for IdleTimeout and TailTimeout.
 	Speaking(on bool)
 
 	// Close ends the call with ReasonRestarted and closes the port.
@@ -204,6 +205,7 @@ const (
 	RingTimeout = 5 * time.Second  // from the open door to both connections
 	WaitTimeout = 30 * time.Second // without a client
 	IdleTimeout = 10 * time.Minute // nobody speaks
+	TailTimeout = 3 * time.Second  // for a sentence that the end of the call cuts
 )
 
 // The audio of the agent's program. Both directions are s16le mono.
@@ -351,7 +353,7 @@ const (
 // RefusalText is the sentence of each. An Offer that cannot has the same.
 var RefusalText = map[string]string{
 	RefuseAgreeFirst:    "I need your OK on the screen first.",
-	RefuseNoLine:        "This agent was started without a line to Sheepdog. Start a new one to talk to it.",
+	RefuseNoLine:        "It was started before calls were on, or outside Sheepdog. Start a new agent to talk.",
 	RefuseOtherComputer: "Voice calls work only for agents on the computer you are connected to.",
 	RefuseInCall:        "You are already on a call.",
 	RefuseQuestionOpen:  "This agent is waiting for an answer. Answer it first, then talk to it.",

@@ -215,11 +215,11 @@ func TestDoorIsClosed(t *testing.T) {
 		}
 		try(t, ln, agentPort, "after the ringing")
 
-		// What cannot be checked is refused, and the call fails at once.
+		// What cannot be checked is refused, and the call fails for it.
 		b.owns = func(context.Context, []int, int, int) (bool, error) { return false, errors.New("no lsof") }
 		start = time.Now()
 		_, err = b.Dial(t.Context(), onePID, func(context.Context) error { try(t, ln, agentPort, "unchecked"); return nil })
-		if !errors.Is(err, ErrUnchecked) || time.Since(start) > time.Second {
+		if !errors.Is(err, ErrUnchecked) || time.Since(start) != RingTimeout {
 			t.Errorf("unchecked: %v after %v", err, time.Since(start))
 		}
 		b.Close()
@@ -231,19 +231,6 @@ func TestDoorIsClosed(t *testing.T) {
 func TestKnocksAreBounded(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		b, ln := testBridge(t)
-		held := make(chan struct{})
-		b.owns = func(ctx context.Context, _ []int, _, _ int) (bool, error) {
-			<-ctx.Done()
-			return false, ctx.Err()
-		}
-		go func() {
-			defer close(held)
-			_, err := b.Dial(t.Context(), onePID, func(context.Context) error { return nil })
-			if err == nil {
-				t.Error("a call began")
-			}
-		}()
-		synctest.Wait()
 		for range maxKnocks {
 			ln.connect(strangerPort)
 		}
@@ -255,7 +242,44 @@ func TestKnocksAreBounded(t *testing.T) {
 		if took := time.Since(start); took != 0 {
 			t.Errorf("closing took %v", took)
 		}
-		<-held
+	})
+}
+
+// Guards against a program that keeps the agent out of its own call: silent
+// connections that hold every place, before the call and in it, and one that
+// cannot be checked.
+func TestStrangersDoNotKeepTheAgentOut(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		b, ln := testBridge(t)
+		defer b.Close()
+		b.owns = func(_ context.Context, _ []int, peer, _ int) (bool, error) {
+			time.Sleep(20 * time.Millisecond)
+			if peer == strangerPort+1 {
+				return false, errors.New("permission denied")
+			}
+			return peer == agentPort, nil
+		}
+		crowd := func() {
+			for i := range 3 * maxKnocks {
+				ln.connect(strangerPort + i%2)
+			}
+		}
+		crowd()
+		a := &agent{}
+		l, err := b.Dial(t.Context(), onePID, func(context.Context) error {
+			crowd()
+			a.mic = ln.connect(agentPort)
+			go a.swallow()
+			a.speaker(ln, speakerHello+"\n")
+			if got := answerOf(a.r); got != answerOK {
+				t.Errorf("the agent got %q", got)
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		l.Close()
 	})
 }
 

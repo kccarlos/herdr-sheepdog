@@ -11,7 +11,7 @@
     "call": {
       "can": false,
       "reason": "no_line",
-      "why": "This agent was started without a line to Sheepdog. Start a new one to talk to it."
+      "why": "It was started before calls were on, or outside Sheepdog. Start a new agent to talk."
     }
   },
   {

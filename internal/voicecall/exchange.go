@@ -76,6 +76,7 @@ type call struct {
 	line  Line
 	lost  time.Time // since when there is no client, zero while there is
 	spoke time.Time // when somebody last spoke
+	talks bool      // the client's speech detector hears the person
 }
 
 // New reads the setting and opens the port when calls are switched on.
@@ -93,6 +94,7 @@ func New(opts Options) *Exchange {
 	}
 	x.kept = kept
 	if !kept.Agreement.On {
+		x.guard(kept.Port)
 		return x
 	}
 	b, port, err := x.listen(kept.Port)
@@ -108,6 +110,21 @@ func New(opts Options) *Exchange {
 	}
 	x.bridge, x.dialer = b, b
 	return x
+}
+
+// guard keeps a port that agents were given, with the door closed, while calls
+// are switched off: another program that got it would be their microphone.
+func (x *Exchange) guard(port int) {
+	if port < PortMin || port > PortMax {
+		return // never given out
+	}
+	ln, err := net.Listen("tcp4", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
+	if err != nil {
+		x.log.Log(logSource, "voice.call_error", "", map[string]any{"stage": "guard", "error": err.Error()})
+		return
+	}
+	x.bridge = newBridge(ln, x.log)
+	x.bridge.serve()
 }
 
 // listen opens port, or another one when it is taken or was never chosen.
@@ -156,7 +173,7 @@ func (x *Exchange) Agreement() Agreement {
 func (x *Exchange) Addr() string {
 	x.mu.Lock()
 	defer x.mu.Unlock()
-	if x.bridge == nil {
+	if x.dialer == nil {
 		return ""
 	}
 	return net.JoinHostPort("127.0.0.1", strconv.Itoa(x.kept.Port))
@@ -166,12 +183,12 @@ func (x *Exchange) Agree(device string, on bool) error {
 	x.setMu.Lock()
 	defer x.setMu.Unlock()
 	x.mu.Lock()
-	next, b, closed := x.kept, x.bridge, x.closed
+	next, b, on0, closed := x.kept, x.bridge, x.dialer != nil, x.closed
 	x.mu.Unlock()
 	if closed {
 		return errors.New("voicecall: Sheepdog is stopping")
 	}
-	if on == next.Agreement.On && on == (b != nil) {
+	if on == next.Agreement.On && on == on0 {
 		return nil // who agreed first stays
 	}
 	if !on {
@@ -182,16 +199,21 @@ func (x *Exchange) Agree(device string, on bool) error {
 		x.mu.Lock()
 		x.kept = next
 		x.mu.Unlock()
-		x.shut(ReasonSwitchedOff)
+		x.hangUp(ReasonSwitchedOff) // the door stays, and is closed (guard)
 		return nil
 	}
-	b, port, err := x.listen(next.Port)
-	if err != nil {
-		return err
+	port, fresh := next.Port, b == nil
+	if fresh {
+		var err error
+		if b, port, err = x.listen(port); err != nil {
+			return err
+		}
 	}
 	next = stored{Port: port, Agreement: Agreement{On: true, At: second(time.Now()), Device: device}}
 	if err := factory.WriteJSON(x.path, next); err != nil {
-		b.Close()
+		if fresh {
+			b.Close()
+		}
 		return err
 	}
 	x.mu.Lock()
@@ -206,23 +228,28 @@ func (x *Exchange) Close() {
 	x.mu.Lock()
 	x.closed = true
 	x.mu.Unlock()
-	x.shut(ReasonRestarted)
+	x.hangUp(ReasonRestarted)
+	x.mu.Lock()
+	b := x.bridge
+	x.bridge = nil
+	x.mu.Unlock()
+	if b != nil {
+		b.Close()
+	}
 }
 
-// shut ends the call, waits for that, and closes the port. Caller holds setMu.
-func (x *Exchange) shut(reason string) {
+// hangUp lets no call begin any more, ends the one that is on and waits for
+// that. Caller holds setMu.
+func (x *Exchange) hangUp(reason string) {
 	x.mu.Lock()
-	b, c := x.bridge, x.cur
-	x.bridge, x.dialer = nil, nil
+	c := x.cur
+	x.dialer = nil
 	if c != nil {
 		c.stop(reason)
 	}
 	x.mu.Unlock()
 	if c != nil {
 		<-c.done
-	}
-	if b != nil {
-		b.Close()
 	}
 }
 
@@ -250,9 +277,16 @@ func (x *Exchange) Start(ctx context.Context, pane, device, via string) (Call, e
 	x.mu.Lock()
 	host, phone := x.host, x.phone
 	x.mu.Unlock()
-	agent, err := host.Check(ctx, pane)
+	checks, cancel := context.WithCancel(ctx)
+	stop := context.AfterFunc(c.ctx, cancel) // the daemon stops, or the client is gone
+	agent, err := host.Check(checks, pane)
+	stop()
+	cancel()
 
 	x.mu.Lock()
+	if c.want != "" {
+		err = nil // the answer is below, whatever the checks made of it
+	}
 	agreed := x.kept.Agreement.On && c.want != ReasonSwitchedOff
 	refusal := (*Refusal)(nil)
 	if !agreed && (err == nil || errors.As(err, &refusal) && (refusal.Reason == RefuseNoLine || refusal.Reason == RefuseQuestionOpen)) {
@@ -379,6 +413,7 @@ func (x *Exchange) run(c *call, host Host, phone Phone, dialer Dialer) {
 	if held {
 		host.Ended(ended)
 	}
+	x.sentenceOver(c)
 	phone.Release()
 
 	fields := map[string]any{"phase": "end", "reason": reason, "via": c.via}
@@ -393,6 +428,29 @@ func (x *Exchange) run(c *call, host Host, phone Phone, dialer Dialer) {
 	x.cur = nil
 	x.mu.Unlock()
 	close(c.done)
+}
+
+// sentenceOver waits, for at most TailTimeout, until the person has finished what
+// they say as the call ends by itself. It was meant for the agent: the rest of it
+// must not reach the front desk as an order of theirs.
+func (x *Exchange) sentenceOver(c *call) {
+	t := time.NewTimer(TailTimeout)
+	defer t.Stop()
+	for {
+		x.mu.Lock()
+		talks := c.talks
+		x.mu.Unlock()
+		if !talks {
+			return
+		}
+		select {
+		case <-c.wake:
+		case <-c.ctx.Done(): // ended on purpose, or the client is gone
+			return
+		case <-t.C:
+			return
+		}
+	}
 }
 
 // failed is the reason and the sentence of a call that nobody took.
@@ -457,7 +515,9 @@ func (x *Exchange) talk(c *call, line Line, phone Phone) (reason string) {
 			return end.Reason
 		case o := <-line.Out():
 			if loud(o.PCM) {
-				x.Speaking(true)
+				x.mu.Lock()
+				c.spoke = time.Now()
+				x.mu.Unlock()
 			}
 			if !lost.IsZero() {
 				continue // nobody is there to hear it
@@ -523,7 +583,7 @@ func (x *Exchange) Attached(knows bool) {
 		if !knows {
 			c.stop(ReasonReplaced)
 		}
-		c.lost = time.Time{}
+		c.lost, c.talks = time.Time{}, false // it says anew whether somebody speaks
 		if x.now.State == StateWaiting {
 			x.now.State = StateOn
 		}
@@ -541,6 +601,7 @@ func (x *Exchange) Lost() {
 	if c == nil {
 		return
 	}
+	c.talks = false
 	if c.line == nil {
 		c.stop(ReasonOffline) // no call begins without a phone
 		return
@@ -565,11 +626,12 @@ func (x *Exchange) Mic(pcm []byte) bool {
 	return true
 }
 
-func (x *Exchange) Speaking(bool) {
+func (x *Exchange) Speaking(on bool) {
 	x.mu.Lock()
 	defer x.mu.Unlock()
-	if x.cur != nil {
-		x.cur.spoke = time.Now()
+	if c := x.cur; c != nil {
+		c.spoke, c.talks = time.Now(), on
+		c.poke()
 	}
 }
 
