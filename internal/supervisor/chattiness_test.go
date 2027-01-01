@@ -45,8 +45,8 @@ func (h *harness) pushTexts() []string {
 func TestChattinessLevels(t *testing.T) {
 	const (
 		authQ    = `auth asks to run printf.`
-		docsQ    = "docs is asking do you want to create claude.txt."
-		replaced = "Dropping the earlier question from auth; now docs is asking do you want to create claude.txt."
+		docsQ    = "docs wants to create claude.txt, 1 added."
+		replaced = "Dropping the earlier question from auth; now docs wants to create claude.txt, 1 added."
 		docsDone = "docs finished."
 		vpsDone  = "vps finished."
 		started  = `vps started on "run the tests".`

@@ -5,6 +5,7 @@ import (
 	"maps"
 	"time"
 
+	"github.com/kccarlos/herdr-sheepdog/internal/edit"
 	"github.com/kccarlos/herdr-sheepdog/internal/herdr"
 )
 
@@ -309,6 +310,15 @@ type PendingAction struct {
 	NoKeys   []string `json:"no_keys,omitempty"`
 	Held     bool     `json:"held,omitempty"`
 	Promoted bool     `json:"promoted,omitempty"`
+	// Edit is the change it is about, nil for any other question. It is never
+	// written down: after a restart it is read again. EditKey is the name of the
+	// last one that was known, a keyed hash: only the same one is this question.
+	// EditWaits are the names of the calls that one which cannot be shown may be.
+	// EditFile is the name of the file on the screen, "" when there is none.
+	Edit      *edit.Change `json:"-"`
+	EditKey   string       `json:"edit_key,omitempty"`
+	EditWaits []string     `json:"edit_waits,omitempty"`
+	EditFile  string       `json:"-"`
 }
 
 func (p PendingAction) Num(i int) int { return cmp.Or(p.Options[i].Number, i+1) }

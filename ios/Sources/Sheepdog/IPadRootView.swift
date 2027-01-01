@@ -75,7 +75,7 @@ struct IPadRootView: View {
                                 }
                                 .navigationDestination(for: AgentWindowRoute.self) { route in
                                     if let agent = model.agent(for: route) {
-                                        AgentScreenView(agent: agent, computer: route.computer)
+                                        AgentScreenView(agent: agent, computer: route.computer).id(route)
                                     } else {
                                         AgentGoneView()
                                     }
@@ -303,9 +303,10 @@ struct IPadSidebar: View {
                     spaceHeading(space, linked: !remote && model.agentActionsAvailable)
                     ForEach(space.agents) { agent in
                         if remote {
-                            agentRow(agent, remote: true)
+                            agentRow(agent, remote: true).contextMenu { moveItems(agent, computer: computer.id) }
                         } else {
                             agentRow(agent)
+                                .contextMenu { moveItems(agent, computer: nil) }
                                 // Drag it beside the current pane, or out of the
                                 // app for a window of its own.
                                 .draggable(AgentWindowRoute(paneID: agent.paneID)) {
@@ -320,8 +321,26 @@ struct IPadSidebar: View {
                 }
             }
         }
+        MovedFoot(plain: true)
         if paneState != .loading, paneState != .reconnecting {
             AddComputerRow(identifier: "sidebar.addComputer").padding(.horizontal, 10).padding(.top, 12)
+        }
+    }
+
+    /// A long press or right click on an agent. Without items the system shows no menu.
+    @ViewBuilder private func moveItems(_ agent: Agent, computer: String?) -> some View {
+        if !agent.isViewOnly, agent.hasAttention {
+            Button { model.setPinned(agent, !agent.isPinned, computer: computer) } label: {
+                Label(agent.isPinned ? "Unpin" : "Pin to top", systemImage: agent.isPinned ? "pin.slash" : "pin")
+            }
+            if agent.group == .done, !agent.isUnread {
+                Button { model.markUnread(agent, computer: computer) } label: { Label("Mark as unread", systemImage: "circle") }
+            }
+        }
+        if let move = model.rowMove(agent, computer: computer) {
+            Divider()
+            RowMoveItems(offer: RowMoveOffer(move: move, name: agent.displayName, begin: {}, putAway: { model.putAway(agent, computer: computer) },
+                                             putOff: { model.putOff(agent, until: $0, computer: computer) }))
         }
     }
 
@@ -397,6 +416,7 @@ struct IPadSidebar: View {
         let selected = !remote && ui.detail.panes.contains(agent.paneID)
         let blocked = agent.shownState == .blocked
         let onCall = model.calls.isOnCall(with: agent.paneID, computer: remote ? "" : nil)
+        let step = agent.shownPlan.map { ", step \($0.count)" } ?? ""
         return Button {
             withAnimation(Theme.ease) {
                 if remote {
@@ -433,6 +453,7 @@ struct IPadSidebar: View {
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(Theme.blockedText)
                 } else {
+                    if let plan = agent.shownPlan { Text(plan.count).font(.caption).foregroundStyle(Theme.muted) }
                     TimelineView(.periodic(from: .now, by: 30)) { context in
                         Text(agent.timeInState(at: DemoClock.shifted(context.date)) ?? Theme.word(for: agent.shownState))
                             .font(.caption)
@@ -451,7 +472,7 @@ struct IPadSidebar: View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(agent.alias), \(onCall ? "on a call, " : "")\(blocked ? "waiting on you" : Theme.word(for: agent.shownState))")
+        .accessibilityLabel("\(agent.alias), \(onCall ? "on a call, " : "")\(blocked ? "waiting on you" : Theme.word(for: agent.shownState))\(step)")
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
         .accessibilityIdentifier(remote ? "computerLabel.sidebarAgent.\(agent.alias)" : "sidebar.agent.\(agent.alias)")
     }

@@ -561,6 +561,9 @@ func newHarness(t *testing.T, o harnessOpts) *harness {
 			t.Fatal(err)
 		}
 		scfg.Marker = local
+		if scfg.Rows, err = attention.OpenRows(""); err != nil {
+			t.Fatal(err)
+		}
 		h.Changed = func() { _ = local.Refresh(context.Background()) }
 	}
 	sup, err := supervisor.New(store, h, nil, pusher, log, scfg)

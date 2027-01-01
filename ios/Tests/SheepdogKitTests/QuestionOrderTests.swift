@@ -6,15 +6,11 @@ final class QuestionOrderTests: XCTestCase {
         PendingAction(id: id, paneID: "p-" + id, kind: "answer_prompt", options: [PendingOption(index: 1, label: "Yes")], agent: id)
     }
 
-    func testTheCurrentComputerFirstThenByAge() {
-        // Oldest first, as /api/state sends them; "home" ones are another computer's.
-        let all = ["a", "home1", "b", "home2", "c"]
-        let ordered = QuestionOrder.ordered(all) { !$0.hasPrefix("home") }
-        XCTAssertEqual(ordered, ["a", "b", "c", "home1", "home2"])
-    }
-
-    func testOneComputerKeepsTheAgeOrder() {
-        XCTAssertEqual(QuestionOrder.ordered(["x", "y", "z"]) { _ in true }, ["x", "y", "z"])
+    /// The age decides, not the computer: until now the current computer's came first.
+    func testOldestFirstWhateverTheComputer() {
+        let asked = ["work2": 20.0, "home1": 10, "work1": 5, "home2": 30]
+        let ordered = QuestionOrder.oldestFirst(["old", "work2", "home1", "older", "work1", "home2"]) { asked[$0].map { Date(timeIntervalSince1970: $0) } }
+        XCTAssertEqual(ordered, ["work1", "home1", "work2", "home2", "old", "older"], "without a time: last, in the order they came")
     }
 
     func testTheVoicesSettledQuestionStaysInFrontUntilItGoes() {

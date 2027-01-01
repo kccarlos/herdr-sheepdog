@@ -10,7 +10,7 @@ import { visibilityMessage, cardsEnabled, cardBodyHTML, cardLabel } from './card
 import { onThisComputer, parsePairing, isAppleMobile, pairHere, signIn, renewSession, classifyWsClose, keyStore, MSG, RELOAD } from './pairing.js';
 import { createGate, keptLink } from './gate.js';
 import { createWakeController, createPingTracker } from './wake.js';
-import { createApprovals, newIdempotencyKey, openQuestions, pressCard, renderApprovalCardsHTML, pageTitle, withTicks } from './approvals.js';
+import { createApprovals, newIdempotencyKey, openQuestions, pressCard, renderApprovalCardsHTML, pageTitle, waitingQuestions, withTicks } from './approvals.js';
 import { createBuildReloader, takeReloadDraft } from './reload.js';
 import { stepAgent, voiceKeyAction } from './shortcuts.js';
 import { coalesce, joinLive, joinPage, keepEvents, micProblem, readActivity, stepOrder } from './model.js';
@@ -1240,20 +1240,20 @@ async function authGate() {
 
 const renewed = () => renewSession(state.daemonId, authDeps()).then((s) => s.ok, () => false);
 const approvals = createApprovals({
-  postAnswer: async (id, option, idempotencyKey) => {
+  postAnswer: async (id, option, idempotencyKey, seen) => {
     const r = await authedFetch('/api/pending/answer', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         'Idempotency-Key': idempotencyKey,
       },
-      body: JSON.stringify({ id, [typeof option === 'string' ? 'text' : Array.isArray(option) ? 'options' : 'option']: option }),
+      body: JSON.stringify({ id, [typeof option === 'string' ? 'text' : Array.isArray(option) ? 'options' : 'option']: option, ...seen }),
     }, 3 * ANSWER_MS); // it types into the agent's terminal
     const body = await r.json().catch(() => ({}));
     return { status: r.status, body };
   },
   signIn: renewed,
-  canSay: () => { const v = state.appState?.voice; return Boolean(v) && v.mode !== 'off' && !v.setup_needed && openQuestions(state.appState).length === 1; },
+  canSay: () => { const v = state.appState?.voice; return Boolean(v) && v.mode !== 'off' && !v.setup_needed && waitingQuestions(state.appState).length === 1; },
   refresh: () => refreshAppState(),
   left: (q, text) => ui?.fill(q.pane_id, text),
   onChange: () => {
@@ -1293,7 +1293,7 @@ function renderApprovals() {
   const box = $('approvals');
   if (!box) return;
   const cards = approvals.cards(state.appState);
-  const waiting = openQuestions(state.appState).length;
+  const waiting = waitingQuestions(state.appState).length;
   document.title = pageTitle(waiting, DEV ? undefined : 'Sheepdog');
   if (!DEV) return render();
   const html = renderApprovalCardsHTML(cards, approvals.busy());
@@ -1306,7 +1306,7 @@ function renderApprovals() {
 
 function applyStateSnapshot(data) {
   if (!data || typeof data !== 'object') return;
-  state.appState = data = withTicks(data);
+  state.appState = data = ui ? ui.later.apply(withTicks(data)) : withTicks(data);
   applyUpdateBanner(document, data.update);
   if (data.version) buildReloader.noteVersion(data.version);
   renderApprovals();
@@ -1569,7 +1569,7 @@ async function init() {
   $('btn-new-conversation').addEventListener('click', resetConversation);
   $('btn-reload-now').addEventListener('click', () => buildReloader.reloadNow());
   $('card-dialog').addEventListener('close', () => buildReloader.check());
-  $('approvals').addEventListener('click', (e) => {
+  for (const id of ['approvals', 'edit-full']) $(id).addEventListener('click', (e) => {
     const btn = e.target && e.target.closest && e.target.closest('button[data-pending-id], button[data-dismiss]');
     if (!btn || btn.disabled || ui?.tooSoon(e)) return;
     const { pendingId, dismiss, optionIndex } = btn.dataset;
@@ -1617,6 +1617,10 @@ async function init() {
 
   document.addEventListener('keydown', (e) => {
     if (e.key === ' ' && /^(BUTTON|A|SUMMARY)$/.test(e.target?.tagName)) return; // Space presses it
+    if (e.key === 'Escape' && ui?.full.on()) { // closes it, and answers nothing
+      e.preventDefault();
+      return ui.full.close();
+    }
     const inField = Boolean(e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT'));
     const action = voiceKeyAction(e, {
       inField,
@@ -1631,6 +1635,7 @@ async function init() {
       // Only from the list beside the page, or from a heading: elsewhere arrows scroll.
       canStep: Boolean(window.matchMedia?.('(min-width: 720px)').matches)
         && !$('find')?.value && Boolean(e.target?.closest?.('#rest, #now-title, #chat-title, #agent-title, #factory-title')),
+      ...ui?.keys(e),
       cards: ui ? (ui.tooSoon(e) ? [] : ui.cards()) : approvals.cards(state.appState),
     });
     if (!action) return;
@@ -1655,8 +1660,12 @@ async function init() {
     } else if (action.type === 'talk') {
       const talk = $('btn-connect'); // hidden where the button would not start a call
       if (!talk.hidden && !talk.disabled) talk.click();
+    } else if (action.type === 'move') {
+      ui.later.key(action.how, e.target);
+    } else if (action.type === 'next-question') {
+      ui.goNext();
     } else if (action.type === 'step-agent') {
-      stepAgent($('rest'), stepOrder(state.appState, openQuestions(state.appState)), action.by, ui?.agent.id(), (pane) => ui.go('agent/' + encodeURIComponent(pane), { focus: true }));
+      stepAgent($('rest'), stepOrder(state.appState, waitingQuestions(state.appState)), action.by, ui?.agent.id(), (pane) => ui.go('agent/' + encodeURIComponent(pane), { focus: true }));
     }
   });
 

@@ -23,6 +23,7 @@ package workerlog
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"io"
@@ -296,14 +297,16 @@ type Reader struct {
 
 	mu       sync.Mutex
 	cursors  map[string]*cursor
+	reading  map[string]*sync.Mutex // by pane, held while its cursor moves
 	pids     map[string]pidEntry
 	gens     map[string]uint64
-	chats    map[string]chatFound // (chat.go)
-	storeMu  sync.Mutex           // of stores, held while one is read
-	stores   map[string]grokStore // by path (grokstore.go)
-	pictures chan struct{}        // one for each being read (Picture)
-	agyMu    sync.Mutex           // of agyFiles, held while one is read
-	agyFiles map[string]*agyFile  // by path (chat_formats.go)
+	chats    map[string]chatFound  // (chat.go)
+	storeMu  sync.Mutex            // of stores, held while one is read
+	stores   map[string]grokStore  // by path (grokstore.go)
+	agents   map[string]agentCalls // of sub-agents, by path (command.go)
+	pictures chan struct{}         // one for each being read (Picture)
+	agyMu    sync.Mutex            // of agyFiles, held while one is read
+	agyFiles map[string]*agyFile   // by path (chat_formats.go)
 }
 
 type cursor struct {
@@ -312,6 +315,11 @@ type cursor struct {
 	began         int64 // logFile.began
 	offset        int64
 	lastAssistant string
+	// acc has the lines that follow scanned for Plan and no Read returned yet,
+	// with how many bytes they are and how many were skipped.
+	acc            *accumulator
+	bytes, skipped int64
+	plan           planReader // nil for a format without one
 }
 
 // ClaudeHome is Claude Code's own folder, ~/.claude unless it was moved.
@@ -352,7 +360,7 @@ func New(opts Options) *Reader {
 			opts.GrokHome = filepath.Join(home, ".grok")
 		}
 	}
-	return &Reader{opts: opts, rows: procTable, cursors: map[string]*cursor{}, pids: map[string]pidEntry{}, gens: map[string]uint64{}, chats: map[string]chatFound{}, stores: map[string]grokStore{}, pictures: make(chan struct{}, picturesAtOnce), agyFiles: map[string]*agyFile{}}
+	return &Reader{opts: opts, rows: procTable, cursors: map[string]*cursor{}, reading: map[string]*sync.Mutex{}, pids: map[string]pidEntry{}, gens: map[string]uint64{}, chats: map[string]chatFound{}, stores: map[string]grokStore{}, pictures: make(chan struct{}, picturesAtOnce), agyFiles: map[string]*agyFile{}}
 }
 
 // Locate returns the transcript file of sess.
@@ -422,57 +430,84 @@ func (r *Reader) Read(pane string, sess Session) (Digest, error) {
 	if err != nil {
 		return Digest{}, err
 	}
-	path := res.Path
-	fh, err := r.openLog(path)
+	defer r.lockPane(pane)()
+	cur, err := r.follow(pane, res)
 	if err != nil {
 		return Digest{}, err
 	}
+	d := Digest{Format: res.Format, Path: res.Path, Bytes: cur.bytes, Skipped: cur.skipped}
+	cur.acc.fill(&d)
+	cur.acc, cur.bytes, cur.skipped = nil, 0, 0
+	if d.LastAssistant == "" && d.Error == nil {
+		d.LastAssistant = cur.lastAssistant
+	}
+	if d.LastAssistant != "" {
+		cur.lastAssistant = d.LastAssistant
+	}
+	return d, nil
+}
+
+// key is what a cursor belongs to.
+func (res Resolved) key() string { return cmp.Or(res.ID, res.Path) }
+
+// lockPane keeps every other reader from the pane's cursor until the returned
+// function is called.
+func (r *Reader) lockPane(pane string) (unlock func()) {
+	r.mu.Lock()
+	m := r.reading[pane]
+	if m == nil {
+		m = &sync.Mutex{}
+		r.reading[pane] = m
+	}
+	r.mu.Unlock()
+	m.Lock()
+	return m.Unlock
+}
+
+// follow scans what is new in the transcript of res into the pane's cursor.
+// The caller holds lockPane.
+func (r *Reader) follow(pane string, res Resolved) (*cursor, error) {
+	fh, err := r.openLog(res.Path)
+	if err != nil {
+		return nil, err
+	}
 	defer func() { _ = fh.Close() }()
 	size := fh.size
-	sessionKey := res.ID
-	if sessionKey == "" {
-		sessionKey = path
-	}
+	sessionKey := res.key()
 
 	r.mu.Lock()
 	cur := r.cursors[pane]
-	if cur == nil || cur.session != sessionKey || !sameCursorFile(cur.path, path, fh.info) || cur.began != fh.began || cur.offset > size {
-		cur = &cursor{session: sessionKey, path: path, began: fh.began}
+	if cur == nil || cur.session != sessionKey || !sameCursorFile(cur.path, res.Path, fh.info) || cur.began != fh.began || cur.offset > size {
+		cur = &cursor{session: sessionKey, began: fh.began, plan: newPlanReader(res.Format)}
 		r.cursors[pane] = cur
-	} else {
-		cur.path = path
 	}
-	start, lastAssistant := cur.offset, cur.lastAssistant
+	cur.path = res.Path
 	r.mu.Unlock()
 
-	d := Digest{Format: res.Format, Path: path}
-	align := false
-	fresh := start == 0 && size > TailWindow
-	if fresh || size-start > MaxBacklog {
+	start, align := cur.offset, false
+	if start == 0 && size > TailWindow || size-start > MaxBacklog {
 		skipTo := size - TailWindow
-		d.Skipped = skipTo - start
+		cur.skipped += cur.bytes + skipTo - start
+		cur.acc, cur.bytes = nil, 0
 		start, align = skipTo, true
-	}
-	acc := newAccumulator(d.Format, path, maxText)
-	consumed, err := scan(io.NewSectionReader(fh, start, size-start), align, acc.line)
-	if err != nil {
-		return Digest{}, missing(ReasonUnreadable, err)
-	}
-	d.Bytes = consumed
-	acc.fill(&d)
-	if d.LastAssistant == "" && d.Error == nil {
-		d.LastAssistant = lastAssistant
-	}
-
-	r.mu.Lock()
-	if r.cursors[pane] == cur {
-		cur.offset = start + consumed
-		if d.LastAssistant != "" {
-			cur.lastAssistant = d.LastAssistant
+		if cur.plan != nil {
+			cur.plan.gap()
 		}
 	}
-	r.mu.Unlock()
-	return d, nil
+	if cur.acc == nil {
+		cur.acc = newAccumulator(res.Format, res.Path, maxText)
+	}
+	line := cur.acc.line
+	if cur.plan != nil {
+		line = func(b []byte) { cur.acc.line(b); cur.plan.line(b) }
+	}
+	consumed, err := scan(io.NewSectionReader(fh, start, size-start), align, line)
+	cur.offset = start + consumed
+	cur.bytes += consumed
+	if err != nil {
+		return nil, missing(ReasonUnreadable, err)
+	}
+	return cur, nil
 }
 
 // Tail summarises the end of sess's transcript — its last TailWindow

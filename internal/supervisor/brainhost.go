@@ -343,6 +343,9 @@ func (h brainHost) AnswerPrompt(ctx context.Context, paneID string, keys []strin
 	reviving := false
 	for _, q := range s.store.Questions() {
 		if q.PaneID == paneID && (q.Held || s.heldQuestion(q.ID)) {
+			if s.putOff(paneID, q.ID) {
+				return "", fmt.Errorf("%w: the user put %s's question off; they can answer it on its page; nothing was sent", brain.ErrNotPermitted, s.aliasOf(paneID))
+			}
 			return "", fmt.Errorf("%w: %s's question is held in a muted space; answer it on the phone or unmute the space to hear it; nothing was sent", brain.ErrNotPermitted, s.aliasOf(paneID))
 		}
 	}

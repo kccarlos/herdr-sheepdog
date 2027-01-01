@@ -35,6 +35,7 @@ struct ProjectPageView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.openAgentWindow) private var openWindow
     @Environment(\.reportMisread) private var reportMisread
+    @Environment(\.editActions) private var editActions
     @Environment(\.ownWords) private var ownWords
     @Environment(\.dismiss) private var dismiss
     /// The reader wants the side column, where there is room for it.
@@ -227,6 +228,7 @@ struct ProjectPageView: View {
                     .modifier(CallCardSays())
                     .environmentObject(model)
                     .environment(\.reportMisread, reportMisread)
+                    .environment(\.editActions, editActions)
                     .environment(\.ownWords, ownWords))
             }
         )
@@ -369,7 +371,7 @@ struct ProjectPageView: View {
                     )
                 }
             }
-            .modifier(StandsStill(id: ask.id))
+            .modifier(StandsStill(mark: SettleMark(id: ask.id)))
             .id(ask.id)
             .transition(reduceMotion ? .opacity : .offset(y: 16).combined(with: .opacity))
             .onAppear { announce(ask) }

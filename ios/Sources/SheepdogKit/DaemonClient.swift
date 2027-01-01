@@ -166,6 +166,9 @@ public enum DaemonError: Error, Equatable, Sendable {
     case malformed(String)
     /// 409 from `POST /api/pending/answer`: the question is no longer open.
     case pendingGone
+    /// 409 with reason `edit_changed`: the change is not the one the card
+    /// showed, or could not be read. Nothing was sent.
+    case editChanged
     /// Another refusal with the daemon's own words (`{"error": "…"}`).
     case rejected(status: Int, message: String)
 
@@ -193,6 +196,8 @@ public enum DaemonError: Error, Equatable, Sendable {
             return "The daemon sent something the app could not read (\(what))."
         case .pendingGone:
             return ApprovalFlow.goneMessage
+        case .editChanged:
+            return "Nothing was sent. The change is not the one you saw."
         case let .rejected(status, message):
             return message.isEmpty ? "The daemon refused (\(status))." : "The daemon refused: \(message)"
         }
@@ -213,7 +218,7 @@ public enum DaemonError: Error, Equatable, Sendable {
             return problem.message
         case .notSheepdog:
             return SetupHelp.notSheepdogFix
-        case .http, .malformed, .pendingGone, .rejected:
+        case .http, .malformed, .pendingGone, .editChanged, .rejected:
             return nil
         }
     }
@@ -390,6 +395,20 @@ public final class DaemonClient: @unchecked Sendable {
         try await answerPending(["id": id, "text": text])
     }
 
+    /// The same two about a change to a file: with what the card showed of it.
+    public func answerPending(id: String, option: Int, seen: EditSeen) async throws -> String {
+        try await answerPending(["id": id, "option": option].merging(seen.fields) { _, new in new })
+    }
+
+    public func answerPending(id: String, text: String, seen: EditSeen) async throws -> String {
+        try await answerPending(["id": id, "text": text].merging(seen.fields) { _, new in new })
+    }
+
+    /// `GET /api/pending/{id}/edit`: the whole change a question is about.
+    public func pendingEdit(id: String) async throws -> PendingEditFull {
+        try await get(PendingEditFull.self, path: "/api/pending/\(id)/edit")
+    }
+
     private func answerPending(_ answer: [String: Any]) async throws -> String {
         let body = try JSONSerialization.data(withJSONObject: answer)
         let request = try request(path: "/api/pending/answer", method: "POST", body: body)
@@ -402,7 +421,11 @@ public final class DaemonClient: @unchecked Sendable {
         case 401:
             throw DaemonError.unauthorized(endpoint: endpoint.display)
         case 409:
-            throw DaemonError.pendingGone
+            switch object?["reason"] as? String {
+            case "edit_changed": throw DaemonError.editChanged
+            case "edit_reading": throw DaemonError.rejected(status: 409, message: (object?["error"] as? String) ?? "")
+            default: throw DaemonError.pendingGone
+            }
         default:
             throw DaemonError.rejected(status: http.statusCode, message: (object?["error"] as? String) ?? "")
         }

@@ -61,8 +61,14 @@ func (s *Server) features() []string {
 				f = append(f, wsproto.FeaturePlanUsage)
 			}
 		}
+		if _, ok := s.deps.Supervisor.(pendingEdits); ok {
+			f = append(f, wsproto.FeaturePendingEdit)
+		}
 		if _, ok := s.deps.Supervisor.(HeldMessages); ok {
 			f = append(f, wsproto.FeatureHeldMessage)
+		}
+		if _, ok := s.deps.Supervisor.(PlanSource); ok {
+			f = append(f, wsproto.FeatureAgentPlan)
 		}
 		if a, ok := s.deps.Supervisor.(Attention); ok {
 			if a.HasAttention() {
@@ -71,6 +77,9 @@ func (s *Server) features() []string {
 			if a.HasSpaceMutes() {
 				f = append(f, wsproto.FeatureSpaceMute)
 			}
+		}
+		if _, ok := s.laterHost(); ok {
+			f = append(f, wsproto.FeatureAgentLater)
 		}
 	}
 	if _, ok := s.cardHost(); ok {

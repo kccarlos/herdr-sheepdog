@@ -74,3 +74,15 @@ func (a *App) wireMutes(cfg config.Config) {
 	}
 	a.mutes = m
 }
+
+// wireRows opens the store of the rows the user put off or put away
+// (<data_dir>/agent_rows.json), in memory when the directory is unreadable.
+func (a *App) wireRows(cfg config.Config) {
+	path := filepath.Join(cfg.DataDir, attention.RowsFileName)
+	r, err := attention.OpenRows(path)
+	if err != nil {
+		a.log.Log("daemon", "daemon.rows_error", "", map[string]any{"path": path, "error": err.Error()})
+		r, _ = attention.OpenRows("")
+	}
+	a.rows = r
+}

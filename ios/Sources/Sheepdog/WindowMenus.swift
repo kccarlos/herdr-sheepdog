@@ -20,6 +20,8 @@ struct AgentWindowMenu: View, Equatable {
         case view(AgentWindowMode)
         /// A pick of Model or Effort: words to type to the agent.
         case line(String)
+        case putAway, bringBack
+        case later(LaterTime)
         case extra
     }
 
@@ -65,6 +67,10 @@ struct AgentWindowMenu: View, Equatable {
     var picks: [AgentCommand] = []
     /// Words can be typed now.
     var canType = true
+    /// What can be done with its row in the list (`Agent.rowMove`), and whether it was moved.
+    var rowMove: RowMove?
+    var isMoved = false
+    var laterTimes: [LaterTime.Kind] = []
     /// The pane's extra item (fixed for a pane's life).
     var extra: Extra?
     var perform: (Item) -> Void
@@ -74,6 +80,7 @@ struct AgentWindowMenu: View, Equatable {
             && a.canResetTextSize == b.canResetTextSize && a.actionsAvailable == b.actionsAvailable
             && a.filesAvailable == b.filesAvailable && a.changesAvailable == b.changesAvailable
             && a.working == b.working && a.showScreen == b.showScreen && a.showsChat == b.showsChat && a.viewOnly == b.viewOnly && a.terminal == b.terminal && a.others == b.others && a.extra == b.extra && a.picks == b.picks && a.canType == b.canType
+            && a.rowMove == b.rowMove && a.isMoved == b.isMoved && a.laterTimes == b.laterTimes
     }
 
     var body: some View {
@@ -144,7 +151,25 @@ struct AgentWindowMenu: View, Equatable {
                 .button(.switchTo($0.paneID), title: $0.name, image: $0.blocked ? "hand.raised.fill" : "terminal")
             }))
         }
+        entries += rowEntries
         return entries
+    }
+}
+
+extension AgentWindowMenu {
+    /// Last, after a line: Later with its times, Put away, or Bring back. They move its row in the list, never the agent.
+    private var rowEntries: [MenuEntry<Item>] {
+        if isMoved { return [.divider, .button(.bringBack, title: LaterWords.bringBack, image: "arrow.uturn.backward", id: "agentScreen.menu.bringBack")] }
+        switch rowMove {
+        case .putAway?: return [.divider, .button(.putAway, title: LaterWords.putAway, image: "tray", id: "agentScreen.menu.putAway")]
+        case .later?:
+            return [.divider, .submenu(title: LaterWords.later, image: "clock", LaterTime.choices(from: Date()).filter { laterTimes.contains($0.kind) }.map { time in
+                // "In 1 hour" counts from the tap, so it names no time.
+                .button(.later(time), title: time.title, image: nil, id: "agentScreen.menu.later.\(time.id)",
+                        subtitle: time.kind == .hour ? nil : time.until.appFormatted(date: .omitted, time: .shortened))
+            })]
+        case nil: return []
+        }
     }
 }
 

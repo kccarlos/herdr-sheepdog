@@ -459,6 +459,7 @@ func (s *Supervisor) installedLocked(p state.PendingAction) {
 	if p.Kind != state.PendingAnswerPrompt {
 		return
 	}
+	s.forgetPutAway(p.PaneID) // it needs the user (later.go)
 	s.syncToldLocked()
 	if _, on := s.onHold(); on {
 		s.noteUnsaidLocked(p) // call.go

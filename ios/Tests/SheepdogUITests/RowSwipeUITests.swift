@@ -1,0 +1,173 @@
+import XCTest
+
+/// Later and Put away on the Agents page against a `StubDaemon`. First of all
+/// the safety rule (dev/reference/ws-contract.md "Later and Put away"): the
+/// card that can be swiped is made of answer buttons, so a touch that moved
+/// must never answer.
+final class RowSwipeUITests: UITestCase {
+    private var stub: StubDaemon!
+
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+    }
+
+    override func tearDownWithError() throws {
+        stub?.stop()
+        stub = nil
+    }
+
+    private static let question = #"{"id":"q1","pane_id":"p1","kind":"answer_prompt","agent":"shop","question":"Run npm test?","summary":"shop asks to run npm test.","created_at":"2026-10-23T09:00:00Z","own_words":"decline","options":[{"index":1,"label":"Yes"},{"index":2,"label":"No"}]}"#
+
+    private static func agents(later: Bool = false, away: Bool = false) -> String {
+        let until = ISO8601DateFormatter().string(from: Date().addingTimeInterval(3600))
+        let off = later ? #","later":{"pending_id":"q1","until":"\#(until)"}"# : ""
+        let gone = away ? #","put_away":true"# : ""
+        return #"[{"pane_id":"p1","alias":"shop","kind":"claude","state":"blocked","attention":{"group":"needs_you","unread":false,"pinned":false,"turn":1,"seen":1\#(off)}},"#
+            + #"{"pane_id":"p2","alias":"migrate","kind":"codex","state":"done","attention":{"group":"done","unread":\#(away ? "false" : "true"),"pinned":false,"turn":2,"seen":\#(away ? 2 : 1)\#(gone)}}]"#
+    }
+
+    /// The Agents page of a computer that serves `agent-later` as the daemon does.
+    private func launch() throws -> XCUIApplication {
+        stub = try StubDaemon(.computer(name: "Work Mac", agents: Self.agents(), questions: "[\(Self.question)]"))
+        stub.helloFeatures = ["agent-later"]
+        stub.routeHandler = { [unowned stub = stub!] method, path, body in
+            guard method == "POST" else { return nil }
+            if path.hasSuffix("/p2/put-away") {
+                let on = body.contains(#""on":true"#)
+                stub.agentsState = Self.agents(away: on)
+                return (200, #"{"ok":true,"attention":{"group":"done","unread":\#(!on),"pinned":false,"turn":2,"seen":\#(on ? 2 : 1)\#(on ? #","put_away":true"# : "")},"undo":{"on":\#(!on),"turn":2}}"#)
+            }
+            return nil
+        }
+        let app = XCUIApplication()
+        app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogComputers", "Work Mac=\(try stub.start())"]
+        app.launch()
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            tapWhenTappable(app.descendants(matching: .any)["sidebar.allAgents"].firstMatch, "All agents")
+        } else {
+            showAgentsPane(app)
+        }
+        return app
+    }
+
+    private func yes(_ app: XCUIApplication) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "identifier ENDSWITH '.option.1'")).firstMatch
+    }
+
+    /// Catches: a drag that begins on Yes and ends on it answering, sideways or
+    /// down, and a tap on a pale answer of an open row answering instead of
+    /// closing it. The button is wide: each of these drags also ends on it, where
+    /// a plain SwiftUI button fires.
+    // ui-only: a real touch on a real button inside a scroll view, which no unit test has; the way back to the button is `RowSwipeTests`'.
+    // slow: one launch and eight touches.
+    func testATouchThatMovedNeverAnswers() throws {
+        let app = try launch()
+        let yes = yes(app)
+        XCTAssertTrue(yes.waitForExistence(timeout: 20))
+        XCTAssertTrue(yes.waitUntilTappable(timeout: 10))
+        let later = app.buttons["flock.agent.shop.swipe"].firstMatch
+        for (dx, dy) in [(-20.0, 0.0), (-60, 0), (-200, 0), (20, 0), (0, 18), (-14, 12)] {
+            let start = yes.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5))
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: dx, dy: dy)), withVelocity: .slow, thenHoldForDuration: 0.1)
+            if later.waitForExistence(timeout: 1) {
+                // It is open. The first tap, on the pale answer, only closes it.
+                yes.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+                XCTAssertTrue(later.waitForNonExistence(timeout: 5), "a tap closes the row after (\(dx), \(dy))")
+            }
+            let times = app.buttons["later.hour"].firstMatch
+            if times.exists { // the long one opens the times
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.02)).tap()
+                XCTAssertTrue(times.waitForNonExistence(timeout: 5))
+            }
+        }
+        // A tap that stands still answers, and it is the only answer there was:
+        // whatever a drag had sent would be here before it.
+        XCTAssertTrue(yes.waitUntilTappable(timeout: 10))
+        yes.tap()
+        let one = XCTNSPredicateExpectation(predicate: NSPredicate { [stub] _, _ in !stub!.answerBodies().isEmpty }, object: nil)
+        XCTAssertEqual(XCTWaiter().wait(for: [one], timeout: 10), .completed, "the tap answers")
+        XCTAssertEqual(stub.answerBodies().count, 1)
+        XCTAssertEqual(stub.requests("POST /api/agents/p1/later"), 0, "nor did a drag put it off")
+    }
+
+    /// Catches: the user's own words sent by a touch that moved (they go out by a way of
+    /// their own), answers that stay dead after a flick, and a tap on another row that
+    /// opens it instead of only closing the swipe.
+    // ui-only: real touches, a flick's speed and the keyboard.
+    // slow: one launch, words typed and four touches.
+    func testOwnWordsAFlickAndATapBeside() throws {
+        let app = try launch()
+        let yes = yes(app)
+        XCTAssertTrue(yes.waitUntilTappable(timeout: 20))
+        let later = app.buttons["flock.agent.shop.swipe"].firstMatch
+        func swipe(_ button: XCUIElement) {
+            let start = button.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5))
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: -60, dy: 0)), withVelocity: .slow, thenHoldForDuration: 0.1)
+            XCTAssertTrue(later.waitForExistence(timeout: 5), "the row is open")
+        }
+        let other = app.descendants(matching: .any)["flock.agent.migrate"].firstMatch
+        let height = other.frame.height
+        swipe(yes)
+        app.buttons["flock.agent.migrate.toggle"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).tap()
+        XCTAssertTrue(later.waitForNonExistence(timeout: 5), "a tap beside closes the row")
+        XCTAssertEqual(other.frame.height, height, accuracy: 1, "and does not open the other")
+
+        let field = app.descendants(matching: .any).matching(NSPredicate(format: "identifier ENDSWITH '.ownWords'")).firstMatch
+        tapWhenTappable(field, "the field")
+        field.typeText("Use pnpm")
+        let send = app.buttons.matching(NSPredicate(format: "identifier ENDSWITH '.sendOwnWords'")).firstMatch
+        XCTAssertTrue(send.waitUntilTappable(timeout: 10))
+        swipe(send)
+        send.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(later.waitForNonExistence(timeout: 5), "a tap on its own card closes it")
+
+        send.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0, thenDragTo: send.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .withOffset(CGVector(dx: 0, dy: 14)), withVelocity: .fast, thenHoldForDuration: 0)
+        XCTAssertEqual(stub.answerBodies(), [], "neither touch sent the words")
+        XCTAssertTrue(send.waitUntilTappable(timeout: 10), "the answers live again after a flick")
+        send.tap()
+        let one = XCTNSPredicateExpectation(predicate: NSPredicate { [stub] _, _ in !stub!.answerBodies().isEmpty }, object: nil)
+        XCTAssertEqual(XCTWaiter().wait(for: [one], timeout: 10), .completed, "a tap sends them")
+        XCTAssertEqual(stub.answerBodies().count, 1)
+    }
+
+    /// Catches: a long swipe that does not put the row away, a row that stays, and an
+    /// Undo that does not bring it back.
+    // ui-only: the gesture, and the line over the dock.
+    func testALongSwipePutsAwayAndUndoBringsItBack() throws {
+        let app = try launch()
+        let row = scrollToVisible(app, app.buttons["flock.agent.migrate.toggle"].firstMatch)
+        let start = row.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5))
+        start.press(forDuration: 0.05, thenDragTo: row.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.5)), withVelocity: .default, thenHoldForDuration: 0.1)
+        XCTAssertTrue(row.waitForNonExistence(timeout: 10), "the row leaves")
+        tapWhenTappable(app.buttons["rowMoves.action"].firstMatch, "Undo")
+        XCTAssertTrue(row.waitForExistence(timeout: 10), "and is back")
+        XCTAssertEqual(stub.requests("POST /api/agents/p2/put-away"), 2)
+    }
+
+    /// Catches: ⌘Z in the search field takes back a Put away instead of the letters.
+    // ui-only: who has the keyboard.
+    func testCommandZIsTheFieldsWhileOneHasTheKeyboard() throws {
+        let app = try launch()
+        func putAway() {
+            let row = scrollToVisible(app, app.buttons["flock.agent.migrate.toggle"].firstMatch)
+            let start = row.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5))
+            start.press(forDuration: 0.05, thenDragTo: row.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.5)), withVelocity: .default, thenHoldForDuration: 0.1)
+            XCTAssertTrue(row.waitForNonExistence(timeout: 10), "the row leaves")
+        }
+        let undo = app.buttons["rowMoves.action"].firstMatch
+        putAway()
+        XCTAssertTrue(undo.waitForExistence(timeout: 5))
+        app.typeKey("z", modifierFlags: .command)
+        XCTAssertTrue(app.buttons["flock.agent.migrate.toggle"].firstMatch.waitForExistence(timeout: 10), "⌘Z brings it back")
+        XCTAssertEqual(stub.requests("POST /api/agents/p2/put-away"), 2)
+        putAway()
+        let search = app.textFields["agents.search"].firstMatch
+        search.tap()
+        search.typeText("x")
+        app.typeKey("z", modifierFlags: .command)
+        XCTAssertTrue(undo.exists, "the line with Undo is still there, so the key could have pressed it")
+        XCTAssertFalse(undo.waitForNonExistence(timeout: 1))
+        XCTAssertEqual(stub.requests("POST /api/agents/p2/put-away"), 3, "the field had the keyboard")
+    }
+}

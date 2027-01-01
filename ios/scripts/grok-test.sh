@@ -127,6 +127,9 @@ xcode() { # the Xcode CI uses
 need() { for tool; do command -v "$tool" > /dev/null || fault "no $tool on this machine"; done; }
 
 brief() { cut -c1-220 | head -"${1:-120}"; } # the log goes through an agent, so it stays short
+compile_errors() { # of a build's log: those with a place in the code, else any
+  { grep -E '\.swift:[0-9]+:[0-9]+: error:' "$1" || grep error: "$1"; } | sort -u | brief 40
+}
 
 # share <k> <n>: the k-th of n shares of the packages, about equal by the size of their tests.
 share() {
@@ -241,7 +244,7 @@ mac_job() { # as ios.yml's macos job
   perl -e 'alarm 1200; exec @ARGV' xcodebuild build -project Sheepdog.xcodeproj -scheme Sheepdog -configuration Release \
     -destination 'generic/platform=iOS Simulator' -derivedDataPath "$CI/dd-release" -clonedSourcePackagesDirPath "$CI/spm" \
     -disableAutomaticPackageResolution -skipPackagePluginValidation ARCHS=arm64 COMPILER_INDEX_STORE_ENABLE=NO CODE_SIGNING_ALLOWED=NO \
-    > "$RESULTS/release-build.log" 2>&1 || { red "the app does not build for release"; grep error: "$RESULTS/release-build.log" | sort -u | brief 40; }
+    > "$RESULTS/release-build.log" 2>&1 || { red "the app does not build for release"; compile_errors "$RESULTS/release-build.log"; }
   mark "app built for release"
   cd ..
   count "$RESULTS/SheepdogKitMac.log" "$RESULTS/SheepdogMac.log" > "$RESULTS/outcomes.txt"
@@ -340,7 +343,7 @@ run() { # run <ref> <job>: the job itself; its output is the job's log
   xcodebuild build-for-testing -project Sheepdog.xcodeproj -scheme Sheepdog -configuration Debug \
     -destination 'generic/platform=iOS Simulator' -derivedDataPath "$CI/dd" -clonedSourcePackagesDirPath "$CI/spm" \
     -disableAutomaticPackageResolution -skipPackagePluginValidation ARCHS=arm64 COMPILER_INDEX_STORE_ENABLE=NO ENABLE_DEBUG_DYLIB=NO \
-    > "$RESULTS/build.log" 2>&1 || { grep error: "$RESULTS/build.log" | sort -u | head; stop "the app does not build"; }
+    > "$RESULTS/build.log" 2>&1 || { compile_errors "$RESULTS/build.log"; stop "the app does not build"; }
   mark "built, $(grep -c '^SwiftCompile ' "$RESULTS/build.log") Swift compile steps"
   # A boot can end without an error and leave the simulator shut down; xcodebuild would then boot it under the tests.
   { wait $booting && booted "$udid"; } || { tail -5 "$RESULTS/boot.txt"; fault "the simulator did not stay booted"; }

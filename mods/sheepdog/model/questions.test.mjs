@@ -3,6 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DaemonError } from "../net/http.js";
 import { answersInApp, APP_DID_NOT_OPEN, coordinatorPane, whereToAnswer, createAnswers, GONE, labelOf, LINGER_MS, openQuestions, summaryOf } from "./questions.js";
+import { deriveStatus } from "./status.js";
 
 const option = (index, label, extra = {}) => ({ index, label, keys: [String(index)], default: index === 1, ...extra });
 const question = (id, extra = {}) => ({ id, kind: "answer_prompt", agent: "Codex", summary: "Allow it?", options: [option(1, "Yes"), option(2, "No")], ...extra });
@@ -188,4 +189,15 @@ test("the start card offers the coordinator's terminal, and no other card does",
   assert.equal(coordinatorPane(taskGate, app), "");
   assert.equal(coordinatorPane(setting, app), "");
   assert.equal(coordinatorPane(question("s2", { factory: { project: "p2", kind: "gate" } }), app), "", "a stopped project's pane is not shown");
+});
+
+test("a question that was put off is not in the panel; the same agent's next one is", () => {
+  const q = (id) => ({ id, kind: "answer_prompt", pane_id: "w1:p1", options: [{ index: 1, label: "Yes" }] });
+  const agents = [{ pane_id: "w1:p1", state: "blocked", attention: { group: "needs_you", later: { pending_id: "a", until: "2027-01-02T08:00:00Z" } } }];
+  assert.deepEqual(openQuestions({ agents, questions: [q("a"), q("b")] }).map((x) => x.id), ["b"]);
+  assert.deepEqual(openQuestions({ agents, questions: [q("a")], pending_action: null }), []);
+  const away = [{ state: "done", attention: { group: "done", put_away: true } }];
+  const up = { daemon: "ok", stream: "up" };
+  const status = (app) => deriveStatus({ ...up, app }, undefined);
+  assert.deepEqual([status({ agents, questions: [q("a")] }).needsYou, status({ agents: [...agents, ...away], questions: [] }).agentLine], [0, ""]);
 });

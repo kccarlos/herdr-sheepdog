@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 )
@@ -311,22 +312,27 @@ func (m *Mutes) Run(ctx context.Context) {
 	}
 }
 
-// saveLocked writes the file atomically: a temp file beside it, fsync,
-// rename, mode 0600. The caller holds m.mu.
+// saveLocked writes the file. The caller holds m.mu.
 func (m *Mutes) saveLocked() error {
-	if m.path == "" {
+	return saveJSON(m.path, mutesFile{Version: mutesVersion, Spaces: m.spaces})
+}
+
+// saveJSON writes v to path atomically: a temp file beside it, fsync,
+// rename, mode 0600. An empty path writes nothing.
+func saveJSON(path string, v any) error {
+	if path == "" {
 		return nil
 	}
-	f := mutesFile{Version: mutesVersion, Spaces: m.spaces}
-	data, err := json.MarshalIndent(f, "", "  ")
+	base := filepath.Base(path)
+	data, err := json.MarshalIndent(v, "", "  ")
 	if err != nil {
-		return fmt.Errorf("attention: encode mutes: %w", err)
+		return fmt.Errorf("attention: encode %s: %w", base, err)
 	}
-	dir := filepath.Dir(m.path)
+	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return fmt.Errorf("attention: mkdir %s: %w", dir, err)
 	}
-	tmp, err := os.CreateTemp(dir, ".space_mutes-*.json.tmp")
+	tmp, err := os.CreateTemp(dir, "."+strings.TrimSuffix(base, ".json")+"-*.json.tmp")
 	if err != nil {
 		return fmt.Errorf("attention: temp file: %w", err)
 	}
@@ -349,7 +355,7 @@ func (m *Mutes) saveLocked() error {
 		_ = os.Remove(name)
 		return fmt.Errorf("attention: close: %w", err)
 	}
-	if err := os.Rename(name, m.path); err != nil {
+	if err := os.Rename(name, path); err != nil {
 		_ = os.Remove(name)
 		return fmt.Errorf("attention: rename: %w", err)
 	}

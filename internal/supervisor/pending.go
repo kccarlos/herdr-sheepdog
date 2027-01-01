@@ -55,8 +55,9 @@ func (s *Supervisor) newAnswerPrompt(paneID string, prompt herdr.Prompt, alias s
 	// new prompt from this one (dev/reference/roles.md "blocked -> blocked is a
 	// block", reprompt.go): every answer_prompt pending action is built
 	// here, whether the block is real or synthetic.
-	sig := s.promptSignature(prompt)
-	if _, seen := s.promptSeenAt[paneID]; !seen || s.lastPrompt[paneID] != sig {
+	words := s.promptSignature(prompt)
+	sig := editSig(words, prompt.Change)
+	if _, seen := s.promptSeenAt[paneID]; !seen || !sameSig(s.lastPrompt[paneID], sig) {
 		// When the prompt appeared, for the one rail (inputs.go): a
 		// revival of the same prompt keeps the first time it was seen; a
 		// prompt recorded here for the first time, with the pane already
@@ -69,6 +70,10 @@ func (s *Supervisor) newAnswerPrompt(paneID string, prompt herdr.Prompt, alias s
 		}
 		s.promptSeenAt[paneID] = seenAt
 	}
+	if prompt.Edit != nil && s.anotherEditLocked(paneID, p.ID, words, prompt.Change) {
+		// Words from before this change was seen are not about it.
+		s.promptSeenAt[paneID] = now
+	}
 	withdrawn := slices.ContainsFunc(s.store.Questions(), func(q state.PendingAction) bool {
 		return q.PaneID == paneID && q.Unread && q.Command != ""
 	})
@@ -77,6 +82,10 @@ func (s *Supervisor) newAnswerPrompt(paneID string, prompt herdr.Prompt, alias s
 		s.promptSeenAt[paneID] = now
 	}
 	s.lastPrompt[paneID] = sig
+	s.startEditLocked(&p, prompt)
+	if p.Edit != nil {
+		p.SpokenSummary = s.editSummary(p, alias, s.ceoChineseLocked())
+	}
 	return p
 }
 
@@ -164,6 +173,10 @@ func (s *Supervisor) pendingCreated(p state.PendingAction) map[string]any {
 	}
 	if p.Command != "" {
 		created["command"] = p.Command
+	}
+	if p.Edit != nil {
+		// Without its lines and hash: a client takes them from /api/state.
+		created["edit"] = editLogged(p)
 	}
 	if p.Button != "" {
 		// An app that does not know several answers would show one choice:
@@ -298,9 +311,12 @@ func (s *Supervisor) revivePrompt(paneID, source string, screen *paneScreen) (p 
 	}
 	prompt := screen.prompt
 	for _, q := range s.store.Questions() {
-		if q.Kind == state.PendingAnswerPrompt && q.PaneID == paneID && pendingSignature(q) == s.promptSignature(prompt) {
+		if q.Kind == state.PendingAnswerPrompt && q.PaneID == paneID && s.sameQuestion(q, prompt) {
 			if s.rekeyLocked(q, prompt) {
 				return state.PendingAction{}, false, false, cursorMovedLine(aliasOr(state.Say(row)), false)
+			}
+			if q, _, _ = s.questionByID(q.ID); !editHolds(q, prompt.Change) {
+				return state.PendingAction{}, false, false, fmt.Sprintf("the change %s asks for could not be read just now", aliasOr(state.Say(row)))
 			}
 			return q, false, true, ""
 		}
@@ -383,6 +399,9 @@ func (s *Supervisor) readScreen(ctx context.Context, paneID string) *paneScreen 
 func (s *Supervisor) parsePrompt(ctx context.Context, paneID, screen string) (herdr.Prompt, bool) {
 	row, listed := s.store.Get(paneID)
 	prompt, ok := herdr.Screens(row.Kind).ParsePrompt(screen)
+	if ok && listed && prompt.Edit != nil {
+		prompt.Change = s.readEdit(ctx, row, *prompt.Edit)
+	}
 	if !ok || !listed || !prompt.Cut() || hc.IsRemote(paneID) {
 		return prompt, ok
 	}

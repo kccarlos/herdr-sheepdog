@@ -38,6 +38,7 @@ async function boot(t, net, hash) {
     if (path === '/api/hello') return reply(200, { computer: { id: 'D1', name: 'Mac' } });
     if (path === '/api/state') return reply(200, { projects: net.views, agents: [], questions: net.questions || [] });
     if (path === '/api/projects') return reply(200, { projects: net.views, archived: [] });
+    if (/^\/api\/pending\/.*\/edit$/.test(path)) return reply(200, net.full);
     const [, id, chat] = /^\/api\/projects\/(\w+)(\/chat)?/.exec(path) || [];
     if (chat) return reply(200, { rev: 'r', items: net.items || [], more: false });
     const found = net.views.find((v) => v.id === id); // as it was when it was asked for
@@ -211,4 +212,31 @@ test('a call in another tab has its row here, and pauses while the lead asks', a
   assert.equal(said.at(-1).press, 'back');
   hears({ call: null, ended: '' });
   assert.equal(page.els.vc.hidden, true);
+});
+
+// Catches: a yes that says nothing of the change it is about, so that the daemon takes the page for an old one; See all and the terminal that lead nowhere.
+test('a question about a change names it, and shows all of it', async (t) => {
+  const file = { path: 'src/map.ts', status: 'modified', state: 'shown', masked: false, added: 2, deleted: 1 };
+  const edit = (hash) => ({ state: 'shown', hash, added: 2, deleted: 1, files: [file], head: '@@ -1,1 +1,2 @@\n-old\n', head_lines: 1, whole: false });
+  const question = (hash) => ({ id: 'q1', kind: 'answer_prompt', pane_id: 'lead-pa', question: 'do you want to make this edit to map.ts', summary: 'lead wants to edit map.ts.', options: [{ index: 1, label: 'Yes' }, { index: 2, label: 'No' }], edit: edit(hash) });
+  const net = { views: [project('pa', { question_ids: ['q1'], needs_you: 1, line_kind: 'needs_you' })], questions: [question('h1')], full: { hash: 'h1', files: [{ ...file, diff: '@@ -1,1 +1,2 @@\n-old\n+new\n+last\n' }] },
+    answer: () => [409, { error: 'The change is not the one you saw.', reason: 'edit_changed' }] };
+  const page = await boot(t, net, '#pa');
+  assert.match(page.els.cards.innerHTML, /data-edit="q1"/);
+  page.press({ edit: 'q1' });
+  await page.settle();
+  assert.equal(page.els['edit-full'].hidden, false);
+  assert.match(page.els['edit-full-body'].innerHTML, /last/);
+  assert.match(page.els['edit-full-answers'].innerHTML, /data-pending-id="q1" data-option-index="1"/);
+  net.questions = [question('h2')]; // another change under it: it closes, and the answer names what stands on the card
+  await page.news();
+  assert.equal(page.els['edit-full'].hidden, true);
+  page.press({ pendingId: 'q1', optionIndex: '1' });
+  await page.settle();
+  assert.deepEqual(net.posts, [['/api/pending/answer', { id: 'q1', option: 1, edit_hash: 'h2' }]]);
+  assert.match(page.els.cards.innerHTML, /Nothing was sent\./);
+  let to = '';
+  Object.defineProperty(location, 'href', { get: () => '', set: (v) => { to = v; } });
+  page.press({ agent: 'lead-pa', tab: 'term' });
+  assert.equal(to, '/voice#agent/lead-pa/term');
 });

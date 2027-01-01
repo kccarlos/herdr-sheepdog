@@ -91,6 +91,8 @@ struct AgentWindowInputs: Equatable {
     /// The agent as the app lists it now.
     var live: Agent
     var approval: ApprovalFlow.Card?
+    /// Its question has just been answered here; the agent goes on in a moment.
+    var justAnswered = false
     /// The question the voice is on.
     var voiceQuestionID: String?
     /// "Work Mac · webapp" under the name, several computers only.
@@ -167,12 +169,14 @@ private struct AgentWindowView: View {
         let computerLine: String? = model.showsComputerLabels
             ? [computerName, live.workspaceLabel?.trimmedOrNil].compactMap { $0 }.joined(separator: " · ")
             : nil
+        // Any open question of this agent, not only the one the voice is on.
+        let card = coordinator == nil
+            ? (computer.map { model.remoteCard(computer: $0, paneID: agent.paneID) } ?? model.questionCard(for: agent.paneID))
+            : nil
         return AgentWindowInputs(
             live: live,
-            // Any open question of this agent, not only the one the voice is on.
-            approval: coordinator == nil
-                ? (computer.map { model.remoteCard(computer: $0, paneID: agent.paneID) } ?? model.questionCard(for: agent.paneID))
-                : nil,
+            approval: card.flatMap { model.isClosed($0) ? nil : $0 },
+            justAnswered: coordinator == nil && model.afterAnswer.lines[.agent(paneID: agent.paneID, computerID: computer ?? model.currentComputerID)] != nil,
             voiceQuestionID: computer == nil ? model.approval?.pending.id : nil,
             computerLine: computerLine,
             shellShown: computer == nil && model.shellEntryShown,
@@ -222,6 +226,7 @@ private struct AgentWindowContent: View, Equatable {
 
     @State private var box: LazyWindow
     private var window: AgentWindowController { box.controller }
+    @Environment(\.editActions) private var editActions
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dismiss) private var dismiss
@@ -272,6 +277,8 @@ private struct AgentWindowContent: View, Equatable {
     private var state: AgentWindowState { window.state }
 
     private var approval: ApprovalFlow.Card? { inputs.approval }
+    /// This page, for the line after an answer given here.
+    private var answerPlace: AfterAnswer.Place { .agent(paneID: agent.paneID, computerID: computer ?? model.currentComputerID) }
 
     var body: some View {
         if coordinator != nil {
@@ -337,12 +344,23 @@ private struct AgentWindowContent: View, Equatable {
                         SlashCommandList(draft: draft, typing: promptFocused) { await model.agentCommands(paneID: agent.paneID, computer: computer) }
                     }
                 }
+            RowUndoBar().padding(.horizontal, 12).padding(.top, 8)
             if let approval {
                 let ownerID = computer ?? model.currentComputerID
-                FloatingQuestions(cards: [approval], voiceQuestionID: inputs.voiceQuestionID, area: questionArea, computer: computer) { id, indexes in model.answer(question: id, options: indexes, on: ownerID) }
+                FloatingQuestions(cards: [approval], voiceQuestionID: inputs.voiceQuestionID, area: questionArea, computer: computer) { id, indexes in
+                    model.afterAnswer.answering(model.questionKey(id), at: answerPlace, block: live.lastBlock)
+                    model.answer(question: id, options: indexes, on: ownerID)
+                }
+                    .environment(\.editActions, editActions.map { EditActions(load: $0.load) { _, _ in show(.terminal, remembered: false) } })
+                    .modifier(OwnWordsAt(place: answerPlace, block: live.lastBlock))
                     .padding(.horizontal, 12)
                     .padding(.top, 8)
                     .id(approval.pending.id)
+            }
+            if inputs.justAnswered {
+                NextLine(place: answerPlace, words: window.typing ? "typing" : prompt) { pane?.onInteract?() }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
             }
             if live.isViewOnly {
                 callBar.padding(.horizontal, 12).padding(.vertical, 8)
@@ -375,7 +393,10 @@ private struct AgentWindowContent: View, Equatable {
             window.onActivity = pane?.onInteract
             if computer == nil { model.lastAgentPane = agent.paneID }
         }
-        .onDisappear { window.detach() }
+        .onDisappear {
+            window.detach()
+            model.afterAnswer.left(answerPlace)
+        }
         .sheet(item: $browser) { tab in
             BrowserSheet(
                 target: BrowserTarget(
@@ -457,14 +478,26 @@ private struct AgentWindowContent: View, Equatable {
             others: inputs.others,
             picks: inputs.picks,
             canType: window.canOperate,
+            rowMove: rowMove,
+            isMoved: model.laterOffered(on: computer) && live.isMovedAway,
+            laterTimes: LaterTime.choices(from: Date()).map(\.kind),
             extra: pane?.extraMenu,
             perform: perform
         )
         .equatable()
     }
 
+    /// Later or Put away, for this agent's row in the list.
+    private var rowMove: RowMove? { model.rowMove(live, computer: computer) }
+
     private func perform(_ item: AgentWindowMenu.Item) {
         switch item {
+        case .putAway: model.putAway(live, computer: computer)
+        case .bringBack: model.bringBack(live, computer: computer)
+        case let .later(time):
+            let now = Date()
+            // The menu can have stood open for a while.
+            if let time = LaterTime.choices(from: now).first(where: { $0.kind == time.kind }) { model.putOff(live, until: time.until, computer: computer) }
         case .takeOver: confirmTakeover = true
         case .copy:
             UIPasteboard.general.string = window.surface.snapshotText()
@@ -568,7 +601,7 @@ private struct AgentWindowContent: View, Equatable {
                         isWorking: live.state == .working, needsTerminal: needsTerminal, terminalShows: window.hasScreen,
                         openTerminal: { show(.terminal, remembered: false) }, noChat: { choice.noChat() }, viewOnly: live.isViewOnly,
                         files: model.browserServices(scope: .agent(paneID: agent.paneID), changesPane: nil, computer: computer),
-                        folderName: live.cwd.map(FilePath.name(of:)) ?? name, quote: { quote($0) }
+                        folderName: live.cwd.map(FilePath.name(of:)) ?? name, plan: model.agentPlanSource(live, computer: computer), quote: { quote($0) }
                     )
                 }
             }
@@ -593,7 +626,7 @@ private struct AgentWindowContent: View, Equatable {
     }
 
     private static func needsTerminal(_ inputs: AgentWindowInputs) -> Bool {
-        !inputs.live.isViewOnly && inputs.live.shownState == .blocked && inputs.approval == nil && inputs.live.lastBlock?.answered != true
+        !inputs.justAnswered && !inputs.live.isViewOnly && inputs.live.shownState == .blocked && inputs.approval == nil && inputs.live.lastBlock?.answered != true
     }
 
     private var terminal: some View {

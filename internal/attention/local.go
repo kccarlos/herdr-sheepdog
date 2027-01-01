@@ -198,6 +198,14 @@ func terminalKey(terminalID, paneID string) string {
 	return "pane:" + paneID
 }
 
+// TerminalKey is the store key of the terminal in a pane, "" for a pane that
+// was in no snapshot yet.
+func (l *Local) TerminalKey(paneID string) string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.byPane[paneID]
+}
+
 // Writes is how many times the store has been saved. A mark that is not
 // raised or lowered saves nothing, which a test can tell by this count.
 func (l *Local) Writes() int {

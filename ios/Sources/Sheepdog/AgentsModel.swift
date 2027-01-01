@@ -106,6 +106,12 @@ final class AgentsModel {
         return current.questions
     }
 
+    /// Those that wait now: not the ones the user put off, which their agents' pages still show.
+    var waitingQuestions: [PendingAction] {
+        let agents = agents
+        return questions.filter { !agents.putsOff($0) }
+    }
+
     /// Agents cards the user opened, by pane id; kept for the session.
     var expandedAgents: Set<String> = []
     /// Computer sections the user closed. Kept for the session; a section

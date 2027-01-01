@@ -219,7 +219,7 @@ final class ReviewScreenshotsUITests: UITestCase {
     private func tapWhenReady(_ element: XCUIElement, _ what: String, timeout: TimeInterval = 10, file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertTrue(element.waitForExistence(timeout: timeout), "\(what) never appeared", file: file, line: line)
         let deadline = Date().addingTimeInterval(timeout)
-        while !element.isHittable, Date() < deadline { usleep(150_000) }
+        while !(element.isHittable && element.isEnabled), Date() < deadline { usleep(150_000) }
         element.tap()
     }
 

@@ -67,7 +67,7 @@ struct OwnWordsField: View {
                 .accessibilityLabel(title)
                 .accessibilityIdentifier("\(idPrefix).ownWords")
             if !isEmpty {
-                Button {
+                SteadyButton {
                     focused = false
                     sender.send(question)
                 } label: {

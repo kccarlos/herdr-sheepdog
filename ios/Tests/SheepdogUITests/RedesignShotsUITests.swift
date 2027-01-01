@@ -108,8 +108,7 @@ final class RedesignShotsUITests: UITestCase {
         sleep(2)
         shot("floating-questions")
         if bar.exists { bar.tap() }
-        XCTAssertTrue(app.buttons["approval.option.1"].waitForExistence(timeout: 10))
-        app.buttons["approval.option.1"].tap()
+        tapWhenTappable(app.buttons["approval.option.1"], "the first answer")
         sleep(3)
         shot("floating-answered")
     }

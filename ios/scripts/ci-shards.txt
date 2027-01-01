@@ -39,6 +39,7 @@ shard-2  SheepdogUITests/PrivacyLinksUITests            # 35
 shard-2  SheepdogUITests/RenderChurnUITests
 shard-2  SheepdogUITests/AgentAttentionUITests
 shard-2  SheepdogUITests/RemoteCardActionsUITests
+shard-2  SheepdogUITests/RowSwipeUITests
 shard-2  SheepdogUITests/TerminalHistoryUITests
 shard-2  SheepdogUITests/HitTestUITests                # 1
 
@@ -109,3 +110,5 @@ shard-7  SheepdogUITests/ScreenContextEntryUITests
 shard-7  SheepdogUITests/ScreenSoundUITests
 shard-7  SheepdogUITests/ScreenClipboardUITests
 shard-7  SheepdogUITests/ScreenStandardUITests
+shard-7  SheepdogUITests/EditCardUITests               # new: fixture daemon, about 60
+shard-7  SheepdogUITests/NextAgentUITests              # new: about 90

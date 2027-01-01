@@ -40,7 +40,18 @@ func (s *Supervisor) briefingText() (string, []string) {
 	if s.briefing == "" || now.Sub(s.briefingAt) > briefingCacheMaxAge {
 		pending, _ := s.store.Pending()
 		rows := s.store.List()
+		asked := map[string]time.Time{}
+		for _, q := range s.store.Questions() {
+			asked[q.PaneID] = q.CreatedAt
+		}
 		for i := range rows {
+			if at, ok := asked[rows[i].PaneID]; ok && rows[i].LastBlock != nil {
+				// An agent that asks again without working in between has the
+				// time of its first question here; the card has its own.
+				b := *rows[i].LastBlock
+				b.SeenAt = at
+				rows[i].LastBlock = &b
+			}
 			if s.holdsQuestionOf(rows[i].PaneID) {
 				// A held question (muted space) is not told in passing, as
 				// in brainHost.info.
@@ -117,6 +128,16 @@ func stateRank(st herdr.State) int {
 	}
 }
 
+// askedAt is when the question of a blocked agent came. Every card shows the
+// oldest question first, and the voice names them in that order too. Zero for
+// an agent that asks nothing, or whose question is held.
+func askedAt(a state.Agent) time.Time {
+	if a.State != herdr.StateBlocked || a.LastBlock == nil {
+		return time.Time{}
+	}
+	return a.LastBlock.SeenAt
+}
+
 // composeBriefing builds the status from the table (plan §5), at most two
 // sentences: every agent with what it is doing or last did when there are
 // at most briefingListMax of them ("Two agents: auth is asking whether it
@@ -133,6 +154,9 @@ func composeBriefing(agents []state.Agent, pending state.PendingAction, now time
 		ri, rj := stateRank(agents[i].State), stateRank(agents[j].State)
 		if ri != rj {
 			return ri < rj
+		}
+		if a, b := askedAt(agents[i]), askedAt(agents[j]); !a.Equal(b) {
+			return !a.IsZero() && (b.IsZero() || a.Before(b))
 		}
 		return state.Say(agents[i]) < state.Say(agents[j])
 	})

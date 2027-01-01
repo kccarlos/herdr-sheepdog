@@ -22,6 +22,8 @@ struct AgentChatView: View {
     let folderName: String
     /// A project's conversation, with its lead.
     var isProject = false
+    /// The agent's own plan, over the chat.
+    var plan: AgentPlanSource?
     /// Puts a message's words into the field.
     let quote: (String) -> Void
 
@@ -48,6 +50,7 @@ struct AgentChatView: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .modifier(PlanLine(source: plan))
             if let needsTerminal { line(needsTerminal, id: "agentChat.needsTerminal", button: true) }
         }
         .background(Theme.surface)

@@ -4,6 +4,7 @@
 // per state; the views only draw them. No herdr imports.
 
 import { attentionCounts, attentionLine } from "./agents.js";
+import { waiting } from "./questions.js";
 import { noHolderView } from "./host-app.js";
 
 // What the user calls the device that holds the voice, from the `platform` of
@@ -53,7 +54,7 @@ export function voiceView(voice, host) {
 export function deriveStatus(snapshot, host) {
   const { daemon, detail, app, stream } = snapshot;
   const voice = voiceView(app?.voice, host);
-  const needsYou = app?.questions?.length ?? 0;
+  const needsYou = waiting(app).length;
   const agents = attentionCounts(app);
   // The header pill says needs you when it can; the line then does not.
   const agentLine = attentionLine(agents, needsYou);

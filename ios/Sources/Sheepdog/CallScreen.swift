@@ -342,7 +342,7 @@ struct CallLargeView: View {
                 open: { actions.openProject(project) }, writeOwn: { actions.writeOwn(ask, decision) }, dismiss: { actions.dismiss(ask, decision) }, choose: { actions.choose(ask, decision, $0) }
             )
             .padding(.horizontal, 12)
-            .modifier(StandsStill(id: ask.id))
+            .modifier(StandsStill(mark: SettleMark(id: ask.id)))
             .id(ask.id)
             .accessibilitySortPriority(2)
         }

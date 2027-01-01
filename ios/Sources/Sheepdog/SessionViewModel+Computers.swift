@@ -105,6 +105,7 @@ extension SessionViewModel {
             case .failed: Haptics.answerFailed()
             }
         }
+        model.onAnswerTaken = { [weak self] question, option in self?.answerTaken(question, option, on: id) }
         model.onRenewTicket = { endpoints[id]?.credentials?.dropTicket() }
         model.onOnline = { [weak self] in
             guard let self, self.demo == nil, PushCoordinator.shared.model === self else { return }
@@ -249,7 +250,11 @@ extension SessionViewModel {
     /// computer.
     var remoteQuestions: [RemoteQuestion] {
         guard showsComputerLabels else { return [] }
-        return QuestionOrder.others(others.flatMap(\.remoteQuestions))
+        // What was put off is on its agent's card only (`remoteCard`).
+        return QuestionOrder.others(others.flatMap { session in
+            let agents = agentsModel.agents(on: session.id, session.agents)
+            return session.remoteQuestions.filter { !agents.putsOff($0.pending) }
+        })
     }
 
     /// The label of a floating card from another computer (by its
@@ -262,7 +267,7 @@ extension SessionViewModel {
     /// The Agents badge: waiting agents on every computer.
     var waitingEverywhere: Int {
         agentsModel.factoryList.waitingCount + (showsComputerLabels ? others.reduce(0) {
-            $0 + FactoryAgentsList(agents: $1.agents, heads: $1.factoryHeads, questions: $1.questions).waitingCount
+            $0 + FactoryAgentsList(agents: agentsModel.agents(on: $1.id, $1.agents), heads: $1.factoryHeads, questions: $1.questions).waitingCount
         } : 0)
     }
 
@@ -271,7 +276,7 @@ extension SessionViewModel {
     var blockedElsewhere: [(agent: Agent, computer: String)] {
         guard showsComputerLabels else { return [] }
         return others.flatMap { session in
-            session.agents.filter { $0.state == .blocked && $0.project == nil }.map { ($0, session.name) }
+            session.agents.filter { $0.state == .blocked && $0.project == nil && !$0.isPutOff }.map { ($0, session.name) }
         }
     }
 

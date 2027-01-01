@@ -19,15 +19,19 @@ extension Agent.State {
 public struct Flock: Equatable, Sendable {
     public private(set) var running: [Agent]
     public private(set) var notRunning: [Agent]
+    /// Put away or put off (`Agent.isMovedAway`): on pages of their own, and in
+    /// no section and no count.
+    public private(set) var moved: [Agent]
 
     public init(_ agents: [Agent]) {
         let sorted = Flock.sorted(agents)
-        running = sorted.filter { $0.group != .notRunning }
+        running = sorted.filter { $0.group != .notRunning && !$0.isMovedAway }
+        moved = sorted.filter { $0.group != .notRunning && $0.isMovedAway }
         notRunning = sorted.filter { $0.group == .notRunning }
     }
 
     /// Every agent, running ones first, in display order.
-    public var all: [Agent] { running + notRunning }
+    public var all: [Agent] { running + moved + notRunning }
 
     /// The running agents under their headers: Needs you, Working, Running, Done.
     /// An empty section is left out.
@@ -42,7 +46,7 @@ public struct Flock: Equatable, Sendable {
     /// Blocked only: unread done agents show as a dot, not in the badge.
     public var waitingCount: Int { running.filter { $0.shownState == .blocked }.count }
 
-    public var isEmpty: Bool { running.isEmpty && notRunning.isEmpty }
+    public var isEmpty: Bool { running.isEmpty && moved.isEmpty && notRunning.isEmpty }
 
     public static func sorted(_ agents: [Agent]) -> [Agent] {
         AgentOrder.sorted(agents)

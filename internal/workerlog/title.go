@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
-	"os"
 	"path/filepath"
 	"strings"
 )
@@ -159,7 +158,7 @@ func (r *Reader) codexTitle(sess Session) (string, error) {
 // scanTail calls fn for every complete line of the last window bytes of
 // path (the first, cut line of a window that starts mid-file skipped).
 func scanTail(path string, window int64, fn func([]byte)) error {
-	fh, err := os.Open(path)
+	fh, err := openRegular(path)
 	if err != nil {
 		return missing(ReasonUnreadable, err)
 	}

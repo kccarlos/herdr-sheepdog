@@ -106,6 +106,9 @@ binary version.
   | `plans` | the plans assistants proposed, `/api/plans` (*Plans*) | when `plans.json` can be read (always, in practice) |
   | `projects` | one conversation with a lead and its threads, `/api/projects` (*Projects*) | when the records of projects can be read (always, in practice) |
   | `voice-call` | a call put through to an agent's own voice: the `call` message, `call` on an agent of `/api/state`, `POST /api/agents/{pane_id}/call`, `POST /api/call/end`, `voice_calls` in the settings (*Voice calls*) | with a voice and real agents (not with `--voice=off` or `--herdr=mock`) |
+  | `pending-edit` | the change a question is about: `edit` on a question, `GET /api/pending/{id}/edit`, `edit_hash` and `edit_seen` on an answer (*The edit*) | with `screen` |
+  | `agent-later` | `POST /api/agents/{pane_id}/put-away` and `/later`; `put_away`, `later` and `back_from_later` in an `attention` (*Later and Put away*) | with `attention` |
+  | `agent-plan` | `plan` on an agent of `/api/state`, `GET /api/agents/{pane_id}/plan` (*An agent's plan*) | with `screen` |
 
   A new optional part of the contract is a new feature, not a new
   protocol: a client uses it only when `bot-ready` lists it, and a
@@ -1253,7 +1256,10 @@ answer a question by tap. All three need a paired device under "Auth".
   its answer buttons. A question leaves the list when it is answered,
   its agent leaves blocked or closes, or its prompt is gone from the
   screen (checked on every reconcile tick; a different prompt replaces
-  it quietly).
+  it quietly). Factory asks stand after the agents' questions. A client
+  shows all of them, also of several daemons, in one order by
+  `created_at`, oldest first: cards, "1 of 3" and the next one after an
+  answer.
   `POST /api/pending/answer {"id": "<pending id>", "option": <index>}`
   answers any of them; for one the voice is not on, the daemon reads the
   agent's screen first and refuses (`409`) when the prompt changed, and
@@ -1324,6 +1330,79 @@ answer a question by tap. All three need a paired device under "Auth".
   transition; the terminal remains a shell and still appears in its
   space's `shells`. If a later agent starts in that same terminal, it gets
   a fresh state-table row and kind.
+
+## The edit
+
+Feature `pending-edit`. The change that a question of an agent is about. Each
+item of `questions`, and `pending_action`, has an `edit` when its question is
+about one:
+
+```text
+"edit": {"state": "shown", "hash": "b3…", "added": 80, "deleted": 27,
+  "files": [{"path": "src/webhook.ts", "status": "modified", "state": "shown",
+             "masked": false, "added": 41, "deleted": 23},
+            {"path": ".env", "status": "modified", "state": "sensitive",
+             "masked": false, "added": 1, "deleted": 0}],
+  "head": "@@ -12,4 +12,13 @@\n-export …", "head_lines": 13, "whole": false,
+  "source": "transcript"}
+```
+
+- `state` is `reading` (1 s at most, when the question comes), `shown`, `partly`
+  (a file is not shown, something is masked, or a changed line or the path has a
+  character that cannot be seen or turns text round: it is drawn by its number, as
+  `<U+202E>`) or `unknown`.
+- `hash` names the change: an HMAC with a secret of the daemon over the waiting
+  call, its input unmasked. It is absent for `reading` and `unknown`.
+- A file's `state` is `shown`, `sensitive` (it may hold secrets) or `binary`;
+  `status` is as in [Changes](#changes).
+- `head` is there for one file with state `shown`: its first 24 lines at most, whole
+  lines, 4 KB, as a unified diff. `head_lines` counts the changed lines in it,
+  `whole` says that it is all of the change. `source` is `transcript` or
+  `screen`, for the log.
+
+**`GET /api/pending/{id}/edit`** → `{"hash", "files": [{"path", "status",
+"state", "masked", "added", "deleted", "diff", "truncated"}]}`, with a `diff`
+only for a file that is `shown`. `404` when the question is gone. Device access,
+as for [Changes](#changes).
+
+**`POST /api/pending/answer`** takes `"edit_hash": "b3…"`, the change that was
+shown, or `"edit_seen": "unknown"`; a client that knows the feature always sends
+one of them for an edit. `409 {"error": "The change is not the one you saw.",
+"reason": "edit_changed"}` when the call is another one, cannot be read at that
+moment, or is known although `unknown` was sent; `409` with reason
+`edit_reading` while it is read. Neither sends a key. Without both fields the id
+decides: another known change is another question, with an id of its own.
+
+**Another change is another question.** Two edits of one file are asked for in the
+same words. A change that took the place of a known one, and one that the agent
+wrote after the question was seen, gets a new id, a `pending.created` of its own
+and a notification in the place of the old one; the old id answers nothing. So
+does a change that was known and cannot be told any more (its text left the file,
+or the calls that wait do not fit the screen): it may be another one, and is
+`unknown`. The first change that is read while the state is `reading` keeps the id.
+Of two that are both `unknown` the second has an id of its own as soon as a call that
+the first one may be waits no more; where no calls are known (agy, Codex) it keeps the
+id, as any question in the same words does.
+
+**Where it comes from.** Claude Code's own record (`transcript`): the one waiting
+`Edit` or `Write` that alone fits the lines on its screen; none or several is
+`unknown`. Its box on the screen (`screen`), from rule to rule, where there is no
+record to read, as for an agent on another computer. The edits of agy and Codex
+are `unknown`. The file has to lie in the agent's folder;
+one of Claude Code's own worktrees (`.claude/worktrees/<name>`) counts as such.
+
+**`reading` and `partly`** are approved by a tap only: no words count, and the
+notification has no buttons. `unknown` hides nothing that the daemon knows of, and is
+answered as any question: by a tap, by words and by the notification's buttons. What a
+button or a yes was for still has to be the change that waits (above).
+
+The event log has counts, state and source, never lines or paths; `pending.created`
+has `"edit": {"state", "added", "deleted", "files", "source"}`, with `files` as a
+number, and `pending.edit` says that an edit was read. A client takes the change
+itself from `/api/state`. `state.json` keeps the name of the change, or of the
+calls that one which cannot be shown may be, not the change:
+after a restart it is read again, and the question keeps its id only when the same
+change is found. The secret is in `edit.key` in the data folder.
 
 ## Agent window: screen and input
 
@@ -2061,6 +2140,77 @@ then clears only from another client) and never mutes. `/ws` protocol stays
 1. A pane the daemon's marker does not follow (the debug injector's panes on
 herdr-core) has an `attention` computed from its state alone and answers
 seen and pin with `404`.
+
+### Later and Put away
+
+Feature `agent-later`, in the `attention` of an agent:
+
+```text
+"put_away": true,
+"later": {"pending_id": "…", "until": "2027-01-02T08:00:00+01:00"},
+"back_from_later": true
+```
+
+Each is absent when it is not so; `later` always has an `until`. `attention_counts.needs_you`
+leaves out what was put off, and `later` and `put_away` count beside it.
+
+| Route | Body |
+|---|---|
+| `POST /api/agents/{pane_id}/put-away` | `{"on": true, "turn": 12}` |
+| `POST /api/agents/{pane_id}/later` | `{"pending_id": "…", "until": "…"}` or `{"pending_id": "…", "off": true}` |
+
+Both answer `{"ok": true, "attention": {…}, "undo": {…}}`, where `undo` is the
+body that puts back what was there. `409` when the turn or the question is no
+longer the one on the screen; `400` without a time, and for one in the past or
+more than 7 days away; `404` for no such agent. A change goes out as
+`agent.attention`, with the same three fields. Neither route answers, stops or
+closes anything.
+
+- **Later** is for an agent with an open question (`pending_id`), whatever its
+  `group` (agy is `done` at its approval prompts), and belongs to that question.
+  It ends at its time, and as soon as the question is
+  no longer open, also when the same words come again: after the agent worked, or
+  about another change (*The edit*). At its time the question
+  has `back_from_later` until it is answered, and is announced and notified
+  once more. Until then it stays in `questions` and its card can be answered by
+  a tap, but it is held as in a muted space: no reminder, no spoken yes, and it
+  is not in the Live Activity.
+- **Put away** is for an agent in `done` without an open question, and marks it as
+  seen. It ends when the agent works, asks, needs the user or finishes another turn, and when it is marked as
+  unread. `{"on": false, "turn": 12}` is Undo: the agent is unread again if it
+  was. `{"on": false}` is Bring back: it stays read.
+
+The daemon keeps both by terminal in `<data_dir>/agent_rows.json` (mode 0600).
+
+### An agent's plan
+
+Feature `agent-plan`. An agent of `/api/state` has `plan` only while it works on
+its own list of steps: `{"step": 3, "total": 7, "text": "Write the tests"}`, where
+`step` is done + 1 and never over `total`, and `text` has at most 120 letters,
+redacted. `GET /api/agents/{pane_id}/plan` → `{"state": "live" | "stopped" |
+"none", "steps": [{"text": "…", "state": "done" | "now" | "open"}]}`, at most 100
+steps of at most 500 letters, redacted. Device access; `403` for a phone shell that is switched off.
+Nothing of it is logged, and no model or voice gets it.
+
+- **`live`**: the agent works, a step is open, and the list was written or changed
+  after the user's last message, in this session. `plan` is there then, unless
+  the agent's `attention.group` is not `working` (herdr can mark a working agent with an error,
+  which puts it under Needs you). Clients show it only on a row under Working.
+- **`stopped`**: the same, but the agent is `done` or `idle`; no step is `now`. Only the
+  agent's page says so. A list of more than 100 steps is never `stopped`, since a client counts it.
+- **`none`** in every other case: no list, all done, older than the user's last message,
+  an agent that waits for an answer, a session (`view_only`), another computer's agent.
+
+Only Claude Code's `TaskCreate`, `TaskUpdate` and `TaskList` are read, in the shape recorded in
+`internal/workerlog/testdata/claudeplan` (2.1.358). A call counts once its result says it was done. A
+deleted step leaves the total. A list whose steps were all done when the user wrote is over: the next
+step begins a new one. A sub-agent's steps are in its own record and do not count. **No plan rather
+than a wrong one:** when the daemon did not read a session's record from its beginning (it reads the
+last 2 MB of a long one), there is none until the agent lists its tasks or creates its first.
+
+Nothing polls. The record is read when a client reads `/api/state` or the plan, only what is new in
+it, with the journal's own cursor: what is read for the plan is not read again for the journal
+(`Reader.Plan`). No event says that a step changed; clients see it with their next look at the state.
 
 ## Attachments
 

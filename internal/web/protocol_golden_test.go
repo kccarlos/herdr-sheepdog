@@ -14,8 +14,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kccarlos/herdr-sheepdog/internal/attention"
+	"github.com/kccarlos/herdr-sheepdog/internal/edit"
 	"github.com/kccarlos/herdr-sheepdog/internal/herdr"
 	"github.com/kccarlos/herdr-sheepdog/internal/state"
+	"github.com/kccarlos/herdr-sheepdog/internal/supervisor"
 	"github.com/kccarlos/herdr-sheepdog/internal/termproto"
 	"github.com/kccarlos/herdr-sheepdog/internal/voice/wsproto"
 )
@@ -122,6 +125,37 @@ func TestProtocolGoldens(t *testing.T) {
 	trackWorking(t, h, "fake:2", "docs", "• Writing the README")
 	files["rest/hello.json"] = normalizeGolden(t, getRaw(t, h, "/api/hello"))
 	files["rest/state.json"] = normalizeGolden(t, getRaw(t, h, "/api/state"))
+
+	// Served only with the features pending-edit, agent-later and agent-plan.
+	until, seen, turn := time.Date(2026, 10, 22, 6, 0, 0, 0, time.UTC), uint64(6), uint64(12)
+	question := PendingView{
+		PendingAction: state.PendingAction{ID: "ap-golden-1", PaneID: "fake:1", Kind: state.PendingAnswerPrompt, Question: "Do you want to make this edit to webhook.ts?", CreatedAt: until, ExpiresAt: until},
+		Agent:         "payments", Options: []supervisor.PendingOption{{Index: 1, Label: "Yes"}, {Index: 2, Label: "No"}},
+		Edit: &edit.View{State: edit.Partly, Hash: "b3f0", Added: 2, Deleted: 1, Source: "transcript", Files: []edit.File{
+			{Path: "src/webhook.ts", Status: "modified", State: edit.Shown, Masked: true, Added: 1, Deleted: 1},
+			{Path: ".env", Status: "modified", State: edit.Sensitive, Added: 1},
+		}},
+	}
+	diff := "@@ -12,2 +12,2 @@\n export\n-const a = 1\n+const a = 2\n"
+	put("rest/pending-edit.json", map[string]any{
+		"question": question,
+		"shown":    edit.View{State: edit.Shown, Hash: "b3f1", Added: 1, Deleted: 1, Files: []edit.File{{Path: "src/webhook.ts", Status: "modified", State: edit.Shown, Added: 1, Deleted: 1}}, Head: diff, HeadLines: 2, Whole: true, Source: "transcript"},
+		"reading":  edit.View{State: edit.Reading},
+		"full":     edit.Full{Hash: "b3f1", Files: []edit.File{{Path: "src/webhook.ts", Status: "modified", State: edit.Shown, Added: 1, Deleted: 1, Diff: diff, Truncated: true}, {Path: ".env", Status: "modified", State: edit.Sensitive, Added: 1}}},
+	})
+	later := supervisor.AgentAttention{Group: attention.GroupNeedsYou, Turn: turn, Seen: &seen, Later: &supervisor.LaterMark{PendingID: "ap-golden-1", Until: until}}
+	away := supervisor.AgentAttention{Group: attention.GroupDone, Turn: turn, Seen: &turn, PutAway: true}
+	put("rest/agent-later.json", map[string]any{
+		"later":    RowMoved{OK: true, Attention: later, Undo: LaterRequest{PendingID: "ap-golden-1", Off: true}},
+		"put_away": RowMoved{OK: true, Attention: away, Undo: PutAwayRequest{Turn: &turn}},
+		"back":     supervisor.AgentAttention{Group: attention.GroupNeedsYou, Turn: turn, Seen: &seen, BackFromLater: true},
+		"ask":      LaterRequest{PendingID: "ap-golden-1", Until: &until},
+		"counts":   supervisor.AttentionCounts{NeedsYou: 1, Later: 2, PutAway: 5},
+	})
+	put("rest/agent-plan.json", map[string]any{
+		"agent": AgentView{Agent: state.Agent{PaneID: "fake:2", Alias: "docs", Kind: "claude", State: herdr.StateWorking}, Plan: &AgentPlan{Step: 3, Total: 7, Text: "Write the tests"}},
+		"plan":  AgentPlanFull{State: PlanStopped, Steps: []AgentPlanStep{{Text: "Read the code", State: StepDone}, {Text: "Write the tests", State: StepNow}, {Text: "Open the pull request", State: StepOpen}}},
+	})
 
 	// The file browser (rest/files, apart so the app's golden test, which
 	// lists rest/ itself, decodes them once it has the types): a folder

@@ -202,6 +202,8 @@ struct AgentWindowScene: View {
 private struct AgentWindowContent: View {
     let route: AgentWindowRoute?
     let agentSceneID: UUID
+    /// The next agent that needed the user, once the line after an answer was tapped.
+    @State private var next: AgentWindowRoute?
     @EnvironmentObject private var model: SessionViewModel
     @State private var ui = SceneUI()
     @Environment(\.dismissWindow) private var dismissWindow
@@ -210,7 +212,7 @@ private struct AgentWindowContent: View {
 
     var body: some View {
         Group {
-            if let route, let agent = model.agent(for: route) {
+            if let route = next ?? route, let agent = model.agent(for: route) {
                 AgentScreenView(agent: agent, computer: route.computer, pane: PaneChrome(
                     onGone: { dismissWindow() },
                     extraMenu: .init(title: "Close Window", image: "xmark.rectangle", id: "agentWindow.closeWindow") { dismissWindow() }
@@ -230,6 +232,7 @@ private struct AgentWindowContent: View {
         .containerCornerOffset(.top, sizeToFit: true)
         .background(Theme.surface)
         .environment(ui)
+        .environment(\.openAgentWindow, OpenWindowAction { if case let .next(to) = $0 { next = to } })
         .onAppear {
             #if DEBUG
             // A UI test starting clean does not want last run's windows.

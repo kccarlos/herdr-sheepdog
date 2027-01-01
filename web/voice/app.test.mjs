@@ -68,6 +68,7 @@ async function boot(t, origin, { saved = true, questions = 1, turn = [200, { rep
     if (url === '/api/auth/challenge') return reply(200, { daemon_id: 'D1', nonce: 'n' });
     if (url === '/api/auth/session') return session = true, reply(200, {});
     if (url === '/api/pending/answer') answers.push(JSON.parse(init.body).id);
+    if (url === '/api/pending/answer' && net.answer) return reply(...net.answer);
     if (url === '/api/pending/answer') return session ? reply(200, { ok: true }) : reply(403, { error: 'proof_required: owner asks require a paired device session' });
     return reply(404, {});
   };
@@ -196,6 +197,192 @@ test('a tap or a key that comes right after the question changed is not an answe
   page.press('1', { timeStamp: now + 1000 });
   await page.settled();
   assert.equal(page.answers[0], 'fask-1');
+});
+
+test('another change under the same question starts to settle again: no tap and no key meant for the one before answers it', async (t) => {
+  let clock = 1000;
+  t.mock.method(performance, 'now', () => clock);
+  const page = await boot(t, HERE);
+  for (const edit of [{ state: 'reading' }, { state: 'shown', hash: 'a' }, { state: 'shown', hash: 'b' }, { state: 'unknown' }]) {
+    clock += 10_000; // what stood before has long settled
+    page.asked[0] = { ...page.asked[0], edit };
+    page.look();
+    await page.settled();
+    page.press('1', { timeStamp: clock + 699 });
+    page.tap(clock + 699);
+    await page.settled();
+    assert.deepEqual(page.answers, [], JSON.stringify(edit));
+  }
+  page.press('1', { timeStamp: clock + 700 });
+  await page.settled();
+  assert.equal(page.answers[0], 'fask-0');
+});
+
+// Agents a, b and c ask, in this order; the page of a is open.
+async function asking(t, more = {}) {
+  let clock = 1000;
+  t.mock.method(performance, 'now', () => clock);
+  const page = await boot(t, HERE, { questions: 0, hash: '#agent/p-a', ...more });
+  page.net.agents = ['a', 'b', 'c'].map((n) => ({ pane_id: 'p-' + n, alias: n, state: 'blocked' }));
+  page.asked.push(...['a', 'b', 'c'].map((n, i) => ({ id: 'q-' + n, pane_id: 'p-' + n, agent: n, kind: 'answer_prompt', question: 'Go on?', created_at: `2027-01-01T10:0${i}:00Z`, options: [{ index: 1, label: 'Yes' }] })));
+  page.read = async () => { page.look(); await page.settled(); };
+  page.pass = (ms) => { clock += ms; };
+  page.at = () => clock;
+  page.option = (id) => page.els.approvals.on.click({ timeStamp: clock, target: { closest: () => ({ dataset: { pendingId: id, optionIndex: '1' } }) } });
+  page.next = () => page.els['app-main'].on.click({ timeStamp: clock, target: { closest: (x) => (x === 'button' ? { dataset: { next: 'p-b' }, closest: () => null } : null) } });
+  page.given = () => [...new Set(page.answers)];
+  page.answer = async (id) => { page.option(id); await page.until(() => /approval-outcome/.test(card(page))); await page.settled(); page.asked.splice(page.asked.findIndex((q) => q.id === id), 1); await page.read(); };
+  await page.read();
+  page.pass(5000);
+  return page;
+}
+
+test('two quick taps where the last answer stood answer nothing, nor does a key after N', async (t) => {
+  const page = await asking(t);
+  await page.answer('q-a');
+  assert.match(card(page), /You chose Yes.*Next: b.*2 waiting/s);
+  assert.equal(location.hash, '#agent/p-a', 'nothing opens by itself');
+  page.pass(699);
+  page.next(); // the second tap, on the line
+  page.press('n', { timeStamp: page.at() });
+  page.press('1', { timeStamp: page.at() });
+  await page.settled();
+  assert.equal(location.hash, '#agent/p-a');
+  page.pass(1);
+  page.press('n', { timeStamp: page.at(), target: { tagName: 'INPUT' } });
+  assert.equal(location.hash, '#agent/p-a', 'N is a letter in a field');
+  page.press('n', { timeStamp: page.at() });
+  await page.settled();
+  assert.equal(location.hash, '#agent/p-b');
+  assert.match(card(page), /data-pending-id="q-b"/);
+  page.pass(699);
+  page.option('q-b'); // the third, on the card that came there
+  page.press('1', { timeStamp: page.at() });
+  await page.settled();
+  assert.deepEqual(page.given(), ['q-a']);
+  page.pass(1);
+  page.press('1', { timeStamp: page.at() });
+  await page.until(() => /approval-outcome/.test(card(page)));
+  assert.deepEqual(page.given(), ['q-a', 'q-b']);
+});
+
+// The page of a, whose question is about an edit, with the whole change open over it.
+async function wholeChange(t) {
+  const page = await asking(t);
+  const file = { path: 'src/webhook.ts', status: 'modified', state: 'shown', added: 1, deleted: 0 };
+  page.asked[0].edit = { state: 'shown', hash: 'h1', added: 1, deleted: 0, files: [file], head: '', whole: false };
+  page.net.at = { '/api/pending/q-a/edit': { hash: 'h1', files: [{ ...file, diff: '@@ -1 +1,2 @@\n+const a = 1\n' }] } };
+  await page.read();
+  page.pass(5000);
+  page.click({ edit: 'q-a' });
+  await page.settled();
+  assert.equal(page.els['edit-full'].hidden, false);
+  assert.match(page.els['edit-full-body'].innerHTML, /const a = 1/);
+  page.pass(5000);
+  page.yes = () => page.els['edit-full'].on.click({ timeStamp: page.at(), target: { closest: () => ({ dataset: { pendingId: 'q-a', optionIndex: '1' } }) } });
+  return page;
+}
+
+test('an answer under the whole change closes it, and the line with the next agent stands on the page', async (t) => {
+  const page = await wholeChange(t);
+  page.yes();
+  await page.until(() => /approval-outcome/.test(card(page)));
+  await page.settled();
+  assert.equal(page.els['edit-full'].hidden, true);
+  assert.match(card(page), /You chose Yes.*Next: b.*2 waiting/s);
+  assert.equal(location.hash, '#agent/p-a');
+  page.pass(699);
+  page.next();
+  assert.equal(location.hash, '#agent/p-a', 'the answer stood there a moment ago');
+});
+
+test('an answer under the whole change that was not taken names no next agent', async (t) => {
+  for (const [reason, says] of [['edit_changed', /Nothing was sent/], ['edit_reading', /still being read/], [undefined, /already answered or has gone/]]) {
+    const page = await wholeChange(t);
+    page.net.answer = [409, { reason, error: 'The change is still being read.' }];
+    if (reason === 'edit_changed') page.asked[0] = { ...page.asked[0], edit: { ...page.asked[0].edit, hash: 'h2' } };
+    if (!reason) page.asked.shift();
+    page.yes();
+    await page.settled();
+    await page.read();
+    assert.deepEqual(page.given(), ['q-a']);
+    assert.match(card(page), says, reason);
+    assert.doesNotMatch(card(page), /Next:|You chose/, reason);
+    assert.equal(page.els['edit-full'].hidden, reason !== 'edit_reading', reason);
+  }
+});
+
+test('after "Nothing was sent" the whole new change can be opened and answered', async (t) => {
+  const page = await wholeChange(t);
+  page.net.answer = [409, { reason: 'edit_changed', error: 'The change is not the one you saw.' }];
+  page.asked[0] = { ...page.asked[0], edit: { ...page.asked[0].edit, hash: 'h2' } };
+  page.net.at['/api/pending/q-a/edit'] = { ...page.net.at['/api/pending/q-a/edit'], hash: 'h2' };
+  page.yes();
+  await page.settled();
+  await page.read();
+  assert.equal(page.els['edit-full'].hidden, true);
+  page.pass(5000);
+  page.click({ edit: 'q-a' });
+  await page.settled();
+  await page.read();
+  assert.equal(page.els['edit-full'].hidden, false);
+  delete page.net.answer;
+  page.pass(5000);
+  page.yes();
+  await page.until(() => /approval-outcome/.test(card(page)));
+  assert.equal(page.els['edit-full'].hidden, true);
+});
+
+test('when another agent becomes the next one under the finger, the line settles again', async (t) => {
+  const page = await asking(t);
+  await page.answer('q-a');
+  page.pass(5000);
+  page.asked.shift(); // b is answered at its computer
+  page.net.agents[1].last_block = { answered: true };
+  await page.read();
+  assert.match(card(page), /b was answered on another device.*Next: c/s);
+  page.pass(699);
+  page.next();
+  assert.equal(location.hash, '#agent/p-a');
+  page.pass(1);
+  page.next();
+  assert.equal(location.hash, '#agent/p-c');
+});
+
+test('back from the next agent goes to where the first was opened, not through the agents before', async (t) => {
+  const page = await asking(t, { hash: '' });
+  page.click({ agent: 'p-a' });
+  await page.settled();
+  page.pass(5000);
+  await page.answer('q-a');
+  page.pass(5000);
+  page.next();
+  await page.settled();
+  assert.equal(location.hash, '#agent/p-b');
+  history.back();
+  assert.equal(location.hash, '');
+});
+
+test('in the conversation no other card comes by itself after an answer; writing ends the line', async (t) => {
+  const page = await asking(t, { hash: '#chat' });
+  await page.answer('q-a');
+  assert.match(card(page), /Next: b/);
+  page.pass(60_000);
+  await page.read();
+  assert.match(card(page), /Next: b/);
+  assert.doesNotMatch(card(page), /data-option-index/);
+  page.els['text-input'].value = 'h';
+  page.els['text-input'].on.input({});
+  await page.settled();
+  assert.doesNotMatch(card(page), /Next: b|Answered/);
+  assert.match(card(page), /data-pending-id="q-b"/);
+});
+
+test('no line after an answer in the list', async (t) => {
+  const list = await asking(t, { hash: '' });
+  await list.answer('q-a');
+  assert.match(card(list), /You chose Yes/);
+  assert.doesNotMatch(card(list), /Next:/);
 });
 
 test('typed words go to the orchestrator unless the voice is on, and stay when they were not sent', async (t) => {
@@ -1056,6 +1243,65 @@ test("an agent's page says where its code stands, and asks for one look each tim
   page.open();
   await page.settled();
   assert.deepEqual(page.net.looks, ['m:pay', 'm:docs', 'm:pay'].map((pane) => pane + '/code-state'));
+});
+
+test("an agent's own plan is a line on its page that opens the steps, and goes with your next message", async (t) => {
+  const page = await agentPage(t, { plan: { step: 2, total: 3, text: 'Write the tests' } });
+  const at = '/api/agents/m%3Apay/plan', steps = (now) => [{ text: 'Read the code', state: 'done' }, { text: 'Write the <b>tests', state: now }, { text: 'Update the docs', state: 'open' }];
+  page.net.at = { [at]: { state: 'live', steps: steps('now') } };
+  const again = async (change) => { Object.assign(page.net.agents[0], change); page.look(); await page.settled(); };
+  const line = () => !page.els['agent-plan'].hidden && page.els['plan-words'].textContent;
+  const asked = () => (page.net.asked || []).length;
+  await again({});
+  assert.equal(line(), false, 'a computer without the feature');
+  page.state.features = ['agent-plan'];
+  await again({});
+  assert.deepEqual([line(), asked()], ['2 of 3 · Write the tests', 0], 'the steps are read once somebody looks at them');
+  page.els['plan-line'].on.click({});
+  await page.settled();
+  const html = page.els['plan-steps'].innerHTML;
+  assert.deepEqual([page.els['plan-steps'].hidden, asked()], [false, 1]);
+  assert.match(html, /class="done".*Read the code.*class="now" aria-current="step".*Write the &lt;b&gt;tests.*class="open".*Update the docs/s);
+  await again({ plan: { step: 3, total: 3, text: 'Update the docs' } });
+  assert.deepEqual([line(), asked()], ['3 of 3 · Update the docs', 2], 'an open list follows the agent');
+  await again({});
+  assert.equal(asked(), 2, 'nothing changed');
+  page.click({ tab: 'term' });
+  assert.equal(line(), false, 'the terminal keeps its place');
+  page.click({ tab: 'latest' });
+  page.net.at[at] = { state: 'stopped', steps: steps('open') };
+  await again({ plan: undefined, state: 'idle' });
+  assert.equal(line(), 'Stopped at step 2 of 3');
+  await again({ state: 'working' });
+  assert.equal(line(), false, 'your message made the list old');
+  page.net.at[at] = { state: 'none', steps: [] };
+  await again({ state: 'done' });
+  assert.equal(line(), false, 'all done');
+});
+
+test('the steps of a stopped agent are asked for once more when the request is lost, and not for ever', async (t) => {
+  const page = await agentPage(t, { state: 'working' });
+  const at = '/api/agents/m%3Apay/plan', found = { state: 'stopped', steps: [{ text: 'Read the code', state: 'done' }, { text: 'Write the tests', state: 'open' }] };
+  const line = () => !page.els['agent-plan'].hidden && page.els['plan-words'].textContent;
+  const waits = () => (page.net.later || []).filter(([ms]) => ms === 3000);
+  const stop = async (since) => { Object.assign(page.net.agents[0], { state: 'idle', state_since: since }); page.look(); await page.settled(); };
+  const again = async () => { waits().at(-1)[1](); await page.settled(); };
+  page.state.features = ['agent-plan'];
+  page.net.at = { [at]: null }; // no answer
+  await stop('2027-01-01T10:00:00Z');
+  assert.deepEqual([line(), page.net.asked.length, waits().length], [false, 1, 1]);
+  page.net.at[at] = found;
+  await again();
+  assert.deepEqual([line(), page.net.asked.length], ['Stopped at step 2 of 2', 2]);
+  page.net.at[at] = null;
+  await stop('2027-01-01T11:00:00Z');
+  await again();
+  assert.deepEqual([line(), page.net.asked.length, waits().length], [false, 4, 2], 'twice is enough');
+  await stop('2027-01-01T12:00:00Z');
+  page.open('m:docs');
+  await page.settled();
+  await again();
+  assert.equal(page.net.asked.filter((u) => u === at).length, 5, 'nobody looks at it any more');
 });
 
 test("an agent's page links its pull request, and only to an https address", async (t) => {

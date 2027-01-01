@@ -51,6 +51,14 @@ test('the card of a stopped agent says where its code stands, and nothing when t
   assert.doesNotMatch(agent({}), /class="mu sm cut"/);
 });
 
+test('the card of a working agent says which step of its own plan it is at, and nothing without one', () => {
+  const agent = (more) => nowList({ app: { agents: [{ pane_id: 'p', alias: 'billing', state: 'working', current_task: 'Fix it', attention: { group: 'working' }, ...more }] } });
+  const plan = { step: 3, total: 7, text: 'Write the <b>tests' };
+  for (const group of ['needs_you', 'done', undefined]) assert.doesNotMatch(agent({ plan, attention: { group } }), /3 of 7/, 'not under Working');
+  assert.match(agent({ plan }), /Fix it<\/span><span class="mu sm cut">3 of 7 · Write the &lt;b&gt;tests<\/span>/);
+  assert.doesNotMatch(agent({}), /class="mu sm cut"/);
+});
+
 test('an agent that waits without a card says where to answer, not only what it asked', () => {
   const agent = (more) => nowList({ app: { agents: [{ pane_id: 'p', alias: 'billing', attention: { group: 'needs_you' }, ...more }] } });
   assert.match(agent({ state: 'blocked', last_block: { question: 'Run it?' } }), /Needs you.*data-agent="p".*Answer in its terminal: Run it\?/);

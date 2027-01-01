@@ -196,6 +196,7 @@ type App struct {
 	// mutes are the muted spaces (<data_dir>/space_mutes.json); mutedLog
 	// is the logger that marks a muted agent's notification events.
 	mutes    *attention.Mutes
+	rows     *attention.Rows // what the user put off or away
 	mutedLog *mutedLogger
 	// term backs /term (the live terminal); nil in mock mode.
 	term        *web.TermDeps

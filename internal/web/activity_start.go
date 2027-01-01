@@ -89,7 +89,7 @@ func (s *Server) activityStartStep(ctx context.Context) {
 func (s *Server) waitingSince(t time.Time) bool {
 	host, _ := s.attentionHost()
 	for _, a := range s.deps.Store.List() {
-		if a.State == herdr.StateBlocked && a.StateSince.After(t) && (host == nil || !host.PaneMuted(a.PaneID)) {
+		if a.State == herdr.StateBlocked && a.StateSince.After(t) && !s.putOff(a.PaneID) && (host == nil || !host.PaneMuted(a.PaneID)) {
 			return true
 		}
 	}

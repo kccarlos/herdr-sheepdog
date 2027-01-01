@@ -62,6 +62,7 @@ final class HistoryApprovalUITests: UITestCase {
         XCTAssertTrue(yes.waitForExistence(timeout: 5))
         XCTAssertEqual(yes.label, "Approve: Yes, proceed")
         XCTAssertEqual(app.buttons["approval.option.3"].label, "Decline: No, and tell Codex what to do differently")
+        XCTAssertTrue(yes.waitUntilTappable(timeout: 10), "its answers never took a touch")
         shot(app, "11-approval-card")
 
         // 3. Tap Yes, proceed: the card collapses into its settled row in

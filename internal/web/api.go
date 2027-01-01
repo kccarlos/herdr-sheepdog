@@ -11,6 +11,7 @@ import (
 
 	"github.com/kccarlos/herdr-sheepdog/internal/config"
 	"github.com/kccarlos/herdr-sheepdog/internal/ctxcap"
+	"github.com/kccarlos/herdr-sheepdog/internal/edit"
 	"github.com/kccarlos/herdr-sheepdog/internal/factory"
 	"github.com/kccarlos/herdr-sheepdog/internal/herdr"
 	"github.com/kccarlos/herdr-sheepdog/internal/inject"
@@ -461,6 +462,8 @@ type PendingView struct {
 	Agent   string                     `json:"agent,omitempty"`
 	Summary string                     `json:"summary,omitempty"`
 	Options []supervisor.PendingOption `json:"options,omitempty"`
+	// Edit is the change it is about (pending_edit.go).
+	Edit *edit.View `json:"edit,omitempty"`
 }
 
 // pendingView builds the view of p (nil when there is none).
@@ -469,6 +472,9 @@ func (s *Server) pendingView(p *state.PendingAction) *PendingView {
 		return nil
 	}
 	v := &PendingView{PendingAction: *p, Summary: herdr.ShownSummary(p.SpokenSummary, p.Command), Options: supervisor.PendingOptions(*p)}
+	if p.Edit != nil {
+		v.Edit = &p.Edit.View
+	}
 	if row, ok := s.deps.Store.Get(p.PaneID); ok {
 		v.Agent = row.Alias
 	} else if p.Factory != nil {
@@ -500,6 +506,10 @@ type pendingAnswerRequest struct {
 	Options []int `json:"options"`
 	// Text is the user's own words, on a question with own_words.
 	Text string `json:"text"`
+	// EditHash is the hash of the change the client showed; EditSeen is
+	// "unknown" when it showed that it could not (feature pending-edit).
+	EditHash string `json:"edit_hash"`
+	EditSeen string `json:"edit_seen"`
 }
 
 // handlePendingAnswer answers the open question with the option the
@@ -523,6 +533,11 @@ func (s *Server) handlePendingAnswer(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := s.toolCtx()
 	defer cancel()
+	ctx, ok := withEditSeen(ctx, req)
+	if !ok {
+		writeError(w, http.StatusBadRequest, `give edit_hash, or edit_seen: "unknown"`)
+		return
+	}
 	var res voice.ToolResult
 	var err error
 	if req.Text != "" {
@@ -533,6 +548,8 @@ func (s *Server) handlePendingAnswer(w http.ResponseWriter, r *http.Request) {
 		res, err = s.deps.Supervisor.AnswerTapDevice(ctx, req.ID, req.Option, deviceOf(r))
 	}
 	switch {
+	case refuseEdit(w, err):
+		return
 	case errors.Is(err, supervisor.ErrPendingGone):
 		writeError(w, http.StatusConflict, supervisor.ErrPendingGone.Error())
 		return

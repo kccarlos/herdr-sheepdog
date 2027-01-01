@@ -10,6 +10,9 @@ export const WAITS_SAYS = 'Waits for you. Answer it where you started it.';
 
 export const nameOf = (a) => trimmed(a.spoken) || trimmed(a.alias) || 'An agent';
 
+/** Where the user moved the agent's row: 'later', 'put_away' or ''. */
+export const movedTo = (a) => (a?.attention?.later ? 'later' : a?.attention?.put_away ? 'put_away' : '');
+
 /** "now", "6 min", "10:02" or "21 Sep": when something happened, in little room. */
 export function ago(ts, now = Date.now()) {
   const t = Date.parse(ts);
@@ -25,12 +28,14 @@ export const dayOf = (t, now) => (sameDay(t, now) ? 'Today' : sameDay(t, now - 2
 /** The agents of Now by group, in the daemon's order (attention.Compare). An
  * agent whose question is on a card, or that works for a listed factory
  * project or for a project with a lead, has no row of its own, unless it needs the user some other way. Nor
- * has one whose terminal only carries sessions: they are listed themselves. */
+ * has one whose terminal only carries sessions: they are listed themselves.
+ * What the user put off or put away is in its own two groups, and in no list. */
 export function nowGroups(app, questions = []) {
   const asked = new Set(questions.map((q) => q.pane_id));
   const projects = new Set((app.factory || []).map((p) => p.id));
-  const groups = { needs_you: [], working: [], running: [], done: [], not_running: [] };
+  const groups = { needs_you: [], working: [], running: [], done: [], not_running: [], later: [], put_away: [] };
   for (const a of app.agents || []) {
+    if (movedTo(a)) { groups[movedTo(a)].push(a); continue; }
     const group = groups[a.attention?.group] ? a.attention.group : 'done';
     if (asked.has(a.pane_id)) continue;
     if (group !== 'needs_you' && (a.sessions || a.project || projects.has(a.labels?.['sheepdog.project']))) continue;
@@ -60,7 +65,8 @@ export function findAgents(app, words) {
 export function stepOrder(app, questions = []) {
   const asking = questions.filter((q) => q.pane_id && !q.factory).map((q) => q.pane_id);
   const agents = (app?.agents || []).map((a) => ({ ...a, attention: { ...a.attention, unread: false } }));
-  const rest = Object.values(nowGroups({ ...app, agents }, questions)).flat().map((a) => a.pane_id);
+  const { later, put_away: away, ...listed } = nowGroups({ ...app, agents }, questions);
+  const rest = Object.values(listed).flat().map((a) => a.pane_id);
   return [...new Set([...asking, ...rest])];
 }
 

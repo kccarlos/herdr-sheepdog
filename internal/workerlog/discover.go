@@ -406,7 +406,7 @@ func newestRolloutFile(paths []string) string {
 // line that is not written yet is nobody's own; a record that does not say
 // (an older Codex's) is.
 func rolloutOrigin(path string) (subAgent, own bool) {
-	f, err := os.Open(path)
+	f, err := openRegular(path)
 	if err != nil {
 		return false, false
 	}

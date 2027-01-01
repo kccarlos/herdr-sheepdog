@@ -227,6 +227,8 @@ public struct Agent: Codable, Equatable, Identifiable, Sendable {
     public var project: ProjectTag?
     /// Whether it can be talked to by its own voice. Nil for an agent without one.
     public var call: VoiceCallOffer?
+    /// The step it is at, while it works on its own list (feature `agent-plan`).
+    public var plan: AgentPlan?
 
     public struct PullRequest: Codable, Equatable, Sendable {
         /// Its state in the daemon's words ("PR #12: checks running").
@@ -260,7 +262,7 @@ public struct Agent: Codable, Equatable, Identifiable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case alias, kind, name, state, journal, synthetic, spoken, cwd, title, attention, labels, terminal, sessions, project, call
+        case alias, kind, name, state, journal, synthetic, spoken, cwd, title, attention, labels, terminal, sessions, project, call, plan
         case viewOnly = "view_only"
         case codeState = "code_state"
         case pullRequest = "pull_request"
@@ -302,7 +304,8 @@ public struct Agent: Codable, Equatable, Identifiable, Sendable {
         pullRequest: PullRequest? = nil,
         heldMessage: HeldMessage? = nil,
         project: ProjectTag? = nil,
-        call: VoiceCallOffer? = nil
+        call: VoiceCallOffer? = nil,
+        plan: AgentPlan? = nil
     ) {
         self.paneID = paneID
         self.alias = alias
@@ -331,6 +334,7 @@ public struct Agent: Codable, Equatable, Identifiable, Sendable {
         self.heldMessage = heldMessage
         self.project = project
         self.call = call
+        self.plan = plan
     }
 
     /// The one-line subtitle on a chip: the pending question wins, then an
@@ -546,6 +550,8 @@ public struct PendingAction: Codable, Equatable, Sendable {
     public var button: String?
     /// Set when the user's own words can answer it.
     public var ownWords: OwnWords?
+    /// The change it is about (feature `pending-edit`). Nil when it is about none, or the daemon is older.
+    public var edit: PendingEdit?
 
     public enum OwnWords: String, Codable, Sendable {
         /// Typed as the answer.
@@ -555,7 +561,7 @@ public struct PendingAction: Codable, Equatable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, kind, question, options, agent, summary, command, factory, button
+        case id, kind, question, options, agent, summary, command, factory, button, edit
         case ownWords = "own_words"
         case createdAt = "created_at"
         case paneID = "pane_id"
@@ -574,7 +580,8 @@ public struct PendingAction: Codable, Equatable, Sendable {
         command: String? = nil,
         createdAt: Date? = nil,
         factory: FactoryAskMeta? = nil,
-        button: String? = nil
+        button: String? = nil,
+        edit: PendingEdit? = nil
     ) {
         self.id = id
         self.paneID = paneID
@@ -588,6 +595,7 @@ public struct PendingAction: Codable, Equatable, Sendable {
         self.createdAt = createdAt
         self.factory = factory
         self.button = button
+        self.edit = edit
     }
 
     public init(from decoder: Decoder) throws {
@@ -607,6 +615,7 @@ public struct PendingAction: Codable, Equatable, Sendable {
         button = try c.decodeIfPresent(String.self, forKey: .button)
         // A way this app does not know is none.
         ownWords = try c.decodeIfPresent(String.self, forKey: .ownWords).flatMap(OwnWords.init(rawValue:))
+        edit = (try? c.decodeIfPresent(PendingEdit.self, forKey: .edit)) ?? nil
     }
 
     /// A worker's approval prompt the user can answer by tap.
@@ -628,6 +637,8 @@ public struct PendingAction: Codable, Equatable, Sendable {
               var action = try? JSONDecoder().decode(PendingAction.self, from: data)
         else { return nil }
         if action.paneID.isEmpty { action.paneID = event.paneID ?? "" }
+        // The event has counts only: until the state brings the change, nothing can be answered.
+        if action.edit != nil { action.edit = PendingEdit(state: .reading) }
         self = action
     }
 }

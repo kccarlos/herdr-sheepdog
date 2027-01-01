@@ -85,8 +85,11 @@ final class SessionViewModel: ObservableObject {
     let agentDrafts: AgentDrafts
     /// What is written on question cards and not sent.
     let ownWords = OwnWordsDrafts()
+    /// The line after an answer: who needs you next.
+    let afterAnswer = AfterAnswerModel()
     let viewedFiles = ViewedFiles()
     let projectPages = ProjectPages()
+    let rowMoves = RowMoves()
     /// The agents as the screen groups them: running (blocked, working,
     /// idle and done) and the rest.
     var flock: Flock { agentsModel.flock }
@@ -198,7 +201,7 @@ final class SessionViewModel: ObservableObject {
     static func screenRouteStart(presented: Presentation?) -> ScreenRouteStart {
         switch presented {
         case nil: .openFresh
-        case .newAgent, .newShell, .spaces, .connection, .card, .newFactoryProject, .newProject, .archivedProjects, .plan, .misread, .wholeMessage, .call: .replaceSheet
+        case .newAgent, .newShell, .spaces, .connection, .card, .newFactoryProject, .newProject, .archivedProjects, .movedAgents, .plan, .misread, .wholeMessage, .call: .replaceSheet
         case .settings, .pairing, .consent, .primer, .demo: .ignore
         }
     }
@@ -1210,7 +1213,7 @@ final class SessionViewModel: ObservableObject {
             refreshSoon()
         case "card.shown":
             scheduleHistorySync()
-        case "pending.promoted":
+        case "pending.promoted", "pending.edit":
             refreshSoon()
         case "conversation.reset":
             // Fires for every reset, including our own (the app resets its
@@ -2098,34 +2101,6 @@ final class SessionViewModel: ObservableObject {
         if let approval, approval.pending.paneID == paneID { return approval }
         guard let question = agentsModel.questions.first(where: { $0.paneID == paneID }) else { return nil }
         return ApprovalFlow.Card(pending: question, phase: questionPhase(question.id))
-    }
-
-    /// The questions floating above the capsule on the Conversation: every
-    /// open one, the current computer's first and then by age (one
-    /// computer today, so by age), each with its tap state; the voice's
-    /// own one through `approval`, kept in front while it shows how it
-    /// ended.
-    var floatingQuestions: [ApprovalFlow.Card] {
-        let open = QuestionOrder.ordered(agentsModel.questions) { _ in true }
-        // A settled question with a row in the conversation collapses into
-        // that row at once (the motion pass); one without stays to say how
-        // it ended.
-        let settledVoice = approval.flatMap { card -> PendingAction? in
-            guard card.isSettled, !conversationModel.rows.contains(where: { row in
-                if case let .item(item) = row { return item.kind == .approval && item.pendingID == card.pending.id }
-                return false
-            }) else { return nil }
-            return card.pending
-        }
-        let list = QuestionOrder.floating(open: open, voice: settledVoice, voiceSettled: settledVoice != nil)
-        let local = list.map { question in
-            if let approval, approval.pending.id == question.id { return approval }
-            return ApprovalFlow.Card(pending: question, phase: questionPhase(question.id))
-        }
-        // Then the other computers' questions, oldest first.
-        return local + remoteQuestions.map { remote in
-            ApprovalFlow.Card(pending: remote.namespaced, phase: session(remote.computerID)?.phase(remote.pending.id) ?? .open(error: nil))
-        }
     }
 
     /// The ids of the questions still open, for the rows that point at them.

@@ -4,34 +4,6 @@ import SwiftUI
 // The cards of a project: one question at a time, and the reason why it does not go on. A permission is
 // the approval card of an agent (`ApprovalCardView`), with these in its header.
 
-private struct AnswersWaitKey: EnvironmentKey {
-    static let defaultValue = false
-}
-
-extension EnvironmentValues {
-    /// The card has just come: its answers take no touch yet (`StandsStill`).
-    var answersWait: Bool {
-        get { self[AnswersWaitKey.self] }
-        set { self[AnswersWaitKey.self] = newValue }
-    }
-}
-
-/// A card that has just come takes no touch until it has stood still for 500 ms: it can rise where
-/// another one was, under a thumb that is on its way.
-struct StandsStill: ViewModifier {
-    let id: String
-    @State private var stood: String?
-
-    func body(content: Content) -> some View {
-        content
-            .environment(\.answersWait, stood != id)
-            .task(id: id) {
-                try? await Task.sleep(for: .milliseconds(500))
-                if !Task.isCancelled { stood = id }
-            }
-    }
-}
-
 /// The first line of a card: who asks, and how long ago, or "1 of 2".
 struct ProjectCardHeader: View {
     let name: String

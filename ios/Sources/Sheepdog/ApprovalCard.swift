@@ -59,9 +59,13 @@ struct ApprovalCardView: View {
     @Environment(\.answersWait) private var answersWait
     @Environment(\.callCard) private var call
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    /// The question that has stood here for half a second. In a call one can
-    /// come up under a finger that was on its way to another button.
-    @State private var settled: String?
+    /// Whether what stands here has stood for half a second: a question can come
+    /// up, or its change can, under a finger that was on its way to another button.
+    @State private var settling = Settling()
+    /// The whole change, when it is open, and what comes after it closed.
+    @State private var full: EditPage?
+    @State private var afterFull: (() -> Void)?
+    @Environment(\.editActions) private var editActions
 
     private var pending: PendingAction { card.pending }
     private var factory: FactoryAskCardPresentation? { FactoryAskCardPresentation(pending) }
@@ -96,6 +100,13 @@ struct ApprovalCardView: View {
                 }
             }
             question
+            if isChanged {
+                Text("\(Text("Nothing was sent.").fontWeight(.semibold)) \(EditWords.changedRest)")
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("\(idPrefix).notSent")
+            }
             if let callLine, !card.isSettled {
                 Text(callLine)
                     .font(.subheadline)
@@ -103,7 +114,11 @@ struct ApprovalCardView: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("\(idPrefix).callLine")
             }
-            if let command = factory == nil ? pending.command?.trimmingCharacters(in: .whitespacesAndNewlines) : factory?.command,
+            if let edit = pending.edit {
+                EditPreview(question: pending, edit: edit, idPrefix: idPrefix, openTerminal: lookInTerminal) { index in
+                    full = EditPage(file: index)
+                }
+            } else if let command = factory == nil ? pending.command?.trimmingCharacters(in: .whitespacesAndNewlines) : factory?.command,
                !command.isEmpty {
                 // Up to three lines, never cut in the middle (where the
                 // dangerous part of a command usually is); a tap shows all.
@@ -152,18 +167,40 @@ struct ApprovalCardView: View {
                     .strokeBorder(borderTint, lineWidth: primary ? 1.5 : 1)
             }
         }
-        .task(id: pending.id) {
-            try? await Task.sleep(for: .milliseconds(500))
-            if !Task.isCancelled { settled = pending.id }
+        .settles(SettleMark(pending), $settling)
+        // It is about this change: another one, or an answer, closes it.
+        .onChange(of: SettleMark(pending)) { _, _ in full = nil }
+        .onChange(of: card.isSettled) { _, settled in if settled { full = nil } }
+        .fullScreenCover(item: $full, onDismiss: { afterFull?(); afterFull = nil }) { page in
+            EditFullView(
+                card: card, page: page, load: editActions?.load, close: { full = nil },
+                openTerminal: editActions.map { actions in
+                    {
+                        afterFull = { actions.terminal(pending.paneID, remote?.computerID ?? computer) }
+                        full = nil
+                    }
+                },
+                answer: answer
+            )
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(factory?.accessibilityLabel ?? ""), isEnabled: factory != nil)
         .accessibilityIdentifier("\(idPrefix).card")
     }
 
-    /// The card has just come: its answers take no touch yet. A project says so
-    /// for its cards (`StandsStill`); in a call it holds for every card.
-    private var arriving: Bool { answersWait || (call != nil && settled != pending.id) }
+    /// The card has just come, or what it asks has just changed: its answers take
+    /// no touch yet. A project says so for its cards too (`StandsStill`).
+    private var arriving: Bool { answersWait || pending.edit?.state == .reading || settling.waits(for: SettleMark(pending)) }
+
+    /// The answer to the change before this one was not sent.
+    private var isChanged: Bool {
+        if case let .open(error) = card.phase { return error == EditWords.changed }
+        return false
+    }
+
+    private var lookInTerminal: (() -> Void)? {
+        editActions.map { actions in { actions.terminal(pending.paneID, remote?.computerID ?? computer) } }
+    }
 
     /// Over a call the card stands in full and scrolls: the end of a command is
     /// read on the way to Yes.
@@ -220,7 +257,7 @@ struct ApprovalCardView: View {
     }
 
     private var questionText: some View {
-        Text(pending.displaySummary)
+        Text(pending.cardQuestion)
             .font(.body.weight(.semibold))
             .foregroundStyle(Theme.ink)
             .multilineTextAlignment(.leading)
@@ -315,7 +352,7 @@ struct ApprovalCardView: View {
         switch card.phase {
         case let .open(error):
             buttons(sending: nil)
-            if let error {
+            if let error, error != EditWords.changed { // that one stands over the change
                 Label(error, systemImage: "exclamationmark.triangle.fill")
                     .font(.caption)
                     .foregroundStyle(Theme.danger)
@@ -386,7 +423,7 @@ struct ApprovalCardView: View {
     /// In a call at the largest text: a plain Yes and No stand side by side, so
     /// that both are in view without scrolling. Empty: all below each other.
     private var shortPair: [PendingOption] {
-        guard call != nil, dynamicTypeSize.isAccessibilitySize, pending.button == nil, let options = pending.options, options.count > 2,
+        guard call != nil || pending.edit != nil, dynamicTypeSize.isAccessibilitySize, pending.button == nil, let options = pending.options, options.count > 2,
               let yes = options.first, let no = options.first(where: \.isNegative), yes.index != no.index,
               [yes, no].allSatisfy({ $0.displayLabel.count <= 4 && $0.displayDetail == nil && !$0.isRecommended }) else { return [] }
         return [yes, no]
@@ -398,7 +435,7 @@ struct ApprovalCardView: View {
 
     /// "Next" or "Submit", the terminal's word: sends every tick together.
     private func goButton(_ title: String, sending: Bool) -> some View {
-        Button {
+        SteadyButton {
             answer(ticked.sorted())
         } label: {
             HStack(spacing: 10) {
@@ -417,7 +454,7 @@ struct ApprovalCardView: View {
 /// as tall as its text. The label in semibold, a "Recommended" tag after
 /// it when the agent recommends it, and the description below in smaller,
 /// muted text; nothing is cut. A "No…" option's label is red.
-private struct OptionRow: View {
+struct OptionRow: View {
     let option: PendingOption
     let sending: Bool
     let enabled: Bool
@@ -428,7 +465,7 @@ private struct OptionRow: View {
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
+        SteadyButton(action: action) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 if let ticked {
                     Image(systemName: ticked ? "checkmark.square.fill" : "square")
