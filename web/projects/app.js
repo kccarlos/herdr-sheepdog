@@ -163,11 +163,12 @@ function go() {
   closeMenus();
   if (was.id !== route.id) {
     store('session', 'projects.draft.' + was.id, was.id ? $('words').value : undefined);
-    [picked, own, busy, fresh, landing, arrived] = ['', 0, '', '', null, true];
+    [picked, own, busy, fresh, landing, arrived, newest] = ['', 0, '', '', null, true, false];
     $('words').value = (route.id && store('session', 'projects.draft.' + route.id)) || '';
     if (route.id) {
       chat.open(route.id);
-      readView(route.id).then(paint, () => refresh());
+      const to = route.id;
+      readView(to).then(() => { newest = to === route.id; paint(); }, () => refresh());
     }
   }
   if (route.page === 'new' && was.page !== 'new') openForm();
@@ -266,7 +267,7 @@ const tooSoon = (box, e) => e.timeStamp - (box.cameAt ?? -1e9) < (calm.matches ?
 
 // ---------------------------------------------------------------- the conversation
 
-let landing = null, arrived = false; // arrived: nothing of this project was drawn yet; 'top': the lead's last message goes right under the line
+let landing = null, arrived = false, newest = false; // arrived: you have just come, newest: and it was read since; landing 'top': the lead's last message goes right under the line
 let beside = false; // what the rows are made from, beside the chat
 const chat = createChat({
   state, authedFetch, tell, changed: () => paint(),
@@ -381,6 +382,7 @@ function paint() {
   else { put($('aside'), () => ''); beside = false; chat.paint(null); }
   paintSheet();
   paintPair(page);
+  fit();
   const n = state.heads.reduce((sum, h) => sum + (h.needs_you || 0), 0);
   document.title = pageTitle(n, (route.id && head()?.name ? head().name + ' · ' : 'Projects · ') + 'Sheepdog');
 }
@@ -421,7 +423,7 @@ function paintLine(h, v) {
 function paintPage() {
   const v = view(), h = v || head();
   if (!h) { $('title').textContent = ''; beside = false; paintDock(null); chat.paint(null); return; }
-  if (v && arrived) {
+  if (v && arrived && newest) {
     arrived = false;
     if (v.line_kind === 'ready' && !opened(v)) landing = 'top';
   }
@@ -473,6 +475,13 @@ function paintDock(v) {
   $('send').classList.toggle('on', ready());
 }
 const ready = () => Boolean($('words').value.trim() || (!own && tray().some((f) => f.path))) && !(!own && tray().some((f) => !f.path && !f.error));
+
+/** A question longer than its place scrolls there, and has no room for a shadow. */
+function fit() {
+  const box = $('asks');
+  box.classList.remove('long');
+  box.classList.toggle('long', box.scrollHeight > box.clientHeight + 1);
+}
 
 /** The box that pairs this browser stands where you would act: under the question, or under the form. */
 function paintPair(page) {
@@ -882,6 +891,7 @@ if (window.ResizeObserver) new ResizeObserver(() => {
   const box = $('agent-chat-rows');
   box.style.setProperty('--bar', (box.offsetWidth - box.clientWidth) / 2 + 'px'); // the words stay over the field's
   if (landing) land();
+  fit();
 }).observe($('agent-chat-rows'));
 for (const type of ['wheel', 'touchmove', 'keydown']) $('agent-chat-rows').addEventListener(type, () => { landing = null; }, { passive: true }); // you read on your own from here
 followKeyboard();
