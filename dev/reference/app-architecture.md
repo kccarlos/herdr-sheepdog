@@ -321,6 +321,8 @@ nothing is rebuilt. The app never changes the current computer on its own.
   microphone without touching the person's own mute (`SessionCore.callChanged`).
 - **After a lost connection the microphone stays shut** until the daemon has said what the
   call is: it puts a client that comes back straight into the call.
+- **Without this device's sound** (`SessionCore.callAudio`) the call says Paused, never
+  Listening, with Resume where only the person can bring it back: the orb is not there.
 - **One place at a time** (`VoiceCallPlace`): large over everything, a row, or iPad's
   column. An agent's page shows the row above its message field and reports itself
   (`CallPageReport`); elsewhere it stands where the capsule does.

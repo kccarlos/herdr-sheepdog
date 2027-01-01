@@ -39,6 +39,7 @@ struct SessionCallView: View {
             canInterrupt: core.canInterrupt,
             turnHint: core.showsTurnHint,
             sheepdogSpeaks: !core.isOn && model.voice.isHeard,
+            problem: calls.audioProblem,
             endsSoon: { core.endsSoon(now: $0) },
             own: calls.ownQuestion,
             opened: opened,
@@ -63,6 +64,7 @@ struct SessionCallView: View {
         let ownerID = model.currentComputerID
         return CallActions(
             mute: { model.voice.toggleMute() },
+            resume: { model.resumeAudio() },
             back: { calls.back() },
             small: { calls.setLarge(false) },
             openChat: { calls.openChat() },
@@ -172,9 +174,11 @@ struct SessionCallRow: View {
                     since: calls.core.startedAt,
                     muted: model.voice.isMuted,
                     asks: calls.ownQuestion != nil,
+                    canInterrupt: calls.core.canInterrupt,
                     meter: model.voice.meter,
                     show: { calls.setLarge(true) },
                     mute: { model.voice.toggleMute() },
+                    resume: { model.resumeAudio() },
                     back: { calls.back() }
                 )
             }

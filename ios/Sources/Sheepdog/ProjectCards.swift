@@ -211,7 +211,7 @@ struct ProjectDecisionCard: View {
     private var ways: some View {
         HStack {
             if let writeOwn {
-                ProjectTextButton("Say something else", action: writeOwn).accessibilityIdentifier("project.decision.\(decision.n).else")
+                ProjectTextButton(call == nil ? "Say something else" : "Write something else", action: writeOwn).accessibilityIdentifier("project.decision.\(decision.n).else")
             }
             Spacer(minLength: 12)
             if let dismiss {

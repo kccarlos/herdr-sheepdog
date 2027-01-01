@@ -312,9 +312,11 @@ struct CallRow: View {
     let muted: Bool
     /// The called agent asks.
     var asks = false
+    var canInterrupt = false
     var meter: VoiceMeter?
     let show: () -> Void
     let mute: () -> Void
+    let resume: () -> Void
     let back: () -> Void
 
     var body: some View {
@@ -345,12 +347,16 @@ struct CallRow: View {
             .buttonStyle(.plain)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("On a call with \(name), \(program). Show the call")
-            .accessibilityValue(asks ? "\(VoiceCallWords.subject(name)) asks you. \(VoiceCallWords.rowQuestion(look))" : VoiceCallWords.rowState(look))
+            .accessibilityValue(asks ? "\(VoiceCallWords.subject(name)) asks you. \(VoiceCallWords.rowQuestion(look, canInterrupt: canInterrupt))" : VoiceCallWords.rowState(look))
             .accessibilityAddTraits(.isButton)
             .accessibilitySortPriority(3)
             .accessibilityIdentifier("call.row")
-            CallMuteIcon(look: look, muted: muted, action: mute)
-                .accessibilitySortPriority(1)
+            if look.canResume {
+                resumeButton.accessibilitySortPriority(1)
+            } else {
+                CallMuteIcon(look: look, muted: muted, action: mute)
+                    .accessibilitySortPriority(1)
+            }
             Button(action: back) {
                 HStack(spacing: 7) {
                     DogHead(size: 28)
@@ -381,10 +387,27 @@ struct CallRow: View {
         .accessibilityLabel("Call")
     }
 
+    private var resumeButton: some View {
+        Button(action: resume) {
+            Text(VoiceCallWords.resume)
+                .font(.subheadline.weight(.semibold))
+                .fixedSize()
+                .foregroundStyle(Theme.onAccent)
+                .padding(.horizontal, 12)
+                .frame(minHeight: 44)
+                .background(Capsule().fill(Theme.danger))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Turns the sound of the call on again")
+        .accessibilityIdentifier("call.resume")
+    }
+
     @ViewBuilder private var second: some View {
         if asks {
-            Text(VoiceCallWords.rowQuestion(look))
-        } else if look.kind == .reconnecting || look.kind == .ringing {
+            Text(VoiceCallWords.rowQuestion(look, canInterrupt: canInterrupt))
+        } else if look.kind == .reconnecting || look.kind == .ringing || look.canResume {
+            // Beside Resume there is no room for the time.
             Text(VoiceCallWords.rowState(look))
         } else {
             CallClock(before: VoiceCallWords.rowState(look), since: since)

@@ -84,6 +84,8 @@ that it speaks, grey that it can't hear you.
   you say there goes to its own program, and Sheepdog does not check it.
 - **Another agent or a project asks:** a yellow line says who. While you have its question open, the
   agent in the call can't hear you, so a "yes" said aloud reaches nobody. Tap the answer.
+- **Paused, with Resume:** a phone call or another app took the sound. Tap **Resume**
+  when that is over.
 - **With the screen locked:** the Lock Screen and the Dynamic Island show the call, with
   **Mute** and **Back**.
 

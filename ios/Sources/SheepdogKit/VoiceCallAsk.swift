@@ -96,7 +96,7 @@ public struct VoiceCallCardContext: Equatable, Sendable {
     /// The agent in the call.
     public var paneID: String
     public var name: String
-    /// The app paused the microphone for a question.
+    /// It does not hear the person now: muted, paused or no connection.
     public var paused: Bool
 
     public init(paneID: String, name: String, paused: Bool) {

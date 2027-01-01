@@ -114,7 +114,7 @@ struct ApprovalCardView: View {
                         .font(.subheadline.monospaced())
                         .foregroundStyle(Theme.ink)
                         .multilineTextAlignment(.leading)
-                        .lineLimit(commandExpanded ? nil : 3)
+                        .lineLimit(commandExpanded || showsWholeCommand ? nil : 3)
                         .truncationMode(.tail)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, 10)
@@ -124,7 +124,7 @@ struct ApprovalCardView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Command: \(command)")
-                .accessibilityHint(commandExpanded ? "" : "Shows the whole command")
+                .accessibilityHint(commandExpanded || showsWholeCommand ? "" : "Shows the whole command")
                 .accessibilityIdentifier("\(idPrefix).command")
             }
             phaseView
@@ -164,6 +164,10 @@ struct ApprovalCardView: View {
     /// The card has just come: its answers take no touch yet. A project says so
     /// for its cards (`StandsStill`); in a call it holds for every card.
     private var arriving: Bool { answersWait || (call != nil && settled != pending.id) }
+
+    /// Over a call the card stands in full and scrolls: the end of a command is
+    /// read on the way to Yes.
+    private var showsWholeCommand: Bool { call != nil && questionLines == nil && !embedded }
 
     /// In a call, on the question of another agent than the called one: what
     /// is said aloud does not answer it.
@@ -356,7 +360,7 @@ struct ApprovalCardView: View {
             }
             if let button = pending.button { goButton(button, sending: sending != nil) }
             if let way = pending.ownWords, let ownWords {
-                OwnWordsField(question: pending.id, way: way, sender: ownWords, enabled: sending == nil && !arriving,
+                OwnWordsField(question: pending.id, way: way, sender: ownWords, writes: callLine != nil, enabled: sending == nil && !arriving,
                               sending: sending?.index == ApprovalFlow.ownWordsIndex, idPrefix: idPrefix)
             }
         }

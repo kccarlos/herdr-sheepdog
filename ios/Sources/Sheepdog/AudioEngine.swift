@@ -74,6 +74,8 @@ final class AudioEngine {
     /// iOS paused the audio and would not resume it (true), or it was
     /// resumed or stopped (false).
     var onPausedChanged: ((Bool) -> Void)?
+    /// An interruption began or ended, whatever comes of it.
+    var onInterruptedChanged: ((Bool) -> Void)?
     /// The engine stopped by itself: a route change it could not rebuild
     /// the capture chain for. The words say why.
     var onStopped: ((String) -> Void)?
@@ -112,7 +114,9 @@ final class AudioEngine {
     private var watchdog = MicSignalWatchdog()
     private var queue = PlaybackQueue()
     private var wasSpeaking = false
-    private var interrupted = false
+    private var interrupted = false {
+        didSet { if interrupted != oldValue { onInterruptedChanged?(interrupted) } }
+    }
     /// The `.playAndRecord` session is active and ours: false until
     /// `configureSession` succeeds, and again while iOS holds the audio.
     /// Installing a tap on an input iOS will not let us record from throws

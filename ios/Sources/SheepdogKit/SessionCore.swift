@@ -114,6 +114,9 @@ public struct SessionCore: Equatable, Sendable {
         /// (`audioAvailable`) or the user asks (unmute, tap to resume):
         /// a start while iOS holds the audio cannot succeed.
         public var engineStopped = false
+        /// iOS has the audio now, for a phone call or another app, and has not
+        /// said yet whether it gives it back.
+        public var taken = false
         /// Paused in the background: Keep listening with the screen locked
         /// is off and the app left the foreground.
         public var backgroundSuspended = false
@@ -152,6 +155,16 @@ public struct SessionCore: Equatable, Sendable {
         !mic.unavailable && !suspension.pausedByIOS && !suspension.engineStopped
             && AudioLifecycle.engineShouldRun(socketOpen: connection.socket == .open, voice: voice.status, suspended: suspension.backgroundSuspended)
     }
+
+    /// Whether a voice call has this device's sound.
+    public var callAudio: VoiceCallAudio {
+        if suspension.pausedByIOS || suspension.engineStopped { return .stopped }
+        if suspension.taken { return .taken }
+        return mic.unavailable ? .noMicrophone : .runs
+    }
+
+    /// In a voice call: nobody hears the person, for whatever reason.
+    public var callMicOff: Bool { mic.off || suspension.backgroundSuspended || callAudio != .runs }
 
     public var stateInputs: SessionState.Inputs {
         SessionState.Inputs(
@@ -462,9 +475,13 @@ public struct SessionCore: Equatable, Sendable {
         case let .interruption(paused):
             suspension.pausedByIOS = paused
 
+        case let .audioTaken(taken):
+            suspension.taken = taken
+
         case .resumeTapped:
-            // An engine that stopped by itself is started, not resumed.
-            if suspension.engineStopped {
+            // An engine that stopped by itself, or never started, is started,
+            // not resumed.
+            if suspension.engineStopped || mic.unavailable {
                 suspension.engineStopped = false
                 startAudioIfNeeded(&effects)
             } else {
@@ -555,6 +572,7 @@ public struct SessionCore: Equatable, Sendable {
         suspension.backgroundSuspended = false
         suspension.pausedByIOS = false
         suspension.engineStopped = false
+        suspension.taken = false
         connection.muteSync.reset()
         voice = Voice()
         mic.gateClosed = false
@@ -730,7 +748,9 @@ public enum SessionEvent: Equatable, Sendable {
     /// `voice-command` `ptt`: another client's hold-to-talk.
     case remotePTT(Bool)
     case talkModeChanged(TalkMode)
-    /// The orb's "Audio paused by iOS — tap to resume".
+    /// An interruption by iOS began or ended.
+    case audioTaken(Bool)
+    /// The orb's "Audio paused by iOS — tap to resume", and Resume in a call.
     case resumeTapped
     case stopTapped
     case keepListeningLockedChanged(Bool)

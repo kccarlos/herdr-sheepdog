@@ -58,7 +58,7 @@ final class VoiceCallCoreTests: XCTestCase {
         var core = VoiceCallCore()
         XCTAssertEqual(core.apply(.asked(blog), now: t0), [])
         XCTAssertTrue(core.large && core.isActive, "the screen comes at once")
-        XCTAssertEqual(VoiceCallLook(core, muted: false, agentSpeaks: false).kind, .ringing)
+        XCTAssertEqual(VoiceCallLook(core, muted: false, agentSpeaks: false, audio: .runs).kind, .ringing)
         _ = core.apply(.requested, now: t0)
         XCTAssertEqual(core.apply(.accepted(call(.ringing)), now: t0), [])
         XCTAssertEqual(core.stage, .ringing)
@@ -152,7 +152,7 @@ final class VoiceCallCoreTests: XCTestCase {
         var p = phone()
         p.happens(.connectionLost, at(10))
         _ = p.session.apply(.socketClosed(reason: "connection lost", willRetry: true), now: at(10))
-        XCTAssertEqual(VoiceCallLook(p.calls, muted: false, agentSpeaks: false).kind, .reconnecting)
+        XCTAssertEqual(VoiceCallLook(p.calls, muted: false, agentSpeaks: false, audio: .runs).kind, .reconnecting)
         _ = p.session.apply(.socketOpened, now: at(15))
         XCTAssertTrue(p.session.connection.socketMuted, "the socket says mute on open")
         _ = p.session.apply(.status(.status(.connected, muted: true)), now: at(15))
@@ -282,5 +282,64 @@ final class VoiceCallCoreTests: XCTestCase {
         XCTAssertEqual(p.effects.first, .setManualGate(false), "shut before the microphone opens")
         XCTAssertFalse(p.session.mic.muted)
         XCTAssertEqual(p.session.mic.talkMode, .holdToTalk)
+    }
+
+    // MARK: - Without this device's sound
+
+    private func look(_ phone: Phone, agentSpeaks: Bool = false) -> VoiceCallLook {
+        VoiceCallLook(phone.calls, muted: phone.session.mic.muted, agentSpeaks: agentSpeaks, audio: phone.session.callAudio)
+    }
+
+    /// Catches a call that says "Listening to you" after iOS kept the audio, the engine stopped or the
+    /// microphone did not start, and one without a way back.
+    func testWithoutSoundTheCallNeverSaysThatItListens() {
+        let losses: [(SessionEvent, String)] = [(.interruption(paused: true), "iOS kept the audio"), (.audioStopped("gone"), "the engine stopped"),
+                                                (.audioStartFailed("no"), "the microphone did not start")]
+        for (loss, name) in losses {
+            var p = phone()
+            XCTAssertEqual(look(p).kind, .listening, name)
+            XCTAssertFalse(p.session.callMicOff, name)
+            _ = p.session.apply(loss, now: at(1))
+            XCTAssertEqual(look(p).kind, .paused, name)
+            XCTAssertTrue(look(p).canResume, name)
+            XCTAssertFalse(look(p).hearsYou, name)
+            XCTAssertTrue(p.session.callMicOff, "the Live Activity: \(name)")
+            XCTAssertEqual(VoiceCallWords.state(look(p), name: "blog"), "Paused. blog can’t hear you", name)
+        }
+    }
+
+    /// Catches a Resume that does nothing for an engine that is not running.
+    func testResumeBringsTheSoundBack() {
+        var p = phone()
+        _ = p.session.apply(.interruption(paused: true), now: at(1))
+        XCTAssertEqual(p.session.apply(.resumeTapped, now: at(2)), [.resumeAudio])
+        _ = p.session.apply(.interruption(paused: false), now: at(2))
+        XCTAssertEqual(look(p).kind, .listening)
+
+        _ = p.session.apply(.audioStartFailed("no"), now: at(3))
+        XCTAssertEqual(p.session.apply(.resumeTapped, now: at(4)), [.startAudio])
+        XCTAssertEqual(look(p).kind, .paused, "not before it runs")
+        _ = p.session.apply(.audioStarted(gateClosed: false), now: at(4))
+        XCTAssertEqual(look(p).kind, .listening)
+    }
+
+    /// Catches "Listening" during a phone call, and a Resume that cannot work yet.
+    func testWhileSomethingElseHasTheAudioTheCallIsPaused() {
+        var p = phone()
+        _ = p.session.apply(.audioTaken(true), now: at(1))
+        XCTAssertEqual(look(p).kind, .paused)
+        XCTAssertFalse(look(p).canResume)
+        _ = p.session.apply(.audioTaken(false), now: at(2))
+        XCTAssertEqual(look(p).kind, .listening)
+    }
+
+    /// Catches a mute that is lost, or hidden, behind Resume.
+    func testAMutedCallIsMutedAgainAfterResume() {
+        var p = phone()
+        _ = p.session.apply(.muteTapped, now: at(1))
+        _ = p.session.apply(.interruption(paused: true), now: at(2))
+        XCTAssertTrue(look(p).canResume)
+        _ = p.session.apply(.interruption(paused: false), now: at(3))
+        XCTAssertEqual(look(p).kind, .muted)
     }
 }

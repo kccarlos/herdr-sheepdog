@@ -9,7 +9,7 @@ import SwiftUI
 struct CallGallery: View {
     enum Shown: String {
         case ringing, sentence, listening, quiet, speaking, hint, muted, reconnecting
-        case asks, asksMuted, others, other, otherBoth, decision
+        case asks, asksMuted, others, other, otherBoth, decision, stopped
         case agree, started, cannot, elsewhere, question, device
         case rows, ends, wayIn, column, columnAsks
     }
@@ -85,6 +85,9 @@ struct CallGallery: View {
         case .muted:
             out.look = VoiceCallLook(.muted)
             out.muted = true
+        case .stopped:
+            out.look = VoiceCallLook(.paused, canResume: true)
+            out.problem = "iOS kept the audio for something else."
         case .reconnecting: out.look = VoiceCallLook(.reconnecting)
         case .asks, .columnAsks: out.own = own
         case .asksMuted:
@@ -157,7 +160,7 @@ struct CallGallery: View {
 
     private func row(_ look: VoiceCallLook, muted: Bool = false, asks: Bool = false) -> some View {
         CallRow(name: name, program: "Antigravity", look: look, since: Date(timeIntervalSinceNow: -134), muted: muted, asks: asks,
-                show: {}, mute: {}, back: {})
+                show: {}, mute: {}, resume: {}, back: {})
     }
 
     private var rows: some View {
@@ -166,6 +169,7 @@ struct CallGallery: View {
             row(VoiceCallLook(.speaking))
             row(VoiceCallLook(.muted), muted: true)
             row(VoiceCallLook(.paused))
+            row(VoiceCallLook(.paused, canResume: true))
             row(VoiceCallLook(.reconnecting))
             row(VoiceCallLook(.listening), asks: true)
             row(VoiceCallLook(.muted), muted: true, asks: true)

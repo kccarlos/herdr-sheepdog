@@ -117,11 +117,25 @@ final class VoiceCallTests: XCTestCase {
             VoiceCallWords.ownQuestion(look, name: "blog", canInterrupt: interrupt)
         }
         XCTAssertEqual(line(VoiceCallLook(.listening)), "Say it, or tap")
-        XCTAssertEqual(line(VoiceCallLook(.speaking)), "Tap, or say it when blog has finished")
+        XCTAssertEqual(line(VoiceCallLook(.speaking)), "Tap to answer", "it does not listen yet")
         XCTAssertEqual(line(VoiceCallLook(.speaking), interrupt: true), "Say it, or tap")
         for kind in [VoiceCallLook.Kind.muted, .paused, .reconnecting] {
             XCTAssertEqual(line(VoiceCallLook(kind)), "Tap. blog can’t hear you")
         }
+        XCTAssertEqual(VoiceCallWords.rowQuestion(VoiceCallLook(.listening), canInterrupt: false), "Say it, or tap")
+        XCTAssertEqual(VoiceCallWords.rowQuestion(VoiceCallLook(.speaking), canInterrupt: false), "Tap to answer")
+        XCTAssertEqual(VoiceCallWords.rowQuestion(VoiceCallLook(.speaking), canInterrupt: true), "Say it, or tap")
+        XCTAssertEqual(VoiceCallWords.rowQuestion(VoiceCallLook(.muted), canInterrupt: true), "Tap to answer")
+    }
+
+    /// Catches a banner that sends the person to an orb that a call has replaced.
+    func testABannerInACallNamesResume() throws {
+        for notice in [LocalNotice.audioNotGivenBack, .audioFailedToResume("x"), .audioStopped("The microphone went away.")] {
+            let hint = VoiceCallWords.bannerHint(notice.text)
+            XCTAssertFalse(hint.contains("orb"), hint)
+        }
+        XCTAssertEqual(VoiceCallWords.bannerHint("Finish the call or whatever is using audio, then tap the orb again."),
+                       "Finish the call or whatever is using audio, then tap Resume again.")
     }
 
     func testTheTimeOfACall() {

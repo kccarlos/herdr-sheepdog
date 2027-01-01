@@ -81,7 +81,8 @@ final class VoiceCallModel {
     // MARK: - What the screens show
 
     var look: VoiceCallLook {
-        VoiceCallLook(core, muted: session?.voice.isMuted ?? false, agentSpeaks: session?.voice.isHeard ?? false)
+        VoiceCallLook(core, muted: session?.voice.isMuted ?? false, agentSpeaks: session?.voice.isHeard ?? false,
+                      audio: session?.voice.callAudio ?? .runs)
     }
 
     /// The call as a row: always there while the large one is not.
@@ -129,17 +130,20 @@ final class VoiceCallModel {
     /// It was answered or is gone: the card closes, and never shows another.
     var openedIsOver: Bool { core.opened != nil && openedAsk == nil }
 
+    /// The sound stopped: why, in the banner's words, which the call covers.
+    var audioProblem: String? { look.canResume ? session?.notices.banner?.message : nil }
+
     /// What the cards of other agents say while a call is on.
     var cardContext: VoiceCallCardContext? {
         guard core.isOn, let callee = core.callee else { return nil }
-        return VoiceCallCardContext(paneID: callee.paneID, name: callee.name, paused: core.isPaused)
+        return VoiceCallCardContext(paneID: callee.paneID, name: callee.name, paused: !look.hearsYou)
     }
 
     /// The Live Activity's call.
     var activity: LiveActivityContent.Call? {
         guard core.isOn, let callee = core.callee, let since = core.startedAt, let voice = session?.voice else { return nil }
         return .init(name: callee.name, program: callee.program.name, since: since,
-                     micOff: voice.isMuted || core.micHeld || voice.core.suspension.backgroundSuspended)
+                     micOff: core.micHeld || voice.core.callMicOff)
     }
 
     // MARK: - Talk to it

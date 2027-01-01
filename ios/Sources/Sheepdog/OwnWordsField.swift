@@ -24,6 +24,8 @@ struct OwnWordsField: View {
     let question: String
     let way: PendingAction.OwnWords
     let sender: OwnWordsSender
+    /// In a voice call, on a question that words said aloud do not answer.
+    var writes = false
     let enabled: Bool
     let sending: Bool
     /// Identifier prefix of the card.
@@ -31,7 +33,7 @@ struct OwnWordsField: View {
     @FocusState private var focused: Bool
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-    private var title: String { way == .decline ? "Say what to do instead" : "Your own answer" }
+    private var title: String { way == .decline ? (writes ? "Write what to do instead" : "Say what to do instead") : "Your own answer" }
 
     private var text: Binding<String> {
         Binding(get: { sender.drafts.words[question] ?? "" }, set: { sender.drafts.words[question] = $0 })

@@ -1,5 +1,19 @@
 import Foundation
 
+/// What iOS leaves a voice call of this device's sound.
+public enum VoiceCallAudio: Equatable, Sendable {
+    case runs
+    /// Something else has it now; iOS may give it back by itself.
+    case taken
+    /// iOS did not give it back, or the audio engine stopped.
+    case stopped
+    /// The microphone would not start; the agent is still heard.
+    case noMicrophone
+
+    /// Only the person can bring it back.
+    public var canResume: Bool { self == .stopped || self == .noMicrophone }
+}
+
 /// How a call looks now: the ring around the agent's square and the word under
 /// its name. Connected and neither speaking nor muted is always listening, also
 /// while the agent works in silence: the answer to "can I talk?".
@@ -11,18 +25,24 @@ public struct VoiceCallLook: Equatable, Hashable, Sendable {
     public var kind: Kind
     /// The blue rings: the agent is heard, also while nobody hears the person.
     public var speaks: Bool
+    /// Resume, in place of Mute: the sound stopped, and a tap brings it back.
+    public var canResume: Bool
 
-    public init(_ kind: Kind, speaks: Bool = false) {
+    public init(_ kind: Kind, speaks: Bool = false, canResume: Bool = false) {
         self.kind = kind
+        self.canResume = canResume
         self.speaks = speaks || kind == .speaking
     }
 
     /// - agentSpeaks: this device plays the agent's sound.
-    public init(_ core: VoiceCallCore, muted: Bool, agentSpeaks: Bool) {
+    /// - audio: without it nothing is heard, whatever the call says.
+    public init(_ core: VoiceCallCore, muted: Bool, agentSpeaks: Bool, audio: VoiceCallAudio) {
         if core.isReconnecting {
             self.init(.reconnecting)
         } else if core.stage != .on {
             self.init(.ringing)
+        } else if audio != .runs {
+            self.init(.paused, speaks: agentSpeaks && audio == .noMicrophone, canResume: audio.canResume)
         } else if core.isPaused {
             self.init(.paused, speaks: agentSpeaks)
         } else if muted {
@@ -91,6 +111,11 @@ public enum VoiceCallWords {
     public static let reconnectHint = "The call ends after 30 seconds."
     public static let sentenceHint = "Sheepdog finishes its sentence first."
     public static let soundHint = "You will hear a short sound when it is on."
+    public static let resume = "Resume"
+    /// A banner's hint in a call, where the orb is not there.
+    public static func bannerHint(_ hint: String) -> String {
+        hint.replacingOccurrences(of: "Tap the orb", with: "Tap Resume").replacingOccurrences(of: "tap the orb", with: "tap Resume")
+    }
     public static let onHold = "Sheepdog is on hold and hears nothing."
     public static let backToSheepdog = "Back to Sheepdog"
     /// On the called agent's card.
@@ -102,13 +127,16 @@ public enum VoiceCallWords {
     public static func ownQuestion(_ look: VoiceCallLook, name: String, canInterrupt: Bool) -> String {
         switch look.kind {
         case .listening: return "Say it, or tap"
-        case .speaking: return canInterrupt ? "Say it, or tap" : "Tap, or say it when \(object(name)) has finished"
+        case .speaking: return canInterrupt ? "Say it, or tap" : "Tap to answer"
         case .ringing, .muted, .paused, .reconnecting: return "Tap. \(subject(name)) can’t hear you"
         }
     }
 
     /// The row's second line while the called agent asks.
-    public static func rowQuestion(_ look: VoiceCallLook) -> String { look.hearsYou ? "Say it, or tap" : "Tap to answer" }
+    /// Never "say it" while it speaks and does not listen.
+    public static func rowQuestion(_ look: VoiceCallLook, canInterrupt: Bool) -> String {
+        look.kind == .listening || (look.kind == .speaking && canInterrupt) ? "Say it, or tap" : "Tap to answer"
+    }
 
     /// On another agent's question while a call is on.
     public static func otherQuestion(name: String, paused: Bool) -> String {

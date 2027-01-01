@@ -15,6 +15,8 @@ struct CallScene {
     var turnHint = false
     /// While it rings: Sheepdog still says its sentence.
     var sheepdogSpeaks = false
+    /// The sound stopped (`look.canResume`): why.
+    var problem: String?
     /// Nobody has spoken for nine minutes.
     var endsSoon: (Date) -> Bool = { _ in false }
     /// The called agent's own question.
@@ -34,6 +36,8 @@ struct CallScene {
 
 struct CallActions {
     var mute: () -> Void = {}
+    /// The sound stopped: take it back.
+    var resume: () -> Void = {}
     /// Back to Sheepdog, and Cancel.
     var back: () -> Void = {}
     /// The page below shows; the call goes on.
@@ -262,6 +266,8 @@ struct CallLargeView: View {
                     .padding(.top, 14)
             } else if scene.look.kind == .reconnecting {
                 Text(VoiceCallWords.reconnectHint)
+            } else if scene.look.canResume, let problem = scene.problem {
+                Text(problem).accessibilityIdentifier("call.problem")
             } else if scene.turnHint {
                 Text(VoiceCallWords.turnHint)
             } else {
@@ -396,10 +402,10 @@ struct CallLargeView: View {
 
     private var bottom: some View {
         VStack(spacing: 10) {
-            if !scene.rings, scene.opened == nil {
+            if !scene.rings, scene.opened == nil || scene.look.canResume {
                 HStack(spacing: 10) {
-                    muteButton
-                    if !column { chatButton }
+                    if scene.look.canResume { resumeButton } else { muteButton }
+                    if !column, scene.opened == nil { chatButton }
                 }
             }
             backButton
@@ -428,6 +434,20 @@ struct CallLargeView: View {
         .buttonStyle(CallButtonStyle(kind: scene.muted ? .unmute : .plain))
         .accessibilitySortPriority(3)
         .accessibilityIdentifier("call.mute")
+    }
+
+    /// In the place of Mute: until then nobody hears the person.
+    private var resumeButton: some View {
+        Button(action: actions.resume) {
+            HStack(spacing: 9) {
+                Image(systemName: "play.fill").accessibilityHidden(true)
+                Text(VoiceCallWords.resume)
+            }
+        }
+        .buttonStyle(CallButtonStyle(kind: .unmute))
+        .accessibilityHint("Turns the sound of the call on again")
+        .accessibilitySortPriority(3)
+        .accessibilityIdentifier("call.resume")
     }
 
     private var chatButton: some View {
@@ -474,6 +494,7 @@ struct CallLargeView: View {
                 largestWho(short: false)
                 hint
             }
+            if scene.look.canResume { resumeButton }
             othersLine.padding(.horizontal, -12)
             if !scene.rings, scene.opened == nil {
                 if !column { chatButton }
@@ -504,7 +525,8 @@ struct CallLargeView: View {
 
     private var largestBar: some View {
         HStack(spacing: 10) {
-            if !scene.rings {
+            // Resume has its word in the text above.
+            if !scene.rings, !scene.look.canResume {
                 CallMuteIcon(look: scene.look, muted: scene.muted, size: 64, action: actions.mute)
                     .accessibilitySortPriority(3)
             }

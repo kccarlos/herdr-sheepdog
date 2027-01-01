@@ -81,6 +81,8 @@ final class VoiceEngine {
     private(set) var isHeard = false
     /// The speech detector hears the person now.
     private(set) var hearsPerson = false
+    /// Whether a voice call has this device's sound.
+    private(set) var callAudio = VoiceCallAudio.runs
     /// The provider the live `/ws` status names.
     private(set) var liveVoiceProvider: String? {
         didSet { providerSourcesChanged() }
@@ -352,6 +354,7 @@ final class VoiceEngine {
         audio.onPausedChanged = { [weak self] paused in
             self?.send(.interruption(paused: paused))
         }
+        audio.onInterruptedChanged = { [weak self] taken in self?.send(.audioTaken(taken)) }
         audio.onNotice = { [weak self] notice in
             guard let self else { return }
             self.host?.voiceEngine(self, notice: notice)
@@ -543,6 +546,7 @@ final class VoiceEngine {
         }
         host?.voiceEngine(self, handshakeChanged: core.connection.handshake)
         if isHeard != core.playback.heldSpeaking { isHeard = core.playback.heldSpeaking }
+        if callAudio != core.callAudio { callAudio = core.callAudio }
         if hearsPerson != core.mic.speaking { hearsPerson = core.mic.speaking }
         let next = core.sessionState
         if next != state { state = next }
