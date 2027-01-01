@@ -101,8 +101,8 @@
       "status": 409,
       "body": {
         "code": "typing",
-        "error": "Words that were not sent stand in the lead's terminal.",
-        "fix": "Send or clear them there."
+        "error": "There is unfinished text in the lead's terminal.",
+        "fix": "Send or clear it there, then answer again."
       }
     },
     {

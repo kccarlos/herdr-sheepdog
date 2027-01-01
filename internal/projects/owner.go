@@ -336,7 +336,11 @@ func (e *Engine) say(ctx context.Context, dev, id string, w HeldWords) (Said, er
 		case WaitAsks, WaitMenu:
 			return Said{}, errLeadAsks()
 		case WaitTyping:
-			return Said{}, refuse(CodeTyping, "Words that were not sent stand in the lead's terminal.", "Send or clear them there.")
+			again := "send your message again"
+			if w.Decision != 0 {
+				again = "answer again"
+			}
+			return Said{}, refuse(CodeTyping, "There is unfinished text in the lead's terminal.", "Send or clear it there, then "+again+".")
 		}
 		return Said{}, errUnreachable()
 	}
