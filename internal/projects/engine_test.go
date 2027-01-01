@@ -766,6 +766,7 @@ func TestAnotherAgentInTheTerminal(t *testing.T) {
 
 // Guards against a text that is over the limit in bytes, and so tried for ever:
 // a character can have four.
+// slow: fills a project to every limit it checks, and each command writes that record of some megabytes.
 func TestTextsFitInBytes(t *testing.T) {
 	r := newRig(t)
 	wide := func(n int) string { return strings.Repeat("🌱", n) }
