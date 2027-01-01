@@ -98,10 +98,12 @@ func (f *fakeCalls) clients() string {
 }
 func (f *fakeCalls) heard() []byte { f.mu.Lock(); defer f.mu.Unlock(); return bytes.Clone(f.mic) }
 
-func callHarness(t *testing.T) (*harness, *fakeCalls) {
+// callHarness is a server with calls, and the ticket of a paired phone.
+func callHarness(t *testing.T) (*harness, *fakeCalls, string) {
 	t.Helper()
 	f := &fakeCalls{}
-	return newHarness(t, harnessOpts{voice: true, calls: f}), f
+	h := newHarness(t, harnessOpts{voice: true, calls: f})
+	return h, f, h.pairDevice().ticket
 }
 
 var knowsCalls = []string{wsproto.FeatureVoiceCall}
@@ -122,7 +124,11 @@ func dialCaller(t *testing.T, h *harness, ticket string, features []string) *wsC
 	conn.SetReadLimit(1 << 20)
 	t.Cleanup(func() { _ = conn.CloseNow() })
 	c := &wsClient{t: t, conn: conn, ctx: ctx}
-	ready := wsproto.ClientReady(wsproto.ProtocolVersion, testClient)
+	info := testClient
+	if len(features) > 1 {
+		info.Platform = features[1] // no feature anybody knows
+	}
+	ready := wsproto.ClientReady(wsproto.ProtocolVersion, info)
 	ready.Features = features
 	c.send(ready)
 	c.expect(wsproto.TypeBotReady)
@@ -159,8 +165,8 @@ func (c *wsClient) sound(n int) (pcm []byte, types []string) {
 // Guards against two voices at once, sound that goes to the front desk or to its
 // provider during a call, and a front desk that stays silent after it.
 func TestCallHasTheSound(t *testing.T) {
-	h, f := callHarness(t)
-	c := dialCaller(t, h, "", knowsCalls)
+	h, f, phone := callHarness(t)
+	c := dialCaller(t, h, phone, knowsCalls)
 	c.expect(wsproto.TypeCall)
 	up := func(b byte) []byte { return bytes.Repeat([]byte{b, 0}, 320) }
 	c.sendAudio(up(1))
@@ -234,8 +240,8 @@ func TestCallHasTheSound(t *testing.T) {
 // Guards against a sentence of the front desk that is cut, one that holds the
 // call up for ever, and a front desk on hold for a call that was cancelled.
 func TestHoldLetsTheFrontDeskFinish(t *testing.T) {
-	h, f := callHarness(t)
-	c := dialCaller(t, h, "", knowsCalls)
+	h, f, phone := callHarness(t)
+	c := dialCaller(t, h, phone, knowsCalls)
 	h.session.setSpeaking(true)
 	done := make(chan struct{})
 	go func() { f.phone.Hold(t.Context()); close(done) }()
@@ -274,8 +280,8 @@ func TestHoldLetsTheFrontDeskFinish(t *testing.T) {
 // the calls are told of each client in order, and an old one gets no message it
 // does not know. A client that comes during a call is not the front desk's.
 func TestCallIsToldOfTheClients(t *testing.T) {
-	h, f := callHarness(t)
-	old := dialCaller(t, h, "", nil)
+	h, f, phone := callHarness(t)
+	old := dialCaller(t, h, phone, nil)
 	old.send(wsproto.Ping())
 	for {
 		m, _, err := old.read(3 * time.Second)
@@ -289,13 +295,13 @@ func TestCallIsToldOfTheClients(t *testing.T) {
 			break
 		}
 	}
-	c := dialCaller(t, h, "", knowsCalls)
+	c := dialCaller(t, h, phone, knowsCalls)
 	c.expect(wsproto.TypeCall)
 	f.take(true)
 	f.phone.Hold(t.Context())
 	_ = c.conn.CloseNow()
 	callEventually(t, "loss", func() bool { return f.clients() == "old new lost" })
-	c = dialCaller(t, h, "", knowsCalls)
+	c = dialCaller(t, h, phone, knowsCalls)
 	c.expect(wsproto.TypeCall)
 	if h.session.isAttached() {
 		t.Error("the front desk got the client of the call")
@@ -318,20 +324,45 @@ func TestCallIsToldOfTheClients(t *testing.T) {
 	}
 }
 
+// Guards against a program on this computer that takes the voice over in a call and
+// goes on with it as the owner: it is a client that knows no calls.
+func TestLocalClientDoesNotTakeACallOver(t *testing.T) {
+	h, f, phone := callHarness(t)
+	dialCaller(t, h, phone, knowsCalls).expect(wsproto.TypeCall)
+	f.take(true)
+	f.phone.Hold(t.Context())
+	local := dialCaller(t, h, "", knowsCalls)
+	callEventually(t, "take-over", func() bool { return f.clients() == "new old" })
+	f.phone.Play([]byte{1, 0})
+	f.phone.Show(voicecall.Call{ID: "c1", PaneID: "w1:p1", Spoken: "blog", State: voicecall.StateOn, Since: time.Unix(1, 0).UTC()})
+	local.send(wsproto.Ping())
+	for m := (wsproto.Message{}); m.Type != wsproto.TypePong; {
+		var pcm []byte
+		var err error
+		if m, pcm, err = local.read(3 * time.Second); err != nil {
+			t.Fatal(err)
+		}
+		if m.Type == wsproto.TypeCall || pcm != nil {
+			t.Error("it is shown the call, or hears the agent")
+		}
+	}
+}
+
 // Guards against an agent that hears itself and answers, in a browser that does
 // not cancel the echo.
 func TestNoEchoInABrowserWithoutCancellation(t *testing.T) {
 	pcm := []byte{7, 0, 7, 0}
 	for _, c := range []struct {
-		aec, playback string
-		heard         bool
+		platform, aec, playback string
+		heard                   bool
 	}{
-		{"false", "started", false}, {"unknown", "started", false}, {"false", "drained", true},
-		{"true", "started", true}, {"", "started", true}, // an app does not say
+		{"web", "false", "started", false}, {"web", "unknown", "started", false}, {"web", "", "started", false},
+		{"web", "false", "drained", true}, {"web", "true", "started", true},
+		{"ios", "", "started", true}, {"macos", "", "started", true}, // the apps cancel it and do not say so
 	} {
-		t.Run(c.aec+" "+c.playback, func(t *testing.T) {
-			h, f := callHarness(t)
-			ws := dialCaller(t, h, "", knowsCalls)
+		t.Run(c.platform+" "+c.aec+" "+c.playback, func(t *testing.T) {
+			h, f, phone := callHarness(t)
+			ws := dialCaller(t, h, phone, []string{wsproto.FeatureVoiceCall, c.platform})
 			f.take(true)
 			ping := wsproto.Ping()
 			ping.AEC = c.aec

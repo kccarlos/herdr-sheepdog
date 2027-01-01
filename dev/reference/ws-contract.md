@@ -2850,7 +2850,8 @@ source of truth for every shape, limit, reason and sentence below, and
   (this client does not hold the voice: connect it, then ask again), `not_supported`, `typing` (unsent
   words stand in the agent's terminal) and `not_ready` (its screen cannot be read now).
 - **The client says that it knows calls** with `"features":["voice-call"]` in its `client-ready`. To one
-  that does not, no `call` is sent, and a call that is on ends when it takes the voice.
+  that does not, and to one that is not a paired device, no `call` is sent, and a call that is on ends when it takes the voice.
+- **Sentences** (`error`, `why`, `text`) are shown unchanged. A client chooses only its button by the `reason`.
 - **`call {call}`** (daemon → client) comes on every change, and once after `bot-ready` when a
   client attaches:
 
@@ -2877,7 +2878,8 @@ source of truth for every shape, limit, reason and sentence below, and
   A daemon that was killed cannot send `restarted`: a client that had a call and, after it
   reconnects, gets a `desk` without that call's `id` shows "The call ended because Sheepdog restarted."
 - **Sound** is as always: 16 kHz up, 24 kHz down, `mute`, `silence`, `speaking`, `playback` and `flush` as they
-  are. From `on` until `desk` the playback buffer has a profile of its own: start 250 ms, cap 800 ms.
+  are. A browser whose `ping` does not say `"aec":"true"` is not heard while it plays. After an end that the
+  person did not choose, their sound is dropped until `speaking` is off, for at most 3 s. From `on` until `desk` the playback buffer has a profile of its own: start 250 ms, cap 800 ms.
 - **`/api/state`** has `call` on each agent of a kind with a voice: `{"can":true,"voice":"own"}`, or
   `{"can":false,"reason":"no_line","why":"…"}`: the button is dimmed and a tap shows `why`; `reason` is a refusal's
   (`no_line`, `other_computer`, `question_open`) and says what to offer. No `call`: show nothing.

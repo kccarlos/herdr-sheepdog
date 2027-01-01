@@ -757,6 +757,7 @@ type client struct {
 	// knowsCalls what its client-ready said.
 	device     string
 	knowsCalls bool
+	app        bool // an app of ours, which cancels the echo and does not report aec
 	// hs is the protocol handshake (handshake.go).
 	hs handshake
 	// screen is the client's one agent-window subscription (screen.go).

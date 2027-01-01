@@ -155,7 +155,10 @@ func (c *client) onClientReady(m wsproto.Message) {
 		c.hs.timer.Stop()
 	}
 	_, _ = c.noteMonoLocked(c.h.s.deps.Now(), m.MonoMs)
-	c.knowsCalls = slices.Contains(m.Features, wsproto.FeatureVoiceCall)
+	// Any program on this computer can connect here. It must not go on with a
+	// call of the person's, so only a paired device takes one over (call.go).
+	c.knowsCalls = isPaired(c.device) && slices.Contains(m.Features, wsproto.FeatureVoiceCall)
+	c.app = m.Client != nil && (m.Client.Platform == "ios" || m.Client.Platform == "macos")
 	c.mu.Unlock()
 	var info any
 	if m.Client != nil {

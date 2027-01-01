@@ -98,8 +98,8 @@ func (p callPhone) Play(pcm []byte) {
 	h.mu.Lock()
 	c, epoch := h.client, h.call.epoch
 	h.mu.Unlock()
-	if c == nil {
-		return
+	if c == nil || !c.knows() {
+		return // perhaps it took the voice just now
 	}
 	for len(pcm) > 0 {
 		n := min(len(pcm), maxCallFrame)
@@ -190,14 +190,14 @@ func (h *hub) callClientGone() {
 func (h *hub) inCall() bool { return h.s.deps.Calls != nil && h.s.deps.Calls.Mic(nil) }
 
 // callMic gives the client's sound to the call; false: there is none. A browser
-// that says that it does not cancel the echo is not heard while it plays, or the
+// that does not say that it cancels the echo is not heard while it plays, or the
 // agent would hear itself.
 func (h *hub) callMic(c *client, pcm []byte) bool {
 	if h.s.deps.Calls == nil {
 		return false
 	}
 	c.mu.Lock()
-	if c.playing && (c.aec == wsproto.AECOff || c.aec == wsproto.AECUnknown) {
+	if c.playing && !c.app && c.aec != wsproto.AECOn {
 		pcm = nil
 	}
 	c.mu.Unlock()
@@ -228,8 +228,10 @@ func (s *Server) callOffer(ctx context.Context, a state.Agent) *voicecall.Offer 
 // in the person's name.
 const reasonPaired = "proof_required"
 
+func isPaired(device string) bool { return device != "" && device != localDevice }
+
 func paired(w http.ResponseWriter, r *http.Request) bool {
-	if dev := deviceOf(r); dev != "" && dev != localDevice {
+	if isPaired(deviceOf(r)) {
 		return true
 	}
 	writeJSON(w, http.StatusForbidden, voicecall.Refusal{Reason: reasonPaired, Text: "Only a paired device can do this. Pair this browser, or use the app."})
