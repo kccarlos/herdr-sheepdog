@@ -75,8 +75,8 @@ export interface APNsRequest {
   deviceToken: string;
   environment: Environment;
   topic: string;
-  /** apns-push-type: "alert" (the default) or "liveactivity". */
-  pushType?: "alert" | "liveactivity";
+  /** apns-push-type: "alert" (the default), "background" or "liveactivity". */
+  pushType?: "alert" | "background" | "liveactivity";
   priority: 5 | 10;
   collapseId?: string;
   body: string;

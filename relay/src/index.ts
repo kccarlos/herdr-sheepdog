@@ -6,7 +6,7 @@
 import { sendAPNs, type APNsCredentials } from "./apns";
 import { b64Decode, isDeviceToken, isEnvironment, openToken, sealToken } from "./token";
 
-export const VERSION = "1.2.0";
+export const VERSION = "1.3.0";
 
 /** Request body caps (bytes). */
 export const MAX_REGISTER_BYTES = 1024;
@@ -52,6 +52,8 @@ export async function handle(request: Request, env: Env, deps: Deps): Promise<Re
       resp = request.method === "POST" ? await register(request, env) : json(405, { error: "method not allowed" });
     } else if (url.pathname === "/v1/send") {
       resp = request.method === "POST" ? await send(request, env, deps) : json(405, { error: "method not allowed" });
+    } else if (url.pathname === "/v1/background") {
+      resp = request.method === "POST" ? await background(request, env, deps) : json(405, { error: "method not allowed" });
     } else if (url.pathname === "/v1/activity") {
       resp = request.method === "POST" ? await activity(request, env, deps) : json(405, { error: "method not allowed" });
     } else {
@@ -100,11 +102,8 @@ async function send(request: Request, env: Env, deps: Deps): Promise<Response> {
   if (typeof body.relay_token !== "string") return json(400, { error: "relay_token is required" });
   const p = body.payload;
   if (!isObject(p)) return json(400, { error: "payload must be an object" });
-  if (typeof p.ciphertext !== "string" || p.ciphertext.length === 0 || p.ciphertext.length > MAX_CIPHERTEXT || !b64Decode(p.ciphertext)) {
-    return json(400, { error: `payload.ciphertext must be base64, at most ${MAX_CIPHERTEXT} characters` });
-  }
-  const nonce = typeof p.nonce === "string" ? b64Decode(p.nonce) : null;
-  if (!nonce || nonce.length !== 12) return json(400, { error: "payload.nonce must be 12 bytes of base64" });
+  const sealed = sealedPart(p);
+  if (typeof sealed === "string") return json(400, { error: sealed });
   if (p.kind !== undefined && (typeof p.kind !== "string" || !/^[a-z_]{1,32}$/.test(p.kind))) {
     return json(400, { error: "payload.kind must be a short lowercase word" });
   }
@@ -131,12 +130,60 @@ async function send(request: Request, env: Env, deps: Deps): Promise<Response> {
       topic: env.APNS_TOPIC!,
       priority,
       collapseId: p.collapse_id as string | undefined,
-      body: JSON.stringify(notification(p.ciphertext, p.nonce as string, p.kind as string | undefined)),
+      body: JSON.stringify(notification(sealed.c, sealed.n, p.kind as string | undefined)),
     },
     deps.fetch,
     deps.now,
   );
   return apnsAnswer(r);
+}
+
+/**
+ * POST /v1/background: a silent push. It shows nothing and has no sound; iOS
+ * wakes the app, when it wants to, and the app opens the sealed part. It is a
+ * route of its own so that an older relay answers 404: on /v1/send it would
+ * become a "New update" alert. It counts against the same limit as an alert.
+ */
+async function background(request: Request, env: Env, deps: Deps): Promise<Response> {
+  if (missingConfig(env).length > 0) return json(503, { error: "relay not configured" });
+  const body = await readJSON(request, MAX_SEND_BYTES);
+  if (body === TOO_LARGE) return json(413, { error: "body too large" });
+  if (!isObject(body)) return json(400, { error: "body must be a JSON object" });
+  if (typeof body.relay_token !== "string") return json(400, { error: "relay_token is required" });
+  if (!isObject(body.payload)) return json(400, { error: "payload must be an object" });
+  const sealed = sealedPart(body.payload);
+  if (typeof sealed === "string") return json(400, { error: sealed });
+
+  const claims = await openToken(env.RELAY_SECRET!, body.relay_token);
+  if (!claims) return json(401, { error: "bad relay_token" });
+  if (env.SEND_LIMITER && !(await env.SEND_LIMITER.limit({ key: `dev:${await shortHash(claims.device_token)}` })).success) {
+    return json(429, { error: "rate limited" });
+  }
+
+  const creds: APNsCredentials = { key: env.APNS_KEY!, keyId: env.APNS_KEY_ID!, teamId: env.APNS_TEAM_ID! };
+  const r = await sendAPNs(
+    creds,
+    {
+      deviceToken: claims.device_token,
+      environment: claims.environment,
+      topic: env.APNS_TOPIC!,
+      pushType: "background",
+      priority: 5, // Apple refuses 10 for a push that only wakes the app
+      body: JSON.stringify({ aps: { "content-available": 1 }, e2e: sealed }),
+    },
+    deps.fetch,
+    deps.now,
+  );
+  return apnsAnswer(r);
+}
+
+/** The sealed part of a payload as APNs carries it, or what is wrong with it. */
+function sealedPart(p: Record<string, unknown>): { c: string; n: string } | string {
+  if (typeof p.ciphertext !== "string" || p.ciphertext.length === 0 || p.ciphertext.length > MAX_CIPHERTEXT || !b64Decode(p.ciphertext)) {
+    return `payload.ciphertext must be base64, at most ${MAX_CIPHERTEXT} characters`;
+  }
+  if (typeof p.nonce !== "string" || b64Decode(p.nonce)?.length !== 12) return "payload.nonce must be 12 bytes of base64";
+  return { c: p.ciphertext, n: p.nonce };
 }
 
 /**
