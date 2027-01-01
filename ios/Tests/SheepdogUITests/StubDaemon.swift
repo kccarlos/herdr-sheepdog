@@ -128,6 +128,10 @@ final class StubDaemon {
     var askAnswerHandler: ((String, String) -> (Int, String))?
     /// Answers `/api/plans…` (method, path, body); nil is a daemon without plans.
     var plansHandler: ((String, String, String) -> (Int, String))?
+    /// Answers `/api/projects…` and `/api/folders…` (method, path, body); nil is a daemon without projects.
+    var projectsHandler: ((String, String, String) -> (Int, String))?
+    /// `/api/state`'s `projects` (a JSON array): read at each request.
+    var projectsState: (() -> String)?
     /// `/api/state`'s agents (a JSON array) instead of the mode's, when set.
     var agentsState: String? {
         get { lock.withLock { _agentsState } }
@@ -323,9 +327,13 @@ final class StubDaemon {
                 let pendingPart = currentPending.map { #","pending_action":"# + $0 } ?? ""
                 let brainPart = brain.map { #","brain":"# + $0 } ?? ""
                 let herdrPart = herdrBackend.map { #","herdr_backend":"# + Self.json($0) } ?? ""
-                return http(200, "application/json", #"{"agents":"# + (agentsState ?? agents) + #","questions":"# + currentQuestions + factoryPart + pendingPart + brainPart + herdrPart + "," + voice + #","version":"v0.2.26"}"#)
+                let projectsPart = projectsState.map { #","projects":"# + $0() } ?? ""
+                return http(200, "application/json", #"{"agents":"# + (agentsState ?? agents) + #","questions":"# + currentQuestions + projectsPart + factoryPart + pendingPart + brainPart + herdrPart + "," + voice + #","version":"v0.2.26"}"#)
             }
             if path.hasPrefix("/api/plans"), let (status, json) = plansHandler?(method, path, body) {
+                return http(status, "application/json", json)
+            }
+            if path.hasPrefix("/api/projects") || path.hasPrefix("/api/folders"), let (status, json) = projectsHandler?(method, path, body) {
                 return http(status, "application/json", json)
             }
             if path.hasPrefix("/api/factory/") {
