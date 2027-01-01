@@ -181,3 +181,18 @@ test('the search says what it could not find or not search', () => {
   assert.match(says({ failed: true }), /could not be searched.*Enter/);
   assert.equal(says({ hits: [{ pane_id: 'p', text: 'a zebra' }, { pane_id: 'gone', text: 'zebra too' }] }), none + ' In chats billing a zebra');
 });
+
+test('a project with a lead is one row for its agents, and stands under Needs you when its lead asks', () => {
+  const head = (id, line_kind, more) => ({ id, name: 'Project ' + id, line: id + ' says', line_kind, ...more });
+  const agents = [{ pane_id: 'lead', alias: 'the-lead', state: 'working', attention: { group: 'working' }, project: { id: 'p1', role: 'lead' } }, { pane_id: 'own', alias: 'mine', attention: { group: 'working' } },
+    { pane_id: 'stuck', alias: 'a-thread', attention: { group: 'needs_you' }, project: { id: 'p1', role: 'thread' } }];
+  const list = (projects, more) => nowList({ app: { agents, projects, ...more } });
+  const html = list([head('p1', 'working'), head('p2', 'needs_you', { open_decision: { n: 1 } }), head('p3', 'needs_you', { question_ids: ['q'] }), head(evil, 'ready')]);
+  assert.doesNotMatch(html, /the-lead|<img src=x/);
+  assert.match(html, /a-thread/); // it needs the user some other way
+  const at = (words) => html.indexOf(words);
+  assert.ok(at('Needs you') < at('p2 says') && at('p2 says') < at('Conversation') && at('Conversation') < at('p3 says'), 'a question that has its card here is not said twice on top');
+  assert.equal(html.match(/p2 says/g).length, 1);
+  assert.match(list([]), /href="\/projects#new"/);
+  assert.doesNotMatch(list(undefined), /Projects/); // a computer without them
+});
