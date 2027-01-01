@@ -1,0 +1,24 @@
+{
+  "id": "p3k9",
+  "name": "Garden site",
+  "folder": "/Users/me/garden",
+  "archived": false,
+  "lead": {
+    "run": "l2",
+    "pane_id": "w3:p6",
+    "kind": "claude",
+    "state": "idle",
+    "number": 2
+  },
+  "hold": "",
+  "line": "4 returned",
+  "needs_you": 0,
+  "threads": {
+    "working": 0,
+    "waiting": 0,
+    "returned": 4
+  },
+  "last_at": "2027-01-02T11:29:00Z",
+  "say": "Theme is in.",
+  "ready_at": "2027-01-02T11:30:00Z"
+}

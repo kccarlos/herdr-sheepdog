@@ -2795,12 +2795,17 @@ device: this computer itself gets `403 proof_required`.
 - **Head** has `line`, the status line to show as it is, and `hold` (`""`, `stopped`, `restart`,
   `quota`, `unsure`). Offer Continue while `hold` is set or `waiting.why` of the View is `owner`, and Open again and Fresh
   lead while `lead.state` is `gone`. `"unreadable":true`, else left out: the record could not be read, and
-  the View is `500 record`.
+  the View is `500 record`. Each of these is left out when there is nothing to say: `open_decision`, the oldest open
+  decision, which a list may answer in place; `say`, one sentence of the lead on where the project stands; `ready_at`,
+  when everything was done (absent while anything is open, waits or is on hold); `hold_until`, with `hold` `quota`, when
+  the quota starts again if the program said so. `head-ready.json` and `head-quota.json` have the last two.
 - **View** is Head and the rest of the page. `question_ids`, and `question_id` of a thread, are ids of
   `questions` in `/api/state`: draw that card. `status` of a thread is `starting`, `working`, `waiting`, `asked`,
   `blocked`, `returned`, `silent`, `stopped`, `failed` or `closed`. `result` is the thread's word, `checked` the
   lead's, and `facts` in `result` what code found; a path that is not in `facts`, or `git` null, was not
-  looked at. `by` is `owner` or a run's id.
+  looked at. `by` is `owner` or a run's id. A decision may have a `reason`, why the lead asks. `stop` has the `roles`
+  of the runs it names, run to `lead` or `thread`; while `done` is below `of`, Stop all still runs and its lists are not
+  full. An event `included` has the number of reports in `count`.
 - **The chat.** `line` is the lead's number times 2^40 plus the line in its record, and `id`, `ref` and `rev` begin
   with `<number>~`. A client needs to know neither. `more` is also true while an earlier lead exists.
 - **Rows.** `events` stand between the chat's items by time. The chat keeps its order; an item without `at`, or with

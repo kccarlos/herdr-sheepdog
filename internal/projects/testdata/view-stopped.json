@@ -19,6 +19,7 @@
     "returned": 2
   },
   "last_at": "2027-01-02T10:50:03Z",
+  "say": "Theme is in.",
   "goal": "Move the garden site to the new theme and check every page.",
   "at_once": 3,
   "limits": {
@@ -320,7 +321,8 @@
       "at": "2027-01-02T10:21:00Z",
       "kind": "included",
       "run": "l1",
-      "say": "1 report included."
+      "say": "1 report included.",
+      "count": 1
     },
     {
       "n": 10,
@@ -415,6 +417,14 @@
         "run": "t3",
         "say": "New header is still working."
       }
-    ]
+    ],
+    "roles": {
+      "l2": "lead",
+      "t4": "thread",
+      "t5": "thread",
+      "t3": "thread"
+    },
+    "done": 4,
+    "of": 4
   }
 }

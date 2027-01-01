@@ -155,7 +155,8 @@
         "at": "2027-01-02T10:21:00Z",
         "kind": "included",
         "run": "l1",
-        "say": "1 report included."
+        "say": "1 report included.",
+        "count": 1
       },
       {
         "n": 10,
@@ -366,7 +367,8 @@
         "at": "2027-01-02T10:21:00Z",
         "kind": "included",
         "run": "l1",
-        "say": "1 report included."
+        "say": "1 report included.",
+        "count": 1
       },
       {
         "n": 10,

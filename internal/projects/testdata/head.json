@@ -18,5 +18,16 @@
     "waiting": 2,
     "returned": 2
   },
-  "last_at": "2027-01-02T10:44:00Z"
+  "last_at": "2027-01-02T10:44:00Z",
+  "open_decision": {
+    "n": 1,
+    "at": "2027-01-02T10:07:00Z",
+    "text": "Keep the blog?",
+    "options": [
+      "Keep",
+      "Drop"
+    ],
+    "reason": "The blog has no new posts since 2024. Keep means two more templates to move."
+  },
+  "say": "Theme is in."
 }

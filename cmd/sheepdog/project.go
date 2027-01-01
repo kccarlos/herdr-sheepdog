@@ -49,7 +49,7 @@ Lead:
   tell t2 "text"                  answer a thread or give its next step
   accept t2 "what you checked"    after you looked at its result yourself
   stop t2, close t2               interrupt a thread, end a finished one
-  decide "question" --option "A" --option "B"     ask the user
+  decide "question" --option "A" --option "B" [--reason "why"]     ask the user
   state "where it stands"         for a lead that takes over
   note "fact" [--pin]             for every thread
 
@@ -70,7 +70,7 @@ approves permissions, spending, publishing, releasing and deleting data.`)
 // Which verb takes which is the daemon's to say.
 var projectFlags = map[string]bool{
 	"brief": false, "point": false, "file": false, "agent": false, "model": false,
-	"option": false, "step": false, "path": false, "link": false, "not-done": false, "question": false,
+	"option": false, "reason": false, "step": false, "path": false, "link": false, "not-done": false, "question": false,
 	"write": true, "pin": true,
 }
 
