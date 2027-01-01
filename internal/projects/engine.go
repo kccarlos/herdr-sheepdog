@@ -29,8 +29,10 @@ const (
 	settleWait = 10 * time.Second
 	// gateWait bounds the wait for a delivery that is on its way.
 	gateWait = 15 * time.Second
-	// endWait bounds the wait for open work when the daemon ends.
-	endWait = 5 * time.Second
+	// endWait bounds, twice, the wait for open work when the daemon ends: first
+	// what runs may finish, since a text that is cut off is unsure, then it is
+	// cut off. Together it is below the daemon's own 5 seconds.
+	endWait = 2 * time.Second
 )
 
 // Options are what an Engine is made of.
@@ -112,12 +114,14 @@ func (e *Engine) Run(ctx context.Context) {
 	for {
 		select {
 		case <-ctx.Done():
-			e.end()
 			done := make(chan struct{})
 			go func() { e.wg.Wait(); close(done) }()
-			select {
-			case <-done:
-			case <-time.After(endWait):
+			for range 2 {
+				select {
+				case <-done:
+				case <-time.After(endWait):
+				}
+				e.end()
 			}
 			return
 		case <-tick.C:

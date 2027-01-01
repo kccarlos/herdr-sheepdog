@@ -110,6 +110,15 @@ func (a *App) Run(ctx context.Context) (err error) {
 		go func() { defer wg.Done(); a.factory.Run(inner) }()
 	}
 
+	// The projects end after the web server has drained: a command or a message
+	// of the owner that is under way still finds the engine.
+	projectsCtx, endProjects := context.WithCancel(context.WithoutCancel(ctx))
+	defer endProjects()
+	if a.projects != nil {
+		wg.Add(1)
+		go func() { defer wg.Done(); a.projects.Run(projectsCtx) }()
+	}
+
 	if a.awake != nil {
 		wg.Add(1)
 		go func() { defer wg.Done(); a.awake.Run(inner) }()
@@ -130,6 +139,7 @@ func (a *App) Run(ctx context.Context) (err error) {
 		restart = true
 	case err = <-serveErr:
 		cancel()
+		endProjects()
 		if a.voice != nil {
 			_ = a.voice.Close()
 		}
@@ -142,6 +152,7 @@ func (a *App) Run(ctx context.Context) (err error) {
 	if serr := <-serveErr; serr != nil && !errors.Is(serr, context.Canceled) {
 		a.log.Log("daemon", "daemon.web_error", "", map[string]any{"error": serr.Error()})
 	}
+	endProjects()
 	if a.voice != nil {
 		_ = a.voice.Close()
 	}

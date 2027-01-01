@@ -27,6 +27,7 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/observe"
 	"github.com/kccarlos/herdr-sheepdog/internal/onboard"
 	"github.com/kccarlos/herdr-sheepdog/internal/panelsync"
+	"github.com/kccarlos/herdr-sheepdog/internal/projects"
 	"github.com/kccarlos/herdr-sheepdog/internal/push"
 	"github.com/kccarlos/herdr-sheepdog/internal/redact"
 	"github.com/kccarlos/herdr-sheepdog/internal/state"
@@ -211,7 +212,8 @@ type App struct {
 	web            *web.Server
 	assistants     *gateway.Link // nil when off
 	factory        *factory.Engine
-	awake          *awake.Keeper // nil in mock mode
+	projects       *projects.Engine // nil when its records cannot be read
+	awake          *awake.Keeper    // nil in mock mode
 	prompts        *prompts.Loader
 
 	queryLazy *lazyQuerier // nil when --cli=off; filled in by Run after daemon.start
