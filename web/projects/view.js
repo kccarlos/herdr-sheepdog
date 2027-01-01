@@ -8,12 +8,13 @@ import { glyph, lineSign, projectHref, sign, threadHref, voiceHref } from './par
 const MIN = 60_000;
 const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const at = (t) => clock(Date.parse(t));
-const sentence = (s) => { const t = String(s || '').trim(); return t && (/[.!?。！？…]$/.test(t) ? t : t + '.'); };
+const upper = (s) => String(s).replace(/^\p{Ll}/u, (c) => c.toUpperCase());
+/** Words of the computer or an agent as a sentence. */
+export const sentence = (s) => { const t = upper(String(s || '').trim()); return t && (/[.!?。！？…]$/.test(t) ? t : t + '.'); };
 const act = (name, words, cls = 'pill', more = '') => `<button class="${cls}" data-act="${name}"${more}>${words}</button>`;
 const link = (to, words, cls = 'pill') => `<a class="${cls}" href="${to}" data-k="${to}">${words}</a>`;
 /** A folder as a person writes it. */
 export const short = (path) => String(path || '').replace(/^\/(Users|home)\/[^/]+(?=\/|$)/, '~');
-const upper = (s) => String(s).replace(/^\p{Ll}/u, (c) => c.toUpperCase());
 const last = (path) => String(path || '').split('/').filter(Boolean).at(-1) || '';
 
 // ---------------------------------------------------------------- the line
@@ -208,7 +209,7 @@ export function threadHTML(run, { alive = true, files = '', asks = [] } = {}) {
   const own = run.branch ? section('Works on its own copy', `<p class="branch">${glyph('branch')}<code>${esc(run.branch)}</code></p>${gitHTML(r?.facts?.git)}`) : '';
   if (!r) return `<p class="state">${runSign(run)}<span>${line}</span></p>${brief}${steps}${asked}${own}${alive || run.status === 'starting' ? '' : para('Its terminal is closed.', 'mu')}`;
   return `<p class="state">${runSign(run)}<span>${line}</span></p>`
-    + section('It says', `${para(r.text, 'big')}${bullets(r.points)}`) + section('It did not do', r.not_done.length === 1 ? para(upper(sentence(r.not_done[0]))) : bullets(r.not_done.map(upper))) + section('It asks the lead', para(r.question))
+    + section('It says', `${para(r.text, 'big')}${bullets(r.points)}`) + section('It did not do', r.not_done.length === 1 ? para(sentence(r.not_done[0])) : bullets(r.not_done.map(upper))) + section('It asks the lead', para(r.question))
     + section('Checked by the lead', run.checked ? `<p class="line">${sign('checked')}<span>${esc(run.checked.text || 'Yes')}</span></p>` : `<p class="line">${sign('quiet')}<span>Not yet</span></p>`)
     + section('Files', r.paths.map((p) => fileRow(p, r.facts?.paths || [], files)).join('')) + section('Links', r.links.map((l) => (/^https?:\/\//i.test(l) ? `<p><a class="act" href="${esc(l)}" target="_blank" rel="noopener noreferrer">${esc(l)}</a></p>` : para(l))).join(''))
     + asked + brief + own + (alive ? '' : para('Its terminal is closed.', 'mu'));
