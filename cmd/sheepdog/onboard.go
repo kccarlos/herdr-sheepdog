@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -113,7 +114,7 @@ func runDoctor(ctx context.Context, args []string, stdout, stderr io.Writer) int
 		return 0
 	}
 	if err != nil {
-		return printDoctor(stdout, []onboard.Result{{Name: "config", Status: onboard.Fail, Detail: err.Error(), Fix: "fix the file, or move it away and run sheepdog init"}}, *asJSON, true)
+		return tellDoctor(stdout, []onboard.Result{{Name: "config", Status: onboard.Fail, Detail: err.Error(), Fix: "fix the file, or move it away and run sheepdog init"}}, *asJSON)
 	}
 	src := cfgPath
 	if _, err := os.Stat(cfgPath); err != nil {
@@ -134,7 +135,7 @@ func runDoctor(ctx context.Context, args []string, stdout, stderr io.Writer) int
 	if r, ok := envLocationCheck(cfg.DataDir, envPath); ok {
 		results = append(results, r)
 	}
-	return printDoctor(stdout, results, *asJSON, true)
+	return tellDoctor(stdout, results, *asJSON)
 }
 
 // nameRunningBrain adds the daemon's model to the configured one's check.
@@ -148,6 +149,71 @@ func nameRunningBrain(ctx context.Context, cfg config.Config, results []onboard.
 			results[i].Detail += "; running " + o.Provider + "/" + o.Model
 		}
 	}
+}
+
+// tellDoctor prints doctor's results: for a person at a terminal as
+// showDoctor does, else as printDoctor.
+func tellDoctor(stdout io.Writer, results []onboard.Result, asJSON bool) int {
+	if o := style.For(stdout); o.Styled && !asJSON {
+		return showDoctor(o, results)
+	}
+	return printDoctor(stdout, results, asJSON, true)
+}
+
+// showDoctor is printDoctor for a person: the failures, the warnings, what is
+// fine, what does not apply. The words of a check are its own, never other ones.
+func showDoctor(o style.Out, results []onboard.Result) int {
+	var bad, warn, fine, skip []style.Row
+	for _, r := range results {
+		row := style.Row{Name: r.Name, Text: r.Detail}
+		if r.Status == onboard.Warn || r.Status == onboard.Fail {
+			row.Fix, row.Command = r.Fix, r.Command
+			switch {
+			case r.CausedBy != "": // the command stands under its cause
+				row.Fix, row.Command = r.Fix+"; this one goes away with it", ""
+			case r.Command == "" && strings.HasPrefix(r.Fix, "chmod "):
+				row.Fix, row.Command = "", r.Fix
+			}
+		}
+		switch r.Status {
+		case onboard.Fail:
+			row.Sign = style.Bad
+			bad = append(bad, row)
+		case onboard.Warn:
+			row.Sign = style.Warn
+			warn = append(warn, row)
+		case onboard.Skip:
+			row.Sign = style.Skip
+			skip = append(skip, row)
+		default:
+			fine = append(fine, row)
+		}
+	}
+	var counts []string
+	for _, c := range []struct {
+		n    int
+		noun string
+	}{{len(bad), "error"}, {len(warn), "warning"}} {
+		if c.n == 1 {
+			counts = append(counts, "1 "+c.noun)
+		} else if c.n > 1 {
+			counts = append(counts, fmt.Sprintf("%d %ss", c.n, c.noun))
+		}
+	}
+	title := "Everything is fine"
+	if len(counts) > 0 {
+		title = strings.Join(counts, ", ")
+	}
+	o.Title(title)
+	o.Rows(slices.Concat(bad, warn, fine, skip))
+	if url := onboard.HelpURL(results, version); url != "" {
+		o.Gap()
+		o.Say("Help: " + url)
+	}
+	if len(bad) > 0 {
+		return 1
+	}
+	return 0
 }
 
 // printDoctor prints doctor's results, one line each or as one JSON
