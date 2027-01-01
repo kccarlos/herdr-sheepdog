@@ -29,7 +29,7 @@ public struct RouteHandler {
             voice.handle(route: route)
         case let .answer(id):
             answer(id)
-        case .agent, .window, .toggleTalk:
+        case .agent, .window, .toggleTalk, .endCall: // the Mac app makes no voice calls
             log.log("ignored \(route.url.absoluteString): not handled by this app")
         }
     }
