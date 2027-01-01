@@ -6,8 +6,8 @@ package web
 
 import "embed"
 
-// FS contains voice/, debug/, setup/, factory/ and static/ (shared assets such as the logo),
+// FS contains voice/, debug/, setup/, factory/, projects/ and static/ (shared assets such as the logo),
 // and error.html, the template of the page a browser gets instead of a bare error.
 //
-//go:embed voice debug static setup factory error.html
+//go:embed voice debug static setup factory projects error.html
 var FS embed.FS

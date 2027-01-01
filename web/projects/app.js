@@ -1,0 +1,908 @@
+// The projects page (dev/design/0026-projects.md, 11): the address says what is
+// open (#p3k9, #p3k9/t2, #p3k9/results, #new, #archived), so back, a reload and
+// several tabs work. This file reads, sends and draws; the HTML is view.js's, the
+// conversation rows.js's over the chat of /voice. A question of an agent goes
+// through the card and the route /voice uses, and only from a paired browser.
+
+import { browserAskDeps, createAskFlow } from '../factory/asks.js';
+import { esc } from '../static/markdown.js';
+import { createApprovals, keepWords, newIdempotencyKey, openQuestions, pageTitle, pressCard, summaryOf, withTicks } from '../voice/approvals.js';
+import { createChat, itemHTML } from '../voice/chat.js';
+import { coalesce } from '../voice/model.js';
+import { createNotify } from '../voice/notify.js';
+import { MSG, RELOAD, RESCAN, onThisComputer } from '../voice/pairing.js';
+import { offerScan } from '../voice/scan.js';
+import { put, questionCard } from '../voice/screens.js';
+import { followKeyboard } from '../voice/ui.js';
+import { lineSign, projectHref } from './parts.js';
+import { projectRows } from './rows.js';
+import * as html from './view.js';
+
+const $ = (id) => document.getElementById(id);
+const enc = encodeURIComponent;
+const READ_MS = 15_000, ACT_MS = 60_000, START_MS = 100_000;
+const LOOK_MS = 10_000, HIDDEN_MS = 30_000, AGAIN_MS = 3000; // between two looks at a computer that is quiet, or does not answer
+const MOVE_MS = 200, STILL_MS = 500; // a card comes in, then it stands still before it takes a tap
+const SLOW_MS = 1000, UNDO_MS = 5000, TOLD_MS = 8000;
+const wide = matchMedia('(min-width: 1100px)'), calm = matchMedia('(prefers-reduced-motion: reduce)');
+
+const state = { appState: null, seenAt: 0, offline: false, host: '', features: [], heads: [], archived: [], listRead: false, off: false };
+const views = new Map(), gone = new Map(); // by project: as last read; why it cannot be read
+let paired = null; // whether this browser may act; null before it was asked
+let route = { page: 'list', id: '', part: '' }, before = ''; // the address before this one
+let picked = ''; // the question on the screen, until you turn to another
+let own = 0; // the decision you answer in your own words
+let busy = ''; // the act that is on its way
+let fresh = ''; // the project whose ready sign stays green while you look at it
+let failed = []; // words that did not go: { no, id, text, why, key }
+let no = 0, opener = '', fromForm = false, phones = 0;
+const answers = new Map(); // by project/decision: what was pressed here
+const stopping = new Set();
+const trays = new Map(); // by project: files that go with the next message
+
+const host = () => state.host || 'Your computer';
+const head = (id = route.id) => state.heads.find((h) => h.id === id) || state.archived.find((h) => h.id === id);
+const view = (id = route.id) => views.get(id);
+const store = (kind, key, value) => { try { const s = globalThis[kind + 'Storage']; if (value === undefined) return s.getItem(key); if (value) s.setItem(key, value); else s.removeItem(key); } catch (_) { /* for this visit only */ } return null; };
+const tell = (words) => { $('news').textContent = words + ($('news').textContent === words ? ' ' : ''); };
+
+// ---------------------------------------------------------------- who may
+
+let gate = null; // why this browser may not even look
+const flow = createAskFlow(browserAskDeps((g) => { gate = g; paint(); }));
+const soon = (url, init = {}, ms = READ_MS) => fetch(url, { ...init, signal: AbortSignal.timeout(ms) });
+async function authedFetch(url, init, ms) {
+  const r = await soon(url, init, ms);
+  if (r.status !== 401 || !(await flow.reauth()).ok) return r;
+  return soon(url, init, ms);
+}
+
+/** One act of yours. What came back, or { error, fix, code }; lost: no answer at
+ * all, so the same key can be sent again. */
+async function act(path, body, { key = newIdempotencyKey(), method = 'POST', ms = ACT_MS } = {}) {
+  const send = () => authedFetch(path, { method, headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key }, body: method === 'DELETE' ? undefined : JSON.stringify(body) }, ms);
+  try {
+    let r = await send(), got = await r.json().catch(() => ({}));
+    if (r.status === 403 && got.code === 'proof_required') {
+      paired = (await flow.reauth()).ok;
+      if (!paired) { paint(); return { error: 'Pair this browser first.', needsPairing: true }; }
+      r = await send();
+      got = await r.json().catch(() => ({}));
+    }
+    return r.ok ? { got } : { code: got.code, fix: got.fix, error: got.error || `Sheepdog answered with an error (${r.status}).` };
+  } catch (_) {
+    return { error: `${host()} does not answer.`, lost: true };
+  }
+}
+const why = (r) => [r.error, r.fix].filter(Boolean).map((s) => (/[.!?]$/.test(s) ? s : s + '.')).join(' ');
+
+/** Asks whether this browser is paired: on the computer itself it can look without. */
+async function look() {
+  const r = await flow.reauth().catch(() => ({ ok: false }));
+  if (r.ok || !onThisComputer(location.href)) paired = r.ok || !gate;
+  else if (!state.offline) paired = false;
+  paint();
+}
+
+// ---------------------------------------------------------------- reading
+
+const read = (url) => authedFetch(url, { cache: 'no-store' });
+
+async function readState() {
+  const r = await read('/api/state');
+  if (!r.ok) { if (r.status !== 401) throw new Error(); return; }
+  gate = null;
+  const app = withTicks(await r.json());
+  state.appState = app;
+  state.seenAt = Date.now();
+  state.off = !app.projects;
+  state.heads = app.projects || [];
+}
+
+async function readList() {
+  const r = await read('/api/projects');
+  if (!r.ok) return;
+  const got = await r.json();
+  [state.heads, state.archived, state.listRead] = [got.projects, got.archived, true];
+}
+
+async function readView(id) {
+  const r = await read('/api/projects/' + enc(id));
+  const got = await r.json().catch(() => ({}));
+  if (r.ok) { views.set(id, got); gone.delete(id); } else if (r.status === 404 || r.status === 500) gone.set(id, got);
+}
+
+/** Reads what the page shows again, at most once a second. */
+const refresh = coalesce(async () => {
+  const was = state.heads.map((h) => h.id).join();
+  try {
+    await Promise.all([readState(), route.id && readView(route.id)]);
+    if (state.heads.map((h) => h.id).join() !== was || !state.listRead) await readList();
+    if (state.offline) { state.offline = false; listen(); look(); }
+  } catch (_) {
+    state.offline = true;
+  }
+  approvals.prune(questionsOf());
+  paint();
+}, () => new Promise((resolve) => { setTimeout(resolve, 1000); }));
+
+/** What an act answered is newer than what was read before it. */
+function took(id, got) {
+  if (got?.runs) views.set(id, got);
+  refresh();
+}
+
+let events = null, eventsAgain = 0;
+/** A tab in the background holds no connection: a browser has few for one computer,
+ * and several tabs would use them all. It looks now and then instead. */
+function listen() {
+  clearTimeout(eventsAgain);
+  events?.close();
+  events = null;
+  if (gate || (document.hidden && notify.view().act !== 'off')) return;
+  const es = events = new EventSource('/events?kinds=project,pending,agent,daemon,push');
+  es.addEventListener('open', () => refresh());
+  es.addEventListener('log', (e) => { let ev; try { ev = JSON.parse(e.data); } catch (_) { return; } notify.hear(ev); if (!ev.type?.startsWith('push.')) refresh(); });
+  es.onerror = () => {
+    refresh(); // says so when the computer does not answer
+    if (es !== events || es.readyState !== EventSource.CLOSED) return;
+    eventsAgain = setTimeout(listen, AGAIN_MS); // after a refusal it gives up by itself
+  };
+}
+
+// ---------------------------------------------------------------- the address
+
+const parse = () => {
+  const [id = '', part = ''] = location.hash.slice(1).split('/').map((s) => { try { return decodeURIComponent(s); } catch (_) { return s; } });
+  return { page: id === 'new' || id === 'archived' ? id : id ? 'project' : 'list', id: id === 'new' || id === 'archived' ? '' : id, part };
+};
+
+function go() {
+  const was = route;
+  route = parse();
+  closeMenus();
+  if (was.id !== route.id) {
+    store('session', 'projects.draft.' + was.id, was.id ? $('words').value : undefined);
+    [picked, own, busy, fresh, landing, arrived] = ['', 0, '', '', null, true];
+    $('words').value = (route.id && store('session', 'projects.draft.' + route.id)) || '';
+    if (route.id) {
+      chat.open(route.id);
+      readView(route.id).then(paint, () => refresh());
+    }
+  }
+  if (route.page === 'new' && was.page !== 'new') openForm();
+  paint();
+  if (route.part !== was.part || route.id !== was.id) openSheet(was);
+  if (was.page !== route.page || was.id !== route.id) {
+    if (route.page === 'project') $('title').focus({ preventScroll: true });
+    else if (route.page === 'new') $('goal').focus({ preventScroll: true });
+    else if (was.page !== route.page && !started()) $('list-title').focus({ preventScroll: true });
+  }
+}
+let begun = false;
+const started = () => { const first = !begun; begun = true; return first; };
+
+/** Closes what lies over the page: back, when it was opened from there. */
+function leave() {
+  const to = route.id ? '#' + enc(route.id) : '';
+  if (before === to && history.length > 1) history.back();
+  else location.replace(to || '#');
+}
+
+// ---------------------------------------------------------------- ready, and seen
+
+const KEY = 'sheepdog.projects.opened';
+const seen = () => { try { return JSON.parse(store('local', KEY)) || {}; } catch (_) { return {}; } };
+const opened = (h) => !h.ready_at || (fresh !== h.id && seen()[h.id] === h.ready_at);
+function markOpened(h) {
+  const all = seen();
+  if (!h?.ready_at || h.line_kind !== 'ready' || all[h.id] === h.ready_at || document.hidden) return;
+  fresh = h.id;
+  store('local', KEY, JSON.stringify({ ...Object.fromEntries(Object.entries(all).filter(([id]) => head(id))), [h.id]: h.ready_at }));
+}
+
+// ---------------------------------------------------------------- what asks
+
+/** Who asks is known here by what it works on. */
+const named = (a) => { const v = view(), run = v?.runs.find((r) => r.pane_id === a.pane_id); return run ? { ...a, spoken: run.title } : a.pane_id === v?.lead.pane_id ? { ...a, spoken: 'The lead' } : a; };
+/** The state with only the questions of this project, for the card of /voice. */
+const questionsOf = () => ({ ...state.appState, pending_action: null, agents: (state.appState?.agents || []).map(named), questions: (state.appState?.questions || []).filter((q) => view()?.question_ids.includes(q.id)) });
+
+const approvals = createApprovals({
+  postAnswer: async (id, option, key) => {
+    if (!paired) return { status: 403, body: { error: 'Pair this browser first.' } };
+    const r = await authedFetch('/api/pending/answer', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key }, body: JSON.stringify({ id, [typeof option === 'string' ? 'text' : Array.isArray(option) ? 'options' : 'option']: option }) }, ACT_MS);
+    return { status: r.status, body: await r.json().catch(() => ({})) };
+  },
+  signIn: async () => (await flow.reauth()).ok,
+  refresh: () => refresh(),
+  onChange: () => paint(),
+  left: (q, words) => { $('words').value = [words, $('words').value].filter(Boolean).join('\n'); },
+});
+
+/** Everything that waits for you here, the oldest first. */
+function queue() {
+  const v = view();
+  if (!v || v.archived || !state.appState) return []; // both are read before the first one is shown
+  return [...approvals.cards(questionsOf()).map((card) => ({ key: card.pending.id, at: Date.parse(card.pending.created_at) || 0, card, done: card.phase === 'answered' || card.phase === 'gone', age: Date.now() - (card.at || 0) })),
+    ...v.decisions.filter((d) => !d.answer).map((d) => ({ key: 'd' + d.n, at: Date.parse(d.at), decision: d }))].sort((a, b) => a.at - b.at);
+}
+
+async function decide(id, n, body, option) {
+  const key = id + '/' + n, was = answers.get(key);
+  if (was && !was.error) return false;
+  const now = { option, body: JSON.stringify(body), key: was?.lost && was.body === JSON.stringify(body) ? was.key : newIdempotencyKey() };
+  answers.set(key, now);
+  paint();
+  const slow = setTimeout(() => { now.slow = true; paint(); }, SLOW_MS);
+  const r = await act(`/api/projects/${enc(id)}/decisions/${n}`, body, { key: now.key });
+  clearTimeout(slow);
+  if (r.got) {
+    answers.delete(key);
+    if (own === n) own = 0;
+    tell(body.dismiss ? 'Dismissed.' : 'Your answer is with the lead.');
+    took(id, r.got);
+  } else if (r.code === 'unknown_item') { // answered on another device
+    answers.delete(key);
+    if (own === n) own = 0;
+    await refresh();
+  } else if (r.needsPairing) answers.delete(key);
+  else answers.set(key, { ...now, lost: r.lost, error: `Not taken: ${why(r)}${r.lost ? ' Try again.' : ''}` });
+  paint();
+  return Boolean(r.got);
+}
+
+/** When a card has come, and for so long its answers take no tap. */
+function settling(box, key) {
+  if (box.cameWith !== key) {
+    box.cameWith = key;
+    box.cameAt = performance.now();
+    box.classList.toggle('came', Boolean(key));
+    clearTimeout(box.settles);
+    if (key) box.settles = setTimeout(() => box.classList.remove('came'), (calm.matches ? 0 : MOVE_MS) + STILL_MS);
+  }
+}
+const tooSoon = (box, e) => e.timeStamp - (box.cameAt ?? -1e9) < (calm.matches ? 0 : MOVE_MS) + STILL_MS;
+
+// ---------------------------------------------------------------- the conversation
+
+let landing = null, arrived = false; // arrived: nothing of this project was drawn yet; 'top': the lead's last message goes right under the line
+let beside = false; // what the rows are made from, beside the chat
+const chat = createChat({
+  state, authedFetch, tell, changed: () => paint(),
+  base: (id) => '/api/projects/' + enc(id) + '/chat',
+  folder: () => view()?.lead.pane_id || '',
+  draw: (got, how) => projectRows(got, { ...how, view: view(), after: below(got) }),
+  around: () => beside,
+});
+
+const held = () => state.appState?.agents?.find((a) => a.pane_id === view()?.lead.pane_id)?.held_message;
+
+/** The page's own rows under the conversation. */
+function below(got) {
+  const v = view(), rows = [], h = held(), works = v.lead.state === 'working' && !v.archived;
+  for (const f of failed.filter((x) => x.id === v.id)) {
+    rows.push(['f' + f.no, 'user unsent-row', `${itemHTML({ kind: 'user', text: f.text })}<p class="foot-row"><span class="bad" role="alert">Not sent. ${esc(f.why)}</span><button class="act" data-act="again" data-n="${f.no}">Try again</button><button class="act" data-act="edit" data-n="${f.no}">Change</button></p>`]);
+  }
+  if (h) {
+    rows.push(['held' + h.id, 'user held-row', `${itemHTML({ kind: 'user', text: h.text })}<p class="mu sm">${esc(works ? 'Waits until the lead is done' : h.line)}</p><p class="foot-row">${works ? '' : '<button class="act" data-act="held-send">Send now</button>'}<button class="act" data-act="held-edit">Change</button><button class="act" data-act="held-take">Take back</button></p>`]);
+  }
+  const silent = !got.items.some((it) => it.kind === 'assistant') && !got.more;
+  if (silent && v.line_kind === 'working' && !v.runs.length) {
+    const can = phones ? 'off' : notify.view().act;
+    rows.push(['leave', 'hint', `<p>You can leave. ${can === 'off' ? 'Sheepdog tells you when it needs you or is ready.' : can === 'on' ? 'Turn on notifications to be told when it needs you or is ready.' : 'The work goes on without this page.'}</p>${can === 'on' ? '<button class="act" data-act="notify">Turn on notifications</button>' : ''}`]);
+  } else if (works) rows.push(['works', 'works', '<p><i></i>The lead is working</p>']);
+  if (v.line_kind === 'ready' && v.results) {
+    const notes = v.notes.length;
+    rows.push(['ready', 'ready-row', `<a class="pill" href="${projectHref(v.id)}/results" data-k="results"><svg class="g" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/></svg>${v.results} result${v.results === 1 ? '' : 's'}${notes ? `, ${notes} note${notes === 1 ? '' : 's'}` : ''}</a>`]);
+  }
+  return rows;
+}
+
+/** Opened for the first time since it is ready: what the lead says last stands on top. */
+function land() {
+  const box = $('agent-chat-rows'), to = [...box.querySelectorAll('.it.assistant')].at(-1);
+  if (landing !== 'top' || !to) return;
+  to.classList.add('landed');
+  box.style.setProperty('--tail', '0px');
+  const room = box.clientHeight - (box.scrollHeight - to.offsetTop) - 8;
+  box.style.setProperty('--tail', Math.max(0, room) + 'px');
+  box.scrollTop = to.offsetTop - 24;
+}
+
+async function say(text, files = [], key) {
+  const id = route.id, all = [text, ...files].filter(Boolean).join('\n');
+  landing = null;
+  const went = chat.send(all), k = key || newIdempotencyKey();
+  const r = await act(`/api/projects/${enc(id)}/say`, { text: all }, { key: k });
+  if (r.got?.kind === 'held') await refresh(); // it stands below as what waits
+  if (id === route.id) went(r.got?.kind === 'sent');
+  if (r.error) {
+    failed.push({ no: ++no, id, text: all, why: why(r), key: r.lost ? k : '' });
+    tell('Not sent. ' + why(r));
+    paint();
+    return;
+  }
+  refresh();
+}
+
+// ---------------------------------------------------------------- files that go with a message
+
+const tray = () => trays.get(route.id) || [];
+async function addFiles(files) {
+  const id = route.id, pane = view()?.lead.pane_id;
+  if (!pane) return;
+  for (const file of files) {
+    const it = { no: ++no, name: file.name || 'Picture', file };
+    trays.set(id, [...(trays.get(id) || []), it]);
+    paint();
+    const body = new FormData();
+    body.append('file', file, it.name);
+    try {
+      const r = await authedFetch(`/api/agents/${enc(pane)}/attachments`, { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey() }, body }, START_MS);
+      const got = await r.json().catch(() => ({}));
+      if (r.ok) it.path = got.path; else it.error = got.error || 'not taken';
+    } catch (_) { it.error = `${host()} does not answer`; }
+    paint();
+  }
+}
+const trayHTML = () => tray().map((f) => `<span class="chip${f.error ? ' bad' : ''}"><span class="cut">${esc(f.name)}${f.error ? ': ' + esc(f.error) : f.path ? '' : ', on its way'}</span><button type="button" data-drop="${f.no}" aria-label="Remove ${esc(f.name)}">×</button></span>`).join('');
+
+// ---------------------------------------------------------------- drawing
+
+let told = '', lineNow = '', drawnAt = 0;
+
+function paint() {
+  drawnAt = Date.now();
+  $('gate').hidden = !gate;
+  $('main').hidden = Boolean(gate);
+  $('offline').hidden = !state.offline || Boolean(gate);
+  $('offline').textContent = state.offline ? `${host()} does not answer. ${state.appState ? 'You see what was there last. ' : ''}Sheepdog keeps trying.` : '';
+  if (gate) {
+    [$('gate-title').textContent, $('gate-text').textContent] = [gate.title, gate.text];
+    $('gate-reload').hidden = !gate.text.startsWith(MSG.store);
+    return;
+  }
+  const known = state.appState && (state.listRead || state.off), any = state.heads.length + state.archived.length > 0;
+  let page = state.off ? 'off' : route.page;
+  if (page === 'list' && known && !any) page = 'new';
+  $('main').dataset.v = !known && page !== 'project' ? 'wait' : page;
+  $('main').classList.toggle('alone', known && !any);
+  paintList();
+  $('new').hidden = page !== 'new' || !known;
+  $('new-cancel').hidden = !any;
+  if (!$('new').hidden) paintForm();
+  $('page').hidden = page !== 'project' || gone.has(route.id);
+  const none = page === 'off' ? '<h1>Projects are not on this computer yet</h1><p class="mu">Update Sheepdog there to use them.</p><a class="pill" href="/voice">Open your agents</a>'
+    : page === 'project' && gone.has(route.id) ? (gone.get(route.id).code === 'record' ? '<h1>This project’s record could not be read</h1><p class="mu">Its agents still run.</p><a class="pill" href="/voice">Open your agents</a>' : '<h1>That project is not here any more</h1><a class="pill" href="/projects" data-act="home">Show the projects</a>') : '';
+  $('none').hidden = !none;
+  put($('none'), () => none);
+  if (!$('page').hidden) paintPage();
+  else { put($('aside'), () => ''); beside = false; chat.paint(null); }
+  paintSheet();
+  paintPair(page);
+  const n = state.heads.reduce((sum, h) => sum + (h.needs_you || 0), 0);
+  document.title = pageTitle(n, (route.id && head()?.name ? head().name + ' · ' : 'Projects · ') + 'Sheepdog');
+}
+
+function paintList() {
+  const narrow = !wide.matches, all = route.page === 'archived';
+  const heads = all ? state.archived : state.heads;
+  $('list-title').textContent = all ? 'Archived' : 'Projects';
+  put($('heads'), () => {
+    if (!state.listRead) return '<div class="wait"><i></i><i></i><i></i></div>';
+    return html.listHTML(heads, { on: route.id, opened, cards: narrow && !all, answer: (h) => answers.get(h.id + '/' + h.open_decision?.n) }) || (all ? '<p class="mu none">Nothing is archived.</p>' : '');
+  });
+  settling($('heads'), narrow && !all && route.page === 'list' ? state.heads.filter((h) => h.line_kind === 'needs_you').map((h) => [h.id, h.open_decision?.n, h.asks?.question_id].join()).join() : '');
+  $('heads').classList.toggle('locked', paired === false);
+  const n = state.archived.length;
+  $('archived-link').hidden = !n && !all;
+  $('archived-link').href = all ? '/projects' : '#archived';
+  $('archived-words').textContent = all ? 'Back to the projects' : `Archived (${n})`;
+}
+
+/** The line: the words fade over, the ring grows on, nothing moves. */
+function paintLine(h, v) {
+  const looks = lineSign(h, { opened: opened(h), runs: v?.runs }), words = html.lineHTML({ ...h, stop: v?.stop }, stopping.has(h.id));
+  const ring = $('line-sign').querySelector('.arc'), next = / 60"/.test(looks) && /stroke-dasharray="([^"]+)"/.exec(looks)?.[1];
+  if (ring && next && looks.includes('s-working')) ring.setAttribute('stroke-dasharray', next);
+  else put($('line-sign'), () => looks);
+  if (ring && next) $('line-sign').shown = looks;
+  const changed = put($('line-words'), () => words);
+  if (changed && lineNow.startsWith(h.id + ' ')) {
+    $('line-words').getAnimations?.().forEach((a) => a.cancel());
+    if (!calm.matches) $('line-words').animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: MOVE_MS, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  }
+  const line = h.id + ' ' + $('line-words').textContent;
+  if (line !== lineNow && lineNow.startsWith(h.id + ' ') && h.line_kind !== 'needs_you') tell(`${h.name}: ${$('line-words').textContent}`); // the card says the question
+  lineNow = line;
+}
+
+function paintPage() {
+  const v = view(), h = v || head();
+  if (!h) { $('title').textContent = ''; beside = false; paintDock(null); chat.paint(null); return; }
+  if (v && arrived) {
+    arrived = false;
+    if (v.line_kind === 'ready' && !opened(v)) landing = 'top';
+  }
+  if (v) markOpened(v);
+  $('title').textContent = h.name;
+  paintLine(h, v);
+  $('line-open').hidden = wide.matches;
+  if (wide.matches) $('drop').hidden = true;
+  $('menu').hidden = !v;
+  if (v) {
+    put($('menu-body'), () => html.menuHTML(v));
+    put($('drop'), () => html.dropHTML(v));
+    put($('aside'), () => html.asideHTML(v));
+    beside = JSON.stringify([v.goal, v.events.at(-1)?.n, v.runs.map((r) => [r.status, r.title, r.result?.at, r.checked]), v.lead, v.line_kind, v.results, v.notes.length, v.archived, held(), failed.length, phones, notify.view().act]);
+  } else { beside = false; put($('aside'), () => ''); }
+  paintDock(v);
+  const box = $('agent-chat-rows');
+  chat.paint({ spoken: 'The lead', state: v?.lead.state === 'working' ? 'working' : 'idle' });
+  box.classList.toggle('from-top', Boolean(landing) || !box.querySelector('.assistant'));
+  if (landing) land(); else box.style.removeProperty('--tail');
+}
+
+function paintDock(v) {
+  const box = $('cards'), had = box.contains(document.activeElement) ? document.activeElement : null, was = had?.dataset.words ? had : null;
+  const all = v ? queue() : [], open = all.filter((q) => !q.done);
+  if (own && !v?.decisions.some((d) => d.n === own && !d.answer)) own = 0;
+  const now = (own && open.find((q) => q.decision?.n === own)) || all.find((q) => q.done && q.age < 2 * MOVE_MS + SLOW_MS) || open.find((q) => q.key === picked) || open[0];
+  if (now && !now.done) picked = now.key;
+  const place = { at: open.indexOf(now), of: now?.done ? 1 : open.length }, locked = paired === false;
+  put(box, () => (!now ? '' : now.decision ? html.decisionCard(v.id, now.decision, { ...place, answer: answers.get(v.id + '/' + now.decision.n), own: own === now.decision.n, locked })
+    : questionCard(now.card, { ...place, busy: approvals.busy() || locked })));
+  keepWords(box, approvals, was);
+  settling(box, now && !now.done ? now.key : '');
+  if (had && !box.contains(document.activeElement) && document.activeElement !== $('words')) (box.querySelector('[tabindex="-1"]') || $('title')).focus({ preventScroll: true });
+  const news = now && !now.done && !own ? now.key : '';
+  if (news && news !== told) tell(now.decision ? `The lead asks you: ${now.decision.text}` : summaryOf(now.card.pending));
+  told = news || told;
+  put($('notice'), () => (v && (!now || v.hold === 'stopped' || v.lead.state === 'gone') ? html.noticeHTML(v, { busy }) : ''));
+  const field = v ? html.fieldOf(v, { asksLead: openQuestions(questionsOf()).some((q) => q.pane_id === v.lead.pane_id) }) : { words: 'Message the lead', shut: false };
+  const shut = field.shut && !own;
+  $('composer').hidden = shut || locked;
+  $('shut').hidden = !shut || locked;
+  $('shut').textContent = field.words;
+  $('words').placeholder = own ? 'Your answer' : field.words;
+  $('words').setAttribute('aria-label', own ? 'Your answer' : 'Message the lead');
+  $('attach').hidden = Boolean(own);
+  $('tray').hidden = !tray().length || shut || locked || Boolean(own);
+  put($('tray'), trayHTML);
+  $('send').classList.toggle('on', ready());
+}
+const ready = () => Boolean($('words').value.trim() || (!own && tray().some((f) => f.path))) && !(!own && tray().some((f) => !f.path && !f.error));
+
+/** The box that pairs this browser stands where you would act: under the question, or under the form. */
+function paintPair(page) {
+  const show = paired === false && (page === 'project' ? !$('page').hidden : page === 'new' && fromForm);
+  const place = page === 'new' ? $('new-pair') : $('dock-pair');
+  if (show && $('pair').parentElement !== place) place.append($('pair'));
+  $('pair').hidden = !show;
+  $('asks').classList.toggle('locked', show && page === 'project');
+  const mac = /Mac/.test(navigator.userAgent), other = $('pair').dataset.other || !mac;
+  put($('pair-words'), () => (page === 'new' ? 'Starting a project needs a paired browser, once. ' : 'Changes from this page need a paired browser, once. ')
+    + (other ? 'In a terminal on this computer, run <code>sheepdog pair --browser here</code> and paste the link it prints.' : 'On this Mac, open the Sheepdog menu-bar app, choose <b>Pair browser…</b>, and type the code it shows.')
+    + (page === 'new' ? ' What you wrote is kept.' : ''));
+  $('pair-other').hidden = Boolean(other);
+}
+
+// ---------------------------------------------------------------- the sheet: a thread, results, a note, settings
+
+function openSheet(was) {
+  const sheet = $('sheet'), want = route.page === 'project' && route.part;
+  $('sheet-error').textContent = '';
+  if (want && (!was.part || was.id !== route.id)) opener = document.activeElement?.dataset?.k || opener;
+  if (!want) {
+    if (!sheet.open) return;
+    sheet.close();
+    const k = opener, back = k && [...document.querySelectorAll('[data-k]')].find((x) => x.dataset.k === k && x.offsetParent);
+    (back || $('title')).focus({ preventScroll: true });
+    return;
+  }
+  const v = view();
+  if (want === 'settings' && v) {
+    $('set-name').value = v.name;
+    $('set-atonce').innerHTML = Array.from({ length: v.limits.at_once_max }, (_, i) => `<option>${i + 1}</option>`).join('');
+    $('set-atonce').value = String(v.at_once);
+  }
+  showSheet();
+  $('sheet-scroll').scrollTop = 0;
+  (want === 'note' ? $('note-words') : $('sheet-title')).focus({ preventScroll: true });
+}
+/** Beside the conversation in a wide window, over it in a narrow one. */
+function showSheet() {
+  const sheet = $('sheet'), over = !wide.matches;
+  if (sheet.open && sheet.matches(':modal') === over) return;
+  if (sheet.open) sheet.close();
+  if (over) sheet.showModal(); else sheet.show();
+}
+
+function paintSheet() {
+  const v = view(), part = route.page === 'project' ? route.part : '';
+  const run = v?.runs.find((r) => r.id === part);
+  $('note-form').hidden = part !== 'note';
+  $('set-form').hidden = part !== 'settings' || !v;
+  if (!part) return;
+  const alive = (pane) => Boolean(pane && state.appState?.agents?.some((a) => a.pane_id === pane));
+  $('sheet-title').textContent = { results: 'Results and notes', note: 'Add a note', settings: 'Project settings' }[part] || run?.title || (v ? 'That thread is not here' : '');
+  put($('sheet-body'), () => {
+    if (!v || part === 'note' || part === 'settings') return '';
+    if (part === 'results') return html.resultsHTML(v);
+    if (!run) return '<p class="mu">It may belong to another project.</p>';
+    const files = [run.pane_id, run.branch ? '' : v.lead.pane_id].find(alive) || '';
+    const asks = v.events.filter((e) => e.run === run.id && (e.kind === 'asked' || e.kind === 'told'));
+    return html.threadHTML(run, { alive: alive(run.pane_id), files, asks });
+  });
+  put($('sheet-foot'), () => (run ? html.threadFoot(run, { alive: alive(run.pane_id), busy }) : ''));
+  if (v) $('set-note').textContent = `${v.limits.today} of ${v.limits.per_day} threads were started in the last 24 hours.`;
+}
+
+// ---------------------------------------------------------------- a new project
+
+let places = null, startKey = { sent: '', key: '' };
+async function openForm() {
+  for (const at of ['goal', 'folder', 'more']) $(at + '-error').innerHTML = '';
+  if (!$('goal').value) $('goal').value = store('session', 'projects.goal') || '';
+  const r = await read('/api/spaces').catch(() => null), got = r?.ok ? await r.json().catch(() => null) : null;
+  const was = $('folder').value || store('local', 'sheepdog.projects.folder') || '';
+  places = got;
+  $('folder').innerHTML = html.folderOptions(got);
+  if ([...$('folder').options].some((o) => o.value === was)) $('folder').value = was;
+  const kinds = (got?.kinds || []).filter((k) => k.kind === 'claude' || k.kind === 'codex');
+  $('kind').innerHTML = (kinds.length ? kinds : [{ kind: 'claude', name: 'Claude Code' }]).map((k) => `<option value="${esc(k.kind)}">${esc(k.name)}</option>`).join('');
+  models();
+  paint();
+}
+function models() {
+  const list = places?.kinds?.find((k) => k.kind === $('kind').value)?.models || [];
+  $('model-row').hidden = !list.length;
+  $('model').innerHTML = '<option value="">Default</option>' + list.map((m) => `<option>${esc(m)}</option>`).join('');
+}
+const folder = () => ($('folder').value === '/' ? $('folder-path').value.trim() : $('folder').value);
+
+function paintForm() {
+  const typed = $('folder').value === '/', agent = $('kind').selectedOptions[0]?.textContent || 'Claude Code';
+  $('folder-path').hidden = !typed;
+  const name = html.nameFor(folder());
+  $('name').placeholder = name;
+  $('more-words').textContent = wide.matches || innerWidth >= 600 ? 'Change agent or name' : `${agent}${$('name').value || name ? ', named ' + ($('name').value.trim() || name) : ''} · Change`;
+  $('new-note').textContent = `Up to 3 agents, called threads, work side by side on your own ${agent} subscription. Anything that needs a permission still asks you.`;
+  $('start').disabled = busy === 'start';
+  $('start').textContent = busy === 'start' ? 'Starting…' : 'Start';
+}
+
+const refuse = (at, r) => {
+  for (const x of ['goal', 'folder', 'more']) $(x + '-error').innerHTML = x === at ? html.refusalHTML(r, folder(), state.heads) : '';
+  $('goalbox').classList.toggle('wrong', at === 'goal');
+  $('folderbox').classList.toggle('wrong', at === 'folder');
+  if (at === 'more') $('more').open = true;
+  if (at) $(at + '-error').scrollIntoView({ block: 'nearest' });
+};
+
+async function start() {
+  if (busy) return;
+  refuse('');
+  const goal = $('goal').value.trim();
+  if (!goal) { refuse('goal', { error: 'Write what should be done first.' }); return $('goal').focus(); }
+  if (!folder()) { refuse('folder', { error: 'Choose a folder first.' }); return ($('folder').value === '/' ? $('folder-path') : $('folder')).focus(); }
+  const body = { folder: folder(), goal, kind: $('kind').value, ...($('name').value.trim() && { name: $('name').value.trim() }), ...($('model').value && { model: $('model').value }) };
+  const sent = JSON.stringify(body);
+  if (startKey.sent !== sent) startKey = { sent, key: newIdempotencyKey() };
+  busy = 'start';
+  paint();
+  const r = await act('/api/projects', body, { key: startKey.key, ms: START_MS });
+  busy = '';
+  if (!r.lost) startKey = { sent: '', key: '' };
+  if (r.needsPairing) { fromForm = true; paint(); return $('pair-code').focus(); }
+  if (r.error) { refuse(html.fieldOfRefusal(r.code), r.lost ? { error: `${host()} did not answer.`, fix: 'Press Start again: it never starts the same project twice.' } : r); return paint(); }
+  fromForm = false;
+  store('local', 'sheepdog.projects.folder', body.folder);
+  store('session', 'projects.goal', '');
+  $('goal').value = $('name').value = '';
+  state.heads = [r.got, ...state.heads.filter((h) => h.id !== r.got.id)];
+  location.replace('#' + enc(r.got.id)); // back goes to the list, not to an empty form
+  refresh();
+}
+
+// ---------------------------------------------------------------- what buttons do
+
+let toastEnds = 0, toastDoes = null;
+function toast(words, label = '', does = null, ms = TOLD_MS) {
+  clearTimeout(toastEnds);
+  toastDoes = does;
+  $('toast-words').textContent = words;
+  $('toast-act').textContent = label || 'Close';
+  $('toast').hidden = false;
+  const end = () => { if ($('toast').matches(':hover, :focus-within')) toastEnds = setTimeout(end, 1000); else $('toast').hidden = true; }; // not from under a finger
+  toastEnds = setTimeout(end, ms);
+}
+
+/** One act on the open project; its answer is the whole project. */
+async function project(name, path, body, options) {
+  if (busy && name !== 'stop') return null; // Stop all waits for nothing
+  const id = route.id;
+  busy = name;
+  paint();
+  const r = await act(`/api/projects/${enc(id)}${path}`, body, options);
+  busy = '';
+  if (r.got) took(id, r.got);
+  else if (r.needsPairing) $('pair-code').focus();
+  else if (route.part && $('sheet').open) $('sheet-error').textContent = why(r);
+  else toast(why(r));
+  paint();
+  return r.got || null;
+}
+
+async function archive(on, id = route.id) {
+  const r = await act(`/api/projects/${enc(id)}/archive`, { on });
+  if (r.needsPairing) return;
+  if (r.error) return toast(why(r));
+  views.set(id, r.got);
+  await Promise.all([readState(), readList()]).catch(() => {});
+  if (on) {
+    if (route.id === id) location.replace('#');
+    toast('Archived', 'Undo', () => archive(false, id), UNDO_MS);
+  } else {
+    if (route.id !== id) location.hash = enc(id);
+    tell('It is among your projects again.');
+  }
+  paint();
+}
+
+/** The words of the lead's held message, out of it. */
+async function takeHeld() {
+  const h = held(), pane = view()?.lead.pane_id;
+  if (!h) return null;
+  const r = await act(`/api/agents/${enc(pane)}/held/take`, { id: h.id });
+  refresh();
+  if (r.error) { toast(why(r)); return null; }
+  return r.got.text;
+}
+function write(words) {
+  $('words').value = [words, $('words').value].filter((x) => x?.trim()).join('\n');
+  grow();
+  $('words').focus();
+  paint();
+}
+
+const DOES = {
+  continue: () => project('continue', '/continue', {}),
+  reopen: () => project('reopen', '/lead', { how: 'reopen' }, { ms: START_MS }),
+  fresh: () => project('fresh', '/lead', { how: 'fresh' }, { ms: START_MS }),
+  async stop() {
+    const id = route.id;
+    stopping.add(id);
+    tell('Stopping…');
+    await project('stop', '/stop', {});
+    stopping.delete(id);
+    paint();
+  },
+  archive: () => archive(true),
+  unarchive: () => archive(false),
+  own() {
+    own = Number(picked.slice(1));
+    paint();
+    $('words').focus();
+  },
+  options() {
+    own = 0;
+    paint();
+    $('cards').querySelector('[tabindex="-1"]')?.focus({ preventScroll: true });
+  },
+  dismiss: (b) => decide(route.id, Number(b.dataset.n), { dismiss: true }),
+  'thread-stop': (b) => project('thread-stop', `/threads/${enc(b.dataset.run)}/stop`, {}),
+  'thread-close': (b) => project('thread-close', `/threads/${enc(b.dataset.run)}/close`, {}),
+  pin: (b) => project('note', '/notes/' + b.dataset.n, { pinned: true }),
+  unpin: (b) => project('note', '/notes/' + b.dataset.n, { pinned: false }),
+  forget: (b) => project('note', '/notes/' + b.dataset.n, undefined, { method: 'DELETE' }),
+  again(b) {
+    const f = failed.find((x) => x.no === Number(b.dataset.n));
+    failed = failed.filter((x) => x !== f);
+    if (f) say(f.text, [], f.key);
+  },
+  edit(b) {
+    const f = failed.find((x) => x.no === Number(b.dataset.n));
+    failed = failed.filter((x) => x !== f);
+    if (f) write(f.text);
+  },
+  'held-take': async () => { if (await takeHeld() !== null) tell('Taken back.'); },
+  'held-edit': async () => { const words = await takeHeld(); if (words !== null) write(words); },
+  async 'held-send'() {
+    const r = await act(`/api/agents/${enc(view().lead.pane_id)}/held/send`, { id: held()?.id });
+    if (r.error) toast('Not sent. ' + why(r));
+    refresh();
+  },
+  async notify() { await notify.turn(true); paint(); },
+  home: () => { location.hash = ''; },
+};
+
+const notify = createNotify({ state, refresh, go(to) { // the page of a project for its lead's and its threads' agents
+  const pane = to.startsWith('agent/') ? decodeURIComponent(to.slice(6)) : '';
+  const id = state.heads.find((h) => h.lead.pane_id === pane)?.id || state.appState?.agents?.find((a) => a.pane_id === pane)?.project?.id;
+  location.href = id ? '#' + enc(id) : '/voice#' + to;
+} });
+
+function closeMenus(but) {
+  if (but !== 'menu') $('menu').removeAttribute('open');
+  if (but !== 'drop' && !$('drop').hidden) drop(false);
+}
+function drop(open) {
+  $('drop').hidden = !open;
+  $('line-open').setAttribute('aria-expanded', String(open));
+}
+function grow() {
+  const t = $('words');
+  if (CSS.supports('field-sizing', 'content')) return;
+  t.style.height = 'auto';
+  t.style.height = t.scrollHeight + 'px';
+}
+
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('button, a'), inMenu = e.target.closest('#menu'), inDrop = e.target.closest('#drop, #line-open');
+  closeMenus(inMenu && !e.target.closest('#menu-body') ? 'menu' : inDrop ? 'drop' : '');
+  if (!b || b.disabled) return;
+  const card = b.closest('#cards, #heads');
+  if (card && b.matches('[data-decide], [data-pending-id], [data-act="dismiss"]') && tooSoon(card, e)) return e.preventDefault();
+  const d = b.dataset;
+  if (d.act) { if (b.tagName === 'A') e.preventDefault(); DOES[d.act]?.(b); }
+  else if (d.decide) {
+    const [id, n] = d.decide.split('/');
+    if (paired === false) { location.hash = enc(id); return; } // where it can be paired
+    decide(id, Number(n), { option: Number(d.option) }, Number(d.option));
+  } else if (d.pendingId) { if (paired) pressCard(approvals, questionsOf(), d); }
+  else if (d.q) {
+    const open = queue().filter((q) => !q.done), i = open.findIndex((q) => q.key === picked);
+    picked = open[(i + Number(d.q) + open.length) % open.length]?.key || '';
+    paint();
+  } else if (d.agent) { // who asks: its thread, or the lead's own page
+    const run = view()?.runs.find((r) => r.pane_id === d.agent);
+    opener = '';
+    location.href = run ? projectHref(route.id) + '/' + enc(run.id) : '/voice#agent/' + enc(d.agent);
+  } else if (d.chat) { if (d.chat === 'older') landing = null; chat.press(b); }
+  else if (d.go) location.href = '/voice#' + d.go; // a file the lead names
+  else if (d.tab) location.href = `/voice#agent/${enc(view()?.lead.pane_id || '')}/term`;
+  else if (d.drop) { trays.set(route.id, tray().filter((f) => f.no !== Number(d.drop))); paint(); }
+});
+for (const id of ['to-list', 'new-cancel', 'archived-link']) {
+  $(id).addEventListener('click', (e) => { // the list is this page without an address
+    if (e.metaKey || e.ctrlKey || e.shiftKey || (id === 'archived-link' && route.page !== 'archived')) return;
+    e.preventDefault();
+    if (before === '' && history.length > 1 && begun) history.back(); else location.hash = '';
+  });
+}
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || e.defaultPrevented || $('chat-picture').open) return;
+  if ($('menu').open) { closeMenus(); $('menu').querySelector('summary').focus(); }
+  else if (!$('drop').hidden) { drop(false); $('line-open').focus(); }
+  else if (route.part && !$('sheet').matches(':modal')) leave();
+  else if (own) DOES.options();
+  else return;
+  e.preventDefault();
+});
+$('sheet').addEventListener('cancel', (e) => { e.preventDefault(); leave(); });
+$('sheet').addEventListener('click', (e) => { if (e.target === $('sheet') && $('sheet').matches(':modal')) leave(); }); // beside it
+$('sheet-close').addEventListener('click', leave);
+$('line-open').addEventListener('click', () => drop($('drop').hidden));
+$('toast-act').addEventListener('click', () => { $('toast').hidden = true; toastDoes?.(); });
+$('cards').addEventListener('input', (e) => {
+  const q = openQuestions(questionsOf()).find((x) => x.id === e.target.dataset?.words);
+  if (q) approvals.write(q, e.target.value);
+});
+
+$('composer').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const text = $('words').value.trim();
+  if (!ready()) return;
+  if (own) {
+    const n = own;
+    if (await decide(route.id, n, { text })) { $('words').value = ''; store('session', 'projects.draft.' + route.id, ''); grow(); paint(); }
+    return;
+  }
+  const files = tray().filter((f) => f.path).map((f) => f.path);
+  trays.delete(route.id);
+  $('words').value = '';
+  store('session', 'projects.draft.' + route.id, '');
+  grow();
+  say(text, files);
+  $('words').focus();
+});
+$('words').addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return; // Enter also picks a word of an input method
+  e.preventDefault();
+  $('composer').requestSubmit();
+});
+$('words').addEventListener('input', () => { grow(); store('session', 'projects.draft.' + route.id, $('words').value); $('send').classList.toggle('on', ready()); });
+$('words').addEventListener('paste', (e) => { if (e.clipboardData?.files.length && !own) { e.preventDefault(); addFiles([...e.clipboardData.files]); } });
+$('attach').addEventListener('click', () => $('file').click());
+$('file').addEventListener('change', () => { addFiles([...$('file').files]); $('file').value = ''; });
+
+$('new').addEventListener('submit', (e) => { e.preventDefault(); start(); });
+$('goal').addEventListener('input', () => store('session', 'projects.goal', $('goal').value));
+$('goal').addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); start(); } });
+$('folder').addEventListener('change', () => { refuse(''); paint(); if ($('folder').value === '/') $('folder-path').focus(); });
+$('kind').addEventListener('change', () => { models(); paint(); });
+for (const id of ['name', 'folder-path']) $(id).addEventListener('input', () => paint());
+
+$('pair-other').addEventListener('click', () => { $('pair').dataset.other = '1'; paint(); $('pair-code').focus(); });
+$('pair').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  $('pair-go').disabled = true;
+  const r = await flow.pairWithCode($('pair-code').value).catch(() => ({ ok: false, message: `${host()} did not answer.` }));
+  $('pair-go').disabled = false;
+  $('pair-error').textContent = r.ok ? '' : r.message;
+  if (!r.ok) return $('pair-code').focus();
+  paired = true;
+  $('pair-code').value = '';
+  store('local', 'sheepdog.projects.paired', String(Date.now())); // the other tabs look again
+  tell('This browser is paired.');
+  paint();
+  if (fromForm && route.page !== 'project') return start();
+  settling($('cards'), '');
+  paint(); // the card takes no tap at once
+  ($('cards').querySelector('[tabindex="-1"]') || $('words')).focus({ preventScroll: true });
+});
+
+$('note-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const text = $('note-words').value.trim();
+  if (!text) return $('note-words').focus();
+  if (!await project('note', '/notes', { text, pinned: $('note-pin').checked })) return;
+  $('note-words').value = '';
+  $('note-pin').checked = false;
+  tell('The note is added.');
+  leave();
+});
+$('set-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (await project('settings', '/settings', { name: $('set-name').value.trim(), at_once: Number($('set-atonce').value) })) leave();
+});
+
+$('gate-reload').addEventListener('click', () => location.reload());
+offerScan($('gate-scan'), { without: () => { $('gate-paste').hidden = false; }, paired: async (p) => {
+  const says = (title, text) => { gate = { title, text }; paint(); };
+  $('gate-scan').hidden = true;
+  says('Pairing…', 'Making this browser\'s key.');
+  const r = await flow.pairWithCode(p.code).catch((x) => ({ ok: false, message: String(x?.message || x) }));
+  $('gate-scan').hidden = r.ok || r.message === MSG.store;
+  if (r.message === MSG.store) return says(RESCAN.title, RESCAN.text);
+  if (!r.ok) return says('Could not pair', r.status === 410 ? MSG.used : r.message);
+  [gate, paired] = [null, true];
+  listen();
+  refresh();
+} });
+if (gate === RELOAD) $('gate-scan').hidden = true;
+
+window.addEventListener('hashchange', (e) => { before = new URL(e.oldURL).hash; go(); });
+window.addEventListener('storage', (e) => { if (e.key === 'sheepdog.projects.paired') look(); else if (e.key === KEY) paint(); });
+document.addEventListener('visibilitychange', () => { listen(); if (!document.hidden) { refresh(); if (paired === false) look(); } });
+wide.addEventListener('change', () => { paint(); if ($('sheet').open) showSheet(); });
+if (window.ResizeObserver) new ResizeObserver(() => {
+  const box = $('agent-chat-rows');
+  box.style.setProperty('--bar', (box.offsetWidth - box.clientWidth) / 2 + 'px'); // the words stay over the field's
+  if (landing) land();
+}).observe($('agent-chat-rows'));
+for (const type of ['wheel', 'touchmove', 'keydown']) $('agent-chat-rows').addEventListener(type, () => { landing = null; }, { passive: true }); // you read on your own from here
+followKeyboard();
+
+setInterval(() => {
+  const shown = !document.hidden && !gate;
+  chat.tick(shown && !state.offline && route.page === 'project' && !$('page').hidden && Boolean(view()));
+  const rest = document.hidden ? HIDDEN_MS : state.offline ? AGAIN_MS : LOOK_MS;
+  if (!gate && Date.now() - drawnAt > rest) refresh();
+  if (shown && $('cards').querySelector('.ok, .gone')) paint(); // a card that was answered makes room
+  approvals.prune(questionsOf());
+}, 300);
+
+soon('/api/hello').then((r) => r.json()).then((h) => { state.host = h.computer?.name || ''; state.features = h.features || []; paint(); }).catch(() => {});
+listen();
+look();
+refresh().then(() => {
+  // A wide window has room for a project beside the list: the one that needs you, or the newest.
+  const first = html.sorted(state.heads)[0];
+  if (route.page === 'list' && wide.matches && first) { history.replaceState(null, '', '#' + enc(first.id)); go(); }
+  if (route.page === 'list' && state.listRead && !state.heads.length && !state.archived.length) openForm().then(() => $('goal').focus({ preventScroll: true }));
+  read('/api/push/status').then((r) => r.json()).then((p) => { phones = p.enabled ? p.devices : 0; paint(); }).catch(() => {});
+});
+go();
