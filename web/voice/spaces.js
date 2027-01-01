@@ -185,14 +185,18 @@ export function createSpaces({ state, read, act, authedFetch, go, note, fail, te
     $('space-where').innerHTML = option('', got ? 'Pick a folder' : 'Reading') + (ask.what === 'agent' ? group('Spaces', (got?.spaces || []).map((s) => option('s:' + s.id, s.name + (s.branch ? ', on ' + s.branch : '')))) : '')
       + group('Folders', (got?.folders || []).map((d) => option('d:' + d.path, d.path.replace(/^(.*)\/(.+)$/, '$2, in $1')))) + option('/', 'Type its path');
     $('space-kind').innerHTML = (got?.kinds || []).map((k) => option(k.kind, k.name)).join('');
-    $('space-where').value = ask.space && ask.what === 'agent' ? 's:' + ask.space.id : was[0];
-    if (got?.kinds.some((k) => k.kind === was[1])) $('space-kind').value = was[1];
+    const like = ask.like && got ? ask.like : null; // the first time the lists are there
+    if (like) ask.like = null;
+    $('space-where').value = ask.space && ask.what === 'agent' ? 's:' + ask.space.id : was[0] || (got?.spaces.some((s) => s.id === like?.workspace) ? 's:' + like.workspace : '');
+    const kind = like?.kind || was[1];
+    if (got?.kinds.some((k) => k.kind === kind)) $('space-kind').value = kind;
     models();
     usage();
     picked();
   }
 
-  async function press(what, timeStamp, { path, cid, id: ended } = {}) {
+  /** like: an agent; a new one begins as another of its kind, in its space. */
+  async function press(what, timeStamp, { path, cid, id: ended, like } = {}) {
     const s = space() || null, command = s?.commands.find((c) => c.id === cid);
     if (what === 'again') { [trouble, readFor] = ['', null]; return changed(); }
     if (what === 'start' && command) return direct(at(s) + '/commands/' + encodeURIComponent(cid) + '/run', {}, () => note(command.name + ' runs in a new tab.'));
@@ -202,7 +206,7 @@ export function createSpaces({ state, read, act, authedFetch, go, note, fail, te
     const q = ASKS[what];
     if (!q || (!/^(agent|space)$/.test(what) && !s)) return;
     if (/^(close|remove)$/.test(what) && busyIn(s).length) return fail('First stop or answer ' + and(busyIn(s)) + '. Then you can ' + what + ' ' + s.name + '.');
-    ask = { what, space: s, command, at: timeStamp };
+    ask = { what, space: s, command, at: timeStamp, like };
     $('space-ask-title').textContent = q.title(s, command);
     $('space-ask-text').textContent = q.text?.(s) || '';
     $('space-yes').textContent = q.yes;

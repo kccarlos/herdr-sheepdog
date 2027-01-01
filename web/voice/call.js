@@ -135,6 +135,8 @@ export function createCall({ now = Date.now } = {}) {
     /** Once in a while: a call without a connection is over after 30 s. */
     tick() { return call && lostAt && now() - lostAt >= OFFLINE_MS ? finish('offline', ENDS.offline) : {}; },
 
+    /** Its name in a sentence; a long one is "it". */
+    it: () => ([...call.spoken].length > LONG_NAME ? 'it' : call.spoken),
     /** What the call shows now. asks: its own question is open. other: another
      * agent's card is opened over it. */
     view({ muted = false, speaking = false, deskSpeaks = false, asks = false, other = false } = {}) {
@@ -172,7 +174,7 @@ export function cardInCall({ cards, pane, size, opened = '', picked = '', page =
   const mine = (c) => c.pending.pane_id === pane && !c.pending.factory;
   const others = cards.filter((c) => !mine(c)), own = cards.find(mine);
   const open = (c) => c.phase === 'open' || c.phase === 'sending';
-  const at = (place, card) => ({ place, card, others, own, deaf: (place === 'over' || (place === 'page' && !mine(card))) && open(card) });
+  const at = (place, card) => ({ place, card, others, own, deaf: /^(over|page)$/.test(place) && open(card) });
   const over = size === 'large' && others.find((c) => c.pending.id === opened && c.phase !== 'answered');
   if (over) return at('over', over);
   const here = size !== 'large' && page && (others.find((c) => page(c) && c.pending.id === picked) || others.find(page));

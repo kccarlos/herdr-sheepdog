@@ -47,6 +47,18 @@ function modelOptions(providers, now, picked) {
 const old = (providers) => providers.filter((p) => p.available && p.trouble && p.models.length).map((p) => `The list of ${p.label} could not be fetched now. It may be old.`);
 const lines = (texts) => texts.filter(Boolean).map(esc).join('<br>');
 
+/** The switch of the voice calls to agents; nothing on a computer without them. It
+ * names a device only when it is this one: the daemon tells no other names here. */
+function callsPart({ awake, me }, want, line) {
+  const now = awake?.voice_calls;
+  if (!now) return '';
+  const on = want.calls ?? now.on;
+  const at = now.on && now.at ? new Date(now.at).toLocaleDateString(undefined, { day: 'numeric', month: 'long' }) : '';
+  return `<div class="switch"><div class="grow"><p id="calls-name">Voice calls</p>${at ? `<p class="mu sm">Agreed ${me?.id && me.id === now.device ? 'in this browser' : 'on another device'}, ${esc(at)}</p>` : ''}</div>`
+    + `<button role="switch" aria-checked="${Boolean(on)}" aria-labelledby="calls-name" aria-describedby="calls-about" data-act="calls"${want.calls !== undefined ? ' disabled' : ''}><i></i></button></div>${line('calls')}`
+    + '<p id="calls-about" class="mu sm">You talk to an agent’s own voice, such as Antigravity’s. Your microphone then goes to its maker. Switching it off ends a call that is on.</p>';
+}
+
 /** The page. data: what each part read, {failed} when it could not.
  * want: a choice on its way. said: how the last one ended. */
 export function settingsPage({ data, want = {}, said = {}, app, host, local = false, asking = false, alerts }) {
@@ -61,6 +73,7 @@ export function settingsPage({ data, want = {}, said = {}, app, host, local = fa
   const model = (key, label, note) => (d) => (d.providers.length ? select(key, label, modelOptions(d.providers, d, want[key] ?? pick(d.provider, d.model)), note(d)) : off(key === 'voice' ? app?.voice?.no_voice : d.key));
   const u = app?.update, news = bannerModel(u && want.update ? { ...u, state: 'installing' } : u);
   return part('voice', 'Voice', model('voice', 'Voice', (d) => lines(['Sheepdog tries it before it changes. A call goes on with the new voice.', ...old(d.providers)])))
+    + callsPart(data, want, line)
     + part('brain', 'Orchestrator', model('brain', 'Orchestrator', (d) => {
       const down = d.providers.find((p) => p.id === d.provider)?.down;
       return lines(['It thinks, and manages your agents.', down && `It does not work now: ${down}`, d.notice, ...old(d.providers)]);
@@ -84,7 +97,7 @@ export function settingsPage({ data, want = {}, said = {}, app, host, local = fa
     + (app?.demo ? '' : h2('Keys and other devices') + (local ? '' : `<p class="mu">Open Setup on ${esc(host)}.</p>`));
 }
 
-export function createSettings({ state, authedFetch, tell, refresh, held, notify }) {
+export function createSettings({ state, authedFetch, tell, refresh, held, notify, agree = () => {} }) {
   const body = $('settings-body');
   let on = false, asking = 0;
   const due = new Set(); // the lists to draw though they have the keyboard; '*': all
@@ -121,7 +134,7 @@ export function createSettings({ state, authedFetch, tell, refresh, held, notify
     me: () => ask('/api/devices/self'),
   };
 
-  const partOf = (key) => (key.startsWith('space:') ? 'spaces' : key);
+  const partOf = (key) => (key.startsWith('space:') ? 'spaces' : key === 'calls' ? 'awake' : key);
 
   /** Reads a part and draws what the computer says. Only the newest reading counts,
    * and none that began before a change. */
@@ -151,6 +164,7 @@ export function createSettings({ state, authedFetch, tell, refresh, held, notify
     brain: ([provider, model]) => ['/api/brain/model', 'PUT', { provider, model }],
     level: (chattiness) => ['/api/settings', 'PUT', { chattiness }],
     awake: (to) => ['/api/settings', 'PUT', { keep_awake: to === 'on' }],
+    calls: (on) => ['/api/settings', 'PUT', { voice_calls: on }],
     space: (way, id) => [`/api/spaces/${encodeURIComponent(id)}/mute`, 'POST', { muted: way !== 'on', until: muteEnd(way) }],
   };
 
@@ -228,6 +242,7 @@ export function createSettings({ state, authedFetch, tell, refresh, held, notify
   body.addEventListener('click', (e) => {
     const { act, part } = e.target.closest('button')?.dataset || {};
     if (act === 'read') { delete data[part]; read(part); if (away) refresh(); }
+    if (act === 'calls') return data.awake.voice_calls.on ? change('calls', false) : agree(() => read('awake')); // on only after the sheet
     if (act?.startsWith('notify')) alerts(act === 'notify-on');
     if (act === 'update' && !want.update) {
       want.update = true;

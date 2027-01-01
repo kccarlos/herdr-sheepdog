@@ -287,7 +287,7 @@ summary::-webkit-details-marker { display: none; }
 #held-text { max-height: 6.5rem; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 #held .acts { margin: 10px 0 0; padding: 0; border: 0; }
 #btn-when-done { align-self: flex-end; }
-#text-input { flex: 1 1 8rem; min-width: 0; min-height: 52px; padding: 0 18px; border-radius: 26px; background: var(--card); border: 1px solid var(--edge); }
+#text-input { flex: 1; min-width: 0; min-height: 52px; padding: 0 18px; border-radius: 26px; background: var(--card); border: 1px solid var(--edge); }
 #text-input:focus { border-color: var(--fg); box-shadow: 0 0 0 1px var(--fg); }
 #text-input::placeholder { color: var(--muted); opacity: 1; }
 .talk { display: flex; align-items: center; gap: 7px; min-height: 52px; padding: 0 20px 0 15px; border-radius: 26px; background: var(--orange); color: var(--ink); font-weight: 600; flex: none; }

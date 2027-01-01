@@ -3,6 +3,7 @@
 
 import { esc, renderMarkdown } from '../static/markdown.js';
 import { askerOf, askOf, labelOf, openQuestions, ownWordsHTML, summaryOf, ticksHTML } from './approvals.js';
+import { letterOf } from './call.js';
 import { ago, findAgents, nameOf, nobodyAnswers, nowGroups, progress, WAITS_SAYS, waitsElsewhere } from './model.js';
 import { SAYS, unreadSays } from './misread.js';
 
@@ -18,6 +19,8 @@ const PATHS = {
   doc: '<path d="M7 3.500h7l4 4V20a.5.5 0 01-.5.5h-10A.5.5 0 016.500 20V4a.5.5 0 01.5-.5zM14 3.500V8h4"/>',
   off: '<path d="M7 12h10"/>',
   dir: '<path d="M3.500 18.500v-12a1 1 0 011-1h4.500l2 2.500h8.500a1 1 0 011 1v9.500a1 1 0 01-1 1h-15a1 1 0 01-1-1z"/>',
+  wave: '<path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4"/>',
+  up: '<path d="M6 15l6-6 6 6"/>',
   moon: '<path d="M19.500 14.500A8 8 0 019.500 4.500a8 8 0 1010 10z"/>',
 };
 export const icon = (name, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${PATHS[name]}</svg>`;
@@ -25,16 +28,18 @@ export const avatar = (look, name) => `<span class="av ${look}">${name === 'dog'
 export const h2 = (text, cls = '') => `<h2 class="${cls}">${text}</h2>`;
 
 /** The one question card. `at` and `of` give it a pager. mark: a sign before who
- * asks, whose name then stands in the question too. */
-export function questionCard(card, { busy = false, at = 0, of = 1, now, here = false, report = false, mark = '' } = {}) {
+ * asks, whose name then stands in the question too. In a voice call `say` is who
+ * hears what is said; `over`, { at, of }: it is opened over the call. */
+export function questionCard(card, { busy = false, at = 0, of = 1, now, here = false, report = false, mark = '', say = '', over = null } = {}) {
   const q = card.pending;
   const who = esc(askerOf(q));
   if (card.phase === 'answered') {
     return `<section class="q ok" tabindex="-1"><p class="h">${icon('check')}<b>Answered</b></p><p class="t approval-outcome">${esc(card.outcome)}</p><p class="mu sm">${esc(card.spoken || `${askerOf(q)} has your answer.`)}</p></section>`;
   }
-  const pager = of > 1
-    ? `<span class="pg"><button class="ib" data-q="-1" aria-label="Previous question">${icon('left')}</button>${at + 1} of ${of}<button class="ib" data-q="1" aria-label="Next question">${icon('right')}</button></span>`
-    : `<time>${ago(q.created_at, now)}</time>`;
+  const pager = over ? `<span class="pg">${over.of > 1 ? `<button class="next" data-vc="next" aria-label="Show the next question">${over.at + 1} of ${over.of}${icon('right')}</button>` : ''}<button class="ib" data-vc="close" aria-label="Close, answer later">${icon('up')}</button></span>`
+    : of > 1
+      ? `<span class="pg"><button class="ib" data-q="-1" aria-label="Previous question">${icon('left')}</button>${at + 1} of ${of}<button class="ib" data-q="1" aria-label="Next question">${icon('right')}</button></span>`
+      : `<time>${ago(q.created_at, now)}</time>`;
   const options = q.button ? ticksHTML(card, busy) : q.options.map((o) => {
     const sent = card.phase !== 'open'; // gone too: the card keeps its size, so nothing moves under a finger
     const mine = card.phase === 'sending' && card.option.index === o.index;
@@ -42,7 +47,7 @@ export function questionCard(card, { busy = false, at = 0, of = 1, now, here = f
     return `<button class="o approval-opt${mine ? ' go' : sent ? ' dim' : o.recommended ? ' rec' : ''}" data-pending-id="${esc(q.id)}" data-option-index="${Number(o.index)}"${sent || busy ? ' disabled' : ''}>`
       + `<span class="grow">${esc(labelOf(o))}${more ? `<small>${esc(more)}</small>` : ''}</span>${mine ? '<span class="sm">Sending</span>' : `<kbd>${Number(o.index)}</kbd>`}</button>`;
   }).join('');
-  return `<section class="q" tabindex="-1" aria-label="Question from ${who}"><div class="h">${mark}<span class="grow">${q.pane_id && !q.factory && !here ? `<button data-agent="${esc(q.pane_id)}"><b>${who}</b></button>` : `<b>${who}</b>`}${mark ? '' : ' asks'}</span>${pager}</div><p class="t">${esc(mark ? summaryOf(q) : askOf(q))}</p>`
+  return `<section class="q" tabindex="-1" aria-label="Question from ${who}"><div class="h">${mark}<span class="grow">${q.pane_id && !q.factory && !here && !over ? `<button data-agent="${esc(q.pane_id)}"><b>${who}</b></button>` : `<b>${who}</b>`}${mark ? '' : ' asks'}</span>${pager}</div><p class="t">${esc(mark ? summaryOf(q) : askOf(q))}</p>${say ? `<p class="hears">${esc(say)}</p>` : ''}`
     + (q.command ? `<pre>${esc(String(q.command).trim())}</pre>` : '')
     + `<div class="opts">${options}${ownWordsHTML(card, busy)}</div>${card.message ? `<p class="mu">${esc(card.message)}</p>` : ''}${card.error ? `<p class="bad approval-error" role="alert">${esc(card.error)}</p>` : ''}${report && q.pane_id && !q.factory ? misreadButton(q.pane_id) : ''}</section>`;
 }
@@ -64,14 +69,22 @@ export const otherQuestions = (cards) => cards.map(({ pending: q }) => `<button 
 
 const LOOK = { needs_you: ['b', 'ask'], working: ['w', 'work'], running: ['', 'doc'], done: ['d', 'check'], not_running: ['', 'off'] };
 
-function agentRow(a, group, now, on) {
+/** talks: an agent with a voice of its own has a button for it. */
+function agentRow(a, group, now, on, talks = false) {
   // Here only when no card asks for it: Sheepdog cannot send this answer.
   const asks = a.last_block?.unread && (group === 'needs_you' || !a.last_block.question) ? unreadSays(a.last_block)
     : group === 'needs_you' && a.state === 'blocked' && `Answer in its terminal${a.last_block?.question && !a.last_block.answered ? `: ${a.last_block.question}` : ''}`;
   const what = [a.unreachable && `Can't reach ${a.computer} right now`, waitsElsewhere(a) && WAITS_SAYS, asks, a.current_task, a.last_task, a.last_result?.spoken].map((s) => String(s || '').trim()).find(Boolean);
   const unread = group === 'done' && a.attention?.unread;
   const code = [a.code_state, a.pull_request?.line].filter(Boolean).map((s) => `<span class="mu sm cut">${esc(s)}</span>`).join('');
-  return `<button class="row${unread ? ' new' : ''}" data-agent="${esc(a.pane_id)}"${a.pane_id === on ? ' aria-current="page"' : ''}>${avatar(...LOOK[group])}<span class="grow"><span class="l1"><b class="cut">${esc(nameOf(a))}</b>${unread ? '<span class="sr">New.</span>' : ''}<time>${ago(a.state_since, now)}</time></span><span class="mu cut">${esc(what || a.workspace_label || '')}</span>${code}</span></button>`;
+  const row = `<button class="row${unread ? ' new' : ''}" data-agent="${esc(a.pane_id)}"${a.pane_id === on ? ' aria-current="page"' : ''}>${avatar(...LOOK[group])}<span class="grow"><span class="l1"><b class="cut">${esc(nameOf(a))}</b>${unread ? '<span class="sr">New.</span>' : ''}<time>${ago(a.state_since, now)}</time></span><span class="mu cut">${esc(what || a.workspace_label || '')}</span>${code}</span></button>`;
+  return talks && a.call?.can ? `<div class="talks">${row}<button class="ib" data-talk="${esc(a.pane_id)}" aria-label="${esc('Talk to ' + nameOf(a))}">${icon('wave')}</button></div>` : row;
+}
+
+/** The agent of the voice call, on the ground of the call. */
+function callRow(a, on) {
+  const what = [a.current_task, a.last_task, a.last_result?.spoken, a.workspace_label].map((s) => String(s || '').trim()).find(Boolean) || '';
+  return h2('On a call') + `<button class="row on-call" data-agent="${esc(a.pane_id)}"${a.pane_id === on ? ' aria-current="page"' : ''}><span class="tile" aria-hidden="true">${esc(letterOf(nameOf(a)))}</span><span class="grow"><b class="cut">${esc(nameOf(a))}</b><span class="mu cut">${esc(what)}</span></span></button>`;
 }
 
 export function projectRow(p) {
@@ -110,10 +123,11 @@ function noAgents(app, host, local) {
 }
 
 /** Now, below the questions: the conversation, then the agents by group. */
-export function nowList({ app, asked, last, others = '', now, on, host = 'your computer', local = false, earlier = null }) {
+export function nowList({ app, asked, last, others = '', now, on, host = 'your computer', local = false, earlier = null, call = '', talks = false }) {
   if (!app) return '<div class="row"><span class="av"></span><div class="grow"><div class="sk"></div><div class="sk long"></div></div></div>'.repeat(5);
-  const groups = nowGroups(app, asked);
-  const section = (title, group, first = '') => (first || groups[group].length ? h2(title) + first + groups[group].map((a) => agentRow(a, group, now, on)).join('') : '');
+  const called = call && (app.agents || []).find((a) => a.pane_id === call);
+  const groups = nowGroups(app, called ? [...asked, { pane_id: call }] : asked); // it has its own place
+  const section = (title, group, first = '') => (first || groups[group].length ? h2(title) + first + groups[group].map((a) => agentRow(a, group, now, on, talks)).join('') : '');
   const projects = (app.factory || []).filter((p) => p.state !== 'finished');
   const down = app.herdr_backends?.length && app.herdr_backend && !app.herdr_backends.includes(app.herdr_backend);
   const names = app.herdr_backend === 'hc' ? ['herdr-core', 'herdr-tui'] : ['herdr-tui', 'herdr-core'];
@@ -121,7 +135,7 @@ export function nowList({ app, asked, last, others = '', now, on, host = 'your c
   return (down ? `<p class="bad sm">${names[0]} is not running on ${esc(host)}. Agents in ${names[1]} do not show here: Sheepdog is set up for ${names[0]}.</p>` : '') + others
     + section('Needs you', 'needs_you', (app.projects || []).filter(asksYou).map(leadRow).join(''))
     + `<button class="row first" data-go="chat">${avatar('s', 'dog')}<span class="grow"><span class="l1"><b>Conversation</b><time>${last ? esc(last.time || 'now') : ''}</time></span><span class="mu cut">${esc(last ? last.text : nobodyAnswers(app) ? 'What your agents did' : 'Ask what is going on')}</span></span></button>`
-    + leadList(app) + section('Working', 'working')
+    + (called ? callRow(called, on) : '') + leadList(app) + section('Working', 'working')
     + (app.demo ? '' : h2('Factory') + projects.map(projectRow).join('')
     + `<button class="row" data-go="factory">${avatar('', 'fac')}<span class="grow"><b class="cut">${app.factory?.length ? 'All projects' : 'Start a project'}</b>${app.factory?.length ? '' : '<span class="mu cut">You give a goal, agents build it</span>'}</span></button>`)
     + section('Running', 'running') + section('Done', 'done') + section('Not running', 'not_running')
@@ -168,8 +182,9 @@ export function searchList({ app, words, chats, now, on }) {
 }
 
 /** The conversation's rows as HTML. */
-export function conversationList(rows, { thinking = false, older = false, steps = [], nobody = false } = {}) {
-  if (!rows.length && !thinking) return `<p class="hero mu">${nobody ? 'What your agents did shows here.' : 'Ask what is going on, or say what you want done.'}</p>`;
+export function conversationList(rows, { thinking = false, older = false, steps = [], nobody = false, hold = false } = {}) {
+  const held = hold ? '<p class="ev hold"><span class="logo"></span>Sheepdog is on hold and hears nothing.</p>' : '';
+  if (!rows.length && !thinking && !hold) return `<p class="hero mu">${nobody ? 'What your agents did shows here.' : 'Ask what is going on, or say what you want done.'}</p>`;
   const caret = '<span class="caret"></span>';
   const row = (r) => {
     const text = esc(r.text) + (r.live ? caret : '');
@@ -184,7 +199,7 @@ export function conversationList(rows, { thinking = false, older = false, steps 
   };
   return (older ? '<button class="pill2 quiet mid" data-older>Show earlier</button>' : '') + rows.map(row).join('')
     + (steps.length ? `<div class="steps">${steps.map((x) => `<button class="pill2 quiet" data-say="${esc(x.text)}">${esc(x.label)}</button>`).join('')}</div>` : '')
-    + (thinking ? `<p class="ev" role="status">Thinking${caret}</p>` : '');
+    + (thinking ? `<p class="ev" role="status">Thinking${caret}</p>` : '') + held;
 }
 
 const TIMES = /<time>(.*?)<\/time>/g;

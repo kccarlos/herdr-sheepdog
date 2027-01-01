@@ -202,3 +202,22 @@ test('with a sign the card names who asks in the question itself', () => {
   const words = (how) => /<p class="t">([^<]*)/.exec(questionCard({ pending, phase: 'open' }, how))[1];
   assert.deepEqual([words({ mark: '<svg></svg>' }), words({})], ['New header asks to run npm test', 'Run npm test']);
 });
+
+// Catches: an agent's name as markup in the call's row, and a second way into a call while one is on.
+test('an agent with a voice has its button in the list, and none while a call is on', () => {
+  const evil = '<img src=x>';
+  const app = { agents: [{ pane_id: 'p1', spoken: evil, last_task: evil, attention: { group: 'done' }, call: { can: true } }, { pane_id: 'p2', spoken: 'photos', attention: { group: 'working' }, call: { can: true } }, { pane_id: 'p3', spoken: 'old', attention: { group: 'working' }, call: { can: false, why: 'x' } }] };
+  assert.deepEqual([...nowList({ app, asked: [], talks: true }).matchAll(/data-talk="(\w+)"/g)].map((m) => m[1]), ['p2', 'p1']);
+  const html = nowList({ app, asked: [], call: 'p1' });
+  assert.doesNotMatch(html, /data-talk|<img/);
+  assert.match(html, /On a call<\/h2><button class="row on-call" data-agent="p1"/);
+  assert.equal(html.match(/data-agent="p1"/g).length, 1);
+});
+
+test('a card of another agent says who hears you, and one opened over the call has the next one and a way to close it', () => {
+  const card = { phase: 'open', pending: { id: 'q', agent: 'Shop tests', pane_id: 'p1', options: [{ index: 1, label: 'Yes' }] } };
+  const html = questionCard(card, { say: 'Tap. <b>', over: { at: 0, of: 2 } });
+  assert.match(html, /class="hears">Tap\. &lt;b&gt;</);
+  assert.match(html, /data-vc="next"[^>]*>1 of 2.*data-vc="close"/);
+  assert.doesNotMatch(questionCard(card, { over: { at: 0, of: 1 } }), /data-vc="next"/);
+});

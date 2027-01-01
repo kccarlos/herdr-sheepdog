@@ -12,7 +12,7 @@ import { conversationList, demoNote, nowList, otherQuestions, put, questionCard,
 import { createSlash } from './slash.js';
 
 const $ = (id) => document.getElementById(id);
-const SETTLE_MS = 700; // a tap or key this soon was meant for what was there before
+const SETTLE_MS = 700, CALL_SETTLE_MS = 500; // a tap or key this soon was meant for what was there before
 const LIFT_MS = 100; // the click of a tap comes within this after the finger left
 const HELD_MS = 3000; // a press whose end never came holds the screen no longer
 const REDRAW_TICKS = 300; // of 100 ms: "6 min" becomes "7 min"
@@ -56,7 +56,7 @@ export async function homeIcon() {
   file.readAsDataURL(png);
 }
 
-export function createUI({ state, approvals, openCard, misread, say, loadOlder, retry, plans, read, act, note, showError, factory, settings, files, chat, spaces, search, refresh }) {
+export function createUI({ calls, state, approvals, openCard, misread, say, loadOlder, retry, plans, read, act, note, showError, factory, settings, files, chat, spaces, search, refresh }) {
   const wide = window.matchMedia?.('(min-width: 720px)') || { matches: false };
   let picked = ''; // the question on the screen stays there until the user turns to another
   let shown = null; // that question, while its options can be pressed
@@ -127,7 +127,8 @@ export function createUI({ state, approvals, openCard, misread, say, loadOlder, 
     if (shown && !openQuestions(state.appState).some((q) => q.id === shown.id)) approvals.settle(shown);
     const all = approvals.cards(state.appState);
     if (view === 'settings' && !wide.matches) return { all, at: -1 }; // the back button counts them
-    const own = ownOf();
+    const own = ownOf(), now = calls.card(all, { page: own, picked, list: !wide.matches && view === 'now' });
+    if (now) return { all: now.place === 'own' ? all : now.others, at: now.card ? 0 : -1, now };
     if (own) return { all, at: all.indexOf(all.find((c) => own(c) && c.pending.id === picked) || all.find(own)) };
     return { all, at: Math.max(all.findIndex((c) => c.pending.id === picked), 0) };
   }
@@ -136,7 +137,7 @@ export function createUI({ state, approvals, openCard, misread, say, loadOlder, 
   const cards = () => approvals.cards(state.appState).filter((c) => c.pending.id === shown?.id);
 
   /** The question on the screen, or what changed at another time, has just changed under the finger. */
-  const tooSoon = (e, at = seenAt) => e.timeStamp - at < SETTLE_MS;
+  const tooSoon = (e, at = seenAt) => e.timeStamp - at < (calls.live() ? CALL_SETTLE_MS : SETTLE_MS);
 
   /** Whether a finger is on the screen; what changed is drawn when it is up. */
   const held = () => down && (late = true);
@@ -177,6 +178,10 @@ export function createUI({ state, approvals, openCard, misread, say, loadOlder, 
   function pick(id) {
     picked = id;
     const own = ownOf(), card = approvals.cards(state.appState).find((c) => c.pending.id === id);
+    if (calls.live() && wide.matches && card) { // in a call it is not beside the conversation: its page has it
+      const { pane_id: pane, factory: f } = card.pending;
+      return go(f ? 'factory/' + encodeURIComponent(f.project) : 'agent/' + encodeURIComponent(pane), { focus: true });
+    }
     if (own && !(card && own(card))) go('now');
     else paint();
   }
@@ -223,35 +228,44 @@ export function createUI({ state, approvals, openCard, misread, say, loadOlder, 
     const app = state.appState;
     const here = Boolean(ownOf());
     const chat = wide.matches || view !== 'now';
-    const { all, at } = questions();
-    const list = [...all.slice(Math.max(at, 0)), ...all.slice(0, Math.max(at, 0))];
-    const card = (state.offline && !chat) || at < 0 ? null : list[0];
-    if (card) picked = card.pending.id;
+    const { all, at, now } = questions();
+    const list = now ? [...new Set([now.card, ...all])].filter(Boolean) : [...all.slice(Math.max(at, 0)), ...all.slice(0, Math.max(at, 0))];
+    const inCall = Boolean(now);
+    const card = (state.offline && !chat && !inCall) || at < 0 ? null : list[0];
+    if (card && !/^(own|over)$/.test(now?.place)) picked = card.pending.id;
     shown = card?.phase === 'open' ? card.pending : null;
-    const place = $(chat ? 'ask-chat' : 'ask-now');
+    const place = $(/^(own|over)$/.test(now?.place) ? 'vc-ask' : chat ? 'ask-chat' : 'ask-now');
     if ($('approvals').parentElement !== place) place.prepend?.($('approvals'));
     const inCard = $('approvals').contains?.(document.activeElement);
     const was = inCard && document.activeElement.dataset.words ? document.activeElement : null;
     put($('approvals'), () => {
       if (!card) return '';
-      const n = openQuestions(app).length;
-      const head = !chat && n ? `<h2 class="you">${n > 1 ? `${n} questions` : '1 question'} for you</h2>` : '';
-      const pager = here ? { here } : chat ? { at, of: all.length } : {};
-      return head + questionCard(card, { busy: approvals.busy(), report: !app?.demo, ...pager }) + (chat ? '' : otherQuestions(list.slice(1)));
+      const n = now ? now.others.filter((c) => c.phase === 'open').length : openQuestions(app).length;
+      const head = place.id === 'ask-now' && n ? `<h2 class="you">${n > 1 ? `${n} questions` : '1 question'} for you</h2>` : '';
+      const pager = now ? { here: here || now.place === 'own', say: now.say, over: now.over } : here ? { here } : chat ? { at, of: all.length } : {};
+      return head + questionCard(card, { busy: approvals.busy(), report: !app?.demo, ...pager }) + (chat || place.id === 'vc-ask' ? '' : otherQuestions(list.slice(1)));
     });
     keepWords($('approvals'), approvals, was);
     const drawn = card ? [card.pending.id, card.phase, place.id].join() : '';
-    if (drawn !== seen) { seen = drawn; seenAt = performance.now(); }
-    if (inCard && !$('approvals').contains(document.activeElement)) $(view + '-title').focus({ preventScroll: true });
+    if (drawn !== seen) {
+      seen = drawn;
+      seenAt = performance.now();
+      if (inCall && card) { // it takes no touch yet, and looks so
+        $('approvals').classList.add('fresh');
+        setTimeout(() => $('approvals').classList.remove('fresh'), CALL_SETTLE_MS);
+      }
+    }
+    if (inCall) calls.paint(); // what it says follows the card at once
+    if (inCard && !$('approvals').contains(document.activeElement)) $(calls.size() === 'large' ? 'vc-back' : view + '-title').focus({ preventScroll: true });
     $('demo').hidden = !app?.demo;
     put($('demo'), () => demoNote(app));
     let read = [];
-    put($('msgs'), () => conversationList(read = rows(), { thinking: waiting() && !speaking() && !state.offline && !read.some((r) => r.late), older: Boolean(state.older), steps: state.offline || nobodyAnswers(app) ? [] : nextSteps(state.items, liveLines(), state.activity), nobody: nobodyAnswers(app) }));
+    put($('msgs'), () => conversationList(read = rows(), { thinking: waiting() && !speaking() && !state.offline && !read.some((r) => r.late), older: Boolean(state.older), hold: inCall, steps: state.offline || nobodyAnswers(app) ? [] : nextSteps(state.items, liveLines(), state.activity), nobody: nobodyAnswers(app) }));
     toEnd();
     const fresh = put($('rest'), () => {
       if (search.words()) return searchList({ app: app || {}, words: search.words(), chats: search.chats(), on: agent.id() });
       read = read.length ? read : rows();
-      return state.offline && !app ? '' : nowList({ app, earlier: spaces.earlier(), host: state.host || undefined, local: !$('settings-link').hidden, asked: all.map((c) => c.pending), last: read.filter((r) => r.k !== 'day').at(-1), others: (wide.matches ? otherQuestions(list.filter((c) => c.phase === 'open')) : '') + (plans()?.rows() || ''), on: agent.id() }) + (addVoice.line(app, all, { local: !$('settings-link').hidden, host: state.host || 'your computer' }) || plans()?.invite() || ''); // one offer at a time
+      return state.offline && !app ? '' : nowList({ app, earlier: spaces.earlier(), host: state.host || undefined, local: !$('settings-link').hidden, asked: (now ? now.others : all).map((c) => c.pending), last: read.filter((r) => r.k !== 'day').at(-1), call: calls.pane(), talks: !inCall && !app?.demo, others: (wide.matches ? otherQuestions(list.filter((c) => c.phase === 'open' && c.pending.pane_id !== calls.pane())) : '') + (plans()?.rows() || ''), on: agent.id() }) + (addVoice.line(app, all, { local: !$('settings-link').hidden, host: state.host || 'your computer' }) || plans()?.invite() || ''); // one offer at a time
     });
     factory.paint();
     settings.paint();
@@ -280,10 +294,19 @@ export function createUI({ state, approvals, openCard, misread, say, loadOlder, 
     }
     const typed = $('text-input').value.trim() !== '', noVoice = state.appState?.voice?.mode === 'off';
     const to = agent.agent();
-    const asks = aim ? 'Tell ' + (to ? nameOf(to) : 'the agent') : 'Ask Sheepdog';
-    $('text-input').placeholder = state.offline ? 'Waiting for ' + host : asks;
+    const name = to ? nameOf(to) : 'the agent';
+    const asks = aim ? 'Message ' + ([...name].length > 18 ? 'it' : name) : calls.live() ? 'Write to Sheepdog' : 'Ask Sheepdog';
+    $('text-input').placeholder = state.offline ? 'Waiting for ' + host : aim ? asks + '…' : asks;
     $('text-input').setAttribute('aria-label', asks);
-    $('btn-connect').hidden = !state.userDisconnected || typed || strip() !== null || noVoice;
+    // Beside "Talk to it" the other button says with the dog whom it calls; on a phone there is room for one.
+    const offer = aim && !calls.live() && !to?.view_only && !state.appState?.demo && to?.call;
+    $('btn-talk-to').hidden = !offer || typed;
+    $('btn-talk-to').disabled = state.offline;
+    $('btn-talk-to').classList.toggle('cannot', Boolean(offer) && !offer.can);
+    $('btn-talk-to').dataset.talk = aim;
+    $('app-main').classList.toggle('two-voices', Boolean(offer));
+    $('btn-connect').hidden = !state.userDisconnected || typed || strip() !== null || noVoice || Boolean(offer && !wide.matches);
+    $('btn-connect').setAttribute('aria-label', offer ? 'Talk to Sheepdog' : 'Talk');
     $('btn-hold').hidden = noVoice;
     $('projects-link').hidden = !state.appState?.projects;
     if (state.appState?.demo) for (const id of ['settings-link', 'assistants-link', 'add-menu', 'factory-link']) $(id).hidden = true; // the demo has neither Setup nor herdr
@@ -295,7 +318,7 @@ export function createUI({ state, approvals, openCard, misread, say, loadOlder, 
     if (aim && !to) $('btn-text').disabled = true; // it is gone
     $('send-off').hidden = !state.offline;
     $('send-off').textContent = `You can send again when ${host} answers.`;
-    $('btn-text').hidden = !$('btn-connect').hidden;
+    $('btn-text').hidden = !$('btn-connect').hidden || !$('btn-talk-to').hidden;
     $('btn-text').classList.toggle('idle', !typed);
     slash.paint();
     heldMessage.paint();
@@ -315,7 +338,8 @@ export function createUI({ state, approvals, openCard, misread, say, loadOlder, 
   /** The call strip. Its buttons stay the same elements, so a tap never lands on
    * one that was just replaced. */
   function paintCall() {
-    const v = strip();
+    calls.paint();
+    const v = calls.live() || calls.tellsEnd() ? null : strip();
     $('call').hidden = !v;
     if (!v) return;
     $('call').dataset.s = v.s;
@@ -384,6 +408,7 @@ export function createUI({ state, approvals, openCard, misread, say, loadOlder, 
     else if (b.dataset.factory) factory.press(b.dataset.factory, e.timeStamp);
     else if (b.dataset.space) spaces.press(b.dataset.space, e.timeStamp, b.dataset);
     else if (b.dataset.misread) misread(b.dataset.misread);
+    else if (b.dataset.talk) calls.talk(b.dataset.talk);
     else if (b.dataset.q) step(Number(b.dataset.q));
     else if (b.dataset.pick && !tooSoon(e)) pick(b.dataset.pick);
     else if (b.dataset.retry) retry(Number(b.dataset.retry));

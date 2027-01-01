@@ -2775,3 +2775,96 @@ test('a tab opened for the projects loses that name here, or the next project wo
   await boot(t, HERE, { named: 'projects' });
   assert.equal(window.name, '');
 });
+
+// A page on a call with the agent in BLOG. frames() is what of five pieces of sound goes out.
+const BLOG = 'w3:p6', CALL = { id: 'c1', pane_id: BLOG, spoken: 'blog', since: '2027-01-02T09:02:00Z', can_interrupt: false };
+async function onCall(t, { agents = [], ...more } = {}) {
+  const page = await inCall(t, more);
+  page.net.agents = [{ pane_id: BLOG, spoken: 'blog', kind: 'agy', call: { can: true } }, ...agents];
+  const voice = page.says;
+  page.ready = (...features) => voice({ type: 'bot-ready', protocol: 1, features });
+  page.call = (state, x) => voice({ type: 'call', call: { ...CALL, state, ...x } });
+  page.frames = () => {
+    let n = 0;
+    const ws = page.sockets.at(-1), was = ws.send;
+    ws.send = (m) => { if (m instanceof ArrayBuffer) n++; else was.call(ws, m); };
+    for (let i = 0; i < 5; i++) page.state.captureNode.port.onmessage({ data: { type: 'frame', data: new ArrayBuffer(2) } });
+    ws.send = was;
+    return n;
+  };
+  page.mutes = () => page.sockets.at(-1).sent.filter((m) => m.type === 'mute').map((m) => m.on);
+  page.vc = (what) => page.els.vc.on.click({ target: { closest: () => ({ dataset: { vc: what } }) } });
+  return page;
+}
+
+// Catches: sound to an agent that hung up while the page was away.
+test('no sound goes out on a connection before the daemon said who listens', async (t) => {
+  const page = await onCall(t);
+  assert.deepEqual(page.ws.sent[0].features, ['voice-call']);
+  assert.equal(page.frames(), 0);
+  page.ready('voice-call');
+  assert.equal(page.frames(), 0);
+  page.call('on');
+  assert.equal(page.frames(), 5);
+  page.ws.onclose({ code: 1006 });
+  await page.settled();
+  const ws = page.sockets.at(-1);
+  assert.notEqual(ws, page.ws);
+  ws.onopen();
+  const says = (m) => ws.onmessage({ data: JSON.stringify(m) });
+  says({ type: 'bot-ready', protocol: 1, features: ['voice-call'] });
+  assert.equal(page.frames(), 0);
+  says({ type: 'call', call: { state: 'desk', can_interrupt: false } });
+  assert.equal(page.frames(), 5);
+  page.net.tick();
+  assert.match(page.els['vc-end-text'].textContent, /because Sheepdog restarted/);
+});
+
+// Catches: a page without the feature on the daemon's side that is never heard.
+test('a daemon without voice calls hears the page at once', async (t) => {
+  const page = await onCall(t);
+  page.ready();
+  assert.equal(page.frames(), 5);
+});
+
+// Catches: the yes to one agent that another one hears; and a mute that the pause took away.
+test("another agent's question in front pauses the call, and the mute is afterwards what it was", async (t) => {
+  for (const muted of [false, true]) {
+    const page = await onCall(t, { agents: [{ pane_id: 'p9', spoken: 'Shop tests', kind: 'claude' }] });
+    page.ready('voice-call');
+    page.call('on');
+    if (muted) page.vc('mute');
+    page.asked.push({ id: 'q9', pane_id: 'p9', agent: 'Shop tests', kind: 'answer_prompt', question: 'Run it?', options: [{ index: 1, label: 'Yes' }] });
+    page.look();
+    await page.settled();
+    assert.equal(page.frames(), muted ? 0 : 5, 'a question that only waits');
+    page.net.tick();
+    page.vc('news');
+    assert.equal(page.frames(), 0);
+    assert.match(page.els['vc-state'].textContent, /^Paused\./);
+    assert.match(page.els.approvals.innerHTML, /blog can’t hear you now/);
+    page.vc('mute'); // the button is away; the headset's is not
+    page.vc('close');
+    page.net.tick();
+    assert.equal(page.frames(), muted ? 0 : 5);
+    assert.match(page.els['vc-state'].textContent, muted ? /^Muted\./ : /^Listening/);
+    assert.deepEqual(page.mutes(), muted ? [true] : [true, false]);
+  }
+});
+
+test('Back is at once: nothing goes out until the front desk is back, and the call is ended by its id', async (t) => {
+  const page = await onCall(t), posts = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, init) => { if (url === '/api/call/end') { posts.push(JSON.parse(init.body).id); return { ok: true, status: 200, json: async () => ({ ok: true }) }; } return real(url, init); };
+  page.ready('voice-call');
+  page.call('on');
+  page.vc('back');
+  assert.equal(page.els.vc.hidden, true);
+  assert.equal(page.frames(), 0);
+  await page.settled();
+  assert.deepEqual(posts, ['c1']);
+  page.call('desk', { reason: 'back' });
+  assert.equal(page.frames(), 5);
+  assert.equal(page.els['vc-end'].hidden, true);
+  globalThis.fetch = real;
+});

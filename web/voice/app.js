@@ -15,6 +15,8 @@ import { createBuildReloader, takeReloadDraft } from './reload.js';
 import { stepAgent, voiceKeyAction } from './shortcuts.js';
 import { coalesce, joinLive, joinPage, keepEvents, micProblem, readActivity, stepOrder } from './model.js';
 import { createUI, homeIcon, noVoice } from './ui.js';
+import { createCallUI } from './callui.js';
+import { FEATURE } from './call.js';
 import { createFactory } from './factory.js';
 import { createSettings } from './settings.js';
 import { createChat } from './chat.js';
@@ -35,6 +37,7 @@ const DEV = new URLSearchParams(location.search).get('dev') === '1';
 // A tab that was opened for the projects and came here: the next project would open in it and end the call.
 if (window.name === 'projects') window.name = '';
 let ui = null, plans = null;
+let calls = null; // voice calls to an agent (callui.js); the test page has none
 if (DEV) {
   const page = $('dev-page').content;
   document.body.prepend(page.querySelector('header'));
@@ -99,6 +102,7 @@ const state = {
   lastTypedAt: 0,
 
   muted: false,
+  loud: 0, // how loud what plays is
   daemonMuted: false,
   voice: '…',
   voiceReason: '',
@@ -119,7 +123,8 @@ const state = {
   level: { peak: 0, rms: 0, muted: false, gated: false, gatedFrames: 0 },
   gate: { opts: {}, on: false, transitions: 0 }, // silence gate (dev/reference/ws-contract.md)
   playback: { speaking: false, state: 'idle', bufferedMs: 0, targetMs: 150, underruns: 0, drains: 0, dropped: 0, flushes: 0, playedMs: 0, rate: 1, stretchedMs: 0 },
-  // The voice provider the playback policy was last set for (status.provider).
+  // The voice provider (status.provider), and what the playback policy was last set for.
+  provider: '',
   playbackProvider: '',
   lastUnderruns: 0,
   flushSeq: 0,
@@ -172,13 +177,18 @@ async function makeAudio() {
   });
   playback.port.onmessage = (e) => onPlaybackMessage(e.data);
   playback.connect(ctx.destination);
+  if (ctx.createAnalyser) {
+    state.meter = ctx.createAnalyser(); // for the ring of a call
+    state.meter.fftSize = 1024;
+    playback.connect(state.meter);
+  }
   state.playbackNode = playback;
   state.playbackPolicySent = false;
-  if (state.playbackProvider) setPlaybackPolicy(state.playbackProvider);
+  setPlaybackPolicy();
 
   const capture = new AudioWorkletNode(ctx, 'sheepdog-capture', {
     numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1],
-    processorOptions: { muted: state.muted, gate: state.gate.opts },
+    processorOptions: { muted: quiet(), gate: state.gate.opts },
   });
   capture.port.onmessage = (e) => onCaptureMessage(e.data);
   // A worklet is only rendered while it is connected to the destination;
@@ -226,7 +236,8 @@ function onCaptureMessage(m) {
     return;
   }
   if (m.type !== 'frame') return;
-  if (state.muted) return; // the worklet already stops; belt and braces
+  if (quiet()) return; // the worklet already stops; belt and braces
+  if (calls && !calls.call.hears()) return; // nobody, or not yet known who, listens
   const ws = state.ws;
   if (!ws || ws.readyState !== WebSocket.OPEN) return;
   if (ws.bufferedAmount > MAX_WS_BUFFERED) {
@@ -239,11 +250,37 @@ function onCaptureMessage(m) {
   state.bytesOut += m.data.byteLength;
 }
 
+// meterPlayback reads how loud the page sounds now, for what it shows.
+function meterPlayback() {
+  if (!state.meter || !calls?.call.on()) return;
+  const wave = state.wave ||= new Float32Array(state.meter.fftSize);
+  state.meter.getFloatTimeDomainData(wave);
+  state.loud = Math.sqrt(wave.reduce((sum, x) => sum + x * x, 0) / wave.length);
+}
+
+// chime is the short sound of a call: two notes up when it is through, two down
+// when the front desk is back.
+function chime(kind) {
+  const ctx = state.ctx;
+  if (!ctx?.createOscillator || ctx.state !== 'running' || state.userDisconnected) return;
+  (kind === 'on' ? [587, 880] : [880, 587]).forEach((hz, i) => {
+    const tone = ctx.createOscillator(), gain = ctx.createGain(), at = ctx.currentTime + 0.02 + i * 0.11;
+    tone.frequency.value = hz;
+    gain.gain.setValueAtTime(0, at);
+    gain.gain.linearRampToValueAtTime(0.12, at + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.0005, at + 0.2);
+    tone.connect(gain).connect(ctx.destination);
+    tone.start(at);
+    tone.stop(at + 0.22);
+  });
+}
+
 // setPlaybackPolicy tells the playback worklet which provider's jitter
 // buffer policy to use (dev/reference/ws-contract.md "Playback jitter buffer").
 // Remembered so a worklet created later (audio starts on a gesture) gets
-// it too.
-function setPlaybackPolicy(provider) {
+// it too. In a voice call to an agent the buffer is the call's own.
+function setPlaybackPolicy(provider = calls?.call.on() ? 'call' : state.provider) {
+  if (!provider) return;
   if (provider === state.playbackProvider && state.playbackPolicySent) return;
   state.playbackProvider = provider;
   state.playbackPolicySent = false;
@@ -442,9 +479,9 @@ function openWS() {
     state.cardsOn = false;
     state.uplinkSeq = 0;
     state.pongMs = null;
-    send({ ...clientReady(), mono_ms: monoNow() });
+    send({ ...clientReady(calls ? [FEATURE] : []), mono_ms: monoNow() });
     // Reconnecting clients start unmuted and ungated on the daemon (contract).
-    if (state.muted) send({ type: 'mute', on: true });
+    if (quiet()) send({ type: 'mute', on: true });
     if (state.gate.on) send({ type: 'silence', on: true, seq: state.uplinkSeq, mono_ms: monoNow() });
     startPing();
     render();
@@ -499,6 +536,8 @@ function openWS() {
       // does, and let the user press Connect to take it back.
       disconnect();
       state.elsewhere = true;
+      const moved = calls?.call.replaced();
+      if (moved?.ended) calls.happened(moved);
       if (ui) refreshAppState();
       else showError('Another client took over the voice session. Press Connect to take it back.');
       return;
@@ -647,6 +686,8 @@ function onControl(m) {
           state.cardsOn = true;
           send(visibilityMessage(document.hidden));
         }
+        calls?.call.ready(state.handshake.features.includes(FEATURE));
+        calls?.happened({});
       }
       render();
       return;
@@ -658,7 +699,8 @@ function onControl(m) {
       state.voiceReason = m.reason || '';
       state.voiceStalled = !!m.stalled;
       state.daemonMuted = !!m.muted;
-      if (m.provider) setPlaybackPolicy(m.provider);
+      if (m.provider) state.provider = m.provider;
+      setPlaybackPolicy();
       if (m.voice === 'closed' && m.reason === 'setup_needed') showError(noVoice(state, true));
       else if (m.voice === 'closed' && m.reason && m.reason !== 'voice_off' && (DEV || !['replaced', 'shutdown'].includes(m.reason))) showError(`voice session closed: ${m.reason}`);
       break;
@@ -669,6 +711,9 @@ function onControl(m) {
       break;
     case 'transcript':
       addTranscript(m.dir, m.text, !!m.final);
+      break;
+    case 'call':
+      if (m.call) calls?.happened(calls.call.message(m.call));
       break;
     case 'card':
       if (m.card && !state.transcript.some((t) => t.card && t.card.card_id === m.card.card_id)) {
@@ -760,6 +805,7 @@ async function connect() {
 // pauseCall ends the audio when a phone stops giving it: locked, or another
 // app in front. The strip says so and offers Go on; the daemon keeps the session.
 function pauseCall(why = 'hidden') {
+  if (why === 'mic') calls.back(); // the agent would wait for words that cannot come
   disconnect();
   state.paused = why;
   render();
@@ -801,6 +847,21 @@ function disconnect() {
 function setMuted(on) {
   if (state.muted === on) return;
   state.muted = on;
+  applyMute();
+  render();
+}
+
+// toggleMute is the person's button, key or headset. While another agent's
+// question pauses a call, it changes nothing: afterwards the call is as before.
+const toggleMute = () => { if (!calls?.call.paused()) setMuted(!state.muted); };
+
+// quiet: no sound goes out, by the person's mute or by the pause of a call.
+const quiet = () => state.muted || Boolean(calls?.call.paused());
+let wasQuiet = false;
+function applyMute() {
+  const on = quiet();
+  if (wasQuiet === on) return;
+  wasQuiet = on;
   const port = state.captureNode && state.captureNode.port;
   if (on) {
     // Stop the source first so no frame can follow the mute message.
@@ -813,7 +874,6 @@ function setMuted(on) {
   }
   navigator.mediaSession?.setMicrophoneActive?.(!on)?.catch?.(() => {});
   console.log(`[voice] mute ${on ? 'on' : 'off'} (frames sent so far: ${state.framesSent})`);
-  render();
 }
 
 // stop is the "stop" button: silence now, and ask the daemon to cancel
@@ -949,10 +1009,16 @@ function settleTyped() {
   });
 }
 
+// A page that locked its phone in a call comes back into it.
+function backToCall() {
+  if (state.paused === 'hidden' && calls?.live()) connect();
+}
+
 // callLost: what was typed into a call that is gone, and is not in the
 // history, may never have arrived. The next read of the history can clear it.
 function callLost() {
   if (!ui) return;
+  calls.call.lost();
   settleTyped();
   const lost = state.transcript.filter((l) => l.sent);
   if (!lost.length) return;
@@ -1156,7 +1222,7 @@ const { show: showAuthGate, choose } = createGate({ $, daemonId: () => state.dae
 function lockOutToAuthGate(gate) {
   disconnect();
   // Nothing of the agents stays in sight.
-  for (const id of ['card-dialog', 'mark-dialog', 'misread-dialog', 'plan-dialog', 'factory-ask', 'space-ask', 'chat-picture', 'shortcuts-dialog']) $(id).close?.();
+  for (const id of ['call-sheet', 'card-dialog', 'mark-dialog', 'misread-dialog', 'plan-dialog', 'factory-ask', 'space-ask', 'chat-picture', 'shortcuts-dialog']) $(id).close?.();
   document.title = pageTitle(0, DEV ? undefined : 'Sheepdog');
   clearTimeout(state.eventsRetryTimer);
   state.eventsRetryTimer = 0;
@@ -1266,12 +1332,12 @@ const approvals = createApprovals({
   },
 });
 
-const asked = () => ['card-dialog', 'mark-dialog', 'misread-dialog', 'agent-ask', 'plan-dialog', 'factory-ask', 'space-ask', 'chat-picture', 'comment-ask', 'comments-dialog'].some((id) => $(id)?.open);
+const asked = () => ['call-sheet', 'card-dialog', 'mark-dialog', 'misread-dialog', 'agent-ask', 'plan-dialog', 'factory-ask', 'space-ask', 'chat-picture', 'comment-ask', 'comments-dialog'].some((id) => $(id)?.open);
 const buildReloader = createBuildReloader({
   getIdleState: () => ({
     userDisconnected: state.userDisconnected,
     // Nor while words are on their way, or wait for Try again.
-    approvalsBusy: approvals.busy() || state.asking > 0 || ui?.agent.busy() || ui?.drafts() || openQuestions(state.appState).some((q) => approvals.written(q.id).trim()) || state.transcript.some((l) => l.failed),
+    approvalsBusy: approvals.busy() || Boolean(calls?.call.end) || state.asking > 0 || ui?.agent.busy() || ui?.drafts() || openQuestions(state.appState).some((q) => approvals.written(q.id).trim()) || state.transcript.some((l) => l.failed),
     sinceTypedMs: state.lastTypedAt ? Date.now() - state.lastTypedAt : Infinity,
     dialogOpen: asked() || Boolean($('shortcuts-dialog')?.open),
   }),
@@ -1440,13 +1506,18 @@ function startApp() {
   fetch('/api/hello').then((r) => r.json()).then((h) => { state.host = h.computer?.name || ''; state.features = h.features; render(); }).catch(() => {});
   const tell = (text) => ui.tell(text), changed = () => render();
   const factory = createFactory({ state, read, authedFetch, authDeps, tell, fail: showError, changed });
-  const settings = createSettings({ state, authedFetch, tell, refresh: () => refreshAppState(), held: () => ui?.held(), notify });
+  const settings = createSettings({ state, authedFetch, tell, refresh: () => refreshAppState(), held: () => ui?.held(), notify, agree: (done) => calls.askAgreement(done) });
   const spaces = createSpaces({ state, read, act, authedFetch, go: (to) => ui.go(to, { focus: true }), note, fail: showError, tell, refresh: () => refreshAppState(), changed });
   const files = createFiles({ state, authedFetch, tell, changed, send: (text) => ui.agent.tell(text) });
   const chat = createChat({ state, authedFetch, tell, changed });
   const search = createSearch({ state, authedFetch, changed });
   const misread = createMisread({ $, read });
-  ui = createUI({ state, approvals, openCard, misread: (pane) => { letGo(); misread.open(pane); }, say, loadOlder, retry: retryTyped, plans: () => plans, read, act, note, showError, factory, settings, files, chat, spaces, search, refresh: refreshAppState });
+  calls = createCallUI({ state, act, authedFetch, connect, audio: () => ensureAudio().catch(() => {}), sound: chime, flush: () => localFlush('stop'), toggleMute, tell, showError, note, go: (...a) => ui.go(...a), refresh: () => refreshAppState(), noVoice: () => noVoice(state), repaint: render,
+    mute: () => { applyMute(); setPlaybackPolicy(); },
+    hold: (on) => { if (state.hold) setMuted(!on); }, // in a call there is no circle to hold
+    elsewhere: async () => state.userDisconnected && Boolean((await read('/api/state').catch(() => null))?.voice?.client_connected),
+    newAgent: (like) => spaces.press('agent', performance.now(), { like }) });
+  ui = createUI({ calls, state, approvals, openCard, misread: (pane) => { letGo(); misread.open(pane); }, say, loadOlder, retry: retryTyped, plans: () => plans, read, act, note, showError, factory, settings, files, chat, spaces, search, refresh: refreshAppState });
   plans = createPlans({
     $, fetch: authedFetch, local: onThisComputer(location.href), state, changed, tell: ui.tell, tooSoon: ui.tooSoon, showError, closed: () => buildReloader.check(),
     signIn: renewed, pair: (code) => createAskFlow(authDeps()).pairWithCode(code),
@@ -1454,7 +1525,7 @@ function startApp() {
   loadConversation();
   wireHold();
   wireMark();
-  for (const [action, fn] of [['togglemicrophone', () => setMuted(!state.muted)], ['hangup', disconnect]]) { // the headset's button
+  for (const [action, fn] of [['togglemicrophone', toggleMute], ['hangup', () => (calls.live() ? calls.back() : disconnect())]]) { // the headset's button
     try { navigator.mediaSession.setActionHandler(action, fn); } catch (_) { /* not in this browser */ }
   }
 }
@@ -1463,7 +1534,7 @@ function startApp() {
 // from the finger or the key comes here, so it never stays open unnoticed.
 function letGo() {
   state.holdBy = '';
-  if (state.hold) setMuted(true);
+  if (state.hold && !calls.live()) setMuted(true);
 }
 
 // wireHold is hold to talk: a mute that ends while the circle is held. The
@@ -1476,7 +1547,7 @@ function wireHold() {
     state.hold = !state.hold;
     state.holdBy = '';
     try { localStorage.setItem('sheepdog.hold', state.hold ? '1' : ''); } catch (_) { /* for this visit only */ }
-    setMuted(state.hold);
+    if (!calls.live()) setMuted(state.hold);
     show();
     render();
   });
@@ -1602,7 +1673,7 @@ async function init() {
     const why = DEV ? '' : noVoice(state);
     return why ? showError(why) : connect();
   });
-  $('btn-mute').addEventListener('click', () => setMuted(!state.muted));
+  $('btn-mute').addEventListener('click', toggleMute);
   $('btn-stop').addEventListener('click', () => { if (!state.hold) stop(); });
   $('btn-new-conversation').addEventListener('click', resetConversation);
   $('btn-reload-now').addEventListener('click', () => buildReloader.reloadNow());
@@ -1657,7 +1728,8 @@ async function init() {
       cardOpen: asked(),
       shortcutsOpen: Boolean(shortcutsDialog && shortcutsDialog.open),
       authOpen: Boolean($('auth-gate') && !$('auth-gate').classList.contains('hidden')),
-      canStop: state.wsState === 'open',
+      canStop: state.wsState === 'open' && !calls?.live(),
+      callLarge: calls?.size() === 'large',
       canMute: !state.userDisconnected,
       // Not on the Terminal tab: a "t" meant for the terminal must not open the microphone.
       canTalk: state.userDisconnected && !($('app-main')?.dataset.v === 'agent' && !$('agent-keys').hidden),
@@ -1678,8 +1750,10 @@ async function init() {
       closeShortcuts();
     } else if (action.type === 'stop') {
       stop();
+    } else if (action.type === 'call-small') {
+      calls.shrink();
     } else if (action.type === 'toggle-mute') {
-      setMuted(!state.muted);
+      toggleMute();
     } else if (action.type === 'type') {
       $('text-input').focus();
     } else if (action.type === 'talk') {
@@ -1697,6 +1771,7 @@ async function init() {
       resumeIfSuspended();
       wakeController.wake();
       keepScreenOn();
+      backToCall();
       if (ui) openEventsStream(); // a phone drops it while locked
     }
   });
@@ -1714,6 +1789,7 @@ async function init() {
   openEventsStream();
 
   setInterval(() => {
+    meterPlayback();
     if (ui) ui.tick();
     else render();
     approvals.prune(state.appState);

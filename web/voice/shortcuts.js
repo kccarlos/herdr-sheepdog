@@ -14,6 +14,7 @@ export function voiceKeyAction(
     canMute = false,
     canTalk = false,
     canStep = false,
+    callLarge = false, // a voice call over the whole page
     cards = [],
   } = {},
 ) {
@@ -24,7 +25,7 @@ export function voiceKeyAction(
     return null;
   }
   if (event.key === 'Escape') {
-    return canStop ? { type: 'stop' } : null;
+    return callLarge ? { type: 'call-small', preventDefault: true } : canStop ? { type: 'stop' } : null;
   }
   const pick = !event.repeat && approvalDigitOption(cards, event.key, {
     inField,

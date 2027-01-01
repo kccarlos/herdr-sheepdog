@@ -65,7 +65,9 @@
     --muted-deep: #A3A7AF;  --act: var(--orange);
   }
 }
-:root[data-theme="dark"] {
+/* A voice call to an agent: the same ground in both looks, always with the dark tokens (web/voice/call.css). */
+:root { --call: #3A3227; --call-line: #6A604F; }
+.on-call, :root[data-theme="dark"] {
   --bg:     #16181C;   --card: #1F2126;   --code: #26292F;   --line: #2E3138;
   --fg:     var(--cream);  --muted: #A3A7AF;
   --primary-text: #F5B83D;  --primary-soft: #2A2416;
