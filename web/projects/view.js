@@ -19,9 +19,10 @@ const last = (path) => String(path || '').split('/').filter(Boolean).at(-1) || '
 
 // ---------------------------------------------------------------- the line
 
+const LEAD_OUT = /^The lead is out of quota/;
 /** The line of a project in two parts: what it says, and what goes with it. */
 export function lineParts(head) {
-  const line = String(head.line || ''), i = line.indexOf(' · ');
+  const line = String(head.line || '').replace(LEAD_OUT, 'Out of quota'), i = line.indexOf(' · ');
   return head.line_kind === 'working' || i < 0 ? [line, ''] : [line.slice(0, i), line.slice(i)];
 }
 
@@ -30,7 +31,7 @@ export function lineHTML(head, stopping = false) {
   const stop = head.stop;
   if (stopping || (stop && stop.done < stop.of)) return `<b>Stopping…</b>${stop?.of ? `<span class="mu"> ${stop.done} of ${stop.of}</span>` : ''}`;
   const [what, more] = lineParts(head);
-  return head.line_kind === 'working' ? esc(what) : `<b>${esc(what)}</b><span class="mu">${esc(more)}</span>`;
+  return head.line_kind === 'working' ? `<span>${esc(what)}</span>` : `<b>${esc(what)}</b><span class="mu">${esc(more)}</span>`;
 }
 
 // ---------------------------------------------------------------- the list
@@ -46,7 +47,7 @@ function since(t, now) {
 
 function listRow(head, { on, opened, now }) {
   const [what] = lineParts(head), mine = head.line_kind === 'needs_you', seen = opened(head);
-  const line = mine ? what : head.ready_at && seen ? 'Ready · ' + since(head.ready_at, now) : head.line;
+  const line = mine ? what : head.ready_at && seen ? 'Ready · ' + since(head.ready_at, now) : /^(working|ready)$/.test(head.line_kind) ? head.line : what;
   return `<a class="prow" href="${projectHref(head.id)}" data-k="${esc(head.id)}"${head.id === on ? ' aria-current="page"' : ''}>${lineSign(head, { opened: seen })}<span class="grow"><b class="cut">${esc(head.name)}</b>`
     + (head.say ? `<span class="cut stands">${esc(head.say)}</span>` : '') + `<span class="cut${mine ? ' warn' : ''}">${esc(line)}</span></span>${glyph('right')}</a>`;
 }
@@ -118,7 +119,7 @@ export function noticeHTML(view, { now = Date.now(), busy = '' } = {}) {
     const pane = (run) => (run === view.lead.run ? view.lead.pane_id : view.runs.find((r) => r.id === run)?.pane_id);
     const name = (run) => (run === view.lead.run ? 'the lead’s terminal' : `the terminal of ${esc(view.runs.find((r) => r.id === run)?.title || run)}`);
     return box('stopped', title, [...rest.map((r) => sentence(r.say)), rest.length ? '' : 'Nothing starts again until you continue.'],
-      ...rest.filter((r) => pane(r.run)).map((r) => link(voiceHref(pane(r.run), 'term'), glyph('term') + (rest.length === 1 ? 'Open its terminal' : 'Open ' + name(r.run)))), goOn(rest.length ? 'act' : 'pill pri'));
+      ...rest.filter((r) => pane(r.run)).map((r) => link(voiceHref(pane(r.run), 'term'), glyph('term') + (rest.length === 1 ? 'Open its terminal' : 'Open ' + name(r.run)))), goOn());
   }
   if (view.lead.state === 'gone') {
     const waits = view.waiting.reports;
@@ -132,7 +133,7 @@ export function noticeHTML(view, { now = Date.now(), busy = '' } = {}) {
   }
   if (view.hold === 'quota') {
     const until = Date.parse(view.hold_until), waits = until > now;
-    return box('quiet', sentence(lineParts(view)[0]), [waits ? `Nothing is lost. At ${at(view.hold_until)} Continue appears here. Writing to the lead then also continues it.` : 'Nothing is lost. Continue when the quota is back.'], ...(waits ? [] : [goOn()]));
+    return box('quiet', sentence(LEAD_OUT.test(view.line) ? lineParts(view)[0].replace(/^Out/, (AGENT[view.lead.kind] || 'The lead') + ' is out') : lineParts(view)[0]), [waits ? `Nothing is lost. At ${at(view.hold_until)} Continue appears here. Writing to the lead then also continues it.` : 'Nothing is lost. Continue when the quota is back.'], ...(waits ? [] : [goOn()]));
   }
   if (view.hold === 'unsure') return box('quiet', sentence(lineParts(view)[0]) || 'A message may not have arrived.', ['Look at the lead’s terminal first, so that nothing is done twice.'], lead(), goOn('act'));
   if (view.waiting.why === 'owner') return box('quiet', 'It waits for you.', ['The lead and its threads went on for a long time without a word from you. A message also continues it.'], goOn());
@@ -234,7 +235,7 @@ export function threadFoot(run, { alive = true, busy = '' } = {}) {
   const off = busy ? ' disabled' : '';
   return (alive ? link(voiceHref(run.pane_id), glyph('speech') + 'Chat') + link(voiceHref(run.pane_id, 'term'), glyph('term') + 'Terminal') : '')
     + (isOpen(run) ? act('thread-stop', glyph('stop') + (busy === 'thread-stop' ? 'Stopping…' : 'Stop'), 'pill', ` data-run="${esc(run.id)}"${off}`)
-      : alive && run.status !== 'closed' ? act('thread-close', glyph('x') + 'Close', 'pill', ` data-run="${esc(run.id)}"${off} title="Ends its agent. Its work and its files stay."`) : '');
+      : alive && run.status !== 'closed' ? act('thread-close', glyph('stop') + 'End agent', 'pill', ` data-run="${esc(run.id)}"${off} title="Its work and its files stay."`) : '');
 }
 
 // ---------------------------------------------------------------- results and notes
@@ -258,7 +259,7 @@ export const asideHTML = (view) => (stands(view, false) || '') + section('Thread
 export function resultsHTML(view) {
   const done = view.runs.filter((r) => r.result).sort((a, b) => Date.parse(b.result.at) - Date.parse(a.result.at));
   return (stands(view, true) || '')
-    + section('Results', done.map((r) => `<a class="rrow" href="${threadHref(view.id, r.id)}" data-k="r-${esc(r.id)}">${sign(r.checked ? 'checked' : 'returned')}<span class="grow"><b>${esc(r.title)}</b><span>${esc(r.result.text)}</span>${r.checked ? '' : '<small>Not checked yet</small>'}</span><time>${esc(at(r.result.at))}</time></a>`).join('') || '<p class="mu">No results yet.</p>')
+    + section('Results', done.map((r) => `<a class="rrow" href="${threadHref(view.id, r.id)}" data-k="r-${esc(r.id)}"><span class="rh">${sign(r.checked ? 'checked' : 'returned')}<b class="grow">${esc(r.title)}</b><time>${esc(at(r.result.at))}</time></span><span class="rb">${esc(r.result.text)}</span>${r.checked ? '' : '<small class="rb">Not checked yet</small>'}</a>`).join('') || '<p class="mu">No results yet.</p>')
     + section('Notes every thread gets', notesHTML(view), addNote(view));
 }
 

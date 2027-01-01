@@ -196,3 +196,9 @@ test('a project with a lead is one row for its agents, and stands under Needs yo
   assert.match(list([]), /href="\/projects#new"/);
   assert.doesNotMatch(list(undefined), /Projects/); // a computer without them
 });
+
+test('with a sign the card names who asks in the question itself', () => {
+  const pending = { id: 'q', pane_id: 'p', agent: 'New header', summary: 'New header asks to run npm test', options: [{ index: 1, label: 'Yes' }] };
+  const words = (how) => /<p class="t">([^<]*)/.exec(questionCard({ pending, phase: 'open' }, how))[1];
+  assert.deepEqual([words({ mark: '<svg></svg>' }), words({})], ['New header asks to run npm test', 'Run npm test']);
+});

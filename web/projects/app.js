@@ -14,7 +14,7 @@ import { MSG, RELOAD, RESCAN, onThisComputer } from '../voice/pairing.js';
 import { offerScan } from '../voice/scan.js';
 import { put, questionCard } from '../voice/screens.js';
 import { followKeyboard } from '../voice/ui.js';
-import { lineSign, projectHref } from './parts.js';
+import { lineSign, projectHref, sign } from './parts.js';
 import { projectRows } from './rows.js';
 import * as html from './view.js';
 
@@ -454,7 +454,7 @@ function paintDock(v) {
   if (now && !now.done) picked = now.key;
   const place = { at: open.indexOf(now), of: now?.done ? 1 : open.length }, locked = paired === false;
   put(box, () => (!now ? '' : now.decision ? html.decisionCard(v.id, now.decision, { ...place, answer: answers.get(v.id + '/' + now.decision.n), own: own === now.decision.n, locked })
-    : questionCard(now.card, { ...place, busy: approvals.busy() || locked })));
+    : questionCard(now.card, { ...place, mark: sign('needs_you'), busy: approvals.busy() || locked })));
   keepWords(box, approvals, was);
   settling(box, now && !now.done ? now.key : '');
   if (had && !box.contains(document.activeElement) && document.activeElement !== $('words')) (box.querySelector('[tabindex="-1"]') || $('title')).focus({ preventScroll: true });
@@ -495,6 +495,9 @@ function paintPair(page) {
     + (other ? 'In a terminal on this computer, run <code>sheepdog pair --browser here</code> and paste the link it prints.' : 'On this Mac, open the Sheepdog menu-bar app, choose <b>Pair browser…</b>, and type the code it shows.')
     + (page === 'new' ? ' What you wrote is kept.' : ''));
   $('pair-other').hidden = Boolean(other);
+  const wants = other ? 'Pairing link' : 'Pairing code'; // as the words above it say
+  $('pair-code').placeholder = wants;
+  $('pair-code').setAttribute('aria-label', wants);
 }
 
 // ---------------------------------------------------------------- the sheet: a thread, results, a note, settings
@@ -576,7 +579,7 @@ function paintForm() {
   $('folder-path').hidden = !typed;
   const name = html.nameFor(folder());
   $('name').placeholder = name;
-  $('more-words').textContent = wide.matches || innerWidth >= 600 ? 'Change agent or name' : `${agent}${$('name').value || name ? ', named ' + ($('name').value.trim() || name) : ''} · Change`;
+  put($('more-words'), () => (innerWidth >= 600 ? 'Change agent or name' : `<span class="set-to">${esc(agent)}${$('name').value || name ? ', named ' + esc($('name').value.trim() || name) : ''} · </span>Change`));
   $('new-note').textContent = `Up to 3 agents, called threads, work side by side on your own ${agent} subscription. Anything that needs a permission still asks you.`;
   $('start').disabled = busy === 'start';
   $('start').textContent = busy === 'start' ? 'Starting…' : 'Start';

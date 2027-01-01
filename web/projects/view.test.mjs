@@ -76,3 +76,12 @@ test('a result leads only to a web address and to a file in the folder', () => {
   assert.deepEqual([...html.matchAll(/href="([^"]+)"/g)].map((m) => m[1]), ['/voice#agent/w1%3Ap1/file/a%20b/%C3%BC.md', 'https://example.com/x']);
   assert.doesNotMatch(v.threadHTML(run(['a.md'], []), {}), /href=/); // no agent is there to read it
 });
+
+test('out of quota is said once in the line and once with the program in the card, and the list keeps the first words', () => {
+  const held = { ...view, ...sample('head-quota') }, text = (h) => h.replace(/<[^>]+>/g, '');
+  assert.equal(text(v.lineHTML(held)), 'Out of quota until 3pm');
+  assert.match(text(v.noticeHTML(held, { now })), /^Claude Code is out of quota until 3pm\./);
+  const row = (line, line_kind) => text(v.listHTML([{ ...view, name: '', say: '', line, line_kind }]));
+  assert.equal(row('New header went quiet · 1 working', 'failed'), 'New header went quiet');
+  assert.equal(row('2 working · 1 returned', 'working'), '2 working · 1 returned');
+});
