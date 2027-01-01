@@ -123,8 +123,9 @@ func runSetup(ctx context.Context, args []string, stdin io.Reader, stdout, stder
 	if *layoutOnly {
 		return setupLayoutAgain(panelHome(), stdout, stderr)
 	}
+	first := !setUp(*configPath, *envFile)
 	if *terminal || !hasDisplay() {
-		return setupTerminal(ctx, *configPath, *envFile, *terminal, stdin, stdout, stderr)
+		return setupTerminal(ctx, *configPath, *envFile, *terminal, first, stdin, stdout, stderr)
 	}
 	envPath := setupEnvPath(*configPath, *envFile)
 	l, code, ok := loadLifecycle(ctx, "setup", *configPath, existingSetupEnvPath(envPath, *envFile), stdout, stderr)
@@ -135,6 +136,9 @@ func runSetup(ctx context.Context, args []string, stdin io.Reader, stdout, stder
 	l.fromSetup = true
 	if l.portTaken(ctx) {
 		return 1
+	}
+	if first {
+		greet(stdout)
 	}
 	prompt := newPrompter(stdin, stdout)
 	prompt.ctx = ctx
@@ -209,7 +213,7 @@ func finishSetup(shown, url string, noOpen bool, stdout, stderr io.Writer) int {
 
 // setupTerminal is setup without a browser: `sheepdog init`'s questions,
 // then the daemon is started, or restarted so it uses them.
-func setupTerminal(ctx context.Context, configPath, envFile string, asked bool, stdin io.Reader, stdout, stderr io.Writer) int {
+func setupTerminal(ctx context.Context, configPath, envFile string, asked, first bool, stdin io.Reader, stdout, stderr io.Writer) int {
 	if noTerminal(stdin, "setup", configPath, envFile, stderr) {
 		return 1
 	}
@@ -232,6 +236,9 @@ func setupTerminal(ctx context.Context, configPath, envFile string, asked bool, 
 		if l := (&lifecycle{cfg: cfg, configPath: configPath, envFile: envFile, errw: stderr}); !l.portOurs(ctx) {
 			return 1
 		}
+	}
+	if first {
+		greet(stdout)
 	}
 	var initArgs []string
 	if configPath != "" {

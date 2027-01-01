@@ -264,9 +264,15 @@ func (o Out) fix(r Row, at int) {
 	}
 }
 
+// List prints names and what they stand for, the names in bold. In a narrow
+// window every text goes below its name.
+func (o Out) List(items [][2]string) { o.pairs(items, bold) }
+
 // Pairs prints labels and their facts in one column. In a narrow window a
 // fact that does not fit beside its label goes below it.
-func (o Out) Pairs(kv [][2]string) {
+func (o Out) Pairs(kv [][2]string) { o.pairs(kv, muted) }
+
+func (o Out) pairs(kv [][2]string, code string) {
 	col := 0
 	for _, p := range kv {
 		col = max(col, Cells(clean(p[0])))
@@ -277,8 +283,8 @@ func (o Out) Pairs(kv [][2]string) {
 	for _, p := range kv {
 		k, v := clean(p[0]), clean(p[1])
 		at := 2 + col + 2
-		o.put("  " + o.paint(muted, k))
-		if o.Width < narrow && at+Cells(v) > o.Width {
+		o.put("  " + o.paint(code, k))
+		if o.Width < narrow && (code == bold || at+Cells(v) > o.Width) {
 			at = 4
 			o.put("\n    ")
 		} else {

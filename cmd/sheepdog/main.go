@@ -12,6 +12,8 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+
+	"github.com/kccarlos/herdr-sheepdog/internal/style"
 )
 
 // version, commit, and date are injected at build time via:
@@ -45,7 +47,11 @@ func cli(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 // cleanly when it does.
 func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if len(args) < 1 {
-		printUsage(stderr)
+		if o := style.For(stderr); o.Styled {
+			showWelcome(o, setupDone())
+		} else {
+			printUsage(stderr)
+		}
 		return 2
 	}
 
@@ -104,13 +110,23 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		fprintln(stdout, versionString(version, commit, date))
 		return 0
 	case "help", "-h", "--help":
-		printUsage(stdout)
+		if o := style.For(stdout); o.Styled {
+			showHelp(o, setupDone())
+		} else {
+			printUsage(stdout)
+		}
 		return 0
 	default:
 		// The developer commands' old top-level names keep working
 		// (hidden): scripts and docs call `sheepdog eval`, `sheepdog bench`….
 		if devCommands[args[0]] != nil {
 			return runDev(ctx, args, stdout, stderr)
+		}
+		if o := style.For(stderr); o.Styled {
+			o.Line(style.Bad, "There is no command \""+args[0]+"\".")
+			o.Gap()
+			o.Next("sheepdog help")
+			return 2
 		}
 		fprintf(stderr, "sheepdog: unknown command %q\n\n", args[0])
 		printUsage(stderr)

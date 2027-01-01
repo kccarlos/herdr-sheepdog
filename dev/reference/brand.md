@@ -62,6 +62,7 @@ Use the mascot sparingly and consistently:
 | `assets/brand/illustrations/hero-banner-dark.jpeg` | README hero / repo social preview (1280×640 crop) / docs landing. |
 | `assets/brand/illustrations/mascot-states-sheet.jpg` | reference for the four moods: listening, alert, sleeping, celebrating. Use *one* state per empty/status screen (iOS Flock view empty state = sleeping; "all agents done" = celebrating; "sheepdog is listening" = listening; "agent blocked" = alert). Crop single poses from the sheet; do not redraw them |
 | [the live dog](#the-live-dog): `site/dog/` and `site/static/herd.js` | the first screen of the project site's front page, and nowhere else |
+| the terminal dog: `internal/style/dog.go` (the logo in half blocks) and the small `▐•▾•▌` before a title | the `sheepdog` command at a person's terminal: the large one for `sheepdog` without a command and the first `setup`, the small one on the titles. The accent there is 256-colour 166, readable on light and dark ([0028](../design/0028-cli-look.md)) |
 
 **Colour wherever it can be.** The logo is shown in colour; black-and-white only where the place itself is single-colour (the macOS menu bar template icon, tinted iOS surfaces). A browser tab icon may be mono, but colour is preferred while it reads at 16 and 32 px, and ours does. Every mark wears the headset, except the menu bar face. Never: recolour the dog, flip the headset to the right side, put text over the face, use a different dog, add a gradient.
 

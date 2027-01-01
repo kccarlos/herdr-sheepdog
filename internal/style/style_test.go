@@ -130,3 +130,45 @@ func TestRowsLineUp(t *testing.T) {
 		}
 	}
 }
+
+// The dog greets people: a broken picture is worse than none. Where it is
+// drawn, no line is wider than the window.
+func TestDogOnlyWhereItCanBeDrawn(t *testing.T) {
+	const words = "Manage your Herdr agent swarm by voice."
+	for _, tc := range []struct {
+		name string
+		o    func(*bytes.Buffer) Out
+	}{
+		{"43 columns", func(b *bytes.Buffer) Out { return On(b, 43, true, true) }},
+		{"no colour", func(b *bytes.Buffer) Out { return On(b, 80, false, true) }},
+		{"no UTF-8", func(b *bytes.Buffer) Out { return On(b, 80, true, false) }},
+		{"plain", func(*bytes.Buffer) Out { return Out{} }},
+	} {
+		var b bytes.Buffer
+		if tc.o(&b).Dog("sheepdog v1.2.3", words, "sheepdog setup") || b.Len() > 0 {
+			t.Errorf("%s: drew\n%s", tc.name, b.String())
+		}
+	}
+	for _, width := range []int{44, 80} {
+		var b bytes.Buffer
+		if !On(&b, width, true, true).Dog("sheepdog v1.2.3", words, "sheepdog setup") {
+			t.Errorf("%d: no dog", width)
+		}
+		var said []string
+		lines := strings.Split(strings.TrimRight(codes.ReplaceAllString(b.String(), ""), "\n"), "\n")
+		for _, l := range lines {
+			if Cells(l) > width {
+				t.Errorf("%d: a line of %d cells", width, Cells(l))
+			}
+			said = append(said, strings.Fields(strings.Map(func(r rune) rune {
+				if r == '▀' || r == '▄' {
+					return ' '
+				}
+				return r
+			}, l))...)
+		}
+		if got := strings.Join(said, " "); len(lines) != 8 || got != "sheepdog v1.2.3 "+words+" → sheepdog setup" {
+			t.Errorf("%d: %d lines, beside the dog %q", width, len(lines), got)
+		}
+	}
+}
