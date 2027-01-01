@@ -146,13 +146,13 @@ func TestDogOnlyWhereItCanBeDrawn(t *testing.T) {
 		{"plain", func(*bytes.Buffer) Out { return Out{} }},
 	} {
 		var b bytes.Buffer
-		if tc.o(&b).Dog("sheepdog v1.2.3", words, "sheepdog setup") || b.Len() > 0 {
+		if tc.o(&b).Dog("sheepdog v1.2.3", words, "sheepdog status", "sheepdog help") || b.Len() > 0 {
 			t.Errorf("%s: drew\n%s", tc.name, b.String())
 		}
 	}
 	for _, width := range []int{44, 80} {
 		var b bytes.Buffer
-		if !On(&b, width, true, true).Dog("sheepdog v1.2.3", words, "sheepdog setup") {
+		if !On(&b, width, true, true).Dog("sheepdog v1.2.3", words, "sheepdog status", "sheepdog help") {
 			t.Errorf("%d: no dog", width)
 		}
 		var said []string
@@ -168,7 +168,7 @@ func TestDogOnlyWhereItCanBeDrawn(t *testing.T) {
 				return r
 			}, l))...)
 		}
-		if got := strings.Join(said, " "); len(lines) != 8 || got != "sheepdog v1.2.3 "+words+" → sheepdog setup" {
+		if got := strings.Join(said, " "); len(lines) != 8 || got != "sheepdog v1.2.3 "+words+" → sheepdog status → sheepdog help" {
 			t.Errorf("%d: %d lines, beside the dog %q", width, len(lines), got)
 		}
 	}

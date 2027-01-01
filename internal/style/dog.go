@@ -27,29 +27,29 @@ var dog = [...]string{
 // dogMinWidth is the narrowest window with room for words beside the dog.
 const dogMinWidth = 44
 
-// Dog draws the large dog with lines beside it, the first in bold, and a
-// command under them when there is one. It reports false, and draws nothing,
+// Dog draws the large dog with lines beside it, the first in bold, and the
+// next commands under them. It reports false, and draws nothing,
 // where the dog would be a broken picture.
-func (o Out) Dog(name, tagline, command string) bool {
+func (o Out) Dog(name, tagline string, next ...string) bool {
 	if !o.Styled || !o.Color || !o.UTF8 || o.Width < dogMinWidth {
 		return false
 	}
-	at := len(dog[0]) + 2
+	at := len(dog[0]) + 1 // its last column is empty
 	beside := []string{o.paint(bold, clean(name))}
 	for _, l := range strings.Split(o.block(clean(tagline), at, at, ""), "\n") {
 		beside = append(beside, strings.TrimLeft(l, " "))
 	}
-	if command != "" {
-		if len(beside) < 4 {
-			beside = append(beside, "")
-		}
+	if len(next) > 0 && len(beside) < 4 {
+		beside = append(beside, "")
+	}
+	for _, command := range next {
 		beside = append(beside, o.arrow()+" "+o.paint(bold, clean(command)))
 	}
 	first := (len(dog)/2 - len(beside) + 1) / 2
 	for y := 0; y < len(dog); y += 2 {
 		line := dogRow(dog[y], dog[y+1])
 		if i := y/2 - first; i >= 0 && i < len(beside) && beside[i] != "" {
-			line += "  " + beside[i]
+			line += " " + beside[i]
 		} else {
 			line = strings.TrimRight(line, " ")
 		}
