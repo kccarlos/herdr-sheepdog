@@ -8,13 +8,18 @@ shows the same list at https://sheepdog.top/changelog/.
 
 ## January 2027
 
-Sheepdog 0.2.37 · app 0.2.37
+Sheepdog 0.2.37 to 0.2.38 · app 0.2.37 to 0.2.38
 
+- **New: Projects in the web app: give one agent a goal, and it splits the work and brings the results back.** You see one conversation, every thread with its step, and one question at a time. Open it under Projects in the list of the web app. *(Sheepdog 0.2.38, 2027-01-01)* [Docs](https://sheepdog.top/docs/browser/#projects)
+- **New: Give one agent a goal from your iPhone or iPad, and it splits the work among others.** A project is one conversation with that agent: it shows who works on what, brings every result back to you, and asks you only what it cannot decide. *(Sheepdog 0.2.38 + app 0.2.38, 2027-01-01)* [Docs](https://sheepdog.top/docs/app-screens/#projects)
 - **New: Answer Claude Code in your own words, right on the card.** When no answer fits, type your own, or press **Decline and send** to say No and what to do instead. *(Sheepdog 0.2.37 + app 0.2.37, 2027-01-01)* [Docs](https://sheepdog.top/docs/app-screens/#agents)
 - **New: Your phone now tells you when an agent fails, and when it finishes if you want that.** You hear at once when an agent stops on an error, hits its usage limit or exits while it was busy. For every finish too, choose **Also when an agent finishes** in Settings, Notifications, once your computer has this update. *(Sheepdog 0.2.37 + app 0.2.37, 2027-01-01)* [Docs](https://sheepdog.top/docs/app-screens/#notifications)
 - **New: See everything an agent's branch changed, also what it has committed.** **Changes** now has **Not committed** and **This branch**, and you can mark each file as viewed. *(Sheepdog 0.2.37 + app 0.2.37, 2027-01-01)* [Docs](https://sheepdog.top/docs/app-screens/#changes)
 - **Better: Your unsent words now stay when the app closes.** This covers what you typed to an agent, your comments on changes and New agent's first prompt. The paper clip also takes up to 10 photos at once and works for agents on your other computers. *(app 0.2.37, 2027-01-01)* [Docs](https://sheepdog.top/docs/app-screens/#agent-window)
+- **Better: The `sheepdog` command is easier to read in your terminal.** `status` and `doctor` now show what is wrong first, each with the command that fixes it, and a small sheepdog greets you; scripts and coding agents still get the plain text they had. *(Sheepdog 0.2.38, 2027-01-01)* [Docs](https://sheepdog.top/docs/commands/)
 - **New: Tap a file an agent names to read it.** In the chat, on your phone or in the browser, a file in the agent's folder opens in the file viewer. On your phone you can also long-press a message to **Quote** it, and tap a web address in the terminal to open or copy it; both need the updated app. *(Sheepdog 0.2.37 + app 0.2.37, 2027-01-01)* [Docs](https://sheepdog.top/docs/app-screens/#view-as-chat)
+- **New: See in your terminal which of your projects needs you.** `sheepdog projects` shows the open question or where the work stands, and opens a project's page in your browser. *(Sheepdog 0.2.38, 2027-01-01)* [Docs](https://sheepdog.top/docs/commands/#run)
+- **Fixed: A longer message to Claude Code no longer shows a "pasted content" tag around it in the conversation.** Newer versions of Claude Code put that tag into their own record. *(Sheepdog 0.2.38, 2027-01-01)*
 - **Fixed: A message that waits for the agent is no longer cut while the keyboard is open.** **Submit** under a question with several answers is a filled button, the pull request of an agent starts its own line when both do not fit, and **Open again** has the same place in every row. *(app 0.2.37, 2027-01-01)*
 
 ## December 2026
