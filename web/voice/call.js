@@ -37,6 +37,7 @@ export function createCall({ now = Date.now } = {}) {
   let leaving = ''; // the call the person left, until the daemon says so too
   let over = ''; // the last one that ended: a late answer does not bring it back
   let dropped = ''; // the pane of a request that was cancelled before its answer
+  let requested = false; // the request for this call went out
   let front = false; // another agent's question is opened, or its page is in front with one
   let spokeAt = 0; // somebody spoke
   let hinted = ''; // the call whose hint was shown, '' before; '…' while it shows
@@ -54,6 +55,8 @@ export function createCall({ now = Date.now } = {}) {
     get call() { return call; },
     get end() { return end; },
     get told() { return told; },
+    /** The person left the call, and the daemon has not said that it is over. */
+    get leaving() { return Boolean(leaving); },
     live: () => Boolean(call),
     with: (pane) => Boolean(call) && call.pane === pane,
     /** The call is through: its playback has a buffer of its own. */
@@ -66,8 +69,11 @@ export function createCall({ now = Date.now } = {}) {
     dial(pane, spoken) {
       end = null;
       hinted = dropped = '';
+      requested = false;
       call = { id: '', pane, spoken, state: 'dialing', since: now() };
     },
+    /** Its request goes out now: from here on the daemon may ring. */
+    request() { requested = true; },
     /** The daemon said no. */
     refused() { dropped = ''; if (call?.state === 'dialing') call = null; },
     /** The answer to the request. Cancelled meanwhile: it must be ended. */
@@ -80,7 +86,7 @@ export function createCall({ now = Date.now } = {}) {
     },
 
     /** bot-ready. A daemon without calls says nothing more about them. */
-    ready(knows) { if (!knows) told = true; },
+    ready(knows) { if (!knows) { told = true; leaving = ''; } },
     /** The connection is gone: who listens is read anew on the next one. */
     lost() {
       told = false;
@@ -95,9 +101,11 @@ export function createCall({ now = Date.now } = {}) {
       if (c.state === 'agree') return { agree: { pane: c.pane_id, spoken: c.spoken } };
       told = true;
       if (c.state === 'desk') {
+        const back = Boolean(leaving);
         leaving = '';
         if (call?.state === 'dialing') return {}; // the state from before
         if (!call) {
+          if (back) return { back };
           if (c.id && c.id !== over && c.text) end = { pane: c.pane_id, spoken: c.spoken, reason: c.reason, text: c.text }; // of a page before this one
           return {};
         }
@@ -122,11 +130,14 @@ export function createCall({ now = Date.now } = {}) {
     /** Back to Sheepdog, or Cancel: the id to end, '' when the daemon knows none. */
     leave() {
       const id = call?.id || '';
-      if (call?.state === 'dialing') dropped = call.pane;
+      if (call?.state === 'dialing' && requested) dropped = call.pane;
       if (call) finish('back');
       leaving = id;
       return id;
     },
+    /** It could not be ended, and the agent may speak on: whatever the daemon says next
+     * is shown, and until then nothing is sent. */
+    notEnded() { leaving = over = ''; told = false; },
     /** The end was read. */
     read() { end = null; },
     front(is) { front = is; },

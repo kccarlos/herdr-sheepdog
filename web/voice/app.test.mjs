@@ -2897,3 +2897,63 @@ test("a project's decision is opened over the call, pauses it, and is answered t
   assert.equal(window.name, '');
   globalThis.fetch = real;
 });
+
+// Catches: "Back to Sheepdog" while the agent still speaks, for the request to end the call got lost.
+test('a call that could not be ended is not called over: it is ended again, and then shown again', async (t) => {
+  const page = await onCall(t), real = globalThis.fetch, posts = [];
+  let works = false;
+  globalThis.fetch = async (url, init) => { if (url !== '/api/call/end') return real(url, init); posts.push(JSON.parse(init.body).id); return works ? { ok: true, status: 200, json: async () => ({ ok: true }) } : { ok: false, status: 502, json: async () => ({ error: 'No.' }) }; };
+  const again = () => { const ws = page.sockets.at(-1); ws.onopen(); const says = (m) => ws.onmessage({ data: JSON.stringify(m) }); says({ type: 'bot-ready', protocol: 1, features: ['voice-call'] }); says({ type: 'call', call: { ...CALL, state: 'on' } }); return says; };
+  page.ready('voice-call');
+  page.call('on');
+  page.vc('back');
+  assert.doesNotMatch(page.els.news.textContent, /Back to Sheepdog/);
+  page.net.tick();
+  assert.equal(page.els['call-title'].textContent, 'Ending the call');
+  await page.settled();
+  assert.equal(page.sockets.length, 2, 'the state is read again');
+  let says = again();
+  assert.equal(page.frames(), 0);
+  await page.settled();
+  assert.deepEqual(posts, ['c1', 'c1']);
+  says = again(); // it failed twice: the call has its button again
+  assert.deepEqual([page.els.vc.hidden, page.sockets.length], [false, 3]);
+  works = true;
+  page.vc('back');
+  await page.settled();
+  says({ type: 'call', call: { ...CALL, state: 'desk', reason: 'back' } });
+  assert.match(page.els.news.textContent, /Back to Sheepdog\. Listening\./);
+  assert.equal(page.frames(), 5);
+  globalThis.fetch = real;
+});
+
+// Catches: a microphone that pauses, or an agent that asks, with nothing on the screen that says so.
+test('Settings on a phone has the line about the others, and the question of the called agent', async (t) => {
+  const page = await onCall(t, { agents: [{ pane_id: 'p9', spoken: 'Shop tests', kind: 'claude' }] });
+  page.click({ go: 'settings' });
+  assert.equal(page.els['app-main'].dataset.v, 'settings');
+  page.ready('voice-call');
+  page.call('on');
+  page.asked.push({ id: 'q1', kind: 'answer_prompt', pane_id: BLOG, agent: 'blog', question: 'Run it?', options: [{ index: 1, label: 'Yes' }] }, { id: 'q9', kind: 'answer_prompt', pane_id: 'p9', agent: 'Shop tests', question: 'Go on?', options: [{ index: 1, label: 'Yes' }] });
+  page.look();
+  await page.settled();
+  page.net.tick();
+  assert.match(page.els.approvals.innerHTML, /Run it\?/);
+  assert.deepEqual([page.els['vc-news'].hidden, page.els['vc-news-name'].textContent], [false, 'Shop tests']);
+});
+
+test('an account problem is shown in a call, and not read aloud over the agent', async (t) => {
+  const page = await onCall(t), spoken = [];
+  window.speechSynthesis = { speak: (u) => spoken.push(u.text) };
+  globalThis.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } };
+  page.ready('voice-call');
+  page.call('on');
+  const problem = { type: 'error', role: 'voice', provider: 'gemini', problem: 'quota', message: 'No quota is left.' };
+  page.says(problem);
+  assert.deepEqual(spoken, []);
+  assert.match(page.els.error.textContent + page.els.error.innerHTML, /No quota/);
+  page.call('desk', { reason: 'hung_up', text: 'x' });
+  page.says(problem);
+  assert.deepEqual(spoken, ['No quota is left.']);
+  delete globalThis.SpeechSynthesisUtterance;
+});

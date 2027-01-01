@@ -62,7 +62,7 @@ export function seeCall({ Channel = window.BroadcastChannel, asks, paint, hidden
     channel.onmessage = ({ data }) => {
       if (!('call' in data)) return; // of a tab like this one
       waitsSince = 0;
-      if (!call && !data.call) return;
+      if (!call && !data.call && data.ended === undefined) return;
       call = data.call;
       paint(call, data.ended);
       if (said !== inFront()) say();

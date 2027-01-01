@@ -121,6 +121,7 @@ test('a call that was cancelled before the daemon answered is ended, whichever a
   for (const first of ['message', 'accepted']) {
     const { call } = page();
     call.dial(PANE, 'blog');
+    call.request();
     assert.equal(call.leave(), '');
     assert.deepEqual(call[first](ringing), { leave: ringing.id });
     assert.deepEqual([call.live(), call.hears()], [false, false]);
@@ -310,4 +311,14 @@ test('a tab shows no call whose own tab is gone', () => {
   Channel.prototype.postMessage = () => {};
   for (let i = 0; i < 5; i++) { later(1000); there.tick(); }
   assert.equal(shown.at(-1), null);
+});
+
+// Catches: a Cancel before the request went out, after which every later call to that agent ended at once.
+test('a call that was cancelled while the voice connected does not end the next one', () => {
+  const { call } = page();
+  call.dial(PANE, 'blog');
+  assert.equal(call.leave(), '');
+  assert.equal(call.hears(), true);
+  assert.deepEqual(call.message({ ...on, id: 'c2' }), { began: true, through: false });
+  assert.equal(call.live(), true);
 });

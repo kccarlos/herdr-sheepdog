@@ -275,3 +275,9 @@ test('in a call, a card whose asker does not hear you says write, not say', () =
   assert.match(questionCard(card, { say: 'Tap to answer.' }), /Write what to do instead/);
   assert.match(questionCard(card), /Say what to do instead/);
 });
+
+// Catches: a card that breaks from the press of Dismiss until its answer comes.
+test('a decision that is being dismissed keeps its card', () => {
+  const html = questionCard({ phase: 'sending', option: undefined, pending: { id: 'decision:p1/1', project: 'p1', agent: 'Garden site', question: 'Keep it?', options: [{ index: 1, label: 'Keep' }] } });
+  assert.match(html, /Keep it\?.*data-option-index="1" disabled.*data-dismiss="decision:p1\/1" disabled/);
+});

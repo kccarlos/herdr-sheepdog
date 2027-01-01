@@ -127,7 +127,7 @@ export function createUI({ calls, state, approvals, openCard, misread, say, load
   function questions() {
     if (shown && !shown.project && !openQuestions(state.appState).some((q) => q.id === shown.id)) approvals.settle(shown);
     const all = approvals.cards(state.appState);
-    if (view === 'settings' && !wide.matches) return { all, at: -1 }; // the back button counts them
+    if (view === 'settings' && !wide.matches && !calls.live()) return { all, at: -1 }; // the back button counts them
     const own = ownOf(), now = calls.card(all, { page: own, picked, list: !wide.matches && view === 'now' });
     if (now) return { all: now.place === 'own' ? all : now.others, at: now.card ? 0 : -1, now };
     if (own) return { all, at: all.indexOf(all.find((c) => own(c) && c.pending.id === picked) || all.find(own)) };
@@ -330,6 +330,7 @@ export function createUI({ calls, state, approvals, openCard, misread, say, load
     const line = state.transcript.at(-1);
     const words = line && !line.final && !wide.matches && view !== 'chat' ? line.text.trim().split(/\s+/).slice(-7).join(' ') : '';
     const voice = state.appState?.voice;
+    if (calls.leaving() && state.wsState === 'open') return { s: 'wait', title: 'Ending the call', cap: 'Nobody hears you until it is over' };
     return callView({
       on: !state.userDisconnected, open: state.wsState === 'open', wasOpen: state.wasOpen, voice: state.voice, muted: state.muted, hold: state.hold, held: Boolean(state.holdBy),
       speaking: speaking(), thinking: waiting(), words, paused: state.paused,

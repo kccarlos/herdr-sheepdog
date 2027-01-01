@@ -17,7 +17,8 @@ export function createCallBar({ front, shows, open, toast, tell, changed }) {
   const tabs = seeCall({ asks: asksOther, paint(now, ended) {
     const was = call;
     call = now;
-    if (was && !now) { if (ended) toast(ended); else if (ended === '') tell('Back to Sheepdog.'); }
+    if (!now && ended === '') tell('Back to Sheepdog.');
+    else if (!now && was && ended) toast(ended);
     if (Boolean(was) !== Boolean(now) || was?.s !== now?.s) changed(); else paint();
   } });
   const news = () => newsOf(call.waits.filter((w) => !shows(w.id)).map((pending) => ({ phase: 'open', pending })));

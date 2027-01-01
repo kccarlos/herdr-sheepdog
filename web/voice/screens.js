@@ -43,7 +43,7 @@ export function questionCard(card, { busy = false, at = 0, of = 1, now, here = f
       : `<time>${ago(q.created_at, now)}</time>`;
   const options = q.button ? ticksHTML(card, busy) : q.options.map((o) => {
     const sent = card.phase !== 'open'; // gone too: the card keeps its size, so nothing moves under a finger
-    const mine = card.phase === 'sending' && card.option.index === o.index;
+    const mine = card.phase === 'sending' && card.option?.index === o.index;
     const more = [o.recommended && 'Recommended', o.description].filter(Boolean).join('. ');
     const no = /^no\b/i.test(labelOf(o)) ? ' no' : ''; // in a call it stays in sight (call.css)
     return `<button class="o approval-opt${no}${mine ? ' go' : sent ? ' dim' : o.recommended ? ' rec' : ''}" data-pending-id="${esc(q.id)}" data-option-index="${Number(o.index)}"${sent || busy ? ' disabled' : ''}>`

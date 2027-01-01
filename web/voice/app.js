@@ -553,7 +553,7 @@ function dropAndReconnect(sock) {
   callLost();
   try { sock.close(4000, 'wake timeout'); } catch (_) { /* ignore */ }
   if (state.userDisconnected) return;
-  console.log('[voice] wake probe timed out; reconnecting immediately');
+  console.log('[voice] dropped the connection; reconnecting immediately');
   state.reconnectDelay = RECONNECT_MIN_MS;
   state.reconnects++;
   openWS();
@@ -770,7 +770,7 @@ async function connect() {
     render();
     return;
   }
-  if (state.hold) setMuted(true);
+  if (state.hold && !calls?.live()) setMuted(true);
   keepScreenOn();
   openWS();
 }
@@ -1032,7 +1032,7 @@ function showAccountProblem(m) {
   showError(`${m.message}${fix}`, 60000);
   const key = `${m.role}/${m.provider}/${m.problem}`;
   state.accountSpoken = state.accountSpoken || new Set();
-  if (m.role !== 'voice' || state.accountSpoken.has(key)) return;
+  if (m.role !== 'voice' || calls?.live() || state.accountSpoken.has(key)) return; // in a call nobody else speaks
   state.accountSpoken.add(key);
   try {
     if (window.speechSynthesis) window.speechSynthesis.speak(new SpeechSynthesisUtterance(m.message));
@@ -1442,7 +1442,7 @@ function startApp() {
   const chat = createChat({ state, authedFetch, tell, changed });
   const search = createSearch({ state, authedFetch, changed });
   const misread = createMisread({ $, read });
-  calls = createCallUI({ state, act, authedFetch, connect, audio: () => ensureAudio().catch(() => {}), sound: (kind) => { if (!state.userDisconnected) chime(state.ctx, kind); }, flush: () => localFlush('stop'), toggleMute, tell, showError, note, go: (...a) => ui.go(...a), refresh: () => refreshAppState(), noVoice: () => noVoice(state), repaint: render,
+  calls = createCallUI({ reopen: () => { if (state.ws) dropAndReconnect(state.ws); }, state, act, authedFetch, connect, audio: () => ensureAudio().catch(() => {}), sound: (kind) => { if (!state.userDisconnected) chime(state.ctx, kind); }, flush: () => localFlush('stop'), toggleMute, tell, showError, note, go: (...a) => ui.go(...a), refresh: () => refreshAppState(), noVoice: () => noVoice(state), repaint: render,
     mute: () => { applyMute(); setPlaybackPolicy(); },
     hold: (on) => { if (state.hold) setMuted(!on); }, // in a call there is no circle to hold
     elsewhere: async () => state.userDisconnected && Boolean((await read('/api/state').catch(() => null))?.voice?.client_connected),

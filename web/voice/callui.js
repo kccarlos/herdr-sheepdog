@@ -12,7 +12,7 @@ import { put } from './screens.js';
 
 const $ = (id) => document.getElementById(id);
 const ANSWER_MS = 20_000; // the daemon's own checks take at most 15 s
-const CONNECT_MS = 15_000;
+const CONNECT_MS = 15_000, END_MS = 8000;
 const LEARN = 'https://github.com/kccarlos/herdr-sheepdog/blob/main/docs/privacy.md#voice-calls';
 const QUIET_LEVEL = 0.02; // below it nobody speaks into the microphone
 
@@ -30,7 +30,7 @@ const STATE_ICON = { listening: 'mic', speaking: 'bars', muted: 'micoff', paused
 
 /** deps: what app.js does for the call. audio() is called inside the tap, for
  * the browser lets sound start only there. */
-export function createCallUI({ state, act, authedFetch, connect, elsewhere, audio, sound, flush, mute, toggleMute, hold, tell, showError, note, go, newAgent, refresh, noVoice, repaint }) {
+export function createCallUI({ reopen, state, act, authedFetch, connect, elsewhere, audio, sound, flush, mute, toggleMute, hold, tell, showError, note, go, newAgent, refresh, noVoice, repaint }) {
   const call = createCall();
   const wide = window.matchMedia?.('(min-width: 1100px)') || { matches: false }; // the call stands beside the page
   const two = window.matchMedia?.('(min-width: 720px)') || { matches: false };
@@ -146,6 +146,7 @@ export function createCallUI({ state, act, authedFetch, connect, elsewhere, audi
     // No microphone says so itself (app.js).
     if (!up) { stopped(); if (!state.userDisconnected) showError('Sheepdog does not answer.'); return; }
     if (call.call?.state !== 'dialing') return; // a call came here meanwhile
+    call.request();
     const r = await act('/api/agents/' + encodeURIComponent(pane) + '/call', {}, undefined, 'POST', ANSWER_MS);
     if (!r.error) {
       const { leave } = call.accepted(r);
@@ -193,11 +194,19 @@ export function createCallUI({ state, act, authedFetch, connect, elsewhere, audi
 
   // ------------------------------------------------------------- the call
 
-  /** Ends it at the computer. It stays left here also when that fails: nothing is
-   * sent, and the next state of the call ends it again (call.js). */
+  /** Ends it at the computer. When that fails the agent may speak on: the state is read
+   * again on a new connection, where the call that is still on is ended once more
+   * (call.js). When that fails too, the call is shown again, with its button. */
+  let failed = 0;
   async function hangUp(id) {
-    const r = await act('/api/call/end', { id });
-    if (r.error) showError(r.error);
+    const r = await act('/api/call/end', { id }, undefined, 'POST', END_MS);
+    if (!r.error) { failed = 0; return; }
+    showError(r.error);
+    if (!call.leaving) return; // the connection said meanwhile that it is over
+    if (++failed > 1) { failed = 0; call.notEnded(); }
+    mute();
+    reopen();
+    repaint();
   }
 
   /** Back to Sheepdog, or Cancel, which stands in the same place. */
@@ -207,23 +216,26 @@ export function createCallUI({ state, act, authedFetch, connect, elsewhere, audi
     const id = call.leave();
     flush();
     if (id) hangUp(id);
-    ended();
+    ended(!id); // with an id it is over when the daemon says so
+  }
+  function isOver(line) {
+    tabs.ended(line);
+    sound('back');
+    tell(line || 'Back to Sheepdog. Listening.');
   }
 
-  function ended() {
+  function ended(known = true) {
     big = false;
     opened = '';
     asks = other = deaf = false;
     if (window.name === CALL_TAB) window.name = '';
-    tabs.ended(call.end?.text);
     hold(false);
     mute();
-    sound('back');
     const line = call.end?.text;
     if (!two.matches) go('chat');
     repaint();
     if (!document.activeElement || document.activeElement === document.body) (line ? $('vc-end-x') : two.matches ? $('btn-mute') : $('chat-title')).focus({ preventScroll: true });
-    tell(line || 'Back to Sheepdog. Listening.');
+    if (known) isOver(line); else tabs.tell();
   }
 
   /** What came of a message, or of the time. */
@@ -234,6 +246,7 @@ export function createCallUI({ state, act, authedFetch, connect, elsewhere, audi
     if (r.began) { big = true; opened = ''; hold(true); }
     if (r.through) { hold(true); sound('on'); }
     if (r.ended) return ended();
+    if (r.back) isOver();
     mute();
     settle();
     if (r.through || r.began) {
@@ -454,7 +467,7 @@ export function createCallUI({ state, act, authedFetch, connect, elsewhere, audi
     call, paint, card, talk, press, happened, back, shrink, decisions,
     /** The switch in Settings, with no agent in mind. done: the person agreed. */
     askAgreement: (done) => ask({ done }, { ...consentSheet({ name: 'your agent', host: host() }), foot: '' }),
-    live: () => call.live(), pane: () => call.call?.pane || '', size: () => (call.live() ? size() : ''),
+    live: () => call.live(), leaving: () => call.leaving, pane: () => call.call?.pane || '', size: () => (call.live() ? size() : ''),
     /** The line of an end that says who has the voice now: the strip need not. */
     tellsEnd: () => call.end?.reason === 'replaced',
   };
