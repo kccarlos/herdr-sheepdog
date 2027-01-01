@@ -6,7 +6,7 @@ import XCTest
 final class ProjectOutboxTests: XCTestCase {
     private let lost = DaemonError.timedOut(endpoint: "home")
     private let unsure = ProjectRefusal(status: 409, code: "unsure", message: "This may have reached the lead.", fix: "Look at its terminal before you send it again.")
-    private let refused = ProjectRefusal(status: 409, code: "typing", message: "Words that were not sent stand in the lead's terminal.")
+    private let refused = ProjectRefusal(status: 409, code: "typing", message: "There is unfinished text in the lead's terminal.")
 
     private func failed(_ error: Error, _ text: String = "Hello", key: String = "k") -> ProjectOutbox {
         var outbox = ProjectOutbox()

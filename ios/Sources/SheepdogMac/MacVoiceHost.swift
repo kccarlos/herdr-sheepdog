@@ -120,7 +120,7 @@ final class MacVoiceHost: VoiceControlling {
             case .disconnect: send(.endTapped)
             // Open mic has no gate to toggle, and the conversation and the
             // agent windows are the panel's.
-            case .toggleTalk, .showConversation, .openAgent, .openWindow: break
+            case .toggleTalk, .showConversation, .openAgent, .openWindow, .endCall: break
             }
         }
     }
@@ -215,7 +215,8 @@ final class MacVoiceHost: VoiceControlling {
         case .voiceCommand:
             receive(command: message)
         // The conversation, the agent windows and the cards are the panel's.
-        case .transcript, .screen, .screenError, .card:
+        // No calls either: the Mac does not say that it knows them.
+        case .transcript, .screen, .screenError, .card, .call:
             break
         case .pong, .mute, .silence, .speaking, .playback, .drain, .cancel, .text, .ping, .clientReady, .botReady,
              .screenSubscribe, .screenUnsubscribe, .visibility:

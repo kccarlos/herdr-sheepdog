@@ -300,7 +300,7 @@ func (s *Supervisor) sendDueHeld() {
 			continue
 		}
 		asks := s.asks(paneID)
-		shut := s.typingShut != nil && s.typingShut(paneID) || s.justDelivered(paneID)
+		shut := s.typingShut != nil && s.typingShut(paneID) || s.justDelivered(paneID) || s.inCall(paneID)
 		held, to, err := s.claimHeld(paneID, func(a state.Agent, h *state.HeldMessage) error {
 			now := s.cfg.Now()
 			if h == nil || h.Manual || h.Sending {

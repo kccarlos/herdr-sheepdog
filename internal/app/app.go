@@ -34,6 +34,7 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/supervisor"
 	"github.com/kccarlos/herdr-sheepdog/internal/update"
 	"github.com/kccarlos/herdr-sheepdog/internal/voice"
+	"github.com/kccarlos/herdr-sheepdog/internal/voicecall"
 	"github.com/kccarlos/herdr-sheepdog/internal/web"
 	"github.com/kccarlos/herdr-sheepdog/prompts"
 )
@@ -212,8 +213,9 @@ type App struct {
 	web            *web.Server
 	assistants     *gateway.Link // nil when off
 	factory        *factory.Engine
-	projects       *projects.Engine // nil when its records cannot be read
-	awake          *awake.Keeper    // nil in mock mode
+	projects       *projects.Engine    // nil when its records cannot be read
+	calls          *voicecall.Exchange // nil without a voice or real agents
+	awake          *awake.Keeper       // nil in mock mode
 	prompts        *prompts.Loader
 
 	queryLazy *lazyQuerier // nil when --cli=off; filled in by Run after daemon.start

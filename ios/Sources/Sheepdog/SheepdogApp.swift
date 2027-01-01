@@ -72,6 +72,8 @@ struct SheepdogApp: App {
                 ScreenSignInFixture()
             } else if ProcessInfo.processInfo.arguments.contains("-sheepdogLiveActivityGallery") {
                 LiveActivityGallery()
+            } else if ProcessInfo.processInfo.arguments.contains("-sheepdogCallGallery") {
+                CallGallery().debugAnimationsOff()
             } else if let i = ProcessInfo.processInfo.arguments.firstIndex(of: "-sheepdogShowPrimer"),
                       i + 1 < ProcessInfo.processInfo.arguments.count,
                       let primer = PermissionPrimer(rawValue: ProcessInfo.processInfo.arguments[i + 1]) {

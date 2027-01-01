@@ -90,6 +90,22 @@ struct ToggleTalkIntent: LiveActivityIntent {
     }
 }
 
+/// The Live Activity's Back to Sheepdog during a voice call: ends the call, and
+/// Sheepdog listens again.
+struct EndVoiceCallIntent: LiveActivityIntent {
+    static let title: LocalizedStringResource = "Back to Sheepdog"
+    static let description = IntentDescription("Ends the call with an agent. Sheepdog listens again.")
+    static let isDiscoverable = false
+
+    init() {}
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        SheepdogIntentBridge.send(SheepdogIntentBridge.route("call-end"))
+        return .result()
+    }
+}
+
 /// The Live Activity's End button: ends the voice session.
 struct EndVoiceSessionIntent: LiveActivityIntent {
     static let title: LocalizedStringResource = "End the Sheepdog session"

@@ -9,11 +9,13 @@ import { esc } from '../static/markdown.js';
 import { createApprovals, keepWords, newIdempotencyKey, openQuestions, pageTitle, pressCard, summaryOf, withTicks } from '../voice/approvals.js';
 import { createChat, itemHTML, stillSent } from '../voice/chat.js';
 import { coalesce } from '../voice/model.js';
+import { fitCommand, pressWhole } from '../voice/command.js';
 import { createNotify } from '../voice/notify.js';
 import { MSG, RELOAD, RESCAN, onThisComputer } from '../voice/pairing.js';
 import { offerScan } from '../voice/scan.js';
 import { put, questionCard } from '../voice/screens.js';
 import { followKeyboard } from '../voice/ui.js';
+import { createCallBar } from './callbar.js';
 import { lineSign, projectHref, sign, voiceHref } from './parts.js';
 import { projectRows } from './rows.js';
 import * as html from './view.js';
@@ -252,6 +254,20 @@ function queue() {
     ...v.decisions.filter((d) => !d.answer).map((d) => ({ key: 'd' + d.n, at: Date.parse(d.at), decision: d }))].sort((a, b) => a.at - b.at);
 }
 
+// ---------------------------------------------------------------- a voice call in another tab
+
+let asker = ''; // who asks in front: 'project', an agent's pane, or nobody
+const ofProject = (id) => state.heads.find((h) => h.question_ids?.includes(id) || (h.open_decision && id === `decision:${h.id}/${h.open_decision.n}`));
+const bar = createCallBar({
+  front: () => (route.page === 'project' && !$('page').hidden ? asker : ''),
+  shows(id) { // on a card, or in the list beside or in front
+    const v = view(), here = route.page === 'project' && (v?.question_ids.includes(id) || v?.decisions.some((d) => id === `decision:${v.id}/${d.n}`));
+    return here || (wide.matches || route.page === 'list' ? Boolean(ofProject(id)) : false);
+  },
+  open(id) { const h = ofProject(id); if (h) location.hash = enc(h.id); return Boolean(h); },
+  toast: (words) => toast(words), tell, changed: () => paint(),
+});
+
 async function decide(id, n, body, option) {
   const key = id + '/' + n, was = answers.get(key);
   if (was && !was.error) return false;
@@ -419,6 +435,9 @@ function paint() {
   else { put($('aside'), () => ''); beside = false; chat.paint(null); }
   paintSheet();
   paintPair(page);
+  const place = $($('page').hidden ? 'call-else' : 'call-page');
+  if ($('vc').parentElement !== place) place.append($('vc'));
+  bar.paint();
   fit();
   const n = state.heads.reduce((sum, h) => sum + (h.needs_you || 0), 0);
   document.title = pageTitle(n, (route.id && head()?.name ? head().name + ' · ' : 'Projects · ') + 'Sheepdog');
@@ -459,6 +478,7 @@ function paintLine(h, v) {
 
 function paintPage() {
   const v = view(), h = v || head();
+  asker = '';
   if (!h) { $('title').textContent = ''; beside = false; paintDock(null); chat.paint(null); return; }
   if (v && arrived && newest) {
     arrived = false;
@@ -491,8 +511,10 @@ function paintDock(v) {
   if (now && !now.done) picked = now.key;
   if (now?.card) askedIn.set(now.key, v.id);
   const place = { at: open.indexOf(now), of: now?.done ? 1 : open.length }, locked = paired === false;
-  put(box, () => (!now ? '' : now.decision ? html.decisionCard(v.id, now.decision, { ...place, answer: answers.get(v.id + '/' + now.decision.n), own: own === now.decision.n, locked })
-    : questionCard(now.card, { ...place, mark: sign('needs_you'), busy: approvals.busy() || locked })));
+  asker = !now || now.done ? '' : now.decision ? 'project' : now.card.pending.pane_id || 'project';
+  const hears = bar.says();
+  put(box, () => (!now ? '' : now.decision ? html.decisionCard(v.id, now.decision, { ...place, answer: answers.get(v.id + '/' + now.decision.n), own: own === now.decision.n, locked, hears })
+    : questionCard(now.card, { ...place, mark: sign('needs_you'), busy: approvals.busy() || locked, say: hears })));
   keepWords(box, approvals, was);
   settling(box, now && !now.done ? now.key : '');
   if (had && !box.contains(document.activeElement) && document.activeElement !== $('words')) (box.querySelector('[tabindex="-1"]') || $('title')).focus({ preventScroll: true });
@@ -517,6 +539,7 @@ const ready = () => Boolean(view()) && Boolean($('words').value.trim() || (!own 
 
 /** A question longer than its place scrolls there, and has no room for a shadow. */
 function fit() {
+  fitCommand($('cards'));
   const box = $('asks');
   box.classList.remove('long');
   box.classList.toggle('long', box.scrollHeight > box.clientHeight + 1);
@@ -803,12 +826,14 @@ document.addEventListener('click', (e) => {
   const card = b.closest('#cards, #heads');
   if (card && b.matches('[data-decide], [data-pending-id], [data-act="dismiss"]') && tooSoon(card, e)) return e.preventDefault();
   const d = b.dataset;
+  if (bar.live() && b.getAttribute?.('href') === '/voice' && bar.there()) return e.preventDefault(); // the page that has the call, and no second one
   if (d.act) { if (b.tagName === 'A') e.preventDefault(); DOES[d.act]?.(b); }
   else if (d.decide) {
     const [id, n] = d.decide.split('/');
     if (paired === false) { location.hash = enc(id); return; } // where it can be paired
     decide(id, Number(n), { option: Number(d.option) }, Number(d.option));
-  } else if (d.pendingId) { if (paired) pressCard(approvals, questionsOf(), d); }
+  } else if (d.whole) { pressWhole($('cards'), d.whole); fit(); }
+  else if (d.pendingId) { if (paired) pressCard(approvals, questionsOf(), d); }
   else if (d.q) {
     const open = queue().filter((q) => !q.done), i = open.findIndex((q) => q.key === picked);
     picked = open[(i + Number(d.q) + open.length) % open.length]?.key || '';
@@ -946,6 +971,7 @@ followKeyboard();
 
 setInterval(() => {
   const shown = !document.hidden && !gate;
+  bar.tick();
   chat.tick(shown && !state.offline && route.page === 'project' && !$('page').hidden && Boolean(view()));
   const rest = document.hidden ? HIDDEN_MS : state.offline ? AGAIN_MS : LOOK_MS;
   if (!gate && Date.now() - drawnAt > rest) refresh();

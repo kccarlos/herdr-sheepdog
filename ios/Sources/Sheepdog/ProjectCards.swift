@@ -127,6 +127,8 @@ struct ProjectDecisionCard: View {
     var error: String?
     /// With more answers than this, one button opens them all.
     var most: Int?
+    /// Buttons at the end of the header's line (a decision over a call).
+    var accessory: AnyView?
     var open: (() -> Void)?
     var next: (() -> Void)?
     /// Say something else.
@@ -134,6 +136,7 @@ struct ProjectDecisionCard: View {
     var dismiss: (() -> Void)?
     let choose: (Int) -> Void
     @Environment(\.answersWait) private var answersWait
+    @Environment(\.callCard) private var call
 
     private var mine: ProjectAnswering? { answering?.n == decision.n ? answering : nil }
     private var isShort: Bool { most.map { decision.options.count > $0 } ?? false }
@@ -141,9 +144,12 @@ struct ProjectDecisionCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             // Read again twice a minute, so that "4 min" keeps up by itself.
-            TimelineView(.periodic(from: .now, by: 30)) { context in
-                ProjectCardHeader(name: name, detail: detail, meta: meta ?? decision.at.map { Agent.duration(context.date.timeIntervalSince($0)) },
-                                  open: open, next: next)
+            HStack(spacing: 4) {
+                TimelineView(.periodic(from: .now, by: 30)) { context in
+                    ProjectCardHeader(name: name, detail: detail, meta: meta ?? decision.at.map { Agent.duration(context.date.timeIntervalSince($0)) },
+                                      open: open, next: next)
+                }
+                if let accessory { accessory }
             }
             VStack(alignment: .leading, spacing: 4) {
                 Text(decision.text)
@@ -157,6 +163,14 @@ struct ProjectDecisionCard: View {
                         .foregroundStyle(Theme.ink)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+            }
+            // In a voice call: an answer said aloud does not settle it.
+            if let line = call?.line(for: .project, elsewhere: false) {
+                Text(line)
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("project.decision.callLine")
             }
             if let error {
                 Text("Not taken. \(error)")
@@ -197,7 +211,7 @@ struct ProjectDecisionCard: View {
     private var ways: some View {
         HStack {
             if let writeOwn {
-                ProjectTextButton("Say something else", action: writeOwn).accessibilityIdentifier("project.decision.\(decision.n).else")
+                ProjectTextButton(call == nil ? "Say something else" : "Write something else", action: writeOwn).accessibilityIdentifier("project.decision.\(decision.n).else")
             }
             Spacer(minLength: 12)
             if let dismiss {

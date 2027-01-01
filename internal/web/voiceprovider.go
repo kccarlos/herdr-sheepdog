@@ -106,6 +106,10 @@ func (s *Server) handleSetVoiceProvider(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusBadRequest, "bad body: "+err.Error())
 		return
 	}
+	if s.hub.inCall() {
+		writeError(w, http.StatusConflict, "a call to an agent is on; change the voice when it is over")
+		return
+	}
 	id := strings.ToLower(strings.TrimSpace(req.Provider))
 	model := strings.TrimSpace(req.Model)
 	err := s.deps.VoiceSwitch.CheckVoice(id, model)

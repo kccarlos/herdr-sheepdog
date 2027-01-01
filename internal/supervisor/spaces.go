@@ -865,7 +865,7 @@ func (s *Supervisor) runInSpace(ctx context.Context, id string, w WrapUp) (strin
 	if err != nil {
 		return "", err
 	}
-	pane, err := h.CreateTab(ctx, id, space.Path, w.Name)
+	pane, err := h.CreateTab(herdr.ForPerson(ctx), id, space.Path, w.Name)
 	if err != nil {
 		return "", fmt.Errorf("could not open a tab in %s: %w", space.Name, err)
 	}

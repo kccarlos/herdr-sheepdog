@@ -498,6 +498,9 @@ func isUUIDLike(s string) bool {
 	return true
 }
 
+// TreePIDs are the live processes of roots' tree, as the discovery uses them.
+func (r *Reader) TreePIDs(roots ProcessRoots) []int { return r.treePIDs(roots) }
+
 func (r *Reader) treePIDs(roots ProcessRoots) []int {
 	if r.opts.TreePIDs != nil {
 		return r.opts.TreePIDs(roots)

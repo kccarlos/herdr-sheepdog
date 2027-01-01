@@ -11,6 +11,7 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/projects"
 	"github.com/kccarlos/herdr-sheepdog/internal/state"
 	"github.com/kccarlos/herdr-sheepdog/internal/supervisor"
+	"github.com/kccarlos/herdr-sheepdog/internal/voicecall"
 )
 
 // Attention: seen, pinned and space mute (dev/reference/ws-contract.md
@@ -55,6 +56,8 @@ type AgentView struct {
 	HeldMessage *supervisor.HeldMessage `json:"held_message,omitempty"`
 	// Project is the one it is the lead or a thread of (projects.go).
 	Project *projects.Tag `json:"project,omitempty"`
+	// Call is whether the user can talk with it by its own voice (call.go).
+	Call *voicecall.Offer `json:"call,omitempty"`
 }
 
 // attentionHost is the supervisor's attention half, when it has one.
@@ -82,7 +85,7 @@ func (s *Server) agentViews(ctx context.Context, agents []state.Agent) ([]AgentV
 	held := s.heldMessages()
 	for _, a := range agents {
 		code := s.code.of(a, agents)
-		view := AgentView{Agent: a, Sessions: carried[a.PaneID], CodeState: code.line, Project: s.projectTag(a.PaneID)}
+		view := AgentView{Agent: a, Sessions: carried[a.PaneID], CodeState: code.line, Project: s.projectTag(a.PaneID), Call: s.callOffer(ctx, a)}
 		if pr := code.pr.shown(s.code.clock()); pr != (PullRequest{}) {
 			view.PullRequest = &pr
 		}

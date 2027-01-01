@@ -1,6 +1,6 @@
 # 0027. Voice transfer: put the call through to an agent
 
-Design record · Proposed 2027-01-01 · Code claims checked against `f3e0ed2a`; agy facts tried with 1.6.7 on Linux, free plan, no phone; nothing here is built yet
+Design record · Proposed 2027-01-01 · Code claims checked against `f3e0ed2a`; agy facts tried with 1.6.7 on Linux, free plan, no phone; the daemon's side (C0 to C3) is built, the clients are not
 
 The **front desk** is today's voice ([0004](0004-dual-brain.md)). A person can have their call **put through** to one agent, as at a call centre. Then they talk to that agent's own program, and come back with a button. The first program is Antigravity (`agy`), which has a voice mode.
 
@@ -25,7 +25,7 @@ One front desk. A program with its own voice gets the call completely, and its a
 | Agent | Talk to it | What is shown |
 |---|---|---|
 | agy, started by Sheepdog after voice calls were switched on | yes | the button |
-| agy, started before that, or by hand in another terminal | no | "This agent was started without a line to Sheepdog. Start a new one to talk to it." |
+| agy, started before that, or by hand in another terminal | no | "It was started before calls were on, or outside Sheepdog. Start a new agent to talk." |
 | agy on another computer of the herd (herdr-core remote) | no | "Voice calls work only for agents on the computer you are connected to." |
 | agy inside a factory project | no | nothing: a factory terminal takes no person's input (`refuseFactoryPane`) |
 | Claude Code | later: Sheepdog's own voice speaks for it | nothing |
@@ -37,7 +37,7 @@ One front desk. A program with its own voice gets the call completely, and its a
 
 **Not only a project's lead.** Any agy agent in the table. For agy to *lead* a project ([0026](0026-projects.md)) is a later step: a third `Kind` in `internal/projects/types.go`, its launch arguments and allow rule for `sheepdog project`, delivery and rest checks on its screen, its session id for a fresh lead, its usage windows, and the six trial cases. Its voice would then need nothing more.
 
-**The place for the others.** `GET /api/state` gives each agent `"call": {"can": true, "voice": "own"}` or `{"can": false, "why": "…"}`. `voice: "sheepdog"` is kept for the day when Sheepdog speaks for Claude Code. An agent of a kind without a voice has no `call` at all, so clients show nothing.
+**The place for the others.** `GET /api/state` gives each agent `"call": {"can": true, "voice": "own"}` or `{"can": false, "reason": "no_line", "why": "…"}`. `voice: "sheepdog"` is kept for the day when Sheepdog speaks for Claude Code. An agent of a kind without a voice has no `call` at all, so clients show nothing.
 
 ## 3. Parts
 
@@ -86,7 +86,7 @@ Loopback is open to every program and every user of the computer. Who got throug
 1. **No call starting: refused.** The speaker connection gets the `ERR` line, the microphone connection is closed. The normal state is a closed door.
 2. **A call starting, for at most 5 s: exactly two connections,** one of each sort. Everything else is refused.
 3. **The other end must be the agent.** From the peer's port the daemon finds the process that owns the socket, and it must be in the process tree of this pane (`treePIDs` in `internal/workerlog`). Linux: `/proc/net/tcp` and the `fd` links of those processes only. Mac: `lsof -a -p <tree> -iTCP:<port>`, as `lsof` is used there today. The check comes before the first byte of sound in either direction. agy waits at least 0.8 s for the answer (tried).
-4. Cannot be checked: refused, and the call fails.
+4. Cannot be checked: refused. When nobody else gets through, the call fails with that reason.
 
 This stops other users, other agents and a stray F6. It does not stop a hostile program of the same user, which can already type into any terminal through herdr (0026, 8.2). A secret is not possible: agy's protocol has no field for one.
 
@@ -194,7 +194,7 @@ The orchestrator runs no turn: nobody speaks to it. Typed lines still get a type
 
 After an end that the person did not choose, the front desk also says one short sentence, because the phone may be in a pocket. After the button it says nothing.
 
-**What the front desk knows afterwards** is one silent fact made by code: *"The user talked with the blog agent by its own voice from 9:02 to 9:06. You did not hear it. It is working now."* Spoken pushes that came during the call are taken out before the session hears that the phone is back (`DrainPushes`, which the `Switcher` must pass on) and are not read aloud one after the other; silent facts go back in. If a question is still open, it says once: "Two agents are waiting for you."
+**What the front desk knows afterwards** is one silent fact made by code: *"The user talked with the blog agent by its own voice from 9:02 to 9:06. You did not hear it. It is working now."* Spoken pushes that came during the call are taken out before the session hears that the phone is back (`DrainPushes`, which the `Switcher` must pass on) and are not read aloud one after the other; silent facts go back in. If one question is still open, it says that question; of several only the number: "Two agents are waiting for you." Until a question of that time was told, no spoken or typed words answer it.
 
 **No transcript goes anywhere.** The bridge stores no sound and no words, and agy's protocol gives no text. One limit: agy writes the conversation into its own session, as with typed words. So during the call the daemon sends no announcement about this agent to the front desk. Afterwards its chat is shown to the person as always. The orchestrator reads it only when the person asks about this agent; the privacy text says so.
 
@@ -254,7 +254,7 @@ In a call the phone's microphone sound goes to **Google, through the person's ow
 > Antigravity has its own voice. During a call your microphone goes to Google through your own Antigravity account on this computer, not to Sheepdog's voice service. Antigravity answers you and takes your approvals by voice. Sheepdog does not record the call. Agents you start from now on get a line for calls; on a Mac, Antigravity's voice then works through Sheepdog and not at the desk.
 > **Agree** · **Not now** · Learn more
 
-It is stored in the daemon, because it changes how agents start. Asked for by voice, the front desk says "I need your OK on the screen first." Switched off in Settings: the call ends, the port closes, new agents get no variable. The app's **Send to AI services** switch still rules over everything: off means no voice and no call.
+It is stored in the daemon, because it changes how agents start. Asked for by voice, the front desk says "I need your OK on the screen first." Switched off in Settings: the call ends and new agents get no variable. The port stays ours with the door closed, because agents that run still have its address. The app's **Send to AI services** switch still rules over everything: off means no voice and no call.
 
 | Document | Change |
 |---|---|

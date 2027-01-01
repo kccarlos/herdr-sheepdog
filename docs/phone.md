@@ -61,6 +61,37 @@ Agents, in the offline demo.
 Every screen and button: [App screens](app-screens.md). On a wide iPad you get
 [a sidebar, two agents side by side and shortcuts](app-screens.md#ipad).
 
+## Talk to an agent directly
+
+An agent with a voice of its own can take a **voice call**: you talk to it, not
+about it. Today that is Antigravity (`agy`).
+
+1. Open the agent and tap **Talk to it** in the empty message field, or tap the
+   wave beside it in **Agents**.
+2. The first time, read what changes and tap **Agree**. Your microphone then goes
+   to Google through your own Antigravity account ([privacy](privacy.md#voice-calls)).
+   Agents that run already cannot take calls: start a new one.
+3. Sheepdog puts you through. A short sound says that the agent is on.
+
+**Who am I talking to?** Sheepdog is round and orange. An agent in a call is a
+square with its first letter, on brown. A green ring means it listens, blue rings
+that it speaks, grey that it can't hear you.
+
+- **Back to Sheepdog** ends the call. Until then Sheepdog is on hold and hears nothing.
+- **Use the rest of the app:** swipe the call down. It goes on as a row with **Mute**
+  and **Back**. A wide iPad on its side shows it in a column beside the page.
+- **The agent asks for an approval:** tap an answer, or say it to the agent. What
+  you say there goes to its own program, and Sheepdog does not check it.
+- **Another agent or a project asks:** a yellow line says who. While you have its question open, the
+  agent in the call can't hear you, so a "yes" said aloud reaches nobody. Tap the answer.
+- **Paused, with Resume:** a phone call or another app took the sound. Tap **Resume**
+  when that is over.
+- **With the screen locked:** the Lock Screen and the Dynamic Island show the call, with
+  **Mute** and **Back**.
+
+It works for agents on the computer you are connected to. Switch it off in **⋯ ▸
+Settings ▸ Voice ▸ Voice calls**; that also ends a call.
+
 ## Notifications
 
 When an agent needs you, your computer notifies the phone, even with the app

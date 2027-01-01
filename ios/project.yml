@@ -183,6 +183,7 @@ targets:
       # The widget's views, for the DEBUG Live Activity gallery
       # (LiveActivityGallery.swift); the @main bundle stays extension-only.
       - path: Sources/SheepdogWidgets/VoiceSessionLiveActivity.swift
+      - path: Sources/SheepdogWidgets/CallLiveActivity.swift
     dependencies:
       - target: SheepdogKit
       # Screen Sharing with the paired Mac (Vendor/Marionette).
@@ -442,6 +443,11 @@ targets:
       - path: ../internal/projects/testdata
         type: folder
         buildPhase: resources
+      # The daemon's samples of a voice call (VoiceCallTests): "voicecall"
+      # in the bundle.
+      - path: ../internal/voicecall/testdata/voicecall
+        type: folder
+        buildPhase: resources
     # Hosted in the app so the keychain test runs with the app's entitlements
     # (a hostless XCTest bundle has no keychain access group and every
     # SecItemAdd fails with errSecMissingEntitlement).
@@ -486,6 +492,11 @@ targets:
       # The daemon's own samples of a project, which its Go tests write
       # (dev/reference/ws-contract.md, Projects): "testdata" in the bundle.
       - path: ../internal/projects/testdata
+        type: folder
+        buildPhase: resources
+      # The daemon's samples of a voice call (VoiceCallTests): "voicecall"
+      # in the bundle.
+      - path: ../internal/voicecall/testdata/voicecall
         type: folder
         buildPhase: resources
     dependencies:

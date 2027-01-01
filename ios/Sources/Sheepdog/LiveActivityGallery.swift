@@ -25,8 +25,16 @@ enum LiveActivitySamples {
     /// A banner the daemon started: no voice session, no buttons.
     static let waiting = LiveActivityContent.waitingBanner(agents: [Agent(paneID: "w1:p1", alias: "auth-fix", state: .blocked, lastBlock: .init(question: authFix.question))], questions: [])
 
+    /// A voice call with "blog", and the same with its microphone off.
+    static func call(micOff: Bool) -> LiveActivityContent {
+        LiveActivityContent(phase: .listening, rows: [authFix, migrate], working: 2)
+            .during(.init(name: "blog", program: "Antigravity", since: Date(timeIntervalSinceNow: -134), micOff: micOff))
+    }
+
     static func named(_ name: String) -> LiveActivityContent {
         switch name {
+        case "call": return call(micOff: false)
+        case "call-paused": return call(micOff: true)
         case "several": return several
         case "many": return many
         case "quiet": return quiet
@@ -46,7 +54,7 @@ enum LiveActivitySamples {
     }
 }
 
-/// `-sheepdogLiveActivityGallery [one|several|many|quiet|away|away-counts|waiting|stale]`: the
+/// `-sheepdogLiveActivityGallery [one|several|many|quiet|away|away-counts|waiting|stale|call|call-paused]`: the
 /// Live Activity's lock-screen banner, the widget's own view, drawn on a
 /// stand-in lock screen for screenshots (a simulator cannot be locked
 /// from a script).

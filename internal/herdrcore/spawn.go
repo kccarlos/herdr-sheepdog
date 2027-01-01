@@ -55,7 +55,7 @@ func (b *Backend) SplitPane(ctx context.Context, paneID, cwd string) (herdr.Pane
 // agent's shell, shell for the phone's plain shell. size sets initial
 // terminal dimensions when non-nil.
 func (b *Backend) openShell(ctx context.Context, cwd, space, role string, size *hc.InitialSize) (herdr.PaneInfo, error) {
-	tab, env := newID(), herdr.PaneEnv
+	tab, env := newID(), herdr.EnvOf(ctx)
 	if role == shellValue {
 		env = herdr.ShellEnv
 	}

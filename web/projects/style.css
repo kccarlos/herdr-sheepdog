@@ -219,6 +219,14 @@ details.quiet { display: block; }
 #new-pair:not(:has(.pair:not([hidden]))) { display: none; }
 #new-pair .pair { border: 1px solid var(--line); border-radius: 22px; background: var(--card); }
 
+/* ---------- a voice call, which another tab holds (callbar.js); its look is voice/call.css */
+#call-page { padding: 0 10px; }
+#call-else { padding: 0 16px; }
+:is(#call-page, #call-else) > #vc:not([hidden]) { margin: 0 auto 10px; }
+#call-else:has(#vc:not([hidden])) { padding-bottom: env(safe-area-inset-bottom); }
+#vc-mute:not(.off) .slash { display: none; }
+.ask .hears { font-size: .9375rem; line-height: 1.25rem; }
+
 /* ---------- the field */
 .composer { display: flex; align-items: flex-end; gap: 4px; padding: 0 10px 0 2px; }
 .field { flex: 1; min-width: 0; display: flex; align-items: flex-end; border: 1px solid var(--line); border-radius: 23px; background: var(--card); transition: border-color var(--move); }
@@ -360,6 +368,7 @@ details.quiet { display: block; }
   #words { padding-left: 4px; }
   .composer:has(#attach[hidden]) #words { padding-left: 16px; }
   .shut { margin-inline: 16px; }
+  #call-page { padding-inline: 16px; }
   #tray { padding-inline: 20px; }
   .opts { flex-direction: row; flex-wrap: wrap; }
   #cards .q .opts { flex-direction: column; flex-wrap: nowrap; }

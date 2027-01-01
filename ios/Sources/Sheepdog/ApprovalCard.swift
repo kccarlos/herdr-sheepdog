@@ -39,6 +39,8 @@ struct ApprovalCardView: View {
     /// What VoiceOver calls the name then: "Open the thread New header".
     var askerLabel: String?
     var showNext: (() -> Void)?
+    /// Buttons at the end of the header's line (a question over a call).
+    var accessory: AnyView?
     /// The index of the option tapped, or of every option ticked.
     let answer: ([Int]) -> Void
 
@@ -55,6 +57,11 @@ struct ApprovalCardView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.ownWords) private var ownWords
     @Environment(\.answersWait) private var answersWait
+    @Environment(\.callCard) private var call
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    /// The question that has stood here for half a second. In a call one can
+    /// come up under a finger that was on its way to another button.
+    @State private var settled: String?
 
     private var pending: PendingAction { card.pending }
     private var factory: FactoryAskCardPresentation? { FactoryAskCardPresentation(pending) }
@@ -73,19 +80,29 @@ struct ApprovalCardView: View {
                     .accessibilityIdentifier("computerLabel.question.\(remote.computerID)")
             }
             if !embedded {
-                if let factory {
-                    // Re-evaluated twice a minute, so "4 min" keeps up on its own.
-                    TimelineView(.periodic(from: .now, by: 30)) { context in
-                        let age = pending.createdAt.map { Agent.duration(DemoClock.shifted(context.date).timeIntervalSince($0)) }
-                        header([factory.about, meta ?? age].compactMap { $0 }.joined(separator: " · ").trimmedOrNil)
+                HStack(spacing: 4) {
+                    if let factory {
+                        // Re-evaluated twice a minute, so "4 min" keeps up on its own.
+                        TimelineView(.periodic(from: .now, by: 30)) { context in
+                            let age = pending.createdAt.map { Agent.duration(DemoClock.shifted(context.date).timeIntervalSince($0)) }
+                            header([factory.about, meta ?? age].compactMap { $0 }.joined(separator: " · ").trimmedOrNil)
+                        }
+                    } else if openAsker != nil || showNext != nil {
+                        ProjectCardHeader(name: agent, meta: meta, open: openAsker, openLabel: askerLabel, next: showNext)
+                    } else {
+                        header(meta)
                     }
-                } else if openAsker != nil || showNext != nil {
-                    ProjectCardHeader(name: agent, meta: meta, open: openAsker, openLabel: askerLabel, next: showNext)
-                } else {
-                    header(meta)
+                    if let accessory { accessory }
                 }
             }
             question
+            if let callLine, !card.isSettled {
+                Text(callLine)
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("\(idPrefix).callLine")
+            }
             if let command = factory == nil ? pending.command?.trimmingCharacters(in: .whitespacesAndNewlines) : factory?.command,
                !command.isEmpty {
                 // Up to three lines, never cut in the middle (where the
@@ -97,7 +114,7 @@ struct ApprovalCardView: View {
                         .font(.subheadline.monospaced())
                         .foregroundStyle(Theme.ink)
                         .multilineTextAlignment(.leading)
-                        .lineLimit(commandExpanded ? nil : 3)
+                        .lineLimit(commandExpanded || showsWholeCommand ? nil : 3)
                         .truncationMode(.tail)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, 10)
@@ -107,7 +124,7 @@ struct ApprovalCardView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Command: \(command)")
-                .accessibilityHint(commandExpanded ? "" : "Shows the whole command")
+                .accessibilityHint(commandExpanded || showsWholeCommand ? "" : "Shows the whole command")
                 .accessibilityIdentifier("\(idPrefix).command")
             }
             phaseView
@@ -135,9 +152,27 @@ struct ApprovalCardView: View {
                     .strokeBorder(borderTint, lineWidth: primary ? 1.5 : 1)
             }
         }
+        .task(id: pending.id) {
+            try? await Task.sleep(for: .milliseconds(500))
+            if !Task.isCancelled { settled = pending.id }
+        }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(factory?.accessibilityLabel ?? ""), isEnabled: factory != nil)
         .accessibilityIdentifier("\(idPrefix).card")
+    }
+
+    /// The card has just come: its answers take no touch yet. A project says so
+    /// for its cards (`StandsStill`); in a call it holds for every card.
+    private var arriving: Bool { answersWait || (call != nil && settled != pending.id) }
+
+    /// Over a call the card stands in full and scrolls: the end of a command is
+    /// read on the way to Yes.
+    private var showsWholeCommand: Bool { call != nil && questionLines == nil && !embedded }
+
+    /// In a call, on the question of another agent than the called one: what
+    /// is said aloud does not answer it.
+    private var callLine: String? {
+        call?.line(for: .agent(pending.paneID), elsewhere: remote != nil || computer != nil)
     }
 
     /// The question from its first word: cut to `questionLines` with a fade
@@ -314,28 +349,47 @@ struct ApprovalCardView: View {
     /// out until it is tapped.
     private func buttons(sending: PendingOption?) -> some View {
         VStack(spacing: 8) {
-            ForEach(pending.options ?? [], id: \.index) { option in
-                OptionRow(
-                    option: option,
-                    sending: sending?.index == option.index,
-                    enabled: sending == nil && !answersWait,
-                    identifier: "\(idPrefix).option.\(option.index)",
-                    factory: factory,
-                    ticked: pending.button == nil ? nil : ticked.contains(option.index)
-                ) {
-                    if pending.button == nil {
-                        answer([option.index])
-                    } else {
-                        ticks[pending.id] = ticked.symmetricDifference([option.index])
-                    }
+            let pair = shortPair
+            if !pair.isEmpty {
+                HStack(spacing: 8) {
+                    ForEach(pair, id: \.index) { optionRow($0, sending: sending) }
                 }
+            }
+            ForEach((pending.options ?? []).filter { option in !pair.contains { $0.index == option.index } }, id: \.index) {
+                optionRow($0, sending: sending)
             }
             if let button = pending.button { goButton(button, sending: sending != nil) }
             if let way = pending.ownWords, let ownWords {
-                OwnWordsField(question: pending.id, way: way, sender: ownWords, enabled: sending == nil && !answersWait,
+                OwnWordsField(question: pending.id, way: way, sender: ownWords, writes: callLine != nil, enabled: sending == nil && !arriving,
                               sending: sending?.index == ApprovalFlow.ownWordsIndex, idPrefix: idPrefix)
             }
         }
+    }
+
+    private func optionRow(_ option: PendingOption, sending: PendingOption?) -> some View {
+        OptionRow(
+            option: option,
+            sending: sending?.index == option.index,
+            enabled: sending == nil && !arriving,
+            identifier: "\(idPrefix).option.\(option.index)",
+            factory: factory,
+            ticked: pending.button == nil ? nil : ticked.contains(option.index)
+        ) {
+            if pending.button == nil {
+                answer([option.index])
+            } else {
+                ticks[pending.id] = ticked.symmetricDifference([option.index])
+            }
+        }
+    }
+
+    /// In a call at the largest text: a plain Yes and No stand side by side, so
+    /// that both are in view without scrolling. Empty: all below each other.
+    private var shortPair: [PendingOption] {
+        guard call != nil, dynamicTypeSize.isAccessibilitySize, pending.button == nil, let options = pending.options, options.count > 2,
+              let yes = options.first, let no = options.first(where: \.isNegative), yes.index != no.index,
+              [yes, no].allSatisfy({ $0.displayLabel.count <= 4 && $0.displayDetail == nil && !$0.isRecommended }) else { return [] }
+        return [yes, no]
     }
 
     private var ticked: Set<Int> {
@@ -353,7 +407,7 @@ struct ApprovalCardView: View {
             }
         }
         .buttonStyle(PillButtonStyle(prominent: true)) // filled, so it does not look like one more option
-        .disabled(sending || ticked.isEmpty || answersWait)
+        .disabled(sending || ticked.isEmpty || arriving)
         .accessibilityHint(sending ? "Sending" : ticked.isEmpty ? "Tick at least one option first" : "Sends what you ticked")
         .accessibilityIdentifier("\(idPrefix).go")
     }

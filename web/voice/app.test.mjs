@@ -2775,3 +2775,188 @@ test('a tab opened for the projects loses that name here, or the next project wo
   await boot(t, HERE, { named: 'projects' });
   assert.equal(window.name, '');
 });
+
+// A page on a call with the agent in BLOG. frames() is what of five pieces of sound goes out.
+const BLOG = 'w3:p6', CALL = { id: 'c1', pane_id: BLOG, spoken: 'blog', since: '2027-01-02T09:02:00Z', can_interrupt: false };
+async function onCall(t, { agents = [], ...more } = {}) {
+  const page = await inCall(t, more);
+  page.net.agents = [{ pane_id: BLOG, spoken: 'blog', kind: 'agy', call: { can: true } }, ...agents];
+  const voice = page.says;
+  page.ready = (...features) => voice({ type: 'bot-ready', protocol: 1, features });
+  page.call = (state, x) => voice({ type: 'call', call: { ...CALL, state, ...x } });
+  page.frames = () => {
+    let n = 0;
+    const ws = page.sockets.at(-1), was = ws.send;
+    ws.send = (m) => { if (m instanceof ArrayBuffer) n++; else was.call(ws, m); };
+    for (let i = 0; i < 5; i++) page.state.captureNode.port.onmessage({ data: { type: 'frame', data: new ArrayBuffer(2) } });
+    ws.send = was;
+    return n;
+  };
+  page.mutes = () => page.sockets.at(-1).sent.filter((m) => m.type === 'mute').map((m) => m.on);
+  page.vc = (what) => page.els.vc.on.click({ target: { closest: () => ({ dataset: { vc: what } }) } });
+  return page;
+}
+
+// Catches: sound to an agent that hung up while the page was away.
+test('no sound goes out on a connection before the daemon said who listens', async (t) => {
+  const page = await onCall(t);
+  assert.deepEqual(page.ws.sent[0].features, ['voice-call']);
+  assert.equal(page.frames(), 0);
+  page.ready('voice-call');
+  assert.equal(page.frames(), 0);
+  page.call('on');
+  assert.equal(page.frames(), 5);
+  page.ws.onclose({ code: 1006 });
+  await page.settled();
+  const ws = page.sockets.at(-1);
+  assert.notEqual(ws, page.ws);
+  ws.onopen();
+  const says = (m) => ws.onmessage({ data: JSON.stringify(m) });
+  says({ type: 'bot-ready', protocol: 1, features: ['voice-call'] });
+  assert.equal(page.frames(), 0);
+  says({ type: 'call', call: { state: 'desk', can_interrupt: false } });
+  assert.equal(page.frames(), 5);
+  page.net.tick();
+  assert.match(page.els['vc-end-text'].textContent, /because Sheepdog restarted/);
+});
+
+// Catches: a page without the feature on the daemon's side that is never heard.
+// Catches also: a browser that is not paired and is never heard, for the daemon sends it no call.
+test('where no calls are named the page is heard at once, paired or not', async (t) => {
+  for (const saved of [true, false]) {
+    const page = await onCall(t, { saved });
+    page.ready('projects', 'feedback');
+    assert.equal(page.frames(), 5);
+  }
+});
+
+// Catches: the yes to one agent that another one hears; and a mute that the pause took away.
+test("another agent's question in front pauses the call, and the mute is afterwards what it was", async (t) => {
+  for (const muted of [false, true]) {
+    const page = await onCall(t, { agents: [{ pane_id: 'p9', spoken: 'Shop tests', kind: 'claude' }] });
+    page.ready('voice-call');
+    page.call('on');
+    if (muted) page.vc('mute');
+    page.asked.push({ id: 'q9', pane_id: 'p9', agent: 'Shop tests', kind: 'answer_prompt', question: 'Run it?', options: [{ index: 1, label: 'Yes' }] });
+    page.look();
+    await page.settled();
+    assert.equal(page.frames(), muted ? 0 : 5, 'a question that only waits');
+    page.net.tick();
+    page.vc('news');
+    assert.equal(page.frames(), 0);
+    assert.match(page.els['vc-state'].textContent, /^Paused\./);
+    assert.match(page.els.approvals.innerHTML, /blog can’t hear you now/);
+    page.vc('mute'); // the button is away; the headset's is not
+    page.vc('close');
+    page.net.tick();
+    assert.equal(page.frames(), muted ? 0 : 5);
+    assert.match(page.els['vc-state'].textContent, muted ? /^Muted\./ : /^Listening/);
+    assert.deepEqual(page.mutes(), muted ? [true] : [true, false]);
+  }
+});
+
+test('Back is at once: nothing goes out until the front desk is back, and the call is ended by its id', async (t) => {
+  const page = await onCall(t), posts = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, init) => { if (url === '/api/call/end') { posts.push(JSON.parse(init.body).id); return { ok: true, status: 200, json: async () => ({ ok: true }) }; } return real(url, init); };
+  page.ready('voice-call');
+  page.call('on');
+  page.vc('back');
+  assert.equal(page.els.vc.hidden, true);
+  assert.equal(page.frames(), 0);
+  await page.settled();
+  assert.deepEqual(posts, ['c1']);
+  page.call('desk', { reason: 'back' });
+  assert.equal(page.frames(), 5);
+  assert.equal(page.els['vc-end'].hidden, true);
+  globalThis.fetch = real;
+});
+
+// Catches: a project's decision that no call shows, or that is answered with the microphone open; and a page that the next project would take the place of.
+test("a project's decision is opened over the call, pauses it, and is answered there", async (t) => {
+  const page = await onCall(t), project = { id: 'p3k9', name: 'Garden site', line: 'The lead needs you', line_kind: 'needs_you', question_ids: [], open_decision: { n: 1, at: '2027-01-02T10:07:00Z', text: 'Keep the blog?', options: ['Keep', 'Drop'] } };
+  const posts = [], real = globalThis.fetch;
+  globalThis.fetch = async (url, init) => { if (/decisions/.test(url)) { posts.push([url, JSON.parse(init.body)]); return { ok: true, status: 200, json: async () => ({}) }; } return real(url, init); };
+  page.ready('voice-call');
+  page.call('on');
+  assert.equal(window.name, 'sheepdog-call');
+  page.net.app = { projects: [project] };
+  page.look();
+  await page.settled();
+  page.net.tick();
+  assert.deepEqual([page.els['vc-news-name'].textContent, page.els['vc-news-rest'].textContent, page.frames()], ['Garden site', 'needs you', 5]);
+  page.vc('news');
+  assert.equal(page.frames(), 0);
+  assert.match(page.els.approvals.innerHTML, /Keep the blog\?[^]*Tap to answer\. blog can’t hear you now\.[^]*href="\/projects#p3k9" target="projects"/);
+  page.els.approvals.on.click({ timeStamp: 1e9, target: { closest: () => ({ dataset: { pendingId: 'decision:p3k9/1', optionIndex: '2' } }) } });
+  await page.settled();
+  page.net.tick();
+  assert.deepEqual(posts, [['/api/projects/p3k9/decisions/1', { option: 1 }]]);
+  assert.equal(page.frames(), 5);
+  page.call('desk', { reason: 'hung_up', text: 'The blog agent hung up.' });
+  assert.equal(window.name, '');
+  globalThis.fetch = real;
+});
+
+// Catches: "Back to Sheepdog" while the agent still speaks, for the request to end the call got lost.
+test('a call that could not be ended is not called over: it is ended again, and then shown again', async (t) => {
+  const page = await onCall(t), real = globalThis.fetch, posts = [];
+  let works = false;
+  globalThis.fetch = async (url, init) => { if (url !== '/api/call/end') return real(url, init); posts.push(JSON.parse(init.body).id); return works ? { ok: true, status: 200, json: async () => ({ ok: true }) } : { ok: false, status: 502, json: async () => ({ error: 'No.' }) }; };
+  const again = () => { const ws = page.sockets.at(-1); ws.onopen(); const says = (m) => ws.onmessage({ data: JSON.stringify(m) }); says({ type: 'bot-ready', protocol: 1, features: ['voice-call'] }); says({ type: 'call', call: { ...CALL, state: 'on' } }); return says; };
+  page.ready('voice-call');
+  page.call('on');
+  page.vc('back');
+  assert.doesNotMatch(page.els.news.textContent, /Back to Sheepdog/);
+  page.net.tick();
+  assert.equal(page.els['call-title'].textContent, 'Ending the call');
+  await page.settled();
+  assert.equal(page.sockets.length, 2, 'the state is read again');
+  let says = again();
+  assert.equal(page.frames(), 0);
+  await page.settled();
+  assert.deepEqual(posts, ['c1', 'c1']);
+  page.sockets.at(-1).onopen();
+  page.net.tick();
+  assert.equal(page.els['call-title'].textContent, 'Ending the call', 'not that Sheepdog listens');
+  says = again(); // it failed twice: the call has its button again
+  assert.deepEqual([page.els.vc.hidden, page.sockets.length], [false, 3]);
+  works = true;
+  page.vc('back');
+  await page.settled();
+  says({ type: 'call', call: { ...CALL, state: 'desk', reason: 'back' } });
+  assert.match(page.els.news.textContent, /Back to Sheepdog\. Listening\./);
+  assert.equal(page.frames(), 5);
+  globalThis.fetch = real;
+});
+
+// Catches: a microphone that pauses, or an agent that asks, with nothing on the screen that says so.
+test('Settings on a phone has the line about the others, and the question of the called agent', async (t) => {
+  const page = await onCall(t, { agents: [{ pane_id: 'p9', spoken: 'Shop tests', kind: 'claude' }] });
+  page.click({ go: 'settings' });
+  assert.equal(page.els['app-main'].dataset.v, 'settings');
+  page.ready('voice-call');
+  page.call('on');
+  page.asked.push({ id: 'q1', kind: 'answer_prompt', pane_id: BLOG, agent: 'blog', question: 'Run it?', options: [{ index: 1, label: 'Yes' }] }, { id: 'q9', kind: 'answer_prompt', pane_id: 'p9', agent: 'Shop tests', question: 'Go on?', options: [{ index: 1, label: 'Yes' }] });
+  page.look();
+  await page.settled();
+  page.net.tick();
+  assert.match(page.els.approvals.innerHTML, /Run it\?/);
+  assert.deepEqual([page.els['vc-news'].hidden, page.els['vc-news-name'].textContent], [false, 'Shop tests']);
+});
+
+test('an account problem is shown in a call, and not read aloud over the agent', async (t) => {
+  const page = await onCall(t), spoken = [];
+  window.speechSynthesis = { speak: (u) => spoken.push(u.text) };
+  globalThis.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } };
+  page.ready('voice-call');
+  page.call('on');
+  const problem = { type: 'error', role: 'voice', provider: 'gemini', problem: 'quota', message: 'No quota is left.' };
+  page.says(problem);
+  assert.deepEqual(spoken, []);
+  assert.match(page.els.error.textContent + page.els.error.innerHTML, /No quota/);
+  page.call('desk', { reason: 'hung_up', text: 'x' });
+  page.says(problem);
+  assert.deepEqual(spoken, ['No quota is left.']);
+  delete globalThis.SpeechSynthesisUtterance;
+});

@@ -57,6 +57,17 @@ func (l *lazyPusher) HasListener() bool {
 	return true
 }
 
+// DrainPushes forwards to the voice session's (voice.Switcher).
+func (l *lazyPusher) DrainPushes() []voice.QueuedPush {
+	l.mu.Lock()
+	p := l.p
+	l.mu.Unlock()
+	if d, ok := p.(interface{ DrainPushes() []voice.QueuedPush }); ok {
+		return d.DrainPushes()
+	}
+	return nil
+}
+
 // Reset forwards to the voice session's Reset ("New conversation",
 // supervisor.ResetConversation) once one is attached (the voice.Switcher
 // implements it); a no-op before then or with --voice=off, where there

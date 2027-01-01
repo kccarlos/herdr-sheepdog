@@ -2,6 +2,7 @@ package web
 
 import (
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/coder/websocket"
@@ -85,6 +86,9 @@ func (s *Server) features() []string {
 	if s.deps.Projects != nil {
 		f = append(f, wsproto.FeatureProjects)
 	}
+	if s.deps.Calls != nil {
+		f = append(f, wsproto.FeatureVoiceCall)
+	}
 	return append(f, wsproto.FeatureFeedback)
 }
 
@@ -151,6 +155,10 @@ func (c *client) onClientReady(m wsproto.Message) {
 		c.hs.timer.Stop()
 	}
 	_, _ = c.noteMonoLocked(c.h.s.deps.Now(), m.MonoMs)
+	// Any program on this computer can connect here. It must not go on with a
+	// call of the person's, so only a paired device takes one over (call.go).
+	c.knowsCalls = isPaired(c.device) && slices.Contains(m.Features, wsproto.FeatureVoiceCall)
+	c.app = m.Client != nil && (m.Client.Platform == "ios" || m.Client.Platform == "macos")
 	c.mu.Unlock()
 	var info any
 	if m.Client != nil {
@@ -165,7 +173,14 @@ func (c *client) onClientReady(m wsproto.Message) {
 	c.h.setClientInfo(c, m.Client)
 	// The daemon speaks its own protocol; a newer client steps down to
 	// it (or closes, if it cannot).
-	c.enqueue(controlFrame(wsproto.BotReady(wsproto.ProtocolVersion, c.h.s.deps.MinProtocol, c.h.s.deps.Version, c.h.s.features())))
+	features := c.h.s.features()
+	if !c.knows() {
+		// It gets no call message, and one that is promised it waits for it: until
+		// then it does not know who hears it, and sends no sound.
+		features = slices.DeleteFunc(slices.Clone(features), func(f string) bool { return f == wsproto.FeatureVoiceCall })
+	}
+	c.enqueue(controlFrame(wsproto.BotReady(wsproto.ProtocolVersion, c.h.s.deps.MinProtocol, c.h.s.deps.Version, features)))
+	c.h.callClientReady(c)
 }
 
 // attachIfPending attaches a client that connected while another was

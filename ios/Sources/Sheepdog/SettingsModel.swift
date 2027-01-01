@@ -320,6 +320,23 @@ final class SettingsModel {
         }
     }
 
+    /// Voice calls, agreed to or taken back. Returns why it did not work.
+    func setVoiceCalls(_ on: Bool) async -> String? {
+        guard let session else { return nil }
+        let gen = generation
+        do {
+            let updated = try await session.current { try await $0.setVoiceCalls(on) }
+            guard generation == gen else { return nil }
+            daemonSettings = updated
+            settingsError = nil
+            return nil
+        } catch where Self.isSuperseded(error) || generation != gen {
+            return nil
+        } catch {
+            return (error as? DaemonError)?.message ?? error.localizedDescription
+        }
+    }
+
     /// Keep the computer awake while agents work. The switch moves at once
     /// and goes back when the daemon refuses.
     func setKeepAwake(_ on: Bool) {

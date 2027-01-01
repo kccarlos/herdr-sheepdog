@@ -199,3 +199,22 @@ func agyArg(v string) string {
 	}
 	return v
 }
+
+// AgyFullDuplex reports whether agy's own settings let it be interrupted while it
+// speaks (`/voice duplex on`). It is off in agy unless they say so.
+func (r *Reader) AgyFullDuplex() bool {
+	for _, root := range r.opts.AgyRoots {
+		b, err := os.ReadFile(filepath.Join(root, "settings.json"))
+		if err != nil {
+			continue
+		}
+		var set struct {
+			Flat  bool `json:"voice.fullDuplex"`
+			Voice struct {
+				FullDuplex bool `json:"fullDuplex"`
+			} `json:"voice"`
+		}
+		return json.Unmarshal(b, &set) == nil && (set.Flat || set.Voice.FullDuplex)
+	}
+	return false
+}

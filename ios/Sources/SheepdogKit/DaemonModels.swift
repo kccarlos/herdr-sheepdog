@@ -225,6 +225,8 @@ public struct Agent: Codable, Equatable, Identifiable, Sendable {
     public var heldMessage: HeldMessage?
     /// The project it is the lead or a thread of (feature `projects`). Nil for an agent on its own.
     public var project: ProjectTag?
+    /// Whether it can be talked to by its own voice. Nil for an agent without one.
+    public var call: VoiceCallOffer?
 
     public struct PullRequest: Codable, Equatable, Sendable {
         /// Its state in the daemon's words ("PR #12: checks running").
@@ -258,7 +260,7 @@ public struct Agent: Codable, Equatable, Identifiable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case alias, kind, name, state, journal, synthetic, spoken, cwd, title, attention, labels, terminal, sessions, project
+        case alias, kind, name, state, journal, synthetic, spoken, cwd, title, attention, labels, terminal, sessions, project, call
         case viewOnly = "view_only"
         case codeState = "code_state"
         case pullRequest = "pull_request"
@@ -299,7 +301,8 @@ public struct Agent: Codable, Equatable, Identifiable, Sendable {
         codeState: String? = nil,
         pullRequest: PullRequest? = nil,
         heldMessage: HeldMessage? = nil,
-        project: ProjectTag? = nil
+        project: ProjectTag? = nil,
+        call: VoiceCallOffer? = nil
     ) {
         self.paneID = paneID
         self.alias = alias
@@ -327,6 +330,7 @@ public struct Agent: Codable, Equatable, Identifiable, Sendable {
         self.pullRequest = pullRequest
         self.heldMessage = heldMessage
         self.project = project
+        self.call = call
     }
 
     /// The one-line subtitle on a chip: the pending question wins, then an

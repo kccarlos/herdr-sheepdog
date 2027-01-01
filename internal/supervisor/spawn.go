@@ -283,21 +283,25 @@ func (s *Supervisor) startAgent(ctx context.Context, req spawnStart) (started, e
 	}
 
 	var pane herdr.PaneInfo
+	open := s.callEnv(ctx, req.Kind)
 	switch {
 	case wt != nil:
 		// worktree.create takes no env, so PaneEnv does not reach this
 		// shell; waitShell is the guard against a slow rc file.
 		pane, err = wt.CreateWorktree(ctx, dir.Path, req.Worktree, req.Worktree)
+		if err == nil && pane.PaneID != "" && open != ctx {
+			pane = s.paneWithEnv(open, sp, pane)
+		}
 	case dir.Pane != "" && req.Project != nil:
-		pane, err = s.openBeside(ctx, sp, snap, dir, req.Project.Name)
+		pane, err = s.openBeside(open, sp, snap, dir, req.Project.Name)
 	case dir.Pane != "":
-		pane, err = sp.SplitPane(ctx, dir.Pane, dir.Path)
+		pane, err = sp.SplitPane(open, dir.Pane, dir.Path)
 	default:
 		label := dir.Name
 		if req.Project != nil {
 			label = cmp.Or(req.Project.Name, label)
 		}
-		pane, err = sp.CreateWorkspace(ctx, dir.Path, label)
+		pane, err = sp.CreateWorkspace(open, dir.Path, label)
 	}
 	where := dir.Name
 	if req.Worktree != "" {

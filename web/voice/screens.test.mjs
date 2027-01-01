@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { between, fitCommand, pressWhole } from './command.js';
 import { conversationList, demoNote, nowList, otherQuestions, put, questionCard, searchList } from './screens.js';
 
 const evil = '<img src=x onerror=alert(1)>';
@@ -201,4 +202,82 @@ test('with a sign the card names who asks in the question itself', () => {
   const pending = { id: 'q', pane_id: 'p', agent: 'New header', summary: 'New header asks to run npm test', options: [{ index: 1, label: 'Yes' }] };
   const words = (how) => /<p class="t">([^<]*)/.exec(questionCard({ pending, phase: 'open' }, how))[1];
   assert.deepEqual([words({ mark: '<svg></svg>' }), words({})], ['New header asks to run npm test', 'Run npm test']);
+});
+
+// Catches: an agent's name as markup in the call's row, and a second way into a call while one is on.
+test('an agent with a voice has its button in the list, and none while a call is on', () => {
+  const evil = '<img src=x>';
+  const app = { agents: [{ pane_id: 'p1', spoken: evil, last_task: evil, attention: { group: 'done' }, call: { can: true } }, { pane_id: 'p2', spoken: 'photos', attention: { group: 'working' }, call: { can: true } }, { pane_id: 'p3', spoken: 'old', attention: { group: 'working' }, call: { can: false, why: 'x' } }] };
+  assert.deepEqual([...nowList({ app, asked: [], talks: true }).matchAll(/data-talk="(\w+)"/g)].map((m) => m[1]), ['p2', 'p1']);
+  const html = nowList({ app, asked: [], call: 'p1' });
+  assert.doesNotMatch(html, /data-talk|<img/);
+  assert.match(html, /On a call<\/h2><button class="row on-call" data-agent="p1"/);
+  assert.equal(html.match(/data-agent="p1"/g).length, 1);
+});
+
+test('a card of another agent says who hears you, and one opened over the call has the next one and a way to close it', () => {
+  const card = { phase: 'open', pending: { id: 'q', agent: 'Shop tests', pane_id: 'p1', options: [{ index: 1, label: 'Yes' }] } };
+  const html = questionCard(card, { say: 'Tap. <b>', over: { at: 0, of: 2 } });
+  assert.match(html, /class="hears">Tap\. &lt;b&gt;</);
+  assert.match(html, /data-vc="next"[^>]*>1 of 2.*data-vc="close"/);
+  assert.doesNotMatch(questionCard(card, { over: { at: 0, of: 1 } }), /data-vc="next"/);
+});
+
+// Catches: a call with a project's lead or thread that stands nowhere, for these have no row of their own.
+test('a call with the lead of a project has its row, and the project keeps its own', () => {
+  const app = { agents: [{ pane_id: 'lead', spoken: 'The garden', attention: { group: 'working' }, project: { id: 'p1', role: 'lead' }, call: { can: true } }], projects: [{ id: 'p1', name: 'Garden site', line: '1 working', line_kind: 'working' }] };
+  assert.doesNotMatch(nowList({ app, asked: [] }), /data-agent="lead"/);
+  const html = nowList({ app, asked: [], call: 'lead' });
+  assert.match(html, /On a call<\/h2><button class="row on-call" data-agent="lead"/);
+  assert.match(html, /data-lead="p1"[^]*Garden site/);
+});
+
+// Catches: a command whose harmful end stands below the fold, or that is cut without a word.
+test('a long command shows its beginning and its end, and says how much is between', (t) => {
+  const HEIGHT = 20, command = 'echo one\n'.repeat(30) + 'rm -f notes.txt', id = 'q-long';
+  assert.match(questionCard({ phase: 'open', pending: { id, agent: 'blog', command, options: [{ index: 1, label: 'Yes' }] } }), /rm -f notes\.txt<\/pre><button type="button" class="whole" data-whole="q-long" hidden>/);
+  const was = globalThis.getComputedStyle;
+  globalThis.getComputedStyle = () => ({ lineHeight: HEIGHT + 'px', getPropertyValue: () => '' });
+  t.after(() => { globalThis.getComputedStyle = was; });
+  const card = (lines) => {
+    const classes = new Set(), all = { scrollHeight: lines * HEIGHT, textContent: command }, button = { dataset: { whole: id }, hidden: true, textContent: '' }, end = { textContent: '' };
+    const box = { offsetWidth: 300, children: [all, button, end], classList: { toggle: (c, on) => (on ? classes.add(c) : classes.delete(c)) } };
+    return { button, end, cut: () => classes.has('cut'), querySelector: () => box };
+  };
+  const long = card(31);
+  fitCommand(long);
+  assert.deepEqual([long.cut(), long.button.hidden, long.button.textContent, long.end.textContent], [true, false, 'Show all, 25 more lines', command]);
+  pressWhole(long, id);
+  assert.deepEqual([long.cut(), long.button.textContent, long.end.textContent], [false, 'Show less', '']);
+  const again = card(31); // the card was drawn anew
+  fitCommand(again);
+  assert.equal(again.cut(), false);
+  pressWhole(again, id);
+  const short = card(8);
+  fitCommand(short);
+  assert.deepEqual([short.cut(), short.button.hidden, between(8), between(9)], [false, true, 0, 3]);
+});
+
+test('a question under the name of who asks it does not say the name again, and a cut stays one', () => {
+  const words = (q) => /<p class="t">([^<]*)/.exec(questionCard({ phase: 'open', pending: { id: 'q', agent: 'shop tests', options: [{ index: 1, label: 'Yes' }], ...q } }))[1];
+  assert.equal(words({ question: 'do you want to create claude.txt', summary: 'shop tests is asking do you want to create claude.txt.' }), 'Do you want to create claude.txt?');
+  assert.equal(words({ question: 'run it', summary: 'shop tests asks to run echo a b…' }), 'Run echo a b…');
+  assert.equal(words({ summary: 'shop tests is asking for a decision.' }), 'shop tests is asking for a decision.');
+});
+
+test('only the answer that says no is marked as the one that stays in sight', () => {
+  const html = questionCard({ phase: 'open', pending: { id: 'q', agent: 'a', options: ['Yes', 'Yes, and allow note01', 'No, cancel', 'Nothing to do'].map((label, i) => ({ index: i + 1, label })) } });
+  assert.deepEqual([...html.matchAll(/class="o approval-opt no"[^>]*data-option-index="(\d)"/g)].map((m) => m[1]), ['3']);
+});
+
+test('in a call, a card whose asker does not hear you says write, not say', () => {
+  const card = { phase: 'open', pending: { id: 'q', agent: 'a', own_words: 'decline', options: [{ index: 1, label: 'Yes' }] } };
+  assert.match(questionCard(card, { say: 'Tap to answer.' }), /Write what to do instead/);
+  assert.match(questionCard(card), /Say what to do instead/);
+});
+
+// Catches: a card that breaks from the press of Dismiss until its answer comes.
+test('a decision that is being dismissed keeps its card', () => {
+  const html = questionCard({ phase: 'sending', option: undefined, pending: { id: 'decision:p1/1', project: 'p1', agent: 'Garden site', question: 'Keep it?', options: [{ index: 1, label: 'Keep' }] } });
+  assert.match(html, /Keep it\?.*data-option-index="1" disabled.*data-dismiss="decision:p1\/1" disabled/);
 });

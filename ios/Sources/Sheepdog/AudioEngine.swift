@@ -74,6 +74,8 @@ final class AudioEngine {
     /// iOS paused the audio and would not resume it (true), or it was
     /// resumed or stopped (false).
     var onPausedChanged: ((Bool) -> Void)?
+    /// An interruption began or ended, whatever comes of it.
+    var onInterruptedChanged: ((Bool) -> Void)?
     /// The engine stopped by itself: a route change it could not rebuild
     /// the capture chain for. The words say why.
     var onStopped: ((String) -> Void)?
@@ -112,7 +114,9 @@ final class AudioEngine {
     private var watchdog = MicSignalWatchdog()
     private var queue = PlaybackQueue()
     private var wasSpeaking = false
-    private var interrupted = false
+    private var interrupted = false {
+        didSet { if interrupted != oldValue { onInterruptedChanged?(interrupted) } }
+    }
     /// The `.playAndRecord` session is active and ours: false until
     /// `configureSession` succeeds, and again while iOS holds the audio.
     /// Installing a tap on an input iOS will not let us record from throws
@@ -522,8 +526,8 @@ final class AudioEngine {
 
     /// The voice provider changed (from `/ws` `status.provider`): switch
     /// the jitter-buffer target range. A no-op when it is already right.
-    func setProvider(_ provider: String?) {
-        let profile = PlaybackProfile.forProvider(provider)
+    func setProvider(_ provider: String?, inCall: Bool = false) {
+        let profile = inCall ? .call : PlaybackProfile.forProvider(provider)
         guard profile != queue.profile else { return }
         queue.setProfile(profile)
         SheepdogLog.audio.info("playback profile for \(provider ?? "default", privacy: .public): target \(profile.floorMilliseconds, privacy: .public)–\(profile.ceilingMilliseconds, privacy: .public) ms")

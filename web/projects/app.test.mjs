@@ -55,6 +55,7 @@ async function boot(t, net, hash) {
   } };
   const storage = { getItem: (k) => kept[k] ?? null, setItem: (k, v) => { kept[k] = v; }, removeItem: (k) => { delete kept[k]; } };
   win.matchMedia = () => ({ matches: false, addEventListener() {} });
+  win.BroadcastChannel = net.Channel;
   const stand = { document: doc, window: win, matchMedia: win.matchMedia, location: at, history: { length: 1, replaceState() {} }, fetch, indexedDB: idb, localStorage: storage, sessionStorage: storage, innerWidth: 360, CSS: { supports: () => true }, navigator: { userAgent: '', maxTouchPoints: 0 },
     EventSource: class { addEventListener(e, f) { if (e === 'open') net.look = f; } close() {} }, setInterval: (f) => { ticks.push(f); return 0; }, setTimeout: (f, ms) => (ms > 5000 ? undefined : setImmediate(f)), // no test waits for a clock
     clearTimeout: (x) => clearImmediate(x) };
@@ -188,4 +189,26 @@ test('the settings fill when the project was read, and keep what is typed after 
   page.els['set-name'].value = 'Another name';
   await page.tick();
   assert.equal(page.els['set-name'].value, 'Another name');
+});
+
+// Catches: a yes to the lead that the agent in the call hears, and a page that lets the call go unseen.
+test('a call in another tab has its row here, and pauses while the lead asks', async (t) => {
+  const said = [], call = { pane: 'w3:p6', spoken: 'blog', program: 'Antigravity', it: 'blog', s: 'listening', row: 'Listening', time: '2:14', amber: false, muted: false, waits: [] };
+  let hears;
+  class Channel { constructor() { hears = (data) => this.onmessage({ data }); } postMessage(m) { said.push(m); } }
+  const net = { Channel, views: [project('pa', { decisions: [ASK], open_decision: ASK, needs_you: 1, line_kind: 'needs_you' }), project('pb')], answer: () => { net.views[0] = project('pa'); return [200, net.views[0]]; } };
+  const page = await boot(t, net, '#pa');
+  assert.ok(page.els.vc.hidden);
+  hears({ call: { ...call, waits: [{ id: 'decision:pa/1', agent: 'pa' }, { id: 'q9', agent: 'Shop tests' }] } });
+  assert.deepEqual([page.els.vc.hidden, page.els['vc-name'].textContent, page.els['vc-row'].textContent, page.els['vc-news-name'].textContent], [false, 'blog', 'Listening · 2:14', 'Shop tests']);
+  assert.equal(said.at(-1).asks, true);
+  hears({ call: { ...call, s: 'paused', row: 'Paused' } });
+  assert.match(page.els.cards.innerHTML, /Tap to answer\. blog can’t hear you now\./);
+  page.press({ decide: 'pa/1', option: '0' });
+  await page.settle();
+  assert.equal(said.at(-1).asks, false);
+  page.els.vc.on.click({ target: { closest: () => ({ dataset: { vc: 'back' } }) } });
+  assert.equal(said.at(-1).press, 'back');
+  hears({ call: null, ended: '' });
+  assert.equal(page.els.vc.hidden, true);
 });

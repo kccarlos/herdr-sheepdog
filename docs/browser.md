@@ -170,6 +170,8 @@ narrow for that, the conversation makes room until you go back or press
 - **Talk:** press **Talk** and allow the microphone. Then ask: "what's going
   on?" The call goes on while you look at other screens. Its strip at the
   bottom has mute and end; tap the circle to stop the voice talking.
+- **Talk to an agent itself:** Antigravity (agy) has a voice of its own.
+  [Talk to it](#talk-to-an-agent-itself) says how.
 - **Type:** write in the field at the bottom and press Enter. It works with or
   without a call.
 - **Hold to talk**, in the menu of the conversation: the microphone is open only
@@ -241,6 +243,36 @@ without one.
 A browser on the computer itself can look at once. To start, write or answer it must be
 paired once: the page says where you get the code.
 
+### Talk to an agent itself
+
+With Antigravity (agy) you can talk to the agent's own program instead of Sheepdog. The browser must be
+paired, also on this computer.
+
+1. Open the agent and press **Talk to it** in its message field, or press the wave beside it in
+   the list.
+2. The first time, the page says where your microphone goes and who takes your approvals. Press
+   **Agree**. Only agents you start after that can take calls, so it may offer **New agent**.
+3. It says **Putting you through to**, then you hear a short sound and the agent listens.
+
+**Who hears you** is always on the screen: a square with the agent's letter on brown is the agent, the
+round orange circle is Sheepdog. During a call Sheepdog is on hold and hears nothing. You can still write to it.
+
+- **Back to Sheepdog** ends the call at once. The agent goes on working.
+- In a narrow window the call fills the page. The arrow at the top, Esc or a swipe down makes it a row above the
+  message field; press the agent's name to make it large again. None of them ends the call.
+- **The agent asks something:** say your answer, or press it on the card.
+- **Another agent or a project asks something:** a line, or the list, says so. While you have its
+  question open, the microphone is paused, so that your words do not reach the wrong agent. Press the
+  answer. Afterwards the call is as it was before: if you had muted it, it stays muted.
+- **A project** opens in a tab of its own, and the call goes on in the first one. The project's page shows
+  the call above its message field, with **Mute** and **Back**. Press the agent's name there to go to the tab
+  that has the call. On a phone, a browser may stop the microphone of a tab that is not in front.
+- **The connection is lost:** the call waits 30 seconds for you. On a phone it waits as long when you lock it.
+- It ends after 10 minutes in which nobody speaks. A line says why a call ended.
+
+To switch calls off, open **Settings** and turn off **Voice calls**.
+[What is sent where](privacy.md#voice-calls).
+
 ### Keyboard shortcuts
 
 In an agent's terminal every key goes to the agent, except Ctrl+Shift+Enter,
@@ -254,6 +286,7 @@ which moves to the keys under it.
 | 1 to 9 | Pick an option of the open question |
 | M | Mute or unmute the microphone |
 | Space or Esc | Stop the voice and cancel the current turn |
+| Esc, in a call with an agent | Make the large call small; the call goes on |
 | Enter | Send what you typed (in the text box) |
 | ? | Show or hide the shortcuts |
 
@@ -273,6 +306,8 @@ quiet microphone, open `/voice?gate=off` to turn it off, or
 | "Another device is using this terminal" | Press **Use it here** to take it over. |
 | No notifications | **Settings** says what this browser needs. If the browser blocks them, allow them under the icon beside the address, or in Safari under **Safari**, **Settings**, **Websites**, **Notifications**. If it says **On**, allow the browser in your computer's own notification settings. |
 | "Not sent" under your words | Press **Try again** beside them. The reason is there too. |
+| **Talk to it** is crossed out | Press it: it says why. An agent takes calls only if Sheepdog started it after you agreed to voice calls, and on the computer you are connected to. |
+| "Only a paired device can do this" | Voice calls need a paired browser, also on this computer. Run `sheepdog pair --browser here` on this computer and open the link it shows. |
 | "… does not answer" | Wake the computer. From another network, turn on Tailscale. The page keeps trying. |
 | "Pair this browser" | Show the pairing code on your computer and press **Scan the code**. |
 | "Scan the pairing code again" | This browser was removed on your computer. Press **Scan the code** and scan a new one. |

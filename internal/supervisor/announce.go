@@ -165,6 +165,13 @@ func (s *Supervisor) announce(ctx context.Context, a announcement) {
 		s.log.Log(logSource, "supervisor.push_quiet", a.row.PaneID, map[string]any{"text": a.sentence, "reason": "project"})
 		return
 	}
+	called, onHold := s.onHold()
+	if onHold && a.row.PaneID == called {
+		// The user talks with this very agent (call.go).
+		s.recordFinish(a, "")
+		s.log.Log(logSource, "supervisor.push_quiet", a.row.PaneID, map[string]any{"reason": "call"})
+		return
+	}
 	if a.failed {
 		// Whatever the voice makes of an error, the phone hears of it.
 		s.notify(a, kept, a.sentence)
@@ -172,6 +179,11 @@ func (s *Supervisor) announce(ctx context.Context, a announcement) {
 	}
 	if s.brain == nil {
 		s.codePath(a, kept, level, "no_brain")
+		return
+	}
+	if onHold {
+		// Nobody hears it: the phone shows it, and no model is asked.
+		s.codePath(a, kept, level, "call")
 		return
 	}
 	if ceilingForbidsAll(level, a, kept) {

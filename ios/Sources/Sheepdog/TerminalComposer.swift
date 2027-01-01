@@ -24,11 +24,14 @@ struct TerminalComposer<Leading: View>: View {
     var onVoice: (() -> Void)? = nil
     /// A file is on its way: without its path the message would go without it.
     var waitsForFile = false
+    /// In the blank field: words take its place.
+    var talk: TalkToIt? = nil
     @ViewBuilder var leading: () -> Leading
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private var draft: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var showsStop: Bool { draft.isEmpty && canStop && enabled }
+    private var showsTalk: Bool { talk != nil && draft.isEmpty && !sending }
     private var canSend: Bool { enabled && !waitsForFile && AgentScreenModel.canSend(text) }
     private var wrapsPrompt: Bool { fieldAccessibilityLabel != nil && dynamicTypeSize.isAccessibilitySize }
     private var prompt: Text? {
@@ -53,6 +56,12 @@ struct TerminalComposer<Leading: View>: View {
                 HStack(alignment: .bottom, spacing: 6) {
                     leading()
                     field
+                    if let talk, showsTalk {
+                        // 44 to touch; the field keeps its height.
+                        TalkToItButton(can: talk.can, name: talk.name, action: talk.action)
+                            .padding(.vertical, -11)
+                            .padding(.trailing, -10)
+                    }
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
@@ -140,7 +149,7 @@ struct TerminalComposer<Leading: View>: View {
             }
             .accessibilityLabel("Stop the current turn")
             .accessibilityIdentifier("agentScreen.stop")
-        } else {
+        } else if !showsTalk {
             Button(action: onSend) {
                 Image(systemName: "arrow.up.circle.fill")
                     .font(.system(size: 30))

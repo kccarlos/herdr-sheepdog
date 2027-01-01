@@ -38,6 +38,7 @@ struct MainView: View {
                 PhoneRootView()
             }
         }
+            .modifier(CallLayer())
             .modifier(SessionChrome(ui: ui, voiceScreen: voiceScreen, agentsScreen: agentsScreen))
             .onChange(of: model.navigation.focusedAgent, initial: true) { _, target in
                 guard target != nil, split, scenes.isPresenter(sceneID) else { return }
@@ -254,6 +255,8 @@ struct PhoneRootView: View {
                 .modifier(WindowZoom(paneID: route.paneID, namespace: motion, reduceMotion: reduceMotion))
             }
         }
+        .modifier(CallPushedRow(pushed: !model.navigation.path.isEmpty))
+        .modifier(CallPlaceSetter(place: .phone))
     }
 
     // MARK: - Bottom: the question, the coach mark, the capsule
@@ -327,6 +330,15 @@ struct ConversationPane: View {
 /// The error banner or the update notice, under the top bar.
 struct SessionBanners: View {
     @EnvironmentObject private var model: SessionViewModel
+
+    /// In a voice call the orb is not there, and the call has Resume.
+    private func shown(_ banner: SessionViewModel.Banner) -> SessionViewModel.Banner {
+        guard model.calls.core.isActive, let hint = banner.hint else { return banner }
+        var out = banner
+        out.hint = VoiceCallWords.bannerHint(hint)
+        return out
+    }
+
     /// The update notice the user put off ("Later"): hidden until the
     /// daemon reports a different one. Settings keeps showing it.
     @AppStorage("update.dismissedNotice") private var dismissedUpdate = ""
@@ -334,7 +346,7 @@ struct SessionBanners: View {
 
     var body: some View {
         if let banner = model.notices.banner {
-            BannerView(banner: banner, retry: { model.bannerAction() }, dismiss: { model.notices.banner = nil })
+            BannerView(banner: shown(banner), retry: { model.bannerAction() }, dismiss: { model.notices.banner = nil })
                 // Chrome stops growing at the largest non-accessibility
                 // size: at AX5 a banner alone filled the screen. The
                 // conversation keeps scaling.
@@ -731,6 +743,8 @@ struct SessionChrome: ViewModifier {
             PermissionPrimerView(primer: primer) { model.answerPrimer($0) }
         case .consent:
             AIConsentView(model: model)
+        case let .call(sheet):
+            CallSheetView(sheet: sheet).presentationSizing(.form)
         case .demo:
             // The offline demo: a second view model on a scripted daemon
             // inside the app, over the real one.

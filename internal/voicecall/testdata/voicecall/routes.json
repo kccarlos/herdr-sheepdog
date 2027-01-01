@@ -1,0 +1,24 @@
+[
+  {
+    "route": "POST /api/agents/w3:p6/call",
+    "status": 202,
+    "answer": {
+      "id": "c7f3a91b2",
+      "pane_id": "w3:p6",
+      "spoken": "blog",
+      "state": "ringing",
+      "since": "2027-01-02T09:02:00Z",
+      "can_interrupt": false
+    }
+  },
+  {
+    "route": "POST /api/call/end",
+    "body": {
+      "id": "c7f3a91b2"
+    },
+    "status": 200,
+    "answer": {
+      "ok": true
+    }
+  }
+]

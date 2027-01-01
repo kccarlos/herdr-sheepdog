@@ -47,6 +47,9 @@ func (a *App) Run(ctx context.Context) (err error) {
 	}
 	start := time.Now()
 	defer func() {
+		if a.calls != nil {
+			a.calls.Close() // the web server did it, unless it failed
+		}
 		// A notification in flight finishes (its push.sent/failed line
 		// logged) before daemon.stop; each is bounded by its own timeout.
 		a.push.Wait()

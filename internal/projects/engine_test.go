@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/cli"
+	"github.com/kccarlos/herdr-sheepdog/internal/factory"
 	"github.com/kccarlos/herdr-sheepdog/internal/herdr"
 	"github.com/kccarlos/herdr-sheepdog/internal/workerlog"
 )
@@ -659,8 +660,13 @@ func TestDecision(t *testing.T) {
 	option := 0
 	answer := Act{Verb: ActDecide, N: 1, Option: &option}
 	r.onDeliver = func(Run, string) error { return ErrWait{WaitTyping} }
-	if _, err := r.e.Act(t.Context(), "phone", r.id, answer); codeOf(err) != CodeTyping || len(r.view().Decisions) != 1 {
+	_, err := r.e.Act(t.Context(), "phone", r.id, answer)
+	if codeOf(err) != CodeTyping || len(r.view().Decisions) != 1 {
 		t.Fatalf("an answer that did not go: %v", err)
+	}
+	// What to do is about the answer, not about a message.
+	if ref := (*factory.Refusal)(nil); !errors.As(err, &ref) || !strings.HasSuffix(ref.Fix, "then answer again.") {
+		t.Errorf("fix %+v", ref)
 	}
 	var second error
 	r.onDeliver = func(Run, string) error { // the other tap comes while the first answer is typed

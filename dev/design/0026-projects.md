@@ -168,7 +168,7 @@ A refusal is `{"code","error","fix"}`, the shape `writeFactoryRefusal` gives:
 | `archived` | 409 | "This project is archived. Take it out of the archive first." |
 | `lead_gone` | 409 | "The lead is not running. Open it again or start a fresh one." |
 | `lead_asks` | 409 | "The lead waits for your answer to its question first." |
-| `typing` | 409 | "Words that were not sent stand in the lead's terminal. Send or clear them there." |
+| `typing` | 409 | "There is unfinished text in the lead's terminal. Send or clear it there, then answer again." For a message: "…, then send your message again." |
 | `message_waits` | 409 | the held message's own sentence, such as "Another message waits that no longer goes by itself. Send, edit or delete it first." |
 | `unsure` | 409 | "This may have reached the lead. Look at its terminal before you send it again." |
 | `not_kind` | 409 | "Codex is not installed on this computer." |

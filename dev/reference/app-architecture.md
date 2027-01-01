@@ -44,6 +44,7 @@ mostly carry the name of the type. How to run them is in
 | iPad layout and windows | `IPadRootView`, `SceneCoordinator` | `IPadUITests` | [0007](../design/0007-app-redesign.md) |
 | Mac screen | `ScreenSessionMachine`, `ScreenSessionModel` | `Tests/SheepdogKitTests/Screen` | [Remote screen](#remote-screen) |
 | notifications, Live Activity | `PushCoordinator`, `LiveActivityContent` | `PushTests`, `LiveActivityContentTests` | [push.md](push.md) |
+| voice call to an agent (only with a daemon that lists `voice-call`) | `VoiceCallCore` (what shows, when the microphone is shut), `VoiceCallWords`, `VoiceCallAsk`, `VoiceCallModel`, `CallScreen.swift`, `CallPlaces.swift` | `VoiceCallCoreTests`, `VoiceCallAskTests`, `VoiceCallTests`, `VoiceCallUITests` | [Voice calls](#voice-calls), [0027](../design/0027-voice-transfer.md) |
 | offline demo | `DemoWorld`, `DemoDaemon` | `DemoTests` | [The offline demo](#the-offline-demo) |
 | Mac menu-bar app | `Sources/SheepdogMac` | `Tests/SheepdogMacTests` | [0012](../design/0012-desktop-client.md) |
 
@@ -312,6 +313,27 @@ nothing is rebuilt. The app never changes the current computer on its own.
   survives.
 - **iPad UI tests** run on an iPad simulator only for the classes that
   `ios/scripts/ci-shards.txt` lists there.
+
+## Voice calls
+
+- **The daemon owns the call, the app the microphone.** `VoiceCallModel` turns taps, `call`
+  messages and socket events into `VoiceCallEvent`s; `micHeld` of the core shuts the
+  microphone without touching the person's own mute (`SessionCore.callChanged`).
+- **After a lost connection the microphone stays shut** until the daemon has said what the
+  call is: it puts a client that comes back straight into the call.
+- **Without this device's sound** (`SessionCore.callAudio`) the call says Paused, never
+  Listening, with Resume where only the person can bring it back: the orb is not there.
+- **One place at a time** (`VoiceCallPlace`): large over everything, a row, or iPad's
+  column. An agent's page shows the row above its message field and reports itself
+  (`CallPageReport`); elsewhere it stands where the capsule does.
+- **What else waits** is one list (`VoiceCallAsk`): agents' questions and projects'
+  decisions. A decision is never the called agent's own, also when its lead is in the
+  call: the daemon takes the answer on its own route only, so it needs a tap.
+- **A project's page** shows the row above its field and no voice bar: Sheepdog is on hold.
+  The lead and the threads have **Talk to it** in their own windows, the page has none yet
+  (`VoiceCallModel.start` is the way in for it).
+- `-sheepdogCallGallery <state>` draws one state from fixed values (`CallGallery`), and
+  `-sheepdogLiveActivityGallery call` or `call-paused` the banner.
 
 ## Re-renders
 

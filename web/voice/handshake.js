@@ -13,10 +13,10 @@ export const REASON_TOO_OLD = 'protocol_too_old';
 /**
  * The client-ready message: the first text frame on every connection.
  * The page is served by the daemon it talks to, so its version is
- * "embedded".
+ * "embedded". features: what it can show that the daemon must be told of.
  */
-export function clientReady() {
-  return { type: 'client-ready', protocol: PROTOCOL, client: { name: 'sheepdog-voice', version: 'embedded', platform: 'web' } };
+export function clientReady(features = []) {
+  return { type: 'client-ready', protocol: PROTOCOL, client: { name: 'sheepdog-voice', version: 'embedded', platform: 'web' }, ...(features.length && { features }) };
 }
 
 /**
