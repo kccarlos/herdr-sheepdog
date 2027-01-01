@@ -142,8 +142,11 @@ struct NewProjectSheet: View {
         .accessibilityIdentifier("newProject.computer")
         .onChange(of: computerID) { old, _ in
             guard !old.isEmpty else { return }
-            // A folder is of one computer.
+            // A folder is of one computer, and so are the models and efforts it lists.
             folder = nil
+            kinds = []
+            modelName = ""
+            effort = ""
             forget()
         }
     }
@@ -275,7 +278,7 @@ struct NewProjectSheet: View {
 
     /// Without an answer the sheet still works: with Claude Code and its own settings.
     private func readKinds() async {
-        guard let computer, let view = try? await computer.request(as: DaemonClient.self, { try await $0.spaces() }) else { return }
+        guard let computer, let view = try? await computer.request(as: DaemonClient.self, { try await $0.spaces() }), !Task.isCancelled else { return }
         kinds = view.kinds.filter { ["claude", "codex"].contains($0.kind) }
         if !kinds.isEmpty, !kinds.contains(where: { $0.kind == kind }) { kind = kinds[0].kind }
     }
