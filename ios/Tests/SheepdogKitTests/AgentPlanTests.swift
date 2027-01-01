@@ -48,6 +48,7 @@ final class AgentPlanTests: XCTestCase {
 
     /// Catches a pane id that breaks the path.
     func testTheComputerIsAskedForTheSteps() async throws {
+        AgentPlanStub.asked = [] // the test can run several times in one process
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [AgentPlanStub.self]
         let client = DaemonClient(endpoint: try XCTUnwrap(DaemonEndpoint(text: "127.0.0.1:7799")), session: URLSession(configuration: config))

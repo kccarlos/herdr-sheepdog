@@ -757,6 +757,15 @@ private final class IsolationStub: URLProtocol {
         finish()
     }
 
+    /// `{"on":true}` in the request. URLSession gives a protocol the body as a stream.
+    private var asksOn: Bool {
+        guard let stream = request.httpBodyStream else { return false }
+        stream.open()
+        defer { stream.close() }
+        let asked = try? JSONSerialization.jsonObject(with: stream, options: []) as? [String: Any]
+        return asked?["on"] as? Bool ?? false
+    }
+
     private func finish() {
         guard let url = request.url else { return }
         if let host = url.host, url.path.hasPrefix("/api/agents/") {
@@ -782,8 +791,10 @@ private final class IsolationStub: URLProtocol {
         case "/api/settings":
             body = ["chattiness": "normal", "levels": ["quiet", "normal", "chatty"], "languages": ["en"]]
         case let path where path.hasSuffix("/put-away"):
-            body = ["ok": true, "undo": ["on": false, "turn": 5],
-                    "attention": ["group": "done", "unread": false, "pinned": false, "turn": 5, "seen": 5, "put_away": true]]
+            // As the daemon: what it was asked for, so an Undo is answered with a row that is back.
+            let on = asksOn
+            body = ["ok": true, "undo": ["on": !on, "turn": 5],
+                    "attention": ["group": "done", "unread": false, "pinned": false, "turn": 5, "seen": 5, "put_away": on]]
         default:
             body = ["ok": true]
         }
