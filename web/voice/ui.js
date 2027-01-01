@@ -124,7 +124,7 @@ export function createUI({ calls, state, approvals, openCard, misread, say, load
 
   /** The questions, and which of them is on the screen. */
   function questions() {
-    if (shown && !openQuestions(state.appState).some((q) => q.id === shown.id)) approvals.settle(shown);
+    if (shown && !shown.project && !openQuestions(state.appState).some((q) => q.id === shown.id)) approvals.settle(shown);
     const all = approvals.cards(state.appState);
     if (view === 'settings' && !wide.matches) return { all, at: -1 }; // the back button counts them
     const own = ownOf(), now = calls.card(all, { page: own, picked, list: !wide.matches && view === 'now' });
@@ -134,7 +134,7 @@ export function createUI({ calls, state, approvals, openCard, misread, say, load
   }
 
   /** What the number keys answer: the card on the screen, if it has options. */
-  const cards = () => approvals.cards(state.appState).filter((c) => c.pending.id === shown?.id);
+  const cards = () => [...approvals.cards(state.appState), ...(shown?.project ? calls.decisions.cards(state.appState) : [])].filter((c) => c.pending.id === shown?.id);
 
   /** The question on the screen, or what changed at another time, has just changed under the finger. */
   const tooSoon = (e, at = seenAt) => e.timeStamp - at < (calls.live() ? CALL_SETTLE_MS : SETTLE_MS);

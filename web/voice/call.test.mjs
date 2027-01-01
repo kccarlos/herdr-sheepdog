@@ -4,6 +4,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { cardInCall, clockOf, consentSheet, createCall, endButton, FEATURE, letterOf, newsOf, refusalSheet, tapSays } from './call.js';
+import { GONE_MS, holdCall, seeCall } from './calltabs.js';
+import { createDecisions } from './decisions.js';
 import { clientReady } from './handshake.js';
 import { PLAYBACK_POLICY } from './audio-util.js';
 
@@ -208,6 +210,11 @@ test('a refusal keeps the sentence of the daemon, also one this page does not kn
     assert.equal(refusalSheet(body.reason, body.error, { name: 'blog' }).text, body.error);
   }
   assert.deepEqual(refusalSheet('something_new', 'Not today.', { name: 'blog' }), { title: '', text: 'Not today.', yes: null, no: 'OK' });
+  // The button that is dimmed shows the same words, with the button that helps.
+  for (const { call } of read('offers').filter((o) => o.call?.can === false)) {
+    const sheet = refusalSheet(call.reason, call.why, { name: 'blog' });
+    assert.deepEqual([sheet.text, sheet.yes?.[0]], [call.why, { no_line: 'new', question_open: 'question' }[call.reason]]);
+  }
   assert.match(refusalSheet('no_line', 'x', { name: 'blog', agreed: true }).title, /^Calls are on\./);
   assert.match(consentSheet({ name: 'blog', host: 'Work Mac' }).points[0].join(), /Google.*Antigravity account on Work Mac/);
 });
@@ -223,4 +230,80 @@ test('the page says that it knows calls in the words of the contract, and its bu
 test('a time and a letter', () => {
   assert.deepEqual([0, 134_000, 3_734_000, -5].map(clockOf), ['0:00', '2:14', '1:02:14', '0:00']);
   assert.deepEqual(['blog', ' 家庭相册', '', '👩‍🚀 x'].map(letterOf).slice(0, 3), ['B', '家', '?']);
+});
+
+// Catches: a decision that stands behind a younger question, that the called lead seems to hear, or that is asked again after its answer.
+test("a project's decision waits in line with the agents' questions, and pauses the microphone once it is opened", async () => {
+  const sent = [], answers = [{ error: 'Sheepdog does not answer.', lost: true }, { runs: [] }];
+  const decisions = createDecisions({ act: async (...a) => { sent.push(a); return answers.shift(); }, refresh() {}, changed() {}, tell() {} });
+  const d = { n: 1, at: '2027-01-02T10:07:00Z', text: 'Keep the blog?', options: ['Keep', 'Drop'] };
+  const project = { id: 'p3k9', name: 'Garden site', lead: { pane_id: PANE }, open_decision: d };
+  const app = { projects: [project, { id: 'p2', name: 'Done', open_decision: { ...d, answer: 'Keep' } }, { id: 'p4', name: 'Rests' }] };
+  const at = (c, created_at) => ({ ...c, pending: { ...c.pending, created_at } });
+  const cards = [at(shop, '2027-01-02T10:08:00Z'), at(pay, '2027-01-02T10:06:00Z'), ...decisions.cards(app)];
+  const ID = 'decision:p3k9/1', r = cardInCall({ cards, pane: PANE, size: 'large', opened: ID });
+  assert.deepEqual([r.place, r.card.pending.id, r.deaf, r.own], ['over', ID, true, undefined]);
+  assert.deepEqual(r.others.map((c) => c.pending.agent), ['payments', 'Garden site', 'Shop tests']);
+  assert.deepEqual(newsOf(decisions.cards(app)), { id: ID, name: 'Garden site', rest: 'needs you' });
+  assert.equal(cardInCall({ cards: decisions.cards(app), pane: PANE, size: 'row', list: true }).place, '', 'it has its row in the list');
+  // An answer that got no reply goes again with the same key, and counts once.
+  await decisions.answer(r.card.pending, 2);
+  assert.match(decisions.cards(app)[0].error, /^Not taken: .* Try again\.$/);
+  await decisions.answer(r.card.pending, 2);
+  assert.deepEqual(sent.map(([path, body]) => [path, body]), Array(2).fill(['/api/projects/p3k9/decisions/1', { option: 1 }]));
+  assert.equal(sent[0][2], sent[1][2]);
+  assert.deepEqual(decisions.cards(app), []);
+});
+
+/** A channel between tabs, whose clock the test turns. */
+function tabsOf() {
+  const all = [];
+  class Channel { constructor() { all.push(this); } postMessage(data) { for (const c of all) if (c !== this) c.onmessage?.({ data: structuredClone(data) }); } }
+  let t = 1000;
+  return { Channel, now: () => t, later: (ms) => { t += ms; } };
+}
+
+// Catches: an open microphone while another tab shows somebody else's question, and one that stays shut when that tab is gone.
+test('a page in another tab shows the call, presses its buttons, and pauses it while it asks', () => {
+  const { Channel, now, later } = tabsOf(), pressed = [], shown = [];
+  let call = null, asks = false, hidden = false;
+  const here = holdCall({ Channel, now, news: () => call, press: (...a) => pressed.push(a), changed() {} });
+  const there = seeCall({ Channel, now, asks: () => asks, hidden: () => hidden, paint: (c, ended) => shown.push(c ? c.s : ended) });
+  there.press('back');
+  assert.deepEqual(pressed, [], 'there is no call');
+  call = { s: 'listening' };
+  here.tell();
+  there.press('mute');
+  assert.deepEqual([shown.at(-1), pressed, here.asked()], ['listening', [['mute', undefined]], false]);
+  asks = true;
+  there.tick();
+  assert.equal(here.asked(), true);
+  for (let i = 0; i < 9; i++) { later(1000); there.tick(); }
+  assert.equal(here.asked(), true, 'it goes on for as long as the question is in front');
+  hidden = true;
+  there.look();
+  assert.equal(here.asked(), false, 'another tab is in front');
+  hidden = false;
+  there.look();
+  assert.equal(here.asked(), true);
+  later(GONE_MS + 1);
+  assert.equal(here.asked(), false, 'that tab was closed without a word');
+  there.tick();
+  call = null;
+  here.ended('The blog agent hung up.');
+  assert.equal(shown.at(-1), 'The blog agent hung up.');
+});
+
+test('a tab shows no call whose own tab is gone', () => {
+  const { Channel, now, later } = tabsOf(), shown = [];
+  const here = holdCall({ Channel, now, news: () => ({ s: 'listening' }), press() {}, changed() {} });
+  const there = seeCall({ Channel, now, asks: () => false, hidden: () => false, paint: (c) => shown.push(c && c.s) });
+  // Back after an hour behind: not gone before it could answer.
+  later(3_600_000);
+  there.tick();
+  assert.equal(shown.at(-1), 'listening');
+  here.tell = null;
+  Channel.prototype.postMessage = () => {};
+  for (let i = 0; i < 5; i++) { later(1000); there.tick(); }
+  assert.equal(shown.at(-1), null);
 });

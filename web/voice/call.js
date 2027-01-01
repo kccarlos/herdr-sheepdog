@@ -130,6 +130,7 @@ export function createCall({ now = Date.now } = {}) {
     /** The end was read. */
     read() { end = null; },
     front(is) { front = is; },
+    fronted: () => front,
     /** Somebody speaks, here or there. */
     spoke() { spokeAt = now(); },
     /** Once in a while: a call without a connection is over after 30 s. */
@@ -167,22 +168,25 @@ export function clockOf(ms) {
 /** Which question card shows during a call, and where: 'over' (another agent's,
  * opened over the call), 'page' (in front on the page it belongs to), 'own' (the
  * called agent's, part of the call) or 'list' (it only stands there). An opened
- * card belongs to one question: a new one never takes its place.
+ * card belongs to one question: a new one never takes its place. Among the cards
+ * are the decisions of projects (decisions.js), and others has the oldest first.
  * size: 'large', 'row' or 'panel'. page: whose questions the page in front shows.
  * deaf: the microphone is paused for it. */
 export function cardInCall({ cards, pane, size, opened = '', picked = '', page = null, list = false }) {
   const mine = (c) => c.pending.pane_id === pane && !c.pending.factory;
-  const others = cards.filter((c) => !mine(c)), own = cards.find(mine);
-  const open = (c) => c.phase === 'open' || c.phase === 'sending';
+  const others = cards.filter((c) => !mine(c)).sort((a, b) => age(a) - age(b)), own = cards.find(mine);
+  const listed = others.filter((c) => !c.pending.project); // a project's decision has its row there
+  const open = (c) => /^(open|sending)$/.test(c.phase);
   const at = (place, card) => ({ place, card, others, own, deaf: /^(over|page)$/.test(place) && open(card) });
   const over = size === 'large' && others.find((c) => c.pending.id === opened && c.phase !== 'answered');
   if (over) return at('over', over);
   const here = size !== 'large' && page && (others.find((c) => page(c) && c.pending.id === picked) || others.find(page));
   if (here) return at('page', here);
   if (own && size !== 'row') return at('own', own);
-  if (size !== 'large' && list && others.length) return at('list', others.find((c) => c.pending.id === picked) || others[0]);
+  if (size !== 'large' && list && listed.length) return at('list', listed.find((c) => c.pending.id === picked) || listed[0]);
   return at('', null);
 }
+const age = (c) => Date.parse(c.pending.created_at) || 8e15;
 
 /** What a card of another agent says about the microphone. */
 export const tapSays = (place, it) => (place === 'list' ? `Tap to answer. What you say goes to ${it}.` : `Tap to answer. ${it === 'it' ? 'It' : it} can’t hear you now.`);

@@ -2868,3 +2868,29 @@ test('Back is at once: nothing goes out until the front desk is back, and the ca
   assert.equal(page.els['vc-end'].hidden, true);
   globalThis.fetch = real;
 });
+
+// Catches: a project's decision that no call shows, or that is answered with the microphone open; and a page that the next project would take the place of.
+test("a project's decision is opened over the call, pauses it, and is answered there", async (t) => {
+  const page = await onCall(t), project = { id: 'p3k9', name: 'Garden site', line: 'The lead needs you', line_kind: 'needs_you', question_ids: [], open_decision: { n: 1, at: '2027-01-02T10:07:00Z', text: 'Keep the blog?', options: ['Keep', 'Drop'] } };
+  const posts = [], real = globalThis.fetch;
+  globalThis.fetch = async (url, init) => { if (/decisions/.test(url)) { posts.push([url, JSON.parse(init.body)]); return { ok: true, status: 200, json: async () => ({}) }; } return real(url, init); };
+  page.ready('voice-call');
+  page.call('on');
+  assert.equal(window.name, 'sheepdog-call');
+  page.net.app = { projects: [project] };
+  page.look();
+  await page.settled();
+  page.net.tick();
+  assert.deepEqual([page.els['vc-news-name'].textContent, page.els['vc-news-rest'].textContent, page.frames()], ['Garden site', 'needs you', 5]);
+  page.vc('news');
+  assert.equal(page.frames(), 0);
+  assert.match(page.els.approvals.innerHTML, /Keep the blog\?[^]*Tap to answer\. blog can’t hear you now\.[^]*href="\/projects#p3k9" target="projects"/);
+  page.els.approvals.on.click({ timeStamp: 1e9, target: { closest: () => ({ dataset: { pendingId: 'decision:p3k9/1', optionIndex: '2' } }) } });
+  await page.settled();
+  page.net.tick();
+  assert.deepEqual(posts, [['/api/projects/p3k9/decisions/1', { option: 1 }]]);
+  assert.equal(page.frames(), 5);
+  page.call('desk', { reason: 'hung_up', text: 'The blog agent hung up.' });
+  assert.equal(window.name, '');
+  globalThis.fetch = real;
+});

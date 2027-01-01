@@ -900,7 +900,7 @@ async function act(path, body, key = newIdempotencyKey(), method = 'POST', ms = 
   try {
     const r = await authedFetch(path, { method, headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key }, body: JSON.stringify(body) }, ms);
     const m = await r.json().catch(() => ({}));
-    return r.ok ? m : { pane_id: m.pane_id, reason: m.reason, error: m.error || `Sheepdog answered with an error (${r.status}).` };
+    return r.ok ? m : { pane_id: m.pane_id, reason: m.reason, code: m.code, fix: m.fix, error: m.error || `Sheepdog answered with an error (${r.status}).` };
   } catch (_) {
     return { error: 'Sheepdog does not answer.', lost: true };
   }
@@ -1267,7 +1267,7 @@ const buildReloader = createBuildReloader({
   getIdleState: () => ({
     userDisconnected: state.userDisconnected,
     // Nor while words are on their way, or wait for Try again.
-    approvalsBusy: approvals.busy() || Boolean(calls?.call.end) || state.asking > 0 || ui?.agent.busy() || ui?.drafts() || openQuestions(state.appState).some((q) => approvals.written(q.id).trim()) || state.transcript.some((l) => l.failed),
+    approvalsBusy: approvals.busy() || Boolean(calls?.decisions.busy()) || Boolean(calls?.call.end) || state.asking > 0 || ui?.agent.busy() || ui?.drafts() || openQuestions(state.appState).some((q) => approvals.written(q.id).trim()) || state.transcript.some((l) => l.failed),
     sinceTypedMs: state.lastTypedAt ? Date.now() - state.lastTypedAt : Infinity,
     dialogOpen: asked() || Boolean($('shortcuts-dialog')?.open),
   }),
@@ -1570,9 +1570,13 @@ async function init() {
   $('btn-reload-now').addEventListener('click', () => buildReloader.reloadNow());
   $('card-dialog').addEventListener('close', () => buildReloader.check());
   $('approvals').addEventListener('click', (e) => {
-    const btn = e.target && e.target.closest && e.target.closest('button[data-pending-id]');
+    const btn = e.target && e.target.closest && e.target.closest('button[data-pending-id], button[data-dismiss]');
     if (!btn || btn.disabled || ui?.tooSoon(e)) return;
-    pressCard(approvals, state.appState, btn.dataset);
+    const { pendingId, dismiss, optionIndex } = btn.dataset;
+    const decision = calls?.decisions.cards(state.appState).find((c) => c.pending.id === (pendingId || dismiss))?.pending;
+    if (!decision) pressCard(approvals, state.appState, btn.dataset);
+    else if (dismiss) calls.decisions.dismiss(decision);
+    else calls.decisions.answer(decision, Number(optionIndex));
   });
   $('approvals').addEventListener('input', (e) => {
     const q = openQuestions(state.appState).find((x) => x.id === e.target.dataset?.words);
@@ -1632,7 +1636,8 @@ async function init() {
     if (!action) return;
     if (action.preventDefault) e.preventDefault();
     if (action.type === 'answer-approval') {
-      approvals.answer(action.question, action.option);
+      if (action.question.project) calls.decisions.answer(action.question, action.option.index);
+      else approvals.answer(action.question, action.option);
     } else if (action.type === 'open-shortcuts') {
       e.preventDefault();
       openShortcuts();

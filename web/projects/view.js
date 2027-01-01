@@ -90,15 +90,16 @@ function options(id, d, answer) {
 
 const pager = (i, of) => (of > 1 ? `<span class="pg"><button class="ib" data-q="-1" aria-label="Show the question before">${glyph('back')}</button>${i + 1} of ${of}<button class="ib" data-q="1" aria-label="Show the next question">${glyph('right')}</button></span>` : '');
 
+const hearsHTML = (words) => (words ? `<p class="hears">${esc(words)}</p>` : '');
 /** The card of a decision above the field. own: you answer it in your own words;
- * locked: this browser is not paired. */
-export function decisionCard(id, d, { answer, at: i = 0, of = 1, now = Date.now(), own = false, locked = false } = {}) {
+ * locked: this browser is not paired. hears: in a voice call, who hears what you say. */
+export function decisionCard(id, d, { answer, at: i = 0, of = 1, now = Date.now(), own = false, locked = false, hears = '' } = {}) {
   const key = ` data-card="${esc(id)}/${Number(d.n)}"`;
-  if (own) return `<section class="ask folded"${key} aria-label="Your answer"><div class="h">${sign('needs_you')}<b class="grow">Your answer to</b><button class="ib" data-act="options" aria-label="Back to the answers">${glyph('x')}</button></div><p>${esc(d.text)}</p>${trouble(answer)}</section>`;
+  if (own) return `<section class="ask folded"${key} aria-label="Your answer"><div class="h">${sign('needs_you')}<b class="grow">Your answer to</b><button class="ib" data-act="options" aria-label="Back to the answers">${glyph('x')}</button></div><p>${esc(d.text)}</p>${hearsHTML(hears)}${trouble(answer)}</section>`;
   if (locked) return `<section class="ask locked"${key} aria-label="Needs you"><p class="t">The lead asks: ${esc(d.text)}</p><div class="opts">${d.options.map((words) => `<button class="opt" disabled>${esc(words)}</button>`).join('')}</div></section>`;
   const busy = answer && !answer.error;
   return `<section class="ask"${key} tabindex="-1" aria-label="Needs you"><div class="h">${sign('needs_you')}<b class="grow">The lead asks you</b>${pager(i, of) || `<time>${ago(d.at, now)}</time>`}</div><p class="t">${esc(d.text)}</p>`
-    + (d.reason ? `<p class="why">${esc(d.reason)}</p>` : '') + options(id, d, answer) + trouble(answer)
+    + (d.reason ? `<p class="why">${esc(d.reason)}</p>` : '') + hearsHTML(hears) + options(id, d, answer) + trouble(answer)
     + `<div class="foot">${act('own', 'Say something else', 'act', busy ? ' disabled' : '')}${act('dismiss', 'Dismiss', 'act mu', ` data-n="${Number(d.n)}"${busy ? ' disabled' : ''}`)}</div></section>`;
 }
 

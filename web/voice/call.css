@@ -33,8 +33,8 @@
 #vc[data-s=speaking] :is(.state, #vc-row) { color: var(--working); }
 #vc:is([data-s=muted], [data-s=paused]) :is(.state, #vc-row) { color: var(--danger); }
 #vc[data-ask=row] #vc-row, #vc:is([data-ask=over], [data-ask=too]):has(#vc-state-icon .ask) .state { color: var(--blocked-text); }
-#vc .ask { color: var(--blocked); }
-.ask .in { stroke: var(--ink); stroke-width: 2.2; }
+#vc :is(.ask, .asks) { color: var(--blocked); } /* .asks: on a page where .ask is a card */
+:is(.ask, .asks) .in { stroke: var(--ink); stroke-width: 2.2; }
 #vc-name { font: 600 2.125rem/1.18 var(--font-display); overflow-wrap: anywhere; unicode-bidi: plaintext; }
 #vc-asks { flex: none; color: var(--blocked-text); white-space: pre; }
 #vc-asks:not(:empty)::before { content: " "; }
@@ -64,7 +64,7 @@
 #vc-news { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 44px; padding: 0 14px; border: 1.5px solid var(--blocked); border-radius: 22px; background: var(--primary-soft); color: var(--fg); font-size: .9375rem; animation: vc-news var(--ease); }
 #vc-news .grow { display: flex; gap: .3em; }
 #vc-news .i { width: 18px; height: 18px; color: var(--blocked-text); }
-#vc-news .ask { color: var(--blocked); }
+#vc-news :is(.ask, .asks) { color: var(--blocked); }
 #vc-news b { font-weight: 600; flex: none; }
 #vc-news b.cut { flex: 0 1 auto; min-width: 0; }
 
@@ -148,6 +148,13 @@
 #vc[data-l=large][data-ask=over] #vc-small { display: none !important; }
 #vc[data-l=large][data-ask=over] #vc-ask { order: -1; grid-column: 1 / -1; }
 #vc[data-l=large][data-ask=over] #vc-who { align-self: end; padding-bottom: 6px; }
+/* A long question scrolls by itself where there is the height; the buttons stay in sight. */
+@media (min-height: 35em) {
+  #vc[data-l=large]:is([data-ask=own], [data-ask=over]) #vc-box { flex: 1 1 0; min-height: 0; }
+  #vc[data-l=large]:is([data-ask=own], [data-ask=over]) #vc-ask { min-height: 0; max-height: 100%; overflow-y: auto; }
+  #vc[data-l=large][data-ask=own] #vc-box { grid-template-rows: auto auto minmax(0, 1fr) auto auto; }
+  #vc[data-l=large][data-ask=over] #vc-box { grid-template-rows: minmax(0, max-content) 1fr auto; }
+}
 /* One button in the line has all of it. */
 #vc[data-l=large]:has(#vc-chat[hidden]) #vc-mute { grid-column: 1 / -1; }
 .dock:has(> #vc[data-l=large]) > #error { position: fixed; z-index: 6; left: 16px; right: 16px; top: 52px; width: auto; }
@@ -155,7 +162,11 @@
 
 /* A card that just came takes no touch yet. */
 .fresh .opts { opacity: .45; }
-.q .hears { margin-top: 4px; font-size: .9375rem; }
+.q :is(.hears, .why) { margin-top: 4px; font-size: .9375rem; }
+/* A project's decision: its own page, and the way not to answer. */
+.q .also { display: flex; justify-content: space-between; gap: 20px; margin: 2px 4px -10px; font-size: .9375rem; }
+.q .also > * { display: flex; align-items: center; min-height: 44px; color: var(--fg); text-decoration: none; font-weight: 500; }
+.q .also > button { color: var(--muted); }
 .q .h .next { display: flex; align-items: center; gap: 2px; min-height: 44px; margin: 0; padding: 0 6px; font-weight: 500; color: var(--blocked-text); text-decoration: none; }
 .q .next .i { width: 15px; height: 15px; }
 

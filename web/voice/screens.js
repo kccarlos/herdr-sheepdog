@@ -47,10 +47,13 @@ export function questionCard(card, { busy = false, at = 0, of = 1, now, here = f
     return `<button class="o approval-opt${mine ? ' go' : sent ? ' dim' : o.recommended ? ' rec' : ''}" data-pending-id="${esc(q.id)}" data-option-index="${Number(o.index)}"${sent || busy ? ' disabled' : ''}>`
       + `<span class="grow">${esc(labelOf(o))}${more ? `<small>${esc(more)}</small>` : ''}</span>${mine ? '<span class="sm">Sending</span>' : `<kbd>${Number(o.index)}</kbd>`}</button>`;
   }).join('');
-  return `<section class="q" tabindex="-1" aria-label="Question from ${who}"><div class="h">${mark}<span class="grow">${q.pane_id && !q.factory && !here && !over ? `<button data-agent="${esc(q.pane_id)}"><b>${who}</b></button>` : `<b>${who}</b>`}${mark ? '' : ' asks'}</span>${pager}</div><p class="t">${esc(mark ? summaryOf(q) : askOf(q))}</p>${say ? `<p class="hears">${esc(say)}</p>` : ''}`
+  return `<section class="q" tabindex="-1" aria-label="Question from ${who}"><div class="h">${mark}<span class="grow">${q.pane_id && !q.factory && !here && !over ? `<button data-agent="${esc(q.pane_id)}"><b>${who}</b></button>` : `<b>${who}</b>`}${mark ? '' : ' asks'}</span>${pager}</div><p class="t">${esc(mark ? summaryOf(q) : askOf(q))}</p>${q.project && q.reason ? `<p class="why">${esc(q.reason)}</p>` : ''}${say ? `<p class="hears">${esc(say)}</p>` : ''}`
     + (q.command ? `<pre>${esc(String(q.command).trim())}</pre>` : '')
-    + `<div class="opts">${options}${ownWordsHTML(card, busy)}</div>${card.message ? `<p class="mu">${esc(card.message)}</p>` : ''}${card.error ? `<p class="bad approval-error" role="alert">${esc(card.error)}</p>` : ''}${report && q.pane_id && !q.factory ? misreadButton(q.pane_id) : ''}</section>`;
+    + `<div class="opts">${options}${ownWordsHTML(card, busy)}</div>${card.message ? `<p class="mu">${esc(card.message)}</p>` : ''}${card.error ? `<p class="bad approval-error" role="alert">${esc(card.error)}</p>` : ''}${report && q.pane_id && !q.factory ? misreadButton(q.pane_id) : ''}${q.project ? decisionActs(card, busy) : ''}</section>`;
 }
+
+/** Under a project's decision: its page, which takes your own words, and the way not to answer. */
+const decisionActs = ({ pending: q, phase }, busy) => `<div class="also"><a href="/projects#${esc(encodeURIComponent(q.project))}" target="projects">Say something else</a><button data-dismiss="${esc(q.id)}"${phase !== 'open' || busy ? ' disabled' : ''}>Dismiss</button></div>`;
 
 export const misreadButton = (pane) => `<button class="misread" data-misread="${esc(pane)}">${esc(SAYS.button)}</button>`;
 

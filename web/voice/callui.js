@@ -1,9 +1,12 @@
 // A voice call to an agent on the page: the way in, the sheets, the call as a
-// whole screen, as a row or beside the page, and its end. What may be heard and
+// whole screen, as a row or beside the page, and its end, here and in the other
+// tabs of this browser (calltabs.js). What may be heard and
 // every word is call.js's; the socket, the microphone and the sound are app.js's.
 
 import { esc } from '../static/markdown.js';
 import { cardInCall, consentSheet, createCall, endButton, letterOf, newsOf, programOf, refusalSheet, tapSays } from './call.js';
+import { CALL_TAB, holdCall } from './calltabs.js';
+import { createDecisions } from './decisions.js';
 import { nameOf } from './model.js';
 import { put } from './screens.js';
 
@@ -41,6 +44,30 @@ export function createCallUI({ state, act, authedFetch, connect, elsewhere, audi
   let busy = false;
   let size0 = '', news0 = new Set(), pending = null; // news not said yet
   let quietSince = 0;
+  let deaf = false; // the card in front here pauses the microphone
+
+  const decisions = createDecisions({ act, refresh, changed: () => repaint(), tell });
+  // The projects page is a tab of its own: what it shows of the call, and what is pressed there.
+  const tabs = holdCall({
+    news: () => {
+      if (!call.live()) return null;
+      const { spoken, pane } = call.call, v = look();
+      return { pane, spoken, program: programOf(agent(pane)).name, it: call.it(), s: v.s, row: v.row, rings: Boolean(v.rings), time: v.time || '', amber: Boolean(v.amber), muted: state.muted,
+        waits: v.s === 'ringing' ? [] : others().filter((c) => c.phase === 'open').map(({ pending: q }) => ({ id: q.id, agent: q.agent })) };
+    },
+    press: (what, id) => {
+      if (what === 'open') show(id); else if (/^(back|mute|show)$/.test(what)) press(what);
+    },
+    changed: () => { front(); repaint(); },
+  });
+  /** What the call shows now. */
+  const speaks = () => Boolean(state.playback.speaking && call.on());
+  const look = () => call.view({ muted: state.muted, speaking: speaks(), deskSpeaks: state.playback.speaking, asks, other });
+  /** Another agent's question is in front, here or in another tab, where you are then. */
+  function front() {
+    const is = call.live() && (deaf || (tabs.asked() && !(document.visibilityState === 'visible' && document.hasFocus?.())));
+    if (call.live() && is !== call.fronted()) { call.front(is); mute(); }
+  }
 
   const agent = (pane) => state.appState?.agents?.find((a) => a.pane_id === pane);
   const named = (pane, spoken) => (agent(pane) ? nameOf(agent(pane)) : spoken || 'the agent');
@@ -186,7 +213,9 @@ export function createCallUI({ state, act, authedFetch, connect, elsewhere, audi
   function ended() {
     big = false;
     opened = '';
-    asks = other = false;
+    asks = other = deaf = false;
+    if (window.name === CALL_TAB) window.name = '';
+    tabs.ended(call.end?.text);
     hold(false);
     mute();
     sound('back');
@@ -201,6 +230,7 @@ export function createCallUI({ state, act, authedFetch, connect, elsewhere, audi
   function happened(r) {
     if (r.leave) hangUp(r.leave);
     if (r.agree) consent(r.agree.pane, r.agree.spoken);
+    if (call.live()) window.name = CALL_TAB;
     if (r.began) { big = true; opened = ''; hold(true); }
     if (r.through) { hold(true); sound('on'); }
     if (r.ended) return ended();
@@ -225,7 +255,7 @@ export function createCallUI({ state, act, authedFetch, connect, elsewhere, audi
         return go(to, { focus: true });
       }
       case 'news': {
-        const n = newsOf(others());
+        const n = newsOf(others().filter((c) => !listed || big || c.pending.project));
         if (!n) return;
         fromRow = !big;
         big = true;
@@ -271,13 +301,23 @@ export function createCallUI({ state, act, authedFetch, connect, elsewhere, audi
     $('vc-ghost').animate?.([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: calm ? 'none' : 'translateY(32px)' }], { duration: 200, easing: 'cubic-bezier(.2,.8,.2,1)' });
   }
 
+  /** A question that was tapped in another tab: over the call, or on its agent's page beside it. */
+  function show(id) {
+    const q = others().find((c) => c.pending.id === id)?.pending;
+    if (!q) return;
+    if (wide.matches) return go(q.factory ? 'factory/' + encodeURIComponent(q.factory.project) : 'agent/' + encodeURIComponent(q.pane_id), { focus: true });
+    [opened, fromRow, big] = [id, !big, true];
+    repaint();
+  }
+
   let all = [];
-  const others = () => cardInCall({ cards: all, pane: call.call.pane, size: 'row' }).others;
+  const others = () => cardInCall({ cards: [...all, ...decisions.cards(state.appState)], pane: call.call.pane, size: 'row' }).others;
 
   /** Which card shows while a call is on, and where; null without one. */
   function card(cards, { page, picked, list }) {
     all = cards;
     if (!call.live()) return null;
+    cards = [...cards, ...decisions.cards(state.appState)];
     const it = call.it();
     let r = cardInCall({ cards, pane: call.call.pane, size: size(), opened, picked, page, list });
     if (opened && r.place !== 'over') { // answered, or gone
@@ -287,13 +327,14 @@ export function createCallUI({ state, act, authedFetch, connect, elsewhere, audi
     asks = r.own?.phase === 'open' || r.own?.phase === 'sending';
     other = r.place === 'over' || r.place === 'page';
     listed = r.place === 'list'; // it stands there: no line about it
-    if (r.deaf !== call.paused()) { call.front(r.deaf); mute(); }
+    deaf = r.deaf;
+    front();
     const waiting = r.others.filter((c) => c.phase === 'open');
     const fresh = waiting.filter((c) => !news0.has(c.pending.id));
     if (fresh.length) pending = newsOf(fresh);
     news0 = new Set(waiting.map((c) => c.pending.id));
     const calls = r.card?.pending && r.card.pending.pane_id !== call.call.pane;
-    return { ...r, say: calls && (r.card.phase === 'open' || r.card.phase === 'sending') ? tapSays(r.place, it) : '',
+    return { ...r, others: r.others.filter((c) => !c.pending.project), say: calls && (r.card.phase === 'open' || r.card.phase === 'sending') ? tapSays(r.place, it) : '',
       over: r.place === 'over' ? { at: Math.max(0, waiting.indexOf(r.card)), of: waiting.length } : null };
   }
 
@@ -304,6 +345,8 @@ export function createCallUI({ state, act, authedFetch, connect, elsewhere, audi
   function paint() {
     const late = call.tick();
     if (late.ended) ended();
+    front();
+    tabs.tell();
     const live = call.live(), { end } = call;
     $('vc').hidden = !live;
     $('vc-end').hidden = live || !end;
@@ -324,9 +367,9 @@ export function createCallUI({ state, act, authedFetch, connect, elsewhere, audi
     }
     if (!live) return;
     const talks = state.level.rms > QUIET_LEVEL && !state.level.gated;
-    const speaking = state.playback.speaking && call.on();
+    const speaking = speaks();
     if (speaking || (talks && !state.muted && call.hears())) call.spoke();
-    const v = call.view({ muted: state.muted, speaking, deskSpeaks: state.playback.speaking, asks, other });
+    const v = look();
     const { spoken, state: s, pane } = call.call, ringing = v.s === 'ringing', program = programOf(agent(pane)).name;
     const box = $('vc');
     box.dataset.s = v.s;
@@ -358,7 +401,7 @@ export function createCallUI({ state, act, authedFetch, connect, elsewhere, audi
     set('vc-mute-n', state.muted ? 'Unmute' : 'Mute');
     $('vc-chat').hidden = ringing || at !== 'large' || other;
     $('vc-small').hidden = s !== 'on' || at !== 'large' || other;
-    const news = ringing || other || wide.matches || (listed && at === 'row') ? null : newsOf(others());
+    const news = ringing || other || wide.matches ? null : newsOf(others().filter((c) => !listed || at !== 'row' || c.pending.project));
     $('vc-news').hidden = !news;
     if (news) { set('vc-news-name', news.name); set('vc-news-rest', news.rest); }
     box.style.setProperty?.('--loud', speaking ? Math.min(1, (state.loud || 0) * 5).toFixed(2) : v.s === 'listening' ? Math.min(1, state.level.rms * 8).toFixed(2) : 0);
@@ -390,7 +433,7 @@ export function createCallUI({ state, act, authedFetch, connect, elsewhere, audi
   wide.addEventListener?.('change', () => repaint());
 
   return {
-    call, paint, card, talk, press, happened, back, shrink,
+    call, paint, card, talk, press, happened, back, shrink, decisions,
     /** The switch in Settings, with no agent in mind. done: the person agreed. */
     askAgreement: (done) => ask({ done }, { ...consentSheet({ name: 'your agent', host: host() }), foot: '' }),
     live: () => call.live(), pane: () => call.call?.pane || '', size: () => (call.live() ? size() : ''),
