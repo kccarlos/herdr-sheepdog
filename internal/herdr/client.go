@@ -284,7 +284,11 @@ func (c *Client) CreateWorkspace(ctx context.Context, cwd, label string) (PaneIn
 	var res struct {
 		Root PaneInfo `json:"root_pane"`
 	}
-	params := map[string]any{"cwd": cwd, "focus": false, "env": PaneEnv}
+	env := PaneEnv
+	if label == PhoneShellWorkspace {
+		env = ShellEnv
+	}
+	params := map[string]any{"cwd": cwd, "focus": false, "env": env}
 	if label != "" {
 		params["label"] = label
 	}
@@ -294,12 +298,12 @@ func (c *Client) CreateWorkspace(ctx context.Context, cwd, label string) (PaneIn
 }
 
 // CreateTab opens a new, unfocused tab in workspaceID whose shell starts
-// in cwd (`tab.create`) and returns its root pane.
+// in cwd (`tab.create`) and returns its root pane. No agent starts in one.
 func (c *Client) CreateTab(ctx context.Context, workspaceID, cwd, label string) (PaneInfo, error) {
 	var res struct {
 		Root PaneInfo `json:"root_pane"`
 	}
-	params := map[string]any{"workspace_id": workspaceID, "cwd": cwd, "focus": false, "env": PaneEnv}
+	params := map[string]any{"workspace_id": workspaceID, "cwd": cwd, "focus": false, "env": ShellEnv}
 	if label != "" {
 		params["label"] = label
 	}
@@ -378,8 +382,13 @@ func (c *Client) RemoveWorktree(ctx context.Context, workspaceID string, force b
 // agent (workspace.create, pane.split take an env map; agent.start then
 // types the agent's executable at the shell prompt). It keeps
 // oh-my-zsh from asking to update at shell start: on 2026-10-04 that
-// prompt ate the "c" of "claude" on a voice spawn.
-var PaneEnv = map[string]string{"DISABLE_AUTO_UPDATE": "true"}
+// prompt ate the "c" of "claude" on a voice spawn. SHEEPDOG_PLAIN gives
+// the agent sheepdog's plain text (internal/style): it is at a terminal, so
+// nothing else tells it from a person.
+var PaneEnv = map[string]string{"DISABLE_AUTO_UPDATE": "true", "SHEEPDOG_PLAIN": "1"}
+
+// ShellEnv is PaneEnv for a shell a person types in: the phone's.
+var ShellEnv = map[string]string{"DISABLE_AUTO_UPDATE": "true"}
 
 // StartAgent starts a supported agent kind at the shell prompt of paneID
 // (`agent.start`). herdr answers at once with the launch pending, types

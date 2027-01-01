@@ -18,6 +18,7 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/config"
 	"github.com/kccarlos/herdr-sheepdog/internal/daemon"
 	"github.com/kccarlos/herdr-sheepdog/internal/pair"
+	"github.com/kccarlos/herdr-sheepdog/internal/style"
 	"github.com/kccarlos/herdr-sheepdog/internal/web"
 )
 
@@ -389,21 +390,10 @@ func setPhoneAccess(ctx context.Context, base string, on bool, progress io.Write
 	}
 }
 
-// isTerminal reports whether f is a terminal. /dev/null is a character
-// device too, and a run with no input must not count as one that can answer.
-func isTerminal(f *os.File) bool {
-	st, err := f.Stat()
-	if err != nil || st.Mode()&os.ModeCharDevice == 0 {
-		return false
-	}
-	null, err := os.Stat(os.DevNull)
-	return err != nil || !os.SameFile(st, null)
-}
-
 // stdoutIsTerminal is replaced by tests.
 var stdoutIsTerminal = func(w io.Writer) bool {
 	f, ok := w.(*os.File)
-	return ok && isTerminal(f)
+	return ok && style.IsTerminal(f)
 }
 
 // printPairCompact is the code with a one-line title and the addresses.

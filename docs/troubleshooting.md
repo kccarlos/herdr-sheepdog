@@ -20,7 +20,7 @@ you changed `web.port`.
 | `port 7777 is in use by another program, so sheepdog cannot listen on http://127.0.0.1:7777.` followed by `Find it with: lsof -nP -iTCP:7777 -sTCP:LISTEN` | Another program has the port. | Stop it, or give Sheepdog another port as the message says. `sheepdog setup` then ends with `The setup page needs the daemon. Fix the above, or set up in the terminal: sheepdog setup --terminal`. |
 | After a restart sheepdog asks for setup again (`no Gemini API key`), or `sheepdog status` says `keys came from … last time; that file is gone or unreadable` | The keys were in a `.env` in some working directory (or exported in a shell) and the restart did not find them. `sheepdog restart` and the restart after an upgrade now reuse the env file the last run loaded, but a file that was moved or deleted cannot be found. | Put the keys where every start finds them: `cp /path/to/.env ~/.config/sheepdog/.env && chmod 600 ~/.config/sheepdog/.env` (or `sheepdog setup`), then `sheepdog restart`. Keys only exported in a shell are not remembered: put them in that file. `sheepdog doctor` warns about keys outside it. |
 | `sheepdog is already running (pid N, http://127.0.0.1:7777)` | Not an error: one daemon at a time. | Use it: `sheepdog open`. `sheepdog restart` restarts it. |
-| `sheepdog is already running (http://…; no pid file here: started with another --data-dir or --config, or by another user)` | A sheepdog started with another `--data-dir` or `--config`, or by another user, holds the port. | `sheepdog status` shows `pid unknown`. `sheepdog stop` will not guess the pid (`a sheepdog is running at … but left no pid file here`): Ctrl-C it where it was started, or find it with `lsof -nP -iTCP:7777 -sTCP:LISTEN`, then `sheepdog start`. |
+| `sheepdog is already running (http://…; no pid file here: started with another --data-dir or --config, or by another user)` | A sheepdog started with another `--data-dir` or `--config`, or by another user, holds the port. | `sheepdog status` shows that the `pid` is `unknown`. `sheepdog stop` will not guess the pid (`a sheepdog is running at … but left no pid file here`): Ctrl-C it where it was started, or find it with `lsof -nP -iTCP:7777 -sTCP:LISTEN`, then `sheepdog start`. |
 | `No browser here (SSH?): …` from `sheepdog open` | You are on SSH. | Run the printed `ssh -N -L …` on your own computer and open the URL there ([install.md](install.md#on-a-server-over-ssh)). |
 | `Setup opens on your computer` in a browser, or `The setup page only opens on the computer sheepdog runs on.` in a program (HTTP 403) | You opened `/setup` from the LAN or Tailscale. | Run `sheepdog setup` on the computer, or open `http://127.0.0.1:7777/setup` there. On the phone, `Open Sheepdog` leads to the web app. |
 | `sheepdog start: config: ~/.config/sheepdog/config.toml line 6, key brain.enabled: expected value but found "flase" instead` | A typo in the config. | Fix that line. Errors name the file, the line and the key; wrong types and invalid values read like `key web.port: wrong type: want an integer, got a string (in quotes)` and `key supervisor.chattiness: "loud" is not valid (want one of quiet, normal, chatty)`. |
@@ -35,7 +35,7 @@ you changed `web.port`.
 | `Gemini (AI Studio) unreachable: … — check the network` | No route to Google. Check the connection or proxy. |
 | `setup  no voice key yet, so the voice is off: run \`sheepdog setup\`` (from `sheepdog start`) and the voice page says "There is no voice key yet" | Save a key in `sheepdog setup`, or choose **No voice for now**. |
 | `sheepdog status` shows `NOT connected: The voice cannot connect: …. Retrying in 5s.` | The daemon stays up and retries (5 s, doubling to 5 min). Read the reason in the line; fix the key or network. |
-| `orchestrator  off` in `sheepdog status` | `brain.enabled = false`, or no key for the chosen orchestrator. The daemon answers with its own short sentences only. |
+| `orchestrator` is `off` in `sheepdog status` | `brain.enabled = false`, or no key for the chosen orchestrator. The daemon answers with its own short sentences only. |
 | `WARN … model … answered without calling the probe tool`, or a FAIL that says to check the model supports tool calling | That model cannot call tools reliably. Pick one that can ([models.md](models.md)). |
 
 ## herdr
@@ -50,7 +50,7 @@ you changed `web.port`.
 
 | You see | Fix |
 |---|---|
-| `sheepdog is not running (start it with: sheepdog start)`, exit 3 | `sheepdog start`. |
+| `sheepdog is not running` from `sheepdog status`, exit 3 | `sheepdog start`. |
 | `No log yet: … does not exist, so sheepdog has not run here yet.` | `sheepdog start`, then `sheepdog logs -f`. |
 | `sheepdog did not start: it exited (exit status 1)` followed by `It printed:` | The lines after it say why (for example an invalid key). The log: `~/.local/share/sheepdog/logs/sheepdog.log`. |
 | `sheepdog stop` says `sheepdog is not running` | Fine, nothing to stop. |

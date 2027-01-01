@@ -55,10 +55,13 @@ func (b *Backend) SplitPane(ctx context.Context, paneID, cwd string) (herdr.Pane
 // agent's shell, shell for the phone's plain shell. size sets initial
 // terminal dimensions when non-nil.
 func (b *Backend) openShell(ctx context.Context, cwd, space, role string, size *hc.InitialSize) (herdr.PaneInfo, error) {
-	tab := newID()
+	tab, env := newID(), herdr.PaneEnv
+	if role == shellValue {
+		env = herdr.ShellEnv
+	}
 	t, err := b.client.Run(ctx, hc.RunParams{
 		Cwd: cwd,
-		Env: herdr.PaneEnv,
+		Env: env,
 		// herdr.seen=0: a terminal a client starts is read, not unread
 		// (herdr-app docs/labels.md).
 		Labels:   map[string]string{spawnLabel: role, labelSpace: space, labelTab: tab, labelSeen: "0"},

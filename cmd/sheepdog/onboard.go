@@ -23,6 +23,7 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/onboard"
 	"github.com/kccarlos/herdr-sheepdog/internal/plans"
 	"github.com/kccarlos/herdr-sheepdog/internal/service"
+	"github.com/kccarlos/herdr-sheepdog/internal/style"
 	"github.com/kccarlos/herdr-sheepdog/internal/web"
 )
 
@@ -226,7 +227,7 @@ type prompter struct {
 
 func newPrompter(stdin io.Reader, out io.Writer) *prompter {
 	p := &prompter{r: bufio.NewReader(stdin), out: out}
-	if f, ok := stdin.(*os.File); ok && isTerminal(f) {
+	if f, ok := stdin.(*os.File); ok && style.IsTerminal(f) {
 		p.tty = f
 	}
 	return p

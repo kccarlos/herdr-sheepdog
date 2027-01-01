@@ -4,6 +4,8 @@
 
 `sheepdog --help` lists these; `--help` after a command (`sheepdog doctor --help`) gives its flags. Commands for people working on Sheepdog itself are under `sheepdog dev --help`.
 
+At a terminal the most used commands show you what is wrong first, with signs, a little colour and the next command to type. In a pipe, a file or a script, and for a coding agent, they print plain text. `SHEEPDOG_PLAIN=1` gives you the plain text in your terminal too, for example with a screen reader; `NO_COLOR=1` only takes the colours away. Scripts should use `--json` where a command has it.
+
 ## Set up
 
 | Command | What it does |

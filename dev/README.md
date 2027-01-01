@@ -108,6 +108,7 @@ Superseded by NNNN.
 | [0025](design/0025-sessions-in-one-terminal.md) | a card for each Claude Code session that shares a terminal | Implemented; the app's part not yet built |
 | [0026](design/0026-projects.md) | projects: one conversation with a lead and its threads | Proposed; contract, supervisor and routes built, no engine yet |
 | [0027](design/0027-voice-transfer.md) | put a voice call through to an agent that has its own voice | Proposed |
+| [0028](design/0028-cli-look.md) | the look of the command line: styled for a person, plain for everything else | Implemented for six screens |
 
 The [design canvas](design/canvas/README.md) is a read-only export of the
 boards the app and panel designs are drawn on, with the

@@ -85,6 +85,7 @@ A nested package is named in its parent's row.
 | `internal/onboard` | The checks behind `init`, `setup` and `doctor`, each a `Result` with a one-line fix; the env-file writer; the panel and layout install. |
 | `internal/identity` | The daemon id, made once, and the computer's name. |
 | `internal/pair` | The pairing link and its QR forms. The one-time code is never logged. |
+| `internal/style` | How the command looks at a person's terminal, and when it stays plain ([0028](../design/0028-cli-look.md)). |
 | `internal/demo` | `sheepdog demo`: a daemon over a mock herdr with three scripted workers. |
 
 **The voice and the orchestrator**
