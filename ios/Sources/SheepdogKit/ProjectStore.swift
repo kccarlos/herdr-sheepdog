@@ -208,9 +208,10 @@ public final class ProjectStore {
 
     private func key(_ id: String, _ act: ProjectAct) -> String { "project:\(model?.id ?? ""):\(id):\(act.key)" }
 
-    public func say(_ id: String, _ text: String) async throws -> ProjectSaid {
+    /// - Parameter key: one for each message, used again for its Try again: the lead does not get it twice.
+    public func say(_ id: String, _ text: String, key: String) async throws -> ProjectSaid {
         guard let model else { throw ComputerModel.Stale() }
-        let said = try await model.actions.run("project:\(model.id):\(id):say:\(text)", .init(timeout: 30, keyed: true), as: ProjectRequests.self) {
+        let said = try await model.actions.run("project:\(model.id):\(id):say:\(text)", .init(timeout: 30, keyed: true), as: ProjectRequests.self, idempotencyKey: key) {
             try await $0.say(project: id, text: text)
         }
         changed(id)

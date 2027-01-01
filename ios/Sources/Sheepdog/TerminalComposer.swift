@@ -22,12 +22,14 @@ struct TerminalComposer<Leading: View>: View {
     var fieldAccessibilityLabel: String? = nil
     var look = Look.window
     var onVoice: (() -> Void)? = nil
+    /// A file is on its way: without its path the message would go without it.
+    var waitsForFile = false
     @ViewBuilder var leading: () -> Leading
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private var draft: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var showsStop: Bool { draft.isEmpty && canStop && enabled }
-    private var canSend: Bool { enabled && AgentScreenModel.canSend(text) }
+    private var canSend: Bool { enabled && !waitsForFile && AgentScreenModel.canSend(text) }
     private var wrapsPrompt: Bool { fieldAccessibilityLabel != nil && dynamicTypeSize.isAccessibilitySize }
     private var prompt: Text? {
         guard fieldAccessibilityLabel != nil else { return nil }
@@ -122,6 +124,7 @@ struct TerminalComposer<Leading: View>: View {
             .buttonStyle(.plain)
             .disabled(!canSend)
             .accessibilityLabel("Send")
+            .accessibilityHint(waitsForFile ? "The file is still on its way" : "")
             .accessibilityIdentifier("project.send")
         }
     }

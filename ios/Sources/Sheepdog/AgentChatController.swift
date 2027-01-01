@@ -261,6 +261,9 @@ final class AgentChatController {
         topRow = nil
     }
 
+    /// What is said from now on stands after this line.
+    var lastLine: Int64 { log.lastLine }
+
     /// The words go out now; `sent` says how it went.
     func willSend(_ text: String) -> Int {
         let id = log.send(text, working: isWorking)

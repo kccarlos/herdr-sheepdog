@@ -45,6 +45,8 @@ struct ProjectPageView: View {
     @State private var afterSheet: (() -> Void)?
     @State private var confirmsFresh = false
     @State private var voiceBar = false
+    /// A picture or a file is on its way: the message waits for its path.
+    @State private var attaching = false
     @State private var size = CGSize.zero
     @State private var askHeight: CGFloat = 0
     @State private var threadsHeight: CGFloat = 0
@@ -184,7 +186,7 @@ struct ProjectPageView: View {
     }
 
     private func quote(_ words: String) {
-        page.writesTo = nil
+        page.stopWriting()
         page.draft?.quote(words)
         focused = true
     }
@@ -196,6 +198,10 @@ struct ProjectPageView: View {
             openThread: { sheet = .thread($0) },
             openThreads: { showThreads(true) },
             openTerminal: { openTerminal(of: $0) },
+            leadTerminal: {
+                guard let run = page.head?.lead.run, page.pane(of: run) != nil else { return nil }
+                return { openTerminal(of: run) }
+            },
             openNotes: { sheet = .notes },
             held: { page.held($0) },
             heldError: { page.heldError },
@@ -293,26 +299,46 @@ struct ProjectPageView: View {
     /// One question, or why the project does not go on. The question wins.
     @ViewBuilder private var waiting: some View {
         let queue = page.queue
-        if let decision = page.writesTo {
+        let front = ProjectFront(writing: page.writesTo, asked: page.asked(queue),
+                                 notice: page.detail.flatMap { ProjectNotice($0, notifies: PushCoordinator.shared.promise == .tells) })
+        // Nothing takes no room, not even the space over the field.
+        if front != .nothing || page.actError != nil {
+            VStack(spacing: 8) {
+                if let error = page.actError, !front.saysFailedActItself { failedAct(error) }
+                card(front, queue)
+            }
+        }
+    }
+
+    /// An act of the menu that did not work.
+    private func failedAct(_ error: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(error).font(.footnote).foregroundStyle(Theme.danger).fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("project.error")
+            Spacer(minLength: 8)
+            ProjectTextButton("OK") { page.forgetError() }
+        }
+        .padding(.horizontal, 10)
+    }
+
+    @ViewBuilder private func card(_ front: ProjectFront, _ queue: [ProjectAsk]) -> some View {
+        switch front {
+        case let .writing(decision):
             ProjectAnswerBar(question: decision.text, error: answerError(decision)) {
-                page.writesTo = nil
+                page.stopWriting()
                 focused = false
             }
-            .onChange(of: queue.contains { $0.id == ProjectAsk.decision(decision).id }) { _, isOpen in
-                // Answered elsewhere.
-                if !isOpen, page.answering == nil { page.writesTo = nil }
-            }
-        } else if let asked = page.asked(queue) {
+        case let .ask(ask, place):
             let showNext: (() -> Void)? = queue.count > 1
                 ? { withAnimation(Theme.ease(reduceMotion: reduceMotion)) { page.showNext(queue) } }
                 : nil
             capped {
-                switch asked.ask {
+                switch ask {
                 case let .decision(decision):
                     ProjectDecisionCard(
-                        decision: decision, meta: asked.place, answering: page.answering, error: answerError(decision), next: showNext,
+                        decision: decision, meta: place, answering: page.answering, error: answerError(decision), next: showNext,
                         writeOwn: {
-                            page.writesTo = decision
+                            page.write(to: decision)
                             focused = true
                         },
                         dismiss: { page.dismiss(decision) },
@@ -322,29 +348,22 @@ struct ProjectPageView: View {
                     let card = model.projectCard(question, name: title ?? "The lead", on: route.computerID)
                     let current = model.currentComputerID
                     ApprovalCardView(
-                        card: card, idPrefix: "project.permission", meta: asked.place ?? question.createdAt.map { Agent.duration(Date().timeIntervalSince($0)) },
+                        card: card, idPrefix: "project.permission", meta: place ?? question.createdAt.map { Agent.duration(Date().timeIntervalSince($0)) },
                         questionLines: inText ? nil : QuestionPresentation.questionLines, computer: model.other(than: route.computerID),
                         openAsker: run.map { run in { sheet = .thread(run) } }, askerLabel: title.map { "Open the thread \($0)" }, showNext: showNext,
                         answer: { model.answer(question: card.pending.id, options: $0, on: current) }
                     )
                 }
             }
-            .modifier(StandsStill(id: asked.ask.id))
-            .id(asked.ask.id)
+            .modifier(StandsStill(id: ask.id))
+            .id(ask.id)
             .transition(reduceMotion ? .opacity : .offset(y: 16).combined(with: .opacity))
-            .onAppear { announce(asked.ask) }
-        } else if let view = page.detail, let notice = ProjectNotice(view, notifies: PushCoordinator.shared.promise == .tells) {
+            .onAppear { announce(ask) }
+        case let .notice(notice):
             ProjectNoticeCard(notice: notice, busy: page.isActing, error: page.actError, act: act)
                 .transition(.opacity)
-        } else if let error = page.actError {
-            // An act of the menu that did not work.
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(error).font(.footnote).foregroundStyle(Theme.danger).fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("project.error")
-                Spacer(minLength: 8)
-                ProjectTextButton("OK") { page.forgetError() }
-            }
-            .padding(.horizontal, 10)
+        case .nothing:
+            EmptyView()
         }
     }
 
@@ -423,7 +442,7 @@ struct ProjectPageView: View {
         TerminalComposer(
             text: Bindable(draft).text, placeholder: placeholder, enabled: !sending, sending: sending, canStop: false,
             focused: $focused, onSend: send, onStop: {}, look: .page,
-            onVoice: attaches ? { voiceBar = ProjectVoice.start(on: route, model) } : nil,
+            onVoice: attaches ? { voiceBar = ProjectVoice.start(on: route, model) } : nil, waitsForFile: attaches && attaching,
             leading: {
                 if attaches { attachButton(draft) } else { Color.clear.frame(width: 8, height: 1) }
             }
@@ -441,6 +460,7 @@ struct ProjectPageView: View {
                 try await model.uploadAttachment(computer: computerID, paneID: pane, data: data, fileName: name, mimeType: type)
             },
             onAttached: { draft.text = Attachments.inserting($0.path, into: draft.text) },
+            onBusy: { attaching = $0 },
             identifier: "project.attach", symbol: "plus", label: "Add a picture or a file", color: Theme.ink, side: 46
         )
     }
@@ -548,7 +568,10 @@ private struct ProjectPageLife: ViewModifier {
                 if PushCoordinator.shared.daemonStatus == nil { Task { await PushCoordinator.shared.loadDaemonStatus() } }
                 await page.store?.follow(route.id)
             }
-            .onChange(of: page.detail, initial: true) { page.tellChat(inText: inText) }
+            .onChange(of: page.detail, initial: true) {
+                page.tellChat(inText: inText)
+                page.checkAnswer()
+            }
             .onChange(of: page.story) { page.tellChat(inText: inText) }
             .onChange(of: inText) { page.tellChat(inText: inText) }
             .onChange(of: isInFront, initial: true) {

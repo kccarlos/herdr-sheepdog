@@ -57,12 +57,13 @@ final class ProjectPageModel {
     private(set) var answering: ProjectAnswering?
     private(set) var answerError: (n: Int64, text: String)?
     /// The decision the field answers now: "Say something else".
-    var writesTo: ProjectDecision?
+    var writesTo: ProjectDecision? { ownAnswer.decision }
+    private var ownAnswer = ProjectOwnAnswer()
     /// The words of that answer. Not the message's: both can be begun.
     let answerDraft = PromptDraft()
     /// The question that was asked for with "1 of 2"; else the oldest.
     private var front: String?
-    private var unsent: [ProjectUnsent] = []
+    private var outbox = ProjectOutbox()
     /// An act of the notices or the menu that is on its way, and why the last one failed.
     private(set) var isActing = false
     private(set) var actError: String?
@@ -138,13 +139,13 @@ final class ProjectPageModel {
         var unsent: [ProjectUnsent]
     }
 
-    var story: Story { Story(held: lead?.heldMessage, unsent: unsent) }
+    var story: Story { Story(held: lead?.heldMessage, unsent: outbox.unsent) }
 
     /// What stands between the messages changed. The page tells the chat, which draws both.
     /// - Parameter inText: the largest text, where the line and the question scroll with the conversation.
     func tellChat(inText: Bool) {
         guard let detail else { return }
-        chat.story = ProjectStory(detail: detail, held: lead?.heldMessage, unsent: unsent, hasAllInText: inText)
+        chat.story = ProjectStory(detail: detail, held: lead?.heldMessage, unsent: outbox.unsent, hasAllInText: inText)
         chat.agentWorks(detail.head.lead.state == .working)
     }
 
@@ -174,9 +175,8 @@ final class ProjectPageModel {
 
     /// Words that did not arrive go back to where they are kept: the page goes away.
     func keepUnsent() {
-        guard !unsent.isEmpty, let draft else { return }
-        for words in unsent.reversed() { draft.putBack(words.text) }
-        unsent = []
+        guard let draft else { return }
+        for words in outbox.putBack().reversed() { draft.putBack(words) }
     }
 
     // MARK: - Words
@@ -184,33 +184,39 @@ final class ProjectPageModel {
     /// Kept on this device until they are sent, as an agent's are.
     var draft: PromptDraft? { session?.agentDrafts.project(computer: route.computerID, id: route.id) }
 
-    /// The words leave the field at once and stand in the conversation before the computer has them.
     func send(_ text: String) {
         let words = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        send(words, key: outbox.key(for: words))
+    }
+
+    func tryAgain(_ words: ProjectUnsent) { send(words.text, key: outbox.again(words)) }
+
+    /// The words leave the field at once and stand in the conversation before the computer has them.
+    private func send(_ words: String, key: String) {
         guard !words.isEmpty, let store, let draft else { return }
         draft.sending(words)
         draft.clear(sent: words)
+        let line = chat.lastLine
         let shown = chat.willSend(words)
         Haptics.tap()
         Task {
             do {
-                let said = try await store.say(route.id, words)
+                let said = try await store.say(route.id, words, key: key)
+                outbox.delivered()
                 draft.finished(words, arrived: true)
                 // Held words have a row of their own, with the ways to change them.
                 chat.sent(shown, arrived: !said.isHeld)
             } catch {
-                draft.finished(words, arrived: false)
+                let why = store.words(error)
                 chat.sent(shown, arrived: false)
-                unsent.append(ProjectUnsent(id: shown, text: words, why: store.words(error)))
+                outbox.failed(shown, words, key: key, after: line, error: error, why: why)
+                // The app is not in front any more, and may end: the words go where they are kept.
+                if session?.projectPages.shown.contains(route) != true { keepUnsent() }
+                draft.finished(words, arrived: false)
                 Haptics.answerFailed()
-                AccessibilityNotification.Announcement("Not sent. \(store.words(error))").post()
+                AccessibilityNotification.Announcement(ProjectOutbox.isUnsure(error) ? why : "Not sent. \(why)").post()
             }
         }
-    }
-
-    func tryAgain(_ words: ProjectUnsent) {
-        unsent.removeAll { $0.id == words.id }
-        send(words.text)
     }
 
     enum HeldStep { case change, takeBack }
@@ -240,11 +246,24 @@ final class ProjectPageModel {
 
     func dismiss(_ decision: ProjectDecision) { answer(decision, .dismiss(decision.n), option: nil) }
 
+    /// "Say something else".
+    func write(to decision: ProjectDecision) {
+        if ownAnswer.begin(decision) { answerDraft.text = "" }
+    }
+
+    /// Back to the answers.
+    func stopWriting() { ownAnswer.end() }
+
+    /// The decision may have been answered elsewhere.
+    func checkAnswer() {
+        if answering == nil { ownAnswer.check(detail) }
+    }
+
     func answerInOwnWords() {
         guard let decision = writesTo, let words = answerDraft.text.trimmedOrNil else { return }
         answer(decision, .answer(decision.n, words: words), option: nil) { [weak self] in
             self?.answerDraft.text = ""
-            self?.writesTo = nil
+            self?.stopWriting()
         }
     }
 
@@ -270,6 +289,7 @@ final class ProjectPageModel {
             }
             slow.cancel()
             answering = nil
+            checkAnswer()
         }
     }
 

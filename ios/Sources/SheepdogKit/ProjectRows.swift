@@ -31,7 +31,7 @@ public enum ProjectRow: Equatable, Identifiable, Sendable {
     case aside(n: Int64, say: String)
     /// Words of the owner that wait on the computer.
     case held(HeldMessage)
-    /// Words that did not reach the computer.
+    /// Words that did not reach the computer, or perhaps did.
     case unsent(ProjectUnsent)
     /// The first minute: nobody has to stay.
     case youCanLeave
@@ -83,7 +83,7 @@ public enum ProjectRow: Equatable, Identifiable, Sendable {
         case let .included(_, count): count == 1 ? "1 result went with it" : "\(count) results went with it"
         case let .aside(_, say): say
         case let .held(message): message.line
-        case let .unsent(words): "Not sent. \(words.why)"
+        case let .unsent(words): words.isUnsure ? words.why : "Not sent. \(words.why)"
         case .youCanLeave: "You can leave."
         case .leadWorks: "The lead is working"
         case let .foot(results, notes): Self.footWords(results: results, notes: notes)
@@ -94,19 +94,6 @@ public enum ProjectRow: Equatable, Identifiable, Sendable {
     static func footWords(results: Int, notes: Int) -> String {
         let parts = [(results, "result"), (notes, "note")].filter { $0.0 > 0 }.map { "\($0.0) \($0.1)\($0.0 == 1 ? "" : "s")" }
         return parts.isEmpty ? "Results and notes" : parts.joined(separator: ", ")
-    }
-}
-
-/// Words that did not reach the computer: they stay under the text, with Try again.
-public struct ProjectUnsent: Equatable, Identifiable, Sendable {
-    public let id: Int
-    public let text: String
-    public let why: String
-
-    public init(id: Int, text: String, why: String) {
-        self.id = id
-        self.text = text
-        self.why = why
     }
 }
 
@@ -272,7 +259,8 @@ public struct ProjectStory: Equatable, Sendable {
 
         let head = detail.head
         page.rows += log.sent.map(AgentChatRow.sent)
-        page.rows += unsent.map { .project(.unsent($0)) }
+        // Unsure words that stand in the chat by now did arrive.
+        page.rows += unsent.filter { !$0.isUnsure || !log.hasWords($0.text, after: $0.after) }.map { .project(.unsent($0)) }
         if let held { page.rows.append(.project(.held(held))) }
         if isFirstMinute, head.hold == .none, head.lead.state != .gone { page.rows.append(.project(.youCanLeave)) }
         if head.lead.state == .working, head.hold == .none, log.isLoaded, !isFirstMinute { page.rows.append(.project(.leadWorks)) }

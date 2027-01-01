@@ -10,6 +10,8 @@ struct ProjectRowActions {
     /// The line under the title.
     var openThreads: () -> Void = {}
     var openTerminal: (_ run: String) -> Void = { _ in }
+    /// Opens the lead's; nil while it has none.
+    var leadTerminal: () -> (() -> Void)? = { nil }
     var openNotes: () -> Void = {}
     var held: (ProjectPageModel.HeldStep) -> Void = { _ in }
     /// Why the last step with the held words failed.
@@ -224,9 +226,16 @@ struct ProjectRowView: View {
                 .foregroundStyle(Theme.danger)
                 .multilineTextAlignment(.trailing)
                 .fixedSize(horizontal: false, vertical: true)
-            ProjectTextButton("Try again") { actions.tryAgain(words) }
-                .padding(.vertical, -6)
-                .accessibilityIdentifier("project.tryAgain")
+            if !words.isUnsure {
+                ProjectTextButton("Try again") { actions.tryAgain(words) }
+                    .padding(.vertical, -6)
+                    .accessibilityIdentifier("project.tryAgain")
+            } else if let open = actions.leadTerminal() {
+                ProjectTextButton("Open its terminal", action: open)
+                    .padding(.vertical, -6)
+                    .accessibilityLabel("Open the lead's terminal")
+                    .accessibilityIdentifier("project.unsure.terminal")
+            }
         }
         .frame(maxWidth: .infinity, alignment: .trailing)
     }

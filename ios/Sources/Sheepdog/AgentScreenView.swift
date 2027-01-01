@@ -231,6 +231,8 @@ private struct AgentWindowContent: View, Equatable {
     @State private var showsMoreKeys = false
     @State private var action: AgentWindowAction?
     @State private var confirmTakeover = false
+    /// A file is on its way: the message waits for its path.
+    @State private var attaching = false
     @State private var browser: BrowserTab?
     /// Terminal or chat.
     @State private var choice: AgentWindowChoice
@@ -671,7 +673,7 @@ private struct AgentWindowContent: View, Equatable {
                     .accessibilityIdentifier("agentScreen.typingHint")
             } else {
                 if inputs.holdOffered, live.state == .working {
-                    SendWhenDoneButton(draft: draft, busy: window.sending, action: hold)
+                    SendWhenDoneButton(draft: draft, busy: window.sending || attaching, action: hold)
                 }
                 TerminalComposer(
                     text: Bindable(draft).text,
@@ -683,6 +685,7 @@ private struct AgentWindowContent: View, Equatable {
                     onSend: sendPrompt,
                     onStop: { window.stop(actions: inputs.actionsAvailable) },
                     fieldAccessibilityLabel: coordinator?.promptAccessibilityLabel,
+                    waitsForFile: attaching,
                     leading: {
                         if coordinator == nil {
                             // Held now: the files of one pick all go to the agent's computer.
@@ -691,7 +694,7 @@ private struct AgentWindowContent: View, Equatable {
                                 try await model.uploadAttachment(computer: owner, paneID: agent.paneID, data: data, fileName: fileName, mimeType: type)
                             }, onAttached: { reply in
                                 prompt = Attachments.inserting(reply.path, into: prompt)
-                            })
+                            }, onBusy: { attaching = $0 })
                             .disabled(!window.canOperate)
                             .padding(.bottom, 2)
                         }
@@ -722,7 +725,7 @@ private struct AgentWindowContent: View, Equatable {
         .onChange(of: window.inputError) { if let error = window.inputError { AccessibilityNotification.Announcement(error).post() } }
     }
 
-    private var canSendPrompt: Bool { window.canOperate && AgentScreenModel.canSend(prompt) }
+    private var canSendPrompt: Bool { window.canOperate && !attaching && AgentScreenModel.canSend(prompt) }
 
     private func sendPrompt() {
         guard canSendPrompt else { return }

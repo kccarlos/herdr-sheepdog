@@ -395,6 +395,15 @@ public struct AgentChatLog: Equatable, Sendable {
         sent = waiting
     }
 
+    /// The line of the last item: what comes later stands after it.
+    public var lastLine: Int64 { items.last?.line ?? .min }
+
+    /// The user's words stand in the record, after this line.
+    func hasWords(_ text: String, after line: Int64) -> Bool {
+        let wanted = Self.flat(text)
+        return items.contains { $0.kind == .user && $0.line > line && Self.item($0, says: wanted) }
+    }
+
     private static func item(_ item: AgentChatItem, says wanted: String) -> Bool {
         let said = flat(item.text ?? "")
         if said == wanted || said.contains(wanted) || isMasked(said, wanted) { return true }
