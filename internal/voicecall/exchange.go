@@ -380,10 +380,6 @@ func (x *Exchange) run(c *call, host Host, phone Phone, dialer Dialer) {
 		host.Ended(ended)
 	}
 	phone.Release()
-	x.mu.Lock()
-	x.cur = nil
-	x.mu.Unlock()
-	close(c.done)
 
 	fields := map[string]any{"phase": "end", "reason": reason, "via": c.via}
 	if line != nil {
@@ -392,6 +388,11 @@ func (x *Exchange) run(c *call, host Host, phone Phone, dialer Dialer) {
 		fields["bytes_up"], fields["bytes_dropped"], fields["bytes_down"] = s.Up, s.Dropped, s.Down
 	}
 	x.logCall(c, fields)
+	// Last: who waits for done may close the log.
+	x.mu.Lock()
+	x.cur = nil
+	x.mu.Unlock()
+	close(c.done)
 }
 
 // failed is the reason and the sentence of a call that nobody took.
