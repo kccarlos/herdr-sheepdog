@@ -87,8 +87,8 @@ func newProjectWorld(t *testing.T) *projectWorld {
 	w.srv.Handle("workspace.create", func(p json.RawMessage) (any, error) {
 		return map[string]any{"type": "workspace_created", "root_pane": newPane(p)}, nil
 	})
-	w.srv.Handle("pane.split", func(p json.RawMessage) (any, error) {
-		return map[string]any{"type": "pane_info", "pane": newPane(p)}, nil
+	w.srv.Handle("tab.create", func(p json.RawMessage) (any, error) {
+		return map[string]any{"type": "tab_created", "root_pane": newPane(p)}, nil
 	})
 	w.srv.Handle("server.agent_manifests", func(json.RawMessage) (any, error) {
 		return map[string]any{"type": "agent_manifests", "manifests": []map[string]any{{"agent": "claude"}}}, nil

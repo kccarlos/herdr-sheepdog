@@ -407,6 +407,16 @@ func TestProjectStart(t *testing.T) {
 		}
 		return got
 	}
+	tabs := true
+	w.srv.Handle("tab.create", func(p json.RawMessage) (any, error) {
+		if !tabs {
+			return nil, errors.New("no tabs here")
+		}
+		pane := herdr.PaneInfo{PaneID: "w20:p8", WorkspaceID: "w20", Cwd: w.bench, Status: herdr.StateUnknown}
+		w.srv.SetPane(pane)
+		w.srv.SetScreen(pane.PaneID, "bench ❯ ")
+		return map[string]any{"type": "tab_created", "root_pane": pane}, nil
+	})
 	lead := start(projects.StartSpec{Run: "l1", Name: "Garden site"})
 	beside := start(projects.StartSpec{Run: "t1", Name: strings.Repeat("花", 40), Beside: lead.Pane, Model: "haiku"})
 	tree := start(projects.StartSpec{Run: "t2", Name: "Header", Beside: lead.Pane, Branch: "sheepdog/p3k9/t2"})
@@ -416,7 +426,11 @@ func TestProjectStart(t *testing.T) {
 	if got := w.params("workspace.create"); len(got) != 1 || got[0]["label"] != "Garden site" {
 		t.Errorf("workspace.create = %v", got)
 	}
-	if got := w.params("pane.split"); len(got) != 1 || got[0]["target_pane_id"] != lead.Pane {
+	// Another split of the lead's terminal would leave no readable screen.
+	if got := w.params("tab.create"); len(got) != 1 || got[0]["workspace_id"] != "w20" || got[0]["label"] != strings.Repeat("花", 40) || beside.Pane != "w20:p8" {
+		t.Errorf("tab.create = %v, started in %s", got, beside.Pane)
+	}
+	if got := w.params("pane.split"); len(got) != 0 {
 		t.Errorf("pane.split = %v", got)
 	}
 	if got := w.params("worktree.create"); len(got) != 1 || got[0]["branch"] != "sheepdog/p3k9/t2" || got[0]["cwd"] != w.bench {
@@ -439,6 +453,12 @@ func TestProjectStart(t *testing.T) {
 		}
 	}
 	start(projects.StartSpec{Run: "t3", Name: "Links"})
+	tabs = false
+	split := len(w.params("pane.split"))
+	start(projects.StartSpec{Run: "t4", Name: "Forms", Beside: lead.Pane})
+	if got := w.params("pane.split"); len(got) != split+1 || got[split]["target_pane_id"] != lead.Pane {
+		t.Errorf("without tabs: pane.split = %v", got)
+	}
 }
 
 // Ready opens nothing and says what is wrong by its code.

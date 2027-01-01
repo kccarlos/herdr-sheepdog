@@ -288,6 +288,8 @@ func (s *Supervisor) startAgent(ctx context.Context, req spawnStart) (started, e
 		// worktree.create takes no env, so PaneEnv does not reach this
 		// shell; waitShell is the guard against a slow rc file.
 		pane, err = wt.CreateWorktree(ctx, dir.Path, req.Worktree, req.Worktree)
+	case dir.Pane != "" && req.Project != nil:
+		pane, err = s.openBeside(ctx, sp, snap, dir, req.Project.Name)
 	case dir.Pane != "":
 		pane, err = sp.SplitPane(ctx, dir.Pane, dir.Path)
 	default:
@@ -335,6 +337,20 @@ func (s *Supervisor) startAgent(ctx context.Context, req spawnStart) (started, e
 		cwd = pane.Cwd
 	}
 	return started{PaneID: pane.PaneID, Dir: dir, Cwd: cwd, Where: where, Name: req.Name, Session: req.Session}, nil
+}
+
+// openBeside opens a tab of its own in the space of dir.Pane. Agents of a
+// project would split one terminal again and again, until their screens are too
+// narrow to read, for a person and for the reader of their questions.
+// herdr-core has no tab.create, and its split is a tab already.
+func (s *Supervisor) openBeside(ctx context.Context, sp Spawner, snap herdr.Snapshot, dir spawnDir, label string) (herdr.PaneInfo, error) {
+	i := slices.IndexFunc(snap.Panes, func(p herdr.PaneInfo) bool { return p.PaneID == dir.Pane })
+	if h, err := s.spaceHost(); err == nil && i >= 0 && snap.Panes[i].WorkspaceID != "" {
+		if pane, err := h.CreateTab(ctx, snap.Panes[i].WorkspaceID, dir.Path, label); err == nil && pane.PaneID != "" {
+			return pane, nil
+		}
+	}
+	return sp.SplitPane(ctx, dir.Pane, dir.Path)
 }
 
 // spaceDir is the start place in workspace id: its first pane (split
