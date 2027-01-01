@@ -13,6 +13,9 @@ const (
 	// KindAssistantConnected: an assistant on the web may ask this computer now.
 	KindAssistantConnected = "assistant_connected"
 	KindPlan               = "plan" // a plan came in and waits for Start or Decline
+	// KindProject: a project (internal/projects) has something for the user.
+	// PaneID is its lead's, so an app that does not know projects opens that.
+	KindProject = "project"
 )
 
 // The aps.category values (the app registers matching
@@ -37,6 +40,8 @@ type Notification struct {
 	PaneID             string
 	// PlanID is the waiting plan of a KindPlan notification.
 	PlanID string
+	// ProjectID is the project of a KindProject notification.
+	ProjectID string
 	// Agent is the agent's alias ("" for none: the title is "Sheepdog").
 	Agent string
 	// Kind is KindApproval, KindBlocked, KindDone, ….
@@ -117,6 +122,9 @@ func (n Notification) Payload() map[string]any {
 	}
 	if n.PlanID != "" {
 		sd["plan_id"] = n.PlanID
+	}
+	if n.ProjectID != "" {
+		sd["project"] = n.ProjectID
 	}
 	if len(n.Options) > 0 {
 		sd["options"] = n.Options

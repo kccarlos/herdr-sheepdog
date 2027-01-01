@@ -114,6 +114,7 @@ A nested package is named in its parent's row.
 | `internal/procprio` | Runs workers and sub-agents at low OS priority, so live audio keeps the fast cores. |
 | `internal/factory` | The factory engine and its views ([design](factory/design.md)): `internal/factory/flow` is the pure records and rule tables, `internal/factory/world` runs git, `gh`, `hc` and the agent CLIs. |
 | `internal/plans` | Assistants' plans that wait for the person's Start or Decline ([0019](../design/0019-connect-assistants.md)): limits, cleaning, expiry, `plans.json`, and the files that come with a plan (`files.go`, `plan-files/`), and the clone of a repository that a plan names (`repo.go`). A waiting plan goes nowhere. |
+| `internal/projects` | Projects, one conversation with a lead and its threads ([0026](../design/0026-projects.md)): the contract (`types.go`) and its samples (`testdata/`). Nothing runs yet. |
 
 **Serving clients**
 

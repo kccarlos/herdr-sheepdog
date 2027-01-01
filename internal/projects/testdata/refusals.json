@@ -1,0 +1,266 @@
+{
+  "owner": [
+    {
+      "status": 403,
+      "body": {
+        "code": "proof_required",
+        "error": "proof_required"
+      }
+    },
+    {
+      "status": 404,
+      "body": {
+        "code": "unknown_project",
+        "error": "That project is not here any more."
+      }
+    },
+    {
+      "status": 404,
+      "body": {
+        "code": "unknown_thread",
+        "error": "That thread is not here any more."
+      }
+    },
+    {
+      "status": 404,
+      "body": {
+        "code": "unknown_item",
+        "error": "That is not here any more."
+      }
+    },
+    {
+      "status": 400,
+      "body": {
+        "code": "bad_input",
+        "error": "A note has at most 300 characters.",
+        "fix": "Make it shorter."
+      }
+    },
+    {
+      "status": 409,
+      "body": {
+        "code": "folder",
+        "error": "/Users/me/other is outside your project folders.",
+        "fix": "Open it in herdr, then try again."
+      }
+    },
+    {
+      "status": 409,
+      "body": {
+        "code": "folder_taken",
+        "error": "Garden site already works in this folder."
+      }
+    },
+    {
+      "status": 409,
+      "body": {
+        "code": "factory_running",
+        "error": "garden already has a project. Finish it, or give it a new goal in Sheepdog."
+      }
+    },
+    {
+      "status": 409,
+      "body": {
+        "code": "too_many_projects",
+        "error": "Ten projects are open.",
+        "fix": "Archive one first."
+      }
+    },
+    {
+      "status": 409,
+      "body": {
+        "code": "archived",
+        "error": "This project is archived.",
+        "fix": "Take it out of the archive first."
+      }
+    },
+    {
+      "status": 409,
+      "body": {
+        "code": "lead_gone",
+        "error": "The lead is not running.",
+        "fix": "Open it again or start a fresh one."
+      }
+    },
+    {
+      "status": 409,
+      "body": {
+        "code": "lead_asks",
+        "error": "The lead waits for your answer to its question first."
+      }
+    },
+    {
+      "status": 409,
+      "body": {
+        "code": "lead_busy",
+        "error": "The lead is working.",
+        "fix": "Stop it, or let it finish first."
+      }
+    },
+    {
+      "status": 409,
+      "body": {
+        "code": "typing",
+        "error": "Words that were not sent stand in the lead's terminal.",
+        "fix": "Send or clear them there."
+      }
+    },
+    {
+      "status": 409,
+      "body": {
+        "code": "unsure",
+        "error": "This may have reached the lead.",
+        "fix": "Look at its terminal before you send it again."
+      }
+    },
+    {
+      "status": 409,
+      "body": {
+        "code": "not_kind",
+        "error": "Codex is not installed on this computer."
+      }
+    },
+    {
+      "status": 409,
+      "body": {
+        "code": "thread_open",
+        "error": "Two threads are still open.",
+        "fix": "Stop them first."
+      }
+    },
+    {
+      "status": 409,
+      "body": {
+        "code": "still_working",
+        "error": "Check the links is still working.",
+        "fix": "Stop it first."
+      }
+    },
+    {
+      "status": 502,
+      "body": {
+        "code": "start_failed",
+        "error": "The terminal did not open."
+      }
+    },
+    {
+      "status": 503,
+      "body": {
+        "code": "unreachable",
+        "error": "herdr does not answer.",
+        "fix": "Try again in a moment."
+      }
+    },
+    {
+      "status": 500,
+      "body": {
+        "code": "record",
+        "error": "Its record could not be read."
+      }
+    }
+  ],
+  "command": [
+    {
+      "ok": false,
+      "code": "bad_key",
+      "why": "This run has ended.",
+      "fix": "Stop and tell the user."
+    },
+    {
+      "ok": false,
+      "code": "wrong_role",
+      "why": "Only the lead can start a thread.",
+      "fix": "Use ask to tell the lead what is needed."
+    },
+    {
+      "ok": false,
+      "code": "bad_input",
+      "why": "A result needs a sentence of at least 20 characters.",
+      "fix": "Say what you found or did."
+    },
+    {
+      "ok": false,
+      "code": "unknown_thread",
+      "why": "There is no open thread t9.",
+      "fix": "Run status for the list."
+    },
+    {
+      "ok": false,
+      "code": "held",
+      "why": "The owner stopped this project.",
+      "fix": "Wait for the owner."
+    },
+    {
+      "ok": false,
+      "code": "limit_at_once",
+      "why": "3 threads are open, the most for this project.",
+      "fix": "Wait for one to return, or stop one."
+    },
+    {
+      "ok": false,
+      "code": "limit_computer",
+      "why": "8 threads are open on this computer, the most for all projects.",
+      "fix": "Wait for one to return."
+    },
+    {
+      "ok": false,
+      "code": "limit_day",
+      "why": "12 threads were started in 24 hours, the most for a project.",
+      "fix": "Do the work yourself, or tell the user."
+    },
+    {
+      "ok": false,
+      "code": "limit_tell",
+      "why": "20 messages went to threads in an hour, the most for a project.",
+      "fix": "Wait for their reports."
+    },
+    {
+      "ok": false,
+      "code": "quota",
+      "why": "Less than 10 % of the Claude Code subscription is left.",
+      "fix": "Tell the user."
+    },
+    {
+      "ok": false,
+      "code": "same_files",
+      "why": "t3 \"New header\" already writes layouts/header.html.",
+      "fix": "Tell that thread, or wait for it."
+    },
+    {
+      "ok": false,
+      "code": "no_files",
+      "why": "A thread that writes needs its files.",
+      "fix": "Name them with --file."
+    },
+    {
+      "ok": false,
+      "code": "no_worktree",
+      "why": "This folder is itself a worktree, so a thread cannot get its own.",
+      "fix": "Start it without --write, or do the work yourself."
+    },
+    {
+      "ok": false,
+      "code": "not_kind",
+      "why": "Codex is not installed on this computer.",
+      "fix": "Use --agent claude."
+    },
+    {
+      "ok": false,
+      "code": "not_returned",
+      "why": "t4 \"Check the pictures\" has not returned a result.",
+      "fix": "Wait for its report."
+    },
+    {
+      "ok": false,
+      "code": "still_working",
+      "why": "t4 \"Check the pictures\" is still working.",
+      "fix": "Stop it first."
+    },
+    {
+      "ok": false,
+      "code": "record",
+      "why": "The project's record could not be written.",
+      "fix": "Tell the user."
+    }
+  ]
+}

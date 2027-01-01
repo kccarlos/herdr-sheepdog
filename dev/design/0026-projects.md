@@ -1,6 +1,6 @@
 # 0026. Projects: one conversation with a lead and its threads
 
-Design record · Proposed 2027-01-01 · Code claims checked against `98fbdeca`; nothing here is built or tried yet
+Design record · Proposed 2027-01-01 · Code claims checked against `98fbdeca`; only the contract (W0) is built
 
 A **project** is one page with one conversation. The other side is the **lead**: the user's own Claude Code or Codex session in herdr. The lead splits work into **threads**, which are ordinary agents in herdr. Their status, questions and results come back into the one conversation. The user decides only what needs them.
 
@@ -42,66 +42,43 @@ lead, thread ── sheepdog project ──┘   record, rules, texts└── e
 
 ### 3.1 Frozen Go interface (W0)
 
-```go
-package projects
+`internal/projects/types.go` is the contract, with what each call promises; its samples are in `testdata/`. In short:
 
-// Host is what the engine needs of the supervisor.
-type Host interface {
-	// Start opens a terminal and starts the agent. It sends no text.
-	Start(ctx context.Context, s StartSpec) (Started, error)
-	// Agent is the live row of a pane; ok is false when it is gone.
-	Agent(pane string) (AgentNow, bool)
-	// Deliver types text when every check of section 7.2 passes. session is the
-	// session the text is for, "" before it is known.
-	Deliver(ctx context.Context, pane, session, text string) error
-	// Interrupt returns stopped=true only when the turn was seen to end.
+```go
+type Host interface { // what the engine needs of the supervisor
+	Ready(ctx context.Context, s StartSpec) (folder string, err error) // could Start go? Opens nothing
+	Start(ctx context.Context, s StartSpec) (Started, error)           // opens and starts, sends no text
+	Agent(pane string) (now AgentNow, ok bool)
+	Deliver(ctx context.Context, r Run, text string, owner bool) error // types when section 7.2 passes
 	Interrupt(ctx context.Context, pane string) (stopped bool, err error)
 	Close(ctx context.Context, pane string) error
-	// Reopen opens a program's own session again and returns its new terminal.
 	Reopen(ctx context.Context, r Run) (Started, error)
 	Hold(ctx context.Context, pane, text string) error // the owner's held message
 	Chat(ctx context.Context, r Run, q workerlog.ChatQuery) (workerlog.ChatPage, error)
+	Picture(ctx context.Context, r Run, ref string) (workerlog.Picture, error)
 	Usage(ctx context.Context, kind string) []cli.UsageWindow // nil: not known
+	Notify(ctx context.Context, n Notice)                     // push and voice, section 7.6
 }
 
-type StartSpec struct {
-	Project, Run     string   // "p3k9", "t2"; for the log
-	Kind             string   // "claude" or "codex"
-	Model, Effort    string   // "" for the program's own
-	Folder, Name     string
-	Branch           string   // not "": a new worktree on this branch
-	Args             []string // section 8.3
-}
-type Started struct{ Pane, Cwd string }
-
-type AgentNow struct {
-	State    herdr.State
-	Since    time.Time
-	Session  string // state.Agent.SessionValue
-	Question string // id of its open question, "" for none
-	Stop     *workerlog.TurnError // why its last turn stopped; nil: it did not
-	Held     bool   // a held message of the owner waits
+type API interface { // the engine, as web and the voice see it
+	Heads() []Head
+	View(id string) (View, error)
+	Create(ctx context.Context, dev string, in Create) (Head, error)
+	Say(ctx context.Context, dev, id string, w Words) (Said, error)
+	Act(ctx context.Context, dev, id string, a Act) (View, error) // every other owner act
+	Chat(ctx context.Context, id string, q workerlog.ChatQuery) (workerlog.ChatPage, error)
+	Picture(ctx context.Context, id, ref string) (workerlog.Picture, error)
+	Report(ctx context.Context, c Command) (Reply, error) // the agents' command
+	Observer
 }
 
-// Errors of Deliver. ErrWait: nothing was typed, try again later. ErrUnsure:
-// it may have been typed, never send it again. Any other: nothing was typed.
-type ErrWait struct{ Code string }
-var ErrUnsure = errors.New("projects: the text may have been sent")
-
-// The engine, as web sees it. dev is the paired device; web has checked it.
-func (e *Engine) Heads() []Head
-func (e *Engine) View(id string) (View, error)
-func (e *Engine) Create(ctx context.Context, dev string, in Create) (Head, error)
-func (e *Engine) Say(ctx context.Context, dev, id string, w Words) (Said, error)
-func (e *Engine) Act(ctx context.Context, dev, id string, a Act) (View, error) // every other owner act
-func (e *Engine) Chat(ctx context.Context, id string, q workerlog.ChatQuery) (workerlog.ChatPage, error)
-func (e *Engine) Report(ctx context.Context, c Command) (Reply, error) // agents' command
-func (e *Engine) Poke(pane string)                  // supervisor: this agent moved
-func (e *Engine) RoleOf(pane string) (Tag, bool)    // for /api/state and quiet rules
-func (e *Engine) Run(ctx context.Context)           // the loop: a poke, or every 5 s
+type Observer interface { // the engine, as the supervisor's own events see it
+	Poke(pane string)               // this agent moved
+	RoleOf(pane string) (Tag, bool) // for /api/state and quiet rules
+}
 ```
 
-`Words` is `{Text, Heard string}`. `Heard` is what speech recognition heard when the owner spoke and the orchestrator wrote `Text`; it is empty for typed words. `Create` has the same `Heard`, and neither route of section 5 accepts it from a client. `Act` is `{Verb, Target, Text string; N int; On bool}`; the routes of section 5 fill it. Errors for a person are `*factory.Refusal` with `Code`, `Why` and `Fix`.
+`Engine` implements `API`, and has `Run(ctx)`: the loop, on a poke or every 5 s. `Deliver` takes the run, because its checks need the kind and the session beside the pane. `owner` says whose words they are. `Words` is `{Text, Heard string}`. `Heard` is what speech recognition heard when the owner spoke and the orchestrator wrote `Text`; it is empty for typed words. `Create` has the same `Heard`, and neither route of section 5 accepts it from a client. `dev` is the paired device, or `voice` for what the owner said (section 7.7): the supervisor uses `API` there. `Act` is `{Verb, Target, Text, N, Option, On}`; the routes of section 5 fill it. Errors for a person are `*factory.Refusal` with `Code`, `Why` and `Fix`.
 
 ## 4. The record
 
@@ -113,6 +90,7 @@ func (e *Engine) Run(ctx context.Context)           // the loop: a poke, or ever
   "goal": "Move the garden site to the new theme and check every page.",
   "created": "2027-01-02T09:00:00Z", "archived": false,
   "hold": "", "hold_since": null, "at_once": 3,
+  "last": {"thread": 2, "words": 1, "note": 1, "decision": 1, "item": 14, "delivery": 7, "event": 31},
   "words": [{"n": 1, "at": "2027-01-02T09:00:00Z", "text": "Move the garden site …", "heard": ""}],
   "state_note": {"at": "2027-01-02T10:05:00Z", "text": "Theme is in. Three pages left."},
   "runs": [
@@ -123,7 +101,7 @@ func (e *Engine) Run(ctx context.Context)           // the loop: a poke, or ever
      "brief": {"text": "Check every link on the built pages.", "points": ["Report dead links only"], "files": []},
      "write": false, "branch": "", "base": "", "pane": "w3:p4", "session": "77aa…", "cwd": "/Users/me/garden",
      "phase": "working", "nudged": false, "steps": [{"text": "Build", "done": true}, {"text": "Crawl", "done": false}],
-     "result": null, "checked": null, "started": "2027-01-02T10:00:00Z", "ended": null}
+     "why": "", "result": null, "checked": null, "started": "2027-01-02T10:00:00Z", "ended": null}
   ],
   "notes": [{"n": 1, "at": "2027-01-02T10:01:00Z", "by": "owner", "text": "The old site stays up.", "pinned": true}],
   "decisions": [{"n": 1, "at": "2027-01-02T10:07:00Z", "text": "Keep the blog?", "options": ["Keep", "Drop"], "answer": "", "closed": false}],
@@ -131,16 +109,18 @@ func (e *Engine) Run(ctx context.Context)           // the loop: a poke, or ever
   "deliveries": [{"n": 7, "to": "l1", "at": "2027-01-02T10:21:00Z", "wake": true, "state": "sent", "items": [14]}],
   "events": [{"n": 31, "at": "2027-01-02T10:20:00Z", "kind": "returned", "run": "t2", "say": "Check the links returned."}],
   "replies": [{"id": "c-81f0…", "reply": {"ok": true, "say": "Noted."}}],
-  "starts": ["2027-01-02T10:00:00Z"]
+  "starts": ["2027-01-02T10:00:00Z"], "tells": [], "wakes": ["2027-01-02T10:21:00Z"], "wakes_alone": 1
 }
 ```
 
-A `result` is `{at, text, points, paths, links, not_done, question, facts}`; `facts` is what code found (section 6.4). `checked` is `{at, by, text}`.
+A `result` is `{at, text, points, paths, links, not_done, question, facts}`; `facts` is what code found (section 6.4): `{paths: [{path, found}], git}`, and `git` is `{commits, uncommitted, outside}` or null. `checked` is `{at, by, text}`. `by` is `owner` or a run. `why` is the question of a thread that asked, and the reason of one that is blocked or failed. `stop` (section 5.1) is there from Stop all to Continue. Times are UTC in whole seconds, as in a chat.
+
+`last` has the last number given in each list, so that a number whose entry was dropped is never given again. `starts` are those of the last day, `tells` and `wakes` those of the last hour, and `wakes_alone` counts since the owner's last message: the 50 `deliveries` are too few to count from.
 
 | Kept | Most | Beyond it |
 |---|---|---|
 | projects that are not archived | 10 | Create is refused |
-| `words` | 20, each 4,000 characters | oldest dropped, never the goal |
+| `words` | 20, each 4,000 characters | oldest dropped, never the goal. A longer goal is refused. A longer message goes whole, up to 60 KiB, and is kept cut |
 | `runs` | 200 | the oldest ended thread without a waiting item is dropped; leads are kept |
 | `notes` | 30, each 300 characters; 5 pinned | refused, with "Delete one first" |
 | `decisions` open | 3 | refused |
@@ -151,13 +131,13 @@ Every text from an agent goes through `flow.CleanText` and becomes one line. A r
 
 ## 5. HTTP
 
-All routes are in `internal/web/projects.go`; `server.go` only lists them. Feature name: `FeatureProjects = "projects"`, in `/api/hello` and bot-ready when `Deps.Projects` is not nil.
+All routes are in `internal/web/projects.go`; `server.go` only lists them. Feature name: `FeatureProjects = "projects"`, in `/api/hello` and bot-ready when `Deps.Projects` is not nil; without it every route answers 503.
 
-**Owner acts need a paired device.** Every `POST` and `DELETE` but `/report` answers a call with no device, or from `localDevice`, with `403 {"code":"proof_required","error":"proof_required"}`, as `handleFactorySay` does. Reading is `accessDevice` like the rest. Acts take `Idempotency-Key`.
+**Owner acts need a paired device.** Every `POST` and `DELETE` but `/report` answers a call with no device, or from `localDevice`, with `403 {"code":"proof_required","error":"proof_required"}`, as `handleFactorySay` does. Reading is `accessDevice` like the rest. Each `POST` of a device takes `Idempotency-Key`, as everywhere. A `DELETE` needs none: a note that is gone is no error.
 
 | Route | Access | Body | Answer |
 |---|---|---|---|
-| `GET /api/projects` | device | | `{"projects":[Head], "archived":[Head]}` |
+| `GET /api/projects` | device | | `{"projects":[Head], "archived":[Head]}`, each the newest project first |
 | `POST /api/projects` | paired | `{"folder","goal","name"?,"kind"?,"model"?,"effort"?}` | `201` Head |
 | `GET /api/projects/{id}` | device | | View |
 | `GET /api/projects/{id}/chat?rev=&from=&before=` | device | | as `/api/agents/{pane}/chat` |
@@ -179,12 +159,13 @@ A refusal is `{"code","error","fix"}`, the shape `writeFactoryRefusal` gives:
 
 | Code | Status | Words |
 |---|---|---|
-| `unknown_project`, `unknown_thread` | 404 | "That project is not here any more." |
-| `bad_input` | 400 | names the field and the limit |
+| `unknown_project`, `unknown_thread`, `unknown_item` (a note, or a decision that is not open) | 404 | "That project is not here any more." |
+| `bad_input` | 400 | names the field and the limit, also of a full list |
 | `folder` | 409 | the sentence of `userDirError` |
 | `folder_taken` | 409 | "Garden site already works in this folder." |
 | `factory_running` | 409 | the sentence of `PlanBlocked` |
-| `too_many_projects` | 409 | "Ten projects are open. Archive one first." |
+| `too_many_projects` | 409 | "Ten projects are open. Archive one first." Also when one is taken out of the archive |
+| `archived` | 409 | "This project is archived. Take it out of the archive first." |
 | `lead_gone` | 409 | "The lead is not running. Open it again or start a fresh one." |
 | `lead_asks` | 409 | "The lead waits for your answer to its question first." |
 | `typing` | 409 | "Words that were not sent stand in the lead's terminal. Send or clear them there." |
@@ -192,19 +173,25 @@ A refusal is `{"code","error","fix"}`, the shape `writeFactoryRefusal` gives:
 | `not_kind` | 409 | "Codex is not installed on this computer." |
 | `lead_busy` | 409 | "The lead is working. Stop it, or let it finish first." |
 | `thread_open` | 409 | "Two threads are still open. Stop them first." |
+| `still_working` | 409 | "Check the links is still working. Stop it first." For Close |
 | `start_failed` | 502 | the start's own sentence |
+| `unreachable` | 503 | "herdr does not answer. Try again in a moment." |
 | `record` | 500 | "Its record could not be read." |
+
+`/report` answers 200 with the reply of section 6.1, also when it refuses: a mailbox has no status.
 
 ### 5.1 Head and View
 
-`GET /api/state` gets `"projects": [Head]` without the archived ones, and each agent of a project gets `"project": {"id":"p3k9","role":"thread","thread":"t2"}`. Both are absent without the feature.
+`GET /api/state` gets `"projects": [Head]` without the archived ones, and each agent of a project gets `"project": {"id":"p3k9","role":"thread","thread":"t2"}` (no `thread` for a lead). Both are absent without the feature.
 
 ```json
 {"id":"p3k9","name":"Garden site","folder":"/Users/me/garden","archived":false,
  "lead":{"run":"l1","pane_id":"w3:p1","kind":"claude","state":"working","number":1},
- "hold":"","line":"2 threads working · 1 returned","needs_you":1,
- "threads":{"working":2,"waiting":0,"returned":1},"last_at":"2027-01-02T10:21:00Z"}
+ "hold":"","line":"2 need you","needs_you":2,
+ "threads":{"working":2,"waiting":1,"returned":0},"last_at":"2027-01-02T10:21:00Z"}
 ```
+
+`needs_you` counts open questions on screens and open decisions. `threads` counts by status: `starting` and `working`; `waiting`, `asked` and `blocked`; `returned`. `pane_id` is the lead's last terminal, also when it is gone. A project whose record cannot be read has `"unreadable":true`, its id as its name, and nothing else but `line`.
 
 `line` is the status line, by code; the first that applies:
 
@@ -212,10 +199,11 @@ A refusal is `{"code","error","fix"}`, the shape `writeFactoryRefusal` gives:
 |---|---|
 | a question or decision is open | "1 needs you" |
 | `hold` = `stopped` / `restart` | "Stopped" / "Waiting since a restart" |
-| the lead is out of quota | "The lead is out of quota until 14:10" (without the time when it is not known) |
+| `hold` = `quota` | "The lead is out of quota until 14:10", or the thread's title (without the time when it is not known) |
 | the lead is gone | "The lead is not running · 2 reports wait" |
 | a delivery is unsure | "A message may not have arrived" |
 | the hourly cap is reached | "2 reports wait until 11:05" |
+| 30 wakes without the owner | "Waits for you" |
 | otherwise | counts, or "Ready" |
 
 View is Head plus:
@@ -224,19 +212,20 @@ View is Head plus:
 {"goal":"Move the garden site …","at_once":3,"limits":{"at_once_max":5,"per_day":12,"today":4},
  "state_note":{"at":"…","text":"Theme is in. Three pages left."},
  "runs":[{"id":"t2","title":"Check the links","kind":"claude","pane_id":"w3:p4","status":"working",
-   "write":false,"branch":"","brief":"Check every link on the built pages.",
-   "done":1,"of":2,"now":"Crawl","question_id":"","started":"…","ended":null,
+   "write":false,"branch":"","brief":"Check every link on the built pages.","points":["Report dead links only"],"files":[],
+   "steps":[{"text":"Build","done":true},{"text":"Crawl","done":false}],
+   "done":1,"of":2,"now":"Crawl","question_id":"","why":"","started":"…","ended":null,
    "result":null,"checked":null}],
  "question_ids":["act-12"],
  "decisions":[{"n":1,"at":"…","text":"Keep the blog?","options":["Keep","Drop"]}],
  "notes":[{"n":1,"at":"…","by":"owner","text":"The old site stays up.","pinned":true}],
  "events":[{"n":31,"at":"…","kind":"returned","run":"t2","say":"Check the links returned."}],
  "waiting":{"reports":0,"why":""},
- "stop":{"stopped":["t1"],"not_stopped":[{"run":"t2","say":"Check the links is still working."}]},
+ "stop":{"stopped":["l1"],"not_stopped":[{"run":"t2","say":"Check the links is still working."}]},
  "leads":[{"run":"l1","number":1,"started":"…","ended":null}]}
 ```
 
-`question_ids` are ids of `questions` in `/api/state`: the client draws the card it already has. There is one record of a question. `stop` is there only after **Stop all**, until **Continue**.
+`runs` are the threads only, closed ones too, the first started first. `waiting.why` says what the reports wait for: `""` (the lead comes to rest), `hold`, `lead_gone`, `hour` (6 wakes), or `owner` (30 wakes: Continue starts the count again). `question_ids` are ids of `questions` in `/api/state`: the client draws the card it already has. There is one record of a question. `stop` is there only after **Stop all**, until **Continue**.
 
 Event kinds: `started`, `returned`, `checked`, `asked`, `told`, `blocked`, `failed`, `silent`, `stopped`, `closed`, `decision`, `decided`, `included`, `note`, `lead`, `hold`. A client shows an unknown kind by its `say`.
 
@@ -251,11 +240,11 @@ The project's chat has the shape of an agent's chat, so clients keep their chat 
 - `before`: take the lead number from it and read that lead. When nothing is left before that line, go on with the newest page of the lead before. For an earlier lead the daemon first reads its newest page to learn its `rev`, since `workerlog` needs one. The answer keeps the `rev` the client sent.
 - `more` is also true when an earlier lead exists. An earlier record that is gone is passed over.
 
-A delivery stands in the program's record as if the user had typed it. The daemon knows it by its first line, `[sheepdog p3k9 #7]`, with a number that is in `deliveries`:
+A delivery stands in the program's record as if the user had typed it. The daemon knows it by its first line, `[sheepdog p3k9 #7]`, with a number not above `last.delivery`:
 
 | Item | Shown as |
 |---|---|
-| begins with the line | `kind: "notice"`, text "Sheepdog gave the lead 2 reports." |
+| begins with the line | `kind: "notice"`, text "Sheepdog gave the lead 2 reports."; for a lead's first text "Sheepdog told the lead about the project." |
 | has the line after other text | `kind: "user"`, text cut before the line; the event `included` says "2 reports included." |
 | a line with an unknown number | unchanged: somebody typed it |
 
@@ -278,7 +267,7 @@ Flags may repeat. Everything is on one line: a Claude Code permission rule for a
 {"ok":false,"code":"limit_at_once","why":"3 threads are open, the most for this project.","fix":"Wait for one to return, or stop one."}
 ```
 
-`id` is made by the command. The engine keeps the last 20 replies, so a repeat does nothing twice.
+`id` is made by the command. `target` is the thread of `tell`, `accept`, `stop` and `close`, and `text` the words without a flag; the number of `step` is its `text`. A flag without a value is `["true"]`. The engine keeps the last 20 replies, so a repeat does nothing twice.
 
 ### 6.2 Verbs
 
@@ -286,9 +275,9 @@ Flags may repeat. Everything is on one line: a Claude Code permission rule for a
 |---|---|---|---|
 | `status` | lead | | prints every thread with status, steps, last result and facts, open decisions, pinned notes, what waits |
 | `status` | thread | | prints its own brief again, its steps and the pinned notes |
-| `start` | lead | title; `--brief` (one, 2,000 characters), `--point` (10), `--file` (20), `--write`, `--agent claude\|codex`, `--model` | starts a thread, answers at once with its id |
+| `start` | lead | title (80); `--brief` (one, 2,000 characters), `--point` (10), `--file` (20), `--write`, `--agent claude\|codex`, `--model` | starts a thread, answers at once with its id |
 | `tell` | lead | target, text (2,000) | a delivery to that thread; answers its question |
-| `accept` | lead | target, text | marks a result as checked, with what was checked |
+| `accept` | lead | target, text (500) | marks a result as checked, with what was checked |
 | `stop` / `close` | lead | target | interrupts a thread / ends a thread that is not working |
 | `decide` | lead | question (300); `--option` (up to 4, each 80) | a decision for the owner |
 | `state` | lead | text (1,000) | replaces the state note, used by the next lead |
@@ -299,6 +288,8 @@ Flags may repeat. Everything is on one line: a Claude Code permission rule for a
 | `result` | thread | summary (2,000); `--point` (10), `--path` (10), `--link` (10), `--not-done` (5), `--question` (1) | goes to the lead |
 | `note` | both | text (300), `--pin` by the lead | adds a note; a pin by the lead shows "pinned by the lead" |
 
+One `--point`, `--file`, `--path`, `--link`, `--not-done` or `--question` has at most 500 characters.
+
 ### 6.3 Refusals of a command
 
 | Code | When |
@@ -306,6 +297,7 @@ Flags may repeat. Everything is on one line: a Claude Code permission rule for a
 | `bad_key` | unknown key, a replaced lead, a closed thread, an archived project. Words: "This run has ended. Stop and tell the user." |
 | `wrong_role` | the verb is not this role's |
 | `bad_input` | a limit or a missing text; also a result of under 20 characters, or with no words besides paths and ids |
+| `unknown_thread` | the target is no thread of this project, or is closed |
 | `held` | `start` while a hold is set: "The owner stopped this project." or "Waits for the owner since a restart." |
 | `limit_at_once` | open threads = `at_once` (3; the owner sets 1 to 5); open is `starting`, `working`, `asked` or `blocked` |
 | `limit_computer` | 8 open threads over all projects |
@@ -318,6 +310,7 @@ Flags may repeat. Everything is on one line: a Claude Code permission rule for a
 | `not_kind` | the program is not installed, or is not `claude` or `codex` |
 | `not_returned` | `accept` of a thread without a result |
 | `still_working` | `close` of a working thread |
+| `record` | the record could not be written |
 
 The checks run in the engine under its mutex, and the thread is written as `starting` in the same step, so two commands cannot take the last place. Project starts do not use and do not fill `spawnMax`: three starts in ten minutes for the user's own taps stays as it is.
 
@@ -325,7 +318,7 @@ The checks run in the engine under its mutex, and the thread is written as `star
 
 They are two fields and two labels. **Returned** is the thread's word. **Checked by the lead** is the lead's word, with what it checked. Beside both stand facts that code finds when a result comes in, each with a limit of 2 seconds:
 
-- each `--path`, looked for in the thread's folder: there, or "not found";
+- each `--path`, looked for in the thread's folder: there, or "not found". One not looked at in time is left out;
 - a thread with a worktree: commits since `base`, whether changes are not committed, and changed files outside its `--file` list;
 - each `--link`: shown as given. It is not fetched.
 
@@ -345,7 +338,7 @@ Progress "5/8" is `done` and `of`, counted from `steps`. It is shown while the t
 | `returned` | `result` | `working` on a `tell`; `closed` |
 | `silent` | rested 2 minutes, was reminded once, rested again without a report | `returned` by a late `result`; `working` on a `tell`; `closed` |
 | `stopped` | Stop all, its Stop, or the lead's `stop` | `working` on a `tell`; `closed` |
-| `failed` | see above; the reason is stored, `quota` among them | `working` on a `tell` when the agent is there; `closed` |
+| `failed` | see above; the reason is stored in `why` | `working` on a `tell` when the agent is there; `closed` |
 | `closed` | `close`, or its terminal is gone after an end | nothing. Its conversation can be opened from Ended agents as today |
 
 `status` is `waiting` instead of `starting` or `working` while the agent has an open question on its screen. **An agent at rest is not finished:** only `result` makes `returned`. The reminder is one delivery per `working` stretch: "You ended your turn without a report. …" (section 9.4).
@@ -379,8 +372,8 @@ There is one `Deliver`, for the lead and the threads. It is `windowPrompt` taken
 
 | Check | If not | Code of `ErrWait` |
 |---|---|---|
-| the agent is there, of the same kind | nothing typed | not `ErrWait`: `lead_gone` |
-| same session as the text is for | nothing typed; the lead is briefed again (section 7.5) | not `ErrWait`: `session` |
+| the agent is there, of the same kind | nothing typed | not `ErrWait`: `ErrGone` |
+| same session as the text is for | nothing typed; the lead is briefed again (section 7.5) | not `ErrWait`: `ErrSession` |
 | done or idle, for longer than the supervisor's `Debounce` | wait | `busy` |
 | no open question, and `waitsUnread` is false | wait | `asks` |
 | no menu on the screen, and an input line | wait | `menu` |
@@ -412,6 +405,8 @@ A turn that began with a wake has no more rights than another: `start` has the s
 - **The lead is working:** `Host.Hold` keeps it as the lead's held message, which the app and web page already show, change and take back. Reports stay in the queue: the owner's message goes first and alone.
 - **The lead waits at a question:** refused with `lead_asks`; the page shows the question.
 
+What `say` makes of an `ErrWait`: `busy` and `owner_first` hold the message, `asks` and `menu` are `lead_asks`, `typing` and `unreachable` keep their code.
+
 A slash command goes alone, without items. Words typed in the terminal reach the lead as today; they are not in `words` and lift no hold. Words said to the voice go through `say` (section 7.7).
 
 Answering a decision is `say` with the text `About "Keep the blog?": Keep`.
@@ -441,7 +436,7 @@ Answering a decision is `say` with the text `About "Keep the blog?": Keep`.
 | the lead ends a turn the owner began on the page | as the finish of the owner's own instruction today |
 | a hold by quota or an unsure message | push once |
 
-`push.KindProject = "project"` has the lead's pane id in the payload, so an old app opens the lead. New clients read `project` beside it. `RoleOf` tells the supervisor which finishes are quiet. Questions are never quiet.
+`push.KindProject = "project"` has the lead's pane id in the payload, so an old app opens the lead. New clients read `project` beside it. The engine sends these pushes with `Host.Notify`, each with the number of its event, so that none goes twice. `RoleOf` tells the supervisor which finishes are quiet. Questions are never quiet.
 
 ### 7.7 The voice
 
@@ -680,7 +675,7 @@ A sheet with the goal (`newProject.goal`), the folder (`newProject.folder`, `Fol
 
 Menu (`project.menu`): Stop all (`project.stopAll`), Notes and results, the lead's terminal, Fresh lead, Settings (name, threads at once 1 to 5), Archive.
 
-**Rows** (`project.row.<n>`), one line each, drawn from `events` at their time, oldest before newest and after the chat item with the same time:
+**Rows** (`project.row.<n>`), one line each, drawn from `events` at their time, oldest before newest and after the chat item with the same time. The chat's own order never changes: an item without a time, or with an earlier one than the item before, counts as having that one's. While the chat has older pages (`more`), events before its first time wait for them. `testdata/rows.json` has the cases:
 
 | Event | Row |
 |---|---|
@@ -759,14 +754,14 @@ Each package owns its files; another one that needs a change there asks its owne
 
 | | Package | Owns | Needs |
 |---|---|---|---|
-| **W0** | Frozen contract, one worker, merged first | `internal/projects/types.go` (section 3.1, JSON types, limits), `internal/projects/testdata/*.json` (Head, View, each refusal, chat over two leads, rows), `internal/voice/wsproto/wsproto.go` (feature), `internal/push/notification.go` (kind), `dev/reference/ws-contract.md` | |
+| **W0** | Frozen contract, one worker, merged first | `internal/projects/types.go` (section 3.1, JSON types, limits), `internal/projects/testdata/*.json` (Head, View, View after Stop all, each refusal, chat over two leads, rows) and the test that they are the types, `internal/voice/wsproto/wsproto.go` (feature), `internal/push/notification.go` (kind, `project`), `dev/reference/ws-contract.md` | |
 | **W1** | Engine | the other files of `internal/projects`: `store.go`, `engine.go`, `commands.go`, `wake.go`, `texts.go`, `chat.go`, `facts.go`, `mail.go` | W0 |
 | **W2** | Supervisor | `internal/supervisor/projects.go`; in `window.go` the split of `windowPrompt`; in `heldmessage.go` the shared rest check; in `spawn.go` a start without `spawnMax` and with extra arguments; in `transitions.go` `Poke`; quiet rules in `notify.go` and `announce.go` | W0 |
-| **W3** | HTTP and command | `internal/web/projects.go`, its lines in `server.go`, `api.go`, `attention.go` (the agent's tag); `cmd/sheepdog/project.go`; `internal/app/wire.go` | W0; wiring after W1 and W2 |
+| **W3** | HTTP and command | `internal/web/projects.go`, its lines in `server.go`, `handshake.go` (the feature), `sse.go` (the event family `project`), `api.go`, `attention.go` (the agent's tag); `cmd/sheepdog/project.go`; `internal/app/wire.go` | W0; wiring after W1 and W2 |
 | **W4** | iPhone and iPad | `SheepdogKit/Projects.swift`, `ProjectRows.swift`, `DemoProjects.swift`; `Sheepdog/ProjectView.swift`, `ProjectThreadSheet.swift`, `ProjectNotesView.swift`, `NewProjectSheet.swift`; its places in `FlockView`, `IPadRootView`, `NavigationModel`, `AgentScreenView`, `PushNotifications`, `DemoDaemon` | W0 |
 | **W5** | Web page | `web/projects/` (`index.html`, `app.js`, `view.js`, `rows.js`, `style.css`), `web/embed.go`, in `web/voice/app.js` a link and `#agent=<pane>`. Uses `chat.js`, `approvals.js`, `held.js` and `pairing.js` from `web/voice` as they are | W0 |
 | **W7** | Voice (7.7) | `internal/supervisor/brainprojects.go`, its places in `brainfactory.go`, `internal/brain/tools.go` (`as_project`), `prompts/svp/RULES.md`, the vocabulary | W0; after W2 |
-| **W6** | Together | `docs/projects.md`, `docs/privacy.md`, `changes/projects.md`, glossary, `architecture.md`, `app-architecture.md`, `dev/README.md`; the trial below | all |
+| **W6** | Together | `docs/projects.md`, `docs/privacy.md`, `changes/projects.md`, glossary, `push.md`, `architecture.md`, `app-architecture.md`, `dev/README.md`; the trial below | all |
 
 Order: **W0**, then **W1 to W5 side by side**, then the wiring in W3, then **W7** and **W6**. W4 and W5 work from the fixtures until then. W2 touches the code that types into terminals and gets its own review. `docscheck` wants a new package in `architecture.md`, so W0 adds that one line. The feature is listed only once `Deps.Projects` is wired, so parts can be merged before the whole works.
 

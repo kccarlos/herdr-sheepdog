@@ -1,0 +1,180 @@
+[
+  {
+    "name": "no rev: the newest page of the present lead",
+    "query": {},
+    "answer": {
+      "rev": "2~c3d4e5.3600",
+      "items": [
+        {
+          "id": "2~0.0",
+          "line": 2199023255552,
+          "kind": "notice",
+          "at": "2027-01-02T10:40:05Z",
+          "text": "Sheepdog told the lead about the project."
+        },
+        {
+          "id": "2~900.0",
+          "line": 2199023256452,
+          "kind": "assistant",
+          "at": "2027-01-02T10:40:50Z",
+          "text": "I am the new lead. Next are the pictures and the contact form."
+        },
+        {
+          "id": "2~1800.0",
+          "line": 2199023257352,
+          "kind": "user",
+          "at": "2027-01-02T10:43:00Z",
+          "text": "Is the header done?"
+        },
+        {
+          "id": "2~2700.0",
+          "line": 2199023258252,
+          "kind": "assistant",
+          "at": "2027-01-02T10:43:20Z",
+          "text": "Not yet. It waits for your answer to a question."
+        }
+      ],
+      "more": true
+    }
+  },
+  {
+    "name": "nothing is left before this line: the newest page of the lead before, rev stays",
+    "query": {
+      "rev": "2~c3d4e5.3600",
+      "before": 2199023255552
+    },
+    "answer": {
+      "rev": "2~c3d4e5.3600",
+      "items": [
+        {
+          "id": "1~2400.0",
+          "line": 1099511630176,
+          "kind": "notice",
+          "at": "2027-01-02T09:50:20Z",
+          "text": "Sheepdog gave the lead 1 report."
+        },
+        {
+          "id": "1~3100.0",
+          "line": 1099511630876,
+          "kind": "assistant",
+          "at": "2027-01-02T09:55:10Z",
+          "text": "The theme is in. Print styles are still missing."
+        },
+        {
+          "id": "1~5200.0",
+          "line": 1099511632976,
+          "kind": "user",
+          "at": "2027-01-02T10:21:00Z",
+          "text": "How far are we?",
+          "images": [
+            {
+              "ref": "1~a1b2c3.5200.0",
+              "name": "about.png"
+            }
+          ]
+        },
+        {
+          "id": "1~6600.0",
+          "line": 1099511634376,
+          "kind": "assistant",
+          "at": "2027-01-02T10:21:30Z",
+          "text": "Two links are dead: the old shop and the old map."
+        }
+      ],
+      "more": true
+    }
+  },
+  {
+    "name": "an older page of the earlier lead, the first of all",
+    "query": {
+      "rev": "2~c3d4e5.3600",
+      "before": 1099511630176
+    },
+    "answer": {
+      "rev": "2~c3d4e5.3600",
+      "items": [
+        {
+          "id": "1~0.0",
+          "line": 1099511627776,
+          "kind": "notice",
+          "at": "2027-01-02T09:00:04Z",
+          "text": "Sheepdog told the lead about the project."
+        },
+        {
+          "id": "1~800.0",
+          "line": 1099511628576,
+          "kind": "assistant",
+          "at": "2027-01-02T09:00:40Z",
+          "text": "A static site with two templates. I start with the theme."
+        },
+        {
+          "id": "1~1500.0",
+          "line": 1099511629276,
+          "kind": "tool",
+          "at": "2027-01-02T09:05:00Z",
+          "tool": {
+            "name": "Bash",
+            "what": "run",
+            "title": "sheepdog project start",
+            "output": "t1 started.",
+            "state": "done"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "no news",
+    "query": {
+      "rev": "2~c3d4e5.3600",
+      "from": 2199023258252
+    },
+    "answer": {
+      "rev": "2~c3d4e5.3600",
+      "items": [],
+      "unchanged": true
+    }
+  },
+  {
+    "name": "a rev of an earlier lead: everything anew",
+    "query": {
+      "rev": "1~a1b2c3.7300",
+      "from": 1099511634376
+    },
+    "answer": {
+      "rev": "2~c3d4e5.3600",
+      "items": [
+        {
+          "id": "2~0.0",
+          "line": 2199023255552,
+          "kind": "notice",
+          "at": "2027-01-02T10:40:05Z",
+          "text": "Sheepdog told the lead about the project."
+        },
+        {
+          "id": "2~900.0",
+          "line": 2199023256452,
+          "kind": "assistant",
+          "at": "2027-01-02T10:40:50Z",
+          "text": "I am the new lead. Next are the pictures and the contact form."
+        },
+        {
+          "id": "2~1800.0",
+          "line": 2199023257352,
+          "kind": "user",
+          "at": "2027-01-02T10:43:00Z",
+          "text": "Is the header done?"
+        },
+        {
+          "id": "2~2700.0",
+          "line": 2199023258252,
+          "kind": "assistant",
+          "at": "2027-01-02T10:43:20Z",
+          "text": "Not yet. It waits for your answer to a question."
+        }
+      ],
+      "more": true,
+      "reset": true
+    }
+  }
+]

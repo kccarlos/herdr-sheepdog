@@ -1,0 +1,22 @@
+{
+  "id": "p3k9",
+  "name": "Garden site",
+  "folder": "/Users/me/garden",
+  "archived": false,
+  "lead": {
+    "run": "l2",
+    "pane_id": "w3:p6",
+    "kind": "claude",
+    "state": "working",
+    "number": 2
+  },
+  "hold": "",
+  "line": "2 need you",
+  "needs_you": 2,
+  "threads": {
+    "working": 1,
+    "waiting": 2,
+    "returned": 2
+  },
+  "last_at": "2027-01-02T10:44:00Z"
+}

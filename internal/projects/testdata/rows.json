@@ -1,0 +1,562 @@
+[
+  {
+    "name": "the whole conversation over two leads",
+    "chat": [
+      {
+        "id": "1~0.0",
+        "line": 1099511627776,
+        "kind": "notice",
+        "at": "2027-01-02T09:00:04Z",
+        "text": "Sheepdog told the lead about the project."
+      },
+      {
+        "id": "1~800.0",
+        "line": 1099511628576,
+        "kind": "assistant",
+        "at": "2027-01-02T09:00:40Z",
+        "text": "A static site with two templates. I start with the theme."
+      },
+      {
+        "id": "1~1500.0",
+        "line": 1099511629276,
+        "kind": "tool",
+        "at": "2027-01-02T09:05:00Z",
+        "tool": {
+          "name": "Bash",
+          "what": "run",
+          "title": "sheepdog project start",
+          "output": "t1 started.",
+          "state": "done"
+        }
+      },
+      {
+        "id": "1~2400.0",
+        "line": 1099511630176,
+        "kind": "notice",
+        "at": "2027-01-02T09:50:20Z",
+        "text": "Sheepdog gave the lead 1 report."
+      },
+      {
+        "id": "1~3100.0",
+        "line": 1099511630876,
+        "kind": "assistant",
+        "at": "2027-01-02T09:55:10Z",
+        "text": "The theme is in. Print styles are still missing."
+      },
+      {
+        "id": "1~5200.0",
+        "line": 1099511632976,
+        "kind": "user",
+        "at": "2027-01-02T10:21:00Z",
+        "text": "How far are we?",
+        "images": [
+          {
+            "ref": "1~a1b2c3.5200.0",
+            "name": "about.png"
+          }
+        ]
+      },
+      {
+        "id": "1~6600.0",
+        "line": 1099511634376,
+        "kind": "assistant",
+        "at": "2027-01-02T10:21:30Z",
+        "text": "Two links are dead: the old shop and the old map."
+      },
+      {
+        "id": "2~0.0",
+        "line": 2199023255552,
+        "kind": "notice",
+        "at": "2027-01-02T10:40:05Z",
+        "text": "Sheepdog told the lead about the project."
+      },
+      {
+        "id": "2~900.0",
+        "line": 2199023256452,
+        "kind": "assistant",
+        "at": "2027-01-02T10:40:50Z",
+        "text": "I am the new lead. Next are the pictures and the contact form."
+      },
+      {
+        "id": "2~1800.0",
+        "line": 2199023257352,
+        "kind": "user",
+        "at": "2027-01-02T10:43:00Z",
+        "text": "Is the header done?"
+      },
+      {
+        "id": "2~2700.0",
+        "line": 2199023258252,
+        "kind": "assistant",
+        "at": "2027-01-02T10:43:20Z",
+        "text": "Not yet. It waits for your answer to a question."
+      }
+    ],
+    "more": false,
+    "events": [
+      {
+        "n": 1,
+        "at": "2027-01-02T09:00:00Z",
+        "kind": "lead",
+        "run": "l1",
+        "say": "The lead started."
+      },
+      {
+        "n": 2,
+        "at": "2027-01-02T09:05:00Z",
+        "kind": "started",
+        "run": "t1",
+        "say": "Build the new theme started."
+      },
+      {
+        "n": 3,
+        "at": "2027-01-02T09:50:00Z",
+        "kind": "returned",
+        "run": "t1",
+        "say": "Build the new theme returned."
+      },
+      {
+        "n": 4,
+        "at": "2027-01-02T09:55:00Z",
+        "kind": "checked",
+        "run": "t1",
+        "say": "Checked by the lead: opened both pages."
+      },
+      {
+        "n": 5,
+        "at": "2027-01-02T10:00:00Z",
+        "kind": "started",
+        "run": "t2",
+        "say": "Check the links started."
+      },
+      {
+        "n": 6,
+        "at": "2027-01-02T10:02:00Z",
+        "kind": "started",
+        "run": "t3",
+        "say": "New header started."
+      },
+      {
+        "n": 7,
+        "at": "2027-01-02T10:07:00Z",
+        "kind": "decision",
+        "run": "",
+        "say": "Keep the blog?"
+      },
+      {
+        "n": 8,
+        "at": "2027-01-02T10:20:00Z",
+        "kind": "returned",
+        "run": "t2",
+        "say": "Check the links returned."
+      },
+      {
+        "n": 9,
+        "at": "2027-01-02T10:21:00Z",
+        "kind": "included",
+        "run": "l1",
+        "say": "1 report included."
+      },
+      {
+        "n": 10,
+        "at": "2027-01-02T10:40:00Z",
+        "kind": "lead",
+        "run": "l2",
+        "say": "New lead from here."
+      },
+      {
+        "n": 11,
+        "at": "2027-01-02T10:41:00Z",
+        "kind": "started",
+        "run": "t4",
+        "say": "Check the pictures started."
+      },
+      {
+        "n": 12,
+        "at": "2027-01-02T10:41:30Z",
+        "kind": "started",
+        "run": "t5",
+        "say": "Try the contact form started."
+      },
+      {
+        "n": 13,
+        "at": "2027-01-02T10:42:00Z",
+        "kind": "note",
+        "run": "",
+        "say": "You added a note."
+      },
+      {
+        "n": 14,
+        "at": "2027-01-02T10:44:00Z",
+        "kind": "asked",
+        "run": "t5",
+        "say": "Try the contact form asked the lead: May I send one test message?"
+      }
+    ],
+    "rows": [
+      {
+        "event": 1
+      },
+      {
+        "chat": "1~0.0"
+      },
+      {
+        "chat": "1~800.0"
+      },
+      {
+        "chat": "1~1500.0"
+      },
+      {
+        "event": 2
+      },
+      {
+        "event": 3
+      },
+      {
+        "chat": "1~2400.0"
+      },
+      {
+        "event": 4
+      },
+      {
+        "chat": "1~3100.0"
+      },
+      {
+        "event": 5
+      },
+      {
+        "event": 6
+      },
+      {
+        "event": 7
+      },
+      {
+        "event": 8
+      },
+      {
+        "chat": "1~5200.0"
+      },
+      {
+        "event": 9
+      },
+      {
+        "chat": "1~6600.0"
+      },
+      {
+        "event": 10
+      },
+      {
+        "chat": "2~0.0"
+      },
+      {
+        "chat": "2~900.0"
+      },
+      {
+        "event": 11
+      },
+      {
+        "event": 12
+      },
+      {
+        "event": 13
+      },
+      {
+        "chat": "2~1800.0"
+      },
+      {
+        "chat": "2~2700.0"
+      },
+      {
+        "event": 14
+      }
+    ]
+  },
+  {
+    "name": "older pages exist: events before the first item wait for them",
+    "chat": [
+      {
+        "id": "2~0.0",
+        "line": 2199023255552,
+        "kind": "notice",
+        "at": "2027-01-02T10:40:05Z",
+        "text": "Sheepdog told the lead about the project."
+      },
+      {
+        "id": "2~900.0",
+        "line": 2199023256452,
+        "kind": "assistant",
+        "at": "2027-01-02T10:40:50Z",
+        "text": "I am the new lead. Next are the pictures and the contact form."
+      },
+      {
+        "id": "2~1800.0",
+        "line": 2199023257352,
+        "kind": "user",
+        "at": "2027-01-02T10:43:00Z",
+        "text": "Is the header done?"
+      },
+      {
+        "id": "2~2700.0",
+        "line": 2199023258252,
+        "kind": "assistant",
+        "at": "2027-01-02T10:43:20Z",
+        "text": "Not yet. It waits for your answer to a question."
+      }
+    ],
+    "more": true,
+    "events": [
+      {
+        "n": 1,
+        "at": "2027-01-02T09:00:00Z",
+        "kind": "lead",
+        "run": "l1",
+        "say": "The lead started."
+      },
+      {
+        "n": 2,
+        "at": "2027-01-02T09:05:00Z",
+        "kind": "started",
+        "run": "t1",
+        "say": "Build the new theme started."
+      },
+      {
+        "n": 3,
+        "at": "2027-01-02T09:50:00Z",
+        "kind": "returned",
+        "run": "t1",
+        "say": "Build the new theme returned."
+      },
+      {
+        "n": 4,
+        "at": "2027-01-02T09:55:00Z",
+        "kind": "checked",
+        "run": "t1",
+        "say": "Checked by the lead: opened both pages."
+      },
+      {
+        "n": 5,
+        "at": "2027-01-02T10:00:00Z",
+        "kind": "started",
+        "run": "t2",
+        "say": "Check the links started."
+      },
+      {
+        "n": 6,
+        "at": "2027-01-02T10:02:00Z",
+        "kind": "started",
+        "run": "t3",
+        "say": "New header started."
+      },
+      {
+        "n": 7,
+        "at": "2027-01-02T10:07:00Z",
+        "kind": "decision",
+        "run": "",
+        "say": "Keep the blog?"
+      },
+      {
+        "n": 8,
+        "at": "2027-01-02T10:20:00Z",
+        "kind": "returned",
+        "run": "t2",
+        "say": "Check the links returned."
+      },
+      {
+        "n": 9,
+        "at": "2027-01-02T10:21:00Z",
+        "kind": "included",
+        "run": "l1",
+        "say": "1 report included."
+      },
+      {
+        "n": 10,
+        "at": "2027-01-02T10:40:00Z",
+        "kind": "lead",
+        "run": "l2",
+        "say": "New lead from here."
+      },
+      {
+        "n": 11,
+        "at": "2027-01-02T10:41:00Z",
+        "kind": "started",
+        "run": "t4",
+        "say": "Check the pictures started."
+      },
+      {
+        "n": 12,
+        "at": "2027-01-02T10:41:30Z",
+        "kind": "started",
+        "run": "t5",
+        "say": "Try the contact form started."
+      },
+      {
+        "n": 13,
+        "at": "2027-01-02T10:42:00Z",
+        "kind": "note",
+        "run": "",
+        "say": "You added a note."
+      },
+      {
+        "n": 14,
+        "at": "2027-01-02T10:44:00Z",
+        "kind": "asked",
+        "run": "t5",
+        "say": "Try the contact form asked the lead: May I send one test message?"
+      }
+    ],
+    "rows": [
+      {
+        "chat": "2~0.0"
+      },
+      {
+        "chat": "2~900.0"
+      },
+      {
+        "event": 11
+      },
+      {
+        "event": 12
+      },
+      {
+        "event": 13
+      },
+      {
+        "chat": "2~1800.0"
+      },
+      {
+        "chat": "2~2700.0"
+      },
+      {
+        "event": 14
+      }
+    ]
+  },
+  {
+    "name": "an item without a time, and one that goes back, stay in the chat's order",
+    "chat": [
+      {
+        "id": "1~0.0",
+        "line": 1099511627776,
+        "kind": "user",
+        "at": "2027-01-02T10:00:05Z",
+        "text": "One"
+      },
+      {
+        "id": "1~100.0",
+        "line": 1099511627876,
+        "kind": "assistant",
+        "text": "No time"
+      },
+      {
+        "id": "1~200.0",
+        "line": 1099511627976,
+        "kind": "assistant",
+        "at": "2027-01-02T10:00:03Z",
+        "text": "An earlier time"
+      },
+      {
+        "id": "1~300.0",
+        "line": 1099511628076,
+        "kind": "user",
+        "at": "2027-01-02T10:00:10Z",
+        "text": "Two"
+      }
+    ],
+    "more": false,
+    "events": [
+      {
+        "n": 1,
+        "at": "2027-01-02T10:00:04Z",
+        "kind": "note",
+        "run": "",
+        "say": "Before the first."
+      },
+      {
+        "n": 2,
+        "at": "2027-01-02T10:00:05Z",
+        "kind": "note",
+        "run": "",
+        "say": "The same second."
+      },
+      {
+        "n": 3,
+        "at": "2027-01-02T10:00:07Z",
+        "kind": "note",
+        "run": "",
+        "say": "Between."
+      },
+      {
+        "n": 4,
+        "at": "2027-01-02T10:00:07Z",
+        "kind": "note",
+        "run": "",
+        "say": "The same time: by number."
+      },
+      {
+        "n": 5,
+        "at": "2027-01-02T10:00:11Z",
+        "kind": "note",
+        "run": "",
+        "say": "After the last."
+      }
+    ],
+    "rows": [
+      {
+        "event": 1
+      },
+      {
+        "chat": "1~0.0"
+      },
+      {
+        "chat": "1~100.0"
+      },
+      {
+        "chat": "1~200.0"
+      },
+      {
+        "event": 2
+      },
+      {
+        "event": 3
+      },
+      {
+        "event": 4
+      },
+      {
+        "chat": "1~300.0"
+      },
+      {
+        "event": 5
+      }
+    ]
+  },
+  {
+    "name": "no chat yet",
+    "chat": [],
+    "more": false,
+    "events": [
+      {
+        "n": 1,
+        "at": "2027-01-02T09:00:00Z",
+        "kind": "lead",
+        "run": "l1",
+        "say": "The lead started."
+      },
+      {
+        "n": 2,
+        "at": "2027-01-02T09:05:00Z",
+        "kind": "started",
+        "run": "t1",
+        "say": "Build the new theme started."
+      }
+    ],
+    "rows": [
+      {
+        "event": 1
+      },
+      {
+        "event": 2
+      }
+    ]
+  }
+]
