@@ -578,7 +578,8 @@ did not do, and whether the lead checked it.
   for half a second.
 - **Write to the lead** whenever you want. If the lead is busy, your words wait
   on the computer, and until they go you can **Change** or **Take back** them. Words
-  that did not reach the computer stay on the page with **Try again**.
+  that did not reach the computer stay on the page with **Try again**. If it is not
+  sure that the lead has them, the page says so and has a button to its terminal, where you can look.
 - **Results and notes** has every result and the notes that all threads get. Add a
   note for a fact that every thread must know.
 - **⋯** has **Stop all**, the lead's terminal, **Start a fresh lead** (a new one

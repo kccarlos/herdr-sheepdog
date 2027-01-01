@@ -66,7 +66,7 @@ private final class FakeProjects: ComputerRequests, ProjectRequests, @unchecked 
     }
 
     func say(project id: String, text: String) async throws -> ProjectSaid {
-        try note("say \(text)")
+        try note("say \(text) \(DaemonClient.idempotencyKey ?? "without a key")")
         return ProjectSaid()
     }
 
@@ -189,7 +189,7 @@ final class ProjectStoreTests: XCTestCase {
         await online()
         daemon.failure = ProjectRefusal(status: 409, code: "lead_gone", message: "The lead is not running.", fix: "Open it again or start a fresh one.")
         do {
-            _ = try await store.say("p", "Hello")
+            _ = try await store.say("p", "Hello", key: "k")
             XCTFail("it was refused")
         } catch {
             XCTAssertEqual(store.words(error), "The lead is not running. Open it again or start a fresh one.")
@@ -197,6 +197,26 @@ final class ProjectStoreTests: XCTestCase {
         XCTAssertTrue(model.link.isUsable)
         XCTAssertEqual(store.words(ProjectRefusal(status: 403, code: "proof_required", message: "proof_required")),
                        "Home Mac no longer knows this device. Pair it again in Settings ▸ Home Mac, then try again.")
+    }
+
+    /// Catches Try again with a new key after a reply that was lost: the computer took the words, and the
+    /// lead gets them twice.
+    func testWordsWithoutAnAnswerAreTriedAgainWithTheSameKey() async throws {
+        await online()
+        var outbox = ProjectOutbox()
+        let key = outbox.key(for: "Hello")
+        daemon.failure = DaemonError.timedOut(endpoint: "home")
+        do {
+            _ = try await store.say("p", "Hello", key: key)
+            XCTFail("there was no answer")
+        } catch {
+            outbox.failed(1, "Hello", key: key, after: 0, error: error, why: store.words(error))
+        }
+        daemon.failure = nil
+        let words = try XCTUnwrap(outbox.unsent.first)
+        _ = try await store.say("p", words.text, key: outbox.again(words))
+        XCTAssertEqual(Set(daemon.asked.filter { $0.hasPrefix("say") }), ["say Hello \(key)"])
+        XCTAssertEqual(outbox.unsent, [])
     }
 
     func testAProjectThatWentAwayIsSaidToBeGone() async {
