@@ -12,7 +12,9 @@ there.
   fonts, images) and `site/lang/<lang>/*.json` (every string; `en` is served at the root).
 - The pages: the front page (`home.html`), one page per machine at
   `/start/<machine>/` (all from `start.html`; `MACHINES` in `build.py`
-  names them), `/factory/`, `/support/`, the docs and the changelog.
+  names them), `/factory/`, `/support/`, the docs and the changelog: `/changelog/` shows the newest
+  months and each older one has a page, `/changelog/<month>/`; an old
+  `/changelog/#…` link is sent there by `anchors.json`.
   `strip.html` is the Lost strip under every page but the front page and
   `/support/`, which show the four doors themselves.
 - The front page says why first and ends in the doors. Its motion (the phone
@@ -77,7 +79,7 @@ python3 -I scripts/site/build.py --out /tmp/site --tag v0.2.26 --preview --docs-
 file so the output is never deployed. `--docs-ref HEAD` takes the docs from
 your commit instead of the tag. `--offline` skips the check that the guide
 URL answers. The build fails on a broken link or anchor, a missing `alt`,
-`lang` or title, a page of 100 KB or more, and a prompt or install line
+`lang` or title, a page of 100 KB or more (200 KB for a changelog page), and a prompt or install line
 pinned to another tag than the docs.
 
 ## When it deploys

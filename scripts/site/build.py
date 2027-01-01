@@ -55,6 +55,8 @@ WORKS = [
 ]
 LANGS = ["en"]  # en is served at the root; zh-Hans comes later
 MAX_PAGE_BYTES = 100_000
+MAX_MONTH_BYTES = 200_000  # a changelog page: a busy month must not stop a release's site build
+CHANGELOG_ENTRIES = 60  # about this many changes on /changelog/; older months get their own page
 WARN_PAGE_BYTES = 60_000  # a warning, not a failure: time to split the page
 HEX = re.compile(r"#[0-9A-Fa-f]{3,8}\b")
 
@@ -512,15 +514,62 @@ def plain(text):
     return re.sub(r"\*\*|`", "", text)
 
 
-def changelog_page(entries, ids):
-    """extra() for page(): /changelog/ from the released changes, a section per month,
-    each release's anchor on its first entry."""
+def changelog_split(entries):
+    """(newest, older): the months /changelog/ shows itself, as many as fit in
+    CHANGELOG_ENTRIES and at least the newest, and the months with a page of their own."""
+    months, count, n = list(changes.months(entries)), 0, 0
+    for _, group in months:
+        count += len(group)
+        if n and count > CHANGELOG_ENTRIES:
+            break
+        n += 1
+    return months[:n], months[n:]
+
+
+def changelog_path(key):
+    return "changelog/%s/" % key
+
+
+# An old link (/changelog/#v0-2-10) whose change has moved to its month's page goes there.
+# anchors.json is fetched only then, so the page does not grow with every change.
+MOVED = """<script>
+(function () {
+  function go() {
+    var id = location.hash.slice(1);
+    if (!id || document.getElementById(id)) return;
+    fetch("anchors.json").then(function (r) { return r.json() }).then(function (moved) {
+      if (Object.prototype.hasOwnProperty.call(moved, id)) location.replace(moved[id] + "/#" + id);
+    }).catch(function () {});
+  }
+  go();
+  addEventListener("hashchange", go);
+})();
+</script>"""
+
+
+def changelog_anchors(older):
+    """{anchor: month} for the changes that have left /changelog/."""
+    found = {}
+    for key, group in older:
+        for a in ["m-" + key] + [a for e in group for a in [e.anchor] + version_ids(e)]:
+            found.setdefault(a, key)
+    return found
+
+
+def changelog_page(shown, newest, older, ids):
+    """extra() for page(): the months in shown, a section each, each release's anchor on its
+    first entry. The menu lists every month: those on /changelog/ and those with their own page."""
+    main = shown is newest
+
     def extra(root, values):
-        parts, nav, seen = [], [], set()
-        for key, group in changes.months(entries):
+        parts, seen = [], set()
+        nav = ['<li><a href="%s#m-%s">%s</a></li>' % ("" if main else root + "changelog/", key, html.escape(changes.month_name(key)))
+               for key, _ in newest]
+        nav += ['<li><a href="%s%s"%s>%s</a></li>' % (root, changelog_path(key), ' aria-current="page"' if not main and key == shown[0][0] else "",
+                                                      html.escape(changes.month_name(key))) for key, _ in older]
+        for key, group in shown:
             hid = "m-" + key
             name = html.escape(changes.month_name(key))
-            nav.append('<li><a href="#%s">%s</a></li>' % (hid, name))
             parts.append('<h2 id="%s">%s</h2>\n<p class="sm mut">%s</p>\n<ul class="cl">' % (hid, name, html.escape(changes.span(group))))
             for e in group:
                 marks = "".join('<span id="%s"></span>' % v for v in version_ids(e) if not (v in seen or seen.add(v)))
@@ -530,21 +579,29 @@ def changelog_page(entries, ids):
                 parts.append('<li id="%s">%s<span class="chip">%s</span> <b>%s</b> %s <span class="xs mut">%s · %s</span>%s</li>' % (
                     e.anchor, marks, values["cl_" + e.kind], inline(e.headline), inline(e.detail), html.escape(shipped), nice_date(e.date), more))
             parts.append("</ul>")
-        return {"content": "\n".join(parts), "nav_items": "".join(nav), "title": "%s · sheepdog" % values["cl_title"],
-                "description": values["cl_lead"]}
+        if main and older:
+            parts.append("<p>%s %s</p>" % (values["cl_earlier"], " · ".join(
+                '<a href="%s%s">%s</a>' % (root, changelog_path(key), html.escape(changes.month_name(key))) for key, _ in older)))
+            parts.append(MOVED)
+        title = values["cl_title"] if main else "%s: %s" % (values["cl_title"], html.escape(changes.month_name(shown[0][0])))
+        return {"content": "\n".join(parts), "nav_items": "".join(nav), "cl_title": title, "title": "%s · sheepdog" % title,
+                "description": values["cl_lead"] if main else "%s. %s" % (title, values["cl_lead"])}
     return extra
 
 
 def atom(entries, title, subtitle):
     """/changelog.xml: the 50 newest released changes as an Atom feed."""
     rel = sorted((e for e in entries if e.released), key=lambda e: (e.date, e.rank()), reverse=True)[:50]
+    moved = changelog_anchors(changelog_split([e for e in entries if e.released])[1])
     esc = lambda t: html.escape(t, quote=True)  # noqa: E731
     items = []
     for e in rel:
-        url = "%schangelog/#%s" % (BASE_URL, e.anchor)
+        # The id never changes, or feed readers would show the change again; the link follows it.
+        uid = "%schangelog/#%s" % (BASE_URL, e.anchor)
+        url = "%s%s#%s" % (BASE_URL, changelog_path(moved[e.anchor]), e.anchor) if e.anchor in moved else uid
         items.append("<entry>\n<title>%s: %s</title>\n<id>%s</id>\n<link rel=\"alternate\" type=\"text/html\" href=\"%s\"/>\n"
                      "<updated>%sT12:00:00-08:00</updated>\n<summary>%s</summary>\n</entry>\n" % (
-                         esc(changes.KINDS[e.kind]), esc(plain(e.headline)), url, url, e.date,
+                         esc(changes.KINDS[e.kind]), esc(plain(e.headline)), uid, url, e.date,
                          esc(("%s (%s)" % (plain(e.detail), e.shipped())).strip())))
     updated = rel[0].date if rel else "2026-10-15"
     return ('<?xml version="1.0" encoding="utf-8"?>\n<feed xmlns="http://www.w3.org/2005/Atom">\n'
@@ -604,13 +661,18 @@ def build(out, tag, preview, fetch=None, docs_ref=None):
     write(os.path.join(out, "404.html"), page("en", "notfound", "404.html", context, preview))  # not in paths: no sitemap
     doc_paths, titles = build_docs(out, tag, context, preview, ref, docs)
     paths += doc_paths
-    write(os.path.join(out, "changelog", "index.html"), page("en", "changelog", "changelog/", context, preview, changelog_page(released, ids)))
+    newest, older = changelog_split(released)
+    write(os.path.join(out, "changelog", "index.html"), page("en", "changelog", "changelog/", context, preview, changelog_page(newest, newest, older, ids)))
+    write(os.path.join(out, "changelog", "anchors.json"), json.dumps(changelog_anchors(older), sort_keys=True))
+    for month in older:
+        write(os.path.join(out, changelog_path(month[0]), "index.html"),
+              page("en", "changelog", changelog_path(month[0]), context, preview, changelog_page([month], newest, older, ids)))
     raw = strings("en")
     write(os.path.join(out, "changelog.xml"), atom(released, raw["cl_feed_title"], raw["cl_lead"]))
     # The site's copy of CHANGELOG.md: its one relative link (to changes/) points at GitHub.
     write(os.path.join(out, "changelog.md"), changes.changelog(released, BASE_URL, pages=ids)
           .replace("](changes/)", "](https://github.com/%s/tree/main/changes)" % REPO))
-    paths.append("changelog/")
+    paths += ["changelog/"] + [changelog_path(key) for key, _ in older]
     write(os.path.join(out, "llms.txt"), LLMS % {"base": BASE_URL, "tag": tag, "docs": "".join(
         "- [%s](%sdocs/%s.md)\n" % (html.unescape(titles[n]), BASE_URL, n) for n in names)})
     write(os.path.join(out, "sitemap.xml"), '<?xml version="1.0" encoding="UTF-8"?>\n'
@@ -652,7 +714,7 @@ class Parse(html.parser.HTMLParser):
 
 def check(out, tag, fetch=None):
     """Fails the build on a broken link or anchor, a missing alt, lang or title, a {{ left over,
-    a page of 100 KB or more, a prompt or install line pinned to another tag than the docs, keyframes that move anything but opacity and transform, raw hex outside the CSS token blocks, or a guide URL that does not answer.
+    a page of 100 KB or more (a changelog month: 200 KB), a prompt or install line pinned to another tag than the docs, keyframes that move anything but opacity and transform, raw hex outside the CSS token blocks, or a guide URL that does not answer.
     Returns the warnings: a page of 60 KB or more, which should be split before it fails."""
     errors, warnings, pages = [], [], {}
     for path in glob.glob(os.path.join(out, "**", "*.html"), recursive=True):
@@ -669,10 +731,11 @@ def check(out, tag, fetch=None):
                        for pin in {a or b for a, b in PINS.findall(text)} if pin != tag]
         if "{{" in text:
             errors.append("%s: a {{ was left in the output" % rel)
-        if len(text.encode()) >= MAX_PAGE_BYTES:
-            errors.append("%s: %d KB, the limit is 100 KB" % (rel, len(text.encode()) // 1000))
+        limit = MAX_MONTH_BYTES if rel.startswith("changelog/") else MAX_PAGE_BYTES
+        if len(text.encode()) >= limit:
+            errors.append("%s: %d KB, the limit is %d KB" % (rel, len(text.encode()) // 1000, limit // 1000))
         elif len(text.encode()) >= WARN_PAGE_BYTES:
-            warnings.append("%s: %d KB of the 100 KB limit; split it before it fails the build" % (rel, len(text.encode()) // 1000))
+            warnings.append("%s: %d KB of the %d KB limit; split it before it fails the build" % (rel, len(text.encode()) // 1000, limit // 1000))
     for path, p in pages.items():
         for link in p.links:
             if re.match(r"[a-z]+:", link):

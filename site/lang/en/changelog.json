@@ -4,6 +4,7 @@
  "cl_feed_title": "sheepdog: what’s new",
  "cl_months": "Months",
  "cl_nav_note": "This page follows main: it lists app releases too.",
+ "cl_earlier": "Earlier:",
  "cl_feed": "Atom feed",
  "cl_commits": "Every commit, per release",
  "cl_docs": "Read the guide",

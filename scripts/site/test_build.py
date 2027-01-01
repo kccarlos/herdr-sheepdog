@@ -1,5 +1,6 @@
 """Unit tests for scripts/site/build.py. Run: python3 -m unittest discover -s scripts/site"""
 import hashlib
+import json
 import os
 import re
 import struct
@@ -445,6 +446,11 @@ class WarnTest(unittest.TestCase):
         self.assertIn("KB of the 100 KB limit", warnings[0])
         self.assertEqual(self.site({}), [])
 
+    def test_a_busy_changelog_month_warns_and_does_not_fail(self):
+        warnings = CheckTest().site({"index.html": GOOD, "changelog/2026-12/index.html":
+                                            '<html lang="en"><title>m</title>' + "x" * build.MAX_PAGE_BYTES})
+        self.assertIn("KB of the 200 KB limit", warnings[0])
+
 
 class RedirectsTest(unittest.TestCase):
     def build(self):
@@ -495,24 +501,54 @@ class ChangelogTest(unittest.TestCase):
         return build.read(os.path.join(self.out, path))
 
     def test_the_page_has_a_section_per_month_and_an_anchor_per_change(self):
-        page = self.read("changelog/index.html")
-        self.assertIn('<h1 id="whats-new">', page)
+        self.assertIn('<h1 id="whats-new">', self.read("changelog/index.html"))
+        page = self.read("changelog/first-release/index.html")
         self.assertIn('<h2 id="m-first-release">', page)
-        self.assertIn('<li id="c-show-screen">', page)
-        self.assertIn('<span id="v0-1-36"></span>', page)
-        self.assertEqual(page.count('id="v0-1-36"'), 1)
-        self.assertIn('href="./../changelog.xml"', page)
+        self.assertIn('<li id="c-voice">', page)
+        self.assertEqual(page.count('<span id="v0-1-0"></span>'), 1)
+        self.assertIn('href="./../../changelog.xml"', page)
+
+    def test_every_change_is_on_one_page_and_an_old_link_finds_it(self):
+        import changes
+        newest, older = build.changelog_split([e for e in changes.load() if e.released])
+        main, moved = self.read("changelog/index.html"), json.loads(self.read("changelog/anchors.json"))
+        for key, group in newest:
+            self.assertIn('href="#m-%s"' % key, main)
+            for e in group:
+                self.assertEqual(main.count('<li id="%s">' % e.anchor), 1)
+                self.assertNotIn(e.anchor, moved)
+        self.assertTrue(older)
+        for key, group in older:
+            page = self.read("changelog/%s/index.html" % key)
+            self.assertIn('href="./../changelog/%s/"' % key, main)
+            self.assertIn("%schangelog/%s/" % (build.BASE_URL, key), self.read("sitemap.xml"))
+            for e in group:
+                self.assertEqual(page.count('<li id="%s">' % e.anchor), 1)
+                self.assertNotIn('<li id="%s">' % e.anchor, main)
+                self.assertEqual(moved[e.anchor], key)
+        for anchor, key in moved.items():
+            self.assertIn('id="%s"' % anchor, self.read("changelog/%s/index.html" % key))
+
+    def test_the_newest_month_stays_on_the_main_page_however_long(self):
+        groups = [("c", [1] * 500), ("b", [1]), ("a", [1])]
+        with mock.patch.object(build.changes, "months", return_value=groups):
+            self.assertEqual(build.changelog_split([]), (groups[:1], groups[1:]))
+        groups = [("c", [1] * 20), ("b", [1] * 40), ("a", [1])]
+        with mock.patch.object(build.changes, "months", return_value=groups):
+            self.assertEqual(build.changelog_split([]), (groups[:2], groups[2:]))
 
     def test_the_feed_is_atom_and_links_each_change(self):
         feed = self.read("changelog.xml")
         self.assertTrue(feed.startswith('<?xml version="1.0" encoding="utf-8"?>'))
         self.assertIn('<feed xmlns="http://www.w3.org/2005/Atom">', feed)
         # Not one named change: the feed keeps the 50 newest, so any of them drops out one day.
-        page, entries = self.read("changelog/index.html"), feed.split("<entry>")[1:]
+        entries = feed.split("<entry>")[1:]
         self.assertTrue(entries)
         for e in entries:
             anchor = e.split("<id>%schangelog/#" % build.BASE_URL)[1].split("</id>")[0]
-            self.assertIn('<li id="%s">' % anchor, page)
+            link = e.split('href="%s' % build.BASE_URL)[1].split('"')[0]
+            self.assertTrue(link.endswith("/#" + anchor))
+            self.assertIn('<li id="%s">' % anchor, self.read(link.split("#")[0] + "index.html"))
         import xml.dom.minidom
         xml.dom.minidom.parseString(feed.encode())
 
