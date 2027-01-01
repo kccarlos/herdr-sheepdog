@@ -6,6 +6,21 @@ by hand. Every commit of a release is listed in its
 [GitHub Release](https://github.com/kccarlos/herdr-sheepdog/releases), and the website
 shows the same list at https://sheepdog.top/changelog/.
 
+## January 2027
+
+Sheepdog 0.2.36 · app 0.2.36
+
+- **New: See how an agent's pull request is doing.** Next to where its code stands, a stopped agent now says "PR #12: checks running", "2 checks failed", "checks passed" or "merged", and on its page a tap opens the pull request on GitHub. It asks through your own `gh` and only looks. *(Sheepdog 0.2.36 + app 0.2.36, 2027-01-01)* [Docs](https://sheepdog.top/docs/app-screens/)
+- **New: Write the next message while an agent works, and Sheepdog sends it when the agent is done.** Press **Send when done**; until the message goes you can see it on the agent's page, change it, delete it or send it at once. *(Sheepdog 0.2.36 + app 0.2.36, 2027-01-01)* [Docs](https://sheepdog.top/docs/app-screens/#send-when-done)
+- **New: Go on with a conversation you started in a terminal.** **Earlier conversations**, in the app and the browser, lists the Claude Code and Codex conversations you had on your computer without Sheepdog; **Open again** goes on with one in herdr. *(Sheepdog 0.2.36 + app 0.2.36, 2027-01-01)* [Docs](https://sheepdog.top/docs/app-screens/#earlier-conversations)
+- **New: Comment on the lines an agent changed.** Tap a line in **Changes**, write what you think, do the same for other lines and files, then send all of it to the agent as one message. *(Sheepdog 0.2.36 + app 0.2.36, 2027-01-01)* [Docs](https://sheepdog.top/docs/app-screens/#changes)
+- **New: Sheepdog can keep your computer awake while agents work.** Turn it on in the web page's Settings, the Mac panel's Settings or the app's Health page; it is off by default. Your computer sleeps as usual about 2 minutes after the last agent stops, and a closed laptop lid still sleeps. *(Sheepdog 0.2.36 + app 0.2.36, 2027-01-01)* [Docs](https://sheepdog.top/docs/config/#keep-the-computer-awake)
+- **New: Choose how hard the model thinks.** **New agent** has an **Effort** choice for Claude Code and Codex, and the menu of an open Claude Code agent has **Model** and **Effort**. *(Sheepdog 0.2.36 + app 0.2.36, 2027-01-01)* [Docs](https://sheepdog.top/docs/app-screens/#new-agent)
+- **New: See how much of your Codex plan is left when you start a new agent.** With Codex picked, **New agent** on the iPhone, iPad and web page shows what was left of each limit after the last answer Codex got on your computer, and how long ago that was. *(Sheepdog 0.2.36 + app 0.2.36, 2027-01-01)* [Docs](https://sheepdog.top/docs/app-screens/#new-agent)
+- **New: See how full a Codex agent's context is.** Its chat on the iPhone, iPad and web page now has a line such as "Context 62% used", the same number that Codex shows. *(Sheepdog 0.2.36 + app 0.2.36, 2027-01-01)* [Docs](https://sheepdog.top/docs/app-screens/#view-as-chat)
+- **Fixed: The name you type on **New agent** is kept when your agents run in herdr-core.** It used to be dropped, and the agent was called after its folder. *(Sheepdog 0.2.36, 2027-01-01)* [Docs](https://sheepdog.top/docs/app-screens/#new-agent)
+- **Fixed: You can now answer Claude Code's questions that take several answers.** The card shows a box for each answer: tick what you want and tap **Next** or **Submit**, or say them together. Before, a tap only ticked a box in the terminal and you could not go on. The last page of such a form now shows all your answers before you submit them. *(Sheepdog 0.2.36 + app 0.2.36, 2027-01-01)* [Docs](https://sheepdog.top/docs/app-screens/)
+
 ## December 2026
 
 Sheepdog 0.1.33 to 0.2.35 · app 0.2.14 to 0.2.35
