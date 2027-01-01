@@ -182,7 +182,10 @@ func (s *Server) handleAgentInput(w http.ResponseWriter, r *http.Request) {
 
 // windowStatus maps a window error to its HTTP status.
 func windowStatus(err error) int {
+	var held supervisor.HeldError
 	switch {
+	case errors.As(err, &held):
+		return http.StatusConflict
 	case errors.Is(err, supervisor.ErrNoSuchAgent):
 		return http.StatusNotFound
 	case errors.Is(err, supervisor.ErrWindowInput), errors.Is(err, supervisor.ErrNoSuchOption):

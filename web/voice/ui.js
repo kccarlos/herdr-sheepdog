@@ -5,6 +5,7 @@
 import { createAddVoice } from './addvoice.js';
 import { createAgent } from './agent.js';
 import { askerOf, openQuestions, summaryOf } from './approvals.js';
+import { createHeld } from './held.js';
 import { callView, clock, conversationRows, nameOf, nextSteps, nobodyAnswers, WAITS_SAYS, waitsElsewhere } from './model.js';
 import { onThisComputer } from './pairing.js';
 import { conversationList, demoNote, nowList, otherQuestions, put, questionCard, searchList } from './screens.js';
@@ -40,7 +41,7 @@ export async function homeIcon() {
   file.readAsDataURL(png);
 }
 
-export function createUI({ state, approvals, openCard, misread, say, loadOlder, retry, plans, read, act, note, showError, factory, settings, files, chat, spaces, search }) {
+export function createUI({ state, approvals, openCard, misread, say, loadOlder, retry, plans, read, act, note, showError, factory, settings, files, chat, spaces, search, refresh }) {
   const wide = window.matchMedia?.('(min-width: 720px)') || { matches: false };
   let picked = ''; // the question on the screen stays there until the user turns to another
   let shown = null; // that question, while its options can be pressed
@@ -62,6 +63,7 @@ export function createUI({ state, approvals, openCard, misread, say, loadOlder, 
   const agent = createAgent({ state, read, act, note, showError, files, chat, go, repaint: () => paint(), leave: () => go('now', { focus: true }), arrived });
 
   const slash = createSlash({ state, read, agent: () => agent.agent(), tell, filled: () => { state.lastTypedAt = Date.now(); paintLink(); } });
+  const heldMessage = createHeld({ state, agent: () => agent.agent(), act, note, showError, refresh, put: fill, arrived, shows: agent.sending });
   const addVoice = createAddVoice();
   let instead = ''; // the page that takes the place of the one the browser goes back to
   /** trail: the pages back leads to, the first one first. */
@@ -278,6 +280,7 @@ export function createUI({ state, approvals, openCard, misread, say, loadOlder, 
     $('btn-text').hidden = !$('btn-connect').hidden;
     $('btn-text').classList.toggle('idle', !typed);
     slash.paint();
+    heldMessage.paint();
   }
 
   function strip() {
@@ -388,6 +391,16 @@ export function createUI({ state, approvals, openCard, misread, say, loadOlder, 
   function arrived(pane, words) {
     if (aim !== pane) { if (drafts[pane]?.trim() === words) drafts[pane] = ''; return; }
     if ($('text-input').value.trim() === words) $('text-input').value = '';
+    paintLink();
+  }
+  /** Puts words back in an agent's field, before what is typed there. It has one line. */
+  function fill(pane, words) {
+    const had = aim === pane ? $('text-input').value : drafts[pane] || '';
+    const all = [words, had].filter((x) => x.trim()).join(' ').replace(/\s*\n\s*/g, ' ');
+    if (aim !== pane) { drafts[pane] = all; return; }
+    $('text-input').value = all;
+    state.lastTypedAt = Date.now();
+    $('text-input').focus();
     paintLink();
   }
   return { paint, tick, go, cards, tooSoon, tell, held, agent, drafts: () => Object.entries(drafts).some(([to, words]) => to !== aim && words.trim()) || files.unsent() };

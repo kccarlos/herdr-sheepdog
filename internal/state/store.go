@@ -149,6 +149,7 @@ func (s *Store) ApplyWithProjectName(t herdr.Transition, projectName string) (Ag
 		}
 		delete(s.table.Agents, t.PaneID)
 		delete(s.table.Questions, t.PaneID)
+		delete(s.table.HeldMessages, t.PaneID)
 		if s.table.PendingAction != nil && s.table.PendingAction.PaneID == t.PaneID {
 			s.table.PendingAction = nil
 		}
@@ -167,6 +168,7 @@ func (s *Store) ApplyWithProjectName(t herdr.Transition, projectName string) (Ag
 		if a.Kind != "" {
 			a.SessionSource, a.SessionKind, a.SessionValue, a.ReportedSession = "", "", "", ""
 			a.FirstSeen = s.now()
+			delete(s.table.HeldMessages, t.PaneID)
 			if a.LastBlock != nil {
 				a.LastBlock.Unread = false // another agent's screen
 			}
@@ -220,6 +222,9 @@ func (s *Store) ApplyWithProjectName(t herdr.Transition, projectName string) (Ag
 		}
 		looked := a.State == herdr.StateDone && t.To == herdr.StateIdle
 		a.State, a.StateSince, changed = t.To, at, true
+		if h := s.table.HeldMessages[t.PaneID]; h != nil && !looked {
+			h.Ready, h.Next = false, time.Time{}
+		}
 		if t.To == herdr.StateBlocked {
 			a.LastBlock = &Block{SeenAt: at}
 		} else {
@@ -601,6 +606,49 @@ func (s *Store) Questions() []PendingAction {
 		}
 		return out[i].PaneID < out[j].PaneID
 	})
+	return out
+}
+
+// UpdateHeld puts what fn makes of the agent's held message (nil: none) in
+// its place, in one step, and persists when that changed it. fn gets a copy. A
+// missing pane is an error.
+func (s *Store) UpdateHeld(paneID string, fn func(Agent, *HeldMessage) *HeldMessage) (changed bool, err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	a, ok := s.table.Agents[paneID]
+	if !ok {
+		return false, fmt.Errorf("state: no agent in pane %s", paneID)
+	}
+	was := s.table.HeldMessages[paneID]
+	var held *HeldMessage
+	if was != nil {
+		c := *was
+		held = &c
+	}
+	now := fn(a.clone(), held)
+	if now == nil && was == nil || now != nil && was != nil && *now == *was {
+		return false, nil
+	}
+	if now == nil {
+		delete(s.table.HeldMessages, paneID)
+	} else {
+		if s.table.HeldMessages == nil {
+			s.table.HeldMessages = map[string]*HeldMessage{}
+		}
+		c := *now
+		s.table.HeldMessages[paneID] = &c
+	}
+	return true, s.persist()
+}
+
+// HeldMessages returns the held messages by pane.
+func (s *Store) HeldMessages() map[string]HeldMessage {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make(map[string]HeldMessage, len(s.table.HeldMessages))
+	for id, h := range s.table.HeldMessages {
+		out[id] = *h
+	}
 	return out
 }
 

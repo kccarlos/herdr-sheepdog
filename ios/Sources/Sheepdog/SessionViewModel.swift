@@ -1601,6 +1601,21 @@ final class SessionViewModel: ObservableObject {
         return (other.hello?.features ?? other.features ?? []).contains(AgentChat.feature)
     }
 
+    /// Whether the daemon can hold a message until an agent is done. The demo has no such agent.
+    var holdAvailable: Bool {
+        demo == nil && DaemonFeatureSupport.has(HeldMessage.feature, handshake: linkModel.handshake,
+                                                helloFeatures: linkModel.hello?.features,
+                                                remembered: fleet.current?.features)
+    }
+
+    /// The same for an agent's own computer, once it has said what it has.
+    func holdOffered(on computer: String) async -> Bool {
+        guard computer != currentComputerID else { return holdAvailable }
+        guard let other = session(computer) else { return false }
+        await learnHello(other)
+        return (other.hello?.features ?? other.features ?? []).contains(HeldMessage.feature)
+    }
+
     /// The computers in reach whose daemon can search its chats, the current one first.
     private func chatSearchers() async -> [ComputerModel] {
         var able: [ComputerModel] = []

@@ -26,6 +26,7 @@
     "agent-actions",
     "agent-model",
     "agent-reopen",
+    "held-message",
     "cards",
     "folders",
     "folders.create",

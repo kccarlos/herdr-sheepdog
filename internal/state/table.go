@@ -427,7 +427,31 @@ type Table struct {
 	// on it. A question leaves when it is answered, its pane leaves
 	// blocked or closes, or its prompt is gone from the screen.
 	Questions map[string]*PendingAction `json:"questions,omitempty"`
-	Session   Session                   `json:"session"`
+	// HeldMessages are the messages that wait until an agent is done, by
+	// pane. They are no field of Agent, whose copies go to models and logs.
+	HeldMessages map[string]*HeldMessage `json:"held_messages,omitempty"`
+	Session      Session                 `json:"session"`
+}
+
+// HeldMessage is what the user wrote while an agent worked, for when it is
+// done (supervisor/heldmessage.go). It leaves with its agent.
+type HeldMessage struct {
+	// ID is another one each time words are added.
+	ID   string    `json:"id"`
+	Text string    `json:"text"`
+	At   time.Time `json:"at"`
+	// Session is the agent's conversation it was written for, when known.
+	Session string `json:"session,omitempty"`
+	// Manual: it no longer goes by itself. Why says the reason, or why the
+	// last try typed nothing.
+	Manual bool   `json:"manual,omitempty"`
+	Why    string `json:"why,omitempty"`
+	// Sending: it is on its way. Found after a start, it may have arrived.
+	Sending bool `json:"sending,omitempty"`
+	// Ready: the agent came to rest, with nothing against sending. Next is
+	// when to try again. Neither outlives the daemon.
+	Ready bool      `json:"-"`
+	Next  time.Time `json:"-"`
 }
 
 func newTable() Table {
@@ -488,6 +512,13 @@ func (t Table) clone() Table {
 		for k, q := range t.Questions {
 			c := q.clone()
 			out.Questions[k] = &c
+		}
+	}
+	if len(t.HeldMessages) > 0 {
+		out.HeldMessages = make(map[string]*HeldMessage, len(t.HeldMessages))
+		for k, h := range t.HeldMessages {
+			c := *h
+			out.HeldMessages[k] = &c
 		}
 	}
 	out.Session.Notes = append([]Note(nil), t.Session.Notes...)

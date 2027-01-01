@@ -221,6 +221,8 @@ public struct Agent: Codable, Equatable, Identifiable, Sendable {
     public var codeState: String?
     /// The pull request of the branch it is on. Nil when there is none, or the daemon does not know.
     public var pullRequest: PullRequest?
+    /// Waits on the computer until the agent is done. Nil when nothing does, or the daemon is older.
+    public var heldMessage: HeldMessage?
 
     public struct PullRequest: Codable, Equatable, Sendable {
         /// Its state in the daemon's words ("PR #12: checks running").
@@ -258,6 +260,7 @@ public struct Agent: Codable, Equatable, Identifiable, Sendable {
         case viewOnly = "view_only"
         case codeState = "code_state"
         case pullRequest = "pull_request"
+        case heldMessage = "held_message"
         case paneID = "pane_id"
         case workspaceLabel = "workspace_label"
         case stateSince = "state_since"
@@ -292,7 +295,8 @@ public struct Agent: Codable, Equatable, Identifiable, Sendable {
         terminal: String? = nil,
         sessions: Int? = nil,
         codeState: String? = nil,
-        pullRequest: PullRequest? = nil
+        pullRequest: PullRequest? = nil,
+        heldMessage: HeldMessage? = nil
     ) {
         self.paneID = paneID
         self.alias = alias
@@ -318,6 +322,7 @@ public struct Agent: Codable, Equatable, Identifiable, Sendable {
         self.sessions = sessions
         self.codeState = codeState
         self.pullRequest = pullRequest
+        self.heldMessage = heldMessage
     }
 
     /// The one-line subtitle on a chip: the pending question wins, then an

@@ -1443,7 +1443,7 @@ function startApp() {
   const chat = createChat({ state, authedFetch, tell, changed });
   const search = createSearch({ state, authedFetch, changed });
   const misread = createMisread({ $, read });
-  ui = createUI({ state, approvals, openCard, misread: (pane) => { letGo(); misread.open(pane); }, say, loadOlder, retry: retryTyped, plans: () => plans, read, act, note, showError, factory, settings, files, chat, spaces, search });
+  ui = createUI({ state, approvals, openCard, misread: (pane) => { letGo(); misread.open(pane); }, say, loadOlder, retry: retryTyped, plans: () => plans, read, act, note, showError, factory, settings, files, chat, spaces, search, refresh: refreshAppState });
   plans = createPlans({
     $, fetch: authedFetch, local: onThisComputer(location.href), state, changed, tell: ui.tell, tooSoon: ui.tooSoon, showError, closed: () => buildReloader.check(),
     signIn: renewed, pair: (code) => createAskFlow(authDeps()).pairWithCode(code),

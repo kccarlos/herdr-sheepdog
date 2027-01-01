@@ -236,6 +236,9 @@ func (s *Supervisor) HandleTransition(ctx context.Context, t herdr.Transition) {
 			// seen at rest has no news (its transcript is history).
 			stopErr = s.recordJournal(ctx, row, roots, string(t.To), finish)
 		}
+		if !seenAgain {
+			s.heldAtRest(t.PaneID, stopErr)
+		}
 		if r, ok := s.store.Get(t.PaneID); ok {
 			row = r
 		}

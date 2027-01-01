@@ -332,6 +332,9 @@ to the background.
   you come back to that agent, until you quit the app. With the field empty while the agent works, its
   button is **Stop**, which ends the current turn. When the agent asks for
   approval, the approval card is there too.
+- **Send when done** shows above the field while the agent works and you have typed
+  something. Nothing is typed in the terminal yet: your computer keeps the message and
+  sends it when the agent is done. [More on this](#send-when-done). The arrow still sends at once.
 - **Commands:** type **/** as the first character and the agent's commands show
   above the field, fewer as you type. A tap puts one in the field; you send it
   yourself. After **/model** come a few model names. The list has some useful
@@ -364,6 +367,27 @@ up-to-date Sheepdog on your computer. Otherwise the window is a snapshot of the
 screen that refreshes every few seconds, and it says so. "herdr is not running"
 means Sheepdog cannot reach herdr: start it on your computer, then tap **Try
 again**.
+
+### Send when done
+
+A message that waits for the agent stands above the field, on all your devices, with a
+line that says when it goes. **Edit** puts the words back in the field and nothing
+waits any more. **Delete** drops them. **Send now** sends them at once.
+
+- Each agent has one such message. Hold more words and they are added at the end.
+- It goes about 3 seconds after the agent is done, as if you had typed it then.
+- If the agent stops at a question or an approval, the message waits until you have
+  answered and the agent is done. A question that the agent only writes in its answer is
+  not seen as one: the message goes.
+- It is sent at most once. When nothing could be typed, for example because other words
+  stand in the agent's terminal, Sheepdog says so and tries again.
+- It no longer goes by itself when you stop the agent, when the agent stops on an error or
+  begins another conversation, when Sheepdog was started again (an update does that too),
+  after 12 hours, or when it is not sure that the message arrived. The line then says why,
+  and you choose **Send now**, **Edit** or **Delete**.
+- When the agent ends, the message is deleted with it.
+- A photo or file you attached goes along, since the message has its path.
+- You need an up-to-date Sheepdog on the computer. The app's demo and a factory coordinator do not have it.
 
 ### View as chat
 

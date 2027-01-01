@@ -118,6 +118,10 @@ type Config struct {
 	// RepromptPollInterval is the poll's cadence (default 1 s; tests
 	// only — not in docs/config.md, the design fixes it at 1 s).
 	RepromptPollInterval time.Duration
+	// Debounce is how long an agent must be at rest before its held message
+	// goes (heldmessage.go): config debounce_ms, the watcher's own pause
+	// against flicker (default 3 s).
+	Debounce time.Duration
 	// SnapshotInterval is how often the reconciler (reprompt.go) sweeps
 	// every blocked pane for a prompt the poll's window closed on or one
 	// that appeared while the daemon was down (default 30 s: the same
@@ -263,6 +267,9 @@ func (c Config) withDefaults() Config {
 	if c.RepromptPollInterval == 0 {
 		c.RepromptPollInterval = defaultRepromptPollInterval
 	}
+	if c.Debounce == 0 {
+		c.Debounce = 3 * time.Second
+	}
 	if c.SnapshotInterval == 0 {
 		c.SnapshotInterval = 30 * time.Second
 	}
@@ -349,6 +356,7 @@ type Supervisor struct {
 	endedRead  bool
 	reopening  map[string]bool
 	phoneShell func(paneID string) bool
+	typingShut func(paneID string) bool // heldmessage.go
 
 	store   *state.Store
 	herdr   Herdr
@@ -542,6 +550,7 @@ func New(store *state.Store, h Herdr, querier Querier, pusher Pusher, log loggin
 		}
 	}
 	s.restoreTold()
+	s.restoreHeld()
 	// A querier that can keep a sub-agent session backs the investigate
 	// tool as well (investigate.go); one that cannot still answers
 	// run_cli.
@@ -608,6 +617,7 @@ func (s *Supervisor) Run(ctx context.Context) {
 			s.ExpirePending()
 			s.ExpirePromises()
 			s.remindBuriedPrompt()
+			s.sendDueHeld()
 		case <-reconcile.C:
 			s.reconcileReprompts(ctx)
 		}
